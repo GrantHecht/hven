@@ -2586,6 +2586,32 @@ void count_rejection(SqpCounters &c, detail::RejectCause cause, Index run_positi
         static_cast<std::size_t>(std::max<Index>(run_position, 1)) - 1, last)];
 }
 
+// THE ONE SqpIterationInfo BUILDER (O5): the record's `sqp` block, the iteration event's and the
+// best-iterate snapshot's are this function's output for the same exported row, so the callback,
+// `history` and the trace cannot disagree on a stable field.
+SqpIterationInfo sqp_iteration_info(const SqpMajorRow &r, Index depth) {
+    SqpIterationInfo info;
+    info.depth = depth;
+    info.trust_radius = r.tr_radius;
+    info.violation_l1 = r.violation_l1;
+    info.qp_solved = r.qp_solved;
+    if (r.qp_solved) {
+        info.verdict = r.verdict;
+        info.regularization_dual = r.mu;
+        info.qp_status = r.qp_status;
+        info.qp_inexact_reason = r.qp_inexact_reason;
+        info.qp_inexact_disposition = r.qp_inexact_disposition;
+        info.qp_minor_iterations = r.qp_minor_iters;
+        assert(detail::qp_inexact_row_identities_hold(r.qp_status, r.qp_inexact_reason,
+                                                      r.qp_inexact_disposition));
+    }
+    info.active_set_size = r.active_rows + r.active_lower_sides + r.active_upper_sides;
+    info.elastic = r.elastic_applied;
+    info.tr_binding = r.radius_binding;
+    info.cap_binding = r.cap_binding;
+    return info;
+}
+
 IterationRecord make_sqp_iteration_record(const SqpMajorRow &r, Index major, QpTraceMode mode,
                                           Index depth, Index factorizations) {
     IterationRecord rec;
@@ -2622,33 +2648,18 @@ IterationRecord make_sqp_iteration_record(const SqpMajorRow &r, Index major, QpT
     rec.watchdog = r.watchdog_restored;
     rec.rolled_back = r.rolled_back;
     rec.factorizations = factorizations;
-    SqpIterationRow row;
-    row.depth = depth;
+    rec.sqp = sqp_iteration_info(r, depth);
+    SqpIterationDiagnostics row;
     row.mode = mode;
-    row.trust_radius = r.tr_radius;
-    row.violation_l1 = r.violation_l1;
-    row.qp_solved = r.qp_solved;
     if (r.qp_solved) {
-        row.verdict = r.verdict;
-        row.regularization_dual = r.mu;
-        row.qp_status = r.qp_status;
-        row.qp_inexact_reason = r.qp_inexact_reason;
-        row.qp_inexact_disposition = r.qp_inexact_disposition;
-        row.qp_minor_iterations = r.qp_minor_iters;
-        assert(detail::qp_inexact_row_identities_hold(r.qp_status, r.qp_inexact_reason,
-                                                      r.qp_inexact_disposition));
         row.qp_factorizations = r.qp_factorizations;
     }
-    row.tr_binding = r.radius_binding;
-    row.cap_binding = r.cap_binding;
-    row.elastic = r.elastic_applied;
     row.elastic_clamped = r.elastic_rho0_ceiling_hit;
     row.restoration_seed_used = r.restoration_seed_used;
     if (r.ipqp_least_infeasible_primal != 0.0 || r.ipqp_farkas_corroborated) {
         row.ipqp_least_infeasible_primal = r.ipqp_least_infeasible_primal;
         row.ipqp_farkas_corroborated = r.ipqp_farkas_corroborated;
     }
-    row.active_set_size = r.active_rows + r.active_lower_sides + r.active_upper_sides;
     row.active_set_delta = r.active_set_delta;
     row.weak_active_rows = r.weak_active_rows;
     row.near_active_rows = r.near_active_rows;
@@ -2667,7 +2678,7 @@ IterationRecord make_sqp_iteration_record(const SqpMajorRow &r, Index major, QpT
     row.qp_factorizations_total = r.qp_factorizations_total;
     row.factorizations_delta = r.factorizations_delta;
     row.t_s = r.t_s;
-    rec.sqp = row;
+    rec.diagnostics.sqp = row;
     return rec;
 }
 
@@ -8724,29 +8735,6 @@ std::string SqpSolverImpl::interrupt_detail(const SolveState &st) {
 // `rows_pushed == history.size()` identity and, at the caller, the loop-entry
 // check -- all three unchanged.
 // ---------------------------------------------------------------------------
-namespace {
-
-// IterationEvent::sqp from one exported history row.
-SqpIterationInfo sqp_iteration_info(const SqpMajorRow &row, Index depth) {
-    SqpIterationInfo info;
-    info.depth = depth;
-    info.trust_radius = row.tr_radius;
-    info.violation_l1 = row.violation_l1;
-    info.regularization_dual = row.mu;
-    info.qp_solved = row.qp_solved;
-    info.qp_status = row.qp_status;
-    info.qp_inexact_reason = row.qp_inexact_reason;
-    info.qp_inexact_disposition = row.qp_inexact_disposition;
-    info.qp_minor_iterations = row.qp_minor_iters;
-    info.active_set_size = row.active_rows + row.active_lower_sides + row.active_upper_sides;
-    info.verdict = row.verdict;
-    info.elastic = row.elastic_applied;
-    info.tr_binding = row.radius_binding;
-    info.cap_binding = row.cap_binding;
-    return info;
-}
-
-} // namespace
 
 // ---------------------------------------------------------------------------
 // ONE ITERATION EVENT, IN CALLER UNITS (M6 W5 T8.6). Declared in

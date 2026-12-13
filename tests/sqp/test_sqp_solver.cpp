@@ -197,7 +197,8 @@ void record_history(const SqpResult &sol, const std::string &tag) {
                         std::max(h.stationarity, h.feasibility), h.sqp->violation_l1,
                         h.step_norm.value_or(0.0), h.sqp->trust_radius,
                         h.sqp->qp_minor_iterations.value_or(0),
-                        h.sqp->qp_factorizations.value_or(0), h.sqp->tr_binding ? 1 : 0, verdict));
+                        h.diagnostics.sqp->qp_factorizations.value_or(0), h.sqp->tr_binding ? 1 : 0,
+                        verdict));
     }
 }
 
@@ -1689,7 +1690,7 @@ void expect_solves_to(int number, const Vec &x_star, double x_tol, double f_tol,
     Index minor_sum = 0, fact_sum = 0;
     for (const IterationRecord &h : sol.history) {
         minor_sum += h.sqp->qp_minor_iterations.value_or(0);
-        fact_sum += h.sqp->qp_factorizations.value_or(0);
+        fact_sum += h.diagnostics.sqp->qp_factorizations.value_or(0);
     }
     EXPECT_EQ(sol.counters.qp_minor_iters, minor_sum);
     EXPECT_EQ(sol.counters.factorizations, fact_sum);
@@ -2307,14 +2308,14 @@ TEST(SqpSolverGlobalization, SubproblemInfeasibilityEndsTheSolveThroughTheElasti
            "the ELASTIC re-solve, not a failing one";
     EXPECT_TRUE(last.sqp->elastic) << "this is where the kInfeasible is recorded now";
     // M8 I17: the row keeps the MAIN QP's status; the final elastic rung's rides in `ladder`.
-    ASSERT_TRUE(last.sqp->ladder.has_value());
-    EXPECT_TRUE(last.sqp->ladder->exhausted);
+    ASSERT_TRUE(last.diagnostics.sqp->ladder.has_value());
+    EXPECT_TRUE(last.diagnostics.sqp->ladder->exhausted);
     EXPECT_EQ(last.sqp->qp_status.value_or(hven::QpStatus::kOptimal),
-              last.sqp->ladder->main_status);
-    EXPECT_EQ(last.sqp->ladder->main_status, QpStatus::kInfeasible);
-    EXPECT_EQ(last.sqp->ladder->entry, SqpElasticEntry::kVerifiedInfeasible)
+              last.diagnostics.sqp->ladder->main_status);
+    EXPECT_EQ(last.diagnostics.sqp->ladder->main_status, QpStatus::kInfeasible);
+    EXPECT_EQ(last.diagnostics.sqp->ladder->entry, SqpElasticEntry::kVerifiedInfeasible)
         << "a main QP verified infeasible enters by that route";
-    EXPECT_EQ(last.sqp->ladder->rung_status, QpStatus::kOptimal)
+    EXPECT_EQ(last.diagnostics.sqp->ladder->rung_status, QpStatus::kOptimal)
         << "the FINAL ELASTIC solve's status";
     EXPECT_EQ(last.sqp->verdict.value_or(hven::StepVerdict::kReject), StepVerdict::kRestore)
         << "the elastic tier was exhausted; that is the authoritative Algorithm-5 trigger and "
@@ -2745,13 +2746,15 @@ TEST(SqpSolverTrustRegion, RejectionShrinksAndRetriesHotly) {
     // that pin and reuse-eligibility condition (b) fails by construction --
     // the same effect test_walk_engine_tr.cpp's ShrinkRadiusRetryReusesHotStart
     // documents at length.
-    EXPECT_EQ(sol.history[0].sqp->qp_factorizations.value_or(0), 1); // cold: K0 built once
-    EXPECT_EQ(sol.history[1].sqp->qp_factorizations.value_or(0), 0); // hot: K0 reused outright
-    ::testing::Test::RecordProperty("quartic_factorizations",
-                                    fmt::format("{} {} {}",
-                                                sol.history[0].sqp->qp_factorizations.value_or(0),
-                                                sol.history[1].sqp->qp_factorizations.value_or(0),
-                                                sol.history[2].sqp->qp_factorizations.value_or(0)));
+    EXPECT_EQ(sol.history[0].diagnostics.sqp->qp_factorizations.value_or(0),
+              1); // cold: K0 built once
+    EXPECT_EQ(sol.history[1].diagnostics.sqp->qp_factorizations.value_or(0),
+              0); // hot: K0 reused outright
+    ::testing::Test::RecordProperty(
+        "quartic_factorizations",
+        fmt::format("{} {} {}", sol.history[0].diagnostics.sqp->qp_factorizations.value_or(0),
+                    sol.history[1].diagnostics.sqp->qp_factorizations.value_or(0),
+                    sol.history[2].diagnostics.sqp->qp_factorizations.value_or(0)));
 }
 
 // THE BRIEF'S TEST (b). Delta grows on an easy problem, and stops at trust_region_max.
@@ -5017,7 +5020,7 @@ TEST(SqpSolverSoc, SocDefeatsMaratos) {
     // (0), not merely claimed in a comment.
     Index row_factorizations = 0;
     for (const IterationRecord &h : sol_soc.history) {
-        row_factorizations += h.sqp->qp_factorizations.value_or(0);
+        row_factorizations += h.diagnostics.sqp->qp_factorizations.value_or(0);
     }
     const Index soc_own_factorizations = sol_soc.counters.factorizations - row_factorizations;
     EXPECT_EQ(soc_own_factorizations, 0)
@@ -6877,7 +6880,8 @@ static void run_mu_schedule_is_quantized_and_monotone(hven::linear::DensePolicy 
         // later). All three hold on trials 1-7, so K0 built at trial 0 is
         // reused outright.
         for (Index t = 1; t <= 7; ++t) {
-            EXPECT_EQ(sol.history[static_cast<std::size_t>(t)].sqp->qp_factorizations.value_or(0),
+            EXPECT_EQ(sol.history[static_cast<std::size_t>(t)]
+                          .diagnostics.sqp->qp_factorizations.value_or(0),
                       0)
                 << "trial " << t << " -- see the three-condition comment above";
         }
@@ -6894,7 +6898,7 @@ static void run_mu_schedule_is_quantized_and_monotone(hven::linear::DensePolicy 
                 cur.sqp->regularization_dual.value_or(0.0) !=
                     prev.sqp->regularization_dual.value_or(0.0)) {
                 saw_decade_drop = true;
-                EXPECT_GE(cur.sqp->qp_factorizations.value_or(0), 1)
+                EXPECT_GE(cur.diagnostics.sqp->qp_factorizations.value_or(0), 1)
                     << "a genuine mu-decade change must force a refactorization, trial " << t;
             }
         }
@@ -7026,7 +7030,7 @@ TEST(SqpSolverDiagnostics, HistoryRecordsTheFormalizedPerMajorContract) {
         if (i + 1 < sol.history.size()) {
             EXPECT_TRUE(row.sqp->qp_solved) << "row " << i;
             EXPECT_GE(row.sqp->qp_minor_iterations.value_or(0), 0) << "row " << i;
-            EXPECT_GE(row.sqp->qp_factorizations.value_or(0), 0) << "row " << i;
+            EXPECT_GE(row.diagnostics.sqp->qp_factorizations.value_or(0), 0) << "row " << i;
         }
     }
 }
@@ -9040,7 +9044,7 @@ TEST(SqpSolverSsnMode, SsnWorkIsNeverFoldedIntoTheWalksMinorCurrency) {
     for (const IterationRecord &row : sol.history) {
         if (row.sqp->qp_solved) {
             EXPECT_EQ(row.sqp->qp_minor_iterations.value_or(0), 0);
-            EXPECT_GT(row.sqp->qp_factorizations.value_or(0), 0)
+            EXPECT_GT(row.diagnostics.sqp->qp_factorizations.value_or(0), 0)
                 << "the per-major row carries the real cost too";
         }
     }
@@ -11625,11 +11629,11 @@ TEST(SqpSolverCertifiedFallback, ARungAOwnedMajorIsAnElasticRowOnTheDriversOwnHi
     Index clamped_rows = 0;
     for (const IterationRecord &h : sol.history) {
         if (!h.sqp->elastic) {
-            EXPECT_FALSE(h.sqp->elastic_clamped) << "trial " << h.iteration;
+            EXPECT_FALSE(h.diagnostics.sqp->elastic_clamped) << "trial " << h.iteration;
             continue;
         }
         ++elastic_rows;
-        clamped_rows += h.sqp->elastic_clamped ? 1 : 0;
+        clamped_rows += h.diagnostics.sqp->elastic_clamped ? 1 : 0;
         EXPECT_EQ(h.sqp->qp_status.value_or(hven::QpStatus::kOptimal), QpStatus::kOptimal)
             << "trial " << h.iteration;
         // THE LADDER'S OWN COUNTS: the fallback clears the returned solution's counters to keep
@@ -11638,12 +11642,12 @@ TEST(SqpSolverCertifiedFallback, ARungAOwnedMajorIsAnElasticRowOnTheDriversOwnHi
         EXPECT_FALSE(h.soc) << "trial " << h.iteration << ": SOC is gated on !elastic_applied";
         // M8 I17 rider: the usable rung A's ladder rides on the row, beside the interior-point
         // tier's own escape status.
-        ASSERT_TRUE(h.sqp->ladder.has_value()) << "trial " << h.iteration;
-        EXPECT_EQ(h.sqp->ladder->entry, SqpElasticEntry::kIpqpFallback);
-        EXPECT_FALSE(h.sqp->ladder->exhausted);
-        EXPECT_EQ(h.sqp->ladder->rung_status, QpStatus::kOptimal);
+        ASSERT_TRUE(h.diagnostics.sqp->ladder.has_value()) << "trial " << h.iteration;
+        EXPECT_EQ(h.diagnostics.sqp->ladder->entry, SqpElasticEntry::kIpqpFallback);
+        EXPECT_FALSE(h.diagnostics.sqp->ladder->exhausted);
+        EXPECT_EQ(h.diagnostics.sqp->ladder->rung_status, QpStatus::kOptimal);
 #if HVEN_TEST_ROUTE_REFERENCE
-        EXPECT_EQ(h.sqp->ladder->main_status, QpStatus::kNumericalError)
+        EXPECT_EQ(h.diagnostics.sqp->ladder->main_status, QpStatus::kNumericalError)
             << "the tier's own status at the escape";
 #endif
     }
@@ -12512,11 +12516,12 @@ TEST(SqpSolverCertifiedFallback, T7TheEscapeBranchTernaryCONSUMESAnAttachedRepor
     const IterationRecord &last = sol.history.back();
     EXPECT_TRUE(last.sqp->elastic);
     // M8 I17: the row keeps the main QP's status, the consumed ladder's final rung is in `ladder`.
-    ASSERT_TRUE(last.sqp->ladder.has_value());
-    EXPECT_TRUE(last.sqp->ladder->exhausted);
-    EXPECT_EQ(last.sqp->ladder->entry, SqpElasticEntry::kIpqpFallback);
-    EXPECT_EQ(last.sqp->ladder->rung_status, QpStatus::kOptimal) << "exhausted, not declined";
-    EXPECT_EQ(last.sqp->ladder->main_status, QpStatus::kNumericalError)
+    ASSERT_TRUE(last.diagnostics.sqp->ladder.has_value());
+    EXPECT_TRUE(last.diagnostics.sqp->ladder->exhausted);
+    EXPECT_EQ(last.diagnostics.sqp->ladder->entry, SqpElasticEntry::kIpqpFallback);
+    EXPECT_EQ(last.diagnostics.sqp->ladder->rung_status, QpStatus::kOptimal)
+        << "exhausted, not declined";
+    EXPECT_EQ(last.diagnostics.sqp->ladder->main_status, QpStatus::kNumericalError)
         << "the tier's own status at the escape, never the synthesized kInfeasible";
     EXPECT_EQ(last.sqp->verdict.value_or(hven::StepVerdict::kReject), StepVerdict::kRestore);
     EXPECT_EQ(sol.status, SolveStatus::kInfeasible);
@@ -12609,14 +12614,14 @@ TEST(SqpSolverCertifiedFallback, T7TheCeilingFlagsTRUEArmOnADriverRowIsThePriced
     bool first_elastic_clamped = false;
     for (const IterationRecord &h : sol.history) {
         if (!h.sqp->elastic) {
-            EXPECT_FALSE(h.sqp->elastic_clamped) << "trial " << h.iteration;
+            EXPECT_FALSE(h.diagnostics.sqp->elastic_clamped) << "trial " << h.iteration;
             continue;
         }
         if (elastic_rows == 0) {
-            first_elastic_clamped = h.sqp->elastic_clamped;
+            first_elastic_clamped = h.diagnostics.sqp->elastic_clamped;
         }
         ++elastic_rows;
-        clamped_rows += h.sqp->elastic_clamped ? 1 : 0;
+        clamped_rows += h.diagnostics.sqp->elastic_clamped ? 1 : 0;
     }
     EXPECT_EQ(elastic_rows, 2);
     EXPECT_EQ(clamped_rows, 1);
@@ -13842,8 +13847,8 @@ TEST(SqpGl0, TheSwitchingRatioIsPredOverDeltaHSquared) {
     SqpSolver driver(opts);
     const SqpResult sol = driver.solve(hven::detail::problem_ref(model), model.start_point());
     ASSERT_FALSE(sol.history.empty());
-    ASSERT_TRUE(sol.history[0].sqp->switching_ratio.has_value());
-    const double r0 = *sol.history[0].sqp->switching_ratio;
+    ASSERT_TRUE(sol.history[0].diagnostics.sqp->switching_ratio.has_value());
+    const double r0 = *sol.history[0].diagnostics.sqp->switching_ratio;
     EXPECT_NEAR(r0, -4.967875 / (0.999 * 0.25), 1e-9);
     // And it is the formula applied to the first judged context, bit for bit.
     ASSERT_FALSE(log.ctx.empty());
@@ -13867,11 +13872,11 @@ TEST(SqpGl0, TheSwitchingRatioIsInfiniteAtZeroViolationAndAbsentWithoutAStep) {
     ASSERT_GE(sol.history.size(), 2u);
     for (const IterationRecord &r : sol.history) {
         if (r.sqp->qp_solved) {
-            ASSERT_TRUE(r.sqp->switching_ratio.has_value());
+            ASSERT_TRUE(r.diagnostics.sqp->switching_ratio.has_value());
             EXPECT_EQ(r.sqp->violation_l1, 0.0);
-            EXPECT_EQ(*r.sqp->switching_ratio, std::numeric_limits<double>::infinity());
+            EXPECT_EQ(*r.diagnostics.sqp->switching_ratio, std::numeric_limits<double>::infinity());
         } else {
-            EXPECT_FALSE(r.sqp->switching_ratio.has_value());
+            EXPECT_FALSE(r.diagnostics.sqp->switching_ratio.has_value());
         }
     }
     EXPECT_FALSE(sol.history.back().sqp->qp_solved) << "the converged row builds no subproblem";
@@ -13926,8 +13931,9 @@ TEST(SqpGl0, ASolveThroughZeroViolationRowsRaisesNoDivisionFlag) {
     std::feclearexcept(FE_ALL_EXCEPT);
     bool reached_zero_h_row = false;
     for (const IterationRecord &r : sol.history) {
-        reached_zero_h_row = reached_zero_h_row ||
-                             (r.sqp->switching_ratio.has_value() && r.sqp->violation_l1 == 0.0);
+        reached_zero_h_row =
+            reached_zero_h_row ||
+            (r.diagnostics.sqp->switching_ratio.has_value() && r.sqp->violation_l1 == 0.0);
     }
     ASSERT_TRUE(reached_zero_h_row) << "premise: an h == 0 row with a ratio";
     EXPECT_EQ(raised, 0);

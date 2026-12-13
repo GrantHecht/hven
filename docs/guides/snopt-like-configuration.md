@@ -115,17 +115,19 @@ produced the step; it is not a contradiction. On a ladder row the row's `qp_mino
 `qp_factorizations` are those of the rung that supplied the step (the last rung), not the major's
 total: read `qp_minor_iterations_total` and `qp_factorizations_total` (main QP, every rung, the SOC
 re-solve) for the work the row cost, and
-`ladder.minor_iterations` / `ladder.factorizations` for the ladder's own share. The row's
+`ladder.minor_iterations` / `ladder.factorizations` for the ladder's own share (`ladder`, the
+`_total` counts and `factorizations_delta` sit in the row's `diagnostics.sqp` object). The row's
 `factorizations` key is the solve's running total, not the row's: `factorizations_delta` is the
 row's own. Full definitions are in `docs/trace-schema-v1.md`.
 
-Per-row step diagnostics. The `sqp` block also reports `pred_df` (the model's predicted objective
+Per-row step diagnostics. The row's `diagnostics.sqp` object (unstable: it may change in any minor
+release) reports `pred_df` (the model's predicted objective
 decrease, the number the switching and trust-region-growth tests use), `f_trial` and `h_trial`
 (objective and l1 violation at the trial point), `soc_f` / `soc_h` (the same at the second-order-
 correction point when one was tried), `h_lin` (the l1 violation the QP step leaves in the
-linearized constraints), and the two binding flags `tr_binding` (the trust radius limited the step)
-and `cap_binding` (a `caller_step_limit` pin did). `tr_binding` and `cap_binding` are also on
-`SqpIterationInfo` in the iteration callback. All of these are report-only: no decision reads them.
+linearized constraints); the stable `sqp` block carries the two binding flags `tr_binding` (the
+trust radius limited the step) and `cap_binding` (a `caller_step_limit` pin did), the same
+`SqpIterationInfo` the iteration callback receives. All of these are report-only: no decision reads them.
 Row `t_s` is seconds since the solve began on a monotonic clock, informational.
 
 Failed-QP dump. `advanced.qp_dump_directory` plus `advanced.qp_dump_policy` (`QpDumpPolicy::kOff`

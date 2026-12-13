@@ -2871,49 +2871,51 @@ hven::detail::IpmSolverImpl::make_iteration_record(const IpmIterate &r) const {
     rec.watchdog = r.watchdog;
     rec.rolled_back = r.rolled_back;
     rec.factorizations = r.factorizations;
-    IpmIterationRow row;
+    IpmIterationInfo row;
+    IpmIterationDiagnostics diag;
     row.phase = this->trace_phase_;
     row.mu = r.mu;
     if (stepped) {
         row.alpha_primal = r.alpha_t * r.alpha_p;
         row.alpha_dual = r.alpha_t * r.alpha_d;
-        row.alpha_scale = r.alpha_t;
+        diag.alpha_scale = r.alpha_t;
         row.line_search_trials = r.ls_iters;
         row.regularization_primal = r.h_pert;
-        row.regularization_primal_total = r.h_pert_cum;
+        diag.regularization_primal_total = r.h_pert_cum;
         if (r.h_facs >= 0) {
             row.inertia_corrections = r.h_facs;
         }
-        row.merit = r.merit_val;
+        diag.merit = r.merit_val;
     }
     if (r.prox_reg_dual >= 0.0) {
         row.regularization_dual = r.prox_reg_dual;
     }
     if (r.prox_reg_primal >= 0.0) {
-        row.proximal_primal = r.prox_reg_primal;
+        diag.proximal_primal = r.prox_reg_primal;
     }
     if (stepped) {
-        row.barrier_objective = r.barr_obj;
+        diag.barrier_objective = r.barr_obj;
     }
     if (r.p_pivots_observed) {
-        row.perturbed_pivots = r.p_pivots;
+        diag.perturbed_pivots = r.p_pivots;
     }
-    row.feasibility_eq = r.econ_inf;
-    row.feasibility_ineq = r.icon_inf;
-    row.merit_penalty_1 = r.pen_par1;
-    row.merit_penalty_2 = r.pen_par2;
+    diag.feasibility_eq = r.econ_inf;
+    diag.feasibility_ineq = r.icon_inf;
+    diag.merit_penalty_1 = r.pen_par1;
+    diag.merit_penalty_2 = r.pen_par2;
     // Caller units, like every other price on the row (the result path divides by the same
     // objective scale the solve ran at).
-    row.max_multiplier_eq = r.max_e_mult / scale;
-    row.max_multiplier_ineq = r.max_i_mult / scale;
+    diag.max_multiplier_eq = r.max_e_mult / scale;
+    diag.max_multiplier_ineq = r.max_i_mult / scale;
     if (r.first_rejection_iter >= 0) {
-        row.first_rejected_trial = r.first_rejection_iter;
+        diag.first_rejected_trial = r.first_rejection_iter;
     }
     if (r.theta_at_first_rejection >= 0.0) {
-        row.theta_first_rejected = r.theta_at_first_rejection;
+        diag.theta_first_rejected = r.theta_at_first_rejection;
     }
-    row.eval_exceptions = r.eval_exceptions;
+    diag.eval_exceptions = r.eval_exceptions;
     rec.ipm = row;
+    rec.diagnostics.ipm = diag;
     return rec;
 }
 
@@ -3121,7 +3123,7 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
     // phase's first iterate: nothing was stepped to reach it. Written only
     // while a callback is installed -- see the commit site.
     double last_step_norm = 0.0;
-    // Its step facts, for IterationEvent::ipm (M8 AP-5 G5): NaN alphas at the
+    // Its step facts, for IterationEvent::ipm (M8 AP-5 G5): absent (nullopt) at the
     // phase's first iterate. Written beside last_step_norm, under its guard.
     this->reached_step_info_ = IpmIterationInfo{};
 
@@ -5140,7 +5142,11 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
                 opts_.advanced.inertia_mode == IpmInertiaMode::kProximalRegularization
                     ? std::max(stepped.prox_reg_dual, 0.0)
                     : (kkt_dc_applied ? dual_shift : 0.0);
-            reached.inertia_corrections = static_cast<Index>(stepped.h_facs);
+            // Absent when no ladder ran (a non-finite Newton direction records -1), the
+            // record's encoding of the same case.
+            reached.inertia_corrections =
+                stepped.h_facs >= 0 ? std::optional<Index>(static_cast<Index>(stepped.h_facs))
+                                    : std::nullopt;
             reached.line_search_trials = static_cast<Index>(stepped.ls_iters);
         }
 

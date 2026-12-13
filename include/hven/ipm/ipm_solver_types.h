@@ -119,8 +119,9 @@ struct IpmResult : SolveResult {
     /// @brief Multipliers of those same rows, same order.
     Vec internal_fixed_lambda_e;
 
-    /// @brief One `IterationRecord` per counted iteration of every phase, in order (`ipm` block
-    ///        set): the depth-0 `iter` trace stream row for row. Always on, sink or not.
+    /// @brief One `IterationRecord` per counted iteration of every phase, in order (`ipm` and
+    ///        `diagnostics.ipm` set): the depth-0 `iter` trace stream row for row. Always on,
+    ///        sink or not.
     std::vector<IterationRecord> history;
 
     /// @brief The engine's own terminal measurements: what its convergence test

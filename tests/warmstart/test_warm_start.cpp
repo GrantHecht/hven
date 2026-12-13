@@ -675,7 +675,7 @@ TEST(WarmStart, HotReusesFactorization) {
     ASSERT_FALSE(sol2.history.empty());
     ASSERT_TRUE(sol2.history[0].sqp->qp_solved)
         << "the bound change must force a real first subproblem";
-    EXPECT_EQ(sol2.history[0].sqp->qp_factorizations.value_or(0), 0)
+    EXPECT_EQ(sol2.history[0].diagnostics.sqp->qp_factorizations.value_or(0), 0)
         << "the FIRST subproblem on a brand-new engine instance must reuse the producer's K0 "
            "outright via the hot handle -- THE PIN";
     EXPECT_EQ(sol2.counters.start_level_used, StartLevel::kHot);
@@ -725,7 +725,7 @@ TEST(WarmStart, AnIdenticalOptionsRebuildStillAdoptsAHotHandle) {
                                          consumer.start_point(), sol1.sqp_warm_start);
     ASSERT_FALSE(sol2.history.empty());
     ASSERT_TRUE(sol2.history[0].sqp->qp_solved);
-    EXPECT_EQ(sol2.history[0].sqp->qp_factorizations.value_or(0), 0)
+    EXPECT_EQ(sol2.history[0].diagnostics.sqp->qp_factorizations.value_or(0), 0)
         << "an identical-options rebuild must still adopt the producer's K0 -- THE PIN";
     EXPECT_EQ(sol2.counters.start_level_used, StartLevel::kHot);
     EXPECT_EQ(sol2.status, SolveStatus::kOptimal);
@@ -772,7 +772,7 @@ TEST(WarmStart, AChangedQpOptionRefusesAHotHandle) {
                                          consumer.start_point(), sol1.sqp_warm_start);
     ASSERT_FALSE(sol2.history.empty());
     ASSERT_TRUE(sol2.history[0].sqp->qp_solved);
-    EXPECT_GE(sol2.history[0].sqp->qp_factorizations.value_or(0), 1)
+    EXPECT_GE(sol2.history[0].diagnostics.sqp->qp_factorizations.value_or(0), 1)
         << "a handle produced under different QP options must not be adopted -- THE PIN";
     EXPECT_EQ(sol2.counters.start_level_used, StartLevel::kWarm);
     EXPECT_EQ(sol2.status, SolveStatus::kOptimal);
@@ -810,7 +810,7 @@ TEST(WarmStart, AChangedThreadCountRefusesAHotHandle) {
                                          consumer.start_point(), sol1.sqp_warm_start);
     ASSERT_FALSE(sol2.history.empty());
     ASSERT_TRUE(sol2.history[0].sqp->qp_solved);
-    EXPECT_GE(sol2.history[0].sqp->qp_factorizations.value_or(0), 1)
+    EXPECT_GE(sol2.history[0].diagnostics.sqp->qp_factorizations.value_or(0), 1)
         << "a handle produced at a different thread count must not be adopted -- THE PIN";
     EXPECT_EQ(sol2.counters.start_level_used, StartLevel::kWarm);
     EXPECT_EQ(sol2.status, SolveStatus::kOptimal);
@@ -852,7 +852,7 @@ TEST(WarmStart, AFailedOptionReplacementLeavesHotReuseIntact) {
                                          consumer.start_point(), sol1.sqp_warm_start);
     ASSERT_FALSE(sol2.history.empty());
     ASSERT_TRUE(sol2.history[0].sqp->qp_solved);
-    EXPECT_EQ(sol2.history[0].sqp->qp_factorizations.value_or(0), 0)
+    EXPECT_EQ(sol2.history[0].diagnostics.sqp->qp_factorizations.value_or(0), 0)
         << "the refused replacement must not have reached the engine -- THE PIN";
     EXPECT_EQ(sol2.counters.start_level_used, StartLevel::kHot);
     EXPECT_EQ(sol2.status, SolveStatus::kOptimal);
@@ -908,7 +908,7 @@ TEST(WarmStart, TheLiveCacheCarriesTheChainAcrossAnIdenticalOptionsRebuild) {
         driver.solve(hven::detail::problem_ref(m_lo), m_lo.start_point(), s1.sqp_warm_start);
     ASSERT_FALSE(s2.history.empty());
     ASSERT_TRUE(s2.history[0].sqp->qp_solved);
-    EXPECT_EQ(s2.history[0].sqp->qp_factorizations.value_or(0), 0);
+    EXPECT_EQ(s2.history[0].diagnostics.sqp->qp_factorizations.value_or(0), 0);
     EXPECT_EQ(s2.counters.start_level_used, StartLevel::kHot);
     EXPECT_EQ(s2.status, SolveStatus::kOptimal);
     ASSERT_NE(SqpWarmAccess::state(s2.sqp_warm_start).hot, nullptr);
@@ -922,7 +922,7 @@ TEST(WarmStart, TheLiveCacheCarriesTheChainAcrossAnIdenticalOptionsRebuild) {
         driver.solve(hven::detail::problem_ref(m_hi), m_hi.start_point(), s2.sqp_warm_start);
     ASSERT_FALSE(s3.history.empty());
     ASSERT_TRUE(s3.history[0].sqp->qp_solved);
-    EXPECT_EQ(s3.history[0].sqp->qp_factorizations.value_or(0), 0)
+    EXPECT_EQ(s3.history[0].diagnostics.sqp->qp_factorizations.value_or(0), 0)
         << "the rebuilt engine must adopt the handle its predecessor committed -- THE PIN";
     EXPECT_EQ(s3.counters.start_level_used, StartLevel::kHot);
     EXPECT_EQ(s3.status, SolveStatus::kOptimal);
@@ -935,7 +935,7 @@ TEST(WarmStart, TheLiveCacheCarriesTheChainAcrossAnIdenticalOptionsRebuild) {
         driver.solve(hven::detail::problem_ref(m_lo), m_lo.start_point(), s3.sqp_warm_start);
     ASSERT_FALSE(s4.history.empty());
     ASSERT_TRUE(s4.history[0].sqp->qp_solved);
-    EXPECT_EQ(s4.history[0].sqp->qp_factorizations.value_or(0), 0);
+    EXPECT_EQ(s4.history[0].diagnostics.sqp->qp_factorizations.value_or(0), 0);
     EXPECT_EQ(s4.counters.start_level_used, StartLevel::kHot);
     EXPECT_EQ(s4.status, SolveStatus::kOptimal);
 }
@@ -992,7 +992,7 @@ TEST(WarmStart, AFailedReplacementLeavesTheDriversOwnLiveCacheInForce) {
                                       SqpWarmAccess::wrap(warm));
     ASSERT_FALSE(s3.history.empty());
     ASSERT_TRUE(s3.history[0].sqp->qp_solved);
-    EXPECT_EQ(s3.history[0].sqp->qp_factorizations.value_or(0), 0)
+    EXPECT_EQ(s3.history[0].diagnostics.sqp->qp_factorizations.value_or(0), 0)
         << "only the surviving engine's OWN cache can produce this -- THE PIN";
     EXPECT_EQ(s3.counters.start_level_used, StartLevel::kHot);
     EXPECT_EQ(s3.status, SolveStatus::kOptimal);
@@ -1051,8 +1051,8 @@ TEST(WarmStart, HotReuseIsNeverAnswerObservable) {
     ASSERT_EQ(warm.counters.start_level_used, StartLevel::kWarm);
     ASSERT_FALSE(hot.history.empty());
     ASSERT_FALSE(warm.history.empty());
-    ASSERT_EQ(hot.history[0].sqp->qp_factorizations.value_or(0), 0);
-    ASSERT_GE(warm.history[0].sqp->qp_factorizations.value_or(0), 1);
+    ASSERT_EQ(hot.history[0].diagnostics.sqp->qp_factorizations.value_or(0), 0);
+    ASSERT_GE(warm.history[0].diagnostics.sqp->qp_factorizations.value_or(0), 1);
 
     // The answer, read as BITS, not as `==`: EXPECT_EQ on two doubles calls
     // -0.0 and +0.0 equal though their bits differ, and would call NaN unequal
@@ -1154,7 +1154,7 @@ TEST(WarmStart, ChangedHValueDegradesToWarmWithRefactorization) {
 
     ASSERT_FALSE(sol2.history.empty());
     ASSERT_TRUE(sol2.history[0].sqp->qp_solved);
-    EXPECT_GE(sol2.history[0].sqp->qp_factorizations.value_or(0), 1)
+    EXPECT_GE(sol2.history[0].diagnostics.sqp->qp_factorizations.value_or(0), 1)
         << "a values-hash mismatch (condition (c)) must force a genuine refactorization on the "
            "first subproblem -- THE PIN";
     EXPECT_EQ(sol2.counters.start_level_used, StartLevel::kWarm)
@@ -1317,7 +1317,7 @@ TEST(WarmStart, ProducerSolvingAgainBeforeHandleConsumedDegradesToWarm) {
     ASSERT_EQ(control.status, SolveStatus::kOptimal);
     ASSERT_FALSE(control.history.empty());
     ASSERT_TRUE(control.history[0].sqp->qp_solved);
-    EXPECT_EQ(control.history[0].sqp->qp_factorizations.value_or(0), 0)
+    EXPECT_EQ(control.history[0].diagnostics.sqp->qp_factorizations.value_or(0), 0)
         << "the clean hand-off must reuse outright -- this is the baseline POISONED is judged "
            "against";
     EXPECT_EQ(control.counters.start_level_used, StartLevel::kHot);
@@ -1345,7 +1345,7 @@ TEST(WarmStart, ProducerSolvingAgainBeforeHandleConsumedDegradesToWarm) {
 
     ASSERT_FALSE(poisoned.history.empty());
     ASSERT_TRUE(poisoned.history[0].sqp->qp_solved);
-    EXPECT_GE(poisoned.history[0].sqp->qp_factorizations.value_or(0), 1)
+    EXPECT_GE(poisoned.history[0].diagnostics.sqp->qp_factorizations.value_or(0), 1)
         << "a stale generation must force a genuine refactorization -- THE PIN";
     EXPECT_EQ(poisoned.counters.start_level_used, StartLevel::kWarm)
         << "degrades silently rather than certifying kHot against a handle whose factorization "
@@ -1410,7 +1410,7 @@ TEST(WarmStart, RefusedAdoptionDoesNotCorruptProducersOwnState) {
     ASSERT_EQ(sol_again.status, SolveStatus::kOptimal);
     ASSERT_FALSE(sol_again.history.empty());
     ASSERT_TRUE(sol_again.history[0].sqp->qp_solved);
-    EXPECT_EQ(sol_again.history[0].sqp->qp_factorizations.value_or(0), 0)
+    EXPECT_EQ(sol_again.history[0].diagnostics.sqp->qp_factorizations.value_or(0), 0)
         << "driver_bad's refused adoption must not have touched driver1's OWN BorderState -- THE "
            "PIN";
 

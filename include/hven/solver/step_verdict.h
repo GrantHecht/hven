@@ -5,7 +5,7 @@
 
 /// @file
 /// @brief The SQP globalization's verdict on one trial step, as a history row
-///        reports it (`SqpIterationRow::verdict`).
+///        reports it (`SqpIterationInfo::verdict`).
 
 namespace hven {
 

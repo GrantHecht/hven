@@ -2,7 +2,7 @@
 // (see LICENSE).
 
 // test_iteration_telemetry.cpp -- M8 I19-1: the report-only per-row telemetry of the SQP engine's
-// `sqp` block (SqpIterationRow) and of SqpIterationInfo.
+// `sqp` block and `diagnostics.sqp` block (SqpIterationInfo, SqpIterationDiagnostics).
 //
 //   pred_df / f_trial / h_trial / h_lin   against an independent recomputation from the model
 //   soc_f / soc_h                         the Maratos fixture's SOC-rescued row
@@ -275,27 +275,30 @@ TEST(IterationTelemetry, PredDfAndTheTrialPointAgreeWithAnIndependentRecomputati
         m->eval_grad_f(xk, g);
         const double pred =
             -(g.dot(step) + 0.5 * (2.0 * m->w.array() * step.array().square()).sum());
-        ASSERT_TRUE(h.sqp->pred_df.has_value());
-        ASSERT_TRUE(h.sqp->f_trial.has_value());
-        ASSERT_TRUE(h.sqp->h_trial.has_value());
-        EXPECT_NEAR(*h.sqp->pred_df, pred, 1e-9 * (1.0 + std::abs(pred))) << "row " << k;
-        EXPECT_NEAR(*h.sqp->f_trial, m->eval_f(xn), 1e-9 * (1.0 + std::abs(m->eval_f(xn))))
+        ASSERT_TRUE(h.diagnostics.sqp->pred_df.has_value());
+        ASSERT_TRUE(h.diagnostics.sqp->f_trial.has_value());
+        ASSERT_TRUE(h.diagnostics.sqp->h_trial.has_value());
+        EXPECT_NEAR(*h.diagnostics.sqp->pred_df, pred, 1e-9 * (1.0 + std::abs(pred)))
             << "row " << k;
-        EXPECT_NEAR(*h.sqp->h_trial, std::abs(xn[0] - xn[1]), 1e-9) << "row " << k;
+        EXPECT_NEAR(*h.diagnostics.sqp->f_trial, m->eval_f(xn),
+                    1e-9 * (1.0 + std::abs(m->eval_f(xn))))
+            << "row " << k;
+        EXPECT_NEAR(*h.diagnostics.sqp->h_trial, std::abs(xn[0] - xn[1]), 1e-9) << "row " << k;
         // A linear constraint: the linearization is exact, so the step leaves what it leaves.
-        ASSERT_TRUE(h.sqp->h_lin.has_value());
-        EXPECT_NEAR(*h.sqp->h_lin, std::abs(xn[0] - xn[1]), 1e-9) << "row " << k;
+        ASSERT_TRUE(h.diagnostics.sqp->h_lin.has_value());
+        EXPECT_NEAR(*h.diagnostics.sqp->h_lin, std::abs(xn[0] - xn[1]), 1e-9) << "row " << k;
         // A quadratic model predicts an exact decrease.
-        EXPECT_NEAR(*h.sqp->pred_df, m->eval_f(xk) - m->eval_f(xn), 1e-8) << "row " << k;
-        EXPECT_FALSE(h.sqp->soc_f.has_value());
-        EXPECT_FALSE(h.sqp->soc_h.has_value());
+        EXPECT_NEAR(*h.diagnostics.sqp->pred_df, m->eval_f(xk) - m->eval_f(xn), 1e-8)
+            << "row " << k;
+        EXPECT_FALSE(h.diagnostics.sqp->soc_f.has_value());
+        EXPECT_FALSE(h.diagnostics.sqp->soc_h.has_value());
         ++checked;
     }
     EXPECT_GE(checked, 2) << "premise: several accepted rows";
     const IterationRecord &last = r.history.back();
     EXPECT_FALSE(last.sqp->qp_solved);
-    EXPECT_FALSE(last.sqp->pred_df.has_value());
-    EXPECT_FALSE(last.sqp->h_lin.has_value());
+    EXPECT_FALSE(last.diagnostics.sqp->pred_df.has_value());
+    EXPECT_FALSE(last.diagnostics.sqp->h_lin.has_value());
 }
 
 TEST(IterationTelemetry, HLinIsTheLinearizedViolationOfANonlinearRowAtTheStep) {
@@ -320,12 +323,14 @@ TEST(IterationTelemetry, HLinIsTheLinearizedViolationOfANonlinearRowAtTheStep) {
         const double c = xk[0] * xk[0] + xk[1] * xk[1] - 1.0;
         const double lin = c + 2.0 * xk[0] * step[0] + 2.0 * xk[1] * step[1];
         const double h_trial = std::abs(xn[0] * xn[0] + xn[1] * xn[1] - 1.0);
-        ASSERT_TRUE(h.sqp->h_lin.has_value());
-        ASSERT_TRUE(h.sqp->h_trial.has_value());
-        EXPECT_NEAR(*h.sqp->h_lin, std::abs(lin), 1e-9 * (1.0 + std::abs(lin))) << "row " << k;
-        EXPECT_NEAR(*h.sqp->h_trial, h_trial, 1e-9 * (1.0 + h_trial)) << "row " << k;
+        ASSERT_TRUE(h.diagnostics.sqp->h_lin.has_value());
+        ASSERT_TRUE(h.diagnostics.sqp->h_trial.has_value());
+        EXPECT_NEAR(*h.diagnostics.sqp->h_lin, std::abs(lin), 1e-9 * (1.0 + std::abs(lin)))
+            << "row " << k;
+        EXPECT_NEAR(*h.diagnostics.sqp->h_trial, h_trial, 1e-9 * (1.0 + h_trial)) << "row " << k;
         if (k == 0) {
-            EXPECT_GT(*h.sqp->h_lin, 1.0) << "premise: the radius left the linearization open";
+            EXPECT_GT(*h.diagnostics.sqp->h_lin, 1.0)
+                << "premise: the radius left the linearization open";
         }
         ++checked;
     }
@@ -360,21 +365,24 @@ CircleChecks check_circle_rows(const ScaledCircle &m, const SqpResult &r, const 
         const double h_trial = viol(g_trial);
         const double h_lin = viol(g_lin);
         const double f_trial = m.sf * (xn[0] + xn[1]);
-        EXPECT_TRUE(h.sqp->h_trial.has_value() && h.sqp->h_lin.has_value() &&
-                    h.sqp->f_trial.has_value())
+        EXPECT_TRUE(h.diagnostics.sqp->h_trial.has_value() &&
+                    h.diagnostics.sqp->h_lin.has_value() && h.diagnostics.sqp->f_trial.has_value())
             << "row " << k;
-        if (!h.sqp->h_trial || !h.sqp->h_lin || !h.sqp->f_trial) {
+        if (!h.diagnostics.sqp->h_trial || !h.diagnostics.sqp->h_lin ||
+            !h.diagnostics.sqp->f_trial) {
             continue;
         }
-        EXPECT_NEAR(*h.sqp->h_trial, h_trial, 1e-9 * (1.0 + h_trial)) << "row " << k;
-        EXPECT_NEAR(*h.sqp->h_lin, h_lin, 1e-9 * (1.0 + h_lin)) << "row " << k;
-        EXPECT_NEAR(*h.sqp->f_trial, f_trial, 1e-9 * (1.0 + std::abs(f_trial))) << "row " << k;
+        EXPECT_NEAR(*h.diagnostics.sqp->h_trial, h_trial, 1e-9 * (1.0 + h_trial)) << "row " << k;
+        EXPECT_NEAR(*h.diagnostics.sqp->h_lin, h_lin, 1e-9 * (1.0 + h_lin)) << "row " << k;
+        EXPECT_NEAR(*h.diagnostics.sqp->f_trial, f_trial, 1e-9 * (1.0 + std::abs(f_trial)))
+            << "row " << k;
         // The next row is evaluated AT the trial point: its exported values are the same numbers.
         EXPECT_TRUE(r.history[k + 1].f.has_value());
-        EXPECT_NEAR(r.history[k + 1].f.value_or(0.0), *h.sqp->f_trial,
+        EXPECT_NEAR(r.history[k + 1].f.value_or(0.0), *h.diagnostics.sqp->f_trial,
                     1e-9 * (1.0 + std::abs(f_trial)))
             << "row " << k;
-        EXPECT_NEAR(r.history[k + 1].sqp->violation_l1, *h.sqp->h_trial, 1e-9 * (1.0 + h_trial))
+        EXPECT_NEAR(r.history[k + 1].sqp->violation_l1, *h.diagnostics.sqp->h_trial,
+                    1e-9 * (1.0 + h_trial))
             << "row " << k;
         ++out.checked;
         out.open_rows += h_lin > 0.0 ? 1 : 0;
@@ -433,8 +441,9 @@ TEST(IterationTelemetry, PredDfIsInCallerUnitsWhenRowAndObjectiveScalingAreActiv
     Tap tap;
     tap.attach(s);
     const SqpResult r = s.solve(p, Vec{{0.0, 6.0}});
-    ASSERT_TRUE(r.history[0].sqp->h_trial.has_value());
-    EXPECT_GT(*r.history[0].sqp->h_trial, 0.0) << "premise: the radius left the row violated";
+    ASSERT_TRUE(r.history[0].diagnostics.sqp->h_trial.has_value());
+    EXPECT_GT(*r.history[0].diagnostics.sqp->h_trial, 0.0)
+        << "premise: the radius left the row violated";
     ASSERT_TRUE(r.scaling.active) << "premise: scaling fired";
     ASSERT_LT(r.scaling.objective, 0.1);
     ASSERT_LT(r.scaling.row_min, 0.5);
@@ -453,19 +462,24 @@ TEST(IterationTelemetry, PredDfIsInCallerUnitsWhenRowAndObjectiveScalingAreActiv
             -(g.dot(step) + 0.5 * (2.0 * m->w.array() * step.array().square()).sum());
         const double h_trial = std::abs(1.0e3 * (xn[0] - xn[1]));
         const double h_lin = h_trial; // a linear row: the linearization is exact
-        ASSERT_TRUE(h.sqp->pred_df && h.sqp->f_trial && h.sqp->h_trial && h.sqp->h_lin);
-        EXPECT_NEAR(*h.sqp->pred_df, pred, 1e-7 * (1.0 + std::abs(pred))) << "row " << k;
+        ASSERT_TRUE(h.diagnostics.sqp->pred_df && h.diagnostics.sqp->f_trial &&
+                    h.diagnostics.sqp->h_trial && h.diagnostics.sqp->h_lin);
+        EXPECT_NEAR(*h.diagnostics.sqp->pred_df, pred, 1e-7 * (1.0 + std::abs(pred)))
+            << "row " << k;
         // The quadratic model is exact, so the prediction is the caller-unit objective decrease.
-        EXPECT_NEAR(*h.sqp->pred_df, m->eval_f(xk) - m->eval_f(xn), 1e-7 * (1.0 + std::abs(pred)))
+        EXPECT_NEAR(*h.diagnostics.sqp->pred_df, m->eval_f(xk) - m->eval_f(xn),
+                    1e-7 * (1.0 + std::abs(pred)))
             << "row " << k;
-        EXPECT_NEAR(*h.sqp->f_trial, m->eval_f(xn), 1e-7 * (1.0 + std::abs(m->eval_f(xn))))
+        EXPECT_NEAR(*h.diagnostics.sqp->f_trial, m->eval_f(xn),
+                    1e-7 * (1.0 + std::abs(m->eval_f(xn))))
             << "row " << k;
-        EXPECT_NEAR(*h.sqp->h_trial, h_trial, 1e-7 * (1.0 + h_trial)) << "row " << k;
-        EXPECT_NEAR(*h.sqp->h_lin, h_lin, 1e-7 * (1.0 + h_lin)) << "row " << k;
+        EXPECT_NEAR(*h.diagnostics.sqp->h_trial, h_trial, 1e-7 * (1.0 + h_trial)) << "row " << k;
+        EXPECT_NEAR(*h.diagnostics.sqp->h_lin, h_lin, 1e-7 * (1.0 + h_lin)) << "row " << k;
         ASSERT_TRUE(r.history[k + 1].f.has_value());
-        EXPECT_NEAR(*r.history[k + 1].f, *h.sqp->f_trial, 1e-7 * (1.0 + std::abs(pred)))
+        EXPECT_NEAR(*r.history[k + 1].f, *h.diagnostics.sqp->f_trial, 1e-7 * (1.0 + std::abs(pred)))
             << "row " << k;
-        EXPECT_NEAR(r.history[k + 1].sqp->violation_l1, *h.sqp->h_trial, 1e-7 * (1.0 + h_trial))
+        EXPECT_NEAR(r.history[k + 1].sqp->violation_l1, *h.diagnostics.sqp->h_trial,
+                    1e-7 * (1.0 + h_trial))
             << "row " << k;
         ++checked;
     }
@@ -486,11 +500,12 @@ TEST(IterationTelemetry, HLinIsNullUnderAnEqualityBasisReduction) {
     ASSERT_FALSE(r.equality_basis.dropped_rows.empty()) << "premise: the basis dropped a row";
     int stepped = 0;
     for (const IterationRecord &h : r.history) {
-        if (!h.sqp->qp_solved || !h.sqp->pred_df) {
+        if (!h.sqp->qp_solved || !h.diagnostics.sqp->pred_df) {
             continue;
         }
-        EXPECT_FALSE(h.sqp->h_lin.has_value()) << "the reduced QP's rows are not the model's";
-        EXPECT_TRUE(h.sqp->h_trial.has_value());
+        EXPECT_FALSE(h.diagnostics.sqp->h_lin.has_value())
+            << "the reduced QP's rows are not the model's";
+        EXPECT_TRUE(h.diagnostics.sqp->h_trial.has_value());
         ++stepped;
     }
     EXPECT_GE(stepped, 1);
@@ -514,21 +529,22 @@ TEST(IterationTelemetry, TheSocPointIsReportedOnTheRescuedRowAndOnlyThere) {
     for (std::size_t k = 0; k + 1 < r.history.size(); ++k) {
         const IterationRecord &h = r.history[k];
         if (!h.soc) {
-            EXPECT_FALSE(h.sqp->soc_f.has_value()) << "row " << k;
-            EXPECT_FALSE(h.sqp->soc_h.has_value()) << "row " << k;
+            EXPECT_FALSE(h.diagnostics.sqp->soc_f.has_value()) << "row " << k;
+            EXPECT_FALSE(h.diagnostics.sqp->soc_h.has_value()) << "row " << k;
             continue;
         }
         saw = true;
         const Vec &xs = tap.x[k + 1]; // the SOC point is the iterate the rescue moved to
         const double f_soc = m->eval_f(xs);
-        ASSERT_TRUE(h.sqp->soc_f.has_value());
-        ASSERT_TRUE(h.sqp->soc_h.has_value());
-        EXPECT_NEAR(*h.sqp->soc_f, f_soc, 1e-9 * (1.0 + std::abs(f_soc)));
-        EXPECT_NEAR(*h.sqp->soc_h, std::abs(xs[0] * xs[0] + xs[1] * xs[1] - 1.0), 1e-12);
+        ASSERT_TRUE(h.diagnostics.sqp->soc_f.has_value());
+        ASSERT_TRUE(h.diagnostics.sqp->soc_h.has_value());
+        EXPECT_NEAR(*h.diagnostics.sqp->soc_f, f_soc, 1e-9 * (1.0 + std::abs(f_soc)));
+        EXPECT_NEAR(*h.diagnostics.sqp->soc_h, std::abs(xs[0] * xs[0] + xs[1] * xs[1] - 1.0),
+                    1e-12);
         // The raw QP step was the one rejected: its violation exceeded the rescue's.
-        ASSERT_TRUE(h.sqp->h_trial.has_value());
-        EXPECT_GT(*h.sqp->h_trial, *h.sqp->soc_h);
-        EXPECT_NE(*h.sqp->f_trial, *h.sqp->soc_f);
+        ASSERT_TRUE(h.diagnostics.sqp->h_trial.has_value());
+        EXPECT_GT(*h.diagnostics.sqp->h_trial, *h.diagnostics.sqp->soc_h);
+        EXPECT_NE(*h.diagnostics.sqp->f_trial, *h.diagnostics.sqp->soc_f);
     }
     EXPECT_TRUE(saw);
 }
@@ -611,11 +627,13 @@ TEST(IterationTelemetry, RowWorkTotalsReconcileWithTheSolvesCounters) {
     Index facts = 0;
     Index delta = 0;
     for (const IterationRecord &h : r.history) {
-        minors += h.sqp->qp_minor_iterations_total;
-        facts += h.sqp->qp_factorizations_total;
-        delta += h.sqp->factorizations_delta;
-        EXPECT_GE(h.sqp->qp_minor_iterations_total, h.sqp->qp_minor_iterations.value_or(0));
-        EXPECT_GE(h.sqp->qp_factorizations_total, h.sqp->qp_factorizations.value_or(0));
+        minors += h.diagnostics.sqp->qp_minor_iterations_total;
+        facts += h.diagnostics.sqp->qp_factorizations_total;
+        delta += h.diagnostics.sqp->factorizations_delta;
+        EXPECT_GE(h.diagnostics.sqp->qp_minor_iterations_total,
+                  h.sqp->qp_minor_iterations.value_or(0));
+        EXPECT_GE(h.diagnostics.sqp->qp_factorizations_total,
+                  h.diagnostics.sqp->qp_factorizations.value_or(0));
     }
     EXPECT_EQ(minors, r.counters.qp_minor_iters);
     EXPECT_EQ(facts, r.counters.factorizations);
@@ -644,26 +662,26 @@ TEST(IterationTelemetry, ALadderRowsTotalsDominateItsLastRungAndItsOwnShare) {
     Index facts = 0;
     Index delta = 0;
     for (const IterationRecord &h : r.history) {
-        minors += h.sqp->qp_minor_iterations_total;
-        facts += h.sqp->qp_factorizations_total;
-        delta += h.sqp->factorizations_delta;
-        if (!h.sqp->ladder) {
+        minors += h.diagnostics.sqp->qp_minor_iterations_total;
+        facts += h.diagnostics.sqp->qp_factorizations_total;
+        delta += h.diagnostics.sqp->factorizations_delta;
+        if (!h.diagnostics.sqp->ladder) {
             continue;
         }
         ++ladders;
-        const SqpElasticLadderRow &l = *h.sqp->ladder;
+        const SqpElasticLadderRow &l = *h.diagnostics.sqp->ladder;
         EXPECT_GT(l.rho_0, 0.0);
         EXPECT_GE(l.rho, l.rho_0);
         EXPECT_GE(l.minor_iterations, h.sqp->qp_minor_iterations.value_or(0));
-        EXPECT_GE(l.factorizations, h.sqp->qp_factorizations.value_or(0));
+        EXPECT_GE(l.factorizations, h.diagnostics.sqp->qp_factorizations.value_or(0));
         EXPECT_GE(l.factorizations, 1) << "the chain factorizes at least once";
         if (l.rungs > 0) {
             ++multi_rung;
             // The row's own figures are the last rung's; the ladder's are every rung's.
-            EXPECT_GT(l.factorizations, h.sqp->qp_factorizations.value_or(0));
+            EXPECT_GT(l.factorizations, h.diagnostics.sqp->qp_factorizations.value_or(0));
         }
-        EXPECT_GE(h.sqp->qp_minor_iterations_total, l.minor_iterations);
-        EXPECT_GE(h.sqp->qp_factorizations_total, l.factorizations);
+        EXPECT_GE(h.diagnostics.sqp->qp_minor_iterations_total, l.minor_iterations);
+        EXPECT_GE(h.diagnostics.sqp->qp_factorizations_total, l.factorizations);
     }
     EXPECT_GE(ladders, 1);
     ASSERT_GT(multi_rung, 0) << "premise: a ladder row climbed, so the M6 kill is live";
@@ -697,13 +715,14 @@ TEST(IterationTelemetry, ARestorationPhasesRowsCarryTheWorkTheParentLeavesOut) {
     int nested = 0;
     for (const IterationRecord &h : sink.rows) {
         ASSERT_TRUE(h.sqp.has_value());
-        minors += h.sqp->qp_minor_iterations_total;
-        facts += h.sqp->qp_factorizations_total;
+        minors += h.diagnostics.sqp->qp_minor_iterations_total;
+        facts += h.diagnostics.sqp->qp_factorizations_total;
         if (h.sqp->depth > 0) {
             ++nested;
-            EXPECT_TRUE(std::isfinite(h.sqp->t_s));
-            EXPECT_GE(h.sqp->t_s, 0.0);
-            EXPECT_LE(h.sqp->t_s, r.wall_seconds + 1e-3) << "counts from the nested solve's entry";
+            EXPECT_TRUE(std::isfinite(h.diagnostics.sqp->t_s));
+            EXPECT_GE(h.diagnostics.sqp->t_s, 0.0);
+            EXPECT_LE(h.diagnostics.sqp->t_s, r.wall_seconds + 1e-3)
+                << "counts from the nested solve's entry";
         }
     }
     ASSERT_GT(nested, 0) << "premise: depth-1 rows were emitted";
@@ -727,10 +746,10 @@ TEST(IterationTelemetry, SocPointIsReportedOnARowWhereTheCorrectionWasTriedAndLo
         const SqpResult r = s.solve(p, Vec{{std::cos(theta), std::sin(theta)}});
         for (std::size_t k = 0; k < r.history.size(); ++k) {
             const IterationRecord &h = r.history[k];
-            if (!h.sqp->soc_f.has_value()) {
+            if (!h.diagnostics.sqp->soc_f.has_value()) {
                 continue;
             }
-            EXPECT_TRUE(h.sqp->soc_h.has_value());
+            EXPECT_TRUE(h.diagnostics.sqp->soc_h.has_value());
             if (!h.soc) {
                 ++tried_and_lost;
             }
@@ -749,9 +768,9 @@ TEST(IterationTelemetry, TheRowClockIsMonotoneAndInsideTheSolve) {
     ASSERT_GE(r.history.size(), 3u);
     double prev = 0.0;
     for (const IterationRecord &h : r.history) {
-        EXPECT_TRUE(std::isfinite(h.sqp->t_s));
-        EXPECT_GE(h.sqp->t_s, prev);
-        prev = h.sqp->t_s;
+        EXPECT_TRUE(std::isfinite(h.diagnostics.sqp->t_s));
+        EXPECT_GE(h.diagnostics.sqp->t_s, prev);
+        prev = h.diagnostics.sqp->t_s;
     }
     EXPECT_GT(prev, 0.0);
     EXPECT_LE(prev, r.wall_seconds + 1e-3);

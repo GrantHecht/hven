@@ -67,6 +67,7 @@ SolveBeginTraceEvent begin(TraceEngine engine) {
 IterationRecord ipm_row(Index iteration, bool restoration) {
     IterationRecord r;
     r.ipm.emplace();
+    r.diagnostics.ipm.emplace();
     r.iteration = iteration;
     r.tier = restoration ? IterationTier::kRestoration : IterationTier::kBarrier;
     r.recovering = restoration;
@@ -91,6 +92,7 @@ IterationRecord ipm_row(Index iteration, bool restoration) {
 IterationRecord sqp_row(Index iteration, int depth) {
     IterationRecord r;
     r.sqp.emplace();
+    r.diagnostics.sqp.emplace();
     r.iteration = iteration;
     r.tier = IterationTier::kWalk;
     r.f = -2.5;
@@ -104,12 +106,12 @@ IterationRecord sqp_row(Index iteration, int depth) {
     r.accepted = depth == 0;
     r.factorizations = 7 + iteration;
     r.sqp->depth = depth;
-    r.sqp->mode = QpTraceMode::kWalk;
+    r.diagnostics.sqp->mode = QpTraceMode::kWalk;
     r.sqp->trust_radius = 2.0;
     r.sqp->violation_l1 = 1.5;
     r.sqp->qp_solved = true;
     if (depth == 0) {
-        r.sqp->switching_ratio = 0.5; // R_k < 1: an h-type trial
+        r.diagnostics.sqp->switching_ratio = 0.5; // R_k < 1: an h-type trial
     }
     return r;
 }

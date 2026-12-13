@@ -261,6 +261,23 @@
   `qp_inexact_refused_residual` (also in `solve.end.counters`). New page `docs/qp-subproblems.md`
   states the statuses, the five reasons and the acceptance rule; `QpSubproblemsDoc.ConstantsMatch`
   keeps its constants equal to the code's.
+- **One iteration shape for both engines (O5).** `IpmIterationRow` and `SqpIterationRow` are
+  removed. `IterationRecord` (the `history` rows and the trace `iter` row) now carries the same
+  `IpmIterationInfo` / `SqpIterationInfo` the iteration callback's `IterationEvent` carries (moved
+  from `solve_result.h` to `hven/solver/iteration_record.h`, which `solve_result.h` includes), plus
+  a new `diagnostics` member (`IterationDiagnostics` holding `IpmIterationDiagnostics` /
+  `SqpIterationDiagnostics`): everything the row reported beyond the callback's block, explicitly
+  unstable (changes in a minor release, never in a patch). The callback stops using sentinels: the
+  IPM block's `alpha_primal`, `alpha_dual`, `regularization_primal`, `regularization_dual`,
+  `inertia_corrections` and `line_search_trials`, and the SQP block's `verdict`,
+  `regularization_dual`, `qp_status` and `qp_minor_iterations` are `std::optional`, absent where
+  the trace row writes `null` (an interior-point event at a phase's first point; an SQP row without
+  a solved subproblem; `inertia_corrections` for a non-finite Newton direction, which read -1).
+  Trace: the `iter` line's engine object now holds only the stable keys and a new
+  `"diagnostics": {"ipm"|"sqp": {...}}` object holds the rest; every key keeps its name and value
+  (the three golden lines re-derived; values proven identical key by key). Console output is
+  unchanged. `examples/09_callbacks_and_stop.cpp` and `docs/getting-started.md` section 7 show the
+  engine block.
 
 ## Unreleased
 

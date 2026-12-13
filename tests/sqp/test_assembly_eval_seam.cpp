@@ -1153,7 +1153,8 @@ void expect_same_history(const std::vector<IterationRecord> &bridge,
         EXPECT_EQ(b.sqp->qp_status.value_or(hven::QpStatus::kOptimal),
                   m.sqp->qp_status.value_or(hven::QpStatus::kOptimal));
         EXPECT_EQ(b.sqp->qp_minor_iterations.value_or(0), m.sqp->qp_minor_iterations.value_or(0));
-        EXPECT_EQ(b.sqp->qp_factorizations.value_or(0), m.sqp->qp_factorizations.value_or(0));
+        EXPECT_EQ(b.diagnostics.sqp->qp_factorizations.value_or(0),
+                  m.diagnostics.sqp->qp_factorizations.value_or(0));
         EXPECT_EQ(b.sqp->tr_binding, m.sqp->tr_binding);
         EXPECT_EQ(b.sqp->verdict.value_or(hven::StepVerdict::kReject),
                   m.sqp->verdict.value_or(hven::StepVerdict::kReject));

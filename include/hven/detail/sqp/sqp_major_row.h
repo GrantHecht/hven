@@ -309,7 +309,7 @@ struct SqpMajorRow {
     /// otherwise. At h_old == 0 it is +/-inf (pred_df != 0) or NaN (pred_df == 0).
     std::optional<double> switching_ratio;
 
-    // --- Step telemetry (report-only; see SqpIterationRow). Caller units. ---
+    // --- Step telemetry (report-only; see SqpIterationDiagnostics). Caller units. ---
     std::optional<double> pred_df;
     std::optional<double> f_trial;
     std::optional<double> h_trial;

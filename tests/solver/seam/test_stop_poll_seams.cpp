@@ -105,6 +105,11 @@ bool same_scalar(double a, double b) {
     return std::bit_cast<std::uint64_t>(a) == std::bit_cast<std::uint64_t>(b);
 }
 
+// An absent member equals only an absent one; present ones compare as above.
+bool same_scalar(const std::optional<double> &a, const std::optional<double> &b) {
+    return a.has_value() == b.has_value() && (!a || same_scalar(*a, *b));
+}
+
 bool bit_equal(const Vec &a, const Vec &b) {
     if (a.size() != b.size()) {
         return false;
@@ -198,16 +203,17 @@ void expect_same_row(const hven::IterationRecord &a, const hven::IterationRecord
     EXPECT_EQ(a.sqp->qp_status.value_or(hven::QpStatus::kOptimal),
               b.sqp->qp_status.value_or(hven::QpStatus::kOptimal));
     EXPECT_EQ(a.sqp->qp_minor_iterations.value_or(0), b.sqp->qp_minor_iterations.value_or(0));
-    EXPECT_EQ(a.sqp->qp_factorizations.value_or(0), b.sqp->qp_factorizations.value_or(0));
+    EXPECT_EQ(a.diagnostics.sqp->qp_factorizations.value_or(0),
+              b.diagnostics.sqp->qp_factorizations.value_or(0));
     EXPECT_EQ(a.sqp->verdict.value_or(hven::StepVerdict::kReject),
               b.sqp->verdict.value_or(hven::StepVerdict::kReject));
     EXPECT_EQ(a.sqp->elastic, b.sqp->elastic);
     EXPECT_EQ(a.soc, b.soc);
-    EXPECT_EQ(a.sqp->active_rows, b.sqp->active_rows);
-    EXPECT_EQ(a.sqp->active_lower_sides, b.sqp->active_lower_sides);
-    EXPECT_EQ(a.sqp->active_upper_sides, b.sqp->active_upper_sides);
-    EXPECT_TRUE(same_scalar(a.sqp->ipqp_least_infeasible_primal.value_or(0.0),
-                            b.sqp->ipqp_least_infeasible_primal.value_or(0.0)));
+    EXPECT_EQ(a.diagnostics.sqp->active_rows, b.diagnostics.sqp->active_rows);
+    EXPECT_EQ(a.diagnostics.sqp->active_lower_sides, b.diagnostics.sqp->active_lower_sides);
+    EXPECT_EQ(a.diagnostics.sqp->active_upper_sides, b.diagnostics.sqp->active_upper_sides);
+    EXPECT_TRUE(same_scalar(a.diagnostics.sqp->ipqp_least_infeasible_primal.value_or(0.0),
+                            b.diagnostics.sqp->ipqp_least_infeasible_primal.value_or(0.0)));
 }
 
 // A kernel that honours the stop polls no more, and none starts after it: every

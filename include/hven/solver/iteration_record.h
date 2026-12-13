@@ -3,10 +3,13 @@
 
 #pragma once
 
-// iteration_record.h -- the trace-v1 iteration row, shared by both engines
-// (docs/trace-schema-v1.md, `iter`). A row is the point plus the step taken
-// FROM it; `std::nullopt` is a field the emitting site did not measure.
+// iteration_record.h -- the iteration shape both engines share: the stable engine blocks
+// (IpmIterationInfo, SqpIterationInfo) that the callback's IterationEvent, IterationSnapshot and
+// the history/trace row IterationRecord all carry, and the row's unstable diagnostics blocks
+// (docs/trace-schema-v1.md, `iter`). A row is the point plus the step taken FROM it;
+// `std::nullopt` is a field the emitting site did not measure.
 
+#include <limits>
 #include <optional>
 
 #include <hven/core/solver_status.h>
@@ -53,19 +56,102 @@ struct SqpElasticLadderRow {
 
 enum class IterationTier { kBarrier, kIpqp, kSsn, kWalk, kElastic, kRestoration };
 
-/// @brief The interior-point block of an iteration row.
-struct IpmIterationRow {
+// ---------------------------------------------------------------------------
+// THE ENGINE BLOCKS (one shape for both engines). The `Info` structs are the STABLE block: the
+// same type is carried by an IterationEvent (the callback), an IterationSnapshot, and an
+// IterationRecord (`history` and the trace `iter` row). The `Diagnostics` structs are UNSTABLE:
+// their members may change in any minor release (never in a patch), always together with the
+// trace's `iter.diagnostics` object. A member that was not measured is `std::nullopt`, never a
+// sentinel.
+// ---------------------------------------------------------------------------
+
+/// @brief Interior-point facts of one iterate (IterationEvent::ipm, IterationRecord::ipm).
+///
+/// WHICH STEP the step members describe depends on the carrier, because the two are taken at
+/// different moments of the iteration:
+///  - on an IterationEvent / IterationSnapshot, the step that REACHED the iterate (the event fires
+///    before the iterate factorizes): absent at a phase's first iterate, where nothing was
+///    stepped yet;
+///  - on an IterationRecord (`IpmResult::history`, the trace `iter` row), the step taken FROM the
+///    row's point: absent on a row no step left.
+struct IpmIterationInfo {
+    /// Index into IpmResult::phases.
     Index phase = 0;
-    double mu = 0.0;
+    /// Barrier parameter. Event: the one the iterate was evaluated under, on the caller's
+    /// objective scale. Record: the row's, in the engine's internal units (not divided by the
+    /// objective scale), as the trace `iter` row has always written it.
+    double mu = std::numeric_limits<double>::quiet_NaN();
+    /// Primal step fraction. Event: the fraction-to-the-boundary step length of the step that
+    /// reached the iterate. Record: the primal step length actually taken (the line search's
+    /// scale times the fraction-to-the-boundary length; diagnostics.ipm.alpha_scale is the former).
     std::optional<double> alpha_primal;
+    /// Dual step fraction, with `alpha_primal`'s per-carrier meaning.
     std::optional<double> alpha_dual;
-    std::optional<double> alpha_scale;
-    std::optional<Index> line_search_trials;
+    /// The last primal inertia-correction delta of the step's factorization; 0 if none.
     std::optional<double> regularization_primal;
-    std::optional<double> regularization_primal_total;
+    /// The dual (constraint-row) shift of the step's factorization. Event: present with the step,
+    /// 0 if none was applied. Record: present only under IpmInertiaMode::kProximalRegularization
+    /// (the proximal dual shift).
     std::optional<double> regularization_dual;
-    std::optional<double> proximal_primal;
+    /// Inertia-correction attempts of the step's factorization. Absent when no ladder ran (the
+    /// Newton direction came back non-finite), as well as when there is no step.
     std::optional<Index> inertia_corrections;
+    /// Line-search trials of the step.
+    std::optional<Index> line_search_trials;
+};
+
+/// @brief SQP facts of one major (IterationEvent::sqp, IterationRecord::sqp). They describe the
+///        subproblem solved AT the major's point (the event fires once it is solved), as
+///        `step_norm` does on this engine, so the event and the record carry identical values.
+struct SqpIterationInfo {
+    /// 0 in the caller's solve, 1 inside a restoration sub-solve.
+    Index depth = 0;
+    /// The l-infinity trust-region radius the subproblem was solved at.
+    double trust_radius = std::numeric_limits<double>::quiet_NaN();
+    /// h(x), the funnel's l1 constraint violation at the point.
+    double violation_l1 = std::numeric_limits<double>::quiet_NaN();
+    /// The subproblem's dual regularization. Present iff `qp_solved`.
+    std::optional<double> regularization_dual;
+    /// False on a row whose subproblem was not solved (the last row a solve stopped AT, or a
+    /// rollback row); `regularization_dual`, `qp_status`, `qp_minor_iterations` and `verdict` are
+    /// then absent.
+    bool qp_solved = false;
+    /// The subproblem's EFFECTIVE status: a QP answer that ended QpStatus::kInexact has already
+    /// been decided by the SQP engine and reads kOptimal (accepted) or kNumericalError (refused);
+    /// `qp_inexact_reason` and `qp_inexact_disposition` then say so. Present iff `qp_solved`.
+    std::optional<QpStatus> qp_status;
+    /// Why this row's QP answer ended QpStatus::kInexact; present iff it did (raw status), absent
+    /// otherwise, always together with `qp_inexact_disposition`. See docs/qp-subproblems.md.
+    std::optional<QpInexactReason> qp_inexact_reason;
+    /// What the SQP engine did with that kInexact answer; present iff `qp_inexact_reason` is.
+    /// kAccepted implies `qp_status` kOptimal; any refusal implies kNumericalError.
+    std::optional<QpInexactDisposition> qp_inexact_disposition;
+    /// Minor iterations of the QP solve that supplied the row's step. Present iff `qp_solved`.
+    std::optional<Index> qp_minor_iterations;
+    /// Active rows plus active lower and upper bound sides.
+    Index active_set_size = 0;
+    /// The step test's verdict on the row's step. Present iff `qp_solved`.
+    std::optional<StepVerdict> verdict;
+    /// An elastic solve supplied this major.
+    bool elastic = false;
+    /// The trust RADIUS limited the step (a variable held by the radius's own pin). A
+    /// `caller_step_limit` pin is `cap_binding`, not this; radius OR cap is `tr_binding ||
+    /// cap_binding`.
+    bool tr_binding = false;
+    /// A `caller_step_limit` pin limited the step.
+    bool cap_binding = false;
+};
+
+/// @brief The interior-point diagnostics of an iteration row. UNSTABLE (see above); carried
+///        only by IterationRecord, with the record's step timing (the step taken FROM the row).
+struct IpmIterationDiagnostics {
+    /// The line search's scale of the step (alpha_primal = alpha_scale * fraction-to-boundary).
+    std::optional<double> alpha_scale;
+    /// The accumulated primal inertia-correction delta (`regularization_primal` is the last).
+    std::optional<double> regularization_primal_total;
+    /// The proximal primal shift (IpmInertiaMode::kProximalRegularization only).
+    std::optional<double> proximal_primal;
+    /// Perturbed pivots of the step's factorization, where the backend reports them.
     std::optional<Index> perturbed_pivots;
     std::optional<double> barrier_objective;
     double feasibility_eq = 0.0;
@@ -73,6 +159,7 @@ struct IpmIterationRow {
     std::optional<double> merit;
     double merit_penalty_1 = 0.0;
     double merit_penalty_2 = 0.0;
+    /// Largest multiplier magnitudes, caller units.
     double max_multiplier_eq = 0.0;
     double max_multiplier_ineq = 0.0;
     std::optional<Index> first_rejected_trial;
@@ -80,28 +167,17 @@ struct IpmIterationRow {
     Index eval_exceptions = 0;
 };
 
-/// @brief The SQP block of an iteration row.
-struct SqpIterationRow {
-    Index depth = 0;
+/// @brief The SQP diagnostics of an iteration row. UNSTABLE (see above); carried only by
+///        IterationRecord. REPORT-ONLY: no decision reads any of it.
+struct SqpIterationDiagnostics {
+    /// Which QP tier produced the step leaving the row's point.
     QpTraceMode mode = QpTraceMode::kWalk;
-    std::optional<StepVerdict> verdict;
-    double trust_radius = 0.0;
-    double violation_l1 = 0.0;
-    std::optional<double> regularization_dual;
-    bool qp_solved = false;
-    std::optional<QpStatus> qp_status;
-    std::optional<Index> qp_minor_iterations;
+    /// Factorizations of the QP solve that supplied the row's step. Present iff `qp_solved`.
     std::optional<Index> qp_factorizations;
-    /// The trust RADIUS limited the step (a variable held by the radius's own pin). A
-    /// `caller_step_limit` pin is `cap_binding`, not this; radius OR cap is `tr_binding ||
-    /// cap_binding`.
-    bool tr_binding = false;
-    bool elastic = false;
     bool elastic_clamped = false;
     bool restoration_seed_used = false;
     std::optional<double> ipqp_least_infeasible_primal;
     std::optional<bool> ipqp_farkas_corroborated;
-    Index active_set_size = 0;
     Index active_set_delta = 0;
     Index weak_active_rows = 0;
     Index near_active_rows = 0;
@@ -114,11 +190,6 @@ struct SqpIterationRow {
     std::optional<double> switching_ratio;
     /// The elastic ladder's outcome; present on a row whose major ran one.
     std::optional<SqpElasticLadderRow> ladder;
-
-    // --- Step telemetry: REPORT-ONLY. No decision reads any of it. ---
-
-    /// A `caller_step_limit` pin was active on the step (see `tr_binding`).
-    bool cap_binding = false;
     /// The model's predicted objective decrease for the QP step, the number the switching test
     /// and the radius-growth test read (caller objective scale). Present where `switching_ratio`
     /// is (the row's QP solved to kOptimal).
@@ -145,17 +216,17 @@ struct SqpIterationRow {
     /// Seconds since this solve's entry on a monotonic clock; informational, never asserted. A
     /// depth-1 row counts from the nested solve's own entry.
     double t_s = 0.0;
-    /// Why this row's QP answer ended QpStatus::kInexact (the raw status; `qp_status` is the
-    /// effective one the SQP engine's decision produced). Present iff it did, always together
-    /// with `qp_inexact_disposition`; `null` in the trace otherwise. See docs/qp-subproblems.md.
-    std::optional<QpInexactReason> qp_inexact_reason;
-    /// What the SQP engine did with that kInexact answer: kAccepted (the row's `qp_status` reads
-    /// kOptimal) or a refusal (`qp_status` reads kNumericalError). Present iff
-    /// `qp_inexact_reason` is.
-    std::optional<QpInexactDisposition> qp_inexact_disposition;
 };
 
-/// @brief One iteration row: the shared core plus exactly one engine block.
+/// @brief The unstable diagnostics member of an iteration row: exactly the engine's block is
+///        engaged, the same one as the record's `ipm` / `sqp`.
+struct IterationDiagnostics {
+    std::optional<IpmIterationDiagnostics> ipm;
+    std::optional<SqpIterationDiagnostics> sqp;
+};
+
+/// @brief One iteration row: the shared core, exactly one stable engine block, and the matching
+///        unstable diagnostics block.
 struct IterationRecord {
     Index iteration = 0;
     bool recovering = false;
@@ -182,8 +253,11 @@ struct IterationRecord {
     bool watchdog = false;
     bool rolled_back = false;
     Index factorizations = 0;
-    std::optional<IpmIterationRow> ipm;
-    std::optional<SqpIterationRow> sqp;
+    /// The stable engine block: exactly one is engaged. The same types IterationEvent carries.
+    std::optional<IpmIterationInfo> ipm;
+    std::optional<SqpIterationInfo> sqp;
+    /// The unstable engine block (see IpmIterationDiagnostics / SqpIterationDiagnostics).
+    IterationDiagnostics diagnostics;
 };
 
 } // namespace hven

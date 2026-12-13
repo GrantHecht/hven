@@ -35,6 +35,7 @@
 #include <hven/core/solver_status.h>
 #include <hven/core/stop.h>
 #include <hven/core/types.h>
+#include <hven/solver/iteration_record.h>
 #include <hven/solver/step_verdict.h>
 #include <hven/warmstart/warm_start.h>
 
@@ -141,64 +142,6 @@ struct EvaluationErrors {
     /// What the most recent one said: the EvaluationError's message, or a line
     /// naming the non-finite quantity. Empty when `count` is 0.
     std::string last_message;
-};
-
-/// @brief Interior-point facts of one iterate (IterationEvent::ipm). Delivered
-///        under every payload mask. The step fields describe the step that
-///        REACHED the iterate (the event fires before the iterate factorizes):
-///        NaN/0 at a phase's first iterate, where nothing was stepped yet.
-struct IpmIterationInfo {
-    /// Index into IpmResult::phases.
-    Index phase = 0;
-    /// Barrier parameter the iterate was evaluated under, caller's scale.
-    double mu = std::numeric_limits<double>::quiet_NaN();
-    double alpha_primal = std::numeric_limits<double>::quiet_NaN();
-    double alpha_dual = std::numeric_limits<double>::quiet_NaN();
-    /// Primal inertia-correction delta of the step's factorization; 0 if none.
-    double regularization_primal = 0.0;
-    /// Dual (constraint-row) shift of that factorization; 0 if none.
-    double regularization_dual = 0.0;
-    /// Inertia-correction attempts of that factorization; -1 when its Newton
-    /// direction came back non-finite (no ladder ran).
-    Index inertia_corrections = 0;
-    Index line_search_trials = 0;
-};
-
-/// @brief SQP facts of one major (IterationEvent::sqp). Delivered under every
-///        payload mask. They describe the subproblem solved AT the major's point
-///        (the event fires once it is solved), as `step_norm` does on this engine.
-struct SqpIterationInfo {
-    /// 0 in the caller's solve, 1 inside a restoration sub-solve.
-    Index depth = 0;
-    /// The l-infinity trust-region radius the subproblem was solved at.
-    double trust_radius = std::numeric_limits<double>::quiet_NaN();
-    /// h(x), the funnel's l1 constraint violation at the point.
-    double violation_l1 = std::numeric_limits<double>::quiet_NaN();
-    /// The subproblem's dual regularization (SqpIterationRow::regularization_dual).
-    double regularization_dual = 0.0;
-    /// False on a row whose subproblem was not solved; the fields below are
-    /// then not meaningful (the two binding flags read false).
-    bool qp_solved = false;
-    /// The subproblem's EFFECTIVE status: a QP answer that ended QpStatus::kInexact has already
-    /// been decided by the SQP engine and reads kOptimal (accepted) or kNumericalError (refused);
-    /// `qp_inexact_reason` and `qp_inexact_disposition` then say so.
-    QpStatus qp_status = QpStatus::kOptimal;
-    /// Why this row's QP answer ended QpStatus::kInexact; present iff it did (raw status), absent
-    /// otherwise, always together with `qp_inexact_disposition`. See docs/qp-subproblems.md.
-    std::optional<QpInexactReason> qp_inexact_reason;
-    /// What the SQP engine did with that kInexact answer; present iff `qp_inexact_reason` is.
-    /// kAccepted implies `qp_status` kOptimal; any refusal implies kNumericalError.
-    std::optional<QpInexactDisposition> qp_inexact_disposition;
-    Index qp_minor_iterations = 0;
-    /// Active rows plus active lower and upper bound sides.
-    Index active_set_size = 0;
-    StepVerdict verdict = StepVerdict::kReject;
-    /// An elastic solve supplied this major (SqpIterationRow::elastic).
-    bool elastic = false;
-    /// The trust RADIUS limited the step (SqpIterationRow::tr_binding).
-    bool tr_binding = false;
-    /// A `caller_step_limit` pin limited the step (SqpIterationRow::cap_binding).
-    bool cap_binding = false;
 };
 
 /// @brief One iterate, owned: the copy of an IterationEvent a consumer may keep.

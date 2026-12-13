@@ -488,9 +488,10 @@ IterationRecord ipm_row(Index iteration, double f = 1.0) {
     r.tested_feasibility = 1e-2;
     r.complementarity = 1e-3;
     r.tested_complementarity = 1e-3;
-    IpmIterationRow row;
+    IpmIterationInfo row;
     row.mu = 0.1;
     r.ipm = row;
+    r.diagnostics.ipm.emplace();
     return r;
 }
 
@@ -505,9 +506,10 @@ IterationRecord sqp_row(Index iteration) {
     r.tested_feasibility = 1e-2;
     r.complementarity = 0.0;
     r.tested_complementarity = 0.0;
-    SqpIterationRow row;
+    SqpIterationInfo row;
     row.trust_radius = 1.0;
     r.sqp = row;
+    r.diagnostics.sqp.emplace();
     return r;
 }
 
@@ -1042,9 +1044,10 @@ IterationRecord spec_ipm_row(Index iteration, IterationTier tier, double obj, do
     r.complementarity = comp;
     r.tested_complementarity = comp;
     r.step_norm = step;
-    IpmIterationRow row;
+    IpmIterationInfo row;
     row.mu = mu;
     r.ipm = row;
+    r.diagnostics.ipm.emplace();
     return r;
 }
 
@@ -1091,8 +1094,8 @@ TEST(ConsoleRows, InteriorPointRowsMatchTheSpecExamples) {
         r.ipm->alpha_primal = 0.79;
         r.ipm->alpha_dual = 1.0;
         r.ipm->line_search_trials = 1;
-        r.ipm->regularization_primal_total = 1e-4;
-        r.ipm->first_rejected_trial = 0;
+        r.diagnostics.ipm->regularization_primal_total = 1e-4;
+        r.diagnostics.ipm->first_rejected_trial = 0;
         r.ipm->inertia_corrections = 2;
         EXPECT_EQ(one_row(r),
                   "    1 B  2.1800000e+01 6.20e-01 1.10e+00 8.40e-02 3.30e-01  -1.0 7.90e-01 "
@@ -1106,7 +1109,7 @@ TEST(ConsoleRows, InteriorPointRowsMatchTheSpecExamples) {
         r.ipm->alpha_primal = 1.0;
         r.ipm->alpha_dual = 1.0;
         r.ipm->line_search_trials = 0;
-        r.ipm->regularization_primal_total = 0.0;
+        r.diagnostics.ipm->regularization_primal_total = 0.0;
         EXPECT_EQ(one_row(r),
                   "    3 R  4.5000000e-01 2.00e-01 9.00e-01 5.00e-02 3.00e-01  -1.0 1.00e+00 "
                   "1.00e+00  0      -");
@@ -1131,10 +1134,10 @@ TEST(ConsoleRows, InteriorPointRowsMatchTheSpecExamples) {
         r.ipm->alpha_primal = 0.025;
         r.ipm->alpha_dual = 1.0;
         r.ipm->line_search_trials = 3;
-        r.ipm->regularization_primal_total = 1e-4;
-        r.ipm->first_rejected_trial = 1;
+        r.diagnostics.ipm->regularization_primal_total = 1e-4;
+        r.diagnostics.ipm->first_rejected_trial = 1;
         r.ipm->inertia_corrections = 1;
-        r.ipm->eval_exceptions = 2;
+        r.diagnostics.ipm->eval_exceptions = 2;
         EXPECT_EQ(one_row(r),
                   "    2 B  2.0700000e+01 4.10e-01 9.00e-01 6.00e-02 2.00e-02  -1.0 2.50e-02 "
                   "1.00e+00  3   -4.0 swrkixm");
@@ -1155,10 +1158,11 @@ TEST(ConsoleRows, SqpRowsMatchTheSpecExamples) {
         r.complementarity = comp;
         r.tested_complementarity = comp;
         r.step_norm = step;
-        SqpIterationRow row;
+        SqpIterationInfo row;
         row.trust_radius = radius;
         row.violation_l1 = h;
         r.sqp = row;
+        r.diagnostics.sqp.emplace();
         return r;
     };
     {
@@ -1166,7 +1170,7 @@ TEST(ConsoleRows, SqpRowsMatchTheSpecExamples) {
         r.sqp->qp_solved = true;
         r.sqp->qp_status = QpStatus::kOptimal;
         r.sqp->qp_minor_iterations = 4;
-        r.sqp->qp_factorizations = 2;
+        r.diagnostics.sqp->qp_factorizations = 2;
         r.sqp->verdict = StepVerdict::kAcceptObjectiveStep;
         EXPECT_EQ(
             one_row(r),
@@ -1178,7 +1182,7 @@ TEST(ConsoleRows, SqpRowsMatchTheSpecExamples) {
         r.sqp->qp_solved = true;
         r.sqp->qp_status = QpStatus::kOptimal;
         r.sqp->qp_minor_iterations = 3;
-        r.sqp->qp_factorizations = 1;
+        r.diagnostics.sqp->qp_factorizations = 1;
         r.sqp->verdict = StepVerdict::kAcceptFeasibilityStep;
         r.sqp->tr_binding = true;
         EXPECT_EQ(
@@ -1192,7 +1196,7 @@ TEST(ConsoleRows, SqpRowsMatchTheSpecExamples) {
         r.sqp->qp_solved = true;
         r.sqp->qp_status = QpStatus::kIterationLimit;
         r.sqp->qp_minor_iterations = 5;
-        r.sqp->qp_factorizations = 2;
+        r.diagnostics.sqp->qp_factorizations = 2;
         r.sqp->verdict = StepVerdict::kReject;
         EXPECT_EQ(
             one_row(r),
@@ -1205,10 +1209,10 @@ TEST(ConsoleRows, SqpRowsMatchTheSpecExamples) {
         r.sqp->qp_solved = true;
         r.sqp->qp_status = QpStatus::kOptimal;
         r.sqp->qp_minor_iterations = 11;
-        r.sqp->qp_factorizations = 3;
+        r.diagnostics.sqp->qp_factorizations = 3;
         r.sqp->verdict = StepVerdict::kAcceptFeasibilityStep;
         r.sqp->elastic = true;
-        r.sqp->elastic_clamped = true;
+        r.diagnostics.sqp->elastic_clamped = true;
         EXPECT_EQ(one_row(r),
                   "    3 E  1.9000000e+01 4.00e-01 9.00e-01 2.00e-02 5.00e-01 5.00e-01 1.40e+00    "
                   "11    3 H c");
@@ -1232,9 +1236,9 @@ TEST(ConsoleRows, SqpRowsMatchTheSpecExamples) {
         a.sqp->qp_solved = true;
         a.sqp->qp_status = QpStatus::kOptimal;
         a.sqp->qp_minor_iterations = 4;
-        a.sqp->qp_factorizations = 1;
+        a.diagnostics.sqp->qp_factorizations = 1;
         a.sqp->verdict = StepVerdict::kRestore;
-        a.sqp->restoration_seed_used = true;
+        a.diagnostics.sqp->restoration_seed_used = true;
         EXPECT_EQ(
             one_row(a),
             "    4 W  1.8600000e+01 3.80e-01 8.50e-01 0.00e+00 6.00e-01 5.00e-01 1.40e+00     "
@@ -1242,11 +1246,11 @@ TEST(ConsoleRows, SqpRowsMatchTheSpecExamples) {
         IterationRecord b =
             base(5, IterationTier::kSsn, 17.026, 2e-3, 4e-6, 0.0, 1.2e-2, 1.0, 4e-6);
         b.soc = true;
-        b.sqp->mode = QpTraceMode::kSsn;
+        b.diagnostics.sqp->mode = QpTraceMode::kSsn;
         b.sqp->qp_solved = true;
         b.sqp->qp_status = QpStatus::kOptimal;
         b.sqp->qp_minor_iterations = 2;
-        b.sqp->qp_factorizations = 1;
+        b.diagnostics.sqp->qp_factorizations = 1;
         b.sqp->verdict = StepVerdict::kAcceptObjectiveStep;
         EXPECT_EQ(
             one_row(b),
@@ -1256,7 +1260,7 @@ TEST(ConsoleRows, SqpRowsMatchTheSpecExamples) {
         c.sqp->qp_solved = true;
         c.sqp->qp_status = QpStatus::kOptimal;
         c.sqp->qp_minor_iterations = 7;
-        c.sqp->qp_factorizations = 7;
+        c.diagnostics.sqp->qp_factorizations = 7;
         c.sqp->verdict = StepVerdict::kAcceptObjectiveStep;
         EXPECT_EQ(one_row(c).substr(6, 1), "I");
     }

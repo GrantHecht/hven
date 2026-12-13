@@ -114,7 +114,8 @@ char verdict_letter(const std::optional<StepVerdict> &v) {
     return '?';
 }
 
-std::string ipm_codes(const IterationRecord &r, const IpmIterationRow &row) {
+std::string ipm_codes(const IterationRecord &r, const IpmIterationInfo &row,
+                      const IpmIterationDiagnostics &diag) {
     std::string c;
     if (r.soc) {
         c += 's';
@@ -125,13 +126,13 @@ std::string ipm_codes(const IterationRecord &r, const IpmIterationRow &row) {
     if (r.rolled_back) {
         c += 'r';
     }
-    if (row.first_rejected_trial) {
+    if (diag.first_rejected_trial) {
         c += 'k';
     }
     if (row.inertia_corrections && *row.inertia_corrections > 0) {
         c += 'i';
     }
-    if (row.eval_exceptions > 0) {
+    if (diag.eval_exceptions > 0) {
         c += 'x';
     }
     if (r.accepted && !*r.accepted) {
@@ -140,7 +141,8 @@ std::string ipm_codes(const IterationRecord &r, const IpmIterationRow &row) {
     return c;
 }
 
-std::string sqp_codes(const IterationRecord &r, const SqpIterationRow &row) {
+std::string sqp_codes(const IterationRecord &r, const SqpIterationInfo &row,
+                      const SqpIterationDiagnostics &diag) {
     std::string c;
     if (r.soc) {
         c += 's';
@@ -156,10 +158,10 @@ std::string sqp_codes(const IterationRecord &r, const SqpIterationRow &row) {
     if (row.tr_binding || row.cap_binding) {
         c += 'b';
     }
-    if (row.elastic_clamped) {
+    if (diag.elastic_clamped) {
         c += 'c';
     }
-    if (row.restoration_seed_used) {
+    if (diag.restoration_seed_used) {
         c += 'd';
     }
     if (row.qp_solved && row.qp_status && *row.qp_status != QpStatus::kOptimal) {
@@ -414,21 +416,24 @@ void ConsoleTraceSink::on_iter(const IterTraceEvent &event) {
                     r.tested_complementarity, opt_e(r.step_norm, 8, 2));
     std::string codes;
     if (r.ipm) {
-        const IpmIterationRow &row = *r.ipm;
+        const IpmIterationInfo &row = *r.ipm;
+        // A record built without its diagnostics block renders those columns as absent.
+        const IpmIterationDiagnostics diag = r.diagnostics.ipm.value_or(IpmIterationDiagnostics{});
         std::string lg_rg = "-";
-        if (row.regularization_primal_total && *row.regularization_primal_total > 0.0) {
-            lg_rg = fmt::format("{:.1f}", std::log10(*row.regularization_primal_total));
+        if (diag.regularization_primal_total && *diag.regularization_primal_total > 0.0) {
+            lg_rg = fmt::format("{:.1f}", std::log10(*diag.regularization_primal_total));
         }
         line += fmt::format(" {:>5.1f} {} {} {} {:>6}", std::log10(row.mu),
                             opt_e(row.alpha_primal, 8, 2), opt_e(row.alpha_dual, 8, 2),
                             opt_i(row.line_search_trials, 2), lg_rg);
-        codes = ipm_codes(r, row);
+        codes = ipm_codes(r, row, diag);
     } else if (r.sqp) {
-        const SqpIterationRow &row = *r.sqp;
+        const SqpIterationInfo &row = *r.sqp;
+        const SqpIterationDiagnostics diag = r.diagnostics.sqp.value_or(SqpIterationDiagnostics{});
         line += fmt::format(" {:>8.2e} {:>8.2e} {} {} {}", row.trust_radius, row.violation_l1,
-                            opt_i(row.qp_minor_iterations, 5), opt_i(row.qp_factorizations, 4),
+                            opt_i(row.qp_minor_iterations, 5), opt_i(diag.qp_factorizations, 4),
                             verdict_letter(row.verdict));
-        codes = sqp_codes(r, row);
+        codes = sqp_codes(r, row, diag);
     }
     if (!codes.empty()) {
         line += ' ';

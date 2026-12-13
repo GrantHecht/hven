@@ -1178,3 +1178,45 @@ still the effective status (an accepted inexact answer reads `kOptimal`, a refus
 A reader of the trace that pins the `sqp` block's key count sees 38 keys (was 36). Naming a renamed
 counter is a compile error; use the new name. Rebuild: `SqpIterationInfo`, `SqpIterationRow` and
 `SolveRecord` change size.
+
+## Iteration records: one shape for both engines (M8 final API round, step 11, O5)
+
+`IpmIterationRow` and `SqpIterationRow` are removed. An `IterationRecord` (`IpmResult::history`,
+`SqpResult::history`, the trace `iter` row) carries the SAME engine block as the callback's
+`IterationEvent`, plus an unstable `diagnostics` member:
+
+```cpp
+struct IterationRecord {
+    /* core, unchanged */
+    std::optional<IpmIterationInfo> ipm;   // the type IterationEvent::ipm carries
+    std::optional<SqpIterationInfo> sqp;   // the type IterationEvent::sqp carries
+    IterationDiagnostics diagnostics;      // .ipm / .sqp: everything else the row reported
+};
+```
+
+`IpmIterationInfo` / `SqpIterationInfo` moved from `solve_result.h` to
+`hven/solver/iteration_record.h` (included by `solve_result.h` and `hven.h`, so includes need no
+change).
+
+| before | after |
+|---|---|
+| `rec.ipm->phase`, `mu`, `alpha_primal`, `alpha_dual`, `line_search_trials`, `regularization_primal`, `regularization_dual`, `inertia_corrections` | unchanged (`IpmIterationInfo`) |
+| `rec.ipm->alpha_scale`, `regularization_primal_total`, `proximal_primal`, `perturbed_pivots`, `barrier_objective`, `feasibility_eq`, `feasibility_ineq`, `merit`, `merit_penalty_1`, `merit_penalty_2`, `max_multiplier_eq`, `max_multiplier_ineq`, `first_rejected_trial`, `theta_first_rejected`, `eval_exceptions` | `rec.diagnostics.ipm->...` |
+| `rec.sqp->depth`, `trust_radius`, `violation_l1`, `regularization_dual`, `qp_solved`, `qp_status`, `qp_inexact_reason`, `qp_inexact_disposition`, `qp_minor_iterations`, `active_set_size`, `verdict`, `elastic`, `tr_binding`, `cap_binding` | unchanged (`SqpIterationInfo`) |
+| `rec.sqp->mode`, `qp_factorizations`, `elastic_clamped`, `restoration_seed_used`, `ipqp_least_infeasible_primal`, `ipqp_farkas_corroborated`, `active_set_delta`, `weak_active_rows`, `near_active_rows`, `active_rows`, `active_lower_sides`, `active_upper_sides`, `switching_ratio`, `ladder`, `pred_df`, `f_trial`, `h_trial`, `soc_f`, `soc_h`, `h_lin`, `qp_minor_iterations_total`, `qp_factorizations_total`, `factorizations_delta`, `t_s` | `rec.diagnostics.sqp->...` |
+| `IterationEvent::ipm->alpha_primal` / `alpha_dual` NaN, `regularization_primal` / `regularization_dual` / `line_search_trials` / `inertia_corrections` 0 at a phase's first point | `std::nullopt` |
+| `IterationEvent::ipm->inertia_corrections == -1` (non-finite Newton direction) | `std::nullopt` (the trace row's `null`) |
+| `IterationEvent::sqp->verdict`, `regularization_dual`, `qp_status`, `qp_minor_iterations` on a row with `qp_solved == false` (defaults) | `std::nullopt` |
+| trace `iter.ipm.<key>` / `iter.sqp.<key>` for a key in the diagnostics rows above | `iter.diagnostics.ipm.<key>` / `iter.diagnostics.sqp.<key>` (same name, same value) |
+
+The values do not change. Code that read a now-optional callback member as a number writes
+`*e.ipm->alpha_primal` behind a presence check (or `value_or`). A reader of the trace that read a
+moved key looks one level down, under `diagnostics`; the stable `ipm` / `sqp` objects are frozen
+with trace v1, `diagnostics` changes only in a minor release. Rebuild: `IterationRecord`,
+`IpmIterationInfo` and `SqpIterationInfo` change size.
+
+The two carriers keep their timing on the interior-point engine: the event describes the step that
+REACHED its point (it fires before the point is factorized), the record the step taken FROM it, and
+the event's `alpha_primal` / `alpha_dual` are the fraction-to-boundary maxima where the record's are
+the lengths actually taken (identity 5 of `docs/trace-schema-v1.md`). On the SQP the event's block
+and the record's are equal, member for member.

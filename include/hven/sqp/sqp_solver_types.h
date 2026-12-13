@@ -308,8 +308,8 @@ struct SqpResult : SolveResult {
 
     /// @brief Work spent by this solve, restoration folded in.
     SqpCounters counters;
-    /// One `IterationRecord` per iterate visited (`sqp` block set), always on: the depth-0
-    /// `iter` trace stream row for row. Whether the last row is an iterate row or a
+    /// One `IterationRecord` per iterate visited (`sqp` and `diagnostics.sqp` set), always on: the
+    /// depth-0 `iter` trace stream row for row. Whether the last row is an iterate row or a
     /// failing-subproblem row depends on the exit -- see SqpCounters.
     std::vector<IterationRecord> history;
 

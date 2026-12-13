@@ -33,6 +33,7 @@
 #include <hven/trace/json_lines_trace_sink.h>
 
 #include "qp/support/witness_view.h"
+#include "solver/support/iteration_record_eq.h"
 #include "support/console_capture.h"
 #include "trace/support/trace_battery.h"
 
@@ -263,6 +264,8 @@ TEST(TraceV1Contract, SqpEventAndRowAgreeRowForRow) {
             EXPECT_EQ(info.tr_binding, row.sqp->tr_binding);
             EXPECT_EQ(info.cap_binding, row.sqp->cap_binding);
             EXPECT_EQ(info.active_set_size, row.sqp->active_set_size);
+            // O5: the event's block IS the record's block, member for member.
+            EXPECT_TRUE(hven::test::same_block(info, *row.sqp)) << "row " << k;
         }
     }
 }
@@ -286,8 +289,8 @@ TEST(TraceV1Contract, V1TheIpmRowIsThePointPlusTheStepLeavingItAndTheEventRunsOn
         ASSERT_TRUE(final_row.ipm.has_value());
         EXPECT_FALSE(final_row.ipm->alpha_primal.has_value());
         EXPECT_FALSE(final_row.ipm->line_search_trials.has_value());
-        EXPECT_FALSE(final_row.ipm->barrier_objective.has_value());
-        EXPECT_FALSE(final_row.ipm->merit.has_value());
+        EXPECT_FALSE(final_row.diagnostics.ipm->barrier_objective.has_value());
+        EXPECT_FALSE(final_row.diagnostics.ipm->merit.has_value());
         // The event for point k+1 carries row k's step fields.
         for (std::size_t k = 0; k + 1 < rows.size(); ++k) {
             const IterationRecord &row = *rows[k];
@@ -302,15 +305,17 @@ TEST(TraceV1Contract, V1TheIpmRowIsThePointPlusTheStepLeavingItAndTheEventRunsOn
             EXPECT_TRUE(bit_equal(next.step_norm, *row.step_norm)) << "row " << k;
             // The row's alpha is the effective length (alpha_scale * the fraction-to-boundary
             // maximum the event reports): the one place the two differ, by that factor.
-            const double scale = *row.ipm->alpha_scale;
-            EXPECT_NEAR(info.alpha_primal * scale, *row.ipm->alpha_primal, 1e-15) << "row " << k;
-            EXPECT_NEAR(info.alpha_dual * scale, *row.ipm->alpha_dual, 1e-15) << "row " << k;
-            EXPECT_EQ(info.line_search_trials, *row.ipm->line_search_trials);
-            if (row.ipm->inertia_corrections) {
-                EXPECT_EQ(info.inertia_corrections, *row.ipm->inertia_corrections);
-            }
+            const double scale = *row.diagnostics.ipm->alpha_scale;
+            ASSERT_TRUE(info.alpha_primal.has_value() && info.alpha_dual.has_value());
+            EXPECT_NEAR(*info.alpha_primal * scale, *row.ipm->alpha_primal, 1e-15) << "row " << k;
+            EXPECT_NEAR(*info.alpha_dual * scale, *row.ipm->alpha_dual, 1e-15) << "row " << k;
+            EXPECT_EQ(info.line_search_trials, row.ipm->line_search_trials);
+            // One encoding of "no ladder ran" (O5): absent on the event exactly where the row is.
+            EXPECT_EQ(info.inertia_corrections, row.ipm->inertia_corrections) << "row " << k;
             if (row.ipm->regularization_primal) {
-                EXPECT_TRUE(bit_equal(info.regularization_primal, *row.ipm->regularization_primal));
+                ASSERT_TRUE(info.regularization_primal.has_value());
+                EXPECT_TRUE(
+                    bit_equal(*info.regularization_primal, *row.ipm->regularization_primal));
             }
         }
     }
@@ -537,8 +542,8 @@ TEST(TraceV1Contract, TheRowMaximumMultipliersAreOnTheCallersObjectiveScale) {
         // HS071's rows: g0 is the lower-bounded product (an inequality), g1 the equality.
         const double ineq = std::abs(r.lambda[0]);
         const double eq = std::abs(r.lambda[1]);
-        EXPECT_NEAR(last.ipm->max_multiplier_ineq, ineq, 1e-6 * (1.0 + ineq));
-        EXPECT_NEAR(last.ipm->max_multiplier_eq, eq, 1e-6 * (1.0 + eq));
+        EXPECT_NEAR(last.diagnostics.ipm->max_multiplier_ineq, ineq, 1e-6 * (1.0 + ineq));
+        EXPECT_NEAR(last.diagnostics.ipm->max_multiplier_eq, eq, 1e-6 * (1.0 + eq));
         ratio_checked += scale;
     }
     EXPECT_EQ(ratio_checked, 8.0);
@@ -574,7 +579,7 @@ TEST(TraceV1Contract, ARowWithNoStepNeverCarriesABarrierObjectiveEvenAtANonzeroB
         if (!row.record.step_norm) {
             ++no_step_rows;
             ASSERT_TRUE(row.record.ipm.has_value());
-            EXPECT_FALSE(row.record.ipm->barrier_objective.has_value())
+            EXPECT_FALSE(row.record.diagnostics.ipm->barrier_objective.has_value())
                 << "iter " << row.record.iteration;
         }
     }

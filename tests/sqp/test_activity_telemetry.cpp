@@ -290,8 +290,9 @@ TEST(ActivityTelemetry, NearActiveRowsIsNonVacuousOnAControlledSlack) {
         ASSERT_EQ(sol.status, SolveStatus::kOptimal);
         const std::vector<IterationRecord> rows = reporting_rows(sol);
         ASSERT_FALSE(rows.empty());
-        EXPECT_EQ(rows.front().sqp->near_active_rows, cell.second) << "slack " << cell.first;
-        EXPECT_EQ(rows.front().sqp->active_rows, 0) << "slack " << cell.first;
+        EXPECT_EQ(rows.front().diagnostics.sqp->near_active_rows, cell.second)
+            << "slack " << cell.first;
+        EXPECT_EQ(rows.front().diagnostics.sqp->active_rows, 0) << "slack " << cell.first;
         EXPECT_EQ(sol.counters.diagnostics.near_active_peak, cell.second) << "slack " << cell.first;
     }
 }
@@ -308,8 +309,9 @@ TEST(ActivityTelemetry, WeakActiveRowsIsNonVacuousOnAControlledPrice) {
         ASSERT_EQ(sol.status, SolveStatus::kOptimal);
         const std::vector<IterationRecord> rows = reporting_rows(sol);
         ASSERT_FALSE(rows.empty());
-        EXPECT_EQ(rows.front().sqp->active_rows, 1) << "price " << cell.first;
-        EXPECT_EQ(rows.front().sqp->weak_active_rows, cell.second) << "price " << cell.first;
+        EXPECT_EQ(rows.front().diagnostics.sqp->active_rows, 1) << "price " << cell.first;
+        EXPECT_EQ(rows.front().diagnostics.sqp->weak_active_rows, cell.second)
+            << "price " << cell.first;
         EXPECT_EQ(sol.counters.diagnostics.weak_active_peak, cell.second) << "price " << cell.first;
     }
 }
@@ -335,12 +337,12 @@ TEST(ActivityTelemetry, EveryFieldIsZeroOnABoundOnlyQpNlpWithNoActiveBound) {
     ASSERT_EQ(sol.status, SolveStatus::kOptimal);
     ASSERT_FALSE(reporting_rows(sol).empty());
     for (const IterationRecord &r : sol.history) {
-        EXPECT_EQ(r.sqp->active_set_delta, 0);
-        EXPECT_EQ(r.sqp->weak_active_rows, 0);
-        EXPECT_EQ(r.sqp->near_active_rows, 0);
-        EXPECT_EQ(r.sqp->active_rows, 0);
-        EXPECT_EQ(r.sqp->active_lower_sides, 0);
-        EXPECT_EQ(r.sqp->active_upper_sides, 0);
+        EXPECT_EQ(r.diagnostics.sqp->active_set_delta, 0);
+        EXPECT_EQ(r.diagnostics.sqp->weak_active_rows, 0);
+        EXPECT_EQ(r.diagnostics.sqp->near_active_rows, 0);
+        EXPECT_EQ(r.diagnostics.sqp->active_rows, 0);
+        EXPECT_EQ(r.diagnostics.sqp->active_lower_sides, 0);
+        EXPECT_EQ(r.diagnostics.sqp->active_upper_sides, 0);
     }
     EXPECT_EQ(sol.counters.diagnostics.active_set_delta_total, 0);
     EXPECT_EQ(sol.counters.diagnostics.active_set_delta_peak, 0);
@@ -360,14 +362,15 @@ TEST(ActivityTelemetry, TheCensusEqualsAHandCountOnHs35sActiveRow) {
     const std::vector<IterationRecord> rows = reporting_rows(sol);
     ASSERT_FALSE(rows.empty());
     const IterationRecord &last = rows.back();
-    EXPECT_EQ(last.sqp->active_rows, 1);
-    EXPECT_EQ(last.sqp->active_lower_sides, 0);
-    EXPECT_EQ(last.sqp->active_upper_sides, 0);
+    EXPECT_EQ(last.diagnostics.sqp->active_rows, 1);
+    EXPECT_EQ(last.diagnostics.sqp->active_lower_sides, 0);
+    EXPECT_EQ(last.diagnostics.sqp->active_upper_sides, 0);
     // THE FIRST-MAJOR IDENTITY, on a fixture with no `kFixed` variable: the
     // count against the empty set is exactly the census.
-    EXPECT_EQ(rows.front().sqp->active_set_delta, rows.front().sqp->active_rows +
-                                                      rows.front().sqp->active_lower_sides +
-                                                      rows.front().sqp->active_upper_sides);
+    EXPECT_EQ(rows.front().diagnostics.sqp->active_set_delta,
+              rows.front().diagnostics.sqp->active_rows +
+                  rows.front().diagnostics.sqp->active_lower_sides +
+                  rows.front().diagnostics.sqp->active_upper_sides);
 }
 
 TEST(ActivityTelemetry, TheCensusEqualsAHandCountOnHs45sVertex) {
@@ -384,9 +387,9 @@ TEST(ActivityTelemetry, TheCensusEqualsAHandCountOnHs45sVertex) {
     const std::vector<IterationRecord> rows = reporting_rows(sol);
     ASSERT_FALSE(rows.empty());
     const IterationRecord &last = rows.back();
-    EXPECT_EQ(last.sqp->active_rows, 0);
-    EXPECT_EQ(last.sqp->active_lower_sides, 0);
-    EXPECT_EQ(last.sqp->active_upper_sides, 5);
+    EXPECT_EQ(last.diagnostics.sqp->active_rows, 0);
+    EXPECT_EQ(last.diagnostics.sqp->active_lower_sides, 0);
+    EXPECT_EQ(last.diagnostics.sqp->active_upper_sides, 5);
 }
 
 TEST(ActivityTelemetry, ARowWithNoAnswerOfItsOwnReportsZeroAndCarriesTheSetForward) {
@@ -400,12 +403,12 @@ TEST(ActivityTelemetry, ARowWithNoAnswerOfItsOwnReportsZeroAndCarriesTheSetForwa
     ASSERT_FALSE(sol.history.empty());
     const IterationRecord &stopped = sol.history.back();
     ASSERT_FALSE(stopped.sqp->qp_solved);
-    EXPECT_EQ(stopped.sqp->active_set_delta, 0);
-    EXPECT_EQ(stopped.sqp->weak_active_rows, 0);
-    EXPECT_EQ(stopped.sqp->near_active_rows, 0);
-    EXPECT_EQ(stopped.sqp->active_rows, 0);
-    EXPECT_EQ(stopped.sqp->active_lower_sides, 0);
-    EXPECT_EQ(stopped.sqp->active_upper_sides, 0);
+    EXPECT_EQ(stopped.diagnostics.sqp->active_set_delta, 0);
+    EXPECT_EQ(stopped.diagnostics.sqp->weak_active_rows, 0);
+    EXPECT_EQ(stopped.diagnostics.sqp->near_active_rows, 0);
+    EXPECT_EQ(stopped.diagnostics.sqp->active_rows, 0);
+    EXPECT_EQ(stopped.diagnostics.sqp->active_lower_sides, 0);
+    EXPECT_EQ(stopped.diagnostics.sqp->active_upper_sides, 0);
 }
 
 TEST(ActivityTelemetry, TheFourFoldsAreTheRowsOwnSumAndPeaks) {
@@ -423,10 +426,10 @@ TEST(ActivityTelemetry, TheFourFoldsAreTheRowsOwnSumAndPeaks) {
         Index weak_peak = 0;
         Index near_peak = 0;
         for (const IterationRecord &r : sol.history) {
-            total += r.sqp->active_set_delta;
-            delta_peak = std::max(delta_peak, r.sqp->active_set_delta);
-            weak_peak = std::max(weak_peak, r.sqp->weak_active_rows);
-            near_peak = std::max(near_peak, r.sqp->near_active_rows);
+            total += r.diagnostics.sqp->active_set_delta;
+            delta_peak = std::max(delta_peak, r.diagnostics.sqp->active_set_delta);
+            weak_peak = std::max(weak_peak, r.diagnostics.sqp->weak_active_rows);
+            near_peak = std::max(near_peak, r.diagnostics.sqp->near_active_rows);
         }
         EXPECT_EQ(sol.counters.diagnostics.active_set_delta_total, total) << "HS" << number;
         EXPECT_EQ(sol.counters.diagnostics.active_set_delta_peak, delta_peak) << "HS" << number;
@@ -471,7 +474,8 @@ TEST(ActivityTelemetry, TheTieFixtureIsFlaggedByBothReadingsForDifferentReasons)
 
     Index flagged = 0;
     for (const IterationRecord &r : rows) {
-        flagged = std::max(flagged, r.sqp->weak_active_rows + r.sqp->near_active_rows);
+        flagged = std::max(flagged, r.diagnostics.sqp->weak_active_rows +
+                                        r.diagnostics.sqp->near_active_rows);
     }
     EXPECT_GE(flagged, 1) << "the magnitude margin saw no tie";
     EXPECT_GE(sol.counters.diagnostics.ssn.ssn_uncertain_peak, 1) << "the kink band saw no tie";

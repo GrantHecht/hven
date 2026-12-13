@@ -14,7 +14,7 @@ with `OK` and exit status 0, or `FAILED` and 1.
 | 6 | `06_ipm_to_sqp_polish.cpp` | The explicit interior-point to SQP composition and `to_sqp_warm_start`. |
 | 7 | `07_sqp_quasi_newton.cpp` | `SqpHessianMode::kLbfgsDamped` against the exact Hessian; `has_hessian() == false`. |
 | 8 | `08_results_trace_options.cpp` | Result fields, engine-specific extras, a trace sink, `dump_options`. |
-| 9 | `09_callbacks_and_stop.cpp` | The iteration callback: a live feed, an early stop that returns the iterate, a thread-safe external stop (`StopSource`). |
+| 9 | `09_callbacks_and_stop.cpp` | The iteration callback: a live feed with the engine block (the same type `history` rows carry), an early stop that returns the iterate, a thread-safe external stop (`StopSource`). |
 | 10 | `10_first_derivatives_only.cpp` | HS071 with first derivatives only, configured as `docs/guides/snopt-like-configuration.md` describes. |
 
 ## Printing results

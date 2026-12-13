@@ -2310,14 +2310,14 @@ class BoxWatchingSpreadModel final : public ScaledRowSpreadModel {
 Index seeded_rows(const SqpResult &sol) {
     Index k = 0;
     for (const IterationRecord &row : sol.history) {
-        k += row.sqp->restoration_seed_used ? 1 : 0;
+        k += row.diagnostics.sqp->restoration_seed_used ? 1 : 0;
     }
     return k;
 }
 
 const IterationRecord *seeded_row(const SqpResult &sol) {
     for (const IterationRecord &row : sol.history) {
-        if (row.sqp->restoration_seed_used) {
+        if (row.diagnostics.sqp->restoration_seed_used) {
             return &row;
         }
     }

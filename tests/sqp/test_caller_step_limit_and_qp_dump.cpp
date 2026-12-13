@@ -711,8 +711,8 @@ TEST(CallerStepLimitSolve, ALimitPinIsReportedFreeAndTheStepRegionLimited) {
     ASSERT_TRUE(h.sqp && h.sqp->qp_solved);
     EXPECT_TRUE(h.sqp->cap_binding) << "the limit-limited step is cap-bound";
     EXPECT_FALSE(h.sqp->tr_binding) << "the radius is far wider: only the limit binds";
-    EXPECT_EQ(h.sqp->active_lower_sides, 0) << "no declared bound exists";
-    EXPECT_EQ(h.sqp->active_upper_sides, 0) << "the limit side is not bound activity";
+    EXPECT_EQ(h.diagnostics.sqp->active_lower_sides, 0) << "no declared bound exists";
+    EXPECT_EQ(h.diagnostics.sqp->active_upper_sides, 0) << "the limit side is not bound activity";
     EXPECT_NEAR(r.x[0], 0.1, 1e-12);
     EXPECT_NEAR(r.x[1], 0.1, 1e-12);
     // The warm currency carries no bound multiplier for a variable with no bound.
@@ -735,13 +735,14 @@ TEST(CallerStepLimitSolve, ALimitThatMakesTheMainQpInfeasibleIsCarriedByTheElast
     ASSERT_FALSE(r.history.empty());
     ASSERT_TRUE(r.history.front().sqp);
 #if HVEN_TEST_ROUTE_REFERENCE
-    ASSERT_TRUE(r.history.front().sqp->ladder.has_value());
-    EXPECT_EQ(r.history.front().sqp->ladder->entry, SqpElasticEntry::kVerifiedInfeasible);
-    EXPECT_FALSE(r.history.front().sqp->ladder->exhausted);
+    ASSERT_TRUE(r.history.front().diagnostics.sqp->ladder.has_value());
+    EXPECT_EQ(r.history.front().diagnostics.sqp->ladder->entry,
+              SqpElasticEntry::kVerifiedInfeasible);
+    EXPECT_FALSE(r.history.front().diagnostics.sqp->ladder->exhausted);
 #else
     hven::test_support::record_off_reference_route(
         "CallerStepLimit.infeasible_main_qp",
-        r.history.front().sqp->ladder ? "ladder on major 0" : "no ladder on major 0");
+        r.history.front().diagnostics.sqp->ladder ? "ladder on major 0" : "no ladder on major 0");
 #endif
 }
 

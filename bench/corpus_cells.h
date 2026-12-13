@@ -267,7 +267,7 @@ struct CorpusRow {
     double wall_s;
     // FIX ROUND 1 (C3). THE PER-QP READING THE GATES ACTUALLY NAME. One entry
     // per QP SUBPROBLEM the designated solve built, in history order, read
-    // straight off SqpIterationRow::qp_factorizations (iteration_record.h) on every
+    // straight off SqpIterationDiagnostics::qp_factorizations (iteration_record.h) on every
     // history row with `qp_solved` -- the library already carried this
     // counter, so no include/ or src/ file changed to get it (the brief's own
     // "only if a tag needs a counter that does not exist -- expected: none").
@@ -1675,7 +1675,8 @@ inline CorpusRow row_from_solution(const CorpusCell &cell, const SqpResult &sol,
     // stopped-AT-iterate row contributes nothing -- it built no subproblem.
     for (const hven::IterationRecord &it : sol.history) {
         if (it.sqp->qp_solved) {
-            row.qp_factorizations.push_back(static_cast<int>(*it.sqp->qp_factorizations));
+            row.qp_factorizations.push_back(
+                static_cast<int>(*it.diagnostics.sqp->qp_factorizations));
         }
     }
     return row;

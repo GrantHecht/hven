@@ -99,6 +99,11 @@ bool same_scalar(double a, double b) {
     return std::bit_cast<std::uint64_t>(a) == std::bit_cast<std::uint64_t>(b);
 }
 
+// An absent member equals only an absent one; present ones compare as above.
+bool same_scalar(const std::optional<double> &a, const std::optional<double> &b) {
+    return a.has_value() == b.has_value() && (!a || same_scalar(*a, *b));
+}
+
 // The invariant of SolveResult::best_iterate, both engines: a returned best implies a
 // published one.
 void expect_best_invariant(const SolveResult &r) {

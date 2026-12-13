@@ -328,10 +328,10 @@ TEST(IpqpDispatch, AnInfeasibleSuspectExitsEvidenceReachesTheW2Hook) {
 
     Index rows_with_evidence = 0;
     for (const IterationRecord &row : s.history) {
-        if (row.sqp->ipqp_least_infeasible_primal.value_or(0.0) > 0.0 ||
-            row.sqp->ipqp_farkas_corroborated.value_or(false)) {
+        if (row.diagnostics.sqp->ipqp_least_infeasible_primal.value_or(0.0) > 0.0 ||
+            row.diagnostics.sqp->ipqp_farkas_corroborated.value_or(false)) {
             ++rows_with_evidence;
-            EXPECT_GT(row.sqp->ipqp_least_infeasible_primal.value_or(0.0), 0.0)
+            EXPECT_GT(row.diagnostics.sqp->ipqp_least_infeasible_primal.value_or(0.0), 0.0)
                 << "the least-infeasible point's own primal residual is positive on a solve that "
                    "suspected infeasibility -- a zero here would be the default block";
         }

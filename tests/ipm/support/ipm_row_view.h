@@ -61,26 +61,27 @@ inline IpmRowView make_ipm_row_view(const IterationRecord &r, double obj_scale) 
     v.recovering = r.recovering;
     v.factorizations = r.factorizations;
     if (r.ipm) {
-        const IpmIterationRow &i = *r.ipm;
+        const IpmIterationInfo &i = *r.ipm;
+        const IpmIterationDiagnostics d = r.diagnostics.ipm.value_or(IpmIterationDiagnostics{});
         v.phase = static_cast<int>(i.phase);
         v.mu = i.mu;
-        v.econ_inf = i.feasibility_eq;
-        v.icon_inf = i.feasibility_ineq;
-        v.pen_par1 = i.merit_penalty_1;
-        v.pen_par2 = i.merit_penalty_2;
+        v.econ_inf = d.feasibility_eq;
+        v.icon_inf = d.feasibility_ineq;
+        v.pen_par1 = d.merit_penalty_1;
+        v.pen_par2 = d.merit_penalty_2;
         v.ls_iters = static_cast<int>(i.line_search_trials.value_or(0));
-        v.alpha_t = i.alpha_scale.value_or(1.0);
+        v.alpha_t = d.alpha_scale.value_or(1.0);
         v.alpha_p = i.alpha_primal ? (v.alpha_t > 0.0 ? *i.alpha_primal / v.alpha_t : 0.0) : 1.0;
         v.alpha_d = i.alpha_dual ? (v.alpha_t > 0.0 ? *i.alpha_dual / v.alpha_t : 0.0) : 1.0;
         v.h_pert = i.regularization_primal.value_or(0.0);
         v.h_facs = i.inertia_corrections ? static_cast<int>(*i.inertia_corrections)
-                                         : (i.alpha_scale ? -1 : 0);
-        v.h_pert_cum = i.regularization_primal_total.value_or(0.0);
+                                         : (d.alpha_scale ? -1 : 0);
+        v.h_pert_cum = d.regularization_primal_total.value_or(0.0);
         v.prox_reg_dual = i.regularization_dual.value_or(0.0);
-        v.barr_obj = i.barrier_objective.value_or(0.0);
-        v.merit_val = i.merit.value_or(0.0);
-        v.first_rejection_iter = static_cast<int>(i.first_rejected_trial.value_or(-1));
-        v.eval_exceptions = static_cast<int>(i.eval_exceptions);
+        v.barr_obj = d.barrier_objective.value_or(0.0);
+        v.merit_val = d.merit.value_or(0.0);
+        v.first_rejection_iter = static_cast<int>(d.first_rejected_trial.value_or(-1));
+        v.eval_exceptions = static_cast<int>(d.eval_exceptions);
     }
     return v;
 }

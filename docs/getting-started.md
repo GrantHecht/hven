@@ -524,6 +524,17 @@ hven::SqpResult r = sqp.solve(problem, x0);
   `kConstraints` adds `g` and `row_violation`; `kBoundMultipliers` adds
   `z_lower` and `z_upper`; `kAll` is all of them. The default is
   `kVectors | kDiagnostics`; a field you did not ask for arrives empty or NaN.
+- **The engine block.** `e.sqp` (SQP) or `e.ipm` (interior point) carries what
+  the step did: the SQP's trust radius, subproblem status and step verdict; the
+  interior-point barrier parameter, step lengths, line-search trials and
+  regularization. It is delivered under every payload mask, and it is the same
+  type (`SqpIterationInfo`, `IpmIterationInfo`) that the rows of
+  `result.history` carry, so a live display and a post-solve table read one
+  shape. A member the engine did not measure is empty (`std::optional`), never a
+  sentinel: the SQP's last row has no subproblem and so no `verdict`; an
+  interior-point event describes the step that *reached* its point, so a
+  phase's first event has no `alpha_primal`. The history rows also carry a
+  `diagnostics` block, which is unstable (it may change in any minor release).
 - **The event's vectors are borrowed** for the duration of the call.
   `hven::snapshot(event)` returns an owning `IterationSnapshot` to keep or to
   hand to another thread.
@@ -555,25 +566,30 @@ asserts each outcome. Its output:
 
 ```
 live feed (SqpSolver)
-  iter  0  f=+24.200000  x=(-1.2000, +1.0000)  lambda=(+0.0000)  violation=1.4e+00
-  iter  1  f=+6.180518  x=(-0.8969, +0.6437)  lambda=(+6.8823)  violation=2.2e-01
-  iter  2  f=+3.248943  x=(-0.7950, +0.6157)  lambda=(+1.2312)  violation=1.1e-02
-  iter  3  f=+2.674601  x=(-0.5821, +0.2975)  lambda=(+0.0000)  violation=0.0e+00
-  iter  4  f=+2.077266  x=(-0.4117, +0.1404)  lambda=(+0.0000)  violation=0.0e+00
-  iter  5  f=+1.635066  x=(-0.2045, -0.0011)  lambda=(+0.0000)  violation=0.0e+00
-  iter  6  f=+1.188770  x=(-0.0788, -0.0096)  lambda=(+0.0000)  violation=0.0e+00
-  iter  7  f=+1.125048  x=(+0.1807, -0.0347)  lambda=(+0.0000)  violation=0.0e+00
-  iter  8  f=+0.582687  x=(+0.2373, +0.0531)  lambda=(+0.0000)  violation=0.0e+00
-  iter  9  f=+0.582687  x=(+0.2373, +0.0531)  lambda=(+0.0000)  violation=0.0e+00
-  iter 10  f=+0.582687  x=(+0.2373, +0.0531)  lambda=(+0.0000)  violation=0.0e+00
-  iter 11  f=+0.582687  x=(+0.2373, +0.0531)  lambda=(+0.0000)  violation=0.0e+00
-  iter 12  f=+0.431033  x=(+0.3623, +0.1157)  lambda=(+0.0000)  violation=0.0e+00
-  iter 13  f=+0.290473  x=(+0.5169, +0.2433)  lambda=(+0.0000)  violation=0.0e+00
-  iter 14  f=+0.164477  x=(+0.6005, +0.3536)  lambda=(+0.0000)  violation=0.0e+00
-  iter 15  f=+0.131330  x=(+0.7671, +0.5607)  lambda=(+0.0000)  violation=0.0e+00
-  iter 16  f=+0.045208  x=(+0.7875, +0.6194)  lambda=(+0.0611)  violation=3.9e-03
-  iter 17  f=+0.045674  x=(+0.7864, +0.6177)  lambda=(+0.1214)  violation=4.2e-06
-  iter 18  f=+0.045675  x=(+0.7864, +0.6177)  lambda=(+0.1215)  violation=4.3e-12
+  iter  0  f=+24.200000  x=(-1.2000, +1.0000)  lambda=(+0.0000)  violation=1.4e+00  radius=1.0e+00  step=AcceptF
+  iter  1  f=+6.180518  x=(-0.8969, +0.6437)  lambda=(+6.8823)  violation=2.2e-01  radius=1.0e+00  step=AcceptF
+  iter  2  f=+3.248943  x=(-0.7950, +0.6157)  lambda=(+1.2312)  violation=1.1e-02  radius=1.0e+00  step=AcceptF
+  iter  3  f=+2.674601  x=(-0.5821, +0.2975)  lambda=(+0.0000)  violation=0.0e+00  radius=1.0e+00  step=AcceptF
+  iter  4  f=+2.077266  x=(-0.4117, +0.1404)  lambda=(+0.0000)  violation=0.0e+00  radius=1.0e+00  step=AcceptF
+  iter  5  f=+1.635066  x=(-0.2045, -0.0011)  lambda=(+0.0000)  violation=0.0e+00  radius=1.0e+00  step=AcceptF
+  iter  6  f=+1.188770  x=(-0.0788, -0.0096)  lambda=(+0.0000)  violation=0.0e+00  radius=1.0e+00  step=AcceptF
+  iter  7  f=+1.125048  x=(+0.1807, -0.0347)  lambda=(+0.0000)  violation=0.0e+00  radius=1.0e+00  step=AcceptF
+  iter  8  f=+0.582687  x=(+0.2373, +0.0531)  lambda=(+0.0000)  violation=0.0e+00  radius=1.0e+00  step=Reject
+  iter  9  f=+0.582687  x=(+0.2373, +0.0531)  lambda=(+0.0000)  violation=0.0e+00  radius=5.0e-01  step=Reject
+  iter 10  f=+0.582687  x=(+0.2373, +0.0531)  lambda=(+0.0000)  violation=0.0e+00  radius=2.5e-01  step=Reject
+  iter 11  f=+0.582687  x=(+0.2373, +0.0531)  lambda=(+0.0000)  violation=0.0e+00  radius=1.2e-01  step=AcceptF
+  iter 12  f=+0.431033  x=(+0.3623, +0.1157)  lambda=(+0.0000)  violation=0.0e+00  radius=2.5e-01  step=AcceptF
+  iter 13  f=+0.290473  x=(+0.5169, +0.2433)  lambda=(+0.0000)  violation=0.0e+00  radius=2.5e-01  step=AcceptF
+  iter 14  f=+0.164477  x=(+0.6005, +0.3536)  lambda=(+0.0000)  violation=0.0e+00  radius=2.5e-01  step=AcceptF
+  iter 15  f=+0.131330  x=(+0.7671, +0.5607)  lambda=(+0.0000)  violation=0.0e+00  radius=2.5e-01  step=AcceptF
+  iter 16  f=+0.045208  x=(+0.7875, +0.6194)  lambda=(+0.0611)  violation=3.9e-03  radius=2.5e-01  step=AcceptH
+  iter 17  f=+0.045674  x=(+0.7864, +0.6177)  lambda=(+0.1214)  violation=4.2e-06  radius=2.5e-01  step=AcceptH
+  iter 18  f=+0.045675  x=(+0.7864, +0.6177)  lambda=(+0.1215)  violation=4.3e-12  radius=2.5e-01  step=-
+  -> optimal, f=0.0456748
+live feed (IpmSolver), first and last rows
+  iter  0  mu=1.0e-03  alpha=-
+  ...
+  iter 17  mu=1.0e-12  alpha=1.00
   -> optimal, f=0.0456748
 early stop (IpmSolver): quit once f <= 0.1 and the violation is below 1e-2
   -> interrupted (callback_stop) at iteration 16 of 18, f=0.045395, x=(+0.7884, +0.6191)

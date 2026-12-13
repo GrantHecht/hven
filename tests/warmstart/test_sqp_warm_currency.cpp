@@ -1175,7 +1175,8 @@ void expect_same_answer(const SqpResult &hot, const SqpResult &cold) {
             << "row " << k;
         EXPECT_EQ(a.sqp->qp_minor_iterations.value_or(0), b.sqp->qp_minor_iterations.value_or(0))
             << "row " << k;
-        EXPECT_EQ(a.sqp->qp_factorizations.value_or(0), b.sqp->qp_factorizations.value_or(0))
+        EXPECT_EQ(a.diagnostics.sqp->qp_factorizations.value_or(0),
+                  b.diagnostics.sqp->qp_factorizations.value_or(0))
             << "row " << k;
     }
 }

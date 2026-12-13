@@ -2153,7 +2153,9 @@ TEST(Rf1RestorationSeam, ARestartNeedsTheFloorsPassesOfItsOwn) {
     solver.set_iteration_callback(
         [&statuses](const IterationEvent &e) {
             if (e.sqp && e.sqp->depth >= 1) {
-                statuses.push_back(e.sqp->qp_status);
+                // An unsolved row's status is absent (O5); it reads as not failed, as the
+                // pre-O5 default kOptimal did.
+                statuses.push_back(e.sqp->qp_status.value_or(QpStatus::kOptimal));
             }
             return CallbackAction::kContinue;
         },

@@ -478,18 +478,30 @@ static_assert(::hven::detail::kAggregateArity<IpmIterate> == kIpmIterateFieldCou
               "IpmSolverImpl::make_iteration_record and `ipm.phase.exit` reads it here; give the "
               "new field its place there, re-derive the goldens, and update this count.");
 
-static_assert(::hven::detail::kAggregateArity<IterationRecord> == 19,
+static_assert(::hven::detail::kAggregateArity<IterationRecord> == 20,
               "IterationRecord gained or lost a member: give it a key in "
               "JsonLinesTraceSink::on_iter, add it to the freeze table of "
               "docs/trace-schema-v1.md, re-derive the iter golden lines, and update this count.");
-static_assert(::hven::detail::kAggregateArity<IpmIterationRow> == 23,
-              "IpmIterationRow gained or lost a member: give it a key in the `ipm` block of "
-              "JsonLinesTraceSink::on_iter, add it to the freeze table of "
+static_assert(::hven::detail::kAggregateArity<IpmIterationInfo> == 8,
+              "IpmIterationInfo gained or lost a member: it is the FROZEN `iter.ipm` block "
+              "(trace v1); give it a key in write_ipm_info, add it to the freeze table of "
               "docs/trace-schema-v1.md, re-derive the golden line, and update this count.");
-static_assert(::hven::detail::kAggregateArity<SqpIterationRow> == 38,
-              "SqpIterationRow gained or lost a member: give it a key in the `sqp` block of "
-              "JsonLinesTraceSink::on_iter, add it to the freeze table of "
+static_assert(::hven::detail::kAggregateArity<SqpIterationInfo> == 14,
+              "SqpIterationInfo gained or lost a member: it is the FROZEN `iter.sqp` block "
+              "(trace v1); give it a key in write_sqp_info, add it to the freeze table of "
               "docs/trace-schema-v1.md, re-derive the golden line, and update this count.");
+static_assert(::hven::detail::kAggregateArity<IterationDiagnostics> == 2,
+              "IterationDiagnostics gained or lost an engine block: write it in "
+              "JsonLinesTraceSink::on_iter's `diagnostics` object and update this count.");
+static_assert(
+    ::hven::detail::kAggregateArity<IpmIterationDiagnostics> == 15,
+    "IpmIterationDiagnostics gained or lost a member: give it a key in "
+    "write_ipm_diagnostics (`iter.diagnostics.ipm`, an extensible region), document it in "
+    "docs/trace-schema-v1.md, re-derive the golden line, and update this count.");
+static_assert(::hven::detail::kAggregateArity<SqpIterationDiagnostics> == 24,
+              "SqpIterationDiagnostics gained or lost a member: give it a key in "
+              "write_sqp_diagnostics (`iter.diagnostics.sqp`, an extensible region), document it "
+              "in docs/trace-schema-v1.md, re-derive the golden line, and update this count.");
 static_assert(::hven::detail::kAggregateArity<SolveBeginTraceEvent> == 7,
               "SolveBeginTraceEvent gained or lost a member: give it a key in "
               "JsonLinesTraceSink::on_solve_begin, re-derive the golden lines, and update this "
@@ -808,7 +820,7 @@ void JsonLinesTraceSink::on_ipm_kkt_analysis(const IpmKktAnalysisTraceEvent &eve
 
 // THE ROW IS NOT REPEATED, exactly as on `ipm.restoration_exit_row`: the five
 // values the console block prints are written here and the adjacent `ipm.iter`
-// line carries the record's other 22 keys, joined by (`phase`, `iter`).
+// line carries the record's other keys, joined by (`phase`, `iter`).
 //
 // THE REPORT IS FLATTENED as the trailing keys -- `entry` is its `IpmPhase`,
 // `phase` above is the index -- so the event's own fields and the returned
@@ -846,19 +858,25 @@ namespace {
 
 const char *engine_name(TraceEngine e) { return e == TraceEngine::kIpm ? "ipm" : "sqp"; }
 
-void write_ipm_row(std::string &b, const IpmIterationRow &r) {
+// THE STABLE `iter.ipm` BLOCK: IpmIterationInfo, member for member, in declaration order.
+void write_ipm_info(std::string &b, const IpmIterationInfo &r) {
     bool f = true;
     key_index(b, f, "phase", r.phase);
     key_double(b, f, "mu", r.mu);
     key_opt_double(b, f, "alpha_primal", r.alpha_primal);
     key_opt_double(b, f, "alpha_dual", r.alpha_dual);
-    key_opt_double(b, f, "alpha_scale", r.alpha_scale);
-    key_opt_index(b, f, "line_search_trials", r.line_search_trials);
     key_opt_double(b, f, "regularization_primal", r.regularization_primal);
-    key_opt_double(b, f, "regularization_primal_total", r.regularization_primal_total);
     key_opt_double(b, f, "regularization_dual", r.regularization_dual);
-    key_opt_double(b, f, "proximal_primal", r.proximal_primal);
     key_opt_index(b, f, "inertia_corrections", r.inertia_corrections);
+    key_opt_index(b, f, "line_search_trials", r.line_search_trials);
+}
+
+// THE UNSTABLE `iter.diagnostics.ipm` BLOCK: IpmIterationDiagnostics, in declaration order.
+void write_ipm_diagnostics(std::string &b, const IpmIterationDiagnostics &r) {
+    bool f = true;
+    key_opt_double(b, f, "alpha_scale", r.alpha_scale);
+    key_opt_double(b, f, "regularization_primal_total", r.regularization_primal_total);
+    key_opt_double(b, f, "proximal_primal", r.proximal_primal);
     key_opt_index(b, f, "perturbed_pivots", r.perturbed_pivots);
     key_opt_double(b, f, "barrier_objective", r.barrier_objective);
     key_double(b, f, "feasibility_eq", r.feasibility_eq);
@@ -899,15 +917,10 @@ void key_opt_ladder(std::string &b, bool &f, const std::optional<SqpElasticLadde
     b += "{" + o + "}";
 }
 
-void write_sqp_row(std::string &b, const SqpIterationRow &r) {
+// THE STABLE `iter.sqp` BLOCK: SqpIterationInfo, member for member, in declaration order.
+void write_sqp_info(std::string &b, const SqpIterationInfo &r) {
     bool f = true;
     key_index(b, f, "depth", r.depth);
-    key_enum(b, f, "mode", to_json(r.mode));
-    if (r.verdict) {
-        key_enum(b, f, "verdict", to_json(*r.verdict));
-    } else {
-        key_null(b, f, "verdict");
-    }
     key_double(b, f, "trust_radius", r.trust_radius);
     key_double(b, f, "violation_l1", r.violation_l1);
     key_opt_double(b, f, "regularization_dual", r.regularization_dual);
@@ -917,34 +930,6 @@ void write_sqp_row(std::string &b, const SqpIterationRow &r) {
     } else {
         key_null(b, f, "qp_status");
     }
-    key_opt_index(b, f, "qp_minor_iterations", r.qp_minor_iterations);
-    key_opt_index(b, f, "qp_factorizations", r.qp_factorizations);
-    key_bool(b, f, "tr_binding", r.tr_binding);
-    key_bool(b, f, "elastic", r.elastic);
-    key_bool(b, f, "elastic_clamped", r.elastic_clamped);
-    key_bool(b, f, "restoration_seed_used", r.restoration_seed_used);
-    key_opt_double(b, f, "ipqp_least_infeasible_primal", r.ipqp_least_infeasible_primal);
-    key_opt_bool(b, f, "ipqp_farkas_corroborated", r.ipqp_farkas_corroborated);
-    key_index(b, f, "active_set_size", r.active_set_size);
-    key_index(b, f, "active_set_delta", r.active_set_delta);
-    key_index(b, f, "weak_active_rows", r.weak_active_rows);
-    key_index(b, f, "near_active_rows", r.near_active_rows);
-    key_index(b, f, "active_rows", r.active_rows);
-    key_index(b, f, "active_lower_sides", r.active_lower_sides);
-    key_index(b, f, "active_upper_sides", r.active_upper_sides);
-    key_opt_double(b, f, "switching_ratio", r.switching_ratio);
-    key_opt_ladder(b, f, r.ladder);
-    key_bool(b, f, "cap_binding", r.cap_binding);
-    key_opt_double(b, f, "pred_df", r.pred_df);
-    key_opt_double(b, f, "f_trial", r.f_trial);
-    key_opt_double(b, f, "h_trial", r.h_trial);
-    key_opt_double(b, f, "soc_f", r.soc_f);
-    key_opt_double(b, f, "soc_h", r.soc_h);
-    key_opt_double(b, f, "h_lin", r.h_lin);
-    key_index(b, f, "qp_minor_iterations_total", r.qp_minor_iterations_total);
-    key_index(b, f, "qp_factorizations_total", r.qp_factorizations_total);
-    key_index(b, f, "factorizations_delta", r.factorizations_delta);
-    key_double(b, f, "t_s", r.t_s);
     if (r.qp_inexact_reason) {
         key_enum(b, f, "qp_inexact_reason", to_string(*r.qp_inexact_reason));
     } else {
@@ -955,6 +940,45 @@ void write_sqp_row(std::string &b, const SqpIterationRow &r) {
     } else {
         key_null(b, f, "qp_inexact_disposition");
     }
+    key_opt_index(b, f, "qp_minor_iterations", r.qp_minor_iterations);
+    key_index(b, f, "active_set_size", r.active_set_size);
+    if (r.verdict) {
+        key_enum(b, f, "verdict", to_json(*r.verdict));
+    } else {
+        key_null(b, f, "verdict");
+    }
+    key_bool(b, f, "elastic", r.elastic);
+    key_bool(b, f, "tr_binding", r.tr_binding);
+    key_bool(b, f, "cap_binding", r.cap_binding);
+}
+
+// THE UNSTABLE `iter.diagnostics.sqp` BLOCK: SqpIterationDiagnostics, in declaration order.
+void write_sqp_diagnostics(std::string &b, const SqpIterationDiagnostics &r) {
+    bool f = true;
+    key_enum(b, f, "mode", to_json(r.mode));
+    key_opt_index(b, f, "qp_factorizations", r.qp_factorizations);
+    key_bool(b, f, "elastic_clamped", r.elastic_clamped);
+    key_bool(b, f, "restoration_seed_used", r.restoration_seed_used);
+    key_opt_double(b, f, "ipqp_least_infeasible_primal", r.ipqp_least_infeasible_primal);
+    key_opt_bool(b, f, "ipqp_farkas_corroborated", r.ipqp_farkas_corroborated);
+    key_index(b, f, "active_set_delta", r.active_set_delta);
+    key_index(b, f, "weak_active_rows", r.weak_active_rows);
+    key_index(b, f, "near_active_rows", r.near_active_rows);
+    key_index(b, f, "active_rows", r.active_rows);
+    key_index(b, f, "active_lower_sides", r.active_lower_sides);
+    key_index(b, f, "active_upper_sides", r.active_upper_sides);
+    key_opt_double(b, f, "switching_ratio", r.switching_ratio);
+    key_opt_ladder(b, f, r.ladder);
+    key_opt_double(b, f, "pred_df", r.pred_df);
+    key_opt_double(b, f, "f_trial", r.f_trial);
+    key_opt_double(b, f, "h_trial", r.h_trial);
+    key_opt_double(b, f, "soc_f", r.soc_f);
+    key_opt_double(b, f, "soc_h", r.soc_h);
+    key_opt_double(b, f, "h_lin", r.h_lin);
+    key_index(b, f, "qp_minor_iterations_total", r.qp_minor_iterations_total);
+    key_index(b, f, "qp_factorizations_total", r.qp_factorizations_total);
+    key_index(b, f, "factorizations_delta", r.factorizations_delta);
+    key_double(b, f, "t_s", r.t_s);
 }
 
 } // namespace
@@ -1051,15 +1075,34 @@ void JsonLinesTraceSink::on_iter(const IterTraceEvent &event) {
     key_double(b, first, "complementarity_caller", r.complementarity);
     if (r.ipm) {
         std::string o;
-        write_ipm_row(o, *r.ipm);
+        write_ipm_info(o, *r.ipm);
         key(b, first, "ipm");
         b += "{" + o + "}";
     }
     if (r.sqp) {
         std::string o;
-        write_sqp_row(o, *r.sqp);
+        write_sqp_info(o, *r.sqp);
         key(b, first, "sqp");
         b += "{" + o + "}";
+    }
+    // THE DIAGNOSTICS MEMBER (O5): `{"ipm"|"sqp": {...}}`, the engine's unstable block.
+    {
+        std::string d;
+        bool df = true;
+        if (r.diagnostics.ipm) {
+            std::string o;
+            write_ipm_diagnostics(o, *r.diagnostics.ipm);
+            key(d, df, "ipm");
+            d += "{" + o + "}";
+        }
+        if (r.diagnostics.sqp) {
+            std::string o;
+            write_sqp_diagnostics(o, *r.diagnostics.sqp);
+            key(d, df, "sqp");
+            d += "{" + o + "}";
+        }
+        key(b, first, "diagnostics");
+        b += "{" + d + "}";
     }
     write_line("iter", b, r.ipm ? "ipm" : "sqp");
 }

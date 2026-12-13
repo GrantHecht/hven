@@ -11,9 +11,12 @@
 // the same two types:
 //
 //   1. A live feed. set_iteration_callback() hands the callback one IterationEvent per
-//      iteration: the point, the multipliers, the diagnostics. The event's vectors are
-//      borrowed for the call only; snapshot(event) is the owning copy to keep or to
-//      pass to another thread.
+//      iteration: the point, the multipliers, the diagnostics, and the engine's own block
+//      (`e.ipm` or `e.sqp`). The event's vectors are borrowed for the call only;
+//      snapshot(event) is the owning copy to keep or to pass to another thread. The engine
+//      block is the same type the result's `history` rows carry, so a live display and a
+//      post-solve table read one shape; a member the engine did not measure is empty
+//      (`std::optional`), never a sentinel.
 //   2. An early stop on a user criterion. The callback returns CallbackAction::kStop; the
 //      solve ends kInterrupted at the event's point, and the result carries that point.
 //      kStopReturnBest asks for the best iterate seen so far instead.
@@ -29,6 +32,7 @@
 #include <memory>
 #include <string>
 #include <thread>
+#include <vector>
 
 #include <hven/hven.h>
 
@@ -82,13 +86,33 @@ std::string show(const Eigen::Ref<const Vec> &v) {
     return s + ")";
 }
 
+// The engine block's one line: what the step did. Works on either engine.
+std::string engine_block(const IterationEvent &e) {
+    char buf[96] = "";
+    if (e.sqp) {
+        // The SQP block describes the subproblem solved AT this point; on the last row (the
+        // solve stopped here) no subproblem was solved and the verdict is empty.
+        std::snprintf(buf, sizeof buf, "radius=%.1e  step=%s", e.sqp->trust_radius,
+                      e.sqp->verdict ? to_string(*e.sqp->verdict) : "-");
+    } else if (e.ipm) {
+        // The interior-point block describes the step that REACHED this point: empty at a
+        // phase's first iterate.
+        if (e.ipm->alpha_primal) {
+            std::snprintf(buf, sizeof buf, "mu=%.1e  alpha=%.2f", e.ipm->mu, *e.ipm->alpha_primal);
+        } else {
+            std::snprintf(buf, sizeof buf, "mu=%.1e  alpha=-", e.ipm->mu);
+        }
+    }
+    return buf;
+}
+
 // 1. The live feed. Works unchanged on either engine: the event is the same type.
 CallbackAction print_row(const IterationEvent &e) {
     // kConstraints adds `row_violation`, one entry per row (0 when the row is satisfied).
     const double violation = e.row_violation.size() ? e.row_violation.maxCoeff() : 0.0;
-    std::printf("  iter %2lld  f=%+.6f  x=%s  lambda=%s  violation=%.1e\n",
+    std::printf("  iter %2lld  f=%+.6f  x=%s  lambda=%s  violation=%.1e  %s\n",
                 static_cast<long long>(e.iteration), e.f, show(e.x).c_str(), show(e.lambda).c_str(),
-                violation);
+                violation, engine_block(e).c_str());
     return CallbackAction::kContinue;
 }
 
@@ -106,10 +130,43 @@ int main() {
     std::printf("live feed (SqpSolver)\n");
     {
         SqpSolver sqp;
-        sqp.set_iteration_callback(print_row, kFeedPayload);
+        std::vector<SqpIterationInfo> blocks; // kept: the engine block is a plain value
+        sqp.set_iteration_callback(
+            [&blocks](const IterationEvent &e) {
+                blocks.push_back(*e.sqp);
+                return print_row(e);
+            },
+            kFeedPayload);
         const SqpResult r = sqp.solve(problem, x0);
         std::printf("  -> %s, f=%.7f\n", to_string(r.status), r.f);
         ok &= r.status == SolveStatus::kOptimal && std::abs(r.f - kFStar) < 1e-5;
+        // One shape: history row k carries the block event k delivered (plus the row's
+        // unstable `diagnostics`, which the callback does not carry).
+        ok &= blocks.size() == r.history.size();
+        for (std::size_t k = 0; ok && k < blocks.size(); k++) {
+            const SqpIterationInfo &row = *r.history[k].sqp;
+            ok &= blocks[k].verdict == row.verdict && blocks[k].qp_status == row.qp_status &&
+                  blocks[k].trust_radius == row.trust_radius;
+        }
+    }
+
+    std::printf("live feed (IpmSolver), first and last rows\n");
+    {
+        IpmSolver ipm;
+        std::vector<std::string> lines;
+        ipm.set_iteration_callback(
+            [&lines](const IterationEvent &e) {
+                lines.push_back(engine_block(e));
+                return CallbackAction::kContinue;
+            },
+            IterationPayload::kScalars); // the engine block needs no payload bit
+        const IpmResult r = ipm.solve(problem, x0);
+        std::printf("  iter  0  %s\n  ...\n  iter %2zu  %s\n  -> %s, f=%.7f\n",
+                    lines.front().c_str(), lines.size() - 1, lines.back().c_str(),
+                    to_string(r.status), r.f);
+        ok &= r.status == SolveStatus::kOptimal && std::abs(r.f - kFStar) < 1e-5 &&
+              lines.size() == r.history.size() &&
+              lines.front().find("alpha=-") != std::string::npos;
     }
 
     // ---- 2. Early stop on a user criterion, with the iterate in hand ----

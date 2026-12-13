@@ -290,10 +290,10 @@ TEST(TraceMessagesSqp, TheElasticExhaustionNamesItsEntryBothStatusesAndTheVerdic
     // The row keeps the MAIN QP's status; the ladder outcome rides beside it.
     Index rows = 0;
     for (const IterationRecord &h : r.history) {
-        if (h.sqp && h.sqp->ladder && h.sqp->ladder->exhausted) {
+        if (h.sqp && h.diagnostics.sqp->ladder && h.diagnostics.sqp->ladder->exhausted) {
             ++rows;
             ASSERT_TRUE(h.sqp->qp_status.has_value());
-            EXPECT_EQ(*h.sqp->qp_status, h.sqp->ladder->main_status);
+            EXPECT_EQ(*h.sqp->qp_status, h.diagnostics.sqp->ladder->main_status);
             EXPECT_TRUE(h.sqp->elastic);
         }
     }

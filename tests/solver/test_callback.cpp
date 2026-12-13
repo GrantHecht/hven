@@ -107,6 +107,11 @@ bool same_bits(double u, double v) {
     return std::bit_cast<std::uint64_t>(u) == std::bit_cast<std::uint64_t>(v);
 }
 
+// An absent member equals only an absent one; present ones compare as above.
+bool same_bits(const std::optional<double> &a, const std::optional<double> &b) {
+    return a.has_value() == b.has_value() && (!a || same_bits(*a, *b));
+}
+
 // The engine blocks, field for field, doubles bitwise.
 void expect_same_info(const std::optional<hven::IpmIterationInfo> &a,
                       const std::optional<hven::IpmIterationInfo> &b) {
@@ -535,18 +540,16 @@ TEST(Callback, SqpEventRowsEqualHistoryInCallerUnits) {
                   std::bit_cast<std::uint64_t>(sol.history[k].sqp->trust_radius));
         // The SQP block is the row's own columns (G5).
         EXPECT_TRUE(same_bits(e.sqp->violation_l1, sol.history[k].sqp->violation_l1));
-        EXPECT_TRUE(same_bits(e.sqp->regularization_dual,
-                              sol.history[k].sqp->regularization_dual.value_or(0.0)));
+        EXPECT_TRUE(same_bits(e.sqp->regularization_dual, sol.history[k].sqp->regularization_dual));
         EXPECT_EQ(e.sqp->qp_solved, sol.history[k].sqp->qp_solved);
-        EXPECT_EQ(e.sqp->qp_status,
-                  sol.history[k].sqp->qp_status.value_or(hven::QpStatus::kOptimal));
+        EXPECT_EQ(e.sqp->qp_status, sol.history[k].sqp->qp_status);
         EXPECT_EQ(e.sqp->qp_inexact_reason, sol.history[k].sqp->qp_inexact_reason);
         EXPECT_EQ(e.sqp->qp_inexact_disposition, sol.history[k].sqp->qp_inexact_disposition);
-        EXPECT_EQ(e.sqp->qp_minor_iterations, sol.history[k].sqp->qp_minor_iterations.value_or(0));
-        EXPECT_EQ(e.sqp->active_set_size, sol.history[k].sqp->active_rows +
-                                              sol.history[k].sqp->active_lower_sides +
-                                              sol.history[k].sqp->active_upper_sides);
-        EXPECT_EQ(e.sqp->verdict, sol.history[k].sqp->verdict.value_or(hven::StepVerdict::kReject));
+        EXPECT_EQ(e.sqp->qp_minor_iterations, sol.history[k].sqp->qp_minor_iterations);
+        EXPECT_EQ(e.sqp->verdict, sol.history[k].sqp->verdict);
+        EXPECT_EQ(e.sqp->active_set_size, sol.history[k].diagnostics.sqp->active_rows +
+                                              sol.history[k].diagnostics.sqp->active_lower_sides +
+                                              sol.history[k].diagnostics.sqp->active_upper_sides);
         EXPECT_EQ(e.sqp->elastic, sol.history[k].sqp->elastic);
         EXPECT_FALSE(e.ipm.has_value()) << "ipm is the interior-point engine's block";
         EXPECT_EQ(e.x.size(), sol.x.size());
@@ -4114,10 +4117,13 @@ TEST(CallbackPayload, IpmBlockDescribesTheStepThatReachedThePoint) {
     ASSERT_EQ(rec.seen.size(), sink.rows.size()) << "one event per ipm.iter row";
     const hven::IpmIterationInfo &first = *rec.seen.front().ipm;
     EXPECT_EQ(rec.seen.front().step_norm, 0.0);
-    EXPECT_TRUE(std::isnan(first.alpha_primal));
-    EXPECT_TRUE(std::isnan(first.alpha_dual));
-    EXPECT_EQ(first.inertia_corrections, 0);
-    EXPECT_EQ(first.line_search_trials, 0);
+    // Nothing reached a phase's first iterate: every step member is absent (O5: no sentinels).
+    EXPECT_FALSE(first.alpha_primal.has_value());
+    EXPECT_FALSE(first.alpha_dual.has_value());
+    EXPECT_FALSE(first.regularization_primal.has_value());
+    EXPECT_FALSE(first.regularization_dual.has_value());
+    EXPECT_FALSE(first.inertia_corrections.has_value());
+    EXPECT_FALSE(first.line_search_trials.has_value());
     bool any_backtrack_or_short_step = false;
     for (std::size_t k = 1; k < rec.seen.size(); ++k) {
         SCOPED_TRACE("event " + std::to_string(k));
@@ -4125,13 +4131,19 @@ TEST(CallbackPayload, IpmBlockDescribesTheStepThatReachedThePoint) {
         const hven::IpmIterationInfo &info = *rec.seen[k].ipm;
         const hven::test::IpmRowView &prev = sink.rows[k - 1];
         EXPECT_EQ(info.phase, 0);
-        EXPECT_NEAR(info.alpha_primal, prev.alpha_p, 1e-15);
-        EXPECT_NEAR(info.alpha_dual, prev.alpha_d, 1e-15);
-        EXPECT_TRUE(same_bits(info.regularization_primal, prev.h_pert));
-        EXPECT_EQ(info.inertia_corrections, prev.h_facs);
-        EXPECT_EQ(info.line_search_trials, prev.ls_iters);
+        ASSERT_TRUE(info.alpha_primal.has_value());
+        ASSERT_TRUE(info.alpha_dual.has_value());
+        ASSERT_TRUE(info.regularization_primal.has_value());
+        ASSERT_TRUE(info.line_search_trials.has_value());
+        EXPECT_NEAR(*info.alpha_primal, prev.alpha_p, 1e-15);
+        EXPECT_NEAR(*info.alpha_dual, prev.alpha_d, 1e-15);
+        EXPECT_TRUE(same_bits(*info.regularization_primal, prev.h_pert));
+        // Absent exactly where the row's is (no ladder ran: the row view reads -1).
+        EXPECT_EQ(info.inertia_corrections,
+                  prev.h_facs >= 0 ? std::optional<Index>(prev.h_facs) : std::nullopt);
+        EXPECT_EQ(*info.line_search_trials, prev.ls_iters);
         EXPECT_GT(rec.seen[k].step_norm, 0.0);
-        any_backtrack_or_short_step = any_backtrack_or_short_step || info.alpha_primal < 1.0;
+        any_backtrack_or_short_step = any_backtrack_or_short_step || *info.alpha_primal < 1.0;
     }
     EXPECT_TRUE(any_backtrack_or_short_step)
         << "non-vacuous: some step was cut by the fraction-to-boundary rule or a backtrack";
@@ -4141,8 +4153,8 @@ TEST(CallbackPayload, IpmBlockDescribesTheStepThatReachedThePoint) {
     solver.set_iteration_callback(again.hook(), IterationPayload::kScalars);
     (void)solver.solve(hven::detail::problem_ref(*program), hs071_start());
     ASSERT_FALSE(again.seen.empty());
-    EXPECT_TRUE(std::isnan(again.seen.front().ipm->alpha_primal));
-    EXPECT_EQ(again.seen.front().ipm->line_search_trials, 0);
+    EXPECT_FALSE(again.seen.front().ipm->alpha_primal.has_value());
+    EXPECT_FALSE(again.seen.front().ipm->line_search_trials.has_value());
 }
 
 namespace {
@@ -4384,17 +4396,25 @@ IpmBlockMax expect_ipm_block_matches_trace(std::shared_ptr<hven::Nlp> nlp, const
         SCOPED_TRACE("event " + std::to_string(k));
         const hven::IpmIterationInfo &info = *rec.seen[k].ipm;
         const hven::test::IpmRowView &prev = sink.rows[k - 1];
-        EXPECT_EQ(info.line_search_trials, prev.ls_iters);
-        EXPECT_EQ(info.inertia_corrections, prev.h_facs);
-        EXPECT_TRUE(same_bits(info.regularization_primal, prev.h_pert));
-        EXPECT_GE(info.regularization_dual, 0.0);
+        // Every event after a phase's first was reached by a step: its step members are present
+        // (no row here is a non-finite direction, so `inertia_corrections` is too).
+        const bool present = info.line_search_trials && info.inertia_corrections &&
+                             info.regularization_primal && info.regularization_dual;
+        EXPECT_TRUE(present);
+        if (!present) {
+            continue;
+        }
+        EXPECT_EQ(*info.line_search_trials, prev.ls_iters);
+        EXPECT_EQ(*info.inertia_corrections, prev.h_facs);
+        EXPECT_TRUE(same_bits(*info.regularization_primal, prev.h_pert));
+        EXPECT_GE(*info.regularization_dual, 0.0);
         if (proximal) {
             // The proximal mode reports its own dual shift, which the trace row carries.
-            EXPECT_TRUE(same_bits(info.regularization_dual, prev.prox_reg_dual));
+            EXPECT_TRUE(same_bits(*info.regularization_dual, prev.prox_reg_dual));
         }
-        max_dual = std::max(max_dual, info.regularization_dual);
-        max_trials = std::max<Index>(max_trials, info.line_search_trials);
-        max_corrections = std::max<Index>(max_corrections, info.inertia_corrections);
+        max_dual = std::max(max_dual, *info.regularization_dual);
+        max_trials = std::max<Index>(max_trials, *info.line_search_trials);
+        max_corrections = std::max<Index>(max_corrections, *info.inertia_corrections);
     }
     // M8 AP-5 G7: the counter is the rows' ladder counts summed (no row here is a
     // -1 sentinel, and no iteration is abandoned).

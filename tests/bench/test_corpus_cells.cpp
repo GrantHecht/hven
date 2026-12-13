@@ -519,7 +519,7 @@ TEST(CorpusCellsRunner, PerQpFactorizationsMatchTheIterateHistoryExactly) {
     std::vector<int> expected;
     for (const auto &it : sol.history) {
         if (it.sqp->qp_solved) {
-            expected.push_back(static_cast<int>(*it.sqp->qp_factorizations));
+            expected.push_back(static_cast<int>(*it.diagnostics.sqp->qp_factorizations));
         }
     }
     ASSERT_FALSE(expected.empty()) << "this fixture must build at least one subproblem";
