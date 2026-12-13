@@ -269,6 +269,7 @@ TEST(QpRowAccuracy, TheCapRoundTripsThroughTheQpDumpAndIsAbsentWhenUnset) {
     cfg.policy = QpDumpPolicy::kAll;
     cfg.solver_id = 5151;
     const detail::QpDumpTag tag;
+    const detail::QpExperimental xo; // required since version 2 (the default configuration)
     const auto write = [&](const QpSolveOverrides &ov) {
         detail::QpDumpSolve ds;
         ds.qp = &src.qp;
@@ -276,6 +277,7 @@ TEST(QpRowAccuracy, TheCapRoundTripsThroughTheQpDumpAndIsAbsentWhenUnset) {
         ds.overrides = &ov;
         ds.counters = &counters;
         ds.x_final = &x;
+        ds.experimental = &xo;
         return detail::write_qp_dump(cfg, tag, ds);
     };
     const auto overrides_line = [](const std::string &path) {

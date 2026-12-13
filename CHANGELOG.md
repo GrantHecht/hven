@@ -158,6 +158,18 @@
   verbatim to `docs/notes/2026-12-counters-history.md`. Values, the trace and the dump are
   unchanged; the text is rewritten to standalone form in a later step.
 
+- **The QP dump writer writes version 2** (`D4QP 2`; FORMAT). Every dump the library writes
+  (`SqpAdvancedOptions::qp_dump_directory`) now records the solve's complete QP-layer experimental
+  configuration on an `experimental` line after `result` (every live key by registry name, sorted,
+  default values included), and the `result` line no longer carries the `cr=1` / `src=1` switch
+  tokens. `qpio.write_dump` and `mm_convert.py` write `D4QP 2` external dumps (no `experimental`
+  line). Version 1 is no longer written; the readers keep reading it (the checked-in fixtures stay
+  version 1), and a version-1 dump replays with every key at its registry `absent` value. Tests: a
+  writer-to-reader round trip over a 15-fixture sample under the default, each key alone and all
+  keys (`QpDump.TheWritersVersionTwoDumpRoundTripsAndReplaysLikeTheVersionOneRoute`), and the
+  Python reader's self-test reads the real writer's dumps (through the oracle replay tool's new
+  optional `DUMPDIR` argument). `docs/qp-dump-format.md` says which version is written.
+
 - **Three SQP levers move behind the experimental interface** (API; the default path is
   unchanged). `SqpAdvancedOptions::restoration_slack_reset`,
   `SqpAdvancedOptions::restoration_proximity` and `SqpOptions::row_scaling_power_of_two` are now

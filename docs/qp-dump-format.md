@@ -1,10 +1,16 @@
 # QP dump format
 
-Two versions exist. The library's writer writes **version 1** (`D4QP 1`). **Version 2**
-(`D4QP 2`) records the solve's complete experimental configuration by name; the readers
-(`tests/qp/support/qp_dump.h`, `tests/qp/oracle_harness/qpio.py`) read both, and the writer moves
-to it once the experimental registry holds the complete QP-layer configuration. A reader selects
-the version's parser by the header line and refuses any other header.
+Two versions exist. The library's writer, and the Python producer (`qpio.write_dump`, used by
+`mm_convert.py`), write **version 2** (`D4QP 2`) since 0.2.0: it records the solve's complete
+QP-layer experimental configuration by name. **Version 1** (`D4QP 1`) is what the writer wrote
+before; it is never written again, and the readers (`tests/qp/support/qp_dump.h`,
+`tests/qp/oracle_harness/qpio.py`) keep reading it under a frozen grammar (the checked-in fixtures
+under `tests/qp/fixtures/` are version 1 and stay so). A reader of an old dump gets what version 1
+recorded: the problem, options, seed and point exactly, and every live QP-layer experimental key
+at its registry `absent` value (the value that reproduces the solver from before the key existed;
+the `cr=1` / `src=1` switch tokens map to `qp.converged_refinement` / `qp.strict_row_certificate`,
+and the removed arms' tokens refuse). A reader selects the version's parser by the header line and
+refuses any other header.
 
 `SqpAdvancedOptions::qp_dump_directory` with `qp_dump_policy = QpDumpPolicy::kFailed` or `kAll` writes one text
 file per qualifying walk solve of an SQP solve: the major's QP, its SOC re-solve, its cap retry, the
@@ -31,18 +37,20 @@ never sees a partial file. A file of the final name that already exists is never
 solve throws `std::runtime_error`. So does a directory that cannot be created or a file that cannot
 be written.
 
-## Contents (version 1)
+## Contents
 
-Text, one item per line, in this order:
+Text, one item per line, in this order (version 2 as written today; version 1 differs as
+described under "Version 2" below):
 
 ```
-D4QP 1
+D4QP 2
 dims n me mi
 infinite_bound v
 opts primal_delta dual_mu feas_tol opt_tol max_iter schur_cap schur_cond_max ws_algebra tr_radius independent threads
 overrides tr_radius primal_delta dual_mu [row_accuracy_cap row_accuracy_eq_rows]
 warm W seed S hot H k0_reused K
-result status=S minors=M facts=F hkc=C maxiter=I [cr=1] [src=1] [tcr=R]
+result status=S minors=M facts=F hkc=C maxiter=I [tcr=R]
+experimental <name>=<value> ...   (every live QP-layer key, sorted by name)
 H rows cols nnz        then nnz lines "i j v"
 g n                    then n lines
 Ae rows cols nnz       then nnz lines "i j v"
@@ -129,7 +137,7 @@ refuses anything outside it, so nothing in a dump is skipped unread:
 
 ## Version 2 (`D4QP 2`)
 
-Version 2 is version 1 with three changes:
+Version 2, the version the writer writes, is version 1 with three changes:
 
 1. The header line is `D4QP 2`.
 2. The `result` line carries no switch token (`rk`, `db`, `rb`, `eb`, `pt`, `cr`, `src=1`). Its

@@ -329,12 +329,19 @@ hven::detail::QpExperimental dump_experimental(const QpDump &d) {
     return d.external ? hven::detail::QpExperimental{} : d.experimental;
 }
 
+// With @p dump_dir non-empty the engine's own writer records the solve there (version 2, policy
+// kAll): the real writer's output, for the dump round trip (qpio_selftest.py).
 ArmOut run_walk(const QpDump &d, const hven::QpOptions &opts,
-                const hven::detail::QpExperimental &experimental) {
+                const hven::detail::QpExperimental &experimental, const std::string &dump_dir) {
     ArmOut o;
     const auto t0 = std::chrono::steady_clock::now();
-    const hven::detail::QpEngine engine(opts, d.threads, hven::linear::DensePolicy::kNever,
-                                        experimental);
+    hven::detail::QpEngine engine(opts, d.threads, hven::linear::DensePolicy::kNever, experimental);
+    if (!dump_dir.empty()) {
+        hven::detail::QpDumpConfig cfg;
+        cfg.dir = dump_dir;
+        cfg.policy = hven::QpDumpPolicy::kAll;
+        engine.set_dump(cfg);
+    }
     const QpSolution s =
         d.has_seed ? engine.solve(d.qp, d.seed, d.overrides) : engine.solve(d.qp, d.overrides);
     o.wall = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
@@ -398,13 +405,20 @@ ArmOut run_ssn(const QpDump &d, const hven::QpOptions &opts) {
     return o;
 }
 
+std::string arm_dump_dir(const std::string &root, const std::string &arm) {
+    return root.empty() ? std::string() : (std::filesystem::path(root) / arm).string();
+}
+
 } // namespace
 
 int main(int argc, char **argv) {
-    if (argc != 4) {
-        std::fprintf(stderr, "usage: hven_qp_oracle_replay DUMP OUTDIR ARM[,ARM...]\n");
+    if (argc != 4 && argc != 5) {
+        std::fprintf(stderr, "usage: hven_qp_oracle_replay DUMP OUTDIR ARM[,ARM...] [DUMPDIR]\n");
         return 2;
     }
+    // DUMPDIR: each walk arm's solve is also written by the library's QP dump writer into
+    // DUMPDIR/<arm>/ (version 2).
+    const std::string dump_root = argc == 5 ? argv[4] : "";
     const std::string dump_path = argv[1];
     const std::string outdir = argv[2];
     std::vector<std::string> arms;
@@ -435,18 +449,18 @@ int main(int argc, char **argv) {
         try {
             hven::QpOptions opts = base;
             if (arm == "base") {
-                o = run_walk(d, opts, dump_experimental(d));
+                o = run_walk(d, opts, dump_experimental(d), arm_dump_dir(dump_root, arm));
             } else if (arm == "wit") {
                 hven::detail::QpExperimental exp = dump_experimental(d);
                 exp.stationarity_witness_reading = true;
-                o = run_walk(d, opts, exp);
+                o = run_walk(d, opts, exp, arm_dump_dir(dump_root, arm));
             } else if (arm == "on" || arm == "off" || arm == "cr" || arm == "src") {
                 // walk-degen's experimental keys, set explicitly whatever the dump carries:
                 // on both, off neither, cr / src only that one.
                 hven::detail::QpExperimental exp = dump_experimental(d);
                 exp.converged_refinement = arm == "on" || arm == "cr";
                 exp.strict_row_certificate = arm == "on" || arm == "src";
-                o = run_walk(d, opts, exp);
+                o = run_walk(d, opts, exp, arm_dump_dir(dump_root, arm));
             } else if (arm == "ipqp") {
                 o = run_ipqp(d, opts);
             } else if (arm == "ssn") {

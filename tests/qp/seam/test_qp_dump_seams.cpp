@@ -128,8 +128,9 @@ TEST(QpDumpSeam, AKeyWithoutAnAbsentValueRefusesADumpThatPredatesIt) {
                     .experimental.test_probe);
 }
 
-// The library's (version-1) writer, its dump rewritten to version 2 by the format's three changes,
-// read back: the same problem, options, seed and point, and the recorded configuration.
+// The library's writer (version 2 since step 9e) read back, and its version-1 rendering read
+// through the frozen parser: the same problem, options, seed and point, and the recorded
+// configuration.
 TEST(QpDumpSeam, VersionTwoRoundTripsTheWritersDump) {
     namespace fs = std::filesystem;
     const fs::path dir =
@@ -151,7 +152,7 @@ TEST(QpDumpSeam, VersionTwoRoundTripsTheWritersDump) {
     hven::QpOptions opts;
     opts.trust_region_radius = 0.75;
     hven::detail::QpExperimental xo;
-    xo.converged_refinement = true; // a version-1 switch: dropped from the version-2 result line
+    xo.converged_refinement = true; // recorded on the experimental line, not as a switch token
     hven::detail::QpSolveOverrides ov;
     ov.row_accuracy_cap = 1e-7;
     ov.row_accuracy_eq_rows = 1;
@@ -175,29 +176,38 @@ TEST(QpDumpSeam, VersionTwoRoundTripsTheWritersDump) {
     s.counters = &counters;
     s.x_final = &x;
     const std::string path = hven::detail::write_qp_dump(cfg, hven::detail::QpDumpTag{}, s);
-    std::ostringstream v2;
+    // The writer writes version 2 (step 9e). Its version-1 rendering (header, the cr switch token,
+    // no experimental line) is built from it, to read the same solve through both parsers.
+    std::ostringstream v1;
+    std::string experimental_line;
     {
         // Scoped: the stream is closed before remove_all (Windows refuses to delete an open file).
         std::ifstream f(path);
         for (std::string line; std::getline(f, line);) {
-            if (line == "D4QP 1") {
-                line = "D4QP 2";
+            if (line == "D4QP 2") {
+                line = "D4QP 1";
             } else if (line.rfind("result ", 0) == 0) {
-                line.erase(line.find(" cr=1"), 5);           // change 1: no switch tokens
-                line += "\nexperimental qp.test_probe=true"; // change 2: the configuration by name
+                line += " cr=1";
+            } else if (line.rfind("experimental", 0) == 0) {
+                experimental_line = line;
+                continue;
             }
-            v2 << line << "\n";
+            v1 << line << "\n";
         }
     }
-    const QpDump one = hven::test_support::load_qp_dump(path);
-    const QpDump two = parse(v2.str());
+    const QpDump two = hven::test_support::load_qp_dump(path);
+    const QpDump one = parse(v1.str());
     fs::remove_all(dir);
+    // Every live QP-layer key of this (testing) library, sorted by name, the probes included.
+    EXPECT_EQ(experimental_line,
+              "experimental qp.converged_refinement=true qp.stationarity_witness_reading=false "
+              "qp.strict_row_certificate=false qp.test_probe=true qp.test_probe_counting=false");
     EXPECT_EQ(one.version, 1);
     EXPECT_EQ(two.version, 2);
     EXPECT_TRUE(one.experimental.converged_refinement);
-    EXPECT_FALSE(two.experimental.converged_refinement);
+    EXPECT_TRUE(two.experimental.converged_refinement);
     EXPECT_FALSE(one.experimental.test_probe); // version 1: absent
-    EXPECT_TRUE(two.experimental.test_probe);  // version 2: as recorded
+    EXPECT_TRUE(two.experimental.test_probe);  // version 2: as recorded (the testing default)
     EXPECT_EQ(two.threads, 1);
     EXPECT_EQ(two.opts.trust_region_radius, 0.75);
     EXPECT_EQ(two.overrides.row_accuracy_cap, 1e-7);
@@ -212,7 +222,7 @@ TEST(QpDumpSeam, VersionTwoRoundTripsTheWritersDump) {
     EXPECT_EQ(two.qp.lower, qp.lower);
     EXPECT_EQ(two.qp.upper, qp.upper);
     EXPECT_EQ(two.x_final, x);
-    EXPECT_EQ(two.result, one.result.substr(0, one.result.find(" cr=1")));
+    EXPECT_EQ(one.result, two.result + " cr=1");
 }
 
 } // namespace

@@ -388,11 +388,12 @@ def _fmt(v):
 
 
 def write_dump(path, H_upper, g, Ae, be, Ai, bi, lower, upper, note='src=external'):
-    """Writes a cold-start D4QP 1 file (no seed, no trust region) whose result line carries
-    `note` (the replay runs a `src=external` dump on default-constructed QpOptions)."""
+    """Writes a cold-start D4QP 2 file (no seed, no trust region) whose result line carries
+    `note` (the replay runs a `src=external` dump on default-constructed QpOptions and the default
+    experimental configuration; an external dump carries no `experimental` line)."""
     n = len(g)
     me, mi = Ae.shape[0], Ai.shape[0]
-    out = ['D4QP 1', f'dims {n} {me} {mi}', 'infinite_bound 1e+20',
+    out = ['D4QP 2', f'dims {n} {me} {mi}', 'infinite_bound 1e+20',
            # the replay ignores this line for src=external dumps; the values are QpOptions{}'s
            'opts 1e-08 1e-08 1e-09 1e-09 0 128 1000000000 1 inf 1 1',
            'overrides inf -1 -1', 'warm 0 seed 0 hot 0 k0_reused 0',

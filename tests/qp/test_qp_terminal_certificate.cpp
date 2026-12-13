@@ -437,6 +437,7 @@ TEST(QpTerminalCertificate, DumpCarriesTheReasonOfAFailedReadingOnly) {
     cfg.policy = QpDumpPolicy::kAll;
     cfg.solver_id = 7171;
     const detail::QpDumpTag tag;
+    const detail::QpExperimental xo;
     const auto result_line = [&](const TerminalCertificate *c) {
         detail::QpDumpSolve ds;
         ds.qp = &qp;
@@ -445,6 +446,7 @@ TEST(QpTerminalCertificate, DumpCarriesTheReasonOfAFailedReadingOnly) {
         ds.counters = &counters;
         ds.x_final = &x;
         ds.certificate = c;
+        ds.experimental = &xo; // required since version 2 (the default configuration)
         std::ifstream f(detail::write_qp_dump(cfg, tag, ds));
         std::string line;
         while (std::getline(f, line)) {

@@ -172,7 +172,7 @@ if(Python3_Interpreter_FOUND)
     add_test(NAME QpDump.PythonReader
         COMMAND Python3::Interpreter -I
             "${CMAKE_CURRENT_SOURCE_DIR}/oracle_harness/qpio_selftest.py"
-            "${CMAKE_CURRENT_SOURCE_DIR}/fixtures")
+            "${CMAKE_CURRENT_SOURCE_DIR}/fixtures" $<TARGET_FILE:hven_qp_oracle_replay>)
 else()
     message(STATUS "hven tests: no Python 3 interpreter; QpDump.PythonReader is not registered")
 endif()

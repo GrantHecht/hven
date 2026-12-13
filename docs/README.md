@@ -37,7 +37,7 @@ an NLP and want a solution, read the first table in order and stop.
 | [ci.md](ci.md) | The three CI lanes, and the route from the macOS lane to a real Accelerate observation |
 | [build.md](build.md) | The precompiled header and the ccache settings it needs |
 | [pattern-hash.md](pattern-hash.md) | The structural key: what it hashes and therefore what it does and does not detect |
-| [qp-dump-format.md](qp-dump-format.md) | The "D4QP 1" text format of the SQP's QP dumps |
+| [qp-dump-format.md](qp-dump-format.md) | The "D4QP" text format of the SQP's QP dumps (version 2 written, version 1 read) |
 | [consumed-surface-audit.md](consumed-surface-audit.md) | What the two engines consume from the sparse backends, reconciled against the frozen option set |
 | [retarget-design.md](retarget-design.md), [retarget-design-sqp.md](retarget-design-sqp.md) | Historical design records of the linear-solver retarget (names are those of their time) |
 | [dockets/](dockets/README.md) | The migration docket: what each fail-by-design trace found |

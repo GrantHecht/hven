@@ -8,7 +8,7 @@ tolerances and the first base rates: `docs/notes/2026-12-qp-oracle-harness.md`.
 
 | file | what |
 |---|---|
-| `qp_oracle_replay.cpp` | `hven_qp_oracle_replay DUMP OUTDIR ARM[,ARM...]`: solves one D4QP dump (`docs/qp-dump-format.md`) under each arm on a fresh engine and writes `OUTDIR/<arm>.res` (status, counters, the terminal certificate gate's reading of the exported point, x / lambda_e / lambda_i / z / tr_active). Built by `tests/qp/CMakeLists.txt` with the tests (`--target hven_qp_oracle_replay`). |
+| `qp_oracle_replay.cpp` | `hven_qp_oracle_replay DUMP OUTDIR ARM[,ARM...] [DUMPDIR]`: solves one D4QP dump (`docs/qp-dump-format.md`) under each arm on a fresh engine and writes `OUTDIR/<arm>.res`; with `DUMPDIR`, the library's writer also records each walk arm's solve as a version-2 dump in `DUMPDIR/<arm>/` (status, counters, the terminal certificate gate's reading of the exported point, x / lambda_e / lambda_i / z / tr_active). Built by `tests/qp/CMakeLists.txt` with the tests (`--target hven_qp_oracle_replay`). |
 | `corpus_a.py` | Corpus A: runs TRAIN cells with the library's QP dump on (`kAll`), samples each cell's dumps into the corpus, deletes the rest. |
 | `lane-dump.patch` | the 7-line patch to the hven-bench lane (`lanes/hven/hven_bench_cell.cpp`) that turns the dump on from `HVEN_QPH_DUMP_DIR`. Applied to a copy of the lane source, never committed there. |
 | `mm_convert.py` | Corpus B: Maros-Meszaros `.mat` (qpbenchmark) to cold-start D4QP dumps. |

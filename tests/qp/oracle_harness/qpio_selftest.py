@@ -5,9 +5,16 @@ the frozen version-1 grammar with its status read; synthetic dumps outside eithe
 refuse; version 2's `experimental` line is read against a synthetic key table (the library's own
 keys have no kNoAbsent or tombstoned entry), which reaches the absent, kNoAbsent and tombstone rules.
 
-Usage: python3 -I qpio_selftest.py <tests/qp/fixtures>"""
+Version 2 is also read from the library's real writer (step 9e): the replay tool given as the
+second argument writes each walk arm's solve of a fixture sample, and each written dump must read
+back to the fixture's problem with the arm's configuration and replay like the fixture.
+
+Usage: python3 -I qpio_selftest.py <tests/qp/fixtures> <hven_qp_oracle_replay>"""
 import importlib.util
+import math
 import os
+import shutil
+import subprocess
 import sys
 import tempfile
 
@@ -125,12 +132,143 @@ check("predates experimental option 'qp.probe'" in
 check("predates experimental option 'qp.probe'" in refusal(text(1, R), keys=no_absent),
       'v1 kNoAbsent')
 
-for f in os.listdir(TMP):
-    os.remove(os.path.join(TMP, f))
-os.rmdir(TMP)
+# ---- version 2 from the real writer (step 9e) ----
+# argv[2] is hven_qp_oracle_replay: with a DUMPDIR it has the library's QP dump writer record each
+# walk arm's solve (version 2). For a sample spanning the fixture families, each arm's written dump
+# must parse here as version 2 with the arm's configuration on its `experimental` line, carry the
+# fixture's problem, options, overrides and seed, and replay (arm `base`, the dump's own recorded
+# configuration) to the same result file as the version-1 fixture under that arm.
+ARM_CONFIG = {
+    'base': {},
+    'wit': {'qp.stationarity_witness_reading': 'true'},
+    'cr': {'qp.converged_refinement': 'true'},
+    'src': {'qp.strict_row_certificate': 'true'},
+    'on': {'qp.converged_refinement': 'true', 'qp.strict_row_certificate': 'true'},
+}
+SAMPLE = [  # (family/file, every arm; else base and on only)
+    ('walk-degen/Ad_FLETCHER_m1_main.txt', True), ('walk-degen/Aq_HS91_m11_main.txt', True),
+    ('walk-degen/Ad_LEWISPOL_m0_rung3.txt', True), ('walk-degen/Ad_MESH_m10_main.txt', True),
+    ('walk-degen/Aq_CRESC100_m12_soc.txt', True), ('row-accuracy/Td_ALLINITC_m20_main.txt', True),
+    ('qp-degen/Ad_CRESC50_m207_soc.txt', True), ('qp-degen/Ad_SPANHYD_m43_main.txt', True),
+    ('qp-degen/Ad_NET3_m11_main.txt', False), ('e2-d4/I18_qp_m137.txt', True),
+    ('e2-d4/SEQ4_LAKES_qp0.txt', False), ('e2-d4/C11_YORKNET_qp0.txt', True),
+    ('e2-d4/DALLASM_def-qp0.txt', False), ('e2-d4/BPS_ACOPP57_entry1.txt', True),
+    ('e2-d4/YRK_YORKNET_qp26_m42.txt', False),
+]
+PROBLEM_SECTIONS = ('H', 'g', 'Ae', 'be', 'Ai', 'bi', 'lower', 'upper', 'seed_x',
+                    'seed_bound_state', 'seed_ineq_active')
+
+
+def same_num(a, b):
+    return a == b or (math.isnan(a) and math.isnan(b))
+
+
+def same_section(s1, s2):
+    (h1, b1), (h2, b2) = s1, s2
+    if h1 != h2 or len(b1) != len(b2):
+        return False
+    return all(len(x.split()) == len(y.split()) and
+               all(same_num(float(u), float(v)) for u, v in zip(x.split(), y.split()))
+               for x, y in zip(b1, b2))
+
+
+def res_body(path):
+    with open(path) as f:
+        return [ln for ln in f.read().split('\n') if not ln.startswith(('arm ', 'wall_s '))]
+
+
+v2_cases = 0
+if len(sys.argv) > 2:
+    tool = sys.argv[2]
+    names = sorted(qpio.QP_EXPERIMENTAL_KEYS)
+    for rel, every in SAMPLE:
+        fx = os.path.join(root, rel)
+        stem = os.path.basename(fx)[:-4]
+        arms = list(ARM_CONFIG) if every else ['base', 'on']
+        out1, dumps = os.path.join(TMP, 'r1_' + stem), os.path.join(TMP, 'd_' + stem)
+        rc = subprocess.run([tool, fx, out1, ','.join(arms), dumps]).returncode
+        if rc != 0:
+            FAILS.append(f'{rel}: the replay tool exited {rc}')
+            continue
+        q1 = qpio.parse_dump(fx)
+        for arm in arms:
+            written = sorted(os.listdir(os.path.join(dumps, arm)))
+            if len(written) != 1:
+                FAILS.append(f'{rel} {arm}: {len(written)} dumps written')
+                continue
+            path = os.path.join(dumps, arm, written[0])
+            try:
+                q2 = qpio.parse_dump(path)
+            except qpio.DumpError as e:
+                FAILS.append(f'{rel} {arm}: the written dump refused: {e}')
+                continue
+            with open(path) as f:
+                raw = f.read().split('\n')
+            want = {n: ARM_CONFIG[arm].get(n, 'false') for n in names}
+            check(raw[0] == 'D4QP 2', f'{rel} {arm}: header {raw[0]!r}')
+            check(raw[raw.index(q2.result) + 1] ==
+                  'experimental ' + ' '.join(f'{n}={want[n]}' for n in names),
+                  f'{rel} {arm}: the experimental line')
+            check(q2.version == 2 and not q2.external, f'{rel} {arm}: version/external')
+            check(not any(k in q2.result_tokens for k in ('cr', 'src')), f'{rel} {arm}: switches')
+            check(q2.experimental == want, f'{rel} {arm}: experimental {q2.experimental}')
+            # The opts line records the cap the solve ran at (as version 1's writer did): a
+            # fixture whose cap was derived (recorded 0) reads back with the derived cap, the
+            # written result line's maxiter (and the fixture's, when its result line has one).
+            o1 = list(q1.opts)
+            if o1[4] <= 0:
+                cap = float(q2.result_tokens.get('maxiter', 'nan'))
+                check(cap > 0, f'{rel} {arm}: the written cap {cap}')
+                if 'maxiter' in (q1.result_tokens or {}):
+                    check(cap == float(q1.result_tokens['maxiter']), f'{rel} {arm}: cap vs fixture')
+                o1[4] = cap
+            check(len(o1) == len(q2.opts) and all(same_num(a, b) for a, b in zip(o1, q2.opts)),
+                  f'{rel} {arm}: opts')
+            check(len(q1.overrides) == len(q2.overrides) and
+                  all(same_num(a, b) for a, b in zip(q1.overrides, q2.overrides)),
+                  f'{rel} {arm}: overrides')
+            check(q1.has_seed == q2.has_seed, f'{rel} {arm}: seed flag')
+            check(same_num(q1.infinite_bound, q2.infinite_bound), f'{rel} {arm}: infinite_bound')
+            for s in PROBLEM_SECTIONS:
+                if s in q1.sections or s in q2.sections:
+                    check(s in q1.sections and s in q2.sections and
+                          same_section(q1.sections[s], q2.sections[s]), f'{rel} {arm}: section {s}')
+            out2 = os.path.join(TMP, f'r2_{stem}_{arm}')
+            rc = subprocess.run([tool, path, out2, 'base']).returncode
+            check(rc == 0, f'{rel} {arm}: replaying the written dump exited {rc}')
+            if rc == 0:
+                check(res_body(os.path.join(out2, 'base.res')) ==
+                      res_body(os.path.join(out1, arm + '.res')),
+                      f'{rel} {arm}: the version-2 replay differs from the version-1 route')
+            v2_cases += 1
+    check(v2_cases >= 24, f'only {v2_cases} writer round-trip cases ran')
+else:
+    FAILS.append('no replay tool given (argv[2]): the writer round trip did not run')
+
+# The Python producer (qpio.write_dump, mm_convert.py) writes version 2 external dumps.
+try:
+    import numpy as np
+    import scipy.sparse as sps
+except ImportError:
+    np = None
+if np is not None:
+    path = os.path.join(TMP, 'external.txt')
+    qpio.write_dump(path, np.eye(2), np.array([1.0, -1.0]), np.zeros((0, 2)), np.zeros(0),
+                    np.zeros((0, 2)), np.zeros(0), np.array([-1.0, -1.0]), np.array([1.0, 1.0]))
+    q = qpio.parse_dump(path)
+    check(q.version == 2 and q.external and q.experimental == {}, 'write_dump: version 2 external')
+    WRITE_DUMP_CHECK = 'round trip'
+else:
+    # numpy/scipy absent (write_dump needs them): the header it writes, read from its source.
+    import inspect
+    check("out = ['D4QP 2'," in inspect.getsource(qpio.write_dump), 'write_dump writes D4QP 2')
+    WRITE_DUMP_CHECK = 'source text (numpy/scipy absent)'
+
+shutil.rmtree(TMP)
 if FAILS:
     print('qpio_selftest: FAILED')
     for f in FAILS:
         print('  ' + f)
     sys.exit(1)
-print(f'qpio_selftest: OK ({len(files)} fixtures)')
+print(f'qpio_selftest: OK ({len(files)} fixtures, {v2_cases} writer round trips, write_dump '
+      f'checked by {WRITE_DUMP_CHECK})')

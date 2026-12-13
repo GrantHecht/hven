@@ -1045,6 +1045,8 @@ TEST(QpDump, AnExistingFileOfTheNextNameIsNeverReplaced) {
     ds.overrides = &ov;
     ds.counters = &counters;
     ds.x_final = &x;
+    const detail::QpExperimental xo; // required since version 2 (the default configuration)
+    ds.experimental = &xo;
     detail::QpDumpConfig cfg;
     cfg.dir = dir.path.string();
     cfg.policy = QpDumpPolicy::kAll;

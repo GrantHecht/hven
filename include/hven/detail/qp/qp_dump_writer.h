@@ -42,7 +42,8 @@ struct QpDumpTag {
 struct QpDumpSolve {
     const QpProblem *qp = nullptr;
     const QpOptions *opts = nullptr; ///< The engine's options as constructed.
-    /// The engine's resolved experimental configuration; null writes no experimental switch.
+    /// The engine's resolved experimental configuration, written as the `experimental` line
+    /// (version 2); required (null throws std::invalid_argument).
     const QpExperimental *experimental = nullptr;
     int threads = 0;
     const QpSolveOverrides *overrides = nullptr;
@@ -65,8 +66,9 @@ std::uint64_t next_qp_dump_solver_id() noexcept;
 bool qp_dump_wanted(const QpDumpConfig &cfg, QpStatus status) noexcept;
 
 /// @brief Writes the dump file; returns its path.
+/// Writes version 2 (`D4QP 2`, docs/qp-dump-format.md).
 /// @throws std::runtime_error if the directory cannot be created, the file cannot be written,
-///         or a file of that name exists.
+///         or a file of that name exists; std::invalid_argument if `s.experimental` is null.
 std::string write_qp_dump(const QpDumpConfig &cfg, const QpDumpTag &tag, const QpDumpSolve &s);
 
 } // namespace hven::detail

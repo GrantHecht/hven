@@ -5,8 +5,9 @@
 // Version 1 is frozen: every checked-in fixture parses under its grammar with nothing skipped, and
 // yields what the reader before the version split yielded (a verbatim copy of that reader is kept
 // below as the reference); anything outside the grammar refuses. Version 2 is read from
-// hand-written text (no writer produces it yet). The cases that need a live QP-layer key or a
-// tombstone are in seam/test_qp_dump_seams.cpp, on the HVEN_TESTING registry's probe rows.
+// hand-written text and from the library's writer (step 9e: writer-to-reader round trip and
+// replay identity over a fixture sample). The cases that need a live QP-layer key or a tombstone
+// are in seam/test_qp_dump_seams.cpp, on the HVEN_TESTING registry's probe rows.
 
 #include <algorithm>
 #include <filesystem>
@@ -20,6 +21,7 @@
 
 #include <gtest/gtest.h>
 
+#include <hven/detail/qp/qp_dump_writer.h>
 #include <hven/hven.h>
 
 #include "qp/support/qp_dump.h"
@@ -435,6 +437,208 @@ std::map<std::string, std::string> qpio_block(const std::string &name) {
     }
     ADD_FAILURE() << "qpio.py has no complete '" << name << "' block";
     return out;
+}
+
+// ---- version 2 from the real writer (step 9e) ---------------------------------------------------
+
+// The fixture sample the writer round trip runs over: every family (walk-degen, row-accuracy,
+// qp-degen, e2-d4 incl. version 1's result forms 2 and 3) and every walk status the corpus ends
+// in. `all` runs every configuration; the rest (the slower ones) run the default and the
+// combination only. External fixtures are problems, not recorded solves, and are not sampled.
+struct RoundTripSample {
+    std::filesystem::path path;
+    bool all;
+};
+std::vector<RoundTripSample> round_trip_sample() {
+    const std::filesystem::path wd(HVEN_QP_WALK_DEGEN_FIXTURES), ra(HVEN_QP_ROW_ACCURACY_FIXTURES),
+        dg(HVEN_QP_DEGEN_FIXTURES), e2(HVEN_QP_E2D4_FIXTURES);
+    return {{wd / "Ad_FLETCHER_m1_main.txt", true},  {wd / "Aq_HS91_m11_main.txt", true},
+            {wd / "Ad_LEWISPOL_m0_rung3.txt", true}, {wd / "Ad_MESH_m10_main.txt", true},
+            {wd / "Aq_CRESC100_m12_soc.txt", true},  {ra / "Td_ALLINITC_m20_main.txt", true},
+            {dg / "Ad_CRESC50_m207_soc.txt", true},  {dg / "Ad_SPANHYD_m43_main.txt", true},
+            {dg / "Ad_NET3_m11_main.txt", false},    {e2 / "I18_qp_m137.txt", true},
+            {e2 / "SEQ4_LAKES_qp0.txt", false},      {e2 / "C11_YORKNET_qp0.txt", true},
+            {e2 / "DALLASM_def-qp0.txt", false},     {e2 / "BPS_ACOPP57_entry1.txt", true},
+            {e2 / "YRK_YORKNET_qp26_m42.txt", false}};
+}
+
+// The configurations: the default, each live QP-layer key on alone, and all of them on.
+std::vector<std::pair<std::string, hven::detail::QpExperimental>> round_trip_configs(bool all) {
+    std::vector<std::pair<std::string, hven::detail::QpExperimental>> out;
+    out.emplace_back("default", hven::detail::QpExperimental{});
+    if (all) {
+        hven::detail::QpExperimental w, c, s;
+        w.stationarity_witness_reading = true;
+        c.converged_refinement = true;
+        s.strict_row_certificate = true;
+        out.emplace_back("qp.stationarity_witness_reading", w);
+        out.emplace_back("qp.converged_refinement", c);
+        out.emplace_back("qp.strict_row_certificate", s);
+    }
+    hven::detail::QpExperimental every;
+    every.stationarity_witness_reading = true;
+    every.converged_refinement = true;
+    every.strict_row_certificate = true;
+    out.emplace_back("all", every);
+    return out;
+}
+
+// One walk solve of @p d under @p opts and @p x; with @p dump_dir non-empty the engine's real
+// writer records it there (policy kAll).
+hven::detail::QpSolution solve_dumping(const QpDump &d, const hven::QpOptions &opts,
+                                       const hven::detail::QpExperimental &x,
+                                       const std::string &dump_dir) {
+    hven::detail::QpEngine engine(opts, d.threads, hven::linear::DensePolicy::kNever, x);
+    if (!dump_dir.empty()) {
+        hven::detail::QpDumpConfig cfg;
+        cfg.dir = dump_dir;
+        cfg.policy = hven::QpDumpPolicy::kAll;
+        cfg.solver_id = 9393;
+        engine.set_dump(cfg);
+    }
+    return d.has_seed ? engine.solve(d.qp, d.seed, d.overrides) : engine.solve(d.qp, d.overrides);
+}
+
+std::string read_text(const std::filesystem::path &p) {
+    std::ifstream f(p, std::ios::binary);
+    std::ostringstream s;
+    s << f.rdbuf();
+    return s.str();
+}
+
+// THE WRITER-TO-READER ROUND TRIP (design 2.8 / step 9e). For each sampled version-1 fixture and
+// each configuration: the version-1 route (the fixture's problem, options, seed and overrides,
+// solved under the configuration) is solved once without and once with the real writer; the
+// written file is version 2, its `experimental` line is exactly the live QP-layer keys sorted by
+// name with the configuration's values, it reads back to the same problem, options, seed,
+// overrides and configuration, and replaying it is bit-identical to the version-1 route.
+TEST(QpDump, TheWritersVersionTwoDumpRoundTripsAndReplaysLikeTheVersionOneRoute) {
+    namespace fs = std::filesystem;
+    const fs::path root = fs::temp_directory_path() / "hven_qpdump_v2_roundtrip";
+    fs::remove_all(root);
+    std::vector<std::string> names;
+    for (const hven::detail::QpDumpKey &k : hven::detail::qp_dump_keys())
+        names.push_back(k.name);
+    ASSERT_TRUE(std::is_sorted(names.begin(), names.end()));
+    std::size_t cases = 0;
+    for (const RoundTripSample &smp : round_trip_sample()) {
+        const QpDump d1 = hven::test_support::load_qp_dump(smp.path.string());
+        ASSERT_EQ(d1.version, 1);
+        ASSERT_FALSE(d1.external);
+        for (const auto &[label, x] : round_trip_configs(smp.all)) {
+            SCOPED_TRACE(smp.path.filename().string() + " / " + label);
+            const fs::path dir = root / (smp.path.stem().string() + "_" + label);
+            const hven::detail::QpSolution s0 = solve_dumping(d1, d1.opts, x, "");
+            const hven::detail::QpSolution s1 = solve_dumping(d1, d1.opts, x, dir.string());
+            std::vector<fs::path> written;
+            for (const auto &e : fs::directory_iterator(dir))
+                written.push_back(e.path());
+            ASSERT_EQ(written.size(), 1U);
+            const std::string text = read_text(written[0]);
+            // The format: header, no switch token, the experimental line right after `result`.
+            EXPECT_EQ(text.rfind("D4QP 2\n", 0), 0U);
+            const std::size_t r = text.find("\nresult ");
+            ASSERT_NE(r, std::string::npos);
+            const std::size_t r_end = text.find('\n', r + 1);
+            const std::string result = text.substr(r + 1, r_end - r - 1);
+            EXPECT_FALSE(has(result, " cr=") || has(result, " src=")) << result;
+            const std::size_t x_end = text.find('\n', r_end + 1);
+            std::string want = "experimental";
+            for (const std::string &n : names) {
+                bool v = false;
+                if (n == "qp.stationarity_witness_reading")
+                    v = x.stationarity_witness_reading;
+                else if (n == "qp.converged_refinement")
+                    v = x.converged_refinement;
+                else if (n == "qp.strict_row_certificate")
+                    v = x.strict_row_certificate;
+                else
+                    ADD_FAILURE() << "a live QP-layer key this test does not know: " << n;
+                want += " " + n + (v ? "=true" : "=false");
+            }
+            EXPECT_EQ(text.substr(r_end + 1, x_end - r_end - 1), want);
+            // Read back.
+            QpDump d2;
+            ASSERT_NO_THROW(d2 = hven::test_support::load_qp_dump(written[0].string()));
+            EXPECT_EQ(d2.version, 2);
+            EXPECT_FALSE(d2.external);
+            EXPECT_EQ(d2.experimental, x);
+            // The opts line records the cap the solve ran at (version 1's writer did the same):
+            // a fixture whose cap was derived (recorded as 0, read as unset) reads back with the
+            // derived cap, which is the `maxiter` the written result line records (and the
+            // fixture's, when its result line recorded one).
+            const auto maxiter_of = [](const std::string &line) {
+                const std::size_t k = line.find(" maxiter=");
+                return k == std::string::npos ? -1L : std::stol(line.substr(k + 9));
+            };
+            hven::QpOptions o1 = d1.opts;
+            if (!o1.max_iterations.has_value()) {
+                EXPECT_GT(maxiter_of(result), 0) << result;
+                if (maxiter_of(d1.result) >= 0) { // a fixture whose result line recorded its cap
+                    EXPECT_EQ(maxiter_of(result), maxiter_of(d1.result)) << d1.result;
+                }
+                o1.max_iterations = maxiter_of(result);
+            }
+            EXPECT_EQ(qp_options_text(d2.opts), qp_options_text(o1));
+            EXPECT_EQ(d2.threads, d1.threads);
+            EXPECT_TRUE(d2.overrides.trust_region_radius == d1.overrides.trust_region_radius);
+            EXPECT_TRUE(d2.overrides.primal_regularization == d1.overrides.primal_regularization);
+            EXPECT_TRUE(d2.overrides.dual_regularization == d1.overrides.dual_regularization);
+            EXPECT_TRUE(d2.overrides.row_accuracy_cap == d1.overrides.row_accuracy_cap);
+            EXPECT_EQ(d2.overrides.row_accuracy_eq_rows, d1.overrides.row_accuracy_eq_rows);
+            EXPECT_TRUE(d2.qp.infinite_bound == d1.qp.infinite_bound);
+            EXPECT_TRUE(same(d2.qp.H, d1.qp.H));
+            EXPECT_TRUE(same(d2.qp.Ae, d1.qp.Ae));
+            EXPECT_TRUE(same(d2.qp.Ai, d1.qp.Ai));
+            EXPECT_TRUE(same(d2.qp.g, d1.qp.g) && same(d2.qp.be, d1.qp.be) &&
+                        same(d2.qp.bi, d1.qp.bi));
+            EXPECT_TRUE(same(d2.qp.lower, d1.qp.lower) && same(d2.qp.upper, d1.qp.upper));
+            EXPECT_EQ(d2.has_seed, d1.has_seed);
+            EXPECT_TRUE(same(d2.seed.x, d1.seed.x));
+            EXPECT_EQ(d2.seed.bound_state, d1.seed.bound_state);
+            EXPECT_EQ(d2.seed.ineq_active, d1.seed.ineq_active);
+            EXPECT_TRUE(same(d2.x_final, s0.x));
+            // Replay: the version-2 dump under its own options and recorded configuration.
+            const hven::detail::QpSolution s2 = hven::test_support::solve_qp_dump(d2, d2.opts);
+            for (const hven::detail::QpSolution *s : {&s1, &s2}) {
+                EXPECT_EQ(s->status, s0.status);
+                EXPECT_TRUE(same(s->x, s0.x));
+                EXPECT_TRUE(same(s->lambda_e, s0.lambda_e));
+                EXPECT_TRUE(same(s->lambda_i, s0.lambda_i));
+                EXPECT_TRUE(same(s->z, s0.z));
+                EXPECT_EQ(s->counters.minor_iters, s0.counters.minor_iters);
+                EXPECT_EQ(s->counters.factorizations, s0.counters.factorizations);
+                EXPECT_EQ(s->counters.diagnostics.experimental.written(),
+                          s0.counters.diagnostics.experimental.written());
+            }
+            ++cases;
+        }
+    }
+    fs::remove_all(root);
+    EXPECT_GE(cases, 12U * 2U);
+}
+
+// Version 2 records the solve's experimental configuration, so the writer refuses a solve record
+// that carries none, and writes no file.
+TEST(QpDump, TheWriterRefusesASolveWithoutAnExperimentalConfiguration) {
+    namespace fs = std::filesystem;
+    const QpDump d = hven::test_support::load_qp_dump(round_trip_sample().front().path.string());
+    const fs::path dir = fs::temp_directory_path() / "hven_qpdump_v2_null_experimental";
+    fs::remove_all(dir);
+    const hven::QpCounters counters;
+    hven::detail::QpDumpSolve ds;
+    ds.qp = &d.qp;
+    ds.opts = &d.opts;
+    ds.overrides = &d.overrides;
+    ds.counters = &counters;
+    ds.x_final = &d.x_final;
+    hven::detail::QpDumpConfig cfg;
+    cfg.dir = dir.string();
+    cfg.policy = hven::QpDumpPolicy::kAll;
+    EXPECT_THROW((void)hven::detail::write_qp_dump(cfg, hven::detail::QpDumpTag{}, ds),
+                 std::invalid_argument);
+    EXPECT_FALSE(fs::exists(dir) && !fs::is_empty(dir));
+    fs::remove_all(dir);
 }
 
 TEST(QpDump, ThePythonReadersKeyTableMirrorsTheRegistry) {

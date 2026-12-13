@@ -4,6 +4,7 @@
 // qp_dump_writer.cpp -- implements hven/detail/qp/qp_dump_writer.h. Not on any hot path: it runs
 // once per qualifying walk solve and only when a dump directory is configured.
 
+#include <algorithm>
 #include <atomic>
 #include <cmath>
 #include <cstdint>
@@ -11,7 +12,9 @@
 #include <fstream>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <system_error>
+#include <utility>
 #include <vector>
 
 #ifdef _WIN32
@@ -22,6 +25,7 @@
 
 #include <fmt/format.h>
 
+#include <hven/detail/core/options_registry.h>
 #include <hven/detail/qp/qp_dump_writer.h>
 
 namespace hven::detail {
@@ -62,6 +66,38 @@ void put_ints(std::string &o, const char *name, const std::vector<long> &v) {
     }
 }
 
+// A live key's registry name by id (the identity table, <hven/experimental/option_list.h>).
+#define HVEN_DETAIL_DUMP_KEY_NAME(T, i, n, Ty)                                                     \
+    case i:                                                                                        \
+        return n;
+std::string_view experimental_key_name(std::uint32_t id) {
+    switch (id) {
+        HVEN_EXPERIMENTAL_OPTION_KEYS(HVEN_DETAIL_DUMP_KEY_NAME)
+        HVEN_DETAIL_EXPERIMENTAL_TEST_KEYS(HVEN_DETAIL_DUMP_KEY_NAME)
+    default:
+        break;
+    }
+    return {};
+}
+#undef HVEN_DETAIL_DUMP_KEY_NAME
+
+// Version 2's `experimental` line: every live QP-layer key's effective value, by registry name,
+// sorted by name, in the options dump's spelling (docs/qp-dump-format.md).
+std::string experimental_line(const QpExperimental &x) {
+    std::vector<std::pair<std::string_view, std::string>> keys;
+#define HVEN_DETAIL_DUMP_KEY_VALUE(i, m, def, ab, r, s, d)                                         \
+    keys.emplace_back(experimental_key_name(i), render_option_value(x.m));
+    HVEN_EXPERIMENTAL_QP_OPTIONS(HVEN_DETAIL_DUMP_KEY_VALUE)
+    HVEN_DETAIL_EXPERIMENTAL_TEST_QP_OPTIONS(HVEN_DETAIL_DUMP_KEY_VALUE)
+#undef HVEN_DETAIL_DUMP_KEY_VALUE
+    std::sort(keys.begin(), keys.end());
+    std::string line = "experimental";
+    for (const auto &[name, value] : keys) {
+        line += fmt::format(" {}={}", name, value);
+    }
+    return line + "\n";
+}
+
 } // namespace
 
 std::uint64_t next_qp_dump_solver_id() noexcept { return g_solver_id.fetch_add(1) + 1; }
@@ -82,8 +118,12 @@ std::string write_qp_dump(const QpDumpConfig &cfg, const QpDumpTag &tag, const Q
     const QpOptions &op = *s.opts;
     const QpSolveOverrides &ov = *s.overrides;
     const QpCounters &c = *s.counters;
+    if (s.experimental == nullptr) {
+        throw std::invalid_argument("QP dump: a version-2 dump records the solve's experimental "
+                                    "configuration, and QpDumpSolve::experimental is null");
+    }
     std::string o;
-    o += "D4QP 1\n";
+    o += "D4QP 2\n";
     o += fmt::format("dims {} {} {}\n", qp.n(), qp.me(), qp.mi());
     o += fmt::format("infinite_bound {:.17g}\n", qp.infinite_bound);
     o += fmt::format("opts {:.17g} {:.17g} {:.17g} {:.17g} {} {} {:.17g} {} {:.17g} {} {}\n",
@@ -105,19 +145,9 @@ std::string write_qp_dump(const QpDumpConfig &cfg, const QpDumpTag &tag, const Q
     o += fmt::format("warm {} seed {} hot {} k0_reused {}\n", s.warm ? 1 : 0,
                      s.seed != nullptr ? 1 : 0, s.hot ? 1 : 0,
                      static_cast<long>(c.diagnostics.k0_reused));
-    // The switch tokens follow `maxiter`, each only when set: an absent token reads as false, so a
-    // dump of an all-default solve is byte-identical to one written before they existed. The five
-    // QPD arms' tokens (rk, db, rb, eb, pt) were removed with the arms in 0.2.0.
+    // Version 2 (step 9e): the result line carries no switch token; the solve's whole QP-layer
+    // experimental configuration is the `experimental` line after it.
     std::string switches;
-    // walk-degen's two switches, now the experimental keys qp.converged_refinement and
-    // qp.strict_row_certificate, read from the engine's resolved configuration; each written only
-    // when set (version 1: an absent token reads as false).
-    if (s.experimental != nullptr && s.experimental->converged_refinement) {
-        switches += " cr=1";
-    }
-    if (s.experimental != nullptr && s.experimental->strict_row_certificate) {
-        switches += " src=1";
-    }
     // qp-terminal-cert: a FAILED terminal certificate reading, by its reason code (absent: no
     // reading, or one that held).
     if (s.certificate != nullptr && s.certificate->read && !s.certificate->holds) {
@@ -127,6 +157,7 @@ std::string write_qp_dump(const QpDumpConfig &cfg, const QpDumpTag &tag, const Q
                      static_cast<int>(s.status), static_cast<long>(c.minor_iters),
                      static_cast<long>(c.factorizations), op.hessian_known_convex ? 1 : 0,
                      s.max_iter, switches);
+    o += experimental_line(*s.experimental);
     put_mat(o, "H", qp.H);
     put_vec(o, "g", qp.g);
     put_mat(o, "Ae", qp.Ae);
