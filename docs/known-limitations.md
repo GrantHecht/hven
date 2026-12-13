@@ -49,14 +49,18 @@ Option names are as in [options-reference.md](options-reference.md), counter nam
 
 *Planned theme: termination and reporting.*
 
-8. **SQP convergence test and bound complementarity.** The SQP test reads stationarity,
-   feasibility, row complementarity (`max |lambda_i c_i|`) and multiplier signs. It has no
-   bound-complementarity term. Bound multipliers are implied by the gradient, and a variable
-   within its bound-activity tolerance of a bound counts as on it. It is not moved onto the
-   bound. The
-   `complementarity` field of `SolveResult` uses the bound products, so it can exceed the
-   tolerance at an `optimal` solve. *Today:* `SqpResult::convergence` holds the values the test
-   actually compared.
+8. **SQP convergence test and bound complementarity.** The SQP's convergence test reads
+   stationarity, feasibility, row complementarity (`max |lambda_i c_i|`) and the signs of the
+   inequality multipliers. It has no bound-complementarity term. Bounds enter only through
+   stationarity, whose bound multipliers are implied by the gradient: a variable within the
+   activity tolerance of a bound counts as on it, but it is not moved onto it.
+   - The reported `SolveResult::complementarity` does include bound products. Each bound price is
+     charged against the bound it prices, and a wrong-signed price at an active bound is charged to
+     `stationarity` instead (`include/hven/solver/solve_result.h`, "BOUNDS").
+   - So the test and the reported value are not one function. On a problem with bounds the
+     reported `complementarity` can exceed `common.optimality_tol` at an `optimal` solve.
+
+   *Today:* `SqpResult::convergence` holds the values the test actually compared.
 9. **Absolute tolerances.** `common.optimality_tol` and `common.feasibility_tol` (both 1e-6) are
    absolute. Neither engine scales them by the size of the multipliers, so a badly scaled problem
    can sit at a rounding floor above them. *Today:* the SQP's `column_scaling` (default `kAuto`)
@@ -98,32 +102,39 @@ experimental options).*
     regularized KKT factor, against a fixed threshold. A test whose refinement stalls can admit
     the row as independent; these admissions are counted in `diagnostics.dep_stall_admits`
     (`include/hven/detail/qp/walk/ws_independence.h`).
+16. **The walk's cycle handling guarantees that it stops, not that it reaches an optimum.**
+    With `qp.independent_working_set` on (the default), the walk keeps a memory of the working sets
+    it has left and counts the "cycle events" when it returns to one without progress.
+    - A termination argument for this memory is written out in
+      `include/hven/detail/qp/walk/walk_engine.h` ("THE CYCLE-PROOF MEMORY"). It is not mechanized.
+    - A run of cycle events without progress ends the walk `kIterationLimit` at its best iterate.
+      That exit certifies nothing.
 
 ## Options and interface
 
 *Planned theme: the next API window (a minor release).*
 
-16. **`advanced.optimize_line_search_mode` (interior-point)** names a merit function that the
+17. **`advanced.optimize_line_search_mode` (interior-point)** names a merit function that the
     default acceptance path (`acceptance_mode` `kFilter`) does not read. Only whether it is `kNone`
     matters there; its other values matter under `kClassicMerit`.
-17. **Experimental and work-in-progress options.**
+18. **Experimental and work-in-progress options.**
     - The options reference labels 37 option rows EXPERIMENTAL or WORK IN PROGRESS, five of them
       WORK IN PROGRESS.
     - The experimental registry holds six SQP-scope keys, all off by default.
     - `advanced.max_extended_backtracks` (interior-point, default 0) is labeled a retire candidate,
       to be decided together with item 1.
     - What may change, and when, is in [stability.md](stability.md).
-18. **Removed enumerator values are refused holes.** `IpmSolvePhaseMode` 1 and
+19. **Removed enumerator values are refused holes.** `IpmSolvePhaseMode` 1 and
     `SqpRestorationCurvature` 1 are refused by name. The enums keep their integers
     ([stability.md](stability.md)).
 
 ## Tooling and interfaces
 
-19. **The QP replay programs run dense-off.** The test-side replay programs build the QP engine with
+20. **The QP replay programs run dense-off.** The test-side replay programs build the QP engine with
     `DensePolicy::kNever`, while the SQP's default `linear.dense_policy` is `kAuto`. A replayed QP
     can therefore take a different linear-algebra path from the production solve. *Today:* set
     `linear.dense_policy = kNever` on the solve you want to compare.
-20. **No modelling-language interfaces.** There is no AMPL `.nl` driver, JuMP or Pyomo interface,
+21. **No modelling-language interfaces.** There is no AMPL `.nl` driver, JuMP or Pyomo interface,
     and no Python bindings (`bindings/` is empty). Without second derivatives, the only mode is
     the SQP's `SqpHessianMode::kLbfgsDamped`, which switches to full-memory damped BFGS at or below
     `advanced.max_lbfgs_full_memory_dimension` (default 400).

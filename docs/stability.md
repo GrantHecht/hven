@@ -85,10 +85,16 @@ Each engine's counters have three tiers (`include/hven/core/solver_counters.h`;
 
 - **Core.** The direct fields of `IpmCounters`, `SqpCounters` and `QpCounters`. A core counter
   changes only in a minor release, with a migration entry ([counters.md](counters.md)).
-- **Diagnostics.** The nested `diagnostics` block (`counters.diagnostics.<name>`), with no
-  compatibility promise. A diagnostics counter may change or go in a minor release with no notice
-  period. A patch release does not change it, because the ABI manifest pins every diagnostics
-  field's offset.
+- **Diagnostics.** The nested `diagnostics` block (`counters.diagnostics.<name>`; the STABILITY
+  paragraph on `QpDiagnosticCounters`, `SqpDiagnosticCounters` and `IpmDiagnosticCounters`):
+  - The block may change, with members added, renamed or removed, in any minor release.
+  - It is layout-fixed within a patch series. The ABI manifest records the offset of every member
+    (`tests/compat/abi_layout.cpp`), and a patch release must reproduce it exactly
+    (`scripts/check_patch_compat.sh`).
+  - The experimental counter store nested in it keeps its fixed layout. Which counters it holds
+    follows the experimental registry's own rule (next item).
+  - Trace consumers must tolerate added keys in the trace's two extensible regions,
+    `solve.end.counters` and `iter.diagnostics` (below).
 - **Experimental.** The `ExperimentalCounters` store at `counters.diagnostics.experimental`
   (`include/hven/core/experimental_counters.h`):
   - The store's layout is stable and changes only in a minor release; its capacity is
@@ -110,9 +116,14 @@ the rules:
   removal, a retype or a change of meaning) is v2.
 - A reader ignores unknown keys and unknown records, does not rely on key order, and keeps a
   default arm on every enum switch.
-- Two objects are extensible regions outside the freeze: `solve.end.counters`, which follows the
-  counter tiers above, and `iter.diagnostics`, whose keys change only in a minor release, never in
-  a patch. Inside both, a reader treats a missing key as absent.
+- Two objects are extensible regions outside the freeze (the schema's section 6.1):
+  - `solve.end.counters`: its core keys change only in a minor release, its `diagnostics` keys in
+    any minor release, and `diagnostics.experimental` in any release.
+  - `iter.diagnostics`: its keys change only in a minor release, never in a patch, and always with
+    the matching change to `IpmIterationDiagnostics` or `SqpIterationDiagnostics`.
+
+  Inside both regions a reader ignores an unknown key and treats a missing key as absent.
+- `v` stays 1. The freeze is tagged at v0.2.0, and any later change outside the two regions is v2.
 
 The golden streams a reader can test against are
 `tests/trace/golden/trace_v1/{ipm_complete,sqp_complete,ipm_aborted}.jsonl` (`TraceV1Fixtures.*`).

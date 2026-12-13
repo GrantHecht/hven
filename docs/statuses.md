@@ -113,6 +113,20 @@ elastic rungs under `elastic_rung_engine` `kTier`). The text below restates
 
 The SQP engine treats a main subproblem's `kIterationLimit` as a failed subproblem.
 
+**The IPQP fallback route.** This applies to `qp_mode` `kIpqp`. Suppose an IPQP escape (numerical,
+infeasible-suspect, early stall or iteration budget) sends the main subproblem to the certified
+feasibility fallback, and its elastic ladder ends without a usable step:
+- The iteration row's `qp_status` is then the IPQP engine's own status at the escape.
+  - It is `kIterationLimit` for the iteration-budget escape.
+  - It is `kNumericalError` for every other escape.
+  - It is never `kInexact`, so the row carries no inexact reason or disposition.
+- Whenever the fallback owns the answer, the elastic ladder row's `main_status` is that same IPQP
+  status.
+- The `kInfeasible` the fallback reports when its ladder is exhausted is not the row's status.
+
+Sources: `src/qp/ipqp/ipqp_engine.cpp`, the outcome switch; `src/sqp/sqp_solver.cpp`,
+`fallback_main_status`.
+
 **`kInfeasible`.** The QP engine found the subproblem's constraints inconsistent. The SQP engine
 then tries its elastic mode, then feasibility restoration. The IPQP engine never reports
 `kInfeasible`.
@@ -171,10 +185,12 @@ The acceptance bounds are stated in [qp-subproblems.md](qp-subproblems.md).
 ## What a status does and does not guarantee
 
 - **SQP `kOptimal`** means the SQP convergence test passed: stationarity, feasibility, row
-  complementarity and multiplier signs, each against its tolerance (`common.optimality_tol`,
-  `common.feasibility_tol`). The test has no bound-complementarity term, so the result's
-  `complementarity` field, which includes the bound products, can exceed the tolerance at an
-  `optimal` solve. `SqpResult::convergence` holds what the test compared. On a scaled solve, see
+  complementarity and the inequality multipliers' signs, each against its tolerance
+  (`common.optimality_tol`, `common.feasibility_tol`). The test has no bound-complementarity term.
+  The result's `complementarity` field includes the bound products: each bound price is charged
+  against its active bound, and a wrong-signed one is charged to `stationarity` instead
+  (`include/hven/solver/solve_result.h`). On a problem with bounds it can therefore exceed the
+  tolerance at an `optimal` solve. `SqpResult::convergence` holds what the test compared. On a scaled solve, see
   the options reference's "What `optimality_tol` and `feasibility_tol` test".
 - **Global convergence.** The mechanized proofs establish the feasibility half (`h → 0`) of the
   acceptance core under stated hypotheses. No stationarity result is established for either

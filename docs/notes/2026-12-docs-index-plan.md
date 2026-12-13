@@ -240,3 +240,28 @@ above, not committed): 0 broken links in the 32 Markdown files it read (`README.
 section 1's "missing page" paragraph is answered by it. Its trace-region paragraph restates
 `docs/trace-schema-v1.md` section 6.1 as it reads on the API-round branch and is to be confirmed
 after the rebase.
+
+## 7. Vocabulary sites: "break window" / "milestone" where a release is meant (for the lead to confirm; not edited)
+
+Public headers (doc comments):
+- `include/hven/solver/options_reference.h:22` "Documented and stable between break windows."
+- `include/hven/solver/options_reference.h:24-25` "may change in any milestone, without a break window."
+- `include/hven/ipm/ipm_options.h:20` "documented and stable between break windows"
+- `include/hven/ipm/ipm_options.h:22` "MAY CHANGE IN ANY MILESTONE, without a break window."
+- `include/hven/ipm/ipm_options.h:162` "MAY CHANGE IN ANY MILESTONE, outside the break windows that"
+- `include/hven/ipm/ipm_options.h:402` "The research tier. May change in any milestone."
+- `include/hven/sqp/sqp_options.h:19` "documented and stable between break windows."
+- `include/hven/sqp/sqp_options.h:20` "MAY CHANGE IN ANY MILESTONE, without a break window."
+- `include/hven/sqp/sqp_options.h:111` "MAY CHANGE IN ANY MILESTONE, outside the break windows that"
+- `include/hven/sqp/sqp_options.h:897` "The research tier. May change in any milestone."
+
+Docs (generated from the header text above, so they follow the headers):
+- `docs/options-reference.md:34`, `:103` "Documented and stable between break windows"
+- `docs/options-reference.md:72`, `:140` "may change in any milestone, without a break window."
+
+Docs (hand-written):
+- `docs/guides/snopt-like-configuration.md:9` "`advanced` tier may change in any milestone"
+
+Process usage, where a milestone is meant (listed for completeness, probably not to change):
+`docs/design-principles.md:104`, `:138`, `:164`; `docs/testing.md:787`, `:2660`; `docs/ci.md:162`;
+`docs/migration/2026-09-m6-api-break.md:7` (the M6 break window, historical).

@@ -92,8 +92,10 @@ grep -rn "CURVATURE SOURCE:\|EXACT-HESSIAN-SPECIFIC" include/ src/
 ## The inventory
 
 **Core and diagnostics (0.2.0).** `SqpCounters`, `QpCounters` and `IpmCounters` each hold a stable
-CORE (changes only in a minor release, with a migration entry) and a nested `diagnostics` block with
-no compatibility promise: `counters.major_iters` is core, `counters.diagnostics.soc_applied` is not.
+CORE (changes only in a minor release, with a migration entry) and a nested `diagnostics` block
+that may change (members added, renamed or removed) in any minor release and is layout-fixed within a
+patch series (the ABI manifest pins every member's offset; [stability.md](stability.md)):
+`counters.major_iters` is core, `counters.diagnostics.soc_applied` is not.
 The trace's `counters` object and `dump_counters` follow the same split: `{core..., "diagnostics":
 {direct..., "ssn", "ipqp", "terminal_certificate", "experimental"}}` and
 `diagnostics.<name>`, `diagnostics.ssn.<name>`, .... Each diagnostics block ends with the
