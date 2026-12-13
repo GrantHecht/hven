@@ -231,3 +231,12 @@ above, not committed): 0 broken links in the 32 Markdown files it read (`README.
 - `README.md`'s "Status" paragraph says the 0.2.0 interface is "in its final API round"; at the
   tag it becomes a statement of what 0.2.0 promises.
 - Implementing the link check (section 4).
+
+## 6. Addendum: three pages added on this branch
+
+`docs/stability.md`, `docs/statuses.md` and `docs/known-limitations.md` were added on this branch
+(new files only) and indexed: stability under "Versions and migration", the other two under
+"Reference". `docs/stability.md` is the page the header and test citations of section 1 expected;
+section 1's "missing page" paragraph is answered by it. Its trace-region paragraph restates
+`docs/trace-schema-v1.md` section 6.1 as it reads on the API-round branch and is to be confirmed
+after the rebase.

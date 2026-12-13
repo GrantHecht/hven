@@ -65,6 +65,9 @@ What carries a lesser promise, and is labeled so:
   from the MKL behaviour, and some settings (for example `common.threads`) are
   stored and applied to nothing on Apple.
 
+What a minor or a patch release may change is in [docs/stability.md](docs/stability.md); the
+known gaps of this release are in [docs/known-limitations.md](docs/known-limitations.md).
+
 Which engine to try first, and the measurements behind that advice, are in
 [docs/guides/choosing-a-solver.md](docs/guides/choosing-a-solver.md).
 

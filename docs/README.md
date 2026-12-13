@@ -26,6 +26,8 @@ The contract: what each option, counter, trace record and status means.
 | [trace-schema-v1.md](trace-schema-v1.md) | The machine trace (JSON lines): envelope, every record and key, the identities a stream satisfies, the reader contract; section 8 is the human trace and its console column reference |
 | [qp-subproblems.md](qp-subproblems.md) | The SQP engine's QP subproblem: its statuses, the reasons a QP answer ends `kInexact`, and the rule by which the SQP engine accepts or refuses such an answer |
 | [concurrency.md](concurrency.md) | The concurrency contract: what N solvers on N threads may do and may not share, the process-global exceptions, and what is not promised |
+| [statuses.md](statuses.md) | Every `SolveStatus` and `StopReason` by engine, what certified and uncertified `kInfeasible` mean, `QpStatus` by producing QP engine with the multipliers each returns, the inexact reason and disposition, and what a status does not guarantee |
+| [known-limitations.md](known-limitations.md) | Known gaps in 0.2.0, grouped by the theme of the planned work: globalization soundness, termination and reporting, the QP engine, options and interface, tooling; with what you can do today |
 | [assembly-protocol.md](assembly-protocol.md) | Building a problem from pieces (interior-point engine only): the declaration, handles, index maps and claims, the scatter and lock protocol, threading, evaluation failure |
 
 ## Guides for a specific use
@@ -48,6 +50,7 @@ Specifications of data hven writes or computes, for tools that read them.
 | Page | What it is |
 | --- | --- |
 | [../CHANGELOG.md](../CHANGELOG.md) | One entry per change, before and after |
+| [stability.md](stability.md) | What a minor and a patch release may change: the option tiers and experimental keys, removed enumerator values, the counter tiers, and the trace's freeze rules |
 | [migration-0.2.md](migration-0.2.md) | Moving to the 0.2 interface: one section per landed interface group (stop token and `StopReason`, return-best, regrouped results, trace v1, the options registry, include paths, ...), each as before, after, rewrite |
 | [migration/2026-09-m6-api-break.md](migration/2026-09-m6-api-break.md) | The earlier M6 API break: names, the solver interface, the model layer and the trace, before and after |
 | [trace-schema-v0.md](trace-schema-v0.md) | The superseded v0 machine-trace schema, kept as the schema of the frozen v0 artifacts |
