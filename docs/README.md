@@ -50,7 +50,7 @@ Specifications of data hven writes or computes, for tools that read them.
 | Page | What it is |
 | --- | --- |
 | [../CHANGELOG.md](../CHANGELOG.md) | One entry per change, before and after |
-| [stability.md](stability.md) | What a minor and a patch release may change: the option tiers and experimental keys, removed enumerator values, the counter tiers, and the trace's freeze rules |
+| [stability.md](stability.md) | hven's semantic-versioning rule and the three tiers (stable, advanced or diagnostic, experimental): the option tiers and experimental keys, removed enumerator values, the counter tiers, and the trace's freeze rules |
 | [migration-0.2.md](migration-0.2.md) | Moving to the 0.2 interface: one section per landed interface group (stop token and `StopReason`, return-best, regrouped results, trace v1, the options registry, include paths, ...), each as before, after, rewrite |
 | [migration/2026-09-m6-api-break.md](migration/2026-09-m6-api-break.md) | The earlier M6 API break: names, the solver interface, the model layer and the trace, before and after |
 | [trace-schema-v0.md](trace-schema-v0.md) | The superseded v0 machine-trace schema, kept as the schema of the frozen v0 artifacts |

@@ -16,10 +16,15 @@
 ///     o.common.verbosity = Verbosity::kIterations;
 ///     IpmSolver solver(o);
 ///
-/// Two tiers. The top-level fields, `common`, `termination` and `linear` are
-/// the user tier: documented and stable between break windows. `advanced` is the
-/// research tier (the globalization dispatch, line-search and inertia-correction
-/// internals): its fields MAY CHANGE IN ANY MILESTONE, without a break window.
+/// Tiers (docs/stability.md). hven follows semantic versioning. While the version is 0.x, a minor
+/// release (0.x -> 0.(x+1)) may contain breaking changes and a patch release may not. From 1.0.0, a
+/// breaking change requires a new major version. A BREAKING release is a minor release while hven
+/// is 0.x, a major release from 1.0.0. The top-level fields, `common`, `termination` and `linear`
+/// are the stable tier: they change only at a breaking release, and every change is listed in that
+/// release's migration guide. `advanced` is the advanced tier (the globalization dispatch,
+/// line-search and inertia-correction internals): its fields may change at any breaking release
+/// without a deprecation period, and never change in a patch release (the layout is fixed within
+/// a patch series).
 
 #include <iosfwd>
 #include <limits>
@@ -157,11 +162,11 @@ struct IpmTerminationOptions {
     double divergence_complementarity_tol = 1.0e15;
 };
 
-/// @brief The interior-point engine's research tier.
+/// @brief The interior-point engine's advanced tier.
 ///
-/// THESE FIELDS MAY CHANGE IN ANY MILESTONE, outside the break windows that
-/// govern the rest of the options. Use `ipm_preset()` for the supported
-/// combinations of the first nine.
+/// THE ADVANCED TIER: these fields may change at any breaking release without a deprecation
+/// period, and never change in a patch release (the layout is fixed within a patch series;
+/// docs/stability.md). Use `ipm_preset()` for the supported combinations of the first nine.
 ///
 /// Member comments are generated from `HVEN_IPM_ADVANCED_OPTIONS_FIELDS`; edit the table.
 struct IpmAdvancedOptions {
@@ -399,7 +404,8 @@ struct IpmOptions {
     /// The KKT factorization.
     IpmLinearOptions linear;
 
-    /// The research tier. May change in any milestone.
+    /// The advanced tier: may change at any breaking release without a deprecation period; never
+    /// changes in a patch release.
     IpmAdvancedOptions advanced;
 
     /// Experimental keys (experimental.): may be added, changed or removed in any release.

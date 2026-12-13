@@ -17,12 +17,19 @@
 
 namespace hven {
 
-/// @brief How stable a field is.
+/// @brief How stable a field is (docs/stability.md).
+///
+/// hven follows semantic versioning. While the version is 0.x, a minor release (0.x -> 0.(x+1))
+/// may contain breaking changes and a patch release may not. From 1.0.0, a breaking change
+/// requires a new major version. A BREAKING release is a minor release while hven is 0.x, a major
+/// release from 1.0.0.
 enum class OptionTier {
-    /// Documented and stable between break windows.
+    /// The stable tier: changes only at a breaking release, and every change is listed in that
+    /// release's migration guide.
     kUser,
-    /// The research tier (`advanced.`, `advanced.ipqp.`): may change in any milestone, without a
-    /// break window.
+    /// The advanced tier (`advanced.`, `advanced.ipqp.`): may change at any breaking release
+    /// without a deprecation period; never changes in a patch release (the layout is fixed within
+    /// a patch series).
     kAdvanced,
     /// An experimental key (`experimental.`): may be added, changed, given a new default or
     /// removed in any release, a patch included (docs/stability.md).

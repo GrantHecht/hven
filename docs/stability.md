@@ -7,9 +7,17 @@ reaches you. Each rule names the header, script or test that states or enforces 
 
 hven's version is `MAJOR.MINOR.PATCH` (0.2.0 is this release; `project()` in `CMakeLists.txt`).
 
-- **A minor release** (0.2 to 0.3) may change the public API. Changes are listed in
+hven follows semantic versioning:
+- While the version is 0.x, a minor release (0.x → 0.(x+1)) may contain breaking changes and a
+  patch release may not.
+- From 1.0.0, a breaking change requires a new major version.
+
+This page calls the release that may break things a **breaking release**: a minor release while
+hven is 0.x, a major release from 1.0.0.
+
+- **A breaking release** may change the public API. Changes are listed in
   [CHANGELOG.md](../CHANGELOG.md); the 0.2 changes are in [migration-0.2.md](migration-0.2.md).
-- **A patch release** (0.2.0 to 0.2.1) changes no public API, no stable layout and no stable
+- **A patch release** changes no public API, no stable layout and no stable
   default (`scripts/check_patch_surface.sh`). Every header under `include/hven/` outside
   `experimental/` and `detail/` must be unchanged except in its comments, and so must the
   options-dump fixtures and the released ABI manifests. An object compiled against an earlier
@@ -19,19 +27,33 @@ hven's version is `MAJOR.MINOR.PATCH` (0.2.0 is this release; `project()` in `CM
   alignment of the stable types, the offset of every `IpmOptions` and `SqpOptions` field, and the
   offset of every counter field, core and diagnostics. A patch must reproduce every line.
 
-Exempt from both rules: anything in `hven::detail` or under `include/hven/detail/` (internal), and
-the experimental surface below, which may change in any release, a patch included.
+Exempt from both rules:
+- anything in `hven::detail` or under `include/hven/detail/` (internal);
+- the experimental surface below. It is outside the compatibility promise: it may change or be
+  removed in any release, including a patch release, and a removed key is refused by name.
+
+Everything else has one of three tiers:
+
+| Tier | What it covers | What may change it |
+| --- | --- | --- |
+| stable | the user option fields, the core counters | Changes only at a breaking release, and every change is listed in that release's migration guide. |
+| advanced / diagnostic | the advanced option blocks, the diagnostic counter blocks | May change at any breaking release without a deprecation period; never changes in a patch release (the layout is fixed within a patch series). |
+| experimental | the string-keyed registry options, the nested experimental counter store | Outside the compatibility promise: may change or be removed in any release, including a patch release; a removed key is refused by name. |
+
+The advanced / diagnostic tier differs from the stable tier in its commitment, not in which
+releases may change it: a stable change gets a migration note, and an advanced or diagnostic change
+does not.
 
 ## Options
 
 Each option has a tier, shown in [options-reference.md](options-reference.md) and in
 `OptionInfo::tier` (`include/hven/solver/options_reference.h`):
 
-| Tier | Where | What may change it |
+| Tier | Where | `OptionTier` |
 | --- | --- | --- |
-| user | every field outside `advanced` and `experimental`, `common.` included | a minor release |
-| advanced | `advanced.`, `advanced.ipqp.` | a minor release, with no deprecation period. `OptionTier::kAdvanced` calls it the research tier. Its fields are in the public option structs, so the patch rule above covers them too |
-| experimental | `experimental.` | any release, a patch included |
+| stable | every field outside `advanced` and `experimental`, `common.` included | `kUser` |
+| advanced | `advanced.`, `advanced.ipqp.` | `kAdvanced` |
+| experimental | `experimental.` | `kExperimental` |
 
 ### Experimental options
 
@@ -83,23 +105,26 @@ both kinds of refusal and the message's wording.
 Each engine's counters have three tiers (`include/hven/core/solver_counters.h`;
 [counters-reference.md](counters-reference.md) lists every counter by tier):
 
-- **Core.** The direct fields of `IpmCounters`, `SqpCounters` and `QpCounters`. A core counter
-  changes only in a minor release, with a migration entry ([counters.md](counters.md)).
-- **Diagnostics.** The nested `diagnostics` block (`counters.diagnostics.<name>`; the STABILITY
+- **Core** (stable tier). The direct fields of `IpmCounters`, `SqpCounters` and `QpCounters`. A
+  core counter changes only at a breaking release, and every change is listed in that release's
+  migration guide ([counters.md](counters.md)).
+- **Diagnostics** (diagnostic tier). The nested `diagnostics` block (`counters.diagnostics.<name>`; the STABILITY
   paragraph on `QpDiagnosticCounters`, `SqpDiagnosticCounters` and `IpmDiagnosticCounters`):
-  - The block may change, with members added, renamed or removed, in any minor release.
-  - It is layout-fixed within a patch series. The ABI manifest records the offset of every member
+  - The block may change, with members added, renamed or removed, at any breaking release
+    without a deprecation period.
+  - It never changes in a patch release: the layout is fixed within a patch series. The ABI manifest records the offset of every member
     (`tests/compat/abi_layout.cpp`), and a patch release must reproduce it exactly
     (`scripts/check_patch_compat.sh`).
   - The experimental counter store nested in it keeps its fixed layout. Which counters it holds
-    follows the experimental registry's own rule (next item).
-  - Trace consumers must tolerate added keys in the trace's two extensible regions,
+    follows the experimental tier (next item).
+  - Trace consumers must tolerate added and missing keys in the trace's two extensible regions,
     `solve.end.counters` and `iter.diagnostics` (below).
-- **Experimental.** The `ExperimentalCounters` store at `counters.diagnostics.experimental`
+- **Experimental** (experimental tier). The `ExperimentalCounters` store at `counters.diagnostics.experimental`
   (`include/hven/core/experimental_counters.h`):
-  - The store's layout is stable and changes only in a minor release; its capacity is
+  - The store's own layout changes only at a breaking release; its capacity is
     `kExperimentalCounterSlots`.
-  - The counters in it may change or be removed in any release, a patch included.
+  - The counters in it are outside the compatibility promise: they may change or be removed in any
+    release, including a patch release.
   - Name a counter through the tags of `<hven/experimental/counters.h>` (the opt-in) or by name.
     An unknown or removed counter throws `std::invalid_argument` naming it.
   - Only counters the solve wrote are emitted. A live counter that was not written reads 0, and
@@ -117,12 +142,13 @@ the rules:
 - A reader ignores unknown keys and unknown records, does not rely on key order, and keeps a
   default arm on every enum switch.
 - Two objects are extensible regions outside the freeze (the schema's section 6.1):
-  - `solve.end.counters`: its core keys change only in a minor release, its `diagnostics` keys in
-    any minor release, and `diagnostics.experimental` in any release.
-  - `iter.diagnostics`: its keys change only in a minor release, never in a patch, and always with
-    the matching change to `IpmIterationDiagnostics` or `SqpIterationDiagnostics`.
+  - `solve.end.counters` follows the counter tiers above: core keys are stable tier,
+    `diagnostics` keys diagnostic tier, and `diagnostics.experimental` keys experimental tier.
+  - `iter.diagnostics` keys may change at any breaking release, never in a patch release, and
+    always with the matching change to `IpmIterationDiagnostics` or `SqpIterationDiagnostics`.
 
-  Inside both regions a reader ignores an unknown key and treats a missing key as absent.
+  Inside both regions a reader tolerates added and missing keys: it ignores an unknown key and
+  treats a missing key as absent.
 - `v` stays 1. The freeze is tagged at v0.2.0, and any later change outside the two regions is v2.
 
 The golden streams a reader can test against are

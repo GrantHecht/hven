@@ -6,7 +6,8 @@ guide was written against; header paths are given so each can be checked.
 
 Status warning: hven's API is not locked until the M8 close. Option fields may
 move between headers (an options-registry change is planned), and the
-`advanced` tier may change in any milestone. Pin the hven commit and re-read
+`advanced` tier may change at any breaking release without a deprecation period
+([stability.md](../stability.md)). Pin the hven commit and re-read
 `include/hven/sqp/sqp_options.h` when bumping it.
 
 SNOPT facts here come from SNOPT's public documentation (user guide parameter

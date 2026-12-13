@@ -246,8 +246,13 @@ std::string reference() {
           "     include/hven/core/solver_counters.h. Do not edit: edit the table row, then run\n"
           "     `cmake --build <dir> --target counters-reference header-docs`. -->\n\n"
           "This page is the contract for every counter. Each entry is one row of a counter "
-          "table, in table order, grouped by tier: the stable core, then the diagnostics "
-          "blocks (no compatibility promise), then the experimental counters. The key is the "
+          "table, in table order, grouped by tier: the stable core, which changes only at a "
+          "breaking release with every change listed in that release's migration guide; then the "
+          "diagnostics blocks, which may change at any breaking release without a deprecation "
+          "period and never change in a patch release (the layout is fixed within a patch "
+          "series); then the experimental counters, which are outside the compatibility promise "
+          "and may change or be removed in any release, including a patch release. "
+          "[stability.md](stability.md) defines a breaking release. The key is the "
           "path in C++, in `dump_counters` and in the trace. The concepts (what counters are "
           "for, the tiers, how to compare two runs) are in [counters.md](counters.md).\n\n";
     for (const Table &t : tables()) {

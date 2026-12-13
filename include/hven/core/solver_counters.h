@@ -275,13 +275,18 @@ struct TerminalCertificateCounters {
 /// fields are in their pre-0.2.0 declaration order, then `terminal_certificate` and the
 /// experimental counter store.
 ///
-/// STABILITY: the block may change (members added, renamed or removed) in any MINOR release,
-/// and is layout-fixed within a patch series: the ABI manifest records the offset of every
-/// member (tests/compat/abi_layout.cpp) and a patch release must reproduce it exactly
-/// (scripts/check_patch_compat.sh). The nested experimental counter store keeps its fixed layout;
-/// which counters it holds follows the experimental registry's own rule. Trace consumers must
-/// tolerate added keys in the trace's two extensible regions, `solve.end.counters` and
-/// `iter.diagnostics` (docs/trace-schema-v1.md, section 6.1).
+/// STABILITY (docs/stability.md): the diagnostic tier. hven follows semantic versioning. While
+/// the version is 0.x, a minor release (0.x -> 0.(x+1)) may contain breaking changes and a patch
+/// release may not. From 1.0.0, a breaking change requires a new major version. A BREAKING
+/// release is a minor release while hven is 0.x, a major release from 1.0.0. The block may change
+/// (members added, renamed or removed) at any breaking release without a deprecation period; it
+/// never changes in a patch release (the layout is fixed within a patch series: the ABI manifest
+/// records the offset of every member, tests/compat/abi_layout.cpp, and a patch release must
+/// reproduce it exactly, scripts/check_patch_compat.sh). The nested experimental counter store
+/// keeps its fixed layout; the counters in it are outside the compatibility promise: they may
+/// change or be removed in any release, including a patch release, and a removed one is refused
+/// by name. Trace consumers must tolerate added and missing keys in the trace's two extensible
+/// regions, `solve.end.counters` and `iter.diagnostics` (docs/trace-schema-v1.md, section 6.1).
 ///
 /// Member comments are generated from `HVEN_QP_DIAGNOSTIC_COUNTERS_FIELDS`; edit the table.
 struct QpDiagnosticCounters {
@@ -1632,7 +1637,7 @@ struct QpCounters {
     /// pattern was above the threshold (M8 DN-3).
     Index dense_factorizations = 0;
 
-    /// Every other counter of this solve, with no compatibility promise.
+    /// Every other counter of this solve: the diagnostic tier (the block's STABILITY note).
     QpDiagnosticCounters diagnostics;
 
     /// Whole-struct equality (every field, `diagnostics` included): a neutrality check compares two
@@ -3517,13 +3522,18 @@ static_assert(counters_offsets_increase(kOffsetsTerminalCertificateCounters,
 /// fields are in their pre-0.2.0 declaration order, then the nested groups, then the experimental
 /// counter store. Each field is documented here, at its own declaration.
 ///
-/// STABILITY: the block may change (members added, renamed or removed) in any MINOR release,
-/// and is layout-fixed within a patch series: the ABI manifest records the offset of every
-/// member (tests/compat/abi_layout.cpp) and a patch release must reproduce it exactly
-/// (scripts/check_patch_compat.sh). The nested experimental counter store keeps its fixed layout;
-/// which counters it holds follows the experimental registry's own rule. Trace consumers must
-/// tolerate added keys in the trace's two extensible regions, `solve.end.counters` and
-/// `iter.diagnostics` (docs/trace-schema-v1.md, section 6.1).
+/// STABILITY (docs/stability.md): the diagnostic tier. hven follows semantic versioning. While
+/// the version is 0.x, a minor release (0.x -> 0.(x+1)) may contain breaking changes and a patch
+/// release may not. From 1.0.0, a breaking change requires a new major version. A BREAKING
+/// release is a minor release while hven is 0.x, a major release from 1.0.0. The block may change
+/// (members added, renamed or removed) at any breaking release without a deprecation period; it
+/// never changes in a patch release (the layout is fixed within a patch series: the ABI manifest
+/// records the offset of every member, tests/compat/abi_layout.cpp, and a patch release must
+/// reproduce it exactly, scripts/check_patch_compat.sh). The nested experimental counter store
+/// keeps its fixed layout; the counters in it are outside the compatibility promise: they may
+/// change or be removed in any release, including a patch release, and a removed one is refused
+/// by name. Trace consumers must tolerate added and missing keys in the trace's two extensible
+/// regions, `solve.end.counters` and `iter.diagnostics` (docs/trace-schema-v1.md, section 6.1).
 ///
 /// Member comments are generated from `HVEN_SQP_DIAGNOSTIC_COUNTERS_FIELDS`; edit the table.
 struct SqpDiagnosticCounters {
@@ -6935,7 +6945,7 @@ struct SqpCounters {
     /// corroborated against an independent model-call count on at least one fixture.
     Index evals_full = 0;
 
-    /// Every other counter of this solve, with no compatibility promise.
+    /// Every other counter of this solve: the diagnostic tier (the block's STABILITY note).
     SqpDiagnosticCounters diagnostics;
 };
 
@@ -9052,13 +9062,18 @@ static_assert(counters_offsets_increase(kOffsetsSqpDiagnosticCounters,
 /// @brief The diagnostics block of `IpmCounters`. It holds only the experimental counter store at
 /// 0.2.0.
 ///
-/// STABILITY: the block may change (members added, renamed or removed) in any MINOR release,
-/// and is layout-fixed within a patch series: the ABI manifest records the offset of every
-/// member (tests/compat/abi_layout.cpp) and a patch release must reproduce it exactly
-/// (scripts/check_patch_compat.sh). The nested experimental counter store keeps its fixed layout;
-/// which counters it holds follows the experimental registry's own rule. Trace consumers must
-/// tolerate added keys in the trace's two extensible regions, `solve.end.counters` and
-/// `iter.diagnostics` (docs/trace-schema-v1.md, section 6.1).
+/// STABILITY (docs/stability.md): the diagnostic tier. hven follows semantic versioning. While
+/// the version is 0.x, a minor release (0.x -> 0.(x+1)) may contain breaking changes and a patch
+/// release may not. From 1.0.0, a breaking change requires a new major version. A BREAKING
+/// release is a minor release while hven is 0.x, a major release from 1.0.0. The block may change
+/// (members added, renamed or removed) at any breaking release without a deprecation period; it
+/// never changes in a patch release (the layout is fixed within a patch series: the ABI manifest
+/// records the offset of every member, tests/compat/abi_layout.cpp, and a patch release must
+/// reproduce it exactly, scripts/check_patch_compat.sh). The nested experimental counter store
+/// keeps its fixed layout; the counters in it are outside the compatibility promise: they may
+/// change or be removed in any release, including a patch release, and a removed one is refused
+/// by name. Trace consumers must tolerate added and missing keys in the trace's two extensible
+/// regions, `solve.end.counters` and `iter.diagnostics` (docs/trace-schema-v1.md, section 6.1).
 struct IpmDiagnosticCounters {
     /// The experimental counters (`hven::experimental`): only the counters this solve wrote
     /// are emitted.
@@ -9106,7 +9121,7 @@ struct IpmCounters {
     /// Factorizations on the dense arm.
     Index dense_factorizations = 0;
 
-    /// Every other counter of this solve, with no compatibility promise.
+    /// Every other counter of this solve: the diagnostic tier (the block's STABILITY note).
     IpmDiagnosticCounters diagnostics;
 };
 

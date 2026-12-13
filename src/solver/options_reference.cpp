@@ -237,18 +237,22 @@ void write_options_reference(std::ostream &os) {
          "exit they are always measured (finite).\n\n");
 
     emit(os, "## Interior-point engine: user options\n\n"
-             "Documented and stable between break windows.\n\n");
+             "The stable tier: these fields change only at a breaking release, and every change "
+             "is listed in that release's migration guide ([stability.md](stability.md)).\n\n");
     section(os, ipm, OptionTier::kUser);
     emit(os, "## Interior-point engine: advanced options\n\n"
-             "The research tier (`advanced.`): these fields may change in any milestone, without a "
-             "break window.\n\n");
+             "The advanced tier (`advanced.`): these fields may change at any breaking release "
+             "without a deprecation period, and never change in a patch release (the layout is "
+             "fixed within a patch series).\n\n");
     section(os, ipm, OptionTier::kAdvanced);
     emit(os, "## SQP engine: user options\n\n"
-             "Documented and stable between break windows; includes the `qp.` block.\n\n");
+             "The stable tier, including the `qp.` block: these fields change only at a breaking "
+             "release, and every change is listed in that release's migration guide.\n\n");
     section(os, sqp, OptionTier::kUser);
     emit(os, "## SQP engine: advanced options\n\n"
-             "The research tier (`advanced.`, including `advanced.ipqp.`): these fields may "
-             "change in any milestone, without a break window.\n\n");
+             "The advanced tier (`advanced.`, including `advanced.ipqp.`): these fields may "
+             "change at any breaking release without a deprecation period, and never change in a "
+             "patch release (the layout is fixed within a patch series).\n\n");
     section(os, sqp, OptionTier::kAdvanced);
     emit(os, "## Interior-point engine: experimental options (`experimental.`)\n\n");
     experimental_section(os, ipm, detail::ipm_experimental_member_doc());

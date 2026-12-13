@@ -112,7 +112,7 @@ experimental options).*
 
 ## Options and interface
 
-*Planned theme: the next API window (a minor release).*
+*Planned theme: the next API window (a breaking release; [stability.md](stability.md)).*
 
 17. **`advanced.optimize_line_search_mode` (interior-point)** names a merit function that the
     default acceptance path (`acceptance_mode` `kFilter`) does not read. Only whether it is `kNone`
