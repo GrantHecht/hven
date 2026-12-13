@@ -31,3 +31,19 @@ import QpKernelProofs
 #print axioms QpKernelProofs.stepRule_branch_d
 #print axioms QpKernelProofs.stepRule_unbounded
 #print axioms QpKernelProofs.stepRule_descent
+-- Group 3: rank certificates (rev8 §5.2)
+#print axioms QpKernelProofs.theoremS
+#print axioms QpKernelProofs.dStar_eq_iInf
+#print axioms QpKernelProofs.exists_cStar
+#print axioms QpKernelProofs.norm_proj_le
+#print axioms QpKernelProofs.theoremR1
+#print axioms QpKernelProofs.theoremR2
+#print axioms QpKernelProofs.theoremR3
+#print axioms QpKernelProofs.pencil_bound
+#print axioms QpKernelProofs.theoremG_sq
+#print axioms QpKernelProofs.theoremG
+#print axioms QpKernelProofs.sigmaLB_of_grown
+#print axioms QpKernelProofs.sigmaLB_mono
+#print axioms QpKernelProofs.lemmaB
+#print axioms QpKernelProofs.lemmaB_consequence
+#print axioms QpKernelProofs.lemmaB_consequence_counterexample
