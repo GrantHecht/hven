@@ -7373,11 +7373,9 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
     }
     const NlpModel &resto_base =
         resto_rows ? static_cast<const NlpModel &>(*resto_rows) : bridge.model();
-    // THE PHASE'S CURVATURE (M7 W2 RST; SqpOptions::restoration_curvature): under
-    // kRegularized the wrapper's eval_hess IS the Levenberg-Marquardt model, and the
-    // sub-solve below runs the exact-Hessian path so that it reads it.
-    const bool regularized =
-        opts_.advanced.restoration_curvature == SqpRestorationCurvature::kRegularized;
+    // THE PHASE'S CURVATURE (M7 W2 RST; SqpOptions::restoration_curvature): the phase's
+    // first sub-solve always runs on the solve's own curvature; the regularized wrapper
+    // is built only for the restart below (whole-phase kRegularized was removed in 0.2.0).
     // kModelThenRegularized (M7 W2 RST): the phase runs on the solve's own curvature and,
     // at its first failed walk subproblem, is restarted from that point on the
     // regularized model (below). Under kLbfgsDamped the phase's QN model is convex by
@@ -7388,7 +7386,7 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
     // The wrapper reads the model's box under the bridge's threshold (M8 B7): its
     // centre and start clamps see what the engine sees.
     const RestorationModel feasibility(resto_base, *x_start, resto_ev, st.x,
-                                       experimental_.restoration_proximity, regularized,
+                                       experimental_.restoration_proximity, false,
                                        bridge.infinite_bound());
     SqpOptions ropts = opts_;
     // THE PHASE READS ITS WRAPPER'S BOX UNDER THIS SOLVE'S BRIDGE THRESHOLD (M8 B7):
@@ -7479,11 +7477,9 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
     // sub-driver gets what is left of the CALLER's ceiling and not what is left
     // of this engine's own option.
     ropts.common.max_iterations = static_cast<int>(st.eff_max_iter - spent);
-    // THE REGULARIZED CURVATURE IS SUPPLIED THROUGH eval_hess, so the sub-solve takes
-    // the exact-Hessian path whatever this solve's own curvature source is.
-    if (regularized) {
-        ropts.hessian_mode = SqpHessianMode::kExact;
-    }
+    // THE REGULARIZED CURVATURE IS SUPPLIED THROUGH eval_hess, so a restarted sub-solve
+    // reads it on the exact-Hessian path, which is this solve's own: the restart is reached
+    // only under kExact (`regularize_on_failure`).
     // ONE SUB-SOLVE OF THE PHASE, on `wrapper`, with `max_iter` majors of the budget. A
     // phase is one call, or two under kModelThenRegularized when the first one stops at a
     // failed walk subproblem (`stop_on_qp_failure`).

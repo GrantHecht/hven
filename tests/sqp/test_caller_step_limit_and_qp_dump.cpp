@@ -130,7 +130,6 @@ SqpOptions synth_options(QpMode mode, SqpColumnScaling cs) {
     o.column_scaling = cs;
     o.trust_region_initial = 1.0;
     o.trust_region_max = 1e10;
-    o.advanced.restoration_curvature = SqpRestorationCurvature::kRegularized;
     o.common.feasibility_tol = 1e-4;
     o.common.optimality_tol = 1e-6;
     o.common.max_iterations = 1;

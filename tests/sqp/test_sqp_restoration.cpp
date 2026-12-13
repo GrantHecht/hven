@@ -4723,8 +4723,9 @@ TEST(RestorationModelClampedStart, AnInBoxEntryIsTheWrapperThatShipped) {
 }
 
 // =========================================================================
-// THE REGULARIZED CURVATURE (M7 W2 RST; SqpOptions::restoration_curvature ==
-// kRegularized; restoration.h's eval_hess note). B = mu(x) D^2 on the original
+// THE REGULARIZED CURVATURE (M7 W2 RST; the restart of SqpOptions::restoration_curvature ==
+// kModelThenRegularized, and until 0.2.0 the whole phase under kRegularized; restoration.h's
+// eval_hess note). B = mu(x) D^2 on the original
 // variables, mu(x) = min(1, h(x)), D = diag(min(1, 1/|x_i|)) at the start point,
 // nothing on the slacks, and the multipliers and the wrapped model's own
 // Hessian never read.
@@ -5057,7 +5058,7 @@ TEST(RestorationEntriesOption, RefusesANegativeCountByNameAndValue) {
     EXPECT_NO_THROW(SqpSolver{o});
     o.advanced.max_restoration_entries = 1;
     EXPECT_NO_THROW(SqpSolver{o});
-    o.advanced.restoration_curvature = static_cast<SqpRestorationCurvature>(3);
+    o.advanced.restoration_curvature = static_cast<SqpRestorationCurvature>(2);
     try {
         SqpSolver driver(o);
         FAIL() << "accepted the count sentinel";
@@ -5094,35 +5095,6 @@ TEST(RestorationEntriesOption, BothFieldsCarryADumpLineInDeclarationPosition) {
     EXPECT_LT(text.find("restoration_curvature"), text.find("max_restoration_entries"));
     EXPECT_LT(text.find("max_restoration_entries"), std::string::npos)
         << "the common block is first since M8 AP-2 B3";
-    o.advanced.restoration_curvature = SqpRestorationCurvature::kRegularized;
-    std::ostringstream os2;
-    dump_options(o, os2);
-    EXPECT_NE(os2.str().find("restoration_curvature = kRegularized\n"), std::string::npos);
-}
-
-// THE REGULARIZED CURVATURE IN THE DRIVER: the phase certifies the same infeasible
-// point with the same first-order certificate, and none of its curvature comes from
-// the caller's model -- the wrapper's eval_hess never calls the wrapped model's.
-TEST(SqpSolverRestorationCurvature, CertifiesTheSameInfeasibleNlpWithNoConstraintCurvature) {
-    for (const auto curvature :
-         {SqpRestorationCurvature::kModel, SqpRestorationCurvature::kRegularized}) {
-        SCOPED_TRACE(curvature == SqpRestorationCurvature::kModel ? "kModel" : "kRegularized");
-        InfeasibleCircleLineModel model;
-        SqpOptions opts;
-        opts.common.max_iterations = 200;
-        opts.advanced.restoration_curvature = curvature;
-        SqpSolver driver(opts);
-        const SqpResult sol = driver.solve(hven::detail::problem_ref(model), (model).start_point());
-        ASSERT_EQ(sol.status, SolveStatus::kInfeasible);
-        EXPECT_TRUE(sol.infeasibility_certified);
-        const double t = 1.0 / std::sqrt(2.0);
-        EXPECT_NEAR(sol.x(0), t, 1e-5);
-        EXPECT_NEAR(sol.x(1), t, 1e-5);
-        const SubgradientCertificate cert = check_certificate(model, sol, 1e-6);
-        EXPECT_LE(cert.stationarity, 1e-5);
-        EXPECT_LE(cert.selector, 1e-8);
-        EXPECT_LE(cert.sign_error, 1e-6);
-    }
 }
 
 // A WORK LIMIT THAT BINDS INSIDE THE RESTORATION SUB-SOLVE (M8 AP-2 B3). The sub-solve is

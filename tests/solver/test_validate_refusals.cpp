@@ -375,6 +375,13 @@ TEST(ValidateRefusals, SqpEveryRefusablePath) {
          [](SqpOptions &o) { o.advanced.ssn_sigma_rule = static_cast<hven::SsnSigmaRule>(77); },
          "advanced.ssn_sigma_rule"},
         // 2 was kResidualAlways (removed in 0.2.0): refused, never reinterpreted.
+        // kRegularized (1) was removed in 0.2.0 and kModelThenRegularized renumbered 2 -> 1: the
+        // old kModelThenRegularized integer is now out of range and refused.
+        {"restoration_curvature integer past the renumbered last value",
+         [](SqpOptions &o) {
+             o.advanced.restoration_curvature = static_cast<hven::SqpRestorationCurvature>(2);
+         },
+         "advanced.restoration_curvature"},
         {"ssn_sigma_rule removed value 2",
          [](SqpOptions &o) { o.advanced.ssn_sigma_rule = static_cast<hven::SsnSigmaRule>(2); },
          "advanced.ssn_sigma_rule"},

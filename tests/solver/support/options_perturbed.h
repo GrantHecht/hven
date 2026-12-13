@@ -185,7 +185,7 @@ inline SqpOptions sqp_all_perturbed() {
     a.lbfgs_update_on_reject = true;
     a.lbfgs_nonlinear_only = true;
     a.max_lbfgs_full_memory_dimension = 200;
-    a.restoration_curvature = SqpRestorationCurvature::kRegularized;
+    a.restoration_curvature = SqpRestorationCurvature::kModel;
     a.max_restoration_entries = 7;
     a.max_restoration_escapes = 2;
     a.trust_region_growth = SqpTrustRegionGrowth::kAnyAccepted;

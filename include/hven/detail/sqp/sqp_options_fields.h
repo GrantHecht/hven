@@ -397,7 +397,7 @@
       "curvature sum lambda_i hess c_i stays full-sized and indefinite: a\n"                       \
       "restoration QP may be nonconvex at every major of the phase.\n"                             \
       "\n"                                                                                         \
-      "kRegularized uses B = mu D^2 on the x-block, mu(x) = min(1, h(x)) (a\n"                     \
+      "The regularized curvature is B = mu D^2 on the x-block, mu(x) = min(1, h(x)) (a\n"          \
       "Levenberg-Marquardt parameter proportional to the residual norm; Yamashita\n"               \
       "& Fukushima 2001; Fan & Yuan 2005), with D the proximity term's scaling\n"                  \
       "when `sqp.restoration_proximity > 0`, else diag(min(1, 1/|x_i|)) at the\n"                      \
@@ -405,10 +405,11 @@
       "model changes: the wrapper's objective, constraints, gradients and the\n"                   \
       "infeasibility certificate are the same, and the sub-solve runs the\n"                       \
       "exact-Hessian path whatever `hessian_mode` is. Alone it converges only\n"                   \
-      "linearly, and slowly from far away.\n"                                                      \
+      "linearly, and slowly from far away, so it is reached only through the switch below\n"      \
+      "(the whole-phase `kRegularized` was removed in 0.2.0).\n"                                   \
       "\n"                                                                                         \
       "kModelThenRegularized (the default) runs the phase on the exact model and\n"                \
-      "switches to kRegularized, from the point it stands at, on the first of two\n"               \
+      "switches to the regularized curvature, from the point it stands at, on the first of two\n" \
       "triggers inside its sub-solve (`SqpCounters::diagnostics.restoration_curvature_switches`):\n"           \
       "  1. a walk subproblem's answer (the elastic tier's, where that tier took\n"                \
       "     the subproblem) is kIterationLimit or kNumericalError;\n"                              \

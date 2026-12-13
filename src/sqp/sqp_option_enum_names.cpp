@@ -49,8 +49,6 @@ const char *EnumTraits<hven::SqpRestorationCurvature>::name(hven::SqpRestoration
     switch (v) {
     case E::kModel:
         return "kModel";
-    case E::kRegularized:
-        return "kRegularized";
     case E::kModelThenRegularized:
         return "kModelThenRegularized";
     }

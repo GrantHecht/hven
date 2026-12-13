@@ -380,6 +380,16 @@
   arm64: 424 -> 416, 760 -> 752; the Linux x86-64 values are to be observed). Record:
   docs/migration-0.2.md's "Retired option values".
 
+- **`SqpRestorationCurvature::kRegularized` removed** (options dump `advanced.restoration_curvature`;
+  v0.2.0 truth pass, selectable-strategies audit retire: the whole-phase regularized curvature
+  converges only linearly and was never a selection). The regularized model itself stays: it is
+  what `kModelThenRegularized` (the default, unchanged) restarts the phase on at its first failed
+  subproblem. Removed with it: the first sub-solve's regularized-wrapper construction and its forced
+  exact-Hessian path; under `kLbfgsDamped`, `eval_hess_calls` is now always 0.
+  `kModelThenRegularized` is renumbered 2 -> 1 (`kModel` keeps 0): compare enumerators or names,
+  never the integers; the old 2 is refused by `validate()`. Naming the enumerator is a compile
+  error. Record: docs/migration-0.2.md's "Retired option values".
+
 ## Unreleased
 
 - **Repository: the measurement evidence left the tree** (`docs/notes/data/`: 176 directories,

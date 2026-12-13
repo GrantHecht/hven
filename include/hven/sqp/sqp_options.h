@@ -77,16 +77,17 @@ enum class SqpColumnScaling { kOff, kAlways, kAuto };
 /// `kModel` gives the restoration sub-solve the solve's own curvature source: the
 /// exact Hessian of the feasibility problem's Lagrangian under kExact (the wrapped
 /// model's sum lambda_i * hess c_i, with lambda the l1 subgradient selectors), the
-/// quasi-Newton B under kLbfgsDamped. `kRegularized` gives it the Levenberg-Marquardt
-/// model B = mu(x) D^2 on the original variables and no constraint curvature, with
-/// mu(x) = min(1, h(x)) (detail/sqp/globalization/restoration.h).
-/// `kModelThenRegularized` runs the phase as kModel and restarts it from the point it
-/// stands at under kRegularized at the first failed subproblem or exhausted elastic tier
-/// inside the phase (the two triggers SqpOptions::restoration_curvature states); under
-/// kLbfgsDamped (whose phase QPs are convex by construction) it is kModel.
+/// quasi-Newton B under kLbfgsDamped. `kModelThenRegularized` runs the phase as kModel
+/// and restarts it, from the point it stands at, on the REGULARIZED curvature -- the
+/// Levenberg-Marquardt model B = mu(x) D^2 on the original variables and no constraint
+/// curvature, with mu(x) = min(1, h(x)) (detail/sqp/globalization/restoration.h) -- at
+/// the first failed subproblem or exhausted elastic tier inside the phase (the two
+/// triggers SqpOptions::restoration_curvature states); under kLbfgsDamped (whose phase
+/// QPs are convex by construction) it is kModel.
+///
+/// `kRegularized` (the regularized curvature for the whole phase) was removed in 0.2.0.
 enum class SqpRestorationCurvature {
     kModel,
-    kRegularized,
     kModelThenRegularized,
 };
 
@@ -470,7 +471,7 @@ struct SqpAdvancedOptions {
     /// curvature sum lambda_i hess c_i stays full-sized and indefinite: a
     /// restoration QP may be nonconvex at every major of the phase.
     ///
-    /// kRegularized uses B = mu D^2 on the x-block, mu(x) = min(1, h(x)) (a
+    /// The regularized curvature is B = mu D^2 on the x-block, mu(x) = min(1, h(x)) (a
     /// Levenberg-Marquardt parameter proportional to the residual norm; Yamashita
     /// & Fukushima 2001; Fan & Yuan 2005), with D the proximity term's scaling
     /// when `sqp.restoration_proximity > 0`, else diag(min(1, 1/|x_i|)) at the
@@ -478,10 +479,11 @@ struct SqpAdvancedOptions {
     /// model changes: the wrapper's objective, constraints, gradients and the
     /// infeasibility certificate are the same, and the sub-solve runs the
     /// exact-Hessian path whatever `hessian_mode` is. Alone it converges only
-    /// linearly, and slowly from far away.
+    /// linearly, and slowly from far away, so it is reached only through the switch below
+    /// (the whole-phase `kRegularized` was removed in 0.2.0).
     ///
     /// kModelThenRegularized (the default) runs the phase on the exact model and
-    /// switches to kRegularized, from the point it stands at, on the first of two
+    /// switches to the regularized curvature, from the point it stands at, on the first of two
     /// triggers inside its sub-solve (`SqpCounters::diagnostics.restoration_curvature_switches`):
     ///   1. a walk subproblem's answer (the elastic tier's, where that tier took
     ///      the subproblem) is kIterationLimit or kNumericalError;
