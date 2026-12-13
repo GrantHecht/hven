@@ -1009,6 +1009,58 @@ struct QpCounters {
     Index indep_farkas_certificates = 0;
     Index indep_farkas_refusals = 0;
 
+    /// THE CERTIFICATION CENSUS (qp-indep design rev 6, step P0 / experiment E0; metric-free
+    /// option only, DIAGNOSTICS, no decision reads them). Every pass whose EQP is computed while
+    /// the dense rule is engaged for the solve is counted in `indep_census_passes` and in exactly
+    /// one class below (`indep_census_passes` == the sum of the fourteen classes): the step taken
+    /// from the test's own factor (`indep_census_certified`, == eqp_nullspace_passes), or the
+    /// reason the regularized answer stood. Classes in the order they are decided: the solve was
+    /// handed back to the default test (`fallback`); n_F above kDenseIndependenceCap
+    /// (`above_cap`); the first pass back under the cap (`return_under_cap`); no reading since
+    /// the factor's last build -- the solve's entry set, seeded and entry shift-added members
+    /// included, and a set rebuilt by a later reading (`entry`); the factor unread because growth
+    /// tested on arrival did not read INDEPENDENT
+    /// (`unread_growth`; structurally 0 today: the pass-top reading follows that sync in the same
+    /// pass); members joined since the last sync with no approval on that set
+    /// (`untested_growth`: shift adds and restores the pass top had not yet read); growth whose
+    /// only approvals on that set lie below tau, the forced exits' (`below_tau_growth`); DEGRADED
+    /// (`degraded`); a factor of another size (`shape_mismatch`, structurally 0); then the
+    /// certified set's null-space solve: not current after the sync
+    /// (`not_current`, m > n_F included), above kNullspaceOrderCap (`order_cap`), an exactly
+    /// singular reduced Hessian (`singular`), a non-finite factor or answer (`nonfinite`).
+    Index indep_census_passes = 0;
+    Index indep_census_certified = 0;
+    Index indep_census_fallback = 0;
+    Index indep_census_above_cap = 0;
+    Index indep_census_return_under_cap = 0;
+    Index indep_census_entry = 0;
+    Index indep_census_unread_growth = 0;
+    Index indep_census_untested_growth = 0;
+    Index indep_census_below_tau_growth = 0;
+    Index indep_census_degraded = 0;
+    Index indep_census_shape_mismatch = 0;
+    Index indep_census_not_current = 0;
+    Index indep_census_order_cap = 0;
+    Index indep_census_singular = 0;
+    Index indep_census_nonfinite = 0;
+    /// Not classes (subsets or extra facts): entry passes whose starting set held a seeded
+    /// member; passes whose EQP was discarded because the pass's reading released members.
+    Index indep_census_entry_seeded = 0;
+    Index indep_census_release_discards = 0;
+    /// The non-INDEPENDENT verdicts (DEPENDENT and NEAR-DEPENDENT) of the add-site test, split by
+    /// the candidate's own distance rho = ||a - A'c|| / ||a|| to the row space: at or below
+    /// kIndepCensusRankTol (1e-10, design rev 6's tau_R: dependent by rank) and above it (refused
+    /// on the conditioning statistic s alone).
+    Index indep_census_refused_rho_at_rank_tol = 0;
+    Index indep_census_refused_rho_above_rank_tol = 0;
+    /// Sizes: the largest n_F at any census pass and at an above-cap pass; the largest reduced
+    /// order n_F - m at a null-space solve that reached the order (solved, capped, singular or
+    /// non-finite), and at an above-cap pass by count (n_F - me - |W_I|; no factor there).
+    Index indep_census_nf_max = 0;
+    Index indep_census_nf_max_above_cap = 0;
+    Index indep_census_order_max = 0;
+    Index indep_census_order_max_above_cap = 0;
+
     /// Whole-struct equality (every field, `witness` included): a neutrality check compares two
     /// QpCounters with `.witness` zeroed on both, never a hand-listed field set.
     bool operator==(const QpCounters &) const = default;

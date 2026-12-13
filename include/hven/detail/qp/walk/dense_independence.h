@@ -79,6 +79,10 @@ namespace hven::detail {
 
 /// The dense path's cap on the free-column count n_F (design 5.4: n_F^2 doubles, 18 MB).
 constexpr Index kDenseIndependenceCap = 1500;
+/// The census's rank tolerance (design rev 6 section 3.2's tau_R): a non-INDEPENDENT verdict whose
+/// candidate lies within this distance of the row space (rho, the candidate row-normalized) is
+/// counted dependent by rank, one farther out refused on conditioning alone. Read by nothing else.
+constexpr double kIndepCensusRankTol = 1e-10;
 /// The witness threshold tau_D (design 3.3): witnessed dependent at rho + phi <= tau_D.
 constexpr double kDenseWitnessTol = 1e-10;
 /// The hard floor tau_floor (design rev 3.3/C3): the working rows are never certified below it
@@ -254,6 +258,24 @@ class DenseIndependence {
     /// factor a drop might restore, read false (conservative).
     bool certifies(const WorkingSet &ws) const;
 
+    /// Why certifies(ws) is false, for the census (QpCounters::indep_census_*); kNone exactly when
+    /// it is true. The first failing condition in certifies()'s own order: the factor not built,
+    /// unread since its build (kUnreadSinceBuild) or since growth that did not read INDEPENDENT on
+    /// arrival (kUnreadGrowth), DEGRADED, built on another size, then the first member of `ws` the
+    /// factor does not hold that no reading approved on its intermediate set at all
+    /// (kUntestedGrowth) or approved only below tau (kBelowTauGrowth).
+    enum class CertifyGap {
+        kNone,
+        kUnbuilt,
+        kUnreadSinceBuild,
+        kUnreadGrowth,
+        kDegraded,
+        kShapeMismatch,
+        kUntestedGrowth,
+        kBelowTauGrowth,
+    };
+    CertifyGap certify_gap(const WorkingSet &ws) const;
+
     /// Whether the factor is OF `ws` exactly (the same free columns and the same members), so Q
     /// and T are the QR of ws's own row-normalized working rows.
     bool holds(const WorkingSet &ws) const;
@@ -368,8 +390,9 @@ class DenseIndependence {
     double tau_;
     bool built_ = false;
     bool unread_ = true;
-    bool measured_ = false; // the bracket was re-measured on this exact set
-    bool degraded_ = false; // design rev 3.4's DEGRADED state
+    bool unread_by_growth_ = false; // census only: unread_ was set by sync's untested growth
+    bool measured_ = false;         // the bracket was re-measured on this exact set
+    bool degraded_ = false;         // design rev 3.4's DEGRADED state
     Index nf_ = 0;
     Index m_ = 0;
     Index n_ = 0;

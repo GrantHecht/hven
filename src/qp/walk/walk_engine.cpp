@@ -101,12 +101,44 @@ double marginal_drop_level(const Vec &lambda_e, const Vec &lambda_i, const Vec &
 void detail::nullspace_eqp_pass(const QpProblem &qp, const WorkingSet &ws, const Vec &x_k,
                                 DenseIndependence &dense, bool dense_was_capped, EqpResult &eqp,
                                 QpCounters &counters, const QpOptions &opts) {
-    if (!dense.certifies(ws)) {
+    // THE CENSUS (design rev 6 E0; QpCounters::indep_census_*): this pass's class. A return under
+    // the cap is that class whatever the stale factor would say; else the first gap certifies()
+    // finds. Counting only: the branches below are certifies()'s, unchanged.
+    const detail::DenseIndependence::CertifyGap gap = dense.certify_gap(ws);
+    if (gap != detail::DenseIndependence::CertifyGap::kNone) {
         ++counters.eqp_nullspace_uncertified;
+        if (dense_was_capped) {
+            ++counters.indep_census_return_under_cap;
+            return;
+        }
+        switch (gap) {
+        case detail::DenseIndependence::CertifyGap::kUnbuilt:
+        case detail::DenseIndependence::CertifyGap::kUnreadSinceBuild:
+            ++counters.indep_census_entry;
+            break;
+        case detail::DenseIndependence::CertifyGap::kUnreadGrowth:
+            ++counters.indep_census_unread_growth;
+            break;
+        case detail::DenseIndependence::CertifyGap::kDegraded:
+            ++counters.indep_census_degraded;
+            break;
+        case detail::DenseIndependence::CertifyGap::kShapeMismatch:
+            ++counters.indep_census_shape_mismatch;
+            break;
+        case detail::DenseIndependence::CertifyGap::kUntestedGrowth:
+            ++counters.indep_census_untested_growth;
+            break;
+        case detail::DenseIndependence::CertifyGap::kBelowTauGrowth:
+            ++counters.indep_census_below_tau_growth;
+            break;
+        case detail::DenseIndependence::CertifyGap::kNone:
+            break;
+        }
         return;
     }
     if (dense_was_capped) {
         ++counters.eqp_nullspace_not_current; // the factor needs a rebuild: not this step's
+        ++counters.indep_census_return_under_cap;
         return;
     }
     dense.sync(qp, ws, counters);
@@ -115,19 +147,28 @@ void detail::nullspace_eqp_pass(const QpProblem &qp, const WorkingSet &ws, const
     switch (ns.outcome) {
     case detail::NullspaceEqp::Outcome::kNotCurrent:
         ++counters.eqp_nullspace_not_current;
+        ++counters.indep_census_not_current;
         return;
     case detail::NullspaceEqp::Outcome::kOrderCap:
         ++counters.eqp_nullspace_order_cap;
+        ++counters.indep_census_order_cap;
+        counters.indep_census_order_max = std::max(counters.indep_census_order_max, ns.order);
         return;
     case detail::NullspaceEqp::Outcome::kSingular:
         ++counters.eqp_nullspace_singular;
+        ++counters.indep_census_singular;
+        counters.indep_census_order_max = std::max(counters.indep_census_order_max, ns.order);
         return;
     case detail::NullspaceEqp::Outcome::kNonFinite:
         ++counters.eqp_nullspace_nonfinite;
+        ++counters.indep_census_nonfinite;
+        counters.indep_census_order_max = std::max(counters.indep_census_order_max, ns.order);
         return;
     case detail::NullspaceEqp::Outcome::kSolved:
         break;
     }
+    ++counters.indep_census_certified;
+    counters.indep_census_order_max = std::max(counters.indep_census_order_max, ns.order);
     eqp.x = ns.x;
     eqp.lambda_e = ns.lambda_e;
     eqp.lambda_w = ns.lambda_w;
@@ -788,6 +829,13 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
     // outside that window is dropped (WINDOW-CONSISTENCY RULE). With
     // tr_enabled == false this is bit-identical to ingesting in step 1.
     ingest_seed_working_set(qp_in, qp, seed, ws, x);
+    // THE CENSUS's seeded-start fact (QpCounters::indep_census_entry_seeded): the seed placed a
+    // member (a pin or a row) in the starting set. Read by nothing else.
+    bool census_seeded_start = !ws.active_ineq().empty();
+    for (Index i = 0; i < n && !census_seeded_start; ++i) {
+        const BoundState b = ws.bound_state()[static_cast<std::size_t>(i)];
+        census_seeded_start = b == BoundState::kAtLower || b == BoundState::kAtUpper;
+    }
 
     // Row magnitudes of Ai/Ae, used to scale the feasibility tolerances.
     Vec ai_row_norm1 = Vec::Zero(mi);
@@ -1357,6 +1405,29 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
             eliminated_only
                 ? eliminated_candidate(qp, ws, x, kkt, face, counters, verdict, eff_opts)
                 : eqp_candidate(qp, ws, x, kkt, face, *border_, counters, verdict, eff_opts);
+        if (dense_ind.has_value()) {
+            // THE CENSUS (design rev 6 E0): every pass with the rule engaged, one class each; the
+            // null-space pass classifies the passes it is called on.
+            ++counters.indep_census_passes;
+            const Index nf_pass = ws.num_free();
+            counters.indep_census_nf_max = std::max(counters.indep_census_nf_max, nf_pass);
+            if (dense_pass == nullptr) {
+                if (dense_fallback) {
+                    ++counters.indep_census_fallback;
+                } else {
+                    ++counters.indep_census_above_cap;
+                    counters.indep_census_nf_max_above_cap =
+                        std::max(counters.indep_census_nf_max_above_cap, nf_pass);
+                    counters.indep_census_order_max_above_cap =
+                        std::max(counters.indep_census_order_max_above_cap,
+                                 nf_pass - me - static_cast<Index>(ws.active_ineq().size()));
+                }
+            } else if (census_seeded_start && !dense_was_capped &&
+                       dense_pass->certify_gap(ws) ==
+                           detail::DenseIndependence::CertifyGap::kUnbuilt) {
+                ++counters.indep_census_entry_seeded;
+            }
+        }
         if (dense_pass != nullptr) {
             nullspace_eqp_pass(qp, ws, x, *dense_pass, dense_was_capped, eqp, counters, eff_opts);
         }
@@ -1539,6 +1610,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                     shift_adds_checked = counters.shift_adds;
                     deferred_member = detail::WsMember{};
                     farkas = QpFarkasCertificate{};
+                    ++counters.indep_census_release_discards; // this pass's EQP is not used
                     continue;
                 }
                 if (rd.outcome != detail::IndepSetReading::Outcome::kFullRank &&

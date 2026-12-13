@@ -223,6 +223,7 @@ void DenseIndependence::rebuild(const QpProblem &qp, const WorkingSet &ws, QpCou
     refactor(counters);
     built_ = true;
     unread_ = true;
+    unread_by_growth_ = false;
     measured_ = false;
     degraded_ = false;
     sigma_lo_ = m_ == 0 ? kInf : 0.0;
@@ -431,6 +432,14 @@ IndepReading DenseIndependence::test(const QpProblem &qp, bool is_ineq, Index id
     }
     ++counters.indep_tests;
     counters.indep_witnessed += r.witnessed ? 1 : 0;
+    if (r.verdict == IndepVerdict::kDependent || r.verdict == IndepVerdict::kNearDependent) {
+        // THE CENSUS (design rev 6 E0): rank versus conditioning, on the candidate's own distance.
+        if (r.rho <= kIndepCensusRankTol) {
+            ++counters.indep_census_refused_rho_at_rank_tol;
+        } else {
+            ++counters.indep_census_refused_rho_above_rank_tol;
+        }
+    }
 #ifdef HVEN_TESTING
     if (testing::QpIndepSeam::on_test) {
         testing::QpIndepSeam::on_test(at_, a, r);
@@ -554,8 +563,21 @@ void DenseIndependence::add_free_row(const QpProblem &qp, Index j, QpCounters &c
 }
 
 bool DenseIndependence::certifies(const WorkingSet &ws) const {
-    if (!built_ || unread_ || degraded_ || ws.n() != n_) {
-        return false;
+    return certify_gap(ws) == CertifyGap::kNone;
+}
+
+DenseIndependence::CertifyGap DenseIndependence::certify_gap(const WorkingSet &ws) const {
+    if (!built_) {
+        return CertifyGap::kUnbuilt;
+    }
+    if (unread_) {
+        return unread_by_growth_ ? CertifyGap::kUnreadGrowth : CertifyGap::kUnreadSinceBuild;
+    }
+    if (degraded_) {
+        return CertifyGap::kDegraded;
+    }
+    if (ws.n() != n_) {
+        return CertifyGap::kShapeMismatch;
     }
     // sync's bookkeeping on the additive fingerprint (fingerprint()): the member and free-column
     // codes, and the count term re-mixed at each intermediate set.
@@ -585,17 +607,26 @@ bool DenseIndependence::certifies(const WorkingSet &ws) const {
             ++nf;
         }
     }
+    // kNone: an approval on this intermediate set at a bracket >= tau; else kBelowTauGrowth when
+    // one exists only below tau, kUntestedGrowth when none does.
     const auto approved = [&](bool is_ineq, Index idx) {
         const std::uint64_t fp = count_term(m, nf) + sum;
-        return std::any_of(approved_.begin(), approved_.end(), [&](const Approval &a) {
-            return a.is_ineq == is_ineq && a.idx == idx && a.base == fp && a.sig_lo >= tau_;
-        });
+        bool below = false;
+        for (const Approval &a : approved_) {
+            if (a.is_ineq == is_ineq && a.idx == idx && a.base == fp) {
+                if (a.sig_lo >= tau_) {
+                    return CertifyGap::kNone;
+                }
+                below = true;
+            }
+        }
+        return below ? CertifyGap::kBelowTauGrowth : CertifyGap::kUntestedGrowth;
     };
     for (Index j = 0; j < n_; ++j) {
         if (fpos_[static_cast<std::size_t>(j)] >= 0 &&
             bs[static_cast<std::size_t>(j)] != BoundState::kFree) {
-            if (!approved(false, j)) {
-                return false;
+            if (const CertifyGap g = approved(false, j); g != CertifyGap::kNone) {
+                return g;
             }
             sum -= free_code(j);
             --nf;
@@ -606,14 +637,14 @@ bool DenseIndependence::certifies(const WorkingSet &ws) const {
             return c.kind == WsMember::Kind::kRow && c.idx == r;
         });
         if (!held) {
-            if (!approved(true, r)) {
-                return false;
+            if (const CertifyGap g = approved(true, r); g != CertifyGap::kNone) {
+                return g;
             }
             sum += row_code({WsMember::Kind::kRow, r});
             ++m;
         }
     }
-    return true;
+    return CertifyGap::kNone;
 }
 
 bool DenseIndependence::holds(const WorkingSet &ws) const {
@@ -869,6 +900,7 @@ void DenseIndependence::sync(const QpProblem &qp, const WorkingSet &ws, QpCounte
             }
         } else {
             unread_ = true;
+            unread_by_growth_ = true;
             sigma_lo_ = 0.0;
             sigma_hi_ = std::min(sigma_hi_, 1.0);
         }
@@ -1170,6 +1202,7 @@ IndepSetReading DenseIndependence::read_set(const QpProblem &qp, const WorkingSe
     IndepSetReading out;
     if (m_ == 0) {
         unread_ = false;
+        unread_by_growth_ = false;
         measured_ = true;
         degraded_ = false;
         out.sigma_min = kInf;
@@ -1194,6 +1227,7 @@ IndepSetReading DenseIndependence::read_set(const QpProblem &qp, const WorkingSe
     out.sigma_min = smin;
     if (sigma_lo_ >= tau_) {
         unread_ = false;
+        unread_by_growth_ = false;
         settle_state(counters);
         return out;
     }
@@ -1232,6 +1266,7 @@ IndepSetReading DenseIndependence::read_set(const QpProblem &qp, const WorkingSe
         out.outcome = IndepSetReading::Outcome::kDegraded;
         degraded_ = true;
         unread_ = false;
+        unread_by_growth_ = false;
         ++counters.indep_degraded_readings;
     }
     return out;
