@@ -1159,6 +1159,32 @@ TEST(JsonLinesTraceSink, EveryEnumeratorHasItsSpecSpelling) {
     qp_status(QpStatus::kNumericalError);
     qp_status(QpStatus::kInexact);
 
+    // O1's two alphabets on `sqp.major` (qp_inexact_reason, qp_inexact_disposition): every
+    // reason spelled, each beside a disposition, the spellings written out here as the schema
+    // (docs/trace-schema-v1.md) gives them.
+    const auto qp_inexact = [](QpInexactReason q, QpInexactDisposition d, const char *qs,
+                               const char *ds) {
+        IterationRecord r = default_sqp_record();
+        r.sqp->qp_status = QpStatus::kInexact; // the reason's presence identity
+        r.sqp->qp_inexact_reason = q;
+        r.sqp->qp_inexact_disposition = d;
+        std::ostringstream os;
+        JsonLinesTraceSink s(os);
+        s.on_iter(IterTraceEvent{r});
+        EXPECT_EQ(raw_field(os.str(), "qp_inexact_reason"), std::string("\"") + qs + "\"");
+        EXPECT_EQ(raw_field(os.str(), "qp_inexact_disposition"), std::string("\"") + ds + "\"");
+    };
+    qp_inexact(QpInexactReason::kRowFeasibility, QpInexactDisposition::kAccepted, "row_feasibility",
+               "accepted");
+    qp_inexact(QpInexactReason::kMultiplierSign, QpInexactDisposition::kRefusedMultiplierSign,
+               "multiplier_sign", "refused_multiplier_sign");
+    qp_inexact(QpInexactReason::kStationarity, QpInexactDisposition::kRefusedResidual,
+               "stationarity", "refused_residual");
+    qp_inexact(QpInexactReason::kComplementarity, QpInexactDisposition::kAccepted,
+               "complementarity", "accepted");
+    qp_inexact(QpInexactReason::kSecondOrderUnverified, QpInexactDisposition::kRefusedCurvature,
+               "second_order_unverified", "refused_curvature");
+
     const auto step_verdict = [](StepVerdict v) {
         IterationRecord r = default_sqp_record();
         r.sqp->verdict = v;

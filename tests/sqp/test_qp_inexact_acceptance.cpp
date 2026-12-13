@@ -8,19 +8,31 @@
 // QP tolerances; a failed sign conjunct is never accepted, whichever condition was named first
 // (R1), nor a dual-sign reading past the SQP's optimality_tol (R2'); an unverified
 // second order needs x'Hx >= 0; NaN never passes; and what the driver does with each verdict.
+// End to end (O1): an SQP solve whose rows carry raw kInexact QP answers hands each row's reason
+// and disposition to the iteration callback unchanged.
 
+#include <algorithm>
 #include <cmath>
 #include <limits>
 #include <optional>
 #include <stdexcept>
+#include <string>
 #include <utility>
+#include <vector>
 
 #include <gtest/gtest.h>
 
+#include <hven/detail/model/problem_access.h>
 #include <hven/detail/qp/walk/terminal_certificate.h>
 #include <hven/detail/qp/working_set.h>
 #include <hven/detail/sqp/qp_inexact_acceptance.h>
+#include <hven/detail/sqp/sqp_solver_impl.h>
+#include <hven/solver/solve_result.h>
 #include <hven/sqp/sqp_options.h>
+
+#include "qp/support/qp_as_nlp_model.h"
+#include "qp/support/qp_dump.h"
+#include "support/route_reference.h"
 
 namespace hven {
 namespace {
@@ -573,6 +585,69 @@ TEST(QpInexactDisposition, TheRowIdentitiesOverEveryCombination) {
     // 5 statuses with neither; kOptimal x the 4 reasons other than a sign, accepted;
     // kNumericalError x (the sign reason x its own refusal + the 4 other reasons x 3 refusals).
     EXPECT_EQ(holding, 5 + 4 + 1 + 12);
+}
+
+// O1 END TO END: the iteration callback's SqpIterationInfo carries the row's own reason and
+// disposition. The solve is STEENBRB's restoration QP 5 (tests/qp/fixtures/e2-d4; the QP
+// engine's own base-arm answer on it is kInexact, second_order_unverified) presented as an NLP
+// (test_support::QpAsNlpModel) from the dump's seed: the SQP engine's subproblems on that
+// nonconvex face end kInexact on an unverified second order, and the rule accepts some (the
+// curvature along the step is not negative) and refuses others (refused_curvature). Every event
+// must equal its row on both fields, and every row satisfies the row identities. Which majors
+// meet such an answer is path-dependent (support/route_reference.h): an accepted row is pinned on
+// the reference build, a refused one on its Release build only (the run that chose the fixture
+// saw 2 accepted rows and 1 refused; the Debug build's path refuses none).
+TEST(QpInexactDisposition, TheIterationCallbackCarriesTheRowsReasonAndDisposition) {
+    const test_support::QpDump d =
+        test_support::load_qp_dump(std::string(HVEN_QP_E2D4_FIXTURES) + "/Cs_STEENBRB_qp5.txt");
+    ASSERT_TRUE(d.has_seed) << "fixture premise: the dump carries its seed";
+    Vec x0 = d.seed.x;
+    for (Index i = 0; i < x0.size(); ++i) {
+        x0(i) = std::clamp(x0(i), d.qp.lower(i), d.qp.upper(i));
+    }
+    const test_support::QpAsNlpModel model(d.qp, x0);
+    SqpOptions opts;
+    opts.common.verbosity = Verbosity::kSilent;
+    SqpSolver driver(opts);
+    std::vector<std::optional<SqpIterationInfo>> seen;
+    driver.set_iteration_callback([&](const IterationEvent &e) {
+        seen.push_back(e.sqp);
+        return CallbackAction::kContinue;
+    });
+    const SqpResult sol = driver.solve(detail::problem_ref(model), model.start_point());
+
+    ASSERT_EQ(seen.size(), sol.history.size()) << "one event per row";
+    int accepted = 0;
+    int refused = 0;
+    for (std::size_t k = 0; k < seen.size(); ++k) {
+        SCOPED_TRACE("row " + std::to_string(k));
+        ASSERT_TRUE(seen[k].has_value());
+        ASSERT_TRUE(sol.history[k].sqp.has_value());
+        const auto &row = *sol.history[k].sqp;
+        EXPECT_EQ(seen[k]->qp_inexact_reason, row.qp_inexact_reason);
+        EXPECT_EQ(seen[k]->qp_inexact_disposition, row.qp_inexact_disposition);
+        EXPECT_TRUE(detail::qp_inexact_row_identities_hold(
+            row.qp_status.value_or(QpStatus::kOptimal), row.qp_inexact_reason,
+            row.qp_inexact_disposition));
+        if (row.qp_inexact_disposition == QpInexactDisposition::kAccepted) {
+            ++accepted;
+        } else if (row.qp_inexact_disposition.has_value()) {
+            ++refused;
+        }
+    }
+#if HVEN_TEST_ROUTE_REFERENCE
+    EXPECT_GE(accepted, 1) << "non-vacuous: an accepted kInexact row";
+    EXPECT_GE(sol.counters.diagnostics.qp_inexact_accepted_second_order_unverified, 1);
+#if HVEN_TEST_RELEASE_BUILD
+    // Release's rounding only: the Debug build's path meets no refused answer (measured).
+    EXPECT_GE(refused, 1) << "non-vacuous: a refused kInexact row";
+    EXPECT_GE(sol.counters.diagnostics.qp_inexact_refused_curvature, 1);
+#endif
+#else
+    test_support::record_off_reference_route(
+        "QpInexactDisposition.TheIterationCallbackCarriesTheRowsReasonAndDisposition",
+        "accepted_rows=" + std::to_string(accepted) + " refused_rows=" + std::to_string(refused));
+#endif
 }
 
 } // namespace

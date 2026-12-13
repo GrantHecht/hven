@@ -10,17 +10,22 @@
 // row, a bound or the cap refuses), the
 // return-to-walk budgets, the second-order re-read, rulings 4 and 5 (the exported multipliers are
 // the certificate's; no multiplier on a kFree column), one case per false-optimum mechanism, and
-// QpEngine::refine_on_face's enforcement.
+// QpEngine::refine_on_face's enforcement; the walk's own kInexact exit (QpEngine::solve) naming
+// its public reason on the oracle-harness fixtures that end there.
 
 #include <cmath>
 #include <limits>
+#include <string>
 
 #include <gtest/gtest.h>
 
 #include <hven/detail/qp/walk/terminal_certificate.h>
 #include <hven/detail/qp/walk/walk_engine.h>
 
+#include "qp/support/portable_status.h"
+#include "qp/support/qp_dump.h"
 #include "qp/support/qp_engine_ordinary_access.h"
+#include "support/route_reference.h"
 
 using namespace hven;
 using namespace hven::detail;
@@ -447,5 +452,54 @@ TEST(QpTerminalEnforce, RefineOnFaceIsEnforced) {
         EXPECT_NEAR(out.lambda_i(0), 0.5, 1e-12);
         EXPECT_EQ(out.counters.diagnostics.terminal_certificate.refusals, 0);
         EXPECT_EQ(out.counters.diagnostics.terminal_certificate.inexact, 0);
+    }
+}
+
+// O1 THROUGH QpEngine::solve (the walk's run() exit; RefineOnFaceIsEnforced covers the face
+// exit): a solve that ends kInexact names its public reason -- the certificate's failed conjunct
+// (public_inexact_reason) -- and carries no disposition, which only an SQP driver stamps. The
+// cells are the oracle-harness fixtures whose base-arm replay (hven_qp_oracle_replay, the walk as
+// dumped) ends kInexact, one per reason they reach: LEWISPOL's elastic rung (row_feasibility; the
+// oracle's optimum is 7.618682952675449, see QpWalkDegen.TheStrictRowCertificateRefuses...),
+// CRESC50's second-order correction (stationarity; nonconvex, IPOPT local optimum -15.0953) and
+// STEENBRB's restoration QP 5 (second_order_unverified; an untrusted nonconvex face). Which exit a
+// delicate solve reaches is path-dependent (support/route_reference.h): the status and reason are
+// pinned on the reference build; elsewhere the portable contract is asserted, which includes the
+// reason's identity on any kInexact answer.
+TEST(QpTerminalEnforce, TheWalksKInexactExitNamesItsReason) {
+    struct Cell {
+        const char *dir;
+        const char *file;
+        hven::QpInexactReason reason;
+        R refusal;
+    };
+    const Cell cells[] = {
+        {HVEN_QP_WALK_DEGEN_FIXTURES, "Ad_LEWISPOL_m0_rung3.txt",
+         hven::QpInexactReason::kRowFeasibility, R::kRowGray},
+        {HVEN_QP_DEGEN_FIXTURES, "Ad_CRESC50_m207_soc.txt", hven::QpInexactReason::kStationarity,
+         R::kStationarity},
+        {HVEN_QP_E2D4_FIXTURES, "Cs_STEENBRB_qp5.txt",
+         hven::QpInexactReason::kSecondOrderUnverified, R::kSecondOrderUnverified},
+    };
+    for (const Cell &c : cells) {
+        SCOPED_TRACE(c.file);
+        const hven::test_support::QpDump d =
+            hven::test_support::load_qp_dump(std::string(c.dir) + "/" + c.file);
+        // The replay's base arm: the dumped options (an external dump: the defaults) and the
+        // dump's own experimental configuration.
+        const QpSolution s =
+            hven::test_support::solve_qp_dump(d, d.external ? QpOptions{} : d.opts);
+        EXPECT_FALSE(s.inexact_disposition.has_value()) << "no SQP driver has decided it";
+#if HVEN_TEST_ROUTE_REFERENCE
+        ASSERT_EQ(s.status, QpStatus::kInexact) << hven::test_support::qp_status_route_string(s);
+        EXPECT_EQ(s.certificate.reason, c.refusal);
+        ASSERT_TRUE(s.inexact_reason.has_value()) << "the run() exit left the reason unstamped";
+        EXPECT_EQ(*s.inexact_reason, c.reason);
+#else
+        (void)c.reason;
+        (void)c.refusal;
+        (void)hven::test_support::expect_portable_feasible_status(
+            s, std::string("QpTerminalEnforce.TheWalksKInexactExitNamesItsReason.") + c.file);
+#endif
     }
 }

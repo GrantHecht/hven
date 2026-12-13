@@ -99,6 +99,11 @@ The decision is a `QpInexactDisposition`:
   answer the row reports was `kInexact`, and they describe the same answer as the row's
   `qp_status`, which is the effective status: `accepted` goes with `kOptimal`, every refusal with
   `kNumericalError`, and a `multiplier_sign` reason always goes with `refused_multiplier_sign`.
+  On the interior-point QP's fallback route (the interior-point kernel's main subproblem failed
+  and the elastic ladder answered it), the row's `qp_status` is the interior-point kernel's own
+  status, which is never `kInexact`, so both fields are absent there. An inexact answer of one
+  of the ladder's rungs is still decided by the rule above and counted in the diagnostics
+  counters below.
 - **The ledger.** `SolveRecord::inexact_reason`, on each QP-engine solve record: present exactly
   when the record's `status` is `kInexact`. The ledger records the QP engine's own status, before
   any SQP decision.
