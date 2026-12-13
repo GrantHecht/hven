@@ -351,6 +351,14 @@
   compile error; the integers 2 and 3 are refused by `validate()`. Stable-tier enumerators carry no
   experimental tombstone: docs/migration-0.2.md's "Retired option values" table is the record.
 
+- **`IpmSolvePhaseMode::kOptimizeWithoutObjective` removed** (options dump
+  `advanced.solve_phase_mode`; v0.2.0 truth pass, selectable-strategies audit retire: zero
+  references). The engine's internal `AlgorithmMode::kOptNo`, which only it selected, is removed
+  with its KKT-assembly arm and its three disjuncts (the feasibility-stall test, the line search's
+  objective scale, the warm seed's phase choice). `kOptimize` and `kSolveEquations` (the default)
+  are unchanged; `kSolveEquations` is renumbered 2 -> 1 (compare enumerators or names, never the
+  integers). Naming it is a compile error. Record: docs/migration-0.2.md's "Retired option values".
+
 ## Unreleased
 
 - **Repository: the measurement evidence left the tree** (`docs/notes/data/`: 176 directories,

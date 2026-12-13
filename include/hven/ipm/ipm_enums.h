@@ -74,8 +74,6 @@ enum class IpmSolveParallelism {
 enum class IpmSolvePhaseMode {
     /// The optimality iteration, objective included.
     kOptimize,
-    /// The optimality iteration with the objective dropped (scaled by 0).
-    kOptimizeWithoutObjective,
     /// The feasibility system ("solve the equations"). The default.
     kSolveEquations,
 };

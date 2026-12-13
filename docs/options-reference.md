@@ -85,7 +85,7 @@ The research tier (`advanced.`): these fields may change in any milestone, witho
 | `advanced.max_restoration_entries` | `Index` | `2` | >= 0 | Restoration entries allowed per phase. 0 refuses restoration.<br><br>Restoration entries allowed per PHASE (each `IpmOptions::phases` entry counts afresh; the SQP's `max_restoration_entries` counts per solve). Default 2. Must be >= 0; 0 refuses restoration. |
 | `advanced.max_line_search_backtracks` | `Index` | `2` | >= 0 | Classic backtracking trials per rejected step. Default 2. Must be >= 0. |
 | `advanced.backtrack_divisor` | `double` | `2` | finite, > 1 | The divisor applied to the step on each backtrack. Default 2. Must be finite and > 1. |
-| `advanced.solve_phase_mode` | `IpmSolvePhaseMode` | `kSolveEquations` | one of kOptimize, kOptimizeWithoutObjective, kSolveEquations | What a kSolve phase iterates on.<br><br>What an `IpmPhase::kSolve` phase iterates on. Default `kSolveEquations`. |
+| `advanced.solve_phase_mode` | `IpmSolvePhaseMode` | `kSolveEquations` | one of kOptimize, kSolveEquations | What a kSolve phase iterates on.<br><br>What an `IpmPhase::kSolve` phase iterates on. Default `kSolveEquations`. |
 | `advanced.optimize_barrier_mode` | `IpmBarrierMode` | `kLoqo` | one of kProbe, kLoqo | Barrier update in the optimality phase. Default `kLoqo`. |
 | `advanced.solve_barrier_mode` | `IpmBarrierMode` | `kLoqo` | one of kProbe, kLoqo | Barrier update in the feasibility phase. Default `kLoqo`. |
 | `advanced.optimize_line_search_mode` | `IpmLineSearchMode` | `kAugmentedLagrangian` | one of kAugmentedLagrangian, kLagrangian, kL1, kNone | Merit function in the optimality phase. Default `kAugmentedLagrangian`. |
@@ -255,7 +255,7 @@ None.
 | `IpmBarrierGovernorMode` | kClassicAdaptive, kMonitored |
 | `IpmRestorationMode` | kOff, kProximalSwitch, kL1Nested |
 | `IpmInertiaMode` | kClassic, kProximalRegularization |
-| `IpmSolvePhaseMode` | kOptimize, kOptimizeWithoutObjective, kSolveEquations |
+| `IpmSolvePhaseMode` | kOptimize, kSolveEquations |
 | `IpmBarrierMode` | kProbe, kLoqo |
 | `IpmLineSearchMode` | kAugmentedLagrangian, kLagrangian, kL1, kNone |
 | `IpmStepLengthRule` | kEqualityMultipliersPrimal, kAllMinimum |

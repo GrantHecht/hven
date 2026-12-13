@@ -73,8 +73,6 @@ const char *EnumTraits<hven::IpmSolvePhaseMode>::name(hven::IpmSolvePhaseMode v)
     switch (v) {
     case E::kOptimize:
         return "kOptimize";
-    case E::kOptimizeWithoutObjective:
-        return "kOptimizeWithoutObjective";
     case E::kSolveEquations:
         return "kSolveEquations";
     }

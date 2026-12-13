@@ -1363,7 +1363,7 @@ void hven::detail::IpmSolverImpl::eval_nlp(AlgorithmMode algmode, double obj_sca
     // (restoration_ is null unless a restoration mode is selected). While
     // restoration is active the true objective is uniformly replaced by a
     // solver-internal restoration objective: route through the objective-free
-    // KKT (constraints + their Hessians, exactly the OPTNO/SOE shape), then
+    // KKT (constraints + their Hessians, the objective-free shape), then
     // inject the restoration objective value, its gradient into the (now-zero)
     // objective-gradient block, and its diagonal Hessian via the solver
     // primal-diagonal slot the SOE/INIT modes already use. The auxiliary/barrier
@@ -1444,8 +1444,8 @@ void hven::detail::IpmSolverImpl::eval_nlp(AlgorithmMode algmode, double obj_sca
     // dimension does not grow. The inertia ladder's own perturb_kkt_p_diags
     // accumulates on top of it afterwards, unchanged.
     //
-    // The OPT/OPTNO arms guard on bounds_ rather than routing through the shared
-    // helper: their base is 0.0, which is what the slots already hold, so without
+    // The OPT arm guards on bounds_ rather than routing through the shared
+    // helper: its base is 0.0, which is what the slots already hold, so without
     // bounds they must issue no diagonal write at all.
     //
     // AlgorithmMode::kInit is deliberately absent. It is not an iteration -- it
@@ -1459,13 +1459,6 @@ void hven::detail::IpmSolverImpl::eval_nlp(AlgorithmMode algmode, double obj_sca
         if (this->bounds_)
             this->install_primal_diags_with_sigma(XSL.head(primal_vars_), 0.0);
         eval_kkt(obj_scale, XSL, val, GX, AGXS_FX, KKTmat);
-        if (this->bounds_)
-            this->nlp_->set_primal_diags(0.0);
-        break;
-    case AlgorithmMode::kOptNo:
-        if (this->bounds_)
-            this->install_primal_diags_with_sigma(XSL.head(primal_vars_), 0.0);
-        eval_kkt_no(obj_scale, XSL, val, GX, AGXS_FX, KKTmat);
         if (this->bounds_)
             this->nlp_->set_primal_diags(0.0);
         break;
@@ -2720,7 +2713,7 @@ void hven::detail::IpmSolverImpl::fire_iteration_event(const std::vector<IpmIter
 
     // THE OBJECTIVE, UNDER THE RESULT'S OWN PROVENANCE RULE (M6 W5 T8.6 fix1,
     // astra item 1). `iter.prim_obj_` is NOT the caller's objective at this
-    // point on two phases: SOE and OPTNO never evaluate the declared objective,
+    // point on the SOE phase, which never evaluates the declared objective,
     // so the field still carries IpmIterate's initialised zero -- and a zero
     // objective would read as a measured one -- and while restoration is active
     // it carries the restoration subproblem's own objective (phi_prox), which
@@ -3996,14 +3989,14 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
         //      burn-the-budget behaviour, which is the right default — this
         //      exit exists to stop a stage that recovery could not save, and
         //      recovery was never allowed to try.
-        if ((algmode == AlgorithmMode::kSoe || algmode == AlgorithmMode::kOptNo) &&
-            this->restoration_ && !this->restoration_->is_active()) {
+        if (algmode == AlgorithmMode::kSoe && this->restoration_ &&
+            !this->restoration_->is_active()) {
             const double theta_fs = this->constraint_violation_l1(v_rhs);
             if (feas_stall.observe(theta_fs)) {
                 if (this->restoration_->entry_permitted(theta_fs, ctx)) {
                     // Entry measures are (theta, 0, 0) here: prim_obj and barr_obj are
-                    // still their pre-factorization 0.0 initializers (eval_soe/eval_kkt_no
-                    // never write the objective, and the barrier objective is computed
+                    // still their pre-factorization 0.0 initializers (eval_soe never
+                    // writes the objective, and the barrier objective is computed
                     // further down), matching the other pre-factorization restoration
                     // seams above and unlike the post-line-search seams, which pass a
                     // live barrier objective.
@@ -4543,7 +4536,7 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
         // Line search. lsobjscale is hoisted out of the GoodStep block below so
         // the recovery-chain hook can forward the identical merit objective
         // scale (obj_scale * lsobjscale) to its acceptance re-test; its value is
-        // a pure select on algmode (0.0 for SOE/OPTNO, else 1.0), so hoisting the
+        // a pure select on algmode (0.0 for SOE, else 1.0), so hoisting the
         // declaration does not change the value passed to compute_step.
         //
         // While feasibility restoration is active the user objective must
@@ -4552,7 +4545,7 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
         // added disjunct is provably false on the default path (restoration_ is
         // null → short-circuit), so the selected value — and every FP operation
         // downstream — is byte-identical when restoration is off.
-        double lsobjscale = (algmode == AlgorithmMode::kSoe || algmode == AlgorithmMode::kOptNo ||
+        double lsobjscale = (algmode == AlgorithmMode::kSoe ||
                              (this->restoration_ && this->restoration_->is_active()))
                                 ? 0.0
                                 : 1.0;
@@ -6220,8 +6213,6 @@ hven::detail::AlgorithmMode to_algorithm_mode(hven::IpmSolvePhaseMode m) {
     switch (m) {
     case hven::IpmSolvePhaseMode::kOptimize:
         return hven::detail::AlgorithmMode::kOpt;
-    case hven::IpmSolvePhaseMode::kOptimizeWithoutObjective:
-        return hven::detail::AlgorithmMode::kOptNo;
     case hven::IpmSolvePhaseMode::kSolveEquations:
         return hven::detail::AlgorithmMode::kSoe;
     }
@@ -6351,7 +6342,7 @@ hven::IpmResult hven::detail::IpmSolverImpl::run_phase_sequence(NonLinearProgram
     Eigen::VectorXd seed_eq_mults;
     Eigen::VectorXd seed_iq_mults;
     bool have_seed = false;
-    // The phase (if any) the seed applies to: the first OPT/OPTNO-mode phase
+    // The phase (if any) the seed applies to: the first OPT-mode phase
     // in the requested sequence, whichever position that is. A solve-only
     // sequence (bare solve()) has no such phase, so the seed is simply never
     // applied -- SOE ignores the multiplier block it would have seeded, so
@@ -6421,7 +6412,7 @@ hven::IpmResult hven::detail::IpmSolverImpl::run_phase_sequence(NonLinearProgram
     if (have_seed) {
         int idx = 0;
         for (const auto &step : steps) {
-            if (step.alg_mode_ == AlgorithmMode::kOpt || step.alg_mode_ == AlgorithmMode::kOptNo) {
+            if (step.alg_mode_ == AlgorithmMode::kOpt) {
                 first_opt_phase_idx = idx;
                 break;
             }
@@ -6889,7 +6880,7 @@ hven::IpmResult hven::detail::IpmSolverImpl::run_phase_sequence(NonLinearProgram
         this->trace_phase_ = current_phase_idx;
 
         // Single application site: whichever XSL is current when the loop
-        // reaches the first OPT/OPTNO-mode phase -- the entry init_impl's
+        // reaches the first OPT-mode phase -- the entry init_impl's
         // XSL if that phase is first, an inter-phase re-init's XSL otherwise
         // -- gets the seed installed here, before anything else about this
         // phase (including the conditional-skip check right below) runs.
@@ -7490,8 +7481,8 @@ void hven::detail::IpmSolverImpl::finish_declared_result(Index analyses_before) 
     //       * clause (b), a right-hand side that belongs to the iterate
     //         BEFORE a restoration return re-anchored the multipliers, on
     //         a call the loop then exhausted -> all four NaN;
-    //       * clause (a), a right-hand side from a feasibility phase (SOE
-    //         / OPTNO) or from an evaluation the restoration seam was
+    //       * clause (a), a right-hand side from a feasibility phase (SOE)
+    //         or from an evaluation the restoration seam was
     //         substituting into -> STATIONARITY ALONE is NaN. The other
     //         three read ce, ci, x, the box, lambda_i and z, every one of
     //         which such a phase does evaluate, so they are measured and

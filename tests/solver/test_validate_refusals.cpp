@@ -221,6 +221,13 @@ TEST(ValidateRefusals, IpmEveryRefusablePath) {
              o.advanced.solve_phase_mode = static_cast<hven::IpmSolvePhaseMode>(77);
          },
          "advanced.solve_phase_mode"},
+        // kOptimizeWithoutObjective (1) was removed in 0.2.0 and kSolveEquations renumbered 2 -> 1:
+        // the old kSolveEquations integer is now out of range and refused.
+        {"solve_phase_mode integer past the renumbered last value",
+         [](IpmOptions &o) {
+             o.advanced.solve_phase_mode = static_cast<hven::IpmSolvePhaseMode>(2);
+         },
+         "advanced.solve_phase_mode"},
         {"optimize_barrier_mode range",
          [](IpmOptions &o) {
              o.advanced.optimize_barrier_mode = static_cast<hven::IpmBarrierMode>(77);

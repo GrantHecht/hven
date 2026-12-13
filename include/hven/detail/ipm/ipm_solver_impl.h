@@ -70,9 +70,9 @@ class Ledger;
 namespace hven::detail {
 
 /// The interior-point engine's internal iteration mode. A phase runs one of the
-/// first three (`IpmSolvePhaseMode` names them for a kSolve phase); kInit is the
+/// first two (`IpmSolvePhaseMode` names them for a kSolve phase); kInit is the
 /// multiplier initializer's one-shot evaluation, never a phase's mode.
-enum class AlgorithmMode { kOpt, kOptNo, kSoe, kInit };
+enum class AlgorithmMode { kOpt, kSoe, kInit };
 
 // The interior-point polish hand-off (hven/warmstart/ipm_polish_extension.h),
 // forward-declared rather than included: it appears here only as a `const &`
@@ -1200,8 +1200,8 @@ class IpmSolverImpl {
     // vector's own size or off the restoration flag the exit happens to carry
     // -- which is exactly what the T8.4 guard tried to do:
     //
-    //   (a) OBJECTIVE-BEARING. The feasibility phases evaluate through
-    //       eval_soe/eval_kkt_no at objective scale 0.0 and the SOE arm then
+    //   (a) OBJECTIVE-BEARING. The feasibility phase evaluates through
+    //       eval_soe at objective scale 0.0 and the SOE arm then
     //       ZEROES both primal blocks (see eval_nlp), and while restoration is
     //       active the eval seam substitutes phi_prox / phi_l1 for the declared
     //       objective. A right-hand side from either carries no declared
@@ -2108,7 +2108,7 @@ class IpmSolverImpl {
     /// THE PROVENANCE RULE IS THE RESULT'S (T8.4 fix1): an event taken while
     /// feasibility restoration is active reports all four diagnostics NaN with
     /// the two constraint blocks EMPTY, and an event from a feasibility phase
-    /// (SOE / OPTNO) reports `stationarity` NaN alone -- exactly what the
+    /// (SOE) reports `stationarity` NaN alone -- exactly what the
     /// result would report at that point.
     ///
     /// The four vector views the callback sees alias LOCALS of this function,
