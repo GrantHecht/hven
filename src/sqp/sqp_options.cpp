@@ -269,7 +269,6 @@ void validate(const SqpOptions &opts) {
                   "advanced.elastic_rung_engine");
     enum_in_range(opts.advanced.ssn_sigma_rule, SsnSigmaRule::kResidualArmed,
                   "advanced.ssn_sigma_rule");
-    enum_in_range(opts.advanced.ssn_hint_rule, SsnHintRule::kWatchdog, "advanced.ssn_hint_rule");
     enum_in_range(opts.advanced.ssn_infeasibility_rule, SsnInfeasibilityRule::kFarkasGated,
                   "advanced.ssn_infeasibility_rule");
     // kIpqp is a reachable mode (sqp_solver.cpp's THE QP KERNEL DISPATCH), so

@@ -12296,12 +12296,11 @@ SsnOptions SqpSolverImpl::ssn_options(double prox_sigma_init) const {
     SsnOptions sopts;
     sopts.fb_tol = ssn_fb_tol_for(opts_.common.optimality_tol, opts_.common.feasibility_tol);
     sopts.prox_sigma_init = prox_sigma_init;
-    // The four research levers, each carried from its own SqpOptions
+    // The three research levers, each carried from its own SqpOptions
     // field and each at the value that reproduces the shipped kernel bit
     // for bit when the field is at its default.
     sopts.defer_certification = opts_.advanced.ssn_certify_from_face;
     sopts.sigma_rule = opts_.advanced.ssn_sigma_rule;
-    sopts.hint_rule = opts_.advanced.ssn_hint_rule;
     sopts.infeasibility_rule = opts_.advanced.ssn_infeasibility_rule;
     sopts.farkas_residual_tol = opts_.advanced.ssn_farkas_residual_tol;
     sopts.uncertain_tol = opts_.advanced.ssn_uncertain_tol;

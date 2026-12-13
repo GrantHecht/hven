@@ -177,7 +177,6 @@ using hven::corpus::run_interior_single_row;
 using EngineLevers = hven::corpus::detail::EngineConfig;
 // Task 6b Phase B's three iteration-shape rules (sqp_solver_types.h), named here for
 // the same reason every other type above is: this file spells one namespace.
-using hven::SsnHintRule;
 using hven::SsnInfeasibilityRule;
 using hven::SsnSigmaRule;
 
@@ -293,9 +292,9 @@ constexpr const char *kUsage =
     "                    instead of paying a dedicated verification factorization.\n"
     "  --ssn-sigma-rule R        MEASUREMENT ARM (R1). ladder (default) |\n"
     "                    residual-armed. (residual-always was removed in 0.2.0.)\n"
-    "  --ssn-hint-rule R         MEASUREMENT ARM (R2). exempt (default) | watchdog.\n"
     "  --ssn-infeasibility-rule R  MEASUREMENT ARM (R4). symptoms (default) | farkas.\n"
-    "                    Every one of the four is a REAL option surface shipping at\n"
+    "                    (--ssn-hint-rule, the R2 arm, was removed in 0.2.0.)\n"
+    "                    Every one of the three is a REAL option surface shipping at\n"
     "                    the shipped iteration's own value, and every non-default is\n"
     "                    stamped into the CSV's provenance header.\n"
     "  --cells SPEC      'all' (every corpus_cells.h census cell, 57 of them --\n"
@@ -535,12 +534,11 @@ struct Args {
     bool ssn_prox_carry = false;
     // AP-2 B2 hidden measurement lever: the corpus route (corpus_cells.h, NlpRoute).
     std::optional<std::string> internal_route;
-    // TASK 6b PHASE B MEASUREMENT ARMS (R5/R1/R2/R4). Same discipline as
+    // TASK 6b PHASE B MEASUREMENT ARMS (R5/R1/R4; R2 removed in 0.2.0). Same discipline as
     // ssn_prox_carry above: real option surfaces, shipped defaults, and any
     // non-default stamped into the artifact's own provenance header.
     bool ssn_certify_from_face = false;
     SsnSigmaRule ssn_sigma_rule = SsnSigmaRule::kLadder;
-    SsnHintRule ssn_hint_rule = SsnHintRule::kIterationZeroFree;
     SsnInfeasibilityRule ssn_infeasibility_rule = SsnInfeasibilityRule::kSymptoms;
     // Hidden TEST-ONLY lever. Makes the CHILD throw immediately after it
     // signals setup-complete, so tests/bench/test_corpus_cells.cpp can drive the
@@ -718,14 +716,11 @@ Args parse_args(int argc, char **argv) {
                     fmt::format("--ssn-sigma-rule: '{}' is not one of ladder|residual-armed", v));
             }
         } else if (arg == "--ssn-hint-rule") {
-            const std::string v = next_value(arg);
-            if (v == "exempt") {
-                a.ssn_hint_rule = SsnHintRule::kIterationZeroFree;
-            } else if (v == "watchdog") {
-                a.ssn_hint_rule = SsnHintRule::kWatchdog;
-            } else {
-                throw_usage(fmt::format("--ssn-hint-rule: '{}' is not one of exempt|watchdog", v));
-            }
+            // Refused BY NAME whatever its value: the selector had one value left after
+            // kWatchdog's removal, so the hinted first step always takes the old `exempt` rule.
+            throw_usage("--ssn-hint-rule was removed in 0.2.0 (SsnHintRule and its watchdog arm "
+                        "were retired; the hinted first SSN step always takes the iteration-0 "
+                        "exemption, the old `exempt`): drop the flag");
         } else if (arg == "--ssn-infeasibility-rule") {
             const std::string v = next_value(arg);
             if (v == "symptoms") {
@@ -906,9 +901,6 @@ void write_ssn_lever_lines(std::ostream &os, const EngineLevers &levers) {
     if (levers.ssn_sigma_rule != SsnSigmaRule::kLadder) {
         os << "# lever: ssn_sigma_rule=residual-armed (MEASUREMENT ARM R1 -- shipped default "
               "ladder)\n";
-    }
-    if (levers.ssn_hint_rule != SsnHintRule::kIterationZeroFree) {
-        os << "# lever: ssn_hint_rule=watchdog (MEASUREMENT ARM R2 -- shipped default exempt)\n";
     }
     if (levers.ssn_infeasibility_rule != SsnInfeasibilityRule::kSymptoms) {
         os << "# lever: ssn_infeasibility_rule=farkas (MEASUREMENT ARM R4 -- shipped default "
@@ -1724,10 +1716,6 @@ CorpusOutcome run_cell_with_deadline(const char *self_path, const CorpusCell &ce
             argv_own.emplace_back("--ssn-sigma-rule");
             argv_own.emplace_back("residual-armed");
         }
-        if (levers.ssn_hint_rule != SsnHintRule::kIterationZeroFree) {
-            argv_own.emplace_back("--ssn-hint-rule");
-            argv_own.emplace_back("watchdog");
-        }
         if (levers.ssn_infeasibility_rule != SsnInfeasibilityRule::kSymptoms) {
             argv_own.emplace_back("--ssn-infeasibility-rule");
             argv_own.emplace_back("farkas");
@@ -2169,7 +2157,6 @@ HsRow run_hs_cell(int number, QpMode mode, const EngineLevers &levers, int repea
         opts.advanced.ssn_proximal_carry = levers.ssn_prox_carry;
         opts.advanced.ssn_certify_from_face = levers.ssn_certify_from_face;
         opts.advanced.ssn_sigma_rule = levers.ssn_sigma_rule;
-        opts.advanced.ssn_hint_rule = levers.ssn_hint_rule;
         opts.advanced.ssn_infeasibility_rule = levers.ssn_infeasibility_rule;
         return opts;
     };
@@ -2705,7 +2692,6 @@ int main(int argc, char **argv) {
                 }
                 if (args.ssn_prox_carry || args.ssn_certify_from_face ||
                     args.ssn_sigma_rule != SsnSigmaRule::kLadder ||
-                    args.ssn_hint_rule != SsnHintRule::kIterationZeroFree ||
                     args.ssn_infeasibility_rule != SsnInfeasibilityRule::kSymptoms ||
                     args.score_model_surface || args.internal_force_setup_budget_s ||
                     args.internal_force_solve_budget_s || args.internal_force_child_throw ||
@@ -2729,7 +2715,6 @@ int main(int argc, char **argv) {
             levers.ssn_prox_carry = args.ssn_prox_carry;
             levers.ssn_certify_from_face = args.ssn_certify_from_face;
             levers.ssn_sigma_rule = args.ssn_sigma_rule;
-            levers.ssn_hint_rule = args.ssn_hint_rule;
             levers.ssn_infeasibility_rule = args.ssn_infeasibility_rule;
             levers.score_model_surface = args.score_model_surface;
             // M6 W6 T6. THE ATTACHED OBSERVERS ARE BUILT HERE, in the process
@@ -2840,7 +2825,6 @@ int main(int argc, char **argv) {
             hs_levers.ssn_prox_carry = args.ssn_prox_carry;
             hs_levers.ssn_certify_from_face = args.ssn_certify_from_face;
             hs_levers.ssn_sigma_rule = args.ssn_sigma_rule;
-            hs_levers.ssn_hint_rule = args.ssn_hint_rule;
             hs_levers.ssn_infeasibility_rule = args.ssn_infeasibility_rule;
             write_hs_provenance(out, argc, argv, *args.engine, hs_levers, args.repeat,
                                 args.hs_warmup, args.hs_trace_sink);
@@ -2945,7 +2929,6 @@ int main(int argc, char **argv) {
             }
             if (args.ssn_prox_carry || args.ssn_certify_from_face ||
                 args.ssn_sigma_rule != SsnSigmaRule::kLadder ||
-                args.ssn_hint_rule != SsnHintRule::kIterationZeroFree ||
                 args.ssn_infeasibility_rule != SsnInfeasibilityRule::kSymptoms) {
                 throw_usage("--engine interior takes none of the SSN measurement levers: they set "
                             "SqpOptions fields, and this arm runs no SqpSolver");
@@ -3227,7 +3210,6 @@ int main(int argc, char **argv) {
                 merge_levers.ssn_prox_carry = args.ssn_prox_carry;
                 merge_levers.ssn_certify_from_face = args.ssn_certify_from_face;
                 merge_levers.ssn_sigma_rule = args.ssn_sigma_rule;
-                merge_levers.ssn_hint_rule = args.ssn_hint_rule;
                 merge_levers.ssn_infeasibility_rule = args.ssn_infeasibility_rule;
                 // FALSE/FALSE, and not `args.*`: a merge SOLVES NOTHING. The
                 // rows come from files captured under whatever arms produced
@@ -3271,7 +3253,6 @@ int main(int argc, char **argv) {
         levers.ssn_prox_carry = args.ssn_prox_carry;
         levers.ssn_certify_from_face = args.ssn_certify_from_face;
         levers.ssn_sigma_rule = args.ssn_sigma_rule;
-        levers.ssn_hint_rule = args.ssn_hint_rule;
         levers.ssn_infeasibility_rule = args.ssn_infeasibility_rule;
         levers.score_model_surface = args.score_model_surface;
 

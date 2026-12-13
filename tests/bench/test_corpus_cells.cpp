@@ -1782,6 +1782,27 @@ TEST(CorpusRunnerProcess, TheRemovedResidualAlwaysSigmaRuleIsRefusedByName) {
     EXPECT_NE(text.find("use residual-armed"), std::string::npos) << text;
 }
 
+// The R2 arm's flag is refused BY NAME whatever its value (v0.2.0 truth pass): SsnHintRule was
+// removed with its kWatchdog value, so neither `watchdog` nor the old default `exempt` selects
+// anything any more.
+TEST(CorpusRunnerProcess, TheRemovedSsnHintRuleFlagIsRefusedByNameWhateverItsValue) {
+    for (const char *value : {"watchdog", "exempt"}) {
+        SCOPED_TRACE(value);
+        const std::string out = runner_test::temp_path("corpus_removed_hint.txt");
+        EXPECT_NE(
+            runner_test::run_binary(fmt::format("--engine walk --cells f7_n1000_bound_neutral "
+                                                "--ssn-hint-rule {}",
+                                                value),
+                                    out),
+            0);
+        std::string text;
+        for (const std::string &line : runner_test::read_lines(out)) {
+            text += line + "\n";
+        }
+        EXPECT_NE(text.find("--ssn-hint-rule was removed in 0.2.0"), std::string::npos) << text;
+    }
+}
+
 // The census hook's own arm of the same refusal: a committed CSV row carries
 // no (x, lambda, z), so --score-model-surface has nothing to score there --
 // --from-csv must refuse it exactly as it refuses --engine/--cells above,

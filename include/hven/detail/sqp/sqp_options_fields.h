@@ -225,16 +225,11 @@
     X(ssn_sigma_rule, r_any(),                                                                     \
       "The SSN regularization (sigma) rule.\n"                                                     \
       "\n"                                                                                         \
-      "The three SSN rule levers. Forwarded verbatim onto the SsnOptions every\n"                  \
+      "The two SSN rule levers. Forwarded verbatim onto the SsnOptions every\n"                    \
       "subproblem is solved with (sqp_solver.h's `ssn_options`), where each\n"                     \
-      "one's mechanism is derived. All three are inert at\n"                                       \
+      "one's mechanism is derived. Both are inert at\n"                                            \
       "`qp_mode == QpMode::kWalk`, and each defaults to the shipped\n"                             \
       "iteration's own setting.")                                                                  \
-    X(ssn_hint_rule, r_any(),                                                                      \
-      "How the hinted first SSN step is protected.\n"                                              \
-      "\n"                                                                                         \
-      "How the hinted first SSN step is protected; see SsnHintRule. Same\n"                        \
-      "forwarding and same kWalk inertness as ssn_sigma_rule above.")                              \
     X(ssn_infeasibility_rule, r_any(),                                                             \
       "What turns an SSN infeasibility suspicion into an exit.\n"                                  \
       "\n"                                                                                         \

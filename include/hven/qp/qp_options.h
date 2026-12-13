@@ -57,18 +57,6 @@ enum class SsnSigmaRule {
     kResidualArmed = 1,
 };
 
-/// @brief What protects the hinted first step.
-///
-/// - kIterationZeroFree: the shipped rule -- iteration 0 is exempt from the
-///   Armijo test when a hint governed it, with no safety net.
-/// - kWatchdog: up to q relaxed steps, and if sufficient decrease has not
-///   materialized by then, a return to the best stored point followed by a
-///   monotone step. Reproduces the exemption exactly when the hinted step works.
-enum class SsnHintRule {
-    kIterationZeroFree = 0,
-    kWatchdog = 1,
-};
-
 /// @brief What turns an infeasibility suspicion into an exit.
 ///
 /// - kSymptoms: the shipped conjuncts -- a stalled residual window plus

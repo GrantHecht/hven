@@ -24,7 +24,6 @@ HVEN_DECLARE_OPTION_ENUM(hven::QpMode, "QpMode")
 HVEN_DECLARE_OPTION_ENUM(hven::QpDumpPolicy, "QpDumpPolicy")
 HVEN_DECLARE_OPTION_ENUM(hven::QpWorkingSetAlgebra, "QpWorkingSetAlgebra")
 HVEN_DECLARE_OPTION_ENUM(hven::SsnSigmaRule, "SsnSigmaRule")
-HVEN_DECLARE_OPTION_ENUM(hven::SsnHintRule, "SsnHintRule")
 HVEN_DECLARE_OPTION_ENUM(hven::SsnInfeasibilityRule, "SsnInfeasibilityRule")
 HVEN_DECLARE_OPTION_ENUM(hven::IpqpBarrierInitialRule, "IpqpBarrierInitialRule")
 

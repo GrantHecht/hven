@@ -293,18 +293,12 @@ struct SqpAdvancedOptions {
 
     /// The SSN regularization (sigma) rule.
     ///
-    /// The three SSN rule levers. Forwarded verbatim onto the SsnOptions every
+    /// The two SSN rule levers. Forwarded verbatim onto the SsnOptions every
     /// subproblem is solved with (sqp_solver.h's `ssn_options`), where each
-    /// one's mechanism is derived. All three are inert at
+    /// one's mechanism is derived. Both are inert at
     /// `qp_mode == QpMode::kWalk`, and each defaults to the shipped
     /// iteration's own setting.
     SsnSigmaRule ssn_sigma_rule = SsnSigmaRule::kLadder;
-
-    /// How the hinted first SSN step is protected.
-    ///
-    /// How the hinted first SSN step is protected; see SsnHintRule. Same
-    /// forwarding and same kWalk inertness as ssn_sigma_rule above.
-    SsnHintRule ssn_hint_rule = SsnHintRule::kIterationZeroFree;
 
     /// What turns an SSN infeasibility suspicion into an exit.
     ///

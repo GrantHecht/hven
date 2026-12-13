@@ -76,7 +76,6 @@ advanced.qp_dump_policy = kOff
 advanced.ssn_proximal_carry = false
 advanced.ssn_certify_from_face = false
 advanced.ssn_sigma_rule = kLadder
-advanced.ssn_hint_rule = kIterationZeroFree
 advanced.ssn_infeasibility_rule = kSymptoms
 advanced.max_consecutive_qp_failures = 3
 advanced.qp_iteration_limit_retry = false

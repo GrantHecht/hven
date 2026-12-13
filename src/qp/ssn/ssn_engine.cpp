@@ -194,17 +194,6 @@ void SsnEngine::solve(const QpProblem &qp, const SsnStart &start, const SsnOptio
     const bool lm_sigma_rule = guarded && sopts.sigma_rule != SsnSigmaRule::kLadder;
     double f_scale = 1.0;
 
-    // ---- The watchdog's own state ---------------------------------------
-    //
-    // All of it is untouched under the shipped kIterationZeroFree rule, and
-    // the four vectors are not even sized there.
-    const bool watchdog_rule = guarded && sopts.hint_rule == SsnHintRule::kWatchdog;
-    bool wd_active = false;
-    Index wd_used = 0;
-    double wd_ref_merit = 0.0;
-    double wd_best_merit = std::numeric_limits<double>::infinity();
-    Vec wd_best_x, wd_best_le, wd_best_li, wd_best_lb;
-
     // ---- The Farkas gate's own snapshots ---------------------------------
     //
     // The DUAL VECTORS at the two reference points the two symptom routes
@@ -452,62 +441,6 @@ void SsnEngine::solve(const QpProblem &qp, const SsnStart &start, const SsnOptio
         // --- generalized Jacobian element, per FB row ---------------
         const bool use_hint = (it == 0) && !start.activity_hint.empty();
 
-        // --- THE WATCHDOG'S JUDGEMENT -------------------------------------
-        //
-        // Structurally skipped under the shipped kIterationZeroFree rule.
-        //
-        // IT RUNS BEFORE THE FACTORIZATION, deliberately: the merit at the
-        // current iterate is all the watchdog needs, so a return-to-best
-        // costs NO factorization -- it re-enters the loop at the stored
-        // point and lets the ordinary machinery build the step there. A
-        // watchdog that judged after the solve would pay for a direction it
-        // then threw away, which is not the published rule's cost either.
-        //
-        // Three outcomes, in the order the rule states them:
-        //   * the relaxed window has PAID OFF (Armijo decrease against the
-        //     watchdog's own reference) -- close the window, everything
-        //     from here is monotone;
-        //   * the window has budget left -- take another relaxed step;
-        //   * the window is exhausted without decrease -- RETURN TO THE
-        //     BEST STORED POINT and close the window, so the next pass is
-        //     an ordinary monotone Armijo step from the best point seen.
-        bool wd_relaxed = false;
-        if (watchdog_rule && !verifying) {
-            if (!wd_active && it == 0 && use_hint) {
-                wd_active = true;
-                wd_used = 0;
-                wd_ref_merit = nrm.merit;
-                wd_best_merit = nrm.merit;
-                wd_best_x = out->x;
-                wd_best_le = out->lambda_e;
-                wd_best_li = out->lambda_i;
-                wd_best_lb = lambda_b;
-            }
-            if (wd_active) {
-                if (nrm.merit < wd_best_merit) {
-                    wd_best_merit = nrm.merit;
-                    wd_best_x = out->x;
-                    wd_best_le = out->lambda_e;
-                    wd_best_li = out->lambda_i;
-                    wd_best_lb = lambda_b;
-                }
-                if (wd_used > 0 &&
-                    nrm.merit <= (1.0 - 2.0 * detail::kSsnArmijoSigma) * wd_ref_merit) {
-                    wd_active = false;
-                } else if (wd_used >= sopts.watchdog_q) {
-                    wd_active = false;
-                    ++out->watchdog_returns;
-                    out->x = wd_best_x;
-                    out->lambda_e = wd_best_le;
-                    out->lambda_i = wd_best_li;
-                    lambda_b = wd_best_lb;
-                    continue; // re-enter at the best point, monotone from here
-                } else {
-                    wd_relaxed = true;
-                    ++wd_used;
-                }
-            }
-        }
         for (Index k = 0; k < mi; ++k) {
             const bool hinted = use_hint && !start.activity_hint.ineq.empty();
             select_branch(slack_i(k), out->lambda_i(k), phi_i(k), hinted,
@@ -792,19 +725,14 @@ void SsnEngine::solve(const QpProblem &qp, const SsnStart &start, const SsnOptio
         // supplied. An unhinted first step is an ordinary FB Newton step
         // and is line-searched like every other one.
         //
-        // THE WATCHDOG REPLACES THE CONDITION, NOT THE MECHANISM. Under
-        // the shipped kIterationZeroFree rule `wd_relaxed` is structurally
-        // false and `(it == 0 && use_hint)` is the exemption verbatim.
-        //
         // NO EXEMPTION FOR A STEP FROM A SHIFTED FACTOR (kkt_.dense_shifted),
         // under either safeguard level: the backward-error gate passes the
         // answer of a system within 1e-8 of K, and on a singular K that answer
         // can carry multipliers of order 1/sigma, so the step always faces the
-        // merit test. (A relaxed watchdog step it denies still spends its slot.)
+        // merit test.
         double step = 1.0;
         bool accepted = false;
-        if (!kkt_.dense_shifted &&
-            (!guarded || (watchdog_rule ? wd_relaxed : (it == 0 && use_hint)))) {
+        if (!kkt_.dense_shifted && (!guarded || (it == 0 && use_hint))) {
             accepted = true;
             trial_point(out->x, out->lambda_e, out->lambda_i, lambda_b, dw, 1.0, guarded, n, me, mi,
                         mb, t_x, t_le, t_li, t_lb);
@@ -1068,18 +996,6 @@ void SsnEngine::validate_options(const SsnOptions &s) {
     if (!(s.lm_sigma_exponent >= 1.0) || !(s.lm_sigma_exponent <= 2.0)) {
         throw std::invalid_argument(fmt::format(
             "SsnEngine::solve: lm_sigma_exponent must be in [1, 2], got {}", s.lm_sigma_exponent));
-    }
-    // q = 0 would be a watchdog granting no relaxed step at all -- a plain
-    // monotone rule wearing the name of a nonmonotone one, whose
-    // measurement would be attributed to the wrong mechanism. The shipped
-    // rule is reached by hint_rule, not by q = 0.
-    if (s.hint_rule == SsnHintRule::kWatchdog && s.watchdog_q < 1) {
-        throw std::invalid_argument(
-            fmt::format("SsnEngine::solve: watchdog_q must be >= 1 under "
-                        "SsnHintRule::kWatchdog (a watchdog with no relaxed step is a "
-                        "monotone rule -- select SsnHintRule::kIterationZeroFree for that), "
-                        "got {}",
-                        s.watchdog_q));
     }
 }
 

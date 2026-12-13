@@ -129,17 +129,6 @@ const char *EnumTraits<hven::SsnSigmaRule>::name(hven::SsnSigmaRule v) {
     return "unknown";
 }
 
-const char *EnumTraits<hven::SsnHintRule>::name(hven::SsnHintRule v) {
-    using E = hven::SsnHintRule;
-    switch (v) {
-    case E::kIterationZeroFree:
-        return "kIterationZeroFree";
-    case E::kWatchdog:
-        return "kWatchdog";
-    }
-    return "unknown";
-}
-
 const char *EnumTraits<hven::SsnInfeasibilityRule>::name(hven::SsnInfeasibilityRule v) {
     using E = hven::SsnInfeasibilityRule;
     switch (v) {

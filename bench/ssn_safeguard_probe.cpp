@@ -1032,7 +1032,7 @@ void mode_lever_sigma(long long qps, std::uint64_t seed) {
     }
 }
 
-// The named-fixture column for R1 and R2 alike: a per-cell trajectory table, so
+// The named-fixture column for the levers alike: a per-cell trajectory table, so
 // a rule that changes an OUTCOME (rather than a count) is visible by name.
 void mode_lever_cells() {
     struct Arm {
@@ -1048,23 +1048,11 @@ void mode_lever_cells() {
     }
     {
         SsnOptions s;
-        s.hint_rule = SsnHintRule::kWatchdog;
-        s.watchdog_q = 1;
-        arms.push_back({"R2 wd q=1", s});
-    }
-    {
-        SsnOptions s;
-        s.hint_rule = SsnHintRule::kWatchdog;
-        s.watchdog_q = 2;
-        arms.push_back({"R2 wd q=2", s});
-    }
-    {
-        SsnOptions s;
         s.infeasibility_rule = SsnInfeasibilityRule::kFarkasGated;
         arms.push_back({"R4 farkas", s});
     }
     std::printf("# per-cell: 'F<fact>/<iters>' on a certifying exit, "
-                "'ESC:<reason>@F<fact>' otherwise; +wd<n> = watchdog returns\n");
+                "'ESC:<reason>@F<fact>' otherwise\n");
     std::printf("%-26s", "cell");
     for (const Arm &a : arms) {
         std::printf(" %-24s", a.name);
@@ -1077,131 +1065,16 @@ void mode_lever_cells() {
             SsnResult res;
             e.solve(c.qp, c.start, a.opts, &res);
             char buf[80];
-            char wd[16] = "";
-            if (res.watchdog_returns > 0) {
-                std::snprintf(wd, sizeof(wd), "+wd%lld", (long long)res.watchdog_returns);
-            }
             if (res.escape_reason == SsnEscape::kNone) {
-                std::snprintf(buf, sizeof(buf), "F%lld/%lld%s", (long long)res.factorizations,
-                              (long long)res.iters, wd);
+                std::snprintf(buf, sizeof(buf), "F%lld/%lld", (long long)res.factorizations,
+                              (long long)res.iters);
             } else {
-                std::snprintf(buf, sizeof(buf), "ESC:%s@F%lld%s", escape_name(res.escape_reason),
-                              (long long)res.factorizations, wd);
+                std::snprintf(buf, sizeof(buf), "ESC:%s@F%lld", escape_name(res.escape_reason),
+                              (long long)res.factorizations);
             }
             std::printf(" %-24s", buf);
         }
         std::printf("\n");
-    }
-}
-
-// R2's deciding measurement: wrong-hint cells (factorizations unchanged or
-// better) plus the COMMON-MODE cost the shipped banner names -- "1 wrongly
-// hinted row costs 7 iterations, 100 wrongly hinted rows cost 8". The 100-row
-// half of that identity is a box QP with every hint wrong, and it is built here
-// because it exists in the shipped record only as a measurement.
-void mode_lever_watchdog(long long qps, std::uint64_t seed) {
-    struct Arm {
-        const char *name;
-        SsnOptions opts;
-    };
-    std::vector<Arm> arms;
-    arms.push_back({"shipped exemption", SsnOptions{}});
-    {
-        SsnOptions s;
-        s.hint_rule = SsnHintRule::kWatchdog;
-        s.watchdog_q = 1;
-        arms.push_back({"watchdog q=1", s});
-    }
-    {
-        SsnOptions s;
-        s.hint_rule = SsnHintRule::kWatchdog;
-        s.watchdog_q = 2;
-        arms.push_back({"watchdog q=2", s});
-    }
-
-    // --- (a) THE HALVING IDENTITY, both ends -------------------------------
-    std::printf("# R2 (a) the common-mode identity: 1 wrong row vs 100 wrong rows\n");
-    std::printf("%-20s %-22s %-8s %-8s %-8s %-8s %s\n", "arm", "fixture", "iters", "fact", "back",
-                "wd_ret", "status");
-    for (const Arm &a : arms) {
-        // -1 = cold (no hint at all), 0 = the CORRECT hint, k > 0 = the correct
-        // hint with its first k entries flipped. The pair (0, 1, 100) is what
-        // the shipped banner's common-mode claim is about; the cold row is the
-        // control that says what a hint is worth here at all.
-        for (const Index wrong : {Index{-1}, Index{0}, Index{1}, Index{100}}) {
-            const Index n = 100;
-            const QpProblem qp = box_qp(n);
-            SsnEngine e{QpOptions{}, 0, hven::linear::DensePolicy::kNever};
-            SsnResult truth_res;
-            e.solve(qp, SsnStart{}, SsnOptions{}, &truth_res);
-            SsnStart st;
-            if (wrong >= 0) {
-                st.activity_hint.bounds = truth_res.bound_state;
-                Index flipped = 0;
-                for (std::size_t j = 0; j < st.activity_hint.bounds.size() && flipped < wrong;
-                     ++j) {
-                    st.activity_hint.bounds[j] = st.activity_hint.bounds[j] == BoundState::kFree
-                                                     ? BoundState::kAtLower
-                                                     : BoundState::kFree;
-                    ++flipped;
-                }
-            }
-            SsnEngine e2{QpOptions{}, 0, hven::linear::DensePolicy::kNever};
-            SsnResult res;
-            e2.solve(qp, st, a.opts, &res);
-            const std::string label = wrong < 0 ? "box100, COLD (no hint)"
-                                      : wrong == 0
-                                          ? "box100, correct hint"
-                                          : fmt::format("box100, {} wrong rows", (long long)wrong);
-            std::printf("%-20s %-22s %-8lld %-8lld %-8lld %-8lld %s/%s\n", a.name, label.c_str(),
-                        (long long)res.iters, (long long)res.factorizations,
-                        (long long)res.counters.ssn_backtracks, (long long)res.watchdog_returns,
-                        status_name(res.status), escape_name(res.escape_reason));
-        }
-    }
-
-    // --- (b) THE WRONG-HINT POPULATION -------------------------------------
-    //
-    // Start arms 2 and 4 of make_start are the two WRONG-hint arms (every row's
-    // activity flipped from a cold primal; every row asserted active from the
-    // walk's own primal). Arm 1 is the CORRECT hint, carried as the control the
-    // exemption exists to protect -- a rule that costs anything there has lost
-    // the phase's warm-start claim.
-    std::printf("\n# R2 (b) wrong-hint population (start arms 2 and 4) + the correct-hint control "
-                "(arm 1)\n");
-    std::printf("%-30s %-20s %-9s %-11s %-9s %-9s %-9s\n", "population", "arm", "cells", "fact",
-                "optimal", "escapes", "wd_returns");
-    const std::vector<std::pair<const char *, GenSpec>> pops = {
-        {"generic (Ai + box)", GenSpec{2, 6, 2, true, false, 0.0, false}},
-        {"DEGENERATE (weakly active)", GenSpec{2, 6, 2, true, false, 0.0, true}},
-        {"ILL-CONDITIONED (10^{+-3})", GenSpec{2, 6, 2, true, false, 3.0, false}},
-    };
-    for (const auto &p : pops) {
-        for (const Index k : {Index{1}, Index{2}, Index{4}}) {
-            for (const Arm &a : arms) {
-                std::mt19937_64 rng(seed);
-                long long cells = 0, fact = 0, optimal = 0, escapes = 0, wdr = 0;
-                for (long long t = 0; t < qps; ++t) {
-                    Index n = 0;
-                    const QpProblem qp = generate(rng, p.second, &n);
-                    const QpSolution walk = walk_answer(qp);
-                    if (walk.status != QpStatus::kOptimal) {
-                        continue;
-                    }
-                    ++cells;
-                    SsnEngine e{QpOptions{}, 0, hven::linear::DensePolicy::kNever};
-                    SsnResult res;
-                    e.solve(qp, make_start(k, qp, walk), a.opts, &res);
-                    fact += res.factorizations;
-                    optimal += res.status == QpStatus::kOptimal ? 1 : 0;
-                    escapes += res.escape_reason != SsnEscape::kNone ? 1 : 0;
-                    wdr += res.watchdog_returns;
-                }
-                std::printf("%-30s %-20s %-9lld %-11lld %-9lld %-9lld %-9lld\n", p.first,
-                            fmt::format("start {} / {}", (long long)k, a.name).c_str(), cells, fact,
-                            optimal, escapes, wdr);
-            }
-        }
     }
 }
 
@@ -1435,7 +1308,9 @@ int main(int argc, char **argv) {
     } else if (mode == "lever-cells") {
         mode_lever_cells();
     } else if (mode == "lever-watchdog") {
-        mode_lever_watchdog(count, seed);
+        std::fprintf(stderr, "lever-watchdog was removed in 0.2.0 with SsnHintRule::kWatchdog "
+                             "(the M7 W3 ratification rejected R2)\n");
+        return 2;
     } else if (mode == "lever-farkas") {
         mode_lever_farkas(count, seed);
     } else if (mode == "lever-farkas-m11") {
@@ -1443,7 +1318,7 @@ int main(int argc, char **argv) {
     } else {
         std::fprintf(stderr,
                      "usage: %s {trace|search|pdas|tau|tausweep|ablate|census|band|routes|"
-                     "lever-sigma|lever-cells|lever-watchdog|lever-farkas|"
+                     "lever-sigma|lever-cells|lever-farkas|"
                      "lever-farkas-m11} [count] [seed]\n",
                      argv[0]);
         return 2;

@@ -210,15 +210,6 @@ inline constexpr double kSsnDualStepGrowth = 10.0;
 // with the floor and the cap, c only selects where between them sigma sits.
 inline constexpr double kSsnLmSigmaC = 1.0;
 
-// THE WATCHDOG (SsnOptions::hint_rule + watchdog_q).
-//
-// q = 1 relaxed step is the DEFAULT, and is the value at which the watchdog
-// reproduces the shipped iteration-0 exemption exactly on a hint that works:
-// step 0 is taken unsearched, and if the residual has not come down by step 1
-// the iteration returns to its best stored point and takes a monotone step
-// from there. Other values are reachable through SsnOptions::watchdog_q.
-inline constexpr Index kSsnWatchdogQ = 1;
-
 // The Farkas residual test (SsnOptions::infeasibility_rule).
 //
 // The system {Ae x = be, a_k^T x <= b_k} is infeasible iff there is (y_e free,
@@ -480,7 +471,7 @@ struct SsnOptions {
     // carry no information at all.
     double uncertain_tol = detail::kSsnUncertainEnter;
 
-    // THE FOUR RESEARCH LEVERS.
+    // THE THREE RESEARCH LEVERS.
     //
     // Every field below is OPT-IN and ships at the value that reproduces the
     // shipped iteration BIT FOR BIT; none of them is a default.
@@ -520,16 +511,6 @@ struct SsnOptions {
     // reaches the ceiling and escapes with the same reason. kResidualArmed is
     // inert until the ladder arms.
     SsnSigmaRule sigma_rule = SsnSigmaRule::kLadder;
-
-    // What protects the hinted first step. kIterationZeroFree (the default) is
-    // the iteration-0 exemption. kWatchdog replaces it with the published rule
-    // the exemption is an unsafeguarded special case of: up to `watchdog_q`
-    // relaxed steps from the hinted start, a stored best point, and a return to
-    // that point followed by a monotone step if Armijo decrease has not been
-    // achieved by then. The two agree whenever the hint was right and differ
-    // exactly where the exemption has no answer. `watchdog_q` must be >= 1.
-    SsnHintRule hint_rule = SsnHintRule::kIterationZeroFree;
-    Index watchdog_q = detail::kSsnWatchdogQ;
 
     // WHAT TURNS A SUSPICION INTO AN EXIT. kSymptoms (the default) makes the
     // stall/growth conjunct pair the exit test. kFarkasGated keeps every symptom
@@ -581,12 +562,9 @@ struct SsnResult {
     // they measure an opt-in arm, not the product, and SqpCounters::diagnostics.ssn is
     // serialized into a pinned CSV schema.
     //
-    // `watchdog_returns` -- times the q-step watchdog exhausted its relaxed
-    // window without Armijo decrease and returned to the best stored point.
     // `farkas_fired` / `farkas_refusals` -- infeasibility exits the Farkas
-    // certificate confirmed, and armed symptom pairs it refused. All three are
+    // certificate confirmed, and armed symptom pairs it refused. Both are
     // structurally 0 at the shipped defaults.
-    Index watchdog_returns = 0;
     Index farkas_fired = 0;
     Index farkas_refusals = 0;
 

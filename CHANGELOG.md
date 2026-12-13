@@ -367,6 +367,19 @@
   the SSN probe's `lever-sigma` and `lever-cells` modes lose the always column. Naming the
   enumerator is a compile error. Record: docs/migration-0.2.md's "Retired option values".
 
+- **`SsnHintRule::kWatchdog` removed, and with it the one-valued `SsnHintRule` selector and
+  `SqpAdvancedOptions::ssn_hint_rule`** (options dump `advanced.ssn_hint_rule`; v0.2.0 truth pass:
+  the M7 W3 ratification rejected R2). Removing kWatchdog left one value, and a one-valued selector
+  is an option that does nothing (design principles section 8), so the selector goes too: the
+  hinted first SSN step always takes the iteration-0 exemption, the old default, bit for bit.
+  Removed with them (library-internal): the SSN engine's watchdog state and judgement,
+  `SsnOptions::hint_rule` / `watchdog_q`, `kSsnWatchdogQ`, `SsnResult::watchdog_returns`. The
+  options dump loses `advanced.ssn_hint_rule`. The corpus runner refuses `--ssn-hint-rule` with any
+  value, naming the removal; the SSN probe loses `lever-watchdog` (exits 2 naming the removal) and
+  the R2 columns of `lever-cells`. `SqpAdvancedOptions` and `SqpOptions` shrink by 8 bytes (macOS
+  arm64: 424 -> 416, 760 -> 752; the Linux x86-64 values are to be observed). Record:
+  docs/migration-0.2.md's "Retired option values".
+
 ## Unreleased
 
 - **Repository: the measurement evidence left the tree** (`docs/notes/data/`: 176 directories,
