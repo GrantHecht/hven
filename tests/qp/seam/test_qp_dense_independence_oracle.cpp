@@ -11,7 +11,10 @@
 //     minimum of oracle / sig_lo over the admissions is printed, and for every reading the count
 //     of sig_lo above the oracle);
 //   - no DEPENDENT verdict with oracle sigma_min(N) >= tau_floor (design rev 3.4), and no
-//     WITNESSED one with oracle distance d > 10 tau_D;
+//     WITNESSED one whose distance d from the set's span is not CERTIFIED <= 10 tau_D: d is
+//     bounded above by a rigorous double-double bound on ||a - A'c|| (judge_dependent), c the
+//     reading's own coefficients (any c bounds d; the bound, not the code judged, carries the
+//     rounding) or, failing that, the oracle's own c from a double-double least-squares solve;
 //   - no NEAR-DEPENDENT verdict with oracle sigma_min(N) >= tau;
 // and every pass the dense path holds after its reading is full rank (rank at 1e-9 relative, and
 // sigma_min >= T / 2, T = tau, or tau_floor on a DEGRADED pass). N is the grown set in the rule's
@@ -23,6 +26,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
@@ -37,16 +41,20 @@
 #include <hven/detail/qp/walk/dense_independence_seam.h>
 #include <hven/detail/qp/walk/walk_engine.h>
 
+#include "qp/support/double_double.h"
 #include "qp/support/qp_dump.h"
 
 using namespace hven;
 using namespace hven::detail;
 using hven::test_support::QpDump;
 using Seam = hven::detail::testing::QpIndepSeam;
+using hven::test_support::DD;
 
 namespace {
 
 constexpr double kOracleCostCap = 4e9; // n_F * m * min(n_F, m) flops per oracle SVD
+// The oracle's own double-double least-squares solve, order (n_F + m): (n_F + m)^3 dd flops.
+constexpr double kOracleDdCostCap = 2e8;
 
 struct Tally {
     long tests = 0;
@@ -56,7 +64,15 @@ struct Tally {
     long false_near = 0;
     // UNDECIDED with the oracle's grown-set sigma_min >= 1.01 x the reading's target: a candidate
     // the bracket refused that the set admits with margin (design rev 2's dead zone).
+    // The 1% is the certified bracket's own slack, not a tolerance hiding cases: on BRITGAS m39
+    // at N1 (ffe358c38) 3 of 91 UNDECIDED verdicts have oracle sigma in [1.00, 1.01) x target
+    // (1.0000, 1.0000, 1.0050), none at or above 1.01; a lower bound cannot certify a sigma that
+    // sits on its target.
     long undecided_admissible = 0;
+    // Witnessed DEPENDENT verdicts below the floor that the reading's own c did not certify and
+    // the oracle's own dd least-squares c did (printed: dep_own_c), and those over its cost cap.
+    long dep_own_c = 0;
+    long dep_skipped = 0;
     long bound_above_oracle = 0; // any verdict: the certified sig_lo above the oracle
     double min_admit_ratio = std::numeric_limits<double>::infinity(); // oracle / sig_lo, INDEP.
     long passes = 0;
@@ -74,6 +90,61 @@ double cost(const Mat &a) {
     const auto r = static_cast<double>(a.rows());
     const auto c = static_cast<double>(a.cols());
     return r * c * std::min(r, c);
+}
+
+// The oracle's verdict on a WITNESSED DEPENDENT reading whose grown set sits below the floor:
+// false unless a coefficient vector c certifies, by the rigorous dd bound, a distance of a from
+// span(A') at most 10 tau_D. The reading's c is tried first -- it is only a candidate certificate,
+// evaluated here from the explicit rows, so the judged code cannot make it pass by rounding (a
+// cancelling c is caught by the bound's |A'||c| term, test RoundingCannotHideAResidual) -- then
+// the oracle's own c, the least-squares solution of [I A'; A 0][r; c] = [a; 0] in dd.
+enum class DepJudge : std::uint8_t { kCertifiedByReading, kCertifiedByOracle, kFalse, kSkipped };
+
+DepJudge judge_witnessed_dependent(const Mat &at, const Vec &a, const Vec &c_reading,
+                                   double *dist_ub = nullptr) {
+    const Index nf = at.rows();
+    const Index m = at.cols();
+    const double cap = 10.0 * kDenseWitnessTol;
+    double ub = std::numeric_limits<double>::infinity();
+    if (c_reading.size() == m) {
+        std::vector<DD> c(static_cast<std::size_t>(m));
+        for (Index j = 0; j < m; ++j) {
+            c[static_cast<std::size_t>(j)] = DD(c_reading(j));
+        }
+        ub = hven::test_support::dd_residual_upper_bound(at, a, c);
+    }
+    if (dist_ub != nullptr) {
+        *dist_ub = ub;
+    }
+    if (ub <= cap) {
+        return DepJudge::kCertifiedByReading;
+    }
+    const auto dim = static_cast<double>(nf + m);
+    if (dim * dim * dim > kOracleDdCostCap) {
+        return DepJudge::kSkipped;
+    }
+    const Index k = nf + m;
+    const auto uk = static_cast<std::size_t>(k);
+    std::vector<DD> K(uk * uk);
+    std::vector<DD> rhs(uk);
+    for (Index i = 0; i < nf; ++i) {
+        K[static_cast<std::size_t>(i) * uk + static_cast<std::size_t>(i)] = DD(1.0);
+        rhs[static_cast<std::size_t>(i)] = DD(a(i));
+        for (Index j = 0; j < m; ++j) {
+            K[static_cast<std::size_t>(i) * uk + static_cast<std::size_t>(nf + j)] = DD(at(i, j));
+            K[static_cast<std::size_t>(nf + j) * uk + static_cast<std::size_t>(i)] = DD(at(i, j));
+        }
+    }
+    std::vector<DD> y;
+    if (!hven::test_support::dd_solve(K, k, rhs, y)) {
+        return DepJudge::kFalse; // no own certificate (fail closed)
+    }
+    const std::vector<DD> c(y.begin() + nf, y.end());
+    const double own = hven::test_support::dd_residual_upper_bound(at, a, c);
+    if (dist_ub != nullptr) {
+        *dist_ub = std::min(ub, own);
+    }
+    return own <= cap ? DepJudge::kCertifiedByOracle : DepJudge::kFalse;
 }
 
 Tally run_checked(const QpDump &d, QpOptions opts, QpSolution &out) {
@@ -121,10 +192,10 @@ Tally run_checked(const QpDump &d, QpOptions opts, QpSolution &out) {
         }
         if (std::getenv("HVEN_QPINDEP_VERBOSE") != nullptr) { // a measurement aid, test-side
             std::printf("T %ld v=%d rho=%.3e phi=%.1e c=%.3e s_hi=%.3e s_lo=%.3e sig=[%.3e,%.3e] "
-                        "re=%d nf=%ld m=%ld oracle_sn=%.3e d=%.3e\n",
+                        "re=%d nf=%ld m=%ld oracle_sn=%.3e d=%.3e wit=%d target=%.3e\n",
                         t.tests, static_cast<int>(r.verdict), r.rho, r.phi, r.c_norm, r.s_hi,
                         r.s_lo, r.sig_lo, r.sig_hi, r.remeasured ? 1 : 0, static_cast<long>(nf),
-                        static_cast<long>(m), sn, dist);
+                        static_cast<long>(m), sn, dist, r.witnessed ? 1 : 0, r.target);
         }
         const bool above = sn < r.sig_lo * (1 - 1e-9) - 1e-14;
         t.bound_above_oracle += above ? 1 : 0;
@@ -136,15 +207,27 @@ Tally run_checked(const QpDump &d, QpOptions opts, QpSolution &out) {
                 t.min_admit_ratio = std::min(t.min_admit_ratio, sn / r.sig_lo);
             }
         }
-        // A witnessed reading's distance is at most the explicit residual of ANY coefficient
-        // vector: the reading's own c is read too (the pseudo-inverse's c loses ~eps / sigma_min
-        // on an ill-conditioned set -- NET3 d1_m16 at sigma 1.38e-8: 1.4e-9 against 2e-16).
-        if (r.witnessed && r.c.size() == at.cols()) {
-            dist = std::min(dist, (a - at * r.c).norm());
-        }
-        if (r.verdict == IndepVerdict::kDependent &&
-            (sn >= kDenseFloorTol || (r.witnessed && dist > 10.0 * kDenseWitnessTol))) {
-            ++t.false_dependent;
+        // The pseudo-inverse distance above is a double estimate (printed only): a witnessed
+        // verdict is judged by the rigorous bound (judge_witnessed_dependent; S1k step 2a read
+        // min(dist, ||a - A'c||) in double, the latter with no rounding term).
+        if (r.verdict == IndepVerdict::kDependent) {
+            if (sn >= kDenseFloorTol) {
+                ++t.false_dependent;
+            } else if (r.witnessed) {
+                switch (judge_witnessed_dependent(at, a, r.c)) {
+                case DepJudge::kCertifiedByReading:
+                    break;
+                case DepJudge::kCertifiedByOracle:
+                    ++t.dep_own_c;
+                    break;
+                case DepJudge::kSkipped:
+                    ++t.dep_skipped;
+                    break;
+                case DepJudge::kFalse:
+                    ++t.false_dependent;
+                    break;
+                }
+            }
         }
         if (r.verdict == IndepVerdict::kNearDependent && sn >= tau) {
             ++t.false_near;
@@ -231,7 +314,8 @@ QpSolution check(const std::string &id, const QpDump &d, bool on_arm, double tau
         "x_impl=%ld x_exch=%ld x_pass=%ld x_end=%ld retest_ref=%ld retries=%ld jump_ref=%ld "
         "mand=%ld fcert=%ld fref=%ld cache=%ld bound_above=%ld min_admit_ratio=%.3e wit=%ld "
         "deg_read=%ld deg_pass=%ld seam_deg_pass=%ld normal_ret=%ld lemma=%ld x_deg_exch=%ld "
-        "x_deg_admit=%ld lockouts=%ld marginal_drops=%ld r1_reads=%ld r1_holds=%ld undec_adm=%ld\n",
+        "x_deg_admit=%ld lockouts=%ld marginal_drops=%ld r1_reads=%ld r1_holds=%ld undec_adm=%ld "
+        "dep_own_c=%ld dep_skipped=%ld\n",
         id.c_str(), on_arm ? "on" : "base", tau, status_name(s.status),
         static_cast<long>(c.minor_iters), static_cast<long>(c.factorizations), t.tests, t.skipped,
         t.false_independent, t.false_dependent, t.false_near, t.passes, t.passes_skipped,
@@ -257,7 +341,8 @@ QpSolution check(const std::string &id, const QpDump &d, bool on_arm, double tau
         static_cast<long>(c.indep_exit_degraded_admission),
         static_cast<long>(c.indep_exchange_lockouts), static_cast<long>(c.indep_marginal_drops),
         static_cast<long>(c.indep_marginal_cert_reads),
-        static_cast<long>(c.indep_marginal_cert_holds), t.undecided_admissible);
+        static_cast<long>(c.indep_marginal_cert_holds), t.undecided_admissible, t.dep_own_c,
+        t.dep_skipped);
     std::fflush(stdout);
     g_last_undecided_admissible = t.undecided_admissible;
     // Ruling R2: a verified near-dependency certificate ends the solve kInfeasible, unless the
@@ -267,6 +352,7 @@ QpSolution check(const std::string &id, const QpDump &d, bool on_arm, double tau
     }
     EXPECT_EQ(t.false_independent, 0) << id;
     EXPECT_EQ(t.false_dependent, 0) << id;
+    EXPECT_EQ(t.dep_skipped, 0) << id; // every witnessed verdict below the floor is judged
     EXPECT_EQ(t.false_near, 0) << id;
     EXPECT_EQ(t.deficient_passes, 0) << id;
     // Over-cap passes are legitimate (the default test decides there): the dense rule must have
@@ -304,9 +390,18 @@ TEST(QpDenseIndependenceOracle, Rev2Fixtures) {
         return hven::test_support::load_qp_dump(std::string(HVEN_QP_DEGEN_FIXTURES) + "/" + nm);
     };
     {
+        // N1 (ffe358c38): the null-space EQP on certified passes takes this G1 representative
+        // past the degenerate-vertex lockout (through S1n C: numerical_error in 28 minors, one
+        // lockout) to kOptimal in 59 minors, no lockout. Judged independently before this pin
+        // moved: the corpus oracle (tests/qp/oracle_harness/judge.py, the same dump, arm bmf)
+        // classes the point correct_optimal -- primal_rel 3.5e-15, stationarity and
+        // complementarity 0 with sign-respecting multipliers, a vertex (no free face: the
+        // second-order check is vacuous), objective -286148618.441157 against the IPOPT KKT
+        // point's -286148618.440910 (rel. gap -1.1e-12). The lockout count is pinned as what it
+        // is now, a regression sentinel for the path.
         const QpSolution s = check("SPANHYD_m12", load("Ad_SPANHYD_m12_main.txt"), false, 1e-6);
-        EXPECT_EQ(s.status, QpStatus::kNumericalError);
-        EXPECT_GT(s.counters.indep_exchange_lockouts, 0);
+        EXPECT_EQ(s.status, QpStatus::kOptimal);
+        EXPECT_EQ(s.counters.indep_exchange_lockouts, 0);
     }
     const QpDump net3 = load("Ad_NET3_d1_m16_soc.txt");
     for (const bool on_arm : {false, true}) {
@@ -320,12 +415,15 @@ TEST(QpDenseIndependenceOracle, Rev2Fixtures) {
         EXPECT_EQ(s.status, QpStatus::kOptimal);
     }
     {
-        // R1 at tau 1e-7: the pass-8 release (violation 4e-7, mu 1e-8, |lambda|inf 4e3) is read
-        // first; the certificate and the walk's gate hold with the member held, and the point is
-        // optimal (released, the walk ended numerical_error).
+        // Through S1n C, at tau 1e-7 the pass-8 marginal release was read by R1 and the
+        // certificate held (8 minors). Since N1 the walk takes another path (18 minors): R1 reads
+        // 4 marginal releases and none certifies, and the point is still optimal (the corpus
+        // oracle classes this dump's bmf point correct_optimal at tau 1e-6). R1 is not needed
+        // here any more; its real-fixture hold is pinned on BRITGAS m39 below. The reads stay
+        // pinned: R1 is still consulted on this fixture.
         const QpSolution s = check("ACOPP118_m7_t7", m7, false, 1e-7);
         EXPECT_EQ(s.status, QpStatus::kOptimal);
-        EXPECT_GT(s.counters.indep_marginal_cert_holds, 0);
+        EXPECT_GT(s.counters.indep_marginal_cert_reads, 0);
     }
     {
         const QpSolution s = check("ACOPP118_m7", m7, true, 1e-6);
@@ -338,7 +436,89 @@ TEST(QpDenseIndependenceOracle, Rev2Fixtures) {
         // with 1% margin (338 UNDECIDED, nearly all such, before the sharp bound and the targeted
         // re-measure; the UNDECIDED left sit on a set at sigma ~tau, honestly below it).
         EXPECT_EQ(g_last_undecided_admissible, 0);
+        // R1 on a real fixture (moved here from ACOPP118 m7 at tau 1e-7 with N1): one of the
+        // marginal releases R1 reads on this walk certifies, the member held. After N1, R1 holds
+        // on 120 of 1872 corpus cells (936 QPs x bmf/omf), 63 + 60 holds in 2035 reads.
+        EXPECT_GT(s.counters.indep_marginal_cert_holds, 0);
     }
+}
+
+// THE JUDGE JUDGED (reviewer step on S1k step 2a): the witnessed-DEPENDENT check on synthetic
+// readings, where the truth is known exactly.
+namespace {
+double oracle_grown_sigma(const Mat &at, const Vec &a) {
+    Mat nt(at.rows(), at.cols() + 1);
+    nt << at, a;
+    Vec s;
+    Mat v;
+    EXPECT_TRUE(svd(nt, s, v));
+    return s.minCoeff();
+}
+} // namespace
+
+// A cancelling c: A' = [e1 e1 e1] (2 x 3), c = (2^53, 1, -2^53), a = 0. Exactly A'c = e1, so the
+// true residual is 1; summed left to right in double, 2^53 + 1 rounds to 2^53 and the residual
+// reads 0. The dd bound must not be fooled (and a plain double ||a - A'c|| -- S1k 2a's check --
+// can be, depending on the summation order the compiler picks).
+TEST(QpDenseIndependenceOracleJudge, RoundingCannotHideAResidual) {
+    Mat at = Mat::Zero(2, 3);
+    at.row(0).setOnes();
+    const Vec a = Vec::Zero(2);
+    Vec c(3);
+    c << std::ldexp(1.0, 53), 1.0, -std::ldexp(1.0, 53);
+    std::vector<DD> cd = {DD(c(0)), DD(c(1)), DD(c(2))};
+    EXPECT_GE(hven::test_support::dd_residual_upper_bound(at, a, cd), 1.0);
+    volatile double naive = c(0);
+    naive = naive + c(1);
+    naive = naive + c(2);
+    std::printf("cancelling c: left-to-right double residual %.3e (true 1)\n", std::fabs(naive));
+}
+
+// A false DEPENDENT verdict on an independent row: A' = [e1 e2], a = e3. The grown set is
+// orthonormal (oracle sigma 1 >= the floor) and no c brings a within 10 tau_D of the span.
+TEST(QpDenseIndependenceOracleJudge, FalseDependentOnAnIndependentRowIsFlagged) {
+    Mat at = Mat::Zero(3, 2);
+    at(0, 0) = 1.0;
+    at(1, 1) = 1.0;
+    Vec a = Vec::Zero(3);
+    a(2) = 1.0;
+    EXPECT_GE(oracle_grown_sigma(at, a), kDenseFloorTol);
+    EXPECT_EQ(judge_witnessed_dependent(at, a, Vec::Zero(2)), DepJudge::kFalse);
+    EXPECT_EQ(judge_witnessed_dependent(at, a, Vec::Constant(2, 1e300)), DepJudge::kFalse);
+}
+
+// The case the floor test cannot see: an ill-conditioned set (sigma ~2^-31) and a row at true
+// distance 1e-6 from its span. The grown set's sigma is far below the floor, so only the distance
+// can refute a witnessed DEPENDENT verdict: the reading's least-squares c, a perturbed c and the
+// oracle's own c all leave a residual >= 1e-6. Beside it, the same set with a row exactly in the
+// span: certified by the reading's c, and by the oracle's own c when the reading's is useless.
+TEST(QpDenseIndependenceOracleJudge, IllConditionedSetChecksTheDistance) {
+    const double e = std::ldexp(1.0, -30);
+    Mat at = Mat::Zero(3, 2);
+    at(0, 0) = 1.0;
+    at(0, 1) = 1.0;
+    at(1, 1) = e;
+    Vec far = Vec::Zero(3);
+    far(1) = 1.0;
+    far(2) = 1e-6;
+    EXPECT_LT(oracle_grown_sigma(at, far), kDenseFloorTol);
+    Vec c(2);
+    c << -1.0 / e, 1.0 / e;
+    double ub = 0.0;
+    EXPECT_EQ(judge_witnessed_dependent(at, far, c, &ub), DepJudge::kFalse);
+    EXPECT_GE(ub, 1e-6 * (1 - 1e-12));
+    EXPECT_EQ(judge_witnessed_dependent(at, far, Vec(c * (1 + 1e-15))), DepJudge::kFalse);
+    Vec in = Vec::Zero(3);
+    in(1) = 1.0;
+    EXPECT_LT(oracle_grown_sigma(at, in), kDenseFloorTol);
+    EXPECT_EQ(judge_witnessed_dependent(at, in, c), DepJudge::kCertifiedByReading);
+    EXPECT_EQ(judge_witnessed_dependent(at, in, Vec::Zero(2)), DepJudge::kCertifiedByOracle);
+}
+
+// The dd arithmetic the judge's bound rests on carries ~2^-104 in this build (fast-math off in
+// double_double.h's own region; a reassociated TwoSum would fail this).
+TEST(QpDenseIndependenceOracleJudge, DoubleDoubleIsExtendedPrecision) {
+    EXPECT_TRUE(hven::test_support::dd_self_check());
 }
 
 // DESIGN REV C1a: the test matrix leaves fixed columns out of the row norms. Read on the dumps'
