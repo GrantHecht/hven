@@ -649,6 +649,33 @@ TEST_P(IpmNoNumericsRestorationSeam, ANumericRefusalIsRecoveredThroughRestoratio
     EXPECT_TRUE(r.x.allFinite());
 }
 
+// O5: one encoding of "no inertia ladder ran". The refused factorization at iteration 0 leaves its
+// step without a ladder count (the engine records -1 internally), and the event for the point that
+// step reached says so with an ABSENT `inertia_corrections` -- the trace row's `null` -- while the
+// step's other members are present. Before O5 the event carried the -1 sentinel.
+TEST_P(IpmNoNumericsRestorationSeam, TheNextEventReportsNoInertiaCountForTheRefusedFactorization) {
+    hven::IpmOptions o = hs071_options(hven::IpmBarrierMode::kLoqo);
+    o.advanced.restoration_mode = GetParam();
+    std::vector<std::optional<hven::IpmIterationInfo>> infos;
+    RecordedSolve run;
+    {
+        const Armed armed(1);
+        ASSERT_NO_THROW(run = solve_hs071_dense(o, [&infos](const hven::IterationEvent &e) {
+                            infos.push_back(e.ipm);
+                            if (e.iteration >= 1) {
+                                disarm();
+                            }
+                        }));
+    }
+    ASSERT_GE(infos.size(), 2U) << run.result.message;
+    ASSERT_TRUE(infos[0].has_value() && infos[1].has_value());
+    EXPECT_FALSE(infos[0]->line_search_trials.has_value()) << "nothing reached the start";
+    EXPECT_TRUE(infos[1]->line_search_trials.has_value()) << "a step reached event 1's point";
+    EXPECT_TRUE(infos[1]->alpha_primal.has_value());
+    EXPECT_FALSE(infos[1]->inertia_corrections.has_value())
+        << "the refused factorization ran no ladder; got " << infos[1]->inertia_corrections.value();
+}
+
 INSTANTIATE_TEST_SUITE_P(BothStrategies, IpmNoNumericsRestorationSeam,
                          ::testing::Values(hven::IpmRestorationMode::kProximalSwitch,
                                            hven::IpmRestorationMode::kL1Nested),
