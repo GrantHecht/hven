@@ -1,0 +1,16 @@
+import QpKernelProofs.Farkas
+
+/-!
+# QpKernelProofs: Lean formalization of the QP-kernel design (exact statements)
+
+Formal statements of design rev8 §11 (the classical two-phase active-set QP kernel), in exact real
+arithmetic. No floating-point layer. Every "models the design" statement cites the design section;
+code file:line citations come when the kernel code exists. Results are "proved (statement under
+review)" until a faithfulness review.
+
+* `QpKernelProofs.Farkas` — T6 (Theorem F, rev8 §5.4.3): box-Farkas soundness, the corrected
+  equivalence F(ii), and the counterexample to F(ii) as written.
+
+Build: `lake build QpKernelProofs`. Axiom audit: `lake env lean QpKernelAxioms.lean`, recorded in
+`qp-kernel-axioms.txt`; every audited theorem depends only on `propext`, `Classical.choice`, `Quot.sound`.
+-/
