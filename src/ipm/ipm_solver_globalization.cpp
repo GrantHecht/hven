@@ -942,12 +942,6 @@ void BacktrackingLineSearch::max_primal_dual_step(Eigen::VectorXd &XSL, Eigen::V
         slackstep = step;
         eqmultstep = step;
         iqmultstep = step;
-    } else if (ctx.opts_.advanced.step_length_rule == IpmStepLengthRule::kEqualityMultipliersDual) {
-        eqmultstep = Lmax;
-    } else if (ctx.opts_.advanced.step_length_rule ==
-               IpmStepLengthRule::kEqualityMultipliersMaximum) {
-        double step = std::max(Smax, Lmax);
-        eqmultstep = step;
     }
     dxsl.primals() *= primstep;
     if (ctx.inequal_cons_ > 0)

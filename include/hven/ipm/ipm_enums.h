@@ -90,8 +90,6 @@ enum class IpmLineSearchMode { kAugmentedLagrangian, kLagrangian, kL1, kNone };
 enum class IpmStepLengthRule {
     kEqualityMultipliersPrimal,
     kAllMinimum,
-    kEqualityMultipliersDual,
-    kEqualityMultipliersMaximum
 };
 
 /// @brief Step-acceptance test.

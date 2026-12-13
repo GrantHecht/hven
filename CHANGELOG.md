@@ -343,6 +343,14 @@
   their keys. Values and key order do not change (the three golden files and 32 hand-written unit
   lines re-derived and proven key by key).
 
+- **`IpmStepLengthRule::kEqualityMultipliersDual` and `kEqualityMultipliersMaximum` removed**
+  (options dump `advanced.step_length_rule`; v0.2.0 truth pass, selectable-strategies audit retire).
+  No preset, example, test or bench cell selected either and no selection event ever justified
+  them. Their two branches of the fraction-to-boundary step split are deleted; `kEqualityMultipliersPrimal`
+  (the default) and `kAllMinimum` are unchanged and keep their integers (0, 1). Naming either is a
+  compile error; the integers 2 and 3 are refused by `validate()`. Stable-tier enumerators carry no
+  experimental tombstone: docs/migration-0.2.md's "Retired option values" table is the record.
+
 ## Unreleased
 
 - **Repository: the measurement evidence left the tree** (`docs/notes/data/`: 176 directories,

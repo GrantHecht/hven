@@ -1326,3 +1326,19 @@ tolerance, (7.2)) also splits its reduced cost by sign but caps the distance at 
 `||pi||`, which bounds a wrong-signed reduced cost's charge by its magnitude; hven charges that same
 magnitude to `stationarity` (the dual residual of the sign-constrained KKT system, as the SQP's
 own test reads it) and keeps the products uncapped and in the caller's units.
+
+## Retired option values (the v0.2.0 truth pass)
+
+Option values that lost their pre-registered selection, were rejected by a ratification, or were
+never referenced are removed. They were stable-tier enumerators of ordinary options fields, not
+experimental keys, so no experimental tombstone applies (`removed_experimental_options()` lists
+keys only); this table and the CHANGELOG are their record. Naming a removed enumerator is a compile
+error. No by-name path accepts these options: `dump_options` writes them but nothing in the library
+parses them back. An integer persisted from before the removal is refused by `validate()` as out of
+range where no enumerator now holds it; where the enumerators after a removed one were renumbered
+(noted per row), compare enumerators or names, never the integers.
+
+| removed | what happens now | replacement |
+|---|---|---|
+| `IpmStepLengthRule::kEqualityMultipliersDual` (options dump `advanced.step_length_rule = kEqualityMultipliersDual`) | compile error; the integer 2 is refused by `validate()` ("advanced.step_length_rule is out of range, got 2") | `kEqualityMultipliersPrimal` (the default) or `kAllMinimum` |
+| `IpmStepLengthRule::kEqualityMultipliersMaximum` (dump `kEqualityMultipliersMaximum`) | compile error; the integer 3 is refused by `validate()` | `kEqualityMultipliersPrimal` (the default) or `kAllMinimum` |

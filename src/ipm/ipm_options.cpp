@@ -281,7 +281,7 @@ void hven::validate(const IpmOptions &o) {
                   "advanced.optimize_line_search_mode");
     enum_in_range(adv.solve_line_search_mode, IpmLineSearchMode::kNone,
                   "advanced.solve_line_search_mode");
-    enum_in_range(adv.step_length_rule, IpmStepLengthRule::kEqualityMultipliersMaximum,
+    enum_in_range(adv.step_length_rule, IpmStepLengthRule::kAllMinimum,
                   "advanced.step_length_rule");
 
     // --- Advanced: strategy-combination guards ---

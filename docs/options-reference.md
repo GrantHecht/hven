@@ -90,7 +90,7 @@ The research tier (`advanced.`): these fields may change in any milestone, witho
 | `advanced.solve_barrier_mode` | `IpmBarrierMode` | `kLoqo` | one of kProbe, kLoqo | Barrier update in the feasibility phase. Default `kLoqo`. |
 | `advanced.optimize_line_search_mode` | `IpmLineSearchMode` | `kAugmentedLagrangian` | one of kAugmentedLagrangian, kLagrangian, kL1, kNone | Merit function in the optimality phase. Default `kAugmentedLagrangian`. |
 | `advanced.solve_line_search_mode` | `IpmLineSearchMode` | `kNone` | one of kAugmentedLagrangian, kLagrangian, kL1, kNone | Merit function in the feasibility phase. Default `kNone`. |
-| `advanced.step_length_rule` | `IpmStepLengthRule` | `kEqualityMultipliersPrimal` | one of kEqualityMultipliersPrimal, kAllMinimum, kEqualityMultipliersDual, kEqualityMultipliersMaximum | How the step length is shared between primal and multipliers.<br><br>Default `kEqualityMultipliersPrimal`. |
+| `advanced.step_length_rule` | `IpmStepLengthRule` | `kEqualityMultipliersPrimal` | one of kEqualityMultipliersPrimal, kAllMinimum | How the step length is shared between primal and multipliers.<br><br>Default `kEqualityMultipliersPrimal`. |
 | `advanced.inertia_correction_initial` | `double` | `1e-05` | finite, > 0 | The inertia correction's first Hessian shift. Default 1e-5. Must be finite and > 0. |
 | `advanced.inertia_correction_increase` | `double` | `8` | finite, > 1 | The inertia correction's growth factor.<br><br>Its growth factor. Default 8. Must be finite and > 1. |
 | `advanced.inertia_correction_decrease` | `double` | `0.333333` | (0, 1) | The inertia correction's decay factor between iterations.<br><br>Its decay factor between iterations. Default 0.333333. Must be in (0, 1). |
@@ -258,7 +258,7 @@ None.
 | `IpmSolvePhaseMode` | kOptimize, kOptimizeWithoutObjective, kSolveEquations |
 | `IpmBarrierMode` | kProbe, kLoqo |
 | `IpmLineSearchMode` | kAugmentedLagrangian, kLagrangian, kL1, kNone |
-| `IpmStepLengthRule` | kEqualityMultipliersPrimal, kAllMinimum, kEqualityMultipliersDual, kEqualityMultipliersMaximum |
+| `IpmStepLengthRule` | kEqualityMultipliersPrimal, kAllMinimum |
 | `QpWorkingSetAlgebra` | kRefactorize, kSchurBorder |
 | `QpMode` | kWalk, kSsn, kIpqp |
 | `SqpColumnScaling` | kOff, kAlways, kAuto |

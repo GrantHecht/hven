@@ -246,6 +246,18 @@ TEST(ValidateRefusals, IpmEveryRefusablePath) {
              o.advanced.step_length_rule = static_cast<hven::IpmStepLengthRule>(77);
          },
          "advanced.step_length_rule"},
+        // 2 and 3 were kEqualityMultipliersDual / kEqualityMultipliersMaximum (removed in 0.2.0):
+        // an integer persisted from before the removal is refused, never reinterpreted.
+        {"step_length_rule removed value 2",
+         [](IpmOptions &o) {
+             o.advanced.step_length_rule = static_cast<hven::IpmStepLengthRule>(2);
+         },
+         "advanced.step_length_rule"},
+        {"step_length_rule removed value 3",
+         [](IpmOptions &o) {
+             o.advanced.step_length_rule = static_cast<hven::IpmStepLengthRule>(3);
+         },
+         "advanced.step_length_rule"},
         {"negative_slack_reset nonpositive",
          [](IpmOptions &o) { o.advanced.negative_slack_reset = 0.0; },
          "advanced.negative_slack_reset"},
