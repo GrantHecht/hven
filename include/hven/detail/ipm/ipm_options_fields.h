@@ -25,6 +25,9 @@
       "\n"                                                                                         \
       "Default `kNestedDissection`.")                                                              \
     X(pivot_strategy, r_any(),                                                                     \
+      "WORK IN PROGRESS — kOneByOne (kTwoByTwo, the default, is not), at this engine's level:"     \
+      " never run in an interior-point solve test, and no interior-point role is established "     \
+      "(pending the IPARM-SURFACE sweep); exercised only at the linear layer.\n"                   \
       "Pivoting strategy. Pardiso only.\n"                                                         \
       "\n"                                                                                         \
       "Default `kTwoByTwo`. Pardiso only.")                                                        \
@@ -121,16 +124,29 @@
 
 #define HVEN_IPM_ADVANCED_OPTIONS_FIELDS(X)                                                        \
     X(acceptance_mode, r_any(),                                                                    \
+      "EXPERIMENTAL — kFunnel, kMerit and kClassicMerit (kFilter, the default, is not). "          \
+      "kFunnel: corpus parity with the committed-rejected-step hole closed is not established"     \
+      " (its per-label corpus rows are provisional), nor is the funnel-width update form "         \
+      "decided (the max form vs KLV Eq. (13)). kMerit: WORK IN PROGRESS, never run end to "        \
+      "end: no solve test and no corpus label. kClassicMerit: lost the pre-registered D1 "         \
+      "selection; kept only so ipm_preset(\"classic\") still reproduces the pre-D1 default a "     \
+      "consumer pins, and retired once that pin allows.\n"                                         \
       "Step-acceptance test. kFunnel and kFilter require the monitored barrier governor unless "   \
       "never_monotone is set.\n"                                                                   \
       "\n"                                                                                         \
       "Default `kFilter`, which `validate()` requires to run above\n"                              \
       "`IpmBarrierGovernorMode::kMonitored` unless `never_monotone` is set.")                      \
     X(merit_penalty_rule, r_any(),                                                                 \
+      "WORK IN PROGRESS — never run end to end: both rules ride kMerit, which has no solve "       \
+      "test and no corpus label; kFlexible also has no solve-level A/B against "                   \
+      "kSinglePenalty.\n"                                                                          \
       "Penalty rule; read only under kMerit.\n"                                                    \
       "\n"                                                                                         \
       "Read only under `IpmAcceptanceMode::kMerit`. Default `kSinglePenalty`.")                    \
     X(barrier_governor_mode, r_any(),                                                              \
+      "EXPERIMENTAL — kClassicAdaptive (kMonitored, the default, is not): no promotion is "        \
+      "sought; it is kept as the governor of the classic and merit_l1 presets and retires "        \
+      "with them.\n"                                                                               \
       "Barrier-parameter governor.\n"                                                              \
       "\n"                                                                                         \
       "Default `kMonitored`.")                                                                     \
@@ -146,14 +162,22 @@
       "has no effect at all. Set together with `kMonitored`, which provides the\n"                 \
       "safeguard it opts out of, it is refused. Default false.")                                   \
     X(restoration_mode, r_any(),                                                                   \
+      "EXPERIMENTAL — kL1Nested and kProximalSwitch (kOff, the default, is not). kL1Nested: "      \
+      "has not won the registered M8 one-field restoration decision, and its STEENBRD point-"      \
+      "quality miss is undiagnosed. kProximalSwitch: not shown to beat or complement "             \
+      "kL1Nested on that battery.\n"                                                               \
       "Restoration strategy.\n"                                                                    \
       "\n"                                                                                         \
       "Default `kOff`.")                                                                           \
     X(inertia_mode, r_any(),                                                                       \
+      "EXPERIMENTAL — kProximalRegularization (kClassic, the default, is not): no battery win"     \
+      " on a named problem class, and negative evidence is on record.\n"                           \
       "Inertia-correction strategy; kClassic assumes the exact Hessian.\n"                         \
       "\n"                                                                                         \
       "Default `kClassic`. Assumes the exact model Hessian.")                                      \
     X(max_second_order_corrections, r_ge(0.0),                                                     \
+      "EXPERIMENTAL — no isolated battery win for turning it on (comparable solvers ship it "      \
+      "on; here it is off by default).\n"                                                          \
       "Second-order corrections after a first-trial rejection. 0 is off.\n"                        \
       "\n"                                                                                         \
       "Second-order corrections after a first-trial rejection. Default 0 (off).\n"                 \
@@ -164,6 +188,7 @@
       "Further backtracking trials on the same direction once the classic\n"                       \
       "ladder rejects and SOC is exhausted. Default 0 (off). Must be >= 0.")                       \
     X(watchdog, r_any(),                                                                           \
+      "EXPERIMENTAL — no isolated battery win for turning it on.\n"                                \
       "The watchdog (Chamberlain, Powell, Lemarechal and Pedersen 1982).\n"                        \
       "Default false.")                                                                            \
     X(max_restoration_entries, r_ge(0.0),                                                          \
@@ -178,14 +203,23 @@
       "The divisor applied to the step on each backtrack. Default 2. Must be\n"                    \
       "finite and > 1.")                                                                           \
     X(solve_phase_mode, r_any(),                                                                   \
+      "WORK IN PROGRESS — kOptimize (kSolveEquations, the default, is not): never run in any "     \
+      "solve test or shipped configuration.\n"                                                     \
       "What a kSolve phase iterates on.\n"                                                         \
       "\n"                                                                                         \
       "What an `IpmPhase::kSolve` phase iterates on. Default `kSolveEquations`.")                  \
     X(optimize_barrier_mode, r_any(),                                                              \
+      "EXPERIMENTAL — kProbe (kLoqo, the default, is not): its disclosed bound-pair defect "       \
+      "(the predictor's x paired with the current z) is unfixed, and it has no corpus label.\n"    \
       "Barrier update in the optimality phase. Default `kLoqo`.")                                  \
     X(solve_barrier_mode, r_any(),                                                                 \
+      "EXPERIMENTAL — kProbe (kLoqo, the default, is not): its disclosed bound-pair defect "       \
+      "(the predictor's x paired with the current z) is unfixed, and it has no corpus label.\n"    \
       "Barrier update in the feasibility phase. Default `kLoqo`.")                                 \
     X(optimize_line_search_mode, r_any(),                                                          \
+      "EXPERIMENTAL — the choice among kAugmentedLagrangian, kLagrangian and kL1 (kNone is "       \
+      "not experimental): it is kClassicMerit's merit selector, kept only with kClassicMerit "     \
+      "and retired with it.\n"                                                                     \
       "Line search in the optimality phase. kNone takes the full step; which of the other three "  \
       "is set is read only under acceptance_mode kClassicMerit.\n"                                 \
       "\n"                                                                                         \
@@ -196,6 +230,9 @@
       "line search, judged by the acceptance strategy: choosing among them there\n"                \
       "changes nothing. Default `kAugmentedLagrangian`.")                                          \
     X(solve_line_search_mode, r_any(),                                                             \
+      "EXPERIMENTAL — the choice among kAugmentedLagrangian, kLagrangian and kL1 (kNone is "       \
+      "not experimental): it is kClassicMerit's merit selector, kept only with kClassicMerit "     \
+      "and retired with it.\n"                                                                     \
       "Line search in the feasibility phase. kNone takes the full step; which of the other three " \
       "is set is read only under acceptance_mode kClassicMerit.\n"                                 \
       "\n"                                                                                         \
@@ -206,6 +243,8 @@
       "line search, judged by the acceptance strategy: choosing among them there\n"                \
       "changes nothing. Default `kNone`.")                                                         \
     X(step_length_rule, r_any(),                                                                   \
+      "WORK IN PROGRESS — kAllMinimum (kEqualityMultipliersPrimal, the default, is not): "         \
+      "never run in any solve test or shipped configuration; no corpus label.\n"                   \
       "How the step length is shared between primal and multipliers.\n"                            \
       "\n"                                                                                         \
       "Default `kEqualityMultipliersPrimal`.")                                                     \

@@ -292,6 +292,8 @@ struct IpqpOptions {
     /// SqpHessianMode::kLbfgsDamped the PD quasi-Newton B, so this certifies B, not the NLP.
     bool require_final_inertia = true;
 
+    /// EXPERIMENTAL — kComplementarity (kFixed, the default, is not): the a2-mu0 design note's
+    /// promotion criterion is unmet, and no sweep label exists.
     /// How the solve-entry cold start sets mu_0.
     ///
     /// How the solve-entry cold start sets `mu_0`. kFixed (default): every pair at

@@ -50,6 +50,9 @@ struct IpmLinearOptions {
     ///
     /// Default `kNestedDissection`.
     IpmOrdering ordering = IpmOrdering::kNestedDissection;
+    /// WORK IN PROGRESS — kOneByOne (kTwoByTwo, the default, is not), at this engine's level: never
+    /// run in an interior-point solve test, and no interior-point role is established (pending the
+    /// IPARM-SURFACE sweep); exercised only at the linear layer.
     /// Pivoting strategy. Pardiso only.
     ///
     /// Default `kTwoByTwo`. Pardiso only.
@@ -162,16 +165,27 @@ struct IpmTerminationOptions {
 ///
 /// Member comments are generated from `HVEN_IPM_ADVANCED_OPTIONS_FIELDS`; edit the table.
 struct IpmAdvancedOptions {
+    /// EXPERIMENTAL — kFunnel, kMerit and kClassicMerit (kFilter, the default, is not). kFunnel:
+    /// corpus parity with the committed-rejected-step hole closed is not established (its per-label
+    /// corpus rows are provisional), nor is the funnel-width update form decided (the max form vs
+    /// KLV Eq. (13)). kMerit: WORK IN PROGRESS, never run end to end: no solve test and no corpus
+    /// label. kClassicMerit: lost the pre-registered D1 selection; kept only so
+    /// ipm_preset("classic") still reproduces the pre-D1 default a consumer pins, and retired once
+    /// that pin allows.
     /// Step-acceptance test. kFunnel and kFilter require the monitored barrier governor unless
     /// never_monotone is set.
     ///
     /// Default `kFilter`, which `validate()` requires to run above
     /// `IpmBarrierGovernorMode::kMonitored` unless `never_monotone` is set.
     IpmAcceptanceMode acceptance_mode = IpmAcceptanceMode::kFilter;
+    /// WORK IN PROGRESS — never run end to end: both rules ride kMerit, which has no solve test and
+    /// no corpus label; kFlexible also has no solve-level A/B against kSinglePenalty.
     /// Penalty rule; read only under kMerit.
     ///
     /// Read only under `IpmAcceptanceMode::kMerit`. Default `kSinglePenalty`.
     IpmMeritPenaltyRule merit_penalty_rule = IpmMeritPenaltyRule::kSinglePenalty;
+    /// EXPERIMENTAL — kClassicAdaptive (kMonitored, the default, is not): no promotion is sought;
+    /// it is kept as the governor of the classic and merit_l1 presets and retires with them.
     /// Barrier-parameter governor.
     ///
     /// Default `kMonitored`.
@@ -187,14 +201,21 @@ struct IpmAdvancedOptions {
     /// has no effect at all. Set together with `kMonitored`, which provides the
     /// safeguard it opts out of, it is refused. Default false.
     bool never_monotone = false;
+    /// EXPERIMENTAL — kL1Nested and kProximalSwitch (kOff, the default, is not). kL1Nested: has not
+    /// won the registered M8 one-field restoration decision, and its STEENBRD point-quality miss is
+    /// undiagnosed. kProximalSwitch: not shown to beat or complement kL1Nested on that battery.
     /// Restoration strategy.
     ///
     /// Default `kOff`.
     IpmRestorationMode restoration_mode = IpmRestorationMode::kOff;
+    /// EXPERIMENTAL — kProximalRegularization (kClassic, the default, is not): no battery win on a
+    /// named problem class, and negative evidence is on record.
     /// Inertia-correction strategy; kClassic assumes the exact Hessian.
     ///
     /// Default `kClassic`. Assumes the exact model Hessian.
     IpmInertiaMode inertia_mode = IpmInertiaMode::kClassic;
+    /// EXPERIMENTAL — no isolated battery win for turning it on (comparable solvers ship it on;
+    /// here it is off by default).
     /// Second-order corrections after a first-trial rejection. 0 is off.
     ///
     /// Second-order corrections after a first-trial rejection. Default 0 (off).
@@ -205,6 +226,7 @@ struct IpmAdvancedOptions {
     /// Further backtracking trials on the same direction once the classic
     /// ladder rejects and SOC is exhausted. Default 0 (off). Must be >= 0.
     Index max_extended_backtracks = 0;
+    /// EXPERIMENTAL — no isolated battery win for turning it on.
     /// The watchdog (Chamberlain, Powell, Lemarechal and Pedersen 1982).
     /// Default false.
     bool watchdog = false;
@@ -221,14 +243,23 @@ struct IpmAdvancedOptions {
     /// finite and > 1.
     double backtrack_divisor = 2.0;
 
+    /// WORK IN PROGRESS — kOptimize (kSolveEquations, the default, is not): never run in any solve
+    /// test or shipped configuration.
     /// What a kSolve phase iterates on.
     ///
     /// What an `IpmPhase::kSolve` phase iterates on. Default `kSolveEquations`.
     IpmSolvePhaseMode solve_phase_mode = IpmSolvePhaseMode::kSolveEquations;
+    /// EXPERIMENTAL — kProbe (kLoqo, the default, is not): its disclosed bound-pair defect (the
+    /// predictor's x paired with the current z) is unfixed, and it has no corpus label.
     /// Barrier update in the optimality phase. Default `kLoqo`.
     IpmBarrierMode optimize_barrier_mode = IpmBarrierMode::kLoqo;
+    /// EXPERIMENTAL — kProbe (kLoqo, the default, is not): its disclosed bound-pair defect (the
+    /// predictor's x paired with the current z) is unfixed, and it has no corpus label.
     /// Barrier update in the feasibility phase. Default `kLoqo`.
     IpmBarrierMode solve_barrier_mode = IpmBarrierMode::kLoqo;
+    /// EXPERIMENTAL — the choice among kAugmentedLagrangian, kLagrangian and kL1 (kNone is not
+    /// experimental): it is kClassicMerit's merit selector, kept only with kClassicMerit and
+    /// retired with it.
     /// Line search in the optimality phase. kNone takes the full step; which of the other three is
     /// set is read only under acceptance_mode kClassicMerit.
     ///
@@ -239,6 +270,9 @@ struct IpmAdvancedOptions {
     /// line search, judged by the acceptance strategy: choosing among them there
     /// changes nothing. Default `kAugmentedLagrangian`.
     IpmLineSearchMode optimize_line_search_mode = IpmLineSearchMode::kAugmentedLagrangian;
+    /// EXPERIMENTAL — the choice among kAugmentedLagrangian, kLagrangian and kL1 (kNone is not
+    /// experimental): it is kClassicMerit's merit selector, kept only with kClassicMerit and
+    /// retired with it.
     /// Line search in the feasibility phase. kNone takes the full step; which of the other three is
     /// set is read only under acceptance_mode kClassicMerit.
     ///
@@ -249,6 +283,8 @@ struct IpmAdvancedOptions {
     /// line search, judged by the acceptance strategy: choosing among them there
     /// changes nothing. Default `kNone`.
     IpmLineSearchMode solve_line_search_mode = IpmLineSearchMode::kNone;
+    /// WORK IN PROGRESS — kAllMinimum (kEqualityMultipliersPrimal, the default, is not): never run
+    /// in any solve test or shipped configuration; no corpus label.
     /// How the step length is shared between primal and multipliers.
     ///
     /// Default `kEqualityMultipliersPrimal`.

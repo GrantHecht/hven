@@ -135,6 +135,10 @@ struct SqpAdvancedOptions {
     /// primal_regularization is NOT scheduled by this lever or by anything else.
     bool adaptive_dual_regularization = true;
 
+    /// EXPERIMENTAL — a non-empty factory (empty, the funnel, is not): no second supported strategy
+    /// exists, and the seam is not strategy-agnostic: six dynamic_cast<FunnelStrategy*> sites gate
+    /// width retraction, the full-step mode and elastic-restoration rollback to the shipped funnel,
+    /// and the base class's resume default re-initializes.
     /// Factory for the globalization strategy, called once per solve. Empty means the funnel.
     ///
     /// Factory for the globalization strategy, called ONCE PER solve() call;
@@ -145,6 +149,9 @@ struct SqpAdvancedOptions {
     /// globalization. Two solves never share strategy state.
     std::function<std::unique_ptr<detail::GlobalizationStrategy>()> make_strategy;
 
+    /// EXPERIMENTAL — on by default, yet no measured warm-chain savings without robustness
+    /// regressions: never A/B-tested against globalized warm starts, and while armed no funnel
+    /// inequality constrains the committed iterates.
     /// The full-step-first warm rule: a warm solve begins in the funnel's full-step mode with a
     /// watchdog.
     ///
@@ -166,6 +173,7 @@ struct SqpAdvancedOptions {
     /// kOptimal.
     bool warm_full_step = true;
 
+    /// EXPERIMENTAL — no corpus win established.
     /// Stop the elastic penalty ladder once an escalation leaves the solution where the previous
     /// rung left it.
     ///
@@ -184,6 +192,7 @@ struct SqpAdvancedOptions {
     /// separates the two cases.
     bool elastic_ladder_early_exit = false;
 
+    /// EXPERIMENTAL — no corpus win established.
     /// Seed a cold solve's first QP working set from the activity geometry at x0.
     ///
     /// The crash basis, OPT-IN: when on, a COLD solve seeds its FIRST QP
@@ -211,6 +220,8 @@ struct SqpAdvancedOptions {
     /// subproblem itself, never from a fresh eval_ci call.
     bool crash_basis = false;
 
+    /// EXPERIMENTAL — kTier (kWalk, the default, is not): has not shown the win the M7 exit
+    /// criterion demands, under which it ships off.
     /// Which engine solves the elastic ladder's rungs. Default `kWalk`: the
     /// active-set walk hot-chains rung to rung, which a tier-solved rung cannot
     /// (it costs a second symbolic analysis). `kTier` hands each rung to the
@@ -255,6 +266,7 @@ struct SqpAdvancedOptions {
     /// Which walk solves are dumped; default `kOff`.
     QpDumpPolicy qp_dump_policy = QpDumpPolicy::kOff;
 
+    /// EXPERIMENTAL — not ratified: absent from the M7 W3 ratified list.
     /// Read the proximal carry off an ingested SqpWarmStart for the first SSN subproblem.
     ///
     /// Read the proximal carry off an ingested SqpWarmStart.
@@ -266,6 +278,7 @@ struct SqpAdvancedOptions {
     /// `qp_mode == QpMode::kWalk`. Default false.
     bool ssn_proximal_carry = false;
 
+    /// EXPERIMENTAL — no bench-label win, and under kLbfgsDamped it certifies B, not the NLP.
     /// Read the certifying exit's second-order evidence off the face-EQP factorization, saving one
     /// factorization.
     ///
@@ -292,6 +305,9 @@ struct SqpAdvancedOptions {
     /// SqpHessianMode::kLbfgsDamped the PD quasi-Newton B, so this certifies B, not the NLP.
     bool ssn_certify_from_face = false;
 
+    /// EXPERIMENTAL — kResidualArmed (kLadder, the default, is not): adopted at the M7 W3
+    /// ratification as a bounded-downside option; that ratification's promotion terms are not yet
+    /// met.
     /// The SSN regularization (sigma) rule.
     ///
     /// The two SSN rule levers. Forwarded verbatim onto the SsnOptions every
@@ -301,6 +317,8 @@ struct SqpAdvancedOptions {
     /// iteration's own setting.
     SsnSigmaRule ssn_sigma_rule = SsnSigmaRule::kLadder;
 
+    /// EXPERIMENTAL — kFarkasGated (kSymptoms, the default, is not): the 1e-4 re-derivation the M7
+    /// W3 ratification ordered has not been run.
     /// What turns an SSN infeasibility suspicion into an exit.
     ///
     /// What turns an SSN infeasibility suspicion into an exit; see
@@ -326,6 +344,7 @@ struct SqpAdvancedOptions {
     /// with `common.max_iterations` and the QP's own cap.
     Index max_consecutive_qp_failures = 3;
 
+    /// EXPERIMENTAL — no corpus win established.
     /// Re-solve a subproblem that spent its whole minor budget, once, at twice the
     /// cap. Default false: the retry is never attempted and no second engine is
     /// built.
@@ -369,6 +388,7 @@ struct SqpAdvancedOptions {
     /// linear algebra is the hven::linear backend's.
     bool equality_basis = true;
 
+    /// EXPERIMENTAL — no corpus cell shown to need it.
     /// Start each elastic walk rung at the feasible witness point.
     ///
     /// The elastic walk's feasible start. True starts each elastic walk
@@ -379,6 +399,7 @@ struct SqpAdvancedOptions {
     /// @see docs/counters.md (elastic tier)
     bool elastic_witness_start = false;
 
+    /// EXPERIMENTAL — no corpus cell shown to need it.
     /// A ladder rung that fails above a solved rung reports the solved rung instead.
     ///
     /// The last optimal rung. True: a ladder rung that fails above a
@@ -435,6 +456,7 @@ struct SqpAdvancedOptions {
     /// The caller's `common.max_factorizations` stays the hard cap on the whole solve.
     Index restoration_stall_factorizations = 5000;
 
+    /// EXPERIMENTAL — not yet swept inside the quasi-Newton program.
     /// Under kLbfgsDamped, also offer the pair of a rejected trial.
     ///
     /// Under kLbfgsDamped, also offer the pair of a REJECTED trial (one extra
@@ -442,6 +464,7 @@ struct SqpAdvancedOptions {
     /// pairs only.
     bool lbfgs_update_on_reject = false;
 
+    /// EXPERIMENTAL — not yet swept inside the quasi-Newton program.
     /// Under kLbfgsDamped, let B act on the nonlinear variables only.
     ///
     /// Under kLbfgsDamped, let B act on the NONLINEAR variables only -- those the model's
@@ -451,6 +474,7 @@ struct SqpAdvancedOptions {
     /// none. Read in no other mode.
     bool lbfgs_nonlinear_only = false;
 
+    /// EXPERIMENTAL — not yet swept inside the quasi-Newton program.
     /// Under kLbfgsDamped, a full-memory damped BFGS replaces the L-BFGS window at or below this
     /// dimension. 0 is never.
     ///
@@ -695,6 +719,8 @@ struct SqpOptions {
     /// own.
     QpOptions qp;
 
+    /// EXPERIMENTAL — kSsn and kIpqp (kWalk, the default, is not): neither has a corpus cost win
+    /// (both lost on cost at A4-0), and kSsn has no named robustness niche.
     /// Which QP kernel the driver's subproblems go through. kWalk is the shipped
     /// primal active-set walk (walk_engine.h) and is the default; kSsn selects the
     /// semismooth-Newton kernel (ssn_engine.h); kIpqp selects the interior-point
@@ -703,6 +729,7 @@ struct SqpOptions {
 
     // --- Problem scaling ---
 
+    /// EXPERIMENTAL — true: no win shown for row-alone scaling.
     /// The problem-scaling layer: solve a diagonally rescaled problem, results mapped back to
     /// caller units.
     ///
@@ -747,6 +774,8 @@ struct SqpOptions {
     /// is unbounded.
     double scaling_factor_max = 1e12;
 
+    /// EXPERIMENTAL — kAlways (kAuto, the default, and kOff are not): no problem class shown where
+    /// unconditional scaling beats the gated kAuto rule.
     /// The column (variable) layer of problem scaling. When it fires the
     /// engine solves the problem in the variables x~ = x / d, d the power-of-two column
     /// half of a Ruiz equilibration of [Je; Ji] at the start point
@@ -854,6 +883,7 @@ struct SqpOptions {
     /// `sqp.restoration_proximity > 0` (the exact zeta D^2 + QN split is not shipped).
     SqpHessianMode hessian_mode = SqpHessianMode::kExact;
 
+    /// EXPERIMENTAL — not yet swept inside the quasi-Newton program.
     /// The L-BFGS window length m under kLbfgsDamped.
     ///
     /// The L-BFGS window length m (pairs kept) under kLbfgsDamped; read in no other
