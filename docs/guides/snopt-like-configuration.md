@@ -91,8 +91,8 @@ Caller-unit step limit. `caller_step_limit = r` (default 0, off) narrows every Q
 to `|dx_j| <= r * (1 + |x_j|)` in the caller's units, whatever the scaling and QP mode, including
 the restoration phase's steps in the original variables (its elastic slacks are not limited). A
 variable stopped by the limit is reported free (zero bound multiplier) and the step counts as
-trust-region-limited for the radius-growth decision, but the row reports it as `cap_binding`, not
-`tr_binding`. The trust region stays in the engine's units. These options are SQP-only: the
+trust-region-limited for the radius-growth decision, but the row reports it as `step_limit_binding`, not
+`trust_region_binding`. The trust region stays in the engine's units. These options are SQP-only: the
 interior-point solver has no trust region, column layer or walk QP.
 
 Console and trace units. With column scaling firing, the console `step` and `radius` columns
@@ -121,14 +121,14 @@ re-solve) for the work the row cost, and
 row's own. Full definitions are in `docs/trace-schema-v1.md`.
 
 Per-row step diagnostics. The row's `diagnostics.sqp` object (unstable: it may change in any minor
-release) reports `pred_df` (the model's predicted objective
+release) reports `predicted_decrease` (the model's predicted objective
 decrease, the number the switching and trust-region-growth tests use), `f_trial` and `h_trial`
 (objective and l1 violation at the trial point), `soc_f` / `soc_h` (the same at the second-order-
 correction point when one was tried), `h_lin` (the l1 violation the QP step leaves in the
-linearized constraints); the stable `sqp` block carries the two binding flags `tr_binding` (the
-trust radius limited the step) and `cap_binding` (a `caller_step_limit` pin did), the same
+linearized constraints); the stable `sqp` block carries the two binding flags `trust_region_binding` (the
+trust radius limited the step) and `step_limit_binding` (a `caller_step_limit` pin did), the same
 `SqpIterationInfo` the iteration callback receives. All of these are report-only: no decision reads them.
-Row `t_s` is seconds since the solve began on a monotonic clock, informational.
+Row `elapsed_seconds` is seconds since the solve began on a monotonic clock, informational.
 
 Failed-QP dump. `advanced.qp_dump_directory` plus `advanced.qp_dump_policy` (`QpDumpPolicy::kOff`
 default, `kFailed`, `kAll`) write each qualifying walk solve (the major's QP, SOC, cap retry, the

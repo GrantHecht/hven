@@ -147,8 +147,8 @@ void expect_same_info(const std::optional<hven::SqpIterationInfo> &a,
     EXPECT_EQ(a->active_set_size, b->active_set_size);
     EXPECT_EQ(a->verdict, b->verdict);
     EXPECT_EQ(a->elastic, b->elastic);
-    EXPECT_EQ(a->tr_binding, b->tr_binding);
-    EXPECT_EQ(a->cap_binding, b->cap_binding);
+    EXPECT_EQ(a->trust_region_binding, b->trust_region_binding);
+    EXPECT_EQ(a->step_limit_binding, b->step_limit_binding);
 }
 
 /// @brief Records every event and never stops.
@@ -2258,7 +2258,7 @@ TEST(Callback, IpmTerminalEventDescribesTheReturnedPointUnderReturnBest) {
         double scale = 1.0;
         void on_solve_begin(const hven::SolveBeginTraceEvent &e) override {
             if (e.ipm) {
-                scale = e.ipm->obj_scale;
+                scale = e.ipm->objective_scale;
             }
         }
         void on_iter(const hven::IterTraceEvent &e) override {

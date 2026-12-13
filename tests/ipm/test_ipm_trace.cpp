@@ -905,9 +905,9 @@ TEST(IpmTrace, SolveBeginCarriesHs071sDimensionsCensusAndSettings) {
     EXPECT_EQ(field(b, "max_iterations"), "40");
     // The solver's own split (HS071's one two-sided row is split by the
     // transcription into an equality and an inequality) is in the `ipm` block.
-    EXPECT_EQ(field(b, "n_reduced"), "4");
-    EXPECT_EQ(field(b, "me"), "1");
-    EXPECT_EQ(field(b, "mi"), "1");
+    EXPECT_EQ(field(b, "reduced_variables"), "4");
+    EXPECT_EQ(field(b, "equality_rows"), "1");
+    EXPECT_EQ(field(b, "inequality_rows"), "1");
     EXPECT_EQ(field(b, "phases"), "1");
     EXPECT_EQ(field(b, "hven_version").empty(), false);
     EXPECT_EQ(field(b, "inertia_mode"), "\"classic\"");
@@ -1350,17 +1350,25 @@ std::string strip_timing(const std::string &text) {
 /// informational and never asserted -- so a byte comparison of two streams has
 /// to do something about them. Dropping the lines that carry one would throw
 /// away every other key on those lines; masking keeps them. The list is the
-/// whole of the schema's wall-clock vocabulary: `solve.end`'s `wall_s` and the
+/// whole of the schema's wall-clock vocabulary: `solve.end`'s `wall_seconds` and the
 /// `ipm` block's seven,
 /// `ipm.kkt_analysis`'s one, and `ipm.phase.exit`'s five (its own four plus the
 /// embedded report's `phase_seconds`).
 std::string mask_wall_clock(const std::string &stream) {
-    static const std::vector<std::string> kTimeKeys = {
-        "total_time_s",  "pre_time_s",      "func_time_s",
-        "kkt_time_s",    "print_time_s",    "solver_init_time_s",
-        "misc_time_s",   "analysis_time_s", "total_s",
-        "func_s",        "kkt_s",           "print_s",
-        "phase_seconds", "wall_s"};
+    static const std::vector<std::string> kTimeKeys = {"total_seconds",
+                                                       "preprocessing_seconds",
+                                                       "evaluation_seconds",
+                                                       "kkt_seconds",
+                                                       "print_seconds",
+                                                       "solver_initialization_seconds",
+                                                       "other_seconds",
+                                                       "analysis_time_s",
+                                                       "total_s",
+                                                       "func_s",
+                                                       "kkt_s",
+                                                       "print_s",
+                                                       "phase_seconds",
+                                                       "wall_seconds"};
     std::string out = stream;
     for (const std::string &k : kTimeKeys) {
         const std::string needle = "\"" + k + "\":";
@@ -1712,8 +1720,8 @@ TEST(IpmTrace, SolveBeginCarriesTheEngineFactsTheConsoleHeaderNeeds) {
     // installs no internal row -- a reading, not a missing value.
     EXPECT_EQ(field(b, "internal_fixed_rows"), "0");
     // The KKT system is real: a positive dimension and a positive fill.
-    EXPECT_GT(std::stoll(field(b, "kkt_dim")), 0);
-    EXPECT_GT(std::stoll(field(b, "kkt_nnz")), 0);
+    EXPECT_GT(std::stoll(field(b, "kkt_dimension")), 0);
+    EXPECT_GT(std::stoll(field(b, "kkt_nonzeros")), 0);
     // The acceptable tolerances are the shipped defaults, and each is LOOSER than
     // its convergence counterpart -- the ordering `validate()` enforces.
     EXPECT_GT(std::stod(field(b, "acceptable_stationarity_tol")),
@@ -1723,9 +1731,9 @@ TEST(IpmTrace, SolveBeginCarriesTheEngineFactsTheConsoleHeaderNeeds) {
     EXPECT_GT(std::stod(field(b, "acceptable_inequality_tol")),
               std::stod(field(b, "feasibility_tol")));
     EXPECT_GT(std::stod(field(b, "acceptable_complementarity_tol")), 0.0);
-    EXPECT_GT(std::stoll(field(b, "max_acceptable_iterations")), 0);
-    EXPECT_EQ(field(b, "initial_mu").empty(), false);
-    EXPECT_EQ(field(b, "obj_scale"), "1");
+    EXPECT_GT(std::stoll(field(b, "acceptable_iterations")), 0);
+    EXPECT_EQ(field(b, "barrier_initial").empty(), false);
+    EXPECT_EQ(field(b, "objective_scale"), "1");
 }
 
 // ===========================================================================

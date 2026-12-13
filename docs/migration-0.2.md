@@ -670,7 +670,7 @@ keeps an internal working row; it is not in the public headers). The SQP row gai
 | `h.qp_solved` | `h.sqp->qp_solved` |
 | `h.qp_status`, `h.qp_minor_iters`, `h.qp_factorizations` | `h.sqp->qp_status`, `qp_minor_iterations`, `qp_factorizations` (`std::optional`, `nullopt` when `!qp_solved`) |
 | `h.verdict` | `h.sqp->verdict` (`std::optional`, `nullopt` when `!qp_solved`) |
-| `h.tr_binding` | `h.sqp->tr_binding` |
+| `h.tr_binding` | `h.sqp->trust_region_binding` (step 12 name) |
 | `h.soc_applied` | `h.soc` |
 | `h.elastic_applied`, `h.elastic_rho0_ceiling_hit` | `h.sqp->elastic`, `h.sqp->elastic_clamped` |
 | `h.restoration_seed_used` | `h.sqp->restoration_seed_used` |
@@ -1220,3 +1220,29 @@ REACHED its point (it fires before the point is factorized), the record the step
 the event's `alpha_primal` / `alpha_dual` are the fraction-to-boundary maxima where the record's are
 the lengths actually taken (identity 5 of `docs/trace-schema-v1.md`). On the SQP the event's block
 and the record's are equal, member for member.
+
+## Trace keys are the members' names (M8 final API round, step 12, O4)
+
+A trace key is now the C++ member's name, and a duration is `<what>_seconds`. Key and member are
+renamed together; values, key order and meanings are unchanged.
+
+| record | before (key and member) | after |
+|---|---|---|
+| `solve.end` (`SolveEndTraceEvent`) | `wall_s` | `wall_seconds` |
+| `solve.end.ipm` (`IpmSolveEndInfo`) | `total_time_s`, `pre_time_s`, `func_time_s`, `kkt_time_s`, `print_time_s`, `solver_init_time_s`, `misc_time_s` | `total_seconds`, `preprocessing_seconds`, `evaluation_seconds`, `kkt_seconds`, `print_seconds`, `solver_initialization_seconds`, `other_seconds` |
+| `solve.end.sqp` (`SqpSolveEndInfo`) | `obj_scale`, `col_spread` | `objective_scale`, `column_spread` |
+| `solve.begin.ipm` (`IpmSolveBeginInfo`) | `n_reduced`, `me`, `mi`, `max_acceptable_iterations`, `initial_mu`, `obj_scale`, `kkt_dim`, `kkt_nnz` | `reduced_variables`, `equality_rows`, `inequality_rows`, `acceptable_iterations`, `barrier_initial`, `objective_scale`, `kkt_dimension`, `kkt_nonzeros` |
+| `solve.begin.sqp` (`SqpSolveBeginInfo`) | `me`, `mi`, `ws_algebra` | `equality_rows`, `inequality_rows`, `working_set_algebra` |
+| `iter.sqp` (`SqpIterationInfo`) | `tr_binding`, `cap_binding` | `trust_region_binding`, `step_limit_binding` |
+| `iter.diagnostics.sqp` (`SqpIterationDiagnostics`) | `t_s`, `pred_df` | `elapsed_seconds`, `predicted_decrease` |
+| `iter` core (`IterationRecord`), keys unchanged | members `stationarity` / `tested_stationarity` (keys `stationarity_caller` / `stationarity`); likewise feasibility and complementarity | members `stationarity_caller` / `stationarity`, the keys' names |
+
+**The core members swap: no compiler error catches it.** `IterationRecord::stationarity` used to be
+the caller-unit value and is now the TESTED value (the scaled problem's, what the convergence test
+compares with `optimality_tol`; equal to the caller value on an unscaled solve). Code that read
+`rec.stationarity` for the caller-unit number reads `rec.stationarity_caller`; code that read
+`rec.tested_stationarity` reads `rec.stationarity` (it no longer compiles, so it is found). The
+callback's `IterationEvent::stationarity` is unchanged: still the caller-unit value. A trace reader
+that read a renamed key reads the new one; every other key is unchanged. `iter.diagnostics` and
+`solve.end.counters` are the schema's two extensible regions (section 6.1 of
+`docs/trace-schema-v1.md`): a reader treats a missing key there as absent.

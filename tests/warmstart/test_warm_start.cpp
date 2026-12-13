@@ -1091,11 +1091,13 @@ TEST(WarmStart, HotReuseIsNeverAnswerObservable) {
         const IterationRecord &w = warm.history[k];
         const std::string row = "row " + std::to_string(k) + " ";
         expect_same_bits(h.f.value(), w.f.value(), row + "f");
-        expect_same_bits(h.stationarity, w.stationarity, row + "stationarity");
-        expect_same_bits(h.feasibility, w.feasibility, row + "feasibility");
-        expect_same_bits(h.complementarity, w.complementarity, row + "complementarity");
-        expect_same_bits(std::max(h.stationarity, h.feasibility),
-                         std::max(w.stationarity, w.feasibility), row + "kkt_residual");
+        expect_same_bits(h.stationarity_caller, w.stationarity_caller, row + "stationarity");
+        expect_same_bits(h.feasibility_caller, w.feasibility_caller, row + "feasibility");
+        expect_same_bits(h.complementarity_caller, w.complementarity_caller,
+                         row + "complementarity");
+        expect_same_bits(std::max(h.stationarity_caller, h.feasibility_caller),
+                         std::max(w.stationarity_caller, w.feasibility_caller),
+                         row + "kkt_residual");
         expect_same_bits(h.sqp->violation_l1, w.sqp->violation_l1, row + "violation_l1");
         expect_same_bits(h.sqp->trust_radius, w.sqp->trust_radius, row + "tr_radius");
         expect_same_bits(h.step_norm.value_or(0.0), w.step_norm.value_or(0.0), row + "step_norm");
@@ -1642,11 +1644,11 @@ TEST(WarmStart, WatchdogRestoresOnDivergence) {
     // ended on) must describe the warm point, not the diverged iterate that
     // preceded it.
     ASSERT_GT(wd.history.size(), 4u);
-    EXPECT_LT(std::max(wd.history[4].stationarity, wd.history[4].feasibility),
-              std::max(wd.history[3].stationarity, wd.history[3].feasibility))
+    EXPECT_LT(std::max(wd.history[4].stationarity_caller, wd.history[4].feasibility_caller),
+              std::max(wd.history[3].stationarity_caller, wd.history[3].feasibility_caller))
         << "the pass that ended the mode records the RESTORED iterate";
-    EXPECT_DOUBLE_EQ(std::max(wd.history[4].stationarity, wd.history[4].feasibility),
-                     std::max(wd.history[0].stationarity, wd.history[0].feasibility))
+    EXPECT_DOUBLE_EQ(std::max(wd.history[4].stationarity_caller, wd.history[4].feasibility_caller),
+                     std::max(wd.history[0].stationarity_caller, wd.history[0].feasibility_caller))
         << "and the best iterate here is the warm point the mode started from";
 
     // The safety invariant again, on the run that took the watchdog exit: a
@@ -1734,25 +1736,29 @@ TEST(WarmStart, WatchdogStallExitBreaksAFullStepCycle) {
     // THE CYCLE ITSELF, pinned so the fixture cannot silently stop cycling and
     // leave this test asserting the watchdog on a run that never needed it.
     ASSERT_GT(sol.history.size(), 6u);
-    EXPECT_DOUBLE_EQ(std::max(sol.history[3].stationarity, sol.history[3].feasibility),
-                     std::max(sol.history[1].stationarity, sol.history[1].feasibility));
-    EXPECT_DOUBLE_EQ(std::max(sol.history[5].stationarity, sol.history[5].feasibility),
-                     std::max(sol.history[1].stationarity, sol.history[1].feasibility));
-    EXPECT_DOUBLE_EQ(std::max(sol.history[4].stationarity, sol.history[4].feasibility),
-                     std::max(sol.history[2].stationarity, sol.history[2].feasibility));
-    EXPECT_GT(std::max(sol.history[2].stationarity, sol.history[2].feasibility),
-              std::max(sol.history[1].stationarity, sol.history[1].feasibility))
+    EXPECT_DOUBLE_EQ(
+        std::max(sol.history[3].stationarity_caller, sol.history[3].feasibility_caller),
+        std::max(sol.history[1].stationarity_caller, sol.history[1].feasibility_caller));
+    EXPECT_DOUBLE_EQ(
+        std::max(sol.history[5].stationarity_caller, sol.history[5].feasibility_caller),
+        std::max(sol.history[1].stationarity_caller, sol.history[1].feasibility_caller));
+    EXPECT_DOUBLE_EQ(
+        std::max(sol.history[4].stationarity_caller, sol.history[4].feasibility_caller),
+        std::max(sol.history[2].stationarity_caller, sol.history[2].feasibility_caller));
+    EXPECT_GT(std::max(sol.history[2].stationarity_caller, sol.history[2].feasibility_caller),
+              std::max(sol.history[1].stationarity_caller, sol.history[1].feasibility_caller))
         << "the cycle's other leg is WORSE, so this is a stall and not a plateau of equals";
 
     // ... and the growth signal never reaching 2 is what makes the window
     // load-bearing: no two CONSECUTIVE majors of the mode both grow.
     for (std::size_t k = 1; k + 1 < 6; ++k) {
         const bool grew_here =
-            std::max(sol.history[k].stationarity, sol.history[k].feasibility) >
-            std::max(sol.history[k - 1].stationarity, sol.history[k - 1].feasibility);
+            std::max(sol.history[k].stationarity_caller, sol.history[k].feasibility_caller) >
+            std::max(sol.history[k - 1].stationarity_caller, sol.history[k - 1].feasibility_caller);
         const bool grew_next =
-            std::max(sol.history[k + 1].stationarity, sol.history[k + 1].feasibility) >
-            std::max(sol.history[k].stationarity, sol.history[k].feasibility);
+            std::max(sol.history[k + 1].stationarity_caller,
+                     sol.history[k + 1].feasibility_caller) >
+            std::max(sol.history[k].stationarity_caller, sol.history[k].feasibility_caller);
         EXPECT_FALSE(grew_here && grew_next)
             << "two consecutive growths at k=" << k << " would have fired the DIVERGENCE exit "
             << "instead, and this fixture would stop testing the window";
@@ -1760,8 +1766,9 @@ TEST(WarmStart, WatchdogStallExitBreaksAFullStepCycle) {
 
     // The restore landed on the best iterate the mode saw (trial 1's leg of the
     // cycle), not on the worse leg the mode was standing on.
-    EXPECT_DOUBLE_EQ(std::max(sol.history[6].stationarity, sol.history[6].feasibility),
-                     std::max(sol.history[1].stationarity, sol.history[1].feasibility));
+    EXPECT_DOUBLE_EQ(
+        std::max(sol.history[6].stationarity_caller, sol.history[6].feasibility_caller),
+        std::max(sol.history[1].stationarity_caller, sol.history[1].feasibility_caller));
 
     // And the solve is correct: HS5's own optimum, as the gated run finds it.
     SqpOptions gated_opts = opts;
@@ -2093,14 +2100,15 @@ TEST(WarmStart, BudgetReturnsUsableIterate) {
     const SqpKkt kkt_at_x =
         evaluate_kkt(*p.model, sol.x, hven::detail::engine_rows(sol).lambda_e,
                      hven::detail::engine_rows(sol).lambda_i, opts.common.feasibility_tol);
-    EXPECT_DOUBLE_EQ(kkt_at_x.residual(),
-                     std::max(sol.history[best].stationarity, sol.history[best].feasibility));
+    EXPECT_DOUBLE_EQ(kkt_at_x.residual(), std::max(sol.history[best].stationarity_caller,
+                                                   sol.history[best].feasibility_caller));
 
     // THE PIN this test would otherwise pass vacuously without: the returned
     // point is NOT the min-KKT one (trial 3's KKT = 0.0715955, strictly
     // smaller than trial 1's 4) -- the two orderings really do disagree here.
-    EXPECT_GT(std::max(sol.history[best].stationarity, sol.history[best].feasibility),
-              std::max(sol.history.back().stationarity, sol.history.back().feasibility));
+    EXPECT_GT(
+        std::max(sol.history[best].stationarity_caller, sol.history[best].feasibility_caller),
+        std::max(sol.history.back().stationarity_caller, sol.history.back().feasibility_caller));
 
     EXPECT_TRUE(SqpWarmAccess::state(sol.sqp_warm_start).valid);
     ASSERT_EQ(SqpWarmAccess::state(sol.sqp_warm_start).x.size(), sol.x.size());

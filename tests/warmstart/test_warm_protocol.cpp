@@ -475,8 +475,8 @@ TEST(WarmProtocol, MultipliersOnlySeedResolvesSeededOnSqp) {
         ASSERT_FALSE(cold.history.empty());
         EXPECT_TRUE(bits_equal("history[0].f.value()", out.history.front().f.value(),
                                cold.history.front().f.value()));
-        EXPECT_TRUE(bits_equal("history[0].feasibility", out.history.front().feasibility,
-                               cold.history.front().feasibility));
+        EXPECT_TRUE(bits_equal("history[0].feasibility", out.history.front().feasibility_caller,
+                               cold.history.front().feasibility_caller));
         EXPECT_TRUE(bits_equal("history[0].sqp->violation_l1",
                                out.history.front().sqp->violation_l1,
                                cold.history.front().sqp->violation_l1));

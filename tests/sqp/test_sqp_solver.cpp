@@ -193,12 +193,12 @@ void record_history(const SqpResult &sol, const std::string &tag) {
             fmt::format("{}_it{}", tag, k),
             fmt::format("f={:.10g} stat={:.6g} feas={:.6g} kkt={:.6g} h={:.6g} step={:.6g} "
                         "delta={:.6g} minor={} fact={} tr={} verdict={}",
-                        h.f.value(), h.stationarity, h.feasibility,
-                        std::max(h.stationarity, h.feasibility), h.sqp->violation_l1,
+                        h.f.value(), h.stationarity_caller, h.feasibility_caller,
+                        std::max(h.stationarity_caller, h.feasibility_caller), h.sqp->violation_l1,
                         h.step_norm.value_or(0.0), h.sqp->trust_radius,
                         h.sqp->qp_minor_iterations.value_or(0),
-                        h.diagnostics.sqp->qp_factorizations.value_or(0), h.sqp->tr_binding ? 1 : 0,
-                        verdict));
+                        h.diagnostics.sqp->qp_factorizations.value_or(0),
+                        h.sqp->trust_region_binding ? 1 : 0, verdict));
     }
 }
 
@@ -746,7 +746,7 @@ TEST(SqpSolverContract, NanIterateIsNeverAdoptedOrCertified) {
     ASSERT_FALSE(sol.history.empty());
     for (const IterationRecord &h : sol.history) {
         EXPECT_TRUE(std::isfinite(h.f.value())) << "trial " << h.iteration;
-        EXPECT_TRUE(std::isfinite(std::max(h.stationarity, h.feasibility)))
+        EXPECT_TRUE(std::isfinite(std::max(h.stationarity_caller, h.feasibility_caller)))
             << "trial " << h.iteration;
     }
     EXPECT_LT(std::abs(sol.x(0)), NanPastRadiusModel::kFiniteRadius)
@@ -764,8 +764,10 @@ TEST(SqpSolverContract, NanIterateIsNeverAdoptedOrCertified) {
     EXPECT_EQ(bad.counters.major_iters, 0);
     ASSERT_EQ(bad.history.size(), 1u);
     EXPECT_FALSE(bad.history[0].sqp->qp_solved) << "the solve stopped AT the bad iterate";
-    EXPECT_TRUE(std::isnan(std::max(bad.history[0].stationarity, bad.history[0].feasibility)))
-        << "kkt_residual read " << std::max(bad.history[0].stationarity, bad.history[0].feasibility)
+    EXPECT_TRUE(
+        std::isnan(std::max(bad.history[0].stationarity_caller, bad.history[0].feasibility_caller)))
+        << "kkt_residual read "
+        << std::max(bad.history[0].stationarity_caller, bad.history[0].feasibility_caller)
         << " on a NaN iterate";
     // Multipliers are cleared: nothing priced at a NaN iterate is meaningful.
     EXPECT_LT(bad.z.lpNorm<Eigen::Infinity>(), 1e-300);
@@ -832,8 +834,8 @@ TEST(SqpSolverContract, UnevaluableStartPointEmitsAColdHandOffSoARetryIsHonoured
     EXPECT_NE(retry.status, SolveStatus::kNumericalError)
         << "the retry ran at the caller's x0, where the model IS evaluable";
     ASSERT_FALSE(retry.history.empty());
-    EXPECT_TRUE(std::isfinite(
-        std::max(retry.history.front().stationarity, retry.history.front().feasibility)))
+    EXPECT_TRUE(std::isfinite(std::max(retry.history.front().stationarity_caller,
+                                       retry.history.front().feasibility_caller)))
         << "the FIRST iterate measured was the corrected one, not the discarded 50";
     EXPECT_LT(std::abs(retry.x(0)), NanPastRadiusModel::kFiniteRadius);
 
@@ -1547,7 +1549,7 @@ TEST(SqpSolverEquality, QuadraticConvergenceOnHs7) {
     // radius. Without this the contraction below could be an artifact of the
     // box rather than a property of the Newton iteration.
     for (const IterationRecord &h : sol.history) {
-        EXPECT_FALSE(h.sqp->tr_binding) << "trial " << h.iteration;
+        EXPECT_FALSE(h.sqp->trust_region_binding) << "trial " << h.iteration;
     }
 
     // --- the contraction test, on the last three recorded residuals -------
@@ -1560,9 +1562,12 @@ TEST(SqpSolverEquality, QuadraticConvergenceOnHs7) {
     //   r_{k+1}/r_k^2  0.156,    0.0846      (bounded -> QUADRATIC)
     ASSERT_GE(sol.history.size(), 3u);
     const std::size_t m = sol.history.size();
-    const double r0 = std::max(sol.history[m - 3].stationarity, sol.history[m - 3].feasibility);
-    const double r1 = std::max(sol.history[m - 2].stationarity, sol.history[m - 2].feasibility);
-    const double r2 = std::max(sol.history[m - 1].stationarity, sol.history[m - 1].feasibility);
+    const double r0 =
+        std::max(sol.history[m - 3].stationarity_caller, sol.history[m - 3].feasibility_caller);
+    const double r1 =
+        std::max(sol.history[m - 2].stationarity_caller, sol.history[m - 2].feasibility_caller);
+    const double r2 =
+        std::max(sol.history[m - 1].stationarity_caller, sol.history[m - 1].feasibility_caller);
     ASSERT_GT(r0, 0.0);
     ASSERT_GT(r1, 0.0);
 
@@ -1753,7 +1758,7 @@ TEST(SqpSolverBounds, Hs3ReachesItsBoundConstrainedSolution) {
     opts.common.max_iterations = 60;
     expect_solves_to(3, x_star, 1e-4, 1e-8, opts, /*major_budget=*/40, "hs3");
 
-    // IterationRecord::tr_binding must actually be OBSERVED TRUE somewhere in the
+    // the record's sqp->trust_region_binding must actually be OBSERVED TRUE somewhere in the
     // suite, or the field is untested and hard-coding it to false would pass
     // everything. HS3 is where it is unmissable: the Newton step wants
     // p1 ~ -10 against a radius of 1, so the radius binds on 9 of this
@@ -1764,9 +1769,11 @@ TEST(SqpSolverBounds, Hs3ReachesItsBoundConstrainedSolution) {
     SqpSolver driver(opts);
     const SqpResult sol =
         driver.solve(hven::detail::problem_ref(*p.model), (*p.model).start_point());
-    const Index binding = std::count_if(sol.history.begin(), sol.history.end(),
-                                        [](const IterationRecord &h) { return h.sqp->tr_binding; });
-    EXPECT_GT(binding, 0) << "tr_binding was never set on a fixture whose radius provably binds";
+    const Index binding =
+        std::count_if(sol.history.begin(), sol.history.end(),
+                      [](const IterationRecord &h) { return h.sqp->trust_region_binding; });
+    EXPECT_GT(binding, 0)
+        << "trust_region_binding was never set on a fixture whose radius provably binds";
     EXPECT_LT(binding, static_cast<Index>(sol.history.size()))
         << "the radius must also RELEASE as the iterate converges";
     ::testing::Test::RecordProperty("hs3_tr_binding_rows",
@@ -1995,8 +2002,9 @@ TEST(SqpSolverGlobalization, FunnelIsMonotoneInFOnHs1) {
             worst_f_jump =
                 std::max(worst_f_jump, sol.history[k].f.value() / sol.history[k - 1].f.value());
         }
-        if (std::max(sol.history[k].stationarity, sol.history[k].feasibility) >
-            std::max(sol.history[k - 1].stationarity, sol.history[k - 1].feasibility)) {
+        if (std::max(sol.history[k].stationarity_caller, sol.history[k].feasibility_caller) >
+            std::max(sol.history[k - 1].stationarity_caller,
+                     sol.history[k - 1].feasibility_caller)) {
             ++kkt_increases;
         }
     }
@@ -2128,8 +2136,9 @@ TEST(SqpSolverGlobalization, Hs5ConvergesFromATooLargeRadiusAfterShrinking) {
     // The period-2 cycle is GONE: no two rows two apart repeat to the bit.
     Index repeats = 0;
     for (std::size_t k = 0; k + 2 < sol.history.size(); ++k) {
-        if (std::max(sol.history[k].stationarity, sol.history[k].feasibility) ==
-            std::max(sol.history[k + 2].stationarity, sol.history[k + 2].feasibility)) {
+        if (std::max(sol.history[k].stationarity_caller, sol.history[k].feasibility_caller) ==
+            std::max(sol.history[k + 2].stationarity_caller,
+                     sol.history[k + 2].feasibility_caller)) {
             ++repeats;
         }
     }
@@ -2710,8 +2719,9 @@ TEST(SqpSolverTrustRegion, RejectionShrinksAndRetriesHotly) {
     // nothing -- seed.x stays zero).
     EXPECT_DOUBLE_EQ(sol.history[0].f.value(), sol.history[1].f.value());
     EXPECT_DOUBLE_EQ(sol.history[1].f.value(), sol.history[2].f.value());
-    EXPECT_DOUBLE_EQ(std::max(sol.history[0].stationarity, sol.history[0].feasibility),
-                     std::max(sol.history[2].stationarity, sol.history[2].feasibility));
+    EXPECT_DOUBLE_EQ(
+        std::max(sol.history[0].stationarity_caller, sol.history[0].feasibility_caller),
+        std::max(sol.history[2].stationarity_caller, sol.history[2].feasibility_caller));
     for (const IterationRecord &h : sol.history) {
         EXPECT_LE(h.step_norm.value_or(0.0), h.sqp->trust_radius * (1.0 + 1e-9))
             << "trial " << h.iteration;
@@ -3144,9 +3154,11 @@ TEST(SqpSolverTrustRegion, RejectedMultipliersAreDiscarded) {
     // (1) BIT-IDENTICAL measurement rows: the iterate never moved, and neither
     // did the multipliers it is measured against.
     for (std::size_t k = 1; k < sol.history.size(); ++k) {
-        EXPECT_DOUBLE_EQ(sol.history[k].stationarity, sol.history[0].stationarity) << "row " << k;
-        EXPECT_DOUBLE_EQ(std::max(sol.history[k].stationarity, sol.history[k].feasibility),
-                         std::max(sol.history[0].stationarity, sol.history[0].feasibility))
+        EXPECT_DOUBLE_EQ(sol.history[k].stationarity_caller, sol.history[0].stationarity_caller)
+            << "row " << k;
+        EXPECT_DOUBLE_EQ(
+            std::max(sol.history[k].stationarity_caller, sol.history[k].feasibility_caller),
+            std::max(sol.history[0].stationarity_caller, sol.history[0].feasibility_caller))
             << "row " << k;
         EXPECT_DOUBLE_EQ(sol.history[k].f.value(), sol.history[0].f.value()) << "row " << k;
         EXPECT_DOUBLE_EQ(sol.history[k].sqp->violation_l1, sol.history[0].sqp->violation_l1)
@@ -3155,7 +3167,7 @@ TEST(SqpSolverTrustRegion, RejectedMultipliersAreDiscarded) {
     // The measurement is only load-bearing if the discarded multipliers would
     // have CHANGED it: |grad f| at the start point is ~10 and the QP's own
     // equality price is ~10 with Je = (0, 1), so a leak collapses it.
-    EXPECT_NEAR(sol.history[0].stationarity, 9.9995, 1e-9);
+    EXPECT_NEAR(sol.history[0].stationarity_caller, 9.9995, 1e-9);
 
     // (2) Nothing was ever accepted, so the reported prices are still zero.
     ASSERT_EQ(hven::detail::engine_rows(sol).lambda_e.size(), 1);
@@ -3503,7 +3515,7 @@ TEST(SqpSolverQpFailure, QpNumericalErrorShrinksInsteadOfAborting) {
         EXPECT_EQ(sol.history[1].sqp->qp_status.value_or(hven::QpStatus::kOptimal),
                   QpStatus::kOptimal);
         EXPECT_DOUBLE_EQ(sol.history[1].f.value(), sol.history[0].f.value());
-        EXPECT_DOUBLE_EQ(sol.history[1].stationarity, sol.history[0].stationarity);
+        EXPECT_DOUBLE_EQ(sol.history[1].stationarity_caller, sol.history[0].stationarity_caller);
 
         EXPECT_EQ(sol.counters.major_iters, 3);
         EXPECT_EQ(sol.counters.rejected_steps, 1);
@@ -4253,7 +4265,7 @@ TEST(SqpSolverNonfiniteRollback, AnAcceptedStepOntoAnInfiniteGradientIsRolledBac
     EXPECT_EQ(sol.counters.diagnostics.nonfinite_subproblems, 0);
     ASSERT_GE(sol.history.size(), 2u);
     EXPECT_FALSE(sol.history[1].sqp->qp_solved);
-    EXPECT_TRUE(std::isnan(sol.history[1].stationarity)) << "the abandoned point's gradient";
+    EXPECT_TRUE(std::isnan(sol.history[1].stationarity_caller)) << "the abandoned point's gradient";
 }
 
 // BOUNDED: no rollback is taken where the shrink would cross the radius floor -- there
@@ -6113,7 +6125,7 @@ TEST(SqpSolverElastic, InconsistentLinearizationRecovers) {
         // also strong (actual/pred = 3.25/3.25 = 1 >= 0.75), the growth rule
         // fires and the next trial is solved at 2. Both halves would silently
         // disappear if tr_active came back all-false.
-        EXPECT_TRUE(sol.history[0].sqp->tr_binding);
+        EXPECT_TRUE(sol.history[0].sqp->trust_region_binding);
         EXPECT_DOUBLE_EQ(sol.history[0].sqp->trust_radius, 1.0);
         EXPECT_DOUBLE_EQ(sol.history[1].sqp->trust_radius, 2.0);
 
@@ -7022,8 +7034,9 @@ TEST(SqpSolverDiagnostics, HistoryRecordsTheFormalizedPerMajorContract) {
     for (std::size_t i = 0; i < sol.history.size(); ++i) {
         const IterationRecord &row = sol.history[i];
         EXPECT_TRUE(std::isfinite(row.f.value())) << "row " << i;
-        EXPECT_TRUE(std::isfinite(std::max(row.stationarity, row.feasibility))) << "row " << i;
-        EXPECT_GE(std::max(row.stationarity, row.feasibility), 0.0) << "row " << i;
+        EXPECT_TRUE(std::isfinite(std::max(row.stationarity_caller, row.feasibility_caller)))
+            << "row " << i;
+        EXPECT_GE(std::max(row.stationarity_caller, row.feasibility_caller), 0.0) << "row " << i;
         EXPECT_TRUE(std::isfinite(row.sqp->violation_l1)) << "row " << i;
         EXPECT_GE(row.sqp->violation_l1, 0.0) << "row " << i;
         EXPECT_GT(row.sqp->trust_radius, 0.0) << "row " << i;
@@ -10102,10 +10115,11 @@ TEST(SqpSolverContract, TheSolutionCarriesTheTerminalKktMeasurementAndAWallTime)
     // note in sqp_solver_types.h.
     ASSERT_FALSE(sol.history.empty());
     const IterationRecord &last = sol.history.back();
-    EXPECT_EQ(sol.convergence.stationarity, last.stationarity);
-    EXPECT_EQ(sol.convergence.feasibility, last.feasibility);
-    EXPECT_EQ(sol.convergence.complementarity, last.complementarity);
-    EXPECT_EQ(sol.convergence.kkt_residual, std::max(last.stationarity, last.feasibility));
+    EXPECT_EQ(sol.convergence.stationarity, last.stationarity_caller);
+    EXPECT_EQ(sol.convergence.feasibility, last.feasibility_caller);
+    EXPECT_EQ(sol.convergence.complementarity, last.complementarity_caller);
+    EXPECT_EQ(sol.convergence.kkt_residual,
+              std::max(last.stationarity_caller, last.feasibility_caller));
 
     // The `> 0` is a liveness pin: a solve that ran majors took measurable
     // time, so a zero here means the field was never written.

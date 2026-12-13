@@ -2531,10 +2531,10 @@ SolveBeginTraceEvent make_solve_begin_event(const SqpOptions &opts, const Assemb
     ev.feasibility_tol = opts.common.feasibility_tol;
     ev.max_iterations = opts.common.max_iterations;
     SqpSolveBeginInfo info;
-    info.me = seam.me();
-    info.mi = seam.mi();
+    info.equality_rows = seam.me();
+    info.inequality_rows = seam.mi();
     info.qp_mode = trace_mode_of(opts.qp_mode);
-    info.ws_algebra = opts.qp.working_set_algebra;
+    info.working_set_algebra = opts.qp.working_set_algebra;
     info.hessian_mode = opts.hessian_mode;
     info.row_scaling = opts.row_scaling;
     info.column_scaling = opts.column_scaling;
@@ -2607,8 +2607,8 @@ SqpIterationInfo sqp_iteration_info(const SqpMajorRow &r, Index depth) {
     }
     info.active_set_size = r.active_rows + r.active_lower_sides + r.active_upper_sides;
     info.elastic = r.elastic_applied;
-    info.tr_binding = r.radius_binding;
-    info.cap_binding = r.cap_binding;
+    info.trust_region_binding = r.radius_binding;
+    info.step_limit_binding = r.cap_binding;
     return info;
 }
 
@@ -2631,12 +2631,12 @@ IterationRecord make_sqp_iteration_record(const SqpMajorRow &r, Index major, QpT
     } else {
         rec.f = r.f;
     }
-    rec.stationarity = r.stationarity;
-    rec.feasibility = r.feasibility;
-    rec.complementarity = r.complementarity;
-    rec.tested_stationarity = r.tested_stationarity;
-    rec.tested_feasibility = r.tested_feasibility;
-    rec.tested_complementarity = r.tested_complementarity;
+    rec.stationarity_caller = r.stationarity;
+    rec.feasibility_caller = r.feasibility;
+    rec.complementarity_caller = r.complementarity;
+    rec.stationarity = r.tested_stationarity;
+    rec.feasibility = r.tested_feasibility;
+    rec.complementarity = r.tested_complementarity;
     const bool stepped = r.qp_solved && r.qp_status == QpStatus::kOptimal;
     const bool accepted = r.verdict == StepVerdict::kAcceptObjectiveStep ||
                           r.verdict == StepVerdict::kAcceptFeasibilityStep;
@@ -2668,7 +2668,7 @@ IterationRecord make_sqp_iteration_record(const SqpMajorRow &r, Index major, QpT
     row.active_upper_sides = r.active_upper_sides;
     row.switching_ratio = r.switching_ratio;
     row.ladder = r.ladder;
-    row.pred_df = r.pred_df;
+    row.predicted_decrease = r.pred_df;
     row.f_trial = r.f_trial;
     row.h_trial = r.h_trial;
     row.soc_f = r.soc_f;
@@ -2677,7 +2677,7 @@ IterationRecord make_sqp_iteration_record(const SqpMajorRow &r, Index major, QpT
     row.qp_minor_iterations_total = r.qp_minor_iterations_total;
     row.qp_factorizations_total = r.qp_factorizations_total;
     row.factorizations_delta = r.factorizations_delta;
-    row.t_s = r.t_s;
+    row.elapsed_seconds = r.t_s;
     rec.diagnostics.sqp = row;
     return rec;
 }
@@ -2690,7 +2690,7 @@ SolveEndTraceEvent make_sqp_solve_end_event(const SqpResult &r, bool declared) {
     e.returned_best_iterate = r.returned_best_iterate;
     e.infeasibility_certified = r.infeasibility_certified;
     e.f = r.f;
-    e.wall_s = r.wall_seconds;
+    e.wall_seconds = r.wall_seconds;
     if (declared) {
         e.stop_reason = r.stop_reason;
         e.message = std::string_view(r.message);
@@ -2702,12 +2702,12 @@ SolveEndTraceEvent make_sqp_solve_end_event(const SqpResult &r, bool declared) {
     i.convergence = r.convergence;
     i.counters = &r.counters;
     i.scaling_active = r.scaling.active;
-    i.obj_scale = r.scaling.objective;
+    i.objective_scale = r.scaling.objective;
     i.row_scale_min = r.scaling.row_min;
     i.row_scale_max = r.scaling.row_max;
     i.scaled_kkt_residual = r.scaling.scaled_kkt_residual;
     i.columns_active = r.scaling.columns_active;
-    i.col_spread = r.scaling.column_spread;
+    i.column_spread = r.scaling.column_spread;
     i.start_level_used = r.counters.start_level_used;
     e.sqp = i;
     return e;

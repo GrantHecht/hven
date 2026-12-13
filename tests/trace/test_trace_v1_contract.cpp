@@ -177,8 +177,10 @@ void expect_same_run(const RunResult &a, const RunResult &b) {
 
 // Masks the informational wall-clock keys (spec 2.2 rule 3) so streams compare byte for byte.
 std::string mask_wall(const std::string &s) {
-    static const std::regex re("\"(wall_s|[a-z_]*_time_s|[a-z_]*analysis_time_s|total_s|func_s|kkt_"
-                               "s|print_s|phase_seconds|t_s)\":[-+0-9.eE]+");
+    static const std::regex re(
+        "\"(wall_seconds|total_seconds|preprocessing_seconds|evaluation_seconds|kkt_seconds|print_"
+        "seconds|solver_initialization_seconds|other_seconds|analysis_time_s|total_s|func_s|kkt_s|"
+        "print_s|phase_seconds|elapsed_seconds)\":[-+0-9.eE]+");
     return std::regex_replace(s, re, "\"$1\":0");
 }
 
@@ -217,14 +219,14 @@ TEST(TraceV1Contract, TheIterLinesAreTheIterationsAndTheLastRowsAgreeWithTheResu
             // caller's model, so it is compared to a tolerance.
             if (!r.returned_best) {
                 if (e == Engine::kIpm) {
-                    EXPECT_EQ(last->feasibility, r.ipm_convergence.feasibility);
-                    EXPECT_EQ(last->stationarity, r.ipm_convergence.stationarity);
-                    EXPECT_EQ(last->complementarity, r.ipm_convergence.complementarity);
+                    EXPECT_EQ(last->feasibility_caller, r.ipm_convergence.feasibility);
+                    EXPECT_EQ(last->stationarity_caller, r.ipm_convergence.stationarity);
+                    EXPECT_EQ(last->complementarity_caller, r.ipm_convergence.complementarity);
                 } else {
                     const double tol = 1e-9;
-                    EXPECT_NEAR(last->stationarity, r.sqp_convergence.stationarity,
+                    EXPECT_NEAR(last->stationarity_caller, r.sqp_convergence.stationarity,
                                 tol * (1.0 + std::abs(r.sqp_convergence.stationarity)));
-                    EXPECT_NEAR(last->feasibility, r.sqp_convergence.feasibility,
+                    EXPECT_NEAR(last->feasibility_caller, r.sqp_convergence.feasibility,
                                 tol * (1.0 + std::abs(r.sqp_convergence.feasibility)));
                 }
             }
@@ -261,8 +263,8 @@ TEST(TraceV1Contract, SqpEventAndRowAgreeRowForRow) {
             EXPECT_EQ(info.qp_solved, row.sqp->qp_solved);
             EXPECT_TRUE(bit_equal(info.trust_radius, row.sqp->trust_radius));
             EXPECT_EQ(info.elastic, row.sqp->elastic);
-            EXPECT_EQ(info.tr_binding, row.sqp->tr_binding);
-            EXPECT_EQ(info.cap_binding, row.sqp->cap_binding);
+            EXPECT_EQ(info.trust_region_binding, row.sqp->trust_region_binding);
+            EXPECT_EQ(info.step_limit_binding, row.sqp->step_limit_binding);
             EXPECT_EQ(info.active_set_size, row.sqp->active_set_size);
             // O5: the event's block IS the record's block, member for member.
             EXPECT_TRUE(hven::test::same_block(info, *row.sqp)) << "row " << k;
@@ -681,7 +683,7 @@ TEST(TraceV1Contract, TheIpmRowMuIsTheBarrierParameterTheStepWasFormedAt) {
         const RunResult r = do_run(Engine::kIpm, c, {.sink = &sink, .callback = true});
         ASSERT_EQ(r.events.size(), sink.rows.size());
         ASSERT_TRUE(sink.begins.front().ipm.has_value());
-        const double initial = sink.begins.front().ipm->initial_mu;
+        const double initial = sink.begins.front().ipm->barrier_initial;
         ASSERT_TRUE(r.ipm_infos.front().has_value());
         EXPECT_EQ(r.ipm_infos.front()->mu, initial) << "the event for point 0 carries the start mu";
         for (std::size_t k = 0; k + 1 < sink.rows.size(); ++k) {

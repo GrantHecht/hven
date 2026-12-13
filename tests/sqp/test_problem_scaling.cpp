@@ -645,8 +645,8 @@ TEST(ProblemScalingAcceptance, TheRowsCarryTheQuantitiesTheConvergenceTestCompar
     const double opt_tol = on.common.optimality_tol;
     const double feas_tol = on.common.feasibility_tol;
     const auto passes = [&](const hven::IterationRecord &r) {
-        return r.tested_stationarity <= opt_tol && r.tested_feasibility <= feas_tol &&
-               r.tested_complementarity <= opt_tol;
+        return r.stationarity <= opt_tol && r.feasibility <= feas_tol &&
+               r.complementarity <= opt_tol;
     };
     // The solve stopped on the first row whose TESTED values pass, and not before.
     for (std::size_t k = 0; k + 1 < sol.history.size(); ++k) {
@@ -658,20 +658,21 @@ TEST(ProblemScalingAcceptance, TheRowsCarryTheQuantitiesTheConvergenceTestCompar
     const double sf = sol.scaling.objective;
     ASSERT_GT(sf, 0.0);
     for (const hven::IterationRecord &r : sol.history) {
-        if (!std::isfinite(r.tested_stationarity)) {
+        if (!std::isfinite(r.stationarity)) {
             continue;
         }
-        EXPECT_NEAR(r.stationarity * sf, r.tested_stationarity,
-                    1e-12 * (1.0 + std::abs(r.tested_stationarity)));
-        EXPECT_NEAR(r.complementarity * sf, r.tested_complementarity,
-                    1e-12 * (1.0 + std::abs(r.tested_complementarity)));
+        EXPECT_NEAR(r.stationarity_caller * sf, r.stationarity,
+                    1e-12 * (1.0 + std::abs(r.stationarity)));
+        EXPECT_NEAR(r.complementarity_caller * sf, r.complementarity,
+                    1e-12 * (1.0 + std::abs(r.complementarity)));
     }
     // And the two sets differ: on this cell the caller-unit stationarity is 1e10 times the
     // tested one wherever it is nonzero, so a trace printing it would not show the test.
     bool any_differs = false;
     for (const hven::IterationRecord &r : sol.history) {
-        any_differs = any_differs || (std::isfinite(r.stationarity) && r.stationarity != 0.0 &&
-                                      r.stationarity != r.tested_stationarity);
+        any_differs =
+            any_differs || (std::isfinite(r.stationarity_caller) && r.stationarity_caller != 0.0 &&
+                            r.stationarity_caller != r.stationarity);
     }
     EXPECT_TRUE(any_differs);
 }
@@ -777,14 +778,14 @@ TEST(ProblemScalingRoundTrip, TheRowsCarryTheScaledMeasuresTheTestCompares) {
         const double sf = sol.scaling.objective;
         ASSERT_DOUBLE_EQ(1.0e-4, sf);
         const hven::IterationRecord &last = sol.history.back();
-        EXPECT_DOUBLE_EQ(std::max(last.tested_stationarity, last.tested_feasibility),
+        EXPECT_DOUBLE_EQ(std::max(last.stationarity, last.feasibility),
                          sol.scaling.scaled_kkt_residual);
         bool feasibility_shrunk = false;
         for (const hven::IterationRecord &r : sol.history) {
             // Stationarity carries the objective factor; feasibility the row's.
-            EXPECT_TRUE(same(r.stationarity * sf, r.tested_stationarity));
-            EXPECT_LE(r.tested_feasibility, r.feasibility * (1.0 + 1e-12) + 1e-300);
-            feasibility_shrunk = feasibility_shrunk || r.tested_feasibility < 0.999 * r.feasibility;
+            EXPECT_TRUE(same(r.stationarity_caller * sf, r.stationarity));
+            EXPECT_LE(r.feasibility, r.feasibility_caller * (1.0 + 1e-12) + 1e-300);
+            feasibility_shrunk = feasibility_shrunk || r.feasibility < 0.999 * r.feasibility_caller;
         }
         EXPECT_TRUE(feasibility_shrunk) << "non-vacuous: the equality row's shrink shows";
     }
@@ -801,8 +802,8 @@ TEST(ProblemScalingRoundTrip, TheRowsCarryTheScaledMeasuresTheTestCompares) {
         ASSERT_LT(sf, 1.0);
         bool complementarity_seen = false;
         for (const hven::IterationRecord &r : sol.history) {
-            EXPECT_TRUE(same(r.complementarity * sf, r.tested_complementarity));
-            complementarity_seen = complementarity_seen || r.tested_complementarity != 0.0;
+            EXPECT_TRUE(same(r.complementarity_caller * sf, r.complementarity));
+            complementarity_seen = complementarity_seen || r.complementarity != 0.0;
         }
         EXPECT_TRUE(complementarity_seen) << "non-vacuous: a row with nonzero complementarity";
     }
@@ -1042,7 +1043,7 @@ TEST(ProblemScalingHistory, TheExportedRowsAreOnTheCallersScale) {
     EXPECT_GT(first.sqp->violation_l1, 1.0e4)
         << "the engine-scale value would be 50 -- four orders below this floor";
     // kkt_residual folds the mapped halves, so it carries the mapped violation.
-    EXPECT_GE(std::max(first.stationarity, first.feasibility), 4.0e5);
+    EXPECT_GE(std::max(first.stationarity_caller, first.feasibility_caller), 4.0e5);
 
     // THE LAST ROW AND THE SOLUTION AGREE ON f, EXACTLY. Both are the same
     // engine-scale double divided by the same factor, so this is bit equality

@@ -12,6 +12,9 @@
 // Every value is hand-filled and every double is exactly representable or a pinned literal, so no
 // solver, MKL kernel or platform reaches a byte.
 //
+// TraceSchemaDoc.EveryKeyDocumented reads every key of the same three streams and fails when
+// docs/trace-schema-v1.md does not name it (M8 final API round, O4).
+//
 // Regenerate (a DECLARED event: every outside reader's fixtures move with it):
 //   HVEN_REGEN_GOLDENS=1 ./tests/trace/hven_trace_tests --gtest_filter='TraceV1Fixtures.*'
 
@@ -19,8 +22,10 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <set>
 #include <sstream>
 #include <string>
+#include <vector>
 
 #include <gtest/gtest.h>
 
@@ -29,6 +34,9 @@
 
 #ifndef HVEN_TRACE_FIXTURE_DIR
 #error "HVEN_TRACE_FIXTURE_DIR must be defined by tests/solver/CMakeLists.txt"
+#endif
+#ifndef HVEN_DOCS_DIR
+#error "HVEN_DOCS_DIR must be defined by tests/trace/CMakeLists.txt"
 #endif
 
 namespace {
@@ -72,14 +80,14 @@ IterationRecord ipm_row(Index iteration, bool restoration) {
     r.tier = restoration ? IterationTier::kRestoration : IterationTier::kBarrier;
     r.recovering = restoration;
     r.f = restoration ? 0.0 : 17.5;
-    r.stationarity = 0.5 / static_cast<double>(1 << iteration);
-    r.feasibility = 0.25;
-    r.complementarity = 0.125;
+    r.stationarity_caller = 0.5 / static_cast<double>(1 << iteration);
+    r.feasibility_caller = 0.25;
+    r.complementarity_caller = 0.125;
     // The engine's scaled units, as the convergence test reads them: the caller values times
     // the objective scale (8) for the two dual-scaled measures.
-    r.tested_stationarity = 8.0 * r.stationarity;
-    r.tested_feasibility = r.feasibility;
-    r.tested_complementarity = 8.0 * r.complementarity;
+    r.stationarity = 8.0 * r.stationarity_caller;
+    r.feasibility = r.feasibility_caller;
+    r.complementarity = 8.0 * r.complementarity_caller;
     r.step_norm = 0.5;
     r.accepted = true;
     r.factorizations = 3 * (iteration + 1);
@@ -96,12 +104,12 @@ IterationRecord sqp_row(Index iteration, int depth) {
     r.iteration = iteration;
     r.tier = IterationTier::kWalk;
     r.f = -2.5;
-    r.stationarity = 0.0625;
-    r.feasibility = 0.25;
-    r.complementarity = 0.125;
-    r.tested_stationarity = 4.0 * r.stationarity;
-    r.tested_feasibility = 0.5 * r.feasibility;
-    r.tested_complementarity = 4.0 * r.complementarity;
+    r.stationarity_caller = 0.0625;
+    r.feasibility_caller = 0.25;
+    r.complementarity_caller = 0.125;
+    r.stationarity = 4.0 * r.stationarity_caller;
+    r.feasibility = 0.5 * r.feasibility_caller;
+    r.complementarity = 4.0 * r.complementarity_caller;
     r.step_norm = 0.75;
     r.accepted = depth == 0;
     r.factorizations = 7 + iteration;
@@ -206,6 +214,93 @@ TEST(TraceV1Fixtures, IpmAbortedStreamHasNoEnd) {
     const std::string s = write_ipm_aborted();
     EXPECT_EQ(s.find("solve.end"), std::string::npos);
     check("ipm_aborted.jsonl", s);
+}
+
+// --- the schema page names every key ---------------------------------------------------------
+
+std::string read_doc(const char *name) {
+    const std::filesystem::path path = std::filesystem::path(HVEN_DOCS_DIR) / name;
+    std::ifstream in(path, std::ios::binary);
+    EXPECT_TRUE(in) << "missing " << path;
+    std::ostringstream text;
+    text << in.rdbuf();
+    return text.str();
+}
+
+struct KeyUse {
+    std::string key;
+    bool in_counters = false; ///< Somewhere below a `counters` object.
+};
+
+// Every object key of one JSON line, in order, with whether it sits below `counters`. A minimal
+// scanner: the lines are the sink's own output (no whitespace, RFC 8259 escaping).
+std::vector<KeyUse> keys_of(const std::string &line) {
+    std::vector<KeyUse> out;
+    std::vector<std::string> owners; // the key whose value each open container is
+    std::string last_key;
+    for (std::size_t i = 0; i < line.size(); ++i) {
+        const char c = line[i];
+        if (c == '"') {
+            std::size_t j = i + 1;
+            std::string s;
+            while (j < line.size() && line[j] != '"') {
+                if (line[j] == '\\') {
+                    ++j;
+                }
+                s += line[j++];
+            }
+            if (j + 1 < line.size() && line[j + 1] == ':') {
+                const bool below =
+                    std::find(owners.begin(), owners.end(), "counters") != owners.end();
+                out.push_back({s, below});
+                last_key = s;
+            }
+            i = j;
+        } else if (c == '{' || c == '[') {
+            owners.push_back(last_key);
+            last_key.clear();
+        } else if (c == '}' || c == ']') {
+            owners.pop_back();
+        }
+    }
+    return out;
+}
+
+// docs/trace-schema-v1.md is the schema: every key the three golden streams write is named on it in
+// backticks in sections 1-5 (the record definitions). One exemption: the keys BELOW
+// `solve.end.counters` (the object itself is named). That tree is generated from the counter field
+// tables (HVEN_IPM_COUNTERS_FIELDS, ...), is an extensible region of the schema (section 6.1), and
+// its keys are the counters' own names, documented with the counters (docs/counters-reference.md),
+// not on this page.
+TEST(TraceSchemaDoc, EveryKeyDocumented) {
+    // Sections 1-5 only: the freeze table (6) and the v0 map (7) name keys as history, so a key
+    // dropped from its record's section must not pass on a change-table mention.
+    const std::string page = read_doc("trace-schema-v1.md");
+    const std::size_t freeze = page.find("\n## 6. Freeze table");
+    ASSERT_NE(freeze, std::string::npos) << "docs/trace-schema-v1.md has no section 6";
+    const std::string schema = page.substr(0, freeze);
+    std::set<std::string> missing;
+    std::size_t checked = 0;
+    for (const std::string &stream :
+         {write_ipm_complete(), write_sqp_complete(), write_ipm_aborted()}) {
+        std::istringstream lines(stream);
+        std::string line;
+        while (std::getline(lines, line)) {
+            for (const KeyUse &k : keys_of(line)) {
+                if (k.in_counters) {
+                    continue;
+                }
+                ++checked;
+                if (schema.find("`" + k.key + "`") == std::string::npos) {
+                    missing.insert(k.key);
+                }
+            }
+        }
+    }
+    EXPECT_GT(checked, 300U) << "the scanner found too few keys";
+    for (const std::string &k : missing) {
+        ADD_FAILURE() << "trace key `" << k << "` is not named in docs/trace-schema-v1.md";
+    }
 }
 
 } // namespace

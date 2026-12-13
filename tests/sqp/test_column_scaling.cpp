@@ -1450,13 +1450,13 @@ TEST(ColumnScalingDriver, TheHistoryRowsCallerStationarityRemovesTheColumnFactor
     ASSERT_FALSE(sol.history.empty());
     const auto &first = sol.history.front();
     const auto &last = sol.history.back();
-    EXPECT_NEAR(sol.convergence.stationarity, last.stationarity,
+    EXPECT_NEAR(sol.convergence.stationarity, last.stationarity_caller,
                 1e-9 * std::max(1.0, sol.convergence.stationarity));
     // The start row: the caller-unit residual is the engine one with the factors taken
     // out, so the two differ by more than the objective factor whenever d is not 1.
-    const double engine_over_obj = first.tested_stationarity / sol.scaling.objective;
-    EXPECT_NE(engine_over_obj, first.stationarity);
-    EXPECT_TRUE(std::isfinite(first.stationarity));
+    const double engine_over_obj = first.stationarity / sol.scaling.objective;
+    EXPECT_NE(engine_over_obj, first.stationarity_caller);
+    EXPECT_TRUE(std::isfinite(first.stationarity_caller));
 }
 
 TEST(ColumnScalingRule, AJacobianOfTheWrongWidthIsRefused) {
@@ -2296,7 +2296,7 @@ class EndSink final : public TraceSink {
     void on_fallback_verdict(const SqpFallbackVerdictTraceEvent &) override {}
     void on_solve_end(const SolveEndTraceEvent &e) override {
         ends.push_back(*e.sqp->counters);
-        columns.emplace_back(e.sqp->columns_active, e.sqp->col_spread);
+        columns.emplace_back(e.sqp->columns_active, e.sqp->column_spread);
     }
 };
 

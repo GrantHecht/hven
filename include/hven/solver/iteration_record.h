@@ -135,11 +135,11 @@ struct SqpIterationInfo {
     /// An elastic solve supplied this major.
     bool elastic = false;
     /// The trust RADIUS limited the step (a variable held by the radius's own pin). A
-    /// `caller_step_limit` pin is `cap_binding`, not this; radius OR cap is `tr_binding ||
-    /// cap_binding`.
-    bool tr_binding = false;
+    /// `caller_step_limit` pin is `step_limit_binding`, not this; radius OR cap is
+    /// `trust_region_binding || step_limit_binding`.
+    bool trust_region_binding = false;
     /// A `caller_step_limit` pin limited the step.
-    bool cap_binding = false;
+    bool step_limit_binding = false;
 };
 
 /// @brief The interior-point diagnostics of an iteration row. UNSTABLE (see above); carried
@@ -184,18 +184,18 @@ struct SqpIterationDiagnostics {
     Index active_rows = 0;
     Index active_lower_sides = 0;
     Index active_upper_sides = 0;
-    /// GL-0: pred_df / (delta * h^2) at the iterate, KLV Eq. (10); >= 1 selects an f-type trial.
-    /// Present only when the row's QP status is kOptimal (the point the strategy was shown);
-    /// nullopt otherwise, so a judged qp_failure_step row is null.
+    /// GL-0: predicted_decrease / (delta * h^2) at the iterate, KLV Eq. (10); >= 1 selects an
+    /// f-type trial. Present only when the row's QP status is kOptimal (the point the strategy was
+    /// shown); nullopt otherwise, so a judged qp_failure_step row is null.
     std::optional<double> switching_ratio;
     /// The elastic ladder's outcome; present on a row whose major ran one.
     std::optional<SqpElasticLadderRow> ladder;
     /// The model's predicted objective decrease for the QP step, the number the switching test
     /// and the radius-growth test read (caller objective scale). Present where `switching_ratio`
     /// is (the row's QP solved to kOptimal).
-    std::optional<double> pred_df;
+    std::optional<double> predicted_decrease;
     /// Objective and l1 constraint violation at the trial point x + p (caller scale); present
-    /// where `pred_df` is.
+    /// where `predicted_decrease` is.
     std::optional<double> f_trial;
     std::optional<double> h_trial;
     /// The same two at the second-order-correction point; present only when a SOC re-solve
@@ -215,7 +215,7 @@ struct SqpIterationDiagnostics {
     Index factorizations_delta = 0;
     /// Seconds since this solve's entry on a monotonic clock; informational, never asserted. A
     /// depth-1 row counts from the nested solve's own entry.
-    double t_s = 0.0;
+    double elapsed_seconds = 0.0;
 };
 
 /// @brief The unstable diagnostics member of an iteration row: exactly the engine's block is
@@ -237,16 +237,16 @@ struct IterationRecord {
     /// the row/column scaling mapped back; under column scaling each variable's residual
     /// is divided by its own column factor). Schema keys `stationarity_caller`,
     /// `feasibility_caller`, `complementarity_caller`.
-    double stationarity = 0.0;
-    double feasibility = 0.0;
-    double complementarity = 0.0;
+    double stationarity_caller = 0.0;
+    double feasibility_caller = 0.0;
+    double complementarity_caller = 0.0;
     /// The three measures EXACTLY AS THE CONVERGENCE TEST COMPARES THEM with
     /// `optimality_tol` / `feasibility_tol` (the scaled problem's units; equal to the caller
     /// values on an unscaled solve). The console columns `stat feas comp` and the schema
     /// keys `stationarity`, `feasibility`, `complementarity` print these.
-    double tested_stationarity = 0.0;
-    double tested_feasibility = 0.0;
-    double tested_complementarity = 0.0;
+    double stationarity = 0.0;
+    double feasibility = 0.0;
+    double complementarity = 0.0;
     std::optional<double> step_norm;
     std::optional<bool> accepted;
     bool soc = false;

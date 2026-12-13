@@ -415,8 +415,8 @@ SolveBeginTraceEvent ipm_begin(Index phases = 1) {
     e.max_iterations = 1000;
     IpmSolveBeginInfo i;
     i.phases = phases;
-    i.kkt_dim = 10;
-    i.kkt_nnz = 26;
+    i.kkt_dimension = 10;
+    i.kkt_nonzeros = 26;
     e.ipm = i;
     return e;
 }
@@ -430,7 +430,7 @@ SolveBeginTraceEvent sqp_begin() {
     e.max_iterations = 100;
     SqpSolveBeginInfo i;
     i.qp_mode = QpTraceMode::kWalk;
-    i.ws_algebra = QpWorkingSetAlgebra::kSchurBorder;
+    i.working_set_algebra = QpWorkingSetAlgebra::kSchurBorder;
     i.hessian_mode = SqpHessianMode::kExact;
     i.column_scaling = SqpColumnScaling::kAuto;
     e.sqp = i;
@@ -451,7 +451,7 @@ SolveEndTraceEvent ipm_end(const IpmCounters &counters, SolveStatus status = Sol
     WorkCounters w;
     w.factorizations = 12;
     e.work = w;
-    e.wall_s = 0.5;
+    e.wall_seconds = 0.5;
     IpmSolveEndInfo i;
     i.counters = &counters;
     e.ipm = i;
@@ -471,7 +471,7 @@ SolveEndTraceEvent sqp_end(const SqpCounters &counters,
     WorkCounters w;
     w.factorizations = 15;
     e.work = w;
-    e.wall_s = 0.25;
+    e.wall_seconds = 0.25;
     SqpSolveEndInfo i;
     i.counters = &counters;
     e.sqp = i;
@@ -482,12 +482,12 @@ IterationRecord ipm_row(Index iteration, double f = 1.0) {
     IterationRecord r;
     r.iteration = iteration;
     r.f = f;
+    r.stationarity_caller = 1e-1;
     r.stationarity = 1e-1;
-    r.tested_stationarity = 1e-1;
+    r.feasibility_caller = 1e-2;
     r.feasibility = 1e-2;
-    r.tested_feasibility = 1e-2;
+    r.complementarity_caller = 1e-3;
     r.complementarity = 1e-3;
-    r.tested_complementarity = 1e-3;
     IpmIterationInfo row;
     row.mu = 0.1;
     r.ipm = row;
@@ -500,12 +500,12 @@ IterationRecord sqp_row(Index iteration) {
     r.iteration = iteration;
     r.tier = IterationTier::kWalk;
     r.f = 1.0;
+    r.stationarity_caller = 1e-1;
     r.stationarity = 1e-1;
-    r.tested_stationarity = 1e-1;
+    r.feasibility_caller = 1e-2;
     r.feasibility = 1e-2;
-    r.tested_feasibility = 1e-2;
+    r.complementarity_caller = 0.0;
     r.complementarity = 0.0;
-    r.tested_complementarity = 0.0;
     SqpIterationInfo row;
     row.trust_radius = 1.0;
     r.sqp = row;
@@ -817,12 +817,12 @@ TEST(ConsoleColumns, TheStatFeasCompColumnsPrintTheTestedValuesNotTheCallerOnes)
     const std::string text = feed(fmt_of(Verbosity::kIterations), [&](TraceSink &s) {
         s.on_solve_begin(ipm_begin());
         IterationRecord r = ipm_row(0);
-        r.stationarity = 1.5e-11;
-        r.feasibility = 2.5e-12;
-        r.complementarity = 3.5e-13;
-        r.tested_stationarity = 1.25e-6;
-        r.tested_feasibility = 2.5e-7;
-        r.tested_complementarity = 3.75e-8;
+        r.stationarity_caller = 1.5e-11;
+        r.feasibility_caller = 2.5e-12;
+        r.complementarity_caller = 3.5e-13;
+        r.stationarity = 1.25e-6;
+        r.feasibility = 2.5e-7;
+        r.complementarity = 3.75e-8;
         s.on_iter(IterTraceEvent{r});
         s.on_solve_end(ipm_end(counters));
     });
@@ -1037,12 +1037,12 @@ IterationRecord spec_ipm_row(Index iteration, IterationTier tier, double obj, do
     r.tier = tier;
     r.recovering = tier == IterationTier::kRestoration;
     (r.recovering ? r.f_recovery : r.f) = obj;
+    r.stationarity_caller = stat;
     r.stationarity = stat;
-    r.tested_stationarity = stat;
+    r.feasibility_caller = feas;
     r.feasibility = feas;
-    r.tested_feasibility = feas;
+    r.complementarity_caller = comp;
     r.complementarity = comp;
-    r.tested_complementarity = comp;
     r.step_norm = step;
     IpmIterationInfo row;
     row.mu = mu;
@@ -1151,12 +1151,12 @@ TEST(ConsoleRows, SqpRowsMatchTheSpecExamples) {
         r.iteration = iteration;
         r.tier = tier;
         r.f = obj;
+        r.stationarity_caller = stat;
         r.stationarity = stat;
-        r.tested_stationarity = stat;
+        r.feasibility_caller = feas;
         r.feasibility = feas;
-        r.tested_feasibility = feas;
+        r.complementarity_caller = comp;
         r.complementarity = comp;
-        r.tested_complementarity = comp;
         r.step_norm = step;
         SqpIterationInfo row;
         row.trust_radius = radius;
@@ -1184,7 +1184,7 @@ TEST(ConsoleRows, SqpRowsMatchTheSpecExamples) {
         r.sqp->qp_minor_iterations = 3;
         r.diagnostics.sqp->qp_factorizations = 1;
         r.sqp->verdict = StepVerdict::kAcceptFeasibilityStep;
-        r.sqp->tr_binding = true;
+        r.sqp->trust_region_binding = true;
         EXPECT_EQ(
             one_row(r),
             "    1 W  2.3100000e+01 9.00e-01 2.20e+00 1.00e-02 1.00e+00 1.00e+00 3.40e+00     "

@@ -484,8 +484,8 @@ TEST(ObjectiveScaleReporting, TheRowsCarryTheQuantitiesTheConvergenceTestCompare
         ASSERT_EQ(result.status, hven::SolveStatus::kOptimal) << "scale " << scale;
         ASSERT_GT(result.history.size(), 1U);
         const auto passes = [&](const hven::IterationRecord &r) {
-            return r.tested_stationarity < opt_tol && r.tested_feasibility < feas_tol &&
-                   r.tested_complementarity < comp_tol;
+            return r.stationarity < opt_tol && r.feasibility < feas_tol &&
+                   r.complementarity < comp_tol;
         };
         // The solve stopped on the first row whose TESTED values pass, and not before.
         for (std::size_t k = 0; k + 1 < result.history.size(); ++k) {
@@ -494,11 +494,11 @@ TEST(ObjectiveScaleReporting, TheRowsCarryTheQuantitiesTheConvergenceTestCompare
         EXPECT_TRUE(passes(result.history.back())) << "scale " << scale;
         // The caller-unit twins divide the objective scale out of the two scaled measures.
         for (const hven::IterationRecord &r : result.history) {
-            EXPECT_NEAR(r.stationarity * scale, r.tested_stationarity,
-                        1e-12 * (1.0 + std::abs(r.tested_stationarity)));
-            EXPECT_NEAR(r.complementarity * scale, r.tested_complementarity,
-                        1e-12 * (1.0 + std::abs(r.tested_complementarity)));
-            EXPECT_DOUBLE_EQ(r.feasibility, r.tested_feasibility);
+            EXPECT_NEAR(r.stationarity_caller * scale, r.stationarity,
+                        1e-12 * (1.0 + std::abs(r.stationarity)));
+            EXPECT_NEAR(r.complementarity_caller * scale, r.complementarity,
+                        1e-12 * (1.0 + std::abs(r.complementarity)));
+            EXPECT_DOUBLE_EQ(r.feasibility_caller, r.feasibility);
         }
     }
 }

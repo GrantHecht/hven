@@ -189,11 +189,11 @@ void expect_same_best(const hven::SolveResult &a, const hven::SolveResult &b) {
 void expect_same_row(const hven::IterationRecord &a, const hven::IterationRecord &b) {
     EXPECT_EQ(a.iteration, b.iteration);
     EXPECT_TRUE(same_scalar(a.f.value(), b.f.value()));
-    EXPECT_TRUE(same_scalar(a.stationarity, b.stationarity));
-    EXPECT_TRUE(same_scalar(a.feasibility, b.feasibility));
-    EXPECT_TRUE(same_scalar(a.complementarity, b.complementarity));
-    EXPECT_TRUE(same_scalar(std::max(a.stationarity, a.feasibility),
-                            std::max(b.stationarity, b.feasibility)));
+    EXPECT_TRUE(same_scalar(a.stationarity_caller, b.stationarity_caller));
+    EXPECT_TRUE(same_scalar(a.feasibility_caller, b.feasibility_caller));
+    EXPECT_TRUE(same_scalar(a.complementarity_caller, b.complementarity_caller));
+    EXPECT_TRUE(same_scalar(std::max(a.stationarity_caller, a.feasibility_caller),
+                            std::max(b.stationarity_caller, b.feasibility_caller)));
     EXPECT_TRUE(same_scalar(a.sqp->violation_l1, b.sqp->violation_l1));
     EXPECT_TRUE(same_scalar(a.sqp->trust_radius, b.sqp->trust_radius));
     EXPECT_TRUE(same_scalar(a.sqp->regularization_dual.value_or(0.0),

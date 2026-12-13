@@ -26,4 +26,5 @@ hven_add_test_executable(hven_trace_tests
     DEFINITIONS
         HVEN_SRC_ROOT="${HVEN_REPO_ROOT}/src"
         HVEN_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/golden/human_trace"
-        HVEN_TRACE_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/golden/trace_v1")
+        HVEN_TRACE_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/golden/trace_v1"
+        HVEN_DOCS_DIR="${HVEN_REPO_ROOT}/docs")

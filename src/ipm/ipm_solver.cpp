@@ -2857,12 +2857,12 @@ hven::detail::IpmSolverImpl::make_iteration_record(const IpmIterate &r) const {
     } else if (r.objective_bearing) {
         rec.f = r.prim_obj / scale;
     }
-    rec.stationarity = r.kkt_inf / scale;
+    rec.stationarity_caller = r.kkt_inf / scale;
+    rec.feasibility_caller = std::max(r.econ_inf, r.icon_inf);
+    rec.complementarity_caller = r.barr_inf / scale;
+    rec.stationarity = r.kkt_inf;
     rec.feasibility = std::max(r.econ_inf, r.icon_inf);
-    rec.complementarity = r.barr_inf / scale;
-    rec.tested_stationarity = r.kkt_inf;
-    rec.tested_feasibility = std::max(r.econ_inf, r.icon_inf);
-    rec.tested_complementarity = r.barr_inf;
+    rec.complementarity = r.barr_inf;
     if (stepped) {
         rec.step_norm = r.step_norm;
         rec.accepted = r.accepted;
@@ -6783,22 +6783,22 @@ hven::IpmResult hven::detail::IpmSolverImpl::run_phase_sequence(NonLinearProgram
         begin_event.feasibility_tol = opts_.common.feasibility_tol;
         begin_event.max_iterations = opts_.common.max_iterations;
         IpmSolveBeginInfo info;
-        info.n_reduced = this->primal_vars_;
-        info.me = this->equal_cons_;
-        info.mi = this->inequal_cons_;
+        info.reduced_variables = this->primal_vars_;
+        info.equality_rows = this->equal_cons_;
+        info.inequality_rows = this->inequal_cons_;
         info.internal_fixed_rows = this->nlp_ ? this->nlp_->internal_fixed_constraints() : 0;
         info.phases = static_cast<Index>(steps.size());
-        info.max_acceptable_iterations = opts_.termination.acceptable_iterations;
-        info.initial_mu = opts_.barrier_initial;
-        info.obj_scale = this->solve_obj_scale_;
+        info.acceptable_iterations = opts_.termination.acceptable_iterations;
+        info.barrier_initial = opts_.barrier_initial;
+        info.objective_scale = this->solve_obj_scale_;
         info.acceptable_stationarity_tol = opts_.termination.acceptable_stationarity_tol;
         info.acceptable_complementarity_tol = opts_.termination.acceptable_complementarity_tol;
         info.acceptable_equality_tol = opts_.termination.acceptable_equality_tol;
         info.acceptable_inequality_tol = opts_.termination.acceptable_inequality_tol;
         info.inertia_mode = opts_.advanced.inertia_mode;
         info.restoration_mode = opts_.advanced.restoration_mode;
-        info.kkt_dim = this->kkt_dim_;
-        info.kkt_nnz = this->kkt_sol_.matrix().nonZeros();
+        info.kkt_dimension = this->kkt_dim_;
+        info.kkt_nonzeros = this->kkt_sol_.matrix().nonZeros();
         begin_event.ipm = info;
         // Set BEFORE the call: a sink that throws out of `solve.begin` has already opened
         // its level, and the handle's abort must unwind it.
@@ -7664,17 +7664,17 @@ void hven::detail::IpmSolverImpl::emit_solve_end(const IpmResult &r) {
     e.f = r.f;
     e.diagnostics = DeclaredDiagnosticsTrace{r.stationarity, r.feasibility, r.complementarity};
     e.work = r.work;
-    e.wall_s = r.wall_seconds;
+    e.wall_seconds = r.wall_seconds;
     IpmSolveEndInfo i;
     i.convergence = r.convergence;
     i.counters = &r.counters;
-    i.total_time_s = r.timing.total_seconds;
-    i.pre_time_s = r.timing.preprocessing_seconds;
-    i.func_time_s = r.timing.evaluation_seconds;
-    i.kkt_time_s = r.timing.kkt_seconds;
-    i.print_time_s = r.timing.print_seconds;
-    i.solver_init_time_s = r.timing.solver_initialization_seconds;
-    i.misc_time_s = r.timing.other_seconds();
+    i.total_seconds = r.timing.total_seconds;
+    i.preprocessing_seconds = r.timing.preprocessing_seconds;
+    i.evaluation_seconds = r.timing.evaluation_seconds;
+    i.kkt_seconds = r.timing.kkt_seconds;
+    i.print_seconds = r.timing.print_seconds;
+    i.solver_initialization_seconds = r.timing.solver_initialization_seconds;
+    i.other_seconds = r.timing.other_seconds();
     for (const IpmPhaseReport &phase : r.phases) {
         i.phases_ran += phase.ran ? 1 : 0;
     }

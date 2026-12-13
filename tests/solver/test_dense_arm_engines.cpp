@@ -328,7 +328,7 @@ class RowSink final : public hven::TraceSink {
     explicit RowSink(std::vector<hven::test::IpmRowView> &rows) : rows_(rows) {}
     void on_solve_begin(const hven::SolveBeginTraceEvent &event) override {
         if (event.ipm) {
-            scale_ = event.ipm->obj_scale;
+            scale_ = event.ipm->objective_scale;
         }
     }
     void on_iter(const hven::IterTraceEvent &event) override {

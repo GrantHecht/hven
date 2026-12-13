@@ -259,30 +259,30 @@ enum class TraceEngine { kIpm, kSqp };
 
 /// @brief `solve.begin`'s interior-point block.
 struct IpmSolveBeginInfo {
-    Index n_reduced = 0; ///< Primal variables the solver iterates in.
-    Index me = 0;
-    Index mi = 0;
+    Index reduced_variables = 0; ///< Primal variables the solver iterates in.
+    Index equality_rows = 0;
+    Index inequality_rows = 0;
     Index internal_fixed_rows = 0;
     Index phases = 0;
-    Index max_acceptable_iterations = 0;
-    double initial_mu = 0.0;
-    double obj_scale = 1.0;
+    Index acceptable_iterations = 0;
+    double barrier_initial = 0.0;
+    double objective_scale = 1.0;
     double acceptable_stationarity_tol = 0.0;
     double acceptable_complementarity_tol = 0.0;
     double acceptable_equality_tol = 0.0;
     double acceptable_inequality_tol = 0.0;
     IpmInertiaMode inertia_mode = IpmInertiaMode::kClassic;
     IpmRestorationMode restoration_mode = IpmRestorationMode::kOff;
-    Index kkt_dim = 0;
-    Index kkt_nnz = 0;
+    Index kkt_dimension = 0;
+    Index kkt_nonzeros = 0;
 };
 
 /// @brief `solve.begin`'s SQP block.
 struct SqpSolveBeginInfo {
-    Index me = 0;
-    Index mi = 0;
+    Index equality_rows = 0;
+    Index inequality_rows = 0;
     QpTraceMode qp_mode = QpTraceMode::kWalk; ///< The SETTING, not an outcome.
-    QpWorkingSetAlgebra ws_algebra = QpWorkingSetAlgebra::kSchurBorder;
+    QpWorkingSetAlgebra working_set_algebra = QpWorkingSetAlgebra::kSchurBorder;
     SqpHessianMode hessian_mode = SqpHessianMode::kExact;
     bool row_scaling = false;
     SqpColumnScaling column_scaling = SqpColumnScaling::kOff;
@@ -352,13 +352,13 @@ struct DeclaredDiagnosticsTrace {
 struct IpmSolveEndInfo {
     IpmConvergence convergence;
     const IpmCounters *counters = nullptr;
-    double total_time_s = 0.0;
-    double pre_time_s = 0.0;
-    double func_time_s = 0.0;
-    double kkt_time_s = 0.0;
-    double print_time_s = 0.0;
-    double solver_init_time_s = 0.0;
-    double misc_time_s = 0.0;
+    double total_seconds = 0.0;
+    double preprocessing_seconds = 0.0;
+    double evaluation_seconds = 0.0;
+    double kkt_seconds = 0.0;
+    double print_seconds = 0.0;
+    double solver_initialization_seconds = 0.0;
+    double other_seconds = 0.0;
     Index phases_ran = 0;
     Index kkt_analyses_total = 0;
     std::optional<Index> factor_memory;
@@ -370,12 +370,12 @@ struct SqpSolveEndInfo {
     SqpConvergence convergence;
     const SqpCounters *counters = nullptr;
     bool scaling_active = false;
-    double obj_scale = 1.0;
+    double objective_scale = 1.0;
     double row_scale_min = 1.0;
     double row_scale_max = 1.0;
     double scaled_kkt_residual = 0.0;
     bool columns_active = false;
-    double col_spread = 1.0;
+    double column_spread = 1.0;
     StartLevel start_level_used = StartLevel::kCold;
 };
 
@@ -393,7 +393,7 @@ struct SolveEndTraceEvent {
     double f = 0.0;
     std::optional<DeclaredDiagnosticsTrace> diagnostics;
     std::optional<WorkCounters> work;
-    double wall_s = 0.0;
+    double wall_seconds = 0.0;
     std::optional<IpmSolveEndInfo> ipm;
     std::optional<SqpSolveEndInfo> sqp;
 };

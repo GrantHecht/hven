@@ -1568,8 +1568,9 @@ TEST(SqpSolverRestoration, RestorationRecoversAndResumes) {
         EXPECT_NEAR(sol.x(1), -2.49999975e-10, 1e-13);
         EXPECT_NEAR(sol.f, -2.5e-9, 1e-11);
         EXPECT_NEAR(hven::detail::engine_rows(sol).lambda_e(0), 10.0, 1e-6);
-        EXPECT_LE(std::max(sol.history.back().stationarity, sol.history.back().feasibility),
-                  opts.common.optimality_tol);
+        EXPECT_LE(
+            std::max(sol.history.back().stationarity_caller, sol.history.back().feasibility_caller),
+            opts.common.optimality_tol);
 
         // THE STALL, and that it is the FUNNEL's signature that broke it: five
         // consecutive rejections at the start point (rejections 0..4, the
@@ -1791,7 +1792,7 @@ TEST(SqpSolverRestoration, ZeroStepIsAcceptedAsAKktPoint) {
     // The multipliers the accepted zero step delivered are what certify it:
     // stationarity in the slack sp forces lambda_e = -1 = sign(cE) at x0 = 1.
     EXPECT_NEAR(hven::detail::engine_rows(sol).lambda_e(0), -1.0, 1e-9);
-    EXPECT_LE(sol.history.back().stationarity, opts.common.optimality_tol);
+    EXPECT_LE(sol.history.back().stationarity_caller, opts.common.optimality_tol);
 }
 
 // THE OUTER SOLVE OF THE SAME MODEL, end to end: a genuinely infeasible NLP

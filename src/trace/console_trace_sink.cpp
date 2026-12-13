@@ -155,7 +155,7 @@ std::string sqp_codes(const IterationRecord &r, const SqpIterationInfo &row,
     }
     // `b` keeps its pre-I19-1 meaning (the step was region-limited): the radius OR a step-limit
     // pin.
-    if (row.tr_binding || row.cap_binding) {
+    if (row.trust_region_binding || row.step_limit_binding) {
         c += 'b';
     }
     if (diag.elastic_clamped) {
@@ -381,14 +381,15 @@ void ConsoleTraceSink::on_solve_begin(const SolveBeginTraceEvent &event) {
                st.absent_bounds);
     if (event.ipm) {
         const IpmSolveBeginInfo &i = *event.ipm;
-        fmt::print(
-            out_, "engine     KKT dim {}, nnz {} · inertia {} · restoration {} · phases {}\n",
-            i.kkt_dim, i.kkt_nnz, to_json(i.inertia_mode), to_json(i.restoration_mode), i.phases);
+        fmt::print(out_,
+                   "engine     KKT dim {}, nnz {} · inertia {} · restoration {} · phases {}\n",
+                   i.kkt_dimension, i.kkt_nonzeros, to_json(i.inertia_mode),
+                   to_json(i.restoration_mode), i.phases);
     } else if (event.sqp) {
         const SqpSolveBeginInfo &i = *event.sqp;
         fmt::print(out_,
                    "engine     QP mode {} ({}) · Hessian {} · row scaling {} · column scaling {}\n",
-                   to_json(i.qp_mode), to_json(i.ws_algebra), to_json(i.hessian_mode),
+                   to_json(i.qp_mode), to_json(i.working_set_algebra), to_json(i.hessian_mode),
                    i.row_scaling ? "on" : "off", to_json(i.column_scaling));
     }
     fmt::print(out_, "tolerances optimality {:g} · feasibility {:g} · max iterations {}\n",
@@ -410,10 +411,9 @@ void ConsoleTraceSink::on_iter(const IterTraceEvent &event) {
     }
     ++rows_since_header_;
     const std::optional<double> &obj = r.recovering ? r.f_recovery : r.f;
-    std::string line =
-        fmt::format("{:>5} {} {} {:>8.2e} {:>8.2e} {:>8.2e} {}", r.iteration, tier_letter(r.tier),
-                    opt_e(obj, 14, 7), r.tested_stationarity, r.tested_feasibility,
-                    r.tested_complementarity, opt_e(r.step_norm, 8, 2));
+    std::string line = fmt::format("{:>5} {} {} {:>8.2e} {:>8.2e} {:>8.2e} {}", r.iteration,
+                                   tier_letter(r.tier), opt_e(obj, 14, 7), r.stationarity,
+                                   r.feasibility, r.complementarity, opt_e(r.step_norm, 8, 2));
     std::string codes;
     if (r.ipm) {
         const IpmIterationInfo &row = *r.ipm;
@@ -554,7 +554,7 @@ void ConsoleTraceSink::on_solve_end(const SolveEndTraceEvent &event) {
                            event.sqp->scaling_active ? "on" : "off");
             }
             if (fmt_.timing) {
-                fmt::print(out_, "{:<11} {:.3f} s (informational)\n", "time", event.wall_s);
+                fmt::print(out_, "{:<11} {:.3f} s (informational)\n", "time", event.wall_seconds);
             }
         }
         if (at_least(Verbosity::kWarnings)) {

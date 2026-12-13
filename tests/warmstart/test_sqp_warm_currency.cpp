@@ -417,10 +417,11 @@ void expect_same_first_iterate(const SqpResult &a, const SqpResult &b) {
     const auto &ra = a.history.front();
     const auto &rb = b.history.front();
     EXPECT_EQ(ra.f.value(), rb.f.value());
-    EXPECT_EQ(ra.stationarity, rb.stationarity);
-    EXPECT_EQ(ra.feasibility, rb.feasibility);
-    EXPECT_EQ(ra.complementarity, rb.complementarity);
-    EXPECT_EQ(std::max(ra.stationarity, ra.feasibility), std::max(rb.stationarity, rb.feasibility));
+    EXPECT_EQ(ra.stationarity_caller, rb.stationarity_caller);
+    EXPECT_EQ(ra.feasibility_caller, rb.feasibility_caller);
+    EXPECT_EQ(ra.complementarity_caller, rb.complementarity_caller);
+    EXPECT_EQ(std::max(ra.stationarity_caller, ra.feasibility_caller),
+              std::max(rb.stationarity_caller, rb.feasibility_caller));
     EXPECT_EQ(ra.sqp->violation_l1, rb.sqp->violation_l1);
     EXPECT_EQ(ra.sqp->trust_radius, rb.sqp->trust_radius);
 }
@@ -1158,11 +1159,13 @@ void expect_same_answer(const SqpResult &hot, const SqpResult &cold) {
         const auto &b = cold.history[k];
         const std::string row = "row " + std::to_string(k) + " ";
         expect_same_bits(a.f.value(), b.f.value(), row + "f");
-        expect_same_bits(a.stationarity, b.stationarity, row + "stationarity");
-        expect_same_bits(a.feasibility, b.feasibility, row + "feasibility");
-        expect_same_bits(a.complementarity, b.complementarity, row + "complementarity");
-        expect_same_bits(std::max(a.stationarity, a.feasibility),
-                         std::max(b.stationarity, b.feasibility), row + "kkt_residual");
+        expect_same_bits(a.stationarity_caller, b.stationarity_caller, row + "stationarity");
+        expect_same_bits(a.feasibility_caller, b.feasibility_caller, row + "feasibility");
+        expect_same_bits(a.complementarity_caller, b.complementarity_caller,
+                         row + "complementarity");
+        expect_same_bits(std::max(a.stationarity_caller, a.feasibility_caller),
+                         std::max(b.stationarity_caller, b.feasibility_caller),
+                         row + "kkt_residual");
         expect_same_bits(a.sqp->violation_l1, b.sqp->violation_l1, row + "violation_l1");
         expect_same_bits(a.sqp->trust_radius, b.sqp->trust_radius, row + "tr_radius");
         expect_same_bits(a.step_norm.value_or(0.0), b.step_norm.value_or(0.0), row + "step_norm");

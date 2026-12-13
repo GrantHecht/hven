@@ -4,13 +4,15 @@
 // test_iteration_telemetry.cpp -- M8 I19-1: the report-only per-row telemetry of the SQP engine's
 // `sqp` block and `diagnostics.sqp` block (SqpIterationInfo, SqpIterationDiagnostics).
 //
-//   pred_df / f_trial / h_trial / h_lin   against an independent recomputation from the model
+//   predicted_decrease / f_trial / h_trial / h_lin
+//                                         against an independent recomputation from the model
 //   soc_f / soc_h                         the Maratos fixture's SOC-rescued row
-//   cap_binding vs tr_binding             a step-limit pin vs the radius, and that growth still
+//   step_limit_binding vs trust_region_binding
+//                                         a step-limit pin vs the radius, and that growth still
 //                                         reads the MERGED flag (the decision is unchanged)
 //   work totals                           the per-row sums reconcile with the solve's counters;
 //                                         a ladder row's totals dominate its last rung's
-//   t_s                                   monotone, informational
+//   elapsed_seconds                       monotone, informational
 
 #include <algorithm>
 #include <cmath>
@@ -275,10 +277,10 @@ TEST(IterationTelemetry, PredDfAndTheTrialPointAgreeWithAnIndependentRecomputati
         m->eval_grad_f(xk, g);
         const double pred =
             -(g.dot(step) + 0.5 * (2.0 * m->w.array() * step.array().square()).sum());
-        ASSERT_TRUE(h.diagnostics.sqp->pred_df.has_value());
+        ASSERT_TRUE(h.diagnostics.sqp->predicted_decrease.has_value());
         ASSERT_TRUE(h.diagnostics.sqp->f_trial.has_value());
         ASSERT_TRUE(h.diagnostics.sqp->h_trial.has_value());
-        EXPECT_NEAR(*h.diagnostics.sqp->pred_df, pred, 1e-9 * (1.0 + std::abs(pred)))
+        EXPECT_NEAR(*h.diagnostics.sqp->predicted_decrease, pred, 1e-9 * (1.0 + std::abs(pred)))
             << "row " << k;
         EXPECT_NEAR(*h.diagnostics.sqp->f_trial, m->eval_f(xn),
                     1e-9 * (1.0 + std::abs(m->eval_f(xn))))
@@ -288,7 +290,7 @@ TEST(IterationTelemetry, PredDfAndTheTrialPointAgreeWithAnIndependentRecomputati
         ASSERT_TRUE(h.diagnostics.sqp->h_lin.has_value());
         EXPECT_NEAR(*h.diagnostics.sqp->h_lin, std::abs(xn[0] - xn[1]), 1e-9) << "row " << k;
         // A quadratic model predicts an exact decrease.
-        EXPECT_NEAR(*h.diagnostics.sqp->pred_df, m->eval_f(xk) - m->eval_f(xn), 1e-8)
+        EXPECT_NEAR(*h.diagnostics.sqp->predicted_decrease, m->eval_f(xk) - m->eval_f(xn), 1e-8)
             << "row " << k;
         EXPECT_FALSE(h.diagnostics.sqp->soc_f.has_value());
         EXPECT_FALSE(h.diagnostics.sqp->soc_h.has_value());
@@ -297,7 +299,7 @@ TEST(IterationTelemetry, PredDfAndTheTrialPointAgreeWithAnIndependentRecomputati
     EXPECT_GE(checked, 2) << "premise: several accepted rows";
     const IterationRecord &last = r.history.back();
     EXPECT_FALSE(last.sqp->qp_solved);
-    EXPECT_FALSE(last.diagnostics.sqp->pred_df.has_value());
+    EXPECT_FALSE(last.diagnostics.sqp->predicted_decrease.has_value());
     EXPECT_FALSE(last.diagnostics.sqp->h_lin.has_value());
 }
 
@@ -462,12 +464,12 @@ TEST(IterationTelemetry, PredDfIsInCallerUnitsWhenRowAndObjectiveScalingAreActiv
             -(g.dot(step) + 0.5 * (2.0 * m->w.array() * step.array().square()).sum());
         const double h_trial = std::abs(1.0e3 * (xn[0] - xn[1]));
         const double h_lin = h_trial; // a linear row: the linearization is exact
-        ASSERT_TRUE(h.diagnostics.sqp->pred_df && h.diagnostics.sqp->f_trial &&
+        ASSERT_TRUE(h.diagnostics.sqp->predicted_decrease && h.diagnostics.sqp->f_trial &&
                     h.diagnostics.sqp->h_trial && h.diagnostics.sqp->h_lin);
-        EXPECT_NEAR(*h.diagnostics.sqp->pred_df, pred, 1e-7 * (1.0 + std::abs(pred)))
+        EXPECT_NEAR(*h.diagnostics.sqp->predicted_decrease, pred, 1e-7 * (1.0 + std::abs(pred)))
             << "row " << k;
         // The quadratic model is exact, so the prediction is the caller-unit objective decrease.
-        EXPECT_NEAR(*h.diagnostics.sqp->pred_df, m->eval_f(xk) - m->eval_f(xn),
+        EXPECT_NEAR(*h.diagnostics.sqp->predicted_decrease, m->eval_f(xk) - m->eval_f(xn),
                     1e-7 * (1.0 + std::abs(pred)))
             << "row " << k;
         EXPECT_NEAR(*h.diagnostics.sqp->f_trial, m->eval_f(xn),
@@ -500,7 +502,7 @@ TEST(IterationTelemetry, HLinIsNullUnderAnEqualityBasisReduction) {
     ASSERT_FALSE(r.equality_basis.dropped_rows.empty()) << "premise: the basis dropped a row";
     int stepped = 0;
     for (const IterationRecord &h : r.history) {
-        if (!h.sqp->qp_solved || !h.diagnostics.sqp->pred_df) {
+        if (!h.sqp->qp_solved || !h.diagnostics.sqp->predicted_decrease) {
             continue;
         }
         EXPECT_FALSE(h.diagnostics.sqp->h_lin.has_value())
@@ -571,10 +573,10 @@ TEST(IterationTelemetry, ACapPinIsCapBindingAndNotTrBinding) {
     ASSERT_GE(r.history.size(), 2u);
     const IterationRecord &h0 = r.history[0];
     ASSERT_TRUE(h0.sqp && h0.sqp->qp_solved);
-    EXPECT_TRUE(h0.sqp->cap_binding);
-    EXPECT_FALSE(h0.sqp->tr_binding) << "the radius is 1e3: only the cap limits the step";
-    EXPECT_TRUE(tap.info[0].cap_binding);
-    EXPECT_FALSE(tap.info[0].tr_binding);
+    EXPECT_TRUE(h0.sqp->step_limit_binding);
+    EXPECT_FALSE(h0.sqp->trust_region_binding) << "the radius is 1e3: only the cap limits the step";
+    EXPECT_TRUE(tap.info[0].step_limit_binding);
+    EXPECT_FALSE(tap.info[0].trust_region_binding);
     // THE DECISION IS UNCHANGED: radius growth still reads the merged flag, so a cap-bound
     // accepted step grows the radius exactly as a radius-bound one does.
     ASSERT_TRUE(accepted(h0));
@@ -593,10 +595,10 @@ TEST(IterationTelemetry, TheRadiusIsTrBindingAndNotCapBinding) {
     ASSERT_GE(r.history.size(), 1u);
     const IterationRecord &h0 = r.history[0];
     ASSERT_TRUE(h0.sqp && h0.sqp->qp_solved);
-    EXPECT_TRUE(h0.sqp->tr_binding);
-    EXPECT_FALSE(h0.sqp->cap_binding);
-    EXPECT_TRUE(tap.info[0].tr_binding);
-    EXPECT_FALSE(tap.info[0].cap_binding);
+    EXPECT_TRUE(h0.sqp->trust_region_binding);
+    EXPECT_FALSE(h0.sqp->step_limit_binding);
+    EXPECT_TRUE(tap.info[0].trust_region_binding);
+    EXPECT_FALSE(tap.info[0].step_limit_binding);
 }
 
 TEST(IterationTelemetry, NeitherFlagIsSetWhenNothingLimitsTheStep) {
@@ -607,8 +609,8 @@ TEST(IterationTelemetry, NeitherFlagIsSetWhenNothingLimitsTheStep) {
     const SqpResult r = s.solve(p, Vec::Zero(2));
     ASSERT_EQ(r.status, SolveStatus::kOptimal);
     for (const IterationRecord &h : r.history) {
-        EXPECT_FALSE(h.sqp->tr_binding);
-        EXPECT_FALSE(h.sqp->cap_binding);
+        EXPECT_FALSE(h.sqp->trust_region_binding);
+        EXPECT_FALSE(h.sqp->step_limit_binding);
     }
 }
 
@@ -719,9 +721,9 @@ TEST(IterationTelemetry, ARestorationPhasesRowsCarryTheWorkTheParentLeavesOut) {
         facts += h.diagnostics.sqp->qp_factorizations_total;
         if (h.sqp->depth > 0) {
             ++nested;
-            EXPECT_TRUE(std::isfinite(h.diagnostics.sqp->t_s));
-            EXPECT_GE(h.diagnostics.sqp->t_s, 0.0);
-            EXPECT_LE(h.diagnostics.sqp->t_s, r.wall_seconds + 1e-3)
+            EXPECT_TRUE(std::isfinite(h.diagnostics.sqp->elapsed_seconds));
+            EXPECT_GE(h.diagnostics.sqp->elapsed_seconds, 0.0);
+            EXPECT_LE(h.diagnostics.sqp->elapsed_seconds, r.wall_seconds + 1e-3)
                 << "counts from the nested solve's entry";
         }
     }
@@ -768,9 +770,9 @@ TEST(IterationTelemetry, TheRowClockIsMonotoneAndInsideTheSolve) {
     ASSERT_GE(r.history.size(), 3u);
     double prev = 0.0;
     for (const IterationRecord &h : r.history) {
-        EXPECT_TRUE(std::isfinite(h.diagnostics.sqp->t_s));
-        EXPECT_GE(h.diagnostics.sqp->t_s, prev);
-        prev = h.diagnostics.sqp->t_s;
+        EXPECT_TRUE(std::isfinite(h.diagnostics.sqp->elapsed_seconds));
+        EXPECT_GE(h.diagnostics.sqp->elapsed_seconds, prev);
+        prev = h.diagnostics.sqp->elapsed_seconds;
     }
     EXPECT_GT(prev, 0.0);
     EXPECT_LE(prev, r.wall_seconds + 1e-3);

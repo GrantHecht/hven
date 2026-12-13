@@ -278,6 +278,24 @@
   (the three golden lines re-derived; values proven identical key by key). Console output is
   unchanged. `examples/09_callbacks_and_stop.cpp` and `docs/getting-started.md` section 7 show the
   engine block.
+- **Trace keys are the members' names (O4).** A key is the C++ member's name and a duration is
+  `<what>_seconds`; each key and its member are renamed together (`docs/migration-0.2.md`, "Trace
+  keys are the members' names", has the full table). `solve.end`: `wall_s` -> `wall_seconds`; the
+  `ipm` block's seven timings take `IpmTiming`'s names (`total_seconds`, `preprocessing_seconds`,
+  `evaluation_seconds`, `kkt_seconds`, `print_seconds`, `solver_initialization_seconds`,
+  `other_seconds`); the `sqp` block's `obj_scale`, `col_spread` -> `objective_scale`,
+  `column_spread`. `solve.begin`: `me`, `mi` -> `equality_rows`, `inequality_rows` (both engines),
+  `n_reduced` -> `reduced_variables`, `max_acceptable_iterations` -> `acceptable_iterations`,
+  `initial_mu` -> `barrier_initial`, `obj_scale` -> `objective_scale`, `kkt_dim` / `kkt_nnz` ->
+  `kkt_dimension` / `kkt_nonzeros`, `ws_algebra` -> `working_set_algebra`. `iter`:
+  `SqpIterationInfo::tr_binding` / `cap_binding` -> `trust_region_binding` / `step_limit_binding`,
+  `SqpIterationDiagnostics::t_s` / `pred_df` -> `elapsed_seconds` / `predicted_decrease`. The
+  `iter` core keys do not change, but `IterationRecord`'s members take their names: **`stationarity`
+  is now the tested value** (it was the caller-unit one, now `stationarity_caller`; the old
+  `tested_stationarity` is gone), likewise feasibility and complementarity. Values do not change
+  (the three golden files re-derived and proven key by key). `docs/trace-schema-v1.md` gains
+  section 6.1, the two extensible regions (`solve.end.counters`, `iter.diagnostics`), where a
+  reader reads a missing key as absent.
 
 ## Unreleased
 

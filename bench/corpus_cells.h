@@ -1571,7 +1571,7 @@ inline double last_kkt_residual(const SqpResult &sol) {
         return -1.0;
     }
     const hven::IterationRecord &last = sol.history.back();
-    return std::max(last.stationarity, last.feasibility);
+    return std::max(last.stationarity_caller, last.feasibility_caller);
 }
 
 // TASK 6, instrument requirement 1 + the NF-1 telemetry. Recomputes the whole

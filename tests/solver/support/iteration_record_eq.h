@@ -64,7 +64,8 @@ inline bool same_block(const SqpIterationInfo &a, const SqpIterationInfo &b) {
            a.qp_inexact_disposition == b.qp_inexact_disposition &&
            a.qp_minor_iterations == b.qp_minor_iterations &&
            a.active_set_size == b.active_set_size && a.verdict == b.verdict &&
-           a.elastic == b.elastic && a.tr_binding == b.tr_binding && a.cap_binding == b.cap_binding;
+           a.elastic == b.elastic && a.trust_region_binding == b.trust_region_binding &&
+           a.step_limit_binding == b.step_limit_binding;
 }
 
 inline bool same_block(const SqpIterationDiagnostics &a, const SqpIterationDiagnostics &b) {
@@ -78,7 +79,8 @@ inline bool same_block(const SqpIterationDiagnostics &a, const SqpIterationDiagn
            a.active_lower_sides == b.active_lower_sides &&
            a.active_upper_sides == b.active_upper_sides &&
            same_value(a.switching_ratio, b.switching_ratio) &&
-           a.ladder.has_value() == b.ladder.has_value() && same_value(a.pred_df, b.pred_df) &&
+           a.ladder.has_value() == b.ladder.has_value() &&
+           same_value(a.predicted_decrease, b.predicted_decrease) &&
            same_value(a.f_trial, b.f_trial) && same_value(a.h_trial, b.h_trial) &&
            same_value(a.soc_f, b.soc_f) && same_value(a.soc_h, b.soc_h) &&
            same_value(a.h_lin, b.h_lin) &&
@@ -97,8 +99,9 @@ bool same_block(const std::optional<Block> &a, const std::optional<Block> &b) {
 inline bool same_record(const IterationRecord &a, const IterationRecord &b) {
     return same_value(a.iteration, b.iteration) && a.recovering == b.recovering &&
            a.tier == b.tier && same_value(a.f, b.f) && same_value(a.f_recovery, b.f_recovery) &&
-           same_value(a.stationarity, b.stationarity) && same_value(a.feasibility, b.feasibility) &&
-           same_value(a.complementarity, b.complementarity) &&
+           same_value(a.stationarity_caller, b.stationarity_caller) &&
+           same_value(a.feasibility_caller, b.feasibility_caller) &&
+           same_value(a.complementarity_caller, b.complementarity_caller) &&
            same_value(a.step_norm, b.step_norm) && a.accepted == b.accepted && a.soc == b.soc &&
            a.watchdog == b.watchdog && a.rolled_back == b.rolled_back &&
            a.factorizations == b.factorizations && same_block(a.ipm, b.ipm) &&

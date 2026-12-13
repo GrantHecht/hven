@@ -948,8 +948,8 @@ void write_sqp_info(std::string &b, const SqpIterationInfo &r) {
         key_null(b, f, "verdict");
     }
     key_bool(b, f, "elastic", r.elastic);
-    key_bool(b, f, "tr_binding", r.tr_binding);
-    key_bool(b, f, "cap_binding", r.cap_binding);
+    key_bool(b, f, "trust_region_binding", r.trust_region_binding);
+    key_bool(b, f, "step_limit_binding", r.step_limit_binding);
 }
 
 // THE UNSTABLE `iter.diagnostics.sqp` BLOCK: SqpIterationDiagnostics, in declaration order.
@@ -969,7 +969,7 @@ void write_sqp_diagnostics(std::string &b, const SqpIterationDiagnostics &r) {
     key_index(b, f, "active_upper_sides", r.active_upper_sides);
     key_opt_double(b, f, "switching_ratio", r.switching_ratio);
     key_opt_ladder(b, f, r.ladder);
-    key_opt_double(b, f, "pred_df", r.pred_df);
+    key_opt_double(b, f, "predicted_decrease", r.predicted_decrease);
     key_opt_double(b, f, "f_trial", r.f_trial);
     key_opt_double(b, f, "h_trial", r.h_trial);
     key_opt_double(b, f, "soc_f", r.soc_f);
@@ -978,7 +978,7 @@ void write_sqp_diagnostics(std::string &b, const SqpIterationDiagnostics &r) {
     key_index(b, f, "qp_minor_iterations_total", r.qp_minor_iterations_total);
     key_index(b, f, "qp_factorizations_total", r.qp_factorizations_total);
     key_index(b, f, "factorizations_delta", r.factorizations_delta);
-    key_double(b, f, "t_s", r.t_s);
+    key_double(b, f, "elapsed_seconds", r.elapsed_seconds);
 }
 
 } // namespace
@@ -1016,22 +1016,22 @@ void JsonLinesTraceSink::on_solve_begin(const SolveBeginTraceEvent &event) {
         const IpmSolveBeginInfo &i = *event.ipm;
         std::string o;
         bool f = true;
-        key_index(o, f, "n_reduced", i.n_reduced);
-        key_index(o, f, "me", i.me);
-        key_index(o, f, "mi", i.mi);
+        key_index(o, f, "reduced_variables", i.reduced_variables);
+        key_index(o, f, "equality_rows", i.equality_rows);
+        key_index(o, f, "inequality_rows", i.inequality_rows);
         key_index(o, f, "internal_fixed_rows", i.internal_fixed_rows);
         key_index(o, f, "phases", i.phases);
-        key_index(o, f, "max_acceptable_iterations", i.max_acceptable_iterations);
-        key_double(o, f, "initial_mu", i.initial_mu);
-        key_double(o, f, "obj_scale", i.obj_scale);
+        key_index(o, f, "acceptable_iterations", i.acceptable_iterations);
+        key_double(o, f, "barrier_initial", i.barrier_initial);
+        key_double(o, f, "objective_scale", i.objective_scale);
         key_double(o, f, "acceptable_stationarity_tol", i.acceptable_stationarity_tol);
         key_double(o, f, "acceptable_complementarity_tol", i.acceptable_complementarity_tol);
         key_double(o, f, "acceptable_equality_tol", i.acceptable_equality_tol);
         key_double(o, f, "acceptable_inequality_tol", i.acceptable_inequality_tol);
         key_enum(o, f, "inertia_mode", to_json(i.inertia_mode));
         key_enum(o, f, "restoration_mode", to_json(i.restoration_mode));
-        key_index(o, f, "kkt_dim", i.kkt_dim);
-        key_index(o, f, "kkt_nnz", i.kkt_nnz);
+        key_index(o, f, "kkt_dimension", i.kkt_dimension);
+        key_index(o, f, "kkt_nonzeros", i.kkt_nonzeros);
         key(b, first, "ipm");
         b += "{" + o + "}";
     }
@@ -1039,10 +1039,10 @@ void JsonLinesTraceSink::on_solve_begin(const SolveBeginTraceEvent &event) {
         const SqpSolveBeginInfo &i = *event.sqp;
         std::string o;
         bool f = true;
-        key_index(o, f, "me", i.me);
-        key_index(o, f, "mi", i.mi);
+        key_index(o, f, "equality_rows", i.equality_rows);
+        key_index(o, f, "inequality_rows", i.inequality_rows);
         key_enum(o, f, "qp_mode", to_json(i.qp_mode));
-        key_enum(o, f, "ws_algebra", to_json(i.ws_algebra));
+        key_enum(o, f, "working_set_algebra", to_json(i.working_set_algebra));
         key_enum(o, f, "hessian_mode", to_json(i.hessian_mode));
         key_bool(o, f, "row_scaling", i.row_scaling);
         key_enum(o, f, "column_scaling", to_json(i.column_scaling));
@@ -1061,18 +1061,18 @@ void JsonLinesTraceSink::on_iter(const IterTraceEvent &event) {
     key_enum(b, first, "tier", to_json(r.tier));
     key_opt_double(b, first, "f", r.f);
     key_opt_double(b, first, "f_recovery", r.f_recovery);
-    key_double(b, first, "stationarity", r.tested_stationarity);
-    key_double(b, first, "feasibility", r.tested_feasibility);
-    key_double(b, first, "complementarity", r.tested_complementarity);
+    key_double(b, first, "stationarity", r.stationarity);
+    key_double(b, first, "feasibility", r.feasibility);
+    key_double(b, first, "complementarity", r.complementarity);
     key_opt_double(b, first, "step", r.step_norm);
     key_opt_bool(b, first, "accepted", r.accepted);
     key_bool(b, first, "soc", r.soc);
     key_bool(b, first, "watchdog", r.watchdog);
     key_bool(b, first, "rolled_back", r.rolled_back);
     key_index(b, first, "factorizations", r.factorizations);
-    key_double(b, first, "stationarity_caller", r.stationarity);
-    key_double(b, first, "feasibility_caller", r.feasibility);
-    key_double(b, first, "complementarity_caller", r.complementarity);
+    key_double(b, first, "stationarity_caller", r.stationarity_caller);
+    key_double(b, first, "feasibility_caller", r.feasibility_caller);
+    key_double(b, first, "complementarity_caller", r.complementarity_caller);
     if (r.ipm) {
         std::string o;
         write_ipm_info(o, *r.ipm);
@@ -1208,18 +1208,18 @@ void JsonLinesTraceSink::on_solve_end(const SolveEndTraceEvent &event) {
     } else {
         b += "null";
     }
-    key_double(b, first, "wall_s", event.wall_s);
+    key_double(b, first, "wall_seconds", event.wall_seconds);
     if (event.ipm) {
         const IpmSolveEndInfo &i = *event.ipm;
         std::string o;
         bool f = true;
-        key_double(o, f, "total_time_s", i.total_time_s);
-        key_double(o, f, "pre_time_s", i.pre_time_s);
-        key_double(o, f, "func_time_s", i.func_time_s);
-        key_double(o, f, "kkt_time_s", i.kkt_time_s);
-        key_double(o, f, "print_time_s", i.print_time_s);
-        key_double(o, f, "solver_init_time_s", i.solver_init_time_s);
-        key_double(o, f, "misc_time_s", i.misc_time_s);
+        key_double(o, f, "total_seconds", i.total_seconds);
+        key_double(o, f, "preprocessing_seconds", i.preprocessing_seconds);
+        key_double(o, f, "evaluation_seconds", i.evaluation_seconds);
+        key_double(o, f, "kkt_seconds", i.kkt_seconds);
+        key_double(o, f, "print_seconds", i.print_seconds);
+        key_double(o, f, "solver_initialization_seconds", i.solver_initialization_seconds);
+        key_double(o, f, "other_seconds", i.other_seconds);
         key_index(o, f, "phases_ran", i.phases_ran);
         key_index(o, f, "kkt_analyses_total", i.kkt_analyses_total);
         key_opt_index(o, f, "factor_memory", i.factor_memory);
@@ -1232,12 +1232,12 @@ void JsonLinesTraceSink::on_solve_end(const SolveEndTraceEvent &event) {
         std::string o;
         bool f = true;
         key_bool(o, f, "scaling_active", i.scaling_active);
-        key_double(o, f, "obj_scale", i.obj_scale);
+        key_double(o, f, "objective_scale", i.objective_scale);
         key_double(o, f, "row_scale_min", i.row_scale_min);
         key_double(o, f, "row_scale_max", i.row_scale_max);
         key_double(o, f, "scaled_kkt_residual", i.scaled_kkt_residual);
         key_bool(o, f, "columns_active", i.columns_active);
-        key_double(o, f, "col_spread", i.col_spread);
+        key_double(o, f, "column_spread", i.column_spread);
         key_enum(o, f, "start_level_used", to_json(i.start_level_used));
         key(b, first, "sqp");
         b += "{" + o + "}";

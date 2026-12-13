@@ -1133,14 +1133,15 @@ void expect_same_history(const std::vector<IterationRecord> &bridge,
         EXPECT_EQ(b.iteration, m.iteration);
         EXPECT_EQ(std::bit_cast<std::uint64_t>(b.f.value()),
                   std::bit_cast<std::uint64_t>(m.f.value()));
-        EXPECT_EQ(std::bit_cast<std::uint64_t>(b.stationarity),
-                  std::bit_cast<std::uint64_t>(m.stationarity));
-        EXPECT_EQ(std::bit_cast<std::uint64_t>(b.feasibility),
-                  std::bit_cast<std::uint64_t>(m.feasibility));
-        EXPECT_EQ(std::bit_cast<std::uint64_t>(b.complementarity),
-                  std::bit_cast<std::uint64_t>(m.complementarity));
-        EXPECT_EQ(std::bit_cast<std::uint64_t>(std::max(b.stationarity, b.feasibility)),
-                  std::bit_cast<std::uint64_t>(std::max(m.stationarity, m.feasibility)));
+        EXPECT_EQ(std::bit_cast<std::uint64_t>(b.stationarity_caller),
+                  std::bit_cast<std::uint64_t>(m.stationarity_caller));
+        EXPECT_EQ(std::bit_cast<std::uint64_t>(b.feasibility_caller),
+                  std::bit_cast<std::uint64_t>(m.feasibility_caller));
+        EXPECT_EQ(std::bit_cast<std::uint64_t>(b.complementarity_caller),
+                  std::bit_cast<std::uint64_t>(m.complementarity_caller));
+        EXPECT_EQ(
+            std::bit_cast<std::uint64_t>(std::max(b.stationarity_caller, b.feasibility_caller)),
+            std::bit_cast<std::uint64_t>(std::max(m.stationarity_caller, m.feasibility_caller)));
         EXPECT_EQ(std::bit_cast<std::uint64_t>(b.sqp->violation_l1),
                   std::bit_cast<std::uint64_t>(m.sqp->violation_l1));
         EXPECT_EQ(std::bit_cast<std::uint64_t>(b.sqp->trust_radius),
@@ -1155,7 +1156,7 @@ void expect_same_history(const std::vector<IterationRecord> &bridge,
         EXPECT_EQ(b.sqp->qp_minor_iterations.value_or(0), m.sqp->qp_minor_iterations.value_or(0));
         EXPECT_EQ(b.diagnostics.sqp->qp_factorizations.value_or(0),
                   m.diagnostics.sqp->qp_factorizations.value_or(0));
-        EXPECT_EQ(b.sqp->tr_binding, m.sqp->tr_binding);
+        EXPECT_EQ(b.sqp->trust_region_binding, m.sqp->trust_region_binding);
         EXPECT_EQ(b.sqp->verdict.value_or(hven::StepVerdict::kReject),
                   m.sqp->verdict.value_or(hven::StepVerdict::kReject));
         EXPECT_EQ(b.soc, m.soc);

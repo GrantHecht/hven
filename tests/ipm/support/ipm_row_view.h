@@ -50,8 +50,8 @@ struct IpmRowView {
 inline IpmRowView make_ipm_row_view(const IterationRecord &r, double obj_scale) {
     IpmRowView v;
     v.iter = static_cast<int>(r.iteration);
-    v.kkt_inf = r.stationarity * obj_scale;
-    v.barr_inf = r.complementarity * obj_scale;
+    v.kkt_inf = r.stationarity_caller * obj_scale;
+    v.barr_inf = r.complementarity_caller * obj_scale;
     v.prim_obj = r.f ? *r.f * obj_scale : (r.f_recovery ? *r.f_recovery : 0.0);
     v.accepted = r.accepted.value_or(false);
     v.step_norm = r.step_norm ? *r.step_norm : std::nan("");
@@ -97,7 +97,7 @@ class IpmRowSink : public TraceSink {
     void on_solve_begin(const SolveBeginTraceEvent &e) override {
         ++begins;
         if (e.ipm) {
-            scale_ = e.ipm->obj_scale;
+            scale_ = e.ipm->objective_scale;
             phases = e.ipm->phases;
         }
     }
