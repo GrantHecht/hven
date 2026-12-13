@@ -30,8 +30,9 @@
 #include <hven/trace/json_lines_trace_sink.h>
 #include <hven/trace/trace.h>
 
-#include "ipm/support/declared_route.h" // NOLINT(build/include_subdir)
-#include "support/console_capture.h"    // NOLINT(build/include_subdir)
+#include "ipm/support/declared_route.h"  // NOLINT(build/include_subdir)
+#include "ipm/support/terminal_record.h" // NOLINT(build/include_subdir)
+#include "support/console_capture.h"     // NOLINT(build/include_subdir)
 
 namespace stop_reason_test {
 namespace {
@@ -1057,6 +1058,74 @@ TEST(IpmStopReason, AnUnevaluableStepAtAnUnacceptableIterateAbortsWithTheLatched
     // diagnosable.
     EXPECT_NE(detail.find("AnchorOnlyProblem"), std::string::npos) << detail;
     EXPECT_GE(result.evaluation_errors.count, 1);
+}
+
+// THE TERMINAL RECORD (12b-3) on both arms of the un-evaluable dispatch: the attempt whose every
+// trial evaluation failed ended the solve -- at the acceptable level, or kNumericalError -- and
+// sits on one more record at the point it was made from, carrying its own facts (the trials it
+// ran, the evaluation failures it absorbed, the zero length taken), never the step before it.
+TEST(IpmStopReason, AnUnevaluableAttemptThatEndsTheSolveIsOnTheLastRecord) {
+    for (const bool acceptable : {true, false}) {
+        SCOPED_TRACE(acceptable ? "acceptable exit" : "evaluation abort");
+        Eigen::VectorXd x0(2);
+        x0 << 0.0, 0.0;
+        const auto solve = [&x0](const hven_ipm_tests::IpmCase &c) {
+            return [&x0, &c](hven::IpmSolver &engine) {
+                return engine.solve(hven::detail::problem_ref(*c.program), x0);
+            };
+        };
+        auto bare_case = stop_reason_test::make_anchor_only_solver(acceptable);
+        const hven::IpmResult bare = solve(bare_case)(*bare_case.engine);
+        auto c = stop_reason_test::make_anchor_only_solver(acceptable);
+        const hven::test::TerminalCarriers run =
+            hven::test::solve_with_carriers(*c.engine, solve(c));
+        const hven::IpmResult &r = run.result;
+        EXPECT_EQ(r.status,
+                  acceptable ? hven::SolveStatus::kAcceptable : hven::SolveStatus::kNumericalError);
+        hven::test::expect_terminal_record(run, bare);
+        const hven::IterationRecord &last = r.history.back();
+        const hven::IterationRecord &before = r.history[r.history.size() - 2];
+        ASSERT_TRUE(last.diagnostics.ipm.has_value());
+        ASSERT_TRUE(last.diagnostics.ipm->eval_exceptions.has_value());
+        EXPECT_GE(*last.diagnostics.ipm->eval_exceptions, 1) << "the failing attempt's own";
+        // Not the step that reached the point (absent on a phase's first record).
+        EXPECT_NE(before.diagnostics.ipm->eval_exceptions, last.diagnostics.ipm->eval_exceptions);
+        EXPECT_TRUE(last.ipm->line_search_trials.has_value());
+        EXPECT_EQ(last.step_norm, std::optional<double>(0.0));
+        EXPECT_EQ(last.accepted, std::optional<bool>(false));
+    }
+}
+
+// The terminal record's callback action is IGNORED. A two-phase sequence whose first phase stops
+// at the acceptable level on an un-evaluable attempt goes on to its second phase; a kStop returned
+// on the first phase's terminal event must not skip it (the exit was decided before the event).
+TEST(IpmStopReason, AStopOnTheTerminalEventDoesNotSkipTheNextPhase) {
+    Eigen::VectorXd x0(2);
+    x0 << 0.0, 0.0;
+    const auto two_phases = [] {
+        auto c = stop_reason_test::make_anchor_only_solver(/*acceptable=*/true);
+        auto o = c.engine->options();
+        o.phases = {hven::IpmPhase::kOptimize, hven::IpmPhase::kOptimize};
+        c.engine->set_options(std::move(o));
+        return c;
+    };
+    auto bare_case = two_phases();
+    const hven::IpmResult bare =
+        bare_case.engine->solve(hven::detail::problem_ref(*bare_case.program), x0);
+    ASSERT_EQ(bare.phases.size(), 2U);
+    ASSERT_TRUE(bare.phases[1].ran) << "premise: the acceptable first phase is followed";
+    auto c = two_phases();
+    const hven::test::TerminalCarriers run =
+        hven::test::solve_with_carriers(*c.engine, [&x0, &c](hven::IpmSolver &engine) {
+            return engine.solve(hven::detail::problem_ref(*c.program), x0);
+        });
+    EXPECT_TRUE(run.result.phases[1].ran) << "the terminal event's kStop was honoured";
+    EXPECT_EQ(run.result.status, bare.status);
+    EXPECT_EQ(run.result.iterations, bare.iterations);
+    ASSERT_EQ(run.result.history.size(), bare.history.size());
+    for (std::size_t k = 0; k < bare.history.size(); ++k) {
+        EXPECT_TRUE(hven::test::same_record(run.result.history[k], bare.history[k])) << k;
+    }
 }
 
 // RESTORATION IS ENTERED THROUGH THE RECOVERY CHAIN, NOT THROUGH THE BYPASS.

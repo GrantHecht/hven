@@ -61,6 +61,7 @@
 #include <gtest/gtest.h>
 
 #include "ipm/support/ipm_row_view.h"
+#include "ipm/support/terminal_record.h"
 
 #if defined(USE_ACCELERATE_SPARSE)
 #include <Accelerate/Accelerate.h>
@@ -588,7 +589,9 @@ TEST_P(IpmNoNumericsRestorationSeam, ANumericRefusalEntersRestoration) {
     // The entry at iteration 0, the nested re-centre at 1, the abort at the next.
     const int abort_iteration = nested ? 2 : 1;
     EXPECT_EQ(named_iteration(r.message), abort_iteration) << r.message;
-    EXPECT_EQ(run.rows.size(), static_cast<std::size_t>(abort_iteration + 1));
+    // One row per iteration, plus the terminal record of the refused attempt that ended it (12b-3).
+    EXPECT_EQ(run.rows.size(), static_cast<std::size_t>(abort_iteration + 2));
+    EXPECT_EQ(run.rows.back().iter, abort_iteration);
 }
 
 // The order: at an acceptable-tier iterate outside restoration the refusal stops there --
@@ -620,7 +623,9 @@ TEST_P(IpmNoNumericsRestorationSeam, AnAcceptableIterateStopsBeforeRestorationIs
         << r.message;
     EXPECT_EQ(last_ran_phase(r)->restoration_entries.value_or(0), 0);
     EXPECT_EQ(r.counters.recovery_depth_histogram[hven::detail::kRecoveryDepthRestoration], 0);
-    EXPECT_EQ(run.rows.size(), 1U);
+    // The start's row and the terminal record of the refused attempt that stopped there (12b-3).
+    EXPECT_EQ(run.rows.size(), 2U);
+    EXPECT_EQ(run.rows.back().iter, 0);
     expect_x_unmoved(run);
 }
 
@@ -711,6 +716,64 @@ TEST(IpmNoNumericsSeam, AHardBackendErrorEndsTheSolveWithoutRestoration) {
     EXPECT_EQ(last_ran_phase(r)->kkt_factor_status, hven::IpmKktFactorStatus::kInvalidInput);
     EXPECT_EQ(last_ran_phase(r)->restoration_entries.value_or(0), 0);
     expect_x_unmoved(run);
+}
+
+// THE TERMINAL RECORD (12b-3) of a factorization that left no numerics: the refused attempt ended
+// the solve -- kNumericalError at iteration 0 (a hard backend error, and a numeric refusal with
+// nothing to route to), or kAcceptable mid-solve -- and it sits on one more record at the point it
+// was made from. No direction, so no line search and no length (absent, the presence rule); the
+// ladder's facts are its own (the refused ladder records no inertia count; its dual shift is
+// present). Mid-solve, the record before it was reached by a line-searched step, so a terminal
+// record repeating that step would carry its trials.
+TEST(IpmNoNumericsSeam, TheRefusedAttemptThatEndsTheSolveIsOnTheLastRecord) {
+    struct Case {
+        const char *name;
+        int pass; // 0: the clean solve's last factorization
+        int code;
+        hven::SolveStatus status;
+    };
+    const RecordedSolve clean = solve_hs071_dense(hven::IpmBarrierMode::kLoqo);
+    const int last_pass =
+        static_cast<int>(clean.result.kkt_factor_counters.dense_factorize_count - 1);
+    for (const Case &k :
+         {Case{"hard backend error", 1, kHardBackendError, hven::SolveStatus::kNumericalError},
+          Case{"numeric refusal", 1, kNumericRefusal, hven::SolveStatus::kNumericalError},
+          Case{"acceptable stop", last_pass, kNumericRefusal, hven::SolveStatus::kAcceptable}}) {
+        SCOPED_TRACE(k.name);
+        const PolicyScope scope(SingularPolicy::kSparseFallback);
+        const auto solve = [](hven::IpmSolver &engine) {
+            hven::Problem problem(std::make_shared<hven_model_tests::Hs071Problem>());
+            return engine.solve(problem, hven_model_tests::hs071_start());
+        };
+        hven::IpmResult bare;
+        {
+            const Armed armed(k.pass, k.code);
+            hven::IpmSolver engine(hs071_options(hven::IpmBarrierMode::kLoqo));
+            bare = solve(engine);
+        }
+        hven::test::TerminalCarriers run;
+        {
+            const Armed armed(k.pass, k.code);
+            hven::IpmSolver engine(hs071_options(hven::IpmBarrierMode::kLoqo));
+            run = hven::test::solve_with_carriers(engine, solve);
+        }
+        ASSERT_EQ(run.result.status, k.status) << run.result.message;
+        hven::test::expect_terminal_record(run, bare);
+        const hven::IterationRecord &last = run.result.history.back();
+        const hven::IterationRecord &before = run.result.history[run.result.history.size() - 2];
+        EXPECT_FALSE(last.step_norm.has_value()) << "no direction: no step";
+        EXPECT_FALSE(last.ipm->line_search_trials.has_value()) << "no line search ran";
+        EXPECT_FALSE(last.ipm->inertia_corrections.has_value()) << "the refused ladder's count";
+        EXPECT_TRUE(last.ipm->regularization_dual.has_value()) << "an attempt was made";
+        if (k.pass == last_pass) {
+            ASSERT_GT(run.result.iterations, 1);
+            EXPECT_TRUE(before.ipm->line_search_trials.has_value())
+                << "premise: a line-searched step reached the point";
+        } else {
+            EXPECT_EQ(run.result.iterations, 1);
+            EXPECT_FALSE(before.ipm->regularization_dual.has_value()) << "the phase's first";
+        }
+    }
 }
 
 // The aborted iteration's row carries NO barrier objective (trace schema v1, M8 TR-A: the field is

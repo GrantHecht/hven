@@ -2,6 +2,14 @@
 
 ## Unreleased — the M8 final API round
 
+- **Interior point: an attempt that ends a phase is on a TERMINAL record** (12b-3; the SQP's rule
+  of 12b-2, so the last record of a failed solve describes what failed on both engines). When the
+  attempt made from the last point decides the exit -- an uncorrectable or no-numerics
+  factorization, a non-finite direction, a line search with no evaluable trial, or a no-numerics
+  factorization or un-evaluable line search stopping the solve at the acceptable level -- one more record at the same point carries it
+  (callback event, `IpmResult::history`, trace `iter` line, console). `iterations` and every counter
+  are unchanged, so `history.size()` is `iterations` + 1 on those exits; a callback's action on the
+  terminal event is ignored. Solver behaviour is unchanged. See `docs/migration-0.2.md`, "12b-3".
 - **SILENT SEMANTICS CHANGE, SQP: an SQP iteration record describes the attempt that ENDED at its
   point** (12b-2; the interior point did so at 12b-1, so both engines now share IPOPT's and SNOPT's
   convention). One builder fills every carrier -- the callback event, `SqpResult::history`, the trace

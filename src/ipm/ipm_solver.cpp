@@ -2639,8 +2639,8 @@ hven::detail::IpmSolverImpl::DeclaredPoint hven::detail::IpmSolverImpl::declared
 // ---------------------------------------------------------------------------
 void hven::detail::IpmSolverImpl::fire_iteration_event(const std::vector<IpmIterate> &iters,
                                                        const Eigen::VectorXd &XSL,
-                                                       const Eigen::VectorXd &RHS,
-                                                       double prim_obj) {
+                                                       const Eigen::VectorXd &RHS, double prim_obj,
+                                                       LiveRecord which) {
     if (!this->iteration_callback_) {
         return;
     }
@@ -2733,7 +2733,7 @@ void hven::detail::IpmSolverImpl::fire_iteration_event(const std::vector<IpmIter
     const double f_declared = objective_measured ? prim_obj / scale : nan;
 
     // THROUGH THE BUILDER: the event's step members and `ipm` block are the record's.
-    const IterationRecord record = this->make_live_record(iters);
+    const IterationRecord record = this->make_live_record(iters, which);
 
     IterationEvent event{
         .iteration = static_cast<Index>(iter.iteration),
@@ -2834,14 +2834,20 @@ void hven::detail::IpmSolverImpl::stamp_row(IpmIterate &row) const {
     row.objective_bearing = this->cur_eval_prov_.objective_bearing;
 }
 
-void hven::detail::IpmSolverImpl::emit_iter(TraceSink &sink,
-                                            const std::vector<IpmIterate> &iters) const {
-    const IterationRecord record = this->make_live_record(iters);
+void hven::detail::IpmSolverImpl::emit_iter(TraceSink &sink, const std::vector<IpmIterate> &iters,
+                                            LiveRecord which) const {
+    const IterationRecord record = this->make_live_record(iters, which);
     sink.on_iter(IterTraceEvent{record});
 }
 
 hven::IterationRecord
-hven::detail::IpmSolverImpl::make_live_record(const std::vector<IpmIterate> &iters) const {
+hven::detail::IpmSolverImpl::make_live_record(const std::vector<IpmIterate> &iters,
+                                              LiveRecord which) const {
+    // THE TERMINAL RECORD (12b-3): the last row's state, and as its step members the attempt
+    // stored on that same row -- the attempt made FROM the point, which ended the phase.
+    if (which == LiveRecord::kTerminal) {
+        return this->make_iteration_record(iters.back(), &iters.back());
+    }
     return this->make_iteration_record(iters.back(),
                                        iters.size() >= 2 ? &iters[iters.size() - 2] : nullptr);
 }
@@ -3135,6 +3141,9 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
     // The loop index is hoisted so the post-loop cap door below can tell
     // EXHAUSTION (i == max_iters_) from any of the three outer breaks, which all
     // leave with i <= max_iters_ - 1. Nothing else after the loop reads it.
+    // Terminal records emitted this phase (0 or 1; see the loop tail): the history gets one
+    // more record than `iters` exactly when the trace and the event stream did.
+    Index terminal_rows = 0;
     int i = 0;
     for (; i < this->effective_max_iters_; i++) {
         IpmIterate Citer;
@@ -5103,6 +5112,41 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
                 this->last_stop_reason_ = this->cap_or_limit_reason();
             }
 
+            // THE TERMINAL RECORD (12b-3, the SQP's rule): a record carries the step that
+            // REACHED its point, so an attempt made from this point that ENDS the phase would
+            // sit on no record. When the attempt decided the exit -- its factorization could
+            // not be corrected (singular_abort) or left no numerics (no_numerics_abort, a hard
+            // backend error), its direction was not finite (the DIVERGING override), every
+            // trial was un-evaluable (evaluation_abort), or one of the last two stopped the
+            // solve at the acceptable iterate (exit_at_acceptable) -- one more record is
+            // emitted at the SAME point carrying that attempt. Exits the state or a budget
+            // decided (convergence, a stall, the cap) discard their attempt unrecorded, as
+            // the SQP's do. Reporting only: outside `iters` (so `iterations` and every
+            // counter are untouched), emitted before the return_best substitution so the
+            // event describes the point the record does, and the callback action returned
+            // on its event is ignored -- the exit and its status were decided above.
+            const bool attempt_ended = singular_abort || no_numerics_abort ||
+                                       kkt_no_numerics_hard || evaluation_abort ||
+                                       exit_at_acceptable || (!GoodStep && !kkt_no_numerics);
+            if (attempt_ended) {
+                if (TraceSink *const sink = this->trace_; sink != nullptr) {
+                    Printtimer.start();
+                    this->emit_iter(*sink, iters, LiveRecord::kTerminal);
+                    Printtimer.stop();
+                }
+                if (this->iteration_callback_) {
+                    const bool interrupt_requested = this->interrupt_requested_;
+                    const bool stop_return_best = this->stop_return_best_;
+                    CBtimer.start();
+                    this->fire_iteration_event(iters, XSL, RHS, iters.back().prim_obj,
+                                               LiveRecord::kTerminal);
+                    CBtimer.stop();
+                    this->interrupt_requested_ = interrupt_requested;
+                    this->stop_return_best_ = stop_return_best;
+                }
+                ++terminal_rows;
+            }
+
             if (rb_applies(ExitCode)) {
                 XSL = BestXSL;
                 RHS = BestRHS;
@@ -5357,10 +5401,21 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
     Runtimer.stop();
     this->result_.iterations += iters.size();
     // `history` (always on): this phase's counted records, rendered once, at exit.
-    this->result_.history.reserve(this->result_.history.size() + iters.size());
+    this->result_.history.reserve(this->result_.history.size() + iters.size() +
+                                  static_cast<std::size_t>(terminal_rows));
     for (std::size_t k = 0; k < iters.size(); ++k) {
         this->result_.history.push_back(
             this->make_iteration_record(iters[k], k > 0 ? &iters[k - 1] : nullptr));
+    }
+    // The terminal record, through the same builder as its trace line and event; never counted.
+    if (terminal_rows > 1 || (terminal_rows == 1 && iters.empty())) {
+        throw std::logic_error(fmt::format(
+            "hven interior-point solver: {} terminal records emitted for a phase of {} records -- "
+            "an attempt ends a phase at most once, from its last record",
+            terminal_rows, iters.size()));
+    }
+    if (terminal_rows == 1) {
+        this->result_.history.push_back(this->make_live_record(iters, LiveRecord::kTerminal));
     }
     double qptime = double(QPtimer.count<std::chrono::microseconds>()) / 1000000.0;
     double nlptime = double(Funtimer.count<std::chrono::microseconds>()) / 1000000.0;

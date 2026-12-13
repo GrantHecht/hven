@@ -59,6 +59,7 @@
 
 #include "ipm/support/declared_route.h" // NOLINT(build/include_subdir)
 #include "ipm/support/ipm_row_view.h"
+#include "ipm/support/terminal_record.h"
 #include "model/support/hs_problems.h"
 #include "support/console_capture.h"
 
@@ -3025,6 +3026,85 @@ TEST(IpmMessageSink, AMultiIterationRetryAfterAThrowingRowSinkIsBitwiseAFreshSol
     // silently reported the figures, or a fresh solve that silently reported
     // none, would otherwise pass on this one.
     EXPECT_NE(field(fresh_analysis[0], "factor_flops"), "null");
+}
+
+// ===========================================================================
+// THE TERMINAL RECORD (12b-3): an uncorrectable factorization ends the solve
+// ===========================================================================
+// The empty-ladder nonconvex fixture: iteration 0's factorization has the wrong inertia and no
+// rung corrects it, nothing can re-centre or restore, so the phase ends kNumericalError
+// (singular_abort) with no step taken. That attempt -- its zero-rung ladder, its line search,
+// the zero length taken -- is on a TERMINAL record at the start point, after record 0 (the
+// phase's first, stepless), on both inertia paths.
+class IpmTerminalSingular : public ::testing::TestWithParam<hven::IpmInertiaMode> {};
+
+TEST_P(IpmTerminalSingular, AnUncorrectableFactorizationIsOnTheLastRecord) {
+    const auto solve = [](hven::IpmSolver &engine) {
+        const auto program = hven::detail::make_nlp_program(std::make_shared<NonconvexProblem>());
+        return engine.solve(hven::detail::problem_ref(*program), nonconvex_start());
+    };
+    const auto configured = [] {
+        hven_ipm_tests::IpmCase c = nonconvex_solver();
+        auto o = c.engine->options();
+        o.advanced.inertia_mode = GetParam();
+        c.engine->set_options(std::move(o));
+        return c;
+    };
+    hven_ipm_tests::IpmCase bare_case = configured();
+    const hven::IpmResult bare = solve(*bare_case.engine);
+    hven_ipm_tests::IpmCase c = configured();
+    const hven::test::TerminalCarriers run = hven::test::solve_with_carriers(*c.engine, solve);
+    const hven::IpmResult &r = run.result;
+    ASSERT_EQ(r.status, hven::SolveStatus::kNumericalError) << r.message;
+    EXPECT_EQ(r.iterations, 1) << "unchanged: one counted iteration";
+    ASSERT_EQ(r.history.size(), 2U);
+    hven::test::expect_terminal_record(run, bare);
+    const IterationRecord &first = r.history[0];
+    const IterationRecord &last = r.history[1];
+    // Record 0 is the phase's first: nothing reached it.
+    EXPECT_FALSE(first.step_norm.has_value());
+    EXPECT_FALSE(first.ipm->inertia_corrections.has_value());
+    EXPECT_FALSE(first.ipm->line_search_trials.has_value());
+    // The terminal record carries the attempt that failed: the ladder ran no rung, the line
+    // search ran, and the length taken was zero.
+    EXPECT_EQ(last.ipm->inertia_corrections, std::optional<Index>(0));
+    EXPECT_TRUE(last.ipm->line_search_trials.has_value());
+    EXPECT_EQ(last.step_norm, std::optional<double>(0.0));
+    EXPECT_EQ(last.accepted, std::optional<bool>(false));
+    EXPECT_EQ(last.ipm->alpha_primal, std::optional<double>(0.0));
+    EXPECT_TRUE(last.ipm->regularization_primal.has_value());
+    // The counters do not see it.
+    EXPECT_EQ(r.counters.inertia_corrections, bare.counters.inertia_corrections);
+}
+
+INSTANTIATE_TEST_SUITE_P(BothInertiaPaths, IpmTerminalSingular,
+                         ::testing::Values(hven::IpmInertiaMode::kClassic,
+                                           hven::IpmInertiaMode::kProximalRegularization),
+                         [](const ::testing::TestParamInfo<hven::IpmInertiaMode> &info) {
+                             return info.param == hven::IpmInertiaMode::kClassic
+                                        ? std::string("Classic")
+                                        : std::string("ProximalRegularization");
+                         });
+
+// A converged solve and a capped one make no terminal record: their exits were decided by the
+// state and by the budget, not by an attempt (the attempt the capped iteration computed is
+// discarded unrecorded, as on the SQP).
+TEST(IpmTerminalRecord, ConvergedAndCappedSolvesHaveNone) {
+    for (const Index cap : {Index{0}, Index{3}}) {
+        SCOPED_TRACE("cap " + std::to_string(cap));
+        const auto program = hven::detail::make_nlp_program(std::make_shared<Hs071Problem>());
+        hven::IpmSolver solver;
+        auto o = solver.options();
+        o.common.verbosity = hven::Verbosity::kSilent;
+        if (cap > 0) {
+            o.common.max_iterations = cap;
+        }
+        solver.set_options(std::move(o));
+        const hven::IpmResult r = solver.solve(hven::detail::problem_ref(*program), hs071_start());
+        EXPECT_EQ(r.status,
+                  cap > 0 ? hven::SolveStatus::kIterationLimit : hven::SolveStatus::kOptimal);
+        EXPECT_EQ(static_cast<Index>(r.history.size()), r.iterations);
+    }
 }
 
 } // namespace

@@ -231,7 +231,9 @@ TEST(TraceOffPath, EveryEventConstructionAndEmitCallIsInsideASinkGuardOrABuilder
     // commit. 130 -> 132 at ainf-fix: the restoration certificate's second-order check emits one
     // `restoration_second_order` message per check (sqp_solver.cpp): the `emit_message(` call and
     // the `MessageTraceEvent` its builder constructs, two matches as at every message site.
-    EXPECT_EQ(sites, 132U) << "the scan found the engines' emit sites";
+    // 132 -> 134 at 12b-3: the interior-point terminal record's trace line and callback event
+    // (ipm_solver.cpp's loop tail), each inside its sink / callback guard.
+    EXPECT_EQ(sites, 134U) << "the scan found the engines' emit sites";
     for (const std::string &v : all) {
         ADD_FAILURE() << "unguarded trace site: " << v;
     }

@@ -74,6 +74,12 @@ namespace hven::detail {
 /// multiplier initializer's one-shot evaluation, never a phase's mode.
 enum class AlgorithmMode { kOpt, kOptNo, kSoe, kInit };
 
+/// Which record IpmSolverImpl::make_live_record builds at the live end of a phase's rows:
+/// the ordinary one (the state at `iters.back()` with the step that REACHED it) or the
+/// TERMINAL one (the same state with the step attempt made FROM it, for an attempt that
+/// ended the phase; reporting only, outside the counted iterations).
+enum class LiveRecord { kReached, kTerminal };
+
 // The interior-point polish hand-off (hven/warmstart/ipm_polish_extension.h),
 // forward-declared rather than included: it appears here only as a `const &`
 // parameter of one private method, and including it would pull the SQP
@@ -2124,8 +2130,11 @@ class IpmSolverImpl {
     /// @param step_norm  Inf-norm of the primal block of the committed
     ///                   alpha * DXSL that reached this iterate; 0 at the first
     ///                   iterate of a phase.
+    /// @param which      kTerminal for the terminal record (see LiveRecord); its callback
+    ///                   action is the caller's to ignore.
     void fire_iteration_event(const std::vector<IpmIterate> &iters, const Eigen::VectorXd &XSL,
-                              const Eigen::VectorXd &RHS, double prim_obj);
+                              const Eigen::VectorXd &RHS, double prim_obj,
+                              LiveRecord which = LiveRecord::kReached);
 
     /// @brief One point in declared space and caller units, from a compound
     ///        iterate and the bound duals and provenance that belong to it.
@@ -2199,15 +2208,20 @@ class IpmSolverImpl {
 
     /// The trace-v1 row for `row` at this point of the solve (built only inside a sink guard).
     IterationRecord make_iteration_record(const IpmIterate &row, const IpmIterate *prev) const;
-    /// THE BUILDER at the live end of a phase's rows: `iters.back()` with its predecessor in the
-    /// same phase (nullptr on the phase's first row). Every carrier -- the trace row, the
-    /// callback event, the best-iterate snapshot -- is built through it.
-    IterationRecord make_live_record(const std::vector<IpmIterate> &iters) const;
+    /// THE BUILDER at the live end of a phase's rows. kReached: `iters.back()` with its
+    /// predecessor in the same phase (nullptr on the phase's first row). kTerminal: the
+    /// TERMINAL record -- `iters.back()`'s state with the attempt made FROM it (the row passed
+    /// as its own predecessor), for an attempt that ended the phase (12b-3). Every carrier --
+    /// the trace row, the callback event, the best-iterate snapshot, the history -- is built
+    /// through it.
+    IterationRecord make_live_record(const std::vector<IpmIterate> &iters,
+                                     LiveRecord which = LiveRecord::kReached) const;
     /// Stamps the row's provenance from the current evaluation state (always, sink or not).
     void stamp_row(IpmIterate &row) const;
 
-    /// Emits `row` as an `iter` record to `sink`.
-    void emit_iter(TraceSink &sink, const std::vector<IpmIterate> &iters) const;
+    /// Emits `make_live_record(iters, which)` as an `iter` record to `sink`.
+    void emit_iter(TraceSink &sink, const std::vector<IpmIterate> &iters,
+                   LiveRecord which = LiveRecord::kReached) const;
 
     // Best-iterate bookkeeping for the return_best_ path (off by default). Scores
     // `iter` under best_criteria_ and, when it ties or beats the incumbent (or is

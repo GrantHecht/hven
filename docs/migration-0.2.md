@@ -759,6 +759,32 @@ Console: the SQP `step`, `qp_it`, `qp_fa`, `v` and `t` columns and the codes `s 
 (`radius`, `h(l1)` and `w` do not); the first row prints `-` there; the hand-back row and the terminal row of a
 phase that ended the solve read `R` in `t`; a terminal row repeats the last point with `step` `0.00e+00`.
 
+## 12b-3 -- the interior point's terminal record
+
+An interior-point step attempt that ENDS a phase now leaves its facts on a record, as the SQP's does since
+12b-2. Before, an attempt the engine computed from the last point -- whose facts a record carries only as the
+NEXT record's step members -- was on no record when it decided the exit, so the last record of a failed
+solve said nothing about what failed. Now one more TERMINAL record follows, at the same point: the state
+repeated, and as step members that attempt (its factorization facts; its line-search facts and the zero
+length taken when a line search ran). Exits that get one: a factorization the inertia correction could not
+fix with no recovery left (`kNumericalError`), a factorization that left no numerics (`kNumericalError`;
+no direction, so `step_norm` and the line-search members are absent), a non-finite direction
+(`kDiverging`; likewise absent), a line search none of whose trials could be evaluated (`kNumericalError`,
+`StopReason::kEvaluationFailure`), and a no-numerics factorization or an un-evaluable line search that stops
+the solve at an acceptable iterate (`kAcceptable`). No other exit: convergence, a stalled stage, the
+iteration cap, local infeasibility, a stop and a non-finite point are decided by the state or a budget.
+
+| What | Before | Now |
+| --- | --- | --- |
+| `IpmResult::history.size()` on those exits | `iterations` | `iterations` + 1 per phase that ended on an attempt |
+| trace `iter` lines, callback events on those exits | one per counted record | one more, the terminal record |
+| `iterations`, every counter, status, stop reason, returned point | -- | unchanged |
+| a callback's action on the terminal record's event | (no event) | ignored: the exit was already decided |
+
+Code that assumed `history.size() == iterations` on the interior point holds on converged, capped and stopped
+solves only; read `history.back()` for what ended a failed one. Both engines' records now mean the same
+thing at the end of a solve.
+
 ## TR-E -- `dump_counters` and the v1 reader fixtures
 
 Two additions, no break.

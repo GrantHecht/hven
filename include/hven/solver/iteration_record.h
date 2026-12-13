@@ -8,7 +8,9 @@
 // the history/trace row IterationRecord all carry, and the row's unstable diagnostics blocks
 // (docs/trace-schema-v1.md, `iter`). A row is the STATE at its point plus the STEP that REACHED
 // it (IPOPT's and SNOPT's iteration-log convention); a phase's first row has no step, so its step
-// members are `std::nullopt`, as is any field the emitting site did not measure.
+// members are `std::nullopt`, as is any field the emitting site did not measure. A step attempt
+// that ENDS a phase reaches no new point; on both engines it is on one more TERMINAL record at the
+// same point (the state repeated, that attempt as the step members), which no counter counts.
 
 #include <limits>
 #include <optional>
@@ -71,7 +73,12 @@ enum class IterationTier { kBarrier, kIpqp, kSsn, kWalk, kElastic, kRestoration 
 ///
 /// `phase` and `mu` are STATE at the iterate. Every other member describes the step that REACHED
 /// it (the previous iteration's factorization, line search and step) and is absent on a phase's
-/// first iterate, where nothing was stepped yet.
+/// first iterate, where nothing was stepped yet. An attempt that ENDS a phase (a factorization the
+/// inertia correction could not fix or that left no numerics, a non-finite direction, a line
+/// search with no evaluable trial -- also when that stopped the solve at the acceptable level) is
+/// on one more TERMINAL record at the same point: its factorization facts, and its line-search
+/// facts when a line search ran (length 0). It is outside IpmResult::iterations; a callback's
+/// action on its event is ignored. Convergence, a stall and the iteration cap make none.
 struct IpmIterationInfo {
     /// Index into IpmResult::phases.
     Index phase = 0;
@@ -270,11 +277,12 @@ struct IterationRecord {
     /// STEP members: the step that REACHED this point; all absent on a phase's first row.
     /// `step_norm` is the inf-norm of that step's primal displacement over x (slacks excluded),
     /// ||x_k - x_{k-1}||_inf. INTERIOR-POINT: up to rounding, present iff a line-searched step
-    /// reached the point. SQP: measured between the two records' points in the caller's units
-    /// (the x-block of a restoration sub-solve), present on every record but a first: 0 on a
-    /// rejected or failed attempt's record (a terminal record included), the whole phase's
-    /// displacement on a restoration hand-back record. (IPOPT's `||d||` is the unscaled direction
-    /// including slacks, SNOPT's `Step` the step length alpha: declared departures.)
+    /// reached the point (0 on a terminal record whose attempt was line-searched). SQP: measured
+    /// between the two records' points in the caller's units (the x-block of a restoration
+    /// sub-solve), present on every record but a first: 0 on a rejected or failed attempt's record
+    /// (a terminal record included), the whole phase's displacement on a restoration hand-back
+    /// record. (IPOPT's `||d||` is the unscaled direction including slacks, SNOPT's `Step` the step
+    /// length alpha: declared departures.)
     std::optional<double> step_norm;
     /// The step's line search (SQP: the step test) accepted a trial. SQP: present iff the
     /// attempt's QP solved to kOptimal; absent on a restoration hand-back record.
