@@ -25,6 +25,7 @@
 // backend floating point (the invariants above hold on every backend).
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -36,6 +37,10 @@
 #include <vector>
 
 #include <gtest/gtest.h>
+
+#ifndef HVEN_TEST_DEGEN_DEBUG_STRIDE
+#define HVEN_TEST_DEGEN_DEBUG_STRIDE 3
+#endif
 
 #include <hven/detail/linear/dense_spectral.h>
 #include <hven/detail/qp/walk/dense_independence_seam.h>
@@ -369,14 +374,38 @@ QpSolution check(const std::string &id, const QpDump &d, bool on_arm, double tau
 } // namespace
 
 TEST(QpDenseIndependenceOracle, DegeneracyFixtures) {
-    const char *names[] = {"Ad_NET3_m42_main.txt", "Ad_NET3_m11_main.txt", "Ad_NET3_d1_m0_main.txt",
-                           "Ad_ACOPP118_m9_main.txt", "Ad_ACOPP118_m10_main.txt"};
-    for (const char *nm : names) {
+    std::vector<std::string> names = {"Ad_NET3_m42_main.txt", "Ad_NET3_m11_main.txt",
+                                      "Ad_NET3_d1_m0_main.txt", "Ad_ACOPP118_m9_main.txt",
+                                      "Ad_ACOPP118_m10_main.txt"};
+    const std::size_t total = names.size();
+#if !HVEN_TEST_RELEASE_BUILD
+    // Release runs ALL fixtures (598 s there). A non-Release build is 6-15x slower on the dense
+    // oracle (the full set exceeded the 6000 s ctest budget in Debug), so it runs a deterministic
+    // subset: the fixtures in sorted order, every kDebugStride-th one, plus always the first and
+    // the last (stride 3 of 5 drops Ad_NET3_d1_m0, which alone is 575 of the 599 Release seconds).
+    // Every assertion is unchanged; only the set of fixtures differs.
+    constexpr std::size_t kDebugStride = HVEN_TEST_DEGEN_DEBUG_STRIDE;
+    std::sort(names.begin(), names.end());
+    std::vector<std::string> subset;
+    for (std::size_t i = 0; i < names.size(); ++i) {
+        if (i % kDebugStride == 0 || i + 1 == names.size()) {
+            subset.push_back(names[i]);
+        }
+    }
+    names = subset;
+#endif
+    std::printf("DEGEN_FIXTURES ran=%zu of total=%zu (%s build)\n", names.size(), total,
+                HVEN_TEST_RELEASE_BUILD ? "Release: all" : "non-Release: deterministic subset");
+    for (const std::string &nm : names) {
+        const auto t0 = std::chrono::steady_clock::now();
         const QpDump d =
             hven::test_support::load_qp_dump(std::string(HVEN_QP_DEGEN_FIXTURES) + "/" + nm);
         for (const bool on_arm : {false, true}) {
-            check(nm, d, on_arm, 1e-6);
+            check(nm.c_str(), d, on_arm, 1e-6);
         }
+        std::printf("DEGEN_FIXTURE %s %.1f s\n", nm.c_str(),
+                    std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count());
+        std::fflush(stdout);
     }
 }
 
