@@ -3,8 +3,12 @@
 
 // THE NULL-SPACE EQP on the independence test's own factor (DenseIndependence::
 // solve_nullspace_eqp; design rev 5 step N1) and its gate predicates (certifies, holds). The
-// oracle is the mu-free proximal KKT system on the free columns, solved in long double by a
-// pivoted LU with long-double residual refinement.
+// oracle is the mu-free proximal KKT system on the free columns, solved in DOUBLE-DOUBLE
+// (qp/support/double_double.h, unit roundoff ~2^-104 on every platform) by a pivoted LU with dd
+// residual refinement. It was long double until the reviewer step on N1: long double IS double on
+// arm64 macOS, where the "reference" was a double solve with forward error ~cond(K) eps
+// (IllConditionedRowsOnAnUpdatedFactor failed there at 3.66e-12 against 1e-12).
+// ReferenceIsExtendedPrecision guards it.
 
 #include <cmath>
 #include <random>
@@ -18,14 +22,14 @@
 #include <hven/detail/qp/walk/eqp_solve.h>
 #include <hven/detail/qp/walk/walk_engine.h>
 
+#include "qp/support/double_double.h"
+
 using namespace hven;
 using namespace hven::detail;
 
 namespace {
 
-using LD = long double;
-using Ml = Eigen::Matrix<LD, Eigen::Dynamic, Eigen::Dynamic>;
-using Vl = Eigen::Matrix<LD, Eigen::Dynamic, 1>;
+using hven::test_support::DD;
 
 QpProblem make_qp(const Mat &H, const Vec &g, const Mat &Ae, const Vec &be, const Mat &Ai,
                   const Vec &bi) {
@@ -41,9 +45,10 @@ QpProblem make_qp(const Mat &H, const Vec &g, const Mat &Ae, const Vec &be, cons
     return qp;
 }
 
-// The reference: the proximal EQP at x_k with no dual regularization, in long double. x over all
-// columns (pinned ones at their values), multipliers in the engine's convention (equality rows,
-// then ws.active_ineq()).
+// The reference: the proximal EQP at x_k with no dual regularization, in double-double. x over
+// all columns (pinned ones at their values), multipliers in the engine's convention (equality
+// rows, then ws.active_ineq()). Every entry of the KKT system is formed in dd from the double data
+// (H_ii + delta, the pinned part's products), so the system solved is the exact one to ~2^-104.
 struct Reference {
     Vec x;
     Vec lam;
@@ -77,42 +82,51 @@ Reference reference(const QpProblem &qp, const WorkingSet &ws, const Vec &x_k, d
     }
     const Index m = static_cast<Index>(rows.size());
     const Index dim = nf + m;
-    Ml K = Ml::Zero(dim, dim);
-    Vl b(dim);
-    const Vec hxb = H * xb;
+    const auto ud = static_cast<std::size_t>(dim);
+    std::vector<DD> K(ud * ud);
+    std::vector<DD> b(ud);
+    const auto kk = [&K, ud](Index i, Index j) -> DD & {
+        return K[static_cast<std::size_t>(i) * ud + static_cast<std::size_t>(j)];
+    };
     for (Index a = 0; a < nf; ++a) {
-        for (Index c = 0; c < nf; ++c) {
-            K(a, c) = static_cast<LD>(
-                H(fr[static_cast<std::size_t>(a)], fr[static_cast<std::size_t>(c)]));
-        }
-        K(a, a) += static_cast<LD>(delta);
         const Index i = fr[static_cast<std::size_t>(a)];
-        b(a) = -static_cast<LD>(qp.g(i)) - static_cast<LD>(hxb(i)) +
-               static_cast<LD>(delta) * static_cast<LD>(x_k(i));
+        for (Index c = 0; c < nf; ++c) {
+            kk(a, c) = DD(H(i, fr[static_cast<std::size_t>(c)]));
+        }
+        kk(a, a) += DD(delta);
+        DD hxb;
+        for (Index j = 0; j < n; ++j) {
+            hxb += DD(H(i, j)) * DD(xb(j));
+        }
+        b[static_cast<std::size_t>(a)] = -DD(qp.g(i)) - hxb + DD(delta) * DD(x_k(i));
     }
     for (Index k = 0; k < m; ++k) {
-        LD fixed = 0;
+        const Vec &row = rows[static_cast<std::size_t>(k)];
+        DD fixed;
         for (Index i = 0; i < n; ++i) {
-            fixed += static_cast<LD>(rows[static_cast<std::size_t>(k)](i)) * xb(i);
+            fixed += DD(row(i)) * DD(xb(i));
         }
         for (Index a = 0; a < nf; ++a) {
-            const LD v = rows[static_cast<std::size_t>(k)](fr[static_cast<std::size_t>(a)]);
-            K(nf + k, a) = v;
-            K(a, nf + k) = v;
+            const DD v(row(fr[static_cast<std::size_t>(a)]));
+            kk(nf + k, a) = v;
+            kk(a, nf + k) = v;
         }
-        b(nf + k) = static_cast<LD>(rhs[static_cast<std::size_t>(k)]) - fixed;
+        b[static_cast<std::size_t>(nf + k)] = DD(rhs[static_cast<std::size_t>(k)]) - fixed;
     }
-    const Eigen::PartialPivLU<Ml> lu(K);
-    Vl y = lu.solve(b);
-    for (int it = 0; it < 4; ++it) {
-        y += lu.solve(Vl(b - K * y));
-    }
+    std::vector<DD> y;
+    EXPECT_TRUE(hven::test_support::dd_solve(K, dim, b, y, 3));
     Reference ref;
     ref.x = xb;
-    for (Index a = 0; a < nf; ++a) {
-        ref.x(fr[static_cast<std::size_t>(a)]) = static_cast<double>(y(a));
+    ref.lam = Vec::Zero(m);
+    if (static_cast<Index>(y.size()) != dim) {
+        return ref;
     }
-    ref.lam = y.tail(m).cast<double>();
+    for (Index a = 0; a < nf; ++a) {
+        ref.x(fr[static_cast<std::size_t>(a)]) = y[static_cast<std::size_t>(a)].to_double();
+    }
+    for (Index k = 0; k < m; ++k) {
+        ref.lam(k) = y[static_cast<std::size_t>(nf + k)].to_double();
+    }
     return ref;
 }
 
@@ -512,9 +526,124 @@ TEST(EqpNullspace, RefinementHoldsTheFaceOnADriftedFactor) {
     const double x_err = rel_err(ns.x, ref.x);
     const double l_err = rel_err(lam_of(ns), ref.lam);
     // MEASURED (this build): face_rel 6.1e-17 with the step, 4.3e-16 without it; x and the
-    // multipliers within 2e-16 / 4e-16 of the reference either way (cond(R) ~ 5e4). The bound is
-    // the unit roundoff: what one step against the explicit rows restores.
-    EXPECT_LT(face_rel, 2e-16);
+    // multipliers within 2e-16 / 4e-16 of the reference either way (cond(R) ~ 5e4). The former
+    // face_rel < 2e-16 assertion is retired (reviewer step on N1): 3.3x above the step's value,
+    // not the 10x margin a pin needs, so it rested on last-bit behaviour of the backend; the step
+    // is asserted by RefinementRemovesTheDriftOfALongUpdateChain. Printed, not asserted.
+    std::printf("face_rel %.3e\n", face_rel);
     EXPECT_LT(x_err, 1e-14);
     EXPECT_LT(l_err, 1e-14);
+}
+
+// The reference's working precision, whatever `long double` is on the platform: dd's own
+// self-check (a reassociated TwoSum, a reciprocal division or a dropped FMA error term fails it),
+// and a solve whose answer is below double's resolution: K = [1 1; 1 1 + 2^-40],
+// b = (2, 2 + 2^-40 + 2^-100) has y = (1 - 2^-60, 1 + 2^-60), i.e. 1 in double; the 2^-60 must
+// come back to 1e-6 relative (absolute ~1e-24).
+TEST(EqpNullspace, ReferenceIsExtendedPrecision) {
+    ASSERT_TRUE(hven::test_support::dd_self_check());
+    const double e = std::ldexp(1.0, -40);
+    const double t = std::ldexp(1.0, -60);
+    const std::vector<DD> K = {DD(1.0), DD(1.0), DD(1.0), DD(1.0 + e)};
+    const std::vector<DD> b = {DD(2.0), DD(2.0 + e) + DD(std::ldexp(1.0, -100))};
+    std::vector<DD> y;
+    ASSERT_TRUE(hven::test_support::dd_solve(K, 2, b, y));
+    EXPECT_NEAR((y[1] - DD(1.0)).to_double() / t, 1.0, 1e-6);
+    EXPECT_NEAR((DD(1.0) - y[0]).to_double() / t, 1.0, 1e-6);
+}
+
+// THE REFINEMENT STEP, AS ROBUSTLY AS THE CODE ALLOWS (reviewer step on N1). The factor's drift
+// from the explicit rows grows with the Givens updates it carries, and production refreshes the
+// factor every kDenseIndependenceRefresh = 128 updates, so the most drift the step ever removes is
+// that of a ~126-update chain. Measured on the longest such chains (n_F = 200, m = 30 / 150 / 190,
+// 63 add/drop rounds = 126 updates on one factor, seeds 1..4; 12 cells), in dd: the face's
+// componentwise backward error eta = max_i |a_i'x - b_i| / (|a_i|'|x| + |b_i|).
+// MEASURED (Linux x86-64, ffe358c38, with the step / the step dropped by mutation):
+//   eta per cell 5.9e-17..1.07e-16 / 1.17e-16..4.26e-16; mean over the 12 cells 7.6e-17 / 2.7e-16;
+//   x against the dd reference: worst 1.4e-15 / 7.5e-15.
+// So the step is worth a factor ~3.6 in eta, never orders of magnitude: the drift it removes is a
+// few ulps by construction (the refresh cap). No real fixture can separate it by 10x; that needs a
+// drift-injection seam in the solver (not a test-side change). The robust form asserted here is
+// the MEAN over 12 independent cells (no single last-bit value decides it), against a bound at the
+// geometric middle of the two means (1.4e-16: 1.8x above the step's mean, 1.9x below the
+// mutant's), plus a per-cell ceiling of 4u that the step holds with 2x margin.
+TEST(EqpNullspace, RefinementRemovesTheDriftOfALongUpdateChain) {
+    const Index n = 200;
+    const Index rounds = 63;
+    double worst_eta = 0.0;
+    double worst_x = 0.0;
+    double sum_eta = 0.0;
+    int cells = 0;
+    for (const Index m0 : {30, 150, 190})
+        for (unsigned seed = 1; seed <= 4; ++seed) {
+            std::mt19937 rng(seed);
+            std::uniform_real_distribution<double> u(-1.0, 1.0);
+            const Index mi = m0 + rounds;
+            Mat Ai(mi, n);
+            for (Index r = 0; r < mi; ++r) {
+                for (Index j = 0; j < n; ++j) {
+                    Ai(r, j) = u(rng);
+                }
+            }
+            Vec bi(mi);
+            for (Index r = 0; r < mi; ++r) {
+                bi(r) = u(rng);
+            }
+            Mat H = Mat::Zero(n, n);
+            for (Index j = 0; j < n; ++j) {
+                H(j, j) = 1.0 + 4.5 * (u(rng) + 1.0);
+            }
+            Vec g(n);
+            for (Index j = 0; j < n; ++j) {
+                g(j) = u(rng);
+            }
+            const QpProblem qp = make_qp(H, g, Mat(0, n), Vec(0), Ai, bi);
+            WorkingSet ws(n, mi);
+            std::vector<Index> held;
+            for (Index r = 0; r < m0; ++r) {
+                ws.add_ineq(r);
+                held.push_back(r);
+            }
+            DenseIndependence d = read_factor(qp, ws);
+            QpCounters c;
+            for (Index r = m0; r < mi; ++r) {
+                ASSERT_EQ(d.test(qp, true, r, c).verdict, IndepVerdict::kIndependent) << r;
+                ws.add_ineq(r);
+                d.sync(qp, ws, c);
+                ws.drop_ineq(held.front());
+                held.erase(held.begin());
+                held.push_back(r);
+                d.sync(qp, ws, c);
+            }
+            ASSERT_EQ(c.indep_qr_refreshes, 0); // the whole chain on one factor
+            ASSERT_EQ(c.indep_qr_updates, 2 * rounds);
+            ASSERT_TRUE(d.holds(ws));
+            const Vec x_k = Vec::Zero(n);
+            const NullspaceEqp ns = d.solve_nullspace_eqp(qp, ws, x_k, kDelta, kNullspaceOrderCap);
+            ASSERT_EQ(ns.outcome, NullspaceEqp::Outcome::kSolved);
+            double eta = 0.0;
+            for (const Index k : ws.active_ineq()) {
+                DD r(qp.bi(k));
+                double scale = std::fabs(qp.bi(k));
+                for (Index j = 0; j < n; ++j) {
+                    r -= DD(Ai(k, j)) * DD(ns.x(j));
+                    scale += std::fabs(Ai(k, j) * ns.x(j));
+                }
+                eta = std::max(eta, hven::test_support::dd_abs(r) / scale);
+            }
+            const Reference ref = reference(qp, ws, x_k, kDelta);
+            const double x_err = rel_err(ns.x, ref.x);
+            std::printf("m0 %ld seed %u: face eta %.3e, x err %.3e\n", static_cast<long>(m0), seed,
+                        eta, x_err);
+            worst_eta = std::max(worst_eta, eta);
+            sum_eta += eta;
+            ++cells;
+            worst_x = std::max(worst_x, x_err);
+        }
+    const double mean_eta = sum_eta / cells;
+    std::printf("mean face eta %.3e, worst %.3e, worst x err %.3e\n", mean_eta, worst_eta, worst_x);
+    EXPECT_EQ(cells, 12);
+    EXPECT_LT(mean_eta, 1.4e-16);
+    EXPECT_LT(worst_eta, 4.0 * 1.1102230246251565e-16);
+    EXPECT_LT(worst_x, 1e-13); // backward-stable solve on these well-conditioned faces
 }
