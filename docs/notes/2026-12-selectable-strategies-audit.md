@@ -173,7 +173,11 @@ kind per ipm_options.cpp:288-290 [inv §I.9]):**
   `max_line_search_backtracks` option achieves deep backtracking directly, eliminating the
   committed-rejected event at 20 trials [probe 2026-12-12] — the link is a second mechanism for a
   job the first option does. Retire after the backtracks decision lands; `soc_recovery_l1` must be
-  re-cut without it (its own figures are unreproduced in-repo anyway [inv §V]).
+  re-cut without it (its own figures are unreproduced in-repo anyway [inv §V]). **Owner ruling
+  (2026-12-13, truth pass): KEEP + LABEL in 0.2.0, no removal** — it sits in the code path of the
+  line-search defect candidate (untested step committed after rejected trials; the 2→20 backtracks
+  probe) queued for v0.2.1, and its fate is decided with that fallback work, not days before it on
+  a recommendation made before the defect was understood.
 - **Watchdog (`watchdog`, default false) — KE.** CP (Chamberlain–Powell–Lemaréchal–Pedersen 1982,
   constants per the W&B reference) with a disclosed hven narrowing of "shortened iteration" to
   full/forced rejections [src✓ watchdog.h:239-247; ipm 35]. One solve test (kFunnel + watchdog,
