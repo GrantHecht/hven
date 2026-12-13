@@ -7641,6 +7641,12 @@ void hven::detail::IpmSolverImpl::finish_interrupted_result() noexcept {
         this->interrupted_result_ready_ = false;
     }
 }
+// IpmTiming::other_seconds, the ONE evaluation of the derived timing (see its declaration): every
+// reader -- IpmResult's consumers and the solve.end event's `other_seconds` below -- calls this,
+// so the subtraction is compiled once and the two can never differ in their last bits.
+double hven::IpmTiming::other_seconds() const {
+    return total_seconds - preprocessing_seconds - kkt_seconds - evaluation_seconds - print_seconds;
+}
 
 void hven::detail::IpmSolverImpl::emit_solve_end(const IpmResult &r) {
     TraceSink *const sink = this->trace_;

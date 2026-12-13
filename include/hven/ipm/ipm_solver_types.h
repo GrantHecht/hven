@@ -70,11 +70,11 @@ struct IpmTiming {
 
     /// Total minus all categorized components (excluding `solver_init`, which
     /// is measured before the main timer starts): callback time, step
-    /// application, convergence checks and the like.
-    double other_seconds() const {
-        return total_seconds - preprocessing_seconds - kkt_seconds - evaluation_seconds -
-               print_seconds;
-    }
+    /// application, convergence checks and the like. Defined out of line in ONE
+    /// translation unit, so every caller (the `solve.end` trace event included)
+    /// gets the same bits: an inline body is compiled per TU, and under the
+    /// fast floating-point modes two TUs may associate the subtractions differently.
+    double other_seconds() const;
 };
 
 /// @brief What one interior-point solve produced.
