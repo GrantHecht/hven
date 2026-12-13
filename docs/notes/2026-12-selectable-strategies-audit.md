@@ -315,7 +315,9 @@ UD entry 15 (fail-safety provable, [sqp-rep F4]); the **restoration resume with 
 test is its defect candidate #31** — the reduction arm's Eq.(13) re-base can WIDEN the width and
 leave the adopted iterate outside the funnel ([sqp-rep F1], two-line proof; feasibility-arm safety
 hypothesis [sqp-rep F2]); the failed-QP trial step is its defect candidate #11 ([sqp-rep F3]
-separates "funnel invariants hold" from "KLV theory applies").
+separates "funnel invariants hold" from "KLV theory applies"). **The published-KLV source check
+settles the scope of that application: h → 0 only — stationarity's step hypothesis (global QP
+solution / Cauchy decrease) and the Δ° radius reset are unenforced in the driver; see F12.**
 
 - **FunnelStrategy (default) — KO.** P: the two DC rulings land (#31's resume clamp or
   KLV-faithful exit test; #11's row-gate ruling) and the signature/resume constructions hold at
@@ -655,6 +657,31 @@ configuration [inv §I.4, I.5, I.9, I.10, II.10].
   found presented as stable while known non-optimal — the near-misses are F1 (a throwing example
   presented as the canonical usage) and F3 (stale default claims), both presentation defects
   rather than unlabeled-non-optimal shipping.
+- **F12 (SQP driver, defect candidate: theory hypothesis not enforced; Linux source check
+  2026-12-13).** With the PUBLISHED Kiessling–Leyffer–Vanaret paper in hand (Math. Prog. B 217:
+  323-367 (2026), now in the papers store), the Linux check (hvb-data/tmp/qp-indep/s1v/
+  source-check.md; code read at origin/m8 bcf77d151, byte-identical to da09b3813 for the files
+  cited) settles what the funnel theory requires of the QP step: **Theorem 1 (h → 0) needs
+  nothing from the step** — hven's judged steps meet its (16)/(17) tests, matching Lean's
+  `KLV_theorem1` — but **stationarity (Lemmas 4/5, Theorem 2; inherited from
+  Fletcher–Leyffer–Toint 2002 Lemma 5/Theorem 7) assumes the GLOBAL QP solution**, or per
+  Remark 1 a step with predicted decrease at least the Cauchy step's. hven checks **no
+  Cauchy-type condition on any offered step class**: `funnel.cpp:47-114` applies only the
+  non-finite guard and eqs (8)/(10)/(11)/(12)/(13); `qp_inexact_acceptance.cpp:69-95` checks
+  first-order readings, signs and curvature but no decrease; the failed-QP gate
+  (`sqp_solver.cpp:10877-10890`) asks only `pred > 0` or "violation halves". Second, independent
+  gap: **no start-of-major-iteration radius reset to a floor Δ°** (paper Algorithm 3; FLT
+  Theorem 7 relies on it) — the radius only shrinks or conditionally grows, and
+  `trust_region_min` is an exit floor, not Δ°. Consequence: with a convex QP every KKT point is
+  global and the hypothesis holds automatically; with a nonconvex QP a certified LOCAL minimizer
+  can carry NEGATIVE predicted reduction (smallest example: q(d) = −d − d²/2 on |d| ≤ Δ,
+  1 < Δ < 2, at d = −Δ) and is then accepted as an h-type step — exactly the event FLT Theorem 7
+  rules out. Disposition (lead, 2026-12-13): v0.2.0 docs claim h → 0 only; the Cauchy-decrease
+  safeguard on every offered step (kOptimal, kInexact, failed-QP; Gould–Toint (2.24) form,
+  nondecreasing in Δ), the Δ° reset, and the bounded-multipliers assumption are scheduled for
+  v0.2.1 WITH Lean statements. Cross-refs: §2.1 defect candidates #31/#11 (same driver);
+  formalization queue (stationarity-half hypotheses are formalized nowhere today — the Lean
+  README lists Lemmas 2–4/Theorem 2 as future work with the QP step as a postcondition oracle).
 
 ---
 
