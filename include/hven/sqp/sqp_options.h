@@ -137,9 +137,10 @@ struct SqpAdvancedOptions {
     bool adaptive_dual_regularization = true;
 
     /// EXPERIMENTAL — a non-empty factory (empty, the funnel, is not): no second supported strategy
-    /// exists, and the seam is not strategy-agnostic: six dynamic_cast<FunnelStrategy*> sites gate
-    /// width retraction, the full-step mode and elastic-restoration rollback to the shipped funnel,
-    /// and the base class's resume default re-initializes.
+    /// exists, and the seam is not strategy-agnostic: the driver's dynamic_cast<FunnelStrategy*>
+    /// sites reserve to the shipped funnel the width retraction when a judged step is not taken,
+    /// the warm-start width resume and export, the full-step mode and the elastic-step restoration
+    /// trigger, and the base class's resume default re-initializes.
     /// Factory for the globalization strategy, called once per solve. Empty means the funnel.
     ///
     /// Factory for the globalization strategy, called ONCE PER solve() call;
@@ -283,8 +284,8 @@ struct SqpAdvancedOptions {
     /// Read the certifying exit's second-order evidence off the face-EQP factorization, saving one
     /// factorization.
     ///
-    /// Read the certifying exit'S Second-order evidence off the face-EQP
-    /// Factorization the tier-3 Refinement already pays for.
+    /// Read the certifying exit's second-order evidence off the face-EQP
+    /// factorization the tier-3 refinement already pays for.
     ///
     /// At false (the default) a certifying SSN subproblem pays TWO factorizations
     /// beyond its Newton steps: ssn_engine.h's own second-order verification and

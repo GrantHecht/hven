@@ -377,7 +377,7 @@
   options dump loses `advanced.ssn_hint_rule`. The corpus runner refuses `--ssn-hint-rule` with any
   value, naming the removal; the SSN probe loses `lever-watchdog` (exits 2 naming the removal) and
   the R2 columns of `lever-cells`. `SqpAdvancedOptions` and `SqpOptions` shrink by 8 bytes (macOS
-  arm64: 424 -> 416, 760 -> 752; the Linux x86-64 values are to be observed). Record:
+  arm64: 424 -> 416, 760 -> 752; Linux x86-64: 432 -> 424, 768 -> 760). Record:
   docs/migration-0.2.md's "Retired option values".
 
 - **`SqpRestorationCurvature::kRegularized` removed** (options dump `advanced.restoration_curvature`;

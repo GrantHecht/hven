@@ -193,10 +193,11 @@ struct QpFarkasCertificate {
 ///     lambda_i and z; x and the activity are the final iterate's. kIterationLimit and kInexact
 ///     return multipliers that are UNCERTIFIED: present, but not certified by the exit test (the
 ///     terminal certificate, `certificate`).
-///     kIterationLimit's are the prices the last pass computed (z re-priced at the returned x
-///     when the exit re-seated perturbed pins), z zeroed on every kFree column; kInexact's are
-///     the re-priced ones the failing certificate reading was taken on. A kOptimal answer's
-///     passed that certificate.
+///     kIterationLimit's are the prices the last pass computed, or, on a cycle-budget exit that
+///     swapped in its best point, the prices recorded with that point (z re-priced at the
+///     returned x when the exit re-seated perturbed pins), z zeroed on every kFree column;
+///     kInexact's are the re-priced ones the failing certificate reading was taken on. A kOptimal
+///     answer's passed that certificate.
 ///   - Walk, QpEngine::refine_on_face: kInexact as above. Its kNumericalError is the RETURN
 ///     value only: `out` is then the caller's `face` verbatim, status and multipliers included,
 ///     with this call's own cost and reading.

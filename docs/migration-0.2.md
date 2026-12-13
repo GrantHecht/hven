@@ -1354,4 +1354,5 @@ would be a wrong behaviour without an error, the class these removals gate again
 | `SqpRestorationCurvature::kRegularized` (options dump `advanced.restoration_curvature = kRegularized`) | compile error; `kModelThenRegularized` keeps 2, and the integer 1 is refused by `validate()` ("advanced.restoration_curvature is 1: 1 was kRegularized, removed in 0.2.0; ...") | `kModelThenRegularized` (the default: the phase runs on the solve's curvature and restarts on the same regularized model at its first failed subproblem, under `kExact`) or `kModel` |
 
 Rebuild after the `ssn_hint_rule` removal: `SqpAdvancedOptions` and `SqpOptions` shrink by 8 bytes
-(the field and the padding it forced; macOS arm64 measured 424 -> 416 and 760 -> 752).
+(the field and the padding it forced; macOS arm64 measured 424 -> 416 and 760 -> 752, Linux
+x86-64 432 -> 424 and 768 -> 760).

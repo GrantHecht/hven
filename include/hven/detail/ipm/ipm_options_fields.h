@@ -127,19 +127,23 @@
       "EXPERIMENTAL — kFunnel, kMerit and kClassicMerit (kFilter, the default, is not). "          \
       "kFunnel: corpus parity with the committed-rejected-step hole closed is not established"     \
       " (its per-label corpus rows are provisional), nor is the funnel-width update form "         \
-      "decided (the max form vs KLV Eq. (13)). kMerit: WORK IN PROGRESS, never run end to "        \
-      "end: no solve test and no corpus label. kClassicMerit: lost the pre-registered D1 "         \
-      "selection; kept only so ipm_preset(\"classic\") still reproduces the pre-D1 default a "     \
-      "consumer pins, and retired once that pin allows.\n"                                         \
+      "decided (the max form vs KLV Eq. (13)). kMerit: WORK IN PROGRESS: no solve test in this "   \
+      "repository and no corpus label; its only end-to-end record is the solve counts recorded "   \
+      "beside ipm_preset(\"merit_l1\"), which selects it. kClassicMerit: lost the "                \
+      "pre-registered D1 selection; kept because three presets select it -- "                      \
+      "ipm_preset(\"classic\"), which reproduces the pre-D1 default a consumer pins, and "         \
+      "soc_recovery_l1 and soc_proximal -- as does a bench corpus leg's pre-D1 pin; retiring it "  \
+      "retires or re-bases all three.\n"                                                           \
       "Step-acceptance test. kFunnel and kFilter require the monitored barrier governor unless "   \
       "never_monotone is set.\n"                                                                   \
       "\n"                                                                                         \
       "Default `kFilter`, which `validate()` requires to run above\n"                              \
       "`IpmBarrierGovernorMode::kMonitored` unless `never_monotone` is set.")                      \
     X(merit_penalty_rule, r_any(),                                                                 \
-      "WORK IN PROGRESS — never run end to end: both rules ride kMerit, which has no solve "       \
-      "test and no corpus label; kFlexible also has no solve-level A/B against "                   \
-      "kSinglePenalty.\n"                                                                          \
+      "WORK IN PROGRESS — both rules ride kMerit, which has no solve test in this repository "     \
+      "and no corpus label. kSinglePenalty's only end-to-end record is the solve counts recorded " \
+      "beside ipm_preset(\"merit_l1\"), which selects it; kFlexible has no end-to-end record and " \
+      "no solve-level A/B against kSinglePenalty.\n"                                               \
       "Penalty rule; read only under kMerit.\n"                                                    \
       "\n"                                                                                         \
       "Read only under `IpmAcceptanceMode::kMerit`. Default `kSinglePenalty`.")                    \
@@ -154,10 +158,13 @@
       "Validation-only: no solve reads it. The consent validate() requires to accept a funnel or " \
       "filter test over kClassicAdaptive; refused with kMonitored.\n"                              \
       "\n"                                                                                         \
-      "Validation-only: `validate()` is its one reader, and setting it changes no\n"               \
+      "Validation-only: no solve reads it (beyond `validate()`, only the options\n"                \
+      "dump prints it and `ipm_preset()` writes it), and setting it changes no\n"                  \
       "computation of any solve. It is the consent `validate()` requires before it\n"              \
       "accepts `acceptance_mode` `kFunnel` or `kFilter` over `kClassicAdaptive`,\n"                \
-      "a pairing in which neither test runs above the monotone barrier safeguard;\n"               \
+      "a pairing whose barrier update runs free-mode, without the monotone\n"                      \
+      "safeguard -- except inside a nested-l1 restoration episode, where the\n"                    \
+      "solver imposes the monotone update on any governor that lacks its own;\n"                   \
       "without it that pairing is refused. Under `kMerit` or `kClassicMerit` it\n"                 \
       "unlocks nothing (the refusal that follows still applies). Set together with\n"             \
       "`kMonitored`, which provides the safeguard it opts out of, it is refused,\n"               \
@@ -225,11 +232,15 @@
       "not experimental): it is kClassicMerit's merit selector, kept only with kClassicMerit "     \
       "and retired with it.\n"                                                                     \
       "ON THE DEFAULT CONFIGURATION (acceptance_mode kFilter) THE MERIT FUNCTION THIS NAMES IS NOT "\
-      "READ: only whether it is kNone (no line search, the full step taken) is.\n"                \
-      "Line search in the optimality phase. kNone takes the full step; which of the other three "  \
-      "is set is read only under acceptance_mode kClassicMerit.\n"                                 \
+      "READ: only whether it is kNone (no line search) is.\n"                                      \
+      "Line search in the optimality phase. kNone takes the full fraction-to-boundary step; "      \
+      "which of the other three is set is read only under acceptance_mode kClassicMerit.\n"        \
       "\n"                                                                                         \
-      "`kNone` runs no line search: the full step is accepted. `kAugmentedLagrangian`,\n"          \
+      "`kNone` runs no line search and no recovery link, under every acceptance\n"                 \
+      "mode: the step taken is alpha = 1 on the fraction-to-boundary-scaled\n"                     \
+      "direction (also capped after a rollback), marked accepted -- except that a\n"               \
+      "step solved on a factorization that exhausted inertia correction is still\n"                \
+      "rejected. `kAugmentedLagrangian`,\n"                                                        \
       "`kLagrangian` and `kL1` name the merit function of the classic line search,\n"              \
       "which only `IpmAcceptanceMode::kClassicMerit` runs. Under `kFilter` (the\n"                 \
       "default), `kFunnel` and `kMerit` each of the three runs the same backtracking\n"            \
@@ -241,10 +252,14 @@
       "and retired with it.\n"                                                                     \
       "ON THE DEFAULT CONFIGURATION THIS OPTION IS NOT READ: the default phases is {kOptimize}, "   \
       "which runs no kSolve phase.\n"                                                              \
-      "Line search in the feasibility phase. kNone takes the full step; which of the other three " \
-      "is set is read only under acceptance_mode kClassicMerit.\n"                                 \
+      "Line search in the feasibility phase. kNone takes the full fraction-to-boundary step; "     \
+      "which of the other three is set is read only under acceptance_mode kClassicMerit.\n"        \
       "\n"                                                                                         \
-      "`kNone` runs no line search: the full step is accepted. `kAugmentedLagrangian`,\n"          \
+      "`kNone` runs no line search and no recovery link, under every acceptance\n"                 \
+      "mode: the step taken is alpha = 1 on the fraction-to-boundary-scaled\n"                     \
+      "direction (also capped after a rollback), marked accepted -- except that a\n"               \
+      "step solved on a factorization that exhausted inertia correction is still\n"                \
+      "rejected. `kAugmentedLagrangian`,\n"                                                        \
       "`kLagrangian` and `kL1` name the merit function of the classic line search,\n"              \
       "which only `IpmAcceptanceMode::kClassicMerit` runs. Under `kFilter` (the\n"                 \
       "default), `kFunnel` and `kMerit` each of the three runs the same backtracking\n"            \

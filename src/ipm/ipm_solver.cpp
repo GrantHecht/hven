@@ -1127,15 +1127,17 @@ hven::detail::IpmSolverImpl::kkt_pattern_check() const {
 // produce different iteration counts from the same cold start, so a stale
 // acceptance_ is directly observable).
 //
-// Neutrality of the move: for any options value this call constructs the same
-// concrete types set_nlp() used to construct for that value — only the MOMENT
-// of construction moved (every run_phase_sequence() entry rather than every
-// (re)transcription). On the default since M7 W2 D1 (kFilter over kMonitored,
-// no recovery link) those are FilterAcceptance, BacktrackingLineSearch,
-// MonitoredBarrierGovernor and NoopRecovery; on ipm_preset("classic") (the
-// pre-D1 default, kClassicMerit over kClassicAdaptive) they are
-// ClassicMeritAcceptance, BacktrackingLineSearch, ClassicAdaptiveGovernor and
-// NoopRecovery. No consumer can observe the difference:
+// Neutrality of the move (2026-07-18, before this engine was migrated here): it
+// was neutral for the option values that existed when it was made -- for those,
+// this call constructs the concrete types set_nlp() constructed, and only the
+// MOMENT of construction moved (every run_phase_sequence() entry rather than
+// every (re)transcription). The components added after the move -- FunnelAcceptance,
+// FilterAcceptance, MonitoredBarrierGovernor and both restoration strategies -- have only ever been
+// constructed here. Today the default (kFilter over kMonitored since M7 W2 D1, no recovery link)
+// builds FilterAcceptance, BacktrackingLineSearch, MonitoredBarrierGovernor and NoopRecovery;
+// ipm_preset("classic") (the pre-D1 default, kClassicMerit over kClassicAdaptive) builds
+// ClassicMeritAcceptance, BacktrackingLineSearch, ClassicAdaptiveGovernor and NoopRecovery. For the
+// values that predate the move, no consumer can observe the difference:
 // nothing reads acceptance_/mechanism_/governor_/recovery_ between set_nlp()
 // returning and run_phase_sequence() reaching this call (the only
 // consumers are alg_impl's dispatch and the per-phase reset() calls, both
@@ -1180,10 +1182,10 @@ void hven::detail::IpmSolverImpl::rebuild_globalization_components() {
     // carry no SolverContext (the mechanism owns trial-point eval); merit's
     // penalty state is seeded from merit_penalty_rule, while funnel/filter are
     // default-constructed and derive their bounds lazily from the first iterate
-    // they see each phase. kClassicMerit (the pre-D1 default, kept for
-    // ipm_preset("classic")) builds ClassicMeritAcceptance wired to a
-    // SolverContext view of this solver — the only strategy on the fused
-    // classic path.
+    // they see each phase. kClassicMerit (the pre-D1 default; the classic,
+    // soc_recovery_l1 and soc_proximal presets set it) builds
+    // ClassicMeritAcceptance wired to a SolverContext view of this solver — the
+    // only strategy on the fused classic path.
     if (this->opts_.advanced.acceptance_mode == IpmAcceptanceMode::kMerit) {
         this->acceptance_ =
             std::make_unique<ModernMeritAcceptance>(this->opts_.advanced.merit_penalty_rule);

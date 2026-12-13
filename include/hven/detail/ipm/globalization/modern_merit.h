@@ -52,8 +52,8 @@ inline constexpr double kSufficientInfeasibilityDecreaseRatio = 0.9;
 /// replaces. The solver builds it only when IpmOptions::advanced.acceptance_mode
 /// is IpmAcceptanceMode::kMerit (ipm_preset("merit_l1") sets it); the default
 /// since M7 W2 D1 is kFilter, which builds FilterAcceptance, and kClassicMerit
-/// (the pre-D1 default, kept for ipm_preset("classic")) builds
-/// ClassicMeritAcceptance.
+/// (the pre-D1 default; the classic, soc_recovery_l1 and soc_proximal presets
+/// set it) builds ClassicMeritAcceptance.
 ///
 /// Formulation. Both rules use the standard interior-point merit
 ///

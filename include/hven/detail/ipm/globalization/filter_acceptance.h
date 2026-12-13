@@ -84,8 +84,8 @@ class Filter {
 /// SwitchingAcceptance. The solver builds it when
 /// IpmOptions::advanced.acceptance_mode is IpmAcceptanceMode::kFilter: the
 /// default since M7 W2 D1, and the mode ipm_preset("filter_l1") sets.
-/// kClassicMerit (the pre-D1 default, kept for ipm_preset("classic")) builds
-/// ClassicMeritAcceptance instead.
+/// kClassicMerit (the pre-D1 default; the classic, soc_recovery_l1 and
+/// soc_proximal presets set it) builds ClassicMeritAcceptance instead.
 ///
 /// ProgressMeasures mapping (same convention as switching_acceptance.h):
 /// current/trial .infeasibility = theta at z_k / z_k + alpha*d;
