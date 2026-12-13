@@ -267,7 +267,7 @@ void validate(const SqpOptions &opts) {
     enum_in_range(opts.qp_mode, QpMode::kIpqp, "qp_mode");
     enum_in_range(opts.advanced.elastic_rung_engine, SqpElasticRungEngine::kTier,
                   "advanced.elastic_rung_engine");
-    enum_in_range(opts.advanced.ssn_sigma_rule, SsnSigmaRule::kResidualAlways,
+    enum_in_range(opts.advanced.ssn_sigma_rule, SsnSigmaRule::kResidualArmed,
                   "advanced.ssn_sigma_rule");
     enum_in_range(opts.advanced.ssn_hint_rule, SsnHintRule::kWatchdog, "advanced.ssn_hint_rule");
     enum_in_range(opts.advanced.ssn_infeasibility_rule, SsnInfeasibilityRule::kFarkasGated,

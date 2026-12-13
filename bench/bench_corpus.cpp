@@ -292,7 +292,7 @@ constexpr const char *kUsage =
     "                    exit's second-order evidence off the tier-3 face solve\n"
     "                    instead of paying a dedicated verification factorization.\n"
     "  --ssn-sigma-rule R        MEASUREMENT ARM (R1). ladder (default) |\n"
-    "                    residual-armed | residual-always.\n"
+    "                    residual-armed. (residual-always was removed in 0.2.0.)\n"
     "  --ssn-hint-rule R         MEASUREMENT ARM (R2). exempt (default) | watchdog.\n"
     "  --ssn-infeasibility-rule R  MEASUREMENT ARM (R4). symptoms (default) | farkas.\n"
     "                    Every one of the four is a REAL option surface shipping at\n"
@@ -710,11 +710,12 @@ Args parse_args(int argc, char **argv) {
             } else if (v == "residual-armed") {
                 a.ssn_sigma_rule = SsnSigmaRule::kResidualArmed;
             } else if (v == "residual-always") {
-                a.ssn_sigma_rule = SsnSigmaRule::kResidualAlways;
+                throw_usage("--ssn-sigma-rule residual-always was removed in 0.2.0 "
+                            "(SsnSigmaRule::kResidualAlways, rejected at the M7 W3 ratification); "
+                            "use residual-armed");
             } else {
-                throw_usage(fmt::format(
-                    "--ssn-sigma-rule: '{}' is not one of ladder|residual-armed|residual-always",
-                    v));
+                throw_usage(
+                    fmt::format("--ssn-sigma-rule: '{}' is not one of ladder|residual-armed", v));
             }
         } else if (arg == "--ssn-hint-rule") {
             const std::string v = next_value(arg);
@@ -903,10 +904,8 @@ void write_ssn_lever_lines(std::ostream &os, const EngineLevers &levers) {
         os << "# lever: ssn_certify_from_face=true (MEASUREMENT ARM R5 -- shipped default false)\n";
     }
     if (levers.ssn_sigma_rule != SsnSigmaRule::kLadder) {
-        os << fmt::format(
-            "# lever: ssn_sigma_rule={} (MEASUREMENT ARM R1 -- shipped default ladder)\n",
-            levers.ssn_sigma_rule == SsnSigmaRule::kResidualArmed ? "residual-armed"
-                                                                  : "residual-always");
+        os << "# lever: ssn_sigma_rule=residual-armed (MEASUREMENT ARM R1 -- shipped default "
+              "ladder)\n";
     }
     if (levers.ssn_hint_rule != SsnHintRule::kIterationZeroFree) {
         os << "# lever: ssn_hint_rule=watchdog (MEASUREMENT ARM R2 -- shipped default exempt)\n";
@@ -1723,9 +1722,7 @@ CorpusOutcome run_cell_with_deadline(const char *self_path, const CorpusCell &ce
         }
         if (levers.ssn_sigma_rule != SsnSigmaRule::kLadder) {
             argv_own.emplace_back("--ssn-sigma-rule");
-            argv_own.emplace_back(levers.ssn_sigma_rule == SsnSigmaRule::kResidualArmed
-                                      ? "residual-armed"
-                                      : "residual-always");
+            argv_own.emplace_back("residual-armed");
         }
         if (levers.ssn_hint_rule != SsnHintRule::kIterationZeroFree) {
             argv_own.emplace_back("--ssn-hint-rule");

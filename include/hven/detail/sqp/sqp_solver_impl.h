@@ -2802,6 +2802,11 @@ struct SqpSolverAccess {
     static int ipqp_tier_threads(const SqpSolver &solver) {
         return solver.impl().ipqp_tier_num_threads();
     }
+    /// The SsnOptions the driver hands its SSN subproblems (with `prox_sigma_init` as
+    /// the starting shift): the forwarding of the SSN levers, read without a solve.
+    static SsnOptions ssn_options(const SqpSolver &solver, double prox_sigma_init) {
+        return solver.impl().ssn_options(prox_sigma_init);
+    }
 };
 
 } // namespace hven::detail

@@ -171,7 +171,7 @@ inline SqpOptions sqp_all_perturbed() {
     a.qp_dump_policy = QpDumpPolicy::kAll;
     a.ssn_proximal_carry = true;
     a.ssn_certify_from_face = true;
-    a.ssn_sigma_rule = SsnSigmaRule::kResidualAlways;
+    a.ssn_sigma_rule = SsnSigmaRule::kResidualArmed;
     a.ssn_hint_rule = SsnHintRule::kWatchdog;
     a.ssn_infeasibility_rule = SsnInfeasibilityRule::kFarkasGated;
     a.max_consecutive_qp_failures = 4;

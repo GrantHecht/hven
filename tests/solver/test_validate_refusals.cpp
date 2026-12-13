@@ -374,6 +374,10 @@ TEST(ValidateRefusals, SqpEveryRefusablePath) {
         {"ssn_sigma_rule range",
          [](SqpOptions &o) { o.advanced.ssn_sigma_rule = static_cast<hven::SsnSigmaRule>(77); },
          "advanced.ssn_sigma_rule"},
+        // 2 was kResidualAlways (removed in 0.2.0): refused, never reinterpreted.
+        {"ssn_sigma_rule removed value 2",
+         [](SqpOptions &o) { o.advanced.ssn_sigma_rule = static_cast<hven::SsnSigmaRule>(2); },
+         "advanced.ssn_sigma_rule"},
         {"ssn_hint_rule range",
          [](SqpOptions &o) { o.advanced.ssn_hint_rule = static_cast<hven::SsnHintRule>(77); },
          "advanced.ssn_hint_rule"},

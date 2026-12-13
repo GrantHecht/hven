@@ -508,7 +508,7 @@ struct SsnOptions {
     bool defer_certification = false;
 
     // HOW sigma IS SIZED. kLadder (the default) is the failure-reactive ladder
-    // verbatim. The two residual rules replace the CLIMB with a size read off the
+    // verbatim. The residual rule replaces the CLIMB with a size read off the
     // residual:
     //
     //     sigma_k = max(ladder_k, clamp(c * min(r_k, r_k^2),
@@ -518,8 +518,7 @@ struct SsnOptions {
     // THE LADDER IS RETAINED AS A MONOTONE FLOOR, not replaced: every escalation
     // trigger still climbs a rung, so a solve that cannot be repaired still
     // reaches the ceiling and escapes with the same reason. kResidualArmed is
-    // inert until the ladder arms; kResidualAlways sizes sigma from attempt 0 and
-    // is inert nowhere.
+    // inert until the ladder arms.
     SsnSigmaRule sigma_rule = SsnSigmaRule::kLadder;
 
     // What protects the hinted first step. kIterationZeroFree (the default) is
@@ -544,7 +543,7 @@ struct SsnOptions {
 
     // The Farkas certificate's relative-residual threshold (kFarkasGated only); in (0, 1).
     double farkas_residual_tol = detail::kSsnFarkasResidualTol;
-    // The Levenberg-Marquardt sizing's coefficient c (the residual sigma rules only); finite, > 0.
+    // The Levenberg-Marquardt sizing's coefficient c (the residual sigma rule only); finite, > 0.
     double lm_sigma_c = detail::kSsnLmSigmaC;
     // The Levenberg-Marquardt sizing's exponent p in c * min(r, r^p); in [1, 2].
     double lm_sigma_exponent = 2.0;

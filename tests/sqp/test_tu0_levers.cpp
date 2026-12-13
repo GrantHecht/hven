@@ -327,32 +327,32 @@ SqpResult solve_ssn(NlpModel &model, const SqpOptions &base) {
     return SqpSolver(o).solve(detail::problem_ref(model), model.start_point());
 }
 
+// The Levenberg-Marquardt coefficient and exponent are read only by the residual sigma rule, and
+// that rule (kResidualArmed) is inert until the ladder arms, which HS6 never makes it do. So their
+// forwarding is asserted on the SsnOptions the driver builds (SqpSolverAccess::ssn_options), not
+// on a route counter; their effect on sigma is test_ssn_engine.cpp's. Until 0.2.0 this cell ran
+// HS6 under kResidualAlways (removed in 0.2.0) and compared route counters on the reference build.
 TEST(Tu0SsnLevers, TheLmSigmaCoefficientAndExponentReachTheEngine) {
-    const auto run = [](double c, double p) {
-        test_support::Hs6Model model;
-        SqpOptions o;
-        o.advanced.ssn_sigma_rule = SsnSigmaRule::kResidualAlways;
-        o.advanced.ssn_levenberg_marquardt_scale = c;
-        o.advanced.ssn_levenberg_marquardt_exponent = p;
-        return solve_ssn(model, o);
+    struct Arm {
+        double c;
+        double p;
     };
-    const SqpResult base = run(1.0, 2.0);
-    const SqpResult bigger_c = run(1e3, 2.0);
-    const SqpResult linear = run(1.0, 1.0);
-    for (const SqpResult *r : {&base, &bigger_c, &linear}) {
-        EXPECT_EQ(r->status, SolveStatus::kOptimal);
+    for (const Arm arm : {Arm{1.0, 2.0}, Arm{1e3, 2.0}, Arm{1.0, 1.0}}) {
+        SCOPED_TRACE(fmt::format("c = {}, p = {}", arm.c, arm.p));
+        SqpOptions o;
+        o.qp_mode = QpMode::kSsn;
+        o.advanced.ssn_sigma_rule = SsnSigmaRule::kResidualArmed;
+        o.advanced.ssn_levenberg_marquardt_scale = arm.c;
+        o.advanced.ssn_levenberg_marquardt_exponent = arm.p;
+        const SqpSolver driver(o);
+        const detail::SsnOptions sopts = detail::SqpSolverAccess::ssn_options(driver, 0.0);
+        EXPECT_EQ(sopts.sigma_rule, SsnSigmaRule::kResidualArmed);
+        EXPECT_EQ(sopts.lm_sigma_c, arm.c);
+        EXPECT_EQ(sopts.lm_sigma_exponent, arm.p);
+
+        test_support::Hs6Model model;
+        EXPECT_EQ(solve_ssn(model, o).status, SolveStatus::kOptimal);
     }
-#if HVEN_TEST_ROUTE_REFERENCE
-    EXPECT_NE(base.counters.diagnostics.ssn.ssn_prox_updates,
-              bigger_c.counters.diagnostics.ssn.ssn_prox_updates);
-    EXPECT_NE(base.counters.factorizations, linear.counters.factorizations);
-#else
-    test_support::record_off_reference_route(
-        "tu0_ssn_lm", fmt::format("prox_updates base={} c={} fact base={} p1={}",
-                                  base.counters.diagnostics.ssn.ssn_prox_updates,
-                                  bigger_c.counters.diagnostics.ssn.ssn_prox_updates,
-                                  base.counters.factorizations, linear.counters.factorizations));
-#endif
 }
 
 TEST(Tu0SsnLevers, TheUncertainToleranceReachesTheEngine) {

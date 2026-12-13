@@ -125,8 +125,6 @@ const char *EnumTraits<hven::SsnSigmaRule>::name(hven::SsnSigmaRule v) {
         return "kLadder";
     case E::kResidualArmed:
         return "kResidualArmed";
-    case E::kResidualAlways:
-        return "kResidualAlways";
     }
     return "unknown";
 }

@@ -408,9 +408,9 @@ void SsnEngine::solve(const QpProblem &qp, const SsnStart &start, const SsnOptio
 
         // --- THE RESIDUAL-DRIVEN (LEVENBERG-MARQUARDT) SIZING ---
         //
-        // Structurally skipped under the shipped kLadder rule. Under the
-        // two residual rules sigma is re-sized from the CURRENT residual
-        // every attempt, with the monotone ladder underneath it as a floor
+        // Structurally skipped under the shipped kLadder rule. Under
+        // kResidualArmed, once the ladder has armed, sigma is re-sized from
+        // the CURRENT residual every attempt, with the monotone ladder underneath it as a floor
         // -- so every escalation trigger still climbs a rung and every
         // escape route is exactly the shipped one.
         //
@@ -421,8 +421,7 @@ void SsnEngine::solve(const QpProblem &qp, const SsnStart &start, const SsnOptio
         // marking every attempt damped would disable the standing
         // infeasibility route outright under a rule that re-sizes every
         // attempt.
-        if (lm_sigma_rule && !verifying &&
-            (sopts.sigma_rule == SsnSigmaRule::kResidualAlways || ladder_sigma_ > 0.0)) {
+        if (lm_sigma_rule && !verifying && ladder_sigma_ > 0.0) {
             const double r = nrm.inf_norm / f_scale;
             const double rp =
                 sopts.lm_sigma_exponent == 2.0 ? r * r : std::pow(r, sopts.lm_sigma_exponent);

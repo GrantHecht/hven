@@ -1333,13 +1333,16 @@ Option values that lost their pre-registered selection, were rejected by a ratif
 never referenced are removed. They were stable-tier enumerators of ordinary options fields, not
 experimental keys, so no experimental tombstone applies (`removed_experimental_options()` lists
 keys only); this table and the CHANGELOG are their record. Naming a removed enumerator is a compile
-error. No by-name path accepts these options: `dump_options` writes them but nothing in the library
-parses them back. An integer persisted from before the removal is refused by `validate()` as out of
-range where no enumerator now holds it; where the enumerators after a removed one were renumbered
-(noted per row), compare enumerators or names, never the integers.
+error. The library has no by-name path for them: `dump_options` writes the names but nothing in the
+library parses them back; the one string path in the repository, the corpus runner's command line,
+refuses a removed spelling naming the removal (noted per row). An integer persisted from before
+the removal is refused by `validate()` as out of range where no enumerator now holds it; where the
+enumerators after a removed one were renumbered (noted per row), compare enumerators or names,
+never the integers.
 
 | removed | what happens now | replacement |
 |---|---|---|
 | `IpmStepLengthRule::kEqualityMultipliersDual` (options dump `advanced.step_length_rule = kEqualityMultipliersDual`) | compile error; the integer 2 is refused by `validate()` ("advanced.step_length_rule is out of range, got 2") | `kEqualityMultipliersPrimal` (the default) or `kAllMinimum` |
 | `IpmStepLengthRule::kEqualityMultipliersMaximum` (dump `kEqualityMultipliersMaximum`) | compile error; the integer 3 is refused by `validate()` | `kEqualityMultipliersPrimal` (the default) or `kAllMinimum` |
 | `IpmSolvePhaseMode::kOptimizeWithoutObjective` (options dump `advanced.solve_phase_mode = kOptimizeWithoutObjective`) | compile error; `kSolveEquations` is renumbered 2 -> 1, so the old integer 1 now reads as `kSolveEquations` and the old 2 is refused by `validate()` | `kSolveEquations` (the default; the feasibility system) or `kOptimize` (the optimality iteration with the objective) |
+| `SsnSigmaRule::kResidualAlways` (options dump `advanced.ssn_sigma_rule = kResidualAlways`) | compile error; the integer 2 is refused by `validate()`; `hven_sqp_corpus --ssn-sigma-rule residual-always` is refused, naming the removal | `kResidualArmed` (the residual sizing once the ladder arms) or `kLadder` (the default) |

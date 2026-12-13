@@ -984,8 +984,6 @@ const char *sigma_rule_name(SsnSigmaRule r) {
         return "kLadder";
     case SsnSigmaRule::kResidualArmed:
         return "kResidualArmed";
-    case SsnSigmaRule::kResidualAlways:
-        return "kResidualAlways";
     }
     return "?";
 }
@@ -999,8 +997,8 @@ void mode_lever_sigma(long long qps, std::uint64_t seed) {
         {"ILL-CONDITIONED (H 10^{+-3})", GenSpec{2, 6, 2, true, false, 3.0, false}},
         {"ILL-COND + obj x 1e6", GenSpec{2, 6, 2, true, false, 3.0, false, {}, 1e6}},
     };
-    const std::vector<SsnSigmaRule> rules = {SsnSigmaRule::kLadder, SsnSigmaRule::kResidualArmed,
-                                             SsnSigmaRule::kResidualAlways};
+    // kResidualAlways, the third arm of the original measurement, was removed in 0.2.0.
+    const std::vector<SsnSigmaRule> rules = {SsnSigmaRule::kLadder, SsnSigmaRule::kResidualArmed};
     std::printf("# R1: factorizations-to-exit vs the ladder, 6 start arms per QP\n");
     std::printf("%-34s %-16s %-9s %-11s %-9s %-9s %-9s\n", "population", "sigma_rule", "cells",
                 "fact", "optimal", "escapes", "prox_upd");
@@ -1047,11 +1045,6 @@ void mode_lever_cells() {
         SsnOptions s;
         s.sigma_rule = SsnSigmaRule::kResidualArmed;
         arms.push_back({"R1 armed", s});
-    }
-    {
-        SsnOptions s;
-        s.sigma_rule = SsnSigmaRule::kResidualAlways;
-        arms.push_back({"R1 always", s});
     }
     {
         SsnOptions s;

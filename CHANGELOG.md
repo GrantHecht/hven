@@ -359,6 +359,14 @@
   are unchanged; `kSolveEquations` is renumbered 2 -> 1 (compare enumerators or names, never the
   integers). Naming it is a compile error. Record: docs/migration-0.2.md's "Retired option values".
 
+- **`SsnSigmaRule::kResidualAlways` removed** (options dump `advanced.ssn_sigma_rule`; v0.2.0
+  truth pass: the M7 W3 ratification rejected it, record R1). Its attempt-0 sizing is deleted from
+  the SSN engine: the residual rule now always waits for the ladder to arm, as `kResidualArmed`
+  always did. `kLadder` (default) and `kResidualArmed` keep their integers; the integer 2 is refused
+  by `validate()`. The corpus runner refuses `--ssn-sigma-rule residual-always` naming the removal;
+  the SSN probe's `lever-sigma` and `lever-cells` modes lose the always column. Naming the
+  enumerator is a compile error. Record: docs/migration-0.2.md's "Retired option values".
+
 ## Unreleased
 
 - **Repository: the measurement evidence left the tree** (`docs/notes/data/`: 176 directories,

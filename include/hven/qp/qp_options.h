@@ -49,13 +49,12 @@ enum class QpDumpPolicy { kOff, kFailed, kAll };
 /// - kResidualArmed: once the ladder has ARMED, size sigma from the residual
 ///   instead of climbing, with the ladder retained underneath as a monotone
 ///   floor. Inert on any solve whose ladder never arms.
-/// - kResidualAlways: as kResidualArmed, but sized from the first attempt --
-///   the proactive form the Levenberg-Marquardt theory is stated for. Inert
-///   nowhere: every solve carries at least the floor.
+///
+/// `kResidualAlways` (sized from the first attempt) was removed in 0.2.0: the
+/// M7 W3 ratification rejected it (record R1).
 enum class SsnSigmaRule {
     kLadder = 0,
     kResidualArmed = 1,
-    kResidualAlways = 2,
 };
 
 /// @brief What protects the hinted first step.
