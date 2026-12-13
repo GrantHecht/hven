@@ -271,9 +271,17 @@ struct TerminalCertificateCounters {
     bool operator==(const TerminalCertificateCounters &) const = default;
 };
 
-/// @brief The diagnostics block of `QpCounters`: every counter outside the stable core, with
-/// no compatibility promise. The direct fields are in their pre-0.2.0 declaration order, then
-/// `terminal_certificate` and the experimental counter store.
+/// @brief The diagnostics block of `QpCounters`: every counter outside the stable core. The direct
+/// fields are in their pre-0.2.0 declaration order, then `terminal_certificate` and the
+/// experimental counter store.
+///
+/// STABILITY: the block may change (members added, renamed or removed) in any MINOR release,
+/// and is layout-fixed within a patch series: the ABI manifest records the offset of every
+/// member (tests/compat/abi_layout.cpp) and a patch release must reproduce it exactly
+/// (scripts/check_patch_compat.sh). The nested experimental counter store keeps its fixed layout;
+/// which counters it holds follows the experimental registry's own rule. Trace consumers must
+/// tolerate added keys in the trace's two extensible regions, `solve.end.counters` and
+/// `iter.diagnostics` (docs/trace-schema-v1.md, section 6.1).
 ///
 /// Member comments are generated from `HVEN_QP_DIAGNOSTIC_COUNTERS_FIELDS`; edit the table.
 struct QpDiagnosticCounters {
@@ -3505,10 +3513,17 @@ static_assert(counters_offsets_increase(kOffsetsTerminalCertificateCounters,
               "an entry is out of declaration position. The JSON key order is the table's, so "
               "this must be the struct's.");
 
-/// @brief The diagnostics block of `SqpCounters`: every counter outside the stable core, with
-/// no compatibility promise (a field here may change or go in any release). The direct fields
-/// are in their pre-0.2.0 declaration order, then the nested groups, then the experimental
+/// @brief The diagnostics block of `SqpCounters`: every counter outside the stable core. The direct
+/// fields are in their pre-0.2.0 declaration order, then the nested groups, then the experimental
 /// counter store. Each field is documented here, at its own declaration.
+///
+/// STABILITY: the block may change (members added, renamed or removed) in any MINOR release,
+/// and is layout-fixed within a patch series: the ABI manifest records the offset of every
+/// member (tests/compat/abi_layout.cpp) and a patch release must reproduce it exactly
+/// (scripts/check_patch_compat.sh). The nested experimental counter store keeps its fixed layout;
+/// which counters it holds follows the experimental registry's own rule. Trace consumers must
+/// tolerate added keys in the trace's two extensible regions, `solve.end.counters` and
+/// `iter.diagnostics` (docs/trace-schema-v1.md, section 6.1).
 ///
 /// Member comments are generated from `HVEN_SQP_DIAGNOSTIC_COUNTERS_FIELDS`; edit the table.
 struct SqpDiagnosticCounters {
@@ -9034,8 +9049,16 @@ static_assert(counters_offsets_increase(kOffsetsSqpDiagnosticCounters,
               "an entry is out of declaration position. The JSON key order is the table's, so "
               "this must be the struct's.");
 
-/// @brief The diagnostics block of `IpmCounters`, with no compatibility promise. It holds only the
-/// experimental counter store at 0.2.0.
+/// @brief The diagnostics block of `IpmCounters`. It holds only the experimental counter store at
+/// 0.2.0.
+///
+/// STABILITY: the block may change (members added, renamed or removed) in any MINOR release,
+/// and is layout-fixed within a patch series: the ABI manifest records the offset of every
+/// member (tests/compat/abi_layout.cpp) and a patch release must reproduce it exactly
+/// (scripts/check_patch_compat.sh). The nested experimental counter store keeps its fixed layout;
+/// which counters it holds follows the experimental registry's own rule. Trace consumers must
+/// tolerate added keys in the trace's two extensible regions, `solve.end.counters` and
+/// `iter.diagnostics` (docs/trace-schema-v1.md, section 6.1).
 struct IpmDiagnosticCounters {
     /// The experimental counters (`hven::experimental`): only the counters this solve wrote
     /// are emitted.
