@@ -85,10 +85,11 @@ enum class SqpColumnScaling { kOff, kAlways, kAuto };
 /// triggers SqpOptions::restoration_curvature states); under kLbfgsDamped (whose phase
 /// QPs are convex by construction) it is kModel.
 ///
-/// `kRegularized` (the regularized curvature for the whole phase) was removed in 0.2.0.
+/// `kRegularized` (the regularized curvature for the whole phase) was removed in 0.2.0. The
+/// integers are fixed: its 1 is a hole that `validate()` refuses by that name, never reused.
 enum class SqpRestorationCurvature {
-    kModel,
-    kModelThenRegularized,
+    kModel = 0,
+    kModelThenRegularized = 2,
 };
 
 /// @brief When an accepted step earns the trust-region radius a larger value; see

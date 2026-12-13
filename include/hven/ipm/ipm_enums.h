@@ -71,11 +71,14 @@ enum class IpmSolveParallelism {
 };
 
 /// @brief What an `IpmPhase::kSolve` phase iterates on.
+///
+/// The integers are fixed: 1 was `kOptimizeWithoutObjective`, removed in 0.2.0, and is a hole
+/// that `validate()` refuses by that name; it is never reused.
 enum class IpmSolvePhaseMode {
     /// The optimality iteration, objective included.
-    kOptimize,
+    kOptimize = 0,
     /// The feasibility system ("solve the equations"). The default.
-    kSolveEquations,
+    kSolveEquations = 2,
 };
 
 /// @brief Barrier-parameter update rule.

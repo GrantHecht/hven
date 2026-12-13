@@ -27,4 +27,9 @@ HVEN_DECLARE_OPTION_ENUM(hven::IpmBarrierGovernorMode, "IpmBarrierGovernorMode")
 HVEN_DECLARE_OPTION_ENUM(hven::IpmRestorationMode, "IpmRestorationMode")
 HVEN_DECLARE_OPTION_ENUM(hven::IpmInertiaMode, "IpmInertiaMode")
 
+template <> struct EnumHoles<hven::IpmSolvePhaseMode> {
+    static constexpr std::array<RemovedEnumerator, 1> list{
+        {{1, "kOptimizeWithoutObjective", "0.2.0", "kSolveEquations or kOptimize"}}};
+};
+
 } // namespace hven::detail

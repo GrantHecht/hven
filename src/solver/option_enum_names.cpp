@@ -12,6 +12,7 @@
 // output is locale-independent by specification and this library compiles it with
 // FMT_USE_LOCALE=0, which is what the options dump's stream-state independence rests on.
 
+#include <stdexcept>
 #include <string>
 
 #include <fmt/format.h>
@@ -22,6 +23,13 @@ namespace hven::detail {
 
 std::string format_double(double v) { return fmt::format("{}", v); }
 std::string format_int(long long v) { return fmt::format("{}", v); }
+
+void throw_removed_enumerator(const char *field, const RemovedEnumerator &r) {
+    throw std::invalid_argument(fmt::format("{} is {}: {} was {}, removed in {}; use {} (see "
+                                            "docs/migration-0.2.md)",
+                                            field, r.value, r.value, r.name, r.removed_in,
+                                            r.replacement));
+}
 
 const char *EnumTraits<hven::Verbosity>::name(hven::Verbosity v) {
     using E = hven::Verbosity;

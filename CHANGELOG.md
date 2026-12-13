@@ -356,8 +356,8 @@
   references). The engine's internal `AlgorithmMode::kOptNo`, which only it selected, is removed
   with its KKT-assembly arm and its three disjuncts (the feasibility-stall test, the line search's
   objective scale, the warm seed's phase choice). `kOptimize` and `kSolveEquations` (the default)
-  are unchanged; `kSolveEquations` is renumbered 2 -> 1 (compare enumerators or names, never the
-  integers). Naming it is a compile error. Record: docs/migration-0.2.md's "Retired option values".
+  are unchanged and keep their integers (0, 2); the integer 1 is a hole that `validate()` refuses
+  naming `kOptimizeWithoutObjective`. Naming it is a compile error. Record: docs/migration-0.2.md's "Retired option values".
 
 - **`SsnSigmaRule::kResidualAlways` removed** (options dump `advanced.ssn_sigma_rule`; v0.2.0
   truth pass: the M7 W3 ratification rejected it, record R1). Its attempt-0 sizing is deleted from
@@ -386,9 +386,14 @@
   what `kModelThenRegularized` (the default, unchanged) restarts the phase on at its first failed
   subproblem. Removed with it: the first sub-solve's regularized-wrapper construction and its forced
   exact-Hessian path; under `kLbfgsDamped`, `eval_hess_calls` is now always 0.
-  `kModelThenRegularized` is renumbered 2 -> 1 (`kModel` keeps 0): compare enumerators or names,
-  never the integers; the old 2 is refused by `validate()`. Naming the enumerator is a compile
-  error. Record: docs/migration-0.2.md's "Retired option values".
+  `kModel` and `kModelThenRegularized` keep their integers (0, 2); the integer 1 is a hole that
+  `validate()` refuses naming `kRegularized`. Naming the enumerator is a compile error. Record: docs/migration-0.2.md's "Retired option values".
+
+- **Option enums are never renumbered** (v0.2.0 truth pass fixup). `IpmSolvePhaseMode` and
+  `SqpRestorationCurvature` carry explicit integers again (`kSolveEquations = 2`,
+  `kModelThenRegularized = 2`, as before their removals); a removed enumerator's integer is a hole
+  (`detail::EnumHoles`) that `validate()` refuses with a message naming the removed value, the
+  release and the replacement. The options reference's enumerator lists skip holes.
 
 ## Unreleased
 

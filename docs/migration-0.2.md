@@ -1335,21 +1335,23 @@ experimental keys, so no experimental tombstone applies (`removed_experimental_o
 keys only); this table and the CHANGELOG are their record. Naming a removed enumerator is a compile
 error. The library has no by-name path for them: `dump_options` writes the names but nothing in the
 library parses them back; the one string path in the repository, the corpus runner's command line,
-refuses a removed spelling naming the removal (noted per row). An integer persisted from before
-the removal is refused by `validate()` as out of range where no enumerator now holds it; where the
-enumerators after a removed one were renumbered (noted per row), compare enumerators or names,
-never the integers.
+refuses a removed spelling naming the removal (noted per row). No surviving enumerator changes its
+integer: a removed value's integer becomes a hole that `validate()` refuses naming the removed
+enumerator (or, at the tail, refuses as out of range). Option enums are inputs, unlike
+`StopReason`, whose renumbering above was acceptable because it is an output the solver produces
+and nobody feeds back; a stale stored option integer that silently selected a different algorithm
+would be a wrong behaviour without an error, the class these removals gate against.
 
 | removed | what happens now | replacement |
 |---|---|---|
 | `IpmStepLengthRule::kEqualityMultipliersDual` (options dump `advanced.step_length_rule = kEqualityMultipliersDual`) | compile error; the integer 2 is refused by `validate()` ("advanced.step_length_rule is out of range, got 2") | `kEqualityMultipliersPrimal` (the default) or `kAllMinimum` |
 | `IpmStepLengthRule::kEqualityMultipliersMaximum` (dump `kEqualityMultipliersMaximum`) | compile error; the integer 3 is refused by `validate()` | `kEqualityMultipliersPrimal` (the default) or `kAllMinimum` |
-| `IpmSolvePhaseMode::kOptimizeWithoutObjective` (options dump `advanced.solve_phase_mode = kOptimizeWithoutObjective`) | compile error; `kSolveEquations` is renumbered 2 -> 1, so the old integer 1 now reads as `kSolveEquations` and the old 2 is refused by `validate()` | `kSolveEquations` (the default; the feasibility system) or `kOptimize` (the optimality iteration with the objective) |
+| `IpmSolvePhaseMode::kOptimizeWithoutObjective` (options dump `advanced.solve_phase_mode = kOptimizeWithoutObjective`) | compile error; `kSolveEquations` keeps 2, and the integer 1 is refused by `validate()` ("advanced.solve_phase_mode is 1: 1 was kOptimizeWithoutObjective, removed in 0.2.0; ...") | `kSolveEquations` (the default; the feasibility system) or `kOptimize` (the optimality iteration with the objective) |
 | `SsnSigmaRule::kResidualAlways` (options dump `advanced.ssn_sigma_rule = kResidualAlways`) | compile error; the integer 2 is refused by `validate()`; `hven_sqp_corpus --ssn-sigma-rule residual-always` is refused, naming the removal | `kResidualArmed` (the residual sizing once the ladder arms) or `kLadder` (the default) |
 | `SsnHintRule::kWatchdog` | removed with its selector (next row): it left `SsnHintRule` one value, and a one-valued selector is an option that does nothing (design principles section 8) | none: the hinted first SSN step always takes the iteration-0 exemption, the old default |
 | `SsnHintRule` (enum, with `kIterationZeroFree`) and `SqpAdvancedOptions::ssn_hint_rule` (options dump `advanced.ssn_hint_rule`) | removed: naming either is a compile error; the options dump loses the line; `hven_sqp_corpus --ssn-hint-rule <any value>` (`watchdog` or `exempt`) is refused, naming the removal | delete the assignment; the behaviour is the old default's (`kIterationZeroFree`), bit for bit |
 | internal: `detail::SsnOptions::hint_rule`, `watchdog_q`, `detail::kSsnWatchdogQ`, `detail::SsnResult::watchdog_returns`; the probe mode `hven_sqp_ssn_safeguard_probe lever-watchdog` | removed (the probe mode exits 2 naming the removal) | none |
-| `SqpRestorationCurvature::kRegularized` (options dump `advanced.restoration_curvature = kRegularized`) | compile error; `kModelThenRegularized` is renumbered 2 -> 1, so the old integer 1 now reads as `kModelThenRegularized` and the old 2 is refused by `validate()` | `kModelThenRegularized` (the default: the phase runs on the solve's curvature and restarts on the same regularized model at its first failed subproblem, under `kExact`) or `kModel` |
+| `SqpRestorationCurvature::kRegularized` (options dump `advanced.restoration_curvature = kRegularized`) | compile error; `kModelThenRegularized` keeps 2, and the integer 1 is refused by `validate()` ("advanced.restoration_curvature is 1: 1 was kRegularized, removed in 0.2.0; ...") | `kModelThenRegularized` (the default: the phase runs on the solve's curvature and restarts on the same regularized model at its first failed subproblem, under `kExact`) or `kModel` |
 
 Rebuild after the `ssn_hint_rule` removal: `SqpAdvancedOptions` and `SqpOptions` shrink by 8 bytes
 (the field and the padding it forced; macOS arm64 measured 424 -> 416 and 760 -> 752).

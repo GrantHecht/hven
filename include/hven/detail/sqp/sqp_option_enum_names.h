@@ -18,4 +18,9 @@ HVEN_DECLARE_OPTION_ENUM(hven::SqpColumnScaling, "SqpColumnScaling")
 HVEN_DECLARE_OPTION_ENUM(hven::SqpRestorationCurvature, "SqpRestorationCurvature")
 HVEN_DECLARE_OPTION_ENUM(hven::SqpTrustRegionGrowth, "SqpTrustRegionGrowth")
 
+template <> struct EnumHoles<hven::SqpRestorationCurvature> {
+    static constexpr std::array<RemovedEnumerator, 1> list{
+        {{1, "kRegularized", "0.2.0", "kModelThenRegularized or kModel"}}};
+};
+
 } // namespace hven::detail

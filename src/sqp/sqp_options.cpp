@@ -371,6 +371,8 @@ void validate(const SqpOptions &opts) {
     // `qn_update_on_reject` and `qn_nonlinear_only` are BOOLs with no refusable value.
 
     // THE RESTORATION PHASE'S CURVATURE AND ENTRY COUNT (M7 W2 RST).
+    hven::detail::refuse_removed_enumerator(opts.advanced.restoration_curvature,
+                                            "advanced.restoration_curvature");
     enum_in_range(opts.advanced.restoration_curvature,
                   SqpRestorationCurvature::kModelThenRegularized, "advanced.restoration_curvature");
     if (!(opts.advanced.max_restoration_entries >= 0)) {

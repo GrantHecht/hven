@@ -221,13 +221,13 @@ TEST(ValidateRefusals, IpmEveryRefusablePath) {
              o.advanced.solve_phase_mode = static_cast<hven::IpmSolvePhaseMode>(77);
          },
          "advanced.solve_phase_mode"},
-        // kOptimizeWithoutObjective (1) was removed in 0.2.0 and kSolveEquations renumbered 2 -> 1:
-        // the old kSolveEquations integer is now out of range and refused.
-        {"solve_phase_mode integer past the renumbered last value",
+        // THE HOLE: 1 was kOptimizeWithoutObjective (removed in 0.2.0); the integers are fixed,
+        // so it is refused by the removed name, never read as another mode.
+        {"solve_phase_mode hole 1 (kOptimizeWithoutObjective)",
          [](IpmOptions &o) {
-             o.advanced.solve_phase_mode = static_cast<hven::IpmSolvePhaseMode>(2);
+             o.advanced.solve_phase_mode = static_cast<hven::IpmSolvePhaseMode>(1);
          },
-         "advanced.solve_phase_mode"},
+         "advanced.solve_phase_mode is 1: 1 was kOptimizeWithoutObjective, removed in 0.2.0"},
         {"optimize_barrier_mode range",
          [](IpmOptions &o) {
              o.advanced.optimize_barrier_mode = static_cast<hven::IpmBarrierMode>(77);
@@ -375,13 +375,13 @@ TEST(ValidateRefusals, SqpEveryRefusablePath) {
          [](SqpOptions &o) { o.advanced.ssn_sigma_rule = static_cast<hven::SsnSigmaRule>(77); },
          "advanced.ssn_sigma_rule"},
         // 2 was kResidualAlways (removed in 0.2.0): refused, never reinterpreted.
-        // kRegularized (1) was removed in 0.2.0 and kModelThenRegularized renumbered 2 -> 1: the
-        // old kModelThenRegularized integer is now out of range and refused.
-        {"restoration_curvature integer past the renumbered last value",
+        // THE HOLE: 1 was kRegularized (removed in 0.2.0); the integers are fixed, so it is refused
+        // by the removed name, never read as another curvature.
+        {"restoration_curvature hole 1 (kRegularized)",
          [](SqpOptions &o) {
-             o.advanced.restoration_curvature = static_cast<hven::SqpRestorationCurvature>(2);
+             o.advanced.restoration_curvature = static_cast<hven::SqpRestorationCurvature>(1);
          },
-         "advanced.restoration_curvature"},
+         "advanced.restoration_curvature is 1: 1 was kRegularized, removed in 0.2.0"},
         {"ssn_sigma_rule removed value 2",
          [](SqpOptions &o) { o.advanced.ssn_sigma_rule = static_cast<hven::SsnSigmaRule>(2); },
          "advanced.ssn_sigma_rule"},

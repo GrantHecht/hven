@@ -5058,7 +5058,7 @@ TEST(RestorationEntriesOption, RefusesANegativeCountByNameAndValue) {
     EXPECT_NO_THROW(SqpSolver{o});
     o.advanced.max_restoration_entries = 1;
     EXPECT_NO_THROW(SqpSolver{o});
-    o.advanced.restoration_curvature = static_cast<SqpRestorationCurvature>(2);
+    o.advanced.restoration_curvature = static_cast<SqpRestorationCurvature>(3);
     try {
         SqpSolver driver(o);
         FAIL() << "accepted the count sentinel";

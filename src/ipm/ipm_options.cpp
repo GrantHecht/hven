@@ -272,6 +272,7 @@ void hven::validate(const IpmOptions &o) {
     enum_in_range(adv.restoration_mode, IpmRestorationMode::kL1Nested, "advanced.restoration_mode");
     enum_in_range(adv.inertia_mode, IpmInertiaMode::kProximalRegularization,
                   "advanced.inertia_mode");
+    hven::detail::refuse_removed_enumerator(adv.solve_phase_mode, "advanced.solve_phase_mode");
     enum_in_range(adv.solve_phase_mode, IpmSolvePhaseMode::kSolveEquations,
                   "advanced.solve_phase_mode");
     enum_in_range(adv.optimize_barrier_mode, IpmBarrierMode::kLoqo,
