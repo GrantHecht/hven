@@ -1,6 +1,7 @@
 import QpKernelProofs.Farkas
 import QpKernelProofs.Descent
 import QpKernelProofs.RankCert
+import QpKernelProofs.Inertia
 
 /-!
 # QpKernelProofs: Lean formalization of the QP-kernel design (exact statements)
@@ -15,6 +16,9 @@ review)" until a faithfulness review.
 * `QpKernelProofs.Descent` — T2, exact part (rev8 §5.5): Lemma D and the step rule.
 * `QpKernelProofs.RankCert` — T1, T3, T4, T5 exact parts (rev8 §5.2): Theorems S, R, G and Lemma B,
   and the counterexample to Lemma B's stated consequence for stored rows with `‖a‖ > 1`.
+* `QpKernelProofs.Inertia` — T8 (rev8 §5.5, REP and INV-H; GMSW 1991 §2.4, Lemma 3.2): the
+  subspace form of INV-H, its preservation by delete/add/re-impose/append, its equivalence with
+  "the reduced Hessian has at most one non-positive eigenvalue", and the necessity of the guard.
 
 Build: `lake build QpKernelProofs`. Axiom audit: `lake env lean QpKernelAxioms.lean`, recorded in
 `qp-kernel-axioms.txt`; every audited theorem depends only on `propext`, `Classical.choice`, `Quot.sound`.

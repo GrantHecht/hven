@@ -47,3 +47,22 @@ import QpKernelProofs
 #print axioms QpKernelProofs.lemmaB
 #print axioms QpKernelProofs.lemmaB_consequence
 #print axioms QpKernelProofs.lemmaB_consequence_counterexample
+-- Group 4: inertia invariant INV-H (rev8 §5.5)
+#print axioms QpKernelProofs.nonPos_inf_posDef
+#print axioms QpKernelProofs.atMostOneNonpos_of_posDef_hyperplane
+#print axioms QpKernelProofs.AtMostOneNonpos.mono
+#print axioms QpKernelProofs.atMostOneNonpos_of_posDef
+#print axioms QpKernelProofs.Rep.invH
+#print axioms QpKernelProofs.Rep.delete
+#print axioms QpKernelProofs.Rep.add
+#print axioms QpKernelProofs.Rep.reimpose_noCarry
+#print axioms QpKernelProofs.posDefOn_sup_conj
+#print axioms QpKernelProofs.Rep.append
+#print axioms QpKernelProofs.invH_after_delete_then_add
+#print axioms QpKernelProofs.delete_while_carried_breaks_invH
+#print axioms QpKernelProofs.opForm_self_eq_sum
+#print axioms QpKernelProofs.card_nonpos_eigenvalues_le_one_iff
+#print axioms QpKernelProofs.reducedHessian_isSymmetric
+#print axioms QpKernelProofs.atMostOneNonpos_reduced_iff
+#print axioms QpKernelProofs.invH_iff_reducedHessian
+#print axioms QpKernelProofs.Rep.reducedHessian_nonpos_le_one
