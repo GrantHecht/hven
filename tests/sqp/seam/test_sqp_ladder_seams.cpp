@@ -37,6 +37,7 @@
 #include <hven/detail/solver/result_access.h>
 #include <hven/detail/sqp/ladder_testing.h>
 #include <hven/detail/sqp/sqp_solver_impl.h>
+#include <hven/experimental/options.h>
 #include <hven/sqp/sqp_solver_types.h>
 #include <hven/trace/trace.h>
 
@@ -2321,7 +2322,7 @@ TEST(Rf1RestorationSeam, B1ACertificateGateRefusalIsNeverWorseThanItsEntry) {
     TwoRowsOneVariableModel model;
     SqpOptions o = quiet();
     o.advanced.equality_basis = false;
-    o.advanced.restoration_proximity = 1.0;
+    o.experimental.set<hven::experimental::SqpRestorationProximity>(1.0);
     o.common.max_iterations = 200;
     o.trust_region_initial = 1.0;
     const SqpResult sol = SqpSolver(o).solve(hven::detail::problem_ref(model), model.start_point());
@@ -2653,7 +2654,7 @@ TEST(SqpLadderSeam, ARefusedSlackResetRestoresThePriorFunnelWidth) {
             SqpOptions o;
             o.common.verbosity = hven::Verbosity::kSilent;
             o.common.max_iterations = 300;
-            o.advanced.restoration_slack_reset = true;
+            o.experimental.set<hven::experimental::SqpRestorationSlackReset>(true);
             const SqpResult sol =
                 SqpSolver(o).solve(hven::detail::problem_ref(model), model.start_point());
             static_cast<void>(sol);

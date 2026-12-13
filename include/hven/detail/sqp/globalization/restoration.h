@@ -131,7 +131,7 @@ inline bool restoration_entry_admissible(long long entries, long long max_entrie
     return entries < max_entries && (entries == 0 || steps_accepted > accepted_at_resume);
 }
 
-/// @brief THE SLACK RESET's acceptance (SqpAdvancedOptions::restoration_slack_reset): a reset
+/// @brief THE SLACK RESET's acceptance (sqp.restoration_slack_reset): a reset
 /// trial the phase funnel judged acceptable is taken only if the PARENT problem's l1 violation at
 /// the trial (@p parent_h_reset) is strictly below its value at the current phase iterate
 /// (@p parent_h_old), both read through RestorationModel::original_violation_l1. The wrapper's
@@ -168,7 +168,7 @@ inline bool slack_reset_admits(bool judged_acceptable, double parent_h_old, doub
 /// variable, trading this conditioning problem for its mirror image.
 ///
 /// THE PROXIMITY TERM (M7 W2 M2b), PRESENT ONLY AT zeta > 0. With
-/// `SqpOptions::restoration_proximity = zeta > 0` the objective above gains
+/// `sqp.restoration_proximity = zeta > 0` the objective above gains
 ///
 ///     + (zeta/2) * ||D (x - x_k)||^2,   D = diag(d_i), d_i = min(1, 1/|x_{k,i}|)
 ///
@@ -203,7 +203,7 @@ inline bool slack_reset_admits(bool judged_acceptable, double parent_h_old, doub
 /// `eval_f`, `eval_grad` and `eval_hess`. A zero triplet would still enter the
 /// Hessian's pattern and move the sub-solve's symbolic analysis, so the OFF
 /// state is a CODE SHAPE and not merely an arithmetic identity -- that is what
-/// makes `SqpOptions::restoration_proximity = 0` the wrapper that shipped
+/// makes `sqp.restoration_proximity = 0` the wrapper that shipped
 /// before the field existed.
 ///
 /// LIFETIME: holds a REFERENCE to the wrapped model, which must outlive it; the
@@ -256,7 +256,7 @@ class RestorationModel final : public NlpModel {
     /// (RF-1 ruling B2). NaN in, NaN out.
     /// @throws std::invalid_argument if a size is not the wrapper's.
     double original_violation_l1(const Vec &y, const Vec &ce, const Vec &ci) const;
-    /// THE SLACK RESET (SqpAdvancedOptions::restoration_slack_reset). Rewrites the slack block
+    /// THE SLACK RESET (sqp.restoration_slack_reset). Rewrites the slack block
     /// of the augmented point @p y in place to the closed-form values for its original variables:
     /// each row's whole violation in the one slack that absorbs it, in that slack's units --
     /// exactly the construction of the start point. @p ce and @p ci are the WRAPPER's own row

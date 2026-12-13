@@ -1137,3 +1137,20 @@ cycle-proof memory's first cycle event arms the QPD-P perturbation on the defaul
 Rebuild: `QpOptions`, `SqpOptions`, `QpCounters` and `SqpCounters` change size; code built against the
 old headers needs a rebuild. Aggregate initializers of `SqpDiagnosticCounters` take four nested
 aggregates now (`ssn`, `ipqp`, `terminal_certificate`, `experimental`).
+
+## Three SQP restoration and scaling levers become experimental keys (M8 final API round, step 9d)
+
+The three opt-in SQP levers below are no longer options fields. Each is an experimental key of the
+SQP layer, set through `SqpOptions::experimental` and read back the same way; absent means the
+default, which is the removed field's default, so a caller that never set them sees no change.
+
+| before | after |
+|---|---|
+| `SqpAdvancedOptions::restoration_slack_reset` (bool, default `false`; options dump `advanced.restoration_slack_reset`) | `opts.experimental.set("sqp.restoration_slack_reset", true)` (bool, default `false`); a key that is set is dumped as `experimental.sqp.restoration_slack_reset = true`, among the experimental lines at the dump's end; an unset key is not dumped |
+| `SqpAdvancedOptions::restoration_proximity` (double, default `0.0`) | `opts.experimental.set("sqp.restoration_proximity", zeta)` (double, default `0.0`, finite and >= 0) |
+| `SqpOptions::row_scaling_power_of_two` (bool, default `false`) | `opts.experimental.set("sqp.row_scaling_power_of_two", true)` (bool, default `false`) |
+| a negative, NaN or infinite `restoration_proximity` refused by the solver's `validate()` ("... 0 is OFF") | refused at `set` by the registry's range check ("experimental option 'sqp.restoration_proximity' (v) must be finite, >= 0"), and re-checked by `validate()`; `restoration_proximity > 0` with `QnMode::kLbfgsDamped` is still refused by `validate()`, the message now naming `sqp.restoration_proximity` |
+
+Naming a removed field is a compile error; replace the assignment by the `set` call. An interior-point
+options object refuses the three keys as SQP-only. Rebuild: `SqpOptions` and `SqpAdvancedOptions`
+change size.

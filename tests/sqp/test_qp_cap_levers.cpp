@@ -588,7 +588,7 @@ TEST(QpFailureStep, TheDumpCarriesTheLineAfterTheCapRetry) {
     const std::string text = os.str();
     EXPECT_NE(text.find("qp_failure_step = true\n"), std::string::npos) << text;
     EXPECT_LT(text.find("qp_iteration_limit_retry"), text.find("qp_failure_step"));
-    EXPECT_LT(text.find("qp_failure_step"), text.find("restoration_proximity"));
+    EXPECT_LT(text.find("qp_failure_step"), text.find("equality_basis"));
 }
 
 // GL-0: three routed failures in a row at one iterate are one run of three: each lands in

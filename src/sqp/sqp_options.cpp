@@ -250,7 +250,6 @@ void validate(const SqpOptions &opts) {
                                     "advanced.qp_dump_directory is empty; name the "
                                     "directory the dump files are written to");
     }
-    // `row_scaling_power_of_two` is a BOOL with no refusable value.
     // THE COLUMN LAYER (M7 W2 SCL), validated unconditionally for the same reason.
     enum_in_range(opts.column_scaling, SqpColumnScaling::kAuto, "column_scaling");
     if (!(opts.column_scaling_threshold >= 1.0) || std::isinf(opts.column_scaling_threshold)) {
@@ -319,24 +318,11 @@ void validate(const SqpOptions &opts) {
     // THE FAILED SUBPROBLEM'S OWN STEP (M7 W2 R2): `qp_failure_step` is a BOOL
     // on the same terms -- no refusable value, no companion it can contradict.
 
-    // THE RESTORATION PROXIMITY WEIGHT (M7 W2 M2b), in declaration position and
-    // in this file's negation-of-acceptance idiom, which here does two jobs:
-    // `!(w >= 0.0)` refuses a negative AND a NaN, and the finiteness test
-    // refuses `+inf`. An infinite weight is not "the term, very heavy": it makes
-    // the wrapper's objective +inf at every point but the centre, so the
-    // sub-solve would be comparing infinities rather than minimizing anything.
-    // 0.0 IS ACCEPTED and is the shipped value -- it is the term's OFF state,
-    // not an ill-formed one.
-    if (!(opts.advanced.restoration_proximity >= 0.0) ||
-        !std::isfinite(opts.advanced.restoration_proximity)) {
-        throw std::invalid_argument(fmt::format(
-            "SqpSolver: advanced.restoration_proximity ({}) must be a finite value >= 0; it is the "
-            "coefficient zeta on the restoration feasibility wrapper's 1/2 zeta ||D (x - "
-            "x_k)||^2 proximity term, 0 is OFF (the shipped value, the wrapper that has "
-            "always shipped), and an infinite weight makes that objective +inf everywhere "
-            "but at the requesting iterate",
-            opts.advanced.restoration_proximity));
-    }
+    // THE RESTORATION PROXIMITY WEIGHT (M7 W2 M2b) is the experimental key
+    // `sqp.restoration_proximity`: its range (finite, >= 0; `!(w >= 0.0)` refuses NaN) is the
+    // registry's, checked at `set` and again by validate_experimental above. An infinite weight
+    // is not "the term, very heavy": it makes the wrapper's objective +inf at every point but
+    // the centre. 0.0 is the term's OFF state and the default.
 
     // THE SUFFICIENT-REDUCTION RESUME (M7 W2 P1E): a fraction of the entry's
     // violation, so [0, 1); 0 is OFF. `!(k >= 0) || !(k < 1)` refuses NaN too.
@@ -363,13 +349,19 @@ void validate(const SqpOptions &opts) {
             fmt::format("SqpSolver: lbfgs_memory ({}) must be >= 1 (the L-BFGS window length)",
                         opts.lbfgs_memory));
     }
-    if (opts.hessian_mode == SqpHessianMode::kLbfgsDamped &&
-        opts.advanced.restoration_proximity > 0.0) {
-        throw std::invalid_argument(fmt::format(
-            "SqpSolver: hessian_mode == kLbfgsDamped with restoration_proximity ({}) > 0 is not "
-            "supported: the restoration wrapper's exact zeta D^2 term has no quasi-Newton split; "
-            "use restoration_proximity = 0",
-            opts.advanced.restoration_proximity));
+    // The experimental key `sqp.restoration_proximity`'s cross-field rule (design 2.6: written by
+    // hand in the engine's validate()); its range was checked by validate_experimental above.
+    if (opts.hessian_mode == SqpHessianMode::kLbfgsDamped) {
+        const double zeta =
+            detail::resolve_sqp_experimental(opts.experimental).restoration_proximity;
+        if (zeta > 0.0) {
+            throw std::invalid_argument(fmt::format(
+                "SqpSolver: hessian_mode == kLbfgsDamped with experimental option "
+                "'sqp.restoration_proximity' ({}) > 0 is not supported: the restoration wrapper's "
+                "exact zeta D^2 term has no quasi-Newton split; leave sqp.restoration_proximity at "
+                "0",
+                zeta));
+        }
     }
     if (!(opts.advanced.max_lbfgs_full_memory_dimension >= 0)) {
         throw std::invalid_argument(

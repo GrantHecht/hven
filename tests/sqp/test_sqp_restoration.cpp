@@ -65,6 +65,7 @@
 #include <hven/detail/solver/declared_diagnostics.h>
 #include <hven/detail/solver/result_access.h>
 #include <hven/detail/sqp/sqp_solver_impl.h>
+#include <hven/experimental/options.h>
 #include <hven/sqp/sqp_solver_types.h>
 
 #include "model/support/derivative_check.h"
@@ -889,7 +890,7 @@ TEST(RestorationModel, BoundActivityToleranceReachesEverySlackSlotWithBothRowKin
 // =========================================================================
 // THE PROXIMITY TERM (M7 W2 M2b) -- the wrapper's half.
 //
-// `SqpOptions::restoration_proximity = zeta` puts
+// experimental key `sqp.restoration_proximity = zeta` puts
 // `(zeta/2) ||D (x - x_k)||^2` on the feasibility wrapper's OBJECTIVE, with
 // `d_i = min(1, 1/|x_{k,i}|)` and `x_k` the requesting iterate. The design page
 // is docs/notes/2026-09-m7-w2-m2-restoration-design.md section 3; the three
@@ -1336,7 +1337,7 @@ TEST(SqpSolverRestorationProximity, TheCertificateIsGatedOnTheUncorrectedResidua
         InfeasibleCircleLineModel model;
         SqpOptions opts;
         opts.common.max_iterations = 200;
-        opts.advanced.restoration_proximity = arm.zeta;
+        opts.experimental.set<hven::experimental::SqpRestorationProximity>(arm.zeta);
         SqpSolver driver(opts);
         const SqpResult sol = driver.solve(hven::detail::problem_ref(model), (model).start_point());
 
@@ -3634,8 +3635,9 @@ TEST(SqpSolverRestorationExcursion, TheSubStatusDiscriminatesAtOneParentStatusDe
 
 TEST(RestorationProximityOption, RefusesANegativeNanOrInfiniteWeightByNameAndValue) {
     SqpOptions o;
-    o.advanced.restoration_proximity = -1.0;
     try {
+        // The experimental key's range refuses at `set` (step 9d).
+        o.experimental.set<hven::experimental::SqpRestorationProximity>(-1.0);
         SqpSolver driver(o);
         FAIL() << "a negative proximity weight was accepted";
     } catch (const std::invalid_argument &e) {
@@ -3643,35 +3645,35 @@ TEST(RestorationProximityOption, RefusesANegativeNanOrInfiniteWeightByNameAndVal
         EXPECT_NE(what.find("restoration_proximity"), std::string::npos) << what;
         EXPECT_NE(what.find("-1"), std::string::npos) << what;
     }
-    o.advanced.restoration_proximity = std::numeric_limits<double>::quiet_NaN();
-    EXPECT_THROW(SqpSolver{o}, std::invalid_argument)
+    // The experimental key's range refuses at `set` (step 9d), so nothing ill-formed is stored.
+    EXPECT_THROW(o.experimental.set<hven::experimental::SqpRestorationProximity>(
+                     std::numeric_limits<double>::quiet_NaN()),
+                 std::invalid_argument)
         << "the !(w >= 0) form is what catches the NaN";
-    o.advanced.restoration_proximity = std::numeric_limits<double>::infinity();
-    EXPECT_THROW(SqpSolver{o}, std::invalid_argument)
+    EXPECT_THROW(o.experimental.set<hven::experimental::SqpRestorationProximity>(
+                     std::numeric_limits<double>::infinity()),
+                 std::invalid_argument)
         << "+inf is not 'very heavy': it is +inf everywhere but the centre";
     // AND 0 IS ACCEPTED -- it is the term's OFF state and the shipped value,
     // not an ill-formed one.
-    o.advanced.restoration_proximity = 0.0;
+    o.experimental.set<hven::experimental::SqpRestorationProximity>(0.0);
     EXPECT_NO_THROW(SqpSolver{o});
-    o.advanced.restoration_proximity = 1e-3;
+    o.experimental.set<hven::experimental::SqpRestorationProximity>(1e-3);
     EXPECT_NO_THROW(SqpSolver{o});
 }
 
 TEST(RestorationProximityOption, ShipsAtZeroAndCarriesADumpLineInDeclarationPosition) {
-    EXPECT_DOUBLE_EQ(SqpOptions{}.advanced.restoration_proximity, 0.0)
+    EXPECT_DOUBLE_EQ(SqpOptions{}.experimental.get<hven::experimental::SqpRestorationProximity>(),
+                     0.0)
         << "NO DEFAULT MOVES at M7 W2 M2b: the term lands OFF and its weight is uncalibrated";
     SqpOptions o;
-    o.advanced.restoration_proximity = 0.25;
+    o.experimental.set<hven::experimental::SqpRestorationProximity>(0.25);
     std::ostringstream os;
     dump_options(o, os);
     const std::string text = os.str();
-    EXPECT_NE(text.find("restoration_proximity = 0.25\n"), std::string::npos) << text;
-    // DECLARATION POSITION: after M1's pair and before the `common.` block,
-    // which is what the drift pin's line count in tests/solver/
-    // test_options_dump.cpp is counting.
-    EXPECT_LT(text.find("qp_iteration_limit_retry"), text.find("restoration_proximity"));
-    EXPECT_LT(text.find("restoration_proximity"), std::string::npos)
-        << "the common block is first since M8 AP-2 B3";
+    // An experimental key's line follows every stable line (step 9d: the field became the key
+    // `sqp.restoration_proximity`; design 2.7): the only set key is the dump's last line.
+    EXPECT_TRUE(text.ends_with("\nexperimental.sqp.restoration_proximity = 0.25\n")) << text;
 }
 
 // M7 W2 P1E -- the sufficient-reduction resume's boundary and its certificate guard.
@@ -3893,7 +3895,7 @@ run_the_proxy_would_certify_where_the_exact_residual_refuses(hven::linear::Dense
     opts.qp.independent_working_set = false;
     opts.common.max_iterations = 200;
     opts.common.optimality_tol = kkt_tol;
-    opts.advanced.restoration_proximity = kCancellationZeta;
+    opts.experimental.set<hven::experimental::SqpRestorationProximity>(kCancellationZeta);
     SqpSolver driver(opts);
     const SqpResult sol = driver.solve(hven::detail::problem_ref(model), (model).start_point());
 
@@ -4039,7 +4041,7 @@ run_the_seed_guard_fires_and_the_start_objective_is_h_plus_p(hven::linear::Dense
     // on).
     opts.qp.independent_working_set = false;
     opts.common.max_iterations = 200;
-    opts.advanced.restoration_proximity = 0.25;
+    opts.experimental.set<hven::experimental::SqpRestorationProximity>(0.25);
     opts.advanced.qp_failure_step =
         false; // M7 W2 R2: the pre-R2 route (see the seed family's note)
     SqpSolver driver(opts);
@@ -4103,7 +4105,9 @@ run_the_seed_guard_fires_and_the_start_objective_is_h_plus_p(hven::linear::Dense
 
         // THE zeta > 0 WRAPPER THE DRIVER BUILDS, centred on the REQUESTING
         // iterate: the same objective plus exactly P(x_entry).
-        const RestorationModel on(plain, x_entry, ev, *x_k, opts.advanced.restoration_proximity);
+        const RestorationModel on(
+            plain, x_entry, ev, *x_k,
+            opts.experimental.get<hven::experimental::SqpRestorationProximity>());
         double p = 0.0;
         for (Index i = 0; i < x_entry.size(); ++i) {
             const double a = std::abs((*x_k)(i));
@@ -4111,7 +4115,7 @@ run_the_seed_guard_fires_and_the_start_objective_is_h_plus_p(hven::linear::Dense
             const double t = d * (x_entry(i) - (*x_k)(i));
             p += t * t;
         }
-        p *= 0.5 * opts.advanced.restoration_proximity;
+        p *= 0.5 * opts.experimental.get<hven::experimental::SqpRestorationProximity>();
         EXPECT_GT(p, 0.0) << "a candidate the guard took is not the requesting iterate";
         EXPECT_DOUBLE_EQ(on.eval_f(on.start_point()), h_entry + p)
             << "the start-objective identity is a zeta = 0 fact, or an unfired-guard fact";
@@ -4142,7 +4146,8 @@ TEST(SqpSolverRestorationProximity, TheSeedGuardFiresAndTheStartObjectiveIsHPlus
 // THE REFUSALS' MESSAGE CONTENT (fix round 1). CLAUDE.md section 4 requires a
 // library refusal to fold the diagnostic into the exception it throws; a test
 // that only checks the TYPE cannot tell a useful message from an empty one.
-// Both boundaries are checked: the options door and the wrapper's own.
+// Both boundaries are checked: the options door (the experimental key's `set`) and the
+// wrapper's own.
 TEST(SqpSolverRestorationProximity, TheRefusalsNameTheFieldTheValueAndTheRemedy) {
     auto message_of = [](const std::function<void()> &f) -> std::string {
         try {
@@ -4165,18 +4170,19 @@ TEST(SqpSolverRestorationProximity, TheRefusalsNameTheFieldTheValueAndTheRemedy)
         SCOPED_TRACE(fmt::format("options, zeta={}", bad));
         const std::string msg = message_of([bad] {
             SqpOptions opts;
-            opts.advanced.restoration_proximity = bad;
+            opts.experimental.set<hven::experimental::SqpRestorationProximity>(bad);
             SqpSolver driver(opts);
         });
         says(msg, "restoration_proximity"); // the FIELD
         says(msg, "finite");                // what is wrong
         says(msg, ">= 0");                  // the admissible set
-        says(msg, "0 is OFF");              // the remedy
+        // (step 9d: the registry's range refusal at `set` names the key, the value and the
+        // admissible set; the field's own "0 is OFF" remedy sentence did not move with it)
     }
     { // and the value itself is in the message, not just the rule it broke
         const std::string msg = message_of([] {
             SqpOptions opts;
-            opts.advanced.restoration_proximity = -2.5;
+            opts.experimental.set<hven::experimental::SqpRestorationProximity>(-2.5);
             SqpSolver driver(opts);
         });
         says(msg, "-2.5");
@@ -4292,7 +4298,8 @@ TEST(SqpSolverRestorationProximity, TheZeroWeightCertifiesOnAScaledSolve) {
     opts.advanced.equality_basis = false;
     opts.common.max_iterations = 60;
     opts.row_scaling = true;
-    opts.advanced.restoration_proximity = 0.0; // EXPLICIT: this is the field's OFF value
+    opts.experimental.set<hven::experimental::SqpRestorationProximity>(
+        0.0); // EXPLICIT: this is the field's OFF value
     SqpSolver driver(opts);
     const SqpResult sol = driver.solve(hven::detail::problem_ref(model), (model).start_point());
 
@@ -4495,7 +4502,7 @@ TEST(SqpSolverRestorationProximity, TheProductionCentreIsTheRequestingIterateNot
     // requesting iterate instead of a collapsed radius away from it.
     opts.trust_region_initial = 8.0;
     opts.trust_region_min = 5.0;
-    opts.advanced.restoration_proximity = kCentreZeta;
+    opts.experimental.set<hven::experimental::SqpRestorationProximity>(kCentreZeta);
     SqpSolver driver(opts);
     const SqpResult sol = driver.solve(hven::detail::problem_ref(model), (model).start_point());
 

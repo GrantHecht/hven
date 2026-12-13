@@ -66,7 +66,37 @@
       "rule decides. The diagnostics counter optimal_row_gray_exits counts that exit either "     \
       "way. Off (the default) is the one-sided reading and the gray certificate: the "           \
       "production walk. Owns no counter.")
-#define HVEN_EXPERIMENTAL_SQP_OPTIONS(X) /* empty at v0.2.0's step 7 */
+#define HVEN_EXPERIMENTAL_SQP_OPTIONS(X)                                                           \
+    X(4, restoration_slack_reset, false, false, r_any(), "0.2.0",                                 \
+      "Judge a restoration trial refused by the phase funnel's ceiling again with its slacks at " \
+      "their closed form. The restoration phase's slack reset (2026-12 restoration speed). "      \
+      "True: a trial of the restoration sub-solve that the phase funnel refuses for its "         \
+      "ceiling (Eq. (8): the wrapper's own rows left violated by the linearization error of the " \
+      "rows the step moved) is judged once more with its slack block set to the closed form "     \
+      "for its x (`RestorationModel::reset_slacks`), where those rows hold and the phase "        \
+      "objective is the parent's l1 violation; it is taken only if that violation falls. The "    \
+      "ceiling is an absolute width, so without the reset a phase restoring a violation of "      \
+      "1e4..1e6 is held to steps whose curved rows move under ~100 units. One more values "       \
+      "evaluation per such trial. False (the default, pending a ruling on the data in "           \
+      "docs/notes/2026-12-restoration-speed.md section 5): the refusal stands.")                  \
+    X(5, restoration_proximity, 0.0, 0.0, r_ge(0.0), "0.2.0",                                     \
+      "Restoration proximity weight zeta on 1/2 zeta ||D (x - x_k)||^2. 0 is off. The "           \
+      "coefficient on the `1/2 zeta ||D (x - x_k)||^2` term in the restoration phase's "          \
+      "feasibility wrapper objective, `D = diag(d_i)`, `d_i = min(1, 1/|x_{k,i}|)`, `x_k` the "   \
+      "requesting iterate. It prices distance from the point that asked for the phase, which "    \
+      "the violation-only objective does not. Default 0 = off. At 0 the term is branched out "    \
+      "of `eval_f`, `eval_grad` and `eval_hess` (not added as zeros), so the objective, the "     \
+      "gradient and the Hessian's sparsity pattern are the violation-only ones. At `zeta > 0` "   \
+      "the phase can no longer certify infeasibility for free: "                                 \
+      "`SqpResult::infeasibility_certified` is set only when the explicitly computed "            \
+      "`||J^T lambda - z_sub||_inf <= common.optimality_tol`, so a phase that moved does not "    \
+      "certify. Uncalibrated: no value is recommended. `set` refuses a negative, NaN or "         \
+      "non-finite value; `validate()` refuses a value > 0 with `hessian_mode == kLbfgsDamped` "   \
+      "(the exact zeta D^2 term has no quasi-Newton split). Not a curvature source "              \
+      "(docs/counters.md): the `zeta D^2` block is the term's own exact second derivative.")     \
+    X(6, row_scaling_power_of_two, false, false, r_any(), "0.2.0",                                \
+      "Round each row factor to the nearest power of two after the clamp. Read when the row "     \
+      "layer runs.")
 #define HVEN_EXPERIMENTAL_IPM_OPTIONS(X) /* empty at v0.2.0 */
 #define HVEN_EXPERIMENTAL_REMOVED_OPTIONS(X) /* empty at v0.2.0 */
 

@@ -3893,7 +3893,7 @@ Index SqpSolverImpl::install_solve_scaling(AssemblyEvalSeam &seam, const Vec &x0
     // kAuto's engagement alone (the caller did not ask for the row layer) takes the
     // one-sided objective rule: problem_scaling.h, `amplify_objective`.
     rule.amplify_objective = opts_.row_scaling;
-    rule.power_of_two_rows = opts_.row_scaling_power_of_two;
+    rule.power_of_two_rows = experimental_.row_scaling_power_of_two;
     seam.install_scaling(detail::compute_problem_scaling(at_x0.grad, at_x0.Je, at_x0.Ji, rule));
     return 1;
 }
@@ -7337,7 +7337,7 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
         }
     }
     // THE WRAPPER, AND THE PROXIMITY TERM'S CENTRE (M7 W2 M2b). The term is
-    // built at `opts_.restoration_proximity` -- 0 at the shipped default, where
+    // built at `sqp.restoration_proximity` -- 0 at the shipped default, where
     // this is the three-argument wrapper that has always shipped -- and it is
     // centred on `st.x`, THE REQUESTING ITERATE, which is not always
     // `*x_start`: the seed guard above may have pointed the wrapper's
@@ -7373,7 +7373,7 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
     // The wrapper reads the model's box under the bridge's threshold (M8 B7): its
     // centre and start clamps see what the engine sees.
     const RestorationModel feasibility(resto_base, *x_start, resto_ev, st.x,
-                                       opts_.advanced.restoration_proximity, regularized,
+                                       experimental_.restoration_proximity, regularized,
                                        bridge.infinite_bound());
     SqpOptions ropts = opts_;
     // THE PHASE READS ITS WRAPPER'S BOX UNDER THIS SOLVE'S BRIDGE THRESHOLD (M8 B7):
@@ -7953,7 +7953,7 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
             ++st.out.counters.evals_full;
             if (ev_switch.all_finite && jacobian_values_finite(ev_switch)) {
                 regularized_restart.emplace(resto_base, x_switch, ev_switch, st.x,
-                                            opts_.advanced.restoration_proximity, true,
+                                            experimental_.restoration_proximity, true,
                                             bridge.infinite_bound());
                 rs = run_phase(*regularized_restart, left, false);
                 fold_phase(rs, *regularized_restart);
@@ -8041,7 +8041,7 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
     // event moves not one counter or evaluation.
     const auto passes_first_order_gate = [&](const PhaseReading &r) {
         return feasibility_subsolve_certifies(
-            opts_.advanced.restoration_proximity, opts_.common.optimality_tol, r.lambda_e,
+            experimental_.restoration_proximity, opts_.common.optimality_tol, r.lambda_e,
             detail::engine_rows(rs).lambda_i, phase_wrapper->original_x(rs.z), [&r, &seam] {
                 NlpEval certificate_ev = r.ev;
                 seam.to_caller_scale(certificate_ev);
@@ -8220,7 +8220,7 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
         ++escapes_this_entry;
         escape_restart.reset();
         escape_restart.emplace(resto_base, so.x_escape, ev_escape, st.x,
-                               opts_.advanced.restoration_proximity,
+                               experimental_.restoration_proximity,
                                phase_wrapper->regularized_curvature(), bridge.infinite_bound());
         phase_wrapper = &*escape_restart;
         rs = run_phase(*escape_restart, left, false);
@@ -8522,7 +8522,7 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
         // refusal withholds is the CLAIM, which is what the flag
         // is for.
         //
-        // AT `restoration_proximity == 0` NOTHING IS RECOMPUTED, BY
+        // AT `sqp.restoration_proximity == 0` NOTHING IS RECOMPUTED, BY
         // CONSTRUCTION (fix round 2). The gate below returns true
         // without reading a bundle at all, so the shipped default
         // takes the pre-M2b path exactly -- not "the same answer
@@ -8575,7 +8575,7 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
         st.out.infeasibility_certified =
             !second_order_refuted &&
             feasibility_subsolve_certifies(
-                opts_.advanced.restoration_proximity, opts_.common.optimality_tol, rs_lambda_e,
+                experimental_.restoration_proximity, opts_.common.optimality_tol, rs_lambda_e,
                 detail::engine_rows(rs).lambda_i, st.resto.kkt.z, [&ev_r, &seam] {
                     NlpEval certificate_ev = ev_r;
                     seam.to_caller_scale(certificate_ev);
@@ -11498,7 +11498,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         }
     }
 
-    // THE SLACK RESET (SqpAdvancedOptions::restoration_slack_reset; 2026-12 restoration speed),
+    // THE SLACK RESET (sqp.restoration_slack_reset; 2026-12 restoration speed),
     // on the restoration phase's sub-driver only: a trial the phase funnel refused for its
     // CEILING (Eq. (8)) -- the wrapper's own rows left violated by the linearization error of
     // the rows the step moved -- is judged once more with its slacks set to their closed form
@@ -11515,7 +11515,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
     // this way is committed as the ordinary trial (no SOC point is involved).
     if (verdict == StepVerdict::kReject && reject_cause == detail::RejectCause::kFunnelCeiling &&
         !mj.soc_applied && is_restoration_sub_driver_ && restoration_wrapper_ != nullptr &&
-        opts_.advanced.restoration_slack_reset && mj.ev_trial.all_finite) {
+        experimental_.restoration_slack_reset && mj.ev_trial.all_finite) {
         Vec x_reset = mj.x_trial;
         NlpEval ev_reset = mj.ev_trial;
         reset_restoration_trial(seam, x_reset, ev_reset, st.out.evaluation_errors);
@@ -13146,7 +13146,7 @@ SqpResult SqpSolverImpl::take_interrupted_result() {
     return std::move(interrupted_result_);
 }
 
-// THE SLACK RESET (SqpAdvancedOptions::restoration_slack_reset; 2026-12 restoration speed).
+// THE SLACK RESET (sqp.restoration_slack_reset; 2026-12 restoration speed).
 // The phase's QP moves the slacks along their linearization, so at a trial where a curved row
 // has moved away from its linearization the wrapper's own rows are violated by that error and
 // its objective is the QP's slack sum rather than the parent's violation. Resetting the slacks
@@ -13158,7 +13158,7 @@ SqpResult SqpSolverImpl::take_interrupted_result() {
 void SqpSolverImpl::reset_restoration_trial(AssemblyEvalSeam &seam, Vec &x, NlpEval &ev,
                                             EvaluationErrors &log) const {
     if (!is_restoration_sub_driver_ || restoration_wrapper_ == nullptr ||
-        !opts_.advanced.restoration_slack_reset || !ev.all_finite) {
+        !experimental_.restoration_slack_reset || !ev.all_finite) {
         return;
     }
     restoration_wrapper_->reset_slacks(x, ev.ce, ev.ci);

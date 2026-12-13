@@ -293,7 +293,7 @@ struct SolveResult {
     ///
     /// The certificate requires the restoration point's inf-norm violation to
     /// exceed `2 * feasibility_tol`; a point at or below that takes the no-claim exit
-    /// (kNumericalError). At `SqpOptions::restoration_proximity > 0` the driver
+    /// (kNumericalError). At `sqp.restoration_proximity > 0` the driver
     /// also recomputes the certificate residual explicitly at the restored point
     /// and requires it to be <= common.optimality_tol.
     ///

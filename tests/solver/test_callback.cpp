@@ -59,6 +59,7 @@
 #include <hven/detail/solver/declared_diagnostics.h>
 #include <hven/detail/solver/result_access.h>
 #include <hven/detail/sqp/sqp_solver_impl.h>
+#include <hven/experimental/options.h>
 #include <hven/ipm/ipm_solver.h>
 #include <hven/ipm/ipm_solver_types.h>
 #include <hven/model/nlp.h>
@@ -1460,7 +1461,7 @@ TEST(Callback, SqpStopOnAMidPhaseRowWhosePointIsAlreadyFeasibleNeverResumes) {
     SqpOptions opts = quiet_sqp();
     opts.trust_region_initial = 8.0;
     opts.common.max_iterations = 60;
-    opts.advanced.restoration_proximity = 1.0;
+    opts.experimental.set<hven::experimental::SqpRestorationProximity>(1.0);
     Vec x0 = model.start_point();
     x0(0) = 0.01;
 

@@ -67,7 +67,9 @@ using hven::SqpOptions;
 // SqpAdvancedOptions at ainf-fix (776 / 448, `max_restoration_escapes` added); IpmOptions,
 // IpmLinearOptions, SqpOptions and SqpLinearOptions at the M8 API round step 5c (456 / 40 / 768 /
 // 4, the reserved `linear.max_dense_dimension` removed); IpmOptions and SqpOptions at the M8 API
-// round step 7 (480 / 792, the `experimental` container added: one std::vector each). All other
+// round step 7 (480 / 792, the `experimental` container added: one std::vector each); SqpOptions
+// and SqpAdvancedOptions at step 9d (768 / 432, `row_scaling_power_of_two`,
+// `restoration_proximity` and `restoration_slack_reset` became experimental keys). All other
 // values re-observed at M8 AP-2 B3, which re-laid every options struct (the history of earlier
 // values is in docs/notes and in git).
 // ---------------------------------------------------------------------------
@@ -82,12 +84,12 @@ static_assert(sizeof(hven::IpmTerminationOptions) == 88,
               "IpmTerminationOptions' layout moved on Linux x86-64.");
 static_assert(sizeof(hven::IpmAdvancedOptions) == 144,
               "IpmAdvancedOptions' layout moved on Linux x86-64.");
-static_assert(sizeof(SqpOptions) == 784, "SqpOptions' layout moved on Linux x86-64.");
+static_assert(sizeof(SqpOptions) == 768, "SqpOptions' layout moved on Linux x86-64.");
 static_assert(sizeof(hven::SqpTerminationOptions) == 32,
               "SqpTerminationOptions' layout moved on Linux x86-64.");
 static_assert(sizeof(hven::SqpLinearOptions) == 4,
               "SqpLinearOptions' layout moved on Linux x86-64.");
-static_assert(sizeof(hven::SqpAdvancedOptions) == 448,
+static_assert(sizeof(hven::SqpAdvancedOptions) == 432,
               "SqpAdvancedOptions' layout moved on Linux x86-64.");
 static_assert(sizeof(IpqpOptions) == 184, "IpqpOptions' layout moved on Linux x86-64.");
 static_assert(sizeof(QpOptions) == 88, "QpOptions' layout moved on Linux x86-64.");
@@ -168,9 +170,8 @@ TEST(OptionsDump, SqpDumpsTheCommonDefaults) {
 TEST(OptionsDump, SqpDumpsTheTu0LeversAtTheirOldConstants) {
     const std::string text = dump_to_string(SqpOptions{});
     for (const char *line :
-         {"row_scaling_power_of_two = false", "advanced.trust_region_growth = kRatio",
-          "advanced.ssn_farkas_residual_tol = 1e-06", "advanced.ssn_uncertain_tol = 0.1",
-          "advanced.ssn_levenberg_marquardt_scale = 1",
+         {"advanced.trust_region_growth = kRatio", "advanced.ssn_farkas_residual_tol = 1e-06",
+          "advanced.ssn_uncertain_tol = 0.1", "advanced.ssn_levenberg_marquardt_scale = 1",
           "advanced.ssn_levenberg_marquardt_exponent = 2",
           "advanced.restoration_elastic_seed = true",
           "advanced.elastic_rho_initial_headroom_rungs = 1",

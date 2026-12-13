@@ -9,6 +9,7 @@
 // hven_solver_seam_tests against the HVEN_TESTING probe rows
 // (seam/test_experimental_registry_seams.cpp).
 
+#include <limits>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -116,9 +117,71 @@ TEST(ExperimentalOptions, TheExperimentalInfoRowsAreTheRegistrysAndNoTombstoneEx
     EXPECT_TRUE(ipm_exp.empty());
     EXPECT_EQ(sqp_exp, (std::vector<std::string>{"experimental.qp.stationarity_witness_reading",
                                                  "experimental.qp.converged_refinement",
-                                                 "experimental.qp.strict_row_certificate"}));
+                                                 "experimental.qp.strict_row_certificate",
+                                                 "experimental.sqp.restoration_slack_reset",
+                                                 "experimental.sqp.restoration_proximity",
+                                                 "experimental.sqp.row_scaling_power_of_two"}));
     EXPECT_TRUE(hven::removed_experimental_options().empty());
     EXPECT_TRUE(hven::removed_experimental_counters().empty());
+}
+
+// Step 9d: the three SQP-layer keys (the former SqpAdvancedOptions::restoration_slack_reset,
+// ::restoration_proximity and SqpOptions::row_scaling_power_of_two) default to the fields' old
+// values, refuse an out-of-range value at `set` (typed and by name), are SQP-scoped, and the
+// proximity keeps its cross-field rule against kLbfgsDamped in validate().
+TEST(ExperimentalOptions, TheSqpKeysDefaultOffRefuseOutOfRangeAndAreSqpScoped) {
+    using hven::experimental::SqpRestorationProximity;
+    using hven::experimental::SqpRestorationSlackReset;
+    using hven::experimental::SqpRowScalingPowerOfTwo;
+    hven::SqpOptions o;
+    EXPECT_FALSE(o.experimental.get<SqpRestorationSlackReset>());
+    EXPECT_EQ(o.experimental.get<SqpRestorationProximity>(), 0.0);
+    EXPECT_FALSE(o.experimental.get<SqpRowScalingPowerOfTwo>());
+    for (const double bad : {-1.0, std::numeric_limits<double>::quiet_NaN(),
+                             std::numeric_limits<double>::infinity()}) {
+        try {
+            o.experimental.set<SqpRestorationProximity>(bad);
+            ADD_FAILURE() << "set accepted " << bad;
+        } catch (const std::invalid_argument &e) {
+            const std::string what = e.what();
+            EXPECT_NE(what.find("experimental option 'sqp.restoration_proximity'"),
+                      std::string::npos)
+                << what;
+            EXPECT_NE(what.find("must be finite, >= 0"), std::string::npos) << what;
+        }
+    }
+    EXPECT_THROW(o.experimental.set("sqp.restoration_proximity", "-0.5"), std::invalid_argument);
+    EXPECT_FALSE(o.experimental.is_set<SqpRestorationProximity>()) << "nothing ill-formed stored";
+    o.experimental.set<SqpRestorationProximity>(0.25).set<SqpRestorationSlackReset>(true).set(
+        "sqp.row_scaling_power_of_two", "true");
+    EXPECT_NO_THROW(hven::validate(o));
+    // The cross-field rule: a positive weight under the quasi-Newton curvature source refuses.
+    o.hessian_mode = hven::SqpHessianMode::kLbfgsDamped;
+    try {
+        hven::validate(o);
+        ADD_FAILURE() << "kLbfgsDamped with sqp.restoration_proximity > 0 was accepted";
+    } catch (const std::invalid_argument &e) {
+        EXPECT_NE(std::string(e.what()).find("'sqp.restoration_proximity' (0.25) > 0"),
+                  std::string::npos)
+            << e.what();
+    }
+    o.experimental.set<SqpRestorationProximity>(0.0);
+    EXPECT_NO_THROW(hven::validate(o)) << "0 is the term's OFF state";
+    // SQP-scoped: each key refuses in an IpmOptions at validate().
+    for (const char *name : {"sqp.restoration_slack_reset", "sqp.restoration_proximity",
+                             "sqp.row_scaling_power_of_two"}) {
+        hven::IpmOptions ipm;
+        ipm.experimental.set(
+            name,
+            std::string_view(std::string(name) == "sqp.restoration_proximity" ? "0.5" : "true"));
+        try {
+            hven::validate(ipm);
+            ADD_FAILURE() << name << " was accepted by IpmOptions";
+        } catch (const std::invalid_argument &e) {
+            EXPECT_NE(std::string(e.what()).find("applies to SqpSolver only"), std::string::npos)
+                << e.what();
+        }
+    }
 }
 
 TEST(ExperimentalOptions, DefaultOptionsValidateWithAnEmptyContainer) {

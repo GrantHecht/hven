@@ -25,7 +25,7 @@ was consulted.
 | Curvature on nonlinear variables only | `advanced.lbfgs_nonlinear_only = true` (needs a declared Hessian pattern to know which variables are nonlinear; with none it falls back to all variables) | `sqp_options.h` |
 | QP engine | `qp_mode = QpMode::kWalk` (the default) | `sqp_options.h` |
 | Globalization | funnel + trust region, built in; `make_strategy` replaces it (internal interface) | `sqp_options.h` |
-| Infeasibility | restoration phase plus an elastic ladder; `max_restoration_entries`, `advanced.restoration_proximity` | `sqp_options.h` |
+| Infeasibility | restoration phase plus an elastic ladder; `max_restoration_entries`, the experimental key `sqp.restoration_proximity` | `sqp_options.h` |
 | Scaling | `column_scaling` (default `kAuto`), `row_scaling` (default false), `column_scaling_factor_max`, `caller_step_limit` | `sqp_options.h` |
 | Infinite bound | `common.infinite_bound` (default 1e20) | `hven/solver/common_options.h` |
 | Derivative checking | none (see section 4) | |
@@ -43,7 +43,7 @@ L-BFGS approximation of the Lagrangian Hessian and never calls `eval_hessian`
 (`SqpCounters::eval_hess_calls == 0`). This is the analogue of SNOPT's limited
 memory quasi-Newton Hessian (the "Hessian updates" parameter). It is
 positive definite by construction, so the subproblems are convex QPs. Note that
-`validate()` refuses `kLbfgsDamped` together with `advanced.restoration_proximity > 0`.
+`validate()` refuses `kLbfgsDamped` together with `sqp.restoration_proximity > 0`.
 
 Globalization, and how it differs. hven's SQP uses a trust region (an
 l-infinity radius, `trust_region_initial/max/min`) with a funnel acceptance test

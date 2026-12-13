@@ -1,3 +1,6 @@
 experimental.qp.stationarity_witness_reading = true
 experimental.qp.converged_refinement = true
 experimental.qp.strict_row_certificate = true
+experimental.sqp.restoration_slack_reset = true
+experimental.sqp.restoration_proximity = 0.5
+experimental.sqp.row_scaling_power_of_two = true

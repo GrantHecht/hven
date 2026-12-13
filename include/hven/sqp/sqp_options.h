@@ -363,30 +363,6 @@ struct SqpAdvancedOptions {
     /// @see docs/counters.md (the failed-subproblem step group)
     bool qp_failure_step = true;
 
-    /// Restoration proximity weight zeta on 1/2 zeta ||D (x - x_k)||^2. 0 is off. Experimental.
-    /// Refused with kLbfgsDamped when > 0.
-    ///
-    /// The restoration proximity weight `zeta`: the coefficient on the
-    /// `1/2 zeta ||D (x - x_k)||^2` term in the restoration phase's feasibility
-    /// wrapper objective, `D = diag(d_i)`, `d_i = min(1, 1/|x_{k,i}|)`, `x_k` the
-    /// requesting iterate. It prices distance from the point that asked for the
-    /// phase, which the violation-only objective does not.
-    ///
-    /// Default 0 = off. At 0 the term is branched out of `eval_f`, `eval_grad`
-    /// and `eval_hess` (not added as zeros), so the objective, the gradient and
-    /// the Hessian's sparsity pattern are the violation-only ones.
-    ///
-    /// At `zeta > 0` the phase can no longer certify infeasibility for free:
-    /// `SqpResult::infeasibility_certified` is set only when the explicitly
-    /// computed `||J^T lambda - z_sub||_inf <= common.optimality_tol`, so a phase
-    /// that moved does not certify. EXPERIMENTAL and uncalibrated: no value is
-    /// recommended.
-    ///
-    /// `validate()` refuses a negative, NaN or non-finite value. Not a curvature
-    /// source (docs/counters.md): the `zeta D^2` block is the term's own exact
-    /// second derivative.
-    double restoration_proximity = 0.0;
-
     /// Split the equality rows into an independent set and a dependent set; every QP carries only
     /// the independent set.
     ///
@@ -417,21 +393,6 @@ struct SqpAdvancedOptions {
     /// rung's while the counters also fold the failing rung's cost; the fallback counter
     /// reconciles them.
     bool elastic_last_optimal_rung = false;
-
-    /// Judge a restoration trial refused by the phase funnel's ceiling again with its slacks at
-    /// their closed form.
-    ///
-    /// The restoration phase's slack reset (2026-12 restoration speed). True: a trial of the
-    /// restoration sub-solve that the phase funnel refuses for its ceiling (Eq. (8): the wrapper's
-    /// own rows left violated by the linearization error of the rows the step moved) is judged once
-    /// more with its slack block set to the closed form for its x
-    /// (`RestorationModel::reset_slacks`), where those rows hold and the phase objective is the
-    /// parent's l1 violation; it is taken only if that violation falls. The ceiling is an absolute
-    /// width, so without the reset a phase restoring a violation of 1e4..1e6 is held to steps whose
-    /// curved rows move under ~100 units. One more values evaluation per such trial. False (the
-    /// default, pending a ruling on the data in docs/notes/2026-12-restoration-speed.md section 5):
-    /// the refusal stands.
-    bool restoration_slack_reset = false;
 
     /// Request restoration when an elastic step that is the linearized-violation minimizer (the
     /// ladder's penalty exhausted) at an infeasible iterate cannot pass the funnel's sufficient
@@ -518,7 +479,7 @@ struct SqpAdvancedOptions {
     /// kRegularized uses B = mu D^2 on the x-block, mu(x) = min(1, h(x)) (a
     /// Levenberg-Marquardt parameter proportional to the residual norm; Yamashita
     /// & Fukushima 2001; Fan & Yuan 2005), with D the proximity term's scaling
-    /// when `restoration_proximity > 0`, else diag(min(1, 1/|x_i|)) at the
+    /// when `sqp.restoration_proximity > 0`, else diag(min(1, 1/|x_i|)) at the
     /// wrapper's construction point. Every restoration QP is then convex. Only the
     /// model changes: the wrapper's objective, constraints, gradients and the
     /// infeasibility certificate are the same, and the sub-solve runs the
@@ -790,12 +751,6 @@ struct SqpOptions {
     /// is unbounded.
     double scaling_factor_max = 1e12;
 
-    /// Round each row factor to the nearest power of two.
-    ///
-    /// Round each row factor to the nearest power of two after the clamp. Read when the row
-    /// layer runs.
-    bool row_scaling_power_of_two = false;
-
     /// The column (variable) layer of problem scaling. When it fires the
     /// engine solves the problem in the variables x~ = x / d, d the power-of-two column
     /// half of a Ruiz equilibration of [Je; Ji] at the start point
@@ -900,7 +855,7 @@ struct SqpOptions {
     /// (`SqpCounters::diagnostics.eval_hess_calls == 0`), `predicted_decrease` reads B, and every
     /// second-order reading an engine takes certifies the model B, not the NLP.
     /// `validate()` refuses kLbfgsDamped with
-    /// `restoration_proximity > 0` (the exact zeta D^2 + QN split is not shipped).
+    /// `sqp.restoration_proximity > 0` (the exact zeta D^2 + QN split is not shipped).
     SqpHessianMode hessian_mode = SqpHessianMode::kExact;
 
     /// The L-BFGS window length m under kLbfgsDamped.
@@ -947,10 +902,10 @@ struct SqpOptions {
 ///         NaN `trust_region_initial`, a `trust_region_max` below `trust_region_initial` (a +inf
 ///         `trust_region_initial` is exempt), a `trust_region_min` that is non-positive or above
 ///         either end of the range it floors, an ill-formed scaling or IPQP field (validated at
-///         every `qp_mode`), a negative, NaN or infinite `restoration_proximity`, a
+///         every `qp_mode`), a negative, NaN or infinite `sqp.restoration_proximity`, a
 ///         `restoration_resume_reduction` outside [0, 1) or NaN, a `lbfgs_memory`
 ///         below 1, a negative `max_lbfgs_full_memory_dimension`, `kLbfgsDamped` with
-///         `restoration_proximity > 0`, a `max_restoration_entries` below 0, a
+///         `sqp.restoration_proximity > 0`, a `max_restoration_entries` below 0, a
 ///         `max_consecutive_qp_failures` below 1, a reserved dense-arm value, a `qp` regularization
 ///         or tolerance that is NaN, infinite or out of its range, a
 ///         `qp.max_schur_border_dimension` below 0, a `qp.trust_region_radius` that is negative or

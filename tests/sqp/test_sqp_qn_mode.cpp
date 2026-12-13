@@ -34,6 +34,7 @@
 #include <hven/detail/sqp/quasi_newton/qn_lift_bridge.h>
 #include <hven/detail/sqp/sqp_solver_impl.h>
 #include <hven/detail/warmstart/sqp_warm_access.h>
+#include <hven/experimental/options.h>
 #include <hven/sqp/sqp_solver_types.h>
 
 #include "model/support/hs_problems.h"
@@ -230,7 +231,8 @@ TEST(SqpQnOptions, ValidationRefusesTheIllFormedSettings) {
     o.advanced.max_lbfgs_full_memory_dimension = 0; // never
     EXPECT_NO_THROW(validate(o));
     o = qn_options();
-    o.advanced.restoration_proximity = 1e-3; // the exact zeta D^2 split is not shipped under QN
+    o.experimental.set<hven::experimental::SqpRestorationProximity>(
+        1e-3); // the exact zeta D^2 split is not shipped under QN
     EXPECT_THROW(validate(o), std::invalid_argument);
     o.hessian_mode = SqpHessianMode::kExact; // ... and is fine under the exact mode
     EXPECT_NO_THROW(validate(o));

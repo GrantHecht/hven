@@ -288,29 +288,6 @@
       "full-step mode. False routes every failure without taking its step.\n"                      \
       "Default true.\n"                                                                            \
       "@see docs/counters.md (the failed-subproblem step group)")                                  \
-    X(restoration_proximity, r_ge(0.0),                                                            \
-      "Restoration proximity weight zeta on 1/2 zeta ||D (x - x_k)||^2. 0 is off. "                \
-      "Experimental. Refused with kLbfgsDamped when > 0.\n"                                        \
-      "\n"                                                                                         \
-      "The restoration proximity weight `zeta`: the coefficient on the\n"                          \
-      "`1/2 zeta ||D (x - x_k)||^2` term in the restoration phase's feasibility\n"                 \
-      "wrapper objective, `D = diag(d_i)`, `d_i = min(1, 1/|x_{k,i}|)`, `x_k` the\n"               \
-      "requesting iterate. It prices distance from the point that asked for the\n"                 \
-      "phase, which the violation-only objective does not.\n"                                      \
-      "\n"                                                                                         \
-      "Default 0 = off. At 0 the term is branched out of `eval_f`, `eval_grad`\n"                  \
-      "and `eval_hess` (not added as zeros), so the objective, the gradient and\n"                 \
-      "the Hessian's sparsity pattern are the violation-only ones.\n"                              \
-      "\n"                                                                                         \
-      "At `zeta > 0` the phase can no longer certify infeasibility for free:\n"                    \
-      "`SqpResult::infeasibility_certified` is set only when the explicitly\n"                     \
-      "computed `||J^T lambda - z_sub||_inf <= common.optimality_tol`, so a phase\n"               \
-      "that moved does not certify. EXPERIMENTAL and uncalibrated: no value is\n"                  \
-      "recommended.\n"                                                                             \
-      "\n"                                                                                         \
-      "`validate()` refuses a negative, NaN or non-finite value. Not a curvature\n"                \
-      "source (docs/counters.md): the `zeta D^2` block is the term's own exact\n"                  \
-      "second derivative.")                                                                        \
     X(equality_basis, r_any(),                                                                     \
       "Split the equality rows into an independent set and a dependent set; every QP carries "     \
       "only the independent set.\n"                                                                \
@@ -339,27 +316,6 @@
       "Under the fallback the report's qp_minor_iters / qp_factorizations are the solved\n"        \
       "rung's while the counters also fold the failing rung's cost; the fallback counter\n"        \
       "reconciles them.")                                                                          \
-    X(restoration_slack_reset, r_any(),                                                            \
-      "Judge a restoration trial refused by the phase funnel's ceiling again with its slacks "     \
-      "at their closed form.\n"                                                                    \
-      "\n"                                                                                         \
-      "The restoration phase's slack reset (2026-12 restoration speed). True: a trial of the\n"    \
-      "restoration sub-solve that the phase funnel refuses for its ceiling (Eq. (8): the "         \
-      "wrapper's\n"                                                                                \
-      "own rows left violated by the linearization error of the rows the step moved) is judged "   \
-      "once\n"                                                                                     \
-      "more with its slack block set to the closed form for its x\n"                               \
-      "(`RestorationModel::reset_slacks`), where those rows hold and the phase objective is "      \
-      "the\n"                                                                                      \
-      "parent's l1 violation; it is taken only if that violation falls. The ceiling is an "        \
-      "absolute\n"                                                                                 \
-      "width, so without the reset a phase restoring a violation of 1e4..1e6 is held to steps "    \
-      "whose\n"                                                                                    \
-      "curved rows move under ~100 units. One more values evaluation per such trial. False "       \
-      "(the\n"                                                                                     \
-      "default, pending a ruling on the data in docs/notes/2026-12-restoration-speed.md "          \
-      "section 5):\n"                                                                              \
-      "the refusal stands.")                                                                       \
     X(elastic_funnel_restoration, r_any(),                                                         \
       "Request restoration when an elastic step that is the linearized-violation minimizer "       \
       "(the ladder's penalty exhausted) at an infeasible iterate cannot pass the funnel's "        \
@@ -449,7 +405,7 @@
       "kRegularized uses B = mu D^2 on the x-block, mu(x) = min(1, h(x)) (a\n"                     \
       "Levenberg-Marquardt parameter proportional to the residual norm; Yamashita\n"               \
       "& Fukushima 2001; Fan & Yuan 2005), with D the proximity term's scaling\n"                  \
-      "when `restoration_proximity > 0`, else diag(min(1, 1/|x_i|)) at the\n"                      \
+      "when `sqp.restoration_proximity > 0`, else diag(min(1, 1/|x_i|)) at the\n"                      \
       "wrapper's construction point. Every restoration QP is then convex. Only the\n"              \
       "model changes: the wrapper's objective, constraints, gradients and the\n"                   \
       "infeasibility certificate are the same, and the sub-solve runs the\n"                       \
@@ -630,11 +586,6 @@
       "(problem_scaling.h): a start point that is genuinely near-stationary has\n"                 \
       "its objective gradient AMPLIFIED, and without a ceiling that amplification\n"               \
       "is unbounded.")                                                                             \
-    X(row_scaling_power_of_two, r_any(),                                                           \
-      "Round each row factor to the nearest power of two.\n"                                       \
-      "\n"                                                                                         \
-      "Round each row factor to the nearest power of two after the clamp. Read when the row\n"     \
-      "layer runs.")                                                                               \
     X(column_scaling, r_any(),                                                                     \
       "The column (variable) layer of problem scaling. When it fires the\n"                        \
       "engine solves the problem in the variables x~ = x / d, d the power-of-two column\n"         \
@@ -753,7 +704,7 @@
       "(`SqpCounters::diagnostics.eval_hess_calls == 0`), `predicted_decrease` reads B, and every\n"           \
       "second-order reading an engine takes certifies the model B, not the NLP.\n"                 \
       "`validate()` refuses kLbfgsDamped with\n"                                                   \
-      "`restoration_proximity > 0` (the exact zeta D^2 + QN split is not shipped).")               \
+      "`sqp.restoration_proximity > 0` (the exact zeta D^2 + QN split is not shipped).")               \
     X(lbfgs_memory, r_ge(1.0),                                                                     \
       "The L-BFGS window length m under kLbfgsDamped.\n"                                           \
       "\n"                                                                                         \

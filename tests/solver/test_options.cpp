@@ -49,6 +49,7 @@
 #include <hven/detail/qp/walk/walk_engine.h>
 #include <hven/detail/sqp/globalization/funnel.h>
 #include <hven/detail/sqp/sqp_solver_impl.h>
+#include <hven/experimental/options.h>
 #include <hven/ipm/ipm_solver.h>
 #include <hven/ipm/ipm_solver_types.h>
 #include <hven/qp/qp_types.h>
@@ -1002,7 +1003,7 @@ TEST(Options, SqpValidateRefusesTheTuningLeversOutOfRange) {
 
     // The two bools have no refusable value.
     expect_sqp_accepted("bools", [](SqpOptions &o) {
-        o.row_scaling_power_of_two = true;
+        o.experimental.set<hven::experimental::SqpRowScalingPowerOfTwo>(true);
         o.advanced.restoration_elastic_seed = false;
     });
 }
@@ -1017,7 +1018,7 @@ TEST(Options, SqpTheTuningLeversDefaultToTheirOldConstants) {
     EXPECT_TRUE(o.advanced.restoration_elastic_seed);
     EXPECT_EQ(o.advanced.elastic_rho_initial_headroom_rungs, 1);
     EXPECT_EQ(o.advanced.adaptive_dual_regularization_max, kAdaptiveMuMax);
-    EXPECT_FALSE(o.row_scaling_power_of_two);
+    EXPECT_FALSE(o.experimental.get<hven::experimental::SqpRowScalingPowerOfTwo>());
     // The SsnOptions defaults the SQP engine forwards onto agree with the same constants.
     const SsnOptions s;
     EXPECT_EQ(s.farkas_residual_tol, o.advanced.ssn_farkas_residual_tol);

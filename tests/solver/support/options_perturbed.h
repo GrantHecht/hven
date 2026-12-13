@@ -126,7 +126,6 @@ inline SqpOptions sqp_all_perturbed() {
     o.row_scaling = true;
     o.scaling_max_gradient = 50.0;
     o.scaling_factor_max = 1e6;
-    o.row_scaling_power_of_two = true;
     o.column_scaling = SqpColumnScaling::kAlways;
     o.column_scaling_threshold = 1e6;
     o.column_scaling_factor_max = 512.0;
@@ -178,11 +177,9 @@ inline SqpOptions sqp_all_perturbed() {
     a.max_consecutive_qp_failures = 4;
     a.qp_iteration_limit_retry = true;
     a.qp_failure_step = false;
-    a.restoration_proximity = 0.5;
     a.equality_basis = false;
     a.elastic_witness_start = true;
     a.elastic_last_optimal_rung = true;
-    a.restoration_slack_reset = true;
     a.elastic_funnel_restoration = false;
     a.restoration_resume_reduction = 0.5;
     a.restoration_stall_factorizations = 4321;
@@ -213,6 +210,9 @@ inline SqpOptions sqp_experimental_perturbed() {
     o.experimental.set("qp.converged_refinement", "true");
     o.experimental.set("qp.stationarity_witness_reading", "true");
     o.experimental.set("qp.strict_row_certificate", "true");
+    o.experimental.set("sqp.restoration_slack_reset", "true");
+    o.experimental.set("sqp.restoration_proximity", "0.5");
+    o.experimental.set("sqp.row_scaling_power_of_two", "true");
     return o;
 }
 

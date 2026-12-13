@@ -1431,7 +1431,7 @@ wherever the walk stopped, the injected one is the solved optimum, so a fixture
 reading the iterate after a forced failure reads a better point than the engine
 would hand back. Fixtures: `tests/sqp/seam/test_sqp_ladder_seams.cpp`
 (`SqpLadderSeam.*`), compiled into `hven_sqp_seam_tests` beside the fifth seam's (the two sources of that executable since RS-6a).
-Three more members serve the restoration slack reset (`restoration_slack_reset`, 2026-12),
+Three more members serve the restoration slack reset (the experimental key `sqp.restoration_slack_reset`, 2026-12),
 all read in the restoration sub-driver's reset block in `src/sqp/sqp_solver.cpp`:
 `refuse_slack_reset` refuses every reset trial the phase funnel judged acceptable, as the
 parent-violation test does for a trial that does not lower the parent's violation;

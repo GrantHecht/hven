@@ -2619,7 +2619,7 @@ class SqpSolverImpl {
     // for the length of one sub-solve: the best tracker reads the parent's violation off it
     // (`restoration_best_improves`). Null on every other driver, which keeps the shared order.
     const RestorationModel *restoration_wrapper_ = nullptr;
-    // THE SLACK RESET (SqpAdvancedOptions::restoration_slack_reset): on the phase's sub-driver,
+    // THE SLACK RESET (sqp.restoration_slack_reset): on the phase's sub-driver,
     // a measured trial point's slack block is set to its closed form and the point measured
     // again (`RestorationModel::reset_slacks`); everywhere else, and at a trial whose values are
     // not finite, @p ev is returned unchanged. @p x and @p ev are the trial and its values.

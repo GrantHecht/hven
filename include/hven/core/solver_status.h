@@ -63,7 +63,7 @@ enum class QpStatus {
 ///   check could not decide, or ran under differenced second derivatives on a cone of
 ///   dimension > 0 and found nothing; a first-order certificate, as other solvers report).
 /// - Not certified: the sub-solve converged with h above feasibility_tol but the
-///   certificate gate refused it (restoration_proximity > 0, stop reason kNone), the QP
+///   certificate gate refused it (sqp.restoration_proximity > 0, stop reason kNone), the QP
 ///   subproblem was infeasible (kSubproblemFailure), or the second-order check found a
 ///   lower-violation point (exact second derivatives: a proved local decrease of h;
 ///   differenced: a strictly lower point within the local radius at three shrinking scales)
@@ -151,10 +151,9 @@ enum class RestorationSubStatus : std::underlying_type_t<SolveStatus> {
 ///
 /// kNone means the status names the cause on its own: kOptimal, kAcceptable,
 /// kIterationLimit, kWorkLimit, kTimeLimit and a certified kInfeasible (and, on the SQP,
-/// the uncertified kInfeasible of a refused certificate gate at restoration_proximity > 0). Every
-/// other value names which of the engine's exits produced the status beside it.
-/// As with SolveStatus, each engine reaches a subset; the engines column below
-/// says which.
+/// the uncertified kInfeasible of a refused certificate gate at sqp.restoration_proximity > 0).
+/// Every other value names which of the engine's exits produced the status beside it. As with
+/// SolveStatus, each engine reaches a subset; the engines column below says which.
 enum class StopReason {
     /// The status names the cause. Both engines.
     kNone = 0,

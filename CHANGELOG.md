@@ -158,6 +158,22 @@
   verbatim to `docs/notes/2026-12-counters-history.md`. Values, the trace and the dump are
   unchanged; the text is rewritten to standalone form in a later step.
 
+- **Three SQP levers move behind the experimental interface** (API; the default path is
+  unchanged). `SqpAdvancedOptions::restoration_slack_reset`,
+  `SqpAdvancedOptions::restoration_proximity` and `SqpOptions::row_scaling_power_of_two` are now
+  the experimental keys `sqp.restoration_slack_reset` (bool, default false),
+  `sqp.restoration_proximity` (double, default 0, finite and >= 0) and
+  `sqp.row_scaling_power_of_two` (bool, default false): the fields' defaults, so no default
+  changes. Set them through `SqpOptions::experimental`
+  (`o.experimental.set("sqp.restoration_proximity", "0.25")` or the typed tags in
+  `<hven/experimental/options.h>`). A negative, NaN or infinite proximity weight is now refused at
+  `set` with the registry's message (`experimental option 'sqp.restoration_proximity' (-1) must be
+  finite, >= 0`) instead of at `validate()`; `validate()` still refuses a positive weight with
+  `hessian_mode == kLbfgsDamped`, now naming the key. The options dump loses
+  `row_scaling_power_of_two`, `advanced.restoration_proximity` and
+  `advanced.restoration_slack_reset` and prints `experimental.sqp.<name> = <value>` when set.
+  `sizeof(SqpOptions)` 784 -> 768 and `sizeof(SqpAdvancedOptions)` 448 -> 432 on Linux x86-64.
+
 - **The five QPD degeneracy arms are removed** (OPT-IN REMOVAL; the default path is unchanged).
   `QpOptions::degeneracy_repair_key`, `degeneracy_drop_band`, `degeneracy_ratio_band`,
   `degeneracy_exchange_band` and `degeneracy_perturbation` (options dump `qp.degeneracy_*`) are gone

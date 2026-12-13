@@ -272,7 +272,7 @@ TEST(ExperimentalRegistrySeam, AnAdditionMovesNoStableDumpOrSize) {
 #if defined(__linux__) && defined(__x86_64__)
     // The production literals of tests/solver/test_options_dump.cpp.
     static_assert(sizeof(hven::IpmOptions) == 480);
-    static_assert(sizeof(hven::SqpOptions) == 784);
+    static_assert(sizeof(hven::SqpOptions) == 768);
     static_assert(sizeof(hven::QpOptions) == 88);
     static_assert(sizeof(hven::ExperimentalOptions) == 24);
 #endif

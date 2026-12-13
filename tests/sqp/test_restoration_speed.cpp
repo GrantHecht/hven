@@ -2,7 +2,7 @@
 // (see LICENSE).
 
 // The 2026-12 restoration-speed changes (docs/notes/2026-12-restoration-speed.md):
-//   - the phase's slack reset (SqpAdvancedOptions::restoration_slack_reset,
+//   - the phase's slack reset (experimental key `sqp.restoration_slack_reset`,
 //     RestorationModel::reset_slacks);
 //   - the elastic step's funnel restoration (SqpAdvancedOptions::elastic_funnel_restoration).
 
@@ -20,6 +20,7 @@
 #include <hven/core/compiler.h>
 #include <hven/detail/model/problem_access.h>
 #include <hven/detail/sqp/sqp_solver_impl.h>
+#include <hven/experimental/options.h>
 #include <hven/sqp/sqp_solver_types.h>
 
 // by-value oracle of the in-place hot path; migration is a separate task
@@ -203,7 +204,7 @@ SqpResult solve_far(bool slack_reset, bool funnel_restoration) {
     const FarRowModel model;
     SqpOptions opts;
     opts.common.max_iterations = 300;
-    opts.advanced.restoration_slack_reset = slack_reset;
+    opts.experimental.set<hven::experimental::SqpRestorationSlackReset>(slack_reset);
     opts.advanced.elastic_funnel_restoration = funnel_restoration;
     SqpSolver driver(opts);
     return driver.solve(hven::detail::problem_ref(model), model.start_point());
@@ -276,7 +277,7 @@ SqpResult solve_model(const NlpModel &model, const Vec &x0, bool slack_reset,
                       bool funnel_restoration) {
     SqpOptions opts;
     opts.common.max_iterations = 300;
-    opts.advanced.restoration_slack_reset = slack_reset;
+    opts.experimental.set<hven::experimental::SqpRestorationSlackReset>(slack_reset);
     opts.advanced.elastic_funnel_restoration = funnel_restoration;
     SqpSolver driver(opts);
     return driver.solve(hven::detail::problem_ref(model), x0);

@@ -22,6 +22,7 @@
 #include <hven/detail/sqp/globalization/trust_region.h>
 #include <hven/detail/sqp/problem_scaling.h>
 #include <hven/detail/sqp/sqp_solver_impl.h>
+#include <hven/experimental/options.h>
 
 #include "model/support/hs_problems.h"
 #include "support/route_reference.h"
@@ -232,7 +233,7 @@ TEST(Tu0RowScalingPowerOfTwo, TheOptionReachesTheDriversInstalledFactors) {
         UnevenRows model;
         SqpOptions o;
         o.row_scaling = true;
-        o.row_scaling_power_of_two = pow2;
+        o.experimental.set<hven::experimental::SqpRowScalingPowerOfTwo>(pow2);
         return SqpSolver(o).solve(detail::problem_ref(model), model.start_point());
     };
     const SqpResult off = solve(false);
