@@ -985,4 +985,62 @@ TEST(TraceV1Contract, IpmMuIsInCallerUnitsAndAlphaIsTheLengthTaken) {
     EXPECT_GT(alphas, 0) << "non-vacuous: some step was shortened";
 }
 
+// rolled_back is STATE: it sits on the record AT the restored point -- the point the previous
+// record already described -- and does not shift with the step members. The gradient is
+// non-finite the first time the iterate crosses x0 > 1.2 (the line search reads f and c only, so
+// the step is accepted and the committed point's evaluation fails): the step is rolled back.
+struct GradientHole final : hven::Nlp {
+    mutable int holes = 1;
+    hven::NlpDimensions dimensions() const override { return {2, 1, 2, 2}; }
+    void bounds(hven::VecRef xl, hven::VecRef xu, hven::VecRef gl, hven::VecRef gu) const override {
+        const double inf = std::numeric_limits<double>::infinity();
+        xl << -inf, -inf;
+        xu << inf, inf;
+        gl << 3.0;
+        gu << 3.0;
+    }
+    double eval_f(hven::ConstVecRef x) const override {
+        return (x[0] - 2.0) * (x[0] - 2.0) + (x[1] - 1.0) * (x[1] - 1.0);
+    }
+    void eval_grad_f(hven::ConstVecRef x, hven::VecRef g) const override {
+        g << 2.0 * (x[0] - 2.0), 2.0 * (x[1] - 1.0);
+        if (x[0] > 1.2 && holes > 0) {
+            --holes;
+            g[0] = std::numeric_limits<double>::quiet_NaN();
+        }
+    }
+    void eval_g(hven::ConstVecRef x, hven::VecRef g) const override { g[0] = x[0] + x[1]; }
+    void jacobian_structure(hven::IndexVecRef r, hven::IndexVecRef c) const override {
+        r << 0, 0;
+        c << 0, 1;
+    }
+    void hessian_structure(hven::IndexVecRef r, hven::IndexVecRef c) const override {
+        r << 0, 1;
+        c << 0, 1;
+    }
+    void eval_jacobian(hven::ConstVecRef, hven::VecRef v) const override { v << 1.0, 1.0; }
+    void eval_hessian(hven::ConstVecRef, double obj_factor, hven::ConstVecRef,
+                      hven::VecRef v) const override {
+        v << 2.0 * obj_factor, 2.0 * obj_factor;
+    }
+    std::string name() const override { return "GradientHole"; }
+};
+
+TEST(TraceV1Contract, IpmRolledBackIsOnTheRecordAtTheRestoredPoint) {
+    const IpmCarriers c = run_ipm_carriers(std::make_shared<GradientHole>(), vec2(0.0, 0.0), {});
+    const std::vector<IterationRecord> &h = c.result.history;
+    ASSERT_GE(c.result.counters.nonfinite_step_rollbacks, 1) << "premise: a step was rolled back";
+    Index flagged = 0;
+    for (std::size_t k = 0; k < h.size(); ++k) {
+        if (!h[k].rolled_back) {
+            continue;
+        }
+        ++flagged;
+        ASSERT_GT(k, 0U);
+        // The record AT the restored point: the same x the previous record reported.
+        EXPECT_EQ((c.events[k].x - c.events[k - 1].x).lpNorm<Eigen::Infinity>(), 0.0) << k;
+    }
+    EXPECT_EQ(flagged, c.result.counters.nonfinite_step_rollbacks);
+}
+
 } // namespace
