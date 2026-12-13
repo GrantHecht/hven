@@ -630,6 +630,38 @@ TEST(Callback, SqpEventRowsEqualHistoryInCallerUnits) {
     EXPECT_TRUE(any_active_set);
 }
 
+// THE RESULT'S OWN DIAGNOSTICS AT A POINT WITH WRONG-SIGNED BOUND PRICES (M8 diagnostic fix;
+// kills a call site that drops the activity tolerance): an iteration limit of 0 returns
+// hs071's start (1, 5, 5, 1), whose z = grad f = (12, 1, 2, 11) is wrong-signed at the two
+// active UPPER bounds (z2 = 1, z3 = 2). Charged to the bound each price sits on: stationarity
+// 2 (the dual-sign violation), complementarity 0 (every active distance is 0); the by-sign
+// split read z3 as a lower price, 2 x (5 - 1) = 8. Unscaled (a finish stash), with row scaling
+// (`finish`'s caller-scale re-measurement) and with forced column scaling (the column layer's
+// re-measurement).
+TEST(Callback, SqpResultDiagnosticsChargeAWrongSignedPriceToItsActiveBound) {
+    for (const int arm : {0, 1, 2}) {
+        const bool rows = arm == 1;
+        const bool columns = arm == 2;
+        SCOPED_TRACE(rows ? "row-scaled" : columns ? "column-scaled" : "unscaled");
+        Hs071View view;
+        SqpOptions opts = quiet_sqp();
+        opts.common.max_iterations = 0;
+        opts.row_scaling = rows;
+        if (columns) {
+            opts.column_scaling = hven::SqpColumnScaling::kAlways;
+        }
+        SqpSolver driver(opts);
+        const SqpResult sol = driver.solve(hven::detail::problem_ref(*view.bridge), hs071_start());
+        ASSERT_TRUE(bit_equal(sol.x, hs071_start())) << "premise: the start is returned";
+        ASSERT_EQ(sol.scaling.columns_active, columns);
+        ASSERT_EQ(sol.scaling.active, rows) << "premise: the row layer engages exactly on its arm";
+        ASSERT_EQ(sol.z.size(), 4);
+        EXPECT_DOUBLE_EQ(sol.z(2), 2.0) << "premise: the wrong-signed upper price";
+        EXPECT_DOUBLE_EQ(sol.stationarity, 2.0);
+        EXPECT_EQ(sol.complementarity, 0.0);
+    }
+}
+
 // THE UNSCALED CONTROL, and the stronger half of the same claim: with no map to
 // apply, the terminal event's four SHARED diagnostics are the very numbers the
 // result reports -- one arithmetic, computed once, not two that happen to agree.

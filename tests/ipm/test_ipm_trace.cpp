@@ -32,6 +32,7 @@
 #include <cstdio>
 #include <limits>
 #include <memory>
+#include <optional>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -58,6 +59,7 @@
 
 #include "ipm/support/declared_route.h" // NOLINT(build/include_subdir)
 #include "ipm/support/ipm_row_view.h"
+#include "model/support/hs_problems.h"
 #include "support/console_capture.h"
 
 using namespace hven::detail;
@@ -912,6 +914,89 @@ TEST(IpmTrace, SolveBeginCarriesHs071sDimensionsCensusAndSettings) {
     EXPECT_EQ(field(b, "hven_version").empty(), false);
     EXPECT_EQ(field(b, "inertia_mode"), "\"classic\"");
     EXPECT_EQ(field(b, "restoration_mode"), "\"off\"");
+}
+
+// THE ENGINE BLOCK'S ROW COUNTS ON A PROBLEM WHOSE TWO COUNTS DIFFER (M8 step 12c). HS071
+// has one equality and one inequality, so a writer that swapped the two engine-block members
+// passed every HS071 test; HS43 has none and three. Read from inside the `ipm` / `sqp` block:
+// the top-level census also carries an `equality_rows` key, which a whole-line lookup finds
+// first. Both engines.
+TEST(IpmTrace, SolveBeginEngineBlockRowCountsOnUnequalCounts) {
+    const test_support::HsProblem p = test_support::make_hs(43);
+    const Index me = p.model->me();
+    const Index mi = p.model->mi();
+    ASSERT_NE(me, mi) << "fixture premise: the two counts differ";
+    for (const bool sqp : {false, true}) {
+        SCOPED_TRACE(sqp ? "sqp" : "ipm");
+        std::ostringstream os;
+        JsonLinesTraceSink sink(os);
+        if (sqp) {
+            SqpOptions opts;
+            opts.common.max_iterations = 60;
+            SqpSolver driver(opts);
+            driver.attach_trace(&sink);
+            (void)driver.solve(hven::detail::problem_ref(*p.model), p.model->start_point());
+        } else {
+            hven::IpmSolver solver;
+            auto o = solver.options();
+            o.common.verbosity = hven::Verbosity::kSilent;
+            o.common.max_iterations = 60;
+            solver.set_options(std::move(o));
+            solver.attach_trace(&sink);
+            (void)solver.solve(hven::detail::problem_ref(*p.model), p.model->start_point());
+        }
+        const std::vector<std::string> begin = lines_of_event(os.str(), "solve.begin");
+        ASSERT_EQ(begin.size(), 1u);
+        const std::string open = sqp ? "\"sqp\":{" : "\"ipm\":{";
+        const std::size_t at = begin.front().find(open);
+        ASSERT_NE(at, std::string::npos);
+        const std::string block = begin.front().substr(at + open.size());
+        EXPECT_EQ(field(block, "equality_rows"), std::to_string(me));
+        EXPECT_EQ(field(block, "inequality_rows"), std::to_string(mi));
+    }
+}
+
+// SOLVE.END'S IPM TIMINGS ARE IpmResult::timing, FIELD FOR FIELD (M8 step 12c), read off the
+// event a capture sink receives: a member filled from the wrong clock (other_seconds from
+// print_seconds, say) differs from the result's own field. Wall-clock values are compared for
+// identity of source, not asserted as measurements.
+TEST(IpmTrace, SolveEndIpmTimingsAreTheResultsTimingFieldForField) {
+    struct EndCapture : public TraceSink {
+        std::optional<IpmSolveEndInfo> ipm;
+        void on_solve_end(const SolveEndTraceEvent &e) override { ipm = e.ipm; }
+    };
+    const auto program = hven::detail::make_nlp_program(std::make_shared<Hs071Problem>());
+    hven::IpmSolver solver;
+    {
+        auto o = solver.options();
+        o.common.verbosity = hven::Verbosity::kSilent;
+        solver.set_options(std::move(o));
+    }
+    EndCapture cap;
+    solver.attach_trace(&cap);
+    const hven::IpmResult result = solver.solve(hven::detail::problem_ref(*program), hs071_start());
+    ASSERT_EQ(result.status, hven::SolveStatus::kOptimal);
+    ASSERT_TRUE(cap.ipm.has_value());
+    const IpmSolveEndInfo &i = *cap.ipm;
+    const hven::IpmTiming &t = result.timing;
+    EXPECT_EQ(std::bit_cast<std::uint64_t>(i.total_seconds),
+              std::bit_cast<std::uint64_t>(t.total_seconds));
+    EXPECT_EQ(std::bit_cast<std::uint64_t>(i.preprocessing_seconds),
+              std::bit_cast<std::uint64_t>(t.preprocessing_seconds));
+    EXPECT_EQ(std::bit_cast<std::uint64_t>(i.evaluation_seconds),
+              std::bit_cast<std::uint64_t>(t.evaluation_seconds));
+    EXPECT_EQ(std::bit_cast<std::uint64_t>(i.kkt_seconds),
+              std::bit_cast<std::uint64_t>(t.kkt_seconds));
+    EXPECT_EQ(std::bit_cast<std::uint64_t>(i.print_seconds),
+              std::bit_cast<std::uint64_t>(t.print_seconds));
+    EXPECT_EQ(std::bit_cast<std::uint64_t>(i.solver_initialization_seconds),
+              std::bit_cast<std::uint64_t>(t.solver_initialization_seconds));
+    EXPECT_EQ(std::bit_cast<std::uint64_t>(i.other_seconds),
+              std::bit_cast<std::uint64_t>(t.other_seconds()));
+    // NON-VACUITY: the seven are not all one value, so a member read from a sibling clock
+    // differs (a silent solve still spends time outside the four categorized clocks).
+    EXPECT_NE(t.other_seconds(), t.print_seconds);
+    EXPECT_NE(t.total_seconds, t.other_seconds());
 }
 
 TEST(IpmTrace, SolveOptimizeReportsTwoPhasesAndNumbersItsIterLinesByPhase) {

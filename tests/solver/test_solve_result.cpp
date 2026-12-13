@@ -1779,6 +1779,13 @@ TEST(DeclaredDiagnosticsActivity, InfiniteBounds) {
                                                     vec_of({-kInf}), vec_of({10.0}), 1e-6);
     EXPECT_EQ(no_lower.stationarity, 3e-7);
     EXPECT_EQ(no_lower.complementarity, 0.0);
+    // The mirror (M8 step 12c, kills the dropped absent-UPPER charge): lower bound finite
+    // and inactive, no upper bound, a negative price -- an upper-bound price on a bound that
+    // does not exist.
+    const DeclaredDiagnostics no_upper = bound_diag(vec_of({5.0}), vec_of({-3e-7}), vec_of({-3e-7}),
+                                                    vec_of({0.0}), vec_of({kInf}), 1e-6);
+    EXPECT_EQ(no_upper.stationarity, 3e-7);
+    EXPECT_EQ(no_upper.complementarity, 0.0);
 }
 
 // The dual-sign charge joins the stationarity inf-norm; it never hides a
