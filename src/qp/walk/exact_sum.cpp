@@ -1,7 +1,11 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
+#include <algorithm>
+#include <bit>
 #include <cmath>
+#include <cstdint>
+#include <initializer_list>
 
 #include <hven/detail/qp/walk/exact_sum.h>
 
@@ -82,6 +86,164 @@ ExactSign ExactSum::sign() const noexcept {
         return ExactSign::kZero;
     }
     return comp_.back() > 0.0 ? ExactSign::kPositive : ExactSign::kNegative;
+}
+
+// ---- ExactAccumulator (integer arithmetic only) -------------------------------------------------
+
+namespace {
+struct Decoded {
+    bool neg = false;
+    std::uint64_t m = 0; // < 2^53
+    int e = 0;           // value = (neg ? -1 : 1) * m * 2^e
+};
+// A finite double's exact integer form, read from its bits (no floating-point operation, so no
+// FP mode -- flush-to-zero, denormals-are-zero, contraction -- can change it).
+bool decode(double v, Decoded &d) {
+    const auto bits = std::bit_cast<std::uint64_t>(v);
+    const auto biased = static_cast<int>((bits >> 52) & 0x7FFu);
+    const std::uint64_t frac = bits & ((std::uint64_t{1} << 52) - 1);
+    if (biased == 0x7FF) {
+        return false; // inf or NaN
+    }
+    d.neg = (bits >> 63) != 0;
+    if (biased == 0) {
+        d.m = frac;
+        d.e = -1074;
+    } else {
+        d.m = frac | (std::uint64_t{1} << 52);
+        d.e = biased - 1075;
+    }
+    return true;
+}
+// p (n32 base-2^32 digits, little-endian) *= m (< 2^53): n32 grows by at most 2.
+void mul_digits(std::uint32_t *p, int &n32, std::uint64_t m) {
+    const std::uint64_t lo = m & 0xFFFFFFFFu;
+    const std::uint64_t hi = m >> 32;
+    std::uint32_t out[8] = {};
+    for (int i = 0; i < n32; ++i) {
+        // out[i..] += p[i] * lo + (p[i] * hi) << 32, with explicit carries.
+        std::uint64_t c = static_cast<std::uint64_t>(p[i]) * lo;
+        for (int k = i; c != 0; ++k) {
+            const std::uint64_t s = static_cast<std::uint64_t>(out[k]) + (c & 0xFFFFFFFFu);
+            out[k] = static_cast<std::uint32_t>(s);
+            c = (c >> 32) + (s >> 32);
+        }
+        c = static_cast<std::uint64_t>(p[i]) * hi;
+        for (int k = i + 1; c != 0; ++k) {
+            const std::uint64_t s = static_cast<std::uint64_t>(out[k]) + (c & 0xFFFFFFFFu);
+            out[k] = static_cast<std::uint32_t>(s);
+            c = (c >> 32) + (s >> 32);
+        }
+    }
+    n32 += 2;
+    for (int i = 0; i < n32; ++i) {
+        p[i] = out[i];
+    }
+}
+} // namespace
+
+void ExactAccumulator::clear() {
+    for (int k = lo_; k <= hi_; ++k) {
+        d_[static_cast<std::size_t>(k)] = 0;
+    }
+    lo_ = kDigits;
+    hi_ = -1;
+    pending_ = 0;
+    refused_ = false;
+}
+
+void ExactAccumulator::add_product(std::initializer_list<double> factors, bool negate) {
+    if (refused_) {
+        return;
+    }
+    if (factors.size() == 0 || factors.size() > 3) {
+        refused_ = true; // the digit buffers below hold a product of at most three factors
+        return;
+    }
+    std::uint32_t p[8] = {1, 0, 0, 0, 0, 0, 0, 0};
+    int n32 = 1;
+    int e = 0;
+    bool neg = negate;
+    bool zero = false;
+    for (const double v : factors) {
+        Decoded d;
+        if (!decode(v, d)) {
+            refused_ = true; // a non-finite factor (0 * inf included): no exact value
+            return;
+        }
+        if (d.m == 0) {
+            zero = true;
+            continue;
+        }
+        neg = neg != d.neg;
+        e += d.e;
+        mul_digits(p, n32, d.m);
+    }
+    if (zero) {
+        return; // an exact zero product
+    }
+    // value = p * 2^e; place it at digit q, bit r: 2^e = 2^(32 q + r) * 2^kMinExp.
+    const int s = e - kMinExp;
+    const int q = s / 32;
+    const int r = s % 32;
+    std::uint32_t sh[9] = {};
+    for (int i = 0; i < n32; ++i) {
+        const std::uint64_t v = static_cast<std::uint64_t>(p[i]) << r;
+        sh[i] |= static_cast<std::uint32_t>(v);
+        sh[i + 1] |= static_cast<std::uint32_t>(v >> 32);
+    }
+    for (int i = 0; i <= n32; ++i) {
+        if (sh[i] == 0) {
+            continue;
+        }
+        const int k = q + i;
+        const auto dv = static_cast<std::int64_t>(sh[i]);
+        d_[static_cast<std::size_t>(k)] += neg ? -dv : dv;
+        lo_ = std::min(lo_, k);
+        hi_ = std::max(hi_, k);
+    }
+    if (++pending_ >= kNormalizeEvery) {
+        normalize();
+    }
+}
+
+void ExactAccumulator::normalize() {
+    pending_ = 0;
+    if (hi_ < 0) {
+        return;
+    }
+    constexpr std::int64_t kBase = std::int64_t{1} << 32;
+    const auto step = [&](int k) {
+        const std::int64_t v = d_[static_cast<std::size_t>(k)];
+        const std::int64_t c = v >> 32;                  // C++20: arithmetic, floor(v / 2^32)
+        d_[static_cast<std::size_t>(k)] = v - c * kBase; // in [0, 2^32)
+        d_[static_cast<std::size_t>(k) + 1] += c;
+    };
+    for (int k = lo_; k < hi_; ++k) {
+        step(k);
+    }
+    // The top digit keeps the sign; carry it upward until it is small.
+    while (hi_ < kDigits - 1 && (d_[static_cast<std::size_t>(hi_)] >= (kBase >> 1) ||
+                                 d_[static_cast<std::size_t>(hi_)] < -(kBase >> 1))) {
+        step(hi_);
+        ++hi_;
+    }
+}
+
+ExactSign ExactAccumulator::sign() {
+    if (refused_) {
+        return ExactSign::kRefused;
+    }
+    normalize();
+    // Every digit below hi_ is in [0, 2^32); the value's sign is the top digit's, or, with a zero
+    // top digit, positive iff any lower digit is nonzero.
+    for (int k = hi_; k >= lo_; --k) {
+        const std::int64_t v = d_[static_cast<std::size_t>(k)];
+        if (v != 0) {
+            return v > 0 ? ExactSign::kPositive : ExactSign::kNegative;
+        }
+    }
+    return ExactSign::kZero;
 }
 
 } // namespace hven::detail

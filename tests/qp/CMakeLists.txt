@@ -18,6 +18,7 @@ list(APPEND _hven_qp_sources
     test_eqp_solve.cpp
     test_exact_sum.cpp
     test_farkas_unbounded.cpp
+    test_farkas_underflow.cpp
     test_ipqp_acceptance.cpp
     test_ipqp_certification.cpp
     test_ipqp_counters.cpp

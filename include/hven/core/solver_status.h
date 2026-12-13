@@ -23,7 +23,10 @@ namespace hven {
 /// kOptimal: the answer passed the QP solver's optimality test (primal and dual feasibility,
 /// stationarity, complementarity, and a trusted second-order verdict on a nonconvex Hessian).
 /// kIterationLimit: the solver spent its iteration budget before reaching an answer.
-/// kInfeasible: the solver found the subproblem's constraints inconsistent.
+/// kInfeasible: the solver found the subproblem's constraints inconsistent. From the active-set
+/// walk (QpMode::kWalk) only on crossed bounds or a Farkas certificate verified in exact
+/// arithmetic; from the semismooth-Newton kernel (QpMode::kSsn) it may be a suspected, uncertified
+/// infeasibility. See docs/qp-subproblems.md.
 /// kNumericalError: no usable answer; the multipliers are cleared.
 /// kInexact: the QP solver stopped at its own answer (finite, inside the bounds, with
 /// multipliers), but the answer fails the QP's optimality test after the solver's bounded repairs.

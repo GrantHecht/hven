@@ -23,6 +23,15 @@
   (`||x_k - x_(k-1)||_inf`), where IPOPT prints the unscaled direction incl. slacks (declared
   departure). Solver behaviour is unchanged (88-fixture replay 0 differences). See
   `docs/migration-0.2.md`, "12b".
+- **QP walk: an infeasibility certificate is re-read in exact arithmetic before `kInfeasible`**
+  (bug fix, not option-gated). The Farkas verifier's rounded test bounds its error RELATIVELY; a
+  product `a_ij y_j` that underflows loses an absolute amount a huge finite bound then magnifies, so
+  a non-certificate could pass and a feasible QP end `kInfeasible`. Reachable only with
+  `qp.infinite_bound = +inf` (or bounds near it) and finite bounds near 1e308, not at the default
+  1e20. A y the rounded test accepts is now re-read exactly (new internal integer fixed-point
+  `detail::ExactAccumulator`; no floating-point operation, so FP mode cannot change it): the
+  certificate value `min_box (A'y)'x - y'b` must itself exceed the same margin. It can only remove
+  acceptances. Solver behaviour is otherwise unchanged (88-fixture replay 0 differences).
 - **Reported bound complementarity charges a signed SQP bound price to its ACTIVE bound** (bug fix
   in a reported diagnostic; solver behaviour unchanged). `SolveResult::complementarity` split a
   signed bound multiplier by sign alone, `max(z,0)(x-l) + max(-z,0)(u-x)`. The SQP exports

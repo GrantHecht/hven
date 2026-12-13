@@ -21,7 +21,15 @@ engine treats it as a failed subproblem (see below).
 
 **`kInfeasible`.** The QP solver found the subproblem's constraints inconsistent within the bounds
 and the trust region. The SQP engine then relaxes the constraints (its elastic mode) and, failing
-that, enters feasibility restoration.
+that, enters feasibility restoration. On the active-set walk (`qp_mode = kWalk`, the default) every
+`kInfeasible` is proved: either a variable's bounds cross by more than `feasibility_tol`, or a
+Farkas certificate's value has been verified in exact (integer) arithmetic against the
+infeasibility margin, so the verdict is a proof about the data as given. This does not hold for
+the semismooth-Newton kernel (`kSsn`): its `kInfeasible` is not put through the exact reading, and
+its infeasible-suspect escape reports `kInfeasible` as a diagnosis from behaviour, never a
+certificate. Under a caller-enabled flush-to-zero / denormals-are-zero mode the engines'
+floating-point arithmetic treats subnormal data as zero; the exact reading decodes the stored bits,
+so a walk `kInfeasible` remains sound.
 
 **`kNumericalError`.** No usable answer: the multipliers are cleared. The SQP engine treats it as a
 failed subproblem: it retries the QP, then tries the elastic mode, then restoration.

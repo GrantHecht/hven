@@ -67,6 +67,58 @@ template <class Run> QpSolution tally_reuses(Run &&run_solve) {
     return s;
 }
 
+// THE EXACT READING of a Farkas candidate (farkas_certifies' last step): the certificate's value
+//   S = min_{l <= x <= u} (A'y)'x - y'b
+// evaluated EXACTLY in integer arithmetic (detail::ExactAccumulator), compared with `threshold`.
+// Per column the exact sign of w_i = sum_j a_ji y_j picks the bound the minimum uses (w_i > 0 the
+// lower, w_i < 0 the upper; a needed side at or beyond infinite_bound fails); S is then the exact
+// sum of the triple products a_ji y_j c_i minus the exact sum of y_j b_j. Nothing here rounds, so
+// no product that underflows, no cancellation and no FP mode can make a non-certificate pass.
+bool farkas_exact_exceeds(const QpProblem &qp, const Vec &y_e, const Vec &y_i, double threshold) {
+    const Index n = qp.n();
+    const Eigen::SparseMatrix<double> ae = qp.Ae; // column access
+    const Eigen::SparseMatrix<double> ai = qp.Ai;
+    detail::ExactAccumulator col;
+    detail::ExactAccumulator total;
+    for (Index i = 0; i < n; ++i) {
+        col.clear();
+        const auto each = [&](const auto &f) {
+            if (qp.me() > 0) {
+                for (Eigen::SparseMatrix<double>::InnerIterator it(ae, i); it; ++it) {
+                    f(it.value(), y_e(it.row()));
+                }
+            }
+            if (qp.mi() > 0) {
+                for (Eigen::SparseMatrix<double>::InnerIterator it(ai, i); it; ++it) {
+                    f(it.value(), y_i(it.row()));
+                }
+            }
+        };
+        each([&](double a, double y) { col.add_product({a, y}); });
+        const detail::ExactSign s = col.sign();
+        if (s == detail::ExactSign::kRefused) {
+            return false;
+        }
+        if (s == detail::ExactSign::kZero) {
+            continue;
+        }
+        const bool use_lower = s == detail::ExactSign::kPositive;
+        const double c = use_lower ? qp.lower(i) : qp.upper(i);
+        if (!(std::abs(c) < qp.infinite_bound)) {
+            return false; // the minimum is -inf: no certificate
+        }
+        each([&](double a, double y) { total.add_product({a, y, c}); });
+    }
+    for (Index j = 0; j < qp.me(); ++j) {
+        total.add_product({y_e(j), qp.be(j)}, /*negate=*/true);
+    }
+    for (Index j = 0; j < qp.mi(); ++j) {
+        total.add_product({y_i(j), qp.bi(j)}, /*negate=*/true);
+    }
+    total.add_product({threshold}, /*negate=*/true);
+    return total.sign() == detail::ExactSign::kPositive;
+}
+
 } // namespace
 
 QpSolution QpEngine::solve(const QpProblem &qp) const {
@@ -7018,8 +7070,17 @@ bool QpEngine::farkas_certifies(const QpProblem &qp, const Vec &x, const Vec &ai
         box_abs += std::abs(t);
     }
     const double floor = gamma * (box_abs + yb_abs);
-    return std::isfinite(box_min) &&
-           box_min - yb > floor + detail::kInfeasibilityMarginFactor * margin;
+    const double threshold = detail::kInfeasibilityMarginFactor * margin;
+    if (!(std::isfinite(box_min) && box_min - yb > floor + threshold)) {
+        return false;
+    }
+    // THE EXACT READING (farkas-underflow). The rounded test above is a filter, not a proof: its
+    // error terms are RELATIVE (gamma * w_abs, gamma * (box_abs + yb_abs)), and a product that
+    // underflows (a_ij y_j below the subnormal range, or rounded there to an absolute 2^-1075, or
+    // flushed under FTZ/DAZ) leaves w and w_abs both short by an amount no relative term covers,
+    // which a bound of up to infinite_bound then magnifies. A y that passes it is re-read
+    // exactly: the certificate value itself, in integer arithmetic, must exceed the same margin.
+    return farkas_exact_exceeds(qp, y_e, y_i, threshold);
 }
 
 bool QpEngine::verify_terminal_farkas(const QpProblem &qp, const WorkingSet &ws, const Vec &x,
