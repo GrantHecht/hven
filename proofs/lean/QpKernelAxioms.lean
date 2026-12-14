@@ -229,3 +229,32 @@ import QpKernelProofs
 -- Review blockers (groups 9-10): non-vacuity and the overflow boundary
 #print axioms QpKernelProofs.trivialModel
 #print axioms QpKernelProofs.FPModel.fl64_eq_of_finite
+-- Group 11a-b: binary64 decoding and ExactAccumulator (T6(b))
+#print axioms QpKernelProofs.ExactAcc.decode_val
+#print axioms QpKernelProofs.ExactAcc.decode_bounds
+#print axioms QpKernelProofs.ExactAcc.decode_none_iff
+#print axioms QpKernelProofs.ExactAcc.decode_m_eq_zero_iff
+#print axioms QpKernelProofs.ExactAcc.decode_negZero
+#print axioms QpKernelProofs.ExactAcc.carry_spec
+#print axioms QpKernelProofs.ExactAcc.mulDigits_spec
+#print axioms QpKernelProofs.ExactAcc.shift_spec
+#print axioms QpKernelProofs.ExactAcc.shift_no_wrap
+#print axioms QpKernelProofs.ExactAcc.place_index_le
+#print axioms QpKernelProofs.ExactAcc.prodDigits_spec
+#print axioms QpKernelProofs.ExactAcc.step_shift_eq
+#print axioms QpKernelProofs.ExactAcc.step_val
+#print axioms QpKernelProofs.ExactAcc.step_safe
+#print axioms QpKernelProofs.ExactAcc.forLoop_spec
+#print axioms QpKernelProofs.ExactAcc.normalize_spec
+#print axioms QpKernelProofs.ExactAcc.scan_sign
+#print axioms QpKernelProofs.ExactAcc.top_digit_bound
+#print axioms QpKernelProofs.ExactAcc.top_digit_safe
+#print axioms QpKernelProofs.ExactAcc.addD_val
+#print axioms QpKernelProofs.ExactAcc.addD_digit
+#print axioms QpKernelProofs.ExactAcc.inv_normalize
+#print axioms QpKernelProofs.ExactAcc.inv_add
+#print axioms QpKernelProofs.ExactAcc.sign_exact
+#print axioms QpKernelProofs.ExactAcc.run_sign
+#print axioms QpKernelProofs.ExactAcc.mkContrib_value
+#print axioms QpKernelProofs.ExactAcc.place_valid
+#print axioms QpKernelProofs.ExactAcc.accSign_exact

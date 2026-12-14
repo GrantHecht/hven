@@ -228,6 +228,22 @@ counterexample unless it says so):
 | `grow_body` checks `d_lo > 0`, `c_hi ≥ 0`, `σ_new > 0` | not needed for soundness WITH THE INTENDED `c_hi`; `c_hi ≥ 0` is load-bearing under the shipped formula | a non-positive `s_lo` or `σ_new` is trivially a lower bound; with the shipped `c_hi` a negative value must be rejected |
 
 
+### Group 11 (T6(b), code `ExactAccumulator` and `farkas_exact_exceeds`) — UNREVIEWED, proved (statement under review)
+
+Formalized against `origin/m8-integration` @ `8b9280332` (`exact_sum.{h,cpp}`, `walk_engine.cpp`).
+Integer arithmetic on `ℕ`/`ℤ`, with every C++ integer operation shown to stay inside its type
+(`uint32_t`, `uint64_t`, `int64_t`, array bounds), so the unbounded semantics is the machine's.
+
+| Lean name | Code | Verdict | Notes |
+|---|---|---|---|
+| `decode_val`, `decode_bounds`, `decode_none_iff`, `decode_m_eq_zero_iff`, `decode_negZero` | `ES.cpp:101-117` | proved | decoded `±m·2^e` = IEEE value; `m < 2⁵³`, `−1074 ≤ e ≤ 971`; inf/NaN refused; `±0` give `m = 0` |
+| `carry_spec`, `mulDigits_spec`, `prodDigits_spec` | `ES.cpp:118-142, 163-181` | proved | exact base-2³² multiplication, no `uint64_t` wrap, no write outside `out[0..8)`; needs `≤ 3` factors (`n32 ≤ 6` before a multiply) |
+| `shift_spec`, `shift_no_wrap`, `place_index_le` | `ES.cpp:185-204` | proved | `s = e + 3232 ∈ [10, 6145]` (C++ `/`, `%` on `s ≥ 0` are floor), nonzero digits at index `≤ 196` |
+| `step_safe`, `step_val`, `forLoop_spec`, `normalize_spec` | `ES.cpp:210-231` | proved | `int64_t`-safe and value-preserving given digits `≤ 2⁶² + 2³²` below the top and `|d_203| ≤ 2⁶² + 1`; result in normal form; the while loop runs at most once |
+| `addD_val`, `inv_add`, `inv_normalize`, `Inv`, `Pre` | `ES.cpp:155-208` | proved | invariant under `add_product` with normalization every `2³⁰` products; needs `≤ 2²⁵⁴` products in total |
+| `top_digit_bound`, `top_digit_safe` | `ES.h:86` | proved | `|d_203| < N·2⁻¹⁹² + 1`: the lander's "unreachable below ~2²⁵⁵" is right; the header's "below 2⁶⁰ terms" is far more conservative than needed |
+| `scan_sign`, `sign_exact`, `run_sign`, `accSign_exact` | `ES.cpp:233-247` | proved | `sign()` = sign of the exact real sum of the products, for any run of `≤ 2²⁵⁴` valid calls (`1..3` finite factors) |
+
 ## Not modelled
 
 - **Executable readings → exact premises.** The terminal-outcome theorems (groups 5–8) assume exact

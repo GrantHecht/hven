@@ -18,6 +18,7 @@ import QpKernelProofs.FpRank
 import QpKernelProofs.Bridge
 import QpKernelProofs.Label
 import QpKernelProofs.TermNd
+import QpKernelProofs.ExactAcc
 
 /-!
 # QpKernelProofs: Lean formalization of the QP-kernel design (exact statements)
@@ -62,6 +63,8 @@ classification, what is not modelled, and the only sanctioned summary wording ar
   the two decided disputes.
 * `QpKernelProofs.TermNd` — T-R2 r5 §§3–4 TERM-ND-r5: the machine without SWAP, the `ℕ⁵` measure,
   the window `B = 2n + 2|T₀| + 3`, concrete runs with re-basis, and terminal states.
+* `QpKernelProofs.ExactAcc` — T6(b): binary64 decoding and the integer `ExactAccumulator` (exact
+  products, `int64_t` safety, top-digit bound, exact `sign()`).
 
 Build: `lake build QpKernelProofs`. Axiom audit: `lake env lean QpKernelAxioms.lean`, recorded in
 `qp-kernel-axioms.txt`; every audited theorem depends only on `propext`, `Classical.choice`, `Quot.sound`.
