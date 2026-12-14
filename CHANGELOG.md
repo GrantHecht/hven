@@ -348,7 +348,8 @@
   No preset, example, test or bench cell selected either and no selection event ever justified
   them. Their two branches of the fraction-to-boundary step split are deleted; `kEqualityMultipliersPrimal`
   (the default) and `kAllMinimum` are unchanged and keep their integers (0, 1). Naming either is a
-  compile error; the integers 2 and 3 are refused by `validate()`. Stable-tier enumerators carry no
+  compile error; the integers 2 and 3 are holes that `validate()` refuses naming the removed
+  enumerator. Stable-tier enumerators carry no
   experimental tombstone: docs/migration-0.2.md's "Retired option values" table is the record.
 
 - **`IpmSolvePhaseMode::kOptimizeWithoutObjective` removed** (options dump
@@ -362,8 +363,8 @@
 - **`SsnSigmaRule::kResidualAlways` removed** (options dump `advanced.ssn_sigma_rule`; v0.2.0
   truth pass: the M7 W3 ratification rejected it, record R1). Its attempt-0 sizing is deleted from
   the SSN engine: the residual rule now always waits for the ladder to arm, as `kResidualArmed`
-  always did. `kLadder` (default) and `kResidualArmed` keep their integers; the integer 2 is refused
-  by `validate()`. The corpus runner refuses `--ssn-sigma-rule residual-always` naming the removal;
+  always did. `kLadder` (default) and `kResidualArmed` keep their integers; the integer 2 is a hole
+  that `validate()` refuses naming `kResidualAlways`. The corpus runner refuses `--ssn-sigma-rule residual-always` naming the removal;
   the SSN probe's `lever-sigma` and `lever-cells` modes lose the always column. Naming the
   enumerator is a compile error. Record: docs/migration-0.2.md's "Retired option values".
 
@@ -393,7 +394,10 @@
   `SqpRestorationCurvature` carry explicit integers again (`kSolveEquations = 2`,
   `kModelThenRegularized = 2`, as before their removals); a removed enumerator's integer is a hole
   (`detail::EnumHoles`) that `validate()` refuses with a message naming the removed value, the
-  release and the replacement. The options reference's enumerator lists skip holes.
+  release and the replacement. The tail removals are holes too: `IpmStepLengthRule` 2 and 3
+  (`kEqualityMultipliersDual`, `kEqualityMultipliersMaximum`) and `SsnSigmaRule` 2
+  (`kResidualAlways`) are refused by name, not as out of range, and reserved against reuse by a
+  later enumerator. The options reference's enumerator lists skip holes.
 
 ## Unreleased
 

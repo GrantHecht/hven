@@ -182,7 +182,9 @@ template <class E> void refuse_removed_enumerator(E v, const char *field) {
 /// @brief The enumerators of E, in value order. The option enums run from 0 with no gap but their
 ///        declared holes (EnumHoles), which the validators refuse by name before their
 ///        `enum_in_range(v, last)` check; the walk skips a hole and stops at the first other value
-///        `EnumTraits<E>::name` calls unknown.
+///        `EnumTraits<E>::name` calls unknown. A hole may lie past the last live enumerator (a
+///        TRAILING hole): the walk skips it the same way, so the list ends at the last live
+///        enumerator, and the first integer that is neither is `first_unassigned_value<E>()`.
 template <class E> const std::vector<EnumeratorEntry<E>> &enumerators() {
     static const std::vector<EnumeratorEntry<E>> table = [] {
         std::vector<EnumeratorEntry<E>> out;
@@ -199,6 +201,16 @@ template <class E> const std::vector<EnumeratorEntry<E>> &enumerators() {
         return out;
     }();
     return table;
+}
+
+/// @brief The least integer above every enumerator of E and every declared hole: the first value
+///        that is neither, which `validate()` refuses as out of range rather than by name. It is
+///        `enumerators<E>().back() + 1` only when E has no trailing hole.
+template <class E> long long first_unassigned_value() {
+    long long v = static_cast<long long>(enumerators<E>().back().value) + 1;
+    while (removed_enumerator(static_cast<E>(v)) != nullptr)
+        ++v;
+    return v;
 }
 
 // ---- Rendering --------------------------------------------------------------------------------

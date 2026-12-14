@@ -1337,17 +1337,17 @@ error. The library has no by-name path for them: `dump_options` writes the names
 library parses them back; the one string path in the repository, the corpus runner's command line,
 refuses a removed spelling naming the removal (noted per row). No surviving enumerator changes its
 integer: a removed value's integer becomes a hole that `validate()` refuses naming the removed
-enumerator (or, at the tail, refuses as out of range). Option enums are inputs, unlike
+enumerator, at the tail of an enum as in its middle, and that no later enumerator reuses. Option enums are inputs, unlike
 `StopReason`, whose renumbering above was acceptable because it is an output the solver produces
 and nobody feeds back; a stale stored option integer that silently selected a different algorithm
 would be a wrong behaviour without an error, the class these removals gate against.
 
 | removed | what happens now | replacement |
 |---|---|---|
-| `IpmStepLengthRule::kEqualityMultipliersDual` (options dump `advanced.step_length_rule = kEqualityMultipliersDual`) | compile error; the integer 2 is refused by `validate()` ("advanced.step_length_rule is out of range, got 2") | `kEqualityMultipliersPrimal` (the default) or `kAllMinimum` |
-| `IpmStepLengthRule::kEqualityMultipliersMaximum` (dump `kEqualityMultipliersMaximum`) | compile error; the integer 3 is refused by `validate()` | `kEqualityMultipliersPrimal` (the default) or `kAllMinimum` |
+| `IpmStepLengthRule::kEqualityMultipliersDual` (options dump `advanced.step_length_rule = kEqualityMultipliersDual`) | compile error; the integer 2 is refused by `validate()` ("advanced.step_length_rule is 2: 2 was kEqualityMultipliersDual, removed in 0.2.0; ...") | `kEqualityMultipliersPrimal` (the default) or `kAllMinimum` |
+| `IpmStepLengthRule::kEqualityMultipliersMaximum` (dump `kEqualityMultipliersMaximum`) | compile error; the integer 3 is refused by `validate()` ("advanced.step_length_rule is 3: 3 was kEqualityMultipliersMaximum, removed in 0.2.0; ...") | `kEqualityMultipliersPrimal` (the default) or `kAllMinimum` |
 | `IpmSolvePhaseMode::kOptimizeWithoutObjective` (options dump `advanced.solve_phase_mode = kOptimizeWithoutObjective`) | compile error; `kSolveEquations` keeps 2, and the integer 1 is refused by `validate()` ("advanced.solve_phase_mode is 1: 1 was kOptimizeWithoutObjective, removed in 0.2.0; ...") | `kSolveEquations` (the default; the feasibility system) or `kOptimize` (the optimality iteration with the objective) |
-| `SsnSigmaRule::kResidualAlways` (options dump `advanced.ssn_sigma_rule = kResidualAlways`) | compile error; the integer 2 is refused by `validate()`; `hven_sqp_corpus --ssn-sigma-rule residual-always` is refused, naming the removal | `kResidualArmed` (the residual sizing once the ladder arms) or `kLadder` (the default) |
+| `SsnSigmaRule::kResidualAlways` (options dump `advanced.ssn_sigma_rule = kResidualAlways`) | compile error; the integer 2 is refused by `validate()` ("advanced.ssn_sigma_rule is 2: 2 was kResidualAlways, removed in 0.2.0; ..."); `hven_sqp_corpus --ssn-sigma-rule residual-always` is refused, naming the removal | `kResidualArmed` (the residual sizing once the ladder arms) or `kLadder` (the default) |
 | `SsnHintRule::kWatchdog` | removed with its selector (next row): it left `SsnHintRule` one value, and a one-valued selector is an option that does nothing (design principles section 8) | none: the hinted first SSN step always takes the iteration-0 exemption, the old default |
 | `SsnHintRule` (enum, with `kIterationZeroFree`) and `SqpAdvancedOptions::ssn_hint_rule` (options dump `advanced.ssn_hint_rule`) | removed: naming either is a compile error; the options dump loses the line; `hven_sqp_corpus --ssn-hint-rule <any value>` (`watchdog` or `exempt`) is refused, naming the removal | delete the assignment; the behaviour is the old default's (`kIterationZeroFree`), bit for bit |
 | internal: `detail::SsnOptions::hint_rule`, `watchdog_q`, `detail::kSsnWatchdogQ`, `detail::SsnResult::watchdog_returns`; the probe mode `hven_sqp_ssn_safeguard_probe lever-watchdog` | removed (the probe mode exits 2 naming the removal) | none |

@@ -32,4 +32,11 @@ template <> struct EnumHoles<hven::IpmSolvePhaseMode> {
         {{1, "kOptimizeWithoutObjective", "0.2.0", "kSolveEquations or kOptimize"}}};
 };
 
+// TRAILING holes: both lie past the last live enumerator (kAllMinimum = 1).
+template <> struct EnumHoles<hven::IpmStepLengthRule> {
+    static constexpr std::array<RemovedEnumerator, 2> list{
+        {{2, "kEqualityMultipliersDual", "0.2.0", "kEqualityMultipliersPrimal or kAllMinimum"},
+         {3, "kEqualityMultipliersMaximum", "0.2.0", "kEqualityMultipliersPrimal or kAllMinimum"}}};
+};
+
 } // namespace hven::detail

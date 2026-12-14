@@ -51,7 +51,9 @@ enum class QpDumpPolicy { kOff, kFailed, kAll };
 ///   floor. Inert on any solve whose ladder never arms.
 ///
 /// `kResidualAlways` (sized from the first attempt) was removed in 0.2.0: the
-/// M7 W3 ratification rejected it (record R1).
+/// M7 W3 ratification rejected it (record R1). The integers are fixed: 2 was
+/// `kResidualAlways`, a hole that `validate()` refuses by that name; it is
+/// never reused.
 enum class SsnSigmaRule {
     kLadder = 0,
     kResidualArmed = 1,

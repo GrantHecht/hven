@@ -253,18 +253,19 @@ TEST(ValidateRefusals, IpmEveryRefusablePath) {
              o.advanced.step_length_rule = static_cast<hven::IpmStepLengthRule>(77);
          },
          "advanced.step_length_rule"},
-        // 2 and 3 were kEqualityMultipliersDual / kEqualityMultipliersMaximum (removed in 0.2.0):
-        // an integer persisted from before the removal is refused, never reinterpreted.
-        {"step_length_rule removed value 2",
+        // THE TRAILING HOLES: 2 and 3 were kEqualityMultipliersDual / kEqualityMultipliersMaximum
+        // (removed in 0.2.0); the integers are reserved, so each is refused by its removed name,
+        // never reinterpreted and never left to the generic out-of-range refusal.
+        {"step_length_rule hole 2 (kEqualityMultipliersDual)",
          [](IpmOptions &o) {
              o.advanced.step_length_rule = static_cast<hven::IpmStepLengthRule>(2);
          },
-         "advanced.step_length_rule"},
-        {"step_length_rule removed value 3",
+         "advanced.step_length_rule is 2: 2 was kEqualityMultipliersDual, removed in 0.2.0"},
+        {"step_length_rule hole 3 (kEqualityMultipliersMaximum)",
          [](IpmOptions &o) {
              o.advanced.step_length_rule = static_cast<hven::IpmStepLengthRule>(3);
          },
-         "advanced.step_length_rule"},
+         "advanced.step_length_rule is 3: 3 was kEqualityMultipliersMaximum, removed in 0.2.0"},
         {"negative_slack_reset nonpositive",
          [](IpmOptions &o) { o.advanced.negative_slack_reset = 0.0; },
          "advanced.negative_slack_reset"},
@@ -374,7 +375,6 @@ TEST(ValidateRefusals, SqpEveryRefusablePath) {
         {"ssn_sigma_rule range",
          [](SqpOptions &o) { o.advanced.ssn_sigma_rule = static_cast<hven::SsnSigmaRule>(77); },
          "advanced.ssn_sigma_rule"},
-        // 2 was kResidualAlways (removed in 0.2.0): refused, never reinterpreted.
         // THE HOLE: 1 was kRegularized (removed in 0.2.0); the integers are fixed, so it is refused
         // by the removed name, never read as another curvature.
         {"restoration_curvature hole 1 (kRegularized)",
@@ -382,9 +382,11 @@ TEST(ValidateRefusals, SqpEveryRefusablePath) {
              o.advanced.restoration_curvature = static_cast<hven::SqpRestorationCurvature>(1);
          },
          "advanced.restoration_curvature is 1: 1 was kRegularized, removed in 0.2.0"},
-        {"ssn_sigma_rule removed value 2",
+        // THE TRAILING HOLE: 2 was kResidualAlways (removed in 0.2.0); refused by that name,
+        // never reinterpreted.
+        {"ssn_sigma_rule hole 2 (kResidualAlways)",
          [](SqpOptions &o) { o.advanced.ssn_sigma_rule = static_cast<hven::SsnSigmaRule>(2); },
-         "advanced.ssn_sigma_rule"},
+         "advanced.ssn_sigma_rule is 2: 2 was kResidualAlways, removed in 0.2.0"},
         {"ssn_infeasibility_rule range",
          [](SqpOptions &o) {
              o.advanced.ssn_infeasibility_rule = static_cast<hven::SsnInfeasibilityRule>(77);

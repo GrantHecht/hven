@@ -93,9 +93,13 @@ enum class IpmBarrierMode { kProbe, kLoqo };
 enum class IpmLineSearchMode { kAugmentedLagrangian, kLagrangian, kL1, kNone };
 
 /// @brief Primal-dual step-length rule.
+///
+/// The integers are fixed: 2 was `kEqualityMultipliersDual` and 3 was
+/// `kEqualityMultipliersMaximum`, both removed in 0.2.0; they are holes that `validate()` refuses
+/// by those names, and are never reused.
 enum class IpmStepLengthRule {
-    kEqualityMultipliersPrimal,
-    kAllMinimum,
+    kEqualityMultipliersPrimal = 0,
+    kAllMinimum = 1,
 };
 
 /// @brief Step-acceptance test.

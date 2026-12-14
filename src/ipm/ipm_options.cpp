@@ -282,6 +282,7 @@ void hven::validate(const IpmOptions &o) {
                   "advanced.optimize_line_search_mode");
     enum_in_range(adv.solve_line_search_mode, IpmLineSearchMode::kNone,
                   "advanced.solve_line_search_mode");
+    hven::detail::refuse_removed_enumerator(adv.step_length_rule, "advanced.step_length_rule");
     enum_in_range(adv.step_length_rule, IpmStepLengthRule::kAllMinimum,
                   "advanced.step_length_rule");
 
