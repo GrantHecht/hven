@@ -226,3 +226,6 @@ import QpKernelProofs
 #print axioms QpKernelProofs.FPModel.certify_rank_sound
 #print axioms QpKernelProofs.FPModel.grow_sigma_sound
 #print axioms QpKernelProofs.FPModel.certify_rank_grow_sound
+-- Review blockers (groups 9-10): non-vacuity and the overflow boundary
+#print axioms QpKernelProofs.trivialModel
+#print axioms QpKernelProofs.FPModel.fl64_eq_of_finite

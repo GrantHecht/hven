@@ -613,7 +613,13 @@ theorem columnNorms_sound {n m : ℕ} (A : Matrix (Fin n) (Fin m) ℝ) (hA : ∀
 `FpEnvGuard` preconditions and the no-overflow model, with finite double entries, term counts within
 `Γ`'s range (`m·m, n·m, n + 1 ≤ 2²⁶`, else the code is undefined by `gamma_up` = NaN), `m ≥ 1`, and
 `α_F ≥ ‖A‖_F`: if the certificate is DEFINED (`eta_hi < 1` and `sigma_lo > 0`, `RC.cpp:245-251`)
-then `σ_lo·‖w‖ ≤ ‖Aw‖` for every `w`, i.e. `σ_lo ≤ σ_min(A)`. Proved (statement under review). -/
+then `σ_lo·‖w‖ ≤ ‖Aw‖` for every `w`, i.e. `σ_lo ≤ σ_min(A)`. Applies to executions with no
+floating-point overflow (`FpModel`). **Caveat — two overflow paths of the code still return a DEFINED
+certificate and are NOT covered by this theorem**: (1) the second arm of `xi_hi = min(xi_F,
+sqrt_up(‖X‖₁-bound ×up ‖X‖_∞-bound))` overflows to `+∞` while `xi_F` stays finite, so
+`xi_hi = xi_F`; (2) the final `div_dn` overflows and returns `pred(+∞) = DBL_MAX`. Both are sound by
+monotonicity (in (1) `xi_F` alone is a valid bound, `frob_le_xiF`; in (2) the true quotient exceeds
+`DBL_MAX`), but that argument is not formalized. Proved (statement under review). -/
 theorem certify_sigma_min_sound {n m : ℕ} (A : Matrix (Fin n) (Fin m) ℝ)
     (X : Matrix (Fin m) (Fin m) ℝ) (αF : ℝ) (hX : ∀ k l, M.rep (X k l)) (hmm : m * m ≤ 2 ^ 26) (hnm : n * m ≤ 2 ^ 26)
     (hn1 : n + 1 ≤ 2 ^ 26) (hαF : frob A ≤ αF)

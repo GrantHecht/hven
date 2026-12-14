@@ -24,7 +24,7 @@ This is the only sanctioned wording for citing these results:
 | `FgmCopositive.lean` | T-CC §1, §3.2 O4, §3.4; §6 item 7 | FGM Theorem 3.6, existence of `Y`, T0 sufficiency under FGM A2/A3/A5 |
 | `VecNorm.lean`, `RankRepair.lean` | T-LU r4 §1, §2.1–2.3, §5 | Theorem INV, `σ_min ≥ 1/‖B⁻¹‖_F` and its `√m` looseness, FROB-TRACK exact identity, WEYL-S, REP-DET, REP-LU, REPAIR-TERM-r4 |
 | `Transitions.lean`, `ModeB.lean` | T-R2 r4 §3, §5, §6, §7 | APP, CONG + MS78 (22) swap bound, ADD-K, RM, I5, PD-R core, TERM-ND core and counterexample, Theorem MB |
-| `FpModel.lean`, `FpBulk.lean`, `FpKernels.lean`, `FpNecessity.lean` | code `fp_outward` @ `a4a67e874` | Abstract binary64 model, outward primitives, `Γ(k)`, BK-DOT/NRM/ABS, `N·η` necessity witnesses, R-FP `c_hi` wrong-sign term |
+| `FpModel.lean`, `FpBulk.lean`, `FpKernels.lean`, `FpNecessity.lean` | code `fp_outward` @ `a4a67e874` | Binary64 model with unbounded exponent (no-overflow executions), outward primitives, `Γ(k)`, BK-DOT/NRM/ABS, `N·η` necessity witnesses, R-FP `c_hi` wrong-sign term |
 | `InertiaStationarity.lean` | T-CC §6 item 8; GMSW §2.4, Lemma 3.2 | First-order half of the deletion guard: descent after a wrong-signed deletion, the Z2 premise, INV-H under the full guard |
 
 The permitted wording above covers groups 1–8 (faithfulness reviews of groups 1–4 and 5–8). Group 9
@@ -167,9 +167,12 @@ Not formalized from T-R2: Theorem C′ and SYM, the transition system's `no_grow
 ### Floating-point layer, against the code (group 9) — UNREVIEWED, proved (statement under review)
 
 Formalized against `origin/qp-kernel` @ `a4a67e874` (`fp_outward.{h,cpp}`, `rank_certificate.{h,cpp}`),
-not the design text. The model `FPModel` packages, as fields, exactly the binary64 facts used:
-the standard model with an absolute underflow term and exact-underflow addition (the PRECONDITIONS
-`FpEnvGuard` establishes: round-to-nearest, FTZ/DAZ cleared), no overflow, monotone rounding,
+not the design text. The model `FPModel` is **binary64 round-to-nearest-even with gradual underflow
+and UNBOUNDED exponent** (Higham's model (2.8)); four of its fields are false for real binary64 once
+overflow exists, so every theorem here applies to the code **only for executions in which no
+floating-point operation overflows** (`fl64_eq_of_finite`); the model is inhabited (`trivialModel`).
+Its fields: the standard model with an absolute underflow term and exact-underflow addition (the
+PRECONDITIONS `FpEnvGuard` establishes: round-to-nearest, FTZ/DAZ cleared), monotone rounding,
 Claim OUT, one-ulp sizes of `succ`/`pred`, `succ(0) = η`, `pred(v) = −succ(−v)`, and the
 representability of the constants the code relies on. Each primitive's docstring transcribes the
 code line it models.
@@ -186,7 +189,7 @@ code line it models.
 | `dotFl_err`, `dotFl_sub_one_err` | `RC.cpp:191-215` | proved | `K`-term dot `≤ Γ(K')·Σ|ab| + Kη`; diagonal of `Ĝ` costs `K + 1` |
 | `frob_le_xiF`, `frob_E_le_eB`, `frob_D_le_eG`, `vn_X_le_xiHi`, `schur_test` | `RC.cpp:216-244` | proved | the components of `η_hi`, `ξ_hi` |
 | `columnNorms_sound` | `RC.cpp:152-175` | proved | `‖a_k‖ ≤ ν_k`, `‖A‖_F ≤ α_F` |
-| `certify_sigma_min_sound` | `RC.cpp:181-253` (S-FP) | proved | defined ⇒ `σ_lo‖w‖ ≤ ‖Aw‖`; hypotheses: entries of `X̂` finite doubles (`A`'s need not be), `m·m, n·m, n + 1 ≤ 2²⁶` (else `Γ` is NaN and the code is undefined), `α_F ≥ ‖A‖_F`, no overflow |
+| `certify_sigma_min_sound` | `RC.cpp:181-253` (S-FP) | proved | defined ⇒ `σ_lo‖w‖ ≤ ‖Aw‖`; hypotheses: entries of `X̂` finite doubles (`A`'s need not be), `m·m, n·m, n + 1 ≤ 2²⁶` (else `Γ` is NaN and the code is undefined), `α_F ≥ ‖A‖_F`, no overflow in the execution. CAVEAT: two overflow paths still return a defined certificate and are not covered — a `+∞` second arm of `xi_hi`'s `min`, and the final `div_dn` returning `pred(+∞) = DBL_MAX`; both sound by monotonicity, not formalized |
 | `chi_term_wrong_sign` | `RC.cpp:310-312` | proved: POTENTIAL UNSOUNDNESS | if `σ_lo²` underflows, `mul_dn(σ, σ) = −η` and `g_hi /up (σ ×dn σ)` is negative |
 
 ### Group 10 (T-R2 r5, T-LU r5, code R-FP/G-FP) — UNREVIEWED, proved (statement under review)
@@ -194,8 +197,8 @@ code line it models.
 | Lean name | Design / code | Verdict | Caveat / added hypotheses |
 |---|---|---|---|
 | `coordR1`, `coordR2`, `coordR3`, `ls_min`, `coordG`, `pencil_mono` | rev8 §5.2 Theorems R, G restated in coordinates | proved | `c*` = any solution of the normal equations `Aᵀ(a − Ac*) = 0`; `d* = ‖a − Ac*‖ = min_c ‖a − Ac‖` |
-| `certify_rank_sound` | code `rank_body` (`RC.cpp:263-323`) at `a4a67e874`, **with `c_hi` in its INTENDED post-fix form** `c₂ +up ((G_hi /up σ) /up σ) +up (e_r /up σ)` | proved | the code at `a4a67e874` divides by `σ ×dn σ` (wrong sign on underflow, `chi_term_wrong_sign`): not what is verified. Hypotheses: `a`, `ĉ` finite doubles (entries of `A` need not be), `n, m + 1 ≤ 2²⁶`, finite `0 < σ ≤ σ_min(A)` (the `m = 0`, `σ = +∞` branch not modelled), `κ ≥ 0` bounding column norms, `α_F ≥ ‖A‖_F`. Conclusions: `d_lo ≤ ‖a − Ac‖` for all `c`, `d* ≤ d_hi`, `‖c*‖ ≤ c_hi` |
-| `grow_sigma_sound`, `certify_rank_grow_sound` | code `grow_body` (`RC.cpp:327-347`), finite-`σ` branch | proved | needs only `d_lo ≤ d*`, `‖c*‖ ≤ c_hi`, `0 < σ ≤ σ_min(A)`; the code's checks `d_lo > 0`, `c_hi ≥ 0`, `σ_new > 0` are not needed for soundness |
+| `certify_rank_sound` | code `rank_body` (`RC.cpp:263-323`; formulas `RC.cpp:274-312`) at `a4a67e874`, **with `c_hi` in its INTENDED post-fix form** `c₂ +up ((G_hi /up σ) /up σ) +up (e_r /up σ)` | proved | the code at `a4a67e874` divides by `σ ×dn σ` (wrong sign on underflow, `chi_term_wrong_sign`; REACHABLE, review's concrete input): not what is verified, so the `c_hi` conjunct is about a program that HAS NOT SHIPPED until the fix lands on `origin/qp-kernel` (then re-pin). Hypotheses: `a`, `ĉ` finite doubles (entries of `A` need not be), `n, m + 1 ≤ 2²⁶`, finite `0 < σ ≤ σ_min(A)` (the `m = 0`, `σ = +∞` branch not modelled), `κ ≥ 0` bounding column norms, `α_F ≥ ‖A‖_F`. Conclusions: `d_lo ≤ ‖a − Ac‖` for all `c`, `d* ≤ d_hi`, `‖c*‖ ≤ c_hi` |
+| `grow_sigma_sound`, `certify_rank_grow_sound` | code `grow_body` (`RC.cpp:327-347`), finite-`σ` branch | proved | needs only `d_lo ≤ d*`, `‖c*‖ ≤ c_hi`, `0 < σ ≤ σ_min(A)`; given `‖c*‖ ≤ c_hi` (true of the INTENDED `c_hi` only) the checks `d_lo > 0`, `c_hi ≥ 0`, `σ_new > 0` are not needed; under the SHIPPED `c_hi` the `c_hi ≥ 0` check is LOAD-BEARING |
 | `bridge1` | T-R2 r5 §7 BRIDGE-1 | proved, TRUE | `A_W = [B_W S_W]` after a column permutation |
 | `bridge2`, `bridge2_scalar` | T-R2 r5 §7 BRIDGE-2 | proved, TRUE as written | `ν ≥ 0` not needed |
 | `bridge2_mono` | T-R2 r5 §7 (monotonicity in `σ`) | proved | `0 ≤ σ' ≤ σ` |
@@ -203,8 +206,8 @@ code line it models.
 | `TermModel.Step`, `step_measure_lt`, `no_infinite_run`, `no_self_step` | T-R2 r5 §4 TERM-ND-r5 (route 2: `μ ∈ ℕ⁵` decreases at every step) | proved, TRUE as stated given the encoding | machine: MOVE-to-blocker, MOVE-to-minimizer, ADD (exchange internal, X2), THAW-APPEND, APPEND, merged THAW-MOVE/DELETE-MOVE; no SWAP; START not a step; rule C priorities as guards, free choice within a class (covers every tie rule). Facts A, B, T3 are conditions on the steps, Fact C a model field; invariant `|W ∪ T| ≤ n` with a held blocker new and fitting (Fact B); a carried direction is created only by a departure, never by ADD |
 | `run_window`, `no_infinite_run_core`, `deterministic_run_finite` | T-R2 r5 §4 Corollary (route 1, `term_nd_core` window) | proved with exactly `B = 2n + 2|T₀| + 3` | potential `Φ = (2(n − |W ∪ T|) − b) + 4|T| + 2c + (1 − [s = 0 ∧ b = 0])`; uses `|T| ≤ |W ∪ T|` and "ADD never creates a carried direction" |
 | `concrete_window` | T-R2 r5 §3 X3 / §4 (`2B + 1` concrete steps) | proved | re-basis = concrete step with abstract state fixed, never two in a row |
-| `terminal_no_step`, `progress`, `reaches_terminal` | T-R2 r5 §4 terminal description | proved | enabledness (T2, T3, Fact B existence) as the hypothesis `Enabled`; multipliers/curvature abstracted as the candidate predicates |
-| `status_sound`, `report_sound`, `label_sound_every_run` | T-R2 r5 §1.3 Theorem LABEL (ii), split per review A.1 into `Status` and `Report` | proved | verifier soundness is the hypothesis `TerminalData.Sound` (floating-point verifiers not formalized); certified curvature sound only with certified rank; Farkas = Form A exact on the decoded system (decoder not formalized). Claims: `optimal` ⇒ KKT of `QP(r)`; `infeasible` ⇒ decoded system infeasible; `certifiedStrict` ⇒ KKT ∧ strict local min of `QP(r)`; `certifiedLocal` ⇒ KKT ∧ local min; `convex` ⇒ `H ⪰ 0` ∧ (KKT ⇒ global min); `declared` ⇒ declaration recorded ∧ (if `H ⪰ 0`, KKT ⇒ global min); `indicated` ⇒ the indicated verdicts held (no QP claim); F8 statuses, `unverified`: none |
+| `terminal_no_step`, `progress`, `reaches_terminal` | T-R2 r5 §4 terminal description | proved, WEAKER than the design's termination statement | the `Enabled` hypothesis (T2, T3, Fact B existence) is assumed, terminal predicates are abstract, and the exact guards and inertia control are not modelled; enabledness (T2, T3, Fact B existence) as the hypothesis `Enabled`; multipliers/curvature abstracted as the candidate predicates |
+| `status_sound`, `report_sound`, `label_sound_every_run` | T-R2 r5 §1.3 Theorem LABEL (ii) for the r5 DESIGN labeller (NOT the 0.2.0 release: r6 has no `declared`, its `kIndicated` is one inertia read), split per review A.1 into `Status` and `Report` | proved | `optimal` ⇒ KKT assumes a SOUND first-order verifier — not the meaning of the shipped `kOptimal`; `QP(r)` = perturbed by the computed residuals (r6's "by the reported tolerances" not yet identified with it); verifier soundness is the hypothesis `TerminalData.Sound` (floating-point verifiers not formalized); certified curvature sound only with certified rank; Farkas = Form A exact on the decoded system (decoder not formalized). Claims: `optimal` ⇒ KKT of `QP(r)`; `infeasible` ⇒ decoded system infeasible; `certifiedStrict` ⇒ KKT ∧ strict local min of `QP(r)`; `certifiedLocal` ⇒ KKT ∧ local min; `convex` ⇒ `H ⪰ 0` ∧ (KKT ⇒ global min); `declared` ⇒ declaration recorded ∧ (if `H ⪰ 0`, KKT ⇒ global min); `indicated` ⇒ the indicated verdicts held (no QP claim); F8 statuses, `unverified`: none |
 | `label_run_independent`, `status_claim_bearing_indep_stop` | T-R2 r5 §1.3 Theorem LABEL (i) | proved | the recorded stop reason selects only among claim-free statuses |
 | `certified_needs_rank`, `optimal_kkt` | T-R2 r5 §1.3 Corollary; row F5 | proved | |
 | `declared_counterexample` | T-R2 r5 table 1.2 row F2 "under the declaration" | **REFUTED as stated** (review A.1 right) | one-variable `q = −x²/2` |
@@ -222,7 +225,7 @@ counterexample unless it says so):
 | `G_hi`'s `(nη)√m` | coefficient as `dotFl_err` (`Kη`) | — |
 | `d_lo`'s `ρ_lo` (not `ρ_hi`) | direction necessary | `d_lo ≤ ‖r̂‖ − …` needs a lower bound on `‖r̂‖` |
 | `c_hi`, intended `(G_hi /up σ) /up σ` | sound without positivity of any product | the post-fix extra rejection `σ ×dn σ ≤ 0` is NOT needed for soundness |
-| `grow_body` checks `d_lo > 0`, `c_hi ≥ 0`, `σ_new > 0` | not needed for soundness | a non-positive `s_lo` or `σ_new` is trivially a lower bound; they reject useless outputs |
+| `grow_body` checks `d_lo > 0`, `c_hi ≥ 0`, `σ_new > 0` | not needed for soundness WITH THE INTENDED `c_hi`; `c_hi ≥ 0` is load-bearing under the shipped formula | a non-positive `s_lo` or `σ_new` is trivially a lower bound; with the shipped `c_hi` a negative value must be rejected |
 
 
 ## Not modelled

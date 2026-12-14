@@ -1,7 +1,7 @@
 import QpKernelProofs.VecNorm
 
 /-!
-# The floating-point layer: an abstract binary64 model and the outward-rounded primitives
+# The floating-point layer: binary64 with UNBOUNDED exponent, and the outward-rounded primitives
 
 Formalized against the CODE: `origin/qp-kernel` @ `a4a67e874`,
 `include/hven/detail/qp/kernel/fp_outward.h` (cited `FO.h:L`) and `src/qp/kernel/fp_outward.cpp`
@@ -11,8 +11,13 @@ in its docstring with the line it comes from.
 ## 9a. The abstract model `FPModel`
 
 Mathlib (this pin) has no usable IEEE-754 layer (`Mathlib.Data.FP` is an experimental, deprecated
-stub), so binary64 is abstracted to exactly the facts these proofs use, as structure fields that a
-concrete model can discharge later:
+stub), so the arithmetic is abstracted to the facts these proofs use, as structure fields. **What the
+fields model is binary64 round-to-nearest-even with gradual underflow and an UNBOUNDED exponent
+range** (Higham's model (2.8) with an absolute underflow term): every field holds there, but four of
+them (`fl_err`, `fl_add_err`, `out_up`, `out_dn`) are FALSE for real binary64 once overflow exists.
+The theorems therefore apply to the code **only for executions in which no floating-point operation
+overflows**; on such an execution every binary64 operation equals the unbounded-exponent one
+(`fl64`, `fl64_eq_of_finite`). The model is inhabited (`trivialModel`), so no theorem is vacuous.
 
 * `rep` — the finite doubles; `fl` — rounding of an exact real result; `succ`/`pred` — the
   neighbouring doubles (`FO.cpp:89-102`).
@@ -21,9 +26,10 @@ concrete model can discharge later:
   underflow term holds: `|fl(x) − x| ≤ u|x| + η/2` (`fl_err`, `u = 2⁻⁵³`, `η = 2⁻¹⁰⁷⁴`), and the sum
   of two doubles underflows exactly: `|fl(a + b) − (a + b)| ≤ u|a + b|` (`fl_add_err`). With FTZ/DAZ
   set, neither holds (a subnormal input read as 0, or a subnormal result flushed).
-* **No overflow:** `fl` is total with the bound above, i.e. every rounded result modelled is finite.
-  The code's final `isfinite` checks reject a reading whose result overflowed; the only places where
-  an overflowed (+∞) intermediate can reach a finite result are noted where they occur.
+* **No overflow (a precondition on the EXECUTION, not a property of binary64):** `fl` is total with
+  the bound above. The code's final `isfinite` checks reject most readings in which a result
+  overflowed; the places where an overflowed (+∞) intermediate can still reach a finite, defined
+  result are listed as caveats where they occur (`certify_sigma_min_sound`).
 * Rounding is monotone (`fl_mono`), as round-to-nearest is.
 * `succ(0) = η` and `pred(v) = −succ(−v)` (`FO.cpp:93-95, 102`); rounding to nearest is symmetric,
   `fl(−x) = −fl(x)` (`fl_neg`). These three are used only by the refutation lemmas.
@@ -35,7 +41,7 @@ concrete model can discharge later:
 
 namespace QpKernelProofs
 
-/-- The abstract binary64 model (see the module docstring). -/
+/-- The arithmetic model: binary64 with unbounded exponent (see the module docstring). -/
 structure FPModel where
   u : ℝ
   η : ℝ
@@ -184,6 +190,58 @@ theorem gammaUp_bounds {k : ℕ} (hk : k ≤ 2 ^ 26) :
   rw [hb]
   linarith
 
+/-! ### Non-vacuity and the overflow boundary -/
+
+/-- The binary64 result WITH overflow, read from the model: `none` (an infinity) when the
+unbounded-exponent result exceeds `Ω = DBL_MAX` in magnitude, else that result. -/
+noncomputable def fl64 (Ω x : ℝ) : Option ℝ := if |M.fl x| ≤ Ω then some (M.fl x) else none
+
+/-- On an execution in which an operation does not overflow, the binary64 operation equals the
+unbounded-exponent one: the assumption under which every code-soundness theorem applies. -/
+theorem fl64_eq_of_finite {Ω x : ℝ} (h : |M.fl x| ≤ Ω) : M.fl64 Ω x = some (M.fl x) := by
+  simp [fl64, h]
+
 end FPModel
+
+set_option exponentiation.threshold 1100 in
+/-- **An inhabitant** (non-vacuity of `FPModel`): exact arithmetic, every real representable,
+`succ x = x + η`, `pred x = x − η`. -/
+noncomputable def trivialModel : FPModel where
+  u := (1 / 2 : ℝ) ^ 53
+  η := (1 / 2 : ℝ) ^ 1074
+  hu := rfl
+  hη := rfl
+  rep := fun _ => True
+  fl := id
+  succ := fun x => x + (1 / 2 : ℝ) ^ 1074
+  pred := fun x => x - (1 / 2 : ℝ) ^ 1074
+  rep_zero := trivial
+  rep_one := trivial
+  rep_neg := fun _ _ => trivial
+  rep_abs := fun _ _ => trivial
+  fl_rep := fun _ => trivial
+  fl_exact := fun _ _ => rfl
+  fl_err := fun x => by simp only [id, sub_self, abs_zero]; positivity
+  fl_add_err := fun a b _ _ => by simp only [id, sub_self, abs_zero]; positivity
+  fl_mono := monotone_id
+  out_up := fun x => le_add_of_nonneg_right (pow_nonneg (by norm_num) _)
+  out_dn := fun x => sub_le_self _ (pow_nonneg (by norm_num) _)
+  succ_le := fun x _ hx => by
+    have := mul_nonneg hx (mul_nonneg (show (0 : ℝ) ≤ 2 by norm_num)
+      (pow_nonneg (show (0 : ℝ) ≤ 1 / 2 by norm_num) 53))
+    show x + _ ≤ _
+    rw [mul_add, mul_one]; linarith
+  pred_ge := fun x _ hx => by
+    have := mul_nonneg hx (mul_nonneg (show (0 : ℝ) ≤ 2 by norm_num)
+      (pow_nonneg (show (0 : ℝ) ≤ 1 / 2 by norm_num) 53))
+    show _ ≤ x - _
+    rw [mul_sub, mul_one]; linarith
+  rep_nat_u := fun _ _ => trivial
+  rep_one_sub_nat_u := fun _ _ => trivial
+  rep_nat_eta := fun _ _ => trivial
+  rep_nat := fun _ _ => trivial
+  succ_zero := zero_add _
+  pred_eq := fun x => by show x - _ = -(-x + _); rw [neg_add, neg_neg, sub_eq_add_neg]
+  fl_neg := fun _ => rfl
 
 end QpKernelProofs

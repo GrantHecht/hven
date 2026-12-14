@@ -3,7 +3,16 @@ import QpKernelProofs.FgmCopositive
 import QpKernelProofs.Farkas
 
 /-!
-# 10e. Theorem LABEL (T-R2 r5 §1.3; PO-LABEL), the strongest true version
+# 10e. Theorem LABEL for the r5 DESIGN labeller (T-R2 r5 §1.3; PO-LABEL), strongest true version
+
+**Scope: this file models the r5 DESIGN, not the 0.2.0 release.** The release (r6 spec §1) has no
+`declared` label (a declaration never produces a label), and its `kIndicated` rests on ONE inertia
+read where `Report.indicated` here needs two indicator verdicts. `Status.optimal ⇒ KKT of QP(r)` here
+ASSUMES a sound first-order verifier (`TerminalData.Sound.f1`); the SHIPPED `kOptimal` is not such a
+verifier, so `Status.claim .optimal` must not be presented as the meaning of the shipped status.
+`QP(r)` here is the QP perturbed by the COMPUTED residuals (`QProb.perturbed`); the release's
+"perturbed by the reported tolerances" is a different object until the two are defined identically.
+A separate labeller matching r6 exactly is to be added once the r6 spec is in hand.
 
 Exact-real form. The floating-point verifiers are not formalized: their soundness is the hypothesis
 `Sound` (one field per verifier, each a statement about the terminal data only). Following the round-5

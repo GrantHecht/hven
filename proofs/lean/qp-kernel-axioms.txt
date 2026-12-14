@@ -210,3 +210,5 @@
 'QpKernelProofs.FPModel.certify_rank_sound' depends on axioms: [propext, Classical.choice, Quot.sound]
 'QpKernelProofs.FPModel.grow_sigma_sound' depends on axioms: [propext, Classical.choice, Quot.sound]
 'QpKernelProofs.FPModel.certify_rank_grow_sound' depends on axioms: [propext, Classical.choice, Quot.sound]
+'QpKernelProofs.trivialModel' depends on axioms: [propext, Classical.choice, Quot.sound]
+'QpKernelProofs.FPModel.fl64_eq_of_finite' depends on axioms: [propext, Classical.choice, Quot.sound]

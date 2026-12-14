@@ -13,7 +13,15 @@ finite positive double (`sigma_usable`; the `m = 0`, `σ_lo = +∞` branch is ou
 (e_r /up σ)` (with `σ ×dn σ ≤ 0` treated as invalid — an extra rejection, which only narrows the set
 of valid outputs and so does not affect soundness). The code at `a4a67e874` computes
 `G_hi /up (σ ×dn σ)`, which has the WRONG SIGN when `σ ×dn σ` underflows to `−η`
-(`FpNecessity.chi_term_wrong_sign`, group 9); that defect is not what is verified here.
+(`FpNecessity.chi_term_wrong_sign`, group 9); that defect is not what is verified here, and it is
+REACHABLE (the faithfulness review's binary64 port: `A = [α, 0]ᵀ`, `α = 0x1.187134be64577p-537`,
+`X̂ = 1.99·2⁵¹¹`, `a = (0, 1)`, `ĉ = 0` gives a valid reading with `c_hi ≈ −7.79e161`). **The `c_hi`
+conjunct of `certify_rank_sound` is therefore about a program that HAS NOT SHIPPED** (true of
+`a4a67e874` only for `d_lo` and `d_hi`) until the fix lands on `origin/qp-kernel`; this file is to be
+re-pinned to that commit then.
+
+Arithmetic: `FPModel` is binary64 with UNBOUNDED exponent; these theorems apply to the code only for
+executions in which no floating-point operation overflows (`FpModel`, `FPModel.fl64`).
 
 Exact cores in coordinates (`Matrix`, `vn`), with `c*` any least-squares solution — the normal
 equations `Aᵀ(a − Ac*) = 0` (equivalently `Ac* = Pa`) — and `d* = ‖a − Ac*‖ = min_c ‖a − Ac‖`
@@ -207,19 +215,19 @@ namespace FPModel
 
 variable (M : FPModel) {n m : ℕ}
 
-/-- `r̂_i`: `s = a_i; s -= A_ik ĉ_k` (`RC.cpp:283-289`); `fl(s − fl(p)) = fl(s + (−fl(p)))`. -/
+/-- `r̂_i`: `s = a_i; s -= A_ik ĉ_k` (`RC.cpp:276-282`); `fl(s − fl(p)) = fl(s + (−fl(p)))`. -/
 noncomputable def rhatF (A : Matrix (Fin n) (Fin m) ℝ) (a : Fin n → ℝ) (c : Fin m → ℝ) :
     Fin n → ℝ :=
   fun i => M.flSumFrom (a i) (List.ofFn fun k => -M.fl (A i k * c k))
 
-/-- `ĝ_k = fl(Σ_i A_ik r̂_i)` (`RC.cpp:290-297`). -/
+/-- `ĝ_k = fl(Σ_i A_ik r̂_i)` (`RC.cpp:283-290`). -/
 noncomputable def ghatF (A : Matrix (Fin n) (Fin m) ℝ) (a : Fin n → ℝ) (c : Fin m → ℝ) :
     Fin m → ℝ :=
   fun k => M.dotFl (fun i => A i k) (M.rhatF A a c)
 
 noncomputable def nrm2HiV {N : ℕ} (x : Fin N → ℝ) : ℝ := M.nrm2Hi (M.sumSquares (List.ofFn x)) N
 
-/-- `e_r := (Γ(m+1) ×up (ν_a +up κ_A ×up c₁)) +up ((mη) ×up sqrt_up(n))` (`RC.cpp:304-305`). -/
+/-- `e_r := (Γ(m+1) ×up (ν_a +up κ_A ×up c₁)) +up ((mη) ×up sqrt_up(n))` (`RC.cpp:301-302`). -/
 noncomputable def eR (κ : ℝ) (a : Fin n → ℝ) (c : Fin m → ℝ) : ℝ :=
   M.addUp (M.mulUp (M.gammaUp (m + 1)) (M.addUp (M.nrm2HiV a) (M.mulUp κ (M.sumAbsHi (List.ofFn c)))))
     (M.mulUp (M.fl (m * M.η)) (M.sqrtUp n))
@@ -230,23 +238,23 @@ noncomputable def rhoHi (A : Matrix (Fin n) (Fin m) ℝ) (a : Fin n → ℝ) (c 
 noncomputable def rhoLo (A : Matrix (Fin n) (Fin m) ℝ) (a : Fin n → ℝ) (c : Fin m → ℝ) : ℝ :=
   M.nrm2Lo (M.sumSquares (List.ofFn (M.rhatF A a c))) n
 
-/-- `G_hi := nrm2_hi(ĝ) +up (Γ(n) ×up α_F ×up ρ_hi) +up ((nη) ×up sqrt_up(m))` (`RC.cpp:307-309`). -/
+/-- `G_hi := nrm2_hi(ĝ) +up (Γ(n) ×up α_F ×up ρ_hi) +up ((nη) ×up sqrt_up(m))` (`RC.cpp:304-306`). -/
 noncomputable def gHi (A : Matrix (Fin n) (Fin m) ℝ) (αF : ℝ) (a : Fin n → ℝ) (c : Fin m → ℝ) : ℝ :=
   M.addUp (M.addUp (M.nrm2HiV (M.ghatF A a c))
       (M.mulUp (M.mulUp (M.gammaUp n) αF) (M.rhoHi A a c)))
     (M.mulUp (M.fl (n * M.η)) (M.sqrtUp m))
 
-/-- `d_lo := (ρ_lo −dn e_r) −dn (G_hi /up σ)` (`RC.cpp:311`). -/
+/-- `d_lo := (ρ_lo −dn e_r) −dn (G_hi /up σ)` (`RC.cpp:308`). -/
 noncomputable def dLo (A : Matrix (Fin n) (Fin m) ℝ) (κ αF σ : ℝ) (a : Fin n → ℝ) (c : Fin m → ℝ) :
     ℝ :=
   M.subDn (M.subDn (M.rhoLo A a c) (M.eR κ a c)) (M.divUp (M.gHi A αF a c) σ)
 
-/-- `d_hi := ρ_hi +up e_r` (`RC.cpp:312`). -/
+/-- `d_hi := ρ_hi +up e_r` (`RC.cpp:309`). -/
 noncomputable def dHi (A : Matrix (Fin n) (Fin m) ℝ) (κ : ℝ) (a : Fin n → ℝ) (c : Fin m → ℝ) : ℝ :=
   M.addUp (M.rhoHi A a c) (M.eR κ a c)
 
 /-- `c_hi`, the INTENDED post-fix formula `c₂ +up ((G_hi /up σ) /up σ) +up (e_r /up σ)` (the code
-at `a4a67e874`, `RC.cpp:314-315`, divides by `σ ×dn σ` instead: wrong sign on underflow). -/
+at `a4a67e874`, `RC.cpp:311-312`, divides by `σ ×dn σ` instead: wrong sign on underflow). -/
 noncomputable def cHi (A : Matrix (Fin n) (Fin m) ℝ) (κ αF σ : ℝ) (a : Fin n → ℝ) (c : Fin m → ℝ) :
     ℝ :=
   M.addUp (M.addUp (M.nrm2HiV c) (M.divUp (M.divUp (M.gHi A αF a c) σ) σ))
@@ -414,8 +422,9 @@ theorem ghatF_vn_err (A : Matrix (Fin n) (Fin m) ℝ) (a : Fin n → ℝ) (c : F
   nlinarith [mul_le_mul_of_nonneg_left h2 hΓ]
 
 /-- **10a. R-FP as implemented is sound** (`certify_rank`, `rank_body`, `RC.cpp:263-323`, with
-`c_hi` in its INTENDED post-fix form — see the module docstring and
-`FpNecessity.chi_term_wrong_sign` for the defect of the code at `a4a67e874`): with `a`, `ĉ` finite
+`c_hi` in its INTENDED post-fix form, NOT SHIPPED at `a4a67e874` — see the module docstring and
+`FpNecessity.chi_term_wrong_sign` for the reachable defect of the shipped code; for executions with no
+floating-point overflow): with `a`, `ĉ` finite
 doubles (the entries of `A` need not be: every product is rounded once, which `fl_err` covers for
 any real), `m + 1, n ≤ 2²⁶` (`dims_ok`), `0 < σ ≤ σ_min(A)`, `κ ≥ 0` bounding every column norm and
 `α_F ≥ ‖A‖_F` (`column_norms`' contract), and any `c*` solving the normal equations
@@ -533,8 +542,11 @@ theorem certify_rank_sound (A : Matrix (Fin n) (Fin m) ℝ) (a : Fin n → ℝ) 
 branch): with `0 < σ ≤ σ_min(A)`, `c*` solving the normal equations, and inputs with
 `d_lo ≤ d* = ‖a − Ac*‖` and `‖c*‖ ≤ c_hi` (what `certify_rank_sound` delivers), the computed
 `σ_new` satisfies `σ_new·√(‖v‖² + t²) ≤ ‖Av + ta‖` for all `(v, t)`, i.e. `σ_new ≤ σ_min([A a])`.
-The code's checks `d_lo > 0`, `c_hi ≥ 0` and `σ_new > 0` are NOT needed for this inequality (a
-non-positive `s_lo` or `σ_new` is trivially a lower bound); they only reject useless outputs.
+For INPUTS SATISFYING `‖c*‖ ≤ c_hi` — which the intended `c_hi` delivers — the code's checks
+`d_lo > 0`, `c_hi ≥ 0` and `σ_new > 0` are not needed for this inequality (a non-positive `s_lo` or
+`σ_new` is trivially a lower bound). Under the SHIPPED `c_hi` formula (`a4a67e874`), whose value can
+be negative, the `c_hi ≥ 0` check is LOAD-BEARING: it is what rejects the defective readings. For
+executions with no floating-point overflow.
 Proved (statement under review). -/
 theorem grow_sigma_sound {n' m' : Type*} [Fintype n'] [Fintype m'] (A : Matrix n' m' ℝ) (a : n' → ℝ)
     {σ : ℝ} (hσ : 0 < σ) (hσA : ∀ v, σ * vn v ≤ vn (A *ᵥ v)) (cs : m' → ℝ)
