@@ -252,7 +252,11 @@ std::string read_doc(const char *name) {
     EXPECT_TRUE(in) << "missing " << path;
     std::ostringstream text;
     text << in.rdbuf();
-    return text.str();
+    // A Windows checkout may give a docs page CRLF line ends; the searches below are written with
+    // '\n', so every '\r' is dropped and no page read here depends on the checkout's line ends.
+    std::string bytes = text.str();
+    bytes.erase(std::remove(bytes.begin(), bytes.end(), '\r'), bytes.end());
+    return bytes;
 }
 
 struct KeyUse {
@@ -331,7 +335,6 @@ TEST(TraceSchemaDoc, EveryKeyDocumented) {
     }
 }
 
-
 // The keys below `solve.end.counters`, as dotted paths relative to `counters` (`major_iters`,
 // `diagnostics.ssn.ssn_iters`, `diagnostics.experimental.qp.witness_reads`), leaves only: a key
 // whose value is an object (`diagnostics`, `ssn`, ...) is a container, not a counter.
@@ -399,9 +402,9 @@ TEST(TraceSchemaDoc, EveryCounterKeyDocumented) {
     EXPECT_GT(checked, 200U) << "the scanner found too few counter keys";
 #define HVEN_TEST_EXPERIMENTAL_COUNTER(T, i, n)                                                    \
     ++checked;                                                                                     \
-    if (page.find(std::string("\n### `diagnostics.experimental.") + (n) + "`\n") ==            \
+    if (page.find(std::string("\n### `diagnostics.experimental.") + (n) + "`\n") ==                \
         std::string::npos) {                                                                       \
-        missing.insert(std::string("diagnostics.experimental.") + (n));                          \
+        missing.insert(std::string("diagnostics.experimental.") + (n));                            \
     }
     HVEN_EXPERIMENTAL_COUNTER_KEYS(HVEN_TEST_EXPERIMENTAL_COUNTER)
 #undef HVEN_TEST_EXPERIMENTAL_COUNTER

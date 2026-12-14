@@ -3,6 +3,9 @@ tests/trace/golden/trace_v1/*.jsonl text eol=lf
 
 # The generated options reference: its bytes are the generator's output (a test compares them).
 docs/options-reference.md -text
+# The generated counters reference: likewise a generated page whose bytes a test reads
+# (TraceSchemaDoc.EveryCounterKeyDocumented).
+docs/counters-reference.md -text
 
 # The options-dump fixtures: LF bytes are the contract (captured from the hand-written dump at
 # 0cecdc6d0; a Windows checkout with core.autocrlf would otherwise compare CRLF text).
