@@ -431,6 +431,19 @@
 'GlobalizationProofs.SqpCriticality.sq1_noSub_early_index_countermodel' depends on axioms: [propext,
  Classical.choice,
  Quot.sound]
+'GlobalizationProofs.SqpCriticality.p1_rung_rejected' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpCriticality.sq1_noSub_early_index_countermodel_ungated_ladder' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.SqpCriticality.nsy_succ' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpCriticality.nsy_pos' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpCriticality.nsy_le' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpCriticality.ns_trial_half' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpCriticality.ns_fstep' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpCriticality.ns_rung0_rejected' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpCriticality.sq1_noSub_propagates_consistent' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
 'GlobalizationProofs.CriticalityModels.sq3y_succ' depends on axioms: [propext, Classical.choice, Quot.sound]
 'GlobalizationProofs.CriticalityModels.sq3y_pos' depends on axioms: [propext, Classical.choice, Quot.sound]
 'GlobalizationProofs.CriticalityModels.sq3y_le' depends on axioms: [propext, Classical.choice, Quot.sound]

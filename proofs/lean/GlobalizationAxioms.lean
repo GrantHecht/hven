@@ -322,6 +322,15 @@ import GlobalizationProofs
 #print axioms GlobalizationProofs.SqpCriticality.p1_fstep
 #print axioms GlobalizationProofs.SqpCriticality.p1_fstep_run
 #print axioms GlobalizationProofs.SqpCriticality.sq1_noSub_early_index_countermodel
+#print axioms GlobalizationProofs.SqpCriticality.p1_rung_rejected
+#print axioms GlobalizationProofs.SqpCriticality.sq1_noSub_early_index_countermodel_ungated_ladder
+#print axioms GlobalizationProofs.SqpCriticality.nsy_succ
+#print axioms GlobalizationProofs.SqpCriticality.nsy_pos
+#print axioms GlobalizationProofs.SqpCriticality.nsy_le
+#print axioms GlobalizationProofs.SqpCriticality.ns_trial_half
+#print axioms GlobalizationProofs.SqpCriticality.ns_fstep
+#print axioms GlobalizationProofs.SqpCriticality.ns_rung0_rejected
+#print axioms GlobalizationProofs.SqpCriticality.sq1_noSub_propagates_consistent
 #print axioms GlobalizationProofs.CriticalityModels.sq3y_succ
 #print axioms GlobalizationProofs.CriticalityModels.sq3y_pos
 #print axioms GlobalizationProofs.CriticalityModels.sq3y_le

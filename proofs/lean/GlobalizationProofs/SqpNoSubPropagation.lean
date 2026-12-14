@@ -29,6 +29,8 @@ per-ε package tails. That index is NOT code-known.
 * `sq1_noSub_once_fTail_false` — SQ1-T6c with `hNoSub` assumed once instead of everywhere.
 * `sq1_noSub_of_start_floor` — what discharges "hNoSub once" from the code side: a start radius
   `Δstart k ≥ Δfl` at ONE index `k` at which `μ·h_k ≤ min(Δfl, γ·Δacc)`.
+* `sq1_noSub_propagates_consistent` (R6) — the PROCESS rule-5 consistency model: one run
+  satisfying every hypothesis of `sq1_noSub_propagates` together, `hsmall` included.
 
 **Code side (anchors @ f651ed1f8, verified this pass; statements document §10):** the shipped
 radius never goes below `trust_region_min` (validated `> 0`, `src/sqp/sqp_options.cpp:202-215`):
@@ -36,20 +38,35 @@ every shrink is guarded by `shrink_hits_floor` (`src/sqp/sqp_solver.cpp:12448-12
 path `:11830` then `:11864`; routed-failure shrink `:11042`, `:11319`; rollback `:9435`), the
 restoration restart is `max(trust_region_min, 0.1·Δ_base)` (`:8484`, `:12456-12460`), the
 initial radius is `trust_region_initial ≥ trust_region_min` and a warm radius is clamped
-(`:6089-6091`), and accepts keep or grow (`:12146`). A shrink that would cross the floor is not
-taken: it becomes a restoration request (or the `kTrustRegionFloor` exit). So on every major
-the run model represents, `Δstart k ≥ trust_region_min`: `sq1_noSub_of_start_floor` at
-`Δfl = trust_region_min` discharges `hNoSub` at EVERY major past the index where
-`μ·h_k ≤ min(trust_region_min, γ·Δacc)`, and in particular "hNoSub once".
+(`:6089-6091`), and accepts keep or grow (`:12146`). Lead's ruling (2026-12-14): hL5 holds with
+Δfl = trust_region_min on every major the run model represents. A radius collapse is not
+prevented; it becomes a restoration request or one of the finite stops below, all outside the
+infinite-run model. A shrink that would cross the floor is not taken. Its outcomes are: on a
+judged reject (`:11830`), the `kTrustRegionFloor` exit (`:11833-11837`) or a restoration
+request (`:11847`); on a routed QP failure (`:11318-11319`), the `kTrustRegionFloor` exit
+(`:11328-11332`), `kFinishQpFailure` at a feasible point with no restoration (`:11337-11341`),
+or a restoration request (`:11347`); on the elastic-terminal ladder, the shrink rung is skipped
+(`:11041-11043`), then `kFinishQpFailure` at a feasible point (`:11070-11074`) or a restoration
+request (`:11077`); on a blocked non-finite rollback, `kNonFiniteIterate`/`kNonFiniteStart`
+with `kNumericalError` (`:9494-9504`, `:10242-10250`). A restoration that does not resume ends
+the solve (`:11861`, `:11363`, `:11111`). So on every major the run model represents,
+`Δstart k ≥ trust_region_min`: `sq1_noSub_of_start_floor` at `Δfl = trust_region_min`
+discharges `hNoSub` at EVERY major past the index where `μ·h_k ≤ min(trust_region_min, γ·Δacc)`,
+and in particular "hNoSub once". Scale (rule 7): the model's `Δ` is in engine (column-scaled)
+units, and at the default `trust_region_min = 1e-10` (`include/hven/sqp/sqp_options.h:708`)
+that regime needs `h_k ≤ 1e-10/μ`, four orders below the default
+`common.feasibility_tol = 1e-6` at `μ = 1` (`include/hven/solver/common_options.h:87`). A
+finite solve reaches it, if at all, only long after its convergence test already counts the
+point feasible.
 
 **Conditional schemas, not solver-run claims.** Every theorem here is a statement about the
 oracle run under named rows (L6's ladder, L7h, T2's acceptance window as `hAcc`, `hgap`,
 `hcf`); none claims the shipped solver satisfies them. Tolerance gap (rule 7): the Lean model is
 exact arithmetic, with exact `h`, exact radii and exact rung arithmetic; the code's floor test
 is the floating-point `delta * 0.5 < trust_region_min`, with `delta` in engine units under
-column scaling. The run model excludes SOC, elastic, zero-step, full-step and watchdog commits
-(statements §5 item 5), and a restoration entered at `h = 0` (unrepresentable: `r_coh` needs
-`θ > 0`).
+column scaling. The run model excludes SOC, elastic, zero-step, full-step and watchdog commits,
+and an accepted commit later undone by the non-finite rollback (`:9433-9470`) (statements §5
+item 5), and a restoration entered at `h = 0` (unrepresentable: `r_coh` needs `θ > 0`).
 -/
 
 namespace GlobalizationProofs
@@ -234,7 +251,10 @@ restoration restart `Δfl = max(trust_region_min, 0.1·Δ_base)` holds at the fi
 resume (`sqp_solver.cpp:8484`). Either one discharges `hNoSub` at `k` only when `k` is past the
 analysis tail and `h_k ≤ min(Δfl, γ·Δacc)/μ` — neither of which the solver can check. A
 conditional schema; tolerance gap (rule 7): exact arithmetic, and the code's floor test is the
-floating-point `delta * 0.5 < trust_region_min`. -/
+floating-point `delta * 0.5 < trust_region_min`. Scale (rule 7): `Δ` is in engine
+(column-scaled) units; at the default `trust_region_min = 1e-10` the first instance needs
+`h_k ≤ 1e-10/μ`, far below the default `common.feasibility_tol = 1e-6`, a regime a finite solve
+reaches, if at all, long after its convergence test counts the point feasible. -/
 theorem sq1_noSub_of_start_floor
     (P : FunnelParams) (D : CritData X) {η : ℝ}
     (R : CriticalityRun (P.strategy P.klvUpdate) η D)
@@ -431,7 +451,15 @@ restoration re-entry while `h` is still large) does not keep the radius up.
 on toy oracle data (`Option ℕ` states, exact geometric sequences) that no shipped solver
 produces; in particular the shipped `trust_region_min` floor exit (`sqp_solver.cpp:11830`,
 `:12448-12450`) would turn the vanishing radii into a restoration request, which this model
-omits. No option-validation-excluded value is used for the funnel constants. -/
+omits. No option-validation-excluded value is used for the funnel constants.
+
+The "radii vanish" conjunct CANNOT happen in shipped code: the floor intervenes. Reading the
+model's radii as engine units at the default `trust_region_min = 1e-10`, the first shrink that
+would cross it is at major 18 (the reviewer's count, checked here: `Δ_17 = 2·4^{-17} ≈ 1.16e-10`,
+and halving it falls below `1e-10`). The solve then takes one of the outcomes listed in the
+module header. The countermodel also fits an UNGATED first-acceptable-rung ladder
+(`sq1_noSub_early_index_countermodel_ungated_ladder`): rungs 0–1 at every major `k ≥ 1` fail
+Armijo while switching holds. -/
 theorem sq1_noSub_early_index_countermodel :
     FunnelInit p1P p1D.toLS (p1Run.seq 0) ∧
     (∀ k, (1 : ℝ) ≤ (curM p1D.toLS (p1Run.seq k)).φ) ∧
@@ -593,6 +621,311 @@ theorem sq1_noSub_early_index_countermodel :
     refine ⟨n, ?_⟩
     show 2 * (1/4 : ℝ) ^ n < ε
     linarith
+
+/-- The countermodel's skipped rungs at major `k + 1` (radii `2·4^{-k}` and `4^{-k}`) are
+rejected OUTRIGHT, compatible or not: Armijo fails (`¼·min(1, r) ≥ ¼·4^{-k} > 3/16·4^{-k}`,
+the realized decrease) and switching holds, so neither acceptance type applies. -/
+theorem p1_rung_rejected (k : ℕ) {i : ℕ} (hi : i < 2) :
+    ¬ Acceptable (p1P.strategy p1P.klvUpdate) (1/2) p1D.toLS (p1Run.seq (k + 1))
+      (p1Δs (k + 1) * (1/2 : ℝ) ^ i) := by
+  have hq0 : 0 < (1/4 : ℝ) ^ k := by positivity
+  have hq1 : (1/4 : ℝ) ^ k ≤ 1 := pow_le_one₀ (by norm_num) (by norm_num)
+  have hr : p1Δs (k + 1) * (1/2 : ℝ) ^ i = 2 * (1/4 : ℝ) ^ k * (1/2 : ℝ) ^ i := rfl
+  have hrq : (1/4 : ℝ) ^ k ≤ p1Δs (k + 1) * (1/2 : ℝ) ^ i ∧
+      p1Δs (k + 1) * (1/2 : ℝ) ^ i ≤ 2 * (1/4 : ℝ) ^ k := by
+    rw [hr]
+    interval_cases i <;> simp only [pow_zero, pow_one] <;> constructor <;> linarith
+  have hmin : (1/4 : ℝ) ^ k ≤ min 1 (p1Δs (k + 1) * (1/2 : ℝ) ^ i) := le_min hq1 hrq.1
+  obtain ⟨ha0, ha1⟩ := p1_half_le k
+  have hqa : (1/4 : ℝ) ^ k ≤ (1/2 : ℝ) ^ k := by rw [p1_quarter]; nlinarith
+  have hsub : ¬ (p1hv (k + 1) ≤ p1Δs (k + 1) * (1/2 : ℝ) ^ i) := by
+    show ¬ (3 * (1/2 : ℝ) ^ k ≤ p1Δs (k + 1) * (1/2 : ℝ) ^ i)
+    intro h
+    linarith [hrq.2]
+  have htr : p1trial (some (k + 1)) (p1Δs (k + 1) * (1/2 : ℝ) ^ i) = some (k + 2) := by
+    show (if p1hv (k + 1) ≤ p1Δs (k + 1) * (1/2 : ℝ) ^ i then none else some (k + 2)) =
+      some (k + 2)
+    simp only [hsub, ↓reduceIte]
+  rintro (hF | hH)
+  · have harm := ((SqpQuadratic.fStep_iff_code p1P p1P.klvUpdate (1/2) p1D.toPredData _ _).mp
+      hF).2.2
+    have h1 : 1/2 * (1/2 * min 1 (p1Δs (k + 1) * (1/2 : ℝ) ^ i)) ≤
+        p1φ (k + 1) - (p1meas (p1trial (some (k + 1)) (p1Δs (k + 1) * (1/2 : ℝ) ^ i))).φ :=
+      harm
+    rw [htr] at h1
+    have h2 : p1φ (k + 1) - (p1meas (some (k + 2))).φ = 3/16 * (1/4 : ℝ) ^ k := by
+      show (1 + (1/4 : ℝ) ^ (k + 1)) - (1 + (1/4 : ℝ) ^ (k + 2)) = 3/16 * (1/4 : ℝ) ^ k
+      rw [pow_succ, pow_succ, pow_succ]
+      ring
+    linarith
+  · have hsw := ((SqpQuadratic.hStep_iff_code p1P p1P.klvUpdate p1D.toPredData _ _).mp hH).2.1
+    apply hsw
+    show 1/36 * (3 * (1/2 : ℝ) ^ k) ^ 2 ≤ 1/2 * min 1 (p1Δs (k + 1) * (1/2 : ℝ) ^ i)
+    have h9 : (3 * (1/2 : ℝ) ^ k) ^ 2 = 9 * (1/4 : ℝ) ^ k := by rw [p1_quarter]; ring
+    rw [h9]
+    linarith
+
+/-- **The countermodel also fits an UNGATED first-acceptable-rung ladder** (R6, 2026-12-14,
+UNREVIEWED): at every major the committed radius is `Δstart·(1/2)^j` with EVERY earlier rung
+rejected, with no compatibility gate on the rejection (major 0 commits its start rung; at major
+`k + 1` rungs 0–1 fail Armijo while switching holds, `p1_rung_rejected`). So the gated `hL6`
+used in `sq1_noSub_early_index_countermodel` is not what lets the radii fall. Same
+classification (RULE-LEVEL) and caveats as that theorem. -/
+theorem sq1_noSub_early_index_countermodel_ungated_ladder :
+    ∀ k, ∃ j, p1Run.Δ k = p1Δs k * (1/2 : ℝ) ^ j ∧
+      ∀ i < j, ¬ Acceptable (p1P.strategy p1P.klvUpdate) (1/2) p1D.toLS (p1Run.seq k)
+        (p1Δs k * (1/2 : ℝ) ^ i) := by
+  intro k
+  rcases k with _ | k
+  · refine ⟨0, ?_, fun i hi => absurd hi (Nat.not_lt_zero i)⟩
+    show 2 * (1/4 : ℝ) ^ 0 = 2 * (1/2 : ℝ) ^ 0
+    norm_num
+  · refine ⟨2, ?_, fun i hi => p1_rung_rejected k hi⟩
+    show 2 * (1/4 : ℝ) ^ (k + 1) = 2 * (1/4 : ℝ) ^ k * (1/2 : ℝ) ^ 2
+    rw [pow_succ]
+    ring
+
+/-! ## P-1 consistency side (R6): every hypothesis of `sq1_noSub_propagates` at once
+
+PROCESS rule 5 for P-1's corollary. The countermodel above violates `hsmall`, so it is not a
+consistency model of `sq1_noSub_propagates`. The witness below satisfies all of its rows
+TOGETHER, `hsmall` included, with `h_k > 0` at every major, one genuine backtrack per major and
+a strict carry-forward. It is an all-f run with `χ ≡ 1` and `φ` UNBOUNDED BELOW. A consistent
+model of the theorem's regime (`χ ≥ ε` on an all-f tail, with the propagated floor) must have
+this shape once it also carries the certificate: with `φ` bounded below,
+`sq1_noSub_once_fTail_false` would derive `False`. -/
+
+/-- The witness's violations: `y_k = 2^{-2^{k+1}}` (`y₀ = 1/4`, `y_{k+1} = y_k²`). -/
+noncomputable def nsy (k : ℕ) : ℝ := (1/2 : ℝ) ^ (2 ^ (k + 1))
+
+theorem nsy_succ (k : ℕ) : nsy (k + 1) = nsy k ^ 2 := by
+  unfold nsy
+  rw [← pow_mul, pow_succ 2 (k + 1)]
+
+theorem nsy_pos (k : ℕ) : 0 < nsy k := by unfold nsy; positivity
+
+theorem nsy_le (k : ℕ) : nsy k ≤ 1/4 := by
+  unfold nsy
+  have h2 : 2 ≤ 2 ^ (k + 1) := by
+    have := Nat.one_lt_two_pow (Nat.succ_ne_zero k)
+    omega
+  calc (1/2 : ℝ) ^ (2 ^ (k + 1)) ≤ (1/2 : ℝ) ^ 2 :=
+        pow_le_pow_of_le_one (by norm_num) (by norm_num) h2
+    _ = 1/4 := by norm_num
+
+/-- The witness's objective values: `z_k = −k/2`, unbounded below. -/
+noncomputable def nsz (k : ℕ) : ℝ := -((k : ℝ) / 2)
+
+/-- The witness's oracle on `ℝ × ℝ`: `θ = |y|`, `φ = z`, `χ ≡ 1`, `pred = ½·min(1, Δ)`
+(`= ½·χ·min(χ, Δ)`), and the radius-dependent trial
+`(y, z) ↦ (y², z − min(1, Δ) + 2·max(2Δ − 1, 0))`: the bump above `Δ = 1/2` makes the start
+rung `Δ = 1` fail Armijo. -/
+noncomputable def nsD : CritData (ℝ × ℝ) where
+  meas x := ⟨|x.1|, x.2, abs_nonneg _⟩
+  trial x Δ := (x.1 ^ 2, x.2 - min 1 Δ + 2 * max (2 * Δ - 1) 0)
+  pred _ Δ := 1/2 * min 1 Δ
+  crit _ := 1
+  crit_nonneg _ := zero_le_one
+
+/-- The witness's start radii: `Δstart ≡ 1`, twice the committed `1/2` (the code's growth
+factor). -/
+noncomputable def nsΔs : ℕ → ℝ := fun _ => 1
+
+theorem ns_trial_half (k : ℕ) :
+    nsD.trial (nsy k, nsz k) (1/2) = (nsy (k + 1), nsz (k + 1)) := by
+  show (nsy k ^ 2, nsz k - min 1 (1/2) + 2 * max (2 * (1/2) - 1) 0) = (nsy (k + 1), nsz (k + 1))
+  rw [nsy_succ, min_eq_right (by norm_num : (1/2 : ℝ) ≤ 1),
+    show (2:ℝ) * (1/2) - 1 = 0 by norm_num, max_self]
+  congr 1
+  unfold nsz
+  push_cast
+  ring
+
+/-- Every compatible radius up to `1/2` is an f-type acceptance at every major. -/
+theorem ns_fstep (k : ℕ) {Δ : ℝ} (hg : nsy k ≤ Δ) (hΔ : Δ ≤ 1/2) :
+    FStep (p1P.strategy p1P.klvUpdate) (1/2) nsD.toLS
+      (⟨(nsy k, nsz k), 1⟩ : St (ℝ × ℝ) ℝ) Δ := by
+  have hy := nsy_pos k
+  have hyl := nsy_le k
+  have hm : min 1 Δ = Δ := min_eq_right (by linarith)
+  have hb : max (2 * Δ - 1) 0 = 0 := max_eq_right (by linarith)
+  refine (SqpQuadratic.fStep_iff_code p1P p1P.klvUpdate (1/2) nsD.toPredData _ _).mpr
+    ⟨?_, ?_, ?_⟩
+  · show |nsy k ^ 2| ≤ 1
+    rw [abs_of_nonneg (sq_nonneg _)]
+    nlinarith
+  · show 1/36 * |nsy k| ^ 2 ≤ 1/2 * min 1 Δ
+    rw [abs_of_pos hy, hm]
+    nlinarith
+  · show 1/2 * (1/2 * min 1 Δ) ≤ nsz k - (nsz k - min 1 Δ + 2 * max (2 * Δ - 1) 0)
+    rw [hm, hb]
+    linarith
+
+/-- The start rung `Δ = 1` is rejected at every major: Armijo fails (the bump makes the
+realized decrease `−1`), and switching holds, so it is not an h-step either. -/
+theorem ns_rung0_rejected (k : ℕ) :
+    ¬ Acceptable (p1P.strategy p1P.klvUpdate) (1/2) nsD.toLS
+      (⟨(nsy k, nsz k), 1⟩ : St (ℝ × ℝ) ℝ) 1 := by
+  have hy := nsy_pos k
+  have hyl := nsy_le k
+  rintro (hF | hH)
+  · have harm := ((SqpQuadratic.fStep_iff_code p1P p1P.klvUpdate (1/2) nsD.toPredData _ _).mp
+      hF).2.2
+    have h1 : 1/2 * (1/2 * min 1 (1:ℝ)) ≤
+        nsz k - (nsz k - min 1 1 + 2 * max (2 * 1 - 1) 0) := harm
+    rw [min_self, max_eq_left (by norm_num : (0:ℝ) ≤ 2 * 1 - 1)] at h1
+    linarith
+  · have hsw := ((SqpQuadratic.hStep_iff_code p1P p1P.klvUpdate nsD.toPredData _ _).mp hH).2.1
+    apply hsw
+    show 1/36 * |nsy k| ^ 2 ≤ 1/2 * min 1 (1:ℝ)
+    rw [abs_of_pos hy, min_self]
+    nlinarith
+
+/-- The witness's run: `x_k = (y_k, z_k)`, width `τ ≡ 1` (`FunnelInit`'s `max(1, 2·y₀)`), every
+major an accepted f-step committed at `Δ = 1/2` after rejecting `Δstart = 1`. -/
+noncomputable def nsRun : CriticalityRun (p1P.strategy p1P.klvUpdate) (1/2 : ℝ) nsD where
+  seq k := ⟨(nsy k, nsz k), 1⟩
+  kind _ := .fStep
+  Δ _ := 1/2
+  Δ_pos _ := by norm_num
+  f_coh k _ := by
+    refine ⟨ns_fstep k (by linarith [nsy_le k]) le_rfl, ?_⟩
+    show (⟨(nsy (k + 1), nsz (k + 1)), 1⟩ : St (ℝ × ℝ) ℝ) =
+      ⟨nsD.trial (nsy k, nsz k) (1/2), 1⟩
+    rw [ns_trial_half]
+  h_coh _ h := nomatch h
+  r_coh _ h := nomatch h
+
+/-- **R6 (2026-12-14, UNREVIEWED): a consistency model for `sq1_noSub_propagates`.** The run
+`nsRun` satisfies EVERY hypothesis of `sq1_noSub_propagates` together, `hsmall` included, at
+`K₁ = 0`, `ε = 1`, `γ = 1/2`, `Δstart ≡ 1`, `μ = μc = 1`, `Δacc = 1/2`, `ν = 1`, `n = 2`,
+`m = 1`, `M = 4` (`C = ½·n·m·M = 4`; `n`, `m` are the model's dimension and row count). The
+rows are listed below in the theorem's binder order, and the last conjunct is the theorem's
+conclusion, obtained by APPLYING it to those rows. Also: `FunnelInit`, `h_k > 0` at every major,
+`φ` unbounded below, the ungated certificate `Certified (Sq1Cert ½ 0)` (so with `hbdd` dropped
+this is also a model of `sq1_noSub_once_fTail_false`'s other rows), and `μ·C·Δ_k = 2 > 1` at
+every major: the quadratic bound alone is too weak, and `hsmall`'s second clause carries every
+step of `noSub_arith`.
+
+NOT exercised (PROCESS rule 5):
+- h-steps and restores: the width never updates;
+- radius variation: every major commits `1/2` from `Δstart = 1`, so the floor
+  `min(Δ_{K₁}, γ·Δacc) = 1/4` never binds, and the step from `hNoSub` at `k` to `k + 1` is
+  never needed to RESCUE a falling radius;
+- `noSub_arith`'s other two branches: the quadratic branch (`μ·C·Δ_k ≤ 1`) and the above-`ν`
+  branch (`Δ_k > ν`);
+- `K₁ > 0`, i.e. an analysis tail that starts late: `hsmall` holds from major 0;
+- the compatibility gates binding at a committed or rejected rung (`h_k ≤ 1/4 < 1/2`);
+- rejections other than Armijo, and ladders deeper than one rung;
+- `ε < 1` with `χ` varying: `χ ≡ 1`;
+- `φ` bounded below — inherent once the certificate also holds, see the section header;
+- the decoupled product oracle (`θ` reads only `y`; `φ` and the trial's `φ` part only `z`).
+
+**Classification: RULE-LEVEL** (PROCESS rule 4) — toy oracle data no shipped solver produces;
+it shows the hypothesis set is consistent and the theorem non-vacuous, and claims nothing about
+a solver run. Tolerance gap (rule 7): exact arithmetic throughout. -/
+theorem sq1_noSub_propagates_consistent :
+    FunnelInit p1P nsD.toLS (nsRun.seq 0) ∧
+    (∀ k, 0 < (curM nsD.toLS (nsRun.seq k)).θ) ∧
+    (∀ L : ℝ, ∃ k, (curM nsD.toLS (nsRun.seq k)).φ < L) ∧
+    nsRun.Certified (Sq1Cert (1/2) 0) ∧
+    (∀ k, (1 : ℝ) < 1 * (1 / 2 * 2 * 1 * 4) * nsRun.Δ k) ∧
+    -- hf, hχ
+    (∀ k, 0 ≤ k → nsRun.kind k = .fStep) ∧
+    (∀ k, 0 ≤ k → (1 : ℝ) ≤ nsD.crit (nsRun.seq k).x) ∧
+    -- hL7h
+    (∀ k, 0 ≤ k → (1 : ℝ) ≤ nsD.crit (nsRun.seq k).x →
+      ∀ Δ, 0 < Δ → 1 * (curM nsD.toLS (nsRun.seq k)).θ ≤ Δ → Δ ≤ 1 →
+        (trialM nsD.toLS (nsRun.seq k) Δ).θ ≤ 1 / 2 * 2 * 1 * 4 * Δ ^ 2) ∧
+    -- hsmall
+    (∀ k, 0 ≤ k → 1 * (curM nsD.toLS (nsRun.seq k)).θ ≤ 1 ∧
+      1 * (1 / 2 * 2 * 1 * 4) * (1 * (curM nsD.toLS (nsRun.seq k)).θ) ≤ 1) ∧
+    -- hcf, hgap
+    (∀ k, 0 ≤ k → nsRun.Δ k ≤ nsΔs (k + 1)) ∧
+    (∀ k, 0 ≤ k → 1 * (curM nsD.toLS (nsRun.seq k)).θ ≤ 1/2 * (1/2)) ∧
+    -- hAcc
+    (∀ k, 0 ≤ k → ∀ Δ, 0 < Δ → 1 * (curM nsD.toLS (nsRun.seq k)).θ ≤ Δ → Δ ≤ 1/2 →
+      Acceptable (p1P.strategy p1P.klvUpdate) (1/2) nsD.toLS (nsRun.seq k) Δ) ∧
+    -- hL6
+    (∀ k, 0 ≤ k → ∃ j, nsRun.Δ k = nsΔs k * (1/2 : ℝ) ^ j ∧
+      ∀ i < j, 1 * (curM nsD.toLS (nsRun.seq k)).θ ≤ nsΔs k * (1/2 : ℝ) ^ i →
+        ¬ Acceptable (p1P.strategy p1P.klvUpdate) (1/2) nsD.toLS (nsRun.seq k)
+          (nsΔs k * (1/2 : ℝ) ^ i)) ∧
+    -- hNoSub₁
+    (1 * (curM nsD.toLS (nsRun.seq 0)).θ ≤ nsRun.Δ 0) ∧
+    -- the conclusion of sq1_noSub_propagates
+    (∀ k, 0 ≤ k → 1 * (curM nsD.toLS (nsRun.seq k)).θ ≤ nsRun.Δ k ∧
+      min (nsRun.Δ 0) (1/2 * (1/2)) ≤ nsRun.Δ k) := by
+  have hθ : ∀ k, (curM nsD.toLS (nsRun.seq k)).θ = nsy k := fun k => abs_of_pos (nsy_pos k)
+  have hf : ∀ k, 0 ≤ k → nsRun.kind k = .fStep := fun _ _ => rfl
+  have hχ : ∀ k, 0 ≤ k → (1 : ℝ) ≤ nsD.crit (nsRun.seq k).x := fun _ _ => le_rfl
+  have hL7h : ∀ k, 0 ≤ k → (1 : ℝ) ≤ nsD.crit (nsRun.seq k).x →
+      ∀ Δ, 0 < Δ → 1 * (curM nsD.toLS (nsRun.seq k)).θ ≤ Δ → Δ ≤ 1 →
+        (trialM nsD.toLS (nsRun.seq k) Δ).θ ≤ 1 / 2 * 2 * 1 * 4 * Δ ^ 2 := by
+    intro k _ _ Δ hΔ hg _
+    rw [hθ k, one_mul] at hg
+    have hy := nsy_pos k
+    show |nsy k ^ 2| ≤ 1 / 2 * 2 * 1 * 4 * Δ ^ 2
+    rw [abs_of_nonneg (sq_nonneg _)]
+    nlinarith [mul_le_mul hg hg hy.le hΔ.le]
+  have hsmall : ∀ k, 0 ≤ k → 1 * (curM nsD.toLS (nsRun.seq k)).θ ≤ 1 ∧
+      1 * (1 / 2 * 2 * 1 * 4) * (1 * (curM nsD.toLS (nsRun.seq k)).θ) ≤ 1 := by
+    intro k _
+    rw [hθ k]
+    have := nsy_le k
+    constructor <;> linarith
+  have hcf : ∀ k, 0 ≤ k → nsRun.Δ k ≤ nsΔs (k + 1) := by
+    intro k _
+    show (1/2 : ℝ) ≤ 1
+    norm_num
+  have hgap : ∀ k, 0 ≤ k → 1 * (curM nsD.toLS (nsRun.seq k)).θ ≤ 1/2 * (1/2) := by
+    intro k _
+    rw [hθ k]
+    linarith [nsy_le k]
+  have hAcc : ∀ k, 0 ≤ k → ∀ Δ, 0 < Δ → 1 * (curM nsD.toLS (nsRun.seq k)).θ ≤ Δ → Δ ≤ 1/2 →
+      Acceptable (p1P.strategy p1P.klvUpdate) (1/2) nsD.toLS (nsRun.seq k) Δ := by
+    intro k _ Δ _ hg hΔ
+    rw [hθ k, one_mul] at hg
+    exact Or.inl (ns_fstep k hg hΔ)
+  have hL6 : ∀ k, 0 ≤ k → ∃ j, nsRun.Δ k = nsΔs k * (1/2 : ℝ) ^ j ∧
+      ∀ i < j, 1 * (curM nsD.toLS (nsRun.seq k)).θ ≤ nsΔs k * (1/2 : ℝ) ^ i →
+        ¬ Acceptable (p1P.strategy p1P.klvUpdate) (1/2) nsD.toLS (nsRun.seq k)
+          (nsΔs k * (1/2 : ℝ) ^ i) := by
+    intro k _
+    refine ⟨1, ?_, fun i hi _ => ?_⟩
+    · show (1/2 : ℝ) = 1 * (1/2) ^ 1
+      norm_num
+    · interval_cases i
+      show ¬ Acceptable (p1P.strategy p1P.klvUpdate) (1/2) nsD.toLS
+        (⟨(nsy k, nsz k), 1⟩ : St (ℝ × ℝ) ℝ) (1 * (1/2 : ℝ) ^ 0)
+      rw [pow_zero, mul_one]
+      exact ns_rung0_rejected k
+  have hNoSub : 1 * (curM nsD.toLS (nsRun.seq 0)).θ ≤ nsRun.Δ 0 := by
+    rw [hθ 0]
+    show 1 * nsy 0 ≤ 1/2
+    linarith [nsy_le 0]
+  refine ⟨?_, fun k => by rw [hθ k]; exact nsy_pos k, ?_, ?_, fun _ => by
+    show (1 : ℝ) < 1 * (1 / 2 * 2 * 1 * 4) * (1/2); norm_num,
+    hf, hχ, hL7h, hsmall, hcf, hgap, hAcc, hL6, hNoSub, ?_⟩
+  · -- FunnelInit: τ₀ = 1 = max 1 (2·|y₀|), y₀ = 1/4
+    show (1:ℝ) = max 1 (2 * |nsy 0|)
+    rw [abs_of_pos (nsy_pos 0), max_eq_left (by linarith [nsy_le 0])]
+  · -- φ unbounded below: z_k = −k/2
+    intro L
+    obtain ⟨k, hk⟩ := exists_nat_gt (-2 * L)
+    refine ⟨k, ?_⟩
+    show nsz k < L
+    unfold nsz
+    linarith
+  · -- the ungated certificate: ½·1·min(1/(1+0), Δ) ≤ ½·min(1, Δ)
+    intro k _
+    show 1/2 * ((1:ℝ) * min (1 / (1 + 0)) (1/2)) ≤ 1/2 * min 1 (1/2)
+    norm_num
+  · -- APPLY sq1_noSub_propagates to the rows above
+    exact sq1_noSub_propagates p1P nsD nsRun (γ := 1/2) (by norm_num) (by norm_num)
+      (μ := 1) (Δacc := 1/2) (μc := 1) (ν := 1) one_pos (by norm_num) le_rfl
+      (n := 2) (m := 1) (M := 4) (by norm_num) one_pos (by norm_num) hf hχ hL7h hsmall hcf
+      hgap hAcc hL6 hNoSub
 
 end SqpCriticality
 

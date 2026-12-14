@@ -7,7 +7,7 @@ The positive models of `CriticalityModels` were reviewed (2026-12-14) as NOT exe
 certificate rows. On `sq2Run` the hL3/hL7 packages are vacuous on their tails (all h-steps,
 `pred ≡ 0`). On `if2Run` as instantiated there, the IL2 certificate clause is vacuous: the
 choice `ε₁ = ε/2` with `χ = θ = |x|` makes the two gates contradictory. This file supplies
-witnesses whose certificate rows are USED.
+witnesses whose certificate rows are non-vacuous: their gates open.
 
 * **SQ-1** (`sq3Run`, `sq1_trichotomy_fires_consistent`, `sq1_fTail_liminf_fires_consistent`).
   The state is `(y, z) ∈ ℝ²` with `θ = |y|`, `φ = z²`, `χ = |z|` and
@@ -17,7 +17,7 @@ witnesses whose certificate rows are USED.
   makes the start rung `Δ = 1` fail Armijo at EVERY major, so every major commits `Δ = 1/2`
   after one genuine backtrack. Along the run `y_k = 2^{-2^{k+1}}` (`h_k > 0` at every major,
   quadratic contraction) and `z_k = 2^{-(k+1)}`. Every major is an accepted f-step. The hL3,
-  hL7f and hL7h packages hold with tail index `K = 0` and fire wherever `ε ≤ χ_k`
+  hL7f and hL7h packages hold with tail index `K = 0` and their gates open wherever `ε ≤ χ_k`
   (`sq3_gate_opens`). hL7h genuinely needs its compatibility gate: it fails below
   `Δ = h_k/√2`.
 * **IF-2** (`wb_theorem2_cert_fires`): the SAME run `if2Run` (`θ_k = |x_k| > 0`, one genuine
@@ -229,8 +229,10 @@ theorem sq3_L7h (k : ℕ) (Δ : ℝ) (hΔ : 0 < Δ) (hgate : 1 * (curM sq3D.toLS
   nlinarith [mul_le_mul hg hg hy.le hΔ.le]
 
 /-- **The gates OPEN**: for every `ε ∈ (0, 1/2]`, major 0 has `ε ≤ χ_0 = 1/2`, and the committed
-radius `1/2` is compatible (`1·h_0 = 1/4 ≤ 1/2`), so the L3/L7 packages are USED there. More
-generally every major `k` with `2^{-(k+1)} ≥ ε` is gated in. -/
+radius `1/2` is compatible (`1·h_0 = 1/4 ≤ 1/2`). The rows are non-vacuous: the gates open at
+major 0, so the rows are genuinely true inequalities there (T3 consumes rows only inside a
+contradiction branch no consistent model realizes). More generally every major `k` with
+`2^{-(k+1)} ≥ ε` is gated in. -/
 theorem sq3_gate_opens (ε : ℝ) (hε : ε ≤ 1/2) :
     ε ≤ sq3D.crit (sq3Run.seq 0).x ∧
       1 * (curM sq3D.toLS (sq3Run.seq 0)).θ ≤ sq3Run.Δ 0 := by
@@ -251,8 +253,9 @@ The full re-gated hypothesis set of `sq1_trichotomy` is satisfied by `sq3Run`:
 - one genuine backtrack per major (`sq3_rung0_rejected`, an Armijo rejection of the start rung
   `Δ = 1`, which is compatible: `μ₆·h_k ≤ 1`);
 - the hL3/hL7f/hL7h packages hold with tail index `K = 0` and constants uniform in `ε`
-  (`c₁ = 1/2`, `μc = 1`, `n = m = 1`, `M = 4`), and are USED wherever `ε ≤ χ_k`
-  (`sq3_gate_opens`).
+  (`c₁ = 1/2`, `μc = 1`, `n = m = 1`, `M = 4`), and are non-vacuous: the gates open at major 0,
+  so the rows are genuinely true inequalities there (`sq3_gate_opens`; T3 consumes rows only
+  inside a contradiction branch no consistent model realizes).
 
 T3's conclusion is reached in its SECOND disjunct (`χ_k → 0` along accepted f-steps).
 
@@ -267,6 +270,7 @@ NOT exercised (PROCESS rule 5):
 - rejections other than Armijo, and ladders deeper than one rung;
 - carry-forward and radius growth: `Δstart ≡ Δfl = 1`;
 - `κH = 0` (L2 trivial);
+- a certificate with slack: it is tight (`pred` equals the contract value);
 - the decoupled product oracle (`θ` reads only `y`; `φ`, `χ`, `pred` only `z`);
 - the above-`ν` clause of P-3(b)'s ceilinged hL3 package: it holds (`sq3_L3_above`, from
   monotone `pred`) but T3 never consumes it, because every committed radius `1/2` is below

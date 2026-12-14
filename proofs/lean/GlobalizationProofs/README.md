@@ -1151,22 +1151,38 @@ reviewer's sketch.
 - **Refutation side.** RULE-LEVEL `sq1_noSub_early_index_countermodel`: an all-f run with
   `χ ≡ 1`, `pred > 0`, a radius-dependent trial, `h → 0`, every other row, and `hNoSub` at
   major 0. `hNoSub` nevertheless fails at every later major and the radii vanish, so an early
-  (pre-`K⋆`) compatible commit does not propagate.
+  (pre-`K⋆`) compatible commit does not propagate. Its "radii vanish" conjunct cannot happen
+  in shipped code: the floor intervenes (at major 18 at the default `trust_region_min`). It
+  also fits an ungated first-acceptable-rung ladder
+  (`sq1_noSub_early_index_countermodel_ungated_ladder`).
+- **Consistency side (R6).** RULE-LEVEL `sq1_noSub_propagates_consistent`: one all-f run with
+  `χ ≡ 1`, `h_k > 0`, `φ` unbounded below, one Armijo backtrack per major and strict
+  carry-forward satisfies every hypothesis of `sq1_noSub_propagates`, `hsmall` included. Its
+  not-exercised list is in statements doc §10.
 - **FINDING for the lead (code @ f651ed1f8).** The shipped radius never drops below
-  `trust_region_min` (validated `> 0`). Every shrink is `shrink_hits_floor`-guarded, and a
-  crossing becomes a restoration request or the `kTrustRegionFloor` exit. So T3's `hL5` holds
-  at `Δfl = trust_region_min`. The reviewed §5 items 1–2 ("L5 NOT satisfied") are not edited;
-  §10 explains the discrepancy.
+  `trust_region_min` (validated `> 0`). Every shrink is `shrink_hits_floor`-guarded. Lead's
+  ruling: hL5 holds with Δfl = trust_region_min on every major the run model represents. A
+  radius collapse is not prevented; it becomes a restoration request or one of the finite
+  stops below, all outside the infinite-run model. (The stops — `kTrustRegionFloor`,
+  `kFinishQpFailure` at a feasible point, a non-resumed restoration, and the non-finite
+  `kNumericalError` exits — are listed by site in statements doc §10.) §5 items 1–2 ("L5 NOT
+  satisfied") and §8 are marked [SUPERSEDED by §10, 2026-12-14], with a restatement. Scale
+  (rule 7): `Δ` is in engine units, and at the default `trust_region_min = 1e-10` the regime
+  where the floor makes `hNoSub` automatic lies far below the default feasibility tolerance.
 - **v0.2.1 reading.** The f-branch conclusion needs neither a new reset nor a new re-entry
-  guard. A re-entry guard alone would not substitute for a floor. A Δ° reset changes the scale
-  at which `hNoSub` becomes automatic, not validity.
+  guard, for the `hL5` ROW only: T3 stays a conditional schema on L3, L6, L7 and the run-model
+  exclusions. A re-entry guard alone would not substitute for a floor. A Δ° reset changes the
+  scale at which `hNoSub` becomes automatic, not validity; it still raises the propagated
+  committed-radius floor from `min(Δ_{K₁}, γ·Δacc)` to `min(Δ°, γ·Δacc)`. Statements doc §10
+  lists what a KLV26 reset provides that the floor does not.
 
 **2026-12-14 (append, UNREVIEWED — P-2: consistency witnesses that FIRE the certificate):** new
 module `CriticalityFiringModels.lean` (statements docs §11, both). RULE-LEVEL.
 - **SQ-1.** `sq1_trichotomy_fires_consistent` and `sq1_fTail_liminf_fires_consistent` run on
   `sq3Run`. That run has f-steps only, with `h_k > 0`, `pred = ½·χ·min(χ, Δ) > 0` and one
-  genuine Armijo backtrack per major. The hL3/hL7f/hL7h packages are USED wherever
-  `ε ≤ χ_k`, and hL7h's gate is load-bearing.
+  genuine Armijo backtrack per major. The hL3/hL7f/hL7h packages are non-vacuous: the gates
+  open at major 0, so the rows are genuinely true inequalities there (T3 consumes rows only
+  inside a contradiction branch no consistent model realizes). hL7h's gate is load-bearing.
 - **IF-2.** `wb_theorem2_cert_fires` runs on the reviewed `if2Run` with the IL2 package
   `ε₁ = 1`, `ε₂ = ε²`. The gate is open at major 0 for every `ε ≤ 1`, so the certificate is
   used, and `αmin > 0`.
@@ -1182,7 +1198,7 @@ module `CriticalityFiringModels.lean` (statements docs §11, both). RULE-LEVEL.
   - The hL3/hL7f/hL7h packages carry KLV26 Lemma 4's ceiling `ν` (FLT02 (3.7)).
   - T2 gains `{ν} (hν : 0 < ν)`, rows gated by `Δ ≤ ν`, and the conclusion `Δacc ≤ ν`.
   - hL3 gains a separate above-`ν` clause: the contract value frozen at `ν`, gated by
-    `μc·h ≤ ν`. This is the weakest common consequence of monotone `Δq` and of the safeguard's
-    contract, so no radius cap is used.
+    `μc·h ≤ ν`. This is a common consequence of both monotone `Δq` and the safeguard's
+    contract, so assuming it is weaker than assuming either. No radius cap is used.
   - T3/T4/T5 and all SQ models are re-proved; T6/T6c/T2b are unchanged.
   - Reviewed text touched by the change is marked `[CHANGED 2026-12-14, P-3]`.

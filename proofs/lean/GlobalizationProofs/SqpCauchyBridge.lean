@@ -37,6 +37,14 @@ schema: nothing here claims the shipped solver satisfies the hypotheses. Toleran
 (rule 7): exact arithmetic in an abstract inner-product space; the code's norms (l∞ trust
 region, l1 `h`) differ from the Euclidean `‖·‖` used here by dimension-dependent factors that
 must be folded into `κn`, `G` and `κH` (rule 8 — same norm, same measure).
+
+Same point (rule 8), disclosed and not modelled: `htang` is stated with `χ_k = crit(x_k)`, the
+measure at the CURRENT point, while GT 2010 (2.24) uses `π_k` at the normal point `x_k + n_k`.
+The two differ by `O(‖n_k‖)` (for a Lipschitz measure, itself unstated), so an assert taken at
+the normal point discharges `htang` only up to that gap; no named row closes it here.
+Constraint qualification (rule 6) enters through the EXISTENCE of a finite `κn` with
+`‖n_k‖ ≤ κn·h_k` on the tail: a normal step of size `O(h_k)` needs uniformly well-conditioned
+linearized constraints. It is assumed, never derived.
 -/
 
 namespace GlobalizationProofs
@@ -127,9 +135,11 @@ TOTAL-pred row** (2026-12-14, UNREVIEWED). Hypotheses, every constant named:
 * `hsplit`: the judged `pred` is the normal part plus the tangential part, `pN + pT`;
 * `htang`: the tangential safeguard (GT 2010 (2.24) shape at constant `c₁`, L2's `κH`) on
   every trial at radius `≥ μt·h_k` (`μt` is the safeguard's own gate constant; `μt ≤ 0`
-  means ungated);
+  means ungated). It reads `χ_k = crit(x_k)`; GT 2010 (2.24) reads `π_k` at the normal point
+  `x_k + n_k`, which differs by `O(‖n_k‖)` (disclosed in the module header, not a named row);
 * `hnormal`: the layer-1 normal-cost bound at the gradient bound `G` and normal-step constant
-  `κn` (`normal_model_cost` proves it from `‖∇f‖ ≤ G`, L2 and `‖n_k‖ ≤ κn·h_k`);
+  `κn` (`normal_model_cost` proves it from `‖∇f‖ ≤ G`, L2 and `‖n_k‖ ≤ κn·h_k`; the existence
+  of `κn` is where constraint qualification enters);
 * `hb > 0`: any violation level, used to linearize the quadratic term.
 
 Conclusion: for every `ε > 0` there is a tail index `K` such that on `k ≥ K` with `ε ≤ χ_k`,

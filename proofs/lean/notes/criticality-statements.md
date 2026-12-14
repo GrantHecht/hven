@@ -608,7 +608,8 @@ weakens the rows.]
 
 Verified by reading the pinned code this pass:
 
-1. **f-type accepts (kAcceptObjectiveStep): L5 NOT satisfied.** The accept-site radius update
+1. [SUPERSEDED by §10, 2026-12-14] **f-type accepts (kAcceptObjectiveStep): L5 NOT
+   satisfied.** The accept-site radius update
    is keep-or-grow only: `src/sqp/sqp_solver.cpp:12127-12147` — on acceptance the radius either
    stays, or grows ×`kTrGrowFactor = 2` capped at `trust_region_max` (`:12146`) under
    `trust_region_grows` (`trust_region.h:37-53`). There is NO reset to a floor Δ°; the radius
@@ -616,10 +617,20 @@ Verified by reading the pinned code this pass:
    `SqpCauchy.carry_forward_vanishing_run` is its formal consequence). This is gap (ii) of the
    SQ-1 menu entry, confirmed at the accept site itself: the Δ° reset of the v0.2.1 plan is
    NOT in the pinned tree.
-2. **h-type accepts (kAcceptFeasibilityStep): L5 NOT satisfied — same site.** The same
+2. [SUPERSEDED by §10, 2026-12-14] **h-type accepts (kAcceptFeasibilityStep): L5 NOT
+   satisfied — same site.** The same
    `:12127-12147` block handles both verdicts (the growth rule receives
    `verdict == kAcceptFeasibilityStep` at `:12145` only to widen the GROW condition under
    `kRatioOrFeasibilityStep`); no floor on either verdict.
+
+   **Restatement of items 1–2 (2026-12-14, lead's final L5 ruling).** hL5 holds with
+   Δfl = trust_region_min on every major the run model represents. A radius collapse is not
+   prevented; it becomes a restoration request or one of the finite stops below, all outside the
+   infinite-run model. (The stops are listed in §10, FINDING.) What items 1–2 correctly record is
+   narrower: the accept site (`:12127-12147`) has no reset to a Δ° above `trust_region_min`, so
+   the floor that `hL5` gets is `trust_region_min` (default `1e-10`, engine units), not a
+   user-scale Δ°. The sentence "the radius the next major starts from can be arbitrarily small"
+   is false at the pin. §10 gives the radius-write census and what a Δ° reset would still add.
 3. **Post-restoration re-entry: L5 SATISFIED.** `sqp_solver.cpp:8484`
    (`st.delta = restoration_restart_radius()`) with `restoration_restart_radius()` =
    `max(trust_region_min, kRestoreRadiusFactor · Δ_base)` (`:12456-12461`),
@@ -644,6 +655,10 @@ Verified by reading the pinned code this pass:
      `sqp_solver.cpp:11465-11467`) [added on the scoped re-review, 2026-12-14]: the committed
      point is the elastic subproblem's step, not the radius-Δ QP trial that `trial`, the L3/L7
      rows and the L6 ladder read (the L6 row's exclusion is one instance of this).
+   - **accepted commits later undone by the non-finite rollback**
+     (`sqp_solver.cpp:9433-9470`) [added 2026-12-14, P-1/2/3 review R2]: when the next major's
+     gradient or subproblem is not finite, the accepted step is rolled back to `x_k` and the
+     radius restarts at `½·Δ_k` (`:9452`). No `kind` describes that major.
    A shipped solve containing any of these majors is not a `CriticalityRun`, and T3/T4/T5 say
    nothing about it.
 
@@ -706,9 +721,13 @@ version.
 - The IF-2 (filter/WB05) instantiation of the skeleton — RELEASED, statements-first (lead,
   2026-12-14, hand-back review); its statements document is separate
   (`filter-criticality-statements.md`), judged against WB05 only — no KLV26/funnel material.
-- C++-side: the v0.2.1 safeguard (L3) and Δ° reset (L5) themselves, with the §4 assert shapes;
-  findings §5 items 1-2 are the shipping gap they close; SQ1-T6 delimits what the
-  reset buys against a cheaper `hNoSub` guard.
+- [SUPERSEDED by §10, 2026-12-14] C++-side: the v0.2.1 safeguard (L3) and Δ° reset (L5)
+  themselves, with the §4 assert shapes; findings §5 items 1-2 are the shipping gap they close;
+  SQ1-T6 delimits what the reset buys against a cheaper `hNoSub` guard.
+  **Restatement (2026-12-14):** C++-side, the v0.2.1 safeguard (L3) remains open, with the §4
+  assert shapes. `hL5` is not a shipping gap: the shipped floor gives it at
+  Δfl = trust_region_min (§5 restatement, §10). A Δ° reset is a question of scale, not of the
+  row's validity; §10 lists what it would add over the floor.
 
 ## 9. Fix round (faithfulness review SIGNOFF NO → fixes, 2026-12-14)
 
@@ -857,8 +876,66 @@ from `K₁ = 0`, the certificate in T6c's form, and `hNoSub` at major 0. The one
 below the compatibility scale, `h → 0` does not bring it back.
 
 **Classification: RULE-LEVEL.** This is toy oracle data that no shipped solver produces. In
-particular the shipped `trust_region_min` floor exit (next item) would turn the vanishing radii
+particular the shipped `trust_region_min` floor exit (FINDING below) would turn the vanishing radii
 into a restoration request.
+
+[Added 2026-12-14, review R6.] The "radii vanish" conjunct cannot happen in shipped code,
+because the floor intervenes. Reading the model's radii as engine units at the default
+`trust_region_min = 1e-10`, the first shrink that would cross the floor is at major 18. This is
+the reviewer's count, checked here: `Δ_17 = 2·4^{-17} ≈ 1.16e-10`, and halving it falls below
+`1e-10`. The solve then takes one of the outcomes listed in the FINDING below.
+`sq1_noSub_early_index_countermodel_ungated_ladder` (proved) shows that the countermodel also
+fits an UNGATED first-acceptable-rung ladder: at every major `k ≥ 1`, rungs 0–1 fail Armijo
+while switching holds (`p1_rung_rejected`).
+
+### Consistency side — `sq1_noSub_propagates_consistent` (R6, RULE-LEVEL)
+
+The countermodel violates `hsmall`, so it is not a consistency model for
+`sq1_noSub_propagates` (PROCESS rule 5). The witness `nsRun` satisfies the theorem's whole
+hypothesis set together, `hsmall` included. The theorem's conclusion is then obtained by
+applying it.
+
+```lean
+theorem sq1_noSub_propagates_consistent :
+    FunnelInit p1P nsD.toLS (nsRun.seq 0) ∧
+    (∀ k, 0 < (curM nsD.toLS (nsRun.seq k)).θ) ∧
+    (∀ L : ℝ, ∃ k, (curM nsD.toLS (nsRun.seq k)).φ < L) ∧
+    nsRun.Certified (Sq1Cert (1/2) 0) ∧
+    (∀ k, (1 : ℝ) < 1 * (1 / 2 * 2 * 1 * 4) * nsRun.Δ k) ∧
+    -- then hf, hχ, hL7h, hsmall, hcf, hgap, hAcc, hL6 (each `∀ k, 0 ≤ k → …`) and hNoSub₁,
+    -- verbatim at the constants below, then the theorem's conclusion:
+    … ∧
+    (∀ k, 0 ≤ k → 1 * (curM nsD.toLS (nsRun.seq k)).θ ≤ nsRun.Δ k ∧
+      min (nsRun.Δ 0) (1/2 * (1/2)) ≤ nsRun.Δ k)
+```
+
+The witness:
+- The state is `(y, z) ∈ ℝ²`, with `θ = |y|`, `φ = z`, `χ ≡ 1` and `pred = ½·min(1, Δ)`.
+- The trial is radius-dependent: `(y, z) ↦ (y², z − min(1, Δ) + 2·max(2Δ − 1, 0))`.
+- Along the run, `y_k = 2^{-2^{k+1}} > 0` and `z_k = −k/2`, so `φ` is unbounded below.
+- Every major is an accepted f-step at `Δ_k = 1/2`. It is reached from `Δstart ≡ 1`, whose
+  rung is rejected (Armijo fails, switching holds), so `hcf` holds strictly.
+- The funnel constants are `p1P`, with `η = 1/2` and width `τ ≡ 1` (= `FunnelInit`).
+- The constants are `K₁ = 0`, `ε = 1`, `γ = 1/2`, `μ = μc = 1`, `Δacc = 1/2`, `ν = 1`,
+  `n = 2`, `m = 1` and `M = 4`, so `C = 4`.
+
+`μ·C·Δ_k = 2 > 1` at every major, so the quadratic bound alone is too weak, and `hsmall`'s
+second clause carries every step of `noSub_arith`. The ungated certificate also holds. With
+`hbdd` dropped, the witness therefore satisfies `sq1_noSub_once_fTail_false`'s other rows too.
+`φ` unbounded below is forced: with the certificate and `φ` bounded below, that theorem gives
+`False`.
+
+NOT exercised (PROCESS rule 5):
+- h-steps and restores, so the width never updates;
+- radius variation: the floor `min(Δ_{K₁}, γ·Δacc) = 1/4` never binds, and propagation never
+  rescues a falling radius;
+- `noSub_arith`'s quadratic branch (`μ·C·Δ_k ≤ 1`) and its above-`ν` branch (`Δ_k > ν`);
+- `K₁ > 0`, since `hsmall` holds from major 0;
+- a compatibility gate that binds at a committed or rejected rung;
+- rejections other than Armijo, and ladders deeper than one rung;
+- `ε < 1` with `χ` varying;
+- `φ` bounded below, which is inherent once the certificate holds;
+- the decoupled product oracle.
 
 ### FINDING (code, verified at f651ed1f8): the shipped radius floor already satisfies L5
 
@@ -870,8 +947,26 @@ The pinned radius never goes below `trust_region_min`:
   guarded sites are: the judged-rejection path (`:11830`, guard before the shrink at `:11864`);
   the routed QP-failure shrink rung (`:11042`, `:11319`, executed at `:10820`); and the
   non-finite rollback (`:9435`, executed at `:9452`).
-- A shrink that would cross the floor is NOT taken. It becomes a restoration request
-  (`:11830-11860`), or the `kTrustRegionFloor` exit (`:11833-11837`).
+- Lead's ruling (2026-12-14, verbatim): hL5 holds with Δfl = trust_region_min on every major
+  the run model represents. A radius collapse is not prevented; it becomes a restoration
+  request or one of the finite stops below, all outside the infinite-run model.
+- A shrink that would cross the floor is NOT taken. [CORRECTED 2026-12-14, review R1: the
+  earlier text listed only "a restoration request or the `kTrustRegionFloor` exit".] Its
+  outcomes, by site:
+  - **judged reject** (`:11830`): the `kTrustRegionFloor` exit when the point is feasible and
+    `pred` is at the rounding floor (`:11833-11837`); otherwise a QN reset and a restoration
+    request (`:11847`), which, if not resumed (refused or exited), ends `kFinishRestorationQp`
+    (`:11861`);
+  - **routed QP failure** (`:11318-11319`): the `kTrustRegionFloor` exit (`:11328-11332`); or
+    `kFinishQpFailure` at a feasible point with NO restoration (`:11337-11341`); or a
+    restoration request (`:11347`), which, if not resumed, is terminal (`:11363`);
+  - **elastic-terminal ladder**: the shrink rung is skipped (`:11041-11043`); then
+    `kFinishQpFailure` at a feasible point (`:11070-11074`) or a restoration request
+    (`:11077`), which, if not resumed, ends `kFinishRestorationSeed` (`:11111`);
+  - **non-finite rollback blocked by the floor** (`:9435`): `kNonFiniteIterate` or
+    `kNonFiniteStart`, status `kNumericalError` (`:9494-9504`; on the non-finite-subproblem
+    path `:10242-10250`, ending through `:10277`).
+- The `kTrustRegionFloor` exit is the terminal feasible-point stop. It is not a restoration.
 - The restoration restart radius is `max(trust_region_min, 0.1·Δ_base)` (`:8484`,
   `:12456-12460`).
 - The initial radius is `trust_region_initial` (`:6089`), and a warm radius is clamped to
@@ -883,18 +978,25 @@ So `Δstart k ≥ trust_region_min > 0` at every major that the run model repres
 the radius the next major starts from can be arbitrarily small". As a statement about the Lean
 row `hL5 : Δfl ≤ Δstart k` with ANY `Δfl > 0`, that is incorrect at the pin. What those items
 correctly record is that there is no reset to a `Δ°` LARGER than `trust_region_min`: a would-be
-collapse is converted into a restoration request instead of being prevented. Per the
-instructions, the reviewed §5 text is NOT edited here. This is flagged to the lead.
+collapse is converted into a restoration request or a finite stop instead of being prevented.
+[UPDATED 2026-12-14, review R3: the lead ruled. §5 items 1–2 and §8 now carry
+"[SUPERSEDED by §10, 2026-12-14]", with their original text kept and a restatement added.]
 
 Model caveats on this finding:
-- A floor exit that enters restoration is a `restore` major in the model only when `h > 0`
-  (`r_coh` needs `θ > 0`). The `kTrustRegionFloor` exit ends the solve.
+- A floor-triggered restoration request that resumes is a `restore` major in the model only
+  when `h > 0` (`r_coh` needs `θ > 0`). The `kTrustRegionFloor` exit ends the solve.
 - A `+inf` "no trust region" radius is not a real radius, so those majors are outside the
   model.
-- The model already excludes SOC, elastic, zero-step, full-step and watchdog commits
-  (§5 item 5).
+- The model already excludes SOC, elastic, zero-step, full-step and watchdog commits, and
+  accepted commits later undone by the non-finite rollback (`:9433-9470`) (§5 item 5).
 - Tolerance gap: the floor test is floating point, and `delta` is in engine units under column
   scaling.
+- Scale (rule 7, review R4): the model's `Δ` is in engine (column-scaled) units. At the
+  default `trust_region_min = 1e-10` (`include/hven/sqp/sqp_options.h:708`), the regime where
+  the floor makes `hNoSub` automatic, `μ·h_k ≤ 1e-10`, lies far below the default
+  `common.feasibility_tol = 1e-6` (`include/hven/solver/common_options.h:87`): four orders
+  below it at `μ = 1`. A finite solve reaches it, if at all, only long after its convergence
+  test already counts the point feasible.
 
 ### What a code-side "hNoSub once" condition looks like, and what it discharges
 
@@ -917,8 +1019,9 @@ at which `μ·h_k ≤ min(Δfl, γ·Δacc)`. Code instances, both already in the
   `K⋆`, and the countermodel shows that a compatible commit at such an early index does not
   propagate.
 - the L3/L7 rows and T2's window (`hAcc`);
-- `hcf` across restoration resumes, where the restart can be below `Δ_k`;
-- the elastic, SOC, zero-step, full-step and watchdog exclusions;
+- `hcf` across restoration resumes, where the restart can be below `Δ_k`, and across a
+  non-finite rollback, which restarts at `½·Δ_k < Δ_k` (`:9452`);
+- the elastic, SOC, zero-step, full-step, watchdog and non-finite-rollback exclusions;
 - the restore-cap branch.
 
 Instance (a) holds at EVERY major. It therefore meets the index condition automatically, past
@@ -929,7 +1032,9 @@ the index where `μ·h_k ≤ min(trust_region_min, γ·Δacc)`, which `h → 0` 
 1. **The f-branch conclusion of T3 needs NEITHER a Δ° reset NOR a new re-entry guard.** The
    shipped `trust_region_min > 0` floor already satisfies `hL5` (finding above). With the
    floor, `hNoSub` becomes automatic at every major past the index where
-   `μ·h_k ≤ min(trust_region_min, γ·Δacc)`.
+   `μ·h_k ≤ min(trust_region_min, γ·Δacc)`. [QUALIFIED 2026-12-14, review R5: this holds for
+   the `hL5` ROW only. T3 stays a conditional schema on L3, L6 and L7 and on the run-model
+   exclusions; it is not a claim that T3's conclusion holds for shipped solves.]
 2. **A re-entry guard ALONE is not a substitute for a floor** (the RULE-LEVEL countermodel).
    One compatible commit before the analysis tail does not keep the radius up. The shipped
    restart radius (`:8484`) is such a one-shot guard.
@@ -937,11 +1042,36 @@ the index where `μ·h_k ≤ min(trust_region_min, γ·Δacc)`, which `h → 0` 
    automatic from `trust_region_min/μ` (default `1e-10/μ`) to `Δ°/μ`. P-1 adds that past
    `K⋆`, whose threshold involves `μ`, `C`, `ν` and `γ·Δacc` but NOT the floor, ONE compatible
    commit is as good as a reset for the rest of the tail. So the reset can only matter before
-   the first compatible commit past `K⋆`.
+   the first compatible commit past `K⋆`. [QUALIFIED 2026-12-14, review R5: this holds for
+   VALIDITY only. A reset still raises the committed-radius floor that P-1 propagates, from
+   `min(Δ_{K₁}, γ·Δacc)` to `min(Δ°, γ·Δacc)`; see the list below.]
 4. **NOT decided here.** Whether a collapse at `χ ≥ ε` before `K⋆` converts into spurious
-   restoration entries (floor exits) in practice is a quantitative question about finite
-   solves, outside the infinite-run model, and is not settled by these proofs. Neither is the
-   necessity of any reset.
+   restoration entries (floor-triggered restoration requests; not the `kTrustRegionFloor`
+   exit, which is the terminal feasible-point stop) [CORRECTED 2026-12-14, review R1] in
+   practice is a quantitative question about finite solves, outside the infinite-run model,
+   and is not settled by these proofs. Neither is the necessity of any reset.
+
+**What a KLV26 Δ° reset provides that the shipped floor does not** (review R5, 2026-12-14;
+cited by page, section and algorithm number from the held journal copy, Math. Program.
+217:323-367, and the held SIAM copy of FLT02):
+1. **The same `hL5` at a user-scale Δ°.** KLV26 resets the radius on acceptance to a value above
+   a preset `Δ°_TR > 0` (§2.3.1, p. 329), and Algorithm 3 (p. 336) enforces the bound at the
+   start of every outer iteration. With `Δfl = Δ°`, the f-tail committed-radius floor
+   `min(Δ°, γ·Δacc)` and the per-step decrease it guarantees are at analysis scale. With the
+   shipped floor, `Δfl = trust_region_min`, they are at the `1e-10` scale.
+2. **No floor inside the ladder at all.** KLV26's trust-region method shrinks until the trial
+   is accepted or the QP becomes infeasible, and restores only on an incompatible QP (§2.3.1,
+   p. 329). Lemma 5 (p. 340) gives finite termination of the inner iterations. hven's
+   floor-triggered restoration request has no analogue in KLV26's trust-region method. (The
+   code comment at `sqp_solver.cpp:11826-11829` names "KLV Algorithm 4's alpha_min trigger"
+   as its model; in KLV26 that is the LINE-SEARCH Algorithm 4, p. 337.)
+3. **Theorem 2's outcome 1 (p. 342) is defined relative to Δ°.** It speaks of compatibility at
+   radii of at least `Δ°_TR`. Without a reset that scale is not fixed.
+4. **An upward reset after small accepted steps.** Algorithm 3 (p. 336) raises the radius back
+   to at least Δ° after an acceptance at a small radius. FLT02 relies on the same property of
+   its ρ° in the proof of Theorem 7 (p. 56, the inner loop's starting radius against the
+   interval (3.13)). The shipped accept rule only keeps or doubles (`:12146`, with doubling
+   gated by `trust_region_grows`), so after a small accepted step the radius can stay small.
 
 ## 11. P-2 — a consistency witness that FIRES the certificate (2026-12-14, UNREVIEWED)
 
@@ -965,8 +1095,11 @@ Rows:
   `n·M·Δ²`.
 - hL7h (`n = m = 1`, `M = 4`): holds at every COMPATIBLE radius (`sq3_L7h`). Its gate is
   genuinely needed: the bound fails below `Δ = h_k/√2`.
-- The packages have tail index `K = 0` and fire wherever `ε ≤ χ_k`. For `ε ≤ 1/2` this
-  includes major 0, whose committed radius is compatible (`sq3_gate_opens`).
+- The packages have tail index `K = 0`, and their gates open wherever `ε ≤ χ_k`. For
+  `ε ≤ 1/2` this includes major 0, whose committed radius is compatible (`sq3_gate_opens`).
+  [CORRECTED 2026-12-14, review R8: the earlier "fire"/"USED" overstated this.] The rows are
+  non-vacuous: the gates open at major 0, so the rows are genuinely true inequalities there.
+  T3 consumes rows only inside a contradiction branch no consistent model realizes.
 
 Theorems:
 - `sq1_trichotomy_fires_consistent`: T3 instantiated, ending in its second disjunct.
@@ -982,6 +1115,7 @@ NOT exercised (PROCESS rule 5):
 - rejections other than Armijo, and ladders deeper than one rung;
 - carry-forward and growth (`Δstart ≡ Δfl = 1`);
 - `κH = 0`;
+- a certificate with slack: it is tight (`pred` equals the contract value);
 - the decoupled product oracle;
 - any regime above a ceiling `ν`: the rows hold at all radii, so the P-3(b) above-ν row is
   satisfied trivially.
@@ -1054,6 +1188,13 @@ Disclosure (rules 7/8): the model norm is Euclidean (`InnerProductSpace ℝ E`).
 trust region is l∞ and its `h` is l1, so the conversion factors must be folded into `κn`, `G`
 and `κH`.
 
+Disclosure (rule 8, same point; review R9, 2026-12-14): `htang` is stated with
+`χ_k = crit(x_k)`, the measure at the current point. GT 2010 (2.24) uses `π_k` at the normal
+point `x_k + n_k`. The two differ by `O(‖n_k‖)` for a Lipschitz measure, which is itself not
+stated. An assert taken at the normal point therefore discharges `htang` only up to that gap,
+and no named row closes it. Constraint qualification (rule 6) enters through the EXISTENCE of a
+finite `κn` with `‖n_k‖ ≤ κn·h_k` on the tail. It is assumed, never derived.
+
 ### P-3(b) — the ν ceiling (STATEMENT CHANGE to T2/T3/T4/T5 and the models)
 
 Source:
@@ -1072,10 +1213,10 @@ The changes:
   itself.
 
 Why this route rather than a radius cap:
-- It is the WEAKEST common consequence of both sources the scoped re-review named. Monotone
-  `Δq` (global QP optimality) with the band row at `ν` gives it (`above_row_of_monotone`). The
-  safeguard's Cauchy contract at the radius `Δ` gives it (`sq1Cert_anchor_mono`). So the theorem
-  takes exactly what either source supplies, and names neither.
+- It is a common consequence of both sources the scoped re-review named, so assuming it is
+  weaker than assuming either. Monotone `Δq` (global QP optimality) with the band row at `ν`
+  gives it (`above_row_of_monotone`). The safeguard's Cauchy contract at the radius `Δ` gives
+  it (`sq1Cert_anchor_mono`). [CORRECTED 2026-12-14, review R7.]
 - A cap is not faithful. Shipped radii are capped by `trust_region_max`. The proof would need
   `R.Δ k ≤ ν`, which ties a code option to an analysis constant that is not choosable. Capping
   the committed radius in the MODEL would change the run model away from the code.
