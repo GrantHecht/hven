@@ -13,6 +13,7 @@
 #include <filesystem>
 #include <fstream>
 #include <map>
+#include <random>
 #include <regex>
 #include <sstream>
 #include <stdexcept>
@@ -514,7 +515,8 @@ std::string read_text(const std::filesystem::path &p) {
 // overrides and configuration, and replaying it is bit-identical to the version-1 route.
 TEST(QpDump, TheWritersVersionTwoDumpRoundTripsAndReplaysLikeTheVersionOneRoute) {
     namespace fs = std::filesystem;
-    const fs::path root = fs::temp_directory_path() / "hven_qpdump_v2_roundtrip";
+    const fs::path root = fs::temp_directory_path() /
+                          ("hven_qpdump_v2_roundtrip_" + std::to_string(std::random_device{}()));
     fs::remove_all(root);
     std::vector<std::string> names;
     for (const hven::detail::QpDumpKey &k : hven::detail::qp_dump_keys())
@@ -623,7 +625,8 @@ TEST(QpDump, TheWritersVersionTwoDumpRoundTripsAndReplaysLikeTheVersionOneRoute)
 TEST(QpDump, TheWriterRefusesASolveWithoutAnExperimentalConfiguration) {
     namespace fs = std::filesystem;
     const QpDump d = hven::test_support::load_qp_dump(round_trip_sample().front().path.string());
-    const fs::path dir = fs::temp_directory_path() / "hven_qpdump_v2_null_experimental";
+    const fs::path dir = fs::temp_directory_path() / ("hven_qpdump_v2_null_experimental_" +
+                                                      std::to_string(std::random_device{}()));
     fs::remove_all(dir);
     const hven::QpCounters counters;
     hven::detail::QpDumpSolve ds;
