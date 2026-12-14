@@ -33,6 +33,7 @@ list(APPEND _hven_qp_sources
     test_qp_dump.cpp
     test_qp_row_contract.cpp
     test_qp_second_order.cpp
+    test_qp_second_order_limits.cpp
     test_qp_terminal_certificate.cpp
     test_qp_terminal_enforce.cpp
     test_qp_types.cpp
