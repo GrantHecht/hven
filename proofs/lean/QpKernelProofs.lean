@@ -15,6 +15,7 @@ import QpKernelProofs.FpKernels
 import QpKernelProofs.FpNecessity
 import QpKernelProofs.FpSigma
 import QpKernelProofs.FpRank
+import QpKernelProofs.FpEta
 import QpKernelProofs.Bridge
 import QpKernelProofs.Label
 import QpKernelProofs.LabelR6
@@ -61,6 +62,9 @@ classification, what is not modelled, and the only sanctioned summary wording ar
   true lower bound on `σ_min(A)`; and `column_norms`.
 * `QpKernelProofs.FpRank` — R-FP (`certify_rank`, with the intended post-fix `c_hi`) and G-FP
   (`grow_sigma`) as implemented are sound; Theorems R and G in coordinates.
+* `QpKernelProofs.FpEta` — the five dropped-`η` mutants (`R-er-eta`, `R-G-eta`, `B-H-eta`,
+  `S-eG-eta`, `S-eB-eta`): the gap lemma `Γ(k) − θ_k ≥ k(k+1)u²/4`, the `nrm2_hi` floor, and the
+  soundness of each reading without its underflow term (`S-eB-eta`: for defined certificates).
 * `QpKernelProofs.Bridge` — T-R2 r5 §7: BRIDGE-1, BRIDGE-2 and its monotonicity.
 * `QpKernelProofs.Label` — T-R2 r5 §1.3 Theorem LABEL (status/report split), run independence, and
   the two decided disputes.

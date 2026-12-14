@@ -39,6 +39,7 @@ This is the only sanctioned wording for citing these results:
 | `VecNorm.lean`, `RankRepair.lean` | T-LU r4 §1, §2.1–2.3, §5 | Theorem INV, `σ_min ≥ 1/‖B⁻¹‖_F` and its `√m` looseness, FROB-TRACK exact identity, WEYL-S, REP-DET, REP-LU, REPAIR-TERM-r4 |
 | `Transitions.lean`, `ModeB.lean` | T-R2 r4 §3, §5, §6, §7 | APP, CONG + MS78 (22) swap bound, ADD-K, RM, I5, PD-R core, TERM-ND core and counterexample, Theorem MB |
 | `FpModel.lean`, `FpBulk.lean`, `FpKernels.lean`, `FpNecessity.lean` | code `fp_outward` @ `a4a67e874` | Binary64 model with unbounded exponent (no-overflow executions), outward primitives, `Γ(k)`, BK-DOT/NRM/ABS, `N·η` necessity witnesses, R-FP `c_hi` wrong-sign term |
+| `FpEta.lean` | code `rank_certificate` @ `61aad73a5` | The five dropped-`η` mutants: gap lemma, `nrm2_hi` floor, per-entry `θ` errors, each reading sound without its term (group 13a) |
 | `InertiaStationarity.lean` | T-CC §6 item 8; GMSW §2.4, Lemma 3.2 | First-order half of the deletion guard: descent after a wrong-signed deletion, the Z2 premise, INV-H under the full guard |
 
 The permitted wording above covers groups 1–8 (faithfulness reviews of groups 1–4 and 5–8). Group 9
@@ -243,19 +244,37 @@ constant has slack), **REMOVABLE** (soundness holds without it). "Lean" = settle
 | `sum_abs_hi`'s factor `(1 +up Γ(N))` (SUMABS-gamma) | REMOVABLE for soundness per the Linux mutation data (the mutant survives every oracle test); dropping it trips a liveness refusal | Linux only — not settled here: `sumAbsHi_ge` uses the factor, and a proof without it is not written |
 | `e_r`'s `Γ(m+1)` | LOOSE COEFFICIENT | Lean (`θ_{m+1} ≤ γ_{m+1} ≤ Γ`) |
 | `e_r`'s `κ_A·c₁` | NECESSARY TERM; its coefficient is LOOSE (`α_F·c₂`-type bounds also valid) | Linux (R-er-kappa killed, 32 oracle violations `d_hi < d*`); the earlier "valid, slack" meant the constant, not the term |
-| `e_r`'s `(mη)√n` (R-er-eta) | REMOVABLE (argued) | argued: `ν_a = nrm2_hi(a) ≥ √(nη)`, so `Γ(m+1)ν_a ≥ (m+1)u√(nη) ≫ mη√n` when `‖U‖` is tiny; otherwise `(Γ − θ_{m+1})‖U‖ ≥ mη√n` since `Γ − θ_k ≥ k(k+1)u²/2·(1 − O(ku))` |
+| `e_r`'s `(mη)√n` (R-er-eta) | REMOVABLE (proved, every input; no case split needed) | Lean, group 13a (`rhat_err_le_eRNoEta`, `certify_rank_sound_eRNoEta`): `ν_a ≥ √(nη)` (floor) and `(Γ(m+1) − θ_{m+1})·√(nη) ≥ (1 + θ)·mη√n/2` |
 | `G_hi`'s `Γ(n)·α_F·ρ_hi` | NECESSARY TERM; LOOSE COEFFICIENT (`‖|A|ᵀ|r̂|‖ ≤ ‖A‖_F‖r̂‖`) | relative rounding of `ĝ` |
-| `G_hi`'s `(nη)√m` (R-G-eta) | REMOVABLE (argued) | argued: if `‖|A|ᵀ|r̂|‖ ≥ τ = 2nη√m/(Γ − θ_n)` the `θ`-vs-`Γ` gap covers it; otherwise `‖ĝ‖` is tiny and `nrm2_hi(ĝ) ≥ √(‖ĝ‖² + mη/2) ≥ ‖ĝ‖ + nη√m` |
-| B-FP `H_hi`'s `(nη)√m` (B-H-eta) | REMOVABLE (argued) | same argument as R-G-eta with `ĥ` |
-| S-FP `e_B`'s `(mη)√(nm)` (S-eB-eta) | REMOVABLE for DEFINED certificates (argued) | if `‖|A||X̂|‖_F ≥ τ` the gap covers it; otherwise `B̂` is tiny, `Ĝ ≈ −I`, `g_F ≥ √m(1 − u − o(1))`, so `η_hi ≥ 1` and the certificate is undefined |
-| S-FP `e_G`'s `2nmη` (S-eG-eta) | REMOVABLE (argued, unconditional) | the identity term gives `(Γ(n+1) − θ_{n+1})·√m ≥ (n+1)(n+2)u²√m/2·(1 − o(1)) ≫ nmη` |
+| `G_hi`'s `(nη)√m` (R-G-eta) | REMOVABLE (proved) | Lean, group 13a (`gHi_noEta_sound`, `certify_rank_sound_gHiNoEta`): either `(Γ(n) − θ_n)·α_F·ρ_hi` covers the term, or `‖Aᵀr̂‖ ≤ α_F ρ_hi < √(mη) ≤ nrm2_hi(ĝ)` (floor) |
+| B-FP `H_hi`'s `(nη)√m` (B-H-eta) | REMOVABLE for the bound `‖Aᵀp‖ ≤ H_hi` (proved) | Lean, group 13a (`hHi_noEta_sound`), the R-G-eta argument with `p`, `ν_p`; the rest of B-FP (`piv_lo`, `d_lo_B`) is not formalized |
+| S-FP `e_B`'s `(mη)√(nm)` (S-eB-eta) | REMOVABLE for DEFINED certificates (proved) | Lean, group 13a (`frob_E_le_eBNoEta_or`, `certify_sigma_min_sound_eBNoEta`): either the gap covers it, or `α_F ξ_F < 2⁻⁹⁰⁰`, `|B̂_il| ≤ 2⁻⁸⁹⁸`, `|fl(dot_kk − 1)| ≥ (1 − u)(1 − 2²⁸η)`, `e_G ≥ Γ(n+1) ≥ 2u`, so `g_F + e_G ≥ 1` and the mutant's `η_hi ≥ 1` (undefined) |
+| S-FP `e_G`'s `2nmη` (S-eG-eta) | REMOVABLE (proved, unconditional) | Lean, group 13a (`frob_D_le_eGNoEta`, `certify_sigma_min_sound_eGNoEta`): the identity term gives `(Γ(n+1) − θ_{n+1})·√m ≥ (u²/2)·√m ≥ (1 + θ)·nmη/2` |
 | `d_lo`'s `ρ_lo` (not `ρ_hi`) | NECESSARY (direction) | `d_lo ≤ ‖r̂‖ − …` needs a lower bound on `‖r̂‖` |
 | `c_hi`'s `(G_hi /up σ) /up σ` | NECESSARY TERM (`R3`'s `‖Aᵀr̂‖/σ²`); no product needs a sign | Lean (`certify_rank_sound`) |
 | `grow_body` checks `d_lo > 0`, `c_hi ≥ 0`, `σ_new > 0` | REMOVABLE for soundness with the corrected `c_hi` (liveness); `c_hi ≥ 0` was load-bearing at `a4a67e874` | Lean (`grow_sigma_sound` has no such hypotheses) |
 
-The five η verdicts are ARGUED, not yet Lean theorems: each needs the per-entry bound
-`θ_k T + (1 + θ_k)Kη/2`, the gap lemma `Γ(k) − θ_k ≥ c·k(k+1)u²`, and (R-er, R-G, B-H) the
-`nrm2_hi` floor `nrm2_hi(s, N) ≥ √(s + Nη)`; S-eB additionally needs "`‖B̂‖` tiny ⇒ `η_hi ≥ 1`".
+*(2026-12-14)* The five η verdicts are now Lean theorems (group 13a below, UNREVIEWED); the rows
+above say "proved" with the theorem names.
+
+### Group 13a (the five dropped-`η` mutants) — UNREVIEWED, proved (statement under review)
+
+Against `origin/qp-kernel` @ `61aad73a5` (`rank_certificate.cpp`), same model and no-overflow scope as
+groups 9–10. Each mutant is modelled as the code with the underflow term AND the `add_up` adding it
+deleted, every other operation unchanged (the mutant sources were not available here; this is the
+reading of "drop the term"). No hypothesis beyond the unmutated soundness theorem's is added.
+
+| Lean name | Code / argument | Verdict | Notes |
+|---|---|---|---|
+| `pow_quad`, `gap`, `gap_nonneg` | gap lemma | proved | `k(k+1)u²/4 ≤ Γ(k) − θ_k` for `1 ≤ k ≤ 2²⁶` (constant `c = 1/4`) |
+| `nrm2Hi_floor`, `nrm2HiV_floor` | `nrm2_hi_from_sumsq` (`FO.cpp:133-141`) | proved | `√(s + Nη) ≤ nrm2_hi(s, N)` for `s ≥ 0` |
+| `dotFl_err_θ`, `dotFl_sub_one_err_θ`, `rhatF_err_θ`, `hhatF_vn_err_θ` | per-entry errors | proved | `θ_K Σ|p| + (1 + θ_K)Kη/2` (before loosening to `Γ`) |
+| `rhat_err_le_eRNoEta`, `certify_rank_sound_eRNoEta` | R-er-eta, `RC.cpp:317-318` | REMOVABLE, every input | the whole reading (`d_lo`, `d_hi`, `c_hi`) with the mutant `e_r` |
+| `vn_AT_le_gNoEta`, `gHi_noEta_sound`, `certify_rank_sound_gHiNoEta` | R-G-eta, `RC.cpp:320-322` | REMOVABLE | the whole reading with the mutant `G_hi` |
+| `hHi_noEta_sound` | B-H-eta, `RC.cpp:405-408` | REMOVABLE for `‖Aᵀp‖ ≤ H_hi` | `p` finite doubles, `ν_p = nrm2_hi(p)`; B-FP's `piv_lo`, `d_lo_B` not formalized |
+| `frob_D_le_eGNoEta`, `certify_sigma_min_sound_eGNoEta` | S-eG-eta, `RC.cpp:237-239` | REMOVABLE, unconditional | |
+| `frob_E_le_eBNoEta_or`, `certify_sigma_min_sound_eBNoEta` | S-eB-eta, `RC.cpp:234-236` | REMOVABLE for DEFINED certificates | the dichotomy: bound holds or `g_F + e_G ≥ 1` |
+| `rank_core`, `sigma_core`, `etaHiOf_ge`, `eRNoEta_le`, `gHiNoEta_le`, `abs_entry_le_frob`, `eB_numbers` | factoring | proved | `certify_sigma_min_sound` now ends by `sigma_core` (statement unchanged) |
 
 ### Group 11 (T6(b), code `ExactAccumulator` and `farkas_exact_exceeds`) — UNREVIEWED, proved (statement under review)
 

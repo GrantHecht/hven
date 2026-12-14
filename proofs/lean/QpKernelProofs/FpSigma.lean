@@ -609,30 +609,21 @@ theorem columnNorms_sound {n m : ℕ} (A : Matrix (Fin n) (Fin m) ℝ) (hA : ∀
   rw [frob]
   exact (Real.sqrt_le_sqrt (hsum.trans hfold)).trans (M.sqrtUp_ge _)
 
-/-- **9c. S-FP as implemented is sound** (`certify_sigma_min`, `RC.cpp:181-253`): under the
-`FpEnvGuard` preconditions and the no-overflow model, with finite double entries, term counts within
-`Γ`'s range (`m·m, n·m, n + 1 ≤ 2²⁶`, else the code is undefined by `gamma_up` = NaN), `m ≥ 1`, and
-`α_F ≥ ‖A‖_F`: if the certificate is DEFINED (`eta_hi < 1` and `sigma_lo > 0`, `RC.cpp:245-251`)
-then `σ_lo·‖w‖ ≤ ‖Aw‖` for every `w`, i.e. `σ_lo ≤ σ_min(A)`. Applies to executions with no
-floating-point overflow (`FpModel`). **Caveat — two overflow paths of the code still return a DEFINED
-certificate and are NOT covered by this theorem**: (1) the second arm of `xi_hi = min(xi_F,
-sqrt_up(‖X‖₁-bound ×up ‖X‖_∞-bound))` overflows to `+∞` while `xi_F` stays finite, so
-`xi_hi = xi_F`; (2) the final `div_dn` overflows and returns `pred(+∞) = DBL_MAX`. Both are sound by
-monotonicity (in (1) `xi_F` alone is a valid bound, `frob_le_xiF`; in (2) the true quotient exceeds
-`DBL_MAX`), but that argument is not formalized. Proved (statement under review). -/
-theorem certify_sigma_min_sound {n m : ℕ} (A : Matrix (Fin n) (Fin m) ℝ)
-    (X : Matrix (Fin m) (Fin m) ℝ) (αF : ℝ) (hX : ∀ k l, M.rep (X k l)) (hmm : m * m ≤ 2 ^ 26) (hnm : n * m ≤ 2 ^ 26)
-    (hn1 : n + 1 ≤ 2 ^ 26) (hαF : frob A ≤ αF)
-    (hdef1 : M.etaHi A X αF < 1) (hdef2 : 0 < M.sigmaLo A X αF) (w : Fin m → ℝ) :
-    M.sigmaLo A X αF * vn w ≤ vn (A *ᵥ w) := by
+/-- The S-FP argument from the component bounds: if `‖AX̂ − B̂‖_F ≤ e_B`, `‖(B̂ᵀB̂ − I) − Ĝ‖_F ≤ e_G`
+and `g_F + e_G + 2β_F e_B + e_B² ≤ η_v < 1`, then `div_dn(sqrt_dn(sub_dn(1, η_v)), ξ_hi)` is a lower
+bound on `σ_min(A)` when positive. Used by `certify_sigma_min_sound` and by the dropped-`η`
+variants (`FpEta`). -/
+theorem sigma_core {n m : ℕ} (A : Matrix (Fin n) (Fin m) ℝ)
+    (X : Matrix (Fin m) (Fin m) ℝ) (hX : ∀ k l, M.rep (X k l)) (hmm : m * m ≤ 2 ^ 26)
+    (hnm : n * m ≤ 2 ^ 26) {eBv eGv ηv : ℝ}
+    (hE : frob (A * X - M.bhat A X) ≤ eBv)
+    (hD : frob ((M.bhat A X)ᵀ * M.bhat A X - 1 - M.ghat A X) ≤ eGv)
+    (hηsum : M.gF A X + eGv + 2 * M.betaF A X * eBv + eBv * eBv ≤ ηv)
+    (hdef1 : ηv < 1) (hdef2 : 0 < M.divDn (M.sqrtDn (M.subDn 1 ηv)) (M.xiHi X))
+    (w : Fin m → ℝ) :
+    M.divDn (M.sqrtDn (M.subDn 1 ηv)) (M.xiHi X) * vn w ≤ vn (A *ᵥ w) := by
   have hu := M.u_pos
   have hη := M.η_pos
-  have hm26 : m ≤ 2 ^ 26 := (Nat.le_mul_self m).trans hmm
-  have hn26 : n ≤ 2 ^ 26 := by omega
-  have hΓ : ∀ K : ℕ, K ≤ 2 ^ 26 → 0 ≤ M.gammaUp K := fun K hK =>
-    ((div_nonneg (mul_nonneg (Nat.cast_nonneg K) hu.le)
-      (by have := M.nat_mul_u_lt_one hK; linarith)) : (0 : ℝ) ≤ M.gam K).trans
-      (M.gammaUp_bounds hK).1
   set Bh := M.bhat A X
   set Gh := M.ghat A X
   have hBrep : ∀ i l, M.rep (Bh i l) := fun i l => M.flSumFrom_rep _ _ M.rep_zero
@@ -644,30 +635,14 @@ theorem certify_sigma_min_sound {n m : ℕ} (A : Matrix (Fin n) (Fin m) ℝ)
   -- (1) ‖X‖_F ≤ ξ_F (nested sum)
   have hxiF : frob X ≤ M.xiF X := M.frob_le_xiF X hX hmm
   -- (2) ‖AX − B̂‖_F ≤ e_B
-  have hE : frob (A * X - Bh) ≤ M.eB X n αF := M.frob_E_le_eB A X αF hX hmm hnm hαF
   -- (3) ‖B̂‖_F ≤ β_F, ‖Ĝ‖_F ≤ g_F
   have hβ : frob Bh ≤ M.betaF A X := M.frob_le_nrm2Hi Bh hBrep hnm
   have hg : frob Gh ≤ M.gF A X := M.frob_le_nrm2Hi Gh hGrep hmm
   -- (4) ‖(B̂ᵀB̂ − I) − Ĝ‖_F ≤ e_G
-  have hD : frob (Bhᵀ * Bh - 1 - Gh) ≤ M.eG A X := M.frob_D_le_eG A X hmm hnm hn1
-  have hE0 : 0 ≤ M.eB X n αF := (frob_nonneg _).trans hE
+  have hE0 : 0 ≤ eBv := (frob_nonneg _).trans hE
   have hβ0 : 0 ≤ M.betaF A X := (frob_nonneg _).trans hβ
   -- (5) the quadratic form of (AX)ᵀ(AX) − I
-  have hηsum : M.gF A X + M.eG A X + 2 * M.betaF A X * M.eB X n αF + M.eB X n αF * M.eB X n αF ≤
-      M.etaHi A X αF := by
-    have h1 := M.addUp_ge (M.gF A X) (M.eG A X)
-    have h2 := M.mulUp_ge 2 (M.betaF A X)
-    have h3 := M.mulUp_ge (M.mulUp 2 (M.betaF A X)) (M.eB X n αF)
-    have h4 := M.addUp_ge (M.addUp (M.gF A X) (M.eG A X))
-      (M.mulUp (M.mulUp 2 (M.betaF A X)) (M.eB X n αF))
-    have h5 := M.mulUp_ge (M.eB X n αF) (M.eB X n αF)
-    have h6 := M.addUp_ge (M.addUp (M.addUp (M.gF A X) (M.eG A X))
-      (M.mulUp (M.mulUp 2 (M.betaF A X)) (M.eB X n αF))) (M.mulUp (M.eB X n αF) (M.eB X n αF))
-    have h7 : 2 * M.betaF A X * M.eB X n αF ≤ M.mulUp 2 (M.betaF A X) * M.eB X n αF :=
-      mul_le_mul_of_nonneg_right h2 hE0
-    simp only [etaHi]
-    linarith
-  have hquad : ∀ v, (1 - M.etaHi A X αF) * (v ⬝ᵥ v) ≤ ((A * X) *ᵥ v) ⬝ᵥ ((A * X) *ᵥ v) := by
+  have hquad : ∀ v, (1 - ηv) * (v ⬝ᵥ v) ≤ ((A * X) *ᵥ v) ⬝ᵥ ((A * X) *ᵥ v) := by
     intro v
     set E := A * X - Bh
     set D := Bhᵀ * Bh - 1 - Gh
@@ -685,18 +660,18 @@ theorem certify_sigma_min_sound {n m : ℕ} (A : Matrix (Fin n) (Fin m) ℝ)
       linarith
     have hG' : |v ⬝ᵥ (Gh *ᵥ v)| ≤ M.gF A X * (v ⬝ᵥ v) :=
       (abs_quad_le Gh v).trans (mul_le_mul_of_nonneg_right hg hvv)
-    have hD' : |v ⬝ᵥ (D *ᵥ v)| ≤ M.eG A X * (v ⬝ᵥ v) :=
+    have hD' : |v ⬝ᵥ (D *ᵥ v)| ≤ eGv * (v ⬝ᵥ v) :=
       (abs_quad_le D v).trans (mul_le_mul_of_nonneg_right hD hvv)
-    have hcross : |(Bh *ᵥ v) ⬝ᵥ (E *ᵥ v)| ≤ M.betaF A X * M.eB X n αF * (v ⬝ᵥ v) := by
+    have hcross : |(Bh *ᵥ v) ⬝ᵥ (E *ᵥ v)| ≤ M.betaF A X * eBv * (v ⬝ᵥ v) := by
       have h1 := abs_dot_le (Bh *ᵥ v) (E *ᵥ v)
       have h2 : vn (Bh *ᵥ v) ≤ M.betaF A X * vn v :=
         (vn_mulVec_le Bh v).trans (mul_le_mul_of_nonneg_right hβ (vn_nonneg v))
-      have h3 : vn (E *ᵥ v) ≤ M.eB X n αF * vn v :=
+      have h3 : vn (E *ᵥ v) ≤ eBv * vn v :=
         (vn_mulVec_le E v).trans (mul_le_mul_of_nonneg_right hE (vn_nonneg v))
       have h4 := mul_le_mul h2 h3 (vn_nonneg _) (mul_nonneg hβ0 (vn_nonneg v))
       rw [← vn_sq]; nlinarith
-    have hEE : (E *ᵥ v) ⬝ᵥ (E *ᵥ v) ≤ M.eB X n αF * M.eB X n αF * (v ⬝ᵥ v) := by
-      have h3 : vn (E *ᵥ v) ≤ M.eB X n αF * vn v :=
+    have hEE : (E *ᵥ v) ⬝ᵥ (E *ᵥ v) ≤ eBv * eBv * (v ⬝ᵥ v) := by
+      have h3 : vn (E *ᵥ v) ≤ eBv * vn v :=
         (vn_mulVec_le E v).trans (mul_le_mul_of_nonneg_right hE (vn_nonneg v))
       have := pow_le_pow_left₀ (vn_nonneg _) h3 2
       rw [vn_sq, mul_pow, vn_sq] at this; nlinarith
@@ -708,7 +683,7 @@ theorem certify_sigma_min_sound {n m : ℕ} (A : Matrix (Fin n) (Fin m) ℝ)
   -- (6) ‖X̂ v‖ ≤ ξ_hi‖v‖
   have hxi : ∀ v, vn (X *ᵥ v) ≤ M.xiHi X * vn v := M.vn_X_le_xiHi X hX hmm
   -- (7) coordinate Theorem S and the final rounding
-  have hpos : 0 < 1 - M.etaHi A X αF := by linarith
+  have hpos : 0 < 1 - ηv := by linarith
   have hXinj : Function.Injective (X *ᵥ ·) := by
     intro y₁ y₂ h
     have h0 : X *ᵥ (y₁ - y₂) = 0 := by simp only at h; rw [mulVec_sub, h, sub_self]
@@ -729,31 +704,68 @@ theorem certify_sigma_min_sound {n m : ℕ} (A : Matrix (Fin n) (Fin m) ℝ)
   have hxipos : 0 < M.xiHi X := by
     rcases hxi0.eq_or_lt with h0 | h0
     · exfalso
-      have : M.sigmaLo A X αF ≤ 0 := by
-        have := M.divDn_le (M.sqrtDn (M.subDn 1 (M.etaHi A X αF))) (M.xiHi X)
-        simp only [sigmaLo]
-        have hz : M.sqrtDn (M.subDn 1 (M.etaHi A X αF)) / M.xiHi X = 0 := by rw [← h0, div_zero]
+      have : M.divDn (M.sqrtDn (M.subDn 1 ηv)) (M.xiHi X) ≤ 0 := by
+        have := M.divDn_le (M.sqrtDn (M.subDn 1 (ηv))) (M.xiHi X)
+        have hz : M.sqrtDn (M.subDn 1 (ηv)) / M.xiHi X = 0 := by rw [← h0, div_zero]
         linarith
       linarith
     · exact h0
-  have hσ : M.sigmaLo A X αF ≤ √(1 - M.etaHi A X αF) / M.xiHi X := by
+  have hσ : M.divDn (M.sqrtDn (M.subDn 1 ηv)) (M.xiHi X) ≤ √(1 - ηv) / M.xiHi X := by
     refine (M.divDn_le _ _).trans (div_le_div_of_nonneg_right ?_ hxipos.le)
     exact (M.sqrtDn_le _).trans (Real.sqrt_le_sqrt (M.subDn_le _ _))
-  have hAy : √(1 - M.etaHi A X αF) * vn y ≤ vn (A *ᵥ w) := by
+  have hAy : √(1 - ηv) * vn y ≤ vn (A *ᵥ w) := by
     rw [← hXy, mulVec_mulVec]
     have := hquad y
     rw [← vn_sq, ← vn_sq] at this
-    have h1 : √(1 - M.etaHi A X αF) * vn y = √((1 - M.etaHi A X αF) * vn y ^ 2) := by
+    have h1 : √(1 - ηv) * vn y = √((1 - ηv) * vn y ^ 2) := by
       rw [Real.sqrt_mul hpos.le, Real.sqrt_sq (vn_nonneg y)]
     rw [h1, ← Real.sqrt_sq (vn_nonneg ((A * X) *ᵥ y))]
     exact Real.sqrt_le_sqrt this
   have hwy : vn w ≤ M.xiHi X * vn y := hXy ▸ hxi y
-  calc M.sigmaLo A X αF * vn w ≤ √(1 - M.etaHi A X αF) / M.xiHi X * vn w :=
+  calc M.divDn (M.sqrtDn (M.subDn 1 ηv)) (M.xiHi X) * vn w ≤ √(1 - ηv) / M.xiHi X * vn w :=
         mul_le_mul_of_nonneg_right hσ (vn_nonneg w)
-    _ ≤ √(1 - M.etaHi A X αF) / M.xiHi X * (M.xiHi X * vn y) :=
+    _ ≤ √(1 - ηv) / M.xiHi X * (M.xiHi X * vn y) :=
         mul_le_mul_of_nonneg_left hwy (div_nonneg (Real.sqrt_nonneg _) hxipos.le)
-    _ = √(1 - M.etaHi A X αF) * vn y := by field_simp
+    _ = √(1 - ηv) * vn y := by field_simp
     _ ≤ vn (A *ᵥ w) := hAy
+
+/-- **9c. S-FP as implemented is sound** (`certify_sigma_min`, `RC.cpp:181-253`): under the
+`FpEnvGuard` preconditions and the no-overflow model, with finite double entries, term counts within
+`Γ`'s range (`m·m, n·m, n + 1 ≤ 2²⁶`, else the code is undefined by `gamma_up` = NaN), `m ≥ 1`, and
+`α_F ≥ ‖A‖_F`: if the certificate is DEFINED (`eta_hi < 1` and `sigma_lo > 0`, `RC.cpp:245-251`)
+then `σ_lo·‖w‖ ≤ ‖Aw‖` for every `w`, i.e. `σ_lo ≤ σ_min(A)`. Applies to executions with no
+floating-point overflow (`FpModel`). **Caveat — two overflow paths of the code still return a DEFINED
+certificate and are NOT covered by this theorem**: (1) the second arm of `xi_hi = min(xi_F,
+sqrt_up(‖X‖₁-bound ×up ‖X‖_∞-bound))` overflows to `+∞` while `xi_F` stays finite, so
+`xi_hi = xi_F`; (2) the final `div_dn` overflows and returns `pred(+∞) = DBL_MAX`. Both are sound by
+monotonicity (in (1) `xi_F` alone is a valid bound, `frob_le_xiF`; in (2) the true quotient exceeds
+`DBL_MAX`), but that argument is not formalized. Proved (statement under review). -/
+theorem certify_sigma_min_sound {n m : ℕ} (A : Matrix (Fin n) (Fin m) ℝ)
+    (X : Matrix (Fin m) (Fin m) ℝ) (αF : ℝ) (hX : ∀ k l, M.rep (X k l)) (hmm : m * m ≤ 2 ^ 26) (hnm : n * m ≤ 2 ^ 26)
+    (hn1 : n + 1 ≤ 2 ^ 26) (hαF : frob A ≤ αF)
+    (hdef1 : M.etaHi A X αF < 1) (hdef2 : 0 < M.sigmaLo A X αF) (w : Fin m → ℝ) :
+    M.sigmaLo A X αF * vn w ≤ vn (A *ᵥ w) := by
+  have hE := M.frob_E_le_eB A X αF hX hmm hnm hαF
+  have hD := M.frob_D_le_eG A X hmm hnm hn1
+  have hβ : frob (M.bhat A X) ≤ M.betaF A X :=
+    M.frob_le_nrm2Hi _ (fun i l => M.flSumFrom_rep _ _ M.rep_zero) hnm
+  have hE0 : 0 ≤ M.eB X n αF := (frob_nonneg _).trans hE
+  have hβ0 : 0 ≤ M.betaF A X := (frob_nonneg _).trans hβ
+  have hηsum : M.gF A X + M.eG A X + 2 * M.betaF A X * M.eB X n αF + M.eB X n αF * M.eB X n αF ≤
+      M.etaHi A X αF := by
+    have h1 := M.addUp_ge (M.gF A X) (M.eG A X)
+    have h2 := M.mulUp_ge 2 (M.betaF A X)
+    have h3 := M.mulUp_ge (M.mulUp 2 (M.betaF A X)) (M.eB X n αF)
+    have h4 := M.addUp_ge (M.addUp (M.gF A X) (M.eG A X))
+      (M.mulUp (M.mulUp 2 (M.betaF A X)) (M.eB X n αF))
+    have h5 := M.mulUp_ge (M.eB X n αF) (M.eB X n αF)
+    have h6 := M.addUp_ge (M.addUp (M.addUp (M.gF A X) (M.eG A X))
+      (M.mulUp (M.mulUp 2 (M.betaF A X)) (M.eB X n αF))) (M.mulUp (M.eB X n αF) (M.eB X n αF))
+    have h7 : 2 * M.betaF A X * M.eB X n αF ≤ M.mulUp 2 (M.betaF A X) * M.eB X n αF :=
+      mul_le_mul_of_nonneg_right h2 hE0
+    simp only [etaHi]
+    linarith
+  exact M.sigma_core A X hX hmm hnm hE hD hηsum hdef1 hdef2 w
 
 end FPModel
 
