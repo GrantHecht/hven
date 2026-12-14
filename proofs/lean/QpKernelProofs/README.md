@@ -361,6 +361,20 @@ it needs a model inhabitant with genuine binary64 underflow (`fl(2⁻¹⁰⁸⁰
 model deliberately leaves unpinned; `ft_T2_wrong_sign` already states the mechanism for every model
 with `fl(a_lo²) = 0`.
 
+### Group 14c (rung r1's corrected FP conversion) — UNREVIEWED, proved (statement under review)
+
+The lead's corrected conversion (ruling 2026-12-14): `σ_lo^{r1}` is DEFINED only if finite and
+`> 0` (else the rung FAILs to UNRESOLVED, liveness only), and `Φ_hi := (m /up σ) /up σ` —
+sequential up-rounded division by the positive lower bound, never `m /up σ²` — refused if
+non-finite or `≤ 0`. Only the conversion is formalized; the exact part of PO-L1 stays open by
+ruling. `R1Fp.lean`.
+
+| Lean name | Statement | Verdict | Notes / added hypotheses |
+|---|---|---|---|
+| `isUnit_of_sigma_pos` | a positive lower bound on the singular values forces `B` nonsingular | proved | — |
+| `FPModel.r1Convert` | the corrected conversion with its `σ ≤ 0` and `Φ_hi ≤ 0` refusals | definition | the ruling's non-finiteness refusals are outside the no-overflow model; they only narrow the defined cases |
+| `r1Convert_sound` | a non-refused `Φ_hi` satisfies `‖B⁻¹‖_F² ≤ Φ_hi` and certifies `B` nonsingular | proved | hypothesis: `σ` is a true lower bound on the singular values of `B` (`∀ v, σ‖v‖ ≤ ‖Bv‖`); positivity comes from the conversion's own guard; no-overflow execution. Route: `σ²‖B⁻¹‖_F² ≤ m` (`sq_mul_frobSq_inv_le`), then Claim OUT twice |
+
 ### Group 11 (T6(b), code `ExactAccumulator` and `farkas_exact_exceeds`) — proved (statement reviewed)
 
 Formalized against `origin/m8-integration` @ `8b9280332` (`exact_sum.{h,cpp}`, `walk_engine.cpp`).

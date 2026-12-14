@@ -353,6 +353,9 @@ import QpKernelProofs
 #print axioms QpKernelProofs.filterNe_length
 #print axioms QpKernelProofs.filterNe_map_sum
 #print axioms QpKernelProofs.FPModel.stepFix_sound
+-- Group 14c: rung r1's corrected FP conversion
+#print axioms QpKernelProofs.isUnit_of_sigma_pos
+#print axioms QpKernelProofs.FPModel.r1Convert_sound
 -- Group 13d: FROB-TRACK-FP refuted
 #print axioms QpKernelProofs.FPModel.ft_T2_wrong_sign
 #print axioms QpKernelProofs.triv_gamma0

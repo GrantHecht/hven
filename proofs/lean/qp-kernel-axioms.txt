@@ -327,6 +327,8 @@
 'QpKernelProofs.filterNe_length' depends on axioms: [propext, Classical.choice, Quot.sound]
 'QpKernelProofs.filterNe_map_sum' depends on axioms: [propext, Classical.choice, Quot.sound]
 'QpKernelProofs.FPModel.stepFix_sound' depends on axioms: [propext, Classical.choice, Quot.sound]
+'QpKernelProofs.isUnit_of_sigma_pos' depends on axioms: [propext, Classical.choice, Quot.sound]
+'QpKernelProofs.FPModel.r1Convert_sound' depends on axioms: [propext, Classical.choice, Quot.sound]
 'QpKernelProofs.FPModel.ft_T2_wrong_sign' depends on axioms: [propext, Classical.choice, Quot.sound]
 'QpKernelProofs.triv_gamma0' depends on axioms: [propext, Classical.choice, Quot.sound]
 'QpKernelProofs.triv_nrm2HiL_nil' depends on axioms: [propext, Classical.choice, Quot.sound]
