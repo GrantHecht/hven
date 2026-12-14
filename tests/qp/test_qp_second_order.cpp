@@ -794,6 +794,24 @@ TEST(QpSecondOrderSsn, AFinishThatReadsAnIndefiniteMatrixFailsWithTheDefaultRepo
 #endif
 }
 
+// The misuse refusal leaves the caller's result untouched: a solve called while a deferred
+// certification is still pending throws before it writes anything, the report included.
+TEST(QpSecondOrderSsn, ASolveRefusedForAPendingCertificationLeavesTheResultUntouched) {
+    hven::detail::SsnEngine engine(hven::QpOptions{}, 0, hven::linear::DensePolicy::kNever);
+    hven::detail::SsnOptions sopts;
+    sopts.defer_certification = true;
+    hven::detail::SsnResult first;
+    engine.solve(pd_row_qp(), hven::detail::SsnStart{}, sopts, &first);
+    ASSERT_TRUE(first.certification_deferred);
+    hven::detail::SsnResult r;
+    r.second_order = some_indicated_report();
+    const QpSecondOrderReport before = r.second_order;
+    EXPECT_THROW(engine.solve(pd_row_qp(), hven::detail::SsnStart{}, sopts, &r),
+                 std::invalid_argument);
+    EXPECT_EQ(r.second_order, before);
+    engine.discard_deferred_certification();
+}
+
 // T4d (P5), the suspect ladder: a walk answer decided after the primal shift was escalated reports
 // the escalated shift, compared == against the product the engine forms (repeated
 // `*= kSuspectDeltaFactor`). Two E2-D4 dumps whose escalations are natural; MEASURED on the

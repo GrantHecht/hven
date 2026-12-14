@@ -63,9 +63,6 @@ void SsnEngine::solve(const QpProblem &qp, const SsnStart &start, const SsnOptio
     if (out == nullptr) {
         throw std::invalid_argument("SsnEngine::solve: out must not be null");
     }
-    // No earlier solve's report survives into this one (S0; `*out = SsnResult{}` below resets
-    // it again on every path that reaches it).
-    out->second_order = {};
     // The deferred-certification contract, enforced rather than
     // documented: a pending certification is EVIDENCE ABOUT K, and this
     // solve is about to overwrite K. Dropping it silently would let a
@@ -79,6 +76,10 @@ void SsnEngine::solve(const QpProblem &qp, const SsnStart &start, const SsnOptio
             "called). The pending verdict is evidence about a matrix this solve is about "
             "to overwrite");
     }
+    // No earlier solve's report survives into this one (S0; `*out = SsnResult{}` below resets
+    // it again on every path that reaches it). Below the pending check: that refusal leaves
+    // `*out` untouched.
+    out->second_order = {};
     qp.validate();
     validate_options(sopts);
     validate_overrides(overrides);
