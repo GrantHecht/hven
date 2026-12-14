@@ -320,6 +320,7 @@
 'QpKernelProofs.scale_localMin_iff' depends on axioms: [propext, Classical.choice, Quot.sound]
 'QpKernelProofs.scale_strictLocalMin_iff' depends on axioms: [propext, Classical.choice, Quot.sound]
 'QpKernelProofs.scale_pd_null_iff' depends on axioms: [propext, Classical.choice, Quot.sound]
+'QpKernelProofs.corollary_col' depends on axioms: [propext, Classical.choice, Quot.sound]
 'QpKernelProofs.FPModel.ft_T2_wrong_sign' depends on axioms: [propext, Classical.choice, Quot.sound]
 'QpKernelProofs.triv_gamma0' depends on axioms: [propext, Classical.choice, Quot.sound]
 'QpKernelProofs.triv_nrm2HiL_nil' depends on axioms: [propext, Classical.choice, Quot.sound]

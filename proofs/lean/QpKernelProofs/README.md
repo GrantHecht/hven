@@ -158,7 +158,8 @@ only with a positive definite reduced Hessian) needs GMSW's intermediate-iterate
 
 Not formalized from T-LU: Corollary COL, Lemma SLACK-RED, the floating-point forms (FROB-TRACK-FP,
 INV-FP, r1, PO-L1, PO-L2), and REP-DET's remark that `q` nonbasic slacks with nonsingular `G` always
-exist. *(2026-12-14: the REP-DET remark is now `rep_exist`, group 13b.)*
+exist. *(2026-12-14: the REP-DET remark is now `rep_exist`, group 13b; Corollary COL is now
+`corollary_col`, group 14a.)*
 
 ### T-R2 r4 transition side (group 8) — UNREVIEWED, proved (statement under review)
 
@@ -319,6 +320,12 @@ T-LU r5 §3.3 Theorem FROB-TRACK-FP, the 7-step procedure transcribed operation 
 
 Fix (as for `c_hi` at `61aad73a5`): `T₂ := (((1 +up A_hi) ×up (ζ_hi ×up ζ_hi)) /up a_lo) /up a_lo`, or
 FAIL when `a_lo ×dn a_lo ≤ 0`. The soundness of a corrected step is NOT proved here (open).
+
+### Group 14a (Corollary COL, exact) — UNREVIEWED, proved (statement under review)
+
+| Lean name | Design | Verdict | Notes / added hypotheses |
+|---|---|---|---|
+| `corollary_col` | T-LU r4/r5 §3.1 Corollary COL (`σ_min(B) ≤ (1 + ‖r_j‖)/‖ẑ_j‖`) | proved | for ANY `ẑ ≠ 0`, any `j`, `r = Bᵀẑ − e_j` with nothing assumed of `r` ("any accuracy"); stated for every lower bound `σ` on the singular values (`σ_min` included); `B` is NOT assumed nonsingular (`σ > 0` forces it; for `σ ≤ 0` the bound holds trivially) |
 
 ### Group 11 (T6(b), code `ExactAccumulator` and `farkas_exact_exceeds`) — UNREVIEWED, proved (statement under review)
 

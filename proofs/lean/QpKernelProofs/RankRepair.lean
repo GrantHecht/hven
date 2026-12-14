@@ -156,6 +156,54 @@ theorem theoremINV_band [Nonempty n] (B Xh : Matrix n n ℝ) {ρ : ℝ} (hρ : f
   rw [div_lt_div_iff₀ (by positivity) (by positivity)]
   nlinarith [mul_pos hσ hm]
 
+/-- **Corollary COL** (T-LU r4/r5 §3.1): for ANY vector `ẑ ≠ 0`, any `j`, with
+`r := Bᵀẑ − e_j` (any accuracy — nothing is assumed of `r`), every lower bound `σ` on the singular
+values of `B` satisfies `σ ≤ (1 + ‖r‖)/‖ẑ‖`; in particular `σ_min(B) ≤ (1 + ‖r‖)/‖ẑ‖`. `B` need not
+be assumed nonsingular (for `σ > 0` the hypothesis forces it). Proved (statement under review). -/
+theorem corollary_col {B : Matrix n n ℝ} (j : n) {zh : n → ℝ} (hz : zh ≠ 0) {σ : ℝ}
+    (hσ : ∀ v, σ * vn v ≤ vn (B *ᵥ v)) :
+    σ ≤ (1 + vn (Bᵀ *ᵥ zh - Pi.single j 1)) / vn zh := by
+  set r := Bᵀ *ᵥ zh - Pi.single j 1 with hr
+  have hzn : 0 < vn zh :=
+    (vn_nonneg zh).lt_of_ne fun h => hz (vn_eq_zero.mp h.symm)
+  have hrn : 0 ≤ vn r := vn_nonneg r
+  rcases le_or_gt σ 0 with h0 | h0
+  · exact h0.trans (div_nonneg (by linarith) hzn.le)
+  -- σ > 0 forces B nonsingular
+  have hB : IsUnit B.det := by
+    rw [← isUnit_iff_isUnit_det, ← mulVec_injective_iff_isUnit]
+    intro u w huw
+    have hz0 : B *ᵥ (u - w) = 0 := by rw [mulVec_sub, huw, sub_self]
+    have h1 := hσ (u - w)
+    rw [hz0, show vn (0 : n → ℝ) = 0 by simp [vn]] at h1
+    have : vn (u - w) = 0 := le_antisymm (by nlinarith [vn_nonneg (u - w)]) (vn_nonneg _)
+    exact sub_eq_zero.mp (vn_eq_zero.mp this)
+  -- ‖B⁻¹ẑ‖ ≤ ‖ẑ‖/σ
+  have hBi : σ * vn (B⁻¹ *ᵥ zh) ≤ vn zh := by
+    have := hσ (B⁻¹ *ᵥ zh)
+    rwa [mulVec_mulVec, mul_nonsing_inv _ hB, one_mulVec] at this
+  -- ‖ẑ‖² = (Bᵀẑ)ᵀ(B⁻¹ẑ) ≤ ‖Bᵀẑ‖‖B⁻¹ẑ‖ (Cauchy–Schwarz), so σ‖ẑ‖ ≤ ‖Bᵀẑ‖
+  have hdot : zh ⬝ᵥ zh = (Bᵀ *ᵥ zh) ⬝ᵥ (B⁻¹ *ᵥ zh) := by
+    rw [mulVec_transpose, ← dotProduct_mulVec, mulVec_mulVec, mul_nonsing_inv _ hB, one_mulVec]
+  have hkey : σ * vn zh ≤ vn (Bᵀ *ᵥ zh) := by
+    have hcs : zh ⬝ᵥ zh ≤ vn (Bᵀ *ᵥ zh) * vn (B⁻¹ *ᵥ zh) :=
+      hdot ▸ (le_abs_self _).trans (abs_dot_le _ _)
+    have h2 : σ * (zh ⬝ᵥ zh) ≤ vn (Bᵀ *ᵥ zh) * vn zh := by
+      calc σ * (zh ⬝ᵥ zh) ≤ σ * (vn (Bᵀ *ᵥ zh) * vn (B⁻¹ *ᵥ zh)) :=
+            mul_le_mul_of_nonneg_left hcs h0.le
+        _ = vn (Bᵀ *ᵥ zh) * (σ * vn (B⁻¹ *ᵥ zh)) := by ring
+        _ ≤ vn (Bᵀ *ᵥ zh) * vn zh := mul_le_mul_of_nonneg_left hBi (vn_nonneg _)
+    have h3 : zh ⬝ᵥ zh = vn zh ^ 2 := (vn_sq zh).symm
+    nlinarith [vn_nonneg (Bᵀ *ᵥ zh)]
+  -- ‖Bᵀẑ‖ ≤ 1 + ‖r‖
+  have htri : vn (Bᵀ *ᵥ zh) ≤ 1 + vn r := by
+    have he : Bᵀ *ᵥ zh = r + Pi.single j 1 := by rw [hr, sub_add_cancel]
+    have h4 := vn_add_le r (Pi.single j (1 : ℝ))
+    rw [vn_single] at h4
+    rw [he]; linarith
+  rw [le_div_iff₀ hzn]
+  linarith
+
 /-! ### FROB-TRACK (T-LU §2.2) -/
 
 /-- `B′ = B·E` with `E = I + (α − e_j)e_jᵀ` (the identity with column `j` replaced by `α`). -/
