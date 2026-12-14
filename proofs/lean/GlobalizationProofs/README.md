@@ -956,9 +956,19 @@ N3 disclosure carries into the statement). Code hypotheses X1–X4 in the module
 Build time (informational): a clean build of the seventeen `GlobalizationProofs` modules took 41 s
 wall time (mathlib from the cache, `nice -n 19`, 3 threads).
 
+**Crit-lane sign-off (2026-12-14).** Every entry from here to the end of this section (SQ-1
+layer 3, SQ1-T6, IF-2, the N4 consistency models, the F2/F5 labels, the F3 cap-cost pair and
+the fix rounds) is REVIEWED: review by Opus at `61935b2de`, scoped re-review by Opus at
+`748e45a17`, final wording checked by the lead at `26d49fdcd`; signed off 2026-12-14.
+"Reviewed" means the statements and prose are faithful as scoped, nothing more: it is not a
+solver-run convergence claim, and a conditional schema stays conditional. The per-entry
+"UNREVIEWED" tags below are replaced by "reviewed 2026-12-14". The entries are dated appends:
+where an earlier entry's wording was corrected, the correction is in the later fix-round
+append (and in the module docstrings), and the later text governs.
+
 **2026-12-14 — SQ-1 layer 3 part 1 (`SqpCriticality`), the criticality/trichotomy skeleton
-(APPROVED-WITH-CONDITIONS implementation, statements-first).** Status: proved (statement under
-review) for the green core; SIGNATURES ONLY for the trichotomy itself — the long-proof
+(APPROVED-WITH-CONDITIONS implementation, statements-first).** Status: proved (statement reviewed
+2026-12-14) for the green core; SIGNATURES ONLY for the trichotomy itself — the long-proof
 statements live in `proofs/lean/notes/criticality-statements.md` and are the lead's review
 object; no proof of them is in this tree. The shared `CriticalityRun` skeleton (classified
 reference runs — kind ∈ {fStep, hStep, restore} with per-kind coherence, committed radius,
@@ -1003,7 +1013,7 @@ for structure; UNVERIFIED-AGAINST-SOURCE stays until the faithfulness reviewer l
 reading (safeguard + Δ° reset, not shipped at f651ed1f8 — §5 findings unchanged).
 
 **2026-12-14 (third entry, same day) — SQ1-T6 ruled PROVE AS STATED; proved, with corollary.
-UNREVIEWED.** The lead's ruling on the proof-push hand-back: T6 signatures accepted, T6 to be
+Reviewed 2026-12-14.** The lead's ruling on the proof-push hand-back: T6 signatures accepted, T6 to be
 proved as stated. `sq1_carry_forward_floor` is green: induction with invariant
 `min(Δ_{K₀}, γ·Δacc) ≤ Δ_k`; at major k+1 the ladder's `hstart` comes from `hNoSub` at k+1 plus
 the rung bound `Δ_{k+1} = Δstart(k+1)·γ^j ≤ Δstart(k+1)` (γ < 1) — the route the lead flagged,
@@ -1017,7 +1027,7 @@ committed-radius floor hypothesis, so the f-branch conclusion holds under carry-
 over the classified run model; `hNoSub` itself is explicitly non-assertable — analysis-only.
 
 **2026-12-14 (fourth entry, same day) — IF-2 released statements-first: the filter/WB05
-instantiation's statements document and green structural core. UNREVIEWED.** The lead
+instantiation's statements document and green structural core. Reviewed 2026-12-14.** The lead
 released IF-2 (held since SQ-1's condition 1) as statements-first, judged against WB05 only
 (Wächter & Biegler, SIAM J. Optim. 16(1):1–31 (2005); source held and read — no
 UNVERIFIED-AGAINST-SOURCE label needed for it). New module `FilterCriticality.lean` holds
@@ -1043,7 +1053,7 @@ model; the statements are unproved signatures and carry no kind yet.
 
 ---
 
-**2026-12-14 (UNREVIEWED append — IF-2 proof push):** the seven approved IF-2 statements in
+**2026-12-14 (append, reviewed 2026-12-14 — IF-2 proof push):** the seven approved IF-2 statements in
 `FilterCriticality.lean` are now PROVED: `wb_crit_run_pos_margin` (PM, WB05 Lemma 4 (29)),
 `wb_ladder_floor` (T2b), `wb_accept_window` (T2, Lemmas 7+9 with Lemma 10's (46)/(47)),
 `wb_fTail_false` (T3, Lemma 8's last-rejected-rung contradiction — switching at the
@@ -1055,7 +1065,7 @@ docstring's F9 scope note). Helpers: `toLS_model`, `cert_rpow_bound`,
 `hΔ1 : ∀ k, R.Δ k ≤ 1` (N2's gated hL4 needs it; consumers derive it from IL6). Status and
 the N3 field-consumption table: `notes/filter-criticality-statements.md` §8.
 
-**2026-12-14 (UNREVIEWED append — N4 consistency models):** `CriticalityModels.lean` proves the
+**2026-12-14 (append, reviewed 2026-12-14 — N4 consistency models):** `CriticalityModels.lean` proves the
 headline hypothesis sets CONSISTENT (lead's N4 standing requirement): `sq1_trichotomy` and
 `sq1_trichotomy_with_hb` hold on the stationary feasible-critical `Unit` run `sqRun`
 (funnel switching is non-strict, so a zero-progress f-step is acceptable); `wb_theorem2`
@@ -1063,7 +1073,7 @@ holds on the halving run `ifRun` on ℝ (WB05's strict (9) + the gated hL4 exclu
 models — the structural observation the file records). Classification per the lead's
 standing rule: RULE-LEVEL, both — toy oracle data, no solver-run claim.
 
-**2026-12-14 (UNREVIEWED append — labels, F3 signature, flag closures):** F2/F5 ruled LABEL,
+**2026-12-14 (append, reviewed 2026-12-14 — labels, F3 signature, flag closures):** F2/F5 ruled LABEL,
 keep — recorded in `notes/globalization-menu.md` (dated append): F2 conforms to the published
 θ_min variant (WB05 Remark 4; WB06 §2.3, gated (19)); F5 is WB06 §3.2 Case I's filter
 re-initialization heuristic (hven bounds it by a per-phase cap instead of the θ_max decrease;
@@ -1077,7 +1087,7 @@ cites BGNW 2004 §7 (7.1)/(7.2) pp. 36–37 with the residual pred-denominator a
 pp. 4–5. Review-lens pass (lead's tranche-1 addendum): T5's docstring and the statements doc
 §8 now state the conditional-schema reading explicitly.
 
-**2026-12-14 (UNREVIEWED append — F3 proved with paired positive):** the lead ruled PROVE on
+**2026-12-14 (append, reviewed 2026-12-14 — F3 proved with paired positive):** the lead ruled PROVE on
 the F3 negative signature. `wb_cap_cost_theta_stall_exists` (FilterCriticality.lean): under
 the shipped ladder structure (N = 2 cap, divisor 2, commit-untested fallback — the shipped
 defaults) an oracle run satisfying IL1–IL5, IL7 and the IL2 package stalls at θ ≡ 1 forever —
@@ -1088,7 +1098,7 @@ the sole cause. Witness runs the SHIPPED filter constants. Classified RULE-LEVEL
 ε₁ < θlo disclosure and the feasibility-half scoping are in the docstring. Statements doc §9
 addendum records the ruling and the margin arithmetic.
 
-**2026-12-14 (UNREVIEWED append — faithfulness-review fix round on the crit lane):** the
+**2026-12-14 (append, reviewed 2026-12-14 — faithfulness-review fix round on the crit lane):** the
 tranche review of this lane came back SIGNOFF NO on three SQ-1 items (IF-2 ruled well
 calibrated); one fix round landed, scoped re-review pending.
 
