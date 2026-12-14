@@ -75,6 +75,8 @@ Linux implementations.
 - [`contracts/rank-certificate.md`](../contracts/rank-certificate.md)
 - [`contracts/descent-certificate.md`](../contracts/descent-certificate.md)
 - [`contracts/exact-farkas-recheck.md`](../contracts/exact-farkas-recheck.md)
+- [`contracts/cong-curvature.md`](../contracts/cong-curvature.md) — CONG-FP (added 2026-12-14,
+  G16 review fix round); the PO-L2a / rF rows are a section of `rank-certificate.md`.
 
 ## Files
 
@@ -96,11 +98,12 @@ Linux implementations.
 | `InertiaStationarity.lean` | T-CC §6 item 8; GMSW §2.4, Lemma 3.2 | First-order half of the deletion guard: descent after a wrong-signed deletion, the Z2 premise, INV-H under the full guard |
 | `FrobTrackFpFix.lean` | T-LU r5 §3.3, lead ruling 2026-12-14 | the corrected FROB-TRACK-FP step, sound (group 14b) |
 | `R1Fp.lean` | T-LU r5 §3.5/PO-L1, ruling 2026-12-14 | rung r1's corrected conversion `(m /up σ) /up σ` (group 14c) |
-| `BandFp.lean` | T-LU r5 §3.2/§3.4 | BAND-FP parts (i), (ii) + the untied-(ii) refutation (group 14e); PO-L2a streamed `σ_lo` conversion (group 14g); the streaming invariant + complete PO-L2a (group 16a) |
+| `BandFp.lean` | T-LU r5 §3.2/§3.4 | BAND-FP parts (i), (ii) + the untied-(ii) refutation (group 14e); PO-L2a streamed `σ_lo` conversion (group 14g); PO-L2a's streaming prefix invariant composed with the final conversion (group 16a); the errata-G16-guarded conversion and the concrete residual with its diagonal `fl(dot − 1)` (group 16c) — a CONDITIONAL SCHEMA over row-level reading contracts; no C++ rF implementation is proved |
 | `WeylFp.lean` | PO-WEYL-FP, ruling 2026-12-14 | the executable WEYL-S bound, sound against `weyl_s` (group 14f) |
 | `CopFp.lean` | T-CC r4 §3 test S | the sign enclosure with the ruled divisor guard (group 14h) |
 | `BLemmaFp.lean` | rev8 §5.2 B-FP, code `RC.cpp:379-416` @ `61aad73a5` | `pivot_body`'s `d_lo_B` is a valid distance bound (group 14i) |
-| `CongFp.lean` | PO-1(a) CONG-FP | the mode-A swap curvature bound, sequential-division form (group 14k); the constructed `e_y` (group 16b) |
+| `CongFp.lean` | PO-1(a) CONG-FP | the mode-A swap curvature bound, sequential-division form (group 14k); `e_y` constructed from `ν_Sβρ_π` and an upward ℓ1 aggregation of BK-DOT errors (group 16b); a proposed `fl(ŷ_q + 1)` enclosure for `z_hi` (group 16c) — a CONDITIONAL SCHEMA, requiring the external `λ_lo ≥ 0` guard; no C++ CONG implementation is proved |
+| `G16Models.lean` | PROCESS rules 4–5 | consistency models for the group-16 headline theorems; the unguarded PO-L2a conversion's negative `σ_lo` (LOGICAL COUNTERMODEL) (group 16c) |
 | `DescentFp.lean` | dense design §5.5, lead's transcription 2026-12-14 | the descent certificate in FP: AXPY/Claim AX (group 15a); line-model bounds (group 15b); CERT + D-FP (group 15c); computed step-rule inputs, `α_s` refuted + guarded (group 15d) |
 
 The permitted wording above covers groups 1–8 (faithfulness reviews of groups 1–4 and 5–8), groups
@@ -492,8 +495,9 @@ rF streams the squares: `ρ_acc ≥ ‖X̂B − I‖_F²`, `ξ_acc ≥ ‖X̂‖
 `streamSigmaLo_sound` takes already-valid streamed accumulators as hypotheses; it does NOT prove
 the streaming invariant that maintains `ρ_acc` and `ξ_acc` row by row (PO-L2a's loop invariant).
 PO-L2a remains a conditional component here. *(Later on 2026-12-14: the streaming invariant and
-the one-theorem composition are group 16a below, `po_l2a_sound` — UNREVIEWED; this caveat stands
-as the review wrote it.)*
+the one-theorem composition are group 16a below, `po_l2a_sound`, and the errata-G16-guarded
+executable form is group 16c, `po_l2a_guarded_sound` — UNREVIEWED conditional schemas; this caveat
+stands as the review wrote it.)*
 
 | Lean name | Statement | Verdict | Notes / added hypotheses |
 |---|---|---|---|
@@ -732,20 +736,39 @@ REMOVABLE; "Lean" = settled by a theorem here, "argued" = a paper argument, not 
    no-overflow model; as in groups 14b/14c/14f they only narrow the defined cases, so omitting them
    cannot make a proved defined case unsound.
 
-### Group 16a (PO-L2a-INV: the streaming invariant, and the complete PO-L2a) — UNREVIEWED, proved (statement under review)
+### Group 16 — permitted wording (from the G16 faithfulness review, 2026-12-14)
+
+> Group 16 proves two conditional floating-point schemas in the abstract RNE, gradual-underflow, unbounded-exponent model, transferring to binary64 only for strict-environment, no-overflow executions. For PO-L2a, Lean proves that serial upward accumulation of squared per-row residual and accepted-row norm readings maintains the required prefix invariant, and composes those row-level reading contracts with the final INV conversion in one theorem. It does not instantiate a concrete rF implementation, and an implementation must refuse unless the final computed `σ_lo` is finite and strictly positive before issuing BAND. For CONG-FP, Lean constructs `e_y` from the outward `ν_Sβρ_π` propagation term and an upward ℓ1 aggregation of componentwise BK-DOT errors; the final theorem has no residual `e_y` hypothesis and requires the external `λ_lo ≥ 0` guard. It remains conditional on certified rank, operator-norm, residual, curvature, pivot, `P_i`, and `z_hi` readings. No C++ rF or CONG implementation is proved.
+
+*Note (2026-12-14, fix round):* the paragraph above is the review's permitted wording, installed
+verbatim. The group-16c fix round adds the errata-G16 final guard (`po_l2a_guarded_sound`), the
+concrete residual's diagonal `fl(dot − 1)` step (`rowResidFl_err`, `po_l2a_guarded_concrete`), a
+PROPOSED enclosure of CONG's `fl(ŷ_q + 1)` formation (`cong_fp_constructed_stored`), and the
+consistency models; these narrow — they do not widen — what the paragraph claims, and the whole
+of group 16 (16a–16c) remains UNREVIEWED pending the scoped re-review. Both headline theorems are
+CONDITIONAL SCHEMAS (PROCESS rule 3) over per-row reading hypotheses: no C++ procedure is covered,
+and none may be called "closed" or "proved for the solver".
+
+### Group 16a (PO-L2a-INV: the streaming invariant, and its composition with the final conversion) — UNREVIEWED, proved (statement under review)
 
 *(2026-12-14)* T-LU r5 §3.2 (rF, "INV-FP on the nucleus, streamed") with §7 and the PO file's
 PO-L2a: the loop invariant "after processing rows `1..j` (each with up to two refinement steps,
 the accepted `ẑ_j` being whatever was last computed), `ρ_acc ≥ Σ_{i≤j}‖r_i‖²` and
 `ξ_acc ≥ Σ_{i≤j}‖ẑ_i‖²` in outward arithmetic, with `r_i` the EXACT residual of the accepted row
 (computed residual + BK-DOT error); at the end
-`σ_lo := (1 −dn sqrt_up(ρ_acc)) /dn sqrt_up(ξ_acc) ≤ σ_min(B)`". This closes the group-14g
-"final conversion only" caveat on the STREAM side: stream + conversion are now one theorem. The
-refinement loop is invisible to the invariant — each accepted row is just another `X̂` row —
-so nothing is assumed about how the accepted rows were produced. The design's streaming form is
-SOUND as stated — nothing to refute: every accumulation operation is UP-rounded (`x ×up x ≥ x²`,
-`+up ≥ +` by Claim OUT, any sign), so the `pred`-of-an-underflowing-product trap of groups
-13d/14e/15d (a DOWN-rounded square) cannot arise. `BandFp.lean`.
+`σ_lo := (1 −dn sqrt_up(ρ_acc)) /dn sqrt_up(ξ_acc) ≤ σ_min(B)`". The refinement loop is invisible
+to the invariant — each accepted row is just another `X̂` row — so nothing is assumed about how
+the accepted rows were produced. The design's streaming form is SOUND as stated — nothing to
+refute: every accumulation operation is UP-rounded (`x ×up x ≥ x²`, `+up ≥ +` by Claim OUT, any
+sign), so the `pred`-of-an-underflowing-product trap of groups 13d/14e/15d (a DOWN-rounded square)
+cannot arise. `BandFp.lean`.
+
+[CHANGED 2026-12-14, G16 review] `po_l2a_sound` is the mathematical lower-bound statement only:
+its conversion (`streamSigmaLo`) lacks errata G16's final `σ_lo > 0` guard, so it may return
+`σ ≤ 0`. It is NOT the complete executable PO-L2a; that is `po_l2a_guarded_sound` (group 16c).
+Its per-row hypotheses are reading contracts, not concrete kernels: the diagonal residual entry is
+`fl(dot − 1)`, whose error needs the `m + 1`-term bound (group 16c), and the BK-DOT/BK-NRM
+readings need the `2²⁶` cap.
 
 | Lean name | Statement | Verdict | Notes / added hypotheses |
 |---|---|---|---|
@@ -753,25 +776,45 @@ SOUND as stated — nothing to refute: every accumulation operation is UP-rounde
 | `sqStream_append` | row-by-row maintenance: streaming further rows folds on from the current accumulator | proved | definitional (`List.foldl_append`) |
 | `sqStreamFrom_ge`, `sqStream_ge` | **the loop invariant**: after any prefix of rows the accumulator dominates its start value plus the exact sum of squares of the readings so far | proved | no sign or size assumed of any reading |
 | `sqStream_ge_sum_sq` | valid per-row readings (`f j ≥ g j ≥ 0`) give `Σ_j (g j)² ≤` the streamed accumulator | proved | — |
-| `rowReading_ge` | the per-row reading (T-LU r5 §3.3's residual pattern): `‖r‖ ≤ a +up b` for the EXACT residual `r` when the computed `r̂` has componentwise BK-DOT error `≤ ê` and `a ≥ ‖r̂‖`, `b ≥ ‖ê‖` | proved | `nrm2_sound` discharges `a`, `b` for the concrete `nrm2_hi` readings; `dotFl_err`/`eDot_ge` discharge the componentwise error for the concrete `fl` dots (groups 9/14i pattern) |
+| `rowReading_ge` | the per-row reading (T-LU r5 §3.3's residual pattern): `‖r‖ ≤ a +up b` for the EXACT residual `r` when the computed `r̂` has componentwise error `≤ ê` and `a ≥ ‖r̂‖`, `b ≥ ‖ê‖` | proved | a conditional bridge, not a BK-DOT construction. `nrm2_sound` discharges `a`, `b` for concrete `nrm2_hi` readings (finite-double entries, length `≤ 2²⁶`); the componentwise error of the concrete residual — diagonal `fl(dot − 1)` included — is `rowResidFl_err` (group 16c, `m + 1 ≤ 2²⁶`) |
 | `frobSq_rows`, `row_residual_eq` | `‖M‖_F² = Σ_j ‖row_j‖²`; row `j` of `X̂B − I` is the design's `Bᵀẑ_j − e_j` | proved | helpers |
-| `po_l2a_sound` | **PO-L2a, COMPLETE (stream + conversion in one theorem)**: streamed `ρ_acc := Σup_j (a_j +up b_j)²up`, `ξ_acc := Σup_j ξ_j²up` from per-row readings, converted by group 14g's guarded `σ_lo`; a non-refused `σ_lo` certifies `B` nonsingular and `σ_lo ≤ σ_min(B)` | proved | hypotheses: per row `j`, componentwise `\|r̂_jk − (Bᵀẑ_j − e_j)_k\| ≤ ê_jk` and readings `a_j ≥ ‖r̂_j‖`, `b_j ≥ ‖ê_j‖`, `ξ_j ≥ ‖ẑ_j‖` (the concrete `nrm2_hi`/`E_dot` values qualify, see `rowReading_ge`); no-overflow execution. `m = 0` needs no hypothesis: the conversion refuses (`ξ_acc = 0`). Composes `sqStreamFrom_ge` + `rowReading_ge` + `streamSigmaLo_sound` |
+| `po_l2a_sound` | stream + UNGUARDED conversion in one theorem: streamed `ρ_acc := Σup_j (a_j +up b_j)²up`, `ξ_acc := Σup_j ξ_j²up` from per-row readings, converted by `streamSigmaLo`; a non-refused `σ_lo` certifies `B` nonsingular and `σ_lo ≤ σ_min(B)` | proved — CONDITIONAL SCHEMA | [CHANGED 2026-12-14, G16 review] NOT the complete executable PO-L2a (`σ_lo` may be `≤ 0`; see `po_l2a_guarded_sound`). Hypotheses: per row `j`, componentwise `\|r̂_jk − (Bᵀẑ_j − e_j)_k\| ≤ ê_jk` and readings `a_j ≥ ‖r̂_j‖`, `b_j ≥ ‖ê_j‖`, `ξ_j ≥ ‖ẑ_j‖` — analytic reading invariants; no-overflow execution. `m = 0` makes `hσ` absurd (the conversion refuses). Composes `sqStreamFrom_ge` + `rowReading_ge` + `streamSigmaLo_sound` |
 
 ### Group 16b (CONG-FP: the constructed `e_y`) — UNREVIEWED, proved (statement under review)
 
 *(2026-12-14)* PO-1(a)'s `e_y := ν_S·β·ρ_π + E_dot`, CONSTRUCTED (group 14k took the total
 `‖y − ŷ‖ ≤ e_y` as one hypothesis). Both stated pieces are built in outward arithmetic — only
 up-rounded multiplies and adds of non-negative readings, so none of the refuted
-`pred`-of-a-rounded-product shapes can arise. This closes the group-14k "conditional component"
-caveat on the `e_y` side: no residual `e_y` hypothesis remains in `cong_fp_constructed`.
-HONEST BOUNDARY: the design writes the `E_dot` piece as ONE scalar without stating how the
-componentwise values aggregate; constructed here as the up-rounded ℓ1 dominance
+`pred`-of-a-rounded-product shapes can arise. No residual `e_y` hypothesis remains in
+`cong_fp_constructed`. HONEST BOUNDARY: the design writes the `E_dot` piece as ONE scalar without
+stating how the componentwise values aggregate; constructed here as the up-rounded ℓ1 dominance
 `Σup_i ê_i ≥ ‖ê‖₂` — sound, slightly loose (an ℓ2 aggregation through `nrm2_hi` of the computed
-`ê_i` would be tighter but needs their representability, which the design does not state). The
-`P_i` inputs (`E_dot`'s `P_hi ≥ \|S_{·i}\|ᵀ\|π̂\|`) and the `z_hi` reading
-(`‖ŷ + e_q‖ ≤ z_hi`, including the `fl(ŷ_q + 1)` formation inside the design's
-`nrm2_hi(ŷ + e_q)`) remain reading hypotheses exactly as in groups 14k/15b — the concrete
-`dot_hi`/`sum_abs_hi`/`nrm2_hi` values qualify. `CongFp.lean`.
+`ê_i` would be tighter but needs their representability, which the design does not state).
+`CongFp.lean`.
+
+[CHANGED 2026-12-14, G16 review] `cong_fp_constructed` is a CONDITIONAL SCHEMA: it remains
+conditional on certified rank, operator-norm, residual, curvature, pivot, `P_i` and `z_hi`
+readings, and no C++ CONG implementation is proved. `congLam` is TOTAL — it does not model the
+`λ_lo < 0 ⇒ UNDEFINED` refusal; that refusal is the CALLER's guard (`hlam0`). The `z_hi`
+hypothesis bounds the EXACT `ŷ + e_q`: the concrete `nrm2_hi` of the STORED vector (entry `q`
+replaced by `fl(ŷ_q + 1)`) does NOT qualify by itself — group 16c's `cong_fp_constructed_stored`
+closes that step with a PROPOSED enclosure. Every remaining hypothesis of `cong_fp_constructed`:
+
+| Hypothesis | Classification | Meaning / implementation source |
+|---|---|---|
+| `M : FPModel` | model axiom package | RNE binary64, gradual underflow, unbounded exponent; code transfer only with no overflow and `FpEnvGuard` |
+| `hm : m ≤ 2²⁶` | code-checkable guard | required for Γ / BK-DOT |
+| `hB : IsUnit B.det` | analytic assumption | exact basis nonsingularity; should come from certified rank evidence |
+| `hP` | analytic reading invariant | each `P_i ≥ Σ_l \|S_li π̂_l\|`; discharged only if the outward absolute-product sum is implemented as specified |
+| `hlam0 : 0 ≤ λ_lo` | code-checkable guard | the binding G17 refusal condition — the caller's |
+| `hlamle : λ_lo ≤ λ` | analytic assumption | validity of the tracked curvature lower reading |
+| `hM` | analytic assumption | `λ` is a true curvature bound for the exact `M_s` |
+| `hq : y_q ≠ 0` | analytic assumption | exact pivot nonzero; not checkable from a rounded pivot, needs certified basis/rank reasoning |
+| `hνS0 : 0 ≤ ν_S`, `hβ0 : 0 ≤ β` | code-checkable guards | signs of the operator-norm and inverse-norm readings |
+| `hνS`, `hβ` | analytic assumptions | `ν_S` bounds the exact operator norm of `Sᵀ`; `β` bounds `‖B⁻¹‖₂` |
+| `hρ` | analytic reading invariant | `ρ_π` bounds the exact solve residual |
+| `hz` | analytic reading invariant | `z_hi` bounds the exact `‖ŷ + e_q‖₂` (see group 16c for the stored-vector form) |
+| `x` | universal test vector, not a premise | makes the conclusion a matrix curvature bound |
 
 | Lean name | Statement | Verdict | Notes / added hypotheses |
 |---|---|---|---|
@@ -779,7 +822,67 @@ componentwise values aggregate; constructed here as the up-rounded ℓ1 dominanc
 | `dotFl_err_le_eDot` | BK-DOT packaged over `FPModel`: a plain serial `K ≤ 2²⁶`-term dot errs by `≤ E_dot(K, P)` for any `P ≥ Σ\|a_k b_k\|` | proved | `dotFl_err` + the `eDot` formula (the group 15b `FPModelR` packaging, restated over `FPModel`) |
 | `FPModel.congEy` | the constructed `e_y := ((ν_S ×up β) ×up ρ_π) +up Σup_i ê_i` | definition | rule-(i)-clean: no division, no down-rounding |
 | `congEy_ge` | `‖y − ŷ‖ ≤ e_y` for the true `y = Sᵀπ_p` and ANY `ŷ` with componentwise error `≤ ê`: propagation (`cong_err`) + `E_dot`, composed | proved | hypotheses: `B` nonsingular, `ν_S, β ≥ 0` operator-bound readings, `ρ_π` residual reading, componentwise `\|ŷ_i − (Sᵀπ̂)_i\| ≤ ê_i` |
-| `cong_fp_constructed` | **the executable CONG obligation with `e_y` built**: `ŷ_i := fl((Sᵀπ̂_p)_i)` (plain serial dots), `ê_i := E_dot(m, P_i)`; the computed `λ′_lo` (14k's ruled sequential form) is a valid curvature bound for the swapped `GᵀM_sG` | proved | conditional on: the `λ_lo ≥ 0` guard (with reading `λ_lo ≤ λ`), the model scope (no overflow, `FpEnvGuard`), `m ≤ 2²⁶`, and the design's stated inputs (`B` nonsingular; `ν_S`, `β`, `ρ_π`, `P_i`, `z_hi` valid readings; `λ` valid for `M_s`; pivot `y_q ≠ 0`). NO residual `e_y` hypothesis |
+| `cong_fp_constructed` | the CONG obligation with `e_y` built: `ŷ_i := fl((Sᵀπ̂_p)_i)` (plain serial dots), `ê_i := E_dot(m, P_i)`; the computed `λ′_lo` (14k's ruled sequential form) is a valid curvature bound for the swapped `GᵀM_sG` | proved — CONDITIONAL SCHEMA | every hypothesis is classified in the table above; NO residual `e_y` hypothesis; the `λ_lo ≥ 0` refusal is the caller's guard (`congLam` is total); no C++ procedure covered. Consistency model: `cong_fp_constructed_consistent` |
+
+### Group 16c (the G16 review fix round: the guarded PO-L2a, the two rounded steps, consistency models) — UNREVIEWED, proved (statement under review)
+
+*(2026-12-14, [CHANGED 2026-12-14, G16 review])* Four dispositions of the group-16 review.
+(1) **Errata G16 (binding)**: the final computed `σ_lo` must be finite and strictly positive, else
+UNRESOLVED — a down-rounded quotient of positives can be `pred(0) = −η`. Added as a NEW guarded
+definition (`streamSigmaLoGuarded`); the reviewed `streamSigmaLo` (14g) and `po_l2a_sound` (16a)
+are UNCHANGED, so no reviewed theorem is affected. (2) **The diagonal residual's rounded `−1`
+step** (item 4, PROVED): the `−1` is one more serial term, so the entry's error is BK-DOT with
+`m + 1` terms and absolute sum `+ 1` (`dotFl_sub_one_err`, group 9's `Ĝ` diagonal), packaged as
+`E_dot(m + 1, P)`. (3) **CONG's rounded `ŷ_q + 1` formation** (item 4, PROVED against a PROPOSED
+enclosure): from `fl_err` alone, `|fl(x) − x| ≤ 2u·|fl(x)| + η`, so
+`z_hi := nrm2_hi(w) +up ((2u ×up |w_q|) +up η)` for the stored `w` encloses the exact
+`‖ŷ + e_q‖`; the design writes only `nrm2_hi(ŷ + e_q)`, so adopting this formula (or another
+enclosure) is a design ruling. (4) **Consistency models** (PROCESS rule 5) in `trivialModel`, and
+the LOGICAL COUNTERMODEL for the unguarded conversion. `BandFp.lean`, `CongFp.lean`,
+`G16Models.lean`.
+
+Edge examples, documented and NOT Lean theorems (the `BandFp.lean` group-16c docstring has the
+full values): the review's binary64 one-row hand check (`B = X̂ = [1]`, `ρ_acc = 14η` subnormal,
+`σ_lo = 0x1.ffffffffffff6p-1 > 0`), reproduced in a Python binary64 transcription of the
+primitives; and the binary64 OVERFLOW path `ξ_acc = +∞ ⇒ div_dn(num, +∞) = pred(0) = −η`, which
+the divisor-finiteness and final guards catch. In binary64 without overflow, once the numerator
+guard passes, `σ_lo` is a positive normal number (hand reasoning, not formalized); in the
+unbounded-exponent model, large `ξ` readings drive the quotient below `η` (formalized:
+`streamSigmaLo_unguarded_neg`).
+
+Every remaining hypothesis of `po_l2a_guarded_sound` (and, after `rowResidFl_err` discharges
+`herr`, of `po_l2a_guarded_concrete`):
+
+| Hypothesis | Classification | Meaning / implementation source |
+|---|---|---|
+| `M : FPModel` | model axiom package | RNE binary64, gradual underflow, unbounded exponent; code transfer only with no overflow and `FpEnvGuard` (FTZ/DAZ cleared) |
+| `herr` | analytic reading invariant | componentwise `\|r̂_jk − (Bᵀẑ_j − e_j)_k\| ≤ ê_jk`; DISCHARGED for the design's computed residual by `rowResidFl_err` (`po_l2a_guarded_concrete`) |
+| `hm : m + 1 ≤ 2²⁶` (concrete form only) | code-checkable guard | the term cap for the diagonal `fl(dot − 1)` (`m + 1` terms) and for Γ |
+| `hP` (concrete form only) | analytic reading invariant | `P_jk ≥ Σ_l \|B_lk ẑ_jl\|`, `+ 1` on the diagonal; discharged only if the outward absolute-product sum is implemented as specified |
+| `ha : a_j ≥ ‖r̂_j‖` | analytic reading invariant | the concrete `nrm2_hi(r̂_j)` qualifies by `nrm2_sound` (finite-double entries, `m ≤ 2²⁶`) |
+| `hb : b_j ≥ ‖ê_j‖` | analytic reading invariant | the concrete `nrm2_hi(ê_j)` qualifies by `nrm2_sound` |
+| `hξ : ξ_j ≥ ‖ẑ_j‖` | analytic reading invariant | the concrete `nrm2_hi(ẑ_j)` qualifies by `nrm2_sound` |
+| `hσ` | code-checkable guard | the guarded conversion returned `some σ`: exactly `ξ_acc > 0`, `1 −dn sqrt_up(ρ_acc) > 0`, `sqrt_up(ξ_acc) > 0`, `σ_lo > 0` (plus, outside the model, their finiteness) |
+| `m ≥ 1` | NOT a hypothesis | `m = 0` makes `hσ` absurd (`ξ_acc = 0`): the empty nucleus is refused, whereas other rank paths use `σ = +∞` — the caller handles it |
+
+| Lean name | Statement | Verdict | Notes / added hypotheses |
+|---|---|---|---|
+| `FPModel.streamSigmaLoGuarded` | the errata-G16-guarded conversion: `ξ_acc > 0`, numerator `> 0`, `sqrt_up(ξ_acc) > 0`, `σ_lo > 0`, else UNRESOLVED (`none`) | definition | the divisor test never fires in the model (`ξ_acc > 0` implies it); kept to mirror the contract, where it is the divisor's FINITENESS test |
+| `streamSigmaLoGuarded_eq_some_iff` | guarded `= some σ` ⟺ unguarded `= some σ` and `σ > 0` | proved | — |
+| `streamSigmaLoGuarded_refuses` | an unguarded `σ ≤ 0` makes the guarded conversion UNRESOLVED | proved | the guard is load-bearing (witness `streamSigmaLo_unguarded_neg`) |
+| `streamSigmaLoGuarded_sound` | a non-refused guarded `σ_lo` is `> 0`, certifies `B` nonsingular and `σ_lo ≤ σ_min(B)` | proved | through `streamSigmaLo_sound` |
+| `po_l2a_guarded_sound` | **PO-L2a, the complete executable form** (stream + GUARDED conversion): `σ_lo > 0`, `B` nonsingular, `σ_lo ≤ σ_min(B)` — fit for BAND's `K` (`band_window`'s `0 < σ_lo`) | proved — CONDITIONAL SCHEMA | hypotheses classified in the table above; no C++ procedure covered. Consistency model: `po_l2a_guarded_consistent` |
+| `dotFl_sub_one_err_le_eDot` | `\|fl(dot − 1) − (Σ a_k b_k − 1)\| ≤ E_dot(K + 1, P)` for `P ≥ Σ\|a_k b_k\| + 1`, `K + 1 ≤ 2²⁶` | proved | from `dotFl_sub_one_err` (group 9) |
+| `FPModel.rowResidFl`, `FPModel.rowResidErr` | the design's computed residual entry (`fl(dot − 1)` on the diagonal, the plain serial dot elsewhere) and its reading (`E_dot(m + 1, P)` / `E_dot(m, P)`) | definition | — |
+| `rowResidFl_err` | the concrete residual's componentwise error, diagonal `−1` rounding included | proved | `m + 1 ≤ 2²⁶`; `P_jk` reading |
+| `po_l2a_guarded_concrete` | `po_l2a_guarded_sound` with `r̂` the design's computed residual and `ê` its BK-DOT reading — `herr` DISCHARGED | proved — CONDITIONAL SCHEMA | remaining: `hm`, `hP`, `ha`, `hb`, `hξ`, `hσ` (table above). Consistency model: `po_l2a_guarded_concrete_consistent` |
+| `fl_err_computed` | `\|fl(x) − x\| ≤ 2u·\|fl(x)\| + η` | proved | from `fl_err` (`u ≤ ½`); no representability needed |
+| `vn_add_single_le_stored` | `‖ŷ + e_q‖ ≤ ‖w‖ + 2u·\|w_q\| + η` for the stored `w` (`ŷ` with entry `q` = `fl(ŷ_q + 1)`) | proved | — |
+| `FPModel.congZhi`, `congZhi_ge` | the PROPOSED `z_hi := z_w +up ((2u ×up \|w_q\|) +up η)` encloses `‖ŷ + e_q‖` given `z_w ≥ ‖w‖` | definition / proved | a proposal: the design writes `nrm2_hi(ŷ + e_q)`; adopting an enclosure is a design ruling |
+| `cong_fp_constructed_stored` | `cong_fp_constructed` with `hz` on the exact `ŷ + e_q` REPLACED by a reading `z_w ≥ ‖w‖` of the STORED vector, `z_hi := congZhi z_w w_q` | proved — CONDITIONAL SCHEMA | otherwise `cong_fp_constructed`'s hypotheses (table in 16b); `hzw` is an analytic reading invariant (`nrm2_sound` for concrete `nrm2_hi(w)`). Consistency model: `cong_fp_constructed_stored_consistent` |
+| `triv_guarded_one_row`, `po_l2a_guarded_consistent`, `po_l2a_guarded_concrete_consistent` | consistency models (PROCESS rule 5): `trivialModel`, `m = 1`, `B = X̂ = [1]`; every hypothesis holds and the GUARDED conversion returns `some σ`, `σ > 0` | proved | NOT exercised: genuine rounding (`trivialModel` rounds exactly), binary64 underflow, `m > 1` (several rows, off-diagonal residual entries), nonzero residuals, loose readings, the refusal path (see the witness below), overflow |
+| `cong_fp_constructed_consistent`, `cong_fp_constructed_stored_consistent` | consistency models: `m = k = 1`, `B = S = M_s = [1]`, `p = q = 0`, `π̂ = [1]`, `P = 1`, `ν_S = β = 1`, `ρ_π = 0`, `λ_lo = λ = 1`, `z_hi = 2` (stored form: `z_w = 2`, `w = [2]`) | proved | NOT exercised: genuine rounding, underflow, `k > 1` (ℓ1 aggregation over several components), nonzero residuals (`ρ_π = 0`), loose norm bounds, a non-trivial `msG`, `λ_lo = 0` and the caller's `λ_lo < 0` refusal, the positivity of `λ′_lo` (not computed), overflow |
+| `streamSigmaLo_unguarded_neg` | in `trivialModel`, valid readings (`B = [η]`, `X̂ = [η⁻¹]`, `ρ_acc = 0`, `ξ_acc = η⁻²`) make the UNGUARDED conversion return `some σ`, `σ < 0`; the guarded one refuses | proved — LOGICAL COUNTERMODEL | not a binary64 execution (`ξ_acc = η⁻²` overflows); the binary64 analogue is the `ξ_acc = +∞` path (hand reasoning). No C++ rF exists, so no shipped-behaviour claim |
 
 ### Group 11 (T6(b), code `ExactAccumulator` and `farkas_exact_exceeds`) — proved (statement reviewed)
 

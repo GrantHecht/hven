@@ -448,3 +448,21 @@ import QpKernelProofs
 #print axioms QpKernelProofs.FPModel.dotFl_err_le_eDot
 #print axioms QpKernelProofs.FPModel.congEy_ge
 #print axioms QpKernelProofs.FPModel.cong_fp_constructed
+-- Group 16c: the G16 review fix round (guarded PO-L2a, concrete residual, stored z_hi, models)
+#print axioms QpKernelProofs.FPModel.streamSigmaLoGuarded_eq_some_iff
+#print axioms QpKernelProofs.FPModel.streamSigmaLoGuarded_refuses
+#print axioms QpKernelProofs.FPModel.streamSigmaLoGuarded_sound
+#print axioms QpKernelProofs.FPModel.po_l2a_guarded_sound
+#print axioms QpKernelProofs.FPModel.dotFl_sub_one_err_le_eDot
+#print axioms QpKernelProofs.FPModel.rowResidFl_err
+#print axioms QpKernelProofs.FPModel.po_l2a_guarded_concrete
+#print axioms QpKernelProofs.FPModel.fl_err_computed
+#print axioms QpKernelProofs.FPModel.vn_add_single_le_stored
+#print axioms QpKernelProofs.FPModel.congZhi_ge
+#print axioms QpKernelProofs.FPModel.cong_fp_constructed_stored
+#print axioms QpKernelProofs.triv_guarded_one_row
+#print axioms QpKernelProofs.po_l2a_guarded_consistent
+#print axioms QpKernelProofs.po_l2a_guarded_concrete_consistent
+#print axioms QpKernelProofs.cong_fp_constructed_consistent
+#print axioms QpKernelProofs.cong_fp_constructed_stored_consistent
+#print axioms QpKernelProofs.streamSigmaLo_unguarded_neg

@@ -1,5 +1,6 @@
 import QpKernelProofs.R1Fp
 import QpKernelProofs.FrobTrackFp
+import QpKernelProofs.CongFp
 
 /-!
 # Group 14e. Theorem BAND-FP (T-LU r5 §3.4), parts (i) and (ii)
@@ -198,6 +199,9 @@ reads `σ_lo := (1 −dn sqrt_up(ρ_acc)) /dn sqrt_up(ξ_acc)`, under the lead's
 reading, liveness only). Patterned on `certify_sigma_min_sound` (`FpSigma.lean`); soundness is
 through Theorem INV at `ρ := √ρ_acc`, with the numerator guard supplying `ρ < 1`. -/
 
+/-- The streamed `σ_lo` with the two ruled guards of group 14g. [CHANGED 2026-12-14, G16 review:
+docstring only] UNGUARDED in errata G16's sense — no final `σ_lo > 0` test; the guarded form is
+`streamSigmaLoGuarded` (group 16c). -/
 noncomputable def streamSigmaLo (ρacc ξacc : ℝ) : Option ℝ :=
   if ξacc ≤ 0 then none
   else if M.subDn 1 (M.sqrtUp ρacc) ≤ 0 then none
@@ -260,9 +264,14 @@ produced.
   norm is `≤ a +up b` when the computed residual `r̂` carries componentwise BK-DOT error `≤ ê`
   and `a ≥ ‖r̂‖`, `b ≥ ‖ê‖` (`nrm2_sound` discharges `a`, `b` for the concrete `nrm2_hi`
   readings; `dotFl_err`/`eDot_ge` discharge the componentwise error for the concrete `fl` dots,
-  as in groups 9 and 14i).
-* `po_l2a_sound`: the COMPLETE executable PO-L2a — stream + conversion in ONE theorem —
-  composing the invariant with `streamSigmaLo_sound` (group 14g's final conversion).
+  as in groups 9 and 14i). [CHANGED 2026-12-14, G16 review] The DIAGONAL entry is `fl(dot − 1)`,
+  not a plain dot: its error needs the `m + 1`-term bound (`dotFl_sub_one_err_le_eDot`,
+  `rowResidFl_err`, group 16c), and the cap `m + 1 ≤ 2²⁶`.
+* `po_l2a_sound`: stream + conversion in ONE theorem, composing the invariant with
+  `streamSigmaLo_sound` (group 14g's final conversion). [CHANGED 2026-12-14, G16 review] It is
+  the mathematical lower-bound statement only, NOT the complete executable PO-L2a: its
+  conversion lacks errata G16's final `σ_lo > 0` guard. The complete executable form is
+  `po_l2a_guarded_sound` (group 16c) — and, with the concrete residual, `po_l2a_guarded_concrete`.
 
 Soundness of the streaming form as designed: every accumulation operation is UP-rounded —
 `x ×up x ≥ x²` and `+up` dominates `+` by Claim OUT, for any sign of the reading — so the
@@ -362,14 +371,22 @@ theorem row_residual_eq {m : ℕ} (B Xh : Matrix (Fin m) (Fin m) ℝ) (j : Fin m
   · simp [hjk]
   · simp [hjk, Ne.symm hjk]
 
-/-- **PO-L2a, COMPLETE (stream + conversion)**: per accepted row `j`, the code computes the
-residual `r̂_j` (componentwise `fl` dots, BK-DOT error `≤ ê_j`), reads `a_j ≥ ‖r̂_j‖`,
-`b_j ≥ ‖ê_j‖` and `ξ_j ≥ ‖ẑ_j‖` (the concrete `nrm2_hi` values qualify by `nrm2_sound`;
-`dotFl_err`/`eDot_ge` give the componentwise error for the concrete dots), streams
+/-- **PO-L2a, stream + conversion (UNGUARDED conversion)**: per accepted row `j`, the code
+computes the residual `r̂_j` (BK-DOT error `≤ ê_j` componentwise), reads `a_j ≥ ‖r̂_j‖`,
+`b_j ≥ ‖ê_j‖` and `ξ_j ≥ ‖ẑ_j‖` (the concrete `nrm2_hi` values qualify by `nrm2_sound`), streams
 `ρ_acc := Σup_j (a_j +up b_j)²up` and `ξ_acc := Σup_j ξ_j²up`, and converts by group 14g's
-guarded `σ_lo`. A non-refused `σ_lo` certifies `B` nonsingular and `σ_lo ≤ σ_min(B)`. Nothing is
+`streamSigmaLo`. A non-refused `σ_lo` certifies `B` nonsingular and `σ_lo ≤ σ_min(B)`. Nothing is
 assumed about how the accepted rows were produced (the refinement loop is invisible), and no
-sign or size is assumed of any reading. Proved (statement under review). -/
+sign or size is assumed of any reading.
+
+[CHANGED 2026-12-14, G16 review] NOT "the complete executable PO-L2a": `streamSigmaLo` lacks
+errata G16's final guard, so the returned `σ` may be `≤ 0` (a trivially valid lower bound, unfit
+for BAND's `K`); the complete executable form is `po_l2a_guarded_sound`. CONDITIONAL SCHEMA
+(PROCESS rule 3): no C++ procedure is covered (no rF at the pin `61aad73a5`); `herr`, `ha`, `hb`,
+`hξ` are analytic reading invariants, `hσ` the code-checkable guard outcome — the full
+classification is in `po_l2a_guarded_sound`'s docstring. The componentwise error of the DIAGONAL
+residual entry `fl(dot − 1)` needs the `m + 1`-term bound (`rowResidFl_err`), not `dotFl_err`
+alone. Proved (statement under review). -/
 theorem po_l2a_sound {m : ℕ} (B Xh : Matrix (Fin m) (Fin m) ℝ)
     (rh eh : Fin m → Fin m → ℝ) (aρ bρ ξr : Fin m → ℝ) {σ : ℝ}
     (herr : ∀ j k, |rh j k - (Bᵀ *ᵥ Xh j - Pi.single j 1 : Fin m → ℝ) k| ≤ eh j k)
@@ -401,6 +418,219 @@ theorem po_l2a_sound {m : ℕ} (B Xh : Matrix (Fin m) (Fin m) ℝ)
       rw [frobSq_rows]
       exact M.sqStream_ge_sum_sq ξr (fun j => vn (Xh j)) (fun j => vn_nonneg _) hξ
     exact M.streamSigmaLo_sound B Xh hρacc hξacc hσ
+
+/-! ### Group 16c. [CHANGED 2026-12-14, G16 review] The GUARDED PO-L2a conversion (errata G16)
+
+The group-16 faithfulness review (SIGNOFF BLOCKED) found that `streamSigmaLo` omits the binding
+errata-G16 final guard: the computed `σ_lo = div_dn(numerator, sqrt_up(ξ_acc))` must itself be
+finite and STRICTLY POSITIVE, otherwise UNRESOLVED. A down-rounded quotient of positives can be
+`pred(0) = −η`. `streamSigmaLo` (group 14g, reviewed) and `po_l2a_sound` (group 16a) are kept
+UNCHANGED as the mathematical lower-bound statements (a negative `σ` is a trivially valid lower
+bound, and nonsingularity follows from the residual alone), but "the complete executable PO-L2a"
+refers ONLY to the guarded `streamSigmaLoGuarded` / `po_l2a_guarded_sound` below.
+
+`streamSigmaLoGuarded` tests, in the C++ order: `ξ_acc > 0`; numerator `1 −dn sqrt_up(ρ_acc) > 0`;
+divisor `sqrt_up(ξ_acc) > 0`; result `σ_lo > 0`; refusal (`none` = UNRESOLVED) otherwise. In the
+model the divisor test never fires (`ξ_acc > 0` gives `sqrt_up(ξ_acc) ≥ √ξ_acc > 0`); it is kept so
+the definition mirrors the contract's guard list, where in binary64 it is the FINITENESS test of
+the divisor. Non-finiteness itself has no counterpart in the no-overflow model.
+
+EDGE EXAMPLES (documented, NOT Lean theorems):
+
+* **Binary64 one-row hand check** (the review's, reproduced 2026-12-14 by a Python binary64
+  transcription of the `FO.cpp` primitives — a scratch check, not committed): `B = X̂ = [1]`, the
+  computed residual `[0]` with error-vector reading `[0]`, the BK-NRM readings
+  `nrm2_hi([0]) = 0x1.bb67ae8584cabp-537`, `nrm2_hi([1]) = 0x1.0000000000002p+0`; row reading
+  `0x1.bb67ae8584cacp-536`; `ρ_acc = 0x0.000000000000ep-1022 = 14η` (a subnormal accumulator,
+  safely positive: `mul_up(η, η) = succ(0) = η`); `ξ_acc = 0x1.0000000000006p+0`;
+  `sqrt_up(ρ_acc) = 0x1.deeea11683f4ap-536`; numerator `0x1.fffffffffffffp-1`;
+  `sqrt_up(ξ_acc) = 0x1.0000000000004p+0`; `σ_lo = 0x1.ffffffffffff6p-1 > 0`, below the true
+  `σ_min([1]) = 1`. The final guard passes.
+* **LOGICAL-MODEL case** (the review's): in the unbounded-exponent `FPModel`, valid but very large
+  `ξ` readings drive the positive exact quotient below `η`, and `divDn` then returns a NEGATIVE
+  value. `streamSigmaLo_unguarded_neg` (file `G16Models.lean`) exhibits it in `trivialModel`
+  (`B = [η]`, `X̂ = [η⁻¹]`, `ξ_acc = η⁻²`), where the guarded form refuses. In binary64 WITHOUT
+  overflow this cannot happen once the numerator guard passes (hand reasoning, not formalized:
+  the numerator is then `≥ 2⁻⁵⁴` and a finite `sqrt_up(ξ_acc) < 2⁵¹³`, so the quotient is a normal
+  number); the binary64 path to a negative `σ_lo` is OVERFLOW: `ξ_acc = +∞` gives
+  `sqrt_up(+∞) = +∞` and `div_dn(num, +∞) = pred(0) = −η` (reproduced in the same Python check) —
+  finite, negative, and caught by the divisor-finiteness and final `σ_lo > 0` guards. -/
+
+/-- [CHANGED 2026-12-14, G16 review] The GUARDED streamed `σ_lo` (errata G16): as
+`streamSigmaLo`, plus the divisor test `sqrt_up(ξ_acc) > 0` and the FINAL test `σ_lo > 0`; any
+failed test is UNRESOLVED (`none`). -/
+noncomputable def streamSigmaLoGuarded (ρacc ξacc : ℝ) : Option ℝ :=
+  if ξacc ≤ 0 then none
+  else if M.subDn 1 (M.sqrtUp ρacc) ≤ 0 then none
+  else if M.sqrtUp ξacc ≤ 0 then none
+  else if M.divDn (M.subDn 1 (M.sqrtUp ρacc)) (M.sqrtUp ξacc) ≤ 0 then none
+  else some (M.divDn (M.subDn 1 (M.sqrtUp ρacc)) (M.sqrtUp ξacc))
+
+/-- The guarded conversion is exactly the unguarded one filtered by `σ_lo > 0`. Proved (statement
+under review). -/
+theorem streamSigmaLoGuarded_eq_some_iff (ρacc ξacc σ : ℝ) :
+    M.streamSigmaLoGuarded ρacc ξacc = some σ ↔ M.streamSigmaLo ρacc ξacc = some σ ∧ 0 < σ := by
+  unfold streamSigmaLoGuarded streamSigmaLo
+  by_cases h1 : ξacc ≤ 0
+  · simp [h1]
+  · by_cases h2 : M.subDn 1 (M.sqrtUp ρacc) ≤ 0
+    · simp [h1, h2]
+    · have h3 : ¬ M.sqrtUp ξacc ≤ 0 :=
+        not_le.mpr (lt_of_lt_of_le (Real.sqrt_pos.mpr (not_le.mp h1)) (M.sqrtUp_ge ξacc))
+      by_cases h4 : M.divDn (M.subDn 1 (M.sqrtUp ρacc)) (M.sqrtUp ξacc) ≤ 0
+      · simp only [h1, h2, h3, h4, ite_false, ite_true, reduceCtorEq, false_iff, not_and, not_lt,
+          Option.some.injEq]
+        intro h
+        rw [← h]
+        exact h4
+      · simp only [h1, h2, h3, h4, ite_false, Option.some.injEq]
+        constructor
+        · intro h
+          exact ⟨h, h ▸ not_le.mp h4⟩
+        · exact fun h => h.1
+
+/-- [CHANGED 2026-12-14, G16 review] The guard is load-bearing: whenever the unguarded conversion
+returns a non-positive `σ_lo`, the guarded one is UNRESOLVED. Proved (statement under review). -/
+theorem streamSigmaLoGuarded_refuses {ρacc ξacc σ : ℝ}
+    (hs : M.streamSigmaLo ρacc ξacc = some σ) (hσ : σ ≤ 0) :
+    M.streamSigmaLoGuarded ρacc ξacc = none := by
+  rcases h : M.streamSigmaLoGuarded ρacc ξacc with _ | σ'
+  · rfl
+  · obtain ⟨hs', hpos⟩ := (M.streamSigmaLoGuarded_eq_some_iff ρacc ξacc σ').mp h
+    rw [hs] at hs'
+    obtain rfl := Option.some.inj hs'
+    exact absurd hσ (not_le.mpr hpos)
+
+/-- [CHANGED 2026-12-14, G16 review] **The guarded conversion is sound**: on valid accumulated
+squares, a non-refused GUARDED `σ_lo` is STRICTLY POSITIVE, certifies `B` nonsingular, and is a
+valid lower bound on its singular values. Proved (statement under review). -/
+theorem streamSigmaLoGuarded_sound {n : Type*} [Fintype n] [DecidableEq n] [Nonempty n]
+    (B Xh : Matrix n n ℝ) {ρacc ξacc σ : ℝ}
+    (hρ : frobSq (Xh * B - 1) ≤ ρacc) (hξ : frobSq Xh ≤ ξacc)
+    (hs : M.streamSigmaLoGuarded ρacc ξacc = some σ) :
+    0 < σ ∧ IsUnit B.det ∧ ∀ v, σ * vn v ≤ vn (B *ᵥ v) := by
+  obtain ⟨hs', hpos⟩ := (M.streamSigmaLoGuarded_eq_some_iff ρacc ξacc σ).mp hs
+  exact ⟨hpos, M.streamSigmaLo_sound B Xh hρ hξ hs'⟩
+
+/-- [CHANGED 2026-12-14, G16 review] **PO-L2a, the complete executable form (stream + GUARDED
+conversion)**: `po_l2a_sound`'s stream, converted by the errata-G16-guarded `σ_lo`. A non-refused
+`σ_lo` is strictly positive, certifies `B` nonsingular, and `σ_lo ≤ σ_min(B)` — it is therefore
+fit to enter BAND's `K := σ_up /up σ_lo` (`band_window`'s `0 < σ_lo`).
+
+CONDITIONAL SCHEMA (PROCESS rule 3): no C++ procedure is covered — there is no rF implementation
+at the pin `61aad73a5` — and the per-row readings are hypotheses. Every remaining hypothesis:
+* `M : FPModel` — MODEL AXIOM package: RNE binary64, gradual underflow, UNBOUNDED exponent;
+  transfers to binary64 only for no-overflow executions under `FpEnvGuard` (FTZ/DAZ cleared).
+* `herr` (componentwise `|r̂_jk − (Bᵀẑ_j − e_j)_k| ≤ ê_jk`) — ANALYTIC READING INVARIANT; for the
+  concrete serial dots with the diagonal `fl(dot − 1)` it is discharged by `rowResidFl_err`
+  (needs the code-checkable cap `m + 1 ≤ 2²⁶` and the analytic `P_jk` reading) — see
+  `po_l2a_guarded_concrete`.
+* `ha` (`a_j ≥ ‖r̂_j‖`), `hb` (`b_j ≥ ‖ê_j‖`), `hξ` (`ξ_j ≥ ‖ẑ_j‖`) — ANALYTIC READING
+  INVARIANTS; the concrete `nrm2_hi` values qualify by `nrm2_sound` (needs finite-double entries
+  and a row length `≤ 2²⁶`).
+* `hσ` (the guarded conversion returned `some σ`) — CODE-CHECKABLE GUARD: it is exactly the four
+  tests `ξ_acc > 0`, numerator `> 0`, `sqrt_up(ξ_acc) > 0`, `σ_lo > 0`, plus (outside the model)
+  their finiteness.
+* `m ≥ 1` is NOT a hypothesis: `m = 0` makes `hσ` absurd (the empty nucleus is refused, whereas
+  other rank paths use the `σ = +∞` convention — the caller must handle it explicitly).
+Consistency model: `po_l2a_guarded_consistent` (`G16Models.lean`; the guarded conversion returns
+`some σ`, `σ > 0`). Proved (statement under review). -/
+theorem po_l2a_guarded_sound {m : ℕ} (B Xh : Matrix (Fin m) (Fin m) ℝ)
+    (rh eh : Fin m → Fin m → ℝ) (aρ bρ ξr : Fin m → ℝ) {σ : ℝ}
+    (herr : ∀ j k, |rh j k - (Bᵀ *ᵥ Xh j - Pi.single j 1 : Fin m → ℝ) k| ≤ eh j k)
+    (ha : ∀ j, vn (rh j) ≤ aρ j) (hb : ∀ j, vn (eh j) ≤ bρ j)
+    (hξ : ∀ j, vn (Xh j) ≤ ξr j)
+    (hσ : M.streamSigmaLoGuarded (M.sqStream (List.ofFn fun j => M.addUp (aρ j) (bρ j)))
+        (M.sqStream (List.ofFn ξr)) = some σ) :
+    0 < σ ∧ IsUnit B.det ∧ ∀ v, σ * vn v ≤ vn (B *ᵥ v) := by
+  obtain ⟨hs, hpos⟩ := (M.streamSigmaLoGuarded_eq_some_iff _ _ σ).mp hσ
+  exact ⟨hpos, M.po_l2a_sound B Xh rh eh aρ bρ ξr herr ha hb hξ hs⟩
+
+/-! ### Group 16c (item 4). The concrete row residual, diagonal `fl(dot − 1)` included
+
+The design's computed residual row `r̂_j = Bᵀẑ_j − e_j`: off-diagonal entries are plain serial
+dots `fl`-summed (`dotFl`); the diagonal entry is `fl(dot − 1)` — the `−1` is one more serial
+term, so its error is BK-DOT with `m + 1` terms and absolute sum `Σ|B_lk ẑ_jl| + 1`
+(`dotFl_sub_one_err`, group 9's `Ĝ` diagonal). This discharges `herr` for the concrete residual;
+the analytic input is the `P_jk` reading. -/
+
+/-- BK-DOT for `fl(dot − 1)` through `e_dot`: the `m + 1`-term bound. Proved (statement under
+review). -/
+theorem dotFl_sub_one_err_le_eDot {K : ℕ} (hK : K + 1 ≤ 2 ^ 26) (a b : Fin K → ℝ) {P : ℝ}
+    (hP : ∑ k, |a k * b k| + 1 ≤ P) :
+    |M.fl (M.dotFl a b - 1) - (∑ k, a k * b k - 1)| ≤ M.eDot (K + 1) P := by
+  have h1 := M.dotFl_sub_one_err a b hK
+  have hγ0 : 0 ≤ M.gammaUp (K + 1) := by
+    have hg := (M.gammaUp_bounds hK).1
+    have hku := M.nat_mul_u_lt_one hK
+    have hku0 : 0 ≤ ((K + 1 : ℕ) : ℝ) * M.u := mul_nonneg (Nat.cast_nonneg _) M.u_pos.le
+    have : 0 ≤ M.gam (K + 1) := div_nonneg hku0 (by linarith)
+    linarith
+  have h2 : M.gammaUp (K + 1) * (∑ k, |a k * b k| + 1) ≤ M.gammaUp (K + 1) * P :=
+    mul_le_mul_of_nonneg_left hP hγ0
+  have h3 := M.mulUp_ge (M.gammaUp (K + 1)) P
+  have h4 := M.addUp_ge (M.mulUp (M.gammaUp (K + 1)) P) (M.fl ((K + 1 : ℕ) * M.η))
+  have h5 : M.fl (((K + 1 : ℕ) : ℝ) * M.η) = ((K + 1 : ℕ) : ℝ) * M.η :=
+    M.fl_nat_eta (lt_of_le_of_lt hK (by norm_num))
+  have h6 : (K : ℝ) * M.η ≤ ((K + 1 : ℕ) : ℝ) * M.η := by
+    push_cast
+    nlinarith [M.η_pos]
+  simp only [eDot]
+  linarith
+
+/-- The computed residual entry `r̂_jk` as the design forms it: `fl(dot − 1)` on the diagonal,
+the plain serial dot elsewhere (`(Bᵀẑ)_k = Σ_l B_lk ẑ_l`). -/
+noncomputable def rowResidFl {m : ℕ} (B : Matrix (Fin m) (Fin m) ℝ) (z : Fin m → ℝ)
+    (j k : Fin m) : ℝ :=
+  if k = j then M.fl (M.dotFl (fun l => B l k) z - 1) else M.dotFl (fun l => B l k) z
+
+/-- Its componentwise error reading: `E_dot(m + 1, P)` on the diagonal, `E_dot(m, P)` elsewhere. -/
+noncomputable def rowResidErr (m : ℕ) (P : ℝ) {mm : ℕ} (j k : Fin mm) : ℝ :=
+  if k = j then M.eDot (m + 1) P else M.eDot m P
+
+/-- [CHANGED 2026-12-14, G16 review, item 4] **The concrete residual's componentwise error,
+diagonal `−1` rounding included**: for `P_jk ≥ Σ_l |B_lk ẑ_jl|` (`+ 1` on the diagonal) and
+`m + 1 ≤ 2²⁶`, `|r̂_jk − (Bᵀẑ_j − e_j)_k| ≤ ê_jk`. Proved (statement under review). -/
+theorem rowResidFl_err {m : ℕ} (hm : m + 1 ≤ 2 ^ 26) (B Xh : Matrix (Fin m) (Fin m) ℝ)
+    (P : Fin m → Fin m → ℝ)
+    (hP : ∀ j k, ∑ l, |B l k * Xh j l| + (if k = j then 1 else 0) ≤ P j k) (j k : Fin m) :
+    |M.rowResidFl B (Xh j) j k - (Bᵀ *ᵥ Xh j - Pi.single j 1 : Fin m → ℝ) k| ≤
+      M.rowResidErr m (P j k) j k := by
+  have he : (Bᵀ *ᵥ Xh j - Pi.single j 1 : Fin m → ℝ) k =
+      ∑ l, B l k * Xh j l - (if k = j then 1 else 0) := by
+    simp [Matrix.mulVec, dotProduct, Matrix.transpose_apply, Pi.single_apply]
+  rw [he]
+  by_cases hkj : k = j
+  · have hP' := hP j k
+    simp only [hkj, ite_true] at hP' ⊢
+    simp only [rowResidFl, rowResidErr, ite_true]
+    subst hkj
+    exact M.dotFl_sub_one_err_le_eDot hm (fun l => B l k) (Xh k) hP'
+  · have hP' := hP j k
+    simp only [hkj, ite_false, add_zero] at hP' ⊢
+    simp only [rowResidFl, rowResidErr, hkj, ite_false, sub_zero]
+    exact M.dotFl_err_le_eDot (by omega) (fun l => B l k) (Xh j) hP'
+
+/-- [CHANGED 2026-12-14, G16 review, item 4] **PO-L2a with the concrete residual**: as
+`po_l2a_guarded_sound`, with `r̂_j` the design's computed residual row (`rowResidFl`, diagonal
+`fl(dot − 1)`) and `ê_j` its BK-DOT reading (`rowResidErr`) — `herr` is DISCHARGED. Remaining
+hypotheses: model axioms (`M`); the code-checkable cap `m + 1 ≤ 2²⁶` and the guard outcome `hσ`;
+the analytic readings `hP` (`P_jk`, e.g. a `dot_hi`/`sum_abs_hi` value), `ha`, `hb`, `hξ` (the
+concrete `nrm2_hi` values qualify by `nrm2_sound`). CONDITIONAL SCHEMA: no C++ procedure is
+covered. Consistency model: `po_l2a_guarded_concrete_consistent` (`G16Models.lean`). Proved
+(statement under review). -/
+theorem po_l2a_guarded_concrete {m : ℕ} (hm : m + 1 ≤ 2 ^ 26) (B Xh : Matrix (Fin m) (Fin m) ℝ)
+    (P : Fin m → Fin m → ℝ)
+    (hP : ∀ j k, ∑ l, |B l k * Xh j l| + (if k = j then 1 else 0) ≤ P j k)
+    (aρ bρ ξr : Fin m → ℝ) {σ : ℝ}
+    (ha : ∀ j, vn (fun k => M.rowResidFl B (Xh j) j k) ≤ aρ j)
+    (hb : ∀ j, vn (fun k => M.rowResidErr m (P j k) j k) ≤ bρ j)
+    (hξ : ∀ j, vn (Xh j) ≤ ξr j)
+    (hσ : M.streamSigmaLoGuarded (M.sqStream (List.ofFn fun j => M.addUp (aρ j) (bρ j)))
+        (M.sqStream (List.ofFn ξr)) = some σ) :
+    0 < σ ∧ IsUnit B.det ∧ ∀ v, σ * vn v ≤ vn (B *ᵥ v) :=
+  M.po_l2a_guarded_sound B Xh (fun j k => M.rowResidFl B (Xh j) j k)
+    (fun j k => M.rowResidErr m (P j k) j k) aρ bρ ξr (M.rowResidFl_err hm B Xh P hP) ha hb hξ hσ
 
 end FPModel
 

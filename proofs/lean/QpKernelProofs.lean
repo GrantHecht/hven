@@ -34,6 +34,7 @@ import QpKernelProofs.CopFp
 import QpKernelProofs.BLemmaFp
 import QpKernelProofs.CongFp
 import QpKernelProofs.DescentFp
+import QpKernelProofs.G16Models
 
 /-!
 # QpKernelProofs: Lean formalization of the QP-kernel design (exact statements)
@@ -100,6 +101,9 @@ classification, what is not modelled, and the only sanctioned summary wording ar
   `ε_g`, `ε_h`, `γ_hi`, `κ_hi`, `κ_lo` (group 15b); CERT and Theorem D-FP, modular and dense
   end-to-end, with the `α ×dn α` endpoint proved sound (group 15c); the computed step-rule inputs
   admissible, with `α_s` as written REFUTED and guarded by a clamp at 0 (group 15d).
+* `QpKernelProofs.G16Models` — group 16c (the G16 review fix round): consistency models for the
+  group-16 headline theorems (PO-L2a guarded, CONG constructed) in `trivialModel`, and the
+  logical-model witness that the UNGUARDED PO-L2a conversion can return a negative `σ_lo`.
 
 Build: `lake build QpKernelProofs`. Axiom audit: `lake env lean QpKernelAxioms.lean`, recorded in
 `qp-kernel-axioms.txt`; every audited theorem depends only on `propext`, `Classical.choice`, `Quot.sound`.

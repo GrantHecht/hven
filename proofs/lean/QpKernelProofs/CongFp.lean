@@ -69,7 +69,11 @@ namespace FPModel
 variable (M : FPModel)
 
 /-- The ruled CONG-FP denominator `D := 1 +up (‖ŷ + e_q‖_hi +up e_y)` and value
-`λ′_lo := (λ_lo /dn D) /dn D` (sequential division, rule (i)). -/
+`λ′_lo := (λ_lo /dn D) /dn D` (sequential division, rule (i)). [CHANGED 2026-12-14, G16 review:
+docstring only] `congLam` is TOTAL: it does not model the binding `λ_lo < 0 ⇒ UNDEFINED`
+refusal (errata G17). The refusal is the CALLER's guard — every theorem consuming `congLam`
+takes `0 ≤ λ_lo` as a hypothesis, and C++ must reject a negative or non-finite `λ_lo` before
+either division. -/
 noncomputable def congLam (lamlo zhi ey : ℝ) : ℝ :=
   M.divDn (M.divDn lamlo (M.addUp 1 (M.addUp zhi ey))) (M.addUp 1 (M.addUp zhi ey))
 
@@ -146,9 +150,11 @@ scalar without saying how the componentwise values are aggregated; the construct
 the ℓ1 dominance above, which is sound and slightly loose (an ℓ2 aggregation through `nrm2_hi`
 of the computed `ê` would be tighter but needs the representability of those computed entries,
 which the design does not state). The `P_i` inputs and the `z_hi` reading
-(`‖ŷ + e_q‖ ≤ z_hi`, the design's `nrm2_hi(ŷ + e_q)` — including the `fl(ŷ_q + 1)` formation)
-remain reading hypotheses exactly as in groups 14k/15b (the concrete `dot_hi`/`sum_abs_hi`
-and `nrm2_hi` values qualify, cf. `dotHi_ge`, `nrm2_sound`).
+(`‖ŷ + e_q‖ ≤ z_hi`, the design's `nrm2_hi(ŷ + e_q)`) remain reading hypotheses exactly as in
+groups 14k/15b. [CHANGED 2026-12-14, G16 review] `hz` bounds the EXACT `ŷ + e_q`; the concrete
+`nrm2_hi` of the STORED vector (entry `q` = `fl(ŷ_q + 1)`) does NOT qualify by itself — the
+rounding of `ŷ_q + 1` needs an enclosure (`cong_fp_constructed_stored`, group 16c, with the
+proposed `congZhi`).
 
 `cong_fp_constructed` composes the constructed `e_y` with `cong_fp_sound`: the executable CONG
 obligation is then conditional on the `λ_lo ≥ 0` guard, the model scope (no overflow,
@@ -263,10 +269,33 @@ theorem congEy_ge {mN kN : ℕ} (S : Matrix (Fin mN) (Fin kN) ℝ) (B : Matrix (
 with `ŷ_i := fl((Sᵀπ̂_p)_i)` the plain serial dots and
 `e_y := (ν_S ×up β) ×up ρ_π +up Σup_i E_dot(m, P_i)`, the computed `λ′_lo` (group 14k's ruled
 sequential form) is a valid curvature bound for the swapped `GᵀM_sG`, `G = msG y q`,
-`y = Sᵀ(B⁻ᵀe_p)`. Conditional on: the `λ_lo ≥ 0` guard (with the reading `λ_lo ≤ λ`), the model
-scope (no overflow, `FpEnvGuard`), `m ≤ 2²⁶`, and the design's stated inputs — `B` nonsingular,
-`ν_S`, `β`, `ρ_π`, `P_i`, `z_hi` valid readings, `λ` valid for `M_s`, pivot `y_q ≠ 0`. No
-residual `e_y` hypothesis remains. Proved (statement under review). -/
+`y = Sᵀ(B⁻ᵀe_p)`. No residual `e_y` hypothesis remains.
+
+[CHANGED 2026-12-14, G16 review] CONDITIONAL SCHEMA (PROCESS rule 3): no C++ CONG procedure is
+covered (none exists at the pin `61aad73a5`), and no implementation-to-exact-object mapping is
+proved. `congLam` is TOTAL: the `λ_lo ≥ 0` refusal is the CALLER's guard (`hlam0`). Every
+remaining hypothesis (the review's table):
+* `M : FPModel` — MODEL AXIOM package: RNE binary64, gradual underflow, unbounded exponent; code
+  transfer only for no-overflow executions under `FpEnvGuard`.
+* `hm : m ≤ 2²⁶` — CODE-CHECKABLE GUARD (Γ / BK-DOT).
+* `hB : IsUnit B.det` — ANALYTIC ASSUMPTION: exact basis nonsingularity, to come from certified
+  rank evidence.
+* `hP` — ANALYTIC READING INVARIANT: `P_i ≥ Σ_l |S_li π̂_l|`; discharged only if the outward
+  absolute-product sum is implemented as specified.
+* `hlam0 : 0 ≤ λ_lo` — CODE-CHECKABLE GUARD (binding G17 refusal; the caller's).
+* `hlamle : λ_lo ≤ λ` — ANALYTIC ASSUMPTION: validity of the tracked curvature lower reading.
+* `hM` — ANALYTIC ASSUMPTION: `λ` is a true curvature bound for the exact `M_s`.
+* `hq : y_q ≠ 0` — ANALYTIC ASSUMPTION: the EXACT pivot is nonzero; not checkable from a rounded
+  pivot, needs certified basis/rank reasoning.
+* `hνS0 : 0 ≤ ν_S`, `hβ0 : 0 ≤ β` — CODE-CHECKABLE GUARDS (signs of the readings).
+* `hνS`, `hβ` — ANALYTIC ASSUMPTIONS: `ν_S ≥ ‖Sᵀ‖₂`, `β ≥ ‖B⁻ᵀ‖₂` (operator encodings).
+* `hρ` — ANALYTIC READING INVARIANT: `ρ_π ≥ ‖Bᵀπ̂_p − e_p‖` (exact solve residual).
+* `hz` — ANALYTIC READING INVARIANT: `z_hi ≥ ‖ŷ + e_q‖` for the EXACT unrounded `ŷ + e_q`; a
+  concrete implementation stores `fl(ŷ_q + 1)` — `cong_fp_constructed_stored` (group 16c)
+  replaces `hz` by a reading of the STORED vector with the proposed enclosure `congZhi`.
+* `x` — the universal test vector, not a premise.
+Consistency model: `cong_fp_constructed_consistent` (`G16Models.lean`). Proved (statement under
+review). -/
 theorem cong_fp_constructed {mN kN : ℕ} (hm : mN ≤ 2 ^ 26)
     (S : Matrix (Fin mN) (Fin kN) ℝ) (B : Matrix (Fin mN) (Fin mN) ℝ) (hB : IsUnit B.det)
     (p : Fin mN) (πh : Fin mN → ℝ) (P : Fin kN → ℝ)
@@ -293,6 +322,103 @@ theorem cong_fp_constructed {mN kN : ℕ} (hm : mN ≤ 2 ^ 26)
   have hey := M.congEy_ge S B hB p πh (fun i => M.dotFl (fun l => S l i) πh)
     (fun i => M.eDot mN (P i)) hνS0 hβ0 hνS hβ hρ herr
   exact M.cong_fp_sound Ms hlam0 hlamle hM _ _ q hq hey hz x
+
+/-! ### Group 16c (item 4). [CHANGED 2026-12-14, G16 review] The `fl(ŷ_q + 1)` formation in `z_hi`
+
+`cong_fp_constructed`'s `hz` bounds the EXACT vector `ŷ + e_q`, while a concrete implementation
+stores `w := ŷ` with entry `q` replaced by `fl(ŷ_q + 1)` and reads `nrm2_hi(w)`. The review
+requires either an explicit addition-error enclosure or a separate proof. Proved here: ONE sound
+enclosure, from the model's `fl_err` alone (no representability needed),
+`|fl(x) − x| ≤ 2u·|fl(x)| + η`, so
+`z_hi := z_w +up ((2u ×up |w_q|) +up η)` with `z_w ≥ ‖w‖` encloses `‖ŷ + e_q‖`
+(`congZhi`, `congZhi_ge`). The FORMULA IS A PROPOSAL (the design writes only
+`nrm2_hi(ŷ + e_q)`): adopting it, or another enclosure, is a design ruling. `2u = 2⁻⁵²` and
+`η = 2⁻¹⁰⁷⁴` are exact binary64 constants. -/
+
+/-- One rounding, enclosed relative to the COMPUTED value: `|fl(x) − x| ≤ 2u·|fl(x)| + η`, from
+`fl_err` (`u ≤ ½`). Proved (statement under review). -/
+theorem fl_err_computed (x : ℝ) : |M.fl x - x| ≤ 2 * M.u * |M.fl x| + M.η := by
+  have h1 := M.fl_err x
+  have hx : |x| ≤ |M.fl x| + |M.fl x - x| := by
+    have := abs_sub (M.fl x) (M.fl x - x)
+    simp only [sub_sub_cancel] at this
+    linarith
+  have hu : M.u ≤ 1 / 2 := (M.u_le_pow (j := 1) (by norm_num)).trans (by norm_num)
+  have hu0 := M.u_pos
+  have he0 : 0 ≤ |M.fl x - x| := abs_nonneg _
+  have h2 : M.u * |x| ≤ M.u * (|M.fl x| + |M.fl x - x|) := mul_le_mul_of_nonneg_left hx hu0.le
+  have h3 : 0 ≤ |M.fl x - x| * (1 / 2 - M.u) := mul_nonneg he0 (by linarith)
+  nlinarith
+
+/-- The stored vector `w` (`ŷ` with entry `q` replaced by `fl(ŷ_q + 1)`) differs from the exact
+`ŷ + e_q` only at `q`: `‖ŷ + e_q‖ ≤ ‖w‖ + 2u·|w_q| + η`. Proved (statement under review). -/
+theorem vn_add_single_le_stored {k : Type*} [Fintype k] [DecidableEq k] (yh : k → ℝ) (q : k) :
+    vn (yh + Pi.single q 1) ≤
+      vn (Function.update yh q (M.fl (yh q + 1))) + (2 * M.u * |M.fl (yh q + 1)| + M.η) := by
+  set c := (yh q + 1) - M.fl (yh q + 1) with hc
+  have hsplit : yh + Pi.single q 1 = Function.update yh q (M.fl (yh q + 1)) + Pi.single q c := by
+    funext i
+    by_cases hi : i = q
+    · subst hi
+      simp [hc]
+    · simp [hi, Function.update_of_ne hi]
+  have hsingle : vn (Pi.single q c : k → ℝ) ≤ |c| := by
+    refine (vn_le_sum_abs _).trans (le_of_eq ?_)
+    have : ∀ i, |(Pi.single q c : k → ℝ) i| = if i = q then |c| else 0 := by
+      intro i
+      by_cases hi : i = q
+      · subst hi; simp
+      · simp [hi]
+    simp only [this, Finset.sum_ite_eq', Finset.mem_univ, ite_true]
+  have hc' : |c| ≤ 2 * M.u * |M.fl (yh q + 1)| + M.η := by
+    rw [hc, abs_sub_comm]
+    exact M.fl_err_computed _
+  rw [hsplit]
+  linarith [vn_add_le (Function.update yh q (M.fl (yh q + 1))) (Pi.single q c)]
+
+/-- [CHANGED 2026-12-14, G16 review, item 4] The PROPOSED enclosing `z_hi` from a reading
+`z_w ≥ ‖w‖` of the stored vector and its stored entry `w_q = fl(ŷ_q + 1)`:
+`z_hi := z_w +up ((2u ×up |w_q|) +up η)`. -/
+noncomputable def congZhi (zw wq : ℝ) : ℝ := M.addUp zw (M.addUp (M.mulUp (2 * M.u) |wq|) M.η)
+
+/-- `congZhi` encloses the exact `‖ŷ + e_q‖`. Proved (statement under review). -/
+theorem congZhi_ge {k : Type*} [Fintype k] [DecidableEq k] (yh : k → ℝ) (q : k) {zw : ℝ}
+    (hzw : vn (Function.update yh q (M.fl (yh q + 1))) ≤ zw) :
+    vn (yh + Pi.single q 1) ≤ M.congZhi zw (M.fl (yh q + 1)) := by
+  have h1 := M.vn_add_single_le_stored yh q
+  have h2 := M.mulUp_ge (2 * M.u) |M.fl (yh q + 1)|
+  have h3 := M.addUp_ge (M.mulUp (2 * M.u) |M.fl (yh q + 1)|) M.η
+  have h4 := M.addUp_ge zw (M.addUp (M.mulUp (2 * M.u) |M.fl (yh q + 1)|) M.η)
+  simp only [congZhi]
+  linarith
+
+/-- [CHANGED 2026-12-14, G16 review, item 4] **CONG-FP with the stored `fl(ŷ_q + 1)`**: as
+`cong_fp_constructed`, with `hz` on the exact `ŷ + e_q` REPLACED by the reading `z_w ≥ ‖w‖` of the
+STORED vector `w` (`ŷ_q` replaced by `fl(ŷ_q + 1)`), and `z_hi := congZhi z_w w_q`. The concrete
+`nrm2_hi(w)` qualifies as `z_w` by `nrm2_sound`. Hypotheses otherwise exactly
+`cong_fp_constructed`'s (see the table there; `hzw` is an ANALYTIC READING INVARIANT). CONDITIONAL
+SCHEMA: no C++ procedure is covered. Consistency model: `cong_fp_constructed_stored_consistent`
+(`G16Models.lean`). Proved (statement under review). -/
+theorem cong_fp_constructed_stored {mN kN : ℕ} (hm : mN ≤ 2 ^ 26)
+    (S : Matrix (Fin mN) (Fin kN) ℝ) (B : Matrix (Fin mN) (Fin mN) ℝ) (hB : IsUnit B.det)
+    (p : Fin mN) (πh : Fin mN → ℝ) (P : Fin kN → ℝ)
+    (hP : ∀ i, ∑ l, |S l i * πh l| ≤ P i)
+    (Ms : Matrix (Fin kN) (Fin kN) ℝ) {lam lamlo : ℝ}
+    (hlam0 : 0 ≤ lamlo) (hlamle : lamlo ≤ lam)
+    (hM : ∀ v, lam * (v ⬝ᵥ v) ≤ v ⬝ᵥ (Ms *ᵥ v)) (q : Fin kN)
+    (hq : (Sᵀ *ᵥ (B⁻¹ᵀ *ᵥ Pi.single p 1)) q ≠ 0)
+    {νS β ρπ zw : ℝ} (hνS0 : 0 ≤ νS) (hβ0 : 0 ≤ β)
+    (hνS : ∀ v, vn (Sᵀ *ᵥ v) ≤ νS * vn v) (hβ : ∀ v, vn (B⁻¹ᵀ *ᵥ v) ≤ β * vn v)
+    (hρ : vn (Bᵀ *ᵥ πh - Pi.single p 1) ≤ ρπ)
+    (hzw : vn (Function.update (fun i => M.dotFl (fun l => S l i) πh) q
+        (M.fl (M.dotFl (fun l => S l q) πh + 1))) ≤ zw)
+    (x : Fin kN → ℝ) :
+    M.congLam lamlo (M.congZhi zw (M.fl (M.dotFl (fun l => S l q) πh + 1)))
+        (M.congEy νS β ρπ fun i => M.eDot mN (P i)) * (x ⬝ᵥ x) ≤
+      x ⬝ᵥ (((msG (Sᵀ *ᵥ (B⁻¹ᵀ *ᵥ Pi.single p 1)) q)ᵀ * Ms *
+        msG (Sᵀ *ᵥ (B⁻¹ᵀ *ᵥ Pi.single p 1)) q) *ᵥ x) :=
+  M.cong_fp_constructed hm S B hB p πh P hP Ms hlam0 hlamle hM q hq hνS0 hβ0 hνS hβ hρ
+    (M.congZhi_ge (fun i => M.dotFl (fun l => S l i) πh) q hzw) x
 
 end FPModel
 

@@ -87,3 +87,42 @@ formalized witness; a term the proof merely consumes is "used by the proof (nece
 - `nrm2_lo`'s two clamps are removable for soundness but prevent NaN — keep for definedness.
 - σ certification chain: callers must supply `σ` only from a certified source
   (`0 < σ ≤ σ_min(A)`); `grow_sigma`'s own checks are liveness, not a safety net.
+
+## PO-L2a — rF's streamed `σ_lo` (group 16; NO C++ rF AT THE PIN)
+
+*Added 2026-12-14, G16 review fix round.* STATUS: UNREVIEWED (group 16a–16c, "proved (statement
+under review)"); the review's permitted wording is installed in the README's group-16 section.
+`rank_certificate.cpp` @ `61aad73a5` contains S-FP, R-FP, G-FP and B-FP but NO rF stream: these
+rows GATE the rF code to be written, like the descent sheet. The theorems are CONDITIONAL SCHEMAS
+(PROCESS rule 3) — `po_l2a_guarded_sound` / `po_l2a_guarded_concrete` (`BandFp.lean`); the
+UNGUARDED `po_l2a_sound` is not an executable contract (its `σ_lo` may be `≤ 0`, witness
+`streamSigmaLo_unguarded_neg`, a LOGICAL COUNTERMODEL). Consistency models:
+`po_l2a_guarded_consistent`, `po_l2a_guarded_concrete_consistent` (`G16Models.lean`).
+
+"Assertable" = a runtime check or a validation the C++ can state; "not assertable" = an exact
+(analytic) fact or an operation-shape requirement the code cannot check about itself, with the
+test that stands in for it. Rows L1–L8 map the theorems' hypotheses; rows L9–L17 are the review's
+implementation requirements (the C++ work order).
+
+| # | Row | Lean source | Class | Assertable? | Assert / test shape |
+|---|---|---|---|---|---|
+| L1 | Run under `FpEnvGuard`: RNE, gradual underflow, FTZ/DAZ CLEARED, no traps; restore on exit | `M : FPModel` | model axiom | assertable | inside the guard: `fegetround() == FE_TONEAREST` and FTZ/DAZ bits clear (debug assert); test: enter with FTZ/DAZ set, the guard must clear them and the subnormal row (L15) must still pass |
+| L2 | Serial operation order exactly as transcribed; no contraction, reassociation, vector reduction, reciprocal rewrite or FMA | `sqStreamFrom`, `dotFl`, `rowResidFl` | model axiom (transcription) | not assertable | build: the TU compiled without fast-math / contraction / FMA; test: bit-exact replay of the review's one-row hand check (L15) |
+| L3 | Term cap `m + 1 ≤ 2²⁶` (the diagonal `fl(dot − 1)` has `m + 1` terms) | `hm` of `po_l2a_guarded_concrete`, `rowResidFl_err` | code-checkable guard | assertable | `if (m + 1 > (1u << 26)) return UNRESOLVED;` (Γ is NaN beyond it) |
+| L4 | Componentwise residual error: off-diagonal `\|r̂_jk − (Bᵀẑ_j)_k\| ≤ E_dot(m, P_jk)`; DIAGONAL `r̂_jj = fl(dot − 1)` with `E_dot(m + 1, P_jj)` | `herr`; discharged by `rowResidFl_err` | analytic reading invariant (discharged for the design's residual) | not assertable | the diagonal reading MUST use `e_dot(m + 1, ·)` and `P_jj` with the `+1`; test: exact-rational oracle residual `≤ ê` per entry, including a diagonal-cancellation case (`dot ≈ 1`) |
+| L5 | `P_jk ≥ Σ_l \|B_lk ẑ_jl\|`, `+ 1` on the diagonal | `hP` | analytic reading invariant | not assertable | compute as the outward `dot_hi(\|B_·k\|, \|ẑ_j\|)` (`+up 1` on the diagonal); test: oracle sum `≤ P_jk` |
+| L6 | `a_j ≥ ‖r̂_j‖`, `b_j ≥ ‖ê_j‖`, `ξ_j ≥ ‖ẑ_j‖` from the proved upper norm kernel | `ha`, `hb`, `hξ`; `nrm2_sound` | analytic reading invariants | not assertable (exact norms); finiteness of the entries IS assertable | compute each with `nrm2_hi` (BK-NRM) over finite doubles; test: oracle norm `≤` reading |
+| L7 | The guarded conversion's four tests (L12–L14 and the final L16) all pass | `hσ` | code-checkable guard | assertable | see L12–L16 |
+| L8 | Empty nucleus `m = 0` | not a hypothesis (the theorem refuses: `ξ_acc = 0`) | code-checkable | assertable | explicit `if (m == 0)` branch; other rank paths use `σ = +∞`; choose and document the convention — the theorem covers only refusal |
+| L9 | Row reading `r_j = add_up(a_j, b_j)` | `rowReading_ge` | operation shape | not assertable | test: L15's row reading `0x1.bb67ae8584cacp-536` |
+| L10 | Accumulator updates `ρ_acc = add_up(ρ_acc, mul_up(r_j, r_j))`, `ξ_acc = add_up(ξ_acc, mul_up(ξ_j, ξ_j))`, from `0.0`, ONLY `mul_up` then `add_up` (never `mul_dn`) | `sqStreamFrom_ge`, `sqStream_ge_sum_sq` | operation shape | not assertable | test: reading `x = η`: `mul_up(η, η) = η`, accumulator `2η > 0` (a `mul_dn` would give `−η`) |
+| L11 | Refuse non-finite inputs and intermediates (`a_j`, `b_j`, `ξ_j`, `r_j`, `ρ_acc`, `ξ_acc`) | outside the model (no-overflow scope) | code-checkable guard | assertable | `if (!std::isfinite(x)) return UNRESOLVED;` at each; test: an overflowing `ξ_acc` must end UNRESOLVED |
+| L12 | `ξ_acc > 0` | `streamSigmaLoGuarded` test 1 | code-checkable guard | assertable | `if (!(xi_acc > 0.0)) return UNRESOLVED;` (NaN-refusing form) |
+| L13 | numerator `1 −dn sqrt_up(ρ_acc) > 0` | test 2 | code-checkable guard | assertable | `if (!(num > 0.0)) return UNRESOLVED;` |
+| L14 | `sqrt_up(ξ_acc)` finite and `> 0` | test 3 (never fires in the model; in binary64 it is the finiteness test) | code-checkable guard | assertable | `if (!(std::isfinite(d) && d > 0.0)) return UNRESOLVED;` |
+| L15 | Edge test, binary64 one-row hand check (review; reproduced in a Python transcription) | documented in `BandFp.lean` group 16c — not a Lean theorem | test oracle | — | `B = X̂ = [1]`: `ρ_acc = 14η`, `ξ_acc = 0x1.0000000000006p+0`, `σ_lo = 0x1.ffffffffffff6p-1`, the final guard passes |
+| L16 | **errata G16 (binding)**: final `σ_lo = div_dn(num, sqrt_up(ξ_acc))` finite and STRICTLY POSITIVE, else UNRESOLVED | `streamSigmaLoGuarded` test 4; `streamSigmaLoGuarded_refuses` | code-checkable guard | assertable | `if (!(std::isfinite(sigma_lo) && sigma_lo > 0.0)) return UNRESOLVED;` — the pattern of `rank_certificate.cpp:264-266` @ `61aad73a5`; test: `ξ_acc = +∞` gives `div_dn(num, +∞) = pred(0) = −η` unguarded and must end UNRESOLVED |
+| L17 | Compute `K := σ_up /up σ_lo` and issue BAND only AFTER L16 | `band_window` needs `0 < σ_lo` (`band_untied_refuted`) | code-checkable (control flow) | assertable | `assert(sigma_lo > 0.0)` before forming `K`; test: no BAND verdict with `σ_lo ≤ 0` |
+
+Counts: 17 rows — 10 assertable (L1, L3, L7, L8, L11–L14, L16, L17); 6 not assertable, each
+with its stand-in test (L2, L4, L5, L6, L9, L10); 1 test oracle (L15).
