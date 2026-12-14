@@ -58,6 +58,13 @@ UNREVIEWED below).
 | `PoScale.lean` | PO-SCALE, T-R2 r5 §7 rule SCALE | power-of-two scaling exactness, scale invariance of local minimality (group 13c) |
 | `FrobTrackFp.lean` | T-LU r5 §3.3 | FROB-TRACK-FP transcribed; refuted (group 13d) |
 | `InertiaStationarity.lean` | T-CC §6 item 8; GMSW §2.4, Lemma 3.2 | First-order half of the deletion guard: descent after a wrong-signed deletion, the Z2 premise, INV-H under the full guard |
+| `FrobTrackFpFix.lean` | T-LU r5 §3.3, lead ruling 2026-12-14 | the corrected FROB-TRACK-FP step, sound (group 14b) |
+| `R1Fp.lean` | T-LU r5 §3.5/PO-L1, ruling 2026-12-14 | rung r1's corrected conversion `(m /up σ) /up σ` (group 14c) |
+| `BandFp.lean` | T-LU r5 §3.2/§3.4 | BAND-FP parts (i), (ii) + the untied-(ii) refutation (group 14e); PO-L2a streamed `σ_lo` (group 14g) |
+| `WeylFp.lean` | PO-WEYL-FP, ruling 2026-12-14 | the executable WEYL-S bound, sound against `weyl_s` (group 14f) |
+| `CopFp.lean` | T-CC r4 §3 test S | the sign enclosure with the ruled divisor guard (group 14h) |
+| `BLemmaFp.lean` | rev8 §5.2 B-FP, code `RC.cpp:379-416` @ `61aad73a5` | `pivot_body`'s `d_lo_B` is a valid distance bound (group 14i) |
+| `CongFp.lean` | PO-1(a) CONG-FP | the mode-A swap curvature bound, sequential-division form (group 14k) |
 
 The permitted wording above covers groups 1–8 (faithfulness reviews of groups 1–4 and 5–8). Group 9
 (the floating-point layer) has NOT yet had a faithfulness review and is not covered by it.
