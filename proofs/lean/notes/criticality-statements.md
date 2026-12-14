@@ -81,7 +81,14 @@ Proved green (names as audited in `globalization-axioms.txt`):
 
 The only thing separating the green `sq1_fTail_*` pair from the headline trichotomy is the
 committed-radius floor `Δ⋆ ≤ Δ_k`, taken there as a hypothesis. Discharging it from L5+L6+L7 is
-exactly SQ1-T2/T2b/T3 below — the long proofs.
+exactly SQ1-T2/T2b/T3 below.
+
+**Proof-push status (2026-12-14, same day, after the APPROVED-TO-PROVE ruling):** SQ1-T2
+(`sq1_accept_radius`), T2b (`sq1_ladder_floor`), T3 (`sq1_trichotomy`), T4
+(`sq1_fTail_liminf`), T5 (`sq1_trichotomy_with_hb`) and the helper
+`CriticalityRun.fTail_width_const` are all PROVED GREEN in `SqpCriticality.lean` and audited
+(three standard axioms only), with the signatures exactly as revised in §2. SQ1-T6 remains
+signature-only, awaiting ruling.
 
 ## 2. Theorem statements (signatures; one subsection per theorem)
 
@@ -524,9 +531,9 @@ only by the faithfulness reviewer, never by this lane.
 
 ## 8. Status after the statement review (2026-12-14)
 
-- Proofs of SQ1-T2, T2b, T3, T4, T5: **APPROVED TO PROVE** (plan sketched under T3; no new
-  infrastructure expected beyond this document's statements and the green core). Proof
-  progress is recorded in §1 / the module as theorems land.
+- Proofs of SQ1-T2, T2b, T3, T4, T5: **APPROVED TO PROVE — and LANDED GREEN the same day**
+  (see the status note in §1; the T3 plan went through unchanged, with
+  `CriticalityRun.fTail_width_const` the one helper added).
 - SQ1-T6: signature only, AWAITING RULING — do not prove.
 - The liminf bridge lemmas around `fFilter` (T4's `NeBot`/boundedness bookkeeping — S3).
 - The IF-2 (filter/WB05) instantiation of the skeleton — stays HELD (lead's ruling).

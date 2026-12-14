@@ -983,3 +983,21 @@ the session scratchpad after that condition was set, consulted for branch struct
 label retained pending the lead's ruling) are all in `criticality-statements.md`. Kind: (A)
 for the green core over the classified run model; (B) for everything touching L3/L5 (the
 v0.2.1 safeguard + Δ° reset contracts, not shipped behaviour).
+
+**2026-12-14 (later the same day) — SQ-1 layer 3 part 2: review changes and the approved proof
+push.** The lead's statement review returned APPROVED TO PROVE with required change R1 (the
+per-trial hypotheses hL3/hL7f/hL7h are gated at a named compatibility scale `μc·h_k ≤ Δ` —
+below it the radius-Δ QP can be infeasible and the oracle's trial is a fiction; T2's `μ` comes
+out `≥ μc` in the signature; L6 asserts rejection only at compatible rungs, an incompatible
+rung being a restoration request; the CQ lives in the uniformity over k of μc/c₁/the
+certificate — hypothesis, not theorem) and small changes S1–S3 (HBranchCriticality
+vacuity/mixed-case notes; hL5 as a tail `∀ k ≥ K₀`; T4's liminf boundedness carried
+explicitly). All applied in `criticality-statements.md` and the module header. Then the proof
+push landed, same signatures, all green and audited: `sq1_ladder_floor` (T2b),
+`sq1_accept_radius` (T2), `sq1_trichotomy` (T3), `sq1_fTail_liminf` (T4),
+`sq1_trichotomy_with_hb` (T5), helper `CriticalityRun.fTail_width_const`. SQ1-T6 (the no-reset
+alternative under a named `hNoSub`) is signature-only in the statements doc, awaiting the
+lead's ruling — not proved. FLT02 standing per the lead: the scratchpad copy may be consulted
+for structure; UNVERIFIED-AGAINST-SOURCE stays until the faithfulness reviewer lifts it. Kind:
+(A) over the classified run model for the theorems as stated; (B) in force for L3/L5's contract
+reading (safeguard + Δ° reset, not shipped at f651ed1f8 — §5 findings unchanged).

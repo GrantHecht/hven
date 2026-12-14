@@ -350,3 +350,11 @@
  Quot.sound]
 'GlobalizationProofs.SqpCriticality.crit_run_h_tendsto' depends on axioms: [propext, Classical.choice, Quot.sound]
 'GlobalizationProofs.SqpCriticality.crit_run_width_pos' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpCriticality.CriticalityRun.fTail_width_const' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.SqpCriticality.sq1_ladder_floor' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpCriticality.sq1_accept_radius' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpCriticality.sq1_trichotomy' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpCriticality.sq1_fTail_liminf' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpCriticality.sq1_trichotomy_with_hb' depends on axioms: [propext, Classical.choice, Quot.sound]

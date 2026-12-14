@@ -271,3 +271,9 @@ import GlobalizationProofs
 #print axioms GlobalizationProofs.SqpCriticality.sq1_fTail_crit_frequently_small
 #print axioms GlobalizationProofs.SqpCriticality.crit_run_h_tendsto
 #print axioms GlobalizationProofs.SqpCriticality.crit_run_width_pos
+#print axioms GlobalizationProofs.SqpCriticality.CriticalityRun.fTail_width_const
+#print axioms GlobalizationProofs.SqpCriticality.sq1_ladder_floor
+#print axioms GlobalizationProofs.SqpCriticality.sq1_accept_radius
+#print axioms GlobalizationProofs.SqpCriticality.sq1_trichotomy
+#print axioms GlobalizationProofs.SqpCriticality.sq1_fTail_liminf
+#print axioms GlobalizationProofs.SqpCriticality.sq1_trichotomy_with_hb
