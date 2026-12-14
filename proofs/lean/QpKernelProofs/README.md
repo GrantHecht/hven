@@ -40,6 +40,7 @@ This is the only sanctioned wording for citing these results:
 | `Transitions.lean`, `ModeB.lean` | T-R2 r4 §3, §5, §6, §7 | APP, CONG + MS78 (22) swap bound, ADD-K, RM, I5, PD-R core, TERM-ND core and counterexample, Theorem MB |
 | `FpModel.lean`, `FpBulk.lean`, `FpKernels.lean`, `FpNecessity.lean` | code `fp_outward` @ `a4a67e874` | Binary64 model with unbounded exponent (no-overflow executions), outward primitives, `Γ(k)`, BK-DOT/NRM/ABS, `N·η` necessity witnesses, R-FP `c_hi` wrong-sign term |
 | `FpEta.lean` | code `rank_certificate` @ `61aad73a5` | The five dropped-`η` mutants: gap lemma, `nrm2_hi` floor, per-entry `θ` errors, each reading sound without its term (group 13a) |
+| `PoR5.lean` | PO (r5), T-LU r5 §5.1, T-R2 r5 | REP-EXIST, PO-3, PO-1(b) (group 13b) |
 | `InertiaStationarity.lean` | T-CC §6 item 8; GMSW §2.4, Lemma 3.2 | First-order half of the deletion guard: descent after a wrong-signed deletion, the Z2 premise, INV-H under the full guard |
 
 The permitted wording above covers groups 1–8 (faithfulness reviews of groups 1–4 and 5–8). Group 9
@@ -155,7 +156,7 @@ only with a positive definite reduced Hessian) needs GMSW's intermediate-iterate
 
 Not formalized from T-LU: Corollary COL, Lemma SLACK-RED, the floating-point forms (FROB-TRACK-FP,
 INV-FP, r1, PO-L1, PO-L2), and REP-DET's remark that `q` nonbasic slacks with nonsingular `G` always
-exist.
+exist. *(2026-12-14: the REP-DET remark is now `rep_exist`, group 13b.)*
 
 ### T-R2 r4 transition side (group 8) — UNREVIEWED, proved (statement under review)
 
@@ -275,6 +276,22 @@ reading of "drop the term"). No hypothesis beyond the unmutated soundness theore
 | `frob_D_le_eGNoEta`, `certify_sigma_min_sound_eGNoEta` | S-eG-eta, `RC.cpp:237-239` | REMOVABLE, unconditional | |
 | `frob_E_le_eBNoEta_or`, `certify_sigma_min_sound_eBNoEta` | S-eB-eta, `RC.cpp:234-236` | REMOVABLE for DEFINED certificates | the dichotomy: bound holds or `g_F + e_G ≥ 1` |
 | `rank_core`, `sigma_core`, `etaHiOf_ge`, `eRNoEta_le`, `gHiNoEta_le`, `abs_entry_le_frob`, `eB_numbers` | factoring | proved | `certify_sigma_min_sound` now ends by `sigma_core` (statement unchanged) |
+
+### Group 13b (round-5 obligations REP-EXIST, PO-3, PO-1(b)) — UNREVIEWED, proved (statement under review)
+
+Statements from `r5-proof-obligations.md` (PO) with T-LU r5 §5.1 and T-R2 r5 (`PoR5.lean`).
+
+| Lean name | Obligation | Verdict | Notes / added hypotheses |
+|---|---|---|---|
+| `rep_exist` | REP-EXIST (T-LU r4/r5 §5.1, remark after REP-DET) | proved | `q` distinct rows `f(b)`, none the slack row of a column OUTSIDE `J` (a slack that stays basic), with REP-DET's signed `G = Z_JᵀC_sel`, `C_sel = [−e_{f(b)}]`, nonsingular. "Nonbasic" read as "not kept basic"; equals "nonbasic in `B`" when `J` holds no slack column |
+| `rep_exist_literal_counterexample` | REP-EXIST, literal reading | **literal reading FALSE when `J` contains a basic slack** | `B = [−1]`, `J` = its column: every slack is basic in `B`. Harmless if `J` is structural (REPAIR removes structural columns) |
+| `po3_span_eq` | PO-3 | proved | `a = Σ c_i r_i`, `c_j ≠ 0` ⇒ exchanging row `j` for `a` keeps the row space; no independence needed |
+| `po3_span_eq_iff`, `po3_only_if_needs_indep` | PO-3, "the precise coefficient condition" | proved: IFF `c_j ≠ 0` for INDEPENDENT rows `W ∪ T`; the "only if" is FALSE for dependent rows | the r5 machine's held rows are independent (Fact B) |
+| `po3_null_iff`, `po3_curv_iff` | PO-3, `R`, `λ` unchanged | proved | the null space, and every statement quantified over it (e.g. `H ⪰ λ`, `H ≻ 0` on it), is unchanged |
+| `po3_affine_eq`, `po3_rhs_iff_active` | PO-3, the new right-hand side | proved | the affine sets coincide iff `β_a = Σ c_i b_i` (old set nonempty); at a point of the old set that is `aᵀx = β_a`, the activity `C_feas` certifies (exactly; the tolerance form is not modelled) |
+| `appMin_eig`, `appMin_rayleigh` | PO-1(b) | proved | `appMin = ½(λ + κ − √((λ − κ)² + 4c²))` is an eigenvalue of `[[λ, −c], [−c, κ]]` and bounds its quadratic form from below (the smaller one) |
+| `appMin_mono_lam`, `appMin_mono_kappa`, `appMin_anti_abs` | PO-1(b) exact core | proved, TRUE | nondecreasing in `λ`, `κ`; nonincreasing in `|c|` (via `√(x² + C)` 1-Lipschitz) |
+| `app_fp_bound`, `app_fp`, `app_fp_sq` | PO-1(b) APP-FP | proved | `λ_lo ≤ λ`, `κ_lo ≤ κ`, `c_hi ≥ ‖c‖`, `δ ≥ |λ_lo − κ_lo|`, `sq ≥ δ² + 4c_hi²` (`app_fp_sq`: the design's up-rounded squares qualify). ADDED HYPOTHESIS: the final `½·` is exact or rounded down (`h ≤ x/2`). In binary64 halving is exact unless `x` is an odd multiple of `η`; there round-to-nearest can round UP by `η/2`, covered by the at-least-`η` slack of the preceding `−dn` — a property of binary64 the abstract model does not state, so that case is not proved here |
 
 ### Group 11 (T6(b), code `ExactAccumulator` and `farkas_exact_exceeds`) — UNREVIEWED, proved (statement under review)
 

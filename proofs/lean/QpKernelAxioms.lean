@@ -311,3 +311,24 @@ import QpKernelProofs
 #print axioms QpKernelProofs.FPModel.eB_numbers
 #print axioms QpKernelProofs.FPModel.frob_E_le_eBNoEta_or
 #print axioms QpKernelProofs.FPModel.certify_sigma_min_sound_eBNoEta
+-- Group 13b: REP-EXIST, PO-3, PO-1(b)
+#print axioms QpKernelProofs.rep_exist
+#print axioms QpKernelProofs.rep_exist_literal_counterexample
+#print axioms QpKernelProofs.po3_span_eq
+#print axioms QpKernelProofs.po3_span_eq_iff
+#print axioms QpKernelProofs.po3_only_if_needs_indep
+#print axioms QpKernelProofs.dot_zero_iff_span
+#print axioms QpKernelProofs.po3_null_iff
+#print axioms QpKernelProofs.po3_curv_iff
+#print axioms QpKernelProofs.po3_affine_eq
+#print axioms QpKernelProofs.po3_rhs_iff_active
+#print axioms QpKernelProofs.appMin_symm
+#print axioms QpKernelProofs.appMin_eig
+#print axioms QpKernelProofs.appMin_rayleigh
+#print axioms QpKernelProofs.sqrt_sq_add_lip
+#print axioms QpKernelProofs.appMin_mono_lam
+#print axioms QpKernelProofs.appMin_mono_kappa
+#print axioms QpKernelProofs.appMin_anti_abs
+#print axioms QpKernelProofs.app_fp_bound
+#print axioms QpKernelProofs.app_fp
+#print axioms QpKernelProofs.app_fp_sq
