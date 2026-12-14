@@ -2,6 +2,13 @@
 
 ## Unreleased — the M8 final API round
 
+- **Fix: `IpmTiming::other_seconds()` is evaluated once and stored** (reporting). The derived
+  timing was recomputed by each reader; even defined out of line, its own translation unit
+  inlined it into the `solve.end` emission and rounded the subtraction chain differently under
+  the fast floating-point mode (a 4-ulp mismatch on Windows). It is now computed once when the
+  total is taken and both the accessor and the trace read the stored value. `IpmTiming` gains a
+  private member written by one friend (no longer an aggregate); `other_seconds()` keeps its signature (now `noexcept`)
+  and is 0 on a result whose solve ended by an exception before its total was taken.
 - **Interior point: an attempt that ends a phase is on a TERMINAL record** (12b-3; the SQP's rule
   of 12b-2, so the last record of a failed solve describes what failed on both engines). When the
   attempt made from the last point decides the exit -- an uncorrectable or no-numerics

@@ -62,8 +62,9 @@ enum class IterationTier { kBarrier, kIpqp, kSsn, kWalk, kElastic, kRestoration 
 // ---------------------------------------------------------------------------
 // THE ENGINE BLOCKS (one shape for both engines). The `Info` structs are the STABLE block: the
 // same type is carried by an IterationEvent (the callback), an IterationSnapshot, and an
-// IterationRecord (`history` and the trace `iter` row). The `Diagnostics` structs are UNSTABLE:
-// their members may change in any minor release (never in a patch), always together with the
+// IterationRecord (`history` and the trace `iter` row). The `Diagnostics` structs are DIAGNOSTIC:
+// they may change at any breaking release without a deprecation period and never change in a
+// patch release (docs/trace-schema-v1.md section 6.1 defines the term), always together with the
 // trace's `iter.diagnostics` object. A member that was not measured is `std::nullopt`, never a
 // sentinel.
 // ---------------------------------------------------------------------------

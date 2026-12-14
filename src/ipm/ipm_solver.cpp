@@ -2963,6 +2963,16 @@ static hven::IpmKktFactorStatus ipm_kkt_factor_status(Eigen::ComputationInfo inf
     return hven::IpmKktFactorStatus::kInvalidInput;
 }
 
+// IpmTiming's one writer of the derived timing (its declaration says why it is stored).
+namespace hven {
+struct IpmTimingWriter {
+    static void store_other_seconds(IpmTiming &tm) {
+        tm.other_seconds_ = tm.total_seconds - tm.preprocessing_seconds - tm.kkt_seconds -
+                            tm.evaluation_seconds - tm.print_seconds;
+    }
+};
+} // namespace hven
+
 Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, IpmBarrierMode barmode,
                                                       IpmLineSearchMode lsmode, double obj_scale,
                                                       double MuI, Eigen::Ref<Eigen::VectorXd> xsl) {
@@ -7206,6 +7216,9 @@ hven::IpmResult hven::detail::IpmSolverImpl::run_phase_sequence(NonLinearProgram
     t.stop();
     double tottime = double(t.count<std::chrono::microseconds>()) / 1000.0;
     this->result_.timing.total_seconds = tottime / 1000.0;
+    // THE ONE EVALUATION of the derived timing, stored: IpmTiming::other_seconds() and the
+    // solve.end event both read this double, so they agree bit for bit on every platform.
+    hven::IpmTimingWriter::store_other_seconds(this->result_.timing);
 
     // THE TIMING SUMMARY, THE TOTAL, THE "Finished:" LINE AND THE CLOSING RULE
     // are the console sink's now (M6 W5 T8.7), rendered from `ipm.solve.end` at
@@ -7696,13 +7709,6 @@ void hven::detail::IpmSolverImpl::finish_interrupted_result() noexcept {
         this->interrupted_result_ready_ = false;
     }
 }
-// IpmTiming::other_seconds, the ONE evaluation of the derived timing (see its declaration): every
-// reader -- IpmResult's consumers and the solve.end event's `other_seconds` below -- calls this,
-// so the subtraction is compiled once and the two can never differ in their last bits.
-double hven::IpmTiming::other_seconds() const {
-    return total_seconds - preprocessing_seconds - kkt_seconds - evaluation_seconds - print_seconds;
-}
-
 void hven::detail::IpmSolverImpl::emit_solve_end(const IpmResult &r) {
     TraceSink *const sink = this->trace_;
     if (sink == nullptr) {

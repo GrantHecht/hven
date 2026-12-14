@@ -70,11 +70,19 @@ struct IpmTiming {
 
     /// Total minus all categorized components (excluding `solver_init`, which
     /// is measured before the main timer starts): callback time, step
-    /// application, convergence checks and the like. Defined out of line in ONE
-    /// translation unit, so every caller (the `solve.end` trace event included)
-    /// gets the same bits: an inline body is compiled per TU, and under the
-    /// fast floating-point modes two TUs may associate the subtractions differently.
-    double other_seconds() const;
+    /// application, convergence checks and the like. EVALUATED ONCE, when the
+    /// solve's total is taken, and STORED: this accessor returns that stored
+    /// value, and the `solve.end` trace event carries the same one, so every
+    /// reader gets the same bits on every platform (a computation repeated per
+    /// reader -- even one out-of-line definition, which its own translation unit
+    /// may inline -- can round differently under the fast floating-point modes).
+    /// 0 on a result whose solve did not reach that point (an exception).
+    double other_seconds() const noexcept { return other_seconds_; }
+
+  private:
+    // The one writer (src/ipm/ipm_solver.cpp, where the total is taken).
+    friend struct IpmTimingWriter;
+    double other_seconds_ = 0;
 };
 
 /// @brief What one interior-point solve produced.

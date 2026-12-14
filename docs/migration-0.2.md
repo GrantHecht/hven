@@ -1322,7 +1322,8 @@ change).
 The values do not change. Code that read a now-optional callback member as a number writes
 `*e.ipm->alpha_primal` behind a presence check (or `value_or`). A reader of the trace that read a
 moved key looks one level down, under `diagnostics`; the stable `ipm` / `sqp` objects are frozen
-with trace v1, `diagnostics` changes only in a minor release. Rebuild: `IterationRecord`,
+with trace v1, `diagnostics` may change at any breaking release without a deprecation period, never in a
+patch release (`docs/trace-schema-v1.md` section 6.1 defines the term). Rebuild: `IterationRecord`,
 `IpmIterationInfo` and `SqpIterationInfo` change size.
 
 The two carriers keep their timing on the interior-point engine: the event describes the step that
