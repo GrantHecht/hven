@@ -360,6 +360,14 @@ import QpKernelProofs
 #print axioms QpKernelProofs.appHalfDn_le
 #print axioms QpKernelProofs.app_fp_bound_half
 #print axioms QpKernelProofs.app_fp_half
+-- Group 14e: BAND-FP parts (i) and (ii), and the untied-(ii) refutation
+#print axioms QpKernelProofs.eq_zero_of_frob_eq_zero
+#print axioms QpKernelProofs.frob_pos_of_inv_residual
+#print axioms QpKernelProofs.FPModel.band_sigma_lo_sound
+#print axioms QpKernelProofs.FPModel.band_sigma_up_sound
+#print axioms QpKernelProofs.FPModel.band_sigma_up_min
+#print axioms QpKernelProofs.FPModel.band_window
+#print axioms QpKernelProofs.band_untied_refuted
 -- Group 13d: FROB-TRACK-FP refuted
 #print axioms QpKernelProofs.FPModel.ft_T2_wrong_sign
 #print axioms QpKernelProofs.triv_gamma0

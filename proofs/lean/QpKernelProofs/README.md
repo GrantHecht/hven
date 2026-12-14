@@ -395,6 +395,25 @@ satisfies `h ≤ bracket/2` by Claim OUT alone, discharging `app_fp_bound`'s add
 | `app_fp_bound_half` | `app_fp_bound` with `h := appHalfDn` and NO halving hypothesis | proved | remaining hypotheses exactly `app_fp_bound`'s: `λ_lo ≤ λ`, `κ_lo ≤ κ`, `c_hi ≥ ‖c‖`, `δ ≥ \|λ_lo − κ_lo\|`, `sq ≥ δ² + 4c_hi²` |
 | `app_fp_half` | the transition bound `h(‖y‖² + β²) ≤ yᵀM_Ry + 2βyᵀc + β²κ` with `h := appHalfDn` | proved | same, plus APP's `λ‖y‖² ≤ yᵀM_Ry` |
 
+### Group 14e (BAND-FP parts (i) and (ii)) — UNREVIEWED, proved (statement under review)
+
+T-LU r5 §3.2/§3.4: rF returns `ρ_hi ≥ ‖X̂B − I‖_F`, `ξ_hi ≥ ‖X̂‖_F`, per row `‖ẑ_j‖_lo`,
+`(1 + ‖r_j‖)_hi`; `σ_lo := (1 −dn ρ_hi) /dn ξ_hi`, `σ_up := min_j (1 + ‖r_j‖)_hi /up ‖ẑ_j‖_lo`
+over rows with `‖ẑ_j‖_lo > 0`; `K := σ_up /up σ_lo`. "σ is a valid lower bound on the singular
+values" is encoded as `∀ v, σ‖v‖ ≤ ‖Bv‖` throughout, and "σ_up is a valid upper bound on σ_min" as
+"every valid lower bound is `≤ σ_up`". NOT formalized: part (iii) (the a-priori size of `K`);
+SLACK-RED, which the design combines with `σ_lo` (the `σ_lo` proved is the uncombined nucleus
+reading); the design's non-finiteness refusals (no-overflow model) — except the `ξ_hi > 0` divisor
+test, which is a hypothesis per the general transcription rule. `BandFp.lean`.
+
+| Lean name | Statement | Verdict | Notes / added hypotheses |
+|---|---|---|---|
+| `eq_zero_of_frob_eq_zero`, `frob_pos_of_inv_residual` | `‖M‖_F = 0 → M = 0`; residual `< 1` forces `‖X̂‖_F > 0` | proved | helpers |
+| `band_sigma_lo_sound` | part (i) lower: `B` nonsingular and `σ_lo ≤ σ_min(B)` | proved | hypotheses: `ρ_hi ≥ ‖X̂B − I‖_F`, `ρ_hi < 1`, `ξ_hi ≥ ‖X̂‖_F`, `ξ_hi > 0` (the ruled divisor test); no sign assumption on `σ_lo` — a negative `σ_lo` is trivially valid |
+| `band_sigma_up_sound`, `band_sigma_up_min` | part (i) upper: each row bound, and their min over any nonempty admissible row set, upper-bounds every valid lower bound | proved | per row: `0 < ‖ẑ_j‖_lo ≤ ‖ẑ_j‖`, `(1 + ‖r_j‖)_hi ≥ 1 + ‖Bᵀẑ_j − e_j‖`; via `corollary_col` + Claim OUT |
+| `band_window` | part (ii): BAND (`σ_lo < τ ≤ σ_up`) ⇒ `τ/K ≤ σ_min(B)` and `σ_min(B) < K·τ` | proved | ADDED HYPOTHESIS `0 < σ_lo` (not in the design; necessary — see below), plus `0 < τ`, `σ_lo` valid lower bound, `σ_up` valid upper bound; stated for any `τ`, the design's `τ_B` included |
+| `band_untied_refuted` | part (ii) WITHOUT `σ_lo > 0` is FALSE | **refuted** | valid untied readings in `trivialModel`: `B = [η]`, `X̂ = [η⁻¹]`, `ρ_hi = 0`, `ξ_hi = η⁻¹`, `‖ẑ‖_lo = 1`, `(1+‖r‖)_hi = 1`, `τ = τ_B = 1.85e−11`; verdict BAND, part (i) intact, but `σ_lo = −η²` (the quotient `η(1−η)` rounds down a whole `η`), `K < 0`, and `σ_min < K·τ_B` fails (`0` is a valid lower bound, `K·τ_B < 0`). The design proof's "`σ_lo ≥ σ_up/K` by Claim OUT" assumes the sign. Same `pred`-of-underflowing-quotient family as group 13d |
+
 ### Group 11 (T6(b), code `ExactAccumulator` and `farkas_exact_exceeds`) — proved (statement reviewed)
 
 Formalized against `origin/m8-integration` @ `8b9280332` (`exact_sum.{h,cpp}`, `walk_engine.cpp`).
