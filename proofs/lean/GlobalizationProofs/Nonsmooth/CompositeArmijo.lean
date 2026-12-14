@@ -10,8 +10,11 @@ Statement review 2026-12-14: S0/S1/S2/S3/S5/S7 approved as written; R1–R4 appl
 exactly (see `notes/nonsmooth-file4-statements.md` for the statement-level record and the
 R1 H-NOISE finding). Faithfulness review @ 6ec655de9: fix round applied (items 1, 2, 4 and
 the smaller items); item 3 (S8): the lead approved the replacement statements (note §S8-R),
-now PROVED in `Nonsmooth/SocArmijo` (UNREVIEWED); this file's S8 theorems stay as labelled
-bookkeeping. Code pinned at
+now PROVED in `Nonsmooth/SocArmijo` (reviewed 2026-12-14); this file's S8 theorems stay as
+labelled bookkeeping. Reviewed 2026-12-14: review by Opus at 6ec655de9; re-review plus first
+review of SocArmijo by Opus at 1cc23f4a2; signed off 2026-12-14. Reviewed means the statements
+and prose are faithful as scoped, nothing more: it is not a solver-run convergence claim, and a
+conditional schema stays conditional. Code pinned at
 `m8-api-round` @ f651ed1f8.
 
 TOLERANCE GAPS (PROCESS rule 7; repeated in every code-facing docstring below): the Lean
@@ -511,7 +514,7 @@ theorem escape_h_strict_chain {hR hE : ℕ → ℝ} {n : ℕ}
 
 /-! ## S8 (R4): the SOC acceptance statements, finite scale, along arcs
 
-Faithfulness item 3 — SUPERSEDED by `Nonsmooth/SocArmijo` (UNREVIEWED): as stated, `q` and
+Faithfulness item 3 — SUPERSEDED by `Nonsmooth/SocArmijo` (reviewed 2026-12-14): as stated, `q` and
 `R` are FREE reals, so each `hrem`/`hgap` pair is equivalent to its conclusion (take `R = 0` and
 solve for `q`) — these three theorems are BOOKKEEPING, not a second-order acceptance result,
 and no theorem here uses the arc's extra power. H-MODEL's slope `−Δ` is not the code's model:

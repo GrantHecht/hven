@@ -957,8 +957,14 @@ Build time (informational): a clean build of the seventeen `GlobalizationProofs`
 wall time (mathlib from the cache, `nice -n 19`, 3 threads).
 
 **2026-12-14 — SR-5 foundation: the nonsmooth-composite module
-(`Nonsmooth/OneSided`, `Nonsmooth/MaxRule`, `Nonsmooth/L1Rule`). Files 1–3 FAITHFUL (lead's
-faithfulness review @ 6ec655de9).** Status: files 1–3 proved; file 4 (the shipped-constant
+(`Nonsmooth/OneSided`, `Nonsmooth/MaxRule`, `Nonsmooth/L1Rule`). Reviewed 2026-12-14.**
+Review provenance: review by Opus at 6ec655de9; re-review plus first review of SocArmijo by
+Opus at 1cc23f4a2; signed off 2026-12-14. Reviewed means the statements and prose are
+faithful as scoped, nothing more: it is not a solver-run convergence claim, and a conditional
+schema stays conditional. The review @ 6ec655de9 found files 1–3 mathematics faithful, with
+one wrong header sentence in file 1 (OneSided, since fixed). (Per PROCESS rule 2, README
+wording changes only after sign-off: this entry's earlier label "Files 1–3 FAITHFUL (lead's
+faithfulness review @ 6ec655de9)" had been written before the re-review.) Status: files 1–3 proved; file 4 (the shipped-constant
 statements) is committed as `Nonsmooth/CompositeArmijo` — see the next entry. One-sided second-order
 expansions `ψ(t) = ψ(0) + p·t + (q/2)·t² + o(t²)` at `0⁺`, defined along PARABOLIC ARCS
 `t ↦ x + t·d + (t²/2)·w` from the start (ray = `w = 0`); the arc-vs-ray decision and its SOC
@@ -987,7 +993,11 @@ anywhere; file-4 statements that would need one introduce it as a named hypothes
 +50 theorems (262 → 312), axioms propext/Classical.choice/Quot.sound only, no sorry.
 
 **2026-12-14 — SR-5 file 4 (`Nonsmooth/CompositeArmijo`): the shipped-constant statements,
-PROVED after statement review. UNREVIEWED (proofs).** The same-day statement review approved
+PROVED after statement review. Reviewed 2026-12-14.** Review provenance: review by Opus at
+6ec655de9; re-review plus first review of SocArmijo by Opus at 1cc23f4a2; signed off
+2026-12-14. Reviewed means the statements and prose are faithful as scoped, nothing more: it
+is not a solver-run convergence claim, and a conditional schema stays conditional. The
+same-day statement review approved
 S0/S1/S2/S3/S5/S7 as written and required R1–R4, applied exactly; the approved proof push is
 this module. Shipped constants as defs with checked artifact equalities (`sigmaArmijo` 1e-4
 funnel.h:98, `betaFunnel` 0.99 :110, `remainderFactor` 16 second_order_certificate.h:107,
@@ -1030,25 +1040,34 @@ axioms propext/Classical.choice/Quot.sound only, no sorry; the fix round adds no
 renames).
 
 **2026-12-14 — SR-5 S8 replacement (`Nonsmooth/SocArmijo`), statements approved by the lead
-(note §S8-R), PROVED. UNREVIEWED (proofs).** *(i)* `arc_expansion_of_lipschitz_hessian`: along
+(note §S8-R), PROVED. Reviewed 2026-12-14.** Review provenance: review by Opus at
+6ec655de9; re-review plus first review of SocArmijo by Opus at 1cc23f4a2; signed off
+2026-12-14. Reviewed means the statements and prose are faithful as scoped, nothing more: it
+is not a solver-run convergence claim, and a conditional schema stays conditional. *(i)* `arc_expansion_of_lipschitz_hessian`: along
 the arc `(x, d, w)`, `q = φ''(x)(d,d) + φ'(x)(w)` (Euclidean `dᵀ∇²φ d + ∇φ·w`) is DERIVED and
 the finite-scale remainder is bounded by `arcRemainderCoeff ‖φ''(x)‖ L ‖d‖ ‖w‖ t · t²` from a
 NAMED center-Lipschitz Hessian constant `L` (H-LIPHESS) — `R` derived, not assumed — with the
 little-o `HasArcExpansionAt` conjunct. *(ii)+(iii)* `soc_full_step_armijo_conjunct`: the KLV
 Eq. (11) Armijo CONJUNCT on `f` alone (funnel.cpp:90) at the judged SOC point `x + (p + s)`
 (sqp_solver.cpp:11652) against the code's `pred_df = modelDecrease = −(g·p + ½H(p,p))`
-(sqp_solver.cpp:1217-1225), under the checkable HYPOTHESIS H-SOCGAP
+(sqp_solver.cpp:1217-1225), under the HYPOTHESIS H-SOCGAP, checkable given `L` (`B(1)`
+contains the named-empirical Lipschitz constant `L`),
 `½(φ''−H)(p,p) + φ'(x)s + B(1) ≤ (1−σ)Δ` (model gap and arc term explicit; the shipped SOC is
 not shown to achieve it in general); `soc_armijo_identity` shows it is sharp up to the
 remainder. Conjunct only: acceptance also needs `h_new ≤ width` (:63) and the switching
 branch (:86); nothing applies in full-step mode (:58). *(iv)* Powell's classical Maratos
 problem (Chamberlain, Powell, Lemaréchal & Pedersen 1982, §3, Eqs. (3.1)–(3.4)), RULE-LEVEL
-under named idealizations (H = I, exact QP solves, TR inactive, obj_scale = 1, no basis
-reduction, not full-step, iterate on the circle): `powell_qp_step` / `powell_soc_qp_step` (p
+under named idealizations (H = I, exact QP solves, TR inactive, obj_scale = 1,
+second_order_correction on (the default) and elastic not applied (the SOC trigger,
+sqp_solver.cpp:11529-11530), no equality-basis reduction so the NON-reduced
+`build_soc_subproblem` branch is the one taken (:11540-11544), not full-step, iterate on the
+circle): `powell_qp_step` / `powell_soc_qp_step` (p
 and p + s minimize the unshifted / soc.h:41-48-shifted QP), `powell_full_step_fails` (f-type,
 raises h — the SOC trigger — and fails Armijo), `powell_soc_passes` (the corrected point
 passes, with closed forms), and the consistency instance `powell_socgap` /
 `powell_soc_armijo_via_conjunct` (H-SOCGAP holds at Powell's data for |sin θ| ≤ 1/50, so (ii)
-applies non-vacuously). Non-claims: the ceiling at the corrected point (it reduces to
+applies non-vacuously; the 1/50 is an artifact of the loose remainder bound, not of the
+problem — with the exact remainder the gap condition holds at every θ tested, and
+`powell_soc_passes` gives the Armijo conjunct for all θ with sin θ ≠ 0). Non-claims: the ceiling at the corrected point (it reduces to
 `width ≥ sin⁴θ/4`, `powell_soc_width_iff`) and the full funnel verdict are not stated. Audit:
 +35 theorems (339 → 374), axioms propext/Classical.choice/Quot.sound only, no sorry.

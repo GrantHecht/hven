@@ -5,7 +5,10 @@ import GlobalizationProofs.Nonsmooth.CompositeArmijo
 
 The replacement for file 4's S8 bookkeeping statements (faithfulness review @ 6ec655de9,
 item 3; statements approved by the lead 2026-12-14, `notes/nonsmooth-file4-statements.md`
-§S8-R). UNREVIEWED (proofs). Code pinned at `m8-api-round` @ f651ed1f8.
+§S8-R). Reviewed 2026-12-14: review by Opus at 6ec655de9; re-review plus first review of
+SocArmijo by Opus at 1cc23f4a2; signed off 2026-12-14. Reviewed means the statements and prose
+are faithful as scoped, nothing more: it is not a solver-run convergence claim, and a
+conditional schema stays conditional. Code pinned at `m8-api-round` @ f651ed1f8.
 
 * (i) `arc_expansion_of_lipschitz_hessian`: along the arc `(x, d, w)` the second
   coefficient is DERIVED, `q = φ''(x)(d,d) + φ'(x)(w)` (Euclidean: `dᵀ∇²φ d + ∇φ·w`), and the
@@ -15,13 +18,16 @@ item 3; statements approved by the lead 2026-12-14, `notes/nonsmooth-file4-state
 * (ii)+(iii) `soc_full_step_armijo_conjunct`: the KLV Eq. (11) Armijo CONJUNCT (on `f` alone,
   `funnel.cpp:90`) at the judged SOC point `x + (p + s)` (`sqp_solver.cpp:11652`), against the
   code's model decrease `modelDecrease = −(g·p + ½·H(p,p))` (`sqp_solver.cpp:1217-1225`),
-  under the checkable hypothesis H-SOCGAP. `soc_armijo_identity` shows H-SOCGAP is SHARP: the
-  Armijo margin equals `Δ − ½(φ''−H)(p,p) − φ'(x)s − R` exactly, `R` the arc remainder at 1.
+  under the hypothesis H-SOCGAP, checkable given `L` (`B(1)` contains the named-empirical
+  Lipschitz constant `L` of H-LIPHESS). `soc_armijo_identity` shows H-SOCGAP is SHARP: the
+  actual decrease `φ(x) − φ(x+p+s)` equals `Δ − ½(φ''−H)(p,p) − φ'(x)s − R` exactly, `R` the
+  arc remainder at 1; the Armijo margin is that minus `σΔ`.
 * (iv) Powell's classical Maratos problem (Chamberlain, Powell, Lemaréchal & Pedersen 1982,
   §3, Eqs. (3.1)–(3.4), parameter 2): the full step raises `h` and FAILS Armijo, the
   `soc.h:41-48`-shifted correction PASSES; and the consistency instance
   (`powell_socgap`, `powell_soc_armijo_via_conjunct`, PROCESS rule 5): H-SOCGAP holds at
-  Powell's data for `|sin θ| ≤ 1/50`, so (ii) applies non-vacuously.
+  Powell's data for `|sin θ| ≤ 1/50`, so (ii) applies non-vacuously (the `1/50` is an
+  artifact of the loose remainder bound, not of the problem; see `powell_socgap`).
 
 Per-arc throughout (condition 4).
 -/
@@ -326,12 +332,18 @@ theorem soc_armijo_identity (φ : E → ℝ) (φ' : E → E →L[ℝ] ℝ) (φ''
 `x_soc = x + (p + s)` (`sqp_solver.cpp:11652`), `p` the rejected step, `s = qs_soc.x − p`, and `Δ`
 the code's `pred_df` (`modelDecrease`, `H` a named model Hessian).
 
-**H-SOCGAP** (`hgap`) is a HYPOTHESIS: `½(φ''(x)−H)(p,p) + φ'(x)(s) + B(1) ≤ (1−σ)·Δ`, on fixed
-data with no free reals — the explicit model gap, the arc term `φ'(x)(s)` (THE ARC'S EXTRA
-POWER; at `s = 0` this is the ray statement), and the derived remainder. The shipped SOC is NOT
-shown to achieve it in general; it is shown only at Powell's data under the named
-idealizations (`powell_socgap`). It is sharp up to `R` (`soc_armijo_identity`). Plus H-C2 and
-H-LIPHESS of (i) at `T = 1`.
+**H-SOCGAP** (`hgap`) is a HYPOTHESIS: `½(φ''(x)−H)(p,p) + φ'(x)(s) + B(1) ≤ (1−σ)·Δ`,
+checkable given `L` (`B(1)` contains the named-empirical Lipschitz constant `L` of H-LIPHESS)
+— the explicit model gap, the arc term `φ'(x)(s)` (THE ARC'S EXTRA POWER; at `s = 0` this is
+the ray statement), and the derived remainder. The shipped SOC is NOT shown to achieve it in
+general; it is shown only at Powell's data under the named idealizations (`powell_socgap`). It
+is sharp up to `R` (`soc_armijo_identity`). Plus H-C2 and H-LIPHESS of (i) at `T = 1`.
+
+The "model gap" `½(φ''(x)−H)(p,p)` is NOT small: with `H` the Lagrangian Hessian it is
+Θ(‖p‖²), the same order as `Δ` (`3Δ` at Powell's data), and H-SOCGAP holds only because the
+arc term `φ'(x)(s)` cancels it — which needs first-order stationarity and the SOC achieving
+`J·s = −(c(x+p) − c(x) − J·p)`; that joint cancellation IS the Maratos mechanism, so the gap
+must not be read as an approximation error.
 
 This is the Armijo CONJUNCT ONLY. Acceptance by `FunnelStrategy::judge` also needs finite
 values (`funnel.cpp:47-51`), `h_new ≤ width` (Eq. (8), `:63`), and the f-type switching branch
@@ -418,10 +430,12 @@ theorem hasDerivAt_quad_zero (A B C : ℝ) :
 /-- **(iv-0)** The QP data are the derivatives (directional form): `∇f`, `∇c` as defined. CLASS:
 RULE-LEVEL.
 IDEALIZATIONS (named; RULE-LEVEL class): `H = I` (the multiplier estimate equals
-`λ* = −3/2`); exact QP solves; trust region inactive; `obj_scale = 1`, no solve scaling; no
-equality-basis reduction (the `build_soc_subproblem` branch, `sqp_solver.cpp:11540-11544`); not
-full-step mode; the iterate exactly on the circle (`h_old = 0`); exact arithmetic (no
-floating-point evaluation of `f`, `c` or `pred_df`). -/
+`λ* = −3/2`); exact QP solves; trust region inactive; `obj_scale = 1`, no solve scaling;
+`second_order_correction` on (the default, `sqp_options.h:132`) and elastic not applied (the
+SOC trigger, `sqp_solver.cpp:11529-11530`); no equality-basis reduction, so the NON-reduced
+`build_soc_subproblem` branch is the one taken (`sqp_solver.cpp:11540-11544`); not full-step
+mode; the iterate exactly on the circle (`h_old = 0`); exact arithmetic (no floating-point
+evaluation of `f`, `c` or `pred_df`). -/
 theorem powell_grad_spec (y v : ℝ × ℝ) :
     HasDerivAt (fun t : ℝ => powellF (y + t • v)) (dot2 (powellGradF y) v) 0 ∧
       HasDerivAt (fun t : ℝ => powellC (y + t • v)) (dot2 (powellGradC y) v) 0 := by
@@ -444,10 +458,12 @@ theorem powell_grad_spec (y v : ℝ × ℝ) :
 /-- **(iv-0′)** `H = I` is the Lagrangian Hessian at the solution: `x* = (1,0)` is stationary
 with `λ* = −3/2`, and `∇²f + λ*∇²c = 4I − 3I = I`. CLASS: RULE-LEVEL.
 IDEALIZATIONS (named; RULE-LEVEL class): `H = I` (the multiplier estimate equals
-`λ* = −3/2`); exact QP solves; trust region inactive; `obj_scale = 1`, no solve scaling; no
-equality-basis reduction (the `build_soc_subproblem` branch, `sqp_solver.cpp:11540-11544`); not
-full-step mode; the iterate exactly on the circle (`h_old = 0`); exact arithmetic (no
-floating-point evaluation of `f`, `c` or `pred_df`). -/
+`λ* = −3/2`); exact QP solves; trust region inactive; `obj_scale = 1`, no solve scaling;
+`second_order_correction` on (the default, `sqp_options.h:132`) and elastic not applied (the
+SOC trigger, `sqp_solver.cpp:11529-11530`); no equality-basis reduction, so the NON-reduced
+`build_soc_subproblem` branch is the one taken (`sqp_solver.cpp:11540-11544`); not full-step
+mode; the iterate exactly on the circle (`h_old = 0`); exact arithmetic (no floating-point
+evaluation of `f`, `c` or `pred_df`). -/
 theorem powell_lagrangian_hessian :
     powellGradF (1, 0) + (-(3 : ℝ) / 2) • powellGradC (1, 0) = 0
       ∧ (4 : ℝ) + (-(3 : ℝ) / 2) * 2 = 1 := by
@@ -498,10 +514,12 @@ theorem powellF_drop_XPS (θ : ℝ) :
 /-- **(iv-1)** `p` is the QP minimizer on `Je·d = −c(x)` (the unshifted QP; `be = −ce`,
 `sqp_solver.cpp:1195`). CLASS: RULE-LEVEL.
 IDEALIZATIONS (named; RULE-LEVEL class): `H = I` (the multiplier estimate equals
-`λ* = −3/2`); exact QP solves; trust region inactive; `obj_scale = 1`, no solve scaling; no
-equality-basis reduction (the `build_soc_subproblem` branch, `sqp_solver.cpp:11540-11544`); not
-full-step mode; the iterate exactly on the circle (`h_old = 0`); exact arithmetic (no
-floating-point evaluation of `f`, `c` or `pred_df`). -/
+`λ* = −3/2`); exact QP solves; trust region inactive; `obj_scale = 1`, no solve scaling;
+`second_order_correction` on (the default, `sqp_options.h:132`) and elastic not applied (the
+SOC trigger, `sqp_solver.cpp:11529-11530`); no equality-basis reduction, so the NON-reduced
+`build_soc_subproblem` branch is the one taken (`sqp_solver.cpp:11540-11544`); not full-step
+mode; the iterate exactly on the circle (`h_old = 0`); exact arithmetic (no floating-point
+evaluation of `f`, `c` or `pred_df`). -/
 theorem powell_qp_step (θ : ℝ) :
     dot2 (powellGradC (powellX θ)) (powellP θ) = -powellC (powellX θ)
       ∧ ∀ d : ℝ × ℝ, dot2 (powellGradC (powellX θ)) d = -powellC (powellX θ) →
@@ -521,10 +539,12 @@ theorem powell_qp_step (θ : ℝ) :
 /-- **(iv-2)** `p + s` is the QP minimizer on the SHIFTED row `Je·d = be_soc` (`soc.h:41-48`;
 H, g, Je unchanged). CLASS: RULE-LEVEL.
 IDEALIZATIONS (named; RULE-LEVEL class): `H = I` (the multiplier estimate equals
-`λ* = −3/2`); exact QP solves; trust region inactive; `obj_scale = 1`, no solve scaling; no
-equality-basis reduction (the `build_soc_subproblem` branch, `sqp_solver.cpp:11540-11544`); not
-full-step mode; the iterate exactly on the circle (`h_old = 0`); exact arithmetic (no
-floating-point evaluation of `f`, `c` or `pred_df`). -/
+`λ* = −3/2`); exact QP solves; trust region inactive; `obj_scale = 1`, no solve scaling;
+`second_order_correction` on (the default, `sqp_options.h:132`) and elastic not applied (the
+SOC trigger, `sqp_solver.cpp:11529-11530`); no equality-basis reduction, so the NON-reduced
+`build_soc_subproblem` branch is the one taken (`sqp_solver.cpp:11540-11544`); not full-step
+mode; the iterate exactly on the circle (`h_old = 0`); exact arithmetic (no floating-point
+evaluation of `f`, `c` or `pred_df`). -/
 theorem powell_soc_qp_step (θ : ℝ) :
     dot2 (powellGradC (powellX θ)) (powellP θ + powellS θ) = powellBeSoc θ
       ∧ ∀ d : ℝ × ℝ, dot2 (powellGradC (powellX θ)) d = powellBeSoc θ →
@@ -552,10 +572,12 @@ theorem powell_soc_qp_step (θ : ℝ) :
 RAISES `h` (the SOC trigger `h_new > h_old`, `sqp_solver.cpp:11529-11530`), and the Armijo
 conjunct FAILS (`funnel.cpp:90`) — whatever the width. CLASS: RULE-LEVEL.
 IDEALIZATIONS (named; RULE-LEVEL class): `H = I` (the multiplier estimate equals
-`λ* = −3/2`); exact QP solves; trust region inactive; `obj_scale = 1`, no solve scaling; no
-equality-basis reduction (the `build_soc_subproblem` branch, `sqp_solver.cpp:11540-11544`); not
-full-step mode; the iterate exactly on the circle (`h_old = 0`); exact arithmetic (no
-floating-point evaluation of `f`, `c` or `pred_df`). -/
+`λ* = −3/2`); exact QP solves; trust region inactive; `obj_scale = 1`, no solve scaling;
+`second_order_correction` on (the default, `sqp_options.h:132`) and elastic not applied (the
+SOC trigger, `sqp_solver.cpp:11529-11530`); no equality-basis reduction, so the NON-reduced
+`build_soc_subproblem` branch is the one taken (`sqp_solver.cpp:11540-11544`); not full-step
+mode; the iterate exactly on the circle (`h_old = 0`); exact arithmetic (no floating-point
+evaluation of `f`, `c` or `pred_df`). -/
 theorem powell_full_step_fails {θ : ℝ} (hθ : Real.sin θ ≠ 0) :
     powellC (powellX θ) = 0
       ∧ 0 < powellDelta θ
@@ -573,10 +595,12 @@ with the closed forms of the decrease and of `h(x_soc)`. NON-CLAIM: the ceiling 
 (`width ≥ sin⁴θ/4`, `powell_soc_width_iff`) and the funnel verdict are not stated. CLASS:
 RULE-LEVEL.
 IDEALIZATIONS (named; RULE-LEVEL class): `H = I` (the multiplier estimate equals
-`λ* = −3/2`); exact QP solves; trust region inactive; `obj_scale = 1`, no solve scaling; no
-equality-basis reduction (the `build_soc_subproblem` branch, `sqp_solver.cpp:11540-11544`); not
-full-step mode; the iterate exactly on the circle (`h_old = 0`); exact arithmetic (no
-floating-point evaluation of `f`, `c` or `pred_df`). -/
+`λ* = −3/2`); exact QP solves; trust region inactive; `obj_scale = 1`, no solve scaling;
+`second_order_correction` on (the default, `sqp_options.h:132`) and elastic not applied (the
+SOC trigger, `sqp_solver.cpp:11529-11530`); no equality-basis reduction, so the NON-reduced
+`build_soc_subproblem` branch is the one taken (`sqp_solver.cpp:11540-11544`); not full-step
+mode; the iterate exactly on the circle (`h_old = 0`); exact arithmetic (no floating-point
+evaluation of `f`, `c` or `pred_df`). -/
 theorem powell_soc_passes {θ : ℝ} (hθ : Real.sin θ ≠ 0) :
     sigmaArmijo * powellDelta θ
         ≤ powellF (powellX θ) - powellF (powellX θ + (powellP θ + powellS θ))
@@ -595,10 +619,12 @@ theorem powell_soc_passes {θ : ℝ} (hθ : Real.sin θ ≠ 0) :
 reduces to `τ ≥ sin⁴θ/4` — stated as a reduction only; the width is not modelled. CLASS:
 RULE-LEVEL.
 IDEALIZATIONS (named; RULE-LEVEL class): `H = I` (the multiplier estimate equals
-`λ* = −3/2`); exact QP solves; trust region inactive; `obj_scale = 1`, no solve scaling; no
-equality-basis reduction (the `build_soc_subproblem` branch, `sqp_solver.cpp:11540-11544`); not
-full-step mode; the iterate exactly on the circle (`h_old = 0`); exact arithmetic (no
-floating-point evaluation of `f`, `c` or `pred_df`). -/
+`λ* = −3/2`); exact QP solves; trust region inactive; `obj_scale = 1`, no solve scaling;
+`second_order_correction` on (the default, `sqp_options.h:132`) and elastic not applied (the
+SOC trigger, `sqp_solver.cpp:11529-11530`); no equality-basis reduction, so the NON-reduced
+`build_soc_subproblem` branch is the one taken (`sqp_solver.cpp:11540-11544`); not full-step
+mode; the iterate exactly on the circle (`h_old = 0`); exact arithmetic (no floating-point
+evaluation of `f`, `c` or `pred_df`). -/
 theorem powell_soc_width_iff (θ τ : ℝ) :
     |powellC (powellX θ + (powellP θ + powellS θ))| ≤ τ ↔ Real.sin θ ^ 4 / 4 ≤ τ := by
   rw [powellC_XPS, abs_of_nonneg (by positivity)]
@@ -608,7 +634,10 @@ theorem powell_soc_width_iff (θ τ : ℝ) :
 `soc_full_step_armijo_conjunct` instantiated at Powell's data with `S = univ`, `L = 0`
 (`φ''` constant), `φ'' = 4·⟨·,·⟩`, `H = ⟨·,·⟩`. Regimes NOT exercised: a non-constant Hessian
 (`L > 0`), a model Hessian other than the exact Lagrangian Hessian at `x*`, inequality rows,
-and `|sin θ| > 1/50`. -/
+and `|sin θ| > 1/50`. The `|sin θ| ≤ 1/50` restriction is an artifact of the loose remainder
+bound `B(1)` (the sup norm of `ℝ × ℝ`, two mean-value passes, the triangle inequality), not of
+the problem: with the exact remainder the gap condition holds at every `θ` tested, and
+`powell_soc_passes` gives the Armijo conjunct for ALL `θ` with `sin θ ≠ 0`. -/
 
 /-- `∇f(y)` as a continuous linear functional. -/
 noncomputable def powellGradCLM (y : ℝ × ℝ) : (ℝ × ℝ) →L[ℝ] ℝ :=
@@ -698,12 +727,18 @@ theorem powell_modelDecrease_eq (θ : ℝ) :
 
 /-- **H-SOCGAP holds at Powell's data** for `|sin θ| ≤ 1/50` — the consistency model for (ii):
 the hypothesis is satisfiable by the shipped SOC shift's output under the named idealizations,
-not a restated inequality. CLASS: RULE-LEVEL.
+not a restated inequality. The `|sin θ| ≤ 1/50` restriction is an artifact of the loose
+remainder bound `B(1)` (the sup norm of `ℝ × ℝ`, two mean-value passes, the triangle
+inequality), not of the problem: with the exact remainder the gap condition holds at every `θ`
+tested, and `powell_soc_passes` gives the Armijo conjunct for ALL `θ` with `sin θ ≠ 0`.
+CLASS: RULE-LEVEL.
 IDEALIZATIONS (named; RULE-LEVEL class): `H = I` (the multiplier estimate equals
-`λ* = −3/2`); exact QP solves; trust region inactive; `obj_scale = 1`, no solve scaling; no
-equality-basis reduction (the `build_soc_subproblem` branch, `sqp_solver.cpp:11540-11544`); not
-full-step mode; the iterate exactly on the circle (`h_old = 0`); exact arithmetic (no
-floating-point evaluation of `f`, `c` or `pred_df`). -/
+`λ* = −3/2`); exact QP solves; trust region inactive; `obj_scale = 1`, no solve scaling;
+`second_order_correction` on (the default, `sqp_options.h:132`) and elastic not applied (the
+SOC trigger, `sqp_solver.cpp:11529-11530`); no equality-basis reduction, so the NON-reduced
+`build_soc_subproblem` branch is the one taken (`sqp_solver.cpp:11540-11544`); not full-step
+mode; the iterate exactly on the circle (`h_old = 0`); exact arithmetic (no floating-point
+evaluation of `f`, `c` or `pred_df`). -/
 theorem powell_socgap {θ : ℝ} (hθ : |Real.sin θ| ≤ 1 / 50) :
     1 / 2 * (dotCLM 4 (powellP θ) (powellP θ) - dotCLM 1 (powellP θ) (powellP θ))
         + powellGradCLM (powellX θ) (powellS θ)
@@ -744,10 +779,12 @@ theorem powell_socgap {θ : ℝ} (hθ : |Real.sin θ| ≤ 1 / 50) :
 /-- The Armijo conjunct at Powell's data, OBTAINED THROUGH `soc_full_step_armijo_conjunct`
 (not by direct computation, cf. `powell_soc_passes`). CLASS: RULE-LEVEL.
 IDEALIZATIONS (named; RULE-LEVEL class): `H = I` (the multiplier estimate equals
-`λ* = −3/2`); exact QP solves; trust region inactive; `obj_scale = 1`, no solve scaling; no
-equality-basis reduction (the `build_soc_subproblem` branch, `sqp_solver.cpp:11540-11544`); not
-full-step mode; the iterate exactly on the circle (`h_old = 0`); exact arithmetic (no
-floating-point evaluation of `f`, `c` or `pred_df`). -/
+`λ* = −3/2`); exact QP solves; trust region inactive; `obj_scale = 1`, no solve scaling;
+`second_order_correction` on (the default, `sqp_options.h:132`) and elastic not applied (the
+SOC trigger, `sqp_solver.cpp:11529-11530`); no equality-basis reduction, so the NON-reduced
+`build_soc_subproblem` branch is the one taken (`sqp_solver.cpp:11540-11544`); not full-step
+mode; the iterate exactly on the circle (`h_old = 0`); exact arithmetic (no floating-point
+evaluation of `f`, `c` or `pred_df`). -/
 theorem powell_soc_armijo_via_conjunct {θ : ℝ} (hθ : |Real.sin θ| ≤ 1 / 50) :
     sigmaArmijo * powellDelta θ
       ≤ powellF (powellX θ) - powellF (powellX θ + (powellP θ + powellS θ)) := by

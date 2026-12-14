@@ -12,7 +12,12 @@ items are applied in the sections below and in the Lean docstrings; two statemen
 gains the named H-RESTART over the alternating restored/escape sequence). Item 3 (S8): the
 lead APPROVED the replacement statements of §S8-R (2026-12-14, with rulings: keep the
 little-o conjunct, include the H-SOCGAP consistency instance, add the sharpness identity);
-they are PROVED in `GlobalizationProofs/Nonsmooth/SocArmijo.lean` — **UNREVIEWED (proofs)**.
+they are PROVED in `GlobalizationProofs/Nonsmooth/SocArmijo.lean`.
+
+**Reviewed 2026-12-14** (this note, `CompositeArmijo` and `SocArmijo`): review by Opus at
+6ec655de9; re-review plus first review of SocArmijo by Opus at 1cc23f4a2; signed off
+2026-12-14. Reviewed means the statements and prose are faithful as scoped, nothing more: it
+is not a solver-run convergence claim, and a conditional schema stays conditional.
 
 Every constant is anchored to its code source at
 `m8-api-round` @ f651ed1f8 (the anchored files are byte-identical at this branch's HEAD;
@@ -372,7 +377,7 @@ the restarted sub-solve from `x_escape` (`sqp_solver.cpp:8303-8309`) ends no hig
 ## S8 (R4 applied). The SOC acceptance statements — finite scale, along arcs
 
 **STATUS (faithfulness review item 3: OVERCLAIM — SUPERSEDED).** The substantive
-replacement is PROVED in `Nonsmooth/SocArmijo` (§S8-R; UNREVIEWED). The theorems of this
+replacement is PROVED in `Nonsmooth/SocArmijo` (§S8-R; reviewed 2026-12-14). The theorems of this
 section stay committed, labelled bookkeeping, for history. As committed, `q` and `R` are
 FREE reals, so each `hrem`/`hgap` pair is equivalent to its conclusion (take `R = 0` and
 solve for `q`): S8a/S8b are BOOKKEEPING, and no committed theorem uses the arc's extra
@@ -501,13 +506,14 @@ about the IPM SOC loop beyond its trials being rays in corrected directions
 3. Superseded by R4: `Δ` is the full-step `pred_df`, `t` explicit.
 4. YES — constants as defs with checked artifact equalities (done, table above).
 
-## S8-R. Replacement S8 statements (faithfulness item 3) — APPROVED, now PROVED (UNREVIEWED)
+## S8-R. Replacement S8 statements (faithfulness item 3) — APPROVED, now PROVED (reviewed 2026-12-14)
 
 2026-12-14. The lead approved these statements with rulings (keep (i)'s little-o conjunct;
 include the H-SOCGAP consistency instance, PROCESS rule 5; add the sharpness identity; state
 H-SOCGAP as a hypothesis the shipped SOC is not shown to achieve in general; keep `powell_*`
 RULE-LEVEL with the idealization list in each docstring; an explicit non-claims line). All
-are PROVED in `GlobalizationProofs/Nonsmooth/SocArmijo.lean`, which is **UNREVIEWED (proofs)**.
+are PROVED in `GlobalizationProofs/Nonsmooth/SocArmijo.lean`, which is **reviewed 2026-12-14**
+(provenance and meaning at the top of this note).
 The approved signatures below are committed VERBATIM; the additions are listed under
 "Proved additions" at the end of this section. Code anchors at f651ed1f8.
 
@@ -589,8 +595,9 @@ step `qs.x`. `H`/`g` are the QP's `qp.H` and `qp.g = obj_scale·∇f` (`sqp_solv
 and `modelDecrease (φ' x) H p` is the `pred_df` computed at `:11415-11416` and reused UNCHANGED
 at `:11667`. The conclusion is `actual_df ≥ kFunnelSigma·pred_df` (`funnel.cpp:90`).
 
-Hypotheses: H-C2 and H-LIPHESS as in (i), at `T = 1`; and **H-SOCGAP** (`hgap`), a
-checkable inequality on fixed data, no free reals. Its terms are the explicit model gap
+Hypotheses: H-C2 and H-LIPHESS as in (i), at `T = 1`; and **H-SOCGAP** (`hgap`), an
+inequality checkable given `L` (`B(1)` contains the named-empirical Lipschitz constant `L` of
+H-LIPHESS). Its terms are the explicit model gap
 `½·(∇²f(x) − H)(p,p)`, the arc term `∇f(x)·s` (THE ARC'S EXTRA POWER: at `s = 0` this is the
 ray statement), and the derived remainder `B(1)`.
 
@@ -619,7 +626,10 @@ exact-arithmetic SQP data of one iteration, not on a shipped run. Named idealiza
 - exact QP solves;
 - the trust region is inactive;
 - `obj_scale = 1` with no solve scaling;
-- no equality-basis reduction (the `build_soc_subproblem` branch);
+- `second_order_correction` on (the default, `sqp_options.h:132`) and elastic not applied
+  (the SOC trigger, `sqp_solver.cpp:11529-11530`);
+- no equality-basis reduction, so the NON-reduced `build_soc_subproblem` branch is the one
+  taken (`sqp_solver.cpp:11540-11544`);
 - not full-step mode;
 - the iterate lies exactly on the circle (`h_old = 0`).
 
@@ -710,7 +720,11 @@ not shown to achieve it in general, only at Powell's data under the named ideali
   `1/50` bound comes from `B(1) ≤ 8·(3|sin θ|³ + (3/2) sin⁴θ)` in the sup norm of `ℝ × ℝ`
   (`‖4⟨·,·⟩‖ ≤ 8`, `‖p‖ ≤ |sin θ|`, `‖2s‖ ≤ sin²θ`); `B` is norm-dependent, and the instance
   uses `ℝ × ℝ`'s product (sup) norm. Regimes not exercised: `L > 0`, a model Hessian other
-  than the exact Lagrangian Hessian at `x*`, inequality rows, `|sin θ| > 1/50`.
+  than the exact Lagrangian Hessian at `x*`, inequality rows, `|sin θ| > 1/50`. The `1/50`
+  restriction is an artifact of this loose remainder bound (sup norm, two mean-value passes,
+  triangle inequality), not of the problem: with the exact remainder the gap condition holds
+  at every `θ` tested, and `powell_soc_passes` gives the Armijo conjunct for ALL `θ` with
+  `sin θ ≠ 0`.
 - **Width reduction (ruling 6):** `powell_soc_width_iff θ τ` —
   `|c(x+p+s)| ≤ τ ↔ sin⁴θ/4 ≤ τ`.
 - Supporting lemmas: `arcRemainderCoeff_mono` / `_zero` / `continuous_arcRemainderCoeff`,
