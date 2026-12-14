@@ -1,8 +1,19 @@
 # Oracle contract sheets: SQP driver model
 
-Status: **P0, statements only. UNREVIEWED.** No Lean in this directory compiles, and no model
-code exists yet. These sheets go to the lead reviewer for statements-first review (PROCESS rules 1
-and 2) before P1 writes any model code.
+Status: **P0 APPROVED** by the lead (2026-12-14), with conditions C1-C3. **P1 statements-first,
+UNREVIEWED:** the P1 top-level definitions are `GlobalizationProofs/SqpDriver.lean`; the P1/P2
+statements are `proofs/lean/notes/sqp-driver-p1p2-statements.md`. P1 revisions to these sheets
+(C1 upgrades [I] → [R], the C3 header, QP-13, the RS-3 scope, the labels table made final) are
+UNREVIEWED until that review.
+
+Conditions of the P0 approval:
+- **C1.** An [I] row a P2 theorem consumes is either upgraded to [R] by reading the code (and the
+  sheet updated) or named in that theorem's docstring as "conditional on contract row X ([I],
+  assert pending)". The P1/P2 statements document lists, per theorem, the rows it consumes.
+- **C2.** [LINUX-WORKLIST.md](LINUX-WORKLIST.md) holds every ASSERT, UNIT, TRACE and static check
+  of these sheets, one line each, and the label-instrumentation points. Keep it in sync.
+- **C3.** QP determinism (design Q4) is UNVERIFIED and unused until P5 re-opens; the
+  `qp-subproblem.md` header says so.
 
 **Code pin: `f651ed1f8`** (`f651ed1f848f9be498d034e498e4f77da3c7ab51`). Every C++ anchor in these
 sheets was read at that pin with `git show f651ed1f8:<path>`. Nothing was read from a working tree.
@@ -61,7 +72,7 @@ contract.
 
 | Sheet | Oracle (design §1.4 / §4) | Rows | Assertable | Not assertable |
 |---|---|---|---|---|
-| [qp-subproblem.md](qp-subproblem.md) | `Qp`: the whole QP dispatch | 12 | 11 | 1 |
+| [qp-subproblem.md](qp-subproblem.md) | `Qp`: the whole QP dispatch | 13 | 12 | 1 |
 | [model-evaluation.md](model-evaluation.md) | `Ev`: model evaluation | 9 | 8 | 1 |
 | [linear-algebra.md](linear-algebra.md) | factorization outcomes the driver branches on | 7 | 5 | 2 |
 | [kkt-measurement.md](kkt-measurement.md) | `measure_kkt` and the feasibility gates | 6 | 6 | 0 |
@@ -73,10 +84,11 @@ contract.
 | [multiplier-proposals.md](multiplier-proposals.md) | `Pol`: polish and Hessian-free multipliers | 5 | 5 | 0 |
 | [environment.md](environment.md) | `Env`: callback, stop token, QP stop flag, clock | 9 | 8 | 1 |
 | [floating-point.md](floating-point.md) | the driver's own arithmetic | 18 | 15 | 3 |
-| **Total** | | **120** | **107** | **13** |
+| **Total** | | **121** | **108** | **13** |
 
-Also here: [sqp-driver-conformance-labels.md](sqp-driver-conformance-labels.md). It is the
-condition 1 LABEL table, drafted now so that labels and contract rows line up. It holds the 22
+Also here: [sqp-driver-conformance-labels.md](sqp-driver-conformance-labels.md), the condition 1
+LABEL table (FINAL for P1, with its Lean mapping), and
+[LINUX-WORKLIST.md](LINUX-WORKLIST.md), the v0.2.1 Linux work order (C2). It holds the 22
 path-ending push sites, a stable label for each, the code anchor, and the guard as a predicate
 over quantities the code has in hand at the push.
 
@@ -157,3 +169,21 @@ the design before P1 transcribes the affected constructor.
 8. **Minor anchors.** Design §4 cites FH:207-215 for the definition of `h`. That is the
    generalization note. The computing code is S:655-669 (EV-4). The driver evaluates through the
    seam (AES:733-773), not through `detail::eval_nlp_values` (EV-3).
+
+## Corrections found while writing P1 (2026-12-14)
+
+9. **Labels `kf`.** The `kf` the S:9493 test reads is the S:9474 measurement. The P5 re-measure
+   (S:9663-9664) runs later, on the `kf` branch only. The labels table said "after any P5
+   re-measure"; corrected.
+10. **RS-3 scope.** "A refusal is a frame" holds per call. A refusal of the all-rows continuation
+    (the budget check inside the recursive call) follows the first phase's admission, so the
+    requester sees `entries + 1`, `used` and the spend. The model's `refused` carries a state.
+11. **Design §1.5.f, slack-reset gate.** The gate also needs `ev_trial.all_finite` and
+    `restoration_wrapper_ != nullptr` (S:11716-11718), and the reset judge runs only when
+    `ev_reset.all_finite` (S:11723). The design row omitted them.
+12. **Design §1.5.e F1 and §2.2 (B2 hazard).** The failure-step judge context has the same split
+    as the main one: `f_old = st.ev.f` after any B2 move, `h_old = row.violation_l1` before it
+    (S:11239-11240). Design §2.2 listed only the main context.
+13. **Design §1.5.g C1.** The commit also sets `have_seed := true` (S:12220).
+14. **C1 upgrades.** QP-9 and EQ-7 (frames) and FP-5 (radius never NaN) are now [R], by a
+    per-field write census of S. QP-13 (the retry rung is fresh) is new, [R].

@@ -1,0 +1,205 @@
+# LINUX-WORKLIST: the v0.2.1 work order for the SQP conformance replay
+
+Code pin `f651ed1f8`. Status: **P1, UNREVIEWED.** This file is condition C2 of the P0 approval.
+It lists, one line each, every ASSERT, UNIT, TRACE and static check that the contract sheets in
+this directory call for, the four label-instrumentation points, the label emission itself, and
+the readings the P1 model RECORDS rather than transcribes (`GlobalizationProofs/SqpDriver.lean`,
+`Ans`). Keep it in sync with the sheets: a row added, struck or re-pinned there is added, struck or
+re-pinned here in the same commit.
+
+Line format: `row id | KIND @ file:line | exact predicate or check`. Abbreviations as in
+`README.md` (S = `src/sqp/sqp_solver.cpp`, at the pin). Every ASSERT is an `#ifdef HVEN_TESTING`
+check in the standalone test executable (`docs/testing.md`); every TRACE is a value emitted per
+major under `HVEN_TESTING` (or a trace key) that the replay asserts; every UNIT is a test against
+a pure helper; a static check is a grep census in CI, re-run per re-pin. NOT-ASSERTABLE rows are
+listed at the end so that the count is complete.
+
+## Labels and their instrumentation (conformance replay, condition 1)
+
+- LBL-0 | TRACE @ each of the 22 push sites (S:9447 … 11903, `Label.pushSite`) | emit the `Leaf` (label + sub-labels) once per major; the replay asserts each observed major matches the `Major` constructor of that leaf with its guard true on the recorded readings
+- LBL-0b | TRACE @ S:9411 (`end_with_attempt`) | key the terminal second row `TERMINAL_ATTEMPT`; assert `terminal_rows` advances by exactly 1 and the latch is restored (ENV-5)
+- LBL-1 | TRACE @ S:9434 (before S:9436 clears `rollback.valid`) | the rollback-refusal reason ∈ {`no_snapshot` = `!rollback.valid`, `full_step` = `full_step_funnel != nullptr`, `floor` = `shrink_hits_floor(rollback.delta)`}, for labels `NONFINITE_ITERATE` and `NONFINITE_SUBPROBLEM`
+- LBL-2 | TRACE @ S:10030 (`stop_exit`) and S:10112 (`abandon_stopped_qp`), passed in by the callers S:10043, 10283, 10496, 10956 | the caller label `STOP/{EXIT_TEST, BUILD, DISPATCH, LADDER}`
+- LBL-3 | TRACE @ S:11754 (inside `if (admitted)`), read at S:11903 | an explicit `slack_reset_admitted` flag; label `ACCEPT/SLACK_RESET` iff it is set (replaces the [I] verdict-rewrite census)
+- LBL-4 | TRACE @ S:12084, inside each branch | the suffix `·STOPPED` inside the C0 branch (S:12085-12115) and `·COMMIT` after S:12120; never re-read the token after the branch
+
+## Readings the P1 model records (`Ans` fields marked RECORDED)
+
+- REC-kf | TRACE @ S:9493 | `mj.kkt.finite` from the S:9474 measurement (before any P5 re-measure)
+- REC-converged | TRACE @ S:10047 | `mj.converged` after P5 and P7 (with KM-4)
+- REC-within | TRACE @ S:9240 | `mj.feasibility_gates().within(feasibility_tol)`
+- REC-resid | TRACE @ S:9625 | `max(kkt.residual(), kkt.complementarity)` when `full_step_funnel != nullptr`
+- REC-limit | TRACE @ S:10047 | the first true of `probe/work/stall/time/guard` and whether the arm is `kFinishBudgetBest`
+- REC-token | TRACE @ S:10025 | `token_stop`
+- REC-qf | TRACE @ S:10220 | `subproblem_data_finite(st.qp)` after B1 and any B2
+- REC-b2 | TRACE @ S:10208 | B2 fired (`nonfinite_box_projections` delta)
+- REC-s123 | TRACE @ S:10282, 10495, 10955 | `stop_flag_set(qp_stop_)` at each poll
+- REC-eg | TRACE @ S:10930 | `Eg` with its three predicates `e2_termination_to_elastic`, `bound_refusal_to_elastic`, `rungs_exhausted_to_elastic`
+- REC-inbox | TRACE @ S:11283 | `qp_failure_is_retryable`'s box-with-`feasTol` conjunct (S:1304-1308)
+- REC-rung-in | TRACE @ S:10812 | the `RetryRungInputs` fields (`used`, `window_active`, `step_inf`, `shrunk_radius`, `warm_nonempty`, `walk_owned`, `dependent_or_zero_motion`, `retry_regularization(ρ) != ρ`)
+- REC-ovr | TRACE @ S:11506 | `elastic_step_requests_restoration(…)`
+- REC-eqb | TRACE @ S:11451 | `st.eqb.on`, `st.eqb.suspect`
+- REC-sr | TRACE @ S:11748 | `slack_reset_admits`'s parent-violation test, and `ev_reset.all_finite`
+- REC-tokC | TRACE @ S:12084 | `budget.stop.stop_requested()` at the commit poll
+- REC-cb | TRACE @ S:8879 | the callback action at this major's path-ending push
+
+## qp-subproblem.md
+
+- QP-1 | ASSERT @ S:10647 | `mj.qs.status != QpStatus::kInexact`
+- QP-2 | ASSERT @ S:11407 | `mj.qs.x.size() == st.n`
+- QP-3 | ASSERT @ S:10757 | on `kOptimal`: `qp.lower(i) <= qs.x(i) <= qp.upper(i)` for all `i`, exact (a ulp failure is FP-6 evidence)
+- QP-4 | TRACE @ S:10757 | `max_i |qs.x(i) - c_i| / w` with `w = min(Δ, qp.trust_region_radius)`, `c_i = clamp(0, lower_i, upper_i)`; replay asserts `<= 1` (stated tolerance)
+- QP-5 | UNIT @ S:1291-1310 | `qp_failure_is_retryable`: boundary at exactly `lower - tol`/`upper + tol`, NaN entry, mis-sized `x`, each status
+- QP-6 | ASSERT @ S:10647 | each `qs.counters.diagnostics` field read by routing is `>= 0`
+- QP-7 | UNIT @ S:1354-1374 | `project_onto_subproblem_box`: the post-image lies in `[lower, upper] ∩ window`
+- QP-7 | ASSERT @ S:10756 | after the stagnation projection: `lower <= qs.x <= upper`
+- QP-8 | ASSERT @ S:10441 | the added `minor_iters` and `factorizations` are `>= 0`
+- QP-8 | ASSERT @ S:10586 | the cap retry's added counters are `>= 0`
+- QP-9 | static check @ S (whole file) | per-field write census: `x`, `lambda_e/i`, `ev`, `delta`, the strategy mutators, `rejections_at_iterate`, `counted_run_at_iterate`, `qp_failures_in_a_row`, `retry_rungs_used`, `rollback.valid`, `full_step_funnel`, `resto.entries`, `resto.accepted_at_resume`, `steps_accepted`, `seed`/`have_seed` have no write site in S:10286-10756
+- QP-9 | ASSERT @ S:10285 → S:10757 | snapshot of the QP-9 fields at S:10285 equals the fields at S:10757 (runtime cross-check of the census)
+- QP-10 | TRACE @ S:11141 | `row.region_limited`, `row.radius_binding`, `row.cap_binding`
+- QP-12 | replay configuration @ S:10704-10714 | any replay asserting QP-3 or QP-4 runs with `perturb_restoration_walk_step == 0`
+- QP-13 | UNIT @ S:1316-1341 | `choose_retry_rung`: the returned rung is never in `in.used`; each rung's own precondition (shrink: cuts; cold: warm non-empty; algebra/reg: walk-owned; reg: dependent-or-zero and a changed value)
+
+## model-evaluation.md
+
+- EV-1 | UNIT @ S:2872-2891 | a model whose `eval_values` throws `EvaluationError`: `!all_finite` and `isnan(f)`
+- EV-2 | ASSERT @ S:11410 | `!mj.ev_trial.all_finite → std::isnan(mj.ev_trial.f)`
+- EV-2 | ASSERT @ S:11233 | the same, on the failure-step trial
+- EV-2 | ASSERT @ S:11657 | the same, on the SOC trial
+- EV-3 | UNIT @ AES:733-773, S:2909-2919 | `eval_nlp_values`/`refresh_derivatives`/`refresh_derivatives_at` with injected NaN and throws: `all_finite` equals the conjunction of finiteness
+- EV-4 | UNIT @ S:655-669 | `constraint_violation_l1`: NaN in `cI` propagates, `-inf` in `cI` adds 0, mixed signs
+- EV-5 | UNIT @ S:13259-13270 | a Hessian throw at x0 propagates; at a later iterate the label is `HF_CERT`, `ROLLBACK/SUBPROBLEM` or `NONFINITE_SUBPROBLEM`
+- EV-6 | UNIT @ S:11942-11952 | a `std::runtime_error` in `eval_values` mid-solve: status `kInterrupted` via `record_interrupted_solve`
+- EV-7 | TRACE @ S:7422 | `restoration_seed_used`, `h(cand)`, `h_entry`
+- EV-8 | ASSERT @ S:12190 | `constraint_violation_l1(st.ev) == mj.ctx.h_new` (bitwise)
+
+## linear-algebra.md
+
+- LA-1 | static check @ S:8965-12421 | no `Factor`/`inertia`/`LinearStatus` identifier outside `counters.` accumulation
+- LA-2 | UNIT @ S:9954-9984, 13230-13250 | a `dense_policy` forcing factorization failure: no adoption, `stationarity_polish_adoptions` unchanged
+- LA-3 | UNIT @ SO2H:121, 180-183 | an injected decomposition failure yields `kLimited/kNumerical`, never `kRefuted`
+- LA-4 | TRACE @ S:10757 | a major with `dense_singular_refactors > 0 ∨ dense_shifted_terminations > 0` and status `kOptimal` also passes QP-3
+- LA-5 | ASSERT @ S:7588, 8194, 9952, 10441, 10586, 11593, 13234 | each `factorizations` addend `>= 0`
+
+## kkt-measurement.md
+
+- KM-1 | ASSERT @ S:9474 | a second `measure_kkt` on the same arguments is bitwise equal, and the evaluation counters do not move
+- KM-2 | ASSERT @ S:9493 | `!mj.kkt.finite → isnan(stationarity) ∧ isnan(feasibility) ∧ isnan(complementarity)`, and `!st.ev.all_finite → !mj.kkt.finite`
+- KM-3 | UNIT @ SI:630-652 | `FeasibilityGates`: NaN on each side, `caller_guard` both ways; `within → engine_within`
+- KM-4 | TRACE @ S:10047 | `tested_stationarity/feasibility/complementarity`, `dual_sign` and `converged`; the replay recomputes the four conjuncts
+- KM-5 | TRACE @ every push | `row.violation_l1` and `row.tr_radius`; replay asserts `tr_radius >= trust_region_min` and judge `h_old == violation_l1`
+- KM-6 | TRACE @ S:10047 | the tested readings equal the readings of the `kkt` the test read (re-taken after S:9664 and S:9965)
+
+## second-order-probe.md
+
+- SO-2 | ASSERT @ S:8201 | `refuted → so.h_escape < so.h0 ∧ so.x_escape.size() == n`
+- SO-3 | ASSERT @ S:8201 | `refuted → lo <= x_escape <= up`, exact
+- SO-4 | UNIT @ SO2H:121-124 | an evaluation throw or non-finite value yields `kLimited/kEvaluationFailed`
+- SO-5 | UNIT @ SO2H:125-126 | `factorizations_left = 0` returns `kLimited/kLimitInForce` with `res.factorizations == 0`
+- SO-6 | TRACE @ S:8294 | restoration message `verdict_s == "stopped"` with `rs.status`
+- SO-7 | TRACE @ S:8303 | `escapes_this_entry`; replay asserts `<= max_restoration_escapes`
+- SO-8 | ASSERT @ S:8199 | each folded work addend `>= 0`
+
+## soc-subproblem.md
+
+- SOC-1 | TRACE @ S:11531 | `soc_steps` delta; replay checks `verdict == kReject ∧ second_order_correction ∧ !elastic_applied ∧ h_trial > violation_l1 ∧ ev_trial.all_finite`
+- SOC-2 | UNIT @ SER:25-50 | `build_soc_subproblem`: every block but `be`/`bi` bitwise equal; `bi_j` shifted only for active `j`
+- SOC-3 | ASSERT @ S:11572 | the engine stop flag equals `qp_stop_` after the scope (needs a test-only accessor)
+- SOC-4 | ASSERT @ S:11575 | `qs_soc.status != kInexact`
+- SOC-5 | TRACE @ S:11671 | `soc_f`, `soc_h`, and `soc_ctx.pred_df == mj.ctx.pred_df`
+- SOC-6 | ASSERT @ S:11652 | on `kOptimal`: `qp.lower <= qs_soc.x <= qp.upper`, exact
+- SOC-7 | TRACE @ S:11903 | label `ACCEPT/SOC` iff `mj.soc_applied`
+- SOC-8 | UNIT @ FC:38-40, 63-114 | `judge(reject ctx)` then `retract_last_judgement()` leaves `width()` unchanged
+
+## elastic-ladder.md
+
+- EL-1 | TRACE @ S:10930 | `row.ladder.entry`; the replay recomputes `Eg` (with REC-eg)
+- EL-2 | TRACE @ S:10958 | `ladder.entry == kIpqpFallback` iff `mj.fallback_report` engaged
+- EL-3 | ASSERT @ S:10959 | `report.usable == (report.qp_status == kOptimal && (closed || reduced || promises_f))`
+- EL-4 | ASSERT @ S:11117 | `mj.qs.status == kOptimal`
+- EL-5 | ASSERT @ S:10959 | on `kOptimal`: `lo <= p_elastic <= up`, exact
+- EL-6 | ASSERT @ S:11117 | `weight_exhausted → qp_status == kOptimal`
+- EL-7 | UNIT @ SER:232-258 | `elastic_project(…, carry_multipliers = false)`: `lambda_e`, `lambda_i`, `z` all zero
+- EL-8 | TRACE @ S:11058, 11073, 11102 | labels `LADDER_RUNG`, `LADDER_FEASIBLE_EXIT`, `LADDER_RESTORATION/*`
+- EL-9 | TRACE @ S:10956 | label `STOP/LADDER`
+
+## restoration-subsolve.md
+
+- RS-1 | UNIT @ RH:129-132 | `restoration_entry_admissible`: `e < M ∧ (e == 0 ∨ a > r)` at each boundary
+- RS-1 | TRACE @ S:7243 | refusal message `s ∈ {"nested", "entry_rule"}`
+- RS-2 | TRACE @ S:7260 | refusal message `s == "budget"`
+- RS-3 | ASSERT @ S:7200 → S:7243, 7260 | snapshot of `x, λ, ev, delta`, the funnel, `entries`, `used`, `accepted_at_resume` unchanged at both `kRefused` returns of that call
+- RS-4 | TRACE @ S:7277 | `entries` before and after (`+1` iff not a continuation)
+- RS-5 | TRACE @ S:11102, 11353, 11853, 11894 | sub-label `REFUSED/RESUMED/EXITED`
+- RS-6 | ASSERT @ S:7586 | `phase.counters.major_iters >= 0` and the phase's `max_iterations >= 1`
+- RS-7 | TRACE @ S:8455 | `feasible_resume`, `reduction_resume`, `h_r`, `box_r`, `excursion_h_in`; the replay recomputes the gate
+- RS-8 | ASSERT @ S:8502 | each RS-8 field, including `st.delta >= trust_region_min`
+- RS-9 | TRACE @ S:12359, 12403 | `st.resto.status` ∈ {Infeasible, NumericalError, IterationLimit, Stalled, WorkLimit, TimeLimit, Interrupted}
+- RS-10 | TRACE @ S:8382 | reason `kRestorationNonFinite` and `moved_x == false`
+- RS-11 | ASSERT @ S:8756 | `moved_x → (Infeasible ∧ certified) ∨ stopped_in_recovery ∨ gates_r.no_worse_than(entry_gates)`
+- RS-12 | ASSERT @ S:8303 | `escapes_this_entry <= max_restoration_escapes`
+- RS-13 | ASSERT @ S:7197 | a recursion-depth counter `<= 1`
+- RS-14 | UNIT @ S:7989-8001 | a model throwing inside restoration: `kInterrupted` via `record_interrupted_solve`, `restoration_iters` includes the folded phase
+- RS-15 | TRACE @ S:8770 | `interrupted`, `stopped_in_recovery`, `moved_x`
+- RS-16 | TRACE @ S:11102, 11353, 11853, 11894 | one row per requester, `restoration_entered == (outcome != kRefused)`
+- RS-17 | ASSERT @ S:7546 | `ropts` passes `validated` and `ropts.trust_region_min == opts_.trust_region_min`
+
+## equality-basis.md
+
+- EQ-1 | ASSERT @ S:8978 | inside `drop_row_coordinate_carries`: `x`, `λ`, `delta` unchanged
+- EQ-2 | TRACE @ S:10172 | `equality_basis.split_changes` delta and `subproblem_is_stale`
+- EQ-3 | TRACE @ S:11455 | label `EQB_HANDOFF_ZERO`
+- EQ-3 | ASSERT @ S:11455 | `x, λ, delta`, the funnel width, `rejections_at_iterate`, `counted_run_at_iterate` unchanged
+- EQ-4 | TRACE @ S:10855 | `recompute_after_qp_failure` returned true
+- EQ-5 | TRACE @ S:12205 | `lift_refusal_sites.commit_lift` delta
+- EQ-6 | TRACE @ S:11541 | `st.eqb.basis.reduces()` at the SOC build
+- EQ-6 | TRACE @ S:7440 | `st.eqb.basis.reduces()` at the restoration rows
+- EQ-7 | static check @ S (whole file) | the QP-9 per-field census also shows no write of the EQ-7 fields inside an eqb call (`refresh/hand_off_equality_basis`, `recompute_after_qp_failure` take `st.eqb`, not `st`; `drop_row_coordinate_carries` writes only `have_seed`)
+- EQ-7 | ASSERT @ S:10131-10169, 10851-10855, 11451-11455 | snapshot compare of the EQ-7 fields around each eqb call (runtime cross-check)
+
+## multiplier-proposals.md
+
+- POL-1 | TRACE @ S:9947 | `stationarity_polishes` delta
+- POL-2 | ASSERT @ S:9967 | `st.x` unchanged across the block; `mj.kkt` equals a fresh `measure_kkt`
+- POL-3 | TRACE @ S:10047 | limit sub-label `/GUARD` only after a refusal with `guard_stalled`
+- POL-4 | UNIT @ S:13204-13250 | a model with an infinite Hessian at a KKT point: label `HF_CERT`
+- POL-5 | ASSERT @ S:9952, 13234 | each factorization addend `>= 0`
+
+## environment.md
+
+- ENV-1 | TRACE @ S:9353 | the callback action per row (in-tree identity S:9394-9399 already asserted)
+- ENV-2 | static check @ S:8965-12421 | `stop_requested()` occurs exactly at S:10025 and S:12084 in `run_major` and the caller arm (plus S:8168-8179, 7986-7987 in restoration)
+- ENV-3 | TRACE @ S:10283, 10496, 10956 | labels `STOP/BUILD`, `STOP/DISPATCH`, `STOP/LADDER`
+- ENV-4 | TRACE @ S:10047 | limit sub-label `/TIME`
+- ENV-5 | UNIT @ S:9408-9416 | a callback answering `kStop` on every row: the terminal status is unchanged by the terminal row
+- ENV-6 | TRACE @ S:12084-12115, 12238-12268, 12340-12419 | final status and the last label's suffix
+- ENV-7 | UNIT @ S:7904-7971 | a callback stopping at depth 1: parent `interrupted` and `stopped_in_recovery`
+- ENV-8 | TRACE @ S:7197, 8770 | `interrupted` before and after each `enter_restoration`
+
+## floating-point.md
+
+- FP-1 | ASSERT @ S:9452 | `st.delta >= opts_.trust_region_min`
+- FP-1 | ASSERT @ S:10820 | `st.delta >= opts_.trust_region_min`
+- FP-1 | ASSERT @ S:11864 | `st.delta >= opts_.trust_region_min`
+- FP-1 | TRACE @ every push | `row.tr_radius`; replay asserts `>= trust_region_min` (with KM-5)
+- FP-2 | ASSERT @ S:12147 | `old <= st.delta ∧ st.delta <= trust_region_max`
+- FP-3 | ASSERT @ S:8484 | `st.delta >= trust_region_min`
+- FP-4 | ASSERT @ S:6092 | `trust_region_min <= delta <= trust_region_initial`
+- FP-5 | ASSERT @ S:6092, 8484, 9452, 10820, 11864, 12147 | `!std::isnan(st.delta)`
+- FP-6 | TRACE @ every push | `box_violation_inf(x)`; replay asserts `<= 16·ε·scale` outside F1 commits and `<= feasibility_tol` after F1
+- FP-7 | TRACE @ S:11441 | `step_norm`, `region_limited`, `zero_step`; the replay recomputes `zero_step`
+- FP-8 | UNIT @ S:1348-1352 | `trust_region_floor_exit_applies`: NaN pred, NaN f, `±inf` f, boundary
+- FP-10 | UNIT @ FC:47-51 | `FunnelStrategy::judge` with each context field NaN or `±inf`: `kReject/kNonFinite`
+- FP-11 | TRACE @ S:11903 | `width()` before and after each accept (witnesses only)
+- FP-13 | TRACE @ S:11257 | label `FAILURE_STEP` with `pred`, `h_trial`, `violation_l1`
+- FP-14 | ASSERT @ S:7550 | `eff_max_iter - spent <= INT_MAX`
+- FP-15 | UNIT @ SI:628-629, S:1350, 8141-8144 | each gate helper with NaN inputs refuses
+- FP-16 | TRACE @ S:8455 | `h_r`, `excursion_h_in`, `box_r`
+- FP-17 | UNIT @ TRH:37-53 | `trust_region_grows`: each rule, NaN pred, infinite delta, failure step
+- FP-18 | static check @ S (whole file) | `st.delta` is written only at S:6089, 6091 (alias S:5695), 8484, 9452, 10820, 11864, 12146; the aliases at S:6234, 6578 are read-only
+
+## NOT ASSERTABLE (listed for completeness; no Linux work)
+
+QP-11, EV-9, LA-6, LA-7, SO-1 (already covered by `-Wswitch`), SO-9, SOC-9, EL-10, RS-18, EQ-8,
+ENV-9, FP-9, FP-12.

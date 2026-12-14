@@ -1,6 +1,6 @@
 # Contract sheet: `EqbSt`, the equality basis (opaque, nondeterministic refresh)
 
-Code pin `f651ed1f8`. UNREVIEWED (P0). Abbreviations are in `README.md`; EB =
+Code pin `f651ed1f8`. P0 APPROVED (2026-12-14); P1 revisions UNREVIEWED. Abbreviations are in `README.md`; EB =
 `include/hven/detail/sqp/equality_basis.h`.
 
 ## Scope
@@ -43,7 +43,7 @@ contract: EB:21-47.
 | EQ-4 | **Recompute after a QP failure may only mark the subproblem stale.** At `take_rung`, `recompute_after_qp_failure` returning true sets `stale := true` and drops carries (S:10851-10855). [R] | S:10851-10855 | yes: **TRACE @ S:10855** | E1, F2 |
 | EQ-5 | **Commit lift may zero-scatter `λe`.** On commit, `λe := lift(qs.λe)`. A lift refusal leaves the zero-scatter lift and sets `refuse_pending` (S:12165-12168, 12197-12201). Prox-lift failures in the QP are folded into `refuse_pending` after the major (S:12018-12025). [R] | S:12018-12025, 12165-12168, 12197-12201 | yes: **TRACE @ S:12205**: `lift_refusal_sites.commit_lift` delta | C1 (`λ := qs.λ` is "lifted λ", not raw) |
 | EQ-6 | **Readers of `reduces`.** `eqb.basis.reduces()` chooses the SOC build branch (S:11541; the reduced branch is out of the SOC sheet). It also chooses the restoration rows restriction `resto_rows` (S:7440), which enables R3 and restricts the probe's `h` (S:8184-8187). [R] | S:7439-7446, 8184-8187, 11541-11549 | yes: **TRACE @ S:11541** and **@ S:7440**: the `reduces()` bit | SOC scope hypothesis; RS-13; SO-2 |
-| EQ-7 | **Frame.** No eqb step writes `x`, `λi`, `Δ`, the funnel state, `rej`, `counted`, `qp_failures_in_a_row`, `retry_rungs_used`, `rollback` or `fs`. `λe` is written only through EQ-5. [I: grep-level over the anchors above; `equality_basis.cpp` bodies not traced] | the anchors above | yes: **ASSERT**: snapshot compare around each eqb call site listed in the anchors | P1 (opaque `EqbSt` is sound only with this frame) |
+| EQ-7 | **Frame.** No eqb step writes `x`, `λi`, `Δ`, the funnel state, `rej`, `counted`, `qp_failures_in_a_row`, `retry_rungs_used`, `rollback` or `fs`. `λe` is written only through EQ-5. **[R] by the per-field write census of QP-9** (P1, C1): the eqb entry points `refresh_equality_basis`, `hand_off_equality_basis` and `recompute_after_qp_failure` take `st.eqb` and the report, never `st` (S:4697, 4730, 4795; calls S:10137, 10149, 10851), so they cannot reach the listed fields; `drop_row_coordinate_carries` (S:8972-8978) writes only `have_seed`, the IPQP carry and a counter | the anchors above | yes: **static check**: the QP-9 census; plus **ASSERT**: snapshot compare around each eqb call site listed in the anchors | P1 (opaque `EqbSt` is sound only with this frame) |
 | EQ-8 | **Permission.** Which split, which refusals and when `suspect` holds are unconstrained (nondeterministic). Rank is numerical, decided at declared thresholds (EB:21-47). [R for the rank contract] | EB:21-47 | **NOT ASSERTABLE**: it is a permission. | P1 signature choice |
 
 **Counts: 8 rows. 7 assertable, 1 not assertable.**

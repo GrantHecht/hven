@@ -1,7 +1,10 @@
 # SQP driver conformance labels (draft of condition 1's LABEL table)
 
-Code pin `f651ed1f8`. UNREVIEWED (P0 draft, due formally with P1). Abbreviations are in
-`README.md`.
+Code pin `f651ed1f8`. **FINAL for P1** (statements-first; UNREVIEWED until the lead signs the P1
+definitions). Abbreviations are in `README.md`. The Lean side is
+`GlobalizationProofs/SqpDriver.lean`: `Label` (the 22), `Leaf` (a label with its sub-labels, the
+replay's natural key), and `Major` (one constructor per leaf row below; see "Lean mapping"). Every
+instrumentation point this table needs is a line of `LINUX-WORKLIST.md` (`LBL-*`, `REC-*`).
 
 ## Purpose
 
@@ -43,7 +46,7 @@ A **suffix** after `·` is decided after the push, in the caller arm (the commit
 
 | name | definition (code) | anchor |
 |---|---|---|
-| `kf` | `mj.kkt.finite` after `measure_iterate()` and any P5 re-measure | S:9474, 9663-9664, 9493 |
+| `kf` | `mj.kkt.finite` from `measure_iterate()` at S:9474, as tested at S:9493. (P1 correction: the P5 re-measure, S:9663-9664, runs AFTER this test, on the `kf` branch only; it never feeds `kf`.) | S:9474, 9493 |
 | `rb` | the rollback admission, evaluated on entry to `roll_back_nonfinite_step`: `st.rollback.valid ∧ st.full_step_funnel == nullptr ∧ ¬shrink_hits_floor(st.rollback.delta)` | S:9434-9435 |
 | `T` | `mj.converged ∨ st.interrupted ∨ token_stop ∨ probe_exhausted ∨ work_exhausted ∨ stall_exhausted ∨ time_exhausted ∨ guard_stall_exhausted ∨ iter + restoration_iters ≥ eff_max_iter` | S:9994-10041 |
 | `stopT` | `(st.interrupted ∨ token_stop) ∧ ¬mj.converged` | S:10042 |
@@ -143,6 +146,45 @@ through an existing row field or counter delta:
 | slack-reset retract | `SqpLadderSeam::reset_refusals` (test build only); otherwise not observable | S:11759-11771 |
 | elastic restoration override | label 21 `/OVERRIDE` | S:11496-11510 |
 | unjudged-commit note | label 22 `/ZERO` | S:11513-11517 |
+
+## Lean mapping (P1)
+
+`Major cfg O c s r` in `GlobalizationProofs/SqpDriver.lean` has 26 constructors over the 22
+labels: label 1 splits by caller (N1/N2), label 3 by caller (T3 and the three T7 polls), and every
+other label is one constructor whose sub-labels are indices of `Leaf`. The guards are the ones
+above, written over the RECORDED readings of `Ans` and the transcribed state functions.
+
+| # | label | `Leaf` | `Major` constructor(s) | Lean guard (names in `SqpDriver.lean`) |
+|---|---|---|---|---|
+| 1 | `ROLLBACK` | `rollback site` | `rollbackMeasure`, `rollbackSubproblem` | `¬kf ∧ RB s`; `Ptest ∧ ¬qf ∧ hf = none ∧ RB (post-build)` |
+| 2 | `NONFINITE_ITERATE` | `nonfiniteIterate start` | `nonfiniteIterate` | `¬kf ∧ ¬RB s` |
+| 3 | `STOP` | `stop site` | `stopExitTest`, `stopBuild`, `stopDispatch`, `stopLadder` | `kf ∧ StopT`; `Ptest ∧ qf ∧ s1`; `… ∧ ¬s1 ∧ s2`; `Pqp ∧ Eg ∧ s3` |
+| 4 | `FINISH_TEST` | `finishTest k` | `finishTest` | `kf ∧ ExitT ∧ ¬StopT` |
+| 5 | `HF_CERT` | `hfCert` | `hfCert` | `Ptest ∧ ¬qf ∧ hf = some λ` |
+| 6 | `NONFINITE_SUBPROBLEM` | `nonfiniteSubproblem start` | `nonfiniteSubproblem` | `Ptest ∧ ¬qf ∧ hf = none ∧ ¬RB (post-build)` |
+| 7 | `LADDER_RUNG` | `ladderRung r` | `ladderRung` | `Pqp ∧ Eg ∧ ¬s3 ∧ ¬U ∧ E1g r` |
+| 8 | `LADDER_FEASIBLE_EXIT` | `ladderFeasibleExit` | `ladderFeasibleExit` | `… ∧ ∀ r, ¬E1g r ∧ FF ∧ ¬fallback` |
+| 9 | `LADDER_RESTORATION` | `ladderRestoration o seeded` | `ladderRestoration` | `… ∧ ∀ r, ¬E1g r ∧ ¬(FF ∧ ¬fallback)`, `Resto` |
+| 10 | `CURVATURE_SWITCH` | `curvatureSwitch` | `curvatureSwitch` | `Pfail ∧ cs` |
+| 11 | `FAILURE_STEP` | `failureStep v sfx` | `failureStep` | `Pfail ∧ ¬cs ∧ F1g`; `sfx` by `C0` |
+| 12 | `FLOOR_EXIT_ROUTED` | `floorExitRouted nr` | `floorExitRouted` | `RouteP ∧ RO ∧ NFat nr ∧ FloorExit` |
+| 13 | `FEASIBLE_FAILURE_EXIT` | `feasibleFailureExit nr` | `feasibleFailureExit` | `… ∧ ¬FloorExit ∧ FF` |
+| 14 | `ROUTED_RESTORATION` | `routedRestoration o nr` | `routedRestoration` | `… ∧ ¬FloorExit ∧ ¬FF`, `Resto` |
+| 15 | `ROUTED_RUNG` | `routedRung r replay` | `routedRung` | `RouteP ∧ RO ∧ nextRung = some r ∧ ¬(r = shrink ∧ floor)` |
+| 16 | `FAILURE_EXIT` | `failureExit` | `failureExit` | `RouteP ∧ ¬RO` (`/MINOR_CAP` is an arm status, not a `Leaf` index) |
+| 17 | `EQB_HANDOFF_ZERO` | `eqbHandoffZero` | `eqbHandoffZero` | `Popt0 ∧ ZeroStep ∧ eqbOn ∧ eqbSuspect` |
+| 18 | `FLOOR_EXIT_REJECT` | `floorExitReject` | `floorExitReject` | `Popt ∧ v = reject ∧ floor ∧ FloorExit` |
+| 19 | `FLOOR_RESTORATION` | `floorRestoration o` | `floorRestoration` | `Popt ∧ v = reject ∧ floor ∧ ¬FloorExit`, `Resto` |
+| 20 | `REJECT_SHRINK` | `rejectShrink cause elastic` | `rejectShrink` | `Popt ∧ v = reject ∧ ¬floor` |
+| 21 | `RESTORE_VERDICT` | `restoreVerdict why o` | `restoreVerdict` | `Popt ∧ v = restore`, `Resto` |
+| 22 | `ACCEPT` | `accept k sfx` | `accept` | `Popt ∧ accepts v`; `k = acceptKind`; `sfx` by `C0` |
+
+Two deliberate differences from the code-level table, both equivalences:
+
+- `P_fail` and `P_opt` use `PastElastic := ¬Eg ∨ (¬s3 ∧ U)` instead of `¬Eg`. The table's
+  simplification rests on EL-4; the model does not need EL-4 for routing.
+- `A6`'s sub-label is the model's explicit `srAdmitted`, i.e. worklist LBL-3, not the derived
+  predicate `rc ≠ kNone ∧ ¬soc_applied`.
 
 ## Guards that are not code-observable at the push (summary)
 
