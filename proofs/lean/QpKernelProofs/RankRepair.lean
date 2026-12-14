@@ -204,6 +204,81 @@ theorem corollary_col {B : Matrix n n ℝ} (j : n) {zh : n → ℝ} (hz : zh ≠
   rw [le_div_iff₀ hzn]
   linarith
 
+/-! ### SLACK-RED (T-LU r5 §3.1/§3.6) — group 14j -/
+
+section SlackRed
+
+variable {n₂ : Type*} [Fintype n₂] [DecidableEq n₂]
+
+theorem frobSq_fromBlocks (A : Matrix n n ℝ) (B : Matrix n n₂ ℝ) (C : Matrix n₂ n ℝ)
+    (D : Matrix n₂ n₂ ℝ) :
+    frobSq (Matrix.fromBlocks A B C D) = frobSq A + frobSq B + frobSq C + frobSq D := by
+  simp only [frobSq, Fintype.sum_sum_type, Matrix.fromBlocks_apply₁₁, Matrix.fromBlocks_apply₁₂,
+    Matrix.fromBlocks_apply₂₁, Matrix.fromBlocks_apply₂₂, Finset.sum_add_distrib]
+  ring
+
+theorem frobSq_one : frobSq (1 : Matrix n₂ n₂ ℝ) = (Fintype.card n₂ : ℝ) := by
+  simp only [frobSq, Matrix.one_apply]
+  have h1 : ∀ i : n₂, ∑ j, (if i = j then (1 : ℝ) else 0) ^ 2 = 1 := by
+    intro i
+    rw [Finset.sum_eq_single i]
+    · simp
+    · intro b _ hb; simp [Ne.symm hb]
+    · intro hi; exact absurd (Finset.mem_univ i) hi
+  calc ∑ i, ∑ j, (if i = j then (1 : ℝ) else 0) ^ 2 = ∑ _i : n₂, (1 : ℝ) :=
+        Finset.sum_congr rfl fun i _ => h1 i
+    _ = (Fintype.card n₂ : ℝ) := by simp [Finset.card_univ]
+
+theorem frobSq_neg {m' : Type*} [Fintype m'] (A : Matrix n m' ℝ) : frobSq (-A) = frobSq A := by
+  simp [frobSq, Matrix.neg_apply]
+
+/-- `‖NM‖_F² ≤ ν²‖M‖_F²` when `ν` bounds `N` in the operator 2-norm. -/
+theorem frobSq_mul_le {N : Matrix n₂ n ℝ} {ν : ℝ} (hν0 : 0 ≤ ν)
+    (hν : ∀ v, vn (N *ᵥ v) ≤ ν * vn v) (Mx : Matrix n n ℝ) :
+    frobSq (N * Mx) ≤ ν ^ 2 * frobSq Mx := by
+  rw [frobSq_eq_sum_cols, frobSq_eq_sum_cols, Finset.mul_sum]
+  refine Finset.sum_le_sum fun k _ => ?_
+  rw [← Matrix.mulVec_mulVec]
+  set c := Mx *ᵥ Pi.single k 1
+  have h1 : vn (N *ᵥ c) ≤ ν * vn c := hν c
+  have h2 : vn (N *ᵥ c) ^ 2 ≤ (ν * vn c) ^ 2 := by
+    rw [pow_two, pow_two]
+    exact mul_le_mul h1 h1 (vn_nonneg _) (mul_nonneg hν0 (vn_nonneg _))
+  have h3 := vn_sq (N *ᵥ c)
+  have h4 := vn_sq c
+  nlinarith
+
+/-- **SLACK-RED** (T-LU r5 §3.1, used by §3.6's nucleus conversion): for the slack-reduced basis
+`B = [[B₁₁, 0], [B₂₁, I]]` with nonsingular nucleus `B₁₁` and `ν ≥ ‖B₂₁‖₂`,
+`B` is nonsingular and `‖B⁻¹‖_F² ≤ (1 + ν²)‖B₁₁⁻¹‖_F² + (m − m_s)` — the slack block contributes
+its count, the coupling block at most `ν²` times the nucleus bound. Proved (statement under
+review). -/
+theorem slack_red (B11 : Matrix n n ℝ) (B21 : Matrix n₂ n ℝ) (hB : IsUnit B11.det)
+    {ν : ℝ} (hν0 : 0 ≤ ν) (hν : ∀ v, vn (B21 *ᵥ v) ≤ ν * vn v) :
+    IsUnit (Matrix.fromBlocks B11 0 B21 (1 : Matrix n₂ n₂ ℝ)).det ∧
+      frobSq (Matrix.fromBlocks B11 0 B21 (1 : Matrix n₂ n₂ ℝ))⁻¹ ≤
+        (1 + ν ^ 2) * frobSq B11⁻¹ + (Fintype.card n₂ : ℝ) := by
+  have hdet : (Matrix.fromBlocks B11 0 B21 (1 : Matrix n₂ n₂ ℝ)).det = B11.det := by
+    rw [Matrix.det_fromBlocks_zero₁₂, Matrix.det_one, mul_one]
+  have hunit : IsUnit (Matrix.fromBlocks B11 0 B21 (1 : Matrix n₂ n₂ ℝ)).det := by
+    rw [hdet]; exact hB
+  refine ⟨hunit, ?_⟩
+  have hinv : (Matrix.fromBlocks B11 0 B21 (1 : Matrix n₂ n₂ ℝ))⁻¹ =
+      Matrix.fromBlocks B11⁻¹ (0 : Matrix n n₂ ℝ) (-(B21 * B11⁻¹)) (1 : Matrix n₂ n₂ ℝ) := by
+    apply Matrix.inv_eq_right_inv
+    rw [Matrix.fromBlocks_multiply]
+    have h1 : B11 * B11⁻¹ = 1 := Matrix.mul_nonsing_inv _ hB
+    simp only [Matrix.mul_zero, Matrix.zero_mul, Matrix.mul_one, Matrix.one_mul, add_zero,
+      zero_add, h1, Matrix.mul_neg, add_neg_cancel, neg_zero, Matrix.fromBlocks_one]
+  rw [hinv, frobSq_fromBlocks, frobSq_neg, frobSq_one]
+  have h2 : frobSq (B21 * B11⁻¹) ≤ ν ^ 2 * frobSq B11⁻¹ := frobSq_mul_le hν0 hν B11⁻¹
+  have h3 : frobSq (0 : Matrix n n₂ ℝ) = 0 := by simp [frobSq]
+  rw [h3]
+  ring_nf
+  nlinarith [frobSq_nonneg B11⁻¹]
+
+end SlackRed
+
 /-! ### FROB-TRACK (T-LU §2.2) -/
 
 /-- `B′ = B·E` with `E = I + (α − e_j)e_jᵀ` (the identity with column `j` replaced by `α`). -/

@@ -173,7 +173,8 @@ only with a positive definite reduced Hessian) needs GMSW's intermediate-iterate
 Not formalized from T-LU: Corollary COL, Lemma SLACK-RED, the floating-point forms (FROB-TRACK-FP,
 INV-FP, r1, PO-L1, PO-L2), and REP-DET's remark that `q` nonbasic slacks with nonsingular `G` always
 exist. *(2026-12-14: the REP-DET remark is now `rep_exist`, group 13b; Corollary COL is now
-`corollary_col`, group 14a.)*
+`corollary_col`, group 14a; Lemma SLACK-RED is now `slack_red`, group 14j; FROB-TRACK-FP's
+corrected step is group 14b, BAND-FP groups 14e/14g, the r1 conversion group 14c.)*
 
 ### T-R2 r4 transition side (group 8) — UNREVIEWED, proved (statement under review)
 
@@ -467,6 +468,17 @@ takes `ν_p > 0` as a hypothesis and assumes nothing else about `p`. `BLemmaFp.l
 | `vn_le_of_orth` | Pythagoras: adding an orthogonal vector cannot shorten | proved | helper |
 | `FPModel.pivLo`, `hHiB`, `cHiB`, `dLoB` | the four computed quantities, transcribed from `RC.cpp:404-411` | definition | `H_hi` keeps the shipped `(nη)√m` term (group 13a proved it removable; the shipped formula is the one modelled) |
 | `dLoB_sound` | `d_lo_B ≤ ‖a − Ac‖` for EVERY `c` (Lemma B's executable form) | proved | hypotheses: `a, p` finite doubles; `n, m ≤ 2²⁶`; `0 < σ` with `σ ≤ σ_min(A)` (`∀ v, σ‖v‖ ≤ ‖Av‖`); `α_F ≥ ‖A‖_F`; the ruled `ν_p > 0`; a least-squares solution `c*` with `Aᵀ(a − Ac*) = 0` (the same supplied-normal-equation hypothesis as `certify_rank_sound`). Route: BK-DOT (`dotFl_err` + `eDot`) for `piv_lo ≤ |aᵀp|`; group 13a's `H_hi` bound; Lemma B's argument at `σ` with `‖c*‖ ≤ ‖a‖/σ` by Pythagoras; a positive FP numerator forces `|aᵀp| > 0` hence `p ≠ 0`, and a nonpositive one is trivially below any distance |
+
+### Group 14j (SLACK-RED, exact) — UNREVIEWED, proved (statement under review)
+
+T-LU r5 §3.1's SLACK-RED, the exact bound behind §3.6's nucleus conversion (previously PAPER, "Not
+formalized" in the group 7 list): for the slack-reduced basis `B = [[B₁₁, 0], [B₂₁, I]]`,
+`‖B⁻¹‖_F² ≤ (1 + ‖B₂₁‖₂²)‖B₁₁⁻¹‖_F² + (m − m_s)`. `RankRepair.lean` (section `SlackRed`).
+
+| Lean name | Statement | Verdict | Notes / added hypotheses |
+|---|---|---|---|
+| `frobSq_fromBlocks`, `frobSq_one`, `frobSq_neg`, `frobSq_mul_le` | block Frobenius decomposition; `‖I‖_F² = card`; `‖NM‖_F² ≤ ν²‖M‖_F²` for an operator-2 bound `ν` on `N` | proved | helpers |
+| `slack_red` | `B` nonsingular and `‖B⁻¹‖_F² ≤ (1 + ν²)‖B₁₁⁻¹‖_F² + (m − m_s)` | proved | hypotheses: `B₁₁` nonsingular, `0 ≤ ν`, `ν ≥ ‖B₂₁‖₂` encoded as `∀ v, ‖B₂₁v‖ ≤ ν‖v‖`; the slack block is `I` (a `±1` slack diagonal only flips signs in the inverse and is not separately stated). Route: explicit block inverse `[[B₁₁⁻¹, 0], [−B₂₁B₁₁⁻¹, I]]` |
 
 ### Group 11 (T6(b), code `ExactAccumulator` and `farkas_exact_exceeds`) — proved (statement reviewed)
 
