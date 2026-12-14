@@ -432,7 +432,7 @@ import QpKernelProofs
 #print axioms QpKernelProofs.triv_nrm2HiL_nil
 #print axioms QpKernelProofs.triv_nrm2HiL_nonneg
 #print axioms QpKernelProofs.ft_counterexample
--- Group 16a: PO-L2a-INV, the streaming invariant and the complete PO-L2a
+-- Group 16a: PO-L2a-INV, the streaming invariant and its composition with the (unguarded) conversion
 #print axioms QpKernelProofs.FPModel.sqStream_append
 #print axioms QpKernelProofs.FPModel.sqStreamFrom_ge
 #print axioms QpKernelProofs.FPModel.sqStream_ge

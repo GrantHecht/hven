@@ -244,7 +244,7 @@ theorem streamSigmaLo_sound {n : Type*} [Fintype n] [DecidableEq n] [Nonempty n]
       ≤ (1 - √ρacc) / frob Xh * vn v := mul_le_mul_of_nonneg_right h4 (vn_nonneg v)
     _ ≤ vn (B *ᵥ v) := hlow v
 
-/-! ### Group 16a. PO-L2a-INV: the streaming invariant, and the complete PO-L2a
+/-! ### Group 16a. PO-L2a-INV: the streaming invariant, and its composition with the conversion
 
 T-LU r5 §3.2 (rF, "INV-FP on the nucleus, streamed") with §7 and the PO file's PO-L2a: the loop
 invariant "after processing rows `1..j` (each with up to two refinement steps, the accepted
