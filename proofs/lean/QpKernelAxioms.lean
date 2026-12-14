@@ -384,6 +384,10 @@ import QpKernelProofs
 #print axioms QpKernelProofs.frobSq_fromBlocks
 #print axioms QpKernelProofs.frobSq_mul_le
 #print axioms QpKernelProofs.slack_red
+-- Group 14k: CONG-FP (PO-1(a))
+#print axioms QpKernelProofs.cong_err
+#print axioms QpKernelProofs.FPModel.congLam_le
+#print axioms QpKernelProofs.FPModel.cong_fp_sound
 -- Group 13d: FROB-TRACK-FP refuted
 #print axioms QpKernelProofs.FPModel.ft_T2_wrong_sign
 #print axioms QpKernelProofs.triv_gamma0

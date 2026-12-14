@@ -480,6 +480,20 @@ formalized" in the group 7 list): for the slack-reduced basis `B = [[B₁₁, 0]
 | `frobSq_fromBlocks`, `frobSq_one`, `frobSq_neg`, `frobSq_mul_le` | block Frobenius decomposition; `‖I‖_F² = card`; `‖NM‖_F² ≤ ν²‖M‖_F²` for an operator-2 bound `ν` on `N` | proved | helpers |
 | `slack_red` | `B` nonsingular and `‖B⁻¹‖_F² ≤ (1 + ν²)‖B₁₁⁻¹‖_F² + (m − m_s)` | proved | hypotheses: `B₁₁` nonsingular, `0 ≤ ν`, `ν ≥ ‖B₂₁‖₂` encoded as `∀ v, ‖B₂₁v‖ ≤ ν‖v‖`; the slack block is `I` (a `±1` slack diagonal only flips signs in the inverse and is not separately stated). Route: explicit block inverse `[[B₁₁⁻¹, 0], [−B₂₁B₁₁⁻¹, I]]` |
 
+### Group 14k (CONG-FP, PO-1(a)) — UNREVIEWED, proved (statement under review)
+
+The executable mode-A swap curvature bound against the exact `swap_lambda` (MS78 (22)). Per the
+lead's binding general rule (i), the design text's division by the up-rounded square `(·)²up` is
+transcribed as SEQUENTIAL down-rounded division: `D := 1 +up (‖ŷ + e_q‖_hi +up e_y)`,
+`λ′_lo := (λ_lo /dn D) /dn D`. `CongFp.lean`.
+
+| Lean name | Statement | Verdict | Notes / added hypotheses |
+|---|---|---|---|
+| `cong_err` | the `ν_S·β·ρ_π` propagation piece of `e_y`: `‖Sᵀπ_p − Sᵀπ̂_p‖ ≤ ν_S·β·ρ_π` | proved | `ν_S ≥ ‖Sᵀ‖₂`, `β ≥ ‖B⁻ᵀ‖₂` (operator encodings), `ρ_π ≥ ‖Bᵀπ̂_p − e_p‖`, `ν_S, β ≥ 0`, `B` nonsingular |
+| `FPModel.congLam` | the ruled `D` and `λ′_lo` | definition | sequential division per rule (i) |
+| `congLam_le` | `λ′_lo ≤ λ/(1 + ‖y + e_q‖)²` | proved | hypotheses: `λ_lo ≤ λ`, TOTAL error `‖y − ŷ‖ ≤ e_y` (its `E_dot` component is the `dotFl_err`/`eDot` pattern of groups 9/14b/14i, not repeated), `‖ŷ + e_q‖ ≤ z_hi`; ADDED HYPOTHESIS `0 ≤ λ_lo` — the exact core needs `0 ≤ λ`, and a negative `λ_lo` divided by a larger denominator moves the WRONG way, so a `λ_lo < 0` reading must be refused, not converted |
+| `cong_fp_sound` | `λ′_lo` is a valid curvature bound for the swapped `GᵀM_sG`, `G = msG y q` | proved | the above plus `swap_lambda`'s `y_q ≠ 0` and `λ` valid for `M_s` |
+
 ### Group 11 (T6(b), code `ExactAccumulator` and `farkas_exact_exceeds`) — proved (statement reviewed)
 
 Formalized against `origin/m8-integration` @ `8b9280332` (`exact_sum.{h,cpp}`, `walk_engine.cpp`).
