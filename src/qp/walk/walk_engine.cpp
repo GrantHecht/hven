@@ -7074,6 +7074,16 @@ bool QpEngine::farkas_certifies(const QpProblem &qp, const Vec &x, const Vec &ai
     }
     const double floor = gamma * (box_abs + yb_abs);
     const double threshold = detail::kInfeasibilityMarginFactor * margin;
+    // THE THRESHOLD IS NONNEGATIVE, or nothing is certified (fail closed). The exact reading below
+    // proves infeasibility from S > T only for T >= 0 (Lean: certifies_infeasible, proofs/lean
+    // (QpKernelProofs), merged separately): a negative T would let a y with min_box w'x - y'b < 0
+    // -- no certificate -- pass. T < 0 needs feasibility_tol < 0 with a non-finite
+    // dual_regularization (row_tolerance: inf * 0 is NaN and std::max returns the negative term);
+    // the SQP boundary refuses both (sqp_options.cpp), the walk's own option check neither. NaN
+    // margins are already refused above.
+    if (!(threshold >= 0.0)) {
+        return false;
+    }
     if (!(std::isfinite(box_min) && box_min - yb > floor + threshold)) {
         return false;
     }

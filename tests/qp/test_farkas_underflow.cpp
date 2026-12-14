@@ -445,3 +445,45 @@ TEST(FarkasUnderflowEngine, TheInfeasibleTwinIsStillDeclaredInfeasible) {
         EXPECT_EQ(solve_status(qp, cr), QpStatus::kInfeasible) << "converged_refinement=" << cr;
     }
 }
+
+// ---- the threshold's sign (fail closed) ---------------------------------------------------------
+//
+// farkas_certifies proves infeasibility from S = min_box w'x - y'b > T only for T >= 0 (Lean:
+// certifies_infeasible, proofs/lean (QpKernelProofs), merged separately). T = 10 * margin and the
+// margin sums |y| * row_tolerance(rs, 0, opts); row_tolerance is max(feasibility_tol * rs,
+// min(dual_regularization * 0, ...)), so feasibility_tol < 0 with dual_regularization = +inf
+// (inf * 0 = NaN; std::max returns the negative term) makes T < 0. Both options are invalid at the
+// SQP boundary (sqp_options.cpp) but reach farkas_certifies through a QpEngine handed options
+// directly. A negative or NaN threshold never certifies.
+namespace {
+bool certifies_with(const QpProblem &qp, const Vec &y_i, const QpOptions &opts) {
+    const QpEngine eng(QpOptions{}, 0, hven::linear::DensePolicy::kNever,
+                       hven::detail::QpExperimental{});
+    return QpEngineTestAccess::farkas_certifies(eng, qp, Vec::Zero(qp.n()), opts, Vec::Zero(0),
+                                                y_i);
+}
+} // namespace
+
+TEST(FarkasThreshold, ANegativeOrNanThresholdNeverCertifies) {
+    // FEASIBLE: x in [0, 1], the row x <= 1. y_i = 1 gives S = 0 - 1 = -1: no certificate, yet
+    // S > T = 10 * (-1) * 1 = -10, which the rounded and the exact test would both pass.
+    const QpProblem feasible =
+        make_qp(kNone, Vec(0), mat(1, 1, {1.0}), vec({1.0}), vec({0.0}), vec({1.0}), 1e20);
+    QpOptions negative;
+    negative.feasibility_tol = -1.0;
+    negative.dual_regularization = kInf;
+    EXPECT_FALSE(certifies_with(feasible, vec({1.0}), negative));
+    QpOptions nan_tol;
+    nan_tol.feasibility_tol = std::numeric_limits<double>::quiet_NaN();
+    EXPECT_FALSE(certifies_with(feasible, vec({1.0}), nan_tol));
+    EXPECT_FALSE(certifies_with(feasible, vec({1.0}), QpOptions{}));
+
+    // INFEASIBLE: x in [0, 1], the row -x <= -2. y_i = 1 gives S = -1 + 2 = 1 > T: certified under
+    // valid options; under the invalid pair the threshold is negative and nothing is certified
+    // (fail closed: a kInfeasible can only become a non-certified outcome, never the reverse).
+    const QpProblem infeasible =
+        make_qp(kNone, Vec(0), mat(1, 1, {-1.0}), vec({-2.0}), vec({0.0}), vec({1.0}), 1e20);
+    EXPECT_TRUE(certifies_with(infeasible, vec({1.0}), QpOptions{}));
+    EXPECT_FALSE(certifies_with(infeasible, vec({1.0}), negative));
+    EXPECT_FALSE(certifies_with(infeasible, vec({1.0}), nan_tol));
+}
