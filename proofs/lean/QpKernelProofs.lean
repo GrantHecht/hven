@@ -4,6 +4,7 @@ import QpKernelProofs.RankCert
 import QpKernelProofs.Inertia
 import QpKernelProofs.TerminalOptimality
 import QpKernelProofs.FgmCopositive
+import QpKernelProofs.InertiaStationarity
 
 /-!
 # QpKernelProofs: Lean formalization of the QP-kernel design (exact statements)
@@ -27,6 +28,9 @@ classification, what is not modelled, and the only sanctioned summary wording ar
   one-at-a-time release counterexamples, Lemma KKT-DEC and the two driver claims.
 * `QpKernelProofs.FgmCopositive` — FGM Theorem 3.6 (local minimality ⇔ copositivity of `Y₀ᵀHY₀`),
   existence of `Y`, and T0 sufficiency under FGM A2, A3, A5.
+* `QpKernelProofs.InertiaStationarity` — the first-order half of GMSW's "delete only at a
+  minimizer" (GMSW §2.4): descent after a wrong-signed deletion, the Z2 premise, and INV-H under the
+  full guard.
 
 Build: `lake build QpKernelProofs`. Axiom audit: `lake env lean QpKernelAxioms.lean`, recorded in
 `qp-kernel-axioms.txt`; every audited theorem depends only on `propext`, `Classical.choice`, `Quot.sound`.

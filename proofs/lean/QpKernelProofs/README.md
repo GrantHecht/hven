@@ -22,6 +22,7 @@ This is the only sanctioned wording for citing these results:
 | `Inertia.lean` | §5.5 (REP, INV-H), §11 T8 | Inertia invariant in subspace and eigenvalue form, REP transitions |
 | `TerminalOptimality.lean` | T-CC §1–§4, §6 items 2–4, 9 | Critical cone, T0 necessity, T0s equivalence, GMSW (2.2), O1, O2, O3, one-at-a-time release counterexamples, Lemma KKT-DEC and the two driver claims |
 | `FgmCopositive.lean` | T-CC §1, §3.2 O4, §3.4; §6 item 7 | FGM Theorem 3.6, existence of `Y`, T0 sufficiency under FGM A2/A3/A5 |
+| `InertiaStationarity.lean` | T-CC §6 item 8; GMSW §2.4, Lemma 3.2 | First-order half of the deletion guard: descent after a wrong-signed deletion, the Z2 premise, INV-H under the full guard |
 
 Groups 5 and 6 (the T-CC terminal-optimality document, "T-CC" below) are later additions: they are
 proved (statement under review) and have NOT yet had a faithfulness review, so the permitted summary
@@ -93,6 +94,22 @@ assumed semidefinite; papers cited by number: GMSW (Gill–Murray–Saunders–W
 - The strict FGM form (strict local minimizer ⇔ `Θ` strictly copositive), Lemmas COP and SHIFT, and FGM
   Lemmas 4.3–4.5 (T-CC §6 items 5–6).
 
+### GMSW deletion guard, first-order half (group 6) — UNREVIEWED, proved (statement under review)
+
+| Lean name | Design / paper | Verdict | Caveat / added hypotheses |
+|---|---|---|---|
+| `multipliers_unique` | GMSW (2.4) "since A has full row rank, μ is unique" | proved | independent working rows |
+| `zero_mult_release_stationary`, `zero_mult_release_unique` | GMSW §2.4 strategy Z2; T-CC §6 item 8 | proved | releasing `μ_s = 0` keeps `x` stationary, other multipliers unchanged |
+| `not_stationary_after_delete` | GMSW §2.4 case 2 | proved | `μ_s ≠ 0`, independent rows |
+| `exists_dual`, `exists_release_dir` | GMSW §2.4 ("`Ap = γe_s` compatible") | proved | independent rows |
+| `release_slope`, `delete_descent_step` | GMSW §2.4 (descent display); T-CC §6 item 8 | proved | the step is the ideal real point `x + αp` |
+| `finrank_rowNull_erase_le` | GMSW Lemma 3.2 (dimension part) | proved | — |
+| `delete_full_guard` | GMSW §2.4 "delete only at a minimizer", Lemma 3.2; T-CC §6 item 8 | proved | full guard = nothing carried (`N = R`) ∧ stationary ∧ `μ_s < 0`; REP stays abstract |
+
+Remaining (group 6): GMSW Lemma 4.5 (an intermediate iterate reached after a deletion is stationary
+only with a positive definite reduced Hessian) needs GMSW's intermediate-iterate model (I1–I3, Lemmas
+4.1–4.4) and is not formalized.
+
 ## Not modelled
 
 - All floating-point layers: S-FP, R-FP, G-FP, B-FP, SCALE (T16), outward rounding, the absolute
@@ -104,9 +121,9 @@ assumed semidefinite; papers cited by number: GMSW (Gill–Murray–Saunders–W
 - A lower curvature bound `κ_lo ≤ κ`, so the `LineMinimizer` label is not justified here.
 - The concrete TQ/Cholesky representation and its updates; REP is abstract (`R ≤ N`, positive definite
   on `R`, `dim N ≤ dim R + 1`).
-- The stationarity/multiplier half of GMSW's "delete only at a minimizer" (Gill, Murray, Saunders &
-  Wright, SIAM Review 33, 1991, §2.4, Lemma 3.2). Only the second-order half — nothing carried,
-  `N = R` — is the deletion guard.
+- GMSW Lemma 4.5 and the intermediate-iterate sequence it is stated over (Gill, Murray, Saunders &
+  Wright, SIAM Review 33, 1991, §4). The first-order half of the deletion guard (GMSW §2.4) is now
+  modelled in `InertiaStationarity.lean`, still over the abstract REP.
 - §11 T7 and T9–T16 (apart from incidental exact lemmas).
 
 ## Build and axiom audit

@@ -90,3 +90,14 @@ import QpKernelProofs
 #print axioms QpKernelProofs.QProb.fgm_3_6
 #print axioms QpKernelProofs.QProb.exists_Y
 #print axioms QpKernelProofs.QProb.localMin_of_curv_nonneg_fgm
+-- Group 6: the stationarity half of the deletion guard (GMSW §2.4)
+#print axioms QpKernelProofs.multipliers_unique
+#print axioms QpKernelProofs.zero_mult_release_stationary
+#print axioms QpKernelProofs.zero_mult_release_unique
+#print axioms QpKernelProofs.not_stationary_after_delete
+#print axioms QpKernelProofs.exists_dual
+#print axioms QpKernelProofs.exists_release_dir
+#print axioms QpKernelProofs.release_slope
+#print axioms QpKernelProofs.delete_descent_step
+#print axioms QpKernelProofs.finrank_rowNull_erase_le
+#print axioms QpKernelProofs.delete_full_guard
