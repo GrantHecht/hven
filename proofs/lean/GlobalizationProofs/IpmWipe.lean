@@ -16,7 +16,9 @@ pinned at `m8-api-round` @ f651ed1f8:
   `kBarrierTolFactor = 10` (`include/hven/detail/ipm/monitored_governor.h:31`;
   `ipm_solver_globalization.cpp:2384-2385`), and `sub_err` dominates θ, so θ ≤ 10μ at an
   advance event; free→monotone HANDOFF events re-derive μ with no θ gate
-  (`:2407-2413` region).
+  (`:2403-2409` region; [ANCHOR-DRIFT 2026-12-14: was `:2407-2413`, an a1bcf9a30 number in this
+  f651ed1f8-pinned header, which at f651ed1f8 lands on the handoff's tail and the free-mode
+  comment; the handoff lines are unchanged]).
 
 ## What this file adds to the PROVED rule-level pair
 

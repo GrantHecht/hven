@@ -67,6 +67,9 @@ point). Differences remain hven's own and stay hypotheses: the arming trigger co
 SHORTENED iterations (W2's narrowing; CPLP82 arms on merit progress, not on a rejection
 count), and the constants `T = 10`, `M = 3` are hven's (CPLP82's `t` is unspecified fixed).
 The citation licenses this note's wording only — it adds no claim about hven's driver.
+[ADDED 2026-12-14] Cross-reference: CPLP82 reverts to its recorded BEST point `x_l`, whereas
+hven's snapshot is the ARMING-TIME CURRENT ITERATE, not necessarily strategy-accepted (W1; see
+the IR-4 entry in `README.md`).
 -/
 
 namespace GlobalizationProofs
