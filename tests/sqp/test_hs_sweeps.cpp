@@ -1507,7 +1507,7 @@ void check_soc_costs_what_it_costs() {
 //
 // TWO THINGS MAKE THE READING TRUSTWORTHY:
 //   (a) THE DECORATOR IS RUN ON THE COLD ARM ONLY. sqp_solver.h reaches for
-//       `dynamic_cast<FunnelStrategy *>` in THREE places, and a decorator is
+//       `dynamic_cast<FunnelStrategy *>` at the sites below, and a decorator is
 //       not a FunnelStrategy, so each is silently skipped when one is
 //       installed:
 //         :3895  the warm funnel-width re-basing   } warm-ingest only, so
@@ -1516,7 +1516,7 @@ void check_soc_costs_what_it_costs() {
 //                exit INCLUDING COLD -- so a decorated cold solve emits a
 //                SqpWarmState whose funnel_width stays at the unset sentinel.
 //       (Line numbers as of commit d83a8ed; sqp_solver.h has grown before and
-//       will again -- find the three sites by `dynamic_cast<.*FunnelStrategy`
+//       will again -- find the sites by `dynamic_cast<.*FunnelStrategy`
 //       if these have drifted.)
 //       An earlier version of this comment said "exactly two places" and
 //       missed the third (Task-7 review, I-2; it is spelled

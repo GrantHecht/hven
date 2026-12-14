@@ -5,7 +5,7 @@
 // for docs/notes/2026-07-28-accelerate-audit-checklist.md sections (c) and
 // (e), reported in docs/notes/2026-07-29-accelerate-audit-results.md.
 //
-// M3 PHASE B DISPOSITIONS (docs/retarget-design-sqp.md §10 item 6): the
+// M3 PHASE B DISPOSITIONS (docs/notes/retarget-design-sqp.md §10 item 6): the
 // §(a) inertia probes and the §(b) partial-solve composition probes pinned
 // the dissolved Accelerate KktSystem twin's OWN mappings (its zero-pivot
 // reading of num_perturbed_pivots(), its bare-subfactor solves) and retired

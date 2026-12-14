@@ -98,7 +98,7 @@ class FactorizeFaultGuard {
 
 // =============================================================================
 // The failed-factorize evidence pin (ORDERED, gate-blocking --
-// docs/retarget-design-sqp.md §7.2): `inertia()` reports non-kObserved after
+// docs/notes/retarget-design-sqp.md §7.2): `inertia()` reports non-kObserved after
 // a FAILED factorize. The §7.2 reuse gate's usable-numerics conjunct
 // (`inertia().state == kObserved`) rests on exactly this contract clause;
 // symmetric_factor.h states the not-factorized and stale-adopt cases
@@ -640,7 +640,7 @@ TEST(PardisoIparmObservation, WeightedMatchingTrueWritesExactly1) {
 
 // =============================================================================
 // The two NEW don't-write states (pivot_perturb_exp / max_refinement_iters,
-// docs/retarget-design-sqp.md §2): act evidence for both states, in the same
+// docs/notes/retarget-design-sqp.md §2): act evidence for both states, in the same
 // did-the-write-execute shape as every guarded write above. These two are the
 // original ordering ambiguity in its strongest form: the entries' pardisoinit
 // defaults are exactly what a skipped write leaves behind, so no boundary
@@ -775,7 +775,7 @@ TEST(BackendDefaultPremise, MklPardisoinitLeavesScalingAndCnrAtZero) {
 }
 
 // The pardisoinit-defaults canary the two NEW don't-write states rest on
-// (docs/retarget-design-sqp.md §2.4) -- load-bearing, not decorative. The
+// (docs/notes/retarget-design-sqp.md §2.4) -- load-bearing, not decorative. The
 // SQP retarget's parity argument depends on the EFFECTIVE values the
 // don't-write states inherit: the audited seam never wrote iparm[7] or
 // iparm[9], so its effective refinement cap and pivot-perturbation exponent
@@ -794,9 +794,9 @@ TEST(BackendDefaultPremise, MklPardisoinitLeavesScalingAndCnrAtZero) {
 // 11); for symmetric indefinite (mtype = -2, the only class this session
 // ever builds) Intel documents 8, a fresh standalone pardisoinit() probe
 // outside hven's session code observes 8, and the repo's own prior records
-// (docs/retarget-design.md's pivot_perturb_exp row;
-// docs/consumed-surface-audit.md:87-90) already said 8. The note is amended
-// (docs/retarget-design-sqp.md, the three "13 on the audited build" sites)
+// (docs/notes/retarget-design.md's pivot_perturb_exp row;
+// docs/notes/consumed-surface-audit.md:87-90) already said 8. The note is amended
+// (docs/notes/retarget-design-sqp.md, the three "13 on the audited build" sites)
 // as a declared correction, not a silent one. Note the coincidence this
 // exposes: pardisoinit's 8 EQUALS hven's own written default, so on this
 // MKL the don't-write state and the written default differ as ACTS but not
@@ -826,7 +826,7 @@ TEST(BackendDefaultPremise, MklPardisoinitDefaultsTheRefinementCapAndPivotPertur
 // `iparm_[17] = -1`, gated by no Options field at all
 // (src/linear/pardiso_session.cpp) -- where the dissolved seam never touched
 // iparm[17] in any phase. The SQP retarget's §11 ledger row 7
-// (docs/retarget-design-sqp.md) carries that unconditional write as
+// (docs/notes/retarget-design-sqp.md) carries that unconditional write as
 // DELTA-FREE rather than merely unobserved, and the entire delta-free
 // argument is one premise: pardisoinit's own mtype = -2 initialization
 // already leaves this entry at -1, so hven's write changes nothing Pardiso

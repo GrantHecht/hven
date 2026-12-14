@@ -671,7 +671,7 @@ TEST(QpEngineIndefinite, SuspectStallIsNotCertifiedOptimal) {
     // Precondition: the seed K0 really is the exactly-singular case, on
     // either backend (a perturbed pivot on MKL; a natively-measured zero
     // eigenvalue on Accelerate -- the same trust signal through
-    // InertiaEvidence's honest channel, docs/retarget-design-sqp.md §4.1).
+    // InertiaEvidence's honest channel, docs/notes/retarget-design-sqp.md §4.1).
     {
         QpOptions opts;
         opts.primal_regularization = kDelta;

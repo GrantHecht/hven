@@ -36,7 +36,7 @@ static SpMatRM upper_with_structural_diag(const Eigen::MatrixXd &D) {
 // factor -- the migrated pins run through sqp_kkt_options(), not the
 // backend's default Options, so they assert the SQP seam's behavior (this
 // suite is hven's partial-solve path's first real consumer,
-// docs/retarget-design-sqp.md §10 item 1).
+// docs/notes/retarget-design-sqp.md §10 item 1).
 Vec composed_partials(const detail::KktFactor &kkt, const Vec &b) {
     Vec y(b.size());
     Vec z(b.size());
@@ -100,7 +100,7 @@ TEST(KktPartialSolve, ComposedPartialsMatchFullSolve) {
 // this matrix is the natively-measured zero class rather than a
 // perturbed-pivot count; see
 // docs/notes/2026-07-29-accelerate-audit-results.md and
-// docs/retarget-design-sqp.md §4.1.
+// docs/notes/retarget-design-sqp.md §4.1.
 TEST(KktPartialSolve, GateClosesOnPerturbedPivots) {
     Eigen::MatrixXd D(3, 3);
     D << 1, 0, 1, 0, 0, 0, 1, 0, 0;
