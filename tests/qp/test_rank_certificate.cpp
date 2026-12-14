@@ -17,6 +17,17 @@
 // Case count per family: HVEN_RANKCERT_N (default kDefaultCases); seeds are fixed (the family
 // index and the case index). HVEN_RANKCERT_SEED offsets every seed (for a soak). A failing case
 // is printed in hexadecimal floats.
+//
+// Reproducibility: the case generators (Householder, R^-1, least squares, the family builders)
+// shape the inputs, so they must produce the same doubles from the same seed in every build and on
+// every platform. This TU is compiled strict-FP (tests/qp/CMakeLists.txt: -fno-fast-math
+// -ffp-contract=off, /fp:strict on MSVC; the pragmas below hold it under clang whatever the flags),
+// every generator operation is a correctly rounded IEEE operation (+ - * / sqrt, exact ldexp and
+// nextafter), integers come from the raw std::mt19937_64 output (fully specified by the standard)
+// through this file's own exact mapping -- no std::uniform_int_distribution or std::shuffle,
+// whose algorithms are implementation-defined -- and no libm transcendental (sin, cos, pow) is
+// called: constants are literals. RankCertDeterminism.GeneratorHashPins pins a hash of every
+// family's generated inputs.
 
 #include <algorithm>
 #include <array>
@@ -28,6 +39,7 @@
 #include <cstdlib>
 #include <functional>
 #include <limits>
+#include <optional>
 #include <random>
 #include <string>
 #include <vector>
@@ -45,6 +57,12 @@
 #elif defined(__aarch64__) && (defined(__GNUC__) || defined(__clang__))
 // WRITTEN BY INSPECTION (not compiled on the x86-64 box): the macOS lane must run this file.
 #define RANKCERT_TEST_AARCH64 1
+#endif
+
+#if defined(__clang__)
+#pragma float_control(precise, on)
+#pragma clang fp contract(off)
+#pragma clang fp reassociate(off)
 #endif
 
 namespace hc = hven::detail::cert;
@@ -123,7 +141,12 @@ struct Gen {
     std::mt19937_64 rng;
     explicit Gen(std::uint64_t s) : rng(s) {}
     std::uint64_t bits() { return rng(); }
-    int irange(int lo, int hi) { return std::uniform_int_distribution<int>(lo, hi)(rng); }
+    /// Integer in [lo, hi] from the raw engine output (an exact, portable mapping; the modulo bias
+    /// is below 2^-40 for every range used here and only shapes the inputs).
+    int irange(int lo, int hi) {
+        const auto span = static_cast<std::uint64_t>(static_cast<std::int64_t>(hi) - lo + 1);
+        return static_cast<int>(lo + static_cast<std::int64_t>(rng() % span));
+    }
     /// Uniform in (-1, 1) with a full 53-bit significand (an exact power-of-two scaling).
     double unit() {
         const auto m = static_cast<std::int64_t>(rng() >> 11) - (std::int64_t{1} << 52);
@@ -131,6 +154,14 @@ struct Gen {
     }
     double scaled(double x, int e) { return std::ldexp(x, e); }
 };
+
+/// 10^-k for 0 <= k <= 21, as decimal literals (correctly rounded by the compiler; no libm pow).
+double pow10_neg(int k) {
+    static constexpr std::array<double, 22> kTable = {
+        1e0,   1e-1,  1e-2,  1e-3,  1e-4,  1e-5,  1e-6,  1e-7,  1e-8,  1e-9,  1e-10,
+        1e-11, 1e-12, 1e-13, 1e-14, 1e-15, 1e-16, 1e-17, 1e-18, 1e-19, 1e-20, 1e-21};
+    return kTable[static_cast<std::size_t>(k)];
+}
 
 // ---- dense helpers for the inputs (rounding here only shapes the inputs, never a verdict) -----
 
@@ -300,6 +331,9 @@ struct Case {
     std::vector<double> cand, chat, p;
     Mat xhat;
     double tau = kTauR;
+    /// A certificate for A obtained through G-FP while the case was built (family 17); when set,
+    /// the readings use it in place of S-FP on (A, X_hat), and (R-a) checks it like any other.
+    std::optional<hc::SigmaCertificate> sig_given;
 };
 
 /// Every module output of a case, as bit patterns (for the environment runs).
@@ -364,7 +398,7 @@ Readings run_module(const Case &c) {
         return r;
     }
     const hc::ColumnNorms na{r.nu, r.kappa, r.alpha};
-    r.sig = hc::certify_sigma_min(view(c.a), na, view(c.xhat));
+    r.sig = c.sig_given ? *c.sig_given : hc::certify_sigma_min(view(c.a), na, view(c.xhat));
     if (!r.sig.defined) {
         return r;
     }
@@ -424,8 +458,13 @@ std::string hexvec(const std::vector<double> &v) {
 std::string describe(const Case &c) {
     char head[96];
     std::snprintf(head, sizeof head, "n=%zu m=%zu tau=%a", c.a.n, c.a.m, c.tau);
-    return std::string(head) + "\n  A=" + hexvec(c.a.v) + "\n  a=" + hexvec(c.cand) +
-           "\n  X=" + hexvec(c.xhat.v) + "\n  c=" + hexvec(c.chat) + "\n  p=" + hexvec(c.p);
+    std::string out = std::string(head) + "\n  A=" + hexvec(c.a.v) + "\n  a=" + hexvec(c.cand) +
+                      "\n  X=" + hexvec(c.xhat.v) + "\n  c=" + hexvec(c.chat) +
+                      "\n  p=" + hexvec(c.p);
+    if (c.sig_given) {
+        out += "\n  sigma_lo given (G-FP)=" + hexvec({c.sig_given->sigma_lo});
+    }
+    return out;
 }
 
 /// d <= d* with d*^2 = pr's ratio:  d <= 0, or d^2 <= d*^2.
@@ -706,10 +745,11 @@ void complete(Case &c, Gen &g, int xvariant = 0, int cvariant = 0, int pvariant 
     }
 }
 
-std::uint64_t case_seed(int family, int i) {
+std::uint64_t case_seed_at(int family, int i, std::uint64_t offset) {
     return (static_cast<std::uint64_t>(family) << 40) ^ static_cast<std::uint64_t>(i) ^
-           (seed_offset() * 0x9E3779B97F4A7C15ULL);
+           (offset * 0x9E3779B97F4A7C15ULL);
 }
+std::uint64_t case_seed(int family, int i) { return case_seed_at(family, i, seed_offset()); }
 
 using Builder = std::function<Case(Gen &, int)>;
 
@@ -775,8 +815,8 @@ Case build_graded(Gen &g, int i) {
         }
     } else {
         // Kahan: R = diag(s^(i)) (I - c * strict upper ones), columns of the n x n matrix.
-        const double th = 1.2;
-        const double s = std::sin(th), co = std::cos(th);
+        // sin(1.2), cos(1.2) as literals (no libm call: its last bit is platform-dependent).
+        const double s = 0x1.dd343a21a55c4p-1, co = 0x1.730de943b79d4p-2;
         for (std::size_t k = 0; k < m; ++k) {
             double si = 1.0;
             for (std::size_t r = 0; r < n; ++r) {
@@ -855,7 +895,7 @@ Case build_near_dep(Gen &g, int i) {
         const int k = sel / 2 + 1;
         t = kTauR * ((sel % 2 == 0) ? (1.0 + std::ldexp(1.0, -k)) : (1.0 - std::ldexp(1.0, -k)));
     } else {
-        t = std::pow(10.0, -8.0 - static_cast<double>(sel - 52)); // 1e-8 ... 1e-21
+        t = pow10_neg(8 + (sel - 52)); // 1e-8 ... 1e-21
     }
     if (exact_kind) {
         for (std::size_t k = 0; k < m; ++k) {
@@ -1075,7 +1115,7 @@ Case build_long(Gen &g, int i, std::size_t nmin, std::size_t nmax, std::size_t m
     for (double &x : z) {
         x = g.unit();
     }
-    const double t = kind == 0 ? 1.0 : std::pow(10.0, -static_cast<double>(g.irange(9, 17)));
+    const double t = kind == 0 ? 1.0 : pow10_neg(g.irange(9, 17));
     for (std::size_t r = 0; r < n; ++r) {
         double s = 0.0;
         for (std::size_t k = 0; k < m; ++k) {
@@ -1115,7 +1155,9 @@ Case build_hadamard(Gen &g, int i) {
     for (std::size_t j = 0; j < n; ++j) {
         cols[j] = j;
     }
-    std::shuffle(cols.begin(), cols.end(), g.rng);
+    for (std::size_t j = n - 1; j > 0; --j) { // Fisher-Yates on this file's own mapping
+        std::swap(cols[j], cols[static_cast<std::size_t>(g.irange(0, static_cast<int>(j)))]);
+    }
     for (std::size_t q = 0; q < m; ++q) {
         for (std::size_t r = 0; r < n; ++r) {
             const bool neg = (std::popcount(r & cols[q]) % 2) != 0;
@@ -1167,6 +1209,196 @@ Case build_large(Gen &g, int i) {
     }
     complete(c, g);
     return c;
+}
+
+// Family 17: extreme UNSCALED ranges. (a) i % 4 in {0, 1}: A entries 2^[-997, -665] (~1e-300 ..
+// 1e-200), candidates as tiny or O(1), X_hat = fl(R^-1) (huge) or a huge random matrix: S-FP's
+// liveness edge (xi_F overflows once ||X_hat|| >= 2^512; alpha_F is floored at ~sqrt(m eta) by the
+// underflowing squares), so S-FP refuses and nothing unsound may come out. (b) i % 4 in {2, 3}:
+// sigma_lo near and below 2^-538, which only G-FP reaches: A0 = 2^-k u (k in [20, 70]) with its
+// S-FP certificate, a candidate t w with t bisected to the first double whose R-FP d_lo is
+// positive, and the grown certificate (sigma_new ~ ulp(t) ~ 2^(k - 589), so 2^-569 .. 2^-519); the
+// case is the grown set [A0, t w] at that sigma_lo with a random, a tiny, or an in-span candidate
+// (the last with the exact c_hat, putting G_hi at its floor sqrt(m eta): a G_hi below that is
+// impossible by construction, so "G_hi near eta" is not reachable).
+Case build_extreme(Gen &g, int i) {
+    const int kind = i % 4;
+    if (kind < 2) {
+        Case c;
+        const auto n = static_cast<std::size_t>(g.irange(1, 12));
+        c.a = make_mat(n, pick_m(g, n));
+        for (double &x : c.a.v) {
+            x = g.scaled(g.unit(), g.irange(-997, -665));
+        }
+        c.cand.resize(n);
+        for (double &x : c.cand) {
+            x = (i % 8 < 4) ? g.scaled(g.unit(), g.irange(-997, -665)) : g.unit();
+        }
+        complete(c, g, kind == 1 ? 5 : 0, 0);
+        return c;
+    }
+    const auto n = static_cast<std::size_t>(g.irange(3, 12));
+    const int k = g.irange(20, 70);
+    Case c0;
+    c0.a = make_mat(n, 1);
+    for (double &x : c0.a.v) {
+        x = g.scaled(g.unit(), -k);
+    }
+    c0.cand.assign(n, 0.0);
+    complete(c0, g);
+    std::vector<double> nu(1);
+    double kap = 0, alf = 0;
+    if (!hc::column_norms(view(c0.a), nu, kap, alf)) {
+        return c0;
+    }
+    const hc::ColumnNorms na{nu, kap, alf};
+    const auto s0 = hc::certify_sigma_min(view(c0.a), na, view(c0.xhat));
+    std::vector<double> w(n);
+    for (double &x : w) {
+        x = g.unit();
+    }
+    const std::vector<double> zero = {0.0};
+    auto cand_at = [&](double t) {
+        std::vector<double> v(n);
+        for (std::size_t r = 0; r < n; ++r) {
+            v[r] = t * w[r];
+        }
+        return v;
+    };
+    auto d_lo_at = [&](double t) {
+        return hc::certify_rank(view(c0.a), na, cand_at(t), zero, s0.sigma_lo, kTauR).d_lo;
+    };
+    const double t_lo = pow2(k - 600), t_hi = pow2(k - 470);
+    if (!s0.defined || d_lo_at(t_lo) > 0.0 || !(d_lo_at(t_hi) > 0.0)) {
+        return c0;
+    }
+    std::uint64_t lo = std::bit_cast<std::uint64_t>(t_lo), hi = std::bit_cast<std::uint64_t>(t_hi);
+    while (hi - lo > 1) {
+        const std::uint64_t mid = lo + (hi - lo) / 2;
+        (d_lo_at(std::bit_cast<double>(mid)) > 0.0 ? hi : lo) = mid;
+    }
+    const std::vector<double> col = cand_at(std::bit_cast<double>(hi));
+    const auto r0 = hc::certify_rank(view(c0.a), na, col, zero, s0.sigma_lo, kTauR);
+    const auto grown = hc::grow_sigma(s0, r0.d_lo, r0.c_hi);
+    if (!grown.defined) {
+        return c0;
+    }
+    Case c;
+    c.a = make_mat(n, 2);
+    for (std::size_t r = 0; r < n; ++r) {
+        c.a(r, 0) = c0.a(r, 0);
+        c.a(r, 1) = col[r];
+    }
+    const int variant = (i / 4) % 3;
+    c.cand.resize(n);
+    for (std::size_t r = 0; r < n; ++r) {
+        c.cand[r] = variant == 0   ? g.unit()
+                    : variant == 1 ? c.a(r, 0)
+                                   : g.scaled(g.unit(), g.irange(-600, -500));
+    }
+    complete(c, g);
+    if (variant == 1) {
+        c.chat = {1.0, 0.0};
+    }
+    c.sig_given = grown;
+    return c;
+}
+
+// Family 18: 64 UNDERFLOWING products or squares whose exact sum is a visible multiple of eta
+// (succ(0) = eta alone covers about 8 such terms; 64 make a dropped N eta term visible):
+// (0) m = 0, a_i p_i = 3 * 2^-1076 = 0.75 eta, each rounding to eta: pi_hat = 64 eta vs pi = 48
+// eta, with ||p|| large so nu_p is tight and a, p parallel so d* = ||a|| = |pi| / ||p|| (Lemma B
+// tight); (1) one column of 64 entries 2^-538 (squares eta/4 round to 0: computed 0, exact 16 eta);
+// (2) A entries 3 * 2^-30, candidate entries 2^-1046, c_hat = 0: g_hat = A^T r_hat sums 64 products
+// of 0.75 eta; (3) the residual itself is 64 entries 2^-538 (rho's squares underflow).
+Case build_underflow_sums(Gen &g, int i) {
+    constexpr std::size_t kN = 64;
+    const int kind = i % 4;
+    Case c;
+    std::vector<double> sgn(kN);
+    for (double &x : sgn) {
+        x = g.irange(0, 1) == 1 ? 1.0 : -1.0;
+    }
+    if (kind == 0) {
+        const int s = g.irange(-20, 2);
+        c.a = make_mat(kN, 0);
+        c.cand.resize(kN);
+        c.p.resize(kN);
+        for (std::size_t r = 0; r < kN; ++r) {
+            c.cand[r] = sgn[r] * 3.0 * pow2(-576 - s);
+            c.p[r] = sgn[r] * pow2(-500 + s);
+        }
+        c.xhat = identity(0);
+        return c;
+    }
+    if (kind == 1) {
+        c.a = make_mat(kN, 1);
+        for (std::size_t r = 0; r < kN; ++r) {
+            c.a(r, 0) = sgn[r] * pow2(-538);
+        }
+        c.cand.resize(kN);
+        const bool in_span = g.irange(0, 1) == 1;
+        for (std::size_t r = 0; r < kN; ++r) {
+            c.cand[r] = in_span ? c.a(r, 0) : g.unit();
+        }
+        complete(c, g);
+        return c;
+    }
+    if (kind == 2) {
+        const auto m = static_cast<std::size_t>(g.irange(1, 4));
+        c.a = make_mat(kN, m);
+        c.cand.resize(kN);
+        for (std::size_t r = 0; r < kN; ++r) {
+            c.cand[r] = sgn[r] * pow2(-1046);
+            c.a(r, 0) = sgn[r] * 3.0 * pow2(-30);
+            for (std::size_t k = 1; k < m; ++k) {
+                c.a(r, k) = (g.irange(0, 1) == 1 ? 3.0 : -3.0) * pow2(-30 - g.irange(0, 2));
+            }
+        }
+        complete(c, g, 0, 1);
+        return c;
+    }
+    c.a = make_mat(kN, 1);
+    for (double &x : c.a.v) {
+        x = g.unit();
+    }
+    c.cand.resize(kN);
+    for (std::size_t r = 0; r < kN; ++r) {
+        c.cand[r] = sgn[r] * pow2(-538);
+    }
+    complete(c, g, 0, 1);
+    return c;
+}
+
+/// FNV-1a over every input of a case (dimensions, bit patterns): the generator's output identity.
+std::uint64_t hash_case(std::uint64_t h, const Case &c) {
+    auto mix = [&](std::uint64_t v) {
+        for (int b = 0; b < 8; ++b) {
+            h ^= (v >> (8 * b)) & 0xFFu;
+            h *= 0x100000001B3ULL;
+        }
+    };
+    auto mixv = [&](const std::vector<double> &v) {
+        mix(v.size());
+        for (double x : v) {
+            mix(std::bit_cast<std::uint64_t>(x));
+        }
+    };
+    mix(c.a.n);
+    mix(c.a.m);
+    mixv(c.a.v);
+    mixv(c.cand);
+    mix(c.xhat.n);
+    mix(c.xhat.m);
+    mixv(c.xhat.v);
+    mixv(c.chat);
+    mixv(c.p);
+    mix(std::bit_cast<std::uint64_t>(c.tau));
+    mix(c.sig_given ? 1 : 0);
+    if (c.sig_given) {
+        mix(std::bit_cast<std::uint64_t>(c.sig_given->sigma_lo));
+    }
+    return h;
 }
 
 } // namespace
@@ -1443,6 +1675,135 @@ TEST(RankCertProperty, F16Orthonormal) { run_family("F16 orthonormal", 16, build
 TEST(RankCertProperty, F15LongFewColumns) {
     run_family("F15 long-few-columns", 15, build_long_few, std::max(10, cases_per_family() / 3));
 }
+TEST(RankCertProperty, F17ExtremeUnscaled) {
+    run_family("F17 extreme-unscaled", 17, build_extreme);
+    // Yield of the G-FP route: how many cases carry a sigma_lo whose square underflows.
+    long given = 0, below = 0;
+    for (int i = 0; i < cases_per_family(); ++i) {
+        Gen g(case_seed(17, i));
+        const Case c = build_extreme(g, i);
+        if (c.sig_given) {
+            ++given;
+            below += c.sig_given->sigma_lo < pow2(-538) ? 1 : 0;
+        }
+    }
+    std::printf("[MR-YIELD] F17 G-FP sigma_lo given %ld, below 2^-538 %ld\n", given, below);
+    EXPECT_GT(below, 0);
+}
+TEST(RankCertProperty, F18UnderflowSums) {
+    run_family("F18 underflow-sums", 18, build_underflow_sums);
+}
+
+// S-FP's two overflow paths. (1) The ||X||_1 ||X||_inf arm of xi_hi overflows to +inf while xi_F
+// stays finite: an "arrow" X_hat (row 0 and column 0 at 2^509, m = 8) has ||X||_F^2 = 15 * 2^1018
+// but ||X||_1 ||X||_inf >= 2^1024; xi_hi must be the finite xi_F, and anything defined must hold.
+// (2) The final quotient cannot exceed DBL_MAX (xi_hi >= sqrt_up(eta) ~ 2^-537, so sigma_lo <=
+// 2^537); were it to, pred(+inf) = DBL_MAX is still below the exact quotient. X_hat = 0 and
+// X_hat = eta I sit at that floor.
+TEST(RankCertProperty, SigmaOverflowPathsStaySound) {
+    constexpr std::size_t kM = 8;
+    Mat a = make_mat(kM, kM);
+    for (std::size_t k = 0; k < kM; ++k) {
+        a(k, k) = pow2(-509);
+    }
+    std::vector<double> nu(kM);
+    double kap = 0, alf = 0;
+    ASSERT_TRUE(hc::column_norms(view(a), nu, kap, alf));
+    const hc::ColumnNorms na{nu, kap, alf};
+    Mat arrow = make_mat(kM, kM);
+    for (std::size_t k = 0; k < kM; ++k) {
+        arrow(0, k) = pow2(509);
+        arrow(k, 0) = pow2(509);
+    }
+    const auto s1 = hc::certify_sigma_min(view(a), na, view(arrow));
+    std::printf("[MR-OVF] arrow: defined %d xi_hi %a eta_hi %a\n", static_cast<int>(s1.defined),
+                s1.xi_hi, s1.eta_hi);
+    EXPECT_TRUE(std::isfinite(s1.xi_hi)); // the overflowing arm lost the min
+    EXPECT_TRUE(!s1.defined || orc::gram_minus_sigma2_psd(a.v, kM, kM, s1.sigma_lo));
+    for (double scale : {0.0, pow2(-1074)}) {
+        Mat xs = make_mat(kM, kM);
+        for (std::size_t k = 0; k < kM; ++k) {
+            xs(k, k) = scale;
+        }
+        const auto s2 = hc::certify_sigma_min(view(a), na, view(xs));
+        EXPECT_TRUE(std::isfinite(s2.xi_hi) && s2.xi_hi >= pow2(-538)) << s2.xi_hi;
+        EXPECT_TRUE(!s2.defined || orc::gram_minus_sigma2_psd(a.v, kM, kM, s2.sigma_lo));
+    }
+}
+
+// Cases that killed a mutant under the earlier generator mapping and that the current generators
+// no longer draw, kept verbatim (hexadecimal) so the kill is not lost: B-chi-RN (c_hi_B by
+// round-to-nearest under-estimates ||c*|| for a one-column A in mixed scales, F05).
+TEST(RankCertProperty, PinnedMutantKillers) {
+    struct Pinned {
+        double a, cand, x, chat, p;
+    };
+    const std::array<Pinned, 4> cases = {{
+        {0x1.7f74fa0fd2e76p-502, 0x1.a077b4e1c919p-980, -0x1.55d115a303715p+501,
+         -0x1.a10eb2a6d4a4ep-477, 0x1.a077b4e1c918fp-978},
+        {-0x1.b1e4f3bc334p-134, 0x1.d678745191a06p-933, 0x1.2e152f9b2503p+133,
+         -0x1.15b8061d56effp-799, 0x1.066bfac6a640ep-1},
+        {0x1.a6bceee990c18p-224, -0x1.f288f1c710b8p-581, -0x1.360e0ec06eec9p+223,
+         -0x1.2de69a7f4189cp-357, -0x1.8bff2a9b5ffd8p-2},
+        {0x1.20a93723cbee2p-125, -0x1.e5efaa4ea6b08p-955, -0x1.c611a79811509p+124,
+         0x1.43373426abc9ep-828, -0x1.e5efaa4ea6b08p-953},
+    }};
+    Tally t;
+    for (const Pinned &q : cases) {
+        Case c;
+        c.a = make_mat(1, 1);
+        c.a.v = {q.a};
+        c.cand = {q.cand};
+        c.xhat = make_mat(1, 1);
+        c.xhat.v = {q.x};
+        c.chat = {q.chat};
+        c.p = {q.p};
+        check_case(c, t, /*env_runs=*/true);
+    }
+    report("pinned mutant killers", t);
+}
+
+// Cross-build determinism of the case generators: a hash of the first kPinCases inputs of every
+// family (seed offset 0, whatever HVEN_RANKCERT_SEED says) is pinned. Equal in Release and Debug
+// on x86-64 Linux; arm64 macOS must reproduce the same values (strict-FP TU, correctly rounded
+// operations only, the engine's raw output).
+TEST(RankCertDeterminism, GeneratorHashPins) {
+    constexpr int kPinCases = 16;
+    struct Pin {
+        const char *name;
+        int family;
+        Builder build;
+        std::uint64_t expected;
+    };
+    const std::vector<Pin> pins = {
+        {"F01", 1, build_random, 0xefd08215ebfa5fccULL},
+        {"F02", 2, build_graded, 0xfb42672cea3a0068ULL},
+        {"F03", 3, build_exact_dep, 0x874065102432f277ULL},
+        {"F04", 4, build_near_dep, 0xc60d9254cc0e2d91ULL},
+        {"F05", 5, build_mixed, 0x99800478c9eef9baULL},
+        {"F06", 6, build_subnormal, 0x44e37a66d1d37a61ULL},
+        {"F07", 7, build_zeros, 0x7142b63aa04478d7ULL},
+        {"F08", 8, build_repeated, 0x448349ff3c49b5a7ULL},
+        {"F09", 9, build_adv_x, 0xf0525467501d373fULL},
+        {"F10", 10, build_adv_c, 0x2d7242f16d9ae4faULL},
+        {"F12", 12, build_large, 0x40a7ceef3e424cdaULL},
+        {"F13", 13, build_one_column, 0x1b24582cb4bead0aULL},
+        {"F14", 14, build_long_one, 0x026f2575b9692c85ULL},
+        {"F15", 15, build_long_few, 0x13fa6cca6c5af1b3ULL},
+        {"F16", 16, build_hadamard, 0x31f952f67f6ddf80ULL},
+        {"F17", 17, build_extreme, 0xaa9e24e06dc67067ULL},
+        {"F18", 18, build_underflow_sums, 0x52600ca20859844bULL},
+    };
+    for (const Pin &pin : pins) {
+        std::uint64_t h = 0xCBF29CE484222325ULL;
+        for (int i = 0; i < kPinCases; ++i) {
+            Gen g(case_seed_at(pin.family, i, 0));
+            h = hash_case(h, pin.build(g, i));
+        }
+        std::printf("[MR-HASH] %s 0x%016llx\n", pin.name, static_cast<unsigned long long>(h));
+        EXPECT_EQ(h, pin.expected) << pin.name << ": generated inputs differ from the pinned ones";
+    }
+}
 
 // Exact dependence is never certified independent, and a duplicated column never yields a defined
 // sigma_lo (both are already asserted by the family; this pins one explicit instance).
@@ -1509,12 +1870,127 @@ TEST(RankCertProperty, InvalidInputsGiveBand) {
     EXPECT_FALSE(hc::certify_pivot_distance(view(a), na, cand, bad, 0.5).valid);
     EXPECT_FALSE(hc::grow_sigma({true, 0.5, 0.0, 1.0}, 0.0, 1.0).defined);
     EXPECT_FALSE(hc::grow_sigma({true, 0.5, 0.0, 1.0}, 1.0, nan).defined);
+    // A negative or non-finite c_hi never grows a certificate (load-bearing before the c_hi fix,
+    // defence in depth after it).
+    for (double c : {-1.0, -0x1.8p+982, -0x1p-1074, -inf, inf}) {
+        EXPECT_FALSE(hc::grow_sigma({true, 0.5, 0.0, 1.0}, 1.0, c).defined) << c;
+    }
     EXPECT_FALSE(hc::grow_sigma({false, nan, nan, nan}, 1.0, 1.0).defined);
     EXPECT_THROW((void)hc::certify_rank(view(a), na, std::vector<double>{1.0}, c0, 0.5, kTauR),
                  std::invalid_argument);
     Mat x = make_mat(1, 1);
     x.v = {inf};
     EXPECT_FALSE(hc::certify_sigma_min(view(a), na, view(x)).defined);
+}
+
+// sigma_lo below 2^-537.5: sigma_lo^2 underflows, so the down-rounded square is pred(0) = -eta and
+// the c_hi term "G_hi / (sigma_lo *dn sigma_lo)" of the design's literal form (shipped at
+// a4a67e874) is NEGATIVE: a valid reading with c_hi < 0 <= ||c*||. Two routes reach such a
+// sigma_lo, and both are pinned below. (1) S-FP with eta_hi close to 1 (the independent review's
+// case): A = [alpha, 0]^T, alpha = 0x1.187134be64577p-537, X_hat = 1.99 * 2^511, sigma_lo =
+// 0x1.6bdba3620ad4ap-539; candidate (0, 1), c_hat = 0, c* = 0 (the old code: c_hi = -7.79e161).
+// (2) G-FP: A = [2^-40 e1] (S-FP, X_hat = 2^40), the candidate t e2 with t the smallest double
+// whose R-FP d_lo is positive (bisection on the bit pattern), so sigma_new ~ ulp(t) ~ 2^-549; then
+// R-FP on the grown A' = [2^-40 e1, t e2] for (2^-40, t, 1), c* = (1, 1) (the old code: c_hi =
+// -6.13e295).
+TEST(RankCertProperty, SigmaSquaredUnderflowFromSfpNeverGivesAWrongCoefficientBound) {
+    Mat a = make_mat(2, 1);
+    a.v = {0x1.187134be64577p-537, 0.0};
+    Mat x = make_mat(1, 1);
+    x.v = {std::ldexp(1.99, 511)};
+    std::vector<double> nu(1);
+    double kap = 0, alf = 0;
+    ASSERT_TRUE(hc::column_norms(view(a), nu, kap, alf));
+    const hc::ColumnNorms na{nu, kap, alf};
+    const auto s = hc::certify_sigma_min(view(a), na, view(x));
+    ASSERT_TRUE(s.defined);
+    std::printf("[MR-REPRO] S-FP route: sigma_lo %a eta_hi %a\n", s.sigma_lo, s.eta_hi);
+    ASSERT_LT(s.sigma_lo, pow2(-538));
+    ASSERT_TRUE(orc::gram_minus_sigma2_psd(a.v, 2, 1, s.sigma_lo));
+    const std::vector<double> cand = {0.0, 1.0};
+    const std::vector<double> chat = {0.0};
+    const orc::Projection pr = orc::project(a.v, 2, 1, cand);
+    ASSERT_TRUE(pr.full_rank);
+    const auto r = hc::certify_rank(view(a), na, cand, chat, s.sigma_lo, kTauR);
+    std::printf("[MR-REPRO] S-FP route: valid %d c_hi %a\n", static_cast<int>(r.valid), r.c_hi);
+    if (r.valid) {
+        EXPECT_TRUE(ge_cstar(r.c_hi, pr)) << "c_hi " << r.c_hi;
+        EXPECT_TRUE(le_dstar(r.d_lo, pr));
+        EXPECT_TRUE(ge_dstar(r.d_hi, pr));
+    }
+}
+
+namespace {
+struct GrownTiny {
+    Mat a;
+    hc::SigmaCertificate s{};
+    std::vector<double> nu;
+    double kap = 0, alf = 0;
+};
+GrownTiny grow_to_tiny_sigma() {
+    GrownTiny out;
+    Mat a = make_mat(3, 1);
+    a.v = {pow2(-40), 0.0, 0.0};
+    Mat x = make_mat(1, 1);
+    x.v = {pow2(40)};
+    std::vector<double> nu(1);
+    double kap = 0, alf = 0;
+    EXPECT_TRUE(hc::column_norms(view(a), nu, kap, alf));
+    const hc::ColumnNorms na{nu, kap, alf};
+    const auto s = hc::certify_sigma_min(view(a), na, view(x));
+    EXPECT_TRUE(s.defined);
+    const std::vector<double> c0 = {0.0};
+    auto reading = [&](double t) {
+        const std::vector<double> cand = {0.0, t, 0.0};
+        return hc::certify_rank(view(a), na, cand, c0, s.sigma_lo, kTauR);
+    };
+    // d_lo(t) ~ t (1 - O(u)) - G_hi / sigma_lo with G_hi >= sqrt(eta): negative at 2^-500,
+    // positive at 2^-490. Bisect the bit patterns to the first positive d_lo.
+    std::uint64_t lo = std::bit_cast<std::uint64_t>(pow2(-500));
+    std::uint64_t hi = std::bit_cast<std::uint64_t>(pow2(-490));
+    EXPECT_FALSE(reading(pow2(-500)).d_lo > 0.0);
+    EXPECT_TRUE(reading(pow2(-490)).d_lo > 0.0);
+    while (hi - lo > 1) {
+        const std::uint64_t mid = lo + (hi - lo) / 2;
+        (reading(std::bit_cast<double>(mid)).d_lo > 0.0 ? hi : lo) = mid;
+    }
+    const double t = std::bit_cast<double>(hi);
+    const auto r = reading(t);
+    EXPECT_TRUE(r.valid);
+    const auto g = hc::grow_sigma(s, r.d_lo, r.c_hi);
+    EXPECT_TRUE(g.defined);
+    out.a = make_mat(3, 2);
+    out.a.v = {pow2(-40), 0.0, 0.0, 0.0, t, 0.0};
+    out.s = g;
+    out.nu.assign(2, 0.0);
+    EXPECT_TRUE(hc::column_norms(view(out.a), out.nu, out.kap, out.alf));
+    std::printf("[MR-REPRO] t %a d_lo %a c_hi %a -> grown sigma_lo %a\n", t, r.d_lo, r.c_hi,
+                g.sigma_lo);
+    return out;
+}
+} // namespace
+
+TEST(RankCertProperty, SigmaSquaredUnderflowNeverGivesAWrongCoefficientBound) {
+    const GrownTiny gt = grow_to_tiny_sigma();
+    ASSERT_TRUE(gt.s.defined);
+    ASSERT_LT(gt.s.sigma_lo, pow2(-538)); // its square is below eta / 2: it rounds to 0
+    ASSERT_TRUE(orc::gram_minus_sigma2_psd(gt.a.v, 3, 2, gt.s.sigma_lo));
+    const hc::ColumnNorms na{gt.nu, gt.kap, gt.alf};
+    const std::vector<double> cand = {gt.a.v[0], gt.a.v[4], 1.0};
+    const orc::Projection pr = orc::project(gt.a.v, 3, 2, cand);
+    ASSERT_TRUE(pr.full_rank);
+    for (const std::vector<double> &chat :
+         {std::vector<double>{1.0, 1.0}, std::vector<double>{0.0, 0.0},
+          std::vector<double>{1.0 + 0x1p-40, -3.0}}) {
+        const auto r = hc::certify_rank(view(gt.a), na, cand, chat, gt.s.sigma_lo, kTauR);
+        std::printf("[MR-REPRO] c_hat (%a, %a): valid %d c_hi %a g_hi %a d_lo %a d_hi %a\n",
+                    chat[0], chat[1], static_cast<int>(r.valid), r.c_hi, r.g_hi, r.d_lo, r.d_hi);
+        if (r.valid) {
+            EXPECT_TRUE(ge_cstar(r.c_hi, pr)) << "c_hi " << r.c_hi << " < ||c*|| = sqrt(2)";
+            EXPECT_TRUE(le_dstar(r.d_lo, pr));
+            EXPECT_TRUE(ge_dstar(r.d_hi, pr));
+        }
+    }
 }
 
 // ================================================================================================

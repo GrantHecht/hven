@@ -7,7 +7,7 @@
 # test_route_reference is the reference-build sentinel for the route pins asserted by the walk
 # tests and the seam tests (tests/support/route_reference.h); it sits in the ordinary executable
 # because it needs no HVEN_TESTING build.
-# Flags: the project's level.
+# Flags: the project's level, except test_rank_certificate.cpp (strict-FP, below).
 ################################################################################
 
 set(_hven_qp_sources)
@@ -66,6 +66,17 @@ hven_add_test_executable(hven_qp_tests
         HVEN_A4_GATE_CSV="${CMAKE_CURRENT_SOURCE_DIR}/fixtures/a4-gate/a4-gate-shipped-defaults.csv"
         HVEN_A4_GATE_MU1E2_CSV="${CMAKE_CURRENT_SOURCE_DIR}/fixtures/a4-gate/a4-gate-mu1e-2.csv"
         HVEN_SRC_ROOT="${HVEN_REPO_ROOT}/src")
+
+# test_rank_certificate.cpp generates its cases with floating-point code (Householder, R^-1, least
+# squares) whose results must be bit-identical in every build type and on every platform -- its
+# RankCertDeterminism hash pins assert it -- so it is compiled strict-FP, like the module it tests
+# (src/CMakeLists.txt, _hven_strict_fp_sources). Appended after the target's flags, so it wins.
+if(MSVC OR (WIN32 AND CMAKE_CXX_COMPILER_FRONTEND_VARIANT STREQUAL "MSVC"))
+    set_source_files_properties(test_rank_certificate.cpp PROPERTIES COMPILE_OPTIONS "/fp:strict")
+else()
+    set_source_files_properties(test_rank_certificate.cpp
+        PROPERTIES COMPILE_OPTIONS "-fno-fast-math;-ffp-contract=off")
+endif()
 
 ################################################################################
 # QP-tier seam tests (docs/testing.md, "Seam tests"): ONE standalone executable that takes the
