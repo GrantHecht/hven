@@ -198,3 +198,12 @@ import GlobalizationProofs
 #print axioms GlobalizationProofs.SqpRestorationGuards.no_stall_of_decreasing
 #print axioms GlobalizationProofs.SqpRestorationGuards.handback_no_worse
 #print axioms GlobalizationProofs.SqpRestorationGuards.episodes_never_increase
+#print axioms GlobalizationProofs.SqpTrustRegion.soc_step_sound
+#print axioms GlobalizationProofs.SqpTrustRegion.soc_trigger_subset
+#print axioms GlobalizationProofs.SqpTrustRegion.hven_grows_klv_grows
+#print axioms GlobalizationProofs.SqpTrustRegion.hven_step_klv_compliant
+#print axioms GlobalizationProofs.SqpTrustRegion.hven_run_klv_compliant
+#print axioms GlobalizationProofs.SqpTrustRegion.shrink_count_bound
+#print axioms GlobalizationProofs.SqpTrustRegion.shrink_run_finite
+#print axioms GlobalizationProofs.SqpTrustRegion.rejection_run_ends
+#print axioms GlobalizationProofs.SqpTrustRegion.judge_verdict_total

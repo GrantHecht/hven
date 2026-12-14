@@ -852,5 +852,21 @@ the entry point verbatim ⟹ the hand-back has `h ≤ h_entry` and the box), and
 `episodes_never_increase` (back-to-back episode chains never raise the incumbent violation
 above the first entry's; SR-3 bounds the chain). Code hypotheses G1–G4 in the module header.
 
+**2026-12-14 — SS-1, ST-1, ST-2 (`SqpTrustRegion`).** Status: proved (statements under review).
+*SS-1* (sqp-rep #19; gate `sqp_solver.cpp:11529-11531`): `soc_step_sound` — SOC acceptance
+soundness inherited from `refStep_preserves` because the SOC trial is judged by the UNCHANGED
+strategy; the oracle quantification covers the reused original `pred_df` (the invariant
+conclusions never read the model value); `soc_trigger_subset` — hven's five-conjunct one-shot
+trigger ⊆ FL02 §3.1's every-rejection trigger. The SLIQUE-practice note stays unverified (paper
+not held). *ST-1* (sqp-rep #16/F11; `trust_region.h:37-55`): `hven_grows_klv_grows` (hven's
+conjuncts strictly stronger), `hven_step_klv_compliant` + `hven_run_klv_compliant` (every hven
+radius trajectory, growth cap included, satisfies the KLV-compliant step relation — the
+dominance/simulation lemma). *ST-2* (floor `sqp_solver.cpp:12449`): `shrink_count_bound`
+(`2ⁿ ≤ Δ₀/Δ_min` while above the floor), `shrink_run_finite` + `rejection_run_ends` (the floor
+forces an exit after finitely many shrinks — no unbounded α-ladder; the structural answer to
+IC-1's capped ladder), `judge_verdict_total` (no third verdict; rejected trials are never
+commits — the commit-site sweep stays hypothesis T3/sqp-rep A.6). Code hypotheses T1–T3 in the
+module header.
+
 Build time (informational): a clean build of the seventeen `GlobalizationProofs` modules took 41 s
 wall time (mathlib from the cache, `nice -n 19`, 3 threads).

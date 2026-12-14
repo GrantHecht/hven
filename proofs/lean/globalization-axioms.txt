@@ -249,3 +249,12 @@
 'GlobalizationProofs.SqpRestorationGuards.episodes_never_increase' depends on axioms: [propext,
  Classical.choice,
  Quot.sound]
+'GlobalizationProofs.SqpTrustRegion.soc_step_sound' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpTrustRegion.soc_trigger_subset' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpTrustRegion.hven_grows_klv_grows' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpTrustRegion.hven_step_klv_compliant' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpTrustRegion.hven_run_klv_compliant' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpTrustRegion.shrink_count_bound' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpTrustRegion.shrink_run_finite' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpTrustRegion.rejection_run_ends' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpTrustRegion.judge_verdict_total' does not depend on any axioms
