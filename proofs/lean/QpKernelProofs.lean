@@ -7,6 +7,8 @@ import QpKernelProofs.FgmCopositive
 import QpKernelProofs.InertiaStationarity
 import QpKernelProofs.VecNorm
 import QpKernelProofs.RankRepair
+import QpKernelProofs.Transitions
+import QpKernelProofs.ModeB
 
 /-!
 # QpKernelProofs: Lean formalization of the QP-kernel design (exact statements)
@@ -35,6 +37,9 @@ classification, what is not modelled, and the only sanctioned summary wording ar
   full guard.
 * `QpKernelProofs.RankRepair` (with `VecNorm`) — T-LU r4: Theorem INV, FROB-TRACK (exact identity),
   WEYL-S, REP-DET, REP-LU and REPAIR-TERM-r4.
+* `QpKernelProofs.Transitions`, `QpKernelProofs.ModeB` — T-R2 r4: Theorems APP, CONG and the
+  mode-A swap (MS78 (22)), Lemmas ADD-K and RM, invariant I5, the exact core of PD-R (Rump 2006),
+  Theorem MB, the TERM-ND counting core, and a counterexample to TERM-ND as stated.
 
 Build: `lake build QpKernelProofs`. Axiom audit: `lake env lean QpKernelAxioms.lean`, recorded in
 `qp-kernel-axioms.txt`; every audited theorem depends only on `propext`, `Classical.choice`, `Quot.sound`.

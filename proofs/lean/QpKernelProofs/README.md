@@ -23,6 +23,7 @@ This is the only sanctioned wording for citing these results:
 | `TerminalOptimality.lean` | T-CC §1–§4, §6 items 2–4, 9 | Critical cone, T0 necessity, T0s equivalence, GMSW (2.2), O1, O2, O3, one-at-a-time release counterexamples, Lemma KKT-DEC and the two driver claims |
 | `FgmCopositive.lean` | T-CC §1, §3.2 O4, §3.4; §6 item 7 | FGM Theorem 3.6, existence of `Y`, T0 sufficiency under FGM A2/A3/A5 |
 | `VecNorm.lean`, `RankRepair.lean` | T-LU r4 §1, §2.1–2.3, §5 | Theorem INV, `σ_min ≥ 1/‖B⁻¹‖_F` and its `√m` looseness, FROB-TRACK exact identity, WEYL-S, REP-DET, REP-LU, REPAIR-TERM-r4 |
+| `Transitions.lean`, `ModeB.lean` | T-R2 r4 §3, §5, §6, §7 | APP, CONG + MS78 (22) swap bound, ADD-K, RM, I5, PD-R core, TERM-ND core and counterexample, Theorem MB |
 | `InertiaStationarity.lean` | T-CC §6 item 8; GMSW §2.4, Lemma 3.2 | First-order half of the deletion guard: descent after a wrong-signed deletion, the Z2 premise, INV-H under the full guard |
 
 Groups 5 and 6 (the T-CC terminal-optimality document, "T-CC" below) are later additions: they are
@@ -137,6 +138,28 @@ only with a positive definite reduced Hessian) needs GMSW's intermediate-iterate
 Not formalized from T-LU: Corollary COL, Lemma SLACK-RED, the floating-point forms (FROB-TRACK-FP,
 INV-FP, r1, PO-L1, PO-L2), and REP-DET's remark that `q` nonbasic slacks with nonsingular `G` always
 exist.
+
+### T-R2 r4 transition side (group 8) — UNREVIEWED, proved (statement under review)
+
+| Lean name | Design / paper | Verdict | Caveat / added hypotheses |
+|---|---|---|---|
+| `theoremAPP`, `theoremAPP_pos_iff` | T-R2 §5.2 Theorem APP | proved, TRUE | `λ′ > 0 ⇔ λκ > ‖c‖²` needs `λ > 0` (as stated: `H ≥ λ > 0`) |
+| `track_cong` | T-R2 §5.2 Theorem CONG | proved | `λ ≥ 0` |
+| `ms22_basic_value`, `ms22_coord`, `ms22_inverse` | MS78 §3.3.2 eq. (22); T-R2 §5.2 | proved | `y_q ≠ 0`; (22) re-derived: `G⁻¹x` = `x` with entry `q` replaced by `−yᵀx`, so `Z̄ = ZG`; `G⁻¹ = I − e_q(y + e_q)ᵀ` |
+| `msGinv_norm_le`, `swap_sigma_min`, `swap_lambda` | T-R2 §5.2 swap bound `λ′ = λ/(1 + ‖y + e_q‖)²` | proved, TRUE as written | `λ ≥ 0`, `y_q ≠ 0` |
+| `add_k_vanish`, `add_k_general` | T-R2 §3 Lemma ADD-K | proved | "`a` independent of the rows defining `F`" as "`a` does not vanish on `F`" |
+| `release_move` | T-R2 §3 Lemma RM | proved | the rows `W ∪ T` are the rows of FGM (3.2) for `p` (`p` vanishes on every row outside `J`) |
+| `temporaries_only_leave_by_thaw` | T-R2 §3 invariant I5 | proved | over the table's effect column (START excluded) |
+| `pd_r_core` | T-R2 §5.1 PD-R from Rump 2006 Thm 2.3, Remark 2, Cor. 2.4 | proved (exact core), TRUE | Rump's Theorem 2.3 and the monotonicity `‖Δ(Ã)‖₂ ≤ c` are hypotheses; no rounding analysis |
+| `term_nd_core` | T-R2 §6 Theorem TERM-ND (counting core of the proof) | proved | needs the window condition "a departure within every `B+1` steps" |
+| `term_nd_swap_counterexample` | T-R2 §6 Theorem TERM-ND | **REFUTED as stated** | unrestricted SWAP: an alternating guarded SWAP run on a 2-variable instance never reaches the claimed terminal point; repair: count SWAPs |
+| `mode_b_step` | T-R2 §7 Theorem MB (i) | proved | — |
+| `mode_b_conjugacy`, `norm_dh_sub_dt_le` | T-R2 §7 Theorem MB (ii) | proved | `η ≥ 0`; `d̃` is the orthogonal projection of `d̂` onto `F` (the doc's `d̂ − A⁺(Ad̂)`) |
+| `mode_b_curvature` | T-R2 §7 Theorem MB (iii) | proved | `H` symmetric |
+| `mode_b_consequence`, `app_scalar` | T-R2 §7 Theorem MB (iv) | proved | `κ_lo ≤ d̂ᵀHd̂ − ηδ(2‖d̂‖+δ)`; gives `fᵀHf ≥ λ′(‖r‖² + β²)` for `f = r + βd̃` |
+
+Not formalized from T-R2: Theorem C′ and SYM, the transition system's `no_growth_without_cert` and
+`invariant_preserved` (I1–I4), PO-1 to PO-6, and a corrected TERM-ND (counting SWAPs).
 
 ## Not modelled
 

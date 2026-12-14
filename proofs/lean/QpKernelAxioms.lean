@@ -118,3 +118,27 @@ import QpKernelProofs
 #print axioms QpKernelProofs.rep_lu
 #print axioms QpKernelProofs.repair_potential
 #print axioms QpKernelProofs.repair_schedule
+-- Group 8: T-R2 r4 transition side
+#print axioms QpKernelProofs.theoremAPP
+#print axioms QpKernelProofs.theoremAPP_pos_iff
+#print axioms QpKernelProofs.track_cong
+#print axioms QpKernelProofs.ms22_basic_value
+#print axioms QpKernelProofs.ms22_inverse
+#print axioms QpKernelProofs.ms22_coord
+#print axioms QpKernelProofs.msGinv_norm_le
+#print axioms QpKernelProofs.swap_sigma_min
+#print axioms QpKernelProofs.swap_lambda
+#print axioms QpKernelProofs.add_k_vanish
+#print axioms QpKernelProofs.add_k_general
+#print axioms QpKernelProofs.release_move
+#print axioms QpKernelProofs.temporaries_only_leave_by_thaw
+#print axioms QpKernelProofs.pd_r_core
+#print axioms QpKernelProofs.term_nd_core
+#print axioms QpKernelProofs.term_nd_swap_counterexample
+#print axioms QpKernelProofs.mode_b_step
+#print axioms QpKernelProofs.rowNull_eq_orth_span
+#print axioms QpKernelProofs.MBData.norm_dh_sub_dt_le
+#print axioms QpKernelProofs.MBData.mode_b_conjugacy
+#print axioms QpKernelProofs.MBData.mode_b_curvature
+#print axioms QpKernelProofs.MBData.app_scalar
+#print axioms QpKernelProofs.MBData.mode_b_consequence
