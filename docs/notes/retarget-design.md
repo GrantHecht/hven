@@ -53,7 +53,7 @@ This note maps the shipped, proven psiopt configuration onto the
 backend-specific Eigen-derived interfaces. The authoritative consumption
 inventory is [`docs/consumed-surface-audit.md`](consumed-surface-audit.md).
 Names and enum values below are copied from
-[`include/hven/linear/symmetric_factor.h`](../include/hven/linear/symmetric_factor.h),
+[`include/hven/linear/symmetric_factor.h`](../../include/hven/linear/symmetric_factor.h),
 especially `Options` at lines 243-545 and the evidence types at lines 89-202.
 
 ## Configuration mapping

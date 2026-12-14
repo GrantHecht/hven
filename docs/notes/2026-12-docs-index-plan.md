@@ -279,9 +279,9 @@ The open markers of this note, as they stand after the merge:
   `DocLinks.Resolve` and `DocLinks.SelfTest` in `tests/CMakeLists.txt`.
 - Section 5: the stability.md link is done; the snopt-like guide's tier sentence now says
   "breaking release" (its "API not locked until the M8 close" warning is still there, a truth-pass
-  item); README's "Status" no longer says "final API round". The moves of the internal records
-  (`docs/dockets/`, `retarget-design*.md`, `consumed-surface-audit.md`, `docs/audit/`,
-  `docs/superpowers/`) under `docs/notes/` are NOT done: still the release lead's call.
+  item); README's "Status" no longer says "final API round". The internal records are moved
+  under `docs/notes/` (`dockets/`, `retarget-design*.md`, `consumed-surface-audit.md`, `audit/`,
+  `superpowers/`), with their Markdown links rewritten in the same commit.
 - Section 6's trace-region paragraph is settled: `docs/stability.md` restates
   `docs/trace-schema-v1.md` section 6.1 as it is in the tree.
 - Section 7's vocabulary sites were edited (the owner's breaking-release wording), except the

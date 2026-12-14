@@ -69,9 +69,7 @@ library.
 | [build.md](build.md) | Build notes beyond configure-and-build: the precompiled header, ccache, the MKL threading layer, LTO installs, and the history of the source lists |
 | [evidence/README.md](evidence/README.md) | Where measurement evidence lives now that it is out of the tree: the manifest's columns, citations, verifying and obtaining archives |
 
-Everything else under `docs/` is an internal engineering record and is not
-part of the user documentation: the dated notes, plans and ledgers in
-`docs/notes/`, the migration docket in `docs/dockets/`, the historical
-retarget designs (`retarget-design.md`, `retarget-design-sqp.md`), the
-consumed-surface audit and its static scan, and agent plans under
-`docs/superpowers/`. They keep the names and facts of their own dates.
+`docs/notes/` holds the internal engineering records, which are not part of the user
+documentation. They are the dated notes, plans and ledgers, the migration docket (`dockets/`), the
+historical retarget designs, the consumed-surface audit and its static scan (`audit/`), and agent
+plans (`superpowers/`). They keep the names and facts of their own dates.

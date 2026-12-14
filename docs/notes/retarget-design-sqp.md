@@ -101,10 +101,10 @@ Pardiso `KktSystem`, with the platform dispatch at its lines 5-7),
 `include/hven/detail/linear/lapacke_shim.h`'s namespaced twin — the
 phase-A review carry). `KktSystem`'s consumers move onto
 `hven::linear::SymmetricFactor`
-([`include/hven/linear/symmetric_factor.h`](../include/hven/linear/symmetric_factor.h));
+([`include/hven/linear/symmetric_factor.h`](../../include/hven/linear/symmetric_factor.h));
 `schur_complement.h`'s dense LAPACKE border moves onto
 `hven::linear::DenseSymmetricFactor`
-([`include/hven/linear/dense_symmetric_factor.h`](../include/hven/linear/dense_symmetric_factor.h)).
+([`include/hven/linear/dense_symmetric_factor.h`](../../include/hven/linear/dense_symmetric_factor.h)).
 `schur_complement.h` itself survives phase B (its move to `kkt/` is
 phase-C restructure); only its linear-algebra internals change.
 
@@ -393,13 +393,13 @@ byte-identical here.
 > state hashed the pattern THREE times per SSN major where the dissolved
 > seam hashed it twice, and B1 priced the extra pass at 6.12–7.76 % of
 > SSN-major wall-clock on the SSN-heavy families
-> (`notes/data/2026-08-15-m3-b1-hash-cost/report.md`, manifest row `docs/notes/data/2026-08-15-m3-b1-hash-cost` in [`evidence/MANIFEST.tsv`](evidence/MANIFEST.tsv)),
+> (`notes/data/2026-08-15-m3-b1-hash-cost/report.md`, manifest row `docs/notes/data/2026-08-15-m3-b1-hash-cost` in [`evidence/MANIFEST.tsv`](../evidence/MANIFEST.tsv)),
 > over the phase-C plan's 5 % gate-blocking bar. Steady state is now two:
 > the decision's own, and `SymmetricFactor::factorize`'s pattern guard,
 > which is `hven::linear`'s published contract and is the floor B2 does
 > not touch. No decision, counter, or float moves; proven by P-SUITE
 > (Release + Debug) and P-BENCH
-> (`notes/data/2026-08-15-m3-b2-hash-removal/report.md`, manifest row `docs/notes/data/2026-08-15-m3-b2-hash-removal` in [`evidence/MANIFEST.tsv`](evidence/MANIFEST.tsv)).
+> (`notes/data/2026-08-15-m3-b2-hash-removal/report.md`, manifest row `docs/notes/data/2026-08-15-m3-b2-hash-removal` in [`evidence/MANIFEST.tsv`](../evidence/MANIFEST.tsv)).
 > **P-CENSUS did not run for B2** and was not owed: the SQP execution reviewer's
 > census-frequency ruling (2026-08-15) routes intermediate content-change
 > censuses into one cumulative counter census after H3, with the full 57-cell
