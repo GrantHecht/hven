@@ -51,8 +51,8 @@ below, with the review's classification caveats recorded on the sections they co
 component (group 14k); `band_untied_refuted` is an abstract-model counterexample (group 14e).
 The η/Γ term tables (after group 10, and group 15's) are relabelled per the review: NECESSARY
 stands only where a formalized necessity witness is named; a term the proof merely consumes is
-"USED BY THE PROOF (necessity not shown)". Results added after `79475b9bb` (group 16a onward)
-are UNREVIEWED, "proved (statement under review)".
+"USED BY THE PROOF (necessity not shown)". Results added after `79475b9bb`: group 16 (16a–16c) is
+REVIEWED 2026-12-14 (Codex review @ `cfaa2e490`; Codex scoped re-review @ `a8b752efa`); anything later is UNREVIEWED, "proved (statement under review)".
 
 *Note (2026-12-14, the group-11 paragraph stands verbatim):* the group-11 caveat sentence "The
 threshold is non-negative unless feasibility_tol < 0 and dual_regularization is non-finite, which
@@ -102,7 +102,7 @@ Linux implementations.
 | `WeylFp.lean` | PO-WEYL-FP, ruling 2026-12-14 | the executable WEYL-S bound, sound against `weyl_s` (group 14f) |
 | `CopFp.lean` | T-CC r4 §3 test S | the sign enclosure with the ruled divisor guard (group 14h) |
 | `BLemmaFp.lean` | rev8 §5.2 B-FP, code `RC.cpp:379-416` @ `61aad73a5` | `pivot_body`'s `d_lo_B` is a valid distance bound (group 14i) |
-| `CongFp.lean` | PO-1(a) CONG-FP | the mode-A swap curvature bound, sequential-division form (group 14k); `e_y` constructed from `ν_Sβρ_π` and an upward ℓ1 aggregation of BK-DOT errors (group 16b); a proposed `fl(ŷ_q + 1)` enclosure for `z_hi` (group 16c) — a CONDITIONAL SCHEMA, requiring the external `λ_lo ≥ 0` guard; no C++ CONG implementation is proved |
+| `CongFp.lean` | PO-1(a) CONG-FP | the mode-A swap curvature bound, sequential-division form (group 14k); `e_y` constructed from `ν_Sβρ_π` and an upward ℓ1 aggregation of BK-DOT errors (group 16b); the errata-G20 `fl(ŷ_q + 1)` enclosure for `z_hi` (group 16c) — a CONDITIONAL SCHEMA, requiring the external `λ_lo ≥ 0` guard; no C++ CONG implementation is proved |
 | `G16Models.lean` | PROCESS rules 4–5 | consistency models for the group-16 headline theorems; the unguarded PO-L2a conversion's negative `σ_lo` (LOGICAL COUNTERMODEL) (group 16c) |
 | `DescentFp.lean` | dense design §5.5, lead's transcription 2026-12-14 | the descent certificate in FP: AXPY/Claim AX (group 15a); line-model bounds (group 15b); CERT + D-FP (group 15c); computed step-rule inputs, `α_s` refuted + guarded (group 15d) |
 
@@ -496,7 +496,7 @@ rF streams the squares: `ρ_acc ≥ ‖X̂B − I‖_F²`, `ξ_acc ≥ ‖X̂‖
 the streaming invariant that maintains `ρ_acc` and `ξ_acc` row by row (PO-L2a's loop invariant).
 PO-L2a remains a conditional component here. *(Later on 2026-12-14: the streaming invariant and
 the one-theorem composition are group 16a below, `po_l2a_sound`, and the errata-G16-guarded
-executable form is group 16c, `po_l2a_guarded_sound` — UNREVIEWED conditional schemas; this caveat
+executable form is group 16c, `po_l2a_guarded_sound` — conditional schemas, reviewed 2026-12-14; this caveat
 stands as the review wrote it.)*
 
 | Lean name | Statement | Verdict | Notes / added hypotheses |
@@ -556,7 +556,7 @@ transcribed as SEQUENTIAL down-rounded division: `D := 1 +up (‖ŷ + e_q‖_hi 
 propagation is sound (`cong_err`, `congLam_le`, `cong_fp_sound`), but the executable obligation is
 conditional on the TOTAL error bound `e_y` (taken as a hypothesis, not constructed here) and on
 the externally enforced `λ_lo ≥ 0` guard. *(Later on 2026-12-14: `e_y` is constructed in group
-16b below, `cong_fp_constructed` — UNREVIEWED; this caveat stands as the review wrote it, and the
+16b below, `cong_fp_constructed` — reviewed 2026-12-14; this caveat stands as the review wrote it, and the
 `λ_lo ≥ 0` guard remains externally enforced there too.)*
 
 | Lean name | Statement | Verdict | Notes / added hypotheses |
@@ -736,20 +736,15 @@ REMOVABLE; "Lean" = settled by a theorem here, "argued" = a paper argument, not 
    no-overflow model; as in groups 14b/14c/14f they only narrow the defined cases, so omitting them
    cannot make a proved defined case unsound.
 
-### Group 16 — permitted wording (from the G16 faithfulness review, 2026-12-14)
+### Group 16 — permitted wording (from the G16 scoped re-review, 2026-12-14; replaces the first review's paragraph)
 
-> Group 16 proves two conditional floating-point schemas in the abstract RNE, gradual-underflow, unbounded-exponent model, transferring to binary64 only for strict-environment, no-overflow executions. For PO-L2a, Lean proves that serial upward accumulation of squared per-row residual and accepted-row norm readings maintains the required prefix invariant, and composes those row-level reading contracts with the final INV conversion in one theorem. It does not instantiate a concrete rF implementation, and an implementation must refuse unless the final computed `σ_lo` is finite and strictly positive before issuing BAND. For CONG-FP, Lean constructs `e_y` from the outward `ν_Sβρ_π` propagation term and an upward ℓ1 aggregation of componentwise BK-DOT errors; the final theorem has no residual `e_y` hypothesis and requires the external `λ_lo ≥ 0` guard. It remains conditional on certified rank, operator-norm, residual, curvature, pivot, `P_i`, and `z_hi` readings. No C++ rF or CONG implementation is proved.
+> Group 16 proves conditional floating-point schemas in an abstract RNE, gradual-underflow, unbounded-exponent model, transferring to binary64 only for strict-environment, no-overflow executions. For PO-L2a, Lean proves the serial upward prefix invariant, includes the diagonal `fl(dot − 1)` error through its `m+1`-term BK-DOT bound, and composes the row-level contracts with the errata-G16-guarded INV conversion; a non-refused result is strictly positive, certifies basis nonsingularity, and is a singular-value lower bound. The result remains conditional on outward `P_jk` and norm readings, and no C++ rF implementation is proved. For CONG-FP, Lean constructs `e_y` from the outward `ν_Sβρ_π` term and an upward ℓ1 aggregation of BK-DOT errors. It also proves that the proposed conservative enclosure `z_w +up ((2u ×up |w_q|) +up η)`, with `w_q = fl(ŷ_q+1)`, closes the stored-vector rounding gap; this formula is a design proposal, not part of the cited design text. The stored CONG theorem still requires the caller’s `λ_lo ≥ 0` guard and certified rank, operator-norm, residual, curvature, pivot, `P_i`, and stored-norm readings. No C++ rF or CONG implementation is proved.
 
-*Note (2026-12-14, fix round):* the paragraph above is the review's permitted wording, installed
-verbatim. The group-16c fix round adds the errata-G16 final guard (`po_l2a_guarded_sound`), the
-concrete residual's diagonal `fl(dot − 1)` step (`rowResidFl_err`, `po_l2a_guarded_concrete`), a
-PROPOSED enclosure of CONG's `fl(ŷ_q + 1)` formation (`cong_fp_constructed_stored`), and the
-consistency models; these narrow — they do not widen — what the paragraph claims, and the whole
-of group 16 (16a–16c) remains UNREVIEWED pending the scoped re-review. Both headline theorems are
-CONDITIONAL SCHEMAS (PROCESS rule 3) over per-row reading hypotheses: no C++ procedure is covered,
-and none may be called "closed" or "proved for the solver".
+*Note (2026-12-14, after sign-off):* the paragraph above is the scoped re-review's updated permitted wording, installed verbatim. Since that review, the `z_w +up ((2u ×up |w_q|) +up η)` enclosure it calls a design proposal has been adopted as design erratum G20 (2026-12-14): `z_hi := z_w +up ((2u ×up |w_q|) +up η)` on the STORED vector, `w_q = fl(ŷ_q + 1)`; a tighter addition-specific enclosure via `fl_add_err` exists and is a possible later tightening, not implemented.
 
-### Group 16a (PO-L2a-INV: the streaming invariant, and its composition with the final conversion) — UNREVIEWED, proved (statement under review)
+*Review status:* group 16 (16a–16c) is REVIEWED 2026-12-14 — Codex review @ `cfaa2e490`; Codex scoped re-review @ `a8b752efa`, SIGNOFF yes. "Reviewed" means the statements and prose are faithful as scoped, nothing more. Both headline theorems are CONDITIONAL SCHEMAS (PROCESS rule 3) over per-row reading hypotheses: no C++ procedure is covered, and none may be called "closed" or "proved for the solver".
+
+### Group 16a (PO-L2a-INV: the streaming invariant, and its composition with the final conversion) — REVIEWED 2026-12-14 (Codex review @ `cfaa2e490`; Codex scoped re-review @ `a8b752efa`)
 
 *(2026-12-14)* T-LU r5 §3.2 (rF, "INV-FP on the nucleus, streamed") with §7 and the PO file's
 PO-L2a: the loop invariant "after processing rows `1..j` (each with up to two refinement steps,
@@ -780,7 +775,7 @@ readings need the `2²⁶` cap.
 | `frobSq_rows`, `row_residual_eq` | `‖M‖_F² = Σ_j ‖row_j‖²`; row `j` of `X̂B − I` is the design's `Bᵀẑ_j − e_j` | proved | helpers |
 | `po_l2a_sound` | stream + UNGUARDED conversion in one theorem: streamed `ρ_acc := Σup_j (a_j +up b_j)²up`, `ξ_acc := Σup_j ξ_j²up` from per-row readings, converted by `streamSigmaLo`; a non-refused `σ_lo` certifies `B` nonsingular and `σ_lo ≤ σ_min(B)` | proved — CONDITIONAL SCHEMA | [CHANGED 2026-12-14, G16 review] NOT the complete executable PO-L2a (`σ_lo` may be `≤ 0`; see `po_l2a_guarded_sound`). Hypotheses: per row `j`, componentwise `\|r̂_jk − (Bᵀẑ_j − e_j)_k\| ≤ ê_jk` and readings `a_j ≥ ‖r̂_j‖`, `b_j ≥ ‖ê_j‖`, `ξ_j ≥ ‖ẑ_j‖` — analytic reading invariants; no-overflow execution. `m = 0` makes `hσ` absurd (the conversion refuses). Composes `sqStreamFrom_ge` + `rowReading_ge` + `streamSigmaLo_sound` |
 
-### Group 16b (CONG-FP: the constructed `e_y`) — UNREVIEWED, proved (statement under review)
+### Group 16b (CONG-FP: the constructed `e_y`) — REVIEWED 2026-12-14 (Codex review @ `cfaa2e490`; Codex scoped re-review @ `a8b752efa`)
 
 *(2026-12-14)* PO-1(a)'s `e_y := ν_S·β·ρ_π + E_dot`, CONSTRUCTED (group 14k took the total
 `‖y − ŷ‖ ≤ e_y` as one hypothesis). Both stated pieces are built in outward arithmetic — only
@@ -798,7 +793,7 @@ readings, and no C++ CONG implementation is proved. `congLam` is TOTAL — it do
 `λ_lo < 0 ⇒ UNDEFINED` refusal; that refusal is the CALLER's guard (`hlam0`). The `z_hi`
 hypothesis bounds the EXACT `ŷ + e_q`: the concrete `nrm2_hi` of the STORED vector (entry `q`
 replaced by `fl(ŷ_q + 1)`) does NOT qualify by itself — group 16c's `cong_fp_constructed_stored`
-closes that step with a PROPOSED enclosure. Every remaining hypothesis of `cong_fp_constructed`:
+closes that step with the enclosure adopted as errata G20. Every remaining hypothesis of `cong_fp_constructed`:
 
 | Hypothesis | Classification | Meaning / implementation source |
 |---|---|---|
@@ -824,7 +819,7 @@ closes that step with a PROPOSED enclosure. Every remaining hypothesis of `cong_
 | `congEy_ge` | `‖y − ŷ‖ ≤ e_y` for the true `y = Sᵀπ_p` and ANY `ŷ` with componentwise error `≤ ê`: propagation (`cong_err`) + `E_dot`, composed | proved | hypotheses: `B` nonsingular, `ν_S, β ≥ 0` operator-bound readings, `ρ_π` residual reading, componentwise `\|ŷ_i − (Sᵀπ̂)_i\| ≤ ê_i` |
 | `cong_fp_constructed` | the CONG obligation with `e_y` built: `ŷ_i := fl((Sᵀπ̂_p)_i)` (plain serial dots), `ê_i := E_dot(m, P_i)`; the computed `λ′_lo` (14k's ruled sequential form) is a valid curvature bound for the swapped `GᵀM_sG` | proved — CONDITIONAL SCHEMA | every hypothesis is classified in the table above; NO residual `e_y` hypothesis; the `λ_lo ≥ 0` refusal is the caller's guard (`congLam` is total); no C++ procedure covered. Consistency model: `cong_fp_constructed_consistent` |
 
-### Group 16c (the G16 review fix round: the guarded PO-L2a, the two rounded steps, consistency models) — UNREVIEWED, proved (statement under review)
+### Group 16c (the G16 review fix round: the guarded PO-L2a, the two rounded steps, consistency models) — REVIEWED 2026-12-14 (Codex review @ `cfaa2e490`; Codex scoped re-review @ `a8b752efa`)
 
 *(2026-12-14, [CHANGED 2026-12-14, G16 review])* Four dispositions of the group-16 review.
 (1) **Errata G16 (binding)**: the final computed `σ_lo` must be finite and strictly positive, else
@@ -833,11 +828,10 @@ definition (`streamSigmaLoGuarded`); the reviewed `streamSigmaLo` (14g) and `po_
 are UNCHANGED, so no reviewed theorem is affected. (2) **The diagonal residual's rounded `−1`
 step** (item 4, PROVED): the `−1` is one more serial term, so the entry's error is BK-DOT with
 `m + 1` terms and absolute sum `+ 1` (`dotFl_sub_one_err`, group 9's `Ĝ` diagonal), packaged as
-`E_dot(m + 1, P)`. (3) **CONG's rounded `ŷ_q + 1` formation** (item 4, PROVED against a PROPOSED
-enclosure): from `fl_err` alone, `|fl(x) − x| ≤ 2u·|fl(x)| + η`, so
+`E_dot(m + 1, P)`. (3) **CONG's rounded `ŷ_q + 1` formation** (item 4, PROVED against the enclosure
+now adopted as errata G20): from `fl_err` alone, `|fl(x) − x| ≤ 2u·|fl(x)| + η`, so
 `z_hi := nrm2_hi(w) +up ((2u ×up |w_q|) +up η)` for the stored `w` encloses the exact
-`‖ŷ + e_q‖`; the design writes only `nrm2_hi(ŷ + e_q)`, so adopting this formula (or another
-enclosure) is a design ruling. (4) **Consistency models** (PROCESS rule 5) in `trivialModel`, and
+`‖ŷ + e_q‖`; the design wrote only `nrm2_hi(ŷ + e_q)`; [CHANGED 2026-12-14] this formula is adopted as design erratum G20 (2026-12-14): `z_hi := z_w +up ((2u ×up |w_q|) +up η)` on the STORED vector, `w_q = fl(ŷ_q + 1)`; a tighter addition-specific enclosure via `fl_add_err` exists and is a possible later tightening, not implemented. (4) **Consistency models** (PROCESS rule 5) in `trivialModel`, and
 the LOGICAL COUNTERMODEL for the unguarded conversion. `BandFp.lean`, `CongFp.lean`,
 `G16Models.lean`.
 
@@ -878,7 +872,7 @@ Every remaining hypothesis of `po_l2a_guarded_sound` (and, after `rowResidFl_err
 | `po_l2a_guarded_concrete` | `po_l2a_guarded_sound` with `r̂` the design's computed residual and `ê` its BK-DOT reading — `herr` DISCHARGED | proved — CONDITIONAL SCHEMA | remaining: `hm`, `hP`, `ha`, `hb`, `hξ`, `hσ` (table above). Consistency model: `po_l2a_guarded_concrete_consistent` |
 | `fl_err_computed` | `\|fl(x) − x\| ≤ 2u·\|fl(x)\| + η` | proved | from `fl_err` (`u ≤ ½`); no representability needed |
 | `vn_add_single_le_stored` | `‖ŷ + e_q‖ ≤ ‖w‖ + 2u·\|w_q\| + η` for the stored `w` (`ŷ` with entry `q` = `fl(ŷ_q + 1)`) | proved | — |
-| `FPModel.congZhi`, `congZhi_ge` | the PROPOSED `z_hi := z_w +up ((2u ×up \|w_q\|) +up η)` encloses `‖ŷ + e_q‖` given `z_w ≥ ‖w‖` | definition / proved | a proposal: the design writes `nrm2_hi(ŷ + e_q)`; adopting an enclosure is a design ruling |
+| `FPModel.congZhi`, `congZhi_ge` | the `z_hi := z_w +up ((2u ×up \|w_q\|) +up η)` of errata G20 encloses `‖ŷ + e_q‖` given `z_w ≥ ‖w‖` | definition / proved | [CHANGED 2026-12-14] adopted as design erratum G20; a tighter `fl_add_err` enclosure is a possible later tightening |
 | `cong_fp_constructed_stored` | `cong_fp_constructed` with `hz` on the exact `ŷ + e_q` REPLACED by a reading `z_w ≥ ‖w‖` of the STORED vector, `z_hi := congZhi z_w w_q` | proved — CONDITIONAL SCHEMA | otherwise `cong_fp_constructed`'s hypotheses (table in 16b); `hzw` is an analytic reading invariant (`nrm2_sound` for concrete `nrm2_hi(w)`). Consistency model: `cong_fp_constructed_stored_consistent` |
 | `triv_guarded_one_row`, `po_l2a_guarded_consistent`, `po_l2a_guarded_concrete_consistent` | consistency models (PROCESS rule 5): `trivialModel`, `m = 1`, `B = X̂ = [1]`; every hypothesis holds and the GUARDED conversion returns `some σ`, `σ > 0` | proved | NOT exercised: genuine rounding (`trivialModel` rounds exactly), binary64 underflow, `m > 1` (several rows, off-diagonal residual entries), nonzero residuals, loose readings, the refusal path (see the witness below), overflow |
 | `cong_fp_constructed_consistent`, `cong_fp_constructed_stored_consistent` | consistency models: `m = k = 1`, `B = S = M_s = [1]`, `p = q = 0`, `π̂ = [1]`, `P = 1`, `ν_S = β = 1`, `ρ_π = 0`, `λ_lo = λ = 1`, `z_hi = 2` (stored form: `z_w = 2`, `w = [2]`) | proved | NOT exercised: genuine rounding, underflow, `k > 1` (ℓ1 aggregation over several components), nonzero residuals (`ρ_π = 0`), loose norm bounds, a non-trivial `msG`, `λ_lo = 0` and the caller's `λ_lo < 0` refusal, the positivity of `λ′_lo` (not computed), overflow |

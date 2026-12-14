@@ -90,8 +90,7 @@ formalized witness; a term the proof merely consumes is "used by the proof (nece
 
 ## PO-L2a — rF's streamed `σ_lo` (group 16; NO C++ rF AT THE PIN)
 
-*Added 2026-12-14, G16 review fix round.* STATUS: UNREVIEWED (group 16a–16c, "proved (statement
-under review)"); the review's permitted wording is installed in the README's group-16 section.
+*Added 2026-12-14, G16 review fix round.* STATUS: REVIEWED 2026-12-14 (group 16a–16c; Codex review @ `cfaa2e490`; Codex scoped re-review @ `a8b752efa`); the re-review's permitted wording is installed in the README's group-16 section.
 `rank_certificate.cpp` @ `61aad73a5` contains S-FP, R-FP, G-FP and B-FP but NO rF stream: these
 rows GATE the rF code to be written, like the descent sheet. The theorems are CONDITIONAL SCHEMAS
 (PROCESS rule 3) — `po_l2a_guarded_sound` / `po_l2a_guarded_concrete` (`BandFp.lean`); the

@@ -331,8 +331,7 @@ requires either an explicit addition-error enclosure or a separate proof. Proved
 enclosure, from the model's `fl_err` alone (no representability needed),
 `|fl(x) − x| ≤ 2u·|fl(x)| + η`, so
 `z_hi := z_w +up ((2u ×up |w_q|) +up η)` with `z_w ≥ ‖w‖` encloses `‖ŷ + e_q‖`
-(`congZhi`, `congZhi_ge`). The FORMULA IS A PROPOSAL (the design writes only
-`nrm2_hi(ŷ + e_q)`): adopting it, or another enclosure, is a design ruling. `2u = 2⁻⁵²` and
+(`congZhi`, `congZhi_ge`). [CHANGED 2026-12-14] The formula is adopted as design erratum G20 (2026-12-14): `z_hi := z_w +up ((2u ×up |w_q|) +up η)` on the STORED vector, `w_q = fl(ŷ_q + 1)`; a tighter addition-specific enclosure via `fl_add_err` exists and is a possible later tightening, not implemented. `2u = 2⁻⁵²` and
 `η = 2⁻¹⁰⁷⁴` are exact binary64 constants. -/
 
 /-- One rounding, enclosed relative to the COMPUTED value: `|fl(x) − x| ≤ 2u·|fl(x)| + η`, from
@@ -376,7 +375,7 @@ theorem vn_add_single_le_stored {k : Type*} [Fintype k] [DecidableEq k] (yh : k 
   rw [hsplit]
   linarith [vn_add_le (Function.update yh q (M.fl (yh q + 1))) (Pi.single q c)]
 
-/-- [CHANGED 2026-12-14, G16 review, item 4] The PROPOSED enclosing `z_hi` from a reading
+/-- [CHANGED 2026-12-14, G16 review, item 4] The enclosing `z_hi` (errata G20, adopted 2026-12-14) from a reading
 `z_w ≥ ‖w‖` of the stored vector and its stored entry `w_q = fl(ŷ_q + 1)`:
 `z_hi := z_w +up ((2u ×up |w_q|) +up η)`. -/
 noncomputable def congZhi (zw wq : ℝ) : ℝ := M.addUp zw (M.addUp (M.mulUp (2 * M.u) |wq|) M.η)
