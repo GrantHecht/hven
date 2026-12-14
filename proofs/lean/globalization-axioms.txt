@@ -446,8 +446,10 @@
 'GlobalizationProofs.Nonsmooth.soc_arc_armijo' depends on axioms: [propext, Classical.choice, Quot.sound]
 'GlobalizationProofs.Nonsmooth.soc_full_step_armijo' depends on axioms: [propext, Classical.choice, Quot.sound]
 'GlobalizationProofs.Nonsmooth.soc_arc_funnel' depends on axioms: [propext, Classical.choice, Quot.sound]
-'GlobalizationProofs.Nonsmooth.maratos_ray' depends on axioms: [propext, Classical.choice, Quot.sound]
-'GlobalizationProofs.Nonsmooth.maratos_arc' depends on axioms: [propext, Classical.choice, Quot.sound]
-'GlobalizationProofs.Nonsmooth.maratos_bound_gap' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.Nonsmooth.arc_coefficient_example_ray' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.Nonsmooth.arc_coefficient_example_arc' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.Nonsmooth.arc_coefficient_example_bound_gap' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
 'GlobalizationProofs.Nonsmooth.soc_arc_armijo_first_order' depends on axioms: [propext, Classical.choice, Quot.sound]
 'GlobalizationProofs.Nonsmooth.soc_arc_funnel_first_order' depends on axioms: [propext, Classical.choice, Quot.sound]

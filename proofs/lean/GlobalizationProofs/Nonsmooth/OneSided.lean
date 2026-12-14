@@ -8,8 +8,11 @@ The nonsmooth-composite module for SR-5 (menu entry
 `m8-api-round` @ f651ed1f8. The arc-vs-ray decision and its code evidence are
 `proofs/lean/notes/nonsmooth-arc-decision.md`: the predicate is defined along PARABOLIC ARCS
 `t ↦ x + t·d + (t²/2)·w` from the start, because the SQP SOC trial is `x + p + s` with `s`
-second order in `p` (`src/sqp/sqp_solver.cpp:11652`, `soc.h:41-48`) — a point no ray through
-`x` represents; a ray is the `w = 0` case. Everything analytic lives at the ONE-VARIABLE
+second order in `p` (`src/sqp/sqp_solver.cpp:11652`, `soc.h:41-48`). The judged point itself
+IS a ray point — `x_soc = x + d_soc` is the `t = 1` point of the ray in direction
+`d_soc = p + s` — but the SCALING FAMILY of such corrected trials (correction second order in
+the step) is not a ray through `x`, and its second coefficient carries the `∇φ·w` term no ray
+predicate represents; a ray is the `w = 0` case. Everything analytic lives at the ONE-VARIABLE
 level: `HasRightExpansionAt ψ p q` says `ψ : ℝ → ℝ` admits
 `ψ(t) = ψ(0) + p·t + (q/2)·t² + o(t²)` as `t → 0⁺`, and the arc layer is a definitional
 wrapper over `ψ = φ ∘ arc`.

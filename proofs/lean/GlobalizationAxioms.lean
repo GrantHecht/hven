@@ -333,8 +333,8 @@ import GlobalizationProofs
 #print axioms GlobalizationProofs.Nonsmooth.soc_arc_armijo
 #print axioms GlobalizationProofs.Nonsmooth.soc_full_step_armijo
 #print axioms GlobalizationProofs.Nonsmooth.soc_arc_funnel
-#print axioms GlobalizationProofs.Nonsmooth.maratos_ray
-#print axioms GlobalizationProofs.Nonsmooth.maratos_arc
-#print axioms GlobalizationProofs.Nonsmooth.maratos_bound_gap
+#print axioms GlobalizationProofs.Nonsmooth.arc_coefficient_example_ray
+#print axioms GlobalizationProofs.Nonsmooth.arc_coefficient_example_arc
+#print axioms GlobalizationProofs.Nonsmooth.arc_coefficient_example_bound_gap
 #print axioms GlobalizationProofs.Nonsmooth.soc_arc_armijo_first_order
 #print axioms GlobalizationProofs.Nonsmooth.soc_arc_funnel_first_order

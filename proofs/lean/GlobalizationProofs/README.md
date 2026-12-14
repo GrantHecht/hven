@@ -957,9 +957,9 @@ Build time (informational): a clean build of the seventeen `GlobalizationProofs`
 wall time (mathlib from the cache, `nice -n 19`, 3 threads).
 
 **2026-12-14 — SR-5 foundation: the nonsmooth-composite module
-(`Nonsmooth/OneSided`, `Nonsmooth/MaxRule`, `Nonsmooth/L1Rule`). UNREVIEWED.** Status: files
-1–3 proved; file 4 (the shipped-constant statements) is statements-for-review only, in
-`notes/nonsmooth-file4-statements.md` — no file-4 Lean is committed. One-sided second-order
+(`Nonsmooth/OneSided`, `Nonsmooth/MaxRule`, `Nonsmooth/L1Rule`). Files 1–3 FAITHFUL (lead's
+faithfulness review @ 6ec655de9).** Status: files 1–3 proved; file 4 (the shipped-constant
+statements) is committed as `Nonsmooth/CompositeArmijo` — see the next entry. One-sided second-order
 expansions `ψ(t) = ψ(0) + p·t + (q/2)·t² + o(t²)` at `0⁺`, defined along PARABOLIC ARCS
 `t ↦ x + t·d + (t²/2)·w` from the start (ray = `w = 0`); the arc-vs-ray decision and its SOC
 code evidence (`sqp_solver.cpp:11652`, `soc.h:41-48`) are `notes/nonsmooth-arc-decision.md`.
@@ -997,16 +997,33 @@ classification formula (second_order_certificate.h:19-24), assembled row-by-row 
 2–3. *S2*: `refute_sound` (+ `eventually_pos_of_curv_pos`). *S3*: `probe_step_dominates`
 (the t₁ formula, C = 16). *S4 (R1)*: `probe_sound` — the direction the exact-mode REFUTE
 relies on, under the named H-NOISE budget hypothesis (the R1 finding on the shipped budget's
-three-role compound and its x-only magnitudes is in `notes/nonsmooth-file4-statements.md`
-§S4) — and `probe_complete` (renamed completeness half); the vacuous eventual form dropped
-(R2). *S5*: `escape_armijo_eventually` at `sigmaEscape`. *S6 (R3)*:
+three-role compound is in `notes/nonsmooth-file4-statements.md` §S4; H-NOISE has TWO
+named-empirical cores: per-row evaluation error ≲ 4ε(|c| + |∇c|·|x|), a conditioning
+assumption on user code, and x-only magnitudes) — and `probe_complete` (completeness half,
+now about the READINGS under the same H-NOISE); the vacuous eventual form dropped (R2).
+*S5*: `escape_armijo_eventually` at `sigmaEscape` — a CONSISTENCY fact only (the shipped
+search doubles outward from 4t₁ on box-clamped points). *S6 (R3)*:
 `multiplier_signs_determined` — the kink multipliers' signs PROVED from
-stationarity-along-d + criticality + the ℓ1 boxes (the `kMultiplierInconsistent` refusal now
-checks a theorem's conclusion) — and `pass_quadratic_le_composite` with H-MULT reduced
-accordingly. *S7*: `escape_budget_le`, `escape_h_strict_chain`. *S8 (R4)*: finite-scale
-`soc_arc_armijo` / `soc_full_step_armijo` / `soc_arc_funnel` with named H-REM2 — the Maratos
-content lives in the coefficient-bound hypothesis, witnessed by the committed example
-(`maratos_ray` q = 4 fails the bound at Δ = 1, `maratos_arc` w = (0,−8) gives q = −4 which
-satisfies it, `maratos_bound_gap`); the eventual forms survive only as `*_first_order`
-lemmas, labelled no-second-order-content, `hq` removed. Audit: +27 theorems (312 → 339),
-axioms propext/Classical.choice/Quot.sound only, no sorry.
+stationarity-along-d + criticality + the ℓ1 boxes — and `pass_quadratic_le_composite` with
+H-MULT reduced accordingly. The `kMultiplierInconsistent` refusal checks a stationarity
+PREMISE to 1e-3 relative (second_order_certificate.cpp:519), not this conclusion; the code
+imposes the conclusion by orienting the cone by price. *S7*: `escape_budget_le`,
+`escape_h_strict_chain` (over the alternating restored/escape sequence; the restarted
+sub-solve's no-increase is the named H-RESTART, not shown by the code). *S8 (R4)*:
+finite-scale `soc_arc_armijo` / `soc_full_step_armijo` / `soc_arc_funnel` with named H-REM2
+— BOOKKEEPING as stated (`q`, `R` free; H-MODEL's `−Δ` slope is not the code's
+`pred_df = −(g·p + ½pᵀHp)`; Armijo / Eq. (12) conjuncts only; Eq. (11) is on f alone) and
+UNDER REVIEW, with replacement statements in the note's §S8-R. The former `maratos_*`
+example is renamed `arc_coefficient_example_ray` / `_arc` / `_bound_gap`, an unconstrained
+arc-vs-ray coefficient illustration (RULE-LEVEL), not the Maratos effect. The eventual
+forms survive only as `*_first_order` lemmas, labelled no-second-order-content, `hq` removed.
+**Non-claims (tolerance gaps, carried from S1 through S2–S6):** the Lean model classifies rows
+exactly (code: `feas_tol`), reads faces exactly (code: 1e-9), takes criticality and
+multiplier stationarity exactly (code: slope to `eps1`, stationarity to 1e-3·zscale +
+stationarity_tol per free coordinate, prices snapped at a 1e-6 margin), and carries no bound
+multipliers. So the shipped REFUTE does NOT establish `refute_sound`'s hypotheses — the
+exact-mode code verifies a lower h at three probe points within the probe radius — and
+`pass_quadratic_le_composite` is a per-direction, single-multiplier inequality, not the
+max-over-multipliers SONC. Faithfulness review @ 6ec655de9: fix round applied (items 1, 2, 4,
+smaller items); item 3 pending. Audit: +27 theorems (312 → 339), axioms
+propext/Classical.choice/Quot.sound only, no sorry; the fix round adds none (three renames).

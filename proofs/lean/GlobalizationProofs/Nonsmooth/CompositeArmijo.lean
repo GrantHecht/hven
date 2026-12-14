@@ -1,11 +1,25 @@
 import GlobalizationProofs.Nonsmooth.L1Rule
 
 /-!
-# Nonsmooth composites, file 4: SR-5's shipped-constant statements (CompositeArmijo)
+# Nonsmooth composites, file 4: SR-5's shipped-constant statements
+
+(Module name `CompositeArmijo` is historical: S8's Armijo test is KLV Eq. (11) on the
+objective `f` ALONE, `funnel.cpp:90` — not an Armijo test on a composite merit.)
 
 Statement review 2026-12-14: S0/S1/S2/S3/S5/S7 approved as written; R1–R4 applied here
 exactly (see `notes/nonsmooth-file4-statements.md` for the statement-level record and the
-R1 H-NOISE finding). Code pinned at `m8-api-round` @ f651ed1f8.
+R1 H-NOISE finding). Faithfulness review @ 6ec655de9: fix round applied (items 1, 2, 4 and
+the smaller items); item 3 (S8) is PENDING the lead's choice between the replacement
+statements in the note's §S8-R and relabelling S8 as bookkeeping. Code pinned at
+`m8-api-round` @ f651ed1f8.
+
+TOLERANCE GAPS (PROCESS rule 7; repeated in every code-facing docstring below): the Lean
+model classifies rows by EXACT values (the code: `feas_tol`, `second_order_certificate.cpp:431`
+— H-CLASS), reads faces exactly (the code: `kSecondOrderConeTol = 1e-9`, `.h:84`), takes
+criticality and multiplier stationarity EXACTLY (the code: slope zero only to `eps1`,
+`cpp:677`; stationarity per free coordinate only to `1e-3·zscale + stationarity_tol`,
+`cpp:519`; prices snapped to interval ends within `1e-6`, `.h:78`), and carries NO bound
+multipliers (the code prices bounds by `g = J'm`, `cpp:495-533`).
 
 Contents, by section of the statements note:
 * Shipped constants as defs (review ask 4): `sigmaArmijo` (funnel.h:98), `betaFunnel`
@@ -14,27 +28,35 @@ Contents, by section of the statements note:
   equality to its artifact value.
 * S0 `hasRightExpansionAt_sum`; S1 `composite_h_arc_expansion` (the certificate's h″
   classification formula, `second_order_certificate.h:19-24`).
-* S2 `refute_sound` (+ the curvature sign lemma `eventually_pos_of_curv_pos`).
+* S2 `refute_sound` (+ the curvature sign lemma `eventually_pos_of_curv_pos`). The shipped
+  REFUTE does NOT establish its hypotheses (tolerance gaps above); see its docstring.
 * S3 `probe_step_dominates` (the t₁ formula, `second_order_certificate.cpp:695-698`).
 * S4 (R1): `probe_sound` — the direction the code RELIES on: a passed test plus the named
-  noise hypothesis H-NOISE forces a true decrease — and `probe_complete` (the renamed
-  completeness half). The vacuous eventual form was dropped (R2).
-* S5 `escape_armijo_eventually` (`kEscapeArmijo`, second_order_certificate.cpp:732).
+  noise hypothesis H-NOISE forces a true decrease — and `probe_complete` (the completeness
+  half, stated about the READINGS under the same H-NOISE). The vacuous eventual form was
+  dropped (R2).
+* S5 `escape_armijo_eventually` (`kEscapeArmijo`, second_order_certificate.cpp:732) — a
+  CONSISTENCY fact only: the shipped search doubles OUTWARD from `4·t₁` (`cpp:721-737`).
 * S6 (R3): `multiplier_signs_determined` — the determined-sign clauses are CONSEQUENCES of
   stationarity-along-d + criticality + the ℓ1 boxes, proved; `pass_quadratic_le_composite`
   restated with H-MULT reduced accordingly. The code's `kMultiplierInconsistent` refusal
-  checks this lemma's CONCLUSION.
+  checks a stationarity PREMISE (to 1e-3 relative), not this conclusion; the code imposes
+  the conclusion by orienting the cone by price.
 * S7 `escape_budget_le`, `escape_h_strict_chain` (`max_restoration_escapes = 3`,
-  sqp_options.h:565, ruling C783).
-* S8 (R4): finite-scale `soc_arc_armijo` / `soc_full_step_armijo` / `soc_arc_funnel` with
-  the named remainder H-REM2 — the Maratos content lives in the hypothesis
-  `(q/2 + R)·t ≤ (1 − σ)·Δ`, which the ray coefficient can violate while the corrected
-  arc's satisfies it (`maratos_ray` / `maratos_arc` / `maratos_bound_gap`, the required
-  two-line example). The eventual forms survive only as `*_first_order` lemmas, explicitly
-  labelled first-order consistency with NO second-order content (`hq` removed).
+  sqp_options.h:565, ruling C783); the restarted sub-solve's no-increase is the NAMED
+  hypothesis H-RESTART.
+* S8 (R4; UNDER REVIEW, faithfulness item 3): finite-scale `soc_arc_armijo` /
+  `soc_full_step_armijo` / `soc_arc_funnel` with the named remainder H-REM2. As stated `q`
+  and `R` are FREE reals, so each hypothesis pair is equivalent to its conclusion — these
+  are BOOKKEEPING, and H-MODEL's slope `−Δ` is not the code's `pred_df` (see the S8
+  docstrings). The former `maratos_*` example is renamed `arc_coefficient_example_*`: an
+  unconstrained arc-vs-ray coefficient illustration, NOT the Maratos effect. The eventual
+  forms survive only as `*_first_order` lemmas, explicitly labelled first-order consistency
+  with NO second-order content (`hq` removed).
 
 Per-arc discipline throughout (condition 4): one fixed arc; the only family-level
-ingredient anywhere is S8's H-MODEL shape (`t·Δ`), carried in the statement.
+ingredient anywhere is S8's H-MODEL shape (`t·Δ`), carried in the statement (and under
+review with the rest of S8).
 -/
 
 namespace GlobalizationProofs
@@ -95,7 +117,8 @@ theorem hasRightExpansionAt_sum {ι : Type*} (s : Finset ι) {g : ι → ℝ →
 /-- **The composite** `h = Σ_E |cE_k| + Σ_I max(cI_k, 0)` **along one arc**
 (`second_order_certificate.h:11-13`): value-classified rows (H-CLASS: classification by the
 TRUE values at `0` — the exact-classification hypothesis; the shipped `feas_tol` tolerance
-gap is a disclosed non-claim, per the review), per-row expansions along the one fixed arc
+gap is a disclosed non-claim, per the review; the `aE k = 0` / `bI k = 0` face reads are
+exact here, `kSecondOrderConeTol = 1e-9`-toleranced in code), per-row expansions along the one fixed arc
 (H-ROWS, `hE`/`hI`). The slope coefficient is the composite one-sided slope; the second
 coefficient is EXACTLY the certificate's `h''(x; d)` classification formula
 (`second_order_certificate.h:19-24`) at `w = 0`, extended verbatim to arcs. -/
@@ -169,11 +192,25 @@ theorem eventually_pos_of_curv_pos {ψ : ℝ → ℝ} {q : ℝ}
   have ht2 : (0 : ℝ) < t ^ 2 := pow_pos (Set.mem_Ioi.mp ht) 2
   nlinarith
 
-/-- **REFUTE soundness** (strat Q6, `second_order_certificate.h:26-28`): a critical direction
-(H-CRIT: one-sided slope `0`) with negative composite curvature (H-NEG: `q < 0`; the shipped
-gate `cr.h2 < -cr.thr`, `second_order_certificate.cpp:676,763`, is stricter) has `h` strictly
-below `h(0)` on every right-neighbourhood — the point is not a local minimizer of `h` along
-the ray. -/
+/-- **REFUTE soundness** (strat Q6, `second_order_certificate.h:26-28`), a statement about
+EXACT quantities: a critical direction (H-CRIT: one-sided slope exactly `0`) with negative
+composite curvature (H-NEG: `q < 0`, `q` the exact one-sided curvature of the exactly
+classified composite, H-CLASS) has `h` strictly below `h(0)` on every right-neighbourhood —
+the point is not a local minimizer of `h` along the ray.
+
+NON-CLAIM (tolerance gaps, PROCESS rule 7): the shipped REFUTE does NOT establish these
+hypotheses, in either mode. Its gate `cr.h2 < -cr.thr` (`second_order_certificate.cpp:763`,
+`thr` at `:676`) is applied to a COMPUTED curvature assembled under `feas_tol` row
+classification (`cpp:431`; H-CLASS not met) and `kSecondOrderConeTol` face reads (`.h:84`),
+along a direction whose slope is zero only to `eps1 = |slope| + 4n·ε·slope_err` (`cpp:677`)
+and whose cone rests on a multiplier stationary only to `1e-3·zscale + stationarity_tol` per
+free coordinate (`cpp:519`), prices snapped to interval ends within `1e-6` (`.h:78`), with
+bound multipliers this model does not carry (H-CRIT holds only approximately). What the
+exact-mode code verifies is a lower `h` at three probe points within the probe radius
+(`cpp:693-719`), not this theorem's conclusion; the header's "PROVES x is not a local
+minimizer" wording (`.h:26-28`) and the exact-mode diagnostic "the violation decreases
+locally along a critical direction" (`sqp_solver.cpp:8230-8233`) are stronger than the code
+verifies (lead-registered code finding). -/
 theorem refute_sound {h : ℝ → ℝ} {q : ℝ}
     (hexp : HasRightExpansionAt h 0 q) (hq : q < 0) :
     ∀ᶠ t in 𝓝[>] (0 : ℝ), h t < h 0 := by
@@ -213,7 +250,12 @@ theorem probe_step_dominates {κ e0 e1 t : ℝ}
 `ĥ(0) − ĥ(t) > e0 + e1·t`, and the budget bounds the two readings' error (H-NOISE:
 `|ĥ(0) − h(0)| + |ĥ(t) − h(t)| ≤ e0 + e1·t`), then the TRUE `h` strictly decreased.
 H-NOISE's support in the shipped budget, and its residual empirical content, are the R1
-finding in `notes/nonsmooth-file4-statements.md` §S4. -/
+finding in `notes/nonsmooth-file4-statements.md` §S4: the budget supports H-NOISE in form,
+with TWO named-empirical cores — a per-row, per-reading evaluation error of at most about
+`4ε·(|c_k| + |∇c_k|·|x|)` (a conditioning assumption on the user's model code), and those
+magnitudes taken at `x` only (`noise` accumulates at `cpp:619`) while the second reading is at
+`x + t·d`. Tolerance gap (rule 7): the probe direction is a computed candidate, so this
+theorem's decrease is along THAT direction, with no criticality claim (see `refute_sound`). -/
 theorem probe_sound {h hhat : ℝ → ℝ} {e0 e1 t : ℝ}
     (hnoise : |hhat 0 - h 0| + |hhat t - h t| ≤ e0 + e1 * t)
     (htest : e0 + e1 * t < hhat 0 - hhat t) :
@@ -222,24 +264,35 @@ theorem probe_sound {h hhat : ℝ → ℝ} {e0 e1 t : ℝ}
   have hb := neg_abs_le (hhat t - h t)
   linarith
 
-/-- **Probe COMPLETENESS** (R1 rename of the reviewed `probe_confirms`): a true second-order
-decrease of at least `κ/2·t²` realized to within `κ/4·t²` (H-REM, the per-arc smallness the
-three shrinking probes check empirically) beats the noise budget whenever the probe step
-dominates it (S3's conclusion with the shipped factor 16). -/
-theorem probe_complete {h : ℝ → ℝ} {κ e0 e1 t : ℝ}
+/-- **Probe COMPLETENESS** (R1 rename of the reviewed `probe_confirms`; review fix: now about
+the READINGS, the quantity the code tests at `second_order_certificate.cpp:707`, PROCESS
+rule 8): a true second-order decrease of at least `κ/2·t²` realized to within `κ/4·t²`
+(H-REM, the per-arc smallness the three shrinking probes check empirically), read through the
+same H-NOISE budget as `probe_sound`, makes the COMPUTED test `ĥ(0) − ĥ(t) > e0 + e1·t` pass
+whenever the probe step dominates the budget (S3's conclusion with the shipped factor 16).
+H-NOISE's two named-empirical cores are as in `probe_sound`. -/
+theorem probe_complete {h hhat : ℝ → ℝ} {κ e0 e1 t : ℝ}
     (hκ : 0 < κ) (ht : 0 < t) (he0 : 0 ≤ e0) (he1 : 0 ≤ e1)
+    (hnoise : |hhat 0 - h 0| + |hhat t - h t| ≤ e0 + e1 * t)
     (hdrop : h t - h 0 ≤ -(κ / 2) * t ^ 2 + κ / 4 * t ^ 2)
     (hdom : remainderFactor * (e0 + e1 * t) ≤ κ / 2 * t ^ 2) :
-    e0 + e1 * t < h 0 - h t := by
+    e0 + e1 * t < hhat 0 - hhat t := by
   rw [remainderFactor_eq] at hdom
-  nlinarith [pow_pos ht 2, mul_pos hκ (pow_pos ht 2)]
+  have ha := neg_abs_le (hhat 0 - h 0)
+  have hb := le_abs_self (hhat t - h t)
+  nlinarith [pow_pos ht 2, mul_pos hκ (pow_pos ht 2), mul_nonneg he1 ht.le]
 
-/-! ## S5: the escape search's Armijo decrease is eventually realized -/
+/-! ## S5: the escape search's Armijo test — a consistency fact -/
 
-/-- **Escape-Armijo** (`second_order_certificate.cpp:732`, `kEscapeArmijo = 1e-4` at `:45`):
-on a genuinely negative-curvature critical ray (H-CRIT through the `0` slope, H-NEG through
-`q ≤ -κ`), the escape acceptance `h(0) − h(t) ≥ σ_esc·(κ/2)·t²` holds at every sufficiently
-small scale. -/
+/-- **Escape-Armijo, CONSISTENCY FACT** (`second_order_certificate.cpp:732`,
+`kEscapeArmijo = 1e-4` at `:45`): on a genuinely negative-curvature critical ray (H-CRIT
+through the `0` slope, H-NEG through `q ≤ -κ`), the escape acceptance inequality
+`h(0) − h(t) ≥ σ_esc·(κ/2)·t²` holds at every sufficiently small scale — i.e. the test is
+satisfiable, not vacuous. It is NOT a statement about the shipped search: that search starts
+at `4·t₁` and doubles OUTWARD (`cpp:721-737`), stopping at the first failure, at the cap
+`kEscapeCapRel·(1+‖x‖∞)`, or after 40 doublings, and it evaluates the BOX-CLAMPED point
+(`cpp:730`), not the ray point; small scales are never visited. Tolerance gaps (rule 7):
+H-CRIT/H-NEG hold for the code's candidate only approximately (see `refute_sound`). -/
 theorem escape_armijo_eventually {h : ℝ → ℝ} {q κ : ℝ}
     (hexp : HasRightExpansionAt h 0 q) (hκ : 0 < κ) (hqκ : q ≤ -κ) :
     ∀ᶠ t in 𝓝[>] (0 : ℝ), sigmaEscape * (κ / 2) * t ^ 2 ≤ h 0 - h t := by
@@ -258,9 +311,20 @@ CONSEQUENCE, not a hypothesis. From the fixed values on violated/satisfied rows,
 boxes on kink rows (H-MULT, reduced), stationarity along `d` (`hstat`), and criticality
 (`hcrit`, S1's slope sum `= 0`), subtracting gives a sum of nonnegative row terms equal to
 zero; each vanishes, forcing `m_k = sign(a_k)` where `a_k ≠ 0`, `m_k = 1` where `b_k > 0`,
-`m_k = 0` where `b_k < 0`. The shipped `kMultiplierInconsistent` refusal
-(`second_order_certificate.h:123`, tolerance `kSecondOrderMultiplierGross` `:110`) checks
-this lemma's CONCLUSION. -/
+`m_k = 0` where `b_k < 0`.
+
+Relation to the code (review fix, item 1): the shipped `kMultiplierInconsistent` refusal does
+NOT check this lemma's conclusion. It is raised only when `classify()` returns false
+(`second_order_certificate.cpp:1365-1366`), and `classify()`'s only `return false` is the
+free-coordinate stationarity test `|g_i| > kSecondOrderMultiplierGross·zscale_i +
+stationarity_tol` (`cpp:519-520`, `kSecondOrderMultiplierGross = 1e-3` at `.h:110`) — it
+checks a stationarity PREMISE (an approximate `hstat`) to 1e-3 relative. The code IMPOSES the
+conclusion instead, by orienting the cone by price (`cpp:446-494`: a kink price at an
+interval end within `kSecondOrderPriceMargin = 1e-6` becomes a one-sided weak row, an
+interior price a two-sided strong row). Tolerance gaps (rule 7): H-CLASS (exact
+classification here, `feas_tol` in code, `cpp:431`), `hstat` exact here but 1e-3-relative
+per free coordinate in code, prices not snapped here (1e-6 margin in code), and no bound
+multipliers in this model. -/
 theorem multiplier_signs_determined {me mi : ℕ}
     {cE0 aE mE : Fin me → ℝ} {cI0 bI mI : Fin mi → ℝ}
     (hmE_viol : ∀ k, cE0 k ≠ 0 → mE k = Real.sign (cE0 k))
@@ -343,8 +407,15 @@ theorem multiplier_signs_determined {me mi : ℕ}
 /-- **PASS implication** (strat Q7, `second_order_certificate.h:34-44`), H-MULT reduced per
 R3: with the fixed values on violated/satisfied rows, the ℓ1 boxes on kink rows,
 stationarity along `d`, and criticality, the single-multiplier quadratic form lies below the
-composite curvature — per direction. `dᵀHd ≥ -tol` on the cone therefore implies the
-second-order necessary condition in the max-over-multipliers sense. -/
+composite curvature — per direction, for THIS multiplier. What it delivers from a PASS bound
+`dᵀHd ≥ -tol` is the PRIMAL composite-curvature bound `h''(x; d) ≥ -tol` along that `d`. It
+is NOT the second-order necessary condition in the max-over-multipliers sense
+(`second_order_certificate.h:37-38`), which is a different (dual) statement over the whole
+multiplier set and is not formalized here. Tolerance gaps (rule 7): H-CLASS (exact classification
+here, `feas_tol` in code, `cpp:431`), exact face reads (`kSecondOrderConeTol` in code),
+`hstat`/`hcrit` exact here but only approximate in code (stationarity 1e-3-relative per free
+coordinate, `cpp:519`; slope to `eps1`, `cpp:677`), prices not snapped here (1e-6 margin in
+code, `.h:78`), and no bound multipliers in this model. -/
 theorem pass_quadratic_le_composite {me mi : ℕ}
     {cE0 aE qE mE : Fin me → ℝ} {cI0 bI qI mI : Fin mi → ℝ}
     (hmE_viol : ∀ k, cE0 k ≠ 0 → mE k = Real.sign (cE0 k))
@@ -413,29 +484,49 @@ theorem escape_budget_le {esc : ℕ → ℕ}
     · rw [heq]; exact ih
     · rw [hinc]; exact hlt
 
-/-- Each escape strictly decreases h (`second_order_certificate.cpp:737-740` plus the phase
-restart from `x_escape`): the escape chain is strictly decreasing across its whole length. -/
-theorem escape_h_strict_chain {hval : ℕ → ℝ} {n : ℕ}
-    (hdec : ∀ k < n, hval (k + 1) < hval k) :
-    ∀ i ≤ n, ∀ j < i, hval i < hval j := by
+/-- **The escape chain** over the ALTERNATING sequence of one restoration entry: `hR k` is
+`h` at the restored point the `k`-th certificate check runs at, `hE k` is `h` at that
+check's escape point. The code guarantees only the within-check strict decrease
+`hE k < hR k` (`hesc`: the guard `h_best < h0`, `second_order_certificate.cpp:738-740`,
+committed as `h_escape` at `:742`). That the restarted sub-solve from `x_escape`
+(`sqp_solver.cpp:8303-8309`) ends no higher, `hR (k+1) ≤ hE k`, is NOT shown by the code
+and is carried as the NAMED hypothesis **H-RESTART** (`hrestart`). Under both, the restored
+points' `h` is strictly decreasing across the chain. Tolerance gap (rule 7): `h` here is the
+value the code reads (`h_at`); no exact-arithmetic claim about the true `h` is made. -/
+theorem escape_h_strict_chain {hR hE : ℕ → ℝ} {n : ℕ}
+    (hesc : ∀ k < n, hE k < hR k)
+    (hrestart : ∀ k < n, hR (k + 1) ≤ hE k) :
+    ∀ i ≤ n, ∀ j < i, hR i < hR j := by
   intro i
   induction i with
   | zero => intro _ j hj; exact absurd hj (Nat.not_lt_zero j)
   | succ i ih =>
     intro hi j hj
-    have hstep : hval (i + 1) < hval i := hdec i (by omega)
+    have hstep : hR (i + 1) < hR i :=
+      lt_of_le_of_lt (hrestart i (by omega)) (hesc i (by omega))
     rcases Nat.lt_succ_iff_lt_or_eq.mp hj with hji | rfl
     · exact lt_trans hstep (ih (by omega) j hji)
     · exact hstep
 
-/-! ## S8 (R4): the SOC acceptance statements, finite scale, along arcs -/
+/-! ## S8 (R4): the SOC acceptance statements, finite scale, along arcs
 
-/-- **SOC composite Armijo at the shipped σ** (KLV Eq. (11), `kFunnelSigma = 1e-4`,
-funnel.h:98), finite scale along the arc (R4): with H-MODEL (`p = -Δ` and the `t·Δ` model
-decrease in the conclusion), H-REM2 (`hrem`: the arc remainder realized to `R·t²` at the
-JUDGED `t`), the Armijo acceptance follows from the coefficient bound
-`(q/2 + R)·t ≤ (1 − σ)·Δ` — the Maratos content lives in THAT hypothesis; see
-`maratos_ray`/`maratos_arc` for the ray-vs-arc gap. -/
+UNDER REVIEW (faithfulness item 3, PENDING the lead's choice): as stated, `q` and `R` are
+FREE reals, so each `hrem`/`hgap` pair is equivalent to its conclusion (take `R = 0` and
+solve for `q`) — these three theorems are BOOKKEEPING, not a second-order acceptance result,
+and no theorem here uses the arc's extra power. H-MODEL's slope `−Δ` is not the code's model:
+`pred_df = −(g·p + ½·pᵀHp)` (`sqp_solver.cpp:1217-1225`, used at `:11415-11416` and,
+unchanged, at `:11667`). The conclusions are the Armijo / Eq. (12) CONJUNCTS only: acceptance
+also needs `h_new ≤ width` (Eq. (8), `funnel.cpp:63`) and the switching branch (Eq. (10),
+`funnel.cpp:86`), and in full-step mode (`funnel.cpp:58`) nothing here applies. The
+replacement statements (expansion tied to `∇²φ` with a named Lipschitz-Hessian constant, the
+code's `Δ`, and Powell's Maratos problem) are in `notes/nonsmooth-file4-statements.md` §S8-R. -/
+
+/-- **SOC f-type Armijo CONJUNCT at the shipped σ** (KLV Eq. (11), on the objective `f`
+alone, `kFunnelSigma = 1e-4`, funnel.h:98, tested at `funnel.cpp:90`), finite scale along the
+arc (R4): with H-MODEL (`p = -Δ` and the `t·Δ` model decrease in the conclusion), H-REM2
+(`hrem`: the arc remainder realized to `R·t²` at the JUDGED `t`), the Armijo inequality
+follows from the coefficient bound `(q/2 + R)·t ≤ (1 − σ)·Δ`. BOOKKEEPING as stated (`q`, `R`
+free; see the section note); H-MODEL is not the code's `pred_df`. -/
 theorem soc_arc_armijo {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
     {φ : E → ℝ} {x d w : E} {q Δ R t : ℝ} (ht : 0 < t)
     (hrem : |φ (arcPath x d w t) - φ x - t * (-Δ) - t ^ 2 / 2 * q| ≤ R * t ^ 2)
@@ -444,7 +535,8 @@ theorem soc_arc_armijo {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
   have h1 := (abs_le.mp hrem).2
   nlinarith [mul_le_mul_of_nonneg_right hgap ht.le]
 
-/-- The full step `t = 1` (the judged SOC trial, `sqp_solver.cpp:11652,11671`). -/
+/-- The full step `t = 1` (the judged SOC trial, `sqp_solver.cpp:11652,11671`). Armijo
+conjunct only; BOOKKEEPING as stated (see the section note). -/
 theorem soc_full_step_armijo {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
     {φ : E → ℝ} {x d w : E} {q Δ R : ℝ}
     (hrem : |φ (arcPath x d w 1) - φ x + Δ - q / 2| ≤ R)
@@ -461,7 +553,9 @@ theorem soc_full_step_armijo {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ
 
 /-- **SOC funnel ceiling at the shipped β** (KLV Eq. (12), `kFunnelBeta = 0.99`,
 funnel.h:110), finite scale along the arc (R4): the strict-interior bound on the
-second-order model plus H-REM2 keeps the trial inside the funnel. -/
+second-order model plus H-REM2 keeps the trial inside the funnel. The Eq. (12) conjunct
+only (`funnel.cpp:98`, h-type branch); BOOKKEEPING as stated (`q`, `R` free; see the
+section note). -/
 theorem soc_arc_funnel {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
     {h : E → ℝ} {x d w : E} {p q R t τ : ℝ}
     (hrem : |h (arcPath x d w t) - h x - t * p - t ^ 2 / 2 * q| ≤ R * t ^ 2)
@@ -470,17 +564,23 @@ theorem soc_arc_funnel {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
   have h1 := (abs_le.mp hrem).2
   linarith
 
-/-! ### The Maratos example (R4): the ray coefficient violates the bound, the corrected
-arc's satisfies it
+/-! ### The arc-coefficient example (renamed from `maratos_*`, review item 3)
+
+CLASS: RULE-LEVEL (about the one-variable expansion and S8's coefficient bound only; no
+solver path). This is an arc-vs-ray COEFFICIENT illustration, NOT the Maratos effect: the
+function is unconstrained, so the shipped SOC (`soc.h:41-48`, which shifts only constraint
+rows) would produce `s = 0`, and the exact-Hessian model decrease at `d = (1,0)` is
+`-(-1 + ½·4) = -1 < 0`, so `Δ = 1` is not this function's model decrease.
 
 `φ(y) = -y₁ + 2y₁² + y₂` at `x = 0`, `d = (1,0)`, `Δ = 1`, `R = 0`: along the ray the
-second coefficient is `4` and `4/2 > (1 − σ)·1` — the full-step Armijo bound FAILS; along
-the corrected arc `w = (0,-8)` (the `∇φ·w` term of the arc coefficient) it is `-4` and
-`-4/2 ≤ (1 − σ)·1` — the bound HOLDS. This is the statement in which the arc earns its
-place: no `w = 0` predicate can express the corrected coefficient. -/
+second coefficient is `4` and `4/2 > (1 − σ)·1` — the bound FAILS; along the arc
+`w = (0,-8)` (the `∇φ·w` term of the arc coefficient) it is `-4` and `-4/2 ≤ (1 − σ)·1` —
+the bound HOLDS. What it shows: the arc's second coefficient carries `∇φ·w`, which no
+`w = 0` predicate can express. Powell's classical Maratos problem is the replacement
+example proposed in the note's §S8-R. -/
 
-/-- The witness, ray side: exact expansion `(-1, 4)` along `w = 0`. -/
-theorem maratos_ray :
+/-- The witness, ray side: exact expansion `(-1, 4)` along `w = 0`. CLASS: RULE-LEVEL. -/
+theorem arc_coefficient_example_ray :
     HasArcExpansionAt (fun y : ℝ × ℝ => -y.1 + 2 * y.1 ^ 2 + y.2)
       ((0 : ℝ), (0 : ℝ)) (1, 0) 0 (-1) 4 := by
   have harc : ∀ t : ℝ,
@@ -497,8 +597,8 @@ theorem maratos_ray :
   ring
 
 /-- The witness, corrected-arc side: exact expansion `(-1, -4)` along `w = (0, -8)` —
-`q_arc = dᵀ∇²φ d + ∇φ·w = 4 + (-8) = -4`. -/
-theorem maratos_arc :
+`q_arc = dᵀ∇²φ d + ∇φ·w = 4 + (-8) = -4`. CLASS: RULE-LEVEL. -/
+theorem arc_coefficient_example_arc :
     HasArcExpansionAt (fun y : ℝ × ℝ => -y.1 + 2 * y.1 ^ 2 + y.2)
       ((0 : ℝ), (0 : ℝ)) (1, 0) (0, -8) (-1) (-4) := by
   have harc : ∀ t : ℝ,
@@ -516,8 +616,8 @@ theorem maratos_arc :
   ring
 
 /-- The bound gap at `Δ = 1`, `R = 0`, `t = 1`: the ray coefficient fails `S8`'s hypothesis,
-the corrected arc's satisfies it. -/
-theorem maratos_bound_gap :
+the arc's satisfies it. CLASS: RULE-LEVEL. -/
+theorem arc_coefficient_example_bound_gap :
     ¬(((4 : ℝ) / 2 + 0) * 1 ≤ (1 - sigmaArmijo) * 1)
       ∧ (((-4 : ℝ) / 2 + 0) * 1 ≤ (1 - sigmaArmijo) * 1) := by
   constructor <;> norm_num [sigmaArmijo]
@@ -526,10 +626,12 @@ theorem maratos_bound_gap :
 
 R4's ruling: the eventual forms say only that a strict first-order model decrease is
 eventually accepted — true along the PLAIN RAY too, for ANY second coefficient (`q` does not
-appear in the hypotheses). They are kept as consistency checks, nothing more; the Maratos
-content is exclusively in the finite-scale statements above. -/
+appear in the hypotheses). They are kept as consistency checks, nothing more; they carry no
+Maratos content (and, per review item 3, neither do the finite-scale statements above as
+currently stated). Armijo / funnel CONJUNCTS only, as in the section note. -/
 
-/-- First-order consistency of the Armijo test (no second-order content). -/
+/-- First-order consistency of the f-type Armijo test (KLV Eq. (11) on `f` alone; no
+second-order content). -/
 theorem soc_arc_armijo_first_order {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
     {φ : E → ℝ} {x d w : E} {p q Δ : ℝ}
     (hφ : HasArcExpansionAt φ x d w p q) (hp : p = -Δ) (hΔ : 0 < Δ) :
