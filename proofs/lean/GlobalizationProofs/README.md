@@ -955,3 +955,33 @@ N3 disclosure carries into the statement). Code hypotheses X1–X4 in the module
 
 Build time (informational): a clean build of the seventeen `GlobalizationProofs` modules took 41 s
 wall time (mathlib from the cache, `nice -n 19`, 3 threads).
+
+**2026-12-14 — SR-5 foundation: the nonsmooth-composite module
+(`Nonsmooth/OneSided`, `Nonsmooth/MaxRule`, `Nonsmooth/L1Rule`). UNREVIEWED.** Status: files
+1–3 proved; file 4 (the shipped-constant statements) is statements-for-review only, in
+`notes/nonsmooth-file4-statements.md` — no file-4 Lean is committed. One-sided second-order
+expansions `ψ(t) = ψ(0) + p·t + (q/2)·t² + o(t²)` at `0⁺`, defined along PARABOLIC ARCS
+`t ↦ x + t·d + (t²/2)·w` from the start (ray = `w = 0`); the arc-vs-ray decision and its SOC
+code evidence (`sqp_solver.cpp:11652`, `soc.h:41-48`) are `notes/nonsmooth-arc-decision.md`.
+*OneSided*: `coeff_zero_of_isLittleO`/`unique` (coefficient uniqueness), the expansion
+algebra (`add`/`const_mul`/`neg`/`sub`/`const`/`poly`), the value limit and sign lemmas
+(`tendsto`, `eventually_pos_of_pos`, `eventually_pos_of_slope_pos`),
+`hasRightExpansionAt_of_hasDerivAt` (Peano-form Taylor by the `corrected_27b`
+mean-value route), agreement with `deriv`/`iteratedDeriv` for C² functions
+(`ContDiffAt.hasRightExpansionAt`, `_iteratedDeriv`, `eq_deriv`), and the arc layer
+(`arcPath`, `HasArcExpansionAt`, `hasArcExpansionAt_ray_iff`). *MaxRule* (active sets
+explicit, tie cases enumerated): `eventually_lt_of_value_lt` / `eventually_lt_of_slope_lt`
+(inactive pieces eventually strictly below — never silently ignored), `max_of_value_lt`,
+`max_of_slope_lt`, `max_of_tie` (`q = max q₁ q₂`, via the half-sum identity and
+`abs_of_degenerate`), and the n-ary rule by induction on the two-function lemmas
+(`sup'_expansion_spec`, `sup'_hasRightExpansionAt` with `A = {i | gᵢ(0) = M}` and
+`B = {i ∈ A | pᵢ = P}` explicit, `eventually_lt_sup'_of_inactive`). *L1Rule*: all three
+`|u|` cases as theorems — `abs_of_pos`/`abs_of_neg`/`abs_of_ne_zero`,
+`abs_of_root_slope_pos`/`_neg`/`abs_of_root` (`(|p|, sign(p)·q)`), and the DEGENERATE kink
+`abs_of_root_degenerate` (`u(0) = 0`, `p = 0` ⇒ `(0, |q|)`, including the `u″(0) = 0`
+subcase `abs_of_root_degenerate_flat`) — plus the plus-part cases
+(`posPart_of_pos`/`_neg`/`_root_slope_pos`/`_root_slope_neg`/`_root_degenerate`,
+`(0, max(q,0))` at the degenerate kink), matching `second_order_certificate.h:21-23`'s row
+classification. PER-ARC throughout: no uniformity in the direction or arc is claimed
+anywhere; file-4 statements that would need one introduce it as a named hypothesis. Audit:
++50 theorems (262 → 312), axioms propext/Classical.choice/Quot.sound only, no sorry.

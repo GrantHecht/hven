@@ -33,3 +33,6 @@ import GlobalizationProofs.IpmOptionLattice
 import GlobalizationProofs.IpmWatchdog
 import GlobalizationProofs.IpmL1Condensation
 import GlobalizationProofs.IpmConformed
+import GlobalizationProofs.Nonsmooth.OneSided
+import GlobalizationProofs.Nonsmooth.MaxRule
+import GlobalizationProofs.Nonsmooth.L1Rule
