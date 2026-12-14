@@ -207,3 +207,17 @@ import GlobalizationProofs
 #print axioms GlobalizationProofs.SqpTrustRegion.shrink_run_finite
 #print axioms GlobalizationProofs.SqpTrustRegion.rejection_run_ends
 #print axioms GlobalizationProofs.SqpTrustRegion.judge_verdict_total
+#print axioms GlobalizationProofs.SqpElastic.no_loss
+#print axioms GlobalizationProofs.SqpElastic.witness_feasible
+#print axioms GlobalizationProofs.SqpElastic.relaxed_iff_no_overshoot
+#print axioms GlobalizationProofs.SqpElastic.penalty_in_violation_units
+#print axioms GlobalizationProofs.SqpElastic.exact_penalty_zero_slack
+#print axioms GlobalizationProofs.SqpElastic.open_slack_price
+#print axioms GlobalizationProofs.SqpElastic.exhaustion_gain_symmetric
+#print axioms GlobalizationProofs.SqpElastic.exhaustion_eps_mono
+#print axioms GlobalizationProofs.SqpElastic.real_worsening_not_exhausted
+#print axioms GlobalizationProofs.SqpElastic.real_gain_not_exhausted
+#print axioms GlobalizationProofs.SqpElastic.trigger_implies_admissible
+#print axioms GlobalizationProofs.SqpElastic.trigger_strict_at_boundary
+#print axioms GlobalizationProofs.SqpElastic.infeasible_persists_under_shrink
+#print axioms GlobalizationProofs.SqpElastic.elastic_trigger_floor_equivalent

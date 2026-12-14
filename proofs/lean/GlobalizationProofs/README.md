@@ -868,5 +868,23 @@ IC-1's capped ladder), `judge_verdict_total` (no third verdict; rejected trials 
 commits — the commit-site sweep stays hypothesis T3/sqp-rep A.6). Code hypotheses T1–T3 in the
 module header.
 
+**2026-12-14 — SE-1, SE-2, SE-3 (`SqpElastic`).** Status: proved (statements under review).
+*SE-2* (sqp-rep #25/F7, strat Q4; `elastic.h:146-234`, one row modelled): `no_loss` (relaxed row
+⊇ original), `witness_feasible` (`(p_ref, |residual|)` feasible at any radius — the elastic QP
+feasible by construction), `relaxed_iff_no_overshoot` (the slack is forced to `σ(b − row p)`;
+the exclusion is exactly paid overshoot), `penalty_in_violation_units` (`ρ·s = ρ·|b − row p|`),
+`exact_penalty_zero_slack` (`ρ > |λ|` ⇒ `s = 0` at every elastic optimum, with the Lagrangian
+lower bound as hypothesis E1 — convex duality not re-proved). The pair-variant A/B stays
+empirical. *SE-3* (sqp-rep F8, strat Q5; `elastic.h:256-271`, `:85-100`): `open_slack_price`
+(an open slack's stationarity forces `|λ| = ρ·c` — zeroing on hand-back is derived-correct,
+KLV Alg. 5), `exhaustion_gain_symmetric`, `exhaustion_eps_mono`,
+`real_worsening_not_exhausted`, `real_gain_not_exhausted`. *SE-1* (sqp-rep #28;
+`funnel.h:487-495`): `trigger_implies_admissible`, `trigger_strict_at_boundary`,
+`infeasible_persists_under_shrink` (the radius-feasible set only shrinks — the floor route can
+never again commit a QP step), `elastic_trigger_floor_equivalent` (refusal-equivalence: from a
+trigger-firing state the floor route reaches, in finitely many shrinks, a restoration request
+admissible with the same counters, under N1 — no intervening commit/resume; the retry-trial
+half of N1 stays empirically pinned). Code hypotheses N1, E1–E4 in the module header.
+
 Build time (informational): a clean build of the seventeen `GlobalizationProofs` modules took 41 s
 wall time (mathlib from the cache, `nice -n 19`, 3 threads).

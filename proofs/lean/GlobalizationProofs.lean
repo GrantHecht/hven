@@ -26,3 +26,4 @@ import GlobalizationProofs.SqpZeroStep
 import GlobalizationProofs.FunnelConstantsTwo
 import GlobalizationProofs.SqpRestorationGuards
 import GlobalizationProofs.SqpTrustRegion
+import GlobalizationProofs.SqpElastic

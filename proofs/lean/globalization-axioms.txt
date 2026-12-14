@@ -258,3 +258,21 @@
 'GlobalizationProofs.SqpTrustRegion.shrink_run_finite' depends on axioms: [propext, Classical.choice, Quot.sound]
 'GlobalizationProofs.SqpTrustRegion.rejection_run_ends' depends on axioms: [propext, Classical.choice, Quot.sound]
 'GlobalizationProofs.SqpTrustRegion.judge_verdict_total' does not depend on any axioms
+'GlobalizationProofs.SqpElastic.no_loss' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpElastic.witness_feasible' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpElastic.relaxed_iff_no_overshoot' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpElastic.penalty_in_violation_units' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpElastic.exact_penalty_zero_slack' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpElastic.open_slack_price' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpElastic.exhaustion_gain_symmetric' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpElastic.exhaustion_eps_mono' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpElastic.real_worsening_not_exhausted' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpElastic.real_gain_not_exhausted' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpElastic.trigger_implies_admissible' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpElastic.trigger_strict_at_boundary' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpElastic.infeasible_persists_under_shrink' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.SqpElastic.elastic_trigger_floor_equivalent' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
