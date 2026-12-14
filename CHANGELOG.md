@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased — the M8 final API round
+## 0.2.0 — the M8 final API round
 
 - **Added: the QP second-order evidence report; one behaviour change, on invalid options only.**
   Every QP answer carries
