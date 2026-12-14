@@ -1,0 +1,1767 @@
+import GlobalizationProofs.SqpElastic
+import GlobalizationProofs.SqpRetraction
+
+/-!
+# The SQP driver transition model, P1 top-level definitions (pin f651ed1f8)
+
+Status: **P1 statements-first. UNREVIEWED.** This module holds the top-level DEFINITIONS of the
+formal model of hven's SQP driver: the state record, the configuration, the oracle relations
+(named after the contract sheets in `proofs/lean/contracts/`), the conformance label inductive,
+and the per-major transition relation `Major` with one constructor per path-ending push site.
+It proves nothing. The transcription lemmas, the exhaustiveness lemma `runMajor_cases` and the
+P2 discharges come after the lead's review of these definitions and of the P2 signatures in
+`proofs/lean/notes/sqp-driver-p1p2-statements.md`.
+
+Code pin: `f651ed1f8`. Abbreviations as in `proofs/lean/contracts/README.md`:
+S = `src/sqp/sqp_solver.cpp`, SI = `include/hven/detail/sqp/sqp_solver_impl.h`,
+FH/FC = `funnel.h`/`funnel.cpp`, TRH = `trust_region.h`, RH = `restoration.h`.
+
+## Shape
+
+* One major is a function of the major-start state `s` and the **answers** `a : Ans σ` that the
+  oracles and the environment gave during that major. All nondeterminism lives in `a`;
+  `AnsOk cfg O s a` says that every answer the major actually consumed is admitted by its
+  oracle relation (path-aware: an answer the path never reads is unconstrained).
+* The intermediate states are functions: `preludeState` (P2–P7), `buildState` (B1/B2),
+  `qpState` (the S:10280 disarm), `dispatchState` (S:10405), `optState` (S:11380-11383).
+* `Major cfg O c s r` is the per-major relation: `c : Leaf` is the conformance label with its
+  sub-labels, `r : Outcome` is `cont s'` or `term arm s'`. Each constructor is one leaf; its
+  hypotheses are the label table's guard (`contracts/sqp-driver-conformance-labels.md`) and its
+  result is the state the code holds after the push and the leaf's writes.
+* `RunMajorSig` is the TYPE of the total function `runMajor` (design §2.1). Its body is the
+  if-cascade of S:8965-11909 plus the caller arm S:12069-12226; it is deferred to the long push,
+  and `Major` is meant to be its graph (`runMajor_cases`, P1 long push).
+
+## Over-approximations (every code behaviour is a model behaviour, not conversely)
+
+* The QP dispatch, the elastic ladder, the SOC re-solve, the restoration sub-solve, the model
+  evaluations, the multiplier proposals, the equality basis and the environment are oracles.
+* Readings that the label table names but that the model does not transcribe at this stage are
+  RECORDED answers (`Ans` fields): `kf`, `converged`, `within`, `qf`, `eg`, `ovr`, the stop
+  polls, the limit flags. The Linux conformance replay records each of them per major
+  (`contracts/LINUX-WORKLIST.md`), so a recorded reading is checked against the trace rather
+  than re-derived.
+* The model is over ℝ, with `WithTop ℝ` for the radius and `Rd` (an `EReal` or NaN) for every
+  NaN-capable reading (`contracts/floating-point.md`, FP-15). Tolerance gaps are those listed in
+  that sheet; every theorem that cites this model repeats the ones it touches (PROCESS rule 7).
+* `strategy = FunnelStrategy` is fixed (design §2.2): a caller-supplied `make_strategy` is out of
+  scope.
+* Production build only (`HVEN_TESTING` undefined): the `disable_hand_off` seam is excluded.
+-/
+
+namespace GlobalizationProofs
+
+namespace SqpDriver
+
+noncomputable section
+
+/-! ## 0. Sorts -/
+
+/-- The trust radius: `⊤` is `+inf` ("no trust region"). NaN is excluded by FP-5. -/
+abbrev Radius := WithTop ℝ
+
+/-- A real vector of the given dimension (`Vec`). The `Pi` norm is the inf-norm the driver
+reads (`lpNorm<Infinity>`). -/
+abbrev Vec (n : ℕ) := Fin n → ℝ
+
+/-- A NaN-capable reading (FP-15): an extended real, or NaN. Every comparison on NaN is false,
+which is the negation-safe form every driver gate uses (SI:628-629). -/
+inductive Rd where
+  | val (r : EReal)
+  | nan
+
+namespace Rd
+
+/-- `a ≤ t` for a real threshold, false on NaN. -/
+def leR (a : Rd) (t : ℝ) : Prop := ∃ r : EReal, a = .val r ∧ r ≤ (t : EReal)
+
+/-- `a > t` for a real threshold, false on NaN. -/
+def gtR (a : Rd) (t : ℝ) : Prop := ∃ r : EReal, a = .val r ∧ (t : EReal) < r
+
+/-- `a ≤ b`, false when either side is NaN. -/
+def le (a b : Rd) : Prop := ∃ x y : EReal, a = .val x ∧ b = .val y ∧ x ≤ y
+
+/-- The finite value, if the reading is finite (`std::isfinite`). -/
+def fin : Rd → Option ℝ
+  | .val r => if r = ⊤ ∨ r = ⊥ then none else some r.toReal
+  | .nan => none
+
+/-- `std::isfinite`. -/
+def IsFin (a : Rd) : Prop := a.fin.isSome
+
+/-- The real value at a call site that the code reaches only with a finite reading (the funnel
+`reset`/`resume_from_restoration` throw otherwise, FC:20-25, FC:120-128). `0` elsewhere; every use
+names the finiteness fact it rests on. -/
+def toR (a : Rd) : ℝ := a.fin.getD 0
+
+/-- Subtraction, finite case only. The model needs it for `actual_df = f_old - f_new` in the
+growth test (S:12141). Non-finite operands give NaN. The IEEE infinite cases differ, but they are
+unreachable at the one consumer: a judged commit passed the judge's finite guard (FC:47-51), and
+the unjudged zero-step commit has `region_limited = false`, so growth is refused before the
+ratio is read (TRH:38-42). -/
+def sub (a b : Rd) : Rd :=
+  match a.fin, b.fin with
+  | some x, some y => .val ((x - y : ℝ) : EReal)
+  | _, _ => .nan
+
+end Rd
+
+/-- The opaque carriers and the problem dimensions of one solve. The opaque types are the
+design's "opaque" fields (§1.2): they feed oracles only and are never read by routing. -/
+structure Sig where
+  /-- primal dimension `n`, equality rows `me`, inequality rows `mi` -/
+  n : ℕ
+  me : ℕ
+  mi : ℕ
+  /-- the derivative bundle of an evaluation (`NlpEval` minus `f`, `h`, finiteness) -/
+  Bundle : Type
+  /-- the built subproblem (`st.qp`, QN state, engine hidden state): `QpCtx` of `qp-subproblem.md` -/
+  QpCtx : Type
+  /-- the equality basis `st.eqb` (`equality-basis.md`) -/
+  Eqb : Type
+  /-- the warm seed `st.seed` -/
+  Seed : Type
+  /-- the replay fingerprint `RetryFingerprint` (S:11287) -/
+  FP : Type
+  [fpDec : DecidableEq FP]
+  /-- best-iterate tracking `st.mb`/`st.mb_before`/guard window (never steers, S:9762-9763) -/
+  Best : Type
+  /-- the clamp of a point onto the variable box `[l, u]` (`cwiseMax(lower).cwiseMin(upper)`) -/
+  clamp : Vec n → Vec n
+
+attribute [instance] Sig.fpDec
+
+/-! ## 1. Constants and configuration -/
+
+/-- The funnel constants (FH:90-152). Shipped values: `τbar = 100` (FH:90), `κbar = 1.25`
+(FH:93), `δ = 0.999` (FH:95), `σA = 1e-4` (FH:98), `β = 0.99` (FH:110), `κ = 0.5` (FH:113),
+`ε = 1e-6` (FH:118), `minRej = 4` (FH:152). Kept symbolic; a theorem that needs a value states
+it as a hypothesis. -/
+structure FunnelK where
+  τbar : ℝ
+  κbar : ℝ
+  δ : ℝ
+  σA : ℝ
+  β : ℝ
+  κ : ℝ
+  ε : ℝ
+  minRej : ℕ
+
+/-- The solve's role (S:3224-3230): `main` has `allow_restoration_ = true`; `sub` is the
+restoration sub-driver (`allow_restoration_ = false`, `is_restoration_sub_driver_ = true`). -/
+inductive Role
+  | main
+  | sub
+  deriving DecidableEq
+
+/-- Static configuration (design §1.1): fixed per solve, not state. -/
+structure Cfg where
+  role : Role
+  /-- `trust_region_min`, `trust_region_initial`, `trust_region_max` (OC:164-215) -/
+  Δmin : ℝ
+  Δinit : Radius
+  Δmax : Radius
+  /-- `common.feasibility_tol`, `common.optimality_tol`, `qp.feasibility_tol` (FP-7) -/
+  feasTol : ℝ
+  optTol : ℝ
+  qpFeasTol : ℝ
+  /-- `max_restoration_entries`, `max_consecutive_qp_failures`, `eff_max_iter` (S:11954-11956),
+  `max_restoration_escapes` -/
+  maxEntries : ℕ
+  maxFail : ℕ
+  maxIter : ℕ
+  maxEsc : ℕ
+  /-- `restoration_resume_reduction` (RS-7) -/
+  rrr : ℝ
+  /-- feature flags (design §1.1) -/
+  qpFailureStep : Bool
+  soc : Bool
+  slackReset : Bool
+  elasticSeed : Bool
+  warmIngest : Bool
+  warmFullStep : Bool
+  /-- `stop_phase_on_qp_failure_` (set only on a sub-driver, S:7818) -/
+  stopPhase : Bool
+  /-- the warm-start funnel width, if ingested and `≥ 0` (S:9590) -/
+  warmWidth : Option ℝ
+  /-- `trust_region_growth` (TRH:37-53) -/
+  growth : SqpTrustRegion.GrowthRule
+  /-- the double-precision machine epsilon in the noise floor (S:1348-1352) -/
+  machEps : ℝ
+  K : FunnelK
+
+/-- Option validation for the radius (OC:164-215, design §1.1 `hvalid`). -/
+def Cfg.Valid (c : Cfg) : Prop :=
+  0 < c.Δmin ∧ ((c.Δmin : ℝ) : Radius) ≤ c.Δinit ∧ ((c.Δmin : ℝ) : Radius) ≤ c.Δmax ∧
+    (c.Δinit < ⊤ → c.Δinit ≤ c.Δmax)
+
+/-! ## 2. The radius arithmetic (S:12448-12460, TRH:37-53) -/
+
+/-- `shrink_hits_floor(Δ) = isfinite(Δ) ∧ Δ·0.5 < Δmin` (S:12448-12450; FP-1). -/
+def shrinkHitsFloor (Δmin : ℝ) (Δ : Radius) : Prop := ∃ r : ℝ, Δ = (r : Radius) ∧ r * (1 / 2) < Δmin
+
+/-- `shrunk_radius(Δ) = isfinite(Δ) ? Δ·0.5 : Δmax` (S:12452-12454; FP-1). -/
+def shrunk (Δmax : Radius) (Δ : Radius) : Radius :=
+  WithTop.recTopCoe (C := fun _ => Radius) Δmax (fun r => ((r * (1 / 2) : ℝ) : Radius)) Δ
+
+/-- The commit growth `min(2Δ, Δmax)`, applied only to a finite radius (S:12146; TRH:40). -/
+def grow (Δmax : Radius) (Δ : Radius) : Radius :=
+  WithTop.recTopCoe (C := fun _ => Radius) ⊤ (fun r => min ((2 * r : ℝ) : Radius) Δmax) Δ
+
+/-- `restoration_restart_radius() = max(Δmin, 0.1·base)`, `base = isfinite(Δinit) ? Δinit : Δmax`
+(S:12456-12460; RH:38; FP-3). With `base = +inf` the IEEE value is `+inf`. -/
+def restartRadius (c : Cfg) : Radius :=
+  let base : Radius := if c.Δinit < ⊤ then c.Δinit else c.Δmax
+  WithTop.recTopCoe (C := fun _ => Radius) ⊤ (fun b => ((max c.Δmin (b / 10) : ℝ) : Radius)) base
+
+/-- `trust_region_grows(rule, failure, binding, isfinite(Δ), pred, actual, feasStep)` (TRH:37-53;
+FP-17), negation-safe: the ratio test is false on a non-finite reading. -/
+def GrowsP (rule : SqpTrustRegion.GrowthRule) (failure binding : Bool) (Δ : Radius)
+    (pred actual : Rd) (feasStep : Bool) : Prop :=
+  let ratio : Prop := ∃ p q : ℝ, pred.fin = some p ∧ actual.fin = some q ∧ 0 < p ∧ 3 / 4 * p ≤ q
+  failure = false ∧ binding = true ∧ Δ < ⊤ ∧
+    match rule with
+    | .ratio => ratio
+    | .ratioOrFeasibilityStep => ratio ∨ feasStep = true
+    | .anyAccepted => True
+
+/-! ## 3. The funnel strategy state and `judge` (FC:20-133, FH:415-470) -/
+
+/-- `StepVerdict` (FH), reused from `SqpSignature`. -/
+abbrev Verdict := SqpSignature.Verdict
+
+/-- `RejectCause` (FH): `none` for every non-reject verdict and for the judge's `kRestore`. -/
+inductive Cause
+  | none
+  | nonFinite
+  | ceiling
+  | armijo
+  | decrease
+  deriving DecidableEq
+
+/-- `FunnelStrategy`'s state (FH:460-469): `width_`, `width_at_last_judge_`, `judged_since_`,
+`initialized_`, `full_step_`. Lifts `SqpRetraction.FState` (`toF`). Before `reset` the width is
+`+inf` in the code and is never read (`judge` throws, FC:34-37); the model leaves it unconstrained. -/
+structure FunnelSt where
+  τ : ℝ
+  τLast : ℝ
+  judged : Bool
+  init : Bool
+  full : Bool
+
+namespace FunnelSt
+
+/-- The retraction-relevant projection, the state of `SqpRetraction`. -/
+def toF (F : FunnelSt) : SqpRetraction.FState := ⟨F.τ, F.τLast, F.judged⟩
+
+/-- `reset(h0)` (FC:20-31). -/
+def reset (K : FunnelK) (h0 : ℝ) (F : FunnelSt) : FunnelSt :=
+  { F with τ := max K.τbar (K.κbar * h0), τLast := max K.τbar (K.κbar * h0), judged := false,
+           init := true }
+
+/-- `resume_from_restoration(h)` (FC:117-133): unclamped re-base, clears the judgement and the
+full-step mode. -/
+def resume (K : FunnelK) (h : ℝ) (F : FunnelSt) : FunnelSt :=
+  { F with τ := (1 - K.κ) * h + K.κ * F.τ, τLast := (1 - K.κ) * h + K.κ * F.τ, judged := false,
+           full := false }
+
+/-- `begin_full_step()` (FH:418-425). -/
+def beginFull (F : FunnelSt) : FunnelSt := { F with full := true }
+
+/-- `retract_last_judgement()` (FH:441-446). -/
+def retract (F : FunnelSt) : FunnelSt :=
+  if F.judged then { F with τ := F.τLast, judged := false } else F
+
+/-- `note_unjudged_commit()` (FH:451). -/
+def noteUnjudged (F : FunnelSt) : FunnelSt := { F with judged := false }
+
+end FunnelSt
+
+/-- `StepContext` as `judge` reads it (FH:168-202). -/
+structure JCtx where
+  fOld : Rd
+  fNew : Rd
+  hOld : Rd
+  hNew : Rd
+  pred : Rd
+  rej : ℕ
+
+/-- `FunnelStrategy::judge` (FC:33-115), transcribed with its state: it stores the pre-judge
+width and raises `judged` before any test (FC:38-40), rejects every non-finite context
+(FC:47-51), accepts every finite trial in full-step mode (FC:58-60), then Eq. (8)/the restoration
+signature (FC:63-75), switching (FC:86), Armijo (FC:90) and the h-type test with the width
+update (FC:98-110). Returns the verdict, `last_reject_cause()`, and the new state. -/
+def judge (K : FunnelK) (F : FunnelSt) (c : JCtx) : Verdict × Cause × FunnelSt :=
+  let F0 : FunnelSt := { F with τLast := F.τ, judged := true }
+  match c.fOld.fin, c.fNew.fin, c.hOld.fin, c.hNew.fin, c.pred.fin with
+  | some fo, some fn, some ho, some hn, some p =>
+    if F.full then (.acceptF, .none, F0)
+    else if ¬ hn ≤ F.τ then
+      (if K.ε < ho ∧ p ≤ 0 ∧ ho ≤ hn ∧ K.minRej ≤ c.rej then (.restore, .none, F0)
+       else (.reject, .ceiling, F0))
+    else if K.δ * ho * ho ≤ p then
+      (if K.σA * p ≤ fo - fn then (.acceptF, .none, F0) else (.reject, .armijo, F0))
+    else if hn ≤ K.β * F.τ then
+      (.acceptH, .none, { F0 with τ := (1 - K.κ) * hn + K.κ * F.τ })
+    else (.reject, .decrease, F0)
+  | _, _, _, _, _ => (.reject, .nonFinite, F0)
+
+/-- An accepting verdict. -/
+def accepts (v : Verdict) : Bool :=
+  match v with
+  | .acceptF => true
+  | .acceptH => true
+  | _ => false
+
+/-! ## 4. The retry ladder (S:1316-1341, S:10797-10856) -/
+
+/-- `RetryRung` minus `kNone` (S:1316-1341): R1 shrink, R2 cold, R3 algebra, R4 regularization. -/
+inductive Rung
+  | shrink
+  | cold
+  | algebra
+  | reg
+  deriving DecidableEq
+
+/-- The four rungs. -/
+instance : Fintype Rung :=
+  Fintype.ofList [.shrink, .cold, .algebra, .reg] (by intro x; cases x <;> simp)
+
+/-- The inputs `next_rung()` reads (S:10797-10812). -/
+structure RungIn where
+  used : Finset Rung
+  /-- `window_active ∨ step_inf > shrunk_radius(Δ)` (S:1320) -/
+  cuts : Bool
+  warmNonempty : Bool
+  walkOwned : Bool
+  depOrZero : Bool
+  /-- `retry_regularization(ρ) ≠ ρ` (S:1337) -/
+  regDiffers : Bool
+
+/-- `choose_retry_rung` (S:1316-1341), transcribed. Returns only an UNUSED rung. -/
+def chooseRung (i : RungIn) : Option Rung :=
+  if Rung.shrink ∉ i.used ∧ i.cuts then some .shrink
+  else if Rung.cold ∉ i.used ∧ i.warmNonempty then some .cold
+  else if ¬ i.walkOwned then none
+  else if Rung.algebra ∉ i.used then some .algebra
+  else if Rung.reg ∉ i.used ∧ i.depOrZero ∧ i.regDiffers then some .reg
+  else none
+
+/-! ## 5. Driver state (design §1.2) -/
+
+/-- One evaluation as routing reads it (`model-evaluation.md`): `f`, `h` (EV-4: the NaN-
+propagating l1 row measure), `all_finite`, and the opaque derivative bundle. -/
+structure Vals (σ : Sig) where
+  f : Rd
+  h : Rd
+  finite : Bool
+  bundle : σ.Bundle
+
+/-- The non-finite rollback snapshot `st.rollback` (S:5359-5368; armed S:12121-12158). -/
+structure Snap (σ : Sig) where
+  x : Vec σ.n
+  lamE : Vec σ.me
+  lamI : Vec σ.mi
+  ev : Vals σ
+  Δ : Radius
+  rej : ℕ
+  counted : ℕ
+
+/-- The full-step watch `st.fs` (S:5097-5112). The model fuses it with `full_step_funnel`
+(S:5422): `fs = some _` iff the pointer is set. -/
+structure FsWatch (σ : Sig) where
+  bx : Vec σ.n
+  bE : Vec σ.me
+  bI : Vec σ.mi
+  bev : Vals σ
+  bres : Rd
+  prevRes : Rd
+  growth : ℕ
+  since : ℕ
+
+/-- The stop latch (S:5431, 5439, 5443): `st.interrupted`, `st.token_interrupt`,
+`st.stop_return_best`. Not monotone (ENV-8). -/
+structure Latch where
+  intr : Bool
+  tok : Bool
+  retBest : Bool
+
+/-- The restoration book `st.resto` (S:5038-5048). -/
+structure RestoBook where
+  entries : ℕ
+  accAtResume : ℕ
+  used : Bool
+
+/-- The driver state that persists across majors (design §1.2). -/
+structure DState (σ : Sig) where
+  /-- the loop counter `iter` (S:11979) -/
+  iter : ℕ
+  x : Vec σ.n
+  lamE : Vec σ.me
+  lamI : Vec σ.mi
+  ev : Vals σ
+  /-- `st.delta` (S:5270) -/
+  Δ : Radius
+  funnel : FunnelSt
+  /-- `rejections_at_iterate`, `counted_run_at_iterate` (S:5312, 5317) -/
+  rej : ℕ
+  counted : ℕ
+  /-- `qp_failures_in_a_row`, `retry_rungs_used`, `pending_rung`, `retry_fp` (S:5322-5330) -/
+  qpFail : ℕ
+  rungs : Finset Rung
+  pending : Option Rung
+  fp : Option σ.FP
+  /-- `subproblem_is_stale`, `have_seed`, `at_start`, `funnel_started` -/
+  stale : Bool
+  haveSeed : Bool
+  atStart : Bool
+  started : Bool
+  seed : σ.Seed
+  /-- the built subproblem (opaque) -/
+  qp : σ.QpCtx
+  resto : RestoBook
+  /-- `out.counters.steps_accepted`, `out.counters.restoration_iters` -/
+  stepsAccepted : ℕ
+  spentResto : ℕ
+  rollback : Option (Snap σ)
+  fs : Option (FsWatch σ)
+  eqb : σ.Eqb
+  latch : Latch
+  best : σ.Best
+
+/-- The restoration counters as `SqpRestorationGuards.Book` reads them. -/
+def DState.book {σ : Sig} (s : DState σ) : SqpRestorationGuards.Book :=
+  ⟨s.resto.entries, s.stepsAccepted, s.resto.accAtResume⟩
+
+/-- `restoration_entry_admissible` (RH:129-132; RS-1). -/
+def admissible {σ : Sig} (cfg : Cfg) (s : DState σ) : Prop :=
+  SqpRestorationGuards.EntryAdmissible s.resto.entries cfg.maxEntries s.stepsAccepted
+    s.resto.accAtResume
+
+/-! ## 6. Oracles (contract sheets in `proofs/lean/contracts/`) -/
+
+/-- `QpStatus` (SST:53-59). -/
+inductive QpStatus
+  | optimal
+  | iterLimit
+  | infeasible
+  | numError
+  | inexact
+  deriving DecidableEq
+
+/-- One answer of the QP dispatch (`qp-subproblem.md`), after the cap retry and the stagnation
+projection (QP-7). `p = none` collapses "mis-sized" and "not finite" (QP-2): routing treats both
+alike (not retryable, not usable, trial non-finite). `pred` is the driver's
+`predicted_decrease(qp, p)` (S:1218-1226), recorded with the answer. -/
+structure QpOut (σ : Sig) where
+  status : QpStatus
+  p : Option (Vec σ.n)
+  /-- `any(tr_active)` after `release_step_limit_pins` (QP-10; S:11139-11141) -/
+  regionLimited : Bool
+  walkOwns : Bool
+  /-- the IPQP certified fallback produced a ladder report (S:10655) -/
+  fallback : Bool
+  /-- `certificate_bound_refusals + certificate_row_refusals > 0` (S:11225-11226; QP-6) -/
+  certRefusals : Bool
+  /-- `dep_blocker_terminations > 0 ∨ zero_motion_cap_hits > 0` (S:10808-10809) -/
+  depOrZero : Bool
+  /-- `window_active ∨ step_inf > shrunk_radius(Δ)` (S:1320) -/
+  cuts : Bool
+  pred : Rd
+  fp : σ.FP
+  seed : σ.Seed
+  lamE : Vec σ.me
+  lamI : Vec σ.mi
+
+/-- The QP's input as the model passes it: the built subproblem, the radius and the seed. The
+step box and window live inside `QpCtx` (QP-3/QP-4 are HELD for P3/P5). -/
+structure QpIn (σ : Sig) where
+  ctx : σ.QpCtx
+  Δ : Radius
+  seed : σ.Seed
+  haveSeed : Bool
+  pending : Option Rung
+
+/-- `qp_failure_is_retryable` (S:1291-1310; QP-5) as far as routing needs it: status in
+`{numError, iterLimit, inexact}` and a finite sized step. The box-with-`feasTol` conjunct is a
+recorded bit `inBoxTol` of the answer's step (QP-5's last conjunct; P3 opens it). -/
+def retryable {σ : Sig} (q : QpOut σ) (inBoxTol : Bool) : Prop :=
+  (q.status = .numError ∨ q.status = .iterLimit ∨ q.status = .inexact) ∧ q.p.isSome ∧
+    inBoxTol = true
+
+/-- The elastic ladder's report (`elastic-ladder.md`). `proj` is `elastic_project(…)`, the answer
+routed on when usable (E3). -/
+structure LadReport (σ : Sig) where
+  usable : Bool
+  weightExh : Bool
+  pE : Option (Vec σ.n)
+  proj : QpOut σ
+
+/-- The SOC re-solve's answer (`soc-subproblem.md`), and the trial values at `x + p_soc`. -/
+structure SocAns (σ : Sig) where
+  status : QpStatus
+  p : Option (Vec σ.n)
+  ev : Vals σ
+  seed : σ.Seed
+  lamE : Vec σ.me
+  lamI : Vec σ.mi
+
+/-- `SolveStatus` (SST:162-180), as the restoration read-back sees it. -/
+inductive SolveStatus
+  | optimal
+  | infeasible
+  | numError
+  | iterLimit
+  | stalled
+  | workLimit
+  | timeLimit
+  | interrupted
+  | other
+  deriving DecidableEq
+
+/-- The restoration sub-solve's answer (`restoration-subsolve.md`, `SubOut`). -/
+structure SubOut (σ : Sig) where
+  status : SolveStatus
+  xr : Option (Vec σ.n)
+  evr : Vals σ
+  kktFin : Bool
+  feasR : Rd
+  boxR : Rd
+  hR : Rd
+  pricedFeas : Rd
+  stalled : Bool
+  certified : Bool
+  /-- `stopped_in_recovery` (S:8328-8350) -/
+  stopped : Bool
+  /-- R3's continuation predicate at S:8406-8417 (reduced rows, not stopped, no limit, neither
+  feasible nor improving, budget left) -/
+  r3 : Bool
+  /-- `gates_r.no_worse_than(entry_gates)` (S:8745-8756) -/
+  noWorse : Bool
+  spent : ℕ
+  lamE : Vec σ.me
+  lamI : Vec σ.mi
+  latch : Latch
+
+/-- The sub-solve's input. `cand` is the requester's offered start (S:11003-11012, 11839,
+11873); `allRows` the continuation flag (RS-13). -/
+structure SubIn (σ : Sig) where
+  x : Vec σ.n
+  ev : Vals σ
+  cand : Option (Vec σ.n)
+  allRows : Bool
+  budget : ℕ
+
+/-- The model-evaluation call kinds (`model-evaluation.md`). -/
+inductive EvKind
+  | values
+  | refresh
+  | full
+  deriving DecidableEq
+
+/-- The oracle relations of one solve (design §1.4, condition 4). Each field is a
+nondeterministic relation; `Oracles.Contract` is the conjunction of the sheet rows the model may
+assume, and nothing else. -/
+structure Oracles (σ : Sig) where
+  /-- `Qp`: the whole dispatch (`qp-subproblem.md`) -/
+  qp : QpIn σ → QpOut σ → Prop
+  /-- `Lad`: the elastic ladder (`elastic-ladder.md`) -/
+  lad : QpIn σ → QpOut σ → LadReport σ → Prop
+  /-- `Soc`: the SOC re-solve and its trial evaluation (`soc-subproblem.md`) -/
+  soc : QpIn σ → SocAns σ → Prop
+  /-- `Sub`: the restoration sub-solve (`restoration-subsolve.md`) -/
+  sub : SubIn σ → SubOut σ → Prop
+  /-- `Ev`: one model evaluation at a point (`model-evaluation.md`) -/
+  ev : EvKind → Vec σ.n → Vals σ → Prop
+  /-- the subproblem build (B1): opaque context, `subproblem_data_finite` (S:10130-10172) -/
+  build : DState σ → σ.QpCtx → Bool → Prop
+  /-- the equality-basis steps (`equality-basis.md`): new basis and whether carries drop -/
+  eqb : σ.Eqb → σ.Eqb → Bool → Prop
+
+/-- QP-1 (S:6957, 10564): after the cap retry no answer is `inexact`. [R walk, cap retry;
+I SSN/IPQP tier mappings] -/
+def QP_1 {σ : Sig} (O : Oracles σ) : Prop := ∀ i q, O.qp i q → q.status ≠ .inexact
+
+/-- EL-4 (SER:225): a usable report is routed as an optimal answer. [R] -/
+def EL_4 {σ : Sig} (O : Oracles σ) : Prop :=
+  ∀ i q r, O.lad i q r → r.usable = true → r.proj.status = .optimal
+
+/-- EL-6 (SI:922-933): weight exhaustion implies an optimal final rung. [R] -/
+def EL_6 {σ : Sig} (O : Oracles σ) : Prop :=
+  ∀ i q r, O.lad i q r → r.weightExh = true → r.proj.status = .optimal
+
+/-- SOC-4 (S:11573-11575): the SOC status is never `inexact`. [R] -/
+def SOC_4 {σ : Sig} (O : Oracles σ) : Prop := ∀ i a, O.soc i a → a.status ≠ .inexact
+
+/-- EV-2 (S:2874-2884): a non-finite evaluation has NaN `f`. [R] -/
+def EV_2 {σ : Sig} (O : Oracles σ) : Prop :=
+  ∀ k x v, O.ev k x v → v.finite = false → v.f = .nan
+
+/-- RS-10 (S:8355-8383) read with RS-7: a non-finite read-back never resumes. Encoded in the
+transcribed `restoStep`, listed here for completeness; no oracle constraint. -/
+def RS_10 {σ : Sig} (_O : Oracles σ) : Prop := True
+
+/-- The contract: the conjunction of the rows the P1 model encodes. Rows of the sheets that only
+HELD phases consume (QP-3, QP-4, EL-5, SOC-6, SO-*, RS-17 for the depth-1 recursion) are not
+encoded here; they are added when P3/P5 re-open. Permission rows (QP-11, EV-9, EQ-8, ENV-9,
+RS-18) are the absence of constraints. -/
+def Oracles.Contract {σ : Sig} (O : Oracles σ) : Prop :=
+  QP_1 O ∧ EL_4 O ∧ EL_6 O ∧ SOC_4 O ∧ EV_2 O
+
+/-! ## 7. Conformance labels (condition 1; `contracts/sqp-driver-conformance-labels.md`) -/
+
+/-- The 22 path-ending push sites of `run_major` at f651ed1f8, one label each. -/
+inductive Label
+  | ROLLBACK
+  | NONFINITE_ITERATE
+  | STOP
+  | FINISH_TEST
+  | HF_CERT
+  | NONFINITE_SUBPROBLEM
+  | LADDER_RUNG
+  | LADDER_FEASIBLE_EXIT
+  | LADDER_RESTORATION
+  | CURVATURE_SWITCH
+  | FAILURE_STEP
+  | FLOOR_EXIT_ROUTED
+  | FEASIBLE_FAILURE_EXIT
+  | ROUTED_RESTORATION
+  | ROUTED_RUNG
+  | FAILURE_EXIT
+  | EQB_HANDOFF_ZERO
+  | FLOOR_EXIT_REJECT
+  | FLOOR_RESTORATION
+  | REJECT_SHRINK
+  | RESTORE_VERDICT
+  | ACCEPT
+  deriving DecidableEq
+
+/-- The 22 labels, in push-site order. -/
+def Label.all : List Label :=
+  [.ROLLBACK, .NONFINITE_ITERATE, .STOP, .FINISH_TEST, .HF_CERT, .NONFINITE_SUBPROBLEM,
+   .LADDER_RUNG, .LADDER_FEASIBLE_EXIT, .LADDER_RESTORATION, .CURVATURE_SWITCH, .FAILURE_STEP,
+   .FLOOR_EXIT_ROUTED, .FEASIBLE_FAILURE_EXIT, .ROUTED_RESTORATION, .ROUTED_RUNG, .FAILURE_EXIT,
+   .EQB_HANDOFF_ZERO, .FLOOR_EXIT_REJECT, .FLOOR_RESTORATION, .REJECT_SHRINK, .RESTORE_VERDICT,
+   .ACCEPT]
+
+instance : Fintype Label :=
+  Fintype.ofList Label.all (by intro x; cases x <;> simp [Label.all])
+
+/-- The push site (line of S at f651ed1f8) of each label: the census of design §2.1. -/
+def Label.pushSite : Label → ℕ
+  | .ROLLBACK => 9447
+  | .NONFINITE_ITERATE => 9503
+  | .STOP => 10033
+  | .FINISH_TEST => 10047
+  | .HF_CERT => 10238
+  | .NONFINITE_SUBPROBLEM => 10276
+  | .LADDER_RUNG => 11058
+  | .LADDER_FEASIBLE_EXIT => 11073
+  | .LADDER_RESTORATION => 11102
+  | .CURVATURE_SWITCH => 11192
+  | .FAILURE_STEP => 11257
+  | .FLOOR_EXIT_ROUTED => 11331
+  | .FEASIBLE_FAILURE_EXIT => 11339
+  | .ROUTED_RESTORATION => 11353
+  | .ROUTED_RUNG => 11365
+  | .FAILURE_EXIT => 11372
+  | .EQB_HANDOFF_ZERO => 11455
+  | .FLOOR_EXIT_REJECT => 11836
+  | .FLOOR_RESTORATION => 11853
+  | .REJECT_SHRINK => 11863
+  | .RESTORE_VERDICT => 11894
+  | .ACCEPT => 11903
+
+/-- Sub-label `/MEASURE` (N1, S:9494) or `/SUBPROBLEM` (N2, S:10242). -/
+inductive RollbackSite
+  | measure
+  | subproblem
+  deriving DecidableEq
+
+/-- The caller of `stop_exit` (label 3): the exit test (T3) or one of the three engine-flag
+polls (T7). Not visible inside `stop_exit`; it must be passed in (worklist LBL-2). -/
+inductive StopSite
+  | exitTest
+  | build
+  | dispatch
+  | ladder
+  deriving DecidableEq
+
+/-- The limit flags of the exit test, in code order (S:10057-10068). -/
+inductive LimitKind
+  | probe
+  | work
+  | stall
+  | time
+  | guard
+  | iter
+  deriving DecidableEq
+
+/-- Label 4's sub-label: `/CONVERGED` or `/LIMIT/<kind>` then `/BEST` or `/CURRENT`. -/
+inductive FinishKind
+  | converged
+  | limit (k : LimitKind) (best : Bool)
+  deriving DecidableEq
+
+/-- A restoration requester's outcome sub-label (RS-5). -/
+inductive RestoKind
+  | refused
+  | resumed
+  | exited
+  deriving DecidableEq
+
+/-- Labels 12–14's `/NO_RUNG` (no rung left) or `/FLOOR` (a shrink rung at the floor). -/
+inductive NoRung
+  | noRung
+  | floor
+  deriving DecidableEq
+
+/-- Label 21's `/ZERO_ELASTIC`, `/OVERRIDE` or `/SIGNATURE`. -/
+inductive RestoreWhy
+  | zeroElastic
+  | override
+  | signature
+  deriving DecidableEq
+
+/-- Label 22's sub-label (A1–A6). -/
+inductive AcceptKind
+  | f
+  | h
+  | soc
+  | zero
+  | fullStep
+  | slackReset
+  deriving DecidableEq
+
+/-- The caller-arm suffix of labels 11 and 22: `·COMMIT` (C1) or `·STOPPED` (C0). Decided
+inside the branch at S:12084 (worklist LBL-4). -/
+inductive Suffix
+  | commit
+  | stopped
+  deriving DecidableEq
+
+/-- A LEAF: a label with its sub-labels. This is the natural key the Linux replay emits once
+per major; `Major` is indexed by it. -/
+inductive Leaf
+  | rollback (site : RollbackSite)
+  | nonfiniteIterate (start : Bool)
+  | stop (site : StopSite)
+  | finishTest (k : FinishKind)
+  | hfCert
+  | nonfiniteSubproblem (start : Bool)
+  | ladderRung (r : Rung)
+  | ladderFeasibleExit
+  | ladderRestoration (o : RestoKind) (seeded : Bool)
+  | curvatureSwitch
+  | failureStep (v : Verdict) (sfx : Suffix)
+  | floorExitRouted (nr : NoRung)
+  | feasibleFailureExit (nr : NoRung)
+  | routedRestoration (o : RestoKind) (nr : NoRung)
+  | routedRung (r : Rung) (replay : Bool)
+  | failureExit
+  | eqbHandoffZero
+  | floorExitReject
+  | floorRestoration (o : RestoKind)
+  | rejectShrink (c : Cause) (elastic : Bool)
+  | restoreVerdict (why : RestoreWhy) (o : RestoKind)
+  | accept (k : AcceptKind) (sfx : Suffix)
+
+/-- The label of a leaf. -/
+def Leaf.label : Leaf → Label
+  | .rollback _ => .ROLLBACK
+  | .nonfiniteIterate _ => .NONFINITE_ITERATE
+  | .stop _ => .STOP
+  | .finishTest _ => .FINISH_TEST
+  | .hfCert => .HF_CERT
+  | .nonfiniteSubproblem _ => .NONFINITE_SUBPROBLEM
+  | .ladderRung _ => .LADDER_RUNG
+  | .ladderFeasibleExit => .LADDER_FEASIBLE_EXIT
+  | .ladderRestoration _ _ => .LADDER_RESTORATION
+  | .curvatureSwitch => .CURVATURE_SWITCH
+  | .failureStep _ _ => .FAILURE_STEP
+  | .floorExitRouted _ => .FLOOR_EXIT_ROUTED
+  | .feasibleFailureExit _ => .FEASIBLE_FAILURE_EXIT
+  | .routedRestoration _ _ => .ROUTED_RESTORATION
+  | .routedRung _ _ => .ROUTED_RUNG
+  | .failureExit => .FAILURE_EXIT
+  | .eqbHandoffZero => .EQB_HANDOFF_ZERO
+  | .floorExitReject => .FLOOR_EXIT_REJECT
+  | .floorRestoration _ => .FLOOR_RESTORATION
+  | .rejectShrink _ _ => .REJECT_SHRINK
+  | .restoreVerdict _ _ => .RESTORE_VERDICT
+  | .accept _ _ => .ACCEPT
+
+/-- The leaves that end in a resumed restoration (RS-5 `kResumed`): the four requesters. -/
+def Leaf.resumes : Leaf → Bool
+  | .ladderRestoration .resumed _ => true
+  | .routedRestoration .resumed _ => true
+  | .floorRestoration .resumed => true
+  | .restoreVerdict _ .resumed => true
+  | _ => false
+
+/-- The leaves that commit (C1): a failure step or an accept, with the `·COMMIT` suffix. -/
+def Leaf.commits : Leaf → Bool
+  | .failureStep _ .commit => true
+  | .accept _ .commit => true
+  | _ => false
+
+open Classical
+
+/-! ## 8. Outcomes -/
+
+/-- The finishing `MajorOutcome` tags (SI:1922-1947) plus the C0 stop and the exception exit.
+`kContinue` and `kCommitAccepted` are not terminal: they are `Outcome.cont`. -/
+inductive FinishArm
+  | manual
+  | current
+  | budgetBest
+  | qpFailure
+  | restorationSeed
+  | restorationQp
+  /-- C0: the post-push stop poll retracts an accepted step (S:12084-12115) -/
+  | commitStopped
+  deriving DecidableEq
+
+/-- The result of one major: continue with a state, or finish through an arm with the state the
+arm reads (its returned point is decided by the arm, S:12227-12420). -/
+inductive Outcome (σ : Sig)
+  | cont (s : DState σ)
+  | term (arm : FinishArm) (s : DState σ)
+
+/-! ## 9. The per-major answers -/
+
+/-- Everything the oracles and the environment answered during one major (design §2.1
+`OracleAnswers`). A path reads a subset; `AnsOk` constrains only what the path reads. The
+RECORDED fields are named readings of the label table that the P1 model does not transcribe; the
+replay records each of them (`contracts/LINUX-WORKLIST.md`). -/
+structure Ans (σ : Sig) where
+  /-- RECORDED `kf`: `mj.kkt.finite` at the S:9474 measurement, tested at S:9493 -/
+  kf : Bool
+  /-- `at_start_point(st)` (labels 2, 6) -/
+  atStartPt : Bool
+  /-- RECORDED `max(kkt.residual(), complementarity)` for the watchdog (S:9625) -/
+  resid : Rd
+  /-- RECORDED `converged`, after the P5 re-measure and the P7 polish (S:9885-9986; KM-4) -/
+  converged : Bool
+  /-- RECORDED `feasibility_gates().within(feasTol)` at the iterate (KM-3) -/
+  within : Bool
+  /-- the P7 adoption: `some λ` iff a polish proposal was adopted (POL-2) -/
+  polish : Option (Vec σ.me × Vec σ.mi)
+  /-- P6: the tracked best after this major's measurement (opaque) -/
+  best : σ.Best
+  /-- RECORDED first true limit flag among probe/work/stall/time/guard (S:9994-10010) and
+  whether the arm is `kFinishBudgetBest` (S:10086-10096) -/
+  limit : Option LimitKind
+  budgetBest : Bool
+  /-- ENV: the token poll at the exit test (S:10025; polled only when `¬converged ∧ ¬intr`) -/
+  token : Bool
+  /-- B1/B2: the built context, RECORDED `subproblem_data_finite` after any B2 (S:10220), and
+  the B2 projection, if it fired (S:10182-10208): the clamped point and its evaluation -/
+  qctx : σ.QpCtx
+  qf : Bool
+  b2 : Option (Vec σ.n × Vals σ)
+  /-- B1 equality-basis step: the new basis and whether the carries drop (EQ-1, EQ-2) -/
+  eqbB : σ.Eqb
+  dropB : Bool
+  /-- T5: the Hessian-free certificate's adopted multipliers, if it fired (POL-4) -/
+  hf : Option (Vec σ.me × Vec σ.mi)
+  /-- ENV-3: the engine stop flag at the build, dispatch and ladder polls -/
+  s1 : Bool
+  s2 : Bool
+  s3 : Bool
+  /-- the dispatch answer (post cap retry and stagnation projection) -/
+  qs : QpOut σ
+  /-- RECORDED `qp_failure_is_retryable`'s box-with-`feasTol` conjunct (QP-5) -/
+  inBoxTol : Bool
+  /-- RECORDED `Eg` (EL-1, S:10928-10929) -/
+  eg : Bool
+  lad : LadReport σ
+  /-- `last_solve_warm_nonempty` (S:10806), read by `next_rung` -/
+  warmNonempty : Bool
+  /-- RECORDED `retry_regularization(ρ) ≠ ρ` (S:1337) -/
+  regDiffers : Bool
+  /-- the failure-step trial values at `x + p` (S:11232) -/
+  evF1 : Vals σ
+  /-- the main trial values at `x + p` (S:11409) -/
+  evT : Vals σ
+  /-- the equality-basis view at Z0 (S:11451) and the basis after the hand-off -/
+  eqbOn : Bool
+  eqbSuspect : Bool
+  eqbZ : σ.Eqb
+  /-- RECORDED `elastic_step_requests_restoration(…)` (S:11496-11510; FH:472-494) -/
+  ovr : Bool
+  socA : SocAns σ
+  /-- the experimental slack reset (S:11716-11773): the reset point, its values, and
+  `slack_reset_admits`'s parent-violation test -/
+  srX : Vec σ.n
+  srEv : Vals σ
+  srParentOk : Bool
+  /-- `take_rung`'s `recompute_after_qp_failure` (EQ-4): `some b` iff it returned true -/
+  eqbRung : Option σ.Eqb
+  /-- C0/C1: the token at the post-push poll (S:12084), the refreshed commit bundle (EV-8) and
+  the lifted multipliers (EQ-5) -/
+  tokC : Bool
+  evC : Vals σ
+  lamC : Vec σ.me × Vec σ.mi
+  /-- ENV-1: the callback's stop answer at this major's path-ending push -/
+  cb : Bool
+
+/-! ## 10. Intermediate states (the micro-steps) -/
+
+section States
+
+variable {σ : Sig}
+
+/-- The latch after a push whose callback answered `cb` (ENV-1; S:8879-8883). -/
+def pushLatch (L : Latch) (cb : Bool) : Latch := { L with intr := L.intr || cb }
+
+/-- P2/P3: the funnel seed on the first measured major (S:9566-9614): `reset(h_old)`, the warm
+re-base, and the only arming site of the full-step mode (design P3). -/
+def seedState (cfg : Cfg) (s : DState σ) : DState σ :=
+  if s.started then s
+  else
+    let F₁ := FunnelSt.reset cfg.K s.ev.h.toR s.funnel
+    let F₂ := match (if cfg.warmIngest then cfg.warmWidth else none) with
+      | some w => FunnelSt.resume cfg.K (max w (cfg.K.κbar * s.ev.h.toR)) F₁
+      | none => F₁
+    if cfg.warmIngest ∧ cfg.warmFullStep then
+      { s with funnel := FunnelSt.beginFull F₂, started := true,
+               fs := some ⟨s.x, s.lamE, s.lamI, s.ev, .val ⊤, .val ⊤, 0, 0⟩ }
+    else { s with funnel := F₂, started := true }
+
+/-- The `Rd` strict comparison `a < b` (false on NaN). -/
+def rdLt (a b : Rd) : Prop := ∃ x y : EReal, a = .val x ∧ b = .val y ∧ x < y
+
+/-- P4/P5: the watchdog observation and revert (S:9624-9748), constants
+`kWarmResidualGrowthMax = 2`, `kWarmFullStepWindow = 5` (`sqp_solver_types.h:49,54`). The revert
+moves `x, λ, ev` to the best snapshot, disarms the rollback, re-bases the funnel to
+`min(h_best, τ)`, leaves the mode, resets `rej, counted` and marks the subproblem stale; `Δ` is
+unchanged. -/
+def watchState (cfg : Cfg) (r : Rd) (s : DState σ) : DState σ :=
+  match s.fs with
+  | none => s
+  | some w =>
+    let w₁ : FsWatch σ :=
+      if rdLt r w.bres then { w with bres := r, bx := s.x, bE := s.lamE, bI := s.lamI,
+                                     bev := s.ev, since := 0, growth := 0, prevRes := r }
+      else { w with since := w.since + 1,
+                    growth := if rdLt w.prevRes r then w.growth + 1 else 0, prevRes := r }
+    if 2 ≤ w₁.growth ∨ 5 ≤ w₁.since then
+      { s with x := w₁.bx, lamE := w₁.bE, lamI := w₁.bI, ev := w₁.bev, rollback := none,
+               funnel := FunnelSt.resume cfg.K (min w₁.bev.h.toR s.funnel.τ) s.funnel,
+               fs := none, rej := 0, counted := 0, stale := true }
+    else { s with fs := some w₁ }
+
+/-- The post-prelude state (P2–P7), on a major with `kf`: seed, watchdog, best tracking (P6,
+opaque), and the polish adoption (P7: `λ := proposal`, `x` unchanged, POL-2). -/
+def preludeState (cfg : Cfg) (s : DState σ) (a : Ans σ) : DState σ :=
+  let s₁ := watchState cfg a.resid (seedState cfg s)
+  let s₂ := { s₁ with best := a.best }
+  match a.polish with
+  | some (le, li) => { s₂ with lamE := le, lamI := li }
+  | none => s₂
+
+/-- B1/B2: the stale rebuild (S:10130-10172) and the B2 box projection (S:10182-10208). B2 moves
+`x` and `ev` with no `rej` reset and no funnel change (design finding 4). -/
+def buildState (s : DState σ) (a : Ans σ) : DState σ :=
+  let s₁ : DState σ :=
+    if s.stale then { s with stale := false, eqb := a.eqbB, qp := a.qctx,
+                             haveSeed := s.haveSeed && !a.dropB }
+    else { s with qp := a.qctx }
+  match a.b2 with
+  | some (x, ev) => { s₁ with x := x, ev := ev }
+  | none => s₁
+
+/-- S:10280: a finite subproblem disarms the rollback. -/
+def qpState (s : DState σ) : DState σ := { s with rollback := none }
+
+/-- S:10405: the dispatch consumes the pending rung. -/
+def dispatchState (s : DState σ) : DState σ := { s with pending := none }
+
+/-- S:11380-11383: an optimal answer clears the failure bookkeeping. -/
+def optState (s : DState σ) : DState σ :=
+  { s with qpFail := 0, rungs := ∅, pending := none, fp := none }
+
+/-- The QP's input at the post-build state. -/
+def qpIn (s : DState σ) : QpIn σ := ⟨s.qp, s.Δ, s.seed, s.haveSeed, s.pending⟩
+
+/-- `take_rung(r)` (S:10815-10856): records the rung; R1 shrinks the radius; R3/R4 set the
+pending rung; R2 drops the seed, every other rung seeds from the failed answer; an equality-basis
+recompute marks the subproblem stale and drops the carries (EQ-4). -/
+def takeRung (cfg : Cfg) (r : Rung) (q : QpOut σ) (e : Option σ.Eqb) (s : DState σ) :
+    DState σ :=
+  let s₁ : DState σ := { s with rungs := insert r s.rungs }
+  let s₂ : DState σ :=
+    match r with
+    | .shrink => { s₁ with Δ := shrunk cfg.Δmax s.Δ }
+    | .algebra => { s₁ with pending := some .algebra }
+    | .reg => { s₁ with pending := some .reg }
+    | .cold => s₁
+  let s₃ : DState σ :=
+    if r = .cold then { s₂ with haveSeed := false } else { s₂ with seed := q.seed, haveSeed := true }
+  match e with
+  | some b => { s₃ with eqb := b, stale := true, haveSeed := false }
+  | none => s₃
+
+/-- The non-finite rollback's writes (S:9447-9472), from the snapshot `r`: restores `x, ev, λ`,
+shrinks the snapshot's radius, `rej := r.rej + 1`, `counted := r.counted`, marks stale, disarms,
+swaps the best back (opaque) and retracts the funnel's last judgement. -/
+def rollbackState (cfg : Cfg) (r : Snap σ) (b : σ.Best) (s : DState σ) : DState σ :=
+  { s with x := r.x, ev := r.ev, lamE := r.lamE, lamI := r.lamI, Δ := shrunk cfg.Δmax r.Δ,
+           rej := r.rej + 1, counted := r.counted, stale := true, rollback := none, best := b,
+           funnel := FunnelSt.retract s.funnel }
+
+end States
+
+/-! ## 11. Named guard quantities (the label table's "Named quantities") -/
+
+section Guards
+
+variable {σ : Sig}
+
+/-- `rb`: the rollback admission at S:9434-9435. -/
+def RB (cfg : Cfg) (s : DState σ) : Prop :=
+  ∃ r, s.rollback = some r ∧ s.fs = none ∧ ¬ shrinkHitsFloor cfg.Δmin r.Δ
+
+/-- `T`, without the stop terms: `converged ∨ limit ∨ iter + restoration_iters ≥ eff_max_iter`
+(S:9994-10041). -/
+def iterLimit (cfg : Cfg) (s : DState σ) : Prop := cfg.maxIter ≤ s.iter + s.spentResto
+
+/-- `stopT := (st.interrupted ∨ token_stop) ∧ ¬converged` (S:10042). -/
+def StopT (s : DState σ) (a : Ans σ) : Prop :=
+  a.converged = false ∧ (s.latch.intr = true ∨ a.token = true)
+
+/-- `T` (S:9994-10041). -/
+def ExitT (cfg : Cfg) (s : DState σ) (a : Ans σ) : Prop :=
+  a.converged = true ∨ StopT s a ∨ a.limit.isSome ∨ iterLimit cfg s
+
+/-- `pred ≤ 100·ε·max(1, |f|)` for a non-NaN `pred` (S:1350-1351). `std::max(1.0, NaN)` is `1.0`;
+an infinite `f` makes the right side `+inf`. -/
+def noiseOK (eps : ℝ) (f : Rd) (p : EReal) : Prop :=
+  match f.fin, f with
+  | some fr, _ => p ≤ ((100 * eps * max 1 |fr| : ℝ) : EReal)
+  | none, .nan => p ≤ ((100 * eps : ℝ) : EReal)
+  | none, .val _ => True
+
+/-- The trust-region floor exit `within(feasTol) ∧ pred ≤ 100·ε·max(1, |f|)` (S:1348-1352;
+FP-8), negation-safe. `std::max(1.0, NaN) = 1.0`; an infinite `f` gives an infinite floor. -/
+def FloorExit (cfg : Cfg) (within : Bool) (f pred : Rd) : Prop :=
+  within = true ∧ ∃ p : EReal, pred = .val p ∧ noiseOK cfg.machEps f p
+
+/-- `subproblem_failure_at_feasible_point` (S:12437-12441, 1343-1346). -/
+def FF (cfg : Cfg) (q : QpOut σ) (within : Bool) : Prop :=
+  cfg.role = .main ∧ (q.status = .numError ∨ q.status = .iterLimit) ∧ within = true
+
+/-- `next_rung()` at a state (S:10797-10812). -/
+def nextRung (s : DState σ) (q : QpOut σ) (a : Ans σ) : Option Rung :=
+  chooseRung ⟨s.rungs, q.cuts, a.warmNonempty, q.walkOwns, q.depOrZero, a.regDiffers⟩
+
+/-- `NF`: no rung, or a shrink rung at the floor (S:11310-11319). -/
+def NF (cfg : Cfg) (s : DState σ) (r : Option Rung) : Prop :=
+  r = none ∨ (r = some .shrink ∧ shrinkHitsFloor cfg.Δmin s.Δ)
+
+/-- `LT`: `ladder_exit_is_terminal` (S:11031-11036). -/
+def LT (cfg : Cfg) (s : DState σ) (q : QpOut σ) (within : Bool) : Prop :=
+  cfg.role = .sub ∨ (FF cfg q within ∧ q.fallback = false) ∨ ¬ admissible cfg s
+
+/-- `E1g` (S:11037-11042). -/
+def E1g (cfg : Cfg) (s : DState σ) (a : Ans σ) (r : Rung) : Prop :=
+  LT cfg s a.qs a.within ∧ cfg.stopPhase = false ∧ a.qs.walkOwns = true ∧
+    s.qpFail < cfg.maxFail ∧ a.qs.p.isSome ∧ nextRung s a.qs a = some r ∧
+    ¬ (r = .shrink ∧ shrinkHitsFloor cfg.Δmin s.Δ)
+
+/-- The answer routed on after the elastic test: the projected ladder answer when the route was
+entered and the ladder was usable (E3, S:11114-11117), else the dispatch answer. -/
+def qsE (a : Ans σ) : QpOut σ := if a.eg = true ∧ a.lad.usable = true then a.lad.proj else a.qs
+
+/-- `elastic_applied` (S:10655, 11116): a fallback report, or E3. -/
+def elasticApplied (a : Ans σ) : Bool := a.qs.fallback || (a.eg && a.lad.usable)
+
+/-- `elastic_weight_exhausted` (S:10659, 11117): only this major's own usable ladder. -/
+def weightExh (a : Ans σ) : Bool := a.eg && a.lad.usable && a.lad.weightExh
+
+/-- The failure-step pre-gate (S:11223-11228). -/
+def F1pre (cfg : Cfg) (s : DState σ) (a : Ans σ) : Prop :=
+  cfg.qpFailureStep = true ∧ a.qs.walkOwns = true ∧ s.fs = none ∧ a.qs.certRefusals = false ∧
+    retryable a.qs a.inBoxTol ∧ ∃ v, a.qs.p = some v ∧ 0 < ‖v‖
+
+/-- The failure-step gate `pred > 0 ∨ (h_old > feasTol ∧ h_trial ≤ 0.5·h_old)` (S:11236-11237;
+FP-13), with `h_old = row.violation_l1`. -/
+def F1gate (cfg : Cfg) (hOld : Rd) (a : Ans σ) : Prop :=
+  a.qs.pred.gtR 0 ∨
+    (hOld.gtR cfg.feasTol ∧ ∃ x y : ℝ, hOld.fin = some x ∧ a.evF1.h.fin = some y ∧ y ≤ x / 2)
+
+/-- The failure-step judge context (S:11239-11245). -/
+def f1Ctx (s₂ : DState σ) (hOld : Rd) (a : Ans σ) : JCtx :=
+  ⟨s₂.ev.f, a.evF1.f, hOld, a.evF1.h, a.qs.pred, s₂.rej⟩
+
+/-- The zero-step test (S:11439-11441; FP-7). -/
+def ZeroStep (cfg : Cfg) (q : QpOut σ) : Prop :=
+  q.regionLimited = false ∧ ∃ v, q.p = some v ∧ ‖v‖ ≤ cfg.qpFeasTol * max 1 ‖v‖
+
+/-- The main judge context (S:11411-11418): `f_old` is `st.ev.f` after any B2 move, `h_old` is
+the measured `row.violation_l1` (before B2: design §2.2's B2 hazard, kept as the code has it). -/
+def mainCtx (s₁ s₂ : DState σ) (a : Ans σ) : JCtx :=
+  ⟨s₂.ev.f, a.evT.f, s₁.ev.h, a.evT.h, (qsE a).pred, s₂.rej⟩
+
+/-- The verdict micro-steps of S:11465-11773, as one function of the post-optimal state. Output:
+the final verdict, the first verdict's reject cause, the funnel state after every judge call,
+whether the SOC (A3) or the slack reset (A6) was applied, and the trial point, values and
+context the commit reads. -/
+structure VOut (σ : Sig) where
+  v : Verdict
+  rc : Cause
+  F : FunnelSt
+  socApplied : Bool
+  srAdmitted : Bool
+  xT : Option (Vec σ.n)
+  evT : Vals σ
+  ctx : JCtx
+
+/-- The first verdict (S:11465-11471): zero-elastic exhaustion → restore; zero step → an
+unjudged f-accept; otherwise `judge`. With the reject cause and the funnel after the call. -/
+def firstV (cfg : Cfg) (s₁ sO : DState σ) (a : Ans σ) : Verdict × Cause × FunnelSt :=
+  if ZeroStep cfg (qsE a) ∧ elasticApplied a = true ∧ s₁.ev.h.gtR cfg.feasTol then
+    (.restore, .none, sO.funnel)
+  else if ZeroStep cfg (qsE a) then (.acceptF, .none, sO.funnel)
+  else judge cfg.K sO.funnel (mainCtx s₁ sO a)
+
+/-- The verdict after the elastic restoration override (S:11496-11510). -/
+def v1 (cfg : Cfg) (s₁ sO : DState σ) (a : Ans σ) : Verdict :=
+  let f := firstV cfg s₁ sO a
+  if f.1 = .reject ∧ f.2.1 = .decrease ∧ a.ovr = true then .restore else f.1
+
+/-- The funnel after the unjudged-commit note (S:11513-11517). -/
+def F1v (cfg : Cfg) (s₁ sO : DState σ) (a : Ans σ) : FunnelSt :=
+  if ZeroStep cfg (qsE a) ∧ ¬ (elasticApplied a = true ∧ s₁.ev.h.gtR cfg.feasTol) then
+    FunnelSt.noteUnjudged (firstV cfg s₁ sO a).2.2
+  else (firstV cfg s₁ sO a).2.2
+
+/-- The SOC gate (S:11529-11530; SOC-1). -/
+def SocGate (cfg : Cfg) (s₁ sO : DState σ) (a : Ans σ) : Prop :=
+  v1 cfg s₁ sO a = .reject ∧ cfg.soc = true ∧ elasticApplied a = false ∧
+    rdLt (mainCtx s₁ sO a).hOld (mainCtx s₁ sO a).hNew ∧ a.evT.finite = true
+
+/-- The verdict pipeline: the first verdict, the override, the unjudged note, the SOC judged with
+the ORIGINAL `pred_df` (S:11529-11702, S:11667), and the sub-driver slack reset with its
+retraction (S:11716-11773). -/
+def verdictPipe (cfg : Cfg) (s₁ sO : DState σ) (a : Ans σ) : VOut σ :=
+  let ctx := mainCtx s₁ sO a
+  let rc := (firstV cfg s₁ sO a).2.1
+  let F₁ := F1v cfg s₁ sO a
+  let socCtx : JCtx := { ctx with fNew := a.socA.ev.f, hNew := a.socA.ev.h }
+  let js := judge cfg.K F₁ socCtx
+  let socRan : Prop := SocGate cfg s₁ sO a ∧ a.socA.status = .optimal ∧ a.socA.p.isSome
+  let socApplied : Prop := socRan ∧ accepts js.1 = true
+  let v₂ : Verdict := if socApplied then js.1 else v1 cfg s₁ sO a
+  let F₂ : FunnelSt := if socRan then js.2.2 else F₁
+  let srCtx : JCtx := { ctx with fNew := a.srEv.f, hNew := a.srEv.h }
+  let srGate : Prop := v₂ = .reject ∧ rc = .ceiling ∧ ¬ socApplied ∧ cfg.role = .sub ∧
+    cfg.slackReset = true ∧ a.evT.finite = true ∧ a.srEv.finite = true
+  let jr := judge cfg.K F₂ srCtx
+  let srAcc : Prop := srGate ∧ accepts jr.1 = true
+  let srAdm : Prop := srAcc ∧ a.srParentOk = true
+  { v := if srAdm then jr.1 else v₂
+    rc := rc
+    F := if srAdm then jr.2.2 else if srAcc then FunnelSt.retract jr.2.2
+         else if srGate then jr.2.2 else F₂
+    socApplied := decide socApplied
+    srAdmitted := decide srAdm
+    xT := if srAdm then some a.srX else if socApplied then a.socA.p.map (fun v => sO.x + v)
+          else (qsE a).p.map (fun v => sO.x + v)
+    evT := if srAdm then a.srEv else if socApplied then a.socA.ev else a.evT
+    ctx := if srAdm then srCtx else if socApplied then socCtx else ctx }
+
+/-- Label 22's sub-label decision (labels table, row 22). -/
+def acceptKind (cfg : Cfg) (sO : DState σ) (a : Ans σ) (o : VOut σ) : AcceptKind :=
+  if o.socApplied then .soc
+  else if o.srAdmitted then .slackReset
+  else if ZeroStep cfg (qsE a) then .zero
+  else if sO.fs.isSome ∧ o.rc = .none then .fullStep
+  else if o.v = .acceptF then .f else .h
+
+/-- C1, the commit (S:12121-12225): arms the rollback with the pre-growth radius and the current
+counters, grows the radius under `trust_region_grows`, moves to the trial, installs the refreshed
+bundle (EV-8), sets `λ` unless a failure step, seeds, counts the accept, resets `rej, counted`,
+marks stale, leaves the start point. `xC` is the committed point, `seedC` the seed it leaves,
+`fail` the failure-step flag, `ctx` the judged context, `feas` "the verdict is h-type". -/
+def commitState (cfg : Cfg) (s : DState σ) (a : Ans σ) (xC : Vec σ.n) (seedC : σ.Seed)
+    (fail : Bool) (binding : Bool) (ctx : JCtx) (feas : Bool) (F : FunnelSt) : DState σ :=
+  let grows : Prop := GrowsP cfg.growth fail binding s.Δ ctx.pred (Rd.sub s.ev.f ctx.fNew) feas
+  { s with rollback := some ⟨s.x, s.lamE, s.lamI, s.ev, s.Δ, s.rej, s.counted⟩
+           Δ := if grows then grow cfg.Δmax s.Δ else s.Δ
+           x := xC
+           ev := a.evC
+           lamE := if fail then s.lamE else a.lamC.1
+           lamI := if fail then s.lamI else a.lamC.2
+           seed := seedC
+           haveSeed := true
+           stepsAccepted := s.stepsAccepted + 1
+           rej := 0
+           counted := 0
+           stale := true
+           atStart := false
+           funnel := F
+           latch := pushLatch s.latch a.cb
+           iter := s.iter + 1 }
+
+/-- C0, the post-push stop poll (S:12084): the callback latch after this push, or the token. -/
+def C0 (s : DState σ) (a : Ans σ) : Prop := (pushLatch s.latch a.cb).intr = true ∨ a.tokC = true
+
+/-- The state at a C0 stop: the judgement retracted, nothing moved (S:12084-12115). -/
+def stoppedState (s : DState σ) (a : Ans σ) (F : FunnelSt) : DState σ :=
+  { s with funnel := FunnelSt.retract F, latch := pushLatch s.latch a.cb }
+
+/-- A continuing major's loop increment and push latch. -/
+def contState (s : DState σ) (a : Ans σ) : DState σ :=
+  { s with iter := s.iter + 1, latch := pushLatch s.latch a.cb }
+
+end Guards
+
+/-! ## 12. Restoration as a sub-solve oracle (`restoration-subsolve.md`) -/
+
+section Resto
+
+variable {σ : Sig}
+
+/-- A requester's view of `enter_restoration` (SI:1953-1962; RS-5). -/
+inductive RestoResult (σ : Sig)
+  | refused (s : DState σ)
+  | resumed (s : DState σ)
+  | exited (s : DState σ)
+
+/-- RS-1: the entry refusal (S:7214-7244), skipped by the continuation. -/
+def RefuseEntry (cfg : Cfg) (s : DState σ) (allRows : Bool) : Prop :=
+  allRows = false ∧ (cfg.role = .sub ∨ ¬ admissible cfg s)
+
+/-- RS-2: the budget refusal (S:7245-7261). -/
+def RefuseBudget (cfg : Cfg) (s : DState σ) : Prop := cfg.maxIter ≤ s.iter + 1 + s.spentResto
+
+/-- RS-4: the admission writes (S:7262-7277), plus the sub-solve's spend (RS-6, S:7586). -/
+def admitState (s : DState σ) (allRows : Bool) (o : SubOut σ) : DState σ :=
+  { s with resto := { s.resto with used := true,
+                                   entries := if allRows then s.resto.entries
+                                              else s.resto.entries + 1 },
+           spentResto := s.spentResto + o.spent }
+
+/-- RS-7: the resume gate (S:8434-8451), with `h_in = constraint_violation_l1(st.ev)` at entry
+(S:7364). -/
+def ResumeGate (cfg : Cfg) (hIn : Rd) (o : SubOut σ) : Prop :=
+  o.xr.isSome ∧ o.kktFin = true ∧ o.stopped = false ∧
+    (o.feasR.leR cfg.feasTol ∨
+      (0 < cfg.rrr ∧ ¬ o.feasR.leR cfg.feasTol ∧ o.boxR.leR cfg.feasTol ∧
+        (∃ h hi : ℝ, o.hR.fin = some h ∧ hIn.fin = some hi ∧ h ≤ cfg.rrr * hi) ∧
+        (o.status = .numError ∨ o.status = .stalled ∨ (o.status = .workLimit ∧ o.stalled = true) ∨
+          (o.status = .optimal ∧ ¬ o.pricedFeas.gtR (2 * cfg.feasTol)))))
+
+/-- RS-8: the resume writes (S:8464-8501). The restored point's `h` is finite here (KM-2 [I]:
+a finite read-back KKT implies a finite bundle), so `toR` reads the real value. -/
+def resumeState (cfg : Cfg) (s : DState σ) (o : SubOut σ) (xr : Vec σ.n) : DState σ :=
+  { s with x := xr, ev := o.evr, atStart := false, lamE := 0, lamI := 0,
+           funnel := FunnelSt.resume cfg.K o.hR.toR s.funnel,
+           resto := { s.resto with accAtResume := s.stepsAccepted },
+           fs := none, Δ := restartRadius cfg, rej := 0, counted := 0, qpFail := 0, rungs := ∅,
+           pending := none, fp := none, stale := true, haveSeed := false }
+
+/-- RS-10/RS-11/RS-15: the exit writes (S:8355-8383, 8522-8770): `x` moves to the read-back
+point when finite, kept, and not reverted by the no-worse gate or a stop; `λ` from the sub's
+selectors (zero on the non-finite exit); the latch from the sub. `ev` is not updated (S:8530). -/
+def exitState (s : DState σ) (o : SubOut σ) : DState σ :=
+  let keep : Prop := o.kktFin = true ∧ o.stopped = false ∧
+    (o.status = .infeasible ∧ o.certified = true ∨ o.noWorse = true)
+  match o.xr with
+  | some xr =>
+    if o.kktFin = false then { s with lamE := 0, lamI := 0, latch := o.latch }
+    else if keep then { s with x := xr, lamE := o.lamE, lamI := o.lamI, latch := o.latch }
+    else { s with latch := o.latch }
+  | none => { s with lamE := 0, lamI := 0, latch := o.latch }
+
+/-- RS-17: the sub-driver's radius options (S:7542-7545): `Δinit := isfinite(Δ) ? max(Δ, restart)
+: Δmax`, `Δmax := max(Δmax, Δinit)`, `Δmin` inherited; the role is `sub` and
+`stop_phase_on_qp_failure_` is the requester's choice (S:7818). The other option overrides of
+RS-17 (`equality_basis`, `qp_mode`, scaling, `return_best`) are not fields of `Cfg`. The
+sub-driver re-validates (S:3224-3225). Consumed only by the radius invariant for the sub-driver;
+the depth-1 recursion that would run `Major (subCfg …)` is HELD. -/
+def subCfg (cfg : Cfg) (Δ : Radius) (stopPhase : Bool) : Cfg :=
+  let Δi : Radius := if Δ < ⊤ then max Δ (restartRadius cfg) else cfg.Δmax
+  { cfg with role := .sub, stopPhase := stopPhase, Δinit := Δi, Δmax := max cfg.Δmax Δi }
+
+/-- `enter_restoration` (S:7193-8771) as a function of the two sub-solve answers: the first
+phase `o₁` and, if R3 fires, the all-rows continuation `o₂` (depth ≤ 1 by construction, RS-13:
+the continuation is entered with `allRows = true` and never recurses). -/
+def restoStep (cfg : Cfg) (s : DState σ) (o₁ o₂ : SubOut σ) : RestoResult σ :=
+  if RefuseEntry cfg s false then .refused s
+  else if RefuseBudget cfg s then .refused s
+  else
+    let s₁ := admitState s false o₁
+    match o₁.xr with
+    | none => .exited (exitState s₁ o₁)
+    | some x₁ =>
+      if o₁.kktFin = true ∧ o₁.r3 = true then
+        -- R3: the all-rows continuation (S:8406-8417): budget refusal only, no entry count;
+        -- its refusal keeps the first phase's admission writes
+        if RefuseBudget cfg s₁ then .refused s₁
+        else
+          let s₂ := admitState s₁ true o₂
+          match o₂.xr with
+          | some x₂ => if ResumeGate cfg s.ev.h o₂ then .resumed (resumeState cfg s₂ o₂ x₂)
+                       else .exited (exitState s₂ o₂)
+          | none => .exited (exitState s₂ o₂)
+      else if ResumeGate cfg s.ev.h o₁ then .resumed (resumeState cfg s₁ o₁ x₁)
+      else .exited (exitState s₁ o₁)
+
+/-- The sub-solve's input at the requester. -/
+def subIn (cfg : Cfg) (s : DState σ) (cand : Option (Vec σ.n)) (allRows : Bool) : SubIn σ :=
+  ⟨s.x, s.ev, cand, allRows, cfg.maxIter - (s.iter + 1 + s.spentResto)⟩
+
+/-- `Resto cfg O s cand r`: restoration from requester state `s` returns `r`, for sub-solve
+answers admitted by the `Sub` oracle. The oracle is consulted only past the refusals. -/
+def Resto (cfg : Cfg) (O : Oracles σ) (s : DState σ) (cand : Option (Vec σ.n))
+    (r : RestoResult σ) : Prop :=
+  ∃ o₁ o₂ : SubOut σ, restoStep cfg s o₁ o₂ = r ∧
+    (¬ RefuseEntry cfg s false ∧ ¬ RefuseBudget cfg s → O.sub (subIn cfg s cand false) o₁) ∧
+    (o₁.r3 = true → O.sub (subIn cfg (admitState s false o₁) cand true) o₂)
+
+/-- The requester's outcome sub-label. -/
+def RestoResult.kind : RestoResult σ → RestoKind
+  | .refused _ => .refused
+  | .resumed _ => .resumed
+  | .exited _ => .exited
+
+/-- A requester's major outcome (RS-16): resumed continues with the restored state; refused and
+exited finish through the requester's arm. -/
+def restoOutcome (a : Ans σ) (arm : FinishArm) : RestoResult σ → Outcome σ
+  | .refused s' => .term arm (contState s' a)
+  | .resumed s' => .cont (contState s' a)
+  | .exited s' => .term arm (contState s' a)
+
+end Resto
+
+/-! ## 13. Path states and prefixes of the routing branches -/
+
+section Paths
+
+variable {σ : Sig}
+
+/-- Path prefixes of the label table. `Ptest`: reached the build. -/
+def Ptest (cfg : Cfg) (s : DState σ) (a : Ans σ) : Prop := a.kf = true ∧ ¬ ExitT cfg s a
+
+/-- `P_qp`: reached the elastic test. -/
+def Pqp (cfg : Cfg) (s : DState σ) (a : Ans σ) : Prop :=
+  Ptest cfg s a ∧ a.qf = true ∧ a.s1 = false ∧ a.s2 = false
+
+/-- The state at the elastic test: prelude, build, the S:10280 disarm and the S:10405 dispatch. -/
+def dispS (cfg : Cfg) (s : DState σ) (a : Ans σ) : DState σ :=
+  dispatchState (qpState (buildState (preludeState cfg s a) a))
+
+/-- The routing branch is taken (past the elastic route): `¬Eg`, or `Eg` with a usable ladder. -/
+def PastElastic (a : Ans σ) : Prop := a.eg = false ∨ (a.s3 = false ∧ a.lad.usable = true)
+
+/-- `P_fail`: the failed-QP routing branch (S:11158). -/
+def Pfail (cfg : Cfg) (s : DState σ) (a : Ans σ) : Prop :=
+  Pqp cfg (preludeState cfg s a) a ∧ PastElastic a ∧ (qsE a).status ≠ .optimal
+
+/-- `P_opt` (S:11380). -/
+def Popt0 (cfg : Cfg) (s : DState σ) (a : Ans σ) : Prop :=
+  Pqp cfg (preludeState cfg s a) a ∧ PastElastic a ∧ (qsE a).status = .optimal
+
+/-- The failure-step judge call (S:11246), if the gate admits it. -/
+def f1J (cfg : Cfg) (s : DState σ) (a : Ans σ) : Verdict × Cause × FunnelSt :=
+  judge cfg.K (dispS cfg s a).funnel (f1Ctx (dispS cfg s a) (preludeState cfg s a).ev.h a)
+
+/-- The failure-step trial was judged (pre-gate and gate passed). -/
+def F1judged (cfg : Cfg) (s : DState σ) (a : Ans σ) : Prop :=
+  F1pre cfg (dispS cfg s a) a ∧ F1gate cfg (preludeState cfg s a).ev.h a
+
+/-- `F1g`: judged and accepted (S:11247-11248). -/
+def F1g (cfg : Cfg) (s : DState σ) (a : Ans σ) : Prop :=
+  F1judged cfg s a ∧ accepts (f1J cfg s a).1 = true
+
+/-- The funnel after the failure-step attempt: a judged, rejected trial leaves `judge`'s
+bookkeeping (`τLast`, `judged`) and an unchanged width. -/
+def failFunnel (cfg : Cfg) (s : DState σ) (a : Ans σ) : FunnelSt :=
+  if F1judged cfg s a then (f1J cfg s a).2.2 else (dispS cfg s a).funnel
+
+/-- `P_route := P_fail ∧ ¬cs ∧ ¬F1g`. -/
+def RouteP (cfg : Cfg) (s : DState σ) (a : Ans σ) : Prop :=
+  Pfail cfg s a ∧ ¬ (cfg.stopPhase = true ∧ a.qs.walkOwns = true) ∧ ¬ F1g cfg s a
+
+/-- `RO` (S:11283-11284). -/
+def RO (cfg : Cfg) (s : DState σ) (a : Ans σ) : Prop :=
+  (dispS cfg s a).qpFail < cfg.maxFail ∧ retryable a.qs a.inBoxTol
+
+/-- `NF` with its sub-label (S:11310-11319). -/
+def NFat (cfg : Cfg) (s : DState σ) (a : Ans σ) (nr : NoRung) : Prop :=
+  let r := nextRung (dispS cfg s a) a.qs a
+  (nr = .noRung ∧ r = none) ∨
+    (nr = .floor ∧ r = some .shrink ∧ shrinkHitsFloor cfg.Δmin (dispS cfg s a).Δ)
+
+/-- The state after the routed-failure bookkeeping (S:11287-11306): the replay check, `fp`,
+`rej+1`, `counted+1`, on the funnel the failure-step attempt left. -/
+def routedState (cfg : Cfg) (s : DState σ) (a : Ans σ) : DState σ :=
+  let sD := dispS cfg s a
+  let replay : Prop := sD.fp = some a.qs.fp
+  let rejected : Prop := F1judged cfg s a ∧ ¬ F1g cfg s a
+  { sD with qpFail := if ¬ rejected ∧ ¬ replay then sD.qpFail + 1 else sD.qpFail,
+            fp := some a.qs.fp, rej := sD.rej + 1, counted := sD.counted + 1,
+            funnel := failFunnel cfg s a }
+
+/-- T12's state: no routing bookkeeping (S:11371-11378). -/
+def failState (cfg : Cfg) (s : DState σ) (a : Ans σ) : DState σ :=
+  { dispS cfg s a with funnel := failFunnel cfg s a }
+
+/-- The post-optimal state (S:11380-11383). -/
+def optS (cfg : Cfg) (s : DState σ) (a : Ans σ) : DState σ := optState (dispS cfg s a)
+
+/-- The verdict pipeline's output at this major. -/
+def vOut (cfg : Cfg) (s : DState σ) (a : Ans σ) : VOut σ :=
+  verdictPipe cfg (preludeState cfg s a) (optS cfg s a) a
+
+/-- `P_v := P_opt ∧ ¬Z0g` (production: `hand_off_enabled = true`). -/
+def Popt (cfg : Cfg) (s : DState σ) (a : Ans σ) : Prop :=
+  Popt0 cfg s a ∧ ¬ (ZeroStep cfg (qsE a) ∧ a.eqbOn = true ∧ a.eqbSuspect = true)
+
+/-- The reject branch's bookkeeping before the floor test (S:11800-11801). -/
+def rejS (cfg : Cfg) (s : DState σ) (a : Ans σ) : DState σ :=
+  { optS cfg s a with rej := (optS cfg s a).rej + 1, counted := (optS cfg s a).counted + 1,
+                      funnel := (vOut cfg s a).F }
+
+/-- X1's writes (S:11800-11801, 11863-11867): the reject bookkeeping, then the shrink and the
+seed from this major's answer. -/
+def shrinkState (cfg : Cfg) (s : DState σ) (a : Ans σ) : DState σ :=
+  { rejS cfg s a with Δ := shrunk cfg.Δmax (rejS cfg s a).Δ, seed := (qsE a).seed,
+                      haveSeed := true }
+
+end Paths
+
+/-! ## 14. Answer admissibility (path-aware) -/
+
+section AnsOk
+
+variable {σ : Sig}
+
+/-- `AnsOk cfg O s a`: every answer the major's path reads is admitted by its oracle. The build
+and the dispatch are read on every path past the exit test; the ladder past `Eg`; the failure-
+step trial values under its pre-gate; the main trial values on the optimal branch; the SOC under
+its gate. Recorded readings carry no constraint here; the replay checks them. -/
+def AnsOk (cfg : Cfg) (O : Oracles σ) (s : DState σ) (a : Ans σ) : Prop :=
+  let s₁ := preludeState cfg s a
+  let sD := dispS cfg s a
+  (Ptest cfg s₁ a → O.build s₁ a.qctx a.qf) ∧
+  (Pqp cfg s₁ a → O.qp (qpIn sD) a.qs) ∧
+  (Pqp cfg s₁ a ∧ a.eg = true ∧ a.s3 = false → O.lad (qpIn sD) a.qs a.lad) ∧
+  (Pfail cfg s a ∧ F1pre cfg sD a → ∀ v, a.qs.p = some v → O.ev .values (sD.x + v) a.evF1) ∧
+  (Popt0 cfg s a → ∀ v, (qsE a).p = some v → O.ev .values (sD.x + v) a.evT) ∧
+  (Popt cfg s a ∧ SocGate cfg s₁ (optS cfg s a) a → O.soc (qpIn sD) a.socA)
+
+end AnsOk
+
+/-! ## 15. The per-major relation `Major` (one constructor per leaf) -/
+
+section Major
+
+variable {σ : Sig}
+
+/-- `Major cfg O c s r`: one major from state `s` ends in leaf `c` with outcome `r`. Every
+constructor: (i) names its label and push site, (ii) carries its anchor range, (iii) says in one
+line what code change invalidates it (condition 2). The guard is the label table's guard, over
+the answers `a` (admitted by `AnsOk`) and the intermediate states. -/
+inductive Major (cfg : Cfg) (O : Oracles σ) : Leaf → DState σ → Outcome σ → Prop
+  /-- **N1, label `ROLLBACK/MEASURE`** (push S:9447; caller S:9494; lambda S:9433-9473).
+  Guard `¬kf ∧ rb`. INVALIDATED BY: a change to the rollback admission (S:9434-9435) or to the
+  restored fields (S:9448-9472). -/
+  | rollbackMeasure (s : DState σ) (a : Ans σ) (r : Snap σ) (b : σ.Best)
+      (hok : AnsOk cfg O s a) (hkf : a.kf = false) (hr : s.rollback = some r)
+      (hrb : RB cfg s) :
+      Major cfg O (.rollback .measure) s (.cont (contState (rollbackState cfg r b s) a))
+  /-- **T1, label `NONFINITE_ITERATE`** (push S:9503; S:9497-9561 → arm S:12227-12237).
+  Guard `¬kf ∧ ¬rb`. INVALIDATED BY: a new recovery for a non-finite iterate before S:9497. -/
+  | nonfiniteIterate (s : DState σ) (a : Ans σ) (hok : AnsOk cfg O s a) (hkf : a.kf = false)
+      (hrb : ¬ RB cfg s) :
+      Major cfg O (.nonfiniteIterate a.atStartPt) s (.term .manual (contState s a))
+  /-- **T3, label `STOP/EXIT_TEST`** (push S:10033 in `stop_exit` S:10030-10035; caller S:10043).
+  Guard `kf ∧ T ∧ stopT`. INVALIDATED BY: a change to the exit-test order (S:10039-10043). -/
+  | stopExitTest (s : DState σ) (a : Ans σ) (hok : AnsOk cfg O s a) (hkf : a.kf = true)
+      (hT : StopT (preludeState cfg s a) a) :
+      Major cfg O (.stop .exitTest) s (.term .current (contState (preludeState cfg s a) a))
+  /-- **T2/T4, label `FINISH_TEST`** (push S:10047; S:10039-10100 → arms S:12238-12279).
+  Guard `kf ∧ T ∧ ¬stopT`; sub-label `/CONVERGED` or the first limit. INVALIDATED BY: a new limit
+  flag or a re-ordering of S:10057-10068. -/
+  | finishTest (s : DState σ) (a : Ans σ) (k : FinishKind) (hok : AnsOk cfg O s a)
+      (hkf : a.kf = true) (hT : ExitT cfg (preludeState cfg s a) a)
+      (hst : ¬ StopT (preludeState cfg s a) a)
+      (hk : k = if a.converged = true then .converged
+                else match a.limit with
+                  | some l => .limit l a.budgetBest
+                  | none => .limit .iter a.budgetBest) :
+      Major cfg O (.finishTest k) s
+        (.term (if a.converged = false ∧ a.budgetBest = true then .budgetBest else .current)
+          (contState (preludeState cfg s a) a))
+  /-- **T5, label `HF_CERT`** (push S:10238; S:10220-10240, 13201-13257). Guard
+  `P_test ∧ ¬qf ∧ hf`. INVALIDATED BY: a change to the certificate's gates (S:13204-13221). -/
+  | hfCert (s : DState σ) (a : Ans σ) (lam : Vec σ.me × Vec σ.mi) (hok : AnsOk cfg O s a)
+      (hP : Ptest cfg (preludeState cfg s a) a) (hqf : a.qf = false) (hhf : a.hf = some lam) :
+      Major cfg O .hfCert s
+        (.term .current (contState { buildState (preludeState cfg s a) a with
+                                       lamE := lam.1, lamI := lam.2 } a))
+  /-- **N2, label `ROLLBACK/SUBPROBLEM`** (push S:9447; caller S:10242). Guard
+  `P_test ∧ ¬qf ∧ ¬hf ∧ rb`, at the post-build state (B2 may have moved `x` first). INVALIDATED
+  BY: as N1, or a change to the subproblem guard order (S:10220-10243). -/
+  | rollbackSubproblem (s : DState σ) (a : Ans σ) (r : Snap σ) (b : σ.Best)
+      (hok : AnsOk cfg O s a) (hP : Ptest cfg (preludeState cfg s a) a) (hqf : a.qf = false)
+      (hhf : a.hf = none) (hr : (buildState (preludeState cfg s a) a).rollback = some r)
+      (hrb : RB cfg (buildState (preludeState cfg s a) a)) :
+      Major cfg O (.rollback .subproblem) s
+        (.cont (contState (rollbackState cfg r b (buildState (preludeState cfg s a) a)) a))
+  /-- **T6, label `NONFINITE_SUBPROBLEM`** (push S:10276; S:10245-10277 → S:12313-12318).
+  Guard `P_test ∧ ¬qf ∧ ¬hf ∧ ¬rb`. INVALIDATED BY: as N2. -/
+  | nonfiniteSubproblem (s : DState σ) (a : Ans σ) (hok : AnsOk cfg O s a)
+      (hP : Ptest cfg (preludeState cfg s a) a) (hqf : a.qf = false) (hhf : a.hf = none)
+      (hrb : ¬ RB cfg (buildState (preludeState cfg s a) a)) :
+      Major cfg O (.nonfiniteSubproblem a.atStartPt) s
+        (.term .qpFailure (contState (buildState (preludeState cfg s a) a) a))
+  /-- **T7, label `STOP/BUILD`** (push S:10033; caller S:10283 → S:10112-10120). Guard
+  `P_test ∧ qf ∧ s1`. INVALIDATED BY: moving the engine-flag poll (S:10282). -/
+  | stopBuild (s : DState σ) (a : Ans σ) (hok : AnsOk cfg O s a)
+      (hP : Ptest cfg (preludeState cfg s a) a) (hqf : a.qf = true) (hs : a.s1 = true) :
+      Major cfg O (.stop .build) s
+        (.term .current (contState (qpState (buildState (preludeState cfg s a) a)) a))
+  /-- **T7, label `STOP/DISPATCH`** (push S:10033; caller S:10496). Guard
+  `P_test ∧ qf ∧ ¬s1 ∧ s2`. INVALIDATED BY: moving the poll at S:10495. -/
+  | stopDispatch (s : DState σ) (a : Ans σ) (hok : AnsOk cfg O s a)
+      (hP : Ptest cfg (preludeState cfg s a) a) (hqf : a.qf = true) (hs1 : a.s1 = false)
+      (hs : a.s2 = true) :
+      Major cfg O (.stop .dispatch) s
+        (.term .current
+          (contState (dispS cfg s a) a))
+  /-- **T7, label `STOP/LADDER`** (push S:10033; caller S:10956). Guard `P_qp ∧ Eg ∧ s3`.
+  INVALIDATED BY: moving the poll at S:10955. -/
+  | stopLadder (s : DState σ) (a : Ans σ) (hok : AnsOk cfg O s a)
+      (hP : Pqp cfg (preludeState cfg s a) a) (heg : a.eg = true) (hs : a.s3 = true) :
+      Major cfg O (.stop .ladder) s
+        (.term .current
+          (contState (dispS cfg s a) a))
+  /-- **E1, label `LADDER_RUNG/<r>`** (push S:11058; S:11031-11061, `take_rung` S:10815-10856).
+  Guard `P_el ∧ ¬U ∧ E1g`. Writes `qpFail+1, rej+1, counted+1` (no replay check), then
+  `take_rung`. INVALIDATED BY: a change to `ladder_exit_is_terminal` (S:11031-11036) or the
+  rung gate (S:11037-11042). -/
+  | ladderRung (s : DState σ) (a : Ans σ) (r : Rung) (hok : AnsOk cfg O s a)
+      (hP : Pqp cfg (preludeState cfg s a) a) (heg : a.eg = true) (hs3 : a.s3 = false)
+      (hU : a.lad.usable = false)
+      (hE1 : E1g cfg (dispS cfg s a) a r) :
+      Major cfg O (.ladderRung r) s
+        (.cont (contState
+          (takeRung cfg r a.qs a.eqbRung
+            (let sD := dispS cfg s a
+             { sD with qpFail := sD.qpFail + 1, rej := sD.rej + 1, counted := sD.counted + 1 }))
+          a))
+  /-- **T8, label `LADDER_FEASIBLE_EXIT`** (push S:11073; S:11070-11075). Guard
+  `P_el ∧ ¬U ∧ ¬E1g ∧ ff ∧ ¬fallback`. INVALIDATED BY: the feasible-point rule (S:12437-12441). -/
+  | ladderFeasibleExit (s : DState σ) (a : Ans σ) (hok : AnsOk cfg O s a)
+      (hP : Pqp cfg (preludeState cfg s a) a) (heg : a.eg = true) (hs3 : a.s3 = false)
+      (hU : a.lad.usable = false)
+      (hE1 : ∀ r, ¬ E1g cfg (dispS cfg s a) a r)
+      (hff : FF cfg a.qs a.within) (hfb : a.qs.fallback = false) :
+      Major cfg O .ladderFeasibleExit s
+        (.term .qpFailure
+          (contState (dispS cfg s a) a))
+  /-- **E2, label `LADDER_RESTORATION/<o>`** (push S:11102; S:11076-11111). Guard
+  `P_el ∧ ¬U ∧ ¬E1g ∧ ¬(ff ∧ ¬fallback)`. The candidate is `clamp(x + p_elastic)` when
+  `restoration_elastic_seed` and `p_elastic ≠ 0` (S:10997-11012). INVALIDATED BY: a change to the
+  requester's candidate or to `enter_restoration`'s outcome split (RS-5). -/
+  | ladderRestoration (s : DState σ) (a : Ans σ) (res : RestoResult σ) (hok : AnsOk cfg O s a)
+      (hP : Pqp cfg (preludeState cfg s a) a) (heg : a.eg = true) (hs3 : a.s3 = false)
+      (hU : a.lad.usable = false)
+      (hE1 : ∀ r, ¬ E1g cfg (dispS cfg s a) a r)
+      (hff : ¬ (FF cfg a.qs a.within ∧ a.qs.fallback = false))
+      (hR : Resto cfg O (dispS cfg s a)
+              (if cfg.elasticSeed = true then
+                 a.lad.pE.bind (fun v => if ‖v‖ = 0 then none else some (σ.clamp
+                   ((dispS cfg s a).x + v)))
+               else none) res) :
+      Major cfg O (.ladderRestoration res.kind (decide (cfg.elasticSeed = true ∧
+          ∃ v, a.lad.pE = some v ∧ ‖v‖ ≠ 0))) s
+        (restoOutcome a .restorationSeed res)
+  /-- **T9, label `CURVATURE_SWITCH`** (push S:11192; S:11186-11194). Guard `P_fail ∧ cs`.
+  INVALIDATED BY: a change to `stop_phase_on_qp_failure_`'s use (S:11186). -/
+  | curvatureSwitch (s : DState σ) (a : Ans σ) (hok : AnsOk cfg O s a)
+      (hP : Pfail cfg s a) (hcs : cfg.stopPhase = true ∧ a.qs.walkOwns = true) :
+      Major cfg O .curvatureSwitch s
+        (.term .qpFailure
+          (contState (dispS cfg s a) a))
+  /-- **F1, label `FAILURE_STEP/<v>·<sfx>`** (push S:11257; S:11222-11259 → commit S:12072-12226).
+  Guard `P_fail ∧ ¬cs ∧ F1g`. On `·COMMIT`: C1 with `failureStep` (λ kept, no growth, TRH:41).
+  On `·STOPPED`: C0. INVALIDATED BY: any change to the v0.2.1 failure-step commit (the gate
+  S:11223-11237 or the commit's failure-step branches S:12141, 12192). -/
+  | failureStep (s : DState σ) (a : Ans σ) (v : Vec σ.n) (sfx : Suffix)
+      (hok : AnsOk cfg O s a) (hP : Pfail cfg s a)
+      (hcs : ¬ (cfg.stopPhase = true ∧ a.qs.walkOwns = true))
+      (hF1 : F1g cfg s a) (hp : a.qs.p = some v)
+      (hsfx : sfx = if C0 (dispS cfg s a) a then .stopped else .commit) :
+      Major cfg O (.failureStep (f1J cfg s a).1 sfx) s
+        (let sF := { dispS cfg s a with qpFail := 0, rungs := ∅, pending := none, fp := none }
+         if sfx = .stopped then .term .commitStopped (stoppedState sF a (f1J cfg s a).2.2)
+         else .cont (commitState cfg sF a ((dispS cfg s a).x + v) a.qs.seed true
+                      a.qs.regionLimited (f1Ctx (dispS cfg s a) (preludeState cfg s a).ev.h a)
+                      (decide ((f1J cfg s a).1 = .acceptH)) (f1J cfg s a).2.2))
+  /-- **T10, label `FLOOR_EXIT_ROUTED/<nr>`** (push S:11331; S:11318-11333 → kStalled
+  S:12296-12298). Guard `P_route ∧ RO ∧ NF ∧ fe(πr)`. INVALIDATED BY: a change to the floor-exit
+  predicate (S:1348-1352) or to the routed-failure gate (S:11283-11319). -/
+  | floorExitRouted (s : DState σ) (a : Ans σ) (nr : NoRung) (hok : AnsOk cfg O s a)
+      (hP : RouteP cfg s a) (hRO : RO cfg s a)
+      (hNF : NFat cfg s a nr)
+      (hfe : FloorExit cfg a.within (dispS cfg s a).ev.f
+               (if a.qs.p.isSome then a.qs.pred else .nan)) :
+      Major cfg O (.floorExitRouted nr) s (.term .qpFailure (contState (routedState cfg s a) a))
+  /-- **T11, label `FEASIBLE_FAILURE_EXIT/<nr>`** (push S:11339; S:11337-11341). Guard
+  `P_route ∧ RO ∧ NF ∧ ¬fe ∧ ff`. INVALIDATED BY: as T10, or the feasible-point rule. -/
+  | feasibleFailureExit (s : DState σ) (a : Ans σ) (nr : NoRung) (hok : AnsOk cfg O s a)
+      (hP : RouteP cfg s a) (hRO : RO cfg s a) (hNF : NFat cfg s a nr)
+      (hfe : ¬ FloorExit cfg a.within
+               (dispS cfg s a).ev.f
+               (if a.qs.p.isSome then a.qs.pred else .nan))
+      (hff : FF cfg a.qs a.within) :
+      Major cfg O (.feasibleFailureExit nr) s
+        (.term .qpFailure (contState (routedState cfg s a) a))
+  /-- **F3, label `ROUTED_RESTORATION/<o>/<nr>`** (push S:11353; S:11342-11363). Guard
+  `P_route ∧ RO ∧ NF ∧ ¬fe ∧ ¬ff`; no candidate. INVALIDATED BY: as T10, or a change to
+  `enter_restoration` (v0.2.1 hand-back gates). -/
+  | routedRestoration (s : DState σ) (a : Ans σ) (nr : NoRung) (res : RestoResult σ)
+      (hok : AnsOk cfg O s a) (hP : RouteP cfg s a) (hRO : RO cfg s a) (hNF : NFat cfg s a nr)
+      (hfe : ¬ FloorExit cfg a.within
+               (dispS cfg s a).ev.f
+               (if a.qs.p.isSome then a.qs.pred else .nan))
+      (hff : ¬ FF cfg a.qs a.within)
+      (hR : Resto cfg O (routedState cfg s a) none res) :
+      Major cfg O (.routedRestoration res.kind nr) s
+        (restoOutcome a .restorationQp res)
+  /-- **F2, label `ROUTED_RUNG/<r>[/REPLAY]`** (push S:11365; S:11283-11310, 11365-11369). Guard
+  `P_route ∧ RO ∧ ¬NF`. Writes the replay check (`qpFail+1` unless a replay or a rejected failure
+  step), `rej+1, counted+1`, `fp`, then `take_rung`. INVALIDATED BY: a change to the replay
+  guard (S:11287-11296) or `take_rung`. -/
+  | routedRung (s : DState σ) (a : Ans σ) (r : Rung) (hok : AnsOk cfg O s a)
+      (hP : RouteP cfg s a) (hRO : RO cfg s a)
+      (hr : nextRung (dispS cfg s a) a.qs a
+              = some r)
+      (hfl : ¬ (r = .shrink ∧ shrinkHitsFloor cfg.Δmin
+               (dispS cfg s a).Δ)) :
+      Major cfg O (.routedRung r (decide ((dispatchState (qpState
+          (buildState (preludeState cfg s a) a))).fp = some a.qs.fp))) s
+        (.cont (contState (takeRung cfg r a.qs a.eqbRung (routedState cfg s a)) a))
+  /-- **T12, label `FAILURE_EXIT`** (push S:11372; S:11371-11378 → S:12280-12339). Guard
+  `P_route ∧ ¬RO`. INVALIDATED BY: a change to the routed-failure gate (S:11283-11284). -/
+  | failureExit (s : DState σ) (a : Ans σ) (hok : AnsOk cfg O s a) (hP : RouteP cfg s a)
+      (hRO : ¬ RO cfg s a) :
+      Major cfg O .failureExit s
+        (.term .qpFailure
+          (contState (failState cfg s a) a))
+  /-- **Z0, label `EQB_HANDOFF_ZERO`** (push S:11455; S:11447-11457). Guard `P_opt ∧ Z0g`: hands
+  off, drops carries, marks stale; no move, no radius, funnel, `rej` change (EQ-3). INVALIDATED BY:
+  any change to the hand-off condition or a move added to it. -/
+  | eqbHandoffZero (s : DState σ) (a : Ans σ) (hok : AnsOk cfg O s a)
+      (hP : Popt0 cfg s a) (hZ : ZeroStep cfg (qsE a)) (hon : a.eqbOn = true) (hsus : a.eqbSuspect = true) :
+      Major cfg O .eqbHandoffZero s
+        (.cont (contState { optS cfg s a with eqb := a.eqbZ, haveSeed := false, stale := true } a))
+  /-- **X1, label `REJECT_SHRINK/<cause>[/ELASTIC]`** (push S:11863; S:11790-11870). Guard
+  `P_v ∧ v = reject ∧ ¬fl`. Writes `rej+1, counted+1`, then `Δ := shrunk(Δ)`, the seed. The QN
+  pair (S:11809-11826) is engine state. INVALIDATED BY: a change to the reject branch's order
+  (S:11800-11864) or the shrink. -/
+  | rejectShrink (s : DState σ) (a : Ans σ) (hok : AnsOk cfg O s a) (hP : Popt cfg s a)
+      (hv : (vOut cfg s a).v = .reject) (hfl : ¬ shrinkHitsFloor cfg.Δmin (optS cfg s a).Δ) :
+      Major cfg O (.rejectShrink (vOut cfg s a).rc (elasticApplied a)) s
+        (.cont (contState (shrinkState cfg s a) a))
+  /-- **T13, label `FLOOR_EXIT_REJECT`** (push S:11836; S:11830-11838). Guard
+  `P_v ∧ v = reject ∧ fl ∧ fe(pred_df)`. INVALIDATED BY: the floor-exit predicate or the floor
+  test (S:11830). -/
+  | floorExitReject (s : DState σ) (a : Ans σ) (hok : AnsOk cfg O s a) (hP : Popt cfg s a)
+      (hv : (vOut cfg s a).v = .reject) (hfl : shrinkHitsFloor cfg.Δmin (optS cfg s a).Δ)
+      (hfe : FloorExit cfg a.within (optS cfg s a).ev.f (vOut cfg s a).ctx.pred) :
+      Major cfg O .floorExitReject s (.term .qpFailure (contState (rejS cfg s a) a))
+  /-- **X2, label `FLOOR_RESTORATION/<o>`** (push S:11853; S:11839-11861). Guard
+  `P_v ∧ v = reject ∧ fl ∧ ¬fe`; candidate `x_trial`. INVALIDATED BY: as T13, or the v0.2.1
+  restoration hand-back. -/
+  | floorRestoration (s : DState σ) (a : Ans σ) (res : RestoResult σ) (hok : AnsOk cfg O s a)
+      (hP : Popt cfg s a) (hv : (vOut cfg s a).v = .reject)
+      (hfl : shrinkHitsFloor cfg.Δmin (optS cfg s a).Δ)
+      (hfe : ¬ FloorExit cfg a.within (optS cfg s a).ev.f (vOut cfg s a).ctx.pred)
+      (hR : Resto cfg O (rejS cfg s a) (vOut cfg s a).xT res) :
+      Major cfg O (.floorRestoration res.kind) s
+        (restoOutcome a .restorationQp res)
+  /-- **X3, label `RESTORE_VERDICT/<why>/<o>`** (push S:11894; S:11873-11901). Guard
+  `P_v ∧ v = restore`; candidate `x_trial` unless zero-elastic exhaustion. INVALIDATED BY: a
+  change to the verdict rewrites (S:11465-11510) or the restoration hand-back. -/
+  | restoreVerdict (s : DState σ) (a : Ans σ) (why : RestoreWhy) (res : RestoResult σ)
+      (hok : AnsOk cfg O s a) (hP : Popt cfg s a) (hv : (vOut cfg s a).v = .restore)
+      (hwhy : why = if ZeroStep cfg (qsE a) ∧ elasticApplied a = true ∧
+                        (preludeState cfg s a).ev.h.gtR cfg.feasTol then .zeroElastic
+                    else if (vOut cfg s a).rc = .decrease then .override else .signature)
+      (hR : Resto cfg O { optS cfg s a with funnel := (vOut cfg s a).F }
+              (if why = .zeroElastic then none else (vOut cfg s a).xT) res) :
+      Major cfg O (.restoreVerdict why res.kind) s
+        (restoOutcome a .restorationQp res)
+  /-- **A1–A6, label `ACCEPT/<k>·<sfx>`** (push S:11903 → commit S:12072-12226). Guard
+  `P_v ∧ v ∈ {AccF, AccH}`; `·STOPPED` iff C0. INVALIDATED BY: a change to the commit
+  (S:12121-12225), the C0 poll (S:12084), or the verdict pipeline (S:11465-11773). -/
+  | accept (s : DState σ) (a : Ans σ) (xC : Vec σ.n) (sfx : Suffix) (hok : AnsOk cfg O s a)
+      (hP : Popt cfg s a) (hv : accepts (vOut cfg s a).v = true)
+      (hx : (vOut cfg s a).xT = some xC)
+      (hsfx : sfx = if C0 (optS cfg s a) a then .stopped else .commit) :
+      Major cfg O (.accept (acceptKind cfg (optS cfg s a) a (vOut cfg s a)) sfx) s
+        (if sfx = .stopped then .term .commitStopped (stoppedState (optS cfg s a) a (vOut cfg s a).F)
+         else .cont (commitState cfg (optS cfg s a) a xC
+                      (if (vOut cfg s a).socApplied then a.socA.seed else (qsE a).seed) false
+                      (qsE a).regionLimited (vOut cfg s a).ctx
+                      (decide ((vOut cfg s a).v = .acceptH)) (vOut cfg s a).F))
+
+end Major
+
+/-! ## 16. Runs, the initial state, and the type of `runMajor` -/
+
+section Runs
+
+variable {σ : Sig}
+
+/-- One continuing major, whatever its leaf. -/
+def Step (cfg : Cfg) (O : Oracles σ) (s s' : DState σ) : Prop := ∃ c, Major cfg O c s (.cont s')
+
+/-- Reachability through continuing majors. -/
+def Reach (cfg : Cfg) (O : Oracles σ) : DState σ → DState σ → Prop :=
+  Relation.ReflTransGen (Step cfg O)
+
+/-- An infinite run of continuing majors, with the leaf of each. -/
+def IsLeafRun (cfg : Cfg) (O : Oracles σ) (seq : ℕ → DState σ) (leaf : ℕ → Leaf) : Prop :=
+  ∀ k, Major cfg O (leaf k) (seq k) (.cont (seq (k + 1)))
+
+/-- The initial radius (W1/W2, S:6089-6092): `Δinit`, or on a warm ingest with
+`warm.tr_radius ≥ 0` the clamp `std::clamp(w, Δmin, Δinit) = max Δmin (min w Δinit)`. -/
+def InitRadius (cfg : Cfg) (Δ : Radius) : Prop :=
+  Δ = cfg.Δinit ∨ (cfg.warmIngest = true ∧ ∃ w : Radius, Δ = max ((cfg.Δmin : ℝ) : Radius) (min w cfg.Δinit))
+
+/-- The state `prepare_solve` hands the first major (S:5029-5481 defaults; W1/W2): no major run,
+no restoration, nothing accepted, no snapshot, no full-step mode, the funnel not started. -/
+def Init (cfg : Cfg) (s : DState σ) : Prop :=
+  s.iter = 0 ∧ InitRadius cfg s.Δ ∧ s.resto.entries = 0 ∧ s.resto.accAtResume = 0 ∧
+    s.resto.used = false ∧ s.stepsAccepted = 0 ∧ s.spentResto = 0 ∧ s.rollback = none ∧
+    s.fs = none ∧ s.started = false ∧ s.rej = 0 ∧ s.counted = 0 ∧ s.qpFail = 0 ∧ s.rungs = ∅ ∧
+    s.pending = none ∧ s.fp = none ∧ s.atStart = true
+
+/-- The TYPE of `runMajor` (design §2.1): a total function of the configuration, the major's
+answers and the state, returning the leaf and the outcome. Its body (the if-cascade of
+S:8965-11909 and the caller arm S:12069-12226, with `restoStep` inside) is the first item of the
+long push; `runMajor_cases` will then state that `Major` is its graph on admitted answers:
+`AnsOk cfg O s a → Major cfg O (runMajor cfg a s).1 s (runMajor cfg a s).2` and conversely every
+`Major` instance arises so. Restoration answers enter through `RestoAns`. -/
+structure RestoAns (σ : Sig) where
+  sub1 : SubOut σ
+  sub2 : SubOut σ
+
+/-- `runMajor`'s type. -/
+abbrev RunMajorSig (σ : Sig) := Cfg → Ans σ → RestoAns σ → DState σ → Leaf × Outcome σ
+
+end Runs
+
+end
+
+end SqpDriver
+
+end GlobalizationProofs

@@ -1,0 +1,543 @@
+# SQP driver model: P1 definitions and P2 statements (statements-first)
+
+Status: **for the lead's review before the long push. UNREVIEWED.** Code pin `f651ed1f8`.
+Approved design: `sqp-driver-transition-design.md` (scratchpad), ruling of 2026-12-14, P0
+approval with conditions C1-C3.
+
+What this note is:
+
+- The P1 top-level definitions are real Lean: `GlobalizationProofs/SqpDriver.lean` (1,768 lines,
+  mostly docstrings). It compiles with no `sorry` and adds no `#print` line, so the audit is
+  unchanged.
+- The P2 signatures below were type-checked against that module with `sorry` bodies in a scratch
+  file outside the repository. That file is never committed.
+- Nothing here is proved.
+
+## 1. Definitions overview (`SqpDriver.lean`)
+
+| § | Definition | What it is |
+|---|---|---|
+| 0 | `Radius := WithTop ℝ`; `Rd` (`EReal` or `nan`), with `leR`, `gtR`, `fin`, `toR`, `sub` | the radius (condition 5) and NaN-capable readings (FP-15). Every comparison on NaN is false. |
+| 0 | `Sig` | the dimensions `n me mi`, the opaque carriers (`Bundle QpCtx Eqb Seed FP Best`), and the box `clamp` |
+| 1 | `FunnelK`, `Role`, `Cfg`, `Cfg.Valid` | the funnel constants, kept symbolic (shipped values in the docstring); the configuration of design §1.1; the validation OC:164-215 |
+| 2 | `shrinkHitsFloor`, `shrunk`, `grow`, `restartRadius`, `GrowsP` | S:12448-12460 and TRH:37-53, exactly as FP-1, FP-3 and FP-17 state them |
+| 3 | `FunnelSt` (+`toF` into `SqpRetraction.FState`), `reset`, `resume`, `beginFull`, `retract`, `noteUnjudged`, `JCtx`, `judge` | `FunnelStrategy` transcribed with its state (FC:20-133). `judge` returns the verdict, `last_reject_cause()` and the new state. |
+| 4 | `Rung`, `RungIn`, `chooseRung` | `choose_retry_rung` (S:1316-1341), new row QP-13 |
+| 5 | `Vals`, `Snap`, `FsWatch`, `Latch`, `RestoBook`, `DState`, `DState.book`, `admissible` | the state (below) |
+| 6 | `QpStatus`, `QpOut`, `QpIn`, `retryable`, `LadReport`, `SocAns`, `SolveStatus`, `SubOut`, `SubIn`, `EvKind`, `Oracles`, the rows `QP_1 EL_4 EL_6 SOC_4 EV_2`, `Oracles.Contract` | the oracle relations and the contract rows P1 encodes |
+| 7 | `Label` (22, `pushSite`, `Label.all`), the sub-label types, `Leaf`, `Leaf.label`, `Leaf.resumes`, `Leaf.commits` | the conformance labels (condition 1) |
+| 8 | `FinishArm`, `Outcome` | the 6 finishing `MajorOutcome` tags plus `commitStopped` (C0); `cont`/`term` |
+| 9 | `Ans` | everything the oracles and the environment answered in one major |
+| 10 | `pushLatch`, `seedState`, `watchState`, `preludeState`, `buildState`, `qpState`, `dispatchState`, `optState`, `qpIn`, `takeRung`, `rollbackState` | the micro-steps, as total functions |
+| 11 | `RB`, `StopT`, `ExitT`, `noiseOK`, `FloorExit`, `FF`, `nextRung`, `NF`, `LT`, `E1g`, `qsE`, `elasticApplied`, `weightExh`, `F1pre`, `F1gate`, `f1Ctx`, `ZeroStep`, `mainCtx`, `firstV`, `v1`, `F1v`, `SocGate`, `VOut`, `verdictPipe`, `acceptKind`, `commitState`, `C0`, `stoppedState`, `contState` | the label table's named quantities, the verdict pipeline (S:11465-11773) and the commit (C0/C1) |
+| 12 | `RestoResult`, `RefuseEntry`, `RefuseBudget`, `admitState`, `ResumeGate`, `resumeState`, `exitState`, `subCfg`, `restoStep`, `subIn`, `Resto`, `restoOutcome` | restoration as a SUB-SOLVE ORACLE: the transcribed shell around `Sub`, with depth ≤ 1 by construction |
+| 13 | `dispS`, `Ptest`, `Pqp`, `PastElastic`, `Pfail`, `Popt0`, `Popt`, `f1J`, `F1judged`, `F1g`, `failFunnel`, `RouteP`, `RO`, `NFat`, `routedState`, `failState`, `optS`, `vOut`, `rejS`, `shrinkState` | the path prefixes and the per-branch states |
+| 14 | `AnsOk` | path-aware admissibility: an answer is constrained only if the path reads it |
+| 15 | `Major cfg O : Leaf → DState → Outcome → Prop` | **26 constructors over the 22 labels**, each with its anchor range and a one-line "INVALIDATED BY" |
+| 16 | `Step`, `Reach`, `IsLeafRun`, `InitRadius`, `Init`, `RestoAns`, `RunMajorSig` | runs, the initial state, and the TYPE of `runMajor` |
+
+**`DState` fields** (design §1.2): `iter`, `x`, `lamE`, `lamI`, `ev`, `Δ`, `funnel`, `rej`,
+`counted`, `qpFail`, `rungs`, `pending`, `fp`, `stale`, `haveSeed`, `atStart`, `started`, `seed`,
+`qp`, `resto`, `stepsAccepted`, `spentResto`, `rollback`, `fs`, `eqb`, `latch`, `best`. That is
+27 fields. Two differ from the design:
+
+- `iter` is added. It is the budget clock `iter + restoration_iters` (S:10041, 7206).
+- `qp` (the built subproblem, opaque) is added, so that `qpIn` reads it from the state.
+
+`fs` fuses the watch struct with `full_step_funnel`, as the design proposed.
+
+**Oracles** (`Oracles σ`, condition 4):
+
+| Field | Sheet | Kind |
+|---|---|---|
+| `qp` | `qp-subproblem.md` | the whole dispatch, after the cap retry and the stagnation projection |
+| `lad` | `elastic-ladder.md` | the ladder report, including `elastic_project` |
+| `soc` | `soc-subproblem.md` | the re-solve and its trial evaluation |
+| `sub` | `restoration-subsolve.md` | the `Sub` sub-solve: phase run, restarts, escapes and SO probes |
+| `ev` | `model-evaluation.md` | one model evaluation at a point |
+| `build` | B1, opaque | the subproblem build |
+| `eqb` | `equality-basis.md` | the equality-basis steps |
+
+Three further sheets have no relation of their own:
+
+- `Env` is the free fields of `Ans`: `token`, `s1`-`s3`, `tokC`, `cb`.
+- `Pol` is `Ans.polish` and `Ans.hf`. Adoption is decided by the driver's own test; for the model
+  it is a recorded answer.
+- `kkt-measurement.md` is recorded as `kf`, `converged` and `within`.
+
+`linear-algebra.md` has no relation by LA-1.
+
+`Oracles.Contract` encodes QP-1, EL-4, EL-6, SOC-4 and EV-2. The rows only HELD phases consume
+are not encoded: QP-3, QP-4, EL-5, SOC-6 and SO-*. Permission rows are the absence of
+constraints.
+
+**Labels:** 22 (`Label`, with `Label.pushSite` giving the census line). `Leaf` adds the
+sub-labels:
+
+| Sub-label | Labels |
+|---|---|
+| rollback site | 1 |
+| `/START` | 2, 6 |
+| stop site | 3 |
+| finish kind | 4 |
+| rung | 7, 15 |
+| `/REPLAY` | 15 |
+| restoration outcome | 9, 14, 19, 21 |
+| `/SEEDED` | 9 |
+| `/NO_RUNG`, `/FLOOR` | 12-14 |
+| cause and `/ELASTIC` | 20 |
+| `/ZERO_ELASTIC`, `/OVERRIDE`, `/SIGNATURE` | 21 |
+| accept kind | 22 |
+| suffix `·COMMIT`/`·STOPPED` | 11, 22 |
+
+**Major:** 26 constructors. Label 1 has two callers (N1/N2) and label 3 has four (T3 and the
+three T7 polls). Every other label is one constructor.
+
+**RECORDED vs transcribed.** The model transcribes everything that writes `DState`:
+
+- the funnel, the radius, the rung ladder and the replay guard;
+- the restoration shell;
+- the commit and the rollback;
+- the watchdog;
+- the verdict pipeline.
+
+It RECORDS, as `Ans` fields, the readings it does not transcribe at this stage: `kf`,
+`converged`, `within`, `resid`, `limit`/`budgetBest`, `qf`, `eg`, `inBoxTol`, `warmNonempty`,
+`regDiffers`, `ovr`, `eqbOn`/`eqbSuspect`, `srParentOk`, and the environment polls. Each has a
+`REC-*` or sheet line in `contracts/LINUX-WORKLIST.md`, so the replay checks it. A recorded
+reading over-approximates: every code behaviour is a model behaviour. That is sound for every P2
+statement below, because none of them reads a recorded value's meaning.
+
+**Deferred to the long push:**
+
+- `runMajor`'s body. Its type is committed as `RunMajorSig`.
+- `runMajor_cases`.
+- The transcription lemmas.
+- The rule 5 consistency model.
+
+## 2. The label/guard table
+
+FINAL for P1: [`contracts/sqp-driver-conformance-labels.md`](../contracts/sqp-driver-conformance-labels.md).
+It now carries a "Lean mapping" section: label → `Leaf` → `Major` constructor(s) → Lean guard.
+
+Two differences from the code-level table, both equivalences:
+
+- `P_fail`/`P_opt` use `PastElastic` (no reliance on EL-4).
+- A6 keys on the explicit `srAdmitted` (worklist LBL-3).
+
+The four instrumentation points are worklist LBL-1 … LBL-4:
+
+| Point | Worklist line |
+|---|---|
+| the rollback-refusal reason, captured before S:9436 | LBL-1 |
+| the `stop_exit` caller label | LBL-2 |
+| the `/SLACK_RESET` `admitted` flag | LBL-3 |
+| the commit/stop suffix inside each branch at S:12084 | LBL-4 |
+
+## 3. Exhaustiveness
+
+- **What is claimed: MODEL match-completeness.** `runMajor` (long push) is a total Lean function
+  whose every branch is an `if`/`match` on decidable predicates of the state and the answers.
+  Lean's match-completeness makes "every model path ends in a leaf" true by construction.
+  `runMajor_cases` will state that `Major` is its graph on admitted answers. Both are statements
+  about the MODEL only.
+- **What it does not claim: model↔code completeness.** That is not a Lean theorem. It rests on
+  two things:
+  1. **The push-site census.** There are 22 path-ending `push_history` sites (`Label.pushSite`),
+     plus S:9411 inside `end_with_attempt`, which pushes the terminal second row and is not a
+     leaf: 23 `push_history(` lines in S at the pin. The code enforces exactly-once push
+     accounting itself (S:11980-11986, 11997-12005).
+  2. **The Linux conformance replay** (worklist LBL-0): every observed major's leaf must match a
+     `Major` constructor whose guard holds on the recorded readings.
+- **The header comment's "ten push sites" is wrong.** SI:1999 says `run_major` "Holds all ten
+  push sites". There are 22. The same stale "ten" is at SI:2055, S:5580, S:8790, S:9131 and
+  S:12009.
+- **One model-completeness obligation for the long push.** The `accept` constructor needs the
+  committed point `xT = some xC`. The code never accepts a non-finite step: a non-finite `p` gives
+  a non-finite `pred_df`, which the judge's finite guard rejects (FC:47-51), and the zero test
+  fails on a non-finite norm. The model records `pred` with the QP answer, so `runMajor_cases`
+  needs a row tying `pred` to `p`: "`p` not a finite size-`n` vector → `pred` not finite". That
+  row is [R] arithmetic (S:1218-1226), with QP-2 [I] for the size. It is to be added as QP-14
+  with the transcription lemmas.
+
+## 4. P2 signatures
+
+Every signature below type-checks against `SqpDriver.lean` (scratch file, `sorry` bodies, not
+committed). Shared notation: `variable {σ : Sig}`, namespace `GlobalizationProofs.SqpDriver`.
+
+Every docstring that makes a claim about the code repeats the model's tolerance gaps (PROCESS
+rule 7):
+
+- ℝ arithmetic for the funnel width (FP-11) and `h` (FP-9);
+- NaN collapses to "every comparison fails" (FP-15);
+- the strategy is fixed to `FunnelStrategy`;
+- the production build only.
+
+"Consumes" lists the contract rows whose content the proof uses, with their tag after the P1
+upgrades. In every case, consuming the oracle frames QP-9 [R] and EQ-7 [R] is implicit: the
+model's oracles write no `DState` field.
+
+### P2-R. Radius ≥ trust_region_min at every major (design §3f)
+
+```lean
+theorem shrunk_ge_of_not_floor {cfg : Cfg} (hv : cfg.Valid) {Δ : Radius}
+    (h : ¬ shrinkHitsFloor cfg.Δmin Δ) : ((cfg.Δmin : ℝ) : Radius) ≤ shrunk cfg.Δmax Δ
+
+theorem radius_ge_min_init {cfg : Cfg} {s : DState σ} (hv : cfg.Valid) (h0 : Init cfg s) :
+    ((cfg.Δmin : ℝ) : Radius) ≤ s.Δ
+
+theorem radius_ge_min_step {cfg : Cfg} {O : Oracles σ} {c : Leaf} {s s' : DState σ}
+    (hv : cfg.Valid) (hs : ((cfg.Δmin : ℝ) : Radius) ≤ s.Δ) (h : Major cfg O c s (.cont s')) :
+    ((cfg.Δmin : ℝ) : Radius) ≤ s'.Δ
+
+theorem radius_ge_min_term {cfg : Cfg} {O : Oracles σ} {c : Leaf} {s s' : DState σ}
+    {arm : FinishArm} (hv : cfg.Valid) (hs : ((cfg.Δmin : ℝ) : Radius) ≤ s.Δ)
+    (h : Major cfg O c s (.term arm s')) : ((cfg.Δmin : ℝ) : Radius) ≤ s'.Δ
+
+theorem radius_ge_min_reach {cfg : Cfg} {O : Oracles σ} {s₀ s : DState σ} (hv : cfg.Valid)
+    (h0 : Init cfg s₀) (hr : Reach cfg O s₀ s) : ((cfg.Δmin : ℝ) : Radius) ≤ s.Δ
+
+theorem subCfg_valid {cfg : Cfg} (hv : cfg.Valid) (Δ : Radius) (sp : Bool) :
+    (subCfg cfg Δ sp).Valid ∧ (subCfg cfg Δ sp).Δmin = cfg.Δmin
+```
+
+- **Discharges:**
+  - design §3f;
+  - `Δ_pos` and `hL5` (`SqpCriticality:727`) of the HELD criticality extraction, with
+    `Δfl = Δmin`;
+  - the radius half of `SqpNoSubPropagation.sq1_noSub_of_start_floor`'s `hfl` (:243).
+- **Unconditional on the model**, given `Cfg.Valid`. There is no `Δmax < ⊤` hypothesis: this is
+  an invariant, not a termination statement.
+- **FP:**
+  - FP-1 makes `shrunk_ge_of_not_floor` exact in IEEE, because the floor test and the shrink
+    evaluate the same product.
+  - Growth is `min(2Δ, Δmax)`, which is ≥ Δ, or `+∞` on FP-2's overflow edge, which is ≥ Δmin
+    too. So the invariant holds in IEEE as well. The docstring says the ℝ model has no overflow
+    (FP-2's edge is a disclosed gap that does not break the invariant).
+- **Sub-driver:** `subCfg_valid` covers the sub-driver as far as the oracle model reaches. Running
+  `radius_ge_min_reach` on the sub-run is the HELD depth-1 recursion.
+- **Consumes:**
+
+  | Row | Tag | Note |
+  |---|---|---|
+  | FP-1 | [R] | |
+  | FP-2 | [R] | arithmetic only; its [I] reachability clause is not consumed |
+  | FP-3 | [R] | |
+  | FP-4 | [R] | |
+  | FP-5 | [R] | upgraded by C1 |
+  | FP-17 | [R] | |
+  | FP-18 | [R] | the write census |
+  | RS-8 | [R] | |
+  | RS-17 | [R] | radius part only; its [I] "default strategy" clause is not consumed |
+
+- **Lines:** ≈160 (one write lemma per site, plus the frame lemmas for prelude, build and
+  dispatch on `Δ`, shared below).
+
+### P2-B. Restoration counters (design §5 rows 2-4, finding 5)
+
+```lean
+theorem book_step {cfg : Cfg} {O : Oracles σ} {c : Leaf} {s s' : DState σ}
+    (h : Major cfg O c s (.cont s')) :
+    (s'.book = ⟨s.book.entries + 1, s.book.accepted, s.book.accepted⟩ ∧
+        SqpRestorationGuards.EntryAdmissible s.book.entries cfg.maxEntries s.book.accepted
+          s.book.acceptedAtResume ∧ c.resumes = true) ∨
+      (s'.book = ⟨s.book.entries, s.book.accepted + 1, s.book.acceptedAtResume⟩ ∧
+        c.commits = true) ∨
+      (s'.book = s.book ∧ c.resumes = false ∧ c.commits = false)
+
+theorem book_isSolveRun {cfg : Cfg} {O : Oracles σ} {seq : ℕ → DState σ} {leaf : ℕ → Leaf}
+    (hrun : IsLeafRun cfg O seq leaf) :
+    SqpRestorationGuards.IsSolveRun cfg.maxEntries (fun k => (seq k).book)
+
+theorem entries_le_max_reach {cfg : Cfg} {O : Oracles σ} {s₀ s : DState σ}
+    (h0 : Init cfg s₀) (hr : Reach cfg O s₀ s) : s.resto.entries ≤ cfg.maxEntries
+
+theorem resume_count_le_max_model {cfg : Cfg} {O : Oracles σ} {seq : ℕ → DState σ}
+    {leaf : ℕ → Leaf} (hrun : IsLeafRun cfg O seq leaf) (h0 : (seq 0).resto.entries = 0)
+    (n : ℕ) : ((Finset.range n).filter (fun k => (leaf k).resumes = true)).card ≤ cfg.maxEntries
+
+theorem accept_between_resumes_model {cfg : Cfg} {O : Oracles σ} {seq : ℕ → DState σ}
+    {leaf : ℕ → Leaf} (hrun : IsLeafRun cfg O seq leaf) {k₁ k₂ : ℕ} (hlt : k₁ < k₂)
+    (h₁ : (leaf k₁).resumes = true) (h₂ : (leaf k₂).resumes = true) :
+    (seq k₁).stepsAccepted < (seq k₂).stepsAccepted
+
+theorem entries_counts_admissions {cfg : Cfg} {O : Oracles σ} {c : Leaf} {s s' : DState σ}
+    {arm : FinishArm} (h : Major cfg O c s (.term arm s'))
+    (hc : (∃ sd, c = .ladderRestoration .exited sd) ∨ (∃ nr, c = .routedRestoration .exited nr) ∨
+      c = .floorRestoration .exited ∨ (∃ w, c = .restoreVerdict w .exited)) :
+    s'.resto.entries = s.resto.entries + 1
+```
+
+- **Discharges:**
+
+  | Existing theorem | Hypotheses removed | Route |
+  |---|---|---|
+  | `SqpRestorationGuards.entries_le_max` (:104) | `hrun`, `h0` | `book_isSolveRun` + `Init` |
+  | `resume_count_le_max` (:119) | `hR` | |
+  | `accept_between_resumes` (:151) | `hres₁`, `hnores`, `hadm₂` | |
+
+  The existing theorems stay as they are; the model versions sit beside them.
+- **Finding 5 stated formally.**
+  - `entries` counts ADMISSIONS (S:7264), not resumes (S:8482).
+  - On a continuing major, admission and resume coincide (`book_step`): R5 and the refusals are
+    terminal (RS-16).
+  - On a terminal major they need not: `entries_counts_admissions` shows an `exited` restoration
+    raises `entries` without a resume.
+- **Unconditional on the model.**
+- **Consumes:**
+
+  | Row | Tag | Note |
+  |---|---|---|
+  | RS-1 | [R] | |
+  | RS-2 | [R] | |
+  | RS-3 | [R] | scope corrected |
+  | RS-4 | [R] | |
+  | RS-5 | [R] | |
+  | RS-8 | [R] | |
+  | RS-13 | [R] | the continuation does not count |
+  | RS-16 | [R] | |
+  | QP-9 | [R] | census: `entries`, `accepted_at_resume` and `steps_accepted` are written only at S:7264, 8482 and 12206 |
+
+- **Lines:** ≈220.
+
+### P2-SE1. `hfrozen` and the corrected `hforce' : request ∨ floorExit` (design §3c, finding 3)
+
+```lean
+theorem rejectShrink_frame {cfg : Cfg} {O : Oracles σ} {rc : Cause} {el : Bool}
+    {s s' : DState σ} (h : Major cfg O (.rejectShrink rc el) s (.cont s')) :
+    s'.book = s.book ∧ s'.Δ = shrunk cfg.Δmax s.Δ ∧ ¬ shrinkHitsFloor cfg.Δmin s.Δ
+
+theorem reject_floor_split {cfg : Cfg} {O : Oracles σ} {c : Leaf} {s : DState σ}
+    {r : Outcome σ} (h : Major cfg O c s r)
+    (hc : c.label = .REJECT_SHRINK ∨ c.label = .FLOOR_EXIT_REJECT ∨
+      c.label = .FLOOR_RESTORATION) :
+    (c.label = .REJECT_SHRINK ↔ ¬ shrinkHitsFloor cfg.Δmin s.Δ)
+
+theorem se1_request_or_floorExit {cfg : Cfg} {O : Oracles σ} (hv : cfg.Valid)
+    (hΔmax : cfg.Δmax < ⊤) (seq : ℕ → DState σ) (leaf : ℕ → Leaf)
+    (hroute : ∀ k, (∀ j < k, (leaf j).label = .REJECT_SHRINK) →
+      ((leaf k).label = .REJECT_SHRINK ∨ (leaf k).label = .FLOOR_EXIT_REJECT ∨
+        (leaf k).label = .FLOOR_RESTORATION) ∧ ∃ r, Major cfg O (leaf k) (seq k) r)
+    (hlink : ∀ k, (leaf k).label = .REJECT_SHRINK →
+      Major cfg O (leaf k) (seq k) (.cont (seq (k + 1)))) :
+    ∃ k, ((leaf k).label = .FLOOR_EXIT_REJECT ∨ (leaf k).label = .FLOOR_RESTORATION) ∧
+      (∀ j < k, (leaf j).label = .REJECT_SHRINK) ∧ (seq k).book = (seq 0).book
+```
+
+- **Discharges or restates:** `SqpElastic.elastic_trigger_floor_equivalent` (:262).
+  - `hfrozen` (:268) is discharged: book equality along the route, from `rejectShrink_frame`.
+  - `hforce` (:266) is replaced by its corrected form. The route ends in `FLOOR_RESTORATION` (the
+    request, X2) **or** `FLOOR_EXIT_REJECT` (the floor exit, T13).
+  - The admissibility conclusion follows from the book equality.
+- **Stays Hyp:** `hroute` is the N1 "route stays an elastic reject" half: empirical and
+  oracle-dependent (EL NOT-promised list). The docstring will say it is the hypothesis.
+  `hΔmax : Δmax < ⊤` is needed only when the route starts at `Δ = +∞` (the liveness finding).
+- **The QP-infeasibility persistence** (the third conjunct of the existing theorem) is a QP fact,
+  not a model fact. It stays with `infeasible_persists_under_shrink` and needs no restatement.
+- **Consumes:**
+
+  | Row | Tag |
+  |---|---|
+  | FP-1 | [R] |
+  | FP-8 | [R] |
+  | KM-3 | [R] |
+  | RS-3 | [R] |
+  | QP-9 | [R] |
+
+  It also uses the transcription of the reject branch S:11790-11870 (labels 18-20).
+- **Lines:** ≈200.
+
+### P2-ST2. Corrected floor routing with bounded rungs (design §3d, finding 2)
+
+```lean
+theorem rung_fresh {cfg : Cfg} {O : Oracles σ} {c : Leaf} {s s' : DState σ} {r : Rung}
+    (h : Major cfg O c s (.cont s')) (hc : c = .ladderRung r ∨ ∃ rp, c = .routedRung r rp) :
+    r ∉ s.rungs ∧ s'.rungs = insert r s.rungs
+
+theorem rung_at_floor {cfg : Cfg} {O : Oracles σ} {c : Leaf} {s s' : DState σ} {r : Rung}
+    (h : Major cfg O c s (.cont s')) (hc : c = .ladderRung r ∨ ∃ rp, c = .routedRung r rp)
+    (hfl : shrinkHitsFloor cfg.Δmin s.Δ) : r ≠ .shrink ∧ s'.Δ = s.Δ
+
+theorem stay_run_bounded {cfg : Cfg} {O : Oracles σ} (hv : cfg.Valid) (hΔmax : cfg.Δmax < ⊤)
+    (seq : ℕ → DState σ) (leaf : ℕ → Leaf) :
+    ∃ B : ℕ, ∀ N, (∀ k < N, Major cfg O (leaf k) (seq k) (.cont (seq (k + 1))) ∧
+        ((leaf k).label = .REJECT_SHRINK ∨ (leaf k).label = .ROUTED_RUNG ∨
+          (leaf k).label = .LADDER_RUNG)) → N ≤ B
+```
+
+- **Restates:** `SqpTrustRegion.rejection_run_ends` (:219). That theorem's premise, "the only
+  non-exiting outcome halves the radius", is false (finding 2). It is replaced by the model's
+  actual stay set: X1, F2 and E1, the continuing leaves that do not move `x`.
+  - `stay_run_bounded` proves every such run is finite. The docstring will name the bound
+    `B = 5·(⌈log₂(Δ₀/Δmin)⌉ + 2)`, with `Δ₀` the start radius, or `Δmax` if the run starts at `+∞`.
+  - The proof uses the lexicographic measure `(⌈log₂(Δ/Δmin)⌉, 4 − |rungs|)`. X1 lowers the
+    first component and resets the second. A shrink rung lowers the first. A non-shrink rung
+    keeps the first and raises `|rungs|` (`rung_fresh`, QP-13).
+- **The corrected ST-2 set.** At the floor the legal leaves are F1, F2 and E1 with a non-shrink
+  rung, T8, T10, T11, T12, F3, E2 and T9.
+  - `rung_at_floor` is its restrictive half: at the floor a rung is never `shrink`, and the radius
+    is kept.
+  - Its permissive half is that F1 and non-shrink rungs ARE legal at the floor: F1's guard has no
+    floor conjunct, and the rung guards exclude only `shrink`. That half is a fact about the
+    guards. It is recorded in the transcription lemmas, not as an existence theorem, because an
+    existence theorem would need a consistency model (rule 5).
+- **Needs `Δmax < ⊤`** (the liveness finding, condition 5).
+- **Consumes:**
+
+  | Row | Tag | Note |
+  |---|---|---|
+  | QP-5 | [R] | |
+  | QP-13 | [R] | new |
+  | FP-1 | [R] | |
+  | FP-8 | [R] | |
+  | EQ-4 | [R] | a rung's eqb recompute only marks the subproblem stale |
+  | EQ-7 | [R] | |
+  | QP-9 | [R] | census: `retry_rungs_used` is written only at S:8488, 10816, 11253 and 11381 |
+
+- **Lines:** ≈280 (most of it the measure).
+
+### P2-R2 / P2-S3 / P2-hs (`SqpRetraction` R2, `SqpSignature` S3, `SqpZeroStep` hs)
+
+```lean
+theorem rollback_armed_only_by_commit {cfg : Cfg} {O : Oracles σ} {c : Leaf} {s s' : DState σ}
+    (h : Major cfg O c s (.cont s')) (hr : s'.rollback.isSome = true) : c.commits = true
+
+theorem rollback_some_started {cfg : Cfg} {O : Oracles σ} {s₀ s : DState σ}
+    (h0 : Init cfg s₀) (hr : Reach cfg O s₀ s) (hrb : s.rollback.isSome = true) :
+    s.started = true
+
+theorem rollback_retracts_first {cfg : Cfg} {O : Oracles σ} {site : RollbackSite}
+    {s : DState σ} {r : Outcome σ} (hst : s.started = true)
+    (h : Major cfg O (.rollback site) s r) :
+    ∃ s', r = .cont s' ∧ s'.funnel.toF = SqpRetraction.retract s.funnel.toF
+
+theorem rej_reset_commit_resume {cfg : Cfg} {O : Oracles σ} {c : Leaf} {s s' : DState σ}
+    (h : Major cfg O c s (.cont s')) (hc : c.commits = true ∨ c.resumes = true) :
+    s'.rej = 0 ∧ s'.counted = 0
+
+theorem rollback_rej {cfg : Cfg} {O : Oracles σ} {site : RollbackSite} {s s' : DState σ}
+    (h : Major cfg O (.rollback site) s (.cont s')) :
+    ∃ r, s.rollback = some r ∧ s'.rej = r.rej + 1 ∧ s'.counted = r.counted
+
+theorem zero_commit_width_untouched {cfg : Cfg} {O : Oracles σ} {s s' : DState σ}
+    (hst : s.started = true) (hfs : s.fs = none)
+    (h : Major cfg O (.accept .zero .commit) s (.cont s')) :
+    s'.funnel.τ = s.funnel.τ ∧ s'.funnel.judged = false
+```
+
+**R2** (`SqpRetraction` code hypothesis R2: "the driver retracts before any judge() of the new
+major").
+
+- The rollback is armed only by a commit (`rollback_armed_only_by_commit`), and every other leaf
+  disarms it: S:10280, the rollback itself, and the P5 revert. So the snapshot always belongs to
+  the immediately preceding commit.
+- At a rollback leaf the funnel written is `retract` of the major-start funnel: no `judge` ran
+  before it (`rollback_retracts_first`). That is exactly the `retract ∘ judge` shape
+  `SqpRetraction.judge_after_retract` consumes.
+- `rollback_some_started` supplies `hst` on reachable states.
+- **Consumes:** QP-9 [R] (census: `rollback.valid` is written only at S:9436, 9456, 9662, 10280
+  and 12158), and the FH:441-446 transcription.
+- **Lines:** ≈90.
+
+**S3** (`SqpSignature` code hypothesis S3, the `Ctx.rej` reset).
+
+- `rej_reset_commit_resume` discharges "reset on every commit and resume": S:12217 and RS-8.
+- `rollback_rej` is the refinement design §5 records. A rollback sets `rej := r.rej + 1`, not 0,
+  so "reset whenever `x` moves" would be false. B2 also moves `x` without a reset (finding 4).
+- **Consumes:**
+
+  | Row | Tag | Note |
+  |---|---|---|
+  | RS-8 | [R] | |
+  | QP-9 | [R] | census: `rejections_at_iterate` is written only at S:8485, 9453, 9709, 11052, 11305, 11800 and 12217 |
+
+- **Lines:** ≈50.
+
+**hs** (`SqpZeroStep.unjudged_zero_commit_preserves`'s `hs : st'.s = st.s`).
+
+- A zero-step commit leaves the width untouched and clears the judgement. The zero step bypasses
+  `judge` (S:11465-11467), `note_unjudged_commit` runs (S:11513-11517), and no SOC or slack reset
+  can run, because both need a reject.
+- `hst` and `hfs` exclude the prelude's own width writes (the first-major seed, the P5 revert).
+  The general form, relative to the post-prelude funnel, has the same proof.
+- `hx` (Z2, the exact-zero idealization) stays a hypothesis: the code commits `x + p`.
+- **Consumes:** FP-7 [R], and the FC/FH transcription.
+- **Lines:** ≈60.
+
+### Totals
+
+| Item | Lines |
+|---|---|
+| P2 proofs | ≈1,060 |
+| Shared frame lemmas (prelude, build, dispatch and the routing states leave `Δ`, `book`, `rungs`, `rollback`, `rej` as stated) | ≈250 |
+| **P2 total** | **≈1,310** |
+
+## 5. [I] rows: upgraded vs carried (C1)
+
+**Upgraded to [R] by reading the code at the pin:**
+
+- **QP-9 (the dispatch frame), by a per-field write census of S.** Every write site of `x`,
+  `lambda_e/i`, `ev`, `delta`, the strategy mutators, `rejections_at_iterate`,
+  `counted_run_at_iterate`, `qp_failures_in_a_row`, `retry_rungs_used`, `rollback.valid`,
+  `full_step_funnel`, `resto.entries`, `resto.accepted_at_resume`, `steps_accepted`, `seed` and
+  `have_seed` was enumerated. None lies in the dispatch. `st` is local to `solve_impl_body`, and
+  the tier aliases are never assigned.
+- **EQ-7 (the eqb frame), by the same census.** The eqb entry points take `st.eqb`, not `st`.
+- **FP-5 (Δ is never NaN), by the induction read write by write over FP-18.**
+- **QP-13** is new and [R]: the retry rung is fresh.
+
+**Carried, not consumed by any P2 theorem:**
+
+| Row | Where it enters |
+|---|---|
+| QP-1 (SSN/IPQP tier mappings) | `Oracles.Contract`, which no P2 theorem assumes |
+| QP-2 | the `accept_has_step` obligation, §3 |
+| QP-3, QP-4, EL-5, SOC-6, SO-3 | HELD P3 |
+| QP-6, QP-8, LA-4, LA-5, POL-5, SO-8, RS-6 non-negativity | absorbed by ℕ in the model |
+| KM-1 | measurement as a recorded reading |
+| KM-2 | `seedState`/`resumeState` read `h` through `Rd.toR` on a finite measurement; the docstrings say so |
+| EV-9, LA-6, LA-7 | permissions |
+| RS-17 "default strategy" | not consumed |
+| SOC-3 accessor | ASSERT only |
+| EQ (eqb permission) | |
+| FP-11, FP-12 | disclosed gaps |
+| The labels table's verdict-rewrite census behind `/SLACK_RESET` | replaced by LBL-3 |
+
+No P2 theorem needs a "conditional on contract row X ([I], assert pending)" clause.
+
+## 6. Estimates for the long push
+
+| Item | Lines |
+|---|---|
+| **P1:** `runMajor` body (with `restoStep` reuse) | ≈350 |
+| **P1:** `runMajor_cases` (graph lemma, both directions) | ≈300 |
+| **P1:** transcription lemmas, 26 constructors + restoration shell, ≈15-20 each | ≈550 |
+| **P1:** exhaustiveness (`Label.all`, push-site injectivity, outcome-arm coverage, the QP-14 `accept_has_step`) | ≈150 |
+| **P1:** mirror invariant `fs.isSome ↔ funnel.full` and "at most one mutating verdict commits" (FH:227-235) | ≈250 |
+| **P1:** rule 5 consistency model (all-failure run, a commit run, a resume) | ≈250 |
+| **P1 long-push total** | **≈1,850** |
+| **P2 total** | **≈1,310** |
+| **P1 + P2 still to write** | **≈3,160** |
+
+The 1,768 lines already written are about half docstrings.
+
+## 7. Corrections found while writing P1
+
+These are recorded in `contracts/README.md`, corrections 9-14:
+
+1. **Labels `kf`.** The S:9493 `kf` is the S:9474 measurement. The P5 re-measure runs after it.
+2. **RS-3 scope.** A refusal of the all-rows continuation follows an admission. The model's
+   `refused` carries a state.
+3. **Design §1.5.f, slack-reset gate.** It also needs `ev_trial.all_finite`, the wrapper, and
+   `ev_reset.all_finite`.
+4. **Design §2.2, B2 hazard.** It applies to the failure-step context too: `f_old` is post-B2,
+   `h_old` pre-B2.
+5. **Design §1.5.g C1.** The commit also sets `have_seed := true`.
+6. **Design §1.5.d E1 vs F2.** E1 increments `qpFail` with no replay check and does not update
+   `fp`; F2 does both (S:11043 vs S:11287-11296). The design rows are right; this note pins the
+   difference so the transcription lemmas do not merge them.
+7. **Design §1.5.h.** `excursion_h_in` (RS-7's `h_in`) is `h(st.ev)` at entry, after any B2
+   move (S:7364), not the measured `row.violation_l1`.
+
+No correction changes a P2 statement's truth relative to the design's verdicts. Each one only
+fixes how the model transcribes the code.
