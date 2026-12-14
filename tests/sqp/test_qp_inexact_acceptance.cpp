@@ -12,9 +12,11 @@
 // and disposition to the iteration callback unchanged.
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <limits>
 #include <optional>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -27,8 +29,10 @@
 #include <hven/detail/qp/working_set.h>
 #include <hven/detail/sqp/qp_inexact_acceptance.h>
 #include <hven/detail/sqp/sqp_solver_impl.h>
+#include <hven/solver/iteration_record.h>
 #include <hven/solver/solve_result.h>
 #include <hven/sqp/sqp_options.h>
+#include <hven/trace/json_lines_trace_sink.h>
 
 #include "qp/support/qp_as_nlp_model.h"
 #include "qp/support/qp_dump.h"
@@ -662,6 +666,173 @@ TEST(QpInexactDisposition, TheIterationCallbackCarriesTheRowsReasonAndDispositio
         "QpInexactDisposition.TheIterationCallbackCarriesTheRowsReasonAndDisposition",
         "accepted_rows=" + std::to_string(accepted) + " refused_rows=" + std::to_string(refused));
 #endif
+}
+
+// S0 (the second-order report, spec r6 6.7 / T9) on the same fixture: the callback event, the
+// history row and the trace line carry the same label and provenance; identity 7 holds on every
+// row; a kInexact second_order_unverified row reads kUnverified.
+TEST(QpSecondOrderRecords, EventRowAndTraceLineCarryTheSameReport) {
+    const test_support::QpDump d =
+        test_support::load_qp_dump(std::string(HVEN_QP_E2D4_FIXTURES) + "/Cs_STEENBRB_qp5.txt");
+    Vec x0 = d.seed.x;
+    for (Index i = 0; i < x0.size(); ++i) {
+        x0(i) = std::clamp(x0(i), d.qp.lower(i), d.qp.upper(i));
+    }
+    const test_support::QpAsNlpModel model(d.qp, x0);
+    SqpOptions opts;
+    opts.common.verbosity = Verbosity::kSilent;
+    SqpSolver driver(opts);
+    std::vector<IterationEvent> seen;
+    driver.set_iteration_callback([&](const IterationEvent &e) {
+        seen.push_back(e);
+        return CallbackAction::kContinue;
+    });
+    std::ostringstream os;
+    JsonLinesTraceSink sink(os);
+    driver.attach_trace(&sink);
+    const SqpResult sol = driver.solve(detail::problem_ref(model), model.start_point());
+    ASSERT_EQ(seen.size(), sol.history.size());
+    std::vector<std::string> iter_lines;
+    {
+        std::istringstream in(os.str());
+        std::string line;
+        while (std::getline(in, line)) {
+            if (line.find("\"ev\":\"iter\"") != std::string::npos &&
+                line.find("\"depth\":0") != std::string::npos) {
+                iter_lines.push_back(line);
+            }
+        }
+    }
+    Index reported = 0;
+    std::array<Index, 4> by_label{};
+    for (std::size_t k = 0; k < sol.history.size(); ++k) {
+        SCOPED_TRACE("row " + std::to_string(k));
+        const IterationRecord &r = sol.history[k];
+        ASSERT_TRUE(seen[k].sqp.has_value());
+        EXPECT_EQ(seen[k].sqp->qp_second_order, r.sqp->qp_second_order);
+        EXPECT_TRUE(detail::qp_second_order_row_identities_hold(
+            r.sqp->qp_solved, r.sqp->qp_inexact_reason, r.sqp->qp_second_order,
+            r.diagnostics.sqp->qp_second_order_diagnostics));
+        if (r.sqp->qp_inexact_reason == QpInexactReason::kSecondOrderUnverified) {
+            EXPECT_EQ(r.sqp->qp_second_order, std::optional(QpSecondOrder::kUnverified));
+        }
+        if (r.sqp->qp_second_order) {
+            ++reported;
+            ++by_label[static_cast<std::size_t>(*r.sqp->qp_second_order)];
+        }
+    }
+    EXPECT_FALSE(sol.history.front().sqp->qp_second_order.has_value());
+    EXPECT_GT(reported, 0);
+    if (sol.counters.restoration_entries == 0) {
+        ASSERT_EQ(iter_lines.size(), sol.history.size());
+        for (std::size_t k = 0; k < sol.history.size(); ++k) {
+            const auto &l = sol.history[k].sqp->qp_second_order;
+            EXPECT_NE(
+                iter_lines[k].find(l ? std::string("\"qp_second_order\":\"") + to_string(*l) + "\""
+                                     : std::string("\"qp_second_order\":null")),
+                std::string::npos)
+                << iter_lines[k];
+            EXPECT_EQ(iter_lines[k].find("\"qp_second_order_diagnostics\":null") ==
+                          std::string::npos,
+                      sol.history[k].diagnostics.sqp->qp_second_order_diagnostics.has_value());
+        }
+        EXPECT_EQ(sol.counters.diagnostics.qp_second_order_certified, by_label[0]);
+        EXPECT_EQ(sol.counters.diagnostics.qp_second_order_convex, by_label[1]);
+        EXPECT_EQ(sol.counters.diagnostics.qp_second_order_indicated, by_label[2]);
+        EXPECT_EQ(sol.counters.diagnostics.qp_second_order_unverified, by_label[3]);
+    }
+}
+
+// THE POST-PUSH STOP (P26; mutation M7): a solve stopped by its callback counts exactly the
+// labels its history shows, at every stop point -- an attempt solved after the last record is
+// never counted.
+TEST(QpSecondOrderRecords, AStoppedSolveCountsOnlyTheRecordsItExposed) {
+    const test_support::QpDump d =
+        test_support::load_qp_dump(std::string(HVEN_QP_E2D4_FIXTURES) + "/Cs_STEENBRB_qp5.txt");
+    Vec x0 = d.seed.x;
+    for (Index i = 0; i < x0.size(); ++i) {
+        x0(i) = std::clamp(x0(i), d.qp.lower(i), d.qp.upper(i));
+    }
+    const test_support::QpAsNlpModel model(d.qp, x0);
+    for (int stop_at = 1; stop_at <= 4; ++stop_at) {
+        SCOPED_TRACE(stop_at);
+        SqpOptions opts;
+        opts.common.verbosity = Verbosity::kSilent;
+        SqpSolver driver(opts);
+        int events = 0;
+        driver.set_iteration_callback([&](const IterationEvent &) {
+            return ++events >= stop_at ? CallbackAction::kStop : CallbackAction::kContinue;
+        });
+        const SqpResult sol = driver.solve(detail::problem_ref(model), model.start_point());
+        std::array<Index, 4> n{};
+        for (const IterationRecord &r : sol.history) {
+            if (r.sqp->qp_second_order) {
+                ++n[static_cast<std::size_t>(*r.sqp->qp_second_order)];
+            }
+        }
+        EXPECT_EQ(sol.counters.diagnostics.qp_second_order_convex, n[1]);
+        EXPECT_EQ(sol.counters.diagnostics.qp_second_order_indicated, n[2]);
+        EXPECT_EQ(sol.counters.diagnostics.qp_second_order_unverified, n[3]);
+        EXPECT_EQ(sol.counters.diagnostics.qp_second_order_certified, 0);
+    }
+}
+
+// REPORT-BLIND ACCEPTANCE (T9; mutation M2): the driver's two acceptance functions return the
+// same verdicts, statuses and counters on answers that differ only in their report.
+TEST(QpSecondOrderRecords, AcceptanceIsBlindToTheReport) {
+    TerminalCertificate cert;
+    cert.read = true;
+    cert.holds = false;
+    cert.reason = R::kSecondOrderUnverified;
+    cert.nonconvex = true;
+    cert.inertia_trusted = false;
+    cert.curvature = 1.0;
+    QpSolution base;
+    base.status = QpStatus::kInexact;
+    base.inexact_reason = QpInexactReason::kSecondOrderUnverified;
+    base.certificate = cert;
+    QpIndication ind;
+    ind.regularization_primal = 1e-8;
+    ind.regularization_dual = 1e-8;
+    const detail::QpSecondOrderReport reports[] = {
+        detail::QpSecondOrderReport{},
+        detail::make_second_order_report(std::nullopt, ind, 1, false),
+        detail::make_second_order_report(QpConvexityBasis::kStructural, std::nullopt, 0, true)};
+    for (const double curvature : {1.0, -1.0}) {
+        std::optional<QpStatus> status0;
+        std::optional<bool> taken0;
+        std::optional<SqpCounters> counters0;
+        for (const detail::QpSecondOrderReport &rep : reports) {
+            QpSolution qs = base;
+            qs.certificate.curvature = curvature;
+            qs.second_order = rep;
+            SqpCounters total;
+            const bool taken =
+                detail::resolve_qp_inexact(qs, default_bounds(), QpInexactSite::kMain, total);
+            QpSolution face = base;
+            face.certificate.curvature = curvature;
+            face.second_order = rep;
+            const bool face_taken =
+                detail::face_refinement_taken(QpStatus::kInexact, face, default_bounds(), total);
+            EXPECT_EQ(taken, face_taken);
+            if (!status0) {
+                status0 = qs.status;
+                taken0 = taken;
+                counters0 = total;
+            } else {
+                EXPECT_EQ(qs.status, *status0);
+                EXPECT_EQ(taken, *taken0);
+                EXPECT_EQ(total.diagnostics.qp_inexact_accepted_main,
+                          counters0->diagnostics.qp_inexact_accepted_main);
+                EXPECT_EQ(total.diagnostics.qp_inexact_accepted_face,
+                          counters0->diagnostics.qp_inexact_accepted_face);
+                EXPECT_EQ(total.diagnostics.qp_inexact_refused_curvature,
+                          counters0->diagnostics.qp_inexact_refused_curvature);
+                EXPECT_EQ(total.diagnostics.qp_inexact_accepted_second_order_unverified,
+                          counters0->diagnostics.qp_inexact_accepted_second_order_unverified);
+            }
+        }
+    }
 }
 
 } // namespace

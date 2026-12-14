@@ -180,13 +180,23 @@ line-searched step reached the point (`alpha_*`, `line_search_trials`, `merit*`)
 `sqp` block (`SqpIterationInfo`), in wire order: `depth`; `trust_radius`; `violation_l1`;
 `regularization_dual`; `qp_solved`; `qp_status`; `qp_inexact_reason` and `qp_inexact_disposition` (strings, or
 `null`; see below and `docs/qp-subproblems.md`); `qp_minor_iterations`; `active_set_size` (= `active_rows +
-active_lower_sides + active_upper_sides`); `verdict`; `elastic`; `trust_region_binding`; `step_limit_binding`.
+active_lower_sides + active_upper_sides`); `verdict`; `elastic`; `trust_region_binding`; `step_limit_binding`; `qp_second_order` (`"certified"`, `"convex"`,
+`"indicated"`, `"unverified"` or `null`: the second-order evidence behind the attempt's QP answer, present when that
+answer's effective status is `optimal` or its raw status was `inexact`; see `docs/qp-subproblems.md`).
 `diagnostics.sqp` (`SqpIterationDiagnostics`), in wire order: `mode` (`ipqp`/`walk`/`ssn`);
 `qp_factorizations`; `elastic_clamped`; `restoration_seed_used`; `ipqp_least_infeasible_primal`;
 `ipqp_farkas_corroborated`; `active_set_delta`; `weak_active_rows`; `near_active_rows`; `active_rows`;
 `active_lower_sides`; `active_upper_sides`; `switching_ratio` (GL-0); `ladder` (M8 I17); `predicted_decrease`; `f_trial`;
 `h_trial`; `soc_f`; `soc_h`; `h_lin`; `qp_minor_iterations_total`; `qp_factorizations_total`;
-`factorizations_delta`; `elapsed_seconds`. The callback event's `sqp` block is the record's, value for value.
+`factorizations_delta`; `elapsed_seconds`; `qp_second_order_diagnostics` (`null` exactly when `qp_second_order` is,
+else the object `{"formulation", "hessian_declared_convex", "convexity_basis", "indication",
+"weak_working_members"}` in that order: `formulation` `"as_posed"` or `"quasi_newton_mixed_lift"`;
+`convexity_basis` `"structural"` or `null`; `indication` `null` or `{"matrix", "diagonal",
+"regularization_primal", "regularization_dual", "barrier_mu", "kept_tight_sides", "kept_tight", "inertia"}` with
+`matrix` one of `"working_face_kkt"`, `"refined_face_kkt"`, `"ssn_generalized_jacobian"`, `"ipqp_proximal_kkt"`,
+`diagonal` one of `"scalar_shifts"`, `"ssn_activity_weights"`, `"ipqp_barrier_weights"`, and `inertia` `null` or
+`{"expected_positive", "expected_negative", "observed_positive", "observed_negative", "perturbed_pivots"}`; an
+absent optional is `null`). The callback event's `sqp` block is the record's, value for value.
 Every member but `depth`, `trust_radius`, `violation_l1` and `elapsed_seconds` describes the ATTEMPT that ended
 at the record's point and is `null` on a first record (`qp_solved`, `elastic`, the binding flags,
 `elastic_clamped`, `restoration_seed_used`, the active-set and work counts included). `null` when `qp_solved`
@@ -384,6 +394,11 @@ its v0 keys `prim_obj`, `econ_inf`, `icon_inf` and renames `kkt_inf` -> `station
    `qp_inexact_disposition == accepted` implies `qp_status == optimal`; any `refused_*` disposition implies
    `qp_status == numerical_error`; a `multiplier_sign` reason always has disposition `refused_multiplier_sign`.
    The engine asserts these on every row it builds (a Debug build checks every row the test suite produces).
+7. On every SQP `iter` row: `qp_second_order` is `null` unless `qp_solved` is true; a
+   `second_order_unverified` reason implies `qp_second_order == unverified`; `diagnostics.sqp.qp_second_order_diagnostics`
+   is `null` exactly when `qp_second_order` is, and then its `convexity_basis` is non-`null` exactly when the label is
+   `convex` and its `indication` non-`null` exactly when it is `indicated`; in 0.2.0 the label is never `certified`.
+   Asserted by the engine like identity 6.
 ## 5. Reader contract
 
 A reader rejects an unknown `v`; ignores unknown keys and unknown `ev`; does not rely on key order;
@@ -418,6 +433,7 @@ meaning) is v2.
 | meaning change (pre-tag) | M8 API round, 12b-2 | `iter` (SQP) | ONE MEANING on the SQP too: a row is the state at its point plus the ATTEMPT that ended there. Every SQP step member (`tier`, `step_norm`, `accepted`, `soc`, the `sqp` block but `depth`/`trust_radius`/`violation_l1`, `diagnostics.sqp` but `elapsed_seconds`) moves one row later; a solve's (and a restoration phase's) first row has them `null` -- `qp_solved`, `elastic`, `trust_region_binding`, `step_limit_binding`, `elastic_clamped`, `restoration_seed_used` (bool or `null`), `active_set_size` and the `diagnostics.sqp` counts (int or `null`) included. `step_norm` is the measured displacement `||x_k - x_(k-1)||_inf` in caller units (was: `||p||_inf` of the QP step leaving the point, the original step on a SOC row, the discarded step on a failed QP): 0 after a rejected attempt, the phase's displacement on the new restoration hand-back record (`tier` `rest`, the triggering attempt's facts). `rolled_back` moves from the abandoned point's row to the restored point's; `factorizations` is the count when the point was measured. `trust_radius`, `violation_l1`, `watchdog`, the residuals and `f` do not move. No key added or removed; no arity pin moves. An attempt that ENDS the solve is on a new terminal record at the same point (one extra row on those exits only). The console's SQP `step`, `qp_it`, `qp_fa`, `v`, `t` and codes `s b c d n r` move with the record (golden moves proven by script) |
 | new rows (pre-tag) | M8 API round, 12b-3 | `iter` (IPM) | an interior-point attempt that ENDS a phase (an uncorrectable or no-numerics factorization, a non-finite direction, an un-evaluable line search, or one of those stopping at the acceptable level) is on one more TERMINAL row at the same point, as on the SQP: one extra `iter` line, event and history row on those exits only; `iterations` and every counter unchanged. No key added, removed or renamed |
 | rename (pre-tag) | M8 API round, 12c | `iter`, `message`, `ipm.phase.exit`, `ipm.kkt_analysis` | the last keys that were not their members' names, renamed with the members (O4's rule). The join key gets ONE name everywhere: `iter` -> `iteration` on the `iter` record, on `message` (`MessageTraceEvent::iteration`, the requesting row) and on `ipm.phase.exit` (`IpmIterate::iteration`, the selected row), and the join rule is (`ipm.phase`, `iteration`). `iter` record: `step` -> `step_norm` (`IterationRecord::step_norm`). `ipm.phase.exit`: `total_s`, `func_s`, `kkt_s`, `print_s` -> `total_seconds`, `evaluation_seconds`, `kkt_seconds`, `print_seconds`. `ipm.kkt_analysis`: `kkt_dim`, `nnz`, `analysis_time_s` -> `kkt_dimension`, `kkt_nonzeros`, `analysis_seconds`. The record name `iter` is unchanged. No value changes and no key moves position (the three golden files were re-derived and proven key by key; 32 hand-written unit lines likewise) |
+| new trailing key (pre-tag) | M8 API round, S0 | `iter` `sqp` block; `iter.diagnostics`; `solve.end.counters` | the second-order report: `qp_second_order` (string or `null`), after `step_limit_binding` in the stable `sqp` block (FROZEN); `qp_second_order_diagnostics` (object or `null`), after `elapsed_seconds` in `diagnostics.sqp` (DIAGNOSTIC, section 6.1); `solve.end.counters.diagnostics` (SQP) gains `qp_second_order_certified`, `qp_second_order_convex`, `qp_second_order_indicated`, `qp_second_order_unverified` after `point_memory_holds`. Arity pins move `SqpIterationInfo` 14 -> 15 and `SqpIterationDiagnostics` 24 -> 25; `IterationRecord` stays 20. No pre-existing key or value changes (the golden lines were re-derived and proven: every changed line equals its predecessor plus the new trailing keys) |
 
 ### 6.1 Extensible regions
 

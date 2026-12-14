@@ -494,13 +494,14 @@ void expect_ipqp_counters_identical(const IpqpCounters &a, const IpqpCounters &b
 // eleven `qp_inexact_*` after it; 158 since qp-degen D2 appended `hessian_free_kkt_tests` and
 // `hessian_free_certifications`; 137 diagnostics words since M8 step 9c removed
 // `certificate_gate_refusals`; 142 direct words and no nested `QpdCounters` since M8 step 9b,
-// which removed the QPD arms' eleven counters and made the surviving six direct fields.)
+// which removed the QPD arms' eleven counters and made the surviving six direct fields; 146 since
+// M8 S0 appended the four `qp_second_order_*`.)
 void expect_counters_identical(const SqpCounters &a, const SqpCounters &b) {
     static_assert(sizeof(SqpCounters) == 21 * 8 + sizeof(hven::SqpDiagnosticCounters),
                   "SqpCounters changed size: add the new field to expect_counters_identical "
                   "and update this assertion.");
     static_assert(sizeof(hven::SqpDiagnosticCounters) ==
-                      142 * 8 + sizeof(SsnCounters) + sizeof(IpqpCounters) +
+                      146 * 8 + sizeof(SsnCounters) + sizeof(IpqpCounters) +
                           sizeof(hven::TerminalCertificateCounters) +
                           sizeof(hven::ExperimentalCounters),
                   "SqpCounters changed size: add the new field to expect_counters_identical "
@@ -664,6 +665,10 @@ void expect_counters_identical(const SqpCounters &a, const SqpCounters &b) {
     HVEN_EXPECT_SAME(a.diagnostics, b.diagnostics, cycle_events);
     HVEN_EXPECT_SAME(a.diagnostics, b.diagnostics, cycle_stops);
     HVEN_EXPECT_SAME(a.diagnostics, b.diagnostics, point_memory_holds);
+    HVEN_EXPECT_SAME(a.diagnostics, b.diagnostics, qp_second_order_certified);
+    HVEN_EXPECT_SAME(a.diagnostics, b.diagnostics, qp_second_order_convex);
+    HVEN_EXPECT_SAME(a.diagnostics, b.diagnostics, qp_second_order_indicated);
+    HVEN_EXPECT_SAME(a.diagnostics, b.diagnostics, qp_second_order_unverified);
     expect_ssn_counters_identical(a.diagnostics.ssn, b.diagnostics.ssn);
     expect_ipqp_counters_identical(a.diagnostics.ipqp, b.diagnostics.ipqp);
     expect_witness_counters_identical(hven::test::witness_view(a.diagnostics.experimental),

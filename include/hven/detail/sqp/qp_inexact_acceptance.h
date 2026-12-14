@@ -50,6 +50,7 @@
 #include <optional>
 #include <vector>
 
+#include <hven/core/qp_second_order.h>
 #include <hven/core/solver_counters.h>
 #include <hven/core/solver_status.h>
 #include <hven/core/types.h>
@@ -190,6 +191,33 @@ qp_inexact_row_identities_hold(QpStatus qp_status, const std::optional<QpInexact
     }
     return *reason != QpInexactReason::kMultiplierSign ||
            *disposition == QpInexactDisposition::kRefusedMultiplierSign;
+}
+
+/// @brief Row identity 7 (the second-order report, S0 spec r6 6.7) on one SQP iteration record's
+///        attempt members: (a) no label unless a subproblem was solved; (b) a
+///        second_order_unverified inexact answer reads kUnverified; (c) diagnostics present iff
+///        the label is, the basis iff kConvex, the indication iff kIndicated; (d) never
+///        kCertified (0.2.0 has no certifying producer).
+inline bool qp_second_order_row_identities_hold(
+    const std::optional<bool> &qp_solved, const std::optional<QpInexactReason> &reason,
+    const std::optional<QpSecondOrder> &label,
+    const std::optional<QpSecondOrderDiagnostics> &diagnostics) noexcept {
+    if (label.has_value() && qp_solved != std::optional<bool>(true)) {
+        return false;
+    }
+    if (reason == std::optional<QpInexactReason>(QpInexactReason::kSecondOrderUnverified) &&
+        label != std::optional<QpSecondOrder>(QpSecondOrder::kUnverified)) {
+        return false;
+    }
+    if (diagnostics.has_value() != label.has_value()) {
+        return false;
+    }
+    if (!label.has_value()) {
+        return true;
+    }
+    return diagnostics->convexity_basis.has_value() == (*label == QpSecondOrder::kConvex) &&
+           diagnostics->indication.has_value() == (*label == QpSecondOrder::kIndicated) &&
+           *label != QpSecondOrder::kCertified;
 }
 
 /// @brief Folds a restoration sub-solve's qp_inexact_* decisions into the parent's total.

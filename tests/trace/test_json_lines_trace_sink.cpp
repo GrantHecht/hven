@@ -1209,6 +1209,90 @@ TEST(JsonLinesTraceSink, EveryEnumeratorHasItsSpecSpelling) {
     qp_inexact(QpInexactReason::kSecondOrderUnverified, QpInexactDisposition::kRefusedCurvature,
                "second_order_unverified", "refused_curvature");
 
+    // S0's five alphabets: the stable label on `iter.sqp` and the four diagnostic enums inside
+    // `iter.diagnostics.sqp.qp_second_order_diagnostics`, spelled as docs/trace-schema-v1.md gives
+    // them; then the whole provenance object of a fully populated indication, byte for byte.
+    const auto label = [](QpSecondOrder v, const char *spelled) {
+        IterationRecord r = default_sqp_record();
+        r.sqp->qp_solved = true;
+        r.sqp->qp_second_order = v;
+        std::ostringstream os;
+        JsonLinesTraceSink s(os);
+        s.on_iter(IterTraceEvent{r});
+        EXPECT_EQ(raw_field(os.str(), "qp_second_order"), std::string("\"") + spelled + "\"");
+    };
+    label(QpSecondOrder::kCertified, "certified");
+    label(QpSecondOrder::kConvex, "convex");
+    label(QpSecondOrder::kIndicated, "indicated");
+    label(QpSecondOrder::kUnverified, "unverified");
+    const auto provenance = [](const QpSecondOrderDiagnostics &d) {
+        IterationRecord r = default_sqp_record();
+        r.diagnostics.sqp->qp_second_order_diagnostics = d;
+        std::ostringstream os;
+        JsonLinesTraceSink s(os);
+        s.on_iter(IterTraceEvent{r});
+        return raw_field(os.str(), "qp_second_order_diagnostics");
+    };
+    {
+        QpSecondOrderDiagnostics d;
+        d.convexity_basis = QpConvexityBasis::kStructural;
+        d.weak_working_members = 2;
+        EXPECT_EQ(provenance(d), "{\"formulation\":\"as_posed\",\"hessian_declared_convex\":false,"
+                                 "\"convexity_basis\":\"structural\",\"indication\":null,"
+                                 "\"weak_working_members\":2}");
+    }
+    const std::pair<QpIndicationMatrix, const char *> matrices[] = {
+        {QpIndicationMatrix::kWorkingFaceKkt, "working_face_kkt"},
+        {QpIndicationMatrix::kRefinedFaceKkt, "refined_face_kkt"},
+        {QpIndicationMatrix::kSsnGeneralizedJacobian, "ssn_generalized_jacobian"},
+        {QpIndicationMatrix::kIpqpProximalKkt, "ipqp_proximal_kkt"}};
+    const std::pair<QpIndicationDiagonal, const char *> diagonals[] = {
+        {QpIndicationDiagonal::kScalarShifts, "scalar_shifts"},
+        {QpIndicationDiagonal::kSsnActivityWeights, "ssn_activity_weights"},
+        {QpIndicationDiagonal::kIpqpBarrierWeights, "ipqp_barrier_weights"}};
+    for (std::size_t k = 0; k < 4; ++k) {
+        QpSecondOrderDiagnostics d;
+        d.formulation = QpFormulation::kQuasiNewtonMixedLift;
+        d.hessian_declared_convex = true;
+        QpIndication i;
+        i.matrix = matrices[k].first;
+        i.diagonal = diagonals[k < 3 ? k == 2 ? 1 : 0 : 2].first;
+        i.regularization_primal = 0.5;
+        i.regularization_dual = 0.25;
+        i.barrier_mu = 0.125;
+        i.kept_tight_sides = 3;
+        i.kept_tight = true;
+        QpInertiaCounts c;
+        c.expected_positive = c.observed_positive = 4;
+        c.expected_negative = c.observed_negative = 1;
+        c.perturbed_pivots = 0;
+        i.inertia = c;
+        d.indication = i;
+        EXPECT_EQ(provenance(d),
+                  std::string("{\"formulation\":\"quasi_newton_mixed_lift\","
+                              "\"hessian_declared_convex\":true,\"convexity_basis\":null,"
+                              "\"indication\":{\"matrix\":\"") +
+                      matrices[k].second + "\",\"diagonal\":\"" +
+                      diagonals[k < 3 ? k == 2 ? 1 : 0 : 2].second +
+                      "\",\"regularization_primal\":0.5,\"regularization_dual\":0.25,"
+                      "\"barrier_mu\":0.125,\"kept_tight_sides\":3,\"kept_tight\":true,"
+                      "\"inertia\":{\"expected_positive\":4,\"expected_negative\":1,"
+                      "\"observed_positive\":4,\"observed_negative\":1,"
+                      "\"perturbed_pivots\":0}},\"weak_working_members\":null}");
+    }
+    {
+        QpSecondOrderDiagnostics d;
+        QpIndication i;
+        d.indication = i; // every optional of the indication absent: null
+        EXPECT_EQ(provenance(d), "{\"formulation\":\"as_posed\",\"hessian_declared_convex\":false,"
+                                 "\"convexity_basis\":null,\"indication\":{\"matrix\":"
+                                 "\"working_face_kkt\",\"diagonal\":\"scalar_shifts\","
+                                 "\"regularization_primal\":0,\"regularization_dual\":0,"
+                                 "\"barrier_mu\":null,\"kept_tight_sides\":null,"
+                                 "\"kept_tight\":null,\"inertia\":null},"
+                                 "\"weak_working_members\":null}");
+    }
+
     const auto step_verdict = [](StepVerdict v) {
         IterationRecord r = default_sqp_record();
         r.sqp->verdict = v;
@@ -2560,14 +2644,15 @@ TEST(JsonLinesTraceSink, GoldenLineIterSqpFirstBoolSignatureAndTheWalkTier) {
         "\"regularization_dual\":1e-08,\"qp_solved\":false,\"qp_status\":\"max_iter\",\"qp_inexac"
         "t_reason\":null,\"qp_inexact_disposition\":null,\"qp_minor_iterations\":9,\"active_set_s"
         "ize\":10,\"verdict\":\"accept_f\",\"elastic\":false,\"trust_region_binding\":true,\"step"
-        "_limit_binding\":false},\"diagnostics\":{\"sqp\":{\"mode\":\"walk\",\"qp_factorizations"
+        "_limit_binding\":false,\"qp_second_order\":null},\"diagnostics\":{\"sqp\":{\"mode\":"
+        "\"walk\",\"qp_factorizations"
         "\":3,\"elastic_clamped\":true,\"restoration_seed_used\":false,\"ipqp_least_infeasible_pr"
         "imal\":3.25,\"ipqp_farkas_corroborated\":true,\"active_set_delta\":17,\"weak_active_rows"
         "\":1,\"near_active_rows\":2,\"active_rows\":3,\"active_lower_sides\":5,\"active_upper_si"
         "des\":8,\"switching_ratio\":1.25,\"ladder\":null,\"predicted_decrease\":0.5,\"f_trial\":"
         "-2.25,\"h_trial\":0.375,\"soc_f\":null,\"soc_h\":null,\"h_lin\":0.0625,\"qp_minor_iterat"
         "ions_total\":7,\"qp_factorizations_total\":4,\"factorizations_delta\":5,\"elapsed_second"
-        "s\":1.5}}}\n");
+        "s\":1.5,\"qp_second_order_diagnostics\":null}}}\n");
 }
 
 TEST(JsonLinesTraceSink, GoldenLineIterSqpSecondBoolSignatureTheHardDoublesAndTheSsnTier) {
@@ -2582,14 +2667,15 @@ TEST(JsonLinesTraceSink, GoldenLineIterSqpSecondBoolSignatureTheHardDoublesAndTh
         "e-300,\"regularization_dual\":4.9406564584124654e-324,\"qp_solved\":true,\"qp_status\":"
         "\"infeasible\",\"qp_inexact_reason\":null,\"qp_inexact_disposition\":null,\"qp_minor_ite"
         "rations\":0,\"active_set_size\":6,\"verdict\":\"restore\",\"elastic\":false,\"trust_regi"
-        "on_binding\":true,\"step_limit_binding\":false},\"diagnostics\":{\"sqp\":{\"mode\":\"ssn"
+        "on_binding\":true,\"step_limit_binding\":false,\"qp_second_order\":null},\"diagnostics\":{"
+        "\"sqp\":{\"mode\":\"ssn"
         "\",\"qp_factorizations\":0,\"elastic_clamped\":false,\"restoration_seed_used\":true,\"ip"
         "qp_least_infeasible_primal\":\"-inf\",\"ipqp_farkas_corroborated\":true,\"active_set_del"
         "ta\":6,\"weak_active_rows\":5,\"near_active_rows\":4,\"active_rows\":3,\"active_lower_si"
         "des\":2,\"active_upper_sides\":1,\"switching_ratio\":\"inf\",\"ladder\":null,\"predicted"
         "_decrease\":null,\"f_trial\":null,\"h_trial\":null,\"soc_f\":null,\"soc_h\":null,\"h_lin"
         "\":null,\"qp_minor_iterations_total\":0,\"qp_factorizations_total\":0,\"factorizations_d"
-        "elta\":0,\"elapsed_seconds\":0}}}\n");
+        "elta\":0,\"elapsed_seconds\":0,\"qp_second_order_diagnostics\":null}}}\n");
 }
 
 TEST(JsonLinesTraceSink, GoldenLineIterSqpThirdBoolSignatureAndTheIpqpTier) {
@@ -2604,14 +2690,15 @@ TEST(JsonLinesTraceSink, GoldenLineIterSqpThirdBoolSignatureAndTheIpqpTier) {
         "9,\"regularization_dual\":9.9999999999999995e-07,\"qp_solved\":true,\"qp_status\":\"nume"
         "rical_error\",\"qp_inexact_reason\":null,\"qp_inexact_disposition\":null,\"qp_minor_iter"
         "ations\":21,\"active_set_size\":9,\"verdict\":\"accept_h\",\"elastic\":false,\"trust_reg"
-        "ion_binding\":true,\"step_limit_binding\":true},\"diagnostics\":{\"sqp\":{\"mode\":\"ipq"
+        "ion_binding\":true,\"step_limit_binding\":true,\"qp_second_order\":null},\"diagnostics\":{"
+        "\"sqp\":{\"mode\":\"ipq"
         "p\",\"qp_factorizations\":13,\"elastic_clamped\":false,\"restoration_seed_used\":false,"
         "\"ipqp_least_infeasible_primal\":-1.5,\"ipqp_farkas_corroborated\":false,\"active_set_de"
         "lta\":101,\"weak_active_rows\":0,\"near_active_rows\":7,\"active_rows\":0,\"active_lower"
         "_sides\":9,\"active_upper_sides\":0,\"switching_ratio\":null,\"ladder\":null,\"predicted"
         "_decrease\":null,\"f_trial\":null,\"h_trial\":null,\"soc_f\":null,\"soc_h\":null,\"h_lin"
         "\":null,\"qp_minor_iterations_total\":0,\"qp_factorizations_total\":0,\"factorizations_d"
-        "elta\":0,\"elapsed_seconds\":0}}}\n");
+        "elta\":0,\"elapsed_seconds\":0,\"qp_second_order_diagnostics\":null}}}\n");
 }
 
 TEST(JsonLinesTraceSink, GoldenLineIterSqpFourthBoolSignatureAndTheElasticTier) {
@@ -2625,14 +2712,15 @@ TEST(JsonLinesTraceSink, GoldenLineIterSqpFourthBoolSignatureAndTheElasticTier) 
         "radius\":9,\"violation_l1\":8,\"regularization_dual\":10,\"qp_solved\":false,\"qp_status"
         "\":\"optimal\",\"qp_inexact_reason\":null,\"qp_inexact_disposition\":null,\"qp_minor_ite"
         "rations\":13,\"active_set_size\":57,\"verdict\":\"reject\",\"elastic\":true,\"trust_regi"
-        "on_binding\":false,\"step_limit_binding\":true},\"diagnostics\":{\"sqp\":{\"mode\":\"wal"
+        "on_binding\":false,\"step_limit_binding\":true,\"qp_second_order\":null},\"diagnostics\":{"
+        "\"sqp\":{\"mode\":\"wal"
         "k\",\"qp_factorizations\":14,\"elastic_clamped\":true,\"restoration_seed_used\":true,\"i"
         "pqp_least_infeasible_primal\":12,\"ipqp_farkas_corroborated\":true,\"active_set_delta\":"
         "15,\"weak_active_rows\":16,\"near_active_rows\":17,\"active_rows\":18,\"active_lower_sid"
         "es\":19,\"active_upper_sides\":20,\"switching_ratio\":-0.5,\"ladder\":null,\"predicted_d"
         "ecrease\":null,\"f_trial\":null,\"h_trial\":null,\"soc_f\":-0.75,\"soc_h\":0.125,\"h_lin"
         "\":null,\"qp_minor_iterations_total\":0,\"qp_factorizations_total\":0,\"factorizations_d"
-        "elta\":0,\"elapsed_seconds\":0}}}\n");
+        "elta\":0,\"elapsed_seconds\":0,\"qp_second_order_diagnostics\":null}}}\n");
 }
 
 TEST(JsonLinesTraceSink, GoldenLineIterSqpRowWithoutASubproblemWritesNulls) {
@@ -2663,14 +2751,15 @@ TEST(JsonLinesTraceSink, GoldenLineIterSqpRowWithoutASubproblemWritesNulls) {
         "th\":0,\"trust_radius\":0.5,\"violation_l1\":0.75,\"regularization_dual\":null,\"qp_solv"
         "ed\":false,\"qp_status\":null,\"qp_inexact_reason\":null,\"qp_inexact_disposition\":null"
         ",\"qp_minor_iterations\":null,\"active_set_size\":1,\"verdict\":null,\"elastic\":false,"
-        "\"trust_region_binding\":false,\"step_limit_binding\":false},\"diagnostics\":{\"sqp\":{"
+        "\"trust_region_binding\":false,\"step_limit_binding\":false,\"qp_second_order\":null},"
+        "\"diagnostics\":{\"sqp\":{"
         "\"mode\":\"walk\",\"qp_factorizations\":null,\"elastic_clamped\":false,\"restoration_see"
         "d_used\":false,\"ipqp_least_infeasible_primal\":null,\"ipqp_farkas_corroborated\":null,"
         "\"active_set_delta\":0,\"weak_active_rows\":0,\"near_active_rows\":0,\"active_rows\":1,"
         "\"active_lower_sides\":0,\"active_upper_sides\":0,\"switching_ratio\":null,\"ladder\":nu"
         "ll,\"predicted_decrease\":null,\"f_trial\":null,\"h_trial\":null,\"soc_f\":null,\"soc_h"
         "\":null,\"h_lin\":null,\"qp_minor_iterations_total\":0,\"qp_factorizations_total\":0,\"f"
-        "actorizations_delta\":0,\"elapsed_seconds\":0}}}\n");
+        "actorizations_delta\":0,\"elapsed_seconds\":0,\"qp_second_order_diagnostics\":null}}}\n");
     const std::string line = iter_line(r);
     for (const char *k : {"step_norm", "accepted", "verdict", "regularization_dual", "qp_status",
                           "qp_minor_iterations", "qp_factorizations"}) {
@@ -2714,14 +2803,16 @@ TEST(JsonLinesTraceSink, GoldenLineIterSqpElasticRow) {
         "0.5,\"violation_l1\":1.3999999999999999,\"regularization_dual\":1.0000000000000001e-09,"
         "\"qp_solved\":true,\"qp_status\":\"optimal\",\"qp_inexact_reason\":null,\"qp_inexact_dis"
         "position\":null,\"qp_minor_iterations\":11,\"active_set_size\":0,\"verdict\":\"accept_h"
-        "\",\"elastic\":true,\"trust_region_binding\":false,\"step_limit_binding\":false},\"diagn"
+        "\",\"elastic\":true,\"trust_region_binding\":false,\"step_limit_binding\":false,\"qp_"
+        "second_order\":null},\"diagn"
         "ostics\":{\"sqp\":{\"mode\":\"walk\",\"qp_factorizations\":3,\"elastic_clamped\":true,\""
         "restoration_seed_used\":false,\"ipqp_least_infeasible_primal\":null,\"ipqp_farkas_corrob"
         "orated\":null,\"active_set_delta\":0,\"weak_active_rows\":0,\"near_active_rows\":0,\"act"
         "ive_rows\":0,\"active_lower_sides\":0,\"active_upper_sides\":0,\"switching_ratio\":null,"
         "\"ladder\":null,\"predicted_decrease\":null,\"f_trial\":null,\"h_trial\":null,\"soc_f\":"
         "null,\"soc_h\":null,\"h_lin\":null,\"qp_minor_iterations_total\":0,\"qp_factorizations_t"
-        "otal\":0,\"factorizations_delta\":0,\"elapsed_seconds\":0}}}\n");
+        "otal\":0,\"factorizations_delta\":0,\"elapsed_seconds\":0,\"qp_second_order_diagnostics\":"
+        "null}}}\n");
 }
 
 TEST(JsonLinesTraceSink, GoldenLineIterSqpDepthOneRestorationRow) {
@@ -2769,13 +2860,15 @@ TEST(JsonLinesTraceSink, GoldenLineIterSqpDepthOneRestorationRow) {
         ".02,\"regularization_dual\":0,\"qp_solved\":true,\"qp_status\":\"optimal\",\"qp_inexact_"
         "reason\":null,\"qp_inexact_disposition\":null,\"qp_minor_iterations\":3,\"active_set_siz"
         "e\":0,\"verdict\":\"accept_f\",\"elastic\":false,\"trust_region_binding\":false,\"step_l"
-        "imit_binding\":false},\"diagnostics\":{\"sqp\":{\"mode\":\"walk\",\"qp_factorizations\":"
+        "imit_binding\":false,\"qp_second_order\":null},\"diagnostics\":{\"sqp\":{\"mode\":"
+        "\"walk\",\"qp_factorizations\":"
         "1,\"elastic_clamped\":false,\"restoration_seed_used\":false,\"ipqp_least_infeasible_prim"
         "al\":null,\"ipqp_farkas_corroborated\":null,\"active_set_delta\":0,\"weak_active_rows\":"
         "0,\"near_active_rows\":0,\"active_rows\":0,\"active_lower_sides\":0,\"active_upper_sides"
         "\":0,\"switching_ratio\":null,\"ladder\":null,\"predicted_decrease\":null,\"f_trial\":nu"
         "ll,\"h_trial\":null,\"soc_f\":null,\"soc_h\":null,\"h_lin\":null,\"qp_minor_iterations_t"
-        "otal\":0,\"qp_factorizations_total\":0,\"factorizations_delta\":0,\"elapsed_seconds\":0}"
+        "otal\":0,\"qp_factorizations_total\":0,\"factorizations_delta\":0,\"elapsed_seconds\":0,"
+        "\"qp_second_order_diagnostics\":null}"
         "}}");
     EXPECT_EQ(raw_field(lines[2], "depth"), "1");
     EXPECT_EQ(raw_field(lines[2], "f"), "null");
@@ -2794,8 +2887,8 @@ TEST(JsonLinesTraceSink, GoldenLineIterSqpDepthOneRestorationRow) {
 void expect_iter_line_is_row(const std::string &line, const IterationRecord &r, Index major,
                              QpTraceMode mode, Index depth) {
     static_assert(
-        ::hven::detail::kAggregateArity<SqpIterationInfo> == 14 &&
-            ::hven::detail::kAggregateArity<SqpIterationDiagnostics> == 24,
+        ::hven::detail::kAggregateArity<SqpIterationInfo> == 15 &&
+            ::hven::detail::kAggregateArity<SqpIterationDiagnostics> == 25,
         "SqpIterationInfo or SqpIterationDiagnostics gained a field: compare it below, and in the "
         "writer's own key list.");
     // 12b-2: a record's step members describe the attempt that REACHED it; absent ones are null.
@@ -2866,6 +2959,17 @@ void expect_iter_line_is_row(const std::string &line, const IterationRecord &r, 
         }
     }
     EXPECT_EQ(raw_field(line, "trust_region_binding"), opt_bool_text(r.sqp->trust_region_binding));
+    // S0: the second-order label (iter.sqp) and its provenance (iter.diagnostics.sqp), present
+    // together (row identity 7).
+    EXPECT_EQ(raw_field(line, "qp_second_order"),
+              r.sqp->qp_second_order ? std::string("\"") + to_string(*r.sqp->qp_second_order) + "\""
+                                     : std::string("null"))
+        << line;
+    EXPECT_EQ(raw_field(line, "qp_second_order_diagnostics") == "null",
+              !r.diagnostics.sqp->qp_second_order_diagnostics.has_value())
+        << line;
+    EXPECT_EQ(r.sqp->qp_second_order.has_value(),
+              r.diagnostics.sqp->qp_second_order_diagnostics.has_value());
     EXPECT_EQ(raw_field(line, "elastic"), opt_bool_text(r.sqp->elastic));
     EXPECT_EQ(raw_field(line, "elastic_clamped"),
               opt_bool_text(r.diagnostics.sqp->elastic_clamped));
@@ -3325,7 +3429,8 @@ TEST(SqpCountersFieldTables, EachTableEnumeratesItsWholeStruct) {
     // (`certificate_gate_refusals` removed from both; the six qp.converged_refinement counters
     // moved to the experimental store).
     EXPECT_EQ(kSqpCountersFieldCount, 21u);
-    EXPECT_EQ(kSqpDiagnosticCountersFieldCount, 138u); // 132 -> 138 at M8 step 9b
+    // 138 -> 142 at M8 S0: the four `qp_second_order_*` record counters, appended last.
+    EXPECT_EQ(kSqpDiagnosticCountersFieldCount, 142u); // 132 -> 138 at M8 step 9b
     EXPECT_EQ(kQpCountersFieldCount, 4u);
     EXPECT_EQ(kQpDiagnosticCountersFieldCount, 125u); // 136 -> 125 at M8 step 9b
     EXPECT_EQ(::hven::detail::kAggregateArity<SsnCounters>, kSsnCountersFieldCount);
@@ -4019,43 +4124,42 @@ std::string distinct_counters_json() {
            "scapes\":138,\"restoration_second_order_refuted_stops\":139,\"restoration_second_ord"
            "er_limit_stops\":140,\"restoration_second_order_factorizations\":141,\"restoration_s"
            "econd_order_jacobian_evals\":142,\"stationarity_polishes\":143,\"stationarity_polish"
-           "_adoptions\":144,\"qp_inexact_accepted_row_feasibility\":145,\"qp_inexact_accepted_"
-           "stationa"
-           "rity\":146,\"qp_inexact_accepted_complementarity\":147,\"qp_inexact_accepted_second_"
-           "order_unverified\":148,\"qp_inexact_accepted_main\":149,\"qp_inexact_accepted_soc\":"
-           "150,\"qp_in"
-           "exact_accepted_elastic\":151,\"qp_inexact_accepted_face\":152,\"qp_inexact_refused_m"
-           "ultiplier_sign\":153,\"qp_inexact_refused_residual\":154,\"qp_inexact_refused_"
-           "curvature\":155,\""
-           "hessian_free_kkt_tests\":156,\"hessian_free_certifications\":157,\"perturb_activatio"
-           "ns\":158,\"perturb_resets\":159,\"perturb_resumes\":160,\"cycle_events\":161,\"cycle"
-           "_stops\":162,\"point_memory_holds\":163,\"ssn\":{\"ssn_iters\":164,\"ssn_bulk_flips"
-           "\":165,\"ssn_backtracks\":166,\"ssn_prox_updates\":167,\"ssn_escapes\":168,\"ssn_unc"
-           "ertain_peak\":169,\"ssn_refinements\":170,\"ssn_refine_refused\":171,\"ssn_refine_fa"
-           "ctorizations\":172,\"ssn_refine_neg_duals\":173,\"ssn_sign_swept\":174,\"ssn_sign_sw"
-           "eep_max\":175,\"ssn_escape_budget\":176,\"ssn_escape_singular\":177,\"ssn_escape_no_"
-           "contraction\":178,\"ssn_escape_infeasible_suspect\":179,\"ssn_escape_indefinite\":18"
-           "0,\"ssn_escape_gate_refused\":181},\"ipqp\":{\"ipqp_iters\":182,\"ipqp_factorization"
-           "s\":183,\"ipqp_symbolic_analyses\":184,\"ipqp_solves\":185,\"ipqp_pattern_verifies\""
-           ":186,\"ipqp_rho_demanded_max\":187,\"ipqp_rho_demanded_last\":188,\"ipqp_inertia_ret"
-           "ries\":189,\"ipqp_iters_at_elevated_rho\":190,\"ipqp_ladder_reclimbs\":191,\"ipqp_pi"
-           "vot_reroute_primal\":192,\"ipqp_pivot_reroute_dual_fallback\":193,\"ipqp_iters_ladde"
-           "r_armed_no_advance\":194,\"ipqp_final_inertia_read\":195,\"ipqp_reg_decreases\":196,"
-           "\"ipqp_reg_increases\":197,\"ipqp_prox_center_updates\":198,\"ipqp_restart_repairs\""
-           ":199,\"ipqp_restart_shift_max\":200,\"ipqp_mu_adopted\":201,\"ipqp_warm_restart_aban"
-           "doned\":202,\"ipqp_declined_pinned\":203,\"ipqp_tier_retired_after\":204,\"ipqp_face"
-           "_uncertain\":205,\"ipqp_refine_accepted\":206,\"ipqp_refine_refused\":207,\"ipqp_to_"
-           "refine\":208,\"ipqp_to_ssn\":209,\"ipqp_to_walk\":210,\"ipqp_escapes\":211,\"ipqp_es"
-           "cape_budget\":212,\"ipqp_escape_stall\":213,\"ipqp_escape_indefinite\":214,\"ipqp_es"
-           "cape_numerical\":215,\"ipqp_escape_infeasible_suspect\":216,\"ipqp_alpha_p_min\":217"
-           ",\"ipqp_alpha_d_min\":218,\"ipqp_read_kept_tight_sides\":219,\"ipqp_read_barrier_noi"
-           "se_sides\":220,\"ipqp_mu0_derived\":221,\"ipqp_mu0_fallbacks\":222,\"ipqp_mu_floor_b"
-           "inds\":223,\"ipqp_ladder_zero_trial_skips\":224},\"terminal_certificate\":{\"reads\""
-           ":225,\"row_structural\":226,\"row_feasibility\":227,\"bound\":228,\"cap\":229,\"sign"
-           "\":230,\"stationarity\":231,\"complementarity\":232,\"second_order\":233,\"weakly_ac"
-           "tive\":234,\"reprices\":235,\"resolves\":236,\"resolve_adoptions\":237,\"gray_return"
-           "s\":238,\"releases\":239,\"inertia_rereads\":240,\"inertia_reread_flips\":241,\"refu"
-           "sals\":242,\"bound_exports\":243,\"inexact\":244},\"experimental\":{}}}";
+           "_adoptions\":144,\"qp_inexact_accepted_row_feasibility\":145,\"qp_inexact_accepted_s"
+           "tationarity\":146,\"qp_inexact_accepted_complementarity\":147,\"qp_inexact_accepted_"
+           "second_order_unverified\":148,\"qp_inexact_accepted_main\":149,\"qp_inexact_accepted"
+           "_soc\":150,\"qp_inexact_accepted_elastic\":151,\"qp_inexact_accepted_face\":152,\"qp"
+           "_inexact_refused_multiplier_sign\":153,\"qp_inexact_refused_residual\":154,\"qp_inex"
+           "act_refused_curvature\":155,\"hessian_free_kkt_tests\":156,\"hessian_free_certificat"
+           "ions\":157,\"perturb_activations\":158,\"perturb_resets\":159,\"perturb_resumes\":16"
+           "0,\"cycle_events\":161,\"cycle_stops\":162,\"point_memory_holds\":163,\"qp_second_or"
+           "der_certified\":164,\"qp_second_order_convex\":165,\"qp_second_order_indicated\":166"
+           ",\"qp_second_order_unverified\":167,\"ssn\":{\"ssn_iters\":168,\"ssn_bulk_flips\":16"
+           "9,\"ssn_backtracks\":170,\"ssn_prox_updates\":171,\"ssn_escapes\":172,\"ssn_uncertai"
+           "n_peak\":173,\"ssn_refinements\":174,\"ssn_refine_refused\":175,\"ssn_refine_factori"
+           "zations\":176,\"ssn_refine_neg_duals\":177,\"ssn_sign_swept\":178,\"ssn_sign_sweep_m"
+           "ax\":179,\"ssn_escape_budget\":180,\"ssn_escape_singular\":181,\"ssn_escape_no_contr"
+           "action\":182,\"ssn_escape_infeasible_suspect\":183,\"ssn_escape_indefinite\":184,\"s"
+           "sn_escape_gate_refused\":185},\"ipqp\":{\"ipqp_iters\":186,\"ipqp_factorizations\":1"
+           "87,\"ipqp_symbolic_analyses\":188,\"ipqp_solves\":189,\"ipqp_pattern_verifies\":190,"
+           "\"ipqp_rho_demanded_max\":191,\"ipqp_rho_demanded_last\":192,\"ipqp_inertia_retries"
+           "\":193,\"ipqp_iters_at_elevated_rho\":194,\"ipqp_ladder_reclimbs\":195,\"ipqp_pivot_"
+           "reroute_primal\":196,\"ipqp_pivot_reroute_dual_fallback\":197,\"ipqp_iters_ladder_ar"
+           "med_no_advance\":198,\"ipqp_final_inertia_read\":199,\"ipqp_reg_decreases\":200,\"ip"
+           "qp_reg_increases\":201,\"ipqp_prox_center_updates\":202,\"ipqp_restart_repairs\":203"
+           ",\"ipqp_restart_shift_max\":204,\"ipqp_mu_adopted\":205,\"ipqp_warm_restart_abandone"
+           "d\":206,\"ipqp_declined_pinned\":207,\"ipqp_tier_retired_after\":208,\"ipqp_face_unc"
+           "ertain\":209,\"ipqp_refine_accepted\":210,\"ipqp_refine_refused\":211,\"ipqp_to_refi"
+           "ne\":212,\"ipqp_to_ssn\":213,\"ipqp_to_walk\":214,\"ipqp_escapes\":215,\"ipqp_escape"
+           "_budget\":216,\"ipqp_escape_stall\":217,\"ipqp_escape_indefinite\":218,\"ipqp_escape"
+           "_numerical\":219,\"ipqp_escape_infeasible_suspect\":220,\"ipqp_alpha_p_min\":221,\"i"
+           "pqp_alpha_d_min\":222,\"ipqp_read_kept_tight_sides\":223,\"ipqp_read_barrier_noise_s"
+           "ides\":224,\"ipqp_mu0_derived\":225,\"ipqp_mu0_fallbacks\":226,\"ipqp_mu_floor_binds"
+           "\":227,\"ipqp_ladder_zero_trial_skips\":228},\"terminal_certificate\":{\"reads\":229"
+           ",\"row_structural\":230,\"row_feasibility\":231,\"bound\":232,\"cap\":233,\"sign\":2"
+           "34,\"stationarity\":235,\"complementarity\":236,\"second_order\":237,\"weakly_active"
+           "\":238,\"reprices\":239,\"resolves\":240,\"resolve_adoptions\":241,\"gray_returns\":"
+           "242,\"releases\":243,\"inertia_rereads\":244,\"inertia_reread_flips\":245,\"refusals"
+           "\":246,\"bound_exports\":247,\"inexact\":248},\"experimental\":{}}}";
 }
 
 /// The `counters` object for a default-constructed `SqpCounters`.
@@ -4116,7 +4220,9 @@ std::string default_counters_json() {
            "inexact_refu"
            "sed_residual\":0,\"qp_inexact_refused_curvature\":0,\"hessian_free_kkt_tests\":0,\"he"
            "ssian_free_certifications\":0,\"perturb_activations\":0,\"perturb_resets\":0,\"pertu"
-           "rb_resumes\":0,\"cycle_events\":0,\"cycle_stops\":0,\"point_memory_holds\":0,\"ssn\""
+           "rb_resumes\":0,\"cycle_events\":0,\"cycle_stops\":0,\"point_memory_holds\":0,\"qp_"
+           "second_order_certified\":0,\"qp_second_order_"
+           "convex\":0,\"qp_second_order_indicated\":0,\"qp_second_order_unverified\":0,\"ssn\""
            ":{\"ssn_iters\":0,\"ssn_bulk_flips\":0,\"ssn_backtracks\":0,\"ssn_prox_updates\":0,"
            "\"ssn_escapes\":0,\"ssn_uncertain_peak\":0,\"ssn_refinements\":0,\"ssn_refine_refuse"
            "d\":0,\"ssn_refine_factorizations\":0,\"ssn_refine_neg_duals\":0,\"ssn_sign_swept\":"

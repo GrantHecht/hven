@@ -18,9 +18,12 @@
 #include <functional>
 #include <limits>
 #include <optional>
+#include <regex>
+#include <set>
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <gtest/gtest.h>
@@ -835,6 +838,294 @@ TEST(QpSecondOrderLedger, BothMembersArePresentExactlyOnAnAnswer) {
               std::optional<hven::QpSecondOrderDiagnostics>(answer.second_order.diagnostics));
     EXPECT_FALSE(ledger.records()[1].second_order.has_value());
     EXPECT_FALSE(ledger.records()[1].second_order_diagnostics.has_value());
+}
+
+// ---- T13 / T11 (ii): the source audit -- no numerical predicate reads the report ----------
+//
+// Over src/ and include/hven/detail/, every code line (comments removed) that names the report
+// must lie in an allow-listed file and -- outside second_order_report.cpp, enum_names.cpp and the
+// trace writer -- be one of the LITERAL sanctioned lines below. Each sanctioned line is a write
+// shape: a declaration, an assignment to a report / row / record / ledger member or to a report
+// local, the right side of a report construction, a `++` of one of the four counters (and the
+// switch that selects it), an `assert(`, the `report_of` body, or the identity-7 function. The
+// list is literal, so a new reader of the report cannot be added without editing this test --
+// and every edit is a review point. (`terminal_certificate.second_order` is the pre-existing
+// certificate counter of the same name, a `++`.)
+const std::vector<std::pair<std::string, std::string>> &sanctioned_report_lines() {
+    static const std::vector<std::pair<std::string, std::string>> k = {
+        {"src/qp/ipqp/ipqp_engine.cpp", "rec.second_order = out.second_order.value;"},
+        {"src/qp/ipqp/ipqp_engine.cpp",
+         "rec.second_order_diagnostics = out.second_order.diagnostics;"},
+        {"src/qp/ipqp/ipqp_engine.cpp", "std::optional<QpInertiaCounts> final_counts;"},
+        {"src/qp/ipqp/ipqp_engine.cpp", "out.second_order = detail::make_second_order_report("},
+        {"src/qp/ipqp/ipqp_engine.cpp", "detail::qp_convexity_basis(qp),"},
+        {"src/qp/ipqp/ipqp_engine.cpp", "? std::optional<QpIndication>(QpIndication{"},
+        {"src/qp/ipqp/ipqp_engine.cpp",
+         "QpIndicationMatrix::kIpqpProximalKkt, QpIndicationDiagonal::kIpqpBarrierWeights,"},
+        {"src/qp/ipqp/ipqp_engine.cpp",
+         "assert(detail::second_order_report_well_formed(out.second_order));"},
+        {"src/qp/ssn/ssn_engine.cpp", "out->second_order = {};"},
+        {"src/qp/ssn/ssn_engine.cpp", "convexity_ = detail::qp_convexity_basis(qp);"},
+        {"src/qp/ssn/ssn_engine.cpp", "out->second_order = detail::make_second_order_report("},
+        {"src/qp/ssn/ssn_engine.cpp", "double so_delta = 0.0;"},
+        {"src/qp/ssn/ssn_engine.cpp", "double so_mu = 0.0;"},
+        {"src/qp/ssn/ssn_engine.cpp", "so_delta = eff_delta_;"},
+        {"src/qp/ssn/ssn_engine.cpp", "so_mu = eff_mu_;"},
+        {"src/qp/ssn/ssn_engine.cpp", "? std::optional<QpIndication>("},
+        {"src/qp/ssn/ssn_engine.cpp", "QpIndication{QpIndicationMatrix::kSsnGeneralizedJacobian,"},
+        {"src/qp/ssn/ssn_engine.cpp",
+         "QpIndicationDiagonal::kSsnActivityWeights, so_delta, so_mu,"},
+        {"src/qp/ssn/ssn_engine.cpp",
+         "assert(detail::second_order_report_well_formed(out->second_order));"},
+        {"src/qp/ssn/ssn_engine.cpp",
+         "const QpFormulation so_formulation = out->second_order.diagnostics.formulation;"},
+        {"src/qp/ssn/ssn_engine.cpp",
+         "out->second_order.diagnostics.formulation = so_formulation;"},
+        {"src/qp/ssn/ssn_engine.cpp",
+         "QpIndicationDiagonal::kSsnActivityWeights, deferred_delta_,"},
+        {"src/qp/walk/terminal_certificate.cpp",
+         "++counters.diagnostics.terminal_certificate.second_order;"},
+        {"src/qp/walk/walk_engine.cpp", "out.second_order = {};"},
+        {"src/qp/walk/walk_engine.cpp", "out.second_order = detail::make_second_order_report("},
+        {"src/qp/walk/walk_engine.cpp", "detail::qp_convexity_basis(qp_in),"},
+        {"src/qp/walk/walk_engine.cpp",
+         "QpIndication{QpIndicationMatrix::kRefinedFaceKkt, QpIndicationDiagonal::kScalarShifts,"},
+        {"src/qp/walk/walk_engine.cpp",
+         "assert(detail::second_order_report_well_formed(out.second_order));"},
+        {"src/qp/walk/walk_engine.cpp", "bool so_clean_read = false;"},
+        {"src/qp/walk/walk_engine.cpp", "double so_delta = 0.0;"},
+        {"src/qp/walk/walk_engine.cpp", "double so_mu = 0.0;"},
+        {"src/qp/walk/walk_engine.cpp", "so_clean_read ="},
+        {"src/qp/walk/walk_engine.cpp", "so_delta = eff_opts.primal_regularization;"},
+        {"src/qp/walk/walk_engine.cpp", "so_mu = eff_opts.dual_regularization;"},
+        {"src/qp/walk/walk_engine.cpp", "so_delta = pass_delta;"},
+        {"src/qp/walk/walk_engine.cpp", "so_mu = 0.0;"},
+        {"src/qp/walk/walk_engine.cpp", "so_mu = pass_mu;"},
+        {"src/qp/walk/walk_engine.cpp",
+         "const std::optional<QpConvexityBasis> basis = detail::qp_convexity_basis(qp_in);"},
+        {"src/qp/walk/walk_engine.cpp", "so_clean_read"},
+        {"src/qp/walk/walk_engine.cpp", "? std::optional<QpIndication>(QpIndication{"},
+        {"src/qp/walk/walk_engine.cpp",
+         "QpIndicationMatrix::kWorkingFaceKkt, QpIndicationDiagonal::kScalarShifts,"},
+        {"src/qp/walk/walk_engine.cpp",
+         "so_delta, so_mu, std::nullopt, std::nullopt, std::nullopt, std::nullopt})"},
+        {"src/qp/walk/walk_engine.cpp",
+         "assert(!answered || !c.nonconvex || (c.inertia_trusted == so_clean_read));"},
+        {"src/qp/walk/walk_engine.cpp",
+         "((out.second_order.value == QpSecondOrder::kUnverified) == !c.inertia_trusted));"},
+        {"src/qp/walk/walk_engine.cpp",
+         "out.second_order.value != QpSecondOrder::kUnverified || !c.nonconvex);"},
+        {"src/qp/walk/walk_engine.cpp", "rec.second_order = out.second_order.value;"},
+        {"src/qp/walk/walk_engine.cpp",
+         "rec.second_order_diagnostics = out.second_order.diagnostics;"},
+        {"src/sqp/sqp_solver.cpp", "qs.second_order = res.second_order;"},
+        {"src/sqp/sqp_solver.cpp", "qs.second_order = ires.second_order;"},
+        {"src/sqp/sqp_solver.cpp",
+         "std::optional<detail::QpSecondOrderReport> report_of(const QpSolution &qs) {"},
+        {"src/sqp/sqp_solver.cpp", "return qs.second_order;"},
+        {"src/sqp/sqp_solver.cpp", "info.qp_second_order ="},
+        {"src/sqp/sqp_solver.cpp",
+         "p.qp_second_order ? std::optional(p.qp_second_order->value) : std::nullopt;"},
+        {"src/sqp/sqp_solver.cpp", "assert(detail::qp_second_order_row_identities_hold("},
+        {"src/sqp/sqp_solver.cpp", "info.qp_solved, info.qp_inexact_reason, info.qp_second_order,"},
+        {"src/sqp/sqp_solver.cpp",
+         "p.qp_solved && p.qp_second_order ? std::optional(p.qp_second_order->diagnostics)"},
+        {"src/sqp/sqp_solver.cpp", "row.qp_second_order_diagnostics ="},
+        {"src/sqp/sqp_solver.cpp",
+         "p.qp_second_order ? std::optional(p.qp_second_order->diagnostics) : std::nullopt;"},
+        {"src/sqp/sqp_solver.cpp",
+         "rec.sqp->qp_solved, rec.sqp->qp_inexact_reason, rec.sqp->qp_second_order,"},
+        {"src/sqp/sqp_solver.cpp", "row.qp_second_order_diagnostics));"},
+        {"src/sqp/sqp_solver.cpp",
+         "detail::fold_qp_second_order_counters(st.out.counters, phase.counters);"},
+        {"src/sqp/sqp_solver.cpp", "if (record.sqp && record.sqp->qp_second_order) {"},
+        {"src/sqp/sqp_solver.cpp", "switch (*record.sqp->qp_second_order) {"},
+        {"src/sqp/sqp_solver.cpp", "case QpSecondOrder::kCertified:"},
+        {"src/sqp/sqp_solver.cpp", "++st.out.counters.diagnostics.qp_second_order_certified;"},
+        {"src/sqp/sqp_solver.cpp", "case QpSecondOrder::kConvex:"},
+        {"src/sqp/sqp_solver.cpp", "++st.out.counters.diagnostics.qp_second_order_convex;"},
+        {"src/sqp/sqp_solver.cpp", "case QpSecondOrder::kIndicated:"},
+        {"src/sqp/sqp_solver.cpp", "++st.out.counters.diagnostics.qp_second_order_indicated;"},
+        {"src/sqp/sqp_solver.cpp", "case QpSecondOrder::kUnverified:"},
+        {"src/sqp/sqp_solver.cpp", "++st.out.counters.diagnostics.qp_second_order_unverified;"},
+        {"src/sqp/sqp_solver.cpp",
+         "mj.row.qp_second_order = mj.fallback_report ? std::nullopt : report_of(mj.qs);"},
+        {"src/sqp/sqp_solver.cpp", "mj.row.qp_second_order = report_of(mj.qs);"},
+        {"src/sqp/globalization/soc_elastic_restoration.cpp",
+         "out.second_order = aug.second_order;"},
+        {"src/sqp/quasi_newton/mixed_lift.cpp", "out.second_order = l.second_order;"},
+        {"src/sqp/quasi_newton/qn_lift_bridge.cpp",
+         "out.second_order.diagnostics.formulation = QpFormulation::kQuasiNewtonMixedLift;"},
+        {"src/sqp/quasi_newton/qn_lift_bridge.cpp",
+         "out->second_order.diagnostics.formulation = QpFormulation::kQuasiNewtonMixedLift;"},
+        {"src/sqp/quasi_newton/qn_lift_bridge.cpp",
+         "res.second_order.diagnostics.formulation = QpFormulation::kQuasiNewtonMixedLift;"},
+        {"include/hven/detail/qp/qp_problem.h", "QpSecondOrderReport second_order;"},
+        {"include/hven/detail/qp/second_order_report.h", "#include <hven/core/qp_second_order.h>"},
+        {"include/hven/detail/qp/second_order_report.h", "struct QpSecondOrderReport {"},
+        {"include/hven/detail/qp/second_order_report.h",
+         "QpSecondOrder value = QpSecondOrder::kUnverified;"},
+        {"include/hven/detail/qp/second_order_report.h", "QpSecondOrderDiagnostics diagnostics;"},
+        {"include/hven/detail/qp/second_order_report.h",
+         "bool operator==(const QpSecondOrderReport &) const = default;"},
+        {"include/hven/detail/qp/second_order_report.h",
+         "std::optional<QpConvexityBasis> qp_convexity_basis(const QpProblem &qp);"},
+        {"include/hven/detail/qp/second_order_report.h",
+         "QpSecondOrderReport make_second_order_report(std::optional<QpConvexityBasis> basis,"},
+        {"include/hven/detail/qp/second_order_report.h", "std::optional<QpIndication> indication,"},
+        {"include/hven/detail/qp/second_order_report.h",
+         "QpInertiaCounts make_inertia_counts(const hven::linear::InertiaEvidence &e, Index "
+         "expected_positive,"},
+        {"include/hven/detail/qp/second_order_report.h",
+         "bool second_order_report_well_formed(const QpSecondOrderReport &r) noexcept;"},
+        {"include/hven/detail/qp/second_order_report.h",
+         "void fold_qp_second_order_counters(SqpCounters &total, const SqpCounters &phase) "
+         "noexcept;"},
+        {"include/hven/detail/qp/ipqp/ipqp_engine.h", "QpSecondOrderReport second_order;"},
+        {"include/hven/detail/qp/ssn/ssn_engine.h", "QpSecondOrderReport second_order;"},
+        {"include/hven/detail/qp/ssn/ssn_engine.h", "std::optional<QpConvexityBasis> convexity_;"},
+        {"include/hven/detail/sqp/qp_inexact_acceptance.h",
+         "#include <hven/core/qp_second_order.h>"},
+        {"include/hven/detail/sqp/qp_inexact_acceptance.h",
+         "inline bool qp_second_order_row_identities_hold("},
+        {"include/hven/detail/sqp/qp_inexact_acceptance.h",
+         "const std::optional<QpSecondOrder> &label,"},
+        {"include/hven/detail/sqp/qp_inexact_acceptance.h",
+         "const std::optional<QpSecondOrderDiagnostics> &diagnostics) noexcept {"},
+        {"include/hven/detail/sqp/qp_inexact_acceptance.h",
+         "label != std::optional<QpSecondOrder>(QpSecondOrder::kUnverified)) {"},
+        {"include/hven/detail/sqp/qp_inexact_acceptance.h",
+         "return diagnostics->convexity_basis.has_value() == (*label == QpSecondOrder::kConvex) "
+         "&&"},
+        {"include/hven/detail/sqp/qp_inexact_acceptance.h",
+         "diagnostics->indication.has_value() == (*label == QpSecondOrder::kIndicated) &&"},
+        {"include/hven/detail/sqp/qp_inexact_acceptance.h", "*label != QpSecondOrder::kCertified;"},
+        {"include/hven/detail/sqp/sqp_major_row.h",
+         "std::optional<detail::QpSecondOrderReport> qp_second_order;"},
+    };
+    return k;
+}
+
+// The repository root (HVEN_SRC_ROOT is its src/), and a file's code relative to it.
+std::filesystem::path repo_root() { return std::filesystem::path(HVEN_SRC_ROOT).parent_path(); }
+
+std::string repo_code_of(const std::string &rel) {
+    return code_of(std::filesystem::relative(repo_root() / rel, HVEN_SRC_ROOT).generic_string());
+}
+
+std::vector<std::string> audited_sources() {
+    std::vector<std::string> out;
+    for (const char *root : {"src", "include/hven/detail"}) {
+        const std::filesystem::path base = repo_root() / root;
+        for (const auto &e : std::filesystem::recursive_directory_iterator(base)) {
+            const std::string ext = e.path().extension().string();
+            if (e.is_regular_file() && (ext == ".h" || ext == ".cpp")) {
+                out.push_back(std::filesystem::relative(e.path(), repo_root()).generic_string());
+            }
+        }
+    }
+    return out;
+}
+
+std::string trimmed(const std::string &s) {
+    const std::size_t b = s.find_first_not_of(" \t\r");
+    if (b == std::string::npos) {
+        return {};
+    }
+    const std::size_t e = s.find_last_not_of(" \t\r");
+    return s.substr(b, e - b + 1);
+}
+
+TEST(QpSecondOrderAudit, NoSolverDecisionReadsTheReport) {
+    const std::regex token(
+        R"(\.second_order\b|->second_order\b|qp_second_order|second_order_diagnostics|QpSecondOrder|QpIndication|QpInertiaCounts|QpFormulation|QpConvexityBasis|make_second_order_report|qp_convexity_basis|so_clean_read|so_delta|so_mu)");
+    const std::set<std::string> allowed_files = {
+        "src/qp/walk/walk_engine.cpp",
+        "src/qp/ssn/ssn_engine.cpp",
+        "src/qp/ipqp/ipqp_engine.cpp",
+        "src/qp/second_order_report.cpp",
+        "include/hven/detail/qp/second_order_report.h",
+        "src/core/enum_names.cpp",
+        "src/trace/json_lines_trace_sink.cpp",
+        "src/sqp/globalization/soc_elastic_restoration.cpp",
+        "src/sqp/quasi_newton/qn_lift_bridge.cpp",
+        "src/sqp/quasi_newton/mixed_lift.cpp",
+        "src/sqp/sqp_solver.cpp",
+        "include/hven/detail/sqp/qp_inexact_acceptance.h",
+        "src/sqp/qp_inexact_acceptance.cpp",
+        "include/hven/detail/qp/qp_problem.h",
+        "include/hven/detail/qp/ssn/ssn_engine.h",
+        "include/hven/detail/qp/ipqp/ipqp_engine.h",
+        "include/hven/detail/sqp/sqp_major_row.h",
+        "src/qp/walk/terminal_certificate.cpp"}; // the certificate's own `second_order` counter
+    const std::set<std::string> exempt = {"src/qp/second_order_report.cpp",
+                                          "src/core/enum_names.cpp",
+                                          "src/trace/json_lines_trace_sink.cpp"};
+    std::set<std::pair<std::string, std::string>> sanctioned(sanctioned_report_lines().begin(),
+                                                             sanctioned_report_lines().end());
+    std::set<std::pair<std::string, std::string>> used;
+    Index matched = 0;
+    for (const std::string &rel : audited_sources()) {
+        std::istringstream in(repo_code_of(rel));
+        std::string line;
+        int no = 0;
+        while (std::getline(in, line)) {
+            ++no;
+            const std::string c = trimmed(line);
+            if (c.empty() || !std::regex_search(c, token)) {
+                continue;
+            }
+            ++matched;
+            if (allowed_files.count(rel) == 0) {
+                ADD_FAILURE() << rel << ":" << no
+                              << " names the report outside the allow-list: " << c;
+                continue;
+            }
+            if (exempt.count(rel) != 0) {
+                continue;
+            }
+            if (sanctioned.count({rel, c}) == 0) {
+                ADD_FAILURE() << rel << ":" << no << " is not a sanctioned write shape: " << c;
+            } else {
+                used.insert({rel, c});
+            }
+        }
+    }
+    EXPECT_GT(matched, 0);
+    for (const auto &[rel, c] : sanctioned) {
+        EXPECT_EQ(used.count({rel, c}), 1U) << "stale sanctioned line (" << rel << "): " << c;
+    }
+    // operator== of the report types has no caller in src/.
+    const std::regex compare(
+        R"(((\.|->)(second_order|second_order_diagnostics)|QpSecondOrderReport\{\})\s*[!=]=|[!=]=\s*[\w.>-]*(\.|->)(second_order|second_order_diagnostics)\b(?![.\w]))");
+    for (const std::string &rel : audited_sources()) {
+        if (rel.rfind("src/", 0) != 0) {
+            continue;
+        }
+        std::istringstream in(repo_code_of(rel));
+        std::string line;
+        int no = 0;
+        while (std::getline(in, line)) {
+            ++no;
+            EXPECT_FALSE(std::regex_search(line, compare))
+                << rel << ":" << no << " compares reports: " << line;
+        }
+    }
+}
+
+// T11 (ii): no 0.2.0 producer certifies -- `QpSecondOrder::kCertified` is named only by the
+// enum's spelling, invariant W, identity 7 and the counter switch.
+TEST(QpSecondOrderAudit, OnlyTheSpellingTheInvariantsAndTheCounterNameCertified) {
+    const std::set<std::string> allowed = {
+        "src/core/enum_names.cpp", "src/qp/second_order_report.cpp",
+        "include/hven/detail/sqp/qp_inexact_acceptance.h", "src/sqp/sqp_solver.cpp"};
+    for (const std::string &rel : audited_sources()) {
+        if (occurrences(repo_code_of(rel), "QpSecondOrder::kCertified") != 0) {
+            EXPECT_EQ(allowed.count(rel), 1U) << rel << " names QpSecondOrder::kCertified";
+        }
+    }
+    EXPECT_EQ(occurrences(repo_code_of("src/sqp/sqp_solver.cpp"), "QpSecondOrder::kCertified"), 1U)
+        << "the counter switch's one case";
 }
 
 } // namespace

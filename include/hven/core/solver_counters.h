@@ -5155,6 +5155,22 @@ struct SqpDiagnosticCounters {
     /// solve this SQP solve performs (primary, retry, second-order correction, elastic rungs,
     /// restoration).
     Index point_memory_holds = 0;
+    /// The public SQP iteration records (history, callback, trace) whose
+    /// `SqpIterationInfo::qp_second_order` is kCertified (never in 0.2.0: no producer), counted
+    /// when the record is pushed; a restoration phase's records are folded in. Reporting only.
+    Index qp_second_order_certified = 0;
+    /// The public SQP iteration records (history, callback, trace) whose
+    /// `SqpIterationInfo::qp_second_order` is kConvex, counted when the record is pushed; a
+    /// restoration phase's records are folded in. Reporting only.
+    Index qp_second_order_convex = 0;
+    /// The public SQP iteration records (history, callback, trace) whose
+    /// `SqpIterationInfo::qp_second_order` is kIndicated, counted when the record is pushed; a
+    /// restoration phase's records are folded in. Reporting only.
+    Index qp_second_order_indicated = 0;
+    /// The public SQP iteration records (history, callback, trace) whose
+    /// `SqpIterationInfo::qp_second_order` is kUnverified, counted when the record is pushed; a
+    /// restoration phase's records are folded in. Reporting only.
+    Index qp_second_order_unverified = 0;
 
     /// The semismooth-Newton kernel's work, summed over every subproblem of
     /// this solve -- the same aggregation set qp_minor_iters and
@@ -9011,7 +9027,24 @@ struct SqpCounters {
     X(point_memory_holds, counter_never_absent,                                                    \
       "The solve's total of `QpCounters::diagnostics.point_memory_holds`, summed over "            \
       "every QP solve this SQP solve performs (primary, retry, second-order correction, "          \
-      "elastic rungs, restoration).")
+      "elastic rungs, restoration).")                                                              \
+    X(qp_second_order_certified, counter_never_absent,                                             \
+      "The public SQP iteration records (history, callback, trace) whose "                         \
+      "`SqpIterationInfo::qp_second_order` is kCertified (never in 0.2.0: no producer), counted "  \
+      "when the record is pushed; a "                                                              \
+      "restoration phase's records are folded in. Reporting only.")                                \
+    X(qp_second_order_convex, counter_never_absent,                                                \
+      "The public SQP iteration records (history, callback, trace) whose "                         \
+      "`SqpIterationInfo::qp_second_order` is kConvex, counted when the record is pushed; a "      \
+      "restoration phase's records are folded in. Reporting only.")                                \
+    X(qp_second_order_indicated, counter_never_absent,                                             \
+      "The public SQP iteration records (history, callback, trace) whose "                         \
+      "`SqpIterationInfo::qp_second_order` is kIndicated, counted when the record is pushed; a "   \
+      "restoration phase's records are folded in. Reporting only.")                                \
+    X(qp_second_order_unverified, counter_never_absent,                                            \
+      "The public SQP iteration records (history, callback, trace) whose "                         \
+      "`SqpIterationInfo::qp_second_order` is kUnverified, counted when the record is pushed; a "  \
+      "restoration phase's records are folded in. Reporting only.")
 
 /// @brief `HVEN_SQP_COUNTERS_FIELDS`' entry count: the stable core.
 inline constexpr std::size_t kSqpCountersFieldCount =

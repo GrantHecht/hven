@@ -15,6 +15,7 @@
 #include <limits>
 #include <optional>
 
+#include <hven/core/qp_second_order.h>
 #include <hven/core/solver_status.h>
 #include <hven/core/types.h>
 #include <hven/qp/qp_types.h>
@@ -154,6 +155,12 @@ struct SqpIterationInfo {
     std::optional<bool> trust_region_binding;
     /// A `caller_step_limit` pin limited the step.
     std::optional<bool> step_limit_binding;
+    /// STABLE. The second-order evidence behind the attempt's QP answer (QpSecondOrder;
+    /// docs/qp-subproblems.md, "Second-order evidence"): present iff `qp_solved` is true and the
+    /// answer's effective status is kOptimal or its raw status was kInexact. Like every attempt
+    /// member it sits on the NEXT record (or the terminal record). Reporting only: no solver
+    /// decision reads it.
+    std::optional<QpSecondOrder> qp_second_order;
 };
 
 /// @brief The interior-point diagnostics of an iteration row. UNSTABLE (see above); carried
@@ -244,6 +251,10 @@ struct SqpIterationDiagnostics {
     /// Seconds since this solve's entry on a monotonic clock, when the record was emitted;
     /// informational, never asserted. A depth-1 row counts from the nested solve's own entry.
     double elapsed_seconds = 0.0;
+    /// The provenance of `SqpIterationInfo::qp_second_order` on the same record; present iff it
+    /// is. Its `formulation` is kQuasiNewtonMixedLift when the attempt's QP was the quasi-Newton
+    /// lift's.
+    std::optional<QpSecondOrderDiagnostics> qp_second_order_diagnostics;
 };
 
 /// @brief The unstable diagnostics member of an iteration row: exactly the engine's block is

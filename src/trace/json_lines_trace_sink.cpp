@@ -486,7 +486,7 @@ static_assert(::hven::detail::kAggregateArity<IpmIterationInfo> == 8,
               "IpmIterationInfo gained or lost a member: it is the FROZEN `iter.ipm` block "
               "(trace v1); give it a key in write_ipm_info, add it to the freeze table of "
               "docs/trace-schema-v1.md, re-derive the golden line, and update this count.");
-static_assert(::hven::detail::kAggregateArity<SqpIterationInfo> == 14,
+static_assert(::hven::detail::kAggregateArity<SqpIterationInfo> == 15,
               "SqpIterationInfo gained or lost a member: it is the FROZEN `iter.sqp` block "
               "(trace v1); give it a key in write_sqp_info, add it to the freeze table of "
               "docs/trace-schema-v1.md, re-derive the golden line, and update this count.");
@@ -498,7 +498,7 @@ static_assert(
     "IpmIterationDiagnostics gained or lost a member: give it a key in "
     "write_ipm_diagnostics (`iter.diagnostics.ipm`, an extensible region), document it in "
     "docs/trace-schema-v1.md, re-derive the golden line, and update this count.");
-static_assert(::hven::detail::kAggregateArity<SqpIterationDiagnostics> == 24,
+static_assert(::hven::detail::kAggregateArity<SqpIterationDiagnostics> == 25,
               "SqpIterationDiagnostics gained or lost a member: give it a key in "
               "write_sqp_diagnostics (`iter.diagnostics.sqp`, an extensible region), document it "
               "in docs/trace-schema-v1.md, re-derive the golden line, and update this count.");
@@ -920,6 +920,58 @@ void key_opt_ladder(std::string &b, bool &f, const std::optional<SqpElasticLadde
     b += "{" + o + "}";
 }
 
+// `iter.diagnostics.sqp.qp_second_order_diagnostics` (DIAGNOSTIC; S0 spec r6 section 8): null, or
+// the provenance object in declaration order, every absent optional null.
+void key_opt_second_order_diagnostics(std::string &b, bool &f,
+                                      const std::optional<QpSecondOrderDiagnostics> &d) {
+    if (!d) {
+        key_null(b, f, "qp_second_order_diagnostics");
+        return;
+    }
+    std::string o;
+    bool of = true;
+    key_enum(o, of, "formulation", to_string(d->formulation));
+    key_bool(o, of, "hessian_declared_convex", d->hessian_declared_convex);
+    if (d->convexity_basis) {
+        key_enum(o, of, "convexity_basis", to_string(*d->convexity_basis));
+    } else {
+        key_null(o, of, "convexity_basis");
+    }
+    if (d->indication) {
+        const QpIndication &i = *d->indication;
+        std::string io;
+        bool iof = true;
+        key_enum(io, iof, "matrix", to_string(i.matrix));
+        key_enum(io, iof, "diagonal", to_string(i.diagonal));
+        key_double(io, iof, "regularization_primal", i.regularization_primal);
+        key_double(io, iof, "regularization_dual", i.regularization_dual);
+        key_opt_double(io, iof, "barrier_mu", i.barrier_mu);
+        key_opt_index(io, iof, "kept_tight_sides", i.kept_tight_sides);
+        key_opt_bool(io, iof, "kept_tight", i.kept_tight);
+        if (i.inertia) {
+            const QpInertiaCounts &c = *i.inertia;
+            std::string co;
+            bool cof = true;
+            key_index(co, cof, "expected_positive", c.expected_positive);
+            key_index(co, cof, "expected_negative", c.expected_negative);
+            key_index(co, cof, "observed_positive", c.observed_positive);
+            key_index(co, cof, "observed_negative", c.observed_negative);
+            key_opt_index(co, cof, "perturbed_pivots", c.perturbed_pivots);
+            key(io, iof, "inertia");
+            io += "{" + co + "}";
+        } else {
+            key_null(io, iof, "inertia");
+        }
+        key(o, of, "indication");
+        o += "{" + io + "}";
+    } else {
+        key_null(o, of, "indication");
+    }
+    key_opt_index(o, of, "weak_working_members", d->weak_working_members);
+    key(b, f, "qp_second_order_diagnostics");
+    b += "{" + o + "}";
+}
+
 // THE STABLE `iter.sqp` BLOCK: SqpIterationInfo, member for member, in declaration order.
 void write_sqp_info(std::string &b, const SqpIterationInfo &r) {
     bool f = true;
@@ -953,6 +1005,11 @@ void write_sqp_info(std::string &b, const SqpIterationInfo &r) {
     key_opt_bool(b, f, "elastic", r.elastic);
     key_opt_bool(b, f, "trust_region_binding", r.trust_region_binding);
     key_opt_bool(b, f, "step_limit_binding", r.step_limit_binding);
+    if (r.qp_second_order) {
+        key_enum(b, f, "qp_second_order", to_string(*r.qp_second_order));
+    } else {
+        key_null(b, f, "qp_second_order");
+    }
 }
 
 // THE UNSTABLE `iter.diagnostics.sqp` BLOCK: SqpIterationDiagnostics, in declaration order.
@@ -982,6 +1039,7 @@ void write_sqp_diagnostics(std::string &b, const SqpIterationDiagnostics &r) {
     key_opt_index(b, f, "qp_factorizations_total", r.qp_factorizations_total);
     key_opt_index(b, f, "factorizations_delta", r.factorizations_delta);
     key_double(b, f, "elapsed_seconds", r.elapsed_seconds);
+    key_opt_second_order_diagnostics(b, f, r.qp_second_order_diagnostics);
 }
 
 } // namespace

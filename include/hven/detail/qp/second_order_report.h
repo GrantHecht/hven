@@ -11,6 +11,7 @@
 #include <optional>
 
 #include <hven/core/qp_second_order.h>
+#include <hven/core/solver_counters.h>
 #include <hven/core/types.h>
 #include <hven/linear/symmetric_factor.h>
 
@@ -51,5 +52,9 @@ QpInertiaCounts make_inertia_counts(const hven::linear::InertiaEvidence &e, Inde
 /// and IPQP matrices, and, when present, agreeing counts (observed == expected, >= 0) with no
 /// perturbed pivot.
 bool second_order_report_well_formed(const QpSecondOrderReport &r) noexcept;
+
+/// Folds a restoration sub-solve's qp_second_order_{certified,convex,indicated,unverified}
+/// counters into the parent's total (the four additions; S0 spec r6 6.8).
+void fold_qp_second_order_counters(SqpCounters &total, const SqpCounters &phase) noexcept;
 
 } // namespace hven::detail

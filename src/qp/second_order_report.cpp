@@ -170,4 +170,11 @@ bool second_order_report_well_formed(const QpSecondOrderReport &r) noexcept {
     return true;
 }
 
+void fold_qp_second_order_counters(SqpCounters &total, const SqpCounters &phase) noexcept {
+    total.diagnostics.qp_second_order_certified += phase.diagnostics.qp_second_order_certified;
+    total.diagnostics.qp_second_order_convex += phase.diagnostics.qp_second_order_convex;
+    total.diagnostics.qp_second_order_indicated += phase.diagnostics.qp_second_order_indicated;
+    total.diagnostics.qp_second_order_unverified += phase.diagnostics.qp_second_order_unverified;
+}
+
 } // namespace hven::detail

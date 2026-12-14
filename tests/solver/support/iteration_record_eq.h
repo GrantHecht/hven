@@ -67,7 +67,7 @@ inline bool same_block(const SqpIterationInfo &a, const SqpIterationInfo &b) {
            a.qp_minor_iterations == b.qp_minor_iterations &&
            a.active_set_size == b.active_set_size && a.verdict == b.verdict &&
            a.elastic == b.elastic && a.trust_region_binding == b.trust_region_binding &&
-           a.step_limit_binding == b.step_limit_binding;
+           a.step_limit_binding == b.step_limit_binding && a.qp_second_order == b.qp_second_order;
 }
 
 inline bool same_block(const SqpIterationDiagnostics &a, const SqpIterationDiagnostics &b) {
@@ -88,7 +88,8 @@ inline bool same_block(const SqpIterationDiagnostics &a, const SqpIterationDiagn
            same_value(a.h_lin, b.h_lin) &&
            a.qp_minor_iterations_total == b.qp_minor_iterations_total &&
            a.qp_factorizations_total == b.qp_factorizations_total &&
-           a.factorizations_delta == b.factorizations_delta;
+           a.factorizations_delta == b.factorizations_delta &&
+           a.qp_second_order_diagnostics == b.qp_second_order_diagnostics;
     // `t_s` is wall-clock and is deliberately not compared.
 }
 

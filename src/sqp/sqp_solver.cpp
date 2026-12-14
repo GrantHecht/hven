@@ -2607,6 +2607,16 @@ IterationTier tier_of(QpTraceMode mode) {
                                        : IterationTier::kWalk;
 }
 
+// The second-order report a row carries (S0 spec r6 6.7): the solution's own when its effective
+// status is optimal or its raw status was kInexact (a refused inexact answer keeps its report),
+// else none. Reporting only: read by nothing but the record builders.
+std::optional<detail::QpSecondOrderReport> report_of(const QpSolution &qs) {
+    if (qs.status == QpStatus::kOptimal || qs.inexact_reason.has_value()) {
+        return qs.second_order;
+    }
+    return std::nullopt;
+}
+
 SqpIterationInfo sqp_iteration_info(const SqpMajorRow &r, const SqpMajorRow *prev, Index depth) {
     SqpIterationInfo info;
     info.depth = depth;
@@ -2624,9 +2634,15 @@ SqpIterationInfo sqp_iteration_info(const SqpMajorRow &r, const SqpMajorRow *pre
         info.qp_inexact_reason = p.qp_inexact_reason;
         info.qp_inexact_disposition = p.qp_inexact_disposition;
         info.qp_minor_iterations = p.qp_minor_iters;
+        info.qp_second_order =
+            p.qp_second_order ? std::optional(p.qp_second_order->value) : std::nullopt;
         assert(detail::qp_inexact_row_identities_hold(p.qp_status, p.qp_inexact_reason,
                                                       p.qp_inexact_disposition));
     }
+    assert(detail::qp_second_order_row_identities_hold(
+        info.qp_solved, info.qp_inexact_reason, info.qp_second_order,
+        p.qp_solved && p.qp_second_order ? std::optional(p.qp_second_order->diagnostics)
+                                         : std::nullopt));
     info.active_set_size = p.active_rows + p.active_lower_sides + p.active_upper_sides;
     info.elastic = p.elastic_applied;
     info.trust_region_binding = p.radius_binding;
@@ -2682,7 +2698,12 @@ IterationRecord make_sqp_iteration_record(const SqpMajorRow &r, const SqpMajorRo
     rec.soc = p.soc_applied;
     if (p.qp_solved) {
         row.qp_factorizations = p.qp_factorizations;
+        row.qp_second_order_diagnostics =
+            p.qp_second_order ? std::optional(p.qp_second_order->diagnostics) : std::nullopt;
     }
+    assert(detail::qp_second_order_row_identities_hold(
+        rec.sqp->qp_solved, rec.sqp->qp_inexact_reason, rec.sqp->qp_second_order,
+        row.qp_second_order_diagnostics));
     row.elastic_clamped = p.elastic_rho0_ceiling_hit;
     row.restoration_seed_used = p.restoration_seed_used;
     if (p.ipqp_least_infeasible_primal != 0.0 || p.ipqp_farkas_corroborated) {
@@ -7578,6 +7599,7 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
         st.out.counters.diagnostics.converged_refinement_arms +=
             phase.counters.diagnostics.converged_refinement_arms;
         detail::fold_qp_inexact_counters(st.out.counters, phase.counters);
+        detail::fold_qp_second_order_counters(st.out.counters, phase.counters);
         detail::accumulate_cycle_proof_counters(st.out.counters.diagnostics,
                                                 phase.counters.diagnostics);
         st.out.counters.diagnostics.experimental += phase.counters.diagnostics.experimental;
@@ -9335,6 +9357,24 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
             st.mb.snap.sqp = record.sqp;
             st.mb.snap.sqp->depth = 0;
         }
+        // THE SECOND-ORDER COUNTERS (S0 spec r6 6.8): counted when the public record is pushed,
+        // never when the row is built, so an attempt no record exposes is not counted.
+        if (record.sqp && record.sqp->qp_second_order) {
+            switch (*record.sqp->qp_second_order) {
+            case QpSecondOrder::kCertified:
+                ++st.out.counters.diagnostics.qp_second_order_certified;
+                break;
+            case QpSecondOrder::kConvex:
+                ++st.out.counters.diagnostics.qp_second_order_convex;
+                break;
+            case QpSecondOrder::kIndicated:
+                ++st.out.counters.diagnostics.qp_second_order_indicated;
+                break;
+            case QpSecondOrder::kUnverified:
+                ++st.out.counters.diagnostics.qp_second_order_unverified;
+                break;
+            }
+        }
         st.out.history.push_back(std::move(record));
         st.prev_pushed = SolveState::PushedRow{std::move(exported), mj.row_qp_mode, mj.row_point};
         ++st.rows_pushed;
@@ -10950,6 +10990,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
             mj.row.qp_inexact_reason = mj.fallback_report ? std::nullopt : mj.qs.inexact_reason;
             mj.row.qp_inexact_disposition =
                 mj.fallback_report ? std::nullopt : mj.qs.inexact_disposition;
+            mj.row.qp_second_order = mj.fallback_report ? std::nullopt : report_of(mj.qs);
             mj.row.qp_minor_iters = report.qp_minor_iters;
             mj.row.qp_factorizations = report.qp_factorizations;
             // DIAGNOSTIC ONLY, exactly as on a routed-failure row: no
@@ -11083,6 +11124,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
     mj.row.qp_status = mj.qs.status;
     mj.row.qp_inexact_reason = mj.qs.inexact_reason;
     mj.row.qp_inexact_disposition = mj.qs.inexact_disposition;
+    mj.row.qp_second_order = report_of(mj.qs);
     // THE LADDER'S OWN COUNTS ON A RUNG-A-OWNED MAJOR: the fallback clears `qs.counters` to
     // keep the totals exact, so the report is where this row's two diagnostics live.
     mj.row.qp_minor_iters =

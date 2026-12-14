@@ -14,6 +14,7 @@
 // its zero-step rate limit; every QP mode; the scaled solve; and the bridge's own contracts
 // (lift_variant is a fresh lift byte for byte, predicted_decrease reads B).
 
+#include <array>
 #include <cmath>
 #include <cstring>
 #include <limits>
@@ -31,13 +32,16 @@
 #include <hven/core/ledger.h>
 #include <hven/core/qp_second_order.h>
 #include <hven/detail/model/problem_access.h>
+#include <hven/detail/sqp/qp_inexact_acceptance.h>
 #include <hven/detail/sqp/quasi_newton/lbfgs_damped.h>
 #include <hven/detail/sqp/quasi_newton/mixed_lift.h>
 #include <hven/detail/sqp/quasi_newton/qn_lift_bridge.h>
 #include <hven/detail/sqp/sqp_solver_impl.h>
 #include <hven/detail/warmstart/sqp_warm_access.h>
 #include <hven/experimental/options.h>
+#include <hven/solver/iteration_record.h>
 #include <hven/sqp/sqp_solver_types.h>
+#include <hven/trace/json_lines_trace_sink.h>
 
 #include "model/support/hs_problems.h"
 
@@ -860,6 +864,136 @@ TEST(SqpQnBridge, EveryBridgedReportIsMarkedLiftedAndTheEnginesLedgerReadsAsPose
     ASSERT_TRUE(irec.second_order_diagnostics.has_value());
     EXPECT_EQ(irec.second_order, std::optional<QpSecondOrder>(ir.second_order.value));
     EXPECT_EQ(irec.second_order_diagnostics->formulation, QpFormulation::kAsPosed);
+}
+
+// ===========================================================================
+// S0: the second-order report on SQP records (spec r6 6.7, 6.8; T9, T10)
+// ===========================================================================
+
+std::array<Index, 4> counted_labels(const SqpCounters &c) {
+    return {c.diagnostics.qp_second_order_certified, c.diagnostics.qp_second_order_convex,
+            c.diagnostics.qp_second_order_indicated, c.diagnostics.qp_second_order_unverified};
+}
+
+std::array<Index, 4> history_labels(const std::vector<IterationRecord> &h) {
+    std::array<Index, 4> n{};
+    for (const IterationRecord &r : h) {
+        if (r.sqp && r.sqp->qp_second_order) {
+            ++n[static_cast<std::size_t>(*r.sqp->qp_second_order)];
+        }
+    }
+    return n;
+}
+
+// Every `iter` line of a JSON-lines trace, at every depth, counted by its label's spelling.
+std::array<Index, 4> trace_labels(const std::string &trace) {
+    static const char *const kSpelled[4] = {"certified", "convex", "indicated", "unverified"};
+    std::array<Index, 4> n{};
+    std::istringstream in(trace);
+    std::string line;
+    while (std::getline(in, line)) {
+        if (line.find("\"ev\":\"iter\"") == std::string::npos) {
+            continue;
+        }
+        for (std::size_t k = 0; k < 4; ++k) {
+            if (line.find(std::string("\"qp_second_order\":\"") + kSpelled[k] + "\"") !=
+                std::string::npos) {
+                ++n[k];
+            }
+        }
+    }
+    return n;
+}
+
+// Identity 7 and the next-record placement on every record of one solve's history.
+void expect_records_carry_the_report(const SqpResult &sol) {
+    ASSERT_FALSE(sol.history.empty());
+    EXPECT_FALSE(sol.history.front().sqp->qp_second_order.has_value()) << "a first record";
+    for (std::size_t k = 0; k < sol.history.size(); ++k) {
+        SCOPED_TRACE("record " + std::to_string(k));
+        const IterationRecord &r = sol.history[k];
+        ASSERT_TRUE(r.sqp.has_value());
+        ASSERT_TRUE(r.diagnostics.sqp.has_value());
+        EXPECT_TRUE(detail::qp_second_order_row_identities_hold(
+            r.sqp->qp_solved, r.sqp->qp_inexact_reason, r.sqp->qp_second_order,
+            r.diagnostics.sqp->qp_second_order_diagnostics));
+        if (r.sqp->qp_second_order) {
+            EXPECT_TRUE(r.sqp->qp_status.has_value());
+        }
+    }
+}
+
+// (I-own) before any fold and (I-folded) after it: the depth-0 counters equal the label counts
+// of the trace's `iter` lines at both depths (the sub-driver writes to the parent's sink), and a
+// solve's own history is part of that count. The fixture enters restoration (premise asserted).
+// T10: in quasi-Newton mode every report is about the lifted QP and declared convex; kConvex
+// occurs only on the structural basis. The exact mode reads kAsPosed, not declared.
+TEST(SqpQpSecondOrder, RestorationFoldsTheCountersAndTheTraceCountsBothDepths) {
+    for (const bool qn : {false, true}) {
+        SCOPED_TRACE(qn ? "kLbfgsDamped" : "exact");
+        InfeasibleCircleLineModel model;
+        SqpOptions o = qn ? qn_options() : SqpOptions{};
+        o.common.max_iterations = 200;
+        o.advanced.restoration_curvature = SqpRestorationCurvature::kModel;
+        SqpSolver driver(o);
+        std::ostringstream os;
+        JsonLinesTraceSink sink(os);
+        driver.attach_trace(&sink);
+        const SqpResult sol = driver.solve(hven::detail::problem_ref(model), model.start_point());
+        ASSERT_GE(sol.counters.restoration_entries, 1) << "fixture premise";
+        expect_records_carry_the_report(sol);
+        EXPECT_EQ(counted_labels(sol.counters), trace_labels(os.str()));
+        const std::array<Index, 4> own = history_labels(sol.history);
+        for (std::size_t k = 0; k < 4; ++k) {
+            EXPECT_LE(own[k], counted_labels(sol.counters)[k]);
+        }
+        EXPECT_EQ(sol.counters.diagnostics.qp_second_order_certified, 0);
+        for (const IterationRecord &r : sol.history) {
+            if (!r.diagnostics.sqp->qp_second_order_diagnostics) {
+                continue;
+            }
+            const QpSecondOrderDiagnostics &d = *r.diagnostics.sqp->qp_second_order_diagnostics;
+            EXPECT_EQ(d.formulation,
+                      qn ? QpFormulation::kQuasiNewtonMixedLift : QpFormulation::kAsPosed);
+            EXPECT_EQ(d.hessian_declared_convex, qn);
+            if (*r.sqp->qp_second_order == QpSecondOrder::kConvex) {
+                EXPECT_EQ(d.convexity_basis, std::optional(QpConvexityBasis::kStructural));
+            }
+        }
+    }
+}
+
+// T10 across the three QP modes on an HS problem: the same rules, and a depth-0-only solve's
+// counters equal its own history's counts (I-own).
+TEST(SqpQpSecondOrder, QuasiNewtonReportsAreLiftedAndDeclaredUnderEveryQpMode) {
+    for (const QpMode mode : {QpMode::kWalk, QpMode::kSsn, QpMode::kIpqp}) {
+        for (const bool qn : {false, true}) {
+            SCOPED_TRACE(std::to_string(static_cast<int>(mode)) + (qn ? " qn" : " exact"));
+            test_support::HsProblem hs = make_hs(43);
+            SqpOptions o = qn ? qn_options() : SqpOptions{};
+            o.qp_mode = mode;
+            SqpSolver driver(o);
+            const SqpResult sol =
+                driver.solve(hven::detail::problem_ref(*hs.model), hs.model->start_point());
+            expect_records_carry_the_report(sol);
+            Index reported = 0;
+            for (const IterationRecord &r : sol.history) {
+                if (!r.sqp->qp_second_order) {
+                    continue;
+                }
+                ++reported;
+                const QpSecondOrderDiagnostics &d = *r.diagnostics.sqp->qp_second_order_diagnostics;
+                EXPECT_EQ(d.formulation,
+                          qn ? QpFormulation::kQuasiNewtonMixedLift : QpFormulation::kAsPosed);
+                EXPECT_EQ(d.hessian_declared_convex, qn);
+                EXPECT_NE(*r.sqp->qp_second_order, QpSecondOrder::kCertified);
+            }
+            EXPECT_GT(reported, 0);
+            if (sol.counters.restoration_entries == 0) {
+                EXPECT_EQ(counted_labels(sol.counters), history_labels(sol.history));
+            }
+        }
+    }
 }
 
 } // namespace

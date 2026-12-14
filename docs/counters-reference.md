@@ -2740,6 +2740,34 @@ Tier: diagnostics | Since: 0.2.0 | Appears in: SQP | Type: count (`Index`) | Pre
 
 The solve's total of `QpCounters::diagnostics.point_memory_holds`, summed over every QP solve this SQP solve performs (primary, retry, second-order correction, elastic rungs, restoration).
 
+### `diagnostics.qp_second_order_certified`
+
+<a id="sqp-diagnostics.qp_second_order_certified"></a>
+Tier: diagnostics | Since: 0.2.0 | Appears in: SQP | Type: count (`Index`) | Presence: always present
+
+The public SQP iteration records (history, callback, trace) whose `SqpIterationInfo::qp_second_order` is kCertified (never in 0.2.0: no producer), counted when the record is pushed; a restoration phase's records are folded in. Reporting only.
+
+### `diagnostics.qp_second_order_convex`
+
+<a id="sqp-diagnostics.qp_second_order_convex"></a>
+Tier: diagnostics | Since: 0.2.0 | Appears in: SQP | Type: count (`Index`) | Presence: always present
+
+The public SQP iteration records (history, callback, trace) whose `SqpIterationInfo::qp_second_order` is kConvex, counted when the record is pushed; a restoration phase's records are folded in. Reporting only.
+
+### `diagnostics.qp_second_order_indicated`
+
+<a id="sqp-diagnostics.qp_second_order_indicated"></a>
+Tier: diagnostics | Since: 0.2.0 | Appears in: SQP | Type: count (`Index`) | Presence: always present
+
+The public SQP iteration records (history, callback, trace) whose `SqpIterationInfo::qp_second_order` is kIndicated, counted when the record is pushed; a restoration phase's records are folded in. Reporting only.
+
+### `diagnostics.qp_second_order_unverified`
+
+<a id="sqp-diagnostics.qp_second_order_unverified"></a>
+Tier: diagnostics | Since: 0.2.0 | Appears in: SQP | Type: count (`Index`) | Presence: always present
+
+The public SQP iteration records (history, callback, trace) whose `SqpIterationInfo::qp_second_order` is kUnverified, counted when the record is pushed; a restoration phase's records are folded in. Reporting only.
+
 ## SQP diagnostics: the SSN tier (`SsnCounters`)
 
 Tier: diagnostics. Appears in: SQP. Table: `HVEN_SSN_COUNTERS_FIELDS`.
