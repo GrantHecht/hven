@@ -191,9 +191,11 @@ The acceptance bounds are stated in [qp-subproblems.md](qp-subproblems.md).
 
 ### The QP second-order label
 
-Every QP answer the SQP engine reports carries `qp_second_order` (`QpSecondOrder`, STABLE), the
-second-order evidence behind it, with its provenance in the diagnostics
-(`qp_second_order_diagnostics`, DIAGNOSTIC). It is reporting only: no solver decision reads it.
+`qp_second_order` (`QpSecondOrder`, STABLE) is the second-order evidence behind an attempt's QP
+answer, with its provenance in the diagnostics (`qp_second_order_diagnostics`, DIAGNOSTIC, present
+iff it is). It is present iff `qp_solved` is true and the answer's effective status is `kOptimal`
+or its raw status was `kInexact`; like every attempt member it sits on the next record (or the
+terminal record). It is reporting only: no solver decision reads it.
 Exactly one label is reported, the first that applies, in the order `certified` > `convex` >
 `indicated` > `unverified`:
 

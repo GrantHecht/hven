@@ -208,6 +208,11 @@ proofs: proofs/lean (QpKernelProofs), merged separately.)
 `QpInertiaCounts::perturbed_pivots` is absent where the backend reports no perturbed-pivot count
 (Apple Accelerate): absent means unknown, never zero.
 
+On the walk's bordered (Schur-complement) path and in the interior-point engine, `matrix` and
+`diagonal` describe the matrix that was read up to inertia, not entry for entry: the bordered
+path's factorization can omit rows it removed as dependent, and the interior-point diagonal is
+modified on the critical cone.
+
 ### What `indicated` does not mean
 
 1. It is a statement about a regularized matrix in floating point, not about the QP.

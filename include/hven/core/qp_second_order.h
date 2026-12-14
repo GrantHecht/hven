@@ -33,9 +33,10 @@ enum class QpSecondOrder {
     /// (QpOptions::hessian_known_convex) never yields it.
     kConvex = 1,
     /// The inertia read from the factorization of one matrix (QpIndication) agreed with the count
-    /// a positive definite reduced Hessian gives, with no perturbed pivot. Floating-point evidence
-    /// about a regularized matrix, not a proof; with weakly active constraints not even the right
-    /// condition for a local minimizer.
+    /// a positive definite reduced Hessian gives, with no perturbed pivot reported (a backend that
+    /// reports no count leaves this unknown). Floating-point evidence about a regularized matrix,
+    /// not a proof; with weakly active constraints not even the right condition for a local
+    /// minimizer.
     kIndicated = 2,
     /// None of the above. The default.
     kUnverified = 3,

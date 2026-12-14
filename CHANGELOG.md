@@ -2,7 +2,8 @@
 
 ## Unreleased — the M8 final API round
 
-- **Added: the QP second-order evidence report; no behaviour change.** Every QP answer carries
+- **Added: the QP second-order evidence report; one behaviour change, on invalid options only.**
+  Every QP answer carries
   `QpSecondOrder` (`certified` / `convex` / `indicated` / `unverified`; STABLE) and its provenance
   `QpSecondOrderDiagnostics` (DIAGNOSTIC): on the QP solution, the ledger
   (`SolveRecord::second_order`, `second_order_diagnostics`), the SQP iteration record
@@ -15,7 +16,10 @@
   inertia read "trusted": it is an agreeing read, evidence rather than proof
   (`docs/qp-subproblems.md`, "Second-order evidence"; `docs/known-limitations.md`). Rebuild:
   `SqpIterationInfo`, `SqpIterationDiagnostics`, `IterationRecord`, `SolveRecord` and
-  `SqpCounters` change size.
+  `SqpCounters` change size. The one behaviour change: the QP's Farkas infeasibility certificate
+  now fails closed (no `kInfeasible` from it) when its threshold is negative or not a number,
+  which is reachable only with invalid options on a directly driven QP engine; the SQP engine
+  refuses those options before any QP runs.
 - **Fix: on column-scaled SQP solves the callback, trace and best-iterate diagnostics were reported
   in scaled variables** (reporting). The callback event's and `best_iterate`'s `stationarity`,
   `feasibility` and `complementarity` were measured before the column map, in the engine's scaled
