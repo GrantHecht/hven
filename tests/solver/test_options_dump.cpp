@@ -69,9 +69,11 @@ using hven::SqpOptions;
 // 4, the reserved `linear.max_dense_dimension` removed); IpmOptions and SqpOptions at the M8 API
 // round step 7 (480 / 792, the `experimental` container added: one std::vector each); SqpOptions
 // and SqpAdvancedOptions at step 9d (768 / 432, `row_scaling_power_of_two`,
-// `restoration_proximity` and `restoration_slack_reset` became experimental keys). All other
-// values re-observed at M8 AP-2 B3, which re-laid every options struct (the history of earlier
-// values is in docs/notes and in git).
+// `restoration_proximity` and `restoration_slack_reset` became experimental keys); SqpOptions and
+// SqpAdvancedOptions at the v0.2.0 truth pass (760 / 424, `ssn_hint_rule` removed; observed on
+// Linux at 783c3e339 by hven-fedora; the current values). All other values re-observed at M8
+// AP-2 B3, which re-laid every options struct (the history of earlier values is in docs/notes and
+// in git).
 // ---------------------------------------------------------------------------
 #if defined(__linux__) && defined(__x86_64__)
 static_assert(sizeof(IpmOptions) == 480, "IpmOptions' layout moved on Linux x86-64. If a field "
@@ -84,12 +86,12 @@ static_assert(sizeof(hven::IpmTerminationOptions) == 88,
               "IpmTerminationOptions' layout moved on Linux x86-64.");
 static_assert(sizeof(hven::IpmAdvancedOptions) == 144,
               "IpmAdvancedOptions' layout moved on Linux x86-64.");
-static_assert(sizeof(SqpOptions) == 768, "SqpOptions' layout moved on Linux x86-64.");
+static_assert(sizeof(SqpOptions) == 760, "SqpOptions' layout moved on Linux x86-64.");
 static_assert(sizeof(hven::SqpTerminationOptions) == 32,
               "SqpTerminationOptions' layout moved on Linux x86-64.");
 static_assert(sizeof(hven::SqpLinearOptions) == 4,
               "SqpLinearOptions' layout moved on Linux x86-64.");
-static_assert(sizeof(hven::SqpAdvancedOptions) == 432,
+static_assert(sizeof(hven::SqpAdvancedOptions) == 424,
               "SqpAdvancedOptions' layout moved on Linux x86-64.");
 static_assert(sizeof(IpqpOptions) == 184, "IpqpOptions' layout moved on Linux x86-64.");
 static_assert(sizeof(QpOptions) == 88, "QpOptions' layout moved on Linux x86-64.");

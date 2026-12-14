@@ -49,8 +49,11 @@ inline constexpr double kSufficientInfeasibilityDecreaseRatio = 0.9;
 /// @brief Modernized merit family (WMNO single-penalty / flexible interval),
 /// driven through the GENERIC AcceptanceStrategy path — a second acceptance
 /// strategy alongside ClassicMeritAcceptance, which it neither edits nor
-/// replaces. Opt-in via Settings::acceptance_mode_; the default classic
-/// path stays bit-identical.
+/// replaces. The solver builds it only when IpmOptions::advanced.acceptance_mode
+/// is IpmAcceptanceMode::kMerit (ipm_preset("merit_l1") sets it); the default
+/// since M7 W2 D1 is kFilter, which builds FilterAcceptance, and kClassicMerit
+/// (the pre-D1 default; the classic, soc_recovery_l1 and soc_proximal presets
+/// set it) builds ClassicMeritAcceptance.
 ///
 /// Formulation. Both rules use the standard interior-point merit
 ///
@@ -195,9 +198,10 @@ class ModernMeritAcceptance : public AcceptanceStrategy {
     double pi_u_ = kFlexInitPiU;   ///< Flexible upper penalty π_u.
 
     /// Restoration-exit tracker (+inf-initialized; min()-updated ONLY in the
-    /// accept branch; cleared by reset()). FP-inert on the default path: it
-    /// writes a member on every accept but is never read unless the
-    /// restoration-exit test runs.
+    /// accept branch; cleared by reset()). FP-inert with restoration off
+    /// (advanced.restoration_mode kOff, its default; merit_l1 sets kL1Nested):
+    /// it writes a member on every accept, and nothing but its own retraction
+    /// save/restore reads it unless the restoration-exit test runs.
     double smallest_known_infeasibility_ = std::numeric_limits<double>::infinity();
 
     // Feasibility-restoration state isolation. The reference implementation

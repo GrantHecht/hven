@@ -690,8 +690,10 @@ bool ModernMeritAcceptance::is_iterate_acceptable(const ProgressMeasures &curren
     }
     // Uno MeritFunction.cpp: the smallest-known-infeasibility tracker is updated
     // by std::min() ONLY inside the accept branch of is_iterate_acceptable (the
-    // restoration-exit test reduces against it). FP-inert on the default path —
-    // it writes a member that nothing reads unless the exit test runs.
+    // restoration-exit test reduces against it). FP-inert with restoration off
+    // (advanced.restoration_mode kOff, its default; merit_l1 sets kL1Nested):
+    // it writes a member that nothing but its own retraction save/restore reads
+    // unless the exit test runs.
     if (accept) {
         smallest_known_infeasibility_ =
             std::min(smallest_known_infeasibility_, trial.infeasibility);
@@ -942,12 +944,6 @@ void BacktrackingLineSearch::max_primal_dual_step(Eigen::VectorXd &XSL, Eigen::V
         slackstep = step;
         eqmultstep = step;
         iqmultstep = step;
-    } else if (ctx.opts_.advanced.step_length_rule == IpmStepLengthRule::kEqualityMultipliersDual) {
-        eqmultstep = Lmax;
-    } else if (ctx.opts_.advanced.step_length_rule ==
-               IpmStepLengthRule::kEqualityMultipliersMaximum) {
-        double step = std::max(Smax, Lmax);
-        eqmultstep = step;
     }
     dxsl.primals() *= primstep;
     if (ctx.inequal_cons_ > 0)

@@ -1127,11 +1127,17 @@ hven::detail::IpmSolverImpl::kkt_pattern_check() const {
 // produce different iteration counts from the same cold start, so a stale
 // acceptance_ is directly observable).
 //
-// Neutrality on the default (all-off) path: this call constructs the exact
-// same four concrete types (ClassicMeritAcceptance, BacktrackingLineSearch,
-// ClassicAdaptiveGovernor, NoopRecovery) that set_nlp() used to construct —
-// only the MOMENT of construction moved (every run_phase_sequence() entry
-// rather than every (re)transcription). No consumer can observe the difference:
+// Neutrality of the move (2026-07-18, before this engine was migrated here): it
+// was neutral for the option values that existed when it was made -- for those,
+// this call constructs the concrete types set_nlp() constructed, and only the
+// MOMENT of construction moved (every run_phase_sequence() entry rather than
+// every (re)transcription). The components added after the move -- FunnelAcceptance,
+// FilterAcceptance, MonitoredBarrierGovernor and both restoration strategies -- have only ever been
+// constructed here. Today the default (kFilter over kMonitored since M7 W2 D1, no recovery link)
+// builds FilterAcceptance, BacktrackingLineSearch, MonitoredBarrierGovernor and NoopRecovery;
+// ipm_preset("classic") (the pre-D1 default, kClassicMerit over kClassicAdaptive) builds
+// ClassicMeritAcceptance, BacktrackingLineSearch, ClassicAdaptiveGovernor and NoopRecovery. For the
+// values that predate the move, no consumer can observe the difference:
 // nothing reads acceptance_/mechanism_/governor_/recovery_ between set_nlp()
 // returning and run_phase_sequence() reaching this call (the only
 // consumers are alg_impl's dispatch and the per-phase reset() calls, both
@@ -1170,14 +1176,16 @@ void hven::detail::IpmSolverImpl::rebuild_globalization_components() {
         this->restoration_.reset();
     }
 
-    // (Re)build the step-acceptance strategy. Default (classic_merit) builds
-    // ClassicMeritAcceptance wired to a SolverContext view of this solver.
-    // Opting in (acceptance_mode_ == merit/funnel/filter) builds the
-    // corresponding strategy instead — all three drive through the GENERIC
-    // compute_step path and carry no SolverContext (the mechanism owns
-    // trial-point eval); merit's penalty state is seeded from
-    // merit_penalty_rule_, while funnel/filter are default-constructed and
-    // derive their bounds lazily from the first iterate they see each phase.
+    // (Re)build the step-acceptance strategy. The default (kFilter, since
+    // M7 W2 D1) builds FilterAcceptance; kMerit and kFunnel build their own
+    // strategies. All three drive through the GENERIC compute_step path and
+    // carry no SolverContext (the mechanism owns trial-point eval); merit's
+    // penalty state is seeded from merit_penalty_rule, while funnel/filter are
+    // default-constructed and derive their bounds lazily from the first iterate
+    // they see each phase. kClassicMerit (the pre-D1 default; the classic,
+    // soc_recovery_l1 and soc_proximal presets set it) builds
+    // ClassicMeritAcceptance wired to a SolverContext view of this solver — the
+    // only strategy on the fused classic path.
     if (this->opts_.advanced.acceptance_mode == IpmAcceptanceMode::kMerit) {
         this->acceptance_ =
             std::make_unique<ModernMeritAcceptance>(this->opts_.advanced.merit_penalty_rule);
@@ -1210,18 +1218,19 @@ void hven::detail::IpmSolverImpl::rebuild_globalization_components() {
     // it passes to compute_step / max_primal_dual_step.
     this->mechanism_ = std::make_unique<BacktrackingLineSearch>();
 
-    // The barrier-parameter governor. Default (classic_adaptive) builds
-    // ClassicAdaptiveGovernor, which is stateless (holds NO solver state per
-    // BarrierGovernor's ownership rule) — every update_barrier() call receives
-    // the live SolverContext and the GlobalizationMechanism as explicit
-    // parameters — so it is constructed with no context here; alg_impl builds
-    // the SolverContext view and passes *mechanism_ to update_barrier. Opting
-    // in (barrier_governor_ == monitored) builds MonitoredBarrierGovernor
-    // instead, default-constructed (it composes its own ClassicAdaptiveGovernor
-    // free-mode delegate internally — see monitored_governor.h); it carries its
-    // own monotone-mode bookkeeping (the KKT-error reference window, current
-    // mode, current monotone mu) as private state, cleared by reset() at each
-    // phase boundary like every other governor's phase-change hook.
+    // The barrier-parameter governor. The default (kMonitored, since M7 W2 D1)
+    // builds MonitoredBarrierGovernor, default-constructed (it composes its own
+    // ClassicAdaptiveGovernor free-mode delegate internally — see
+    // monitored_governor.h); it carries its own monotone-mode bookkeeping (the
+    // KKT-error reference window, current mode, current monotone mu) as private
+    // state, cleared by reset() at each phase boundary like every other
+    // governor's phase-change hook. kClassicAdaptive (the pre-D1 default, kept
+    // for the classic and merit_l1 presets) builds ClassicAdaptiveGovernor,
+    // which is stateless (holds NO solver state per BarrierGovernor's ownership
+    // rule) — every update_barrier() call receives the live SolverContext and
+    // the GlobalizationMechanism as explicit parameters — so it is constructed
+    // with no context here; alg_impl builds the SolverContext view and passes
+    // *mechanism_ to update_barrier.
     if (this->opts_.advanced.barrier_governor_mode == IpmBarrierGovernorMode::kMonitored) {
         this->governor_ = std::make_unique<MonitoredBarrierGovernor>();
     } else {
@@ -1363,7 +1372,7 @@ void hven::detail::IpmSolverImpl::eval_nlp(AlgorithmMode algmode, double obj_sca
     // (restoration_ is null unless a restoration mode is selected). While
     // restoration is active the true objective is uniformly replaced by a
     // solver-internal restoration objective: route through the objective-free
-    // KKT (constraints + their Hessians, exactly the OPTNO/SOE shape), then
+    // KKT (constraints + their Hessians, the objective-free shape), then
     // inject the restoration objective value, its gradient into the (now-zero)
     // objective-gradient block, and its diagonal Hessian via the solver
     // primal-diagonal slot the SOE/INIT modes already use. The auxiliary/barrier
@@ -1444,8 +1453,8 @@ void hven::detail::IpmSolverImpl::eval_nlp(AlgorithmMode algmode, double obj_sca
     // dimension does not grow. The inertia ladder's own perturb_kkt_p_diags
     // accumulates on top of it afterwards, unchanged.
     //
-    // The OPT/OPTNO arms guard on bounds_ rather than routing through the shared
-    // helper: their base is 0.0, which is what the slots already hold, so without
+    // The OPT arm guards on bounds_ rather than routing through the shared
+    // helper: its base is 0.0, which is what the slots already hold, so without
     // bounds they must issue no diagonal write at all.
     //
     // AlgorithmMode::kInit is deliberately absent. It is not an iteration -- it
@@ -1459,13 +1468,6 @@ void hven::detail::IpmSolverImpl::eval_nlp(AlgorithmMode algmode, double obj_sca
         if (this->bounds_)
             this->install_primal_diags_with_sigma(XSL.head(primal_vars_), 0.0);
         eval_kkt(obj_scale, XSL, val, GX, AGXS_FX, KKTmat);
-        if (this->bounds_)
-            this->nlp_->set_primal_diags(0.0);
-        break;
-    case AlgorithmMode::kOptNo:
-        if (this->bounds_)
-            this->install_primal_diags_with_sigma(XSL.head(primal_vars_), 0.0);
-        eval_kkt_no(obj_scale, XSL, val, GX, AGXS_FX, KKTmat);
         if (this->bounds_)
             this->nlp_->set_primal_diags(0.0);
         break;
@@ -2720,7 +2722,7 @@ void hven::detail::IpmSolverImpl::fire_iteration_event(const std::vector<IpmIter
 
     // THE OBJECTIVE, UNDER THE RESULT'S OWN PROVENANCE RULE (M6 W5 T8.6 fix1,
     // astra item 1). `iter.prim_obj_` is NOT the caller's objective at this
-    // point on two phases: SOE and OPTNO never evaluate the declared objective,
+    // point on the SOE phase, which never evaluates the declared objective,
     // so the field still carries IpmIterate's initialised zero -- and a zero
     // objective would read as a measured one -- and while restoration is active
     // it carries the restoration subproblem's own objective (phi_prox), which
@@ -4005,14 +4007,14 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
         //      burn-the-budget behaviour, which is the right default — this
         //      exit exists to stop a stage that recovery could not save, and
         //      recovery was never allowed to try.
-        if ((algmode == AlgorithmMode::kSoe || algmode == AlgorithmMode::kOptNo) &&
-            this->restoration_ && !this->restoration_->is_active()) {
+        if (algmode == AlgorithmMode::kSoe && this->restoration_ &&
+            !this->restoration_->is_active()) {
             const double theta_fs = this->constraint_violation_l1(v_rhs);
             if (feas_stall.observe(theta_fs)) {
                 if (this->restoration_->entry_permitted(theta_fs, ctx)) {
                     // Entry measures are (theta, 0, 0) here: prim_obj and barr_obj are
-                    // still their pre-factorization 0.0 initializers (eval_soe/eval_kkt_no
-                    // never write the objective, and the barrier objective is computed
+                    // still their pre-factorization 0.0 initializers (eval_soe never
+                    // writes the objective, and the barrier objective is computed
                     // further down), matching the other pre-factorization restoration
                     // seams above and unlike the post-line-search seams, which pass a
                     // live barrier objective.
@@ -4552,7 +4554,7 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
         // Line search. lsobjscale is hoisted out of the GoodStep block below so
         // the recovery-chain hook can forward the identical merit objective
         // scale (obj_scale * lsobjscale) to its acceptance re-test; its value is
-        // a pure select on algmode (0.0 for SOE/OPTNO, else 1.0), so hoisting the
+        // a pure select on algmode (0.0 for SOE, else 1.0), so hoisting the
         // declaration does not change the value passed to compute_step.
         //
         // While feasibility restoration is active the user objective must
@@ -4561,7 +4563,7 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
         // added disjunct is provably false on the default path (restoration_ is
         // null → short-circuit), so the selected value — and every FP operation
         // downstream — is byte-identical when restoration is off.
-        double lsobjscale = (algmode == AlgorithmMode::kSoe || algmode == AlgorithmMode::kOptNo ||
+        double lsobjscale = (algmode == AlgorithmMode::kSoe ||
                              (this->restoration_ && this->restoration_->is_active()))
                                 ? 0.0
                                 : 1.0;
@@ -6275,8 +6277,6 @@ hven::detail::AlgorithmMode to_algorithm_mode(hven::IpmSolvePhaseMode m) {
     switch (m) {
     case hven::IpmSolvePhaseMode::kOptimize:
         return hven::detail::AlgorithmMode::kOpt;
-    case hven::IpmSolvePhaseMode::kOptimizeWithoutObjective:
-        return hven::detail::AlgorithmMode::kOptNo;
     case hven::IpmSolvePhaseMode::kSolveEquations:
         return hven::detail::AlgorithmMode::kSoe;
     }
@@ -6406,7 +6406,7 @@ hven::IpmResult hven::detail::IpmSolverImpl::run_phase_sequence(NonLinearProgram
     Eigen::VectorXd seed_eq_mults;
     Eigen::VectorXd seed_iq_mults;
     bool have_seed = false;
-    // The phase (if any) the seed applies to: the first OPT/OPTNO-mode phase
+    // The phase (if any) the seed applies to: the first OPT-mode phase
     // in the requested sequence, whichever position that is. A solve-only
     // sequence (bare solve()) has no such phase, so the seed is simply never
     // applied -- SOE ignores the multiplier block it would have seeded, so
@@ -6476,7 +6476,7 @@ hven::IpmResult hven::detail::IpmSolverImpl::run_phase_sequence(NonLinearProgram
     if (have_seed) {
         int idx = 0;
         for (const auto &step : steps) {
-            if (step.alg_mode_ == AlgorithmMode::kOpt || step.alg_mode_ == AlgorithmMode::kOptNo) {
+            if (step.alg_mode_ == AlgorithmMode::kOpt) {
                 first_opt_phase_idx = idx;
                 break;
             }
@@ -6746,7 +6746,7 @@ hven::IpmResult hven::detail::IpmSolverImpl::run_phase_sequence(NonLinearProgram
     // on every solve entry, not just on (re)transcription (set_nlp() no longer
     // builds them) — see rebuild_globalization_components()'s doc comment for
     // why this must run per solve rather than per transcription, and for the
-    // neutrality argument on the default (all-off) path. nlp_ is guaranteed
+    // neutrality argument for moving the construction here. nlp_ is guaranteed
     // non-null here (checked above), and set_nlp() has always already run (same
     // guarantee), so the SolverContext captures this call takes are final.
     //
@@ -6944,7 +6944,7 @@ hven::IpmResult hven::detail::IpmSolverImpl::run_phase_sequence(NonLinearProgram
         this->trace_phase_ = current_phase_idx;
 
         // Single application site: whichever XSL is current when the loop
-        // reaches the first OPT/OPTNO-mode phase -- the entry init_impl's
+        // reaches the first OPT-mode phase -- the entry init_impl's
         // XSL if that phase is first, an inter-phase re-init's XSL otherwise
         // -- gets the seed installed here, before anything else about this
         // phase (including the conditional-skip check right below) runs.
@@ -7545,8 +7545,8 @@ void hven::detail::IpmSolverImpl::finish_declared_result(Index analyses_before) 
     //       * clause (b), a right-hand side that belongs to the iterate
     //         BEFORE a restoration return re-anchored the multipliers, on
     //         a call the loop then exhausted -> all four NaN;
-    //       * clause (a), a right-hand side from a feasibility phase (SOE
-    //         / OPTNO) or from an evaluation the restoration seam was
+    //       * clause (a), a right-hand side from a feasibility phase (SOE)
+    //         or from an evaluation the restoration seam was
     //         substituting into -> STATIONARITY ALONE is NaN. The other
     //         three read ce, ci, x, the box, lambda_i and z, every one of
     //         which such a phase does evaluate, so they are measured and

@@ -383,6 +383,62 @@
   their keys. Values and key order do not change (the three golden files and 32 hand-written unit
   lines re-derived and proven key by key).
 
+- **`IpmStepLengthRule::kEqualityMultipliersDual` and `kEqualityMultipliersMaximum` removed**
+  (options dump `advanced.step_length_rule`; v0.2.0 truth pass, selectable-strategies audit retire).
+  No preset, example, test or bench cell selected either and no selection event ever justified
+  them. Their two branches of the fraction-to-boundary step split are deleted; `kEqualityMultipliersPrimal`
+  (the default) and `kAllMinimum` are unchanged and keep their integers (0, 1). Naming either is a
+  compile error; the integers 2 and 3 are holes that `validate()` refuses naming the removed
+  enumerator. Stable-tier enumerators carry no
+  experimental tombstone: docs/migration-0.2.md's "Retired option values" table is the record.
+
+- **`IpmSolvePhaseMode::kOptimizeWithoutObjective` removed** (options dump
+  `advanced.solve_phase_mode`; v0.2.0 truth pass, selectable-strategies audit retire: zero
+  references). The engine's internal `AlgorithmMode::kOptNo`, which only it selected, is removed
+  with its KKT-assembly arm and its three disjuncts (the feasibility-stall test, the line search's
+  objective scale, the warm seed's phase choice). `kOptimize` and `kSolveEquations` (the default)
+  are unchanged and keep their integers (0, 2); the integer 1 is a hole that `validate()` refuses
+  naming `kOptimizeWithoutObjective`. Naming it is a compile error. Record: docs/migration-0.2.md's "Retired option values".
+
+- **`SsnSigmaRule::kResidualAlways` removed** (options dump `advanced.ssn_sigma_rule`; v0.2.0
+  truth pass: the M7 W3 ratification rejected it, record R1). Its attempt-0 sizing is deleted from
+  the SSN engine: the residual rule now always waits for the ladder to arm, as `kResidualArmed`
+  always did. `kLadder` (default) and `kResidualArmed` keep their integers; the integer 2 is a hole
+  that `validate()` refuses naming `kResidualAlways`. The corpus runner refuses `--ssn-sigma-rule residual-always` naming the removal;
+  the SSN probe's `lever-sigma` and `lever-cells` modes lose the always column. Naming the
+  enumerator is a compile error. Record: docs/migration-0.2.md's "Retired option values".
+
+- **`SsnHintRule::kWatchdog` removed, and with it the one-valued `SsnHintRule` selector and
+  `SqpAdvancedOptions::ssn_hint_rule`** (options dump `advanced.ssn_hint_rule`; v0.2.0 truth pass:
+  the M7 W3 ratification rejected R2). Removing kWatchdog left one value, and a one-valued selector
+  is an option that does nothing (design principles section 8), so the selector goes too: the
+  hinted first SSN step always takes the iteration-0 exemption, the old default, bit for bit.
+  Removed with them (library-internal): the SSN engine's watchdog state and judgement,
+  `SsnOptions::hint_rule` / `watchdog_q`, `kSsnWatchdogQ`, `SsnResult::watchdog_returns`. The
+  options dump loses `advanced.ssn_hint_rule`. The corpus runner refuses `--ssn-hint-rule` with any
+  value, naming the removal; the SSN probe loses `lever-watchdog` (exits 2 naming the removal) and
+  the R2 columns of `lever-cells`. `SqpAdvancedOptions` and `SqpOptions` shrink by 8 bytes (macOS
+  arm64: 424 -> 416, 760 -> 752; Linux x86-64: 432 -> 424, 768 -> 760). Record:
+  docs/migration-0.2.md's "Retired option values".
+
+- **`SqpRestorationCurvature::kRegularized` removed** (options dump `advanced.restoration_curvature`;
+  v0.2.0 truth pass, selectable-strategies audit retire: the whole-phase regularized curvature
+  converges only linearly and was never a selection). The regularized model itself stays: it is
+  what `kModelThenRegularized` (the default, unchanged) restarts the phase on at its first failed
+  subproblem. Removed with it: the first sub-solve's regularized-wrapper construction and its forced
+  exact-Hessian path; under `kLbfgsDamped`, `eval_hess_calls` is now always 0.
+  `kModel` and `kModelThenRegularized` keep their integers (0, 2); the integer 1 is a hole that
+  `validate()` refuses naming `kRegularized`. Naming the enumerator is a compile error. Record: docs/migration-0.2.md's "Retired option values".
+
+- **Option enums are never renumbered** (v0.2.0 truth pass fixup). `IpmSolvePhaseMode` and
+  `SqpRestorationCurvature` carry explicit integers again (`kSolveEquations = 2`,
+  `kModelThenRegularized = 2`, as before their removals); a removed enumerator's integer is a hole
+  (`detail::EnumHoles`) that `validate()` refuses with a message naming the removed value, the
+  release and the replacement. The tail removals are holes too: `IpmStepLengthRule` 2 and 3
+  (`kEqualityMultipliersDual`, `kEqualityMultipliersMaximum`) and `SsnSigmaRule` 2
+  (`kResidualAlways`) are refused by name, not as out of range, and reserved against reuse by a
+  later enumerator. The options reference's enumerator lists skip holes.
+
 ## Unreleased
 
 - **Repository: the measurement evidence left the tree** (`docs/notes/data/`: 176 directories,

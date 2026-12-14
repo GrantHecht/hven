@@ -27,4 +27,16 @@ HVEN_DECLARE_OPTION_ENUM(hven::IpmBarrierGovernorMode, "IpmBarrierGovernorMode")
 HVEN_DECLARE_OPTION_ENUM(hven::IpmRestorationMode, "IpmRestorationMode")
 HVEN_DECLARE_OPTION_ENUM(hven::IpmInertiaMode, "IpmInertiaMode")
 
+template <> struct EnumHoles<hven::IpmSolvePhaseMode> {
+    static constexpr std::array<RemovedEnumerator, 1> list{
+        {{1, "kOptimizeWithoutObjective", "0.2.0", "kSolveEquations or kOptimize"}}};
+};
+
+// TRAILING holes: both lie past the last live enumerator (kAllMinimum = 1).
+template <> struct EnumHoles<hven::IpmStepLengthRule> {
+    static constexpr std::array<RemovedEnumerator, 2> list{
+        {{2, "kEqualityMultipliersDual", "0.2.0", "kEqualityMultipliersPrimal or kAllMinimum"},
+         {3, "kEqualityMultipliersMaximum", "0.2.0", "kEqualityMultipliersPrimal or kAllMinimum"}}};
+};
+
 } // namespace hven::detail

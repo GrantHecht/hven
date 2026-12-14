@@ -73,8 +73,6 @@ const char *EnumTraits<hven::IpmSolvePhaseMode>::name(hven::IpmSolvePhaseMode v)
     switch (v) {
     case E::kOptimize:
         return "kOptimize";
-    case E::kOptimizeWithoutObjective:
-        return "kOptimizeWithoutObjective";
     case E::kSolveEquations:
         return "kSolveEquations";
     }
@@ -114,10 +112,6 @@ const char *EnumTraits<hven::IpmStepLengthRule>::name(hven::IpmStepLengthRule v)
         return "kEqualityMultipliersPrimal";
     case E::kAllMinimum:
         return "kAllMinimum";
-    case E::kEqualityMultipliersDual:
-        return "kEqualityMultipliersDual";
-    case E::kEqualityMultipliersMaximum:
-        return "kEqualityMultipliersMaximum";
     }
     return "unknown";
 }

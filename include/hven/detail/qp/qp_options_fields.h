@@ -332,6 +332,8 @@
       "under\n"                                                                                    \
       "SqpHessianMode::kLbfgsDamped the PD quasi-Newton B, so this certifies B, not the NLP.")     \
     X(barrier_initial_rule, r_any(),                                                               \
+      "EXPERIMENTAL — kComplementarity (kFixed, the default, is not): the a2-mu0 design "          \
+      "note's promotion criterion is unmet, and no sweep label exists.\n"                          \
       "How the solve-entry cold start sets mu_0.\n"                                                \
       "\n"                                                                                         \
       "How the solve-entry cold start sets `mu_0`. kFixed (default): every pair at\n"              \

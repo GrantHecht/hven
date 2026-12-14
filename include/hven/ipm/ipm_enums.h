@@ -71,27 +71,35 @@ enum class IpmSolveParallelism {
 };
 
 /// @brief What an `IpmPhase::kSolve` phase iterates on.
+///
+/// The integers are fixed: 1 was `kOptimizeWithoutObjective`, removed in 0.2.0, and is a hole
+/// that `validate()` refuses by that name; it is never reused.
 enum class IpmSolvePhaseMode {
     /// The optimality iteration, objective included.
-    kOptimize,
-    /// The optimality iteration with the objective dropped (scaled by 0).
-    kOptimizeWithoutObjective,
+    kOptimize = 0,
     /// The feasibility system ("solve the equations"). The default.
-    kSolveEquations,
+    kSolveEquations = 2,
 };
 
 /// @brief Barrier-parameter update rule.
 enum class IpmBarrierMode { kProbe, kLoqo };
 
-/// @brief Merit function of the classic line search.
+/// @brief Merit function of the classic line search. `kNone` runs no line search under
+///        every acceptance mode: it takes alpha = 1 on the fraction-to-boundary-scaled
+///        direction (also capped after a rollback) and runs no recovery link, though a step
+///        solved on a factorization that exhausted inertia correction is still rejected.
+///        Which of the other three is set is read only under
+///        `IpmAcceptanceMode::kClassicMerit`.
 enum class IpmLineSearchMode { kAugmentedLagrangian, kLagrangian, kL1, kNone };
 
 /// @brief Primal-dual step-length rule.
+///
+/// The integers are fixed: 2 was `kEqualityMultipliersDual` and 3 was
+/// `kEqualityMultipliersMaximum`, both removed in 0.2.0; they are holes that `validate()` refuses
+/// by those names, and are never reused.
 enum class IpmStepLengthRule {
-    kEqualityMultipliersPrimal,
-    kAllMinimum,
-    kEqualityMultipliersDual,
-    kEqualityMultipliersMaximum
+    kEqualityMultipliersPrimal = 0,
+    kAllMinimum = 1,
 };
 
 /// @brief Step-acceptance test.

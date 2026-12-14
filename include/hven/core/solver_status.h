@@ -20,9 +20,24 @@ namespace hven {
 
 /// @brief The verdict on ONE QP subproblem solve. See docs/qp-subproblems.md.
 ///
-/// kOptimal: the answer passed the QP solver's optimality test (primal and dual feasibility,
-/// stationarity, complementarity, and a trusted second-order verdict on a nonconvex Hessian).
-/// kIterationLimit: the solver spent its iteration budget before reaching an answer.
+/// kOptimal: what it certifies depends on the QP engine that produced the answer (see
+/// docs/qp-subproblems.md). From the active-set walk, including the walk's face refinement of an
+/// SSN or IPQP answer, it is a certified claim (except an accepted kInexact answer, below): the
+/// answer passed the walk's optimality test, the terminal certificate (primal and dual
+/// feasibility, stationarity, complementarity, and a trusted second-order verdict on a nonconvex
+/// Hessian). On an answer taken from the semismooth-Newton
+/// engine without that refinement it means the engine ended kOptimal on its own exit test; on an
+/// elastic rung solved by the interior-point engine (SqpElasticRungEngine::kTier) it means the SQP
+/// engine's usable-step test accepted the exit, which admits a downgraded IPQP certificate and an
+/// iteration-budget exit whose final inertia read was refused, with a downgraded certificate and
+/// residuals that meet the target. Neither runs the terminal certificate.
+/// kIterationLimit: from the active-set walk, the walk stopped without an answer -- its iteration
+/// cap was reached, a stop was requested, its cycle-event budget was spent (it ends at its best
+/// point), or, with qp.independent_working_set on (the default), its stagnation reading ended an
+/// idle run, either with its drops spent or with nothing left to drop. On an elastic rung solved
+/// by the interior-point engine (SqpElasticRungEngine::kTier) it is stamped on ANY exit the SQP
+/// engine's usable-step test refuses, numerical, stall, indefinite and infeasibility-suspect
+/// escapes included: there it does not mean the budget was spent.
 /// kInfeasible: the solver found the subproblem's constraints inconsistent. From the active-set
 /// walk (QpMode::kWalk) only on crossed bounds or a Farkas certificate verified in exact
 /// arithmetic; from the semismooth-Newton kernel (QpMode::kSsn) it may be a suspected, uncertified

@@ -18,6 +18,7 @@
 /// owns each (`HVEN_CHECK_OPTIONS_TABLE`): the row count must equal the struct's aggregate arity,
 /// and the rows must name the members in declaration order.
 
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <functional>
@@ -139,22 +140,77 @@ template <class E> struct EnumeratorEntry {
     const char *name;
 };
 
-/// @brief The enumerators of E, in value order. The option enums are contiguous from 0, which the
-///        validators' `enum_in_range(v, last)` already assume; the walk stops at the first value
-///        `EnumTraits<E>::name` calls unknown.
+/// @brief A REMOVED enumerator's integer: a hole in an option enum. Option enums are INPUTS, so a
+///        removed value's integer is never reused and never renumbered over (a stale stored
+///        integer would silently select a different algorithm); `validate()` refuses it by the
+///        removed name, which is the design principles' tombstone in executable form.
+struct RemovedEnumerator {
+    long long value;
+    /// The removed enumerator's spelling (`kOptimizeWithoutObjective`).
+    const char *name;
+    /// The release that removed it (`0.2.0`).
+    const char *removed_in;
+    /// What to select instead.
+    const char *replacement;
+};
+
+/// @brief The holes of an option enum, in value order; specialized next to the enum's name table
+///        for an enum that has any (the primary template: none).
+template <class E> struct EnumHoles {
+    static constexpr std::array<RemovedEnumerator, 0> list{};
+};
+
+/// The hole `v` falls in, or null when `v` is not a removed enumerator's integer.
+template <class E> const RemovedEnumerator *removed_enumerator(E v) {
+    for (const RemovedEnumerator &r : EnumHoles<E>::list) {
+        if (r.value == static_cast<long long>(v))
+            return &r;
+    }
+    return nullptr;
+}
+
+/// Throws std::invalid_argument naming `field`, the hole's integer, the removed enumerator, the
+/// release and the replacement (defined in src/solver/option_enum_names.cpp).
+[[noreturn]] void throw_removed_enumerator(const char *field, const RemovedEnumerator &r);
+
+/// Refuses `v` when it is a removed enumerator's integer (a no-op for an enum with no holes).
+template <class E> void refuse_removed_enumerator(E v, const char *field) {
+    if (const RemovedEnumerator *r = removed_enumerator(v))
+        throw_removed_enumerator(field, *r);
+}
+
+/// @brief The enumerators of E, in value order. The option enums run from 0 with no gap but their
+///        declared holes (EnumHoles), which the validators refuse by name before their
+///        `enum_in_range(v, last)` check; the walk skips a hole and stops at the first other value
+///        `EnumTraits<E>::name` calls unknown. A hole may lie past the last live enumerator (a
+///        TRAILING hole): the walk skips it the same way, so the list ends at the last live
+///        enumerator, and the first integer that is neither is `first_unassigned_value<E>()`.
 template <class E> const std::vector<EnumeratorEntry<E>> &enumerators() {
     static const std::vector<EnumeratorEntry<E>> table = [] {
         std::vector<EnumeratorEntry<E>> out;
         for (long long i = 0;; ++i) {
             const E value = static_cast<E>(i);
             const char *const name = EnumTraits<E>::name(value);
-            if (std::string_view(name) == "unknown")
+            if (std::string_view(name) == "unknown") {
+                if (removed_enumerator(value) != nullptr)
+                    continue;
                 break;
+            }
             out.push_back({value, name});
         }
         return out;
     }();
     return table;
+}
+
+/// @brief The least integer above every enumerator of E and every declared hole: the first value
+///        that is neither, which `validate()` refuses as out of range rather than by name. It is
+///        `enumerators<E>().back() + 1` only when E has no trailing hole.
+template <class E> long long first_unassigned_value() {
+    long long v = static_cast<long long>(enumerators<E>().back().value) + 1;
+    while (removed_enumerator(static_cast<E>(v)) != nullptr)
+        ++v;
+    return v;
 }
 
 // ---- Rendering --------------------------------------------------------------------------------

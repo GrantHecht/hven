@@ -3312,8 +3312,10 @@ TEST(SsnEngineLocal, APendingDeferredCertificationMayNotBeAbandoned) {
 //      benign fixture reproduces the shipped trajectory BIT FOR BIT under it --
 //      which is what makes its win on the ill-conditioned population
 //      attributable to the ill-conditioning rather than to a global change of
-//      step. kResidualAlways is asserted to be genuinely different in the same
-//      breath, so "inert" cannot be an artefact of the option not being read.
+//      step. That "inert" is not an artefact of the option going unread is the
+//      next test's normalization block, where the same rule moves sigma.
+//      (kResidualAlways, the always-on control this test also ran, was removed
+//      in 0.2.0.)
 //   2. THE LADDER SURVIVES UNDERNEATH AS A MONOTONE FLOOR. On the fixture whose
 //      ladder climbs to the ceiling, the residual rule still reaches the
 //      ceiling, still exhausts it, and still escapes with the SAME reason -- so
@@ -3338,7 +3340,6 @@ TEST(SsnEngineLocal, TheResidualSigmaRuleIsInertUntilTheLadderArms) {
         cells.push_back(c);
     }
 
-    Index differing_under_always = 0;
     for (const Cell &c : cells) {
         SCOPED_TRACE(c.name);
         SsnResult shipped;
@@ -3360,17 +3361,7 @@ TEST(SsnEngineLocal, TheResidualSigmaRuleIsInertUntilTheLadderArms) {
         EXPECT_EQ(res.counters.ssn_prox_updates, 0);
         EXPECT_EQ(res.prox_sigma, 0.0);
         EXPECT_EQ((res.x - shipped.x).cwiseAbs().maxCoeff(), 0.0);
-
-        SsnOptions always;
-        always.sigma_rule = SsnSigmaRule::kResidualAlways;
-        SsnEngine e3(default_opts(), 0, hven::linear::DensePolicy::kNever);
-        SsnResult ares;
-        e3.solve(c.qp, c.start, always, &ares);
-        EXPECT_GT(ares.counters.ssn_prox_updates, 0) << "kResidualAlways is never inert";
-        differing_under_always += ares.factorizations != shipped.factorizations ? 1 : 0;
     }
-    EXPECT_GT(differing_under_always, 0)
-        << "if NO cell moved under kResidualAlways the option is not being read at all";
 }
 
 // ============ MKL-OBSERVED, NOT RE-VERIFIED ON ACCELERATE. ============
@@ -3385,9 +3376,9 @@ TEST(SsnEngineLocal, TheResidualSigmaRuleKeepsTheLadderAsAMonotoneFloor) {
     ASSERT_DOUBLE_EQ(shipped.prox_sigma, detail::kSsnProxMax)
         << "the premise: the ladder topped out";
 
-    for (const SsnSigmaRule rule : {SsnSigmaRule::kResidualArmed, SsnSigmaRule::kResidualAlways}) {
+    {
         SsnOptions s;
-        s.sigma_rule = rule;
+        s.sigma_rule = SsnSigmaRule::kResidualArmed;
         SsnEngine e(default_opts(), 0, hven::linear::DensePolicy::kNever);
         SsnResult res;
         e.solve(qp, SsnStart{}, s, &res);
@@ -3438,134 +3429,6 @@ TEST(SsnEngineLocal, TheResidualSigmaRuleKeepsTheLadderAsAMonotoneFloor) {
         e2.solve(brutally_scaled_feasible_qp(), SsnStart{}, ladder, &lres);
         EXPECT_DOUBLE_EQ(lres.prox_sigma, detail::kSsnProxInit * detail::kSsnProxGrowth);
     }
-}
-
-// =============================================================================
-// PHASE-7 TASK 6b PHASE B -- R2: THE WATCHDOG
-// =============================================================================
-//
-// The rule has to do two things at once, and this asserts both on the SAME
-// fixture the shipped exemption is derived on:
-//   * ON A CORRECT HINT it must be INVISIBLE. The one-iteration warm-start
-//      payoff is the phase's whole claim, and a safeguard that spent even one
-//      factorization there would have lost it.
-//   * ON A WRONG HINT it must actually RETURN. The exemption's failure mode is
-//      a first step that is both accepted and bad; the watchdog's answer is the
-//      stored best point, and the counter that says so is watchdog_returns.
-// ============ MKL-OBSERVED, NOT RE-VERIFIED ON ACCELERATE. ============
-TEST(SsnEngineLocal, TheWatchdogIsInvisibleOnACorrectHintAndReturnsOnAWrongOne) {
-    const QpProblem qp = two_row_qp();
-
-    SsnStart right;
-    right.x = Vec(2);
-    right.x << 1.0, 1.0;
-    right.activity_hint.ineq = {true, false};
-
-    SsnStart wrong;
-    wrong.x = Vec(2);
-    wrong.x << 1.0, 1.0;
-    wrong.activity_hint.ineq = {false, true};
-
-    for (const Index q : {Index{1}, Index{2}}) {
-        SCOPED_TRACE(fmt::format("q = {}", q));
-        SsnOptions wd;
-        wd.hint_rule = SsnHintRule::kWatchdog;
-        wd.watchdog_q = q;
-
-        // --- the correct polarity: identical to the exemption, to the unit ---
-        SsnEngine e(default_opts(), 0, hven::linear::DensePolicy::kNever);
-        SsnResult res;
-        e.solve(qp, right, wd, &res);
-        EXPECT_EQ(res.status, QpStatus::kOptimal);
-        EXPECT_EQ(res.iters, 1);
-        EXPECT_EQ(res.factorizations, certified_factorizations(1));
-        EXPECT_EQ(res.counters.ssn_backtracks, 0);
-        EXPECT_EQ(res.watchdog_returns, 0)
-            << "a hint that works must never reach the watchdog's judgement";
-
-        // --- the wrong polarity: the same answer, reached differently -------
-        SsnEngine e2(default_opts(), 0, hven::linear::DensePolicy::kNever);
-        SsnResult wres;
-        e2.solve(qp, wrong, wd, &wres);
-        EXPECT_EQ(wres.status, QpStatus::kOptimal);
-        EXPECT_NEAR(wres.x(0), 1.0, 1e-6);
-        EXPECT_NEAR(wres.x(1), 1.0, 1e-6);
-        // **q DECIDES WHETHER IT RETURNS AT ALL, AND THE RETURN IS FREE HERE**
-        // -- both observed, both pinned rather than smoothed over. This
-        // fixture's wrongly hinted first step raises ||F|| 1.0 -> 4.0. At
-        // q = 1 the window is judged one step later, the recovery has not
-        // landed, the watchdog restores the seed -- and the solve still
-        // finishes in the SHIPPED 6 steps / 7 factorizations, because the
-        // return costs no factorization (the verdict is taken before the
-        // factorization, not after) and the restored point is the seed the
-        // rejected step came from. At q = 2 the recovery is inside the window,
-        // the window closes on its own, and the watchdog is invisible.
-        //
-        // So on this cell the safeguard is FREE in both configurations. That is
-        // NOT the general finding -- the arm's population reading moves in both
-        // directions and is what the report is scored on -- and pinning the
-        // cheap cell here is exactly what makes the expensive ones in the
-        // report a measurement rather than an impression.
-        EXPECT_EQ(wres.watchdog_returns, q == 1 ? 1 : 0);
-        EXPECT_EQ(wres.iters, 6);
-        EXPECT_EQ(wres.factorizations, certified_factorizations(6));
-    }
-
-    // --- AND THE RESTORE ITSELF, PINNED ON THE CELL THAT SEPARATES IT -----
-    //
-    // The two cells above are cheap because the point the watchdog restores
-    // happens to be the point the rejected step came from, so "close the
-    // window" and "close the window AND go back" reach the same iterate. This
-    // cell is the probe's own `two_row wrong hint` -- the SAME QP and hint from
-    // the COLD primal (x = 0) rather than from x = (1, 1) -- on which they do
-    // NOT: the relaxed step lands somewhere the iteration would otherwise keep,
-    // and returning to the stored best point costs two attempts and reaches a
-    // different trajectory (9 / 8 against the shipped 7 / 6).
-    //
-    // It is here because a watchdog that closes its window without returning is
-    // not a watchdog at all -- it is the shipped exemption with a counter -- and
-    // nothing else in the suite can tell the two apart.
-    {
-        SsnStart cold_wrong;
-        cold_wrong.activity_hint.ineq = {false, true};
-
-        SsnResult shipped;
-        {
-            SsnEngine e(default_opts(), 0, hven::linear::DensePolicy::kNever);
-            e.solve(qp, cold_wrong, SsnOptions{}, &shipped);
-        }
-        EXPECT_EQ(shipped.iters, 6);
-        EXPECT_EQ(shipped.factorizations, certified_factorizations(6));
-
-        SsnOptions wd;
-        wd.hint_rule = SsnHintRule::kWatchdog;
-        wd.watchdog_q = 1;
-        SsnEngine e(default_opts(), 0, hven::linear::DensePolicy::kNever);
-        SsnResult res;
-        e.solve(qp, cold_wrong, wd, &res);
-        EXPECT_EQ(res.status, QpStatus::kOptimal);
-        EXPECT_EQ(res.watchdog_returns, 1);
-        EXPECT_EQ(res.iters, 8);
-        EXPECT_EQ(res.factorizations, certified_factorizations(8));
-        EXPECT_NEAR(res.x(0), 1.0, 1e-6);
-        EXPECT_NEAR(res.x(1), 1.0, 1e-6);
-    }
-
-    // The shipped rule never sets the instrument, on either polarity.
-    for (const SsnStart &st : {right, wrong}) {
-        SsnEngine e(default_opts(), 0, hven::linear::DensePolicy::kNever);
-        SsnResult res;
-        e.solve(qp, st, SsnOptions{}, &res);
-        EXPECT_EQ(res.watchdog_returns, 0);
-    }
-
-    // q = 0 is a monotone rule wearing the watchdog's name, and is rejected.
-    SsnOptions bad;
-    bad.hint_rule = SsnHintRule::kWatchdog;
-    bad.watchdog_q = 0;
-    SsnEngine e(default_opts(), 0, hven::linear::DensePolicy::kNever);
-    SsnResult res;
-    EXPECT_THROW(e.solve(qp, right, bad, &res), std::invalid_argument);
 }
 
 // =============================================================================
@@ -3767,12 +3630,15 @@ TEST(SsnEngineLocal, TheLmSigmaCoefficientSizesTheResidualSigma) {
 }
 
 // The exponent p in min(r, r^p): p = 2 is today's min(r, r*r), bit for bit; p < 2 sizes sigma
-// larger where r < 1.
-// ============ MKL-OBSERVED, NOT RE-VERIFIED ON ACCELERATE. ============
+// larger where r < 1. soft_budget = 0 arms the ladder at attempt 0, so kResidualArmed sizes sigma
+// from the first attempt on (until 0.2.0 this cell ran kResidualAlways, removed in 0.2.0, which did
+// that unconditionally; the cell's assertions are unchanged).
+// ============ ACCELERATE-OBSERVED (0.2.0 truth pass), NOT YET RE-VERIFIED ON MKL. ============
 TEST(SsnEngineLocal, TheLmSigmaExponentSizesTheResidualSigmaWhereTheResidualIsBelowOne) {
     const auto run = [](double p, bool set) {
         SsnOptions s;
-        s.sigma_rule = SsnSigmaRule::kResidualAlways;
+        s.sigma_rule = SsnSigmaRule::kResidualArmed;
+        s.soft_budget = 0;
         if (set) {
             s.lm_sigma_exponent = p;
         }
@@ -3789,6 +3655,7 @@ TEST(SsnEngineLocal, TheLmSigmaExponentSizesTheResidualSigmaWhereTheResidualIsBe
 
     const SsnResult one = run(1.0, true);
     ASSERT_EQ(one.status, QpStatus::kOptimal);
+    ASSERT_EQ(dflt.status, QpStatus::kOptimal);
     EXPECT_GT(one.prox_sigma, 1e-5) << "r^1 > r^2 for r < 1: the sizing lands above the floor";
     EXPECT_DOUBLE_EQ(dflt.prox_sigma, detail::kSsnProxInit) << "p = 2 stays on the floor here";
 }

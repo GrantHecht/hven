@@ -271,9 +271,17 @@ struct TerminalCertificateCounters {
     bool operator==(const TerminalCertificateCounters &) const = default;
 };
 
-/// @brief The diagnostics block of `QpCounters`: every counter outside the stable core, with
-/// no compatibility promise. The direct fields are in their pre-0.2.0 declaration order, then
-/// `terminal_certificate` and the experimental counter store.
+/// @brief The diagnostics block of `QpCounters`: every counter outside the stable core. The direct
+/// fields are in their pre-0.2.0 declaration order, then `terminal_certificate` and the
+/// experimental counter store.
+///
+/// STABILITY: the block may change (members added, renamed or removed) in any MINOR release,
+/// and is layout-fixed within a patch series: the ABI manifest records the offset of every
+/// member (tests/compat/abi_layout.cpp) and a patch release must reproduce it exactly
+/// (scripts/check_patch_compat.sh). The nested experimental counter store keeps its fixed layout;
+/// which counters it holds follows the experimental registry's own rule. Trace consumers must
+/// tolerate added keys in the trace's two extensible regions, `solve.end.counters` and
+/// `iter.diagnostics` (docs/trace-schema-v1.md, section 6.1).
 ///
 /// Member comments are generated from `HVEN_QP_DIAGNOSTIC_COUNTERS_FIELDS`; edit the table.
 struct QpDiagnosticCounters {
@@ -3505,10 +3513,17 @@ static_assert(counters_offsets_increase(kOffsetsTerminalCertificateCounters,
               "an entry is out of declaration position. The JSON key order is the table's, so "
               "this must be the struct's.");
 
-/// @brief The diagnostics block of `SqpCounters`: every counter outside the stable core, with
-/// no compatibility promise (a field here may change or go in any release). The direct fields
-/// are in their pre-0.2.0 declaration order, then the nested groups, then the experimental
+/// @brief The diagnostics block of `SqpCounters`: every counter outside the stable core. The direct
+/// fields are in their pre-0.2.0 declaration order, then the nested groups, then the experimental
 /// counter store. Each field is documented here, at its own declaration.
+///
+/// STABILITY: the block may change (members added, renamed or removed) in any MINOR release,
+/// and is layout-fixed within a patch series: the ABI manifest records the offset of every
+/// member (tests/compat/abi_layout.cpp) and a patch release must reproduce it exactly
+/// (scripts/check_patch_compat.sh). The nested experimental counter store keeps its fixed layout;
+/// which counters it holds follows the experimental registry's own rule. Trace consumers must
+/// tolerate added keys in the trace's two extensible regions, `solve.end.counters` and
+/// `iter.diagnostics` (docs/trace-schema-v1.md, section 6.1).
 ///
 /// Member comments are generated from `HVEN_SQP_DIAGNOSTIC_COUNTERS_FIELDS`; edit the table.
 struct SqpDiagnosticCounters {
@@ -4287,10 +4302,10 @@ struct SqpDiagnosticCounters {
     /// @brief THE CURVATURE SOURCE'S BILL: Lagrangian-Hessian
     ///        evaluations this solve made -- one per subproblem build and one per
     ///        warm-start structure probe under `SqpHessianMode::kExact`, and 0 under
-    ///        kLbfgsDamped -- except that under `SqpOptions::restoration_curvature ==
-    ///        kRegularized` the phase's sub-solve runs the exact-Hessian path on the
-    ///        regularized wrapper, whose eval_hess calls are counted here and never
-    ///        reach the caller's model. Appended last; FOLDED from the
+    ///        kLbfgsDamped. Under kExact, a restoration phase restarted on the regularized
+    ///        wrapper (`SqpOptions::restoration_curvature == kModelThenRegularized`) has
+    ///        its eval_hess calls counted here, and they never reach the caller's
+    ///        model. Appended last; FOLDED from the
     ///        restoration sub-solve. NOT COUNTED, in either mode: the assembly
     ///        bridge's lay-time pattern walk, which reads the Hessian's structure
     ///        through one eval_hess per lay -- so one call per solve and one per
@@ -6654,9 +6669,9 @@ static_assert(
 /// count of calls reaching the caller's model, which can be smaller than this one.
 ///
 /// EXACT-HESSIAN-SPECIFIC: this identity holds under SqpHessianMode::kExact only;
-/// `eval_hess_calls` is the measured count, and it is 0 under kLbfgsDamped unless
-/// `SqpOptions::restoration_curvature == kRegularized`, whose phase runs the exact-Hessian
-/// path on the regularized wrapper (those folded calls never reach the caller's Hessian).
+/// `eval_hess_calls` is the measured count, and it is 0 under kLbfgsDamped (until 0.2.0,
+/// `SqpOptions::restoration_curvature == kRegularized`, removed in 0.2.0, ran its phase on
+/// the exact-Hessian path of the regularized wrapper even there).
 ///
 /// BOTH ACCEPT/Reject counters are counted explicitly because the obvious identity
 /// IS FALSE. In general
@@ -7921,10 +7936,10 @@ struct SqpCounters {
       "@brief THE CURVATURE SOURCE'S BILL: Lagrangian-Hessian\n"                                   \
       "       evaluations this solve made -- one per subproblem build and one per\n"               \
       "       warm-start structure probe under `SqpHessianMode::kExact`, and 0 under\n"            \
-      "       kLbfgsDamped -- except that under `SqpOptions::restoration_curvature ==\n"           \
-      "       kRegularized` the phase's sub-solve runs the exact-Hessian path on the\n"            \
-      "       regularized wrapper, whose eval_hess calls are counted here and never\n"             \
-      "       reach the caller's model. Appended last; FOLDED from the\n"                          \
+      "       kLbfgsDamped. Under kExact, a restoration phase restarted on the regularized\n"      \
+      "       wrapper (`SqpOptions::restoration_curvature == kModelThenRegularized`) has\n"        \
+      "       its eval_hess calls counted here, and they never reach the caller's\n"               \
+      "       model. Appended last; FOLDED from the\n"                                             \
       "       restoration sub-solve. NOT COUNTED, in either mode: the assembly\n"                  \
       "       bridge's lay-time pattern walk, which reads the Hessian's structure\n"               \
       "       through one eval_hess per lay -- so one call per solve and one per\n"                \
@@ -9034,8 +9049,16 @@ static_assert(counters_offsets_increase(kOffsetsSqpDiagnosticCounters,
               "an entry is out of declaration position. The JSON key order is the table's, so "
               "this must be the struct's.");
 
-/// @brief The diagnostics block of `IpmCounters`, with no compatibility promise. It holds only the
-/// experimental counter store at 0.2.0.
+/// @brief The diagnostics block of `IpmCounters`. It holds only the experimental counter store at
+/// 0.2.0.
+///
+/// STABILITY: the block may change (members added, renamed or removed) in any MINOR release,
+/// and is layout-fixed within a patch series: the ABI manifest records the offset of every
+/// member (tests/compat/abi_layout.cpp) and a patch release must reproduce it exactly
+/// (scripts/check_patch_compat.sh). The nested experimental counter store keeps its fixed layout;
+/// which counters it holds follows the experimental registry's own rule. Trace consumers must
+/// tolerate added keys in the trace's two extensible regions, `solve.end.counters` and
+/// `iter.diagnostics` (docs/trace-schema-v1.md, section 6.1).
 struct IpmDiagnosticCounters {
     /// The experimental counters (`hven::experimental`): only the counters this solve wrote
     /// are emitted.

@@ -230,7 +230,8 @@ class RestorationModel final : public NlpModel {
                      const Vec &x_centre, double proximity);
 
     /// @param regularized_curvature THE REGULARIZED CURVATURE (M7 W2 RST;
-    /// SqpOptions::restoration_curvature == kRegularized). False is the wrapper above,
+    /// the restart of SqpOptions::restoration_curvature == kModelThenRegularized). False is
+    /// the wrapper above,
     /// to the byte. True replaces the constraint curvature `eval_hess` returns with
     /// the Levenberg-Marquardt model of the class note's REGULARIZED CURVATURE.
     /// @param infinite_bound The absent-bound threshold the model's box is read

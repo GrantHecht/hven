@@ -267,9 +267,10 @@ void validate(const SqpOptions &opts) {
     enum_in_range(opts.qp_mode, QpMode::kIpqp, "qp_mode");
     enum_in_range(opts.advanced.elastic_rung_engine, SqpElasticRungEngine::kTier,
                   "advanced.elastic_rung_engine");
-    enum_in_range(opts.advanced.ssn_sigma_rule, SsnSigmaRule::kResidualAlways,
+    hven::detail::refuse_removed_enumerator(opts.advanced.ssn_sigma_rule,
+                                            "advanced.ssn_sigma_rule");
+    enum_in_range(opts.advanced.ssn_sigma_rule, SsnSigmaRule::kResidualArmed,
                   "advanced.ssn_sigma_rule");
-    enum_in_range(opts.advanced.ssn_hint_rule, SsnHintRule::kWatchdog, "advanced.ssn_hint_rule");
     enum_in_range(opts.advanced.ssn_infeasibility_rule, SsnInfeasibilityRule::kFarkasGated,
                   "advanced.ssn_infeasibility_rule");
     // kIpqp is a reachable mode (sqp_solver.cpp's THE QP KERNEL DISPATCH), so
@@ -372,6 +373,8 @@ void validate(const SqpOptions &opts) {
     // `qn_update_on_reject` and `qn_nonlinear_only` are BOOLs with no refusable value.
 
     // THE RESTORATION PHASE'S CURVATURE AND ENTRY COUNT (M7 W2 RST).
+    hven::detail::refuse_removed_enumerator(opts.advanced.restoration_curvature,
+                                            "advanced.restoration_curvature");
     enum_in_range(opts.advanced.restoration_curvature,
                   SqpRestorationCurvature::kModelThenRegularized, "advanced.restoration_curvature");
     if (!(opts.advanced.max_restoration_entries >= 0)) {

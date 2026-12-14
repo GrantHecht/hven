@@ -11,13 +11,37 @@ The verdict on one QP solve is a `QpStatus`.
 
 ## The five `QpStatus` values
 
-**`kOptimal`.** The answer passed the QP solver's optimality test: it is primal feasible, its
-multipliers have the right signs, it is stationary, complementarity holds, and when the QP's
-Hessian is not known convex a trusted inertia verdict says the answer is a minimizer of the
-subproblem. The SQP engine uses it as its step.
+**`kOptimal`.** What it certifies depends on the QP engine that produced the answer:
 
-**`kIterationLimit`.** The QP solver spent its iteration budget before reaching an answer. The SQP
-engine treats it as a failed subproblem (see below).
+- From the active-set walk (the default `qp_mode`), including the walk's face refinement of an SSN
+  or IPQP answer, it is a certified claim, except for an accepted `kInexact` answer (below). The
+  answer passed the walk's optimality test, the terminal certificate: it is primal feasible, its
+  multipliers have the right signs, it is stationary, complementarity holds, and when the QP's
+  Hessian is not known convex a trusted inertia verdict says the answer is a minimizer of the
+  subproblem.
+- On an answer taken from the semismooth-Newton engine (`qp_mode` `kSsn`, or the SSN warm grade
+  under `kIpqp`) without that face refinement, it means the engine ended `kOptimal` on its own
+  exit test. No terminal certificate is run on it.
+- On an elastic rung solved by the interior-point engine (`elastic_rung_engine` `kTier`), it means
+  the SQP engine's usable-step test accepted the engine's exit. That test admits an exit whose
+  IPQP certificate was downgraded, and an iteration-budget exit whose final inertia read was
+  refused, with a downgraded certificate and residuals that meet the target. No terminal
+  certificate is run on it.
+
+An accepted `kInexact` answer is also reported as `kOptimal` (below). The SQP engine uses a
+`kOptimal` answer to its main subproblem as its step.
+
+**`kIterationLimit`.** What it means depends on the QP engine that produced the answer:
+
+- From the active-set walk, the walk stopped without an answer: its iteration cap was reached, a
+  stop was requested, its cycle-event budget was spent (it ends at its best point), or, with
+  `qp.independent_working_set` on (the default), its stagnation reading ended an idle run, either
+  with its drops spent or with nothing left to drop.
+- On an elastic rung solved by the interior-point engine (`elastic_rung_engine` `kTier`), it is
+  stamped on ANY exit the SQP engine's usable-step test refuses, including numerical, stall,
+  indefinite and infeasibility-suspect escapes. There it does not mean the budget was spent.
+
+The SQP engine treats a main subproblem's `kIterationLimit` as a failed subproblem (see below).
 
 **`kInfeasible`.** The QP solver found the subproblem's constraints inconsistent within the bounds
 and the trust region. The SQP engine then relaxes the constraints (its elastic mode) and, failing

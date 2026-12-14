@@ -210,15 +210,6 @@ inline constexpr double kSsnDualStepGrowth = 10.0;
 // with the floor and the cap, c only selects where between them sigma sits.
 inline constexpr double kSsnLmSigmaC = 1.0;
 
-// THE WATCHDOG (SsnOptions::hint_rule + watchdog_q).
-//
-// q = 1 relaxed step is the DEFAULT, and is the value at which the watchdog
-// reproduces the shipped iteration-0 exemption exactly on a hint that works:
-// step 0 is taken unsearched, and if the residual has not come down by step 1
-// the iteration returns to its best stored point and takes a monotone step
-// from there. Other values are reachable through SsnOptions::watchdog_q.
-inline constexpr Index kSsnWatchdogQ = 1;
-
 // The Farkas residual test (SsnOptions::infeasibility_rule).
 //
 // The system {Ae x = be, a_k^T x <= b_k} is infeasible iff there is (y_e free,
@@ -480,7 +471,7 @@ struct SsnOptions {
     // carry no information at all.
     double uncertain_tol = detail::kSsnUncertainEnter;
 
-    // THE FOUR RESEARCH LEVERS.
+    // THE THREE RESEARCH LEVERS.
     //
     // Every field below is OPT-IN and ships at the value that reproduces the
     // shipped iteration BIT FOR BIT; none of them is a default.
@@ -508,7 +499,7 @@ struct SsnOptions {
     bool defer_certification = false;
 
     // HOW sigma IS SIZED. kLadder (the default) is the failure-reactive ladder
-    // verbatim. The two residual rules replace the CLIMB with a size read off the
+    // verbatim. The residual rule replaces the CLIMB with a size read off the
     // residual:
     //
     //     sigma_k = max(ladder_k, clamp(c * min(r_k, r_k^2),
@@ -518,19 +509,8 @@ struct SsnOptions {
     // THE LADDER IS RETAINED AS A MONOTONE FLOOR, not replaced: every escalation
     // trigger still climbs a rung, so a solve that cannot be repaired still
     // reaches the ceiling and escapes with the same reason. kResidualArmed is
-    // inert until the ladder arms; kResidualAlways sizes sigma from attempt 0 and
-    // is inert nowhere.
+    // inert until the ladder arms.
     SsnSigmaRule sigma_rule = SsnSigmaRule::kLadder;
-
-    // What protects the hinted first step. kIterationZeroFree (the default) is
-    // the iteration-0 exemption. kWatchdog replaces it with the published rule
-    // the exemption is an unsafeguarded special case of: up to `watchdog_q`
-    // relaxed steps from the hinted start, a stored best point, and a return to
-    // that point followed by a monotone step if Armijo decrease has not been
-    // achieved by then. The two agree whenever the hint was right and differ
-    // exactly where the exemption has no answer. `watchdog_q` must be >= 1.
-    SsnHintRule hint_rule = SsnHintRule::kIterationZeroFree;
-    Index watchdog_q = detail::kSsnWatchdogQ;
 
     // WHAT TURNS A SUSPICION INTO AN EXIT. kSymptoms (the default) makes the
     // stall/growth conjunct pair the exit test. kFarkasGated keeps every symptom
@@ -544,7 +524,7 @@ struct SsnOptions {
 
     // The Farkas certificate's relative-residual threshold (kFarkasGated only); in (0, 1).
     double farkas_residual_tol = detail::kSsnFarkasResidualTol;
-    // The Levenberg-Marquardt sizing's coefficient c (the residual sigma rules only); finite, > 0.
+    // The Levenberg-Marquardt sizing's coefficient c (the residual sigma rule only); finite, > 0.
     double lm_sigma_c = detail::kSsnLmSigmaC;
     // The Levenberg-Marquardt sizing's exponent p in c * min(r, r^p); in [1, 2].
     double lm_sigma_exponent = 2.0;
@@ -582,12 +562,9 @@ struct SsnResult {
     // they measure an opt-in arm, not the product, and SqpCounters::diagnostics.ssn is
     // serialized into a pinned CSV schema.
     //
-    // `watchdog_returns` -- times the q-step watchdog exhausted its relaxed
-    // window without Armijo decrease and returned to the best stored point.
     // `farkas_fired` / `farkas_refusals` -- infeasibility exits the Farkas
-    // certificate confirmed, and armed symptom pairs it refused. All three are
+    // certificate confirmed, and armed symptom pairs it refused. Both are
     // structurally 0 at the shipped defaults.
-    Index watchdog_returns = 0;
     Index farkas_fired = 0;
     Index farkas_refusals = 0;
 
@@ -646,10 +623,14 @@ struct SsnResult {
     std::vector<BoundState> bound_state; // n
 
     // TRUST-REGION ACTIVITY, size n, qp_problem.h's QpSolution::tr_active
-    // contract verbatim. True at index i iff the variable is held by a TR-tight
-    // effective bound rather than a real one. Such a variable reports kFree in
-    // bound_state -- a real-bound-only view -- and z(i) is 0, because TR duals
-    // are internal to this solve.
+    // contract. True at index i iff the variable is held by a TR-tight
+    // effective bound rather than a real one. The TR row is left out of
+    // bound_state -- a real-bound-only view -- and out of z(i), because TR
+    // duals are internal to this solve. Unlike the walk and IPQP, z(i) is NOT
+    // forced to 0: recombine_bound_multipliers still adds the multiplier of a
+    // real bound row on the other side of i, when there is one, and
+    // export_activity reports that row in bound_state when the partition reads
+    // it active. See qp_problem.h's trust-region exception.
     //
     // Same stationarity caveat AS THE WALK'S: at a TR-pinned index the reported
     // quantities do not satisfy stationarity. Read tr_active, never z or

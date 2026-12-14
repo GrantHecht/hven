@@ -74,6 +74,12 @@
       "false leaves QpSolveOverrides::dual_regularization at its sentinel every major.\n"          \
       "primal_regularization is NOT scheduled by this lever or by anything else.")                 \
     X(make_strategy, r_text("empty (the funnel) or a factory returning non-null"),                 \
+      "EXPERIMENTAL — a non-empty factory (empty, the funnel, is not): no second supported "       \
+      "strategy exists, and the seam is not strategy-agnostic: the driver's "                      \
+      "dynamic_cast<FunnelStrategy*> sites reserve to the shipped funnel the width retraction "    \
+      "when a judged step is not taken, the warm-start width resume and export, the "              \
+      "full-step mode and the elastic-step restoration trigger, and the base class's resume "      \
+      "default re-initializes.\n"                                                                  \
       "Factory for the globalization strategy, called once per solve. Empty means the funnel.\n"   \
       "\n"                                                                                         \
       "Factory for the globalization strategy, called ONCE PER solve() call;\n"                    \
@@ -83,6 +89,9 @@
       "FunnelStrategy, KLV's funnel and this project's default\n"                                  \
       "globalization. Two solves never share strategy state.")                                     \
     X(warm_full_step, r_any(),                                                                     \
+      "EXPERIMENTAL — on by default, yet no measured warm-chain savings without robustness "       \
+      "regressions: never A/B-tested against globalized warm starts, and while armed no "          \
+      "funnel inequality constrains the committed iterates.\n"                                     \
       "The full-step-first warm rule: a warm solve begins in the funnel's full-step mode with "    \
       "a watchdog.\n"                                                                              \
       "\n"                                                                                         \
@@ -105,6 +114,7 @@
       "changes which trials are accepted, never the KKT test that decides\n"                       \
       "kOptimal.")                                                                                 \
     X(elastic_ladder_early_exit, r_any(),                                                          \
+      "EXPERIMENTAL — no corpus win established.\n"                                                \
       "Stop the elastic penalty ladder once an escalation leaves the solution where the "          \
       "previous rung left it.\n"                                                                   \
       "\n"                                                                                         \
@@ -122,6 +132,7 @@
       "trajectory choice rather than a free cost cut. No cheap runtime test\n"                     \
       "separates the two cases.")                                                                  \
     X(crash_basis, r_any(),                                                                        \
+      "EXPERIMENTAL — no corpus win established.\n"                                                \
       "Seed a cold solve's first QP working set from the activity geometry at x0.\n"               \
       "\n"                                                                                         \
       "The crash basis, OPT-IN: when on, a COLD solve seeds its FIRST QP\n"                        \
@@ -148,6 +159,8 @@
       "exists. No extra model evaluation: both predicates are read off the first\n"                \
       "subproblem itself, never from a fresh eval_ci call.")                                       \
     X(elastic_rung_engine, r_any(),                                                                \
+      "EXPERIMENTAL — kTier (kWalk, the default, is not): has not shown the win the M7 exit "      \
+      "criterion demands, under which it ships off.\n"                                             \
       "Which engine solves the elastic ladder's rungs. Default `kWalk`: the\n"                     \
       "active-set walk hot-chains rung to rung, which a tier-solved rung cannot\n"                 \
       "(it costs a second symbolic analysis). `kTier` hands each rung to the\n"                    \
@@ -187,6 +200,7 @@
       "\n"                                                                                         \
       "Which walk solves are dumped; default `kOff`.")                                             \
     X(ssn_proximal_carry, r_any(),                                                                 \
+      "EXPERIMENTAL — not ratified: absent from the M7 W3 ratified list.\n"                        \
       "Read the proximal carry off an ingested SqpWarmStart for the first SSN subproblem.\n"       \
       "\n"                                                                                         \
       "Read the proximal carry off an ingested SqpWarmStart.\n"                                    \
@@ -197,11 +211,12 @@
       "read the carry without first turning it on. Inert in both directions under\n"               \
       "`qp_mode == QpMode::kWalk`. Default false.")                                                \
     X(ssn_certify_from_face, r_any(),                                                              \
+      "EXPERIMENTAL — no bench-label win, and under kLbfgsDamped it certifies B, not the NLP.\n"   \
       "Read the certifying exit's second-order evidence off the face-EQP factorization, saving "   \
       "one factorization.\n"                                                                       \
       "\n"                                                                                         \
-      "Read the certifying exit'S Second-order evidence off the face-EQP\n"                        \
-      "Factorization the tier-3 Refinement already pays for.\n"                                    \
+      "Read the certifying exit's second-order evidence off the face-EQP\n"                        \
+      "factorization the tier-3 refinement already pays for.\n"                                    \
       "\n"                                                                                         \
       "At false (the default) a certifying SSN subproblem pays TWO factorizations\n"               \
       "beyond its Newton steps: ssn_engine.h's own second-order verification and\n"                \
@@ -223,19 +238,19 @@
       "under\n"                                                                                    \
       "SqpHessianMode::kLbfgsDamped the PD quasi-Newton B, so this certifies B, not the NLP.")     \
     X(ssn_sigma_rule, r_any(),                                                                     \
+      "EXPERIMENTAL — kResidualArmed (kLadder, the default, is not): adopted at the M7 W3 "        \
+      "ratification as a bounded-downside option; that ratification's promotion terms are not"     \
+      " yet met.\n"                                                                                \
       "The SSN regularization (sigma) rule.\n"                                                     \
       "\n"                                                                                         \
-      "The three SSN rule levers. Forwarded verbatim onto the SsnOptions every\n"                  \
+      "The two SSN rule levers. Forwarded verbatim onto the SsnOptions every\n"                    \
       "subproblem is solved with (sqp_solver.h's `ssn_options`), where each\n"                     \
-      "one's mechanism is derived. All three are inert at\n"                                       \
+      "one's mechanism is derived. Both are inert at\n"                                            \
       "`qp_mode == QpMode::kWalk`, and each defaults to the shipped\n"                             \
       "iteration's own setting.")                                                                  \
-    X(ssn_hint_rule, r_any(),                                                                      \
-      "How the hinted first SSN step is protected.\n"                                              \
-      "\n"                                                                                         \
-      "How the hinted first SSN step is protected; see SsnHintRule. Same\n"                        \
-      "forwarding and same kWalk inertness as ssn_sigma_rule above.")                              \
     X(ssn_infeasibility_rule, r_any(),                                                             \
+      "EXPERIMENTAL — kFarkasGated (kSymptoms, the default, is not): the 1e-4 re-derivation "      \
+      "the M7 W3 ratification ordered has not been run.\n"                                         \
       "What turns an SSN infeasibility suspicion into an exit.\n"                                  \
       "\n"                                                                                         \
       "What turns an SSN infeasibility suspicion into an exit; see\n"                              \
@@ -259,6 +274,7 @@
       "(docs/counters.md). A caller who must bound the work per solve bounds it\n"                 \
       "with `common.max_iterations` and the QP's own cap.")                                        \
     X(qp_iteration_limit_retry, r_any(),                                                           \
+      "EXPERIMENTAL — no corpus win established.\n"                                                \
       "Re-solve a subproblem that spent its whole minor budget, once, at twice the\n"              \
       "cap. Default false: the retry is never attempted and no second engine is\n"                 \
       "built.\n"                                                                                   \
@@ -299,6 +315,7 @@
       "`SqpResult::equality_basis` reports what happened. Default true; the split's\n"             \
       "linear algebra is the hven::linear backend's.")                                             \
     X(elastic_witness_start, r_any(),                                                              \
+      "EXPERIMENTAL — no corpus cell shown to need it.\n"                                          \
       "Start each elastic walk rung at the feasible witness point.\n"                              \
       "\n"                                                                                         \
       "The elastic walk's feasible start. True starts each elastic walk\n"                         \
@@ -308,6 +325,7 @@
       "off its own relaxed rows. Walk rungs only; the tier rung keeps its own chain.\n"            \
       "@see docs/counters.md (elastic tier)")                                                      \
     X(elastic_last_optimal_rung, r_any(),                                                          \
+      "EXPERIMENTAL — no corpus cell shown to need it.\n"                                          \
       "A ladder rung that fails above a solved rung reports the solved rung instead.\n"            \
       "\n"                                                                                         \
       "The last optimal rung. True: a ladder rung that fails above a\n"                            \
@@ -369,12 +387,14 @@
       "resume tests refuse ends the solve kStalled beside StopReason::kRestorationStalled.\n"      \
       "The caller's `common.max_factorizations` stays the hard cap on the whole solve.")           \
     X(lbfgs_update_on_reject, r_any(),                                                             \
+      "EXPERIMENTAL — not yet swept inside the quasi-Newton program.\n"                            \
       "Under kLbfgsDamped, also offer the pair of a rejected trial.\n"                             \
       "\n"                                                                                         \
       "Under kLbfgsDamped, also offer the pair of a REJECTED trial (one extra\n"                   \
       "gradient/Jacobian evaluation per rejection). False (default) offers accepted\n"             \
       "pairs only.")                                                                               \
     X(lbfgs_nonlinear_only, r_any(),                                                               \
+      "EXPERIMENTAL — not yet swept inside the quasi-Newton program.\n"                            \
       "Under kLbfgsDamped, let B act on the nonlinear variables only.\n"                           \
       "\n"                                                                                         \
       "Under kLbfgsDamped, let B act on the NONLINEAR variables only -- those the model's\n"       \
@@ -383,6 +403,7 @@
       "section 2). Falls back to every variable when the pattern touches all of them or\n"         \
       "none. Read in no other mode.")                                                              \
     X(max_lbfgs_full_memory_dimension, r_ge(0.0),                                                  \
+      "EXPERIMENTAL — not yet swept inside the quasi-Newton program.\n"                            \
       "Under kLbfgsDamped, a full-memory damped BFGS replaces the L-BFGS window at or below "      \
       "this dimension. 0 is never.\n"                                                              \
       "\n"                                                                                         \
@@ -402,7 +423,7 @@
       "curvature sum lambda_i hess c_i stays full-sized and indefinite: a\n"                       \
       "restoration QP may be nonconvex at every major of the phase.\n"                             \
       "\n"                                                                                         \
-      "kRegularized uses B = mu D^2 on the x-block, mu(x) = min(1, h(x)) (a\n"                     \
+      "The regularized curvature is B = mu D^2 on the x-block, mu(x) = min(1, h(x)) (a\n"          \
       "Levenberg-Marquardt parameter proportional to the residual norm; Yamashita\n"               \
       "& Fukushima 2001; Fan & Yuan 2005), with D the proximity term's scaling\n"                  \
       "when `sqp.restoration_proximity > 0`, else diag(min(1, 1/|x_i|)) at the\n"                      \
@@ -410,10 +431,11 @@
       "model changes: the wrapper's objective, constraints, gradients and the\n"                   \
       "infeasibility certificate are the same, and the sub-solve runs the\n"                       \
       "exact-Hessian path whatever `hessian_mode` is. Alone it converges only\n"                   \
-      "linearly, and slowly from far away.\n"                                                      \
+      "linearly, and slowly from far away, so it is reached only through the switch below\n"      \
+      "(the whole-phase `kRegularized` was removed in 0.2.0).\n"                                   \
       "\n"                                                                                         \
       "kModelThenRegularized (the default) runs the phase on the exact model and\n"                \
-      "switches to kRegularized, from the point it stands at, on the first of two\n"               \
+      "switches to the regularized curvature, from the point it stands at, on the first of two\n" \
       "triggers inside its sub-solve (`SqpCounters::diagnostics.restoration_curvature_switches`):\n"           \
       "  1. a walk subproblem's answer (the elastic tier's, where that tier took\n"                \
       "     the subproblem) is kIterationLimit or kNumericalError;\n"                              \
@@ -541,11 +563,14 @@
       "trust region stays in engine units (|dx_j| <= d_j * radius). Must be finite and >= 0.")     \
     G(qp, qp, false)                                                                               \
     X(qp_mode, r_any(),                                                                            \
+      "EXPERIMENTAL — kSsn and kIpqp (kWalk, the default, is not): neither has a corpus cost "     \
+      "win (both lost on cost at A4-0), and kSsn has no named robustness niche.\n"                 \
       "Which QP kernel the driver's subproblems go through. kWalk is the shipped\n"                \
       "primal active-set walk (walk_engine.h) and is the default; kSsn selects the\n"              \
       "semismooth-Newton kernel (ssn_engine.h); kIpqp selects the interior-point\n"                \
       "tier (detail/qp/ipqp/ipqp_engine.h) -- see QpMode::kIpqp's own doc comment above.")         \
     X(row_scaling, r_any(),                                                                        \
+      "EXPERIMENTAL — true: no win shown for row-alone scaling.\n"                                 \
       "The problem-scaling layer: solve a diagonally rescaled problem, results mapped back to "    \
       "caller units.\n"                                                                            \
       "\n"                                                                                         \
@@ -587,6 +612,8 @@
       "its objective gradient AMPLIFIED, and without a ceiling that amplification\n"               \
       "is unbounded.")                                                                             \
     X(column_scaling, r_any(),                                                                     \
+      "EXPERIMENTAL — kAlways (kAuto, the default, and kOff are not): no problem class shown "     \
+      "where unconditional scaling beats the gated kAuto rule.\n"                                  \
       "The column (variable) layer of problem scaling. When it fires the\n"                        \
       "engine solves the problem in the variables x~ = x / d, d the power-of-two column\n"         \
       "half of a Ruiz equilibration of [Je; Ji] at the start point\n"                              \
@@ -706,6 +733,7 @@
       "`validate()` refuses kLbfgsDamped with\n"                                                   \
       "`sqp.restoration_proximity > 0` (the exact zeta D^2 + QN split is not shipped).")               \
     X(lbfgs_memory, r_ge(1.0),                                                                     \
+      "EXPERIMENTAL — not yet swept inside the quasi-Newton program.\n"                            \
       "The L-BFGS window length m under kLbfgsDamped.\n"                                           \
       "\n"                                                                                         \
       "The L-BFGS window length m (pairs kept) under kLbfgsDamped; read in no other\n"             \

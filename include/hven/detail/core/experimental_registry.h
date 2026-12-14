@@ -68,6 +68,8 @@
       "production walk. Owns no counter.")
 #define HVEN_EXPERIMENTAL_SQP_OPTIONS(X)                                                           \
     X(4, restoration_slack_reset, false, false, r_any(), "0.2.0",                                 \
+      "EXPERIMENTAL — the ruling on the data in docs/notes/2026-12-restoration-speed.md "          \
+      "section 5 is pending. "                                                                     \
       "Judge a restoration trial refused by the phase funnel's ceiling again with its slacks at " \
       "their closed form. The restoration phase's slack reset (2026-12 restoration speed). "      \
       "True: a trial of the restoration sub-solve that the phase funnel refuses for its "         \
@@ -80,6 +82,7 @@
       "evaluation per such trial. False (the default, pending a ruling on the data in "           \
       "docs/notes/2026-12-restoration-speed.md section 5): the refusal stands.")                  \
     X(5, restoration_proximity, 0.0, 0.0, r_ge(0.0), "0.2.0",                                     \
+      "EXPERIMENTAL — no calibrated value with a win. "                                            \
       "Restoration proximity weight zeta on 1/2 zeta ||D (x - x_k)||^2. 0 is off. The "           \
       "coefficient on the `1/2 zeta ||D (x - x_k)||^2` term in the restoration phase's "          \
       "feasibility wrapper objective, `D = diag(d_i)`, `d_i = min(1, 1/|x_{k,i}|)`, `x_k` the "   \

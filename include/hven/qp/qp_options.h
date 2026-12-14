@@ -49,25 +49,14 @@ enum class QpDumpPolicy { kOff, kFailed, kAll };
 /// - kResidualArmed: once the ladder has ARMED, size sigma from the residual
 ///   instead of climbing, with the ladder retained underneath as a monotone
 ///   floor. Inert on any solve whose ladder never arms.
-/// - kResidualAlways: as kResidualArmed, but sized from the first attempt --
-///   the proactive form the Levenberg-Marquardt theory is stated for. Inert
-///   nowhere: every solve carries at least the floor.
+///
+/// `kResidualAlways` (sized from the first attempt) was removed in 0.2.0: the
+/// M7 W3 ratification rejected it (record R1). The integers are fixed: 2 was
+/// `kResidualAlways`, a hole that `validate()` refuses by that name; it is
+/// never reused.
 enum class SsnSigmaRule {
     kLadder = 0,
     kResidualArmed = 1,
-    kResidualAlways = 2,
-};
-
-/// @brief What protects the hinted first step.
-///
-/// - kIterationZeroFree: the shipped rule -- iteration 0 is exempt from the
-///   Armijo test when a hint governed it, with no safety net.
-/// - kWatchdog: up to q relaxed steps, and if sufficient decrease has not
-///   materialized by then, a return to the best stored point followed by a
-///   monotone step. Reproduces the exemption exactly when the hinted step works.
-enum class SsnHintRule {
-    kIterationZeroFree = 0,
-    kWatchdog = 1,
 };
 
 /// @brief What turns an infeasibility suspicion into an exit.
@@ -305,6 +294,8 @@ struct IpqpOptions {
     /// SqpHessianMode::kLbfgsDamped the PD quasi-Newton B, so this certifies B, not the NLP.
     bool require_final_inertia = true;
 
+    /// EXPERIMENTAL — kComplementarity (kFixed, the default, is not): the a2-mu0 design note's
+    /// promotion criterion is unmet, and no sweep label exists.
     /// How the solve-entry cold start sets mu_0.
     ///
     /// How the solve-entry cold start sets `mu_0`. kFixed (default): every pair at

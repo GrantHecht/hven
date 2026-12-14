@@ -171,8 +171,7 @@ inline SqpOptions sqp_all_perturbed() {
     a.qp_dump_policy = QpDumpPolicy::kAll;
     a.ssn_proximal_carry = true;
     a.ssn_certify_from_face = true;
-    a.ssn_sigma_rule = SsnSigmaRule::kResidualAlways;
-    a.ssn_hint_rule = SsnHintRule::kWatchdog;
+    a.ssn_sigma_rule = SsnSigmaRule::kResidualArmed;
     a.ssn_infeasibility_rule = SsnInfeasibilityRule::kFarkasGated;
     a.max_consecutive_qp_failures = 4;
     a.qp_iteration_limit_retry = true;
@@ -186,7 +185,7 @@ inline SqpOptions sqp_all_perturbed() {
     a.lbfgs_update_on_reject = true;
     a.lbfgs_nonlinear_only = true;
     a.max_lbfgs_full_memory_dimension = 200;
-    a.restoration_curvature = SqpRestorationCurvature::kRegularized;
+    a.restoration_curvature = SqpRestorationCurvature::kModel;
     a.max_restoration_entries = 7;
     a.max_restoration_escapes = 2;
     a.trust_region_growth = SqpTrustRegionGrowth::kAnyAccepted;

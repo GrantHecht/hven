@@ -1393,9 +1393,8 @@ struct EngineConfig {
     // real SqpOptions/SsnOptions field shipping at the default below, so an
     // arm is a flag on the runner rather than a patched-header recompile, and
     // the provenance header records any non-default exactly as the two above.
-    bool ssn_certify_from_face = false;                          // R5 (Gould's lemma)
-    SsnSigmaRule ssn_sigma_rule = SsnSigmaRule::kLadder;         // R1
-    SsnHintRule ssn_hint_rule = SsnHintRule::kIterationZeroFree; // R2
+    bool ssn_certify_from_face = false;                  // R5 (Gould's lemma)
+    SsnSigmaRule ssn_sigma_rule = SsnSigmaRule::kLadder; // R1
     SsnInfeasibilityRule ssn_infeasibility_rule = SsnInfeasibilityRule::kSymptoms; // R4
 
     // M6 W1 T10: the tier's own option block, forwarded verbatim so the Q4
@@ -1454,7 +1453,6 @@ inline SqpOptions options_for_cell(const CorpusCell &cell, const EngineConfig &c
     opts.advanced.ssn_proximal_carry = cfg.ssn_prox_carry;
     opts.advanced.ssn_certify_from_face = cfg.ssn_certify_from_face;
     opts.advanced.ssn_sigma_rule = cfg.ssn_sigma_rule;
-    opts.advanced.ssn_hint_rule = cfg.ssn_hint_rule;
     opts.advanced.ssn_infeasibility_rule = cfg.ssn_infeasibility_rule;
     opts.advanced.ipqp = cfg.ipqp;
     return opts;

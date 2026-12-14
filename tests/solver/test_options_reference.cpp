@@ -189,16 +189,37 @@ template <class Options> std::set<std::string> check_enums(Options &o) {
             const auto &table = hven::detail::enumerators<V>();
             EXPECT_GE(table.size(), 2U) << m.member;
             std::set<std::string> names;
+            // Contiguous from 0 but for the enum's declared holes (removed enumerators, whose
+            // integers are never reused): every integer below the last is an enumerator or a hole.
+            long long expect = 0;
             for (std::size_t i = 0; i < table.size(); ++i) {
-                EXPECT_EQ(static_cast<long long>(table[i].value), static_cast<long long>(i));
+                while (hven::detail::removed_enumerator(static_cast<V>(expect)) != nullptr) {
+                    EXPECT_STREQ(hven::detail::EnumTraits<V>::name(static_cast<V>(expect)),
+                                 "unknown")
+                        << m.member << ": a hole must not be an enumerator";
+                    ++expect;
+                }
+                EXPECT_EQ(static_cast<long long>(table[i].value), expect) << m.member;
+                ++expect;
                 EXPECT_EQ(std::string(hven::detail::EnumTraits<V>::name(table[i].value)),
                           table[i].name);
                 EXPECT_EQ(std::string(table[i].name).rfind('k', 0), 0U) << table[i].name;
                 names.insert(table[i].name);
             }
             EXPECT_EQ(names.size(), table.size()) << "duplicate enumerator names";
-            EXPECT_STREQ(hven::detail::EnumTraits<V>::name(static_cast<V>(table.size())),
-                         "unknown");
+            // TRAILING holes (past the last live enumerator) are holes too, never enumerators;
+            // the first integer past them is the first unassigned one, and every declared hole
+            // lies below it (none sits past a gap the walk would stop at).
+            while (hven::detail::removed_enumerator(static_cast<V>(expect)) != nullptr) {
+                EXPECT_STREQ(hven::detail::EnumTraits<V>::name(static_cast<V>(expect)), "unknown")
+                    << m.member << ": a hole must not be an enumerator";
+                ++expect;
+            }
+            EXPECT_EQ(hven::detail::first_unassigned_value<V>(), expect) << m.member;
+            for (const hven::detail::RemovedEnumerator &r : hven::detail::EnumHoles<V>::list) {
+                EXPECT_LT(r.value, expect) << m.member << ": hole " << r.name;
+            }
+            EXPECT_STREQ(hven::detail::EnumTraits<V>::name(static_cast<V>(expect)), "unknown");
             EXPECT_STREQ(hven::detail::EnumTraits<V>::name(static_cast<V>(-1)), "unknown");
         }
     });
@@ -206,6 +227,7 @@ template <class Options> std::set<std::string> check_enums(Options &o) {
 }
 
 TEST(OptionsReference, EveryEnumsNameTableIsContiguousUniqueAndRoundTrips) {
+    // (Contiguous but for each enum's declared EnumHoles.)
     IpmOptions i;
     SqpOptions s;
     std::set<std::string> types = check_enums(i);
@@ -248,7 +270,9 @@ template <class V> bool apply_probe(const OptionMeta &m, V &field, std::size_t j
         if (j != 0) {
             return false;
         }
-        field = static_cast<V>(hven::detail::enumerators<V>().size());
+        // The first integer that is neither an enumerator nor a declared hole: a trailing hole
+        // is refused by name, so the out-of-range probe must land past it.
+        field = static_cast<V>(hven::detail::first_unassigned_value<V>());
         return true;
     } else if constexpr (kProbeArithmetic<V>) {
         const std::vector<double> values = probe_values(m.range, std::is_integral_v<V>);
