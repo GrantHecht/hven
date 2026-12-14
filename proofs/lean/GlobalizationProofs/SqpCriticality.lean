@@ -5,11 +5,12 @@ import GlobalizationProofs.SqpCauchy
 # SQ-1 layer 3, part 1: the shared CriticalityRun skeleton and its cheap green core
 
 Menu entry SQ-1 layer 3 (`proofs/lean/notes/globalization-menu.md` §2), the criticality /
-trichotomy program, APPROVED-WITH-CONDITIONS (lead, 2026-12-14). Code pinned at `m8-api-round`
-@ f651ed1f8. This file is deliverable (a) of the statements-first protocol: the SKELETON as Lean
-definitions plus the lemmas that are genuinely cheap; the SQ-1 trichotomy theorem SIGNATURES —
-the long proofs' statements — live in `proofs/lean/notes/criticality-statements.md` and are NOT
-proved here (the repo stays sorry-free; the proof push follows the lead's statement review).
+trichotomy program, APPROVED-WITH-CONDITIONS (lead, 2026-12-14); the statement review came back
+APPROVED TO PROVE the same day with changes R1 + S1–S3, applied here and in the statements
+document. Code pinned at `m8-api-round` @ f651ed1f8. This file holds the SKELETON, the cheap
+green core, and — as the approved proof push lands — the SQ-1 trichotomy theorems themselves;
+the reviewed signatures with hypothesis anchors live in
+`proofs/lean/notes/criticality-statements.md` (the repo stays sorry-free throughout).
 
 **Published references.** KLV26 = Kiessling, Leyffer & Vanaret, Math. Prog. B 217:323–367
 (2026) [held]: Theorem 2 (the three-outcome trichotomy), Lemmas 2–5, Remark 1 (Cauchy-point
@@ -56,20 +57,28 @@ L1. `f` bounded below along the run (binder `L`; KLV26 Assumption 1's consequenc
 L2. Model-Hessian bound `‖H_k‖ ≤ κ_H` (binder `κH`) — a hypothesis, full stop. Remark, not a
     theorem: exact-Hessian mode relies on KLV26 Assumption 1's compactness for it.
 L3. The SQ-1 decrease certificate at (c₁, χ_k, κ_H, Δ): on accepted f-steps
-    (`Certified (Sq1Cert c₁ κH)`), and — for the trichotomy — on every offered trial of the
-    family (the v0.2.1 safeguard's contract, `SqpCauchy` C1/C2).
+    (`Certified (Sq1Cert c₁ κH)`), and — for the trichotomy — on every COMPATIBLE offered trial
+    of the family, `μc·h_k ≤ Δ` with `μc > 0` a named compatibility constant (review change R1:
+    below that scale the radius-Δ QP can be infeasible and no trial exists; the uniformity over
+    k of μc and c₁ is where MFCQ/compactness enters — a hypothesis, not a theorem). The
+    contract is the v0.2.1 safeguard's (`SqpCauchy` C1/C2).
 L4. Switching (10) and Armijo (11) read the ONE `pred_df` with σ = η ∈ (0,1) (SF-1's H1/H2;
     `funnel.cpp:86`, `:88-92`, computed once `sqp_solver.cpp:11415-11416`).
-L5. Start-of-major radius floor `Δ° ≤ Δstart k` after EVERY accept type — per-accept-type
-    anchors and the two shipped-code FINDINGS in `criticality-statements.md` §5: at f651ed1f8
-    f-accepts and h-accepts carry NO floor (keep-or-grow, `sqp_solver.cpp:12127-12147`); the
-    restoration re-entry DOES (`:8484`, `max(trust_region_min, 0.1·Δ_base)`, `:12456-12461`,
-    `restoration.h:38`). L5 is the v0.2.1 Δ° reset's contract (SqpCauchy C3), KLV26 §2.3.1's
-    "reset to a value larger than a preset Δ̄_TR > 0".
-L6. The committed radius is the FIRST accepted rung of the shrink ladder `Δstart·γ^j`,
-    γ = 1/2 (`trust_region.h:27`, `sqp_solver.cpp:12452-12454`, reject path `:11864`).
-L7. Model accuracy, KLV26 Lemma 2's exact displays (binders n, m, M all named):
-    (18) `Δf ≥ Δm_f − n·M·Δ²` and (19, summed as in Lemma 3) `h(x+d) ≤ ½·n·m·M·Δ²`.
+L5. Start-of-major radius floor `Δ° ≤ Δstart k` on a tail `k ≥ K₀` (review change S2) after
+    EVERY accept type — per-accept-type anchors and the two shipped-code FINDINGS in
+    `criticality-statements.md` §5: at f651ed1f8 f-accepts and h-accepts carry NO floor
+    (keep-or-grow, `sqp_solver.cpp:12127-12147`); the restoration re-entry DOES (`:8484`,
+    `max(trust_region_min, 0.1·Δ_base)`, `:12456-12461`, `restoration.h:38`). L5 is the v0.2.1
+    Δ° reset's contract (SqpCauchy C3), KLV26 §2.3.1's "reset to a value larger than a preset
+    Δ̄_TR > 0".
+L6. The committed radius is the first accepted COMPATIBLE rung of the shrink ladder
+    `Δstart·γ^j`, γ = 1/2 (`trust_region.h:27`, `sqp_solver.cpp:12452-12454`, reject path
+    `:11864`); review change R1(c): a rung below `μc·h_k` is an infeasible QP — a restoration
+    request (kind = restore), NOT a rejected rung — so the earlier-rung rejection clause is
+    asserted at compatible rungs only.
+L7. Model accuracy, KLV26 Lemma 2's exact displays (binders n, m, M all named), at COMPATIBLE
+    trial radii only (R1): (18) `Δf ≥ Δm_f − n·M·Δ²` and (19, summed as in Lemma 3)
+    `h(x+d) ≤ ½·n·m·M·Δ²`.
 
 The theorems below consume only L1, L4 and (via the certificate) L2+L3 — the cheap half; L5–L7
 enter the signatures of the statements document.
@@ -396,7 +405,11 @@ Theorem 2 outcome 3, as an oracle predicate) frequently holds there. The publish
 this branch is FLT02 Thm 7's first case as reported by KLV26 (UNVERIFIED-AGAINST-SOURCE per lead
 condition 6; see the module header's note) — it needs the Lemma-4/5 localization machinery,
 which the oracle run model does not carry. Any theorem consuming this predicate must take it as
-an explicit, so-named hypothesis. -/
+an explicit, so-named hypothesis. Two consumer warnings (review change S1): the predicate is
+VACUOUS at `degenerate := fun _ => True` — instantiate `degenerate` with a real MFCQ-failure
+predicate for it to say anything; and it also carries the MIXED case (infinitely many accepted
+f-steps AND h-steps), which `sq1_trichotomy` hands over through its first disjunct — the f-side
+theorem makes no claim there. -/
 def HBranchCriticality {σ : Strategy S} {η : ℝ} {D : CritData X}
     (R : CriticalityRun σ η D) (degenerate : X → Prop) : Prop :=
   (∃ᶠ k in Filter.atTop, R.kind k = .hStep) →
