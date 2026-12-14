@@ -259,6 +259,7 @@ import GlobalizationProofs
 #print axioms GlobalizationProofs.IpmConformed.ladder_exponents_cover
 #print axioms GlobalizationProofs.IpmConformed.committed_below_every_tested
 #print axioms GlobalizationProofs.IpmConformed.committed_not_tested
+#print axioms GlobalizationProofs.IpmConformed.committed_rung_tested_iff
 #print axioms GlobalizationProofs.IpmConformed.corrected_27b
 #print axioms GlobalizationProofs.IpmConformed.unclamped_ratio_unbounded
 #print axioms GlobalizationProofs.IpmConformed.clamp_sandwich

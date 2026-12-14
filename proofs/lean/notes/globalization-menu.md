@@ -552,6 +552,16 @@ labeled with a guard; prove the guarded form).
 - **Remaining Lean work:** (a) strat Q1 — the extended-backtracks exponent
   arithmetic (tested set = {d⁻ʲ : j ≤ m(1+N)−1}, committed = d^(−m(1+N)) ∉
   tested set; `include/hven/detail/ipm/globalization/watchdog.h:33–49`) — 50;
+  [CHANGED 2026-12-14, F-1: "committed = d^(−m(1+N))" is wrong for N ≥ 1. At
+  f651ed1f8 the commit is the ORIGINAL ladder's d^(−m) in both regimes: the
+  extended chain's exhaustion returns kAcceptAsIs without writing alpha
+  (`ipm_solver_globalization.cpp:1557-1577`; commit `ipm_solver.cpp:5200`).
+  (i) Extended backtracks OFF, the shipped default (max_extended_backtracks = 0,
+  `ipm_options.h:244`): the committed rung d^(−m) is UNTESTED. (ii) ON: the
+  committed point XSL + d^(−m)·DXSL was examined at extended call 0, rung 0,
+  NOT accepted (rejected or un-evaluable), and is committed anyway —
+  committed despite non-acceptance, not never examined. See
+  `IpmConformed.committed_rung_tested_iff`.]
   (b) the W&B optimality half (Theorem 2) — see IF-2.
 - **Effort:** 50 remaining at this entry. **Formalizability:** NOW.
 - **Disposition:** CONFORM, per-strategy (the proved repair spec):
@@ -749,7 +759,8 @@ labeled with a guard; prove the guarded form).
   (`ipm_solver.cpp:3557-3566`, `:3639-3658`); nested mode feeds the ∞-norm
   `θ_orig` into the ℓ1-width gate/re-base (`:3541-3544`, `:1816-1825`,
   `:1795-1796`); and entry membership can be broken by the untested
-  exhaustion commit, the watchdog kArmed/kTrialRelax commits and kTrialRevert
+  exhaustion commit ([CHANGED 2026-12-14, F-1] untested at the shipped
+  default; examined and not accepted with extended backtracks ON), the watchdog kArmed/kTrialRelax commits and kTrialRevert
   (`ipm_solver_globalization.cpp:1605-1620`, `:1633-1656`), and the unchecked
   `try_soft_feasibility_step` (`ipm_solver.cpp:4930-4936`). See
   `GlobalizationProofs/IpmConformed.lean` (IU-3 section) for the scoped

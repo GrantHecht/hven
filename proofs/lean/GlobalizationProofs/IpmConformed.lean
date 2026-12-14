@@ -20,6 +20,22 @@ re-testing. With `N = ls_extended_iters` external calls, the tested set is
   every tested rung and is NOT a tested value — the capped ladder's commit (IC-1's central DC)
   installs a step size no acceptance test ever examined, even with the extended-backtracks
   link ON at any budget.
+  [CHANGED 2026-12-14, F-1: the last sentence is WRONG for the extended-backtracks-ON regime;
+  the arithmetic of both lemmas is unchanged, only its reading against the code is corrected.
+  Code read at f651ed1f8. The value `d^{−m(1+N)}` is the extended chain's final local `scale`,
+  which the chain DISCARDS: on budget exhaustion `ExtendedBacktrackRecovery::on_step_rejected`
+  returns `kAcceptAsIs` without writing its `alpha` reference
+  (`ipm_solver_globalization.cpp:1557-1577`, "take the original rejected step"), so the commit
+  `XSL += alpha * DXSL` (`ipm_solver.cpp:5200`) installs `XSL + d^{−m}·DXSL`, the ORIGINAL
+  ladder's exhaustion return (`:1045-1096`), in both regimes. (i) Extended backtracks OFF — the
+  shipped default, `max_extended_backtracks = 0` (`ipm_options.h:244`): the committed rung
+  `d^{−m}` is UNTESTED (`committed_not_tested` at `N = 0`). (ii) Extended backtracks ON
+  (`N ≥ 1`): the committed point `XSL + d^{−m}·DXSL` WAS examined — at extended call 0, rung 0
+  (the internal ladder restarts at relative α = 1 on `dxsl_ext = d^{−m}·DXSL`) — and was NOT
+  accepted (rejected, or un-evaluable), and is committed anyway: committed DESPITE
+  NON-ACCEPTANCE, not "never examined". The companion `committed_rung_tested_iff` states both
+  regimes: `d^{−m}` is in the tested set iff `N ≥ 1`. Scope: the extended chain's exhaustion
+  return only; SOC (default off) and the other recovery-chain members are not modelled.]
 
 ## IC-2 — the restored (27b) for the ∇φ-faithful dirderiv
 
@@ -80,7 +96,10 @@ Alg. 2's exit is `θ̂ ≤ β·min(τ_stash, θ_ref)` (`klvExit`: membership, co
   it to the gate and the re-base (`:1795-1796`); the SR-6 shape `(1,0) → (0.6,0.6)` passes,
   re-bases to `τ⁺ = 0.8`, and resumes with ℓ1 measure `1.2 > τ⁺`.
   (c) entry membership `θ_ref ≤ τ_stash` can be broken by (non-exhaustively): the UNTESTED
-  exhaustion commit (`commitFb`; run-reached: `F2_run`, `F2_commit_not_sound`); the watchdog
+  exhaustion commit (`commitFb`; run-reached: `F2_run`, `F2_commit_not_sound`) [CHANGED
+  2026-12-14, F-1: untested with extended backtracks OFF, the shipped default; with them ON the
+  committed point was examined at extended call 0, rung 0, and is committed despite
+  non-acceptance — see IC-1(a)]; the watchdog
   kArmed/kTrialRelax commits (`ipm_solver_globalization.cpp:1605-1620`); kTrialRevert
   reinstalling the snapshot WITHOUT restoring the width (`:1633-1656`); the ungated exits in
   (a)/(b); and `try_soft_feasibility_step` (`ipm_solver.cpp:4930-4936`), which commits a full
@@ -99,7 +118,10 @@ Alg. 2's exit is `θ̂ ≤ β·min(τ_stash, θ_ref)` (`klvExit`: membership, co
 
 X1. IC-1(a): the seeding discipline as documented (`watchdog.h:33-49`); `d > 1` (validated),
     `m = max_line_search_backtracks ≥ 1`; exhaustion returns one division past the last tested
-    rung (`ipm_solver_globalization.cpp:1046-1094`). C++ validation permits `m = 0`
+    rung (`ipm_solver_globalization.cpp:1046-1094`). [CHANGED 2026-12-14, F-1: that is the
+    ORIGINAL ladder's return `d^{−m}`, and it is what is committed in both regimes; the extended
+    chain's exhaustion does not overwrite it (`:1557-1577`; commit `ipm_solver.cpp:5200`). See
+    the IC-1(a) correction above.] C++ validation permits `m = 0`
     (`ipm_options.h:257`, "Must be >= 0"; default 2) — at `m = 0` there is no internal ladder
     and these statements are vacuous, so "at every budget" means every extended-backtrack
     budget with a positive internal ladder length.
@@ -143,7 +165,13 @@ theorem ladder_exponents_cover {m N : ℕ} (hm : 1 ≤ m) (j : ℕ) :
       _ = m * (N + 1) := Nat.mul_comm _ _
 
 /-- **The exhaustion α is strictly below every tested rung** (`d > 1`): the committed
-`d^{−m(1+N)}` was never examined and is smaller than everything that was. -/
+`d^{−m(1+N)}` was never examined and is smaller than everything that was.
+[CHANGED 2026-12-14, F-1: `d^{−m(1+N)}` is the committed value only at `N = 0` (extended
+backtracks OFF, the shipped default `max_extended_backtracks = 0`, `ipm_options.h:244`), where it
+is `d^{−m}` and UNTESTED. With extended backtracks ON (`N ≥ 1`) the code commits `d^{−m}`, not
+`d^{−m(1+N)}`: the point `XSL + d^{−m}·DXSL` was examined at extended call 0, rung 0, NOT accepted
+(rejected or un-evaluable), and is committed anyway (`ipm_solver_globalization.cpp:1557-1577`;
+`ipm_solver.cpp:5200`). The inequality itself is unchanged; see `committed_rung_tested_iff`.] -/
 theorem committed_below_every_tested {d : ℝ} (hd : 1 < d) {m N j : ℕ}
     (hj : j < m * (N + 1)) : (1 / d) ^ (m * (N + 1)) < (1 / d) ^ j := by
   have h0 : 0 < 1 / d := by positivity
@@ -154,11 +182,54 @@ theorem committed_below_every_tested {d : ℝ} (hd : 1 < d) {m N j : ℕ}
 
 /-- **The committed value is not a tested value** (strat Q1): the capped ladder's exhaustion
 commit installs a step size no acceptance test examined, at every extended-backtracks
-budget. -/
+budget.
+[CHANGED 2026-12-14, F-1: "at every extended-backtracks budget" is WRONG as a reading of the
+code; the arithmetic statement (`d^{−m(1+N)}` is not in the tested set) is unchanged and the name
+is kept. Two regimes, code at f651ed1f8. (i) Extended backtracks OFF, the shipped default
+(`max_extended_backtracks = 0`, `ipm_options.h:244`): `N = 0`, the committed rung `d^{−m}` is
+UNTESTED — this theorem at `N = 0` says exactly that. (ii) Extended backtracks ON (`N ≥ 1`): the
+committed point is `XSL + d^{−m}·DXSL`, not `d^{−m(1+N)}` — the extended chain returns
+`kAcceptAsIs` on budget exhaustion without writing `alpha`
+(`ipm_solver_globalization.cpp:1557-1577`) and `XSL += alpha * DXSL` commits the original
+ladder's `d^{−m}` (`ipm_solver.cpp:5200`). That point WAS examined, at extended call 0, rung 0,
+and NOT accepted (rejected, or un-evaluable): it is committed DESPITE NON-ACCEPTANCE, not "never
+examined". In regime (ii) the value this theorem names is the chain's discarded local `scale`,
+not the commit. The name `committed_not_tested` is therefore accurate in regime (i) only; the
+companion `committed_rung_tested_iff` states the shipped commit for both regimes.] -/
 theorem committed_not_tested {d : ℝ} (hd : 1 < d) {m N : ℕ} :
     (1 / d) ^ (m * (N + 1)) ∉ {a : ℝ | ∃ j < m * (N + 1), a = (1 / d) ^ j} := by
   rintro ⟨j, hj, heq⟩
   exact absurd heq (ne_of_lt (committed_below_every_tested hd hj))
+
+/-- **[ADDED 2026-12-14, F-1] The SHIPPED committed rung, in both regimes.** The exhaustion commit
+installs `d^{−m}` (the original ladder's return; the extended chain's exhaustion returns
+`kAcceptAsIs` without writing `alpha`, `ipm_solver_globalization.cpp:1557-1577`; commit
+`XSL += alpha * DXSL`, `ipm_solver.cpp:5200`; code at f651ed1f8), and `d^{−m}` lies in the set of
+rungs the ladders test iff `N ≥ 1`:
+* (i) `N = 0` — extended backtracks OFF, the shipped default (`max_extended_backtracks = 0`,
+  `ipm_options.h:244`): the committed rung is UNTESTED;
+* (ii) `N ≥ 1` — extended backtracks ON: the committed rung is the tested exponent `1·m + 0`,
+  i.e. extended call 0, rung 0; since that test did not accept it (else the chain would have
+  committed it as a recovered step and returned `kRetry`), the point is committed DESPITE
+  NON-ACCEPTANCE (rejected or un-evaluable).
+Exact arithmetic on the rung values; the acceptance outcome in (ii) is the code's control flow,
+not part of this statement. Requires `m ≥ 1` (hypothesis X1). -/
+theorem committed_rung_tested_iff {d : ℝ} (hd : 1 < d) {m N : ℕ} (hm : 1 ≤ m) :
+    (1 / d) ^ m ∈ {a : ℝ | ∃ j < m * (N + 1), a = (1 / d) ^ j} ↔ 1 ≤ N := by
+  constructor
+  · rintro ⟨j, hj, heq⟩
+    by_contra hN
+    have hN0 : N = 0 := by omega
+    subst hN0
+    have hjm : j < m := by simpa using hj
+    have h0 : 0 < 1 / d := by positivity
+    have h1 : 1 / d < 1 := by
+      rw [div_lt_one (by linarith)]
+      exact hd
+    exact absurd heq (ne_of_lt (pow_lt_pow_right_of_lt_one₀ h0 h1 hjm))
+  · intro hN
+    refine ⟨m, ?_, rfl⟩
+    nlinarith
 
 /-! ## IC-2: the restored (27b) -/
 
@@ -274,8 +345,9 @@ the exit contracts the stashed width by `ρ = 0.99995` and resumes inside the fu
 the scope (open exposures, non-exhaustive — see the module header): the nested and proximal
 near-feasible resumes skip the gate entirely (`ipm_solver.cpp:3557-3566`, `:3639-3658`); nested
 mode feeds an ∞-norm `θ_orig` into an ℓ1-width gate/re-base (`:3541-3544`, `:1816-1825`,
-`:1795-1796`); and entry membership can be broken by the untested exhaustion commit, the
-watchdog commits/revert, and `try_soft_feasibility_step`. No run-level `h → 0` is claimed: the
+`:1795-1796`); and entry membership can be broken by the untested exhaustion commit [CHANGED
+2026-12-14, F-1: untested at the shipped default; with extended backtracks ON, examined and not
+accepted, committed anyway — see IC-1(a)], the watchdog commits/revert, and `try_soft_feasibility_step`. No run-level `h → 0` is claimed: the
 shipped IPM's switching is the W&B (9) form and its ordinary update the max form, which
 `resume_contractive_theorem1` (KLV switching, `klvUpdate`) does not cover. -/
 theorem ipm_shipped_exit_contract {τ href hr : ℝ} (h0 : 0 ≤ hr) (hmem : href ≤ τ)

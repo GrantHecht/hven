@@ -336,6 +336,7 @@
  Classical.choice,
  Quot.sound]
 'GlobalizationProofs.IpmConformed.committed_not_tested' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmConformed.committed_rung_tested_iff' depends on axioms: [propext, Classical.choice, Quot.sound]
 'GlobalizationProofs.IpmConformed.corrected_27b' depends on axioms: [propext, Classical.choice, Quot.sound]
 'GlobalizationProofs.IpmConformed.unclamped_ratio_unbounded' depends on axioms: [propext, Classical.choice, Quot.sound]
 'GlobalizationProofs.IpmConformed.clamp_sandwich' depends on axioms: [propext, Classical.choice, Quot.sound]

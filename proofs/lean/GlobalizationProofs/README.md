@@ -1080,6 +1080,17 @@ asymmetry). Code hypotheses C1–C3 in the module header.
 budget — qualified: C++ validation permits `m = max_line_search_backtracks = 0`
 (`ipm_options.h:257`, "Must be >= 0"; default 2), where there is no internal ladder and the
 statements are vacuous; "at every budget" means every budget with `m ≥ 1`, hypothesis X1).
+[CHANGED 2026-12-14, F-1: "never examined, at every budget" is WRONG as a reading of the code;
+the two lemmas' arithmetic and names are unchanged. Code at f651ed1f8: the commit is always the
+ORIGINAL ladder's `d^{−m}` — the extended chain's exhaustion returns `kAcceptAsIs` without
+writing `alpha` (`ipm_solver_globalization.cpp:1557-1577`), and `XSL += alpha * DXSL` commits
+(`ipm_solver.cpp:5200`). (i) Extended backtracks OFF, the shipped default
+(`max_extended_backtracks = 0`, `ipm_options.h:244`): the committed rung `d^{−m}` is UNTESTED.
+(ii) Extended backtracks ON: the committed point `XSL + d^{−m}·DXSL` was examined at extended
+call 0, rung 0, NOT accepted (rejected or un-evaluable), and is committed anyway — committed
+DESPITE NON-ACCEPTANCE, not "never examined"; `d^{−m(1+N)}` there is the chain's discarded local
+scale. New companion `committed_rung_tested_iff`: `d^{−m}` is a tested rung iff `N ≥ 1`
+(`m ≥ 1`). Audit +1.]
 *IC-2* (the CONFORM's restored half): `corrected_27b` — a ONE-DIMENSIONAL Taylor bound along
 the ray: for an abstract `φ` with an `L·t`-Lipschitz-at-0 derivative, W&B05 (27b)'s shape holds
 with `C_f = L`, and the `λᵀc` misfit of `T4_27b_fails` is gone identically for a φ-faithful
@@ -1109,7 +1120,9 @@ EXPOSURES (non-exhaustive): (a) the nested and proximal near-feasible resumes SK
 reference and width (`:1528`; `ipm_solver_globalization.cpp:1036`) against the ∞-norm
 `θ_orig = original_infeasibility_inf()` fed to gate and re-base (`:3541-3544`, `:1816-1825`,
 `:1795-1796`; the SR-6 shape `(1,0)→(0.6,0.6)` passes, τ⁺ = 0.8, resumed ℓ1 = 1.2); (c) entry
-membership can be broken non-exhaustively by the untested exhaustion commit (IC-1's path), the
+membership can be broken non-exhaustively by the untested exhaustion commit (IC-1's path;
+[CHANGED 2026-12-14, F-1] untested at the shipped default, examined-and-not-accepted with
+extended backtracks ON), the
 watchdog kArmed/kTrialRelax commits (`ipm_solver_globalization.cpp:1605-1620`), kTrialRevert
 reinstalling the snapshot without restoring the width (`:1633-1656`), the ungated exits in
 (a)/(b), and the unchecked `try_soft_feasibility_step` (`ipm_solver.cpp:4930-4936`). WITHDRAWN:
