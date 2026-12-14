@@ -41,6 +41,7 @@ This is the only sanctioned wording for citing these results:
 | `FpModel.lean`, `FpBulk.lean`, `FpKernels.lean`, `FpNecessity.lean` | code `fp_outward` @ `a4a67e874` | Binary64 model with unbounded exponent (no-overflow executions), outward primitives, `Γ(k)`, BK-DOT/NRM/ABS, `N·η` necessity witnesses, R-FP `c_hi` wrong-sign term |
 | `FpEta.lean` | code `rank_certificate` @ `61aad73a5` | The five dropped-`η` mutants: gap lemma, `nrm2_hi` floor, per-entry `θ` errors, each reading sound without its term (group 13a) |
 | `PoR5.lean` | PO (r5), T-LU r5 §5.1, T-R2 r5 | REP-EXIST, PO-3, PO-1(b) (group 13b) |
+| `PoScale.lean` | PO-SCALE, T-R2 r5 §7 rule SCALE | power-of-two scaling exactness, scale invariance of local minimality (group 13c) |
 | `InertiaStationarity.lean` | T-CC §6 item 8; GMSW §2.4, Lemma 3.2 | First-order half of the deletion guard: descent after a wrong-signed deletion, the Z2 premise, INV-H under the full guard |
 
 The permitted wording above covers groups 1–8 (faithfulness reviews of groups 1–4 and 5–8). Group 9
@@ -292,6 +293,18 @@ Statements from `r5-proof-obligations.md` (PO) with T-LU r5 §5.1 and T-R2 r5 (`
 | `appMin_eig`, `appMin_rayleigh` | PO-1(b) | proved | `appMin = ½(λ + κ − √((λ − κ)² + 4c²))` is an eigenvalue of `[[λ, −c], [−c, κ]]` and bounds its quadratic form from below (the smaller one) |
 | `appMin_mono_lam`, `appMin_mono_kappa`, `appMin_anti_abs` | PO-1(b) exact core | proved, TRUE | nondecreasing in `λ`, `κ`; nonincreasing in `|c|` (via `√(x² + C)` 1-Lipschitz) |
 | `app_fp_bound`, `app_fp`, `app_fp_sq` | PO-1(b) APP-FP | proved | `λ_lo ≤ λ`, `κ_lo ≤ κ`, `c_hi ≥ ‖c‖`, `δ ≥ |λ_lo − κ_lo|`, `sq ≥ δ² + 4c_hi²` (`app_fp_sq`: the design's up-rounded squares qualify). ADDED HYPOTHESIS: the final `½·` is exact or rounded down (`h ≤ x/2`). In binary64 halving is exact unless `x` is an odd multiple of `η`; there round-to-nearest can round UP by `η/2`, covered by the at-least-`η` slack of the preceding `−dn` — a property of binary64 the abstract model does not state, so that case is not proved here |
+
+### Group 13c (PO-SCALE) — UNREVIEWED, proved (statement under review)
+
+PO (r5) PO-SCALE and T-R2 r5 §7 rule SCALE (`PoScale.lean`).
+
+| Lean name | Statement | Verdict | Notes / added hypotheses |
+|---|---|---|---|
+| `IsDbl`, `isDbl_of_decode` | the finite doubles in `ExactAcc`'s decode form | definition | `±m·2^e`, `m < 2⁵³`, `−1074 ≤ e ≤ 971`; every finite word decodes to one. The converse (every such triple is some word's value) is standard and NOT formalized |
+| `pow2_mul_isDbl`, `fl_pow2_mul` | PO-SCALE (a) | proved | a double times `2^k` whose result is zero or normal (`≥ 2⁻¹⁰²²`) and finite (`< 2¹⁰²⁴`) is a double; one correctly rounded multiplication is then exact (`fl_pow2_mul` needs the model's `rep` to contain the doubles — an added hypothesis, true of binary64). A chain of multiplications is exact when EVERY intermediate passes the guard (the review's point) |
+| `pow2_mul_needs_guard` | PO-SCALE (a), the guard | proved: the guard is NECESSARY | `(2⁵² + 1)·2⁻¹⁰⁷⁴` halved is no double |
+| `scale_q`, `scale_feasible`, `scale_localMin_iff`, `scale_strictLocalMin_iff` | PO-SCALE (b) | proved | for ANY linear automorphism `C` and row scalings `r_i > 0` (`H̃ = C*HC`, `c̃ = C*c`, `ã_i = r_iC*a_i`, `b̃_i = r_ib_i`; diagonal `C_s` is self-adjoint). Box bounds are rows of the `QProb` |
+| `scale_pd_null_iff` | rule SCALE, `H̃ ≻ 0` on `null(Ã_W)` iff `H ≻ 0` on `null(A_W)` | proved | `r_i ≠ 0` |
 
 ### Group 11 (T6(b), code `ExactAccumulator` and `farkas_exact_exceeds`) — UNREVIEWED, proved (statement under review)
 

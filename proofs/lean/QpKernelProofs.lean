@@ -24,6 +24,7 @@ import QpKernelProofs.ExactAcc
 import QpKernelProofs.FarkasExact
 import QpKernelProofs.Obligations
 import QpKernelProofs.PoR5
+import QpKernelProofs.PoScale
 
 /-!
 # QpKernelProofs: Lean formalization of the QP-kernel design (exact statements)
@@ -79,6 +80,8 @@ classification, what is not modelled, and the only sanctioned summary wording ar
   composed with Theorem F(i) it certifies the QP's constraint system infeasible.
 * `QpKernelProofs.PoR5` — round-5 obligations REP-EXIST, PO-3 and PO-1(b) (APP's smaller
   eigenvalue: monotonicity, and the floating-point APP-FP bound).
+* `QpKernelProofs.PoScale` — PO-SCALE: power-of-two scaling exact in the decode model (with the
+  normal-or-zero guard), and (strict) local minimality and `H ≻ 0` on `null(A_W)` scale-invariant.
 * `QpKernelProofs.Obligations` — round-5 proof obligations (PO-RANK-NEED, …).
 
 Build: `lake build QpKernelProofs`. Axiom audit: `lake env lean QpKernelAxioms.lean`, recorded in

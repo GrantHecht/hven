@@ -332,3 +332,15 @@ import QpKernelProofs
 #print axioms QpKernelProofs.app_fp_bound
 #print axioms QpKernelProofs.app_fp
 #print axioms QpKernelProofs.app_fp_sq
+-- Group 13c: PO-SCALE
+#print axioms QpKernelProofs.isDbl_of_decode
+#print axioms QpKernelProofs.Dec.abs_val
+#print axioms QpKernelProofs.pow2_mul_isDbl
+#print axioms QpKernelProofs.fl_pow2_mul
+#print axioms QpKernelProofs.pow2_mul_needs_guard
+#print axioms QpKernelProofs.scale_q
+#print axioms QpKernelProofs.scale_feasible
+#print axioms QpKernelProofs.lin_lip
+#print axioms QpKernelProofs.scale_localMin_iff
+#print axioms QpKernelProofs.scale_strictLocalMin_iff
+#print axioms QpKernelProofs.scale_pd_null_iff
