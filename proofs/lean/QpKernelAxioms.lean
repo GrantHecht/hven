@@ -356,6 +356,10 @@ import QpKernelProofs
 -- Group 14c: rung r1's corrected FP conversion
 #print axioms QpKernelProofs.isUnit_of_sigma_pos
 #print axioms QpKernelProofs.FPModel.r1Convert_sound
+-- Group 14d: PO-1(b) with the ruled concrete halving 0.5 ×dn (bracket)
+#print axioms QpKernelProofs.appHalfDn_le
+#print axioms QpKernelProofs.app_fp_bound_half
+#print axioms QpKernelProofs.app_fp_half
 -- Group 13d: FROB-TRACK-FP refuted
 #print axioms QpKernelProofs.FPModel.ft_T2_wrong_sign
 #print axioms QpKernelProofs.triv_gamma0

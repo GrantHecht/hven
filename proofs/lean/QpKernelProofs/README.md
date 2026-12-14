@@ -35,6 +35,11 @@ and the 0.2.0 `QpSecondOrder` labeller (faithfulness review at `9b02b23b6`, NO B
 11–13 and LabelR6 are therefore marked "proved (statement reviewed)" below. Results added after
 `9b02b23b6` (groups 14a onward) remain UNREVIEWED, "proved (statement under review)".
 
+*Note (2026-12-14, the reviewed paragraphs stand verbatim):* the "added halving hypothesis" of
+PO-1(b)'s floating-point form was discharged on 2026-12-14 by the lead's ruled concrete halving
+`0.5 ×dn (bracket)`: theorems `appHalfDn_le`, `app_fp_bound_half`, `app_fp_half` (group 14d,
+UNREVIEWED below).
+
 ## Files
 
 | File | Design | Content |
@@ -374,6 +379,21 @@ ruling. `R1Fp.lean`.
 | `isUnit_of_sigma_pos` | a positive lower bound on the singular values forces `B` nonsingular | proved | — |
 | `FPModel.r1Convert` | the corrected conversion with its `σ ≤ 0` and `Φ_hi ≤ 0` refusals | definition | the ruling's non-finiteness refusals are outside the no-overflow model; they only narrow the defined cases |
 | `r1Convert_sound` | a non-refused `Φ_hi` satisfies `‖B⁻¹‖_F² ≤ Φ_hi` and certifies `B` nonsingular | proved | hypothesis: `σ` is a true lower bound on the singular values of `B` (`∀ v, σ‖v‖ ≤ ‖Bv‖`); positivity comes from the conversion's own guard; no-overflow execution. Route: `σ²‖B⁻¹‖_F² ≤ m` (`sq_mul_frobSq_inv_le`), then Claim OUT twice |
+
+### Group 14d (PO-1(b) with the ruled concrete halving) — UNREVIEWED, proved (statement under review)
+
+The lead's ruling (2026-12-14): the final halving of APP-FP's lower bound is the concrete
+`h := 0.5 ×dn ((λ_lo +dn κ_lo) −dn sqrt_up(sq))` — general transcription rule (iv): every halving
+of a bound carries an explicit rounding direction. An unrounded `½·` on a lower bound is itself a
+defect (a bracket of `3η` halves to `2η > 1.5η` under round-to-nearest); the down-rounded multiply
+satisfies `h ≤ bracket/2` by Claim OUT alone, discharging `app_fp_bound`'s added hypothesis.
+`PoR5.lean` (section `PO1b`).
+
+| Lean name | Statement | Verdict | Notes / added hypotheses |
+|---|---|---|---|
+| `appHalfDn`, `appHalfDn_le` | the ruled halving and `appHalfDn ≤ bracket/2` | proved | by `mulDn_le` (Claim OUT); no binary64-specific halving-exactness is needed or used |
+| `app_fp_bound_half` | `app_fp_bound` with `h := appHalfDn` and NO halving hypothesis | proved | remaining hypotheses exactly `app_fp_bound`'s: `λ_lo ≤ λ`, `κ_lo ≤ κ`, `c_hi ≥ ‖c‖`, `δ ≥ \|λ_lo − κ_lo\|`, `sq ≥ δ² + 4c_hi²` |
+| `app_fp_half` | the transition bound `h(‖y‖² + β²) ≤ yᵀM_Ry + 2βyᵀc + β²κ` with `h := appHalfDn` | proved | same, plus APP's `λ‖y‖² ≤ yᵀM_Ry` |
 
 ### Group 11 (T6(b), code `ExactAccumulator` and `farkas_exact_exceeds`) — proved (statement reviewed)
 
