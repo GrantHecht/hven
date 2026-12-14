@@ -838,6 +838,110 @@ TEST(QpSecondOrderWalk, AnAnswerAfterASuspectEscalationReportsTheEscalatedPrimal
     }
 }
 
+// T4d (P3), the mu-free re-read: a walk answer whose deciding verdict is a mu-free re-read
+// (QpEngine::reread_wrong_inertia overturning the pass's kWrong) reports dual shift 0 -- the matrix
+// that read clean carried none. H = diag(h, 1), one equality row a x0 = a, g = (0, -1), no bounds:
+// the answer is (1, 1), a strict minimizer (reduced Hessian 1). The face KKT's (x0, row) block is
+// [[h + delta, a], [a, -mu]]. Its determinant (h + delta)(-mu) - a^2 is positive when
+// |h + delta| mu > a^2 (h < 0, trace negative): two negative eigenvalues, so the shifted factor's
+// inertia is (1, 2) against the expected (2, 1) -- kWrong in exact arithmetic, not by rounding. At
+// mu = 0 the determinant is -a^2 < 0: (2, 1), kOk. The fixture takes h = -1e3, a = 1e-3 at the
+// default shifts (|h| mu / a^2 = 10); the control a = 1 (ratio 1e-5) reads kOk shifted and reports
+// the configured dual shift. A flip in an EARLIER pass than the deciding one is not this route
+// (that pass reads at mu and reports mu), so the portable contract is a relation, not "flips => 0".
+// MEASURED on the reference build, both algebras: kOptimal at (1, 1), two re-reads, two flips (the
+// start pass and the terminal dead end), no fresh certificate re-read, kIndicated with dual 0.
+TEST(QpSecondOrderWalk, AnAnswerDecidedByAMuFreeRereadReportsADualShiftOfZero) {
+    const double inf = std::numeric_limits<double>::infinity();
+    const hven::QpOptions defaults;
+    const double delta = defaults.primal_regularization;
+    const double mu = defaults.dual_regularization;
+    struct Cell {
+        double a;
+        bool flips; // whether the shifted block is wrong-inertia in exact arithmetic
+    };
+    const double h = -1e3;
+    for (const Cell c : {Cell{1e-3, true}, Cell{1.0, false}}) {
+        // The premise, in the fixture's own numbers: the shifted block's determinant sign decides
+        // whether the pass reads kWrong; the unshifted one is always an indefinite 2x2 (kOk).
+        ASSERT_EQ((h + delta) * (-mu) - c.a * c.a > 0.0, c.flips);
+        ASSERT_LT((h + delta) * 0.0 - c.a * c.a, 0.0);
+        Eigen::Matrix2d H;
+        H << h, 0.0, 0.0, 1.0;
+        Eigen::MatrixXd Ae(1, 2);
+        Ae << c.a, 0.0;
+        const QpProblem qp = dense_qp(
+            H, Eigen::Vector2d(0.0, -1.0), Ae, Eigen::VectorXd::Constant(1, c.a), no_rows(),
+            Eigen::VectorXd(0), Eigen::Vector2d(-inf, -inf), Eigen::Vector2d(inf, inf));
+        for (const auto alg :
+             {hven::QpWorkingSetAlgebra::kSchurBorder, hven::QpWorkingSetAlgebra::kRefactorize}) {
+            const bool border = alg == hven::QpWorkingSetAlgebra::kSchurBorder;
+            SCOPED_TRACE(std::string(c.flips ? "fixture" : "control") +
+                         (border ? " border" : " refactorize"));
+            hven::QpOptions o = defaults;
+            o.working_set_algebra = alg;
+            const hven::detail::QpSolution s = walk_engine(o).solve(qp);
+            const auto &d = s.counters.diagnostics;
+            const QpSecondOrderReport &so = s.second_order;
+            ASSERT_TRUE(s.status == hven::QpStatus::kOptimal ||
+                        s.status == hven::QpStatus::kInexact);
+            EXPECT_TRUE(second_order_report_well_formed(so));
+            ASSERT_TRUE(s.certificate.read);
+            EXPECT_TRUE(s.certificate.nonconvex);
+            if (so.diagnostics.indication.has_value()) {
+                const QpIndication &i = *so.diagnostics.indication;
+                // The deciding read was the pass's own (dual mu) or a mu-free re-read (dual 0).
+                EXPECT_TRUE(i.regularization_dual == mu || i.regularization_dual == 0.0)
+                    << i.regularization_dual;
+                if (d.dep_inertia_reread_flips == 0) {
+                    EXPECT_EQ(i.regularization_dual, mu)
+                        << "no mu-free read ever replaced a verdict";
+                }
+            }
+#if HVEN_TEST_ROUTE_REFERENCE
+            ASSERT_EQ(s.status, hven::QpStatus::kOptimal);
+            EXPECT_NEAR(s.x(0), 1.0, 1e-9);
+            EXPECT_NEAR(s.x(1), 1.0, 1e-9);
+            EXPECT_EQ(d.suspect_escalations, 0);
+            EXPECT_EQ(d.ascent_footprint_rungs, 0);
+            EXPECT_EQ(d.convex_certificates, 0);
+            // The certificate's fresh re-read did not run, so it cannot have decided.
+            EXPECT_EQ(d.terminal_certificate.inertia_rereads, 0);
+            EXPECT_TRUE(s.certificate.inertia_trusted);
+            ASSERT_EQ(so.value, QpSecondOrder::kIndicated);
+            const QpIndication &i = *so.diagnostics.indication;
+            EXPECT_EQ(i.matrix, QpIndicationMatrix::kWorkingFaceKkt);
+            EXPECT_EQ(i.diagonal, QpIndicationDiagonal::kScalarShifts);
+            EXPECT_EQ(i.regularization_primal, delta);
+            if (c.flips) {
+                EXPECT_EQ(d.dep_inertia_rereads, 2);
+                EXPECT_EQ(d.dep_inertia_reread_flips, 2);
+                EXPECT_EQ(i.regularization_dual, 0.0)
+                    << "the deciding read was the mu-free re-read; the report must carry its shift";
+            } else {
+                EXPECT_EQ(d.dep_inertia_rereads, 0);
+                EXPECT_EQ(d.dep_inertia_reread_flips, 0);
+                EXPECT_EQ(i.regularization_dual, mu);
+            }
+#else
+            std::ostringstream dual;
+            dual.precision(17);
+            if (so.diagnostics.indication) {
+                dual << so.diagnostics.indication->regularization_dual;
+            } else {
+                dual << "none";
+            }
+            hven::test_support::record_off_reference_route(
+                std::string("QpSecondOrderMuFree_") + (c.flips ? "fixture_" : "control_") +
+                    (border ? "border" : "refactorize"),
+                "rereads=" + std::to_string(d.dep_inertia_rereads) +
+                    " flips=" + std::to_string(d.dep_inertia_reread_flips) +
+                    " label=" + hven::to_string(so.value) + " dual=" + dual.str());
+#endif
+        }
+    }
+}
+
 // ---- T7: IPQP -----------------------------------------------------------------------------
 
 TEST(QpSecondOrderIpqp, ACleanFinalReadIsIndicatedWithTheBarrierFieldsAndTheLedgerCarriesIt) {
