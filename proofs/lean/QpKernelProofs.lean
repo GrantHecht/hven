@@ -17,6 +17,7 @@ import QpKernelProofs.FpSigma
 import QpKernelProofs.FpRank
 import QpKernelProofs.Bridge
 import QpKernelProofs.Label
+import QpKernelProofs.LabelR6
 import QpKernelProofs.TermNd
 import QpKernelProofs.ExactAcc
 import QpKernelProofs.FarkasExact
@@ -62,6 +63,8 @@ classification, what is not modelled, and the only sanctioned summary wording ar
 * `QpKernelProofs.Bridge` — T-R2 r5 §7: BRIDGE-1, BRIDGE-2 and its monotonicity.
 * `QpKernelProofs.Label` — T-R2 r5 §1.3 Theorem LABEL (status/report split), run independence, and
   the two decided disputes.
+* `QpKernelProofs.LabelR6` — the 0.2.0 RELEASE labeller `QpSecondOrder` (r6 §1), its per-label claims
+  and the negative results the release documentation cites.
 * `QpKernelProofs.TermNd` — T-R2 r5 §§3–4 TERM-ND-r5: the machine without SWAP, the `ℕ⁵` measure,
   the window `B = 2n + 2|T₀| + 3`, concrete runs with re-basis, and terminal states.
 * `QpKernelProofs.ExactAcc` — T6(b): binary64 decoding and the integer `ExactAccumulator` (exact

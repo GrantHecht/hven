@@ -266,3 +266,16 @@ import QpKernelProofs
 #print axioms QpKernelProofs.ExactAcc.exceeds_iff
 #print axioms QpKernelProofs.ExactAcc.certifies_infeasible_tol
 #print axioms QpKernelProofs.ExactAcc.certifies_infeasible
+-- Group 10f: the r6 release labeller
+#print axioms QpKernelProofs.structural_mulVec
+#print axioms QpKernelProofs.structural_inner
+#print axioms QpKernelProofs.structural_psd
+#print axioms QpKernelProofs.structural_symm
+#print axioms QpKernelProofs.convex_kkt_globalMin
+#print axioms QpKernelProofs.labelR6_sound
+#print axioms QpKernelProofs.deadPoint_not_structural
+#print axioms QpKernelProofs.posDiag_not_structural
+#print axioms QpKernelProofs.indicated_not_localMin_vacuous
+#print axioms QpKernelProofs.indicated_not_localMin_weak
+#print axioms QpKernelProofs.declaration_irrelevant
+#print axioms QpKernelProofs.optimal_declared_unverified
