@@ -117,7 +117,9 @@ noncomputable def sqRun : CriticalityRun (sqP.strategy sqP.klvUpdate) (1/2 : ℝ
 /-- **N4 for `sq1_trichotomy`**: the full (re-gated, 2026-12-14) hypothesis set is
 satisfiable — the theorem applies to `sqRun` with `L = 0`, `κH = 0`,
 `Δfl = 1, γ = 1/2, Δstart ≡ 1, K₀ = 0, μ₆ = 1`, and all three per-ε packages VACUOUS:
-`crit ≡ 0`, so the gate `ε ≤ χ_k` is false for every `ε > 0`. -/
+`crit ≡ 0`, so the gate `ε ≤ χ_k` is false for every `ε > 0`. [CHANGED 2026-12-14, P-3:
+instantiated at the ceilinged rows, with `ν = 1`; all clauses, the above-`ν` one included,
+remain vacuous.] -/
 theorem sq1_trichotomy_consistent :
     Tendsto (hSeq sqD.toLS sqRun.seq) atTop (𝓝 0) ∧
       ((∃ᶠ k in Filter.atTop, sqRun.kind k ≠ .fStep) ∨
@@ -126,7 +128,8 @@ theorem sq1_trichotomy_consistent :
   exact sq1_trichotomy sqP sqD sqRun (by norm_num) (by norm_num) rfl
     (L := 0) (fun _ => le_rfl)
     (κH := 0) le_rfl
-    (fun ε hε => ⟨0, 1, 1, one_pos, one_pos, fun k _ hχ =>
+    (fun ε hε => ⟨0, 1, 1, 1, one_pos, one_pos, one_pos, fun k _ hχ =>
+      absurd (show ε ≤ (0:ℝ) from hχ) (not_le.mpr hε), fun k _ hχ =>
       absurd (show ε ≤ (0:ℝ) from hχ) (not_le.mpr hε)⟩)
     (Δfl := 1) (γ := 1/2) one_pos (by norm_num) (by norm_num)
     (Δstart := fun _ => 1) (K₀ := 0)
@@ -134,13 +137,14 @@ theorem sq1_trichotomy_consistent :
     (μ₆ := 1) one_pos
     (fun k => ⟨0, by show (1:ℝ) = 1 * ((1:ℝ)/2) ^ 0; norm_num,
       fun i hi => absurd hi (Nat.not_lt_zero i)⟩)
-    (fun ε hε => ⟨0, 1, 1, 1, one_pos, one_pos, one_pos, fun k _ hχ =>
-      absurd (show ε ≤ (0:ℝ) from hχ) (not_le.mpr hε)⟩)
     (fun ε hε => ⟨0, 1, 1, 1, 1, one_pos, one_pos, one_pos, one_pos, fun k _ hχ =>
+      absurd (show ε ≤ (0:ℝ) from hχ) (not_le.mpr hε)⟩)
+    (fun ε hε => ⟨0, 1, 1, 1, 1, 1, one_pos, one_pos, one_pos, one_pos, one_pos, fun k _ hχ =>
       absurd (show ε ≤ (0:ℝ) from hχ) (not_le.mpr hε)⟩)
 
 /-- **N4 for `sq1_trichotomy_with_hb`**: with `degenerate := fun _ => False`, `hHB` holds
-vacuously (the run has no h-steps) and the restore cap holds with `Kr = 0`. -/
+vacuously (the run has no h-steps) and the restore cap holds with `Kr = 0`. [CHANGED 2026-12-14,
+P-3: instantiated at the ceilinged rows, with `ν = 1`; the packages remain vacuous.] -/
 theorem sq1_trichotomy_with_hb_consistent :
     Tendsto (hSeq sqD.toLS sqRun.seq) atTop (𝓝 0) ∧
       ∀ ε, 0 < ε → ∃ᶠ k in Filter.atTop,
@@ -150,7 +154,8 @@ theorem sq1_trichotomy_with_hb_consistent :
   refine sq1_trichotomy_with_hb sqP sqD sqRun (by norm_num) (by norm_num) rfl
     (L := 0) (fun _ => le_rfl)
     (κH := 0) le_rfl
-    (fun ε hε => ⟨0, 1, 1, one_pos, one_pos, fun k _ hχ =>
+    (fun ε hε => ⟨0, 1, 1, 1, one_pos, one_pos, one_pos, fun k _ hχ =>
+      absurd (show ε ≤ (0:ℝ) from hχ) (not_le.mpr hε), fun k _ hχ =>
       absurd (show ε ≤ (0:ℝ) from hχ) (not_le.mpr hε)⟩)
     (Δfl := 1) (γ := 1/2) one_pos (by norm_num) (by norm_num)
     (Δstart := fun _ => 1) (K₀ := 0)
@@ -158,9 +163,9 @@ theorem sq1_trichotomy_with_hb_consistent :
     (μ₆ := 1) one_pos
     (fun k => ⟨0, by show (1:ℝ) = 1 * ((1:ℝ)/2) ^ 0; norm_num,
       fun i hi => absurd hi (Nat.not_lt_zero i)⟩)
-    (fun ε hε => ⟨0, 1, 1, 1, one_pos, one_pos, one_pos, fun k _ hχ =>
-      absurd (show ε ≤ (0:ℝ) from hχ) (not_le.mpr hε)⟩)
     (fun ε hε => ⟨0, 1, 1, 1, 1, one_pos, one_pos, one_pos, one_pos, fun k _ hχ =>
+      absurd (show ε ≤ (0:ℝ) from hχ) (not_le.mpr hε)⟩)
+    (fun ε hε => ⟨0, 1, 1, 1, 1, 1, one_pos, one_pos, one_pos, one_pos, one_pos, fun k _ hχ =>
       absurd (show ε ≤ (0:ℝ) from hχ) (not_le.mpr hε)⟩)
     (degenerate := fun _ => False) (fun hfreq => ?_) (Kr := 0)
     (fun k _ h => by simp [sqRun] at h)
@@ -247,6 +252,9 @@ NOT exercised (scoped re-review, 2026-12-14): the hL3/hL7f/hL7h packages are vac
 tails (the certificate and accuracy bounds are never used); `hL6` is met at `j = 0`; every
 major is an h-step, so T3 ends in its first disjunct and its f-branch is never reached. It
 does not witness that ordinary `χ → 0` runs, where the packages fire, are admitted.
+[CHANGED 2026-12-14, P-3: instantiated at the ceilinged rows, with `ν = 1`; the packages,
+including the above-`ν` clause, remain vacuous on their tails. The firing witness is
+`CriticalityFiringModels.sq1_trichotomy_fires_consistent`.]
 
 RULE-LEVEL (module header): toy oracle data; no solver-run claim. -/
 theorem sq1_trichotomy_pos_consistent :
@@ -273,13 +281,15 @@ theorem sq1_trichotomy_pos_consistent :
   · -- hL3 package: vacuous on the ε-tail (the gate closes)
     intro ε hε
     obtain ⟨K, hK⟩ := sq2_gate_closes ε hε
-    exact ⟨K, 1, 1, one_pos, one_pos, fun k hk hχ => absurd hχ (hK k hk)⟩
-  · intro ε hε
-    obtain ⟨K, hK⟩ := sq2_gate_closes ε hε
-    exact ⟨K, 1, 1, 1, one_pos, one_pos, one_pos, fun k hk hχ => absurd hχ (hK k hk)⟩
+    exact ⟨K, 1, 1, 1, one_pos, one_pos, one_pos, fun k hk hχ => absurd hχ (hK k hk),
+      fun k hk hχ => absurd hχ (hK k hk)⟩
   · intro ε hε
     obtain ⟨K, hK⟩ := sq2_gate_closes ε hε
     exact ⟨K, 1, 1, 1, 1, one_pos, one_pos, one_pos, one_pos,
+      fun k hk hχ => absurd hχ (hK k hk)⟩
+  · intro ε hε
+    obtain ⟨K, hK⟩ := sq2_gate_closes ε hε
+    exact ⟨K, 1, 1, 1, 1, 1, one_pos, one_pos, one_pos, one_pos, one_pos,
       fun k hk hχ => absurd hχ (hK k hk)⟩
 
 /-! ## The carry-forward countermodel (finding C of the faithfulness review, 2026-12-14) -/

@@ -339,3 +339,11 @@ import GlobalizationProofs
 #print axioms GlobalizationProofs.CriticalityModels.sq1_fTail_liminf_fires_consistent
 #print axioms GlobalizationProofs.CriticalityModels.if2_gate_opens
 #print axioms GlobalizationProofs.CriticalityModels.wb_theorem2_cert_fires
+#print axioms GlobalizationProofs.SqpCriticality.normal_model_cost
+#print axioms GlobalizationProofs.SqpCriticality.sq1Cert_anchor_mono
+#print axioms GlobalizationProofs.SqpCriticality.above_row_of_monotone
+#print axioms GlobalizationProofs.SqpCriticality.tangential_total_bridge
+#print axioms GlobalizationProofs.SqpCriticality.sq1_tangential_bridge_package
+#print axioms GlobalizationProofs.SqpCriticality.sq1_tangential_bridge_ceil_package
+#print axioms GlobalizationProofs.SqpCriticality.sq1_trichotomy_tangential
+#print axioms GlobalizationProofs.CriticalityModels.sq3_L3_above

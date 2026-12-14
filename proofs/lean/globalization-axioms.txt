@@ -454,3 +454,17 @@
 'GlobalizationProofs.CriticalityModels.wb_theorem2_cert_fires' depends on axioms: [propext,
  Classical.choice,
  Quot.sound]
+'GlobalizationProofs.SqpCriticality.normal_model_cost' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpCriticality.sq1Cert_anchor_mono' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpCriticality.above_row_of_monotone' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpCriticality.tangential_total_bridge' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpCriticality.sq1_tangential_bridge_package' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.SqpCriticality.sq1_tangential_bridge_ceil_package' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.SqpCriticality.sq1_trichotomy_tangential' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.CriticalityModels.sq3_L3_above' depends on axioms: [propext, Classical.choice, Quot.sound]

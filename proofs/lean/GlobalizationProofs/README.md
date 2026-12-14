@@ -1171,3 +1171,18 @@ module `CriticalityFiringModels.lean` (statements docs §11, both). RULE-LEVEL.
   `ε₁ = 1`, `ε₂ = ε²`. The gate is open at major 0 for every `ε ≤ 1`, so the certificate is
   used, and `αmin > 0`.
 - Each witness lists the regimes it does NOT exercise.
+
+**2026-12-14 (append, UNREVIEWED — P-3: tangential bridge + ν ceiling):** statements doc §12.
+- **(a) The bridge.** New module `SqpCauchyBridge.lean`. `normal_model_cost` (Cauchy–Schwarz)
+  and `tangential_total_bridge` (one step) lead to `sq1_tangential_bridge_package`: a tangential
+  safeguard at `c₁`, `‖n_k‖ ≤ κn·h_k`, `‖∇f‖ ≤ G` and `h → 0` deliver the per-ε gated
+  TOTAL-pred hL3 package at `c₁/2`, with `μc ≥ 2C/(c₁ε)` and `C = κn·(G + ½·κH·κn·hb)`.
+  `sq1_trichotomy_tangential` is T3 with hL3 discharged this way.
+- **(b) The STATEMENT CHANGE.**
+  - The hL3/hL7f/hL7h packages carry KLV26 Lemma 4's ceiling `ν` (FLT02 (3.7)).
+  - T2 gains `{ν} (hν : 0 < ν)`, rows gated by `Δ ≤ ν`, and the conclusion `Δacc ≤ ν`.
+  - hL3 gains a separate above-`ν` clause: the contract value frozen at `ν`, gated by
+    `μc·h ≤ ν`. This is the weakest common consequence of monotone `Δq` and of the safeguard's
+    contract, so no radius cap is used.
+  - T3/T4/T5 and all SQ models are re-proved; T6/T6c/T2b are unchanged.
+  - Reviewed text touched by the change is marked `[CHANGED 2026-12-14, P-3]`.

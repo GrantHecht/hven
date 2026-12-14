@@ -176,6 +176,16 @@ theorem sq3_L3 (k : ℕ) (Δ : ℝ) :
   rw [add_zero, div_one]
   linarith
 
+/-- The above-ceiling L3 row of P-3(b) (`ν = 1` here): `pred` is monotone in `Δ`, so above
+`ν` it dominates the contract value at `ν`. -/
+theorem sq3_L3_above (k : ℕ) (Δ : ℝ) (hΔ : 1 < Δ) :
+    Sq1Cert (1/2) 0 (sq3D.crit (sq3Run.seq k).x) 1 (sq3D.pred (sq3Run.seq k).x Δ) := by
+  show 1/2 * (|sq3z k| * min (|sq3z k| / (1 + 0)) 1) ≤ 1/2 * |sq3z k| * min |sq3z k| Δ
+  rw [add_zero, div_one]
+  have h := min_le_min_left |sq3z k| hΔ.le
+  have ha := abs_nonneg (sq3z k)
+  nlinarith [mul_le_mul_of_nonneg_left h ha]
+
 /-- The L7f row (KLV26 Lemma 2 (18) shape, `n = 1`, `M = 4`) at EVERY radius: the bump costs
 at most `max(2Δ−1,0)/2 ≤ min(Δ, Δ²)` and is absorbed by `n·M·Δ²`. -/
 theorem sq3_L7f (k : ℕ) (Δ : ℝ) (hΔ : 0 < Δ) :
@@ -258,7 +268,9 @@ NOT exercised (PROCESS rule 5):
 - carry-forward and radius growth: `Δstart ≡ Δfl = 1`;
 - `κH = 0` (L2 trivial);
 - the decoupled product oracle (`θ` reads only `y`; `φ`, `χ`, `pred` only `z`);
-- any regime above a ceiling `ν`: the rows hold at every radius.
+- the above-`ν` clause of P-3(b)'s ceilinged hL3 package: it holds (`sq3_L3_above`, from
+  monotone `pred`) but T3 never consumes it, because every committed radius `1/2` is below
+  `ν = 1`.
 
 **Classification: RULE-LEVEL** — toy oracle data, no solver-run claim. -/
 theorem sq1_trichotomy_fires_consistent :
@@ -269,7 +281,8 @@ theorem sq1_trichotomy_fires_consistent :
   refine sq1_trichotomy sqP sq3D sq3Run (by norm_num) (by norm_num) ?_
     (L := 0) (fun k => sq_nonneg _)
     (κH := 0) le_rfl
-    (fun ε _ => ⟨0, 1/2, 1, by norm_num, one_pos, fun k _ _ Δ _ _ => sq3_L3 k Δ⟩)
+    (fun ε _ => ⟨0, 1/2, 1, 1, by norm_num, one_pos, one_pos,
+      fun k _ _ Δ _ _ _ => sq3_L3 k Δ, fun k _ _ _ Δ hΔ => sq3_L3_above k Δ hΔ⟩)
     (Δfl := 1) (γ := 1/2) one_pos (by norm_num) (by norm_num)
     (Δstart := fun _ => 1) (K₀ := 0) (fun _ _ => le_rfl)
     (μ₆ := 1) one_pos
@@ -279,10 +292,10 @@ theorem sq1_trichotomy_fires_consistent :
         (⟨(sq3y k, sq3z k), 1⟩ : St (ℝ × ℝ) ℝ) (1 * (1/2 : ℝ) ^ 0)
       rw [pow_zero, mul_one]
       exact sq3_rung0_rejected k⟩)
-    (fun ε _ => ⟨0, 1, 4, 1, one_pos, by norm_num, one_pos,
-      fun k _ _ Δ hΔ _ => sq3_L7f k Δ hΔ⟩)
-    (fun ε _ => ⟨0, 1, 1, 4, 1, one_pos, one_pos, by norm_num, one_pos,
-      fun k _ _ Δ hΔ hg => sq3_L7h k Δ hΔ hg⟩)
+    (fun ε _ => ⟨0, 1, 4, 1, 1, one_pos, by norm_num, one_pos, one_pos,
+      fun k _ _ Δ hΔ _ _ => sq3_L7f k Δ hΔ⟩)
+    (fun ε _ => ⟨0, 1, 1, 4, 1, 1, one_pos, one_pos, by norm_num, one_pos, one_pos,
+      fun k _ _ Δ hΔ hg _ => sq3_L7h k Δ hΔ hg⟩)
   -- FunnelInit: τ₀ = 1 = max 1 (2·|y₀|) with y₀ = 1/4
   show (1:ℝ) = max 1 (2 * |sq3y 0|)
   rw [abs_of_pos (sq3y_pos 0), max_eq_left (by linarith [sq3y_le 0])]
@@ -298,7 +311,8 @@ theorem sq1_fTail_liminf_fires_consistent :
       rw [abs_of_pos (sq3y_pos 0), max_eq_left (by linarith [sq3y_le 0])])
     (L := 0) (fun k => sq_nonneg _)
     (κH := 0) le_rfl
-    (fun ε _ => ⟨0, 1/2, 1, by norm_num, one_pos, fun k _ _ Δ _ _ => sq3_L3 k Δ⟩)
+    (fun ε _ => ⟨0, 1/2, 1, 1, by norm_num, one_pos, one_pos,
+      fun k _ _ Δ _ _ _ => sq3_L3 k Δ, fun k _ _ _ Δ hΔ => sq3_L3_above k Δ hΔ⟩)
     (Δfl := 1) (γ := 1/2) one_pos (by norm_num) (by norm_num)
     (Δstart := fun _ => 1) (K₀ := 0) (fun _ _ => le_rfl)
     (μ₆ := 1) one_pos
@@ -308,10 +322,10 @@ theorem sq1_fTail_liminf_fires_consistent :
         (⟨(sq3y k, sq3z k), 1⟩ : St (ℝ × ℝ) ℝ) (1 * (1/2 : ℝ) ^ 0)
       rw [pow_zero, mul_one]
       exact sq3_rung0_rejected k⟩)
-    (fun ε _ => ⟨0, 1, 4, 1, one_pos, by norm_num, one_pos,
-      fun k _ _ Δ hΔ _ => sq3_L7f k Δ hΔ⟩)
-    (fun ε _ => ⟨0, 1, 1, 4, 1, one_pos, one_pos, by norm_num, one_pos,
-      fun k _ _ Δ hΔ hg => sq3_L7h k Δ hΔ hg⟩)
+    (fun ε _ => ⟨0, 1, 4, 1, 1, one_pos, by norm_num, one_pos, one_pos,
+      fun k _ _ Δ hΔ _ _ => sq3_L7f k Δ hΔ⟩)
+    (fun ε _ => ⟨0, 1, 1, 4, 1, 1, one_pos, one_pos, by norm_num, one_pos, one_pos,
+      fun k _ _ Δ hΔ hg _ => sq3_L7h k Δ hΔ hg⟩)
     (K := 0) (fun _ _ => rfl)
 
 /-! ## IF-2: the IL2 gate OPEN on `if2Run` -/

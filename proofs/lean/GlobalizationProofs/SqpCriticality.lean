@@ -81,7 +81,15 @@ L3. The SQ-1 decrease certificate at (c₁, χ_k, κ_H, Δ): on accepted f-steps
     (every `Δ ≥ μc·h`), and T3 consumes it at the committed `R.Δ k`, unbounded above. Above
     `ν` the row is either the monotonicity of `Δq` in Δ (global optimality — the second
     missing ingredient named in `HBranchCriticality`) or the v0.2.1 safeguard's Cauchy
-    contract taken as a hypothesis. The contract shape is the v0.2.1 safeguard's (`SqpCauchy`
+    contract taken as a hypothesis. [CHANGED 2026-12-14, P-3: the "no ceiling" sentence no
+    longer holds. Each package now carries its own ceiling `ν` (KLV26 Lemma 4's
+    `ξ·h ≤ Δ_TR ≤ ν`; FLT02 (3.7), printed `µh ≤ ρ ≤ κ` in the SIAM version), and the band row
+    holds on `[μc·h, ν]` only. Above `ν` a SEPARATE clause of the same package states
+    `Sq1Cert c₁ κH χ_k ν (pred_k Δ)` for `Δ > ν`, gated by `μc·h_k ≤ ν`: the contract value
+    frozen at `ν`. Both named sources imply it: monotone `Δq` with the band row at `ν`
+    (`SqpCauchyBridge.above_row_of_monotone`), or the safeguard's contract at `Δ`
+    (`SqpCauchyBridge.sq1Cert_anchor_mono`). T3 consumes the band row when `R.Δ k ≤ ν` and the
+    above-`ν` clause otherwise.] The contract shape is the v0.2.1 safeguard's (`SqpCauchy`
     C1/C2); see `Sq1Cert`'s docstring for the total-vs-tangential caveat against
     GT 2010 (2.24).
 L4. Switching (10) and Armijo (11) read the ONE `pred_df` with σ = η ∈ (0,1) (SF-1's H1/H2;
@@ -107,6 +115,9 @@ L6. The committed radius is the first accepted COMPATIBLE rung of the shrink lad
 L7. Model accuracy, KLV26 Lemma 2's exact displays (binders n, m, M all named), at COMPATIBLE
     trial radii only (R1), per-ε-packaged with tail index and own μc exactly as L3 (2026-12-14):
     (18) `Δf ≥ Δm_f − n·M·Δ²` and (19, summed as in Lemma 3) `h(x+d) ≤ ½·n·m·M·Δ²`.
+    [CHANGED 2026-12-14, P-3: both L7 packages now carry their own ceiling `ν` too
+    (`Δ ≤ ν`). KLV26 Lemma 2 itself has no ceiling, so this only WEAKENS the rows. T2 consumes
+    them on `[μ·h, Δacc]` with `Δacc ≤ ν`.]
 
 The theorems below consume only L1, L4 and (via the certificate) L2+L3 — the cheap half; L5–L7
 enter the signatures of the statements document.
@@ -305,7 +316,8 @@ tangential-form safeguard ships, nothing. A tangential-form assert does NOT by i
 the gated total-pred row this predicate states. The bridge (not proved in this tree) needs a
 normal-step bound `‖n_k‖ ≤ κn·h_k`, a bound on `∇f` along the run (so the normal component
 costs at most `C·h_k` of model decrease, `C` named from κn, that bound and κH),
-`μc ≥ 2C/(c₁ε)`, and `h_k` small on the tail. -/
+`μc ≥ 2C/(c₁ε)`, and `h_k` small on the tail. [CHANGED 2026-12-14, P-3: the bridge is now
+proved in `SqpCauchyBridge`, with exactly these named constants, at constant `c₁/2`.] -/
 def Sq1Cert (c₁ κH : ℝ) : ℝ → ℝ → ℝ → Prop :=
   fun χ Δ pred => SqpCauchy.CauchyContract c₁ χ κH Δ pred
 
@@ -548,7 +560,9 @@ compatibility scale `μc·h_k ≤ Δ` and the produced `μ` is `≥ μc`; per th
 faithfulness review the certificate and accuracy rows are additionally gated by the tail
 index `K₀` and the criticality level `ε ≤ χ_k` — the rows are consumed, and now stated, only
 on the ε-criticality tail where KLV26 Lemma 4 / FLT02 Lemma 5 operate, but with no ceiling
-`ν`: see the module header's L3). At criticality `ε ≤ χ_k` on the `K₀`-tail
+`ν`: see the module header's L3). [CHANGED 2026-12-14, P-3: the three rows now hold only up to a
+ceiling `ν > 0` (KLV26 Lemma 4's `ξ·h ≤ Δ_TR ≤ ν`; FLT02 (3.7)). `ν` enters `Δacc`, and the
+conclusion adds `Δacc ≤ ν`.] At criticality `ε ≤ χ_k` on the `K₀`-tail
 and width `τlo ≤ τ_k`, every compatible trial radius in `[μ·h_k, Δacc]` is accepted as a FULL
 f-type step: membership from L7h against `τlo`, switching (10) from the certificate against
 `δ·h²`, Armijo (11) from L7f with `(1−η)·pred ≥ n·M·Δ²`. -/
@@ -556,20 +570,20 @@ theorem sq1_accept_radius
     (P : FunnelParams) (D : CritData X) {η : ℝ} (hη0 : 0 < η) (hη1 : η < 1)
     (R : CriticalityRun (P.strategy P.klvUpdate) η D)
     {ε : ℝ} (hε : 0 < ε) {K₀ : ℕ}
-    {c₁ κH μc : ℝ} (hc₁ : 0 < c₁) (hκH : 0 ≤ κH) (hμc : 0 < μc)
+    {c₁ κH μc : ℝ} (hc₁ : 0 < c₁) (hκH : 0 ≤ κH) (hμc : 0 < μc) {ν : ℝ} (hν : 0 < ν)
     (hL3 : ∀ k, K₀ ≤ k → ε ≤ D.crit (R.seq k).x →
-      ∀ Δ, 0 < Δ → μc * (curM D.toLS (R.seq k)).θ ≤ Δ →
+      ∀ Δ, 0 < Δ → μc * (curM D.toLS (R.seq k)).θ ≤ Δ → Δ ≤ ν →
       Sq1Cert c₁ κH (D.crit (R.seq k).x) Δ (D.pred (R.seq k).x Δ))
     {n m M : ℝ} (hn : 0 < n) (hm : 0 < m) (hM : 0 < M)
     (hL7f : ∀ k, K₀ ≤ k → ε ≤ D.crit (R.seq k).x →
-      ∀ Δ, 0 < Δ → μc * (curM D.toLS (R.seq k)).θ ≤ Δ →
+      ∀ Δ, 0 < Δ → μc * (curM D.toLS (R.seq k)).θ ≤ Δ → Δ ≤ ν →
       D.pred (R.seq k).x Δ - n * M * Δ ^ 2 ≤
         (curM D.toLS (R.seq k)).φ - (trialM D.toLS (R.seq k) Δ).φ)
     (hL7h : ∀ k, K₀ ≤ k → ε ≤ D.crit (R.seq k).x →
-      ∀ Δ, 0 < Δ → μc * (curM D.toLS (R.seq k)).θ ≤ Δ →
+      ∀ Δ, 0 < Δ → μc * (curM D.toLS (R.seq k)).θ ≤ Δ → Δ ≤ ν →
       (trialM D.toLS (R.seq k) Δ).θ ≤ 1 / 2 * n * m * M * Δ ^ 2)
     {τlo : ℝ} (hτlo : 0 < τlo) :
-    ∃ μ Δacc, μc ≤ μ ∧ 0 < Δacc ∧ ∀ k, K₀ ≤ k → ε ≤ D.crit (R.seq k).x →
+    ∃ μ Δacc, μc ≤ μ ∧ 0 < Δacc ∧ Δacc ≤ ν ∧ ∀ k, K₀ ≤ k → ε ≤ D.crit (R.seq k).x →
       τlo ≤ (R.seq k).s →
       ∀ Δ, 0 < Δ → μ * (curM D.toLS (R.seq k)).θ ≤ Δ → Δ ≤ Δacc →
         FStep (P.strategy P.klvUpdate) η D.toLS (R.seq k) Δ := by
@@ -578,13 +592,16 @@ theorem sq1_accept_radius
   have h1κ : (0 : ℝ) < 1 + κH := by linarith
   have hc₁ε : (0 : ℝ) < c₁ * ε := mul_pos hc₁ hε
   have h1η : (0 : ℝ) < 1 - η := by linarith
-  -- the acceptance ceiling: Δacc := min(1, 2τlo/(nmM), ε/(1+κH), (1−η)c₁ε/(nM))
-  set Δacc : ℝ :=
+  -- the acceptance ceiling: Δacc := min(ν, 1, 2τlo/(nmM), ε/(1+κH), (1−η)c₁ε/(nM))
+  -- [CHANGED 2026-12-14, P-3: the ceiling ν of the rows' range enters Δacc]
+  set Δacc0 : ℝ :=
     min 1 (min (2 * τlo / (n * m * M)) (min (ε / (1 + κH)) ((1 - η) * c₁ * ε / (n * M))))
-    with hΔaccdef
-  have haccpos : 0 < Δacc := by
+    with hΔacc0def
+  have hacc0pos : 0 < Δacc0 := by
     refine lt_min one_pos (lt_min (by positivity) (lt_min (by positivity) ?_))
     exact div_pos (mul_pos (mul_pos h1η hc₁) hε) hnM
+  set Δacc : ℝ := min ν Δacc0 with hΔaccdef
+  have haccpos : 0 < Δacc := lt_min hν hacc0pos
   -- the compatibility slope: μ := max(μc, 1, δ·Δacc/(c₁ε))
   set μ : ℝ := max μc (max 1 (P.δ * Δacc / (c₁ * ε))) with hμdef
   have hμμc : μc ≤ μ := le_max_left _ _
@@ -597,8 +614,10 @@ theorem sq1_accept_radius
     have h2 : P.δ * Δacc / (c₁ * ε) ≤ μ * μ := le_trans hμb hμμ
     have h3 := (div_le_iff₀ hc₁ε).mp h2
     linarith
-  refine ⟨μ, Δacc, hμμc, haccpos, ?_⟩
-  intro k hK hχ hτ Δ hΔ0 hμΔ hΔle
+  refine ⟨μ, Δacc, hμμc, haccpos, min_le_left _ _, ?_⟩
+  intro k hK hχ hτ Δ hΔ0 hμΔ hΔle'
+  have hΔν : Δ ≤ ν := le_trans hΔle' (min_le_left _ _)
+  have hΔle : Δ ≤ Δacc0 := le_trans hΔle' (min_le_right _ _)
   have hθ0 : (0 : ℝ) ≤ (curM D.toLS (R.seq k)).θ := (curM D.toLS (R.seq k)).θ_nonneg
   -- the compatibility gate at Δ (R1): μc·h ≤ μ·h ≤ Δ
   have hgate : μc * (curM D.toLS (R.seq k)).θ ≤ Δ :=
@@ -613,11 +632,12 @@ theorem sq1_accept_radius
     le_trans hΔle (le_trans (min_le_right _ _) (le_trans (min_le_right _ _) (min_le_right _ _)))
   -- the certificate's linear floor: c₁·ε·Δ ≤ pred
   have hpred : c₁ * (ε * Δ) ≤ D.pred (R.seq k).x Δ := by
-    have hfloor := cauchy_pred_floor hc₁.le hκH hε.le hχ hΔ0.le le_rfl (hL3 k hK hχ Δ hΔ0 hgate)
+    have hfloor := cauchy_pred_floor hc₁.le hκH hε.le hχ hΔ0.le le_rfl
+      (hL3 k hK hχ Δ hΔ0 hgate hΔν)
     rwa [min_eq_right hΔB] at hfloor
   -- (1) membership: θ(trial) ≤ ½nmMΔ² ≤ τlo ≤ τ_k
   have hmem : (trialM D.toLS (R.seq k) Δ).θ ≤ (R.seq k).s := by
-    have h7h := hL7h k hK hχ Δ hΔ0 hgate
+    have h7h := hL7h k hK hχ Δ hΔ0 hgate hΔν
     have hΔsq : Δ ^ 2 ≤ 2 * τlo / (n * m * M) := by
       nlinarith [mul_le_mul_of_nonneg_left hΔ1 hΔ0.le]
     have h2 : Δ ^ 2 * (n * m * M) ≤ 2 * τlo := (le_div_iff₀ hnm).mp hΔsq
@@ -636,7 +656,7 @@ theorem sq1_accept_radius
       have e3 : P.δ * (Δ * Δ) ≤ c₁ * ε * (μ * μ) * Δ := by
         calc P.δ * (Δ * Δ) = P.δ * Δ * Δ := by ring
           _ ≤ P.δ * Δacc * Δ :=
-            mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_left hΔle P.hδ.le) hΔ0.le
+            mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_left hΔle' P.hδ.le) hΔ0.le
           _ ≤ c₁ * ε * (μ * μ) * Δ := mul_le_mul_of_nonneg_right hμsq hΔ0.le
       calc P.δ * ((curM D.toLS (R.seq k)).θ * (curM D.toLS (R.seq k)).θ) * (μ * μ)
           = P.δ * ((μ * (curM D.toLS (R.seq k)).θ) * (μ * (curM D.toLS (R.seq k)).θ)) := by
@@ -654,7 +674,7 @@ theorem sq1_accept_radius
   -- (3) Armijo: η·pred ≤ ared, via L7f and (1−η)·pred ≥ n·M·Δ²
   have harm : η * D.pred (R.seq k).x Δ ≤
       (curM D.toLS (R.seq k)).φ - (trialM D.toLS (R.seq k) Δ).φ := by
-    have h7f := hL7f k hK hχ Δ hΔ0 hgate
+    have h7f := hL7f k hK hχ Δ hΔ0 hgate hΔν
     have h8 : Δ * (n * M) ≤ (1 - η) * c₁ * ε := (le_div_iff₀ hnM).mp hΔC
     have h7 : n * M * Δ ^ 2 ≤ (1 - η) * (c₁ * (ε * Δ)) := by
       have := mul_le_mul_of_nonneg_right h8 hΔ0.le
@@ -685,7 +705,11 @@ stronger than the compactness-covering consequence of KLV26 Lemma 4 (p. 340) / F
 solution, while this proof applies hL3 at the committed `R.Δ k`, which has no ceiling. Above
 `ν` the row stands in for global QP optimality (monotone `Δq`) or the safeguard's Cauchy
 contract (module header, L3). `hL6`'s compatibility gate carries its own code-side
-constant `μ₆`, no longer conflated with the packages' analysis constants. -/
+constant `μ₆`, no longer conflated with the packages' analysis constants.
+[CHANGED 2026-12-14, P-3: the rows now carry the ceiling `ν`. The above-`ν` case is a SEPARATE
+clause of the hL3 package (the contract value frozen at `ν`, gated by `μc·h_k ≤ ν`), used only
+at committed radii `R.Δ k > ν`. The band row is used at `R.Δ k ≤ ν`. The floor value
+`min(Δfl, γ·Δacc)` sits under `ν` in both cases.] -/
 theorem sq1_trichotomy
     (P : FunnelParams) (D : CritData X) {η : ℝ}
     (R : CriticalityRun (P.strategy P.klvUpdate) η D)
@@ -693,24 +717,27 @@ theorem sq1_trichotomy
     (h0 : FunnelInit P D.toLS (R.seq 0))
     {L : ℝ} (hL1 : ∀ k, L ≤ (curM D.toLS (R.seq k)).φ)
     {κH : ℝ} (hκH : 0 ≤ κH)
-    (hL3 : ∀ ε, 0 < ε → ∃ (K : ℕ) (c₁ μc : ℝ), 0 < c₁ ∧ 0 < μc ∧
-      ∀ k, K ≤ k → ε ≤ D.crit (R.seq k).x →
-        ∀ Δ, 0 < Δ → μc * (curM D.toLS (R.seq k)).θ ≤ Δ →
-          Sq1Cert c₁ κH (D.crit (R.seq k).x) Δ (D.pred (R.seq k).x Δ))
+    (hL3 : ∀ ε, 0 < ε → ∃ (K : ℕ) (c₁ μc ν : ℝ), 0 < c₁ ∧ 0 < μc ∧ 0 < ν ∧
+      (∀ k, K ≤ k → ε ≤ D.crit (R.seq k).x →
+        ∀ Δ, 0 < Δ → μc * (curM D.toLS (R.seq k)).θ ≤ Δ → Δ ≤ ν →
+          Sq1Cert c₁ κH (D.crit (R.seq k).x) Δ (D.pred (R.seq k).x Δ)) ∧
+      (∀ k, K ≤ k → ε ≤ D.crit (R.seq k).x → μc * (curM D.toLS (R.seq k)).θ ≤ ν →
+        ∀ Δ, ν < Δ → Sq1Cert c₁ κH (D.crit (R.seq k).x) ν (D.pred (R.seq k).x Δ)))
     {Δfl γ : ℝ} (hΔfl : 0 < Δfl) (hγ0 : 0 < γ) (hγ1 : γ < 1) {Δstart : ℕ → ℝ} {K₀ : ℕ}
     (hL5 : ∀ k, K₀ ≤ k → Δfl ≤ Δstart k)
     {μ₆ : ℝ} (hμ₆ : 0 < μ₆)
     (hL6 : ∀ k, ∃ j, R.Δ k = Δstart k * γ ^ j ∧
       ∀ i < j, μ₆ * (curM D.toLS (R.seq k)).θ ≤ Δstart k * γ ^ i →
         ¬ Acceptable (P.strategy P.klvUpdate) η D.toLS (R.seq k) (Δstart k * γ ^ i))
-    (hL7f : ∀ ε, 0 < ε → ∃ (K : ℕ) (n M μc : ℝ), 0 < n ∧ 0 < M ∧ 0 < μc ∧
+    (hL7f : ∀ ε, 0 < ε → ∃ (K : ℕ) (n M μc ν : ℝ), 0 < n ∧ 0 < M ∧ 0 < μc ∧ 0 < ν ∧
       ∀ k, K ≤ k → ε ≤ D.crit (R.seq k).x →
-        ∀ Δ, 0 < Δ → μc * (curM D.toLS (R.seq k)).θ ≤ Δ →
+        ∀ Δ, 0 < Δ → μc * (curM D.toLS (R.seq k)).θ ≤ Δ → Δ ≤ ν →
           D.pred (R.seq k).x Δ - n * M * Δ ^ 2 ≤
             (curM D.toLS (R.seq k)).φ - (trialM D.toLS (R.seq k) Δ).φ)
-    (hL7h : ∀ ε, 0 < ε → ∃ (K : ℕ) (n m M μc : ℝ), 0 < n ∧ 0 < m ∧ 0 < M ∧ 0 < μc ∧
+    (hL7h : ∀ ε, 0 < ε → ∃ (K : ℕ) (n m M μc ν : ℝ),
+      0 < n ∧ 0 < m ∧ 0 < M ∧ 0 < μc ∧ 0 < ν ∧
       ∀ k, K ≤ k → ε ≤ D.crit (R.seq k).x →
-        ∀ Δ, 0 < Δ → μc * (curM D.toLS (R.seq k)).θ ≤ Δ →
+        ∀ Δ, 0 < Δ → μc * (curM D.toLS (R.seq k)).θ ≤ Δ → Δ ≤ ν →
           (trialM D.toLS (R.seq k) Δ).θ ≤ 1 / 2 * n * m * M * Δ ^ 2) :
     Tendsto (hSeq D.toLS R.seq) atTop (𝓝 0) ∧
       ((∃ᶠ k in Filter.atTop, R.kind k ≠ .fStep) ∨
@@ -726,9 +753,12 @@ theorem sq1_trichotomy
   rw [Filter.not_frequently, Filter.eventually_atTop] at hcon
   obtain ⟨a, ha⟩ := hcon
   -- unpack the ε-packages and merge their constants (gates only weaken upward)
-  obtain ⟨K₃, c₁, μ₃, hc₁, hμ₃, h3⟩ := hL3 ε hε
-  obtain ⟨Kf, nf, Mf, μf, hnf, hMf, hμf, h7f⟩ := hL7f ε hε
-  obtain ⟨Kh, nh, mh, Mh, μh, hnh, hmh, hMh, hμh, h7h⟩ := hL7h ε hε
+  obtain ⟨K₃, c₁, μ₃, ν₃, hc₁, hμ₃, hν₃, h3, h3hi⟩ := hL3 ε hε
+  obtain ⟨Kf, nf, Mf, μf, νf, hnf, hMf, hμf, hνf, h7f⟩ := hL7f ε hε
+  obtain ⟨Kh, nh, mh, Mh, μh, νh, hnh, hmh, hMh, hμh, hνh, h7h⟩ := hL7h ε hε
+  -- [CHANGED 2026-12-14, P-3] the rows' ceilings merge to the least one
+  set νA := min ν₃ (min νf νh) with hνAdef
+  have hνA : 0 < νA := lt_min hν₃ (lt_min hνf hνh)
   set KL := max K₃ (max Kf Kh) with hKLdef
   set μA := max μ₆ (max μ₃ (max μf μh)) with hμAdef
   have hμ₃A : μ₃ ≤ μA := le_trans (le_max_left _ _) (le_max_right _ _)
@@ -741,28 +771,31 @@ theorem sq1_trichotomy
   have hn' : 0 < max nf nh := lt_of_lt_of_le hnf (le_max_left _ _)
   have hM' : 0 < max Mf Mh := lt_of_lt_of_le hMf (le_max_left _ _)
   have h3' : ∀ k, KL ≤ k → ε ≤ D.crit (R.seq k).x →
-      ∀ Δ, 0 < Δ → μA * (curM D.toLS (R.seq k)).θ ≤ Δ →
+      ∀ Δ, 0 < Δ → μA * (curM D.toLS (R.seq k)).θ ≤ Δ → Δ ≤ νA →
       Sq1Cert c₁ κH (D.crit (R.seq k).x) Δ (D.pred (R.seq k).x Δ) := by
-    intro k hk hχ Δ hΔ0 hΔge
-    refine h3 k (le_trans (le_max_left _ _) hk) hχ Δ hΔ0 (le_trans ?_ hΔge)
-    exact mul_le_mul_of_nonneg_right hμ₃A (curM D.toLS (R.seq k)).θ_nonneg
+    intro k hk hχ Δ hΔ0 hΔge hΔν
+    exact h3 k (le_trans (le_max_left _ _) hk) hχ Δ hΔ0
+      (le_trans (mul_le_mul_of_nonneg_right hμ₃A (curM D.toLS (R.seq k)).θ_nonneg) hΔge)
+      (le_trans hΔν (min_le_left _ _))
   have h7f' : ∀ k, KL ≤ k → ε ≤ D.crit (R.seq k).x →
-      ∀ Δ, 0 < Δ → μA * (curM D.toLS (R.seq k)).θ ≤ Δ →
+      ∀ Δ, 0 < Δ → μA * (curM D.toLS (R.seq k)).θ ≤ Δ → Δ ≤ νA →
       D.pred (R.seq k).x Δ - max nf nh * max Mf Mh * Δ ^ 2 ≤
         (curM D.toLS (R.seq k)).φ - (trialM D.toLS (R.seq k) Δ).φ := by
-    intro k hk hχ Δ hΔ0 hΔge
+    intro k hk hχ Δ hΔ0 hΔge hΔν
     have h1 := h7f k (le_trans (le_trans (le_max_left _ _) (le_max_right _ _)) hk) hχ Δ hΔ0
       (le_trans (mul_le_mul_of_nonneg_right hμfA (curM D.toLS (R.seq k)).θ_nonneg) hΔge)
+      (le_trans hΔν (le_trans (min_le_right _ _) (min_le_left _ _)))
     have h2 : nf * Mf * Δ ^ 2 ≤ max nf nh * max Mf Mh * Δ ^ 2 :=
       mul_le_mul_of_nonneg_right
         (mul_le_mul (le_max_left _ _) (le_max_left _ _) hMf.le hn'.le) (sq_nonneg Δ)
     linarith
   have h7h' : ∀ k, KL ≤ k → ε ≤ D.crit (R.seq k).x →
-      ∀ Δ, 0 < Δ → μA * (curM D.toLS (R.seq k)).θ ≤ Δ →
+      ∀ Δ, 0 < Δ → μA * (curM D.toLS (R.seq k)).θ ≤ Δ → Δ ≤ νA →
       (trialM D.toLS (R.seq k) Δ).θ ≤ 1 / 2 * max nf nh * mh * max Mf Mh * Δ ^ 2 := by
-    intro k hk hχ Δ hΔ0 hΔge
+    intro k hk hχ Δ hΔ0 hΔge hΔν
     have h1 := h7h k (le_trans (le_trans (le_max_right _ _) (le_max_right _ _)) hk) hχ Δ hΔ0
       (le_trans (mul_le_mul_of_nonneg_right hμhA (curM D.toLS (R.seq k)).θ_nonneg) hΔge)
+      (le_trans hΔν (le_trans (min_le_right _ _) (min_le_right _ _)))
     have hA : nh * Mh ≤ max nf nh * max Mf Mh :=
       mul_le_mul (le_max_right _ _) (le_max_right _ _) hMh.le hn'.le
     nlinarith [mul_le_mul_of_nonneg_right hA (mul_nonneg hmh.le (sq_nonneg Δ))]
@@ -784,8 +817,8 @@ theorem sq1_trichotomy
   have hτ : ∀ k, max K (max a (max K₀ KL)) ≤ k →
       (R.seq (max K (max a (max K₀ KL)))).s ≤ (R.seq k).s := fun k hk => (hwconst k hk).ge
   -- SQ1-T2: the acceptance interval
-  obtain ⟨μ, Δacc, hμμA, haccpos, hacc⟩ :=
-    sq1_accept_radius P D hη0 hη1 R hε hc₁ hκH hμA h3' hn' hmh hM' h7f' h7h' hwpos
+  obtain ⟨μ, Δacc, hμμA, haccpos, haccν, hacc⟩ :=
+    sq1_accept_radius P D hη0 hη1 R hε hc₁ hκH hμA hνA h3' hn' hmh hM' h7f' h7h' hwpos
   have hμpos : 0 < μ := lt_of_lt_of_le hμA hμμA
   -- h → 0 puts μ·h below min(γ·Δacc, Δfl) from K₂ on
   have hcpos : 0 < min (γ * Δacc) Δfl / μ :=
@@ -830,18 +863,30 @@ theorem sq1_trichotomy
     (fun k hk => ?_) hL1
   have hk₁ : max K (max a (max K₀ KL)) ≤ k := le_trans (le_max_left _ _) hk
   have hθ0 : (0 : ℝ) ≤ (curM D.toLS (R.seq k)).θ := (curM D.toLS (R.seq k)).θ_nonneg
+  have hμ₃small : μ₃ * (curM D.toLS (R.seq k)).θ ≤ min (γ * Δacc) Δfl :=
+    le_trans (mul_le_mul_of_nonneg_right (le_trans hμ₃A hμμA) hθ0) (hsmall k hk)
   have hgate : μ₃ * (curM D.toLS (R.seq k)).θ ≤ R.Δ k := by
-    calc μ₃ * (curM D.toLS (R.seq k)).θ ≤ μ * (curM D.toLS (R.seq k)).θ :=
-          mul_le_mul_of_nonneg_right (le_trans hμ₃A hμμA) hθ0
-      _ ≤ min (γ * Δacc) Δfl := hsmall k hk
+    calc μ₃ * (curM D.toLS (R.seq k)).θ ≤ min (γ * Δacc) Δfl := hμ₃small
       _ = min Δfl (γ * Δacc) := min_comm _ _
       _ ≤ R.Δ k := hfloor k hk
-  exact cauchy_pred_floor hc₁.le hκH hε.le (hχK₁ k hk₁) hΔstarpos.le (hfloor k hk)
-    (h3 k (le_trans (le_max_left _ _) (hKLk k hk₁)) (hχK₁ k hk₁)
-      (R.Δ k) (R.Δ_pos k) hgate)
+  have hK3 : K₃ ≤ k := le_trans (le_max_left _ _) (hKLk k hk₁)
+  -- [CHANGED 2026-12-14, P-3] the floor value sits under the L3 ceiling ν₃
+  have hγacc : γ * Δacc ≤ ν₃ :=
+    le_trans (mul_le_of_le_one_left haccpos.le hγ1.le) (le_trans haccν (min_le_left _ _))
+  rcases le_or_gt (R.Δ k) ν₃ with hle | hgt
+  · -- the committed radius is inside the rows' range [μc·h, ν]: the band row
+    exact cauchy_pred_floor hc₁.le hκH hε.le (hχK₁ k hk₁) hΔstarpos.le (hfloor k hk)
+      (h3 k hK3 (hχK₁ k hk₁) (R.Δ k) (R.Δ_pos k) hgate hle)
+  · -- above the ceiling: the separate above-ν row, anchored at ν₃
+    have hgateν : μ₃ * (curM D.toLS (R.seq k)).θ ≤ ν₃ :=
+      le_trans hμ₃small (le_trans (min_le_left _ _) hγacc)
+    exact cauchy_pred_floor hc₁.le hκH hε.le (hχK₁ k hk₁) hΔstarpos.le
+      (le_trans (min_le_right _ _) hγacc)
+      (h3hi k hK3 (hχK₁ k hk₁) hgateν (R.Δ k) hgt)
 
 /-- **SQ1-T4: the liminf reading over the NAMED accepted-f filter.** On an all-f tail under
-T3's hypotheses (per-ε-packaged and gated, 2026-12-14), `liminf χ` along
+T3's hypotheses (per-ε-packaged and gated, 2026-12-14; [CHANGED 2026-12-14, P-3] ceilinged at
+`ν` with the separate above-`ν` clause, as in T3), `liminf χ` along
 `R.fFilter = atTop ⊓ 𝓟 fIdx` is exactly 0. A conditional schema, not a solver-run claim: the
 L-rows are hypotheses about the oracle run, and nothing here claims the shipped solver
 satisfies them. S3 (well-definedness in the conditionally complete ℝ) is carried explicitly:
@@ -854,24 +899,27 @@ theorem sq1_fTail_liminf
     (h0 : FunnelInit P D.toLS (R.seq 0))
     {L : ℝ} (hL1 : ∀ k, L ≤ (curM D.toLS (R.seq k)).φ)
     {κH : ℝ} (hκH : 0 ≤ κH)
-    (hL3 : ∀ ε, 0 < ε → ∃ (K : ℕ) (c₁ μc : ℝ), 0 < c₁ ∧ 0 < μc ∧
-      ∀ k, K ≤ k → ε ≤ D.crit (R.seq k).x →
-        ∀ Δ, 0 < Δ → μc * (curM D.toLS (R.seq k)).θ ≤ Δ →
-          Sq1Cert c₁ κH (D.crit (R.seq k).x) Δ (D.pred (R.seq k).x Δ))
+    (hL3 : ∀ ε, 0 < ε → ∃ (K : ℕ) (c₁ μc ν : ℝ), 0 < c₁ ∧ 0 < μc ∧ 0 < ν ∧
+      (∀ k, K ≤ k → ε ≤ D.crit (R.seq k).x →
+        ∀ Δ, 0 < Δ → μc * (curM D.toLS (R.seq k)).θ ≤ Δ → Δ ≤ ν →
+          Sq1Cert c₁ κH (D.crit (R.seq k).x) Δ (D.pred (R.seq k).x Δ)) ∧
+      (∀ k, K ≤ k → ε ≤ D.crit (R.seq k).x → μc * (curM D.toLS (R.seq k)).θ ≤ ν →
+        ∀ Δ, ν < Δ → Sq1Cert c₁ κH (D.crit (R.seq k).x) ν (D.pred (R.seq k).x Δ)))
     {Δfl γ : ℝ} (hΔfl : 0 < Δfl) (hγ0 : 0 < γ) (hγ1 : γ < 1) {Δstart : ℕ → ℝ} {K₀ : ℕ}
     (hL5 : ∀ k, K₀ ≤ k → Δfl ≤ Δstart k)
     {μ₆ : ℝ} (hμ₆ : 0 < μ₆)
     (hL6 : ∀ k, ∃ j, R.Δ k = Δstart k * γ ^ j ∧
       ∀ i < j, μ₆ * (curM D.toLS (R.seq k)).θ ≤ Δstart k * γ ^ i →
         ¬ Acceptable (P.strategy P.klvUpdate) η D.toLS (R.seq k) (Δstart k * γ ^ i))
-    (hL7f : ∀ ε, 0 < ε → ∃ (K : ℕ) (n M μc : ℝ), 0 < n ∧ 0 < M ∧ 0 < μc ∧
+    (hL7f : ∀ ε, 0 < ε → ∃ (K : ℕ) (n M μc ν : ℝ), 0 < n ∧ 0 < M ∧ 0 < μc ∧ 0 < ν ∧
       ∀ k, K ≤ k → ε ≤ D.crit (R.seq k).x →
-        ∀ Δ, 0 < Δ → μc * (curM D.toLS (R.seq k)).θ ≤ Δ →
+        ∀ Δ, 0 < Δ → μc * (curM D.toLS (R.seq k)).θ ≤ Δ → Δ ≤ ν →
           D.pred (R.seq k).x Δ - n * M * Δ ^ 2 ≤
             (curM D.toLS (R.seq k)).φ - (trialM D.toLS (R.seq k) Δ).φ)
-    (hL7h : ∀ ε, 0 < ε → ∃ (K : ℕ) (n m M μc : ℝ), 0 < n ∧ 0 < m ∧ 0 < M ∧ 0 < μc ∧
+    (hL7h : ∀ ε, 0 < ε → ∃ (K : ℕ) (n m M μc ν : ℝ),
+      0 < n ∧ 0 < m ∧ 0 < M ∧ 0 < μc ∧ 0 < ν ∧
       ∀ k, K ≤ k → ε ≤ D.crit (R.seq k).x →
-        ∀ Δ, 0 < Δ → μc * (curM D.toLS (R.seq k)).θ ≤ Δ →
+        ∀ Δ, 0 < Δ → μc * (curM D.toLS (R.seq k)).θ ≤ Δ → Δ ≤ ν →
           (trialM D.toLS (R.seq k) Δ).θ ≤ 1 / 2 * n * m * M * Δ ^ 2)
     {K : ℕ} (hf : ∀ k, K ≤ k → R.kind k = .fStep) :
     Filter.liminf R.critSeq R.fFilter = 0 := by
@@ -919,7 +967,8 @@ fact for shipped solves by SR-3's entry cap (`SqpRestorationGuards.entries_le_ma
 restriction only for rule-level budget-free runs. Each disjunct of the conclusion names its own
 step kind inside the frequently. A conditional schema, not a solver-run claim: the L-rows
 (per-ε-packaged and gated, 2026-12-14) and `hHB` are hypotheses about the oracle run; nothing
-here claims the shipped solver satisfies them. -/
+here claims the shipped solver satisfies them. [CHANGED 2026-12-14, P-3: the rows are
+ceilinged at `ν` with the separate above-`ν` clause in hL3, as in T3.] -/
 theorem sq1_trichotomy_with_hb
     (P : FunnelParams) (D : CritData X) {η : ℝ}
     (R : CriticalityRun (P.strategy P.klvUpdate) η D)
@@ -927,24 +976,27 @@ theorem sq1_trichotomy_with_hb
     (h0 : FunnelInit P D.toLS (R.seq 0))
     {L : ℝ} (hL1 : ∀ k, L ≤ (curM D.toLS (R.seq k)).φ)
     {κH : ℝ} (hκH : 0 ≤ κH)
-    (hL3 : ∀ ε, 0 < ε → ∃ (K : ℕ) (c₁ μc : ℝ), 0 < c₁ ∧ 0 < μc ∧
-      ∀ k, K ≤ k → ε ≤ D.crit (R.seq k).x →
-        ∀ Δ, 0 < Δ → μc * (curM D.toLS (R.seq k)).θ ≤ Δ →
-          Sq1Cert c₁ κH (D.crit (R.seq k).x) Δ (D.pred (R.seq k).x Δ))
+    (hL3 : ∀ ε, 0 < ε → ∃ (K : ℕ) (c₁ μc ν : ℝ), 0 < c₁ ∧ 0 < μc ∧ 0 < ν ∧
+      (∀ k, K ≤ k → ε ≤ D.crit (R.seq k).x →
+        ∀ Δ, 0 < Δ → μc * (curM D.toLS (R.seq k)).θ ≤ Δ → Δ ≤ ν →
+          Sq1Cert c₁ κH (D.crit (R.seq k).x) Δ (D.pred (R.seq k).x Δ)) ∧
+      (∀ k, K ≤ k → ε ≤ D.crit (R.seq k).x → μc * (curM D.toLS (R.seq k)).θ ≤ ν →
+        ∀ Δ, ν < Δ → Sq1Cert c₁ κH (D.crit (R.seq k).x) ν (D.pred (R.seq k).x Δ)))
     {Δfl γ : ℝ} (hΔfl : 0 < Δfl) (hγ0 : 0 < γ) (hγ1 : γ < 1) {Δstart : ℕ → ℝ} {K₀ : ℕ}
     (hL5 : ∀ k, K₀ ≤ k → Δfl ≤ Δstart k)
     {μ₆ : ℝ} (hμ₆ : 0 < μ₆)
     (hL6 : ∀ k, ∃ j, R.Δ k = Δstart k * γ ^ j ∧
       ∀ i < j, μ₆ * (curM D.toLS (R.seq k)).θ ≤ Δstart k * γ ^ i →
         ¬ Acceptable (P.strategy P.klvUpdate) η D.toLS (R.seq k) (Δstart k * γ ^ i))
-    (hL7f : ∀ ε, 0 < ε → ∃ (K : ℕ) (n M μc : ℝ), 0 < n ∧ 0 < M ∧ 0 < μc ∧
+    (hL7f : ∀ ε, 0 < ε → ∃ (K : ℕ) (n M μc ν : ℝ), 0 < n ∧ 0 < M ∧ 0 < μc ∧ 0 < ν ∧
       ∀ k, K ≤ k → ε ≤ D.crit (R.seq k).x →
-        ∀ Δ, 0 < Δ → μc * (curM D.toLS (R.seq k)).θ ≤ Δ →
+        ∀ Δ, 0 < Δ → μc * (curM D.toLS (R.seq k)).θ ≤ Δ → Δ ≤ ν →
           D.pred (R.seq k).x Δ - n * M * Δ ^ 2 ≤
             (curM D.toLS (R.seq k)).φ - (trialM D.toLS (R.seq k) Δ).φ)
-    (hL7h : ∀ ε, 0 < ε → ∃ (K : ℕ) (n m M μc : ℝ), 0 < n ∧ 0 < m ∧ 0 < M ∧ 0 < μc ∧
+    (hL7h : ∀ ε, 0 < ε → ∃ (K : ℕ) (n m M μc ν : ℝ),
+      0 < n ∧ 0 < m ∧ 0 < M ∧ 0 < μc ∧ 0 < ν ∧
       ∀ k, K ≤ k → ε ≤ D.crit (R.seq k).x →
-        ∀ Δ, 0 < Δ → μc * (curM D.toLS (R.seq k)).θ ≤ Δ →
+        ∀ Δ, 0 < Δ → μc * (curM D.toLS (R.seq k)).θ ≤ Δ → Δ ≤ ν →
           (trialM D.toLS (R.seq k) Δ).θ ≤ 1 / 2 * n * m * M * Δ ^ 2)
     {degenerate : X → Prop} (hHB : HBranchCriticality R degenerate)
     {Kr : ℕ} (hcap : ∀ k, Kr ≤ k → R.kind k ≠ .restore) :
