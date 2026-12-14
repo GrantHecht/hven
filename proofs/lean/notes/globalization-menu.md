@@ -959,3 +959,29 @@ touch the elastic surface.
 
 — End of menu. 39 entries (SF 7, SQ 2, SR 6, SS 1, ST 2, SE 3, IC 5, IF 2,
 IU 3, IR 5, IM 2, cross-cutting 3 programs). Survey only; no proofs here.
+
+---
+
+**2026-12-14 append (IF-2 proof push, F-dispositions ruled by the lead — labels, no proofs):**
+
+- **IF-2/F2 label — θ_min switching gate: conforms to the published variant.** hven's
+  `compute_switching_holds` (ipm_solver_globalization.cpp:1795-1807) tests WB05 (9) only when
+  `θ_k ≤ θ_min` — this is the published implementation variant: WB05 Remark 4, and WB06
+  (Wächter & Biegler, Math. Program. 106(1), 2006) §2.3, the θ_min-gated switching condition
+  (WB06 (19)) with θ_min/θ_max initialized per WB06 §2.3/(21)-lineage bounds (hven:
+  `θ_min = 1e-4·max(1,θ₀)`, `θ_max = 1e4·max(1,θ₀)`, switching_acceptance.h:22-25). Kept as
+  shipped; the Lean filter statements model the ungated (9) and are tail statements (θ → 0
+  makes the gate eventually inactive) — see filter-criticality-statements.md F2.
+- **IF-2/F5 label — filter reset heuristic: the published IPOPT heuristic.** hven's
+  `register_accepted_step` reset (ipm_solver_globalization.cpp:2136-2153; trigger 5
+  successive filter-caused rejections, ≤ 5 resets/phase, filter_acceptance.h:28-31) is
+  WB06 §3.2 ("Two Accelerating Heuristics"), Case I: the filter is re-initialized when
+  successive first-trial rejections exceed a threshold (four in WB06). Bounding mechanism
+  differs: WB06 bounds resets by shrinking `θ_max ← 0.1·θ_max`; hven by a hard per-phase
+  count cap. Both are finite-perturbation arguments — the Lean fact is
+  `IpmFilterBudget.clears_eventually_stop` (green): after the last clear the reference
+  (clear-free) analysis applies to the tail.
+
+Citations are by author-year + section/display number only; no text copied. Labels record
+conformance of shipped heuristics to published variants — they license the WORDING of the
+findings, not any new mathematical claim.

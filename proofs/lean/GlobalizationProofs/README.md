@@ -1062,3 +1062,17 @@ headline hypothesis sets CONSISTENT (lead's N4 standing requirement): `sq1_trich
 holds on the halving run `ifRun` on ℝ (WB05's strict (9) + the gated hL4 exclude stationary
 models — the structural observation the file records). Classification per the lead's
 standing rule: RULE-LEVEL, both — toy oracle data, no solver-run claim.
+
+**2026-12-14 (UNREVIEWED append — labels, F3 signature, flag closures):** F2/F5 ruled LABEL,
+keep — recorded in `notes/globalization-menu.md` (dated append): F2 conforms to the published
+θ_min variant (WB05 Remark 4; WB06 §2.3, gated (19)); F5 is WB06 §3.2 Case I's filter
+re-initialization heuristic (hven bounds it by a per-phase cap instead of the θ_max decrease;
+tail fact: `IpmFilterBudget.clears_eventually_stop`). The F3 "what the cap costs" NEGATIVE
+signature is type-checked and recorded in `notes/filter-criticality-statements.md` §9 —
+SIGNATURE AWAITING RULING, DO NOT PROVE; classified RULE-LEVEL (shipped facts: the N = 2
+cap, divisor 2, commit-untested fallback; everything else oracle abstraction). Flag closures
+(dated appends in the module headers, reviewed wording untouched): SS-1's SLIQUE note now
+cites BGNW 2004 §7 (7.1)/(7.2) pp. 36–37 with the residual pred-denominator ambiguity named
+(BGNW 2005 has no SOC treatment); IR-4's watchdog note now cites CPLP82 §2 Steps 3–5,
+pp. 4–5. Review-lens pass (lead's tranche-1 addendum): T5's docstring and the statements doc
+§8 now state the conditional-schema reading explicitly.

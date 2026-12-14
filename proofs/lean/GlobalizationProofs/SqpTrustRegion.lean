@@ -62,6 +62,22 @@ T3. ST-2: each rejection-loop iteration's outcome is accept, restoration request
     (the driver's loop body; commit sites per sqp-rep A.6), the floor predicate
     `Δ·0.5 < trust_region_min` forces the restoration-request exit at every budget, and
     `trust_region_min > 0` (validated option).
+
+**2026-12-14 flag closure (dated append; T1's wording above left as reviewed).** The SLIQUE
+papers are now held. Byrd–Gould–Nocedal–Waltz 2004 (Math. Program. Ser. B 100(1):27–48),
+§7 "Step acceptance, trust region update and SOC" (pp. 36–37): a SOC step is attempted
+after EVERY rejected trial step, from the ORIGINAL trial point (not the EQP point); the
+corrected step is `d ← d + τ^SOC·d^SOC` (the unnumbered display between (7.1) and (7.2);
+`d^SOC` from (7.2), minimum-norm on the working set) and the corrected trial re-enters the
+SAME acceptance test (7.1). That licenses the "same judge, genuine measures at the
+corrected point" half of T1's deferred claim. §7 is NOT explicit on whether (7.1)'s
+denominator `pred = q(0) − q(d)` is re-evaluated at the corrected `d`, so the "original
+`pred_df`" half remains hven's own reading — conforming at most implicitly; the residual is
+now named instead of flagged "not held". Byrd–Gould–Nocedal–Waltz 2005 (SIAM J. Optim.
+16(2):471–489) contains no SOC treatment: the published SLQP convergence analysis does not
+cover the correction step, so no convergence claim about the SOC path is licensed by either
+paper. Citations license this note's wording only — no new mathematical claim, and nothing
+about hven's code beyond what T1 already hypothesizes.
 -/
 
 namespace GlobalizationProofs

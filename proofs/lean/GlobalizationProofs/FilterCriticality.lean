@@ -705,9 +705,13 @@ theorem wb_nonopt_eventually_fstep
 
 set_option maxHeartbeats 1000000 in
 /-- **IF2-T5 (WB05 Theorem 2): the headline** — (51a) `θ → 0` and (51b)
-`liminf χ = 0` over ALL majors, unconditionally from the IL rows: no labelled h-branch
-hypothesis and no restore-free-tail cap appear (Lemma 10 closes both at criticality). The
-liminf's well-definedness bookkeeping is carried explicitly (the S3 discipline).
+`liminf χ = 0` over ALL majors, with no labelled h-branch hypothesis and no
+restore-free-tail cap (Lemma 10 closes both at criticality). **A conditional schema**: the
+IL rows (IL1–IL7, several not code-assertable — see the statements document §4) are
+hypotheses about the oracle run, and this theorem claims nothing about the shipped solver
+satisfying them; it is a fact about the acceptance relation's runs, not a solver-run or
+whole-system claim. The liminf's well-definedness bookkeeping is carried explicitly (the
+S3 discipline).
 **Scope (finding F9)**: the oracle run is ONE barrier subproblem — `φ` is φ_μ at FIXED μ
 (hven clears the filter and re-arms its θ-bounds at every μ-event,
 `src/ipm/ipm_solver.cpp:4455`, `:7004`); this theorem claims NOTHING across μ updates — it

@@ -41,6 +41,22 @@ W1. The driver's snapshot restore (`ipm_solver.cpp` revert site; α = 0 no-ops `
 W2. The narrowing: `record_rejected_iteration` is fed only dispatched full/forced rejections
     (`watchdog.h:147-156` region's counting discipline) — hven-original, empirical ON/OFF.
 W3. Exact arithmetic; `T ≥ 1`, `M ≥ 1`.
+
+**2026-12-14 flag closure (dated append; the header's "[not held]" wording above left as
+reviewed).** The watchdog paper is now held: Chamberlain–Powell–Lemaréchal–Pedersen,
+Mathematical Programming Study 16 (1982), pp. 1–17. The relaxed-accept/revert discipline
+this module transcribes is Section 2's six-step algorithm (pp. 4–5): the relaxed criterion
+"may be any condition that is never more restrictive than the standard criterion"
+(Section 2, p. 4); Step 3 arms it (a "sufficiently less" merit value sets the NEXT
+iteration's criterion to relaxed); Step 4 tracks the best-recorded point (the index `l`);
+Step 5 is the revert — "If k = l + t, replace x_{k+1} by x_l and set l = k + 1" (p. 5):
+a FIXED window `t` after the best point, then restore to the recorded best. This licenses
+the published lineage of the machine's `revert_characterized` /
+`snapshot_invariant_along_relax` shape (bounded relax window, revert to the snapshotted
+point). Differences remain hven's own and stay hypotheses: the arming trigger counts
+SHORTENED iterations (W2's narrowing; CPLP82 arms on merit progress, not on a rejection
+count), and the constants `T = 10`, `M = 3` are hven's (CPLP82's `t` is unspecified fixed).
+The citation licenses this note's wording only — it adds no claim about hven's driver.
 -/
 
 namespace GlobalizationProofs

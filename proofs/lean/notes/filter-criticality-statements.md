@@ -513,3 +513,74 @@ table above is this file's own surface.
 Folded into T5's docstring verbatim scope note: the result is per barrier subproblem
 (fixed μ; hven clears the filter at every μ-event, `ipm_solver.cpp:4455`, `:7004`) and
 claims nothing across μ updates.
+
+---
+
+## 9. F3 "what the cap costs" — NEGATIVE SIGNATURE (lead's F3 confirmation, 2026-12-14)
+
+**SIGNATURE AWAITING RULING — DO NOT PROVE.** Type-checked (sorry-scratch, exit clean);
+nothing of it is committed to the Lean tree. Ruled order: written AFTER T5; the lead rules
+on the statement before any proof attempt.
+
+```lean
+theorem wb_cap_cost_theta_stall_exists :
+    ∃ (P : FilterParams) (D : CritData ℝ) (η : ℝ) (seq : ℕ → St ℝ (Set (ℝ × ℝ)))
+      (L : ℝ) (s : ℝ → ℝ) (M Cθ Cφ : ℝ),
+      0 < η ∧ η < 1 ∧
+      IsRun (CapStep (P.strategy P.openRegion) η D.toLS 2 (1/2)
+        (commitFb D.toLS 2 (1/2))) seq ∧
+      FilterInit P D.toLS (seq 0) ∧
+      (∀ k, L ≤ (curM D.toLS (seq k)).φ) ∧
+      D.toLS.Linear s ∧ 0 < M ∧ (∀ k, |s (seq k).x| ≤ M) ∧
+      (∀ k, (curM D.toLS (seq k)).θ = 0 →
+        ∀ α, 0 < α → α ≤ 1 → D.toLS.model (seq k).x α < 0) ∧
+      (∀ ε, 0 < ε → ∃ ε₁ ε₂, 0 < ε₁ ∧ 0 < ε₂ ∧
+        ∀ k α, ε ≤ D.crit (seq k).x → (curM D.toLS (seq k)).θ ≤ ε₁ →
+          0 < α → α ≤ 1 → ε₂ * α ≤ D.pred (seq k).x α) ∧
+      0 < Cθ ∧ 0 < Cφ ∧
+      (∀ k α, 0 < α → α ≤ 1 →
+        (trialM D.toLS (seq k) α).θ ≤ (1 - α) * (curM D.toLS (seq k)).θ + Cθ * α ^ 2) ∧
+      (∀ k α, 0 < α → α ≤ 1 →
+        (trialM D.toLS (seq k) α).φ ≤
+          (curM D.toLS (seq k)).φ - D.pred (seq k).x α + Cφ * α ^ 2) ∧
+      ∃ θlo, 0 < θlo ∧ ∀ k, θlo ≤ (curM D.toLS (seq k)).θ
+```
+
+Row map: the `IsRun (CapStep … 2 (1/2) (commitFb …))` clause is IL5+IL6 REPLACED by the
+shipped ladder (start α = 1 structural in `CapStep`; N = 2 cap; commit-untested fallback);
+the remaining clauses are IL1 (`L`), IL3 (`Linear` + slope bound `M`), IL4 (gated), IL2
+(the per-ε package), IL7θ/IL7φ. Conclusion: θ stays ≥ θlo > 0 — the "(51a) fails" horn of
+the brief (stronger than ¬Tendsto); the "χ ≥ ε forever" horn is not needed when θ itself
+stalls.
+
+**Classification (lead's standing rule): RULE-LEVEL, conditional on the oracle abstraction.**
+- SHIPPED FACTS in the statement: the cap N = 2 and divisor 2 (= r = 1/2) are the shipped
+  DEFAULTS (`ipm_options_fields.h:211-215`), and `commitFb` is the shipped fallback
+  (ladder returns α = r^N, `NoopRecovery` answers `kAcceptAsIs`, `XSL += alpha*DXSL`
+  commits — audit entry 29, `generic_line_search :1069-1082`). No value in the planned
+  witness is excluded by shipped option validation (lens (d)): the cap and divisor are the
+  defaults, the witness measures are finite and θmax-admissible.
+- ORACLE ABSTRACTIONS: everything else — the toy measure/trial family, `pred ≡ 0`,
+  the IL rows as hypotheses, and the planned witness's IL2 dodge (`ε₁ < θlo`: the run
+  never enters the near-feasible region, so Lemma 2's package holds vacuously — honest
+  note: WB05's `ε₁` IS near-feasibility, and the cap defeats the FEASIBILITY half of the
+  analysis, which needs no criticality certificate).
+- The statement therefore claims exactly: the shipped ladder structure (cap + fallback),
+  as a RULE, is consistent with permanent infeasibility stall under IL1–IL5, IL7 — i.e.
+  the acceptance-governed asymptotics (T5) genuinely NEED the uncapped ladder/restore
+  rows. It does NOT claim any shipped solver run stalls (the shipped system has the
+  restoration interceptor and the θ_max machinery outside this rule), and it does not
+  license any code change — it bounds what the cap costs in the oracle model.
+
+Planned witness (for the eventual proof, recorded for the ruling): constant run at
+`x = 1`, `meas x = ⟨|x|, 0⟩`-shaped θ-recursion with `trial x α = (1−α)x + 4α²` (Cθ = 4),
+`s ≡ 0` (`pred ≡ 0`, so the strict (9) never holds and (8a)/(8b) fail at rungs 1 and 1/2),
+`θmax = 6`, fallback moves to `trial(1, 1/4) = 1` — a fixed point; `ε₁ := 1/2 < θlo = 1`.
+
+### §8 addendum (same day): review-lens clarifier
+
+Lens (a) of the lead's tranche-1 addendum, applied to this doc's own prose: "PROVED GREEN"
+above means proved AS STATED — every IF-2 theorem is a CONDITIONAL SCHEMA whose IL rows are
+hypotheses about the oracle run (several not code-assertable, §4); none of them is a
+solver-run or whole-system claim, and none licenses a code change. T5's docstring now
+carries this clarifier verbatim.
