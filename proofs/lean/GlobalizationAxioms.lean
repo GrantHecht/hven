@@ -281,3 +281,13 @@ import GlobalizationProofs
 #print axioms GlobalizationProofs.SqpCriticality.sq1_carry_forward_fTail_false
 #print axioms GlobalizationProofs.FilterCriticality.wb_crit_run_theta_tendsto
 #print axioms GlobalizationProofs.FilterCriticality.mem_of_pair_le
+#print axioms GlobalizationProofs.FilterCriticality.toLS_model
+#print axioms GlobalizationProofs.FilterCriticality.cert_rpow_bound
+#print axioms GlobalizationProofs.FilterCriticality.switch_rpow_linear
+#print axioms GlobalizationProofs.FilterCriticality.wb_crit_run_pos_margin
+#print axioms GlobalizationProofs.FilterCriticality.wb_ladder_floor
+#print axioms GlobalizationProofs.FilterCriticality.wb_accept_window
+#print axioms GlobalizationProofs.FilterCriticality.wb_fTail_false
+#print axioms GlobalizationProofs.FilterCriticality.wb_fTail_crit_tendsto
+#print axioms GlobalizationProofs.FilterCriticality.wb_nonopt_eventually_fstep
+#print axioms GlobalizationProofs.FilterCriticality.wb_theorem2

@@ -69,6 +69,726 @@ theorem mem_of_pair_le {F : Set (ℝ × ℝ)} (hup : FilterParams.UpClosed F)
     t.pair ∉ F :=
   fun hin => hcur (hup t.pair hin cur.pair hθ hφ)
 
+/-- The oracle's model value, spelled out (`PredData.toLS`): `m(α) = −pred(α)`. -/
+theorem toLS_model (D : CritData X) (x : X) (α : ℝ) : D.toLS.model x α = -(D.pred x α) := rfl
+
+/-- The rpow bookkeeping under the slope certificate: `c·α ≤ p` with `c, α > 0` gives
+`c^q·α ≤ p^q·α^{1−q}` for `q ≥ 0` — the step that turns WB05 (9)'s right side into a linear
+function of α (used by IF2-T2's switching clause and IF2-T10's h-exclusion). -/
+theorem cert_rpow_bound {c α p q : ℝ} (hc : 0 < c) (hα : 0 < α) (hq : 0 ≤ q)
+    (h : c * α ≤ p) : c ^ q * α ≤ p ^ q * α ^ (1 - q) := by
+  have h1 : (c * α) ^ q ≤ p ^ q := Real.rpow_le_rpow (by positivity) h hq
+  have h2 : (c * α) ^ q = c ^ q * α ^ q := Real.mul_rpow hc.le hα.le
+  have h3 : α ^ q * α ^ (1 - q) = α := by
+    rw [← Real.rpow_add hα, show q + (1 - q) = 1 by ring, Real.rpow_one]
+  calc c ^ q * α = c ^ q * (α ^ q * α ^ (1 - q)) := by rw [h3]
+    _ = (c * α) ^ q * α ^ (1 - q) := by rw [h2]; ring
+    _ ≤ p ^ q * α ^ (1 - q) := mul_le_mul_of_nonneg_right h1 (Real.rpow_nonneg hα.le _)
+
+/-- WB05 (9) under the LINEAR model (N1, the lead's route): for `α > 0` and slope `s < 0`,
+`(−(α·s))^{s_φ}·α^{1−s_φ} = (−s)^{s_φ}·α` — the switching threshold is a strictly increasing
+linear function of α, so (9) at an accepted rung implies (9) at every larger rung. -/
+theorem switch_rpow_linear {α s q : ℝ} (hα : 0 < α) (hs : s < 0) :
+    (-(α * s)) ^ q * α ^ (1 - q) = (-s) ^ q * α := by
+  have h1 : -(α * s) = α * -s := by ring
+  have h2 : α ^ q * α ^ (1 - q) = α := by
+    rw [← Real.rpow_add hα, show q + (1 - q) = 1 by ring, Real.rpow_one]
+  rw [h1, Real.mul_rpow hα.le (by linarith : (0:ℝ) ≤ -s)]
+  calc α ^ q * (-s) ^ q * α ^ (1 - q) = (-s) ^ q * (α ^ q * α ^ (1 - q)) := by ring
+    _ = (-s) ^ q * α := by rw [h2]
+
+/-- **IF2-PM (WB05 Lemma 4 (29) at the oracle): the filter's θ-margin stays positive** along a
+classified filter run. Review note N2: `hL4` (WB05 (28), a hypothesis here as in
+`filter_step_cases`) is gated by `α ≤ 1` like every per-trial row; the committed-rung bound
+`hΔ1` (from IL6's ladder, `r^j ≤ 1`) feeds that gate at the committed rung. Induction:
+`F_0`'s margin is `θmax` (positive since `FilterInit` gives `0 ≤ θ_0 < θmax`); f-steps keep
+the filter; h-steps and restores augment by the open region of a point with `θ > 0` — for
+h-steps via `hL4` (at `θ = 0` the model is negative, so (9) holds and `HStep`'s ¬(9) clause
+is contradicted), for restores from `r_coh` — and the new margin is `min τ ((1−γθ)·θ)`. -/
+theorem wb_crit_run_pos_margin
+    (P : FilterParams) (D : CritData X) {η : ℝ}
+    (R : CriticalityRun (P.strategy P.openRegion) η D)
+    (h0 : FilterInit P D.toLS (R.seq 0))
+    (hL4 : ∀ k, (curM D.toLS (R.seq k)).θ = 0 →
+      ∀ α, 0 < α → α ≤ 1 → D.toLS.model (R.seq k).x α < 0)
+    (hΔ1 : ∀ k, R.Δ k ≤ 1) :
+    ∀ k, ∃ τ, 0 < τ ∧ ∀ m : Meas, m.θ < τ → m.pair ∉ (R.seq k).s := by
+  intro k
+  induction k with
+  | zero =>
+    refine ⟨P.θmax, ?_, ?_⟩
+    · have := (curM D.toLS (R.seq 0)).θ_nonneg
+      linarith [h0.2]
+    · intro m hm
+      rw [h0.1]
+      exact fun h => absurd h (not_le.mpr hm)
+  | succ n ih =>
+    obtain ⟨τ, hτ, hmargin⟩ := ih
+    -- the open-region augmentation at a θ > 0 point keeps a positive margin
+    have haug : ∀ (hθpos : 0 < (curM D.toLS (R.seq n)).θ),
+        ∃ τ', 0 < τ' ∧ ∀ m : Meas, m.θ < τ' →
+          m.pair ∉ (R.seq n).s ∪ P.openRegion (curM D.toLS (R.seq n)) := by
+      intro hθpos
+      refine ⟨min τ ((1 - P.γθ) * (curM D.toLS (R.seq n)).θ),
+        lt_min hτ (mul_pos (by linarith [P.hγθ1]) hθpos), ?_⟩
+      intro m hm
+      rintro (h | h)
+      · exact hmargin m (lt_of_lt_of_le hm (min_le_left _ _)) h
+      · exact absurd h.1 (not_lt.mpr (le_of_lt (lt_of_lt_of_le hm (min_le_right _ _))))
+    cases hn : R.kind n with
+    | fStep =>
+      obtain ⟨_, heq⟩ := R.f_coh n hn
+      rw [heq]
+      exact ⟨τ, hτ, hmargin⟩
+    | hStep =>
+      obtain ⟨hstep, heq⟩ := R.h_coh n hn
+      have hθpos : 0 < (curM D.toLS (R.seq n)).θ := by
+        rcases (curM D.toLS (R.seq n)).θ_nonneg.lt_or_eq with h | h
+        · exact h
+        · exfalso
+          apply hstep.2.1
+          have hm := hL4 n h.symm (R.Δ n) (R.Δ_pos n) (hΔ1 n)
+          refine ⟨hm, ?_⟩
+          rw [← h, Real.zero_rpow (by linarith [P.hsθ]), mul_zero]
+          exact mul_pos (Real.rpow_pos_of_pos (by linarith) _)
+            (Real.rpow_pos_of_pos (R.Δ_pos n) _)
+      rw [heq]
+      exact haug hθpos
+    | restore =>
+      obtain ⟨y, hθpos, _, _, heq⟩ := R.r_coh n hn
+      rw [heq]
+      exact haug hθpos
+
+/-- **IF2-T2b: the backtracking ladder floor** (first accepted rung, ladder from α = 1;
+the filter-side analogue of SQ-1's ladder lemma — no `Δstart` binder, no compatibility
+clause). Every rung before the first accepted one sits strictly above the window top `hi`
+(the factor-r ladder cannot step over a window wider than one shrink, `hgap`), so the
+committed rung is at most one shrink below it: `r·hi ≤ r^j`. -/
+theorem wb_ladder_floor {r lo hi : ℝ} (hr0 : 0 < r) (hr1 : r < 1)
+    (hhi : 0 < hi) (hhi1 : hi ≤ 1) (hgap : lo < r * hi)
+    (Acc : ℝ → Prop) (hAcc : ∀ α, 0 < α → lo < α → α ≤ hi → Acc α)
+    {j : ℕ} (hleast : ∀ i < j, ¬ Acc (r ^ i)) :
+    r * hi ≤ r ^ j := by
+  have key : ∀ i, i < j → hi < r ^ i := by
+    intro i
+    induction i with
+    | zero =>
+      intro hij
+      by_contra hcon
+      have h1 : (1:ℝ) ≤ hi := by simpa using not_lt.mp hcon
+      have hAcc0 : Acc (r ^ 0) := by
+        have : Acc 1 := hAcc 1 one_pos (by nlinarith) h1
+        simpa using this
+      exact hleast 0 hij hAcc0
+    | succ i ih =>
+      intro hij
+      have hi' := ih (Nat.lt_of_succ_lt hij)
+      by_contra hcon
+      have hle : r ^ (i + 1) ≤ hi := not_lt.mp hcon
+      have hlo' : lo < r ^ (i + 1) := by
+        have h2 : r * r ^ i = r ^ (i + 1) := by rw [pow_succ]; ring
+        nlinarith [hgap]
+      exact hleast (i + 1) hij (hAcc _ (pow_pos hr0 _) hlo' hle)
+  cases j with
+  | zero =>
+    have : r * hi < 1 := by nlinarith
+    simpa using this.le
+  | succ i =>
+    have hkey := key i (Nat.lt_succ_self i)
+    rw [pow_succ]
+    nlinarith [hkey, hr0]
+
+/-- **IF2-T2 (WB05 Lemmas 7 + 9 with Lemma 10's (46)/(47)): the acceptance window.** At
+criticality (`χ_k ≥ ε`) and near feasibility (`θ_k ≤ ε₁`), every trial step size in the
+window `(μw·θ_k^{s_θ}, min(ᾱ, c₆·θ_k)]` is accepted as a FULL f-type step: switching from
+the slope certificate (`μw = δ/ε₂^{s_φ}`), Armijo from Lemma 7 (`ᾱ`-cap, via IL7φ),
+membership from Lemma 9's monotone route ((42)/(43) via IL7θ/IL7φ + `mem_of_pair_le`
+against `hmem`/`hup`, T1's per-run facts taken here as explicit hypotheses). -/
+theorem wb_accept_window
+    (P : FilterParams) (D : CritData X) {η : ℝ} (hη0 : 0 < η) (hη1 : η < 1)
+    (R : CriticalityRun (P.strategy P.openRegion) η D)
+    {ε ε₁ ε₂ : ℝ} (hε : 0 < ε) (hε₁ : 0 < ε₁) (hε₂ : 0 < ε₂)
+    (hIL2 : ∀ k α, ε ≤ D.crit (R.seq k).x → (curM D.toLS (R.seq k)).θ ≤ ε₁ →
+      0 < α → α ≤ 1 → ε₂ * α ≤ D.pred (R.seq k).x α)
+    {Cθ Cφ : ℝ} (hCθ : 0 < Cθ) (hCφ : 0 < Cφ)
+    (hIL7θ : ∀ k α, 0 < α → α ≤ 1 →
+      (trialM D.toLS (R.seq k) α).θ ≤ (1 - α) * (curM D.toLS (R.seq k)).θ + Cθ * α ^ 2)
+    (hIL7φ : ∀ k α, 0 < α → α ≤ 1 →
+      (trialM D.toLS (R.seq k) α).φ ≤
+        (curM D.toLS (R.seq k)).φ - D.pred (R.seq k).x α + Cφ * α ^ 2)
+    (hmem : ∀ k, (curM D.toLS (R.seq k)).pair ∉ (R.seq k).s)
+    (hup : ∀ k, FilterParams.UpClosed (R.seq k).s) :
+    ∃ μw αhi c₆, 0 < μw ∧ 0 < αhi ∧ 0 < c₆ ∧
+      ∀ k, ε ≤ D.crit (R.seq k).x → (curM D.toLS (R.seq k)).θ ≤ ε₁ →
+        ∀ α, 0 < α → μw * (curM D.toLS (R.seq k)).θ ^ P.sθ < α →
+          α ≤ min αhi (c₆ * (curM D.toLS (R.seq k)).θ) →
+          FStep (P.strategy P.openRegion) η D.toLS (R.seq k) α := by
+  refine ⟨P.δ / ε₂ ^ P.sφ, min ((1 - η) * ε₂ / Cφ) 1, 1 / Cθ,
+    div_pos P.hδ (Real.rpow_pos_of_pos hε₂ _),
+    lt_min (div_pos (mul_pos (by linarith) hε₂) hCφ) one_pos, by positivity, ?_⟩
+  intro k hχ hθε₁ α hα0 hlo hhiB
+  have hαhi : α ≤ min ((1 - η) * ε₂ / Cφ) 1 := le_trans hhiB (min_le_left _ _)
+  have hα1 : α ≤ 1 := le_trans hαhi (min_le_right _ _)
+  have hαc : α ≤ 1 / Cθ * (curM D.toLS (R.seq k)).θ := le_trans hhiB (min_le_right _ _)
+  have hCθα : α * Cθ ≤ (curM D.toLS (R.seq k)).θ := by
+    rwa [one_div_mul_eq_div, le_div_iff₀ hCθ] at hαc
+  have hαφ : Cφ * α ≤ (1 - η) * ε₂ := by
+    have h1 : α ≤ (1 - η) * ε₂ / Cφ := le_trans hαhi (min_le_left _ _)
+    rw [le_div_iff₀ hCφ] at h1
+    linarith
+  have hpred := hIL2 k α hχ hθε₁ hα0 hα1
+  have hθnn := (curM D.toLS (R.seq k)).θ_nonneg
+  have hpredpos : 0 < D.pred (R.seq k).x α := lt_of_lt_of_le (mul_pos hε₂ hα0) hpred
+  have h7θ := hIL7θ k α hα0 hα1
+  have h7φ := hIL7φ k α hα0 hα1
+  -- Lemma 9's (43): the trial does not leave the current pair's shadow in θ
+  have hθt : (trialM D.toLS (R.seq k) α).θ ≤ (curM D.toLS (R.seq k)).θ := by
+    nlinarith [mul_le_mul_of_nonneg_left hCθα hα0.le]
+  -- Lemma 9's (42): nor in φ
+  have hφt : (trialM D.toLS (R.seq k) α).φ ≤ (curM D.toLS (R.seq k)).φ := by
+    nlinarith [mul_le_mul_of_nonneg_right hαφ hα0.le,
+      mul_le_mul_of_nonneg_left hpred (show (0:ℝ) ≤ 1 - η by linarith)]
+  have hmem' : (trialM D.toLS (R.seq k) α).pair ∉ (R.seq k).s :=
+    mem_of_pair_le (hup k) (hmem k) hθt hφt
+  -- switching (9) from the certificate
+  have hswB : P.δ * (curM D.toLS (R.seq k)).θ ^ P.sθ < ε₂ ^ P.sφ * α := by
+    have h2 : (0:ℝ) < ε₂ ^ P.sφ := Real.rpow_pos_of_pos hε₂ _
+    rw [div_mul_eq_mul_div, div_lt_iff₀ h2] at hlo
+    linarith
+  have hcert_pow : ε₂ ^ P.sφ * α ≤
+      (D.pred (R.seq k).x α) ^ P.sφ * α ^ (1 - P.sφ) :=
+    cert_rpow_bound hε₂ hα0 (by linarith [P.hsφ]) hpred
+  have hsw' : D.toLS.model (R.seq k).x α < 0 ∧
+      P.δ * (curM D.toLS (R.seq k)).θ ^ P.sθ <
+        (-(D.toLS.model (R.seq k).x α)) ^ P.sφ * α ^ (1 - P.sφ) := by
+    rw [toLS_model, neg_neg]
+    exact ⟨neg_lt_zero.mpr hpredpos, lt_of_lt_of_le hswB hcert_pow⟩
+  -- Armijo (11) from Lemma 7's ᾱ-cap
+  have harm' : (trialM D.toLS (R.seq k) α).φ ≤
+      (curM D.toLS (R.seq k)).φ + η * D.toLS.model (R.seq k).x α := by
+    rw [toLS_model]
+    nlinarith [mul_le_mul_of_nonneg_right hαφ hα0.le,
+      mul_le_mul_of_nonneg_left hpred (show (0:ℝ) ≤ 1 - η by linarith)]
+  exact ⟨hmem', hsw', harm'⟩
+
+set_option maxHeartbeats 1000000 in
+/-- **IF2-T3 (WB05 Lemma 8, the contradiction core): no all-f tail carries χ ≥ ε frequently.**
+The frequent subsequence is named in the binder (`hfreq`). WB05's route, at the oracle: the
+tail filter is frozen (`fTail_width_const`) with a positive θ-margin (IF2-PM); θ → 0 (IF2-T1);
+each tail step pays `η·pred_k` (`fstep_decrease`), so with L1 the committed `pred` is
+eventually small and — through the certificate at the committed rung — so is the committed
+step size; at a frequent index far enough out, the LAST REJECTED rung `ρ = α_k/r` has no
+admissible rejection cause: membership holds against the frozen margin (IL7θ drives the trial
+θ under it), switching (9) holds at ρ because it held at the accepted committed rung and, for
+the LINEAR model (review note N1: `hlin` is exactly what makes (9)'s threshold the strictly
+increasing function `(−s)^{s_φ}·α` of α — `switch_rpow_linear`), it is monotone in α, and
+Armijo holds by Lemma 7's cap (IL7φ + the certificate at ρ). That contradicts IL6's
+least-rung clause. -/
+theorem wb_fTail_false
+    (P : FilterParams) (D : CritData X) {η : ℝ} (hη0 : 0 < η) (hη1 : η < 1)
+    (R : CriticalityRun (P.strategy P.openRegion) η D)
+    (h0 : FilterInit P D.toLS (R.seq 0))
+    {L : ℝ} (hL1 : ∀ k, L ≤ (curM D.toLS (R.seq k)).φ)
+    {M : ℝ} (hM : 0 < M) {s : X → ℝ} (hlin : D.toLS.Linear s)
+    (hslope : ∀ k, |s (R.seq k).x| ≤ M)
+    (hL4 : ∀ k, (curM D.toLS (R.seq k)).θ = 0 →
+      ∀ α, 0 < α → α ≤ 1 → D.toLS.model (R.seq k).x α < 0)
+    {K : ℕ} (hf : ∀ k, K ≤ k → R.kind k = .fStep)
+    {ε ε₁ ε₂ : ℝ} (hε : 0 < ε) (hε₁ : 0 < ε₁) (hε₂ : 0 < ε₂)
+    (hIL2 : ∀ k α, ε ≤ D.crit (R.seq k).x → (curM D.toLS (R.seq k)).θ ≤ ε₁ →
+      0 < α → α ≤ 1 → ε₂ * α ≤ D.pred (R.seq k).x α)
+    {Cθ Cφ : ℝ} (hCθ : 0 < Cθ) (hCφ : 0 < Cφ)
+    (hIL7θ : ∀ k α, 0 < α → α ≤ 1 →
+      (trialM D.toLS (R.seq k) α).θ ≤ (1 - α) * (curM D.toLS (R.seq k)).θ + Cθ * α ^ 2)
+    (hIL7φ : ∀ k α, 0 < α → α ≤ 1 →
+      (trialM D.toLS (R.seq k) α).φ ≤
+        (curM D.toLS (R.seq k)).φ - D.pred (R.seq k).x α + Cφ * α ^ 2)
+    {r : ℝ} (hr0 : 0 < r) (hr1 : r < 1)
+    (hIL6 : ∀ k, ∃ j, R.Δ k = r ^ j ∧
+      ∀ i < j, ¬ Acceptable (P.strategy P.openRegion) η D.toLS (R.seq k) (r ^ i))
+    (hfreq : ∃ᶠ k in Filter.atTop, ε ≤ D.crit (R.seq k).x) : False := by
+  classical
+  have hΔ1 : ∀ k, R.Δ k ≤ 1 := by
+    intro k
+    obtain ⟨j, heq, -⟩ := hIL6 k
+    rw [heq]
+    exact pow_le_one₀ hr0.le hr1.le
+  have hθ0 : Tendsto (hSeq D.toLS R.seq) atTop (𝓝 0) :=
+    wb_crit_run_theta_tendsto P D hη0 R h0 hM hlin ⟨L, hL1⟩ hslope
+  have hfreeze := R.fTail_width_const hf
+  obtain ⟨τ, hτ, hmargin⟩ := wb_crit_run_pos_margin P D R h0 hL4 hΔ1 K
+  -- the committed pred is positive on the tail (switching's m < 0 clause at the accepted rung)
+  have hpredpos : ∀ k, K ≤ k → 0 < D.pred (R.seq k).x (R.Δ k) := by
+    intro k hk
+    obtain ⟨hFk, -⟩ := R.f_coh k (hf k hk)
+    have h1 : D.toLS.model (R.seq k).x (R.Δ k) < 0 := hFk.2.1.1
+    rw [toLS_model] at h1
+    linarith
+  have hdec : ∀ k, K ≤ k →
+      (curM D.toLS (R.seq (k + 1))).φ ≤ (curM D.toLS (R.seq k)).φ -
+        η * D.pred (R.seq k).x (R.Δ k) := by
+    intro k hk
+    have := R.fstep_decrease (hf k hk)
+    linarith
+  have hmono : ∀ a b, K ≤ a → a ≤ b →
+      (curM D.toLS (R.seq b)).φ ≤ (curM D.toLS (R.seq a)).φ := by
+    intro a b ha hab
+    induction b, hab using Nat.le_induction with
+    | base => exact le_rfl
+    | succ n hn ih =>
+      have h1 := hdec n (le_trans ha hn)
+      have hp := hpredpos n (le_trans ha hn)
+      nlinarith [ih]
+  -- WB05 (31)-style telescoping: the committed pred is eventually small on the tail
+  have hps : ∀ c, 0 < c → ∀ᶠ k in Filter.atTop,
+      K ≤ k → D.pred (R.seq k).x (R.Δ k) < c := by
+    intro c hc
+    by_contra hcon
+    rw [Filter.not_eventually] at hcon
+    have hcon' : ∃ᶠ k in Filter.atTop,
+        K ≤ k ∧ c ≤ D.pred (R.seq k).x (R.Δ k) := by
+      refine hcon.mono fun k hk => ?_
+      push Not at hk
+      exact hk
+    have hchain : ∀ m : ℕ, ∃ k, K ≤ k ∧
+        (curM D.toLS (R.seq k)).φ ≤ (curM D.toLS (R.seq K)).φ - m * (η * c) := by
+      intro m
+      induction m with
+      | zero => exact ⟨K, le_rfl, by simp⟩
+      | succ m ih =>
+        obtain ⟨k, hk, hφ⟩ := ih
+        obtain ⟨k', hge, hkK, hcle⟩ := Filter.frequently_atTop.mp hcon' k
+        have h1 : (curM D.toLS (R.seq k')).φ ≤ (curM D.toLS (R.seq k)).φ :=
+          hmono k k' hk hge
+        have h2 := hdec k' hkK
+        refine ⟨k' + 1, by omega, ?_⟩
+        push_cast
+        nlinarith [mul_le_mul_of_nonneg_left hcle hη0.le]
+    obtain ⟨m, hm⟩ := exists_nat_gt (((curM D.toLS (R.seq K)).φ - L) / (η * c))
+    obtain ⟨k, -, hφ⟩ := hchain m
+    rw [div_lt_iff₀ (mul_pos hη0 hc)] at hm
+    linarith [hL1 k]
+  -- the smallness budget: the last rejected rung must clear the margin, Lemma 7's cap, and 1
+  set B := min 1 (min (τ / (2 * Cθ)) ((1 - η) * ε₂ / Cφ)) with hBdef
+  have hB : 0 < B :=
+    lt_min one_pos (lt_min (by positivity) (div_pos (mul_pos (by linarith) hε₂) hCφ))
+  have hB1 : B ≤ 1 := min_le_left _ _
+  set c₀ := ε₂ * (r * B) with hc₀def
+  have hc₀ : 0 < c₀ := by positivity
+  have hev : ∀ᶠ k in Filter.atTop, K ≤ k ∧
+      (curM D.toLS (R.seq k)).θ ≤ ε₁ ∧ (curM D.toLS (R.seq k)).θ < τ / 2 ∧
+      D.pred (R.seq k).x (R.Δ k) < c₀ := by
+    have h1 : ∀ᶠ k in Filter.atTop, K ≤ k :=
+      Filter.eventually_atTop.mpr ⟨K, fun _ h => h⟩
+    have h2 : ∀ᶠ k in Filter.atTop,
+        (curM D.toLS (R.seq k)).θ < min ε₁ (τ / 2) := by
+      obtain ⟨N, hN⟩ := Metric.tendsto_atTop.mp hθ0 (min ε₁ (τ / 2))
+        (lt_min hε₁ (by linarith))
+      refine Filter.eventually_atTop.mpr ⟨N, fun k hk => ?_⟩
+      have hd := hN k hk
+      rw [Real.dist_eq, sub_zero] at hd
+      calc (curM D.toLS (R.seq k)).θ ≤ |hSeq D.toLS R.seq k| := le_abs_self _
+        _ < _ := hd
+    filter_upwards [h1, h2, hps c₀ hc₀] with k hk1 hk2 hk3
+    exact ⟨hk1, le_of_lt (lt_of_lt_of_le hk2 (min_le_left _ _)),
+      lt_of_lt_of_le hk2 (min_le_right _ _), hk3 hk1⟩
+  -- the chosen index
+  obtain ⟨k, hχk, hkK, hθε₁, hθτ, hpsm⟩ := (hfreq.and_eventually hev).exists
+  obtain ⟨j, hΔeq, hleast⟩ := hIL6 k
+  have hΔpos := R.Δ_pos k
+  -- the committed rung is below r·B (certificate at the committed rung)
+  have hαsmall : R.Δ k < r * B := by
+    have h1 := hIL2 k (R.Δ k) hχk hθε₁ hΔpos (hΔ1 k)
+    have h2 : ε₂ * R.Δ k < ε₂ * (r * B) := by
+      calc ε₂ * R.Δ k ≤ D.pred (R.seq k).x (R.Δ k) := h1
+        _ < c₀ := hpsm
+        _ = ε₂ * (r * B) := hc₀def
+    exact lt_of_mul_lt_mul_left h2 hε₂.le
+  have hj1 : j ≠ 0 := by
+    intro h0j
+    rw [h0j, pow_zero] at hΔeq
+    rw [hΔeq] at hαsmall
+    nlinarith [mul_le_mul_of_nonneg_left hB1 hr0.le]
+  -- the last rejected rung
+  set ρ := r ^ (j - 1) with hρdef
+  have hρpos : 0 < ρ := pow_pos hr0 _
+  have hρ1 : ρ ≤ 1 := pow_le_one₀ hr0.le hr1.le
+  have hρr : ρ * r = R.Δ k := by
+    rw [hΔeq, hρdef, ← pow_succ]
+    congr 1
+    omega
+  have hρB : ρ < B := by
+    have h1 : ρ * r < B * r := by rw [hρr]; linarith [hαsmall]
+    exact lt_of_mul_lt_mul_right h1 hr0.le
+  have hρτ : ρ < τ / (2 * Cθ) :=
+    lt_of_lt_of_le hρB (le_trans (min_le_right _ _) (min_le_left _ _))
+  have hρη : ρ ≤ (1 - η) * ε₂ / Cφ :=
+    le_of_lt (lt_of_lt_of_le hρB (le_trans (min_le_right _ _) (min_le_right _ _)))
+  -- (40) cannot hold: the rejected rung's trial clears the FROZEN margin
+  have hmem' : (trialM D.toLS (R.seq k) ρ).pair ∉ (R.seq k).s := by
+    rw [hfreeze k hkK]
+    apply hmargin
+    have h7 := hIL7θ k ρ hρpos hρ1
+    have hθnn := (curM D.toLS (R.seq k)).θ_nonneg
+    have h2 : ρ * (2 * Cθ) < τ := (lt_div_iff₀ (by positivity)).mp hρτ
+    nlinarith [h7, hθτ, h2, mul_nonneg (mul_nonneg hCθ.le hρpos.le) (sub_nonneg.mpr hρ1),
+      mul_nonneg hρpos.le hθnn]
+  -- (9) holds at the rejected rung: the lead's hlin route (N1)
+  obtain ⟨hFk, -⟩ := R.f_coh k (hf k hkK)
+  obtain ⟨hmneg, hswk⟩ := hFk.2.1
+  have hlin_k : D.toLS.model (R.seq k).x (R.Δ k) = R.Δ k * s (R.seq k).x := hlin _ _
+  have hsx : s (R.seq k).x < 0 := by
+    rw [hlin_k] at hmneg
+    by_contra hcon
+    push Not at hcon
+    nlinarith
+  have hswlin : P.δ * (curM D.toLS (R.seq k)).θ ^ P.sθ <
+      (-(s (R.seq k).x)) ^ P.sφ * R.Δ k := by
+    rw [hlin_k] at hswk
+    rwa [switch_rpow_linear hΔpos hsx] at hswk
+  have hsw' : D.toLS.model (R.seq k).x ρ < 0 ∧
+      P.δ * (curM D.toLS (R.seq k)).θ ^ P.sθ <
+        (-(D.toLS.model (R.seq k).x ρ)) ^ P.sφ * ρ ^ (1 - P.sφ) := by
+    have h1 : D.toLS.model (R.seq k).x ρ = ρ * s (R.seq k).x := hlin _ _
+    refine ⟨by rw [h1]; exact mul_neg_of_pos_of_neg hρpos hsx, ?_⟩
+    rw [h1, switch_rpow_linear hρpos hsx]
+    have hαρ : R.Δ k < ρ := by
+      rw [← hρr]
+      nlinarith [mul_pos hρpos (sub_pos.mpr hr1)]
+    have hpow : (0:ℝ) < (-(s (R.seq k).x)) ^ P.sφ :=
+      Real.rpow_pos_of_pos (by linarith) _
+    nlinarith [hswlin]
+  -- (39) cannot hold: Armijo at the rejected rung (Lemma 7's cap)
+  have hpredρ := hIL2 k ρ hχk hθε₁ hρpos hρ1
+  have harm' : (trialM D.toLS (R.seq k) ρ).φ ≤
+      (curM D.toLS (R.seq k)).φ + η * D.toLS.model (R.seq k).x ρ := by
+    rw [toLS_model]
+    have h7 := hIL7φ k ρ hρpos hρ1
+    have hCρ : ρ * Cφ ≤ (1 - η) * ε₂ := (le_div_iff₀ hCφ).mp hρη
+    have h8 : Cφ * ρ ^ 2 ≤ (1 - η) * (ε₂ * ρ) := by
+      nlinarith [mul_le_mul_of_nonneg_right hCρ hρpos.le]
+    have h9 : (1 - η) * (ε₂ * ρ) ≤ (1 - η) * D.pred (R.seq k).x ρ :=
+      mul_le_mul_of_nonneg_left hpredρ (show (0:ℝ) ≤ 1 - η by linarith)
+    linarith [h7]
+  exact hleast (j - 1) (by omega) (Or.inl ⟨hmem', hsw', harm'⟩)
+
+/-- **IF2-T3c (WB05 Lemma 8's conclusion): on an all-f tail the criticality oracle has the
+FULL limit** `lim χ = 0` — which is why IF-2 has no SQ-1-T4 liminf analogue to state. Direct
+from IF2-T3 at each level ε through WB05 Lemma 2's per-ε certificate package. -/
+theorem wb_fTail_crit_tendsto
+    (P : FilterParams) (D : CritData X) {η : ℝ} (hη0 : 0 < η) (hη1 : η < 1)
+    (R : CriticalityRun (P.strategy P.openRegion) η D)
+    (h0 : FilterInit P D.toLS (R.seq 0))
+    {L : ℝ} (hL1 : ∀ k, L ≤ (curM D.toLS (R.seq k)).φ)
+    {M : ℝ} (hM : 0 < M) {s : X → ℝ} (hlin : D.toLS.Linear s)
+    (hslope : ∀ k, |s (R.seq k).x| ≤ M)
+    (hL4 : ∀ k, (curM D.toLS (R.seq k)).θ = 0 →
+      ∀ α, 0 < α → α ≤ 1 → D.toLS.model (R.seq k).x α < 0)
+    {K : ℕ} (hf : ∀ k, K ≤ k → R.kind k = .fStep)
+    (hIL2 : ∀ ε, 0 < ε → ∃ ε₁ ε₂, 0 < ε₁ ∧ 0 < ε₂ ∧
+      ∀ k α, ε ≤ D.crit (R.seq k).x → (curM D.toLS (R.seq k)).θ ≤ ε₁ →
+        0 < α → α ≤ 1 → ε₂ * α ≤ D.pred (R.seq k).x α)
+    {Cθ Cφ : ℝ} (hCθ : 0 < Cθ) (hCφ : 0 < Cφ)
+    (hIL7θ : ∀ k α, 0 < α → α ≤ 1 →
+      (trialM D.toLS (R.seq k) α).θ ≤ (1 - α) * (curM D.toLS (R.seq k)).θ + Cθ * α ^ 2)
+    (hIL7φ : ∀ k α, 0 < α → α ≤ 1 →
+      (trialM D.toLS (R.seq k) α).φ ≤
+        (curM D.toLS (R.seq k)).φ - D.pred (R.seq k).x α + Cφ * α ^ 2)
+    {r : ℝ} (hr0 : 0 < r) (hr1 : r < 1)
+    (hIL6 : ∀ k, ∃ j, R.Δ k = r ^ j ∧
+      ∀ i < j, ¬ Acceptable (P.strategy P.openRegion) η D.toLS (R.seq k) (r ^ i)) :
+    Tendsto R.critSeq atTop (𝓝 0) := by
+  rw [Metric.tendsto_atTop]
+  intro ε hε
+  by_contra hcon
+  push Not at hcon
+  have hfreq : ∃ᶠ k in Filter.atTop, ε ≤ D.crit (R.seq k).x := by
+    rw [Filter.frequently_atTop]
+    intro a
+    obtain ⟨k, hk, hd⟩ := hcon a
+    refine ⟨k, hk, ?_⟩
+    rw [Real.dist_eq, sub_zero,
+      abs_of_nonneg (show (0:ℝ) ≤ R.critSeq k from D.crit_nonneg _)] at hd
+    exact hd
+  obtain ⟨ε₁, ε₂, hε₁, hε₂, hIL2'⟩ := hIL2 ε hε
+  exact wb_fTail_false P D hη0 hη1 R h0 hL1 hM hlin hslope hL4 hf hε hε₁ hε₂ hIL2'
+    hCθ hCφ hIL7θ hIL7φ hr0 hr1 hIL6 hfreq
+
+set_option maxHeartbeats 1000000 in
+/-- **IF2-T10 (WB05 Lemma 10 at the oracle): at criticality the filter is eventually not
+augmented** — nonoptimal majors are eventually f-type. For large k (θ small, Lemma 10's
+(45)–(47) regime): an h-step's committed rung would need ¬(9), which under the certificate
+pins it at or below `μ'·θ^{s_θ}` — but the backtracking ladder cannot pass the acceptance
+window (IF2-T2 + IF2-T2b against IL6's least-rung clause); a restore would need every rung
+above `α_min` rejected (IL6R), yet (18)'s bound (`hαmin`) puts a window rung above `α_min`
+— same contradiction. At θ = 0 the certificate makes (9) hold outright and `r_coh` rules a
+restore out, as in WB05 Lemma 4. -/
+theorem wb_nonopt_eventually_fstep
+    (P : FilterParams) (D : CritData X) {η : ℝ} (hη0 : 0 < η) (hη1 : η < 1)
+    (R : CriticalityRun (P.strategy P.openRegion) η D)
+    (h0 : FilterInit P D.toLS (R.seq 0))
+    {L : ℝ} (hL1 : ∀ k, L ≤ (curM D.toLS (R.seq k)).φ)
+    {M : ℝ} (hM : 0 < M) {s : X → ℝ} (hlin : D.toLS.Linear s)
+    (hslope : ∀ k, |s (R.seq k).x| ≤ M)
+    {ε ε₁ ε₂ : ℝ} (hε : 0 < ε) (hε₁ : 0 < ε₁) (hε₂ : 0 < ε₂)
+    (hIL2 : ∀ k α, ε ≤ D.crit (R.seq k).x → (curM D.toLS (R.seq k)).θ ≤ ε₁ →
+      0 < α → α ≤ 1 → ε₂ * α ≤ D.pred (R.seq k).x α)
+    {Cθ Cφ : ℝ} (hCθ : 0 < Cθ) (hCφ : 0 < Cφ)
+    (hIL7θ : ∀ k α, 0 < α → α ≤ 1 →
+      (trialM D.toLS (R.seq k) α).θ ≤ (1 - α) * (curM D.toLS (R.seq k)).θ + Cθ * α ^ 2)
+    (hIL7φ : ∀ k α, 0 < α → α ≤ 1 →
+      (trialM D.toLS (R.seq k) α).φ ≤
+        (curM D.toLS (R.seq k)).φ - D.pred (R.seq k).x α + Cφ * α ^ 2)
+    {r : ℝ} (hr0 : 0 < r) (hr1 : r < 1)
+    (hIL6 : ∀ k, ∃ j, R.Δ k = r ^ j ∧
+      ∀ i < j, ¬ Acceptable (P.strategy P.openRegion) η D.toLS (R.seq k) (r ^ i))
+    {αmin : ℕ → ℝ}
+    (hIL6R : ∀ k, R.kind k = .restore → ∀ j : ℕ, αmin k ≤ r ^ j →
+      ¬ Acceptable (P.strategy P.openRegion) η D.toLS (R.seq k) (r ^ j))
+    (hαmin : ∀ k, ε ≤ D.crit (R.seq k).x → (curM D.toLS (R.seq k)).θ ≤ ε₁ →
+      αmin k ≤ P.δ * (curM D.toLS (R.seq k)).θ ^ P.sθ / ε₂ ^ P.sφ) :
+    ∀ᶠ k in Filter.atTop, ε ≤ D.crit (R.seq k).x → R.kind k = .fStep := by
+  classical
+  have hΔ1 : ∀ k, R.Δ k ≤ 1 := by
+    intro k
+    obtain ⟨j, heq, -⟩ := hIL6 k
+    rw [heq]
+    exact pow_le_one₀ hr0.le hr1.le
+  have hθ0 : Tendsto (hSeq D.toLS R.seq) atTop (𝓝 0) :=
+    wb_crit_run_theta_tendsto P D hη0 R h0 hM hlin ⟨L, hL1⟩ hslope
+  have hinv := fun k => T1_filter_invariant P η D.toLS R.isRun h0 k
+  obtain ⟨μw, αhi, c₆, hμw, hαhi, hc₆, hwin⟩ :=
+    wb_accept_window P D hη0 hη1 R hε hε₁ hε₂ hIL2 hCθ hCφ hIL7θ hIL7φ
+      (fun k => (hinv k).1) (fun k => (hinv k).2.2.1)
+  set μ' := max μw (P.δ / ε₂ ^ P.sφ) with hμ'def
+  have hμ'0 : 0 < μ' := lt_of_lt_of_le hμw (le_max_left _ _)
+  have hsθ1 : 0 < P.sθ - 1 := by linarith [P.hsθ]
+  set tθ := min ε₁ (min ((min αhi 1) / c₆)
+    ((r * c₆ / μ') ^ ((1:ℝ) / (P.sθ - 1)))) with htθdef
+  have htθ : 0 < tθ :=
+    lt_min hε₁ (lt_min (by positivity) (Real.rpow_pos_of_pos (by positivity) _))
+  have hev : ∀ᶠ k in Filter.atTop, (curM D.toLS (R.seq k)).θ < tθ := by
+    obtain ⟨N, hN⟩ := Metric.tendsto_atTop.mp hθ0 tθ htθ
+    refine Filter.eventually_atTop.mpr ⟨N, fun k hk => ?_⟩
+    have hd := hN k hk
+    rw [Real.dist_eq, sub_zero] at hd
+    calc (curM D.toLS (R.seq k)).θ ≤ |hSeq D.toLS R.seq k| := le_abs_self _
+      _ < _ := hd
+  refine hev.mono fun k hθsm => ?_
+  intro hχ
+  have hθnn := (curM D.toLS (R.seq k)).θ_nonneg
+  have hθε₁ : (curM D.toLS (R.seq k)).θ ≤ ε₁ :=
+    le_of_lt (lt_of_lt_of_le hθsm (min_le_left _ _))
+  have hc₆θ : c₆ * (curM D.toLS (R.seq k)).θ ≤ min αhi 1 := by
+    have h1 : (curM D.toLS (R.seq k)).θ < (min αhi 1) / c₆ :=
+      lt_of_lt_of_le hθsm (le_trans (min_le_right _ _) (min_le_left _ _))
+    rw [lt_div_iff₀ hc₆] at h1
+    linarith
+  -- the (46) regime: μ'·θ^{s_θ} < r·c₆·θ whenever θ > 0
+  have hregime : 0 < (curM D.toLS (R.seq k)).θ →
+      μ' * (curM D.toLS (R.seq k)).θ ^ P.sθ < r * c₆ * (curM D.toLS (R.seq k)).θ := by
+    intro hpos
+    have h1 : (curM D.toLS (R.seq k)).θ < (r * c₆ / μ') ^ ((1:ℝ) / (P.sθ - 1)) :=
+      lt_of_lt_of_le hθsm (le_trans (min_le_right _ _) (min_le_right _ _))
+    have h2 : (curM D.toLS (R.seq k)).θ ^ (P.sθ - 1) <
+        ((r * c₆ / μ') ^ ((1:ℝ) / (P.sθ - 1))) ^ (P.sθ - 1) :=
+      Real.rpow_lt_rpow hθnn h1 hsθ1
+    have h3 : ((r * c₆ / μ') ^ ((1:ℝ) / (P.sθ - 1))) ^ (P.sθ - 1) = r * c₆ / μ' := by
+      rw [← Real.rpow_mul (by positivity), one_div,
+        inv_mul_cancel₀ (ne_of_gt hsθ1), Real.rpow_one]
+    rw [h3] at h2
+    have hθsθ : (curM D.toLS (R.seq k)).θ ^ P.sθ =
+        (curM D.toLS (R.seq k)).θ ^ (P.sθ - 1) * (curM D.toLS (R.seq k)).θ := by
+      have h4 := Real.rpow_add hpos (P.sθ - 1) 1
+      rw [Real.rpow_one] at h4
+      rw [show P.sθ - 1 + 1 = P.sθ by ring] at h4
+      exact h4
+    rw [hθsθ]
+    have h6 : μ' * (curM D.toLS (R.seq k)).θ ^ (P.sθ - 1) < r * c₆ := by
+      have h5 := (lt_div_iff₀ hμ'0).mp h2
+      linarith [h5]
+    calc μ' * ((curM D.toLS (R.seq k)).θ ^ (P.sθ - 1) * (curM D.toLS (R.seq k)).θ)
+        = μ' * (curM D.toLS (R.seq k)).θ ^ (P.sθ - 1) * (curM D.toLS (R.seq k)).θ := by ring
+      _ < r * c₆ * (curM D.toLS (R.seq k)).θ := mul_lt_mul_of_pos_right h6 hpos
+  cases hkind : R.kind k with
+  | fStep => rfl
+  | hStep =>
+    exfalso
+    obtain ⟨hHk, -⟩ := R.h_coh k hkind
+    have hnsw := hHk.2.1
+    have hpredk := hIL2 k (R.Δ k) hχ hθε₁ (R.Δ_pos k) (hΔ1 k)
+    have hpredpos : 0 < D.pred (R.seq k).x (R.Δ k) :=
+      lt_of_lt_of_le (mul_pos hε₂ (R.Δ_pos k)) hpredk
+    rcases hθnn.lt_or_eq with hpos | hzero
+    · -- ¬(9) at the committed rung pins it at or below the switching threshold
+      have hswB : ε₂ ^ P.sφ * R.Δ k ≤ P.δ * (curM D.toLS (R.seq k)).θ ^ P.sθ := by
+        by_contra hcon
+        push Not at hcon
+        apply hnsw
+        refine ⟨by rw [toLS_model]; linarith, ?_⟩
+        rw [toLS_model, neg_neg]
+        exact lt_of_lt_of_le hcon
+          (cert_rpow_bound hε₂ (R.Δ_pos k) (by linarith [P.hsφ]) hpredk)
+      have hE : (0:ℝ) < ε₂ ^ P.sφ := Real.rpow_pos_of_pos hε₂ _
+      have hΔsmall : R.Δ k ≤ μ' * (curM D.toLS (R.seq k)).θ ^ P.sθ := by
+        have h1 : R.Δ k ≤ P.δ / ε₂ ^ P.sφ * (curM D.toLS (R.seq k)).θ ^ P.sθ := by
+          rw [div_mul_eq_mul_div, le_div_iff₀ hE]
+          linarith [hswB]
+        exact le_trans h1
+          (mul_le_mul_of_nonneg_right (le_max_right _ _) (Real.rpow_nonneg hθnn _))
+      have hreg := hregime hpos
+      have hgap' : μw * (curM D.toLS (R.seq k)).θ ^ P.sθ <
+          r * (c₆ * (curM D.toLS (R.seq k)).θ) := by
+        have h1 : μw * (curM D.toLS (R.seq k)).θ ^ P.sθ ≤
+            μ' * (curM D.toLS (R.seq k)).θ ^ P.sθ :=
+          mul_le_mul_of_nonneg_right (le_max_left _ _) (Real.rpow_nonneg hθnn _)
+        nlinarith [hreg]
+      obtain ⟨j, hΔeq, hleast⟩ := hIL6 k
+      have hfloor := wb_ladder_floor hr0 hr1 (mul_pos hc₆ hpos)
+        (le_trans hc₆θ (min_le_right _ _)) hgap'
+        (Acceptable (P.strategy P.openRegion) η D.toLS (R.seq k))
+        (fun α hα0 hlo hhi => Or.inl (hwin k hχ hθε₁ α hα0 hlo
+          (le_min (le_trans hhi (le_trans hc₆θ (min_le_left _ _))) hhi))) hleast
+      rw [← hΔeq] at hfloor
+      nlinarith [hfloor, hΔsmall, hreg]
+    · -- θ = 0: (9) holds at the committed rung — WB05 Lemma 4's case
+      apply hnsw
+      refine ⟨by rw [toLS_model]; linarith, ?_⟩
+      rw [toLS_model, neg_neg, ← hzero, Real.zero_rpow (by linarith [P.hsθ]), mul_zero]
+      exact mul_pos (Real.rpow_pos_of_pos hpredpos _)
+        (Real.rpow_pos_of_pos (R.Δ_pos k) _)
+  | restore =>
+    exfalso
+    obtain ⟨y, hpos, -, -, -⟩ := R.r_coh k hkind
+    have hc₆θpos : 0 < c₆ * (curM D.toLS (R.seq k)).θ := mul_pos hc₆ hpos
+    have hex : ∃ n : ℕ, r ^ n < c₆ * (curM D.toLS (R.seq k)).θ :=
+      exists_pow_lt_of_lt_one hc₆θpos hr1
+    obtain ⟨i, hi, hmin⟩ : ∃ i : ℕ, r ^ i < c₆ * (curM D.toLS (R.seq k)).θ ∧
+        ∀ m < i, ¬ (r ^ m < c₆ * (curM D.toLS (R.seq k)).θ) :=
+      ⟨Nat.find hex, Nat.find_spec hex, fun m hm => Nat.find_min hex hm⟩
+    have hc₆θ1 : c₆ * (curM D.toLS (R.seq k)).θ ≤ 1 :=
+      le_trans hc₆θ (min_le_right _ _)
+    have hi1 : i ≠ 0 := by
+      intro h0i
+      rw [h0i, pow_zero] at hi
+      linarith
+    have hprev : c₆ * (curM D.toLS (R.seq k)).θ ≤ r ^ (i - 1) := by
+      have := hmin (i - 1) (Nat.sub_lt (Nat.pos_of_ne_zero hi1) one_pos)
+      linarith [not_lt.mp this]
+    have hri : r * (c₆ * (curM D.toLS (R.seq k)).θ) ≤ r ^ i := by
+      have h2 : r ^ i = r ^ (i - 1) * r := by
+        rw [← pow_succ]
+        congr 1
+        omega
+      rw [h2]
+      nlinarith [hprev, hr0]
+    have hreg := hregime hpos
+    have hloi : μw * (curM D.toLS (R.seq k)).θ ^ P.sθ < r ^ i := by
+      have h1 : μw * (curM D.toLS (R.seq k)).θ ^ P.sθ ≤
+          μ' * (curM D.toLS (R.seq k)).θ ^ P.sθ :=
+        mul_le_mul_of_nonneg_right (le_max_left _ _) (Real.rpow_nonneg hθnn _)
+      nlinarith [hreg, hri]
+    have hhii : r ^ i ≤ min αhi (c₆ * (curM D.toLS (R.seq k)).θ) :=
+      le_min (le_trans hi.le (le_trans hc₆θ (min_le_left _ _))) hi.le
+    have hFi := hwin k hχ hθε₁ (r ^ i) (pow_pos hr0 i) hloi hhii
+    have hαmini : αmin k ≤ r ^ i := by
+      have h1 := hαmin k hχ hθε₁
+      have hE : (0:ℝ) < ε₂ ^ P.sφ := Real.rpow_pos_of_pos hε₂ _
+      have h2 : P.δ * (curM D.toLS (R.seq k)).θ ^ P.sθ / ε₂ ^ P.sφ ≤
+          μ' * (curM D.toLS (R.seq k)).θ ^ P.sθ := by
+        rw [div_le_iff₀ hE]
+        have h3 : P.δ / ε₂ ^ P.sφ ≤ μ' := le_max_right _ _
+        rw [div_le_iff₀ hE] at h3
+        nlinarith [Real.rpow_nonneg hθnn P.sθ]
+      nlinarith [h1, h2, hreg, hri]
+    exact hIL6R k hkind i hαmini (Or.inl hFi)
+
+set_option maxHeartbeats 1000000 in
+/-- **IF2-T5 (WB05 Theorem 2): the headline** — (51a) `θ → 0` and (51b)
+`liminf χ = 0` over ALL majors, unconditionally from the IL rows: no labelled h-branch
+hypothesis and no restore-free-tail cap appear (Lemma 10 closes both at criticality). The
+liminf's well-definedness bookkeeping is carried explicitly (the S3 discipline).
+**Scope (finding F9)**: the oracle run is ONE barrier subproblem — `φ` is φ_μ at FIXED μ
+(hven clears the filter and re-arms its θ-bounds at every μ-event,
+`src/ipm/ipm_solver.cpp:4455`, `:7004`); this theorem claims NOTHING across μ updates — it
+binds the final/frozen-μ phase or a rule-level fixed-μ run. -/
+theorem wb_theorem2
+    (P : FilterParams) (D : CritData X) {η : ℝ} (hη0 : 0 < η) (hη1 : η < 1)
+    (R : CriticalityRun (P.strategy P.openRegion) η D)
+    (h0 : FilterInit P D.toLS (R.seq 0))
+    {L : ℝ} (hL1 : ∀ k, L ≤ (curM D.toLS (R.seq k)).φ)
+    {M : ℝ} (hM : 0 < M) {s : X → ℝ} (hlin : D.toLS.Linear s)
+    (hslope : ∀ k, |s (R.seq k).x| ≤ M)
+    (hL4 : ∀ k, (curM D.toLS (R.seq k)).θ = 0 →
+      ∀ α, 0 < α → α ≤ 1 → D.toLS.model (R.seq k).x α < 0)
+    {αmin : ℕ → ℝ}
+    (hIL2 : ∀ ε, 0 < ε → ∃ ε₁ ε₂, 0 < ε₁ ∧ 0 < ε₂ ∧
+      (∀ k α, ε ≤ D.crit (R.seq k).x → (curM D.toLS (R.seq k)).θ ≤ ε₁ →
+        0 < α → α ≤ 1 → ε₂ * α ≤ D.pred (R.seq k).x α) ∧
+      (∀ k, ε ≤ D.crit (R.seq k).x → (curM D.toLS (R.seq k)).θ ≤ ε₁ →
+        αmin k ≤ P.δ * (curM D.toLS (R.seq k)).θ ^ P.sθ / ε₂ ^ P.sφ))
+    {Cθ Cφ : ℝ} (hCθ : 0 < Cθ) (hCφ : 0 < Cφ)
+    (hIL7θ : ∀ k α, 0 < α → α ≤ 1 →
+      (trialM D.toLS (R.seq k) α).θ ≤ (1 - α) * (curM D.toLS (R.seq k)).θ + Cθ * α ^ 2)
+    (hIL7φ : ∀ k α, 0 < α → α ≤ 1 →
+      (trialM D.toLS (R.seq k) α).φ ≤
+        (curM D.toLS (R.seq k)).φ - D.pred (R.seq k).x α + Cφ * α ^ 2)
+    {r : ℝ} (hr0 : 0 < r) (hr1 : r < 1)
+    (hIL6 : ∀ k, ∃ j, R.Δ k = r ^ j ∧
+      ∀ i < j, ¬ Acceptable (P.strategy P.openRegion) η D.toLS (R.seq k) (r ^ i))
+    (hIL6R : ∀ k, R.kind k = .restore → ∀ j : ℕ, αmin k ≤ r ^ j →
+      ¬ Acceptable (P.strategy P.openRegion) η D.toLS (R.seq k) (r ^ j)) :
+    Tendsto (hSeq D.toLS R.seq) atTop (𝓝 0) ∧
+      Filter.liminf R.critSeq Filter.atTop = 0 := by
+  refine ⟨wb_crit_run_theta_tendsto P D hη0 R h0 hM hlin ⟨L, hL1⟩ hslope, ?_⟩
+  -- frequent smallness at every level: Lemma 8 on an all-f tail, Lemma 10 otherwise
+  have hsmall : ∀ ε, 0 < ε → ∃ᶠ k in Filter.atTop, R.critSeq k < ε := by
+    intro ε hε
+    by_cases hM8 : ∀ᶠ k in Filter.atTop, R.kind k = StepKind.fStep
+    · obtain ⟨K, hf⟩ := Filter.eventually_atTop.mp hM8
+      have hIL2' : ∀ ε', 0 < ε' → ∃ ε₁ ε₂, 0 < ε₁ ∧ 0 < ε₂ ∧
+          ∀ k α, ε' ≤ D.crit (R.seq k).x → (curM D.toLS (R.seq k)).θ ≤ ε₁ →
+            0 < α → α ≤ 1 → ε₂ * α ≤ D.pred (R.seq k).x α := by
+        intro ε' hε'
+        obtain ⟨ε₁, ε₂, h1, h2, h3, -⟩ := hIL2 ε' hε'
+        exact ⟨ε₁, ε₂, h1, h2, h3⟩
+      have ht := wb_fTail_crit_tendsto P D hη0 hη1 R h0 hL1 hM hlin hslope hL4 hf
+        hIL2' hCθ hCφ hIL7θ hIL7φ hr0 hr1 hIL6
+      have hev : ∀ᶠ k in Filter.atTop, R.critSeq k < ε := by
+        obtain ⟨N, hN⟩ := Metric.tendsto_atTop.mp ht ε hε
+        refine Filter.eventually_atTop.mpr ⟨N, fun k hk => ?_⟩
+        have hd := hN k hk
+        rw [Real.dist_eq, sub_zero,
+          abs_of_nonneg (show (0:ℝ) ≤ R.critSeq k from D.crit_nonneg _)] at hd
+        exact hd
+      exact hev.frequently
+    · have hfreq : ∃ᶠ k in Filter.atTop, ¬ R.kind k = StepKind.fStep :=
+        Filter.not_eventually.mp hM8
+      obtain ⟨ε₁, ε₂, hε₁, hε₂, hcert, hbnd⟩ := hIL2 ε hε
+      have hT10 := wb_nonopt_eventually_fstep P D hη0 hη1 R h0 hL1 hM hlin hslope
+        hε hε₁ hε₂ hcert hCθ hCφ hIL7θ hIL7φ hr0 hr1 hIL6 hIL6R hbnd
+      refine (hfreq.and_eventually hT10).mono fun k hk => ?_
+      by_contra hcon
+      push Not at hcon
+      exact hk.1 (hk.2 hcon)
+  -- liminf bookkeeping (S3)
+  have hbdd : Filter.IsBoundedUnder (· ≥ ·) Filter.atTop R.critSeq :=
+    Filter.isBoundedUnder_of ⟨0, fun k => D.crit_nonneg _⟩
+  have hcob : Filter.IsCoboundedUnder (· ≥ ·) Filter.atTop R.critSeq := by
+    refine ⟨1, fun a ha => ?_⟩
+    rw [Filter.eventually_map] at ha
+    obtain ⟨k, hk1, hk2⟩ := ((hsmall 1 one_pos).and_eventually ha).exists
+    exact le_trans hk2 hk1.le
+  have hub : ∀ ε, 0 < ε → Filter.liminf R.critSeq Filter.atTop ≤ ε := fun ε hε =>
+    Filter.liminf_le_of_frequently_le ((hsmall ε hε).mono fun k hk => hk.le) hbdd
+  have hlb : (0:ℝ) ≤ Filter.liminf R.critSeq Filter.atTop :=
+    Filter.le_liminf_of_le hcob (Filter.Eventually.of_forall fun k => D.crit_nonneg _)
+  refine le_antisymm ?_ hlb
+  by_contra hgt
+  push Not at hgt
+  have h2 := hub (Filter.liminf R.critSeq Filter.atTop / 2) (by linarith)
+  linarith
+
 end FilterCriticality
 
 end GlobalizationProofs

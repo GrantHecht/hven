@@ -464,3 +464,52 @@ bind the final/frozen-μ phase or rule-level fixed-μ runs. Cross-μ composition
   Δ°-floor findings.
 - After approval, the expected proof order is PM → T2b → T2 → T3 → T3c → T10 → T5, with the
   same per-commit green/audit discipline as SQ-1's proof push.
+
+---
+
+## 8. Proof push — 2026-12-14 (lead's statement review @ 9c7dd8293: APPROVED TO PROVE)
+
+All seven are PROVED GREEN in `GlobalizationProofs/FilterCriticality.lean`, in the ruled
+order PM → T2b → T2 → T3 → T3c → T10 → T5, plus three helpers (`toLS_model`,
+`cert_rpow_bound`, `switch_rpow_linear`). Audit: every one lists exactly
+`[propext, Classical.choice, Quot.sound]` (or a subset), zero `sorryAx`.
+
+### N1 verdict (T3's switching at the last rejected rung)
+
+The lead's hlin route SUFFICED, exactly as ruled. Under `hlin`, (9)'s right side at a
+linear model is `(-(α·s))^{s_φ}·α^{1−s_φ} = (−s)^{s_φ}·α` (`switch_rpow_linear`, proved via
+`Real.mul_rpow` + `Real.rpow_add`), i.e. strictly increasing linear in α. The committed
+rung is an accepted f-step, so (9) holds there; `ρ = α_k/r > α_k` then inherits it by
+`mul_lt_mul` on the positive coefficient. No STOP condition arose: (9) IS monotone in α
+under hlin. T3's docstring states the route.
+
+### N2 (hL4 gating) — one consequential signature delta
+
+`hL4` is now gated `∀ α, 0 < α → α ≤ 1 → model < 0` in PM, T3, T3c, T5 (T10 never had an
+hL4 row). CONSEQUENTIAL DELTA vs the §2 signatures: IF2-PM gained the binder
+`hΔ1 : ∀ k, R.Δ k ≤ 1` — the gate must be fed at the committed rung, and PM (unlike
+T3/T3c/T5) carries no IL6 ladder row to derive it from. Every consumer derives `hΔ1` from
+IL6 (`pow_le_one₀`), so the delta is PM-local and cost-free at the use sites. No other
+signature moved.
+
+### N3 — FilterParams fields consumed (direct uses, file line anchors)
+
+| Theorem | Fields consumed directly |
+|---|---|
+| IF2-PM  | `P.θmax` (:119, base margin via `FilterInit`), `P.hγθ1` (:133, margin positivity), `P.hsθ` (:152, `zero_rpow` at θ=0) |
+| IF2-T2b | none (pure ladder arithmetic) |
+| IF2-T2  | `P.hδ` (:227, `μw = δ/ε₂^{s_φ} > 0`), `P.hsφ` (:260, `cert_rpow_bound` needs `s_φ ≥ 0`) |
+| IF2-T3  | none directly — inherits PM's set; the N1 switching route (`switch_rpow_linear`) constrains `s_φ` not at all |
+| IF2-T3c | none directly (calls T3) |
+| IF2-T10 | `P.hsθ` (:565, `s_θ − 1 > 0` for the (46)-regime threshold exponent; :657, `zero_rpow` at θ=0), `P.hsφ` (:631, `cert_rpow_bound`) |
+| IF2-T5  | none directly (calls T1/T3c/T10) |
+
+Upstream, `wb_crit_run_theta_tendsto` = `WB_theorem1` consumes the γ-margins
+(`hγθ0/hγθ1/hγφ0/hγφ1`) and `hsθ` through `Filter.lean`/`FilterFeasibility.lean`; the
+table above is this file's own surface.
+
+### F9 disposition
+
+Folded into T5's docstring verbatim scope note: the result is per barrier subproblem
+(fixed μ; hven clears the filter at every μ-event, `ipm_solver.cpp:4455`, `:7004`) and
+claims nothing across μ updates.

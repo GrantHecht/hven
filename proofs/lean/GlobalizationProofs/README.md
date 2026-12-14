@@ -1040,3 +1040,17 @@ faithful restoration entry/exit transcription (F6, positive), eval-error rejecti
 SOC/watchdog exclusions (F8), and per-μ-phase scoping (F9). Audit: 282 declarations, three
 standard axioms, zero sorry. Kind: (A) for the two green theorems over the classified run
 model; the statements are unproved signatures and carry no kind yet.
+
+---
+
+**2026-12-14 (UNREVIEWED append — IF-2 proof push):** the seven approved IF-2 statements in
+`FilterCriticality.lean` are now PROVED: `wb_crit_run_pos_margin` (PM, WB05 Lemma 4 (29)),
+`wb_ladder_floor` (T2b), `wb_accept_window` (T2, Lemmas 7+9 with Lemma 10's (46)/(47)),
+`wb_fTail_false` (T3, Lemma 8's last-rejected-rung contradiction — switching at the
+rejected rung via the LINEAR model, `switch_rpow_linear`), `wb_fTail_crit_tendsto` (T3c,
+full limit on an all-f tail), `wb_nonopt_eventually_fstep` (T10, Lemma 10), and
+`wb_theorem2` (T5, Theorem 2: θ → 0 ∧ liminf χ = 0, per barrier subproblem — see its
+docstring's F9 scope note). Helpers: `toLS_model`, `cert_rpow_bound`,
+`switch_rpow_linear`. Signature delta vs the reviewed statements doc: PM gained
+`hΔ1 : ∀ k, R.Δ k ≤ 1` (N2's gated hL4 needs it; consumers derive it from IL6). Status and
+the N3 field-consumption table: `notes/filter-criticality-statements.md` §8.

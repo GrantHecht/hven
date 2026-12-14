@@ -366,3 +366,17 @@
  Classical.choice,
  Quot.sound]
 'GlobalizationProofs.FilterCriticality.mem_of_pair_le' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.FilterCriticality.toLS_model' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.FilterCriticality.cert_rpow_bound' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.FilterCriticality.switch_rpow_linear' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.FilterCriticality.wb_crit_run_pos_margin' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.FilterCriticality.wb_ladder_floor' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.FilterCriticality.wb_accept_window' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.FilterCriticality.wb_fTail_false' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.FilterCriticality.wb_fTail_crit_tendsto' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.FilterCriticality.wb_nonopt_eventually_fstep' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.FilterCriticality.wb_theorem2' depends on axioms: [propext, Classical.choice, Quot.sound]
