@@ -19,3 +19,4 @@ import GlobalizationProofs.SqpResumeClamped
 import GlobalizationProofs.IpmSlackReset
 import GlobalizationProofs.IpmWipe
 import GlobalizationProofs.IpmClassicMerit
+import GlobalizationProofs.SqpSignature

@@ -791,5 +791,17 @@ rationale. `secondary_not_cyclic`: the secondary arm alone is antisymmetric in `
 2-cycle mixes the arms — the defect is the disjunction, not either test. Instance slice: two
 equality rows, no slacks, `λ = 0` (code hypotheses M1–M3 in the module docstring).
 
+**2026-12-14 — SF-2 (`SqpSignature`), menu entry SF-2 / sqp-rep F4: the restoration
+signature.** Status: proved (statement under review). The judge's rejection branch
+(`funnel.cpp:63-77`) transcribed as a verdict function (positive-condition form of the (8)
+test); `judge_eq_restore_iff` characterizes `kRestore` as (8)-failure plus the full signature.
+F4(a) `no_restore_without_rejections` (no request below the count gate); F4(b)
+`restore_only_outside_funnel` (a request only from a trial that failed (8) — no accepted step is
+converted) and `restore_needs_signature`; F4(c) `restore_monotone_in_rejections` +
+`verdict_count_independent` (the gate only delays requests; the count is read nowhere else);
+F4(d) `shrink_four_iff` (`(1/2)^r ≤ 1/10 ⟺ r ≥ 4`, the `kRestoreMinRejections = 4` /
+`kTrShrinkFactor = 0.5` coupling, `funnel.h:152`, `trust_region.h:28`). Fail-safety only: the
+lever's value stays with the register. Code hypotheses S1–S4 in the module docstring.
+
 Build time (informational): a clean build of the seventeen `GlobalizationProofs` modules took 41 s
 wall time (mathlib from the cache, `nice -n 19`, 3 threads).

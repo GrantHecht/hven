@@ -198,3 +198,16 @@
 'GlobalizationProofs.IpmClassicMerit.instance_values' depends on axioms: [propext, Classical.choice, Quot.sound]
 'GlobalizationProofs.IpmClassicMerit.classic_merit_two_cycle' depends on axioms: [propext, Classical.choice, Quot.sound]
 'GlobalizationProofs.IpmClassicMerit.secondary_not_cyclic' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpSignature.judge_eq_restore_iff' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpSignature.no_restore_without_rejections' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.SqpSignature.restore_only_outside_funnel' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.SqpSignature.restore_needs_signature' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpSignature.restore_monotone_in_rejections' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.SqpSignature.verdict_count_independent' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpSignature.shrink_four_iff' depends on axioms: [propext, Classical.choice, Quot.sound]

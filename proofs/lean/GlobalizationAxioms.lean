@@ -165,3 +165,10 @@ import GlobalizationProofs
 #print axioms GlobalizationProofs.IpmClassicMerit.instance_values
 #print axioms GlobalizationProofs.IpmClassicMerit.classic_merit_two_cycle
 #print axioms GlobalizationProofs.IpmClassicMerit.secondary_not_cyclic
+#print axioms GlobalizationProofs.SqpSignature.judge_eq_restore_iff
+#print axioms GlobalizationProofs.SqpSignature.no_restore_without_rejections
+#print axioms GlobalizationProofs.SqpSignature.restore_only_outside_funnel
+#print axioms GlobalizationProofs.SqpSignature.restore_needs_signature
+#print axioms GlobalizationProofs.SqpSignature.restore_monotone_in_rejections
+#print axioms GlobalizationProofs.SqpSignature.verdict_count_independent
+#print axioms GlobalizationProofs.SqpSignature.shrink_four_iff
