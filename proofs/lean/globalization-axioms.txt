@@ -181,3 +181,12 @@
 'GlobalizationProofs.SqpResume.clamped_run_width_mono' depends on axioms: [propext, Classical.choice, Quot.sound]
 'GlobalizationProofs.SqpResume.clamped_capped_theorem1' depends on axioms: [propext, Classical.choice, Quot.sound]
 'GlobalizationProofs.SqpResume.reduction_run_never_widens' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmSlackReset.reset_exact_normal' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmSlackReset.reset_exact_zero' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmSlackReset.reset_zero_misreport' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmSlackReset.reset_clamp_misreport' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmSlackReset.reset_measured_le' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmSlackReset.reset_raises_barrier' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmSlackReset.upward_reset_barrier_monotone' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]

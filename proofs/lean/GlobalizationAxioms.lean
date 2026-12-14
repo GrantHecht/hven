@@ -152,3 +152,10 @@ import GlobalizationProofs
 #print axioms GlobalizationProofs.SqpResume.clamped_run_width_mono
 #print axioms GlobalizationProofs.SqpResume.clamped_capped_theorem1
 #print axioms GlobalizationProofs.SqpResume.reduction_run_never_widens
+#print axioms GlobalizationProofs.IpmSlackReset.reset_exact_normal
+#print axioms GlobalizationProofs.IpmSlackReset.reset_exact_zero
+#print axioms GlobalizationProofs.IpmSlackReset.reset_zero_misreport
+#print axioms GlobalizationProofs.IpmSlackReset.reset_clamp_misreport
+#print axioms GlobalizationProofs.IpmSlackReset.reset_measured_le
+#print axioms GlobalizationProofs.IpmSlackReset.reset_raises_barrier
+#print axioms GlobalizationProofs.IpmSlackReset.upward_reset_barrier_monotone

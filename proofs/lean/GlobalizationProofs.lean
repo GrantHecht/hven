@@ -16,3 +16,4 @@ import GlobalizationProofs.SqpResume
 import GlobalizationProofs.SqpQuadratic
 import GlobalizationProofs.SqpCauchy
 import GlobalizationProofs.SqpResumeClamped
+import GlobalizationProofs.IpmSlackReset

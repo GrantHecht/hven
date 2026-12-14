@@ -743,5 +743,22 @@ enumeration, a code fact). Code hypotheses K1–K3 in the module docstring. SR-2
 run-level composition folds in: `clamped_capped_theorem1` and the existing capped theorems
 cover both arms.
 
+**2026-12-14 — IC-3 (`IpmSlackReset`), menu entry IC-3 / ipm C.4: the two-sided slack reset,
+prove-or-refute.** Status: proved (statement under review). Against the shipped
+`apply_reset_slacks` (`barrier_math.h:35-55`, transcribed per component as `resetSlack`).
+**(ii) REFUTED, as the menu expected**: `reset_raises_barrier` — a downward reset (`g < 0`,
+`r ≤ −g < s`) strictly raises `φ_μ` by exactly `μ·ln(s/(−g)) > 0` while zeroing the same
+component's measured residual (merit up, infeasibility down, one trial — the cross-contamination
+WMNO06's upward-only rule avoids); `upward_reset_barrier_monotone` proves WMNO's justification
+(the CONFORM candidate's guard: an upward-only reset never raises the barrier term).
+**(i) SPLIT with the boundary exact**: above the floor the reset is measure-exact and
+non-increasing (`reset_exact_normal`, `reset_exact_zero` — the zeroing branch lands ON the
+slacked manifold, `g + s' = 0` — and `reset_measured_le`: θ_R ≤ θ componentwise, so a
+(27a)-type bound transfers); AT the floor the measured θ_R is the violation of NO stored state
+(`reset_zero_misreport`: measured 0, true `g + r > 0`, for `−r < g < 0`;
+`reset_clamp_misreport`: measured `g + r`, true `g + s < g + r`, for `s < r`), so (27a) — a
+statement relating states — cannot transfer there. Code hypotheses J1–J4 in the module
+docstring.
+
 Build time (informational): a clean build of the seventeen `GlobalizationProofs` modules took 41 s
 wall time (mathlib from the cache, `nice -n 19`, 3 threads).
