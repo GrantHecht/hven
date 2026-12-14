@@ -123,3 +123,12 @@ import GlobalizationProofs
 #print axioms GlobalizationProofs.SqpResume.eventually_of_count_le
 #print axioms GlobalizationProofs.SqpResume.sqp_capped_resume_outcome_of_reference_steps
 #print axioms GlobalizationProofs.SqpResume.sqp_capped_resume_outcome_of_eventual_reference_steps
+#print axioms GlobalizationProofs.SqpQuadratic.toLS_quadratic
+#print axioms GlobalizationProofs.SqpQuadratic.fStep_iff_code
+#print axioms GlobalizationProofs.SqpQuadratic.hStep_iff_code
+#print axioms GlobalizationProofs.SqpQuadratic.klv_cert_needs_shared_model
+#print axioms GlobalizationProofs.SqpQuadratic.sqp_funnel_invariant
+#print axioms GlobalizationProofs.SqpQuadratic.sqp_width_monotone
+#print axioms GlobalizationProofs.SqpQuadratic.sqp_KLV_theorem1
+#print axioms GlobalizationProofs.SqpQuadratic.sqp_KLV_theorem1_quadratic
+#print axioms GlobalizationProofs.SqpQuadratic.sqp_klv_cert

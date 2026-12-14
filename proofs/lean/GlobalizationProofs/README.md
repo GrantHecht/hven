@@ -675,5 +675,28 @@ scalar and its Theorem 2 argument is a radius interval. A sensible next target i
 and 5 plus Theorem 2 on a concrete ℝⁿ layer, with the QP step treated as an oracle with the
 postconditions of Lemma 4.
 
+## Additions after the 2026-12-12 faithfulness review (UNREVIEWED)
+
+Nothing above this section is modified by the entries below; every wording covered by the
+2026-12-12 review and the scoped re-review stands as written. Each entry here is dated and
+UNREVIEWED: its status is "proved (statement under review)". Code citations in this section are
+pinned at `m8-api-round` @ f651ed1f8 (the v0.2.1 globalization-menu pin), not a1bcf9a30.
+
+**2026-12-14 — SF-1 (`SqpQuadratic`), menu entry SF-1: KLV Theorem 1 at hven SQP's quadratic
+`pred_df`.** Status: proved (statement under review). The module makes the SQP instantiation of
+the model-generalized convergence layer a named artifact: `PredData` is the predicted-reduction
+oracle (`ctx.pred_df` as `src/sqp/sqp_solver.cpp:11415-11416` computes it, quadratic form
+`predicted_decrease` `sqp_solver.cpp:1218-1226` = KLV24 (6b)); `toLS_quadratic` connects it to
+`LSData.Quadratic`; `fStep_iff_code` / `hStep_iff_code` show the model's acceptance tests are
+exactly the code's tests (`funnel.cpp:63`, `:86`, `:90`, `:98` at f651ed1f8), making the
+shared-model axiom definitional; `klv_cert_needs_shared_model` shows that axiom NECESSARY (with
+different model values in (10) and (11), the (17) certificate fails); `sqp_funnel_invariant`,
+`sqp_width_monotone`, `sqp_KLV_theorem1`, `sqp_KLV_theorem1_quadratic`, `sqp_klv_cert` are the
+membership invariant, width monotonicity and h → 0 at the oracle and at its quadratic instance
+(update (13), `funnel.cpp:109`). Code hypotheses H1–H7 are listed in the module docstring; the
+finiteness axiom is the non-finite guard `funnel.cpp:47-52`. Kind: (A) for the acceptance-core
+relation (judged commits + restoration oracle only; unjudged commits are SF-3/SF-6/SR-1's
+entries, covered conditionally in `SqpResume`).
+
 Build time (informational): a clean build of the seventeen `GlobalizationProofs` modules took 41 s
 wall time (mathlib from the cache, `nice -n 19`, 3 threads).

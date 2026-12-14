@@ -150,3 +150,14 @@
 'GlobalizationProofs.SqpResume.sqp_capped_resume_outcome_of_eventual_reference_steps' depends on axioms: [propext,
  Classical.choice,
  Quot.sound]
+'GlobalizationProofs.SqpQuadratic.toLS_quadratic' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpQuadratic.fStep_iff_code' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpQuadratic.hStep_iff_code' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpQuadratic.klv_cert_needs_shared_model' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.SqpQuadratic.sqp_funnel_invariant' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpQuadratic.sqp_width_monotone' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpQuadratic.sqp_KLV_theorem1' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpQuadratic.sqp_KLV_theorem1_quadratic' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpQuadratic.sqp_klv_cert' depends on axioms: [propext, Classical.choice, Quot.sound]
