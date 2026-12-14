@@ -24,7 +24,16 @@ This is the only sanctioned wording for citing these results:
 
 *Note (2026-12-13, pending review; the paragraph above stands as reviewed):* "the meaning of the shipped 0.2.0 QpSecondOrder label" is addressed by the r6 release labeller `QpKernelProofs.LabelR6` (group 10f, UNREVIEWED).
 
-> **Group 11 — UNREVIEWED.** Lean proves, in exact integer arithmetic with every C++ integer operation shown to stay within its `uint32_t`/`uint64_t`/`int64_t` type and every array index in range, that the integer `ExactAccumulator` at 8b9280332 decodes finite binary64 words exactly, places every product of one to three decoded factors exactly, preserves its value through normalization without digit overflow for up to 2²⁵⁴ products, and returns the exact sign of the real sum; that `farkas_exact_exceeds` returns true exactly when every column with a nonzero exact coefficient has a usable needed side and the exact certificate value exceeds the threshold; and, composed with Theorem F(i), that a true result with a non-negative threshold and the clipped multiplier proves the QP's equality, inequality and box system has no real solution. The tolerance-relaxed form needs the additional hypothesis that the threshold covers the exact slack term, which the rounded margin is not proved to satisfy. Not formalized: the rounded filter of `farkas_certifies`, the floating-point margin, V0 validation.
+> For group 11, Lean proves, in exact integer arithmetic with every C++ integer operation shown to stay within its uint32_t/uint64_t/int64_t type and every array index in range, that the integer ExactAccumulator shipped at 786a41b95 (identical to the formalized 8b9280332) decodes finite binary64 words exactly, places every product of one to three factors exactly, normalizes without overflow for up to 2²⁵⁴ products, and returns the exact sign of the real sum; and that farkas_exact_exceeds, modelled as a dense walk over finite inputs, returns true exactly when every column with a nonzero exact coefficient has a usable needed side and the exact certificate value exceeds the threshold. Composed with Theorem F(i): when farkas_certifies returns true with a non-negative threshold, the QP object it was given (its box, trust region included) has no real solution of its equality, inequality and box constraints. The equivalence of the dense model with the code's sparse walk, and the finiteness of the inputs on a true result, are argued from the code, not formalized. The threshold is non-negative unless feasibility_tol < 0 and dual_regularization is non-finite, which no validation is known to exclude. The tolerance-relaxed form needs the threshold to cover the exact slack term, which the rounded margin is not proved to do. Not formalized: the rounded filter, the floating-point margin, V0 validation.
+>
+> For the 0.2.0 QpSecondOrder label, a Lean model of the labeller proves that kConvex with basis kStructural (finite, exactly diagonal, nonnegative Hessian) implies positive semidefiniteness on ℝⁿ, so every exact KKT point of that QP is a global minimizer; kIndicated carries no guarantee — Lean exhibits KKT points labelled kIndicated that are not local minimizers, even with the inertia read idealized as exact; the convexity declaration never changes the modelled label; kCertified is sound only under an assumed verifier and has no 0.2.0 producer.
+>
+> For groups 12–13, Lean proves: the PO-RANK-NEED counterexamples and a Frobenius-norm perturbation bound; REP-EXIST with "nonbasic" read as "not kept basic" (the literal reading is false when J holds a basic slack); PO-3's row-space, null-space and right-hand-side statements (the "only if" needs independent rows); PO-1(b)'s exact monotonicity core and its floating-point form under an added halving hypothesis; exactness of one power-of-two scaling under the normal-or-zero guard, the guard's necessity, and invariance of (strict) local minimality under scaling; and, in the abstract no-overflow rounding model, that the five dropped-η terms are removable (B-H-eta for the H_hi bound only; S-eB-eta for defined certificates, which is every certificate the code returns). Lean refutes T-LU r5's Theorem FROB-TRACK-FP as written: when a_lo² underflows, T₂ is negative and the step returns a negative Φ′_hi without failing. A binary64 instance using the design's computed residual bounds is confirmed numerically, not in Lean. The c_hi formula at 61aad73a5 is the one proved sound.
+
+*Note (2026-12-14):* the three paragraphs above are the lead's reviewed wording for groups 11–13
+and the 0.2.0 `QpSecondOrder` labeller (faithfulness review at `9b02b23b6`, NO BLOCKER); groups
+11–13 and LabelR6 are therefore marked "proved (statement reviewed)" below. Results added after
+`9b02b23b6` (groups 14a onward) remain UNREVIEWED, "proved (statement under review)".
 
 ## Files
 
@@ -213,6 +222,12 @@ code line it models.
 
 ### Group 10 (T-R2 r5, T-LU r5, code R-FP/G-FP) — UNREVIEWED, proved (statement under review)
 
+*(2026-12-14: the LabelR6 rows of this table — `labelR6`, `labelR6_sound`, `structural_psd`,
+`structural_symm`, `convex_kkt_globalMin`, `indicated_not_localMin_vacuous`,
+`indicated_not_localMin_weak`, `declaration_irrelevant`, `optimal_declared_unverified`,
+`declared_counterexample` — are proved (statement reviewed), covered by the lead's review at
+`9b02b23b6`; the rest of group 10 remains under review.)*
+
 | Lean name | Design / code | Verdict | Caveat / added hypotheses |
 |---|---|---|---|
 | `coordR1`, `coordR2`, `coordR3`, `ls_min`, `coordG`, `pencil_mono` | rev8 §5.2 Theorems R, G restated in coordinates | proved | `c*` = any solution of the normal equations `Aᵀ(a − Ac*) = 0`; `d* = ‖a − Ac*‖ = min_c ‖a − Ac‖` |
@@ -261,7 +276,7 @@ constant has slack), **REMOVABLE** (soundness holds without it). "Lean" = settle
 *(2026-12-14)* The five η verdicts are now Lean theorems (group 13a below, UNREVIEWED); the rows
 above say "proved" with the theorem names.
 
-### Group 13a (the five dropped-`η` mutants) — UNREVIEWED, proved (statement under review)
+### Group 13a (the five dropped-`η` mutants) — proved (statement reviewed)
 
 Against `origin/qp-kernel` @ `61aad73a5` (`rank_certificate.cpp`), same model and no-overflow scope as
 groups 9–10. Each mutant is modelled as the code with the underflow term AND the `add_up` adding it
@@ -280,7 +295,7 @@ reading of "drop the term"). No hypothesis beyond the unmutated soundness theore
 | `frob_E_le_eBNoEta_or`, `certify_sigma_min_sound_eBNoEta` | S-eB-eta, `RC.cpp:234-236` | REMOVABLE for DEFINED certificates | the dichotomy: bound holds or `g_F + e_G ≥ 1` |
 | `rank_core`, `sigma_core`, `etaHiOf_ge`, `eRNoEta_le`, `gHiNoEta_le`, `abs_entry_le_frob`, `eB_numbers` | factoring | proved | `certify_sigma_min_sound` now ends by `sigma_core` (statement unchanged) |
 
-### Group 13b (round-5 obligations REP-EXIST, PO-3, PO-1(b)) — UNREVIEWED, proved (statement under review)
+### Group 13b (round-5 obligations REP-EXIST, PO-3, PO-1(b)) — proved (statement reviewed)
 
 Statements from `r5-proof-obligations.md` (PO) with T-LU r5 §5.1 and T-R2 r5 (`PoR5.lean`).
 
@@ -296,7 +311,7 @@ Statements from `r5-proof-obligations.md` (PO) with T-LU r5 §5.1 and T-R2 r5 (`
 | `appMin_mono_lam`, `appMin_mono_kappa`, `appMin_anti_abs` | PO-1(b) exact core | proved, TRUE | nondecreasing in `λ`, `κ`; nonincreasing in `|c|` (via `√(x² + C)` 1-Lipschitz) |
 | `app_fp_bound`, `app_fp`, `app_fp_sq` | PO-1(b) APP-FP | proved | `λ_lo ≤ λ`, `κ_lo ≤ κ`, `c_hi ≥ ‖c‖`, `δ ≥ |λ_lo − κ_lo|`, `sq ≥ δ² + 4c_hi²` (`app_fp_sq`: the design's up-rounded squares qualify). ADDED HYPOTHESIS: the final `½·` is exact or rounded down (`h ≤ x/2`). In binary64 halving is exact unless `x` is an odd multiple of `η`; there round-to-nearest can round UP by `η/2`, covered by the at-least-`η` slack of the preceding `−dn` — a property of binary64 the abstract model does not state, so that case is not proved here |
 
-### Group 13c (PO-SCALE) — UNREVIEWED, proved (statement under review)
+### Group 13c (PO-SCALE) — proved (statement reviewed)
 
 PO (r5) PO-SCALE and T-R2 r5 §7 rule SCALE (`PoScale.lean`).
 
@@ -308,7 +323,7 @@ PO (r5) PO-SCALE and T-R2 r5 §7 rule SCALE (`PoScale.lean`).
 | `scale_q`, `scale_feasible`, `scale_localMin_iff`, `scale_strictLocalMin_iff` | PO-SCALE (b) | proved | for ANY linear automorphism `C` and row scalings `r_i > 0` (`H̃ = C*HC`, `c̃ = C*c`, `ã_i = r_iC*a_i`, `b̃_i = r_ib_i`; diagonal `C_s` is self-adjoint). Box bounds are rows of the `QProb` |
 | `scale_pd_null_iff` | rule SCALE, `H̃ ≻ 0` on `null(Ã_W)` iff `H ≻ 0` on `null(A_W)` | proved | `r_i ≠ 0` |
 
-### Group 13d (FROB-TRACK-FP) — UNREVIEWED, proved (statement under review)
+### Group 13d (FROB-TRACK-FP) — proved (statement reviewed)
 
 T-LU r5 §3.3 Theorem FROB-TRACK-FP, the 7-step procedure transcribed operation by operation
 (`FrobTrackFp.lean`, `FT.step`; FAIL = `a_lo ≤ 0`, the model has no NaN/`+∞`).
@@ -346,7 +361,7 @@ it needs a model inhabitant with genuine binary64 underflow (`fl(2⁻¹⁰⁸⁰
 model deliberately leaves unpinned; `ft_T2_wrong_sign` already states the mechanism for every model
 with `fl(a_lo²) = 0`.
 
-### Group 11 (T6(b), code `ExactAccumulator` and `farkas_exact_exceeds`) — UNREVIEWED, proved (statement under review)
+### Group 11 (T6(b), code `ExactAccumulator` and `farkas_exact_exceeds`) — proved (statement reviewed)
 
 Formalized against `origin/m8-integration` @ `8b9280332` (`exact_sum.{h,cpp}`, `walk_engine.cpp`).
 Integer arithmetic on `ℕ`/`ℤ`, with every C++ integer operation shown to stay inside its type
@@ -364,7 +379,7 @@ Integer arithmetic on `ℕ`/`ℤ`, with every C++ integer operation shown to sta
 | `exceeds_iff` | `WE.cpp:77-121` `farkas_exact_exceeds` | proved | for finite inputs: `true` iff every column with exact `w_i ≠ 0` has its needed side usable (`|c| < infinite_bound`) and the exact `S − T > 0`, `S = Σ_{w_i≠0} w_i c_i − y_Eᵀb_E − y_Iᵀb_I`, `T` the threshold double entered as the negated one-factor product; sparse walk modelled dense (equal for finite inputs) |
 | `certifies_infeasible`, `certifies_infeasible_tol` | `WE.cpp:6929-7084` `farkas_certifies` (its exact last step) | proved | with `y_I ≥ 0` (the clipped `y`) and `T ≥ 0`: no `x` with `A_E x = b_E`, `A_I x ≤ b_I` in the box (only usable sides constrain `x`, so every point of the QP's box qualifies), through `theoremF_i`; the TOLERANCE form (rows within `ρ`) needs the extra hypothesis `T ≥ Σ|y_E|ρ_E + Σ y_I ρ_I`, which the code's rounded `10·margin` is not proved to satisfy |
 
-### Group 12 (round-5 proof obligations, the lead's picks) — UNREVIEWED, proved (statement under review)
+### Group 12 (round-5 proof obligations, the lead's picks) — proved (statement reviewed)
 
 | Lean name | Obligation | Verdict | Notes |
 |---|---|---|---|
