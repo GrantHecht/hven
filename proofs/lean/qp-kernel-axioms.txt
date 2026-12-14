@@ -259,3 +259,7 @@
 'QpKernelProofs.indicated_not_localMin_weak' depends on axioms: [propext, Classical.choice, Quot.sound]
 'QpKernelProofs.declaration_irrelevant' depends on axioms: [propext, Classical.choice, Quot.sound]
 'QpKernelProofs.optimal_declared_unverified' depends on axioms: [propext, Classical.choice, Quot.sound]
+'QpKernelProofs.rank_need_counterexample_vacuous' depends on axioms: [propext, Classical.choice, Quot.sound]
+'QpKernelProofs.rank_need_counterexample' depends on axioms: [propext, Classical.choice, Quot.sound]
+'QpKernelProofs.frob_mul_le' depends on axioms: [propext, Classical.choice, Quot.sound]
+'QpKernelProofs.rank_need_perturbation' depends on axioms: [propext, Classical.choice, Quot.sound]

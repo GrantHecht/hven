@@ -279,3 +279,8 @@ import QpKernelProofs
 #print axioms QpKernelProofs.indicated_not_localMin_weak
 #print axioms QpKernelProofs.declaration_irrelevant
 #print axioms QpKernelProofs.optimal_declared_unverified
+-- Group 12: round-5 obligations
+#print axioms QpKernelProofs.rank_need_counterexample_vacuous
+#print axioms QpKernelProofs.rank_need_counterexample
+#print axioms QpKernelProofs.frob_mul_le
+#print axioms QpKernelProofs.rank_need_perturbation

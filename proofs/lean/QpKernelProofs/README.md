@@ -263,6 +263,13 @@ Integer arithmetic on `ℕ`/`ℤ`, with every C++ integer operation shown to sta
 | `exceeds_iff` | `WE.cpp:77-121` `farkas_exact_exceeds` | proved | for finite inputs: `true` iff every column with exact `w_i ≠ 0` has its needed side usable (`|c| < infinite_bound`) and the exact `S − T > 0`, `S = Σ_{w_i≠0} w_i c_i − y_Eᵀb_E − y_Iᵀb_I`, `T` the threshold double entered as the negated one-factor product; sparse walk modelled dense (equal for finite inputs) |
 | `certifies_infeasible`, `certifies_infeasible_tol` | `WE.cpp:6929-7084` `farkas_certifies` (its exact last step) | proved | with `y_I ≥ 0` (the clipped `y`) and `T ≥ 0`: no `x` with `A_E x = b_E`, `A_I x ≤ b_I` in the box (only usable sides constrain `x`, so every point of the QP's box qualifies), through `theoremF_i`; the TOLERANCE form (rows within `ρ`) needs the extra hypothesis `T ≥ Σ|y_E|ρ_E + Σ y_I ρ_I`, which the code's rounded `10·margin` is not proved to satisfy |
 
+### Group 12 (round-5 proof obligations, the lead's picks) — UNREVIEWED, proved (statement under review)
+
+| Lean name | Obligation | Verdict | Notes |
+|---|---|---|---|
+| `rank_need_counterexample_vacuous`, `rank_need_counterexample` | PO-RANK-NEED (i), T-R2 r5 §1.2 | proved: with `rank(A_P) < |P|`, `ZᵀHZ ≻ 0` on admissible `Z` does not give `H ≻ 0` on `null(A_P)` | two variables (vacuous `Z`) and three variables (one null vector with positive curvature) |
+| `rank_need_perturbation`, `frob_mul_le` | PO-RANK-NEED (ii) | proved, Frobenius norm | the `σ_min(A_P) ≥ σ_lo > 0` hypothesis is NOT needed for the inequality (it is what bounds `e`) |
+
 ## Not modelled
 
 - **Executable readings → exact premises.** The terminal-outcome theorems (groups 5–8) assume exact

@@ -21,6 +21,7 @@ import QpKernelProofs.LabelR6
 import QpKernelProofs.TermNd
 import QpKernelProofs.ExactAcc
 import QpKernelProofs.FarkasExact
+import QpKernelProofs.Obligations
 
 /-!
 # QpKernelProofs: Lean formalization of the QP-kernel design (exact statements)
@@ -71,6 +72,7 @@ classification, what is not modelled, and the only sanctioned summary wording ar
   products, `int64_t` safety, top-digit bound, exact `sign()`).
 * `QpKernelProofs.FarkasExact` — T6(b): `farkas_exact_exceeds` decides the exact certificate, and
   composed with Theorem F(i) it certifies the QP's constraint system infeasible.
+* `QpKernelProofs.Obligations` — round-5 proof obligations (PO-RANK-NEED, …).
 
 Build: `lake build QpKernelProofs`. Axiom audit: `lake env lean QpKernelAxioms.lean`, recorded in
 `qp-kernel-axioms.txt`; every audited theorem depends only on `propext`, `Classical.choice`, `Quot.sound`.
