@@ -185,3 +185,8 @@ import QpKernelProofs
 #print axioms QpKernelProofs.bridge2_scalar
 #print axioms QpKernelProofs.bridge2
 #print axioms QpKernelProofs.bridge2_mono
+-- Group 10d: REPAIR-TERM against T-LU r5 (H-SLACK)
+#print axioms QpKernelProofs.RepairRule.round_card_lt
+#print axioms QpKernelProofs.RepairRule.run_sound
+#print axioms QpKernelProofs.RepairRule.run_potential
+#print axioms QpKernelProofs.RepairRule.nonempty_of_not_accepted

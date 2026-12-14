@@ -515,6 +515,90 @@ has `‖B⁻¹‖_F² = m` exactly, so `Φ = m` and `σ_lo = 1/√m ≤ σ_min(B
 theorem all_slack_certificate : frobSq ((-1 : Matrix n n ℝ)⁻¹) = Fintype.card n := by
   rw [show ((-1 : Matrix n n ℝ))⁻¹ = -1 by
     rw [Matrix.inv_eq_left_inv]; simp]
-  simp [frobSq, Matrix.one_apply, sq, Finset.sum_ite_eq']
+  simp [frobSq, Matrix.one_apply, sq]
+
+/-! ### REPAIR-TERM against T-LU r5 §5.2 (rule REPAIR-r5, hypothesis H-SLACK) -/
+
+/-- The data of rule REPAIR-r5 (T-LU r5 §5.2) on the set of structural basic columns: `accepted S`
+says IND holds for the basis whose structural set is `S` (after the round's refactorization), and
+`remove S` is the round's removal set (BASICLU-flagged ∪ certified-near columns, else the one of
+smallest `|U_jj|`). Hypotheses: **H-SLACK** (the all-slack basis is always accepted, by definition:
+T-LU r5 §5.2), removal sets are subsets, and nonempty when there is a structural column. -/
+structure RepairRule (n : Type*) [DecidableEq n] where
+  accepted : Finset n → Prop
+  remove : Finset n → Finset n
+  h_slack : accepted ∅
+  remove_sub : ∀ S, remove S ⊆ S
+  remove_ne : ∀ S, S.Nonempty → (remove S).Nonempty
+
+namespace RepairRule
+
+variable {n : Type*} [DecidableEq n] (R : RepairRule n)
+
+/-- One round: remove the round's set; only slacks are inserted (structural columns never enter). -/
+def round (S : Finset n) : Finset n := S \ R.remove S
+
+theorem round_sub (S : Finset n) : R.round S ⊆ S := Finset.sdiff_subset
+
+/-- **The potential decreases** (T-LU §5.3 (a), with H-SLACK): a round on a basis with a structural
+column removes at least one and inserts none. -/
+theorem round_card_lt (S : Finset n) (hS : S.Nonempty) : (R.round S).card < S.card :=
+  Finset.card_lt_card (Finset.sdiff_ssubset (R.remove_sub S) (R.remove_ne S hS))
+
+open Classical in
+/-- Rule REPAIR-r5: rounds 1–3 (each ends with a reading of the new basis, stop when accepted), then
+round 4, the all-slack basis. Returns the final structural set and the number of rounds. -/
+noncomputable def run (S₀ : Finset n) : Finset n × ℕ :=
+  let S₁ := R.round S₀
+  if R.accepted S₁ then (S₁, 1) else
+  let S₂ := R.round S₁
+  if R.accepted S₂ then (S₂, 2) else
+  let S₃ := R.round S₂
+  if R.accepted S₃ then (S₃, 3) else (∅, 4)
+
+/-- **REPAIR-TERM, full statement against T-LU r5 §5.2/5.3** (with H-SLACK): REPAIR ends after at most
+four rounds and at most three certification readings, with an ACCEPTED basis whose structural set is
+a subset of the original one; if round 4 is reached the basis is all-slack, accepted by H-SLACK and
+certified exactly (`‖(−I)⁻¹‖_F² = m`, `σ_min(−I) = 1`); the number of removed columns `D` satisfies
+`D ≤ m_s = |S₀|`, so the re-entry pass makes at most `D ≤ m_s` exchange attempts. Proved (statement
+under review). -/
+theorem run_sound [Fintype n] (S₀ : Finset n) :
+    let res := R.run S₀
+    res.2 ≤ 4 ∧ R.accepted res.1 ∧ res.1 ⊆ S₀ ∧ (S₀ \ res.1).card ≤ S₀.card ∧
+      (res.2 = 4 → res.1 = ∅ ∧ frobSq ((-1 : Matrix n n ℝ)⁻¹) = Fintype.card n ∧
+        ∀ v : n → ℝ, 1 * vn v ≤ vn ((-1 : Matrix n n ℝ) *ᵥ v)) := by
+  intro res
+  have h1 := R.round_sub S₀
+  have h2 := R.round_sub (R.round S₀)
+  have h3 := R.round_sub (R.round (R.round S₀))
+  have hcard : ∀ T : Finset n, (S₀ \ T).card ≤ S₀.card :=
+    fun T => Finset.card_le_card Finset.sdiff_subset
+  simp only [res, run]
+  split_ifs with ha hb hc
+  · exact ⟨by norm_num, ha, h1, hcard _, by norm_num⟩
+  · exact ⟨by norm_num, hb, h2.trans h1, hcard _, by norm_num⟩
+  · exact ⟨by norm_num, hc, h3.trans (h2.trans h1), hcard _, by norm_num⟩
+  · refine ⟨le_rfl, R.h_slack, Finset.empty_subset _, hcard _, fun _ => ⟨rfl,
+      all_slack_certificate, ?_⟩⟩
+    intro v; rw [Matrix.neg_mulVec, Matrix.one_mulVec, vn_neg, one_mul]
+
+/-- **The potential along a run** (T-LU §5.3 (a)): every round that is performed on a basis with a
+structural column strictly decreases `Ψ`; with H-SLACK a round is performed only on such a basis
+(the all-slack basis is accepted before any round). -/
+theorem run_potential (S₀ : Finset n) (h₀ : S₀.Nonempty) :
+    (R.round S₀).card < S₀.card ∧
+      ((R.round S₀).Nonempty → (R.round (R.round S₀)).card < (R.round S₀).card) ∧
+      ((R.round (R.round S₀)).Nonempty →
+        (R.round (R.round (R.round S₀))).card < (R.round (R.round S₀)).card) :=
+  ⟨R.round_card_lt S₀ h₀, R.round_card_lt _, R.round_card_lt _⟩
+
+/-- With H-SLACK, a basis that is NOT accepted has a structural column: repair is never entered
+from the all-slack basis. -/
+theorem nonempty_of_not_accepted {S : Finset n} (h : ¬ R.accepted S) : S.Nonempty := by
+  rcases S.eq_empty_or_nonempty with rfl | h'
+  · exact absurd R.h_slack h
+  · exact h'
+
+end RepairRule
 
 end QpKernelProofs

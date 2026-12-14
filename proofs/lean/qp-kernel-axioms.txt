@@ -173,3 +173,7 @@
 'QpKernelProofs.bridge2_scalar' depends on axioms: [propext, Classical.choice, Quot.sound]
 'QpKernelProofs.bridge2' depends on axioms: [propext, Classical.choice, Quot.sound]
 'QpKernelProofs.bridge2_mono' depends on axioms: [propext, Classical.choice, Quot.sound]
+'QpKernelProofs.RepairRule.round_card_lt' depends on axioms: [propext, Classical.choice, Quot.sound]
+'QpKernelProofs.RepairRule.run_sound' depends on axioms: [propext, Classical.choice, Quot.sound]
+'QpKernelProofs.RepairRule.run_potential' depends on axioms: [propext, Classical.choice, Quot.sound]
+'QpKernelProofs.RepairRule.nonempty_of_not_accepted' depends on axioms: [propext, Classical.choice, Quot.sound]

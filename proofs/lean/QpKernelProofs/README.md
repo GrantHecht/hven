@@ -196,6 +196,7 @@ code line it models.
 | `bridge1` | T-R2 r5 §7 BRIDGE-1 | proved, TRUE | `A_W = [B_W S_W]` after a column permutation |
 | `bridge2`, `bridge2_scalar` | T-R2 r5 §7 BRIDGE-2 | proved, TRUE as written | `ν ≥ 0` not needed |
 | `bridge2_mono` | T-R2 r5 §7 (monotonicity in `σ`) | proved | `0 ≤ σ' ≤ σ` |
+| `RepairRule.run_sound`, `run_potential`, `round_card_lt`, `nonempty_of_not_accepted` | T-LU r5 §5.2–5.3 REPAIR-TERM with H-SLACK | proved | the full statement: ≤ 4 rounds, ≤ 3 readings, accepted final basis, round 4 = all-slack and certified exactly, `D ≤ m_s` re-entry attempts. Hypotheses: H-SLACK (`accepted ∅`), removal sets nonempty subsets. B.8's N4 transition out of the all-slack state is outside REPAIR (not modelled) |
 
 ## Not modelled
 
