@@ -25,8 +25,10 @@ struct QpSecondOrderReport {
     bool operator==(const QpSecondOrderReport &) const = default;
 };
 
-/// kStructural iff hessian_is_nonneg_diagonal(qp.H) (every stored entry of H exactly 0 off the
-/// diagonal and >= 0 on it); else nullopt. Never reads QpOptions: a declaration is not a basis.
+/// kStructural iff every stored entry of H is FINITE and hessian_is_nonneg_diagonal(qp.H) holds
+/// (every stored entry exactly 0 off the diagonal and >= 0 on it); else nullopt. The finiteness
+/// clause is the report's own: hessian_is_nonneg_diagonal accepts a +inf diagonal entry. Never
+/// reads QpOptions: a declaration is not a basis.
 std::optional<QpConvexityBasis> qp_convexity_basis(const QpProblem &qp);
 
 /// THE PRECEDENCE RULE, in one place: kConvex if `basis` (the indication is then dropped); else

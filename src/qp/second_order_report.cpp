@@ -13,6 +13,19 @@
 namespace hven::detail {
 
 std::optional<QpConvexityBasis> qp_convexity_basis(const QpProblem &qp) {
+    // kStructural's ground is "FINITE, exactly diagonal, nonnegative". hessian_is_nonneg_diagonal
+    // alone passes a +inf diagonal entry (!(+inf >= 0.0) is false), and a non-finite H can reach
+    // a QP engine handed a QpProblem directly (QpProblem::validate checks shapes, not values);
+    // the SQP driver refuses a non-finite subproblem before any engine runs
+    // (subproblem_data_finite, src/sqp/sqp_solver.cpp). The report requires finiteness itself;
+    // the engine decisions that read hessian_is_nonneg_diagonal are unchanged (reporting only).
+    for (Index r = 0; r < qp.H.outerSize(); ++r) {
+        for (SpMatRM::InnerIterator it(qp.H, r); it; ++it) {
+            if (!std::isfinite(it.value())) {
+                return std::nullopt;
+            }
+        }
+    }
     if (hessian_is_nonneg_diagonal(qp.H)) {
         return QpConvexityBasis::kStructural;
     }

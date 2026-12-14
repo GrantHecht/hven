@@ -1377,6 +1377,13 @@ inline InertiaVerdict inertia_verdict(const hven::linear::InertiaEvidence &e, In
 // STORED entry of H is exactly 0.0 off the diagonal and >= 0 on it: an exact proof,
 // with no tolerance and no factorization, that H is positive semidefinite on all of
 // R^n -- an LP is the case H == 0. A NaN entry fails. O(nnz(H)).
+// A +inf DIAGONAL entry PASSES (!(+inf >= 0.0) is false). Reachability: the SQP driver refuses a
+// non-finite subproblem before any QP engine runs (subproblem_data_finite, src/sqp/sqp_solver.cpp,
+// tested by TraceMessagesSqp.ANonFiniteSubproblemIsOneNonFiniteFailureLine and
+// ResumeNonfiniteHessian.ShippedDefaultsFailHonestly), but QpProblem::validate checks shapes only,
+// so a QpEngine handed a QpProblem directly can see one. Left as is (the engine decisions that read
+// it are not changed by a reporting task); the second-order report's basis
+// (detail::qp_convexity_basis) requires finiteness itself.
 inline bool hessian_is_nonneg_diagonal(const SpMatRM &H) {
     for (Index r = 0; r < H.outerSize(); ++r) {
         for (SpMatRM::InnerIterator it(H, r); it; ++it) {

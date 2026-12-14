@@ -155,6 +155,15 @@ TEST(QpSecondOrderTypes, TheStructuralBasisIsTheNonnegativeDiagonalAndNothingEls
     QpProblem nan_qp = box_qp(diag);
     nan_qp.H.coeffRef(0, 0) = std::numeric_limits<double>::quiet_NaN();
     EXPECT_EQ(qp_convexity_basis(nan_qp), std::nullopt);
+    // kStructural's ground is FINITE, exactly diagonal, nonnegative: a +inf diagonal entry passes
+    // hessian_is_nonneg_diagonal (the engines' predicate, unchanged) but never the report's basis.
+    QpProblem inf_qp = box_qp(diag);
+    inf_qp.H.coeffRef(0, 0) = std::numeric_limits<double>::infinity();
+    EXPECT_TRUE(hven::detail::hessian_is_nonneg_diagonal(inf_qp.H));
+    EXPECT_EQ(qp_convexity_basis(inf_qp), std::nullopt);
+    QpProblem inf_off = box_qp(diag);
+    inf_off.H.coeffRef(0, 1) = std::numeric_limits<double>::infinity();
+    EXPECT_EQ(qp_convexity_basis(inf_off), std::nullopt);
 
     // The identity with the legacy flag (spec 3.2): on the same (qp, opts) the walk's read
     // certificate says nonconvex exactly when neither the basis nor the declaration holds.
