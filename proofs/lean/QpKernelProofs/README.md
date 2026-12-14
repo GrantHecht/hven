@@ -20,6 +20,12 @@ This is the only sanctioned wording for citing these results:
 | `Descent.lean` | §5.5, §11 T2 (exact part) | Lemma D, the four-branch step rule and its properties |
 | `RankCert.lean` | §5.2, §11 T1, T3, T4, T5 | Theorems S, R, G, Lemma B, Lemma B consequence counterexample |
 | `Inertia.lean` | §5.5 (REP, INV-H), §11 T8 | Inertia invariant in subspace and eigenvalue form, REP transitions |
+| `TerminalOptimality.lean` | T-CC §1–§4, §6 items 2–4, 9 | Critical cone, T0 necessity, T0s equivalence, GMSW (2.2), O1, O2, O3, one-at-a-time release counterexamples, Lemma KKT-DEC and the two driver claims |
+| `FgmCopositive.lean` | T-CC §1, §3.2 O4, §3.4; §6 item 7 | FGM Theorem 3.6, existence of `Y`, T0 sufficiency under FGM A2/A3/A5 |
+
+Groups 5 and 6 (the T-CC terminal-optimality document, "T-CC" below) are later additions: they are
+proved (statement under review) and have NOT yet had a faithfulness review, so the permitted summary
+above does not cover them.
 
 ## Per-theorem classification
 
@@ -51,6 +57,41 @@ counterexample.
 | `Rep.delete`, `Rep.add`, `Rep.reimpose`, `Rep.append`, `invH_after_delete_then_add` | §5.5 IC2–IC4; §11 T8(c) | FAITHFUL WITH STATED CAVEAT | abstract subspace transitions only; no reachability theorem |
 | `card_nonpos_eigenvalues_le_one_iff`, `reducedHessian_isSymmetric`, `atMostOneNonpos_reduced_iff`, `invH_iff_reducedHessian`, `Rep.reducedHessian_nonpos_le_one` | §5.5 INV-H (eigenvalue wording) | FAITHFUL | reduced Hessian = compression `P_N H|_N` (`ZᵀHZ` for orthonormal `Z`) |
 | `delete_while_carried_breaks_invH` | §5.5 deletion guard | FAITHFUL | shows the guard is necessary |
+
+### T-CC (group 5) — UNREVIEWED, proved (statement under review)
+
+The QP is `min cᵀx + ½xᵀHx`, `a_iᵀx = b_i` (`i ∈ E`), `a_iᵀx ≥ b_i` otherwise, `H` symmetric and not
+assumed semidefinite; papers cited by number: GMSW (Gill–Murray–Saunders–Wright, SIAM Review 33,
+1991), FGM (Forsgren–Gill–Murray, SIAM J. Matrix Anal. Appl. 12, 1991).
+
+| Lean name | Design / paper | Verdict | Caveat / added hypotheses |
+|---|---|---|---|
+| `q_add_sub`, `crit_iff` | T-CC §1 | proved | the critical cone is defined literally; `crit_iff` is its `μ`-free form |
+| `curv_nonneg_of_localMin`, `not_localMin_of_negcurv` | T-CC §1 T0 (⇒); §6 item 4 | proved | KKT is a hypothesis (KKT necessity itself is not proved) |
+| `curv_pos_of_strictLocalMin`, `strictLocalMin_of_curv_pos`, `strictLocalMin_iff` | T-CC §1 T0s | proved, both directions | no added hypothesis (compactness of the unit sphere of the closed feasible-direction cone) |
+| `strictLocalMin_of_pd_on_null` | GMSW (2.2); T-CC §6 item 2 | proved | multipliers outside `P` allowed; `P` need not contain `E` |
+| `O1_strictLocalMin` | T-CC §3.2 O1 | proved | — |
+| `O2_strictLocalMin` | T-CC §3.2 O2, exactly as stated | proved, TRUE as stated | `t > 0` is not used; A2 not needed |
+| `O3_globalMin` | T-CC §3.2 O3; §6 item 3 | proved | `H ⪰ 0` on the whole space |
+| `one_at_a_time_release_insufficient` | T-CC §4; FGM §2.5 | proved | `min −x₁x₂` on `[0,1]²`: KKT with zero multipliers, each single-release face has `pᵀHp ≡ 0`, `(t,t)` gives `−t²`; not a local minimizer |
+| `single_release_positive_but_not_min` | T-CC §4 second fixture | proved | `H = [[1,−2],[−2,1]]`, `x ≥ 0`: each single release sees positive curvature; not a local minimizer |
+| `kkt_perturbed` | T-CC §3.1 Lemma BW; §6 item 1 | proved | `x` satisfies the non-working rows; `μ̃ ≥ 0` off `E`, supported on `W` |
+| `kkt_model_decrease`, `kkt_nonascent_of_curv_nonneg` | T-CC §4 Lemma KKT-DEC; §6 item 9 | proved, TRUE | `H` need not be symmetric |
+| `strict_min_can_ascend` | T-CC §4 (second claim) | proved, TRUE | `q(d) = −d − ½d²`, `|d| ≤ Δ`, `1 < Δ < 2`, `d = −Δ` |
+| `fgm_3_6_sufficient` | FGM Theorem 3.6 (⇐), Lemmas 3.2–3.5; T-CC O4 | proved | A2 NOT used; `H` semidefinite (not definite) on `null(A_W)` suffices |
+| `fgm_3_6_necessary`, `Y0_crit` | FGM Theorem 3.6 (⇒), Lemma 3.2 | proved | uses A2 |
+| `fgm_3_6` | FGM Theorem 3.6 | proved (equivalence) | A2, KKT with multipliers on `W`, `Y` per FGM (3.1)/(3.2), `H ⪰ 0` on `null(A_W)` |
+| `exists_Y` | FGM (3.1)/(3.2) | proved | under A3 + A5 (non-vacuity of `fgm_3_6`) |
+| `localMin_of_curv_nonneg_fgm` | T-CC §1 T0 (⇐) | proved under FGM A2, A3, A5 | the general T0 sufficiency is OPEN here (below) |
+
+**Remaining targets (T-CC, group 5).**
+- T0 sufficiency in general (`KKT ∧ pᵀHp ≥ 0 on C ⇒ local minimizer` without FGM A3/A5). Missing
+  ingredient: a polyhedral Hoffman-type bound (`dist(p, C) ≤ K·Σ_{μ_i>0} a_iᵀp` on the feasible cone),
+  equivalently the Minkowski–Weyl theorem for polyhedral cones, which this mathlib pin does not have.
+  The strict case (T0s) and the FGM case do not need it.
+- KKT necessity (a local minimizer of a linearly constrained QP is a KKT point): needs LP Farkas.
+- The strict FGM form (strict local minimizer ⇔ `Θ` strictly copositive), Lemmas COP and SHIFT, and FGM
+  Lemmas 4.3–4.5 (T-CC §6 items 5–6).
 
 ## Not modelled
 

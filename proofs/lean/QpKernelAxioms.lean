@@ -66,3 +66,27 @@ import QpKernelProofs
 #print axioms QpKernelProofs.atMostOneNonpos_reduced_iff
 #print axioms QpKernelProofs.invH_iff_reducedHessian
 #print axioms QpKernelProofs.Rep.reducedHessian_nonpos_le_one
+-- Group 5: terminal optimality (T-CC)
+#print axioms QpKernelProofs.QProb.q_add_sub
+#print axioms QpKernelProofs.QProb.crit_iff
+#print axioms QpKernelProofs.QProb.curv_nonneg_of_localMin
+#print axioms QpKernelProofs.QProb.not_localMin_of_negcurv
+#print axioms QpKernelProofs.QProb.curv_pos_of_strictLocalMin
+#print axioms QpKernelProofs.QProb.strictLocalMin_of_curv_pos
+#print axioms QpKernelProofs.QProb.strictLocalMin_iff
+#print axioms QpKernelProofs.QProb.strictLocalMin_of_pd_on_null
+#print axioms QpKernelProofs.QProb.O1_strictLocalMin
+#print axioms QpKernelProofs.QProb.O2_strictLocalMin
+#print axioms QpKernelProofs.QProb.O3_globalMin
+#print axioms QpKernelProofs.QProb.kkt_perturbed
+#print axioms QpKernelProofs.QProb.kkt_model_decrease
+#print axioms QpKernelProofs.QProb.kkt_nonascent_of_curv_nonneg
+#print axioms QpKernelProofs.one_at_a_time_release_insufficient
+#print axioms QpKernelProofs.single_release_positive_but_not_min
+#print axioms QpKernelProofs.strict_min_can_ascend
+#print axioms QpKernelProofs.QProb.fgm_3_6_sufficient
+#print axioms QpKernelProofs.QProb.Y0_crit
+#print axioms QpKernelProofs.QProb.fgm_3_6_necessary
+#print axioms QpKernelProofs.QProb.fgm_3_6
+#print axioms QpKernelProofs.QProb.exists_Y
+#print axioms QpKernelProofs.QProb.localMin_of_curv_nonneg_fgm

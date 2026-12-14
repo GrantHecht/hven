@@ -2,6 +2,8 @@ import QpKernelProofs.Farkas
 import QpKernelProofs.Descent
 import QpKernelProofs.RankCert
 import QpKernelProofs.Inertia
+import QpKernelProofs.TerminalOptimality
+import QpKernelProofs.FgmCopositive
 
 /-!
 # QpKernelProofs: Lean formalization of the QP-kernel design (exact statements)
@@ -20,6 +22,11 @@ classification, what is not modelled, and the only sanctioned summary wording ar
 * `QpKernelProofs.Inertia` — T8 (rev8 §5.5, REP and INV-H; GMSW 1991 §2.4, Lemma 3.2): the
   subspace form of INV-H, its preservation by delete/add/re-impose/append, its equivalence with
   "the reduced Hessian has at most one non-positive eigenvalue", and the necessity of the guard.
+* `QpKernelProofs.TerminalOptimality` — T-CC §1–§4 (terminal optimality of a nonconvex QP): the
+  critical cone, T0 necessity, T0s (strict) as an equivalence, GMSW (2.2) / O1 / O2, O3, the
+  one-at-a-time release counterexamples, Lemma KKT-DEC and the two driver claims.
+* `QpKernelProofs.FgmCopositive` — FGM Theorem 3.6 (local minimality ⇔ copositivity of `Y₀ᵀHY₀`),
+  existence of `Y`, and T0 sufficiency under FGM A2, A3, A5.
 
 Build: `lake build QpKernelProofs`. Axiom audit: `lake env lean QpKernelAxioms.lean`, recorded in
 `qp-kernel-axioms.txt`; every audited theorem depends only on `propext`, `Classical.choice`, `Quot.sound`.
