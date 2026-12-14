@@ -78,7 +78,12 @@ means no claim is made about the model.
 
 ## `QpStatus`: the verdict on one QP subproblem (SQP engine)
 
-A QP status appears on the SQP iteration record (`qp_status`) and in the trace. What it means
+A QP status appears on the SQP iteration record (`sqp.qp_status`) and in the trace's `iter` line.
+Record k carries the QP facts of the attempt that ENDED at its point x_k: the subproblem solved at
+the previous record's point. An attempt that ends the solve is on a terminal record, one more record
+at the same point ([migration-0.2.md, 12b-2](migration-0.2.md#12b-2----silent-semantics-change-sqp-a-record-describes-the-attempt-that-ended-at-its-point);
+the interior point's terminal record is
+[12b-3](migration-0.2.md#12b-3----the-interior-points-terminal-record)). What a QP status means
 depends on which QP engine produced the answer: the active-set walk (`qp_mode` `kWalk`, the
 default), the semismooth-Newton engine (`kSsn`), or the interior-point QP engine (`kIpqp`, and the
 elastic rungs under `elastic_rung_engine` `kTier`). The text below restates
@@ -89,8 +94,8 @@ elastic rungs under `elastic_rung_engine` `kTier`). The text below restates
 
 - **Walk**, including the walk's face refinement of an SSN or IPQP answer: a certified claim. The
   answer passed the walk's terminal certificate: primal feasibility, multiplier signs,
-  stationarity, complementarity, and, when the Hessian is not known convex, a trusted inertia
-  verdict that the answer is a minimizer.
+  stationarity, complementarity, and, when the Hessian is not known convex, a second-order check
+  (what it establishes: [below](#the-qp-second-order-status-placeholder)).
 - **SSN without that refinement:** the engine ended `kOptimal` on its own exit test. No terminal
   certificate is run.
 - **IPQP elastic rung (`kTier`):** the SQP engine's usable-step test (`ipqp_exit_is_a_usable_step`)
@@ -116,13 +121,14 @@ The SQP engine treats a main subproblem's `kIterationLimit` as a failed subprobl
 **The IPQP fallback route.** This applies to `qp_mode` `kIpqp`. Suppose an IPQP escape (numerical,
 infeasible-suspect, early stall or iteration budget) sends the main subproblem to the certified
 feasibility fallback, and its elastic ladder ends without a usable step:
-- The iteration row's `qp_status` is then the IPQP engine's own status at the escape.
+- The `qp_status` on the record that carries this attempt (12b-2, above) is then the IPQP
+  engine's own status at the escape.
   - It is `kIterationLimit` for the iteration-budget escape.
   - It is `kNumericalError` for every other escape.
-  - It is never `kInexact`, so the row carries no inexact reason or disposition.
+  - It is never `kInexact`, so that record carries no inexact reason or disposition.
 - Whenever the fallback owns the answer, the elastic ladder row's `main_status` is that same IPQP
   status.
-- The `kInfeasible` the fallback reports when its ladder is exhausted is not the row's status.
+- The `kInfeasible` the fallback reports when its ladder is exhausted is not that record's status.
 
 Sources: `src/qp/ipqp/ipqp_engine.cpp`, the outcome switch; `src/sqp/sqp_solver.cpp`,
 `fallback_main_status`.
@@ -182,6 +188,16 @@ The disposition is what the SQP engine decided:
 
 The acceptance bounds are stated in [qp-subproblems.md](qp-subproblems.md).
 
+### The QP second-order status (placeholder)
+
+<!-- PLACEHOLDER (docs-v020): reserved for the public four-way QP second-order status
+     `QpSecondOrder { kCertified, kConvex, kIndicated, kUnverified }` (label STABLE; provenance
+     DIAGNOSTIC), replacing the internal yes/no "trusted inertia" reading in user-visible text. Its
+     implementing commit writes this section. -->
+
+*Reserved for the QP second-order status, which arrives with its implementation. See also
+[qp-subproblems.md](qp-subproblems.md#the-qp-second-order-status-placeholder).*
+
 ## What a status does and does not guarantee
 
 - **SQP `kOptimal`** means the SQP convergence test passed: stationarity, feasibility, row
@@ -195,8 +211,10 @@ The acceptance bounds are stated in [qp-subproblems.md](qp-subproblems.md).
 - **Global convergence.** The mechanized proofs establish the feasibility half (`h → 0`) of the
   acceptance core under stated hypotheses. No stationarity result is established for either
   engine as shipped ([known-limitations.md](known-limitations.md)).
-- **QP `kInfeasible`** rests on a verified Farkas certificate only from the active-set walk. The
-  SSN engine's infeasibility verdict is a diagnosis, not a certificate. The IPQP engine never
-  reports it.
+- **QP `kInfeasible`** is proved only on the active-set walk, where it is verified in exact
+  integer arithmetic, so it stays sound under a caller-enabled flush-to-zero /
+  denormals-are-zero mode ([qp-subproblems.md](qp-subproblems.md), `kInfeasible`). The SSN
+  engine's infeasibility verdict is a diagnosis, not a certificate. The IPQP engine never reports
+  it.
 - **QP `kOptimal`** is certified only from the active-set walk (above).
 - **Solve `kInfeasible`** is a claim about the model only when `infeasibility_certified` is true.

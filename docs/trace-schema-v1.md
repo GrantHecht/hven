@@ -419,8 +419,8 @@ meaning) is v2.
 
 ### 6.1 Extensible regions
 
-A **breaking release** is a minor release while hven is 0.x and a major release from 1.0.0; a patch
-release is never one. Two objects are outside the v1 freeze. (1) `solve.end.counters`: its core keys
+A breaking release is defined in [stability.md](stability.md); a patch release is never one. Two
+objects are outside the v1 freeze. (1) `solve.end.counters`: its core keys
 change only at a breaking release, and every change is listed in that release's migration guide; its
 `diagnostics` keys may change at any breaking release without a deprecation period, never in a patch
 release; `diagnostics.experimental` is outside the compatibility promise: it may change or be removed in
