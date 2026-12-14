@@ -90,3 +90,12 @@ hven_add_seam_executable(hven_sqp_seam_tests
         seam/test_sqp_polish_solve_seams.cpp
         seam/test_sqp_second_order_seams.cpp
         seam/test_sqp_witness_fold_seams.cpp)
+
+# hven_s0_ab_dump: the S0 second-order report's A/B regression dump (tools/s0_ab_dump.cpp's
+# banner). Test-only, never registered with ctest: it writes every pre-existing result field of
+# its cells so a BASE build and an S0 build can be compared field by field.
+add_executable(hven_s0_ab_dump tools/s0_ab_dump.cpp)
+target_link_libraries(hven_s0_ab_dump PRIVATE hven::hven)
+target_compile_options(hven_s0_ab_dump PRIVATE ${COMPILE_FLAGS})
+target_include_directories(hven_s0_ab_dump PRIVATE ${HVEN_TESTS_INCLUDE_ROOT})
+set_property(GLOBAL APPEND PROPERTY HVEN_ORDINARY_TEST_TARGETS hven_s0_ab_dump)

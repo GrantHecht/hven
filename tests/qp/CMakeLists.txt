@@ -32,6 +32,7 @@ list(APPEND _hven_qp_sources
     test_ipqp_warm_restart.cpp
     test_qp_dump.cpp
     test_qp_row_contract.cpp
+    test_qp_second_order.cpp
     test_qp_terminal_certificate.cpp
     test_qp_terminal_enforce.cpp
     test_qp_types.cpp
@@ -58,7 +59,8 @@ hven_add_test_executable(hven_qp_tests
         HVEN_QP_DEGEN_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/fixtures/qp-degen"
         HVEN_QPIO_PY="${CMAKE_CURRENT_SOURCE_DIR}/oracle_harness/qpio.py"
         HVEN_A4_GATE_CSV="${CMAKE_CURRENT_SOURCE_DIR}/fixtures/a4-gate/a4-gate-shipped-defaults.csv"
-        HVEN_A4_GATE_MU1E2_CSV="${CMAKE_CURRENT_SOURCE_DIR}/fixtures/a4-gate/a4-gate-mu1e-2.csv")
+        HVEN_A4_GATE_MU1E2_CSV="${CMAKE_CURRENT_SOURCE_DIR}/fixtures/a4-gate/a4-gate-mu1e-2.csv"
+        HVEN_SRC_ROOT="${HVEN_REPO_ROOT}/src")
 
 ################################################################################
 # QP-tier seam tests (docs/testing.md, "Seam tests"): ONE standalone executable that takes the
