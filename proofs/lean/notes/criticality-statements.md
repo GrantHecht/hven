@@ -22,11 +22,12 @@ Review changes applied (lead, 2026-12-14):
   when the ladder is unusable (`:10974-11000`) or via `elastic_funnel_restoration`
   (`:11497-11510`, default on). See the corrected L6 row.] The former claim that no
   constraint-qualification hypothesis appears was WRONG and is deleted: the CQ lives in the
-  per-ε tail uniformity of μc, c₁ and the per-trial certificate (the compactness-covering
-  consequence of KLV26 Lemma 4 at the run's feasible non-KKT MFCQ accumulation points — NOT
-  "exactly Lemma 3/4's content": the lemmas give point-dependent constants in a NEIGHBOURHOOD
-  of a feasible non-KKT MFCQ point, never one global constant pair) — see the L3/L7 rows and
-  the 2026-12-14 re-gating note below.
+  per-ε tail uniformity of μc, c₁ and the per-trial certificate (compactness covering of
+  KLV26 Lemma 4 at the run's feasible non-KKT MFCQ accumulation points supplies only part of
+  it — NOT "exactly Lemma 3/4's content": the lemmas give point-dependent constants in a
+  NEIGHBOURHOOD of a feasible non-KKT MFCQ point, never one global constant pair, and only on
+  the ceilinged range `ξ·h ≤ Δ ≤ ν` of FLT02 (3.7); above ν the rows need more [scoped
+  re-review, 2026-12-14]) — see the L3/L7 rows and the 2026-12-14 re-gating note below.
 - **S1**: `HBranchCriticality` vacuity/mixed-case notes (§3 and the Lean docstring).
 - **S2**: hL5 is consumed on a tail only and is now stated `∀ k ≥ K₀` with `K₀` a binder.
 - **S3**: T4 carries the liminf well-definedness (`IsBoundedUnder`) facts explicitly.
@@ -251,10 +252,12 @@ an infinite run whose restores are the successful oracle exits; a failing restor
 finite stop means no such run exists. Outcome 3's f-side is the second disjunct; its h-side is
 §3. Where the constraint qualification lives (R1(d), re-gated 2026-12-14): in each ε-package's
 TAIL uniformity of the named constants — one μc, one c₁, one certificate contract for all
-iterates k ≥ K₀(ε) with ε ≤ χ_k. That uniformity is the compactness-covering consequence of
-KLV26 Lemma 4 / FLT02 Lemma 5 at the run's feasible non-KKT MFCQ accumulation points (the
-lemmas themselves give only point-dependent constants in a neighbourhood of one such point),
-carried here as a hypothesis, not proved; see the L3/L7 rows. The MFCQ caveat of outcome 3 additionally survives in the C++-side reading of χ
+iterates k ≥ K₀(ε) with ε ≤ χ_k — carried here as a hypothesis, not proved. The hL3 row is
+STRONGER than the compactness-covering consequence of KLV26 Lemma 4 / FLT02 Lemma 5 at the
+run's feasible non-KKT MFCQ accumulation points (the lemmas themselves give only
+point-dependent constants in a neighbourhood of one such point, on FLT02 (3.7)'s ceilinged
+range `ξ·h ≤ Δ ≤ ν`, for a feasible QP solution): T3 applies hL3 at the committed radius,
+which has no ceiling [scoped re-review, 2026-12-14]; see the L3/L7 rows. The MFCQ caveat of outcome 3 additionally survives in the C++-side reading of χ
 (what a small χ certifies at a near-degenerate point).
 
 Proof plan: `kind_dichotomy`; in the all-f tail, by contradiction take ε with eventually χ ≥ ε
@@ -480,10 +483,17 @@ index live inside each ε-package — re-gated 2026-12-14).
   stronger reading. The Lean proofs NEED the total-pred form (they pay Armijo/decrease with the
   judged total `pred` via `cauchy_pred_floor`), and only under the ε-gate on the tail.
 - **Per-ε tail-uniform constants = where MFCQ/compactness enters; hypothesis, not theorem**
-  (R1(d)): each package is the compactness-covering consequence of KLV26 Lemma 4 / FLT02
-  Lemma 5 at the run's feasible non-KKT MFCQ accumulation points — the lemmas themselves give
-  point-dependent constants near one such point. No CQ is proved or discharged anywhere in
-  this program.
+  (R1(d)): the lemmas themselves give point-dependent constants near one feasible non-KKT
+  MFCQ point. No CQ is proved or discharged anywhere in this program. [Scoped re-review,
+  2026-12-14:] each package is STRONGER than the compactness-covering consequence of KLV26
+  Lemma 4 / FLT02 Lemma 5 at the run's feasible non-KKT MFCQ accumulation points. Both lemmas
+  hold only on the two-sided range `ξ·h ≤ Δ ≤ ν` of FLT02 (3.7), and they bound A FEASIBLE
+  solution `d` of the radius-Δ QP, reaching the committed step only through GLOBAL QP
+  optimality. They supply the compatibility scale and a linear decrease on `[μc·h, ν]`. hL3
+  has no ceiling (every `Δ ≥ μc·h`), and T3 consumes it at the committed `R.Δ k`, unbounded
+  above. Above `ν` the row is either the monotonicity of `Δq` in Δ (global optimality — the
+  second missing ingredient named under SQ1-HB in `HBranchCriticality`'s docstring) or the
+  v0.2.1 safeguard's Cauchy contract taken as a hypothesis.
 - Anchor: the v0.2.1 Cauchy safeguard's contract (SqpCauchy C1/C2) on every offered step class
   — kOptimal, kInexact (`include/hven/detail/sqp/qp_inexact_acceptance.h:39-64`), failed-QP
   (`src/sqp/sqp_solver.cpp:11236-11238`) — against the one `ctx.pred_df`
@@ -496,9 +506,13 @@ index live inside each ε-package — re-gated 2026-12-14).
   is the assert" is WRONG as written]: an UNCONDITIONAL per-step assert on the total `pred_df`
   would fire on legitimate iterates (pred < 0 at χ = 0 — reviewer's witness under finding A).
   What is code-measurable for the v0.2.1 safeguard: the TANGENTIAL bound measured from the
-  normal point (GT 2010 (2.24)'s own form), or a χ-gated probe; restricted to trials with
-  `elastic_applied == false`. The Lean rows themselves (ε-tail constants) are not assertable.
-  Until a tangential-form safeguard ships, nothing.
+  normal point (GT 2010 (2.24)'s own form), or a χ-gated probe (a diagnostic only); restricted
+  to trials with `elastic_applied == false`. The Lean rows themselves (ε-tail constants) are
+  not assertable. Until a tangential-form safeguard ships, nothing. A tangential-form assert
+  does NOT by itself deliver the gated total-pred row [scoped re-review, 2026-12-14]. The
+  bridge (not proved in this tree) needs a normal-step bound `‖n_k‖ ≤ κn·h_k`, a bound on
+  `∇f` along the run (so the normal component costs at most `C·h_k` of model decrease, `C`
+  named from κn, that bound and κH), `μc ≥ 2C/(c₁ε)`, and `h_k` small on the tail.
 
 **L4 — one `pred_df`, shared σ = η ∈ (0,1)** (binder `η`).
 - Lean: built into `CriticalityRun` via `f_coh`/`FStep` at the `PredData` oracle (SF-1 H1/H2);
@@ -599,7 +613,11 @@ Verified by reading the pinned code this pass:
      `trial(x_k, Δ_k)`;
    - **zero-step commits labelled kAcceptObjectiveStep WITHOUT judgement**
      (`sqp_solver.cpp:11465-11467`);
-   - **full-step mode** (`src/sqp/globalization/funnel.cpp:58-60`).
+   - **full-step mode** (`src/sqp/globalization/funnel.cpp:58-60`);
+   - **elastic-ACCEPTED commits** (`elastic_applied == true`, judged at
+     `sqp_solver.cpp:11465-11467`) [added on the scoped re-review, 2026-12-14]: the committed
+     point is the elastic subproblem's step, not the radius-Δ QP trial that `trial`, the L3/L7
+     rows and the L6 ladder read (the L6 row's exclusion is one instance of this).
    A shipped solve containing any of these majors is not a `CriticalityRun`, and T3/T4/T5 say
    nothing about it.
 

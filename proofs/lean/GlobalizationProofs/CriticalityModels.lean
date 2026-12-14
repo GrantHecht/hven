@@ -21,9 +21,14 @@ the headlines are demonstrably non-vacuous.
   `χ_k > 0` at EVERY major under the RE-GATED hypotheses — `θ = 3·|x|`, `χ = |x|`,
   `x_k = 2^{-k}`, all-h run with the exact `klvUpdate` width recursion
   `τ_k = 3(k+4)·2^{-(k+1)}` and `FunnelInit`. The per-ε packages hold with a NONTRIVIAL tail
-  index: for each ε the gate closes at `K₀(ε)` with `2^{-K₀} < ε` (the packaged form is
-  exactly what makes a run with `χ_k → 0`, `χ_k > 0` admissible — the old ungated rows were
-  unsatisfiable on it, since `pred ≡ 0` certifies nothing at `χ_k > 0`).
+  index: for each ε the gate closes at `K₀(ε)` with `2^{-K₀} < ε` (the packaged form admits
+  THIS run, with `χ_k → 0` and `χ_k > 0`; the old ungated rows were unsatisfiable on it, since
+  `pred ≡ 0` certifies nothing at `χ_k > 0`). NOT exercised by this witness (scoped
+  re-review, 2026-12-14): the hL3/hL7f/hL7h packages are VACUOUS on their tails (the gate
+  never opens past `K₀(ε)`, so no certificate or accuracy bound is ever used); `pred ≡ 0` and
+  `φ ≡ 0`; `hL6` is met at `j = 0` (no rung rejected); every major is an h-step, so T3 ends in
+  its FIRST disjunct and the f-branch argument (T2, T2b, the radius and pred floors) is never
+  reached. It does not show that ordinary runs, where the packages fire, are admitted.
 * **IF-2 model, consistent (DEGENERATE witness)** (`ifRun`): a genuinely DESCENDING run on
   `ℝ` — a stationary run cannot satisfy IF-2's rows (`hL4` forces `m < 0` at `θ = 0`, and
   IL7φ's quadratic upper bound fails for a constant `φ` with positive `pred`), so the model
@@ -37,7 +42,11 @@ the headlines are demonstrably non-vacuous.
   of the full step `α = 1` (the trial at `α = 1` violates the filter's `θmax` ceiling — both
   acceptance branches fail on membership), realized by the trial map
   `trial(x, α) = (1 − α)·x + 3·x³·max(2α − 1, 0)` with `θmax = 2`, `Cθ = Cφ = 4`,
-  `δ = 1/4`, `s_θ = 2`, `s_φ = 1`.
+  `δ = 1/4`, `s_θ = 2`, `s_φ = 1`. NOT exercised by this witness (scoped re-review,
+  2026-12-14): the IL2 certificate clause is VACUOUS (`χ = θ = |x|` makes the gates
+  `ε ≤ χ_k` and `θ_k ≤ ε/2` contradictory); `hL4` is vacuous (`θ_k > 0`, so its `θ = 0` gate
+  never opens); `αmin ≡ 0`; `hIL6R` is vacuous (no restores); every major is an f-step with
+  the filter frozen at `F₀`; the one backtrack is a membership (`θmax`) rejection.
 
 All models are committed and audited (three standard axioms); none weakened any hypothesis —
 had a set been unsatisfiable, that would have been a finding for the lead, not a patch. Two
@@ -232,9 +241,12 @@ theorem sq2_gate_closes (ε : ℝ) (hε : 0 < ε) :
 /-- **The positive-data consistency witness for the RE-GATED `sq1_trichotomy`** (added
 2026-12-14 per the faithfulness review): the full re-gated hypothesis set is satisfied by a
 run with `h_k = 3·2^{-k} > 0` and `χ_k = 2^{-k} > 0` at EVERY major — the per-ε packages hold
-with genuinely nontrivial tail indices (`sq2_gate_closes`), not by `crit ≡ 0`. This is
-exactly the run shape the UNGATED rows excluded (pred ≡ 0 certifies nothing at χ > 0), so it
-also witnesses that the re-gating is what admits ordinary `χ → 0` runs.
+with genuinely nontrivial tail indices (`sq2_gate_closes`), not by `crit ≡ 0`. The UNGATED
+rows excluded this run (pred ≡ 0 certifies nothing at χ > 0); the re-gated rows admit it.
+NOT exercised (scoped re-review, 2026-12-14): the hL3/hL7f/hL7h packages are vacuous on their
+tails (the certificate and accuracy bounds are never used); `hL6` is met at `j = 0`; every
+major is an h-step, so T3 ends in its first disjunct and its f-branch is never reached. It
+does not witness that ordinary `χ → 0` runs, where the packages fire, are admitted.
 
 RULE-LEVEL (module header): toy oracle data; no solver-run claim. -/
 theorem sq1_trichotomy_pos_consistent :
@@ -340,8 +352,11 @@ compatibility gate) — on which `hNoSub` fails at EVERY major (`Δ_k = 2^{-k} <
 μ·h_k`) and the committed radii VANISH. So T6's floor genuinely needs `hNoSub`: the remaining
 rows cannot replace it, and without the Δ° reset (or `hNoSub`), carry-forward + uniform
 window acceptance + gap admit vanishing radii once commits run below the compatibility
-scale. Consequence for the lead's reset-vs-guard decision: the reset (or something enforcing
-the floor) is doing real work; it is not implied by the rest of the row set.
+scale. Scope (scoped re-review, 2026-12-14): this shows `hNoSub` independent of the other
+rows WITHIN T6's row set only. The run is all h-steps with `χ ≡ 0`, `pred ≡ 0` and a
+radius-ignoring trial, so it says nothing about the f-branch regime (f-steps, `χ ≥ ε`,
+`pred > 0`, radius-dependent trials). Whether the reset (or some floor-enforcing guard) does
+real work there is NOT settled by this model.
 
 **Classification (lead's standing rule): RULE-LEVEL** — a property of the acceptance relation
 and the run predicate on toy oracle data (`θ = 3|x|`, radius-ignoring halving trial,
@@ -701,8 +716,12 @@ EVERY major AND at least one genuine backtrack — major 0's ladder is `j = 1` w
 step `α = 1` REJECTED (its trial value 3 violates the filter's `θmax = 2` ceiling, so BOTH
 acceptance branches fail on membership) and `α = 1/2` committed. The per-ε IL2 package holds
 with `ε₁ := ε/2`: the gates `ε ≤ χ_k = |x_k|` and `θ_k = |x_k| ≤ ε/2` are jointly
-unsatisfiable, so the certificate clause is vacuous while BOTH gate predicates are genuinely
-exercised along the run (χ and θ coincide and decrease through every level).
+unsatisfiable, so the certificate clause is VACUOUS. Each gate alone holds at some index (χ
+and θ coincide and decrease through every level), but never both at once, so the
+certificate itself is never used. NOT exercised (scoped re-review, 2026-12-14): the IL2
+certificate clause; `hL4` (vacuous at `θ_k > 0`); `αmin ≡ 0`; `hIL6R` (no restores); h-steps
+and filter growth (filter frozen at `F₀`); any rejection other than the `θmax` membership
+one.
 
 RULE-LEVEL (module header): toy oracle data; no solver-run claim. -/
 theorem wb_theorem2_pos_consistent :

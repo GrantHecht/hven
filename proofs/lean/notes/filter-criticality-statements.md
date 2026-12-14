@@ -627,4 +627,6 @@ The review ruled IF-2 well calibrated; three touch-ups land here, all same-day:
   reviewer-requested model with `θ_k = |x_k| > 0` at every major and one genuine backtrack
   (major 0 rejects α = 1 on the filter's θmax ceiling and commits α = 1/2); the earlier
   `ifRun` witness is relabelled "consistent (DEGENERATE witness)" with its non-exercised
-  features listed (θ ≡ 0, α ≡ 1).
+  features listed (θ ≡ 0, α ≡ 1). [Scoped re-review, 2026-12-14:] the positive witness has its
+  own non-exercised list (its docstring): the IL2 certificate clause is vacuous (χ = θ makes
+  the two gates contradict), `hL4` is vacuous, and `αmin ≡ 0`.

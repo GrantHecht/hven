@@ -72,10 +72,18 @@ L3. The SQ-1 decrease certificate at (c₁, χ_k, κ_H, Δ): on accepted f-steps
     stronger than the sources and unsatisfiable on ordinary runs (pred can be negative at
     feasible-side-approached near-KKT points with χ = 0, and the needed μc is unbounded near a
     KKT point approached from the infeasible side). The per-ε tail uniformity of μc and c₁ is
-    the compactness-covering consequence of KLV26 Lemma 4 (p. 340) / FLT02 Lemma 5 (p. 52) at
-    the run's feasible non-KKT MFCQ accumulation points — a hypothesis, not a theorem. The
-    contract shape is the v0.2.1 safeguard's (`SqpCauchy` C1/C2); see `Sq1Cert`'s docstring
-    for the total-vs-tangential caveat against GT 2010 (2.24).
+    a hypothesis, not a theorem, and the row is STRONGER than what KLV26 Lemma 4 (p. 340) /
+    FLT02 Lemma 5 (p. 52) supply even after compactness covering at the run's feasible
+    non-KKT MFCQ accumulation points (scoped re-review, 2026-12-14): both lemmas hold only on
+    the two-sided range `ξ·h ≤ Δ ≤ ν` of FLT02 (3.7), and they bound A FEASIBLE solution `d`
+    of the radius-Δ QP, reaching the committed step only through GLOBAL QP optimality. They
+    supply the compatibility scale and a linear decrease on `[μc·h, ν]`. hL3 has no ceiling
+    (every `Δ ≥ μc·h`), and T3 consumes it at the committed `R.Δ k`, unbounded above. Above
+    `ν` the row is either the monotonicity of `Δq` in Δ (global optimality — the second
+    missing ingredient named in `HBranchCriticality`) or the v0.2.1 safeguard's Cauchy
+    contract taken as a hypothesis. The contract shape is the v0.2.1 safeguard's (`SqpCauchy`
+    C1/C2); see `Sq1Cert`'s docstring for the total-vs-tangential caveat against
+    GT 2010 (2.24).
 L4. Switching (10) and Armijo (11) read the ONE `pred_df` with σ = η ∈ (0,1) (SF-1's H1/H2;
     `funnel.cpp:86`, `:88-92`, computed once `sqp_solver.cpp:11415-11416`).
 L5. Start-of-major radius floor `Δ° ≤ Δstart k` on a tail `k ≥ K₀` (review change S2) after
@@ -291,7 +299,13 @@ total-pred form (the Armijo/decrease accounting pays with the judged total `pred
 under the ε-criticality + tail gates of the re-gated rows. Consequence for the v0.2.1
 safeguard: an UNCONDITIONAL per-step assert on total `pred` would fire on legitimate iterates
 (e.g. `f = x₁ + ½x₂²`, `c = x₁` at `(−h, 0)`: every compatible step has `pred = −h < 0` with
-`χ = 0`); what is code-measurable is the tangential bound from the normal point, or nothing. -/
+`χ = 0`). What is code-measurable is the tangential bound from the normal point, or a χ-gated
+probe (a diagnostic only: the row's ε-tail constants are not code-known); until a
+tangential-form safeguard ships, nothing. A tangential-form assert does NOT by itself deliver
+the gated total-pred row this predicate states. The bridge (not proved in this tree) needs a
+normal-step bound `‖n_k‖ ≤ κn·h_k`, a bound on `∇f` along the run (so the normal component
+costs at most `C·h_k` of model decrease, `C` named from κn, that bound and κH),
+`μc ≥ 2C/(c₁ε)`, and `h_k` small on the tail. -/
 def Sq1Cert (c₁ κH : ℝ) : ℝ → ℝ → ℝ → Prop :=
   fun χ Δ pred => SqpCauchy.CauchyContract c₁ χ κH Δ pred
 
@@ -533,7 +547,8 @@ KLV26 Lemma 4 at the oracle; per review change R1 all per-trial hypotheses are g
 compatibility scale `μc·h_k ≤ Δ` and the produced `μ` is `≥ μc`; per the 2026-12-14
 faithfulness review the certificate and accuracy rows are additionally gated by the tail
 index `K₀` and the criticality level `ε ≤ χ_k` — the rows are consumed, and now stated, only
-where KLV26 Lemma 4 / FLT02 Lemma 5 supply them). At criticality `ε ≤ χ_k` on the `K₀`-tail
+on the ε-criticality tail where KLV26 Lemma 4 / FLT02 Lemma 5 operate, but with no ceiling
+`ν`: see the module header's L3). At criticality `ε ≤ χ_k` on the `K₀`-tail
 and width `τlo ≤ τ_k`, every compatible trial radius in `[μ·h_k, Δacc]` is accepted as a FULL
 f-type step: membership from L7h against `τlo`, switching (10) from the certificate against
 `δ·h²`, Armijo (11) from L7f with `(1−η)·pred ≥ n·M·Δ²`. -/
@@ -664,9 +679,12 @@ ALONG ACCEPTED F-STEPS (the kind is inside the frequently).
 **A conditional schema, not a solver-run claim**: the L-rows are hypotheses about the oracle
 run (several not code-assertable — statements document §4); nothing here claims the shipped
 solver satisfies them. Where the constraint qualification lives: in each ε-package's tail
-uniformity of `μc`, `c₁` and the certificate — the compactness-covering consequence of KLV26
-Lemma 4 (p. 340) / FLT02 Lemma 5 (p. 52) at the run's feasible non-KKT MFCQ accumulation
-points; hypothesized, never proved. `hL6`'s compatibility gate carries its own code-side
+uniformity of `μc`, `c₁` and the certificate; hypothesized, never proved. The hL3 row is
+stronger than the compactness-covering consequence of KLV26 Lemma 4 (p. 340) / FLT02 Lemma 5
+(p. 52): those lemmas hold only on FLT02 (3.7)'s `ξ·h ≤ Δ ≤ ν` and bound a feasible QP
+solution, while this proof applies hL3 at the committed `R.Δ k`, which has no ceiling. Above
+`ν` the row stands in for global QP optimality (monotone `Δq`) or the safeguard's Cauchy
+contract (module header, L3). `hL6`'s compatibility gate carries its own code-side
 constant `μ₆`, no longer conflated with the packages' analysis constants. -/
 theorem sq1_trichotomy
     (P : FunnelParams) (D : CritData X) {η : ℝ}
