@@ -248,3 +248,8 @@ import GlobalizationProofs
 #print axioms GlobalizationProofs.IpmWatchdog.consec_le_calls
 #print axioms GlobalizationProofs.IpmWatchdog.accept_breaks_run
 #print axioms GlobalizationProofs.IpmWatchdog.mu_change_resets_not_reverts
+#print axioms GlobalizationProofs.IpmL1Condensation.pivot_pos
+#print axioms GlobalizationProofs.IpmL1Condensation.recovered_satisfy_eliminated
+#print axioms GlobalizationProofs.IpmL1Condensation.eliminated_forces_recovery
+#print axioms GlobalizationProofs.IpmL1Condensation.condensed_iff_row
+#print axioms GlobalizationProofs.IpmL1Condensation.step_identity

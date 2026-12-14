@@ -919,5 +919,19 @@ iterations, unbroken by an accept or μ-change, precede every arming),
 narrowing stays hypothesis W2 (hven-original, ON/OFF empirical). Code hypotheses W1–W3 in the
 module header.
 
+**2026-12-14 — IR-5 (`IpmL1Condensation`), ipm-rep #37 / C.8.** Status: proved (statements
+under review). The condensed l1 restoration's per-row block elimination
+(`l1_restoration.h:60-125`; `update_pivots`, `condensed_residuals`, `recover_elastic_steps` at
+`ipm_solver_globalization.cpp:2628-2784`) against WB06 §3.3's explicit elastic system, one row
+(elastic groups of different rows never couple, so the scalar identity is the block identity):
+`pivot_pos`; `recovered_satisfy_eliminated` (the shipped recovery honors (E2)–(E5) for every
+Δy); `eliminated_forces_recovery` (the elimination is invertible — the recovered steps are the
+unique consistent completion); `condensed_iff_row` (the shipped pivot and r̃ are algebraically
+exact — this one needs no interiority: it is a ring identity in the quotient atoms);
+`step_identity` (C.8: the condensed (Δx, Δy) are exactly the enlarged system's projections —
+every divergence is floating-point, not algebraic; STEENBRD's 116.7× miss stays empirical and
+gates the M8 decision, per deviation (a)'s disclosed 1/μ pivot conditioning asymmetry). Code
+hypotheses C1–C3 in the module header.
+
 Build time (informational): a clean build of the seventeen `GlobalizationProofs` modules took 41 s
 wall time (mathlib from the cache, `nice -n 19`, 3 threads).

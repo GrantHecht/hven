@@ -309,3 +309,12 @@
 'GlobalizationProofs.IpmWatchdog.mu_change_resets_not_reverts' depends on axioms: [propext,
  Classical.choice,
  Quot.sound]
+'GlobalizationProofs.IpmL1Condensation.pivot_pos' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmL1Condensation.recovered_satisfy_eliminated' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.IpmL1Condensation.eliminated_forces_recovery' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.IpmL1Condensation.condensed_iff_row' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmL1Condensation.step_identity' depends on axioms: [propext, Classical.choice, Quot.sound]
