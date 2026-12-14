@@ -20,3 +20,7 @@ import GlobalizationProofs.IpmSlackReset
 import GlobalizationProofs.IpmWipe
 import GlobalizationProofs.IpmClassicMerit
 import GlobalizationProofs.SqpSignature
+import GlobalizationProofs.SqpRetraction
+import GlobalizationProofs.SqpBoxInvariance
+import GlobalizationProofs.SqpZeroStep
+import GlobalizationProofs.FunnelConstantsTwo

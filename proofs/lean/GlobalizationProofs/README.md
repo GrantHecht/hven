@@ -803,5 +803,33 @@ F4(d) `shrink_four_iff` (`(1/2)^r ≤ 1/10 ⟺ r ≥ 4`, the `kRestoreMinRejecti
 `kTrShrinkFactor = 0.5` coupling, `funnel.h:152`, `trust_region.h:28`). Fail-safety only: the
 lever's value stays with the register. Code hypotheses S1–S4 in the module docstring.
 
+**2026-12-14 — SF-4 (`SqpRetraction`), SF-5 (`SqpBoxInvariance`), SF-6 (`SqpZeroStep`),
+SF-7 (`FunnelConstantsTwo`).** Status: proved (statements under review).
+*SF-4* (sqp-rep #22): the retraction state machine (`funnel.h:441-451`, `funnel.cpp:38-39`)
+transcribed; `retract_judge_width_id` (retraction restores the pre-judge width for every
+verdict), `retract_noop_unjudged` + `retract_idempotent` (no standing judgement → no-op; a
+double rollback cannot undo the previous major), `unjudged_commit_shields`
+(`note_unjudged_commit` protects the older judgement), `judge_after_retract` (from the next
+judge call on, the rolled-back judgement is invisible — the strategy-state half of "equals a
+driver that never committed the non-finite point"; the iterate half is the driver's, pinned by
+`SqpSolverNonfiniteRollback.*`). The `dynamic_cast` interface gap stays a CONFORM finding for a
+second strategy, not Lean work.
+*SF-5* (sqp-rep F6): `box_run_invariant` (invariant propagation over the commit-site
+enumeration, one hypothesis per site — B1 QP box hard `sqp_solver.cpp:1181-1210`, B2 failed-QP
+gate in-box `:1291`, B3 elastic folds TR into the original box `elastic.h:182-190`, B4
+restoration carries the box + resume box conjunct `:8443`, B5 start projected);
+`boxViol1_eq_zero_iff`, `h_eq_full_on_box`, `boxViol1_pos_of_outside` (the bound-free h IS the
+KLV h exactly on the invariant set, and genuinely differs off it).
+*SF-6* (sqp-rep #20): `zero_step_inactive_kkt` (d = 0 solving the QP with the radius INACTIVE
+forces `g = 0` — the unjudged accept commits a model-stationary point, 1-D model),
+`zero_step_active_not_kkt` (at `Δ = 0` a zero step is "optimal" at `g = −1`: the TR-inactive
+conjunct is strictly necessary), `unjudged_zero_commit_preserves` (the exact-zero idealization
+is a modelled stay; the tolerance gap remains model–code item 16's).
+*SF-7* (strat F10): `hvenSqpFunnelParams` (KLV Table 1 verbatim, `funnel.h:90-113`) and the IPM
+set (`IpmWipe.ipmWipeParams`); named corollaries `sqp_rho_eq` (ρ = 0.995), `ipm_rho_eq`
+(ρ = 0.99995), `sqp_klv_contract`, `ipm_klv_contract`, `rho_gap` (the IPM bound is strictly
+weaker) — the "which funnel" claim as a checked artifact; the constants decision stays the
+register's A/B.
+
 Build time (informational): a clean build of the seventeen `GlobalizationProofs` modules took 41 s
 wall time (mathlib from the cache, `nice -n 19`, 3 threads).
