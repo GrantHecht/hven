@@ -388,6 +388,8 @@ import QpKernelProofs
 #print axioms QpKernelProofs.cong_err
 #print axioms QpKernelProofs.FPModel.congLam_le
 #print axioms QpKernelProofs.FPModel.cong_fp_sound
+-- Group 14l: PO-6, the DenseBorder block-elimination formulas
+#print axioms QpKernelProofs.po6_block_elim
 -- Group 13d: FROB-TRACK-FP refuted
 #print axioms QpKernelProofs.FPModel.ft_T2_wrong_sign
 #print axioms QpKernelProofs.triv_gamma0

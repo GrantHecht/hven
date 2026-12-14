@@ -344,4 +344,59 @@ theorem mode_b_consequence (h : D.Hyp) {lam κlo : ℝ} (hlam : 0 < lam)
 
 end MBData
 
+/-! ### PO-6 (group 14l): the DenseBorder block-elimination formulas
+
+For the bordered system `[[K₀, U], [Uᵀ, V]]` with Schur complement `C := V − UᵀK₀⁻¹U`: the
+block-elimination solution `z := C⁻¹(c − UᵀK₀⁻¹b)`, `x := K₀⁻¹(b − Uz)` solves the system, and
+the bordered matrix is nonsingular when `K₀` and `C` are. PO-6's second half — that Theorem MB's
+residuals are evaluated on the ORIGINAL rows, so no property of `C` is needed for soundness — is
+how MB is already stated above: `mb_gradient` and the `MBData` theorems take ANY computed pair and
+only its explicit residuals. -/
+
+section PO6
+
+open Matrix
+
+variable {n₁ n₂ : Type*} [Fintype n₁] [Fintype n₂] [DecidableEq n₁] [DecidableEq n₂]
+
+/-- **PO-6, block elimination** (mode B's DenseBorder): with `K₀` and the Schur complement
+`C = V − UᵀK₀⁻¹U` nonsingular, `z := C⁻¹(c − UᵀK₀⁻¹b)` and `x := K₀⁻¹(b − Uz)` satisfy
+`K₀x + Uz = b` and `Uᵀx + Vz = c`, and the bordered matrix `[[K₀, U], [Uᵀ, V]]` is nonsingular.
+Proved (statement under review). -/
+theorem po6_block_elim (K : Matrix n₁ n₁ ℝ) (U : Matrix n₁ n₂ ℝ) (V : Matrix n₂ n₂ ℝ)
+    (hK : IsUnit K.det) (hC : IsUnit (V - Uᵀ * K⁻¹ * U).det) (b : n₁ → ℝ) (c : n₂ → ℝ) :
+    K *ᵥ (K⁻¹ *ᵥ (b - U *ᵥ ((V - Uᵀ * K⁻¹ * U)⁻¹ *ᵥ (c - Uᵀ *ᵥ (K⁻¹ *ᵥ b)))))
+        + U *ᵥ ((V - Uᵀ * K⁻¹ * U)⁻¹ *ᵥ (c - Uᵀ *ᵥ (K⁻¹ *ᵥ b))) = b ∧
+      Uᵀ *ᵥ (K⁻¹ *ᵥ (b - U *ᵥ ((V - Uᵀ * K⁻¹ * U)⁻¹ *ᵥ (c - Uᵀ *ᵥ (K⁻¹ *ᵥ b)))))
+        + V *ᵥ ((V - Uᵀ * K⁻¹ * U)⁻¹ *ᵥ (c - Uᵀ *ᵥ (K⁻¹ *ᵥ b))) = c ∧
+      IsUnit (Matrix.fromBlocks K U Uᵀ V).det := by
+  set z : n₂ → ℝ := (V - Uᵀ * K⁻¹ * U)⁻¹ *ᵥ (c - Uᵀ *ᵥ (K⁻¹ *ᵥ b)) with hz_def
+  have hKK : ∀ w : n₁ → ℝ, K *ᵥ (K⁻¹ *ᵥ w) = w := fun w => by
+    rw [mulVec_mulVec, Matrix.mul_nonsing_inv _ hK, one_mulVec]
+  have hCz : (V - Uᵀ * K⁻¹ * U) *ᵥ z = c - Uᵀ *ᵥ (K⁻¹ *ᵥ b) := by
+    rw [hz_def, mulVec_mulVec, Matrix.mul_nonsing_inv _ hC, one_mulVec]
+  refine ⟨?_, ?_, ?_⟩
+  · rw [hKK]
+    abel
+  · -- Uᵀ(K⁻¹(b − Uz)) + Vz = UᵀK⁻¹b − UᵀK⁻¹Uz + Vz = UᵀK⁻¹b + Cz = c
+    have h1 : Uᵀ *ᵥ (K⁻¹ *ᵥ (b - U *ᵥ z)) =
+        Uᵀ *ᵥ (K⁻¹ *ᵥ b) - (Uᵀ * K⁻¹ * U) *ᵥ z := by
+      rw [mulVec_sub, mulVec_sub, mulVec_mulVec, mulVec_mulVec, mulVec_mulVec,
+        Matrix.mul_assoc]
+    have h2 : (V - Uᵀ * K⁻¹ * U) *ᵥ z = V *ᵥ z - (Uᵀ * K⁻¹ * U) *ᵥ z := sub_mulVec _ _ _
+    rw [h1]
+    have h3 := hCz
+    rw [h2] at h3
+    have h4 : V *ᵥ z - (Uᵀ * K⁻¹ * U) *ᵥ z + Uᵀ *ᵥ (K⁻¹ *ᵥ b) = c := by
+      rw [h3]
+      abel
+    calc Uᵀ *ᵥ (K⁻¹ *ᵥ b) - (Uᵀ * K⁻¹ * U) *ᵥ z + V *ᵥ z
+        = V *ᵥ z - (Uᵀ * K⁻¹ * U) *ᵥ z + Uᵀ *ᵥ (K⁻¹ *ᵥ b) := by abel
+      _ = c := h4
+  · haveI := K.invertibleOfIsUnitDet hK
+    rw [Matrix.det_fromBlocks₁₁, Matrix.invOf_eq_nonsing_inv]
+    exact hK.mul hC
+
+end PO6
+
 end QpKernelProofs

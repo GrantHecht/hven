@@ -353,6 +353,7 @@
 'QpKernelProofs.cong_err' depends on axioms: [propext, Classical.choice, Quot.sound]
 'QpKernelProofs.FPModel.congLam_le' depends on axioms: [propext, Classical.choice, Quot.sound]
 'QpKernelProofs.FPModel.cong_fp_sound' depends on axioms: [propext, Classical.choice, Quot.sound]
+'QpKernelProofs.po6_block_elim' depends on axioms: [propext, Classical.choice, Quot.sound]
 'QpKernelProofs.FPModel.ft_T2_wrong_sign' depends on axioms: [propext, Classical.choice, Quot.sound]
 'QpKernelProofs.triv_gamma0' depends on axioms: [propext, Classical.choice, Quot.sound]
 'QpKernelProofs.triv_nrm2HiL_nil' depends on axioms: [propext, Classical.choice, Quot.sound]

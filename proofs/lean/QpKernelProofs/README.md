@@ -494,6 +494,17 @@ transcribed as SEQUENTIAL down-rounded division: `D := 1 +up (‖ŷ + e_q‖_hi 
 | `congLam_le` | `λ′_lo ≤ λ/(1 + ‖y + e_q‖)²` | proved | hypotheses: `λ_lo ≤ λ`, TOTAL error `‖y − ŷ‖ ≤ e_y` (its `E_dot` component is the `dotFl_err`/`eDot` pattern of groups 9/14b/14i, not repeated), `‖ŷ + e_q‖ ≤ z_hi`; ADDED HYPOTHESIS `0 ≤ λ_lo` — the exact core needs `0 ≤ λ`, and a negative `λ_lo` divided by a larger denominator moves the WRONG way, so a `λ_lo < 0` reading must be refused, not converted |
 | `cong_fp_sound` | `λ′_lo` is a valid curvature bound for the swapped `GᵀM_sG`, `G = msG y q` | proved | the above plus `swap_lambda`'s `y_q ≠ 0` and `λ` valid for `M_s` |
 
+### Group 14l (PO-6, mode B's DenseBorder) — UNREVIEWED, proved (statement under review)
+
+The block-elimination half of PO-6. The other half — that Theorem MB's residuals are evaluated on
+the ORIGINAL rows, so no property of the Schur complement is needed for soundness — is how MB is
+already stated (`mb_gradient` and the `MBData` theorems take ANY computed pair and only its
+explicit residuals); no new statement is needed for it. `ModeB.lean` (section `PO6`).
+
+| Lean name | Statement | Verdict | Notes / added hypotheses |
+|---|---|---|---|
+| `po6_block_elim` | with `K₀` and `C = V − UᵀK₀⁻¹U` nonsingular, `z := C⁻¹(c − UᵀK₀⁻¹b)`, `x := K₀⁻¹(b − Uz)` solve `K₀x + Uz = b`, `Uᵀx + Vz = c`, and `[[K₀, U], [Uᵀ, V]]` is nonsingular | proved | exact statement; the computed solve's floating-point error needs no bound here precisely because of MB's original-rows evaluation |
+
 ### Group 11 (T6(b), code `ExactAccumulator` and `farkas_exact_exceeds`) — proved (statement reviewed)
 
 Formalized against `origin/m8-integration` @ `8b9280332` (`exact_sum.{h,cpp}`, `walk_engine.cpp`).
