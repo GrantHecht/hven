@@ -1001,3 +1001,17 @@ lead's ruling — not proved. FLT02 standing per the lead: the scratchpad copy m
 for structure; UNVERIFIED-AGAINST-SOURCE stays until the faithfulness reviewer lifts it. Kind:
 (A) over the classified run model for the theorems as stated; (B) in force for L3/L5's contract
 reading (safeguard + Δ° reset, not shipped at f651ed1f8 — §5 findings unchanged).
+
+**2026-12-14 (third entry, same day) — SQ1-T6 ruled PROVE AS STATED; proved, with corollary.
+UNREVIEWED.** The lead's ruling on the proof-push hand-back: T6 signatures accepted, T6 to be
+proved as stated. `sq1_carry_forward_floor` is green: induction with invariant
+`min(Δ_{K₀}, γ·Δacc) ≤ Δ_k`; at major k+1 the ladder's `hstart` comes from `hNoSub` at k+1 plus
+the rung bound `Δ_{k+1} = Δstart(k+1)·γ^j ≤ Δstart(k+1)` (γ < 1) — the route the lead flagged,
+not from `hcf`, and no monotonicity of `h` is used; `hcf` only carries the invariant into the
+next start radius. Docstring states plainly that `hNoSub` is NOT assertable in code (`μ` is an
+analysis constant); its role is to identify what the v0.2.1 Δ° reset buys
+(`SqpCauchy.carry_forward_vanishing_run` is the matching negative). Corollary
+`sq1_carry_forward_fTail_false` (SQ1-T6c): T6's floor discharges `sq1_fTail_false`'s
+committed-radius floor hypothesis, so the f-branch conclusion holds under carry-forward +
+`hNoSub` with NO L5. Audit: 280 declarations, three standard axioms, zero sorry. Kind: (A)
+over the classified run model; `hNoSub` itself is explicitly non-assertable — analysis-only.

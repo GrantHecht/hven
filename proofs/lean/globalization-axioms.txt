@@ -358,3 +358,7 @@
 'GlobalizationProofs.SqpCriticality.sq1_trichotomy' depends on axioms: [propext, Classical.choice, Quot.sound]
 'GlobalizationProofs.SqpCriticality.sq1_fTail_liminf' depends on axioms: [propext, Classical.choice, Quot.sound]
 'GlobalizationProofs.SqpCriticality.sq1_trichotomy_with_hb' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpCriticality.sq1_carry_forward_floor' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpCriticality.sq1_carry_forward_fTail_false' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]

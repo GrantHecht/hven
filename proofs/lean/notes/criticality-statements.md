@@ -87,8 +87,9 @@ exactly SQ1-T2/T2b/T3 below.
 (`sq1_accept_radius`), T2b (`sq1_ladder_floor`), T3 (`sq1_trichotomy`), T4
 (`sq1_fTail_liminf`), T5 (`sq1_trichotomy_with_hb`) and the helper
 `CriticalityRun.fTail_width_const` are all PROVED GREEN in `SqpCriticality.lean` and audited
-(three standard axioms only), with the signatures exactly as revised in §2. SQ1-T6 remains
-signature-only, awaiting ruling.
+(three standard axioms only), with the signatures exactly as revised in §2. SQ1-T6 was ruled
+PROVE AS STATED on the hand-back review (lead, same day) and is now PROVED GREEN too, with its
+one-line corollary SQ1-T6c (`sq1_carry_forward_fTail_false`) — see its §2 subsection.
 
 ## 2. Theorem statements (signatures; one subsection per theorem)
 
@@ -294,10 +295,16 @@ restore-free tail) is the oracle-level reading of SR-3's shipped entry cap
 kind = restore occurs at most `max_restoration_entries` times, so the hypothesis is a code
 fact for shipped runs and a genuine restriction only for rule-level budget-free runs.
 
-### SQ1-T6 (OPTIONAL) — the no-reset alternative. SIGNATURE AWAITING RULING — DO NOT PROVE
+### SQ1-T6 — the no-reset alternative. RULED PROVE AS STATED (lead, 2026-12-14) — PROVED GREEN
 
-Added at the lead's request, strictly after T2–T5, signature only (type-checked like the rest);
-it goes to the lead for ruling before any proof is attempted.
+Added at the lead's request, strictly after T2–T5, signature first; the lead's ruling on the
+hand-back review was PROVE AS STATED, and the proof is now green in `SqpCriticality.lean`. The
+lead's flagged step was the one needed: `hstart` at major k+1 comes from `hNoSub` at k+1 PLUS
+the rung bound `R.Δ(k+1) = Δstart(k+1)·γ^j ≤ Δstart(k+1)` (γ < 1) — NOT from `hcf`, which
+enters only to carry the invariant into the next start radius — and the proof uses no
+monotonicity of `h`. The theorem's docstring states plainly that `hNoSub` is NOT assertable in
+code as stated (`μ` is an analysis constant, produced by SQ1-T2, never computed by the solver);
+its role is to identify what the Δ° reset buys.
 
 ```lean
 theorem sq1_carry_forward_floor
@@ -331,7 +338,14 @@ counterexample found while type-checking. What this pins down, with
 removal of `hNoSub` — the `Δ < μ·h` circularity (a committed radius that slips below the
 compatibility scale can keep the next major's whole ladder below it) is the only failure mode
 the reset closes; a cheaper guard enforcing `hNoSub` directly would do the same job for the
-floor. NOT PROVED; awaiting the lead's ruling.
+floor. PROVED GREEN per the ruling, together with the one-line corollary:
+
+**SQ1-T6c (`sq1_carry_forward_fTail_false`)**: T6's floor discharges the committed-radius floor
+hypothesis `hΔ` of `sq1_fTail_false` verbatim (at `Δ⋆ = min(Δ_{K₀}, γ·Δacc) > 0`, positive by
+the run's `Δ_pos`), so the all-f-tail contradiction — the f-branch conclusion — holds under
+carry-forward + `hNoSub` with NO L5. Signature: `sq1_fTail_false`'s hypothesis block (hη, c₁/κH
+certificate, all-f tail from K, `ε ≤ χ` on the tail, L1) plus T6's hypothesis block (hγ0, hγ1,
+hμ, hacc, hΔs, hcf, hNoSub, hAcc, hgap, gated hL6 on the K₀-tail), conclusion `False`.
 
 ## 3. Branch 2 — infinitely many accepted h-steps, finitely many accepted f-steps
 
@@ -534,9 +548,13 @@ only by the faithfulness reviewer, never by this lane.
 - Proofs of SQ1-T2, T2b, T3, T4, T5: **APPROVED TO PROVE — and LANDED GREEN the same day**
   (see the status note in §1; the T3 plan went through unchanged, with
   `CriticalityRun.fTail_width_const` the one helper added).
-- SQ1-T6: signature only, AWAITING RULING — do not prove.
+- SQ1-T6: ruled PROVE AS STATED (lead, 2026-12-14, hand-back review) — **PROVED GREEN**, with
+  the one-line corollary SQ1-T6c (`sq1_carry_forward_fTail_false`): f-branch conclusion under
+  carry-forward + `hNoSub` with NO L5.
 - The liminf bridge lemmas around `fFilter` (T4's `NeBot`/boundedness bookkeeping — S3).
-- The IF-2 (filter/WB05) instantiation of the skeleton — stays HELD (lead's ruling).
+- The IF-2 (filter/WB05) instantiation of the skeleton — RELEASED, statements-first (lead,
+  2026-12-14, hand-back review); its statements document is separate
+  (`filter-criticality-statements.md`), judged against WB05 only — no KLV26/funnel material.
 - C++-side: the v0.2.1 safeguard (L3) and Δ° reset (L5) themselves, with the §4 assert shapes;
-  findings §5 items 1-2 are the shipping gap they close; SQ1-T6 (if ruled in) delimits what the
+  findings §5 items 1-2 are the shipping gap they close; SQ1-T6 delimits what the
   reset buys against a cheaper `hNoSub` guard.

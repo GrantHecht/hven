@@ -418,8 +418,9 @@ def HBranchCriticality {σ : Strategy S} {η : ℝ} {D : CritData X}
 
 /-! ## The approved proof push (lead's statement review, 2026-12-14): SQ1-T2b, T2, T3, T4, T5
 
-Signatures as reviewed (`criticality-statements.md` §2, post-R1/S1–S3). SQ1-T6 is NOT here:
-signature only, awaiting the lead's ruling. -/
+Signatures as reviewed (`criticality-statements.md` §2, post-R1/S1–S3). SQ1-T6 was ruled
+PROVE AS STATED on the hand-back review (lead, 2026-12-14) and is proved at the end of this
+file with its corollary SQ1-T6c. -/
 
 namespace CriticalityRun
 
@@ -828,6 +829,90 @@ theorem sq1_trichotomy_with_hb
       | restore => exact absurd hkind hk.2
     exact (hHB hh ε hε).mono fun k hk => Or.inr hk
   · exact (hfs ε hε).mono fun k hk => Or.inl hk
+
+/-- **SQ1-T6: the carry-forward floor — the no-reset alternative** (ruled PROVE AS STATED,
+lead 2026-12-14). Without any start-radius floor (NO L5), carry-forward alone (`hcf`: each
+major's start radius is at least the previous committed radius) keeps every committed radius
+above `min(Δ_{K₀}, γ·Δacc)`, PROVIDED the run never commits below its own compatibility scale
+(`hNoSub`: `μ·h_k ≤ Δ_k`). Induction with that min as the invariant; at major `k+1` the ladder
+floor `sq1_ladder_floor` needs `hstart : μ·h_{k+1} ≤ Δstart (k+1)`, which comes from `hNoSub`
+at `k+1` together with the fact that a committed rung never exceeds its own start
+(`Δ_{k+1} = Δstart(k+1)·γ^j ≤ Δstart(k+1)`, since `γ < 1`) — NOT from `hcf`, and no
+monotonicity of `h` is used anywhere. `hcf` enters only to carry the invariant into the next
+start radius. **`hNoSub` is NOT assertable in code as stated**: `μ` is an analysis constant
+(produced by SQ1-T2, never computed by the solver), so no shipped assert can check
+`μ·h_k ≤ Δ_k`. Its role is to identify exactly what the v0.2.1 Δ° reset buys — the reset
+(L5, `SqpCauchy` C3) discharges the floor WITHOUT `hNoSub`, closing the `Δ_k < μ·h_k`
+circularity that this theorem must assume away; `SqpCauchy.carry_forward_vanishing_run` is
+the matching negative result. -/
+theorem sq1_carry_forward_floor
+    (P : FunnelParams) (D : CritData X) {η : ℝ}
+    (R : CriticalityRun (P.strategy P.klvUpdate) η D)
+    {γ : ℝ} (hγ0 : 0 < γ) (hγ1 : γ < 1) {Δstart : ℕ → ℝ}
+    {μ Δacc : ℝ} (hμ : 0 ≤ μ) (hacc : 0 < Δacc) {K₀ : ℕ}
+    (hΔs : ∀ k, K₀ ≤ k → 0 < Δstart k)
+    (hcf : ∀ k, K₀ ≤ k → R.Δ k ≤ Δstart (k + 1))
+    (hNoSub : ∀ k, K₀ ≤ k → μ * (curM D.toLS (R.seq k)).θ ≤ R.Δ k)
+    (hAcc : ∀ k, K₀ ≤ k → ∀ Δ, 0 < Δ → μ * (curM D.toLS (R.seq k)).θ ≤ Δ → Δ ≤ Δacc →
+      Acceptable (P.strategy P.klvUpdate) η D.toLS (R.seq k) Δ)
+    (hgap : ∀ k, K₀ ≤ k → μ * (curM D.toLS (R.seq k)).θ ≤ γ * Δacc)
+    (hL6 : ∀ k, K₀ ≤ k → ∃ j, R.Δ k = Δstart k * γ ^ j ∧
+      ∀ i < j, μ * (curM D.toLS (R.seq k)).θ ≤ Δstart k * γ ^ i →
+        ¬ Acceptable (P.strategy P.klvUpdate) η D.toLS (R.seq k) (Δstart k * γ ^ i)) :
+    ∀ k, K₀ ≤ k → min (R.Δ K₀) (γ * Δacc) ≤ R.Δ k := by
+  intro k hk
+  induction k, hk using Nat.le_induction with
+  | base => exact min_le_left _ _
+  | succ n hn ih =>
+    have hn1 : K₀ ≤ n + 1 := Nat.le_succ_of_le hn
+    obtain ⟨j, hΔeq, hleast⟩ := hL6 (n + 1) hn1
+    have hΔsn : 0 < Δstart (n + 1) := hΔs (n + 1) hn1
+    -- a committed rung never exceeds its own start: Δstart·γ^j ≤ Δstart (γ < 1)
+    have hrung : Δstart (n + 1) * γ ^ j ≤ Δstart (n + 1) :=
+      mul_le_of_le_one_right hΔsn.le (pow_le_one₀ hγ0.le hγ1.le)
+    -- hstart from hNoSub at k+1 + the rung bound (the lead's route; hcf NOT used here)
+    have hstart : μ * (curM D.toLS (R.seq (n + 1))).θ ≤ Δstart (n + 1) := by
+      have h1 := hNoSub (n + 1) hn1
+      rw [hΔeq] at h1
+      exact le_trans h1 hrung
+    have hfloor := sq1_ladder_floor hγ0 hγ1 hΔsn hacc hμ
+      (curM D.toLS (R.seq (n + 1))).θ_nonneg (hgap (n + 1) hn1) hstart
+      (Acceptable (P.strategy P.klvUpdate) η D.toLS (R.seq (n + 1)))
+      (hAcc (n + 1) hn1) hleast
+    rw [hΔeq]
+    -- the invariant flows through hcf into the next start radius
+    exact le_trans (le_min (le_trans ih (hcf n hn)) (min_le_right _ _)) hfloor
+
+/-- **SQ1-T6c: the f-branch contradiction under carry-forward + `hNoSub`, with NO L5** —
+`sq1_carry_forward_floor`'s floor discharges the committed-radius floor hypothesis `hΔ` of
+`sq1_fTail_false` verbatim (at `Δ⋆ = min(Δ_{K₀}, γ·Δacc) > 0`, positive by `Δ_pos`), so the
+all-f-tail contradiction — and with it the f-branch of the trichotomy — holds with the Δ° reset
+replaced by carry-forward plus the (NOT code-assertable) `hNoSub`. One line over the two. -/
+theorem sq1_carry_forward_fTail_false
+    (P : FunnelParams) (D : CritData X) {η : ℝ} (hη : 0 < η)
+    (R : CriticalityRun (P.strategy P.klvUpdate) η D)
+    {c₁ κH : ℝ} (hc : 0 < c₁) (hκ : 0 ≤ κH)
+    (hcert : R.Certified (Sq1Cert c₁ κH))
+    {K : ℕ} (hf : ∀ k, K ≤ k → R.kind k = .fStep)
+    {ε : ℝ} (hε : 0 < ε) (hχ : ∀ k, K ≤ k → ε ≤ D.crit (R.seq k).x)
+    {γ : ℝ} (hγ0 : 0 < γ) (hγ1 : γ < 1) {Δstart : ℕ → ℝ}
+    {μ Δacc : ℝ} (hμ : 0 ≤ μ) (hacc : 0 < Δacc) {K₀ : ℕ}
+    (hΔs : ∀ k, K₀ ≤ k → 0 < Δstart k)
+    (hcf : ∀ k, K₀ ≤ k → R.Δ k ≤ Δstart (k + 1))
+    (hNoSub : ∀ k, K₀ ≤ k → μ * (curM D.toLS (R.seq k)).θ ≤ R.Δ k)
+    (hAcc : ∀ k, K₀ ≤ k → ∀ Δ, 0 < Δ → μ * (curM D.toLS (R.seq k)).θ ≤ Δ → Δ ≤ Δacc →
+      Acceptable (P.strategy P.klvUpdate) η D.toLS (R.seq k) Δ)
+    (hgap : ∀ k, K₀ ≤ k → μ * (curM D.toLS (R.seq k)).θ ≤ γ * Δacc)
+    (hL6 : ∀ k, K₀ ≤ k → ∃ j, R.Δ k = Δstart k * γ ^ j ∧
+      ∀ i < j, μ * (curM D.toLS (R.seq k)).θ ≤ Δstart k * γ ^ i →
+        ¬ Acceptable (P.strategy P.klvUpdate) η D.toLS (R.seq k) (Δstart k * γ ^ i))
+    {L : ℝ} (hbdd : ∀ k, L ≤ (curM D.toLS (R.seq k)).φ) : False := by
+  have hfloor := sq1_carry_forward_floor P D R hγ0 hγ1 hμ hacc hΔs hcf hNoSub hAcc hgap hL6
+  exact sq1_fTail_false R hη hc hκ hcert (K := max K K₀)
+    (fun k hk => hf k (le_trans (le_max_left _ _) hk)) hε
+    (fun k hk => hχ k (le_trans (le_max_left _ _) hk))
+    (Δstar := min (R.Δ K₀) (γ * Δacc)) (lt_min (R.Δ_pos K₀) (mul_pos hγ0 hacc))
+    (fun k hk => hfloor k (le_trans (le_max_right _ _) hk)) hbdd
 
 end SqpCriticality
 

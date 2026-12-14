@@ -277,3 +277,5 @@ import GlobalizationProofs
 #print axioms GlobalizationProofs.SqpCriticality.sq1_trichotomy
 #print axioms GlobalizationProofs.SqpCriticality.sq1_fTail_liminf
 #print axioms GlobalizationProofs.SqpCriticality.sq1_trichotomy_with_hb
+#print axioms GlobalizationProofs.SqpCriticality.sq1_carry_forward_floor
+#print axioms GlobalizationProofs.SqpCriticality.sq1_carry_forward_fTail_false
