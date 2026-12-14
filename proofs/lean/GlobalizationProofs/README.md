@@ -684,12 +684,16 @@ scalar and its Theorem 2 argument is a radius interval. A sensible next target i
 and 5 plus Theorem 2 on a concrete ℝⁿ layer, with the QP step treated as an oracle with the
 postconditions of Lemma 4.
 
-## Additions after the 2026-12-12 faithfulness review (reviewed 2026-12-14)
+## Additions after the 2026-12-12 faithfulness review
+
+Each entry or lane block below carries its own review status (lanes integrated on
+`mac/lean-glob-integrated`, 2026-12-14).
 
 Nothing above this section is modified by the entries below; every wording covered by the
-2026-12-12 review and the scoped re-review stands as written. Each entry here is dated and
-REVIEWED: review by Codex at `b1a40ae22`, scoped re-review by Opus at `3a6f7d536`, final wording
-checked by the lead at `2293add6e`; signed off 2026-12-14. "Reviewed" means the statements and
+2026-12-12 review and the scoped re-review stands as written. Each tranche-1 entry here (SF-1
+through IC-1, up to the build-time note) is dated and REVIEWED: review by Codex at
+`b1a40ae22`, scoped re-review by Opus at `3a6f7d536`, final wording checked by the lead at
+`2293add6e`; signed off 2026-12-14. "Reviewed" means the statements and
 prose are faithful as scoped, nothing more: it is not a solver-run convergence claim, and a
 conditional schema stays conditional. Code citations in this section are pinned at
 `m8-api-round` @ f651ed1f8 (the v0.2.1 globalization-menu pin), not a1bcf9a30.
@@ -1119,3 +1123,250 @@ module header.
 
 Build time (informational): a clean build of the seventeen `GlobalizationProofs` modules took 41 s
 wall time (mathlib from the cache, `nice -n 19`, 3 threads).
+
+**Crit-lane sign-off (2026-12-14).** Every entry from here to the end of this section (SQ-1
+layer 3, SQ1-T6, IF-2, the N4 consistency models, the F2/F5 labels, the F3 cap-cost pair and
+the fix rounds; NOT the P-1/P-2/P-3 appends, which carry their own UNREVIEWED tags) is
+REVIEWED: review by Opus at `61935b2de`, scoped re-review by Opus at `748e45a17`, final wording checked by the lead at `26d49fdcd`; signed off 2026-12-14.
+"Reviewed" means the statements and prose are faithful as scoped, nothing more: it is not a
+solver-run convergence claim, and a conditional schema stays conditional. The per-entry
+"UNREVIEWED" tags below are replaced by "reviewed 2026-12-14". The entries are dated appends:
+where an earlier entry's wording was corrected, the correction is in the later fix-round
+append (and in the module docstrings), and the later text governs.
+
+**2026-12-14 — SQ-1 layer 3 part 1 (`SqpCriticality`), the criticality/trichotomy skeleton
+(APPROVED-WITH-CONDITIONS implementation, statements-first).** Status: proved (statement reviewed
+2026-12-14) for the green core; SIGNATURES ONLY for the trichotomy itself — the long-proof
+statements live in `proofs/lean/notes/criticality-statements.md` and are the lead's review
+object; no proof of them is in this tree. The shared `CriticalityRun` skeleton (classified
+reference runs — kind ∈ {fStep, hStep, restore} with per-kind coherence, committed radius,
+criticality oracle `CritData.crit` read as KLV26's optimality measure / GT10's π_k) is
+parameterized by an ABSTRACT per-step decrease certificate (`Certified`); only the SQ-1
+instantiation `Sq1Cert c₁ κH` (= `SqpCauchy.CauchyContract`, GT10 (2.24)) exists — the IF-2
+filter instantiation is HELD until the skeleton is reviewed. Green: `isRun`,
+`fFilter_neBot_iff`, `kind_dichotomy`, `fstep_decrease`, `fTail_pred_floor_false` (abstract
+all-f-tail divergence), `cauchy_pred_floor`, `sq1_fTail_false` +
+`sq1_fTail_crit_frequently_small` (the f-branch core, committed-radius floor as an explicit
+hypothesis; the floor's discharge from L5+L6+L7 is the deferred long proof),
+`crit_run_h_tendsto` (h → 0 on all classified funnel runs, via SF-1), `crit_run_width_pos`.
+The h-branch's criticality content is the LABELLED HYPOTHESIS `HBranchCriticality` — a def,
+not a theorem; outcome (ii) does not absorb it. Hypotheses L1–L7 (all constants named
+binders; L7 = KLV26 Lemma 2 displays (18)/(19) exactly) with anchors and assert shapes, the
+per-accept-type L5 audit — f-accepts and h-accepts carry NO Δ° floor at f651ed1f8
+(`sqp_solver.cpp:12127-12147`, keep-or-grow only: a FINDING, gap (ii) confirmed at the accept
+site), the restoration re-entry does (`:8484`, `max(trust_region_min, 0.1·Δ_base)`,
+`:12456-12461`, `restoration.h:38`) — and the FLT02 discipline (structure follows FLT02 Thm 7
+as reported by KLV26; UNVERIFIED-AGAINST-SOURCE, with a disclosure: an FLT02 PDF was found in
+the session scratchpad after that condition was set, consulted for branch structure only,
+label retained pending the lead's ruling) are all in `criticality-statements.md`. Kind: (A)
+for the green core over the classified run model; (B) for everything touching L3/L5 (the
+v0.2.1 safeguard + Δ° reset contracts, not shipped behaviour).
+
+**2026-12-14 (later the same day) — SQ-1 layer 3 part 2: review changes and the approved proof
+push.** The lead's statement review returned APPROVED TO PROVE with required change R1 (the
+per-trial hypotheses hL3/hL7f/hL7h are gated at a named compatibility scale `μc·h_k ≤ Δ` —
+below it the radius-Δ QP can be infeasible and the oracle's trial is a fiction; T2's `μ` comes
+out `≥ μc` in the signature; L6 asserts rejection only at compatible rungs, an incompatible
+rung being a restoration request; the CQ lives in the uniformity over k of μc/c₁/the
+certificate — hypothesis, not theorem) and small changes S1–S3 (HBranchCriticality
+vacuity/mixed-case notes; hL5 as a tail `∀ k ≥ K₀`; T4's liminf boundedness carried
+explicitly). All applied in `criticality-statements.md` and the module header. Then the proof
+push landed, same signatures, all green and audited: `sq1_ladder_floor` (T2b),
+`sq1_accept_radius` (T2), `sq1_trichotomy` (T3), `sq1_fTail_liminf` (T4),
+`sq1_trichotomy_with_hb` (T5), helper `CriticalityRun.fTail_width_const`. SQ1-T6 (the no-reset
+alternative under a named `hNoSub`) is signature-only in the statements doc, awaiting the
+lead's ruling — not proved. FLT02 standing per the lead: the scratchpad copy may be consulted
+for structure; UNVERIFIED-AGAINST-SOURCE stays until the faithfulness reviewer lifts it. Kind:
+(A) over the classified run model for the theorems as stated; (B) in force for L3/L5's contract
+reading (safeguard + Δ° reset, not shipped at f651ed1f8 — §5 findings unchanged).
+
+**2026-12-14 (third entry, same day) — SQ1-T6 ruled PROVE AS STATED; proved, with corollary.
+Reviewed 2026-12-14.** The lead's ruling on the proof-push hand-back: T6 signatures accepted, T6 to be
+proved as stated. `sq1_carry_forward_floor` is green: induction with invariant
+`min(Δ_{K₀}, γ·Δacc) ≤ Δ_k`; at major k+1 the ladder's `hstart` comes from `hNoSub` at k+1 plus
+the rung bound `Δ_{k+1} = Δstart(k+1)·γ^j ≤ Δstart(k+1)` (γ < 1) — the route the lead flagged,
+not from `hcf`, and no monotonicity of `h` is used; `hcf` only carries the invariant into the
+next start radius. Docstring states plainly that `hNoSub` is NOT assertable in code (`μ` is an
+analysis constant); its role is to identify what the v0.2.1 Δ° reset buys
+(`SqpCauchy.carry_forward_vanishing_run` is the matching negative). Corollary
+`sq1_carry_forward_fTail_false` (SQ1-T6c): T6's floor discharges `sq1_fTail_false`'s
+committed-radius floor hypothesis, so the f-branch conclusion holds under carry-forward +
+`hNoSub` with NO L5. Audit: 280 declarations, three standard axioms, zero sorry. Kind: (A)
+over the classified run model; `hNoSub` itself is explicitly non-assertable — analysis-only.
+
+**2026-12-14 (fourth entry, same day) — IF-2 released statements-first: the filter/WB05
+instantiation's statements document and green structural core. Reviewed 2026-12-14.** The lead
+released IF-2 (held since SQ-1's condition 1) as statements-first, judged against WB05 only
+(Wächter & Biegler, SIAM J. Optim. 16(1):1–31 (2005); source held and read — no
+UNVERIFIED-AGAINST-SOURCE label needed for it). New module `FilterCriticality.lean` holds
+only the cheap green core: `Wb05Cert` (the certificate slot at WB05 Lemma 2's slope form —
+instantiating SQ-1's skeleton, nothing duplicated), `wb_crit_run_theta_tendsto` ((51a) for
+classified runs, a one-line wrapper over `WB_theorem1`), `mem_of_pair_le` (the
+(19)/(42)/(43) membership mechanism). Everything substantive is a type-checked SIGNATURE in
+`notes/filter-criticality-statements.md`, awaiting the lead's statement review: IF2-PM
+(Lemma 4 (29) margin), T2 (Lemmas 7+9 acceptance window), T2b (ladder floor from α=1), T3
+(Lemma 8 contradiction core, last-rejected-rung route), T3c (Lemma 8's FULL limit), T10
+(Lemma 10, restores and h-steps excluded at criticality), T5 (Theorem 2, (51a) ∧ (51b)
+liminf) — notable: NO labelled h-branch hypothesis and no μc compatibility gate (both
+differences argued in the doc §1). The document also carries the per-accept-type IPM audit
+@ f651ed1f8 (findings F1–F9): the headline is F3 — the shipped default ladder is capped at
+N=2 rungs with a commit-untested-rung fallback and exhaustion-triggered (not (18)-triggered)
+restoration, so the acceptance-governed asymptotics stop binding once c₆·θ_k < r^N; plus
+the θ_min switching gate (F2, tail-only kind-faithfulness), the capped filter-reset
+heuristic (F5, reference-faithful tail via `IpmFilterBudget.clears_eventually_stop`), the
+faithful restoration entry/exit transcription (F6, positive), eval-error rejections (F7),
+SOC/watchdog exclusions (F8), and per-μ-phase scoping (F9). Audit: 282 declarations, three
+standard axioms, zero sorry. Kind: (A) for the two green theorems over the classified run
+model; the statements are unproved signatures and carry no kind yet.
+
+---
+
+**2026-12-14 (append, reviewed 2026-12-14 — IF-2 proof push):** the seven approved IF-2 statements in
+`FilterCriticality.lean` are now PROVED: `wb_crit_run_pos_margin` (PM, WB05 Lemma 4 (29)),
+`wb_ladder_floor` (T2b), `wb_accept_window` (T2, Lemmas 7+9 with Lemma 10's (46)/(47)),
+`wb_fTail_false` (T3, Lemma 8's last-rejected-rung contradiction — switching at the
+rejected rung via the LINEAR model, `switch_rpow_linear`), `wb_fTail_crit_tendsto` (T3c,
+full limit on an all-f tail), `wb_nonopt_eventually_fstep` (T10, Lemma 10), and
+`wb_theorem2` (T5, Theorem 2: θ → 0 ∧ liminf χ = 0, per barrier subproblem — see its
+docstring's F9 scope note). Helpers: `toLS_model`, `cert_rpow_bound`,
+`switch_rpow_linear`. Signature delta vs the reviewed statements doc: PM gained
+`hΔ1 : ∀ k, R.Δ k ≤ 1` (N2's gated hL4 needs it; consumers derive it from IL6). Status and
+the N3 field-consumption table: `notes/filter-criticality-statements.md` §8.
+
+**2026-12-14 (append, reviewed 2026-12-14 — N4 consistency models):** `CriticalityModels.lean` proves the
+headline hypothesis sets CONSISTENT (lead's N4 standing requirement): `sq1_trichotomy` and
+`sq1_trichotomy_with_hb` hold on the stationary feasible-critical `Unit` run `sqRun`
+(funnel switching is non-strict, so a zero-progress f-step is acceptable); `wb_theorem2`
+holds on the halving run `ifRun` on ℝ (WB05's strict (9) + the gated hL4 exclude stationary
+models — the structural observation the file records). Classification per the lead's
+standing rule: RULE-LEVEL, both — toy oracle data, no solver-run claim.
+
+**2026-12-14 (append, reviewed 2026-12-14 — labels, F3 signature, flag closures):** F2/F5 ruled LABEL,
+keep — recorded in `notes/globalization-menu.md` (dated append): F2 conforms to the published
+θ_min variant (WB05 Remark 4; WB06 §2.3, gated (19)); F5 is WB06 §3.2 Case I's filter
+re-initialization heuristic (hven bounds it by a per-phase cap instead of the θ_max decrease;
+tail fact: `IpmFilterBudget.clears_eventually_stop`). The F3 "what the cap costs" NEGATIVE
+signature is type-checked and recorded in `notes/filter-criticality-statements.md` §9 —
+SIGNATURE AWAITING RULING, DO NOT PROVE; classified RULE-LEVEL (shipped facts: the N = 2
+cap, divisor 2, commit-untested fallback; everything else oracle abstraction). Flag closures
+(dated appends in the module headers, reviewed wording untouched): SS-1's SLIQUE note now
+cites BGNW 2004 §7 (7.1)/(7.2) pp. 36–37 with the residual pred-denominator ambiguity named
+(BGNW 2005 has no SOC treatment); IR-4's watchdog note now cites CPLP82 §2 Steps 3–5,
+pp. 4–5. Review-lens pass (lead's tranche-1 addendum): T5's docstring and the statements doc
+§8 now state the conditional-schema reading explicitly.
+
+**2026-12-14 (append, reviewed 2026-12-14 — F3 proved with paired positive):** the lead ruled PROVE on
+the F3 negative signature. `wb_cap_cost_theta_stall_exists` (FilterCriticality.lean): under
+the shipped ladder structure (N = 2 cap, divisor 2, commit-untested fallback — the shipped
+defaults) an oracle run satisfying IL1–IL5, IL7 and the IL2 package stalls at θ ≡ 1 forever —
+Theorem 1's θ → 0 fails. Paired positive `wb_uncapped_first_accept_on_cap_witness`: on the
+SAME data the uncapped factor-1/2 ladder accepts at α = 1/8 (shipped (8a) margin:
+15/16 ≤ 1 − 1e-5; rung 1/4 fails both (8a) and (8b)) and θ strictly decreases — the cap is
+the sole cause. Witness runs the SHIPPED filter constants. Classified RULE-LEVEL; the
+ε₁ < θlo disclosure and the feasibility-half scoping are in the docstring. Statements doc §9
+addendum records the ruling and the margin arithmetic.
+
+**2026-12-14 (append, reviewed 2026-12-14 — faithfulness-review fix round on the crit lane):** the
+tranche review of this lane came back SIGNOFF NO on three SQ-1 items (IF-2 ruled well
+calibrated); one fix round landed, scoped re-review pending.
+
+- **A (blocker)**: the SQ-1 certificate/accuracy rows hL3/hL7f/hL7h were strictly stronger
+  than KLV26 Lemma 4 / FLT02 Lemma 5 and unsatisfiable on ordinary runs; they are RE-GATED to
+  per-ε packages (`∀ ε > 0, ∃ K₀ c₁ μc, ∀ k ≥ K₀, ε ≤ χ_k → ∀ Δ ≥ μc·h_k, Sq1Cert …`), T2
+  gains the tail/ε gates, T3/T4/T5 are re-proved, hL6's gate constant μ₆ is split out, and
+  the GT 2010 (2.24) total-vs-tangential difference is labelled (`Sq1Cert` docstring). The
+  statements doc's L3 assert row is corrected: an unconditional total-pred assert would fire
+  on legitimate iterates; the Lean proofs need the GATED TOTAL-pred form.
+- **B**: the "infeasible QP = restoration request / every judged trial is at a QP-feasible
+  radius" prose was wrong about the code (elastic ladder, `sqp_solver.cpp:2044ff`, judged
+  `:11465-11467`); corrected everywhere, planned asserts restricted to
+  `elastic_applied == false`, and SOC commits / unjudged zero-step kAcceptObjectiveStep
+  commits / full-step mode added to the outside-the-run-model list.
+- **C**: T6's reading restated (carry-forward + hNoSub SUFFICES; the reset removes the NEED
+  for hNoSub; exactness open); "a cheaper guard would do the same job" deleted; new
+  RULE-LEVEL `CriticalityModels.carry_forward_vanishing_without_floor` proves hNoSub is
+  load-bearing (a run with all other T6 rows, vanishing radii, and hNoSub failing at every
+  major).
+- FLT02's UNVERIFIED-AGAINST-SOURCE labels (two earlier appends above) are LIFTED: the
+  reviewer verified Thm 7's branch structure against the SIAM PDF (case 1 pp. 55–56, case 2
+  pp. 56–57; KLV26's "[16, Lemma 4]" is Lemma 5 in the SIAM numbering).
+- F3 corrections to the append above: the cap theorems now run the SHIPPED `η = ηφ = 1e-8`
+  (η = 1/2 was not a shipped constant; η enters no branch of the proofs); "the cap is the
+  sole cause" is tightened to "the sole cause of this fixed point"; qualifier added that the
+  IL2 package holds VACUOUSLY on the witness (ε₁ < θlo — the run never enters the
+  near-feasible region); and at θ = 1 shipped code would enter restoration for the first two
+  exhaustions per phase, so the modelled fallback is the post-refusal one.
+- F5's label is corrected to "a VARIANT of the published IPOPT heuristic" (hven counts
+  successive ACCEPTED iterations whose last rejection was filter-caused; WB06 §3.2 Case I
+  p. 37 triggers on > 4 successive first-trial-rejected iterations AND θmax > θ/10).
+- New positive consistency models (`CriticalityModels`): `sq1_trichotomy_pos_consistent`
+  (h, χ > 0 at every major under the re-gated rows, nontrivial per-ε tail indices) and
+  `wb_theorem2_pos_consistent` (θ > 0 at every major with one genuine backtrack); the
+  degenerate witnesses are relabelled and their non-exercised features listed. wb_theorem2
+  gains the IL7θ-vs-δ_c regularization disclosure (WB06 (13)).
+
+**2026-12-14 (append, UNREVIEWED — P-1: does `hNoSub` propagate?):** new module
+`SqpNoSubPropagation.lean` (statements doc §10). PROVED, with one quantifier correction to the
+reviewer's sketch.
+- **The correction.** L7h's `h_{k+1} ≤ ½·n·m·M·Δ_k²` gives `μ·h_{k+1} ≤ Δ_k` only while
+  `μ·C·Δ_k ≤ 1` and `Δ_k ≤ ν`. Larger radii need `h_{k+1}` small at the analysis scale. So
+  "`hNoSub` once" means once at an index past an analysis-determined, code-unknown tail `K⋆`.
+- **What is proved.** `sq1_noSub_step` / `sq1_noSub_propagates`: carry-forward + `hNoSub` at
+  ONE such index + L7h ⇒ `hNoSub` on the whole tail and the committed-radius floor
+  `min(Δ_{K₁}, γ·Δacc)`, with no Δ° reset. `sq1_noSub_once_fTail_false` is SQ1-T6c with
+  `hNoSub` assumed once. `sq1_noSub_of_start_floor` is the code-side discharge: a start radius
+  `≥ Δfl` at one late index.
+- **Refutation side.** RULE-LEVEL `sq1_noSub_early_index_countermodel`: an all-f run with
+  `χ ≡ 1`, `pred > 0`, a radius-dependent trial, `h → 0`, every other row, and `hNoSub` at
+  major 0. `hNoSub` nevertheless fails at every later major and the radii vanish, so an early
+  (pre-`K⋆`) compatible commit does not propagate. Its "radii vanish" conjunct cannot happen
+  in shipped code: the floor intervenes (at major 18 at the default `trust_region_min`). It
+  also fits an ungated first-acceptable-rung ladder
+  (`sq1_noSub_early_index_countermodel_ungated_ladder`).
+- **Consistency side (R6).** RULE-LEVEL `sq1_noSub_propagates_consistent`: one all-f run with
+  `χ ≡ 1`, `h_k > 0`, `φ` unbounded below, one Armijo backtrack per major and strict
+  carry-forward satisfies every hypothesis of `sq1_noSub_propagates`, `hsmall` included. Its
+  not-exercised list is in statements doc §10.
+- **FINDING for the lead (code @ f651ed1f8).** The shipped radius never drops below
+  `trust_region_min` (validated `> 0`). Every shrink is `shrink_hits_floor`-guarded. Lead's
+  ruling: hL5 holds with Δfl = trust_region_min on every major the run model represents. A
+  radius collapse is not prevented; it becomes a restoration request or one of the finite
+  stops below, all outside the infinite-run model. (The stops — `kTrustRegionFloor`,
+  `kFinishQpFailure` at a feasible point, a non-resumed restoration, and the non-finite
+  `kNumericalError` exits — are listed by site in statements doc §10.) §5 items 1–2 ("L5 NOT
+  satisfied") and §8 are marked [SUPERSEDED by §10, 2026-12-14], with a restatement. Scale
+  (rule 7): `Δ` is in engine units, and at the default `trust_region_min = 1e-10` the regime
+  where the floor makes `hNoSub` automatic lies far below the default feasibility tolerance.
+- **v0.2.1 reading.** The f-branch conclusion needs neither a new reset nor a new re-entry
+  guard, for the `hL5` ROW only: T3 stays a conditional schema on L3, L6, L7 and the run-model
+  exclusions. A re-entry guard alone would not substitute for a floor. A Δ° reset changes the
+  scale at which `hNoSub` becomes automatic, not validity; it still raises the propagated
+  committed-radius floor from `min(Δ_{K₁}, γ·Δacc)` to `min(Δ°, γ·Δacc)`. Statements doc §10
+  lists what a KLV26 reset provides that the floor does not.
+
+**2026-12-14 (append, UNREVIEWED — P-2: consistency witnesses that FIRE the certificate):** new
+module `CriticalityFiringModels.lean` (statements docs §11, both). RULE-LEVEL.
+- **SQ-1.** `sq1_trichotomy_fires_consistent` and `sq1_fTail_liminf_fires_consistent` run on
+  `sq3Run`. That run has f-steps only, with `h_k > 0`, `pred = ½·χ·min(χ, Δ) > 0` and one
+  genuine Armijo backtrack per major. The hL3/hL7f/hL7h packages are non-vacuous: the gates
+  open at major 0, so the rows are genuinely true inequalities there (T3 consumes rows only
+  inside a contradiction branch no consistent model realizes). hL7h's gate is load-bearing.
+- **IF-2.** `wb_theorem2_cert_fires` runs on the reviewed `if2Run` with the IL2 package
+  `ε₁ = 1`, `ε₂ = ε²`. The gate is open at major 0 for every `ε ≤ 1`, so the certificate is
+  used, and `αmin > 0`.
+- Each witness lists the regimes it does NOT exercise.
+
+**2026-12-14 (append, UNREVIEWED — P-3: tangential bridge + ν ceiling):** statements doc §12.
+- **(a) The bridge.** New module `SqpCauchyBridge.lean`. `normal_model_cost` (Cauchy–Schwarz)
+  and `tangential_total_bridge` (one step) lead to `sq1_tangential_bridge_package`: a tangential
+  safeguard at `c₁`, `‖n_k‖ ≤ κn·h_k`, `‖∇f‖ ≤ G` and `h → 0` deliver the per-ε gated
+  TOTAL-pred hL3 package at `c₁/2`, with `μc ≥ 2C/(c₁ε)` and `C = κn·(G + ½·κH·κn·hb)`.
+  `sq1_trichotomy_tangential` is T3 with hL3 discharged this way.
+- **(b) The STATEMENT CHANGE.**
+  - The hL3/hL7f/hL7h packages carry KLV26 Lemma 4's ceiling `ν` (FLT02 (3.7)).
+  - T2 gains `{ν} (hν : 0 < ν)`, rows gated by `Δ ≤ ν`, and the conclusion `Δacc ≤ ν`.
+  - hL3 gains a separate above-`ν` clause: the contract value frozen at `ν`, gated by
+    `μc·h ≤ ν`. This is a common consequence of both monotone `Δq` and the safeguard's
+    contract, so assuming it is weaker than assuming either. No radius cap is used.
+  - T3/T4/T5 and all SQ models are re-proved; T6/T6c/T2b are unchanged.
+  - Reviewed text touched by the change is marked `[CHANGED 2026-12-14, P-3]`.

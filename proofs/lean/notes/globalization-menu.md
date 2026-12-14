@@ -981,3 +981,37 @@ touch the elastic surface.
 
 — End of menu. 39 entries (SF 7, SQ 2, SR 6, SS 1, ST 2, SE 3, IC 5, IF 2,
 IU 3, IR 5, IM 2, cross-cutting 3 programs). Survey only; no proofs here.
+
+---
+
+**2026-12-14 append (IF-2 proof push, F-dispositions ruled by the lead — labels, no proofs):**
+
+- **IF-2/F2 label — θ_min switching gate: conforms to the published variant.** hven's
+  `compute_switching_holds` (ipm_solver_globalization.cpp:1795-1807) tests WB05 (9) only when
+  `θ_k ≤ θ_min` — this is the published implementation variant: WB05 Remark 4, and WB06
+  (Wächter & Biegler, Math. Program. 106(1), 2006) §2.3, the θ_min-gated switching condition
+  (WB06 (19)) with θ_min/θ_max initialized per WB06 §2.3/(21)-lineage bounds (hven:
+  `θ_min = 1e-4·max(1,θ₀)`, `θ_max = 1e4·max(1,θ₀)`, switching_acceptance.h:22-25). Kept as
+  shipped; the Lean filter statements model the ungated (9) and are tail statements (θ → 0
+  makes the gate eventually inactive) — see filter-criticality-statements.md F2.
+- **IF-2/F5 label — filter reset heuristic: a VARIANT of the published IPOPT heuristic**
+  [label corrected same day per the faithfulness review; the lead's label is updated
+  accordingly]. hven's `register_accepted_step` counter (ipm_solver_globalization.cpp:
+  2136-2153; ≤ 5 resets/phase, filter_acceptance.h:28-31) counts successive ACCEPTED
+  iterations whose LAST rejection was filter-caused; WB06 §3.2 ("Two Accelerating
+  Heuristics") Case I (p. 37) triggers on MORE THAN FOUR successive iterations whose FIRST
+  trial was rejected, AND additionally requires `θ_max > θ(x_{k+1})/10` and that the last
+  unsuccessful backtracking trial was rejected by the filter (A-5.3) before re-initializing
+  [filter-rejection condition added on the scoped re-review, 2026-12-14]. Neither the counted
+  event (hven reads the filter cause on every counted iteration; WB06 counts first-trial
+  rejections and reads the filter cause on the last iteration only) nor the θ condition
+  matches, so this is a variant of, not an instance of, the published heuristic. Bounding mechanism also differs:
+  WB06 bounds resets by shrinking `θ_max ← 0.1·θ_max`; hven by a hard per-phase count cap.
+  Both are finite-perturbation arguments — the Lean fact is
+  `IpmFilterBudget.clears_eventually_stop` (green): after the last clear the reference
+  (clear-free) analysis applies to the tail; that fact is indifferent to which trigger
+  variant fires the resets.
+
+Citations are by author-year + section/display number only; no text copied. Labels record
+conformance of shipped heuristics to published variants — they license the WORDING of the
+findings, not any new mathematical claim.

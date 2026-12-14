@@ -15,6 +15,12 @@ import GlobalizationProofs.FilterFeasibility
 import GlobalizationProofs.SqpResume
 import GlobalizationProofs.SqpQuadratic
 import GlobalizationProofs.SqpCauchy
+import GlobalizationProofs.SqpCriticality
+import GlobalizationProofs.FilterCriticality
+import GlobalizationProofs.CriticalityModels
+import GlobalizationProofs.SqpNoSubPropagation
+import GlobalizationProofs.CriticalityFiringModels
+import GlobalizationProofs.SqpCauchyBridge
 import GlobalizationProofs.SqpResumeClamped
 import GlobalizationProofs.IpmSlackReset
 import GlobalizationProofs.IpmWipe
