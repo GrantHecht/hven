@@ -916,3 +916,46 @@ the index where `μ·h_k ≤ min(trust_region_min, γ·Δacc)`, which `h → 0` 
    restoration entries (floor exits) in practice is a quantitative question about finite
    solves, outside the infinite-run model, and is not settled by these proofs. Neither is the
    necessity of any reset.
+
+## 11. P-2 — a consistency witness that FIRES the certificate (2026-12-14, UNREVIEWED)
+
+Module: `GlobalizationProofs/CriticalityFiringModels.lean`, built and audited. The IF-2 half is
+recorded in `filter-criticality-statements.md` §11. Everything here is UNREVIEWED and
+RULE-LEVEL: toy oracle data, no solver-run claim.
+
+**Witness `sq3Run`** on `ℝ × ℝ`:
+- the oracle is `θ = |y|`, `φ = z²`, `χ = |z|` and `pred((y,z), Δ) = ½·χ·min(χ, Δ)`;
+- the trial is radius-dependent: `(y, z) ↦ (y², z − min(z, Δ)/2 + max(2Δ − 1, 0)/2)`;
+- along the run, `y_k = 2^{-2^{k+1}}` and `z_k = 2^{-(k+1)}`;
+- funnel constants are `sqP` (δ = 1), `η = 1/2`, width `τ ≡ 1 = FunnelInit`.
+
+At every major the start rung `Δ = 1` is rejected (`sq3_rung0_rejected`). It is not an f-step,
+because the bump makes Armijo fail. It is not an h-step, because switching holds, so `¬switching`
+fails. The major then commits `Δ = 1/2` as an f-step with `pred_k = ½·z_k² > 0`.
+
+Rows:
+- hL3 (`c₁ = 1/2`, `κH = 0`, `μc = 1`): holds at every radius (`sq3_L3`).
+- hL7f (`n = 1`, `M = 4`): holds at every radius (`sq3_L7f`), with the bump absorbed by
+  `n·M·Δ²`.
+- hL7h (`n = m = 1`, `M = 4`): holds at every COMPATIBLE radius (`sq3_L7h`). Its gate is
+  genuinely needed: the bound fails below `Δ = h_k/√2`.
+- The packages have tail index `K = 0` and fire wherever `ε ≤ χ_k`. For `ε ≤ 1/2` this
+  includes major 0, whose committed radius is compatible (`sq3_gate_opens`).
+
+Theorems:
+- `sq1_trichotomy_fires_consistent`: T3 instantiated, ending in its second disjunct.
+- `sq1_fTail_liminf_fires_consistent`: T4 instantiated, giving `liminf χ = 0` along
+  `fFilter`.
+
+NOT exercised (PROCESS rule 5):
+- h-steps and restores, so the width never updates, and HB and the restore cap are untouched;
+- the realized branch "`χ ≥ ε` on a tail", which is inherent because T3 argues by contradiction
+  there;
+- package tail indices `K > 0`, and `ε`-dependent constants;
+- a compatibility gate that binds at a committed or rejected rung;
+- rejections other than Armijo, and ladders deeper than one rung;
+- carry-forward and growth (`Δstart ≡ Δfl = 1`);
+- `κH = 0`;
+- the decoupled product oracle;
+- any regime above a ceiling `ν`: the rows hold at all radii, so the P-3(b) above-ν row is
+  satisfied trivially.

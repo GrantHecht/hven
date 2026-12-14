@@ -19,6 +19,7 @@ import GlobalizationProofs.SqpCriticality
 import GlobalizationProofs.FilterCriticality
 import GlobalizationProofs.CriticalityModels
 import GlobalizationProofs.SqpNoSubPropagation
+import GlobalizationProofs.CriticalityFiringModels
 import GlobalizationProofs.SqpResumeClamped
 import GlobalizationProofs.IpmSlackReset
 import GlobalizationProofs.IpmWipe

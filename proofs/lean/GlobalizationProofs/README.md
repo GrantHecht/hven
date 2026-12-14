@@ -1160,3 +1160,14 @@ reviewer's sketch.
 - **v0.2.1 reading.** The f-branch conclusion needs neither a new reset nor a new re-entry
   guard. A re-entry guard alone would not substitute for a floor. A Δ° reset changes the scale
   at which `hNoSub` becomes automatic, not validity.
+
+**2026-12-14 (append, UNREVIEWED — P-2: consistency witnesses that FIRE the certificate):** new
+module `CriticalityFiringModels.lean` (statements docs §11, both). RULE-LEVEL.
+- **SQ-1.** `sq1_trichotomy_fires_consistent` and `sq1_fTail_liminf_fires_consistent` run on
+  `sq3Run`. That run has f-steps only, with `h_k > 0`, `pred = ½·χ·min(χ, Δ) > 0` and one
+  genuine Armijo backtrack per major. The hL3/hL7f/hL7h packages are USED wherever
+  `ε ≤ χ_k`, and hL7h's gate is load-bearing.
+- **IF-2.** `wb_theorem2_cert_fires` runs on the reviewed `if2Run` with the IL2 package
+  `ε₁ = 1`, `ε₂ = ε²`. The gate is open at major 0 for every `ε ≤ 1`, so the certificate is
+  used, and `αmin > 0`.
+- Each witness lists the regimes it does NOT exercise.

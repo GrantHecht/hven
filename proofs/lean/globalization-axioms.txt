@@ -431,3 +431,26 @@
 'GlobalizationProofs.SqpCriticality.sq1_noSub_early_index_countermodel' depends on axioms: [propext,
  Classical.choice,
  Quot.sound]
+'GlobalizationProofs.CriticalityModels.sq3y_succ' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.CriticalityModels.sq3y_pos' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.CriticalityModels.sq3y_le' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.CriticalityModels.sq3z_pos' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.CriticalityModels.sq3z_le' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.CriticalityModels.sq3_switch_budget' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.CriticalityModels.sq3_trial_half' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.CriticalityModels.sq3_fstep' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.CriticalityModels.sq3_rung0_rejected' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.CriticalityModels.sq3_L3' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.CriticalityModels.sq3_L7f' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.CriticalityModels.sq3_L7h' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.CriticalityModels.sq3_gate_opens' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.CriticalityModels.sq1_trichotomy_fires_consistent' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.CriticalityModels.sq1_fTail_liminf_fires_consistent' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.CriticalityModels.if2_gate_opens' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.CriticalityModels.wb_theorem2_cert_fires' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]

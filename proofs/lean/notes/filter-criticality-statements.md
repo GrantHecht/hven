@@ -630,3 +630,27 @@ The review ruled IF-2 well calibrated; three touch-ups land here, all same-day:
   features listed (θ ≡ 0, α ≡ 1). [Scoped re-review, 2026-12-14:] the positive witness has its
   own non-exercised list (its docstring): the IL2 certificate clause is vacuous (χ = θ makes
   the two gates contradict), `hL4` is vacuous, and `αmin ≡ 0`.
+
+## 11. P-2 — `wb_theorem2` with the IL2 certificate USED (2026-12-14, UNREVIEWED)
+
+Module: `GlobalizationProofs/CriticalityFiringModels.lean`. RULE-LEVEL.
+
+`wb_theorem2_cert_fires` re-instantiates `wb_theorem2` on the reviewed run `if2Run`, with
+everything the same as `wb_theorem2_pos_consistent` except two choices:
+- the IL2 package is `ε₁ = 1`, `ε₂ = ε²`, instead of `ε₁ = ε/2`, which made the gates
+  contradictory;
+- `αmin k = ¼·θ_k²` is POSITIVE, instead of `αmin ≡ 0`.
+
+The run itself has `θ_k = |x_k| > 0` at every major and one genuine `θmax` backtrack at
+major 0. For every `ε ≤ 1` the gate `ε ≤ χ_k ∧ θ_k ≤ ε₁` OPENS at major 0
+(`if2_gate_opens`: `χ_0 = θ_0 = 1`). There the certificate `ε²·α ≤ x_k²·α` is a real
+inequality, from `ε ≤ |x_k|`. The `αmin` clause holds because `ε₂ ≤ 1` at gated majors.
+
+NOT exercised (PROCESS rule 5):
+- `hL4`, which is vacuous at `θ > 0`;
+- `hIL6R`: there are no restores, so `αmin` never binds;
+- h-steps and filter growth: the filter is frozen at `F₀`;
+- any rejection other than the `θmax` membership one, and any backtrack after major 0;
+- a gate open on a whole tail, which is inherent;
+- `ε > 1`, where the package is vacuous;
+- the IL7θ-vs-`δ_c` regularization regime.
