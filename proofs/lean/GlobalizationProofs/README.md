@@ -760,5 +760,22 @@ slacked manifold, `g + s' = 0` — and `reset_measured_le`: θ_R ≤ θ componen
 statement relating states — cannot transfer there. Code hypotheses J1–J4 in the module
 docstring.
 
+**2026-12-14 — IU-1 (`IpmWipe`), menu entry IU-1 / ipm C.9b: the fixed wipe floor at shipped
+constants, and the μ-tied repair.** Status: proved (statement under review).
+`ipmWipeParams` fixes the shipped constant set (`τ̄ = 1`, `κ̄ = 3/2`, `β = 9999/10000`,
+`κ = 1/2`; `funnel_acceptance.h:14-23`; the KLV δ field is inhabited by 1/2 and never consulted
+by the instance). `wipe_floor_counterexample_shipped` instantiates the proved abstract
+counterexample at those constants: a run of reference steps and shipped wipes
+(`τ⁺ = max(1, 1.5·θ)`, `ipm_solver_globalization.cpp:1900-1921`; μ-event site
+`ipm_solver.cpp:4454-4456`) with `φ ≡ 0` whose h sits at `β·τ̄ = 0.9999` forever
+(`shipped_floor_level`). Kind (B): reachability in one solve is budget-bounded (model–code
+item 13) — the entry's point is that only solve-finiteness stands between the code and this
+run. `mu_tied_wipe_theorem1` proves the REPAIR: with the floor tied to μ
+(`τ⁺ = max(c·μ⁺, κ̄·θ)`), every wipe an ADVANCE wipe (gated `θ ≤ G·μ`, shipped
+`G = kBarrierTolFactor = 10`, `monitored_governor.h:31`) and the event-μ sequence tending to 0,
+cross-segment `h → 0` holds (`ω_k = max(c·μ⁺_k, κ̄·G·μ_k) → 0`, then `wipe_theorem1`).
+Ungated HANDOFF wipes are outside the hypothesis — the hole the menu's CONFORM disposition
+(drop the wipe) closes entirely. Code hypotheses W1–W4 in the module docstring.
+
 Build time (informational): a clean build of the seventeen `GlobalizationProofs` modules took 41 s
 wall time (mathlib from the cache, `nice -n 19`, 3 threads).

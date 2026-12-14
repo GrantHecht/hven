@@ -159,3 +159,6 @@ import GlobalizationProofs
 #print axioms GlobalizationProofs.IpmSlackReset.reset_measured_le
 #print axioms GlobalizationProofs.IpmSlackReset.reset_raises_barrier
 #print axioms GlobalizationProofs.IpmSlackReset.upward_reset_barrier_monotone
+#print axioms GlobalizationProofs.IpmWipe.wipe_floor_counterexample_shipped
+#print axioms GlobalizationProofs.IpmWipe.shipped_floor_level
+#print axioms GlobalizationProofs.IpmWipe.mu_tied_wipe_theorem1
