@@ -24,6 +24,7 @@ This is the only sanctioned wording for citing these results:
 | `FgmCopositive.lean` | T-CC §1, §3.2 O4, §3.4; §6 item 7 | FGM Theorem 3.6, existence of `Y`, T0 sufficiency under FGM A2/A3/A5 |
 | `VecNorm.lean`, `RankRepair.lean` | T-LU r4 §1, §2.1–2.3, §5 | Theorem INV, `σ_min ≥ 1/‖B⁻¹‖_F` and its `√m` looseness, FROB-TRACK exact identity, WEYL-S, REP-DET, REP-LU, REPAIR-TERM-r4 |
 | `Transitions.lean`, `ModeB.lean` | T-R2 r4 §3, §5, §6, §7 | APP, CONG + MS78 (22) swap bound, ADD-K, RM, I5, PD-R core, TERM-ND core and counterexample, Theorem MB |
+| `FpModel.lean`, `FpBulk.lean`, `FpKernels.lean`, `FpNecessity.lean` | code `fp_outward` @ `a4a67e874` | Abstract binary64 model, outward primitives, `Γ(k)`, BK-DOT/NRM/ABS, `N·η` necessity witnesses, R-FP `c_hi` wrong-sign term |
 | `InertiaStationarity.lean` | T-CC §6 item 8; GMSW §2.4, Lemma 3.2 | First-order half of the deletion guard: descent after a wrong-signed deletion, the Z2 premise, INV-H under the full guard |
 
 Groups 5 and 6 (the T-CC terminal-optimality document, "T-CC" below) are later additions: they are
@@ -160,6 +161,27 @@ exist.
 
 Not formalized from T-R2: Theorem C′ and SYM, the transition system's `no_growth_without_cert` and
 `invariant_preserved` (I1–I4), PO-1 to PO-6, and a corrected TERM-ND (counting SWAPs).
+
+### Floating-point layer, against the code (group 9) — UNREVIEWED, proved (statement under review)
+
+Formalized against `origin/qp-kernel` @ `a4a67e874` (`fp_outward.{h,cpp}`, `rank_certificate.{h,cpp}`),
+not the design text. The model `FPModel` packages, as fields, exactly the binary64 facts used:
+the standard model with an absolute underflow term and exact-underflow addition (the PRECONDITIONS
+`FpEnvGuard` establishes: round-to-nearest, FTZ/DAZ cleared), no overflow, monotone rounding,
+Claim OUT, one-ulp sizes of `succ`/`pred`, `succ(0) = η`, `pred(v) = −succ(−v)`, and the
+representability of the constants the code relies on. Each primitive's docstring transcribes the
+code line it models.
+
+| Lean name | Code | Verdict | Notes |
+|---|---|---|---|
+| `addUp_ge` … `sqrtDn_le` | `FO.cpp:104-113` | proved | Claim OUT instances |
+| `gammaUp_bounds` | `FO.cpp:115-121` | proved | `γ_k ≤ Γ(k) ≤ 2⁻²⁰` for `k ≤ 2²⁶` |
+| `flSum_lower`, `flSum_upper`, `flSum_abs`, `θ_le_gam` | the `s += q` loops | proved | first addition into `0.0` is exact |
+| `eDot_ge` | `FO.cpp:129-131` (BK-DOT) | proved | — |
+| `nrm2Hi_ge`, `nrm2Lo_le`, `sumSquares_bounds`, `nrm2_sound` | `FO.cpp:133-180` (BK-NRM) | proved | the two clamps in `nrm2_lo` are not needed for the inequality (they prevent NaN) |
+| `sumAbsHi_ge` | `FO.cpp:182-188` (BK-ABS) | proved | — |
+| `eDot_needs_eta`, `nrm2Hi_needs_eta` | `FO.cpp:130, 140` | proved: the `N·η` terms are NECESSARY | given `fl(η/4) = 0` (true in binary64) |
+| `chi_term_wrong_sign` | `RC.cpp:310-312` | proved: POTENTIAL UNSOUNDNESS | if `σ_lo²` underflows, `mul_dn(σ, σ) = −η` and `g_hi /up (σ ×dn σ)` is negative |
 
 ## Not modelled
 

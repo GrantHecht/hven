@@ -9,6 +9,10 @@ import QpKernelProofs.VecNorm
 import QpKernelProofs.RankRepair
 import QpKernelProofs.Transitions
 import QpKernelProofs.ModeB
+import QpKernelProofs.FpModel
+import QpKernelProofs.FpBulk
+import QpKernelProofs.FpKernels
+import QpKernelProofs.FpNecessity
 
 /-!
 # QpKernelProofs: Lean formalization of the QP-kernel design (exact statements)
@@ -40,6 +44,10 @@ classification, what is not modelled, and the only sanctioned summary wording ar
 * `QpKernelProofs.Transitions`, `QpKernelProofs.ModeB` — T-R2 r4: Theorems APP, CONG and the
   mode-A swap (MS78 (22)), Lemmas ADD-K and RM, invariant I5, the exact core of PD-R (Rump 2006),
   Theorem MB, the TERM-ND counting core, and a counterexample to TERM-ND as stated.
+* `QpKernelProofs.FpModel`, `FpBulk`, `FpKernels`, `FpNecessity` — the floating-point layer against
+  the CODE (`origin/qp-kernel` @ `a4a67e874`, `fp_outward`): an abstract binary64 model, the
+  outward-rounded primitives, `Γ(k)`, BK-DOT/BK-NRM/BK-ABS, necessity witnesses for the `N·η` terms,
+  and a wrong-sign composition in R-FP's `c_hi`.
 
 Build: `lake build QpKernelProofs`. Axiom audit: `lake env lean QpKernelAxioms.lean`, recorded in
 `qp-kernel-axioms.txt`; every audited theorem depends only on `propext`, `Classical.choice`, `Quot.sound`.
