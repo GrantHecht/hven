@@ -1,0 +1,111 @@
+# Contract sheet: `Resto`, restoration as a SUB-SOLVE ORACLE
+
+Code pin `f651ed1f8`. UNREVIEWED (P0). Abbreviations are in `README.md`.
+
+## Scope and ruling
+
+The lead's ruling approves P1/P2 with **restoration as a sub-solve oracle**. The depth-1
+recursion (`Sub := Major(role = sub)`) is **HELD**, because v0.2.1 changes the restoration
+hand-back gates. So this sheet treats `enter_restoration` (S:7193-8771) in two layers:
+
+1. **Transcribed driver code**: the entry admission and refusals (R0, R1), the admission writes,
+   the resume gate and resume writes (R4), the exit bookkeeping (R2, R5, R5', R5''), the
+   all-rows continuation (R3), and the escape-loop bookkeeping. P1 writes these as Lean `if`s.
+2. **The `Sub` oracle**: everything `run_phase` returns (S:7800-8007), including the regularized
+   restart (S:8020-8046) and every escape restart (S:8304-8311), together with the `SO` probe
+   calls in between (`second-order-probe.md`). What comes back is a `SubOut`, and the model knows
+   only the rows below about it.
+
+**The oracle may not promise convergence** (condition 4). In particular it does not promise
+that the sub-solve resumes, reduces `h`, or lands in the box.
+
+## Lean signature (text, not compiled)
+
+```lean
+structure SubOut (n : ℕ) where
+  status     : SolveStatus          -- rs.status, any of the 10 values (SST:162-180)
+  xr         : Option (Vec n)       -- phase_wrapper->original_x(rs.x); none ↔ not all finite
+  evr        : Option Vals          -- trial_full at xr (S:8067-8069)
+  kktFin     : Bool                 -- kkt_r.finite
+  feasR boxR hR : ℝ∞ₙ               -- kkt_r.feasibility, box_violation_l1(xr), h(evr)
+  pricedFeas : ℝ∞ₙ                  -- priced_feasibility (S:8438)
+  stalled    : Bool                 -- phase_stalled
+  certified  : Bool                 -- feasibility_subsolve_certifies(…) (S:8659-8667)
+  soRefuted  : Bool                 -- second_order_refuted after the escape loop
+  escapes    : ℕ                    -- escapes_this_entry at loop exit
+  spent      : ℕ                    -- Σ phase major_iters folded into restoration_iters (S:7586)
+  latch      : LatchEffect          -- RS-15
+
+def subOracle : SubIn n → SubOut n → Prop          -- rows RS-6, RS-12, RS-17, RS-18 only
+
+inductive RestoResult (n : ℕ)
+  | refused (rep : RestoReport)                       -- RS-1, RS-2, RS-3
+  | resumed (s' : DState n)                           -- RS-7, RS-8
+  | exited  (s' : DState n) (rep : RestoReport)       -- RS-9 … RS-11, RS-15
+
+-- Transcribed shell around the oracle; `allRows` is the depth-1 continuation (RS-13).
+def restoStep (cfg : Cfg) (s : DState n) (cand : Option Cand) (iter : ℕ) (allRows : Bool)
+    (o : SubOut n) : RestoResult n
+def restoOracle cfg s cand iter : RestoResult n → Prop :=
+  fun r => (refusedBy cfg s iter allRows ∧ r = .refused …) ∨
+           (¬ refusedBy … ∧ ∃ o, subOracle (subIn cfg s cand) o ∧ r = restoStep cfg s cand iter allRows o)
+```
+
+## C++ anchors (verified at `f651ed1f8`)
+
+Entry: S:7193-7277. Sub-driver construction: S:3224-3230, 7462-7550, 7800-7835. Phase run:
+S:8008-8046. Read-back: S:8056-8078. Escape loop: S:8134-8312. Stop handling: S:8328-8350.
+Non-finite exit: S:8355-8383. All-rows continuation: S:8406-8417. Resume: S:8434-8503. General
+exit: S:8522-8770. Admission rule: RH:129-132. Restart radius: S:12456-12460. Requesters:
+S:11076-11111 (E2), 11342-11364 (F3), 11839-11862 (X2), 11873-11901 (X3). Finish arms:
+S:12340-12419.
+
+## Contract rows
+
+| id | statement | code anchor | assertable? | consumed by |
+|---|---|---|---|---|
+| RS-1 | **Entry refusal (transcribed, R0).** `refused` iff `¬allRows ∧ (¬allow_restoration_ ∨ ¬admissible(entries, max_restoration_entries, steps_accepted, accepted_at_resume))`, where `admissible e M a r := e < M ∧ (e = 0 ∨ a > r)`. `allow_restoration_` is false exactly for the sub-driver constructor. [R] | S:7214-7244; RH:129-132; S:3224-3230 | yes: **UNIT** on `restoration_entry_admissible`; **TRACE @ S:7243**: refusal message `s = "nested" / "entry_rule"` | R0; P2 restoration counters (`entries_le_max`, `accept_between_resumes`); SE-1 trigger parity (FH:472-494) |
+| RS-2 | **Budget refusal (transcribed, R1).** Otherwise, `spent := iter + 1 + restoration_iters ≥ eff_max_iter → refused`, with `resto.status := IterationLimit`. [R] | S:7206, 7245-7261 | yes: **TRACE @ S:7260**: refusal message `s = "budget"` | R1 |
+| RS-3 | **A refusal is a frame.** On `refused`, only `st.resto.{status, reason, detail, kkt, f}` and the three flags reset at S:7201-7203 are written. `x`, `λ`, `ev`, `Δ`, the funnel, `entries`, `used`, `accepted_at_resume` and every counter the model reads are unchanged. [R] | S:7201-7261 | yes: **ASSERT**: a snapshot at S:7200, compared at both `return RestorationOutcome::kRefused` sites (S:7243, 7260) | SE-1 `hfrozen`; X2/X3/E2/F3 terminal arms (`kFinishRestoration*` with the requester's state) |
+| RS-4 | **Admission writes (transcribed).** `used := true`. `entries := entries + 1` **unless** `allRows`. The guard window is reset. `entry_open := true`. [R] | S:7262-7277 | yes: **TRACE @ S:7277**: `entries` before and after | design §5 `resume_count_le_max` `hR` (entries count **admissions**, not resumes; design finding 5), `entries_le_max` `h0` |
+| RS-5 | **Outcome enum.** Exactly one of `refused`, `resumed`, `exited` is returned. The all-rows continuation returns the recursive call's outcome unchanged (S:8415-8416). [R] | SI:1953-1957; S:8415-8416 | yes: **TRACE** at each requester push (S:11102, 11353, 11853, 11894): sub-label `REFUSED/RESUMED/EXITED` (labels file) | E2, F3, X2, X3 split |
+| RS-6 | **Budget and spend.** The first phase runs with `max_iterations = eff_max_iter - spent ≥ 1` (S:7550; RS-2 makes it positive). Restarts and escapes get `left ≥ 1` (S:8026-8027, 8200-8203). `restoration_iters` grows by each phase's `major_iters ≥ 0` (S:7586). [R; I for non-negativity] | S:7550, 7586, 8026-8027, 8200-8203 | yes: **ASSERT @ S:7586**: `phase.counters.major_iters >= 0`, and the phase's `max_iterations >= 1` | T4/R1 budget clock `iter + spentResto`; P2 restoration counters |
+| RS-7 | **Resume gate (transcribed, R4).** `resumed` iff `xr` finite ∧ `kktFin` ∧ the R3 continuation was not taken ∧ (`feasible_resume ∨ reduction_resume`) ∧ `¬stopped_in_recovery`. Here `feasible_resume := feasR ≤ feasTol`, and `reduction_resume := rrr > 0 ∧ ¬feasible_resume ∧ boxR ≤ feasTol ∧ hR ≤ rrr · h_in ∧ status ∈ {NumericalError, Stalled} ∪ {WorkLimit if stalled} ∪ {Optimal if ¬(pricedFeas > 2·feasTol)}` (so NaN counts as "no claim"), with `rrr = restoration_resume_reduction`. [R] | S:8355, 8406-8417, 8434-8451; RH:106 | yes: **TRACE @ S:8455**: `feasible_resume`, `reduction_resume`, `h_r`, `box_r`; the replay recomputes the gate | R4; P2 restoration counters |
+| RS-8 | **Resume writes (transcribed).** `x := xr`; `ev := evr`; `at_start := false`; `λ := 0`; funnel `resume_from_restoration(hR)`, i.e. `τ := (1-κ)·hR + κ·τ`, `judged := false`, `full := false` (FC:117-133), **unclamped**; `accepted_at_resume := steps_accepted`; `full_step_funnel := null`; `Δ := restoration_restart_radius()`; `rej, counted, qpFail := 0`; `rungs := ∅`; `pending := none`; `fp := none`; `stale := true`; `have_seed := false`; QN reset. [R] | S:8464-8501; FC:117-133; S:12456-12460 | yes: **ASSERT @ S:8502**: each listed field, including `st.delta >= trust_region_min` | R4; P2 (f) W3; restoration counters; SqpSignature S3 (rej reset at resume); mirror invariant `fs.isSome ↔ fun.full` |
+| RS-9 | **Exit status set.** On `exited`, `resto.status ∈ {Infeasible, NumericalError, IterationLimit, Stalled, WorkLimit, TimeLimit, Interrupted}`, by the switch on `status` (S:8584-8733) or the non-finite exit (S:8364). `Infeasible` appears only from a phase `Optimal` with `pricedFeas > 2·feasTol` (S:8646-8652). [R] | S:8364, 8584-8733 | yes: **TRACE** at the finish arms S:12359 / 12403: `st.resto.status` within the set | R5; the finish arms |
+| RS-10 | **Non-finite exit (R2).** `xr = none ∨ ¬kktFin` gives `exited` with `x` not moved, `λ := 0`, `duals_cleared := true`, `resto.status := NumericalError`, reason `kRestorationNonFinite`. [R] | S:8355-8383 | yes: **TRACE @ S:8382**: the reason, and `moved_x == false` | R2 |
+| RS-11 | **Moved point is no worse, or certified (R5, R5').** On the general exit, `x := xr` and `λ :=` the sub's selectors (S:8525-8545). It is reverted to the entry point iff `¬(status = Infeasible ∧ certified) ∧ ¬stopped_in_recovery ∧ ¬gates_r.no_worse_than(entry_gates)` (S:8745-8756). Hence `moved_x → (Infeasible ∧ certified) ∨ stopped ∨ gates_r.no_worse_than(entry_gates)`. `ev` is **not** updated on exit (`ev_lags_x := true`, S:8530). [R] | S:8525-8545, 8745-8756 | yes: **ASSERT @ S:8756**: the implication | R5, R5'; finish arms' returned point |
+| RS-12 | **Escape loop is bounded.** Each iteration of the loop (S:8140-8312) either breaks (`stopped`, `¬refuted`, refuted-unevaluable) or increments `escapes_this_entry`. An escape needs `escapes_this_entry < max_restoration_escapes`. The counter is carried into the continuation (S:8136, 8413). So there are at most `max_restoration_escapes` escapes per entry, continuation included. [R] | S:8136, 8202-8203, 8281-8303, 8413 | yes: **ASSERT @ S:8303**: `escapes_this_entry <= max_restoration_escapes` | design §2.2 (`Resto` well-founded); SO-7 |
+| RS-13 | **Recursion depth ≤ 1 (R3).** The continuation is entered with `all_rows = true`. Under `all_rows`, `resto_rows` stays empty (S:7440), so R3's guard (which needs `resto_rows`, S:8406) is false in the recursive call. A continuation also skips the entry refusal and `entries + 1` (S:7219-7220, 7263). [R] | S:7219-7220, 7263, 7440, 8406-8417 | yes: **ASSERT**: a recursion-depth counter `<= 1` at S:7197 | design §2.2 (`Resto` well-founded); RS-4 |
+| RS-14 | **No nested restoration; exceptions fold and rethrow.** The sub-driver has `allow_restoration_ = false`, so every request inside a sub-solve is refused by RS-1 (R0 at depth 1). An exception from the sub-solve folds the work already done and is rethrown (S:7989-8001), which gives the parent's exception terminal; `close_entry_on_exception` closes the entry (S:7301-7306). [R] | S:3224-3230, 7301-7306, 7989-8001 | yes: **UNIT**: a model that throws inside restoration; expect `kInterrupted` via `record_interrupted_solve` and `restoration_iters` including the folded phase | R6; the exception leaf |
+| RS-15 | **Stop and latch.** A sub-solve that ends `Interrupted` latches the parent (`interrupted := true`, `token_interrupt := true`) unless a callback stop already latched (S:8328-8332). With an entry stash (`stop_possible ∨ callback with kIncludeRestoration`, S:7321-7328), `stopped_in_recovery` returns the **entry** point (S:8337-8350, 8376-8377, 8762-8763). A latch raised by the phase's own terminal row (`latch_is_phase_terminal_stop`) is **cleared** (S:8378-8381, 8764-8768). [R] | S:7321-7328, 8328-8350, 8376-8381, 8762-8768 | yes: **TRACE @ S:8770**: `interrupted`, `stopped_in_recovery`, `moved_x` | R5''; ENV-8 (the latch is not monotone) |
+| RS-16 | **Requester bookkeeping.** Each requester pushes exactly one row after the call, with `restoration_entered := outcome ≠ refused`. It records `interrupted_exit`/`token_exit` from the latch **before** the push. On `resumed` it continues; otherwise it finishes through `end_with_attempt(kFinishRestorationSeed / Qp)`. The finish arm reads `st.resto`, and the latch outranks the phase verdict (S:12340-12419). [R] | S:11099-11111, 11350-11363, 11850-11861, 11891-11900; 12340-12419 | yes: **TRACE**: labels `LADDER_RESTORATION`, `ROUTED_RESTORATION`, `FLOOR_RESTORATION`, `RESTORE_VERDICT` with the outcome sub-label | E2, F3, X2, X3; the exactly-once push accounting |
+| RS-17 | **Sub-driver configuration.** `ropts.trust_region_initial := isfinite(Δ) ? max(Δ, restart) : Δmax`; `ropts.trust_region_max := max(Δmax, ropts.Δinit)`; `trust_region_min` is inherited. `make_strategy` is cleared to the default ([I] that the default is `FunnelStrategy`), `equality_basis := false`, `qp_mode := kWalk`, `return_best := kOnAnyNonOptimal`, `row_scaling := false`, `column_scaling := kOff`. The sub-driver re-validates its options (S:3224-3225). [R] | S:7462-7545, 3224-3225 | yes: **ASSERT @ S:7546**: `ropts` passes `validated` and `ropts.trust_region_min == opts_.trust_region_min` | P2 (f) for the sub-driver; HELD depth-1 recursion |
+| RS-18 | **Permission and totality.** Beyond RS-6, RS-12 and RS-17, the sub-solve's `status`, `xr`, `evr`, `feasR`, `hR`, `certified`, `soRefuted` and `spent` are **unconstrained**. The relation models only **returning** calls: a hang is outside the model. It is excluded in shipped code by the phase's own iteration budget (RS-6) [I: rests on the sub-driver's T4 exit, the very thing the HELD recursion would prove]. | — | **NOT ASSERTABLE**: a permission plus a universal totality claim. P1's consistency model must show a witness `SubOut` for every input. | rule 5 consistency model; condition 4 |
+
+**Counts: 18 rows. 17 assertable, 1 not assertable.**
+
+## NOT promised (condition 4)
+
+These rows are deliberately absent. Each one is a convergence or progress fact.
+
+- **Restoration resumes.** Every requester must handle `refused` and `exited`.
+- **Restoration terminates with `h` reduced.** A feasible resume (`feasR ≤ feasTol`, an
+  inf-norm) may have `hR` (l1) **larger** than `h_in`. Restoration can be entered at a feasible
+  point through X2 (the floor with `pred` above noise) or X3. Only `reduction_resume` reads `hR`
+  against `h_in`.
+- **`hR ≤ τ` at resume** (no funnel widening). The resume rebase is unclamped (RS-8). The
+  watchdog comment at S:9676-9678 says the resume "only calls it when h_restored <= feas_tol (so
+  h < tau with room to spare)". That is **stale** since `reduction_resume` (S:8441-8447) admits
+  `hR > feasTol`. [R both; I that `hR > τ` is reachable]
+- **`xr` is in the box**, or within `feasTol` of it, on `feasible_resume`. This is the design's
+  `Sub` contract for (a), and it belongs to **P3 (HELD)**. `reduction_resume` checks `boxR ≤
+  feasTol`; `feasible_resume` reads `kkt_r.feasibility` ([I] that this includes the box).
+- **The resumed point satisfies the funnel's restoration-exit test** (`member`/`hProgress`;
+  design §3e `r_coh`). The resume gates do not read `τ` (S:8434-8451).
+- **A certified `Infeasible` exit means the problem is locally infeasible.** The certificate
+  checks first-order conditions to tolerance (S:8659-8667), and the second-order check is
+  incomplete (SO NOT-promised list).
+- **Escapes improve**, or end in a resume.
+- **`spent` is bounded by anything tighter than the budget** (RS-6).
+- **The sub-solve's trajectory**: anything about its majors, which is the HELD depth-1 recursion.
