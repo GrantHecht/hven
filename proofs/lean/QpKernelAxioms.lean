@@ -258,3 +258,11 @@ import QpKernelProofs
 #print axioms QpKernelProofs.ExactAcc.mkContrib_value
 #print axioms QpKernelProofs.ExactAcc.place_valid
 #print axioms QpKernelProofs.ExactAcc.accSign_exact
+-- Group 11c: farkas_exact_exceeds and Theorem F(i)
+#print axioms QpKernelProofs.ExactAcc.prod_vals
+#print axioms QpKernelProofs.ExactAcc.callVal_list
+#print axioms QpKernelProofs.ExactAcc.colSign
+#print axioms QpKernelProofs.ExactAcc.colStep_eq
+#print axioms QpKernelProofs.ExactAcc.exceeds_iff
+#print axioms QpKernelProofs.ExactAcc.certifies_infeasible_tol
+#print axioms QpKernelProofs.ExactAcc.certifies_infeasible

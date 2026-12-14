@@ -243,6 +243,8 @@ Integer arithmetic on `ℕ`/`ℤ`, with every C++ integer operation shown to sta
 | `addD_val`, `inv_add`, `inv_normalize`, `Inv`, `Pre` | `ES.cpp:155-208` | proved | invariant under `add_product` with normalization every `2³⁰` products; needs `≤ 2²⁵⁴` products in total |
 | `top_digit_bound`, `top_digit_safe` | `ES.h:86` | proved | `|d_203| < N·2⁻¹⁹² + 1`: the lander's "unreachable below ~2²⁵⁵" is right; the header's "below 2⁶⁰ terms" is far more conservative than needed |
 | `scan_sign`, `sign_exact`, `run_sign`, `accSign_exact` | `ES.cpp:233-247` | proved | `sign()` = sign of the exact real sum of the products, for any run of `≤ 2²⁵⁴` valid calls (`1..3` finite factors) |
+| `exceeds_iff` | `WE.cpp:77-121` `farkas_exact_exceeds` | proved | for finite inputs: `true` iff every column with exact `w_i ≠ 0` has its needed side usable (`|c| < infinite_bound`) and the exact `S − T > 0`, `S = Σ_{w_i≠0} w_i c_i − y_Eᵀb_E − y_Iᵀb_I`, `T` the threshold double entered as the negated one-factor product; sparse walk modelled dense (equal for finite inputs) |
+| `certifies_infeasible`, `certifies_infeasible_tol` | `WE.cpp:6929-7084` `farkas_certifies` (its exact last step) | proved | with `y_I ≥ 0` (the clipped `y`) and `T ≥ 0`: no `x` with `A_E x = b_E`, `A_I x ≤ b_I` in the box (only usable sides constrain `x`, so every point of the QP's box qualifies), through `theoremF_i`; the TOLERANCE form (rows within `ρ`) needs the extra hypothesis `T ≥ Σ|y_E|ρ_E + Σ y_I ρ_I`, which the code's rounded `10·margin` is not proved to satisfy |
 
 ## Not modelled
 
@@ -254,8 +256,10 @@ Integer arithmetic on `ℕ`/`ℤ`, with every C++ integer operation shown to sta
 
 - All floating-point layers: S-FP, R-FP, G-FP, B-FP, SCALE (T16), outward rounding, the absolute
   underflow terms, Claim OUT and the T15 axioms.
-- §11 T6(b): binary64 decoding, V0 validation (`kInvalidInput`), the `< 2³¹` dimension limits and the
-  68/104-limb accumulators' non-overflow — the theorems concern the exact-real specification `formA`.
+- §11 T6(b) beyond group 11: V0 validation (`kInvalidInput`), the `< 2³¹` dimension limits, the
+  rounded filter of `farkas_certifies` (it only ever rejects), and the floating-point computation of
+  `margin`. (The design's 68/104-limb accumulators are superseded by the shipped 204-digit
+  `ExactAccumulator`, which group 11 proves.)
 - The stored step: AXPY, clamping and snaps, Claim AX, `CERT`, Theorem D-FP. Step-rule results concern
   the ideal point `x + αd`, and the bounds `γ_hi`, `κ_hi` are hypotheses.
 - A lower curvature bound `κ_lo ≤ κ`, so the `LineMinimizer` label is not justified here.
