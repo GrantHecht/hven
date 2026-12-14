@@ -539,7 +539,8 @@ hven::SqpResult r = sqp.solve(problem, x0);
   step that *reached* x_k (`step_norm` is `|x_k - x_(k-1)|` in the max norm), so
   a phase's first event has no `step_norm` and no `alpha_primal`, and stopping
   at event k returns x_k having seen how it was reached. The history rows also carry a
-  `diagnostics` block, which is unstable (it may change in any minor release).
+  `diagnostics` block, which may change at any breaking release without a deprecation
+  period, never in a patch release (`docs/trace-schema-v1.md` section 6.1).
 - **The event's vectors are borrowed** for the duration of the call.
   `hven::snapshot(event)` returns an owning `IterationSnapshot` to keep or to
   hand to another thread.
