@@ -1015,3 +1015,28 @@ analysis constant); its role is to identify what the v0.2.1 Δ° reset buys
 committed-radius floor hypothesis, so the f-branch conclusion holds under carry-forward +
 `hNoSub` with NO L5. Audit: 280 declarations, three standard axioms, zero sorry. Kind: (A)
 over the classified run model; `hNoSub` itself is explicitly non-assertable — analysis-only.
+
+**2026-12-14 (fourth entry, same day) — IF-2 released statements-first: the filter/WB05
+instantiation's statements document and green structural core. UNREVIEWED.** The lead
+released IF-2 (held since SQ-1's condition 1) as statements-first, judged against WB05 only
+(Wächter & Biegler, SIAM J. Optim. 16(1):1–31 (2005); source held and read — no
+UNVERIFIED-AGAINST-SOURCE label needed for it). New module `FilterCriticality.lean` holds
+only the cheap green core: `Wb05Cert` (the certificate slot at WB05 Lemma 2's slope form —
+instantiating SQ-1's skeleton, nothing duplicated), `wb_crit_run_theta_tendsto` ((51a) for
+classified runs, a one-line wrapper over `WB_theorem1`), `mem_of_pair_le` (the
+(19)/(42)/(43) membership mechanism). Everything substantive is a type-checked SIGNATURE in
+`notes/filter-criticality-statements.md`, awaiting the lead's statement review: IF2-PM
+(Lemma 4 (29) margin), T2 (Lemmas 7+9 acceptance window), T2b (ladder floor from α=1), T3
+(Lemma 8 contradiction core, last-rejected-rung route), T3c (Lemma 8's FULL limit), T10
+(Lemma 10, restores and h-steps excluded at criticality), T5 (Theorem 2, (51a) ∧ (51b)
+liminf) — notable: NO labelled h-branch hypothesis and no μc compatibility gate (both
+differences argued in the doc §1). The document also carries the per-accept-type IPM audit
+@ f651ed1f8 (findings F1–F9): the headline is F3 — the shipped default ladder is capped at
+N=2 rungs with a commit-untested-rung fallback and exhaustion-triggered (not (18)-triggered)
+restoration, so the acceptance-governed asymptotics stop binding once c₆·θ_k < r^N; plus
+the θ_min switching gate (F2, tail-only kind-faithfulness), the capped filter-reset
+heuristic (F5, reference-faithful tail via `IpmFilterBudget.clears_eventually_stop`), the
+faithful restoration entry/exit transcription (F6, positive), eval-error rejections (F7),
+SOC/watchdog exclusions (F8), and per-μ-phase scoping (F9). Audit: 282 declarations, three
+standard axioms, zero sorry. Kind: (A) for the two green theorems over the classified run
+model; the statements are unproved signatures and carry no kind yet.

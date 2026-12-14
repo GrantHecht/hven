@@ -36,8 +36,10 @@ relation at the `pred_df` oracle) upgraded with the three things layer 3 needs a
 The skeleton is parameterized by an ABSTRACT per-step decrease certificate
 (`CriticalityRun.Certified`, any `C : ℝ → ℝ → ℝ → Prop` over (χ, Δ, pred)); only the SQ-1
 instantiation `Sq1Cert c₁ κH` — the `SqpCauchy.CauchyContract` in GT 2010 (2.24) form — is
-given here. The IF-2 (filter / W&B05) instantiation is HELD until the skeleton is reviewed
-(lead condition 1): nothing filter-specific appears below.
+given here. The IF-2 (filter / W&B05) instantiation was HELD until the skeleton review
+(lead condition 1) and RELEASED statements-first on 2026-12-14; it lives in
+`FilterCriticality.lean` + `notes/filter-criticality-statements.md` — nothing
+filter-specific appears below.
 
 **Branches (lead condition 2).** The FLT02-Thm-7-style argument this program proves at the
 oracle covers the branch "χ ≥ ε along an all-f tail": its cheap core is green below

@@ -279,3 +279,5 @@ import GlobalizationProofs
 #print axioms GlobalizationProofs.SqpCriticality.sq1_trichotomy_with_hb
 #print axioms GlobalizationProofs.SqpCriticality.sq1_carry_forward_floor
 #print axioms GlobalizationProofs.SqpCriticality.sq1_carry_forward_fTail_false
+#print axioms GlobalizationProofs.FilterCriticality.wb_crit_run_theta_tendsto
+#print axioms GlobalizationProofs.FilterCriticality.mem_of_pair_le
