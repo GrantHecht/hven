@@ -717,7 +717,14 @@ S3 discipline).
 **Scope (finding F9)**: the oracle run is ONE barrier subproblem — `φ` is φ_μ at FIXED μ
 (hven clears the filter and re-arms its θ-bounds at every μ-event,
 `src/ipm/ipm_solver.cpp:4455`, `:7004`); this theorem claims NOTHING across μ updates — it
-binds the final/frozen-μ phase or a rule-level fixed-μ run. -/
+binds the final/frozen-μ phase or a rule-level fixed-μ run.
+**Scope (IL7θ vs constraint regularization — disclosed 2026-12-14, faithfulness review)**:
+IL7θ's `(1 − α)·θ` contraction is WB05 (27a)'s consequence of EXACT constraint
+linearization. hven's IPM regularizes the KKT constraint block (WB06 (13)'s `δ_c > 0` on
+inertia correction), under which the search direction solves a PERTURBED linearization and
+the exact `(1 − α)θ` contraction need not hold on those iterates. DISCLOSED, not checked
+against the code: the theorem binds runs whose oracle satisfies IL7θ as stated —
+`δ_c = 0` steps, or a run model charging the perturbation to `Cθ·α²` with evidence. -/
 theorem wb_theorem2
     (P : FilterParams) (D : CritData X) {η : ℝ} (hη0 : 0 < η) (hη1 : η < 1)
     (R : CriticalityRun (P.strategy P.openRegion) η D)
@@ -828,9 +835,12 @@ noncomputable def capD : CritData ℝ where
 /-- At the stalled iterate `x = 1` (θ = 1, filter = F₀), the rungs α ∈ {1, 1/2, 1/4} are all
 REJECTED under the shipped margins: f-type fails (9)'s `m < 0` clause (`m = −0`); h-type
 fails (8) — (8a) needs `θ_t ≤ (1 − 10⁻⁵)·1` and the trial θ values are 4, 3/2, 1; (8b)
-needs `0 ≤ −10⁻⁸`. -/
+needs `0 ≤ −10⁻⁸`. The Armijo constant is the SHIPPED `η = ηφ = 10⁻⁸`
+(`switching_acceptance.h:13-25`; corrected from the unshipped η = 1/2 per the 2026-12-14
+faithfulness review — η enters no branch of this refutation, so the change is purely the
+honest constant). -/
 theorem cap_rung_rejected {α : ℝ} (hα : α = 1 ∨ α = 1/2 ∨ α = 1/4) :
-    ¬ Acceptable (capP.strategy capP.openRegion) (1/2) capD.toLS ⟨1, capP.F0⟩ α := by
+    ¬ Acceptable (capP.strategy capP.openRegion) (1/100000000) capD.toLS ⟨1, capP.F0⟩ α := by
   intro hacc
   rcases hacc with hF | hH
   · exact absurd hF.2.1.1 (by norm_num : ¬(-(0:ℝ) < 0))
@@ -875,7 +885,10 @@ rejected (margin arithmetic in `cap_rung_rejected`), the capped ladder exhausts,
 untested commit at α = 1/4 lands exactly back on x = 1.
 
 **Paired positive half (`wb_uncapped_first_accept_on_cap_witness`): the cap is the SOLE
-cause.** On the SAME oracle data, same state, same η, the UNCAPPED factor-1/2 ladder accepts
+cause OF THIS FIXED POINT** (corrected 2026-12-14: the positive half shows one accepted
+θ-decreasing rung on the witness state, not θ → 0 — "sole cause of the stall at this state",
+never "removing the cap restores Theorem 1"). On the SAME oracle data, same state, same η,
+the UNCAPPED factor-1/2 ladder accepts
 at its FOURTH rung: α = 1/8 clears the shipped (8a) margin — trial θ = 7/8 + 4/64 = 15/16 =
 0.9375 ≤ 0.99999 = (1 − 10⁻⁵)·1 — while α = 1/4 does NOT (trial θ = 3/4 + 4/16 = 1 >
 0.99999, and (8b) needs 0 ≤ −10⁻⁸): the first accepted rung is j = 3, an h-type accept, and
@@ -893,7 +906,14 @@ the cap, the divisor and the fallback rule; everything else (the toy measures/tr
 the shipped system has the restoration interceptor (`FeasibilitySwitchRecovery`,
 :1693-1745) and the θ-bound machinery OUTSIDE this rule; the theorem bounds what the capped
 ladder alone guarantees, and licenses no code change. No witness value is excluded by
-shipped option validation (the cap and divisor are the defaults). -/
+shipped option validation (the cap and divisor are the defaults). All three cap theorems run
+the SHIPPED Armijo constant `η = ηφ = 10⁻⁸` (`switching_acceptance.h:13-25`); the previously
+used η = 1/2 was NOT a shipped constant (2026-12-14 correction — η enters no branch of any of
+the three proofs). One more shipped-behaviour caveat (2026-12-14): at θ = 1 the shipped
+solver would enter RESTORATION for the first two ladder exhaustions of a barrier phase
+(`max_restoration_entries = 2`, `ipm_options_fields.h:205-210`) before the commit-untested
+fallback fires, so the modelled fallback is the POST-REFUSAL one — the stall this theorem
+exhibits is what the capped ladder alone guarantees after restoration's budget is spent. -/
 theorem wb_cap_cost_theta_stall_exists :
     ∃ (P : FilterParams) (D : CritData ℝ) (η : ℝ) (seq : ℕ → St ℝ (Set (ℝ × ℝ)))
       (L : ℝ) (s : ℝ → ℝ) (M Cθ Cφ : ℝ),
@@ -915,7 +935,7 @@ theorem wb_cap_cost_theta_stall_exists :
         (trialM D.toLS (seq k) α).φ ≤
           (curM D.toLS (seq k)).φ - D.pred (seq k).x α + Cφ * α ^ 2) ∧
       ∃ θlo, 0 < θlo ∧ ∀ k, θlo ≤ (curM D.toLS (seq k)).θ := by
-  refine ⟨capP, capD, 1/2, fun _ => ⟨1, capP.F0⟩, 0, fun _ => 0, 1, 4, 1,
+  refine ⟨capP, capD, 1/100000000, fun _ => ⟨1, capP.F0⟩, 0, fun _ => 0, 1, 4, 1,
     by norm_num, by norm_num, ?_, ⟨rfl, ?_⟩, fun k => le_rfl, ?_, one_pos, ?_, ?_,
     fun ε hε => ⟨1/2, ε, by norm_num, hε, ?_⟩,
     by norm_num, one_pos, ?_, ?_, ⟨1, one_pos, ?_⟩⟩
@@ -972,9 +992,9 @@ factor-1/2 ladder rejects rungs 0–2 (α = 1, 1/2, 1/4 — the third is the ver
 shipped fallback commits untested) and ACCEPTS rung 3 (α = 1/8, h-type, shipped (8a)
 margin: 15/16 ≤ 1 − 10⁻⁵), where θ strictly decreases. -/
 theorem wb_uncapped_first_accept_on_cap_witness :
-    (∀ i < 3, ¬ Acceptable (capP.strategy capP.openRegion) (1/2) capD.toLS
+    (∀ i < 3, ¬ Acceptable (capP.strategy capP.openRegion) (1/100000000) capD.toLS
       ⟨1, capP.F0⟩ (((1:ℝ)/2) ^ i)) ∧
-    Acceptable (capP.strategy capP.openRegion) (1/2) capD.toLS
+    Acceptable (capP.strategy capP.openRegion) (1/100000000) capD.toLS
       ⟨1, capP.F0⟩ (((1:ℝ)/2) ^ 3) ∧
     (trialM capD.toLS ⟨1, capP.F0⟩ (((1:ℝ)/2) ^ 3)).θ <
       (curM capD.toLS ⟨1, capP.F0⟩).θ := by

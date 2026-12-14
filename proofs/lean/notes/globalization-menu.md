@@ -972,15 +972,20 @@ IU 3, IR 5, IM 2, cross-cutting 3 programs). Survey only; no proofs here.
   `θ_min = 1e-4·max(1,θ₀)`, `θ_max = 1e4·max(1,θ₀)`, switching_acceptance.h:22-25). Kept as
   shipped; the Lean filter statements model the ungated (9) and are tail statements (θ → 0
   makes the gate eventually inactive) — see filter-criticality-statements.md F2.
-- **IF-2/F5 label — filter reset heuristic: the published IPOPT heuristic.** hven's
-  `register_accepted_step` reset (ipm_solver_globalization.cpp:2136-2153; trigger 5
-  successive filter-caused rejections, ≤ 5 resets/phase, filter_acceptance.h:28-31) is
-  WB06 §3.2 ("Two Accelerating Heuristics"), Case I: the filter is re-initialized when
-  successive first-trial rejections exceed a threshold (four in WB06). Bounding mechanism
-  differs: WB06 bounds resets by shrinking `θ_max ← 0.1·θ_max`; hven by a hard per-phase
-  count cap. Both are finite-perturbation arguments — the Lean fact is
+- **IF-2/F5 label — filter reset heuristic: a VARIANT of the published IPOPT heuristic**
+  [label corrected same day per the faithfulness review; the lead's label is updated
+  accordingly]. hven's `register_accepted_step` counter (ipm_solver_globalization.cpp:
+  2136-2153; ≤ 5 resets/phase, filter_acceptance.h:28-31) counts successive ACCEPTED
+  iterations whose LAST rejection was filter-caused; WB06 §3.2 ("Two Accelerating
+  Heuristics") Case I (p. 37) triggers on MORE THAN FOUR successive iterations whose FIRST
+  trial was rejected, AND additionally requires `θ_max > θ(x_{k+1})/10` before
+  re-initializing. Neither the counted event nor the extra θ condition matches, so this is a
+  variant of, not an instance of, the published heuristic. Bounding mechanism also differs:
+  WB06 bounds resets by shrinking `θ_max ← 0.1·θ_max`; hven by a hard per-phase count cap.
+  Both are finite-perturbation arguments — the Lean fact is
   `IpmFilterBudget.clears_eventually_stop` (green): after the last clear the reference
-  (clear-free) analysis applies to the tail.
+  (clear-free) analysis applies to the tail; that fact is indifferent to which trigger
+  variant fires the resets.
 
 Citations are by author-year + section/display number only; no text copied. Labels record
 conformance of shipped heuristics to published variants — they license the WORDING of the

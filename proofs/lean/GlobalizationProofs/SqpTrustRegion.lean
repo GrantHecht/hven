@@ -70,10 +70,16 @@ after EVERY rejected trial step, from the ORIGINAL trial point (not the EQP poin
 corrected step is `d ← d + τ^SOC·d^SOC` (the unnumbered display between (7.1) and (7.2);
 `d^SOC` from (7.2), minimum-norm on the working set) and the corrected trial re-enters the
 SAME acceptance test (7.1). That licenses the "same judge, genuine measures at the
-corrected point" half of T1's deferred claim. §7 is NOT explicit on whether (7.1)'s
-denominator `pred = q(0) − q(d)` is re-evaluated at the corrected `d`, so the "original
-`pred_df`" half remains hven's own reading — conforming at most implicitly; the residual is
-now named instead of flagged "not held". Byrd–Gould–Nocedal–Waltz 2005 (SIAM J. Optim.
+corrected point" half of T1's deferred claim. On whether (7.1)'s denominator
+`pred = q(0) − q(d)` is re-evaluated at the corrected `d`, the paper CONFLICTS WITH ITSELF
+(precision per the 2026-12-14 faithfulness review, replacing this append's earlier "not
+explicit"): Algorithm 10.1 (p. 40) Steps 9–11 keep `q_k(d_k)` UNCHANGED after the SOC
+correction — Step 11 updates only the trial point `x_T ← x_k + d_k + τ^SOC·d^SOC` and loops
+to Step 8, so Step 9's ratio reuses `q_k(0) − q_k(d_k)` — which SUPPORTS the original-pred
+reading; while §7's step update `d ← d + τ^SOC·d^SOC` (the display before (7.2)) redefines
+`d` itself, pointing the other way. hven's original-`pred_df` SOC judging therefore conforms
+to the Algorithm 10.1 reading of BGNW04, against a conflicting §7 display — the residual is
+a source-internal conflict, not an absence. Byrd–Gould–Nocedal–Waltz 2005 (SIAM J. Optim.
 16(2):471–489) contains no SOC treatment: the published SLQP convergence analysis does not
 cover the correction step, so no convergence claim about the SOC path is licensed by either
 paper. Citations license this note's wording only — no new mathematical claim, and nothing

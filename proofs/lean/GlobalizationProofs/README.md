@@ -1087,3 +1087,42 @@ SAME data the uncapped factor-1/2 ladder accepts at α = 1/8 (shipped (8a) margi
 the sole cause. Witness runs the SHIPPED filter constants. Classified RULE-LEVEL; the
 ε₁ < θlo disclosure and the feasibility-half scoping are in the docstring. Statements doc §9
 addendum records the ruling and the margin arithmetic.
+
+**2026-12-14 (UNREVIEWED append — faithfulness-review fix round on the crit lane):** the
+tranche review of this lane came back SIGNOFF NO on three SQ-1 items (IF-2 ruled well
+calibrated); one fix round landed, scoped re-review pending.
+
+- **A (blocker)**: the SQ-1 certificate/accuracy rows hL3/hL7f/hL7h were strictly stronger
+  than KLV26 Lemma 4 / FLT02 Lemma 5 and unsatisfiable on ordinary runs; they are RE-GATED to
+  per-ε packages (`∀ ε > 0, ∃ K₀ c₁ μc, ∀ k ≥ K₀, ε ≤ χ_k → ∀ Δ ≥ μc·h_k, Sq1Cert …`), T2
+  gains the tail/ε gates, T3/T4/T5 are re-proved, hL6's gate constant μ₆ is split out, and
+  the GT 2010 (2.24) total-vs-tangential difference is labelled (`Sq1Cert` docstring). The
+  statements doc's L3 assert row is corrected: an unconditional total-pred assert would fire
+  on legitimate iterates; the Lean proofs need the GATED TOTAL-pred form.
+- **B**: the "infeasible QP = restoration request / every judged trial is at a QP-feasible
+  radius" prose was wrong about the code (elastic ladder, `sqp_solver.cpp:2044ff`, judged
+  `:11465-11467`); corrected everywhere, planned asserts restricted to
+  `elastic_applied == false`, and SOC commits / unjudged zero-step kAcceptObjectiveStep
+  commits / full-step mode added to the outside-the-run-model list.
+- **C**: T6's reading restated (carry-forward + hNoSub SUFFICES; the reset removes the NEED
+  for hNoSub; exactness open); "a cheaper guard would do the same job" deleted; new
+  RULE-LEVEL `CriticalityModels.carry_forward_vanishing_without_floor` proves hNoSub is
+  load-bearing (a run with all other T6 rows, vanishing radii, and hNoSub failing at every
+  major).
+- FLT02's UNVERIFIED-AGAINST-SOURCE labels (two earlier appends above) are LIFTED: the
+  reviewer verified Thm 7's branch structure against the SIAM PDF (case 1 pp. 55–56, case 2
+  pp. 56–57; KLV26's "[16, Lemma 4]" is Lemma 5 in the SIAM numbering).
+- F3 corrections to the append above: the cap theorems now run the SHIPPED `η = ηφ = 1e-8`
+  (η = 1/2 was not a shipped constant; η enters no branch of the proofs); "the cap is the
+  sole cause" is tightened to "the sole cause of this fixed point"; qualifier added that the
+  IL2 package holds VACUOUSLY on the witness (ε₁ < θlo — the run never enters the
+  near-feasible region); and at θ = 1 shipped code would enter restoration for the first two
+  exhaustions per phase, so the modelled fallback is the post-refusal one.
+- F5's label is corrected to "a VARIANT of the published IPOPT heuristic" (hven counts
+  successive ACCEPTED iterations whose last rejection was filter-caused; WB06 §3.2 Case I
+  p. 37 triggers on > 4 successive first-trial-rejected iterations AND θmax > θ/10).
+- New positive consistency models (`CriticalityModels`): `sq1_trichotomy_pos_consistent`
+  (h, χ > 0 at every major under the re-gated rows, nontrivial per-ε tail indices) and
+  `wb_theorem2_pos_consistent` (θ > 0 at every major with one genuine backtrack); the
+  degenerate witnesses are relabelled and their non-exercised features listed. wb_theorem2
+  gains the IL7θ-vs-δ_c regularization disclosure (WB06 (13)).

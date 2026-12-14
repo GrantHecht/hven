@@ -601,3 +601,30 @@ accepting rung of the uncapped ladder is j = 3 (α = 1/8, h-type), one rung past
 shipped fallback commits UNTESTED. Classification RULE-LEVEL and the ε₁ < θlo disclosure are
 in the theorem's docstring verbatim; it states plainly that the cap defeats the FEASIBILITY
 half (Theorem 1), not the optimality half.
+
+## 10. Fix round (faithfulness review, 2026-12-14) — IF-2 side corrections
+
+The review ruled IF-2 well calibrated; three touch-ups land here, all same-day:
+
+- **Cap-cost pair, honest η**: the three cap theorems now run the SHIPPED Armijo constant
+  `η = ηφ = 1e-8` (`switching_acceptance.h:13-25`) in place of the previous η = 1/2, which was
+  NOT a shipped constant — §9's "FULL SHIPPED constants" claim was wrong about η and is
+  corrected by this note. η enters no branch of any of the three proofs (the f-branch is
+  refuted on (9)'s `m < 0` clause; the h-branch and the accepting rung are η-free), so the
+  change is purely the honest constant. "The cap is the sole cause" is tightened to "the sole
+  cause OF THIS FIXED POINT": the positive half exhibits one accepted θ-decreasing rung on the
+  witness state, not θ → 0. Also disclosed: at θ = 1 the shipped solver would enter
+  RESTORATION for the first two ladder exhaustions of a phase (`max_restoration_entries = 2`,
+  `ipm_options_fields.h:205-210`), so the modelled commit-untested fallback is the
+  POST-REFUSAL one.
+- **IL7θ vs constraint regularization (T5 scope)**: IL7θ's `(1 − α)θ` contraction is WB05
+  (27a) under EXACT constraint linearization; hven's IPM regularizes the KKT constraint block
+  (WB06 (13), `δ_c > 0` on inertia correction), under which the direction solves a PERTURBED
+  linearization and the exact contraction need not hold. DISCLOSED in `wb_theorem2`'s
+  docstring, not checked against the code: the theorem binds runs whose oracle satisfies IL7θ
+  as stated.
+- **Positive consistency witness**: `CriticalityModels.wb_theorem2_pos_consistent` adds the
+  reviewer-requested model with `θ_k = |x_k| > 0` at every major and one genuine backtrack
+  (major 0 rejects α = 1 on the filter's θmax ceiling and commits α = 1/2); the earlier
+  `ifRun` witness is relabelled "consistent (DEGENERATE witness)" with its non-exercised
+  features listed (θ ≡ 0, α ≡ 1).
