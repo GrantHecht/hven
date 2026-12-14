@@ -320,12 +320,31 @@ T-LU r5 §3.3 Theorem FROB-TRACK-FP, the 7-step procedure transcribed operation 
 
 Fix (as for `c_hi` at `61aad73a5`): `T₂ := (((1 +up A_hi) ×up (ζ_hi ×up ζ_hi)) /up a_lo) /up a_lo`, or
 FAIL when `a_lo ×dn a_lo ≤ 0`. The soundness of a corrected step is NOT proved here (open).
+*(2026-12-14: now proved for the lead's ruled corrected step — group 14b, `stepFix_sound`.)*
 
 ### Group 14a (Corollary COL, exact) — UNREVIEWED, proved (statement under review)
 
 | Lean name | Design | Verdict | Notes / added hypotheses |
 |---|---|---|---|
 | `corollary_col` | T-LU r4/r5 §3.1 Corollary COL (`σ_min(B) ≤ (1 + ‖r_j‖)/‖ẑ_j‖`) | proved | for ANY `ẑ ≠ 0`, any `j`, `r = Bᵀẑ − e_j` with nothing assumed of `r` ("any accuracy"); stated for every lower bound `σ` on the singular values (`σ_min` included); `B` is NOT assumed nonsingular (`σ > 0` forces it; for `σ ≤ 0` the bound holds trivially) |
+
+### Group 14b (the corrected FROB-TRACK-FP step) — UNREVIEWED, proved (statement under review)
+
+The lead's corrected step (ruling 2026-12-14): `T₂ := (N₂ /up a_lo) /up a_lo` — sequential
+up-rounded division by the positive lower bound `a_lo`, never by the down-rounded
+`a_lo ×dn a_lo` — and FAIL when `a_lo ≤ 0` or any reported upper bound (`Φ_hi`, `ρ_α`, `ρ_z`,
+`ρ_u`) is non-finite or `≤ 0`. `FrobTrackFpFix.lean`.
+
+| Lean name | Statement | Verdict | Notes / added hypotheses |
+|---|---|---|---|
+| `FT.T2fix`, `FT.stepFix` | the corrected `T₂` and FAIL set | definition | the ruling's "non-finite" refusals have no counterpart in the no-overflow model; they only narrow the defined cases, so omitting them cannot make a proved defined case unsound |
+| `stepFix_sound` | FROB-TRACK-FP (T-LU r5 §3.3) with the corrected `T₂`/FAIL set | proved | hypotheses: `B` nonsingular with `‖B⁻¹‖_F² ≤ Φ_hi`; true residual bounds `ρ_α ≥ ‖Bα̂ − a‖`, `ρ_z ≥ ‖Bᵀẑ − e_j‖`, `ρ_u ≥ ‖Bû − ẑ‖`; entries of `α̂, ẑ, û` finite doubles; `m ≤ 2²⁶`; no-overflow execution (as all of groups 9–13). Conclusions: `B′` nonsingular and `Φ′_hi ≥ ‖B′⁻¹‖_F²` |
+| `dropj_dot`, `vn_dropj_le`, `abs_apply_le_vn`, `filterNe_length`, `filterNe_map_sum` | helpers (erased sums as Euclidean-norm facts; list↔Finset bridges) | proved | — |
+
+The binary64 instance of the group 13d refutation (`B = [2³⁰]`, `a = [2⁻⁵¹⁰]`) is NOT formalized:
+it needs a model inhabitant with genuine binary64 underflow (`fl(2⁻¹⁰⁸⁰) = 0`), which the abstract
+model deliberately leaves unpinned; `ft_T2_wrong_sign` already states the mechanism for every model
+with `fl(a_lo²) = 0`.
 
 ### Group 11 (T6(b), code `ExactAccumulator` and `farkas_exact_exceeds`) — UNREVIEWED, proved (statement under review)
 

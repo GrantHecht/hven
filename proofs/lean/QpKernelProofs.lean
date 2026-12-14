@@ -26,6 +26,7 @@ import QpKernelProofs.Obligations
 import QpKernelProofs.PoR5
 import QpKernelProofs.PoScale
 import QpKernelProofs.FrobTrackFp
+import QpKernelProofs.FrobTrackFpFix
 
 /-!
 # QpKernelProofs: Lean formalization of the QP-kernel design (exact statements)

@@ -346,6 +346,13 @@ import QpKernelProofs
 #print axioms QpKernelProofs.scale_pd_null_iff
 -- Group 14a: Corollary COL (exact)
 #print axioms QpKernelProofs.corollary_col
+-- Group 14b: the corrected FROB-TRACK-FP step
+#print axioms QpKernelProofs.dropj_dot
+#print axioms QpKernelProofs.vn_dropj_le
+#print axioms QpKernelProofs.abs_apply_le_vn
+#print axioms QpKernelProofs.filterNe_length
+#print axioms QpKernelProofs.filterNe_map_sum
+#print axioms QpKernelProofs.FPModel.stepFix_sound
 -- Group 13d: FROB-TRACK-FP refuted
 #print axioms QpKernelProofs.FPModel.ft_T2_wrong_sign
 #print axioms QpKernelProofs.triv_gamma0
