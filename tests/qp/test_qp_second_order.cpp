@@ -1105,6 +1105,44 @@ const std::vector<std::pair<std::string, std::string>> &sanctioned_report_lines(
         {"src/qp/walk/walk_engine.cpp", "rec.second_order = out.second_order.value;"},
         {"src/qp/walk/walk_engine.cpp",
          "rec.second_order_diagnostics = out.second_order.diagnostics;"},
+        // The report's bookkeeping locals (review MINOR-2): every line naming one is listed, so a
+        // decision that starts branching on one fails here. The walk's per-pass shifts and the
+        // mu-free flag, and the certificate block that turns them into the deciding shifts.
+        {"src/qp/walk/walk_engine.cpp",
+         "const double pass_delta = eff_opts.primal_regularization;"},
+        {"src/qp/walk/walk_engine.cpp", "const double pass_mu = eff_opts.dual_regularization;"},
+        {"src/qp/walk/walk_engine.cpp", "bool mu_free_replaced = false;"},
+        {"src/qp/walk/walk_engine.cpp", "[[maybe_unused]] const Index pass_flips = "
+                                        "counters.diagnostics.dep_inertia_reread_flips;"},
+        {"src/qp/walk/walk_engine.cpp", "mu_free_replaced = mu_free_replaced || replaced;"},
+        {"src/qp/walk/walk_engine.cpp", "const bool fresh_decided ="},
+        {"src/qp/walk/walk_engine.cpp", "const bool mu_free_decided = mu_free_replaced;"},
+        {"src/qp/walk/walk_engine.cpp", "mu_free_decided =="},
+        {"src/qp/walk/walk_engine.cpp",
+         "(counters.diagnostics.dep_inertia_reread_flips != pass_flips));"},
+        {"src/qp/walk/walk_engine.cpp", "verdict == detail::InertiaVerdict::kOk || fresh_decided;"},
+        {"src/qp/walk/walk_engine.cpp", "if (fresh_decided) {"},
+        {"src/qp/walk/walk_engine.cpp", "} else if (mu_free_decided) {"},
+        {"src/qp/walk/walk_engine.cpp", "assert(pass_delta == eff_opts.primal_regularization);"},
+        {"src/qp/walk/walk_engine.cpp",
+         "assert(mu_free_decided || pass_mu == eff_opts.dual_regularization);"},
+        // refine_on_face's evidence, read once: its verdict (the refinement's own decision since
+        // before S0, which only hoisted the read into this local) and the report's counts.
+        {"src/qp/walk/walk_engine.cpp",
+         "const hven::linear::InertiaEvidence face_inertia = detail::kkt_inertia(kkt);"},
+        {"src/qp/walk/walk_engine.cpp",
+         "if (detail::inertia_verdict(face_inertia, ws.num_free(), me + n_working) !="},
+        {"src/qp/walk/walk_engine.cpp",
+         "detail::make_inertia_counts(face_inertia, ws.num_free(), me + n_working)},"},
+        // SSN: the deferred read's shifts and the structural basis, carried to the report only.
+        {"include/hven/detail/qp/ssn/ssn_engine.h", "double deferred_delta_ = 0.0;"},
+        {"include/hven/detail/qp/ssn/ssn_engine.h", "double deferred_mu_ = 0.0;"},
+        {"src/qp/ssn/ssn_engine.cpp", "deferred_delta_ = eff_delta_;"},
+        {"src/qp/ssn/ssn_engine.cpp", "deferred_mu_ = eff_mu_;"},
+        {"src/qp/ssn/ssn_engine.cpp",
+         "convexity_, std::nullopt, std::nullopt, opts_.hessian_known_convex);"},
+        {"src/qp/ssn/ssn_engine.cpp", "convexity_,"},
+        {"src/qp/ssn/ssn_engine.cpp", "deferred_mu_, std::nullopt, std::nullopt, std::nullopt,"},
         {"src/sqp/sqp_solver.cpp", "qs.second_order = res.second_order;"},
         {"src/sqp/sqp_solver.cpp", "qs.second_order = ires.second_order;"},
         {"src/sqp/sqp_solver.cpp",
@@ -1225,7 +1263,7 @@ std::string trimmed(const std::string &s) {
 
 TEST(QpSecondOrderAudit, NoSolverDecisionReadsTheReport) {
     const std::regex token(
-        R"(\.second_order\b|->second_order\b|qp_second_order|second_order_diagnostics|QpSecondOrder|QpIndication|QpInertiaCounts|QpFormulation|QpConvexityBasis|make_second_order_report|qp_convexity_basis|so_clean_read|so_delta|so_mu)");
+        R"(\.second_order\b|->second_order\b|qp_second_order|second_order_diagnostics|QpSecondOrder|QpIndication|QpInertiaCounts|QpFormulation|QpConvexityBasis|make_second_order_report|qp_convexity_basis|so_clean_read|so_delta|so_mu|\bpass_delta\b|\bpass_mu\b|\bpass_flips\b|\bfresh_decided\b|\bmu_free_decided\b|\bmu_free_replaced\b|\bface_inertia\b|\bdeferred_delta_\b|\bdeferred_mu_\b|\bconvexity_\b)");
     const std::set<std::string> allowed_files = {
         "src/qp/walk/walk_engine.cpp",
         "src/qp/ssn/ssn_engine.cpp",
