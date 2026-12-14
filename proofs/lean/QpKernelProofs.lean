@@ -14,6 +14,7 @@ import QpKernelProofs.FpBulk
 import QpKernelProofs.FpKernels
 import QpKernelProofs.FpNecessity
 import QpKernelProofs.FpSigma
+import QpKernelProofs.Bridge
 
 /-!
 # QpKernelProofs: Lean formalization of the QP-kernel design (exact statements)
@@ -51,6 +52,7 @@ classification, what is not modelled, and the only sanctioned summary wording ar
   and a wrong-sign composition in R-FP's `c_hi`.
 * `QpKernelProofs.FpSigma` — S-FP as implemented (`certify_sigma_min`): the returned `σ_lo` is a
   true lower bound on `σ_min(A)`; and `column_norms`.
+* `QpKernelProofs.Bridge` — T-R2 r5 §7: BRIDGE-1, BRIDGE-2 and its monotonicity.
 
 Build: `lake build QpKernelProofs`. Axiom audit: `lake env lean QpKernelAxioms.lean`, recorded in
 `qp-kernel-axioms.txt`; every audited theorem depends only on `propext`, `Classical.choice`, `Quot.sound`.

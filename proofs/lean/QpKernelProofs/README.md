@@ -189,6 +189,14 @@ code line it models.
 | `certify_sigma_min_sound` | `RC.cpp:181-253` (S-FP) | proved | defined ⇒ `σ_lo‖w‖ ≤ ‖Aw‖`; hypotheses: entries of `X̂` finite doubles (`A`'s need not be), `m·m, n·m, n + 1 ≤ 2²⁶` (else `Γ` is NaN and the code is undefined), `α_F ≥ ‖A‖_F`, no overflow |
 | `chi_term_wrong_sign` | `RC.cpp:310-312` | proved: POTENTIAL UNSOUNDNESS | if `σ_lo²` underflows, `mul_dn(σ, σ) = −η` and `g_hi /up (σ ×dn σ)` is negative |
 
+### Group 10 (T-R2 r5, T-LU r5, code R-FP/G-FP) — UNREVIEWED, proved (statement under review)
+
+| Lean name | Design / code | Verdict | Caveat / added hypotheses |
+|---|---|---|---|
+| `bridge1` | T-R2 r5 §7 BRIDGE-1 | proved, TRUE | `A_W = [B_W S_W]` after a column permutation |
+| `bridge2`, `bridge2_scalar` | T-R2 r5 §7 BRIDGE-2 | proved, TRUE as written | `ν ≥ 0` not needed |
+| `bridge2_mono` | T-R2 r5 §7 (monotonicity in `σ`) | proved | `0 ≤ σ' ≤ σ` |
+
 ## Not modelled
 
 - **Executable readings → exact premises.** The terminal-outcome theorems (groups 5–8) assume exact

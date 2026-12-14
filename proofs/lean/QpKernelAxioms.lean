@@ -180,3 +180,8 @@ import QpKernelProofs
 #print axioms QpKernelProofs.FPModel.vn_X_le_xiHi
 #print axioms QpKernelProofs.FPModel.columnNorms_sound
 #print axioms QpKernelProofs.FPModel.certify_sigma_min_sound
+-- Group 10c: BRIDGE-1/2 (T-R2 r5 §7)
+#print axioms QpKernelProofs.bridge1
+#print axioms QpKernelProofs.bridge2_scalar
+#print axioms QpKernelProofs.bridge2
+#print axioms QpKernelProofs.bridge2_mono
