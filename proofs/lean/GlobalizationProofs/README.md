@@ -719,5 +719,29 @@ are summable — the repair's justification, not an hven reachability claim). Th
 positive acceptance radius is layer 3's analytic obligation (FLT02 Lemma 5 / KLV26 Lemma 5),
 named as a hypothesis, not assumed silently. Code hypotheses C1-C4 in the module docstring.
 
+**2026-12-14 — SR-1 (`SqpResumeClamped`), menu entry SR-1: the clamped resume re-base (conform
+candidate) and the shipped form's missing invariant.** Status: proved (statement under review).
+The corrected statement set (i)–(iii) the menu carries is largely this tree's existing
+`SqpResume` work (the 2026-12-12 review's blockers were resolved there): (i) =
+`gate_contract` + `clamp_gate` (membership at the requesting iterate forces τ⁺ ≤ 0.55τ at the
+defaults and the clamp is inactive); (ii) pointwise = `gate_widen_iff` (widening only at
+h_e > 10τ); (iii) = `sqp_capped_resume_outcome_of_reference_steps` /
+`..._of_eventual_reference_steps` (capped resumes; conditional, kind B). NEW here:
+`ClampedResume` (hven's resume, clause-by-clause as `HvenResume`, with the re-base argument
+clamped `min(h_r, τ)` — the watchdog caller's own form `sqp_solver.cpp:9706-9708` applied at
+`funnel.cpp:129`'s site); `clampRebase_cap` (the clamp is exactly a cap at the old width and
+agrees with the shipped form iff h_r ≤ τ — it alters no contractive resume);
+`clampedResume_never_widens`; `refStep_klv_width_le` (reference steps never widen, no
+membership hypothesis); `clamped_run_width_mono` (KLV's run-wide τ-monotonicity restored BY
+CONSTRUCTION — the invariant `rebase_widens` shows the shipped form loses);
+`clamped_capped_theorem1` (h → 0 under the cap, both arms, no membership hypothesis);
+`reduction_run_never_widens` (statement (ii)'s run half for the SHIPPED reduction arm: along
+reference steps + gated reduction resumes from inside, membership is invariant and nothing
+widens, so a widening resume is reachable only through a non-modelled transition — model–code
+item 16's routes; the "only via SF-3's armed mode" identification is that lemma plus item 16's
+enumeration, a code fact). Code hypotheses K1–K3 in the module docstring. SR-2's remaining
+run-level composition folds in: `clamped_capped_theorem1` and the existing capped theorems
+cover both arms.
+
 Build time (informational): a clean build of the seventeen `GlobalizationProofs` modules took 41 s
 wall time (mathlib from the cache, `nice -n 19`, 3 threads).

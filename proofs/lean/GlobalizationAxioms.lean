@@ -146,3 +146,9 @@ import GlobalizationProofs
 #print axioms GlobalizationProofs.SqpCauchy.reset_radii_not_vanishing
 #print axioms GlobalizationProofs.SqpCauchy.reset_radii_not_summable
 #print axioms GlobalizationProofs.SqpCauchy.carry_forward_vanishing_run
+#print axioms GlobalizationProofs.SqpResume.clampRebase_cap
+#print axioms GlobalizationProofs.SqpResume.clampedResume_never_widens
+#print axioms GlobalizationProofs.SqpResume.refStep_klv_width_le
+#print axioms GlobalizationProofs.SqpResume.clamped_run_width_mono
+#print axioms GlobalizationProofs.SqpResume.clamped_capped_theorem1
+#print axioms GlobalizationProofs.SqpResume.reduction_run_never_widens
