@@ -12,6 +12,7 @@
 #include <optional>
 
 #include <hven/core/types.h>
+#include <hven/detail/qp/second_order_report.h>
 #include <hven/qp/qp_types.h>
 #include <hven/solver/iteration_record.h>
 #include <hven/solver/step_verdict.h>
@@ -163,6 +164,10 @@ struct SqpMajorRow {
     ///        inexact_reason / inexact_disposition, taken from the same QpSolution).
     std::optional<QpInexactReason> qp_inexact_reason;
     std::optional<QpInexactDisposition> qp_inexact_disposition;
+    /// @brief The second-order report of the same QP answer (S0): present iff the answer's
+    ///        effective status is kOptimal or its raw status was kInexact, absent on a
+    ///        fallback-reported row. Reporting only: no driver decision reads it.
+    std::optional<detail::QpSecondOrderReport> qp_second_order;
     /// @brief Meaningful iff qp_solved.
     Index qp_minor_iters = 0;
     /// @brief Meaningful iff qp_solved.

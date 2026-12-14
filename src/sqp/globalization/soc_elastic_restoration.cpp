@@ -224,6 +224,9 @@ QpSolution detail::elastic_project(const ElasticQp &e, const QpProblem &qp, cons
     QpSolution out;
     out.status = aug.status;
     out.counters = aug.counters;
+    // The rung answer's report, verbatim: it describes the ELASTIC QP (the row's `elastic` flag
+    // says so). Reporting only (S0).
+    out.second_order = aug.second_order;
     out.x = aug.x.size() >= n ? Vec(aug.x.head(n)) : Vec::Zero(n);
     // z IS QUARANTINED WITH THE MULTIPLIERS, not carried independently: a
     // bound price at index i is the stationarity residual there, so it is

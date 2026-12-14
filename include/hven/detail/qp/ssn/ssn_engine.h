@@ -40,6 +40,7 @@
 #include <hven/detail/kkt/kkt_factor.h>
 #include <hven/detail/qp/qp_problem.h>
 #include <hven/detail/qp/qp_solve_overrides.h>
+#include <hven/detail/qp/second_order_report.h>
 #include <hven/linear/symmetric_factor.h>
 #include <hven/qp/qp_options.h>
 #include <hven/qp/qp_types.h>
@@ -700,6 +701,10 @@ struct SsnResult {
     // Factorizations of this solve's factor on the dense arm (QpCounters'
     // dense_factorizations).
     Index dense_factorizations = 0;
+
+    /// The second-order report of a kOptimal answer (detail/qp/second_order_report.h); the
+    /// default on every other exit. Reporting only.
+    QpSecondOrderReport second_order;
 };
 
 // The engine.

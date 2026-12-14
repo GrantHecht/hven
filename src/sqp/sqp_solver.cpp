@@ -1430,6 +1430,7 @@ QpSolution detail::ssn_result_to_qp_solution(const SsnResult &res,
     qs.counters.diagnostics.dense_singular_refactors = res.dense_singular_refactors;
     qs.counters.diagnostics.dense_shifted_solve_refusals = res.dense_shifted_solve_refusals;
     qs.counters.diagnostics.dense_solve_residual_refusals = res.dense_solve_residual_refusals;
+    qs.second_order = res.second_order; // the engine's report, verbatim (S0)
     return qs;
 }
 
@@ -1779,6 +1780,7 @@ QpSolution detail::ipqp_result_to_qp_solution(const IpqpResult &res,
     qs.counters.dense_factorizations = res.dense_factorizations;
     qs.counters.diagnostics.dense_singular_refactors = res.dense_singular_refactors;
     qs.counters.diagnostics.dense_solve_residual_refusals = res.dense_solve_residual_refusals;
+    qs.second_order = res.second_order; // the engine's report, verbatim (S0)
     return qs;
 }
 
@@ -2004,6 +2006,7 @@ QpSolution solve_elastic_rung_on_tier(IpqpEngine &tier, const ElasticQp &elastic
     qs.counters.dense_factorizations = ires.dense_factorizations;
     qs.counters.diagnostics.dense_singular_refactors = ires.dense_singular_refactors;
     qs.counters.diagnostics.dense_solve_residual_refusals = ires.dense_solve_residual_refusals;
+    qs.second_order = ires.second_order; // the engine's report, verbatim (S0)
     return qs;
 }
 

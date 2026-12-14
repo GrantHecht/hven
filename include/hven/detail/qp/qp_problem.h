@@ -51,6 +51,7 @@
 
 #include <hven/core/solver_status.h>
 #include <hven/detail/model/absent_bound.h>
+#include <hven/detail/qp/second_order_report.h>
 #include <hven/detail/qp/terminal_certificate_types.h>
 #include <hven/qp/qp_types.h>
 
@@ -269,6 +270,12 @@ struct QpSolution {
     /// face_refinement_taken before they rewrite `status`; present iff `inexact_reason` is and
     /// the driver has decided.
     std::optional<QpInexactDisposition> inexact_disposition;
+
+    /// The second-order report of this answer (detail/qp/second_order_report.h): built once by
+    /// the engine that produced the answer, copied verbatim by every converter and carrier, the
+    /// default (kUnverified, nothing established) where no producer wrote one. REPORTING ONLY:
+    /// no solver decision reads it.
+    QpSecondOrderReport second_order;
 };
 
 /// The QP tier's one definition of NO MOTION: a step of inf-norm at most this moves nothing the

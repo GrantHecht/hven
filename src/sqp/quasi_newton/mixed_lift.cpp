@@ -298,6 +298,7 @@ QpSolution MixedLift::unlift(const QpSolution &l) const {
     out.inexact_reason = l.inexact_reason;
     out.inexact_disposition = l.inexact_disposition;
     out.bound_exports = l.bound_exports;
+    out.second_order = l.second_order; // verbatim (S0); the formulation mark is the bridge's
     if (l.farkas.present) {
         if (!l.farkas.blocker_is_ineq && l.farkas.blocker >= n_orig_) {
             out.farkas = QpFarkasCertificate{}; // an auxiliary blocker: not expressible

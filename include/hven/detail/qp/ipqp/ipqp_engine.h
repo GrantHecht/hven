@@ -34,6 +34,7 @@
 #include <hven/detail/qp/ipqp/ipqp_kkt_layout.h>
 #include <hven/detail/qp/qp_problem.h>
 #include <hven/detail/qp/qp_solve_overrides.h>
+#include <hven/detail/qp/second_order_report.h>
 #include <hven/qp/ipqp_evidence.h>
 #include <hven/qp/qp_options.h>
 #include <hven/qp/qp_types.h>
@@ -500,6 +501,10 @@ struct IpqpResult {
     /// Factorizations of this solve's factor on the dense arm (QpCounters'
     /// dense_factorizations).
     Index dense_factorizations = 0;
+
+    /// The second-order report of this solve (detail/qp/second_order_report.h); the default
+    /// where none was built. Reporting only.
+    QpSecondOrderReport second_order;
 };
 
 /// @brief The IP-PMM interior-point QP tier.

@@ -233,6 +233,9 @@ QpStatus QpEngine::refine_on_face(const QpProblem &qp_in, const QpSolution &face
     out.counters = QpCounters{};
     detail::activate_experimental_counters(out.counters.diagnostics.experimental, experimental_);
     out.certificate = detail::TerminalCertificate{};
+    // The input face's report never survives: every early failure below returns the default
+    // (nothing established); the two answer outcomes build their own (S0).
+    out.second_order = {};
 
     qp_in.validate();
     const Index n = qp_in.n();
