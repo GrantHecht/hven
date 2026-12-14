@@ -9,9 +9,10 @@ such as `maxEscapes`). The R1 H-NOISE finding is in §S4.
 **Faithfulness review @ 6ec655de9 — fix round (2026-12-14).** Items 1, 2, 4 and the smaller
 items are applied in the sections below and in the Lean docstrings; two statement changes
 (`probe_complete` gains `hnoise` and concludes about the readings; `escape_h_strict_chain`
-gains the named H-RESTART over the alternating restored/escape sequence). Item 3 (S8) is
-PENDING: the replacement statements are §S8-R at the end of this note, for the lead's
-choice between proving them and relabelling S8 as bookkeeping.
+gains the named H-RESTART over the alternating restored/escape sequence). Item 3 (S8): the
+lead APPROVED the replacement statements of §S8-R (2026-12-14, with rulings: keep the
+little-o conjunct, include the H-SOCGAP consistency instance, add the sharpness identity);
+they are PROVED in `GlobalizationProofs/Nonsmooth/SocArmijo.lean` — **UNREVIEWED (proofs)**.
 
 Every constant is anchored to its code source at
 `m8-api-round` @ f651ed1f8 (the anchored files are byte-identical at this branch's HEAD;
@@ -370,7 +371,9 @@ the restarted sub-solve from `x_escape` (`sqp_solver.cpp:8303-8309`) ends no hig
 
 ## S8 (R4 applied). The SOC acceptance statements — finite scale, along arcs
 
-**STATUS (faithfulness review item 3: OVERCLAIM, PENDING).** As committed, `q` and `R` are
+**STATUS (faithfulness review item 3: OVERCLAIM — SUPERSEDED).** The substantive
+replacement is PROVED in `Nonsmooth/SocArmijo` (§S8-R; UNREVIEWED). The theorems of this
+section stay committed, labelled bookkeeping, for history. As committed, `q` and `R` are
 FREE reals, so each `hrem`/`hgap` pair is equivalent to its conclusion (take `R = 0` and
 solve for `q`): S8a/S8b are BOOKKEEPING, and no committed theorem uses the arc's extra
 power. H-MODEL is false for the code: `pred_df = −(g·p + ½·pᵀHp)`
@@ -381,7 +384,7 @@ acceptance also needs `h_new ≤ width` (Eq. (8), `funnel.cpp:63`) and the switc
 (`funnel.cpp:90`). The former `maratos_*` example is unconstrained (the shipped SOC shift
 gives `s = 0`) with a negative exact-Hessian model decrease at `d = (1,0)`; it is renamed
 `arc_coefficient_example_*` and kept as an arc-vs-ray coefficient illustration (RULE-LEVEL).
-The replacement statements are §S8-R. The text below is the R4 record, kept for history with
+The replacement is §S8-R (proved). The text below is the R4 record, kept for history with
 these corrections.
 
 **R4 applied:** the reviewed eventual forms did not contain what the prose claimed — `hq`
@@ -498,12 +501,15 @@ about the IPM SOC loop beyond its trials being rays in corrected directions
 3. Superseded by R4: `Δ` is the full-step `pred_df`, `t` explicit.
 4. YES — constants as defs with checked artifact equalities (done, table above).
 
-## S8-R. Replacement S8 statements (faithfulness item 3) — STATEMENTS ONLY, for the lead
+## S8-R. Replacement S8 statements (faithfulness item 3) — APPROVED, now PROVED (UNREVIEWED)
 
-2026-12-14. Nothing in this section is committed Lean. The signatures were type-checked
-(sorry bodies) in a scratch file outside the repository against the committed module
-(`lake env lean`, no errors beyond the expected `declaration uses sorry`), and the
-example's claims were checked numerically at several `θ`. Code anchors at f651ed1f8.
+2026-12-14. The lead approved these statements with rulings (keep (i)'s little-o conjunct;
+include the H-SOCGAP consistency instance, PROCESS rule 5; add the sharpness identity; state
+H-SOCGAP as a hypothesis the shipped SOC is not shown to achieve in general; keep `powell_*`
+RULE-LEVEL with the idealization list in each docstring; an explicit non-claims line). All
+are PROVED in `GlobalizationProofs/Nonsmooth/SocArmijo.lean`, which is **UNREVIEWED (proofs)**.
+The approved signatures below are committed VERBATIM; the additions are listed under
+"Proved additions" at the end of this section. Code anchors at f651ed1f8.
 
 **What changes against the committed S8.** (i) `q` is no longer a free real: it is DERIVED
 as `φ''(x)(d,d) + φ'(x)(w)` — in Euclidean coordinates `dᵀ∇²φ(x)d + ∇φ(x)·w` — and the
@@ -684,32 +690,47 @@ The arithmetic, with `σ₂ = sin²θ`:
   hypothesis, not proved; it holds for any positive width once `θ` is small.
 - These hold for EVERY `θ` with `sin θ ≠ 0`, not only near `x*`.
 
-Not stated: that the funnel verdict is ACCEPT. That needs the width hypothesis and a Lean
-transcription of `FunnelStrategy::judge`. Also not stated: that (ii)'s `hgap` holds at
-Powell's data. That instance is a consistency model for (ii); it needs operator norms on
-`ℝ × ℝ` and is listed as optional below.
+**Non-claims.** Not stated: the funnel ceiling at the corrected point (it REDUCES to
+`width ≥ sin⁴θ/4`, `powell_soc_width_iff`, and is not proved), and the funnel verdict ACCEPT
+(no Lean transcription of `FunnelStrategy::judge`). H-SOCGAP is a hypothesis: the shipped SOC is
+not shown to achieve it in general, only at Powell's data under the named idealizations
+(`powell_socgap`).
 
-### Line estimate for proving (i)–(iv)
+### Proved additions (beyond the approved signatures)
 
-| Item | Estimate |
-|---|---|
-| (i) the derivative chain for `ψ = φ ∘ γ` (`HasFDerivAt.comp_hasDerivAt`, `HasDerivAt.clm_apply`) | 50 |
-| (i) the pointwise bound `|ψ''(u) − q| ≤ B(u)` (three terms, `le_opNorm`, the segment mean-value step) | 80–100 |
-| (i) the two mean-value passes, monotonicity of `B` | 60–75 |
-| (i) the `HasArcExpansionAt` conjunct (`B(t) → 0`) | 25–35 |
-| (ii)/(iii) `modelDecrease`, `arcPath_one_two_smul`, `soc_full_step_armijo_conjunct` | 30–45 |
-| (iv) defs, `powell_grad_spec`, `powell_lagrangian_hessian` | 40–50 |
-| (iv) `powell_qp_step`, `powell_soc_qp_step` (KKT + completing the square) | 40–50 |
-| (iv) `powell_full_step_fails`, `powell_soc_passes` (trig via `sin² + cos² = 1`) | 50–70 |
-| **Total** | **≈ 380–480 lines** |
+- **Sharpness (ruling 3):** `soc_armijo_identity φ φ' φ'' H x p s` — the exact identity
+  `φ x − φ (x + (p + s)) = modelDecrease (φ' x) H p − ½(φ'' x p p − H p p) − φ' x s − R`, with
+  `R = φ (arcPath x p (2•s) 1) − φ x − 1·φ' x p − 1²/2·(φ'' x p p + φ' x (2•s))`, (i)'s remainder
+  at `t = 1`. No hypotheses; H-SOCGAP is this identity's Armijo condition with `R` replaced by
+  its bound `B(1)`.
+- **Consistency instance (ruling 2, PROCESS rule 5):** `powell_socgap` — H-SOCGAP holds at
+  Powell's data (`φ = powellF`, `φ' = powellGradCLM`, `φ'' = dotCLM 4`, `H = dotCLM 1`,
+  `S = univ`, `L = 0`) for `|sin θ| ≤ 1/50`; and `powell_soc_armijo_via_conjunct` — the Armijo
+  conjunct at Powell's corrected point OBTAINED THROUGH `soc_full_step_armijo_conjunct`. The
+  `1/50` bound comes from `B(1) ≤ 8·(3|sin θ|³ + (3/2) sin⁴θ)` in the sup norm of `ℝ × ℝ`
+  (`‖4⟨·,·⟩‖ ≤ 8`, `‖p‖ ≤ |sin θ|`, `‖2s‖ ≤ sin²θ`); `B` is norm-dependent, and the instance
+  uses `ℝ × ℝ`'s product (sup) norm. Regimes not exercised: `L > 0`, a model Hessian other
+  than the exact Lagrangian Hessian at `x*`, inequality rows, `|sin θ| > 1/50`.
+- **Width reduction (ruling 6):** `powell_soc_width_iff θ τ` —
+  `|c(x+p+s)| ≤ τ ↔ sin⁴θ/4 ≤ τ`.
+- Supporting lemmas: `arcRemainderCoeff_mono` / `_zero` / `continuous_arcRemainderCoeff`,
+  `hasDerivAt_arcPath`, `norm_arcPath_sub_le`, `arc_curvature_bound` (the pointwise
+  `|ψ''(u) − q| ≤ B(t)`), `hasDerivAt_quad_zero`, the closed forms `powellC_X`, `powellC_XP`,
+  `powellF_X`, `powellF_XP`, `powellDelta_eq`, `powellC_XPS`, `powellF_drop_XPS`, and the
+  instance's `powellGradCLM`, `dotCLM` (+ `_apply`), `powellF_hasFDerivAt`,
+  `powellGradCLM_hasFDerivAt`, `norm_dotCLM_le`, `norm_powellP_le`,
+  `norm_two_smul_powellS_le`, `powell_modelDecrease_eq`.
 
-**This exceeds the ~300-line threshold.** About 250 of those lines are (i). Two cheaper cuts
-are available to the lead:
-- **(a)** Drop the `HasArcExpansionAt` conjunct of (i) and keep only the finite bound, which
-  is all (ii) uses: saves about 30.
-- **(b)** Prove (iv) plus (ii)/(iii) with (i)'s bound replaced by the exact closed form for
-  quadratic `φ`: about 200 lines total. This is less general: (ii) then covers only
-  quadratic objectives.
+**Deviations from the approved statements:** none in any approved signature. Placement: a new
+module `Nonsmooth/SocArmijo.lean` (imports `CompositeArmijo`) rather than appending to file 4.
 
-Optional, not in the total: the (ii) consistency instance at Powell's data, at +60–100
-lines.
+### Line counts (actual; estimate was 380–480 without the instance)
+
+| Part | Lines (code) | Lines (with docstrings) |
+|---|---|---|
+| (i) incl. `arc_curvature_bound` and `B` lemmas | 221 | 256 |
+| (ii)/(iii) + sharpness identity | 34 | 73 |
+| (iv) Powell (defs, grad/Hessian checks, QP steps, closed forms, fails/passes, width) | 134 | 240 |
+| Consistency instance (rule 5) | 115 | 159 |
+| Module header | 6 | 36 |
+| **Total** | **510** | **765** |

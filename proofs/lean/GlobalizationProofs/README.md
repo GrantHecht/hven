@@ -1012,8 +1012,8 @@ imposes the conclusion by orienting the cone by price. *S7*: `escape_budget_le`,
 sub-solve's no-increase is the named H-RESTART, not shown by the code). *S8 (R4)*:
 finite-scale `soc_arc_armijo` / `soc_full_step_armijo` / `soc_arc_funnel` with named H-REM2
 — BOOKKEEPING as stated (`q`, `R` free; H-MODEL's `−Δ` slope is not the code's
-`pred_df = −(g·p + ½pᵀHp)`; Armijo / Eq. (12) conjuncts only; Eq. (11) is on f alone) and
-UNDER REVIEW, with replacement statements in the note's §S8-R. The former `maratos_*`
+`pred_df = −(g·p + ½pᵀHp)`; Armijo / Eq. (12) conjuncts only; Eq. (11) is on f alone),
+kept for history and SUPERSEDED by `Nonsmooth/SocArmijo` (below). The former `maratos_*`
 example is renamed `arc_coefficient_example_ray` / `_arc` / `_bound_gap`, an unconstrained
 arc-vs-ray coefficient illustration (RULE-LEVEL), not the Maratos effect. The eventual
 forms survive only as `*_first_order` lemmas, labelled no-second-order-content, `hq` removed.
@@ -1025,5 +1025,30 @@ multipliers. So the shipped REFUTE does NOT establish `refute_sound`'s hypothese
 exact-mode code verifies a lower h at three probe points within the probe radius — and
 `pass_quadratic_le_composite` is a per-direction, single-multiplier inequality, not the
 max-over-multipliers SONC. Faithfulness review @ 6ec655de9: fix round applied (items 1, 2, 4,
-smaller items); item 3 pending. Audit: +27 theorems (312 → 339), axioms
-propext/Classical.choice/Quot.sound only, no sorry; the fix round adds none (three renames).
+smaller items); item 3 replaced by `Nonsmooth/SocArmijo`. Audit: +27 theorems (312 → 339),
+axioms propext/Classical.choice/Quot.sound only, no sorry; the fix round adds none (three
+renames).
+
+**2026-12-14 — SR-5 S8 replacement (`Nonsmooth/SocArmijo`), statements approved by the lead
+(note §S8-R), PROVED. UNREVIEWED (proofs).** *(i)* `arc_expansion_of_lipschitz_hessian`: along
+the arc `(x, d, w)`, `q = φ''(x)(d,d) + φ'(x)(w)` (Euclidean `dᵀ∇²φ d + ∇φ·w`) is DERIVED and
+the finite-scale remainder is bounded by `arcRemainderCoeff ‖φ''(x)‖ L ‖d‖ ‖w‖ t · t²` from a
+NAMED center-Lipschitz Hessian constant `L` (H-LIPHESS) — `R` derived, not assumed — with the
+little-o `HasArcExpansionAt` conjunct. *(ii)+(iii)* `soc_full_step_armijo_conjunct`: the KLV
+Eq. (11) Armijo CONJUNCT on `f` alone (funnel.cpp:90) at the judged SOC point `x + (p + s)`
+(sqp_solver.cpp:11652) against the code's `pred_df = modelDecrease = −(g·p + ½H(p,p))`
+(sqp_solver.cpp:1217-1225), under the checkable HYPOTHESIS H-SOCGAP
+`½(φ''−H)(p,p) + φ'(x)s + B(1) ≤ (1−σ)Δ` (model gap and arc term explicit; the shipped SOC is
+not shown to achieve it in general); `soc_armijo_identity` shows it is sharp up to the
+remainder. Conjunct only: acceptance also needs `h_new ≤ width` (:63) and the switching
+branch (:86); nothing applies in full-step mode (:58). *(iv)* Powell's classical Maratos
+problem (Chamberlain, Powell, Lemaréchal & Pedersen 1982, §3, Eqs. (3.1)–(3.4)), RULE-LEVEL
+under named idealizations (H = I, exact QP solves, TR inactive, obj_scale = 1, no basis
+reduction, not full-step, iterate on the circle): `powell_qp_step` / `powell_soc_qp_step` (p
+and p + s minimize the unshifted / soc.h:41-48-shifted QP), `powell_full_step_fails` (f-type,
+raises h — the SOC trigger — and fails Armijo), `powell_soc_passes` (the corrected point
+passes, with closed forms), and the consistency instance `powell_socgap` /
+`powell_soc_armijo_via_conjunct` (H-SOCGAP holds at Powell's data for |sin θ| ≤ 1/50, so (ii)
+applies non-vacuously). Non-claims: the ceiling at the corrected point (it reduces to
+`width ≥ sin⁴θ/4`, `powell_soc_width_iff`) and the full funnel verdict are not stated. Audit:
++35 theorems (339 → 374), axioms propext/Classical.choice/Quot.sound only, no sorry.

@@ -9,8 +9,9 @@ objective `f` ALONE, `funnel.cpp:90` — not an Armijo test on a composite merit
 Statement review 2026-12-14: S0/S1/S2/S3/S5/S7 approved as written; R1–R4 applied here
 exactly (see `notes/nonsmooth-file4-statements.md` for the statement-level record and the
 R1 H-NOISE finding). Faithfulness review @ 6ec655de9: fix round applied (items 1, 2, 4 and
-the smaller items); item 3 (S8) is PENDING the lead's choice between the replacement
-statements in the note's §S8-R and relabelling S8 as bookkeeping. Code pinned at
+the smaller items); item 3 (S8): the lead approved the replacement statements (note §S8-R),
+now PROVED in `Nonsmooth/SocArmijo` (UNREVIEWED); this file's S8 theorems stay as labelled
+bookkeeping. Code pinned at
 `m8-api-round` @ f651ed1f8.
 
 TOLERANCE GAPS (PROCESS rule 7; repeated in every code-facing docstring below): the Lean
@@ -45,10 +46,10 @@ Contents, by section of the statements note:
 * S7 `escape_budget_le`, `escape_h_strict_chain` (`max_restoration_escapes = 3`,
   sqp_options.h:565, ruling C783); the restarted sub-solve's no-increase is the NAMED
   hypothesis H-RESTART.
-* S8 (R4; UNDER REVIEW, faithfulness item 3): finite-scale `soc_arc_armijo` /
-  `soc_full_step_armijo` / `soc_arc_funnel` with the named remainder H-REM2. As stated `q`
-  and `R` are FREE reals, so each hypothesis pair is equivalent to its conclusion — these
-  are BOOKKEEPING, and H-MODEL's slope `−Δ` is not the code's `pred_df` (see the S8
+* S8 (R4; faithfulness item 3 — superseded by `Nonsmooth/SocArmijo`): finite-scale
+  `soc_arc_armijo` / `soc_full_step_armijo` / `soc_arc_funnel` with the named remainder
+  H-REM2. As stated `q` and `R` are FREE reals, so each hypothesis pair is equivalent to its
+  conclusion — these are BOOKKEEPING, and H-MODEL's slope `−Δ` is not the code's `pred_df` (see the S8
   docstrings). The former `maratos_*` example is renamed `arc_coefficient_example_*`: an
   unconstrained arc-vs-ray coefficient illustration, NOT the Maratos effect. The eventual
   forms survive only as `*_first_order` lemmas, explicitly labelled first-order consistency
@@ -118,8 +119,8 @@ theorem hasRightExpansionAt_sum {ι : Type*} (s : Finset ι) {g : ι → ℝ →
 (`second_order_certificate.h:11-13`): value-classified rows (H-CLASS: classification by the
 TRUE values at `0` — the exact-classification hypothesis; the shipped `feas_tol` tolerance
 gap is a disclosed non-claim, per the review; the `aE k = 0` / `bI k = 0` face reads are
-exact here, `kSecondOrderConeTol = 1e-9`-toleranced in code), per-row expansions along the one fixed arc
-(H-ROWS, `hE`/`hI`). The slope coefficient is the composite one-sided slope; the second
+exact here, `kSecondOrderConeTol = 1e-9`-toleranced in code), per-row expansions along the one
+fixed arc (H-ROWS, `hE`/`hI`). The slope coefficient is the composite one-sided slope; the second
 coefficient is EXACTLY the certificate's `h''(x; d)` classification formula
 (`second_order_certificate.h:19-24`) at `w = 0`, extended verbatim to arcs. -/
 theorem composite_h_arc_expansion {me mi : ℕ}
@@ -510,16 +511,17 @@ theorem escape_h_strict_chain {hR hE : ℕ → ℝ} {n : ℕ}
 
 /-! ## S8 (R4): the SOC acceptance statements, finite scale, along arcs
 
-UNDER REVIEW (faithfulness item 3, PENDING the lead's choice): as stated, `q` and `R` are
-FREE reals, so each `hrem`/`hgap` pair is equivalent to its conclusion (take `R = 0` and
+Faithfulness item 3 — SUPERSEDED by `Nonsmooth/SocArmijo` (UNREVIEWED): as stated, `q` and
+`R` are FREE reals, so each `hrem`/`hgap` pair is equivalent to its conclusion (take `R = 0` and
 solve for `q`) — these three theorems are BOOKKEEPING, not a second-order acceptance result,
 and no theorem here uses the arc's extra power. H-MODEL's slope `−Δ` is not the code's model:
 `pred_df = −(g·p + ½·pᵀHp)` (`sqp_solver.cpp:1217-1225`, used at `:11415-11416` and,
 unchanged, at `:11667`). The conclusions are the Armijo / Eq. (12) CONJUNCTS only: acceptance
 also needs `h_new ≤ width` (Eq. (8), `funnel.cpp:63`) and the switching branch (Eq. (10),
 `funnel.cpp:86`), and in full-step mode (`funnel.cpp:58`) nothing here applies. The
-replacement statements (expansion tied to `∇²φ` with a named Lipschitz-Hessian constant, the
-code's `Δ`, and Powell's Maratos problem) are in `notes/nonsmooth-file4-statements.md` §S8-R. -/
+substantive replacement — `q` tied to `∇²φ` with `R` derived from a named Lipschitz-Hessian
+constant, the code's `Δ` with the model gap explicit, and Powell's Maratos problem — is PROVED
+in `Nonsmooth/SocArmijo` (statements: `notes/nonsmooth-file4-statements.md` §S8-R). -/
 
 /-- **SOC f-type Armijo CONJUNCT at the shipped σ** (KLV Eq. (11), on the objective `f`
 alone, `kFunnelSigma = 1e-4`, funnel.h:98, tested at `funnel.cpp:90`), finite scale along the
@@ -576,8 +578,8 @@ rows) would produce `s = 0`, and the exact-Hessian model decrease at `d = (1,0)`
 second coefficient is `4` and `4/2 > (1 − σ)·1` — the bound FAILS; along the arc
 `w = (0,-8)` (the `∇φ·w` term of the arc coefficient) it is `-4` and `-4/2 ≤ (1 − σ)·1` —
 the bound HOLDS. What it shows: the arc's second coefficient carries `∇φ·w`, which no
-`w = 0` predicate can express. Powell's classical Maratos problem is the replacement
-example proposed in the note's §S8-R. -/
+`w = 0` predicate can express. Powell's classical Maratos problem, the replacement example,
+is proved in `Nonsmooth/SocArmijo` (`powell_full_step_fails`, `powell_soc_passes`). -/
 
 /-- The witness, ray side: exact expansion `(-1, 4)` along `w = 0`. CLASS: RULE-LEVEL. -/
 theorem arc_coefficient_example_ray :
