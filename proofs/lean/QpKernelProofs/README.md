@@ -437,6 +437,20 @@ rF streams the squares: `ρ_acc ≥ ‖X̂B − I‖_F²`, `ξ_acc ≥ ‖X̂‖
 |---|---|---|---|
 | `streamSigmaLo_sound` | a non-refused streamed `σ_lo` certifies `B` nonsingular and `σ_lo ≤ σ_min(B)` | proved | hypotheses: the two accumulated-square bounds; `ρ_acc < 1` is NOT assumed — the numerator guard forces `√ρ_acc < 1`; through Theorem INV at `ρ := √ρ_acc`; no-overflow execution |
 
+### Group 14h (COP-FP test S, T-CC r4 §3) — UNREVIEWED, proved (statement under review)
+
+Test S clears a set `J` (`Ψ_JJ` nonsingular and `y := Ψ_JJ⁻¹1` has a component `≥ 0`) from ANY
+`X̂`, `ŷ`, with `δ_hi := ‖X̂(1 − Ψ_JJŷ)‖_∞ /↑ (1 −↓ ρ_hi)` and the lead's ruled divisor guard
+`1 −dn ρ_hi > 0` (2026-12-14). The ∞-norms are encoded componentwise, as the design computes them
+(absolute row sums `≤ ρ_hi`; `|w_i| ≤ r`). `CopFp.lean`.
+
+| Lean name | Statement | Verdict | Notes / added hypotheses |
+|---|---|---|---|
+| `linf`, `le_linf`, `linf_attained`, `linf_mulVec_le` | the componentwise sup and its row-sum operator bound | proved | helpers (bare-hands `Finset.sup'`) |
+| `isUnit_of_linf_residual` | absolute row sums of `X̂A − I` all `≤ ρ < 1` force `A` nonsingular | proved | ∞-norm Neumann injectivity |
+| `cop_sign_enclosure` | `y_i ≥ ŷ_i −dn (r /up (1 −dn ρ_hi))` for every `i`, with `A` nonsingular | proved | hypotheses: the two componentwise reading bounds and the ruled guard `1 −dn ρ_hi > 0`; `ρ_hi < 1` is NOT assumed — the guard implies it; no accuracy of `X̂`, `ŷ` assumed; no-overflow execution |
+| `cop_test_s_clears` | the verdict: computed `ŷ_i −dn δ_hi ≥ 0` clears the set (`(Ψ_JJ⁻¹1)_i ≥ 0`, `Ψ_JJ` nonsingular) | proved | immediate corollary |
+
 ### Group 11 (T6(b), code `ExactAccumulator` and `farkas_exact_exceeds`) — proved (statement reviewed)
 
 Formalized against `origin/m8-integration` @ `8b9280332` (`exact_sum.{h,cpp}`, `walk_engine.cpp`).

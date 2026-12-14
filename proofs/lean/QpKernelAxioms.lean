@@ -372,6 +372,11 @@ import QpKernelProofs
 #print axioms QpKernelProofs.FPModel.weylBound_sound
 -- Group 14g: PO-L2a, the streamed sigma_lo
 #print axioms QpKernelProofs.FPModel.streamSigmaLo_sound
+-- Group 14h: COP-FP test S (T-CC r4 section 3)
+#print axioms QpKernelProofs.linf_mulVec_le
+#print axioms QpKernelProofs.isUnit_of_linf_residual
+#print axioms QpKernelProofs.FPModel.cop_sign_enclosure
+#print axioms QpKernelProofs.FPModel.cop_test_s_clears
 -- Group 13d: FROB-TRACK-FP refuted
 #print axioms QpKernelProofs.FPModel.ft_T2_wrong_sign
 #print axioms QpKernelProofs.triv_gamma0
