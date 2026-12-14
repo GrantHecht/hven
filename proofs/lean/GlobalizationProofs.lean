@@ -32,3 +32,4 @@ import GlobalizationProofs.IpmFilterBudget
 import GlobalizationProofs.IpmOptionLattice
 import GlobalizationProofs.IpmWatchdog
 import GlobalizationProofs.IpmL1Condensation
+import GlobalizationProofs.IpmConformed

@@ -253,3 +253,11 @@ import GlobalizationProofs
 #print axioms GlobalizationProofs.IpmL1Condensation.eliminated_forces_recovery
 #print axioms GlobalizationProofs.IpmL1Condensation.condensed_iff_row
 #print axioms GlobalizationProofs.IpmL1Condensation.step_identity
+#print axioms GlobalizationProofs.IpmConformed.ladder_exponents_cover
+#print axioms GlobalizationProofs.IpmConformed.committed_below_every_tested
+#print axioms GlobalizationProofs.IpmConformed.committed_not_tested
+#print axioms GlobalizationProofs.IpmConformed.corrected_27b
+#print axioms GlobalizationProofs.IpmConformed.unclamped_ratio_unbounded
+#print axioms GlobalizationProofs.IpmConformed.clamp_sandwich
+#print axioms GlobalizationProofs.IpmConformed.ipm_klv_resume_contract
+#print axioms GlobalizationProofs.IpmConformed.shipped_resume_run_counterexample

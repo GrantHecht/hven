@@ -318,3 +318,15 @@
  Quot.sound]
 'GlobalizationProofs.IpmL1Condensation.condensed_iff_row' depends on axioms: [propext, Classical.choice, Quot.sound]
 'GlobalizationProofs.IpmL1Condensation.step_identity' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmConformed.ladder_exponents_cover' depends on axioms: [propext, Quot.sound]
+'GlobalizationProofs.IpmConformed.committed_below_every_tested' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.IpmConformed.committed_not_tested' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmConformed.corrected_27b' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmConformed.unclamped_ratio_unbounded' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmConformed.clamp_sandwich' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmConformed.ipm_klv_resume_contract' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmConformed.shipped_resume_run_counterexample' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]

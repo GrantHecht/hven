@@ -933,5 +933,25 @@ every divergence is floating-point, not algebraic; STEENBRD's 116.7× miss stays
 gates the M8 decision, per deviation (a)'s disclosed 1/μ pivot conditioning asymmetry). Code
 hypotheses C1–C3 in the module header.
 
+**2026-12-14 — IC-1(a), IC-2 restored (27b), IC-4, IU-3 (`IpmConformed`).** Status: proved
+(statements under review). *IC-1(a)* (strat Q1; `watchdog.h:33-49`): `ladder_exponents_cover`
+(the extended ladder's seeding arithmetic is exact — tested exponents are
+`{0, …, m(1+N) − 1}`, no re-test, no gap), `committed_below_every_tested` +
+`committed_not_tested` (the exhaustion commit `d^{−m(1+N)}` was never examined, at every
+budget). *IC-2* (the CONFORM's restored half): `corrected_27b` — with the ∇φ-faithful dirderiv
+the model is the true first-order model and W&B05 (27b) holds along the ray with `C_f = L`
+(Lipschitz-at-0 derivative, hypothesis X2); the `λᵀc` misfit of `T4_27b_fails` is gone
+identically — this replaces the 500-line bounded-multiplier salvage. *IC-4* (ipm-rep #20/C.5;
+`ipm_solver.cpp:616-709`, WB06 (16)–(17)): `unclamped_ratio_unbounded` (the expected
+counterexample half — nothing bounds the unclamped λ_i ratio), `clamp_sandwich`
+(`μ/κ_Σ ≤ v·x ≤ κ_Σ·μ` by construction under the clamp — extending the projection to λ_i
+restores WB05 §4.3 verbatim and removes IC-2's exposure at its source). *IU-3* (ipm-rep C.11;
+`ipm_solver_globalization.cpp:1964-2005`): `ipm_klv_resume_contract` (the CONFORMED KLV exit at
+the IPM constants contracts every resume by ρ = 0.99995; `resume_contractive_theorem1` then
+applies verbatim), `shipped_resume_run_counterexample` (the menu's option (a) is FALSE: the
+shipped exit's guarantees admit a boundary-resume-forever run with `h ≡ 1` — no per-phase
+budget shape rescues the shipped form; the one-comparison CONFORM is the repair; the review's
+N3 disclosure carries into the statement). Code hypotheses X1–X4 in the module header.
+
 Build time (informational): a clean build of the seventeen `GlobalizationProofs` modules took 41 s
 wall time (mathlib from the cache, `nice -n 19`, 3 threads).
