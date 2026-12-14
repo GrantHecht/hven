@@ -1124,10 +1124,127 @@ module header.
 Build time (informational): a clean build of the seventeen `GlobalizationProofs` modules took 41 s
 wall time (mathlib from the cache, `nice -n 19`, 3 threads).
 
+**2026-12-14 — SR-5 foundation: the nonsmooth-composite module
+(`Nonsmooth/OneSided`, `Nonsmooth/MaxRule`, `Nonsmooth/L1Rule`). Reviewed 2026-12-14.**
+Review provenance: review by Opus at 6ec655de9; re-review plus first review of SocArmijo by
+Opus at 1cc23f4a2; signed off 2026-12-14. Reviewed means the statements and prose are
+faithful as scoped, nothing more: it is not a solver-run convergence claim, and a conditional
+schema stays conditional. The review @ 6ec655de9 found files 1–3 mathematics faithful, with
+one wrong header sentence in file 1 (OneSided, since fixed). (Per PROCESS rule 2, README
+wording changes only after sign-off: this entry's earlier label "Files 1–3 FAITHFUL (lead's
+faithfulness review @ 6ec655de9)" had been written before the re-review.) Status: files 1–3 proved; file 4 (the shipped-constant
+statements) is committed as `Nonsmooth/CompositeArmijo` — see the next entry. One-sided second-order
+expansions `ψ(t) = ψ(0) + p·t + (q/2)·t² + o(t²)` at `0⁺`, defined along PARABOLIC ARCS
+`t ↦ x + t·d + (t²/2)·w` from the start (ray = `w = 0`); the arc-vs-ray decision and its SOC
+code evidence (`sqp_solver.cpp:11652`, `soc.h:41-48`) are `notes/nonsmooth-arc-decision.md`.
+*OneSided*: `coeff_zero_of_isLittleO`/`unique` (coefficient uniqueness), the expansion
+algebra (`add`/`const_mul`/`neg`/`sub`/`const`/`poly`), the value limit and sign lemmas
+(`tendsto`, `eventually_pos_of_pos`, `eventually_pos_of_slope_pos`),
+`hasRightExpansionAt_of_hasDerivAt` (Peano-form Taylor by the `corrected_27b`
+mean-value route), agreement with `deriv`/`iteratedDeriv` for C² functions
+(`ContDiffAt.hasRightExpansionAt`, `_iteratedDeriv`, `eq_deriv`), and the arc layer
+(`arcPath`, `HasArcExpansionAt`, `hasArcExpansionAt_ray_iff`). *MaxRule* (active sets
+explicit, tie cases enumerated): `eventually_lt_of_value_lt` / `eventually_lt_of_slope_lt`
+(inactive pieces eventually strictly below — never silently ignored), `max_of_value_lt`,
+`max_of_slope_lt`, `max_of_tie` (`q = max q₁ q₂`, via the half-sum identity and
+`abs_of_degenerate`), and the n-ary rule by induction on the two-function lemmas
+(`sup'_expansion_spec`, `sup'_hasRightExpansionAt` with `A = {i | gᵢ(0) = M}` and
+`B = {i ∈ A | pᵢ = P}` explicit, `eventually_lt_sup'_of_inactive`). *L1Rule*: all three
+`|u|` cases as theorems — `abs_of_pos`/`abs_of_neg`/`abs_of_ne_zero`,
+`abs_of_root_slope_pos`/`_neg`/`abs_of_root` (`(|p|, sign(p)·q)`), and the DEGENERATE kink
+`abs_of_root_degenerate` (`u(0) = 0`, `p = 0` ⇒ `(0, |q|)`, including the `u″(0) = 0`
+subcase `abs_of_root_degenerate_flat`) — plus the plus-part cases
+(`posPart_of_pos`/`_neg`/`_root_slope_pos`/`_root_slope_neg`/`_root_degenerate`,
+`(0, max(q,0))` at the degenerate kink), matching `second_order_certificate.h:21-23`'s row
+classification. PER-ARC throughout: no uniformity in the direction or arc is claimed
+anywhere; file-4 statements that would need one introduce it as a named hypothesis. Audit:
++50 theorems (262 → 312), axioms propext/Classical.choice/Quot.sound only, no sorry.
+
+**2026-12-14 — SR-5 file 4 (`Nonsmooth/CompositeArmijo`): the shipped-constant statements,
+PROVED after statement review. Reviewed 2026-12-14.** Review provenance: review by Opus at
+6ec655de9; re-review plus first review of SocArmijo by Opus at 1cc23f4a2; signed off
+2026-12-14. Reviewed means the statements and prose are faithful as scoped, nothing more: it
+is not a solver-run convergence claim, and a conditional schema stays conditional. The
+same-day statement review approved
+S0/S1/S2/S3/S5/S7 as written and required R1–R4, applied exactly; the approved proof push is
+this module. Shipped constants as defs with checked artifact equalities (`sigmaArmijo` 1e-4
+funnel.h:98, `betaFunnel` 0.99 :110, `remainderFactor` 16 second_order_certificate.h:107,
+`sigmaEscape` 1e-4 second_order_certificate.cpp:45, `maxEscapes` 3 sqp_options.h:565).
+*S0/S1*: `hasRightExpansionAt_sum`, `composite_h_arc_expansion` — the certificate's h″
+classification formula (second_order_certificate.h:19-24), assembled row-by-row from files
+2–3. *S2*: `refute_sound` (+ `eventually_pos_of_curv_pos`). *S3*: `probe_step_dominates`
+(the t₁ formula, C = 16). *S4 (R1)*: `probe_sound` — the direction the exact-mode REFUTE
+relies on, under the named H-NOISE budget hypothesis (the R1 finding on the shipped budget's
+three-role compound is in `notes/nonsmooth-file4-statements.md` §S4; H-NOISE has TWO
+named-empirical cores: per-row evaluation error ≲ 4ε(|c| + |∇c|·|x|), a conditioning
+assumption on user code, and x-only magnitudes) — and `probe_complete` (completeness half,
+now about the READINGS under the same H-NOISE); the vacuous eventual form dropped (R2).
+*S5*: `escape_armijo_eventually` at `sigmaEscape` — a CONSISTENCY fact only (the shipped
+search doubles outward from 4t₁ on box-clamped points). *S6 (R3)*:
+`multiplier_signs_determined` — the kink multipliers' signs PROVED from
+stationarity-along-d + criticality + the ℓ1 boxes — and `pass_quadratic_le_composite` with
+H-MULT reduced accordingly. The `kMultiplierInconsistent` refusal checks a stationarity
+PREMISE to 1e-3 relative (second_order_certificate.cpp:519), not this conclusion; the code
+imposes the conclusion by orienting the cone by price. *S7*: `escape_budget_le`,
+`escape_h_strict_chain` (over the alternating restored/escape sequence; the restarted
+sub-solve's no-increase is the named H-RESTART, not shown by the code). *S8 (R4)*:
+finite-scale `soc_arc_armijo` / `soc_full_step_armijo` / `soc_arc_funnel` with named H-REM2
+— BOOKKEEPING as stated (`q`, `R` free; H-MODEL's `−Δ` slope is not the code's
+`pred_df = −(g·p + ½pᵀHp)`; Armijo / Eq. (12) conjuncts only; Eq. (11) is on f alone),
+kept for history and SUPERSEDED by `Nonsmooth/SocArmijo` (below). The former `maratos_*`
+example is renamed `arc_coefficient_example_ray` / `_arc` / `_bound_gap`, an unconstrained
+arc-vs-ray coefficient illustration (RULE-LEVEL), not the Maratos effect. The eventual
+forms survive only as `*_first_order` lemmas, labelled no-second-order-content, `hq` removed.
+**Non-claims (tolerance gaps, carried from S1 through S2–S6):** the Lean model classifies rows
+exactly (code: `feas_tol`), reads faces exactly (code: 1e-9), takes criticality and
+multiplier stationarity exactly (code: slope to `eps1`, stationarity to 1e-3·zscale +
+stationarity_tol per free coordinate, prices snapped at a 1e-6 margin), and carries no bound
+multipliers. So the shipped REFUTE does NOT establish `refute_sound`'s hypotheses — the
+exact-mode code verifies a lower h at three probe points within the probe radius — and
+`pass_quadratic_le_composite` is a per-direction, single-multiplier inequality, not the
+max-over-multipliers SONC. Faithfulness review @ 6ec655de9: fix round applied (items 1, 2, 4,
+smaller items); item 3 replaced by `Nonsmooth/SocArmijo`. Audit: +27 theorems (312 → 339),
+axioms propext/Classical.choice/Quot.sound only, no sorry; the fix round adds none (three
+renames).
+
+**2026-12-14 — SR-5 S8 replacement (`Nonsmooth/SocArmijo`), statements approved by the lead
+(note §S8-R), PROVED. Reviewed 2026-12-14.** Review provenance: review by Opus at
+6ec655de9; re-review plus first review of SocArmijo by Opus at 1cc23f4a2; signed off
+2026-12-14. Reviewed means the statements and prose are faithful as scoped, nothing more: it
+is not a solver-run convergence claim, and a conditional schema stays conditional. *(i)* `arc_expansion_of_lipschitz_hessian`: along
+the arc `(x, d, w)`, `q = φ''(x)(d,d) + φ'(x)(w)` (Euclidean `dᵀ∇²φ d + ∇φ·w`) is DERIVED and
+the finite-scale remainder is bounded by `arcRemainderCoeff ‖φ''(x)‖ L ‖d‖ ‖w‖ t · t²` from a
+NAMED center-Lipschitz Hessian constant `L` (H-LIPHESS) — `R` derived, not assumed — with the
+little-o `HasArcExpansionAt` conjunct. *(ii)+(iii)* `soc_full_step_armijo_conjunct`: the KLV
+Eq. (11) Armijo CONJUNCT on `f` alone (funnel.cpp:90) at the judged SOC point `x + (p + s)`
+(sqp_solver.cpp:11652) against the code's `pred_df = modelDecrease = −(g·p + ½H(p,p))`
+(sqp_solver.cpp:1217-1225), under the HYPOTHESIS H-SOCGAP, checkable given `L` (`B(1)`
+contains the named-empirical Lipschitz constant `L`),
+`½(φ''−H)(p,p) + φ'(x)s + B(1) ≤ (1−σ)Δ` (model gap and arc term explicit; the shipped SOC is
+not shown to achieve it in general); `soc_armijo_identity` shows it is sharp up to the
+remainder. Conjunct only: acceptance also needs `h_new ≤ width` (:63) and the switching
+branch (:86); nothing applies in full-step mode (:58). *(iv)* Powell's classical Maratos
+problem (Chamberlain, Powell, Lemaréchal & Pedersen 1982, §3, Eqs. (3.1)–(3.4)), RULE-LEVEL
+under named idealizations (H = I, exact QP solves, TR inactive, obj_scale = 1,
+second_order_correction on (the default) and elastic not applied (the SOC trigger,
+sqp_solver.cpp:11529-11530), no equality-basis reduction so the NON-reduced
+`build_soc_subproblem` branch is the one taken (:11540-11544), not full-step, iterate on the
+circle): `powell_qp_step` / `powell_soc_qp_step` (p
+and p + s minimize the unshifted / soc.h:41-48-shifted QP), `powell_full_step_fails` (f-type,
+raises h — the SOC trigger — and fails Armijo), `powell_soc_passes` (the corrected point
+passes, with closed forms), and the consistency instance `powell_socgap` /
+`powell_soc_armijo_via_conjunct` (H-SOCGAP holds at Powell's data for |sin θ| ≤ 1/50, so (ii)
+applies non-vacuously; the 1/50 is an artifact of the loose remainder bound, not of the
+problem — with the exact remainder the gap condition holds at every θ tested, and
+`powell_soc_passes` gives the Armijo conjunct for all θ with sin θ ≠ 0). Non-claims: the ceiling at the corrected point (it reduces to
+`width ≥ sin⁴θ/4`, `powell_soc_width_iff`) and the full funnel verdict are not stated. Audit:
++35 theorems (339 → 374), axioms propext/Classical.choice/Quot.sound only, no sorry.
+
 **Crit-lane sign-off (2026-12-14).** Every entry from here to the end of this section (SQ-1
 layer 3, SQ1-T6, IF-2, the N4 consistency models, the F2/F5 labels, the F3 cap-cost pair and
 the fix rounds; NOT the P-1/P-2/P-3 appends, which carry their own UNREVIEWED tags) is
-REVIEWED: review by Opus at `61935b2de`, scoped re-review by Opus at `748e45a17`, final wording checked by the lead at `26d49fdcd`; signed off 2026-12-14.
+REVIEWED: review by Opus at `61935b2de`, scoped re-review by Opus at `748e45a17`, final
+wording checked by the lead at `26d49fdcd`; signed off 2026-12-14.
 "Reviewed" means the statements and prose are faithful as scoped, nothing more: it is not a
 solver-run convergence claim, and a conditional schema stays conditional. The per-entry
 "UNREVIEWED" tags below are replaced by "reviewed 2026-12-14". The entries are dated appends:
