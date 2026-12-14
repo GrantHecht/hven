@@ -100,7 +100,7 @@ Linux implementations.
 | `WeylFp.lean` | PO-WEYL-FP, ruling 2026-12-14 | the executable WEYL-S bound, sound against `weyl_s` (group 14f) |
 | `CopFp.lean` | T-CC r4 §3 test S | the sign enclosure with the ruled divisor guard (group 14h) |
 | `BLemmaFp.lean` | rev8 §5.2 B-FP, code `RC.cpp:379-416` @ `61aad73a5` | `pivot_body`'s `d_lo_B` is a valid distance bound (group 14i) |
-| `CongFp.lean` | PO-1(a) CONG-FP | the mode-A swap curvature bound, sequential-division form (group 14k) |
+| `CongFp.lean` | PO-1(a) CONG-FP | the mode-A swap curvature bound, sequential-division form (group 14k); the constructed `e_y` (group 16b) |
 | `DescentFp.lean` | dense design §5.5, lead's transcription 2026-12-14 | the descent certificate in FP: AXPY/Claim AX (group 15a); line-model bounds (group 15b); CERT + D-FP (group 15c); computed step-rule inputs, `α_s` refuted + guarded (group 15d) |
 
 The permitted wording above covers groups 1–8 (faithfulness reviews of groups 1–4 and 5–8), groups
@@ -551,7 +551,9 @@ transcribed as SEQUENTIAL down-rounded division: `D := 1 +up (‖ŷ + e_q‖_hi 
 *Classification caveat (2026-12-14, the `79475b9bb` review):* a CONDITIONAL COMPONENT — the scalar
 propagation is sound (`cong_err`, `congLam_le`, `cong_fp_sound`), but the executable obligation is
 conditional on the TOTAL error bound `e_y` (taken as a hypothesis, not constructed here) and on
-the externally enforced `λ_lo ≥ 0` guard.
+the externally enforced `λ_lo ≥ 0` guard. *(Later on 2026-12-14: `e_y` is constructed in group
+16b below, `cong_fp_constructed` — UNREVIEWED; this caveat stands as the review wrote it, and the
+`λ_lo ≥ 0` guard remains externally enforced there too.)*
 
 | Lean name | Statement | Verdict | Notes / added hypotheses |
 |---|---|---|---|
@@ -754,6 +756,30 @@ SOUND as stated — nothing to refute: every accumulation operation is UP-rounde
 | `rowReading_ge` | the per-row reading (T-LU r5 §3.3's residual pattern): `‖r‖ ≤ a +up b` for the EXACT residual `r` when the computed `r̂` has componentwise BK-DOT error `≤ ê` and `a ≥ ‖r̂‖`, `b ≥ ‖ê‖` | proved | `nrm2_sound` discharges `a`, `b` for the concrete `nrm2_hi` readings; `dotFl_err`/`eDot_ge` discharge the componentwise error for the concrete `fl` dots (groups 9/14i pattern) |
 | `frobSq_rows`, `row_residual_eq` | `‖M‖_F² = Σ_j ‖row_j‖²`; row `j` of `X̂B − I` is the design's `Bᵀẑ_j − e_j` | proved | helpers |
 | `po_l2a_sound` | **PO-L2a, COMPLETE (stream + conversion in one theorem)**: streamed `ρ_acc := Σup_j (a_j +up b_j)²up`, `ξ_acc := Σup_j ξ_j²up` from per-row readings, converted by group 14g's guarded `σ_lo`; a non-refused `σ_lo` certifies `B` nonsingular and `σ_lo ≤ σ_min(B)` | proved | hypotheses: per row `j`, componentwise `\|r̂_jk − (Bᵀẑ_j − e_j)_k\| ≤ ê_jk` and readings `a_j ≥ ‖r̂_j‖`, `b_j ≥ ‖ê_j‖`, `ξ_j ≥ ‖ẑ_j‖` (the concrete `nrm2_hi`/`E_dot` values qualify, see `rowReading_ge`); no-overflow execution. `m = 0` needs no hypothesis: the conversion refuses (`ξ_acc = 0`). Composes `sqStreamFrom_ge` + `rowReading_ge` + `streamSigmaLo_sound` |
+
+### Group 16b (CONG-FP: the constructed `e_y`) — UNREVIEWED, proved (statement under review)
+
+*(2026-12-14)* PO-1(a)'s `e_y := ν_S·β·ρ_π + E_dot`, CONSTRUCTED (group 14k took the total
+`‖y − ŷ‖ ≤ e_y` as one hypothesis). Both stated pieces are built in outward arithmetic — only
+up-rounded multiplies and adds of non-negative readings, so none of the refuted
+`pred`-of-a-rounded-product shapes can arise. This closes the group-14k "conditional component"
+caveat on the `e_y` side: no residual `e_y` hypothesis remains in `cong_fp_constructed`.
+HONEST BOUNDARY: the design writes the `E_dot` piece as ONE scalar without stating how the
+componentwise values aggregate; constructed here as the up-rounded ℓ1 dominance
+`Σup_i ê_i ≥ ‖ê‖₂` — sound, slightly loose (an ℓ2 aggregation through `nrm2_hi` of the computed
+`ê_i` would be tighter but needs their representability, which the design does not state). The
+`P_i` inputs (`E_dot`'s `P_hi ≥ \|S_{·i}\|ᵀ\|π̂\|`) and the `z_hi` reading
+(`‖ŷ + e_q‖ ≤ z_hi`, including the `fl(ŷ_q + 1)` formation inside the design's
+`nrm2_hi(ŷ + e_q)`) remain reading hypotheses exactly as in groups 14k/15b — the concrete
+`dot_hi`/`sum_abs_hi`/`nrm2_hi` values qualify. `CongFp.lean`.
+
+| Lean name | Statement | Verdict | Notes / added hypotheses |
+|---|---|---|---|
+| `vn_le_sum_abs`, `sumUpList`, `sumUpList_from_ge`, `sumUpList_ge` | `‖v‖₂ ≤ Σ\|v_i\|`; the up-rounded serial accumulation dominates the exact sum | proved / definition | helpers |
+| `dotFl_err_le_eDot` | BK-DOT packaged over `FPModel`: a plain serial `K ≤ 2²⁶`-term dot errs by `≤ E_dot(K, P)` for any `P ≥ Σ\|a_k b_k\|` | proved | `dotFl_err` + the `eDot` formula (the group 15b `FPModelR` packaging, restated over `FPModel`) |
+| `FPModel.congEy` | the constructed `e_y := ((ν_S ×up β) ×up ρ_π) +up Σup_i ê_i` | definition | rule-(i)-clean: no division, no down-rounding |
+| `congEy_ge` | `‖y − ŷ‖ ≤ e_y` for the true `y = Sᵀπ_p` and ANY `ŷ` with componentwise error `≤ ê`: propagation (`cong_err`) + `E_dot`, composed | proved | hypotheses: `B` nonsingular, `ν_S, β ≥ 0` operator-bound readings, `ρ_π` residual reading, componentwise `\|ŷ_i − (Sᵀπ̂)_i\| ≤ ê_i` |
+| `cong_fp_constructed` | **the executable CONG obligation with `e_y` built**: `ŷ_i := fl((Sᵀπ̂_p)_i)` (plain serial dots), `ê_i := E_dot(m, P_i)`; the computed `λ′_lo` (14k's ruled sequential form) is a valid curvature bound for the swapped `GᵀM_sG` | proved | conditional on: the `λ_lo ≥ 0` guard (with reading `λ_lo ≤ λ`), the model scope (no overflow, `FpEnvGuard`), `m ≤ 2²⁶`, and the design's stated inputs (`B` nonsingular; `ν_S`, `β`, `ρ_π`, `P_i`, `z_hi` valid readings; `λ` valid for `M_s`; pivot `y_q ≠ 0`). NO residual `e_y` hypothesis |
 
 ### Group 11 (T6(b), code `ExactAccumulator` and `farkas_exact_exceeds`) — proved (statement reviewed)
 

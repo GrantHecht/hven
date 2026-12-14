@@ -441,3 +441,10 @@ import QpKernelProofs
 #print axioms QpKernelProofs.FPModel.frobSq_rows
 #print axioms QpKernelProofs.FPModel.row_residual_eq
 #print axioms QpKernelProofs.FPModel.po_l2a_sound
+-- Group 16b: CONG-FP, the constructed e_y
+#print axioms QpKernelProofs.FPModel.vn_le_sum_abs
+#print axioms QpKernelProofs.FPModel.sumUpList_from_ge
+#print axioms QpKernelProofs.FPModel.sumUpList_ge
+#print axioms QpKernelProofs.FPModel.dotFl_err_le_eDot
+#print axioms QpKernelProofs.FPModel.congEy_ge
+#print axioms QpKernelProofs.FPModel.cong_fp_constructed
