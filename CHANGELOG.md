@@ -10,8 +10,9 @@
   (`SqpIterationInfo::qp_second_order`, `SqpIterationDiagnostics::qp_second_order_diagnostics`:
   callback, history, trace keys `iter.sqp.qp_second_order` and
   `iter.diagnostics.sqp.qp_second_order_diagnostics`) and four diagnostic counters
-  (`qp_second_order_{certified,convex,indicated,unverified}`). Reporting only: no solver decision
-  reads it, and every pre-existing output is unchanged. No 0.2.0 QP kernel returns `certified`; a
+  (`qp_second_order_{certified,convex,indicated,unverified}`). The report itself is
+  reporting-only: no solver decision reads it, and apart from the invalid-option Farkas change
+  described below, every pre-existing output is unchanged. No 0.2.0 QP kernel returns `certified`; a
   caller's `qp.hessian_known_convex` is never credited. User-visible text no longer calls an
   inertia read "trusted": it is an agreeing read, evidence rather than proof
   (`docs/qp-subproblems.md`, "Second-order evidence"; `docs/known-limitations.md`). Rebuild:
