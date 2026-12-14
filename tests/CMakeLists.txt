@@ -644,6 +644,24 @@ add_test(NAME HeaderSelfContained
 set_tests_properties(HeaderSelfContained PROPERTIES TIMEOUT 1800
     RESOURCE_LOCK hven_compile_fail_nested_build)
 
+# Documentation links (docs/notes/2026-12-docs-index-plan.md, section 4): every relative Markdown
+# link in README.md, CHANGELOG.md, examples/README.md and docs/**/*.md (docs/notes/** excluded as
+# a source) resolves to an existing file, case-exactly, and every fragment on a Markdown target to a
+# GitHub heading slug or an explicit anchor. A text check that needs no compiled code, registered
+# like HeaderDocs.InSync (tests/solver/CMakeLists.txt): isolated Python, the repository root passed
+# in, only where a Python 3 interpreter is found. DocLinks.SelfTest proves on a fixture tree that
+# the checker fails each kind of broken link. Standalone: python3 scripts/check_doc_links.py.
+find_package(Python3 COMPONENTS Interpreter QUIET)
+if(Python3_Interpreter_FOUND)
+    add_test(NAME DocLinks.Resolve
+        COMMAND Python3::Interpreter -I "${HVEN_REPO_ROOT}/scripts/check_doc_links.py"
+                --repo "${HVEN_REPO_ROOT}")
+    add_test(NAME DocLinks.SelfTest
+        COMMAND Python3::Interpreter -I "${HVEN_REPO_ROOT}/scripts/check_doc_links.py" --selftest)
+else()
+    message(STATUS "hven tests: DocLinks.* need python3; not registered")
+endif()
+
 ################################################################################
 # The golden-numerics rig: the harness, the seam adapters, the traces, the
 # expected-table machinery, and the consumed-surface audit tooling. Its native
