@@ -16,6 +16,7 @@ import QpKernelProofs.FpNecessity
 import QpKernelProofs.FpSigma
 import QpKernelProofs.Bridge
 import QpKernelProofs.Label
+import QpKernelProofs.TermNd
 
 /-!
 # QpKernelProofs: Lean formalization of the QP-kernel design (exact statements)
@@ -56,6 +57,8 @@ classification, what is not modelled, and the only sanctioned summary wording ar
 * `QpKernelProofs.Bridge` — T-R2 r5 §7: BRIDGE-1, BRIDGE-2 and its monotonicity.
 * `QpKernelProofs.Label` — T-R2 r5 §1.3 Theorem LABEL (status/report split), run independence, and
   the two decided disputes.
+* `QpKernelProofs.TermNd` — T-R2 r5 §§3–4 TERM-ND-r5: the machine without SWAP, the `ℕ⁵` measure,
+  the window `B = 2n + 2|T₀| + 3`, concrete runs with re-basis, and terminal states.
 
 Build: `lake build QpKernelProofs`. Axiom audit: `lake env lean QpKernelAxioms.lean`, recorded in
 `qp-kernel-axioms.txt`; every audited theorem depends only on `propext`, `Classical.choice`, `Quot.sound`.

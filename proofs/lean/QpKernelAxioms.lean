@@ -200,3 +200,16 @@ import QpKernelProofs
 #print axioms QpKernelProofs.optimal_kkt
 #print axioms QpKernelProofs.declared_counterexample
 #print axioms QpKernelProofs.indicated_no_first_order
+-- Group 10b: TERM-ND-r5 (T-R2 r5 §§3-4)
+#print axioms QpKernelProofs.TermModel.step_inv
+#print axioms QpKernelProofs.TermModel.step_measure_lt
+#print axioms QpKernelProofs.TermModel.no_self_step
+#print axioms QpKernelProofs.TermModel.no_infinite_run
+#print axioms QpKernelProofs.TermModel.Phi_lt
+#print axioms QpKernelProofs.TermModel.run_window
+#print axioms QpKernelProofs.TermModel.no_infinite_run_core
+#print axioms QpKernelProofs.TermModel.deterministic_run_finite
+#print axioms QpKernelProofs.TermModel.concrete_window
+#print axioms QpKernelProofs.TermModel.terminal_no_step
+#print axioms QpKernelProofs.TermModel.progress
+#print axioms QpKernelProofs.TermModel.reaches_terminal
