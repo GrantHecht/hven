@@ -1302,11 +1302,18 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
         probe.refresh(ws);
 
         detail::InertiaVerdict verdict = detail::InertiaVerdict::kOk;
-        // The shifts this pass's matrix carries, and the mu-free re-read count before it (S0,
-        // reporting only: the second-order report's deciding shifts).
+        // The shifts this pass's matrix carries, and whether a mu-free re-read replaced this
+        // pass's verdict (S0, reporting only: the second-order report's deciding shifts). Set
+        // only by reread_mu_free below; no decision reads either.
         const double pass_delta = eff_opts.primal_regularization;
         const double pass_mu = eff_opts.dual_regularization;
-        const Index pass_flips = counters.diagnostics.dep_inertia_reread_flips;
+        bool mu_free_replaced = false;
+        [[maybe_unused]] const Index pass_flips = counters.diagnostics.dep_inertia_reread_flips;
+        const auto reread_mu_free = [&] {
+            const bool replaced = reread_wrong_inertia(qp, ws, x, counters, eff_opts, verdict);
+            mu_free_replaced = mu_free_replaced || replaced;
+            return replaced;
+        };
 #ifdef HVEN_TESTING
         // Cleared BEFORE the call, so a pass that reaches no verdict site
         // records ABSENCE rather than the previous pass's evidence.
@@ -1536,8 +1543,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
         const bool first_pass = start_pass;
         start_pass = false;
         // R-C': a kWrong start verdict is re-read before it may repair.
-        if (first_pass && verdict == detail::InertiaVerdict::kWrong &&
-            !reread_wrong_inertia(qp, ws, x, counters, eff_opts, verdict)) {
+        if (first_pass && verdict == detail::InertiaVerdict::kWrong && !reread_mu_free()) {
             // Whether this pass holds a factor for `ws` BEFORE the repair probes (E2 fix8,
             // F7-1 below); read only by the independent-working-set walk.
             const bool view_before_repair = eff_opts.independent_working_set &&
@@ -2073,7 +2079,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                 } else if (verdict == detail::InertiaVerdict::kWrong &&
                            // R-C': re-read; an overturned kWrong goes on to
                            // the suspect-stall gate below.
-                           !reread_wrong_inertia(qp, ws, x, counters, eff_opts, verdict)) {
+                           !reread_mu_free()) {
                     // THE POST-PROBE RESTART (section 4b). Reaching here
                     // after a probe-driven drop means the drop exposed
                     // real negative curvature but its multiplier was zero,
@@ -2492,8 +2498,11 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                             {
                                 const bool fresh_decided =
                                     !pass_trusted && cert_out.cert.inertia_trusted;
-                                const bool mu_free_decided =
-                                    counters.diagnostics.dep_inertia_reread_flips != pass_flips;
+                                const bool mu_free_decided = mu_free_replaced;
+                                // The flag and the counter's only writer agree.
+                                assert(
+                                    mu_free_decided ==
+                                    (counters.diagnostics.dep_inertia_reread_flips != pass_flips));
                                 so_clean_read =
                                     verdict == detail::InertiaVerdict::kOk || fresh_decided;
                                 if (fresh_decided) {
