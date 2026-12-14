@@ -15,9 +15,14 @@
 ///     o.common.verbosity = Verbosity::kIterations;
 ///     SqpSolver solver(o);
 ///
-/// Two tiers. The top-level fields, `common` and `linear` are the user tier:
-/// documented and stable between break windows. `advanced` is the research tier:
-/// its fields MAY CHANGE IN ANY MILESTONE, without a break window.
+/// Tiers (docs/stability.md). hven follows semantic versioning. While the version is 0.x, a minor
+/// release (0.x -> 0.(x+1)) may contain breaking changes and a patch release may not. From 1.0.0, a
+/// breaking change requires a new major version. A BREAKING release is a minor release while hven
+/// is 0.x, a major release from 1.0.0. The top-level fields, `common` and `linear` are the stable
+/// tier: they change only at a breaking release, and every change is listed in that release's
+/// migration guide. `advanced` is the advanced tier: its fields may change at any breaking release
+/// without a deprecation period, and never change in a patch release (the layout is fixed within a
+/// patch series).
 
 #include <functional>
 #include <iosfwd>
@@ -106,11 +111,12 @@ enum class SqpTrustRegionGrowth {
     kAnyAccepted
 };
 
-/// @brief The SQP engine's research tier.
+/// @brief The SQP engine's advanced tier.
 ///
-/// THESE FIELDS MAY CHANGE IN ANY MILESTONE, outside the break windows that
-/// govern the rest of the options: the QP-tier ladders (IPQP, SSN, elastic), the
-/// restoration internals, the quasi-Newton internals and the globalization hook.
+/// THE ADVANCED TIER: these fields may change at any breaking release without a deprecation
+/// period, and never change in a patch release (the layout is fixed within a patch series;
+/// docs/stability.md): the QP-tier ladders (IPQP, SSN, elastic), the restoration internals, the
+/// quasi-Newton internals and the globalization hook.
 ///
 /// Member comments are generated from `HVEN_SQP_ADVANCED_OPTIONS_FIELDS`; edit the table.
 struct SqpAdvancedOptions {
@@ -895,7 +901,8 @@ struct SqpOptions {
     /// The dense-arm settings (reserved).
     SqpLinearOptions linear;
 
-    /// The research tier. May change in any milestone.
+    /// The advanced tier: may change at any breaking release without a deprecation period; never
+    /// changes in a patch release.
     SqpAdvancedOptions advanced;
 
     /// Experimental keys (experimental.): may be added, changed or removed in any release.

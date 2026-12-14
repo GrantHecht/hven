@@ -31,7 +31,7 @@ Both engines compare the tolerances with measures of the problem they actually s
 
 ## Interior-point engine: user options
 
-Documented and stable between break windows.
+The stable tier: these fields change only at a breaking release, and every change is listed in that release's migration guide ([stability.md](stability.md)).
 
 | Option | Type | Default | Range | Description |
 |---|---|---|---|---|
@@ -69,7 +69,7 @@ Documented and stable between break windows.
 
 ## Interior-point engine: advanced options
 
-The research tier (`advanced.`): these fields may change in any milestone, without a break window.
+The advanced tier (`advanced.`): these fields may change at any breaking release without a deprecation period, and never change in a patch release (the layout is fixed within a patch series).
 
 | Option | Type | Default | Range | Description |
 |---|---|---|---|---|
@@ -100,7 +100,7 @@ The research tier (`advanced.`): these fields may change in any milestone, witho
 
 ## SQP engine: user options
 
-Documented and stable between break windows; includes the `qp.` block.
+The stable tier, including the `qp.` block: these fields change only at a breaking release, and every change is listed in that release's migration guide.
 
 | Option | Type | Default | Range | Description |
 |---|---|---|---|---|
@@ -137,7 +137,7 @@ Documented and stable between break windows; includes the `qp.` block.
 
 ## SQP engine: advanced options
 
-The research tier (`advanced.`, including `advanced.ipqp.`): these fields may change in any milestone, without a break window.
+The advanced tier (`advanced.`, including `advanced.ipqp.`): these fields may change at any breaking release without a deprecation period, and never change in a patch release (the layout is fixed within a patch series).
 
 | Option | Type | Default | Range | Description |
 |---|---|---|---|---|

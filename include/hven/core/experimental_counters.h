@@ -7,7 +7,8 @@
 /// @brief The experimental counter store: a fixed-capacity container for counters added between
 ///        major revisions.
 ///
-/// The container is stable (its layout changes only in a minor release); the counters in it are
+/// The container is stable (its layout changes only at a breaking release, never in a patch
+/// release; docs/stability.md); the counters in it are
 /// not. Every experimental counter may change or be removed in any release, a patch included
 /// (docs/stability.md). Name a counter through the tags of <hven/experimental/counters.h> (the
 /// opt-in) or by its name; the library maps either to its storage. Storage positions never leave
@@ -26,7 +27,7 @@
 
 namespace hven {
 
-/// The store's capacity. Raising it changes the layout: a minor-release change.
+/// The store's capacity. Raising it changes the layout: a breaking-release change.
 inline constexpr std::size_t kExperimentalCounterSlots = 128;
 
 /// A counter tag from <hven/experimental/counters.h>: identity only.

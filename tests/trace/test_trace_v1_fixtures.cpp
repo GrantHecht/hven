@@ -13,7 +13,9 @@
 // solver, MKL kernel or platform reaches a byte.
 //
 // TraceSchemaDoc.EveryKeyDocumented reads every key of the same three streams and fails when
-// docs/trace-schema-v1.md does not name it (M8 final API round, O4).
+// docs/trace-schema-v1.md does not name it (M8 final API round, O4). Its sibling
+// TraceSchemaDoc.EveryCounterKeyDocumented does the same for the keys below `solve.end.counters`
+// against docs/counters-reference.md, plus every live experimental counter of the registry.
 //
 // Regenerate (a DECLARED event: every outside reader's fixtures move with it):
 //   HVEN_REGEN_GOLDENS=1 ./tests/trace/hven_trace_tests --gtest_filter='TraceV1Fixtures.*'
@@ -30,6 +32,7 @@
 #include <gtest/gtest.h>
 
 #include <hven/core/solver_counters.h>
+#include <hven/experimental/counter_list.h>
 #include <hven/trace/json_lines_trace_sink.h>
 
 #ifndef HVEN_TRACE_FIXTURE_DIR
@@ -325,6 +328,85 @@ TEST(TraceSchemaDoc, EveryKeyDocumented) {
     EXPECT_GT(checked, 300U) << "the scanner found too few keys";
     for (const std::string &k : missing) {
         ADD_FAILURE() << "trace key `" << k << "` is not named in docs/trace-schema-v1.md";
+    }
+}
+
+
+// The keys below `solve.end.counters`, as dotted paths relative to `counters` (`major_iters`,
+// `diagnostics.ssn.ssn_iters`, `diagnostics.experimental.qp.witness_reads`), leaves only: a key
+// whose value is an object (`diagnostics`, `ssn`, ...) is a container, not a counter.
+std::vector<std::string> counter_paths_of(const std::string &line) {
+    std::vector<std::string> out;
+    std::vector<std::string> owners;
+    std::string last_key;
+    for (std::size_t i = 0; i < line.size(); ++i) {
+        const char c = line[i];
+        if (c == '"') {
+            std::size_t j = i + 1;
+            std::string s;
+            while (j < line.size() && line[j] != '"') {
+                if (line[j] == '\\') {
+                    ++j;
+                }
+                s += line[j++];
+            }
+            if (j + 1 < line.size() && line[j + 1] == ':') {
+                const auto at = std::find(owners.begin(), owners.end(), "counters");
+                const bool container = j + 2 < line.size() && line[j + 2] == '{';
+                if (at != owners.end() && !container) {
+                    std::string path;
+                    for (auto o = at + 1; o != owners.end(); ++o) {
+                        path += *o + ".";
+                    }
+                    out.push_back(path + s);
+                }
+                last_key = s;
+            }
+            i = j;
+        } else if (c == '{' || c == '[') {
+            owners.push_back(last_key);
+            last_key.clear();
+        } else if (c == '}' || c == ']') {
+            owners.pop_back();
+        }
+    }
+    return out;
+}
+
+// The counters subtree is exempt from EveryKeyDocumented (above) because its keys are documented
+// on docs/counters-reference.md, one `### \`<path>\`` entry per counter, generated from the same
+// field tables the sink writes the subtree from. This holds the reference to the sink: every key
+// the three golden streams write below `counters`, and every live experimental counter of the
+// registry (the goldens write none: only written experimental counters are emitted), must have
+// its entry.
+TEST(TraceSchemaDoc, EveryCounterKeyDocumented) {
+    const std::string page = read_doc("counters-reference.md");
+    std::set<std::string> missing;
+    std::size_t checked = 0;
+    for (const std::string &stream :
+         {write_ipm_complete(), write_sqp_complete(), write_ipm_aborted()}) {
+        std::istringstream lines(stream);
+        std::string line;
+        while (std::getline(lines, line)) {
+            for (const std::string &path : counter_paths_of(line)) {
+                ++checked;
+                if (page.find("\n### `" + path + "`\n") == std::string::npos) {
+                    missing.insert(path);
+                }
+            }
+        }
+    }
+    EXPECT_GT(checked, 200U) << "the scanner found too few counter keys";
+#define HVEN_TEST_EXPERIMENTAL_COUNTER(T, i, n)                                                    \
+    ++checked;                                                                                     \
+    if (page.find(std::string("\n### `diagnostics.experimental.") + (n) + "`\n") ==            \
+        std::string::npos) {                                                                       \
+        missing.insert(std::string("diagnostics.experimental.") + (n));                          \
+    }
+    HVEN_EXPERIMENTAL_COUNTER_KEYS(HVEN_TEST_EXPERIMENTAL_COUNTER)
+#undef HVEN_TEST_EXPERIMENTAL_COUNTER
+    for (const std::string &k : missing) {
+        ADD_FAILURE() << "counter key `" << k << "` has no entry in docs/counters-reference.md";
     }
 }
 

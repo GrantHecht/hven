@@ -1,0 +1,202 @@
+# Statuses and stop reasons
+
+Every solve returns a `SolveStatus` (`result.status`) and a `StopReason` (`result.stop_reason`),
+both from `include/hven/core/solver_status.h`, whose comments are the authority. Inside the SQP
+engine, each QP subproblem has its own verdict, a `QpStatus`, and what it certifies depends on
+which QP engine produced it. Each enum value is spelled in the trace and the console by
+`to_string` (lower snake case: `kIterationLimit` is `iteration_limit`). Compare enumerators or
+spellings, never integers: the numbers of retired values are not reused.
+
+## `SolveStatus`: the verdict on a solve
+
+| Status | Interior-point | SQP | Meaning |
+| --- | --- | --- | --- |
+| `kOptimal` | yes | yes | The engine's convergence test passed at the returned point. |
+| `kAcceptable` | yes | yes | The point passes the engine's looser acceptable tier. On the SQP this happens only when a failure exit (a subproblem or restoration exit that would otherwise be `kNumericalError` or `kStalled`) lands on such a point. The stop reason is then `kNone` and the message names the exit. |
+| `kIterationLimit` | yes | yes | The iteration cap was reached (`common.max_iterations`; per phase on the interior-point engine). `returned_best_iterate` says whether the best iterate was returned instead of the last (`common.return_best`). |
+| `kInfeasible` | uncertified only | certified or not | See [below](#kinfeasible-certified-or-not). |
+| `kStalled` | yes | yes | The iteration stopped making progress. On the SQP this happens only with stop reason `kSubproblemIterationLimit`, `kTrustRegionFloor`, `kRestorationStalled` or `kCallerStationarityStalled`. |
+| `kDiverging` | yes | never | Interior-point only: a residual became non-finite, or stayed past the `termination.divergence_*_tol` thresholds for a window of iterations. |
+| `kNumericalError` | yes | yes | No usable answer. The stop reason says which exit. |
+| `kInterrupted` | yes | yes | The callback returned `CallbackAction::kStop`, the stop token was triggered, or an exception escaped (then read `solver.last_result()`). |
+| `kWorkLimit` | yes | yes | A deterministic work ceiling was reached: `common.max_factorizations`, or on the SQP `SolveBudget::max_minor_iterations`. |
+| `kTimeLimit` | yes | yes | `common.time_limit_seconds` was reached. This is wall-clock, so it is not reproducible. |
+
+Limits and stops are read at iteration boundaries, and the point returned is the iterate the solve
+was on.
+
+### `kInfeasible`: certified or not
+
+`result.infeasibility_certified` is the only field that tells a certified `kInfeasible` from an
+uncertified one (`include/hven/solver/solve_result.h`). True means the certificate holds. False
+means no claim is made about the model.
+
+- **Interior-point engine:** only uncertified, with stop reason `kRestorationLocallyInfeasible`.
+  Feasibility restoration converged to a point that is still infeasible.
+- **SQP, certified** (stop reason `kNone`): the restoration phase reached a stationary point of the
+  constraint violation, the violation is still above the tolerance (the certificate requires it to
+  exceed `2 * feasibility_tol`), and the second-order check did not refute it. No first-order
+  direction reduces the violation from the returned point. `result.infeasibility_second_order`
+  says what else was checked:
+  - `kPassed`: the second-order necessary condition holds on the critical cone, to the stated
+    tolerance.
+  - `kLimited`: the check could not decide. This is a first-order certificate only.
+- **SQP, uncertified:**
+  - stop reason `kNone`, when `sqp.restoration_proximity > 0` and the certificate gate refused the
+    point;
+  - `kSubproblemFailure`, when the QP subproblem was infeasible;
+  - `kRestorationSecondOrderRefuted`, when the second-order check found a point of lower violation
+    and no escape reached it.
+
+## `StopReason`: which exit
+
+`kNone` means the status names the cause: `kOptimal`, `kAcceptable`, `kIterationLimit`,
+`kWorkLimit`, `kTimeLimit`, a certified `kInfeasible`, and the SQP's uncertified `kInfeasible` at
+`sqp.restoration_proximity > 0`.
+
+| Stop reason | Engine | Status beside it | Exit |
+| --- | --- | --- | --- |
+| `kNone` | both | as above | The status names the cause. |
+| `kCallbackStop` | both | `kInterrupted` | The iteration callback returned `kStop`. A converged or acceptable verdict at the same point outranks it. |
+| `kStopRequested` | both | `kInterrupted` | The `SolveBudget::stop` token was triggered. A converged or acceptable verdict at the same point outranks it. |
+| `kException` | both | `kInterrupted` | An exception escaped the solve. The partial result is `last_result()`. |
+| `kNonFiniteStart` | both | `kNumericalError` | The model was not finite at the start point. The start point is returned with its multipliers cleared. |
+| `kNonFiniteIterate` | both | `kNumericalError` | The model was not finite (or threw `EvaluationError`) at an iterate, and the step could not be rolled back. That iterate is returned with its multipliers cleared. |
+| `kEvaluationFailure` | interior-point | `kNumericalError` | Every trial evaluation of an iteration failed, and restoration could not take over. |
+| `kStageStalled` | interior-point | `kStalled` | A stage of the iteration stopped making progress. |
+| `kRestorationLocallyInfeasible` | interior-point | `kInfeasible` (uncertified) | Restoration converged to a point that is still infeasible. |
+| `kSubproblemFailure` | SQP | `kNumericalError`, `kAcceptable`, or `kInfeasible` (uncertified) | The QP subproblem failed and its retries were spent. An infeasible subproblem gives `kInfeasible`. |
+| `kRestorationRefused` | SQP | `kNumericalError` or `kAcceptable` | Restoration was requested but could not run: the request came from inside restoration, or the entry cap was spent. |
+| `kRestorationNonFinite` | SQP | `kNumericalError` | Restoration ended where the model is not finite. |
+| `kRestorationNoClaim` | SQP | `kNumericalError` or `kAcceptable` | Restoration converged at a point neither feasible enough to resume from nor infeasible enough to certify. |
+| `kRestorationFailed` | SQP | `kNumericalError` or `kAcceptable` | The restoration sub-solve itself ended `kNumericalError`. |
+| `kSubproblemIterationLimit` | SQP | `kStalled` or `kAcceptable` | The last QP ended at its iteration cap and its retries were spent. |
+| `kTrustRegionFloor` | SQP | `kStalled` or `kAcceptable` | The trust radius reached its floor at a feasible point, and the rejected step promised less than the objective's rounding floor. |
+| `kRestorationStalled` | SQP | `kStalled` or `kAcceptable` | Restoration's best violation did not fall by 10% over its stall window, and the resume tests refused its point. |
+| `kRestorationSecondOrderRefuted` | SQP | `kInfeasible` (uncertified) | See [above](#kinfeasible-certified-or-not). |
+| `kCallerStationarityStalled` | SQP | `kStalled` or `kAcceptable` | On a column-scaled solve, converged in scaled units, the caller-unit stationarity guard kept refusing the point, which stopped moving ([options-reference.md](options-reference.md), "What `optimality_tol` and `feasibility_tol` test"). |
+
+## `QpStatus`: the verdict on one QP subproblem (SQP engine)
+
+A QP status appears on the SQP iteration record (`qp_status`) and in the trace. What it means
+depends on which QP engine produced the answer: the active-set walk (`qp_mode` `kWalk`, the
+default), the semismooth-Newton engine (`kSsn`), or the interior-point QP engine (`kIpqp`, and the
+elastic rungs under `elastic_rung_engine` `kTier`). The text below restates
+`include/hven/core/solver_status.h`, the multiplier conventions of
+`include/hven/detail/qp/qp_problem.h`, and [qp-subproblems.md](qp-subproblems.md).
+
+**`kOptimal`**
+
+- **Walk**, including the walk's face refinement of an SSN or IPQP answer: a certified claim. The
+  answer passed the walk's terminal certificate: primal feasibility, multiplier signs,
+  stationarity, complementarity, and, when the Hessian is not known convex, a trusted inertia
+  verdict that the answer is a minimizer.
+- **SSN without that refinement:** the engine ended `kOptimal` on its own exit test. No terminal
+  certificate is run.
+- **IPQP elastic rung (`kTier`):** the SQP engine's usable-step test (`ipqp_exit_is_a_usable_step`)
+  accepted the exit. That test also admits exits the IPQP engine itself reported as
+  `kNumericalError` with a downgraded certificate, and iteration-budget exits whose residuals meet
+  the target. No terminal certificate is run.
+- **Accepted `kInexact`:** an answer accepted under the inexact rule below is reported `kOptimal`.
+
+**`kIterationLimit`**
+
+- **Walk:** the walk stopped without an answer, through one of four exits:
+  - its iteration cap was reached;
+  - a stop was requested;
+  - its cycle-event budget was spent (it ends at its best point);
+  - with `qp.independent_working_set` on (the default), a stagnation reading found it idle with
+    its drops spent.
+- **IPQP elastic rung (`kTier`):** stamped on any exit the usable-step test refuses, including
+  numerical, stall, indefinite and infeasibility-suspect escapes. Here it does not mean a budget
+  was spent.
+
+The SQP engine treats a main subproblem's `kIterationLimit` as a failed subproblem.
+
+**The IPQP fallback route.** This applies to `qp_mode` `kIpqp`. Suppose an IPQP escape (numerical,
+infeasible-suspect, early stall or iteration budget) sends the main subproblem to the certified
+feasibility fallback, and its elastic ladder ends without a usable step:
+- The iteration row's `qp_status` is then the IPQP engine's own status at the escape.
+  - It is `kIterationLimit` for the iteration-budget escape.
+  - It is `kNumericalError` for every other escape.
+  - It is never `kInexact`, so the row carries no inexact reason or disposition.
+- Whenever the fallback owns the answer, the elastic ladder row's `main_status` is that same IPQP
+  status.
+- The `kInfeasible` the fallback reports when its ladder is exhausted is not the row's status.
+
+Sources: `src/qp/ipqp/ipqp_engine.cpp`, the outcome switch; `src/sqp/sqp_solver.cpp`,
+`fallback_main_status`.
+
+**`kInfeasible`.** The QP engine found the subproblem's constraints inconsistent. The SQP engine
+then tries its elastic mode, then feasibility restoration. The IPQP engine never reports
+`kInfeasible`.
+
+**`kNumericalError`.** No usable answer. The SQP engine retries, then tries the elastic mode, then
+restoration.
+
+**`kInexact`.** Only the walk and its face refinement return it: the answer is finite, inside the
+bounds and has multipliers, but fails the QP's optimality test after the walk's bounded repairs.
+Inside the SQP engine it never stays `kInexact`. It is decided at once and reported as `kOptimal`
+if accepted, or `kNumericalError` if refused.
+
+### Multipliers by engine and status
+
+From `QpSolution`'s "MULTIPLIERS BY STATUS" (`include/hven/detail/qp/qp_problem.h`):
+
+- **Walk:**
+  - `kInfeasible` and `kNumericalError` zero every multiplier.
+  - `kIterationLimit` and `kInexact` return multipliers that are present but uncertified.
+  - `kOptimal`'s multipliers passed the terminal certificate.
+- **SQP driver, inexact answers:** a refused `kInexact` answer is rewritten `kNumericalError`,
+  with every multiplier zeroed. An accepted one is rewritten `kOptimal` and keeps its uncertified
+  multipliers.
+- **SSN and IPQP:** both carry the final iterate's multipliers on every status. Neither zeroes them
+  on `kInfeasible` or `kNumericalError`, with one exception: IPQP's declined-pinned
+  `kNumericalError` returns before any iterate and carries none.
+
+### `QpInexactReason` and `QpInexactDisposition`
+
+When the walk returns `kInexact`, the iteration record and the trace row carry two more fields:
+the reason (`qp_inexact_reason`) and the SQP engine's decision (`qp_inexact_disposition`). Both
+are present exactly when the raw answer was `kInexact`, and `qp_status` is then the effective
+status.
+
+The reason is the first condition of the QP's optimality test that the answer fails:
+
+| `QpInexactReason` | Spelling | Meaning |
+| --- | --- | --- |
+| `kRowFeasibility` | `row_feasibility` | A row is violated past the QP's feasibility tolerance, but within the walk's structural margin. |
+| `kMultiplierSign` | `multiplier_sign` | A multiplier has the wrong sign: the active set is not optimal. Always refused. |
+| `kStationarity` | `stationarity` | The QP's stationarity residual exceeds its tolerance. |
+| `kComplementarity` | `complementarity` | A multiplier prices a constraint the answer does not sit on. |
+| `kSecondOrderUnverified` | `second_order_unverified` | Every first-order condition holds, but the Hessian is not known convex and no trusted inertia verdict exists, so the answer may be a saddle point. |
+
+The disposition is what the SQP engine decided:
+
+| `QpInexactDisposition` | Spelling | Effective `qp_status` |
+| --- | --- | --- |
+| `kAccepted` | `accepted` | `kOptimal`. The answer is used as an ordinary step, and its multipliers are adopted. |
+| `kRefusedMultiplierSign` | `refused_multiplier_sign` | `kNumericalError`. The multipliers are discarded. |
+| `kRefusedResidual` | `refused_residual` | `kNumericalError`. A first-order residual was past the acceptance bound, or not a number. |
+| `kRefusedCurvature` | `refused_curvature` | `kNumericalError`. The second order is unverified, and the curvature along the answer is negative (or not a number). |
+
+The acceptance bounds are stated in [qp-subproblems.md](qp-subproblems.md).
+
+## What a status does and does not guarantee
+
+- **SQP `kOptimal`** means the SQP convergence test passed: stationarity, feasibility, row
+  complementarity and the inequality multipliers' signs, each against its tolerance
+  (`common.optimality_tol`, `common.feasibility_tol`). The test has no bound-complementarity term.
+  The result's `complementarity` field includes the bound products: each bound price is charged
+  against its active bound, and a wrong-signed one is charged to `stationarity` instead
+  (`include/hven/solver/solve_result.h`). On a problem with bounds it can therefore exceed the
+  tolerance at an `optimal` solve. `SqpResult::convergence` holds what the test compared. On a scaled solve, see
+  the options reference's "What `optimality_tol` and `feasibility_tol` test".
+- **Global convergence.** The mechanized proofs establish the feasibility half (`h → 0`) of the
+  acceptance core under stated hypotheses. No stationarity result is established for either
+  engine as shipped ([known-limitations.md](known-limitations.md)).
+- **QP `kInfeasible`** rests on a verified Farkas certificate only from the active-set walk. The
+  SSN engine's infeasibility verdict is a diagnosis, not a certificate. The IPQP engine never
+  reports it.
+- **QP `kOptimal`** is certified only from the active-set walk (above).
+- **Solve `kInfeasible`** is a claim about the model only when `infeasibility_certified` is true.
