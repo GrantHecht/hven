@@ -13,6 +13,7 @@ import QpKernelProofs.FpModel
 import QpKernelProofs.FpBulk
 import QpKernelProofs.FpKernels
 import QpKernelProofs.FpNecessity
+import QpKernelProofs.FpSigma
 
 /-!
 # QpKernelProofs: Lean formalization of the QP-kernel design (exact statements)
@@ -48,6 +49,8 @@ classification, what is not modelled, and the only sanctioned summary wording ar
   the CODE (`origin/qp-kernel` @ `a4a67e874`, `fp_outward`): an abstract binary64 model, the
   outward-rounded primitives, `Γ(k)`, BK-DOT/BK-NRM/BK-ABS, necessity witnesses for the `N·η` terms,
   and a wrong-sign composition in R-FP's `c_hi`.
+* `QpKernelProofs.FpSigma` — S-FP as implemented (`certify_sigma_min`): the returned `σ_lo` is a
+  true lower bound on `σ_min(A)`; and `column_norms`.
 
 Build: `lake build QpKernelProofs`. Axiom audit: `lake env lean QpKernelAxioms.lean`, recorded in
 `qp-kernel-axioms.txt`; every audited theorem depends only on `propext`, `Classical.choice`, `Quot.sound`.

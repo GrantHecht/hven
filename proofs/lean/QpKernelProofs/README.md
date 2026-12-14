@@ -181,6 +181,10 @@ code line it models.
 | `nrm2Hi_ge`, `nrm2Lo_le`, `sumSquares_bounds`, `nrm2_sound` | `FO.cpp:133-180` (BK-NRM) | proved | the two clamps in `nrm2_lo` are not needed for the inequality (they prevent NaN) |
 | `sumAbsHi_ge` | `FO.cpp:182-188` (BK-ABS) | proved | — |
 | `eDot_needs_eta`, `nrm2Hi_needs_eta` | `FO.cpp:130, 140` | proved: the `N·η` terms are NECESSARY | given `fl(η/4) = 0` (true in binary64) |
+| `dotFl_err`, `dotFl_sub_one_err` | `RC.cpp:191-215` | proved | `K`-term dot `≤ Γ(K')·Σ|ab| + Kη`; diagonal of `Ĝ` costs `K + 1` |
+| `frob_le_xiF`, `frob_E_le_eB`, `frob_D_le_eG`, `vn_X_le_xiHi`, `schur_test` | `RC.cpp:216-244` | proved | the components of `η_hi`, `ξ_hi` |
+| `columnNorms_sound` | `RC.cpp:152-175` | proved | `‖a_k‖ ≤ ν_k`, `‖A‖_F ≤ α_F` |
+| `certify_sigma_min_sound` | `RC.cpp:181-253` (S-FP) | proved | defined ⇒ `σ_lo‖w‖ ≤ ‖Aw‖`; hypotheses: entries of `X̂` finite doubles (`A`'s need not be), `m·m, n·m, n + 1 ≤ 2²⁶` (else `Γ` is NaN and the code is undefined), `α_F ≥ ‖A‖_F`, no overflow |
 | `chi_term_wrong_sign` | `RC.cpp:310-312` | proved: POTENTIAL UNSOUNDNESS | if `σ_lo²` underflows, `mul_dn(σ, σ) = −η` and `g_hi /up (σ ×dn σ)` is negative |
 
 ## Not modelled

@@ -168,3 +168,13 @@ import QpKernelProofs
 #print axioms QpKernelProofs.FPModel.eDot_needs_eta
 #print axioms QpKernelProofs.FPModel.nrm2Hi_needs_eta
 #print axioms QpKernelProofs.FPModel.chi_term_wrong_sign
+-- Group 9c: S-FP as implemented (certify_sigma_min)
+#print axioms QpKernelProofs.FPModel.dotFl_err
+#print axioms QpKernelProofs.FPModel.dotFl_sub_one_err
+#print axioms QpKernelProofs.FPModel.schur_test
+#print axioms QpKernelProofs.FPModel.frob_le_xiF
+#print axioms QpKernelProofs.FPModel.frob_E_le_eB
+#print axioms QpKernelProofs.FPModel.frob_D_le_eG
+#print axioms QpKernelProofs.FPModel.vn_X_le_xiHi
+#print axioms QpKernelProofs.FPModel.columnNorms_sound
+#print axioms QpKernelProofs.FPModel.certify_sigma_min_sound
