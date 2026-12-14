@@ -18,7 +18,7 @@ This is the only sanctioned wording for citing these results:
 >
 > These results apply to the real code only for executions in which no floating-point operation overflows. Lean does not state that hypothesis, and two overflow paths of `certify_sigma_min` that still return a defined certificate are argued sound only informally. The N·η underflow terms are shown necessary. Lean also proves: the abstract BRIDGE-1/BRIDGE-2 inequalities; the REPAIR-r5 schedule (at most four rounds and three readings, ending at an accepted basis) under H-SLACK with abstract acceptance and removal rules; that an abstract r5 machine without SWAP, whose Facts A, B, C, T3 and enabledness are hypotheses, has no infinite run, has a departure in every 2n + 2|T₀| + 3 steps, and reaches a state where no guard fires; that the r5 design's labeller is a function of the terminal data whose per-label claims follow from verifier-soundness hypotheses, and that a declared-convexity report does not imply global optimality.
 
-*Note (2026-12-13, after the groups 9–10 review; the paragraph above stands as reviewed):* the sentence "Lean does not state that hypothesis" is partly superseded — `FPModel.fl64` and `fl64_eq_of_finite` now state that a binary64 operation equals the unbounded-exponent one when its result is finite, and every code-soundness docstring states the no-overflow precondition; the theorems still take no explicit no-overflow argument. `trivialModel` proves the model inhabited.
+*Note (2026-12-13, after the groups 9–10 review; the paragraph above stands as reviewed):* the sentence "Lean does not state that hypothesis" is partly superseded — `FPModel.fl64` and `fl64_eq_of_finite` now state that a binary64 operation equals the unbounded-exponent one when its result is finite, and every code-soundness docstring states the no-overflow precondition; the theorems still take no explicit no-overflow argument. `trivialModel` proves the model inhabited. Also (2026-12-13): the `c_hi` defect is FIXED on `origin/qp-kernel` @ `61aad73a5`; `FpRank` is re-pinned there, so `certify_rank`'s `‖c*‖` bound is now proved for the shipped formula at `61aad73a5` (the sentence about `a4a67e874` remains true of that commit).
 
 > It proves only the arithmetic skeleton of the SWAP counterexample; independent checking confirms that unrestricted round-4 SWAP makes the r4 TERM-ND false. Not formalized: general T0 sufficiency, KKT necessity and GMSW Lemma 4.5; the derivation of the machine's Facts from QP data; the implementation's refinement of the machine and executable repair completion; every floating-point verifier other than the rank-certificate pieces above; the meaning of the shipped 0.2.0 QpSecondOrder label (the Lean labeller's "declared" report has no 0.2.0 counterpart).
 
@@ -211,8 +211,8 @@ code line it models.
 | Lean name | Design / code | Verdict | Caveat / added hypotheses |
 |---|---|---|---|
 | `coordR1`, `coordR2`, `coordR3`, `ls_min`, `coordG`, `pencil_mono` | rev8 §5.2 Theorems R, G restated in coordinates | proved | `c*` = any solution of the normal equations `Aᵀ(a − Ac*) = 0`; `d* = ‖a − Ac*‖ = min_c ‖a − Ac‖` |
-| `certify_rank_sound` | code `rank_body` (`RC.cpp:263-323`; formulas `RC.cpp:274-312`) at `a4a67e874`, **with `c_hi` in its INTENDED post-fix form** `c₂ +up ((G_hi /up σ) /up σ) +up (e_r /up σ)` | proved | the code at `a4a67e874` divides by `σ ×dn σ` (wrong sign on underflow, `chi_term_wrong_sign`; REACHABLE, review's concrete input): not what is verified, so the `c_hi` conjunct is about a program that HAS NOT SHIPPED until the fix lands on `origin/qp-kernel` (then re-pin). Hypotheses: `a`, `ĉ` finite doubles (entries of `A` need not be), `n, m + 1 ≤ 2²⁶`, finite `0 < σ ≤ σ_min(A)` (the `m = 0`, `σ = +∞` branch not modelled), `κ ≥ 0` bounding column norms, `α_F ≥ ‖A‖_F`. Conclusions: `d_lo ≤ ‖a − Ac‖` for all `c`, `d* ≤ d_hi`, `‖c*‖ ≤ c_hi` |
-| `grow_sigma_sound`, `certify_rank_grow_sound` | code `grow_body` (`RC.cpp:327-347`), finite-`σ` branch | proved | needs only `d_lo ≤ d*`, `‖c*‖ ≤ c_hi`, `0 < σ ≤ σ_min(A)`; given `‖c*‖ ≤ c_hi` (true of the INTENDED `c_hi` only) the checks `d_lo > 0`, `c_hi ≥ 0`, `σ_new > 0` are not needed; under the SHIPPED `c_hi` the `c_hi ≥ 0` check is LOAD-BEARING |
+| `certify_rank_sound` | code `rank_body` RE-PINNED to `origin/qp-kernel` @ `61aad73a5` (`RC.cpp:279-347`; `c_hi` at `RC.cpp:333-335`) | proved | `c_hi` is the code's formula at `61aad73a5`, `c₂ +up ((G_hi /up σ) /up σ) +up (e_r /up σ)` — the `a4a67e874` defect (`σ ×dn σ`, `chi_term_wrong_sign`, reachable) is FIXED there; transcription re-checked operation by operation against `61aad73a5`; the fix's added `positive_finite_all` refusals only narrow valid outputs. `d_lo`, `d_hi` unchanged from `a4a67e874`. Hypotheses: `a`, `ĉ` finite doubles (entries of `A` need not be), `n, m + 1 ≤ 2²⁶`, finite `0 < σ ≤ σ_min(A)` (the `m = 0`, `σ = +∞` branch not modelled), `κ ≥ 0` bounding column norms, `α_F ≥ ‖A‖_F`. Conclusions: `d_lo ≤ ‖a − Ac‖` for all `c`, `d* ≤ d_hi`, `‖c*‖ ≤ c_hi` |
+| `grow_sigma_sound`, `certify_rank_grow_sound` | code `grow_body` (`RC.cpp:355-375` at `61aad73a5`), finite-`σ` branch | proved | needs only `d_lo ≤ d*`, `‖c*‖ ≤ c_hi`, `0 < σ ≤ σ_min(A)`; with the corrected `c_hi` the checks `d_lo > 0`, `c_hi ≥ 0`, `σ_new > 0` are liveness filters; under the `a4a67e874` formula `c_hi ≥ 0` was LOAD-BEARING |
 | `bridge1` | T-R2 r5 §7 BRIDGE-1 | proved, TRUE | `A_W = [B_W S_W]` after a column permutation |
 | `bridge2`, `bridge2_scalar` | T-R2 r5 §7 BRIDGE-2 | proved, TRUE as written | `ν ≥ 0` not needed |
 | `bridge2_mono` | T-R2 r5 §7 (monotonicity in `σ`) | proved | `0 ≤ σ' ≤ σ` |
@@ -231,19 +231,31 @@ code line it models.
 | `declared_counterexample` | T-R2 r5 table 1.2 row F2 "under the declaration" | **REFUTED as stated** (review A.1 right) | one-variable `q = −x²/2` |
 | `indicated_no_first_order` | review A.1 (indicated report and F1) | review right for the report type; under the r5 labeller F1 comes from status `optimal` | |
 
-R-FP / G-FP terms, necessary vs slack (as established by the proofs above; nothing here is a
-counterexample unless it says so):
+Error terms, classified (restated 2026-12-13 after the Linux mutation runs). Each row says exactly one
+of: **NECESSARY TERM** (dropping it breaks soundness), **LOOSE COEFFICIENT** (the term is needed; its
+constant has slack), **REMOVABLE** (soundness holds without it). "Lean" = settled by a Lean theorem;
+"argued" = a paper argument below, not yet in Lean; "Linux" = mutation evidence.
 
-| Term (`RC.cpp`) | Verdict | Reason |
+| Term | Verdict | Basis |
 |---|---|---|
-| `e_r`'s `Γ(m+1)` | used as stated | `m + 1` terms, first exact: `θ_{m+1}` is what the sum lemma gives |
-| `e_r`'s `(mη)√n` | coefficient ~2× slack | the proof needs `(1 + θ)·mη/2 ≤ mη`; presence by the `eDot_needs_eta` mechanism, not re-proved for `e_r` |
-| `e_r`'s `κ_A·c₁` | valid, slack | bounds `‖|A||ĉ|‖` by `Σ_k |ĉ_k|‖a_k‖`; `α_F·c₂` would also be valid |
-| `G_hi`'s `Γ(n)·α_F·ρ_hi` | valid, slack | `‖|A|ᵀ|r̂|‖ ≤ ‖A‖_F‖r̂‖` |
-| `G_hi`'s `(nη)√m` | coefficient as `dotFl_err` (`Kη`) | — |
-| `d_lo`'s `ρ_lo` (not `ρ_hi`) | direction necessary | `d_lo ≤ ‖r̂‖ − …` needs a lower bound on `‖r̂‖` |
-| `c_hi`, intended `(G_hi /up σ) /up σ` | sound without positivity of any product | the post-fix extra rejection `σ ×dn σ ≤ 0` is NOT needed for soundness |
-| `grow_body` checks `d_lo > 0`, `c_hi ≥ 0`, `σ_new > 0` | not needed for soundness WITH THE INTENDED `c_hi`; `c_hi ≥ 0` is load-bearing under the shipped formula | a non-positive `s_lo` or `σ_new` is trivially a lower bound; with the shipped `c_hi` a negative value must be rejected |
+| `e_dot`'s, `nrm2_hi`'s `N·η` (`FO.cpp:130, 140`) | NECESSARY TERM | Lean (`eDot_needs_eta`, `nrm2Hi_needs_eta`) |
+| `nrm2_lo`'s two clamps | REMOVABLE for soundness (they prevent `NaN`) | Lean (`nrm2Lo_le` without them) |
+| `sum_abs_hi`'s factor `(1 +up Γ(N))` (SUMABS-gamma) | REMOVABLE for soundness per the Linux mutation data (the mutant survives every oracle test); dropping it trips a liveness refusal | Linux only — not settled here: `sumAbsHi_ge` uses the factor, and a proof without it is not written |
+| `e_r`'s `Γ(m+1)` | LOOSE COEFFICIENT | Lean (`θ_{m+1} ≤ γ_{m+1} ≤ Γ`) |
+| `e_r`'s `κ_A·c₁` | NECESSARY TERM; its coefficient is LOOSE (`α_F·c₂`-type bounds also valid) | Linux (R-er-kappa killed, 32 oracle violations `d_hi < d*`); the earlier "valid, slack" meant the constant, not the term |
+| `e_r`'s `(mη)√n` (R-er-eta) | REMOVABLE (argued) | argued: `ν_a = nrm2_hi(a) ≥ √(nη)`, so `Γ(m+1)ν_a ≥ (m+1)u√(nη) ≫ mη√n` when `‖U‖` is tiny; otherwise `(Γ − θ_{m+1})‖U‖ ≥ mη√n` since `Γ − θ_k ≥ k(k+1)u²/2·(1 − O(ku))` |
+| `G_hi`'s `Γ(n)·α_F·ρ_hi` | NECESSARY TERM; LOOSE COEFFICIENT (`‖|A|ᵀ|r̂|‖ ≤ ‖A‖_F‖r̂‖`) | relative rounding of `ĝ` |
+| `G_hi`'s `(nη)√m` (R-G-eta) | REMOVABLE (argued) | argued: if `‖|A|ᵀ|r̂|‖ ≥ τ = 2nη√m/(Γ − θ_n)` the `θ`-vs-`Γ` gap covers it; otherwise `‖ĝ‖` is tiny and `nrm2_hi(ĝ) ≥ √(‖ĝ‖² + mη/2) ≥ ‖ĝ‖ + nη√m` |
+| B-FP `H_hi`'s `(nη)√m` (B-H-eta) | REMOVABLE (argued) | same argument as R-G-eta with `ĥ` |
+| S-FP `e_B`'s `(mη)√(nm)` (S-eB-eta) | REMOVABLE for DEFINED certificates (argued) | if `‖|A||X̂|‖_F ≥ τ` the gap covers it; otherwise `B̂` is tiny, `Ĝ ≈ −I`, `g_F ≥ √m(1 − u − o(1))`, so `η_hi ≥ 1` and the certificate is undefined |
+| S-FP `e_G`'s `2nmη` (S-eG-eta) | REMOVABLE (argued, unconditional) | the identity term gives `(Γ(n+1) − θ_{n+1})·√m ≥ (n+1)(n+2)u²√m/2·(1 − o(1)) ≫ nmη` |
+| `d_lo`'s `ρ_lo` (not `ρ_hi`) | NECESSARY (direction) | `d_lo ≤ ‖r̂‖ − …` needs a lower bound on `‖r̂‖` |
+| `c_hi`'s `(G_hi /up σ) /up σ` | NECESSARY TERM (`R3`'s `‖Aᵀr̂‖/σ²`); no product needs a sign | Lean (`certify_rank_sound`) |
+| `grow_body` checks `d_lo > 0`, `c_hi ≥ 0`, `σ_new > 0` | REMOVABLE for soundness with the corrected `c_hi` (liveness); `c_hi ≥ 0` was load-bearing at `a4a67e874` | Lean (`grow_sigma_sound` has no such hypotheses) |
+
+The five η verdicts are ARGUED, not yet Lean theorems: each needs the per-entry bound
+`θ_k T + (1 + θ_k)Kη/2`, the gap lemma `Γ(k) − θ_k ≥ c·k(k+1)u²`, and (R-er, R-G, B-H) the
+`nrm2_hi` floor `nrm2_hi(s, N) ≥ √(s + Nη)`; S-eB additionally needs "`‖B̂‖` tiny ⇒ `η_hi ≥ 1`".
 
 ### Group 11 (T6(b), code `ExactAccumulator` and `farkas_exact_exceeds`) — UNREVIEWED, proved (statement under review)
 
