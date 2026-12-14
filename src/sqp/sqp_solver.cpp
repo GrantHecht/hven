@@ -5588,6 +5588,10 @@ struct SqpSolverImpl::MajorState {
     // which is DeclaredDiagnostics' own default -- a zero would read as a
     // converged residual.
     detail::DeclaredDiagnostics event_diag;
+    // True when THIS pass's measure_iterate (the last re-take) computed `event_diag`
+    // at a measured point. The best tracker then carries that stored value instead
+    // of measuring the same point at the same prices a second time.
+    bool event_diag_taken = false;
 
     // ---- cut (c): the trial point, its judgement, and the SOC correction --
     // `ev_trial` is VALUES ONLY until an acceptance upgrades it in place; on a
@@ -8985,13 +8989,28 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
     // measurement is finite. The engine->caller map of `finish`: a row price picks
     // up its row factor and loses the objective factor, a bound price loses the
     // objective factor alone, a residual loses its row factor; then the column
-    // layer's x = d x~, z = z~ / d. The diagnostics are taken in the engine's
-    // variables, before the column map. Evaluates nothing.
+    // layer's x = d x~, z = z~ / d. Evaluates nothing.
+    //
+    // THE DIAGNOSTICS ARE TAKEN AFTER BOTH MAPS, in the caller's variables and
+    // against the caller's box (M8 API round): the Lagrangian gradient is the
+    // engine's divided by obj * d_j (grad L~ = obj D grad L), so a column factor
+    // never reaches a reported residual. Before this round they were taken
+    // before the column map, so a column-scaled solve's events and best iterate
+    // reported stationarity (and the box terms of feasibility and
+    // complementarity) in the engine's variables.
+    //
+    // `swept` measures -- and returns -- the inequality prices AFTER the export's
+    // sign repair (sweep_negative_face_prices), the prices a best iterate exports;
+    // the Lagrangian gradient is re-folded by Ji^T (swept - lambda_i), no model
+    // call. `carried`, when the sweep moved no price, is this point's measurement
+    // at exactly these prices already in hand (the event's): it is carried, not
+    // re-taken.
     struct CallerPoint {
         Vec x, lambda_e, lambda_i, z, ce, ci;
         detail::DeclaredDiagnostics diag;
     };
-    auto caller_point = [&](bool want_diagnostics, bool want_rows = false) {
+    auto caller_point = [&](bool want_diagnostics, bool want_rows = false, bool swept = false,
+                            const detail::DeclaredDiagnostics *carried = nullptr) {
         CallerPoint cp;
         const detail::ProblemScaling &sc = st.solve_scaling;
         const bool scaled = sc.active;
@@ -9008,8 +9027,16 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
             }
             cp.z /= sc.obj;
         }
-        // THE FOUR SHARED DIAGNOSTICS, by the one definition, from the
-        // measurement this row was taken from.
+        // The swept prices, in the caller's units: the very vector attach_best_iterate
+        // exports (the repair is idempotent there).
+        Vec unswept_i;
+        bool moved = false;
+        if (swept) {
+            unswept_i = cp.lambda_i;
+            SsnCounters discarded;
+            sweep_negative_face_prices(cp.lambda_i, discarded);
+            moved = discarded.ssn_sign_swept > 0;
+        }
         if ((want_diagnostics || want_rows) && mj.kkt.finite) {
             cp.ce = st.ev.ce;
             cp.ci = st.ev.ci;
@@ -9022,23 +9049,55 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
                 }
             }
         }
-        if (want_diagnostics && mj.kkt.finite) {
-            Vec grad_lag_c = mj.kkt.grad_lag;
-            if (scaled) {
-                grad_lag_c /= sc.obj;
-            }
-            cp.diag = detail::compute_declared_diagnostics_from_grad_lag(
-                cp.x, cp.lambda_i, cp.z, grad_lag_c, cp.ce, cp.ci, seam.lower(), seam.upper(), {},
-                opts_.common.feasibility_tol);
-        }
-        // THE COLUMN LAYER'S MAP (M7 W2 SCL), AFTER the diagnostics: the point and
-        // its bound prices go out in the caller's units, x = d x~, z = z~ / d.
-        if (column_units_ != nullptr) {
-            if (cp.x.size() == column_units_->size()) {
-                cp.x.array() *= column_units_->array();
-            }
+        // THE COLUMN LAYER'S MAP (M7 W2 SCL): the point and its bound prices go out
+        // in the caller's units, x = d x~, z = z~ / d.
+        const bool columns = column_units_ != nullptr && column_units_->size() == st.x.size();
+        if (columns) {
+            cp.x.array() *= column_units_->array();
             if (cp.z.size() == column_units_->size()) {
                 cp.z.array() /= column_units_->array();
+            }
+        }
+        if (want_diagnostics && mj.kkt.finite) {
+            if (carried != nullptr && !moved) {
+                cp.diag = *carried;
+            } else {
+                // grad L in the caller's variables and units: / obj, then / d_j.
+                Vec grad_lag_c = mj.kkt.grad_lag;
+                if (scaled) {
+                    grad_lag_c /= sc.obj;
+                }
+                if (columns && grad_lag_c.size() == column_units_->size()) {
+                    grad_lag_c.array() /= column_units_->array();
+                }
+                bool refolded = true;
+                if (moved) {
+                    // grad L moves by Ji_c^T (swept_c - lambda_c), and Ji_c^T w =
+                    // D^-1 Ji~^T (w / r) since Ji~ = R Ji_c D.
+                    if (st.ev.Ji.rows() == cp.lambda_i.size() &&
+                        st.ev.Ji.cols() == grad_lag_c.size()) {
+                        Vec w = cp.lambda_i - unswept_i;
+                        if (scaled && w.size() == sc.ineq_rows.size()) {
+                            w.array() /= sc.ineq_rows.array();
+                        }
+                        Vec dg = st.ev.Ji.transpose() * w;
+                        if (columns) {
+                            dg.array() /= column_units_->array();
+                        }
+                        grad_lag_c += dg;
+                    } else {
+                        refolded = false;
+                    }
+                }
+                const AssemblyEvalSeam &box =
+                    columns && column_caller_seam_ != nullptr ? *column_caller_seam_ : seam;
+                cp.diag = detail::compute_declared_diagnostics_from_grad_lag(
+                    cp.x, cp.lambda_i, cp.z, grad_lag_c, cp.ce, cp.ci, box.lower(), box.upper(), {},
+                    opts_.common.feasibility_tol);
+                if (!refolded) {
+                    // No Jacobian to re-fold with: the price-reading measure is unmeasured.
+                    cp.diag.stationarity = std::numeric_limits<double>::quiet_NaN();
+                }
             }
         }
         return cp;
@@ -9108,6 +9167,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
             mj.event_diag = detail::DeclaredDiagnostics{};
             mj.event_rows_measured = false;
         }
+        mj.event_diag_taken = false;
         if (want_vectors || want_diagnostics || want_constraints || want_sides) {
             // THE MAP, ONE DEFINITION (caller_point above): shared with the best
             // tracker, so an event and best_iterate describe a point in one arithmetic.
@@ -9128,6 +9188,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
             }
             if (want_diagnostics) {
                 mj.event_diag = cp.diag;
+                mj.event_diag_taken = mj.kkt.finite;
             }
         } else if (iteration_callback_) {
             // A SCALARS-ONLY CONSUMER. Nothing is snapshotted; the only work
@@ -9160,9 +9221,9 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         mj.row.factorizations_at_point = st.out.counters.factorizations;
         mj.row_point = st.x;
         // ALSO ON A COLUMN-SCALED SOLVE (M7 W2 SCL): the convergence test's
-        // caller-unit feasibility guard reads it. A solve that scales columns alone
-        // leaves the history rows in the engine's units (push_history maps under the
-        // row layer only).
+        // caller-unit feasibility guard reads it, and push_history maps a history
+        // row's caller-unit stationarity and feasibility from it under the column
+        // layer (with or without the row layer).
         if (st.solve_scaling.active || column_units_ != nullptr) {
             mj.caller_row = caller_scale_row_measures(seam.lower(), seam.upper(), st.ev, st.x,
                                                       st.solve_scaling, column_units_);
@@ -9728,8 +9789,12 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
                                            seam.upper(), true, opts_.common.feasibility_tol);
             // best_iterate's own copy, in the caller's space (M8 AP-5 G3). Its
             // step_norm is the step taken FROM the point, known when the row is
-            // pushed; push_history fills it by `snap_row`.
-            CallerPoint cp = caller_point(true);
+            // pushed; push_history fills it by `snap_row`. MEASURED AT THE PRICES IT
+            // EXPORTS (M8 API round): the swept ones, as attach_best_iterate exports
+            // them; where the sweep moves no price those are the event's prices and
+            // the event's stored measurement of this point is carried.
+            CallerPoint cp =
+                caller_point(true, false, true, mj.event_diag_taken ? &mj.event_diag : nullptr);
             IterationSnapshot &snap = st.mb.snap;
             snap = IterationSnapshot{};
             snap.iteration = static_cast<Index>(st.out.history.size());

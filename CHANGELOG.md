@@ -2,6 +2,20 @@
 
 ## Unreleased — the M8 final API round
 
+- **Fix: on column-scaled SQP solves the callback, trace and best-iterate diagnostics were reported
+  in scaled variables** (reporting). The callback event's and `best_iterate`'s `stationarity`,
+  `feasibility` and `complementarity` were measured before the column map, in the engine's scaled
+  variables (`SqpOptions::column_scaling` `kAlways`, or `kAuto` when its gate fires): on HS071
+  under row and column scaling the event stationarity read 4x the caller's. They are now measured
+  in the caller's variables and units under every scaling, as the primary result always was;
+  the trace `iter` line and `history` records (their `*_caller` members) were already in the
+  caller's units and do not move. Also, an SQP `best_iterate` is now measured at the
+  sign-repaired prices it exports (it was measured at the prices before the repair), and a
+  best iterate that describes exactly the primary point (`x`, `lambda`, `z`, `g` equal) carries
+  the primary's stored diagnostics, so the two never disagree about one point;
+  `docs/migration-0.2.md` had claimed bitwise agreement without that. No status, counter, point
+  or engine-unit (tested) value moves; the values a user sees move on column-scaled solves and on
+  an SQP best iterate whose prices the sign repair moved.
 - **Fix: `IpmTiming::other_seconds()` is evaluated once and stored** (reporting). The derived
   timing was recomputed by each reader; even defined out of line, its own translation unit
   inlined it into the `solve.end` emission and rounded the subtraction chain differently under

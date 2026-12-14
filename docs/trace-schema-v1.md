@@ -149,8 +149,10 @@ Core, in wire order:
 **`stationarity`, `feasibility`, `complementarity` are the quantities the termination test compares with the
 tolerances** (TR-S1): the scaled problem's own values, so a reader sees convergence against `optimality_tol` /
 `feasibility_tol` (section 3.2) directly in the stream. On an unscaled solve they equal the `_caller` keys. The `_caller`
-keys are the same measures mapped back to the caller's units (`IterationRecord::stationarity_caller` and its two siblings; the callback's
-`IterationEvent::stationarity` and its siblings carry the same caller-unit values); under scaling they are what the user's own check of the returned point would read, and can be
+keys are the same measures mapped back to the caller's units (`IterationRecord::stationarity_caller` and its two siblings) under every
+scaling, the column layer included. The callback's `IterationEvent::stationarity` and its siblings are the SHARED diagnostics
+(`SolveResult`'s definition, with its bound terms) of the same point, also in the caller's variables and units, so they are
+not these keys: SQP `complementarity` there adds the bound products the engine's measure omits. Under scaling the `_caller` keys are what the user's own check of the returned point would read, and can be
 orders of magnitude from the tested value (an objective scaled up by 7e4 reads a tested stationarity 7e4 times the
 caller's). `solve.end.convergence` is the engine measure of the returned point.
 

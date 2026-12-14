@@ -235,6 +235,10 @@ struct SolveResult {
     /// It is set whenever the best was substituted for the primary point
     /// (whatever the status, kAcceptable included), and otherwise only on an exit
     /// that is neither kOptimal nor kAcceptable.
+    /// Its `stationarity`, `feasibility` and `complementarity` are in the caller's variables
+    /// and units under every scaling, measured at the multipliers it exports (SQP: after the
+    /// export's sign repair). Where it describes exactly the primary point (`x`, `lambda`,
+    /// `z`, `g` equal) they are the primary's own stored values.
     std::optional<IterationSnapshot> best_iterate;
 
     /// @brief SQP engine only (the interior-point engine leaves it false). True
@@ -531,7 +535,8 @@ struct IterationEvent {
     bool recovering = false;
     /// @brief Objective value at the event's point, on the caller's scale.
     double f = std::numeric_limits<double>::quiet_NaN();
-    /// @brief The three SHARED diagnostics of SolveResult at the point.
+    /// @brief The three SHARED diagnostics of SolveResult at the point, in the caller's
+    ///        variables and units under every scaling, at the prices this event exports.
     double stationarity = std::numeric_limits<double>::quiet_NaN();
     double feasibility = std::numeric_limits<double>::quiet_NaN();
     double complementarity = std::numeric_limits<double>::quiet_NaN();
