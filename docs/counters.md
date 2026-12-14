@@ -205,7 +205,7 @@ the walk and of `refine_on_face`, the complete certificate is read on the point 
 row-accuracy cap over all rows when one is passed; dual signs and stationarity on every column over
 the data scale `max(1, ||g||, ||Hx||)` at 10 `optimality_tol`, after the bound multipliers are
 re-priced at the exported x; the complementarity gap over `max(1, |f|)` at 100 `feasibility_tol`; a
-trusted inertia verdict for a nonconvex H). ENFORCED since stage B: no `kOptimal` is returned on a
+an agreeing inertia read for an H not known convex). ENFORCED since stage B: no `kOptimal` is returned on a
 failed certificate (see the stage-B fields below). `reads` counts readings (one per exit
 reached, an exit that returns to the walk included; the reason fields read the verdict after the
 repairs); `row_structural`, `_row_feasibility`, `_bound`, `_cap`,
@@ -308,6 +308,16 @@ restoration sub-solve (which folds its own). The per-subproblem ledger (`SolveRe
 bound on the SQP field; the difference is the SOC, elastic and restoration QPs. The face-refinement
 solves (`refine_on_face`) run no walk and contribute 0. The other walk groups (`zero_motion_*`,
 `dep_*`, `ride_*`) are not folded and still reach a consumer through the ledger alone.
+
+M8 final API round, S0 (`docs/qp-subproblems.md`, "Second-order evidence") appends four, all
+`Index`, to `SqpCounters::diagnostics`: `qp_second_order_certified`, `qp_second_order_convex`,
+`qp_second_order_indicated`, `qp_second_order_unverified` -- the public SQP iteration records
+(history, callback, trace) whose `qp_second_order` carries that label, counted when the record is
+pushed, so an attempt no record follows is not counted. A restoration phase's records are folded
+in (`detail::fold_qp_second_order_counters`), so each equals the number of trace `iter` lines,
+depths 0 and 1 together, with that label. `qp_second_order_certified` is 0 in 0.2.0 (no
+producer). Reporting only: no solver decision reads them. `TerminalCertificateCounters` is
+unchanged.
 
 **The aggregate is no longer "`Index` fields (and one `bool`)" alone**, and has
 not been since M7 W2 M2: `SqpCounters` carries four `double`s and, since M7 W2

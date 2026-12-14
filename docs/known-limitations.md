@@ -119,31 +119,64 @@ experimental options).*
     - A run of cycle events without progress ends the walk `kIterationLimit` at its best iterate.
       That exit certifies nothing.
 
+17. **The QP second-order label is evidence, not a certificate.** Every QP answer carries
+    `QpSecondOrder` ([qp-subproblems.md](qp-subproblems.md#second-order-evidence)). No 0.2.0 QP
+    kernel returns `certified`. `convex` rests on a structural test of `H` alone (finite, zero off
+    the diagonal, nonnegative on it); a positive semidefinite `H` with off-diagonal entries reads
+    `indicated` or `unverified`, and a caller's `qp.hessian_known_convex` is never credited.
+    `indicated` carries no mathematical guarantee: it is one factorization's inertia, read on a
+    regularized matrix in floating point. *Today:* read `qp_second_order` together with
+    `qp_status`; the label is reporting only and changes no solver decision.
+18. **The walk releases weak members one at a time.** At a would-be `kOptimal` exit the walk
+    probes each working member whose multiplier is (near) zero by releasing it alone. That cannot
+    see a direction of negative curvature that needs two members released together. Lean proves
+    (statement reviewed) that at these two points the KKT conditions hold with both multipliers
+    zero, that releasing either bound alone exposes no negative curvature (in the second example
+    each single release shows strictly positive curvature), and that neither point is a local
+    minimizer. The two points are examples L1 and L2 of
+    [qp-subproblems.md](qp-subproblems.md#what-indicated-does-not-mean) (proofs/lean
+    (QpKernelProofs), merged separately). What the shipped walk does on them, as observed:
+    - *Linux x86-64, MKL, clang, Release, reference route, both working-set algebras, started at
+      the origin with both lower bounds in the working set:* the walk returns `kOptimal` at the
+      origin with both bounds weakly active (two weak working members), its inertia read
+      agreeing, labelled `indicated` (never `certified`, never `convex`). Debug on the reference
+      route and Release off the reference route
+      (`-DHVEN_TEST_ROUTE_REFERENCE_DISPATCH=OFF`) observed the same. From a cold start the walk
+      also returns `kOptimal` at the origin, with one bound in the working set and one weak
+      member, labelled `indicated`. Pinned by `tests/qp/test_qp_second_order_limits.cpp`.
+    - *macOS arm64, Apple Accelerate, Apple clang, Release and Debug:* observed the same on both
+      fixtures and both algebras, declared and undeclared convexity, cold and seeded: `kOptimal`
+      at the origin, labelled `indicated` (the declaration carried as a diagnostic, not credited).
+    - *Windows:* not yet observed.
+
+    *Today:* a `kOptimal` walk answer with `weak_working_members > 0` and label `indicated` is not
+    known to be a local minimizer of the QP.
+
 ## Options and interface
 
 *Planned theme: the next API window (a breaking release; [stability.md](stability.md)).*
 
-17. **`advanced.optimize_line_search_mode` (interior-point)** names a merit function that the
+19. **`advanced.optimize_line_search_mode` (interior-point)** names a merit function that the
     default acceptance path (`acceptance_mode` `kFilter`) does not read. Only whether it is `kNone`
     matters there; its other values matter under `kClassicMerit`.
-18. **Experimental and work-in-progress options.**
+20. **Experimental and work-in-progress options.**
     - The options reference labels 37 option rows EXPERIMENTAL or WORK IN PROGRESS, five of them
       WORK IN PROGRESS.
     - The experimental registry holds six SQP-scope keys, all off by default.
     - `advanced.max_extended_backtracks` (interior-point, default 0) is labeled a retire candidate,
       to be decided together with item 1.
     - What may change, and when, is in [stability.md](stability.md).
-19. **Removed enumerator values are refused holes.** `IpmSolvePhaseMode` 1 and
+21. **Removed enumerator values are refused holes.** `IpmSolvePhaseMode` 1 and
     `SqpRestorationCurvature` 1 are refused by name. The enums keep their integers
     ([stability.md](stability.md)).
 
 ## Tooling and interfaces
 
-20. **The QP replay programs run dense-off.** The test-side replay programs build the QP engine with
+22. **The QP replay programs run dense-off.** The test-side replay programs build the QP engine with
     `DensePolicy::kNever`, while the SQP's default `linear.dense_policy` is `kAuto`. A replayed QP
     can therefore take a different linear-algebra path from the production solve. *Today:* set
     `linear.dense_policy = kNever` on the solve you want to compare.
-21. **No modelling-language interfaces.** There is no AMPL `.nl` driver, JuMP or Pyomo interface,
+23. **No modelling-language interfaces.** There is no AMPL `.nl` driver, JuMP or Pyomo interface,
     and no Python bindings (`bindings/` is empty). Without second derivatives, the only mode is
     the SQP's `SqpHessianMode::kLbfgsDamped`, which switches to full-memory damped BFGS at or below
     `advanced.max_lbfgs_full_memory_dimension` (default 400).

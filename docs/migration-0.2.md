@@ -1441,3 +1441,25 @@ would be a wrong behaviour without an error, the class these removals gate again
 Rebuild after the `ssn_hint_rule` removal: `SqpAdvancedOptions` and `SqpOptions` shrink by 8 bytes
 (the field and the padding it forced; macOS arm64 measured 424 -> 416 and 760 -> 752, Linux
 x86-64 432 -> 424 and 768 -> 760).
+
+## The QP second-order report (M8 final API round, S0)
+
+New, no rewrite needed (reporting only; no solver behaviour changes):
+
+- STABLE: `hven::QpSecondOrder` (`<hven/core/qp_second_order.h>`, also in `<hven/hven.h>`;
+  `kCertified`, `kConvex`, `kIndicated`, `kUnverified`, spelled `certified`, `convex`,
+  `indicated`, `unverified`), `SqpIterationInfo::qp_second_order`, `SolveRecord::second_order`,
+  and the trace key `iter.sqp.qp_second_order` (a string or `null`, after
+  `step_limit_binding`).
+- DIAGNOSTIC: `QpSecondOrderDiagnostics` and its types, `SqpIterationDiagnostics::qp_second_order_diagnostics`
+  (trace key `iter.diagnostics.sqp.qp_second_order_diagnostics`), `SolveRecord::second_order_diagnostics`,
+  and the counters `counters.diagnostics.qp_second_order_{certified,convex,indicated,unverified}`.
+- Meanings and placement: `docs/qp-subproblems.md`, "Second-order evidence".
+
+Breaks:
+
+| before | after | rewrite |
+|---|---|---|
+| an exhaustive list of `SqpIterationInfo` / `SqpIterationDiagnostics` members (e.g. a hand-written equality) | one more member each | add `qp_second_order` / `qp_second_order_diagnostics`; compare them as optionals |
+| object code built against the earlier layouts | `SqpIterationInfo`, `SqpIterationDiagnostics`, `IterationRecord`, `SolveRecord`, `SqpCounters` change size | rebuild |
+| prose and comments calling the walk's inertia read a "trusted verdict" | an agreeing inertia read: evidence, not a proof | none in code; `QpInexactReason::kSecondOrderUnverified` and the acceptance rule are unchanged |

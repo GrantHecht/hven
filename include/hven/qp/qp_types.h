@@ -205,6 +205,8 @@ struct QpOptions {
     /// independent_working_set on. Never verified: a false assertion on an indefinite H lets a
     /// first-order point stand where the saddle exit would have searched. The default keeps the
     /// structural test alone, so default-constructed options behave exactly as before.
+    /// The second-order report does not credit this assertion; it records it as the
+    /// diagnostic hessian_declared_convex.
     bool hessian_known_convex = false;
 };
 

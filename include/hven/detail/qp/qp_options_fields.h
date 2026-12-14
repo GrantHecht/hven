@@ -134,7 +134,9 @@
       "a\n"                                                                                        \
       "first-order point stand where the saddle exit would have searched. The default keeps "      \
       "the\n"                                                                                      \
-      "structural test alone, so default-constructed options behave exactly as before.")
+      "structural test alone, so default-constructed options behave exactly as before.\n"           \
+      "The second-order report does not credit this assertion; it records it as the\n"            \
+      "diagnostic hessian_declared_convex.")
 
 #define HVEN_IPQP_OPTIONS_FIELDS(X)                                                                \
     X(max_iterations, r_ge(1.0),                                                                   \
