@@ -189,3 +189,12 @@ import GlobalizationProofs
 #print axioms GlobalizationProofs.FunnelConstantsTwo.sqp_klv_contract
 #print axioms GlobalizationProofs.FunnelConstantsTwo.ipm_klv_contract
 #print axioms GlobalizationProofs.FunnelConstantsTwo.rho_gap
+#print axioms GlobalizationProofs.SqpRestorationGuards.entries_le_max
+#print axioms GlobalizationProofs.SqpRestorationGuards.resume_count_le_max
+#print axioms GlobalizationProofs.SqpRestorationGuards.accept_between_resumes
+#print axioms GlobalizationProofs.SqpRestorationGuards.stall_needs_passes
+#print axioms GlobalizationProofs.SqpRestorationGuards.no_stall_early
+#print axioms GlobalizationProofs.SqpRestorationGuards.stall_monotone_window
+#print axioms GlobalizationProofs.SqpRestorationGuards.no_stall_of_decreasing
+#print axioms GlobalizationProofs.SqpRestorationGuards.handback_no_worse
+#print axioms GlobalizationProofs.SqpRestorationGuards.episodes_never_increase

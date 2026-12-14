@@ -831,5 +831,26 @@ set (`IpmWipe.ipmWipeParams`); named corollaries `sqp_rho_eq` (ρ = 0.995), `ipm
 weaker) — the "which funnel" claim as a checked artifact; the constants decision stays the
 register's A/B.
 
+**2026-12-14 — SR-2, SR-3, SR-4, SR-6 (`SqpRestorationGuards`).** Status: proved (statements
+under review). *SR-2* adds no new module: the run-level composition the menu asked for is
+`SqpResume.clamped_capped_theorem1` / `reduction_run_never_widens` (the SR-1 row above) over the
+corrected relation — closed there. *SR-3* (`restoration_entry_admissible`,
+`restoration.h:129-132`, applied `sqp_solver.cpp:7214-7222`, cap `sqp_options.h:544`):
+`entries_le_max` (at most `max_entries` = 10 resumes per solve), `resume_count_le_max` (the
+`Finset`-count form the capped-run theorems consume), `accept_between_resumes` (the mark stored
+at a resume survives to the next, so admissibility forces a strictly larger accepted count — an
+accepted step between consecutive resumes; the phase-switch graph is well-founded, review
+blocker 2's formal content); refusal-terminal stays code hypothesis G1. *SR-4*
+(`RestorationStallWindow::observe`, `restoration.h:65-78`; the deque's latest-reference verdict
+is transcribed in the equivalent existential form — equivalence argued in the module header
+from the running best's monotonicity): `stall_needs_passes` + `no_stall_early` (a verdict rests
+on ≥ 6 passes and a reference ≥ window back; one expensive pass cannot fire it),
+`stall_monotone_window` (larger windows strictly more patient), `no_stall_of_decreasing` (≥ 10%
+per-window decrease never stalls). The 73 open slow/stall cells stay empirical. *SR-6* (the
+failure exit, `sqp_solver.cpp:8740-8770`): `handback_no_worse` (keep-if-no-worse else restore
+the entry point verbatim ⟹ the hand-back has `h ≤ h_entry` and the box), and
+`episodes_never_increase` (back-to-back episode chains never raise the incumbent violation
+above the first entry's; SR-3 bounds the chain). Code hypotheses G1–G4 in the module header.
+
 Build time (informational): a clean build of the seventeen `GlobalizationProofs` modules took 41 s
 wall time (mathlib from the cache, `nice -n 19`, 3 threads).

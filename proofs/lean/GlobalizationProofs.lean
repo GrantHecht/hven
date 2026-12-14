@@ -24,3 +24,4 @@ import GlobalizationProofs.SqpRetraction
 import GlobalizationProofs.SqpBoxInvariance
 import GlobalizationProofs.SqpZeroStep
 import GlobalizationProofs.FunnelConstantsTwo
+import GlobalizationProofs.SqpRestorationGuards

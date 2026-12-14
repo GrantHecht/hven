@@ -232,3 +232,20 @@
 'GlobalizationProofs.FunnelConstantsTwo.sqp_klv_contract' depends on axioms: [propext, Classical.choice, Quot.sound]
 'GlobalizationProofs.FunnelConstantsTwo.ipm_klv_contract' depends on axioms: [propext, Classical.choice, Quot.sound]
 'GlobalizationProofs.FunnelConstantsTwo.rho_gap' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpRestorationGuards.entries_le_max' depends on axioms: [propext, Quot.sound]
+'GlobalizationProofs.SqpRestorationGuards.resume_count_le_max' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.SqpRestorationGuards.accept_between_resumes' depends on axioms: [propext, Quot.sound]
+'GlobalizationProofs.SqpRestorationGuards.stall_needs_passes' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpRestorationGuards.no_stall_early' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpRestorationGuards.stall_monotone_window' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.SqpRestorationGuards.no_stall_of_decreasing' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.SqpRestorationGuards.handback_no_worse' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpRestorationGuards.episodes_never_increase' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
