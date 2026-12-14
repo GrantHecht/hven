@@ -344,3 +344,9 @@ import QpKernelProofs
 #print axioms QpKernelProofs.scale_localMin_iff
 #print axioms QpKernelProofs.scale_strictLocalMin_iff
 #print axioms QpKernelProofs.scale_pd_null_iff
+-- Group 13d: FROB-TRACK-FP refuted
+#print axioms QpKernelProofs.FPModel.ft_T2_wrong_sign
+#print axioms QpKernelProofs.triv_gamma0
+#print axioms QpKernelProofs.triv_nrm2HiL_nil
+#print axioms QpKernelProofs.triv_nrm2HiL_nonneg
+#print axioms QpKernelProofs.ft_counterexample

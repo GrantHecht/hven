@@ -25,6 +25,7 @@ import QpKernelProofs.FarkasExact
 import QpKernelProofs.Obligations
 import QpKernelProofs.PoR5
 import QpKernelProofs.PoScale
+import QpKernelProofs.FrobTrackFp
 
 /-!
 # QpKernelProofs: Lean formalization of the QP-kernel design (exact statements)
@@ -82,6 +83,9 @@ classification, what is not modelled, and the only sanctioned summary wording ar
   eigenvalue: monotonicity, and the floating-point APP-FP bound).
 * `QpKernelProofs.PoScale` — PO-SCALE: power-of-two scaling exact in the decode model (with the
   normal-or-zero guard), and (strict) local minimality and `H ≻ 0` on `null(A_W)` scale-invariant.
+* `QpKernelProofs.FrobTrackFp` — FROB-TRACK-FP (T-LU r5 §3.3) transcribed and REFUTED: the
+  down-rounded `a_lo ×dn a_lo` is `−η` when `a_lo²` underflows, `T₂ < 0`, and a valid run returns
+  `Φ′_hi < 0`.
 * `QpKernelProofs.Obligations` — round-5 proof obligations (PO-RANK-NEED, …).
 
 Build: `lake build QpKernelProofs`. Axiom audit: `lake env lean QpKernelAxioms.lean`, recorded in

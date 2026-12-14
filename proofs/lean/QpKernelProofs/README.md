@@ -42,6 +42,7 @@ This is the only sanctioned wording for citing these results:
 | `FpEta.lean` | code `rank_certificate` @ `61aad73a5` | The five dropped-`η` mutants: gap lemma, `nrm2_hi` floor, per-entry `θ` errors, each reading sound without its term (group 13a) |
 | `PoR5.lean` | PO (r5), T-LU r5 §5.1, T-R2 r5 | REP-EXIST, PO-3, PO-1(b) (group 13b) |
 | `PoScale.lean` | PO-SCALE, T-R2 r5 §7 rule SCALE | power-of-two scaling exactness, scale invariance of local minimality (group 13c) |
+| `FrobTrackFp.lean` | T-LU r5 §3.3 | FROB-TRACK-FP transcribed; refuted (group 13d) |
 | `InertiaStationarity.lean` | T-CC §6 item 8; GMSW §2.4, Lemma 3.2 | First-order half of the deletion guard: descent after a wrong-signed deletion, the Z2 premise, INV-H under the full guard |
 
 The permitted wording above covers groups 1–8 (faithfulness reviews of groups 1–4 and 5–8). Group 9
@@ -305,6 +306,19 @@ PO (r5) PO-SCALE and T-R2 r5 §7 rule SCALE (`PoScale.lean`).
 | `pow2_mul_needs_guard` | PO-SCALE (a), the guard | proved: the guard is NECESSARY | `(2⁵² + 1)·2⁻¹⁰⁷⁴` halved is no double |
 | `scale_q`, `scale_feasible`, `scale_localMin_iff`, `scale_strictLocalMin_iff` | PO-SCALE (b) | proved | for ANY linear automorphism `C` and row scalings `r_i > 0` (`H̃ = C*HC`, `c̃ = C*c`, `ã_i = r_iC*a_i`, `b̃_i = r_ib_i`; diagonal `C_s` is self-adjoint). Box bounds are rows of the `QProb` |
 | `scale_pd_null_iff` | rule SCALE, `H̃ ≻ 0` on `null(Ã_W)` iff `H ≻ 0` on `null(A_W)` | proved | `r_i ≠ 0` |
+
+### Group 13d (FROB-TRACK-FP) — UNREVIEWED, proved (statement under review)
+
+T-LU r5 §3.3 Theorem FROB-TRACK-FP, the 7-step procedure transcribed operation by operation
+(`FrobTrackFp.lean`, `FT.step`; FAIL = `a_lo ≤ 0`, the model has no NaN/`+∞`).
+
+| Lean name | Statement | Verdict | Notes |
+|---|---|---|---|
+| `ft_T2_wrong_sign` | the proof step "`(1 + ‖α₋‖²)‖z‖²/α_j² ≤ T₂` (denominator down, all positive)" | **FALSE in every model when `a_lo²` underflows** | `fl(a_lo·a_lo) = 0` ⇒ `a_lo ×dn a_lo = pred(0) = −η` ⇒ `T₂ < 0` (numerator `≥ η`); binary64: any `0 < a_lo < 2⁻⁵³⁷·⁵`; the `c_hi` defect's mechanism (`chi_term_wrong_sign`) |
+| `ft_counterexample` | Theorem FROB-TRACK-FP: "if the step does not FAIL then `Φ′_hi ≥ ‖B′⁻¹‖_F²`" | **REFUTED** | complete run in the inhabitant `trivialModel`: `m = 1`, `B = [1]`, `a = [3η]`, exact `α̂, ẑ, û`, `Φ_hi = 1`, residual bounds `0` (all valid); `a_lo = η`, `a_lo ×dn a_lo = η² − η < 0`; the step does not FAIL and returns `Φ′_hi < 0 < ‖B′⁻¹‖_F²`. A binary64 run with the design's computed `ρ` (floors `≈ 2⁻⁵³⁷`) also exists on paper: `B = [2³⁰]`, `a = [2⁻⁵¹⁰]` (`α_j = 2⁻⁵⁴⁰`, `e_α ≈ 2⁻⁵⁶⁷`, `a_lo² ≈ 2⁻¹⁰⁸⁰` underflows, `T₂ ≈ −2¹⁰¹⁴` finite) — not formalized |
+
+Fix (as for `c_hi` at `61aad73a5`): `T₂ := (((1 +up A_hi) ×up (ζ_hi ×up ζ_hi)) /up a_lo) /up a_lo`, or
+FAIL when `a_lo ×dn a_lo ≤ 0`. The soundness of a corrected step is NOT proved here (open).
 
 ### Group 11 (T6(b), code `ExactAccumulator` and `farkas_exact_exceeds`) — UNREVIEWED, proved (statement under review)
 
