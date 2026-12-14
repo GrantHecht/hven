@@ -518,20 +518,30 @@ explicit residuals); no new statement is needed for it. `ModeB.lean` (section `P
 *(2026-12-14)* The descent certificate in floating point, group 15: formalized against the LEAD'S
 TRANSCRIPTION of the dense design §5.5 (errata G5/G6 applied; ruling 2026-12-14) — these theorems
 gate the next C++ module, so there is no code pin; each definition transcribes the lead's formula.
-`DescentFp.lean`. Same model and no-overflow scope as groups 9–14; the design's non-finiteness
+`DescentFp.lean`. Same no-overflow scope as groups 9–14, over the extended model `FPModelR`
+(groups 9–14's `FPModel` plus the two result-relative laws below); the design's non-finiteness
 refusals have no counterpart here and only narrow the defined cases.
 
-**Model change (15a):** two fields added to `FPModel` — `fl_err_res`
-(`|fl(x) − x| ≤ u·|fl(x)| + η/2`) and `fl_add_err_res` (`|fl(a+b) − (a+b)| ≤ u·|fl(a+b)|` for
-doubles `a`, `b`) — round-to-nearest's half-ulp-of-the-RESULT law. The addition form is "addition
-is exact when subnormal" (the lead's second check item) in exactly the form Claim AX's proof needs:
-a double sum carries NO absolute error term relative to its rounded value (a sum that rounds
-subnormal is exact; a normal result errs by ≤ half its ulp). Both laws hold for binary64
-round-to-nearest with gradual underflow (and are false under FTZ/DAZ, like the group-9 fields);
+**Model extension (15a; isolated in `FPModelR` on 2026-12-14):** two result-relative rounding
+laws — `fl_err_res` (`|fl(x) − x| ≤ u·|fl(x)| + η/2`) and `fl_add_err_res`
+(`|fl(a+b) − (a+b)| ≤ u·|fl(a+b)|` for doubles `a`, `b`) — round-to-nearest's
+half-ulp-of-the-RESULT law. The addition form is "addition is exact when subnormal" (the lead's
+second check item) in exactly the form Claim AX's proof needs: a double sum carries NO absolute
+error term relative to its rounded value (a sum that rounds subnormal is exact; a normal result
+errs by ≤ half its ulp). Scope, in the lead's ruled wording (verbatim): both laws are
+true of binary64 round-to-nearest-even with gradual underflow; FALSE under flush-to-zero / denormals-are-zero.
 NEITHER is derivable from `fl_err`/`fl_add_err` — relative-to-exact leaves a second-order
-`u²(|s_j| + |t_j|)/(1 − u)` deficit that the formula's `η` cannot absorb, so without the new fields
-Claim AX as written is not provable. `trivialModel` extended (errors `0`); every prior theorem's
-statement and proof unchanged.
+`u²(|s_j| + |t_j|)/(1 − u)` deficit that the formula's `η` cannot absorb, so without the new laws
+Claim AX as written is not provable.
+
+*Note (2026-12-14, UNREVIEWED — field isolation):* the result-relative laws live in
+`structure FPModelR extends FPModel` (`DescentFp.lean`), NOT as fields of `FPModel`: every
+groups 9–14 theorem is stated over `FPModel` exactly as at `0834a1a3a` (the pre-group-15 state) —
+diff-verifiable, since every groups 9–14 `.lean` file, `FpModel.lean` included, is byte-identical
+to its `0834a1a3a` state — so no groups 9–14 theorem changed statement, model class, or proof
+dependency through the new laws. Group 15's theorems quantify over `FPModelR`. Non-vacuity:
+`trivialModelR extends trivialModel` satisfies both laws with error `0` (the groups 9–14 witness
+proofs are reused unchanged through `toFPModel := trivialModel`).
 
 | Lean name | Statement | Verdict | Notes / added hypotheses |
 |---|---|---|---|
@@ -593,7 +603,7 @@ no-overflow model and only narrow the defined cases.
 | Lean name | Statement | Verdict | Notes / added hypotheses |
 |---|---|---|---|
 | `alphaD_le` | `α_D := (2 ×dn (−γ_hi)) /dn κ_hi ≤ −2γ_hi/κ_hi` in branch (b) | proved | no guard needed: only the one-sided upper bound is used (a negative `α_D` only shrinks `newton`'s window) |
-| `alphaSRaw_wrong_sign`, `alphaSRaw_neg_example` | **`α_s := (−γ_hi) /dn κ_hi` as written is REFUTED**: `0 ≤ α_s` fails | **refuted** | when the positive quotient `(−γ_hi)/κ_hi` rounds to `0` (binary64: any value `< η/2`, e.g. `γ_hi = −η`, `κ_hi = 2⁶⁰`), `α_s = pred(0) = −η < 0` — same `pred`-of-an-underflowing-positive family as groups 13d/14e; with it the rule can RETURN the moving step `α = −η < 0` (a soundness defect of the rule's properties, not liveness). `alphaSRaw_neg_example` is a complete `trivialModel` witness with `γ_hi < 0 < κ_hi` |
+| `alphaSRaw_wrong_sign`, `alphaSRaw_neg_example` | **`α_s := (−γ_hi) /dn κ_hi` as written is REFUTED**: `0 ≤ α_s` fails | **refuted** | when the positive quotient `(−γ_hi)/κ_hi` rounds to `0` (binary64: any value `< η/2`, e.g. `γ_hi = −η`, `κ_hi = 2⁶⁰`), `α_s = pred(0) = −η < 0` — same `pred`-of-an-underflowing-positive family as groups 13d/14e; with it the rule can RETURN the moving step `α = −η < 0` (a soundness defect of the rule's properties, not liveness). `alphaSRaw_neg_example` is a complete `trivialModelR` witness with `γ_hi < 0 < κ_hi` |
 | `alphaS_bounds` | the GUARDED `α_s := max(0, (−γ_hi) /dn κ_hi)` satisfies `0 ≤ α_s ≤ −γ_hi/κ_hi` | proved | the needed guard (equivalently: refuse `α_s < 0`); `α_N = 0` already maps to NoCertifiedStep inside `stepRule`, so the clamp degrades the underflowed case to a refusal |
 | `alphaC_nonneg` | `α_c := fl(−γ̂/κ̂) ≥ 0` when `γ̂ ≤ 0` and `κ̂ > 0` | proved — the deliverable's `α_c` item | plain round-to-nearest, no `pred`; `κ_lo > 0 ⇒ κ̂ > 0` through `κ_lo ≤ κ̂` (`kappaLoF_le_dotFl`), and in branch (b) the orientation `γ̂ ≤ 0` comes from `γ̂ ≤ γ_hi < 0` (`gammaHiF_ge_dotFl`) |
 | `tauC_ge` | branch (c)'s threshold `(2 ×up γ_hi) /up (−κ_hi) ≥ 2γ_hi/\|κ_hi\|` | proved | `\|κ_hi\| = −κ_hi` in branch (c) |
@@ -624,9 +634,11 @@ theorem here, "argued" = a paper argument, not in Lean.
 
 1. **Model strengthening (15a, not a formula change):** Claim AX is NOT provable from the group-9
    Higham fields alone — the exact-relative error leaves a second-order `u²(\|s\|+\|t\|)/(1−u)`
-   deficit that the formula's `η` cannot absorb. Added to `FPModel`: the round-to-nearest
-   half-ulp-of-the-RESULT laws `fl_err_res` and `fl_add_err_res` (both true of binary64 RN with
-   gradual underflow; `trivialModel` extended; nothing else touched).
+   deficit that the formula's `η` cannot absorb. Added as the extension `FPModelR extends FPModel`
+   (`FPModel` itself untouched, byte-identical to `0834a1a3a`): the round-to-nearest
+   half-ulp-of-the-RESULT laws `fl_err_res` and `fl_add_err_res` — true of binary64
+   round-to-nearest-even with gradual underflow; FALSE under flush-to-zero / denormals-are-zero
+   (the ruled scope wording) — with inhabitant `trivialModelR extends trivialModel`.
 2. **Lead check item 1 (snap case `c_j`): PROVED** — `c_j = succ(\|fl(x⁺_j − s_j)\|)` bounds
    `\|b − s_j\|` for EVERY real snap value `b`, by Claim OUT with `pred(v) = −succ(−v)` and
    `fl(−x) = −fl(x)`; no representability of `b` is needed (`axpyC_ge`).
@@ -645,7 +657,7 @@ theorem here, "argued" = a paper argument, not in Lean.
    positive bound, so Claim OUT's `α ×dn α ≤ α²` is exactly what an upper endpoint against a
    negative `κ_hi` needs.
 6. **`α_s` (15d): REFUTED as written, GUARDED** — `(−γ_hi) /dn κ_hi` can be `pred(0) = −η < 0`
-   when the quotient underflows (`alphaSRaw_wrong_sign`; `trivialModel` witness
+   when the quotient underflows (`alphaSRaw_wrong_sign`; `trivialModelR` witness
    `alphaSRaw_neg_example`), violating the rule's `0 ≤ α_s` admissibility and allowing a returned
    negative moving step. Guard: `α_s := max(0, ·)` (equivalently refuse `α_s < 0`); with it
    admissibility and all step-rule properties are proved (`alphaS_bounds`,

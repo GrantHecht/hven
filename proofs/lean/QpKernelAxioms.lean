@@ -391,41 +391,41 @@ import QpKernelProofs
 -- Group 14l: PO-6, the DenseBorder block-elimination formulas
 #print axioms QpKernelProofs.po6_block_elim
 -- Group 15a: AXPY, Claim AX (design §5.5, the lead's transcription)
-#print axioms QpKernelProofs.FPModel.axpyC_ge
-#print axioms QpKernelProofs.FPModel.axpy_coord_sound
-#print axioms QpKernelProofs.FPModel.axpy_copied
+#print axioms QpKernelProofs.FPModelR.axpyC_ge
+#print axioms QpKernelProofs.FPModelR.axpy_coord_sound
+#print axioms QpKernelProofs.FPModelR.axpy_copied
 -- Group 15b: the line-model bounds (design §5.5)
-#print axioms QpKernelProofs.FPModel.sumUp_ge
-#print axioms QpKernelProofs.FPModel.dotHi_ge
-#print axioms QpKernelProofs.FPModel.dotHiV_ge
-#print axioms QpKernelProofs.FPModel.dotHiV_ge_mul_abs
-#print axioms QpKernelProofs.FPModel.eDot_nonneg
-#print axioms QpKernelProofs.FPModel.dotFl_err_eDot
-#print axioms QpKernelProofs.FPModel.rowGHat_err
-#print axioms QpKernelProofs.FPModel.rowHHat_err
-#print axioms QpKernelProofs.FPModel.gammaHi_sound
-#print axioms QpKernelProofs.FPModel.kappaHi_sound
-#print axioms QpKernelProofs.FPModel.kappaLo_sound
-#print axioms QpKernelProofs.FPModel.gammaHiF_ge_dotFl
-#print axioms QpKernelProofs.FPModel.kappaLoF_le_dotFl
+#print axioms QpKernelProofs.FPModelR.sumUp_ge
+#print axioms QpKernelProofs.FPModelR.dotHi_ge
+#print axioms QpKernelProofs.FPModelR.dotHiV_ge
+#print axioms QpKernelProofs.FPModelR.dotHiV_ge_mul_abs
+#print axioms QpKernelProofs.FPModelR.eDot_nonneg
+#print axioms QpKernelProofs.FPModelR.dotFl_err_eDot
+#print axioms QpKernelProofs.FPModelR.rowGHat_err
+#print axioms QpKernelProofs.FPModelR.rowHHat_err
+#print axioms QpKernelProofs.FPModelR.gammaHi_sound
+#print axioms QpKernelProofs.FPModelR.kappaHi_sound
+#print axioms QpKernelProofs.FPModelR.kappaLo_sound
+#print axioms QpKernelProofs.FPModelR.gammaHiF_ge_dotFl
+#print axioms QpKernelProofs.FPModelR.kappaLoF_le_dotFl
 -- Group 15c: CERT and Theorem D-FP (design §5.5, errata G5)
-#print axioms QpKernelProofs.FPModel.certP_ge
-#print axioms QpKernelProofs.FPModel.certified_descent_fp
-#print axioms QpKernelProofs.FPModel.dotHiV_ge_abs_mul
-#print axioms QpKernelProofs.FPModel.denseGHat_err
-#print axioms QpKernelProofs.FPModel.denseHHat_err
-#print axioms QpKernelProofs.FPModel.dense_descent_fp
-#print axioms QpKernelProofs.FPModel.dense_kappaLo_sound
+#print axioms QpKernelProofs.FPModelR.certP_ge
+#print axioms QpKernelProofs.FPModelR.certified_descent_fp
+#print axioms QpKernelProofs.FPModelR.dotHiV_ge_abs_mul
+#print axioms QpKernelProofs.FPModelR.denseGHat_err
+#print axioms QpKernelProofs.FPModelR.denseHHat_err
+#print axioms QpKernelProofs.FPModelR.dense_descent_fp
+#print axioms QpKernelProofs.FPModelR.dense_kappaLo_sound
 -- Group 15d: the computed step-rule inputs (design §5.5, errata G6)
-#print axioms QpKernelProofs.FPModel.alphaSRaw_wrong_sign
-#print axioms QpKernelProofs.FPModel.alphaSRaw_neg_example
-#print axioms QpKernelProofs.FPModel.alphaD_le
-#print axioms QpKernelProofs.FPModel.alphaSRaw_le
-#print axioms QpKernelProofs.FPModel.alphaS_bounds
-#print axioms QpKernelProofs.FPModel.tauC_ge
-#print axioms QpKernelProofs.FPModel.alphaC_nonneg
-#print axioms QpKernelProofs.FPModel.computedInputs_admissible
-#print axioms QpKernelProofs.FPModel.computed_stepRule_descent
+#print axioms QpKernelProofs.FPModelR.alphaSRaw_wrong_sign
+#print axioms QpKernelProofs.FPModelR.alphaSRaw_neg_example
+#print axioms QpKernelProofs.FPModelR.alphaD_le
+#print axioms QpKernelProofs.FPModelR.alphaSRaw_le
+#print axioms QpKernelProofs.FPModelR.alphaS_bounds
+#print axioms QpKernelProofs.FPModelR.tauC_ge
+#print axioms QpKernelProofs.FPModelR.alphaC_nonneg
+#print axioms QpKernelProofs.FPModelR.computedInputs_admissible
+#print axioms QpKernelProofs.FPModelR.computed_stepRule_descent
 -- Group 13d: FROB-TRACK-FP refuted
 #print axioms QpKernelProofs.FPModel.ft_T2_wrong_sign
 #print axioms QpKernelProofs.triv_gamma0

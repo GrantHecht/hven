@@ -8,10 +8,13 @@ import QpKernelProofs.Descent
 
 Formalized against the LEAD'S TRANSCRIPTION of the dense design §5.5 (errata G5, G6 applied; ruling
 2026-12-14). The kernel module these theorems gate does not exist yet, so there are no file:line
-citations; each definition transcribes the lead's formula verbatim. Same model and no-overflow
-scope as groups 9–14 (`FpModel.lean`): binary64 round-to-nearest with gradual underflow and an
-UNBOUNDED exponent; every theorem applies to a real execution only when no operation overflows, and
-the design's non-finiteness refusals have no counterpart here (they only narrow the defined cases).
+citations; each definition transcribes the lead's formula verbatim. Same no-overflow scope as
+groups 9–14 (`FpModel.lean`) — binary64 round-to-nearest with gradual underflow and an UNBOUNDED
+exponent; every theorem applies to a real execution only when no operation overflows, and the
+design's non-finiteness refusals have no counterpart here (they only narrow the defined cases) —
+but over the EXTENDED model `FPModelR` (defined below): `FPModel` plus the two result-relative
+rounding laws Claim AX needs. `FPModel` itself is unchanged by this group, so every groups 9–14
+theorem keeps its exact pre-group-15 statement.
 
 ## 15a. AXPY and Claim AX
 
@@ -27,10 +30,11 @@ The only operation that moves `x`; two separate operations, no fma. Per coordina
 * `axpy_coord_sound` is Claim AX. The proof needs the rounding error measured against the ROUNDED
   RESULT: `|t − αd| ≤ u|t| + η/2` (`fl_err_res`) and `|s − (x + t)| ≤ u|s|` (`fl_add_err_res`, the
   lead's second check item — "addition is exact when subnormal" is used exactly in the form "the sum
-  of two doubles has no absolute error term relative to its rounded value"). Both laws were added to
-  `FPModel` for this group; they hold for binary64 round-to-nearest (half an ulp of the result) and
-  are NOT derivable from the exact-relative `fl_err`/`fl_add_err`, whose second-order deficit
-  `u²(|s| + |t|)/(1 − u)` the `η` term cannot absorb. As proved, the real content consumed is
+  of two doubles has no absolute error term relative to its rounded value"). Both laws live in the
+  extension `FPModelR` below, added for this group; they hold for binary64 round-to-nearest (half an
+  ulp of the result) and are NOT derivable from the exact-relative `fl_err`/`fl_add_err`, whose
+  second-order deficit `u²(|s| + |t|)/(1 − u)` the `η` term cannot absorb. As proved, the real
+  content consumed is
   `u(|s| + |t|) + η/2 + c`, so the `+up η` coefficient carries a factor-2 slack GIVEN
   subnormal-exact addition; with `fl_err_res` alone on both operations (`η/2` each) the `η` is
   consumed exactly.
@@ -41,9 +45,52 @@ namespace QpKernelProofs
 
 open Matrix
 
-namespace FPModel
+/-- **The extended arithmetic model for group 15**: `FPModel` (the groups 9–14 model, unchanged)
+plus the two RESULT-relative rounding laws Claim AX's proof needs — round-to-nearest's error is at
+most half an ulp of the ROUNDED RESULT:
 
-variable (M : FPModel)
+* `fl_err_res`: `|fl(x) − x| ≤ u·|fl(x)| + η/2` (for a normal result, `ulp(fl x)/2 ≤ u|fl x|`; for
+  a subnormal or zero result the error is ≤ `η/2`);
+* `fl_add_err_res`: `|fl(a + b) − (a + b)| ≤ u·|fl(a + b)|` for doubles `a`, `b`, with NO absolute
+  term — a double sum whose rounded value is subnormal is exact ("addition is exact when
+  subnormal", Hauser's lemma), and a normal sum's error is ≤ half an ulp of the result.
+
+Scope (the ruled wording, verbatim): both laws are
+true of binary64 round-to-nearest-even with gradual underflow; FALSE under flush-to-zero / denormals-are-zero.
+Neither is derivable from
+`fl_err`/`fl_add_err` (relative-to-exact leaves a `u²|fl x|/(1−u)` second-order deficit that `η`
+cannot absorb).
+
+The laws live HERE, in an extension, and not as fields of `FPModel`, so that no groups 9–14
+theorem changes statement: each still quantifies over the groups 9–14 model class `FPModel`,
+exactly as before group 15. Group 15's theorems quantify over `FPModelR`. The model is inhabited
+(`trivialModelR`), so no theorem here is vacuous. -/
+structure FPModelR extends FPModel where
+  fl_err_res : ∀ x, |fl x - x| ≤ u * |fl x| + η / 2
+  fl_add_err_res : ∀ a b, rep a → rep b → |fl (a + b) - (a + b)| ≤ u * |fl (a + b)|
+
+-- `trivialModel` carries `η = (1/2)^1074`; unfolding it exceeds the default recursion depth.
+set_option maxRecDepth 20000 in
+/-- **An inhabitant** (non-vacuity of `FPModelR`): `trivialModel` — exact arithmetic — satisfies
+both result-relative laws with error `0`. The groups 9–14 witness proofs are reused unchanged
+through `toFPModel := trivialModel`. -/
+noncomputable def trivialModelR : FPModelR where
+  toFPModel := trivialModel
+  fl_err_res := fun x => by
+    simp only [triv_fl, sub_self, abs_zero]
+    have h1 : 0 ≤ trivialModel.u * |x| := mul_nonneg trivialModel.u_pos.le (abs_nonneg x)
+    linarith [trivialModel.η_pos]
+  fl_add_err_res := fun a b _ _ => by
+    simp only [triv_fl, sub_self, abs_zero]
+    exact mul_nonneg trivialModel.u_pos.le (abs_nonneg _)
+
+theorem triv_toFPModel : trivialModelR.toFPModel = trivialModel := rfl
+
+namespace FPModelR
+
+open FPModel
+
+variable (M : FPModelR)
 
 /-! ### 15a. AXPY (Claim AX) -/
 
@@ -841,14 +888,14 @@ theorem alphaSRaw_wrong_sign {γhi κhi : ℝ} (hfl : M.fl (-γhi / κhi) = 0) :
 
 -- `trivialModel` carries `η = (1/2)^1074`; unfolding it exceeds the default recursion depth.
 set_option maxRecDepth 20000 in
-/-- **The `α_s` refutation, witness**: a complete instance in the inhabitant `trivialModel` with
+/-- **The `α_s` refutation, witness**: a complete instance in the inhabitant `trivialModelR` with
 `γ_hi < 0 < κ_hi` (branch (b)) and the computed unguarded `α_s` negative. -/
 theorem alphaSRaw_neg_example :
-    trivialModel.alphaSRaw (-(trivialModel.η / 2)) 1 < 0 ∧
+    trivialModelR.alphaSRaw (-(trivialModel.η / 2)) 1 < 0 ∧
       -(trivialModel.η / 2) < 0 ∧ (0 : ℝ) < 1 := by
   have hη := trivialModel.η_pos
   refine ⟨?_, by linarith, by norm_num⟩
-  simp only [alphaSRaw, divDn, triv_fl, triv_pred, neg_neg, div_one]
+  simp only [alphaSRaw, divDn, triv_toFPModel, triv_fl, triv_pred, neg_neg, div_one]
   linarith
 
 theorem alphaD_le {γhi κhi : ℝ} (hκ : 0 < κhi) : M.alphaD γhi κhi ≤ -2 * γhi / κhi := by
@@ -923,6 +970,6 @@ theorem computed_stepRule_descent {ι : Type*} [Fintype ι] (H : Matrix ι ι �
     qModel H g (x + α • d) < qModel H g x :=
   stepRule_descent H hH g x d (M.computedInputs_admissible hγh hκlo hαmax) hγ hκ h hα
 
-end FPModel
+end FPModelR
 
 end QpKernelProofs

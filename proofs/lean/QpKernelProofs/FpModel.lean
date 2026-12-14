@@ -26,14 +26,6 @@ overflows**; on such an execution every binary64 operation equals the unbounded-
   underflow term holds: `|fl(x) − x| ≤ u|x| + η/2` (`fl_err`, `u = 2⁻⁵³`, `η = 2⁻¹⁰⁷⁴`), and the sum
   of two doubles underflows exactly: `|fl(a + b) − (a + b)| ≤ u|a + b|` (`fl_add_err`). With FTZ/DAZ
   set, neither holds (a subnormal input read as 0, or a subnormal result flushed).
-* **Result-relative forms (added for group 15, Claim AX):** round-to-nearest's error is at most half
-  an ulp of the ROUNDED RESULT, so `|fl(x) − x| ≤ u|fl(x)| + η/2` (`fl_err_res`: for a normal
-  result, `ulp(fl x)/2 ≤ u|fl x|`; for a subnormal or zero result the error is ≤ `η/2`), and for the
-  sum of two doubles `|fl(a + b) − (a + b)| ≤ u|fl(a + b)|` (`fl_add_err_res`) with NO absolute
-  term — a double sum whose rounded value is subnormal is exact ("addition is exact when
-  subnormal", Hauser's lemma), and a normal sum's error is ≤ half an ulp of the result. Neither is
-  derivable from `fl_err`/`fl_add_err` (relative-to-exact leaves a `u²|fl x|/(1−u)` second-order
-  deficit that `η` cannot absorb), and both are false under FTZ/DAZ.
 * **No overflow (a precondition on the EXECUTION, not a property of binary64):** `fl` is total with
   the bound above. The code's final `isfinite` checks reject most readings in which a result
   overflowed; the places where an overflowed (+∞) intermediate can still reach a finite, defined
@@ -67,8 +59,6 @@ structure FPModel where
   fl_exact : ∀ x, rep x → fl x = x
   fl_err : ∀ x, |fl x - x| ≤ u * |x| + η / 2
   fl_add_err : ∀ a b, rep a → rep b → |fl (a + b) - (a + b)| ≤ u * |a + b|
-  fl_err_res : ∀ x, |fl x - x| ≤ u * |fl x| + η / 2
-  fl_add_err_res : ∀ a b, rep a → rep b → |fl (a + b) - (a + b)| ≤ u * |fl (a + b)|
   fl_mono : Monotone fl
   out_up : ∀ x, x ≤ succ (fl x)
   out_dn : ∀ x, pred (fl x) ≤ x
@@ -233,8 +223,6 @@ noncomputable def trivialModel : FPModel where
   fl_exact := fun _ _ => rfl
   fl_err := fun x => by simp only [id, sub_self, abs_zero]; positivity
   fl_add_err := fun a b _ _ => by simp only [id, sub_self, abs_zero]; positivity
-  fl_err_res := fun x => by simp only [id, sub_self, abs_zero]; positivity
-  fl_add_err_res := fun a b _ _ => by simp only [id, sub_self, abs_zero]; positivity
   fl_mono := monotone_id
   out_up := fun x => le_add_of_nonneg_right (pow_nonneg (by norm_num) _)
   out_dn := fun x => sub_le_self _ (pow_nonneg (by norm_num) _)
