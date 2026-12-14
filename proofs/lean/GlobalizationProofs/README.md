@@ -918,13 +918,17 @@ slow/stall cells stay empirical. *SR-6* (the failure exit, `sqp_solver.cpp:8734-
 **corrected this review round — the no-worse gate compares ∞-NORM components, not the funnel's
 row-l1 h.** `FeasibilityGates::no_worse_than` (`sqp_solver_impl.h:623-646`) compares the
 engine-unit inf-norm `kkt.feasibility` and, on a scaled solve, the caller-unit inf-norm;
-`handback_no_worse` now concludes nonincrease of exactly those gate components (certified
-kInfeasible and stopped-in-recovery exits keep the restored point unconditionally and are
-outside it), `no_worse_gate_not_l1` is the registered CODE FINDING's witness — entry rows
-`(1, 0)`, restored `(0.6, 0.6)`: the gate passes (∞-norm 1 → 0.6) while the l1 funnel measure
-rises (1 → 1.2), so the exit does NOT guarantee `h_r ≤ h_entry` (v0.2.1: the gate gains the l1
-measure, or the claim stays dropped) — and `episodes_never_increase` composes per gate
-component, NOT at the funnel h. Code hypotheses G1–G4 in the module header.
+`handback_no_worse` now concludes nonincrease of exactly those gate components. Two exits
+bypass the gate and are outside it: a certified kInfeasible keeps the restored point ungated
+(`sqp_solver.cpp:8745`); a stopped-in-recovery exit does NOT keep it — it is excluded from the
+gate (`:8746`) and then `return_entry_point()` (`:8762-8763`, defined `:8337-8350`) reinstalls
+the entry iterate and multipliers. `no_worse_gate_not_l1` is the registered CODE FINDING's
+witness — entry rows `(1, 0)`, restored `(0.6, 0.6)`: the gate passes (∞-norm 1 → 0.6) while
+the l1 funnel measure rises (1 → 1.2), so the exit does NOT guarantee `h_r ≤ h_entry` (v0.2.1:
+the gate gains the l1 measure, or the claim stays dropped) — and `episodes_never_increase` is a
+GENERIC composition lemma per gate component, NOT a run property (failure exits are terminal
+and accepted steps lie between successful episodes, so the back-to-back chain is a model
+idealization) and NOT at the funnel h. Code hypotheses G1–G4 in the module header.
 
 **2026-12-14 — SS-1, ST-1, ST-2 (`SqpTrustRegion`).** Status: proved (statements under review).
 *SS-1* (sqp-rep #19; gate `sqp_solver.cpp:11529-11531`): `soc_step_sound` — SOC acceptance
@@ -978,10 +982,13 @@ an empirical safeguard, not derived-correct, pending a coupled KKT theorem),
 (the radius-feasible set only shrinks — the floor route can never again commit a
 (feasible-)QP step), `elastic_trigger_floor_equivalent` — a CONDITIONAL REFINEMENT lemma, not
 an equivalence of shipped routes: it ASSUMES the QP stays infeasible, the bookkeeping frozen
-and the floor request admissible; N1 (no intervening failed-QP commit or resume along the floor
-route) is precisely a driver behaviour NOT proved here (the failed-QP offer route is
-`sqp_solver.cpp:11223-11258`); prove N1 from a concrete driver model or the equivalence claim
-stays withdrawn. Code hypotheses N1, E1–E4 in the module header.
+and the floor request admissible, under TWO unproved routing hypotheses — N1 (no intervening
+failed-QP commit or resume along the floor route; the failed-QP offer route is
+`sqp_solver.cpp:11223-11258`) and N2 = `hforce` (below the floor the driver issues a
+restoration request AT ALL: the shipped failed-QP branch can instead finish directly at the
+floor, `sqp_solver.cpp:11327-11340`, before the restoration offer at `:11346` — ST-2's
+corrected reading); prove both from a concrete driver model or the equivalence claim stays
+withdrawn. Code hypotheses N1–N2, E1–E4 in the module header.
 
 **2026-12-14 — IC-5 (`IpmStepRules`), IF-1 remaining (`IpmFilterBudget`), IM-2
 (`IpmOptionLattice`).** Status: proved (statements under review).
@@ -998,14 +1005,17 @@ guard), `elevated_window_fires` (50 consecutive elevated observations DO fire). 
 the exact ELEVATED-WORSENING detector — by its own theorems plateaus and slow improvement never
 fire; only 50 consecutive observations ≥ 1.25× the best do — NOT a complete replacement for
 rejected-trial dispatch. *IF-1 remaining* (`filter_acceptance.h:17-30`): the counting unit is
-the RESET EPOCH — a working filter/reset-counter instance, opened at μ-events
-(`ipm_solver.cpp:4454-4456`) AND at every feasibility-phase entry
-(`ipm_solver_globalization.cpp:2221-2253`; the exit restores the stashed instance, `:2274-2285`;
-the per-instance cap zeroed at `reset_bounds`, `:2039-2056`). `budgeted_clears_bound`
+the RESET EPOCH — a working filter/reset-counter instance as ARMED, opened at μ-events
+(`ipm_solver.cpp:4454-4456`), at every feasibility-phase entry
+(`ipm_solver_globalization.cpp:2221-2254`), and at every acceptance-state RETRACTION, which
+rolls the clear counter back and re-arms the cap (`restore_acceptance_state`, `:2176-2181`;
+the exit restores the stashed instance, `:2282-2285`; the counter is zeroed at both
+`initialize_bounds`, `:2039-2048`, and `reset_bounds`, `:2050-2056`). `budgeted_clears_bound`
 (clears ≤ 5·(epochs) in every prefix — CORRECTING this entry's earlier `5·(μ-events+1)` bound,
 which was false: two feasibility entries at one fixed μ admit 10 clears at zero μ-events),
 `clears_eventually_stop` (the period-4 clear cycle of `clear_cycle_counterexample` is
-unreachable in any run whose μ-events and feasibility entries are budget-bounded). *IM-2* (`ipm_options.cpp:294-316`,
+unreachable in any run whose μ-events, feasibility entries and retractions are
+budget-bounded). *IM-2* (`ipm_options.cpp:294-316`,
 `ipm_solver_presets.h:61-131`): `allTriples_complete`, `valid_card` (the valid set is exactly
 10 of 16), `presets_valid` (all five shipped presets valid), `refusals` (both guard families
 checked). Code hypotheses Y1–Y3, V1–V2, L1 in the module headers.
@@ -1017,7 +1027,7 @@ no-progress window), `relax_characterized` + `window_closes` (at most `M − 2` 
 after an arming; each activation commits ≤ `M − 1` relaxed iterates — 2 at the shipped cap —
 before progress or revert), `snapshot_invariant_along_relax` (the revert target is the
 **ARMING-TIME CURRENT ITERATE** — review correction: NOT a "last strategy-accepted iterate".
-With the default `NoopRecovery` (`ipm_solver.cpp:1238-1272`) the first `T − 1` fully rejected
+With only the watchdog enabled (`NoopRecovery`, `ipm_solver.cpp:1238-1272`) the first `T − 1` fully rejected
 iterations are COMMITTED UNACCEPTED (`kAcceptAsIs` commits `XSL += α·DXSL` at `:4777-4790`,
 `:5195-5205`, with `notify_step_accepted` only on judged accepts, `:4950-4965`), so the arming
 snapshot (`ipm_solver_globalization.cpp:1590-1618`, "XSL as it stands right now") can be an
@@ -1074,9 +1084,19 @@ exposure — independent conforms). *IU-3* (ipm-rep C.11;
 `shipped_exit_contract` / `ipm_shipped_exit_contract` — with entry membership
 `θ_ref ≤ τ_stash`, the shipped two-comparison exit (`θ_r ≤ τ_stash ∧ θ_r ≤ β·θ_ref`) already
 implies the KLV gate `θ_r ≤ β·min(τ_stash, θ_ref)`, so `klvExit`'s membership, contraction
-(ρ = 0.99995 at the IPM constants) and margin all hold at every shipped exit from a
-membership-respecting entry. The real exposure is ENTRY MEMBERSHIP, broken only by the
-untested exhaustion commit (IC-1's path), not the exit comparison. WITHDRAWN:
+(ρ = 0.99995 at the IPM constants) and margin all hold — SCOPED to a GATED kIterationLimit
+exit, PROXIMAL mode (one ℓ1 measure on both sides), from a membership-respecting entry. OPEN
+EXPOSURES (non-exhaustive): (a) the nested and proximal near-feasible resumes SKIP
+`is_infeasibility_sufficiently_reduced` and still re-base
+(`exit_feasibility_restoration_nested`, `ipm_solver.cpp:3557-3566`;
+`leave_restoration(…, "resumed")`, `:3639-3658`); (b) nested mode MIXES NORMS — ℓ1 entry
+reference and width (`:1528`; `ipm_solver_globalization.cpp:1036`) against the ∞-norm
+`θ_orig = original_infeasibility_inf()` fed to gate and re-base (`:3541-3544`, `:1816-1825`,
+`:1795-1796`; the SR-6 shape `(1,0)→(0.6,0.6)` passes, τ⁺ = 0.8, resumed ℓ1 = 1.2); (c) entry
+membership can be broken non-exhaustively by the untested exhaustion commit (IC-1's path), the
+watchdog kArmed/kTrialRelax commits (`ipm_solver_globalization.cpp:1605-1620`), kTrialRevert
+reinstalling the snapshot without restoring the width (`:1633-1656`), the ungated exits in
+(a)/(b), and the unchecked `try_soft_feasibility_step` (`ipm_solver.cpp:4930-4936`). WITHDRAWN:
 `shipped_resume_run_counterexample` and the claim that the menu's option (a) is false — the
 withdrawn model omitted the shipped `β·θ_ref` comparison and the frozen entry reference; its
 boundary run `h ≡ 1` contradicts entry membership. No run-level `h → 0` claim is made for the

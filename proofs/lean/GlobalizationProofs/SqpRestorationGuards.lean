@@ -47,9 +47,10 @@ The 73 open slow/stall cells are EMPIRICAL (the register's), not Lean work.
 
 ## SR-6 — the failure-exit hand-back (I1; `sqp_solver.cpp:8734-8756` region)
 
-A restoration FAILURE exit (not a certified kInfeasible, not stopped-in-recovery) keeps the
-restored point only if it passes `FeasibilityGates::no_worse_than(entry_gates)`; otherwise the
-ENTRY point is restored verbatim. **What the gate compares** (`sqp_solver_impl.h:623-646`): the
+A restoration FAILURE exit keeps the restored point only if it passes
+`FeasibilityGates::no_worse_than(entry_gates)`; otherwise the ENTRY point is restored verbatim.
+(A certified kInfeasible keeps the restored point ungated; a stopped-in-recovery exit returns
+the ENTRY point via `return_entry_point()` — see G4.) **What the gate compares** (`sqp_solver_impl.h:623-646`): the
 ENGINE-UNIT ∞-NORM convergence measure (`kkt.feasibility`, the inf-norm over rows and box) and,
 on a scaled solve, the caller-unit ∞-norm — each active measure at most the entry's. **It does
 NOT compare the funnel's row-l1 measure h**, so the exit does NOT guarantee `h_r ≤ h_entry`:
@@ -58,9 +59,13 @@ NOT compare the funnel's row-l1 measure h**, so the exit does NOT guarantee `h_r
 either the gate gains the l1 funnel measure or the `h`-nonincrease claim is dropped.
 * `handback_no_worse`: by cases on the no-worse gate, the handed-back point is no worse than
   the entry IN EACH ACTIVE GATE MEASURE (engine ∞-norm; caller ∞-norm under its guard);
-* `episodes_never_increase`: generic composition — a chain of episodes each no-worse in a GIVEN
-  measure never raises that measure above the first entry's. Instantiable at each gate
-  component; NOT at the funnel's l1 h, which the gate does not control.
+* `episodes_never_increase`: a GENERIC composition LEMMA, not a run property — a chain of
+  episodes each no-worse in a GIVEN measure, each entered exactly where the previous exited,
+  never raises that measure above the first entry's. The shipped run does not have that
+  back-to-back shape: failure exits are TERMINAL (the failed-QP finishes at
+  `sqp_solver.cpp:11360-11363` region), and accepted steps lie between successful episodes, so
+  the chaining hypothesis is a model idealization. Instantiable at each gate component; NOT at
+  the funnel's l1 h, which the gate does not control.
 
 ## Code hypotheses
 
@@ -77,8 +82,12 @@ G3. The stall model's `b` is `observe`'s running best (non-increasing by constru
 G4. The hand-back transcription: the ordinary failure exit keeps the restored point iff
     `gates_r.no_worse_than(entry_gates)` (`sqp_solver.cpp:8745-8756`), whose components are the
     engine-unit and (under `caller_guard`) caller-unit ∞-norm measures
-    (`sqp_solver_impl.h:640-642`); a CERTIFIED kInfeasible and a stopped-in-recovery exit keep
-    the restored point unconditionally and are OUTSIDE `handback_no_worse`'s scope.
+    (`sqp_solver_impl.h:640-642`). Two exits bypass the gate and are OUTSIDE
+    `handback_no_worse`'s scope (review correction): a CERTIFIED kInfeasible keeps the restored
+    point ungated (`sqp_solver.cpp:8745` — it is where the certificate was taken); a
+    STOPPED-IN-RECOVERY exit does NOT keep it — it is excluded from the gate (`:8746`) and then
+    `return_entry_point()` (`:8762-8763`, defined `:8337-8350`) reinstalls the entry iterate
+    and multipliers ("returned the point before feasibility restoration", `:8781-8784`).
 -/
 
 namespace GlobalizationProofs
@@ -279,11 +288,13 @@ def NoWorse (engR engE calR calE : ℝ) (callerGuard : Prop) : Prop :=
   engR ≤ engE ∧ (callerGuard → calR ≤ calE)
 
 /-- **The hand-back is no worse than the entry IN THE GATE'S OWN MEASURES** (G4). The ordinary
-failure exit (not a certified kInfeasible, not stopped-in-recovery) keeps the restored point
-iff `no_worse_than` passes; otherwise it restores the entry point verbatim
-(`sqp_solver.cpp:8745-8756`). Either way the handed-back point's engine-unit ∞-norm measure is
-at most the entry's, and so is the caller-unit measure when its guard is active. NO conclusion
-about the funnel's row-l1 h is drawn — the gate does not read it (`no_worse_gate_not_l1`). -/
+failure exit keeps the restored point iff `no_worse_than` passes; otherwise it restores the
+entry point verbatim (`sqp_solver.cpp:8745-8756`). Either way the handed-back point's
+engine-unit ∞-norm measure is at most the entry's, and so is the caller-unit measure when its
+guard is active. Outside this scope: a certified kInfeasible keeps the restored point ungated;
+a stopped-in-recovery exit returns the ENTRY point via `return_entry_point()` (G4). NO
+conclusion about the funnel's row-l1 h is drawn — the gate does not read it
+(`no_worse_gate_not_l1`). -/
 theorem handback_no_worse {X : Type} (eng cal : X → ℝ) (callerGuard : Prop) (xEntry xR : X)
     [Decidable (NoWorse (eng xR) (eng xEntry) (cal xR) (cal xEntry) callerGuard)] :
     eng (if NoWorse (eng xR) (eng xEntry) (cal xR) (cal xEntry) callerGuard then xR
@@ -309,12 +320,16 @@ theorem no_worse_gate_not_l1 :
     norm_num
   · norm_num
 
-/-- **Composition, per measure**: a back-to-back chain of restoration episodes (each entered
-where the previous exited), each handing back a point no worse than its own entry IN A GIVEN
-measure, never raises that measure above the FIRST entry's. Instantiable at each gate component
-(`handback_no_worse`: the engine ∞-norm, and the caller measure under its guard) — NOT at the
-funnel's row-l1 h, which the gate does not control (`no_worse_gate_not_l1`). The objective may
-be worse (deliberately unconstrained, FL02). SR-3 bounds the chain's length at `max_entries`. -/
+/-- **Composition, per measure — a GENERIC LEMMA, not a run property**: a back-to-back chain of
+episodes (each entered exactly where the previous exited), each handing back a point no worse
+than its own entry IN A GIVEN measure, never raises that measure above the FIRST entry's. The
+shipped run does not have this shape — failure exits are terminal
+(`sqp_solver.cpp:11360-11363` region) and accepted steps lie between successful episodes — so
+the chaining hypothesis is a model idealization, not a transcription. Instantiable at each gate
+component (`handback_no_worse`: the engine ∞-norm, and the caller measure under its guard) —
+NOT at the funnel's row-l1 h, which the gate does not control (`no_worse_gate_not_l1`). The
+objective may be worse (deliberately unconstrained, FL02). SR-3 bounds the chain's length at
+`max_entries`. -/
 theorem episodes_never_increase {X : Type} (h : X → ℝ) (entry exit : ℕ → X)
     (hep : ∀ k, h (exit k) ≤ h (entry k)) (hchain : ∀ k, entry (k + 1) = exit k) :
     ∀ n, h (exit n) ≤ h (entry 0) := by

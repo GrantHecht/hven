@@ -733,6 +733,28 @@ labeled with a guard; prove the guarded form).
   cheap; note the review's N3 disclosure (the exit uses the Eq. (13) re-base
   where the generic model applies the strategy's own update) carries into
   whichever statement is drafted.
+- **Status note (2026-12-14, review fix round):** two sentences above are
+  STALE. (i) "can resume ON the boundary with zero width progress" — the
+  shipped exit also tests `θ_r ≤ β·θ_ref` against the FROZEN entry reference
+  (`ipm_solver_globalization.cpp:1964-1979`; `ipm_solver.cpp:3591-3600`,
+  `:3687-3693`); with entry membership `θ_ref ≤ τ_stash` that already implies
+  the KLV gate, so contraction (ρ = 0.99995) and the re-entry margin HOLD at
+  the gated proximal exit (`shipped_exit_contract`,
+  `ipm_shipped_exit_contract` in `IpmConformed`). (ii) "the proved run-level
+  theorem then applies verbatim" — FALSE: `resume_contractive_theorem1`
+  hardcodes KLV switching and `klvUpdate`, while the shipped IPM uses W&B (9)
+  switching and the max update; a run theorem over the shipped relation is
+  future work. The real open exposures are elsewhere (non-exhaustive): the
+  nested and proximal near-feasible resumes skip the gate and still re-base
+  (`ipm_solver.cpp:3557-3566`, `:3639-3658`); nested mode feeds the ∞-norm
+  `θ_orig` into the ℓ1-width gate/re-base (`:3541-3544`, `:1816-1825`,
+  `:1795-1796`); and entry membership can be broken by the untested
+  exhaustion commit, the watchdog kArmed/kTrialRelax commits and kTrialRevert
+  (`ipm_solver_globalization.cpp:1605-1620`, `:1633-1656`), and the unchecked
+  `try_soft_feasibility_step` (`ipm_solver.cpp:4930-4936`). See
+  `GlobalizationProofs/IpmConformed.lean` (IU-3 section) for the scoped
+  contract and the exposure list; `shipped_resume_run_counterexample` is
+  withdrawn.
 
 ---
 

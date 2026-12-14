@@ -19,14 +19,17 @@ directly at the infeasible QP).
   a QP infeasible at Δ stays infeasible along the whole shrink ladder — the floor route from a
   trigger-firing state can never again commit a (feasible-)QP step.
 * `elastic_trigger_floor_equivalent`: a CONDITIONAL REFINEMENT lemma, not an equivalence of
-  shipped routes — from a trigger-firing state, the floor route (shrink ×0.5, floor forces the
-  restoration request) reaches, after finitely many shrinks, a restoration request admissible
-  with the SAME counters the trigger's admissibility was evaluated at, GIVEN N1: no intervening
-  commit or resume changes the counters along the way. N1 is precisely a DRIVER behaviour this
-  theorem does not prove (the failed-QP offer route is `sqp_solver.cpp:11223-11258`; the
-  retry-trial half of N1 is only empirically pinned; the QP-step route is closed by the
-  persistence lemma). The "accelerator, not a new exit" reading holds under N1; without a
-  concrete driver model proving N1, the equivalence-of-routes claim is withdrawn.
+  shipped routes — from a trigger-firing state, the floor route (shrink ×0.5) reaches, after
+  finitely many shrinks, a restoration request admissible with the SAME counters the trigger's
+  admissibility was evaluated at, GIVEN TWO unproved routing hypotheses: N1 (no intervening
+  commit or resume changes the counters along the way) and N2 = `hforce` (below the floor the
+  driver ISSUES a restoration request at all — the shipped failed-QP branch can instead FINISH
+  DIRECTLY at the floor, `trust_region_floor_exit`, `sqp_solver.cpp:11327-11340`, before the
+  restoration offer at `:11346`; ST-2's corrected reading). Neither is proved here (the
+  failed-QP offer route is `sqp_solver.cpp:11223-11258`; the retry-trial half of N1 is only
+  empirically pinned; the QP-step route is closed by the persistence lemma). The "accelerator,
+  not a new exit" reading holds under N1 + N2; without a concrete driver model proving both,
+  the equivalence-of-routes claim is withdrawn.
 
 ## SE-2 — signed-slack elastic (sqp-rep #25 / F7; strat Q4)
 
@@ -78,6 +81,12 @@ independent single-row facts.
 N1 (SE-1). Along the floor route from the trigger state, no retry trial is committed (the
     failed-QP gate refuses them) and no resume happens — the counters the entry rule reads are
     unchanged. The QP-step route is closed by `infeasible_persists_under_shrink`.
+N2 (SE-1, the theorem's `hforce`). UNPROVED ROUTING: below the floor the driver issues a
+    restoration request. The shipped failed-QP branch can instead FINISH DIRECTLY at the floor
+    (`trust_region_floor_exit`, `sqp_solver.cpp:11327-11340`, before the restoration offer at
+    `:11346`) — ST-2's corrected reading: the floor forces a finite terminal action, not
+    necessarily a restoration request. `hforce` is carried as an explicit hypothesis of
+    `elastic_trigger_floor_equivalent`, never discharged.
 E1 (SE-2e). `λ` satisfies the Lagrangian lower bound `q(p̂) − λ·σ·s ≤ q(p)` over the relaxed
     feasible set, with `p̂` original-feasible — the standard convex-duality fact for an optimal
     multiplier of the original QP; not re-proved here.
@@ -272,13 +281,16 @@ theorem infeasible_persists_under_shrink {X : Type} (n : X → ℝ) (C : X → P
 
 /-- **SE-1: CONDITIONAL refinement toward the floor route** (not an equivalence of shipped
 routes). From a trigger-firing state — the QP infeasible at the current radius — the floor
-route reaches, after finitely many shrinks, a restoration request (`rejection_run_ends`); the
-QP stays infeasible the whole way (`infeasible_persists_under_shrink`, radii
-`Δ₀·(1/2)^k ≤ Δ₀`); and GIVEN the counters frozen along the way (N1: no intervening commit or
-resume — a driver behaviour NOT proved here; the failed-QP offer route is
-`sqp_solver.cpp:11223-11258`), the floor request is admissible exactly as the trigger's was.
-Under N1 the trigger is an accelerator, not a new exit; proving N1 from a concrete driver model
-is the open obligation. -/
+route reaches, after finitely many shrinks, a restoration request (`rejection_run_ends`, fed by
+`hforce` = N2: that the driver ISSUES a request below the floor is itself an UNPROVED routing
+hypothesis — the shipped failed-QP branch can finish directly at the floor,
+`sqp_solver.cpp:11327-11340`, before the restoration offer at `:11346`); the QP stays
+infeasible the whole way (`infeasible_persists_under_shrink`, radii `Δ₀·(1/2)^k ≤ Δ₀`); and
+GIVEN the counters frozen along the way (N1: no intervening commit or resume — also a driver
+behaviour NOT proved here; the failed-QP offer route is `sqp_solver.cpp:11223-11258`), the
+floor request is admissible exactly as the trigger's was. Under N1 + N2 the trigger is an
+accelerator, not a new exit; proving both from a concrete driver model is the open
+obligation. -/
 theorem elastic_trigger_floor_equivalent {X : Type} {Δ0 Δmin : ℝ} (h0 : 0 < Δ0)
     (hm : 0 < Δmin) (n : X → ℝ) (C : X → Prop)
     (hinf : ∀ d, ¬ (n d ≤ Δ0 ∧ C d))

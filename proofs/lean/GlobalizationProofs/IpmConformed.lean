@@ -64,14 +64,27 @@ Alg. 2's exit is `θ̂ ≤ β·min(τ_stash, θ_ref)` (`klvExit`: membership, co
   **with entry membership `θ_ref ≤ τ_stash`, the shipped two-comparison exit already implies
   the KLV gate** (`min(τ_stash, θ_ref) = θ_ref`), so `klvExit` applies verbatim: membership,
   contraction `τ⁺ ≤ ρ·τ_stash` (`ρ = 0.99995` at the IPM constants, `ipm_rho_eq`) and the
-  interior margin. The shipped exit is NOT the contraction-free `ipmExit` worst case when the
-  entry point was inside the funnel.
-* **The real exposure is entry membership, not the gate.** `θ_ref ≤ τ_stash` is the funnel
-  invariant at the restoration entry point. The path that can break it is the UNTESTED
-  exhaustion commit (`commitFb`; run-reached: `F2_run`, `F2_commit_not_sound`), which installs
-  an iterate outside the funnel — a restoration entered FROM such a point has
-  `θ_ref > τ_stash`, and there the shipped gate bounds `τ⁺` only through `β·θ_ref`, not
-  through the KLV `min`. That exposure is IC-1's (the fallback), not the exit comparison's.
+  interior margin. **Scope**: a GATED exit — the kIterationLimit path that consults
+  `is_infeasibility_sufficiently_reduced` — in PROXIMAL mode (one ℓ1 measure on both sides),
+  from a membership-respecting entry. Within that scope the shipped exit is NOT the
+  contraction-free `ipmExit` worst case.
+* **Open exposures (a NON-EXHAUSTIVE list; none covered by the contract above):**
+  (a) two resume paths SKIP `is_infeasibility_sufficiently_reduced` and still re-base the
+  width: the NESTED exit (subproblem kOptimal/kAcceptable with `θ_orig ≤ 1e2·tol` →
+  `exit_feasibility_restoration_nested`, `ipm_solver.cpp:3557-3566`) and the PROXIMAL
+  near-feasible resume (`leave_restoration(…, "resumed")`, `:3639-3658`), both gated on
+  `kRestoFailureFeasibilityFactor·tol`, not on the funnel.
+  (b) NESTED MODE MIXES NORMS: the entry reference and the width are ℓ1
+  (`ipm_solver.cpp:1528`; `ipm_solver_globalization.cpp:1036`), but the nested exit measures
+  `θ_orig = original_infeasibility_inf()` — an ∞-norm (`:3541-3544`, `:1816-1825`) — and feeds
+  it to the gate and the re-base (`:1795-1796`); the SR-6 shape `(1,0) → (0.6,0.6)` passes,
+  re-bases to `τ⁺ = 0.8`, and resumes with ℓ1 measure `1.2 > τ⁺`.
+  (c) entry membership `θ_ref ≤ τ_stash` can be broken by (non-exhaustively): the UNTESTED
+  exhaustion commit (`commitFb`; run-reached: `F2_run`, `F2_commit_not_sound`); the watchdog
+  kArmed/kTrialRelax commits (`ipm_solver_globalization.cpp:1605-1620`); kTrialRevert
+  reinstalling the snapshot WITHOUT restoring the width (`:1633-1656`); the ungated exits in
+  (a)/(b); and `try_soft_feasibility_step` (`ipm_solver.cpp:4930-4936`), which commits a full
+  step unchecked by the strategy.
 * A RUN-level `h → 0` statement for the shipped IPM is NOT claimed here:
   `resume_contractive_theorem1` hardcodes KLV switching and `klvUpdate`, while the shipped IPM
   uses the W&B (9)-form switching and the max update (`register_accepted_step`,
@@ -255,12 +268,16 @@ theorem shipped_exit_contract (P : FunnelParams) {τ href hr : ℝ} (h0 : 0 ≤ 
       P.κ * (1 - P.β) * τ ≤ P.rebase τ hr - hr :=
   P.klvExit τ hr href h0 (shipped_exit_implies_klv_gate P hmem hgate2)
 
-/-- **The shipped exit contract at the IPM's constants**: with entry membership, every shipped
-exit contracts the stashed width by `ρ = 0.99995` and resumes inside the funnel. What can break
-the hypothesis is an UNTESTED exhaustion commit before the entry (`F2_commit_not_sound`), not
-the exit comparison itself. No run-level `h → 0` is claimed: the shipped IPM's switching is the
-W&B (9) form and its ordinary update the max form, which `resume_contractive_theorem1` (KLV
-switching, `klvUpdate`) does not cover. -/
+/-- **The shipped exit contract at the IPM's constants** — SCOPED to a GATED kIterationLimit
+exit in PROXIMAL mode (one ℓ1 measure on both sides) from a membership-respecting entry: there,
+the exit contracts the stashed width by `ρ = 0.99995` and resumes inside the funnel. OUTSIDE
+the scope (open exposures, non-exhaustive — see the module header): the nested and proximal
+near-feasible resumes skip the gate entirely (`ipm_solver.cpp:3557-3566`, `:3639-3658`); nested
+mode feeds an ∞-norm `θ_orig` into an ℓ1-width gate/re-base (`:3541-3544`, `:1816-1825`,
+`:1795-1796`); and entry membership can be broken by the untested exhaustion commit, the
+watchdog commits/revert, and `try_soft_feasibility_step`. No run-level `h → 0` is claimed: the
+shipped IPM's switching is the W&B (9) form and its ordinary update the max form, which
+`resume_contractive_theorem1` (KLV switching, `klvUpdate`) does not cover. -/
 theorem ipm_shipped_exit_contract {τ href hr : ℝ} (h0 : 0 ≤ hr) (hmem : href ≤ τ)
     (hgate1 : hr ≤ τ) (hgate2 : hr ≤ IpmWipe.ipmWipeParams.β * href) :
     hr ≤ IpmWipe.ipmWipeParams.rebase τ hr ∧
@@ -270,11 +287,14 @@ theorem ipm_shipped_exit_contract {τ href hr : ℝ} (h0 : 0 ≤ hr) (hmem : hre
   exact ⟨h.1, h.2.1⟩
 
 /-- **The CONFORMED exit at the IPM's constants**: with the KLV gate
-`θ_r ≤ β·min(τ_stash, θ_ref)` and the (13) re-base, every resume of the IPM funnel
-(`β = 0.9999`, `κ = 0.5`) contracts the width by `ρ = 0.99995` and keeps membership. (With
-entry membership the shipped gate already implies this gate, `shipped_exit_implies_klv_gate`;
-the CONFORM's value is confined to entries whose reference broke membership.) No run-level
-conclusion is drawn: see `ipm_shipped_exit_contract`'s note. -/
+`θ_r ≤ β·min(τ_stash, θ_ref)` and the (13) re-base, every resume OF THIS GATED RELATION at the
+IPM funnel constants (`β = 0.9999`, `κ = 0.5`) contracts the width by `ρ = 0.99995` and keeps
+membership. (With entry membership the shipped gate already implies this gate,
+`shipped_exit_implies_klv_gate`; the CONFORM's value is confined to entries whose reference
+broke membership.) A shipped RUN also contains resumes and commits outside this relation — the
+ungated nested/proximal resumes, the nested ∞/ℓ1 norm mix, the watchdog commits/revert and the
+soft feasibility step (module header, open exposures (a)–(c)) — none of which this theorem
+covers. No run-level conclusion is drawn: see `ipm_shipped_exit_contract`'s note. -/
 theorem ipm_klv_resume_contract {X : Type} (D : LSData X) {st st' : St X ℝ}
     (hx : (curM D st').θ ≤ IpmWipe.ipmWipeParams.β * st.s)
     (hs : st'.s = IpmWipe.ipmWipeParams.rebase st.s (curM D st').θ) :
