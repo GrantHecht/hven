@@ -1162,8 +1162,10 @@ writing `alpha` (`ipm_solver_globalization.cpp:1557-1577`), and `XSL += alpha * 
 (`ipm_solver.cpp:5200`). (i) Extended backtracks OFF, the shipped default
 (`max_extended_backtracks = 0`, `ipm_options.h:244`): the committed rung `d^{−m}` is UNTESTED.
 (ii) Extended backtracks ON: the committed point `XSL + d^{−m}·DXSL` was examined at extended
-call 0, rung 0, NOT accepted (rejected or un-evaluable), and is committed anyway — committed
-DESPITE NON-ACCEPTANCE, not "never examined"; `d^{−m(1+N)}` there is the chain's discarded local
+call 0, rung 0, and REJECTED [CHANGED 2026-12-14, F-1b: was "rejected or un-evaluable"; an eval
+error diverts to the un-evaluable fallback, `ipm_solver.cpp:4811ff`
+`else if (eval_error_log_.count_ > eval_errs_before)`, α → 0], and is committed anyway —
+committed DESPITE REJECTION, not "never examined"; `d^{−m(1+N)}` there is the chain's discarded local
 scale. New companion `committed_rung_tested_iff`: `d^{−m}` is a tested rung iff `N ≥ 1`
 (`m ≥ 1`). Audit +1.]
 *IC-2* (the CONFORM's restored half): `corrected_27b` — a ONE-DIMENSIONAL Taylor bound along
