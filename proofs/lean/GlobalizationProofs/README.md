@@ -60,11 +60,11 @@ recurs forever" is the idealized behaviour and the abstract result is the releva
 | `Strategy` (`member`, `switching`, `hProgress`, `hUpdate`, `le`) | KLV24 §2.1 "globalization strategy" | Armijo (W&B05 (11), KLV24 (11)) is shared |
 | `Strategy.Lawful` | W&B05 step 6 note; KLV24 §2.4.2 | the five laws the invariant needs |
 | `FStep` / `HStep` / `Acceptable` | W&B05 steps 4.3–4.4; KLV24 Alg. 2 | — |
-| `RefStep` (`f`, `h`, `restore`) | W&B05 Algorithm I; KLV24 Algs. 2+4 | **over-approximation**: any accepted α > 0 counts, and neither backtracking order nor α_min is enforced, so theorems about all `RefStep` runs hold for the published algorithms; restoration is an oracle with the h-type postcondition, required only when θ > 0 (W&B05 Remark 1), and its state update is the strategy's ordinary `hUpdate`. hven's IPM funnel exits restoration with the Eq. (13) re-base of the stashed width (`ipm_solver_globalization.cpp:2011-2032`) while its ordinary update is the max form, so with the max-form strategy `restore` does not transcribe the IPM exit (both keep membership and contract under the coded exit gate: `ipmExit`/`klvExit`, `max_contract`) |
+| `RefStep` (`f`, `h`, `restore`) | W&B05 Algorithm I; KLV24 Algs. 2+4 | **over-approximation**: any accepted α > 0 counts, and neither backtracking order nor α_min is enforced, so theorems about all `RefStep` runs hold for the published algorithms; restoration is an oracle with the h-type postcondition, required only when θ > 0 (W&B05 Remark 1), and its state update is the strategy's ordinary `hUpdate`. hven's IPM funnel exits restoration with the Eq. (13) re-base of the stashed width (`ipm_solver_globalization.cpp:2007-2028` @ f651ed1f8; [ANCHOR-DRIFT 2026-12-14] re-anchored from a1bcf9a30 `:2011-2032`, cited lines unchanged) while its ordinary update is the max form, so with the max-form strategy `restore` does not transcribe the IPM exit (both keep membership and contract under the coded exit gate: `ipmExit`/`klvExit`, `max_contract`) |
 | `CapStep N r Fb` | hven `generic_line_search` | rungs `r^j` for `j < N`, first acceptance taken; on exhaustion the fallback relation `Fb` decides |
 | `commitFb` | hven default (audit entry 29) | moves to the untested `r^N` trial and leaves the state unchanged |
 | `FilterParams.strategy openRegion` | W&B05 (8), (9), (12), (13), F_0 | the region added by (13) is the **open** quadrant (see T0). hven stores an empty filter plus a separate θ_max ceiling; acceptance is the same |
-| `FunnelParams.strategy klvUpdate / maxUpdate` | KLV24 (8)–(13); (14) | two width updates: KLV24's published (13) and the max form (14) that hven's IPM ships. `member` is `h ≤ τ` only: hven's IPM checks a shared θ_max ceiling BEFORE funnel membership (`ipm_solver_globalization.cpp:1833-1854`), which is redundant while the funnel invariant holds but not after an untested commit and a max-form re-widening (`F2_run`); the model omits it |
+| `FunnelParams.strategy klvUpdate / maxUpdate` | KLV24 (8)–(13); (14) | two width updates: KLV24's published (13) and the max form (14) that hven's IPM ships. `member` is `h ≤ τ` only: hven's IPM checks a shared θ_max ceiling BEFORE funnel membership (`ipm_solver_globalization.cpp:1829-1850` @ f651ed1f8; [ANCHOR-DRIFT 2026-12-14] re-anchored from a1bcf9a30 `:1833-1854`, cited lines unchanged), which is redundant while the funnel invariant holds but not after an untested commit and a max-form re-widening (`F2_run`); the model omits it |
 | `FunnelParams.strategyS sw upd` | KLV24 (8), (12) with switching `sw` | `sw = P.switching` is KLV24 (10); `sw = Q.switching` (a `FilterParams`) is the W&B05 (9) form hven's IPM funnel uses |
 | `FunnelSeqStep`, `SeqStay` | KLV24 Theorem 1, (16)/(17) | the theorem's content on three real sequences `(h, τ, f)`. `SeqStay` says only that these three measures do not change; it does not say the point, the direction, the multipliers or the solver state stop changing |
 | wipe step (`wipe_theorem1`) | hven IPM `FunnelAcceptance::reset_bounds` | any new width `≤ ω_k` with the point inside it; `f` may change. No μ-event trigger, θ–μ coupling or μ schedule |
@@ -187,10 +187,11 @@ never commits a rejected trial (`BacktrackingLineSearch::compute_next_iterate`, 
   that is periodic in `(θ, φ)` with period 4 and has `θ` bounded away from 0. A valid abstract
   warning, not a fixed-phase hven run: hven clears only after `kFilterResetTrigger = 5` successive
   filter rejections, at most `kFilterMaxResets = 5` times per phase
-  (`ipm_solver_globalization.cpp:2145-2150`); `reset_bounds` zeroes the count (`:2054-2059`) and
+  (`ipm_solver_globalization.cpp:2141-2146`); `reset_bounds` zeroes the count (`:2050-2055`) and
   is reached through `reset()` on two channels, a μ change and a feasibility-phase entry
-  (`notify_switch_to_feasibility`, `:2225-2257`; the exit restores the stashed optimality-phase
-  count, `:2286-2289`). So unbounded clears need unboundedly many reset epochs (μ changes or
+  (`notify_switch_to_feasibility`, `:2221-2253`; the exit restores the stashed optimality-phase
+  count, `:2282-2285`). [ANCHOR-DRIFT 2026-12-14: all four @ f651ed1f8, re-anchored from
+  a1bcf9a30 `:2145-2150`, `:2054-2059`, `:2225-2257`, `:2286-2289`; cited lines unchanged.] So unbounded clears need unboundedly many reset epochs (μ changes or
   feasibility-phase entries); one shipped solve is finite (its iteration budget), so the run is not
   reachable in one solve. The witness models neither the phase triggers, nor the entry/exit filter
   augmentations, nor the cross-segment merit: across μ-phases φ_μ changes where the instance keeps
@@ -365,9 +366,11 @@ the acceptance core, and none is a full-solver execution.
   Settled only in the abstract wipe relation: `wipe_theorem1` (a vanishing wipe bound or finitely
   many wipes suffice) and `wipe_floor_counterexample` (a fixed floor, with wipes allowed after
   every step and φ fixed, does not). Obligations for an hven verdict: model the μ-event predicate
-  (`ipm_solver.cpp:4416-4418`, events set at `ipm_solver_globalization.cpp:2389-2395` and
-  `:2407-2413`), the gate `sub_err ≤ 10μ` at monotone advances (`:2389`) and its absence at
+  (`ipm_solver.cpp:4454-4456`, events set at `ipm_solver_globalization.cpp:2385-2391` and
+  `:2403-2409`), the gate `sub_err ≤ 10μ` at monotone advances (`:2385`) and its absence at
   free→monotone handoffs, the μ schedule and its floor, and the change of φ_μ across segments.
+  [ANCHOR-DRIFT 2026-12-14: all @ f651ed1f8, re-anchored from a1bcf9a30 `ipm_solver.cpp:4416-4418`,
+  `:2389-2395`, `:2407-2413`, `:2389`; cited lines unchanged.]
 - **The feasibility arm of the SQP resume at run level, uncapped.** It is covered pointwise only
   (`rebase_feasibility_arm`). Infinitely many feasibility-arm resumes with `h_r ≤ E` are harmless
   for `h → 0` only if the resumed `h_r → 0`, which nothing in the arm forces. Not reachable in one
@@ -458,15 +461,17 @@ Audits (branch `mac/design-departures-audit` @ def47e84a):
 The proofs assume the following facts about hven's code. None is checked by the proofs. Citations
 are to the hven tree at `m8-api-round` @ a1bcf9a30 (items 1–8 were taken at origin/m8). The
 `sqp_solver.cpp` citations were re-read from the commit itself (`git show a1bcf9a30:<path>`), not
-from a working tree.
+from a working tree. [ANCHOR-DRIFT 2026-12-14: every numbered citation in this section is now
+re-anchored to f651ed1f8 — the SQP items by the first paragraph below, the IPM items by the
+second; this pin sentence is kept as the record of where the items were first read.]
 
 **[ANCHOR-DRIFT 2026-12-14] The SQP items (10, 11, 12, 16), the `SqpResume` rows above (the
 "What is proved" table row, the `SqpResume` block, the G3 (d)-resume and watchdog rows) and the
 `SqpResume*` modules are RE-ANCHORED to `m8-api-round` @ f651ed1f8** (prose only; no statement
 changed). Each citation was located by content (`git show a1bcf9a30:<path>` against
 `git show f651ed1f8:<path>`), and the cited lines are byte-identical at their new anchors, so
-every re-anchored statement still describes the code. The IPM items (1–9, 13–15) are NOT
-re-anchored in this pass and stay at the pin stated above. Read at f651ed1f8, the OLD SQP numbers
+every re-anchored statement still describes the code. The IPM items (1–9, 13–15) were NOT
+re-anchored in this pass; they are re-anchored by the next paragraph. Read at f651ed1f8, the OLD SQP numbers
 land on different code (`sqp_solver.cpp` shifted +95 to +215 lines; `sqp_options.h:166` → `:182`,
 `:541-555` → `:530-544`; `sqp_options_fields.h:388-398` → `:362-372`; `qp_problem.h:212-214` →
 `:283-285`; `restoration.h`, `funnel.cpp`, `funnel.h` and `sqp_solver_types.h` did not move).
@@ -482,8 +487,38 @@ the non-finite-step rollback and exit; the old `x + p` installs `:11193`, `:1196
 `kFinishQpFailure` return and a struct member. Items and rows carrying re-anchored numbers are
 tagged `[ANCHOR-DRIFT 2026-12-14]`.
 
+**[ANCHOR-DRIFT 2026-12-14] The IPM items (1–9, 13–15), the IPM rows above that carry the same
+anchors (the "What is proved" `RefStep` and `FunnelParams.strategy` rows, the
+`clear_cycle_counterexample` note, the C.9b entry of "Stated, not proved") and the same
+citations in `Core`, `FilterEvents` and `FunnelVariants` are RE-ANCHORED to `m8-api-round` @
+f651ed1f8** (prose only; no statement changed). Each citation was located by content as above,
+and every cited range is byte-identical at its new anchor, so every re-anchored statement still
+describes the code. `IpmWipe`'s handoff citation `:2407-2413` (an a1bcf9a30 number in an
+f651ed1f8-pinned header) is re-anchored to `:2403-2409`. Items 2, 5, 6, 7, 9 and 15 cite no line
+numbers and move to the new pin with the section; between the two pins the IPM globalization code
+(`src/ipm/ipm_solver_globalization.cpp`, `include/hven/detail/ipm/globalization/`) changed only in
+comments and in the removal of the two non-default `step_length_rule` arms of
+`max_primal_dual_step`, and `max_line_search_backtracks` still defaults to 2. Shifts:
+`ipm_solver_globalization.cpp` −4 lines at every cited range (`:1029` → `:1025`, `:2145-2150` →
+`:2141-2146`, `:2059` → `:2055`, `:2054-2059` → `:2050-2055`, `:2011-2032` → `:2007-2028`,
+`:1939-1953` → `:1935-1949`, `:1904-1921` → `:1900-1917`, `:2389-2395` → `:2385-2391`, `:2389` →
+`:2385`, `:2407-2413` → `:2403-2409`, `:1833-1854` → `:1829-1850`, `:1297` → `:1293`,
+`:2225-2257` → `:2221-2253`, `:2286-2289` → `:2282-2285`); `ipm_solver.cpp` +38 at the μ-event
+reset (`:4416-4418` → `:4454-4456`) and +77 at the commit (`:5122-5123` → `:5199-5200`, the
+commit line itself `:5200`); `funnel_acceptance.h:14-17` did not move. The hazardous landings
+(the OLD numbers read at f651ed1f8): `ipm_solver.cpp:5122-5123` is the iteration-limit stop test,
+not the commit; `ipm_solver.cpp:4416-4418` is the `kkt_no_numerics` governor-tail branch, not the
+μ-event reset; `:1904-1921` loses `initialize_bounds` (the `τ = max(τ̄, κ̄θ)` formula) and picks
+up the head of `is_trial_acceptable_to_strategy`; the old gate numbers `:2389` and `:1297` land on
+the advance assignment `monotone_mu_ = new_mu` and the `new_mu < mu_in` test, not on
+`sub_err ≤ 10μ`, and `:2389-2395` misses the gate; `:2407-2413` is the handoff's tail and the
+free-mode comment; `:1029` is a line inside `generic_line_search`'s body; `:2059` is a
+reset-invariant comment, not the count zeroing; `:2286-2289` is the exit's filter augmentation,
+not the stashed-count restore. The other old ranges overlap their code shifted by four lines.
+
 1. Acceptance in `BacktrackingLineSearch::generic_line_search`
-   (`src/ipm/ipm_solver_globalization.cpp:1029`) is exactly `FStep ∨ HStep` with:
+   (`src/ipm/ipm_solver_globalization.cpp:1025`; [ANCHOR-DRIFT 2026-12-14: re-anchored from
+   a1bcf9a30 `:1029`; cited line unchanged at f651ed1f8]) is exactly `FStep ∨ HStep` with:
    - `member` = `Filter::acceptable` plus the θ_max ceiling (for the funnel the ceiling is NOT in
      the model, see item 14);
    - `switching` = `compute_switching_holds` (W&B05 (9) with s_f = 2.3, s_θ = 1.1, δ = 1, gated by
@@ -494,15 +529,17 @@ tagged `[ANCHOR-DRIFT 2026-12-14]`.
 2. The filter entry added on an h-type accept is the open corner `((1−γ_θ)θ_k, φ_k − γ_φθ_k)` of
    the **current** iterate (`Filter::augment`), and nothing else ever adds entries.
 3. The filter only grows within a fixed-μ phase. The code departs from this, outside the reference
-   relation: `kFilterResetTrigger` / `kFilterMaxResets` (≤ 5 clears per phase, `:2145-2150`),
+   relation: `kFilterResetTrigger` / `kFilterMaxResets` (≤ 5 clears per phase, `:2141-2146`),
    `restore_acceptance_state` (retraction) and `reset_bounds` on μ changes (count zeroed at
-   `:2059`). `FilterEvents` states what each event's EFFECT preserves and breaks; the triggers are
-   not modelled (`Shrink` may fire at any step).
+   `:2055`). `FilterEvents` states what each event's EFFECT preserves and breaks; the triggers are
+   not modelled (`Shrink` may fire at any step). [ANCHOR-DRIFT 2026-12-14: re-anchored from
+   a1bcf9a30 `:2145-2150`, `:2059`; cited lines unchanged at f651ed1f8.]
 4. Trials are `α_j = 2^{-j}` for `j < max_line_search_backtracks` (default 2), and the first
    acceptance is taken. On exhaustion the loop returns `α = 2^{-N}`, `NoopRecovery` answers
-   `kAcceptAsIs`, and `XSL += alpha * DXSL` commits (`src/ipm/ipm_solver.cpp:5122-5123`) with no
+   `kAcceptAsIs`, and `XSL += alpha * DXSL` commits (`src/ipm/ipm_solver.cpp:5199-5200`) with no
    filter update. This is `commitFb`. The ladder's smallest rung `2^{-(N−1)}` is a positive floor on
-   accepted step sizes (relevant to (b)).
+   accepted step sizes (relevant to (b)). [ANCHOR-DRIFT 2026-12-14: re-anchored from a1bcf9a30
+   `:5122-5123`; cited lines unchanged at f651ed1f8, the commit itself at `:5200`.]
 5. The same scalar `dirderiv` feeds switching, Armijo and (after a repair) α_min: the IPM model is
    linear, `LSData.Linear D dirderiv`.
 6. θ = ‖c‖₁ (after the slack reset) and φ = `prim_obj + barr_obj`. The current measures used for
@@ -511,8 +548,10 @@ tagged `[ANCHOR-DRIFT 2026-12-14]`.
    max form. Switching is the W&B05-form test shared with the filter, not KLV24 (10).
 8. IPM restoration, when enabled, exits only when `is_infeasibility_sufficiently_reduced` holds and
    the strategy admits the point (the oracle postcondition), but the funnel's exit update is the
-   Eq. (13) re-base of the stashed width (`ipm_solver_globalization.cpp:2011-2032`), not the max
-   form `RefStep.restore` applies with the max-form strategy (ordinary updates `:1939-1953`).
+   Eq. (13) re-base of the stashed width (`ipm_solver_globalization.cpp:2007-2028`), not the max
+   form `RefStep.restore` applies with the max-form strategy (ordinary updates `:1935-1949`).
+   [ANCHOR-DRIFT 2026-12-14: re-anchored from a1bcf9a30 `:2011-2032`, `:1939-1953`; cited lines
+   unchanged at f651ed1f8.]
 9. Convergence-layer assumptions. `KLV_theorem1` and its variants read `f` as the merit function
    φ of one fixed problem. For the IPM that is φ_μ, so these results hold per μ-segment unless
    stated (`wipe_theorem1` allows φ to change at wipes). `hbdd` (φ bounded below along the run)
@@ -539,15 +578,19 @@ tagged `[ANCHOR-DRIFT 2026-12-14]`.
     violations, the gate engine-unit ones (equal without row scaling). [ANCHOR-DRIFT 2026-12-14: re-anchored from a1bcf9a30; cited lines unchanged at f651ed1f8; see the model–code gap intro].
 13. **IPM μ-event wipe.** `FunnelAcceptance::reset_bounds` restores the `∞` sentinel and the next
     capture sets `τ = max(τ̄, κ̄θ)` with compile-time `τ̄ = 1.0`, `κ̄ = 1.5`
-    (`ipm_solver_globalization.cpp:1904-1921`, `funnel_acceptance.h:14-17`) — the formula of
+    (`ipm_solver_globalization.cpp:1900-1917`, `funnel_acceptance.h:14-17`) — the formula of
     `wipe_floor_counterexample` with `ω = τ̄`. It is not tied to μ. It fires when
-    `acceptance_->reset()` runs on a μ-event (`ipm_solver.cpp:4416-4418`): a monotone advance, gated
-    on `sub_err ≤ 10μ` (`ipm_solver_globalization.cpp:2389-2395`, so κ̄θ vanishes with μ on that
-    channel), or a free→monotone handoff, which re-derives μ with no θ gate (`:2407-2413`). The
+    `acceptance_->reset()` runs on a μ-event (`ipm_solver.cpp:4454-4456`): a monotone advance, gated
+    on `sub_err ≤ 10μ` (`ipm_solver_globalization.cpp:2385-2391`, so κ̄θ vanishes with μ on that
+    channel), or a free→monotone handoff, which re-derives μ with no θ gate (`:2403-2409`). The
     number of μ-events per solve is bounded only by `max_iterations`. φ_μ changes at each event.
     None of the trigger, the coupling, the schedule or the changing objective is in the model.
-14. **IPM funnel θ_max ceiling** (`ipm_solver_globalization.cpp:1833-1854`) is checked before
-    funnel membership and is absent from `FunnelParams.strategy`.
+    [ANCHOR-DRIFT 2026-12-14: re-anchored from a1bcf9a30 `:1904-1921`, `ipm_solver.cpp:4416-4418`,
+    `:2389-2395`, `:2407-2413` (`funnel_acceptance.h:14-17` did not move); cited lines unchanged at
+    f651ed1f8.]
+14. **IPM funnel θ_max ceiling** (`ipm_solver_globalization.cpp:1829-1850`) is checked before
+    funnel membership and is absent from `FunnelParams.strategy`. [ANCHOR-DRIFT 2026-12-14:
+    re-anchored from a1bcf9a30 `:1833-1854`; cited lines unchanged at f651ed1f8.]
 15. **Exact arithmetic.** Lean does not model floating-point finiteness checks, overflow or
     comparison tolerances (see "The model").
 16. **hven SQP accepted transitions outside `RefStep` and `HvenResume`** (all at
