@@ -1,12 +1,16 @@
 # CONTRACT SHEET — DESCENT CERTIFICATE MODULE (dense design §5.5, group 15; C++ module not yet written)
 
-STATUS: every result below is proved in Lean but its STATEMENT IS UNDER REVIEW (group 15,
-UNREVIEWED, 2026-12-14) — none of it is covered by the PERMITTED WORDING blockquote yet; do not
-cite it as reviewed. There is no code pin: the theorems are formalized against the LEAD'S
-TRANSCRIPTION of design §5.5 (errata G5, G6 applied) and GATE the module to be written.
-`α_s` AS WRITTEN IS REFUTED (`alphaSRaw_wrong_sign`, witness `alphaSRaw_neg_example`); the proved
-form carries a clamp at 0. The `r_j·η` NECESSITY and the `Γ(r_j)`-insufficiency for `ε_g` are
-argued, not formalized; the sufficiency directions are proved.
+STATUS: every result below is proved in Lean, statement REVIEWED (the groups 14–15 faithfulness
+review at `79475b9bb`, which explicitly covers the `FPModelR` isolation at `5303d13ea`); the
+reviewed wording is the groups 14–15 PERMITTED WORDING paragraph — cite it with that paragraph's
+scope: descent is proved under full symmetric-matrix and `h_max` hypotheses, and NO C++ DESCENT
+IMPLEMENTATION IS COVERED YET. There is no code pin: the theorems are formalized against the
+LEAD'S TRANSCRIPTION of design §5.5 (errata G5, G6 applied) and GATE the module to be written.
+`α_s` AS WRITTEN IS REFUTED (`alphaSRaw_wrong_sign`, witness `alphaSRaw_neg_example` — a genuine
+binary64 counterexample mechanism: any positive quotient `< η/2`); the proved form carries a clamp
+at 0. The `r_j·η` necessity and the `Γ(r_j)`-insufficiency for `ε_g` are argued, not formalized
+(per the `79475b9bb` relabel both are "used by the proof, necessity not shown"); the sufficiency
+directions are proved.
 
 ## WHAT IS PROVED
 
@@ -94,5 +98,20 @@ argued, not formalized; the sufficiency directions are proved.
   `Γ(r_j)`) in `ε_g`; `r_j·η` computed as `eta_times(r_j)` (exact for `r_j < 2⁵³`, needs no
   rounding direction); the `T_hi(α)` sum left-associated as transcribed.
 - The ratio test (outside this group) must return a non-negative `α_max`.
-- Keep the `+up η` and `+up r_j·η` absolute terms (necessary in the model; only their coefficients
-  carry slack).
+- Keep the `+up η` and `+up r_j·η` absolute terms (the proofs consume them — necessity not shown
+  by a formalized witness, and no theorem covers dropping them; only their coefficients carry
+  slack).
+- Reject non-finite INPUTS and non-finite INTERMEDIATES before any outward operation can conceal
+  an overflow: an overflowed intermediate is outside every theorem here, and a later clamp, `min`,
+  or sign test can hide it from the final reading.
+- Count the stored logical row terms correctly: `r_j` is the count of LOGICAL row terms with full
+  symmetric coverage — a triangle-stored or otherwise sparse `H` must reconstruct the mirrored
+  entries into the row walk — and `h_max` bounds every LOGICAL entry of `H`, not only the stored
+  ones.
+- The translation unit is compiled WITHOUT fast-math, reassociation, contraction or fma: any of
+  them changes the operation shapes the proofs transcribe.
+- The environment guard RESTORES the caller's floating-point environment on exit.
+- Required tests: zero and subnormal ties; the normal/subnormal boundary; powers of two; the `α_s`
+  counterexample (an underflowing positive quotient); CERT product underflow
+  (`α ×dn α = pred(0) = −η`); FTZ/DAZ handling (the result-relative laws fail under FTZ/DAZ — the
+  guard must clear them and the tests must prove it); overflow; sparse-symmetry reconstruction.

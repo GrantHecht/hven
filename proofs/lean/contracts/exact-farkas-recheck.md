@@ -51,6 +51,11 @@ semantics proved is the machine's.
 - For the infeasibility claim: `y_I ≥ 0` (guaranteed by the code's clipping) and `T ≥ 0`. `T` is
   non-negative UNLESS `feasibility_tol < 0` and `dual_regularization` is non-finite — a
   combination no validation is known to exclude; it is a REQUIRED hypothesis, not a theorem.
+  *(2026-12-14: at the formalized pin `8b9280332` the statement above stands; as of `3834e933e`
+  the hypothesis is GUARANTEED by the recheck's own refusal — `src/qp/walk/walk_engine.cpp:7084`,
+  `if (!(threshold >= 0.0)) return false;` where `T` is formed — which fails closed on a negative
+  or NaN threshold. The Lean theorems are unchanged; the hypothesis is discharged by construction
+  at that commit.)*
 - For the tolerance-relaxed claim only: `T ≥ Σ|y_E|ρ_E + Σ y_I ρ_I` (unproved for the rounded
   `10·margin`).
 - No floating-point environment hypothesis: the certificate path is exact integer arithmetic (no
@@ -64,6 +69,11 @@ semantics proved is the machine's.
   `farkas_certifies`, guarantee `T ≥ 0` — reject `feasibility_tol < 0`, or non-finite
   `dual_regularization`, or check the computed threshold's sign directly. Today nothing is known
   to exclude the bad combination: this is the sheet's one open validation obligation.
+  *(2026-12-14: CLOSED on the release line — as of `3834e933e` the recheck checks the computed
+  threshold's sign directly, `src/qp/walk/walk_engine.cpp:7084`
+  (`if (!(threshold >= 0.0)) return false;`), failing closed on `T` not `≥ 0`, NaN included; the
+  refusal can only turn a certified outcome into a non-certified one, never the reverse. The
+  obligation remains open only at the historical `8b9280332` pin.)*
 - Keep the walk's finiteness refusals: a true result must only be reachable on finite inputs
   (the argued leg of the proof).
 - Respect the accumulator limits: 1–3 finite factors per call, ≤ 2²⁵⁴ products, the 2³⁰

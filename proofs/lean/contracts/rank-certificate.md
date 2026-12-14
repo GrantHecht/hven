@@ -4,8 +4,10 @@ STATUS: `certify_rank_sound`, `grow_sigma_sound`, `certify_sigma_min_sound` — 
 wording is REVIEWED (the groups 9–10 PERMITTED WORDING paragraphs, with the 2026-12-13 note
 re-pinning `c_hi` to `61aad73a5`); the per-theorem groups 9–10 faithfulness review is still pending
 ("proved, statement under review"). The five η-mutant results (group 13a) — proved (statement
-reviewed). `dLoB_sound` (group 14i) — proved (statement under review). Two `certify_sigma_min`
-overflow paths and the module's sparse/driver plumbing — argued, NOT formalized.
+reviewed). `dLoB_sound` (group 14i) — proved (statement reviewed; the groups 14–15 review at
+`79475b9bb`). Two `certify_sigma_min` overflow paths and the module's sparse/driver plumbing —
+argued, NOT formalized. Term labels follow the `79475b9bb` relabel: NECESSARY only with a named
+formalized witness; a term the proof merely consumes is "used by the proof (necessity not shown)".
 
 ## WHAT IS PROVED
 
@@ -72,11 +74,13 @@ overflow paths and the module's sparse/driver plumbing — argued, NOT formalize
   overflow behaviour to the two argued paths; the fix's `positive_finite_all` refusals at
   `61aad73a5` only narrow valid outputs and must be kept.
 - The `c_hi` formula stays the `61aad73a5` one — `(G_hi /up σ) /up σ` sequential divisions; the
-  `σ ×dn σ` divisor is a proved (and reachable) defect. `d_lo` must use `ρ_lo` (not `ρ_hi`) —
-  direction is NECESSARY.
+  `σ ×dn σ` divisor is a proved (and reachable) defect. `d_lo` must use `ρ_lo` (not `ρ_hi`) — the
+  lower direction is what the proof consumes (necessity not shown by a formalized witness, and no
+  theorem covers a `ρ_hi` variant: keep `ρ_lo`).
 - Serial accumulation order, exactly the transcribed operation sequence (each primitive is pinned
   to its `FO.cpp`/`RC.cpp` line); no fma substitution, no reordering.
-- The `N·η` terms in `e_dot` and `nrm2_hi` are NECESSARY — never dropped. The five η terms proved
+- The `N·η` terms in `e_dot` and `nrm2_hi` are NECESSARY (formalized witnesses `eDot_needs_eta`,
+  `nrm2Hi_needs_eta`) — never dropped. The five η terms proved
   removable stay in the shipped formulas; removal would be sound only under each mutant theorem's
   own conditions (B-H-eta: the `H_hi` bound only; S-eB-eta: defined certificates only) and is not
   licensed by this sheet.
