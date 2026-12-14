@@ -193,6 +193,9 @@ code line it models.
 
 | Lean name | Design / code | Verdict | Caveat / added hypotheses |
 |---|---|---|---|
+| `coordR1`, `coordR2`, `coordR3`, `ls_min`, `coordG`, `pencil_mono` | rev8 §5.2 Theorems R, G restated in coordinates | proved | `c*` = any solution of the normal equations `Aᵀ(a − Ac*) = 0`; `d* = ‖a − Ac*‖ = min_c ‖a − Ac‖` |
+| `certify_rank_sound` | code `rank_body` (`RC.cpp:263-323`) at `a4a67e874`, **with `c_hi` in its INTENDED post-fix form** `c₂ +up ((G_hi /up σ) /up σ) +up (e_r /up σ)` | proved | the code at `a4a67e874` divides by `σ ×dn σ` (wrong sign on underflow, `chi_term_wrong_sign`): not what is verified. Hypotheses: `a`, `ĉ` finite doubles (entries of `A` need not be), `n, m + 1 ≤ 2²⁶`, finite `0 < σ ≤ σ_min(A)` (the `m = 0`, `σ = +∞` branch not modelled), `κ ≥ 0` bounding column norms, `α_F ≥ ‖A‖_F`. Conclusions: `d_lo ≤ ‖a − Ac‖` for all `c`, `d* ≤ d_hi`, `‖c*‖ ≤ c_hi` |
+| `grow_sigma_sound`, `certify_rank_grow_sound` | code `grow_body` (`RC.cpp:327-347`), finite-`σ` branch | proved | needs only `d_lo ≤ d*`, `‖c*‖ ≤ c_hi`, `0 < σ ≤ σ_min(A)`; the code's checks `d_lo > 0`, `c_hi ≥ 0`, `σ_new > 0` are not needed for soundness |
 | `bridge1` | T-R2 r5 §7 BRIDGE-1 | proved, TRUE | `A_W = [B_W S_W]` after a column permutation |
 | `bridge2`, `bridge2_scalar` | T-R2 r5 §7 BRIDGE-2 | proved, TRUE as written | `ν ≥ 0` not needed |
 | `bridge2_mono` | T-R2 r5 §7 (monotonicity in `σ`) | proved | `0 ≤ σ' ≤ σ` |
@@ -206,6 +209,21 @@ code line it models.
 | `certified_needs_rank`, `optimal_kkt` | T-R2 r5 §1.3 Corollary; row F5 | proved | |
 | `declared_counterexample` | T-R2 r5 table 1.2 row F2 "under the declaration" | **REFUTED as stated** (review A.1 right) | one-variable `q = −x²/2` |
 | `indicated_no_first_order` | review A.1 (indicated report and F1) | review right for the report type; under the r5 labeller F1 comes from status `optimal` | |
+
+R-FP / G-FP terms, necessary vs slack (as established by the proofs above; nothing here is a
+counterexample unless it says so):
+
+| Term (`RC.cpp`) | Verdict | Reason |
+|---|---|---|
+| `e_r`'s `Γ(m+1)` | used as stated | `m + 1` terms, first exact: `θ_{m+1}` is what the sum lemma gives |
+| `e_r`'s `(mη)√n` | coefficient ~2× slack | the proof needs `(1 + θ)·mη/2 ≤ mη`; presence by the `eDot_needs_eta` mechanism, not re-proved for `e_r` |
+| `e_r`'s `κ_A·c₁` | valid, slack | bounds `‖|A||ĉ|‖` by `Σ_k |ĉ_k|‖a_k‖`; `α_F·c₂` would also be valid |
+| `G_hi`'s `Γ(n)·α_F·ρ_hi` | valid, slack | `‖|A|ᵀ|r̂|‖ ≤ ‖A‖_F‖r̂‖` |
+| `G_hi`'s `(nη)√m` | coefficient as `dotFl_err` (`Kη`) | — |
+| `d_lo`'s `ρ_lo` (not `ρ_hi`) | direction necessary | `d_lo ≤ ‖r̂‖ − …` needs a lower bound on `‖r̂‖` |
+| `c_hi`, intended `(G_hi /up σ) /up σ` | sound without positivity of any product | the post-fix extra rejection `σ ×dn σ ≤ 0` is NOT needed for soundness |
+| `grow_body` checks `d_lo > 0`, `c_hi ≥ 0`, `σ_new > 0` | not needed for soundness | a non-positive `s_lo` or `σ_new` is trivially a lower bound; they reject useless outputs |
+
 
 ## Not modelled
 

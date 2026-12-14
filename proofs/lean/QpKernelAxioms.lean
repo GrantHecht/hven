@@ -213,3 +213,16 @@ import QpKernelProofs
 #print axioms QpKernelProofs.TermModel.terminal_no_step
 #print axioms QpKernelProofs.TermModel.progress
 #print axioms QpKernelProofs.TermModel.reaches_terminal
+-- Group 10a: R-FP and G-FP as implemented (intended post-fix c_hi)
+#print axioms QpKernelProofs.ls_min
+#print axioms QpKernelProofs.coordR1
+#print axioms QpKernelProofs.coordR2
+#print axioms QpKernelProofs.coordR3
+#print axioms QpKernelProofs.pencil_mono
+#print axioms QpKernelProofs.coordG
+#print axioms QpKernelProofs.FPModel.rhatF_err
+#print axioms QpKernelProofs.FPModel.rhatF_vn_err
+#print axioms QpKernelProofs.FPModel.ghatF_vn_err
+#print axioms QpKernelProofs.FPModel.certify_rank_sound
+#print axioms QpKernelProofs.FPModel.grow_sigma_sound
+#print axioms QpKernelProofs.FPModel.certify_rank_grow_sound

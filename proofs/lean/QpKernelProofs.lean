@@ -14,6 +14,7 @@ import QpKernelProofs.FpBulk
 import QpKernelProofs.FpKernels
 import QpKernelProofs.FpNecessity
 import QpKernelProofs.FpSigma
+import QpKernelProofs.FpRank
 import QpKernelProofs.Bridge
 import QpKernelProofs.Label
 import QpKernelProofs.TermNd
@@ -54,6 +55,8 @@ classification, what is not modelled, and the only sanctioned summary wording ar
   and a wrong-sign composition in R-FP's `c_hi`.
 * `QpKernelProofs.FpSigma` — S-FP as implemented (`certify_sigma_min`): the returned `σ_lo` is a
   true lower bound on `σ_min(A)`; and `column_norms`.
+* `QpKernelProofs.FpRank` — R-FP (`certify_rank`, with the intended post-fix `c_hi`) and G-FP
+  (`grow_sigma`) as implemented are sound; Theorems R and G in coordinates.
 * `QpKernelProofs.Bridge` — T-R2 r5 §7: BRIDGE-1, BRIDGE-2 and its monotonicity.
 * `QpKernelProofs.Label` — T-R2 r5 §1.3 Theorem LABEL (status/report split), run independence, and
   the two decided disputes.
