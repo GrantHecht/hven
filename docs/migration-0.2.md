@@ -738,6 +738,10 @@ Console: the IPM `step`, `alpha_pr`, `alpha_du`, `ls`, `lg(rg)` and `lgmu` colum
 (`s w k i x m`) move one row later; the first row of a phase prints `-` where IPOPT prints zeros (a
 printed 0 would read as a real zero-length step); restoration rows are marked `R` in the `t` column.
 
+`IpmIterate` (the engine's iterate row) gains `factorizations_at_point` and `mu_at_point`, the two
+at-point values the record reports as `factorizations` and (divided by the objective scale) `ipm.mu`.
+Rebuild: `IpmIterate` changes size.
+
 ## 12b-2 -- SILENT SEMANTICS CHANGE, SQP: a record describes the attempt that ENDED at its point
 
 **The SQP engine adopts the same convention.** An SQP record (history row, callback event, `best_iterate`,
@@ -1234,6 +1238,32 @@ headers needs a rebuild. Aggregate initializers of `SqpCounters` take five neste
   `stationarity_polish_adoptions`). `terminal_cert_refusals` now counts only `kNumericalError` exits.
 
 Rebuild: `QpCounters` and `SqpCounters` change size (`SqpCounters` 2120 -> 2216 bytes).
+
+## Renames, moves and removals (M8 final API round, steps 1-8)
+
+Each row is a compile error at the old name, fixed by using the new one; values, defaults and
+behaviour are unchanged unless the row says otherwise. The CHANGELOG's "the M8 final API round"
+section gives the reason for each.
+
+| before | after |
+|---|---|
+| `StopReason::kRestorationWorkLimit` (trace `restoration_work_limit`) | `StopReason::kRestorationStalled` (trace `restoration_stalled`); the result message now says the restoration phase stalled |
+| `StopReason::kInconsistentEqualities` (trace stop reason `inconsistent_equalities`) | removed (no engine produced it); the stop reasons after it are renumbered, so compare enumerators or `to_string`, never integers. `MessageKind::kInconsistentEqualities` is unchanged |
+| `MessageKind::kInterruptSkippingPhases`, `kStopRequestedSkippingPhases` | `MessageKind::kStopSkippingPhases` (trace `stop_skipping_phases`, `s` = `callback` / `token`); the message kinds after it are renumbered |
+| `ElasticEntry`, `ElasticLadderRow` | `SqpElasticEntry`, `SqpElasticLadderRow` (trace keys unchanged) |
+| `SqpAdvancedOptions::qp_dump_dir`, `ssn_lm_sigma_c`, `ssn_lm_sigma_exponent`, `elastic_rho0_headroom_rungs` | `qp_dump_directory`, `ssn_levenberg_marquardt_scale`, `ssn_levenberg_marquardt_exponent`, `elastic_rho_initial_headroom_rungs` (the options dump uses the new names) |
+| `IpmLinearOptions::dense_factorization`, `SqpLinearOptions::dense_factorization`, `linear::SymmetricFactor::Options::dense_factorization` (dump `linear.dense_factorization`) | `dense_policy` on all three (dump `linear.dense_policy`) |
+| `IpmLinearOptions::max_dense_dimension`, `SqpLinearOptions::max_dense_dimension` (dump `linear.max_dense_dimension`) | removed; `validate()` refused every engaged value, so no result changes. `linear::SymmetricFactor::Options::max_dense_dimension` is unchanged |
+| `QpSolveOverrides` (`<hven/qp/qp_types.h>`) | `hven::detail`, `<hven/detail/qp/qp_solve_overrides.h>`; no public entry point accepts it |
+| `linear::SolveContext`, `kSolveContextCount`, `SolveContextScope`, `SolveTally`, `AnalysisTally` (`<hven/linear/symmetric_factor.h>`) | `hven::linear::detail`, `<hven/detail/linear/analysis_tally.h>`; the `SqpCounters` fields they feed are unchanged |
+| `options_fingerprint(const QpOptions &, int)` (`<hven/qp/qp_types.h>`) | `hven::detail::options_fingerprint`, which also folds the engine's experimental configuration |
+| `QpCounters::certificate_gate_refusals`, `SqpCounters::certificate_gate_refusals` | removed (no code wrote them) |
+| `TerminalCertCounters`, its `terminal_cert_*` fields, `SqpCounters::terminal_cert`, `QpCounters`' flat `terminal_cert_*` fields | `TerminalCertificateCounters` with the prefix dropped (`terminal_cert_row_gray` is `row_feasibility`), `SqpCounters::diagnostics.terminal_certificate`, `QpCounters::diagnostics.terminal_certificate`; trace and `dump_counters` `terminal_certificate.<name>` |
+| `dep_grey_rereads`, `dep_grey_reread_dependent` | `dep_gray_rereads`, `dep_gray_reread_dependent` |
+| `counters.<field>` for every field outside the core lists | `counters.diagnostics.<field>` (trace `counters.diagnostics.<key>`, `dump_counters` `diagnostics.<name>`). Core: the 21 `SqpCounters` fields listed in the CHANGELOG, `QpCounters`' `minor_iters`, `factorizations`, `symbolic_analyses`, `dense_factorizations`, and every `IpmCounters` field. `docs/counters.md` states the two tiers |
+| -- | `IpmOptions::experimental`, `SqpOptions::experimental` (`ExperimentalOptions`) and `ExperimentalCounters` at the end of each diagnostics block: unstable keys, set by name or by the typed tags of `<hven/experimental/options.h>` / `counters.h`, which the umbrella header does not include. `docs/stability.md` states their rules |
+
+Rebuild: every options, counters and record struct named above changes size.
 
 ## The QPD degeneracy arms are removed (M8 final API round, step 9b)
 

@@ -779,9 +779,9 @@
 
 ## 0.2.0 — the M8 API break
 
-One declared break window (groups B1-B8). There is no migration guide: the rewritten `examples/`
-programs are the reference for the new surface, and the full rename table is
-`docs/notes/2026-11-m8-ap2-b8-naming.md`.
+One declared break window (groups B1-B8). The migration guide is `docs/migration-0.2.md`; the
+rewritten `examples/` programs are the reference for the new surface, and the full B1-B8 rename
+table is `docs/notes/2026-11-m8-ap2-b8-naming.md`.
 
 - **B1 — header hygiene.** Before: `IpmSolver`/`SqpSolver` declared their internals in public
   headers, which included `detail/`, `fmt` and test-fixture names. After: both engines sit behind
