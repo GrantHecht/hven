@@ -1,7 +1,13 @@
 import GlobalizationProofs.SqpCriticality
 
 /-!
-# P-3(a) (2026-12-14, UNREVIEWED): the tangential → gated-total-pred bridge
+# P-3(a) (2026-12-14, reviewed 2026-12-14): the tangential → gated-total-pred bridge
+
+**Reviewed 2026-12-14** (P-1/P-2/P-3 and their R1–R9 fix round): review by Opus at `50bb2c149`;
+fix round verified by the lead's diff check at `418fcb6e7`; the R6 witness
+`sq1_noSub_propagates_consistent` and the ungated-ladder lemma were checked by the lead at
+statement level only. Reviewed means the statements and prose are faithful as scoped, nothing
+more: not a solver-run convergence claim; a conditional schema stays conditional.
 
 `Sq1Cert` applies GT 2010 (2.24)'s bound shape to the TOTAL `pred_df` of the judged step. GT 2010
 (2.24) (p. 161) bounds only the TANGENTIAL model decrease, measured from the normal point
@@ -130,7 +136,7 @@ theorem tangential_total_bridge {c₁ κH ε χ Δ h C μc pN pT : ℝ}
   linarith
 
 /-- **Layer 3: the run-level bridge — a tangential safeguard yields SQ1-T3's per-ε-packaged gated
-TOTAL-pred row** (2026-12-14, UNREVIEWED). Hypotheses, every constant named:
+TOTAL-pred row** (2026-12-14, reviewed 2026-12-14). Hypotheses, every constant named:
 * `hh0`: `h → 0` along the run (for funnel runs, a theorem: `crit_run_h_tendsto`);
 * `hsplit`: the judged `pred` is the normal part plus the tangential part, `pN + pT`;
 * `htang`: the tangential safeguard (GT 2010 (2.24) shape at constant `c₁`, L2's `κH`) on
@@ -218,7 +224,7 @@ theorem sq1_tangential_bridge_package {σ : Strategy S} {η : ℝ} {D : CritData
   exact tangential_total_bridge hc₁ hκH hε hχ hΔ0 hθ0 (htang k Δ hΔ0 htgate) hnorm hμcC
     hgate hsmall
 
-/-- **Layer 3, in P-3(b)'s two-part row form** (2026-12-14, UNREVIEWED): the bridge's output is
+/-- **Layer 3, in P-3(b)'s two-part row form** (2026-12-14, reviewed 2026-12-14): the bridge's output is
 SQ1-T3's NEW hL3 package — the band row up to the ceiling `ν` (here `ν = 1`, any positive value
 would do) AND the above-`ν` row anchored at `ν`. On this route the tangential safeguard covers
 every compatible radius, so it supplies the above-`ν` row itself (via `sq1Cert_anchor_mono`):
@@ -252,7 +258,7 @@ theorem sq1_tangential_bridge_ceil_package {σ : Strategy S} {η : ℝ} {D : Cri
   exact sq1Cert_anchor_mono hc'.le hκH (le_trans hε.le hχ) hΔ.le
     (hrow k hk hχ Δ hΔ0 (le_trans hgν hΔ.le))
 
-/-- **SQ1-T3 with its L3 row discharged by a TANGENTIAL safeguard** (2026-12-14, UNREVIEWED): the
+/-- **SQ1-T3 with its L3 row discharged by a TANGENTIAL safeguard** (2026-12-14, reviewed 2026-12-14): the
 trichotomy headline with the per-ε-packaged gated total-pred hL3 replaced by the bridge's
 hypotheses. These are the tangential safeguard `htang`, the decomposition `hsplit` and the
 normal-cost bound `hnormal`, at the named constants `c₁`, `κH`, `μt`, `G`, `κn`, `hb`. `h → 0`

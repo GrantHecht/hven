@@ -1,7 +1,13 @@
 import GlobalizationProofs.SqpCriticality
 
 /-!
-# P-1 (2026-12-14, UNREVIEWED): `hNoSub` PROPAGATES from one index past the analysis tail
+# P-1 (2026-12-14, reviewed 2026-12-14): `hNoSub` PROPAGATES from one index past the analysis tail
+
+**Reviewed 2026-12-14** (P-1/P-2/P-3 and their R1–R9 fix round): review by Opus at `50bb2c149`;
+fix round verified by the lead's diff check at `418fcb6e7`; the R6 witness
+`sq1_noSub_propagates_consistent` and the ungated-ladder lemma were checked by the lead at
+statement level only. Reviewed means the statements and prose are faithful as scoped, nothing
+more: not a solver-run convergence claim; a conditional schema stays conditional.
 
 The lead's P-1 question (scoped re-review of the crit lane, 2026-12-14): on an all-f tail with
 `χ ≥ ε`, under the L7h accuracy row and `h → 0`, with carry-forward `hcf`, does SQ1-T6's
@@ -39,9 +45,13 @@ path `:11830` then `:11864`; routed-failure shrink `:11042`, `:11319`; rollback 
 restoration restart is `max(trust_region_min, 0.1·Δ_base)` (`:8484`, `:12456-12460`), the
 initial radius is `trust_region_initial ≥ trust_region_min` and a warm radius is clamped
 (`:6089-6091`), and accepts keep or grow (`:12146`). Lead's ruling (2026-12-14): hL5 holds with
-Δfl = trust_region_min on every major the run model represents. A radius collapse is not
-prevented; it becomes a restoration request or one of the finite stops below, all outside the
-infinite-run model. A shrink that would cross the floor is not taken. Its outcomes are: on a
+Δfl = trust_region_min on every major the run model represents. [CHANGED 2026-12-14, flag 3;
+replaces: "A radius collapse is not prevented; it becomes a restoration request or one of the
+finite stops below, all outside the infinite-run model."] A radius collapse is not prevented. A
+floor-triggered restoration that RESUMES at h > 0 is a `restore` major inside the run model
+(r_coh); a restoration that does not resume, and every finite stop listed below, is outside the
+infinite-run model. Either way it ends the all-f tail the f-branch theorem reasons about. A
+shrink that would cross the floor is not taken. Its outcomes are: on a
 judged reject (`:11830`), the `kTrustRegionFloor` exit (`:11833-11837`) or a restoration
 request (`:11847`); on a routed QP failure (`:11318-11319`), the `kTrustRegionFloor` exit
 (`:11328-11332`), `kFinishQpFailure` at a feasible point with no restoration (`:11337-11341`),
@@ -99,7 +109,7 @@ theorem noSub_arith {μ C ν Δ hp : ℝ} (hμ : 0 < μ) (hC : 0 < C) (hΔ : 0 <
   · have hνΔ : ν < Δ := lt_of_not_ge hΔν
     linarith
 
-/-- **P-1, one step** (2026-12-14, UNREVIEWED). At an accepted f-step `k` that commits a
+/-- **P-1, one step** (2026-12-14, reviewed 2026-12-14). At an accepted f-step `k` that commits a
 compatible radius (`hNoSub` at `k`: `μ·h_k ≤ Δ_k`, so with `μc ≤ μ` the committed radius is in
 L7h's gated range whenever `Δ_k ≤ ν`), L7h at `k` bounds the next violation by
 `½·n·m·M·Δ_k²`; together with the smallness of `h_{k+1}` (`hsν`, `hsC` — the analysis-scale
@@ -158,7 +168,7 @@ theorem sq1_noSub_step
   exact ⟨le_trans (le_min hstart hgap) hfloor, le_trans (min_le_min hcf le_rfl) hfloor⟩
 
 /-- **P-1, the corollary: `hNoSub` ONCE ⇒ `hNoSub` on the tail and the committed-radius floor,
-with NO Δ° reset** (2026-12-14, UNREVIEWED). On an all-f tail from `K₁` with `ε ≤ χ_k`, under
+with NO Δ° reset** (2026-12-14, reviewed 2026-12-14). On an all-f tail from `K₁` with `ε ≤ χ_k`, under
 the L7h row (gated at `μc ≤ μ`, ceiling `ν`, on the tail where its ε-gate is open), the
 analysis-scale smallness of `h` on the tail (`hsmall` — supplied by `h → 0` past an index that
 depends on `μ`, `n·m·M` and `ν`), carry-forward `hcf`, and T2b's rows (`hgap`, the acceptance
@@ -205,7 +215,7 @@ theorem sq1_noSub_propagates
     exact le_min ih.2 (min_le_right _ _)
 
 /-- **P-1, the f-branch contradiction with `hNoSub` ONCE** (SQ1-T6c's shape, 2026-12-14,
-UNREVIEWED): `sq1_noSub_propagates`'s floor discharges `sq1_fTail_false`'s committed-radius
+reviewed 2026-12-14): `sq1_noSub_propagates`'s floor discharges `sq1_fTail_false`'s committed-radius
 floor at `Δ⋆ = min(Δ_{K₁}, γ·Δacc) > 0`. The certificate is taken in T6c's form
 (`Certified (Sq1Cert c₁ κH)` on accepted f-steps) so that the comparison with T6c is exact:
 the ONLY change is `hNoSub` everywhere ↦ `hNoSub` at `K₁` + L7h + `hsmall`. (Remark, not used:
@@ -242,7 +252,7 @@ theorem sq1_noSub_once_fTail_false
     (Δstar := min (R.Δ K₁) (γ * Δacc)) (lt_min (R.Δ_pos K₁) (mul_pos hγ0 hacc))
     (fun k hk => (hfl k hk).2) hbdd
 
-/-- **P-1, what discharges "hNoSub once" from the code side** (2026-12-14, UNREVIEWED): a start
+/-- **P-1, what discharges "hNoSub once" from the code side** (2026-12-14, reviewed 2026-12-14): a start
 radius at least `Δfl > 0` at ONE major `k` at which the violation is small at the analysis scale
 (`μ·h_k ≤ min(Δfl, γ·Δacc)`), with T2's acceptance window and the gated ladder at `k`, commits a
 compatible radius there: `μ·h_k ≤ Δ_k`, and `Δ_k ≥ min(Δfl, γ·Δacc)`. Instances: the shipped
@@ -435,7 +445,7 @@ noncomputable def p1Run : CriticalityRun (p1P.strategy p1P.klvUpdate) (1/2 : ℝ
   h_coh _ h := nomatch h
   r_coh _ h := nomatch h
 
-/-- **P-1 refutation side (2026-12-14, UNREVIEWED): `hNoSub` at an early index does NOT
+/-- **P-1 refutation side (2026-12-14, reviewed 2026-12-14): `hNoSub` at an early index does NOT
 propagate, in the f-branch regime.** The run `p1Run` (f-steps only, `χ ≡ 1`,
 `pred = ½·χ·min(χ, Δ) > 0`, radius-dependent trial, `φ ≥ 1`, `FunnelInit`) satisfies, from
 `K₁ = 0` and at `μ = μc = 1`, `γ = 1/2`, `Δacc = 6`, `ν = 4`, `n = 2`, `m = M = 1`
@@ -666,7 +676,7 @@ theorem p1_rung_rejected (k : ℕ) {i : ℕ} (hi : i < 2) :
     linarith
 
 /-- **The countermodel also fits an UNGATED first-acceptable-rung ladder** (R6, 2026-12-14,
-UNREVIEWED): at every major the committed radius is `Δstart·(1/2)^j` with EVERY earlier rung
+reviewed 2026-12-14): at every major the committed radius is `Δstart·(1/2)^j` with EVERY earlier rung
 rejected, with no compatibility gate on the rejection (major 0 commits its start rung; at major
 `k + 1` rungs 0–1 fail Armijo while switching holds, `p1_rung_rejected`). So the gated `hL6`
 used in `sq1_noSub_early_index_countermodel` is not what lets the radii fall. Same
@@ -796,7 +806,7 @@ noncomputable def nsRun : CriticalityRun (p1P.strategy p1P.klvUpdate) (1/2 : ℝ
   h_coh _ h := nomatch h
   r_coh _ h := nomatch h
 
-/-- **R6 (2026-12-14, UNREVIEWED): a consistency model for `sq1_noSub_propagates`.** The run
+/-- **R6 (2026-12-14, reviewed 2026-12-14): a consistency model for `sq1_noSub_propagates`.** The run
 `nsRun` satisfies EVERY hypothesis of `sq1_noSub_propagates` together, `hsmall` included, at
 `K₁ = 0`, `ε = 1`, `γ = 1/2`, `Δstart ≡ 1`, `μ = μc = 1`, `Δacc = 1/2`, `ν = 1`, `n = 2`,
 `m = 1`, `M = 4` (`C = ½·n·m·M = 4`; `n`, `m` are the model's dimension and row count). The

@@ -631,7 +631,17 @@ The review ruled IF-2 well calibrated; three touch-ups land here, all same-day:
   own non-exercised list (its docstring): the IL2 certificate clause is vacuous (χ = θ makes
   the two gates contradict), `hL4` is vacuous, and `αmin ≡ 0`.
 
-## 11. P-2 — `wb_theorem2` with the IL2 certificate USED (2026-12-14, UNREVIEWED)
+## 11. P-2 — `wb_theorem2` with the IL2 certificate NON-VACUOUS (2026-12-14, reviewed 2026-12-14)
+
+**Reviewed 2026-12-14**: review by Opus at `50bb2c149`; fix round verified by the lead's diff
+check at `418fcb6e7`; the R6 witness `sq1_noSub_propagates_consistent` and the ungated-ladder
+lemma were checked by the lead at statement level only. Reviewed means the statements and prose
+are faithful as scoped, nothing more: not a solver-run convergence claim; a conditional schema
+stays conditional. [CHANGED 2026-12-14, flag 4: the heading said "USED". On `if2Run` (all f-steps)
+`wb_theorem2` consumes the IL2 rows only inside branches the run does not realize:
+`wb_fTail_crit_tendsto`'s `by_contra` branch (`χ ↛ 0`, false here) and, in the unrealized T10
+case, the h-step/restore `exfalso` branches. The certificate is non-vacuous: the gate opens at
+major 0, so the row is a genuinely true inequality there.]
 
 Module: `GlobalizationProofs/CriticalityFiringModels.lean`. RULE-LEVEL.
 

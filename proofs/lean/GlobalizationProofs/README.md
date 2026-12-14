@@ -1287,7 +1287,7 @@ problem — with the exact remainder the gap condition holds at every θ tested,
 
 **Crit-lane sign-off (2026-12-14).** Every entry from here to the end of this section (SQ-1
 layer 3, SQ1-T6, IF-2, the N4 consistency models, the F2/F5 labels, the F3 cap-cost pair and
-the fix rounds; NOT the P-1/P-2/P-3 appends, which carry their own UNREVIEWED tags) is
+the fix rounds; NOT the P-1/P-2/P-3 appends, which carry their own provenance below) is
 REVIEWED: review by Opus at `61935b2de`, scoped re-review by Opus at `748e45a17`, final
 wording checked by the lead at `26d49fdcd`; signed off 2026-12-14.
 "Reviewed" means the statements and prose are faithful as scoped, nothing more: it is not a
@@ -1467,7 +1467,14 @@ calibrated); one fix round landed, scoped re-review pending.
   degenerate witnesses are relabelled and their non-exercised features listed. wb_theorem2
   gains the IL7θ-vs-δ_c regularization disclosure (WB06 (13)).
 
-**2026-12-14 (append, UNREVIEWED — P-1: does `hNoSub` propagate?):** new module
+**P-1/P-2/P-3 sign-off (2026-12-14).** The three appends below and their R1–R9 fix round are
+REVIEWED 2026-12-14: review by Opus at `50bb2c149`; fix round verified by the lead's diff check at
+`418fcb6e7`; the R6 witness `sq1_noSub_propagates_consistent` and the ungated-ladder lemma were
+checked by the lead at statement level only. Reviewed means the statements and prose are faithful
+as scoped, nothing more: not a solver-run convergence claim; a conditional schema stays
+conditional.
+
+**2026-12-14 (append, reviewed 2026-12-14 — P-1: does `hNoSub` propagate?):** new module
 `SqpNoSubPropagation.lean` (statements doc §10). PROVED, with one quantifier correction to the
 reviewer's sketch.
 - **The correction.** L7h's `h_{k+1} ≤ ½·n·m·M·Δ_k²` gives `μ·h_{k+1} ≤ Δ_k` only while
@@ -1491,9 +1498,13 @@ reviewer's sketch.
   not-exercised list is in statements doc §10.
 - **FINDING for the lead (code @ f651ed1f8).** The shipped radius never drops below
   `trust_region_min` (validated `> 0`). Every shrink is `shrink_hits_floor`-guarded. Lead's
-  ruling: hL5 holds with Δfl = trust_region_min on every major the run model represents. A
-  radius collapse is not prevented; it becomes a restoration request or one of the finite
-  stops below, all outside the infinite-run model. (The stops — `kTrustRegionFloor`,
+  ruling: hL5 holds with Δfl = trust_region_min on every major the run model represents.
+  [CHANGED 2026-12-14, flag 3; replaces: "A radius collapse is not prevented; it becomes a
+  restoration request or one of the finite stops below, all outside the infinite-run model."] A
+  radius collapse is not prevented. A floor-triggered restoration that RESUMES at h > 0 is a
+  `restore` major inside the run model (r_coh); a restoration that does not resume, and every
+  finite stop listed below, is outside the infinite-run model. Either way it ends the all-f tail
+  the f-branch theorem reasons about. (The stops — `kTrustRegionFloor`,
   `kFinishQpFailure` at a feasible point, a non-resumed restoration, and the non-finite
   `kNumericalError` exits — are listed by site in statements doc §10.) §5 items 1–2 ("L5 NOT
   satisfied") and §8 are marked [SUPERSEDED by §10, 2026-12-14], with a restatement. Scale
@@ -1506,7 +1517,7 @@ reviewer's sketch.
   committed-radius floor from `min(Δ_{K₁}, γ·Δacc)` to `min(Δ°, γ·Δacc)`. Statements doc §10
   lists what a KLV26 reset provides that the floor does not.
 
-**2026-12-14 (append, UNREVIEWED — P-2: consistency witnesses that FIRE the certificate):** new
+**2026-12-14 (append, reviewed 2026-12-14 — P-2: consistency witnesses that FIRE the certificate):** new
 module `CriticalityFiringModels.lean` (statements docs §11, both). RULE-LEVEL.
 - **SQ-1.** `sq1_trichotomy_fires_consistent` and `sq1_fTail_liminf_fires_consistent` run on
   `sq3Run`. That run has f-steps only, with `h_k > 0`, `pred = ½·χ·min(χ, Δ) > 0` and one
@@ -1515,10 +1526,13 @@ module `CriticalityFiringModels.lean` (statements docs §11, both). RULE-LEVEL.
   inside a contradiction branch no consistent model realizes). hL7h's gate is load-bearing.
 - **IF-2.** `wb_theorem2_cert_fires` runs on the reviewed `if2Run` with the IL2 package
   `ε₁ = 1`, `ε₂ = ε²`. The gate is open at major 0 for every `ε ≤ 1`, so the certificate is
-  used, and `αmin > 0`.
+  [CHANGED 2026-12-14, flag 4; was "used"] non-vacuous: the gate opens at major 0, so the row is
+  a genuinely true inequality there (on this all-f run `wb_theorem2` consumes the IL2 rows only
+  inside `wb_fTail_crit_tendsto`'s contradiction branch, which the run does not realize), and
+  `αmin > 0`.
 - Each witness lists the regimes it does NOT exercise.
 
-**2026-12-14 (append, UNREVIEWED — P-3: tangential bridge + ν ceiling):** statements doc §12.
+**2026-12-14 (append, reviewed 2026-12-14 — P-3: tangential bridge + ν ceiling):** statements doc §12.
 - **(a) The bridge.** New module `SqpCauchyBridge.lean`. `normal_model_cost` (Cauchy–Schwarz)
   and `tangential_total_bridge` (one step) lead to `sq1_tangential_bridge_package`: a tangential
   safeguard at `c₁`, `‖n_k‖ ≤ κn·h_k`, `‖∇f‖ ≤ G` and `h → 0` deliver the per-ε gated

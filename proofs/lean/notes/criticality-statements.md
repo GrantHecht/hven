@@ -754,11 +754,17 @@ is marked inline with [CORRECTED 2026-12-14] or a re-gating note. Summary:
   `CriticalityModels.carry_forward_vanishing_without_floor` (a run with hcf, uniform hAcc,
   hgap, gated hL6, vanishing radii, and ¬hNoSub at every major).
 
-## 10. P-1 — does `hNoSub` propagate from one tail index? (2026-12-14, UNREVIEWED)
+## 10. P-1 — does `hNoSub` propagate from one tail index? (2026-12-14, reviewed 2026-12-14)
+
+**Reviewed 2026-12-14** (§10–§12, P-1/P-2/P-3, and the R1–R9 fix-round marks in them): review by
+Opus at `50bb2c149`; fix round verified by the lead's diff check at `418fcb6e7`; the R6 witness
+`sq1_noSub_propagates_consistent` and the ungated-ladder lemma were checked by the lead at
+statement level only. Reviewed means the statements and prose are faithful as scoped, nothing
+more: not a solver-run convergence claim; a conditional schema stays conditional.
 
 Lead's new proof work P-1 (statements-first not required; signatures sent with the result).
 Module: `GlobalizationProofs/SqpNoSubPropagation.lean`, built and audited (three standard
-axioms). Everything in this section is UNREVIEWED.
+axioms). Everything in this section is reviewed 2026-12-14 (provenance above).
 
 **Verdict: PROVED, with one quantifier correction to the sketch.** The sketch's step "L7h ⇒
 `h_{k+1} ≤ ½·n·m·M·Δ_k²`; with `h → 0` and `hcf`, `μ·h_{k+1} ≤ Δstart(k+1)`" is right in
@@ -948,8 +954,13 @@ The pinned radius never goes below `trust_region_min`:
   the routed QP-failure shrink rung (`:11042`, `:11319`, executed at `:10820`); and the
   non-finite rollback (`:9435`, executed at `:9452`).
 - Lead's ruling (2026-12-14, verbatim): hL5 holds with Δfl = trust_region_min on every major
-  the run model represents. A radius collapse is not prevented; it becomes a restoration
-  request or one of the finite stops below, all outside the infinite-run model.
+  the run model represents. [CHANGED 2026-12-14, flag 3; replaces: "A radius collapse is not
+  prevented; it becomes a restoration request or one of the finite stops below, all outside the
+  infinite-run model."] A
+  radius collapse is not prevented. A floor-triggered restoration that RESUMES at h > 0 is a
+  `restore` major inside the run model (r_coh); a restoration that does not resume, and every
+  finite stop listed below, is outside the infinite-run model. Either way it ends the all-f tail
+  the f-branch theorem reasons about.
 - A shrink that would cross the floor is NOT taken. [CORRECTED 2026-12-14, review R1: the
   earlier text listed only "a restoration request or the `kTrustRegionFloor` exit".] Its
   outcomes, by site:
@@ -1073,11 +1084,11 @@ cited by page, section and algorithm number from the held journal copy, Math. Pr
    interval (3.13)). The shipped accept rule only keeps or doubles (`:12146`, with doubling
    gated by `trust_region_grows`), so after a small accepted step the radius can stay small.
 
-## 11. P-2 — a consistency witness that FIRES the certificate (2026-12-14, UNREVIEWED)
+## 11. P-2 — a consistency witness that FIRES the certificate (2026-12-14, reviewed 2026-12-14)
 
 Module: `GlobalizationProofs/CriticalityFiringModels.lean`, built and audited. The IF-2 half is
-recorded in `filter-criticality-statements.md` §11. Everything here is UNREVIEWED and
-RULE-LEVEL: toy oracle data, no solver-run claim.
+recorded in `filter-criticality-statements.md` §11. Everything here is reviewed 2026-12-14
+(§10 provenance) and RULE-LEVEL: toy oracle data, no solver-run claim.
 
 **Witness `sq3Run`** on `ℝ × ℝ`:
 - the oracle is `θ = |y|`, `φ = z²`, `χ = |z|` and `pred((y,z), Δ) = ½·χ·min(χ, Δ)`;
@@ -1120,7 +1131,7 @@ NOT exercised (PROCESS rule 5):
 - any regime above a ceiling `ν`: the rows hold at all radii, so the P-3(b) above-ν row is
   satisfied trivially.
 
-## 12. P-3 — the tangential bridge, and the ν ceiling on the rows (2026-12-14, UNREVIEWED)
+## 12. P-3 — the tangential bridge, and the ν ceiling on the rows (2026-12-14, reviewed 2026-12-14)
 
 ### P-3(a) — the tangential → gated-total-pred bridge (`SqpCauchyBridge.lean`)
 

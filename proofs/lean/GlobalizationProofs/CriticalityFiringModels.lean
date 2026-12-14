@@ -1,7 +1,13 @@
 import GlobalizationProofs.CriticalityModels
 
 /-!
-# P-2 (2026-12-14, UNREVIEWED): consistency witnesses that FIRE the certificate
+# P-2 (2026-12-14, reviewed 2026-12-14): consistency witnesses that FIRE the certificate
+
+**Reviewed 2026-12-14** (P-1/P-2/P-3 and their R1–R9 fix round): review by Opus at `50bb2c149`;
+fix round verified by the lead's diff check at `418fcb6e7`; the R6 witness
+`sq1_noSub_propagates_consistent` and the ungated-ladder lemma were checked by the lead at
+statement level only. Reviewed means the statements and prose are faithful as scoped, nothing
+more: not a solver-run convergence claim; a conditional schema stays conditional.
 
 The positive models of `CriticalityModels` were reviewed (2026-12-14) as NOT exercising the
 certificate rows. On `sq2Run` the hL3/hL7 packages are vacuous on their tails (all h-steps,
@@ -23,7 +29,12 @@ witnesses whose certificate rows are non-vacuous: their gates open.
 * **IF-2** (`wb_theorem2_cert_fires`): the SAME run `if2Run` (`θ_k = |x_k| > 0`, one genuine
   backtrack), re-instantiated with the IL2 package `ε₁ = 1`, `ε₂ = ε²` and a POSITIVE
   `αmin k = δ·θ_k²`. The gate `ε ≤ χ_k ∧ θ_k ≤ ε₁` opens at major 0 for every `ε ≤ 1`
-  (`if2_gate_opens`), and the certificate `ε₂·α ≤ pred` is used there.
+  (`if2_gate_opens`), and the certificate `ε₂·α ≤ pred` is [CHANGED 2026-12-14, flag 4; was
+  "used there"] non-vacuous: the gate opens at major 0, so the row is a genuinely true inequality
+  there. (`wb_theorem2` consumes the IL2 rows only inside branches this run does not realize:
+  the run is all-f, so its proof takes the all-f-tail case, where the rows feed only
+  `wb_fTail_crit_tendsto`'s `by_contra` branch (`χ ↛ 0`, false here since `χ_k = |x_k| → 0`);
+  the T10 case — whose row uses sit in the h-step/restore `exfalso` branches — is not taken.)
 
 **Classification: RULE-LEVEL** (PROCESS rule 4) — toy oracle data no shipped solver produces;
 these models show the hypothesis sets are consistent with the certificate rows in use. They claim
@@ -246,7 +257,7 @@ theorem sq3_gate_opens (ε : ℝ) (hε : ε ≤ 1/2) :
     rw [abs_of_pos (sq3y_pos 0)]
     linarith [sq3y_le 0]
 
-/-- **P-2, SQ-1: a consistency witness that FIRES the certificate** (2026-12-14, UNREVIEWED).
+/-- **P-2, SQ-1: a consistency witness that FIRES the certificate** (2026-12-14, reviewed 2026-12-14).
 The full re-gated hypothesis set of `sq1_trichotomy` is satisfied by `sq3Run`:
 - every major is an accepted f-step, with `pred_k = ½·χ_k·min(χ_k, 1/2) > 0`;
 - `h_k > 0` at every major;
@@ -346,14 +357,18 @@ theorem if2_gate_opens (ε : ℝ) (hε1 : ε ≤ 1) :
   · show |if2x 0| ≤ 1
     rw [h0, abs_one]
 
-/-- **P-2, IF-2: `wb_theorem2` with the IL2 certificate USED** (2026-12-14, UNREVIEWED).
+/-- **P-2, IF-2: `wb_theorem2` with the IL2 certificate NON-VACUOUS** (2026-12-14, reviewed
+2026-12-14; [CHANGED 2026-12-14, flag 4: the title said "USED"; see the module header]).
 
 The run is the reviewed `if2Run`: `θ_k = |x_k| > 0` at every major, and one genuine backtrack
 (major 0 rejects `α = 1` on the filter's `θmax` membership and commits `α = 1/2`). It is
 re-instantiated with the IL2 package `ε₁ = 1`, `ε₂ = ε²`, under which the gate
 `ε ≤ χ_k ∧ θ_k ≤ ε₁` OPENS at major 0 for every `ε ≤ 1` (`if2_gate_opens`). There, and at
 every gated major, the certificate `ε²·α ≤ pred = x_k²·α` is a real inequality, from
-`ε ≤ |x_k|`. The `αmin` clause is exercised with a POSITIVE `αmin k = ¼·θ_k²`; it is bounded by
+`ε ≤ |x_k|`: non-vacuous, the gate opens at major 0, so the row is a genuinely true inequality
+there. It is not consumed constructively by `wb_theorem2` on this run (all-f run: the rows reach
+only `wb_fTail_crit_tendsto`'s contradiction branch). The `αmin` clause is exercised with a
+POSITIVE `αmin k = ¼·θ_k²`; it is bounded by
 `δ·θ_k²/ε₂` because `ε₂ ≤ 1` at gated majors.
 
 NOT exercised (PROCESS rule 5):
@@ -396,7 +411,7 @@ theorem wb_theorem2_cert_fires :
   · have h0 : |if2x k| = 0 := hθ0
     rw [abs_of_nonneg (hb k).1.le] at h0
     exact absurd h0 (ne_of_gt (hb k).1)
-  · -- the IL2 CERTIFICATE, used: ε ≤ |x_k| gives ε²·α ≤ x_k²·α
+  · -- the IL2 CERTIFICATE, non-vacuous (discharged at gated majors): ε ≤ |x_k| gives ε²·α ≤ x_k²·α
     have h1 : ε ≤ |if2x k| := hχ
     have hsq : ε ^ 2 ≤ if2x k ^ 2 := by
       rw [← sq_abs (if2x k)]
