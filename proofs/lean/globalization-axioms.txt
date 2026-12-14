@@ -415,3 +415,19 @@
 'GlobalizationProofs.CriticalityModels.wb_theorem2_pos_consistent' depends on axioms: [propext,
  Classical.choice,
  Quot.sound]
+'GlobalizationProofs.SqpCriticality.noSub_arith' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpCriticality.sq1_noSub_step' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpCriticality.sq1_noSub_propagates' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpCriticality.sq1_noSub_once_fTail_false' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.SqpCriticality.sq1_noSub_of_start_floor' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpCriticality.p1hv_nonneg' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpCriticality.p1_quarter' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpCriticality.p1_half_le' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpCriticality.p1_width' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpCriticality.p1_fstep' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpCriticality.p1_fstep_run' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpCriticality.sq1_noSub_early_index_countermodel' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]

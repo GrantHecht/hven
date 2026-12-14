@@ -310,3 +310,15 @@ import GlobalizationProofs
 #print axioms GlobalizationProofs.CriticalityModels.if2_trial_nonneg
 #print axioms GlobalizationProofs.CriticalityModels.if2_fstep
 #print axioms GlobalizationProofs.CriticalityModels.wb_theorem2_pos_consistent
+#print axioms GlobalizationProofs.SqpCriticality.noSub_arith
+#print axioms GlobalizationProofs.SqpCriticality.sq1_noSub_step
+#print axioms GlobalizationProofs.SqpCriticality.sq1_noSub_propagates
+#print axioms GlobalizationProofs.SqpCriticality.sq1_noSub_once_fTail_false
+#print axioms GlobalizationProofs.SqpCriticality.sq1_noSub_of_start_floor
+#print axioms GlobalizationProofs.SqpCriticality.p1hv_nonneg
+#print axioms GlobalizationProofs.SqpCriticality.p1_quarter
+#print axioms GlobalizationProofs.SqpCriticality.p1_half_le
+#print axioms GlobalizationProofs.SqpCriticality.p1_width
+#print axioms GlobalizationProofs.SqpCriticality.p1_fstep
+#print axioms GlobalizationProofs.SqpCriticality.p1_fstep_run
+#print axioms GlobalizationProofs.SqpCriticality.sq1_noSub_early_index_countermodel

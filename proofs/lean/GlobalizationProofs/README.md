@@ -1136,3 +1136,27 @@ calibrated); one fix round landed, scoped re-review pending.
   `wb_theorem2_pos_consistent` (θ > 0 at every major with one genuine backtrack); the
   degenerate witnesses are relabelled and their non-exercised features listed. wb_theorem2
   gains the IL7θ-vs-δ_c regularization disclosure (WB06 (13)).
+
+**2026-12-14 (append, UNREVIEWED — P-1: does `hNoSub` propagate?):** new module
+`SqpNoSubPropagation.lean` (statements doc §10). PROVED, with one quantifier correction to the
+reviewer's sketch.
+- **The correction.** L7h's `h_{k+1} ≤ ½·n·m·M·Δ_k²` gives `μ·h_{k+1} ≤ Δ_k` only while
+  `μ·C·Δ_k ≤ 1` and `Δ_k ≤ ν`. Larger radii need `h_{k+1}` small at the analysis scale. So
+  "`hNoSub` once" means once at an index past an analysis-determined, code-unknown tail `K⋆`.
+- **What is proved.** `sq1_noSub_step` / `sq1_noSub_propagates`: carry-forward + `hNoSub` at
+  ONE such index + L7h ⇒ `hNoSub` on the whole tail and the committed-radius floor
+  `min(Δ_{K₁}, γ·Δacc)`, with no Δ° reset. `sq1_noSub_once_fTail_false` is SQ1-T6c with
+  `hNoSub` assumed once. `sq1_noSub_of_start_floor` is the code-side discharge: a start radius
+  `≥ Δfl` at one late index.
+- **Refutation side.** RULE-LEVEL `sq1_noSub_early_index_countermodel`: an all-f run with
+  `χ ≡ 1`, `pred > 0`, a radius-dependent trial, `h → 0`, every other row, and `hNoSub` at
+  major 0. `hNoSub` nevertheless fails at every later major and the radii vanish, so an early
+  (pre-`K⋆`) compatible commit does not propagate.
+- **FINDING for the lead (code @ f651ed1f8).** The shipped radius never drops below
+  `trust_region_min` (validated `> 0`). Every shrink is `shrink_hits_floor`-guarded, and a
+  crossing becomes a restoration request or the `kTrustRegionFloor` exit. So T3's `hL5` holds
+  at `Δfl = trust_region_min`. The reviewed §5 items 1–2 ("L5 NOT satisfied") are not edited;
+  §10 explains the discrepancy.
+- **v0.2.1 reading.** The f-branch conclusion needs neither a new reset nor a new re-entry
+  guard. A re-entry guard alone would not substitute for a floor. A Δ° reset changes the scale
+  at which `hNoSub` becomes automatic, not validity.

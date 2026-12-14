@@ -708,3 +708,211 @@ is marked inline with [CORRECTED 2026-12-14] or a re-gating note. Summary:
   deleted (it contradicted "hNoSub is not assertable"); the load-bearing question settled by
   `CriticalityModels.carry_forward_vanishing_without_floor` (a run with hcf, uniform hAcc,
   hgap, gated hL6, vanishing radii, and ¬hNoSub at every major).
+
+## 10. P-1 — does `hNoSub` propagate from one tail index? (2026-12-14, UNREVIEWED)
+
+Lead's new proof work P-1 (statements-first not required; signatures sent with the result).
+Module: `GlobalizationProofs/SqpNoSubPropagation.lean`, built and audited (three standard
+axioms). Everything in this section is UNREVIEWED.
+
+**Verdict: PROVED, with one quantifier correction to the sketch.** The sketch's step "L7h ⇒
+`h_{k+1} ≤ ½·n·m·M·Δ_k²`; with `h → 0` and `hcf`, `μ·h_{k+1} ≤ Δstart(k+1)`" is right in
+direction but needs a case split. Write `C = ½·n·m·M`. The quadratic bound gives
+`μ·h_{k+1} ≤ (μ·C·Δ_k)·Δ_k`, which is `≤ Δ_k` only while `μ·C·Δ_k ≤ 1`, and only while
+`Δ_k ≤ ν` once the rows carry FLT02 (3.7)'s ceiling (P-3(b)). For a larger committed radius the
+bound is too weak (scalar witness: `μ = C = 1`, `Δ_k = 2`, `h_{k+1} = 3 ≤ 4 = C·Δ_k²`, yet
+`μ·h_{k+1} = 3 > 2 = Δ_k`). That case is closed by `h`-smallness at the NEXT index:
+`μ·h_{k+1} ≤ ν` and `μ·C·(μ·h_{k+1}) ≤ 1` (`noSub_arith`). `h → 0` supplies this only past an
+index `K⋆` that depends on the analysis constants `μ`, `C`, `ν` and (for `hgap`) `γ·Δacc`. So
+"`hNoSub` once" means once at an index `K₁ ≥ K⋆` that is also past the per-ε package tails.
+`K⋆` is not code-known.
+
+**The quantifier is load-bearing (RULE-LEVEL countermodel, below):** a compatible commit before
+`K⋆` does not propagate, even with `h → 0`.
+
+### Signatures (type-checked, proved; `namespace GlobalizationProofs.SqpCriticality`)
+
+```lean
+theorem noSub_arith {μ C ν Δ hp : ℝ} (hμ : 0 < μ) (hC : 0 < C) (hΔ : 0 < Δ)
+    (hquad : Δ ≤ ν → hp ≤ C * Δ ^ 2)
+    (hsν : μ * hp ≤ ν) (hsC : μ * C * (μ * hp) ≤ 1) : μ * hp ≤ Δ
+
+theorem sq1_noSub_step
+    (P : FunnelParams) (D : CritData X) {η : ℝ}
+    (R : CriticalityRun (P.strategy P.klvUpdate) η D)
+    {γ : ℝ} (hγ0 : 0 < γ) (hγ1 : γ < 1) {Δstart : ℕ → ℝ}
+    {μ Δacc μc ν : ℝ} (hμ : 0 < μ) (hacc : 0 < Δacc) (hμc : μc ≤ μ)
+    {n m M : ℝ} (hn : 0 < n) (hm : 0 < m) (hM : 0 < M)
+    {k : ℕ} (hfk : R.kind k = .fStep)
+    (hNoSub : μ * (curM D.toLS (R.seq k)).θ ≤ R.Δ k)
+    (hL7h : ∀ Δ, 0 < Δ → μc * (curM D.toLS (R.seq k)).θ ≤ Δ → Δ ≤ ν →
+      (trialM D.toLS (R.seq k) Δ).θ ≤ 1 / 2 * n * m * M * Δ ^ 2)
+    (hsν : μ * (curM D.toLS (R.seq (k + 1))).θ ≤ ν)
+    (hsC : μ * (1 / 2 * n * m * M) * (μ * (curM D.toLS (R.seq (k + 1))).θ) ≤ 1)
+    (hcf : R.Δ k ≤ Δstart (k + 1))
+    (hgap : μ * (curM D.toLS (R.seq (k + 1))).θ ≤ γ * Δacc)
+    (hAcc : ∀ Δ, 0 < Δ → μ * (curM D.toLS (R.seq (k + 1))).θ ≤ Δ → Δ ≤ Δacc →
+      Acceptable (P.strategy P.klvUpdate) η D.toLS (R.seq (k + 1)) Δ)
+    (hL6 : ∃ j, R.Δ (k + 1) = Δstart (k + 1) * γ ^ j ∧
+      ∀ i < j, μ * (curM D.toLS (R.seq (k + 1))).θ ≤ Δstart (k + 1) * γ ^ i →
+        ¬ Acceptable (P.strategy P.klvUpdate) η D.toLS (R.seq (k + 1))
+          (Δstart (k + 1) * γ ^ i)) :
+    μ * (curM D.toLS (R.seq (k + 1))).θ ≤ R.Δ (k + 1) ∧
+      min (R.Δ k) (γ * Δacc) ≤ R.Δ (k + 1)
+
+theorem sq1_noSub_propagates
+    (P : FunnelParams) (D : CritData X) {η : ℝ}
+    (R : CriticalityRun (P.strategy P.klvUpdate) η D)
+    {γ : ℝ} (hγ0 : 0 < γ) (hγ1 : γ < 1) {Δstart : ℕ → ℝ}
+    {μ Δacc μc ν : ℝ} (hμ : 0 < μ) (hacc : 0 < Δacc) (hμc : μc ≤ μ)
+    {n m M : ℝ} (hn : 0 < n) (hm : 0 < m) (hM : 0 < M)
+    {K₁ : ℕ} (hf : ∀ k, K₁ ≤ k → R.kind k = .fStep)
+    {ε : ℝ} (hχ : ∀ k, K₁ ≤ k → ε ≤ D.crit (R.seq k).x)
+    (hL7h : ∀ k, K₁ ≤ k → ε ≤ D.crit (R.seq k).x →
+      ∀ Δ, 0 < Δ → μc * (curM D.toLS (R.seq k)).θ ≤ Δ → Δ ≤ ν →
+        (trialM D.toLS (R.seq k) Δ).θ ≤ 1 / 2 * n * m * M * Δ ^ 2)
+    (hsmall : ∀ k, K₁ ≤ k → μ * (curM D.toLS (R.seq k)).θ ≤ ν ∧
+      μ * (1 / 2 * n * m * M) * (μ * (curM D.toLS (R.seq k)).θ) ≤ 1)
+    (hcf : ∀ k, K₁ ≤ k → R.Δ k ≤ Δstart (k + 1))
+    (hgap : ∀ k, K₁ ≤ k → μ * (curM D.toLS (R.seq k)).θ ≤ γ * Δacc)
+    (hAcc : ∀ k, K₁ ≤ k → ∀ Δ, 0 < Δ → μ * (curM D.toLS (R.seq k)).θ ≤ Δ → Δ ≤ Δacc →
+      Acceptable (P.strategy P.klvUpdate) η D.toLS (R.seq k) Δ)
+    (hL6 : ∀ k, K₁ ≤ k → ∃ j, R.Δ k = Δstart k * γ ^ j ∧
+      ∀ i < j, μ * (curM D.toLS (R.seq k)).θ ≤ Δstart k * γ ^ i →
+        ¬ Acceptable (P.strategy P.klvUpdate) η D.toLS (R.seq k) (Δstart k * γ ^ i))
+    (hNoSub₁ : μ * (curM D.toLS (R.seq K₁)).θ ≤ R.Δ K₁) :
+    ∀ k, K₁ ≤ k → μ * (curM D.toLS (R.seq k)).θ ≤ R.Δ k ∧
+      min (R.Δ K₁) (γ * Δacc) ≤ R.Δ k
+
+theorem sq1_noSub_once_fTail_false   -- SQ1-T6c's shape, hNoSub once
+    (P : FunnelParams) (D : CritData X) {η : ℝ} (hη : 0 < η)
+    (R : CriticalityRun (P.strategy P.klvUpdate) η D)
+    {c₁ κH : ℝ} (hc : 0 < c₁) (hκ : 0 ≤ κH)
+    (hcert : R.Certified (Sq1Cert c₁ κH))
+    -- … then exactly sq1_noSub_propagates' block, with (hε : 0 < ε) added …
+    {L : ℝ} (hbdd : ∀ k, L ≤ (curM D.toLS (R.seq k)).φ) : False
+
+theorem sq1_noSub_of_start_floor
+    (P : FunnelParams) (D : CritData X) {η : ℝ}
+    (R : CriticalityRun (P.strategy P.klvUpdate) η D)
+    {γ : ℝ} (hγ0 : 0 < γ) (hγ1 : γ < 1) {Δstart : ℕ → ℝ}
+    {μ Δacc Δfl : ℝ} (hμ : 0 ≤ μ) (hacc : 0 < Δacc) (hΔfl : 0 < Δfl)
+    {k : ℕ} (hfl : Δfl ≤ Δstart k)
+    (hsm : μ * (curM D.toLS (R.seq k)).θ ≤ min Δfl (γ * Δacc))
+    (hAcc : ∀ Δ, 0 < Δ → μ * (curM D.toLS (R.seq k)).θ ≤ Δ → Δ ≤ Δacc →
+      Acceptable (P.strategy P.klvUpdate) η D.toLS (R.seq k) Δ)
+    (hL6 : ∃ j, R.Δ k = Δstart k * γ ^ j ∧
+      ∀ i < j, μ * (curM D.toLS (R.seq k)).θ ≤ Δstart k * γ ^ i →
+        ¬ Acceptable (P.strategy P.klvUpdate) η D.toLS (R.seq k) (Δstart k * γ ^ i)) :
+    μ * (curM D.toLS (R.seq k)).θ ≤ R.Δ k ∧ min Δfl (γ * Δacc) ≤ R.Δ k
+```
+
+Reading. `sq1_noSub_step` is the sketch with the quantifier repaired. `hNoSub` at `k`, with
+`μc ≤ μ`, puts the committed `Δ_k` inside L7h's gate. `noSub_arith` then gives
+`μ·h_{k+1} ≤ Δ_k`, and `hcf` gives `≤ Δstart(k+1)`. That is T2b's `hstart` at `k+1`. T2b with
+`hgap` then commits `Δ_{k+1} ≥ min(Δstart(k+1), γ·Δacc) ≥ μ·h_{k+1}`. No L5 and no
+monotonicity of `h` are used. `sq1_noSub_propagates` is the corollary the lead asked for:
+carry-forward + `hNoSub` at ONE index `K₁ ≥ K⋆` + L7h gives the f-branch committed-radius
+floor `min(Δ_{K₁}, γ·Δacc)` with no reset. `sq1_noSub_once_fTail_false` is SQ1-T6c with
+`hNoSub` assumed once. Its certificate is T6c's, so the comparison with T6c is exact. The
+propagated `hNoSub` also opens the L3 gate at every committed tail radius.
+
+### Refutation side — `sq1_noSub_early_index_countermodel` (RULE-LEVEL)
+
+The model `p1Run` is in the P-1 regime. Its states are `Option ℕ`. Every major is an accepted
+f-step, `χ ≡ 1`, and `pred = ½·χ·min(χ, Δ) > 0`. The trial is RADIUS-DEPENDENT: from major
+`k ≥ 1` a compatible radius reaches a feasible point, and a sub-compatible one goes to the
+next iterate. Also `φ ≥ 1`, `h → 0` and `FunnelInit` hold. At `μ = μc = 1`, `γ = 1/2`,
+`Δacc = 6`, `ν = 4`, `n = 2`, `m = M = 1`, it satisfies every row of `sq1_noSub_propagates`
+from `K₁ = 0`, the certificate in T6c's form, and `hNoSub` at major 0. The one exception is
+`hsmall` at majors 1–2: `h` rises from 2 to 3, which L7h allows at every compatible `Δ ≥ 2`.
+`hsmall` holds from major 3 on. Yet `hNoSub` fails at EVERY major `k ≥ 1`
+(`Δ_k = 2·4^{-k} < h_k = 3·2^{-(k-1)}`), and the committed radii vanish. Once the radius is
+below the compatibility scale, `h → 0` does not bring it back.
+
+**Classification: RULE-LEVEL.** This is toy oracle data that no shipped solver produces. In
+particular the shipped `trust_region_min` floor exit (next item) would turn the vanishing radii
+into a restoration request.
+
+### FINDING (code, verified at f651ed1f8): the shipped radius floor already satisfies L5
+
+The pinned radius never goes below `trust_region_min`:
+- `trust_region_min` is validated `> 0` and `≤` both `trust_region_initial` and
+  `trust_region_max` (`src/sqp/sqp_options.cpp:202-215`).
+- Every shrink is guarded by `shrink_hits_floor`
+  (`delta * kTrShrinkFactor < trust_region_min`, `src/sqp/sqp_solver.cpp:12448-12450`). The
+  guarded sites are: the judged-rejection path (`:11830`, guard before the shrink at `:11864`);
+  the routed QP-failure shrink rung (`:11042`, `:11319`, executed at `:10820`); and the
+  non-finite rollback (`:9435`, executed at `:9452`).
+- A shrink that would cross the floor is NOT taken. It becomes a restoration request
+  (`:11830-11860`), or the `kTrustRegionFloor` exit (`:11833-11837`).
+- The restoration restart radius is `max(trust_region_min, 0.1·Δ_base)` (`:8484`,
+  `:12456-12460`).
+- The initial radius is `trust_region_initial` (`:6089`), and a warm radius is clamped to
+  `[trust_region_min, trust_region_initial]` (`:6091`).
+- Accepts keep or grow the radius (`:12146`).
+
+So `Δstart k ≥ trust_region_min > 0` at every major that the run model represents, and T3's
+`hL5` holds at `Δfl = trust_region_min` on every tail. §5 items 1–2 say "L5 NOT satisfied …
+the radius the next major starts from can be arbitrarily small". As a statement about the Lean
+row `hL5 : Δfl ≤ Δstart k` with ANY `Δfl > 0`, that is incorrect at the pin. What those items
+correctly record is that there is no reset to a `Δ°` LARGER than `trust_region_min`: a would-be
+collapse is converted into a restoration request instead of being prevented. Per the
+instructions, the reviewed §5 text is NOT edited here. This is flagged to the lead.
+
+Model caveats on this finding:
+- A floor exit that enters restoration is a `restore` major in the model only when `h > 0`
+  (`r_coh` needs `θ > 0`). The `kTrustRegionFloor` exit ends the solve.
+- A `+inf` "no trust region" radius is not a real radius, so those majors are outside the
+  model.
+- The model already excludes SOC, elastic, zero-step, full-step and watchdog commits
+  (§5 item 5).
+- Tolerance gap: the floor test is floating point, and `delta` is in engine units under column
+  scaling.
+
+### What a code-side "hNoSub once" condition looks like, and what it discharges
+
+The shape is `sq1_noSub_of_start_floor`: a start radius `Δstart_k ≥ Δfl > 0` at ONE major `k`
+at which `μ·h_k ≤ min(Δfl, γ·Δacc)`. Code instances, both already in the pinned tree:
+- (a) every major's start radius, with `Δfl = trust_region_min`. Assert shape (`HVEN_TESTING`
+  replay): `st.delta >= opts_.trust_region_min` at every major start.
+- (b) the first major after a restoration resume, with `Δfl = max(trust_region_min,
+  0.1·Δ_base)` (`:8484`). Assert shape: `st.delta == restoration_restart_radius()` on the
+  resume path.
+
+**Discharged** once `k` is past `K⋆` and `h_k ≤ min(Δfl, γ·Δacc)/μ`:
+- `hNoSub` at that `k`;
+- through P-1, `hNoSub` on the whole tail and the committed-radius floor;
+- hence SQ1-T6's `hNoSub` row, and the need for any per-accept reset on that tail.
+
+**NOT discharged:**
+- the index condition `k ≥ K⋆`, and `h_k ≤ min(Δfl, γ·Δacc)/μ`. Both are analysis-scale and
+  not code-checkable. For (b) neither is guaranteed: a restore-free all-f tail can begin before
+  `K⋆`, and the countermodel shows that a compatible commit at such an early index does not
+  propagate.
+- the L3/L7 rows and T2's window (`hAcc`);
+- `hcf` across restoration resumes, where the restart can be below `Δ_k`;
+- the elastic, SOC, zero-step, full-step and watchdog exclusions;
+- the restore-cap branch.
+
+Instance (a) holds at EVERY major. It therefore meets the index condition automatically, past
+the index where `μ·h_k ≤ min(trust_region_min, γ·Δacc)`, which `h → 0` supplies.
+
+### What this decides for v0.2.1 (the lead's question: reset, or only a guard at re-entry?)
+
+1. **The f-branch conclusion of T3 needs NEITHER a Δ° reset NOR a new re-entry guard.** The
+   shipped `trust_region_min > 0` floor already satisfies `hL5` (finding above). With the
+   floor, `hNoSub` becomes automatic at every major past the index where
+   `μ·h_k ≤ min(trust_region_min, γ·Δacc)`.
+2. **A re-entry guard ALONE is not a substitute for a floor** (the RULE-LEVEL countermodel).
+   One compatible commit before the analysis tail does not keep the radius up. The shipped
+   restart radius (`:8484`) is such a one-shot guard.
+3. **A Δ° reset changes scale, not validity.** It moves the threshold at which `hNoSub` becomes
+   automatic from `trust_region_min/μ` (default `1e-10/μ`) to `Δ°/μ`. P-1 adds that past
+   `K⋆`, whose threshold involves `μ`, `C`, `ν` and `γ·Δacc` but NOT the floor, ONE compatible
+   commit is as good as a reset for the rest of the tail. So the reset can only matter before
+   the first compatible commit past `K⋆`.
+4. **NOT decided here.** Whether a collapse at `χ ≥ ε` before `K⋆` converts into spurious
+   restoration entries (floor exits) in practice is a quantitative question about finite
+   solves, outside the infinite-run model, and is not settled by these proofs. Neither is the
+   necessity of any reset.
