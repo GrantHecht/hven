@@ -24,6 +24,24 @@
 /// A dimension or term count above 2^26 makes a routine report invalid / undefined. Mismatched
 /// sizes are programming errors and throw std::invalid_argument. Nothing in the kernel calls this
 /// module yet.
+///
+/// Every reported upper bound (and every up-rounded term it is built from) is checked finite and
+/// strictly positive and the reading refused otherwise. With the formulas as written each such
+/// value is >= eta by construction, so the check is defence in depth, not a soundness guard;
+/// reported LOWER bounds (d_lo, d_lo_b, sigma_lo) are not sign-checked for soundness -- a
+/// non-positive lower bound is trivially true -- and the positivity filters on them are liveness
+/// filters. A certificate may always refuse; it never reports a wrong bound.
+///
+/// Liveness limits (soundness is unaffected; these are where a routine always refuses):
+///   - certify_sigma_min is undefined for every m >= 8193 (Gamma(m^2) is NaN: m^2 > 2^26) and
+///     whenever n m > 2^26 (Gamma(n m) in the Frobenius norm of A X_hat is NaN);
+///   - certify_sigma_min is undefined whenever ||X_hat||_F >= 2^512 (xi_F overflows, and e_B =
+///     Gamma(m) alpha_F xi_F +up ... with it), and whenever Gamma(m) alpha_F xi_F >= 1 (with
+///     unscaled tiny columns alpha_F is floored at ~sqrt(m eta) ~ 2^-537 by the underflowing
+///     squares).
+/// A sigma_lo below 2^-537.5, whose square underflows, is reachable: from S-FP when eta_hi is close
+/// to 1 (sqrt(1 - eta_hi) small, e.g. A = [0x1.187134be64577p-537, 0]^T, X_hat = 1.99 * 2^511 gives
+/// 0x1.6bdba3620ad4ap-539) and from G-FP; certify_rank forms c_hi without squaring sigma_lo.
 
 namespace hven::detail::cert {
 
@@ -72,6 +90,8 @@ struct SigmaCertificate {
 enum class RankVerdict { kIndependent, kNear, kBand };
 
 /// R-FP. valid => d_lo <= d* <= d_hi and ||c*|| <= c_hi, d* = dist(cand, range A), c* = A^+ cand;
+/// c_hi = c2 +up ((G_hi /up sigma_lo) /up sigma_lo) +up (e_r /up sigma_lo) (the design's
+/// G_hi /up (sigma_lo *dn sigma_lo) goes negative when sigma_lo^2 underflows), finite and > 0;
 /// g_hi >= ||A^T r|| for the computed residual, e_r >= ||r - r_hat||. kIndependent iff valid and
 /// d_lo >= tau_r (so d* >= tau_r > 0); kNear iff valid and d_hi < tau_r; kBand otherwise.
 struct RankReading {

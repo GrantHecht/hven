@@ -83,6 +83,16 @@ bool finite_all(std::initializer_list<double> v) {
     return std::all_of(v.begin(), v.end(), [](double x) { return std::isfinite(x); });
 }
 
+// Every UPPER bound a reading reports, and every up-rounded term it is built from, must be finite
+// and strictly positive: each is a sum, product or quotient of non-negative quantities whose last
+// operation is an up-rounding (succ), so with the formulas as written each is >= eta and this check
+// never fires -- it is DEFENCE IN DEPTH (the earlier c_hi = c2 +up G_hi /up (sigma_lo *dn sigma_lo)
+// went negative when sigma_lo^2 underflowed; this check refuses any such value). Lower bounds are
+// not sign-checked: a non-positive lower bound is trivially true.
+bool positive_finite_all(std::initializer_list<double> v) {
+    return std::all_of(v.begin(), v.end(), [](double x) { return std::isfinite(x) && x > 0.0; });
+}
+
 bool norms_ok(const ColumnNorms &na) {
     return std::isfinite(na.kappa_a) && na.kappa_a >= 0.0 && std::isfinite(na.alpha_f) &&
            na.alpha_f >= 0.0;
@@ -241,10 +251,16 @@ HVEN_CERT_NOINLINE SigmaCertificate sigma_body(ColsView a, const ColumnNorms &na
     const double eta_hi =
         add_up(add_up(add_up(g_f, e_g), mul_up(mul_up(2.0, beta_f), e_b)), mul_up(e_b, e_b));
     // xi_hi := min(xi_F, sqrt_up(||X||_1 bound *up ||X||_inf bound))
+    // Either arm may overflow to +inf (the ||X||_1 ||X||_inf product overflows while xi_F stays
+    // finite): the min of two upper bounds of ||X_hat||_2 is one, +inf included, so xi_hi stays a
+    // valid upper bound; it is refused below only if it is not finite.
     const double xi_hi = std::min(xi_f, sqrt_up(mul_up(x_col1, x_rowinf)));
-    if (!(std::isfinite(eta_hi) && eta_hi < 1.0 && std::isfinite(xi_hi))) {
+    if (!positive_finite_all({e_b, e_g, beta_f, g_f, eta_hi, xi_hi}) || !(eta_hi < 1.0)) {
         return {false, kNaN, eta_hi, xi_hi};
     }
+    // A quotient above DBL_MAX would come back as pred(+inf) = DBL_MAX, still <= the exact
+    // quotient, so sound by monotonicity; it cannot arise anyway, since xi_hi >= sqrt_up(eta) ~
+    // 2^-537.
     const double sigma_lo = div_dn(sqrt_dn(sub_dn(1.0, eta_hi)), xi_hi);
     if (!(std::isfinite(sigma_lo) && sigma_lo > 0.0)) {
         return {false, kNaN, eta_hi, xi_hi};
@@ -307,10 +323,18 @@ HVEN_CERT_NOINLINE RankReading rank_body(ColsView a, const ColumnNorms &na,
     // d_lo := (rho_lo -dn e_r) -dn (G_hi /up sigma_lo);  d_hi := rho_hi +up e_r
     const double d_lo = sub_dn(sub_dn(rho_lo, e_r), div_up(g_hi, sigma_lo));
     const double d_hi = add_up(rho_hi, e_r);
-    // c_hi := c2 +up (G_hi /up (sigma_lo *dn sigma_lo)) +up (e_r /up sigma_lo)
-    const double c_hi =
-        add_up(add_up(c2, div_up(g_hi, mul_dn(sigma_lo, sigma_lo))), div_up(e_r, sigma_lo));
-    if (!finite_all({rho_hi, rho_lo, e_r, g_hi, d_lo, d_hi, c_hi, c1, nu_a})) {
+    // c_hi := c2 +up ((G_hi /up sigma_lo) /up sigma_lo) +up (e_r /up sigma_lo). The design writes
+    // G_hi /up (sigma_lo *dn sigma_lo); once sigma_lo < 2^-537.5 that square underflows, the
+    // down-rounded product is pred(0) = -eta, and the term -- meant as an upper bound on
+    // G_hi / sigma_lo^2 -- is NEGATIVE (a valid reading with c_hi < 0 <= ||c*||; S-FP with eta_hi
+    // near 1 and G-FP both reach such a sigma_lo). Two up-rounded quotients by the positive
+    // sigma_lo never square a small number and each is >= its exact value, so the term is >= G_hi /
+    // sigma_lo^2 whatever sigma_lo is.
+    const double g_over_sigma2 = div_up(div_up(g_hi, sigma_lo), sigma_lo);
+    const double er_over_sigma = div_up(e_r, sigma_lo);
+    const double c_hi = add_up(add_up(c2, g_over_sigma2), er_over_sigma);
+    if (!finite_all({rho_lo, d_lo}) || !positive_finite_all({nu_a, c1, c2, rho_hi, e_r, g_hi, d_hi,
+                                                             g_over_sigma2, er_over_sigma, c_hi})) {
         return invalid_reading();
     }
     RankVerdict v = RankVerdict::kBand;
@@ -324,6 +348,10 @@ HVEN_CERT_NOINLINE RankReading rank_body(ColsView a, const ColumnNorms &na,
 
 // ---- G-FP ----------------------------------------------------------------------------------
 
+// G-FP's checks (d_lo > 0, c_hi finite and >= 0, sigma_new finite and > 0) are, given a correct
+// c_hi, LIVENESS filters and defence in depth: a non-positive d_lo or sigma_new is a trivially true
+// lower bound. Before the c_hi fix in certify_rank the c_hi >= 0 check was load-bearing (it stopped
+// every negative c_hi from growing a certificate); they are kept deliberately.
 HVEN_CERT_NOINLINE SigmaCertificate grow_body(const SigmaCertificate &s, double d_lo, double c_hi) {
     if (!s.defined || !(s.sigma_lo > 0.0) || !(std::isfinite(d_lo) && d_lo > 0.0) ||
         !(std::isfinite(c_hi) && c_hi >= 0.0)) {
@@ -381,7 +409,7 @@ HVEN_CERT_NOINLINE PivotReading pivot_body(ColsView a, const ColumnNorms &na,
     // c_hi_B := nu_a /up sigma_lo;  d_lo_B := (piv_lo -dn (c_hi_B *up H_hi)) /dn nu_p
     const double c_hi_b = div_up(nu_a, sigma_lo);
     const double d_lo_b = div_dn(sub_dn(piv_lo, mul_up(c_hi_b, h_hi)), nu_p);
-    if (!finite_all({pi, nu_a, nu_p, piv_lo, h_hi, c_hi_b, d_lo_b})) {
+    if (!finite_all({pi, piv_lo, d_lo_b}) || !positive_finite_all({nu_a, nu_p, h_hi, c_hi_b})) {
         return bad;
     }
     return {true, d_lo_b, c_hi_b};
