@@ -65,7 +65,7 @@ UNREVIEWED below).
 | `CopFp.lean` | T-CC r4 §3 test S | the sign enclosure with the ruled divisor guard (group 14h) |
 | `BLemmaFp.lean` | rev8 §5.2 B-FP, code `RC.cpp:379-416` @ `61aad73a5` | `pivot_body`'s `d_lo_B` is a valid distance bound (group 14i) |
 | `CongFp.lean` | PO-1(a) CONG-FP | the mode-A swap curvature bound, sequential-division form (group 14k) |
-| `DescentFp.lean` | dense design §5.5, lead's transcription 2026-12-14 | the descent certificate in FP: AXPY/Claim AX (group 15a); line-model bounds (group 15b) |
+| `DescentFp.lean` | dense design §5.5, lead's transcription 2026-12-14 | the descent certificate in FP: AXPY/Claim AX (group 15a); line-model bounds (group 15b); CERT + D-FP (group 15c) |
 
 The permitted wording above covers groups 1–8 (faithfulness reviews of groups 1–4 and 5–8). Group 9
 (the floating-point layer) has NOT yet had a faithfulness review and is not covered by it.
@@ -557,6 +557,30 @@ lower bound, which `dotHi_ge`/`dotHiV_ge`/`dotHiV_ge_mul_abs` discharge for the 
 | `gammaHi_sound` | `γ ≤ γ_hi := γ̂ +up E_dot(n, P_γ) +up dot_hi(ε_g, \|d\|)` | proved | `γ` = the true `∇q(x)ᵀd` at the stored `x`; hypotheses: `n ≤ 2²⁶`, per-coordinate `\|ĝ_k − ∇q(x)_k\| ≤ ε_g,k` (from `rowGHat_err`), `P_γ ≥ Σ\|ĝ_k d_k\|`, `D_g ≥ Σ ε_g,k·\|d_k\|` |
 | `kappaHi_sound`, `kappaLo_sound` | `κ_lo ≤ κ ≤ κ_hi` with `κ_hi := κ̂ +up E_dot(n, P_κ) +up dot_hi(\|d\|, ε_h)`, `κ_lo := (κ̂ −dn E_dot(n, P_κ)) −dn dot_hi(\|d\|, ε_h)` | proved | `κ` = the true `dᵀHd`; same shape of hypotheses with `ε_h` from `rowHHat_err` |
 | `gammaHiF_ge_dotFl`, `kappaLoF_le_dotFl` | `γ̂ ≤ γ_hi` and `κ_lo ≤ κ̂` (the error terms are non-negative) | proved | what branch (b)'s orientation `γ_hi < 0 ⇒ γ̂ < 0` and the step rule's `κ_lo > 0 ⇒ κ̂ > 0` rest on (used by group 15d) |
+
+### Group 15c (CERT and Theorem D-FP) — UNREVIEWED, proved (statement under review)
+
+*(2026-12-14)* Design §5.5, errata G5 applied. `T_hi(α)` transcribed verbatim: left-associated
+`+up` chain of `α ×up γ_hi`, `Q := 0.5 ×up P`, `Σup_j (BIG_j ×up δ_hi,j)` and
+`(0.5 ×up h_max) ×up S ×up S` with `S := Σup_j δ_hi,j`. `CERT(α)`'s finiteness clause is outside
+the no-overflow model (narrows the defined cases only); the Lean `CERT` is `0 < α` plus
+`T_hi(α) < 0`. `DescentFp.lean`.
+
+**The `α ×dn α` decision (the lead's flagged shape): SOUND as written, no guard needed — proved,
+`certP_ge`.** When `α²` underflows, `α ×dn α = pred(0) = −η < 0`; still `α ×dn α ≤ α²` by Claim
+OUT, and in the `κ_hi < 0` branch the rounded product MULTIPLIES `κ_hi`, so a lower bound of `α²`
+times a negative `κ_hi` is an upper bound of `α²κ_hi` (indeed `(−η)·κ_hi > 0 > α²κ_hi`), and the
+outer `×up` is sign-agnostic. The two refuted shapes (`ft_T2_wrong_sign`, `chi_term_wrong_sign`)
+were DIVISIONS by the rounded product — there the sign flip moves the bound to the wrong side; a
+multiplication cannot.
+
+| Lean name | Statement | Verdict | Notes / added hypotheses |
+|---|---|---|---|
+| `certP_ge` | `α²κ ≤ P` for `κ ≤ κ_hi`, both branches of errata G5's `P`, underflowed `α ×dn α = −η` included | proved | needs no sign test on `α ×dn α` and no `α > 0` |
+| `certified_descent_fp` | **Theorem D-FP** (modular): `0 < α` and `T_hi(α) < 0` imply `q(x⁺) < q(x)` EXACTLY, for the stored `x`, `x⁺` and the QP's own `g`, `H` | proved | hypotheses are exactly groups 15a/15b's claims: `γ ≤ γ_hi`, `κ ≤ κ_hi`, per-coordinate `ε_g`/`ε_h` validity, per-coordinate `\|x⁺_j − (x_j + αd_j)\| ≤ δ_hi,j`, plus `\|H_ij\| ≤ h_max` and `0 ≤ h_max` (a max of absolute values). Proof is the lead's sketch: `lemmaD_identity` twice (`y = x + αd`, then `δ = x⁺ − y` at step 1), `\|∇q(y)_j\| ≤ \|ĝ_j\| + ε_g,j + α(\|ĥ_j\| + ε_h,j)`, `\|δᵀHδ\| ≤ h_max(Σ\|δ_j\|)²` |
+| `denseGHat_err`, `denseHHat_err` | the dense (`r_j = n`) `ε_g`/`ε_h` claims with computed `dot_hi` values | proved | composition of `rowGHat_err`/`rowHHat_err` with `dotHi_ge` |
+| `dense_descent_fp` | **Theorem D-FP, end to end**: `T_hi(α) < 0` with EVERY input computed as designed (`ĝ`, `ε_g`, `ĥ`, `ε_h`, `γ_hi`, `κ_hi`, the `dot_hi` values, the AXPY `δ_hi`) gives exact descent of the stored step | proved | hypotheses: `x`, `g` stored doubles; `n + 1 ≤ 2²⁶`; `0 < α`; `h_max` bounds; `x⁺` arbitrary per coordinate (snap/clamp covered) |
+| `dense_kappaLo_sound` | the dense `κ_lo ≤ dᵀHd` | proved | what the step rule's `κ_lo > 0` reads |
 
 ### Group 11 (T6(b), code `ExactAccumulator` and `farkas_exact_exceeds`) — proved (statement reviewed)
 

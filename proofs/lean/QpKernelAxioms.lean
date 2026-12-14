@@ -408,6 +408,14 @@ import QpKernelProofs
 #print axioms QpKernelProofs.FPModel.kappaLo_sound
 #print axioms QpKernelProofs.FPModel.gammaHiF_ge_dotFl
 #print axioms QpKernelProofs.FPModel.kappaLoF_le_dotFl
+-- Group 15c: CERT and Theorem D-FP (design §5.5, errata G5)
+#print axioms QpKernelProofs.FPModel.certP_ge
+#print axioms QpKernelProofs.FPModel.certified_descent_fp
+#print axioms QpKernelProofs.FPModel.dotHiV_ge_abs_mul
+#print axioms QpKernelProofs.FPModel.denseGHat_err
+#print axioms QpKernelProofs.FPModel.denseHHat_err
+#print axioms QpKernelProofs.FPModel.dense_descent_fp
+#print axioms QpKernelProofs.FPModel.dense_kappaLo_sound
 -- Group 13d: FROB-TRACK-FP refuted
 #print axioms QpKernelProofs.FPModel.ft_T2_wrong_sign
 #print axioms QpKernelProofs.triv_gamma0

@@ -456,6 +456,346 @@ theorem kappaLoF_le_dotFl {n : ℕ} (ĥ d : Fin n → ℝ) {Pκ Dh : ℝ} (hn : 
   unfold kappaLoF
   linarith
 
+/-! ### 15c. CERT and Theorem D-FP (design §5.5, errata G5)
+
+`T_hi(α) := (α ×up γ_hi) +up Q +up Σup_j (BIG_j ×up δ_hi,j) +up ((0.5 ×up h_max) ×up S ×up S)`,
+`BIG_j := |ĝ_j| +up ε_g,j +up (α ×up (|ĥ_j| +up ε_h,j))`, `S := Σup_j δ_hi,j`, `Q := 0.5 ×up P`
+with `P` the upper endpoint of `α²·κ_hi` over `α² ∈ [α ×dn α, α ×up α]`:
+`P = (α ×up α) ×up κ_hi` if `κ_hi ≥ 0`, else `P = (α ×dn α) ×up κ_hi`.
+
+**The `α ×dn α` decision (the lead's flagged shape): SOUND, no guard needed.** `α ×dn α` can be
+`pred(0) = −η` when `α²` underflows — the shape that refuted FROB-TRACK-FP (`ft_T2_wrong_sign`) and
+the `a4a67e874` `c_hi` (`chi_term_wrong_sign`). Those two were DIVISIONS by the rounded product: a
+sign flip in the divisor flips the bound's side. Here the rounded product MULTIPLIES `κ_hi < 0`:
+Claim OUT gives `α ×dn α ≤ α²` unconditionally (`−η ≤ α²` included), multiplying a lower bound of
+`α²` by a negative `κ_hi` yields an upper bound of `α²κ_hi`, and the outer `×up` is sign-agnostic
+(Claim OUT again). `certP_ge` proves it for every value of `α ×dn α` the model allows.
+
+`CERT(α) :⇔ α > 0 ∧ every quantity finite ∧ T_hi(α) < 0`; the finiteness clause is outside the
+no-overflow model (it only narrows the defined cases), so the Lean `CERT` is `0 < α` plus
+`T_hi(α) < 0`. -/
+
+/-- `BIG_j := |ĝ_j| +up ε_g,j +up (α ×up (|ĥ_j| +up ε_h,j))` — the computed bound on
+`|∇q(y)_j|`. -/
+noncomputable def certBig {n : ℕ} (α : ℝ) (ĝ εg ĥ εh : Fin n → ℝ) (j : Fin n) : ℝ :=
+  M.addUp (M.addUp |ĝ j| (εg j)) (M.mulUp α (M.addUp |ĥ j| (εh j)))
+
+/-- `S := Σup_j δ_hi,j`. -/
+noncomputable def certS {n : ℕ} (δ : Fin n → ℝ) : ℝ := M.sumUp (List.ofFn δ)
+
+open Classical in
+/-- Errata G5's `P`: the upper endpoint of `α²·κ_hi` with `α² ∈ [α ×dn α, α ×up α]`. -/
+noncomputable def certP (α κhi : ℝ) : ℝ :=
+  if 0 ≤ κhi then M.mulUp (M.mulUp α α) κhi else M.mulUp (M.mulDn α α) κhi
+
+/-- `α²κ ≤ P` whenever `κ ≤ κ_hi` — BOTH branches, the underflowed `α ×dn α = pred(0) = −η`
+case included (see the section header: multiplication by a negative `κ_hi`, not division). Proved
+(statement under review). -/
+theorem certP_ge {α κ κhi : ℝ} (hκ : κ ≤ κhi) : α ^ 2 * κ ≤ M.certP α κhi := by
+  have hα2 : 0 ≤ α ^ 2 := sq_nonneg α
+  have h0 : α ^ 2 * κ ≤ α ^ 2 * κhi := mul_le_mul_of_nonneg_left hκ hα2
+  unfold certP
+  split_ifs with hs
+  · have h1 : α ^ 2 ≤ M.mulUp α α := by rw [sq]; exact M.mulUp_ge α α
+    have h2 : α ^ 2 * κhi ≤ M.mulUp α α * κhi := mul_le_mul_of_nonneg_right h1 hs
+    have h3 := M.mulUp_ge (M.mulUp α α) κhi
+    linarith
+  · push_neg at hs
+    have h1 : M.mulDn α α ≤ α ^ 2 := by rw [sq]; exact M.mulDn_le α α
+    have h2 : α ^ 2 * κhi ≤ M.mulDn α α * κhi := by nlinarith
+    have h3 := M.mulUp_ge (M.mulDn α α) κhi
+    linarith
+
+/-- `T_hi(α)` (design §5.5, errata G5 applied). -/
+noncomputable def certThi {n : ℕ} (α γhi κhi hmax : ℝ) (ĝ εg ĥ εh δ : Fin n → ℝ) : ℝ :=
+  M.addUp
+    (M.addUp (M.addUp (M.mulUp α γhi) (M.mulUp (1 / 2) (M.certP α κhi)))
+      (M.sumUp (List.ofFn fun j => M.mulUp (M.certBig α ĝ εg ĥ εh j) (δ j))))
+    (M.mulUp (M.mulUp (M.mulUp (1 / 2) hmax) (M.certS δ)) (M.certS δ))
+
+/-- **Theorem D-FP** (design §5.5): `CERT(α)` implies `q(x⁺) < q(x)` EXACTLY, for the stored `x`,
+`x⁺` and the QP's own `g`, `H`. Hypotheses are precisely the claims of the preceding groups:
+`γ ≤ γ_hi` and `κ ≤ κ_hi` (`gammaHi_sound`, `kappaHi_sound`), the per-coordinate gradient and
+curvature-product error bounds (`rowGHat_err`, `rowHHat_err`), the AXPY deviation bounds
+(`axpy_coord_sound` — `x⁺` is otherwise arbitrary, so snap and clamp are covered), and
+`h_max ≥ |H_jk|` with `h_max ≥ 0` (it is a max of absolute values). Proof: the lead's sketch —
+`q(x⁺) − q(x) = [αγ + ½α²κ] + [∇q(y)ᵀδ + ½δᵀHδ]` with `y = x + αd`, `δ = x⁺ − y`
+(`lemmaD_identity` twice), `|∇q(y)_j| ≤ |ĝ_j| + ε_g,j + α(|ĥ_j| + ε_h,j)` and
+`|δᵀHδ| ≤ h_max·(Σ|δ_j|)²`. Proved (statement under review). -/
+theorem certified_descent_fp {n : ℕ} (H : Matrix (Fin n) (Fin n) ℝ) (hH : H.IsSymm)
+    (g x d xp ĝ εg ĥ εh δ : Fin n → ℝ) {α γhi κhi hmax : ℝ}
+    (hα : 0 < α)
+    (hγ : qGrad H g x ⬝ᵥ d ≤ γhi)
+    (hκ : d ⬝ᵥ (H *ᵥ d) ≤ κhi)
+    (hg : ∀ j, |ĝ j - qGrad H g x j| ≤ εg j)
+    (hh : ∀ j, |ĥ j - (H *ᵥ d) j| ≤ εh j)
+    (hδ : ∀ j, |xp j - (x j + α * d j)| ≤ δ j)
+    (hHmax : ∀ i j, |H i j| ≤ hmax) (hmax0 : 0 ≤ hmax)
+    (hcert : M.certThi α γhi κhi hmax ĝ εg ĥ εh δ < 0) :
+    qModel H g xp < qModel H g x := by
+  set y : Fin n → ℝ := x + α • d with hy
+  set dv : Fin n → ℝ := xp - y with hdv
+  have hxp : xp = y + dv := by rw [hdv]; ring
+  have hyj : ∀ j, y j = x j + α * d j := fun j => by
+    rw [hy]; simp [Pi.add_apply, Pi.smul_apply, smul_eq_mul]
+  have hdvj : ∀ j, |dv j| ≤ δ j := fun j => by
+    rw [hdv]
+    have e : (xp - y) j = xp j - (x j + α * d j) := by
+      simp only [Pi.sub_apply, hyj j]
+    rw [e]
+    exact hδ j
+  have hδ0 : ∀ j, 0 ≤ δ j := fun j => (abs_nonneg _).trans (hδ j)
+  -- the two exact identities
+  have hid1 : qModel H g y - qModel H g x =
+      α * (qGrad H g x ⬝ᵥ d) + 1 / 2 * α ^ 2 * (d ⬝ᵥ (H *ᵥ d)) := by
+    rw [hy]
+    exact lemmaD_identity H hH g x d α
+  have hid2 : qModel H g xp - qModel H g y =
+      qGrad H g y ⬝ᵥ dv + 1 / 2 * (dv ⬝ᵥ (H *ᵥ dv)) := by
+    have h := lemmaD_identity H hH g y dv 1
+    rw [one_smul, ← hxp] at h
+    rw [h]
+    ring
+  -- (1) α·γ ≤ α ×up γ_hi
+  have hB1 : α * (qGrad H g x ⬝ᵥ d) ≤ M.mulUp α γhi :=
+    (mul_le_mul_of_nonneg_left hγ hα.le).trans (M.mulUp_ge _ _)
+  -- (2) ½α²κ ≤ Q = 0.5 ×up P
+  have hB2 : 1 / 2 * α ^ 2 * (d ⬝ᵥ (H *ᵥ d)) ≤ M.mulUp (1 / 2) (M.certP α κhi) := by
+    have hP := M.certP_ge hκ (α := α)
+    calc 1 / 2 * α ^ 2 * (d ⬝ᵥ (H *ᵥ d)) = 1 / 2 * (α ^ 2 * (d ⬝ᵥ (H *ᵥ d))) := by ring
+      _ ≤ 1 / 2 * M.certP α κhi := by linarith
+      _ ≤ M.mulUp (1 / 2) (M.certP α κhi) := M.mulUp_ge _ _
+  -- (3) ∇q(y)ᵀδ ≤ Σup_j (BIG_j ×up δ_j)
+  have hgy : ∀ j, |qGrad H g y j| ≤ M.certBig α ĝ εg ĥ εh j := by
+    intro j
+    have e : qGrad H g y j = qGrad H g x j + α * (H *ᵥ d) j := by
+      rw [hy]
+      simp only [qGrad, mulVec_add, mulVec_smul, Pi.add_apply, Pi.smul_apply, smul_eq_mul]
+      ring
+    have habs1 : |qGrad H g x j| ≤ |ĝ j| + εg j := by
+      have h1 : |qGrad H g x j| ≤ |ĝ j| + |qGrad H g x j - ĝ j| := by
+        have := abs_add_le (ĝ j) (qGrad H g x j - ĝ j)
+        simpa using this
+      have h2 : |qGrad H g x j - ĝ j| ≤ εg j := by rw [abs_sub_comm]; exact hg j
+      linarith
+    have habs2 : |(H *ᵥ d) j| ≤ |ĥ j| + εh j := by
+      have h1 : |(H *ᵥ d) j| ≤ |ĥ j| + |(H *ᵥ d) j - ĥ j| := by
+        have := abs_add_le (ĥ j) ((H *ᵥ d) j - ĥ j)
+        simpa using this
+      have h2 : |(H *ᵥ d) j - ĥ j| ≤ εh j := by rw [abs_sub_comm]; exact hh j
+      linarith
+    have h3 : |qGrad H g y j| ≤ (|ĝ j| + εg j) + α * (|ĥ j| + εh j) := by
+      rw [e]
+      have h4 := abs_add_le (qGrad H g x j) (α * (H *ᵥ d) j)
+      have h5 : |α * (H *ᵥ d) j| = α * |(H *ᵥ d) j| := by
+        rw [abs_mul, abs_of_pos hα]
+      have h6 : α * |(H *ᵥ d) j| ≤ α * (|ĥ j| + εh j) :=
+        mul_le_mul_of_nonneg_left habs2 hα.le
+      linarith
+    have h7 : |ĝ j| + εg j ≤ M.addUp |ĝ j| (εg j) := M.addUp_ge _ _
+    have h8 : α * (|ĥ j| + εh j) ≤ M.mulUp α (M.addUp |ĥ j| (εh j)) :=
+      (mul_le_mul_of_nonneg_left (M.addUp_ge _ _) hα.le).trans (M.mulUp_ge _ _)
+    have h9 := M.addUp_ge (M.addUp |ĝ j| (εg j)) (M.mulUp α (M.addUp |ĥ j| (εh j)))
+    unfold certBig
+    linarith
+  have hB3 : qGrad H g y ⬝ᵥ dv ≤
+      M.sumUp (List.ofFn fun j => M.mulUp (M.certBig α ĝ εg ĥ εh j) (δ j)) := by
+    have hterm : ∀ j, qGrad H g y j * dv j ≤ M.mulUp (M.certBig α ĝ εg ĥ εh j) (δ j) := by
+      intro j
+      have h1 : qGrad H g y j * dv j ≤ |qGrad H g y j| * |dv j| := by
+        calc qGrad H g y j * dv j ≤ |qGrad H g y j * dv j| := le_abs_self _
+          _ = |qGrad H g y j| * |dv j| := abs_mul _ _
+      have h2 : |qGrad H g y j| * |dv j| ≤ M.certBig α ĝ εg ĥ εh j * δ j :=
+        mul_le_mul (hgy j) (hdvj j) (abs_nonneg _) ((abs_nonneg _).trans (hgy j))
+      exact (h1.trans h2).trans (M.mulUp_ge _ _)
+    calc qGrad H g y ⬝ᵥ dv = ∑ j, qGrad H g y j * dv j := rfl
+      _ ≤ ∑ j, M.mulUp (M.certBig α ĝ εg ĥ εh j) (δ j) :=
+          Finset.sum_le_sum fun j _ => hterm j
+      _ = (List.ofFn fun j => M.mulUp (M.certBig α ĝ εg ĥ εh j) (δ j)).sum :=
+          List.sum_ofFn.symm
+      _ ≤ M.sumUp _ := M.sumUp_ge _
+  -- (4) ½δᵀHδ ≤ (0.5 ×up h_max) ×up S ×up S
+  have hSd : ∑ j, |dv j| ≤ M.certS δ := by
+    calc ∑ j, |dv j| ≤ ∑ j, δ j := Finset.sum_le_sum fun j _ => hdvj j
+      _ = (List.ofFn δ).sum := List.sum_ofFn.symm
+      _ ≤ M.certS δ := M.sumUp_ge _
+  have hSd0 : 0 ≤ ∑ j, |dv j| := Finset.sum_nonneg fun _ _ => abs_nonneg _
+  have hS0 : 0 ≤ M.certS δ := hSd0.trans hSd
+  have hrow : ∀ i, |(H *ᵥ dv) i| ≤ hmax * ∑ j, |dv j| := by
+    intro i
+    have e2 : (H *ᵥ dv) i = ∑ j, H i j * dv j := rfl
+    rw [e2]
+    calc |∑ j, H i j * dv j| ≤ ∑ j, |H i j * dv j| := Finset.abs_sum_le_sum_abs _ _
+      _ ≤ ∑ j, hmax * |dv j| := Finset.sum_le_sum fun j _ => by
+          rw [abs_mul]
+          exact mul_le_mul_of_nonneg_right (hHmax i j) (abs_nonneg _)
+      _ = hmax * ∑ j, |dv j| := (Finset.mul_sum _ _ _).symm
+  have hquad_real : dv ⬝ᵥ (H *ᵥ dv) ≤ hmax * ((∑ j, |dv j|) * (∑ j, |dv j|)) := by
+    calc dv ⬝ᵥ (H *ᵥ dv) = ∑ i, dv i * (H *ᵥ dv) i := rfl
+      _ ≤ ∑ i, |dv i| * (hmax * ∑ j, |dv j|) := Finset.sum_le_sum fun i _ => by
+          calc dv i * (H *ᵥ dv) i ≤ |dv i * (H *ᵥ dv) i| := le_abs_self _
+            _ = |dv i| * |(H *ᵥ dv) i| := abs_mul _ _
+            _ ≤ |dv i| * (hmax * ∑ j, |dv j|) :=
+                mul_le_mul_of_nonneg_left (hrow i) (abs_nonneg _)
+      _ = hmax * ((∑ i, |dv i|) * (∑ j, |dv j|)) := by
+          rw [← Finset.sum_mul]
+          ring
+  have hB4 : 1 / 2 * (dv ⬝ᵥ (H *ᵥ dv)) ≤
+      M.mulUp (M.mulUp (M.mulUp (1 / 2) hmax) (M.certS δ)) (M.certS δ) := by
+    set Sd := ∑ j, |dv j| with hSdDef
+    set S := M.certS δ with hSDef
+    have hm1 : (1 : ℝ) / 2 * hmax ≤ M.mulUp (1 / 2) hmax := M.mulUp_ge _ _
+    have hm2 := M.mulUp_ge (M.mulUp (1 / 2) hmax) S
+    have hm3 := M.mulUp_ge (M.mulUp (M.mulUp (1 / 2) hmax) S) S
+    have h2 : Sd * Sd ≤ S * S := mul_le_mul hSd hSd hSd0 hS0
+    have h3 : 1 / 2 * hmax * S ≤ M.mulUp (1 / 2) hmax * S :=
+      mul_le_mul_of_nonneg_right hm1 hS0
+    have h4 : 1 / 2 * hmax * S * S ≤ M.mulUp (M.mulUp (1 / 2) hmax) S * S :=
+      mul_le_mul_of_nonneg_right (h3.trans hm2) hS0
+    have h5 : 1 / 2 * (dv ⬝ᵥ (H *ᵥ dv)) ≤ 1 / 2 * (hmax * (Sd * Sd)) := by
+      linarith [hquad_real]
+    have h6 : 1 / 2 * (hmax * (Sd * Sd)) ≤ 1 / 2 * (hmax * (S * S)) := by
+      have := mul_le_mul_of_nonneg_left h2 hmax0
+      linarith
+    have e : 1 / 2 * (hmax * (S * S)) = 1 / 2 * hmax * S * S := by ring
+    linarith
+  -- assemble
+  have ha1 := M.addUp_ge (M.mulUp α γhi) (M.mulUp (1 / 2) (M.certP α κhi))
+  have ha2 := M.addUp_ge
+    (M.addUp (M.mulUp α γhi) (M.mulUp (1 / 2) (M.certP α κhi)))
+    (M.sumUp (List.ofFn fun j => M.mulUp (M.certBig α ĝ εg ĥ εh j) (δ j)))
+  have ha3 := M.addUp_ge
+    (M.addUp (M.addUp (M.mulUp α γhi) (M.mulUp (1 / 2) (M.certP α κhi)))
+      (M.sumUp (List.ofFn fun j => M.mulUp (M.certBig α ĝ εg ĥ εh j) (δ j))))
+    (M.mulUp (M.mulUp (M.mulUp (1 / 2) hmax) (M.certS δ)) (M.certS δ))
+  have hfinal := hcert
+  unfold certThi at hfinal
+  linarith [hid1, hid2, hB1, hB2, hB3, hB4]
+
+/-! #### The end-to-end dense composition
+
+Every hypothesis of `certified_descent_fp` discharged by the shipped formulas themselves: the rows
+dense (`r_j = n`), the `dot_hi` values the concrete up-accumulations, the `δ_hi` the AXPY bounds.
+What remains of `CERT(α)` is exactly its computed test `T_hi(α) < 0` (and `α > 0`); `x`, `g`
+stored doubles, `n + 1 ≤ 2²⁶`, `h_max` a bound on `|H_jk|`. -/
+
+/-- The mirror of `dotHiV_ge_mul_abs` with the absolute value on the left factor:
+`Σ |a_k|·b_k ≤ dot_hi(|a|, |b|)`. -/
+theorem dotHiV_ge_abs_mul {K : ℕ} (a b : Fin K → ℝ) : ∑ k, |a k| * b k ≤ M.dotHiV a b := by
+  refine le_trans (Finset.sum_le_sum fun k _ => ?_) (M.dotHiV_ge a b)
+  calc |a k| * b k ≤ |a k| * |b k| := mul_le_mul_of_nonneg_left (le_abs_self _) (abs_nonneg _)
+    _ = |a k * b k| := (abs_mul _ _).symm
+
+variable {n : ℕ}
+
+/-- `ĝ` from scratch over dense rows: `ĝ_j = fl(g_j + Σ_k H_jk x_k)` by the plain loop. -/
+noncomputable def denseGHat (g : Fin n → ℝ) (H : Matrix (Fin n) (Fin n) ℝ)
+    (x : Fin n → ℝ) : Fin n → ℝ :=
+  fun j => M.rowGHat (g j) (List.ofFn fun k => (H j k, x k))
+
+/-- `ε_g` with `a_j := dot_hi(|H_j·|, |x|)` computed. -/
+noncomputable def denseEpsG (g : Fin n → ℝ) (H : Matrix (Fin n) (Fin n) ℝ)
+    (x : Fin n → ℝ) : Fin n → ℝ :=
+  fun j => M.epsG (g j) n (M.dotHi (List.ofFn fun k => (H j k, x k)))
+
+/-- `ĥ = fl(Hd)` over dense rows. -/
+noncomputable def denseHHat (H : Matrix (Fin n) (Fin n) ℝ) (d : Fin n → ℝ) : Fin n → ℝ :=
+  fun j => M.rowHHat (List.ofFn fun k => (H j k, d k))
+
+/-- `ε_h` with `a_j := dot_hi(|H_j·|, |d|)` computed. -/
+noncomputable def denseEpsH (H : Matrix (Fin n) (Fin n) ℝ) (d : Fin n → ℝ) : Fin n → ℝ :=
+  fun j => M.epsH n (M.dotHi (List.ofFn fun k => (H j k, d k)))
+
+/-- The AXPY deviation bounds `δ_hi,j` of the stored step. -/
+noncomputable def denseDelta (x : Fin n → ℝ) (α : ℝ) (d xp : Fin n → ℝ) : Fin n → ℝ :=
+  fun j => M.axpyDeltaHi (xp j) (M.fl (x j + M.fl (α * d j))) (M.fl (α * d j))
+
+/-- `γ_hi` with `P_γ := dot_hi(|ĝ|, |d|)` and `dot_hi(ε_g, |d|)` computed. -/
+noncomputable def denseGammaHi (g : Fin n → ℝ) (H : Matrix (Fin n) (Fin n) ℝ)
+    (x d : Fin n → ℝ) : ℝ :=
+  M.gammaHiF (M.denseGHat g H x) d (M.dotHiV (M.denseGHat g H x) d)
+    (M.dotHiV (M.denseEpsG g H x) d)
+
+/-- `κ_hi` with `P_κ := dot_hi(|d|, |ĥ|)` and `dot_hi(|d|, ε_h)` computed. -/
+noncomputable def denseKappaHi (H : Matrix (Fin n) (Fin n) ℝ) (d : Fin n → ℝ) : ℝ :=
+  M.kappaHiF (M.denseHHat H d) d (M.dotHiV d (M.denseHHat H d))
+    (M.dotHiV d (M.denseEpsH H d))
+
+/-- `κ_lo`, same computed inputs. -/
+noncomputable def denseKappaLo (H : Matrix (Fin n) (Fin n) ℝ) (d : Fin n → ℝ) : ℝ :=
+  M.kappaLoF (M.denseHHat H d) d (M.dotHiV d (M.denseHHat H d))
+    (M.dotHiV d (M.denseEpsH H d))
+
+/-- The dense `ε_g` claim, composed. -/
+theorem denseGHat_err (g : Fin n → ℝ) (H : Matrix (Fin n) (Fin n) ℝ) (x : Fin n → ℝ)
+    (hrepg : ∀ j, M.rep (g j)) (hn : n + 1 ≤ 2 ^ 26) (j : Fin n) :
+    |M.denseGHat g H x j - qGrad H g x j| ≤ M.denseEpsG g H x j := by
+  have h := M.rowGHat_err (g j) (hrepg j) (List.ofFn fun k => (H j k, x k))
+    (by rw [List.length_ofFn]; exact hn) (M.dotHi_ge _)
+  have e1 : ((List.ofFn fun k => (H j k, x k)).map fun p => p.1 * p.2).sum
+      = ∑ k, H j k * x k := by
+    rw [List.map_ofFn]
+    simp only [Function.comp_def]
+    exact List.sum_ofFn
+  have e2 : qGrad H g x j = g j + ∑ k, H j k * x k := by
+    simp only [qGrad, Pi.add_apply]
+    have e : (H *ᵥ x) j = ∑ k, H j k * x k := rfl
+    rw [e]
+    ring
+  rw [e1, ← e2] at h
+  have e3 : (List.ofFn fun k => (H j k, x k)).length = n := by simp
+  rw [e3] at h
+  simpa [denseGHat, denseEpsG] using h
+
+/-- The dense `ε_h` claim, composed. -/
+theorem denseHHat_err (H : Matrix (Fin n) (Fin n) ℝ) (d : Fin n → ℝ)
+    (hn : n ≤ 2 ^ 26) (j : Fin n) :
+    |M.denseHHat H d j - (H *ᵥ d) j| ≤ M.denseEpsH H d j := by
+  have h := M.rowHHat_err (List.ofFn fun k => (H j k, d k))
+    (by rw [List.length_ofFn]; exact hn) (M.dotHi_ge _)
+  have e1 : ((List.ofFn fun k => (H j k, d k)).map fun p => p.1 * p.2).sum
+      = ∑ k, H j k * d k := by
+    rw [List.map_ofFn]
+    simp only [Function.comp_def]
+    exact List.sum_ofFn
+  have e2 : (H *ᵥ d) j = ∑ k, H j k * d k := rfl
+  rw [e1, ← e2] at h
+  have e3 : (List.ofFn fun k => (H j k, d k)).length = n := by simp
+  rw [e3] at h
+  simpa [denseHHat, denseEpsH] using h
+
+/-- **Theorem D-FP, end to end** for the dense shipped formulas: `T_hi(α) < 0` with every input
+computed as the design computes it — `ĝ`, `ε_g`, `ĥ`, `ε_h` by the loops, the `dot_hi` values by
+the up-accumulation, `δ_hi` by AXPY — gives exact descent of the STORED `x⁺` over the stored `x`.
+Proved (statement under review). -/
+theorem dense_descent_fp (H : Matrix (Fin n) (Fin n) ℝ) (hH : H.IsSymm)
+    (g x d xp : Fin n → ℝ) {α hmax : ℝ}
+    (hrepx : ∀ j, M.rep (x j)) (hrepg : ∀ j, M.rep (g j))
+    (hn : n + 1 ≤ 2 ^ 26) (hα : 0 < α)
+    (hHmax : ∀ i j, |H i j| ≤ hmax) (hmax0 : 0 ≤ hmax)
+    (hcert : M.certThi α (M.denseGammaHi g H x d) (M.denseKappaHi H d) hmax
+      (M.denseGHat g H x) (M.denseEpsG g H x) (M.denseHHat H d) (M.denseEpsH H d)
+      (M.denseDelta x α d xp) < 0) :
+    qModel H g xp < qModel H g x := by
+  have hn' : n ≤ 2 ^ 26 := Nat.le_of_succ_le hn
+  refine M.certified_descent_fp H hH g x d xp (M.denseGHat g H x) (M.denseEpsG g H x)
+    (M.denseHHat H d) (M.denseEpsH H d) (M.denseDelta x α d xp) hα ?_ ?_ ?_ ?_ ?_
+    hHmax hmax0 hcert
+  · exact M.gammaHi_sound H g x d _ _ hn' (M.denseGHat_err g H x hrepg hn)
+      (M.dotHiV_ge _ _) (M.dotHiV_ge_mul_abs _ _)
+  · exact M.kappaHi_sound H d _ _ hn' (M.denseHHat_err H d hn')
+      (M.dotHiV_ge _ _) (M.dotHiV_ge_abs_mul _ _)
+  · exact M.denseGHat_err g H x hrepg hn
+  · exact M.denseHHat_err H d hn'
+  · exact fun j => M.axpy_coord_sound (x j) α (d j) (xp j) (hrepx j)
+
+/-- The dense `κ_lo` is a true lower curvature bound (what the step rule's `κ_lo > 0` reads). -/
+theorem dense_kappaLo_sound (H : Matrix (Fin n) (Fin n) ℝ) (d : Fin n → ℝ)
+    (hn : n ≤ 2 ^ 26) :
+    M.denseKappaLo H d ≤ d ⬝ᵥ (H *ᵥ d) :=
+  M.kappaLo_sound H d _ _ hn (M.denseHHat_err H d hn)
+    (M.dotHiV_ge _ _) (M.dotHiV_ge_abs_mul _ _)
+
 end FPModel
 
 end QpKernelProofs
