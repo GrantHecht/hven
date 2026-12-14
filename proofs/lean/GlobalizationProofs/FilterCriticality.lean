@@ -2,12 +2,14 @@ import GlobalizationProofs.SqpCriticality
 import GlobalizationProofs.FilterFeasibility
 
 /-!
-# IF-2: the filter / WB05 instantiation of the CriticalityRun skeleton — green core only
+# IF-2: the filter / WB05 instantiation of the CriticalityRun skeleton
 
-IF-2 was RELEASED statements-first by the lead (2026-12-14, ruling on the SQ-1 hand-back).
-This file holds ONLY the genuinely cheap structural pieces; every substantive theorem of the
-program is a SIGNATURE in `proofs/lean/notes/filter-criticality-statements.md` (type-checked
-there via the sorry-scratch method), awaiting the lead's statement review before any proof.
+IF-2 was RELEASED statements-first by the lead (2026-12-14, ruling on the SQ-1 hand-back);
+the statement review (same day) then APPROVED THE PROOFS in the order PM → T2b → T2 → T3 →
+T3c → T10 → T5, and this file now holds them all, green (status and the per-theorem
+FilterParams field table: `proofs/lean/notes/filter-criticality-statements.md` §8). Every
+theorem is a CONDITIONAL SCHEMA over the IL rows of that document's §4 — hypotheses about
+the oracle run, not claims the shipped solver satisfies them.
 
 **Judged against WB05 only** (Wächter & Biegler, SIAM J. Optim. 16(1):1–31 (2005), the line
 search filter method's global convergence analysis; display and lemma numbers cited are that
