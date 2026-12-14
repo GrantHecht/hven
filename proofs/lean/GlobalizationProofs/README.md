@@ -620,6 +620,15 @@ minor ones. Resolutions:
 - **N-R2-3, "fallback must be restoration or a stop".** Reworded everywhere to the exact
   condition `FallbackSound`: a reference step (restoration is one) or an unchanged modelled state.
 
+A third review (Codex, at `b1a40ae22`) covered the 2026-12-14 additions below: thirty groups,
+of which seven were WRONG, fifteen OVERCLAIM, six FAITHFUL-WITH-WORDING and two FAITHFUL. The fix
+round (`d16b312c9`, `0778f879a`, `3a6f7d536`) withdrew or relabelled every WRONG item, applied the
+review's smallest fixes to the OVERCLAIM and WITH-WORDING items, and classified every refutation
+as SHIPPED-BEHAVIOUR, RULE-LEVEL or LOGICAL COUNTERMODEL. A scoped re-review (Opus, at
+`3a6f7d536`) resolved twenty-five groups and asked for three wording fixes (SR-6 hand-back exits,
+IU-3 contract scope and open exposures, SE-1 routing hypothesis), applied at `2293add6e` and
+checked by the lead. Signed off 2026-12-14.
+
 ## Prior mechanizations (web search, 2026-12-12)
 
 Found nearby:
@@ -675,15 +684,18 @@ scalar and its Theorem 2 argument is a radius interval. A sensible next target i
 and 5 plus Theorem 2 on a concrete ℝⁿ layer, with the QP step treated as an oracle with the
 postconditions of Lemma 4.
 
-## Additions after the 2026-12-12 faithfulness review (UNREVIEWED)
+## Additions after the 2026-12-12 faithfulness review (reviewed 2026-12-14)
 
 Nothing above this section is modified by the entries below; every wording covered by the
 2026-12-12 review and the scoped re-review stands as written. Each entry here is dated and
-UNREVIEWED: its status is "proved (statement under review)". Code citations in this section are
-pinned at `m8-api-round` @ f651ed1f8 (the v0.2.1 globalization-menu pin), not a1bcf9a30.
+REVIEWED: review by Codex at `b1a40ae22`, scoped re-review by Opus at `3a6f7d536`, final wording
+checked by the lead at `2293add6e`; signed off 2026-12-14. "Reviewed" means the statements and
+prose are faithful as scoped, nothing more: it is not a solver-run convergence claim, and a
+conditional schema stays conditional. Code citations in this section are pinned at
+`m8-api-round` @ f651ed1f8 (the v0.2.1 globalization-menu pin), not a1bcf9a30.
 
 **2026-12-14 — SF-1 (`SqpQuadratic`), menu entry SF-1: KLV Theorem 1 at hven SQP's quadratic
-`pred_df`.** Status: proved (statement under review). The module makes the SQP instantiation of
+`pred_df`.** Status: proved (statement reviewed 2026-12-14). The module makes the SQP instantiation of
 the model-generalized convergence layer a named artifact: `PredData` is the predicted-reduction
 oracle (`ctx.pred_df` as `src/sqp/sqp_solver.cpp:11415-11416` computes it, quadratic form
 `predicted_decrease` `sqp_solver.cpp:1218-1226` = KLV24 (6b)); `fStep_iff_code` /
@@ -706,7 +718,7 @@ the acceptance-core relation at the abstract oracle (judged commits + restoratio
 unjudged commits are SF-3/SF-6/SR-1's entries, covered conditionally in `SqpResume`).
 
 **2026-12-14 — SQ-1 layers 1+2 (`SqpCauchy`), menu entry SQ-1 / strat F12.** Status: proved
-(statement under review). Kind: (B) throughout — statements about the v0.2.1 REPAIR (Cauchy
+(statement reviewed 2026-12-14). Kind: (B) throughout — statements about the v0.2.1 REPAIR (Cauchy
 safeguard + Δ° reset, disposition LABEL+SAFEGUARD), not about shipped behaviour; the shipped
 code is the gap the module header cites (`funnel.cpp:47-114` no decrease condition;
 `qp_inexact_acceptance.h:39-64`; `sqp_solver.cpp:11236-11238` failed-QP gate;
@@ -736,7 +748,7 @@ established; the layer-2 theorems give a conditional lower bound and do not yet 
 proposed stationarity repair. Code hypotheses C1-C4 in the module docstring.
 
 **2026-12-14 — SR-1 (`SqpResumeClamped`), menu entry SR-1: the clamped resume re-base (conform
-candidate) and the shipped form's missing invariant.** Status: proved (statement under review).
+candidate) and the shipped form's missing invariant.** Status: proved (statement reviewed 2026-12-14).
 The corrected statement set (i)–(iii) the menu carries is largely this tree's existing
 `SqpResume` work (the 2026-12-12 review's blockers were resolved there): (i) =
 `gate_contract` + `clamp_gate` (membership at the requesting iterate forces τ⁺ ≤ 0.55τ at the
@@ -770,7 +782,7 @@ driver-level transition enumeration, warm/full-step and zero-step commits includ
 needed, and the clamp does not restore membership at the resume itself.
 
 **2026-12-14 — IC-3 (`IpmSlackReset`), menu entry IC-3 / ipm C.4: the two-sided slack reset,
-prove-or-refute.** Status: proved (statement under review). Against the shipped
+prove-or-refute.** Status: proved (statement reviewed 2026-12-14). Against the shipped
 `apply_reset_slacks` (`barrier_math.h:35-55`, transcribed per component as `resetSlack`).
 **(ii) REFUTED, as the menu expected — SHIPPED-BEHAVIOUR** (concrete inputs take the shipped
 branch: at the shipped floor `r = 1e−12`, `ipm_options.h:345-346`, choose `μ > 0`, `g = −1`,
@@ -793,7 +805,7 @@ statement relating states — cannot transfer there. Code hypotheses J1–J4 in 
 docstring.
 
 **2026-12-14 — IU-1 (`IpmWipe`), menu entry IU-1 / ipm C.9b: the fixed wipe floor at shipped
-constants, and the μ-tied repair.** Status: proved (statement under review).
+constants, and the μ-tied repair.** Status: proved (statement reviewed 2026-12-14).
 `ipmWipeParams` fixes the shipped constant set (`τ̄ = 1`, `κ̄ = 3/2`, `β = 9999/10000`,
 `κ = 1/2`; `funnel_acceptance.h:14-23`; the KLV δ field is inhabited by 1/2 and never consulted
 by the instance). `wipe_floor_counterexample_shipped` instantiates the proved abstract
@@ -816,7 +828,7 @@ menu's CONFORM disposition (drop the wipe) closes the handoff hole entirely. Cod
 W1–W4 in the module docstring.
 
 **2026-12-14 — IM-1 (`IpmClassicMerit`), menu entry IM-1 / strat Q11: the classic-merit
-2-cycle.** Status: proved (statement under review). Against `ClassicMeritAcceptance`'s shipped
+2-cycle.** Status: proved (statement reviewed 2026-12-14). Against `ClassicMeritAcceptance`'s shipped
 l1 variant (`ipm_solver_globalization.cpp:350-410`, acceptance `:391` `merit-decrease OR
 secondary_accept`; `secondary_accept` `:261-265`; `compute_penalties` `:255-259` with `l2` the
 SQUARED norm; scale `sc ≥ 0.1` always, `:361-363`). `classic_merit_two_cycle`: smooth (affine)
@@ -836,7 +848,7 @@ hypotheses M1–M3 in the module docstring). A solver-reachability claim would a
 the direction and multiplier dynamics.
 
 **2026-12-14 — SF-2 (`SqpSignature`), menu entry SF-2 / sqp-rep F4: the restoration
-signature.** Status: proved (statement under review). The judge's rejection branch
+signature.** Status: proved (statement reviewed 2026-12-14). The judge's rejection branch
 (`funnel.cpp:63-77`) transcribed as a verdict function (positive-condition form of the (8)
 test); `judge_eq_restore_iff` characterizes `kRestore` as (8)-failure plus the full signature.
 F4(a) `no_restore_without_rejections` (no request below the count gate); F4(b)
@@ -854,7 +866,7 @@ count can also include routed failures never judged (`funnel.h:139-147`). Fail-s
 lever's value stays with the register. Code hypotheses S1–S4 in the module docstring.
 
 **2026-12-14 — SF-4 (`SqpRetraction`), SF-5 (`SqpBoxInvariance`), SF-6 (`SqpZeroStep`),
-SF-7 (`FunnelConstantsTwo`).** Status: proved (statements under review).
+SF-7 (`FunnelConstantsTwo`).** Status: proved (statements reviewed 2026-12-14).
 *SF-4* (sqp-rep #22): the retraction state machine (`funnel.h:441-451`, `funnel.cpp:38-39`)
 transcribed; `retract_judge_width_id` (retraction restores the pre-judge width for every
 verdict), `retract_noop_unjudged` + `retract_idempotent` (no standing judgement → no-op; a
@@ -893,7 +905,7 @@ bound is strictly weaker) — the "which funnel" claim as a checked artifact; th
 decision stays the register's A/B.
 
 **2026-12-14 — SR-2, SR-3, SR-4, SR-6 (`SqpRestorationGuards`).** Status: proved (statements
-under review). *SR-2* adds no new module: the run-level composition the menu asked for is
+reviewed 2026-12-14). *SR-2* adds no new module: the run-level composition the menu asked for is
 `SqpResume.clamped_capped_theorem1` / `reduction_run_never_widens` (the SR-1 row above) —
 **CONDITIONALLY closed** there, under the SR-1 row's K2 transition hypothesis (see that row;
 the driver-level enumeration is still open). *SR-3* (`restoration_entry_admissible`,
@@ -930,7 +942,7 @@ GENERIC composition lemma per gate component, NOT a run property (failure exits 
 and accepted steps lie between successful episodes, so the back-to-back chain is a model
 idealization) and NOT at the funnel h. Code hypotheses G1–G4 in the module header.
 
-**2026-12-14 — SS-1, ST-1, ST-2 (`SqpTrustRegion`).** Status: proved (statements under review).
+**2026-12-14 — SS-1, ST-1, ST-2 (`SqpTrustRegion`).** Status: proved (statements reviewed 2026-12-14).
 *SS-1* (sqp-rep #19; gate `sqp_solver.cpp:11529-11531`): `soc_step_sound` — SOC acceptance
 soundness inherited from `refStep_preserves` because the SOC trial is judged by the UNCHANGED
 strategy; the oracle quantification covers the reused original `pred_df` (the invariant
@@ -958,7 +970,7 @@ NOT necessarily restoration**: a rejected regular trial at the floor may finish 
 that rejected trials cannot commit (the commit-site sweep stays hypothesis T3/sqp-rep A.6).
 Code hypotheses T1–T3 in the module header.
 
-**2026-12-14 — SE-1, SE-2, SE-3 (`SqpElastic`).** Status: proved (statements under review).
+**2026-12-14 — SE-1, SE-2, SE-3 (`SqpElastic`).** Status: proved (statements reviewed 2026-12-14).
 *SE-2* (sqp-rep #25/F7, strat Q4; `elastic.h:146-234`, ONE RELAXED ROW modelled): `no_loss`
 (relaxed row ⊇ original), `witness_feasible` (`(p_ref, |residual|)` satisfies the relaxed row
 at any radius — PER RELAXED ROW; the complete elastic QP is feasible only TO THE CONFIGURED ROW
@@ -991,7 +1003,7 @@ corrected reading); prove both from a concrete driver model or the equivalence c
 withdrawn. Code hypotheses N1–N2, E1–E4 in the module header.
 
 **2026-12-14 — IC-5 (`IpmStepRules`), IF-1 remaining (`IpmFilterBudget`), IM-2
-(`IpmOptionLattice`).** Status: proved (statements under review).
+(`IpmOptionLattice`).** Status: proved (statements reviewed 2026-12-14).
 *IC-5 Q2* (`barrier_math.h:62-73`, `ipm_solver_globalization.cpp:933-961`): `ftbAlpha_pos`,
 `ftbAlpha_le_one`, `ftb_keeps_margin` + `ftb_keeps_positive` (EVERY α in (0, cap] keeps
 `(1−bfrac)·s > 0` — the whole backtracking ladder), `block_min_safe` (both shipped rules
@@ -1040,7 +1052,7 @@ narrowing stays hypothesis W2 (hven-original, ON/OFF empirical). Code hypotheses
 module header.
 
 **2026-12-14 — IR-5 (`IpmL1Condensation`), ipm-rep #37 / C.8.** Status: proved (statements
-under review). The condensed l1 restoration's per-row block elimination
+reviewed 2026-12-14). The condensed l1 restoration's per-row block elimination
 (`l1_restoration.h:60-125`; `update_pivots`, `condensed_residuals`, `recover_elastic_steps` at
 `ipm_solver_globalization.cpp:2628-2784`) against WB06 §3.3's explicit elastic system, one row
 (elastic groups of different rows never couple, so the scalar identity is the block identity):
@@ -1057,7 +1069,7 @@ stays empirical and gates the M8 decision, per deviation (a)'s disclosed 1/μ pi
 asymmetry). Code hypotheses C1–C3 in the module header.
 
 **2026-12-14 — IC-1(a), IC-2 restored (27b), IC-4, IU-3 (`IpmConformed`).** Status: proved
-(statements under review). *IC-1(a)* (strat Q1; `watchdog.h:33-49`): `ladder_exponents_cover`
+(statements reviewed 2026-12-14). *IC-1(a)* (strat Q1; `watchdog.h:33-49`): `ladder_exponents_cover`
 (the extended ladder's seeding arithmetic is exact — tested exponents are
 `{0, …, m(1+N) − 1}`, no re-test, no gap), `committed_below_every_tested` +
 `committed_not_tested` (the exhaustion commit `d^{−m(1+N)}` was never examined, at every
