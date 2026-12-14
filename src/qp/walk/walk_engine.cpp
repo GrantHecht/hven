@@ -1310,9 +1310,10 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
         bool mu_free_replaced = false;
         [[maybe_unused]] const Index pass_flips = counters.diagnostics.dep_inertia_reread_flips;
         const auto reread_mu_free = [&] {
-            const bool replaced = reread_wrong_inertia(qp, ws, x, counters, eff_opts, verdict);
-            mu_free_replaced = mu_free_replaced || replaced;
-            return replaced;
+            const bool mu_free_reread_replaced =
+                reread_wrong_inertia(qp, ws, x, counters, eff_opts, verdict);
+            mu_free_replaced = mu_free_replaced || mu_free_reread_replaced;
+            return mu_free_reread_replaced;
         };
 #ifdef HVEN_TESTING
         // Cleared BEFORE the call, so a pass that reaches no verdict site

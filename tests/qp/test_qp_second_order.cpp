@@ -1200,7 +1200,18 @@ const std::vector<std::pair<std::string, std::string>> &sanctioned_report_lines(
         {"src/qp/walk/walk_engine.cpp", "bool mu_free_replaced = false;"},
         {"src/qp/walk/walk_engine.cpp", "[[maybe_unused]] const Index pass_flips = "
                                         "counters.diagnostics.dep_inertia_reread_flips;"},
-        {"src/qp/walk/walk_engine.cpp", "mu_free_replaced = mu_free_replaced || replaced;"},
+        {"src/qp/walk/walk_engine.cpp", "const auto reread_mu_free = [&] {"},
+        {"src/qp/walk/walk_engine.cpp", "const bool mu_free_reread_replaced ="},
+        {"src/qp/walk/walk_engine.cpp",
+         "mu_free_replaced = mu_free_replaced || mu_free_reread_replaced;"},
+        {"src/qp/walk/walk_engine.cpp", "return mu_free_reread_replaced;"},
+        // The two decisions that call the wrapper. Both were direct calls to
+        // `reread_wrong_inertia` before commit 90f0e5ff4 (pre-existing behaviour; the wrapper's
+        // return value is unchanged), so these lines are sanctioned as calls, not as readers of
+        // the report.
+        {"src/qp/walk/walk_engine.cpp",
+         "if (first_pass && verdict == detail::InertiaVerdict::kWrong && !reread_mu_free()) {"},
+        {"src/qp/walk/walk_engine.cpp", "!reread_mu_free()) {"},
         {"src/qp/walk/walk_engine.cpp", "const bool fresh_decided ="},
         {"src/qp/walk/walk_engine.cpp", "const bool mu_free_decided = mu_free_replaced;"},
         {"src/qp/walk/walk_engine.cpp", "mu_free_decided =="},
@@ -1349,7 +1360,7 @@ std::string trimmed(const std::string &s) {
 
 TEST(QpSecondOrderAudit, NoSolverDecisionReadsTheReport) {
     const std::regex token(
-        R"(\.second_order\b|->second_order\b|qp_second_order|second_order_diagnostics|QpSecondOrder|QpIndication|QpInertiaCounts|QpFormulation|QpConvexityBasis|make_second_order_report|qp_convexity_basis|so_clean_read|so_delta|so_mu|\bpass_delta\b|\bpass_mu\b|\bpass_flips\b|\bfresh_decided\b|\bmu_free_decided\b|\bmu_free_replaced\b|\bface_inertia\b|\bdeferred_delta_\b|\bdeferred_mu_\b|\bconvexity_\b)");
+        R"(\.second_order\b|->second_order\b|qp_second_order|second_order_diagnostics|QpSecondOrder|QpIndication|QpInertiaCounts|QpFormulation|QpConvexityBasis|make_second_order_report|qp_convexity_basis|so_clean_read|so_delta|so_mu|\bpass_delta\b|\bpass_mu\b|\bpass_flips\b|\bfresh_decided\b|\bmu_free_decided\b|\bmu_free_replaced\b|\breread_mu_free\b|\bmu_free_reread_replaced\b|\bface_inertia\b|\bdeferred_delta_\b|\bdeferred_mu_\b|\bconvexity_\b)");
     const std::set<std::string> allowed_files = {
         "src/qp/walk/walk_engine.cpp",
         "src/qp/ssn/ssn_engine.cpp",
