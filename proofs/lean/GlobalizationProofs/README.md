@@ -886,5 +886,25 @@ trigger-firing state the floor route reaches, in finitely many shrinks, a restor
 admissible with the same counters, under N1 — no intervening commit/resume; the retry-trial
 half of N1 stays empirically pinned). Code hypotheses N1, E1–E4 in the module header.
 
+**2026-12-14 — IC-5 (`IpmStepRules`), IF-1 remaining (`IpmFilterBudget`), IM-2
+(`IpmOptionLattice`).** Status: proved (statements under review).
+*IC-5 Q2* (`barrier_math.h:62-73`, `ipm_solver_globalization.cpp:933-961`): `ftbAlpha_pos`,
+`ftbAlpha_le_one`, `ftb_keeps_margin` + `ftb_keeps_positive` (EVERY α in (0, cap] keeps
+`(1−bfrac)·s > 0` — the whole backtracking ladder), `block_min_safe` (both shipped rules
+preserve interiority of every capped block; the shipped enum has exactly two rules — the
+removed variants' hole is guarded by `refuse_removed_enumerator`), `eqmult_sign_unprotected`
+(no cap is derived from λ_e; a full admissible step can flip its sign — the formal retire
+rationale). *IC-5 Q3* (`feasibility_stall.h`): `kNone_dispatch_never` (accept-everything stage
+⇒ rejected-trial dispatch identically false), `observe_fires_iff` (exact per-step
+characterization), `plateau_or_decrease_never_fires`, `zero_best_never_fires` (the finishing
+guard), `elevated_window_fires` (50 consecutive elevated observations DO fire — the detector is
+the exact compensating rule). *IF-1 remaining* (`filter_acceptance.h:17-30`,
+`ipm_solver.cpp:4454-4456`): `budgeted_clears_bound` (clears ≤ 5·(μ-events+1) in every prefix),
+`clears_eventually_stop` (the period-4 clear cycle of `clear_cycle_counterexample` is
+unreachable in any budgeted run). *IM-2* (`ipm_options.cpp:294-316`,
+`ipm_solver_presets.h:61-131`): `allTriples_complete`, `valid_card` (the valid set is exactly
+10 of 16), `presets_valid` (all five shipped presets valid), `refusals` (both guard families
+checked). Code hypotheses Y1–Y3, V1–V2, L1 in the module headers.
+
 Build time (informational): a clean build of the seventeen `GlobalizationProofs` modules took 41 s
 wall time (mathlib from the cache, `nice -n 19`, 3 threads).

@@ -27,3 +27,6 @@ import GlobalizationProofs.FunnelConstantsTwo
 import GlobalizationProofs.SqpRestorationGuards
 import GlobalizationProofs.SqpTrustRegion
 import GlobalizationProofs.SqpElastic
+import GlobalizationProofs.IpmStepRules
+import GlobalizationProofs.IpmFilterBudget
+import GlobalizationProofs.IpmOptionLattice

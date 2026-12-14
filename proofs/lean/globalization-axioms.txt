@@ -276,3 +276,22 @@
 'GlobalizationProofs.SqpElastic.elastic_trigger_floor_equivalent' depends on axioms: [propext,
  Classical.choice,
  Quot.sound]
+'GlobalizationProofs.IpmStepRules.ftbAlpha_pos' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmStepRules.ftbAlpha_le_one' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmStepRules.ftb_keeps_margin' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmStepRules.ftb_keeps_positive' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmStepRules.block_min_safe' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmStepRules.eqmult_sign_unprotected' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmStepRules.kNone_dispatch_never' does not depend on any axioms
+'GlobalizationProofs.IpmStepRules.observe_fires_iff' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmStepRules.plateau_or_decrease_never_fires' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.IpmStepRules.zero_best_never_fires' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmStepRules.elevated_window_fires' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmFilterBudget.budgeted_clears_bound' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmFilterBudget.clears_eventually_stop' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmOptionLattice.allTriples_complete' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmOptionLattice.valid_card' does not depend on any axioms
+'GlobalizationProofs.IpmOptionLattice.presets_valid' does not depend on any axioms
+'GlobalizationProofs.IpmOptionLattice.refusals' does not depend on any axioms
