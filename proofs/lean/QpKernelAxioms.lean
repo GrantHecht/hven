@@ -190,3 +190,13 @@ import QpKernelProofs
 #print axioms QpKernelProofs.RepairRule.run_sound
 #print axioms QpKernelProofs.RepairRule.run_potential
 #print axioms QpKernelProofs.RepairRule.nonempty_of_not_accepted
+-- Group 10e: Theorem LABEL (T-R2 r5 §1.3)
+#print axioms QpKernelProofs.status_sound
+#print axioms QpKernelProofs.report_sound
+#print axioms QpKernelProofs.label_run_independent
+#print axioms QpKernelProofs.label_sound_every_run
+#print axioms QpKernelProofs.status_claim_bearing_indep_stop
+#print axioms QpKernelProofs.certified_needs_rank
+#print axioms QpKernelProofs.optimal_kkt
+#print axioms QpKernelProofs.declared_counterexample
+#print axioms QpKernelProofs.indicated_no_first_order

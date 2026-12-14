@@ -197,6 +197,11 @@ code line it models.
 | `bridge2`, `bridge2_scalar` | T-R2 r5 §7 BRIDGE-2 | proved, TRUE as written | `ν ≥ 0` not needed |
 | `bridge2_mono` | T-R2 r5 §7 (monotonicity in `σ`) | proved | `0 ≤ σ' ≤ σ` |
 | `RepairRule.run_sound`, `run_potential`, `round_card_lt`, `nonempty_of_not_accepted` | T-LU r5 §5.2–5.3 REPAIR-TERM with H-SLACK | proved | the full statement: ≤ 4 rounds, ≤ 3 readings, accepted final basis, round 4 = all-slack and certified exactly, `D ≤ m_s` re-entry attempts. Hypotheses: H-SLACK (`accepted ∅`), removal sets nonempty subsets. B.8's N4 transition out of the all-slack state is outside REPAIR (not modelled) |
+| `status_sound`, `report_sound`, `label_sound_every_run` | T-R2 r5 §1.3 Theorem LABEL (ii), split per review A.1 into `Status` and `Report` | proved | verifier soundness is the hypothesis `TerminalData.Sound` (floating-point verifiers not formalized); certified curvature sound only with certified rank; Farkas = Form A exact on the decoded system (decoder not formalized). Claims: `optimal` ⇒ KKT of `QP(r)`; `infeasible` ⇒ decoded system infeasible; `certifiedStrict` ⇒ KKT ∧ strict local min of `QP(r)`; `certifiedLocal` ⇒ KKT ∧ local min; `convex` ⇒ `H ⪰ 0` ∧ (KKT ⇒ global min); `declared` ⇒ declaration recorded ∧ (if `H ⪰ 0`, KKT ⇒ global min); `indicated` ⇒ the indicated verdicts held (no QP claim); F8 statuses, `unverified`: none |
+| `label_run_independent`, `status_claim_bearing_indep_stop` | T-R2 r5 §1.3 Theorem LABEL (i) | proved | the recorded stop reason selects only among claim-free statuses |
+| `certified_needs_rank`, `optimal_kkt` | T-R2 r5 §1.3 Corollary; row F5 | proved | |
+| `declared_counterexample` | T-R2 r5 table 1.2 row F2 "under the declaration" | **REFUTED as stated** (review A.1 right) | one-variable `q = −x²/2` |
+| `indicated_no_first_order` | review A.1 (indicated report and F1) | review right for the report type; under the r5 labeller F1 comes from status `optimal` | |
 
 ## Not modelled
 
