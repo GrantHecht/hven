@@ -65,7 +65,7 @@ UNREVIEWED below).
 | `CopFp.lean` | T-CC r4 §3 test S | the sign enclosure with the ruled divisor guard (group 14h) |
 | `BLemmaFp.lean` | rev8 §5.2 B-FP, code `RC.cpp:379-416` @ `61aad73a5` | `pivot_body`'s `d_lo_B` is a valid distance bound (group 14i) |
 | `CongFp.lean` | PO-1(a) CONG-FP | the mode-A swap curvature bound, sequential-division form (group 14k) |
-| `DescentFp.lean` | dense design §5.5, lead's transcription 2026-12-14 | the descent certificate in FP: AXPY/Claim AX (group 15a); line-model bounds (group 15b); CERT + D-FP (group 15c) |
+| `DescentFp.lean` | dense design §5.5, lead's transcription 2026-12-14 | the descent certificate in FP: AXPY/Claim AX (group 15a); line-model bounds (group 15b); CERT + D-FP (group 15c); computed step-rule inputs, `α_s` refuted + guarded (group 15d) |
 
 The permitted wording above covers groups 1–8 (faithfulness reviews of groups 1–4 and 5–8). Group 9
 (the floating-point layer) has NOT yet had a faithfulness review and is not covered by it.
@@ -581,6 +581,82 @@ multiplication cannot.
 | `denseGHat_err`, `denseHHat_err` | the dense (`r_j = n`) `ε_g`/`ε_h` claims with computed `dot_hi` values | proved | composition of `rowGHat_err`/`rowHHat_err` with `dotHi_ge` |
 | `dense_descent_fp` | **Theorem D-FP, end to end**: `T_hi(α) < 0` with EVERY input computed as designed (`ĝ`, `ε_g`, `ĥ`, `ε_h`, `γ_hi`, `κ_hi`, the `dot_hi` values, the AXPY `δ_hi`) gives exact descent of the stored step | proved | hypotheses: `x`, `g` stored doubles; `n + 1 ≤ 2²⁶`; `0 < α`; `h_max` bounds; `x⁺` arbitrary per coordinate (snap/clamp covered) |
 | `dense_kappaLo_sound` | the dense `κ_lo ≤ dᵀHd` | proved | what the step rule's `κ_lo > 0` reads |
+
+### Group 15d (the computed step-rule inputs) — UNREVIEWED, proved (statement under review)
+
+*(2026-12-14)* Design §5.5 "the one step rule", errata G6 applied; `DescentFp.lean`. The computed
+forms are shown to satisfy `StepInputs.Admissible` (groups 1–4), so every `stepRule_*` property of
+the ideal rule — non-negativity, zero-step kind, certification, and `stepRule_descent` — transfers
+to the computed rule. The design's "non-finite ⇒ NoCertifiedStep" refusals are outside the
+no-overflow model and only narrow the defined cases.
+
+| Lean name | Statement | Verdict | Notes / added hypotheses |
+|---|---|---|---|
+| `alphaD_le` | `α_D := (2 ×dn (−γ_hi)) /dn κ_hi ≤ −2γ_hi/κ_hi` in branch (b) | proved | no guard needed: only the one-sided upper bound is used (a negative `α_D` only shrinks `newton`'s window) |
+| `alphaSRaw_wrong_sign`, `alphaSRaw_neg_example` | **`α_s := (−γ_hi) /dn κ_hi` as written is REFUTED**: `0 ≤ α_s` fails | **refuted** | when the positive quotient `(−γ_hi)/κ_hi` rounds to `0` (binary64: any value `< η/2`, e.g. `γ_hi = −η`, `κ_hi = 2⁶⁰`), `α_s = pred(0) = −η < 0` — same `pred`-of-an-underflowing-positive family as groups 13d/14e; with it the rule can RETURN the moving step `α = −η < 0` (a soundness defect of the rule's properties, not liveness). `alphaSRaw_neg_example` is a complete `trivialModel` witness with `γ_hi < 0 < κ_hi` |
+| `alphaS_bounds` | the GUARDED `α_s := max(0, (−γ_hi) /dn κ_hi)` satisfies `0 ≤ α_s ≤ −γ_hi/κ_hi` | proved | the needed guard (equivalently: refuse `α_s < 0`); `α_N = 0` already maps to NoCertifiedStep inside `stepRule`, so the clamp degrades the underflowed case to a refusal |
+| `alphaC_nonneg` | `α_c := fl(−γ̂/κ̂) ≥ 0` when `γ̂ ≤ 0` and `κ̂ > 0` | proved — the deliverable's `α_c` item | plain round-to-nearest, no `pred`; `κ_lo > 0 ⇒ κ̂ > 0` through `κ_lo ≤ κ̂` (`kappaLoF_le_dotFl`), and in branch (b) the orientation `γ̂ ≤ 0` comes from `γ̂ ≤ γ_hi < 0` (`gammaHiF_ge_dotFl`) |
+| `tauC_ge` | branch (c)'s threshold `(2 ×up γ_hi) /up (−κ_hi) ≥ 2γ_hi/\|κ_hi\|` | proved | `\|κ_hi\| = −κ_hi` in branch (c) |
+| `computedInputs`, `computedInputs_admissible` | the computed `StepInputs` are `Admissible` | proved | hypotheses: orientation `γ̂ ≤ 0`; `κ_lo ≤ κ̂` (a formula fact, `kappaLoF_le_dotFl`); ratio test returns `α_max ≥ 0` (the ratio test is outside this group) |
+| `computed_stepRule_descent` | the ideal step-rule safety transfers: a moving `α > 0` from the computed rule gives `q(x + αd) < q(x)` under true `γ_hi`/`κ_hi` bounds | proved | descent of the STORED step is Theorem D-FP (group 15c), gated by `CERT` |
+
+### Group 15: the η and Γ terms, classified (same vocabulary as group 13a)
+
+*(2026-12-14, UNREVIEWED)* NECESSARY TERM / LOOSE COEFFICIENT / REMOVABLE; "Lean" = settled by a
+theorem here, "argued" = a paper argument, not in Lean.
+
+| Term | Verdict | Basis |
+|---|---|---|
+| AXPY `δ_hi`'s `u ×up (\|s\| +up \|t\|)` | NECESSARY TERM | the two roundings' first-order relative error (Lean: the proof consumes it) |
+| AXPY `δ_hi`'s `+up η` | NECESSARY TERM in the model; coefficient LOOSE by ≤ 2 GIVEN subnormal-exact addition | Lean (`axpy_coord_sound` consumes `η/2` for the product via `fl_err_res` plus `0` for the addition via `fl_add_err_res`; with only the half-ulp-of-result law on both operations, `η/2 + η/2` consumes it exactly). No removability witness: the abstract model's `succ(0) = η` floor blocks the zero-coordinate witnesses, and settling binary64 removability would need a concrete-grid model instance — not attempted |
+| AXPY `δ_hi`'s `+up c_j` | NECESSARY TERM | clamp/snap displacement is not bounded by `u`, `η` (Lean: `axpyC_ge` is what covers it) |
+| `ε_g`'s `Γ(r_j + 1)` | NECESSARY as `Γ(r_j + 1)` — `Γ(r_j)` is NOT enough (the first product passes through `r_j + 1` roundings: `θ_{r_j+1} > γ_{r_j}` for small `r_j·u`); the single shared coefficient is mildly LOOSE on `\|g_j\|`'s share (`g_j` suffers only `r_j` roundings) | Lean consumes `θ_{r_j+1}`; the `Γ(r_j)`-insufficiency is argued (counting), not a Lean refutation since the formula as written is the sufficient one |
+| `ε_g`'s `+up r_j·η` | NECESSARY TERM; coefficient LOOSE by ≈ 2 (`(1+θ)·r_j·η/2` is the consumed amount) | Lean (`rowGHat_err`); necessity by the `eDot_needs_eta` mechanism (`r_j` underflowing products), argued — the witness transfers verbatim. `r_j·η` itself is EXACT (`fl_nat_eta`, `r_j < 2⁵³`): no rounding direction needed — the lead's check item |
+| `ε_h`'s `Γ(r_j)`, `+up r_j·η` | as `ε_g`'s, with no `+1` (exact first addition into `0.0`) | Lean (`rowHHat_err`) |
+| `E_dot(n, P_γ)`, `E_dot(n, P_κ)` (`Γ(n)·P +up n·η`) | NECESSARY TERM (both parts) | Lean, group 9 (`eDot_ge`, `eDot_needs_eta`) |
+| `γ_hi`/`κ_hi`/`κ_lo`'s `dot_hi(ε_g, \|d\|)`, `dot_hi(\|d\|, ε_h)` | NECESSARY TERM | first-order propagation of the per-coordinate errors (Lean consumes them) |
+| CERT `Q`'s two-branch `P` (`α ×up α` vs `α ×dn α` endpoint) | NECESSARY as a case split; the `κ_hi < 0` branch is SOUND as written, `pred(0) = −η` included — no sign guard needed | Lean (`certP_ge`) |
+| CERT's `Σup_j (BIG_j ×up δ_hi,j)` and `(0.5 ×up h_max) ×up S ×up S` | NECESSARY TERMS (first- and second-order displacement) | Lean (`certified_descent_fp` consumes exactly these); the `h_max(Σ\|δ\|)²` route makes the quadratic coefficient LOOSE for sparse `H` (a Frobenius or row-sum bound would be tighter) — the formula as written is the one proved |
+
+### Group 15: every place the design text had to change
+
+*(2026-12-14, UNREVIEWED)*
+
+1. **Model strengthening (15a, not a formula change):** Claim AX is NOT provable from the group-9
+   Higham fields alone — the exact-relative error leaves a second-order `u²(\|s\|+\|t\|)/(1−u)`
+   deficit that the formula's `η` cannot absorb. Added to `FPModel`: the round-to-nearest
+   half-ulp-of-the-RESULT laws `fl_err_res` and `fl_add_err_res` (both true of binary64 RN with
+   gradual underflow; `trivialModel` extended; nothing else touched).
+2. **Lead check item 1 (snap case `c_j`): PROVED** — `c_j = succ(\|fl(x⁺_j − s_j)\|)` bounds
+   `\|b − s_j\|` for EVERY real snap value `b`, by Claim OUT with `pred(v) = −succ(−v)` and
+   `fl(−x) = −fl(x)`; no representability of `b` is needed (`axpyC_ge`).
+3. **Lead check item 2 ("addition is exact when subnormal"): the form the proof needs** is
+   `\|fl(a+b) − (a+b)\| ≤ u·\|fl(a+b)\|` for doubles `a`, `b` — no absolute term relative to the
+   ROUNDED value (`fl_add_err_res`). With it the AXPY `η` has factor-2 slack; without it (half-ulp
+   law with `η/2` on both operations) the `η` is consumed exactly, so the claim is used but not
+   indispensable to AX at the written constant.
+4. **Lead check item 3 (`r_j·η` with `r_j + 1` summands): PROVED sufficient** — the `(r_j+1)`-th
+   summand `g_j` enters exactly and additions carry no absolute term (`fl_add_err`), so only the
+   `r_j` products contribute, `(1+θ)·r_j·η/2 ≤ r_j·η`; and `r_j·η` needs NO rounding (exact for
+   `r_j < 2⁵³`). `Γ(r_j+1)` (not `Γ(r_j)`) is confirmed required (`rowGHat_err`).
+5. **The `α ×dn α` decision (15c): PROVED SOUND as written, no guard** — `certP_ge` covers
+   `α ×dn α = pred(0) = −η`; the shape differs from the two refuted ones (`ft_T2_wrong_sign`,
+   `chi_term_wrong_sign`) because the rounded product MULTIPLIES `κ_hi` instead of dividing a
+   positive bound, so Claim OUT's `α ×dn α ≤ α²` is exactly what an upper endpoint against a
+   negative `κ_hi` needs.
+6. **`α_s` (15d): REFUTED as written, GUARDED** — `(−γ_hi) /dn κ_hi` can be `pred(0) = −η < 0`
+   when the quotient underflows (`alphaSRaw_wrong_sign`; `trivialModel` witness
+   `alphaSRaw_neg_example`), violating the rule's `0 ≤ α_s` admissibility and allowing a returned
+   negative moving step. Guard: `α_s := max(0, ·)` (equivalently refuse `α_s < 0`); with it
+   admissibility and all step-rule properties are proved (`alphaS_bounds`,
+   `computedInputs_admissible`).
+7. **Orientation as a stated hypothesis (15d):** `α_c ≥ 0` needs `γ̂ ≤ 0` (as the ideal layer
+   already documented); it is a hypothesis of `computedInputs_admissible`, discharged in branch (b)
+   by the formula fact `γ̂ ≤ γ_hi` (`gammaHiF_ge_dotFl`). Likewise `κ_lo ≤ κ̂` is the formula fact
+   `kappaLoF_le_dotFl`, not an assumption about the data.
+8. **`CERT`'s finiteness clause and the rule's non-finite refusals** have no counterpart in the
+   no-overflow model; as in groups 14b/14c/14f they only narrow the defined cases, so omitting them
+   cannot make a proved defined case unsound.
 
 ### Group 11 (T6(b), code `ExactAccumulator` and `farkas_exact_exceeds`) — proved (statement reviewed)
 

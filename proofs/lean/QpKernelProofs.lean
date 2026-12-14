@@ -98,7 +98,8 @@ classification, what is not modelled, and the only sanctioned summary wording ar
 * `QpKernelProofs.DescentFp` — T2, floating-point part (design §5.5, the lead's 2026-12-14
   transcription; gates the next C++ module): AXPY and Claim AX (group 15a); the line-model bounds
   `ε_g`, `ε_h`, `γ_hi`, `κ_hi`, `κ_lo` (group 15b); CERT and Theorem D-FP, modular and dense
-  end-to-end, with the `α ×dn α` endpoint proved sound (group 15c).
+  end-to-end, with the `α ×dn α` endpoint proved sound (group 15c); the computed step-rule inputs
+  admissible, with `α_s` as written REFUTED and guarded by a clamp at 0 (group 15d).
 
 Build: `lake build QpKernelProofs`. Axiom audit: `lake env lean QpKernelAxioms.lean`, recorded in
 `qp-kernel-axioms.txt`; every audited theorem depends only on `propext`, `Classical.choice`, `Quot.sound`.

@@ -1,4 +1,5 @@
 import QpKernelProofs.FpEta
+import QpKernelProofs.FrobTrackFp
 import QpKernelProofs.Descent
 
 /-!
@@ -500,7 +501,7 @@ theorem certP_ge {α κ κhi : ℝ} (hκ : κ ≤ κhi) : α ^ 2 * κ ≤ M.cert
     have h2 : α ^ 2 * κhi ≤ M.mulUp α α * κhi := mul_le_mul_of_nonneg_right h1 hs
     have h3 := M.mulUp_ge (M.mulUp α α) κhi
     linarith
-  · push_neg at hs
+  · have hs' : κhi < 0 := lt_of_not_ge hs
     have h1 : M.mulDn α α ≤ α ^ 2 := by rw [sq]; exact M.mulDn_le α α
     have h2 : α ^ 2 * κhi ≤ M.mulDn α α * κhi := by nlinarith
     have h3 := M.mulUp_ge (M.mulDn α α) κhi
@@ -795,6 +796,132 @@ theorem dense_kappaLo_sound (H : Matrix (Fin n) (Fin n) ℝ) (d : Fin n → ℝ)
     M.denseKappaLo H d ≤ d ⬝ᵥ (H *ᵥ d) :=
   M.kappaLo_sound H d _ _ hn (M.denseHHat_err H d hn)
     (M.dotHiV_ge _ _) (M.dotHiV_ge_abs_mul _ _)
+
+/-! ### 15d. The computed step-rule inputs (design §5.5, errata G6)
+
+Branch (b) (`γ_hi < 0`, `κ_hi > 0`): `α_D := (2 ×dn (−γ_hi)) /dn κ_hi` (non-finite ⇒
+NoCertifiedStep — outside the no-overflow model, narrows the defined cases),
+`α_s := (−γ_hi) /dn κ_hi`, `α_c := fl(−γ̂/κ̂)` read only when `κ_lo > 0` and `α_c < α_D`.
+Branch (c) (`γ_hi ≥ 0`, `κ_hi < 0`): threshold `(2 ×up γ_hi) /up (−κ_hi)` (`= 2γ_hi/|κ_hi|`
+rounded up, since `|κ_hi| = −κ_hi` there).
+
+**`α_s` as written is REFUTED** (`alphaSRaw_wrong_sign`, witness `alphaSRaw_neg_example`): the
+admissibility `0 ≤ α_s` fails when the positive quotient `(−γ_hi)/κ_hi` underflows — `fl` returns
+`0` and the down-rounding takes `pred(0) = −η < 0` (binary64: any `γ_hi = −η`, `κ_hi = 2⁶⁰`
+reaches it). The same `pred`-of-an-underflowing-positive family as groups 13d/14e; with a negative
+`α_s` the rule can RETURN the moving step `α = −η < 0`, so this is a soundness defect of the rule's
+properties, not liveness. **Guard**: `α_s := max(0, (−γ_hi) /dn κ_hi)` (equivalently, refuse
+`α_s < 0`); with the clamp, `α_N = 0` already maps to NoCertifiedStep inside the rule, and both
+admissibility conjuncts are proved (`alphaS_bounds`). `α_D` needs no guard — only its upper
+one-sided bound is used. -/
+
+/-- `α_D := (2 ×dn (−γ_hi)) /dn κ_hi` (errata G6). -/
+noncomputable def alphaD (γhi κhi : ℝ) : ℝ := M.divDn (M.mulDn 2 (-γhi)) κhi
+
+/-- `α_s` AS WRITTEN: `(−γ_hi) /dn κ_hi`. Refuted as an admissible `α_s` — see
+`alphaSRaw_wrong_sign`. -/
+noncomputable def alphaSRaw (γhi κhi : ℝ) : ℝ := M.divDn (-γhi) κhi
+
+/-- `α_s` with the needed guard: clamped at `0`. -/
+noncomputable def alphaS (γhi κhi : ℝ) : ℝ := max 0 (M.alphaSRaw γhi κhi)
+
+/-- Branch (c)'s threshold `(2 ×up γ_hi) /up (−κ_hi)`. -/
+noncomputable def tauC (γhi κhi : ℝ) : ℝ := M.divUp (M.mulUp 2 γhi) (-κhi)
+
+/-- `α_c := fl(−γ̂/κ̂)` — plain rounding, no `pred`. -/
+noncomputable def alphaC (γh κh : ℝ) : ℝ := M.fl (-γh / κh)
+
+/-- **The `α_s` refutation, mechanism**: when the positive quotient underflows to a rounded `0`
+(true in binary64 for `0 < (−γ_hi)/κ_hi < η/2`), the unguarded `α_s` is exactly `−η < 0`,
+violating `0 ≤ α_s`. -/
+theorem alphaSRaw_wrong_sign {γhi κhi : ℝ} (hfl : M.fl (-γhi / κhi) = 0) :
+    M.alphaSRaw γhi κhi = -M.η := by
+  unfold alphaSRaw divDn
+  rw [hfl, M.pred_eq, neg_zero, M.succ_zero]
+
+-- `trivialModel` carries `η = (1/2)^1074`; unfolding it exceeds the default recursion depth.
+set_option maxRecDepth 20000 in
+/-- **The `α_s` refutation, witness**: a complete instance in the inhabitant `trivialModel` with
+`γ_hi < 0 < κ_hi` (branch (b)) and the computed unguarded `α_s` negative. -/
+theorem alphaSRaw_neg_example :
+    trivialModel.alphaSRaw (-(trivialModel.η / 2)) 1 < 0 ∧
+      -(trivialModel.η / 2) < 0 ∧ (0 : ℝ) < 1 := by
+  have hη := trivialModel.η_pos
+  refine ⟨?_, by linarith, by norm_num⟩
+  simp only [alphaSRaw, divDn, triv_fl, triv_pred, neg_neg, div_one]
+  linarith
+
+theorem alphaD_le {γhi κhi : ℝ} (hκ : 0 < κhi) : M.alphaD γhi κhi ≤ -2 * γhi / κhi := by
+  have h1 : M.mulDn 2 (-γhi) ≤ 2 * -γhi := M.mulDn_le _ _
+  have h2 : M.alphaD γhi κhi ≤ M.mulDn 2 (-γhi) / κhi := M.divDn_le _ _
+  have h3 : M.mulDn 2 (-γhi) / κhi ≤ 2 * -γhi / κhi := by gcongr
+  have e : 2 * -γhi / κhi = -2 * γhi / κhi := by ring
+  linarith [e ▸ h3]
+
+theorem alphaSRaw_le {γhi κhi : ℝ} : M.alphaSRaw γhi κhi ≤ -γhi / κhi := M.divDn_le _ _
+
+/-- The guarded `α_s` is admissible: `0 ≤ α_s ≤ −γ_hi/κ_hi` in branch (b). -/
+theorem alphaS_bounds {γhi κhi : ℝ} (hγ : γhi ≤ 0) (hκ : 0 < κhi) :
+    0 ≤ M.alphaS γhi κhi ∧ M.alphaS γhi κhi ≤ -γhi / κhi :=
+  ⟨le_max_left _ _, max_le (div_nonneg (neg_nonneg.mpr hγ) hκ.le) M.alphaSRaw_le⟩
+
+/-- Branch (c)'s computed threshold dominates the exact one: `2γ_hi/(−κ_hi) ≤ τ_c` — and
+`−κ_hi = |κ_hi|` there, so this is `stepRule`'s `≥ 2γ_hi/|κ_hi|` requirement. -/
+theorem tauC_ge {γhi κhi : ℝ} (_hγ : 0 ≤ γhi) (hκ : κhi < 0) :
+    2 * γhi / -κhi ≤ M.tauC γhi κhi := by
+  have h1 : 2 * γhi ≤ M.mulUp 2 γhi := M.mulUp_ge _ _
+  have h2 : M.mulUp 2 γhi / -κhi ≤ M.tauC γhi κhi := M.divUp_ge _ _
+  have hpos : 0 < -κhi := neg_pos.mpr hκ
+  have h3 : 2 * γhi / -κhi ≤ M.mulUp 2 γhi / -κhi := by gcongr
+  linarith
+
+/-- `α_c ≥ 0` under the orientation `γ̂ ≤ 0` and `κ̂ > 0` (plain round-to-nearest of a
+non-negative quotient is non-negative; no `pred` is taken). `κ̂ > 0` comes from `κ_lo > 0` through
+`κ_lo ≤ κ̂` (`kappaLoF_le_dotFl`), and in branch (b) the orientation comes from
+`γ̂ ≤ γ_hi < 0` (`gammaHiF_ge_dotFl`). -/
+theorem alphaC_nonneg {γh κh : ℝ} (hγ : γh ≤ 0) (hκ : 0 < κh) : 0 ≤ M.alphaC γh κh :=
+  M.fl_nonneg_of_nonneg _ (div_nonneg (neg_nonneg.mpr hγ) hκ.le)
+
+/-- The step rule's inputs built from the computed forms (errata G6, with the ruled `α_s`
+clamp). `γh`, `κh` are the computed `γ̂ = fl(ĝᵀd)`, `κ̂ = fl(dᵀĥ)`. -/
+noncomputable def computedInputs (γhi κhi κlo γh κh : ℝ) (αmax : Option ℝ) : StepInputs where
+  γhi := γhi
+  κhi := κhi
+  κlo := κlo
+  αD := M.alphaD γhi κhi
+  αs := M.alphaS γhi κhi
+  αc := M.alphaC γh κh
+  τc := M.tauC γhi κhi
+  αmax := αmax
+
+/-- **The computed forms are admissible** (design §5.5 "the one step rule"): under the orientation
+`γ̂ ≤ 0`, the formula fact `κ_lo ≤ κ̂` (`kappaLoF_le_dotFl`), and a non-negative ratio test, the
+computed `StepInputs` satisfy `StepInputs.Admissible`, so every `stepRule_*` property of the ideal
+rule transfers to the computed rule. Proved (statement under review). -/
+theorem computedInputs_admissible {γhi κhi κlo γh κh : ℝ} {αmax : Option ℝ}
+    (hγh : γh ≤ 0) (hκlo : κlo ≤ κh)
+    (hαmax : ∀ a, αmax = some a → 0 ≤ a) :
+    (M.computedInputs γhi κhi κlo γh κh αmax).Admissible :=
+  ⟨fun _ hκ => M.alphaD_le hκ,
+   fun hγ hκ => M.alphaS_bounds hγ.le hκ,
+   fun h => M.alphaC_nonneg hγh (lt_of_lt_of_le h hκlo),
+   fun hγ hκ => M.tauC_ge hγ hκ,
+   hαmax⟩
+
+/-- **Safety of the computed step rule** (ideal step point): a moving step `α > 0` returned by
+`stepRule` on the computed inputs certifies `q(x + αd) < q(x)`, given true slope/curvature bounds
+`γ ≤ γ_hi`, `κ ≤ κ_hi` (groups 15b). Descent of the STORED step is Theorem D-FP
+(`certified_descent_fp`), gated by `CERT`, not by the step rule alone. Proved (statement under
+review). -/
+theorem computed_stepRule_descent {ι : Type*} [Fintype ι] (H : Matrix ι ι ℝ) (hH : H.IsSymm)
+    (g x d : ι → ℝ) {γhi κhi κlo γh κh : ℝ} {αmax : Option ℝ}
+    (hγh : γh ≤ 0) (hκlo : κlo ≤ κh)
+    (hαmax : ∀ a, αmax = some a → 0 ≤ a)
+    (hγ : qGrad H g x ⬝ᵥ d ≤ γhi) (hκ : d ⬝ᵥ (H *ᵥ d) ≤ κhi)
+    {k : MoveKind} {α : ℝ}
+    (h : stepRule (M.computedInputs γhi κhi κlo γh κh αmax) = .step k α) (hα : 0 < α) :
+    qModel H g (x + α • d) < qModel H g x :=
+  stepRule_descent H hH g x d (M.computedInputs_admissible hγh hκlo hαmax) hγ hκ h hα
 
 end FPModel
 

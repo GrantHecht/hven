@@ -416,6 +416,16 @@ import QpKernelProofs
 #print axioms QpKernelProofs.FPModel.denseHHat_err
 #print axioms QpKernelProofs.FPModel.dense_descent_fp
 #print axioms QpKernelProofs.FPModel.dense_kappaLo_sound
+-- Group 15d: the computed step-rule inputs (design §5.5, errata G6)
+#print axioms QpKernelProofs.FPModel.alphaSRaw_wrong_sign
+#print axioms QpKernelProofs.FPModel.alphaSRaw_neg_example
+#print axioms QpKernelProofs.FPModel.alphaD_le
+#print axioms QpKernelProofs.FPModel.alphaSRaw_le
+#print axioms QpKernelProofs.FPModel.alphaS_bounds
+#print axioms QpKernelProofs.FPModel.tauC_ge
+#print axioms QpKernelProofs.FPModel.alphaC_nonneg
+#print axioms QpKernelProofs.FPModel.computedInputs_admissible
+#print axioms QpKernelProofs.FPModel.computed_stepRule_descent
 -- Group 13d: FROB-TRACK-FP refuted
 #print axioms QpKernelProofs.FPModel.ft_T2_wrong_sign
 #print axioms QpKernelProofs.triv_gamma0
