@@ -99,8 +99,10 @@ theorem wipe_floor_counterexample (upd : ℝ → Meas → Meas → ℝ) (η : �
 
 The relation below measures restoration progress against a REJECTED TRIAL. hven does not: its
 reduction gate reads the violation at the REQUESTING iterate (`SqpResume.HvenResume`, and
-`sqp_solver.cpp:7263-7266`), and a rejected trial only ever seeds the phase's start point, and only
-if its violation is below the requesting iterate's (`sqp_solver.cpp:7268-7326`), which the large
+`sqp_solver.cpp:7361-7364`), and a rejected trial only ever seeds the phase's start point, and only
+if its violation is below the requesting iterate's (`sqp_solver.cpp:7366-7424`; both anchors @
+f651ed1f8 [ANCHOR-DRIFT 2026-12-14: re-anchored from a1bcf9a30 `:7263-7266`, `:7268-7326`; cited
+lines unchanged]), which the large
 candidate `c` of the run below would fail. The counterexamples in this section are therefore
 statements about a hypothetical candidate-relative, uncapped rule. They were stated in an earlier
 revision as statements about hven; an independent review found that attribution wrong, and it is

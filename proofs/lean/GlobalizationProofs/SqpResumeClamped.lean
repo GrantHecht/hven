@@ -8,7 +8,11 @@ Menu entry SR-1 (`proofs/lean/notes/globalization-menu.md` §3), code pinned at 
 watchdog exit already clamps its re-base argument —
 `resume_from_restoration(std::min(violation_l1, width))`, `src/sqp/sqp_solver.cpp:9706-9708` —
 while the restoration resume re-bases UNCLAMPED (`src/sqp/globalization/funnel.cpp:129`, called
-from `sqp_solver.cpp:8384` region). `ClampedResume` below is hven's resume relation
+from `sqp_solver.cpp:8479`). [ANCHOR-DRIFT 2026-12-14: this citation read `:8384` region, the
+a1bcf9a30 number of the call, left stale in this f651ed1f8-pinned header; at f651ed1f8 `:8384` is
+`const double h_r = constraint_violation_l1(ev_r);`, the measurement of the restored point, 95
+lines above the call. The call `st.strategy->resume_from_restoration(h_r);` is unchanged at
+`:8479`, so the statement still describes the code.] `ClampedResume` below is hven's resume relation
 (`SqpResume.HvenResume`, clause-by-clause faithful: feasibility arm `kkt_r.feasibility ≤ εf` at
 `sqp_solver.cpp:8435`; reduction arm gated on the REQUESTING iterate's violation
 `excursion_h_in` (`:7364`), comparison `h_r ≤ κ_r·excursion_h_in` (`:8444`), box conjunct
