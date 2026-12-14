@@ -177,6 +177,18 @@ def res_body(path):
         return [ln for ln in f.read().split('\n') if not ln.startswith(('arm ', 'wall_s '))]
 
 
+def res_difference(v1, v2, limit=5):
+    """The first `limit` lines where two replay bodies differ, both routes shown, so a lane that
+    cannot be reproduced locally still names the cause."""
+    out = []
+    if len(v1) != len(v2):
+        out.append(f'{len(v1)} lines (version-1 route) vs {len(v2)} (version-2 replay)')
+    for i, (a, b) in enumerate(zip(v1, v2)):
+        if a != b and len(out) < limit:
+            out.append(f'line {i}: v1 {a[:160]!r} | v2 {b[:160]!r}')
+    return '; '.join(out)
+
+
 v2_cases = 0
 if len(sys.argv) > 2:
     tool = sys.argv[2]
@@ -237,9 +249,11 @@ if len(sys.argv) > 2:
             rc = subprocess.run([tool, path, out2, 'base']).returncode
             check(rc == 0, f'{rel} {arm}: replaying the written dump exited {rc}')
             if rc == 0:
-                check(res_body(os.path.join(out2, 'base.res')) ==
-                      res_body(os.path.join(out1, arm + '.res')),
-                      f'{rel} {arm}: the version-2 replay differs from the version-1 route')
+                body1 = res_body(os.path.join(out1, arm + '.res'))
+                body2 = res_body(os.path.join(out2, 'base.res'))
+                check(body2 == body1,
+                      f'{rel} {arm}: the version-2 replay differs from the version-1 route: ' +
+                      res_difference(body1, body2))
             v2_cases += 1
     check(v2_cases >= 24, f'only {v2_cases} writer round-trip cases ran')
 else:
