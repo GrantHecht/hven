@@ -108,7 +108,7 @@ at the guarded parameter-array writes inside `FactorSession::analyze`
 (`src/linear/pardiso_session.cpp`) — originally the two `ordering` /
 `weighted_matching` sites, later extended knob-by-knob to every guarded write
 in that function, most recently the two writes the don't-write-state
-amendment (`docs/retarget-design-sqp.md` §2) turned conditional:
+amendment (`docs/notes/retarget-design-sqp.md` §2) turned conditional:
 `max_refinement_iters` (iparm[7]) and `pivot_perturb_exp` (iparm[9]). Those
 two invert the usual polarity — their DEFAULTS are written values (0 / 8), so
 the default-Options act pin asserts the flags TRUE with the exact legacy
@@ -152,7 +152,7 @@ at one capture site inside `FactorSession::analyze`
 and before anything else in that function — including that same function's
 own phase-11 (symbolic analysis) backend call — touches the array. Originally
 the `iparm[10]`/`iparm[33]`/`iparm[18]` trio; the don't-write-state amendment
-(`docs/retarget-design-sqp.md` §2.4) extended the same capture site with
+(`docs/notes/retarget-design-sqp.md` §2.4) extended the same capture site with
 `iparm[7]` and `iparm[9]` — the two entries whose new don't-write states
 inherit `pardisoinit`'s values — for the load-bearing
 `BackendDefaultPremise` canary that pins what those states actually inherit.
@@ -207,7 +207,7 @@ and `libhven.a`'s `nm --defined-only` listing unchanged byte for byte.
 *What it buys.* `tests/linear/seam/test_fault_injection.cpp`'s
 `BackendDefaultPremise.MklPardisoinitLeavesScalingAndCnrAtZero` asserts
 `pardisoinit`'s own `iparm[10]`/`iparm[33]` defaults on the linked MKL are
-exactly 0 — the premise `docs/retarget-design.md`'s effect-parity disposition
+exactly 0 — the premise `docs/notes/retarget-design.md`'s effect-parity disposition
 for those two entries relies on — and records, without asserting, `iparm[18]`'s
 `pardisoinit` default as durable evidence for the divergence
 `Options::collect_factor_mflops` already documents by hand
@@ -304,7 +304,7 @@ guarded by `#ifdef HVEN_TESTING`:
   code. Same scope on both: faithful only on a session that has never
   factorized successfully (see the declaration's own comment). Its consumers
   now include the ORDERED failed-factorize evidence pin
-  (`docs/retarget-design-sqp.md` §7.2):
+  (`docs/notes/retarget-design-sqp.md` §7.2):
   `FailedFactorizeEvidencePin.InertiaReportsNonObservedAfterAFailedFactorize`
   (`tests/linear/seam/test_fault_injection.cpp`, one backend-neutral body compiled
   per platform) pins that `inertia()` reports non-`kObserved` after a FAILED
@@ -1707,7 +1707,7 @@ Accelerate-only one, all following the identical throw/no-throw split by
 themselves in ISOLATION — three of the six additionally interact with
 each other or with `ordering`, and the paragraph right after this list
 covers exactly which combinations still throw on MKL (see
-`docs/consumed-surface-audit.md` for the backend consumed-surface survey
+`docs/notes/consumed-surface-audit.md` for the backend consumed-surface survey
 each option answers):
 
 - `Options::matrix_scaling`, `Options::pivot_strategy`,
@@ -1798,7 +1798,7 @@ three entries would answer the right question once `analyze()` has returned.
 `test_fault_injection.cpp`'s
 `BackendDefaultPremise.MklPardisoinitLeavesScalingAndCnrAtZero`
 uses the first two fields to pin a premise a retarget design decision relies
-on (`docs/retarget-design.md`): that choosing not to grow the `Options`
+on (`docs/notes/retarget-design.md`): that choosing not to grow the `Options`
 surface a write-the-default semantic for `matrix_scaling`/`cnr_threads`
 is safe only because pardisoinit already leaves both entries at 0 on the
 linked MKL, making "hven doesn't write it" and "the migrating engine
@@ -1811,7 +1811,7 @@ previously only made by hand (`Options::collect_factor_mflops`'s own doc
 comment, `include/hven/linear/symmetric_factor.h`), without pinning any
 decision to it.
 
-The don't-write-state amendment (`docs/retarget-design-sqp.md` §2.4) added a
+The don't-write-state amendment (`docs/notes/retarget-design-sqp.md` §2.4) added a
 second, load-bearing canary on the same capture point:
 `BackendDefaultPremise.MklPardisoinitDefaultsTheRefinementCapAndPivotPerturbExponent`
 asserts `pardisoinit`'s own iparm[7] (full-solve refinement cap) and
@@ -1824,10 +1824,10 @@ its job for iparm[9]: the design note predicted 13 (Intel's documented
 default for NONSYMMETRIC matrices, mtype = 11), and the value observation —
 confirmed by a standalone `pardisoinit` probe outside hven's session code —
 shows 8 for mtype = -2 on the linked MKL, matching Intel's documented
-symmetric-indefinite default and `docs/retarget-design.md`'s own row for
+symmetric-indefinite default and `docs/notes/retarget-design.md`'s own row for
 this entry. The canary pins the observed 8, and the note carries a declared
 amendment recording the correction and its evidence
-(`docs/retarget-design-sqp.md` §2.4) — a declared re-derivation, never a
+(`docs/notes/retarget-design-sqp.md` §2.4) — a declared re-derivation, never a
 silent adaptation.
 
 Phase C added a third canary on the same capture point, closing the one
@@ -1835,7 +1835,7 @@ Phase C added a third canary on the same capture point, closing the one
 `BackendDefaultPremise.MklPardisoinitAlreadyRequestsTheFactorNonzeroCount`
 asserts `pardisoinit` leaves iparm[17] (the factor-nonzero-count request) at
 −1 for mtype = −2 on the linked MKL. That is the whole of the §11 ledger row
-7 argument (`docs/retarget-design-sqp.md`) for hven's **unconditional**
+7 argument (`docs/notes/retarget-design-sqp.md`) for hven's **unconditional**
 `iparm[17] = -1` write — the one iparm write gated by no `Options` field, and
 one the dissolved seam never made in any phase. Row 7 calls the write
 delta-free rather than merely unobserved *because* the backend already

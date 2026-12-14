@@ -4,11 +4,12 @@ Audience: a coding agent writing a SNOPT-compatible shim over `hven::SqpSolver`
 that has first derivatives only. Every hven name below exists at the commit this
 guide was written against; header paths are given so each can be checked.
 
-Status warning: hven's API is not locked until the M8 close. Option fields may
-move between headers (an options-registry change is planned), and the
-`advanced` tier may change at any breaking release without a deprecation period
-([stability.md](../stability.md)). Pin the hven commit and re-read
-`include/hven/sqp/sqp_options.h` when bumping it.
+Status: this guide is written against the 0.2.x line. What a release may change is in
+[stability.md](../stability.md): a patch release changes no public API. The user-tier option
+fields change only at a breaking release, and every such change is listed in that release's
+migration guide. The `advanced` tier, which several settings below use, may change at any breaking
+release without a deprecation period. When moving to a new breaking release, re-read
+`include/hven/sqp/sqp_options.h` and that release's migration guide.
 
 SNOPT facts here come from SNOPT's public documentation (user guide parameter
 descriptions) as remembered by the author. The author did not re-fetch the

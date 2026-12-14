@@ -4,7 +4,7 @@
 execution reviewer), via Grant. **Plan of record:** the reviewer-side
 `docs/notes/2026-08-14-hven-m3-plan-revB.md` §3 (phase B) and §9, and — as
 folded and approved — this repository's
-[`docs/retarget-design-sqp.md`](../retarget-design-sqp.md), whose §11 ledger and
+[`docs/retarget-design-sqp.md`](retarget-design-sqp.md), whose §11 ledger and
 §11.1 gate checklist this note works through item by item.
 
 **Branch:** `m3` (PR #5, draft). **Phase-B implementation increment:**

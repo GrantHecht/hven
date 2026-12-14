@@ -24,7 +24,7 @@ The contract: what each option, counter, trace record and status means.
 | [counters-reference.md](counters-reference.md) | Every counter, one entry per field, grouped by tier (core, diagnostics, experimental) with its type and presence. **Generated** from the counter tables; a test fails when it drifts |
 | [counters.md](counters.md) | What counters are for: the exactness rules, the core and diagnostics tiers, where each counter group lives, and the curvature-source labels |
 | [trace-schema-v1.md](trace-schema-v1.md) | The machine trace (JSON lines): envelope, every record and key, the identities a stream satisfies, the reader contract; section 8 is the human trace and its console column reference |
-| [qp-subproblems.md](qp-subproblems.md) | The SQP engine's QP subproblem: its statuses, the reasons a QP answer ends `kInexact`, and the rule by which the SQP engine accepts or refuses such an answer |
+| [qp-subproblems.md](qp-subproblems.md) | The SQP engine's QP subproblem: its statuses per QP engine, the reasons a QP answer ends `kInexact`, and the rule by which the SQP engine accepts or refuses such an answer |
 | [concurrency.md](concurrency.md) | The concurrency contract: what N solvers on N threads may do and may not share, the process-global exceptions, and what is not promised |
 | [statuses.md](statuses.md) | Every `SolveStatus` and `StopReason` by engine, what certified and uncertified `kInfeasible` mean, `QpStatus` by producing QP engine with the multipliers each returns, the inexact reason and disposition, and what a status does not guarantee |
 | [known-limitations.md](known-limitations.md) | Known gaps in 0.2.0, grouped by the theme of the planned work: globalization soundness, termination and reporting, the QP engine, options and interface, tooling; with what you can do today |
@@ -51,7 +51,7 @@ Specifications of data hven writes or computes, for tools that read them.
 | --- | --- |
 | [../CHANGELOG.md](../CHANGELOG.md) | One entry per change, before and after |
 | [stability.md](stability.md) | hven's semantic-versioning rule and the three tiers (stable, advanced or diagnostic, experimental): the option tiers and experimental keys, removed enumerator values, the counter tiers, and the trace's freeze rules |
-| [migration-0.2.md](migration-0.2.md) | Moving to the 0.2 interface: one section per landed interface group (stop token and `StopReason`, return-best, regrouped results, trace v1, the options registry, include paths, ...), each as before, after, rewrite |
+| [migration-0.2.md](migration-0.2.md) | Moving to the 0.2 interface: one section per change (stop token and `StopReason`, return-best, regrouped results, trace v1 and its key names, one iteration-record shape and what a record describes (12b, 12b-2, 12b-3), the options registry, include paths, retired option values, ...), each as before, after, rewrite |
 | [migration/2026-09-m6-api-break.md](migration/2026-09-m6-api-break.md) | The earlier M6 API break: names, the solver interface, the model layer and the trace, before and after |
 | [trace-schema-v0.md](trace-schema-v0.md) | The superseded v0 machine-trace schema, kept as the schema of the frozen v0 artifacts |
 
@@ -69,9 +69,7 @@ library.
 | [build.md](build.md) | Build notes beyond configure-and-build: the precompiled header, ccache, the MKL threading layer, LTO installs, and the history of the source lists |
 | [evidence/README.md](evidence/README.md) | Where measurement evidence lives now that it is out of the tree: the manifest's columns, citations, verifying and obtaining archives |
 
-Everything else under `docs/` is an internal engineering record and is not
-part of the user documentation: the dated notes, plans and ledgers in
-`docs/notes/`, the migration docket in `docs/dockets/`, the historical
-retarget designs (`retarget-design.md`, `retarget-design-sqp.md`), the
-consumed-surface audit and its static scan, and agent plans under
-`docs/superpowers/`. They keep the names and facts of their own dates.
+`docs/notes/` holds the internal engineering records, which are not part of the user
+documentation. They are the dated notes, plans and ledgers, the migration docket (`dockets/`), the
+historical retarget designs, the consumed-surface audit and its static scan (`audit/`), and agent
+plans (`superpowers/`). They keep the names and facts of their own dates.

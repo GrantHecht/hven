@@ -10,7 +10,8 @@
 ///
 /// Identity (id, name) lives in <hven/experimental/counter_list.h> and nowhere else; everything
 /// else about a counter lives here and nowhere else. Slot numbers never leave the library: no
-/// public header, dump, trace or docs page carries one, so a minor release may re-lay them.
+/// public header, dump, trace or docs page carries one, so a breaking release (docs/stability.md)
+/// may re-lay them.
 ///
 /// Row: `X(id, slot, owner, layers, "since", "doc")`
 ///   - slot: the counter's index in `ExperimentalCounters`' store; never reused before 1.0;

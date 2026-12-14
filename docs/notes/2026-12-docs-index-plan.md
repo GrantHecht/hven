@@ -265,3 +265,24 @@ Docs (hand-written):
 Process usage, where a milestone is meant (listed for completeness, probably not to change):
 `docs/design-principles.md:104`, `:138`, `:164`; `docs/testing.md:787`, `:2660`; `docs/ci.md:162`;
 `docs/migration/2026-09-m6-api-break.md:7` (the M6 break window, historical).
+
+## 8. Status at the integration (`origin/m8-integration` 8b9280332, branch `mac/docs-v020`)
+
+The open markers of this note, as they stand after the merge:
+
+- Section 1's **missing page** is settled: `docs/stability.md` exists and is indexed, and is the
+  one definition of a breaking release (`docs/trace-schema-v1.md` section 6.1 cites it).
+- Section 3's **one-liners to revisit** are revisited: the migration-0.2 one-liner names the record
+  changes (12b, 12b-2, 12b-3) and the retired values; the qp-subproblems one-liner says "per QP
+  engine"; the others still describe their pages.
+- Section 4's **link check** is implemented: `scripts/check_doc_links.py`, registered as
+  `DocLinks.Resolve` and `DocLinks.SelfTest` in `tests/CMakeLists.txt`.
+- Section 5: the stability.md link is done; the snopt-like guide's tier sentence now says
+  "breaking release" (its "API not locked until the M8 close" warning is still there, a truth-pass
+  item); README's "Status" no longer says "final API round". The internal records are moved
+  under `docs/notes/` (`dockets/`, `retarget-design*.md`, `consumed-surface-audit.md`, `audit/`,
+  `superpowers/`), with their Markdown links rewritten in the same commit.
+- Section 6's trace-region paragraph is settled: `docs/stability.md` restates
+  `docs/trace-schema-v1.md` section 6.1 as it is in the tree.
+- Section 7's vocabulary sites were edited (the owner's breaking-release wording), except the
+  process-sense uses listed there, kept by decision.

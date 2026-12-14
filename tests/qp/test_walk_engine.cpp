@@ -1363,8 +1363,7 @@ TEST(QpEngineSizeDerivedCap, AnExplicitCapWinsOutrightAndTheSentinelDerives) {
 // (Phase-7 Task 5, fix round 1)
 // =====================================================================
 //
-// This is the entry `docs/superpowers/specs/2026-08-05-phase-7-design.md`
-// specifies for a kernel that identifies an active set to its own tolerance and
+// This is the entry for a kernel that identifies an active set to its own tolerance and
 // then wants the point that set EXACTLY determines. It is reached from the
 // driver only under `qp_mode == QpMode::kSsn`; these arms drive it directly, on
 // hand-built faces, so both polarities (accepted / refused) are covered without

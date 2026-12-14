@@ -711,7 +711,7 @@ TEST(QpEngineBorder, BorderPinEquivalence) {
 }
 
 // Phase-1 deferred debt item, retargeted onto the KKT factor (M3 phase B,
-// docs/retarget-design-sqp.md §10 item 6): the factor must remain usable
+// docs/notes/retarget-design-sqp.md §10 item 6): the factor must remain usable
 // after a move construction (the border-mode engine holds a long-lived
 // factor that the hot-start machinery moves around), and the moved-from
 // object must destruct without double-freeing the backend session. The

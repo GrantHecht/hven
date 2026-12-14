@@ -17,8 +17,8 @@ The verdict on one QP solve is a `QpStatus`.
   or IPQP answer, it is a certified claim, except for an accepted `kInexact` answer (below). The
   answer passed the walk's optimality test, the terminal certificate: it is primal feasible, its
   multipliers have the right signs, it is stationary, complementarity holds, and when the QP's
-  Hessian is not known convex a trusted inertia verdict says the answer is a minimizer of the
-  subproblem.
+  Hessian is not known convex the certificate also reads its second-order check (what that check
+  establishes: [the QP second-order status](#the-qp-second-order-status-placeholder)).
 - On an answer taken from the semismooth-Newton engine (`qp_mode` `kSsn`, or the SSN warm grade
   under `kIpqp`) without that face refinement, it means the engine ended `kOptimal` on its own
   exit test. No terminal certificate is run on it.
@@ -147,6 +147,16 @@ The decision is a `QpInexactDisposition`:
   wrong sign) and once by site (`qp_inexact_accepted_main`, `_soc`, `_elastic`, `_face`), so the
   two groups sum to the same total. Refusals are counted by disposition
   (`qp_inexact_refused_multiplier_sign`, `_residual`, `_curvature`).
+
+## The QP second-order status (placeholder)
+
+<!-- PLACEHOLDER (docs-v020): this section is reserved for the public four-way QP second-order
+     status `QpSecondOrder { kCertified, kConvex, kIndicated, kUnverified }` (label STABLE;
+     provenance DIAGNOSTIC), which replaces the internal yes/no "trusted inertia" reading in
+     user-visible text. Its implementing commit writes this section. Until then nothing on this page
+     states what a second-order reading proves about the answer. -->
+
+*Reserved for the QP second-order status, which arrives with its implementation.*
 
 ## What to do about frequent inexact answers
 

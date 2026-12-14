@@ -34,8 +34,14 @@ Option names are as in [options-reference.md](options-reference.md), counter nam
    engine's `kFunnel` mode, such a result is open in the literature.
 5. **Non-finite Hessian after a restoration resume (SQP).** The resume does not re-evaluate the
    model. If the Hessian at the resumed point is not finite and the Hessian-free certificate does
-   not apply, the solve ends `kNumericalError` with stop reason `kNonFiniteIterate`. In warm
-   full-step mode the non-finite step rollback is refused by design.
+   not apply, the solve ends `kNumericalError` with stop reason `kNonFiniteIterate` on a
+   well-posed problem: an honest failure, not a wrong answer. The step rollback cannot help,
+   because a resume is not a commit, so no rollback snapshot covers it. In warm full-step mode the
+   non-finite step rollback is refused by design.
+   `tests/sqp/test_resume_nonfinite_hessian.cpp` holds a reproducer:
+   - `ResumeNonfiniteHessian.ShippedDefaultsFailHonestly` pins today's behaviour;
+   - the disabled `ResumeNonfiniteHessian.DISABLED_ShippedDefaultsSolveTheWellPosedNlp` states
+     what the fix must deliver.
 6. **In-house SQP restoration rules without a proof.** The Lean proofs do not cover three rules:
    - the elastic early-restoration trigger (`advanced.elastic_funnel_restoration`, default true);
    - the restoration phase funnel's absolute width floor;
@@ -77,11 +83,14 @@ Option names are as in [options-reference.md](options-reference.md), counter nam
     `kOptimal` without the walk's terminal certificate. On an IPQP elastic rung, `kIterationLimit`
     is stamped on any refused exit. *Today:* `qp_mode` `kWalk` and `elastic_rung_engine` `kWalk`
     are the defaults. Details are in [statuses.md](statuses.md).
-12. **QP infeasibility is verified only on the walk.** The walk reports `kInfeasible` only behind a
-    verified Farkas certificate. A certificate that does not hold exactly, up to rounding, ends
-    `kNumericalError` instead (`diagnostics.dep_certificate_toleranced`). The SSN engine's
-    infeasibility verdict is a diagnosis from the solver's behaviour, not a certificate. The IPQP
-    engine never reports `kInfeasible`.
+12. **QP infeasibility is verified only on the walk.** On the walk every `kInfeasible` is proved:
+    either a variable's bounds cross by more than `feasibility_tol`, or a Farkas certificate's
+    value has been verified in exact integer arithmetic. Under a caller-enabled flush-to-zero /
+    denormals-are-zero mode the engines' floating-point arithmetic treats subnormal data as zero,
+    but the exact reading decodes the stored bits, so a walk `kInfeasible` stays sound. The SSN
+    engine's infeasibility verdict is a diagnosis from the solver's behaviour, not a certificate,
+    and the IPQP engine never reports `kInfeasible` ([qp-subproblems.md](qp-subproblems.md),
+    `kInfeasible`).
 13. **QP multipliers differ by engine.**
     - At a trust-region-held variable, the walk and IPQP report `z = 0`; SSN can still report a real
       bound's multiplier there.

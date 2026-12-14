@@ -230,4 +230,4 @@ the reviewer re-derived independently rather than accepting on assertion.
 
 The same review returned **APPROVED WITH CHANGES** on the phase-B design
 note; its three required changes and its open-item rulings are folded
-into [`docs/retarget-design-sqp.md`](../retarget-design-sqp.md).
+into [`docs/retarget-design-sqp.md`](retarget-design-sqp.md).

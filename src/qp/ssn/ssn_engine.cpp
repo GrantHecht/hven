@@ -605,7 +605,7 @@ void SsnEngine::solve(const QpProblem &qp, const SsnStart &start, const SsnOptio
             // Evidence captured ONCE and consumed by verdict and
             // diagnostics alike, so a message can never describe a
             // different factorization than the verdict judged
-            // (docs/retarget-design-sqp.md SS4.2).
+            // (docs/notes/retarget-design-sqp.md SS4.2).
             const hven::linear::InertiaEvidence ie = detail::kkt_inertia(kkt_);
             const detail::SsnInertia verdict = detail::ssn_inertia_verdict(ie, n, me + mi + mb);
             if (verdict == detail::SsnInertia::kWrong) {

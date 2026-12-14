@@ -110,7 +110,7 @@ TEST(InertiaProbe, NearSingularReducedHessian) {
 // zero bucket is now the NATIVELY-MEASURED n_zero (zero_is_derived ==
 // false), with perturbed_pivots honestly absent -- the same trust signal the
 // dissolved twin folded into its perturbed-pivot reading, carried through
-// the honest channel (docs/retarget-design-sqp.md §4.1).
+// the honest channel (docs/notes/retarget-design-sqp.md §4.1).
 TEST(InertiaProbe, ExactlySingular) {
     Eigen::MatrixXd D(3, 3);
     D << 1, 0, 1, 0, 0, 0, 1, 0, 0;

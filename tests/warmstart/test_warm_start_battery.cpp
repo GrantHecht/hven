@@ -1788,7 +1788,7 @@ TEST(WarmStartBattery, ZeroMajorStepKeepsTheWarmStartChain) {
 // solve at the same two points -- i.e. shrinking the step by 7x (0.14 -> 0.02)
 // bought roughly nothing, which is the signature of a cost governed by a
 // geometric threshold rather than by step length. This is real, first data
-// on the Task-9-P4 carry (docs/superpowers/plans/2026-07-30-scale.md) and is
+// on the Task-9-P4 carry and is
 // reported at length in the note; it is NOT safe to exercise inside a
 // per-commit assertion, so the predictor is measured here by its ABSENCE --
 // cell[0][kArmPred] and cell[0][kArmColdPred] stay unmeasured, and every
