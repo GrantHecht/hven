@@ -40,6 +40,18 @@ PO-1(b)'s floating-point form was discharged on 2026-12-14 by the lead's ruled c
 `0.5 ×dn (bracket)`: theorems `appHalfDn_le`, `app_fp_bound_half`, `app_fp_half` (group 14d,
 UNREVIEWED below).
 
+## Contract sheets
+
+*Added 2026-12-14 (UNREVIEWED as documents; each sheet's status line states the review state of
+the claims it cites).* One sheet per standalone module, written from the reviewed wording and the
+theorem tables: what is proved, under which hypotheses, and what the code must guarantee for the
+hypotheses to hold. They are the C++ header-comment contracts and test-oracle checklists for the
+Linux implementations.
+
+- [`contracts/rank-certificate.md`](../contracts/rank-certificate.md)
+- [`contracts/descent-certificate.md`](../contracts/descent-certificate.md)
+- [`contracts/exact-farkas-recheck.md`](../contracts/exact-farkas-recheck.md)
+
 ## Files
 
 | File | Design | Content |
