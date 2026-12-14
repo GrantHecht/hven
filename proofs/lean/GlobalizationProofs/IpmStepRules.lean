@@ -46,7 +46,9 @@ feasible stage from reading every observation as elevated.
   window — plateaus and improvement never fire (the deliberate narrowing);
 * `zero_best_never_fires`: the finishing-stage guard — at `best ≤ 0` nothing fires;
 * `elevated_window_fires`: 50 consecutive elevated observations from a fresh window DO fire —
-  the detector is the exact compensating rule, not a dead switch.
+  not a dead switch. The detector is the exact ELEVATED-WORSENING detector, and only that: by
+  its own theorems, plateaus and slow improvement never fire; it is not a complete replacement
+  for rejected-trial dispatch.
 
 ## Code hypotheses
 
@@ -194,8 +196,10 @@ noncomputable def run (g : ℝ) (W : ℕ) (b : ℝ) (θ : ℕ → ℝ) : ℕ →
 
 /-- **The detector is not a dead switch**: from a fresh window (`elev = 0`, positive best), `W`
 consecutive elevated observations fire on the `W`-th. Elevated observations never move the
-best, so the elevation mark is frozen along the run — the detector is the exact compensating
-dispatch rule for the stage `kNone_dispatch_never` silences. -/
+best, so the elevation mark is frozen along the run. The detector is the exact
+ELEVATED-WORSENING detector — by `plateau_or_decrease_never_fires`, plateaus and slow
+improvement never fire — not a complete replacement for the rejected-trial dispatch
+`kNone_dispatch_never` silences. -/
 theorem elevated_window_fires {g : ℝ} (W : ℕ) (hW : 1 ≤ W) {b : ℝ} (hb : 0 < b)
     (θ : ℕ → ℝ) (hel : ∀ j < W, g * b ≤ θ j) :
     (observe g W (run g W b θ (W - 1)) (θ (W - 1))).2 := by

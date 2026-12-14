@@ -18,12 +18,15 @@ directly at the infeasible QP).
 * `infeasible_persists_under_shrink`: the radius-feasible set only shrinks with the radius, so
   a QP infeasible at Δ stays infeasible along the whole shrink ladder — the floor route from a
   trigger-firing state can never again commit a (feasible-)QP step.
-* `elastic_trigger_floor_equivalent`: REFUSAL-EQUIVALENCE — from a trigger-firing state, the
-  floor route (shrink ×0.5, floor forces the restoration request) reaches, after finitely many
-  shrinks, a restoration request that is admissible with the SAME counters the trigger's
-  admissibility was evaluated at, provided no intervening commit changes them (hypothesis N1 —
-  the failed-QP retry trials are refused along the way; empirically pinned, and the QP itself
-  stays infeasible by the persistence lemma). The trigger is an accelerator, not a new exit.
+* `elastic_trigger_floor_equivalent`: a CONDITIONAL REFINEMENT lemma, not an equivalence of
+  shipped routes — from a trigger-firing state, the floor route (shrink ×0.5, floor forces the
+  restoration request) reaches, after finitely many shrinks, a restoration request admissible
+  with the SAME counters the trigger's admissibility was evaluated at, GIVEN N1: no intervening
+  commit or resume changes the counters along the way. N1 is precisely a DRIVER behaviour this
+  theorem does not prove (the failed-QP offer route is `sqp_solver.cpp:11223-11258`; the
+  retry-trial half of N1 is only empirically pinned; the QP-step route is closed by the
+  persistence lemma). The "accelerator, not a new exit" reading holds under N1; without a
+  concrete driver model proving N1, the equivalence-of-routes claim is withdrawn.
 
 ## SE-2 — signed-slack elastic (sqp-rep #25 / F7; strat Q4)
 
@@ -35,9 +38,14 @@ modelled (`row : X → ℝ` the row value `aᵀp`, `b` the target); the row sum 
 independent single-row facts.
 * (a) `no_loss`: an original-feasible step stays feasible with `s = 0` — the relaxed row is a
   superset of the original;
-* (b) `witness_feasible`: `(p_ref, |residual|)` satisfies the relaxed row — the elastic QP is
-  feasible BY CONSTRUCTION at any radius (the slack is not radius-capped; `p_ref` in the folded
-  box is construction, hypothesis E2);
+* (b) `witness_feasible`: `(p_ref, |residual|)` satisfies the relaxed row — PER RELAXED ROW, at
+  any radius (the slack is not radius-capped; `p_ref` in the folded box is construction,
+  hypothesis E2). The COMPLETE elastic QP is thereby feasible only TO THE CONFIGURED ROW
+  TOLERANCE: the builder relaxes only rows violated beyond `tol` at `p_ref`
+  (`elastic.h:146-170`), so a row with residual within `tol` gets no slack and is not exactly
+  satisfied by the witness — tolerance-feasible for the code, not exact-feasible in the Lean
+  sense. A full exact-feasibility theorem would cover all rows, inequalities, the original box
+  and the solver's feasibility convention;
 * (c) `relaxed_iff_no_overshoot` + `slack_determined`: the relaxed row's projection is EXACTLY
   `{p : σ(b − row p) ≥ 0}` with the slack forced to `σ(b − row p)` — what the signed slack
   gives up relative to the textbook pair is precisely paid overshoot, nothing else;
@@ -45,7 +53,9 @@ independent single-row facts.
   the slack objective equals `ρ·‖violation‖₁` in original row units;
 * (e) `exact_penalty_zero_slack`: if `ρ > |λ|` for a multiplier `λ` satisfying the standard
   Lagrangian lower bound (hypothesis E1: `λ` is an optimal multiplier of the original QP —
-  convex duality, recorded as a hypothesis, not re-proved), every elastic optimum has `s = 0`.
+  convex duality, recorded as a hypothesis, not re-proved) AND an original-feasible comparison
+  point exists (also a hypothesis), every elastic optimum has `s = 0`. Neither fact is
+  established here for every shipped nonconvex QP.
 
 ## SE-3 — open-relaxation prices and the exhaustion predicate (sqp-rep F8; strat Q5)
 
@@ -53,8 +63,11 @@ independent single-row facts.
 (`elastic_weight_gain_exhausted`, `kElasticWeightGainRel = 1e-3`).
 * `open_slack_price` (F8): stationarity in an OPEN slack (`s > 0`, so its bound multiplier is
   zero) forces `|λ| = ρ·c` — in original row units `|λ| = ρ`: the price is the penalty
-  parameter's, not the problem's; zeroing the carried multiplier is the derived-correct policy
-  (KLV Alg. 5's `λ ← 0`).
+  parameter's, not the problem's. **Derived for OPEN rows only.** The code zeros the WHOLE
+  multiplier vector whenever the relaxation stays open, relying on empirically observed
+  contamination of other, possibly closed, rows (`elastic.h:256-269`); that broader action
+  remains an empirical safeguard, NOT derived-correct here — a coupled KKT theorem would be
+  needed. (KLV Alg. 5's `λ ← 0` is the published analogue for the rows this theorem covers.)
 * Q5: `exhaustion_gain_symmetric` (the test reads `|gain|`: a gain and a worsening of equal
   size are the same verdict — the rounding-robustness the header argues),
   `exhaustion_eps_mono` (monotone in the tolerance), `real_worsening_not_exhausted` and
@@ -96,9 +109,11 @@ theorem no_loss (row : X → ℝ) (b σ : ℝ) (p : X) (h : row p = b) : Relaxed
   · rw [mul_zero, add_zero, h]
   · exact le_rfl
 
-/-- **(b) Witness feasibility**: with `σ = sign(b − row p_ref)` (the code's sign convention,
-written `if 0 ≤ r then 1 else −1`), the point `(p_ref, |b − row p_ref|)` satisfies the relaxed
-row — the elastic QP is feasible by construction, at any radius (E2). -/
+/-- **(b) Witness feasibility, PER RELAXED ROW**: with `σ = sign(b − row p_ref)` (the code's
+sign convention, written `if 0 ≤ r then 1 else −1`), the point `(p_ref, |b − row p_ref|)`
+satisfies the relaxed row at any radius (E2). The COMPLETE elastic QP is feasible only to the
+configured row tolerance: rows violated within `tol` get no slack (`elastic.h:146-170`) and are
+not exactly satisfied by the witness. -/
 theorem witness_feasible (row : X → ℝ) (b : ℝ) (pRef : X) :
     Relaxed row b (if 0 ≤ b - row pRef then 1 else -1) pRef |b - row pRef| := by
   constructor
@@ -172,10 +187,13 @@ end SignedSlack
 
 /-! ## SE-3: open-slack price and the exhaustion predicate -/
 
-/-- **F8: an open slack's price is the penalty parameter's.** With the slack strictly positive
-its bound multiplier vanishes (E3), and the stationarity row `ρ·c − λ·σ − μ = 0` forces
-`|λ| = ρ·c` — in original row units, `|λ| = ρ`. The carried multiplier says nothing about the
-problem; zeroing it on hand-back (KLV Alg. 5's `λ ← 0`) is the derived-correct policy. -/
+/-- **F8: an open slack's price is the penalty parameter's — OPEN rows only.** With the slack
+strictly positive its bound multiplier vanishes (E3), and the stationarity row
+`ρ·c − λ·σ − μ = 0` forces `|λ| = ρ·c` — in original row units, `|λ| = ρ`. THIS row's carried
+multiplier says nothing about the problem, so zeroing IT on hand-back (KLV Alg. 5's `λ ← 0`) is
+derived-correct. The code's broader action — zeroing the WHOLE vector while the relaxation
+stays open (`elastic.h:256-269`) — rests on empirically observed contamination of other,
+possibly closed, rows and is NOT derived here. -/
 theorem open_slack_price (ρ c lam σ μ : ℝ) (hσ : σ = 1 ∨ σ = -1) (hc : 0 ≤ ρ * c)
     (hstat : ρ * c - lam * σ - μ = 0) (hopen : μ = 0) : |lam| = ρ * c := by
   subst hopen
@@ -252,13 +270,15 @@ theorem infeasible_persists_under_shrink {X : Type} (n : X → ℝ) (C : X → P
   rintro d ⟨hn, hC⟩
   exact hinf d ⟨le_trans hn hΔ, hC⟩
 
-/-- **SE-1: refusal-equivalence to the floor route.** From a trigger-firing state — the QP
-infeasible at the current radius — the floor route reaches, after finitely many shrinks, a
-restoration request (`rejection_run_ends`); the QP stays infeasible the whole way
-(`infeasible_persists_under_shrink`, radii `Δ₀·(1/2)^k ≤ Δ₀`); and with the counters frozen
-along the way (N1: no commit, no resume), the floor request is admissible exactly as the
-trigger's was. The elastic trigger therefore produces no outcome — refusal included — that the
-floor route would not produce; it is an accelerator, not a new exit. -/
+/-- **SE-1: CONDITIONAL refinement toward the floor route** (not an equivalence of shipped
+routes). From a trigger-firing state — the QP infeasible at the current radius — the floor
+route reaches, after finitely many shrinks, a restoration request (`rejection_run_ends`); the
+QP stays infeasible the whole way (`infeasible_persists_under_shrink`, radii
+`Δ₀·(1/2)^k ≤ Δ₀`); and GIVEN the counters frozen along the way (N1: no intervening commit or
+resume — a driver behaviour NOT proved here; the failed-QP offer route is
+`sqp_solver.cpp:11223-11258`), the floor request is admissible exactly as the trigger's was.
+Under N1 the trigger is an accelerator, not a new exit; proving N1 from a concrete driver model
+is the open obligation. -/
 theorem elastic_trigger_floor_equivalent {X : Type} {Δ0 Δmin : ℝ} (h0 : 0 < Δ0)
     (hm : 0 < Δmin) (n : X → ℝ) (C : X → Prop)
     (hinf : ∀ d, ¬ (n d ≤ Δ0 ∧ C d))

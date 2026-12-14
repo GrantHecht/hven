@@ -35,12 +35,16 @@ scalar per-row identity IS the block identity. Proved, in exact arithmetic:
 * `condensed_iff_row`: with the recovered `Δn, Δp`, the enlarged row equation (E1) holds IFF
   the condensed row equation `A − pivot·Δy = −r̃` holds — the shipped pivot and `r̃` are
   algebraically exact;
-* `step_identity` (C.8): `(A, Δy)` satisfies the condensed row equation IFF there exist elastic
-  steps — necessarily the recovered ones — making the full enlarged row system (E1)–(E5) hold.
-  The condensed system's `(Δx, Δy)` are EXACTLY the enlarged system's projections; every
-  observed divergence (STEENBRD's 116.7× objective miss included) is floating-point — the
-  conditioning asymmetry disclosed in deviation (a), the pivot growing like 1/μ — not algebra.
-  STEENBRD stays empirical and gates the M8 decision.
+* `step_identity` (C.8, per-row): `(A, Δy)` satisfies the condensed row equation IFF there
+  exist elastic steps — necessarily the recovered ones — making the full enlarged ROW system
+  (E1)–(E5) hold. **Scope: the LOCAL row Schur-complement formulas are algebraically exact at
+  the same state and μ** (one row, abstract scalar `A`). The full x/y vector-system
+  projected-step identity is one lifting step beyond this lemma (not proved); and a full-run
+  divergence — STEENBRD's 116.7× objective miss included — is NOT diagnosed from this lemma:
+  trajectories also differ through initialization, barrier schedules, regularization, line
+  search and the documented restoration deviations, on top of floating-point (the conditioning
+  asymmetry in deviation (a), the pivot growing like 1/μ). STEENBRD stays empirical and gates
+  the M8 decision.
 
 ## Code hypotheses
 
@@ -130,11 +134,15 @@ theorem condensed_iff_row :
   unfold dnRec dpRec pivot rtilde
   constructor <;> intro h <;> nlinarith [h]
 
-/-- **C.8, the step identity**: `(A, Δy)` satisfies the condensed row equation IFF there exist
-elastic steps — necessarily the recovered ones (`eliminated_forces_recovery`) — completing it
-to a solution of the full enlarged row system (E1)–(E5). In exact arithmetic the condensed
-system computes exactly the enlarged system's `(Δx, Δy)`; every divergence is floating-point,
-not algebraic. -/
+/-- **C.8, the per-row step identity**: `(A, Δy)` satisfies the condensed row equation IFF
+there exist elastic steps — necessarily the recovered ones (`eliminated_forces_recovery`) —
+completing it to a solution of the full enlarged ROW system (E1)–(E5). Scope: ONE row and an
+abstract scalar `A` — the LOCAL row Schur-complement formulas are algebraically exact at the
+same state and μ. The full x/y VECTOR system's projected-step identity is one lifting step
+beyond this lemma and is not proved here; and a full-RUN divergence between the two algorithms
+(STEENBRD's included) is NOT diagnosed from this lemma alone — whole trajectories also differ
+through initialization, barrier schedules, regularization, line search and the documented
+restoration deviations. -/
 theorem step_identity (hzn : zn ≠ 0) (hzp : zp ≠ 0) (μ ρ y c n p A dy : ℝ) :
     (A - pivot n p zn zp * dy = -rtilde μ ρ c n p zn zp y) ↔
       ∃ dn dp dzn dzp : ℝ,

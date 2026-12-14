@@ -130,7 +130,7 @@ import GlobalizationProofs
 #print axioms GlobalizationProofs.SqpQuadratic.sqp_funnel_invariant
 #print axioms GlobalizationProofs.SqpQuadratic.sqp_width_monotone
 #print axioms GlobalizationProofs.SqpQuadratic.sqp_KLV_theorem1
-#print axioms GlobalizationProofs.SqpQuadratic.sqp_KLV_theorem1_quadratic
+#print axioms GlobalizationProofs.SqpQuadratic.sqp_KLV_theorem1_scalar_ray
 #print axioms GlobalizationProofs.SqpQuadratic.sqp_klv_cert
 #print axioms GlobalizationProofs.SqpCauchy.contract_threshold_pos
 #print axioms GlobalizationProofs.SqpCauchy.cauchy_ray_value
@@ -188,6 +188,7 @@ import GlobalizationProofs
 #print axioms GlobalizationProofs.FunnelConstantsTwo.ipm_rho_eq
 #print axioms GlobalizationProofs.FunnelConstantsTwo.sqp_klv_contract
 #print axioms GlobalizationProofs.FunnelConstantsTwo.ipm_klv_contract
+#print axioms GlobalizationProofs.FunnelConstantsTwo.ipm_max_contract
 #print axioms GlobalizationProofs.FunnelConstantsTwo.rho_gap
 #print axioms GlobalizationProofs.SqpRestorationGuards.entries_le_max
 #print axioms GlobalizationProofs.SqpRestorationGuards.resume_count_le_max

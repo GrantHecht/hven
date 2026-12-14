@@ -23,26 +23,37 @@ re-testing. With `N = ls_extended_iters` external calls, the tested set is
 
 ## IC-2 — the restored (27b) for the ∇φ-faithful dirderiv
 
-`ipm_solver_globalization.cpp:1043` ships `dirderiv = RHS.prim_dual_grad · DXSL.primals_slacks`
-(the Lagrangian slope; `T4_27b_fails` proves W&B05 (27b) cannot hold for it at an infeasible
-iterate with `λᵀc ≠ 0`). The CONFORM replaces it with the ∇φ-faithful slope; (27b) is then an
-ordinary Taylor bound, proved here along the step ray:
+`ipm_solver_globalization.cpp:1036-1048` ships
+`dirderiv = RHS.prim_dual_grad · DXSL.primals_slacks` (a Lagrangian-contaminated slope;
+`T4_27b_fails` proves W&B05 (27b) cannot hold for it at an infeasible iterate with `λᵀc ≠ 0`).
+The CONFORM replaces it with a ∇φ-faithful slope; what is proved here is a ONE-DIMENSIONAL
+Taylor bound along the step ray — it LICENSES the conform's direction, it does not certify the
+patch:
 * `corrected_27b`: for `φ` differentiable along the ray with an `L·t`-Lipschitz-at-0 derivative,
-  `|φ(α) − φ(0) − α·φ′(0)| ≤ L·α²` on `(0, 1]` — W&B05 Lemma 3's (27b) with `C_f = L` for the
-  corrected model `m(α) = α·φ′(0)`; the first-order misfit `λᵀc` that `T4_27b_fails` exhibits
-  is gone IDENTICALLY, not merely bounded (contrast `T4_bounded_multipliers`, the 500-line
-  salvage this CONFORM replaces).
+  `|φ(α) − φ(0) − α·φ′(0)| ≤ L·α²` on `(0, 1]` — W&B05 Lemma 3's (27b) shape with `C_f = L` for
+  the corrected model `m(α) = α·φ′(0)`; the first-order misfit `λᵀc` that `T4_27b_fails`
+  exhibits is gone IDENTICALLY for a φ-faithful slope. NOT proved: that `φ` is the IPM barrier
+  objective (abstract `φ : ℝ → ℝ`, hypothesis X2), that any concrete C++ expression computes
+  `φ′(0)`, or that the per-ray `L` matches W&B05's uniform `C_f` over the iterate sequence.
+  `T4_bounded_multipliers` (the bounded-multiplier salvage) is SUPERSEDED IN DIRECTION, not
+  replaced by a completed proof: the conformed-patch obligations remain open.
 
 ## IC-4 — the Σ sandwich under the extended clamp
 
 `ipm_solver.cpp:616-709` clamps the bound duals `z` into WB06 (16)–(17)'s
 `[μ/(κ_Σ x), κ_Σ μ/x]` with `κ_Σ = 1e10`; `λ_i` (the slack Hessian diagonal's v-role) escapes.
-* `unclamped_ratio_unbounded`: nothing enforces the WB05 §4.3 sandwich on the unclamped ratio —
-  it exceeds every bound on admissible data (the expected counterexample half);
-* `clamp_sandwich`: under the clamp the sandwich `μ/κ_Σ ≤ v·x ≤ κ_Σ·μ` holds by construction —
-  so the CONFORM (extend the κ_Σ projection to λ_i, class-unanimous) restores WB05 §4.3's
-  primal-dual Hessian hypothesis verbatim and removes IC-2's unbounded-λ exposure at its
-  source.
+Two scalar facts about the clamp FORMULA, at one component, one μ-value:
+* `unclamped_ratio_unbounded`: on admissible data (`λ, s, μ > 0`) the unclamped ratio `λ·s/μ`
+  exceeds every bound — nothing enforces the WB05 §4.3 sandwich on it (the expected
+  counterexample half);
+* `clamp_sandwich`: under the clamp formula the sandwich `μ/κ_Σ ≤ v·x ≤ κ_Σ·μ` holds by
+  construction — the algebraic ingredient of the CONFORM (extend the κ_Σ projection to λ_i,
+  class-unanimous). CAVEATS, not proved here: the shipped clamp runs on a SURROGATE μ in free
+  mode (`mu_clip` = average complementarity capped at `kFreeModeClipMuCap`,
+  `ipm_solver.cpp:628-685`), not the live barrier μ; equality multipliers stay unclamped; no
+  uniform multiplier bound as a slack → 0 follows from a per-component scalar fact; and the
+  clamp does NOT remove IC-2's exposure or substitute for the ∇φ correction — the two conforms
+  are independent obligations.
 
 ## IU-3 — funnel restoration exit: the shipped exit contract, from entry membership
 
@@ -138,9 +149,16 @@ theorem committed_not_tested {d : ℝ} (hd : 1 < d) {m N : ℕ} :
 
 /-! ## IC-2: the restored (27b) -/
 
-/-- **(27b) for the ∇φ-faithful model** (X2): with the corrected dirderiv the model is the true
-first-order model, and W&B05 Lemma 3's quadratic error bound holds along the ray with
-`C_f = L`. The `λᵀc` misfit of `T4_27b_fails` is gone identically. -/
+/-- **(27b) for a ∇φ-faithful model, ONE-DIMENSIONAL along the ray** (X2): for an abstract
+`φ : ℝ → ℝ` differentiable with an `L·t`-Lipschitz-at-0 derivative, the true first-order model
+satisfies W&B05 Lemma 3's quadratic error-bound SHAPE with `C_f = L`; the `λᵀc` misfit of
+`T4_27b_fails` is gone identically for such a slope. NOT proved: that `φ` is the IPM barrier
+objective, that any concrete C++ expression computes `φ′(0)` (the shipped dirderiv
+`RHS.prim_dual_grad · DXSL.primals_slacks`, `ipm_solver_globalization.cpp:1040-1043`, carries
+the Lagrangian contribution this conform removes), or that the per-ray `L` is W&B05's uniform
+`C_f` over the run. The lemma licenses the conform's DIRECTION; the patch's obligations remain
+open, so it supersedes `T4_bounded_multipliers` in direction rather than replacing it with a
+completed proof. -/
 theorem corrected_27b {φ φ' : ℝ → ℝ} {L : ℝ}
     (hf : ∀ t ∈ Set.Icc (0 : ℝ) 1, HasDerivAt φ (φ' t) t)
     (hlip : ∀ t ∈ Set.Icc (0 : ℝ) 1, |φ' t - φ' 0| ≤ L * t) :
@@ -179,15 +197,24 @@ theorem corrected_27b {φ φ' : ℝ → ℝ} {L : ℝ}
 noncomputable def sigmaClamp (κ μ x v : ℝ) : ℝ := max (μ / (κ * x)) (min v (κ * μ / x))
 
 /-- **The counterexample half**: nothing bounds the UNCLAMPED ratio — on admissible data
-(`s, μ > 0`) it exceeds every bound. The shipped code clamps `z` only; `λ_i` escapes. -/
+(`λ, s, μ > 0`, the positivity now part of the statement) it exceeds every bound. The shipped
+code clamps `z` only; `λ_i` escapes. A scalar fact about one component at one μ-value. -/
 theorem unclamped_ratio_unbounded (B : ℝ) :
-    ∃ lam s μ : ℝ, 0 < s ∧ 0 < μ ∧ B < lam * s / μ := by
-  refine ⟨B + 1, 1, 1, one_pos, one_pos, ?_⟩
-  norm_num
+    ∃ lam s μ : ℝ, 0 < lam ∧ 0 < s ∧ 0 < μ ∧ B < lam * s / μ := by
+  refine ⟨max B 0 + 1, 1, 1, ?_, one_pos, one_pos, ?_⟩
+  · have := le_max_right B 0
+    linarith
+  · have := le_max_left B 0
+    simp only [mul_one, div_one]
+    linarith
 
-/-- **The sandwich holds under the clamp, by construction** (X3): extending the κ_Σ projection
-to `λ_i` restores WB05 §4.3's hypothesis `μ/κ_Σ ≤ v·x ≤ κ_Σ·μ` verbatim — and removes IC-2's
-unbounded-λ exposure at its source. -/
+/-- **The sandwich holds under the clamp FORMULA, by construction** (X3): per component, the
+projected value satisfies `μ/κ_Σ ≤ v·x ≤ κ_Σ·μ` — the algebraic ingredient of the CONFORM that
+would extend the κ_Σ projection to `λ_i`. Caveats (not proved): the shipped clamp runs on the
+free-mode SURROGATE `mu_clip` (average complementarity capped at `kFreeModeClipMuCap`,
+`ipm_solver.cpp:628-685`), not the live barrier μ; equality multipliers stay unclamped; no
+uniform multiplier bound as a slack → 0 follows from this per-component fact; and it does NOT
+remove IC-2's exposure or substitute for the ∇φ dirderiv correction — independent conforms. -/
 theorem clamp_sandwich {κ μ x : ℝ} (hκ : 1 ≤ κ) (hμ : 0 < μ) (hx : 0 < x) (v : ℝ) :
     μ / κ ≤ sigmaClamp κ μ x v * x ∧ sigmaClamp κ μ x v * x ≤ κ * μ := by
   have hκ0 : 0 < κ := lt_of_lt_of_le one_pos hκ

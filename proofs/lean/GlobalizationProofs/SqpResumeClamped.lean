@@ -34,10 +34,15 @@ README model–code item 16). (iii) resumes are capped per solve (`max_restorati
 `..._of_eventual_reference_steps` (PROVED there; conditional, kind B), and the abstract
 infinite-resume counterexamples say nothing about a shipped solve.
 
-**What the clamped form adds (NEW, this file).** The shipped unclamped re-base loses KLV's
-run-wide width monotonicity: `rebase_widens` (PROVED, `FunnelRate`) exhibits `τ⁺ > τ` whenever
-`h_r > τ`, with the resumed point outside the re-based funnel. The clamped form restores that
-monotonicity BY CONSTRUCTION, with no hypothesis on `h_r`:
+**What the clamped form adds (NEW, this file) — a WIDTH-MONOTONICITY repair ONLY.** The shipped
+unclamped re-base loses KLV's run-wide width monotonicity: `rebase_widens` (PROVED,
+`FunnelRate`) exhibits `τ⁺ > τ` whenever `h_r > τ`, with the resumed point outside the re-based
+funnel. The clamped form restores that monotonicity BY CONSTRUCTION, with no hypothesis on
+`h_r`. **It does NOT restore funnel membership at the resume**: `clamp_member_iff`
+(`FunnelRate`) is exactly `h_r ≤ τ⁺ ↔ h_r ≤ τ` — at `h_r = 2τ` the clamped update keeps
+`τ⁺ = τ` and the resumed point stays outside. A KLV-CONFORMING restoration exit needs `h_r ≤ τ`
+or the KLV gate `h_r ≤ β·min(τ, h_entry)` (`klvExit`). (The shipped SQP update is unclamped at
+`funnel.cpp:117-132`; the watchdog's clamp is the caller's, `sqp_solver.cpp:9706-9708`.)
 * `clampRebase_cap`: for `h_r ≥ τ` the clamp is exactly "keep the old width" (`τ⁺ = τ`), and
   the clamped and unclamped forms agree iff `h_r ≤ τ` — so the clamp changes nothing on every
   contractive resume (with `clamp_gate`: nothing on any gated resume from inside) and only
@@ -49,7 +54,10 @@ monotonicity BY CONSTRUCTION, with no hypothesis on `h_r`:
   non-increasing over the whole run — the invariant KLV26 states for its τ ("monotone over the
   entire run") and the shipped re-base does not have.
 * `clamped_capped_theorem1`: with the per-solve cap and `f` bounded below, `h → 0` — both arms,
-  no membership hypothesis (the tail theorem `resume_finite_theorem1` absorbs the prefix).
+  no membership hypothesis. It holds because resumes are assumed FINITE and the first later
+  reference step repairs membership (`resume_finite_theorem1` absorbs the prefix); it does NOT
+  establish that every resumed state satisfies the KLV invariant, and for the asymptotic
+  `h → 0` it does not distinguish the clamp from any other finite-prefix disturbance.
 * `reduction_run_never_widens`: statement (ii)'s run half, for the SHIPPED (unclamped)
   reduction arm.
 
@@ -65,6 +73,12 @@ K3. For `reduction_run_never_widens` read against the driver: a widening resume 
     requires the requesting iterate to have left the funnel through one of the transitions in
     K2 — the reachability identification "h_e > 10τ only via SF-3's armed mode" is this lemma
     plus item 16's enumeration of the non-reference commit routes.
+
+SR-2 status under these results: CONDITIONALLY closed — `clamped_capped_theorem1` and the
+existing capped theorems cover both arms UNDER K2 (every accepted transition a reference step
+or a capped resume); the driver-level transition enumeration (warm/full-step and zero-step
+commits included) is still needed, and the clamp does not restore membership at the resume
+itself.
 -/
 
 namespace GlobalizationProofs

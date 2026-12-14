@@ -17,8 +17,10 @@ The contraction-rate lemmas are PROVED (`klv_contract`, `max_contract`,
 corollaries, so the cross-engine claim "which funnel is this?" is a checked artifact:
 * SQP: `ρ = 1 − 0.01·0.5 = 0.995` — an accepted h-type step contracts the width by at least
   half a percent (`sqp_rho_eq`, `sqp_klv_contract`);
-* IPM: `ρ = 1 − 0.0001·0.5 = 0.99995` — two hundred times weaker per step
-  (`ipm_rho_eq`, `ipm_klv_contract`), and `rho_gap`: ρ_IPM > ρ_SQP.
+* IPM: `ρ = 1 − 0.0001·0.5 = 0.99995` — two hundred times weaker per step (`ipm_rho_eq`;
+  `ipm_max_contract` at the SHIPPED max-form update under membership — review SF-7 addition;
+  `ipm_klv_contract` as the (13)-form shared-citation comparison point), and `rho_gap`:
+  ρ_IPM > ρ_SQP.
 The constants DECISION (which β) is the register's A/B; these corollaries only pin what each
 choice buys per accepted h-type step.
 
@@ -62,14 +64,25 @@ theorem sqp_klv_contract (τ : ℝ) (cur t : Meas) (hp : t.θ ≤ hvenSqpFunnelP
   rw [← sqp_rho_eq]
   exact hvenSqpFunnelParams.klv_contract τ cur t hp
 
-/-- **IPM named corollary**: an accepted h-type step of the IPM funnel contracts the width to
-at most `0.99995·τ` — two hundred times weaker per step than the SQP funnel's bound. (The IPM
-ships the max-form update; `max_contract` gives the same ρ bound under membership, and the
-(13)-form bound here is the shared-citation comparison point.) -/
+/-- **IPM (13)-form comparison point**: an accepted h-type step under KLV's published update
+(13) at the IPM constants contracts the width to at most `0.99995·τ` — two hundred times weaker
+per step than the SQP funnel's bound. NOTE: the shipped IPM update is the MAX form, not (13) —
+this lemma is the shared-citation comparison point only; the shipped-update corollary is
+`ipm_max_contract` below. -/
 theorem ipm_klv_contract (τ : ℝ) (cur t : Meas) (hp : t.θ ≤ IpmWipe.ipmWipeParams.β * τ) :
     IpmWipe.ipmWipeParams.klvUpdate τ cur t ≤ (19999 / 20000) * τ := by
   rw [← ipm_rho_eq]
   exact IpmWipe.ipmWipeParams.klv_contract τ cur t hp
+
+/-- **IPM named corollary at the SHIPPED update** (review SF-7): an accepted h-type step of the
+IPM funnel's max-form update (`register_accepted_step`,
+`ipm_solver_globalization.cpp:1935-1950`) contracts the width to at most `0.99995·τ`, under the
+membership proviso `cur.θ ≤ τ` that `max_contract` needs (`max_contract_needs_membership`). -/
+theorem ipm_max_contract (τ : ℝ) (cur t : Meas) (hc : cur.θ ≤ τ)
+    (hp : t.θ ≤ IpmWipe.ipmWipeParams.β * τ) :
+    IpmWipe.ipmWipeParams.maxUpdate τ cur t ≤ (19999 / 20000) * τ := by
+  rw [← ipm_rho_eq]
+  exact IpmWipe.ipmWipeParams.max_contract τ cur t hc hp
 
 /-- The gap, as a checked inequality: the IPM funnel's per-step contraction bound is strictly
 weaker than the SQP funnel's. -/

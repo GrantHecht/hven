@@ -159,7 +159,9 @@
 'GlobalizationProofs.SqpQuadratic.sqp_funnel_invariant' depends on axioms: [propext, Classical.choice, Quot.sound]
 'GlobalizationProofs.SqpQuadratic.sqp_width_monotone' depends on axioms: [propext, Classical.choice, Quot.sound]
 'GlobalizationProofs.SqpQuadratic.sqp_KLV_theorem1' depends on axioms: [propext, Classical.choice, Quot.sound]
-'GlobalizationProofs.SqpQuadratic.sqp_KLV_theorem1_quadratic' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpQuadratic.sqp_KLV_theorem1_scalar_ray' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
 'GlobalizationProofs.SqpQuadratic.sqp_klv_cert' depends on axioms: [propext, Classical.choice, Quot.sound]
 'GlobalizationProofs.SqpCauchy.contract_threshold_pos' depends on axioms: [propext, Classical.choice, Quot.sound]
 'GlobalizationProofs.SqpCauchy.cauchy_ray_value' depends on axioms: [propext, Classical.choice, Quot.sound]
@@ -231,6 +233,7 @@
 'GlobalizationProofs.FunnelConstantsTwo.ipm_rho_eq' depends on axioms: [propext, Classical.choice, Quot.sound]
 'GlobalizationProofs.FunnelConstantsTwo.sqp_klv_contract' depends on axioms: [propext, Classical.choice, Quot.sound]
 'GlobalizationProofs.FunnelConstantsTwo.ipm_klv_contract' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.FunnelConstantsTwo.ipm_max_contract' depends on axioms: [propext, Classical.choice, Quot.sound]
 'GlobalizationProofs.FunnelConstantsTwo.rho_gap' depends on axioms: [propext, Classical.choice, Quot.sound]
 'GlobalizationProofs.SqpRestorationGuards.entries_le_max' depends on axioms: [propext, Quot.sound]
 'GlobalizationProofs.SqpRestorationGuards.resume_count_le_max' depends on axioms: [propext,

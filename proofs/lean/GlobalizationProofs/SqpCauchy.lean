@@ -26,25 +26,36 @@ GT 2010 (2.24) — re-verified in the held PDF by this pass: the modified Cauchy
 exactly that form, with `π_k ↦ gΔ` (the criticality measure the safeguard reads) and
 `‖G_k‖ ↦ Hb` (a bound on the model Hessian's norm).
 
-## Layer 1 — the contract (`CauchyContract`)
+## Layer 1 — the contract (`CauchyContract`): a 1-D proof plus an UNPROVED code contract
 
 `cauchy_ray_value` is the classical computation: the quadratic model along the steepest-descent
 ray achieves the contract with `c₁ = 1/2` at the Cauchy step `t_C = min(gΔ/(1+Hb), Δ)`.
 `dominating_pred_contract` is the safeguard's acceptance route: ANY offered step whose predicted
 decrease dominates the Cauchy value satisfies the contract. `qp1d_global_contract` is the
-menu's "global QP solution satisfies it" in the one-dimensional model (the dimension of F12's
-witness); in ℝⁿ the same proof needs only the code hypothesis C2 below. The F12 witness
-(`q(d) = −d − d²/2` on `|d| ≤ Δ`, `1 < Δ < 2`, at `d = −Δ`) is a certified LOCAL minimizer
-(`f12_witness_local_min`) with NEGATIVE predicted decrease (`f12_witness_pred_neg`), and the
-contract excludes it for every `c₁ > 0` (`f12_witness_excluded`) while the global solution of
-the same QP passes (`f12_global_min`, `f12_global_contract`).
+menu's "global QP solution satisfies it" in the ONE-dimensional model only (the dimension of
+F12's witness). The multidimensional and all-step-class content — feasibility of the projected
+Cauchy point and dominance by the returned kernel step — lives in code hypotheses C1–C2 below,
+which are the MAIN solver obligations the menu requested, not plumbing; they are NOT proved
+here. The F12 witness (`q(d) = −d − d²/2` on `|d| ≤ Δ`, `1 < Δ < 2`, at `d = −Δ`) is a
+certified LOCAL minimizer (`f12_witness_local_min`) with NEGATIVE predicted decrease
+(`f12_witness_pred_neg`), and the contract excludes it for every `c₁ > 0`
+(`f12_witness_excluded`) while the global solution of the same QP passes (`f12_global_min`,
+`f12_global_contract`). **F12 classification: a genuine CONDITIONAL code-path vulnerability,
+not an exhibited solver run** — the shipped judge would accept it (switching fails at
+`pred_df < 0`, `funnel.cpp:86`; a sufficiently feasible trial passes the h-type test
+`:98-110`), but nothing here proves the shipped QP kernel reaches that boundary local
+minimizer from a shipped seed.
 
-## Layer 2 — the Δ° reset well-ordering
+## Layer 2 — the Δ° reset well-ordering, CONDITIONAL on a uniform acceptance radius
 
 The inner loop (trial radii `Δ0·γ^j`, first acceptance taken — the driver's reject/shrink loop,
 `trust_region.h:28`) is modelled by a per-major acceptance predicate with a positive acceptance
-radius `Δacc` (every positive radius `≤ Δacc` is accepted — the analytic fact layer 3 must
-supply, FLT02 Lemma 5 / KLV26 Lemma 5). Then:
+radius `Δacc` (every positive radius `≤ Δacc` is accepted). **That positive, ultimately uniform
+`Δacc` is essentially KLV26 Lemma 5's obligation ("for Δ sufficiently small", p.340; FLT02
+Lemma 5) — the hard analytic result. It is a HYPOTHESIS of every theorem below, not something
+they establish; consequently the Δ° reset is NOT a proved solver repair until C1–C2 and the
+uniform acceptance radius are established, and the reset theorems give a conditional lower
+bound only.** Then:
 * `inner_loop_finite`: each major's loop accepts after finitely many shrinks;
 * `accepted_radius_lb`: the accepted radius is at least `min(Δ0, γ·Δacc)` — with the Δ° reset
   (`Δ0 ≥ Δ°`) a HISTORY-INDEPENDENT per-major lower bound `min(Δ°, γ·Δacc)`;

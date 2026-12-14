@@ -20,16 +20,21 @@ merit function to decrease further" [held]; WB05 Lemma 3 (27a) is the trial-resi
 
 ## Verdicts (the prove-or-refute asked by C.4)
 
-**(ii) REFUTED, as the menu expected** — `reset_raises_barrier`: a downward reset strictly
-RAISES the barrier merit `φ_μ` (its `−μ ln s_i` term grows as `s_i` falls), by exactly
-`μ·ln(s/(−g)) > 0`, for every `μ > 0` and every component in the shipped downward branch
-(`g < 0`, `r ≤ −g < s`); `x` and every other component are untouched, so the full
-`φ_μ = f − μ Σ ln s_i` rises by the same amount. The same reset sets that component's measured
-residual to 0 (`reset_exact_zero`), so the two-sided reset trades the infeasibility measure DOWN
-for the merit measure UP on the same trial — exactly the cross-contamination WMNO06's
-upward-only rule is justified to avoid, and the formal retire rationale for the downward half.
-`upward_reset_barrier_monotone` proves WMNO's own justification (an upward reset never raises
-the barrier term): the guard for the CONFORM candidate (upward-only reset).
+**(ii) REFUTED, as the menu expected — SHIPPED-BEHAVIOUR** (at the shipped floor `r = 1e−12`,
+`ipm_options.h:345-346`, the inputs `μ > 0`, `g = −1`, stored `s = 2` take the shipped downward
+branch; the path runs on every trial, e.g. `ipm_solver_globalization.cpp:316-318`) —
+`reset_raises_barrier`: a downward reset strictly RAISES the barrier merit `φ_μ` (its
+`−μ ln s_i` term grows as `s_i` falls), by exactly `μ·ln(s/(−g)) > 0`, for every `μ > 0` and
+every component in the shipped downward branch (`g < 0`, `r ≤ −g < s`); `x` and every other
+component are untouched, so the full `φ_μ = f − μ Σ ln s_i` rises by the same amount. The same
+reset sets that component's measured residual to 0 (`reset_exact_zero`), so the two-sided reset
+trades the infeasibility measure DOWN for the merit measure UP on the same trial — exactly the
+cross-contamination WMNO06's upward-only rule is justified to avoid, and the formal retire
+rationale for the downward half. `upward_reset_barrier_monotone` proves WMNO06 (3.13)'s own
+justification (an upward reset never raises the barrier term) — the CONFORM candidate's GUARD
+only: it does not define the concrete replacement rule nor prove the resulting measured
+residual is the stored state's; a concrete `upwardReset` definition plus a residual/state
+theorem is still needed before the whole code change counts as proved.
 
 **(i) SPLIT, with the boundary made exact.** Above the floor the reset is measure-exact and
 non-increasing, so a (27a)-type bound transfers:
@@ -120,8 +125,11 @@ downward branch (`g < 0`, `r ≤ −g < s`) the stored slack falls from `s` to `
 term rises by exactly `μ·(ln s − ln(−g)) > 0` for every `μ > 0`. With `x` and the other
 components untouched, `φ_μ = f − μ Σ ln s_i` rises by the same amount — while the SAME reset
 sets this component's measured residual to 0 (`reset_exact_zero`): merit up, infeasibility
-measure down, on one trial. Stated against the shipped formulas; the shipped default floor only
-needs `0 < r`. -/
+measure down, on one trial. **SHIPPED-BEHAVIOUR**: at the shipped floor `r = 1e−12`
+(`ipm_options.h:345-346`), the inputs `μ > 0`, `g = −1`, stored `s = 2` take the shipped
+downward branch, and the path runs on every trial (e.g.
+`ipm_solver_globalization.cpp:316-318`). Stated against the shipped formulas; the shipped
+default floor only needs `0 < r`. -/
 theorem reset_raises_barrier {μ r g s : ℝ} (hμ : 0 < μ) (hg : g < 0) (hr : r ≤ -g)
     (hs : -g < s) :
     (resetSlack r g s).2 < s ∧
@@ -138,9 +146,13 @@ theorem reset_raises_barrier {μ r g s : ℝ} (hμ : 0 < μ) (hg : g < 0) (hr : 
   · nlinarith
   · nlinarith
 
-/-- **WMNO06's own justification, proved — the CONFORM candidate's guard**: an UPWARD-only reset
-(`s' ≥ s`) never raises the barrier term (`−μ ln` is non-increasing), for every `μ ≥ 0`. This is
-the merit-monotonicity of the upward-only variant that the disposition ships behind the seam. -/
+/-- **WMNO06's own justification, proved — the CONFORM candidate's GUARD, and only that**
+(WMNO06 (3.13), p.399): an UPWARD-only reset (`s' ≥ s`) never raises the barrier term
+(`−μ ln` is non-increasing), for every `μ ≥ 0`. It licenses the barrier-monotonicity guard of
+an upward-only implementation — it does NOT define the concrete replacement rule, nor prove
+that the resulting measured residual is the residual of the stored state; a concrete
+`upwardReset` definition plus a residual/state theorem is still needed before the whole code
+change counts as proved. -/
 theorem upward_reset_barrier_monotone {μ s s' : ℝ} (hμ : 0 ≤ μ) (hs : 0 < s) (hup : s ≤ s') :
     -μ * Real.log s' ≤ -μ * Real.log s := by
   have := Real.log_le_log hs hup

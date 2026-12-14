@@ -27,18 +27,30 @@ checked artifact:
    computes it, with the induced `LSData` reading `m(α) = −pred(α)` in BOTH tests. The two
    axioms KLV Theorem 1 actually uses are visible here:
    - *same model in (10) and (11)*: `toLS` supplies one value to both — made explicit by
-     `fStep_iff_code` / `hStep_iff_code` (the Lean tests are exactly the code's tests), and
-     shown NECESSARY by `klv_cert_needs_shared_model`;
+     `fStep_iff_code` / `hStep_iff_code` (the Lean tests are exactly the code's tests).
+     `klv_cert_needs_shared_model` shows SOME coupling is necessary — arbitrary decoupling is
+     insufficient (unrelated values in (10)/(11) break the (17) certificate); it does NOT show
+     literal equality logically necessary (weaker order relations could suffice), and it is a
+     LOGICAL COUNTERMODEL, impossible in shipped code: C++ reads the one `pred_df` in both
+     tests (`funnel.cpp:86`, `:90`);
    - *finiteness*: every oracle value is a real number. The code meets this by the non-finite
      guard (`funnel.cpp:47-52`): a trial with any non-finite judged quantity is rejected before
      any test, so no judged acceptance ever reads a non-finite `pred_df`.
-2. `PredData.Quadratic` and `toLS_quadratic` — the oracle's quadratic form, matching
-   `predicted_decrease` exactly.
-3. `sqp_funnel_invariant`, `sqp_width_monotone`, `sqp_KLV_theorem1`,
-   `sqp_KLV_theorem1_quadratic` — membership invariant, width monotonicity and h → 0 for
-   reference runs of the funnel with the published update (13) at the pred_df oracle, and at its
-   quadratic instance. These close the review's linear-model caveat FOR THE SQP ENGINE by name:
-   nothing in the chain reads a linear model.
+2. `PredData.Quadratic` and `toLS_quadratic` — the SCALAR-RAY quadratic form
+   `pred(x, α) = −(α·g(x) + (α²/2)·q(x))` for FIXED `g(x), q(x)`: KLV24 (5b)/(6b) along one ray
+   `αd`. **This is NOT the radius-indexed trial family the code produces**: the kernels
+   re-solve the QP at each radius and the solutions `p(Δ)` are generally non-collinear, so no
+   fixed `(g, q)` satisfies this relation for the code's family (`sqp_solver.cpp:1218-1226`
+   recomputes `−(gᵀp + ½pᵀHp)` per trial). It has not been shown that the code family
+   satisfies the `Quadratic` hypothesis, and generally it will not.
+3. `sqp_funnel_invariant`, `sqp_width_monotone`, **`sqp_KLV_theorem1` — THE SQP result**:
+   membership invariant, width monotonicity and h → 0 for reference runs of the funnel with
+   the published update (13) at the pred_df oracle, for ANY model value read alike by (10) and
+   (11) — which is all KLV Theorem 1 uses (p.338, (16)–(17)). This closes the review's
+   linear-model caveat FOR THE SQP ENGINE: nothing in the chain reads a linear model.
+   `sqp_KLV_theorem1_scalar_ray` (renamed from `sqp_KLV_theorem1_quadratic` this review round)
+   records the scalar-ray special case; its `Quadratic` hypothesis is recorded, not consumed,
+   and is not a statement about the code's trial family.
 
 **Code hypotheses (the facts about hven these theorems assume; candidates for asserts/tests)**
 H1. `ctx.pred_df` is computed once per judged trial and is the value read by both Eq. (10)
@@ -85,13 +97,16 @@ read by switching and Armijo alike (code hypothesis H1: `ctx.pred_df` is compute
 def PredData.toLS (D : PredData X) : LSData X :=
   ⟨D.meas, D.trial, fun x α => -(D.pred x α)⟩
 
-/-- The oracle is QUADRATIC: `pred x α = −(α·g(x) + (α²/2)·q(x))` with `g = ∇fᵀd`, `q = dᵀWd` —
-hven's `predicted_decrease(qp, p) = −(gᵀp + ½pᵀHp)` (`sqp_solver.cpp:1218-1226`) along the trial
-family, = KLV24 (6b). -/
+/-- The SCALAR-RAY quadratic form: `pred x α = −(α·g(x) + (α²/2)·q(x))` with FIXED
+`g(x) = ∇fᵀd`, `q(x) = dᵀWd` — KLV24 (5b)/(6b) along ONE ray `αd`. NOT the code's
+radius-indexed trial family: `predicted_decrease(qp, p) = −(gᵀp + ½pᵀHp)`
+(`sqp_solver.cpp:1218-1226`) is recomputed at each generally non-collinear `p(Δ)`, so no fixed
+`(g, q)` satisfies this relation for that family. -/
 def PredData.Quadratic (D : PredData X) (g q : X → ℝ) : Prop :=
   ∀ x α, D.pred x α = -(α * g x + α ^ 2 / 2 * q x)
 
-/-- A quadratic oracle induces quadratic line-search data in the sense of `LSData.Quadratic`. -/
+/-- A scalar-ray quadratic oracle induces quadratic line-search data in the sense of
+`LSData.Quadratic` (the same one-ray reading). -/
 theorem toLS_quadratic (D : PredData X) {g q : X → ℝ} (h : D.Quadratic g q) :
     D.toLS.Quadratic g q := by
   intro x α
@@ -131,12 +146,14 @@ theorem hStep_iff_code (P : FunnelParams) (upd : ℝ → Meas → Meas → ℝ) 
   simp only [HStep, FunnelParams.strategy, FunnelParams.switching, curM, trialM,
     PredData.toLS, CodeSwitching, neg_neg]
 
-/-- **The shared-model axiom is NECESSARY for the f-type certificate.** If switching and Armijo
-may read DIFFERENT model values (here: switching a value promising descent, Armijo the zero
-model), the KLV (17) certificate `σδh² ≤ f_k − f_{k+1}` fails: a step with NO actual objective
-decrease passes both tests. So Theorem 1's f-type case genuinely uses that (10) and (11) read
-one value — hven meets it by computing `ctx.pred_df` once (H1). Stated for any funnel constants
-and any `η > 0`. -/
+/-- **Some coupling of the two model values is necessary; arbitrary decoupling is
+insufficient.** If switching and Armijo may read UNRELATED model values (here: switching a
+value promising descent, Armijo the zero model), the KLV (17) certificate
+`σδh² ≤ f_k − f_{k+1}` fails: a step with NO actual objective decrease passes both tests. This
+does NOT show literal equality logically necessary — weaker order relations between the two
+values could also suffice. **LOGICAL COUNTERMODEL, impossible in shipped code**: hven computes
+`ctx.pred_df` once and reads it in both tests (H1; `funnel.cpp:86`, `:90`). Stated for any
+funnel constants and any `η > 0`. -/
 theorem klv_cert_needs_shared_model (P : FunnelParams) {η : ℝ} (hη : 0 < η) :
     ∃ (cur t : Meas) (m₁ m₂ α : ℝ),
       P.switching cur m₁ α ∧ armijo η cur t m₂ ∧
@@ -174,20 +191,24 @@ theorem sqp_width_monotone {seq : ℕ → St X ℝ}
 oracle.** Along every reference run (update (13), switching (10), the restoration oracle) from
 `τ_0 = max(τ̄, κ̄h_0)` with `σ = η > 0` and `f` bounded below: `h(x_k) → 0`. The oracle's two
 axioms are all the model facts used: one real value per trial (finiteness, H2), read by both
-(10) and (11) (H1; necessity: `klv_cert_needs_shared_model`). No linearity, no quadraticity, no
-curvature sign is consumed. -/
+(10) and (11) (H1; some such coupling is load-bearing: `klv_cert_needs_shared_model`). No
+linearity, no quadraticity, no curvature sign is consumed — THE result for hven SQP's
+radius-indexed trial family, with `α` the trial index. -/
 theorem sqp_KLV_theorem1 (hη : 0 < η) {seq : ℕ → St X ℝ}
     (hrun : IsRun (RefStep (P.strategy P.klvUpdate) η D.toLS) seq)
     (h0 : FunnelInit P D.toLS (seq 0)) (hbdd : ∃ L, ∀ k, L ≤ (curM D.toLS (seq k)).φ) :
     Tendsto (hSeq D.toLS seq) atTop (𝓝 0) :=
   KLV_theorem1 P η D.toLS hη hrun h0 hbdd
 
-/-- **SF-1 at the QUADRATIC model**: the same conclusion with the oracle's quadratic form stated
-(`pred x α = −(α·gᵀd + (α²/2)·dᵀWd)`, hven's `predicted_decrease`, KLV24 (6b)). The hypothesis
-`D.Quadratic g q` is recorded, not consumed: the proof is `sqp_KLV_theorem1`, which shows the
-review's M1 caveat (a linear-only line-search model) is closed for the SQP engine — negative
-curvature `q < 0` included. -/
-theorem sqp_KLV_theorem1_quadratic {g q : X → ℝ} (_hquad : D.Quadratic g q) (hη : 0 < η)
+/-- **SF-1 at the SCALAR-RAY quadratic model** (renamed from `sqp_KLV_theorem1_quadratic` this
+review round): the same conclusion with the one-ray quadratic form stated
+(`pred x α = −(α·gᵀd + (α²/2)·dᵀWd)`, KLV24 (5b)/(6b) along `αd`). The hypothesis
+`D.Quadratic g q` is recorded, not consumed: the proof is `sqp_KLV_theorem1`, which holds for
+any model — negative curvature `q < 0` included. The CODE's radius-indexed trial family has NOT
+been shown to satisfy the hypothesis (and generally will not: the per-radius QP solutions are
+non-collinear); `sqp_KLV_theorem1` is the result that covers the code's family, with `α` as a
+trial index and the model value abstract. -/
+theorem sqp_KLV_theorem1_scalar_ray {g q : X → ℝ} (_hquad : D.Quadratic g q) (hη : 0 < η)
     {seq : ℕ → St X ℝ} (hrun : IsRun (RefStep (P.strategy P.klvUpdate) η D.toLS) seq)
     (h0 : FunnelInit P D.toLS (seq 0)) (hbdd : ∃ L, ∀ k, L ≤ (curM D.toLS (seq k)).φ) :
     Tendsto (hSeq D.toLS seq) atTop (𝓝 0) :=

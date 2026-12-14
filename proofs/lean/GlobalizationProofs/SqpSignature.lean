@@ -13,10 +13,13 @@ conjuncts decide between `kReject` and `kRestore`:
 (e) `rejections_at_iterate ≥ kRestoreMinRejections = 4` (`:70`; `funnel.h:152`), coupled to the
     radius shrink `kTrShrinkFactor = 0.5` (`trust_region.h:28`).
 Published reference: replaces KLV26's trigger set {QP infeasible (Alg. 5), α < α_min (Alg. 4)};
-FL02 §3's "usually after rejecting a number of consecutive steps" [held]. KLV Lemma 5's
-"Δ sufficiently small" is discharged by count ≥ 4 ≡ radius factor ≤ 2⁻⁴ under shrink 1/2 — an
-hven quantification (in-code derivation, never A/B-measured; the lever's VALUE stays with the
-register).
+FL02 §3's "usually after rejecting a number of consecutive steps" [held]. The count/shrink
+coupling (count ≥ 4 ≡ radius factor ≤ 2⁻⁴ under shrink 1/2) PINS A HEURISTIC 16× SHRINK; it
+does NOT discharge KLV26 Lemma 5's "Δ sufficiently small" (p.340), whose threshold is problem-
+and iterate-dependent, not one decimal order — the C++ commentary itself records the threshold
+as unknown (`funnel.h:123-152`), and the rejection count can include routed QP failures no
+strategy judged (`funnel.h:139-147`). An hven quantification (in-code derivation, never
+A/B-measured; the lever's VALUE stays with the register).
 
 The statements [sqp-rep F4], all fail-safety, all proved here on the transcribed verdict
 function `judge`:
@@ -27,9 +30,12 @@ function `judge`:
     by construction);
 (c) `restore_monotone_in_rejections`: the verdict is monotone in the rejection count — raising
     the count never turns `kRestore` off and never creates one from data that lacks conjuncts
-    (b)–(d) (`restore_needs_signature`): the gate only DELAYS requests, never creates them;
+    (b)–(d) (`restore_needs_signature`). On data CARRYING the full signature, crossing the
+    threshold does change the verdict from reject to restore: the gate delays such requests;
+    it never manufactures one from data lacking the signature;
 (d) `shrink_four_iff`: the coupled-constant identity `(1/2)^r ≤ 1/10 ⟺ r ≥ 4`: four shrinks
-    at factor 1/2 are exactly what reduces the radius by more than one decimal order.
+    at factor 1/2 are exactly what reduces the radius by more than one decimal order — a
+    heuristic pin, not KLV26 Lemma 5's threshold.
 
 ## Code hypotheses
 
@@ -41,7 +47,10 @@ S2. Constants: `kFunnelFeasEps = 1e-6 > 0`, `kRestoreMinRejections = 4`,
     these values.
 S3. `rejections_at_iterate` counts consecutive rejections at the SAME iterate and is reset on
     every commit and resume (`sqp_solver.cpp:9709-9710` region and the commit sites) — the
-    count the monotonicity statement quantifies over.
+    count the monotonicity statement quantifies over. The count can include ROUTED QP FAILURES
+    no strategy judged (`funnel.h:139-147`), so "count ≥ 4" does not certify four judged
+    strategy rejections, and the count-to-radius identity in (d) reads the shrink bookkeeping,
+    not the judging history.
 S4. Exact arithmetic.
 -/
 
@@ -133,7 +142,9 @@ theorem restore_needs_signature (P : FunnelParams) (σ ε : ℝ) (minRej : ℕ) 
   ((judge_eq_restore_iff P σ ε minRej τ c).mp h).2
 
 /-- **(c) Monotone in the rejection count**: on the same trial data, if the judge requests
-restoration at count `r`, it requests it at every `r' ≥ r` — the gate only delays requests. -/
+restoration at count `r`, it requests it at every `r' ≥ r` — the gate delays requests on
+signature-carrying data (where crossing the threshold does flip reject → restore) and never
+manufactures one from data lacking the signature. -/
 theorem restore_monotone_in_rejections (P : FunnelParams) (σ ε : ℝ) (minRej : ℕ) (τ : ℝ)
     (c : Ctx) {r' : ℕ} (hr : c.rej ≤ r') (h : judge P σ ε minRej τ c = .restore) :
     judge P σ ε minRej τ { c with rej := r' } = .restore := by
@@ -154,8 +165,9 @@ theorem verdict_count_independent (P : FunnelParams) (σ ε : ℝ) (minRej : ℕ
 
 /-- **(d) The coupled-constant identity**: with the shrink factor 1/2 (`kTrShrinkFactor`,
 `trust_region.h:28`), `(1/2)^r ≤ 1/10 ⟺ r ≥ 4` — the gate `count ≥ 4` is exactly "the radius
-has fallen by more than one decimal order since the last accept", the in-code discharge of KLV
-Lemma 5's "Δ sufficiently small". -/
+has fallen by more than one decimal order since the last accept". A HEURISTIC 16× shrink pin:
+it does not establish KLV26 Lemma 5's problem- and iterate-dependent "sufficiently small"
+threshold (the C++ header records that threshold as unknown, `funnel.h:123-152`). -/
 theorem shrink_four_iff (r : ℕ) : (1 / 2 : ℝ) ^ r ≤ 1 / 10 ↔ 4 ≤ r := by
   constructor
   · intro h

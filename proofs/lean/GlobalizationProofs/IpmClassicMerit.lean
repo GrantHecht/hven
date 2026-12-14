@@ -17,10 +17,11 @@ with `LangTest/LangInit = f + barrier + Σ|λ_i||c_i| + ‖c‖²·sc` (`compute
     ptest < prim_obj  AND  (test.l2 < init.l2  OR  test.linf < init.linf)
 
 — no sufficient-decrease margin anywhere, and the secondary disjunction mixes two infeasibility
-norms. **Q11's claim, PROVED here: the disjunction is not well-founded.** With smooth (affine)
-`f` and `c` on ℝ — `f(t) = t/100`, `c(t) = (3 + 3t/2, 4 − 4t)`, two equality rows, no
-inequalities (so no barrier/slack terms), `λ = 0` (so the `l1` penalty vanishes) — the two
-points `x = 0`, `x′ = 1` satisfy `ACC(x, x′) ∧ ACC(x′, x)`:
+norms. **Q11's claim, PROVED here at RULE LEVEL: the acceptance RELATION admits a 2-cycle (a
+non-well-foundedness witness).** With smooth (affine) `f` and `c` on ℝ — `f(t) = t/100`,
+`c(t) = (3 + 3t/2, 4 − 4t)`, two equality rows, no inequalities (so no barrier/slack terms),
+`λ = 0` (so the `l1` penalty vanishes) — the two points `x = 0`, `x′ = 1` satisfy
+`ACC(x, x′) ∧ ACC(x′, x)`:
 
 * `x → x′` fires the MERIT arm for EVERY scale `sc ≥ 0.1` (both code branches):
   `‖c‖²` falls `25 → 20.25` while `f` rises only `0 → 0.01`, so
@@ -29,9 +30,15 @@ points `x = 0`, `x′ = 1` satisfy `ACC(x, x′) ∧ ACC(x′, x)`:
   (`4.5 → 4`) — while `‖c‖²` RISES (`20.25 → 25`): the two norms of the secondary OR move in
   opposite directions, which is exactly what lets the pair cycle.
 
-So the alternating sequence `x, x′, x, x′, …` is an infinite run of the shipped acceptance with
-no measure decreasing monotonically — the formal retire rationale the menu assigns (the value is
-already a retire candidate gated on tycho's pin). `secondary_not_cyclic` sharpens it: the
+So the alternating sequence `x, x′, x, x′, …` is an infinite run of the acceptance RELATION
+with no measure decreasing monotonically — the rule-level retire rationale the menu assigns
+(the value is already a retire candidate gated on tycho's pin). **Classification: RULE-LEVEL,
+not a shipped solver run** — the theorem supplies the offers `0 → 1` and `1 → 0` as arbitrary
+trials with `λ = 0` at both ends; Newton/KKT direction generation, multiplier evolution and the
+line-search ray are not modelled, so nothing shows the shipped KKT solve generates these
+alternating directions. Each proposed transition WOULD be accepted by the shipped predicate;
+a solver-reachability claim would additionally need the direction and multiplier dynamics.
+`secondary_not_cyclic` sharpens it: the
 secondary arm ALONE cannot 2-cycle (its objective comparison is antisymmetric), so any 2-cycle
 necessarily mixes the merit arm with the secondary arm — the defect is the DISJUNCTION, not
 either test in isolation.
@@ -88,12 +95,14 @@ theorem instance_values :
       show |(4 : ℝ) - 4 * 1| = 0 by rw [abs_of_nonneg] <;> norm_num]
     norm_num
 
-/-- **IM-1 / Q11: the 2-cycle.** For every merit scale `sA ≥ 0.1` (both code branches of `sc`)
-and EVERY scale `sB` (the return direction never reads it): `ACC(0, 1) ∧ ACC(1, 0)` with
-`0 ≠ 1`. Forward: the merit arm (`‖c‖²` falls 25 → 20.25 against a 0.01 objective rise).
-Back: the secondary arm (`f` falls 0.01 → 0 and `‖c‖_∞` falls 4.5 → 4, while `‖c‖²` RISES).
-The shipped lexicographic disjunction is not well-founded: `0, 1, 0, 1, …` is an infinite
-accepted run. -/
+/-- **IM-1 / Q11: the 2-cycle in the acceptance RELATION (rule-level).** For every merit scale
+`sA ≥ 0.1` (both code branches of `sc`) and EVERY scale `sB` (the return direction never reads
+it): `ACC(0, 1) ∧ ACC(1, 0)` with `0 ≠ 1`. Forward: the merit arm (`‖c‖²` falls 25 → 20.25
+against a 0.01 objective rise). Back: the secondary arm (`f` falls 0.01 → 0 and `‖c‖_∞` falls
+4.5 → 4, while `‖c‖²` RISES). The shipped disjunction is not well-founded as a relation:
+`0, 1, 0, 1, …` is an infinite accepted run OF THE RELATION. No shipped solver run is
+exhibited: the direction/multiplier dynamics that would have to produce these offers are not
+modelled (M1). -/
 theorem classic_merit_two_cycle {sA : ℝ} (hsA : 1 / 10 ≤ sA) (sB : ℝ) :
     ACC sA 0 1 ∧ ACC sB 1 0 ∧ (0 : ℝ) ≠ 1 := by
   obtain ⟨h1, h2, h3, h4, h5, h6⟩ := instance_values
