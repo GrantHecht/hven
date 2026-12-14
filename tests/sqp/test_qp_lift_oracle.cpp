@@ -606,6 +606,55 @@ TEST(QpLiftOracle, WarmSeedsRoundTripAndMatchTheOracle) {
     }
 }
 
+// MixedLift::unlift keeps the answer's certificate, inexact verdict and bound exports verbatim,
+// as the production un-lift (qn_lift_bridge.cpp's unlift_walk) does. unlift has no production
+// caller; this pins its contract (an exported auxiliary index is the consumer's range guard's).
+TEST(QpLiftOracle, UnliftKeepsTheCertificateInexactVerdictAndBoundExports) {
+    std::mt19937 g(7001u);
+    const int n = 6;
+    const QpProblem qp = random_qp(g, n, 2, 3, false);
+    const Quasi q = random_quasi_newton(g, n);
+    const MixedLift L(qp, n, q.d);
+    ASSERT_GT(L.n_lifted(), L.n_orig());
+
+    QpSolution l;
+    l.status = QpStatus::kInexact;
+    l.x = VectorXd::LinSpaced(L.n_lifted(), 0.1, 0.9);
+    l.z = VectorXd::Zero(L.n_lifted());
+    l.lambda_e = VectorXd::Zero(L.problem().me());
+    l.lambda_i = VectorXd::Zero(L.problem().mi());
+    l.bound_state.assign(static_cast<std::size_t>(L.n_lifted()), BoundState::kFree);
+    l.tr_active.assign(static_cast<std::size_t>(L.n_lifted()), false);
+    l.ineq_active.assign(static_cast<std::size_t>(L.problem().mi()), false);
+    l.certificate.read = true;
+    l.certificate.holds = false;
+    l.certificate.reason = QpCertificateRefusal::kSecondOrderUnverified;
+    l.certificate.failed = 1u << 3;
+    l.certificate.stationarity = 0.25;
+    l.certificate.nonconvex = true;
+    l.certificate.inertia_trusted = false;
+    l.certificate.weakly_active = 2;
+    l.certificate.curvature = 1.5;
+    l.inexact_reason = QpInexactReason::kSecondOrderUnverified;
+    l.inexact_disposition = QpInexactDisposition::kAccepted;
+    l.bound_exports = {1, 4, L.n_lifted() - 1}; // the last one an auxiliary
+
+    const QpSolution un = L.unlift(l);
+    EXPECT_EQ(un.status, QpStatus::kInexact);
+    EXPECT_EQ(un.certificate.read, l.certificate.read);
+    EXPECT_EQ(un.certificate.holds, l.certificate.holds);
+    EXPECT_EQ(un.certificate.reason, l.certificate.reason);
+    EXPECT_EQ(un.certificate.failed, l.certificate.failed);
+    EXPECT_EQ(un.certificate.stationarity, l.certificate.stationarity);
+    EXPECT_EQ(un.certificate.nonconvex, l.certificate.nonconvex);
+    EXPECT_EQ(un.certificate.inertia_trusted, l.certificate.inertia_trusted);
+    EXPECT_EQ(un.certificate.weakly_active, l.certificate.weakly_active);
+    EXPECT_EQ(un.certificate.curvature, l.certificate.curvature);
+    EXPECT_EQ(un.inexact_reason, l.inexact_reason);
+    EXPECT_EQ(un.inexact_disposition, l.inexact_disposition);
+    EXPECT_EQ(un.bound_exports, l.bound_exports);
+}
+
 // An elastic-augmented input: slack columns (zero rows in Up/V, zero curvature) ride behind
 // the structural block, and the lift is applied AFTER the augmentation.
 TEST(QpLiftOracle, ElasticAugmentedInputMatchesTheOracle) {

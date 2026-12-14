@@ -291,6 +291,13 @@ QpSolution MixedLift::unlift(const QpSolution &l) const {
     out.bound_state.assign(l.bound_state.begin(), l.bound_state.begin() + n_orig_);
     out.tr_active.assign(l.tr_active.begin(), l.tr_active.begin() + n_orig_);
     out.farkas = l.farkas;
+    // The answer's certificate, inexact verdict and bound exports, verbatim -- as the production
+    // un-lift (qn_lift_bridge.cpp's unlift_walk, by value) keeps them. An exported index of an
+    // auxiliary (>= n_orig) is skipped by the consumer's range guard.
+    out.certificate = l.certificate;
+    out.inexact_reason = l.inexact_reason;
+    out.inexact_disposition = l.inexact_disposition;
+    out.bound_exports = l.bound_exports;
     if (l.farkas.present) {
         if (!l.farkas.blocker_is_ineq && l.farkas.blocker >= n_orig_) {
             out.farkas = QpFarkasCertificate{}; // an auxiliary blocker: not expressible
