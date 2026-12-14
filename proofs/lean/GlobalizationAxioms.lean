@@ -297,3 +297,5 @@ import GlobalizationProofs
 #print axioms GlobalizationProofs.FilterCriticality.cap_rung_rejected
 #print axioms GlobalizationProofs.FilterCriticality.wb_cap_cost_theta_stall_exists
 #print axioms GlobalizationProofs.FilterCriticality.wb_uncapped_first_accept_on_cap_witness
+#print axioms GlobalizationProofs.CriticalityModels.cf_hstep
+#print axioms GlobalizationProofs.CriticalityModels.carry_forward_vanishing_without_floor

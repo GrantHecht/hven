@@ -18,10 +18,15 @@ decrease in place of the global QP solution), §2.3.1 (the on-acceptance radius 
 `Δ̄_TR > 0`). GT 2010 (2.24) [held] is the certificate's form (see `SqpCauchy`). The trichotomy's
 structure follows FLT02 Thm 7 (Fletcher, Leyffer & Toint, SIAM J. Optim. 13(1):44–59) as
 reported by KLV26 (KLV26 Theorem 2's proof: "follows directly from the proof of [16, Theorem 7]"
-with a notation map). Per the lead's condition 6 the FLT02 correspondence is marked
-UNVERIFIED-AGAINST-SOURCE; note for the lead (2026-12-14): a PDF of FLT02 was found in this
-session's scratchpad (papers-batch4) after that condition was issued and was consulted for the
-branch structure only — the label is retained PENDING the lead's ruling on that copy's standing.
+with a notation map). The UNVERIFIED-AGAINST-SOURCE label (lead's condition 6) is LIFTED
+(2026-12-14): the faithfulness review verified the branch structure against the SIAM FLT02 PDF
+— Theorem 7 case 1 pp. 55–56, case 2 pp. 56–57 — noting that KLV26 cites "[16, Lemma 4]" for
+what is Lemma 5 in the SIAM version.
+
+**Conditional schemas, not solver-run claims.** Every trichotomy-family theorem below (T3, T4,
+T5) is a conditional schema: the L-rows are hypotheses about the oracle run, several of them
+not code-assertable, and nothing here claims the shipped solver satisfies them. The theorems
+license a mathematical direction, never a specific code change.
 
 **The run model.** `CriticalityRun` is `SqpQuadratic`'s run model (reference runs of the Core
 relation at the `pred_df` oracle) upgraded with the three things layer 3 needs and SF-1 did not:
@@ -59,11 +64,18 @@ L1. `f` bounded below along the run (binder `L`; KLV26 Assumption 1's consequenc
 L2. Model-Hessian bound `‖H_k‖ ≤ κ_H` (binder `κH`) — a hypothesis, full stop. Remark, not a
     theorem: exact-Hessian mode relies on KLV26 Assumption 1's compactness for it.
 L3. The SQ-1 decrease certificate at (c₁, χ_k, κ_H, Δ): on accepted f-steps
-    (`Certified (Sq1Cert c₁ κH)`), and — for the trichotomy — on every COMPATIBLE offered trial
-    of the family, `μc·h_k ≤ Δ` with `μc > 0` a named compatibility constant (review change R1:
-    below that scale the radius-Δ QP can be infeasible and no trial exists; the uniformity over
-    k of μc and c₁ is where MFCQ/compactness enters — a hypothesis, not a theorem). The
-    contract is the v0.2.1 safeguard's (`SqpCauchy` C1/C2).
+    (`Certified (Sq1Cert c₁ κH)`), and — for the trichotomy — PER-ε-PACKAGED and GATED
+    (2026-12-14 faithfulness review): for each criticality level ε > 0 there exist a tail
+    index K₀ and constants c₁, μc > 0 valid on `k ≥ K₀` at `ε ≤ χ_k`, on every COMPATIBLE
+    offered trial `μc·h_k ≤ Δ` (review change R1: below that scale the radius-Δ QP can be
+    infeasible and no trial exists). The ungated global form previously used here is strictly
+    stronger than the sources and unsatisfiable on ordinary runs (pred can be negative at
+    feasible-side-approached near-KKT points with χ = 0, and the needed μc is unbounded near a
+    KKT point approached from the infeasible side). The per-ε tail uniformity of μc and c₁ is
+    the compactness-covering consequence of KLV26 Lemma 4 (p. 340) / FLT02 Lemma 5 (p. 52) at
+    the run's feasible non-KKT MFCQ accumulation points — a hypothesis, not a theorem. The
+    contract shape is the v0.2.1 safeguard's (`SqpCauchy` C1/C2); see `Sq1Cert`'s docstring
+    for the total-vs-tangential caveat against GT 2010 (2.24).
 L4. Switching (10) and Armijo (11) read the ONE `pred_df` with σ = η ∈ (0,1) (SF-1's H1/H2;
     `funnel.cpp:86`, `:88-92`, computed once `sqp_solver.cpp:11415-11416`).
 L5. Start-of-major radius floor `Δ° ≤ Δstart k` on a tail `k ≥ K₀` (review change S2) after
@@ -75,12 +87,18 @@ L5. Start-of-major radius floor `Δ° ≤ Δstart k` on a tail `k ≥ K₀` (rev
     Δ̄_TR > 0".
 L6. The committed radius is the first accepted COMPATIBLE rung of the shrink ladder
     `Δstart·γ^j`, γ = 1/2 (`trust_region.h:27`, `sqp_solver.cpp:12452-12454`, reject path
-    `:11864`); review change R1(c): a rung below `μc·h_k` is an infeasible QP — a restoration
-    request (kind = restore), NOT a rejected rung — so the earlier-rung rejection clause is
-    asserted at compatible rungs only.
+    `:11864`); the compatibility gate carries its OWN code-side constant `μ₆`, split from the
+    packages' analysis constants (2026-12-14). CORRECTED (faithfulness review, 2026-12-14): in
+    shipped code an infeasible QP is NOT automatically a restoration request — it goes to the
+    elastic ladder (`run_elastic_ladder`, `sqp_solver.cpp:2044ff`) and the elastic step IS
+    judged (`:11465-11467`); restoration happens only when the ladder is unusable
+    (`:10974-11000`) or via `elastic_funnel_restoration` (`:11497-11510`, default on). The
+    gated clause therefore models the sub-compatible rungs of NON-elastic majors only; any
+    planned replay assert on the ladder is restricted to trials with
+    `elastic_applied == false`.
 L7. Model accuracy, KLV26 Lemma 2's exact displays (binders n, m, M all named), at COMPATIBLE
-    trial radii only (R1): (18) `Δf ≥ Δm_f − n·M·Δ²` and (19, summed as in Lemma 3)
-    `h(x+d) ≤ ½·n·m·M·Δ²`.
+    trial radii only (R1), per-ε-packaged with tail index and own μc exactly as L3 (2026-12-14):
+    (18) `Δf ≥ Δm_f − n·M·Δ²` and (19, summed as in Lemma 3) `h(x+d) ≤ ½·n·m·M·Δ²`.
 
 The theorems below consume only L1, L4 and (via the certificate) L2+L3 — the cheap half; L5–L7
 enter the signatures of the statements document.
@@ -262,7 +280,18 @@ end CriticalityRun
 form at the criticality oracle's value — `pred ≥ c₁·χ·min(χ/(1+κH), Δ)` — with the safeguard
 constant `c₁` and the model-Hessian bound `κH` (L2) as named binders. L2 is a hypothesis, full
 stop; remark (not a theorem): hven's exact-Hessian mode relies on KLV26 Assumption 1's
-compactness for it. -/
+compactness for it.
+
+**Total-vs-tangential (faithfulness review, 2026-12-14):** GT 2010 (2.24) (p. 161) bounds the
+TANGENTIAL model decrease, measured from the normal point `x_k + n_k`; this predicate applies
+that bound shape to the TOTAL `pred_df` of the judged step, which includes the normal
+component's possibly NEGATIVE contribution — a strictly stronger reading than the source.
+The Lean theorems consume the certificate through `cauchy_pred_floor`, i.e. they NEED the
+total-pred form (the Armijo/decrease accounting pays with the judged total `pred`), and only
+under the ε-criticality + tail gates of the re-gated rows. Consequence for the v0.2.1
+safeguard: an UNCONDITIONAL per-step assert on total `pred` would fire on legitimate iterates
+(e.g. `f = x₁ + ½x₂²`, `c = x₁` at `(−h, 0)`: every compatible step has `pred = −h < 0` with
+`χ = 0`); what is code-measurable is the tangential bound from the normal point, or nothing. -/
 def Sq1Cert (c₁ κH : ℝ) : ℝ → ℝ → ℝ → Prop :=
   fun χ Δ pred => SqpCauchy.CauchyContract c₁ χ κH Δ pred
 
@@ -404,9 +433,13 @@ h-type steps (with, in its intended use, only finitely many accepted f-steps): a
 accepted-h subsequence (named in the binder) the criticality oracle frequently falls below every
 `ε > 0`, OR the abstract degeneracy escape `degenerate` (the MFCQ-failure disjunct of KLV26
 Theorem 2 outcome 3, as an oracle predicate) frequently holds there. The published argument for
-this branch is FLT02 Thm 7's first case as reported by KLV26 (UNVERIFIED-AGAINST-SOURCE per lead
-condition 6; see the module header's note) — it needs the Lemma-4/5 localization machinery,
-which the oracle run model does not carry. Any theorem consuming this predicate must take it as
+this branch is FLT02 Thm 7's first case (verified against the SIAM PDF, p. 56, by the
+2026-12-14 faithfulness review; the module header's UNVERIFIED label is lifted) — it needs the
+Lemma-4/5 localization machinery, which the oracle run model does not carry, AND a SECOND
+missing ingredient (faithfulness review, 2026-12-14): FLT02 Thm 7 case 1 also uses the ρ° reset
+and the monotonicity of the model decrease `Δq` in ρ, which comes from GLOBAL optimality of the
+QP solution `d` — neither KLV26 Remark 1's Cauchy-point replacement nor local QP solutions
+supply that monotonicity. Any theorem consuming this predicate must take it as
 an explicit, so-named hypothesis. Two consumer warnings (review change S1): the predicate is
 VACUOUS at `degenerate := fun _ => True` — instantiate `degenerate` with a real MFCQ-failure
 predicate for it to say anything; and it also carries the MIXED case (infinitely many accepted
@@ -495,26 +528,34 @@ theorem sq1_ladder_floor {γ Δstart Δacc μ h : ℝ} (hγ0 : 0 < γ) (hγ1 : �
       _ ≤ γ * (Δstart * γ ^ i) := mul_le_mul_of_nonneg_left hi.2.le hγ0.le
       _ = Δstart * γ ^ (i + 1) := by ring
 
-/-- **SQ1-T2: the uniform acceptance interval** (KLV26 Lemma 4 analogue at the oracle; per
-review change R1 all per-trial hypotheses are gated at the compatibility scale `μc·h_k ≤ Δ`
-and the produced `μ` is `≥ μc`). At criticality `ε ≤ χ_k` and width `τlo ≤ τ_k`, every
-compatible trial radius in `[μ·h_k, Δacc]` is accepted as a FULL f-type step: membership from
-L7h against `τlo`, switching (10) from the certificate against `δ·h²`, Armijo (11) from L7f
-with `(1−η)·pred ≥ n·M·Δ²`. -/
+/-- **SQ1-T2: the uniform acceptance interval** (the compactness-covering consequence of
+KLV26 Lemma 4 at the oracle; per review change R1 all per-trial hypotheses are gated at the
+compatibility scale `μc·h_k ≤ Δ` and the produced `μ` is `≥ μc`; per the 2026-12-14
+faithfulness review the certificate and accuracy rows are additionally gated by the tail
+index `K₀` and the criticality level `ε ≤ χ_k` — the rows are consumed, and now stated, only
+where KLV26 Lemma 4 / FLT02 Lemma 5 supply them). At criticality `ε ≤ χ_k` on the `K₀`-tail
+and width `τlo ≤ τ_k`, every compatible trial radius in `[μ·h_k, Δacc]` is accepted as a FULL
+f-type step: membership from L7h against `τlo`, switching (10) from the certificate against
+`δ·h²`, Armijo (11) from L7f with `(1−η)·pred ≥ n·M·Δ²`. -/
 theorem sq1_accept_radius
     (P : FunnelParams) (D : CritData X) {η : ℝ} (hη0 : 0 < η) (hη1 : η < 1)
     (R : CriticalityRun (P.strategy P.klvUpdate) η D)
+    {ε : ℝ} (hε : 0 < ε) {K₀ : ℕ}
     {c₁ κH μc : ℝ} (hc₁ : 0 < c₁) (hκH : 0 ≤ κH) (hμc : 0 < μc)
-    (hL3 : ∀ k Δ, 0 < Δ → μc * (curM D.toLS (R.seq k)).θ ≤ Δ →
+    (hL3 : ∀ k, K₀ ≤ k → ε ≤ D.crit (R.seq k).x →
+      ∀ Δ, 0 < Δ → μc * (curM D.toLS (R.seq k)).θ ≤ Δ →
       Sq1Cert c₁ κH (D.crit (R.seq k).x) Δ (D.pred (R.seq k).x Δ))
     {n m M : ℝ} (hn : 0 < n) (hm : 0 < m) (hM : 0 < M)
-    (hL7f : ∀ k Δ, 0 < Δ → μc * (curM D.toLS (R.seq k)).θ ≤ Δ →
+    (hL7f : ∀ k, K₀ ≤ k → ε ≤ D.crit (R.seq k).x →
+      ∀ Δ, 0 < Δ → μc * (curM D.toLS (R.seq k)).θ ≤ Δ →
       D.pred (R.seq k).x Δ - n * M * Δ ^ 2 ≤
         (curM D.toLS (R.seq k)).φ - (trialM D.toLS (R.seq k) Δ).φ)
-    (hL7h : ∀ k Δ, 0 < Δ → μc * (curM D.toLS (R.seq k)).θ ≤ Δ →
+    (hL7h : ∀ k, K₀ ≤ k → ε ≤ D.crit (R.seq k).x →
+      ∀ Δ, 0 < Δ → μc * (curM D.toLS (R.seq k)).θ ≤ Δ →
       (trialM D.toLS (R.seq k) Δ).θ ≤ 1 / 2 * n * m * M * Δ ^ 2)
-    {ε τlo : ℝ} (hε : 0 < ε) (hτlo : 0 < τlo) :
-    ∃ μ Δacc, μc ≤ μ ∧ 0 < Δacc ∧ ∀ k, ε ≤ D.crit (R.seq k).x → τlo ≤ (R.seq k).s →
+    {τlo : ℝ} (hτlo : 0 < τlo) :
+    ∃ μ Δacc, μc ≤ μ ∧ 0 < Δacc ∧ ∀ k, K₀ ≤ k → ε ≤ D.crit (R.seq k).x →
+      τlo ≤ (R.seq k).s →
       ∀ Δ, 0 < Δ → μ * (curM D.toLS (R.seq k)).θ ≤ Δ → Δ ≤ Δacc →
         FStep (P.strategy P.klvUpdate) η D.toLS (R.seq k) Δ := by
   have hnm : (0 : ℝ) < n * m * M := by positivity
@@ -542,7 +583,7 @@ theorem sq1_accept_radius
     have h3 := (div_le_iff₀ hc₁ε).mp h2
     linarith
   refine ⟨μ, Δacc, hμμc, haccpos, ?_⟩
-  intro k hχ hτ Δ hΔ0 hμΔ hΔle
+  intro k hK hχ hτ Δ hΔ0 hμΔ hΔle
   have hθ0 : (0 : ℝ) ≤ (curM D.toLS (R.seq k)).θ := (curM D.toLS (R.seq k)).θ_nonneg
   -- the compatibility gate at Δ (R1): μc·h ≤ μ·h ≤ Δ
   have hgate : μc * (curM D.toLS (R.seq k)).θ ≤ Δ :=
@@ -557,11 +598,11 @@ theorem sq1_accept_radius
     le_trans hΔle (le_trans (min_le_right _ _) (le_trans (min_le_right _ _) (min_le_right _ _)))
   -- the certificate's linear floor: c₁·ε·Δ ≤ pred
   have hpred : c₁ * (ε * Δ) ≤ D.pred (R.seq k).x Δ := by
-    have hfloor := cauchy_pred_floor hc₁.le hκH hε.le hχ hΔ0.le le_rfl (hL3 k Δ hΔ0 hgate)
+    have hfloor := cauchy_pred_floor hc₁.le hκH hε.le hχ hΔ0.le le_rfl (hL3 k hK hχ Δ hΔ0 hgate)
     rwa [min_eq_right hΔB] at hfloor
   -- (1) membership: θ(trial) ≤ ½nmMΔ² ≤ τlo ≤ τ_k
   have hmem : (trialM D.toLS (R.seq k) Δ).θ ≤ (R.seq k).s := by
-    have h7h := hL7h k Δ hΔ0 hgate
+    have h7h := hL7h k hK hχ Δ hΔ0 hgate
     have hΔsq : Δ ^ 2 ≤ 2 * τlo / (n * m * M) := by
       nlinarith [mul_le_mul_of_nonneg_left hΔ1 hΔ0.le]
     have h2 : Δ ^ 2 * (n * m * M) ≤ 2 * τlo := (le_div_iff₀ hnm).mp hΔsq
@@ -598,7 +639,7 @@ theorem sq1_accept_radius
   -- (3) Armijo: η·pred ≤ ared, via L7f and (1−η)·pred ≥ n·M·Δ²
   have harm : η * D.pred (R.seq k).x Δ ≤
       (curM D.toLS (R.seq k)).φ - (trialM D.toLS (R.seq k) Δ).φ := by
-    have h7f := hL7f k Δ hΔ0 hgate
+    have h7f := hL7f k hK hχ Δ hΔ0 hgate
     have h8 : Δ * (n * M) ≤ (1 - η) * c₁ * ε := (le_div_iff₀ hnM).mp hΔC
     have h7 : n * M * Δ ^ 2 ≤ (1 - η) * (c₁ * (ε * Δ)) := by
       have := mul_le_mul_of_nonneg_right h8 hΔ0.le
@@ -611,33 +652,48 @@ theorem sq1_accept_radius
     ⟨hmem, hswitch, harm⟩
 
 /-- **SQ1-T3: the trichotomy headline — the f-side half of KLV26 Theorem 2** (structure follows
-FLT02 Thm 7 as reported by KLV26; UNVERIFIED-AGAINST-SOURCE, module header). Along every
-classified funnel run under L1–L7 (R1 compatibility gates in force; constants all named
-binders): (a) `h → 0` over ALL majors, and (b) either non-f majors recur (the branch handed to
-`HBranchCriticality` and the restore cap — never absorbed), or the criticality oracle falls
-below every `ε > 0` frequently ALONG ACCEPTED F-STEPS (the kind is inside the frequently).
-Where the constraint qualification lives: in the uniformity over `k` of `μc`, `c₁` and the
-certificate — KLV26's Lemma 3/4 neighbourhood content, hypothesized, never proved. -/
+FLT02 Thm 7; the branch structure is VERIFIED against the SIAM FLT02 PDF by the 2026-12-14
+faithfulness review — case 1 pp. 55–56, case 2 pp. 56–57; note KLV26 cites "[16, Lemma 4]"
+for what is Lemma 5 in the SIAM version). Along every classified funnel run under L1–L7 (R1
+compatibility gates in force; constants all named binders, the certificate and accuracy rows
+per-ε-packaged as re-gated by the 2026-12-14 faithfulness review): (a) `h → 0` over ALL
+majors, and (b) either non-f majors recur (the branch handed to `HBranchCriticality` and the
+restore cap — never absorbed), or the criticality oracle falls below every `ε > 0` frequently
+ALONG ACCEPTED F-STEPS (the kind is inside the frequently).
+
+**A conditional schema, not a solver-run claim**: the L-rows are hypotheses about the oracle
+run (several not code-assertable — statements document §4); nothing here claims the shipped
+solver satisfies them. Where the constraint qualification lives: in each ε-package's tail
+uniformity of `μc`, `c₁` and the certificate — the compactness-covering consequence of KLV26
+Lemma 4 (p. 340) / FLT02 Lemma 5 (p. 52) at the run's feasible non-KKT MFCQ accumulation
+points; hypothesized, never proved. `hL6`'s compatibility gate carries its own code-side
+constant `μ₆`, no longer conflated with the packages' analysis constants. -/
 theorem sq1_trichotomy
     (P : FunnelParams) (D : CritData X) {η : ℝ}
     (R : CriticalityRun (P.strategy P.klvUpdate) η D)
     (hη0 : 0 < η) (hη1 : η < 1)
     (h0 : FunnelInit P D.toLS (R.seq 0))
     {L : ℝ} (hL1 : ∀ k, L ≤ (curM D.toLS (R.seq k)).φ)
-    {c₁ κH μc : ℝ} (hc₁ : 0 < c₁) (hκH : 0 ≤ κH) (hμc : 0 < μc)
-    (hL3 : ∀ k Δ, 0 < Δ → μc * (curM D.toLS (R.seq k)).θ ≤ Δ →
-      Sq1Cert c₁ κH (D.crit (R.seq k).x) Δ (D.pred (R.seq k).x Δ))
+    {κH : ℝ} (hκH : 0 ≤ κH)
+    (hL3 : ∀ ε, 0 < ε → ∃ (K : ℕ) (c₁ μc : ℝ), 0 < c₁ ∧ 0 < μc ∧
+      ∀ k, K ≤ k → ε ≤ D.crit (R.seq k).x →
+        ∀ Δ, 0 < Δ → μc * (curM D.toLS (R.seq k)).θ ≤ Δ →
+          Sq1Cert c₁ κH (D.crit (R.seq k).x) Δ (D.pred (R.seq k).x Δ))
     {Δfl γ : ℝ} (hΔfl : 0 < Δfl) (hγ0 : 0 < γ) (hγ1 : γ < 1) {Δstart : ℕ → ℝ} {K₀ : ℕ}
     (hL5 : ∀ k, K₀ ≤ k → Δfl ≤ Δstart k)
+    {μ₆ : ℝ} (hμ₆ : 0 < μ₆)
     (hL6 : ∀ k, ∃ j, R.Δ k = Δstart k * γ ^ j ∧
-      ∀ i < j, μc * (curM D.toLS (R.seq k)).θ ≤ Δstart k * γ ^ i →
+      ∀ i < j, μ₆ * (curM D.toLS (R.seq k)).θ ≤ Δstart k * γ ^ i →
         ¬ Acceptable (P.strategy P.klvUpdate) η D.toLS (R.seq k) (Δstart k * γ ^ i))
-    {n m M : ℝ} (hn : 0 < n) (hm : 0 < m) (hM : 0 < M)
-    (hL7f : ∀ k Δ, 0 < Δ → μc * (curM D.toLS (R.seq k)).θ ≤ Δ →
-      D.pred (R.seq k).x Δ - n * M * Δ ^ 2 ≤
-        (curM D.toLS (R.seq k)).φ - (trialM D.toLS (R.seq k) Δ).φ)
-    (hL7h : ∀ k Δ, 0 < Δ → μc * (curM D.toLS (R.seq k)).θ ≤ Δ →
-      (trialM D.toLS (R.seq k) Δ).θ ≤ 1 / 2 * n * m * M * Δ ^ 2) :
+    (hL7f : ∀ ε, 0 < ε → ∃ (K : ℕ) (n M μc : ℝ), 0 < n ∧ 0 < M ∧ 0 < μc ∧
+      ∀ k, K ≤ k → ε ≤ D.crit (R.seq k).x →
+        ∀ Δ, 0 < Δ → μc * (curM D.toLS (R.seq k)).θ ≤ Δ →
+          D.pred (R.seq k).x Δ - n * M * Δ ^ 2 ≤
+            (curM D.toLS (R.seq k)).φ - (trialM D.toLS (R.seq k) Δ).φ)
+    (hL7h : ∀ ε, 0 < ε → ∃ (K : ℕ) (n m M μc : ℝ), 0 < n ∧ 0 < m ∧ 0 < M ∧ 0 < μc ∧
+      ∀ k, K ≤ k → ε ≤ D.crit (R.seq k).x →
+        ∀ Δ, 0 < Δ → μc * (curM D.toLS (R.seq k)).θ ≤ Δ →
+          (trialM D.toLS (R.seq k) Δ).θ ≤ 1 / 2 * n * m * M * Δ ^ 2) :
     Tendsto (hSeq D.toLS R.seq) atTop (𝓝 0) ∧
       ((∃ᶠ k in Filter.atTop, R.kind k ≠ .fStep) ∨
         ∀ ε, 0 < ε →
@@ -651,29 +707,73 @@ theorem sq1_trichotomy
   by_contra hcon
   rw [Filter.not_frequently, Filter.eventually_atTop] at hcon
   obtain ⟨a, ha⟩ := hcon
-  -- the all-f, χ-bounded-away tail from K₁ := max K (max a K₀)
-  have hfK₁ : ∀ k, max K (max a K₀) ≤ k → R.kind k = .fStep := fun k hk =>
+  -- unpack the ε-packages and merge their constants (gates only weaken upward)
+  obtain ⟨K₃, c₁, μ₃, hc₁, hμ₃, h3⟩ := hL3 ε hε
+  obtain ⟨Kf, nf, Mf, μf, hnf, hMf, hμf, h7f⟩ := hL7f ε hε
+  obtain ⟨Kh, nh, mh, Mh, μh, hnh, hmh, hMh, hμh, h7h⟩ := hL7h ε hε
+  set KL := max K₃ (max Kf Kh) with hKLdef
+  set μA := max μ₆ (max μ₃ (max μf μh)) with hμAdef
+  have hμ₃A : μ₃ ≤ μA := le_trans (le_max_left _ _) (le_max_right _ _)
+  have hμfA : μf ≤ μA :=
+    le_trans (le_trans (le_max_left _ _) (le_max_right _ _)) (le_max_right _ _)
+  have hμhA : μh ≤ μA :=
+    le_trans (le_trans (le_max_right _ _) (le_max_right _ _)) (le_max_right _ _)
+  have hμ₆A : μ₆ ≤ μA := le_max_left _ _
+  have hμA : 0 < μA := lt_of_lt_of_le hμ₆ hμ₆A
+  have hn' : 0 < max nf nh := lt_of_lt_of_le hnf (le_max_left _ _)
+  have hM' : 0 < max Mf Mh := lt_of_lt_of_le hMf (le_max_left _ _)
+  have h3' : ∀ k, KL ≤ k → ε ≤ D.crit (R.seq k).x →
+      ∀ Δ, 0 < Δ → μA * (curM D.toLS (R.seq k)).θ ≤ Δ →
+      Sq1Cert c₁ κH (D.crit (R.seq k).x) Δ (D.pred (R.seq k).x Δ) := by
+    intro k hk hχ Δ hΔ0 hΔge
+    refine h3 k (le_trans (le_max_left _ _) hk) hχ Δ hΔ0 (le_trans ?_ hΔge)
+    exact mul_le_mul_of_nonneg_right hμ₃A (curM D.toLS (R.seq k)).θ_nonneg
+  have h7f' : ∀ k, KL ≤ k → ε ≤ D.crit (R.seq k).x →
+      ∀ Δ, 0 < Δ → μA * (curM D.toLS (R.seq k)).θ ≤ Δ →
+      D.pred (R.seq k).x Δ - max nf nh * max Mf Mh * Δ ^ 2 ≤
+        (curM D.toLS (R.seq k)).φ - (trialM D.toLS (R.seq k) Δ).φ := by
+    intro k hk hχ Δ hΔ0 hΔge
+    have h1 := h7f k (le_trans (le_trans (le_max_left _ _) (le_max_right _ _)) hk) hχ Δ hΔ0
+      (le_trans (mul_le_mul_of_nonneg_right hμfA (curM D.toLS (R.seq k)).θ_nonneg) hΔge)
+    have h2 : nf * Mf * Δ ^ 2 ≤ max nf nh * max Mf Mh * Δ ^ 2 :=
+      mul_le_mul_of_nonneg_right
+        (mul_le_mul (le_max_left _ _) (le_max_left _ _) hMf.le hn'.le) (sq_nonneg Δ)
+    linarith
+  have h7h' : ∀ k, KL ≤ k → ε ≤ D.crit (R.seq k).x →
+      ∀ Δ, 0 < Δ → μA * (curM D.toLS (R.seq k)).θ ≤ Δ →
+      (trialM D.toLS (R.seq k) Δ).θ ≤ 1 / 2 * max nf nh * mh * max Mf Mh * Δ ^ 2 := by
+    intro k hk hχ Δ hΔ0 hΔge
+    have h1 := h7h k (le_trans (le_trans (le_max_right _ _) (le_max_right _ _)) hk) hχ Δ hΔ0
+      (le_trans (mul_le_mul_of_nonneg_right hμhA (curM D.toLS (R.seq k)).θ_nonneg) hΔge)
+    have hA : nh * Mh ≤ max nf nh * max Mf Mh :=
+      mul_le_mul (le_max_right _ _) (le_max_right _ _) hMh.le hn'.le
+    nlinarith [mul_le_mul_of_nonneg_right hA (mul_nonneg hmh.le (sq_nonneg Δ))]
+  -- the all-f, χ-bounded-away tail from K₁ := max K (max a (max K₀ KL))
+  have hfK₁ : ∀ k, max K (max a (max K₀ KL)) ≤ k → R.kind k = .fStep := fun k hk =>
     hK k (le_trans (le_max_left _ _) hk)
-  have hχK₁ : ∀ k, max K (max a K₀) ≤ k → ε ≤ D.crit (R.seq k).x := by
+  have hχK₁ : ∀ k, max K (max a (max K₀ KL)) ≤ k → ε ≤ D.crit (R.seq k).x := by
     intro k hk
-    have hak : a ≤ k := le_trans (le_trans (le_max_left a K₀) (le_max_right K _)) hk
+    have hak : a ≤ k := le_trans (le_trans (le_max_left a _) (le_max_right K _)) hk
     rcases not_and_or.mp (ha k hak) with h | h
     · exact absurd (hfK₁ k hk) h
     · exact not_lt.mp h
+  have hKLk : ∀ k, max K (max a (max K₀ KL)) ≤ k → KL ≤ k := fun k hk =>
+    le_trans (le_trans (le_trans (le_max_right K₀ KL) (le_max_right a _))
+      (le_max_right K _)) hk
   -- constant positive width on that tail (SQ1-T2c)
   have hwconst := R.fTail_width_const hfK₁
-  have hwpos := crit_run_width_pos P D R h0 (max K (max a K₀))
-  have hτ : ∀ k, max K (max a K₀) ≤ k →
-      (R.seq (max K (max a K₀))).s ≤ (R.seq k).s := fun k hk => (hwconst k hk).ge
+  have hwpos := crit_run_width_pos P D R h0 (max K (max a (max K₀ KL)))
+  have hτ : ∀ k, max K (max a (max K₀ KL)) ≤ k →
+      (R.seq (max K (max a (max K₀ KL)))).s ≤ (R.seq k).s := fun k hk => (hwconst k hk).ge
   -- SQ1-T2: the acceptance interval
-  obtain ⟨μ, Δacc, hμμc, haccpos, hacc⟩ :=
-    sq1_accept_radius P D hη0 hη1 R hc₁ hκH hμc hL3 hn hm hM hL7f hL7h hε hwpos
-  have hμpos : 0 < μ := lt_of_lt_of_le hμc hμμc
+  obtain ⟨μ, Δacc, hμμA, haccpos, hacc⟩ :=
+    sq1_accept_radius P D hη0 hη1 R hε hc₁ hκH hμA h3' hn' hmh hM' h7f' h7h' hwpos
+  have hμpos : 0 < μ := lt_of_lt_of_le hμA hμμA
   -- h → 0 puts μ·h below min(γ·Δacc, Δfl) from K₂ on
   have hcpos : 0 < min (γ * Δacc) Δfl / μ :=
     div_pos (lt_min (mul_pos hγ0 haccpos) hΔfl) hμpos
   obtain ⟨K₂, hK₂⟩ := (Metric.tendsto_atTop.mp hfeas) _ hcpos
-  have hsmall : ∀ k, max (max K (max a K₀)) K₂ ≤ k →
+  have hsmall : ∀ k, max (max K (max a (max K₀ KL))) K₂ ≤ k →
       μ * (curM D.toLS (R.seq k)).θ ≤ min (γ * Δacc) Δfl := by
     intro k hk
     have h1 := hK₂ k (le_trans (le_max_right _ _) hk)
@@ -683,11 +783,12 @@ theorem sq1_trichotomy
     exact ((lt_div_iff₀' hμpos).mp h2).le
   -- SQ1-T2b + L5 + L6: the committed-radius floor on the joint tail
   have hΔstarpos : 0 < min Δfl (γ * Δacc) := lt_min hΔfl (mul_pos hγ0 haccpos)
-  have hfloor : ∀ k, max (max K (max a K₀)) K₂ ≤ k → min Δfl (γ * Δacc) ≤ R.Δ k := by
+  have hfloor : ∀ k, max (max K (max a (max K₀ KL))) K₂ ≤ k →
+      min Δfl (γ * Δacc) ≤ R.Δ k := by
     intro k hk
-    have hk₁ : max K (max a K₀) ≤ k := le_trans (le_max_left _ _) hk
-    have hk₀ : K₀ ≤ k := le_trans
-      (le_trans (le_max_right a K₀) (le_trans (le_max_right K _) (le_max_left _ _))) hk
+    have hk₁ : max K (max a (max K₀ KL)) ≤ k := le_trans (le_max_left _ _) hk
+    have hk₀ : K₀ ≤ k := le_trans (le_trans (le_trans (le_max_left K₀ KL)
+      (le_max_right a _)) (le_trans (le_max_right K _) (le_max_left _ _))) hk
     have hθ0 : (0 : ℝ) ≤ (curM D.toLS (R.seq k)).θ := (curM D.toLS (R.seq k)).θ_nonneg
     obtain ⟨j, hjeq, hjleast⟩ := hL6 k
     have hsm := hsmall k hk
@@ -696,54 +797,64 @@ theorem sq1_trichotomy
       (le_trans hsm (min_le_left _ _))
       (le_trans hsm (le_trans (min_le_right _ _) (hL5 k hk₀)))
       (Acceptable (P.strategy P.klvUpdate) η D.toLS (R.seq k))
-      (fun Δ hΔ0 hμΔ hΔle => Or.inl (hacc k (hχK₁ k hk₁) (hτ k hk₁) Δ hΔ0 hμΔ hΔle))
+      (fun Δ hΔ0 hμΔ hΔle =>
+        Or.inl (hacc k (hKLk k hk₁) (hχK₁ k hk₁) (hτ k hk₁) Δ hΔ0 hμΔ hΔle))
       (fun i hij hgi => hjleast i hij
-        (le_trans (mul_le_mul_of_nonneg_right hμμc hθ0) hgi))
+        (le_trans (mul_le_mul_of_nonneg_right (le_trans hμ₆A hμμA) hθ0) hgi))
     rw [hjeq]
     calc min Δfl (γ * Δacc) ≤ min (Δstart k) (γ * Δacc) := min_le_min (hL5 k hk₀) le_rfl
       _ ≤ Δstart k * γ ^ j := hlocal
   -- the pred floor at the committed radius, and the all-f-tail contradiction
-  refine R.fTail_pred_floor_false hη0 (K := max (max K (max a K₀)) K₂)
+  refine R.fTail_pred_floor_false hη0 (K := max (max K (max a (max K₀ KL))) K₂)
     (fun k hk => hfK₁ k (le_trans (le_max_left _ _) hk))
     (pstar := c₁ * (ε * min (ε / (1 + κH)) (min Δfl (γ * Δacc))))
     (SqpCauchy.contract_threshold_pos hc₁ hε hκH hΔstarpos)
     (fun k hk => ?_) hL1
-  have hk₁ : max K (max a K₀) ≤ k := le_trans (le_max_left _ _) hk
+  have hk₁ : max K (max a (max K₀ KL)) ≤ k := le_trans (le_max_left _ _) hk
   have hθ0 : (0 : ℝ) ≤ (curM D.toLS (R.seq k)).θ := (curM D.toLS (R.seq k)).θ_nonneg
-  have hgate : μc * (curM D.toLS (R.seq k)).θ ≤ R.Δ k := by
-    calc μc * (curM D.toLS (R.seq k)).θ ≤ μ * (curM D.toLS (R.seq k)).θ :=
-          mul_le_mul_of_nonneg_right hμμc hθ0
+  have hgate : μ₃ * (curM D.toLS (R.seq k)).θ ≤ R.Δ k := by
+    calc μ₃ * (curM D.toLS (R.seq k)).θ ≤ μ * (curM D.toLS (R.seq k)).θ :=
+          mul_le_mul_of_nonneg_right (le_trans hμ₃A hμμA) hθ0
       _ ≤ min (γ * Δacc) Δfl := hsmall k hk
       _ = min Δfl (γ * Δacc) := min_comm _ _
       _ ≤ R.Δ k := hfloor k hk
   exact cauchy_pred_floor hc₁.le hκH hε.le (hχK₁ k hk₁) hΔstarpos.le (hfloor k hk)
-    (hL3 k (R.Δ k) (R.Δ_pos k) hgate)
+    (h3 k (le_trans (le_max_left _ _) (hKLk k hk₁)) (hχK₁ k hk₁)
+      (R.Δ k) (R.Δ_pos k) hgate)
 
 /-- **SQ1-T4: the liminf reading over the NAMED accepted-f filter.** On an all-f tail under
-T3's hypotheses, `liminf χ` along `R.fFilter = atTop ⊓ 𝓟 fIdx` is exactly 0. S3
-(well-definedness in the conditionally complete ℝ) is carried explicitly: χ ≥ 0 bounds the
-sequence below along the filter (`IsBoundedUnder (· ≥ ·)`), and the frequent small values
-cobound it (`IsCoboundedUnder (· ≥ ·)`), so no sInf/sSup junk case is touched. -/
+T3's hypotheses (per-ε-packaged and gated, 2026-12-14), `liminf χ` along
+`R.fFilter = atTop ⊓ 𝓟 fIdx` is exactly 0. A conditional schema, not a solver-run claim: the
+L-rows are hypotheses about the oracle run, and nothing here claims the shipped solver
+satisfies them. S3 (well-definedness in the conditionally complete ℝ) is carried explicitly:
+χ ≥ 0 bounds the sequence below along the filter (`IsBoundedUnder (· ≥ ·)`), and the frequent
+small values cobound it (`IsCoboundedUnder (· ≥ ·)`), so no sInf/sSup junk case is touched. -/
 theorem sq1_fTail_liminf
     (P : FunnelParams) (D : CritData X) {η : ℝ}
     (R : CriticalityRun (P.strategy P.klvUpdate) η D)
     (hη0 : 0 < η) (hη1 : η < 1)
     (h0 : FunnelInit P D.toLS (R.seq 0))
     {L : ℝ} (hL1 : ∀ k, L ≤ (curM D.toLS (R.seq k)).φ)
-    {c₁ κH μc : ℝ} (hc₁ : 0 < c₁) (hκH : 0 ≤ κH) (hμc : 0 < μc)
-    (hL3 : ∀ k Δ, 0 < Δ → μc * (curM D.toLS (R.seq k)).θ ≤ Δ →
-      Sq1Cert c₁ κH (D.crit (R.seq k).x) Δ (D.pred (R.seq k).x Δ))
+    {κH : ℝ} (hκH : 0 ≤ κH)
+    (hL3 : ∀ ε, 0 < ε → ∃ (K : ℕ) (c₁ μc : ℝ), 0 < c₁ ∧ 0 < μc ∧
+      ∀ k, K ≤ k → ε ≤ D.crit (R.seq k).x →
+        ∀ Δ, 0 < Δ → μc * (curM D.toLS (R.seq k)).θ ≤ Δ →
+          Sq1Cert c₁ κH (D.crit (R.seq k).x) Δ (D.pred (R.seq k).x Δ))
     {Δfl γ : ℝ} (hΔfl : 0 < Δfl) (hγ0 : 0 < γ) (hγ1 : γ < 1) {Δstart : ℕ → ℝ} {K₀ : ℕ}
     (hL5 : ∀ k, K₀ ≤ k → Δfl ≤ Δstart k)
+    {μ₆ : ℝ} (hμ₆ : 0 < μ₆)
     (hL6 : ∀ k, ∃ j, R.Δ k = Δstart k * γ ^ j ∧
-      ∀ i < j, μc * (curM D.toLS (R.seq k)).θ ≤ Δstart k * γ ^ i →
+      ∀ i < j, μ₆ * (curM D.toLS (R.seq k)).θ ≤ Δstart k * γ ^ i →
         ¬ Acceptable (P.strategy P.klvUpdate) η D.toLS (R.seq k) (Δstart k * γ ^ i))
-    {n m M : ℝ} (hn : 0 < n) (hm : 0 < m) (hM : 0 < M)
-    (hL7f : ∀ k Δ, 0 < Δ → μc * (curM D.toLS (R.seq k)).θ ≤ Δ →
-      D.pred (R.seq k).x Δ - n * M * Δ ^ 2 ≤
-        (curM D.toLS (R.seq k)).φ - (trialM D.toLS (R.seq k) Δ).φ)
-    (hL7h : ∀ k Δ, 0 < Δ → μc * (curM D.toLS (R.seq k)).θ ≤ Δ →
-      (trialM D.toLS (R.seq k) Δ).θ ≤ 1 / 2 * n * m * M * Δ ^ 2)
+    (hL7f : ∀ ε, 0 < ε → ∃ (K : ℕ) (n M μc : ℝ), 0 < n ∧ 0 < M ∧ 0 < μc ∧
+      ∀ k, K ≤ k → ε ≤ D.crit (R.seq k).x →
+        ∀ Δ, 0 < Δ → μc * (curM D.toLS (R.seq k)).θ ≤ Δ →
+          D.pred (R.seq k).x Δ - n * M * Δ ^ 2 ≤
+            (curM D.toLS (R.seq k)).φ - (trialM D.toLS (R.seq k) Δ).φ)
+    (hL7h : ∀ ε, 0 < ε → ∃ (K : ℕ) (n m M μc : ℝ), 0 < n ∧ 0 < m ∧ 0 < M ∧ 0 < μc ∧
+      ∀ k, K ≤ k → ε ≤ D.crit (R.seq k).x →
+        ∀ Δ, 0 < Δ → μc * (curM D.toLS (R.seq k)).θ ≤ Δ →
+          (trialM D.toLS (R.seq k) Δ).θ ≤ 1 / 2 * n * m * M * Δ ^ 2)
     {K : ℕ} (hf : ∀ k, K ≤ k → R.kind k = .fStep) :
     Filter.liminf R.critSeq R.fFilter = 0 := by
   -- the named filter is nontrivial on an all-f tail
@@ -754,8 +865,8 @@ theorem sq1_fTail_liminf
   -- frequent small values, from T3 (whose first branch contradicts the all-f tail)
   have hsmall : ∀ ε : ℝ, 0 < ε →
       ∃ᶠ k in Filter.atTop, R.kind k = .fStep ∧ D.crit (R.seq k).x < ε := by
-    rcases (sq1_trichotomy P D R hη0 hη1 h0 hL1 hc₁ hκH hμc hL3 hΔfl hγ0 hγ1 hL5 hL6
-        hn hm hM hL7f hL7h).2 with hfreq | h
+    rcases (sq1_trichotomy P D R hη0 hη1 h0 hL1 hκH hL3 hΔfl hγ0 hγ1 hL5 hμ₆ hL6
+        hL7f hL7h).2 with hfreq | h
     · exfalso
       rw [Filter.frequently_atTop] at hfreq
       obtain ⟨b, hb, hbne⟩ := hfreq K
@@ -788,35 +899,43 @@ KLV26-Theorem-2-outcome-3 shape at the oracle. `hHB` (`HBranchCriticality`) is a
 never proved (§3 of the statements document); `hcap` is the eventual restore-free tail — a code
 fact for shipped solves by SR-3's entry cap (`SqpRestorationGuards.entries_le_max`), a genuine
 restriction only for rule-level budget-free runs. Each disjunct of the conclusion names its own
-step kind inside the frequently. -/
+step kind inside the frequently. A conditional schema, not a solver-run claim: the L-rows
+(per-ε-packaged and gated, 2026-12-14) and `hHB` are hypotheses about the oracle run; nothing
+here claims the shipped solver satisfies them. -/
 theorem sq1_trichotomy_with_hb
     (P : FunnelParams) (D : CritData X) {η : ℝ}
     (R : CriticalityRun (P.strategy P.klvUpdate) η D)
     (hη0 : 0 < η) (hη1 : η < 1)
     (h0 : FunnelInit P D.toLS (R.seq 0))
     {L : ℝ} (hL1 : ∀ k, L ≤ (curM D.toLS (R.seq k)).φ)
-    {c₁ κH μc : ℝ} (hc₁ : 0 < c₁) (hκH : 0 ≤ κH) (hμc : 0 < μc)
-    (hL3 : ∀ k Δ, 0 < Δ → μc * (curM D.toLS (R.seq k)).θ ≤ Δ →
-      Sq1Cert c₁ κH (D.crit (R.seq k).x) Δ (D.pred (R.seq k).x Δ))
+    {κH : ℝ} (hκH : 0 ≤ κH)
+    (hL3 : ∀ ε, 0 < ε → ∃ (K : ℕ) (c₁ μc : ℝ), 0 < c₁ ∧ 0 < μc ∧
+      ∀ k, K ≤ k → ε ≤ D.crit (R.seq k).x →
+        ∀ Δ, 0 < Δ → μc * (curM D.toLS (R.seq k)).θ ≤ Δ →
+          Sq1Cert c₁ κH (D.crit (R.seq k).x) Δ (D.pred (R.seq k).x Δ))
     {Δfl γ : ℝ} (hΔfl : 0 < Δfl) (hγ0 : 0 < γ) (hγ1 : γ < 1) {Δstart : ℕ → ℝ} {K₀ : ℕ}
     (hL5 : ∀ k, K₀ ≤ k → Δfl ≤ Δstart k)
+    {μ₆ : ℝ} (hμ₆ : 0 < μ₆)
     (hL6 : ∀ k, ∃ j, R.Δ k = Δstart k * γ ^ j ∧
-      ∀ i < j, μc * (curM D.toLS (R.seq k)).θ ≤ Δstart k * γ ^ i →
+      ∀ i < j, μ₆ * (curM D.toLS (R.seq k)).θ ≤ Δstart k * γ ^ i →
         ¬ Acceptable (P.strategy P.klvUpdate) η D.toLS (R.seq k) (Δstart k * γ ^ i))
-    {n m M : ℝ} (hn : 0 < n) (hm : 0 < m) (hM : 0 < M)
-    (hL7f : ∀ k Δ, 0 < Δ → μc * (curM D.toLS (R.seq k)).θ ≤ Δ →
-      D.pred (R.seq k).x Δ - n * M * Δ ^ 2 ≤
-        (curM D.toLS (R.seq k)).φ - (trialM D.toLS (R.seq k) Δ).φ)
-    (hL7h : ∀ k Δ, 0 < Δ → μc * (curM D.toLS (R.seq k)).θ ≤ Δ →
-      (trialM D.toLS (R.seq k) Δ).θ ≤ 1 / 2 * n * m * M * Δ ^ 2)
+    (hL7f : ∀ ε, 0 < ε → ∃ (K : ℕ) (n M μc : ℝ), 0 < n ∧ 0 < M ∧ 0 < μc ∧
+      ∀ k, K ≤ k → ε ≤ D.crit (R.seq k).x →
+        ∀ Δ, 0 < Δ → μc * (curM D.toLS (R.seq k)).θ ≤ Δ →
+          D.pred (R.seq k).x Δ - n * M * Δ ^ 2 ≤
+            (curM D.toLS (R.seq k)).φ - (trialM D.toLS (R.seq k) Δ).φ)
+    (hL7h : ∀ ε, 0 < ε → ∃ (K : ℕ) (n m M μc : ℝ), 0 < n ∧ 0 < m ∧ 0 < M ∧ 0 < μc ∧
+      ∀ k, K ≤ k → ε ≤ D.crit (R.seq k).x →
+        ∀ Δ, 0 < Δ → μc * (curM D.toLS (R.seq k)).θ ≤ Δ →
+          (trialM D.toLS (R.seq k) Δ).θ ≤ 1 / 2 * n * m * M * Δ ^ 2)
     {degenerate : X → Prop} (hHB : HBranchCriticality R degenerate)
     {Kr : ℕ} (hcap : ∀ k, Kr ≤ k → R.kind k ≠ .restore) :
     Tendsto (hSeq D.toLS R.seq) atTop (𝓝 0) ∧
       ∀ ε, 0 < ε → ∃ᶠ k in Filter.atTop,
         (R.kind k = .fStep ∧ D.crit (R.seq k).x < ε) ∨
         (R.kind k = .hStep ∧ (D.crit (R.seq k).x < ε ∨ degenerate (R.seq k).x)) := by
-  obtain ⟨hfeas, hdich⟩ := sq1_trichotomy P D R hη0 hη1 h0 hL1 hc₁ hκH hμc hL3 hΔfl hγ0 hγ1
-    hL5 hL6 hn hm hM hL7f hL7h
+  obtain ⟨hfeas, hdich⟩ := sq1_trichotomy P D R hη0 hη1 h0 hL1 hκH hL3 hΔfl hγ0 hγ1
+    hL5 hμ₆ hL6 hL7f hL7h
   refine ⟨hfeas, ?_⟩
   intro ε hε
   rcases hdich with hfreq | hfs
@@ -843,10 +962,20 @@ at `k+1` together with the fact that a committed rung never exceeds its own star
 monotonicity of `h` is used anywhere. `hcf` enters only to carry the invariant into the next
 start radius. **`hNoSub` is NOT assertable in code as stated**: `μ` is an analysis constant
 (produced by SQ1-T2, never computed by the solver), so no shipped assert can check
-`μ·h_k ≤ Δ_k`. Its role is to identify exactly what the v0.2.1 Δ° reset buys — the reset
-(L5, `SqpCauchy` C3) discharges the floor WITHOUT `hNoSub`, closing the `Δ_k < μ·h_k`
-circularity that this theorem must assume away; `SqpCauchy.carry_forward_vanishing_run` is
-the matching negative result. -/
+`μ·h_k ≤ Δ_k`.
+
+**Reading, as corrected by the faithfulness review (2026-12-14)**: carry-forward + `hNoSub`
+SUFFICES for the floor; the Δ° reset (L5, `SqpCauchy` C3) removes the NEED for `hNoSub`.
+Whether the reset buys EXACTLY the removal of `hNoSub` is NOT proved here, and
+`SqpCauchy.carry_forward_vanishing_run` is NOT this theorem's complement — that run fails
+through a SHRINKING acceptance threshold (`Δacc k = 2^{-(k+1)}`), which this theorem's uniform
+`hAcc` excludes. What IS settled: `hNoSub` is genuinely load-bearing —
+`CriticalityModels.carry_forward_vanishing_without_floor` exhibits a run with `hcf`, uniform
+`hAcc`, `hgap`, gated `hL6` and vanishing committed radii in which `hNoSub` fails at EVERY
+major, so the remaining rows cannot replace it. Two further caveats: necessity of the reset
+itself (vs some other guard) is OPEN, and `hcf` fails at restoration resumes in shipped code
+(the restart radius can be below `Δ_k`, `sqp_solver.cpp:8484`), so the shipped keep-or-grow
+reading of `hcf` holds only on restore-free tails. -/
 theorem sq1_carry_forward_floor
     (P : FunnelParams) (D : CritData X) {η : ℝ}
     (R : CriticalityRun (P.strategy P.klvUpdate) η D)

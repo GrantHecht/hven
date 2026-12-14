@@ -84,34 +84,30 @@ noncomputable def sqRun : CriticalityRun (sqP.strategy sqP.klvUpdate) (1/2 : ℝ
   h_coh _ h := nomatch h
   r_coh _ h := nomatch h
 
-/-- **N4 for `sq1_trichotomy`**: the full hypothesis set is satisfiable — the theorem applies
-to `sqRun` with `L = 0`, `c₁ = κH' = 0/1`-free constants `c₁ = 1, κH = 0, μc = 1`,
-`Δfl = 1, γ = 1/2, Δstart ≡ 1, K₀ = 0`, `n = m = M = 1`. -/
+/-- **N4 for `sq1_trichotomy`**: the full (re-gated, 2026-12-14) hypothesis set is
+satisfiable — the theorem applies to `sqRun` with `L = 0`, `κH = 0`,
+`Δfl = 1, γ = 1/2, Δstart ≡ 1, K₀ = 0, μ₆ = 1`, and all three per-ε packages VACUOUS:
+`crit ≡ 0`, so the gate `ε ≤ χ_k` is false for every `ε > 0`. -/
 theorem sq1_trichotomy_consistent :
     Tendsto (hSeq sqD.toLS sqRun.seq) atTop (𝓝 0) ∧
       ((∃ᶠ k in Filter.atTop, sqRun.kind k ≠ .fStep) ∨
         ∀ ε, 0 < ε → ∃ᶠ k in Filter.atTop,
           sqRun.kind k = .fStep ∧ sqD.crit (sqRun.seq k).x < ε) := by
-  refine sq1_trichotomy sqP sqD sqRun (by norm_num) (by norm_num) rfl
+  exact sq1_trichotomy sqP sqD sqRun (by norm_num) (by norm_num) rfl
     (L := 0) (fun _ => le_rfl)
-    (c₁ := 1) (κH := 0) (μc := 1) one_pos le_rfl one_pos
-    (fun k Δ _ _ => ?_)
+    (κH := 0) le_rfl
+    (fun ε hε => ⟨0, 1, 1, one_pos, one_pos, fun k _ hχ =>
+      absurd (show ε ≤ (0:ℝ) from hχ) (not_le.mpr hε)⟩)
     (Δfl := 1) (γ := 1/2) one_pos (by norm_num) (by norm_num)
     (Δstart := fun _ => 1) (K₀ := 0)
     (fun _ _ => le_rfl)
+    (μ₆ := 1) one_pos
     (fun k => ⟨0, by show (1:ℝ) = 1 * ((1:ℝ)/2) ^ 0; norm_num,
       fun i hi => absurd hi (Nat.not_lt_zero i)⟩)
-    (n := 1) (m := 1) (M := 1) one_pos one_pos one_pos
-    (fun k Δ _ _ => ?_) (fun k Δ _ _ => ?_)
-  · -- hL3: the Cauchy contract at χ = 0, pred = 0
-    show (1:ℝ) * ((0:ℝ) * min ((0:ℝ) / (1 + 0)) Δ) ≤ 0
-    simp
-  · -- hL7f: 0 − 1·1·Δ² ≤ 0 − 0
-    show (0:ℝ) - 1 * 1 * Δ ^ 2 ≤ (0:ℝ) - (0:ℝ)
-    nlinarith [sq_nonneg Δ]
-  · -- hL7h: 0 ≤ ½·1·1·1·Δ²
-    show (0:ℝ) ≤ 1 / 2 * 1 * 1 * 1 * Δ ^ 2
-    positivity
+    (fun ε hε => ⟨0, 1, 1, 1, one_pos, one_pos, one_pos, fun k _ hχ =>
+      absurd (show ε ≤ (0:ℝ) from hχ) (not_le.mpr hε)⟩)
+    (fun ε hε => ⟨0, 1, 1, 1, 1, one_pos, one_pos, one_pos, one_pos, fun k _ hχ =>
+      absurd (show ε ≤ (0:ℝ) from hχ) (not_le.mpr hε)⟩)
 
 /-- **N4 for `sq1_trichotomy_with_hb`**: with `degenerate := fun _ => False`, `hHB` holds
 vacuously (the run has no h-steps) and the restore cap holds with `Kr = 0`. -/
@@ -123,27 +119,175 @@ theorem sq1_trichotomy_with_hb_consistent :
           (sqD.crit (sqRun.seq k).x < ε ∨ (fun _ => False) (sqRun.seq k).x)) := by
   refine sq1_trichotomy_with_hb sqP sqD sqRun (by norm_num) (by norm_num) rfl
     (L := 0) (fun _ => le_rfl)
-    (c₁ := 1) (κH := 0) (μc := 1) one_pos le_rfl one_pos
-    (fun k Δ _ _ => ?_)
+    (κH := 0) le_rfl
+    (fun ε hε => ⟨0, 1, 1, one_pos, one_pos, fun k _ hχ =>
+      absurd (show ε ≤ (0:ℝ) from hχ) (not_le.mpr hε)⟩)
     (Δfl := 1) (γ := 1/2) one_pos (by norm_num) (by norm_num)
     (Δstart := fun _ => 1) (K₀ := 0)
     (fun _ _ => le_rfl)
+    (μ₆ := 1) one_pos
     (fun k => ⟨0, by show (1:ℝ) = 1 * ((1:ℝ)/2) ^ 0; norm_num,
       fun i hi => absurd hi (Nat.not_lt_zero i)⟩)
-    (n := 1) (m := 1) (M := 1) one_pos one_pos one_pos
-    (fun k Δ _ _ => ?_) (fun k Δ _ _ => ?_)
+    (fun ε hε => ⟨0, 1, 1, 1, one_pos, one_pos, one_pos, fun k _ hχ =>
+      absurd (show ε ≤ (0:ℝ) from hχ) (not_le.mpr hε)⟩)
+    (fun ε hε => ⟨0, 1, 1, 1, 1, one_pos, one_pos, one_pos, one_pos, fun k _ hχ =>
+      absurd (show ε ≤ (0:ℝ) from hχ) (not_le.mpr hε)⟩)
     (degenerate := fun _ => False) (fun hfreq => ?_) (Kr := 0)
     (fun k _ h => by simp [sqRun] at h)
-  · show (1:ℝ) * ((0:ℝ) * min ((0:ℝ) / (1 + 0)) Δ) ≤ 0
-    simp
-  · show (0:ℝ) - 1 * 1 * Δ ^ 2 ≤ (0:ℝ) - (0:ℝ)
-    nlinarith [sq_nonneg Δ]
-  · show (0:ℝ) ≤ 1 / 2 * 1 * 1 * 1 * Δ ^ 2
-    positivity
   · -- hHB: the premise (frequent h-steps) is false on an all-f run
     exfalso
     obtain ⟨b, -, hb⟩ := Filter.frequently_atTop.mp hfreq 0
     simp [sqRun] at hb
+
+/-! ## The carry-forward countermodel (finding C of the faithfulness review, 2026-12-14) -/
+
+/-- The carry-forward countermodel's oracle on `ℝ`: `θ(x) = 3·|x|`, `φ ≡ 0`, the trial map
+HALVES the iterate at every radius (`trial x _ = x/2` — radius-independent), `pred ≡ 0`,
+`crit ≡ 0`. -/
+noncomputable def cfD : CritData ℝ where
+  meas x := ⟨3 * |x|, 0, by positivity⟩
+  trial x _ := x / 2
+  pred _ _ := 0
+  crit _ := 0
+  crit_nonneg _ := le_rfl
+
+/-- Every trial of the carry-forward countermodel is h-acceptable at EVERY radius: the trial
+map ignores the radius, `pred ≡ 0` defeats the (non-strict) funnel switching, and the width
+recursion `τ_k = 3(k+2)·2^{-(k+1)}` keeps the funnel wide enough for both membership and
+β-progress. -/
+theorem cf_hstep (k : ℕ) (Δ : ℝ) :
+    HStep (sqP.strategy sqP.klvUpdate) cfD.toLS
+      (⟨(1/2 : ℝ) ^ k, 3 * ((k : ℝ) + 2) * (1/2 : ℝ) ^ (k + 1)⟩ : St ℝ ℝ) Δ := by
+  have hx : (0 : ℝ) < (1/2 : ℝ) ^ k := pow_pos (by norm_num) k
+  have hk : (0 : ℝ) ≤ (k : ℝ) := Nat.cast_nonneg k
+  refine ⟨?_, ?_, ?_⟩
+  · -- member: (3/2)·(1/2)^k ≤ 3(k+2)·(1/2)^{k+1}
+    show 3 * |(1/2 : ℝ) ^ k / 2| ≤ 3 * ((k : ℝ) + 2) * (1/2 : ℝ) ^ (k + 1)
+    rw [abs_of_nonneg (by positivity), pow_succ]
+    nlinarith [mul_nonneg hk hx.le]
+  · -- ¬switching: δ·θ² > 0 = −m
+    show ¬ ((1 : ℝ) * (3 * |(1/2 : ℝ) ^ k|) ^ 2 ≤ -(-(0 : ℝ)))
+    rw [abs_of_nonneg hx.le]
+    intro h
+    nlinarith [mul_pos hx hx]
+  · -- hProgress: (3/2)·(1/2)^k ≤ β·τ_k
+    show 3 * |(1/2 : ℝ) ^ k / 2| ≤ 1/2 * (3 * ((k : ℝ) + 2) * (1/2 : ℝ) ^ (k + 1))
+    rw [abs_of_nonneg (by positivity), pow_succ]
+    nlinarith [mul_nonneg hk hx.le]
+
+/-- The carry-forward countermodel's run: `x_k = 2^{-k}`, width `τ_k = 3(k+2)·2^{-(k+1)}`
+(the exact `klvUpdate` recursion at `κ = 1/2`), every major an accepted h-step committed at
+radius `Δ_k = 2^{-k}`. -/
+noncomputable def cfRun : CriticalityRun (sqP.strategy sqP.klvUpdate) (1/2 : ℝ) cfD where
+  seq k := ⟨(1/2 : ℝ) ^ k, 3 * ((k : ℝ) + 2) * (1/2 : ℝ) ^ (k + 1)⟩
+  kind _ := .hStep
+  Δ k := (1/2 : ℝ) ^ k
+  Δ_pos k := pow_pos (by norm_num) k
+  f_coh _ h := nomatch h
+  h_coh k _ := by
+    refine ⟨cf_hstep k _, ?_⟩
+    show (⟨(1/2 : ℝ) ^ (k + 1), 3 * (((k + 1 : ℕ) : ℝ) + 2) * (1/2 : ℝ) ^ (k + 1 + 1)⟩
+        : St ℝ ℝ) =
+      ⟨(1/2 : ℝ) ^ k / 2,
+        (1 - 1/2) * (3 * |(1/2 : ℝ) ^ k / 2|) +
+          1/2 * (3 * ((k : ℝ) + 2) * (1/2 : ℝ) ^ (k + 1))⟩
+    rw [abs_of_nonneg (by positivity : (0:ℝ) ≤ (1/2 : ℝ) ^ k / 2)]
+    congr 1
+    · rw [pow_succ]; ring
+    · push_cast
+      rw [pow_succ, pow_succ]
+      ring
+  r_coh _ h := nomatch h
+
+/-- **The C-item countermodel (faithfulness review, 2026-12-14): `hNoSub` is genuinely
+load-bearing in SQ1-T6.** There EXISTS a classified funnel run satisfying ALL of T6's other
+rows — carry-forward `hcf` (with equality: `Δstart (k+1) = Δ_k`), positive start radii, the
+UNIFORM acceptance window `hAcc` (at fixed `Δacc = 1`, which excludes
+`SqpCauchy.carry_forward_vanishing_run`'s shrinking-threshold escape), the gap `hgap`, and
+the gated ladder `hL6` (vacuously least: every pre-committed rung sits BELOW the
+compatibility gate) — on which `hNoSub` fails at EVERY major (`Δ_k = 2^{-k} < 3·2^{-k} =
+μ·h_k`) and the committed radii VANISH. So T6's floor genuinely needs `hNoSub`: the remaining
+rows cannot replace it, and without the Δ° reset (or `hNoSub`), carry-forward + uniform
+window acceptance + gap admit vanishing radii once commits run below the compatibility
+scale. Consequence for the lead's reset-vs-guard decision: the reset (or something enforcing
+the floor) is doing real work; it is not implied by the rest of the row set.
+
+**Classification (lead's standing rule): RULE-LEVEL** — a property of the acceptance relation
+and the run predicate on toy oracle data (`θ = 3|x|`, radius-ignoring halving trial,
+`pred ≡ 0`) that no shipped solver produces; it proves a LOGICAL fact about T6's hypothesis
+set (independence of `hNoSub` from the other rows), not a claim about any solver run. All
+constants are ordinary interior values (γ = 1/2, μ = Δacc = 1, funnel params `sqP`);
+no option-validation-excluded value is used. -/
+theorem carry_forward_vanishing_without_floor :
+    ∃ (R : CriticalityRun (sqP.strategy sqP.klvUpdate) (1/2 : ℝ) cfD)
+      (γ : ℝ) (Δstart : ℕ → ℝ) (μ Δacc : ℝ) (K₀ : ℕ),
+      0 < γ ∧ γ < 1 ∧ 0 ≤ μ ∧ 0 < Δacc ∧
+      (∀ k, K₀ ≤ k → 0 < Δstart k) ∧
+      (∀ k, K₀ ≤ k → R.Δ k ≤ Δstart (k + 1)) ∧
+      (∀ k, K₀ ≤ k → ∀ Δ, 0 < Δ → μ * (curM cfD.toLS (R.seq k)).θ ≤ Δ → Δ ≤ Δacc →
+        Acceptable (sqP.strategy sqP.klvUpdate) (1/2) cfD.toLS (R.seq k) Δ) ∧
+      (∀ k, K₀ ≤ k → μ * (curM cfD.toLS (R.seq k)).θ ≤ γ * Δacc) ∧
+      (∀ k, K₀ ≤ k → ∃ j, R.Δ k = Δstart k * γ ^ j ∧
+        ∀ i < j, μ * (curM cfD.toLS (R.seq k)).θ ≤ Δstart k * γ ^ i →
+          ¬ Acceptable (sqP.strategy sqP.klvUpdate) (1/2) cfD.toLS (R.seq k)
+            (Δstart k * γ ^ i)) ∧
+      (∀ k, K₀ ≤ k → R.Δ k < μ * (curM cfD.toLS (R.seq k)).θ) ∧
+      (∀ ε, 0 < ε → ∃ k, K₀ ≤ k ∧ R.Δ k < ε) := by
+  have hhalf : (0 : ℝ) < 1/2 := by norm_num
+  have hx : ∀ k : ℕ, (0 : ℝ) < (1/2 : ℝ) ^ k := fun k => pow_pos hhalf k
+  have hθ : ∀ k : ℕ, (curM cfD.toLS (cfRun.seq k)).θ = 3 * (1/2 : ℝ) ^ k := fun k => by
+    show 3 * |(1/2 : ℝ) ^ k| = 3 * (1/2 : ℝ) ^ k
+    rw [abs_of_nonneg (hx k).le]
+  refine ⟨cfRun, 1/2, fun k => (1/2 : ℝ) ^ (k - 1), 1, 1, 3,
+    hhalf, by norm_num, zero_le_one, one_pos,
+    fun k _ => pow_pos hhalf _,
+    fun k _ => le_rfl,
+    fun k _ Δ _ _ _ => Or.inr (cf_hstep k Δ),
+    ?_, ?_, ?_, ?_⟩
+  · -- hgap: 3·(1/2)^k ≤ (1/2)·1 for k ≥ 3
+    intro k hk
+    rw [one_mul, hθ k]
+    have h8 : (1/2 : ℝ) ^ k ≤ (1/2 : ℝ) ^ 3 := by
+      rw [show k = 3 + (k - 3) by omega, pow_add]
+      exact mul_le_of_le_one_right (by positivity)
+        (pow_le_one₀ hhalf.le (by norm_num))
+    norm_num at h8 ⊢
+    linarith
+  · -- gated hL6: j = 1, the one earlier rung is BELOW the gate
+    intro k hk
+    refine ⟨1, ?_, ?_⟩
+    · show (1/2 : ℝ) ^ k = (1/2 : ℝ) ^ (k - 1) * ((1:ℝ)/2) ^ 1
+      rw [← pow_add]
+      congr 1
+      omega
+    · intro i hi hgi
+      interval_cases i
+      exfalso
+      rw [hθ k] at hgi
+      have hsplit : (1/2 : ℝ) ^ (k - 1) = 2 * (1/2 : ℝ) ^ k := by
+        have h1 : (1/2 : ℝ) ^ k = (1/2 : ℝ) ^ (k - 1) * (1/2 : ℝ) := by
+          rw [← pow_succ]
+          congr 1
+          omega
+        linarith
+      norm_num at hgi
+      rw [hsplit] at hgi
+      linarith [hx k]
+  · -- ¬hNoSub at every major: Δ_k = (1/2)^k < 3·(1/2)^k = μ·h_k
+    intro k hk
+    rw [one_mul, hθ k]
+    show (1/2 : ℝ) ^ k < 3 * (1/2 : ℝ) ^ k
+    nlinarith [hx k]
+  · -- vanishing committed radii
+    intro ε hε
+    obtain ⟨n, hn⟩ := exists_pow_lt_of_lt_one hε (by norm_num : (1/2 : ℝ) < 1)
+    refine ⟨n + 3, by omega, ?_⟩
+    show (1/2 : ℝ) ^ (n + 3) < ε
+    calc (1/2 : ℝ) ^ (n + 3) = (1/2 : ℝ) ^ n * (1/2 : ℝ) ^ 3 := pow_add _ _ _
+      _ ≤ (1/2 : ℝ) ^ n * 1 := by
+          exact mul_le_mul_of_nonneg_left (by norm_num) (by positivity)
+      _ = (1/2 : ℝ) ^ n := mul_one _
+      _ < ε := hn
 
 /-! ## The IF-2 (filter) model: genuinely descending -/
 

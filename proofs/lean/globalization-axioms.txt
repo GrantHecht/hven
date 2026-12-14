@@ -396,3 +396,7 @@
 'GlobalizationProofs.FilterCriticality.wb_uncapped_first_accept_on_cap_witness' depends on axioms: [propext,
  Classical.choice,
  Quot.sound]
+'GlobalizationProofs.CriticalityModels.cf_hstep' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.CriticalityModels.carry_forward_vanishing_without_floor' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]

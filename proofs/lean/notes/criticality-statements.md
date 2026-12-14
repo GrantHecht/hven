@@ -14,17 +14,42 @@ Review changes applied (lead, 2026-12-14):
   named compatibility constant: for `Δ` below that scale the radius-Δ QP can be infeasible (no
   trial point exists; the unrestricted hL7h contradicted continuity as Δ → 0 at `h_k > 0`,
   against KLV26 Lemma 2's "for d feasible in the QP"). T2's `μ` comes out `≥ μc` in the
-  signature; L6's earlier-rung clause asserts rejection only at compatible rungs (an
-  incompatible rung is an infeasible QP → restoration request, kind = restore — not a rejected
-  rung). The former claim that no constraint-qualification hypothesis appears was WRONG and is
-  deleted: the CQ lives in the UNIFORMITY over k of μc, c₁ and the per-trial certificate
-  (exactly KLV26's Lemma 3/4 neighbourhood content) — see the L3/L7 rows.
+  signature; L6's earlier-rung clause asserts rejection only at compatible rungs. [CORRECTED
+  2026-12-14, faithfulness review: the original R1(c) prose "an incompatible rung is an
+  infeasible QP → restoration request, kind = restore — not a rejected rung" is WRONG about the
+  code — an infeasible QP goes to the ELASTIC ladder (`run_elastic_ladder`,
+  `sqp_solver.cpp:2044ff`) and the elastic step IS judged (`:11465-11467`); restoration only
+  when the ladder is unusable (`:10974-11000`) or via `elastic_funnel_restoration`
+  (`:11497-11510`, default on). See the corrected L6 row.] The former claim that no
+  constraint-qualification hypothesis appears was WRONG and is deleted: the CQ lives in the
+  per-ε tail uniformity of μc, c₁ and the per-trial certificate (the compactness-covering
+  consequence of KLV26 Lemma 4 at the run's feasible non-KKT MFCQ accumulation points — NOT
+  "exactly Lemma 3/4's content": the lemmas give point-dependent constants in a NEIGHBOURHOOD
+  of a feasible non-KKT MFCQ point, never one global constant pair) — see the L3/L7 rows and
+  the 2026-12-14 re-gating note below.
 - **S1**: `HBranchCriticality` vacuity/mixed-case notes (§3 and the Lean docstring).
 - **S2**: hL5 is consumed on a tail only and is now stated `∀ k ≥ K₀` with `K₀` a binder.
 - **S3**: T4 carries the liminf well-definedness (`IsBoundedUnder`) facts explicitly.
 - FLT02 standing (lead's ruling): the Mac scratchpad copy has standing and may be consulted for
-  structure; the UNVERIFIED-AGAINST-SOURCE label STAYS and is lifted only by the faithfulness
-  reviewer. IF-2 stays HELD.
+  structure; the UNVERIFIED-AGAINST-SOURCE label is LIFTED (faithfulness review, 2026-12-14):
+  the reviewer verified Theorem 7's branch structure against the SIAM PDF (case 1 pp. 55–56,
+  case 2 pp. 56–57), noting KLV26 cites "[16, Lemma 4]" for what is Lemma 5 in the SIAM
+  version. IF-2 was later RELEASED (statements-first) and is proved in
+  `FilterCriticality.lean`.
+
+**Re-gating (faithfulness review SIGNOFF, 2026-12-14 — finding A, lead co-owned):** the
+previous global, χ-ungated hL3/hL7f/hL7h rows were STRICTLY STRONGER than the sources and
+unsatisfiable on ordinary runs: KLV26 Lemma 4 (p. 340) / FLT02 Lemma 5 (p. 52) supply the
+certificate only in a NEIGHBOURHOOD of a feasible non-KKT MFCQ point, with point-dependent
+constants (reviewer's witness: f = x₁ + ½x₂², c = x₁ at (−h, 0) has pred = −h < 0 on every
+compatible step with χ = 0, so an ungated hL3 demands 0 ≤ −h; near a KKT point approached from
+the infeasible side with λᵀc < 0 the needed μc is unbounded). The three rows are now
+PER-ε-PACKAGED: `∀ ε > 0, ∃ K₀ c₁ μc, ∀ k ≥ K₀, ε ≤ χ_k → ∀ Δ ≥ μc·h_k, …`, each package's
+constants valid only on the ε-criticality tail; hL6's compatibility gate carries its own
+constant μ₆. T2 gained the `K₀` tail index and the ε-gate on its rows and conclusion;
+T3/T4/T5 consume the packages at their contradiction's ε. Also recorded under L3: the
+certificate applies GT 2010 (2.24) — a TANGENTIAL decrease bound measured from x_k + n_k — to
+the TOTAL pred_df, a strictly stronger reading (see the L3 row and `Sq1Cert`'s docstring).
 
 Conditions compliance map (lead, 2026-12-14):
 1. Skeleton first, abstract certificate, SQ-1 instantiation only — §1; the IF-2 (filter/WB05)
@@ -102,23 +127,30 @@ All live in `namespace GlobalizationProofs.SqpCriticality`, `variable {X : Type}
 theorem sq1_accept_radius
     (P : FunnelParams) (D : CritData X) {η : ℝ} (hη0 : 0 < η) (hη1 : η < 1)
     (R : CriticalityRun (P.strategy P.klvUpdate) η D)
+    {ε : ℝ} (hε : 0 < ε) {K₀ : ℕ}
     {c₁ κH μc : ℝ} (hc₁ : 0 < c₁) (hκH : 0 ≤ κH) (hμc : 0 < μc)
-    (hL3 : ∀ k Δ, 0 < Δ → μc * (curM D.toLS (R.seq k)).θ ≤ Δ →
+    (hL3 : ∀ k, K₀ ≤ k → ε ≤ D.crit (R.seq k).x →
+      ∀ Δ, 0 < Δ → μc * (curM D.toLS (R.seq k)).θ ≤ Δ →
       Sq1Cert c₁ κH (D.crit (R.seq k).x) Δ (D.pred (R.seq k).x Δ))
     {n m M : ℝ} (hn : 0 < n) (hm : 0 < m) (hM : 0 < M)
-    (hL7f : ∀ k Δ, 0 < Δ → μc * (curM D.toLS (R.seq k)).θ ≤ Δ →
+    (hL7f : ∀ k, K₀ ≤ k → ε ≤ D.crit (R.seq k).x →
+      ∀ Δ, 0 < Δ → μc * (curM D.toLS (R.seq k)).θ ≤ Δ →
       D.pred (R.seq k).x Δ - n * M * Δ ^ 2 ≤
         (curM D.toLS (R.seq k)).φ - (trialM D.toLS (R.seq k) Δ).φ)
-    (hL7h : ∀ k Δ, 0 < Δ → μc * (curM D.toLS (R.seq k)).θ ≤ Δ →
+    (hL7h : ∀ k, K₀ ≤ k → ε ≤ D.crit (R.seq k).x →
+      ∀ Δ, 0 < Δ → μc * (curM D.toLS (R.seq k)).θ ≤ Δ →
       (trialM D.toLS (R.seq k) Δ).θ ≤ 1 / 2 * n * m * M * Δ ^ 2)
-    {ε τlo : ℝ} (hε : 0 < ε) (hτlo : 0 < τlo) :
-    ∃ μ Δacc, μc ≤ μ ∧ 0 < Δacc ∧ ∀ k, ε ≤ D.crit (R.seq k).x → τlo ≤ (R.seq k).s →
+    {τlo : ℝ} (hτlo : 0 < τlo) :
+    ∃ μ Δacc, μc ≤ μ ∧ 0 < Δacc ∧ ∀ k, K₀ ≤ k → ε ≤ D.crit (R.seq k).x →
+      τlo ≤ (R.seq k).s →
       ∀ Δ, 0 < Δ → μ * (curM D.toLS (R.seq k)).θ ≤ Δ → Δ ≤ Δacc →
         FStep (P.strategy P.klvUpdate) η D.toLS (R.seq k) Δ
 ```
 
 Hypotheses used: L2+L3 (per-trial certificate, binders c₁/κH, gated at the compatibility scale
-`μc·h_k ≤ Δ` — R1(a)), L4 (η ∈ (0,1) is the shared σ), L7 (binders n, m, M, same gate). The
+`μc·h_k ≤ Δ` — R1(a) — and, per the 2026-12-14 re-gating, at the tail `K₀ ≤ k` and criticality
+level `ε ≤ χ_k`, which also gate the conclusion), L4 (η ∈ (0,1) is the shared σ), L7 (binders
+n, m, M, same gates). The
 interval is the (3.7)-shaped `μ·h_k ≤ Δ ≤ Δacc` (as reported by KLV26 Lemma 4's
 `κ̃·h(x) ≤ Δ_TR ≤ δ̃`); per R1(b) the produced `μ` is `≥ μc` IN THE SIGNATURE, so every radius
 the conclusion touches is in the hypotheses' restricted range. The conclusion is a full f-type
@@ -148,10 +180,12 @@ theorem sq1_ladder_floor {γ Δstart Δacc μ h : ℝ} (hγ0 : 0 < γ) (hγ1 : �
 ```
 
 The interval upgrade of `SqpCauchy.accepted_radius_lb` (which took the one-sided `(0, Δacc]`).
-Per R1(c), `hleast` asserts rejection only at COMPATIBLE rungs (`μ·h ≤ rung`): in code a rung
-below the compatibility scale is an infeasible QP, which is a restoration request
-(kind = restore), NOT a rejected rung — the clause no longer silently covers incompatible
-rungs. The localization argument survives the weakening: starting from `hstart` the rungs
+Per R1(c), `hleast` asserts rejection only at COMPATIBLE rungs (`μ·h ≤ rung`): below the
+compatibility scale the radius-Δ QP can be infeasible and the oracle's trial there describes
+no non-elastic code trial, so the clause no longer silently covers incompatible rungs.
+[CORRECTED 2026-12-14: in code an infeasible QP is NOT a restoration request — it goes to the
+elastic ladder and the elastic step IS judged; see the L6 row. The run model's ladder clause
+models non-elastic majors only.] The localization argument survives the weakening: starting from `hstart` the rungs
 cannot cross below `μ·h` without first standing in `[μ·h, Δacc]` (where `hAcc` forces
 acceptance) or above `Δacc` (whence one γ-shrink stays `≥ γ·Δacc ≥ μ·h` by `hgap`), so every
 rung before the first accepted one is in fact compatible and `> Δacc`. `hgap` is what `h → 0`
@@ -173,23 +207,31 @@ theorem sq1_trichotomy
     (h0 : FunnelInit P D.toLS (R.seq 0))
     -- L1
     {L : ℝ} (hL1 : ∀ k, L ≤ (curM D.toLS (R.seq k)).φ)
-    -- L2 (κH) + L3 (c₁, μc): the per-trial SQ-1 certificate at compatible radii (R1)
-    {c₁ κH μc : ℝ} (hc₁ : 0 < c₁) (hκH : 0 ≤ κH) (hμc : 0 < μc)
-    (hL3 : ∀ k Δ, 0 < Δ → μc * (curM D.toLS (R.seq k)).θ ≤ Δ →
-      Sq1Cert c₁ κH (D.crit (R.seq k).x) Δ (D.pred (R.seq k).x Δ))
-    -- L5 (Δfl, tail K₀ — S2) + L6 (γ, Δstart, first-accepted-COMPATIBLE-rung — R1(c))
+    -- L2 (κH) + L3: the per-ε-packaged SQ-1 certificate at compatible radii on an ε-tail
+    -- (re-gated 2026-12-14; c₁, μc and the tail index live INSIDE each ε-package)
+    {κH : ℝ} (hκH : 0 ≤ κH)
+    (hL3 : ∀ ε, 0 < ε → ∃ (K : ℕ) (c₁ μc : ℝ), 0 < c₁ ∧ 0 < μc ∧
+      ∀ k, K ≤ k → ε ≤ D.crit (R.seq k).x →
+        ∀ Δ, 0 < Δ → μc * (curM D.toLS (R.seq k)).θ ≤ Δ →
+          Sq1Cert c₁ κH (D.crit (R.seq k).x) Δ (D.pred (R.seq k).x Δ))
+    -- L5 (Δfl, tail K₀ — S2) + L6 (γ, Δstart, first-accepted-COMPATIBLE-rung — R1(c),
+    -- with its OWN code-side gate constant μ₆, split from the packages' constants)
     {Δfl γ : ℝ} (hΔfl : 0 < Δfl) (hγ0 : 0 < γ) (hγ1 : γ < 1) {Δstart : ℕ → ℝ} {K₀ : ℕ}
     (hL5 : ∀ k, K₀ ≤ k → Δfl ≤ Δstart k)
+    {μ₆ : ℝ} (hμ₆ : 0 < μ₆)
     (hL6 : ∀ k, ∃ j, R.Δ k = Δstart k * γ ^ j ∧
-      ∀ i < j, μc * (curM D.toLS (R.seq k)).θ ≤ Δstart k * γ ^ i →
+      ∀ i < j, μ₆ * (curM D.toLS (R.seq k)).θ ≤ Δstart k * γ ^ i →
         ¬ Acceptable (P.strategy P.klvUpdate) η D.toLS (R.seq k) (Δstart k * γ ^ i))
-    -- L7 (n, m, M): KLV26 Lemma 2, displays (18)/(19), at compatible radii (R1)
-    {n m M : ℝ} (hn : 0 < n) (hm : 0 < m) (hM : 0 < M)
-    (hL7f : ∀ k Δ, 0 < Δ → μc * (curM D.toLS (R.seq k)).θ ≤ Δ →
-      D.pred (R.seq k).x Δ - n * M * Δ ^ 2 ≤
-        (curM D.toLS (R.seq k)).φ - (trialM D.toLS (R.seq k) Δ).φ)
-    (hL7h : ∀ k Δ, 0 < Δ → μc * (curM D.toLS (R.seq k)).θ ≤ Δ →
-      (trialM D.toLS (R.seq k) Δ).θ ≤ 1 / 2 * n * m * M * Δ ^ 2) :
+    -- L7: KLV26 Lemma 2, displays (18)/(19), per-ε-packaged exactly as L3
+    (hL7f : ∀ ε, 0 < ε → ∃ (K : ℕ) (n M μc : ℝ), 0 < n ∧ 0 < M ∧ 0 < μc ∧
+      ∀ k, K ≤ k → ε ≤ D.crit (R.seq k).x →
+        ∀ Δ, 0 < Δ → μc * (curM D.toLS (R.seq k)).θ ≤ Δ →
+          D.pred (R.seq k).x Δ - n * M * Δ ^ 2 ≤
+            (curM D.toLS (R.seq k)).φ - (trialM D.toLS (R.seq k) Δ).φ)
+    (hL7h : ∀ ε, 0 < ε → ∃ (K : ℕ) (n m M μc : ℝ), 0 < n ∧ 0 < m ∧ 0 < M ∧ 0 < μc ∧
+      ∀ k, K ≤ k → ε ≤ D.crit (R.seq k).x →
+        ∀ Δ, 0 < Δ → μc * (curM D.toLS (R.seq k)).θ ≤ Δ →
+          (trialM D.toLS (R.seq k) Δ).θ ≤ 1 / 2 * n * m * M * Δ ^ 2) :
     Tendsto (hSeq D.toLS R.seq) atTop (𝓝 0) ∧
       ((∃ᶠ k in Filter.atTop, R.kind k ≠ .fStep) ∨
         ∀ ε, 0 < ε →
@@ -207,11 +249,12 @@ Outcome mapping against KLV26 Theorem 2: outcome 1 (restoration fails) and outco
 termination at a KKT point) are outside this run model by construction — a `CriticalityRun` is
 an infinite run whose restores are the successful oracle exits; a failing restoration or a
 finite stop means no such run exists. Outcome 3's f-side is the second disjunct; its h-side is
-§3. Where the constraint qualification lives (R1(d)): in the UNIFORMITY over k of the named
-constants — one μc, one c₁, one certificate contract for every iterate of the run. That
-uniformity is exactly KLV26's Lemma 3/4 neighbourhood content (compatibility and Cauchy decrease
-at a uniform scale near a feasible MFCQ point), carried here as a hypothesis, not proved; see
-the L3/L7 rows. The MFCQ caveat of outcome 3 additionally survives in the C++-side reading of χ
+§3. Where the constraint qualification lives (R1(d), re-gated 2026-12-14): in each ε-package's
+TAIL uniformity of the named constants — one μc, one c₁, one certificate contract for all
+iterates k ≥ K₀(ε) with ε ≤ χ_k. That uniformity is the compactness-covering consequence of
+KLV26 Lemma 4 / FLT02 Lemma 5 at the run's feasible non-KKT MFCQ accumulation points (the
+lemmas themselves give only point-dependent constants in a neighbourhood of one such point),
+carried here as a hypothesis, not proved; see the L3/L7 rows. The MFCQ caveat of outcome 3 additionally survives in the C++-side reading of χ
 (what a small χ certifies at a near-degenerate point).
 
 Proof plan: `kind_dichotomy`; in the all-f tail, by contradiction take ε with eventually χ ≥ ε
@@ -230,20 +273,26 @@ theorem sq1_fTail_liminf
     (hη0 : 0 < η) (hη1 : η < 1)
     (h0 : FunnelInit P D.toLS (R.seq 0))
     {L : ℝ} (hL1 : ∀ k, L ≤ (curM D.toLS (R.seq k)).φ)
-    {c₁ κH μc : ℝ} (hc₁ : 0 < c₁) (hκH : 0 ≤ κH) (hμc : 0 < μc)
-    (hL3 : ∀ k Δ, 0 < Δ → μc * (curM D.toLS (R.seq k)).θ ≤ Δ →
-      Sq1Cert c₁ κH (D.crit (R.seq k).x) Δ (D.pred (R.seq k).x Δ))
+    {κH : ℝ} (hκH : 0 ≤ κH)
+    (hL3 : ∀ ε, 0 < ε → ∃ (K : ℕ) (c₁ μc : ℝ), 0 < c₁ ∧ 0 < μc ∧
+      ∀ k, K ≤ k → ε ≤ D.crit (R.seq k).x →
+        ∀ Δ, 0 < Δ → μc * (curM D.toLS (R.seq k)).θ ≤ Δ →
+          Sq1Cert c₁ κH (D.crit (R.seq k).x) Δ (D.pred (R.seq k).x Δ))
     {Δfl γ : ℝ} (hΔfl : 0 < Δfl) (hγ0 : 0 < γ) (hγ1 : γ < 1) {Δstart : ℕ → ℝ} {K₀ : ℕ}
     (hL5 : ∀ k, K₀ ≤ k → Δfl ≤ Δstart k)
+    {μ₆ : ℝ} (hμ₆ : 0 < μ₆)
     (hL6 : ∀ k, ∃ j, R.Δ k = Δstart k * γ ^ j ∧
-      ∀ i < j, μc * (curM D.toLS (R.seq k)).θ ≤ Δstart k * γ ^ i →
+      ∀ i < j, μ₆ * (curM D.toLS (R.seq k)).θ ≤ Δstart k * γ ^ i →
         ¬ Acceptable (P.strategy P.klvUpdate) η D.toLS (R.seq k) (Δstart k * γ ^ i))
-    {n m M : ℝ} (hn : 0 < n) (hm : 0 < m) (hM : 0 < M)
-    (hL7f : ∀ k Δ, 0 < Δ → μc * (curM D.toLS (R.seq k)).θ ≤ Δ →
-      D.pred (R.seq k).x Δ - n * M * Δ ^ 2 ≤
-        (curM D.toLS (R.seq k)).φ - (trialM D.toLS (R.seq k) Δ).φ)
-    (hL7h : ∀ k Δ, 0 < Δ → μc * (curM D.toLS (R.seq k)).θ ≤ Δ →
-      (trialM D.toLS (R.seq k) Δ).θ ≤ 1 / 2 * n * m * M * Δ ^ 2)
+    (hL7f : ∀ ε, 0 < ε → ∃ (K : ℕ) (n M μc : ℝ), 0 < n ∧ 0 < M ∧ 0 < μc ∧
+      ∀ k, K ≤ k → ε ≤ D.crit (R.seq k).x →
+        ∀ Δ, 0 < Δ → μc * (curM D.toLS (R.seq k)).θ ≤ Δ →
+          D.pred (R.seq k).x Δ - n * M * Δ ^ 2 ≤
+            (curM D.toLS (R.seq k)).φ - (trialM D.toLS (R.seq k) Δ).φ)
+    (hL7h : ∀ ε, 0 < ε → ∃ (K : ℕ) (n m M μc : ℝ), 0 < n ∧ 0 < m ∧ 0 < M ∧ 0 < μc ∧
+      ∀ k, K ≤ k → ε ≤ D.crit (R.seq k).x →
+        ∀ Δ, 0 < Δ → μc * (curM D.toLS (R.seq k)).θ ≤ Δ →
+          (trialM D.toLS (R.seq k) Δ).θ ≤ 1 / 2 * n * m * M * Δ ^ 2)
     {K : ℕ} (hf : ∀ k, K ≤ k → R.kind k = .fStep) :
     Filter.liminf R.critSeq R.fFilter = 0
 ```
@@ -266,20 +315,26 @@ theorem sq1_trichotomy_with_hb
     (hη0 : 0 < η) (hη1 : η < 1)
     (h0 : FunnelInit P D.toLS (R.seq 0))
     {L : ℝ} (hL1 : ∀ k, L ≤ (curM D.toLS (R.seq k)).φ)
-    {c₁ κH μc : ℝ} (hc₁ : 0 < c₁) (hκH : 0 ≤ κH) (hμc : 0 < μc)
-    (hL3 : ∀ k Δ, 0 < Δ → μc * (curM D.toLS (R.seq k)).θ ≤ Δ →
-      Sq1Cert c₁ κH (D.crit (R.seq k).x) Δ (D.pred (R.seq k).x Δ))
+    {κH : ℝ} (hκH : 0 ≤ κH)
+    (hL3 : ∀ ε, 0 < ε → ∃ (K : ℕ) (c₁ μc : ℝ), 0 < c₁ ∧ 0 < μc ∧
+      ∀ k, K ≤ k → ε ≤ D.crit (R.seq k).x →
+        ∀ Δ, 0 < Δ → μc * (curM D.toLS (R.seq k)).θ ≤ Δ →
+          Sq1Cert c₁ κH (D.crit (R.seq k).x) Δ (D.pred (R.seq k).x Δ))
     {Δfl γ : ℝ} (hΔfl : 0 < Δfl) (hγ0 : 0 < γ) (hγ1 : γ < 1) {Δstart : ℕ → ℝ} {K₀ : ℕ}
     (hL5 : ∀ k, K₀ ≤ k → Δfl ≤ Δstart k)
+    {μ₆ : ℝ} (hμ₆ : 0 < μ₆)
     (hL6 : ∀ k, ∃ j, R.Δ k = Δstart k * γ ^ j ∧
-      ∀ i < j, μc * (curM D.toLS (R.seq k)).θ ≤ Δstart k * γ ^ i →
+      ∀ i < j, μ₆ * (curM D.toLS (R.seq k)).θ ≤ Δstart k * γ ^ i →
         ¬ Acceptable (P.strategy P.klvUpdate) η D.toLS (R.seq k) (Δstart k * γ ^ i))
-    {n m M : ℝ} (hn : 0 < n) (hm : 0 < m) (hM : 0 < M)
-    (hL7f : ∀ k Δ, 0 < Δ → μc * (curM D.toLS (R.seq k)).θ ≤ Δ →
-      D.pred (R.seq k).x Δ - n * M * Δ ^ 2 ≤
-        (curM D.toLS (R.seq k)).φ - (trialM D.toLS (R.seq k) Δ).φ)
-    (hL7h : ∀ k Δ, 0 < Δ → μc * (curM D.toLS (R.seq k)).θ ≤ Δ →
-      (trialM D.toLS (R.seq k) Δ).θ ≤ 1 / 2 * n * m * M * Δ ^ 2)
+    (hL7f : ∀ ε, 0 < ε → ∃ (K : ℕ) (n M μc : ℝ), 0 < n ∧ 0 < M ∧ 0 < μc ∧
+      ∀ k, K ≤ k → ε ≤ D.crit (R.seq k).x →
+        ∀ Δ, 0 < Δ → μc * (curM D.toLS (R.seq k)).θ ≤ Δ →
+          D.pred (R.seq k).x Δ - n * M * Δ ^ 2 ≤
+            (curM D.toLS (R.seq k)).φ - (trialM D.toLS (R.seq k) Δ).φ)
+    (hL7h : ∀ ε, 0 < ε → ∃ (K : ℕ) (n m M μc : ℝ), 0 < n ∧ 0 < m ∧ 0 < M ∧ 0 < μc ∧
+      ∀ k, K ≤ k → ε ≤ D.crit (R.seq k).x →
+        ∀ Δ, 0 < Δ → μc * (curM D.toLS (R.seq k)).θ ≤ Δ →
+          (trialM D.toLS (R.seq k) Δ).θ ≤ 1 / 2 * n * m * M * Δ ^ 2)
     {degenerate : X → Prop} (hHB : HBranchCriticality R degenerate)
     {Kr : ℕ} (hcap : ∀ k, Kr ≤ k → R.kind k ≠ .restore) :
     Tendsto (hSeq D.toLS R.seq) atTop (𝓝 0) ∧
@@ -333,12 +388,19 @@ every major, and T2b propagates the floor through `hcf`. On its truth: the state
 TRUE as written (sketch: induction with invariant `min(R.Δ K₀, γ·Δacc) ≤ R.Δ k`; base trivial;
 step: `Δstart(k+1) ≥ R.Δ k ≥` invariant, T2b at major k+1 with `hstart` from `hNoSub`/ladder
 monotonicity and `hgap` gives `R.Δ(k+1) ≥ min(Δstart(k+1), γ·Δacc) ≥` invariant) — no
-counterexample found while type-checking. What this pins down, with
-`SqpCauchy.carry_forward_vanishing_run` as the other half: the v0.2.1 Δ° reset buys EXACTLY the
-removal of `hNoSub` — the `Δ < μ·h` circularity (a committed radius that slips below the
-compatibility scale can keep the next major's whole ladder below it) is the only failure mode
-the reset closes; a cheaper guard enforcing `hNoSub` directly would do the same job for the
-floor. PROVED GREEN per the ruling, together with the one-line corollary:
+counterexample found while type-checking. What this pins down [RESTATED 2026-12-14,
+faithfulness review]: carry-forward + `hNoSub` SUFFICES for the floor, and the Δ° reset
+REMOVES THE NEED for `hNoSub`; whether the reset buys EXACTLY that removal is NOT proved.
+`SqpCauchy.carry_forward_vanishing_run` is NOT T6's complement — it fails through a SHRINKING
+acceptance threshold (Δacc k = 2^{-(k+1)}), which T6's uniform `hAcc` excludes. What IS
+settled: `hNoSub` is genuinely load-bearing —
+`CriticalityModels.carry_forward_vanishing_without_floor` exhibits a run satisfying `hcf`,
+uniform `hAcc`, `hgap` and gated `hL6` whose committed radii vanish while `hNoSub` fails at
+every major, so the remaining rows cannot replace it. Necessity of the reset itself (vs some
+other guard) is OPEN. Also note `hcf` itself fails at restoration resumes in shipped code (the
+restart radius `sqp_solver.cpp:8484` can be below Δ_k), so the shipped keep-or-grow reading
+holds only on restore-free tails. PROVED GREEN per the ruling, together with the one-line
+corollary:
 
 **SQ1-T6c (`sq1_carry_forward_fTail_false`)**: T6's floor discharges the committed-radius floor
 hypothesis `hΔ` of `sq1_fTail_false` verbatim (at `Δ⋆ = min(Δ_{K₀}, γ·Δacc) > 0`, positive by
@@ -400,23 +462,43 @@ Every constant is a named binder; no hypothesis hides a Lipschitz or dimension c
   and asserts it ≤ κH_config for fixtures that declare one; otherwise logged to the ledger.
 - Remark (not a theorem): exact-Hessian mode relies on Assumption 1's compactness for L2.
 
-**L3 — the SQ-1 decrease certificate** (binders `c₁`, `μc`, with L2's `κH`).
+**L3 — the SQ-1 decrease certificate** (L2's `κH` a global binder; `c₁`, `μc` and the tail
+index live inside each ε-package — re-gated 2026-12-14).
 - Lean: `Certified R (Sq1Cert c₁ κH)` (accepted steps; enough for the green core) and, for
-  T2/T3/T4/T5, the COMPATIBLE-per-trial form (R1(a))
-  `hL3 : ∀ k Δ, 0 < Δ → μc·h_k ≤ Δ → Sq1Cert c₁ κH χ_k Δ (pred_k Δ)` with `μc > 0` the named
-  compatibility constant: below `μc·h_k` the radius-Δ QP can be infeasible and no trial exists.
+  T2/T3/T4/T5, the PER-ε-PACKAGED compatible-per-trial form
+  `hL3 : ∀ ε > 0, ∃ K₀ c₁ μc > 0, ∀ k ≥ K₀, ε ≤ χ_k → ∀ Δ > 0, μc·h_k ≤ Δ →
+  Sq1Cert c₁ κH χ_k Δ (pred_k Δ)`: below `μc·h_k` the radius-Δ QP can be infeasible and the
+  oracle's values describe no non-elastic trial; off the ε-criticality tail the sources supply
+  nothing (the previously-stated global ungated form was UNSATISFIABLE on ordinary runs —
+  pred < 0 happens at legitimate iterates with χ = 0, and μc blows up near KKT points
+  approached from the infeasible side; finding A, 2026-12-14).
 - Source: GT 2010 (2.24) (modified Cauchy condition); KLV26 Remark 1 (Cauchy decrease in place
   of the global QP solution); the compatibility scale is KLV26 Lemma 3/4's `κ̃·h(x) ≤ Δ_TR`.
-- **Uniform-in-k constants = where MFCQ/compactness enters; hypothesis, not theorem** (R1(d)):
-  one μc and one c₁ serving every iterate is exactly the Lemma 3/4 neighbourhood content near a
-  feasible MFCQ point. No CQ is proved or discharged anywhere in this program.
+  **Total-vs-tangential (labelled 2026-12-14)**: GT 2010 (2.24) (p. 161) bounds the TANGENTIAL
+  decrease measured from the normal point x_k + n_k; `Sq1Cert` applies that shape to the TOTAL
+  `pred_df`, which includes the normal component's possibly NEGATIVE contribution — a strictly
+  stronger reading. The Lean proofs NEED the total-pred form (they pay Armijo/decrease with the
+  judged total `pred` via `cauchy_pred_floor`), and only under the ε-gate on the tail.
+- **Per-ε tail-uniform constants = where MFCQ/compactness enters; hypothesis, not theorem**
+  (R1(d)): each package is the compactness-covering consequence of KLV26 Lemma 4 / FLT02
+  Lemma 5 at the run's feasible non-KKT MFCQ accumulation points — the lemmas themselves give
+  point-dependent constants near one such point. No CQ is proved or discharged anywhere in
+  this program.
 - Anchor: the v0.2.1 Cauchy safeguard's contract (SqpCauchy C1/C2) on every offered step class
   — kOptimal, kInexact (`include/hven/detail/sqp/qp_inexact_acceptance.h:39-64`), failed-QP
   (`src/sqp/sqp_solver.cpp:11236-11238`) — against the one `ctx.pred_df`
   (`sqp_solver.cpp:11415-11416`). NOT in the shipped tree at f651ed1f8 (gap (i), `SqpCauchy`).
-  Offered steps exist only at QP-feasible radii, so the safeguard's domain IS the compatible
-  range — the gate costs the assert nothing.
-- Assert shape: the safeguard's own acceptance check is the assert; until it ships, nothing.
+  [CORRECTED 2026-12-14: "offered steps exist only at QP-feasible radii" is FALSE as a blanket
+  claim — ELASTIC steps are offered and judged at QP-infeasible radii
+  (`run_elastic_ladder`, `sqp_solver.cpp:2044ff`, judged `:11465-11467`); the compatible range
+  covers only trials with `elastic_applied == false`.]
+- Assert shape [CORRECTED 2026-12-14 — the previous row "the safeguard's own acceptance check
+  is the assert" is WRONG as written]: an UNCONDITIONAL per-step assert on the total `pred_df`
+  would fire on legitimate iterates (pred < 0 at χ = 0 — reviewer's witness under finding A).
+  What is code-measurable for the v0.2.1 safeguard: the TANGENTIAL bound measured from the
+  normal point (GT 2010 (2.24)'s own form), or a χ-gated probe; restricted to trials with
+  `elastic_applied == false`. The Lean rows themselves (ε-tail constants) are not assertable.
+  Until a tangential-form safeguard ships, nothing.
 
 **L4 — one `pred_df`, shared σ = η ∈ (0,1)** (binder `η`).
 - Lean: built into `CriticalityRun` via `f_coh`/`FStep` at the `PredData` oracle (SF-1 H1/H2);
@@ -436,26 +518,33 @@ KLV26 §2.3.1: upon acceptance the radius is reset to a value larger than a pres
   assert the next major's start radius ≥ Δ° (a validated option > trust_region_min); until
   then the Linux replay can only log the carried radius.
 
-**L6 — first-accepted-COMPATIBLE-rung ladder** (binders `γ`, `Δstart`; R1(c)).
+**L6 — first-accepted-COMPATIBLE-rung ladder** (binders `γ`, `Δstart`, and its OWN gate
+constant `μ₆`, split 2026-12-14 from the packages' analysis constants; R1(c)).
 - Lean: `hL6` in T3/T4/T5 — the committed `Δ k` is `Δstart k · γ^j`, and every earlier rung
-  THAT IS COMPATIBLE (`μc·h_k ≤ Δstart k·γ^i`) was rejected:
-  `∀ i < j, μc·h_k ≤ Δstart k·γ^i → ¬ Acceptable …`.
-- What a rung below `μc·h_k` is (R1(c)): NOT a rejected rung. In code an infeasible QP at a
-  shrunken radius is a restoration request — the major commits nothing and the run records
-  kind = restore (`RefStep.restore` via `r_coh`), so no f/h major's ladder contains such a
-  rung before its committed one; the gated clause makes that explicit instead of silently
-  asserting rejection of a trial that never existed.
+  THAT IS COMPATIBLE (`μ₆·h_k ≤ Δstart k·γ^i`) was rejected:
+  `∀ i < j, μ₆·h_k ≤ Δstart k·γ^i → ¬ Acceptable …`.
+- What a rung below `μ₆·h_k` is [CORRECTED 2026-12-14, faithfulness review — the previous
+  reading "an infeasible QP is a restoration request (kind = restore)" is WRONG about the
+  code]: in shipped code an infeasible QP goes to the ELASTIC ladder (`run_elastic_ladder`,
+  `sqp_solver.cpp:2044ff`), and the elastic step IS judged (`:11465-11467`); restoration
+  happens only when the ladder is unusable (`:10974-11000`) or via
+  `elastic_funnel_restoration` (`:11497-11510`, default on). The gated clause therefore does
+  NOT describe what happens below the scale — it merely refrains from asserting rejection
+  there; elastic-judged majors are outside the clause's reach, and the run model's ladder
+  models NON-elastic majors only.
 - Anchor: shrink ×`kTrShrinkFactor = 0.5`
   (`include/hven/detail/sqp/globalization/trust_region.h:27`; `shrunk_radius`
   `sqp_solver.cpp:12452-12454`; reject path `:11864`); floor exit `shrink_hits_floor`
-  `:12448-12450` and the infeasible-QP exit both become restoration requests (kind = restore,
-  not a committed rung).
+  `:12448-12450` becomes a restoration request; the infeasible-QP exit goes to the elastic
+  ladder (see above), with restoration only on the ladder-unusable and
+  elastic-funnel-restoration paths.
 - Assert shape: replay checks each major's committed radius is `Δstart·2^{−j}` for some j with
-  all earlier JUDGED rungs rejected (the driver's loop already enforces this; the assert is a
-  transcription check; a rung whose QP was infeasible is not a judged rung).
+  all earlier JUDGED NON-ELASTIC rungs rejected — the assert is RESTRICTED to trials with
+  `elastic_applied == false` (an elastic-judged rung is a judged rung but not a rung of this
+  ladder model); the driver's loop already enforces the transcription.
 
-**L7 — model accuracy, KLV26 Lemma 2's exact displays** (binders `n`, `m`, `M`, with L3's
-`μc`): see §6.
+**L7 — model accuracy, KLV26 Lemma 2's exact displays** (per-ε-packaged with tail index and
+own `μc`, exactly as L3 — re-gated 2026-12-14): see §6.
 - Lean: `hL7f` (display (18)) and `hL7h` (display (19) summed as in Lemma 3), both quantified
   over COMPATIBLE trial radii only (`μc·h_k ≤ Δ` — R1(a)): KLV26 Lemma 2 is stated "for d
   feasible in the QP", and the unrestricted hL7h contradicted continuity as Δ → 0 at
@@ -467,11 +556,13 @@ KLV26 §2.3.1: upon acceptance the radius is reset to a value larger than a pres
 - Anchor: `pred_df` = `detail::predicted_decrease(qp, p)` (`sqp_solver.cpp:1218-1226`);
   `actual_df = st.ev.f - mj.ctx.f_new` (`sqp_solver.cpp:12141`); `h_new` is the judge's l1 row
   measure (`funnel.cpp:63`, `:98` inputs).
-- Assert shape (Linux replay, per judged trial — every judged trial is at a QP-feasible, hence
-  compatible, radius, so the gate costs the assert nothing): `actual_df >= pred_df - n*M*Δ²`
-  and `h_new <= 0.5*n*m*M*Δ²`, with n, m the fixture's dimensions and M a fixture-declared
-  curvature constant; the two-sided `|actual_df − pred_df| ≤ n·M·Δ²` may be logged, but only
-  the (18)-direction is asserted (it is what the theorem consumes).
+- Assert shape (Linux replay, per judged NON-ELASTIC trial) [CORRECTED 2026-12-14: "every
+  judged trial is at a QP-feasible radius" is FALSE — elastic steps are judged at
+  QP-infeasible radii; the assert is RESTRICTED to trials with `elastic_applied == false`]:
+  `actual_df >= pred_df - n*M*Δ²` and `h_new <= 0.5*n*m*M*Δ²`, with n, m the fixture's
+  dimensions and M a fixture-declared curvature constant; the two-sided
+  `|actual_df − pred_df| ≤ n·M·Δ²` may be logged, but only the (18)-direction is asserted (it
+  is what the theorem consumes).
 
 ## 5. L5 FINDINGS — per accept type at f651ed1f8 (lead condition 5)
 
@@ -502,6 +593,15 @@ Verified by reading the pinned code this pass:
    resume. Watchdog restores are unjudged commits (SF-3's entries, outside `CriticalityRun`),
    so they do not weaken T3's hypotheses — but any future widening of the run model to unjudged
    commits inherits this as a third L5 gap.
+5. (Added 2026-12-14, faithfulness review — further commits OUTSIDE the run model; `f_coh`
+   requires `seq(k+1) = trial(x_k, Δ_k)`, which none of these satisfies:)
+   - **SOC-accepted commits**: the committed point is the second-order-corrected trial, not
+     `trial(x_k, Δ_k)`;
+   - **zero-step commits labelled kAcceptObjectiveStep WITHOUT judgement**
+     (`sqp_solver.cpp:11465-11467`);
+   - **full-step mode** (`src/sqp/globalization/funnel.cpp:58-60`).
+   A shipped solve containing any of these majors is not a `CriticalityRun`, and T3/T4/T5 say
+   nothing about it.
 
 Per the lead's instruction these are findings, not weakened hypotheses: T3/T4/T5 keep L5 as
 stated (the repair's contract), and at f651ed1f8 the trichotomy's conclusions are NOT claimed
@@ -526,8 +626,10 @@ named binders in every signature; none is folded into the others.
 
 Citation discipline as ordered: the trichotomy's structure follows **FLT02 Theorem 7 as
 reported by KLV26** (KLV26 Theorem 2's proof defers to [16, Theorem 7] with a notation map;
-KLV26 Lemma 4 ↔ FLT02 Lemma 5, KLV26 Lemma 3 ↔ FLT02 Lemma 4). The FLT02 correspondence is
-marked **UNVERIFIED-AGAINST-SOURCE** in the module header and here. The Lean development is
+KLV26 Lemma 4 ↔ FLT02 Lemma 5, KLV26 Lemma 3 ↔ FLT02 Lemma 4). The UNVERIFIED-AGAINST-SOURCE
+label is **LIFTED** (faithfulness review, 2026-12-14): the reviewer verified Theorem 7's
+branch structure against the SIAM PDF — case 1 pp. 55–56, case 2 pp. 56–57 — noting KLV26
+cites "[16, Lemma 4]" for what is Lemma 5 in the SIAM version. The Lean development remains
 self-contained: every statement stands on the L1–L7 hypotheses above, none imports an FLT02
 fact.
 
@@ -542,6 +644,11 @@ no FLT02 text is copied into the repository.
 **Lead's ruling (2026-12-14, statement review):** the Mac copy HAS standing and may be
 consulted for structure. The UNVERIFIED-AGAINST-SOURCE label STAYS regardless — it is lifted
 only by the faithfulness reviewer, never by this lane.
+
+**Lifted (2026-12-14):** the faithfulness reviewer verified Theorem 7's branch structure
+against the SIAM PDF (case 1 pp. 55–56, case 2 pp. 56–57); the label is lifted on that
+authority, with the citation note that KLV26's "[16, Lemma 4]" is Lemma 5 in the SIAM
+version.
 
 ## 8. Status after the statement review (2026-12-14)
 
@@ -558,3 +665,28 @@ only by the faithfulness reviewer, never by this lane.
 - C++-side: the v0.2.1 safeguard (L3) and Δ° reset (L5) themselves, with the §4 assert shapes;
   findings §5 items 1-2 are the shipping gap they close; SQ1-T6 delimits what the
   reset buys against a cheaper `hNoSub` guard.
+
+## 9. Fix round (faithfulness review SIGNOFF NO → fixes, 2026-12-14)
+
+One fix round on `mac/lean-glob-crit`, per the review's three findings; every correction above
+is marked inline with [CORRECTED 2026-12-14] or a re-gating note. Summary:
+
+- **A (blocker, lead co-owned)**: hL3/hL7f/hL7h re-gated to per-ε packages (hIL2 style); T2
+  gained the `K₀`/ε gates; T3/T4/T5 re-proved under the packaged rows; hL6's gate constant μ₆
+  split out; "exactly Lemma 3/4 content" reworded to the compactness-covering consequence of
+  KLV26 Lemma 4 at the run's feasible non-KKT MFCQ accumulation points; the total-vs-tangential
+  GT 2010 (2.24) difference labelled in `Sq1Cert` and the L3 row; the L3 assert row corrected
+  (an unconditional total-pred assert fires on legitimate iterates — the code-measurable form
+  is the tangential bound from the normal point, or a χ-gated probe). **Answer for the v0.2.1
+  safeguard design: the Lean proofs need the gated TOTAL-pred form** (they pay the decrease
+  accounting with the judged total `pred_df` through `cauchy_pred_floor`), which is exactly why
+  the per-step assert cannot be the ungated total-pred inequality.
+- **B**: the infeasible-QP → restoration prose corrected everywhere (elastic ladder; judged
+  elastic steps; restoration only on ladder-unusable / elastic_funnel_restoration paths);
+  planned asserts restricted to `elastic_applied == false`; SOC commits, unjudged zero-step
+  kAcceptObjectiveStep commits and full-step mode added to the outside-the-run-model list.
+- **C**: T6's reading restated (carry-forward + hNoSub SUFFICES; the reset removes the need
+  for hNoSub; exactness/necessity OPEN); the "cheaper guard would do the same job" sentence
+  deleted (it contradicted "hNoSub is not assertable"); the load-bearing question settled by
+  `CriticalityModels.carry_forward_vanishing_without_floor` (a run with hcf, uniform hAcc,
+  hgap, gated hL6, vanishing radii, and ¬hNoSub at every major).
