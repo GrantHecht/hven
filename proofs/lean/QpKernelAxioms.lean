@@ -76,6 +76,7 @@ import QpKernelProofs
 #print axioms QpKernelProofs.QProb.strictLocalMin_iff
 #print axioms QpKernelProofs.QProb.strictLocalMin_of_pd_on_null
 #print axioms QpKernelProofs.QProb.O1_strictLocalMin
+#print axioms QpKernelProofs.QProb.O1_strictLocalMin_design
 #print axioms QpKernelProofs.QProb.O2_strictLocalMin
 #print axioms QpKernelProofs.QProb.O3_globalMin
 #print axioms QpKernelProofs.QProb.kkt_perturbed
@@ -118,6 +119,7 @@ import QpKernelProofs
 #print axioms QpKernelProofs.rep_lu
 #print axioms QpKernelProofs.repair_potential
 #print axioms QpKernelProofs.repair_schedule
+#print axioms QpKernelProofs.all_slack_certificate
 -- Group 8: T-R2 r4 transition side
 #print axioms QpKernelProofs.theoremAPP
 #print axioms QpKernelProofs.theoremAPP_pos_iff

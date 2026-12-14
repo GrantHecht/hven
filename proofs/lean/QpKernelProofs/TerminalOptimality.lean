@@ -366,15 +366,26 @@ theorem strictLocalMin_of_pd_on_null (hH : P.H.IsSymmetric) {x : V} {μ : ι →
   · have hμ := hμP i hi hE
     exact hp.2.1 i hE (hK.2.2.2 i hμ.ne') hμ
 
-/-- **5b / O1** (T-CC §3.2 O1): strict complementarity (every active inequality has a positive
-multiplier) and `H` positive definite on the null space of the active rows ⇒ strict local
-minimizer. Proved (statement under review). -/
+/-- **5b, strict-complementarity variant of O1**: every ACTIVE inequality (idle ones outside the
+working set included) has a positive multiplier and `H` is positive definite on the null space of
+the active rows ⇒ strict local minimizer. This hypothesis is STRONGER than design O1; the design's
+O1 is `O1_strictLocalMin_design`. Proved (statement under review). -/
 theorem O1_strictLocalMin (hH : P.H.IsSymmetric) {x : V} {μ : ι → ℝ} (hK : P.KKT x μ)
     (hsc : ∀ i, i ∉ P.E → P.Active x i → 0 < μ i)
     (hpd : ∀ p, (∀ i, P.Active x i → ⟪P.a i, p⟫ = 0) → p ≠ 0 → 0 < ⟪p, P.H p⟫) :
     P.IsStrictLocalMin x :=
   strictLocalMin_of_pd_on_null hH hK {i | P.Active x i} (fun i hi hE => hsc i hE hi)
     (fun p hp hp0 => hpd p hp hp0)
+
+/-- **O1 as the design states it** (T-CC §3.2 O1): first-order certificate (KKT, multipliers supported
+on the working set `W`), `t = 0` (every inequality member of `W` has a positive multiplier), and `H`
+positive definite on `null(A_W)` ⇒ strict local minimizer (GMSW (2.2) with `P = W`). Idle active
+constraints outside `W` need no positive multiplier. Proved (statement under review). -/
+theorem O1_strictLocalMin_design (hH : P.H.IsSymmetric) {x : V} {μ : ι → ℝ} (hK : P.KKT x μ)
+    (W : Set ι) (ht0 : ∀ i ∈ W, i ∉ P.E → 0 < μ i)
+    (hpd : ∀ p, (∀ i ∈ W, ⟪P.a i, p⟫ = 0) → p ≠ 0 → 0 < ⟪p, P.H p⟫) :
+    P.IsStrictLocalMin x :=
+  strictLocalMin_of_pd_on_null hH hK W ht0 hpd
 
 /-- The strongly active members `W₊` of a working set `W` (T-CC §3.2): equalities and members with a
 nonzero multiplier. The weak members `W₀` are the non-equality members with `μ_i = 0`. -/

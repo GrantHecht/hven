@@ -491,20 +491,30 @@ theorem repair_potential (S : ℕ → Finset n) (J : ℕ → Finset n) (T : ℕ)
   have := this T le_rfl
   omega
 
-/-- The repair schedule of Rule REPAIR-r4 (T-LU §5.2): rounds 1–3 each make one certification reading
-and stop on INDEPENDENT; round 4 is the all-slack basis. `reading t` is the verdict of round `t`. -/
+/-- A model of the READING SCHEDULE of Rule REPAIR-r4 only (T-LU §5.2): rounds 1–3 each make one
+certification reading and stop on INDEPENDENT. `reading t` is the verdict of round `t`. Round 4 (the
+all-slack basis), the removal rule, the exact certificate and the re-entry pass are NOT modelled here
+(see `all_slack_certificate` for round 4's exact certificate). -/
 def repairRun (reading : ℕ → Bool) : ℕ × Bool :=
   if reading 1 then (1, true) else if reading 2 then (2, true) else if reading 3 then (3, true)
   else (3, false)
 
-/-- **Theorem REPAIR-TERM-r4 (b), schedule** (T-LU §5.3): at most 3 readings; the result is either a
-reading that returned INDEPENDENT or (after three failures) the all-slack basis, certified exactly.
-Proved (statement under review). -/
+/-- **The reading-schedule fragment of REPAIR-TERM-r4 (b)** (T-LU §5.3): at most 3 readings, and the
+outcome is either a round whose reading returned INDEPENDENT or "all three failed". It does NOT prove
+the design statement (b) itself — no round 4, no all-slack basis, no link to the removal rule, no
+re-entry bound (`D` exchange attempts). Proved (statement under review). -/
 theorem repair_schedule (reading : ℕ → Bool) :
     (repairRun reading).1 ≤ 3 ∧
       ((repairRun reading).2 = true → reading (repairRun reading).1 = true) ∧
       ((repairRun reading).2 = false → reading 1 = false ∧ reading 2 = false ∧ reading 3 = false) := by
   unfold repairRun
   by_cases h1 : reading 1 <;> by_cases h2 : reading 2 <;> by_cases h3 : reading 3 <;> simp [h1, h2, h3]
+
+/-- Round 4's exact certificate (T-LU §3 rung "exact", §5.2 round 4): the all-slack basis `B = −I`
+has `‖B⁻¹‖_F² = m` exactly, so `Φ = m` and `σ_lo = 1/√m ≤ σ_min(B) = 1` with no arithmetic. -/
+theorem all_slack_certificate : frobSq ((-1 : Matrix n n ℝ)⁻¹) = Fintype.card n := by
+  rw [show ((-1 : Matrix n n ℝ))⁻¹ = -1 by
+    rw [Matrix.inv_eq_left_inv]; simp]
+  simp [frobSq, Matrix.one_apply, sq, Finset.sum_ite_eq']
 
 end QpKernelProofs

@@ -10,7 +10,7 @@ are no file:line citations).
 
 This is the only sanctioned wording for citing these results:
 
-> Lean proves the abstract exact-real cores of Theorems S, R, G, Lemma B, F(i), corrected F(ii), Lemma D, the ideal step-rule safety properties, and the second-order REP/INV-H invariant. It also formally refutes rev8 F(ii) without ordered sides and rev8's stated Lemma B consequence. Executable floating-point, decoding/accumulator, stored-step, and concrete-factorization correctness are not yet formalized.
+> Lean proves the previously reviewed abstract exact-real cores of Theorems S, R, G, Lemma B, F(i), corrected F(ii), Lemma D, the ideal step-rule safety properties, and the REP/INV-H invariant, including the previously reported counterexamples. For groups 5–8, Lean additionally proves exact-real terminal optimality implications at an assumed KKT point; GMSW (2.2); simultaneous-release O2; convex O3; the FGM copositivity reduction under its stated working-set hypotheses; the first-order algebra of guarded deletion; Theorem INV; the exact FROB-TRACK and WEYL-S bounds; signed replacement determinant identities; APP, CONG and the MS78 swap bound; ADD-K; the held-row form of RELEASE-MOVE; the exact algebraic core of PD-R; and Mode B’s projection, conjugacy, curvature and enlarged-face PD bounds. It proves only conditional/counting fragments of repair termination and TERM-ND, and only the arithmetic skeleton of the SWAP counterexample; independent checking confirms that unrestricted round-4 SWAP makes the design’s TERM-ND false. The two Lean fixtures show that testing weak constraints one at a time—even with zero or strictly positive curvature on every single-release face—cannot certify the simultaneous-release face or local minimality. They may be cited as the mathematical limitation of the shipped one-at-a-time probe, but not as proof that the executable engine returns a false status. General T0 sufficiency, KKT necessity, GMSW Lemma 4.5, actual guarded-machine reachability, executable repair completion, and all floating-point/certificate-production forms remain unformalized.
 
 ## Files
 
@@ -27,9 +27,8 @@ This is the only sanctioned wording for citing these results:
 | `FpModel.lean`, `FpBulk.lean`, `FpKernels.lean`, `FpNecessity.lean` | code `fp_outward` @ `a4a67e874` | Abstract binary64 model, outward primitives, `Γ(k)`, BK-DOT/NRM/ABS, `N·η` necessity witnesses, R-FP `c_hi` wrong-sign term |
 | `InertiaStationarity.lean` | T-CC §6 item 8; GMSW §2.4, Lemma 3.2 | First-order half of the deletion guard: descent after a wrong-signed deletion, the Z2 premise, INV-H under the full guard |
 
-Groups 5 and 6 (the T-CC terminal-optimality document, "T-CC" below) are later additions: they are
-proved (statement under review) and have NOT yet had a faithfulness review, so the permitted summary
-above does not cover them.
+The permitted wording above covers groups 1–8 (faithfulness reviews of groups 1–4 and 5–8). Group 9
+(the floating-point layer) has NOT yet had a faithfulness review and is not covered by it.
 
 ## Per-theorem classification
 
@@ -74,7 +73,8 @@ assumed semidefinite; papers cited by number: GMSW (Gill–Murray–Saunders–W
 | `curv_nonneg_of_localMin`, `not_localMin_of_negcurv` | T-CC §1 T0 (⇒); §6 item 4 | proved | KKT is a hypothesis (KKT necessity itself is not proved) |
 | `curv_pos_of_strictLocalMin`, `strictLocalMin_of_curv_pos`, `strictLocalMin_iff` | T-CC §1 T0s | proved, both directions | no added hypothesis (compactness of the unit sphere of the closed feasible-direction cone) |
 | `strictLocalMin_of_pd_on_null` | GMSW (2.2); T-CC §6 item 2 | proved | multipliers outside `P` allowed; `P` need not contain `E` |
-| `O1_strictLocalMin` | T-CC §3.2 O1 | proved | — |
+| `O1_strictLocalMin_design` | T-CC §3.2 O1 | proved | GMSW (2.2) with `P = W`; idle active rows outside `W` need no positive multiplier |
+| `O1_strictLocalMin` | strict-complementarity variant | proved | STRONGER hypothesis than design O1 (every active inequality, idle ones included, has `μ > 0`) |
 | `O2_strictLocalMin` | T-CC §3.2 O2, exactly as stated | proved, TRUE as stated | `t > 0` is not used; A2 not needed |
 | `O3_globalMin` | T-CC §3.2 O3; §6 item 3 | proved | `H ⪰ 0` on the whole space |
 | `one_at_a_time_release_insufficient` | T-CC §4; FGM §2.5 | proved | `min −x₁x₂` on `[0,1]²`: KKT with zero multipliers, each single-release face has `pᵀHp ≡ 0`, `(t,t)` gives `−t²`; not a local minimizer |
@@ -134,7 +134,9 @@ only with a positive definite reduced Hessian) needs GMSW's intermediate-iterate
 | `weyl_s` | T-LU §2.3 Theorem WEYL-S | proved, TRUE as written | `ρ_s`, `γ_s` any positive lower bounds of the ratios (the minima included); `ε ≥ ‖E‖₂` as an operator bound |
 | `rep_det`, `rep_det_abs_example_1/2` | T-LU §5.1 Lemma REP-DET and its two sign examples | proved | — |
 | `rep_lu` | T-LU §5.1 Lemma REP-LU | proved (`det B′ = ±det B[P̄,J̄]`) | "LU with nonzero pivots ⇒ nonsingular nucleus" is left as the hypothesis on `det` |
-| `repair_potential`, `repair_schedule` | T-LU §5.3 Theorem REPAIR-TERM-r4 (a), (b) | proved | (a) assumes each non-INDEPENDENT round removes a NONEMPTY set; that needs `Ψ_t ≥ 1`, i.e. the all-slack basis always reads INDEPENDENT |
+| `repair_potential` | T-LU §5.3 REPAIR-TERM-r4 (a) | proved (conditional) | assumes each non-INDEPENDENT round removes a NONEMPTY set; that needs `Ψ_t ≥ 1`, i.e. the all-slack basis always reads INDEPENDENT |
+| `repair_schedule` | T-LU §5.3 REPAIR-TERM-r4 (b), reading-schedule fragment ONLY | proved, WEAKER than (b) | at most 3 readings; no round 4, all-slack basis, removal rule or re-entry bound |
+| `all_slack_certificate` | T-LU §3 rung exact, round 4 | proved | `‖(−I)⁻¹‖_F² = m` |
 
 Not formalized from T-LU: Corollary COL, Lemma SLACK-RED, the floating-point forms (FROB-TRACK-FP,
 INV-FP, r1, PO-L1, PO-L2), and REP-DET's remark that `q` nonbasic slacks with nonsingular `G` always
@@ -149,12 +151,12 @@ exist.
 | `ms22_basic_value`, `ms22_coord`, `ms22_inverse` | MS78 §3.3.2 eq. (22); T-R2 §5.2 | proved | `y_q ≠ 0`; (22) re-derived: `G⁻¹x` = `x` with entry `q` replaced by `−yᵀx`, so `Z̄ = ZG`; `G⁻¹ = I − e_q(y + e_q)ᵀ` |
 | `msGinv_norm_le`, `swap_sigma_min`, `swap_lambda` | T-R2 §5.2 swap bound `λ′ = λ/(1 + ‖y + e_q‖)²` | proved, TRUE as written | `λ ≥ 0`, `y_q ≠ 0` |
 | `add_k_vanish`, `add_k_general` | T-R2 §3 Lemma ADD-K | proved | "`a` independent of the rows defining `F`" as "`a` does not vanish on `F`" |
-| `release_move` | T-R2 §3 Lemma RM | proved | the rows `W ∪ T` are the rows of FGM (3.2) for `p` (`p` vanishes on every row outside `J`) |
+| `release_move` | T-R2 §3 Lemma RM, held-row form | proved | `A_W` read as all held rows `W ∪ T` (confirmed by T-R2 r5): `p` vanishes on `(W ∪ T) ∖ J` |
 | `temporaries_only_leave_by_thaw` | T-R2 §3 invariant I5 | proved | over the table's effect column (START excluded) |
-| `pd_r_core` | T-R2 §5.1 PD-R from Rump 2006 Thm 2.3, Remark 2, Cor. 2.4 | proved (exact core), TRUE | Rump's Theorem 2.3 and the monotonicity `‖Δ(Ã)‖₂ ≤ c` are hypotheses; no rounding analysis |
+| `pd_r_core` | T-R2 §5.1 PD-R, the algebra after Rump 2006 Thm 2.3 / Cor. 2.4 | proved (exact algebra only) | Rump's eigenvalue bound and the `Δ` monotonicity are ASSUMED; Rump's FP theorem is not formalized |
 | `term_nd_core` | T-R2 §6 Theorem TERM-ND (counting core of the proof) | proved | needs the window condition "a departure within every `B+1` steps" |
-| `term_nd_swap_counterexample` | T-R2 §6 Theorem TERM-ND | **REFUTED as stated** | unrestricted SWAP: an alternating guarded SWAP run on a 2-variable instance never reaches the claimed terminal point; repair: count SWAPs |
-| `mode_b_step` | T-R2 §7 Theorem MB (i) | proved | — |
+| `term_nd_swap_counterexample` | T-R2 r4 §6 Theorem TERM-ND | arithmetic skeleton of the refutation | checks the guard numbers of an alternating SWAP run; not a formal guarded run (independently confirmed that the design statement is false; r5 removes SWAP) |
+| `mode_b_step` | T-R2 §7 Theorem MB (i), gradient part | proved, WEAKER than MB (i) | no `r₂`, shifted right-hand sides, feasibility or KKT predicate |
 | `mode_b_conjugacy`, `norm_dh_sub_dt_le` | T-R2 §7 Theorem MB (ii) | proved | `η ≥ 0`; `d̃` is the orthogonal projection of `d̂` onto `F` (the doc's `d̂ − A⁺(Ad̂)`) |
 | `mode_b_curvature` | T-R2 §7 Theorem MB (iii) | proved | `H` symmetric |
 | `mode_b_consequence`, `app_scalar` | T-R2 §7 Theorem MB (iv) | proved | `κ_lo ≤ d̂ᵀHd̂ − ηδ(2‖d̂‖+δ)`; gives `fᵀHf ≥ λ′(‖r‖² + β²)` for `f = r + βd̃` |
@@ -188,6 +190,12 @@ code line it models.
 | `chi_term_wrong_sign` | `RC.cpp:310-312` | proved: POTENTIAL UNSOUNDNESS | if `σ_lo²` underflows, `mul_dn(σ, σ) = −η` and `g_hi /up (σ ×dn σ)` is negative |
 
 ## Not modelled
+
+- **Executable readings → exact premises.** The terminal-outcome theorems (groups 5–8) assume exact
+  KKT and exact curvature premises. The links from the executable readings — floating-point
+  readings, COP-FP, the PD certificate, stored-step feasibility and decrease — to those premises are
+  NOT formalized, except the pieces group 9 proves against the code (currently: S-FP /
+  `certify_sigma_min` and `column_norms`; see the group 9 table).
 
 - All floating-point layers: S-FP, R-FP, G-FP, B-FP, SCALE (T16), outward rounding, the absolute
   underflow terms, Claim OUT and the T15 axioms.

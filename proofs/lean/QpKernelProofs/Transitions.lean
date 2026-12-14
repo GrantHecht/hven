@@ -358,9 +358,10 @@ variable {ι : Type*} [DecidableEq ι]
 
 open scoped RealInnerProductSpace
 
-/-- **Lemma RM** (T-R2 §3, release-move with an independent blocker): rows `W ∪ T` hold at `x`; the
-step `p` vanishes on every row outside the released set `J ⊆ W` (`A_{W∪T}p = Σ_{j∈J} v_j e_j`, FGM
-(3.2)); `x⁺ = x + αp`. Moving `J` from `W` to `T` with right-hand sides `a_jᵀx⁺` leaves the row set
+/-- **Lemma RM, held-row form** (T-R2 §3, release-move with an independent blocker): the document's
+`A_W` is read as the full held row set `W ∪ T` (confirmed by T-R2 r5). Rows `W ∪ T` hold at `x`; the
+step `p` vanishes on every row of `(W ∪ T) ∖ J`, `J ⊆ W` the released set
+(`A_{W∪T}p = Σ_{j∈J} v_j e_j`, FGM (3.2)); `x⁺ = x + αp`. Moving `J` from `W` to `T` with right-hand sides `a_jᵀx⁺` leaves the row set
 `W ∪ T`, hence `F = null(A_{W∪T})` (and `R`, `σ_lo`, `λ`), unchanged, and `x⁺` satisfies every row of
 the new `W ∪ T` with equality. Proved (statement under review). -/
 theorem release_move (a : ι → V) (b : ι → ℝ) (W T J : Finset ι) (hJ : J ⊆ W) (x p : V) (α : ℝ)
@@ -441,6 +442,8 @@ section PDR
 variable {n : Type*} [Fintype n] [DecidableEq n]
 
 /-- **PD-R, exact core** (T-R2 §5.1, the "three-line" derivation; Rump06 Corollary 2.4 with a shift).
+This is ONLY the exact algebra that follows once Rump's eigenvalue bound and the `Δ` monotonicity are
+ASSUMED; it does not formalize Rump's floating-point Theorem 2.3 or Corollary 2.4.
 Hypotheses: `Ã = M̂_s − diag(d)` with `d_i ≥ λ_t + c` (the shifted, downward-rounded diagonal);
 Rump06 Theorem 2.3 for `Ã`, `λ_min(Ã) > −‖Δ(Ã)‖₂` (taken as a hypothesis, as T-R2 §10 item 1
 prescribes); Rump06 Remark 2 / the proof of Corollary 2.4, `‖Δ(Ã)‖₂ ≤ c` (from `0 ≤ ã_ii ≤ m̂_ii`);
@@ -503,7 +506,10 @@ theorem term_nd_core (f : ℕ → ℝ) (D : Set ℕ) (Sv : Finset ℝ) (B : ℕ)
   have := Fintype.card_le_of_injective h hinj
   simp at this
 
-/-- **COUNTEREXAMPLE to Theorem TERM-ND as stated** (T-R2 §6). TERM-ND restricts the machine to
+/-- **The arithmetic skeleton of the counterexample to Theorem TERM-ND as stated** (T-R2 r4 §6). This
+lemma checks the guard NUMBERS of an alternating SWAP run; it is not a formal run of an encoded
+round-4 transition relation. (T-R2 r5 removes SWAP as a transition and restates termination as
+TERM-ND-r5.) TERM-ND restricts the machine to
 START, MOVE, ADD, DELETE, THAW, THAW-APPEND, APPEND and SWAP and claims that after finitely many
 transitions it reaches a point with `P_R∇q = 0`. SWAP's guard (T-R2 §3 table) is only `C_rank` of the
 new basis and Theorem CONG's `λ′ > 0`; its effect is none on `F`, `R` or `x`; (T1)–(T4) do not

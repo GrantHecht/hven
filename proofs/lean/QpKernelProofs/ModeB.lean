@@ -53,10 +53,11 @@ theorem proj_sum_rows (a : ι → V) (W : Finset ι) (μ : ι → ℝ) :
 
 /-! ### (i) The step -/
 
-/-- **Theorem MB (i)** (T-R2 §7): for ANY pair `(p̂, μ̂)`, with `r₁ := Hp̂ + A_Wᵀμ̂ + g`
-(`g = c + Hx`): `∇q(x + p̂) = g + Hp̂ = r₁ − A_Wᵀμ̂` — so `x + p̂` is an exact KKT point of the problem
-with `c` replaced by `c − r₁` (`(c − r₁) + H(x + p̂) = −A_Wᵀμ̂`) — and `‖P_R∇q(x + p̂)‖ ≤ ‖r₁‖`. No
-`σ_lo` needed. Proved (statement under review). -/
+/-- **The gradient part of Theorem MB (i)** (T-R2 §7): for ANY pair `(p̂, μ̂)`, with
+`r₁ := Hp̂ + A_Wᵀμ̂ + g` (`g = c + Hx`): `∇q(x + p̂) = g + Hp̂ = r₁ − A_Wᵀμ̂`, the stationarity
+identity `(c − r₁) + H(x + p̂) = −A_Wᵀμ̂` of the problem with `c` replaced by `c − r₁`, and
+`‖P_R∇q(x + p̂)‖ ≤ ‖r₁‖`. This is WEAKER than MB (i): `r₂ = A_W p̂`, the shifted right-hand sides,
+feasibility and a KKT predicate are not formalized. Proved (statement under review). -/
 theorem mode_b_step (H : V →ₗ[ℝ] V) (a : ι → V) (W : Finset ι) (c x ph : V) (μh : ι → ℝ) :
     let g := c + H x
     let r₁ := H ph + ∑ i ∈ W, μh i • a i + g
