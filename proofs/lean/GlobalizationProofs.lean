@@ -30,3 +30,4 @@ import GlobalizationProofs.SqpElastic
 import GlobalizationProofs.IpmStepRules
 import GlobalizationProofs.IpmFilterBudget
 import GlobalizationProofs.IpmOptionLattice
+import GlobalizationProofs.IpmWatchdog

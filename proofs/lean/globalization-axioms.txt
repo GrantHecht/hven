@@ -295,3 +295,17 @@
 'GlobalizationProofs.IpmOptionLattice.valid_card' does not depend on any axioms
 'GlobalizationProofs.IpmOptionLattice.presets_valid' does not depend on any axioms
 'GlobalizationProofs.IpmOptionLattice.refusals' does not depend on any axioms
+'GlobalizationProofs.IpmWatchdog.accum_outcomes' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmWatchdog.accum_consec_le' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmWatchdog.revert_characterized' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmWatchdog.relax_characterized' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmWatchdog.window_closes' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmWatchdog.snapshot_invariant_along_relax' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.IpmWatchdog.arming_consec_lb' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmWatchdog.consec_le_calls' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmWatchdog.accept_breaks_run' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmWatchdog.mu_change_resets_not_reverts' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]

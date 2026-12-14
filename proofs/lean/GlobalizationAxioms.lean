@@ -238,3 +238,13 @@ import GlobalizationProofs
 #print axioms GlobalizationProofs.IpmOptionLattice.valid_card
 #print axioms GlobalizationProofs.IpmOptionLattice.presets_valid
 #print axioms GlobalizationProofs.IpmOptionLattice.refusals
+#print axioms GlobalizationProofs.IpmWatchdog.accum_outcomes
+#print axioms GlobalizationProofs.IpmWatchdog.accum_consec_le
+#print axioms GlobalizationProofs.IpmWatchdog.revert_characterized
+#print axioms GlobalizationProofs.IpmWatchdog.relax_characterized
+#print axioms GlobalizationProofs.IpmWatchdog.window_closes
+#print axioms GlobalizationProofs.IpmWatchdog.snapshot_invariant_along_relax
+#print axioms GlobalizationProofs.IpmWatchdog.arming_consec_lb
+#print axioms GlobalizationProofs.IpmWatchdog.consec_le_calls
+#print axioms GlobalizationProofs.IpmWatchdog.accept_breaks_run
+#print axioms GlobalizationProofs.IpmWatchdog.mu_change_resets_not_reverts

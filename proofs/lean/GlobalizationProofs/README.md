@@ -906,5 +906,18 @@ unreachable in any budgeted run). *IM-2* (`ipm_options.cpp:294-316`,
 10 of 16), `presets_valid` (all five shipped presets valid), `refusals` (both guard families
 checked). Code hypotheses Y1–Y3, V1–V2, L1 in the module headers.
 
+**2026-12-14 — IR-4 (`IpmWatchdog`), strat Q8 / ipm-rep #35.** Status: proved (statements under
+review). `WatchdogState` (`watchdog.h:95-174`, trigger 10 / trial cap 3 at `:25-26`)
+transcribed; `revert_characterized` (a revert EXACTLY from an armed, same-μ, exhausted,
+no-progress window), `relax_characterized` + `window_closes` (at most `M − 2` relaxed outcomes
+after an arming; each activation commits ≤ `M − 1` relaxed iterates — 2 at the shipped cap —
+before progress or revert), `snapshot_invariant_along_relax` (the revert target is the
+arming-time snapshot verbatim; the driver-side installer exactness is hypothesis W1),
+`arming_consec_lb` + `consec_le_calls` + `accept_breaks_run` (≥ 10 consecutive shortened
+iterations, unbroken by an accept or μ-change, precede every arming),
+`mu_change_resets_not_reverts` (a μ-change mid-window resets, never reverts). The "shortened"
+narrowing stays hypothesis W2 (hven-original, ON/OFF empirical). Code hypotheses W1–W3 in the
+module header.
+
 Build time (informational): a clean build of the seventeen `GlobalizationProofs` modules took 41 s
 wall time (mathlib from the cache, `nice -n 19`, 3 threads).
