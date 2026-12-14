@@ -51,9 +51,11 @@
  *     the bound on its side) over max(1, |f(x)|). Pass iff <= tau_C =
  *     kCertificateComplementarityFactor * feasibility_tol.
  *  2. For a nonconvex H (not hessian_is_nonneg_diagonal, not hessian_known_convex): the deciding
- *     inertia verdict must be trusted (@p inertia_trusted); otherwise kSecondOrderUnverified.
- *     The claim is a KKT point whose reduced Hessian is positive semidefinite on the working
- *     face; weakly active working members are counted, never refused.
+ *     inertia read must be a clean agreement (@p inertia_trusted: evidence, not a proof);
+ *     otherwise kSecondOrderUnverified. The evidence is that the reduced Hessian looks positive
+ *     definite on the working face; weakly active working members are counted, never refused,
+ *     and when there are any that agreement does not imply a local minimizer (the second-order
+ *     report, QpSolution::second_order).
  *
  * The first condition that fails, in the order P, H, D, S, C, 2, names the reason; every failing
  * condition is recorded too (TerminalCertificate::failed). Beside D, the reading also carries

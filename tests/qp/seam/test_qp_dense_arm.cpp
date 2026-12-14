@@ -1949,3 +1949,53 @@ TEST(QpPolishFace, AnAnswerFromASmallerFaceGoesToStageTwo) {
         EXPECT_EQ(counters.diagnostics.terminal_polish_adopted, 1);
     }
 }
+
+// S0 (the second-order report, spec r6 P2 / P3 / T4d): the report's deciding shifts on ACOPP57's
+// singular PSD face. The refactorize walk reads kOk directly at the pass's shifts. On the border
+// path (reference build, MEASURED) both passes read kWrong and their mu-free re-reads flip -- to
+// kSuspect, not kOk, so no mu-free read decides; the certificate's one fresh re-read at the pass's
+// options does, and the report carries those shifts (never 0 for the dual one).
+TEST(QpDenseArm, TheSecondOrderReportCarriesTheShiftsOfTheDecidingRead) {
+    const hven::test_support::QpDump d = hven::test_support::load_qp_dump(
+        std::string(HVEN_QP_E2D4_FIXTURES) + "/ACOPP57_def-qp0.txt");
+    for (const auto algebra :
+         {QpWorkingSetAlgebra::kRefactorize, QpWorkingSetAlgebra::kSchurBorder}) {
+        const bool border = algebra == QpWorkingSetAlgebra::kSchurBorder;
+        SCOPED_TRACE(border ? "border" : "refactorize");
+        QpOptions o = d.opts;
+        o.working_set_algebra = algebra;
+        const QpEngine engine(o, d.threads, DensePolicy::kNever, hven::detail::QpExperimental{});
+        using WalkObs = hven::detail::testing::QpWalkObserver;
+        WalkObs::reset();
+        WalkObs::active = true;
+        const QpSolution s =
+            d.has_seed ? engine.solve(d.qp, d.seed, d.overrides) : engine.solve(d.qp, d.overrides);
+        [[maybe_unused]] const std::vector<hven::detail::testing::QpWalkMinorRecord> recs =
+            WalkObs::records;
+        WalkObs::active = false;
+        WalkObs::reset();
+        const auto &so = s.second_order;
+        [[maybe_unused]] const auto &tc = s.counters.diagnostics.terminal_certificate;
+        EXPECT_TRUE(second_order_report_well_formed(so));
+        if (so.value == QpSecondOrder::kIndicated) {
+            // Invariant on every build: the walk's shifts are scalar and never invented.
+            EXPECT_EQ(so.diagnostics.indication->regularization_primal, o.primal_regularization);
+            EXPECT_TRUE(so.diagnostics.indication->regularization_dual == o.dual_regularization ||
+                        so.diagnostics.indication->regularization_dual == 0.0);
+        }
+#if HVEN_TEST_ROUTE_REFERENCE
+        ASSERT_EQ(static_cast<int>(s.status), static_cast<int>(QpStatus::kOptimal));
+        ASSERT_EQ(so.value, QpSecondOrder::kIndicated);
+        EXPECT_EQ(so.diagnostics.indication->regularization_dual, o.dual_regularization);
+        EXPECT_FALSE(so.diagnostics.indication->inertia.has_value());
+        if (border) {
+            EXPECT_GE(s.counters.diagnostics.dep_inertia_reread_flips, 1);
+            ASSERT_FALSE(recs.empty());
+            EXPECT_EQ(recs.back().inertia_verdict, 2) << "the deciding pass read kWrong";
+            EXPECT_GE(tc.inertia_reread_flips, 1) << "the certificate's fresh re-read decided";
+        } else {
+            EXPECT_EQ(s.counters.diagnostics.dep_inertia_reread_flips, 0);
+        }
+#endif
+    }
+}

@@ -12,11 +12,13 @@
 #include <cmath>
 #include <cstdio>
 #include <limits>
+#include <optional>
 #include <string>
 
 #include <Eigen/Dense>
 #include <gtest/gtest.h>
 
+#include <hven/core/ledger.h>
 #include <hven/core/pattern_hash.h>
 #include <hven/detail/kkt/kkt_assembly.h>
 #include <hven/detail/kkt/kkt_factor.h>
@@ -634,4 +636,49 @@ TEST(QpPlatformRetake, LakesQp0EscalatesOnTheEngineRefusal) {
             " scaled=" + std::to_string(s.counters.diagnostics.sparse_scaled_retakes) +
             " matched=" + std::to_string(s.counters.diagnostics.sparse_matched_retakes));
 #endif
+}
+
+// S0 (the second-order report, spec r6 P6 / T4c / T8): a walk answer kInexact with reason
+// second_order_unverified reports kUnverified, and the engine's ledger record of that raw kInexact
+// answer carries the same report. The report rules hold on every build; the route (qp26 ends
+// kInexact / second_order_unverified) is pinned on the reference build only, as
+// YorknetRestorationQp26EscalatesToTheMatchedRetake pins it.
+TEST(QpPlatformRetake, YorknetQp26SecondOrderUnverifiedAnswerReportsUnverified) {
+    for (const auto alg : {QpWorkingSetAlgebra::kSchurBorder, QpWorkingSetAlgebra::kRefactorize}) {
+        const bool border = alg == QpWorkingSetAlgebra::kSchurBorder;
+        SCOPED_TRACE(border ? "border" : "refactorize");
+        const hven::test_support::QpDump d = hven::test_support::load_qp_dump(
+            std::string(HVEN_QP_E2D4_FIXTURES) + "/YRK_YORKNET_qp26.txt");
+        QpOptions o = d.opts;
+        o.working_set_algebra = alg;
+        QpEngine engine(o, d.threads, DensePolicy::kNever,
+                        d.external ? hven::detail::QpExperimental{} : d.experimental);
+        Ledger ledger;
+        engine.attach_ledger(&ledger, "s0");
+        const QpSolution s =
+            d.has_seed ? engine.solve(d.qp, d.seed, d.overrides) : engine.solve(d.qp, d.overrides);
+        ASSERT_EQ(ledger.records().size(), 1U);
+        const SolveRecord &rec = ledger.records().back();
+        const bool answered = s.status == QpStatus::kOptimal || s.status == QpStatus::kInexact;
+        EXPECT_EQ(rec.second_order.has_value(), answered);
+        EXPECT_EQ(rec.second_order_diagnostics.has_value(), answered);
+        if (answered) {
+            EXPECT_EQ(*rec.second_order, s.second_order.value);
+            EXPECT_EQ(*rec.second_order_diagnostics, s.second_order.diagnostics);
+        }
+        if (s.status == QpStatus::kInexact &&
+            s.certificate.reason == hven::detail::QpCertificateRefusal::kSecondOrderUnverified) {
+            EXPECT_EQ(s.second_order.value, QpSecondOrder::kUnverified);
+            EXPECT_FALSE(s.second_order.diagnostics.indication.has_value());
+            EXPECT_FALSE(s.second_order.diagnostics.convexity_basis.has_value());
+            EXPECT_EQ(s.second_order.diagnostics.hessian_declared_convex, o.hessian_known_convex);
+            EXPECT_EQ(s.second_order.diagnostics.weak_working_members,
+                      std::optional<Index>(s.certificate.weakly_active));
+        }
+#if HVEN_TEST_ROUTE_REFERENCE
+        ASSERT_EQ(static_cast<int>(s.status), static_cast<int>(QpStatus::kInexact));
+        EXPECT_EQ(s.certificate.reason, hven::detail::QpCertificateRefusal::kSecondOrderUnverified);
+        EXPECT_EQ(s.second_order.value, QpSecondOrder::kUnverified);
+#endif
+    }
 }

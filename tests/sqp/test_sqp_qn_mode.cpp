@@ -28,6 +28,8 @@
 #include <gtest/gtest.h>
 
 #include <hven/core/compiler.h>
+#include <hven/core/ledger.h>
+#include <hven/core/qp_second_order.h>
 #include <hven/detail/model/problem_access.h>
 #include <hven/detail/sqp/quasi_newton/lbfgs_damped.h>
 #include <hven/detail/sqp/quasi_newton/mixed_lift.h>
@@ -797,6 +799,67 @@ TEST(SqpQnBridge, TheCacheServesTheSameLiftAndPredictedDecreaseReadsB) {
     EXPECT_EQ(qs.lambda_e.size(), qp.me());
     EXPECT_EQ(qs.bound_state.size(), static_cast<std::size_t>(n));
     EXPECT_EQ(qs.tr_active.size(), static_cast<std::size_t>(n));
+}
+
+// S0 (the second-order report, spec r6 6.6; T6f, T8): the bridge marks every engine's report with
+// the lifted formulation (the matrix and the structural test are the LIFTED QP's), and the
+// engine's own ledger record reads kAsPosed (an engine cannot know that its caller lifted the
+// problem). The SSN tier's deferred certification keeps the mark through finish.
+TEST(SqpQnBridge, EveryBridgedReportIsMarkedLiftedAndTheEnginesLedgerReadsAsPosed) {
+    std::mt19937 g(11);
+    const int n = 6;
+    const detail::LbfgsDamped qn = trained_qn(n, g);
+    detail::QnLiftBridge bridge(qn, n);
+    const QpProblem qp = small_qp(n);
+    QpOptions qo;
+    qo.hessian_known_convex = true; // as the driver sets it under kLbfgsDamped
+    QpSolveOverrides ov;
+    ov.trust_region_radius = 1.0;
+
+    // The walk, then face refinement on its answer.
+    QpEngine engine(qo, 0, hven::linear::DensePolicy::kNever, hven::detail::QpExperimental{});
+    Ledger walk_ledger;
+    engine.attach_ledger(&walk_ledger, "s0-walk");
+    const QpSolution qs = bridge.solve(engine, qp, ov);
+    ASSERT_EQ(qs.status, QpStatus::kOptimal);
+    EXPECT_EQ(qs.second_order.diagnostics.formulation, QpFormulation::kQuasiNewtonMixedLift);
+    EXPECT_TRUE(qs.second_order.diagnostics.hessian_declared_convex);
+    EXPECT_NE(qs.second_order.value, QpSecondOrder::kCertified);
+    ASSERT_EQ(walk_ledger.records().size(), 1U);
+    const SolveRecord &wrec = walk_ledger.records().back();
+    ASSERT_TRUE(wrec.second_order_diagnostics.has_value());
+    EXPECT_EQ(wrec.second_order, std::optional<QpSecondOrder>(qs.second_order.value));
+    EXPECT_EQ(wrec.second_order_diagnostics->formulation, QpFormulation::kAsPosed);
+    QpSolution refined;
+    (void)bridge.refine_on_face(engine, qp, qs, ov, refined);
+    EXPECT_EQ(refined.second_order.diagnostics.formulation, QpFormulation::kQuasiNewtonMixedLift);
+
+    // The SSN tier, deferred then finished: the mark survives finish (both outcomes keep it).
+    detail::SsnEngine ssn(qo, 0, hven::linear::DensePolicy::kNever);
+    detail::SsnOptions sopts;
+    sopts.safeguards = detail::SsnSafeguards::kFull;
+    sopts.defer_certification = true;
+    detail::SsnResult sr;
+    bridge.solve(ssn, qp, detail::SsnStart{}, sopts, ov, &sr);
+    ASSERT_EQ(sr.status, QpStatus::kOptimal);
+    ASSERT_TRUE(sr.certification_deferred);
+    EXPECT_EQ(sr.second_order.diagnostics.formulation, QpFormulation::kQuasiNewtonMixedLift);
+    (void)ssn.finish_deferred_certification(&sr);
+    EXPECT_EQ(sr.second_order.diagnostics.formulation, QpFormulation::kQuasiNewtonMixedLift);
+    EXPECT_TRUE(sr.second_order.diagnostics.hessian_declared_convex);
+
+    // The interior tier: the engine's ledger record reads kAsPosed, the bridged result is lifted.
+    detail::IpqpEngine ipqp(qo);
+    Ledger ipqp_ledger;
+    ipqp.attach_ledger(&ipqp_ledger, "s0-ipqp");
+    const detail::IpqpResult ir = bridge.solve(ipqp, qp, nullptr, IpqpOptions{}, ov);
+    EXPECT_EQ(ir.second_order.diagnostics.formulation, QpFormulation::kQuasiNewtonMixedLift);
+    ASSERT_EQ(ir.status, QpStatus::kOptimal); // MEASURED (MKL, Release)
+    ASSERT_EQ(ipqp_ledger.records().size(), 1U);
+    const SolveRecord &irec = ipqp_ledger.records().back();
+    ASSERT_TRUE(irec.second_order_diagnostics.has_value());
+    EXPECT_EQ(irec.second_order, std::optional<QpSecondOrder>(ir.second_order.value));
+    EXPECT_EQ(irec.second_order_diagnostics->formulation, QpFormulation::kAsPosed);
 }
 
 } // namespace

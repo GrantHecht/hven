@@ -838,6 +838,11 @@ IpqpResult IpqpEngine::solve(const QpProblem &qp, const IpqpSeed *seed, const Ip
         rec.counters.minor_iters = out.counters.ipqp_iters;
         rec.counters.factorizations = out.counters.ipqp_factorizations;
         rec.counters.symbolic_analyses = out.counters.ipqp_symbolic_analyses;
+        // The tier never returns kInexact; a downgraded solve's raw status is kNumericalError.
+        if (out.status == QpStatus::kOptimal) {
+            rec.second_order = out.second_order.value;
+            rec.second_order_diagnostics = out.second_order.diagnostics;
+        }
         ledger_->record(std::move(rec));
     };
 
@@ -1697,6 +1702,9 @@ IpqpResult IpqpEngine::solve(const QpProblem &qp, const IpqpSeed *seed, const Ip
     // Returns the reading, or -- when the factorization budget refused the call -- `kUnreadable`
     // with `fact_budget_hit` raised. Callers must test the flag FIRST: a budget stop is
     // `kBudget`, never a verdict about a factorization that never ran.
+    // The final read's counts, kept for the second-order report (S0, reporting only): the same
+    // evidence object the classifier is handed, no new backend call.
+    std::optional<QpInertiaCounts> final_counts;
     auto factor_and_read = [&](bool final_read) {
         if (!factorize_once()) {
             return InertiaRead::kUnreadable;
@@ -1716,6 +1724,9 @@ IpqpResult IpqpEngine::solve(const QpProblem &qp, const IpqpSeed *seed, const Ip
         const hven::linear::InertiaEvidence &ev = evidence_for_read(kkt_, final_read);
         if (trace_ != nullptr && !final_read) {
             trace_last_evidence = ev; // R1: the same object classify_inertia sees.
+        }
+        if (final_read && ev.state == hven::linear::InertiaEvidence::State::kObserved) {
+            final_counts = detail::make_inertia_counts(ev, expect_pos, expect_neg);
         }
         return classify_inertia(ev, expect_pos, expect_neg);
     };
@@ -2889,6 +2900,21 @@ IpqpResult IpqpEngine::solve(const QpProblem &qp, const IpqpSeed *seed, const Ip
     // earlier one) has had its say -- a clean item 4 read that this whole-solve rule later
     // overrides reports FALSE, counters left populated. See `.superpowers/w1-t4c-report.md`.
     out.read_kept_tight = kept_tight_raw && !out.certificate_downgraded;
+
+    // THE SECOND-ORDER REPORT (S0, reporting only): a converged solve whose certificate stands
+    // passed its final read kOk -- an agreeing read of the proximal, barrier-weighted KKT matrix
+    // at (regularization_min, delta_sched, mu_meas); every other exit reaching here stands on the
+    // structural basis alone.
+    out.second_order = detail::make_second_order_report(
+        detail::qp_convexity_basis(qp),
+        converged && !out.certificate_downgraded
+            ? std::optional<QpIndication>(QpIndication{
+                  QpIndicationMatrix::kIpqpProximalKkt, QpIndicationDiagonal::kIpqpBarrierWeights,
+                  iopts.regularization_min, delta_sched, mu_meas,
+                  out.counters.ipqp_read_kept_tight_sides, out.read_kept_tight, final_counts})
+            : std::nullopt,
+        std::nullopt, opts_.hessian_known_convex);
+    assert(detail::second_order_report_well_formed(out.second_order));
 
     // task 8: `ipqp.restart`/`ipqp.certify`, emitted here because every fact
     // either needs is already final by this point -- see the report for why

@@ -3329,7 +3329,7 @@ class QpEngine {
     // when `gray_return_allowed`; a sign or complementarity failure releases the member it names
     // when budget.releases_left > 0 and `release_allowed`; (4) otherwise kRefuse. On kCertified
     // x/lambda/z are the certified point and z is the re-priced z the certificate read (ruling 4).
-    // `trusted`: the deciding inertia verdict was a trusted kOk (or the convex overrule).
+    // `trusted`: the deciding inertia verdict was a clean agreeing kOk (or the convex overrule).
     detail::TerminalCertOutcome
     enforce_terminal_certificate(const QpProblem &qp, const WorkingSet &ws, Vec &x, Vec &lambda_e,
                                  Vec &lambda_i, Vec &z, const QpOptions &opts, double cap,

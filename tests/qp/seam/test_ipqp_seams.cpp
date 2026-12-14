@@ -18,6 +18,7 @@
 #include <fmt/format.h>
 #include <gtest/gtest.h>
 
+#include <hven/core/ledger.h>
 #include <hven/detail/linear/fault_injection.h>
 #include <hven/detail/qp/ipqp/ipqp_engine.h>
 #include <hven/detail/qp/ipqp/ipqp_fault_injection.h>
@@ -1027,6 +1028,116 @@ TEST_F(IpqpDenseSolveSeamTest, RefusalsUntilTheLadderIsExhaustedEndTheTierNumeri
     EXPECT_EQ(DenseSolve::numerics_wounded, r.dense_solve_residual_refusals);
     EXPECT_EQ(r.counters.ipqp_inertia_retries, r.dense_solve_residual_refusals);
     EXPECT_EQ(r.counters.ipqp_reg_increases, r.dense_solve_residual_refusals - 1);
+}
+
+// ---------------------------------------------------------------------------
+// S0 (the second-order report, spec r6 P16 / P17 / T7)
+// ---------------------------------------------------------------------------
+
+// Every downgrade class of the final read (option off; the factorization budget; a kWrong read;
+// an unreadable or perturbed read; a whole-solve evidence failure) leaves the report on the
+// structural basis alone -- here none, so kUnverified with no indication -- and the engine's
+// ledger record carries a report exactly when the raw status is kOptimal. The QP is convex_qp()
+// with a nonzero off-diagonal (still PD, same dimensions, so the injected counts stay the
+// expected ones) so that the clean control reads kIndicated rather than kConvex.
+TEST_F(IpqpSeamTest, EveryDowngradedFinalReadReportsNoIndicationAndTheLedgerFollowsTheStatus) {
+    QpProblem qp = convex_qp();
+    qp.H = dense_upper({{2.0, 0.5}, {0.5, 2.0}});
+    const auto run = [&](const IpqpOptions &io, Ledger &led) {
+        IpqpEngine tier(tight_opts());
+        tier.attach_ledger(&led, "s0");
+        return tier.solve(qp, nullptr, io, QpSolveOverrides{});
+    };
+    // `want`: the raw status, MEASURED (MKL, Release): kIterationLimit for the budget, else
+    // kNumericalError -- so no downgraded class here writes a ledger report.
+    const auto expect_report = [](const IpqpResult &r, const Ledger &led, const char *tag,
+                                  QpStatus want) {
+        SCOPED_TRACE(tag);
+        EXPECT_EQ(r.status, want);
+        EXPECT_TRUE(r.certificate_downgraded);
+        EXPECT_EQ(r.second_order.value, QpSecondOrder::kUnverified);
+        EXPECT_FALSE(r.second_order.diagnostics.indication.has_value());
+        EXPECT_FALSE(r.second_order.diagnostics.convexity_basis.has_value());
+        EXPECT_TRUE(second_order_report_well_formed(r.second_order));
+        ASSERT_EQ(led.records().size(), 1U);
+        const SolveRecord &rec = led.records()[0];
+        EXPECT_EQ(rec.second_order.has_value(), r.status == QpStatus::kOptimal);
+        EXPECT_EQ(rec.second_order_diagnostics.has_value(), r.status == QpStatus::kOptimal);
+        if (rec.second_order.has_value()) {
+            EXPECT_EQ(*rec.second_order, r.second_order.value);
+            EXPECT_EQ(*rec.second_order_diagnostics, r.second_order.diagnostics);
+        }
+    };
+    // The control: a clean final read, kIndicated, its ledger record carries the report.
+    Index clean_factorizations = 0;
+    {
+        Ledger led;
+        const IpqpResult r = run(IpqpOptions{}, led);
+        ASSERT_EQ(r.status, QpStatus::kOptimal);
+        ASSERT_FALSE(r.certificate_downgraded);
+        EXPECT_EQ(r.second_order.value, QpSecondOrder::kIndicated);
+        ASSERT_EQ(led.records().size(), 1U);
+        EXPECT_EQ(led.records()[0].second_order,
+                  std::optional<QpSecondOrder>(r.second_order.value));
+        clean_factorizations = r.counters.ipqp_factorizations;
+    }
+    {
+        IpqpOptions io;
+        io.require_final_inertia = false;
+        Ledger led;
+        const IpqpResult r = run(io, led);
+        EXPECT_EQ(r.counters.ipqp_final_inertia_read, 3);
+        expect_report(r, led, "option off", QpStatus::kNumericalError);
+    }
+    {
+        IpqpOptions io;
+        io.max_factorizations = clean_factorizations - 1; // every factorization but the read
+        Ledger led;
+        const IpqpResult r = run(io, led);
+        EXPECT_EQ(r.counters.ipqp_final_inertia_read, 3);
+        EXPECT_EQ(r.counters.ipqp_escape_budget, 1);
+        expect_report(r, led, "budget", QpStatus::kIterationLimit);
+    }
+    {
+        InertiaEvidence wrong;
+        wrong.state = InertiaEvidence::State::kObserved;
+        wrong.positive = 2;
+        wrong.negative = 3;
+        wrong.zero = 0;
+        wrong.zero_is_derived = true;
+        wrong.perturbed_pivots = 0;
+        Injector::reset();
+        Injector::active = true;
+        Injector::on_iteration_reads = false;
+        Injector::evidence = wrong;
+        Ledger led;
+        const IpqpResult r = run(IpqpOptions{}, led);
+        EXPECT_EQ(r.counters.ipqp_final_inertia_read, 1);
+        expect_report(r, led, "wrong", QpStatus::kNumericalError);
+    }
+    for (const bool pert : {false, true}) {
+        Injector::reset();
+        Injector::active = true;
+        Injector::on_iteration_reads = false;
+        Injector::evidence =
+            pert ? perturbed(3, 2) : unusable(InertiaEvidence::State::kQueryFailed);
+        Ledger led;
+        const IpqpResult r = run(IpqpOptions{}, led);
+        EXPECT_EQ(r.counters.ipqp_final_inertia_read, 2);
+        expect_report(r, led, pert ? "perturbed" : "unreadable", QpStatus::kNumericalError);
+    }
+    {
+        Injector::reset();
+        Injector::active = true;
+        Injector::on_final_read = false;
+        Injector::evidence = unusable(InertiaEvidence::State::kQueryFailed);
+        Ledger led;
+        const IpqpResult r = run(IpqpOptions{}, led);
+        EXPECT_TRUE(r.inertia_evidence_failed);
+        EXPECT_EQ(r.counters.ipqp_final_inertia_read, 0) << "the final read itself was clean";
+        expect_report(r, led, "evidence failure", QpStatus::kNumericalError);
+    }
+    Injector::reset();
 }
 
 } // namespace hven

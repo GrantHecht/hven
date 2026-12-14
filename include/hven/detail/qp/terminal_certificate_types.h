@@ -33,7 +33,7 @@ enum class QpCertificateRefusal : int {
     kSign = 5,                  ///< a wrong-signed multiplier past tau_D
     kStationarity = 6,          ///< stationarity past tau_S (data scale, every column)
     kComplementarity = 7,       ///< the complementarity gap past tau_C
-    kSecondOrderUnverified = 8, ///< nonconvex H and no trusted inertia verdict
+    kSecondOrderUnverified = 8, ///< H not known convex; the read was not a clean agreement
 };
 
 /// @brief A short stable name for @p r ("none", "row_structural", ...).
@@ -82,8 +82,12 @@ struct TerminalCertificate {
     double dual_sign = 0.0;
     /// C: sum_j max(lambda_j, 0) max(0, b_j - a_j x) + sum_i |z_i| dist_i over max(1, |f(x)|).
     double complementarity = 0.0;
-    bool nonconvex = false;      ///< H neither structurally convex nor declared convex
-    bool inertia_trusted = true; ///< the deciding inertia verdict was a trusted kOk (or convex)
+    /// H neither structurally convex nor declared convex. A legacy decision input; the report
+    /// is QpSolution::second_order.
+    bool nonconvex = false;
+    /// The deciding inertia verdict was a clean agreeing kOk (or H convex). A legacy decision
+    /// input, meaningful only when `read`; the report is QpSolution::second_order.
+    bool inertia_trusted = true;
     /// Working members whose multiplier is at most tau_D of the data scale (reported, never
     /// refused: the working face's null space is then smaller than the critical cone).
     Index weakly_active = 0;

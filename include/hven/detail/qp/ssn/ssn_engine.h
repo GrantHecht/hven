@@ -1128,6 +1128,11 @@ class SsnEngine {
     bool deferred_pending_ = false;
     Index deferred_pos_ = 0;
     Index deferred_neg_ = 0;
+    // The second-order report's evidence (S0, reporting only; read by nothing else): the shifts
+    // the pending verdict's matrix carries, and the last solve's structural convexity basis.
+    double deferred_delta_ = 0.0;
+    double deferred_mu_ = 0.0;
+    std::optional<QpConvexityBasis> convexity_;
     Index deferred_attempt_ = 0;
     double deferred_fb_residual_ = 0.0;
     double deferred_fb_tol_ = 0.0;

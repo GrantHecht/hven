@@ -230,6 +230,7 @@ QpSolution QnLiftBridge::solve(const QpEngine &engine, const QpProblem &qp,
     const MixedLift *L = nullptr;
     const QpProblem &lp = lifted(qp, &L);
     QpSolution out = unlift_walk(*L, engine.solve(lp, o));
+    out.second_order.diagnostics.formulation = QpFormulation::kQuasiNewtonMixedLift; // S0
     tally_.kwrong_seen += walk_read_wrong_inertia(out.counters) ? 1 : 0;
     return out;
 }
@@ -239,6 +240,7 @@ QpSolution QnLiftBridge::solve(const QpEngine &engine, const QpProblem &qp, cons
     const MixedLift *L = nullptr;
     const QpProblem &lp = lifted(qp, &L);
     QpSolution out = unlift_walk(*L, engine.solve(lp, lift_walk_seed(*L, seed), o));
+    out.second_order.diagnostics.formulation = QpFormulation::kQuasiNewtonMixedLift; // S0
     tally_.kwrong_seen += walk_read_wrong_inertia(out.counters) ? 1 : 0;
     return out;
 }
@@ -249,6 +251,7 @@ QpSolution QnLiftBridge::solve(const QpEngine &engine, const QpProblem &qp, cons
     const MixedLift *L = nullptr;
     const QpProblem &lp = lifted(qp, &L);
     QpSolution out = unlift_walk(*L, engine.solve(lp, lift_walk_seed(*L, seed), o, hot));
+    out.second_order.diagnostics.formulation = QpFormulation::kQuasiNewtonMixedLift; // S0
     tally_.kwrong_seen += walk_read_wrong_inertia(out.counters) ? 1 : 0;
     return out;
 }
@@ -265,6 +268,7 @@ QpStatus QnLiftBridge::refine_on_face(const QpEngine &engine, const QpProblem &q
     QpSolution lout;
     const QpStatus outcome = engine.refine_on_face(lp, lface, o, lout);
     out = unlift_walk(*L, std::move(lout));
+    out.second_order.diagnostics.formulation = QpFormulation::kQuasiNewtonMixedLift; // S0
     tally_.kwrong_seen += walk_read_wrong_inertia(out.counters) ? 1 : 0;
     return outcome;
 }
@@ -306,6 +310,7 @@ void QnLiftBridge::solve(SsnEngine &engine, const QpProblem &qp, const SsnStart 
         ls.activity_hint.bounds.resize(static_cast<std::size_t>(nl), BoundState::kFree);
     }
     engine.solve(lp, ls, sopts, o, out);
+    out->second_order.diagnostics.formulation = QpFormulation::kQuasiNewtonMixedLift; // S0
     head_if(out->x, nl, n);
     head_if(out->lambda_e, mel, me);
     head_if(out->z, nl, n);
@@ -361,6 +366,7 @@ IpqpResult QnLiftBridge::solve(IpqpEngine &engine, const QpProblem &qp, const Ip
         sp = &ls;
     }
     IpqpResult res = engine.solve(lp, sp, iopts, o);
+    res.second_order.diagnostics.formulation = QpFormulation::kQuasiNewtonMixedLift; // S0
     // The tier's own carry now has this lift's sizes (ipqp_seed_usable).
     ipqp_n_ = n;
     ipqp_me_ = me;

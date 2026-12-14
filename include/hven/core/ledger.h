@@ -7,6 +7,7 @@
 #include <string>
 #include <vector>
 
+#include <hven/core/qp_second_order.h>
 #include <hven/core/solver_counters.h>
 #include <hven/core/solver_status.h>
 #include <hven/core/start_level.h>
@@ -29,6 +30,15 @@ struct SolveRecord {
     std::optional<QpInexactReason> inexact_reason;
     /// @brief Performance counters for the solve.
     QpCounters counters;
+    /// @brief STABLE. The second-order evidence behind the engine's answer (QpSecondOrder;
+    ///        docs/qp-subproblems.md, "Second-order evidence"): present iff `status` (the
+    ///        engine's raw status) is kOptimal or kInexact. It describes the QP handed to the
+    ///        engine: in quasi-Newton mode that is the lifted QP. Reporting only.
+    std::optional<QpSecondOrder> second_order;
+    /// @brief DIAGNOSTIC (may change at any breaking release, never in a patch release). The
+    ///        provenance of `second_order`, present iff it is. Its `formulation` always reads
+    ///        kAsPosed here: an engine cannot know that its caller lifted the problem.
+    std::optional<QpSecondOrderDiagnostics> second_order_diagnostics;
 };
 
 /// One record per WHOLE SQP DRIVER SOLVE -- the aggregate counters a caller

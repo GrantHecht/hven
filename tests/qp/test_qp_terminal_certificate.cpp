@@ -409,6 +409,8 @@ TEST(QpTerminalCertificate, WalkRecordsAFailedReadingWithoutActingOnIt) {
     EXPECT_TRUE(s.certificate.read);
     EXPECT_TRUE(s.certificate.nonconvex);
     EXPECT_EQ(s.counters.diagnostics.terminal_certificate.reads, 1);
+    // The second-order report (S0 spec r6, section 7 #16): a clean agreeing read, not a proof.
+    EXPECT_EQ(s.second_order.value, hven::QpSecondOrder::kIndicated);
 
     Eigen::MatrixXd Ae(2, 1);
     Ae << 1.0, 1.0;

@@ -12,10 +12,12 @@
 
 #include <cmath>
 #include <cstddef>
+#include <cstdio>
 #include <filesystem>
 #include <fstream>
 #include <functional>
 #include <limits>
+#include <optional>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -23,12 +25,16 @@
 
 #include <gtest/gtest.h>
 
+#include <hven/core/ledger.h>
 #include <hven/core/qp_second_order.h>
+#include <hven/detail/qp/ipqp/ipqp_engine.h>
 #include <hven/detail/qp/qp_problem.h>
 #include <hven/detail/qp/second_order_report.h>
+#include <hven/detail/qp/ssn/ssn_engine.h>
 #include <hven/detail/qp/terminal_certificate_types.h>
 #include <hven/detail/qp/walk/walk_engine.h>
 #include <hven/detail/sqp/qp_inexact_acceptance.h>
+#include <hven/qp/qp_options.h>
 #include <hven/qp/qp_types.h>
 
 #ifndef HVEN_SRC_ROOT
@@ -401,6 +407,434 @@ TEST(QpSecondOrderTypes, InvariantWRejectsEveryMalformedReport) {
     r = QpSecondOrderReport{};
     r.diagnostics.indication = face_indication();
     EXPECT_FALSE(second_order_report_well_formed(r)) << "an indication on kUnverified";
+}
+
+// ---- C3 producers: the walk, face refinement, SSN, IPQP and the ledger (T4-T8) ------------
+
+hven::detail::QpProblem dense_qp(const Eigen::MatrixXd &H, const Eigen::VectorXd &g,
+                                 const Eigen::MatrixXd &Ae, const Eigen::VectorXd &be,
+                                 const Eigen::MatrixXd &Ai, const Eigen::VectorXd &bi,
+                                 const Eigen::VectorXd &lo, const Eigen::VectorXd &up) {
+    QpProblem qp;
+    const Eigen::MatrixXd Hu = H.triangularView<Eigen::Upper>();
+    qp.H = Hu.sparseView();
+    qp.g = g;
+    qp.Ae = Ae.sparseView();
+    qp.Ae.resize(Ae.rows(), H.rows());
+    qp.Ae = Ae.sparseView();
+    qp.be = be;
+    qp.Ai = Ai.sparseView();
+    qp.Ai.resize(Ai.rows(), H.rows());
+    qp.Ai = Ai.sparseView();
+    qp.bi = bi;
+    qp.lower = lo;
+    qp.upper = up;
+    return qp;
+}
+
+Eigen::MatrixXd no_rows() { return Eigen::MatrixXd(0, 2); }
+
+// H = diag(-1, 1), g = (0.1, 0), box [-1, 1]^2: test_qp_terminal_certificate.cpp's reading fixture.
+QpProblem indefinite_box() {
+    Eigen::Matrix2d H;
+    H << -1.0, 0.0, 0.0, 1.0;
+    return dense_qp(H, Eigen::Vector2d(0.1, 0.0), no_rows(), Eigen::VectorXd(0), no_rows(),
+                    Eigen::VectorXd(0), Eigen::Vector2d(-1, -1), Eigen::Vector2d(1, 1));
+}
+
+// A PD, NON-diagonal H with one inequality row x0 + x1 <= 1 that is active at the answer.
+QpProblem pd_row_qp() {
+    Eigen::Matrix2d H;
+    H << 2.0, 0.5, 0.5, 1.0;
+    Eigen::MatrixXd Ai(1, 2);
+    Ai << 1.0, 1.0;
+    return dense_qp(H, Eigen::Vector2d(-2.0, -2.0), no_rows(), Eigen::VectorXd(0), Ai,
+                    Eigen::VectorXd::Constant(1, 1.0), Eigen::Vector2d(-5, -5),
+                    Eigen::Vector2d(5, 5));
+}
+
+hven::detail::QpEngine walk_engine(const hven::QpOptions &opts = hven::QpOptions{}) {
+    return hven::detail::QpEngine(opts, 1, hven::linear::DensePolicy::kNever,
+                                  hven::detail::QpExperimental{});
+}
+
+QpSecondOrderReport some_indicated_report() {
+    return make_second_order_report(std::nullopt, refined_indication(), 3, true);
+}
+
+TEST(QpSecondOrderWalk, AConvexQpReadsConvexStructuralWithTheWeakCount) {
+    Eigen::Matrix2d H;
+    H << 2.0, 0.0, 0.0, 1.0;
+    Eigen::MatrixXd Ai(1, 2);
+    Ai << 1.0, 1.0;
+    const QpProblem qp = dense_qp(H, Eigen::Vector2d(-4.0, -1.0), no_rows(), Eigen::VectorXd(0), Ai,
+                                  Eigen::VectorXd::Constant(1, 1.5), Eigen::Vector2d(0, 0),
+                                  Eigen::Vector2d(5, 0.25));
+    const hven::detail::QpSolution s = walk_engine().solve(qp);
+    ASSERT_EQ(s.status, hven::QpStatus::kOptimal);
+    EXPECT_EQ(s.second_order.value, QpSecondOrder::kConvex);
+    EXPECT_EQ(s.second_order.diagnostics.convexity_basis, QpConvexityBasis::kStructural);
+    EXPECT_FALSE(s.second_order.diagnostics.indication.has_value());
+    EXPECT_EQ(s.second_order.diagnostics.weak_working_members,
+              std::optional<Index>(s.certificate.weakly_active));
+    EXPECT_FALSE(s.second_order.diagnostics.hessian_declared_convex);
+    EXPECT_TRUE(second_order_report_well_formed(s.second_order));
+}
+
+TEST(QpSecondOrderWalk, AnIndefiniteQpWithACleanReadIsIndicatedAtTheExactDefaultShifts) {
+    const hven::QpOptions opts;
+    const hven::detail::QpSolution s = walk_engine(opts).solve(indefinite_box());
+    ASSERT_EQ(s.status, hven::QpStatus::kOptimal);
+    ASSERT_TRUE(s.certificate.read);
+    ASSERT_TRUE(s.certificate.nonconvex);
+    EXPECT_EQ(s.counters.diagnostics.suspect_escalations, 0);
+    EXPECT_EQ(s.counters.diagnostics.ascent_footprint_rungs, 0);
+    EXPECT_EQ(s.counters.diagnostics.dep_inertia_reread_flips, 0);
+    EXPECT_EQ(s.second_order.value, QpSecondOrder::kIndicated);
+    ASSERT_TRUE(s.second_order.diagnostics.indication.has_value());
+    const QpIndication &i = *s.second_order.diagnostics.indication;
+    EXPECT_EQ(i.matrix, QpIndicationMatrix::kWorkingFaceKkt);
+    EXPECT_EQ(i.diagonal, QpIndicationDiagonal::kScalarShifts);
+    EXPECT_EQ(i.regularization_primal, opts.primal_regularization);
+    EXPECT_EQ(i.regularization_dual, opts.dual_regularization);
+    EXPECT_EQ(i.regularization_primal, 1e-8);
+    EXPECT_EQ(i.regularization_dual, 1e-8);
+    EXPECT_FALSE(i.inertia.has_value()) << "the walk's main exit does not retain the counts";
+    EXPECT_FALSE(i.barrier_mu.has_value());
+    EXPECT_EQ(s.second_order.diagnostics.weak_working_members,
+              std::optional<Index>(s.certificate.weakly_active));
+    EXPECT_EQ(s.second_order.diagnostics.formulation, QpFormulation::kAsPosed);
+}
+
+TEST(QpSecondOrderWalk, ADeclarationIsCarriedAndNeverCredited) {
+    for (const QpProblem &qp : {pd_row_qp(), indefinite_box()}) {
+        hven::QpOptions opts;
+        opts.hessian_known_convex = true;
+        const hven::detail::QpSolution s = walk_engine(opts).solve(qp);
+        ASSERT_TRUE(s.status == hven::QpStatus::kOptimal || s.status == hven::QpStatus::kInexact);
+        EXPECT_NE(s.second_order.value, QpSecondOrder::kConvex);
+        EXPECT_NE(s.second_order.value, QpSecondOrder::kCertified);
+        EXPECT_FALSE(s.second_order.diagnostics.convexity_basis.has_value());
+        EXPECT_TRUE(s.second_order.diagnostics.hessian_declared_convex);
+        EXPECT_TRUE(second_order_report_well_formed(s.second_order));
+    }
+}
+
+TEST(QpSecondOrderWalk, ANonAnswerStatusCarriesTheDefaultReport) {
+    // x0 + x1 <= -3 on the box [-1, 1]^2: infeasible.
+    Eigen::MatrixXd Ai(1, 2);
+    Ai << 1.0, 1.0;
+    const QpProblem qp = dense_qp(Eigen::Matrix2d::Identity(), Eigen::Vector2d(0, 0), no_rows(),
+                                  Eigen::VectorXd(0), Ai, Eigen::VectorXd::Constant(1, -3.0),
+                                  Eigen::Vector2d(-1, -1), Eigen::Vector2d(1, 1));
+    const hven::detail::QpSolution s = walk_engine().solve(qp);
+    ASSERT_NE(s.status, hven::QpStatus::kOptimal);
+    ASSERT_NE(s.status, hven::QpStatus::kInexact);
+    EXPECT_EQ(s.second_order, QpSecondOrderReport{});
+}
+
+// ---- T5: refine_on_face ------------------------------------------------------------------
+
+hven::detail::QpSolution face_of(const Eigen::Vector2d &x, std::vector<hven::BoundState> bounds,
+                                 std::vector<bool> rows) {
+    hven::detail::QpSolution s;
+    s.x = x;
+    s.lambda_e = Eigen::VectorXd(0);
+    s.lambda_i = Eigen::VectorXd::Zero(static_cast<Index>(rows.size()));
+    s.z = Eigen::VectorXd::Zero(2);
+    s.bound_state = std::move(bounds);
+    s.ineq_active = std::move(rows);
+    s.tr_active.assign(2, false);
+    s.second_order = some_indicated_report(); // an input report that must never survive
+    return s;
+}
+
+TEST(QpSecondOrderRefine, ATakenRefinementIsIndicatedOnTheRefinedFaceWithItsCounts) {
+    const hven::QpOptions opts;
+    const auto face = face_of(Eigen::Vector2d(0.2, 0.8),
+                              {hven::BoundState::kFree, hven::BoundState::kFree}, {true});
+    hven::detail::QpSolution out;
+    ASSERT_EQ(
+        walk_engine(opts).refine_on_face(pd_row_qp(), face, hven::detail::QpSolveOverrides{}, out),
+        hven::QpStatus::kOptimal);
+    EXPECT_EQ(out.second_order.value, QpSecondOrder::kIndicated);
+    ASSERT_TRUE(out.second_order.diagnostics.indication.has_value());
+    const QpIndication &i = *out.second_order.diagnostics.indication;
+    EXPECT_EQ(i.matrix, QpIndicationMatrix::kRefinedFaceKkt);
+    EXPECT_EQ(i.diagonal, QpIndicationDiagonal::kScalarShifts);
+    EXPECT_EQ(i.regularization_primal, opts.primal_regularization) << "never 0, 0";
+    EXPECT_EQ(i.regularization_dual, opts.dual_regularization) << "never 0, 0";
+    EXPECT_GT(i.regularization_primal, 0.0);
+    ASSERT_TRUE(i.inertia.has_value());
+    EXPECT_EQ(i.inertia->expected_positive, 2);
+    EXPECT_EQ(i.inertia->expected_negative, 1);
+    EXPECT_EQ(i.inertia->observed_positive, i.inertia->expected_positive);
+    EXPECT_EQ(i.inertia->observed_negative, i.inertia->expected_negative);
+    EXPECT_EQ(out.second_order.diagnostics.weak_working_members,
+              std::optional<Index>(out.certificate.weakly_active));
+    EXPECT_FALSE(out.second_order.diagnostics.hessian_declared_convex);
+}
+
+TEST(QpSecondOrderRefine, EveryEarlyFailureReturnsTheDefaultReportNotTheInputFaces) {
+    const auto engine = walk_engine();
+    const QpProblem qp = pd_row_qp();
+    // (i) the rank pre-screen: one working row, no free variable.
+    {
+        const auto face = face_of(Eigen::Vector2d(-5, -5),
+                                  {hven::BoundState::kAtLower, hven::BoundState::kAtLower}, {true});
+        hven::detail::QpSolution out;
+        ASSERT_EQ(engine.refine_on_face(qp, face, hven::detail::QpSolveOverrides{}, out),
+                  hven::QpStatus::kNumericalError);
+        EXPECT_EQ(out.second_order, QpSecondOrderReport{});
+    }
+    // (ii) nothing to solve: every variable pinned, no row working.
+    {
+        const auto face =
+            face_of(Eigen::Vector2d(-5, -5),
+                    {hven::BoundState::kAtLower, hven::BoundState::kAtLower}, {false});
+        hven::detail::QpSolution out;
+        ASSERT_EQ(engine.refine_on_face(qp, face, hven::detail::QpSolveOverrides{}, out),
+                  hven::QpStatus::kNumericalError);
+        EXPECT_EQ(out.second_order, QpSecondOrderReport{});
+    }
+    // (iii) an unreadable face: a non-finite point.
+    {
+        auto face = face_of(Eigen::Vector2d(0.2, 0.8),
+                            {hven::BoundState::kFree, hven::BoundState::kFree}, {true});
+        face.x(0) = std::numeric_limits<double>::quiet_NaN();
+        hven::detail::QpSolution out;
+        ASSERT_EQ(engine.refine_on_face(qp, face, hven::detail::QpSolveOverrides{}, out),
+                  hven::QpStatus::kNumericalError);
+        EXPECT_EQ(out.second_order, QpSecondOrderReport{});
+    }
+    // (iv) the inertia is not kOk: the indefinite box's free face (H = diag(-1, 1)).
+    {
+        const auto face = face_of(Eigen::Vector2d(0.1, 0.0),
+                                  {hven::BoundState::kFree, hven::BoundState::kFree}, {});
+        hven::detail::QpSolution out;
+        ASSERT_EQ(
+            engine.refine_on_face(indefinite_box(), face, hven::detail::QpSolveOverrides{}, out),
+            hven::QpStatus::kNumericalError);
+        EXPECT_EQ(out.second_order, QpSecondOrderReport{});
+    }
+    // (v) the row gate: with no row working, the face's minimizer (0.571, 1.714) violates
+    // x0 + x1 <= 1.
+    {
+        const auto face = face_of(Eigen::Vector2d(0.0, 0.0),
+                                  {hven::BoundState::kFree, hven::BoundState::kFree}, {false});
+        hven::detail::QpSolution out;
+        ASSERT_EQ(engine.refine_on_face(qp, face, hven::detail::QpSolveOverrides{}, out),
+                  hven::QpStatus::kNumericalError);
+        EXPECT_EQ(out.second_order, QpSecondOrderReport{});
+    }
+    // An answer is a REBUILT report, never the input face's: x1 pinned at its upper bound with the
+    // row working returns kInexact (observed) with the refined face's own counts.
+    {
+        const auto face = face_of(Eigen::Vector2d(-4, 5),
+                                  {hven::BoundState::kFree, hven::BoundState::kAtUpper}, {true});
+        hven::detail::QpSolution out;
+        ASSERT_EQ(engine.refine_on_face(qp, face, hven::detail::QpSolveOverrides{}, out),
+                  hven::QpStatus::kInexact);
+        EXPECT_NE(out.second_order, face.second_order);
+        EXPECT_TRUE(second_order_report_well_formed(out.second_order));
+    }
+}
+
+// ---- T6: SSN ------------------------------------------------------------------------------
+
+struct SsnRun {
+    hven::detail::SsnResult r;
+    std::optional<bool> finished;
+};
+
+SsnRun run_ssn(const QpProblem &qp, hven::detail::SsnSafeguards guard, int deferred) {
+    hven::detail::SsnEngine engine(hven::QpOptions{}, 0, hven::linear::DensePolicy::kNever);
+    hven::detail::SsnOptions sopts;
+    sopts.safeguards = guard;
+    sopts.defer_certification = deferred != 0;
+    SsnRun run;
+    engine.solve(qp, hven::detail::SsnStart{}, sopts, &run.r);
+    if (run.r.certification_deferred) {
+        if (deferred == 1) {
+            run.finished = engine.finish_deferred_certification(&run.r);
+        } else {
+            engine.discard_deferred_certification();
+        }
+    }
+    return run;
+}
+
+TEST(QpSecondOrderSsn, BareModeStandsOnTheStructuralBasisAlone) {
+    const SsnRun nonconvex = run_ssn(pd_row_qp(), hven::detail::SsnSafeguards::kBare, 0);
+    ASSERT_EQ(nonconvex.r.status, hven::QpStatus::kOptimal);
+    EXPECT_EQ(nonconvex.r.second_order.value, QpSecondOrder::kUnverified);
+    EXPECT_FALSE(nonconvex.r.second_order.diagnostics.weak_working_members.has_value());
+    Eigen::Matrix2d H;
+    H << 2.0, 0.0, 0.0, 1.0;
+    QpProblem convex = pd_row_qp();
+    const Eigen::MatrixXd Hu = H.triangularView<Eigen::Upper>();
+    convex.H = Hu.sparseView();
+    const SsnRun c = run_ssn(convex, hven::detail::SsnSafeguards::kBare, 0);
+    ASSERT_EQ(c.r.status, hven::QpStatus::kOptimal);
+    EXPECT_EQ(c.r.second_order.value, QpSecondOrder::kConvex);
+}
+
+TEST(QpSecondOrderSsn, AGuardedCleanReadIsIndicatedWithItsCountsAndTheBaseShifts) {
+    const hven::QpOptions opts;
+    const SsnRun run = run_ssn(pd_row_qp(), hven::detail::SsnSafeguards::kFull, 0);
+    ASSERT_EQ(run.r.status, hven::QpStatus::kOptimal);
+    ASSERT_EQ(run.r.second_order.value, QpSecondOrder::kIndicated);
+    const QpIndication &i = *run.r.second_order.diagnostics.indication;
+    EXPECT_EQ(i.matrix, QpIndicationMatrix::kSsnGeneralizedJacobian);
+    EXPECT_EQ(i.diagonal, QpIndicationDiagonal::kSsnActivityWeights);
+    EXPECT_EQ(i.regularization_primal, opts.primal_regularization) << "sigma dropped to 0";
+    EXPECT_EQ(i.regularization_dual, opts.dual_regularization);
+    ASSERT_TRUE(i.inertia.has_value());
+    EXPECT_EQ(i.inertia->observed_positive, i.inertia->expected_positive);
+    EXPECT_EQ(i.inertia->observed_negative, i.inertia->expected_negative);
+    EXPECT_FALSE(run.r.second_order.diagnostics.weak_working_members.has_value());
+}
+
+TEST(QpSecondOrderSsn, DeferredFinishIndicatesDiscardKeepsTheDeferralAndAFailedFinishIsDefault) {
+    const SsnRun finished = run_ssn(pd_row_qp(), hven::detail::SsnSafeguards::kFull, 1);
+    ASSERT_EQ(finished.finished, std::optional<bool>(true));
+    EXPECT_EQ(finished.r.second_order.value, QpSecondOrder::kIndicated);
+    EXPECT_TRUE(second_order_report_well_formed(finished.r.second_order));
+
+    const SsnRun discarded = run_ssn(pd_row_qp(), hven::detail::SsnSafeguards::kFull, 2);
+    ASSERT_TRUE(discarded.r.certification_deferred);
+    EXPECT_EQ(discarded.r.second_order.value, QpSecondOrder::kUnverified) << "nothing read";
+
+    // The L1 fixture (min -x0 x1 on [0,1]^2) from a cold start: deferred, then finish reads
+    // kSuspect (MEASURED on MKL, Release): kOptimal stands, the report on the basis alone --
+    // none here, so kUnverified.
+    Eigen::Matrix2d H;
+    H << 0.0, -1.0, -1.0, 0.0;
+    const QpProblem l1 =
+        dense_qp(H, Eigen::Vector2d(0, 0), no_rows(), Eigen::VectorXd(0), no_rows(),
+                 Eigen::VectorXd(0), Eigen::Vector2d(0, 0), Eigen::Vector2d(1, 1));
+    const SsnRun l1run = run_ssn(l1, hven::detail::SsnSafeguards::kFull, 1);
+    EXPECT_TRUE(second_order_report_well_formed(l1run.r.second_order));
+    EXPECT_NE(l1run.r.second_order.value, QpSecondOrder::kConvex) << "no structural basis";
+#ifndef USE_ACCELERATE_SPARSE
+    ASSERT_EQ(l1run.finished, std::optional<bool>(true));
+    EXPECT_EQ(l1run.r.status, hven::QpStatus::kOptimal);
+    EXPECT_EQ(l1run.r.second_order.value, QpSecondOrder::kUnverified);
+#endif
+}
+
+// T6c (P12): the guarded verification's kSuspect verdict issues kOptimal with no indication. A
+// singular PSD, non-diagonal H (rank one) with both shifts 0: at sigma = 0 the generalized
+// Jacobian is singular, so the read cannot agree. MEASURED on MKL (Release): kOptimal, not
+// deferred, kUnverified; the same QP at the default shifts reads kOk (the control).
+TEST(QpSecondOrderSsn, AGuardedSuspectVerdictIssuesOptimalWithoutAnIndication) {
+    Eigen::Matrix2d H;
+    H << 1.0, 1.0, 1.0, 1.0;
+    const QpProblem qp =
+        dense_qp(H, Eigen::Vector2d(-1.0, -1.0), no_rows(), Eigen::VectorXd(0), no_rows(),
+                 Eigen::VectorXd(0), Eigen::Vector2d(-5, -5), Eigen::Vector2d(5, 5));
+    for (const double reg : {0.0, 1e-8}) {
+        SCOPED_TRACE(reg);
+        hven::QpOptions o;
+        o.primal_regularization = reg;
+        o.dual_regularization = reg;
+        hven::detail::SsnEngine e(o, 0, hven::linear::DensePolicy::kNever);
+        hven::detail::SsnResult r;
+        e.solve(qp, hven::detail::SsnStart{}, hven::detail::SsnOptions{}, &r);
+        EXPECT_TRUE(second_order_report_well_formed(r.second_order));
+        EXPECT_NE(r.second_order.value, QpSecondOrder::kConvex) << "no structural basis";
+        EXPECT_FALSE(r.certification_deferred);
+#ifndef USE_ACCELERATE_SPARSE
+        ASSERT_EQ(r.status, hven::QpStatus::kOptimal);
+        EXPECT_EQ(r.second_order.value,
+                  reg == 0.0 ? QpSecondOrder::kUnverified : QpSecondOrder::kIndicated);
+#endif
+    }
+}
+
+// ---- T7: IPQP -----------------------------------------------------------------------------
+
+TEST(QpSecondOrderIpqp, ACleanFinalReadIsIndicatedWithTheBarrierFieldsAndTheLedgerCarriesIt) {
+    hven::detail::IpqpEngine engine{hven::QpOptions{}};
+    hven::Ledger ledger;
+    engine.attach_ledger(&ledger, "t7");
+    const hven::detail::IpqpResult r =
+        engine.solve(pd_row_qp(), nullptr, hven::IpqpOptions{}, hven::detail::QpSolveOverrides{});
+    ASSERT_EQ(r.status, hven::QpStatus::kOptimal);
+    ASSERT_FALSE(r.certificate_downgraded);
+    ASSERT_EQ(r.second_order.value, QpSecondOrder::kIndicated);
+    const QpIndication &i = *r.second_order.diagnostics.indication;
+    EXPECT_EQ(i.matrix, QpIndicationMatrix::kIpqpProximalKkt);
+    EXPECT_EQ(i.diagonal, QpIndicationDiagonal::kIpqpBarrierWeights);
+    ASSERT_TRUE(i.barrier_mu.has_value());
+    EXPECT_GT(*i.barrier_mu, 0.0) << "a QP with bounds has complementarity pairs";
+    EXPECT_TRUE(i.kept_tight_sides.has_value());
+    EXPECT_EQ(i.kept_tight, std::optional<bool>(r.read_kept_tight));
+    ASSERT_TRUE(i.inertia.has_value());
+    EXPECT_FALSE(r.second_order.diagnostics.weak_working_members.has_value());
+    ASSERT_EQ(ledger.records().size(), 1U);
+    EXPECT_EQ(ledger.records()[0].second_order, std::optional<QpSecondOrder>(r.second_order.value));
+    EXPECT_EQ(ledger.records()[0].second_order_diagnostics,
+              std::optional<hven::QpSecondOrderDiagnostics>(r.second_order.diagnostics));
+}
+
+TEST(QpSecondOrderIpqp, AnEqualityOnlyQpReadsAZeroBarrierParameterAndIsWellFormed) {
+    Eigen::Matrix2d H;
+    H << 2.0, 0.5, 0.5, 1.0;
+    Eigen::MatrixXd Ae(1, 2);
+    Ae << 1.0, -1.0;
+    const double inf = std::numeric_limits<double>::infinity();
+    const QpProblem qp =
+        dense_qp(H, Eigen::Vector2d(-1.0, 1.0), Ae, Eigen::VectorXd::Constant(1, 0.2), no_rows(),
+                 Eigen::VectorXd(0), Eigen::Vector2d(-inf, -inf), Eigen::Vector2d(inf, inf));
+    hven::detail::IpqpEngine engine{hven::QpOptions{}};
+    const hven::detail::IpqpResult r =
+        engine.solve(qp, nullptr, hven::IpqpOptions{}, hven::detail::QpSolveOverrides{});
+    ASSERT_EQ(r.status, hven::QpStatus::kOptimal);
+    EXPECT_TRUE(second_order_report_well_formed(r.second_order));
+    // MEASURED (MKL, Release): a clean read; no complementarity pair, so mu_meas is exactly 0.
+    ASSERT_EQ(r.second_order.value, QpSecondOrder::kIndicated);
+    EXPECT_EQ(r.second_order.diagnostics.indication->barrier_mu, std::optional<double>(0.0));
+}
+
+// P18: the pre-solve decline (a declaration-pinned variable) carries the default report, and its
+// ledger record none.
+TEST(QpSecondOrderIpqp, APreSolveDeclineCarriesTheDefaultReportAndItsLedgerRecordNone) {
+    QpProblem qp = pd_row_qp();
+    qp.lower(1) = 0.25;
+    qp.upper(1) = 0.25;
+    hven::detail::IpqpEngine engine{hven::QpOptions{}};
+    hven::Ledger ledger;
+    engine.attach_ledger(&ledger, "p18");
+    const hven::detail::IpqpResult r =
+        engine.solve(qp, nullptr, hven::IpqpOptions{}, hven::detail::QpSolveOverrides{});
+    ASSERT_TRUE(r.declined_pinned);
+    EXPECT_EQ(r.second_order, QpSecondOrderReport{});
+    ASSERT_EQ(ledger.records().size(), 1U);
+    EXPECT_FALSE(ledger.records()[0].second_order.has_value());
+    EXPECT_FALSE(ledger.records()[0].second_order_diagnostics.has_value());
+}
+
+// ---- T8: the walk's ledger ------------------------------------------------------------------
+
+TEST(QpSecondOrderLedger, BothMembersArePresentExactlyOnAnAnswer) {
+    auto engine = walk_engine();
+    hven::Ledger ledger;
+    engine.attach_ledger(&ledger, "t8");
+    const hven::detail::QpSolution answer = engine.solve(indefinite_box());
+    Eigen::MatrixXd Ai(1, 2);
+    Ai << 1.0, 1.0;
+    const hven::detail::QpSolution refused = engine.solve(dense_qp(
+        Eigen::Matrix2d::Identity(), Eigen::Vector2d(0, 0), no_rows(), Eigen::VectorXd(0), Ai,
+        Eigen::VectorXd::Constant(1, -3.0), Eigen::Vector2d(-1, -1), Eigen::Vector2d(1, 1)));
+    ASSERT_EQ(ledger.records().size(), 2U);
+    ASSERT_EQ(answer.status, hven::QpStatus::kOptimal);
+    EXPECT_EQ(ledger.records()[0].second_order,
+              std::optional<QpSecondOrder>(answer.second_order.value));
+    EXPECT_EQ(ledger.records()[0].second_order_diagnostics,
+              std::optional<hven::QpSecondOrderDiagnostics>(answer.second_order.diagnostics));
+    EXPECT_FALSE(ledger.records()[1].second_order.has_value());
+    EXPECT_FALSE(ledger.records()[1].second_order_diagnostics.has_value());
 }
 
 } // namespace

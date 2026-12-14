@@ -354,7 +354,10 @@ QpStatus QpEngine::refine_on_face(const QpProblem &qp_in, const QpSolution &face
         }
         return QpStatus::kNumericalError;
     }
-    if (detail::inertia_verdict(detail::kkt_inertia(kkt), ws.num_free(), me + n_working) !=
+    // The evidence is captured once: the verdict reads it, and so does the second-order report of
+    // an answer (S0, reporting only).
+    const hven::linear::InertiaEvidence face_inertia = detail::kkt_inertia(kkt);
+    if (detail::inertia_verdict(face_inertia, ws.num_free(), me + n_working) !=
         detail::InertiaVerdict::kOk) {
         return QpStatus::kNumericalError;
     }
@@ -404,7 +407,7 @@ QpStatus QpEngine::refine_on_face(const QpProblem &qp_in, const QpSolution &face
     // THE TERMINAL CERTIFICATE, ENFORCED (stage B; terminal_certificate.h): this face's answer is
     // returned as an optimal one, so it passes the walk's certificate or is not returned -- read
     // on the face's QP (TR pins fixed in place), z before the trust-region clearing, under the
-    // trusted kOk verdict checked above. The face solve above IS the unregularized re-solve
+    // clean agreeing kOk verdict checked above. The face solve above IS the unregularized re-solve
     // (solve_eqp's polish), so no repair is taken: a failed reading returns kInexact or
     // kNumericalError (below) and the caller decides.
     Vec z_cert;
@@ -431,6 +434,17 @@ QpStatus QpEngine::refine_on_face(const QpProblem &qp_in, const QpSolution &face
         ++out.counters.diagnostics.terminal_certificate.inexact;
         outcome = QpStatus::kInexact;
     }
+    // THE SECOND-ORDER REPORT of the two answer outcomes (S0, reporting only): the face's KKT
+    // matrix as factorized by solve_eqp, [H + delta I, A'; A, -mu I] at the effective shifts (its
+    // polish refines the answer on that factor and refactorizes nothing), read kOk above.
+    out.second_order = detail::make_second_order_report(
+        detail::qp_convexity_basis(qp_in),
+        QpIndication{QpIndicationMatrix::kRefinedFaceKkt, QpIndicationDiagonal::kScalarShifts,
+                     eff_opts.primal_regularization, eff_opts.dual_regularization, std::nullopt,
+                     std::nullopt, std::nullopt,
+                     detail::make_inertia_counts(face_inertia, ws.num_free(), me + n_working)},
+        out.certificate.weakly_active, eff_opts.hessian_known_convex);
+    assert(detail::second_order_report_well_formed(out.second_order));
     // Ruling 4: the exported multipliers are the ones the certificate read. Ruling 5: a column the
     // face leaves free that sits exactly on a bound with a non-negligible multiplier of the
     // admissible sign is reported at that bound (the caller's other exports are carried verbatim).
@@ -717,6 +731,11 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
     // THE TERMINAL CERTIFICATE READING (terminal_certificate.h): taken at the kOptimal site below
     // and exported on QpSolution::certificate. A reading: nothing in this function reads it back.
     detail::TerminalCertificate terminal_certificate;
+    // THE SECOND-ORDER REPORT'S EVIDENCE (S0, reporting only): written beside the certificate at
+    // its one assignment below, read by nothing but the report built at the export.
+    bool so_clean_read = false;
+    double so_delta = 0.0;
+    double so_mu = 0.0;
     if (tr_enabled) {
         // TODO(perf): this deep-copies H/Ae/Ai/g/be/bi every solve purely
         // to get a place to put lo_eff/up_eff, none of which ever differ
@@ -1283,6 +1302,11 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
         probe.refresh(ws);
 
         detail::InertiaVerdict verdict = detail::InertiaVerdict::kOk;
+        // The shifts this pass's matrix carries, and the mu-free re-read count before it (S0,
+        // reporting only: the second-order report's deciding shifts).
+        const double pass_delta = eff_opts.primal_regularization;
+        const double pass_mu = eff_opts.dual_regularization;
+        const Index pass_flips = counters.diagnostics.dep_inertia_reread_flips;
 #ifdef HVEN_TESTING
         // Cleared BEFORE the call, so a pass that reaches no verdict site
         // records ABSENCE rather than the previous pass's evidence.
@@ -2450,15 +2474,41 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                             // returns to the walk (gray row; sign or complementarity naming a
                             // member) or refuses (kNumericalError, the reason on
                             // QpSolution::certificate).
+                            const bool pass_trusted =
+                                verdict == detail::InertiaVerdict::kOk || convex_overruled;
                             const detail::TerminalCertOutcome cert_out =
                                 enforce_terminal_certificate(
                                     qp, ws, x, lambda_e, lambda_i, z, eff_opts, row_accuracy_cap,
-                                    row_accuracy_eq_rows,
-                                    verdict == detail::InertiaVerdict::kOk || convex_overruled,
+                                    row_accuracy_eq_rows, pass_trusted,
                                     gray_returns_left > 0 && gray_return_progress &&
                                         iter + 1 < eff_max_iter,
                                     iter + 1 < eff_max_iter, cert_budget, counters);
                             terminal_certificate = cert_out.cert;
+                            // THE SECOND-ORDER REPORT'S EVIDENCE (S0, reporting only): a clean
+                            // agreeing read decided this certificate -- the pass's own (direct,
+                            // Haynsworth, mu-free re-read, or the vacuous empty face) or
+                            // enforcement's one fresh re-read -- and the exact shifts of the
+                            // matrix it was taken on.
+                            {
+                                const bool fresh_decided =
+                                    !pass_trusted && cert_out.cert.inertia_trusted;
+                                const bool mu_free_decided =
+                                    counters.diagnostics.dep_inertia_reread_flips != pass_flips;
+                                so_clean_read =
+                                    verdict == detail::InertiaVerdict::kOk || fresh_decided;
+                                if (fresh_decided) {
+                                    so_delta = eff_opts.primal_regularization;
+                                    so_mu = eff_opts.dual_regularization;
+                                } else if (mu_free_decided) {
+                                    so_delta = pass_delta;
+                                    so_mu = 0.0;
+                                } else {
+                                    so_delta = pass_delta;
+                                    so_mu = pass_mu;
+                                }
+                                assert(pass_delta == eff_opts.primal_regularization);
+                                assert(mu_free_decided || pass_mu == eff_opts.dual_regularization);
+                            }
                             if (strict_gray) {
                                 // The strict reading's failure is recorded on the reading; a
                                 // reading that held now names row_gray, one that failed keeps
@@ -4148,6 +4198,40 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
     if (status == QpStatus::kInexact) {
         out.inexact_reason = detail::public_inexact_reason(out.certificate.reason);
     }
+    // THE SECOND-ORDER REPORT (S0, reporting only): built on an answer whose certificate was read;
+    // the default (nothing established) on every other exit, also when a read certificate
+    // accompanies a non-answer status.
+    {
+        const bool answered = status == QpStatus::kOptimal || status == QpStatus::kInexact;
+        const std::optional<QpConvexityBasis> basis = detail::qp_convexity_basis(qp_in);
+        if (answered && out.certificate.read) {
+            out.second_order = detail::make_second_order_report(
+                basis,
+                so_clean_read
+                    ? std::optional<QpIndication>(QpIndication{
+                          QpIndicationMatrix::kWorkingFaceKkt, QpIndicationDiagonal::kScalarShifts,
+                          so_delta, so_mu, std::nullopt, std::nullopt, std::nullopt, std::nullopt})
+                    : std::nullopt,
+                out.certificate.weakly_active, eff_opts.hessian_known_convex);
+        }
+        // The report and the legacy decision inputs agree (S0 spec r6, 6.1).
+        [[maybe_unused]] const detail::TerminalCertificate &c = out.certificate;
+        assert(detail::second_order_report_well_formed(out.second_order));
+        // The legacy flag's test is hessian_is_nonneg_diagonal || declared; the basis adds
+        // finiteness (a +inf diagonal passes the former only), so the basis implies the test.
+        assert(!c.read || !answered ||
+               (!c.nonconvex ==
+                (detail::hessian_is_nonneg_diagonal(qp_in.H) || eff_opts.hessian_known_convex)));
+        assert(!basis.has_value() || detail::hessian_is_nonneg_diagonal(qp_in.H));
+        assert(!answered || !c.nonconvex || (c.inertia_trusted == so_clean_read));
+        assert(!answered || !c.nonconvex ||
+               ((out.second_order.value == QpSecondOrder::kUnverified) == !c.inertia_trusted));
+        // A walk kOptimal needs `holds`, which fails on nonconvex && !inertia_trusted: an
+        // unverified kOptimal stands only where the legacy flag says not nonconvex (declared
+        // convexity; with a finite H that is the only case without a basis).
+        assert(status != QpStatus::kOptimal ||
+               out.second_order.value != QpSecondOrder::kUnverified || !c.nonconvex);
+    }
     // A kInexact exit carries it as a refusal did (qp-cert-contract): a caller that refuses the
     // answer reads what it read before.
     if (farkas.present && (status == QpStatus::kInfeasible || status == QpStatus::kNumericalError ||
@@ -4163,6 +4247,10 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
         rec.status = status;
         rec.inexact_reason = out.inexact_reason;
         rec.counters = counters;
+        if (status == QpStatus::kOptimal || status == QpStatus::kInexact) {
+            rec.second_order = out.second_order.value;
+            rec.second_order_diagnostics = out.second_order.diagnostics;
+        }
         ledger_->record(rec);
         ++solve_counter_;
     }

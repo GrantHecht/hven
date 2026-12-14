@@ -791,3 +791,36 @@ void expect_qp26_m42(QpWorkingSetAlgebra alg) {
 TEST(QpWa1AscentFootprint, YorknetQp26MatchedFaceBorder) { expect_qp26_m42(kBorder); }
 
 TEST(QpWa1AscentFootprint, YorknetQp26MatchedFaceRefactorize) { expect_qp26_m42(kRefactorize); }
+
+// S0 (the second-order report, spec r6 P5 / T4d): after the footprint rung lowered the dual shift,
+// the kIndicated report carries the shift of the matrix its deciding read was taken on -- the
+// value the engine formed, mu * kDualRegDecreaseFactor, compared == -- never the option's.
+TEST(QpWa1AscentFootprint, TheSecondOrderReportCarriesTheDualShiftTheRungFormed) {
+    const QpProblem qp = synthetic_face(1e-4, 1.0);
+    const double mu = 1e-8; // walk_seeded's default
+    const double rung_mu = mu * kDualRegDecreaseFactor;
+    for (const auto alg : {kRefactorize, kBorder}) {
+        SCOPED_TRACE(alg_name(alg));
+        const Walk w = walk_seeded(qp, alg, mu);
+        const QpSolution &s = w.solution;
+        const auto &so = s.second_order;
+        EXPECT_TRUE(second_order_report_well_formed(so));
+        ASSERT_FALSE(w.records.empty());
+        if (so.value == QpSecondOrder::kIndicated &&
+            s.counters.diagnostics.dep_inertia_reread_flips == 0) {
+            // Every build: the reported dual shift is the deciding pass's own.
+            EXPECT_EQ(so.diagnostics.indication->regularization_dual, w.records.back().dual_mu);
+        }
+#if HVEN_TEST_ROUTE_REFERENCE
+        // MEASURED (reference build, both algebras): kOptimal after one rung, no re-read flip.
+        ASSERT_EQ(static_cast<int>(s.status), static_cast<int>(QpStatus::kOptimal));
+        EXPECT_EQ(s.counters.diagnostics.ascent_footprint_rungs, 1);
+        EXPECT_EQ(s.counters.diagnostics.dep_inertia_reread_flips, 0);
+        ASSERT_EQ(so.value, QpSecondOrder::kIndicated);
+        EXPECT_EQ(so.diagnostics.indication->regularization_dual, rung_mu);
+        EXPECT_NE(so.diagnostics.indication->regularization_dual, mu);
+        EXPECT_EQ(so.diagnostics.indication->regularization_primal,
+                  QpOptions{}.primal_regularization);
+#endif
+    }
+}

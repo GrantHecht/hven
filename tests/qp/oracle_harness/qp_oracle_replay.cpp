@@ -327,6 +327,9 @@ void cert_reading(const QpSolution &s, ArmOut &o) {
     HVEN_QPH_CERT(refusals)
     HVEN_QPH_CERT(bound_exports)
 #undef HVEN_QPH_CERT
+    // S0: the second-order label's integer (QpSecondOrder), appended after every pre-existing key.
+    o.k.emplace_back("cert_second_order",
+                     static_cast<double>(static_cast<int>(s.second_order.value)));
 }
 
 // The dump's experimental configuration (none for an external dump), which an arm then edits.
