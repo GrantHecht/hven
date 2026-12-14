@@ -29,6 +29,7 @@ import QpKernelProofs.FrobTrackFp
 import QpKernelProofs.FrobTrackFpFix
 import QpKernelProofs.R1Fp
 import QpKernelProofs.BandFp
+import QpKernelProofs.WeylFp
 
 /-!
 # QpKernelProofs: Lean formalization of the QP-kernel design (exact statements)

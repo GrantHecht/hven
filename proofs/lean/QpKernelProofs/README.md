@@ -414,6 +414,18 @@ test, which is a hypothesis per the general transcription rule. `BandFp.lean`.
 | `band_window` | part (ii): BAND (`σ_lo < τ ≤ σ_up`) ⇒ `τ/K ≤ σ_min(B)` and `σ_min(B) < K·τ` | proved | ADDED HYPOTHESIS `0 < σ_lo` (not in the design; necessary — see below), plus `0 < τ`, `σ_lo` valid lower bound, `σ_up` valid upper bound; stated for any `τ`, the design's `τ_B` included |
 | `band_untied_refuted` | part (ii) WITHOUT `σ_lo > 0` is FALSE | **refuted** | valid untied readings in `trivialModel`: `B = [η]`, `X̂ = [η⁻¹]`, `ρ_hi = 0`, `ξ_hi = η⁻¹`, `‖ẑ‖_lo = 1`, `(1+‖r‖)_hi = 1`, `τ = τ_B = 1.85e−11`; verdict BAND, part (i) intact, but `σ_lo = −η²` (the quotient `η(1−η)` rounds down a whole `η`), `K < 0`, and `σ_min < K·τ_B` fails (`0` is a valid lower bound, `K·τ_B < 0`). The design proof's "`σ_lo ≥ σ_up/K` by Claim OUT" assumes the sign. Same `pred`-of-underflowing-quotient family as group 13d |
 
+### Group 14f (PO-WEYL-FP) — UNREVIEWED, proved (statement under review)
+
+The lead's ruled transcription of WEYL-S (2026-12-14): `s := ρ_s ×dn γ_s` required finite `> 0`;
+`Φ̃_hi := (Φ_old /up s) /up s` (sequential, never `Φ_old /up s²`); `t := sqrt_up(Φ̃_hi) ×up ε`
+required `< 1`; `d := 1 −dn t` required `> 0`; `bound := (Φ̃_hi /up d) /up d`, refused if
+non-finite or `≤ 0`. `WeylFp.lean`, against the exact `weyl_s` (group 13b-adjacent, RankRepair).
+
+| Lean name | Statement | Verdict | Notes / added hypotheses |
+|---|---|---|---|
+| `FPModel.weylBound` | the executable bound with its four refusals | definition | the non-finiteness refusals are outside the no-overflow model; they only narrow the defined cases |
+| `weylBound_sound` | a non-refused `bound` certifies `B_new` nonsingular and `‖B_new⁻¹‖_F² ≤ bound` | proved | hypotheses: exactly `weyl_s`'s data hypotheses (old basis nonsingular, `Φ_old ≥ ‖B_old⁻¹‖_F²`, positive diagonals, `ρ_s ≤ min R_new/R_old`, `γ_s ≤ min C_new/C_old`, `ε ≥ ‖E‖₂`) plus `ε ≥ 0`; the exact premise `√Φ̃·ε < 1` is NOT assumed — the FP guard `t < 1` implies it; no-overflow execution |
+
 ### Group 11 (T6(b), code `ExactAccumulator` and `farkas_exact_exceeds`) — proved (statement reviewed)
 
 Formalized against `origin/m8-integration` @ `8b9280332` (`exact_sum.{h,cpp}`, `walk_engine.cpp`).

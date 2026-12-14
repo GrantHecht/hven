@@ -368,6 +368,8 @@ import QpKernelProofs
 #print axioms QpKernelProofs.FPModel.band_sigma_up_min
 #print axioms QpKernelProofs.FPModel.band_window
 #print axioms QpKernelProofs.band_untied_refuted
+-- Group 14f: PO-WEYL-FP
+#print axioms QpKernelProofs.FPModel.weylBound_sound
 -- Group 13d: FROB-TRACK-FP refuted
 #print axioms QpKernelProofs.FPModel.ft_T2_wrong_sign
 #print axioms QpKernelProofs.triv_gamma0
