@@ -31,6 +31,7 @@ import QpKernelProofs.R1Fp
 import QpKernelProofs.BandFp
 import QpKernelProofs.WeylFp
 import QpKernelProofs.CopFp
+import QpKernelProofs.BLemmaFp
 
 /-!
 # QpKernelProofs: Lean formalization of the QP-kernel design (exact statements)

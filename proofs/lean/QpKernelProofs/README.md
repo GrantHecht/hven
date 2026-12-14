@@ -451,6 +451,23 @@ Test S clears a set `J` (`Ψ_JJ` nonsingular and `y := Ψ_JJ⁻¹1` has a compon
 | `cop_sign_enclosure` | `y_i ≥ ŷ_i −dn (r /up (1 −dn ρ_hi))` for every `i`, with `A` nonsingular | proved | hypotheses: the two componentwise reading bounds and the ruled guard `1 −dn ρ_hi > 0`; `ρ_hi < 1` is NOT assumed — the guard implies it; no accuracy of `X̂`, `ŷ` assumed; no-overflow execution |
 | `cop_test_s_clears` | the verdict: computed `ŷ_i −dn δ_hi ≥ 0` clears the set (`(Ψ_JJ⁻¹1)_i ≥ 0`, `Ψ_JJ` nonsingular) | proved | immediate corollary |
 
+### Group 14i (B-FP, rev8 §5.2) — UNREVIEWED, proved (statement under review)
+
+The shipped `pivot_body` (`rank_certificate.cpp` at `61aad73a5`, lines 379–416):
+`piv_lo := max(0, |π̂| −dn E_dot(n, ν_a ×up ν_p))`;
+`H_hi := nrm2_hi(ĥ) +up (Γ(n) ×up α_F ×up ν_p) +up ((nη) ×up sqrt_up(m))`;
+`c_hi_B := ν_a /up σ_lo`; `d_lo_B := (piv_lo −dn (c_hi_B ×up H_hi)) /dn ν_p`. On the `ν_p`
+divisor (the lead's answered code question, 2026-12-14): `p = 0` DOES reach the division at
+`rank_certificate.cpp:411`, but `ν_p = nrm2_hi(p) > 0` by construction (`fp_outward.cpp:140`),
+and with `p = 0` the numerator is negative, so `d_lo_B` is trivially valid — the Lean theorem
+takes `ν_p > 0` as a hypothesis and assumes nothing else about `p`. `BLemmaFp.lean`.
+
+| Lean name | Statement | Verdict | Notes / added hypotheses |
+|---|---|---|---|
+| `vn_le_of_orth` | Pythagoras: adding an orthogonal vector cannot shorten | proved | helper |
+| `FPModel.pivLo`, `hHiB`, `cHiB`, `dLoB` | the four computed quantities, transcribed from `RC.cpp:404-411` | definition | `H_hi` keeps the shipped `(nη)√m` term (group 13a proved it removable; the shipped formula is the one modelled) |
+| `dLoB_sound` | `d_lo_B ≤ ‖a − Ac‖` for EVERY `c` (Lemma B's executable form) | proved | hypotheses: `a, p` finite doubles; `n, m ≤ 2²⁶`; `0 < σ` with `σ ≤ σ_min(A)` (`∀ v, σ‖v‖ ≤ ‖Av‖`); `α_F ≥ ‖A‖_F`; the ruled `ν_p > 0`; a least-squares solution `c*` with `Aᵀ(a − Ac*) = 0` (the same supplied-normal-equation hypothesis as `certify_rank_sound`). Route: BK-DOT (`dotFl_err` + `eDot`) for `piv_lo ≤ |aᵀp|`; group 13a's `H_hi` bound; Lemma B's argument at `σ` with `‖c*‖ ≤ ‖a‖/σ` by Pythagoras; a positive FP numerator forces `|aᵀp| > 0` hence `p ≠ 0`, and a nonpositive one is trivially below any distance |
+
 ### Group 11 (T6(b), code `ExactAccumulator` and `farkas_exact_exceeds`) — proved (statement reviewed)
 
 Formalized against `origin/m8-integration` @ `8b9280332` (`exact_sum.{h,cpp}`, `walk_engine.cpp`).

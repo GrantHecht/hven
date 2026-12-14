@@ -377,6 +377,9 @@ import QpKernelProofs
 #print axioms QpKernelProofs.isUnit_of_linf_residual
 #print axioms QpKernelProofs.FPModel.cop_sign_enclosure
 #print axioms QpKernelProofs.FPModel.cop_test_s_clears
+-- Group 14i: B-FP (rev8 section 5.2), pivot_body's d_lo_B
+#print axioms QpKernelProofs.vn_le_of_orth
+#print axioms QpKernelProofs.FPModel.dLoB_sound
 -- Group 13d: FROB-TRACK-FP refuted
 #print axioms QpKernelProofs.FPModel.ft_T2_wrong_sign
 #print axioms QpKernelProofs.triv_gamma0
