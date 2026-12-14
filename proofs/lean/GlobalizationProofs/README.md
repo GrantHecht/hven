@@ -985,3 +985,28 @@ subcase `abs_of_root_degenerate_flat`) — plus the plus-part cases
 classification. PER-ARC throughout: no uniformity in the direction or arc is claimed
 anywhere; file-4 statements that would need one introduce it as a named hypothesis. Audit:
 +50 theorems (262 → 312), axioms propext/Classical.choice/Quot.sound only, no sorry.
+
+**2026-12-14 — SR-5 file 4 (`Nonsmooth/CompositeArmijo`): the shipped-constant statements,
+PROVED after statement review. UNREVIEWED (proofs).** The same-day statement review approved
+S0/S1/S2/S3/S5/S7 as written and required R1–R4, applied exactly; the approved proof push is
+this module. Shipped constants as defs with checked artifact equalities (`sigmaArmijo` 1e-4
+funnel.h:98, `betaFunnel` 0.99 :110, `remainderFactor` 16 second_order_certificate.h:107,
+`sigmaEscape` 1e-4 second_order_certificate.cpp:45, `maxEscapes` 3 sqp_options.h:565).
+*S0/S1*: `hasRightExpansionAt_sum`, `composite_h_arc_expansion` — the certificate's h″
+classification formula (second_order_certificate.h:19-24), assembled row-by-row from files
+2–3. *S2*: `refute_sound` (+ `eventually_pos_of_curv_pos`). *S3*: `probe_step_dominates`
+(the t₁ formula, C = 16). *S4 (R1)*: `probe_sound` — the direction the exact-mode REFUTE
+relies on, under the named H-NOISE budget hypothesis (the R1 finding on the shipped budget's
+three-role compound and its x-only magnitudes is in `notes/nonsmooth-file4-statements.md`
+§S4) — and `probe_complete` (renamed completeness half); the vacuous eventual form dropped
+(R2). *S5*: `escape_armijo_eventually` at `sigmaEscape`. *S6 (R3)*:
+`multiplier_signs_determined` — the kink multipliers' signs PROVED from
+stationarity-along-d + criticality + the ℓ1 boxes (the `kMultiplierInconsistent` refusal now
+checks a theorem's conclusion) — and `pass_quadratic_le_composite` with H-MULT reduced
+accordingly. *S7*: `escape_budget_le`, `escape_h_strict_chain`. *S8 (R4)*: finite-scale
+`soc_arc_armijo` / `soc_full_step_armijo` / `soc_arc_funnel` with named H-REM2 — the Maratos
+content lives in the coefficient-bound hypothesis, witnessed by the committed example
+(`maratos_ray` q = 4 fails the bound at Δ = 1, `maratos_arc` w = (0,−8) gives q = −4 which
+satisfies it, `maratos_bound_gap`); the eventual forms survive only as `*_first_order`
+lemmas, labelled no-second-order-content, `hq` removed. Audit: +27 theorems (312 → 339),
+axioms propext/Classical.choice/Quot.sound only, no sorry.

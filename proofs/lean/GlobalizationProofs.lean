@@ -36,3 +36,4 @@ import GlobalizationProofs.IpmConformed
 import GlobalizationProofs.Nonsmooth.OneSided
 import GlobalizationProofs.Nonsmooth.MaxRule
 import GlobalizationProofs.Nonsmooth.L1Rule
+import GlobalizationProofs.Nonsmooth.CompositeArmijo

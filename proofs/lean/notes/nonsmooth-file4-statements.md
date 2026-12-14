@@ -1,8 +1,10 @@
-# Nonsmooth-composite module, file 4 (CompositeArmijo): shipped-constant statements, FOR REVIEW
+# Nonsmooth-composite module, file 4 (CompositeArmijo): shipped-constant statements
 
-2026-12-14. STATEMENTS ONLY, per the module approval's condition 5: the repository stays
-sorry-free, so file 4's Lean is not committed this lifetime — the exact signatures are here
-for review, one section per statement. Every constant is anchored to its code source at
+2026-12-14. Statement review returned same day: S0/S1/S2/S3/S5/S7 APPROVED AS WRITTEN;
+required changes R1–R4 applied below exactly, and the approved proof push is COMMITTED as
+`GlobalizationProofs/Nonsmooth/CompositeArmijo.lean` (all statements in this note are now
+proved there; signatures below match the committed Lean verbatim). The R1 H-NOISE finding is
+in §S4. Every constant is anchored to its code source at
 `m8-api-round` @ f651ed1f8 (the anchored files are byte-identical at this branch's HEAD;
 verified by `git diff f651ed1f8 HEAD`). Named hypotheses are listed per statement; nothing
 below claims uniformity in a direction or an arc — any statement that needs a scaling-family
@@ -15,19 +17,21 @@ predicates `HasRightExpansionAt` / `HasArcExpansionAt` / `arcPath`
 = a hypothesis the code checks at runtime (probes) or that is supplied by the model contract,
 carried as a hypothesis, never asserted.
 
-Shipped constants used below, verified against the headers:
+Shipped constants (review ask 4 answered YES: defs in `FunnelConstantsTwo`'s style, each
+with a checked artifact equality — `sigmaArmijo_eq`, `betaFunnel_eq`, `remainderFactor_eq`,
+`sigmaEscape_eq`, `maxEscapes_eq`; no inlined rationals in statements):
 
-| Lean name (proposed) | value | source @ f651ed1f8 |
+| Lean def (committed) | value | source @ f651ed1f8 |
 |---|---|---|
-| `kFunnelSigmaLean` | `1e-4` | `include/hven/detail/sqp/globalization/funnel.h:98` (KLV Eq. (11) Armijo fraction) |
-| `kFunnelBetaLean` | `0.99` | `funnel.h:110` (KLV Eq. (12) margin) |
-| `kFunnelDeltaLean` | `0.999` | `funnel.h:95` (KLV Eq. (10) switching coefficient) |
-| `kRemainderFactorLean` | `16` | `include/hven/detail/sqp/globalization/second_order_certificate.h:107` (`kSecondOrderRemainderFactor`) |
-| `kCompositeRelLean` | `1e-6` | `second_order_certificate.h:87` (`kSecondOrderCompositeRel`) |
-| `kProbeRadiusRelLean` | `1e-1` | `second_order_certificate.h:106` (`kSecondOrderProbeRadiusRel`) |
-| `kEscapeArmijoLean` | `1e-4` | `src/sqp/globalization/second_order_certificate.cpp:45` (`kEscapeArmijo`) |
-| `kEscapeDoublingsLean` | `40` | `second_order_certificate.cpp:46` |
-| `kMaxEscapesLean` | `3` | `include/hven/sqp/sqp_options.h:565` (`max_restoration_escapes`, ruling C783) |
+| `sigmaArmijo` | `1e-4` | `include/hven/detail/sqp/globalization/funnel.h:98` (KLV Eq. (11) Armijo fraction) |
+| `betaFunnel` | `0.99` | `funnel.h:110` (KLV Eq. (12) margin) |
+| (prose anchor only — Eq. (10) stays with the funnel modules) | `0.999` | `funnel.h:95` (KLV Eq. (10) switching coefficient) |
+| `remainderFactor` | `16` | `include/hven/detail/sqp/globalization/second_order_certificate.h:107` (`kSecondOrderRemainderFactor`) |
+| (prose anchor only — the REFUTE gate's relative margin) | `1e-6` | `second_order_certificate.h:87` (`kSecondOrderCompositeRel`) |
+| (prose anchor only — the probe radius) | `1e-1` | `second_order_certificate.h:106` (`kSecondOrderProbeRadiusRel`) |
+| `sigmaEscape` | `1e-4` | `src/sqp/globalization/second_order_certificate.cpp:45` (`kEscapeArmijo`) |
+| (prose anchor only — escape doubling cap) | `40` | `second_order_certificate.cpp:46` |
+| `maxEscapes` | `3` | `include/hven/sqp/sqp_options.h:565` (`max_restoration_escapes`, ruling C783) |
 
 ## S0. Finite-sum rule (prerequisite lemma, goes into OneSided.lean when file 4 lands)
 
@@ -130,52 +134,71 @@ remainder by the factor C. Pure algebra. **[provable]**
 ```lean
 theorem probe_step_dominates {κ e0 e1 t : ℝ}
     (hκ : 0 < κ) (he0 : 0 ≤ e0) (he1 : 0 ≤ e1)
-    (ht : (16 * e1 + Real.sqrt ((16 * e1) ^ 2 + 2 * 16 * κ * e0)) / κ ≤ t) :
-    16 * (e0 + e1 * t) ≤ κ / 2 * t ^ 2
+    (ht : (remainderFactor * e1
+        + Real.sqrt ((remainderFactor * e1) ^ 2 + 2 * remainderFactor * κ * e0)) / κ ≤ t) :
+    remainderFactor * (e0 + e1 * t) ≤ κ / 2 * t ^ 2
 ```
 
 Named hypotheses: none (the remainder MODEL `R(t) = e0 + eps1·t` is the code's own stated
 noise budget; whether the true evaluation noise fits it is what the probes check —
 [named-empirical], carried in S4).
 
-## S4. Exact-mode probe soundness: a true second-order decrease beats the noise budget
+## S4 (R1 applied). Probe soundness AND completeness
 
-The exact-mode probe test `h0 - h(t) > e0 + t·eps1` (`second_order_certificate.cpp:706-708`)
-at the three scales `4t₁, 2t₁, t₁`, all within
-`radius = min(kProbeRadiusRelLean·(1+‖x‖∞), t_box)` (`:699-702`). **[provable]** given H-REM.
+**R1 finding (H-NOISE's support in the shipped budget — for the lead).** The code's
+`R(t) = e0 + eps1·t` (`second_order_certificate.cpp:677-678`) is a COMPOUND of three roles:
+(i) a two-reading floating-point evaluation budget, `8·kEpsD·Σ_active(|c_k(x)| + |∇c_k(x)|·|x|)`
+(the `noise` accumulation at `:620`); (ii) the kink offsets `2·|c_k|` (`kink_off`,
+`:641-643`) — PREDICTION model error from treating a near-kink row as exactly at the kink,
+not reading error; and (iii) the first-order residual `|slope| + 4n·kEpsD·slope_err`
+(`eps1`, `:677`) — also prediction-side. Only (i) is a bound on the readings' error, so
+H-NOISE as stated below is implied by component (i) alone being a valid two-reading bound,
+and holds A FORTIORI with the full budget (components (ii)/(iii) only make the shipped test
+stricter). The residual empirical content of H-NOISE is therefore exactly this: **component
+(i)'s magnitudes are evaluated at `x` only (`|c_k(x)|`, `|∇c_k(x)|·|x|`), while the second
+reading is taken at `x + t·d`; within the probe radius `0.1·(1+‖x‖∞)` this is a
+comparability assumption about the row magnitudes, not a theorem.** The budget SUPPORTS
+H-NOISE in form; that comparability is its named-empirical core. No papering over: the
+statement carries H-NOISE as a hypothesis, never asserts it.
+
+**S4a — probe SOUNDNESS** (the direction the exact-mode REFUTE relies on; the shipped test
+is `ĥ(0) − ĥ(t) > e0 + eps1·t` at `second_order_certificate.cpp:706-708`). **[provable —
+PROVED]** given H-NOISE.
 
 ```lean
-theorem probe_confirms {h : ℝ → ℝ} {κ e0 e1 t : ℝ}
+theorem probe_sound {h hhat : ℝ → ℝ} {e0 e1 t : ℝ}
+    (hnoise : |hhat 0 - h 0| + |hhat t - h t| ≤ e0 + e1 * t)
+    (htest : e0 + e1 * t < hhat 0 - hhat t) :
+    h t < h 0
+```
+
+Named hypotheses:
+- **H-NOISE** (`hnoise`): the budget bounds the two readings' total error — see the R1
+  finding above for what the shipped budget does and does not guarantee about it.
+
+**S4b — probe COMPLETENESS** (R1 rename of the reviewed `probe_confirms`; unchanged
+otherwise). **[provable — PROVED]** given H-REM.
+
+```lean
+theorem probe_complete {h : ℝ → ℝ} {κ e0 e1 t : ℝ}
     (hκ : 0 < κ) (ht : 0 < t) (he0 : 0 ≤ e0) (he1 : 0 ≤ e1)
     (hdrop : h t - h 0 ≤ -(κ / 2) * t ^ 2 + κ / 4 * t ^ 2)
-    (hdom : 16 * (e0 + e1 * t) ≤ κ / 2 * t ^ 2) :
+    (hdom : remainderFactor * (e0 + e1 * t) ≤ κ / 2 * t ^ 2) :
     e0 + e1 * t < h 0 - h t
 ```
 
 Named hypotheses:
 - **H-REM** (`hdrop`): at the probe scale `t`, the expansion's `o(t²)` remainder is at most
-  `(κ/4)·t²`. This is a PER-ARC smallness realization — `HasRightExpansionAt h 0 q` with
-  `q ≤ -κ` guarantees it for all SUFFICIENTLY small `t` (`hasRightExpansionAt_iff` with
-  `ε = κ/4`), but whether the shipped `t₁` is already in that range is exactly what the three
-  shrinking probes verify empirically. The hypothesis is named, never asserted.
-  [named-empirical]
+  `(κ/4)·t²` — the per-arc smallness realization the three shrinking probes check
+  empirically. [named-empirical]
 - `hdom`: S3's conclusion at the probe step.
 
-Eventual form (no H-REM, the module's own guarantee that probes at small enough scales
-succeed): **[provable]**
-
-```lean
-theorem probe_confirms_eventually {h : ℝ → ℝ} {q κ e0 e1 : ℝ}
-    (hexp : HasRightExpansionAt h 0 q) (hκ : 0 < κ) (hqκ : q ≤ -κ)
-    (he0 : e0 = 0) (he1 : 0 ≤ e1) :
-    ∀ᶠ t in 𝓝[>] (0 : ℝ), 16 * (e0 + e1 * t) ≤ κ / 2 * t ^ 2 → e0 + e1 * t < h 0 - h t
-```
-
-(`e0 = 0` names the zero-offset idealization: with a fixed offset `e0 > 0` no `t → 0⁺`
-statement can hold — the code handles this by REQUIRING `4t₁ ≤ radius`, i.e. refusing the
-refutation when the noise floor is too high for the local radius,
-`second_order_certificate.cpp:700-702`. That refusal is the honest reading and is why the
-eventual form carries `e0 = 0` as a named hypothesis rather than silently dropping `e0`.)
+**R2 applied:** the reviewed `probe_confirms_eventually` was VACUOUS for `e1 > 0` (its
+premise `16·e1·t ≤ (κ/2)·t²` fails for all small `t`, so the eventual implication holds
+trivially; for `e1 = 0` it reduces to S2). DROPPED. The finite-scale pair above is the whole
+of S4; the code's own guard for a noise floor too high for the local radius is the
+`4·t₁ ≤ radius` refusal (`second_order_certificate.cpp:700-702`), described here in prose
+only.
 
 ## S5. Escape-Armijo decrease is eventually realized (shipped σ_esc = 1e-4)
 
@@ -188,59 +211,74 @@ ray. **[provable]**
 ```lean
 theorem escape_armijo_eventually {h : ℝ → ℝ} {q κ : ℝ}
     (hexp : HasRightExpansionAt h 0 q) (hκ : 0 < κ) (hqκ : q ≤ -κ) :
-    ∀ᶠ t in 𝓝[>] (0 : ℝ), (1 / 10 ^ 4) * (κ / 2) * t ^ 2 ≤ h 0 - h t
+    ∀ᶠ t in 𝓝[>] (0 : ℝ), sigmaEscape * (κ / 2) * t ^ 2 ≤ h 0 - h t
 ```
+
+(Approved as written; the inlined rational became the def `sigmaEscape` per review ask 4.)
 
 Named hypotheses: H-CRIT and H-NEG as in S2 (through `hexp`'s `0` slope and `hqκ`). The
 escape POINT the code commits additionally satisfies the strict guard `h_best < h0`
 (`second_order_certificate.cpp:737-740`) — a checked runtime fact, no hypothesis needed.
 
-## S6. PASS implication (strat Q7): the single-multiplier quadratic form lies below the
-composite curvature, per direction
+## S6 (R3 applied). PASS implication: the determined-sign lemma, then the inequality
 
-`second_order_certificate.h:34-44`: `H = Σ_k m_k ∇²c_k`, `m` the stationary multiplier
-(selectors on violated rows, the phase's prices on kink rows), and `dᵀHd ≤ h''(x; d)` for
-every critical `d` — so `dᵀHd ≥ -tol` on the cone implies the second-order necessary
-condition in the max-over-multipliers sense. Per direction this is a finite-sum inequality
-over the row classes; with S1's `q`-formula it is pure algebra. **[provable]**
+**R3 applied:** the reviewed determined-sign clauses (`hmE_kink_sign`, `hmI_kink_pos`,
+`hmI_kink_neg`) were consequences, not hypotheses. They are now PROVED as
+`multiplier_signs_determined`: subtracting stationarity-along-`d` from criticality gives
+`Σ_kinkE (|a_k| − m_k·a_k) + Σ_kinkI (max(b_k,0) − m_k·b_k) = 0` with every term `≥ 0`
+(fixed values on violated/satisfied rows make their terms vanish identically; the ℓ1 boxes
+make the kink terms nonnegative), hence every term vanishes: `m_k = sign(a_k)` where
+`a_k ≠ 0`, `m_k = 1` where `b_k > 0`, `m_k = 0` where `b_k < 0`. The code's
+`kMultiplierInconsistent` refusal (`second_order_certificate.h:123`, tolerance
+`kSecondOrderMultiplierGross` `:110`) now checks a theorem's CONCLUSION — the right
+relationship. **[provable — PROVED]**
+
+```lean
+theorem multiplier_signs_determined {me mi : ℕ}
+    {cE0 aE mE : Fin me → ℝ} {cI0 bI mI : Fin mi → ℝ}
+    (hmE_viol : ∀ k, cE0 k ≠ 0 → mE k = Real.sign (cE0 k))
+    (hmE_box : ∀ k, cE0 k = 0 → |mE k| ≤ 1)
+    (hmI_viol : ∀ k, 0 < cI0 k → mI k = 1)
+    (hmI_sat : ∀ k, cI0 k < 0 → mI k = 0)
+    (hmI_box : ∀ k, cI0 k = 0 → 0 ≤ mI k ∧ mI k ≤ 1)
+    (hstat : (∑ k, mE k * aE k) + (∑ k, mI k * bI k) = 0)
+    (hcrit : ((∑ k, if cE0 k = 0 then |aE k| else Real.sign (cE0 k) * aE k)
+        + ∑ k, if 0 < cI0 k then bI k else if cI0 k = 0 then max (bI k) 0 else 0) = 0) :
+    (∀ k, cE0 k = 0 → aE k ≠ 0 → mE k = Real.sign (aE k)) ∧
+      (∀ k, cI0 k = 0 → 0 < bI k → mI k = 1) ∧
+      (∀ k, cI0 k = 0 → bI k < 0 → mI k = 0)
+```
+
+S6 restated with H-MULT reduced to: fixed values on violated/satisfied rows, the ℓ1 boxes on
+kink rows, stationarity along `d` (`hstat`), and criticality (`hcrit`, S1's slope sum `= 0`).
+**[provable — PROVED]**
 
 ```lean
 theorem pass_quadratic_le_composite {me mi : ℕ}
     {cE0 aE qE mE : Fin me → ℝ} {cI0 bI qI mI : Fin mi → ℝ}
-    -- multiplier classes (H-MULT):
     (hmE_viol : ∀ k, cE0 k ≠ 0 → mE k = Real.sign (cE0 k))
-    (hmE_kink_sign : ∀ k, cE0 k = 0 → aE k ≠ 0 → mE k = Real.sign (aE k))
-    (hmE_kink : ∀ k, cE0 k = 0 → aE k = 0 → |mE k| ≤ 1)
+    (hmE_box : ∀ k, cE0 k = 0 → |mE k| ≤ 1)
     (hmI_viol : ∀ k, 0 < cI0 k → mI k = 1)
     (hmI_sat : ∀ k, cI0 k < 0 → mI k = 0)
-    (hmI_kink_pos : ∀ k, cI0 k = 0 → 0 < bI k → mI k = 1)
-    (hmI_kink_neg : ∀ k, cI0 k = 0 → bI k < 0 → mI k = 0)
-    (hmI_kink : ∀ k, cI0 k = 0 → bI k = 0 → 0 ≤ mI k ∧ mI k ≤ 1) :
+    (hmI_box : ∀ k, cI0 k = 0 → 0 ≤ mI k ∧ mI k ≤ 1)
+    (hstat : (∑ k, mE k * aE k) + (∑ k, mI k * bI k) = 0)
+    (hcrit : ((∑ k, if cE0 k = 0 then |aE k| else Real.sign (cE0 k) * aE k)
+        + ∑ k, if 0 < cI0 k then bI k else if cI0 k = 0 then max (bI k) 0 else 0) = 0) :
     (∑ k, mE k * qE k) + (∑ k, mI k * qI k)
-      ≤ ((∑ k, if cE0 k = 0 then
-                 (if aE k = 0 then |qE k| else Real.sign (aE k) * qE k)
-               else Real.sign (cE0 k) * qE k)
-          + ∑ k, if 0 < cI0 k then qI k
-                 else if cI0 k = 0 then
-                   (if 0 < bI k then qI k else if bI k = 0 then max (qI k) 0 else 0)
-                 else 0)
+      ≤ (∑ k, if cE0 k = 0 then (if aE k = 0 then |qE k| else Real.sign (aE k) * qE k)
+              else Real.sign (cE0 k) * qE k)
+        + ∑ k, if 0 < cI0 k then qI k
+               else if cI0 k = 0 then
+                 (if 0 < bI k then qI k else if bI k = 0 then max (qI k) 0 else 0)
+               else 0
 ```
 
-Named hypotheses:
-- **H-MULT**: the multiplier's class structure — equalities on determined rows, the ℓ1 box
-  `|m| ≤ 1` (E) / `[0,1]` (I) on genuinely degenerate kink rows. This is the restoration
-  phase's stationary multiplier as the certificate consumes it
-  (`second_order_certificate.h:35-39`, gross-inconsistency refusal
-  `kSecondOrderMultiplierGross` at `:110` — the code's check that H-MULT holds to tolerance
-  is [named-empirical]; the inequality given H-MULT is provable).
-- The per-row content: `m·q ≤ |q|` for `|m| ≤ 1`; `m·q ≤ max(q, 0)` for `m ∈ [0, 1]`;
-  equality on every determined row.
-- **Determined-sign rows**: on kink-E rows with `a·d ≠ 0` and kink-I rows with `b·d > 0`, the
-  hypothesis that the phase's price matches the activity sign is PART of H-MULT (stationarity
-  of the ℓ1 subdifferential selection); where it fails the code refuses
-  (`kMultiplierInconsistent`, `second_order_certificate.h:123`).
-- **V3-7 (dim C = 0)**: the cone-`{0}` vacuity ruling needs no Lean statement beyond
-  `d = 0 → dᵀHd = 0 = h''`; it is a first-order fact and is recorded here as out of scope.
+Named hypotheses (**H-MULT, reduced per R3**): the fixed values on violated/satisfied rows
+and the ℓ1 boxes on kink rows (the restoration phase's stationary multiplier structure,
+`second_order_certificate.h:35-39`), plus stationarity along `d` and criticality. The
+determined signs are no longer assumed anywhere. The code's gross-inconsistency check that
+H-MULT holds to tolerance stays [named-empirical].
+**V3-7 (dim C = 0)**: unchanged — a first-order fact, recorded as out of scope.
 
 ## S7. The escape budget terminates (shipped budget 3, ruling C783)
 
@@ -265,70 +303,115 @@ escaped this many times a further refuted point ends the solve kInfeasible UNCER
 `sqp_options.h:560-562`); `hdec` is the per-escape strict decrease
 (`second_order_certificate.cpp:737-740` plus the phase restart from `x_escape`).
 
-## S8. The SOC acceptance statements — the ARC statements (why condition 1 forced arcs)
+## S8 (R4 applied). The SOC acceptance statements — finite scale, along arcs
+
+**R4 applied:** the reviewed eventual forms did not contain what the prose claimed — `hq`
+was unused, and eventual Armijo holds along the plain ray for ANY `q` (first-order
+domination). The SOC is judged at the FULL step; the Maratos content is a finite-scale
+fact. Both statements are now finite-scale with the explicit named remainder **H-REM2**,
+and the Maratos content lives in the coefficient-bound hypothesis, witnessed by the
+required two-line example below.
 
 The SQP SOC trial is `x_soc = x + d_soc` (`src/sqp/sqp_solver.cpp:11652`), `d_soc = p + s`
-with `s` the shifted-QP correction built from the quadratic residual
-`c(x+p) − c(x) − Jp` (`include/hven/detail/sqp/globalization/soc.h:41-48`); acceptance
-re-judges `(f, h)` at `x_soc` against the UNCHANGED model decrease
-(`sqp_solver.cpp:11667`, judged at `:11671`). The scaling family of such trials is the
-parabolic arc `arcPath x d w` with `w` carrying the correction — no ray through `x`
-represents it (decision note `notes/nonsmooth-arc-decision.md`). Statements are per-arc;
-the only family-level ingredient is the model's linear scaling, NAMED (H-MODEL).
+with `s` the shifted-QP correction built from the quadratic residual `c(x+p) − c(x) − Jp`
+(`include/hven/detail/sqp/globalization/soc.h:41-48`); acceptance re-judges `(f, h)` at
+`x_soc` against the UNCHANGED model decrease (`sqp_solver.cpp:11667`, judged at `:11671`).
 
-**S8a — f-side (the composite Armijo at the shipped σ = 1e-4, KLV Eq. (11),
-`funnel.h:98`).** **[provable]**
+**S8a — composite Armijo at the shipped σ = 1e-4 (KLV Eq. (11), funnel.h:98), finite
+scale.** **[provable — PROVED]**
 
 ```lean
-theorem soc_arc_armijo_eventually {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
-    {φ : E → ℝ} {x d w : E} {p q Δ : ℝ}
-    (hφ : HasArcExpansionAt φ x d w p q)
-    (hp : p = -Δ) (hΔ : 0 < Δ)
-    (hq : q < 2 * (1 - 1 / 10 ^ 4) * Δ) :
-    ∀ᶠ t in 𝓝[>] (0 : ℝ),
-      (1 / 10 ^ 4) * (t * Δ) ≤ φ x - φ (arcPath x d w t)
+theorem soc_arc_armijo {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
+    {φ : E → ℝ} {x d w : E} {q Δ R t : ℝ} (ht : 0 < t)
+    (hrem : |φ (arcPath x d w t) - φ x - t * (-Δ) - t ^ 2 / 2 * q| ≤ R * t ^ 2)
+    (hgap : (q / 2 + R) * t ≤ (1 - sigmaArmijo) * Δ) :
+    sigmaArmijo * (t * Δ) ≤ φ x - φ (arcPath x d w t)
+```
+
+with the full-step corollary (`t = 1`, the judged SOC trial):
+
+```lean
+theorem soc_full_step_armijo {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
+    {φ : E → ℝ} {x d w : E} {q Δ R : ℝ}
+    (hrem : |φ (arcPath x d w 1) - φ x + Δ - q / 2| ≤ R)
+    (hgap : q / 2 + R ≤ (1 - sigmaArmijo) * Δ) :
+    sigmaArmijo * Δ ≤ φ x - φ (arcPath x d w 1)
 ```
 
 Named hypotheses:
-- **H-MODEL** (`hp`, and the `t·Δ` right-hand side): along the arc family the model decrease
-  scales as `t·Δ` with `Δ = pred_df > 0` at the full step — the first-order exactness of the
-  QP model along its own step, a property of the subproblem contract, not of this module.
-  The statement makes it the shape of the conclusion rather than asserting it of the code.
-- **H-CURV** (`hq`): the arc's second coefficient is below `2(1−σ)Δ`. THIS is the Maratos
-  content, and the reason the predicate had to be arc-first: along the RAY (`w = 0`) the
-  coefficient is `dᵀ∇²φ d`, which can exceed the bound and fail Armijo at every scale; the
-  SOC's `w` adds `∇φ·w` to `q` (OneSided's arc reading), and the correction is constructed
-  to drive exactly that term. Whether the shipped shift achieves H-CURV on a given model is
-  the certificate/benchmark side [named-empirical]; given H-CURV the acceptance is provable.
+- **H-MODEL** (`p = -Δ` folded into `hrem`, and the `t·Δ` shape of the conclusion): the
+  model decrease scales as `t·Δ` with `Δ = pred_df > 0` at the full step — the subproblem
+  contract's first-order exactness along its own step (lead's answer to ask 3: `Δ` is the
+  full-step `pred_df`, `t` explicit).
+- **H-REM2** (`hrem`): the arc remainder is realized to `R·t²` at the JUDGED `t` — a
+  finite-scale, per-arc realization (what `HasArcExpansionAt` guarantees only for small `t`;
+  at the judged step it is a hypothesis). [named-empirical at the judged scale]
+- **H-CURV** (`hgap`): `(q/2 + R)·t ≤ (1 − σ)·Δ`. THE MARATOS CONTENT LIVES HERE, and it is
+  why the predicate is arc-first: along the ray the coefficient is `dᵀ∇²φ d`; the arc's `w`
+  adds `∇φ·w`. Whether the shipped shift achieves it on a given model is the engine's
+  benchmark claim [named-empirical]; given it, acceptance is proved.
 
-**S8b — h-side (the funnel ceiling at the shipped β = 0.99, KLV Eq. (12),
-`funnel.h:110`).** **[provable]** — from `HasRightExpansionAt.tendsto` alone.
+**The two-line example (R4's requirement), committed as `maratos_ray` / `maratos_arc` /
+`maratos_bound_gap`:** for `φ(y) = −y₁ + 2y₁² + y₂` at `x = 0`, `d = (1,0)`, `Δ = 1`,
+`R = 0`: the ray (`w = 0`) coefficient is `q = 4` and `4/2 > (1 − σ)·1` — the bound FAILS;
+the corrected arc `w = (0, −8)` has `q = 4 + ∇φ·w = −4` and `−4/2 ≤ (1 − σ)·1` — the bound
+HOLDS. Both expansions are exact (`hasRightExpansionAt_poly`); no `w = 0` predicate can
+express the corrected coefficient.
 
 ```lean
-theorem soc_arc_funnel_eventually {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
-    {h : E → ℝ} {x d w : E} {p q τ : ℝ}
-    (hh : HasArcExpansionAt h x d w p q)
-    (hτ : h x < (99 / 100) * τ) :
-    ∀ᶠ t in 𝓝[>] (0 : ℝ), h (arcPath x d w t) < (99 / 100) * τ
+theorem maratos_ray :
+    HasArcExpansionAt (fun y : ℝ × ℝ => -y.1 + 2 * y.1 ^ 2 + y.2)
+      ((0 : ℝ), (0 : ℝ)) (1, 0) 0 (-1) 4
+theorem maratos_arc :
+    HasArcExpansionAt (fun y : ℝ × ℝ => -y.1 + 2 * y.1 ^ 2 + y.2)
+      ((0 : ℝ), (0 : ℝ)) (1, 0) (0, -8) (-1) (-4)
+theorem maratos_bound_gap :
+    ¬(((4 : ℝ) / 2 + 0) * 1 ≤ (1 - sigmaArmijo) * 1)
+      ∧ (((-4 : ℝ) / 2 + 0) * 1 ≤ (1 - sigmaArmijo) * 1)
 ```
 
-Named hypotheses: none beyond the arc expansion and the strict-interior start (`hτ`); `h`
-here is the composite of S1 assembled along the SOC arc (H-ROWS, H-CLASS as in S1).
+**S8b — funnel ceiling at the shipped β = 0.99 (KLV Eq. (12), funnel.h:110), finite
+scale.** **[provable — PROVED]**
 
-**What S8 does NOT state** (disclosed non-claims): that the shipped SOC re-solve's `s`
-satisfies H-CURV (that is the engine's benchmark claim, not a theorem of this module); any
-uniformity of the eventual thresholds across directions, radii, or iterates (condition 4);
-and anything about the IPM SOC loop beyond its trials being rays in corrected directions
-(`include/hven/detail/ipm/globalization/soc.h:110-121`), which S2/S5 already cover at
-`w = 0`.
+```lean
+theorem soc_arc_funnel {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
+    {h : E → ℝ} {x d w : E} {p q R t τ : ℝ}
+    (hrem : |h (arcPath x d w t) - h x - t * p - t ^ 2 / 2 * q| ≤ R * t ^ 2)
+    (hgap : h x + t * p + t ^ 2 / 2 * q + R * t ^ 2 < betaFunnel * τ) :
+    h (arcPath x d w t) < betaFunnel * τ
+```
 
-## Review asks
+Named hypotheses: H-REM2 as in S8a; `h` is S1's composite assembled along the SOC arc
+(H-ROWS, H-CLASS).
 
-1. S1/S6's `if`-classification as the Lean form of "exact classification" — acceptable, or
-   should the tolerance gap be modeled (a `feas_tol`-ball hypothesis) now?
-2. S4's `e0 = 0` idealization in the eventual form vs. carrying `e0` and stating only the
-   `4t₁ ≤ radius`-gated finite-scale form (S4 proper).
-3. S8a's H-MODEL shape (`t·Δ` in the conclusion) vs. an explicit `predDf : ℝ → ℝ` function
-   hypothesis `predDf t = t·Δ`.
-4. Whether `kFunnelSigmaLean`/`kFunnelBetaLean` should be `def`s mirroring
-   `FunnelConstantsTwo`'s style rather than inlined rationals (`1/10^4`, `99/100`).
+**First-order consistency lemmas (kept per R4's allowance, labelled, `hq` removed — NO
+second-order content):** `soc_arc_armijo_first_order` (a strict first-order model decrease
+is eventually accepted — true along the plain ray too, for any second coefficient) and
+`soc_arc_funnel_first_order` (a strict-interior start stays inside the funnel on a
+right-neighbourhood). They are consistency checks only; the Maratos content is exclusively
+in the finite-scale statements above.
+
+```lean
+theorem soc_arc_armijo_first_order {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
+    {φ : E → ℝ} {x d w : E} {p q Δ : ℝ}
+    (hφ : HasArcExpansionAt φ x d w p q) (hp : p = -Δ) (hΔ : 0 < Δ) :
+    ∀ᶠ t in 𝓝[>] (0 : ℝ), sigmaArmijo * (t * Δ) ≤ φ x - φ (arcPath x d w t)
+theorem soc_arc_funnel_first_order {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
+    {h : E → ℝ} {x d w : E} {p q τ : ℝ}
+    (hh : HasArcExpansionAt h x d w p q) (hτ : h x < betaFunnel * τ) :
+    ∀ᶠ t in 𝓝[>] (0 : ℝ), h (arcPath x d w t) < betaFunnel * τ
+```
+
+**What S8 does NOT state** (disclosed non-claims, unchanged): that the shipped SOC
+re-solve's `s` satisfies H-CURV (the engine's benchmark claim, not a theorem of this
+module); any uniformity across directions, radii, or iterates (condition 4); and anything
+about the IPM SOC loop beyond its trials being rays in corrected directions
+(`include/hven/detail/ipm/globalization/soc.h:110-121`), covered at `w = 0`.
+
+## Review asks — RESOLVED (lead, 2026-12-14)
+
+1. Classification `if`s: keep exact; the `feas_tol` tolerance gap stays a disclosed
+   non-claim — not modeled in this module.
+2. Answered by R2: only the finite-scale S4 pair; the `4t₁ ≤ radius` refusal stays prose.
+3. Superseded by R4: `Δ` is the full-step `pred_df`, `t` explicit.
+4. YES — constants as defs with checked artifact equalities (done, table above).
