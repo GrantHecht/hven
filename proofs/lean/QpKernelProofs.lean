@@ -33,6 +33,7 @@ import QpKernelProofs.WeylFp
 import QpKernelProofs.CopFp
 import QpKernelProofs.BLemmaFp
 import QpKernelProofs.CongFp
+import QpKernelProofs.DescentFp
 
 /-!
 # QpKernelProofs: Lean formalization of the QP-kernel design (exact statements)
@@ -94,6 +95,8 @@ classification, what is not modelled, and the only sanctioned summary wording ar
   down-rounded `a_lo ×dn a_lo` is `−η` when `a_lo²` underflows, `T₂ < 0`, and a valid run returns
   `Φ′_hi < 0`.
 * `QpKernelProofs.Obligations` — round-5 proof obligations (PO-RANK-NEED, …).
+* `QpKernelProofs.DescentFp` — T2, floating-point part (design §5.5, the lead's 2026-12-14
+  transcription; gates the next C++ module): AXPY and Claim AX (group 15a).
 
 Build: `lake build QpKernelProofs`. Axiom audit: `lake env lean QpKernelAxioms.lean`, recorded in
 `qp-kernel-axioms.txt`; every audited theorem depends only on `propext`, `Classical.choice`, `Quot.sound`.

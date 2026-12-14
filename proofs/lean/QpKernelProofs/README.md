@@ -65,6 +65,7 @@ UNREVIEWED below).
 | `CopFp.lean` | T-CC r4 §3 test S | the sign enclosure with the ruled divisor guard (group 14h) |
 | `BLemmaFp.lean` | rev8 §5.2 B-FP, code `RC.cpp:379-416` @ `61aad73a5` | `pivot_body`'s `d_lo_B` is a valid distance bound (group 14i) |
 | `CongFp.lean` | PO-1(a) CONG-FP | the mode-A swap curvature bound, sequential-division form (group 14k) |
+| `DescentFp.lean` | dense design §5.5, lead's transcription 2026-12-14 | the descent certificate in FP: AXPY/Claim AX (group 15a) |
 
 The permitted wording above covers groups 1–8 (faithfulness reviews of groups 1–4 and 5–8). Group 9
 (the floating-point layer) has NOT yet had a faithfulness review and is not covered by it.
@@ -511,6 +512,32 @@ explicit residuals); no new statement is needed for it. `ModeB.lean` (section `P
 | Lean name | Statement | Verdict | Notes / added hypotheses |
 |---|---|---|---|
 | `po6_block_elim` | with `K₀` and `C = V − UᵀK₀⁻¹U` nonsingular, `z := C⁻¹(c − UᵀK₀⁻¹b)`, `x := K₀⁻¹(b − Uz)` solve `K₀x + Uz = b`, `Uᵀx + Vz = c`, and `[[K₀, U], [Uᵀ, V]]` is nonsingular | proved | exact statement; the computed solve's floating-point error needs no bound here precisely because of MB's original-rows evaluation |
+
+### Group 15a (AXPY, Claim AX) — UNREVIEWED, proved (statement under review)
+
+*(2026-12-14)* The descent certificate in floating point, group 15: formalized against the LEAD'S
+TRANSCRIPTION of the dense design §5.5 (errata G5/G6 applied; ruling 2026-12-14) — these theorems
+gate the next C++ module, so there is no code pin; each definition transcribes the lead's formula.
+`DescentFp.lean`. Same model and no-overflow scope as groups 9–14; the design's non-finiteness
+refusals have no counterpart here and only narrow the defined cases.
+
+**Model change (15a):** two fields added to `FPModel` — `fl_err_res`
+(`|fl(x) − x| ≤ u·|fl(x)| + η/2`) and `fl_add_err_res` (`|fl(a+b) − (a+b)| ≤ u·|fl(a+b)|` for
+doubles `a`, `b`) — round-to-nearest's half-ulp-of-the-RESULT law. The addition form is "addition
+is exact when subnormal" (the lead's second check item) in exactly the form Claim AX's proof needs:
+a double sum carries NO absolute error term relative to its rounded value (a sum that rounds
+subnormal is exact; a normal result errs by ≤ half its ulp). Both laws hold for binary64
+round-to-nearest with gradual underflow (and are false under FTZ/DAZ, like the group-9 fields);
+NEITHER is derivable from `fl_err`/`fl_add_err` — relative-to-exact leaves a second-order
+`u²(|s_j| + |t_j|)/(1 − u)` deficit that the formula's `η` cannot absorb, so without the new fields
+Claim AX as written is not provable. `trivialModel` extended (errors `0`); every prior theorem's
+statement and proof unchanged.
+
+| Lean name | Statement | Verdict | Notes / added hypotheses |
+|---|---|---|---|
+| `axpyC_ge` | `c_j` bounds `\|x⁺_j − s_j\|`, the SNAP case included | proved — the lead's first check item resolved | holds for EVERY real `x⁺_j`; nothing is assumed of the snap value `b` (Claim OUT + `pred(v) = −succ(−v)`, `fl(−x) = −fl(x)`) |
+| `axpy_coord_sound` | **Claim AX**, per coordinate: `\|x⁺_j − (x_j + α·d_j)\| ≤ δ_hi,j` with `t_j = fl(α·d_j)`, `s_j = fl(x_j + t_j)`, `δ_hi,j = (u ×up (\|s_j\| +up \|t_j\|)) +up η +up c_j` | proved | hypothesis: `x_j` a stored double; `x⁺_j` ARBITRARY (snap, clamp, or `s_j` itself — all covered through `c_j`); the proof consumes `u(\|s\|+\|t\|) + η/2 + c`, so `+up η` carries a factor-2 slack GIVEN subnormal-exact addition, and is consumed exactly if the addition is only given the half-ulp-of-result law |
+| `axpy_copied` | a copied coordinate (`d_j = 0`, no snap) deviates by `0 = δ_hi,j` | proved | — |
 
 ### Group 11 (T6(b), code `ExactAccumulator` and `farkas_exact_exceeds`) — proved (statement reviewed)
 

@@ -390,6 +390,10 @@ import QpKernelProofs
 #print axioms QpKernelProofs.FPModel.cong_fp_sound
 -- Group 14l: PO-6, the DenseBorder block-elimination formulas
 #print axioms QpKernelProofs.po6_block_elim
+-- Group 15a: AXPY, Claim AX (design §5.5, the lead's transcription)
+#print axioms QpKernelProofs.FPModel.axpyC_ge
+#print axioms QpKernelProofs.FPModel.axpy_coord_sound
+#print axioms QpKernelProofs.FPModel.axpy_copied
 -- Group 13d: FROB-TRACK-FP refuted
 #print axioms QpKernelProofs.FPModel.ft_T2_wrong_sign
 #print axioms QpKernelProofs.triv_gamma0
