@@ -16,6 +16,7 @@
 #include <hven/core/experimental_counters.h>
 #include <hven/core/ledger.h>
 #include <hven/core/pattern_hash.h>
+#include <hven/core/qp_second_order.h>
 #include <hven/core/solver_counters.h>
 #include <hven/core/solver_status.h>
 #include <hven/core/start_level.h>

@@ -85,6 +85,7 @@ target_sources(hven PRIVATE
     qp/ipqp/ipqp_kkt_layout.cpp
     qp/ipqp/ipqp_options.cpp     # qp/qp_options.h: validate(const IpqpOptions &)
     qp/qp_dump_writer.cpp        # detail/qp/qp_dump_writer.h
+    qp/second_order_report.cpp   # detail/qp/second_order_report.h: the QP second-order report
     qp/ssn/ssn_engine.cpp
     qp/walk/exact_sum.cpp        # detail/qp/walk/exact_sum.h: strict-FP TU, see below
     qp/walk/stationarity_witness.cpp
@@ -293,10 +294,12 @@ endif()
 # OUT of the PCH: two LAPACK calls the certificate's small tier makes; the M8 API round step 7 added
 # solver/experimental_options.cpp, OUT of the PCH: the experimental registry, run once per set,
 # validate or construction; step 8 added core/experimental_counters.cpp, OUT of the PCH: the
-# counter store's by-id and by-name lookups, run per read, never on a solve's hot path). Every source since the 29th has stayed OUT of the PCH on the
+# counter store's by-id and by-name lookups, run per read, never on a solve's hot path; M8 S0 added
+# qp/second_order_report.cpp, OUT of the PCH: the QP second-order report's builders, one call per QP
+# answer). Every source since the 29th has stayed OUT of the PCH on the
 # unmeasured-default footing; the per-source history is in docs/build.md, "History: the source
 # count".
-set(_hven_expected_source_count 73)
+set(_hven_expected_source_count 74)
 
 # Everything below runs DEFERRED, at the end of the directory scope that
 # defines the hven target, rather than here.

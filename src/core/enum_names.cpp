@@ -14,6 +14,7 @@
 
 #include <fmt/format.h>
 
+#include <hven/core/qp_second_order.h>
 #include <hven/core/solver_status.h>
 #include <hven/core/start_level.h>
 
@@ -216,6 +217,69 @@ const char *to_string(QpInexactDisposition disposition) {
     }
     throw std::invalid_argument(fmt::format(
         "to_string(QpInexactDisposition): unrecognized value ({})", static_cast<int>(disposition)));
+}
+
+const char *to_string(QpSecondOrder v) {
+    switch (v) {
+    case QpSecondOrder::kCertified:
+        return "certified";
+    case QpSecondOrder::kConvex:
+        return "convex";
+    case QpSecondOrder::kIndicated:
+        return "indicated";
+    case QpSecondOrder::kUnverified:
+        return "unverified";
+    }
+    throw std::invalid_argument(
+        fmt::format("to_string(QpSecondOrder): unrecognized value ({})", static_cast<int>(v)));
+}
+
+const char *to_string(QpConvexityBasis v) {
+    switch (v) {
+    case QpConvexityBasis::kStructural:
+        return "structural";
+    }
+    throw std::invalid_argument(
+        fmt::format("to_string(QpConvexityBasis): unrecognized value ({})", static_cast<int>(v)));
+}
+
+const char *to_string(QpFormulation v) {
+    switch (v) {
+    case QpFormulation::kAsPosed:
+        return "as_posed";
+    case QpFormulation::kQuasiNewtonMixedLift:
+        return "quasi_newton_mixed_lift";
+    }
+    throw std::invalid_argument(
+        fmt::format("to_string(QpFormulation): unrecognized value ({})", static_cast<int>(v)));
+}
+
+const char *to_string(QpIndicationMatrix v) {
+    switch (v) {
+    case QpIndicationMatrix::kWorkingFaceKkt:
+        return "working_face_kkt";
+    case QpIndicationMatrix::kRefinedFaceKkt:
+        return "refined_face_kkt";
+    case QpIndicationMatrix::kSsnGeneralizedJacobian:
+        return "ssn_generalized_jacobian";
+    case QpIndicationMatrix::kIpqpProximalKkt:
+        return "ipqp_proximal_kkt";
+    }
+    throw std::invalid_argument(
+        fmt::format("to_string(QpIndicationMatrix): unrecognized value ({})", static_cast<int>(v)));
+}
+
+const char *to_string(QpIndicationDiagonal v) {
+    switch (v) {
+    case QpIndicationDiagonal::kScalarShifts:
+        return "scalar_shifts";
+    case QpIndicationDiagonal::kSsnActivityWeights:
+        return "ssn_activity_weights";
+    case QpIndicationDiagonal::kIpqpBarrierWeights:
+        return "ipqp_barrier_weights";
+    }
+    throw std::invalid_argument(fmt::format(
+        "to_string(QpIndicationDiagonal): unrecognized value ({})", static_cast<int>(v)));
 }
 
 const char *to_string(MessageKind kind) {

@@ -260,11 +260,13 @@ TEST(CoreLayering, TheScanActuallyReadsTheCoreHeaders) {
     // the ninth internal one (M8 API round step 8): core/experimental_counters.h, the experimental
     // counter store every counters object nests, and detail/core/experimental_counter_registry.h,
     // its registry, which the QP layer's activation pass expands.
-    EXPECT_EQ(headers_under(core_dir()).size(), 12U)
+    // The thirteenth public one (M8 S0): core/qp_second_order.h, the QP second-order report's
+    // public types, which the ledger's SolveRecord and the SQP iteration record carry.
+    EXPECT_EQ(headers_under(core_dir()).size(), 13U)
         << "include/hven/core/ gained or lost a header: acknowledge it here";
     EXPECT_EQ(headers_under(core_detail_dir()).size(), 9U)
         << "include/hven/detail/core/ gained or lost a header: acknowledge it here";
-    EXPECT_EQ(headers.size(), 21U);
+    EXPECT_EQ(headers.size(), 22U);
 
     std::vector<std::string> names;
     names.reserve(headers.size());
