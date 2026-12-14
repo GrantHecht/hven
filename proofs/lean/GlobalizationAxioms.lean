@@ -299,3 +299,14 @@ import GlobalizationProofs
 #print axioms GlobalizationProofs.FilterCriticality.wb_uncapped_first_accept_on_cap_witness
 #print axioms GlobalizationProofs.CriticalityModels.cf_hstep
 #print axioms GlobalizationProofs.CriticalityModels.carry_forward_vanishing_without_floor
+#print axioms GlobalizationProofs.CriticalityModels.sq2_hstep
+#print axioms GlobalizationProofs.CriticalityModels.sq2_gate_closes
+#print axioms GlobalizationProofs.CriticalityModels.sq1_trichotomy_pos_consistent
+#print axioms GlobalizationProofs.CriticalityModels.if2Δ_succ
+#print axioms GlobalizationProofs.CriticalityModels.if2x_one
+#print axioms GlobalizationProofs.CriticalityModels.if2x_succ
+#print axioms GlobalizationProofs.CriticalityModels.if2x_bounds
+#print axioms GlobalizationProofs.CriticalityModels.if2_bump_le
+#print axioms GlobalizationProofs.CriticalityModels.if2_trial_nonneg
+#print axioms GlobalizationProofs.CriticalityModels.if2_fstep
+#print axioms GlobalizationProofs.CriticalityModels.wb_theorem2_pos_consistent
