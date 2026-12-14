@@ -268,6 +268,7 @@ TEST(TraceV1Contract, SqpEventAndRowAgreeRowForRow) {
             EXPECT_EQ(info.trust_region_binding, row.sqp->trust_region_binding);
             EXPECT_EQ(info.step_limit_binding, row.sqp->step_limit_binding);
             EXPECT_EQ(info.active_set_size, row.sqp->active_set_size);
+            EXPECT_EQ(info.qp_second_order, row.sqp->qp_second_order);
             // O5: the event's block IS the record's block, member for member.
             EXPECT_TRUE(hven::test::same_block(info, *row.sqp)) << "row " << k;
         }
