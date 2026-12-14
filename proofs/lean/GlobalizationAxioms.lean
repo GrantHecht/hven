@@ -162,3 +162,6 @@ import GlobalizationProofs
 #print axioms GlobalizationProofs.IpmWipe.wipe_floor_counterexample_shipped
 #print axioms GlobalizationProofs.IpmWipe.shipped_floor_level
 #print axioms GlobalizationProofs.IpmWipe.mu_tied_wipe_theorem1
+#print axioms GlobalizationProofs.IpmClassicMerit.instance_values
+#print axioms GlobalizationProofs.IpmClassicMerit.classic_merit_two_cycle
+#print axioms GlobalizationProofs.IpmClassicMerit.secondary_not_cyclic

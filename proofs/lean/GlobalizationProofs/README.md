@@ -777,5 +777,19 @@ cross-segment `h → 0` holds (`ω_k = max(c·μ⁺_k, κ̄·G·μ_k) → 0`, th
 Ungated HANDOFF wipes are outside the hypothesis — the hole the menu's CONFORM disposition
 (drop the wipe) closes entirely. Code hypotheses W1–W4 in the module docstring.
 
+**2026-12-14 — IM-1 (`IpmClassicMerit`), menu entry IM-1 / strat Q11: the classic-merit
+2-cycle.** Status: proved (statement under review). Against `ClassicMeritAcceptance`'s shipped
+l1 variant (`ipm_solver_globalization.cpp:350-410`, acceptance `:391` `merit-decrease OR
+secondary_accept`; `secondary_accept` `:261-265`; `compute_penalties` `:255-259` with `l2` the
+SQUARED norm; scale `sc ≥ 0.1` always, `:361-363`). `classic_merit_two_cycle`: smooth (affine)
+`f(t) = t/100`, `c(t) = (3 + 3t/2, 4 − 4t)` on ℝ, `x = 0 ≠ x′ = 1`, give
+`ACC(x,x′) ∧ ACC(x′,x)` — forward through the merit arm for EVERY `sc ≥ 0.1` (`‖c‖²` falls
+25 → 20.25 against a 0.01 objective rise), back through the scale-free secondary arm (`f` and
+`‖c‖_∞` fall while `‖c‖²` rises: the secondary OR's two norms move oppositely). The alternating
+run is an infinite accepted run with no measure decreasing monotonically — the formal retire
+rationale. `secondary_not_cyclic`: the secondary arm alone is antisymmetric in `f`, so every
+2-cycle mixes the arms — the defect is the disjunction, not either test. Instance slice: two
+equality rows, no slacks, `λ = 0` (code hypotheses M1–M3 in the module docstring).
+
 Build time (informational): a clean build of the seventeen `GlobalizationProofs` modules took 41 s
 wall time (mathlib from the cache, `nice -n 19`, 3 threads).

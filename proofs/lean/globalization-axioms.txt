@@ -195,3 +195,6 @@
  Quot.sound]
 'GlobalizationProofs.IpmWipe.shipped_floor_level' depends on axioms: [propext, Classical.choice, Quot.sound]
 'GlobalizationProofs.IpmWipe.mu_tied_wipe_theorem1' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmClassicMerit.instance_values' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmClassicMerit.classic_merit_two_cycle' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmClassicMerit.secondary_not_cyclic' depends on axioms: [propext, Classical.choice, Quot.sound]
