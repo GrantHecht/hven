@@ -65,7 +65,7 @@ UNREVIEWED below).
 | `CopFp.lean` | T-CC r4 §3 test S | the sign enclosure with the ruled divisor guard (group 14h) |
 | `BLemmaFp.lean` | rev8 §5.2 B-FP, code `RC.cpp:379-416` @ `61aad73a5` | `pivot_body`'s `d_lo_B` is a valid distance bound (group 14i) |
 | `CongFp.lean` | PO-1(a) CONG-FP | the mode-A swap curvature bound, sequential-division form (group 14k) |
-| `DescentFp.lean` | dense design §5.5, lead's transcription 2026-12-14 | the descent certificate in FP: AXPY/Claim AX (group 15a) |
+| `DescentFp.lean` | dense design §5.5, lead's transcription 2026-12-14 | the descent certificate in FP: AXPY/Claim AX (group 15a); line-model bounds (group 15b) |
 
 The permitted wording above covers groups 1–8 (faithfulness reviews of groups 1–4 and 5–8). Group 9
 (the floating-point layer) has NOT yet had a faithfulness review and is not covered by it.
@@ -538,6 +538,25 @@ statement and proof unchanged.
 | `axpyC_ge` | `c_j` bounds `\|x⁺_j − s_j\|`, the SNAP case included | proved — the lead's first check item resolved | holds for EVERY real `x⁺_j`; nothing is assumed of the snap value `b` (Claim OUT + `pred(v) = −succ(−v)`, `fl(−x) = −fl(x)`) |
 | `axpy_coord_sound` | **Claim AX**, per coordinate: `\|x⁺_j − (x_j + α·d_j)\| ≤ δ_hi,j` with `t_j = fl(α·d_j)`, `s_j = fl(x_j + t_j)`, `δ_hi,j = (u ×up (\|s_j\| +up \|t_j\|)) +up η +up c_j` | proved | hypothesis: `x_j` a stored double; `x⁺_j` ARBITRARY (snap, clamp, or `s_j` itself — all covered through `c_j`); the proof consumes `u(\|s\|+\|t\|) + η/2 + c`, so `+up η` carries a factor-2 slack GIVEN subnormal-exact addition, and is consumed exactly if the addition is only given the half-ulp-of-result law |
 | `axpy_copied` | a copied coordinate (`d_j = 0`, no snap) deviates by `0 = δ_hi,j` | proved | — |
+
+### Group 15b (the line-model bounds) — UNREVIEWED, proved (statement under review)
+
+*(2026-12-14)* Design §5.5's `ε_g`, `ε_h`, `γ_hi`, `κ_hi`, `κ_lo`, lead's transcription. A row of
+`H` is a LIST of (entry, operand) pairs, so `r_j` is the stored-entry count as the design says (for
+a dense row the list is `ofFn` and the sum is the matrix-vector entry). `dot_hi(|a|, |b|)` is
+formalized concretely as the up-accumulated `s = add_up(s, mul_up(|a_k|, |b_k|))` (`dotHi`,
+`dotHiV`); every theorem that READS a `dot_hi` value takes it as an arbitrary real with the stated
+lower bound, which `dotHi_ge`/`dotHiV_ge`/`dotHiV_ge_mul_abs` discharge for the concrete one.
+`DescentFp.lean`.
+
+| Lean name | Statement | Verdict | Notes / added hypotheses |
+|---|---|---|---|
+| `sumUp_ge`, `dotHi_ge`, `dotHiV_ge`, `dotHiV_ge_mul_abs`, `eDot_nonneg`, `dotFl_err_eDot` | `Σup`, `dot_hi` and `E_dot` plumbing | proved | `dotFl_err_eDot`: a plain `K ≤ 2²⁶`-term dot errs by `≤ E_dot(K, P)` for any `P ≥ Σ\|a_k b_k\|` (BK-DOT packaged: `dotFl_err_θ` + `eDot_ge`) |
+| `rowGHat_err` | `ε_g,j := (Γ(r_j+1) ×up (\|g_j\| +up a_j)) +up r_j·η` bounds the loop `s = g_j; s += fl(h·x)` | proved — the lead's `r_j·η` check item resolved | `r_j·η` IS enough for the `r_j + 1` summands: `g_j` enters exactly and additions carry no absolute error (`fl_add_err`), so the absolute floor is the `r_j` products' `(1+θ)·r_j·η/2 ≤ r_j·η`; and `r_j·η` needs NO rounding — it is exact for `r_j < 2⁵³` (`fl_nat_eta`). `Γ(r_j+1)` (not `Γ(r_j)`) is required: the first product passes through `r_j + 1` roundings. Hypotheses: `g_j` a stored double, `r_j + 1 ≤ 2²⁶`, `a_j ≥ Σ\|h_k x_k\|` |
+| `rowHHat_err` | `ε_h,j := (Γ(r_j) ×up a_j) +up r_j·η` bounds the loop `s = 0; s += fl(h·d)` | proved | `Γ(r_j)` suffices here (exact first addition into `0.0`); `r_j ≤ 2²⁶` |
+| `gammaHi_sound` | `γ ≤ γ_hi := γ̂ +up E_dot(n, P_γ) +up dot_hi(ε_g, \|d\|)` | proved | `γ` = the true `∇q(x)ᵀd` at the stored `x`; hypotheses: `n ≤ 2²⁶`, per-coordinate `\|ĝ_k − ∇q(x)_k\| ≤ ε_g,k` (from `rowGHat_err`), `P_γ ≥ Σ\|ĝ_k d_k\|`, `D_g ≥ Σ ε_g,k·\|d_k\|` |
+| `kappaHi_sound`, `kappaLo_sound` | `κ_lo ≤ κ ≤ κ_hi` with `κ_hi := κ̂ +up E_dot(n, P_κ) +up dot_hi(\|d\|, ε_h)`, `κ_lo := (κ̂ −dn E_dot(n, P_κ)) −dn dot_hi(\|d\|, ε_h)` | proved | `κ` = the true `dᵀHd`; same shape of hypotheses with `ε_h` from `rowHHat_err` |
+| `gammaHiF_ge_dotFl`, `kappaLoF_le_dotFl` | `γ̂ ≤ γ_hi` and `κ_lo ≤ κ̂` (the error terms are non-negative) | proved | what branch (b)'s orientation `γ_hi < 0 ⇒ γ̂ < 0` and the step rule's `κ_lo > 0 ⇒ κ̂ > 0` rest on (used by group 15d) |
 
 ### Group 11 (T6(b), code `ExactAccumulator` and `farkas_exact_exceeds`) — proved (statement reviewed)
 

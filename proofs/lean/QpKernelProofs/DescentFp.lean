@@ -1,4 +1,4 @@
-import QpKernelProofs.FpKernels
+import QpKernelProofs.FpEta
 import QpKernelProofs.Descent
 
 /-!
@@ -37,6 +37,8 @@ The only operation that moves `x`; two separate operations, no fma. Per coordina
 -/
 
 namespace QpKernelProofs
+
+open Matrix
 
 namespace FPModel
 
@@ -102,6 +104,357 @@ theorem axpy_coord_sound (x α d xp : ℝ) (hx : M.rep x) :
 /-- The copied coordinate (`d_j = 0`, no snap): `x⁺_j = x_j` deviates from `y_j = x_j + α·0` by
 exactly `0 = δ_hi,j`. -/
 theorem axpy_copied (x α : ℝ) : |x - (x + α * 0)| ≤ 0 := by simp
+
+/-! ### 15b. The line-model bounds (design §5.5)
+
+`r_j` = the STORED entries of row `j` of `H`; a row is modelled as a list of (entry, operand)
+pairs, so `r_j` is the list length and the exact sum is over the stored entries (the unstored
+entries are zero, so it equals the full row sum). `dot_hi(|a|, |b|)` is the up-accumulated
+`s = add_up(s, mul_up(|a_k|, |b_k|))`; every theorem that reads a `dot_hi` value takes it as an
+ARBITRARY real bounded below by the exact absolute sum, which `dotHi_ge`/`dotHiV_ge` give for the
+concrete accumulation. -/
+
+theorem list_sum_map_const {α : Type*} (L : List α) (c : ℝ) :
+    (L.map fun _ => c).sum = L.length * c := by
+  induction L with
+  | nil => simp
+  | cons x L ih =>
+    simp only [List.map_cons, List.sum_cons, List.length_cons, ih]
+    push_cast
+    ring
+
+/-- The up-accumulated sum `s = 0; s = add_up(s, v_k)` (the `Σup` of the design). -/
+noncomputable def sumUp (L : List ℝ) : ℝ := L.foldl M.addUp 0
+
+theorem sumUp_foldl_ge (L : List ℝ) : ∀ s : ℝ, s + L.sum ≤ L.foldl M.addUp s := by
+  induction L with
+  | nil => intro s; simp
+  | cons q L ih =>
+    intro s
+    have h1 := M.addUp_ge s q
+    have h2 := ih (M.addUp s q)
+    simp only [List.foldl_cons, List.sum_cons]
+    linarith
+
+/-- `Σ v ≤ Σup v` (sign-agnostic: Claim OUT at every accumulation). -/
+theorem sumUp_ge (L : List ℝ) : L.sum ≤ M.sumUp L := by
+  have := M.sumUp_foldl_ge L 0
+  simpa [sumUp] using this
+
+/-- `dot_hi(|a|, |b|)` over a pair list: `s = 0; s = add_up(s, mul_up(|a_k|, |b_k|))`. -/
+noncomputable def dotHi (L : List (ℝ × ℝ)) : ℝ := M.sumUp (L.map fun p => M.mulUp |p.1| |p.2|)
+
+theorem dotHi_ge (L : List (ℝ × ℝ)) : (L.map fun p => |p.1 * p.2|).sum ≤ M.dotHi L := by
+  refine le_trans ?_ (M.sumUp_ge _)
+  induction L with
+  | nil => simp
+  | cons p L ih =>
+    simp only [List.map_cons, List.sum_cons]
+    have h1 : |p.1 * p.2| ≤ M.mulUp |p.1| |p.2| := by
+      rw [abs_mul]
+      exact M.mulUp_ge _ _
+    linarith
+
+theorem dotHi_nonneg (L : List (ℝ × ℝ)) : 0 ≤ M.dotHi L := by
+  refine le_trans ?_ (M.dotHi_ge L)
+  exact List.sum_nonneg (by
+    simp only [List.mem_map]
+    rintro _ ⟨p, -, rfl⟩
+    exact abs_nonneg _)
+
+/-- `dot_hi` of two stored vectors. -/
+noncomputable def dotHiV {K : ℕ} (a b : Fin K → ℝ) : ℝ :=
+  M.dotHi (List.ofFn fun k => (a k, b k))
+
+theorem dotHiV_ge {K : ℕ} (a b : Fin K → ℝ) : ∑ k, |a k * b k| ≤ M.dotHiV a b := by
+  have h := M.dotHi_ge (List.ofFn fun k => (a k, b k))
+  rw [List.map_ofFn] at h
+  simpa [dotHiV, Function.comp_def, List.sum_ofFn] using h
+
+/-- The form the error-propagation sums need: `Σ a_k·|b_k| ≤ dot_hi(|a|, |b|)` (no sign assumption
+on `a`). -/
+theorem dotHiV_ge_mul_abs {K : ℕ} (a b : Fin K → ℝ) : ∑ k, a k * |b k| ≤ M.dotHiV a b := by
+  refine le_trans (Finset.sum_le_sum fun k _ => ?_) (M.dotHiV_ge a b)
+  calc a k * |b k| ≤ |a k| * |b k| := mul_le_mul_of_nonneg_right (le_abs_self _) (abs_nonneg _)
+    _ = |a k * b k| := (abs_mul _ _).symm
+
+/-- `E_dot(N, P) ≥ 0` for `P ≥ 0`. -/
+theorem eDot_nonneg {N : ℕ} (hN : N ≤ 2 ^ 26) {P : ℝ} (hP : 0 ≤ P) : 0 ≤ M.eDot N P := by
+  have hK := M.nat_mul_u_lt_one hN
+  have hg0 : 0 ≤ M.gammaUp N :=
+    le_trans (mul_nonneg (Nat.cast_nonneg N) M.u_pos.le)
+      ((M.gam_ge_mul hK).trans (M.gammaUp_bounds hN).1)
+  have h1 : M.gammaUp N * P ≤ M.mulUp (M.gammaUp N) P := M.mulUp_ge _ _
+  have h2 := M.addUp_ge (M.mulUp (M.gammaUp N) P) (M.fl (N * M.η))
+  have hfe := M.fl_nat_eta (lt_of_le_of_lt hN (by norm_num) : N < 2 ^ 53)
+  have h3 : 0 ≤ (N : ℝ) * M.η := mul_nonneg (Nat.cast_nonneg N) M.η_pos.le
+  simp only [eDot]
+  nlinarith [mul_nonneg hg0 hP]
+
+/-- BK-DOT through `e_dot`, packaged: a plain `K`-term dot of stored data errs by at most
+`E_dot(K, P)` for any `P ≥ Σ|a_k b_k|`. -/
+theorem dotFl_err_eDot {K : ℕ} (a b : Fin K → ℝ) (hK : K ≤ 2 ^ 26) {P : ℝ}
+    (hP : ∑ k, |a k * b k| ≤ P) :
+    |M.dotFl a b - ∑ k, a k * b k| ≤ M.eDot K P :=
+  (M.dotFl_err_θ a b).trans
+    (M.eDot_ge hK (Finset.sum_nonneg fun _ _ => abs_nonneg _) hP)
+
+/-- `ĝ_j`: the plain loop `s = g_j; s += fl(h·x)` over the `r_j` stored (entry, operand) pairs of
+row `j` (design §5.5, "gradient from scratch"). -/
+noncomputable def rowGHat (g : ℝ) (L : List (ℝ × ℝ)) : ℝ :=
+  M.flSumFrom 0 (g :: L.map fun p => M.fl (p.1 * p.2))
+
+/-- `ε_g,j := (Γ(r_j + 1) ×up (|g_j| +up a_j)) +up r_j·η` (design §5.5). The product `r_j·η` is
+`eta_times(r_j)`: EXACT for `r_j < 2⁵³` (`fl_nat_eta`), so it needs no rounding direction — the
+lead's check item on "is `r_j·η` itself rounded up" is answered by exactness. -/
+noncomputable def epsG (g : ℝ) (r : ℕ) (a : ℝ) : ℝ :=
+  M.addUp (M.mulUp (M.gammaUp (r + 1)) (M.addUp |g| a)) (M.fl (r * M.η))
+
+/-- **The `ε_g` claim** (design §5.5): `|ĝ_j − (g_j + Σ_k h_k·x_k)| ≤ ε_g,j` with
+`a_j ≥ Σ_k |h_k·x_k|` (the computed `dot_hi(|H_j·|, |x|)` qualifies, `dotHi_ge`). The lead's check
+item on `r_j·η` against the `N·η` necessity results: `r_j·η` IS enough for the `r_j + 1` summands,
+because the extra summand `g_j` enters the loop exactly and additions carry no absolute error
+(`fl_add_err`, the subnormal-exact-addition family) — the absolute floor comes from the `r_j`
+products only, totalling `(1 + θ)·r_j·η/2 ≤ r_j·η`; and `Γ(r_j + 1)` (not `Γ(r_j)`) is required,
+because the first product passes through `r_j + 1` roundings. Proved (statement under review). -/
+theorem rowGHat_err (g : ℝ) (hg : M.rep g) (L : List (ℝ × ℝ))
+    (hr : L.length + 1 ≤ 2 ^ 26) {a : ℝ} (ha : (L.map fun p => |p.1 * p.2|).sum ≤ a) :
+    |M.rowGHat g L - (g + (L.map fun p => p.1 * p.2).sum)| ≤ M.epsG g L.length a := by
+  set r := L.length with hrdef
+  let L' := (g, g, (0 : ℝ)) :: L.map fun p => (p.1 * p.2, M.fl (p.1 * p.2), M.η / 2)
+  have hL' : ∀ t ∈ L', M.AbsTerm t := by
+    intro t ht
+    rcases List.mem_cons.mp ht with rfl | ht
+    · exact ⟨hg, by simpa using mul_nonneg M.u_pos.le (abs_nonneg g), le_rfl⟩
+    · obtain ⟨p, -, rfl⟩ := List.mem_map.mp ht
+      exact ⟨M.fl_rep _, M.fl_err _, by linarith [M.η_pos]⟩
+  have h := M.flSum_abs L' hL'
+  have e1 : (L'.map fun t => t.2.1) = g :: L.map fun p => M.fl (p.1 * p.2) := by
+    simp [L', List.map_map, Function.comp_def]
+  have e2 : (L'.map fun t => t.1).sum = g + (L.map fun p => p.1 * p.2).sum := by
+    simp [L', List.map_map, Function.comp_def]
+  have e3 : (L'.map fun t => |t.1|).sum = |g| + (L.map fun p => |p.1 * p.2|).sum := by
+    simp [L', List.map_map, Function.comp_def]
+  have e4 : (L'.map fun t => t.2.2).sum = r * (M.η / 2) := by
+    simp only [L', List.map_cons, List.map_map, List.sum_cons, Function.comp_def]
+    rw [list_sum_map_const]
+    ring
+  have hlen : L'.length = r + 1 := by simp [L', hrdef]
+  rw [e1, e2, e3, e4, hlen] at h
+  have hK := M.nat_mul_u_lt_one hr
+  have hΓ := (M.gammaUp_bounds hr).1
+  have hθΓ : M.θ (r + 1) ≤ M.gammaUp (r + 1) := (M.θ_le_gam hK).trans hΓ
+  have hθ1 : M.θ (r + 1) ≤ 1 := hθΓ.trans ((M.gammaUp_bounds hr).2.trans (by norm_num))
+  have hθ0 := M.θ_nonneg (r + 1)
+  have hΓ0 : 0 ≤ M.gammaUp (r + 1) :=
+    le_trans (mul_nonneg (Nat.cast_nonneg _) M.u_pos.le) ((M.gam_ge_mul hK).trans hΓ)
+  have hS0 : 0 ≤ (L.map fun p => |p.1 * p.2|).sum :=
+    List.sum_nonneg (by
+      simp only [List.mem_map]
+      rintro _ ⟨p, -, rfl⟩
+      exact abs_nonneg _)
+  have hX0 : 0 ≤ |g| + (L.map fun p => |p.1 * p.2|).sum := by
+    have := abs_nonneg g; linarith
+  have hθmul : M.θ (r + 1) * (|g| + (L.map fun p => |p.1 * p.2|).sum) ≤
+      M.gammaUp (r + 1) * (|g| + (L.map fun p => |p.1 * p.2|).sum) :=
+    mul_le_mul_of_nonneg_right hθΓ hX0
+  have hX : |g| + (L.map fun p => |p.1 * p.2|).sum ≤ M.addUp |g| a :=
+    le_trans (by linarith) (M.addUp_ge |g| a)
+  have hmul : M.gammaUp (r + 1) * (|g| + (L.map fun p => |p.1 * p.2|).sum) ≤
+      M.mulUp (M.gammaUp (r + 1)) (M.addUp |g| a) :=
+    (mul_le_mul_of_nonneg_left hX hΓ0).trans (M.mulUp_ge _ _)
+  have hη : (1 + M.θ (r + 1)) * (r * (M.η / 2)) ≤ r * M.η := by
+    have h0 : 0 ≤ (r : ℝ) * M.η := mul_nonneg (Nat.cast_nonneg r) M.η_pos.le
+    nlinarith
+  have hfe : M.fl (r * M.η) = r * M.η :=
+    M.fl_nat_eta (lt_of_lt_of_le (Nat.lt_of_succ_le hr) (by norm_num))
+  have hadd := M.addUp_ge (M.mulUp (M.gammaUp (r + 1)) (M.addUp |g| a)) (M.fl (r * M.η))
+  simp only [rowGHat, epsG]
+  linarith
+
+/-- `ĥ_j`: the plain loop `s = 0; s += fl(h·d)` over the `r_j` stored pairs of row `j`
+(the curvature product `fl(Hd)`, design §5.5). -/
+noncomputable def rowHHat (L : List (ℝ × ℝ)) : ℝ :=
+  M.flSumFrom 0 (L.map fun p => M.fl (p.1 * p.2))
+
+/-- `ε_h,j := (Γ(r_j) ×up a_j) +up r_j·η` (design §5.5), `a_j ≥ Σ_k |h_k·d_k|`. -/
+noncomputable def epsH (r : ℕ) (a : ℝ) : ℝ :=
+  M.addUp (M.mulUp (M.gammaUp r) a) (M.fl (r * M.η))
+
+/-- **The `ε_h` claim** (design §5.5): `|ĥ_j − Σ_k h_k·d_k| ≤ ε_h,j`. Here `Γ(r_j)` suffices (no
+`+1`): the loop starts at `0.0`, whose first addition is exact, so the deepest term passes through
+`r_j` roundings. Proved (statement under review). -/
+theorem rowHHat_err (L : List (ℝ × ℝ)) (hr : L.length ≤ 2 ^ 26) {a : ℝ}
+    (ha : (L.map fun p => |p.1 * p.2|).sum ≤ a) :
+    |M.rowHHat L - (L.map fun p => p.1 * p.2).sum| ≤ M.epsH L.length a := by
+  set r := L.length with hrdef
+  let L' := L.map fun p => (p.1 * p.2, M.fl (p.1 * p.2), M.η / 2)
+  have hL' : ∀ t ∈ L', M.AbsTerm t := by
+    intro t ht
+    obtain ⟨p, -, rfl⟩ := List.mem_map.mp ht
+    exact ⟨M.fl_rep _, M.fl_err _, by linarith [M.η_pos]⟩
+  have h := M.flSum_abs L' hL'
+  have e1 : (L'.map fun t => t.2.1) = L.map fun p => M.fl (p.1 * p.2) := by
+    simp [L', List.map_map, Function.comp_def]
+  have e2 : (L'.map fun t => t.1).sum = (L.map fun p => p.1 * p.2).sum := by
+    simp [L', List.map_map, Function.comp_def]
+  have e3 : (L'.map fun t => |t.1|).sum = (L.map fun p => |p.1 * p.2|).sum := by
+    simp [L', List.map_map, Function.comp_def]
+  have e4 : (L'.map fun t => t.2.2).sum = r * (M.η / 2) := by
+    simp only [L', List.map_map, Function.comp_def]
+    rw [list_sum_map_const]
+  have hlen : L'.length = r := by simp [L', hrdef]
+  rw [e1, e2, e3, e4, hlen] at h
+  have hK := M.nat_mul_u_lt_one hr
+  have hΓ := (M.gammaUp_bounds hr).1
+  have hθΓ : M.θ r ≤ M.gammaUp r := (M.θ_le_gam hK).trans hΓ
+  have hθ1 : M.θ r ≤ 1 := hθΓ.trans ((M.gammaUp_bounds hr).2.trans (by norm_num))
+  have hθ0 := M.θ_nonneg r
+  have hΓ0 : 0 ≤ M.gammaUp r :=
+    le_trans (mul_nonneg (Nat.cast_nonneg _) M.u_pos.le) ((M.gam_ge_mul hK).trans hΓ)
+  have hS0 : 0 ≤ (L.map fun p => |p.1 * p.2|).sum :=
+    List.sum_nonneg (by
+      simp only [List.mem_map]
+      rintro _ ⟨p, -, rfl⟩
+      exact abs_nonneg _)
+  have hθmul : M.θ r * (L.map fun p => |p.1 * p.2|).sum ≤
+      M.gammaUp r * (L.map fun p => |p.1 * p.2|).sum :=
+    mul_le_mul_of_nonneg_right hθΓ hS0
+  have hmul : M.gammaUp r * (L.map fun p => |p.1 * p.2|).sum ≤ M.mulUp (M.gammaUp r) a :=
+    (mul_le_mul_of_nonneg_left ha hΓ0).trans (M.mulUp_ge _ _)
+  have hη : (1 + M.θ r) * (r * (M.η / 2)) ≤ r * M.η := by
+    have h0 : 0 ≤ (r : ℝ) * M.η := mul_nonneg (Nat.cast_nonneg r) M.η_pos.le
+    nlinarith
+  have hfe : M.fl (r * M.η) = r * M.η :=
+    M.fl_nat_eta (lt_of_le_of_lt hr (by norm_num))
+  have hadd := M.addUp_ge (M.mulUp (M.gammaUp r) a) (M.fl (r * M.η))
+  simp only [rowHHat, epsH]
+  linarith
+
+/-! #### The slope and curvature enclosures `γ_hi`, `κ_hi`, `κ_lo` -/
+
+/-- `γ_hi := γ̂ +up E_dot(n, P_γ) +up dot_hi(ε_g, |d|)` with `γ̂ = fl(ĝᵀd)` (design §5.5). `Pγ` and
+`Dg` are the computed `dot_hi` values, taken as arbitrary reals; the theorems state the lower
+bounds they must satisfy (`dotHiV_ge`, `dotHiV_ge_mul_abs` give them for the concrete `dot_hi`). -/
+noncomputable def gammaHiF {n : ℕ} (ĝ d : Fin n → ℝ) (Pγ Dg : ℝ) : ℝ :=
+  M.addUp (M.addUp (M.dotFl ĝ d) (M.eDot n Pγ)) Dg
+
+/-- **`γ ≤ γ_hi`** (design §5.5): the true slope `∇q(x)ᵀd` at the stored `x` is bounded by the
+computed `γ_hi`, given per-coordinate gradient error bounds `ε_g` (supplied by `rowGHat_err`),
+`P_γ ≥ Σ|ĝ_k d_k|` and `D_g ≥ Σ ε_g,k·|d_k|`. Proved (statement under review). -/
+theorem gammaHi_sound {n : ℕ} (H : Matrix (Fin n) (Fin n) ℝ) (g x d ĝ εg : Fin n → ℝ)
+    {Pγ Dg : ℝ} (hn : n ≤ 2 ^ 26)
+    (hg : ∀ k, |ĝ k - qGrad H g x k| ≤ εg k)
+    (hPγ : ∑ k, |ĝ k * d k| ≤ Pγ)
+    (hDg : ∑ k, εg k * |d k| ≤ Dg) :
+    qGrad H g x ⬝ᵥ d ≤ M.gammaHiF ĝ d Pγ Dg := by
+  have hdot : |M.dotFl ĝ d - ∑ k, ĝ k * d k| ≤ M.eDot n Pγ := M.dotFl_err_eDot ĝ d hn hPγ
+  have hsplit : qGrad H g x ⬝ᵥ d = (∑ k, ĝ k * d k) + ∑ k, (qGrad H g x k - ĝ k) * d k := by
+    have e : qGrad H g x ⬝ᵥ d = ∑ k, qGrad H g x k * d k := rfl
+    rw [e, ← Finset.sum_add_distrib]
+    exact Finset.sum_congr rfl fun k _ => by ring
+  have herr : ∑ k, (qGrad H g x k - ĝ k) * d k ≤ Dg := by
+    refine le_trans (Finset.sum_le_sum fun k _ => ?_) hDg
+    calc (qGrad H g x k - ĝ k) * d k ≤ |(qGrad H g x k - ĝ k) * d k| := le_abs_self _
+      _ = |qGrad H g x k - ĝ k| * |d k| := abs_mul _ _
+      _ ≤ εg k * |d k| :=
+        mul_le_mul_of_nonneg_right (by rw [abs_sub_comm]; exact hg k) (abs_nonneg _)
+  have h1 : ∑ k, ĝ k * d k ≤ M.dotFl ĝ d + M.eDot n Pγ := by
+    have := (abs_le.mp hdot).1
+    linarith
+  have h2 := M.addUp_ge (M.dotFl ĝ d) (M.eDot n Pγ)
+  have h3 := M.addUp_ge (M.addUp (M.dotFl ĝ d) (M.eDot n Pγ)) Dg
+  rw [hsplit]
+  unfold gammaHiF
+  linarith
+
+/-- `κ_hi := κ̂ +up E_dot(n, P_κ) +up dot_hi(|d|, ε_h)` with `κ̂ = fl(dᵀĥ)` (design §5.5). -/
+noncomputable def kappaHiF {n : ℕ} (ĥ d : Fin n → ℝ) (Pκ Dh : ℝ) : ℝ :=
+  M.addUp (M.addUp (M.dotFl d ĥ) (M.eDot n Pκ)) Dh
+
+/-- `κ_lo := (κ̂ −dn E_dot(n, P_κ)) −dn dot_hi(|d|, ε_h)` (design §5.5). -/
+noncomputable def kappaLoF {n : ℕ} (ĥ d : Fin n → ℝ) (Pκ Dh : ℝ) : ℝ :=
+  M.subDn (M.subDn (M.dotFl d ĥ) (M.eDot n Pκ)) Dh
+
+/-- **`κ ≤ κ_hi`** (design §5.5): given per-coordinate curvature-product error bounds `ε_h`
+(supplied by `rowHHat_err`), `P_κ ≥ Σ|d_k ĥ_k|` and `D_h ≥ Σ |d_k|·ε_h,k`. Proved (statement under
+review). -/
+theorem kappaHi_sound {n : ℕ} (H : Matrix (Fin n) (Fin n) ℝ) (d ĥ εh : Fin n → ℝ)
+    {Pκ Dh : ℝ} (hn : n ≤ 2 ^ 26)
+    (hh : ∀ k, |ĥ k - (H *ᵥ d) k| ≤ εh k)
+    (hPκ : ∑ k, |d k * ĥ k| ≤ Pκ)
+    (hDh : ∑ k, |d k| * εh k ≤ Dh) :
+    d ⬝ᵥ (H *ᵥ d) ≤ M.kappaHiF ĥ d Pκ Dh := by
+  have hdot : |M.dotFl d ĥ - ∑ k, d k * ĥ k| ≤ M.eDot n Pκ := M.dotFl_err_eDot d ĥ hn hPκ
+  have hsplit : d ⬝ᵥ (H *ᵥ d) = (∑ k, d k * ĥ k) + ∑ k, d k * ((H *ᵥ d) k - ĥ k) := by
+    have e : d ⬝ᵥ (H *ᵥ d) = ∑ k, d k * (H *ᵥ d) k := rfl
+    rw [e, ← Finset.sum_add_distrib]
+    exact Finset.sum_congr rfl fun k _ => by ring
+  have herr : ∑ k, d k * ((H *ᵥ d) k - ĥ k) ≤ Dh := by
+    refine le_trans (Finset.sum_le_sum fun k _ => ?_) hDh
+    calc d k * ((H *ᵥ d) k - ĥ k) ≤ |d k * ((H *ᵥ d) k - ĥ k)| := le_abs_self _
+      _ = |d k| * |(H *ᵥ d) k - ĥ k| := abs_mul _ _
+      _ ≤ |d k| * εh k :=
+        mul_le_mul_of_nonneg_left (by rw [abs_sub_comm]; exact hh k) (abs_nonneg _)
+  have h1 : ∑ k, d k * ĥ k ≤ M.dotFl d ĥ + M.eDot n Pκ := by
+    have := (abs_le.mp hdot).1
+    linarith
+  have h2 := M.addUp_ge (M.dotFl d ĥ) (M.eDot n Pκ)
+  have h3 := M.addUp_ge (M.addUp (M.dotFl d ĥ) (M.eDot n Pκ)) Dh
+  rw [hsplit]
+  unfold kappaHiF
+  linarith
+
+/-- **`κ_lo ≤ κ`** (design §5.5): the two-sided enclosure's lower half. Proved (statement under
+review). -/
+theorem kappaLo_sound {n : ℕ} (H : Matrix (Fin n) (Fin n) ℝ) (d ĥ εh : Fin n → ℝ)
+    {Pκ Dh : ℝ} (hn : n ≤ 2 ^ 26)
+    (hh : ∀ k, |ĥ k - (H *ᵥ d) k| ≤ εh k)
+    (hPκ : ∑ k, |d k * ĥ k| ≤ Pκ)
+    (hDh : ∑ k, |d k| * εh k ≤ Dh) :
+    M.kappaLoF ĥ d Pκ Dh ≤ d ⬝ᵥ (H *ᵥ d) := by
+  have hdot : |M.dotFl d ĥ - ∑ k, d k * ĥ k| ≤ M.eDot n Pκ := M.dotFl_err_eDot d ĥ hn hPκ
+  have hsplit : d ⬝ᵥ (H *ᵥ d) = (∑ k, d k * ĥ k) + ∑ k, d k * ((H *ᵥ d) k - ĥ k) := by
+    have e : d ⬝ᵥ (H *ᵥ d) = ∑ k, d k * (H *ᵥ d) k := rfl
+    rw [e, ← Finset.sum_add_distrib]
+    exact Finset.sum_congr rfl fun k _ => by ring
+  have herr : -Dh ≤ ∑ k, d k * ((H *ᵥ d) k - ĥ k) := by
+    have hb : ∑ k, |d k * ((H *ᵥ d) k - ĥ k)| ≤ Dh := by
+      refine le_trans (Finset.sum_le_sum fun k _ => ?_) hDh
+      calc |d k * ((H *ᵥ d) k - ĥ k)| = |d k| * |(H *ᵥ d) k - ĥ k| := abs_mul _ _
+        _ ≤ |d k| * εh k :=
+          mul_le_mul_of_nonneg_left (by rw [abs_sub_comm]; exact hh k) (abs_nonneg _)
+    have habs : |∑ k, d k * ((H *ᵥ d) k - ĥ k)| ≤ Dh :=
+      (Finset.abs_sum_le_sum_abs _ _).trans hb
+    linarith [(abs_le.mp habs).1]
+  have h1 : M.dotFl d ĥ - M.eDot n Pκ ≤ ∑ k, d k * ĥ k := by
+    have := (abs_le.mp hdot).2
+    linarith
+  have h2 := M.subDn_le (M.dotFl d ĥ) (M.eDot n Pκ)
+  have h3 := M.subDn_le (M.subDn (M.dotFl d ĥ) (M.eDot n Pκ)) Dh
+  rw [hsplit]
+  unfold kappaLoF
+  linarith
+
+/-- `γ̂ ≤ γ_hi` when the two added error terms are non-negative — in branch (b) of the step rule
+(`γ_hi < 0`) this gives the orientation `γ̂ < 0` that `α_c`'s sign rests on. -/
+theorem gammaHiF_ge_dotFl {n : ℕ} (ĝ d : Fin n → ℝ) {Pγ Dg : ℝ} (hn : n ≤ 2 ^ 26)
+    (hPγ : 0 ≤ Pγ) (hDg : 0 ≤ Dg) : M.dotFl ĝ d ≤ M.gammaHiF ĝ d Pγ Dg := by
+  have hE := M.eDot_nonneg hn hPγ
+  have h1 := M.addUp_ge (M.dotFl ĝ d) (M.eDot n Pγ)
+  have h2 := M.addUp_ge (M.addUp (M.dotFl ĝ d) (M.eDot n Pγ)) Dg
+  unfold gammaHiF
+  linarith
+
+/-- `κ_lo ≤ κ̂` when the two subtracted error terms are non-negative — what the step rule's
+`κ_lo > 0 ⇒ κ̂ > 0` rests on. -/
+theorem kappaLoF_le_dotFl {n : ℕ} (ĥ d : Fin n → ℝ) {Pκ Dh : ℝ} (hn : n ≤ 2 ^ 26)
+    (hPκ : 0 ≤ Pκ) (hDh : 0 ≤ Dh) : M.kappaLoF ĥ d Pκ Dh ≤ M.dotFl d ĥ := by
+  have hE := M.eDot_nonneg hn hPκ
+  have h1 := M.subDn_le (M.dotFl d ĥ) (M.eDot n Pκ)
+  have h2 := M.subDn_le (M.subDn (M.dotFl d ĥ) (M.eDot n Pκ)) Dh
+  unfold kappaLoF
+  linarith
 
 end FPModel
 

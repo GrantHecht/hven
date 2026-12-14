@@ -394,6 +394,20 @@ import QpKernelProofs
 #print axioms QpKernelProofs.FPModel.axpyC_ge
 #print axioms QpKernelProofs.FPModel.axpy_coord_sound
 #print axioms QpKernelProofs.FPModel.axpy_copied
+-- Group 15b: the line-model bounds (design §5.5)
+#print axioms QpKernelProofs.FPModel.sumUp_ge
+#print axioms QpKernelProofs.FPModel.dotHi_ge
+#print axioms QpKernelProofs.FPModel.dotHiV_ge
+#print axioms QpKernelProofs.FPModel.dotHiV_ge_mul_abs
+#print axioms QpKernelProofs.FPModel.eDot_nonneg
+#print axioms QpKernelProofs.FPModel.dotFl_err_eDot
+#print axioms QpKernelProofs.FPModel.rowGHat_err
+#print axioms QpKernelProofs.FPModel.rowHHat_err
+#print axioms QpKernelProofs.FPModel.gammaHi_sound
+#print axioms QpKernelProofs.FPModel.kappaHi_sound
+#print axioms QpKernelProofs.FPModel.kappaLo_sound
+#print axioms QpKernelProofs.FPModel.gammaHiF_ge_dotFl
+#print axioms QpKernelProofs.FPModel.kappaLoF_le_dotFl
 -- Group 13d: FROB-TRACK-FP refuted
 #print axioms QpKernelProofs.FPModel.ft_T2_wrong_sign
 #print axioms QpKernelProofs.triv_gamma0
