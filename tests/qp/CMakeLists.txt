@@ -108,6 +108,7 @@ hven_add_seam_executable(hven_qp_seam_tests
         seam/test_qp_release_readmission.cpp
         seam/test_qp_saddle_exit.cpp
         seam/test_qp_saddle_shift.cpp
+        seam/test_qp_second_order_seams.cpp
         seam/test_qp_stagnation_stop.cpp
         seam/test_qp_standstill_retreat.cpp
         seam/test_qp_unrun_dependency_test.cpp

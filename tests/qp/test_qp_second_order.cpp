@@ -40,6 +40,9 @@
 #include <hven/qp/qp_options.h>
 #include <hven/qp/qp_types.h>
 
+#include "qp/support/qp_dump.h"
+#include "support/route_reference.h"
+
 #ifndef HVEN_SRC_ROOT
 #error "HVEN_SRC_ROOT must be defined (tests/qp/CMakeLists.txt)"
 #endif
@@ -752,6 +755,86 @@ TEST(QpSecondOrderSsn, AGuardedSuspectVerdictIssuesOptimalWithoutAnIndication) {
         EXPECT_EQ(r.second_order.value,
                   reg == 0.0 ? QpSecondOrder::kUnverified : QpSecondOrder::kIndicated);
 #endif
+    }
+}
+
+// T6e (P15), the kWrong arm: a deferred certification whose finish reads an indefinite
+// generalized Jacobian. H = diag(1, -1), g = 0 on [-1, 1]^2: the origin passes the residual test
+// at once (the solve factorizes nothing), and the finish's read is a saddle's. The finish returns
+// false, the answer is not kOptimal, and the report is the default with the formulation the
+// caller marked kept (the quasi-Newton bridge marks it before the finish). MEASURED on MKL
+// (Release and Debug): finish false, kNumericalError, escape kIndefinite, one factorization.
+TEST(QpSecondOrderSsn, AFinishThatReadsAnIndefiniteMatrixFailsWithTheDefaultReport) {
+    Eigen::Matrix2d H;
+    H << 1.0, 0.0, 0.0, -1.0;
+    const QpProblem qp =
+        dense_qp(H, Eigen::Vector2d(0, 0), no_rows(), Eigen::VectorXd(0), no_rows(),
+                 Eigen::VectorXd(0), Eigen::Vector2d(-1, -1), Eigen::Vector2d(1, 1));
+    hven::detail::SsnEngine engine(hven::QpOptions{}, 0, hven::linear::DensePolicy::kNever);
+    hven::detail::SsnOptions sopts;
+    sopts.defer_certification = true;
+    hven::detail::SsnResult r;
+    engine.solve(qp, hven::detail::SsnStart{}, sopts, &r);
+    ASSERT_TRUE(r.certification_deferred);
+    EXPECT_EQ(r.second_order.value, QpSecondOrder::kUnverified) << "nothing read at deferral";
+    r.second_order.diagnostics.formulation = QpFormulation::kQuasiNewtonMixedLift;
+    const bool finished = engine.finish_deferred_certification(&r);
+    QpSecondOrderReport expected;
+    expected.diagnostics.formulation = QpFormulation::kQuasiNewtonMixedLift;
+    if (!finished) {
+        EXPECT_NE(r.status, hven::QpStatus::kOptimal);
+        EXPECT_EQ(r.second_order, expected);
+    }
+    EXPECT_TRUE(second_order_report_well_formed(r.second_order));
+#if HVEN_TEST_ROUTE_REFERENCE
+    ASSERT_FALSE(finished);
+    EXPECT_EQ(r.status, hven::QpStatus::kNumericalError);
+    EXPECT_EQ(r.escape_reason, hven::detail::SsnEscape::kIndefinite);
+    EXPECT_EQ(r.factorizations, 1) << "only the finish factorized";
+#endif
+}
+
+// T4d (P5), the suspect ladder: a walk answer decided after the primal shift was escalated reports
+// the escalated shift, compared == against the product the engine forms (repeated
+// `*= kSuspectDeltaFactor`). Two E2-D4 dumps whose escalations are natural; MEASURED on the
+// reference build: C10_STEENBRE_qp1 one escalation, A0_YORKNET_qp3 three, each kOptimal labelled
+// kIndicated, both algebras.
+TEST(QpSecondOrderWalk, AnAnswerAfterASuspectEscalationReportsTheEscalatedPrimalShift) {
+    struct Cell {
+        const char *file;
+        Index escalations;
+    };
+    for (const Cell c : {Cell{"C10_STEENBRE_qp1.txt", 1}, Cell{"A0_YORKNET_qp3.txt", 3}}) {
+        const hven::test_support::QpDump d =
+            hven::test_support::load_qp_dump(std::string(HVEN_QP_E2D4_FIXTURES) + "/" + c.file);
+        for (const auto alg :
+             {hven::QpWorkingSetAlgebra::kSchurBorder, hven::QpWorkingSetAlgebra::kRefactorize}) {
+            SCOPED_TRACE(std::string(c.file) + (alg == hven::QpWorkingSetAlgebra::kSchurBorder
+                                                    ? " border"
+                                                    : " refactorize"));
+            hven::QpOptions o = d.external ? hven::QpOptions{} : d.opts;
+            o.working_set_algebra = alg;
+            const hven::detail::QpSolution s = hven::test_support::solve_qp_dump(d, o);
+            const QpSecondOrderReport &so = s.second_order;
+            EXPECT_TRUE(second_order_report_well_formed(so));
+            const Index n = s.counters.diagnostics.suspect_escalations;
+            double escalated = o.primal_regularization;
+            for (Index k = 0; k < n; ++k) {
+                escalated *= hven::detail::kSuspectDeltaFactor;
+            }
+#if HVEN_TEST_ROUTE_REFERENCE
+            ASSERT_EQ(s.status, hven::QpStatus::kOptimal);
+            ASSERT_EQ(n, c.escalations);
+            ASSERT_EQ(so.value, QpSecondOrder::kIndicated);
+            EXPECT_EQ(so.diagnostics.indication->regularization_primal, escalated);
+            EXPECT_EQ(so.diagnostics.indication->regularization_dual, o.dual_regularization);
+#else
+            hven::test_support::record_off_reference_route(
+                std::string("QpSecondOrderEscalation_") + c.file,
+                "escalations=" + std::to_string(n) + " label=" + hven::to_string(so.value));
+            (void)escalated;
+#endif
+        }
     }
 }
 
