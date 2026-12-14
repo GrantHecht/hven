@@ -356,6 +356,8 @@ class ProblemState {
     void report(SolveResult &result) const {
         const auto &rows = engine_rows(result);
         map_rows(rows.lambda_e, rows.lambda_i, rows.ce, rows.ci, result.lambda, result.g);
+        // Last: both points are now final, in the problem's row space.
+        carry_returned_point_diagnostics(result);
     }
 
     // The engines' row blocks as row values and row violation in the problem's

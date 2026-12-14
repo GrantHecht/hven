@@ -505,6 +505,11 @@ bool same_scalar(double a, double b) {
 // without the engine->caller map would agree with the history on an UNSCALED
 // solve and disagree on this one, so only this arm proves the caller-unit rule.
 // The test asserts the scaling really engaged before it reads anything.
+// ROW SCALING ALONE, so the column map is the identity here: a column-scaled solve's events
+// reported stationarity in the engine's variables until the M8 API round and this test could
+// not see it. Every carrier under every scaling (none, rows, columns, both) is checked by
+// CallerUnitDiagnostics.* (test_caller_unit_diagnostics.cpp), against a reference written
+// there rather than the library's diagnostics helper.
 TEST(Callback, SqpEventRowsEqualHistoryInCallerUnits) {
     Hs071View view;
     SqpOptions opts = quiet_sqp();

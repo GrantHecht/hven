@@ -10,6 +10,7 @@
 set(_hven_solver_sources
     test_best_iterate.cpp
     test_callback.cpp
+    test_caller_unit_diagnostics.cpp
     test_concurrency.cpp
     test_counters_dump.cpp
     test_dense_arm_engines.cpp

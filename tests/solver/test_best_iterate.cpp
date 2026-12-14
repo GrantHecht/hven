@@ -31,6 +31,7 @@
 #include <gtest/gtest.h>
 
 #include <hven/core/stop.h>
+#include <hven/detail/solver/result_access.h>
 #include <hven/ipm/ipm_solver.h>
 #include <hven/ipm/ipm_solver_types.h>
 #include <hven/model/nlp.h>
@@ -674,6 +675,18 @@ TEST(BestIterate, SqpScaledBestIterateEqualsItsEventsSnapshot) {
         // Row 0 is the inequality (lower-bounded: its caller-sign price is <= 0); the
         // export sign repair clears a wrong-signed one.
         expected.lambda[0] = std::min(expected.lambda[0], 0.0);
+        // ONE VALUE FOR ONE POINT: when the primary describes exactly this point (its caller-
+        // scale re-measurement reproduced z bit for bit), the snapshot's three diagnostics are
+        // the primary's stored values, which may differ from the event's own measurement in the
+        // last digits (declared move: they were the event's).
+        if (bit_equal(r.z, r.best_iterate->z) && bit_equal(r.g, r.best_iterate->g)) {
+            expected.stationarity = r.stationarity;
+            expected.feasibility = r.feasibility;
+            expected.complementarity = r.complementarity;
+            EXPECT_LE(std::abs(r.stationarity - ev->stationarity),
+                      1e-9 * (1.0 + std::abs(ev->stationarity)))
+                << "the same point measured twice";
+        }
         expect_snapshot_equals(*r.best_iterate, expected);
         EXPECT_TRUE(bit_equal(r.x, r.best_iterate->x));
         EXPECT_TRUE(bit_equal(r.lambda, r.best_iterate->lambda));
@@ -758,5 +771,77 @@ TEST(BestIterate, ACallbackThatUninstallsItselfStillLeavesTheTrackedBest) {
         ASSERT_TRUE(r.best_iterate.has_value());
         EXPECT_EQ(r.best_iterate->iteration, full.best_iterate->iteration);
         EXPECT_TRUE(bit_equal(r.best_iterate->x, full.best_iterate->x));
+    }
+}
+
+// ONE VALUE FOR ONE POINT. A best iterate that describes exactly the primary point (x, lambda, z
+// and g bit for bit) carries the primary's three diagnostics; any other keeps its own. The SQP's
+// snapshot is measured at the engine's prices before the export's sign repair while the primary
+// is measured at the repaired prices it returns, so on a returned best the two could differ by
+// more than rounding where the repair moved a price (no small fixture reaches one: see
+// SqpBestIterateInequalityMultipliersAreSignCorrect); the carry is what makes them one value.
+TEST(BestIterate, TheReturnedPointsDiagnosticsAreOneStoredValue) {
+    SolveResult r;
+    r.x = Eigen::Vector2d(1.0, 2.0);
+    r.lambda = Eigen::VectorXd::Constant(1, -0.5);
+    r.z = Eigen::Vector2d(0.0, 3.0);
+    r.g = Eigen::VectorXd::Constant(1, 4.0);
+    r.stationarity = 1e-3;
+    r.feasibility = 2e-4;
+    r.complementarity = 3e-5;
+    IterationSnapshot best;
+    best.x = r.x;
+    best.lambda = r.lambda;
+    best.z = r.z;
+    best.g = r.g;
+    best.stationarity = 9e-3; // a measurement at other prices
+    best.feasibility = 2e-4;
+    best.complementarity = 7e-5;
+    r.best_iterate = best;
+    hven::detail::carry_returned_point_diagnostics(r);
+    EXPECT_TRUE(same_scalar(r.best_iterate->stationarity, r.stationarity));
+    EXPECT_TRUE(same_scalar(r.best_iterate->feasibility, r.feasibility));
+    EXPECT_TRUE(same_scalar(r.best_iterate->complementarity, r.complementarity));
+    // A different point, multiplier, bound price or row value: two measurements, both kept.
+    for (int which = 0; which < 4; ++which) {
+        SolveResult other = r;
+        other.best_iterate = best;
+        Eigen::VectorXd &v = which == 0   ? other.best_iterate->x
+                             : which == 1 ? other.best_iterate->lambda
+                             : which == 2 ? other.best_iterate->z
+                                          : other.best_iterate->g;
+        v[0] = std::nextafter(v[0], 1e300);
+        hven::detail::carry_returned_point_diagnostics(other);
+        EXPECT_TRUE(same_scalar(other.best_iterate->stationarity, 9e-3)) << which;
+        EXPECT_TRUE(same_scalar(other.best_iterate->complementarity, 7e-5)) << which;
+    }
+    // No best iterate: nothing to carry.
+    SolveResult none = r;
+    none.best_iterate.reset();
+    hven::detail::carry_returned_point_diagnostics(none);
+    EXPECT_FALSE(none.best_iterate.has_value());
+}
+
+// End to end, both engines: a returned best and the primary are one value (the carry runs in the
+// public solve); a best that is not the returned point keeps its own event's measurement.
+TEST(BestIterate, AReturnedBestAndThePrimaryAgreeAndAnUnreturnedBestKeepsItsOwn) {
+    for (const Engine e : kEngines) {
+        SCOPED_TRACE(name(e));
+        const SolveResult returned = solve(e, 3, true);
+        ASSERT_TRUE(returned.returned_best_iterate && returned.best_iterate) << returned.message;
+        EXPECT_TRUE(same_scalar(returned.stationarity, returned.best_iterate->stationarity));
+        EXPECT_TRUE(same_scalar(returned.complementarity, returned.best_iterate->complementarity));
+        EXPECT_TRUE(same_scalar(returned.feasibility, returned.best_iterate->feasibility));
+        std::vector<IterationSnapshot> seen;
+        const SolveResult kept = solve(e, 3, false, [&](const IterationEvent &ev) {
+            seen.push_back(snapshot(ev));
+            return CallbackAction::kContinue;
+        });
+        ASSERT_FALSE(kept.returned_best_iterate);
+        ASSERT_TRUE(kept.best_iterate.has_value()) << kept.message;
+        const IterationSnapshot *ev = event_at(seen, kept.best_iterate->iteration);
+        ASSERT_NE(ev, nullptr);
+        EXPECT_TRUE(same_scalar(kept.best_iterate->stationarity, ev->stationarity));
+        EXPECT_TRUE(same_scalar(kept.best_iterate->complementarity, ev->complementarity));
     }
 }

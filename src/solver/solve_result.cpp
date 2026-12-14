@@ -18,6 +18,7 @@
 #include <fmt/format.h>
 
 #include <hven/detail/solver/declared_diagnostics.h>
+#include <hven/detail/solver/result_access.h>
 #include <hven/solver/solve_result.h>
 
 namespace hven {
@@ -286,6 +287,27 @@ DeclaredDiagnostics compute_declared_diagnostics_from_grad_lag(
     d.complementarity = cp;
 
     return d;
+}
+
+// ONE VALUE FOR ONE POINT (M8 API round): see result_access.h. A pure copy -- no arithmetic --
+// and exact equality on every vector the four diagnostics are a function of, so it never
+// carries a number across two different multiplier vectors (a rescaled re-measurement, a
+// differently swept price, a non-finite point all fail the test and keep their own).
+void carry_returned_point_diagnostics(SolveResult &result) {
+    if (!result.best_iterate.has_value()) {
+        return;
+    }
+    IterationSnapshot &best = *result.best_iterate;
+    const auto same = [](const Vec &a, const Vec &b) {
+        return a.size() == b.size() && (a.array() == b.array()).all();
+    };
+    if (result.x.size() == 0 || !same(result.x, best.x) || !same(result.lambda, best.lambda) ||
+        !same(result.z, best.z) || !same(result.g, best.g)) {
+        return;
+    }
+    best.stationarity = result.stationarity;
+    best.feasibility = result.feasibility;
+    best.complementarity = result.complementarity;
 }
 
 } // namespace detail
