@@ -432,3 +432,12 @@ import QpKernelProofs
 #print axioms QpKernelProofs.triv_nrm2HiL_nil
 #print axioms QpKernelProofs.triv_nrm2HiL_nonneg
 #print axioms QpKernelProofs.ft_counterexample
+-- Group 16a: PO-L2a-INV, the streaming invariant and the complete PO-L2a
+#print axioms QpKernelProofs.FPModel.sqStream_append
+#print axioms QpKernelProofs.FPModel.sqStreamFrom_ge
+#print axioms QpKernelProofs.FPModel.sqStream_ge
+#print axioms QpKernelProofs.FPModel.sqStream_ge_sum_sq
+#print axioms QpKernelProofs.FPModel.rowReading_ge
+#print axioms QpKernelProofs.FPModel.frobSq_rows
+#print axioms QpKernelProofs.FPModel.row_residual_eq
+#print axioms QpKernelProofs.FPModel.po_l2a_sound

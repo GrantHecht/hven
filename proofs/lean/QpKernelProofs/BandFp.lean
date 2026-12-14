@@ -240,6 +240,168 @@ theorem streamSigmaLo_sound {n : Type*} [Fintype n] [DecidableEq n] [Nonempty n]
       ≤ (1 - √ρacc) / frob Xh * vn v := mul_le_mul_of_nonneg_right h4 (vn_nonneg v)
     _ ≤ vn (B *ᵥ v) := hlow v
 
+/-! ### Group 16a. PO-L2a-INV: the streaming invariant, and the complete PO-L2a
+
+T-LU r5 §3.2 (rF, "INV-FP on the nucleus, streamed") with §7 and the PO file's PO-L2a: the loop
+invariant "after processing rows `1..j` (each with up to two refinement steps, the accepted
+`ẑ_j` being whatever was last computed), `ρ_acc ≥ Σ_{i≤j}‖r_i‖²` and `ξ_acc ≥ Σ_{i≤j}‖ẑ_i‖²` in
+outward arithmetic, with `r_i` the *exact* residual of the accepted row (computed residual +
+BK-DOT error); at the end `σ_lo := (1 −dn sqrt_up(ρ_acc)) /dn sqrt_up(ξ_acc) ≤ σ_min(B)`". The
+refinement loop is invisible to the invariant — each accepted row is just another `X̂` row — so
+the theorems quantify over the accepted `X̂` with nothing assumed about how its rows were
+produced.
+
+* `sqStreamFrom` / `sqStream`: the streamed accumulator, one row at a time,
+  `acc := acc +up (x ×up x)` from `0`; `sqStream_append` is the row-by-row maintenance step
+  (processing more rows = folding on from the current accumulator).
+* `sqStreamFrom_ge`: the LOOP INVARIANT — after any prefix of rows the accumulator dominates its
+  start value plus the exact sum of squares of the readings so far.
+* `rowReading_ge`: the per-row reading, T-LU r5 §3.3's residual pattern — the exact residual
+  norm is `≤ a +up b` when the computed residual `r̂` carries componentwise BK-DOT error `≤ ê`
+  and `a ≥ ‖r̂‖`, `b ≥ ‖ê‖` (`nrm2_sound` discharges `a`, `b` for the concrete `nrm2_hi`
+  readings; `dotFl_err`/`eDot_ge` discharge the componentwise error for the concrete `fl` dots,
+  as in groups 9 and 14i).
+* `po_l2a_sound`: the COMPLETE executable PO-L2a — stream + conversion in ONE theorem —
+  composing the invariant with `streamSigmaLo_sound` (group 14g's final conversion).
+
+Soundness of the streaming form as designed: every accumulation operation is UP-rounded —
+`x ×up x ≥ x²` and `+up` dominates `+` by Claim OUT, for any sign of the reading — so the
+`pred`-of-an-underflowing-product trap of groups 13d/14e/15d (a DOWN-rounded square used as a
+divisor or sign carrier) cannot arise; no refutation is needed. As everywhere in groups 9–14,
+the theorems cover executions in which no floating-point operation overflows. -/
+
+/-- The streamed square accumulator from a carried value: one row's reading `x` updates
+`acc := acc +up (x ×up x)`. -/
+noncomputable def sqStreamFrom (s : ℝ) (L : List ℝ) : ℝ :=
+  L.foldl (fun acc x => M.addUp acc (M.mulUp x x)) s
+
+/-- The full stream from `0`, rows in order. -/
+noncomputable def sqStream (L : List ℝ) : ℝ := M.sqStreamFrom 0 L
+
+/-- Row-by-row maintenance: streaming further rows folds on from the current accumulator. -/
+theorem sqStream_append (L₁ L₂ : List ℝ) :
+    M.sqStream (L₁ ++ L₂) = M.sqStreamFrom (M.sqStream L₁) L₂ := by
+  simp [sqStream, sqStreamFrom, List.foldl_append]
+
+/-- **PO-L2a-INV, the loop invariant**: after any prefix of rows, the up-rounded accumulator
+dominates its start value plus the exact sum of squares of the per-row readings so far. Proved
+(statement under review). -/
+theorem sqStreamFrom_ge (L : List ℝ) :
+    ∀ s : ℝ, s + (L.map fun x => x ^ 2).sum ≤ M.sqStreamFrom s L := by
+  induction L with
+  | nil => intro s; simp [sqStreamFrom]
+  | cons x xs ih =>
+    intro s
+    have h1 := M.addUp_ge s (M.mulUp x x)
+    have h2 := M.mulUp_ge x x
+    have h3 := ih (M.addUp s (M.mulUp x x))
+    have hx : x ^ 2 = x * x := sq x
+    simp only [sqStreamFrom, List.foldl_cons, List.map_cons, List.sum_cons] at h3 ⊢
+    linarith
+
+/-- The invariant at the start value `0`. -/
+theorem sqStream_ge (L : List ℝ) : (L.map fun x => x ^ 2).sum ≤ M.sqStream L := by
+  have := M.sqStreamFrom_ge L 0
+  simpa [sqStream] using this
+
+/-- Valid per-row readings give a valid final accumulator: if each reading `f j` dominates the
+true per-row quantity `g j ≥ 0`, the streamed accumulator dominates `Σ_j (g j)²`. Proved
+(statement under review). -/
+theorem sqStream_ge_sum_sq {m : ℕ} (f g : Fin m → ℝ) (hg : ∀ j, 0 ≤ g j)
+    (hfg : ∀ j, g j ≤ f j) : ∑ j, g j ^ 2 ≤ M.sqStream (List.ofFn f) := by
+  have h1 : ∑ j, g j ^ 2 ≤ ∑ j, f j ^ 2 := by
+    refine Finset.sum_le_sum fun j _ => ?_
+    have := hg j
+    have := hfg j
+    nlinarith
+  have h2 : ((List.ofFn f).map fun x => x ^ 2).sum = ∑ j, f j ^ 2 := by
+    rw [List.map_ofFn]
+    exact List.sum_ofFn
+  have h3 := M.sqStream_ge (List.ofFn f)
+  rw [h2] at h3
+  linarith
+
+/-- **The per-row reading** (T-LU r5 §3.3's residual pattern, per accepted row): the EXACT
+residual norm is bounded by the up-rounded sum of a bound on the computed residual's norm and a
+bound on the componentwise BK-DOT error vector's norm. Proved (statement under review). -/
+theorem rowReading_ge {ι : Type*} [Fintype ι] {r rh eh : ι → ℝ} {a b : ℝ}
+    (herr : ∀ k, |rh k - r k| ≤ eh k) (ha : vn rh ≤ a) (hb : vn eh ≤ b) :
+    vn r ≤ M.addUp a b := by
+  have hsplit : vn r ≤ vn rh + vn (r - rh) := by
+    have h0 : rh + (r - rh) = r := by
+      funext k
+      simp
+    calc vn r = vn (rh + (r - rh)) := by rw [h0]
+      _ ≤ vn rh + vn (r - rh) := vn_add_le _ _
+  have hdiff : vn (r - rh) ≤ vn eh := by
+    refine vn_le_of_abs_le fun k => ?_
+    have := herr k
+    have habs : |r k - rh k| = |rh k - r k| := abs_sub_comm _ _
+    simpa [Pi.sub_apply, habs] using this
+  have hup := M.addUp_ge a b
+  linarith
+
+/-- `frobSq` row by row: the squared Frobenius norm is the sum of the squared row norms. -/
+theorem frobSq_rows {n m : Type*} [Fintype n] [Fintype m] (A : Matrix n m ℝ) :
+    frobSq A = ∑ i, vn (A i) ^ 2 := by
+  have h : ∀ i, vn (A i) ^ 2 = ∑ k, A i k ^ 2 := fun i => by
+    rw [vn_sq]
+    simp [dotProduct, pow_two]
+  simp only [frobSq, h]
+
+/-- Row `j` of `X̂B − I` is the design's row residual `Bᵀẑ_j − e_j` for `ẑ_j` = row `j` of
+`X̂`. -/
+theorem row_residual_eq {m : ℕ} (B Xh : Matrix (Fin m) (Fin m) ℝ) (j : Fin m) :
+    (Xh * B - 1) j = Bᵀ *ᵥ Xh j - Pi.single j 1 := by
+  funext k
+  simp only [Matrix.sub_apply, Matrix.mul_apply, Pi.sub_apply, Matrix.mulVec, dotProduct,
+    Matrix.transpose_apply, Matrix.one_apply, Pi.single_apply]
+  rw [Finset.sum_congr rfl fun l _ => mul_comm (Xh j l) (B l k)]
+  congr 1
+  by_cases hjk : j = k
+  · simp [hjk]
+  · simp [hjk, Ne.symm hjk]
+
+/-- **PO-L2a, COMPLETE (stream + conversion)**: per accepted row `j`, the code computes the
+residual `r̂_j` (componentwise `fl` dots, BK-DOT error `≤ ê_j`), reads `a_j ≥ ‖r̂_j‖`,
+`b_j ≥ ‖ê_j‖` and `ξ_j ≥ ‖ẑ_j‖` (the concrete `nrm2_hi` values qualify by `nrm2_sound`;
+`dotFl_err`/`eDot_ge` give the componentwise error for the concrete dots), streams
+`ρ_acc := Σup_j (a_j +up b_j)²up` and `ξ_acc := Σup_j ξ_j²up`, and converts by group 14g's
+guarded `σ_lo`. A non-refused `σ_lo` certifies `B` nonsingular and `σ_lo ≤ σ_min(B)`. Nothing is
+assumed about how the accepted rows were produced (the refinement loop is invisible), and no
+sign or size is assumed of any reading. Proved (statement under review). -/
+theorem po_l2a_sound {m : ℕ} (B Xh : Matrix (Fin m) (Fin m) ℝ)
+    (rh eh : Fin m → Fin m → ℝ) (aρ bρ ξr : Fin m → ℝ) {σ : ℝ}
+    (herr : ∀ j k, |rh j k - (Bᵀ *ᵥ Xh j - Pi.single j 1 : Fin m → ℝ) k| ≤ eh j k)
+    (ha : ∀ j, vn (rh j) ≤ aρ j) (hb : ∀ j, vn (eh j) ≤ bρ j)
+    (hξ : ∀ j, vn (Xh j) ≤ ξr j)
+    (hσ : M.streamSigmaLo (M.sqStream (List.ofFn fun j => M.addUp (aρ j) (bρ j)))
+        (M.sqStream (List.ofFn ξr)) = some σ) :
+    IsUnit B.det ∧ ∀ v, σ * vn v ≤ vn (B *ᵥ v) := by
+  rcases Nat.eq_zero_or_pos m with hm | hm
+  · -- no rows: the ξ accumulator is 0 and the conversion refuses — `hσ` is absurd
+    exfalso
+    subst hm
+    have hnil : (List.ofFn ξr) = [] := by simp
+    rw [hnil] at hσ
+    have h0 : M.sqStream ([] : List ℝ) = 0 := rfl
+    rw [h0] at hσ
+    simp [streamSigmaLo] at hσ
+  · have : Nonempty (Fin m) := Fin.pos_iff_nonempty.mp hm
+    have hrow : ∀ j, vn (Bᵀ *ᵥ Xh j - Pi.single j 1) ≤ M.addUp (aρ j) (bρ j) := fun j =>
+      M.rowReading_ge (herr j) (ha j) (hb j)
+    have hρacc : frobSq (Xh * B - 1) ≤
+        M.sqStream (List.ofFn fun j => M.addUp (aρ j) (bρ j)) := by
+      rw [frobSq_rows]
+      refine M.sqStream_ge_sum_sq _ (fun j => vn ((Xh * B - 1) j))
+        (fun j => vn_nonneg _) fun j => ?_
+      rw [row_residual_eq]
+      exact hrow j
+    have hξacc : frobSq Xh ≤ M.sqStream (List.ofFn ξr) := by
+      rw [frobSq_rows]
+      exact M.sqStream_ge_sum_sq ξr (fun j => vn (Xh j)) (fun j => vn_nonneg _) hξ
+    exact M.streamSigmaLo_sound B Xh hρacc hξacc hσ
+
 end FPModel
 
 /-- **BAND-FP part (ii) as the design writes it (without `σ_lo > 0`) is FALSE**: valid, untied rF

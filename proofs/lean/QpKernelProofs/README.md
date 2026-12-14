@@ -96,7 +96,7 @@ Linux implementations.
 | `InertiaStationarity.lean` | T-CC §6 item 8; GMSW §2.4, Lemma 3.2 | First-order half of the deletion guard: descent after a wrong-signed deletion, the Z2 premise, INV-H under the full guard |
 | `FrobTrackFpFix.lean` | T-LU r5 §3.3, lead ruling 2026-12-14 | the corrected FROB-TRACK-FP step, sound (group 14b) |
 | `R1Fp.lean` | T-LU r5 §3.5/PO-L1, ruling 2026-12-14 | rung r1's corrected conversion `(m /up σ) /up σ` (group 14c) |
-| `BandFp.lean` | T-LU r5 §3.2/§3.4 | BAND-FP parts (i), (ii) + the untied-(ii) refutation (group 14e); PO-L2a streamed `σ_lo` (group 14g) |
+| `BandFp.lean` | T-LU r5 §3.2/§3.4 | BAND-FP parts (i), (ii) + the untied-(ii) refutation (group 14e); PO-L2a streamed `σ_lo` conversion (group 14g); the streaming invariant + complete PO-L2a (group 16a) |
 | `WeylFp.lean` | PO-WEYL-FP, ruling 2026-12-14 | the executable WEYL-S bound, sound against `weyl_s` (group 14f) |
 | `CopFp.lean` | T-CC r4 §3 test S | the sign enclosure with the ruled divisor guard (group 14h) |
 | `BLemmaFp.lean` | rev8 §5.2 B-FP, code `RC.cpp:379-416` @ `61aad73a5` | `pivot_body`'s `d_lo_B` is a valid distance bound (group 14i) |
@@ -491,7 +491,9 @@ rF streams the squares: `ρ_acc ≥ ‖X̂B − I‖_F²`, `ξ_acc ≥ ‖X̂‖
 *Classification caveat (2026-12-14, the `79475b9bb` review):* this is the FINAL CONVERSION ONLY —
 `streamSigmaLo_sound` takes already-valid streamed accumulators as hypotheses; it does NOT prove
 the streaming invariant that maintains `ρ_acc` and `ξ_acc` row by row (PO-L2a's loop invariant).
-PO-L2a remains a conditional component here.
+PO-L2a remains a conditional component here. *(Later on 2026-12-14: the streaming invariant and
+the one-theorem composition are group 16a below, `po_l2a_sound` — UNREVIEWED; this caveat stands
+as the review wrote it.)*
 
 | Lean name | Statement | Verdict | Notes / added hypotheses |
 |---|---|---|---|
@@ -727,6 +729,31 @@ REMOVABLE; "Lean" = settled by a theorem here, "argued" = a paper argument, not 
 8. **`CERT`'s finiteness clause and the rule's non-finite refusals** have no counterpart in the
    no-overflow model; as in groups 14b/14c/14f they only narrow the defined cases, so omitting them
    cannot make a proved defined case unsound.
+
+### Group 16a (PO-L2a-INV: the streaming invariant, and the complete PO-L2a) — UNREVIEWED, proved (statement under review)
+
+*(2026-12-14)* T-LU r5 §3.2 (rF, "INV-FP on the nucleus, streamed") with §7 and the PO file's
+PO-L2a: the loop invariant "after processing rows `1..j` (each with up to two refinement steps,
+the accepted `ẑ_j` being whatever was last computed), `ρ_acc ≥ Σ_{i≤j}‖r_i‖²` and
+`ξ_acc ≥ Σ_{i≤j}‖ẑ_i‖²` in outward arithmetic, with `r_i` the EXACT residual of the accepted row
+(computed residual + BK-DOT error); at the end
+`σ_lo := (1 −dn sqrt_up(ρ_acc)) /dn sqrt_up(ξ_acc) ≤ σ_min(B)`". This closes the group-14g
+"final conversion only" caveat on the STREAM side: stream + conversion are now one theorem. The
+refinement loop is invisible to the invariant — each accepted row is just another `X̂` row —
+so nothing is assumed about how the accepted rows were produced. The design's streaming form is
+SOUND as stated — nothing to refute: every accumulation operation is UP-rounded (`x ×up x ≥ x²`,
+`+up ≥ +` by Claim OUT, any sign), so the `pred`-of-an-underflowing-product trap of groups
+13d/14e/15d (a DOWN-rounded square) cannot arise. `BandFp.lean`.
+
+| Lean name | Statement | Verdict | Notes / added hypotheses |
+|---|---|---|---|
+| `FPModel.sqStreamFrom`, `FPModel.sqStream` | the streamed accumulator, one row at a time: `acc := acc +up (x ×up x)` from `0` | definition | — |
+| `sqStream_append` | row-by-row maintenance: streaming further rows folds on from the current accumulator | proved | definitional (`List.foldl_append`) |
+| `sqStreamFrom_ge`, `sqStream_ge` | **the loop invariant**: after any prefix of rows the accumulator dominates its start value plus the exact sum of squares of the readings so far | proved | no sign or size assumed of any reading |
+| `sqStream_ge_sum_sq` | valid per-row readings (`f j ≥ g j ≥ 0`) give `Σ_j (g j)² ≤` the streamed accumulator | proved | — |
+| `rowReading_ge` | the per-row reading (T-LU r5 §3.3's residual pattern): `‖r‖ ≤ a +up b` for the EXACT residual `r` when the computed `r̂` has componentwise BK-DOT error `≤ ê` and `a ≥ ‖r̂‖`, `b ≥ ‖ê‖` | proved | `nrm2_sound` discharges `a`, `b` for the concrete `nrm2_hi` readings; `dotFl_err`/`eDot_ge` discharge the componentwise error for the concrete `fl` dots (groups 9/14i pattern) |
+| `frobSq_rows`, `row_residual_eq` | `‖M‖_F² = Σ_j ‖row_j‖²`; row `j` of `X̂B − I` is the design's `Bᵀẑ_j − e_j` | proved | helpers |
+| `po_l2a_sound` | **PO-L2a, COMPLETE (stream + conversion in one theorem)**: streamed `ρ_acc := Σup_j (a_j +up b_j)²up`, `ξ_acc := Σup_j ξ_j²up` from per-row readings, converted by group 14g's guarded `σ_lo`; a non-refused `σ_lo` certifies `B` nonsingular and `σ_lo ≤ σ_min(B)` | proved | hypotheses: per row `j`, componentwise `\|r̂_jk − (Bᵀẑ_j − e_j)_k\| ≤ ê_jk` and readings `a_j ≥ ‖r̂_j‖`, `b_j ≥ ‖ê_j‖`, `ξ_j ≥ ‖ẑ_j‖` (the concrete `nrm2_hi`/`E_dot` values qualify, see `rowReading_ge`); no-overflow execution. `m = 0` needs no hypothesis: the conversion refuses (`ξ_acc = 0`). Composes `sqStreamFrom_ge` + `rowReading_ge` + `streamSigmaLo_sound` |
 
 ### Group 11 (T6(b), code `ExactAccumulator` and `farkas_exact_exceeds`) — proved (statement reviewed)
 
