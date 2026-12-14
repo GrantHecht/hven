@@ -340,6 +340,7 @@
 'QpKernelProofs.FPModel.band_window' depends on axioms: [propext, Classical.choice, Quot.sound]
 'QpKernelProofs.band_untied_refuted' depends on axioms: [propext, Classical.choice, Quot.sound]
 'QpKernelProofs.FPModel.weylBound_sound' depends on axioms: [propext, Classical.choice, Quot.sound]
+'QpKernelProofs.FPModel.streamSigmaLo_sound' depends on axioms: [propext, Classical.choice, Quot.sound]
 'QpKernelProofs.FPModel.ft_T2_wrong_sign' depends on axioms: [propext, Classical.choice, Quot.sound]
 'QpKernelProofs.triv_gamma0' depends on axioms: [propext, Classical.choice, Quot.sound]
 'QpKernelProofs.triv_nrm2HiL_nil' depends on axioms: [propext, Classical.choice, Quot.sound]

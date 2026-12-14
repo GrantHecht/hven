@@ -370,6 +370,8 @@ import QpKernelProofs
 #print axioms QpKernelProofs.band_untied_refuted
 -- Group 14f: PO-WEYL-FP
 #print axioms QpKernelProofs.FPModel.weylBound_sound
+-- Group 14g: PO-L2a, the streamed sigma_lo
+#print axioms QpKernelProofs.FPModel.streamSigmaLo_sound
 -- Group 13d: FROB-TRACK-FP refuted
 #print axioms QpKernelProofs.FPModel.ft_T2_wrong_sign
 #print axioms QpKernelProofs.triv_gamma0

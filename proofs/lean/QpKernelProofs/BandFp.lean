@@ -190,6 +190,56 @@ theorem band_window {n : Type*} [Fintype n] [DecidableEq n] {B : Matrix n n ℝ}
     have h3 : M.divUp σup σlo * σlo < M.divUp σup σlo * τ := mul_lt_mul_of_pos_left hb1 hK0
     linarith
 
+/-! ### Group 14g. PO-L2a: the streamed `σ_lo` from accumulated squares
+
+rF streams the squares: it accumulates `ρ_acc ≥ ‖X̂B − I‖_F²` and `ξ_acc ≥ ‖X̂‖_F²` upward and
+reads `σ_lo := (1 −dn sqrt_up(ρ_acc)) /dn sqrt_up(ξ_acc)`, under the lead's ruled guards
+(2026-12-14): `ξ_acc > 0` (divisor test) and numerator `1 −dn sqrt_up(ρ_acc) > 0` (else no
+reading, liveness only). Patterned on `certify_sigma_min_sound` (`FpSigma.lean`); soundness is
+through Theorem INV at `ρ := √ρ_acc`, with the numerator guard supplying `ρ < 1`. -/
+
+noncomputable def streamSigmaLo (ρacc ξacc : ℝ) : Option ℝ :=
+  if ξacc ≤ 0 then none
+  else if M.subDn 1 (M.sqrtUp ρacc) ≤ 0 then none
+  else some (M.divDn (M.subDn 1 (M.sqrtUp ρacc)) (M.sqrtUp ξacc))
+
+/-- **PO-L2a is sound**: on valid accumulated squares (`ρ_acc ≥ ‖X̂B − I‖_F²`,
+`ξ_acc ≥ ‖X̂‖_F²`), a non-refused streamed `σ_lo` certifies `B` nonsingular and is a valid lower
+bound on its singular values. `ρ_acc < 1` is NOT assumed — the numerator guard implies
+`√ρ_acc < 1`. Proved (statement under review). -/
+theorem streamSigmaLo_sound {n : Type*} [Fintype n] [DecidableEq n] [Nonempty n]
+    (B Xh : Matrix n n ℝ) {ρacc ξacc σ : ℝ}
+    (hρ : frobSq (Xh * B - 1) ≤ ρacc) (hξ : frobSq Xh ≤ ξacc)
+    (hs : M.streamSigmaLo ρacc ξacc = some σ) :
+    IsUnit B.det ∧ ∀ v, σ * vn v ≤ vn (B *ᵥ v) := by
+  simp only [streamSigmaLo] at hs
+  split_ifs at hs with hg1 hg2
+  obtain rfl := Option.some.inj hs
+  have hξ0 : 0 < ξacc := not_le.mp hg1
+  have hnum0 : 0 < M.subDn 1 (M.sqrtUp ρacc) := not_le.mp hg2
+  -- the numerator guard forces √ρ_acc < 1
+  have hsub := M.subDn_le 1 (M.sqrtUp ρacc)
+  have hsup := M.sqrtUp_ge ρacc
+  have hρ1 : √ρacc < 1 := by linarith
+  -- Theorem INV at ρ := √ρ_acc
+  have hfrob : frob (Xh * B - 1) ≤ √ρacc := Real.sqrt_le_sqrt hρ
+  obtain ⟨hB, _, hlow, _⟩ := theoremINV B Xh hfrob hρ1
+  refine ⟨hB, fun v => ?_⟩
+  have hXh0 : 0 < frob Xh := frob_pos_of_inv_residual hfrob hρ1
+  have hfX : frob Xh ≤ M.sqrtUp ξacc := (Real.sqrt_le_sqrt hξ).trans (M.sqrtUp_ge ξacc)
+  have hd0 : 0 < M.sqrtUp ξacc := lt_of_lt_of_le hXh0 hfX
+  -- σ_lo ≤ (1 − √ρ_acc)/‖X̂‖_F
+  have h1 := M.divDn_le (M.subDn 1 (M.sqrtUp ρacc)) (M.sqrtUp ξacc)
+  have h2 : M.subDn 1 (M.sqrtUp ρacc) / M.sqrtUp ξacc ≤ (1 - √ρacc) / M.sqrtUp ξacc :=
+    div_le_div_of_nonneg_right (by linarith) hd0.le
+  have h3 : (1 - √ρacc) / M.sqrtUp ξacc ≤ (1 - √ρacc) / frob Xh :=
+    div_le_div_of_nonneg_left (by linarith) hXh0 hfX
+  have h4 : M.divDn (M.subDn 1 (M.sqrtUp ρacc)) (M.sqrtUp ξacc) ≤ (1 - √ρacc) / frob Xh := by
+    linarith
+  calc M.divDn (M.subDn 1 (M.sqrtUp ρacc)) (M.sqrtUp ξacc) * vn v
+      ≤ (1 - √ρacc) / frob Xh * vn v := mul_le_mul_of_nonneg_right h4 (vn_nonneg v)
+    _ ≤ vn (B *ᵥ v) := hlow v
+
 end FPModel
 
 /-- **BAND-FP part (ii) as the design writes it (without `σ_lo > 0`) is FALSE**: valid, untied rF

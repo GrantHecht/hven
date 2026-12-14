@@ -426,6 +426,17 @@ non-finite or `≤ 0`. `WeylFp.lean`, against the exact `weyl_s` (group 13b-adja
 | `FPModel.weylBound` | the executable bound with its four refusals | definition | the non-finiteness refusals are outside the no-overflow model; they only narrow the defined cases |
 | `weylBound_sound` | a non-refused `bound` certifies `B_new` nonsingular and `‖B_new⁻¹‖_F² ≤ bound` | proved | hypotheses: exactly `weyl_s`'s data hypotheses (old basis nonsingular, `Φ_old ≥ ‖B_old⁻¹‖_F²`, positive diagonals, `ρ_s ≤ min R_new/R_old`, `γ_s ≤ min C_new/C_old`, `ε ≥ ‖E‖₂`) plus `ε ≥ 0`; the exact premise `√Φ̃·ε < 1` is NOT assumed — the FP guard `t < 1` implies it; no-overflow execution |
 
+### Group 14g (PO-L2a, the streamed `σ_lo`) — UNREVIEWED, proved (statement under review)
+
+rF streams the squares: `ρ_acc ≥ ‖X̂B − I‖_F²`, `ξ_acc ≥ ‖X̂‖_F²` accumulated upward, then
+`σ_lo := (1 −dn sqrt_up(ρ_acc)) /dn sqrt_up(ξ_acc)` under the lead's ruled guards (2026-12-14):
+`ξ_acc > 0` and numerator `> 0`, else no reading (liveness only). `BandFp.lean`
+(`FPModel.streamSigmaLo`).
+
+| Lean name | Statement | Verdict | Notes / added hypotheses |
+|---|---|---|---|
+| `streamSigmaLo_sound` | a non-refused streamed `σ_lo` certifies `B` nonsingular and `σ_lo ≤ σ_min(B)` | proved | hypotheses: the two accumulated-square bounds; `ρ_acc < 1` is NOT assumed — the numerator guard forces `√ρ_acc < 1`; through Theorem INV at `ρ := √ρ_acc`; no-overflow execution |
+
 ### Group 11 (T6(b), code `ExactAccumulator` and `farkas_exact_exceeds`) — proved (statement reviewed)
 
 Formalized against `origin/m8-integration` @ `8b9280332` (`exact_sum.{h,cpp}`, `walk_engine.cpp`).
