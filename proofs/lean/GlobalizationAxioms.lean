@@ -294,3 +294,6 @@ import GlobalizationProofs
 #print axioms GlobalizationProofs.CriticalityModels.sq1_trichotomy_consistent
 #print axioms GlobalizationProofs.CriticalityModels.sq1_trichotomy_with_hb_consistent
 #print axioms GlobalizationProofs.CriticalityModels.wb_theorem2_consistent
+#print axioms GlobalizationProofs.FilterCriticality.cap_rung_rejected
+#print axioms GlobalizationProofs.FilterCriticality.wb_cap_cost_theta_stall_exists
+#print axioms GlobalizationProofs.FilterCriticality.wb_uncapped_first_accept_on_cap_witness

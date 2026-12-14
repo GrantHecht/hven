@@ -1076,3 +1076,14 @@ cites BGNW 2004 §7 (7.1)/(7.2) pp. 36–37 with the residual pred-denominator a
 (BGNW 2005 has no SOC treatment); IR-4's watchdog note now cites CPLP82 §2 Steps 3–5,
 pp. 4–5. Review-lens pass (lead's tranche-1 addendum): T5's docstring and the statements doc
 §8 now state the conditional-schema reading explicitly.
+
+**2026-12-14 (UNREVIEWED append — F3 proved with paired positive):** the lead ruled PROVE on
+the F3 negative signature. `wb_cap_cost_theta_stall_exists` (FilterCriticality.lean): under
+the shipped ladder structure (N = 2 cap, divisor 2, commit-untested fallback — the shipped
+defaults) an oracle run satisfying IL1–IL5, IL7 and the IL2 package stalls at θ ≡ 1 forever —
+Theorem 1's θ → 0 fails. Paired positive `wb_uncapped_first_accept_on_cap_witness`: on the
+SAME data the uncapped factor-1/2 ladder accepts at α = 1/8 (shipped (8a) margin:
+15/16 ≤ 1 − 1e-5; rung 1/4 fails both (8a) and (8b)) and θ strictly decreases — the cap is
+the sole cause. Witness runs the SHIPPED filter constants. Classified RULE-LEVEL; the
+ε₁ < θlo disclosure and the feasibility-half scoping are in the docstring. Statements doc §9
+addendum records the ruling and the margin arithmetic.

@@ -584,3 +584,20 @@ above means proved AS STATED — every IF-2 theorem is a CONDITIONAL SCHEMA whos
 hypotheses about the oracle run (several not code-assertable, §4); none of them is a
 solver-run or whole-system claim, and none licenses a code change. T5's docstring now
 carries this clarifier verbatim.
+
+### §9 addendum (same day): ruled PROVE — proved, with the paired positive
+
+The lead ruled PROVE on the §9 signature, plus a paired positive showing the cap is the sole
+cause. Both are green in `FilterCriticality.lean`: `wb_cap_cost_theta_stall_exists` (the §9
+signature verbatim) and `wb_uncapped_first_accept_on_cap_witness` (same oracle data, same
+state, same η: the uncapped factor-1/2 ladder rejects rungs 0–2 and accepts rung 3, where θ
+strictly decreases), with the shared helper `cap_rung_rejected`. Witness upgraded from §9's
+sketch to FULL SHIPPED constants (`capP`: γθ = 1e-5, γφ = 1e-8, δ = 1, sθ = 1.1, sφ = 2.3,
+θmax = 1e4 — fa.h:18-21, sa.h:13-20, :1830-1836 at θ₀ = 1; `capD`: θ = |x|, φ ≡ 0,
+trial(x,α) = (1−α)x + 4α², pred ≡ 0). Margin check the lead ordered: α = 1/8 CLEARS the
+shipped (8a) — trial θ = 7/8 + 4/64 = 15/16 = 0.9375 ≤ 0.99999 = (1 − 1e-5)·1 — while
+α = 1/4 does NOT (trial θ = 3/4 + 4/16 = 1 > 0.99999; (8b) needs 0 ≤ −1e-8). So the first
+accepting rung of the uncapped ladder is j = 3 (α = 1/8, h-type), one rung past the one the
+shipped fallback commits UNTESTED. Classification RULE-LEVEL and the ε₁ < θlo disclosure are
+in the theorem's docstring verbatim; it states plainly that the cap defeats the FEASIBILITY
+half (Theorem 1), not the optimality half.

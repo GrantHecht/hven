@@ -389,3 +389,10 @@
 'GlobalizationProofs.CriticalityModels.wb_theorem2_consistent' depends on axioms: [propext,
  Classical.choice,
  Quot.sound]
+'GlobalizationProofs.FilterCriticality.cap_rung_rejected' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.FilterCriticality.wb_cap_cost_theta_stall_exists' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.FilterCriticality.wb_uncapped_first_accept_on_cap_witness' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]

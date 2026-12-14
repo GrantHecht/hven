@@ -795,6 +795,214 @@ theorem wb_theorem2
   have h2 := hub (Filter.liminf R.critSeq Filter.atTop / 2) (by linarith)
   linarith
 
+/-! ## F3: what the N = 2 cap costs (ruled PROVE, lead 2026-12-14, with a paired positive) -/
+
+/-- The F3 witness's filter constants — the SHIPPED values @ f651ed1f8:
+`γθ = 1e-5`, `γφ = 1e-8` (filter_acceptance.h:18-21), `δ = 1`, `sθ = 1.1`, `sφ = 2.3`
+(switching_acceptance.h:13-20), `θmax = 1e4·max(1, θ₀) = 1e4` at `θ₀ = 1` (:1830-1836). -/
+noncomputable def capP : FilterParams where
+  γθ := 1/100000
+  γφ := 1/100000000
+  δ := 1
+  sθ := 11/10
+  sφ := 23/10
+  θmax := 10000
+  hγθ0 := by norm_num
+  hγθ1 := by norm_num
+  hγφ0 := by norm_num
+  hγφ1 := by norm_num
+  hδ := one_pos
+  hsθ := by norm_num
+  hsφ := by norm_num
+
+/-- The F3 witness oracle: `θ = |x|`, `φ ≡ 0`, `trial(x, α) = (1−α)x + 4α²` (so the trial
+family's curvature constant is `Cθ = 4`), `pred ≡ 0` (hence model `m ≡ −0`: the strict (9)
+never holds and every accept must be h-type), `crit ≡ 0`. -/
+noncomputable def capD : CritData ℝ where
+  meas x := ⟨|x|, 0, abs_nonneg x⟩
+  trial x α := (1 - α) * x + 4 * α ^ 2
+  pred _ _ := 0
+  crit _ := 0
+  crit_nonneg _ := le_rfl
+
+/-- At the stalled iterate `x = 1` (θ = 1, filter = F₀), the rungs α ∈ {1, 1/2, 1/4} are all
+REJECTED under the shipped margins: f-type fails (9)'s `m < 0` clause (`m = −0`); h-type
+fails (8) — (8a) needs `θ_t ≤ (1 − 10⁻⁵)·1` and the trial θ values are 4, 3/2, 1; (8b)
+needs `0 ≤ −10⁻⁸`. -/
+theorem cap_rung_rejected {α : ℝ} (hα : α = 1 ∨ α = 1/2 ∨ α = 1/4) :
+    ¬ Acceptable (capP.strategy capP.openRegion) (1/2) capD.toLS ⟨1, capP.F0⟩ α := by
+  intro hacc
+  rcases hacc with hF | hH
+  · exact absurd hF.2.1.1 (by norm_num : ¬(-(0:ℝ) < 0))
+  · have h := hH.2.2
+    rcases hα with rfl | rfl | rfl
+    · rcases h with h | h
+      · have h' : |(1 - (1:ℝ)) * 1 + 4 * (1:ℝ) ^ 2| ≤ (1 - 1/100000) * |(1:ℝ)| := h
+        rw [abs_one, abs_of_nonneg (by norm_num : (0:ℝ) ≤ (1 - (1:ℝ)) * 1 + 4 * (1:ℝ) ^ 2)]
+          at h'
+        norm_num at h'
+      · have h' : (0:ℝ) ≤ 0 - 1/100000000 * |(1:ℝ)| := h
+        rw [abs_one] at h'
+        norm_num at h'
+    · rcases h with h | h
+      · have h' : |(1 - (1:ℝ)/2) * 1 + 4 * ((1:ℝ)/2) ^ 2| ≤ (1 - 1/100000) * |(1:ℝ)| := h
+        rw [abs_one,
+          abs_of_nonneg (by norm_num : (0:ℝ) ≤ (1 - (1:ℝ)/2) * 1 + 4 * ((1:ℝ)/2) ^ 2)] at h'
+        norm_num at h'
+      · have h' : (0:ℝ) ≤ 0 - 1/100000000 * |(1:ℝ)| := h
+        rw [abs_one] at h'
+        norm_num at h'
+    · rcases h with h | h
+      · have h' : |(1 - (1:ℝ)/4) * 1 + 4 * ((1:ℝ)/4) ^ 2| ≤ (1 - 1/100000) * |(1:ℝ)| := h
+        rw [abs_one,
+          abs_of_nonneg (by norm_num : (0:ℝ) ≤ (1 - (1:ℝ)/4) * 1 + 4 * ((1:ℝ)/4) ^ 2)] at h'
+        norm_num at h'
+      · have h' : (0:ℝ) ≤ 0 - 1/100000000 * |(1:ℝ)| := h
+        rw [abs_one] at h'
+        norm_num at h'
+
+/-- **F3, both halves (ruled PROVE, lead 2026-12-14). Classification: RULE-LEVEL.**
+
+**Negative half (this theorem): what the N = 2 cap costs.** There is an oracle run under the
+SHIPPED ladder structure — `CapStep` with N = 2, divisor 2 (the shipped DEFAULTS,
+`ipm_options_fields.h:211-215`) and the shipped commit-untested fallback `commitFb`
+(`generic_line_search` returns α = r^N, `NoopRecovery` answers `kAcceptAsIs`,
+`XSL += alpha*DXSL` commits, :1069-1082) — satisfying IL1, IL3, IL4 (gated), IL2 (the per-ε
+package), IL7θ/IL7φ (IL5 is structural in `CapStep`: the ladder starts at α = 1), on which
+θ NEVER leaves `θlo = 1`: WB05 Theorem 1's conclusion (θ → 0) fails outright. The witness
+runs the SHIPPED filter constants (`capP`) at the fixed point `x = 1`: rungs 1 and 1/2 are
+rejected (margin arithmetic in `cap_rung_rejected`), the capped ladder exhausts, and the
+untested commit at α = 1/4 lands exactly back on x = 1.
+
+**Paired positive half (`wb_uncapped_first_accept_on_cap_witness`): the cap is the SOLE
+cause.** On the SAME oracle data, same state, same η, the UNCAPPED factor-1/2 ladder accepts
+at its FOURTH rung: α = 1/8 clears the shipped (8a) margin — trial θ = 7/8 + 4/64 = 15/16 =
+0.9375 ≤ 0.99999 = (1 − 10⁻⁵)·1 — while α = 1/4 does NOT (trial θ = 3/4 + 4/16 = 1 >
+0.99999, and (8b) needs 0 ≤ −10⁻⁸): the first accepted rung is j = 3, an h-type accept, and
+θ STRICTLY decreases there (15/16 < 1). So the lead's candidate α = 1/8 checks out against
+the shipped margins, and the rung the fallback commits UNTESTED (1/4) is one the test would
+have rejected.
+
+**Honest scope, exactly as disclosed in the statements document §9:** the IL2 package holds
+via `ε₁ = 1/2 < θlo = 1` — the run never enters the near-feasible region, so WB05 Lemma 2's
+certificate holds vacuously. WB05's `ε₁` IS near-feasibility, and what the cap defeats here
+is the FEASIBILITY half of the analysis (Theorem 1, θ → 0), which needs no criticality
+certificate — NOT the optimality half. RULE-LEVEL: the shipped facts in the statement are
+the cap, the divisor and the fallback rule; everything else (the toy measures/trial family,
+`pred ≡ 0`, the IL rows) is oracle abstraction. No shipped-solver run is claimed to stall —
+the shipped system has the restoration interceptor (`FeasibilitySwitchRecovery`,
+:1693-1745) and the θ-bound machinery OUTSIDE this rule; the theorem bounds what the capped
+ladder alone guarantees, and licenses no code change. No witness value is excluded by
+shipped option validation (the cap and divisor are the defaults). -/
+theorem wb_cap_cost_theta_stall_exists :
+    ∃ (P : FilterParams) (D : CritData ℝ) (η : ℝ) (seq : ℕ → St ℝ (Set (ℝ × ℝ)))
+      (L : ℝ) (s : ℝ → ℝ) (M Cθ Cφ : ℝ),
+      0 < η ∧ η < 1 ∧
+      IsRun (CapStep (P.strategy P.openRegion) η D.toLS 2 (1/2)
+        (commitFb D.toLS 2 (1/2))) seq ∧
+      FilterInit P D.toLS (seq 0) ∧
+      (∀ k, L ≤ (curM D.toLS (seq k)).φ) ∧
+      D.toLS.Linear s ∧ 0 < M ∧ (∀ k, |s (seq k).x| ≤ M) ∧
+      (∀ k, (curM D.toLS (seq k)).θ = 0 →
+        ∀ α, 0 < α → α ≤ 1 → D.toLS.model (seq k).x α < 0) ∧
+      (∀ ε, 0 < ε → ∃ ε₁ ε₂, 0 < ε₁ ∧ 0 < ε₂ ∧
+        ∀ k α, ε ≤ D.crit (seq k).x → (curM D.toLS (seq k)).θ ≤ ε₁ →
+          0 < α → α ≤ 1 → ε₂ * α ≤ D.pred (seq k).x α) ∧
+      0 < Cθ ∧ 0 < Cφ ∧
+      (∀ k α, 0 < α → α ≤ 1 →
+        (trialM D.toLS (seq k) α).θ ≤ (1 - α) * (curM D.toLS (seq k)).θ + Cθ * α ^ 2) ∧
+      (∀ k α, 0 < α → α ≤ 1 →
+        (trialM D.toLS (seq k) α).φ ≤
+          (curM D.toLS (seq k)).φ - D.pred (seq k).x α + Cφ * α ^ 2) ∧
+      ∃ θlo, 0 < θlo ∧ ∀ k, θlo ≤ (curM D.toLS (seq k)).θ := by
+  refine ⟨capP, capD, 1/2, fun _ => ⟨1, capP.F0⟩, 0, fun _ => 0, 1, 4, 1,
+    by norm_num, by norm_num, ?_, ⟨rfl, ?_⟩, fun k => le_rfl, ?_, one_pos, ?_, ?_,
+    fun ε hε => ⟨1/2, ε, by norm_num, hε, ?_⟩,
+    by norm_num, one_pos, ?_, ?_, ⟨1, one_pos, ?_⟩⟩
+  · -- IsRun: every step is the exhausted-ladder fallback, landing back on x = 1
+    intro k
+    refine CapStep.fallback _ _ (fun j hj => ?_) ?_
+    · interval_cases j
+      · exact cap_rung_rejected (Or.inl (by norm_num))
+      · exact cap_rung_rejected (Or.inr (Or.inl (by norm_num)))
+    · show (⟨1, capP.F0⟩ : St ℝ (Set (ℝ × ℝ))) =
+        ⟨(1 - ((1:ℝ)/2) ^ 2) * 1 + 4 * (((1:ℝ)/2) ^ 2) ^ 2, capP.F0⟩
+      congr 1
+      norm_num
+  · -- FilterInit: θ₀ = 1 < θmax
+    show |(1:ℝ)| < 10000
+    rw [abs_one]
+    norm_num
+  · -- IL3: linear with slope s ≡ 0
+    intro x α
+    show -(0:ℝ) = α * 0
+    simp
+  · -- slope bound
+    intro k
+    show |(0:ℝ)| ≤ 1
+    rw [abs_zero]
+    norm_num
+  · -- IL4 (gated): vacuous, θ ≡ 1 ≠ 0
+    intro k hθ α _ _
+    have h : |(1:ℝ)| = 0 := hθ
+    rw [abs_one] at h
+    norm_num at h
+  · -- IL2 certificate: vacuous, the near-feasibility gate ε₁ = 1/2 < θ ≡ 1 never opens
+    intro k α _ hθ _ _
+    have h : |(1:ℝ)| ≤ 1/2 := hθ
+    rw [abs_one] at h
+    norm_num at h
+  · -- IL7θ with Cθ = 4: equality for this trial family
+    intro k α hα0 hα1
+    have h0 : (0:ℝ) ≤ (1 - α) * 1 + 4 * α ^ 2 := by nlinarith [sq_nonneg α]
+    show |(1 - α) * 1 + 4 * α ^ 2| ≤ (1 - α) * |(1:ℝ)| + 4 * α ^ 2
+    rw [abs_of_nonneg h0, abs_one]
+  · -- IL7φ with Cφ = 1: φ ≡ 0, pred ≡ 0
+    intro k α _ _
+    show (0:ℝ) ≤ 0 - 0 + 1 * α ^ 2
+    nlinarith [sq_nonneg α]
+  · -- the stall: θ ≡ 1 ≥ θlo = 1
+    intro k
+    show (1:ℝ) ≤ |(1:ℝ)|
+    rw [abs_one]
+
+/-- **The paired positive half of F3** — full statement, margins and classification in
+`wb_cap_cost_theta_stall_exists`'s docstring. On the witness's stalled iterate, the UNCAPPED
+factor-1/2 ladder rejects rungs 0–2 (α = 1, 1/2, 1/4 — the third is the very rung the
+shipped fallback commits untested) and ACCEPTS rung 3 (α = 1/8, h-type, shipped (8a)
+margin: 15/16 ≤ 1 − 10⁻⁵), where θ strictly decreases. -/
+theorem wb_uncapped_first_accept_on_cap_witness :
+    (∀ i < 3, ¬ Acceptable (capP.strategy capP.openRegion) (1/2) capD.toLS
+      ⟨1, capP.F0⟩ (((1:ℝ)/2) ^ i)) ∧
+    Acceptable (capP.strategy capP.openRegion) (1/2) capD.toLS
+      ⟨1, capP.F0⟩ (((1:ℝ)/2) ^ 3) ∧
+    (trialM capD.toLS ⟨1, capP.F0⟩ (((1:ℝ)/2) ^ 3)).θ <
+      (curM capD.toLS ⟨1, capP.F0⟩).θ := by
+  refine ⟨?_, ?_, ?_⟩
+  · intro i hi
+    interval_cases i
+    · exact cap_rung_rejected (Or.inl (by norm_num))
+    · exact cap_rung_rejected (Or.inr (Or.inl (by norm_num)))
+    · exact cap_rung_rejected (Or.inr (Or.inr (by norm_num)))
+  · refine Or.inr ⟨?_, ?_, ?_⟩
+    · -- member: trial θ = 15/16 is far under θmax = 10⁴
+      intro h
+      have h' : (10000:ℝ) ≤ |(1 - ((1:ℝ)/2) ^ 3) * 1 + 4 * (((1:ℝ)/2) ^ 3) ^ 2| := h
+      rw [abs_of_nonneg (by norm_num)] at h'
+      norm_num at h'
+    · -- ¬switching: m = −0
+      intro hsw
+      exact absurd hsw.1 (by norm_num : ¬(-(0:ℝ) < 0))
+    · -- (8a) at the shipped margin: 15/16 ≤ 1 − 10⁻⁵
+      left
+      show |(1 - ((1:ℝ)/2) ^ 3) * 1 + 4 * (((1:ℝ)/2) ^ 3) ^ 2| ≤
+        (1 - 1/100000) * |(1:ℝ)|
+      rw [abs_of_nonneg (by norm_num), abs_one]
+      norm_num
+  · show |(1 - ((1:ℝ)/2) ^ 3) * 1 + 4 * (((1:ℝ)/2) ^ 3) ^ 2| < |(1:ℝ)|
+    rw [abs_of_nonneg (by norm_num), abs_one]
+    norm_num
+
 end FilterCriticality
 
 end GlobalizationProofs
