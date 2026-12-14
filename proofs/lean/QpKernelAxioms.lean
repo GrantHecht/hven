@@ -101,3 +101,20 @@ import QpKernelProofs
 #print axioms QpKernelProofs.delete_descent_step
 #print axioms QpKernelProofs.finrank_rowNull_erase_le
 #print axioms QpKernelProofs.delete_full_guard
+-- Group 7: T-LU r4 rank side
+#print axioms QpKernelProofs.vn_mulVec_le
+#print axioms QpKernelProofs.sq_mul_frobSq_inv_le
+#print axioms QpKernelProofs.vn_le_frob_inv
+#print axioms QpKernelProofs.theoremINV
+#print axioms QpKernelProofs.theoremINV_band
+#print axioms QpKernelProofs.updateCol_eq_mul
+#print axioms QpKernelProofs.frob_track_det
+#print axioms QpKernelProofs.frob_track_nonsingular_iff
+#print axioms QpKernelProofs.frob_track_identity
+#print axioms QpKernelProofs.weyl_s
+#print axioms QpKernelProofs.rep_det
+#print axioms QpKernelProofs.rep_det_abs_example_1
+#print axioms QpKernelProofs.rep_det_abs_example_2
+#print axioms QpKernelProofs.rep_lu
+#print axioms QpKernelProofs.repair_potential
+#print axioms QpKernelProofs.repair_schedule

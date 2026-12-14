@@ -22,6 +22,7 @@ This is the only sanctioned wording for citing these results:
 | `Inertia.lean` | §5.5 (REP, INV-H), §11 T8 | Inertia invariant in subspace and eigenvalue form, REP transitions |
 | `TerminalOptimality.lean` | T-CC §1–§4, §6 items 2–4, 9 | Critical cone, T0 necessity, T0s equivalence, GMSW (2.2), O1, O2, O3, one-at-a-time release counterexamples, Lemma KKT-DEC and the two driver claims |
 | `FgmCopositive.lean` | T-CC §1, §3.2 O4, §3.4; §6 item 7 | FGM Theorem 3.6, existence of `Y`, T0 sufficiency under FGM A2/A3/A5 |
+| `VecNorm.lean`, `RankRepair.lean` | T-LU r4 §1, §2.1–2.3, §5 | Theorem INV, `σ_min ≥ 1/‖B⁻¹‖_F` and its `√m` looseness, FROB-TRACK exact identity, WEYL-S, REP-DET, REP-LU, REPAIR-TERM-r4 |
 | `InertiaStationarity.lean` | T-CC §6 item 8; GMSW §2.4, Lemma 3.2 | First-order half of the deletion guard: descent after a wrong-signed deletion, the Z2 premise, INV-H under the full guard |
 
 Groups 5 and 6 (the T-CC terminal-optimality document, "T-CC" below) are later additions: they are
@@ -86,11 +87,21 @@ assumed semidefinite; papers cited by number: GMSW (Gill–Murray–Saunders–W
 | `localMin_of_curv_nonneg_fgm` | T-CC §1 T0 (⇐) | proved under FGM A2, A3, A5 | the general T0 sufficiency is OPEN here (below) |
 
 **Remaining targets (T-CC, group 5).**
-- T0 sufficiency in general (`KKT ∧ pᵀHp ≥ 0 on C ⇒ local minimizer` without FGM A3/A5). Missing
-  ingredient: a polyhedral Hoffman-type bound (`dist(p, C) ≤ K·Σ_{μ_i>0} a_iᵀp` on the feasible cone),
-  equivalently the Minkowski–Weyl theorem for polyhedral cones, which this mathlib pin does not have.
-  The strict case (T0s) and the FGM case do not need it.
-- KKT necessity (a local minimizer of a linearly constrained QP is a KKT point): needs LP Farkas.
+- **MATHLIB-DEPENDENT:** T0 sufficiency in general (`KKT ∧ pᵀHp ≥ 0 on C ⇒ local minimizer` without
+  FGM A3/A5). Missing ingredient: a polyhedral Hoffman-type bound (`dist(p, C) ≤ K·Σ_{μ_i>0} a_iᵀp` on
+  the feasible cone), equivalently the Minkowski–Weyl theorem for polyhedral cones. The strict case
+  (T0s) and the FGM case do not need it.
+- **MATHLIB-DEPENDENT:** KKT necessity (a local minimizer of a linearly constrained QP is a KKT
+  point): needs matrix/LP Farkas.
+- Both rest on the same missing theorem. The pin (Mathlib 2026-11-16) and master as of 2026-12 have
+  only the DualFG scaffolding (`Geometry/Convex/Cone/DualFinite.lean`, 2026) with no FG ↔ DualFG
+  (Minkowski–Weyl) theorem, no Hoffman bound and no matrix Farkas; this machinery is deliberately NOT
+  built here (decision: no dependency and no port now). **Re-check pointer:** at the next Mathlib pin
+  bump, check upstream for `PointedCone.fg_iff_dualFG` (the `DualFinite.lean` scaffolding landed 2026
+  with no equivalence theorem as of master 2026-12); if still absent, a merged Apache-2.0
+  ordered-field Minkowski–Weyl exists in yuma-mizuno-lean/Mei (PR 44, built on TauCeti+Mathlib) and
+  could be ported by vendoring the single theorem chain with attribution and a `notices/` entry —
+  statements would need our own faithfulness scrutiny.
 - The strict FGM form (strict local minimizer ⇔ `Θ` strictly copositive), Lemmas COP and SHIFT, and FGM
   Lemmas 4.3–4.5 (T-CC §6 items 5–6).
 
@@ -109,6 +120,23 @@ assumed semidefinite; papers cited by number: GMSW (Gill–Murray–Saunders–W
 Remaining (group 6): GMSW Lemma 4.5 (an intermediate iterate reached after a deletion is stationary
 only with a positive definite reduced Hessian) needs GMSW's intermediate-iterate model (I1–I3, Lemmas
 4.1–4.4) and is not formalized.
+
+### T-LU r4 rank side (group 7) — UNREVIEWED, proved (statement under review)
+
+| Lean name | Design | Verdict | Caveat / added hypotheses |
+|---|---|---|---|
+| `theoremINV`, `theoremINV_band` | T-LU §2.1 Theorem INV (a)–(c) | proved, TRUE as written | (c) is stated for every `σ ≤ σ_min(B)`, which includes `σ_min` |
+| `vn_le_frob_inv`, `sq_mul_frobSq_inv_le` | T-LU §1 (`σ_lo = 1/√Φ_hi ≤ σ_min`; `√m` looseness) | proved | — |
+| `frob_track_det`, `frob_track_nonsingular_iff` | T-LU §2.2 FROB-TRACK (`B′` nonsingular iff `α_j ≠ 0`) | proved | `B` nonsingular; `det B′ = det B·α_j` |
+| `frob_track_identity` | T-LU §2.2 FROB-TRACK exact identity | proved, TRUE as written | `B` nonsingular, `α_j ≠ 0`; the floating-point form is out of scope |
+| `weyl_s` | T-LU §2.3 Theorem WEYL-S | proved, TRUE as written | `ρ_s`, `γ_s` any positive lower bounds of the ratios (the minima included); `ε ≥ ‖E‖₂` as an operator bound |
+| `rep_det`, `rep_det_abs_example_1/2` | T-LU §5.1 Lemma REP-DET and its two sign examples | proved | — |
+| `rep_lu` | T-LU §5.1 Lemma REP-LU | proved (`det B′ = ±det B[P̄,J̄]`) | "LU with nonzero pivots ⇒ nonsingular nucleus" is left as the hypothesis on `det` |
+| `repair_potential`, `repair_schedule` | T-LU §5.3 Theorem REPAIR-TERM-r4 (a), (b) | proved | (a) assumes each non-INDEPENDENT round removes a NONEMPTY set; that needs `Ψ_t ≥ 1`, i.e. the all-slack basis always reads INDEPENDENT |
+
+Not formalized from T-LU: Corollary COL, Lemma SLACK-RED, the floating-point forms (FROB-TRACK-FP,
+INV-FP, r1, PO-L1, PO-L2), and REP-DET's remark that `q` nonbasic slacks with nonsingular `G` always
+exist.
 
 ## Not modelled
 
