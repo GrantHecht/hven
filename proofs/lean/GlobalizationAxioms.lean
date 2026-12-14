@@ -261,3 +261,13 @@ import GlobalizationProofs
 #print axioms GlobalizationProofs.IpmConformed.clamp_sandwich
 #print axioms GlobalizationProofs.IpmConformed.ipm_klv_resume_contract
 #print axioms GlobalizationProofs.IpmConformed.shipped_resume_run_counterexample
+#print axioms GlobalizationProofs.SqpCriticality.CriticalityRun.isRun
+#print axioms GlobalizationProofs.SqpCriticality.CriticalityRun.fFilter_neBot_iff
+#print axioms GlobalizationProofs.SqpCriticality.CriticalityRun.kind_dichotomy
+#print axioms GlobalizationProofs.SqpCriticality.CriticalityRun.fstep_decrease
+#print axioms GlobalizationProofs.SqpCriticality.CriticalityRun.fTail_pred_floor_false
+#print axioms GlobalizationProofs.SqpCriticality.cauchy_pred_floor
+#print axioms GlobalizationProofs.SqpCriticality.sq1_fTail_false
+#print axioms GlobalizationProofs.SqpCriticality.sq1_fTail_crit_frequently_small
+#print axioms GlobalizationProofs.SqpCriticality.crit_run_h_tendsto
+#print axioms GlobalizationProofs.SqpCriticality.crit_run_width_pos

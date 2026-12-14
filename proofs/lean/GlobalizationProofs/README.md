@@ -955,3 +955,31 @@ N3 disclosure carries into the statement). Code hypotheses X1–X4 in the module
 
 Build time (informational): a clean build of the seventeen `GlobalizationProofs` modules took 41 s
 wall time (mathlib from the cache, `nice -n 19`, 3 threads).
+
+**2026-12-14 — SQ-1 layer 3 part 1 (`SqpCriticality`), the criticality/trichotomy skeleton
+(APPROVED-WITH-CONDITIONS implementation, statements-first).** Status: proved (statement under
+review) for the green core; SIGNATURES ONLY for the trichotomy itself — the long-proof
+statements live in `proofs/lean/notes/criticality-statements.md` and are the lead's review
+object; no proof of them is in this tree. The shared `CriticalityRun` skeleton (classified
+reference runs — kind ∈ {fStep, hStep, restore} with per-kind coherence, committed radius,
+criticality oracle `CritData.crit` read as KLV26's optimality measure / GT10's π_k) is
+parameterized by an ABSTRACT per-step decrease certificate (`Certified`); only the SQ-1
+instantiation `Sq1Cert c₁ κH` (= `SqpCauchy.CauchyContract`, GT10 (2.24)) exists — the IF-2
+filter instantiation is HELD until the skeleton is reviewed. Green: `isRun`,
+`fFilter_neBot_iff`, `kind_dichotomy`, `fstep_decrease`, `fTail_pred_floor_false` (abstract
+all-f-tail divergence), `cauchy_pred_floor`, `sq1_fTail_false` +
+`sq1_fTail_crit_frequently_small` (the f-branch core, committed-radius floor as an explicit
+hypothesis; the floor's discharge from L5+L6+L7 is the deferred long proof),
+`crit_run_h_tendsto` (h → 0 on all classified funnel runs, via SF-1), `crit_run_width_pos`.
+The h-branch's criticality content is the LABELLED HYPOTHESIS `HBranchCriticality` — a def,
+not a theorem; outcome (ii) does not absorb it. Hypotheses L1–L7 (all constants named
+binders; L7 = KLV26 Lemma 2 displays (18)/(19) exactly) with anchors and assert shapes, the
+per-accept-type L5 audit — f-accepts and h-accepts carry NO Δ° floor at f651ed1f8
+(`sqp_solver.cpp:12127-12147`, keep-or-grow only: a FINDING, gap (ii) confirmed at the accept
+site), the restoration re-entry does (`:8484`, `max(trust_region_min, 0.1·Δ_base)`,
+`:12456-12461`, `restoration.h:38`) — and the FLT02 discipline (structure follows FLT02 Thm 7
+as reported by KLV26; UNVERIFIED-AGAINST-SOURCE, with a disclosure: an FLT02 PDF was found in
+the session scratchpad after that condition was set, consulted for branch structure only,
+label retained pending the lead's ruling) are all in `criticality-statements.md`. Kind: (A)
+for the green core over the classified run model; (B) for everything touching L3/L5 (the
+v0.2.1 safeguard + Δ° reset contracts, not shipped behaviour).

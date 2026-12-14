@@ -330,3 +330,23 @@
 'GlobalizationProofs.IpmConformed.shipped_resume_run_counterexample' depends on axioms: [propext,
  Classical.choice,
  Quot.sound]
+'GlobalizationProofs.SqpCriticality.CriticalityRun.isRun' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpCriticality.CriticalityRun.fFilter_neBot_iff' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.SqpCriticality.CriticalityRun.kind_dichotomy' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.SqpCriticality.CriticalityRun.fstep_decrease' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.SqpCriticality.CriticalityRun.fTail_pred_floor_false' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.SqpCriticality.cauchy_pred_floor' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpCriticality.sq1_fTail_false' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpCriticality.sq1_fTail_crit_frequently_small' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.SqpCriticality.crit_run_h_tendsto' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpCriticality.crit_run_width_pos' depends on axioms: [propext, Classical.choice, Quot.sound]

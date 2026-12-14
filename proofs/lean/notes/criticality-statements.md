@@ -1,0 +1,403 @@
+# SQ-1 criticality / trichotomy — theorem statements for review
+
+Date: 2026-12-14. Status: **statements for the lead's review** (the statements-first protocol,
+same as the earlier D-FP group). The shared `CriticalityRun` skeleton and the cheap green core
+are in the tree (`GlobalizationProofs/SqpCriticality.lean`, built and audited); everything in §2
+below is a SIGNATURE ONLY — the long proofs are a later lifetime's work, after this review.
+Every code anchor is pinned at `m8-api-round` @ f651ed1f8. Every Lean signature below was
+type-checked against this tree (elaborated with a `sorry` body in a scratch file, not
+committed); they are copy-paste-ready.
+
+Conditions compliance map (lead, 2026-12-14):
+1. Skeleton first, abstract certificate, SQ-1 instantiation only — §1; the IF-2 (filter/WB05)
+   instantiation is HELD: nothing filter-specific exists in `SqpCriticality.lean`.
+2. Branch coverage and named subsequences — §2 (every `∃ᶠ`/`liminf` names its index set in the
+   binder), §3 (the h-branch as the labelled hypothesis `HBranchCriticality`, never absorbed
+   into outcome (ii)).
+3. L7 added, KLV26's exact form — §4 (L7), §6; all constants are named binders everywhere.
+4. L2 is a hypothesis, full stop — §4 (L2). No quasi-Newton claim appears anywhere in this
+   work; remark only: exact-Hessian mode relies on KLV26 Assumption 1's compactness.
+5. L5 anchored per accept type, findings not weakened hypotheses — §5 (two findings).
+6. FLT02 citation discipline — §7 (including a disclosure the lead must rule on).
+7. This document is deliverable (b); deliverable (a) is the green module of §1.
+
+## 1. Already green in the tree (module `SqpCriticality`, audited, three allowed axioms only)
+
+Definitions (defs need no proofs; these are the reviewable skeleton):
+
+- `StepKind` — `fStep | hStep | restore`, the per-major classification.
+- `CritData X extends PredData X` — SF-1's `pred_df` oracle plus the criticality oracle
+  `crit : X → ℝ` with `crit_nonneg`. χ is read as KLV26's optimality measure (GT 2010's π_k);
+  it is never computed in Lean.
+- `CriticalityRun σ η D` — the strategy-generic classified run: `seq`, `kind`, committed radius
+  `Δ` with `Δ_pos`, and per-kind coherence fields (`f_coh`, `h_coh`, `r_coh`) tying each
+  classification to the Core relation's constructor at that radius.
+- `fIdx`, `hIdx` (index sets), `fFilter := atTop ⊓ 𝓟 fIdx`, `hFilter` (the NAMED subsequence
+  filters), `critSeq` (χ along the run).
+- `Certified R C` — the ABSTRACT per-step decrease certificate `C : ℝ → ℝ → ℝ → Prop` over
+  (χ, Δ, pred), asserted at every accepted f-step.
+- `Sq1Cert c₁ κH` — the SQ-1 instantiation: `SqpCauchy.CauchyContract c₁ χ κH Δ pred`,
+  GT 2010 (2.24) form; binders `c₁` (safeguard constant) and `κH` (L2's Hessian bound).
+- `HBranchCriticality R degenerate` — the LABELLED branch-2 hypothesis, §3.
+
+Proved green (names as audited in `globalization-axioms.txt`):
+
+- `CriticalityRun.isRun` — a classified run is a reference run; all SF-1 conclusions apply.
+- `CriticalityRun.fFilter_neBot_iff` — f-filter nontrivial ↔ infinitely many accepted f-steps.
+- `CriticalityRun.kind_dichotomy` — frequently-non-f, or an all-f tail (the trichotomy's
+  formal case split).
+- `CriticalityRun.fstep_decrease` — accepted f-step pays `η·pred_df` (L4 at the oracle).
+- `CriticalityRun.fTail_pred_floor_false` — instantiation-free: an all-f tail with
+  `pred ≥ p⋆ > 0` and `f` bounded below (L1) is impossible (telescoped divergence).
+- `cauchy_pred_floor` — the Cauchy contract's threshold is monotone: χ ≥ ε and Δ ≥ Δ⋆ give
+  `pred ≥ c₁·ε·min(ε/(1+κH), Δ⋆)`.
+- `sq1_fTail_false` — the SQ-1 f-branch core: all-f tail + `Certified (Sq1Cert c₁ κH)` +
+  `ε ≤ χ` + committed-radius floor `Δ⋆ ≤ Δ_k` + L1 → False.
+- `sq1_fTail_crit_frequently_small` — positive form: under the same floor,
+  `∀ ε > 0, ∃ᶠ k in atTop, kind k = fStep ∧ χ_k < ε` (the frequent indices are accepted
+  f-steps, named in the binder).
+- `crit_run_h_tendsto` — outcome (a): `h → 0` along EVERY classified funnel run (all majors);
+  direct from `isRun` + SF-1's `sqp_KLV_theorem1`.
+- `crit_run_width_pos` — τ_k > 0 along every classified funnel run (discharges SQ1-T2's `τlo`
+  in an all-f tail, where τ is constant).
+
+The only thing separating the green `sq1_fTail_*` pair from the headline trichotomy is the
+committed-radius floor `Δ⋆ ≤ Δ_k`, taken there as a hypothesis. Discharging it from L5+L6+L7 is
+exactly SQ1-T2/T2b/T3 below — the long proofs.
+
+## 2. Theorem statements (signatures; one subsection per theorem)
+
+All live in `namespace GlobalizationProofs.SqpCriticality`, `variable {X : Type}`, with
+`open Filter Topology SqpQuadratic CriticalityRun`.
+
+### SQ1-T2 — the uniform acceptance interval (KLV26 Lemma 4 analogue at the oracle)
+
+```lean
+theorem sq1_accept_radius
+    (P : FunnelParams) (D : CritData X) {η : ℝ} (hη0 : 0 < η) (hη1 : η < 1)
+    (R : CriticalityRun (P.strategy P.klvUpdate) η D)
+    {c₁ κH : ℝ} (hc₁ : 0 < c₁) (hκH : 0 ≤ κH)
+    (hL3 : ∀ k Δ, 0 < Δ → Sq1Cert c₁ κH (D.crit (R.seq k).x) Δ (D.pred (R.seq k).x Δ))
+    {n m M : ℝ} (hn : 0 < n) (hm : 0 < m) (hM : 0 < M)
+    (hL7f : ∀ k Δ, 0 < Δ → D.pred (R.seq k).x Δ - n * M * Δ ^ 2 ≤
+      (curM D.toLS (R.seq k)).φ - (trialM D.toLS (R.seq k) Δ).φ)
+    (hL7h : ∀ k Δ, 0 < Δ → (trialM D.toLS (R.seq k) Δ).θ ≤ 1 / 2 * n * m * M * Δ ^ 2)
+    {ε τlo : ℝ} (hε : 0 < ε) (hτlo : 0 < τlo) :
+    ∃ μ Δacc, 0 < μ ∧ 0 < Δacc ∧ ∀ k, ε ≤ D.crit (R.seq k).x → τlo ≤ (R.seq k).s →
+      ∀ Δ, 0 < Δ → μ * (curM D.toLS (R.seq k)).θ ≤ Δ → Δ ≤ Δacc →
+        FStep (P.strategy P.klvUpdate) η D.toLS (R.seq k) Δ
+```
+
+Hypotheses used: L2+L3 (per-trial certificate, binders c₁/κH), L4 (η ∈ (0,1) is the shared
+σ), L7 (binders n, m, M). The interval is the (3.7)-shaped `μ·h_k ≤ Δ ≤ Δacc` (as reported by
+KLV26 Lemma 4's `κ̃·h(x) ≤ Δ_TR ≤ δ̃`); the conclusion is a full f-type acceptance — funnel
+membership (via L7h and `τlo`), switching (10) (via the certificate against `δh²` with
+`h ≤ Δ/μ`), and Armijo (11) (via L7f with `(1−η)·pred ≥ n·M·Δ²`). Note the certificate is
+needed on every TRIAL here (hL3 quantifies over all Δ > 0), not only on accepted steps: this is
+the v0.2.1 safeguard's per-offered-step contract (SqpCauchy C1/C2), and is why `Certified`
+(accepted-only) suffices for the green core but not for the trichotomy.
+
+### SQ1-T2b — ladder localization (first-accepted-rung floor against an interval)
+
+```lean
+theorem sq1_ladder_floor {γ Δstart Δacc μ h : ℝ} (hγ0 : 0 < γ) (hγ1 : γ < 1)
+    (hΔs : 0 < Δstart) (hacc : 0 < Δacc) (hμ : 0 ≤ μ) (hh : 0 ≤ h)
+    (hgap : μ * h ≤ γ * Δacc) (hstart : μ * h ≤ Δstart)
+    (Acc : ℝ → Prop) (hAcc : ∀ Δ, 0 < Δ → μ * h ≤ Δ → Δ ≤ Δacc → Acc Δ)
+    {j : ℕ} (hleast : ∀ i < j, ¬ Acc (Δstart * γ ^ i)) :
+    min Δstart (γ * Δacc) ≤ Δstart * γ ^ j
+```
+
+The interval upgrade of `SqpCauchy.accepted_radius_lb` (which took the one-sided `(0, Δacc]`).
+`hgap` (`μ·h ≤ γ·Δacc`) is what `h → 0` supplies eventually: the ladder's factor-γ rungs cannot
+jump over `[μh, Δacc]` once the interval's endpoints are γ-separated — the "square root /
+more-than-twice" gap of the published inner-loop argument, in ladder form. With L5
+(`Δfl ≤ Δstart`) the bound is the history-independent `min(Δfl, γ·Δacc)`.
+
+### SQ1-T2c — width positivity
+
+Already proved green: `crit_run_width_pos` (§1). In an all-f tail the width is constant, so
+T2's `τlo` is the tail's own (positive) width.
+
+### SQ1-T3 — the trichotomy headline (f-side half of KLV26 Theorem 2)
+
+```lean
+theorem sq1_trichotomy
+    (P : FunnelParams) (D : CritData X) {η : ℝ}
+    (R : CriticalityRun (P.strategy P.klvUpdate) η D)
+    (hη0 : 0 < η) (hη1 : η < 1)
+    (h0 : FunnelInit P D.toLS (R.seq 0))
+    -- L1
+    {L : ℝ} (hL1 : ∀ k, L ≤ (curM D.toLS (R.seq k)).φ)
+    -- L2 (κH) + L3 (c₁): the per-trial SQ-1 certificate
+    {c₁ κH : ℝ} (hc₁ : 0 < c₁) (hκH : 0 ≤ κH)
+    (hL3 : ∀ k Δ, 0 < Δ → Sq1Cert c₁ κH (D.crit (R.seq k).x) Δ (D.pred (R.seq k).x Δ))
+    -- L5 (Δfl) + L6 (γ, Δstart, first-accepted-rung)
+    {Δfl γ : ℝ} (hΔfl : 0 < Δfl) (hγ0 : 0 < γ) (hγ1 : γ < 1) {Δstart : ℕ → ℝ}
+    (hL5 : ∀ k, Δfl ≤ Δstart k)
+    (hL6 : ∀ k, ∃ j, R.Δ k = Δstart k * γ ^ j ∧
+      ∀ i < j, ¬ Acceptable (P.strategy P.klvUpdate) η D.toLS (R.seq k) (Δstart k * γ ^ i))
+    -- L7 (n, m, M): KLV26 Lemma 2, displays (18)/(19)
+    {n m M : ℝ} (hn : 0 < n) (hm : 0 < m) (hM : 0 < M)
+    (hL7f : ∀ k Δ, 0 < Δ → D.pred (R.seq k).x Δ - n * M * Δ ^ 2 ≤
+      (curM D.toLS (R.seq k)).φ - (trialM D.toLS (R.seq k) Δ).φ)
+    (hL7h : ∀ k Δ, 0 < Δ → (trialM D.toLS (R.seq k) Δ).θ ≤ 1 / 2 * n * m * M * Δ ^ 2) :
+    Tendsto (hSeq D.toLS R.seq) atTop (𝓝 0) ∧
+      ((∃ᶠ k in Filter.atTop, R.kind k ≠ .fStep) ∨
+        ∀ ε, 0 < ε →
+          ∃ᶠ k in Filter.atTop, R.kind k = .fStep ∧ D.crit (R.seq k).x < ε)
+```
+
+Subsequence clarification (lead condition 2), read directly off the statement:
+- the `Tendsto` conclusion ranges over ALL majors (plain `atTop`);
+- the first disjunct's `∃ᶠ` ranges over all majors and asserts kind ≠ fStep frequently — the
+  NON-f branch, handed to §3, never absorbed;
+- the second disjunct's `∃ᶠ` carries `kind k = .fStep` INSIDE the frequently: the small-χ
+  indices are accepted f-steps by the statement itself.
+
+Outcome mapping against KLV26 Theorem 2: outcome 1 (restoration fails) and outcome 2 (finite
+termination at a KKT point) are outside this run model by construction — a `CriticalityRun` is
+an infinite run whose restores are the successful oracle exits; a failing restoration or a
+finite stop means no such run exists. Outcome 3's f-side is the second disjunct; its h-side is
+§3. The MFCQ caveat of outcome 3 migrates into the C++-side reading of χ (what a small χ
+certifies at a near-degenerate point), not into this statement: the certificate is enforced by
+the safeguard at every offered step, so no constraint-qualification hypothesis appears here.
+
+Proof plan (later lifetime): `kind_dichotomy`; in the all-f tail, by contradiction take ε with
+eventually χ ≥ ε on the tail; width constant and positive (`crit_run_width_pos`), `h → 0`
+(`crit_run_h_tendsto`) makes T2's interval nonempty and T2b's `hgap` eventually true; T2+T2b+L5
+give the committed-radius floor `min(Δfl, γ·Δacc)`; `sq1_fTail_false` closes. Nothing beyond
+the four statements above plus the green core is needed.
+
+### SQ1-T4 — the liminf reading over the named accepted-f filter
+
+```lean
+theorem sq1_fTail_liminf
+    (P : FunnelParams) (D : CritData X) {η : ℝ}
+    (R : CriticalityRun (P.strategy P.klvUpdate) η D)
+    (hη0 : 0 < η) (hη1 : η < 1)
+    (h0 : FunnelInit P D.toLS (R.seq 0))
+    {L : ℝ} (hL1 : ∀ k, L ≤ (curM D.toLS (R.seq k)).φ)
+    {c₁ κH : ℝ} (hc₁ : 0 < c₁) (hκH : 0 ≤ κH)
+    (hL3 : ∀ k Δ, 0 < Δ → Sq1Cert c₁ κH (D.crit (R.seq k).x) Δ (D.pred (R.seq k).x Δ))
+    {Δfl γ : ℝ} (hΔfl : 0 < Δfl) (hγ0 : 0 < γ) (hγ1 : γ < 1) {Δstart : ℕ → ℝ}
+    (hL5 : ∀ k, Δfl ≤ Δstart k)
+    (hL6 : ∀ k, ∃ j, R.Δ k = Δstart k * γ ^ j ∧
+      ∀ i < j, ¬ Acceptable (P.strategy P.klvUpdate) η D.toLS (R.seq k) (Δstart k * γ ^ i))
+    {n m M : ℝ} (hn : 0 < n) (hm : 0 < m) (hM : 0 < M)
+    (hL7f : ∀ k Δ, 0 < Δ → D.pred (R.seq k).x Δ - n * M * Δ ^ 2 ≤
+      (curM D.toLS (R.seq k)).φ - (trialM D.toLS (R.seq k) Δ).φ)
+    (hL7h : ∀ k Δ, 0 < Δ → (trialM D.toLS (R.seq k) Δ).θ ≤ 1 / 2 * n * m * M * Δ ^ 2)
+    {K : ℕ} (hf : ∀ k, K ≤ k → R.kind k = .fStep) :
+    Filter.liminf R.critSeq R.fFilter = 0
+```
+
+The liminf ranges over `R.fFilter = atTop ⊓ 𝓟 R.fIdx` — the accepted-f index filter, named in
+the binder; `fFilter_neBot_iff` + the all-f tail make it nontrivial. χ ≥ 0 (`crit_nonneg`)
+pins the liminf at 0 once T3's second disjunct holds on the tail.
+
+### SQ1-T5 — the trichotomy under the labelled h-branch hypothesis (full outcome-3 shape)
+
+```lean
+theorem sq1_trichotomy_with_hb
+    (P : FunnelParams) (D : CritData X) {η : ℝ}
+    (R : CriticalityRun (P.strategy P.klvUpdate) η D)
+    (hη0 : 0 < η) (hη1 : η < 1)
+    (h0 : FunnelInit P D.toLS (R.seq 0))
+    {L : ℝ} (hL1 : ∀ k, L ≤ (curM D.toLS (R.seq k)).φ)
+    {c₁ κH : ℝ} (hc₁ : 0 < c₁) (hκH : 0 ≤ κH)
+    (hL3 : ∀ k Δ, 0 < Δ → Sq1Cert c₁ κH (D.crit (R.seq k).x) Δ (D.pred (R.seq k).x Δ))
+    {Δfl γ : ℝ} (hΔfl : 0 < Δfl) (hγ0 : 0 < γ) (hγ1 : γ < 1) {Δstart : ℕ → ℝ}
+    (hL5 : ∀ k, Δfl ≤ Δstart k)
+    (hL6 : ∀ k, ∃ j, R.Δ k = Δstart k * γ ^ j ∧
+      ∀ i < j, ¬ Acceptable (P.strategy P.klvUpdate) η D.toLS (R.seq k) (Δstart k * γ ^ i))
+    {n m M : ℝ} (hn : 0 < n) (hm : 0 < m) (hM : 0 < M)
+    (hL7f : ∀ k Δ, 0 < Δ → D.pred (R.seq k).x Δ - n * M * Δ ^ 2 ≤
+      (curM D.toLS (R.seq k)).φ - (trialM D.toLS (R.seq k) Δ).φ)
+    (hL7h : ∀ k Δ, 0 < Δ → (trialM D.toLS (R.seq k) Δ).θ ≤ 1 / 2 * n * m * M * Δ ^ 2)
+    {degenerate : X → Prop} (hHB : HBranchCriticality R degenerate)
+    {Kr : ℕ} (hcap : ∀ k, Kr ≤ k → R.kind k ≠ .restore) :
+    Tendsto (hSeq D.toLS R.seq) atTop (𝓝 0) ∧
+      ∀ ε, 0 < ε → ∃ᶠ k in Filter.atTop,
+        (R.kind k = .fStep ∧ D.crit (R.seq k).x < ε) ∨
+        (R.kind k = .hStep ∧ (D.crit (R.seq k).x < ε ∨ degenerate (R.seq k).x))
+```
+
+`hHB` is the LABELLED HYPOTHESIS of §3 — it appears by name in the binder, exactly as the lead
+required: any consumer sees that branch 2 is assumed, not proved. `hcap` (an eventual
+restore-free tail) is the oracle-level reading of SR-3's shipped entry cap
+(`SqpRestorationGuards.entries_le_max`, default 10, `sqp_options.h:544`): in one shipped solve,
+kind = restore occurs at most `max_restoration_entries` times, so the hypothesis is a code
+fact for shipped runs and a genuine restriction only for rule-level budget-free runs.
+
+## 3. Branch 2 — infinitely many accepted h-steps, finitely many accepted f-steps
+
+The non-f branch of T3's dichotomy splits as:
+- **frequently hStep** — the FLT02-Thm-7-first-case branch. Its criticality content is the
+  definition (green as a DEFINITION, labelled in its docstring and here):
+
+```lean
+def HBranchCriticality {σ : Strategy S} {η : ℝ} {D : CritData X}
+    (R : CriticalityRun σ η D) (degenerate : X → Prop) : Prop :=
+  (∃ᶠ k in Filter.atTop, R.kind k = .hStep) →
+    ∀ ε, 0 < ε → ∃ᶠ k in Filter.atTop,
+      R.kind k = .hStep ∧ (D.crit (R.seq k).x < ε ∨ degenerate (R.seq k).x)
+```
+
+  **SQ1-HB is a HYPOTHESIS, not a theorem of this tree.** The published argument for it (the
+  h-subsequence accumulates at a feasible point that is KKT or fails MFCQ) is FLT02 Theorem 7's
+  first case as reported by KLV26 Theorem 2; it needs the Lemma-4/5 neighborhood localization —
+  properties of points near a feasible non-KKT MFCQ point — which the oracle run model cannot
+  express (χ and pred are per-point oracles; the model has no topology on X). `degenerate` is
+  the abstract MFCQ-failure escape of KLV26's outcome 3, carried as an oracle predicate. What
+  IS proved on this branch without SQ1-HB: `h → 0` along all majors (`crit_run_h_tendsto`),
+  hence along the h-subsequence.
+- **frequently restore** — rule-level only: SR-3's entry cap makes it unreachable in a shipped
+  solve (`entries_le_max`; a refused entry ends the solve). T5 takes the eventual restore-free
+  tail as the explicit hypothesis `hcap`.
+
+## 4. The hypothesis list L1–L7 (anchors @ f651ed1f8; assert/test shapes for the Linux lane)
+
+Every constant is a named binder; no hypothesis hides a Lipschitz or dimension constant.
+
+**L1 — objective bounded below along the run** (binder `L`).
+- Lean: `hL1 : ∀ k, L ≤ (curM D.toLS (R.seq k)).φ`.
+- Source: consequence of KLV26 Assumption 1 (compact X, C² functions).
+- Anchor: none — a mathematical assumption about the instance, not a code property.
+- Assert shape: not assertable in general; the Linux battery can monitor `st.ev.f` against a
+  fixture-declared lower bound where one is known, as a diagnostic only.
+
+**L2 — model-Hessian bound** (binder `κH`). **A hypothesis, full stop.**
+- Lean: the `κH` of `Sq1Cert c₁ κH` (GT 2010's `‖G_k‖` slot) with `0 ≤ κH`.
+- Source: KLV26 Assumption 1.3 (`‖H(x)‖₂ ≤ M` on X).
+- Anchor: the QP model Hessian is the `qp` object the kernels and `detail::predicted_decrease`
+  read (`src/sqp/sqp_solver.cpp:1218-1226`); κH bounds that object's norm per major.
+- Assert shape: per-major `HVEN_TESTING` replay computes an inf-norm bound of the assembled H
+  and asserts it ≤ κH_config for fixtures that declare one; otherwise logged to the ledger.
+- Remark (not a theorem): exact-Hessian mode relies on Assumption 1's compactness for L2.
+
+**L3 — the SQ-1 decrease certificate** (binders `c₁`, with L2's `κH`).
+- Lean: `Certified R (Sq1Cert c₁ κH)` (accepted steps; enough for the green core) and, for
+  T2/T3/T4/T5, the per-trial form `hL3 : ∀ k Δ, 0 < Δ → Sq1Cert c₁ κH χ_k Δ (pred_k Δ)`.
+- Source: GT 2010 (2.24) (modified Cauchy condition); KLV26 Remark 1 (Cauchy decrease in place
+  of the global QP solution).
+- Anchor: the v0.2.1 Cauchy safeguard's contract (SqpCauchy C1/C2) on every offered step class
+  — kOptimal, kInexact (`include/hven/detail/sqp/qp_inexact_acceptance.h:39-64`), failed-QP
+  (`src/sqp/sqp_solver.cpp:11236-11238`) — against the one `ctx.pred_df`
+  (`sqp_solver.cpp:11415-11416`). NOT in the shipped tree at f651ed1f8 (gap (i), `SqpCauchy`).
+- Assert shape: the safeguard's own acceptance check is the assert; until it ships, nothing.
+
+**L4 — one `pred_df`, shared σ = η ∈ (0,1)** (binder `η`).
+- Lean: built into `CriticalityRun` via `f_coh`/`FStep` at the `PredData` oracle (SF-1 H1/H2);
+  `hη0 : 0 < η`, `hη1 : η < 1`.
+- Anchor: switching `src/sqp/globalization/funnel.cpp:86`, Armijo `:88-92`, computed once
+  `sqp_solver.cpp:11415-11416`, non-finite guard `funnel.cpp:47-52`; σ = 1e-4
+  (`include/hven/detail/sqp/globalization/funnel.h:90-113`).
+- Assert shape: SF-1's H1/H2 shapes (one computation site; finiteness guard precedes judging).
+
+**L5 — start-of-major radius floor after EVERY accept** (binder `Δfl`): see §5. The contract is
+KLV26 §2.3.1: upon acceptance the radius is reset to a value larger than a preset `Δ̄_TR > 0`
+(the v0.2.1 Δ° reset, SqpCauchy C3).
+- Lean: `hL5 : ∀ k, Δfl ≤ Δstart k`.
+- Assert shape (once the reset ships): on every accept commit and every restoration resume,
+  assert the next major's start radius ≥ Δ° (a validated option > trust_region_min); until
+  then the Linux replay can only log the carried radius.
+
+**L6 — first-accepted-rung ladder** (binders `γ`, `Δstart`).
+- Lean: `hL6` in T3/T4/T5 (the committed `Δ k` is `Δstart k · γ^j` with every earlier rung
+  rejected).
+- Anchor: shrink ×`kTrShrinkFactor = 0.5`
+  (`include/hven/detail/sqp/globalization/trust_region.h:27`; `shrunk_radius`
+  `sqp_solver.cpp:12452-12454`; reject path `:11864`); floor exit `shrink_hits_floor`
+  `:12448-12450` becomes a restoration request (kind = restore, not a committed rung).
+- Assert shape: replay checks each major's committed radius is `Δstart·2^{−j}` for some j with
+  all earlier rungs rejected (the driver's loop already enforces this; the assert is a
+  transcription check).
+
+**L7 — model accuracy, KLV26 Lemma 2's exact displays** (binders `n`, `m`, `M`): see §6.
+- Lean: `hL7f` (display (18)) and `hL7h` (display (19) summed as in Lemma 3), both quantified
+  over every trial radius.
+- Anchor: `pred_df` = `detail::predicted_decrease(qp, p)` (`sqp_solver.cpp:1218-1226`);
+  `actual_df = st.ev.f - mj.ctx.f_new` (`sqp_solver.cpp:12141`); `h_new` is the judge's l1 row
+  measure (`funnel.cpp:63`, `:98` inputs).
+- Assert shape (Linux replay, per judged trial): `actual_df >= pred_df - n*M*Δ²` and
+  `h_new <= 0.5*n*m*M*Δ²`, with n, m the fixture's dimensions and M a fixture-declared
+  curvature constant; the two-sided `|actual_df − pred_df| ≤ n·M·Δ²` may be logged, but only
+  the (18)-direction is asserted (it is what the theorem consumes).
+
+## 5. L5 FINDINGS — per accept type at f651ed1f8 (lead condition 5)
+
+Verified by reading the pinned code this pass:
+
+1. **f-type accepts (kAcceptObjectiveStep): L5 NOT satisfied.** The accept-site radius update
+   is keep-or-grow only: `src/sqp/sqp_solver.cpp:12127-12147` — on acceptance the radius either
+   stays, or grows ×`kTrGrowFactor = 2` capped at `trust_region_max` (`:12146`) under
+   `trust_region_grows` (`trust_region.h:37-53`). There is NO reset to a floor Δ°; the radius
+   the next major starts from can be arbitrarily small (the carry-forward policy —
+   `SqpCauchy.carry_forward_vanishing_run` is its formal consequence). This is gap (ii) of the
+   SQ-1 menu entry, confirmed at the accept site itself: the Δ° reset of the v0.2.1 plan is
+   NOT in the pinned tree.
+2. **h-type accepts (kAcceptFeasibilityStep): L5 NOT satisfied — same site.** The same
+   `:12127-12147` block handles both verdicts (the growth rule receives
+   `verdict == kAcceptFeasibilityStep` at `:12145` only to widen the GROW condition under
+   `kRatioOrFeasibilityStep`); no floor on either verdict.
+3. **Post-restoration re-entry: L5 SATISFIED.** `sqp_solver.cpp:8484`
+   (`st.delta = restoration_restart_radius()`) with `restoration_restart_radius()` =
+   `max(trust_region_min, kRestoreRadiusFactor · Δ_base)` (`:12456-12461`),
+   `kRestoreRadiusFactor = 0.1`
+   (`include/hven/detail/sqp/globalization/restoration.h:38`), `Δ_base` = `trust_region_initial`
+   (or `trust_region_max` when the initial is +inf) — the "≥ 0.1·Δ0" reset, floor
+   `max(trust_region_min, 0.1·Δ_base) > 0`.
+4. (Adjacent, outside the judged run model:) **the watchdog restore deliberately KEEPS the
+   carried radius** — `sqp_solver.cpp:9706-9708` resumes the funnel, and the comment block at
+   `:9725-9741` records "`delta` IS ALSO KEPT" as a deliberate difference from the restoration
+   resume. Watchdog restores are unjudged commits (SF-3's entries, outside `CriticalityRun`),
+   so they do not weaken T3's hypotheses — but any future widening of the run model to unjudged
+   commits inherits this as a third L5 gap.
+
+Per the lead's instruction these are findings, not weakened hypotheses: T3/T4/T5 keep L5 as
+stated (the repair's contract), and at f651ed1f8 the trichotomy's conclusions are NOT claimed
+for shipped accept paths 1–2.
+
+## 6. L7 — the form matched from KLV26 (lead condition 3)
+
+KLV26 Lemma 2 (held journal PDF, re-read this pass), for `d` feasible in the radius-`Δ_TR` QP:
+
+- display **(18)**: `Δf^(k) ≥ Δm_f^(k) − n·(Δ_TR)²·M` — the actual reduction undershoots the
+  predicted reduction by at most `n·M·Δ²`. This is ONE-SIDED, not the two-sided
+  `|ared − pred| ≤ M·Δ²` of the condition's first suggestion; the Lean hypothesis `hL7f`
+  matches (18) exactly (the proof consumes only this direction).
+- display **(19)**: `|c_i(x^(k) + d)| ≤ ½·n·(Δ_TR)²·M` per constraint; summed over the `m`
+  rows as KLV26 Lemma 3 does, `h(x+d) ≤ ½·n·m·M·Δ²` — the Lean hypothesis `hL7h`.
+
+Constants: `n` (variable dimension), `m` (constraint rows), `M` (KLV26 Assumption 1.3's
+uniform Hessian bound — the same letter serves objective and constraints there). All three are
+named binders in every signature; none is folded into the others.
+
+## 7. FLT02 correspondence (lead condition 6) — and a disclosure
+
+Citation discipline as ordered: the trichotomy's structure follows **FLT02 Theorem 7 as
+reported by KLV26** (KLV26 Theorem 2's proof defers to [16, Theorem 7] with a notation map;
+KLV26 Lemma 4 ↔ FLT02 Lemma 5, KLV26 Lemma 3 ↔ FLT02 Lemma 4). The FLT02 correspondence is
+marked **UNVERIFIED-AGAINST-SOURCE** in the module header and here. The Lean development is
+self-contained: every statement stands on the L1–L7 hypotheses above, none imports an FLT02
+fact.
+
+**Disclosure for the lead (2026-12-14):** condition 6's premise was that FLT02 is held on
+neither machine. A PDF of FLT02 (SIAM J. Optim. 13(1):44-59) was found in this session's
+scratchpad (`papers-batch4/fletcher-leyffer-toint-2002-filter-sqp-global-convergence.pdf`),
+i.e. it appears to be held on the Mac after all. It was consulted for the branch structure of
+Theorem 7 only (which branch uses which lemma; the all-f-tail summability argument). The
+UNVERIFIED-AGAINST-SOURCE label is RETAINED pending the lead's ruling on that copy's standing;
+if the lead accepts it, the label can be lifted in a later pass and the correspondence
+re-cited directly. No FLT02 text is copied into the repository.
+
+## 8. Deferred to the proof lifetime (after this review)
+
+- Proofs of SQ1-T2, T2b, T3, T4, T5 (plan sketched under T3; no new infrastructure expected
+  beyond this document's statements and the green core).
+- The liminf bridge lemmas around `fFilter` (T4's `NeBot` bookkeeping).
+- The IF-2 (filter/WB05) instantiation of the skeleton — HELD until the skeleton is reviewed
+  (lead condition 1).
+- C++-side: the v0.2.1 safeguard (L3) and Δ° reset (L5) themselves, with the §4 assert shapes;
+  findings §5 items 1-2 are the shipping gap they close.
