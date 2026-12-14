@@ -14,3 +14,4 @@ import GlobalizationProofs.FilterEvents
 import GlobalizationProofs.FilterFeasibility
 import GlobalizationProofs.SqpResume
 import GlobalizationProofs.SqpQuadratic
+import GlobalizationProofs.SqpCauchy

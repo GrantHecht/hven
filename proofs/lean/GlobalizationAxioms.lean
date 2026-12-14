@@ -132,3 +132,17 @@ import GlobalizationProofs
 #print axioms GlobalizationProofs.SqpQuadratic.sqp_KLV_theorem1
 #print axioms GlobalizationProofs.SqpQuadratic.sqp_KLV_theorem1_quadratic
 #print axioms GlobalizationProofs.SqpQuadratic.sqp_klv_cert
+#print axioms GlobalizationProofs.SqpCauchy.contract_threshold_pos
+#print axioms GlobalizationProofs.SqpCauchy.cauchy_ray_value
+#print axioms GlobalizationProofs.SqpCauchy.dominating_pred_contract
+#print axioms GlobalizationProofs.SqpCauchy.qp1d_global_contract
+#print axioms GlobalizationProofs.SqpCauchy.f12_witness_pred_neg
+#print axioms GlobalizationProofs.SqpCauchy.f12_witness_local_min
+#print axioms GlobalizationProofs.SqpCauchy.f12_witness_excluded
+#print axioms GlobalizationProofs.SqpCauchy.f12_global_min
+#print axioms GlobalizationProofs.SqpCauchy.f12_global_contract
+#print axioms GlobalizationProofs.SqpCauchy.inner_loop_finite
+#print axioms GlobalizationProofs.SqpCauchy.accepted_radius_lb
+#print axioms GlobalizationProofs.SqpCauchy.reset_radii_not_vanishing
+#print axioms GlobalizationProofs.SqpCauchy.reset_radii_not_summable
+#print axioms GlobalizationProofs.SqpCauchy.carry_forward_vanishing_run

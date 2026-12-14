@@ -698,5 +698,26 @@ finiteness axiom is the non-finite guard `funnel.cpp:47-52`. Kind: (A) for the a
 relation (judged commits + restoration oracle only; unjudged commits are SF-3/SF-6/SR-1's
 entries, covered conditionally in `SqpResume`).
 
+**2026-12-14 — SQ-1 layers 1+2 (`SqpCauchy`), menu entry SQ-1 / strat F12.** Status: proved
+(statement under review). Kind: (B) throughout — statements about the v0.2.1 REPAIR (Cauchy
+safeguard + Δ° reset, disposition LABEL+SAFEGUARD), not about shipped behaviour; the shipped
+code is the gap the module header cites (`funnel.cpp:47-114` no decrease condition;
+`qp_inexact_acceptance.h:39-64`; `sqp_solver.cpp:11236-11238` failed-QP gate;
+`trust_region.h:28`, `:37-55`, `sqp_solver.cpp:12449` exit floor, no Δ°). Layer 1:
+`CauchyContract` is GT10 (2.24)'s modified Cauchy condition (display re-verified in the held
+PDF by this pass: `δ_k^{f,t} ≥ κ_tC·π_k·min(π_k/(1+‖G_k‖), Δ_k)`); `cauchy_ray_value` (the
+classical Cauchy-step computation, c₁ = 1/2), `dominating_pred_contract` (any dominating step
+satisfies it), `qp1d_global_contract` (the global QP solution satisfies it, 1-D model),
+`contract_threshold_pos`; the F12 witness `q(d) = −d − d²/2`, `1 < Δ < 2`, `d = −Δ`:
+`f12_witness_pred_neg`, `f12_witness_local_min`, `f12_witness_excluded` (every `c₁ > 0`),
+`f12_global_min` + `f12_global_contract` (the same QP's global answer passes). Layer 2:
+`inner_loop_finite`, `accepted_radius_lb` (`min(Δ°, γ·Δacc)`, history-independent under the
+reset), `reset_radii_not_vanishing`, `reset_radii_not_summable` (the FLT02 Theorem 7
+summability premise is structurally unreachable under the reset),
+`carry_forward_vanishing_run` (without the reset a legal run's accepted radii tend to 0 and
+are summable — the repair's justification, not an hven reachability claim). The per-major
+positive acceptance radius is layer 3's analytic obligation (FLT02 Lemma 5 / KLV26 Lemma 5),
+named as a hypothesis, not assumed silently. Code hypotheses C1-C4 in the module docstring.
+
 Build time (informational): a clean build of the seventeen `GlobalizationProofs` modules took 41 s
 wall time (mathlib from the cache, `nice -n 19`, 3 threads).
