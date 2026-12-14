@@ -22,8 +22,15 @@ is proved at the state-machine level:
   iterates are the strategy-accepted ones plus at most `M − 1` relaxed ones per activation
   (the arming iterate plus the relax outcomes; with the shipped `M = 3`: at most 2);
 * `snapshot_invariant_along_relax`: a relaxed step keeps the snapshot (μ, merit) and the armed
-  flag unchanged — the state a later revert restores is EXACTLY the one recorded at arming,
-  which the driver snapshotted from a strategy-accepted iterate (W1);
+  flag unchanged — the state a later revert restores is EXACTLY the one recorded at arming: the
+  **ARMING-TIME CURRENT ITERATE** (W1). It is NOT in general a strategy-accepted point: with
+  only the watchdog enabled the inner chain is `NoopRecovery` (`ipm_solver.cpp:1240-1271`),
+  whose `kAcceptAsIs` answers commit each of the first `T − 1` fully rejected iterations
+  unaccepted (the forward at `ipm_solver_globalization.cpp:1593-1603`; the commit
+  `XSL += alpha·DXSL` at `ipm_solver.cpp:5200` region; `notify_step_accepted` is not called
+  because `Citer.accepted` stays false, `:4955-4963`). On the `T`-th rejection the snapshot
+  (`:1605-1615` region) is therefore the point AFTER `T − 1` unaccepted fallback commits.
+  Strategy-accepted provenance of the snapshot depends on IC-1's never-commit fallback repair;
 * `arming_consec_lb` + `consec_le_calls`: arming needs `T ≤ consec + 1` and the consecutive
   count grows by at most one per rejected call from zero — at least `T` consecutive shortened
   iterations precede every arming; `accept_breaks_run`: a genuine accept zeroes the count
@@ -35,9 +42,12 @@ is proved at the state-machine level:
 ## Code hypotheses
 
 W1. The driver's snapshot restore (`ipm_solver.cpp` revert site; α = 0 no-ops `:5200`) installs
-    exactly the iterate stored at arming, which was the last strategy-accepted iterate — the
-    machine-level invariance proved here makes the revert target well-defined; the installer's
-    exactness is the driver's (pinned by its tests).
+    exactly the iterate stored at arming — the ARMING-TIME CURRENT ITERATE, i.e. XSL as it
+    stood when the trigger fired (`ipm_solver_globalization.cpp:1605-1615` region). With
+    `NoopRecovery` as the inner chain that point sits after `T − 1` unaccepted fallback
+    commits, so it is NOT a strategy-accepted point; it becomes one only under IC-1's
+    never-commit fallback repair. The machine-level invariance proved here makes the revert
+    target well-defined; the installer's exactness is the driver's (pinned by its tests).
 W2. The narrowing: `record_rejected_iteration` is fed only dispatched full/forced rejections
     (`watchdog.h:147-156` region's counting discipline) — hven-original, empirical ON/OFF.
 W3. Exact arithmetic; `T ≥ 1`, `M ≥ 1`.

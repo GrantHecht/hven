@@ -44,31 +44,49 @@ ordinary Taylor bound, proved here along the step ray:
   primal-dual Hessian hypothesis verbatim and removes IC-2's unbounded-λ exposure at its
   source.
 
-## IU-3 — funnel restoration exit: the IPM instantiation and the boundary-resume gap
+## IU-3 — funnel restoration exit: the shipped exit contract, from entry membership
 
-`ipm_solver_globalization.cpp:1964-2005` ships the Uno exit `θ ≤ τ_stash ∧ θ ≤ β·θ_ref`
-(`ipmExit`: membership and monotonicity, NO contraction — `clamp_no_contraction`). KLV26
-Alg. 2's exit is `θ̂ ≤ β·min(τ_stash, θ_ref)` (`klvExit`: contraction ρ).
-* `ipm_klv_resume_contract`: the CONFORMED exit at the IPM's shipped constants — each resume
-  contracts the width by `ρ = 0.99995` (`ipm_rho_eq`), and `resume_contractive_theorem1` then
-  applies verbatim (run-level `h → 0` under infinitely many phases);
-* `shipped_resume_run_counterexample`: the menu's option (a) is FALSE without a global cap —
-  the shipped-exit guarantees (membership + never-widen, exactly `ipmExit`'s conclusion) admit
-  a run resuming ON the boundary forever with `h ≡ 1`: no budget shape with unboundedly many
-  phases can rescue the shipped form; the CONFORM to the KLV exit (one comparison) is the
-  repair. The review's N3 disclosure (the exit re-bases with Eq. (13) where the generic model
-  applies the strategy's own update) carries into this statement.
+`ipm_solver_globalization.cpp:1964-1979` ships the Uno exit: `θ_r ≤ τ_stash ∧ θ_r ≤ β·θ_ref`,
+where `θ_ref` is the FROZEN entry reference (`ipm_solver.cpp:3591-3600`, `:3687-3693`). KLV26
+Alg. 2's exit is `θ̂ ≤ β·min(τ_stash, θ_ref)` (`klvExit`: membership, contraction ρ, margin).
+* `shipped_exit_implies_klv_gate` / `shipped_exit_contract` / `ipm_shipped_exit_contract`:
+  **with entry membership `θ_ref ≤ τ_stash`, the shipped two-comparison exit already implies
+  the KLV gate** (`min(τ_stash, θ_ref) = θ_ref`), so `klvExit` applies verbatim: membership,
+  contraction `τ⁺ ≤ ρ·τ_stash` (`ρ = 0.99995` at the IPM constants, `ipm_rho_eq`) and the
+  interior margin. The shipped exit is NOT the contraction-free `ipmExit` worst case when the
+  entry point was inside the funnel.
+* **The real exposure is entry membership, not the gate.** `θ_ref ≤ τ_stash` is the funnel
+  invariant at the restoration entry point. The path that can break it is the UNTESTED
+  exhaustion commit (`commitFb`; run-reached: `F2_run`, `F2_commit_not_sound`), which installs
+  an iterate outside the funnel — a restoration entered FROM such a point has
+  `θ_ref > τ_stash`, and there the shipped gate bounds `τ⁺` only through `β·θ_ref`, not
+  through the KLV `min`. That exposure is IC-1's (the fallback), not the exit comparison's.
+* A RUN-level `h → 0` statement for the shipped IPM is NOT claimed here:
+  `resume_contractive_theorem1` hardcodes KLV switching and `klvUpdate`, while the shipped IPM
+  uses the W&B (9)-form switching and the max update (`register_accepted_step`,
+  `ipm_solver_globalization.cpp:1935-1950`); a run theorem over that relation is future work.
+* WITHDRAWN (this review round): `shipped_resume_run_counterexample` and its claim that the
+  menu's option (a) is false. The withdrawn statement modelled the exit's guarantees as
+  membership + never-widen only, OMITTING the shipped `θ_r ≤ β·θ_ref` comparison and the entry
+  reference entirely; its constant boundary run `h ≡ τ ≡ 1` would need `θ_ref ≥ 1/β > 1`,
+  contradicting entry membership. It refuted a gate hven does not ship.
 
 ## Code hypotheses
 
 X1. IC-1(a): the seeding discipline as documented (`watchdog.h:33-49`); `d > 1` (validated),
-    `m ≥ 1`; exhaustion returns one division past the last tested rung
-    (`ipm_solver_globalization.cpp:1046-1094`).
+    `m = max_line_search_backtracks ≥ 1`; exhaustion returns one division past the last tested
+    rung (`ipm_solver_globalization.cpp:1046-1094`). C++ validation permits `m = 0`
+    (`ipm_options.h:257`, "Must be >= 0"; default 2) — at `m = 0` there is no internal ladder
+    and these statements are vacuous, so "at every budget" means every extended-backtrack
+    budget with a positive internal ladder length.
 X2. IC-2: the CONFORMED dirderiv is `∇φ_μᵀd` on quantities already in the KKT vector; `φ_μ`
     along the ray has an `L·t`-Lipschitz-at-0 derivative on the unit step interval (C² barrier
     away from the boundary; the fraction-to-boundary cap keeps the ray interior, IC-5).
 X3. IC-4: the clamp formula is WB06 (16)–(17) with `κ_Σ = 1e10 ≥ 1`, `x > 0` interior, `μ > 0`.
-X4. IU-3: the CONFORMED exit gate is `θ_r ≤ β·min(τ_stash, θ_ref)` with the (13) re-base.
+X4. IU-3: the shipped exit transcription — `is_infeasibility_sufficiently_reduced` tests
+    `θ_r ≤ τ_eff ∧ θ_r ≤ β·θ_ref` with `τ_eff` the stashed width during the phase
+    (`ipm_solver_globalization.cpp:1964-1979`) and `θ_ref` the frozen entry reference
+    (`ipm_solver.cpp:3591-3600`, `:3687-3693`); the exit re-bases by Eq. (13).
 -/
 
 namespace GlobalizationProofs
@@ -191,10 +209,45 @@ theorem clamp_sandwich {κ μ x : ℝ} (hκ : 1 ≤ κ) (hμ : 0 < μ) (hx : 0 <
 
 /-! ## IU-3 -/
 
+/-- **The shipped exit implies the KLV gate, from entry membership** (X4): the shipped second
+comparison `θ_r ≤ β·θ_ref` against the frozen entry reference, together with the entry
+reference's ordinary funnel membership `θ_ref ≤ τ_stash`, gives exactly KLV26 Algorithm 2's
+exit condition `θ_r ≤ β·min(τ_stash, θ_ref)` — the `min` collapses to `θ_ref`. -/
+theorem shipped_exit_implies_klv_gate (P : FunnelParams) {τ href hr : ℝ}
+    (hmem : href ≤ τ) (hgate : hr ≤ P.β * href) : hr ≤ P.β * min τ href := by
+  rwa [min_eq_right hmem]
+
+/-- **The shipped exit contract** (X4): on an exit whose entry reference was inside the funnel
+(`θ_ref ≤ τ_stash`), the shipped two-comparison gate plus the (13) re-base delivers `klvExit`'s
+full conclusion — membership of the resumed point, contraction `τ⁺ ≤ ρ·τ_stash`, and the
+interior margin. The first shipped comparison (`θ_r ≤ τ_stash`) is carried as a hypothesis to
+transcribe the gate faithfully; the conclusion does not need it. -/
+theorem shipped_exit_contract (P : FunnelParams) {τ href hr : ℝ} (h0 : 0 ≤ hr)
+    (hmem : href ≤ τ) (_hgate1 : hr ≤ τ) (hgate2 : hr ≤ P.β * href) :
+    hr ≤ P.rebase τ hr ∧ P.rebase τ hr ≤ P.ρ * τ ∧
+      P.κ * (1 - P.β) * τ ≤ P.rebase τ hr - hr :=
+  P.klvExit τ hr href h0 (shipped_exit_implies_klv_gate P hmem hgate2)
+
+/-- **The shipped exit contract at the IPM's constants**: with entry membership, every shipped
+exit contracts the stashed width by `ρ = 0.99995` and resumes inside the funnel. What can break
+the hypothesis is an UNTESTED exhaustion commit before the entry (`F2_commit_not_sound`), not
+the exit comparison itself. No run-level `h → 0` is claimed: the shipped IPM's switching is the
+W&B (9) form and its ordinary update the max form, which `resume_contractive_theorem1` (KLV
+switching, `klvUpdate`) does not cover. -/
+theorem ipm_shipped_exit_contract {τ href hr : ℝ} (h0 : 0 ≤ hr) (hmem : href ≤ τ)
+    (hgate1 : hr ≤ τ) (hgate2 : hr ≤ IpmWipe.ipmWipeParams.β * href) :
+    hr ≤ IpmWipe.ipmWipeParams.rebase τ hr ∧
+      IpmWipe.ipmWipeParams.rebase τ hr ≤ (19999 / 20000) * τ := by
+  have h := shipped_exit_contract IpmWipe.ipmWipeParams h0 hmem hgate1 hgate2
+  rw [FunnelConstantsTwo.ipm_rho_eq] at h
+  exact ⟨h.1, h.2.1⟩
+
 /-- **The CONFORMED exit at the IPM's constants**: with the KLV gate
-`θ_r ≤ β·min(τ_stash, θ_ref)` and the (13) re-base (X4), every resume of the IPM funnel
-(`β = 0.9999`, `κ = 0.5`) contracts the width by `ρ = 0.99995` and keeps membership —
-`resume_contractive_theorem1` then applies verbatim. -/
+`θ_r ≤ β·min(τ_stash, θ_ref)` and the (13) re-base, every resume of the IPM funnel
+(`β = 0.9999`, `κ = 0.5`) contracts the width by `ρ = 0.99995` and keeps membership. (With
+entry membership the shipped gate already implies this gate, `shipped_exit_implies_klv_gate`;
+the CONFORM's value is confined to entries whose reference broke membership.) No run-level
+conclusion is drawn: see `ipm_shipped_exit_contract`'s note. -/
 theorem ipm_klv_resume_contract {X : Type} (D : LSData X) {st st' : St X ℝ}
     (hx : (curM D st').θ ≤ IpmWipe.ipmWipeParams.β * st.s)
     (hs : st'.s = IpmWipe.ipmWipeParams.rebase st.s (curM D st').θ) :
@@ -202,23 +255,6 @@ theorem ipm_klv_resume_contract {X : Type} (D : LSData X) {st st' : St X ℝ}
   have h := klvResume_contractive IpmWipe.ipmWipeParams D hx hs
   rw [FunnelConstantsTwo.ipm_rho_eq] at h
   exact h
-
-/-- **The boundary-resume gap, run-level** (the menu's option (a) is false): the SHIPPED exit's
-guarantees — membership and never-widen, exactly `ipmExit`'s conclusion — admit a run that
-resumes ON the boundary forever with `h ≡ 1`: `h ↛ 0` under unboundedly many phases, whatever
-per-phase budget shapes the run. The contraction is the load-bearing half the shipped gate
-lost; CONFORM to the KLV exit restores it (one comparison). -/
-theorem shipped_resume_run_counterexample :
-    ∃ (D : LSData Unit) (seq : ℕ → St Unit ℝ),
-      (∀ k, (curM D (seq (k + 1))).θ ≤ (seq (k + 1)).s ∧ (seq (k + 1)).s ≤ (seq k).s) ∧
-      (curM D (seq 0)).θ ≤ (seq 0).s ∧
-      ¬ Tendsto (hSeq D seq) atTop (𝓝 0) := by
-    refine ⟨⟨fun _ => ⟨1, 0, zero_le_one⟩, fun x _ => x, fun _ _ => 0⟩,
-      fun _ => ⟨(), 1⟩, fun k => ⟨le_rfl, le_rfl⟩, le_rfl, fun h => ?_⟩
-    have hconst : hSeq ⟨fun _ => ⟨1, 0, zero_le_one⟩, fun x _ => x, fun _ _ => 0⟩
-        (fun _ => (⟨(), 1⟩ : St Unit ℝ)) = fun _ => (1 : ℝ) := rfl
-    rw [hconst] at h
-    exact one_ne_zero (tendsto_nhds_unique tendsto_const_nhds h)
 
 end IpmConformed
 

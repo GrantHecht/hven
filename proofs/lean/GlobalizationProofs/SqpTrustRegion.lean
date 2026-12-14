@@ -10,58 +10,74 @@ Code pinned at `m8-api-round` @ f651ed1f8.
 
 Gate `sqp_solver.cpp:11529-11531`: `kReject ∧ second_order_correction ∧ ¬elastic_applied ∧
 h_new > h_old ∧ all_finite`; the SOC trial is judged by the UNCHANGED funnel at genuine values
-with the ORIGINAL `pred_df` reused. FL02 §3.1 fires SOC after EVERY rejection [held].
+with the ORIGINAL `pred_df` reused. FL02 §3.1 (pp.245-246) computes SOC after a rejected trial
+with positive violation, and may run a SEQUENCE of corrections [held].
 * `soc_step_sound`: acceptance soundness is INHERITED — the SOC trial enters the same reference
   step relation as any trial, so `refStep_preserves` applies verbatim: membership preserved,
   width never widened. The statement is quantified over the `LSData` oracle, so the reused
   ORIGINAL `pred_df` is covered: the invariant conclusions never read the model value.
-* `soc_trigger_subset`: hven's five-conjunct one-shot trigger is contained in FL02's
-  every-rejection trigger — hven's SOC can only remove trials relative to FL02's schedule,
-  never add a commit route (any commit still passes the unchanged judge).
+* `HvenSocTrigger` / `FL02SocTrigger` / `soc_trigger_subset`: both triggers defined; with
+  `h_old ≥ 0` (a violation measure), hven's five-conjunct trigger implies FL02's
+  rejected-with-positive-violation trigger (`h_old < h_new` gives `0 < h_new`). The SCHEDULE
+  half is one-sided by construction: hven is one-shot where FL02 may run a sequence, so hven's
+  SOC attempts are a subset of FL02's; nothing here models FL02's full correction sequence.
 
-## ST-1 — growth-rule dominance (sqp-rep #16 / F11)
+## ST-1 — growth-rule conservativity (sqp-rep #16 / F11)
 
-`trust_region_grows` (`trust_region.h:37-55`): never on failure steps, never TR-inactive or
-infinite; under `kRatio` additionally `pred_df > 0 ∧ actual ≥ 0.75·pred_df`
-(`kTrGrowThreshold = 0.75`, `:21`); growth ×2 capped at `trust_region_max` (`:24`); shrink ×0.5
-on every reject (`kTrShrinkFactor`, `:28`). KLV26 Alg. 3 grows iff the TR is active at an
-accepted step [held], factor a free parameter ≥ 1.
-* `hven_grows_klv_grows`: hven's conjuncts are strictly stronger — hven-grows ⇒ the KLV growth
-  condition (TR active at an accepted step).
-* `hven_step_klv_compliant` / `hven_run_klv_compliant`: every radius transition (and hence
-  every radius trajectory) hven produces, cap included, satisfies the KLV-compliant step
-  relation (accept: keep, or grow only when the TR was active; reject: halve) — the
-  dominance/simulation lemma: the deviation is conservative and cannot enlarge the step set.
+`trust_region_grows` (`trust_region.h:37-55`): the COMMON GUARD (`:38-42`) refuses growth on
+failure steps, TR-inactive steps and non-finite radii FOR EVERY RULE; then `kRatio` asks
+`pred_df > 0 ∧ actual ≥ 0.75·pred_df` (`kTrGrowThreshold = 0.75`, `:21`),
+`kRatioOrFeasibilityStep` the ratio OR an accepted h-type step, `kAnyAccepted` nothing further
+(`:45-52`). Growth ×2 capped at `trust_region_max` (`:24`); shrink ×0.5 on every reject
+(`kTrShrinkFactor`, `:28`). KLV26 Alg. 3 (p.336) INCREASES the radius whenever the TR is active
+at an accepted step [held], factor a free parameter ≥ 1.
+* `hven_grows_tr_active`: growth under ANY of the three shipped rules implies the TR was active
+  (the common guard) — all three rules are covered, none excluded.
+* `hven_step_no_growth_unless_active` / `hven_run_no_growth_unless_active`: every radius
+  transition (and trajectory) hven produces, any rule, cap included, satisfies the CONSERVATIVE
+  relation `NoGrowthUnlessActiveStep` (accept: keep, or grow only when the TR was active;
+  reject: halve). **This is NOT KLV compliance**: KLV26 Alg. 3 mandates an INCREASE on an
+  accepted TR-active step, while this relation permits keeping the radius — a shipped `kRatio`
+  step that is active but fails the 0.75 ratio keeps its radius, satisfying this relation and
+  violating Alg. 3's rule. Whether conservative non-growth preserves KLV26's convergence
+  results is NOT proved here; the lemmas say only that hven never grows an inactive radius and
+  never deviates from the ×0.5 shrink.
 
-## ST-2 — radius well-ordering: the funnel's α_min answered by the floor
+## ST-2 — radius well-ordering: the floor forces a finite terminal action
 
-Shrink ×0.5 (`trust_region.h:28`); floor exit `shrink_hits_floor`
-(`sqp_solver.cpp:12449`: `Δ·0.5 < trust_region_min`), which becomes a restoration request at
-every budget (`:11282` region). KLV26 Alg. 4's `α < α_min` exit [held]; the IPM-side
+Shrink ×0.5 (`trust_region.h:28`); floor predicate `shrink_hits_floor`
+(`sqp_solver.cpp:12449`: `Δ·0.5 < trust_region_min`). **The floor forces a TERMINAL ACTION,
+not necessarily restoration**: a rejected regular trial at the floor may finish the solve
+directly (`trust_region_floor_exit` → `kFinishQpFailure`, `:11830-11838`), a failed-QP floor
+likewise (`:11328-11340`); the restoration request is one later branch (`:11346-11363`,
+`:11846-11861`). KLV26 Alg. 4's `α < α_min` exit [held]; the IPM-side
 `funnelAlphaMin_nonpos_inside` showed a model-derived α_min is vacuous inside the funnel, so a
-FLOOR is the correct funnel-side terminal — what this driver ships.
+FLOOR is the funnel-side terminal this driver ships.
 * `shrink_count_bound`: a rejection run still above the floor after `n` shrinks forces
   `2ⁿ ≤ Δ₀/Δ_min` — at most `⌈log₂(Δ₀/Δ_min)⌉` shrinks ever happen;
 * `shrink_run_finite` / `rejection_run_ends`: the floor predicate fires after finitely many
-  shrinks, so every maximal rejection run that neither accepts nor requests restoration
-  earlier is FORCED to exit — the loop is well-ordered, no unbounded α-ladder exists (the
-  SQP engine's structural answer to the IPM's capped ladder, IC-1);
-* `judge_verdict_total`: the judge's verdict set is exactly
-  {acceptF, acceptH, reject, restore} — there is no third exit at the verdict level, and a
-  rejected trial is never a commit (commits are the two accept constructors; the commit-site
-  sweep is sqp-rep A.6's, hypothesis T3).
+  shrinks, so every maximal rejection run that neither accepts nor exits earlier is FORCED to
+  some exit — the loop is well-ordered, no unbounded α-ladder exists (the SQP engine's
+  structural answer to the IPM's capped ladder, IC-1). WHICH exit (direct finish or
+  restoration request) is the driver's routing, hypothesis T3 — not proved here;
+* `judge_verdict_total`: enum exhaustiveness only — the judge's verdict set is exactly
+  {acceptF, acceptH, reject, restore}. It proves NEITHER the driver's exit routing NOR that a
+  rejected trial is never committed; the commit-site sweep stays sqp-rep A.6's obligation
+  (hypothesis T3).
 
 ## Code hypotheses
 
 T1. SS-1 transcription: the gate's five conjuncts as at `:11529-11531`; the SOC trial is judged
     by the same `FunnelStrategy::judge` with genuine (f, h) at the corrected point and the
-    original `pred_df` (SLIQUE's practice; not verified against the SLIQUE paper — not held).
-T2. ST-1 transcription: `trust_region_grows`'s conjuncts and constants as at
+    original `pred_df` (SLIQUE's practice; not verified against the SLIQUE paper — not held);
+    `h_old ≥ 0` (a violation measure).
+T2. ST-1 transcription: `trust_region_grows`'s common guard, three rules and constants as at
     `trust_region.h:37-55`; the caller invokes it on ACCEPTED steps only (its contract).
-T3. ST-2: each rejection-loop iteration's outcome is accept, restoration request, or shrink ×0.5
-    (the driver's loop body; commit sites per sqp-rep A.6), the floor predicate
-    `Δ·0.5 < trust_region_min` forces the restoration-request exit at every budget, and
-    `trust_region_min > 0` (validated option).
+T3. ST-2 (the driver's routing, NOT proved here): each rejection-loop iteration's outcome is
+    accept, a terminal exit, or shrink ×0.5 (the driver's loop body; commit sites per sqp-rep
+    A.6); the floor predicate `Δ·0.5 < trust_region_min` forces a terminal action — direct
+    finish (`:11830-11838`, `:11328-11340`) or restoration request (`:11346-11363`,
+    `:11846-11861`); `trust_region_min > 0` (validated, `sqp_options.cpp:202-215`).
 -/
 
 namespace GlobalizationProofs
@@ -84,28 +100,58 @@ theorem soc_step_sound {X : Type} (P : FunnelParams) (η : ℝ) (D : LSData X)
       (P.strategy P.klvUpdate).le st.s st'.s :=
   refStep_preserves P.klv_lawful hv h
 
-/-- **One-shot conservativity**: hven's SOC trigger (`:11529-11531`) is contained in FL02 §3.1's
-every-rejection trigger — hven can only SKIP corrections FL02 would attempt. -/
-theorem soc_trigger_subset (reject opt elastic finite : Prop) (hOld hNew : ℝ)
-    (h : reject ∧ opt ∧ ¬elastic ∧ hOld < hNew ∧ finite) : reject :=
-  h.1
+/-- hven's SOC trigger (`sqp_solver.cpp:11529-11531`): a rejected trial, SOC enabled, no
+elastic applied, the violation increased, all judged values finite. -/
+def HvenSocTrigger (reject socEnabled elastic finite : Prop) (hOld hNew : ℝ) : Prop :=
+  reject ∧ socEnabled ∧ ¬elastic ∧ hOld < hNew ∧ finite
+
+/-- FL02 §3.1's trigger (pp.245-246): a rejected trial with positive violation. (FL02 may then
+run a SEQUENCE of corrections; the sequence is not modelled here.) -/
+def FL02SocTrigger (reject : Prop) (hNew : ℝ) : Prop := reject ∧ 0 < hNew
+
+/-- **One-shot conservativity, trigger containment**: with `h_old ≥ 0` (a violation measure,
+T1), hven's five-conjunct trigger implies FL02's rejected-with-positive-violation trigger —
+`h_old < h_new` gives `0 < h_new`. hven can only SKIP corrections FL02 would attempt (and runs
+at most one where FL02 may run several); any commit still passes the unchanged judge. -/
+theorem soc_trigger_subset {reject socEnabled elastic finite : Prop} {hOld hNew : ℝ}
+    (h0 : 0 ≤ hOld) (h : HvenSocTrigger reject socEnabled elastic finite hOld hNew) :
+    FL02SocTrigger reject hNew :=
+  ⟨h.1, lt_of_le_of_lt h0 h.2.2.2.1⟩
 
 /-! ## ST-1 -/
 
-/-- `trust_region_grows` under `kRatio` (`trust_region.h:37-55`), on an accepted step (T2). -/
-def HvenGrows (failure trBinding finite : Prop) (pred actual : ℝ) : Prop :=
-  ¬failure ∧ trBinding ∧ finite ∧ 0 < pred ∧ (3 / 4 : ℝ) * pred ≤ actual
+/-- The shipped growth-rule selector (`SqpTrustRegionGrowth`). -/
+inductive GrowthRule
+  | ratio
+  | ratioOrFeasibilityStep
+  | anyAccepted
 
-/-- **hven-grows ⇒ KLV-grows**: hven's growth conjuncts are strictly stronger than KLV26
-Alg. 3's "the TR is active at the accepted step". -/
-theorem hven_grows_klv_grows {failure trBinding finite : Prop} {pred actual : ℝ}
-    (h : HvenGrows failure trBinding finite pred actual) : trBinding :=
+/-- `trust_region_grows` (`trust_region.h:37-55`), ALL THREE shipped rules, on an accepted step
+(T2): the COMMON GUARD (`:38-42` — no failure step, TR active, radius finite) applies to every
+rule; `kRatio` then asks the 0.75 ratio, `kRatioOrFeasibilityStep` the ratio or an accepted
+h-type step, `kAnyAccepted` nothing further. -/
+def HvenGrows (rule : GrowthRule) (failure trBinding finite feasStep : Prop)
+    (pred actual : ℝ) : Prop :=
+  ¬failure ∧ trBinding ∧ finite ∧
+    match rule with
+    | .ratio => 0 < pred ∧ (3 / 4 : ℝ) * pred ≤ actual
+    | .ratioOrFeasibilityStep => (0 < pred ∧ (3 / 4 : ℝ) * pred ≤ actual) ∨ feasStep
+    | .anyAccepted => True
+
+/-- **Growth implies an active TR, under every shipped rule**: the common guard (`:38-42`)
+refuses growth on an inactive radius whatever the rule — `kAnyAccepted` included. -/
+theorem hven_grows_tr_active {rule : GrowthRule} {failure trBinding finite feasStep : Prop}
+    {pred actual : ℝ}
+    (h : HvenGrows rule failure trBinding finite feasStep pred actual) : trBinding :=
   h.2.1
 
-/-- The KLV-compliant radius transition at an iteration: an accepted step keeps the radius or
-grows it only if the TR was active (factor free, ≥ 1); a rejected step halves it
-(hven's `kTrShrinkFactor = 0.5` as the contraction). -/
-def KlvCompliantStep (accepted trActive : Prop) (Δ Δ' : ℝ) : Prop :=
+/-- The CONSERVATIVE radius transition: an accepted step keeps the radius or grows it only if
+the TR was active; a rejected step halves it (hven's `kTrShrinkFactor = 0.5`). **Deliberately
+weaker than KLV26 Alg. 3** (p.336), which INCREASES the radius on every accepted TR-active
+step: this relation permits keeping it there (hven's `kRatio` does exactly that when the 0.75
+ratio fails), so satisfying it is a "no growth unless active" simulation, NOT KLV compliance.
+Whether conservative non-growth preserves KLV26's convergence results is not proved here. -/
+def NoGrowthUnlessActiveStep (accepted trActive : Prop) (Δ Δ' : ℝ) : Prop :=
   (accepted → Δ' = Δ ∨ (trActive ∧ Δ ≤ Δ')) ∧ (¬accepted → Δ' = (1 / 2) * Δ)
 
 /-- hven's radius update: grow ×2 capped at `Δmax` when `trust_region_grows`, keep otherwise,
@@ -114,37 +160,44 @@ noncomputable def hvenUpdate (accepted grows : Prop) [Decidable accepted] [Decid
     (Δmax Δ : ℝ) : ℝ :=
   if accepted then (if grows then min (2 * Δ) Δmax else Δ) else (1 / 2) * Δ
 
-/-- **Dominance (one step)**: every radius transition hven produces — the capped growth
-included — is a KLV-compliant transition, because growth happens only under `HvenGrows`, which
-implies the TR was active, and the capped factor still does not shrink an in-cap radius. -/
-theorem hven_step_klv_compliant {failure trBinding finite : Prop} {pred actual : ℝ}
+/-- **Conservativity (one step)**: every radius transition hven produces — any shipped rule,
+the capped growth included — satisfies the conservative relation, because growth happens only
+under `HvenGrows`, whose common guard implies the TR was active, and the capped factor still
+does not shrink an in-cap radius. -/
+theorem hven_step_no_growth_unless_active (rule : GrowthRule)
+    {failure trBinding finite feasStep : Prop} {pred actual : ℝ}
     (accepted : Prop) [Decidable accepted]
-    [Decidable (HvenGrows failure trBinding finite pred actual)]
+    [Decidable (HvenGrows rule failure trBinding finite feasStep pred actual)]
     {Δmax Δ : ℝ} (hΔ : 0 ≤ Δ) (hcap : Δ ≤ Δmax) :
-    KlvCompliantStep accepted trBinding Δ
-      (hvenUpdate accepted (HvenGrows failure trBinding finite pred actual) Δmax Δ) := by
+    NoGrowthUnlessActiveStep accepted trBinding Δ
+      (hvenUpdate accepted (HvenGrows rule failure trBinding finite feasStep pred actual)
+        Δmax Δ) := by
   constructor
   · intro hacc
     unfold hvenUpdate
     rw [ite_eq_left_of_eq_true _ _ (by simpa using hacc)]
-    by_cases hg : HvenGrows failure trBinding finite pred actual
+    by_cases hg : HvenGrows rule failure trBinding finite feasStep pred actual
     · rw [ite_eq_left_of_eq_true _ _ (by simpa using hg)]
-      exact Or.inr ⟨hven_grows_klv_grows hg, le_min (by linarith) hcap⟩
+      exact Or.inr ⟨hven_grows_tr_active hg, le_min (by linarith) hcap⟩
     · rw [ite_eq_right_of_eq_false _ _ (by simpa using hg)]
       exact Or.inl rfl
   · intro hacc
     unfold hvenUpdate
     rw [ite_eq_right_of_eq_false _ _ (by simpa using hacc)]
 
-/-- **Dominance (trajectories)**: every radius trajectory hven produces is a KLV-compliant
-trajectory — the simulation lemma sqp-rep F11 asks for. (`acc k`/`bind k` etc. are iteration
-`k`'s observations; the radii stay nonnegative and in-cap along the run.) -/
-theorem hven_run_klv_compliant (acc fail bind fin : ℕ → Prop) (pred actual : ℕ → ℝ)
-    [DecidablePred acc] [∀ k, Decidable (HvenGrows (fail k) (bind k) (fin k) (pred k) (actual k))]
+/-- **Conservativity (trajectories)**: every radius trajectory hven produces — any shipped
+rule — satisfies the conservative relation stepwise; the simulation half of sqp-rep F11, with
+the KLV-compliance claim withdrawn (see `NoGrowthUnlessActiveStep`). (`acc k`/`bind k` etc. are
+iteration `k`'s observations; the radii stay nonnegative and in-cap along the run.) -/
+theorem hven_run_no_growth_unless_active (rule : GrowthRule)
+    (acc fail bind fin feas : ℕ → Prop) (pred actual : ℕ → ℝ)
+    [DecidablePred acc]
+    [∀ k, Decidable (HvenGrows rule (fail k) (bind k) (fin k) (feas k) (pred k) (actual k))]
     {Δmax : ℝ} (Δ : ℕ → ℝ) (h0 : 0 ≤ Δ 0) (hcap0 : Δ 0 ≤ Δmax) (hmax : 0 ≤ Δmax)
     (hupd : ∀ k, Δ (k + 1) =
-      hvenUpdate (acc k) (HvenGrows (fail k) (bind k) (fin k) (pred k) (actual k)) Δmax (Δ k)) :
-    ∀ k, KlvCompliantStep (acc k) (bind k) (Δ k) (Δ (k + 1)) := by
+      hvenUpdate (acc k)
+        (HvenGrows rule (fail k) (bind k) (fin k) (feas k) (pred k) (actual k)) Δmax (Δ k)) :
+    ∀ k, NoGrowthUnlessActiveStep (acc k) (bind k) (Δ k) (Δ (k + 1)) := by
   -- the radii stay in [0, Δmax] along the run
   have hinv : ∀ k, 0 ≤ Δ k ∧ Δ k ≤ Δmax := by
     intro k
@@ -155,7 +208,7 @@ theorem hven_run_klv_compliant (acc fail bind fin : ℕ → Prop) (pred actual :
       unfold hvenUpdate
       by_cases ha : acc n
       · rw [ite_eq_left_of_eq_true _ _ (by simpa using ha)]
-        by_cases hg : HvenGrows (fail n) (bind n) (fin n) (pred n) (actual n)
+        by_cases hg : HvenGrows rule (fail n) (bind n) (fin n) (feas n) (pred n) (actual n)
         · rw [ite_eq_left_of_eq_true _ _ (by simpa using hg)]
           exact ⟨le_min (by linarith [ih.1]) hmax, min_le_right _ _⟩
         · rw [ite_eq_right_of_eq_false _ _ (by simpa using hg)]
@@ -164,7 +217,7 @@ theorem hven_run_klv_compliant (acc fail bind fin : ℕ → Prop) (pred actual :
         constructor <;> linarith [ih.1, ih.2]
   intro k
   rw [hupd k]
-  exact hven_step_klv_compliant (acc k) (hinv k).1 (hinv k).2
+  exact hven_step_no_growth_unless_active rule (acc k) (hinv k).1 (hinv k).2
 
 /-! ## ST-2 -/
 
@@ -192,16 +245,18 @@ theorem shrink_run_finite {Δ0 Δmin : ℝ} (h0 : 0 < Δ0) (hm : 0 < Δmin) :
   nlinarith [pow_pos (by norm_num : (0:ℝ) < 1/2) n]
 
 /-- **Every maximal rejection run ends** (T3): in a loop whose only non-exiting outcome halves
-the radius, and where the floor predicate forces the restoration-request exit, SOME exit is
-reached — there is no infinite rejection run; combined with `judge_verdict_total` the exits are
-exactly {accept, restoration request, floor} and a rejected trial is never a commit. -/
+the radius, and where the floor predicate forces SOME terminal action — in the driver, a direct
+finish (`:11830-11838`, `:11328-11340`) or a restoration request (`:11346-11363`,
+`:11846-11861`) — an exit is reached: there is no infinite rejection run. WHICH action is the
+driver's routing (T3), not proved here. -/
 theorem rejection_run_ends {Δ0 Δmin : ℝ} (h0 : 0 < Δ0) (hm : 0 < Δmin) (exited : ℕ → Prop)
     (hforce : ∀ k, Δ0 * (1 / 2) ^ k * (1 / 2) < Δmin → exited k) : ∃ k, exited k := by
   obtain ⟨n, hn⟩ := shrink_run_finite h0 hm
   exact ⟨n, hforce n hn⟩
 
-/-- **No third verdict**: the judge's codomain is exactly the four constructors — at the
-verdict level there is no exit beyond accept (two forms), reject, and restoration request. -/
+/-- **No third verdict — enum exhaustiveness only**: the judge's codomain is exactly the four
+constructors. This proves NEITHER the driver's exit routing NOR that a rejected trial is never
+committed (the commit-site sweep stays sqp-rep A.6's obligation, hypothesis T3). -/
 theorem judge_verdict_total (v : Verdict) :
     v = Verdict.acceptF ∨ v = Verdict.acceptH ∨ v = Verdict.reject ∨ v = Verdict.restore := by
   cases v

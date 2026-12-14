@@ -237,6 +237,9 @@
  Classical.choice,
  Quot.sound]
 'GlobalizationProofs.SqpRestorationGuards.accept_between_resumes' depends on axioms: [propext, Quot.sound]
+'GlobalizationProofs.SqpRestorationGuards.latestStalled_iff_stalled' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
 'GlobalizationProofs.SqpRestorationGuards.stall_needs_passes' depends on axioms: [propext, Classical.choice, Quot.sound]
 'GlobalizationProofs.SqpRestorationGuards.no_stall_early' depends on axioms: [propext, Classical.choice, Quot.sound]
 'GlobalizationProofs.SqpRestorationGuards.stall_monotone_window' depends on axioms: [propext,
@@ -246,14 +249,21 @@
  Classical.choice,
  Quot.sound]
 'GlobalizationProofs.SqpRestorationGuards.handback_no_worse' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpRestorationGuards.no_worse_gate_not_l1' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
 'GlobalizationProofs.SqpRestorationGuards.episodes_never_increase' depends on axioms: [propext,
  Classical.choice,
  Quot.sound]
 'GlobalizationProofs.SqpTrustRegion.soc_step_sound' depends on axioms: [propext, Classical.choice, Quot.sound]
 'GlobalizationProofs.SqpTrustRegion.soc_trigger_subset' depends on axioms: [propext, Classical.choice, Quot.sound]
-'GlobalizationProofs.SqpTrustRegion.hven_grows_klv_grows' depends on axioms: [propext, Classical.choice, Quot.sound]
-'GlobalizationProofs.SqpTrustRegion.hven_step_klv_compliant' depends on axioms: [propext, Classical.choice, Quot.sound]
-'GlobalizationProofs.SqpTrustRegion.hven_run_klv_compliant' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpTrustRegion.hven_grows_tr_active' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpTrustRegion.hven_step_no_growth_unless_active' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.SqpTrustRegion.hven_run_no_growth_unless_active' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
 'GlobalizationProofs.SqpTrustRegion.shrink_count_bound' depends on axioms: [propext, Classical.choice, Quot.sound]
 'GlobalizationProofs.SqpTrustRegion.shrink_run_finite' depends on axioms: [propext, Classical.choice, Quot.sound]
 'GlobalizationProofs.SqpTrustRegion.rejection_run_ends' depends on axioms: [propext, Classical.choice, Quot.sound]
@@ -326,7 +336,9 @@
 'GlobalizationProofs.IpmConformed.corrected_27b' depends on axioms: [propext, Classical.choice, Quot.sound]
 'GlobalizationProofs.IpmConformed.unclamped_ratio_unbounded' depends on axioms: [propext, Classical.choice, Quot.sound]
 'GlobalizationProofs.IpmConformed.clamp_sandwich' depends on axioms: [propext, Classical.choice, Quot.sound]
-'GlobalizationProofs.IpmConformed.ipm_klv_resume_contract' depends on axioms: [propext, Classical.choice, Quot.sound]
-'GlobalizationProofs.IpmConformed.shipped_resume_run_counterexample' depends on axioms: [propext,
+'GlobalizationProofs.IpmConformed.shipped_exit_implies_klv_gate' depends on axioms: [propext,
  Classical.choice,
  Quot.sound]
+'GlobalizationProofs.IpmConformed.shipped_exit_contract' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmConformed.ipm_shipped_exit_contract' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmConformed.ipm_klv_resume_contract' depends on axioms: [propext, Classical.choice, Quot.sound]

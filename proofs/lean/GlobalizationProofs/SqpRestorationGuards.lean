@@ -8,16 +8,22 @@ Code pinned at `m8-api-round` @ f651ed1f8.
 ## SR-3 — the entry rule (`restoration_entry_admissible`, `restoration.h:129-132`)
 
 `entries < max_entries ∧ (entries == 0 ∨ steps_accepted > accepted_at_resume)`, applied at
-`sqp_solver.cpp:7214-7222`; a refused request ends the solve (`kRestorationRefused`);
-`accepted_at_resume` is marked at each resume (`sqp_solver.cpp:8481-8483`). In-house: KLV26 has
-no entry budget; the statements certify the driver's own well-foundedness.
+`sqp_solver.cpp:7214-7222`; a refused request ends the solve (`kRestorationRefused`). In-house:
+KLV26 has no entry budget; the statements certify the driver's own well-foundedness.
+**What the model's `resume` event is**: a SUCCESSFUL RESTORATION EPISODE — an admitted entry
+that resumes. In C++ the two bookkeeping writes are split: `entries` increments at each ADMITTED
+entry (`sqp_solver.cpp:7262-7270`), while `accepted_at_resume` is written only on a successful
+resume (`:8479-8483`); a failed terminal entry increments the counter and never resumes. So the
+entry counter does NOT count resumes exactly — it bounds them: `resumes ≤ entries ≤ max_entries`,
+which is all the convergence use consumes.
 * `entries_le_max`: along any solve-run, the entry counter never exceeds `max_entries`
-  (default 10, `sqp_options.h:544`) — at most 10 resumes per solve;
-* `resume_count_le_max`: every prefix contains at most `max_entries` resumes (the
+  (default 10, `sqp_options.h:544`) — at most 10 successful episodes per solve;
+* `resume_count_le_max`: every prefix contains at most `max_entries` successful episodes (the
   `Finset.filter` form `SqpResume.eventually_of_count_le` and the capped run theorems consume);
-* `accept_between_resumes`: between two consecutive resumes at least one accepted step occurs —
-  the phase-switch graph is well-founded; "infinitely many resumes" is unreachable in any run,
-  budget-free included (the formal content of review blocker 2, promoted to a theorem).
+* `accept_between_resumes`: between two consecutive successful episodes at least one accepted
+  step occurs — the phase-switch graph is well-founded; "infinitely many resumes" is
+  unreachable in any run, budget-free included (the formal content of review blocker 2,
+  promoted to a theorem).
 * Refusal terminal is a code fact (the refused branch returns the solve's terminal status;
   nothing transitions from it) — hypothesis G1 below, not a theorem.
 
@@ -25,11 +31,11 @@ no entry budget; the statements certify the driver's own well-foundedness.
 
 Constants: `kRestorationStallFraction = 0.9` (`:42`), `kRestorationStallMinPasses = 5` (`:46`).
 The deque keeps, as `samples_.front()`, the LATEST sample at or before `F − window` and at
-least 5 passes back; the verdict is `¬(best ≤ 0.9 · front.best)`. With the running best
-non-increasing (which `observe`'s running-min guarantees), that latest-reference verdict is
-equivalent to the existential form transcribed here (`Stalled`): a later qualifying reference
-has a smaller best, so the two forms imply each other (`0.9·b_latest ≤ 0.9·b_j < b_n` one way;
-the latest reference is its own witness the other way).
+least 5 passes back; the verdict is `¬(best ≤ 0.9 · front.best)`. The latest-reference verdict
+is transcribed as `LatestStalled`, the existential form as `Stalled`, and their equivalence is
+PROVED under the running best's monotonicity (`latestStalled_iff_stalled`, hypothesis = G3,
+which `observe`'s running-min supplies): a later qualifying reference has a smaller best, so
+`0.9·b_latest ≤ 0.9·b_j < b_n` one way; the latest reference is its own witness the other way.
 * `stall_needs_passes`: a verdict needs a reference at least 5 passes back and `window`
   factorizations back — at least 6 observed passes in the run; no single pass, however
   expensive, can fire it alone (`no_stall_early`);
@@ -39,32 +45,40 @@ the latest reference is its own witness the other way).
   reference never stalls.
 The 73 open slow/stall cells are EMPIRICAL (the register's), not Lean work.
 
-## SR-6 — the failure-exit hand-back (I1; `sqp_solver.cpp:8740-8770` region)
+## SR-6 — the failure-exit hand-back (I1; `sqp_solver.cpp:8734-8756` region)
 
 A restoration FAILURE exit (not a certified kInfeasible, not stopped-in-recovery) keeps the
-restored point only if it is no worse than the entry by the gate measures; otherwise the ENTRY
-point is restored verbatim. So the exit hands back a point with `h ≤ h_entry` and the box held
-(the objective may be worse — FL02: restoration "makes no demands on f" [held]; the no-worse
-exit is hven's):
-* `handback_no_worse`: by cases on the no-worse gate, the handed-back violation is `≤ h_entry`
-  and box feasibility holds;
-* `episodes_never_increase`: composed with SR-3's finiteness, every chain of restoration
-  episodes is violation-non-increasing across each episode — the subsystem never raises the
-  solve's incumbent violation.
+restored point only if it passes `FeasibilityGates::no_worse_than(entry_gates)`; otherwise the
+ENTRY point is restored verbatim. **What the gate compares** (`sqp_solver_impl.h:623-646`): the
+ENGINE-UNIT ∞-NORM convergence measure (`kkt.feasibility`, the inf-norm over rows and box) and,
+on a scaled solve, the caller-unit ∞-norm — each active measure at most the entry's. **It does
+NOT compare the funnel's row-l1 measure h**, so the exit does NOT guarantee `h_r ≤ h_entry`:
+`no_worse_gate_not_l1` — entry rows `(1, 0)`, restored `(0.6, 0.6)` pass the gate (∞-norm
+1 → 0.6) while the l1 measure RISES (1 → 1.2). This is a REGISTERED CODE FINDING (v0.2.1):
+either the gate gains the l1 funnel measure or the `h`-nonincrease claim is dropped.
+* `handback_no_worse`: by cases on the no-worse gate, the handed-back point is no worse than
+  the entry IN EACH ACTIVE GATE MEASURE (engine ∞-norm; caller ∞-norm under its guard);
+* `episodes_never_increase`: generic composition — a chain of episodes each no-worse in a GIVEN
+  measure never raises that measure above the first entry's. Instantiable at each gate
+  component; NOT at the funnel's l1 h, which the gate does not control.
 
 ## Code hypotheses
 
 G1. Refusal terminal: the refused entry ends the solve (`kRestorationRefused`); no transition
     leaves that state (code fact, `sqp_solver.cpp:7214-7222` region).
-G2. The counter model transcribes the bookkeeping: `entries` increments exactly at resumes,
-    `steps_accepted` at accepted steps, `accepted_at_resume := steps_accepted` at each resume
-    (`:8481-8483`); a resume requires `restoration_entry_admissible` at its entry.
+G2. The counter model transcribes the bookkeeping: `entries` increments at admitted entries
+    (`:7262-7270`), `steps_accepted` at accepted steps, `accepted_at_resume := steps_accepted`
+    at each successful resume (`:8479-8483`); the model's `resume` event is the successful
+    episode (entry + resume fused), so model resumes ≤ code entries; a resume requires
+    `restoration_entry_admissible` at its entry.
 G3. The stall model's `b` is `observe`'s running best (non-increasing by construction; a NaN
     never improves it — exact arithmetic here), `F` the cumulative factorization count
     (non-decreasing).
-G4. The hand-back gate `gates_r.no_worse_than(entry_gates)` implies `h_r ≤ h_entry` and box
-    feasibility at the restored point (the gate's measures include the l1 violation and the
-    box; `sqp_solver.cpp:8745-8752`).
+G4. The hand-back transcription: the ordinary failure exit keeps the restored point iff
+    `gates_r.no_worse_than(entry_gates)` (`sqp_solver.cpp:8745-8756`), whose components are the
+    engine-unit and (under `caller_guard`) caller-unit ∞-norm measures
+    (`sqp_solver_impl.h:640-642`); a CERTIFIED kInfeasible and a stopped-in-recovery exit keep
+    the restored point unconditionally and are OUTSIDE `handback_no_worse`'s scope.
 -/
 
 namespace GlobalizationProofs
@@ -83,8 +97,10 @@ structure Book where
   accepted : ℕ
   acceptedAtResume : ℕ
 
-/-- One main-loop event, as the counters see it: a resume (admissible, counts an entry, marks
-the accepted count), an accepted step, or anything else. -/
+/-- One main-loop event, as the counters see it: a SUCCESSFUL RESTORATION EPISODE (an admitted
+entry that resumes — counts an entry, marks the accepted count; in C++ the two writes are
+split, `:7262-7270` and `:8479-8483`, and a failed terminal entry performs only the first),
+an accepted step, or anything else. -/
 inductive Ev : Book → Book → Prop
   | resume (b : Book) (maxE : ℕ)
       (h : EntryAdmissible b.entries maxE b.accepted b.acceptedAtResume) :
@@ -100,7 +116,8 @@ def IsSolveRun (maxE : ℕ) (seq : ℕ → Book) : Prop :=
        (seq (k + 1) = seq k)
 
 /-- **SR-3(a): the counter never exceeds the cap** — at most `maxE` (default 10,
-`sqp_options.h:544`) resumes in any solve-run from a zero counter. -/
+`sqp_options.h:544`) successful restoration episodes in any solve-run from a zero counter.
+(In C++ `resumes ≤ entries`, so the cap on the model's fused event bounds the code's resumes.) -/
 theorem entries_le_max {maxE : ℕ} {seq : ℕ → Book} (hrun : IsSolveRun maxE seq)
     (h0 : (seq 0).entries = 0) : ∀ k, (seq k).entries ≤ maxE := by
   intro k
@@ -112,10 +129,12 @@ theorem entries_le_max {maxE : ℕ} {seq : ℕ → Book} (hrun : IsSolveRun maxE
     · exact ih
     · exact ih
 
-/-- The entry counter counts the resumes exactly, so every prefix holds at most `maxE` resume
-events — the `Finset`-count shape `SqpResume.eventually_of_count_le` and the capped run
-theorems consume. (Stated through the counter: a resume at `k` means the counter strictly
-increased, and the counter is monotone and bounded by `maxE`.) -/
+/-- In the MODEL the counter counts the successful episodes exactly, so every prefix holds at
+most `maxE` of them — the `Finset`-count shape `SqpResume.eventually_of_count_le` and the
+capped run theorems consume. (In C++ the counter counts admitted ENTRIES, of which successful
+resumes are a subset: `resumes ≤ entries ≤ maxE` is the inherited bound. Stated through the
+counter: an episode at `k` means the counter strictly increased, and the counter is monotone
+and bounded by `maxE`.) -/
 theorem resume_count_le_max {maxE : ℕ} {seq : ℕ → Book} (hrun : IsSolveRun maxE seq)
     (h0 : (seq 0).entries = 0) {R : ℕ → Prop}
     (hR : ∀ k, R k ↔ (seq (k + 1)).entries = (seq k).entries + 1) [DecidablePred R] :
@@ -144,8 +163,9 @@ theorem resume_count_le_max {maxE : ℕ} {seq : ℕ → Book} (hrun : IsSolveRun
   have h2 := entries_le_max hrun h0 n
   omega
 
-/-- **SR-3(b): an accepted step between consecutive resumes.** If resumes happen at `k₁ < k₂`
-(both admissible transitions) with the counter positive at `k₂` (every resume after the first),
+/-- **SR-3(b): an accepted step between consecutive successful episodes.** If episodes happen
+at `k₁ < k₂` (both admissible transitions) with the counter positive at `k₂` (every one after
+the first),
 then some step strictly between them was accepted: the accepted count at `k₂` exceeds the mark
 the `k₁` resume stored. The phase-switch graph is well-founded. -/
 theorem accept_between_resumes {maxE : ℕ} {seq : ℕ → Book}
@@ -176,12 +196,49 @@ theorem accept_between_resumes {maxE : ℕ} {seq : ℕ → Book}
 /-! ## SR-4: the stall window -/
 
 /-- The stall verdict (`observe`, `restoration.h:65-78`), existential form (equivalent to the
-deque's latest-reference form when `b` is non-increasing — module header): at pass `n` with
-window `W`, some reference pass `j` lies at least 5 passes and `W` factorizations back and the
-best has NOT fallen to 90% of its value. `F` is cumulative factorizations, `b` the running
-best. -/
+deque's latest-reference form `LatestStalled` when `b` is non-increasing —
+`latestStalled_iff_stalled`): at pass `n` with window `W`, some reference pass `j` lies at
+least 5 passes and `W` factorizations back and the best has NOT fallen to 90% of its value.
+`F` is cumulative factorizations, `b` the running best. -/
 def Stalled (F : ℕ → ℤ) (b : ℕ → ℝ) (W : ℤ) (n : ℕ) : Prop :=
   ∃ j, F j ≤ F n - W ∧ j + 5 ≤ n ∧ (9 / 10 : ℝ) * b j < b n
+
+/-- The deque's LATEST-REFERENCE verdict, as `observe` computes it (`restoration.h:65-78`):
+`samples_.front()` is the latest qualifying pass (at least 5 passes and `W` factorizations
+back), and the verdict compares the current best against IT alone. -/
+def LatestStalled (F : ℕ → ℤ) (b : ℕ → ℝ) (W : ℤ) (n : ℕ) : Prop :=
+  ∃ j, (F j ≤ F n - W ∧ j + 5 ≤ n) ∧ (∀ i, F i ≤ F n - W → i + 5 ≤ n → i ≤ j) ∧
+    (9 / 10 : ℝ) * b j < b n
+
+/-- **The latest-reference and existential verdicts agree under G3** (the running best
+non-increasing, which `observe`'s running-min supplies): the concrete deque selection is
+exactly `Stalled`. Forward: the latest reference is its own existential witness. Backward: the
+latest qualifying reference `m` dominates any witness `j` (`j ≤ m`, so `b m ≤ b j`, so
+`0.9·b m ≤ 0.9·b j < b n`). -/
+theorem latestStalled_iff_stalled {F : ℕ → ℤ} {b : ℕ → ℝ} {W : ℤ} {n : ℕ}
+    (hb : ∀ i j, i ≤ j → b j ≤ b i) :
+    LatestStalled F b W n ↔ Stalled F b W n := by
+  classical
+  constructor
+  · rintro ⟨j, ⟨hF, hj⟩, -, hlt⟩
+    exact ⟨j, hF, hj, hlt⟩
+  · rintro ⟨j, hF, hj, hlt⟩
+    set S := (Finset.range (n + 1)).filter (fun i => F i ≤ F n - W ∧ i + 5 ≤ n) with hS
+    have hjS : j ∈ S := by
+      simp only [hS, Finset.mem_filter, Finset.mem_range]
+      exact ⟨by omega, hF, hj⟩
+    have hne : S.Nonempty := ⟨j, hjS⟩
+    have hmQ := Finset.mem_filter.mp (S.max'_mem hne)
+    refine ⟨S.max' hne, hmQ.2, ?_, ?_⟩
+    · intro i hFi hin
+      refine Finset.le_max' S i ?_
+      simp only [hS, Finset.mem_filter, Finset.mem_range]
+      exact ⟨by omega, hFi, hin⟩
+    · have hjm : j ≤ S.max' hne := Finset.le_max' S j hjS
+      have hble : b (S.max' hne) ≤ b j := hb j (S.max' hne) hjm
+      calc (9 / 10 : ℝ) * b (S.max' hne) ≤ (9 / 10) * b j :=
+            mul_le_mul_of_nonneg_left hble (by norm_num)
+        _ < b n := hlt
 
 /-- **SR-4(a): a verdict rests on at least 6 passes** — the reference lies ≥ 5 passes back
 (indices `j` and `n` with `j + 5 ≤ n` span 6 observations) and ≥ `W` factorizations back. -/
@@ -214,26 +271,50 @@ theorem no_stall_of_decreasing {F : ℕ → ℤ} {b : ℕ → ℝ} {W : ℤ}
 
 /-! ## SR-6: the failure-exit hand-back -/
 
-/-- **The hand-back is never worse than the entry.** The failure exit keeps the restored point
-iff the no-worse gate passes (G4: then `h_r ≤ h_entry` and the box holds); otherwise it
-restores the entry point verbatim (`sqp_solver.cpp:8745-8752`). Either way the handed-back
-point's violation is at most the entry's and the box holds at it. -/
-theorem handback_no_worse {X : Type} (h : X → ℝ) (inBox : X → Prop) (noWorse : Prop)
-    [Decidable noWorse] (xEntry xR : X)
-    (hgate : noWorse → h xR ≤ h xEntry ∧ inBox xR) (hentry : inBox xEntry) :
-    h (if noWorse then xR else xEntry) ≤ h xEntry ∧
-      inBox (if noWorse then xR else xEntry) := by
-  by_cases hnw : noWorse
-  · rw [ite_eq_left_of_eq_true _ _ (by simpa using hnw)]
-    exact hgate hnw
-  · rw [ite_eq_right_of_eq_false _ _ (by simpa using hnw)]
-    exact ⟨le_rfl, hentry⟩
+/-- `FeasibilityGates::no_worse_than` (`sqp_solver_impl.h:640-642`): each ACTIVE gate measure —
+the engine-unit ∞-norm `kkt.feasibility` always, the caller-unit ∞-norm when `caller_guard`
+is set (a row- or column-scaled solve) — at most the entry's. The funnel's row-l1 measure is
+NOT among the compared measures. -/
+def NoWorse (engR engE calR calE : ℝ) (callerGuard : Prop) : Prop :=
+  engR ≤ engE ∧ (callerGuard → calR ≤ calE)
 
-/-- **Composition with SR-3**: a back-to-back chain of restoration episodes (each entered where
-the previous exited), each handing back a point no more violated than its own entry, never
-raises the incumbent violation above the FIRST entry's — the subsystem as a whole never
-increases the solve's incumbent violation (the objective may be worse; deliberately
-unconstrained, FL02). SR-3 bounds the chain's length at `max_entries`. -/
+/-- **The hand-back is no worse than the entry IN THE GATE'S OWN MEASURES** (G4). The ordinary
+failure exit (not a certified kInfeasible, not stopped-in-recovery) keeps the restored point
+iff `no_worse_than` passes; otherwise it restores the entry point verbatim
+(`sqp_solver.cpp:8745-8756`). Either way the handed-back point's engine-unit ∞-norm measure is
+at most the entry's, and so is the caller-unit measure when its guard is active. NO conclusion
+about the funnel's row-l1 h is drawn — the gate does not read it (`no_worse_gate_not_l1`). -/
+theorem handback_no_worse {X : Type} (eng cal : X → ℝ) (callerGuard : Prop) (xEntry xR : X)
+    [Decidable (NoWorse (eng xR) (eng xEntry) (cal xR) (cal xEntry) callerGuard)] :
+    eng (if NoWorse (eng xR) (eng xEntry) (cal xR) (cal xEntry) callerGuard then xR
+         else xEntry) ≤ eng xEntry ∧
+      (callerGuard →
+        cal (if NoWorse (eng xR) (eng xEntry) (cal xR) (cal xEntry) callerGuard then xR
+             else xEntry) ≤ cal xEntry) := by
+  by_cases hnw : NoWorse (eng xR) (eng xEntry) (cal xR) (cal xEntry) callerGuard
+  · rw [if_pos hnw]
+    exact ⟨hnw.1, hnw.2⟩
+  · rw [if_neg hnw]
+    exact ⟨le_rfl, fun _ => le_rfl⟩
+
+/-- **The gate does not control the funnel measure — the registered code finding (v0.2.1).**
+Two rows, no caller gate: entry residuals `(1, 0)`, restored `(0.6, 0.6)`. The ∞-norm falls
+(`1 → 0.6`), so `no_worse_than` passes and the restored point is KEPT — while the row-l1
+funnel measure RISES (`1 → 1.2`). Hence the exit does not guarantee `h_r ≤ h_entry`; either
+the gate gains the l1 measure or that claim is dropped. -/
+theorem no_worse_gate_not_l1 :
+    max (6 / 10 : ℝ) (6 / 10) ≤ max 1 0 ∧ ¬ ((6 / 10 : ℝ) + 6 / 10 ≤ 1 + 0) := by
+  constructor
+  · rw [max_self, max_eq_left (by norm_num : (0 : ℝ) ≤ 1)]
+    norm_num
+  · norm_num
+
+/-- **Composition, per measure**: a back-to-back chain of restoration episodes (each entered
+where the previous exited), each handing back a point no worse than its own entry IN A GIVEN
+measure, never raises that measure above the FIRST entry's. Instantiable at each gate component
+(`handback_no_worse`: the engine ∞-norm, and the caller measure under its guard) — NOT at the
+funnel's row-l1 h, which the gate does not control (`no_worse_gate_not_l1`). The objective may
+be worse (deliberately unconstrained, FL02). SR-3 bounds the chain's length at `max_entries`. -/
 theorem episodes_never_increase {X : Type} (h : X → ℝ) (entry exit : ℕ → X)
     (hep : ∀ k, h (exit k) ≤ h (entry k)) (hchain : ∀ k, entry (k + 1) = exit k) :
     ∀ n, h (exit n) ≤ h (entry 0) := by

@@ -9,28 +9,41 @@ accept unjudged + adopt multipliers), `note_unjudged_commit`
 (`include/hven/detail/sqp/globalization/funnel.h:451`). Published reference: KLV26 Alg. 2's
 "‖d‖ = 0 → acceptable" [held]; the TR-INACTIVE conjunct is hven's refinement.
 
-Proved, in the one-dimensional model (the quadratic QP `q(d) = g·d + (d²/2)·h` on `|d| ≤ Δ`):
-* `zero_step_inactive_kkt` — hven's accept half is sound: if `d = 0` solves the QP with the
-  radius INACTIVE (`Δ > 0`), the iterate is a stationary (KKT) point of the QP model: `g = 0`.
-  So the unjudged accept commits a model-stationary point.
-* `zero_step_active_not_kkt` — the refinement is strictly NECESSARY: with the radius active
-  (`Δ = 0`), `d = 0` "solves" the QP at a NON-stationary point (`g = −1`): a TR-truncated zero
-  certifies nothing, which is why the conjunct is in the gate.
-* `unjudged_zero_commit_preserves` — the funnel half: a commit whose trial point has the
-  CURRENT measures (the exact-zero idealization) preserves membership and (the width being
-  untouched, `note_unjudged_commit` only clears the retraction flag) every funnel invariant.
+Proved, in the ONE-DIMENSIONAL UNCONSTRAINED model (the quadratic QP `q(d) = g·d + (d²/2)·h`
+on `|d| ≤ Δ`, no rows, no bounds, no multipliers):
+* `zero_step_inactive_kkt` — the accept half, in this model: if `d = 0` solves the QP with the
+  radius INACTIVE (`Δ > 0`), then `g = 0`. Real constrained QP stationarity involves rows,
+  bounds and multipliers and is NOT generally `g = 0`; the constrained KKT statement is not
+  modelled here (Z3).
+* `zero_step_active_not_kkt` — **a model artifact (logical countermodel), NOT a
+  shipped-reachable witness**: at radius `Δ = 0` exactly, `d = 0` "solves" the QP at `g = −1`.
+  Shipped options EXCLUDE `Δ = 0`: `trust_region_min > 0` is validated
+  (`src/sqp/sqp_options.cpp:202-215`, default `1e-10`, `include/hven/sqp/sqp_options.h:708`)
+  and the driver exits at the floor before the radius reaches 0 (`sqp_solver.cpp:11826-11864`).
+  The theorem shows the TR-inactive conjunct is not vacuous in the model; the earlier claim
+  that it is "strictly necessary" for the shipped gate is WITHDRAWN — a positive-radius,
+  shipped-reachable active-radius counterexample is not provided.
+* `unjudged_zero_commit_preserves` — the funnel half of the EXACT-ZERO IDEALIZATION only: a
+  commit whose trial point has the CURRENT measures preserves membership with the width
+  untouched (`note_unjudged_commit` only clears the retraction flag). The code commits a step
+  satisfying a numerical no-motion TOLERANCE, not exact zero (`sqp_solver.cpp:11431-11467`), so
+  `h` and `f` may move within the tolerance; the measure perturbation is NOT quantified here
+  (Z2, model–code item 16).
 
 ## Code hypotheses
 
 Z1. The gate is exactly (kernel no-motion test passed) ∧ (radius inactive at the step); the
-    no-motion test reads `qp_no_motion_tol` (`include/hven/detail/qp/qp_problem.h:212-214`).
+    no-motion test reads `qp_no_motion_tol` (`include/hven/detail/qp/qp_problem.h:212-214`;
+    applied `sqp_solver.cpp:11431-11442`).
 Z2. The EXACT-zero idealization: the code installs `x + p` with `‖p‖∞` at most the no-motion
     tolerance, not `x` itself — so `h` and `f` may move within the tolerance. That gap is
     README model–code item 16's (no stay constructor is modelled for it); the theorem here is
-    the idealization's half, as the menu's SF-6 states it.
-Z3. One-dimensional model: in ℝⁿ "radius inactive + global/local QP solution at 0" gives the
-    same first-order conclusion componentwise along feasible directions; the 1-D statement is
-    the witness dimension (consistent with F12's and the class's other instances).
+    the idealization's half, as the menu's SF-6 states it; the tolerance-sized perturbation of
+    the measures is unquantified.
+Z3. One-dimensional UNCONSTRAINED model: the first-order content along one feasible direction
+    only. The constrained QP's stationarity (rows, bounds, multipliers) is not modelled; the
+    1-D statement is the witness dimension (consistent with F12's and the class's other
+    instances), not a componentwise carry-over claim.
 Z4. Exact arithmetic.
 -/
 
@@ -38,9 +51,10 @@ namespace GlobalizationProofs
 
 namespace SqpZeroStep
 
-/-- **The accept half**: `d = 0` solves the QP with the radius INACTIVE (`Δ > 0`) ⟹ the
-iterate is a stationary point of the QP model (`g = 0`). Hence the unjudged zero-step accept
-commits a point at which the QP model certifies first-order stationarity. -/
+/-- **The accept half, 1-D unconstrained model** (Z3): `d = 0` solves the QP with the radius
+INACTIVE (`Δ > 0`) ⟹ `g = 0`. In this model the unjudged zero-step accept commits a
+model-stationary point; the constrained KKT statement (rows, bounds, multipliers) is not
+modelled. -/
 theorem zero_step_inactive_kkt {g h Δ : ℝ} (hΔ : 0 < Δ)
     (hmin : ∀ d, |d| ≤ Δ → (0 : ℝ) ≤ g * d + d ^ 2 / 2 * h) : g = 0 := by
   by_contra hg
@@ -63,9 +77,12 @@ theorem zero_step_inactive_kkt {g h Δ : ℝ} (hΔ : 0 < Δ)
   have hhb : h ≤ |h| + 1 := by nlinarith [le_abs_self h]
   nlinarith [mul_le_mul_of_nonneg_left hkey ht0.le, sq_nonneg t, mul_pos hgpos ht0]
 
-/-- **The refinement's necessity**: with the radius ACTIVE (`Δ = 0`), `d = 0` solves the QP at
-a NON-stationary iterate — `g = −1 ≠ 0` and the zero step is still "optimal" (it is the only
-feasible step). A TR-truncated zero certifies nothing; hence the TR-inactive conjunct. -/
+/-- **A model artifact (logical countermodel), not a shipped-reachable witness**: with the
+radius `Δ = 0` exactly, `d = 0` solves the QP at a NON-stationary iterate — `g = −1 ≠ 0` and
+the zero step is "optimal" (the only feasible step). It shows the TR-inactive conjunct is not
+vacuous IN THE MODEL. Shipped code excludes the witness (`trust_region_min > 0`,
+`sqp_options.cpp:202-215`; the floor exit fires first, `sqp_solver.cpp:11826-11864`), so no
+necessity claim for the shipped gate is made. -/
 theorem zero_step_active_not_kkt :
     (∀ d : ℝ, |d| ≤ 0 → (0 : ℝ) ≤ (-1) * d + d ^ 2 / 2 * 0) ∧ (-1 : ℝ) ≠ 0 := by
   constructor
@@ -74,11 +91,13 @@ theorem zero_step_active_not_kkt :
     rw [this]; norm_num
   · norm_num
 
-/-- **The funnel half**: an unjudged commit whose installed point carries the CURRENT measures
-(the exact-zero idealization, Z2) with the width untouched (`note_unjudged_commit` clears only
-the retraction flag, `funnel.h:451`) preserves funnel membership and never widens — it is a
+/-- **The funnel half, exact-zero idealization only** (Z2): an unjudged commit whose installed
+point carries the CURRENT measures, with the width untouched (`note_unjudged_commit` clears
+only the retraction flag, `funnel.h:451`), preserves funnel membership and never widens — a
 modelled STAY, the shape `FallbackSound`'s stay case and the convergence layer absorb
-(`stayFb_sound`, `capRun_invariant`). -/
+(`stayFb_sound`, `capRun_invariant`). The code's commit is to the no-motion TOLERANCE
+(`sqp_solver.cpp:11431-11467`), not exact zero, so the identical-measures hypothesis is the
+idealization's, not the code's (model–code item 16). -/
 theorem unjudged_zero_commit_preserves {X : Type} (D : LSData X) (st st' : St X ℝ)
     (hx : D.meas st'.x = D.meas st.x) (hs : st'.s = st.s)
     (hmem : (curM D st).θ ≤ st.s) : (curM D st').θ ≤ st'.s ∧ st'.s ≤ st.s := by
