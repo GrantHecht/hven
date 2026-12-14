@@ -1054,3 +1054,11 @@ docstring's F9 scope note). Helpers: `toLS_model`, `cert_rpow_bound`,
 `switch_rpow_linear`. Signature delta vs the reviewed statements doc: PM gained
 `hΔ1 : ∀ k, R.Δ k ≤ 1` (N2's gated hL4 needs it; consumers derive it from IL6). Status and
 the N3 field-consumption table: `notes/filter-criticality-statements.md` §8.
+
+**2026-12-14 (UNREVIEWED append — N4 consistency models):** `CriticalityModels.lean` proves the
+headline hypothesis sets CONSISTENT (lead's N4 standing requirement): `sq1_trichotomy` and
+`sq1_trichotomy_with_hb` hold on the stationary feasible-critical `Unit` run `sqRun`
+(funnel switching is non-strict, so a zero-progress f-step is acceptable); `wb_theorem2`
+holds on the halving run `ifRun` on ℝ (WB05's strict (9) + the gated hL4 exclude stationary
+models — the structural observation the file records). Classification per the lead's
+standing rule: RULE-LEVEL, both — toy oracle data, no solver-run claim.

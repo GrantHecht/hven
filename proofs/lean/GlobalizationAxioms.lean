@@ -291,3 +291,6 @@ import GlobalizationProofs
 #print axioms GlobalizationProofs.FilterCriticality.wb_fTail_crit_tendsto
 #print axioms GlobalizationProofs.FilterCriticality.wb_nonopt_eventually_fstep
 #print axioms GlobalizationProofs.FilterCriticality.wb_theorem2
+#print axioms GlobalizationProofs.CriticalityModels.sq1_trichotomy_consistent
+#print axioms GlobalizationProofs.CriticalityModels.sq1_trichotomy_with_hb_consistent
+#print axioms GlobalizationProofs.CriticalityModels.wb_theorem2_consistent

@@ -380,3 +380,12 @@
  Classical.choice,
  Quot.sound]
 'GlobalizationProofs.FilterCriticality.wb_theorem2' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.CriticalityModels.sq1_trichotomy_consistent' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.CriticalityModels.sq1_trichotomy_with_hb_consistent' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.CriticalityModels.wb_theorem2_consistent' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]

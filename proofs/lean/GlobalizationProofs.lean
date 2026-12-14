@@ -17,6 +17,7 @@ import GlobalizationProofs.SqpQuadratic
 import GlobalizationProofs.SqpCauchy
 import GlobalizationProofs.SqpCriticality
 import GlobalizationProofs.FilterCriticality
+import GlobalizationProofs.CriticalityModels
 import GlobalizationProofs.SqpResumeClamped
 import GlobalizationProofs.IpmSlackReset
 import GlobalizationProofs.IpmWipe
