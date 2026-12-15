@@ -342,9 +342,11 @@ some index on every step is a reference step of the published funnel (hven SQP: 
 switching (10)), then `h → 0` — no membership hypothesis at that index: a resume may have left the
 point outside a widened funnel, and the first ordinary step repairs it (`klv_refStep_member`,
 `klv_update_le_any`). This is the tail theorem behind the CONDITIONAL hven SQP results: restoration
-entries are capped per solve (`max_restoration_entries`, default 10, `include/hven/sqp/sqp_options.h:541-555`;
-admission `restoration.h:129-132`, applied `sqp_solver.cpp:7116-7122`; a refused request ends the
-solve, `sqp_solver.cpp:7122-7146`), so a continuing run has a last resume, and its tail is ordinary
+entries are capped per solve (`max_restoration_entries`, default 10, `include/hven/sqp/sqp_options.h:530-544`;
+admission `restoration.h:129-132`, applied `sqp_solver.cpp:7214-7220`; a refused request ends the
+solve, `sqp_solver.cpp:7220-7244`; these three anchors @ f651ed1f8 [ANCHOR-DRIFT 2026-12-14:
+re-anchored from a1bcf9a30 `sqp_options.h:541-555`, `:7116-7122`, `:7122-7146`; cited lines
+unchanged]), so a continuing run has a last resume, and its tail is ordinary
 IF every other accepted transition is a reference step — which warm full-step accepts, the
 watchdog restore and unjudged zero-step commits are not; see
 `SqpResume.sqp_capped_resume_outcome_of_reference_steps` and

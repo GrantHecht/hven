@@ -53,8 +53,10 @@ the switching condition and the Armijo condition (`FStep`, `HStep`).
 * W&B05 (10) is LINEAR, `m_k(α) = α g_kᵀd_k`: `LSData.Linear D s` with `s x = g(x)ᵀd(x)`
   (`LSData.ofSlope` builds such data). hven's IPM `dirderiv` model is of this form.
 * KLV24 (5b)/(6b) is QUADRATIC: `m_k(α) = −Δm_f(αd) = α ∇fᵀd + (α²/2) dᵀW d`
-  (`LSData.Quadratic D g q`). hven SQP's `predicted_decrease` (`sqp_solver.cpp:1219-1227`, fed to
-  the funnel as `pred_df` at `sqp_solver.cpp:11196-11201`) is `−m` for the step it judges.
+  (`LSData.Quadratic D g q`). hven SQP's `predicted_decrease` (`sqp_solver.cpp:1218-1226`, fed to
+  the funnel as `pred_df` at `sqp_solver.cpp:11411-11416`; both @ f651ed1f8 [ANCHOR-DRIFT
+  2026-12-14: re-anchored from a1bcf9a30 `:1219-1227`, `:11196-11201`; cited lines unchanged]) is
+  `−m` for the step it judges.
 * `α` is the trial PARAMETER. The reference relation `RefStep` quantifies over every `α > 0`, so
   only the pairing of `trial x α` with `model x α` matters; a trust-region trial family (hven SQP
   judges the full step `p(Δ)` of a radius-limited QP) is covered by reading `α` as an index of the
@@ -165,7 +167,9 @@ Algorithm 2), over-approximated: any accepted `α > 0` may be taken (the backtra
   postcondition used here; the restoration phase's own iterations are not modelled. The state
   update on exit is the strategy's ordinary `hUpdate`. hven's IPM funnel instead restores the
   stashed width and applies the Eq. (13) re-base on exit
-  (`FunnelAcceptance::notify_switch_to_optimality`, `src/ipm/ipm_solver_globalization.cpp:2011-2032`)
+  (`FunnelAcceptance::notify_switch_to_optimality`, `src/ipm/ipm_solver_globalization.cpp:2007-2028`
+  @ f651ed1f8 [ANCHOR-DRIFT 2026-12-14: re-anchored from a1bcf9a30 `:2011-2032`; cited lines
+  unchanged])
   while its ordinary h-type update is the max form; with the max-form strategy this constructor
   therefore does not transcribe hven's IPM exit. Both forms keep membership and contract under
   the coded exit gate (`klvExit`, `ipmExit` for the re-base; `max_contract` for the max form), so
@@ -188,7 +192,8 @@ Simplified: un-evaluable trials (which hven also rejects) and the θ_min/θ_max 
 be part of the strategy's `switching`/`member` predicates, not separate constructors. The FILTER
 strategy's `F_0` carries the θ_max ceiling; the FUNNEL strategy's `member` is `h ≤ τ` only, while
 hven's IPM checks a shared θ_max ceiling BEFORE funnel membership
-(`src/ipm/ipm_solver_globalization.cpp:1833-1854`). That ceiling is redundant while the funnel
+(`src/ipm/ipm_solver_globalization.cpp:1829-1850` @ f651ed1f8 [ANCHOR-DRIFT 2026-12-14:
+re-anchored from a1bcf9a30 `:1833-1854`; cited lines unchanged]). That ceiling is redundant while the funnel
 invariant holds (`τ ≤ τ_0` and the θ_max derived from θ_0), but not after an untested commit and a
 max-form re-widening (`F2_run`); the funnel model omits it. -/
 inductive CapStep (N : ℕ) (r : ℝ) (Fb : St X S → St X S → Prop) : St X S → St X S → Prop

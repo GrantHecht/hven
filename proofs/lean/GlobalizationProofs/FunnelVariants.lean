@@ -49,12 +49,14 @@ def wipeSeq (upd : ℝ → Meas → Meas → ℝ) (k : ℕ) : St ℕ ℝ :=
 floor.** For every width update `upd`, there is a run whose steps alternate between an accepted
 h-type reference step and a wipe that keeps the point and re-derives `τ = max(τ̄, κ̄h)` (the
 formula of hven's IPM `FunnelAcceptance::reset_bounds` + next capture,
-`src/ipm/ipm_solver_globalization.cpp:1904-1921`), starting from (9), with `f ≡ 0`, along which
+`src/ipm/ipm_solver_globalization.cpp:1900-1917`), starting from (9), with `f ≡ 0`, along which
 `h ≡ βτ̄ > 0`. So in the abstract relation with a positive floor KLV24 Theorem 1 fails;
 `wipe_theorem1` shows a vanishing wipe bound (or finitely many wipes) suffices there.
 NOT an hven execution: the relation allows a wipe after every step, while hven wipes only at a
-μ-event (`src/ipm/ipm_solver.cpp:4416-4418`) under its governor's schedule; at a monotone-advance
-event the gate `sub_err ≤ 10μ` holds (`src/ipm/ipm_solver_globalization.cpp:1297`, `:2389`), and
+μ-event (`src/ipm/ipm_solver.cpp:4454-4456`) under its governor's schedule; at a monotone-advance
+event the gate `sub_err ≤ 10μ` holds (`src/ipm/ipm_solver_globalization.cpp:1293`, `:2385`;
+all four IPM anchors @ f651ed1f8 [ANCHOR-DRIFT 2026-12-14: re-anchored from a1bcf9a30
+`:1904-1921`, `ipm_solver.cpp:4416-4418`, `:1297`, `:2389`; cited lines unchanged]), and
 `φ_μ` changes across events where this instance keeps `f` fixed. Reachability in one solve: the
 number of μ-events is bounded only by the iteration budget (`max_iterations`), so "infinitely many
 wipes" is a statement about the budget-free idealization, not about one shipped solve. -/
@@ -99,8 +101,10 @@ theorem wipe_floor_counterexample (upd : ℝ → Meas → Meas → ℝ) (η : �
 
 The relation below measures restoration progress against a REJECTED TRIAL. hven does not: its
 reduction gate reads the violation at the REQUESTING iterate (`SqpResume.HvenResume`, and
-`sqp_solver.cpp:7263-7266`), and a rejected trial only ever seeds the phase's start point, and only
-if its violation is below the requesting iterate's (`sqp_solver.cpp:7268-7326`), which the large
+`sqp_solver.cpp:7361-7364`), and a rejected trial only ever seeds the phase's start point, and only
+if its violation is below the requesting iterate's (`sqp_solver.cpp:7366-7424`; both anchors @
+f651ed1f8 [ANCHOR-DRIFT 2026-12-14: re-anchored from a1bcf9a30 `:7263-7266`, `:7268-7326`; cited
+lines unchanged]), which the large
 candidate `c` of the run below would fail. The counterexamples in this section are therefore
 statements about a hypothetical candidate-relative, uncapped rule. They were stated in an earlier
 revision as statements about hven; an independent review found that attribution wrong, and it is

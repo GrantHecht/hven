@@ -150,3 +150,512 @@
 'GlobalizationProofs.SqpResume.sqp_capped_resume_outcome_of_eventual_reference_steps' depends on axioms: [propext,
  Classical.choice,
  Quot.sound]
+'GlobalizationProofs.SqpQuadratic.toLS_quadratic' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpQuadratic.fStep_iff_code' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpQuadratic.hStep_iff_code' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpQuadratic.klv_cert_needs_shared_model' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.SqpQuadratic.sqp_funnel_invariant' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpQuadratic.sqp_width_monotone' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpQuadratic.sqp_KLV_theorem1' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpQuadratic.sqp_KLV_theorem1_scalar_ray' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.SqpQuadratic.sqp_klv_cert' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpCauchy.contract_threshold_pos' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpCauchy.cauchy_ray_value' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpCauchy.dominating_pred_contract' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpCauchy.qp1d_global_contract' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpCauchy.f12_witness_pred_neg' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpCauchy.f12_witness_local_min' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpCauchy.f12_witness_excluded' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpCauchy.f12_global_min' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpCauchy.f12_global_contract' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpCauchy.inner_loop_finite' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpCauchy.accepted_radius_lb' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpCauchy.reset_radii_not_vanishing' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpCauchy.reset_radii_not_summable' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpCauchy.carry_forward_vanishing_run' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpResume.clampRebase_cap' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpResume.clampedResume_never_widens' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpResume.refStep_klv_width_le' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpResume.clamped_run_width_mono' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpResume.clamped_capped_theorem1' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpResume.reduction_run_never_widens' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmSlackReset.reset_exact_normal' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmSlackReset.reset_exact_zero' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmSlackReset.reset_zero_misreport' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmSlackReset.reset_clamp_misreport' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmSlackReset.reset_measured_le' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmSlackReset.reset_raises_barrier' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmSlackReset.upward_reset_barrier_monotone' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.IpmWipe.wipe_floor_counterexample_shipped' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.IpmWipe.shipped_floor_level' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmWipe.mu_tied_wipe_theorem1' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmClassicMerit.instance_values' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmClassicMerit.classic_merit_two_cycle' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmClassicMerit.secondary_not_cyclic' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpSignature.judge_eq_restore_iff' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpSignature.no_restore_without_rejections' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.SqpSignature.restore_only_outside_funnel' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.SqpSignature.restore_needs_signature' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpSignature.restore_monotone_in_rejections' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.SqpSignature.verdict_count_independent' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpSignature.shrink_four_iff' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpRetraction.retract_judge_width_id' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpRetraction.retract_noop_unjudged' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpRetraction.retract_idempotent' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpRetraction.unjudged_commit_shields' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpRetraction.judge_after_retract' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpBoxInvariance.box_run_invariant' does not depend on any axioms
+'GlobalizationProofs.SqpBoxInvariance.boxViol1_eq_zero_iff' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpBoxInvariance.h_eq_full_on_box' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpBoxInvariance.boxViol1_pos_of_outside' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.SqpZeroStep.zero_step_inactive_kkt' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpZeroStep.zero_step_active_not_kkt' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpZeroStep.unjudged_zero_commit_preserves' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.FunnelConstantsTwo.sqp_rho_eq' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.FunnelConstantsTwo.ipm_rho_eq' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.FunnelConstantsTwo.sqp_klv_contract' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.FunnelConstantsTwo.ipm_klv_contract' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.FunnelConstantsTwo.ipm_max_contract' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.FunnelConstantsTwo.rho_gap' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpRestorationGuards.entries_le_max' depends on axioms: [propext, Quot.sound]
+'GlobalizationProofs.SqpRestorationGuards.resume_count_le_max' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.SqpRestorationGuards.accept_between_resumes' depends on axioms: [propext, Quot.sound]
+'GlobalizationProofs.SqpRestorationGuards.latestStalled_iff_stalled' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.SqpRestorationGuards.stall_needs_passes' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpRestorationGuards.no_stall_early' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpRestorationGuards.stall_monotone_window' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.SqpRestorationGuards.no_stall_of_decreasing' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.SqpRestorationGuards.handback_no_worse' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpRestorationGuards.no_worse_gate_not_l1' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.SqpRestorationGuards.episodes_never_increase' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.SqpTrustRegion.soc_step_sound' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpTrustRegion.soc_trigger_subset' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpTrustRegion.hven_grows_tr_active' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpTrustRegion.hven_step_no_growth_unless_active' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.SqpTrustRegion.hven_run_no_growth_unless_active' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.SqpTrustRegion.shrink_count_bound' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpTrustRegion.shrink_run_finite' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpTrustRegion.rejection_run_ends' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpTrustRegion.judge_verdict_total' does not depend on any axioms
+'GlobalizationProofs.SqpElastic.no_loss' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpElastic.witness_feasible' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpElastic.relaxed_iff_no_overshoot' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpElastic.penalty_in_violation_units' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpElastic.exact_penalty_zero_slack' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpElastic.open_slack_price' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpElastic.exhaustion_gain_symmetric' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpElastic.exhaustion_eps_mono' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpElastic.real_worsening_not_exhausted' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpElastic.real_gain_not_exhausted' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpElastic.trigger_implies_admissible' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpElastic.trigger_strict_at_boundary' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpElastic.infeasible_persists_under_shrink' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.SqpElastic.elastic_trigger_floor_equivalent' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.IpmStepRules.ftbAlpha_pos' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmStepRules.ftbAlpha_le_one' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmStepRules.ftb_keeps_margin' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmStepRules.ftb_keeps_positive' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmStepRules.block_min_safe' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmStepRules.eqmult_sign_unprotected' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmStepRules.kNone_dispatch_never' does not depend on any axioms
+'GlobalizationProofs.IpmStepRules.observe_fires_iff' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmStepRules.plateau_or_decrease_never_fires' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.IpmStepRules.zero_best_never_fires' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmStepRules.elevated_window_fires' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmFilterBudget.budgeted_clears_bound' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmFilterBudget.clears_eventually_stop' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmOptionLattice.allTriples_complete' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmOptionLattice.valid_card' does not depend on any axioms
+'GlobalizationProofs.IpmOptionLattice.presets_valid' does not depend on any axioms
+'GlobalizationProofs.IpmOptionLattice.refusals' does not depend on any axioms
+'GlobalizationProofs.IpmWatchdog.accum_outcomes' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmWatchdog.accum_consec_le' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmWatchdog.revert_characterized' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmWatchdog.relax_characterized' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmWatchdog.window_closes' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmWatchdog.snapshot_invariant_along_relax' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.IpmWatchdog.arming_consec_lb' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmWatchdog.consec_le_calls' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmWatchdog.accept_breaks_run' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmWatchdog.mu_change_resets_not_reverts' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.IpmL1Condensation.pivot_pos' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmL1Condensation.recovered_satisfy_eliminated' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.IpmL1Condensation.eliminated_forces_recovery' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.IpmL1Condensation.condensed_iff_row' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmL1Condensation.step_identity' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmConformed.ladder_exponents_cover' depends on axioms: [propext, Quot.sound]
+'GlobalizationProofs.IpmConformed.committed_below_every_tested' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.IpmConformed.committed_not_tested' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmConformed.committed_rung_tested_iff' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmConformed.corrected_27b' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmConformed.unclamped_ratio_unbounded' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmConformed.clamp_sandwich' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmConformed.shipped_exit_implies_klv_gate' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.IpmConformed.shipped_exit_contract' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmConformed.ipm_shipped_exit_contract' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmConformed.ipm_klv_resume_contract' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpCriticality.CriticalityRun.isRun' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpCriticality.CriticalityRun.fFilter_neBot_iff' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.SqpCriticality.CriticalityRun.kind_dichotomy' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.SqpCriticality.CriticalityRun.fstep_decrease' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.SqpCriticality.CriticalityRun.fTail_pred_floor_false' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.SqpCriticality.cauchy_pred_floor' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpCriticality.sq1_fTail_false' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpCriticality.sq1_fTail_crit_frequently_small' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.SqpCriticality.crit_run_h_tendsto' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpCriticality.crit_run_width_pos' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpCriticality.CriticalityRun.fTail_width_const' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.SqpCriticality.sq1_ladder_floor' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpCriticality.sq1_accept_radius' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpCriticality.sq1_trichotomy' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpCriticality.sq1_fTail_liminf' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpCriticality.sq1_trichotomy_with_hb' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpCriticality.sq1_carry_forward_floor' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpCriticality.sq1_carry_forward_fTail_false' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.FilterCriticality.wb_crit_run_theta_tendsto' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.FilterCriticality.mem_of_pair_le' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.FilterCriticality.toLS_model' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.FilterCriticality.cert_rpow_bound' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.FilterCriticality.switch_rpow_linear' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.FilterCriticality.wb_crit_run_pos_margin' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.FilterCriticality.wb_ladder_floor' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.FilterCriticality.wb_accept_window' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.FilterCriticality.wb_fTail_false' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.FilterCriticality.wb_fTail_crit_tendsto' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.FilterCriticality.wb_nonopt_eventually_fstep' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.FilterCriticality.wb_theorem2' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.CriticalityModels.sq1_trichotomy_consistent' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.CriticalityModels.sq1_trichotomy_with_hb_consistent' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.CriticalityModels.wb_theorem2_consistent' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.FilterCriticality.cap_rung_rejected' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.FilterCriticality.wb_cap_cost_theta_stall_exists' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.FilterCriticality.wb_uncapped_first_accept_on_cap_witness' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.CriticalityModels.cf_hstep' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.CriticalityModels.carry_forward_vanishing_without_floor' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.CriticalityModels.sq2_hstep' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.CriticalityModels.sq2_gate_closes' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.CriticalityModels.sq1_trichotomy_pos_consistent' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.CriticalityModels.if2Δ_succ' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.CriticalityModels.if2x_one' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.CriticalityModels.if2x_succ' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.CriticalityModels.if2x_bounds' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.CriticalityModels.if2_bump_le' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.CriticalityModels.if2_trial_nonneg' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.CriticalityModels.if2_fstep' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.CriticalityModels.wb_theorem2_pos_consistent' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.SqpCriticality.noSub_arith' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpCriticality.sq1_noSub_step' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpCriticality.sq1_noSub_propagates' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpCriticality.sq1_noSub_once_fTail_false' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.SqpCriticality.sq1_noSub_of_start_floor' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpCriticality.p1hv_nonneg' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpCriticality.p1_quarter' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpCriticality.p1_half_le' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpCriticality.p1_width' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpCriticality.p1_fstep' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpCriticality.p1_fstep_run' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpCriticality.sq1_noSub_early_index_countermodel' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.SqpCriticality.p1_rung_rejected' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpCriticality.sq1_noSub_early_index_countermodel_ungated_ladder' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.SqpCriticality.nsy_succ' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpCriticality.nsy_pos' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpCriticality.nsy_le' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpCriticality.ns_trial_half' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpCriticality.ns_fstep' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpCriticality.ns_rung0_rejected' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpCriticality.sq1_noSub_propagates_consistent' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.CriticalityModels.sq3y_succ' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.CriticalityModels.sq3y_pos' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.CriticalityModels.sq3y_le' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.CriticalityModels.sq3z_pos' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.CriticalityModels.sq3z_le' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.CriticalityModels.sq3_switch_budget' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.CriticalityModels.sq3_trial_half' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.CriticalityModels.sq3_fstep' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.CriticalityModels.sq3_rung0_rejected' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.CriticalityModels.sq3_L3' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.CriticalityModels.sq3_L7f' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.CriticalityModels.sq3_L7h' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.CriticalityModels.sq3_gate_opens' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.CriticalityModels.sq1_trichotomy_fires_consistent' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.CriticalityModels.sq1_fTail_liminf_fires_consistent' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.CriticalityModels.if2_gate_opens' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.CriticalityModels.wb_theorem2_cert_fires' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.SqpCriticality.normal_model_cost' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpCriticality.sq1Cert_anchor_mono' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpCriticality.above_row_of_monotone' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpCriticality.tangential_total_bridge' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpCriticality.sq1_tangential_bridge_package' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.SqpCriticality.sq1_tangential_bridge_ceil_package' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.SqpCriticality.sq1_trichotomy_tangential' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.CriticalityModels.sq3_L3_above' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.Nonsmooth.HasRightExpansionAt.isLittleO' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.Nonsmooth.hasRightExpansionAt_iff' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.Nonsmooth.HasRightExpansionAt.congr_right' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.Nonsmooth.HasRightExpansionAt.congr_fun' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.Nonsmooth.HasRightExpansionAt.imp_coeff' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.Nonsmooth.coeff_zero_of_isLittleO' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.Nonsmooth.HasRightExpansionAt.unique' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.Nonsmooth.HasRightExpansionAt.add' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.Nonsmooth.HasRightExpansionAt.const_mul' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.Nonsmooth.HasRightExpansionAt.neg' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.Nonsmooth.HasRightExpansionAt.sub' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.Nonsmooth.hasRightExpansionAt_const' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.Nonsmooth.hasRightExpansionAt_poly' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.Nonsmooth.HasRightExpansionAt.tendsto' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.Nonsmooth.HasRightExpansionAt.eventually_pos_of_pos' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.Nonsmooth.HasRightExpansionAt.eventually_pos_of_slope_pos' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.Nonsmooth.hasRightExpansionAt_of_hasDerivAt' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'ContDiffAt.hasRightExpansionAt' depends on axioms: [propext, Classical.choice, Quot.sound]
+'ContDiffAt.hasRightExpansionAt_iteratedDeriv' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.Nonsmooth.HasRightExpansionAt.eq_deriv' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.Nonsmooth.arcPath_zero' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.Nonsmooth.arcPath_ray' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.Nonsmooth.hasArcExpansionAt_ray_iff' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.Nonsmooth.HasArcExpansionAt.add' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.Nonsmooth.HasArcExpansionAt.const_mul' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.Nonsmooth.HasArcExpansionAt.unique' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.Nonsmooth.eventually_lt_of_value_lt' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.Nonsmooth.eventually_lt_of_slope_lt' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.Nonsmooth.HasRightExpansionAt.max_of_value_lt' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.Nonsmooth.HasRightExpansionAt.max_of_slope_lt' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.Nonsmooth.HasRightExpansionAt.abs_of_degenerate' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.Nonsmooth.HasRightExpansionAt.max_of_tie' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.Nonsmooth.sup'_expansion_spec' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.Nonsmooth.active_nonempty' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.Nonsmooth.tie_nonempty' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.Nonsmooth.sup'_hasRightExpansionAt' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.Nonsmooth.eventually_lt_sup'_of_inactive' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.Nonsmooth.HasRightExpansionAt.abs_of_pos' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.Nonsmooth.HasRightExpansionAt.abs_of_neg' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.Nonsmooth.HasRightExpansionAt.abs_of_ne_zero' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.Nonsmooth.HasRightExpansionAt.abs_of_root_slope_pos' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.Nonsmooth.HasRightExpansionAt.abs_of_root_slope_neg' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.Nonsmooth.HasRightExpansionAt.abs_of_root' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.Nonsmooth.HasRightExpansionAt.abs_of_root_degenerate' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.Nonsmooth.HasRightExpansionAt.abs_of_root_degenerate_flat' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.Nonsmooth.HasRightExpansionAt.posPart_of_pos' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.Nonsmooth.HasRightExpansionAt.posPart_of_neg' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.Nonsmooth.HasRightExpansionAt.posPart_of_root_slope_pos' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.Nonsmooth.HasRightExpansionAt.posPart_of_root_slope_neg' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.Nonsmooth.HasRightExpansionAt.posPart_of_root_degenerate' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.Nonsmooth.sigmaArmijo_eq' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.Nonsmooth.sigmaArmijo_pos' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.Nonsmooth.sigmaArmijo_lt_one' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.Nonsmooth.betaFunnel_eq' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.Nonsmooth.remainderFactor_eq' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.Nonsmooth.sigmaEscape_eq' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.Nonsmooth.maxEscapes_eq' does not depend on any axioms
+'GlobalizationProofs.Nonsmooth.hasRightExpansionAt_sum' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.Nonsmooth.composite_h_arc_expansion' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.Nonsmooth.eventually_pos_of_curv_pos' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.Nonsmooth.refute_sound' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.Nonsmooth.probe_step_dominates' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.Nonsmooth.probe_sound' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.Nonsmooth.probe_complete' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.Nonsmooth.escape_armijo_eventually' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.Nonsmooth.multiplier_signs_determined' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.Nonsmooth.pass_quadratic_le_composite' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.Nonsmooth.escape_budget_le' does not depend on any axioms
+'GlobalizationProofs.Nonsmooth.escape_h_strict_chain' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.Nonsmooth.soc_arc_armijo' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.Nonsmooth.soc_full_step_armijo' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.Nonsmooth.soc_arc_funnel' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.Nonsmooth.arc_coefficient_example_ray' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.Nonsmooth.arc_coefficient_example_arc' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.Nonsmooth.arc_coefficient_example_bound_gap' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.Nonsmooth.soc_arc_armijo_first_order' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.Nonsmooth.soc_arc_funnel_first_order' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.Nonsmooth.arcRemainderCoeff_mono' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.Nonsmooth.arcRemainderCoeff_zero' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.Nonsmooth.continuous_arcRemainderCoeff' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.Nonsmooth.hasDerivAt_arcPath' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.Nonsmooth.norm_arcPath_sub_le' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.Nonsmooth.arc_curvature_bound' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.Nonsmooth.arc_expansion_of_lipschitz_hessian' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.Nonsmooth.arcPath_one_two_smul' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.Nonsmooth.soc_armijo_identity' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.Nonsmooth.soc_full_step_armijo_conjunct' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.Nonsmooth.hasDerivAt_quad_zero' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.Nonsmooth.powell_grad_spec' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.Nonsmooth.powell_lagrangian_hessian' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.Nonsmooth.powellC_X' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.Nonsmooth.powellC_XP' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.Nonsmooth.powellF_X' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.Nonsmooth.powellF_XP' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.Nonsmooth.powellDelta_eq' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.Nonsmooth.powellC_XPS' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.Nonsmooth.powellF_drop_XPS' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.Nonsmooth.powell_qp_step' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.Nonsmooth.powell_soc_qp_step' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.Nonsmooth.powell_full_step_fails' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.Nonsmooth.powell_soc_passes' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.Nonsmooth.powell_soc_width_iff' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.Nonsmooth.powellGradCLM_apply' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.Nonsmooth.dotCLM_apply' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.Nonsmooth.powellF_hasFDerivAt' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.Nonsmooth.powellGradCLM_hasFDerivAt' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.Nonsmooth.norm_dotCLM_le' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.Nonsmooth.norm_powellP_le' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.Nonsmooth.norm_two_smul_powellS_le' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.Nonsmooth.powell_modelDecrease_eq' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.Nonsmooth.powell_socgap' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.Nonsmooth.powell_soc_armijo_via_conjunct' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
