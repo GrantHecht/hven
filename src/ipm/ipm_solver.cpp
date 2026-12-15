@@ -1889,6 +1889,11 @@ bool hven::detail::IpmSolverImpl::try_soft_feasibility_step(
     // Already at the KKT point for this μ: trivially reduced, the trial unevaluated. Under the
     // experimental `ipm.line_search_alpha_min` the trial is evaluated and tested like any other
     // (R-3 then asks for an exactly zero trial error): a never-evaluated point is never committed.
+    // UNREACHABLE through a solve, with or without the key: the pre-stage runs only where the
+    // restoration entry is permitted (FeasibilitySwitchRecovery), which needs the constraint
+    // violation above kNearFeasibleGuardFactor * feasibility_tol >= 0 (RestorationStrategy::
+    // near_feasible), and curr_pd includes the infinity norm of those same constraint residuals,
+    // so it is positive here. Kept as the v0.2.0 text; no test can reach it.
     if (curr_pd == 0.0 && !this->experimental_.line_search_alpha_min)
         return true;
 
