@@ -970,6 +970,9 @@ class IpmSolverImpl {
 
     // dense_residual_ratio's residual; sized at its first use.
     Eigen::VectorXd dense_residual_scratch_;
+    /// curvature_test_holds' direction (multiplier block zeroed) and its product with the KKT.
+    Eigen::VectorXd curvature_dir_scratch_;
+    Eigen::VectorXd curvature_kd_scratch_;
 
     // (Re)builds acceptance_/mechanism_/governor_/recovery_ from the current
     // Settings, once per run_phase_sequence() -- after the variable-treatment
@@ -1787,6 +1790,32 @@ class IpmSolverImpl {
     // re-solved. Returns the re-run ladder's factorizations (0: no trigger);
     // finalpert/cumpert/exhausted describe the last re-run; `dc_applied` enters as
     // the step factorization's and leaves as the last re-run's.
+    // The experimental `ipm.perturbed_pivot_curvature_test`'s guard, entered after the step solve
+    // on a factorization the inertia count accepted. When the backend reports perturbed pivots
+    // (> 0), or reports no count at all (Accelerate: unknown is not zero), the count is that of
+    // a perturbed matrix and the solved direction is tested with Chiang & Zavala's inertia-free
+    // curvature condition (curvature_test_holds). On failure the ladder's perturbations are
+    // removed and factor_impl re-runs at max(ipurt, init, incpurt * cumpert) (then
+    // incpurt * cumpert), and `x` is re-solved -- at most
+    // advanced.max_inertia_correction_attempts times; past that `exhausted` is set (the step is
+    // then refused, as after an exhausted ladder). Returns the re-run factorizations (0: no
+    // failure). Arguments as dense_step_singularity_guard's.
+    int perturbed_pivot_curvature_guard(const Eigen::VectorXd &rhs, Eigen::VectorXd &x,
+                                        const Eigen::VectorXd &xsl, double ipurt, double incpurt,
+                                        double &finalpert, double &cumpert, double base_prox,
+                                        double dual_shift, bool &exhausted, bool &dc_applied);
+
+    // Chiang & Zavala 2016 (Comput. Optim. Appl. 64(2), Eq. (28)) on the raw solution `x` of
+    // K x = rhs (the direction is -x): with d the primal and slack part of the direction,
+    // lambda+ = lambda + dlambda the constraint multipliers after the step and c the constraint
+    // residuals (rhs's constraint block),
+    //   d'(W + Sigma + delta_w I) d + max(-(lambda+)'c, 0) >= kCurvatureTestKappa * d'd,
+    // the quadratic form read from the factored KKT buffer's primal-slack block (so it carries
+    // every shift the factorization did). A non-finite left side passes: the non-finite step
+    // screen downstream owns that case.
+    bool curvature_test_holds(const Eigen::VectorXd &rhs, const Eigen::VectorXd &x,
+                              const Eigen::VectorXd &xsl);
+
     int dense_step_singularity_guard(const Eigen::VectorXd &rhs, Eigen::VectorXd &x, double ipurt,
                                      double incpurt, double &finalpert, double &cumpert,
                                      double base_prox, double dual_shift, bool &exhausted,

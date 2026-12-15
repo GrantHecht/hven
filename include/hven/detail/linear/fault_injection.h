@@ -203,6 +203,51 @@ struct InertiaQueryFaultInjector {
     static inline int injected_rc = -1;
 };
 
+// Rewrites the inertia evidence of a successful sparse factorization (BOTH backends; read at
+// the end of each adapter's evidence builder, after the real report): the counts the backend is
+// said to have reported, and its perturbed-pivot count. The factorization, its solves and its
+// numerics are untouched. Built for the experimental `ipm.perturbed_pivot_curvature_test`
+// (tests/ipm/seam/test_ipm_curvature_test_seams.cpp): MKL Pardiso, after static pivot
+// perturbation, reports the inertia of the PERTURBED matrix with a positive perturbed-pivot
+// count -- the expected inertia although the true matrix has an extra negative eigenvalue
+// (measured on CUTEst STEENBRC/STEENBRE, where the refined solve of the true matrix gave an
+// uphill direction). Faithful for a consumer that reads only the evidence and the solve,
+// which is all the interior-point inertia test and the curvature test read; NOT faithful for a
+// claim about how Pardiso's own refinement behaves on a perturbed factor (the solve here is the
+// unperturbed matrix's). `perturbed`: 0 keeps the backend's count, 1 reports
+// `perturbed_value`, 2 reports no count (Accelerate's shape).
+struct InertiaEvidenceOverride {
+    static inline bool active = false;
+    static inline std::int64_t report_negative = -1; // >= 0: negative count reported (positive =
+                                                     // dim - it, zero = 0); < 0 keeps the counts
+    static inline int perturbed = 0;
+    static inline std::int64_t perturbed_value = 0;
+    static inline int applied = 0; // evidence reports rewritten
+
+    static void reset() {
+        active = false;
+        report_negative = -1;
+        perturbed = 0;
+        perturbed_value = 0;
+        applied = 0;
+    }
+
+    template <class Evidence> static void apply(Evidence &evidence, std::int64_t dim) {
+        if (!active)
+            return;
+        ++applied;
+        if (report_negative >= 0) {
+            evidence.negative = static_cast<decltype(evidence.negative)>(report_negative);
+            evidence.positive = static_cast<decltype(evidence.positive)>(dim - report_negative);
+            evidence.zero = 0;
+        }
+        if (perturbed == 1)
+            evidence.perturbed_pivots = static_cast<decltype(evidence.negative)>(perturbed_value);
+        else if (perturbed == 2)
+            evidence.perturbed_pivots.reset();
+    }
+};
+
 // NOT a fault injector -- a pure OBSERVER (MKL only), riding the same
 // target-wide HVEN_TESTING seam. It never changes behavior --
 // SymmetricFactor::analyze() (MKL) records what iparm[1] / iparm[12]

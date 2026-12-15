@@ -23,5 +23,6 @@
     X(SqpRestorationProximity, 5, "sqp.restoration_proximity", double)                     \
     X(SqpRowScalingPowerOfTwo, 6, "sqp.row_scaling_power_of_two", bool)                    \
     X(IpmLineSearchAlphaMin, 7, "ipm.line_search_alpha_min", bool)                         \
-    X(IpmAcceptanceResetOnFreeMu, 8, "ipm.acceptance_reset_on_free_mu", bool)
+    X(IpmAcceptanceResetOnFreeMu, 8, "ipm.acceptance_reset_on_free_mu", bool)               \
+    X(IpmPerturbedPivotCurvatureTest, 9, "ipm.perturbed_pivot_curvature_test", bool)
 // clang-format on

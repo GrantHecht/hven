@@ -57,5 +57,8 @@
     X(IpmLineSearchTinySteps, 38, "ipm.line_search_tiny_steps") \
     X(IpmLineSearchWatchdogSteps, 39, "ipm.line_search_watchdog_steps") \
     X(IpmLineSearchSoftSteps, 40, "ipm.line_search_soft_steps") \
-    X(IpmAcceptanceFreeMuResets, 41, "ipm.acceptance_free_mu_resets")
+    X(IpmAcceptanceFreeMuResets, 41, "ipm.acceptance_free_mu_resets") \
+    X(IpmCurvatureTests, 42, "ipm.curvature_tests") \
+    X(IpmCurvatureTestFailures, 43, "ipm.curvature_test_failures") \
+    X(IpmCurvatureTestsUnknownPivots, 44, "ipm.curvature_tests_unknown_pivots")
 // clang-format on

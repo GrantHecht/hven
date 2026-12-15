@@ -6277,3 +6277,21 @@ Tier: experimental | Since: 0.2.1 | Owner: `ipm.acceptance_reset_on_free_mu` | W
 
 Interior-point filter: free-mode iterations at which the filter held stored (phi, theta) pairs and discarded them before the line search, because their barrier objectives belong to earlier barrier parameters (Nocedal-Waechter-Waltz 2009 Sec. 5). Owned by ipm.acceptance_reset_on_free_mu: written only when it is set.
 
+### `diagnostics.experimental.ipm.curvature_tests`
+
+Tier: experimental | Since: 0.2.1 | Owner: `ipm.perturbed_pivot_curvature_test` | Written only when `ipm.perturbed_pivot_curvature_test` is true
+
+Interior-point KKT: curvature tests run (Chiang & Zavala 2016 Eq. (28)) on a direction solved on a factorization the inertia test accepted while it reported perturbed pivots, or no perturbed-pivot count at all; a re-solved direction is tested again. Owned by ipm.perturbed_pivot_curvature_test: written only when it is set.
+
+### `diagnostics.experimental.ipm.curvature_test_failures`
+
+Tier: experimental | Since: 0.2.1 | Owner: `ipm.perturbed_pivot_curvature_test` | Written only when `ipm.perturbed_pivot_curvature_test` is true
+
+Interior-point KKT: curvature tests failed (each raised delta_w through the inertia ladder and re-solved, or, past advanced.max_inertia_correction_attempts, refused the step). Owned by ipm.perturbed_pivot_curvature_test: written only when it is set.
+
+### `diagnostics.experimental.ipm.curvature_tests_unknown_pivots`
+
+Tier: experimental | Since: 0.2.1 | Owner: `ipm.perturbed_pivot_curvature_test` | Written only when `ipm.perturbed_pivot_curvature_test` is true
+
+Interior-point KKT: the curvature tests of ipm.curvature_tests that ran because the backend reported no perturbed-pivot count (Apple Accelerate), not a positive one. Owned by ipm.perturbed_pivot_curvature_test: written only when it is set.
+

@@ -323,6 +323,9 @@ InertiaEvidence evidence_of(const detail::FactorSession &session) {
     evidence.zero = session.dim() - evidence.positive - evidence.negative;
     evidence.zero_is_derived = true;
     evidence.perturbed_pivots = session.num_perturbed_pivots();
+#ifdef HVEN_TESTING
+    detail::testing::InertiaEvidenceOverride::apply(evidence, session.dim());
+#endif
     return evidence;
 }
 
