@@ -26,10 +26,20 @@ Option names are as in [options-reference.md](options-reference.md), counter nam
    outside the funnel. *Today:* `advanced.restoration_mode` `kL1Nested` or `kProximalSwitch` (both
    experimental) route that case to restoration instead, while their entry is permitted. The
    experimental key `experimental.ipm.line_search_alpha_min` (0.2.1, off by default) closes the
-   gap under `kFilter`, `kFunnel` and `kMerit`: the ladder runs down to a minimum step and a ladder
-   that finds no acceptable trial is never committed -- restoration when configured, else a stop
-   as `kAcceptable` at an acceptable iterate or as `kStalled` (stop reason `kStageStalled`). The
-   experimental counter `ipm.untested_step_commits` counts the untested commits of a solve.
+   gap under `kFilter`, `kFunnel` and `kMerit`: the ladder runs down to a minimum step (it does not
+   read `max_line_search_backtracks`, and tests at most 100 trials) and a ladder that finds no
+   acceptable trial is never committed -- restoration when configured, else the phase stops, as
+   `kAcceptable` at an acceptable iterate or as `kStalled` (stop reason `kStageStalled`). In a
+   multi-phase configuration the next phase may then run from that point. Under the key the
+   filter's and funnel's acceptance comparisons carry Waechter-Biegler 2006's round-off relaxation
+   (section 3.10), and three published exceptions still commit a step the acceptance test did not
+   accept, each counted: the tiny step (section 3.9, `ipm.line_search_tiny_steps`; after two in a
+   row the barrier parameter is reduced, and at its floor the phase stops as above), the
+   watchdog's relaxed step (section 3.2, `ipm.line_search_watchdog_steps`), and the soft
+   feasibility pre-stage of `kL1Nested` restoration (section 3.3.2, `ipm.line_search_soft_steps`,
+   after the filter is augmented with the iterate). The merit test (`kMerit`) has no published
+   round-off relaxation and is not relaxed. The experimental counter `ipm.untested_step_commits`
+   counts the untested commits of a solve.
 2. **Interior-point barrier parameter in free mode.** Under the default barrier governor
    (`advanced.barrier_governor_mode` `kMonitored`), free mode may change the barrier parameter at
    every iteration. The acceptance state (the filter, or the funnel under `kFunnel`) is reset only

@@ -88,7 +88,7 @@ std::string ipm_status_message(const SolveResult &result, StopReason reason,
         // detail: empty on every exit but the stop at an acceptable iterate when
         // an iteration's KKT factorization left no numerics, or (under the
         // experimental ipm.line_search_alpha_min) when its line search found no
-        // acceptable trial step.
+        // acceptable trial step or its tiny-step rule ended the phase.
         if (!detail.empty()) {
             return fmt::format(
                 "converged to an acceptable level: the acceptable tolerances were met; {}", detail);
@@ -103,8 +103,9 @@ std::string ipm_status_message(const SolveResult &result, StopReason reason,
         }
         return "locally infeasible";
     case SolveStatus::kStalled:
-        // detail: empty on every exit but the line search that found no
-        // acceptable trial step (the experimental ipm.line_search_alpha_min).
+        // detail: empty on every exit but the two the experimental
+        // ipm.line_search_alpha_min adds: the line search that found no acceptable
+        // trial step, and the tiny-step rule's ending.
         return with_detail("stalled: the iteration stopped making progress", detail);
     case SolveStatus::kDiverging:
         return "diverging: the iterates grew without bound";
