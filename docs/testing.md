@@ -1933,6 +1933,25 @@ build it records the observed signature as the `mkl_dispatch` gtest property. Re
 zero changed lines inside `#if HVEN_TEST_ROUTE_REFERENCE`. Design:
 `docs/notes/2026-10-m7-wx-ci-design.md`.
 
+**A route claim across two processes is a route claim too** (`QpDump.PythonReader`).
+The dump self-test (`tests/qp/oracle_harness/qpio_selftest.py`) replays a
+fixture once in the version-1 route's process and once, from the version-2 dump
+the library wrote, in a fresh process. Its reader/writer claims stay exact on
+every platform: the written dump's every solve input (`infinite_bound`, opts,
+overrides, `hkc`, the problem and seed sections) is bit-equal to the fixture's.
+The equality of the two replays' result files is a route claim: asserted line
+for line on the reference build only (the third argument, CMake's
+`_hven_reference_dispatch`, the probe verdict behind `HVEN_TEST_ROUTE_REFERENCE`);
+off it the `status` line must agree and any other differing line is printed as
+`UNOBSERVED-ROUTE`, not failed. Observation behind the rule: on the GitHub macOS
+runner (Apple Accelerate, `VECLIB_MAXIMUM_THREADS=1`) the two processes,
+replaying bit-equal data, returned different walk counters on
+`walk-degen/Aq_CRESC100_m12_soc.txt` (arms `cr` and `on`: `eqp_polish_steps`
+13 vs 14, `border_refine_steps` 220 vs 231, same status) at `f651ed1f8` and
+again at `6fa60cf3d` (run 49460477885 attempt 2, 2026-12-15; attempt 1 of the
+same run passed). 220 pinned repeats on an M1 Pro (Apple clang 21, macOS 27.2)
+did not reproduce it; it has not been seen on Linux or Windows.
+
 **Origin entries `D14`–`D19`/`D22` are cited but not readable here.** The SQP
 suite arrived carrying citations to four origin notes
 (`2026-07-28-accelerate-audit-checklist.md`,
