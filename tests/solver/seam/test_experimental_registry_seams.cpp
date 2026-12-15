@@ -374,7 +374,8 @@ TEST(ExperimentalCountersSeam, ActivationSetsExactlyTheUnownedAndEffectivelyOwne
         EXPECT_EQ(written_names(k),
                   (V{"ipm.untested_step_commits", "ipm.line_search_exhausted_ladders",
                      "ipm.line_search_rungs_tested", "ipm.line_search_alpha_min_exits",
-                     "ipm.line_search_failure_exits"}));
+                     "ipm.line_search_failure_exits", "ipm.line_search_tiny_steps",
+                     "ipm.line_search_watchdog_steps", "ipm.line_search_soft_steps"}));
     }
     { // The test layer: the unowned counter, whatever the owners say.
         hven::ExperimentalCounters c;
@@ -436,13 +437,14 @@ TEST(ExperimentalCountersSeam, ARemovedCounterRefusesByIdAndByName) {
 }
 
 TEST(ExperimentalCountersSeam, TheProbeRowsTakeTheTopSlots) {
-    // The three probe rows after the 37 production counters (qp.witness_*, slots 0-25; the six
-    // qp.converged_refinement counters, slots 26-31; the five ipm.* line-search counters, slots
-    // 32-36).
-    EXPECT_EQ(hven::detail::kExperimentalCounterCount, 37U + 3U);
+    // The three probe rows after the 40 production counters (qp.witness_*, slots 0-25; the six
+    // qp.converged_refinement counters, slots 26-31; the eight ipm.* line-search counters, slots
+    // 32-39).
+    EXPECT_EQ(hven::detail::kExperimentalCounterCount, 40U + 3U);
     EXPECT_EQ(hven::detail::experimental_counter_slot(26u), 25U);
     EXPECT_EQ(hven::detail::experimental_counter_slot(32u), 31U);
     EXPECT_EQ(hven::detail::experimental_counter_slot(37u), 36U);
+    EXPECT_EQ(hven::detail::experimental_counter_slot(40u), 39U);
     EXPECT_EQ(hven::detail::experimental_counter_slot(4294967270u), 127U);
     EXPECT_EQ(hven::detail::experimental_counter_slot(4294967271u), 126U);
     EXPECT_EQ(hven::detail::experimental_counter_slot(4294967272u), 125U);
