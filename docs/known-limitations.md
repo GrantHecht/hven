@@ -46,7 +46,14 @@ Option names are as in [options-reference.md](options-reference.md), counter nam
    when a monotone barrier subproblem begins: at the switch to monotone mode and at each decrease
    of the parameter there. A change of the parameter in free mode, and the return to free mode, do
    not reset it, so trials are judged against entries recorded under earlier values of the
-   parameter.
+   parameter. The experimental key `experimental.ipm.acceptance_reset_on_free_mu` (0.2.1, off by
+   default) empties the filter at every free-mode iteration instead -- Nocedal, Waechter and Waltz
+   2009, section 5: in the free mode the line search enforces progress in "a filter (without
+   history)" for the current barrier problem, and global convergence there is the governor's own
+   progress test (their Algorithm A). The filter's clear budget, its theta bounds and a
+   restoration stash are kept, and a nested restoration phase is not affected. The funnel's width
+   bounds the constraint violation only, which does not depend on the barrier parameter, and is
+   not reset. Counted by `ipm.acceptance_free_mu_resets`.
 3. **Interior-point restoration exits (only where restoration is on).** Restoration is off by
    default. The presets `filter_l1`, `soc_recovery_l1` and `merit_l1` select the nested l1 mode
    (`kL1Nested`) and `soc_proximal` the proximal mode (`kProximalSwitch`); setting

@@ -233,7 +233,12 @@ inline constexpr std::uint8_t kCounterLayerTest = 8;
       "Sec. 3.3.2, Algorithm KKT Error Reduction): the first, evaluated trial committed on the " \
       "primal-dual error test although the acceptance test rejected it. A published exception " \
       "to never committing a rejected step. Owned by ipm.line_search_alpha_min: written only " \
-      "when it is set.")
+      "when it is set.") \
+    X(41u, 40, 8u, ::hven::detail::kCounterLayerIpm, "0.2.1", \
+      "Interior-point filter: free-mode iterations at which the filter held stored (phi, theta) " \
+      "pairs and discarded them before the line search, because their barrier objectives belong " \
+      "to earlier barrier parameters (Nocedal-Waechter-Waltz 2009 Sec. 5). Owned by " \
+      "ipm.acceptance_reset_on_free_mu: written only when it is set.")
 #define HVEN_EXPERIMENTAL_REMOVED_COUNTERS(X) /* empty at v0.2.0 */
 
 #if defined(HVEN_TESTING)

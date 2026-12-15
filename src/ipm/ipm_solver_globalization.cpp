@@ -2167,6 +2167,20 @@ void FilterAcceptance::reset_bounds() {
     }
 }
 
+bool FilterAcceptance::reset_barrier_history() {
+    // Ipopt FilterLSAcceptor::Reset, the free-mode half of the adaptive update's line-search
+    // reset (Nocedal-Wachter-Waltz 2009 Sec. 5: a filter without history in the free mode).
+    // The clear budget, the theta bounds and the restoration stash are deliberately kept: see
+    // the declaration.
+    const bool discarded = filter_.size() > 0;
+    filter_.clear();
+    successive_filter_rejections_ = 0;
+    last_rejection_was_filter_ = false;
+    restoration_start_prepared_ = false;
+    disarm_retraction();
+    return discarded;
+}
+
 bool FilterAcceptance::is_acceptable_to_current(double phi_trial, double theta_trial,
                                                 double phi_current, double theta_current) const {
     // (1a) barrier-objective ceiling (Ipopt IsAcceptableToCurrentIterate's

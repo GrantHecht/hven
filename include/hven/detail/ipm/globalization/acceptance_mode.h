@@ -87,6 +87,19 @@ class AcceptanceStrategy {
     /// state survive, because the restoration-exit test reduces against it.
     virtual void reset() = 0;
 
+    /// @brief Free-mode barrier hook (experimental key `ipm.acceptance_reset_on_free_mu` only):
+    /// called at every iteration the barrier governor spends in its free mode (Nocedal, Wächter
+    /// & Waltz 2009 §5: there the line search enforces progress in "a filter (without history)"
+    /// defined for the current barrier problem; Ipopt's adaptive update resets its line search on
+    /// every free-mode iteration). Discards exactly the state that stores barrier-objective values
+    /// φ_μ of an earlier iterate, which belong to another barrier function once μ moves; keeps
+    /// everything that depends on θ alone or counts across the phase (the θ_min/θ_max bounds,
+    /// the filter's clear budget, a restoration stash). Unlike reset() it re-initializes nothing.
+    /// @return Whether stored state was discarded (a counter reads it). Default: nothing stored
+    ///   depends on μ (the funnel's width bounds θ only; the merit test keeps a penalty and a θ
+    ///   record), so nothing is discarded.
+    virtual bool reset_barrier_history() { return false; }
+
     /// @brief Selects which driving path GlobalizationMechanism::compute_step
     /// uses.
     /// @retval true Fused classic path: compute_step forwards straight to

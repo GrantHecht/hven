@@ -56,5 +56,6 @@
     X(IpmLineSearchFailureExits, 37, "ipm.line_search_failure_exits") \
     X(IpmLineSearchTinySteps, 38, "ipm.line_search_tiny_steps") \
     X(IpmLineSearchWatchdogSteps, 39, "ipm.line_search_watchdog_steps") \
-    X(IpmLineSearchSoftSteps, 40, "ipm.line_search_soft_steps")
+    X(IpmLineSearchSoftSteps, 40, "ipm.line_search_soft_steps") \
+    X(IpmAcceptanceFreeMuResets, 41, "ipm.acceptance_free_mu_resets")
 // clang-format on

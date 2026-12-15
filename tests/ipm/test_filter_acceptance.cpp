@@ -589,6 +589,76 @@ TEST(FilterAcceptance, ResetClearsEverythingAndReArms) {
 }
 
 // ===========================================================================
+// The free-mode barrier hook (experimental ipm.acceptance_reset_on_free_mu): the
+// stored pairs carry phi of an earlier barrier parameter and are discarded; the
+// clear budget, the theta bounds and the stash are not touched.
+// ===========================================================================
+
+// BRITGAS, iteration 82 -> 83 (the measured stall, ipm-diag FINDING 4): an H-type
+// accept at mu = 1e-12 stored the margined pair of (theta = 4.18e-5,
+// phi = -1.2571e-7); the governor's free mode then raised mu to 8.727e-10, at which
+// the current point reads (theta = 5.2e-2, phi = 1.45e-7) -- inside the stale
+// filter, so every trial that improves on the current point in one coordinate
+// only is dominated by the stored pair. After the hook the same trial is accepted.
+TEST(FilterAcceptance, FreeModeHookDiscardsTheStaleBarrierHistory) {
+    FilterAcceptance a;
+    FilterPrimeCeilingReject(a, 4.18e-5);
+    ASSERT_TRUE(FilterHType(a, 4.18e-5, -1.2571e-7, 4.0e-5, -1.2571e-7)); // seed at mu = 1e-12
+    ASSERT_EQ(a.filter_size(), 1u);
+    // mu moved: the current point and a trial that reduces theta by 1 % at a slightly
+    // lower phi -- acceptable to the current point, dominated by the stale pair.
+    for (double scale = 1.0; scale >= 1e-12; scale *= 0.5)
+        EXPECT_FALSE(
+            FilterHType(a, 5.2e-2, 1.45e-7, 5.2e-2 * (1.0 - 1e-2 * scale), 1.45e-7 - 1e-9 * scale))
+            << "rung " << scale;
+    EXPECT_TRUE(a.reset_barrier_history());
+    EXPECT_EQ(a.filter_size(), 0u);
+    EXPECT_TRUE(FilterHType(a, 5.2e-2, 1.45e-7, 5.2e-2 * (1.0 - 1e-2), 1.45e-7 - 1e-9));
+    EXPECT_TRUE(a.reset_barrier_history()) << "the H-type accept stored the current pair";
+    EXPECT_EQ(a.filter_size(), 0u);
+    EXPECT_FALSE(a.reset_barrier_history()) << "nothing stored: nothing discarded";
+}
+
+TEST(FilterAcceptance, FreeModeHookKeepsTheClearBudgetAndTheThetaBounds) {
+    FilterAcceptance a;
+    FilterPrimeCeilingReject(a, 4.0);
+    ASSERT_TRUE(FilterHType(a, 4.0, 20.0, 1.0, 20.0)); // seed E
+    for (int i = 1; i <= kFilterResetTrigger; ++i) {
+        FilterMembershipReject(a);
+        FilterFTypeAccept(a);
+    }
+    ASSERT_EQ(a.filter_resets(), 1); // the heuristic cleared once
+    ASSERT_TRUE(FilterHType(a, 4.0, 20.0, 1.0, 20.0));
+    FilterMembershipReject(a);
+    FilterFTypeAccept(a);
+    ASSERT_EQ(a.successive_filter_rejections(), 1);
+    const double theta_min = a.theta_min();
+    const double theta_max = a.theta_max();
+
+    EXPECT_TRUE(a.reset_barrier_history());
+    EXPECT_EQ(a.filter_size(), 0u);
+    EXPECT_EQ(a.successive_filter_rejections(), 0) << "the streak referred to the gone entries";
+    EXPECT_EQ(a.filter_resets(), 1) << "the clear budget is neither consumed nor replenished";
+    EXPECT_EQ(a.theta_min(), theta_min);
+    EXPECT_EQ(a.theta_max(), theta_max);
+    // The bounds stay initialized: a trial above the old theta_max is still refused at the
+    // ceiling (a reset() would re-arm theta_0 from the next current point instead).
+    EXPECT_FALSE(FilterHType(a, 1e6, 20.0, theta_max * 1.5, 20.0));
+}
+
+TEST(FilterRestoration, FreeModeHookKeepsTheStash) {
+    FilterAcceptance a;
+    FilterPrimeCeilingReject(a, 4.0);
+    ASSERT_TRUE(FilterHType(a, 4.0, 20.0, 1.0, 20.0));
+    a.notify_switch_to_feasibility(pm(2.0, 15.0, 0.0));
+    const std::size_t stashed = a.stashed_filter_size();
+    ASSERT_GT(stashed, 0u);
+    a.reset_barrier_history();
+    EXPECT_TRUE(a.in_feasibility_phase());
+    EXPECT_EQ(a.stashed_filter_size(), stashed);
+}
+
+// ===========================================================================
 // Restoration-exit test (Ipopt IpRestoConvCheck / IpRestoFilterConvCheck):
 //   θ_trial ≤ max(kKappaResto·θ_ref, restoration_constraint_tol_)   (Tmax floor)
 //   AND acceptable to the PRESERVED (stashed) optimality filter

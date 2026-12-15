@@ -75,7 +75,8 @@ Each option has a tier, shown in [options-reference.md](options-reference.md) an
   `removed_experimental_options()` lists the tombstones (`options_reference.h`).
 - Every live key records the release that added it. In 0.2.0 every key's `since` is `"0.2.0"`,
   and no non-experimental row has one. Those six keys are SQP-scope; 0.2.1 adds the
-  interior-point engine's first, `ipm.line_search_alpha_min` (`since` `"0.2.1"`). No key has been
+  interior-point engine's first, `ipm.line_search_alpha_min`, and `ipm.acceptance_reset_on_free_mu`
+  (`since` `"0.2.1"`). No key has been
   removed yet. The test
   `ExperimentalOptions.TheExperimentalInfoRowsAreTheRegistrysAndNoTombstoneExists`
   (`tests/solver/test_experimental_options.cpp`) checks this exact list.

@@ -4520,6 +4520,24 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
         // classic path (mu_event stays false there).
         if (mu_event) {
             this->acceptance_->reset();
+        } else if (this->experimental_.acceptance_reset_on_free_mu && !nested_active &&
+                   !kkt_no_numerics && (this->inequal_cons_ > 0 || this->bounds_) &&
+                   !governor_->in_monotone_mode()) [[unlikely]] {
+            // The free mode's line search, under the experimental
+            // `ipm.acceptance_reset_on_free_mu`: a filter without history (Nocedal, Wächter &
+            // Waltz 2009 §5; Ipopt AdaptiveMuUpdate resets its line search on every free-mode
+            // iteration, the switch to the fixed mode being the mu_event above). Every free
+            // iteration, not only those whose μ moved: the free mode's convergence is the
+            // governor's progress test (NWW 2009 Algorithm A), not the filter's, and keeping
+            // history only while the oracle happens to repeat its μ (at a clamp) would make the
+            // free-mode acceptance depend on that accident, which no theory asks for. Not inside a
+            // nested restoration phase: its line search runs on the phase's own filter, over the
+            // restoration subproblem (Ipopt runs that phase monotone), and is left as it was.
+            // With no barrier term or no numerics the barrier parameter did not move and no line
+            // search follows.
+            if (this->acceptance_->reset_barrier_history())
+                exp_slot(this->result_.counters.diagnostics.experimental,
+                         kExpSlotIpmAcceptanceFreeMuResets)++;
         }
 
         // [NEWTON FORM IN] Install the mu-form variable-bound terms on the primal

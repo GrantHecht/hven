@@ -10,6 +10,7 @@ set(_hven_ipm_sources
     test_acceptance_retraction.cpp
     test_classic_merit_restoration.cpp
     test_filter_acceptance.cpp
+    test_free_mu_acceptance_reset.cpp
     test_funnel_acceptance.cpp
     test_ipm_counters.cpp
     test_ipm_phase_status.cpp
