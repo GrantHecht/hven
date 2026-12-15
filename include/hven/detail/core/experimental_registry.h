@@ -100,7 +100,27 @@
     X(6, row_scaling_power_of_two, false, false, r_any(), "0.2.0",                                \
       "Round each row factor to the nearest power of two after the clamp. Read when the row "     \
       "layer runs.")
-#define HVEN_EXPERIMENTAL_IPM_OPTIONS(X) /* empty at v0.2.0 */
+#define HVEN_EXPERIMENTAL_IPM_OPTIONS(X)                                                           \
+    X(7, line_search_alpha_min, false, false, r_any(), "0.2.1",                                   \
+      "EXPERIMENTAL -- the default flip is pending a ruling on the evidence. "                     \
+      "The line search never commits a step its acceptance test did not accept. True: the "       \
+      "backtracking ladder of the filter, funnel and merit tests runs down to a minimum step "    \
+      "alpha_min instead of stopping after advanced.max_line_search_backtracks trials -- the "    \
+      "filter's alpha_min is Waechter-Biegler 2006 Eq. (23) on the slope the switching "          \
+      "condition uses (gamma_alpha 0.05), floored at 1e-12; the funnel's is the constant 1e-12 "  \
+      "(KLV's Algorithm 4 leaves alpha_min a parameter; 1e-12 is Uno's default); the merit "      \
+      "test's is that floor -- and a ladder that finds no acceptable trial moves nothing. "       \
+      "advanced.max_line_search_backtracks keeps acting as a cap on the trials when it is set "   \
+      "to anything but its default 2. Then, in order: feasibility restoration when "             \
+      "advanced.restoration_mode configures it and the entry is permitted; else, outside "        \
+      "restoration, a stop at the current iterate as kAcceptable when it meets the acceptable "   \
+      "tolerances; else a stop as kStalled (StopReason kStageStalled), the message naming the "   \
+      "failed line search. The watchdog's relaxed step stays the one exception and takes the "    \
+      "first (evaluated) trial, the full step. Extended backtracking is inert. Refused under "    \
+      "acceptance_mode kClassicMerit, whose ladder it does not change. Writes the counters "      \
+      "ipm.line_search_alpha_min_exits and ipm.line_search_failure_exits. False (the default): "  \
+      "after max_line_search_backtracks rejected trials the step one division below the last "    \
+      "trial is committed untested (counted by ipm.untested_step_commits).")
 #define HVEN_EXPERIMENTAL_REMOVED_OPTIONS(X) /* empty at v0.2.0 */
 
 #if defined(HVEN_TESTING)

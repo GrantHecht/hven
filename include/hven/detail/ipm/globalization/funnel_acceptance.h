@@ -111,6 +111,17 @@ class FunnelAcceptance final : public SwitchingAcceptance {
     /// never calls is_iterate_acceptable, e.g. converges at the initial iterate).
     void append_diagnostics(IpmPhaseReport &report) const override;
 
+    /// The minimum trial step (experimental `ipm.line_search_alpha_min`): the constant
+    /// kLineSearchAlphaMinFloor. KLV 2026 Algorithm 4 takes alpha_min as a parameter and states
+    /// no rule; a rule derived from the funnel's own tests is <= 0 inside the inner funnel (the
+    /// h-type test is relative to the width, not to the current iterate), so a positive constant
+    /// is what ends a failing funnel ladder. A labeled choice: Uno's default.
+    double minimum_step_length(const ProgressMeasures &current, double slope) const override {
+        (void)current;
+        (void)slope;
+        return kLineSearchAlphaMinFloor;
+    }
+
     /// Restoration-exit test: membership (against the stashed width while in
     /// the feasibility phase) AND theta_trial <= beta*theta_ref.
     bool is_infeasibility_sufficiently_reduced(const ProgressMeasures &reference,

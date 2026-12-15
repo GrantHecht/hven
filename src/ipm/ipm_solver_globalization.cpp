@@ -1042,8 +1042,36 @@ double BacktrackingLineSearch::generic_line_search(
     // DXSL.primals_slacks — the exact quantity ls_l1/ls_auglang call `vv`.
     const double dirderiv = v_rhs.prim_dual_grad().dot(v_dxsl.primals_slacks());
 
+    // THE MINIMUM-STEP LADDER (experimental `ipm.line_search_alpha_min`; off by default, and then
+    // the loop below is the v0.2.0 fixed-count ladder, token for token in its arithmetic). On:
+    // the first trial (α = 1) is always tested (Ipopt's `n_steps == 0`); every later trial is
+    // tested only while α ≥ α_min, the strategy's minimum step (W&B 2006 A-5.10; KLV 2026
+    // Algorithm 4), computed once, after the first trial, so a lazily-initialized strategy state
+    // is in place. advanced.max_line_search_backtracks stays a cap when it is set to anything but
+    // its default -- IpmOptions records no is-set bit, so an explicit 2 reads as the default.
+    const bool alpha_min_ladder = ctx.alpha_min_ladder_;
+    const int max_trials = ctx.opts_.advanced.max_line_search_backtracks;
+    const bool explicit_cap = max_trials != IpmAdvancedOptions{}.max_line_search_backtracks;
+    LineSearchLadderReport report;
+
     double alpha = 1.0;
-    for (int j = 0; j < ctx.opts_.advanced.max_line_search_backtracks; j++) {
+    for (int j = 0;; j++) {
+        if (!alpha_min_ladder) {
+            if (j >= max_trials)
+                break;
+        } else {
+            if (explicit_cap && j >= max_trials)
+                break;
+            if (j > 0) {
+                if (report.alpha_min == 0.0)
+                    report.alpha_min = acceptance.minimum_step_length(current, dirderiv);
+                if (alpha < report.alpha_min) {
+                    report.alpha_min_exit = true;
+                    break;
+                }
+            }
+        }
+        ++report.rungs_tested;
         double ptest = 0.0;
         double btest = 0.0;
         double theta_t = 0.0;
@@ -1091,6 +1119,8 @@ double BacktrackingLineSearch::generic_line_search(
                 Citer.first_rejection_iter < 0 ? j : Citer.first_rejection_iter;
         }
     }
+    if (ctx.ladder_report_ != nullptr)
+        *ctx.ladder_report_ = report;
     return alpha;
 }
 
@@ -1544,6 +1574,10 @@ RecoveryChain::Action ExtendedBacktrackRecovery::on_step_rejected(
     const int max_extended = ctx.opts_.advanced.max_extended_backtracks;
     if (max_extended <= 0)
         return Action::kAcceptAsIs; // defensive: only built when ls_extended_iters_ > 0.
+    // Under the experimental `ipm.line_search_alpha_min` the ordinary ladder already ran down to
+    // the strategy's minimum step: continuing it would test steps below α_min. Inert.
+    if (ctx.alpha_min_ladder_)
+        return Action::kAcceptAsIs;
 
     // Extended backtracking is a pure α-schedule extension — acceptance-
     // strategy-neutral. It re-drives the acceptance backtrack (through the
@@ -2035,6 +2069,22 @@ void FunnelAcceptance::notify_switch_to_optimality(const ProgressMeasures &curre
 // the rule-by-rule Ipopt citations; the code below transcribes the
 // acceptable-to-current test (1a), the acceptable-to-filter test (1b), the
 // augmentation (2), and the filter-reset heuristic (4) documented there.
+
+double FilterAcceptance::minimum_step_length(const ProgressMeasures &current, double slope) const {
+    // W&B 2006 Eq. (23), in Ipopt's FilterLSAcceptor::CalculateAlphaMin form, on the slope and
+    // θ_min the switching test reads (compute_switching_holds: switching holds iff
+    // α > δ θ^{s_θ} / (−slope)^{s_φ}, tested only when θ ≤ θ_min and slope < 0).
+    const double theta = current.infeasibility;
+    double alpha_min = kFilterGammaTheta;
+    if (slope < 0.0) {
+        alpha_min = std::min(kFilterGammaTheta, kFilterGammaPhi * theta / (-slope));
+        if (theta <= switching_theta_min(current)) {
+            alpha_min = std::min(alpha_min, kSwitchingDelta * std::pow(theta, kSwitchingSTheta) /
+                                                std::pow(-slope, kSwitchingSPhi));
+        }
+    }
+    return std::max(kFilterAlphaMinFrac * alpha_min, kLineSearchAlphaMinFloor);
+}
 
 void FilterAcceptance::initialize_bounds(double theta_0) {
     // Start the phase with an empty filter (Ipopt Reset; the θ_max ceiling is

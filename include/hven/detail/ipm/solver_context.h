@@ -28,6 +28,18 @@ namespace hven::detail {
 // is exactly when every restoration branch that consults it is provably dead.
 class RestorationStrategy;
 
+/// What one generic backtracking ladder did (generic_line_search). Reporting only: no control
+/// flow inside the ladder reads it.
+struct LineSearchLadderReport {
+    /// Trials whose evaluation was attempted (an un-evaluable trial counts).
+    int rungs_tested = 0;
+    /// The ladder ended because the next trial step fell below alpha_min (only with
+    /// alpha_min_ladder_ set).
+    bool alpha_min_exit = false;
+    /// The minimum step the ladder used (0 when alpha_min_ladder_ is off or it was never needed).
+    double alpha_min = 0.0;
+};
+
 /// @brief The sparse KKT factorization type, matching IpmSolver's
 /// own member declaration. Components never choose or construct this type;
 /// they only drive solves/refactors through SolverContext::kkt_solver_, which
@@ -104,6 +116,17 @@ struct SolverContext {
 
     /// Multiplier state paired with bounds_; see above.
     BoundDualState *bound_duals_ = nullptr;
+
+    /// The experimental key `ipm.line_search_alpha_min` (default false): the generic ladder runs
+    /// down to the acceptance strategy's minimum step and an exhausted ladder is never committed
+    /// (see generic_line_search and the solver's recovery dispatch). False keeps the v0.2.0
+    /// fixed-count ladder; defaulted so bare braced-init constructions keep compiling.
+    bool alpha_min_ladder_ = false;
+
+    /// Out-parameter of the generic ladder, rewritten by every generic_line_search call (the
+    /// main step's, and the inner ladders of the recovery links); nullptr writes nothing. The
+    /// solver reads it right after the main step's ladder, before any recovery link runs.
+    LineSearchLadderReport *ladder_report_ = nullptr;
 };
 
 } // namespace hven::detail

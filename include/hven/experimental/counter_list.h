@@ -48,5 +48,10 @@
     X(QpProbeUnverifiedRestores, 29, "qp.probe_unverified_restores") \
     X(QpAscentSaddleRides, 30, "qp.ascent_saddle_rides") \
     X(QpAscentRefusals, 31, "qp.ascent_refusals") \
-    X(QpRowAccuracyPolishOpens, 32, "qp.row_accuracy_polish_opens")
+    X(QpRowAccuracyPolishOpens, 32, "qp.row_accuracy_polish_opens") \
+    X(IpmUntestedStepCommits, 33, "ipm.untested_step_commits") \
+    X(IpmLineSearchExhaustedLadders, 34, "ipm.line_search_exhausted_ladders") \
+    X(IpmLineSearchRungsTested, 35, "ipm.line_search_rungs_tested") \
+    X(IpmLineSearchAlphaMinExits, 36, "ipm.line_search_alpha_min_exits") \
+    X(IpmLineSearchFailureExits, 37, "ipm.line_search_failure_exits")
 // clang-format on

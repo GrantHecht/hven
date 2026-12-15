@@ -306,6 +306,16 @@ void hven::validate(const IpmOptions &o) {
             "advanced.never_monotone "
             "= true to explicitly accept adaptive-only operation",
             EnumTraits<IpmAcceptanceMode>::name(adv.acceptance_mode)));
+    // The experimental key `ipm.line_search_alpha_min`'s cross-field rule (written by hand here,
+    // as sqp.restoration_proximity's is in the SQP's validate()): it changes the generic ladder
+    // only, so under the classic path it would be set and do nothing.
+    if (adv.acceptance_mode == IpmAcceptanceMode::kClassicMerit &&
+        detail::resolve_ipm_experimental(o.experimental).line_search_alpha_min)
+        throw std::invalid_argument(
+            "IpmSolver: experimental option 'ipm.line_search_alpha_min' with "
+            "advanced.acceptance_mode = kClassicMerit is not supported: the classic merit path "
+            "runs its own backtracking ladder, which the key does not change; use kFilter, "
+            "kFunnel or kMerit, or leave the key unset");
     // never_monotone accepts running WITHOUT a monotone safeguard; kMonitored
     // provides one, so the combination is a direct contradiction.
     if (adv.never_monotone && adv.barrier_governor_mode == IpmBarrierGovernorMode::kMonitored)

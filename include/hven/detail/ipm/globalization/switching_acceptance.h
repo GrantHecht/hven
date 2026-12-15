@@ -3,6 +3,8 @@
 
 #pragma once
 
+#include <algorithm>
+
 #include <hven/detail/ipm/globalization/acceptance_mode.h>
 #include <hven/detail/ipm/globalization/progress_measures.h>
 
@@ -116,6 +118,15 @@ class SwitchingAcceptance : public AcceptanceStrategy {
     double theta_max() const { return theta_max_; }
 
   protected:
+    /// θ_min as the switching test reads it at @p current: the phase's value once the lazy
+    /// initialization has run, else the value that initialization would set from @p current
+    /// (the first current iterate of a phase IS θ₀). For a reader outside the template method
+    /// (minimum_step_length), which may run before any trial reached it.
+    double switching_theta_min(const ProgressMeasures &current) const {
+        return bounds_initialized_ ? theta_min_
+                                   : kThetaMinFact * std::max(1.0, current.infeasibility);
+    }
+
     /// Abstract base: only a concrete filter/funnel subclass may construct.
     SwitchingAcceptance() = default;
 

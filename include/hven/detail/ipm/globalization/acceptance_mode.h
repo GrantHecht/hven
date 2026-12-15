@@ -28,6 +28,15 @@ namespace hven::detail {
 /// must exist.
 inline constexpr double kKappaResto = 0.9;
 
+/// @brief The smallest minimum trial step any strategy reports under the experimental key
+/// `ipm.line_search_alpha_min`, and the whole minimum step of a strategy with no published rule
+/// (the funnel; the merit test). The value is Uno's default `LS_min_step_length` (1e-12) -- the
+/// funnel authors' own implementation (KLV 2026's Algorithm 4 takes alpha_min as a parameter and
+/// states no value). For the filter it is a floating-point safeguard only: W&B (23) is 0 at a
+/// feasible iterate with a descent step, where the theory relies on Armijo succeeding in exact
+/// arithmetic. With the default divisor 2 it bounds a ladder at 40 trials (1 down to 2^-39).
+inline constexpr double kLineSearchAlphaMinFloor = 1.0e-12;
+
 /// @brief Decides whether a trial step is accepted.
 ///
 /// An instance holds no solver-owned state (iterate vectors, barriers,
@@ -108,6 +117,21 @@ class AcceptanceStrategy {
     /// rejected trial) retracts nothing. Default no-op: a strategy that records
     /// nothing per acceptance has nothing to undo.
     virtual void retract_last_acceptance() {}
+
+    /// @brief The minimum trial step of the generic ladder under the experimental key
+    /// `ipm.line_search_alpha_min`: a trial step below it is not tested, and the ladder ends
+    /// (W&B 2006 A-5.10; KLV 2026 Algorithm 4). Read only under that key, after the ladder's
+    /// first trial, so a lazily-initialized strategy state is in place.
+    /// @param current The current iterate's measures (the ladder's own).
+    /// @param slope The model slope the ladder hands the switching test (the raw directional
+    ///   derivative along the fraction-to-boundary-scaled step, `-m_f / alpha`).
+    /// Default: the floor kLineSearchAlphaMinFloor, the shipped answer for a strategy with no
+    /// published minimum-step rule (the merit test's Armijo backtrack).
+    virtual double minimum_step_length(const ProgressMeasures &current, double slope) const {
+        (void)current;
+        (void)slope;
+        return kLineSearchAlphaMinFloor;
+    }
 
     /// @brief Classic fused entry point: loop and merit test in one call.
     /// Operates on raw Eigen::VectorXd blocks (no named-segment views); a

@@ -18,6 +18,11 @@ inline constexpr double kFilterGammaTheta = 1.0e-5;
 /// (18b) barrier-objective margin gamma_phi (WB Eq. (18b); Ipopt option
 /// "gamma_phi" = 1e-8).
 inline constexpr double kFilterGammaPhi = 1.0e-8;
+
+/// Eq. (23) safety factor γ_α on the minimum trial step (experimental
+/// `ipm.line_search_alpha_min`); Ipopt alpha_min_frac default 0.05, W&B 2006 §2.3 Eq. (23), §2.5
+/// γ_α = 0.05.
+inline constexpr double kFilterAlphaMinFrac = 0.05;
 /// Barrier-objective ceiling: reject a trial whose barrier objective grows by
 /// more than this many orders of magnitude (log10-scaled comparison, not a
 /// ratio — see the H-type verdict below); Ipopt option "obj_max_inc" = 5.0.
@@ -180,6 +185,18 @@ class FilterAcceptance final : public SwitchingAcceptance {
     /// Reports filter_size() into IpmPhaseReport::filter_size and the
     /// per-phase reset total into IpmPhaseReport::filter_resets.
     void append_diagnostics(IpmPhaseReport &report) const override;
+
+    /// The minimum trial step (experimental `ipm.line_search_alpha_min`): Wächter & Biegler 2006
+    /// Eq. (23) -- Ipopt FilterLSAcceptor::CalculateAlphaMin -- on the switching test's own slope
+    /// and θ_min, γ_α = kFilterAlphaMinFrac, floored at kLineSearchAlphaMinFloor:
+    ///   slope < 0, θ ≤ θ_min: γ_α·min{γ_θ, γ_φ θ/(−slope), δ θ^{s_θ}/(−slope)^{s_φ}}
+    ///   slope < 0, θ > θ_min: γ_α·min{γ_θ, γ_φ θ/(−slope)}
+    ///   otherwise:            γ_α·γ_θ.
+    /// The slope is the model the switching and Armijo tests use (W&B 2005 §2.3: the rule must
+    /// not end the ladder while the switching condition holds for a step ≥ the trial's, which
+    /// holds only for the SAME model). γ_θ is not divided by the fraction-to-boundary step the
+    /// direction was scaled by: the smaller value, so the ladder never ends early.
+    double minimum_step_length(const ProgressMeasures &current, double slope) const override;
 
     /// Restoration-exit test: relative theta-reduction floor AND acceptable to
     /// the preserved (stashed) optimality filter AND acceptable w.r.t. the

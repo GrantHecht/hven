@@ -3085,6 +3085,11 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
                       &this->eval_error_log_,
                       this->bounds_,
                       &this->bound_duals_};
+    // The experimental minimum-step ladder (`ipm.line_search_alpha_min`, default off) and the
+    // report the main step's ladder leaves for the line-search counters below.
+    ctx.alpha_min_ladder_ = this->experimental_.line_search_alpha_min;
+    LineSearchLadderReport ladder_report;
+    ctx.ladder_report_ = &ladder_report;
 
     // Windowed sustained-worsening detector for the feasibility-only stage (see
     // feasibility_stall.h). Consulted only when a restoration strategy is
@@ -4612,7 +4617,14 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
         // (IpmPhaseStop::kEvaluationFailure), the same idiom as singular_abort.
         bool evaluation_abort = false;
 
+        // Set by the recovery dispatch below under the experimental `ipm.line_search_alpha_min`
+        // when an exhausted ladder nothing resolved is not committed and the iterate is short of
+        // the acceptable tier: ends the phase kStalled at the loop tail
+        // (IpmPhaseStop::kStageStalled), the same idiom as evaluation_abort. Never set off.
+        bool line_search_abort = false;
+
         Funtimer.start();
+        ladder_report = LineSearchLadderReport{};
         if (GoodStep && step_cap < 1.0) [[unlikely]] {
             // THE CAPPED STEP AFTER A ROLLBACK (M8 B5): compute_step's two halves,
             // with the fraction-to-boundary scaled direction shortened by
@@ -4643,6 +4655,24 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
 
         } else {
             Citer.h_facs = -1;
+        }
+
+        // The main step's line-search counters (experimental store; unowned ones are written by
+        // every solve, the alpha_min one only under its key). Read before any recovery link runs,
+        // so the report is the main ladder's; on the classic path the trial count is read off
+        // ls_iters (a rejected ladder records every trial, an accepted one the trials before it).
+        if (GoodStep && lsmode != IpmLineSearchMode::kNone) {
+            ExperimentalCounters &xc = this->result_.counters.diagnostics.experimental;
+            const Index rungs =
+                this->acceptance_->drives_classic_path()
+                    ? static_cast<Index>(Citer.accepted ? Citer.ls_iters + 1 : Citer.ls_iters)
+                    : static_cast<Index>(ladder_report.rungs_tested);
+            exp_slot(xc, kExpSlotIpmLineSearchRungsTested) += rungs;
+            if (!Citer.accepted) {
+                exp_slot(xc, kExpSlotIpmLineSearchExhaustedLadders)++;
+                if (ladder_report.alpha_min_exit)
+                    exp_slot(xc, kExpSlotIpmLineSearchAlphaMinExits)++;
+            }
         }
 
         // Inertia-correction exhaustion (Ipopt-faithful fail-the-step): a step
@@ -4882,6 +4912,53 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
                         Citer.accepted = false;
                         evaluation_abort = true;
                     }
+                } else if (resolved_depth == kRecoveryDepthUnresolved && !Citer.accepted) {
+                    // NOTHING RESOLVED AN EXHAUSTED LADDER. Off (v0.2.0): the step compute_step
+                    // left -- one division below the last rejected trial, never tested -- is
+                    // committed below, counted. Under the experimental `ipm.line_search_alpha_min`
+                    // it is never committed (alpha = 0). Restoration, when configured and
+                    // permitted, was the chain's own answer (FeasibilitySwitchRecovery) and never
+                    // reaches here; what is left is Ipopt's order after it: stop at an acceptable
+                    // current iterate (outside restoration only, as above), else stop kStalled.
+                    ExperimentalCounters &xc = this->result_.counters.diagnostics.experimental;
+                    if (!this->experimental_.line_search_alpha_min) {
+                        if (alpha > 0.0)
+                            exp_slot(xc, kExpSlotIpmUntestedStepCommits)++;
+                    } else {
+                        alpha = 0.0;
+                        exp_slot(xc, kExpSlotIpmLineSearchFailureExits)++;
+                        if (!(this->restoration_ && this->restoration_->is_active()) &&
+                            interior_point_iterate_acceptable(Citer, opts_)) {
+                            exit_at_acceptable = true;
+                        } else {
+                            this->stop_detail_ = fmt::format(
+                                "the line search found no acceptable trial step at iteration {}: "
+                                "{} trial(s) rejected, the smallest step fraction tried {:.3e} "
+                                "({}), and feasibility restoration was unavailable (not "
+                                "configured, entry refused, or already active); the step was not "
+                                "taken",
+                                Citer.iteration, ladder_report.rungs_tested,
+                                ladder_report.rungs_tested > 0
+                                    ? std::pow(opts_.advanced.backtrack_divisor,
+                                               -(ladder_report.rungs_tested - 1))
+                                    : 0.0,
+                                ladder_report.alpha_min_exit
+                                    ? fmt::format("the next is below the minimum step {:.3e}",
+                                                  ladder_report.alpha_min)
+                                    : std::string("the advanced.max_line_search_backtracks cap"));
+                            line_search_abort = true;
+                        }
+                    }
+                } else if (this->experimental_.line_search_alpha_min &&
+                           resolved_depth == kRecoveryDepthWatchdog && Citer.accepted) {
+                    // THE WATCHDOG'S RELAXED STEP, the one published exception to never
+                    // committing a rejected trial (W&B 2006 §3.2; Chamberlain et al. 1982).
+                    // Under the key it takes the first trial of the ladder -- the full
+                    // fraction-to-boundary step, which was evaluated (an un-evaluable trial took
+                    // the branch above) -- as Ipopt's watchdog iteration does, never an untested
+                    // rung. With no trial tried (an explicit cap of 0) nothing was evaluated:
+                    // the step is not taken.
+                    alpha = ladder_report.rungs_tested > 0 ? 1.0 : 0.0;
                 }
                 break;
             case RecoveryChain::Action::kRetry:
@@ -5095,13 +5172,20 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
             this->last_stop_reason_ = IpmPhaseStop::kEvaluationFailure;
         }
 
+        // An exhausted ladder the experimental `ipm.line_search_alpha_min` did not commit and
+        // nothing resolved (see the dispatch above): the phase stops here, labelled a stall. Like
+        // exit_stage_stalled it leaves ExitCode alone, so a verdict converge_check already holds
+        // wins and NOTCONVERGED resolves to kStalled.
+        if (line_search_abort)
+            this->last_stop_reason_ = IpmPhaseStop::kStageStalled;
+
         // exit_stage_stalled (see the stall dispatch above) forces the exit
         // without touching ExitCode: unlike exit_at_acceptable it does not
         // upgrade the verdict, so converge_check's own answer (NOTCONVERGED,
         // or better if this iterate happens to qualify) is what gets reported.
         if (ExitCode == SolveStatus::kOptimal || ExitCode == SolveStatus::kAcceptable ||
             ExitCode == SolveStatus::kDiverging || ExitCode == SolveStatus::kNumericalError ||
-            exit_stage_stalled || i == (this->effective_max_iters_ - 1)) {
+            exit_stage_stalled || line_search_abort || i == (this->effective_max_iters_ - 1)) {
 
             // Cap door 1 of 2 (the other is below the loop): the conjunction's
             // own cap disjunct. It fires only when the cap is the ONLY reason
@@ -5137,9 +5221,9 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
             // counter are untouched), emitted before the return_best substitution so the
             // event describes the point the record does, and the callback action returned
             // on its event is ignored -- the exit and its status were decided above.
-            const bool attempt_ended = singular_abort || no_numerics_abort ||
-                                       kkt_no_numerics_hard || evaluation_abort ||
-                                       exit_at_acceptable || (!GoodStep && !kkt_no_numerics);
+            const bool attempt_ended =
+                singular_abort || no_numerics_abort || kkt_no_numerics_hard || evaluation_abort ||
+                line_search_abort || exit_at_acceptable || (!GoodStep && !kkt_no_numerics);
             if (attempt_ended) {
                 if (TraceSink *const sink = this->trace_; sink != nullptr) {
                     Printtimer.start();
