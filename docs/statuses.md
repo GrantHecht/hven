@@ -220,9 +220,10 @@ member appears are in [qp-subproblems.md](qp-subproblems.md#second-order-evidenc
   (`include/hven/solver/solve_result.h`). On a problem with bounds it can therefore exceed the
   tolerance at an `optimal` solve. `SqpResult::convergence` holds what the test compared. On a scaled solve, see
   the options reference's "What `optimality_tol` and `feasibility_tol` test".
-- **Global convergence.** The mechanized proofs establish the feasibility half (`h → 0`) of the
-  acceptance core under stated hypotheses. No stationarity result is established for either
-  engine as shipped ([known-limitations.md](known-limitations.md)).
+- **Global convergence.** The machine-checked proofs establish the feasibility half (`h → 0`) on
+  an abstract model of the acceptance core, as conditional results under stated hypotheses; they
+  are not guarantees about a solver run. No stationarity result is established for either engine
+  as shipped ([known-limitations.md](known-limitations.md)).
 - **QP `kInfeasible`** is proved only on the active-set walk, where it is verified in exact
   integer arithmetic, so it stays sound under a caller-enabled flush-to-zero /
   denormals-are-zero mode ([qp-subproblems.md](qp-subproblems.md), `kInfeasible`). The SSN
