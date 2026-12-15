@@ -3,7 +3,7 @@
 
 #pragma once
 
-// bench/snopt_f7_driver.h — PHASE-6 TASK 0. THE SNOPT BRIDGE: F7 at (N, p)
+// PHASE-6 TASK 0. THE SNOPT BRIDGE: F7 at (N, p)
 // mapped onto SNOPT's snOptA problem form, solved cold or warm-basis, with the
 // counters and the accuracy metrics the first-contact note needs.
 //
@@ -48,11 +48,10 @@
 // encodes, how the A/G split works, what the tolerances test) because those
 // are interface contracts that 7.7.7 still honours -- verified by this
 // bridge's own gate test. It is NOT authoritative for DEFAULT VALUES: 7.7.7's
-// resolved defaults are read off the print file's own parameter listing and
-// differ from the guide in at least three places (Major optimality tolerance
-// 2.0e-6 not 1.0e-6; Unbounded objective 1.0e+10 not 1.0e+15; Iterations
-// limit 10000). Where a default matters to a measurement, the note pins the
-// MEASURED value and says so.
+// resolved defaults are read off the print file's own parameter listing, and
+// a value known only from running the closed-source library is not restated
+// in this file. Where a default matters to a measurement, the run's print
+// file records the resolved value.
 //
 // =====================================================================
 // WHY snOptA AND NOT snOptB/C. snOptA (guide section 3) takes the problem as
@@ -69,7 +68,7 @@
 // THE MAPPING, STATED IN BOTH DIRECTIONS (fidelity is the whole point: a
 // comparison against a DIFFERENT problem is worthless).
 //
-// F7 (tests/sqp/support/scale_problems.h, nlp_model.h's sign conventions) is
+// F7 (tests/model/support/scale_problems.h, nlp_model.h's sign conventions) is
 //
 //     min f(x)  s.t.  cE(x) = 0,  cI(x) <= 0,  l <= x <= u,
 //
@@ -177,9 +176,9 @@
 //     majors = max nMajor over the calls,   minors = max itn over the calls.
 //
 // THE TWO ROUTES AGREE, and that is asserted rather than assumed: on the
-// two-variable calibration problem snSTOP reports maxMajor = 3, maxItn = 3
-// against a print file reading "No. of iterations 3 / No. of major
-// iterations 3", and the gate test repeats the comparison on F7 itself.
+// two-variable calibration problem snSTOP's maxMajor and maxItn equal the
+// print file's "No. of major iterations" and "No. of iterations", and the
+// gate test repeats the comparison on F7 itself.
 //
 // SEMANTICS, WHICH ARE NOT OURS: "No. of iterations" is SNOPT's TOTAL QP
 // (minor) iteration count and "No. of major iterations" its SQP major count.
@@ -208,7 +207,7 @@
 // solves: SnoptF7Driver owns x/xstate/Fstate/xmul/Fmul/nS for its lifetime,
 // so a second solve() at a new p starts from the first solve's exit state.
 // THE ARRAYS ARE THE WARM START -- there is no separate hand-off object,
-// which is the honest analogue of what our own SqpWarmStart does and is
+// which is the honest analogue of what our own SqpWarmState does and is
 // deliberately not dressed up as more than SNOPT offers.
 //
 // WHAT MOVES WHEN p MOVES, and it is only two things: the equality-row
@@ -269,11 +268,10 @@
 
 #include <hven/qp/qp_types.h>
 
+#include "model/support/scale_problems.h"
 #include "snoptProblem.hpp"
 
-#include "support/scale_problems.h"
-
-namespace hven::solvers::snopt_bridge {
+namespace hven::snopt_bridge {
 
 // SNOPT's default Infinite bound size (guide section 7.3, p.63). Identical to
 // parametric_families.h's kParamInf, which is what makes the box transcription
@@ -294,8 +292,7 @@ struct SnoptOptions {
     long long superbasics_limit = -1;   // "Superbasics limit"
     long long reduced_hessian_dim = -1; // "Reduced Hessian dimension"
     int verify_level = -1;              // "Verify level" (>=0 sets it)
-    // "Time limit (secs)", whose resolved default on the installed 7.7.7 is
-    // 9999999.0 (MEASURED from the print file's parameter listing). Set so a
+    // "Time limit (secs)". Set so a
     // bounded measurement campaign ends INSIDE SNOPT, returning a resource
     // limit that becomes an honest CSV row, rather than being killed from the
     // shell -- which would lose the row entirely and leave a gap that looks
@@ -901,4 +898,4 @@ class SnoptF7Driver {
     long long stop_calls_ = 0;
 };
 
-} // namespace hven::solvers::snopt_bridge
+} // namespace hven::snopt_bridge

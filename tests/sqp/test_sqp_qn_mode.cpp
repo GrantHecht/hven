@@ -1,7 +1,7 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// tests/sqp/test_sqp_qn_mode.cpp -- M7 QN stage 3: the SQP driver under
+// M7 QN stage 3: the SQP driver under
 // SqpOptions::hessian_mode = kLbfgsDamped (design .superpowers/m7-qn-design.md sections 2-3;
 // rulings C30, C32, C33).
 //
@@ -14,6 +14,7 @@
 // its zero-step rate limit; every QP mode; the scaled solve; and the bridge's own contracts
 // (lift_variant is a fresh lift byte for byte, predicted_decrease reads B).
 
+#include <array>
 #include <cmath>
 #include <cstring>
 #include <limits>
@@ -27,19 +28,32 @@
 #include <fmt/format.h>
 #include <gtest/gtest.h>
 
-#include <hven/detail/globalization/sqp/lbfgs_damped.h>
-#include <hven/detail/globalization/sqp/mixed_lift.h>
-#include <hven/detail/globalization/sqp/qn_lift_bridge.h>
-#include <hven/drivers/sqp_solver.h>
-#include <hven/drivers/sqp_solver_types.h>
+#include <hven/core/compiler.h>
+#include <hven/core/ledger.h>
+#include <hven/core/qp_second_order.h>
+#include <hven/detail/model/problem_access.h>
+#include <hven/detail/sqp/qp_inexact_acceptance.h>
+#include <hven/detail/sqp/quasi_newton/lbfgs_damped.h>
+#include <hven/detail/sqp/quasi_newton/mixed_lift.h>
+#include <hven/detail/sqp/quasi_newton/qn_lift_bridge.h>
+#include <hven/detail/sqp/sqp_solver_impl.h>
+#include <hven/detail/warmstart/sqp_warm_access.h>
+#include <hven/experimental/options.h>
+#include <hven/solver/iteration_record.h>
+#include <hven/sqp/sqp_solver_types.h>
+#include <hven/trace/json_lines_trace_sink.h>
 
-#include "support/hs_problems.h"
+#include "model/support/hs_problems.h"
 
-#include "hven/core/compiler.h"
+using hven::detail::QpSolveOverrides;
+
+namespace {
+using hven::detail::SqpWarmAccess;
+} // namespace
 
 HVEN_SUPPRESS_DEPRECATED_BEGIN
 
-namespace hven::solvers {
+namespace hven {
 namespace {
 
 using test_support::make_hs;
@@ -49,10 +63,10 @@ constexpr double kInfBound = 1e20;
 SqpOptions qn_options() {
     SqpOptions o;
     o.hessian_mode = SqpHessianMode::kLbfgsDamped;
-    o.max_iter = 300;
+    o.common.max_iterations = 300;
     // The L-BFGS window and its lift, which these stage-3 tests pin; the shipped full-memory
     // default is the `shipped` row of the variant battery below.
-    o.qn_full_memory_max = 0;
+    o.advanced.max_lbfgs_full_memory_dimension = 0;
     return o;
 }
 
@@ -92,8 +106,8 @@ class HessCountingModel : public NlpModel {
 };
 
 Index qn_offers(const SqpCounters &c) {
-    return c.qn_updates + c.qn_skipped_nonfinite + c.qn_skipped_zero_step + c.qn_skipped_curvature +
-           c.qn_skipped_conditioning;
+    return c.qn_updates + c.diagnostics.qn_skipped_nonfinite + c.diagnostics.qn_skipped_zero_step +
+           c.diagnostics.qn_skipped_curvature + c.diagnostics.qn_skipped_conditioning;
 }
 
 // min x0 + x1 s.t. x0^2 + x1^2 = 1, x0 + x1 = 2: infeasible (test_sqp_restoration.cpp's
@@ -201,35 +215,36 @@ class MaratosModel : public NlpModel {
 TEST(SqpQnOptions, DefaultsAreTheExactMode) {
     const SqpOptions o;
     EXPECT_EQ(o.hessian_mode, SqpHessianMode::kExact);
-    EXPECT_EQ(o.qn_memory, 10);
-    EXPECT_FALSE(o.qn_update_on_reject);
-    EXPECT_FALSE(o.qn_nonlinear_only);
-    EXPECT_EQ(o.qn_full_memory_max, 400);
+    EXPECT_EQ(o.lbfgs_memory, 10);
+    EXPECT_FALSE(o.advanced.lbfgs_update_on_reject);
+    EXPECT_FALSE(o.advanced.lbfgs_nonlinear_only);
+    EXPECT_EQ(o.advanced.max_lbfgs_full_memory_dimension, 400);
 }
 
 TEST(SqpQnOptions, ValidationRefusesTheIllFormedSettings) {
     SqpOptions o = qn_options();
     EXPECT_NO_THROW(validate(o));
-    o.hessian_mode = SqpHessianMode::kSqpHessianModeCount;
+    o.hessian_mode = static_cast<SqpHessianMode>(2);
     EXPECT_THROW(validate(o), std::invalid_argument);
     o = qn_options();
-    o.qn_memory = 0;
+    o.lbfgs_memory = 0;
     EXPECT_THROW(validate(o), std::invalid_argument);
-    o.qn_memory = -3;
+    o.lbfgs_memory = -3;
     EXPECT_THROW(validate(o), std::invalid_argument);
     o = qn_options();
-    o.qn_full_memory_max = -1;
+    o.advanced.max_lbfgs_full_memory_dimension = -1;
     EXPECT_THROW(validate(o), std::invalid_argument);
-    o.qn_full_memory_max = 0; // never
+    o.advanced.max_lbfgs_full_memory_dimension = 0; // never
     EXPECT_NO_THROW(validate(o));
     o = qn_options();
-    o.restoration_proximity = 1e-3; // the exact zeta D^2 split is not shipped under QN
+    o.experimental.set<hven::experimental::SqpRestorationProximity>(
+        1e-3); // the exact zeta D^2 split is not shipped under QN
     EXPECT_THROW(validate(o), std::invalid_argument);
     o.hessian_mode = SqpHessianMode::kExact; // ... and is fine under the exact mode
     EXPECT_NO_THROW(validate(o));
     EXPECT_THROW(SqpSolver(SqpOptions{qn_options()}).set_options([] {
         SqpOptions b = qn_options();
-        b.qn_memory = 0;
+        b.lbfgs_memory = 0;
         return b;
     }()),
                  std::invalid_argument);
@@ -237,18 +252,19 @@ TEST(SqpQnOptions, ValidationRefusesTheIllFormedSettings) {
 
 TEST(SqpQnOptions, DumpNamesTheFiveFields) {
     SqpOptions o = qn_options();
-    o.qn_memory = 7;
-    o.qn_update_on_reject = true;
-    o.qn_nonlinear_only = true;
-    o.qn_full_memory_max = 250;
+    o.lbfgs_memory = 7;
+    o.advanced.lbfgs_update_on_reject = true;
+    o.advanced.lbfgs_nonlinear_only = true;
+    o.advanced.max_lbfgs_full_memory_dimension = 250;
     std::ostringstream os;
     dump_options(o, os);
     const std::string text = os.str();
     EXPECT_NE(text.find("\nhessian_mode = kLbfgsDamped\n"), std::string::npos) << text;
-    EXPECT_NE(text.find("\nqn_memory = 7\n"), std::string::npos) << text;
-    EXPECT_NE(text.find("\nqn_update_on_reject = true\n"), std::string::npos) << text;
-    EXPECT_NE(text.find("\nqn_nonlinear_only = true\n"), std::string::npos) << text;
-    EXPECT_NE(text.find("\nqn_full_memory_max = 250\n"), std::string::npos) << text;
+    EXPECT_NE(text.find("\nlbfgs_memory = 7\n"), std::string::npos) << text;
+    EXPECT_NE(text.find("\nadvanced.lbfgs_update_on_reject = true\n"), std::string::npos) << text;
+    EXPECT_NE(text.find("\nadvanced.lbfgs_nonlinear_only = true\n"), std::string::npos) << text;
+    EXPECT_NE(text.find("\nadvanced.max_lbfgs_full_memory_dimension = 250\n"), std::string::npos)
+        << text;
 }
 
 // ===========================================================================
@@ -274,25 +290,26 @@ TEST_P(SqpQnHs, ConvergesWithoutAHessianCall) {
     test_support::HsProblem p = make_hs(hc.number);
     HessCountingModel model(p.model.get());
     SqpSolver driver(qn_options());
-    const SqpResult sol = driver.solve(model);
+    const SqpResult sol = driver.solve(hven::detail::problem_ref(model), (model).start_point());
     SCOPED_TRACE(fmt::format("HS{} ({}): status {} majors {} f {:.12g} f* {:.12g}", hc.number,
                              hc.why, to_string(sol.status), sol.counters.major_iters, sol.f,
                              p.f_star));
     ASSERT_EQ(sol.status, SolveStatus::kOptimal);
     EXPECT_NEAR(sol.f, p.f_star, 1e-5 * std::max(1.0, std::abs(p.f_star)));
-    EXPECT_EQ(sol.counters.eval_hess_calls, 0);
+    EXPECT_EQ(sol.counters.diagnostics.eval_hess_calls, 0);
     // The model's only Hessian call is the bridge's lay-time pattern walk.
     EXPECT_EQ(model.n_hess, 1);
     EXPECT_EQ(qn_offers(sol.counters), sol.counters.steps_accepted)
         << "accepted-only: one offer per accepted step";
-    EXPECT_GE(sol.counters.qn_pairs_peak, sol.counters.qn_updates > 0 ? 1 : 0);
-    EXPECT_LE(sol.counters.qn_pairs_peak, 10);
-    EXPECT_EQ(sol.counters.qn_kwrong_seen, 0) << "a PD B never reads a wrong inertia";
-    EXPECT_EQ(sol.counters.qn_nonpd_seen, 0) << "B reads positive definite at every lift";
+    EXPECT_GE(sol.counters.diagnostics.qn_pairs_peak, sol.counters.qn_updates > 0 ? 1 : 0);
+    EXPECT_LE(sol.counters.diagnostics.qn_pairs_peak, 10);
+    EXPECT_EQ(sol.counters.diagnostics.qn_kwrong_seen, 0) << "a PD B never reads a wrong inertia";
+    EXPECT_EQ(sol.counters.diagnostics.qn_nonpd_seen, 0)
+        << "B reads positive definite at every lift";
     ::testing::Test::RecordProperty("qn",
                                     fmt::format("HS{} majors={} updates={} damped={}", hc.number,
                                                 sol.counters.major_iters, sol.counters.qn_updates,
-                                                sol.counters.qn_damped));
+                                                sol.counters.diagnostics.qn_damped));
 }
 
 INSTANTIATE_TEST_SUITE_P(Battery, SqpQnHs, ::testing::ValuesIn(kHsCases),
@@ -319,22 +336,23 @@ TEST_P(SqpQnVariantHs, ConvergesWithoutAHessianCall) {
     test_support::HsProblem p = make_hs(hc.number);
     HessCountingModel model(p.model.get());
     SqpOptions o = qn_options();
-    o.qn_nonlinear_only = v.nonlinear_only;
-    o.qn_full_memory_max = v.full_memory_max;
+    o.advanced.lbfgs_nonlinear_only = v.nonlinear_only;
+    o.advanced.max_lbfgs_full_memory_dimension = v.full_memory_max;
     SqpSolver driver(o);
-    const SqpResult sol = driver.solve(model);
+    const SqpResult sol = driver.solve(hven::detail::problem_ref(model), (model).start_point());
     SCOPED_TRACE(fmt::format("HS{} {}: status {} majors {} f {:.12g} f* {:.12g}", hc.number, v.name,
                              to_string(sol.status), sol.counters.major_iters, sol.f, p.f_star));
     ASSERT_EQ(sol.status, SolveStatus::kOptimal);
     EXPECT_NEAR(sol.f, p.f_star, 1e-5 * std::max(1.0, std::abs(p.f_star)));
-    EXPECT_EQ(sol.counters.eval_hess_calls, 0);
+    EXPECT_EQ(sol.counters.diagnostics.eval_hess_calls, 0);
     EXPECT_EQ(model.n_hess, 1);
-    EXPECT_EQ(sol.counters.qn_kwrong_seen, 0);
-    EXPECT_EQ(sol.counters.qn_nonpd_seen, 0);
+    EXPECT_EQ(sol.counters.diagnostics.qn_kwrong_seen, 0);
+    EXPECT_EQ(sol.counters.diagnostics.qn_nonpd_seen, 0);
     EXPECT_EQ(qn_offers(sol.counters), sol.counters.steps_accepted);
     if (v.full_memory_max > 0) {
-        EXPECT_EQ(sol.counters.qn_lift_rank_peak, 0) << "a full-memory B rides in H, unlifted";
-        EXPECT_EQ(sol.counters.qn_pairs_peak, sol.counters.qn_updates) << "no window";
+        EXPECT_EQ(sol.counters.diagnostics.qn_lift_rank_peak, 0)
+            << "a full-memory B rides in H, unlifted";
+        EXPECT_EQ(sol.counters.diagnostics.qn_pairs_peak, sol.counters.qn_updates) << "no window";
     }
 }
 
@@ -349,7 +367,7 @@ INSTANTIATE_TEST_SUITE_P(Battery, SqpQnVariantHs,
 // R3: the masked carrier is pinned at the driver. The fixture is HS6 with a Hessian that declares
 // only the (x1, x1) entry (x2 enters linearly, so the pattern is exact; the stock HS6 model
 // declares a structural zero at (x2, x2), which puts x2 in the pattern and leaves the
-// restriction a no-op there). qn_nonlinear_only then builds MaskedQnModel over x1 alone
+// restriction a no-op there). lbfgs_nonlinear_only then builds MaskedQnModel over x1 alone
 // (carried dimension 1); the default carries both. kExact reports 0.
 class Hs6LinearX2Model : public HessCountingModel {
   public:
@@ -368,13 +386,13 @@ TEST(SqpQnVariants, TheNonlinearOnlyRestrictionBuildsTheMaskedCarrierAtTheExpect
         test_support::HsProblem p = make_hs(6);
         Hs6LinearX2Model model(p.model.get());
         SqpOptions o = qn_options();
-        o.qn_nonlinear_only = nonlinear_only;
-        o.qn_full_memory_max = full_memory_max;
+        o.advanced.lbfgs_nonlinear_only = nonlinear_only;
+        o.advanced.max_lbfgs_full_memory_dimension = full_memory_max;
         SqpSolver driver(o);
-        const SqpResult sol = driver.solve(model);
+        const SqpResult sol = driver.solve(hven::detail::problem_ref(model), (model).start_point());
         EXPECT_EQ(sol.status, SolveStatus::kOptimal);
         EXPECT_NEAR(sol.f, p.f_star, 1e-5);
-        return sol.counters.qn_dimension;
+        return sol.counters.diagnostics.qn_dimension;
     };
     EXPECT_EQ(run(false, 400), 2) << "default: every structural variable";
     EXPECT_EQ(run(true, 400), 1) << "nonlinear only, dense carrier: x1";
@@ -382,7 +400,10 @@ TEST(SqpQnVariants, TheNonlinearOnlyRestrictionBuildsTheMaskedCarrierAtTheExpect
     test_support::HsProblem p = make_hs(6);
     Hs6LinearX2Model model(p.model.get());
     SqpSolver exact{SqpOptions{}};
-    EXPECT_EQ(exact.solve(model).counters.qn_dimension, 0) << "kExact";
+    EXPECT_EQ(exact.solve(hven::detail::problem_ref(model), (model).start_point())
+                  .counters.diagnostics.qn_dimension,
+              0)
+        << "kExact";
 }
 
 // Under kExact the counter is exactly the driver's share of the model's calls.
@@ -392,22 +413,26 @@ TEST(SqpQnExact, TheCounterIsTheDriversShareOfTheModelsCalls) {
         test_support::HsProblem p = make_hs(number);
         HessCountingModel model(p.model.get());
         SqpSolver driver(SqpOptions{});
-        const SqpResult sol = driver.solve(model);
+        const SqpResult sol = driver.solve(hven::detail::problem_ref(model), (model).start_point());
         ASSERT_EQ(sol.status, SolveStatus::kOptimal);
-        EXPECT_GT(sol.counters.eval_hess_calls, 0);
-        EXPECT_EQ(model.n_hess, 1 + sol.counters.eval_hess_calls) << "1 = the lay-time walk";
+        EXPECT_GT(sol.counters.diagnostics.eval_hess_calls, 0);
+        EXPECT_EQ(model.n_hess, 1 + sol.counters.diagnostics.eval_hess_calls)
+            << "1 = the lay-time walk";
         EXPECT_EQ(qn_offers(sol.counters), 0);
-        EXPECT_EQ(sol.counters.qn_resets_consecutive_skips + sol.counters.qn_resets_radius_floor +
-                      sol.counters.qn_resets_restoration_resume + sol.counters.qn_pairs_peak +
-                      sol.counters.qn_lift_rank_peak + sol.counters.qn_kwrong_seen +
-                      sol.counters.qn_nonpd_seen,
+        EXPECT_EQ(sol.counters.diagnostics.qn_resets_consecutive_skips +
+                      sol.counters.diagnostics.qn_resets_radius_floor +
+                      sol.counters.diagnostics.qn_resets_restoration_resume +
+                      sol.counters.diagnostics.qn_pairs_peak +
+                      sol.counters.diagnostics.qn_lift_rank_peak +
+                      sol.counters.diagnostics.qn_kwrong_seen +
+                      sol.counters.diagnostics.qn_nonpd_seen,
                   0);
     }
 }
 
 // Every QP kernel runs the lifted subproblems.
 TEST(SqpQnModes, EveryQpModeConvergesWithoutAHessianCall) {
-    for (const QpMode mode : {QpMode::kWalk, QpMode::kSsn, QpMode::kIpm}) {
+    for (const QpMode mode : {QpMode::kWalk, QpMode::kSsn, QpMode::kIpqp}) {
         for (const int number : {6, 45, 76}) {
             SCOPED_TRACE(fmt::format("mode {} HS{}", static_cast<int>(mode), number));
             test_support::HsProblem p = make_hs(number);
@@ -415,17 +440,18 @@ TEST(SqpQnModes, EveryQpModeConvergesWithoutAHessianCall) {
             SqpOptions o = qn_options();
             o.qp_mode = mode;
             SqpSolver driver(o);
-            const SqpResult sol = driver.solve(model);
+            const SqpResult sol =
+                driver.solve(hven::detail::problem_ref(model), (model).start_point());
             ASSERT_EQ(sol.status, SolveStatus::kOptimal);
             EXPECT_NEAR(sol.f, p.f_star, 1e-5 * std::max(1.0, std::abs(p.f_star)));
-            EXPECT_EQ(sol.counters.eval_hess_calls, 0);
+            EXPECT_EQ(sol.counters.diagnostics.eval_hess_calls, 0);
             EXPECT_EQ(model.n_hess, 1);
             // THE TIER ACTUALLY RAN on the lifted subproblems (review LOW-4): a mode that
             // silently fell back to the walk would pass every line above.
             if (mode == QpMode::kSsn) {
-                EXPECT_GT(sol.counters.ssn.ssn_iters, 0);
-            } else if (mode == QpMode::kIpm) {
-                EXPECT_GT(sol.counters.ipqp.ipqp_iters, 0);
+                EXPECT_GT(sol.counters.diagnostics.ssn.ssn_iters, 0);
+            } else if (mode == QpMode::kIpqp) {
+                EXPECT_GT(sol.counters.diagnostics.ipqp.ipqp_iters, 0);
             }
         }
     }
@@ -483,31 +509,32 @@ TEST(SqpQnModes, AnElasticActivatingSolveConvergesWithoutAHessianCall) {
     CircleFromInsideModel inner;
     HessCountingModel model(&inner);
     SqpSolver driver(qn_options());
-    const SqpResult sol = driver.solve(model);
+    const SqpResult sol = driver.solve(hven::detail::problem_ref(model), (model).start_point());
     ASSERT_EQ(sol.status, SolveStatus::kOptimal);
     EXPECT_GE(sol.counters.elastic_activations, 1);
-    ASSERT_FALSE(sol.history.empty());
-    EXPECT_TRUE(sol.history.front().elastic_applied);
+    ASSERT_GE(sol.history.size(), 2u); // 12b-2: the first attempt is on record 1
+    EXPECT_TRUE(sol.history[1].sqp->elastic.value_or(false));
     EXPECT_NEAR(sol.f, -std::sqrt(2.0), 1e-6);
-    EXPECT_EQ(sol.counters.eval_hess_calls, 0);
-    EXPECT_EQ(sol.counters.qn_kwrong_seen, 0);
-    EXPECT_EQ(sol.counters.qn_nonpd_seen, 0);
+    EXPECT_EQ(sol.counters.diagnostics.eval_hess_calls, 0);
+    EXPECT_EQ(sol.counters.diagnostics.qn_kwrong_seen, 0);
+    EXPECT_EQ(sol.counters.diagnostics.qn_nonpd_seen, 0);
 }
 
 TEST(SqpQnModes, BothWorkingSetAlgebrasAndTheScaledSolveConverge) {
     for (const auto algebra :
-         {WorkingSetLinearAlgebra::kSchurBorder, WorkingSetLinearAlgebra::kRefactorize}) {
+         {QpWorkingSetAlgebra::kSchurBorder, QpWorkingSetAlgebra::kRefactorize}) {
         for (const bool scaled : {false, true}) {
             SCOPED_TRACE(fmt::format("algebra {} scaled {}", static_cast<int>(algebra), scaled));
             test_support::HsProblem p = make_hs(39);
             SqpOptions o = qn_options();
-            o.qp.ws_algebra = algebra;
-            o.enable_scaling = scaled;
+            o.qp.working_set_algebra = algebra;
+            o.row_scaling = scaled;
             SqpSolver driver(o);
-            const SqpResult sol = driver.solve(*p.model);
+            const SqpResult sol =
+                driver.solve(hven::detail::problem_ref(*p.model), (*p.model).start_point());
             ASSERT_EQ(sol.status, SolveStatus::kOptimal);
             EXPECT_NEAR(sol.f, p.f_star, 1e-5 * std::max(1.0, std::abs(p.f_star)));
-            EXPECT_EQ(sol.counters.eval_hess_calls, 0);
+            EXPECT_EQ(sol.counters.diagnostics.eval_hess_calls, 0);
         }
     }
 }
@@ -521,33 +548,36 @@ TEST(SqpQnModes, BothWorkingSetAlgebrasAndTheScaledSolveConverge) {
 TEST(SqpQnPairs, TheSocPromotedStepIsTheOfferedPair) {
     MaratosModel model;
     SqpOptions o = qn_options();
-    o.kkt_tol = 1e-8;
-    o.feas_tol = 1e-8;
+    o.common.optimality_tol = 1e-8;
+    o.common.feasibility_tol = 1e-8;
     SqpSolver driver(o);
-    const SqpResult sol = driver.solve(model);
+    const SqpResult sol = driver.solve(hven::detail::problem_ref(model), (model).start_point());
     ASSERT_EQ(sol.status, SolveStatus::kOptimal);
     EXPECT_NEAR(sol.f, -1.0, 1e-7);
-    EXPECT_GE(sol.counters.soc_applied, 1) << "the fixture must promote a correction under QN";
+    EXPECT_GE(sol.counters.diagnostics.soc_applied, 1)
+        << "the fixture must promote a correction under QN";
     EXPECT_EQ(qn_offers(sol.counters), sol.counters.steps_accepted);
-    EXPECT_EQ(sol.counters.eval_hess_calls, 0);
+    EXPECT_EQ(sol.counters.diagnostics.eval_hess_calls, 0);
 }
 
 // THE ABLATION offers the rejected trials too, at one derivative query each.
 TEST(SqpQnPairs, UpdateOnRejectOffersTheRejectedTrials) {
     MaratosModel model;
     SqpOptions o = qn_options();
-    o.kkt_tol = 1e-8;
-    o.feas_tol = 1e-8;
-    o.enable_soc = false; // rejections stay rejections
-    const SqpResult base = SqpSolver(o).solve(model);
-    o.qn_update_on_reject = true;
-    const SqpResult abl = SqpSolver(o).solve(model);
+    o.common.optimality_tol = 1e-8;
+    o.common.feasibility_tol = 1e-8;
+    o.advanced.second_order_correction = false; // rejections stay rejections
+    const SqpResult base =
+        SqpSolver(o).solve(hven::detail::problem_ref(model), (model).start_point());
+    o.advanced.lbfgs_update_on_reject = true;
+    const SqpResult abl =
+        SqpSolver(o).solve(hven::detail::problem_ref(model), (model).start_point());
     ASSERT_EQ(base.status, SolveStatus::kOptimal);
     ASSERT_EQ(abl.status, SolveStatus::kOptimal);
     EXPECT_EQ(qn_offers(base.counters), base.counters.steps_accepted);
     ASSERT_GT(abl.counters.rejected_steps, 0) << "the fixture must reject under QN";
     EXPECT_EQ(qn_offers(abl.counters), abl.counters.steps_accepted + abl.counters.rejected_steps);
-    EXPECT_EQ(abl.counters.eval_hess_calls, 0);
+    EXPECT_EQ(abl.counters.diagnostics.eval_hess_calls, 0);
 }
 
 // THE CONSECUTIVE-SKIP RESET and its zero-step rate limit, on the policy itself.
@@ -589,21 +619,21 @@ TEST(SqpQnPairs, FiveNonZeroStepSkipsResetAndZeroStepSkipsDoNotCount) {
 
 TEST(SqpQnRestoration, TheSubSolveRunsItsOwnInstanceWithoutAHessianCall) {
     for (const auto algebra :
-         {WorkingSetLinearAlgebra::kSchurBorder, WorkingSetLinearAlgebra::kRefactorize}) {
-        SCOPED_TRACE(algebra == WorkingSetLinearAlgebra::kSchurBorder ? "border" : "refactorize");
+         {QpWorkingSetAlgebra::kSchurBorder, QpWorkingSetAlgebra::kRefactorize}) {
+        SCOPED_TRACE(algebra == QpWorkingSetAlgebra::kSchurBorder ? "border" : "refactorize");
         InfeasibleCircleLineModel inner;
         HessCountingModel model(&inner);
         SqpOptions o = qn_options();
-        o.qp.ws_algebra = algebra;
+        o.qp.working_set_algebra = algebra;
         // The phase on the solve's OWN curvature source (M7 W2 RST's kModel); the
-        // regularized curvature is the next test's.
-        o.restoration_curvature = SqpRestorationCurvature::kModel;
+        // regularized curvature (the kModelThenRegularized restart) is test_sqp_restoration.cpp's.
+        o.advanced.restoration_curvature = SqpRestorationCurvature::kModel;
         SqpSolver driver(o);
-        const SqpResult sol = driver.solve(model);
+        const SqpResult sol = driver.solve(hven::detail::problem_ref(model), (model).start_point());
         ASSERT_GE(sol.counters.restoration_entries, 1);
         EXPECT_GE(sol.counters.restoration_iters, 1);
         EXPECT_EQ(sol.status, SolveStatus::kInfeasible);
-        EXPECT_EQ(sol.counters.eval_hess_calls, 0);
+        EXPECT_EQ(sol.counters.diagnostics.eval_hess_calls, 0);
         // One lay walk for the caller's model, one for each restoration wrapper's.
         EXPECT_EQ(model.n_hess, 1 + sol.counters.restoration_entries);
         EXPECT_GE(sol.counters.qn_updates, 1) << "the sub-solve's own pairs fold in";
@@ -618,44 +648,13 @@ TEST(SqpQnRestoration, TheExactModeFoldsTheSubSolvesHessianCalls) {
     InfeasibleCircleLineModel inner;
     HessCountingModel model(&inner);
     SqpOptions o;
-    o.max_iter = 200;
-    o.restoration_curvature = SqpRestorationCurvature::kModel;
+    o.common.max_iterations = 200;
+    o.advanced.restoration_curvature = SqpRestorationCurvature::kModel;
     SqpSolver driver(o);
-    const SqpResult sol = driver.solve(model);
+    const SqpResult sol = driver.solve(hven::detail::problem_ref(model), (model).start_point());
     ASSERT_GE(sol.counters.restoration_entries, 1);
-    EXPECT_EQ(model.n_hess, 1 + sol.counters.restoration_entries + sol.counters.eval_hess_calls);
-}
-
-// THE REGULARIZED CURVATURE (M7 W2 RST) REPLACES THE SUB-SOLVE'S CURVATURE SOURCE IN
-// BOTH MODES: the sub-solve takes the exact-Hessian path, so its Hessian calls are
-// counted, and every one of them is answered by the wrapper's own model -- the caller's
-// eval_hess sees the main loop's calls and its lay walk, and nothing of the phase's.
-TEST(SqpQnRestoration, TheRegularizedCurvatureNeverCallsTheCallersHessianInThePhase) {
-    for (const bool qn : {true, false}) {
-        SCOPED_TRACE(qn ? "kLbfgsDamped" : "kExact");
-        InfeasibleCircleLineModel inner;
-        HessCountingModel model(&inner);
-        SqpOptions o = qn ? qn_options() : SqpOptions{};
-        o.max_iter = 300;
-        o.restoration_curvature = SqpRestorationCurvature::kRegularized;
-        o.restoration_max_entries = 1;
-        SqpSolver driver(o);
-        const SqpResult sol = driver.solve(model);
-        ASSERT_GE(sol.counters.restoration_entries, 1);
-        EXPECT_EQ(sol.status, SolveStatus::kInfeasible);
-        EXPECT_TRUE(sol.infeasibility_certified);
-        EXPECT_GE(sol.counters.eval_hess_calls, 1) << "the phase's Hessian calls are counted";
-        if (qn) {
-            EXPECT_EQ(model.n_hess, 1) << "the caller's lay walk only";
-        } else {
-            EXPECT_LT(model.n_hess,
-                      1 + sol.counters.restoration_entries + sol.counters.eval_hess_calls)
-                << "the phase's calls did not reach the caller's model";
-        }
-        const double t = 1.0 / std::sqrt(2.0);
-        EXPECT_NEAR(sol.x(0), t, 1e-5);
-        EXPECT_NEAR(sol.x(1), t, 1e-5);
-    }
+    EXPECT_EQ(model.n_hess,
+              1 + sol.counters.restoration_entries + sol.counters.diagnostics.eval_hess_calls);
 }
 
 // ===========================================================================
@@ -666,23 +665,25 @@ TEST(SqpQnWarmStart, TheProbeMakesNoHessianCallAndMatchesTheQnStructure) {
     test_support::HsProblem p = make_hs(76);
     HessCountingModel model(p.model.get());
     SqpSolver driver(qn_options());
-    const SqpResult first = driver.solve(model);
+    const SqpResult first = driver.solve(hven::detail::problem_ref(model), (model).start_point());
     ASSERT_EQ(first.status, SolveStatus::kOptimal);
-    ASSERT_TRUE(first.warm_start.valid);
-    ASSERT_NE(first.warm_start.structure_hash, 0u);
+    ASSERT_TRUE(SqpWarmAccess::state(first.sqp_warm_start).valid);
+    ASSERT_NE(SqpWarmAccess::state(first.sqp_warm_start).structure_hash, 0u);
     const Index calls_before = model.n_hess;
-    const SqpResult second = driver.solve(model, model.start_point(), first.warm_start);
+    const SqpResult second =
+        driver.solve(hven::detail::problem_ref(model), model.start_point(), first.sqp_warm_start);
     ASSERT_EQ(second.status, SolveStatus::kOptimal);
     EXPECT_EQ(model.n_hess - calls_before, 1) << "only the lay walk: the probe made no call";
-    EXPECT_EQ(second.counters.eval_hess_calls, 0);
+    EXPECT_EQ(second.counters.diagnostics.eval_hess_calls, 0);
     EXPECT_GE(static_cast<int>(second.counters.start_level_used),
               static_cast<int>(StartLevel::kWarm))
         << "the probe's hash is the QN solve's own structure";
     // An exact-mode warm start describes a different structure: degraded, never thrown.
     SqpSolver exact(SqpOptions{});
-    const SqpResult ex = exact.solve(*p.model);
+    const SqpResult ex = exact.solve(hven::detail::problem_ref(*p.model), (*p.model).start_point());
     ASSERT_EQ(ex.status, SolveStatus::kOptimal);
-    const SqpResult cross = driver.solve(*p.model, p.model->start_point(), ex.warm_start);
+    const SqpResult cross = driver.solve(hven::detail::problem_ref(*p.model),
+                                         p.model->start_point(), ex.sqp_warm_start);
     EXPECT_EQ(cross.status, SolveStatus::kOptimal);
     EXPECT_EQ(cross.counters.start_level_used, StartLevel::kSeeded);
 }
@@ -791,9 +792,10 @@ TEST(SqpQnBridge, TheCacheServesTheSameLiftAndPredictedDecreaseReadsB) {
     const Vec p = Vec::LinSpaced(n, 0.3, -0.2);
     EXPECT_NEAR(bridge.predicted_decrease(qp, p), -(qp.g.dot(p) + 0.5 * p.dot(B * p)), 1e-12);
     // A walk solve through the bridge returns the unlifted sizes.
-    const QpEngine engine(QpOptions{});
-    SolveOverrides ov;
-    ov.tr_radius = 1.0;
+    const QpEngine engine(QpOptions{}, 0, hven::linear::DensePolicy::kNever,
+                          hven::detail::QpExperimental{});
+    QpSolveOverrides ov;
+    ov.trust_region_radius = 1.0;
     const QpSolution qs = bridge.solve(engine, qp, ov);
     ASSERT_EQ(qs.status, QpStatus::kOptimal);
     EXPECT_EQ(qs.x.size(), n);
@@ -803,7 +805,198 @@ TEST(SqpQnBridge, TheCacheServesTheSameLiftAndPredictedDecreaseReadsB) {
     EXPECT_EQ(qs.tr_active.size(), static_cast<std::size_t>(n));
 }
 
+// S0 (the second-order report, spec r6 6.6; T6f, T8): the bridge marks every engine's report with
+// the lifted formulation (the matrix and the structural test are the LIFTED QP's), and the
+// engine's own ledger record reads kAsPosed (an engine cannot know that its caller lifted the
+// problem). The SSN tier's deferred certification keeps the mark through finish.
+TEST(SqpQnBridge, EveryBridgedReportIsMarkedLiftedAndTheEnginesLedgerReadsAsPosed) {
+    std::mt19937 g(11);
+    const int n = 6;
+    const detail::LbfgsDamped qn = trained_qn(n, g);
+    detail::QnLiftBridge bridge(qn, n);
+    const QpProblem qp = small_qp(n);
+    QpOptions qo;
+    qo.hessian_known_convex = true; // as the driver sets it under kLbfgsDamped
+    QpSolveOverrides ov;
+    ov.trust_region_radius = 1.0;
+
+    // The walk, then face refinement on its answer.
+    QpEngine engine(qo, 0, hven::linear::DensePolicy::kNever, hven::detail::QpExperimental{});
+    Ledger walk_ledger;
+    engine.attach_ledger(&walk_ledger, "s0-walk");
+    const QpSolution qs = bridge.solve(engine, qp, ov);
+    ASSERT_EQ(qs.status, QpStatus::kOptimal);
+    EXPECT_EQ(qs.second_order.diagnostics.formulation, QpFormulation::kQuasiNewtonMixedLift);
+    EXPECT_TRUE(qs.second_order.diagnostics.hessian_declared_convex);
+    EXPECT_NE(qs.second_order.value, QpSecondOrder::kCertified);
+    ASSERT_EQ(walk_ledger.records().size(), 1U);
+    const SolveRecord &wrec = walk_ledger.records().back();
+    ASSERT_TRUE(wrec.second_order_diagnostics.has_value());
+    EXPECT_EQ(wrec.second_order, std::optional<QpSecondOrder>(qs.second_order.value));
+    EXPECT_EQ(wrec.second_order_diagnostics->formulation, QpFormulation::kAsPosed);
+    QpSolution refined;
+    (void)bridge.refine_on_face(engine, qp, qs, ov, refined);
+    EXPECT_EQ(refined.second_order.diagnostics.formulation, QpFormulation::kQuasiNewtonMixedLift);
+
+    // The SSN tier, deferred then finished: the mark survives finish (both outcomes keep it).
+    detail::SsnEngine ssn(qo, 0, hven::linear::DensePolicy::kNever);
+    detail::SsnOptions sopts;
+    sopts.safeguards = detail::SsnSafeguards::kFull;
+    sopts.defer_certification = true;
+    detail::SsnResult sr;
+    bridge.solve(ssn, qp, detail::SsnStart{}, sopts, ov, &sr);
+    ASSERT_EQ(sr.status, QpStatus::kOptimal);
+    ASSERT_TRUE(sr.certification_deferred);
+    EXPECT_EQ(sr.second_order.diagnostics.formulation, QpFormulation::kQuasiNewtonMixedLift);
+    (void)ssn.finish_deferred_certification(&sr);
+    EXPECT_EQ(sr.second_order.diagnostics.formulation, QpFormulation::kQuasiNewtonMixedLift);
+    EXPECT_TRUE(sr.second_order.diagnostics.hessian_declared_convex);
+
+    // The interior tier: the engine's ledger record reads kAsPosed, the bridged result is lifted.
+    detail::IpqpEngine ipqp(qo);
+    Ledger ipqp_ledger;
+    ipqp.attach_ledger(&ipqp_ledger, "s0-ipqp");
+    const detail::IpqpResult ir = bridge.solve(ipqp, qp, nullptr, IpqpOptions{}, ov);
+    EXPECT_EQ(ir.second_order.diagnostics.formulation, QpFormulation::kQuasiNewtonMixedLift);
+    ASSERT_EQ(ir.status, QpStatus::kOptimal); // MEASURED (MKL, Release)
+    ASSERT_EQ(ipqp_ledger.records().size(), 1U);
+    const SolveRecord &irec = ipqp_ledger.records().back();
+    ASSERT_TRUE(irec.second_order_diagnostics.has_value());
+    EXPECT_EQ(irec.second_order, std::optional<QpSecondOrder>(ir.second_order.value));
+    EXPECT_EQ(irec.second_order_diagnostics->formulation, QpFormulation::kAsPosed);
+}
+
+// ===========================================================================
+// S0: the second-order report on SQP records (spec r6 6.7, 6.8; T9, T10)
+// ===========================================================================
+
+std::array<Index, 4> counted_labels(const SqpCounters &c) {
+    return {c.diagnostics.qp_second_order_certified, c.diagnostics.qp_second_order_convex,
+            c.diagnostics.qp_second_order_indicated, c.diagnostics.qp_second_order_unverified};
+}
+
+std::array<Index, 4> history_labels(const std::vector<IterationRecord> &h) {
+    std::array<Index, 4> n{};
+    for (const IterationRecord &r : h) {
+        if (r.sqp && r.sqp->qp_second_order) {
+            ++n[static_cast<std::size_t>(*r.sqp->qp_second_order)];
+        }
+    }
+    return n;
+}
+
+// Every `iter` line of a JSON-lines trace, at every depth, counted by its label's spelling.
+std::array<Index, 4> trace_labels(const std::string &trace) {
+    static const char *const kSpelled[4] = {"certified", "convex", "indicated", "unverified"};
+    std::array<Index, 4> n{};
+    std::istringstream in(trace);
+    std::string line;
+    while (std::getline(in, line)) {
+        if (line.find("\"ev\":\"iter\"") == std::string::npos) {
+            continue;
+        }
+        for (std::size_t k = 0; k < 4; ++k) {
+            if (line.find(std::string("\"qp_second_order\":\"") + kSpelled[k] + "\"") !=
+                std::string::npos) {
+                ++n[k];
+            }
+        }
+    }
+    return n;
+}
+
+// Identity 7 and the next-record placement on every record of one solve's history.
+void expect_records_carry_the_report(const SqpResult &sol) {
+    ASSERT_FALSE(sol.history.empty());
+    EXPECT_FALSE(sol.history.front().sqp->qp_second_order.has_value()) << "a first record";
+    for (std::size_t k = 0; k < sol.history.size(); ++k) {
+        SCOPED_TRACE("record " + std::to_string(k));
+        const IterationRecord &r = sol.history[k];
+        ASSERT_TRUE(r.sqp.has_value());
+        ASSERT_TRUE(r.diagnostics.sqp.has_value());
+        EXPECT_TRUE(detail::qp_second_order_row_identities_hold(
+            r.sqp->qp_solved, r.sqp->qp_inexact_reason, r.sqp->qp_second_order,
+            r.diagnostics.sqp->qp_second_order_diagnostics));
+        if (r.sqp->qp_second_order) {
+            EXPECT_TRUE(r.sqp->qp_status.has_value());
+        }
+    }
+}
+
+// (I-own) before any fold and (I-folded) after it: the depth-0 counters equal the label counts
+// of the trace's `iter` lines at both depths (the sub-driver writes to the parent's sink), and a
+// solve's own history is part of that count. The fixture enters restoration (premise asserted).
+// T10: in quasi-Newton mode every report is about the lifted QP and declared convex; kConvex
+// occurs only on the structural basis. The exact mode reads kAsPosed, not declared.
+TEST(SqpQpSecondOrder, RestorationFoldsTheCountersAndTheTraceCountsBothDepths) {
+    for (const bool qn : {false, true}) {
+        SCOPED_TRACE(qn ? "kLbfgsDamped" : "exact");
+        InfeasibleCircleLineModel model;
+        SqpOptions o = qn ? qn_options() : SqpOptions{};
+        o.common.max_iterations = 200;
+        o.advanced.restoration_curvature = SqpRestorationCurvature::kModel;
+        SqpSolver driver(o);
+        std::ostringstream os;
+        JsonLinesTraceSink sink(os);
+        driver.attach_trace(&sink);
+        const SqpResult sol = driver.solve(hven::detail::problem_ref(model), model.start_point());
+        ASSERT_GE(sol.counters.restoration_entries, 1) << "fixture premise";
+        expect_records_carry_the_report(sol);
+        EXPECT_EQ(counted_labels(sol.counters), trace_labels(os.str()));
+        const std::array<Index, 4> own = history_labels(sol.history);
+        for (std::size_t k = 0; k < 4; ++k) {
+            EXPECT_LE(own[k], counted_labels(sol.counters)[k]);
+        }
+        EXPECT_EQ(sol.counters.diagnostics.qp_second_order_certified, 0);
+        for (const IterationRecord &r : sol.history) {
+            if (!r.diagnostics.sqp->qp_second_order_diagnostics) {
+                continue;
+            }
+            const QpSecondOrderDiagnostics &d = *r.diagnostics.sqp->qp_second_order_diagnostics;
+            EXPECT_EQ(d.formulation,
+                      qn ? QpFormulation::kQuasiNewtonMixedLift : QpFormulation::kAsPosed);
+            EXPECT_EQ(d.hessian_declared_convex, qn);
+            if (*r.sqp->qp_second_order == QpSecondOrder::kConvex) {
+                EXPECT_EQ(d.convexity_basis, std::optional(QpConvexityBasis::kStructural));
+            }
+        }
+    }
+}
+
+// T10 across the three QP modes on an HS problem: the same rules, and a depth-0-only solve's
+// counters equal its own history's counts (I-own).
+TEST(SqpQpSecondOrder, QuasiNewtonReportsAreLiftedAndDeclaredUnderEveryQpMode) {
+    for (const QpMode mode : {QpMode::kWalk, QpMode::kSsn, QpMode::kIpqp}) {
+        for (const bool qn : {false, true}) {
+            SCOPED_TRACE(std::to_string(static_cast<int>(mode)) + (qn ? " qn" : " exact"));
+            test_support::HsProblem hs = make_hs(43);
+            SqpOptions o = qn ? qn_options() : SqpOptions{};
+            o.qp_mode = mode;
+            SqpSolver driver(o);
+            const SqpResult sol =
+                driver.solve(hven::detail::problem_ref(*hs.model), hs.model->start_point());
+            expect_records_carry_the_report(sol);
+            Index reported = 0;
+            for (const IterationRecord &r : sol.history) {
+                if (!r.sqp->qp_second_order) {
+                    continue;
+                }
+                ++reported;
+                const QpSecondOrderDiagnostics &d = *r.diagnostics.sqp->qp_second_order_diagnostics;
+                EXPECT_EQ(d.formulation,
+                          qn ? QpFormulation::kQuasiNewtonMixedLift : QpFormulation::kAsPosed);
+                EXPECT_EQ(d.hessian_declared_convex, qn);
+                EXPECT_NE(*r.sqp->qp_second_order, QpSecondOrder::kCertified);
+            }
+            EXPECT_GT(reported, 0);
+            if (sol.counters.restoration_entries == 0) {
+                EXPECT_EQ(counted_labels(sol.counters), history_labels(sol.history));
+            }
+        }
+    }
+}
+
 } // namespace
-} // namespace hven::solvers
+} // namespace hven
 
 HVEN_SUPPRESS_DEPRECATED_END

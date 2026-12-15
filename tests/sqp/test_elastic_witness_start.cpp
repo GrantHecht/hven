@@ -22,12 +22,13 @@
 
 #include <gtest/gtest.h>
 
-#include <hven/drivers/sqp_solver.h>
+#include <hven/detail/sqp/sqp_solver_impl.h>
 
-#include "../common_support/route_reference.h"
-#include "../qp/support/qp_dump.h"
+#include "qp/support/qp_dump.h"
+#include "support/route_reference.h"
 
-using namespace hven::solvers;
+using namespace hven;
+using namespace hven::detail;
 using hven::Index;
 using hven::SpMatRM;
 using hven::Vec;
@@ -75,15 +76,15 @@ struct Pair {
 Pair load_pair(const char *cell) {
     Pair p{dump(std::string("C11_") + cell + "_qp0.txt"),
            dump(std::string("C11_") + cell + "_qp1.txt"), ElasticQp{}};
-    p.e = build_elastic_subproblem(p.d0.qp, p.d0.overrides.tr_radius, kElasticRhoInit,
-                                   SqpOptions{}.feas_tol);
+    p.e = build_elastic_subproblem(p.d0.qp, p.d0.overrides.trust_region_radius, kElasticRhoInit,
+                                   SqpOptions{}.common.feasibility_tol);
     return p;
 }
 
 void expect_premise(const Pair &p) {
     // The primary failed kInfeasible in its radius-1 window; the rung failed numerically.
     ASSERT_NE(p.d0.result.find("status=2"), std::string::npos) << p.d0.result;
-    ASSERT_EQ(p.d0.overrides.tr_radius, 1.0);
+    ASSERT_EQ(p.d0.overrides.trust_region_radius, 1.0);
     ASSERT_NE(p.d1.result.find("status=3"), std::string::npos) << p.d1.result;
     ASSERT_TRUE(p.d1.has_seed);
     ASSERT_EQ(p.d1.seed.x.lpNorm<Eigen::Infinity>(), 0.0) << "the shipped seed starts at (0, 0)";
@@ -119,7 +120,8 @@ void expect_rung_before_after(const char *cell, double f_star, double rel,
     if (::testing::Test::HasFatalFailure()) {
         return;
     }
-    const QpEngine engine(p.d1.opts, p.d1.threads);
+    const QpEngine engine(p.d1.opts, p.d1.threads, hven::linear::DensePolicy::kNever,
+                          hven::detail::QpExperimental{});
 
     const QpSolution before = engine.solve(p.d1.qp, p.d1.seed, p.d1.overrides);
     const double before_off = worst_violation(p.d1.qp, before.x);
@@ -161,9 +163,9 @@ void expect_rung_before_after(const char *cell, double f_star, double rel,
     // `seed_optimal_in_debug`); the witness arm below is unchanged.
 #if HVEN_TEST_ROUTE_REFERENCE
     EXPECT_LE(before_off, 1e-9 * std::max(1.0, p.e.violation_l1));
-    EXPECT_GE(before.counters.rank_repairs, 1);
-    EXPECT_EQ(before.counters.dep_blocker_terminations, 0);
-    EXPECT_EQ(before.counters.dep_certificate_rejections, 0);
+    EXPECT_GE(before.counters.diagnostics.rank_repairs, 1);
+    EXPECT_EQ(before.counters.diagnostics.dep_blocker_terminations, 0);
+    EXPECT_EQ(before.counters.diagnostics.dep_certificate_rejections, 0);
     EXPECT_NE(before.status, QpStatus::kInfeasible);
     EXPECT_NE(before.status, QpStatus::kNumericalError);
 #ifdef NDEBUG
@@ -178,11 +180,12 @@ void expect_rung_before_after(const char *cell, double f_star, double rel,
         hven::test_support::record_off_reference_route(
             std::string(cell) + "_rung_before",
             "status=" + std::to_string(static_cast<int>(before.status)) +
-                " minors=" + std::to_string(before.counters.minor_iters) + " rank_repairs=" +
-                std::to_string(before.counters.rank_repairs) + " dep_blocker_terminations=" +
-                std::to_string(before.counters.dep_blocker_terminations) +
+                " minors=" + std::to_string(before.counters.minor_iters) +
+                " rank_repairs=" + std::to_string(before.counters.diagnostics.rank_repairs) +
+                " dep_blocker_terminations=" +
+                std::to_string(before.counters.diagnostics.dep_blocker_terminations) +
                 " dep_certificate_rejections=" +
-                std::to_string(before.counters.dep_certificate_rejections));
+                std::to_string(before.counters.diagnostics.dep_certificate_rejections));
         EXPECT_NE(before.status, QpStatus::kInfeasible) << "the rung is feasible by construction";
     } else {
         // The repair / blocker / rejection counters are the route (a rank repair taken, no
@@ -191,11 +194,12 @@ void expect_rung_before_after(const char *cell, double f_star, double rel,
         hven::test_support::record_off_reference_route(
             std::string(cell) + "_rung_before",
             "status=" + std::to_string(static_cast<int>(before.status)) +
-                " minors=" + std::to_string(before.counters.minor_iters) + " rank_repairs=" +
-                std::to_string(before.counters.rank_repairs) + " dep_blocker_terminations=" +
-                std::to_string(before.counters.dep_blocker_terminations) +
+                " minors=" + std::to_string(before.counters.minor_iters) +
+                " rank_repairs=" + std::to_string(before.counters.diagnostics.rank_repairs) +
+                " dep_blocker_terminations=" +
+                std::to_string(before.counters.diagnostics.dep_blocker_terminations) +
                 " dep_certificate_rejections=" +
-                std::to_string(before.counters.dep_certificate_rejections));
+                std::to_string(before.counters.diagnostics.dep_certificate_rejections));
         if (before.status == QpStatus::kOptimal) {
             EXPECT_LE(before_off, 1e-9 * std::max(1.0, p.e.violation_l1));
         }
@@ -233,7 +237,17 @@ void expect_rung_before_after(const char *cell, double f_star, double rel,
     EXPECT_LE(k.eq, 1e-8 * scale);
     EXPECT_LE(k.ineq, 1e-8 * scale);
     EXPECT_LE(k.box, 1e-12 * scale);
-    EXPECT_LE(k.stationarity, 1e-6);
+    // STATIONARITY BEYOND ROUNDING, on every build (qp_dump.h's QpDumpKkt states the measure).
+    // The normwise figure this used to assert, k.stationarity <= 1e-6, is below what double
+    // precision resolves on SAWPATH's rung: one free component sums terms of 2.4e13 to a value
+    // of 3.6e2, so its rounding floor is ~eps * 2.4e13 = 5e-3 absolute (1.5e-5 on k.scale 356),
+    // and the exported pair's residual there -- 1.8e-4 on the box, 3.0e-3 on the Windows lane
+    // (CI run 44806571361: 8.38e-6 scaled) -- is beneath it: the same x on every build (f to 12
+    // digits), certified at zero motion (||p|| 1.4e-11 against step_tol 1e-9), multipliers
+    // that differ by rounding alone. The box itself straddles 1e-6 run to run (5.0e-7 and
+    // 1.00002e-6 measured). A residual past its floor by more than 1e-6 of the scale still fails.
+    EXPECT_LE(k.stationarity_beyond_rounding, 1e-6)
+        << "normwise " << k.stationarity << " on scale " << k.scale;
     EXPECT_LE(k.sign, 1e-8);
     EXPECT_LE(k.complementarity, 1e-8);
 #if HVEN_TEST_ROUTE_REFERENCE
@@ -259,27 +273,45 @@ LadderArms run_ladder_arms(const char *cell) {
     EXPECT_NE(p.d0.result.find("status=2"), std::string::npos) << p.d0.result;
     SqpOptions opts;
     opts.qp = p.d0.opts;
-    QpEngine engine0(p.d0.opts, p.d0.threads);
+    QpEngine engine0(p.d0.opts, p.d0.threads, hven::linear::DensePolicy::kNever,
+                     hven::detail::QpExperimental{});
     const QpSolution failed = engine0.solve(p.d0.qp, p.d0.overrides);
-    EXPECT_EQ(failed.status, QpStatus::kInfeasible) << "qp0's replay at this head";
+    // qp0 is INFEASIBLE (both LPs, HiGHS and Clarabel; the walk-degen landing's oracle run on this
+    // dump). Re-premised (declared default-path move, walk-degen THE ROUNDING CHECK,
+    // docs/notes/2026-12-walk-degenerate-faces.md section 17): SAWPATH's replay used to end
+    // kInfeasible on an add-site Farkas certificate that fails as a row-half certificate once its
+    // rounding floor is counted -- a true verdict on an unsound proof. The walk now ends
+    // kNumericalError there (farkas_rounding_refusals). YORKNET's qp0 still ends kInfeasible. The
+    // ladder below is seeded from `failed` either way, and its route pins are unchanged.
+    EXPECT_NE(failed.status, QpStatus::kOptimal) << "qp0's replay at this head";
+    if (std::string(cell) == "SAWPATH") {
+#if HVEN_TEST_ROUTE_REFERENCE
+        EXPECT_EQ(failed.status, QpStatus::kNumericalError) << "qp0's replay at this head";
+        EXPECT_GE(failed.counters.diagnostics.farkas_rounding_refusals, 1)
+            << "qp0's replay at this head";
+#endif
+    } else {
+        EXPECT_EQ(failed.status, QpStatus::kInfeasible) << "qp0's replay at this head";
+    }
     for (int arm = 0; arm < 3; ++arm) {
-        opts.elastic_witness_start = arm >= 1;
-        opts.elastic_last_optimal_rung = arm == 2;
-        QpEngine engine(p.d0.opts, p.d0.threads);
+        opts.advanced.elastic_witness_start = arm >= 1;
+        opts.advanced.elastic_last_optimal_rung = arm == 2;
+        QpEngine engine(p.d0.opts, p.d0.threads, hven::linear::DensePolicy::kNever,
+                        hven::detail::QpExperimental{});
         a.rep[arm] = run_elastic_ladder(engine, p.d0.qp, ElasticSeedSource{&failed, nullptr},
-                                        p.d0.overrides.tr_radius, opts, a.out[arm]);
+                                        p.d0.overrides.trust_region_radius, opts, a.out[arm]);
         std::printf("[ p1e ] %s ladder arm=%d (witness %d, last %d): usable=%d closed=%d "
                     "reduced=%d status=%d slack_l1=%.6g (witness %.6g) rungs=%ld minors=%ld "
                     "facts=%ld fallbacks=%ld\n",
-                    cell, arm, static_cast<int>(opts.elastic_witness_start),
-                    static_cast<int>(opts.elastic_last_optimal_rung),
+                    cell, arm, static_cast<int>(opts.advanced.elastic_witness_start),
+                    static_cast<int>(opts.advanced.elastic_last_optimal_rung),
                     static_cast<int>(a.rep[arm].usable), static_cast<int>(a.rep[arm].closed),
                     static_cast<int>(a.rep[arm].reduced), static_cast<int>(a.rep[arm].qp_status),
                     a.rep[arm].slack_l1, a.rep[arm].elastic.violation_l1,
-                    static_cast<long>(a.out[arm].elastic_escalations + 1),
+                    static_cast<long>(a.out[arm].diagnostics.elastic_escalations + 1),
                     static_cast<long>(a.out[arm].qp_minor_iters),
                     static_cast<long>(a.out[arm].factorizations),
-                    static_cast<long>(a.out[arm].elastic_last_rung_fallbacks));
+                    static_cast<long>(a.out[arm].diagnostics.elastic_last_rung_fallbacks));
     }
     return a;
 }
@@ -301,9 +333,9 @@ TEST(SqpElasticWitnessStart, SawpathMajor0RungSolvesFromItsWitness) {
     // Re-premised (declared correctness move, 77dbf843 dead-end rank repair, ruling C58): the
     // shipped seed used to end status != kOptimal, off its rows by > 1e-3. Now, Release: kOptimal,
     // off_rows 2.41e-13 (43 minors). Debug: the repair is taken but rounding leads the walk into
-    // the known downstream two-pass cycle and the minor cap ends it (kMaxIter, 6830 minors,
+    // the known downstream two-pass cycle and the minor cap ends it (kIterationLimit, 6830 minors,
     // off_rows 7.6e-13) -- so Debug asserts only "repaired, no dead-end exit, no false
-    // certificate", as tests/qp/test_qp_rank_repair.cpp does for this fixture's sister.
+    // certificate", as tests/qp/seam/test_qp_rank_repair.cpp does for this fixture's sister.
     expect_rung_before_after("SAWPATH", -376.225617384, 1e-3, false, true);
 }
 
@@ -314,16 +346,35 @@ TEST(SqpElasticWitnessStart, SawpathMajor0RungSolvesFromItsWitness) {
 // arms, in Release (678 minors) and Debug (685 minors) alike.
 TEST(SqpElasticWitnessStart, YorknetMajor0LadderIsUsableFromTheShippedStartAndTheWitness) {
     const LadderArms a = run_ladder_arms("YORKNET");
+#if HVEN_TEST_ROUTE_REFERENCE
     EXPECT_TRUE(a.rep[0].usable) << "the shipped (0, 0) start";
     EXPECT_EQ(a.rep[0].qp_status, QpStatus::kOptimal) << "the shipped (0, 0) start";
     EXPECT_TRUE(a.rep[0].reduced) << "the shipped (0, 0) start";
-    EXPECT_EQ(a.out[0].elastic_last_rung_fallbacks, 0) << "the shipped (0, 0) start";
+    EXPECT_EQ(a.out[0].diagnostics.elastic_last_rung_fallbacks, 0) << "the shipped (0, 0) start";
     for (int arm = 1; arm < 3; ++arm) {
         EXPECT_TRUE(a.rep[arm].usable) << arm;
         EXPECT_EQ(a.rep[arm].qp_status, QpStatus::kOptimal) << arm;
         EXPECT_TRUE(a.rep[arm].reduced) << arm;
-        EXPECT_EQ(a.out[arm].elastic_last_rung_fallbacks, 0) << arm;
+        EXPECT_EQ(a.out[arm].diagnostics.elastic_last_rung_fallbacks, 0) << arm;
     }
+#else
+    // Whether each rung solves (and so whether the ladder is usable from each start) is the walk's
+    // route on this 678-minor rung (the SAWPATH sibling below is the same shape): recorded, not
+    // pinned. PORTABLE: the elastic rung is feasible by construction, so no report reads
+    // kInfeasible, and a report that calls itself usable is a kOptimal one.
+    for (int arm = 0; arm < 3; ++arm) {
+        hven::test_support::record_off_reference_route(
+            "yorknet_ladder_arm" + std::to_string(arm),
+            "usable=" + std::to_string(a.rep[arm].usable) +
+                " status=" + std::to_string(static_cast<int>(a.rep[arm].qp_status)) +
+                " reduced=" + std::to_string(a.rep[arm].reduced) + " last_rung_fallbacks=" +
+                std::to_string(a.out[arm].diagnostics.elastic_last_rung_fallbacks));
+        EXPECT_NE(a.rep[arm].qp_status, QpStatus::kInfeasible) << arm;
+        if (a.rep[arm].usable) {
+            EXPECT_EQ(a.rep[arm].qp_status, QpStatus::kOptimal) << arm;
+        }
+    }
+#endif
 }
 
 // SAWPATH: rung 1 solves from the witness, rung 2 fails from rung 1's own optimum (the
@@ -339,21 +390,22 @@ TEST(SqpElasticWitnessStart, SawpathMajor0LadderNeedsTheLastOptimalRung) {
     std::printf("[ p1e ] SAWPATH rung 2: status=%d minors=%ld blk_term=%ld cert_rej=%ld "
                 "ws_count_violations=%ld dep_tests=%ld dep_dependent=%ld pins=%ld n=%ld me=%ld\n",
                 static_cast<int>(a.rep[1].qs_e.status), static_cast<long>(c2.minor_iters),
-                static_cast<long>(c2.dep_blocker_terminations),
-                static_cast<long>(c2.dep_certificate_rejections),
-                static_cast<long>(c2.ws_count_violations), static_cast<long>(c2.dep_tests),
-                static_cast<long>(c2.dep_dependent), static_cast<long>(pins),
+                static_cast<long>(c2.diagnostics.dep_blocker_terminations),
+                static_cast<long>(c2.diagnostics.dep_certificate_rejections),
+                static_cast<long>(c2.diagnostics.ws_count_violations),
+                static_cast<long>(c2.diagnostics.dep_tests),
+                static_cast<long>(c2.diagnostics.dep_dependent), static_cast<long>(pins),
                 static_cast<long>(a.rep[1].elastic.qp.n()),
                 static_cast<long>(a.rep[1].elastic.qp.me()));
 #if HVEN_TEST_ROUTE_REFERENCE
     EXPECT_FALSE(a.rep[0].usable) << "the shipped (0, 0) start";
     EXPECT_FALSE(a.rep[1].usable) << "rung 2 fails from rung 1's optimum";
-    EXPECT_GE(a.out[1].elastic_escalations, 1);
-    EXPECT_EQ(a.out[1].elastic_last_rung_fallbacks, 0);
+    EXPECT_GE(a.out[1].diagnostics.elastic_escalations, 1);
+    EXPECT_EQ(a.out[1].diagnostics.elastic_last_rung_fallbacks, 0);
     EXPECT_TRUE(a.rep[2].usable);
     EXPECT_EQ(a.rep[2].qp_status, QpStatus::kOptimal);
     EXPECT_TRUE(a.rep[2].reduced);
-    EXPECT_EQ(a.out[2].elastic_last_rung_fallbacks, 1);
+    EXPECT_EQ(a.out[2].diagnostics.elastic_last_rung_fallbacks, 1);
 #else
     // Which rung fails, and so whether the last-optimal-rung hand-back is needed, is the route
     // (an exactly dependent equality block: WX-R2): recorded, not pinned. PORTABLE: every rung
@@ -365,8 +417,9 @@ TEST(SqpElasticWitnessStart, SawpathMajor0LadderNeedsTheLastOptimalRung) {
             "usable=" + std::to_string(a.rep[arm].usable) +
                 " status=" + std::to_string(static_cast<int>(a.rep[arm].qp_status)) +
                 " reduced=" + std::to_string(a.rep[arm].reduced) +
-                " escalations=" + std::to_string(a.out[arm].elastic_escalations) +
-                " last_rung_fallbacks=" + std::to_string(a.out[arm].elastic_last_rung_fallbacks));
+                " escalations=" + std::to_string(a.out[arm].diagnostics.elastic_escalations) +
+                " last_rung_fallbacks=" +
+                std::to_string(a.out[arm].diagnostics.elastic_last_rung_fallbacks));
         EXPECT_NE(a.rep[arm].qp_status, QpStatus::kInfeasible) << arm;
         if (a.rep[arm].usable) {
             EXPECT_EQ(a.rep[arm].qp_status, QpStatus::kOptimal) << arm;

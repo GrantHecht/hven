@@ -133,6 +133,15 @@ cmake --build "${BUILD_DIR}" --parallel "${HVEN_INSTALL_SMOKE_JOBS:-6}"
 
 echo "== installing hven into ${INSTALL_PREFIX}"
 cmake --install "${BUILD_DIR}" --prefix "${INSTALL_PREFIX}"
+# The experimental opt-in headers ship with the package (the umbrella does not include them).
+for h in experimental/option_list.h experimental/options.h solver/experimental_options.h \
+    experimental/counter_list.h experimental/counters.h core/experimental_counters.h; do
+    [ -f "${INSTALL_PREFIX}/include/hven/${h}" ] || {
+        echo "FAIL: ${h} is not installed under ${INSTALL_PREFIX}/include/hven" >&2
+        exit 1
+    }
+done
+echo "-- the experimental headers are installed"
 
 echo "== configuring the smoke consumer against the installed package"
 cmake -S "${HVEN_ROOT}/tests/install_smoke" -B "${SMOKE_BUILD_DIR}" -G Ninja \

@@ -52,7 +52,9 @@
 set -u
 
 BUILD=build-m5-release
-OUT_DIR=docs/notes/data/2026-08-m5-w5-crossover
+# Default output is a scratch dir in the build tree: evidence is archived, never committed
+# (docs/evidence/README.md). The 2026 artifact is manifest row docs/notes/data/2026-08-m5-w5-crossover.
+OUT_DIR=$BUILD/crossover-legs
 # CHEAPEST FIRST, and why the order is written down rather than left to the
 # census's own.
 #

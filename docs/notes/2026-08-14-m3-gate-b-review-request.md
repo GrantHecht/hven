@@ -4,7 +4,7 @@
 execution reviewer), via Grant. **Plan of record:** the reviewer-side
 `docs/notes/2026-08-14-hven-m3-plan-revB.md` §3 (phase B) and §9, and — as
 folded and approved — this repository's
-[`docs/retarget-design-sqp.md`](../retarget-design-sqp.md), whose §11 ledger and
+[`docs/retarget-design-sqp.md`](retarget-design-sqp.md), whose §11 ledger and
 §11.1 gate checklist this note works through item by item.
 
 **Branch:** `m3` (PR #5, draft). **Phase-B implementation increment:**
@@ -325,7 +325,7 @@ pre-adjudicated mismatch — which is exactly what §3.3 reports.
 
 **57/57 cells ran; zero runner failures; exactly ONE mismatch.** The comparator's
 verdict, verbatim from
-[`data/2026-08-14-m3-gate-b/compare.txt`](data/2026-08-14-m3-gate-b/compare.txt):
+`docs/notes/data/2026-08-14-m3-gate-b/compare.txt` (manifest row `docs/notes/data/2026-08-14-m3-gate-b`, [`../evidence/MANIFEST.tsv`](../evidence/MANIFEST.tsv)):
 `57 baseline cells, 57 fresh cells, 1 mismatches`, the single entry being
 `f7_n10000_path_physics` — the pre-adjudicated gate-A flip cell and nothing else.
 **56 of 57 cells are byte-identical across all 13 asserted columns.** No cell
@@ -347,7 +347,7 @@ excludes by construction and which is informational in both directions. Two
 independent uncontended reproductions, agreeing on everything that is asserted.
 
 **Serial-confirm list: one entry, and no serial re-run is owed.**
-[`serial_confirm_list.txt`](data/2026-08-14-m3-gate-b/serial_confirm_list.txt)
+`serial_confirm_list.txt` (manifest row `docs/notes/data/2026-08-14-m3-gate-b`, [`../evidence/MANIFEST.tsv`](../evidence/MANIFEST.tsv))
 contains `f7_n10000_path_physics` alone, annotated by the runner as
 `[pre-adjudicated at gate A — expected flip, not a regression]`. The safety valve
 exists to stop a co-run confound being called a regression; this cell was never a
@@ -361,7 +361,7 @@ tiers dominate, as the tier design intends. Informational only, recorded for
 scheduling purposes and **not** compared against gate A's ~14.7 h serial figure
 (a co-run wall and a serial wall are not comparable quantities, per the amended
 §7). The full timeline is
-[`run.log`](data/2026-08-14-m3-gate-b/run.log).
+`run.log` (manifest row `docs/notes/data/2026-08-14-m3-gate-b`, [`../evidence/MANIFEST.tsv`](../evidence/MANIFEST.tsv)).
 
 The `f7_n10000_path_physics` flip is **pre-adjudicated**: gate A ruled it a
 wall-clock boundary flip, not a behavioral delta, and the reviewer accepted that
@@ -651,7 +651,7 @@ The macOS lane had been red on `m3` since the SQP suite landed, with **the same
 five tests failing in every completed run**. A delegated CI-forensics
 investigation (read-only, evidence from GitHub Actions plus local file reads;
 copied into this gate's data directory as
-[`macos-ci-investigation.md`](data/2026-08-14-m3-gate-b/macos-ci-investigation.md))
+`macos-ci-investigation.md` (manifest row `docs/notes/data/2026-08-14-m3-gate-b`, [`../evidence/MANIFEST.tsv`](../evidence/MANIFEST.tsv)))
 established the attribution that matters for this gate:
 
 **All five are import-era.** The failing set is byte-stable from the first run

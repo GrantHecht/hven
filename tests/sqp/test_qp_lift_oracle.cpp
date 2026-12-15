@@ -1,7 +1,7 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// tests/sqp/test_qp_lift_oracle.cpp -- the mixed-lift adapter (mixed_lift.h) against the DENSE-B
+// The mixed-lift adapter (mixed_lift.h) against the DENSE-B
 // ORACLE (M7 QN stage 2; rulings C30 BLOCKING-1/BLOCKING-2, AMEND-6/8/9). No driver is involved.
 //
 // The oracle: the same random convex QP solved (a) LIFTED -- MixedLift of the quasi-Newton B from
@@ -11,7 +11,8 @@
 //
 // THE TOLERANCE (derived, not tuned). The two arms solve the same QP up to what the lifted
 // formulation's regularization and the engines' stopping tolerances perturb:
-//   * the walk regularizes each equality row with -mu I (QpOptions::dual_mu). For a lifted row
+//   * the walk regularizes each equality row with -mu I (QpOptions::dual_regularization). For a
+//   lifted row
 //     kappa u' - Up^T p = mu*lambda with stationarity lambda = -theta u this gives
 //     u = Up^T p / (1 + mu theta): the operative curvature on that mode is theta/(1 + mu theta),
 //     i.e. B is perturbed by Delta B = -mu theta^2 Up Up^T, ||Delta B||_2 <= mu theta_max^2;
@@ -38,15 +39,18 @@
 #include <Eigen/Dense>
 #include <gtest/gtest.h>
 
-#include "../common_support/route_reference.h"
-#include <hven/detail/globalization/sqp/elastic.h>
-#include <hven/detail/globalization/sqp/lbfgs_damped.h>
-#include <hven/detail/globalization/sqp/mixed_lift.h>
-#include <hven/detail/qp/ipqp_engine.h>
-#include <hven/detail/qp/qp_engine.h>
-#include <hven/detail/qp/ssn_engine.h>
+#include <hven/detail/qp/ipqp/ipqp_engine.h>
+#include <hven/detail/qp/ssn/ssn_engine.h>
+#include <hven/detail/qp/walk/walk_engine.h>
+#include <hven/detail/sqp/globalization/elastic.h>
+#include <hven/detail/sqp/quasi_newton/lbfgs_damped.h>
+#include <hven/detail/sqp/quasi_newton/mixed_lift.h>
 
-namespace hven::solvers {
+#include "support/route_reference.h"
+
+using namespace hven::detail;
+
+namespace hven {
 namespace {
 
 using detail::LbfgsDamped;
@@ -222,15 +226,15 @@ Out solve_mode(Mode m, const QpProblem &qp, double radius, bool known_convex,
                const Vec *start_x = nullptr, const QpSolution *seed = nullptr) {
     QpOptions o;
     o.hessian_known_convex = known_convex;
-    SolveOverrides ov;
-    ov.tr_radius = radius;
+    QpSolveOverrides ov;
+    ov.trust_region_radius = radius;
     Out out;
     switch (m) {
     case Mode::kWalkBorder:
     case Mode::kWalkRefactorize: {
-        o.ws_algebra = m == Mode::kWalkBorder ? WorkingSetLinearAlgebra::kSchurBorder
-                                              : WorkingSetLinearAlgebra::kRefactorize;
-        QpEngine eng(o);
+        o.working_set_algebra = m == Mode::kWalkBorder ? QpWorkingSetAlgebra::kSchurBorder
+                                                       : QpWorkingSetAlgebra::kRefactorize;
+        QpEngine eng(o, 0, hven::linear::DensePolicy::kNever, hven::detail::QpExperimental{});
         const QpSolution s = seed != nullptr ? eng.solve(qp, *seed, ov) : eng.solve(qp, ov);
         out.status = s.status;
         out.x = s.x;
@@ -241,11 +245,12 @@ Out solve_mode(Mode m, const QpProblem &qp, double radius, bool known_convex,
         out.bound_state = s.bound_state;
         out.walk = s.counters;
         const QpCounters &c = s.counters;
-        out.clean_inertia = c.suspect_escalations == 0 && c.saddle_exits == 0 &&
-                            c.saddle_exit_misses == 0 && c.saddle_direction_solves == 0 &&
-                            c.convex_certificates == 0 && c.dep_inertia_rereads == 0 &&
-                            c.dep_inertia_reread_flips == 0 && c.dep_repair_restarts == 0 &&
-                            c.dep_repair_budget_stops == 0;
+        out.clean_inertia =
+            c.diagnostics.suspect_escalations == 0 && c.diagnostics.saddle_exits == 0 &&
+            c.diagnostics.saddle_exit_misses == 0 && c.diagnostics.saddle_direction_solves == 0 &&
+            c.diagnostics.convex_certificates == 0 && c.diagnostics.dep_inertia_rereads == 0 &&
+            c.diagnostics.dep_inertia_reread_flips == 0 && c.diagnostics.dep_repair_restarts == 0 &&
+            c.diagnostics.dep_repair_budget_stops == 0;
         break;
     }
     case Mode::kIpm: {
@@ -263,7 +268,7 @@ Out solve_mode(Mode m, const QpProblem &qp, double radius, bool known_convex,
         break;
     }
     case Mode::kSsn: {
-        SsnEngine eng(o);
+        SsnEngine eng(o, 0, hven::linear::DensePolicy::kNever);
         SsnStart start;
         if (start_x != nullptr) {
             start.x = *start_x;
@@ -377,8 +382,8 @@ void compare(const std::string &tag, const QpProblem &qp, const Quasi &q, const 
              const QpOptions &opts, Mode mode) {
     ASSERT_EQ(static_cast<int>(pr.dense.status), static_cast<int>(QpStatus::kOptimal)) << tag;
     ASSERT_EQ(static_cast<int>(pr.lifted.status), static_cast<int>(pr.dense.status)) << tag;
-    const double mu = opts.dual_mu, delta = opts.primal_delta;
-    const double eps = mode == Mode::kIpm || mode == Mode::kSsn ? kEngineEps : opts.opt_tol;
+    const double mu = opts.dual_regularization, delta = opts.primal_regularization;
+    const double eps = mode == Mode::kIpm || mode == Mode::kSsn ? kEngineEps : opts.optimality_tol;
     const double pnorm = std::max(1.0, pr.dense.x.lpNorm<Eigen::Infinity>());
     const double mu_theta2 = mu * q.theta_max * q.theta_max;
     const double tol_p =
@@ -500,11 +505,12 @@ TEST(QpLiftOracle, TheToleranceDiscriminatesAWrongB) {
         ASSERT_EQ(static_cast<int>(lifted.status), static_cast<int>(QpStatus::kOptimal));
         ASSERT_EQ(static_cast<int>(wrong.status), static_cast<int>(QpStatus::kOptimal));
         const double pnorm = std::max(1.0, wrong.x.lpNorm<Eigen::Infinity>());
-        const double tol_p =
-            50.0 *
-            ((defaults.dual_mu * q.theta_max * q.theta_max + defaults.primal_delta) * pnorm +
-             defaults.opt_tol * (1.0 + q.lambda_max)) /
-            q.lambda_min;
+        const double tol_p = 50.0 *
+                             ((defaults.dual_regularization * q.theta_max * q.theta_max +
+                               defaults.primal_regularization) *
+                                  pnorm +
+                              defaults.optimality_tol * (1.0 + q.lambda_max)) /
+                             q.lambda_min;
         ++cells;
         outside += (L.unlift_primal(lifted.x) - wrong.x).lpNorm<Eigen::Infinity>() > tol_p ? 1 : 0;
     }
@@ -528,7 +534,7 @@ TEST(QpLiftOracle, TheConvexFlagIsDormantOnTheLiftedQp) {
             EXPECT_EQ((a.lambda_e - b.lambda_e).lpNorm<Eigen::Infinity>(), 0.0);
             EXPECT_EQ(a.walk.minor_iters, b.walk.minor_iters);
             EXPECT_EQ(a.walk.factorizations, b.walk.factorizations);
-            EXPECT_EQ(a.walk.convex_certificates, 0);
+            EXPECT_EQ(a.walk.diagnostics.convex_certificates, 0);
         }
     }
 }
@@ -598,6 +604,55 @@ TEST(QpLiftOracle, WarmSeedsRoundTripAndMatchTheOracle) {
             expect_aux_free("warm", L, pr.lifted_raw, radius, seed_lifted);
         }
     }
+}
+
+// MixedLift::unlift keeps the answer's certificate, inexact verdict and bound exports verbatim,
+// as the production un-lift (qn_lift_bridge.cpp's unlift_walk) does. unlift has no production
+// caller; this pins its contract (an exported auxiliary index is the consumer's range guard's).
+TEST(QpLiftOracle, UnliftKeepsTheCertificateInexactVerdictAndBoundExports) {
+    std::mt19937 g(7001u);
+    const int n = 6;
+    const QpProblem qp = random_qp(g, n, 2, 3, false);
+    const Quasi q = random_quasi_newton(g, n);
+    const MixedLift L(qp, n, q.d);
+    ASSERT_GT(L.n_lifted(), L.n_orig());
+
+    QpSolution l;
+    l.status = QpStatus::kInexact;
+    l.x = VectorXd::LinSpaced(L.n_lifted(), 0.1, 0.9);
+    l.z = VectorXd::Zero(L.n_lifted());
+    l.lambda_e = VectorXd::Zero(L.problem().me());
+    l.lambda_i = VectorXd::Zero(L.problem().mi());
+    l.bound_state.assign(static_cast<std::size_t>(L.n_lifted()), BoundState::kFree);
+    l.tr_active.assign(static_cast<std::size_t>(L.n_lifted()), false);
+    l.ineq_active.assign(static_cast<std::size_t>(L.problem().mi()), false);
+    l.certificate.read = true;
+    l.certificate.holds = false;
+    l.certificate.reason = QpCertificateRefusal::kSecondOrderUnverified;
+    l.certificate.failed = 1u << 3;
+    l.certificate.stationarity = 0.25;
+    l.certificate.nonconvex = true;
+    l.certificate.inertia_trusted = false;
+    l.certificate.weakly_active = 2;
+    l.certificate.curvature = 1.5;
+    l.inexact_reason = QpInexactReason::kSecondOrderUnverified;
+    l.inexact_disposition = QpInexactDisposition::kAccepted;
+    l.bound_exports = {1, 4, L.n_lifted() - 1}; // the last one an auxiliary
+
+    const QpSolution un = L.unlift(l);
+    EXPECT_EQ(un.status, QpStatus::kInexact);
+    EXPECT_EQ(un.certificate.read, l.certificate.read);
+    EXPECT_EQ(un.certificate.holds, l.certificate.holds);
+    EXPECT_EQ(un.certificate.reason, l.certificate.reason);
+    EXPECT_EQ(un.certificate.failed, l.certificate.failed);
+    EXPECT_EQ(un.certificate.stationarity, l.certificate.stationarity);
+    EXPECT_EQ(un.certificate.nonconvex, l.certificate.nonconvex);
+    EXPECT_EQ(un.certificate.inertia_trusted, l.certificate.inertia_trusted);
+    EXPECT_EQ(un.certificate.weakly_active, l.certificate.weakly_active);
+    EXPECT_EQ(un.certificate.curvature, l.certificate.curvature);
+    EXPECT_EQ(un.inexact_reason, l.inexact_reason);
+    EXPECT_EQ(un.inexact_disposition, l.inexact_disposition);
+    EXPECT_EQ(un.bound_exports, l.bound_exports);
 }
 
 // An elastic-augmented input: slack columns (zero rows in Up/V, zero curvature) ride behind
@@ -794,4 +849,4 @@ TEST(QpLiftOracle, AnEmptyLiftIsTheScalarHessian) {
     EXPECT_LE((a.x - b.x).lpNorm<Eigen::Infinity>(), 1e-9);
 }
 
-} // namespace hven::solvers
+} // namespace hven

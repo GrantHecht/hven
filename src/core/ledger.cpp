@@ -6,13 +6,13 @@
 // integer counters, enum-to-string lookups and string formatting only; `fmt`
 // reads the recorded values and formats them, it computes nothing with them.
 
-#include <hven/core/ledger.h>
-
 #include <string>
 
 #include <fmt/format.h>
 
-namespace hven::solvers {
+#include <hven/core/ledger.h>
+
+namespace hven {
 
 StartLevelHistogram Ledger::level_histogram() const {
     StartLevelHistogram h;
@@ -50,7 +50,7 @@ std::string Ledger::summary_table() const {
     for (const auto &rec : records_) {
         result += fmt::format("{:<30} {:<10} {:<8} {:<16} {:<14}\n", rec.label,
                               rec.warm ? "yes" : "no", rec.counters.minor_iters,
-                              rec.counters.factorizations, rec.counters.schur_updates);
+                              rec.counters.factorizations, rec.counters.diagnostics.schur_updates);
     }
 
     return result;
@@ -104,4 +104,4 @@ std::string Ledger::ipm_summary_table() const {
     return result;
 }
 
-} // namespace hven::solvers
+} // namespace hven

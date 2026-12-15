@@ -1,0 +1,1110 @@
+# Changelog
+
+## 0.2.0 — M8: the interface break and the final API round
+
+This release carries the M8 interface break (groups B1-B8), the AP-5 interface groups, the final
+API round and the solver work of M8. How to move code written against an earlier hven is in
+`docs/migration-0.2.md`.
+
+The entries were written as each change landed and are kept as written. Where a later entry changes
+what an earlier one introduced (an option added and later moved behind the experimental interface
+or removed, a counter group added and later folded or removed), the later entry describes this
+release; `docs/migration-0.2.md` and the reference pages describe the release as shipped. One
+behaviour change on default solves was found after the final API round; it is declared in that
+round's entry for the removal of the QPD degeneracy arms.
+
+### The M8 final API round
+
+#### Results, iteration records and the trace
+
+- **Added: the QP second-order evidence report; one behaviour change, on invalid options only.**
+  Every QP answer carries
+  `QpSecondOrder` (`certified` / `convex` / `indicated` / `unverified`; STABLE) and its provenance
+  `QpSecondOrderDiagnostics` (DIAGNOSTIC): on the QP solution, the ledger
+  (`SolveRecord::second_order`, `second_order_diagnostics`), the SQP iteration record
+  (`SqpIterationInfo::qp_second_order`, `SqpIterationDiagnostics::qp_second_order_diagnostics`:
+  callback, history, trace keys `iter.sqp.qp_second_order` and
+  `iter.diagnostics.sqp.qp_second_order_diagnostics`) and four diagnostic counters
+  (`qp_second_order_{certified,convex,indicated,unverified}`). The report itself is
+  reporting-only: no solver decision reads it, and apart from the invalid-option Farkas change
+  described below, every pre-existing output is unchanged. No 0.2.0 QP kernel returns `certified`; a
+  caller's `qp.hessian_known_convex` is never credited. User-visible text no longer calls an
+  inertia read "trusted": it is an agreeing read, evidence rather than proof
+  (`docs/qp-subproblems.md`, "Second-order evidence"; `docs/known-limitations.md`). Rebuild:
+  `SqpIterationInfo`, `SqpIterationDiagnostics`, `IterationRecord`, `SolveRecord` and
+  `SqpCounters` change size. The one behaviour change: the QP's Farkas infeasibility certificate
+  now fails closed (no `kInfeasible` from it) when its threshold is negative or not a number,
+  which is reachable only with invalid options on a directly driven QP engine; the SQP engine
+  refuses those options before any QP runs.
+- **Fix: on column-scaled SQP solves the callback, trace and best-iterate diagnostics were reported
+  in scaled variables** (reporting). The callback event's and `best_iterate`'s `stationarity`,
+  `feasibility` and `complementarity` were measured before the column map, in the engine's scaled
+  variables (`SqpOptions::column_scaling` `kAlways`, or `kAuto` when its gate fires): on HS071
+  under row and column scaling the event stationarity read 4x the caller's. They are now measured
+  in the caller's variables and units under every scaling, as the primary result always was;
+  the trace `iter` line and `history` records (their `*_caller` members) were already in the
+  caller's units and do not move. Also, an SQP `best_iterate` is now measured at the
+  sign-repaired prices it exports (it was measured at the prices before the repair), and a
+  best iterate that describes exactly the primary point (`x`, `lambda`, `z`, `g` equal) carries
+  the primary's stored diagnostics, so the two never disagree about one point;
+  `docs/migration-0.2.md` had claimed bitwise agreement without that. No status, counter, point
+  or engine-unit (tested) value moves; the values a user sees move on column-scaled solves and on
+  an SQP best iterate whose prices the sign repair moved.
+- **Fix: `IpmTiming::other_seconds()` is evaluated once and stored** (reporting). The derived
+  timing was recomputed by each reader; even defined out of line, its own translation unit
+  inlined it into the `solve.end` emission and rounded the subtraction chain differently under
+  the fast floating-point mode (a 4-ulp mismatch on Windows). It is now computed once when the
+  total is taken and both the accessor and the trace read the stored value. `IpmTiming` gains a
+  private member written by one friend (no longer an aggregate); `other_seconds()` keeps its signature (now `noexcept`)
+  and is 0 on a result whose solve ended by an exception before its total was taken.
+- **Interior point: an attempt that ends a phase is on a TERMINAL record** (12b-3; the SQP's rule
+  of 12b-2, so the last record of a failed solve describes what failed on both engines). When the
+  attempt made from the last point decides the exit -- an uncorrectable or no-numerics
+  factorization, a non-finite direction, a line search with no evaluable trial, or a no-numerics
+  factorization or un-evaluable line search stopping the solve at the acceptable level -- one more record at the same point carries it
+  (callback event, `IpmResult::history`, trace `iter` line, console). `iterations` and every counter
+  are unchanged, so `history.size()` is `iterations` + 1 on those exits; a callback's action on the
+  terminal event is ignored. Solver behaviour is unchanged. See `docs/migration-0.2.md`, "12b-3".
+- **SILENT SEMANTICS CHANGE, SQP: an SQP iteration record describes the attempt that ENDED at its
+  point** (12b-2; the interior point did so at 12b-1, so both engines now share IPOPT's and SNOPT's
+  convention). One builder fills every carrier -- the callback event, `SqpResult::history`, the trace
+  `iter` line, `best_iterate` and the console line -- so record k is the state at x_k (`f`, residuals,
+  `trust_radius`, `violation_l1`, `watchdog`, `rolled_back`, `factorizations`) plus the attempt that
+  ended there: the subproblem solved at the previous record's point and the step test's verdict
+  (`tier`, `step_norm`, `accepted`, `soc`, every other `sqp` member, `diagnostics.sqp` but
+  `elapsed_seconds`). A rejected trust-region attempt or failed QP is carried by the next record, at
+  the same point, with its verdict and `step_norm` 0. A solve's (and a restoration phase's) first
+  record has every step member absent. `step_norm` is now the measured `||x_k - x_(k-1)||_inf` in the
+  caller's units (was `||p||_inf` of the QP step leaving the point). The record a restoration phase
+  hands back to has `tier` kRestoration, the triggering attempt's QP facts and verdict and
+  the phase's displacement as `step_norm`; no row is inserted. `rolled_back` moves to the record AT the
+  restored point (as on the interior point); `factorizations` is the count when the point was
+  measured. `SqpIterationInfo::qp_solved`, `elastic`, `trust_region_binding`, `step_limit_binding`,
+  `SqpIterationDiagnostics::elastic_clamped`, `restoration_seed_used` become `std::optional<bool>`
+  (BOOL TRAP: `if (r.sqp->qp_solved)` now tests engagement -- use `.value_or(false)`);
+  `active_set_size` and the diagnostics' active-set and work counts become `std::optional<Index>`.
+  An attempt that ENDS the solve (a subproblem failure, the trust-region floor, a restoration phase
+  that ends the solve or is refused) is on one more TERMINAL record at the same point, like a rejected
+  attempt's: one extra history row on those exits only, counters unchanged. Solver behaviour is
+  unchanged. See
+  `docs/migration-0.2.md`, "12b-2".
+- **SILENT SEMANTICS CHANGE: an interior-point iteration record describes the step that REACHED its
+  point** (IPOPT's and SNOPT's convention; SQP to follow). One builder fills every carrier -- the
+  callback event, `IpmResult::history`, the trace `iter` line, `best_iterate` and the console line --
+  so record k is the state at x_k plus the step that produced x_k. Anyone reading step members off
+  history row k (`step_norm`, `accepted`, `soc`, `watchdog`, the `ipm` block's alphas,
+  regularizations, inertia corrections and line-search trials, the diagnostics' merit, penalties and
+  rejection facts) now gets what row k-1 held. A phase's first record has every step member absent
+  (`std::nullopt`; `null` in the trace; `-` on the console). `IterationRecord::soc` / `watchdog`,
+  `IterationEvent::step_norm` and `IterationSnapshot::step_norm` become `std::optional` (the event's
+  0 at a phase's first iterate is now absent). `ipm.mu` is the barrier parameter AT the point in the
+  CALLER's units on every carrier (the history row used to carry the engine-unit value of the step
+  leaving it; `diagnostics.ipm.mu_internal` is the engine's). The event's `alpha_primal` /
+  `alpha_dual` are the lengths actually taken (they were the fraction-to-boundary maxima, now
+  `diagnostics.ipm.alpha_primal_boundary` / `alpha_dual_boundary`); `regularization_dual` is the
+  step's dual shift on either inertia path on every carrier; `IterationRecord::factorizations` is the
+  count when the point was reached. `diagnostics.ipm.barrier_objective` is renamed
+  `barrier_objective_next_mu` (it is AT the point, under the next record's mu); `merit_penalty_*`
+  and `eval_exceptions` become optional. `step_norm` stays the inf-norm over x of the step taken
+  (`||x_k - x_(k-1)||_inf`), where IPOPT prints the unscaled direction incl. slacks (declared
+  departure). Solver behaviour is unchanged (88-fixture replay 0 differences). See
+  `docs/migration-0.2.md`, "12b".
+- **Reported bound complementarity charges a signed SQP bound price to its ACTIVE bound** (bug fix
+  in a reported diagnostic; solver behaviour unchanged). `SolveResult::complementarity` split a
+  signed bound multiplier by sign alone, `max(z,0)(x-l) + max(-z,0)(u-x)`. The SQP exports
+  `z = grad L` at an active bound, so a rounding-level wrong-signed price at an active LOWER bound
+  was multiplied by the distance to the UPPER bound (observed: `-1.57e-7 x 1200 = 1.9e-4` at a
+  genuine KKT point; `-1.66e-14 x 1e9`). On the SQP engine, where exactly one finite bound is within
+  `feasibility_tol`, `z_j` now belongs to that bound: its product is `|z_j|` times the distance to
+  it, and a wrong-signed `z_j` is a dual-sign violation charged at `|z_j|` to
+  `SolveResult::stationarity`. A price on an absent bound is charged to `stationarity` too; a fixed
+  variable (`l == u`) charges nothing (its violation is in `feasibility`); neither bound active
+  keeps the split by sign. The same rule applies to the callback event's three diagnostics and the
+  best-iterate snapshot. Values are unchanged wherever every price has the right sign at its
+  active bound, and on the interior-point engine. Known remaining difference: the SQP termination
+  test has no bound-complementarity term, so the reported `complementarity` and
+  `SqpResult::convergence.complementarity` are not one function (`docs/migration-0.2.md`, "Reported
+  bound complementarity").
+- **Why a QP subproblem ended `kInexact`: `QpInexactReason` and `QpInexactDisposition`** (public,
+  `hven/core/solver_status.h`, with `to_string`). `QpInexactReason` (`row_feasibility`,
+  `multiplier_sign`, `stationarity`, `complementarity`, `second_order_unverified`) is the first
+  condition of the QP's optimality test a `kInexact` answer fails; `QpInexactDisposition`
+  (`accepted`, `refused_multiplier_sign`, `refused_residual`, `refused_curvature`) is what the SQP
+  engine did with it. They are carried on `SqpIterationInfo::qp_inexact_reason` /
+  `qp_inexact_disposition`, on the trace row as the new trailing `iter.sqp` keys
+  `qp_inexact_reason` / `qp_inexact_disposition` (string or `null`; the `sqp` block's arity moves
+  36 -> 38), and on the ledger's `SolveRecord::inexact_reason`. `qp_status` is unchanged: it is
+  the effective status (an accepted inexact answer reads `kOptimal`, a refused one
+  `kNumericalError`), and the new fields say what the QP solver itself returned. Four SQP
+  diagnostics counters are renamed to the enums' spellings: `qp_inexact_accepted_row_gray` ->
+  `qp_inexact_accepted_row_feasibility`, `qp_inexact_accepted_second_order` ->
+  `qp_inexact_accepted_second_order_unverified`, `qp_inexact_refused_sign` ->
+  `qp_inexact_refused_multiplier_sign`, `qp_inexact_refused_reading` ->
+  `qp_inexact_refused_residual` (also in `solve.end.counters`). New page `docs/qp-subproblems.md`
+  states the statuses, the five reasons and the acceptance rule; `QpSubproblemsDoc.ConstantsMatch`
+  keeps its constants equal to the code's.
+- **One iteration shape for both engines (O5).** `IpmIterationRow` and `SqpIterationRow` are
+  removed. `IterationRecord` (the `history` rows and the trace `iter` row) now carries the same
+  `IpmIterationInfo` / `SqpIterationInfo` the iteration callback's `IterationEvent` carries (moved
+  from `solve_result.h` to `hven/solver/iteration_record.h`, which `solve_result.h` includes), plus
+  a new `diagnostics` member (`IterationDiagnostics` holding `IpmIterationDiagnostics` /
+  `SqpIterationDiagnostics`): everything the row reported beyond the callback's block, explicitly
+  unstable (changes in a minor release, never in a patch). The callback stops using sentinels: the
+  IPM block's `alpha_primal`, `alpha_dual`, `regularization_primal`, `regularization_dual`,
+  `inertia_corrections` and `line_search_trials`, and the SQP block's `verdict`,
+  `regularization_dual`, `qp_status` and `qp_minor_iterations` are `std::optional`, absent where
+  the trace row writes `null` (an interior-point event at a phase's first point; an SQP row without
+  a solved subproblem; `inertia_corrections` for a non-finite Newton direction, which read -1).
+  Trace: the `iter` line's engine object now holds only the stable keys and a new
+  `"diagnostics": {"ipm"|"sqp": {...}}` object holds the rest; every key keeps its name and value
+  (the three golden lines re-derived; values proven identical key by key). Console output is
+  unchanged. `examples/09_callbacks_and_stop.cpp` and `docs/getting-started.md` section 7 show the
+  engine block.
+- **Trace keys are the members' names (O4).** A key is the C++ member's name and a duration is
+  `<what>_seconds`; each key and its member are renamed together (`docs/migration-0.2.md`, "Trace
+  keys are the members' names", has the full table). `solve.end`: `wall_s` -> `wall_seconds`; the
+  `ipm` block's seven timings take `IpmTiming`'s names (`total_seconds`, `preprocessing_seconds`,
+  `evaluation_seconds`, `kkt_seconds`, `print_seconds`, `solver_initialization_seconds`,
+  `other_seconds`); the `sqp` block's `obj_scale`, `col_spread` -> `objective_scale`,
+  `column_spread`. `solve.begin`: `me`, `mi` -> `equality_rows`, `inequality_rows` (both engines),
+  `n_reduced` -> `reduced_variables`, `max_acceptable_iterations` -> `acceptable_iterations`,
+  `initial_mu` -> `barrier_initial`, `obj_scale` -> `objective_scale`, `kkt_dim` / `kkt_nnz` ->
+  `kkt_dimension` / `kkt_nonzeros`, `ws_algebra` -> `working_set_algebra`. `iter`:
+  `SqpIterationInfo::tr_binding` / `cap_binding` -> `trust_region_binding` / `step_limit_binding`,
+  `SqpIterationDiagnostics::t_s` / `pred_df` -> `elapsed_seconds` / `predicted_decrease`. The
+  `iter` core keys do not change, but `IterationRecord`'s members take their names: **`stationarity`
+  is now the tested value** (it was the caller-unit one, now `stationarity_caller`; the old
+  `tested_stationarity` is gone), likewise feasibility and complementarity. Values do not change
+  (the three golden files re-derived and proven key by key). `docs/trace-schema-v1.md` gains
+  section 6.1, the two extensible regions (`solve.end.counters`, `iter.diagnostics`), where a
+  reader reads a missing key as absent.
+- **The last trace keys take their members' names; one join-key name (step 12c).** The row index
+  that joins records is `iteration` everywhere it appears: the `iter` record's key `iter`,
+  `message`'s `iter` (`MessageTraceEvent::iter`) and `ipm.phase.exit`'s `iter` (`IpmIterate::iter`)
+  -> `iteration`, and the join rule is (`ipm.phase`, `iteration`). The `iter` record's `step` ->
+  `step_norm`. `ipm.phase.exit`: `total_s`, `func_s`, `kkt_s`, `print_s` -> `total_seconds`,
+  `evaluation_seconds`, `kkt_seconds`, `print_seconds`. `ipm.kkt_analysis`: `kkt_dim`, `nnz`,
+  `analysis_time_s` -> `kkt_dimension`, `kkt_nonzeros`, `analysis_seconds`. Members renamed with
+  their keys. Values and key order do not change (the three golden files and 32 hand-written unit
+  lines re-derived and proven key by key).
+
+#### Renamed, moved and removed
+
+- **`StopReason::kRestorationWorkLimit` renamed `kRestorationStalled`** (trace string
+  `restoration_work_limit` -> `restoration_stalled`). The exit is the restoration phase's no-progress
+  stall (its best violation did not fall by 10% over its stall window), not a work budget, and the
+  old name collided with `SolveStatus::kWorkLimit`. Its result message is corrected to match: it
+  said the phase "spent its own factorization budget"; it now reads "stalled: the restoration phase
+  made no progress over its stall window and handed back a point the resume tests refused".
+- **`StopReason::kInconsistentEqualities` removed** (trace string `inconsistent_equalities` as a
+  stop reason). It was retired: no engine has produced it since the equality basis hands every row
+  back to the QPs. The stop reasons after it are renumbered contiguous (`kRestorationRefused` 11 ->
+  10, ... `kCallerStationarityStalled` 19 -> 18); compare enumerators or `to_string`, never the
+  integers. `MessageKind::kInconsistentEqualities` (the live notice) is unchanged.
+- **`MessageKind::kInterruptSkippingPhases` and `kStopRequestedSkippingPhases` merged into
+  `kStopSkippingPhases`** (trace `message.kind` `stop_skipping_phases`, with `s` = `callback` /
+  `token`), the way `stop_at_iteration{s}` already folds the two stop sources. The message kinds
+  after it are renumbered contiguous. Console text is unchanged.
+- **`ElasticEntry` / `ElasticLadderRow` renamed `SqpElasticEntry` / `SqpElasticLadderRow`**: SQP-only
+  records, siblings of `SqpIterationInfo` and `SqpElasticRungEngine`. Trace keys (`ladder`) and
+  strings are unchanged.
+- **`SqpAdvancedOptions` renames** (rule O: words, not abbreviations; a start value is
+  `<parameter>_initial`): `qp_dump_dir` -> `qp_dump_directory`, `ssn_lm_sigma_c` ->
+  `ssn_levenberg_marquardt_scale`, `ssn_lm_sigma_exponent` -> `ssn_levenberg_marquardt_exponent`,
+  `elastic_rho0_headroom_rungs` -> `elastic_rho_initial_headroom_rungs`. Defaults, ranges and
+  behaviour unchanged; the options dump and validation messages use the new names.
+- **`dense_factorization` renamed `dense_policy`** (rule O: a field holding an option enum takes
+  the enum's name): `IpmLinearOptions::dense_policy`, `SqpLinearOptions::dense_policy`
+  (options dump `linear.dense_policy`) and `linear::SymmetricFactor::Options::dense_policy`. Type
+  (`DensePolicy`), default and behaviour unchanged.
+- **Removed `IpmLinearOptions::max_dense_dimension` and `SqpLinearOptions::max_dense_dimension`**
+  (options dump `linear.max_dense_dimension`). They were reserved slots: `validate()` accepted only
+  the empty value and refused every engaged one, so no caller's results change; code that named
+  them stops compiling. `DensePolicy::kAuto` keeps the library's threshold. A caller threshold, if
+  one is ever offered, arrives first as an experimental option.
+  `linear::SymmetricFactor::Options::max_dense_dimension` (the factor layer's real kAuto threshold)
+  is unchanged.
+- **`QpSolveOverrides` moved to `hven::detail`** (`<hven/detail/qp/qp_solve_overrides.h>`, out of
+  `<hven/qp/qp_types.h>`). It is the SQP driver's per-solve plumbing into the QP engines; no public
+  entry point accepts it.
+- **The backend-boundary tallies moved to `hven::linear::detail`**
+  (`<hven/detail/linear/analysis_tally.h>`, out of `<hven/linear/symmetric_factor.h>`):
+  `SolveContext`, `kSolveContextCount`, `SolveContextScope`, `SolveTally`, `AnalysisTally`. They are
+  thread-local instrumentation scopes opened only by library internals; the `SqpCounters`
+  `backend_symbolic_*`, `backend_solves_*`, `backend_solve_rhs_*` and `backend_solve_refine_*` fields
+  they feed are unchanged.
+- **`options_fingerprint` moved to `hven::detail`** (out of `<hven/qp/qp_types.h>`, into
+  `<hven/detail/qp/walk/walk_engine.h>`) as `detail::options_fingerprint(const QpOptions &,
+  const detail::QpExperimental &, int threads)`: the hot-handle reuse key now folds the engine's
+  resolved experimental configuration too. It is compared only between engines of one process, so
+  no caller's results change.
+- **Terminal-certificate and dependency counters renamed** (one spelling, Rule O). `TerminalCertCounters`
+  is now `TerminalCertificateCounters` and its 20 fields lose the `terminal_cert_` prefix
+  (`terminal_cert_row_gray` becomes `row_feasibility`). `QpCounters`' 20 flat `terminal_cert_*`
+  fields become the nested `QpCounters::terminal_certificate` (same bytes, same offsets),
+  `SqpCounters::terminal_cert` is `SqpCounters::terminal_certificate`, and
+  `dep_grey_rereads` / `dep_grey_reread_dependent` are `dep_gray_*`. Trace: the `counters`
+  sub-object `"terminal_cert": {"terminal_cert_reads": ...}` is `"terminal_certificate": {"reads": ...}`;
+  `dump_counters` prints `terminal_certificate.<name>`. Values are unchanged.
+- **Counters split into a stable core and a `diagnostics` block** (API + trace format). `SqpCounters`
+  keeps 21 core fields (`major_iters`, `qp_minor_iters`, `factorizations`, `symbolic_analyses`,
+  `steps_accepted`, `rejected_steps`, `soc_steps`, `restoration_entries`, `restoration_iters`,
+  `elastic_activations`, `watchdog_restores`, `start_level_used`, `nonfinite_step_rollbacks`,
+  `polish_ignored`, `payload_ignored`, `qn_updates`, `dense_factorizations`,
+  `dense_solve_residual_refusals`, `scaled_convergence_refusals`, `qp_failures_routed`,
+  `evals_full`); every other field, and the nested `ssn`, `ipqp`, `qpd`, `witness` and
+  `terminal_certificate`, moves to `SqpCounters::diagnostics` (`SqpDiagnosticCounters`), which has
+  no compatibility promise: `counters.soc_applied` is now `counters.diagnostics.soc_applied`.
+  `QpCounters` keeps `minor_iters`, `factorizations`, `symbolic_analyses` and
+  `dense_factorizations`, the rest moving to `QpCounters::diagnostics` (`QpDiagnosticCounters`);
+  `IpmCounters`' 14 fields are its core, and `IpmCounters::diagnostics` holds only the experimental
+  store. Each diagnostics block ends with `ExperimentalCounters experimental`. New field tables
+  `HVEN_SQP_DIAGNOSTIC_COUNTERS_FIELDS`, `HVEN_QP_COUNTERS_FIELDS`,
+  `HVEN_QP_DIAGNOSTIC_COUNTERS_FIELDS`, `HVEN_IPM_DIAGNOSTIC_COUNTERS_FIELDS` (empty); the SQP core
+  table's key order is the list above. Trace: the `counters` object is
+  `{core..., "diagnostics": {direct..., "ssn": {...}, "ipqp": {...}, "qpd": {...}, "witness": {...},
+  "terminal_certificate": {...}, "experimental": {...}}}` (IPM: `{core..., "diagnostics":
+  {"experimental": {}}}`); `dump_counters` prints `diagnostics.<name>`, `diagnostics.ssn.<name>`,
+  ... and `diagnostics.experimental.<name>` for written experimental counters only. Values are
+  unchanged; `sizeof` grows by the 1040-byte store only (`SqpCounters` 2256 -> 3296, `QpCounters`
+  1544 -> 2584, `IpmCounters` 144 -> 1184). `SqpSolveRecord`'s flat duplicates keep their names.
+- **`IpmStepLengthRule::kEqualityMultipliersDual` and `kEqualityMultipliersMaximum` removed**
+  (options dump `advanced.step_length_rule`; v0.2.0 truth pass, selectable-strategies audit retire).
+  No preset, example, test or bench cell selected either and no selection event ever justified
+  them. Their two branches of the fraction-to-boundary step split are deleted; `kEqualityMultipliersPrimal`
+  (the default) and `kAllMinimum` are unchanged and keep their integers (0, 1). Naming either is a
+  compile error; the integers 2 and 3 are holes that `validate()` refuses naming the removed
+  enumerator. Stable-tier enumerators carry no
+  experimental tombstone: docs/migration-0.2.md's "Retired option values" table is the record.
+- **`IpmSolvePhaseMode::kOptimizeWithoutObjective` removed** (options dump
+  `advanced.solve_phase_mode`; v0.2.0 truth pass, selectable-strategies audit retire: zero
+  references). The engine's internal `AlgorithmMode::kOptNo`, which only it selected, is removed
+  with its KKT-assembly arm and its three disjuncts (the feasibility-stall test, the line search's
+  objective scale, the warm seed's phase choice). `kOptimize` and `kSolveEquations` (the default)
+  are unchanged and keep their integers (0, 2); the integer 1 is a hole that `validate()` refuses
+  naming `kOptimizeWithoutObjective`. Naming it is a compile error. Record: docs/migration-0.2.md's "Retired option values".
+- **`SsnSigmaRule::kResidualAlways` removed** (options dump `advanced.ssn_sigma_rule`; v0.2.0
+  truth pass: the M7 W3 ratification rejected it, record R1). Its attempt-0 sizing is deleted from
+  the SSN engine: the residual rule now always waits for the ladder to arm, as `kResidualArmed`
+  always did. `kLadder` (default) and `kResidualArmed` keep their integers; the integer 2 is a hole
+  that `validate()` refuses naming `kResidualAlways`. The corpus runner refuses `--ssn-sigma-rule residual-always` naming the removal;
+  the SSN probe's `lever-sigma` and `lever-cells` modes lose the always column. Naming the
+  enumerator is a compile error. Record: docs/migration-0.2.md's "Retired option values".
+- **`SsnHintRule::kWatchdog` removed, and with it the one-valued `SsnHintRule` selector and
+  `SqpAdvancedOptions::ssn_hint_rule`** (options dump `advanced.ssn_hint_rule`; v0.2.0 truth pass:
+  the M7 W3 ratification rejected R2). Removing kWatchdog left one value, and a one-valued selector
+  is an option that does nothing (design principles section 8), so the selector goes too: the
+  hinted first SSN step always takes the iteration-0 exemption, the old default, bit for bit.
+  Removed with them (library-internal): the SSN engine's watchdog state and judgement,
+  `SsnOptions::hint_rule` / `watchdog_q`, `kSsnWatchdogQ`, `SsnResult::watchdog_returns`. The
+  options dump loses `advanced.ssn_hint_rule`. The corpus runner refuses `--ssn-hint-rule` with any
+  value, naming the removal; the SSN probe loses `lever-watchdog` (exits 2 naming the removal) and
+  the R2 columns of `lever-cells`. `SqpAdvancedOptions` and `SqpOptions` shrink by 8 bytes (macOS
+  arm64: 424 -> 416, 760 -> 752; Linux x86-64: 432 -> 424, 768 -> 760). Record:
+  docs/migration-0.2.md's "Retired option values".
+- **`SqpRestorationCurvature::kRegularized` removed** (options dump `advanced.restoration_curvature`;
+  v0.2.0 truth pass, selectable-strategies audit retire: the whole-phase regularized curvature
+  converges only linearly and was never a selection). The regularized model itself stays: it is
+  what `kModelThenRegularized` (the default, unchanged) restarts the phase on at its first failed
+  subproblem. Removed with it: the first sub-solve's regularized-wrapper construction and its forced
+  exact-Hessian path; under `kLbfgsDamped`, `eval_hess_calls` is now always 0.
+  `kModel` and `kModelThenRegularized` keep their integers (0, 2); the integer 1 is a hole that
+  `validate()` refuses naming `kRegularized`. Naming the enumerator is a compile error. Record: docs/migration-0.2.md's "Retired option values".
+- **Option enums are never renumbered** (v0.2.0 truth pass fixup). `IpmSolvePhaseMode` and
+  `SqpRestorationCurvature` carry explicit integers again (`kSolveEquations = 2`,
+  `kModelThenRegularized = 2`, as before their removals); a removed enumerator's integer is a hole
+  (`detail::EnumHoles`) that `validate()` refuses with a message naming the removed value, the
+  release and the replacement. The tail removals are holes too: `IpmStepLengthRule` 2 and 3
+  (`kEqualityMultipliersDual`, `kEqualityMultipliersMaximum`) and `SsnSigmaRule` 2
+  (`kResidualAlways`) are refused by name, not as out of range, and reserved against reuse by a
+  later enumerator. The options reference's enumerator lists skip holes.
+
+#### The experimental interface
+
+- **The experimental-options interface** (`hven::ExperimentalOptions`, `<hven/solver/experimental_options.h>`;
+  keys in `<hven/experimental/options.h>`, which the umbrella does not include: including it is the
+  opt-in). `IpmOptions::experimental` and `SqpOptions::experimental` (the last member of each) hold
+  the explicitly set experimental keys; keys are typed tags (`set<Key>(v)`, `get<Key>()`) or names
+  (`set("qp.x", "true")`, `set("qp.x", ExperimentalValue{true})`), validated by the library at
+  every call: an unknown, removed or retyped key, a value of the wrong type and a value outside the
+  key's range each throw `std::invalid_argument` naming the key, and `validate()` refuses a key of
+  the other engine. `dump_options` prints one `experimental.<key> = <value>` line per set key after
+  the stable lines (none by default, so every default dump is unchanged); `ipm_option_info()` /
+  `sqp_option_info()` append one row per live key (`OptionTier::kExperimental`, new
+  `OptionInfo::since`); `removed_experimental_options()` / `removed_experimental_counters()` list
+  the tombstones; `experimental_key_state(name)` says live / removed / unknown without throwing.
+  The registry is empty in this commit: the keys arrive with the moves of later steps. Every
+  `QpEngine` construction states the engine's resolved experimental configuration (no default
+  argument).
+  `sizeof(IpmOptions)` 456 -> 480, `sizeof(SqpOptions)` 768 -> 792 (Linux x86-64).
+- **The experimental counter store** (`hven::ExperimentalCounters`,
+  `<hven/core/experimental_counters.h>`, in the umbrella; counter tags in
+  `<hven/experimental/counters.h>`, the opt-in). A fixed store of 128 counters plus a 128-bit
+  written bitmap (`sizeof(ExperimentalCounters) == 1040` on Linux x86-64, pinned); counters are
+  named by permanent ids or names (`get<Counter>()`, `get("qp.x")`, `written<Counter>()`,
+  `written()` lists the written ones), storage positions never leave the library, and an unknown or
+  removed counter throws `std::invalid_argument` naming it. `removed_experimental_counters()` now
+  lists the counter tombstones. The registry is empty: the store is nested into the counters
+  objects by the core / diagnostics split, and counters arrive with the moves of later steps.
+- **Experimental counters are activated by the engines.** Each solve marks the experimental
+  counters its configuration owns as written: the QP walk at every run and face refinement, the SQP
+  driver at every solve (restoration's sub-solve included), the IPM at every call. QP stores fold
+  into the SQP store with the other QP diagnostics, and restoration's into the caller's. The
+  registry is still empty, so no solve writes an experimental counter and every output is unchanged.
+- **Three SQP levers move behind the experimental interface** (API; the default path is
+  unchanged). `SqpAdvancedOptions::restoration_slack_reset`,
+  `SqpAdvancedOptions::restoration_proximity` and `SqpOptions::row_scaling_power_of_two` are now
+  the experimental keys `sqp.restoration_slack_reset` (bool, default false),
+  `sqp.restoration_proximity` (double, default 0, finite and >= 0) and
+  `sqp.row_scaling_power_of_two` (bool, default false): the fields' defaults, so no default
+  changes. Set them through `SqpOptions::experimental`
+  (`o.experimental.set("sqp.restoration_proximity", "0.25")` or the typed tags in
+  `<hven/experimental/options.h>`). A negative, NaN or infinite proximity weight is now refused at
+  `set` with the registry's message (`experimental option 'sqp.restoration_proximity' (-1) must be
+  finite, >= 0`) instead of at `validate()`; `validate()` still refuses a positive weight with
+  `hessian_mode == kLbfgsDamped`, now naming the key. The options dump loses
+  `row_scaling_power_of_two`, `advanced.restoration_proximity` and
+  `advanced.restoration_slack_reset` and prints `experimental.sqp.<name> = <value>` when set.
+  `sizeof(SqpOptions)` 784 -> 768 and `sizeof(SqpAdvancedOptions)` 448 -> 432 on Linux x86-64.
+- **The five QPD degeneracy arms are removed** (OPT-IN REMOVAL; the default path is unchanged).
+  `QpOptions::degeneracy_repair_key`, `degeneracy_drop_band`, `degeneracy_ratio_band`,
+  `degeneracy_exchange_band` and `degeneracy_perturbation` (options dump `qp.degeneracy_*`) are gone
+  with the code paths only they reached (R1a's two-pass ratio test, closing flag and lifetime budget,
+  R1b's angle band, R1c's exchange band, R1d's fixed repair key, and the option's own arming of the
+  QPD-P perturbation). They had not been evaluated as defaults; a caller that set one now gets the
+  default walk, which already handles degenerate cycling with the cycle-proof memory; naming a field
+  is a compile error. Eleven counters that only the arms wrote are removed: `repair_order_snaps`,
+  `drop_band_repicks`, `ratio_band_ties`, `ratio_band_repicks`, `band_closing_repicks`,
+  `band_pin_shift_admits`, `band_flag_extra_passes`, `band_closing_passes`,
+  `band_budget_exhausted`, `exchange_band_repicks`, `exchange_leaver_residual_drops` (QP diagnostics
+  fields and their SQP totals). `QpdCounters`, `SqpCounters::diagnostics.qpd`,
+  `HVEN_QPD_COUNTERS_FIELDS` and `detail::accumulate_qpd_counters` are removed: the six survivors
+  are plain `SqpCounters::diagnostics` fields with the same names (trace
+  `counters.diagnostics.<name>`, `dump_counters` `diagnostics.<name>`, formerly under `qpd`):
+  `perturb_activations`, `perturb_resets`, `perturb_resumes` (the QPD-P perturbation, which the
+  cycle-proof memory's first cycle event arms on the default path, so these are not zero by
+  construction; their documentation now says so) and `cycle_events`, `cycle_stops`,
+  `point_memory_holds`, summed over every QP solve (`detail::accumulate_cycle_proof_counters`). A
+  version-1 QP dump whose `result` line carries `rk=1`, `db=1`, `rb=1`, `eb=1` or `pt=1` now
+  refuses to load, naming the removal (`qp_dump.h`, `qpio.py`); the writer no longer writes those
+  tokens. The replay tools lose their `rk`/`db`/`rb`/`eb`/`pt` arms. See docs/migration-0.2.md.
+
+  **Correction (a declared behaviour change, found after the round).** "The default path is
+  unchanged" above is not exact. The removal (commit 2fdf16d9d, step 9b of the round) did not
+  change source arithmetic, but it changed generated code. In the active-set (walk) engine's
+  near-tie test `rho = max(0, slack - alpha_min * rate)`, the product `alpha_min * rate` now has a
+  single use, and under the library's fast-math build it is contracted into a fused multiply-add.
+  Where the tie band is narrower than one unit in the last place of the slack, the fused and
+  unfused results can fall on opposite sides of the band, which changes whether the degeneracy
+  perturbation activates. Observed effect: 2 of 284 training-set cell-runs (CUTEst STEENBRD and
+  STEENBRE, default SQP configuration) take a different but equally valid path to the same local
+  minimum; every other measured cell is identical. `docs/known-limitations.md` lists the near-tie
+  band's missing floating-point resolution floor.
+
+- **Exact face steps and the strict row certificate move behind the experimental interface**
+  (API; the default path is unchanged). `QpOptions::converged_refinement` and
+  `QpOptions::strict_row_certificate` are now the experimental keys `qp.converged_refinement` and
+  `qp.strict_row_certificate` (both default false, as the fields were; their defaults are announced
+  to flip in 0.2.1). Set them through `SqpOptions::experimental` (or `QpExperimental` for a
+  `QpEngine`). The six counters only `qp.converged_refinement` writes are now experimental counters
+  owned by it, emitted under `counters.diagnostics.experimental` only when it is set:
+  `dead_end_farkas_certificates`, `dead_end_uncertified_violations`, `probe_unverified_restores`,
+  `ascent_saddle_rides`, `ascent_refusals`, `row_accuracy_polish_opens` become
+  `qp.<same name>` (same meanings; the SQP result now also carries their totals through the
+  experimental fold). `converged_refinement_arms`, `farkas_rounding_refusals` and
+  `optimal_row_gray_exits` stay diagnostics fields. `certificate_gate_refusals` (QP and SQP; never
+  written since the certificate's data half was reverted) is removed, with its SQP folds and the
+  bench QPC side file's third column. The options dump loses `qp.converged_refinement` /
+  `qp.strict_row_certificate` and prints `experimental.qp.<name> = true` when set; a version-1 QP
+  dump's `cr=1` / `src=1` tokens are now written from, and read into, the two keys.
+- **The stationarity-witness reading moves behind the experimental interface** (API; the default
+  path is unchanged). `QpOptions::stationarity_witness_reading` is now the experimental key
+  `qp.stationarity_witness_reading` (default false; `SqpOptions::experimental`, or
+  `QpExperimental` for a `QpEngine`), and the 26 `StationarityWitnessCounters` fields are the
+  experimental counters `qp.witness_<name>` (same words, same values), owned by that key: written,
+  and emitted under `counters.diagnostics.experimental`, only when it is on.
+  `StationarityWitnessCounters`, `QpCounters::diagnostics.witness`,
+  `SqpCounters::diagnostics.witness`, `HVEN_WITNESS_COUNTERS_FIELDS` and
+  `detail::accumulate_witness_counters` are removed (the experimental store's fold carries the
+  counters). The trace's `counters.diagnostics.witness` object and `dump_counters`'
+  `diagnostics.witness.*` lines are gone; the options dump loses `qp.stationarity_witness_reading`
+  and prints `experimental.qp.stationarity_witness_reading = true` when it is set. The SSN and
+  IPQP tiers' answers now carry activated experimental stores like every other QP solve.
+
+#### The QP dump
+
+- **QP dump readers by version** (tests and tools only; the library's writer still writes
+  `D4QP 1`). `tests/qp/support/qp_dump.h` and `tests/qp/oracle_harness/qpio.py` select a parser by
+  the header line: version 1, whose grammar is frozen (inventoried from the 88 checked-in fixtures
+  and the version-1 writer) and now refused outside it instead of skipped, and version 2
+  (`D4QP 2`), which records every live QP-layer experimental key by name on an `experimental` line
+  and drops the switch tokens from `result`. A key a dump does not record takes its registry
+  `absent` value. `docs/qp-dump-format.md` documents both. `qpio.load_dump` raises `DumpError` on
+  a malformed dump; its grammar half, `parse_dump`, needs neither numpy nor scipy.
+- **The QP dump writer writes version 2** (`D4QP 2`; FORMAT). Every dump the library writes
+  (`SqpAdvancedOptions::qp_dump_directory`) now records the solve's complete QP-layer experimental
+  configuration on an `experimental` line after `result` (every live key by registry name, sorted,
+  default values included), and the `result` line no longer carries the `cr=1` / `src=1` switch
+  tokens. `qpio.write_dump` and `mm_convert.py` write `D4QP 2` external dumps (no `experimental`
+  line). Version 1 is no longer written; the readers keep reading it (the checked-in fixtures stay
+  version 1), and a version-1 dump replays with every key at its registry `absent` value. Tests: a
+  writer-to-reader round trip over a 15-fixture sample under the default, each key alone and all
+  keys (`QpDump.TheWritersVersionTwoDumpRoundTripsAndReplaysLikeTheVersionOneRoute`), and the
+  Python reader's self-test reads the real writer's dumps (through the oracle replay tool's new
+  optional `DUMPDIR` argument). `docs/qp-dump-format.md` says which version is written.
+
+#### Fixes
+
+- **QP walk: an infeasibility certificate is re-read in exact arithmetic before `kInfeasible`**
+  (bug fix, not option-gated). The Farkas verifier's rounded test bounds its error RELATIVELY; a
+  product `a_ij y_j` that underflows loses an absolute amount a huge finite bound then magnifies, so
+  a non-certificate could pass and a feasible QP end `kInfeasible`. Reachable only with
+  `qp.infinite_bound = +inf` (or bounds near it) and finite bounds near 1e308, not at the default
+  1e20. A y the rounded test accepts is now re-read exactly (new internal integer fixed-point
+  `detail::ExactAccumulator`; no floating-point operation, so FP mode cannot change it): the
+  certificate value `min_box (A'y)'x - y'b` must itself exceed the same margin. It can only remove
+  acceptances. Solver behaviour is otherwise unchanged (88-fixture replay 0 differences).
+
+#### Release tooling, reference pages and tests
+
+- **Patch-compatibility tooling** (release tooling and tests; the library is unchanged). A patch
+  release must be source compatible and keep an object compiled against the earlier release's
+  headers working when linked with the new `libhven.a`. `scripts/check_patch_surface.sh BASE HEAD`
+  fails a range that changes a stable header's tokens (comments may change; its comment stripper is
+  `scripts/strip_cxx_comments.py`), a stable options-dump fixture, a `sizeof` pin or a released ABI
+  manifest. `scripts/abi_manifest.sh BUILD_DIR` writes the ABI manifest of a Release build (the
+  pinned compiler and consumer flags, the stable types' sizes and alignments, every option's
+  offset, the stable exported symbols). `scripts/check_patch_compat.sh BASE BUILD_DIR` builds and
+  installs the base, compiles the base's frozen `tests/compat/consumer.cpp` against its headers,
+  links it to the candidate archive and runs it, then diffs the two manifests. In-tree:
+  `PatchSurface.SyntheticRanges`, `PatchSurface.CommentLexer`, `PatchCompat.*` and the
+  old-object simulation (`OldConsumer.*`, `NewConsumer.*`, `MixedLink.*`).
+- **The options reference is the contract for every option.** Each option's table row now carries
+  the member's complete header comment, verbatim, after the row's old one-line summary (kept as the
+  lead paragraph where the comment did not already contain it); `docs/options-reference.md` prints
+  that full text (paragraphs separated by `<br><br>` in the table cell) and `OptionInfo::doc` holds
+  it, lines separated by `\n`. The member comments in the option struct headers are now generated
+  from the rows: `hven_options_reference --header-docs <file>` writes them as JSON,
+  `scripts/sync_header_docs.py --write` rewrites the headers (`cmake --build <dir> --target
+  header-docs`), and the new test `HeaderDocs.InSync` fails on any difference, so an option's doc is
+  edited in its row only. Each `experimental` member's doc is printed in its engine's experimental
+  section. Behaviour, defaults and the options dump are unchanged; the text is rewritten to
+  standalone form in a later step.
+- **The counters reference is the contract for every counter.** Every counter table in
+  `<hven/core/solver_counters.h>` gains a third column, the counter's doc text: the member's
+  complete header comment, verbatim, with every `//` group comment that covered it copied in whole
+  (so `X(f, absent)` becomes `X(f, absent, doc)` for a macro passed to a counter table). The new
+  generated page `docs/counters-reference.md` (`cmake --build <dir> --target counters-reference`,
+  checked by `CountersReference.CheckedInFileIsCurrent`) prints one entry per counter, in table
+  order by tier: its key (the same path in C++, `dump_counters` and the trace), tier, release,
+  where it appears, type, presence, the folding sentence for the groups the SQP sums from QP
+  solves by table (`qpd`, `witness`, `terminal_certificate`), and the doc. The counter structs'
+  member comments are generated from the rows like the options' (`hven_counters_reference
+  --header-docs`, `scripts/sync_header_docs.py` now takes several JSON files, `HeaderDocs.InSync`
+  covers both). Comments that named a moved counter by its old struct path now say
+  `SqpCounters::diagnostics.<name>` / `QpCounters::diagnostics.<name>`. `docs/counters.md` keeps
+  the concepts; its per-component status log and its note on the shipped IPM default moved
+  verbatim to `docs/notes/2026-12-counters-history.md`. Values, the trace and the dump are
+  unchanged; the text is rewritten to standalone form in a later step.
+- **The bordered EQP path's rate rule is tested**: a new test runs
+  `refine_bordered_solve_iterated` under the converged refinement with and without the rate rule
+  (`qp.converged_refinement` passes it) and requires the rule to stop earlier on a slowly
+  contracting face (the M8 9c review found no test reaching it on that path).
+
+### The interface break (groups B1-B8)
+
+One declared break window (groups B1-B8). The migration guide is `docs/migration-0.2.md`; the
+rewritten `examples/` programs are the reference for the new surface, and the full B1-B8 rename
+table is `docs/notes/2026-11-m8-ap2-b8-naming.md`.
+
+- **B1 — header hygiene.** Before: `IpmSolver`/`SqpSolver` declared their internals in public
+  headers, which included `detail/`, `fmt` and test-fixture names. After: both engines sit behind
+  a private implementation, are movable, and no public header includes `detail/`.
+- **B2 — one problem.** Before: two public callback contracts (`NlpTripletModel`, `NlpModel`) and a
+  public program struct, one per engine. After: one callback contract, `hven::Nlp`, and one
+  problem type, `hven::Problem`, that both engines solve; bounds are re-read at every solve.
+- **B3 — options and limits.** Before: tolerances, iteration caps and verbosity spelled per engine.
+  After: `CommonOptions` (`optimality_tol`, `feasibility_tol`, `max_iterations`,
+  `max_factorizations`, `time_limit_seconds`, `verbosity`, `infinite_bound`) on both engines, the
+  `kWorkLimit` and `kTimeLimit` statuses, `IpmOptions::linear`/`termination`/`advanced`,
+  `SqpOptions::advanced`, and `SqpSolver(SqpOptions = {})`.
+- **B4 — results, warm start, callbacks, trace.** Before: per-engine result shapes, three ways to
+  get an SQP warm start, a trace sink with pure virtuals. After: `convergence` sub-structs,
+  `message` and `work` on every result, one `result.warm_start` value (`WarmStart`), an opaque
+  `SqpWarmStart`, `to_sqp_warm_start()`, `CallbackScope`, and a `TraceSink` whose events all have
+  no-op defaults.
+- **B5 — evaluation failure.** Before: the IPM absorbed any exception at a trial point; the SQP
+  propagated all of them. After: `hven::Error`, `EvaluationError`, `BackendError`; an
+  `EvaluationError` or a non-finite value at a trial point is a rejected trial on both engines,
+  any other exception propagates, and `last_result()` keeps the interrupted solve's result.
+- **B6 — pieces.** Before: building a problem from pieces needed `detail/` includes and adapter
+  specializations. After: the local-block layer and the `AssemblyDeclaration` builder; the raw
+  piece protocol is public and specified (`docs/assembly-protocol.md`).
+- **B7 — absent bounds.** Before: the IPM treated every finite bound as real while the SQP's QP
+  tier treated `|b| >= 1e20` as absent. After: `CommonOptions::infinite_bound` (default 1e20)
+  decides absence once, at the `Problem` boundary, for both engines.
+- **B8 — names.** Before: `hven::solvers`, acronym-cased types (`NLPRowClassification`,
+  `ParsedIOFlags`), bare enumerators (`ThreadingFlags::MainThread`), aggregate members with
+  trailing underscores (`VariableBound::index_`), abbreviated option names (`QpOptions::feas_tol`,
+  `SqpOptions::tr_init`). After: one namespace `hven` (internals in `hven::detail`), the umbrella
+  `<hven/hven.h>`, words for acronyms, `kPascalCase` enumerators, bare public data members, option
+  names on one rule, and the raw-protocol headers named for what they declare.
+- **B8 riders — the names freeze.** Before: bare interior-point option enums beside `Sqp`-prefixed
+  ones (`AcceptanceMode`, `KktOrdering`), `kMaxIter` and `kIterationCap` for one fact, abbreviated
+  `advanced` tiers (`rho_init`, `enable_soc`, `qn_*`) and result records (`IpmTiming::pre`,
+  `SqpScalingReport::col_spread`), internals declared in `hven`, and a public struct whose layout
+  depended on `USE_ACCELERATE_SPARSE`. After: every option enum carries its component's prefix
+  (`IpmAcceptanceMode`, `IpmOrdering`, `SqpElasticRungEngine`), one `kIterationLimit`, the `advanced`
+  tiers and result records in words (`primal_regularization_initial`, `second_order_correction`,
+  `kkt_seconds`, `column_spread`), the IPM's linear options in the factor layer's vocabulary,
+  `linear::Decomposition` (was `FactorKind`, without the refused `kLlt`/`kLu`), every internal in
+  `hven::detail`, `warmstart/warm_start.h` and `drivers/json_lines_trace_sink.h`, and
+  `IpmLinearOptions::accelerate_zero_tol` on every platform. Trace keys and strings are unchanged.
+
+### The AP-5 interface groups
+
+Migration lines for these groups: `docs/migration-0.2.md`.
+
+- **G1 — the stop token and one stop reason.** Before: a solve could be stopped only from
+  its iteration callback; the engines reported why they stopped through two enums
+  (`IpmStopReason`, `SqpStopReason`) read off the solver (`last_stop_reason()`), and the SQP
+  honoured a callback stop one step late. After: `StopSource`/`StopToken`
+  (`core/stop.h`) and `SolveBudget::stop` stop a solve from any thread at its next
+  iteration boundary; one `StopReason` on the result (`SolveResult::stop_reason`,
+  `IpmPhaseReport::stop_reason`) with `kCallbackStop` and `kStopRequested`, `kNone`
+  whenever the status names the cause; the SQP honours a callback stop at the row it was
+  returned on. The trace's `stop_reason` strings follow (declared). A token stop prints its
+  own console lines ("Solve stopped by a stop request (SolveBudget::stop) ...") from two new
+  `ipm.message` kinds, `stop_requested_at_iteration` and `stop_requested_skipping_phases`.
+
+### Solver work during M8
+
+#### Repository and tests
+
+- **Repository: the measurement evidence left the tree** (`docs/notes/data/`: 176 directories,
+  299,917 files, 11.49 GB). Each directory is archived and recorded in `docs/evidence/MANIFEST.tsv`
+  (git tree id, counts, archive sha256, public/private class); `docs/evidence/README.md` says how
+  a row is verified. Citations of `docs/notes/data/<dir>/...` name manifest rows. New evidence goes
+  to the archive, never into the tree. No build, test or installed file changes.
+- **Tests: the two A4 gate CSVs `IpqpAcceptanceA4` reads are test fixtures now** (`tests/qp/fixtures/a4-gate/`, moved byte for byte from `docs/notes/data/2026-08-m6-w1-acceptance/`; sha256 unchanged). No test changes.
+
+#### The QP walk and the SQP engine
+
+- **QP walk: the exact-step path's one-step fallback walk is removed (EXPERIMENTAL
+  `QpOptions::converged_refinement` only; the default path is unchanged).** Under that option a
+  failed walk was redone once by a second complete walk with the option off and that walk's verdict
+  adopted. It ran outside the per-solve minor cap (`max_iterations = 5` returned 10 minors), the
+  ledger record and QP dump described the first walk while the second walk's answer was returned,
+  most counters of the walk not kept were dropped, and it re-walked stagnation stops the SQP
+  declines to retry (external flip review B3, B5, S6, S8). It was adopted only on QPs the default
+  walk already solves (QP oracle harness, on arm: 16 / 5 / 2 of 221 / 212 / 36 triggers). Every
+  public solve is now one walk under one cap, with one ledger record and one dump. Harness on arm
+  (A default / A sqp-qn / MM): correct optima 2204 -> 2189, 2598 -> 2594, 74 -> 72 (exactly the
+  adopted QPs; base arm 2081 / 2525 / 66), correct infeasibility verdicts 547 -> 546, 742 -> 741,
+  no false answer; minors -19.6 % / -15.8 % / -27.6 %. The base arm is identical QP for QP.
+  **Removed public fields:** `QpCounters::one_step_fallbacks`, `QpCounters::one_step_fallback_verdicts`
+  (no `SqpCounters` field or trace key carried them; the oracle and trace replay tools no longer
+  print them). **Removed tests** (their subject was the fallback):
+  `QpCycleProof.TheOneStepFallbackSumsEveryQpdCounter`,
+  `QpWalkDegen.TheOneStepFallbackSumsEveryTerminalCertificateCounter`; two converted to the one
+  walk's own honest answer (CRESC100 SOC, BRITGAS major 4); two added (a capped option-on solve
+  honours `max_iterations`; the ledger record and dump are the public answer).
+  `docs/notes/2026-12-qp-fallback-removal.md`.
+- **QP walk: the strict row certificate's gray exit returns `kInexact` (EXPERIMENTAL
+  `QpOptions::strict_row_certificate` only).** A row contract still past 1x once the gray returns
+  are spent returned `kNumericalError` before the terminal certificate was read. The certificate is
+  now read and the answer leaves `kInexact` with reason `row_gray` (or the reading's own first
+  reason), so the SQP's inexact-acceptance rule decides, as for every other gray reason.
+  `optimal_row_gray_exits` counts these exits as before. Declared re-pin: LEWISPOL major 0 rung 3
+  under the strict option alone, `kNumericalError` -> `kInexact` (`row_gray`). Harness on arm: 3 / 8
+  QPs move `kNumericalError` -> `kInexact`, all honest failures before and after.
+- **QP walk: the cycle-proof memory (default path).** The walk could go round a genuine cycle of
+  working sets: on a linearly dependent working set its moving steps may ascend, and the zero-motion
+  point memory, cleared by any motion, never fired (ACOPP118 default: seven subproblems to the
+  4,710-minor cap; NET3's restoration QP a period-4 loop to 13,325). The walk now keeps a history
+  of the level (row level, then objective) each working set was left at; a working set re-entered
+  after motion at a level that does not progress is a cycle event (`QpCounters::cycle_events`). The
+  first arms the QPD-P perturbation and a least-index drop; two with no progress of the best level
+  between them end the walk `kIterationLimit` at its best point (`cycle_stops`), the minor cap's
+  status reached early -- it certifies nothing. A moving step that does not progress keeps the
+  point memory's release count, so the zero-motion cap bounds such runs (`point_memory_holds`).
+  ACOPP118's seven QPs stop at 160-578 minors (32,970 -> 2,004), NET3's at 1,506; STEENBRB is
+  unchanged. QP oracle harness, base arm, against m8: correct optima 2090 -> 2093 (A default),
+  2531 -> 2532 (A sqp-qn), MM 68 -> 67 (STADAT1 lost, as is ACOPR118 m1 on A default: near-cycles
+  the m8 walk left late are now ended); no new false optimum or false infeasibility; total minors
+  -41% / -61% / -14%. NLP TRAIN 547: solved 482 -> 480. Gained ACOPR57 and YORKNET (sqp-qn); lost
+  NET3 (default, sqp-ipm, sqp-ssn: a non-finite model Hessian at the optimum's point after another
+  SQP path) and SAWPATH (sqp-qn: a different restoration path, then the restoration entry cap);
+  both losses confirmed alone. ACOPP118 default: 14 -> 10 majors, QP minors 33,922 -> 2,108, serial
+  wall 28.6 s -> 7.0 s. The dependency detector's removal pass now records a trace action (`kDependencyRemoval`). The
+  design's "exemptions persist" was measured to lose correct optima and is not what runs
+  (`docs/notes/2026-12-qp-phase2-degeneracy.md` section 8). Those NLP losses are closed by the
+  two SQP entries that follow.
+- **SQP: an exhausted elastic ladder whose next exit would end the solve takes the retry rungs
+  first, in the main driver too.** RF-1's rule (a rung left at the iterate before the always-refused
+  nested restoration request) applied only inside the restoration phase. The main driver now
+  applies it wherever the exit after an exhausted ladder is terminal: the no-restoration-at-a-feasible-
+  point rule (G2), a restoration request the entry rule would refuse, or restoration not allowed. A
+  request restoration would service keeps its place. (Prior art: at a QP failure at a feasible
+  point, shrink, then a terminal exit.) Counted in `qp_retry_rung_*`. NET3 (default, sqp-ipm,
+  sqp-ssn) ended at the G2 exit with every rung unused, and SAWPATH sqp-qn at the entry rule; all
+  four now solve, at m8's optima.
+  - Declared re-pins: HS15's warm continuation chain takes two more majors before the same
+    failure at the same stop (21 / 28 -> 23 / 30; corpus minors +12, Release and Debug).
+  - Against m8 adc90f02a, TRAIN 547 solved goes 487 -> 489: sqp-qn ACOPR57 and YORKNET gained,
+    no loss.
+  - QP oracle harness on all three corpora and both arms: no false optimum or false infeasibility
+    on either build; correct optima +1 net; minors -13% to -61%.
+  - Four STEENBRD/STEENBRE cells reach lower local optima.
+- **QP walk: the cycle-proof memory, review fix round.** The working-set history now compares
+  one function of (point, working set): a set's leave and re-entry levels are both read under that
+  set, with multiplier-free row tolerances at the feasibility floor, and a QPD-P activation clears it
+  (a new data epoch). Off the rows any fall of the row level is progress (the halving rule called
+  ACOPR118 m1's slow feasibility phase a cycle: a false stop at 407 minors; now optimal in 3008, as
+  on m8). A kIterationLimit exit whose QPD-P pins were re-seated re-prices their bound multipliers at
+  the exported point; the one-step fallback reports both walks' QPD counters; the main driver's
+  rung-first exit after an exhausted ladder is counted (`qp_maxiter_exits` / `qp_numerical_exits`)
+  and traced (`subproblem_failure`). Against m8 adc90f02a: TRAIN 547 solved 487 -> 489, no cell lost;
+  QP harness, no false optimum or false infeasibility on any corpus or arm, minors -11% to -60%.
+  Cycle tests assert invariants off the reference build (`docs/notes/2026-12-qp-phase2-degeneracy.md`
+  section 9.5).
+- **SQP: a first-order test at a non-finite Hessian.** Where only the Lagrangian Hessian is
+  non-finite at an iterate, least-squares prices are estimated without second derivatives and
+  measured by the convergence test, which alone certifies (`SqpCounters::hessian_free_kkt_tests`,
+  `hessian_free_certifications`, appended last). The walk's cycle-proof counters are folded into
+  `SqpCounters::qpd`. A cycle stop that swaps in a best iterate carrying cleared QPD-P shifts
+  re-seats them on the exact bounds. A cycle stop stays `kIterationLimit` with its terminal
+  certificate unread, so it is never a `kInexact` answer
+  (`docs/notes/2026-12-qp-phase2-degeneracy.md` section 9).
+- **SQP: an elastic step that cannot pass the funnel requests restoration at once, when it is the
+  linearized-violation minimizer.** Before: an elastic-tier step refused by the funnel's h-type
+  sufficient decrease shrank the radius, although the least linearized violation attainable inside
+  the radius cannot fall as the radius shrinks, so the shrink loop ran to the radius floor before
+  restoration (HS99EXP: 41 majors). After (`SqpAdvancedOptions::elastic_funnel_restoration`, default
+  on): restoration is requested immediately when (a) the iterate is infeasible
+  (`h_old > feasibility_tol`), (b) the elastic ladder is exhausted -- it ended at `kElasticRhoMax`
+  with the last penalty increase leaving the violation bound flat, |gain| <= 0.1% of
+  max(1, bound) in either direction (`ElasticLadderReport::weight_exhausted`; the test is
+  symmetric because the two bounds agree to rounding at the cap and the sign of rounding differs
+  between a Debug and a Release build; a real worsening, a real gain and the stall early-exit do
+  not count), so the step is read as the minimizer rather than a finite-penalty trade-off (evidence,
+  not proof), (c) the step's own linearized violation exceeds `kFunnelBeta` times the funnel
+  width, and (d) the restoration entry rule would admit the request right now
+  (`restoration_entry_admissible`, the one predicate `enter_restoration` also uses), so the
+  trigger never produces a refusal the old shrink route would not. New, default off: `SqpAdvancedOptions::restoration_slack_reset` (a
+  restoration trial refused by the phase funnel's ceiling is judged again with its slacks at their
+  closed form and taken only if the PARENT problem's l1 violation falls below its value at the
+  current phase iterate; `RestorationModel::reset_slacks`), pending a ruling. TRAIN 547: solved 484
+  -> 487 (HS99EXP in three configurations), none lost, 528 cells bit-identical, HS74/HS75/NET1/BT7
+  and BURKEHAN's certificate in fewer majors, HS91 sqp-qn 141 -> 209 majors (optimal); five-start
+  ensemble: default +1 per start, sqp-qn +0, no loss. With the option off, the 19 movers equal m8. See
+  `docs/notes/2026-12-restoration-speed.md`.
+- **QP walk: the terminal certificate ENFORCED, with a `kInexact` outcome and one SQP acceptance rule**
+  (qp-terminal-cert stage B, `docs/notes/2026-12-qp-terminal-certificate.md` section 9, and the contract
+  of `docs/notes/2026-12-qp-certificate-driver-contract.md`). Every `kOptimal` of the walk and of
+  `refine_on_face` passes the terminal certificate; a failure takes bounded repairs (an unregularized face
+  re-solve, at most 2 per solve; a return to the walk for a gray row, or a release of the member a sign or
+  complementarity failure names, at most 2; one fresh inertia read for an unverified second order). What
+  survives the repairs ends **`QpStatus::kInexact`** (new) when the walk stopped at its own answer -- a gray
+  row, a sign, stationarity, complementarity, an unverified second order: multipliers kept, the reason and
+  readings on `QpSolution::certificate` -- and `kNumericalError` for a structural row, a bound or the
+  row-accuracy cap. `kOptimal` is never returned on a point that fails the certificate; `refine_on_face`
+  returns the same outcome (`QpStatus`) instead of `bool`. The SQP driver decides every `kInexact` answer
+  (main QP, retry, IPQP fallback walk, SOC, elastic rung, face refinement; restoration alike) with one
+  rule (`detail::qp_inexact_verdict`): accepted as an ordinary step iff every first-order reading is within
+  max(its certificate tolerance, 0.1 x the SQP's own tolerance), never on a wrong sign, and with x'Hx >= 0
+  when the second order is unverified; otherwise the failed-subproblem route of before. New counters:
+  `QpCounters::terminal_cert_inexact`, the nested `SqpCounters::terminal_cert` (every certificate reading,
+  `refine_on_face`'s included, which no SQP counter carried before), and the eleven `qp_inexact_*`.
+  **Declared re-pins** (design note section 3.4): eight QP pins that held a valid but uncertifiable point
+  as `kOptimal` now read `kInexact`; two pins that held WRONG answers are corrected --
+  `QpWalkDegen.TheStrictRowCertificateRefusesLewispolsFalseOptimum` (a 58x gray row pinned `kOptimal`, now
+  `kInexact`) and `B1Gate.TheWatchdogRestoreCarriesTheComplementarityGateWithTheMultipliers` (its
+  `kIterationLimit` was the consequence of a QP false optimum; the solve now converges to the unique KKT
+  point); six values a repair made correct are re-derived; the Debug dense-arm premise of
+  `SqpSolverAdaptiveMu` is "no decade drop" on both builds.
+  **Further declared re-premises** (the face answers and rung steps the rule now refuses, traced in
+  the design note section 7): `F7ColdScaleSmoke.TheR6SignSweep*` assert that the wrong-signed face
+  prices are produced and refused (no adopted face carries one) instead of swept;
+  `CorpusTask6bPhaseB.TheShippedKSsnConfigurationIsUnmovedByTheFourLevers` re-derives
+  f7_n1000_path_neutral's compared row in the test (the frozen artifact is untouched);
+  `SqpSolverRestorationSeed.TheSeedsEvaluationIsCountedExactlyOnce*` run at feasibility_tol 1e-5,
+  where the elastic rung's answer is acceptable and the take (and its counts) return; the two
+  seed-offer pins run where every mode takes the seed on the sparse arm (Schur-border algebra; the
+  dense twin, with the independent working set, reads walk 1 / ssn 0 / ipm 1), so a mode-gated offer
+  fails them (mutation checked). **Review round** (design note section 7.1): a wrong-signed
+  multiplier is never accepted -- the acceptance rule refuses whenever the certificate's sign
+  conjunct failed, whichever condition is named first (`TerminalCertificate::failed` records every
+  failing condition), and whenever the answer's own multipliers read past the SQP's
+  `optimality_tol` in the NLP's absolute stationarity units (`TerminalCertificate::dual_sign`,
+  max_j |lambda_j^-| max(1, ||a_j||inf) and the wrong-signed bound prices), so no global data scale
+  can dilute a sign. On a row- or column-scaled solve both readings are taken in the caller's units
+  (`detail::caller_dual_sign`), so a price cancelling a shrunk column cannot pass in engine units. **New NLP termination conjunct, always on:** convergence (and the acceptable
+  tier) require `SqpKkt::dual_sign`, the same reading on the NLP's rows, <= the tolerance -- a
+  wrong-signed inequality price that cancels the gradient at an active row is no longer certified
+  (before: a warm start at such a point returned `kOptimal` in zero majors). The one-step
+  fallback sums every `terminal_cert_*` counter of both walks; `kInexact` appears in both trace status
+  tables; the STEENBRB qp5/qp6 and coupled-scaled pins assert the backend invariant (Accelerate
+  certifies `kOptimal`, MKL reads second-order `kInexact`). The QP <= SQP/10 tolerance invariant holds
+  at the defaults; deriving the QP tolerances from the SQP's is queued as separate work. Evidence:
+  TRAIN 547 vs m8 c28a08271 487 -> 489 solved, 0 lost (+ALLINITC ssn, +WATER ssn), iterations
+  +0.26 %, identical to the pre-review head, and the dual-sign conjunct moves no cell (measured as its
+  own leg); QP harness: zero false optima and zero false infeasible on all three corpora and both
+  arms (review-round re-run in the design note).
+- **QP walk: a false `kInfeasible` on QPs with unbounded variables is fixed** (bug fix, not
+  option-gated). The Farkas verifier (`farkas_certifies`, shared by the add-site, dead-end and
+  terminal certificate sites) skipped any column whose aggregated coefficient `w_j = (A'y)_j` fell
+  inside its rounding bound and whose needed box side was unbounded, treating it as zero. A feasible
+  QP could then be declared infeasible: with `w_j` exactly `2^-53` on a free column the minimum of
+  `w'x` over the box is `-inf`, not `0`. Now an unbounded needed side is never excused by a rounding
+  bound; instead every column with an unbounded side (selected structurally, not by the rounded
+  magnitude, which can underflow) has `w_j` evaluated exactly (error-free products and a
+  nonoverlapping expansion, an exactness refusal there rejects; new internal `detail::ExactSum`, a strict-FP translation unit), so an exact
+  cancellation still certifies and a nonzero exact coefficient on an unbounded needed side refuses.
+  Consequence: a certificate whose `A'y` is only zero to rounding on a free column is no longer a
+  proof, and the verdict is `kNumericalError`; on a few hand-built infeasible QPs with free columns
+  whether the refined null direction lands on the exact cancellation differs between Release and
+  Debug builds. See `docs/notes/2026-12-farkas-unbounded.md`.
+- **QP walk: the terminal optimality certificate, as a READING** (stage A of
+  `docs/notes/2026-12-qp-terminal-certificate.md`; review finding B1). One pure function,
+  `detail::terminal_certificate` (`detail/qp/walk/terminal_certificate.h`), reads every would-be
+  `kOptimal` exit of the walk and of `refine_on_face` against the full KKT conditions of the
+  effective QP: every row and bound with no regularization allowance (10 `feasibility_tol`), the
+  caller's row-accuracy cap over all rows when one is passed, dual signs and stationarity on every
+  column over the data scale after the bound multipliers are re-priced at the exported x (10
+  `optimality_tol`), the complementarity gap (100 `feasibility_tol` of `max(1, |f|)`), and a trusted
+  inertia verdict for a nonconvex H. The verdict, the first failed condition
+  (`detail::QpCertificateRefusal`) and the residuals are recorded on `QpSolution::certificate`, in
+  eleven new `QpCounters` fields (`terminal_cert_*`, `docs/counters.md`) and, for a failed reading
+  only, as a `tcr=<reason>` token on the QP dump's result line (`docs/qp-dump-format.md`; absent
+  otherwise, so every other dump is byte-identical). **Nothing acts on it**: no status, iterate or
+  multiplier changes (harness and TRAIN identity in the note, section 8). Enforcement is stage B.
+- **QP walk: the retained-analysis list adapts from 8 up to 32 entries** (`detail::kRetainedAnalysesFloor`
+  = 8, `detail::kRetainedAnalyses` = 32, `KktFactor::retained_capacity` / `evicted`). On the
+  bound-elimination path a KKT matrix's sparsity pattern is set by the walk's FREE SET, so one
+  bound pin entering or leaving moves it and the walk pays a backend symbolic analysis unless the
+  pattern is still in the per-factor LRU of analyzed sessions. A walk crawling a degenerate face
+  revisits a few hundred free sets thousands of times, and 8 was too few to catch that: ACOPP118
+  default paid 16,214 backend symbolic analyses for 33,922 QP minors, 38% of its serial run time in
+  Pardiso's reordering phase. The list now starts at 8 and grows by one, up to 32, on each miss
+  whose pattern was recently evicted (an ARC-style ghost list of hashes, reset with the list at each
+  QP-solve exit). ACOPP118 default then pays 4,221 analyses (a flat 32: 4,162, measured 1.46x
+  faster serial; the adaptive arm was not re-timed). A
+  flat 32 (this branch's first version) cost real memory where it bought nothing -- peak RSS MSS2
+  sqp-ipm 659 -> 959 MB, BIGBANK sqp-qn 341 -> 434 MB, ACOPR118 default 53 -> 123 MB -- and a
+  budget on K's size was measured not to fix it (a session's memory is mostly fixed overhead);
+  adaptive, all four are back at their cap-8 footprint. **Numerics are untouched**: a hit
+  refactorizes into a symbolic analysis of the identical pattern, confirmed index array by index
+  array, so the trajectory cannot depend on the list's size; the TRAIN 547 sweep is row-identical
+  to m8 outside `backend_symbolic_analyses`, `backend_symbolic_repeats` and
+  `symbolic_analysis_reuses`. No `iparm` change; the Accelerate path is unchanged. The diagnosis
+  (why a numeric factorization and a symbolic analysis per minor, why the Schur-border path is off
+  on these solves) and a prototyped, measured and NOT landed fixed-pattern eliminated KKT (exact in
+  exact arithmetic, but not on Pardiso under the walk's 1e-8 regularization, because the pivot
+  order matters; mixed cost) are in `docs/notes/2026-12-qp-linear-algebra-cost.md`.
+- **SQP + QP walk: the row-accuracy cap (inexact-SQP condition for the exact-step QP options).**
+  Under the EXPERIMENTAL `QpOptions::converged_refinement` (default off; nothing changes with it off:
+  547 of 547 TRAIN cells bit-identical to m8, and an uncapped QP dump is byte-identical to the old
+  format) the SQP hands each main-iteration QP solve a cap `kappa * h_k` (kappa = 0.1, `h_k` the
+  funnel's own l1 infeasibility) through the new `QpSolveOverrides::row_accuracy_cap` /
+  `row_accuracy_eq_rows`, recorded in the QP dump after the `overrides` levers only when finite
+  (`docs/qp-dump-format.md`). The walk opens its unregularized terminal polish when the mandatory rows'
+  l1 residual exceeds the cap (new counter `QpCounters::row_accuracy_polish_opens`,
+  `docs/counters.md`); it cannot certify anything the walk would not. Fixes ALLINITC (major 20: a row
+  violated four times the NLP's own infeasibility, certified `kOptimal`, then cycled in the funnel).
+  Option defaults are NOT flipped; the evidence for that decision is
+  `docs/notes/2026-12-row-accuracy.md` section 7.
+- **QP walk: two EXPERIMENTAL options for degenerate faces, both default off.**
+  `QpOptions::converged_refinement` (exact face steps: every walk EQP solve converges its
+  dual-regularization-free refinement, so a step meets its own working rows instead of leaving the
+  `dual_regularization * |lambda|` footprint that made implied constraints block) and
+  `QpOptions::strict_row_certificate` (`kOptimal` reads a priced working row on both sides, and a
+  gray-zone row contract refuses the certificate). With `converged_refinement` on, the walk also
+  arms the mechanisms the exact path needs: a dead-end row certificate, a one-step fallback walk,
+  a verified zero-multiplier probe, an ascent saddle ride / refusal, and a 10% rate rule on the
+  refinement. Measured against independent QP oracles (the QP oracle harness), both on: more
+  correct optima (corpus A default 2090 -> 2221, A sqp-qn 2531 -> 2601, Maros-Meszaros 68 -> 77),
+  fewer false optima (9 -> 4, 13 -> 5), more correct infeasibility verdicts, no false
+  infeasibility. Why off: at NLP level (TRAIN) three cells the default solves are lost (ALLINITC,
+  BRITGAS, CRESC100: outer-iteration defects exposed by more exact QP answers, under diagnosis), and
+  large QPs cost about 1.5-2x. Default behaviour is unchanged; the options fold into the QP
+  options fingerprint and the QP dump (`cr=1`, `src=1`) only when set. Eight new `QpCounters`
+  fields (`docs/counters.md`). See `docs/notes/2026-12-walk-degenerate-faces.md`.
+- **QP walk: an add-site infeasibility certificate is read a second time with its rounding floor
+  before it may end `kInfeasible`** (not option-gated). Before: the walk could return a false
+  `kInfeasible` when the certificate's implied bound sat inside its own rounding. After: such a
+  certificate ends `kNumericalError` (`QpCounters::farkas_rounding_refusals`).
+- **SQP restoration follow-ups.** (1) The trust-region-floor exit now reads every feasibility gate
+  of the convergence test: on a row- or column-scaled solve it could end the solve
+  `kStalled`/`kTrustRegionFloor` at a point the caller-unit gate refuses, ahead of restoration.
+  (2) The guard's stasis window resets where a restoration entry is created, not on a refused
+  request (no behaviour change). (3) An exception out of the restoration phase now closes its
+  `restoration_entered` with `restoration_exited{s: interrupted}` (`a` absent), folds the
+  sub-solve's work into the interrupted solve's counters and propagates unchanged;
+  `restoration_entries` counts measured excursions only, so this exit and the non-finite exit are
+  paired in the trace and not counted (documented in `docs/counters.md` and the trace schema).
+- **SQP: no restoration for a QP solver failure at a feasible point.** Before: a subproblem that
+  failed numerically (or hit its iteration cap) at a point already feasible was routed, once its
+  retry ladder or elastic ladder was spent, into feasibility restoration, which resumed at once,
+  reset the radius and met the same failure, up to `max_restoration_entries` times. After: such a
+  failure ends the solve with the subproblem failure (`StopReason::kSubproblemFailure`, or
+  `kSubproblemIterationLimit` with kStalled). RF-1's "a failure that promises a decrease requests
+  restoration" is reversed.
+- **SQP restoration: a failed restoration no longer reports a worse point.** Before: a restoration
+  that neither resumed nor certified reported its restored point even when that point's constraint
+  violation (the convergence test's inf-norm) was larger than where restoration was entered. After:
+  the entry point is reported in that case; the status is unchanged. Only a CERTIFIED
+  `kInfeasible` exit keeps the restored point (an uncertified one -- second-order refuted, or the
+  certificate gate refused -- is held to the rule too). On a row- or column-scaled solve every
+  feasibility comparison reads the convergence test's whole test (engine and caller units: worse
+  in either measure rolls back). And on a reduced equality basis, a phase run over the retained
+  rows that leaves the full violation no lower is retried once over every row, as ONE restoration
+  entry (one `restoration_entered` / one exit, one escape budget; the undeclared
+  `retained_rows_not_reduced` exit value is gone). `restoration_h_out` / `f_out` / `feas_out`
+  document the phase candidate, which after a rollback is not the reported point. A no-restoration
+  exit through an exhausted elastic ladder is counted (`qp_maxiter_exits` / `qp_numerical_exits`)
+  and traced (`subproblem_failure`). See `docs/notes/2026-12-restoration-invariant.md`.
+- **SQP, SSN subproblem mode: no more start-price exception.** Before: when the previous
+  subproblem was finished by the walk, a wrong-signed price it kept on an active lower (upper)
+  bound was handed to the SSN engine as a price on the opposite bound. Where that bound did not
+  exist, `SqpSolver::solve` threw `SsnEngine::solve: start.z(j) ... prices variable j's UPPER bound,
+  but that bound is absent`. After: the SQP projects each seeded bound price onto what the SSN start
+  can carry (0 when it is wrong-signed for the side the seed reports active, or names a bound the
+  subproblem does not have). A caller-supplied SSN start that prices an absent bound is still
+  refused. The same projection now also guards the IPQP seed built after a disproved relaxation, which
+  used to turn a kept wrong-signed lower price into an upper-bound multiplier. See
+  `docs/notes/2026-12-ssn-start-price.md`.
+
+#### stat-guard (the residual false-`optimal` class on column-scaled solves)
+
+- **The caller-unit stationarity guard is componentwise (replaces the ceiling of 1).** On a
+  column-scaled solve an `optimal` now needs every component r_j of the caller-unit Lagrangian
+  gradient to pass `|r_j| <= optimality_tol` (the unscaled absolute test) or
+  `|r_j| <= optimality_tol * (|grad f_j| + sum_i |J_ij lambda_i|)` (a componentwise relative
+  backward error; floored at 2^-40). Neither test reads a quantity of another component. The old
+  bound, caller-unit stationarity `<= 1`, passed hs033/HS33 from starts perturbed by ~1e-10..1e-8
+  at major 0 with residual exactly 1. Refusals are counted in `scaled_convergence_refusals` as
+  before. (An interim SNOPT-style normwise arm, `optimality_tol * (1 + ||lambda||inf)`, was removed
+  in review: a large price on an unrelated row, even a zero row, let it certify a component with
+  residual 1.)
+- **A refusal now makes progress or ends.** A refused point first gets a least-squares
+  re-estimate of its row prices at the same x, in the guard's own componentwise weights
+  (`detail::polish_stationarity_multipliers`, one `hven::linear` factorization); the candidate is
+  re-measured and adopted only when the convergence test and the guard both pass at it. New
+  counters `stationarity_polishes` and `stationarity_polish_adoptions` (appended to
+  `SqpCounters`; one more trailing key each on the trace's `sqp` counters, golden lines
+  re-derived). A refusal streak in which the guard's measure stops falling by 10% for 10 majors
+  ends the solve `stalled` with the new `StopReason::kCallerStationarityStalled`
+  (`caller_stationarity_stalled`), labelled `acceptable` only when every caller-unit component
+  passes the guard at `termination.acceptable_stationarity_tol`. Before, a refused point repeated
+  to `max_iter`.
+- **The column gate's confirmation read.** When `column_scaling` would install factors, the
+  Jacobians are read once more at `x + 0.1 max(1, |x|)` (IPOPT's perturbation radius) and the rule
+  re-run on the entrywise max of the two reads; if that does not fire, nothing is installed. A
+  column small only because its variable starts near a zero of its derivatives is no longer taken
+  for a unit; a problem the gate fires on for real keeps its factors unchanged. Cost: one more
+  `evals_values` on a solve whose one-point rule fires (eval-count pin: a fired solve is the kOff
+  solve's `evals_values + 2`, was `+ 1`).
+- **Review fixes (stat-guard).** The guard reads bound activity in the caller's units
+  (`feasibility_tol / d_j`; a large column factor no longer turns an interior point into an active
+  one) and fails closed on non-finite or mis-sized inputs. A confirmation read that cannot be made
+  (no finite probe point, `EvaluationError` at the probe, a non-finite probe Jacobian entry) vetoes
+  the scaling and is counted; the probe steps the other way instead of overflowing. A carried
+  column decision is taken only under the policy that made it (`SqpWarmState::column_policy`);
+  otherwise the rule and its confirmation re-run. The non-finite-subproblem exit, which returns
+  zero prices, reports `stationarity` and `complementarity` as NaN rather than at the old prices.
+- **Re-review fixes (stat-guard).** The guard's `stalled` exit now needs actual stasis: 10 refused
+  majors that each left x unchanged to rounding level (componentwise `10 eps max(1, |x_j|)`) with
+  the measure not falling by 10%; a moving iterate or an elastic/restoration phase entry restarts
+  the window. The multiplier polish is polled against `max_factorizations` before it factorizes and
+  each factorization is charged to `factorizations` (+1 per polish on column-scaled solves that
+  polish), and a failure of its factorization or any refinement solve is no proposal rather than an
+  escaped exception. `stationarity_polishes` / `stationarity_polish_adoptions` are declared after
+  `witness` (offsets of the earlier groups preserved; `sizeof`, JSON and goldens unchanged).
+- **Docs:** what an SQP `optimal` guarantees on a column-scaled solve (`options-reference.md`,
+  `getting-started.md`, `counters.md`, the SNOPT-like guide);
+  `docs/notes/2026-12-caller-stationarity-guard.md`.
+
+#### false-opt (a false `optimal` from degenerate column scaling)
+
+- **The column rule's no-data floor (a declared change to the SCW rule).** `column_scaling = kAuto`
+  (the default) read every finite nonzero Jacobian entry at the start point as scale data, so a
+  variable started at zero and moved by rounding (entries ~1e-15 of their row) got a 2^39 factor,
+  fired the gate, and the objective factor derived after it fell to ~1e-11: hs033/HS33 from a
+  rounding-level start returned `optimal` at major 0 with caller-unit stationarity 1. An entry is
+  now data only above 2^-40 of its row's largest entry (`detail::kColumnNoDataFloor`); below that it
+  counts as a zero, so the rule is continuous at zero. On the TRAIN set this un-fires the rule on 38
+  rounding-level member cells and changes nothing on SAWPATH, the one problem it scales
+  (`docs/notes/2026-12-scaling-degenerate-column.md`). A start coordinate of ~1e-10..1e-8 can still
+  produce the false verdict; that class is open.
+- **No NaN on an optimal exit.** When the export's sign sweep zeroed a negative inequality price,
+  `SolveResult::stationarity` and `complementarity` were NaN; they are now measured at the returned
+  multipliers (every such row measured within `optimality_tol`).
+- **Trace / history: `stationarity_caller` on a column-scaled solve** now divides each variable's
+  residual by its own column factor as well as the objective factor, and `feasibility_caller` is the
+  caller-unit measure also without the row layer (`trace-schema-v1.md` section 6, pre-tag meaning change;
+  no golden line moves).
+- **Docs:** what `optimality_tol` is tested against and what an `optimal` guarantees, in
+  `options-reference.md` (common options) and `getting-started.md`. The caller-unit stationarity
+  ceiling (1, on column-scaled solves) is unchanged.
+
+#### QPC-S (the stationarity-witness reading)
+
+- **One new `QpOptions` field, default off.** `stationarity_witness_reading` (`bool`, default
+  `false`; listed as `qp.stationarity_witness_reading` in `docs/options-reference.md`). When true,
+  the walk's `kOptimal` exit searches the exported point for a multiplier vector under which every
+  free column's stationarity residual passes, and only COUNTS the outcome: status, point and every
+  other counter are unchanged. Off reads nothing. It has not been evaluated as a default; no
+  default changes.
+- **A new counter group, `witness`.** `StationarityWitnessCounters` carries 26 `Index` counters
+  (the `witness_*` fields), nested in `QpCounters::witness` and, summed over every walk subproblem,
+  in `SqpCounters::witness`, declared last so no earlier offset moves. `sizeof(QpCounters)` grows
+  from 1096 to 1304 bytes and `sizeof(SqpCounters)` from 1744 to 1952 (+208 each; measured with
+  clang 22 on x86-64). The JSON trace's `counters` object gains a trailing `"witness":{...}` with
+  the 26 keys after `"qpd"`, and `dump_counters` gains 26 `witness.*` lines; all 26 are 0 unless
+  the option is on. A consumer that compares the counter structs byte-wise or reads the trace
+  counters tree by position sees the extension.
+- **One default-path change claimed behaviour-neutral: the terminal certificate gate.** The QP
+  terminal certificate gate is refactored into `terminal_certificate_gate`
+  (`src/qp/walk/walk_engine.cpp`); no decision is meant to move. Evidence: on 543 solved cells of
+  the 141-problem TRAIN set (547 planned cells; the four SSN start-price cells BRITGAS, DECONVC,
+  STEENBRG and YORKNET throw the same error with no row in all three builds) with
+  the `default`, `sqp-qn`, `sqp-ssn` and `sqp-ipm` labels, the branch with default options
+  matches `m8` (1e8034590) in every status, iteration, evaluation and other counter, in every
+  residual column bit for bit, and in the returned point bit for bit; with the option on, those
+  columns and the point are also unchanged, and 463 cells record at least one witness read. The 17
+  cells that were deadline-truncated in earlier sweeps were excluded up front; no cell hit a time
+  budget in this sweep. The four SSN start-price cells were not compared. The sweep is an identity check, not a
+  governed measurement round; evidence in `/home/ghecht/hvb-data/tmp/qpcs-r2-identity/`.
+
+#### QPD (degeneracy options in the QP walk)
+
+- **Five new `QpOptions` fields, all default off.** `degeneracy_repair_key`, `degeneracy_drop_band`,
+  `degeneracy_ratio_band` and `degeneracy_exchange_band` (`bool`, default `false`), plus the
+  experimental `degeneracy_perturbation` (`bool`, default `false`; not combined with
+  `degeneracy_ratio_band`). They are listed as `qp.degeneracy_*` in `docs/options-reference.md`.
+  With all five off the walk's decisions are the previous ones.
+  They have not been evaluated as defaults; no default changes.
+- **A new counter group, `SqpCounters::qpd`.** `QpdCounters` carries 14 `Index` counters (the walk's
+  QPD fields summed over every QP solve of an SQP solve), declared after every existing field, so no
+  earlier offset moves; `sizeof(SqpCounters)` grows by 112 bytes. The JSON trace's `counters` object
+  gains a trailing `"qpd":{...}` with the 14 keys after `"ipqp"`; the 14 are 0 wherever the options are
+  off. A consumer that compares `SqpCounters` byte-wise or reads the trace counters tree by position
+  sees the extension.
+- **One default-path behaviour change: the zero-motion cap.** The walk's zero-motion cap was
+  `2(n + mi)`; it is now `2(n + mi + repair re-releases)`, the dead-end repair's re-releases being
+  counted. It differs from the old cap only on a walk the old cap would have ended
+  (`zero_motion_cap_hits`), which then continues. Evidence: baseline-identical on 4,388 of 4,389
+  compared cells (`docs/notes/data/2026-12-m8-qpd-l0/RESULT-QPD-L0.md`); the options were not
+  evaluated as defaults.
+
+#### ainf-fix (false infeasibility verdicts in the SQP engine)
+
+- **The equality basis no longer ends a solve.** Before: when a dropped equality row's combination
+  gap read inconsistent at two iterates whose group Jacobian values were byte-identical, the SQP
+  solve ended `kInfeasible` with `StopReason::kInconsistentEqualities`, uncertified. Identically
+  zero rows (FLETCHER) passed that test trivially. After: the evidence is still reported
+  (`SqpEqualityBasisReport::inconsistent_row` and its fields, the `kInconsistentEqualities` notice),
+  but every row is handed back to the QPs (`handed_off`) and the elastic ladder and the restoration
+  certificate decide. A row whose gradient is negligible (`sum_i |dc/dx_i| (|x_i| + |dx_i|) <=
+  1e-10 |c|`, zero rows included) is not evidence: it is reported in the new
+  `SqpEqualityBasisReport::negligible_row`, never in `inconsistent_row`, and hands the rows back
+  without the notice. `StopReason::kInconsistentEqualities` is kept (value and name) and no engine
+  produces it; the internal `MajorOutcome::kFinishInconsistentEqualities` is gone. Re-derived pins:
+  `EqualityBasisModes.F2*` (x6) and `SqpSolverCertifiedFallback.E1*` now read the restoration's
+  certified `kInfeasible`.
+- **The negligible-row predicate gains a coordinate-scale floor** (design v2, review N11): the
+  reach is `sum_i |dc/dx_i| (|x_i| + |dx_i| + 1)` (one unit of the engine's column metric), so an
+  affine row whose support stands at `x_i = 0` is no longer "negligible". Re-derived pin:
+  `EqualityRowNegligible.TheVerdictIsRowAndColumnScaleInvariant` becomes
+  `...TheVerdictIsRowScaleInvariant` (the floor is not column-scale invariant by design).
+- **A certificate of local infeasibility is checked to second order (design v3).** Before: a
+  `kOptimal` restoration sub-solve at a point that still violated the constraints was certified
+  `kInfeasible` on first-order stationarity alone, also at saddles and maxima of the violation
+  (FLETCHER, LOOTSMA, HS88, HS92). After: at that event only, AFTER the existing first-order
+  certificate gate, the point is checked (`detail/sqp/globalization/second_order_certificate.h`;
+  `docs/notes/2026-12-ainf-second-order-certificate.md`, section 13 for v3). The decision is the
+  multiplier-free composite second derivative of the violation along a critical line, and what an
+  outcome claims depends on the second derivatives. EXACT: the curvatures come from the model's
+  Hessian (the violated rows' sum in one evaluation, each kink row in its own, objective weight 0,
+  at most 106 per check), so a negative reading proves the point is not a local minimizer; three
+  shrinking probes of the true violation guard against evaluation noise only. DIFFERENCED
+  (quasi-Newton): the curvatures come from one Jacobian difference and three shrinking probes must
+  agree with them; what is verified is exactly that a strictly lower-violation point exists within
+  the local radius of the point, confirmed at three shrinking scales -- nothing about local
+  minimality. Either way the phase then restarts from the lower point (an escape;
+  `SqpAdvancedOptions::max_restoration_escapes`, default 3 per entry). A PASS needs exact second
+  derivatives and an exhaustive search, and holds to the stated tolerance: n <= 105, every face
+  fully eigen-decomposed, no reduced eigenvalue below the eigen-solver's backward error; larger, a
+  clean inertia read, no reduced eigenvalue below `-1e-6 max|H_ij|`. A critical cone of dimension 0
+  passes in BOTH modes: it is a first-order fact (the exact Jacobian and the multipliers; no second
+  derivative enters, and none is evaluated -- the cone is determined before any curvature). Apart
+  from that, differenced mode never passes: a search that finds nothing is LIMITED ("no negative
+  curvature was found at the differencing resolution"). Otherwise the result is LIMITED: still
+  certified, to first order, and it says so.
+  New `SolveResult::infeasibility_second_order` (`SecondOrderCheckState`:
+  `not_run`/`passed`/`limited`/`refuted`); new `StopReason::kRestorationSecondOrderRefuted`
+  (`restoration_second_order_refuted`): a lower point no escape went to (escape or iteration budget
+  spent, or the point could not be evaluated -- the message says which) ends `kInfeasible`
+  UNCERTIFIED with this reason (kNone stays the certified verdict's); certified messages now say
+  "passed the second-order check" or "certified to first order". Limits are honoured before every
+  operation of the check: one arriving inside it ends the solve with that limit, never a verdict
+  (one arriving during the operation that completes a verdict leaves the verdict standing); a stop,
+  deadline or exhausted factorization budget already in force when the check starts makes it do no
+  work and return LIMITED -- one rule for every stop source: a callback's `kStop` returned on the
+  restoration's converged terminal row is a stop in force exactly as a token requested there (the
+  status is unchanged either way, converged beats stop). Every LAPACK decomposition and
+  factorization the check performs is in `factorizations` and counts against
+  `max_factorizations`; `common.threads` applies to them. New internal helper
+  `hven/detail/linear/dense_spectral.h` (LAPACK `dsyev` / `dgesvd`; Accelerate shim entries added). New
+  counters `SqpCounters::restoration_second_order_{checks, passed, limited, escapes,
+  refuted_stops, limit_stops, factorizations, jacobian_evals}` (appended; `kSqpCountersFieldCount`
+  131 -> 139, `sizeof(SqpCounters)` 1568 -> 1632), new `MessageKind::kRestorationSecondOrder`
+  (`restoration_second_order`; 18 kinds), new `SqpTiming::restoration_second_order_seconds`;
+  `sizeof(SqpOptions)` 768 -> 776. A solve that never reaches a certification event is unchanged,
+  counter for counter. HS88 and MSS1 under the `sqp-ssn` label are no longer falsely certified but
+  still do not solve (unresolved). LEWISPOL under `sqp-qn` stays certified infeasible and passes
+  (its critical cone has dimension 0). The large tier's behaviour on macOS/Accelerate is UNOBSERVED.
+
+#### TR-S1 (the trace prints what the tolerances test)
+
+- **Scaled measures in the trace; no legend.** Before: the console `stat feas comp` columns and the
+  JSON `iter` keys `stationarity`/`feasibility`/`complementarity` printed the measures mapped to the
+  caller's units (IPM: divided by the objective scale; SQP: row/column scaling removed), so under
+  scaling the printout hid why a solve continued (a printed stationarity of 1.4e-11 against an
+  `optimality_tol` of 1e-6, with the objective scaled up 7e4 times). After: those columns and keys are
+  the scaled problem's values, exactly what the convergence test compares with the tolerances; the
+  headers read `stat_scl feas_scl comp_scl`; the caller-unit values are the new trailing `iter` keys
+  `stationarity_caller`, `feasibility_caller`, `complementarity_caller` and the unchanged
+  `IterationRecord::{stationarity, feasibility, complementarity}` (`history`, callback).
+  `IterationRecord` gains `tested_stationarity`, `tested_feasibility`, `tested_complementarity`. The
+  printed `legend` block and `ConsoleTraceSink::Format::legend` are removed; the column reference is
+  `docs/trace-schema-v1.md` section 8.1. Unscaled solves print the same numbers as before.
+
+#### I18 (issue 18: a feasible walk QP ended kNumericalError)
+
+- **The walk's EQP accuracy stop.** Before: the EQP answer was accepted once its residual fell
+  below the regularization's footprint, which on a narrow box (an SQP trust region of 3.8e-6) let an
+  answer off by three radii through, and the walk ended `kNumericalError` on a feasible QP. After: on
+  the independent working set's walk, when the first refinement moves a free variable farther than
+  the trust-region radius, refinement continues until the last correction is at most half the step,
+  keeping only steps that contract tenfold. Both working-set algebras.
+- The test loader (`tests/qp/support/qp_dump.h`) sets `hessian_known_convex` from a dump's `hkc=`.
+
+#### I17 (issue 17: weak columns under `column_scaling = kAlways`)
+
+- **Ladder diagnostics.** Before: an exhausted elastic ladder printed only its rung count, and the
+  `sqp.major` row's `qp_status` was overwritten by the last rung's. After: the row keeps the main
+  QP's status and carries a `ladder` block (also on a usable ladder, the certified fallback's
+  included); the console line and the `elastic_exhausted` message (its `ladder` key) state the
+  entry route, both statuses, the final penalty and `closed`/`reduced`/`promises_f`/`slack_l1`;
+  restoration QPs are recorded in an attached `Ledger`
+  (`<prefix>_resto<entry>_<run>_<lifetime run>_qp_<k>`).
+- **`SqpOptions::caller_step_limit`** (default 0, off): `|dx_j| <= r (1 + |x_j|)` in caller units,
+  folded into every QP box, restoration's x-block included; a variable stopped by it is reported
+  free and the step trust-region-limited.
+- **`SqpOptions::column_scaling_factor_max`** (default 1024): the clamp on the `kAlways` column
+  factors; `scaling_factor_max` keeps the rows and objective, and `kAuto`'s columns.
+- **`SqpAdvancedOptions::qp_dump_dir` / `qp_dump_policy`** (`QpDumpPolicy`): the walk's QPs as
+  "D4QP 1" files (`docs/qp-dump-format.md`).
+- These options are SQP-only: the interior-point solver has no trust region, column layer or walk QP.

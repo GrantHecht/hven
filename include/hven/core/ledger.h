@@ -3,22 +3,16 @@
 
 #pragma once
 
+#include <optional>
 #include <string>
 #include <vector>
 
-// This header does not use fmt any more, but the include below is kept
-// deliberately: dropping it changes the preprocessed input of every TU that
-// includes this header, which is nearly the whole SQP tree, and that is
-// exactly the kind of include-order perturbation the PCH measurement table in
-// src/CMakeLists.txt records as moving emission order. Removing it is a fine
-// separate change with its own P-SYM run.
-#include <fmt/core.h>
-
+#include <hven/core/qp_second_order.h>
 #include <hven/core/solver_counters.h>
 #include <hven/core/solver_status.h>
 #include <hven/core/start_level.h>
 
-namespace hven::solvers {
+namespace hven {
 
 /// A single QP-engine solve event: label, warm-start flag, status, and
 /// performance counters.
@@ -29,8 +23,22 @@ struct SolveRecord {
     bool warm;
     /// @brief The QP subproblem solver's outcome verdict.
     QpStatus status;
+    /// @brief Why the solve ended QpStatus::kInexact: present iff `status` is kInexact, absent
+    ///        otherwise. The ledger records the QP engine's own (raw) status, before any SQP
+    ///        decision on the answer, so this rule holds without exception. See
+    ///        docs/qp-subproblems.md.
+    std::optional<QpInexactReason> inexact_reason;
     /// @brief Performance counters for the solve.
     QpCounters counters;
+    /// @brief STABLE. The second-order evidence behind the engine's answer (QpSecondOrder;
+    ///        docs/qp-subproblems.md, "Second-order evidence"): present iff `status` (the
+    ///        engine's raw status) is kOptimal or kInexact. It describes the QP handed to the
+    ///        engine: in quasi-Newton mode that is the lifted QP. Reporting only.
+    std::optional<QpSecondOrder> second_order;
+    /// @brief DIAGNOSTIC (may change at any breaking release, never in a patch release). The
+    ///        provenance of `second_order`, present iff it is. Its `formulation` always reads
+    ///        kAsPosed here: an engine cannot know that its caller lifted the problem.
+    std::optional<QpSecondOrderDiagnostics> second_order_diagnostics;
 };
 
 /// One record per WHOLE SQP DRIVER SOLVE -- the aggregate counters a caller
@@ -67,26 +75,26 @@ struct SqpSolveRecord {
     /// observed to happen, never what a caller offered. The column a
     /// cold-vs-warm benchmark groups rows by.
     StartLevel start_level_used = StartLevel::kCold;
-    /// @brief Duplicate of SqpCounters::full_step_majors.
+    /// @brief Duplicate of SqpCounters::diagnostics.full_step_majors.
     Index full_step_majors = 0;
     /// @brief Duplicate of SqpCounters::watchdog_restores.
     Index watchdog_restores = 0;
     /// @brief Duplicate of SqpCounters::soc_steps (which IS the attempts count).
     Index soc_steps = 0;
-    /// Duplicate of SqpCounters::soc_applied (see soc_steps' note in
+    /// Duplicate of SqpCounters::diagnostics.soc_applied (see soc_steps' note in
     /// solver_counters.h for the three-way outcome breakdown this is one
     /// third of).
     Index soc_applied = 0;
-    /// @brief Duplicate of SqpCounters::border_refine_steps.
+    /// @brief Duplicate of SqpCounters::diagnostics.border_refine_steps.
     Index border_refine_steps = 0;
-    /// @brief Duplicate of SqpCounters::eqp_refine_steps.
+    /// @brief Duplicate of SqpCounters::diagnostics.eqp_refine_steps.
     Index eqp_refine_steps = 0;
 
     /// 1 iff this solve's FIRST subproblem actually skipped its own
     /// factorization by reusing an offered hot-start K0, else 0 -- exactly
     /// `(start_level_used == StartLevel::kHot) ? 1 : 0`. That re-derives
     /// nothing new: solver_counters.h states `start_level_used`'s kHot
-    /// reading is set ONLY when QpCounters::k0_reused read true on that
+    /// reading is set ONLY when QpCounters::diagnostics.k0_reused read true on that
     /// first subproblem (the engine's observed-reuse signal, NOT an
     /// inference from `qp_factorizations == 0` -- see that field's note for
     /// why the two are not interchangeable). Unlike the fields above, this
@@ -98,10 +106,10 @@ struct SqpSolveRecord {
     /// READING, not a missing measurement: a cold solve pays its
     /// factorization by construction, and a kWarm resolution -- whether no
     /// hot handle was offered or one was offered and the engine's own reuse
-    /// gate (qp_engine.h's conditions (a)-(e)) refused it -- always paid a
+    /// gate (walk_engine.h's conditions (a)-(e)) refused it -- always paid a
     /// real refactorization on its first subproblem. Bounded by 1 today
     /// because a hot-start reuse is only ever OFFERED for a solve's FIRST
-    /// subproblem (warm_start.h's `hot` handle is consumed once, at ingest);
+    /// subproblem (sqp_warm_state.h's `hot` handle is consumed once, at ingest);
     /// every later major builds its subproblem fresh from a new
     /// linearization and was never a reuse candidate.
     Index factorizations_saved = 0;
@@ -142,15 +150,13 @@ struct SqpSolveRecord {
 
 /// One record per WHOLE INTERIOR-POINT SOLVE -- the interior-point engine's
 /// counterpart to SqpSolveRecord above, written by
-/// IpmSolver::attach_ledger (see drivers/ipm_solver.h),
+/// IpmSolver::attach_ledger (see ipm/ipm_solver.h),
 /// one per public solve() call that RETURNS. A call that leaves by an
 /// exception writes nothing, which is the honest record of one.
 ///
-/// UNLIKE SqpSolveRecord THIS CARRIES NO `counters` OBJECT, because the
-/// interior-point engine has none: its measurements live on IpmResult, a
-/// value the caller already holds. The nine fields below are the ones a
-/// cross-run comparison groups or sums by, and each names exactly what it
-/// was read from -- see the per-field notes.
+/// `counters` is the solve's IpmCounters, as on IpmResult. The scalar fields
+/// below are the ones a cross-run comparison groups or sums by, and each is read
+/// from it or from the result -- see the per-field notes.
 ///
 /// THE ENGINE'S NESTED FEASIBILITY RESTORATION WRITES NO RECORD OF ITS OWN.
 /// It runs inside this solve rather than as a separate solver object, and
@@ -177,18 +183,17 @@ struct IpmSolveRecord {
     /// the total would charge this record for the previous call's work.
     ///
     /// That accessor is differenced rather than the linear engine's own
-    /// `Counters::factorize_count` (M6 W5 T8.7 fix1) because that counter is
-    /// per ENGINE INSTANCE and starts again at zero when the solver replaces
-    /// the engine -- which a solve of a second, DIFFERENT program does, so the
-    /// difference of two such readings is negative there. This field is never
-    /// negative.
+    /// `Counters::factorize_count` because that counter is per engine instance
+    /// and starts again at zero when the solver replaces the engine -- which a
+    /// solve of a second, different program does, so the difference of two such
+    /// readings would be negative there. This field is never negative.
     Index factorizations = 0;
-    /// @brief IpmResult::kkt_analyses_this_call -- symbolic analyses paid by
+    /// @brief `counters.symbolic_analyses` -- symbolic analyses paid by
     ///        THIS call (the engine's own per-call counter).
     Index analyses = 0;
-    /// @brief IpmResult::soc_steps_taken. 0 when SOC is off.
+    /// @brief `counters.soc_steps`. 0 when SOC is off.
     Index soc_steps_taken = 0;
-    /// @brief IpmResult::watchdog_activations. 0 when the watchdog is off.
+    /// @brief `counters.watchdog_activations`. 0 when the watchdog is off.
     Index watchdog_activations = 0;
     /// Wall-clock seconds this ONE public solve() call took, measured by the
     /// entry's own clock (IpmResult::wall_seconds).
@@ -197,6 +202,8 @@ struct IpmSolveRecord {
     /// never asserted on a value by any test, and no counter or regression
     /// contract may depend on it.
     double wall_seconds = 0.0;
+    /// @brief IpmResult::counters.
+    IpmCounters counters;
 };
 
 /// Instrumentation ledger for cold-vs-warm solve tracking (QP-level, via
@@ -262,11 +269,11 @@ class Ledger {
     // this file, and every one of those is a core/ header.
     //
     // THIS HEADER'S INCLUDE CLOSURE IS core/ HEADERS PLUS <string>, <vector>,
-    // fmt AND EIGEN, AND NOTHING ELSE. DO NOT ADD AN INCLUDE OF drivers/,
-    // qp/, model/, kkt/, interior/, linear/, globalization/, warmstart/ OR
+    // fmt AND EIGEN, AND NOTHING ELSE. DO NOT ADD AN INCLUDE OF solver/,
+    // ipm/, sqp/, trace/, qp/, model/, kkt/, linear/, warmstart/ OR
     // detail/ TO THIS OR ANY OTHER core/ HEADER: core/ is the bottom tier of
     // the project's layer map and depends on nothing above it. ENFORCED, not
-    // merely asked for: tests/core/test_core_layering.cpp scans every header
+    // merely asked for: tests/core/test_layering.cpp scans every header
     // in include/hven/core/ and fails the suite on any such include, naming
     // the file and the line.
 
@@ -275,4 +282,4 @@ class Ledger {
     std::vector<IpmSolveRecord> ipm_records_;
 };
 
-} // namespace hven::solvers
+} // namespace hven

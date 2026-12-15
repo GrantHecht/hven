@@ -1,0 +1,1593 @@
+# GlobalizationProofs: the acceptance core of filter and funnel line searches
+
+Lean 4 (mathlib) formalization of the step-acceptance core shared by filter and funnel
+globalization. It was written to settle by proof a design question in hven's interior-point line
+search: the audit `docs/notes/2026-12-design-departures-ipm.md` (branch
+`mac/design-departures-audit`), entries 29, 30 and 34 and Appendices A.2/A.3. The core is general.
+The strategy is a parameter, and nothing is specific to interior-point methods or to hven's
+constants, so the same definitions serve an SQP driver and can carry a later global-convergence
+development.
+
+Sources (cited by section, equation and lemma; never copied beyond short quotations):
+- **W&B05**: Wächter & Biegler, "Line search filter methods for nonlinear programming: motivation
+  and global convergence", SIAM J. Optim. 16(1):1–31, 2005.
+- **KLV24**: Kiessling, Leyffer & Vanaret, "A unified funnel restoration SQP algorithm",
+  arXiv:2409.09208v1, 2024.
+- **Uno**, the reference implementation of KLV24 (MIT), commit `a51dab43`. It was read only, never
+  built or run.
+
+Further sources for the convergence layer (`FunnelSeq`, `FunnelRate`, `FunnelConvergence`,
+`FunnelVariants`, `FilterEvents`):
+- **GT10**: Gould & Toint, "Nonlinear programming without a penalty function or a filter", Math.
+  Program. 122:155–196, 2010 (the trust-funnel paper; RAL-TR-2007-016), Algorithm 2.1, (2.41).
+- **FL02**: Fletcher & Leyffer, "Nonlinear programming without a penalty function", Math. Program.
+  91:239–269, 2002, §3.4 and Algorithm 2 (the upper-bound cut `u = max{ĥ, u/10}`).
+- The hven design-departure audits, branch `mac/design-departures-audit` @ def47e84a: IPM
+  Appendix A.4 and C.2/C.9/C.10/C.11; SQP entry 31 and Appendix B F1/F2.
+
+Uno citations are at commit `a51dab43` (the copy read here); the audits pin Uno at `8a2f5dc`. The
+two have not been diffed for the files cited.
+
+Build: `lake build GlobalizationProofs`. Axiom audit: `lake env lean GlobalizationAxioms.lean`.
+The output is recorded in `globalization-axioms.txt`. All 267 audited theorems depend only on
+`propext`, `Classical.choice` and `Quot.sound`, the same three axioms the QpdProofs audit admits.
+The tree contains no `sorry`, no `admit` and no new axioms. Build times are informational
+(mathlib from the cache, `nice -n 19`, 3 threads): see the end of this file.
+
+## Three kinds of statement
+
+Every verdict below is one of three kinds, and the G3 table labels each cell:
+- **(A) about hven as shipped**: a theorem about a relation whose clauses cite the code they model
+  (file:line), with a reachability note saying whether the hypothesis can hold in ONE shipped solve.
+- **(B) about a rule in the abstract**: a theorem about a relation that shares hven's formula but not
+  its triggers, schedule or caps (a hypothetical or uncapped variant). It tells you what the rule
+  would do if it recurred without bound; it is not a statement that hven does so.
+- **(C) about the published method**: KLV24, W&B05, GT10 or FL02 as printed.
+
+Reachability. Every shipped solve is finite: it has an iteration budget (`common.max_iterations`).
+"Infinitely many X" therefore always means the budget-free idealization the papers analyse. The
+question each hypothesis below answers is whether X is bounded INDEPENDENTLY of the budget (then
+the idealization has finitely many X, and a tail theorem applies) or only by the budget (then "X
+recurs forever" is the idealized behaviour and the abstract result is the relevant one).
+
+## The model
+
+| Lean | Paper | What is simplified |
+|---|---|---|
+| `Meas` `(θ, φ)` | W&B05 θ, f (φ_μ in §4.3); KLV24 h, f | only the measures of a point are kept |
+| `LSData` (`meas`, `trial x α`, `model x α`) | W&B05 (5), (10); KLV24 (5b)/(6b), Alg. 4 | the trial and its model value are given functions; their computation is not modelled. `model x α` is the model value `m(α)` paired with `trial x α`, and switching and Armijo read the SAME value. `LSData.Linear D s` is W&B05 (10) (`m = α gᵀd`); `LSData.Quadratic D g q` is KLV24 (5b)/(6b) along `αd` (`m = α gᵀd + (α²/2) dᵀWd`). `α` is the trial parameter: `RefStep` quantifies over all `α > 0`, so a trust-region trial family (hven SQP judges the full QP step `p(Δ)`) is covered by reading `α` as an index |
+| exact reals | — | **every quantity is an exact real and every comparison exact.** hven uses IEEE doubles, finiteness screens, overflow behaviour and some tolerance-scaled comparisons; none is modelled. This matters most at exact boundaries: the filter's open/closed corner (T0) and `h = τ` funnel membership |
+| `Strategy` (`member`, `switching`, `hProgress`, `hUpdate`, `le`) | KLV24 §2.1 "globalization strategy" | Armijo (W&B05 (11), KLV24 (11)) is shared |
+| `Strategy.Lawful` | W&B05 step 6 note; KLV24 §2.4.2 | the five laws the invariant needs |
+| `FStep` / `HStep` / `Acceptable` | W&B05 steps 4.3–4.4; KLV24 Alg. 2 | — |
+| `RefStep` (`f`, `h`, `restore`) | W&B05 Algorithm I; KLV24 Algs. 2+4 | **over-approximation**: any accepted α > 0 counts, and neither backtracking order nor α_min is enforced, so theorems about all `RefStep` runs hold for the published algorithms; restoration is an oracle with the h-type postcondition, required only when θ > 0 (W&B05 Remark 1), and its state update is the strategy's ordinary `hUpdate`. hven's IPM funnel exits restoration with the Eq. (13) re-base of the stashed width (`ipm_solver_globalization.cpp:2007-2028` @ f651ed1f8; [ANCHOR-DRIFT 2026-12-14] re-anchored from a1bcf9a30 `:2011-2032`, cited lines unchanged) while its ordinary update is the max form, so with the max-form strategy `restore` does not transcribe the IPM exit (both keep membership and contract under the coded exit gate: `ipmExit`/`klvExit`, `max_contract`) |
+| `CapStep N r Fb` | hven `generic_line_search` | rungs `r^j` for `j < N`, first acceptance taken; on exhaustion the fallback relation `Fb` decides |
+| `commitFb` | hven default (audit entry 29) | moves to the untested `r^N` trial and leaves the state unchanged |
+| `FilterParams.strategy openRegion` | W&B05 (8), (9), (12), (13), F_0 | the region added by (13) is the **open** quadrant (see T0). hven stores an empty filter plus a separate θ_max ceiling; acceptance is the same |
+| `FunnelParams.strategy klvUpdate / maxUpdate` | KLV24 (8)–(13); (14) | two width updates: KLV24's published (13) and the max form (14) that hven's IPM ships. `member` is `h ≤ τ` only: hven's IPM checks a shared θ_max ceiling BEFORE funnel membership (`ipm_solver_globalization.cpp:1829-1850` @ f651ed1f8; [ANCHOR-DRIFT 2026-12-14] re-anchored from a1bcf9a30 `:1833-1854`, cited lines unchanged), which is redundant while the funnel invariant holds but not after an untested commit and a max-form re-widening (`F2_run`); the model omits it |
+| `FunnelParams.strategyS sw upd` | KLV24 (8), (12) with switching `sw` | `sw = P.switching` is KLV24 (10); `sw = Q.switching` (a `FilterParams`) is the W&B05 (9) form hven's IPM funnel uses |
+| `FunnelSeqStep`, `SeqStay` | KLV24 Theorem 1, (16)/(17) | the theorem's content on three real sequences `(h, τ, f)`. `SeqStay` says only that these three measures do not change; it does not say the point, the direction, the multipliers or the solver state stop changing |
+| wipe step (`wipe_theorem1`) | hven IPM `FunnelAcceptance::reset_bounds` | any new width `≤ ω_k` with the point inside it; `f` may change. No μ-event trigger, θ–μ coupling or μ schedule |
+| `SqpResume.HvenResume` (+ `ResumeEligible`, `ResumeObs`, `SeedStart`) | hven SQP `sqp_solver.cpp:7361-7424, 8434-8502` (@ f651ed1f8; [ANCHOR-DRIFT 2026-12-14] re-anchored from a1bcf9a30 `7263-7326, 8339-8407`, cited lines unchanged); `funnel.cpp:129` | **hven's resume, clause by clause** (each constructor and field cites its line): the reduction arm compares `h_r` with `κ_r·h(REQUESTING iterate)`; a candidate only seeds the phase's start (the code takes a finite candidate iff its violation is below the requesting iterate's; `SeedStart` is an over-approximation: every code seed is a `SeedStart`, not conversely); the width appears in neither arm; the re-base is unconditional Eq. (13) |
+| `FunnelVariants.CandidateRelativeResume` | — | a HYPOTHETICAL gate relative to a rejected trial; not hven's (see Review history) |
+| `FilterParams.Shrink` | hven `Filter::clear`, `restore_acceptance_state` | `F ← G` with `F_0 ⊆ G ⊆ F`, `G` up-closed; no trigger (any shrink at any step) |
+
+## What is proved (theorem names, in plain words)
+
+**Generic core (`Core`)**
+- `refStep_preserves`, `refRun_invariant`: for any lawful strategy, every iterate of a
+  reference-algorithm run is admissible to the current state, and the state only tightens.
+- `refStep_dichotomy`: every reference step either leaves the state unchanged and certifies
+  switching plus Armijo, or applies `hUpdate` and certifies the h-type test. This is the "k ∉ A ⇒
+  (9) ∧ (11)" property of W&B05 Lemma 5's proof and KLV24 Theorem 1's (16)/(17).
+- `LSData.ofSlope_linear`: data built from a slope has the linear model.
+
+**Filter (`Filter`, `FilterCounterexample`)**
+- (C) `T0_closed_region_not_lawful`, an erratum in W&B05: with (13) as printed (closed, `≥`) and (8)
+  as printed (`≤`), the step-6 note "steps 4.3 and 4.4.2 ensure (θ, f)(x_{k+1}) ∉ F_{k+1}" fails
+  on the boundary `θ = (1−γ_θ)θ_k`. It is a boundary inconsistency between (8) and (13), fixed by
+  compatible strictness: the open region, which is what hven's `Filter::acceptable` implements
+  (strict blocking comparison, `filter_acceptance.h:38-57`), or strict inequalities in (8). Exact
+  and floating-point arithmetic can hit the boundary, so it is not dismissed as negligible.
+- `strategy_lawful`: the filter with the open region is lawful.
+- `T1_filter_invariant`, the T1 statement Lemma 9 and Theorem 1 lean on. Along every run from
+  `F_0`: (i) `(θ_k, φ_k) ∉ F_k` (Remark 3; used at (41) and (35)); (ii) `F_j ⊆ F_k` for `j ≤ k`;
+  (iii) every `F_k` is up-closed (Remark 3, (19)); (iv) `θ_k < θ_max`.
+- `filter_step_cases` and `filter_no_cycle`: no reference run is eventually periodic in `(θ, φ)`.
+  This is W&B05 §2.2's argument around (15), assuming `η > 0` and Lemma 4's conclusion (28) at the
+  iterates, stated on the model value (`m(α) < 0` at feasible iterates), so no linearity is used.
+- **T2** (A, for the acceptance core). `T2_run`, `T2_inside_filter`, `T2_periodic`,
+  `T2_not_reference_run` and `T2_commit_not_sound` work on a feasible one-dimensional problem:
+  `c(x) = 1 − x + (3/8)x² + (1/8)x³ = 0` with zero objective, the Newton direction (which is exactly
+  W&B05 (3)'s direction in one dimension), hven's filter constants and hven's cap `N = 2`,
+  `r = 1/2`. An infinite run of the commit relation alternates `x = 0 → 1 → 0 → …`. At every even
+  step the committed iterate lies inside the filter, because the corner of `x_0` was added at
+  iteration 0. The run revisits `(θ, φ)(x_0)` forever, which is the cycling the filter exists to
+  prevent. Hence the run is not a run of Algorithm I, and the commit is not a sound fallback. It is
+  not a machine execution of the full solver; every modelled acceptance predicate and the commit
+  match the code.
+
+**Funnel (`Funnel`, `FunnelCounterexample`)**
+- `klv_lawful`, `max_lawful`: both width updates are lawful. The max form's width bound needs the
+  current point inside the funnel.
+- `klv_update_le_any`: under the published update (13), an h-type step never widens the funnel,
+  even from a current point outside it.
+- `F1_funnel_invariant`: along every run from `τ_0 = max(τ̄, κ̄h_0)`, `h_k ≤ τ_k` and `τ_k` is
+  non-increasing.
+- **F2** (A, for the acceptance core). `F2_run` and `F2_commit_not_sound` use the same problem from
+  `x_0 = 19/20`, with hven's funnel constants. Both rungs are rejected, and the commit lands at
+  `h_1 ≈ 2.90 > τ_1 = 1`, outside the funnel. The next accepted h-type step then widens the funnel
+  to `τ_2 ≈ 1.70 > 1` under the max form. That is the "residual edge" `funnel_acceptance.h`
+  discloses, here reached by an actual run of the relation. Under KLV24's (13) the same step would
+  not widen the funnel, so **the published rule tolerates the commit as far as monotonicity goes,
+  but not the membership invariant.**
+
+**Repair specification, T3/F3 (`Core`, `AlphaMin`)**
+- `FallbackSound`: every fallback transition is a reference step (in practice the restoration
+  oracle) or a stay (the modelled state is unchanged: stop, or hand control to an outer loop
+  without moving; a μ change that alters the measures or the acceptance state is a separate
+  transition). `capStep_ref_or_stay` and `capRun_invariant` show that under a sound fallback, any
+  cap `N` keeps the T1/F1 invariant, and every step that moves the iterate is a reference step.
+  `restoreFb_sound` and `stayFb_sound` confirm that the two repairs qualify. Necessity is shown
+  only by the counterexamples: hven's commit is not sound, by `T2_commit_not_sound` and
+  `F2_commit_not_sound`. A stay that repeats forever is a trivial cycle, so it must be terminal or
+  must change the outer problem (μ).
+- Filter α_min (W&B05 (18), linear model (10)), `FilterParams.alphaMin`. `switching_iff` gives
+  (16). `alphaMin_no_switching` covers §2.3 requirement (a): below α_min, (9) fails at the current
+  trial and at every smaller one. `alphaMin_models_fail` shows that below α_min the linear models
+  (17) satisfy neither (8a) nor (8b). `alphaMin_pos` shows α_min > 0 when θ > 0, and
+  `backtracking_finite` covers §2.3 requirement (b).
+- Funnel α_min for the **linearized line-search model** `m(α) = α gᵀd`,
+  `FunnelParams.funnelAlphaMin`, which KLV24 does not define and which is derived here from (10)
+  and (12) with the linear model: `γ_α · min{δh²/(−gᵀd), 1 − βτ/h}`. It is NOT derived from KLV24's
+  quadratic model. `funnelAlphaMin_no_switching` and `funnelAlphaMin_model_fails` are the analogues
+  of the filter results. `funnelAlphaMin_nonpos_inside` shows the funnel α_min is ≤ 0 whenever
+  `h_k ≤ βτ_k` (this one reads only the h-type threshold, so it holds for any objective model).
+  For KLV24's quadratic model: `funnelAlphaMin_no_switching_quad` — with nonnegative curvature
+  `dᵀWd ≥ 0` the quadratic switching test also fails below the linearized α_min;
+  `quad_switching_negcurv` — with negative curvature it can hold at any `α > 0` even where the
+  linear test never holds, so a quadratic-model α_min needs curvature information.
+
+**Where the two strategies need different repair specifications.** For the filter, the threshold
+from the h-type test is relative to the current iterate (`α ≥ γ_θ` from (8a)), so α_min is
+positive whenever θ > 0. An α_min trigger therefore ends every failing backtrack after finitely
+many trials, and the exit is restoration with postcondition "(8) w.r.t. x_k and ∉ F_k, then add
+x_k's corner". For the funnel, the threshold is relative to the width (`α ≥ 1 − βτ/h`), so inside
+the inner funnel (`h ≤ βτ`) no step is "too small" by the models. α_min alone cannot end a failing
+loop there, so a funnel line search needs an explicit floor or iteration cap, and that cap's
+exhaustion must be handled by a sound fallback (`FallbackSound`: a reference step — restoration is
+one — or an unchanged modelled state, e.g. a stop or a hand-off to an outer loop). The funnel's restoration postcondition is also different:
+KLV24 Algorithm 2 exits when `h ≤ β·min(τ, h(x_resto))` and updates τ by (13). It is stronger than
+the generic postcondition used here, and it says nothing about φ. Uno computes α_min with the
+filter-form (18) for every strategy (`BacktrackingLineSearch::compute_minimum_step_length`). On
+failure it terminates at an acceptable iterate, switches to the feasibility problem, or throws; it
+never commits a rejected trial (`BacktrackingLineSearch::compute_next_iterate`, commit a51dab43).
+
+**T4 (`ModelConsistency`), the Lagrangian model, audit entry 30.**
+- `lagr_error_bound` and `holder_l1`: the model error grows by at most `α|λᵀc| ≤ α‖λ‖∞‖c‖₁`.
+- `T4_bounded_multipliers`: with (27b) for the true model and `‖λ‖∞ ≤ Λ`, the error of
+  `α(gᵀd − λᵀc)` is at most `Cα²‖d‖² + Λαθ_k`.
+- `T4_27b_fails`: an O(α²) bound holds for both models only if `λᵀc = 0`. So (27b) fails for
+  hven's model at every infeasible iterate with `λᵀc ≠ 0`. This confirms the audit's amended
+  wording.
+- `T4_lemma1` gives Lemma 1 with `M = M_g + Λθ_max`, where θ_k < θ_max is T1 (iv). It needs BOTH a
+  bound `M_g` on the true objective slope and the multiplier bound `Λ`: bounded multipliers control
+  only the `λᵀc` term. `T4_lemma4` shows the two models coincide at feasible points.
+
+**Non-monotone filter events (`FilterEvents`).**
+- `Shrink F G` (`F_0 ⊆ G ⊆ F`, `G` up-closed) models the effect of hven's clear and retraction (not
+  their triggers). `shrink_keeps`: T1 (i) membership, (iii) up-closedness and (iv) `θ < θ_max`
+  survive every shrink. `shrink_not_monotone`: (ii) does not survive.
+- `filter_no_cycle_of_member` and `filter_no_cycle_tail`: no-cycling holds for any run that, from
+  some index on, is a reference run from an admissible state. So it survives finitely many
+  clears, retractions and restarts. `T1_after_restart`: after a `reset_bounds` re-initialization
+  (`FilterInit` for the new constants) T1 holds again from that index.
+- (B) `clear_cycle_counterexample`: in the ABSTRACT clear relation, with infinitely many clears,
+  no-cycling FAILS: for every `θ_max > 0` there is a run (h-type step, clear, repeat) from `F_0`
+  that is periodic in `(θ, φ)` with period 4 and has `θ` bounded away from 0. A valid abstract
+  warning, not a fixed-phase hven run: hven clears only after `kFilterResetTrigger = 5` successive
+  filter rejections, at most `kFilterMaxResets = 5` times per phase
+  (`ipm_solver_globalization.cpp:2141-2146`); `reset_bounds` zeroes the count (`:2050-2055`) and
+  is reached through `reset()` on two channels, a μ change and a feasibility-phase entry
+  (`notify_switch_to_feasibility`, `:2221-2253`; the exit restores the stashed optimality-phase
+  count, `:2282-2285`). [ANCHOR-DRIFT 2026-12-14: all four @ f651ed1f8, re-anchored from
+  a1bcf9a30 `:2145-2150`, `:2054-2059`, `:2225-2257`, `:2286-2289`; cited lines unchanged.] So unbounded clears need unboundedly many reset epochs (μ changes or
+  feasibility-phase entries); one shipped solve is finite (its iteration budget), so the run is not
+  reachable in one solve. The witness models neither the phase triggers, nor the entry/exit filter
+  augmentations, nor the cross-segment merit: across μ-phases φ_μ changes where the instance keeps
+  φ fixed.
+
+**G1: width-update lemmas (`FunnelRate`).** `ρ = 1 − (1−β)(1−κ)` (`ρ_lt_one`, `ρ_pos`, `β_le_ρ`).
+- `klv_contract` (IPM C.10a): under the published (13), an accepted h-type step (`h(x̂) ≤ βτ`)
+  gives `τ⁺ ≤ ρτ`, with no hypothesis on the current point.
+- `max_contract` (C.10b): under the max form (KLV24 (14); the algebraic form of GT10 (2.41) with
+  `κ_tx1 = β`, not identity of the complete algorithms), the same bound PROVIDED `h_k ≤ τ`.
+  `max_contract_needs_membership`: without it the width can grow (static witness; `F2_width_grows`
+  is the run-reached one).
+- `gt_monotone`, `gt_contract`: GT10's own (2.41) gives only monotonicity under its invariant
+  `θ(x) ≤ θ^max`. With a KLV-style h-type gate it contracts by `max(κ_tx1, 1−(1−β)(1−κ_tx2))`.
+- Eq. (13) re-base, pointwise and gate-free: `rebase_widens` (if `h_r > τ` it widens by exactly
+  `(1−κ)(h_r − τ)` and leaves the resumed point outside by exactly `κ(h_r − τ)`), `rebase_le_iff`
+  (`τ⁺ ≤ τ ↔ h_r ≤ τ`), `rebase_feasibility_arm` (with `h_r ≤ E`: `τ⁺ − τ ≤ (1−κ)E`,
+  non-expansive if `E ≤ τ`), `l1_le_card_mul` (`ℓ₁ ≤ m·ℓ∞`, so `E = (m_E + m_I)·ε_feas`), and
+  `klv_width_below` (h-type steps to feasible points give `τ_n = κⁿτ_0`, below any `E > 0`; the
+  safety hypothesis `τ ≥ E` is not maintained).
+- The three candidate repairs, pointwise, under their OWN weak guards (B): `clamp_le`,
+  `clamp_member_iff`, `clamp_no_contraction` (the clamp never widens, restores membership only if
+  it was already there, and gives no contraction); `klvExit` (= C.11a: KLV's exit test gives
+  membership, `τ⁺ ≤ ρτ` and the margin `τ⁺ − h_r ≥ κ(1−β)τ`); `flCut_member`, `flCut_le`,
+  `flCut_widens`, `flCut_contract`, `flCut_no_rate` (FL02's cut always restores membership; it
+  never widens under FL02's own guard `ĥ < u` but does without it; it contracts by `max(β, 1/10)`
+  only if `h_r ≤ βτ`; under the guard alone there is no uniform rate). `ipmExit` (= C.11b): the
+  shipped IPM exit keeps membership and monotonicity, and at `h_r = τ` gives `τ⁺ = τ`. Under hven
+  SQP's ACTUAL gate these verdicts change: see `SqpResume` below.
+
+**G2: feasibility convergence of the published funnel method (`FunnelSeq`, `FunnelConvergence`).**
+- `funnel_seq_feasible` (with `funnel_seq_feasible_or_stays` and `width_tendsto_zero`): KLV24
+  Theorem 1 on sequences. If from some index on `0 ≤ h_k ≤ τ_k`, `f_k ≥ L`, and each step either
+  contracts `τ` by `ρ < 1` or keeps `τ` and has `c·h_k^p ≤ f_k − f_{k+1}`, then `h_k → 0`. The
+  "with stays" version adds the alternative "eventually the three measures stay constant".
+- (C) `KLV_theorem1`: along every run of the reference relation for the published funnel (KLV24
+  (8), (9), (10), (11), (12), (13); line search, Algorithm 4 with Algorithm 2, restoration collapsed
+  into the oracle step), from `τ_0 = max(τ̄, κ̄h_0)`, with `σ = η > 0` and `f` bounded below along
+  the run: `h(x_k) → 0`. No hypothesis beyond the paper's. The paper's `h(k+n) ≤ βτ(k)` is
+  replaced by the proved invariant `h_k ≤ τ_k`. **Model**: the theorem holds for ANY model value
+  supplied to switching and Armijo alike (`LSData.model`), in particular for KLV24's quadratic
+  (5b)/(6b) along the trial step (`LSData.Quadratic`); its certificate `klv_cert` reads one value.
+  It does not cover a reading in which (10) is evaluated at the full step and Armijo at `αd`
+  (paper finding 2).
+- Generic forms for reuse: `funnel_run_feasible`, `funnel_run_feasible_or_stays`,
+  `refStep_class` (the per-step (16)/(17) dichotomy), `klv_cert` (the f-type certificate
+  `σδh²` from (10)+(11)).
+
+**`SqpResume`: hven SQP's restoration resume as the code does it** (A where marked, else B).
+[ANCHOR-DRIFT 2026-12-14: re-anchored from a1bcf9a30; cited lines unchanged at f651ed1f8; see the model–code gap intro].
+- The relations (A): `SeedStart` (the start point: the requesting iterate, or a candidate with
+  strictly lower violation; `sqp_solver.cpp:7366-7424`; an over-approximation: every code seed is a
+  `SeedStart`, not conversely, since the code must take a finite, strictly less violated candidate
+  while `SeedStart` also allows the requesting iterate), `ResumeObs`/`ResumeEligible` (the
+  reduction arm's non-feasible, box-held, certified-nothing, not-stopped conditions;
+  `:8434-8451`), `HvenResume` (feasibility arm `kkt_r.feasibility ≤ ε`; reduction arm
+  `κ_r > 0 ∧ ResumeEligible ∧ h_r ≤ κ_r·h(requesting iterate)`; both re-base by Eq. (13)).
+  `seedStart_le`: the start is never worse than the requesting iterate; the gate never reads it.
+  `hvenResume_cases`: every resume is a `ReductionArm` step or a feasibility-arm step.
+- The re-base under the actual gate, with `h_e` the requesting iterate's violation:
+  - `gate_rebase_bound`: `τ⁺ ≤ (1−κ)κ_r h_e + κτ`, i.e. `τ⁺ − τ ≤ (1−κ)(κ_r h_e − τ)`.
+  - `gate_contract`: if `h_e ≤ τ` (requesting iterate inside the funnel) and `0 ≤ κ_r < 1`, then
+    `h_r ≤ τ⁺ ≤ (κ + (1−κ)κ_r)τ` (`ρr`, `ρr_lt_one`; 0.55 at hven's `κ = 0.5`, `κ_r = 0.1`).
+  - `gate_widen_iff`: some admissible `h_r` widens the funnel iff `τ < κ_r h_e` — at the default,
+    iff the requesting iterate carries `h_e > 10τ`. A large candidate start cannot cause it.
+  - `gate_uniform_iff`: every admissible `h_r` gives `τ⁺ ≤ (κ + (1−κ)c)τ` iff `κ_r h_e ≤ cτ`; so
+    "never widens" iff `κ_r h_e ≤ τ`, and contraction by `ρr` whenever `h_e ≤ τ`.
+  - Repairs under the gate, from inside the funnel: `clamp_gate` (the clamp is inactive, equals the
+    re-base and contracts by `ρr`), `flCut_gate` (FL02's cut: membership and contraction by
+    `max(κ_r, 1/10)`), `flCut_gate_eq` (at `κ_r ≤ 1/10` the cut is exactly `τ/10`),
+    `gate_implies_klvExit` (for `κ_r ≤ β`, hven's gate implies KLV's exit test, so `klvExit`
+    applies). They differ only when `h_e > τ`, where KLV's test still bounds `h_r ≤ βτ` and hven's
+    gate does not.
+- Runs:
+  - (B, conditional) `sqp_capped_resume_outcome_of_reference_steps`: the rule, given that all
+    other accepted steps are reference steps. If every accepted transition is a published-funnel
+    reference step or an `HvenResume` (either arm), and resumes are capped (at most
+    `max_restoration_entries` per solve), then the resumes stop and, with `f` bounded below,
+    `h → 0` — no membership hypothesis (via `eventually_of_count_le` and
+    `resume_finite_theorem1`). A refused later request ends the solve (a finite run).
+  - (B, conditional) `sqp_capped_resume_outcome_of_eventual_reference_steps`: the same conclusion
+    when that transition hypothesis holds only from some index on, i.e. when every transition
+    outside it occurs only finitely often (the prefix is arbitrary).
+  - **Verdict for hven's SQP resume AS SHIPPED: not established.** The hypothesis of the first
+    theorem fails for three kinds of accepted transition the driver takes (model–code item 16):
+    warm full-step accepts (`src/sqp/globalization/funnel.cpp:58-60` returns an accept before every
+    funnel test while the mode is armed; `warm_full_step` defaults to true,
+    `include/hven/sqp/sqp_options.h:182`), the watchdog restore (`sqp_solver.cpp:9651-9708`), and
+    unjudged zero-step commits (`sqp_solver.cpp:11439-11441`, `:11465-11467`, `:11513-11517`). The
+    second theorem's hypothesis needs these to be finitely many: the watchdog restore happens at
+    most once per solve, but full-step mode and zero-step commits have no per-solve bound
+    independent of the iteration budget. Failed-QP, elastic, SOC and ordinary trust-region accepts
+    are judged by the funnel and fit `RefStep`. [ANCHOR-DRIFT 2026-12-14: re-anchored from
+    a1bcf9a30; the old zero-step numbers `:11224-11226`, `:11250-11252`, `:11298-11302` read at
+    f651ed1f8 land on the QP-failure-step gate, its judge accept branch and its routing counter (a
+    judged path); the unjudged zero-step code is unchanged at the new anchors, so the verdict still
+    describes the code.]
+  - (B) `reduction_theorem1`: reference steps plus UNCAPPED reduction-arm resumes under the actual
+    gate, from inside the funnel, with `f` bounded below: `h → 0`. Membership is preserved by both
+    kinds of step, so every resume contracts by `ρr`. The reduction arm would be safe without the
+    cap.
+
+**G4: the feasibility half of the filter method (`FilterFeasibility`).**
+- (C) `WB_theorem1` (W&B05 Theorem 1): along every reference filter run from `F_0`, with `η > 0`,
+  `φ` bounded below along the run, the linear model (10) (`D.Linear s`) and its slope bounded
+  (`|g_kᵀd_k| ≤ M`, W&B05 Lemma 1): `θ(x_k) → 0`. W&B05 Lemma 4 is not needed for this half.
+- `filter_step_class` (Lemma 5's (31) with `c = ηδM^{1−s_f}`, via `wb_cert`), `filter_separation`
+  (later iterates avoid an augmenting iterate's region), `filter_aug_finite` (Lemma 6: for each
+  `ε > 0`, finitely many augmentations at θ ≥ ε). Lemma 6 is proved by pigeonhole on the θ-axis.
+  It needs φ bounded below only, as W&B05 states it, not the packing argument of Fletcher, Leyffer
+  & Toint that W&B05 cite. The (32)–(35) subsequence argument is replaced by a direct descent chain.
+
+**Which results depend on the model's form.** Independent of linearity (any model value read alike
+by switching and Armijo): `klv_cert`, `KLV_theorem1`, `max_theorem1`, `cap_theorem1`,
+`funnel_run_feasible(_or_stays)`, `refStep_class`, `wipe_theorem1`, `resume_finite_theorem1`,
+`resume_contractive_theorem1`, everything in `FunnelSeq`, `FunnelRate` and `SqpResume`, every
+membership and width lemma in `Funnel`, the filter invariant T1, `filter_step_cases`,
+`filter_no_cycle` (hypothesis stated on the model value), `FilterEvents`, and
+`funnelAlphaMin_nonpos_inside`. Dependent on the LINEAR model (W&B05 (10), hypothesis
+`D.Linear s` or a scalar slope): `wb_cert`, `wb_cert_alphaMin`, `wb_theorem1`, `ipm_cap_theorem1`,
+`filter_step_class`, `WB_theorem1`, `wb_unbounded_slope_counterexample`, the filter α_min lemmas,
+and `funnelAlphaMin`, `funnelAlphaMin_no_switching`, `funnelAlphaMin_model_fails` (the latter
+carried to the quadratic model only for nonnegative curvature, `funnelAlphaMin_no_switching_quad`).
+The W&B-form results are about W&B05's own linear model and hven's IPM `dirderiv` model, which is
+linear; they are not claimed for KLV24's quadratic model.
+
+**G3: hven's shipped variants (`FunnelConvergence`, `FunnelVariants`, `SqpResume`).** Kind: A = hven
+as shipped (code-cited relation + reachability), B = the rule in the abstract, C = the published
+method.
+
+| Deviation | Kind | Verdict | Theorem or counterexample | What the code must do |
+|---|---|---|---|---|
+| (a) max-form width update (IPM "standard") | B | preserved under membership and a sound fallback | `max_theorem1`; capped loop: `cap_theorem1` (`h → 0` or the three measures eventually constant) | keep `h_k ≤ τ_k`; the shipped commit fallback breaks it (`F2_commit_not_sound`, A for the acceptance core), so the fallback must satisfy `FallbackSound`: a reference step (restoration is one) or an unchanged modelled state (a stop or a hand-off to an outer loop) |
+| (b) W&B05 (9) switching in place of KLV24 (10) (IPM) | B | preserved under H | `wb_theorem1` (H: linear model with slope bounded along the run), `wb_cert`; or every accepted f-type `α ≥ α_min > 0` (`wb_cert_alphaMin`, = C.9a); the unrestricted relation needs one of the two (`wb_unbounded_slope_counterexample`, a run with `α_k → 0`; not a capped-hven run) | either a bound on the true objective slope PLUS bounded multipliers (`T4_lemma1`), or a positive accepted-step floor whose exhaustion goes to a sound fallback (`FallbackSound`: a reference step such as restoration, or an unchanged modelled state). hven's capped ladder `r^j, j < N` already supplies the floor `r^{N−1}` once its fallback is sound |
+| (a)+(b) together | B | preserved under H | `ipm_cap_theorem1` (`h → 0` or the three measures eventually constant) | a sound fallback, and either H or (via the ladder floor) nothing more |
+| (c) μ-event width wipe (IPM), finitely many | B | preserved | `wipe_theorem1` | nothing |
+| (c) infinitely many wipes to `max(τ̄, κ̄θ) ≥ τ̄` | B | not preserved in the abstract wipe relation | `wipe_floor_counterexample` (h-type step, wipe, repeat: `h ≡ βτ̄`) | **no code verdict.** Sufficient repairs in the abstract wipe relation are finitely many wipes or a wipe bound tending to zero (`wipe_theorem1`). An hven verdict additionally requires the μ-event trigger, the θ–μ relation at events, the μ schedule and the cross-segment change of φ_μ (model–code items 12–13). Reachability: the number of μ-events per solve is bounded only by the iteration budget |
+| (d) SQP resume, as shipped | B (conditional) | **not established** as shipped; preserved under the hypothesis that every other accepted transition is a reference step (or, for the second theorem, that the others are finitely many) | `sqp_capped_resume_outcome_of_reference_steps`, `sqp_capped_resume_outcome_of_eventual_reference_steps` (resumes capped at `max_restoration_entries`, default 10 per solve; then `resume_finite_theorem1`, no membership needed); a refused later request ends the solve (finite run). The hypothesis fails for warm full-step accepts (`funnel.cpp:58-60`; no per-solve bound independent of the budget), the watchdog restore (`sqp_solver.cpp:9651-9708`; at most once per solve) and unjudged zero-step commits (`sqp_solver.cpp:11439-11441`, `:11465-11467`, `:11513-11517`; no per-solve bound found) — item 16. [ANCHOR-DRIFT 2026-12-14: re-anchored from a1bcf9a30; the old zero-step numbers now land on the judged QP-failure-step path; the cited zero-step code is unchanged at the new anchors] | establish (or enforce) that full-step mode and zero-step commits occur finitely often, or extend the run relation to cover them (stated, not proved) |
+| (d) reduction arm as a rule, uncapped | B | preserved, contraction `κ + (1−κ)κ_r` | `reduction_theorem1`, `gate_contract` | nothing |
+| (d) reduction arm from a requesting iterate outside the funnel | B | widens iff `τ < κ_r h_e` (default: `h_e > 10τ`), by at most `(1−κ)(κ_r h_e − τ)` | `gate_widen_iff`, `gate_rebase_bound`, `gate_uniform_iff` | nothing for convergence under the cap, given the transition hypothesis (`sqp_capped_resume_outcome_of_reference_steps`); KLV's exit test (`h_r ≤ β·min(τ, h_e)`) would also bound this case |
+| (d) feasibility arm | B | can widen iff `h_r > τ`, by at most `(1−κ)E` | `rebase_le_iff`, `rebase_feasibility_arm`, `klv_width_below` | nothing under the cap; run-level effect of an uncapped feasibility arm not proved (stated, not proved) |
+| (d) repairs under the actual gate (clamp, FL02 cut, KLV exit) | B | each contracts from inside the funnel; clamp inactive, cut `= τ/10` at `κ_r ≤ 1/10`, KLV test implied for `κ_r ≤ β` | `clamp_gate`, `flCut_gate`, `flCut_gate_eq`, `gate_implies_klvExit` | none needed for the reduction arm |
+| (d) a hypothetical candidate-relative uncapped gate | B | not preserved | `candResume_counterexample` and the `candResume_*` instances | not an hven rule (Review history) |
+| watchdog exit (clamp, `sqp_solver.cpp:9651-9708`; [ANCHOR-DRIFT 2026-12-14] re-anchored from a1bcf9a30 `:9456-9513`, `:9373`, `:9412-9416`, cited lines unchanged) | B | never widens; membership iff `h_best ≤ τ`; no contraction | `clamp_le`, `clamp_member_iff`, `clamp_no_contraction` | nothing (one exit per solve at most: armed only at funnel start on a warm-state ingest, `:9568`, `:9607-9611`); this does not bound how long full-step mode lasts before it |
+
+Scope of every counterexample: a legitimate run of the relation (the Lean model of the variant) on
+which the theorem's conclusion fails. The instances are abstract (`LSData` on a small point type,
+chosen measure tables), not C² problems, and nothing is claimed about hven's behaviour on a
+problem. A counterexample about hven additionally needs the relation to match the code at the
+disputed transition and the run to be reachable in one solve; only T2 and F2 meet the first for
+the acceptance core, and none is a full-solver execution.
+
+## Stated, not proved
+
+- **Bounded multipliers PLUS a bounded true slope suffice (entry 30).** This is W&B05 Theorems 1–2
+  for Algorithm I (barrier version, Assumptions B) with the model `α(gᵀd − λᵀc)`, the measure φ_μ,
+  `sup‖λ_k‖∞ < ∞` and a bound on the true objective slope (or the compactness/direction
+  assumptions that give one). The proof obligations, each needed with the extra `Λαθ_k` term:
+  - Lemma 2: `m_k(α) ≤ −αε₂` near feasibility. This needs `Λθ_k ≤ ε₂/2` eventually, which uses
+    θ_k → 0 (Theorem 1).
+  - Lemma 3: (27b) replaced by `T4_bounded_multipliers`. Done abstractly.
+  - Lemmas 7, 9 and 10: the step size is bounded below and the Armijo/switching thresholds are
+    reachable. The extra first-order term must be absorbed into c₃ on subsequences with θ → 0, as
+    §4.1 argues for (56).
+  - α_min must be computed from the same model (§2.3).
+  - Theorem 1 uses only (31), which survives verbatim (`refStep_dichotomy`).
+  - Theorem 1 (feasibility) is proved abstractly under bounded slope (`WB_theorem1`). For hven's
+    model the slope bound is `T4_lemma1`'s, which needs both bounds.
+- **Optimality halves of either method** (W&B05 Theorem 2; KLV24 Theorem 2, trust region only).
+  Not attempted; the last section covers them.
+- **C.9b as the audit poses it (θ → 0 across μ-segments under the monitored governor's schedule).**
+  Settled only in the abstract wipe relation: `wipe_theorem1` (a vanishing wipe bound or finitely
+  many wipes suffice) and `wipe_floor_counterexample` (a fixed floor, with wipes allowed after
+  every step and φ fixed, does not). Obligations for an hven verdict: model the μ-event predicate
+  (`ipm_solver.cpp:4454-4456`, events set at `ipm_solver_globalization.cpp:2385-2391` and
+  `:2403-2409`), the gate `sub_err ≤ 10μ` at monotone advances (`:2385`) and its absence at
+  free→monotone handoffs, the μ schedule and its floor, and the change of φ_μ across segments.
+  [ANCHOR-DRIFT 2026-12-14: all @ f651ed1f8, re-anchored from a1bcf9a30 `ipm_solver.cpp:4416-4418`,
+  `:2389-2395`, `:2407-2413`, `:2389`; cited lines unchanged.]
+- **The feasibility arm of the SQP resume at run level, uncapped.** It is covered pointwise only
+  (`rebase_feasibility_arm`). Infinitely many feasibility-arm resumes with `h_r ≤ E` are harmless
+  for `h → 0` only if the resumed `h_r → 0`, which nothing in the arm forces. Not reachable in one
+  shipped solve (cap).
+- **The requesting iterate's membership in hven SQP.** `gate_contract` and `reduction_theorem1`
+  need `h_e ≤ τ` at a resume's requesting iterate. It holds after any ordinary step
+  (`klv_refStep_member`) and at the first entry (KLV24 (9)); the entry rule's "a step accepted since
+  the previous resume" (`restoration.h:129-132`) makes every later request follow an accepted
+  step. Whether every accepted step is a reference step (warm full-step accepts and unjudged
+  zero-step commits are not, item 16) is a code fact, not proved here.
+- **hven SQP's resume outcome as shipped.** Proved only conditionally
+  (`sqp_capped_resume_outcome_of_reference_steps`,
+  `sqp_capped_resume_outcome_of_eventual_reference_steps`). Obligations for a shipped verdict
+  (model–code item 16): a per-solve bound on warm full-step accepts (or a proof that they are
+  reference steps, or a run relation that includes them with its own argument); a per-solve bound on
+  unjudged zero-step commits (or a near-stay theorem for steps within the no-motion tolerance with
+  the width unchanged); the watchdog restore needs nothing beyond the finite-prefix theorem, since
+  it happens at most once.
+- **Restoration termination (well-definedness).** KLV24 Lemma 5 for the line search, and W&B05's
+  well-definedness of step 8, are assumed through the oracle. An infinite restoration phase is
+  KLV24 Theorem 2's outcome 1 and is outside every theorem here. hven's phase has its own budget.
+
+## Findings: corrections to the papers and the audits
+
+Papers:
+1. **KLV24 Theorem 1's standing hypothesis: a defect in applicability — the printed conditional
+   theorem is not false.** It assumes `h(k+n) ≤ βτ(k)` for all `k, n`. An f-type step only
+   requires (8), `h ≤ τ`, so `h(k+1) ∈ (βτ(k), τ(k)]` is legal. The theorem is true under its
+   hypothesis, but the hypothesis is not an invariant of Algorithm 2, so the theorem does not apply
+   to all runs it is meant for. The proof needs only `h(k) ≤ τ(k)` (the §2.4.2 invariant), used
+   implicitly in case 1 to pass from `τ → 0` to `h → 0`. `KLV_theorem1` states and proves that
+   version.
+2. **(17) under the line-search reading (model scaling along α).** In Algorithm 2 (10) and (11)
+   read the same `Δm_f(d)`, and (17) follows directly. The ambiguity is confined to the line
+   search: `f(k) − f(k+1) ≥ σδh²` follows from (10)+(11) when both read the predicted reduction of
+   the same trial step, as Uno does (`a51dab43`, `SwitchingMethod::switching_condition`); the
+   proof's line-search remark instead reads (10) at the full step and needs `α ≥ α_min > 0` on every
+   f-type step, so the constant gains a factor `α_min`. Both readings are covered: `klv_cert` (any
+   model, including the quadratic one) for the first, `wb_cert_alphaMin` (with `s_f = 1`) for the
+   second.
+3. **Restoration is outside (16)/(17).** Restoration iterates may raise `f`. The theorem concerns
+   the optimality-phase sequence with each restoration phase collapsed into one step. KLV24's exit
+   test makes that step an h-type step (`klvExit`), and an infinite restoration phase is
+   Theorem 2's outcome 1. The statement does not say this.
+4. **GT10 (2.41) and KLV24 (14) are not the shipped "standard" rule verbatim.** GT10's
+   c-iteration has no `θ⁺ ≤ βθ^max` gate and its update gives monotonicity only (`gt_monotone`),
+   with no uniform rate. The `else βτ` branch (when `θ⁺ > θ`) is Uno's addition. The rate `ρ`
+   needs the KLV24 (12) gate plus membership (`max_contract`, `gt_contract`).
+5. **W&B05 (8)/(13) boundary.** See T0: a boundary inconsistency fixed by compatible strictness.
+
+Audits (branch `mac/design-departures-audit` @ def47e84a):
+6. **SQP F2's "iff" should be "if".** The feasibility-arm re-base is non-expansive iff `h_r ≤ τ`
+   (`rebase_le_iff`). `τ ≥ (m_E+m_I)·ε_feas` is sufficient, not necessary. The widening bound
+   sharpens to `(1−κ)(E − τ)` (`rebase_feasibility_arm` proves the stated `(1−κ)E` for `τ ≥ 0`).
+7. **SQP F1/F3 and entry 31, corrected.** The reduction arm is gated relative to the REQUESTING
+   iterate, so from inside the funnel it always contracts (`gate_contract`), and it can widen only
+   from a requesting iterate with `h_e > τ/κ_r` (`gate_widen_iff`). Resumes are capped per solve,
+   so the resume preserves feasibility convergence UNDER THE HYPOTHESIS that every other accepted
+   transition is a reference step, or that the others are finitely many
+   (`sqp_capped_resume_outcome_of_reference_steps`,
+   `sqp_capped_resume_outcome_of_eventual_reference_steps`; conditional, kind B). For hven's SQP AS
+   SHIPPED this is not established: the hypothesis fails for warm full-step accepts, the watchdog
+   restore (at most once per solve) and unjudged zero-step commits (full-step mode and zero-step
+   commits have no per-solve bound independent of the iteration budget; model–code item 16).
+   Under the actual gate all three candidate fixes contract from inside the funnel (`clamp_gate`,
+   `flCut_gate`, `gate_implies_klvExit`); none is needed for the reduction arm. An earlier
+   revision of this file stated the opposite (only KLV's exit test restores the guarantee); that
+   statement was about a candidate-relative gate hven does not have and is withdrawn (Review
+   history). F3's "no resume-widening event" hypothesis remains insufficient for a hypothetical
+   uncapped rule (`candResume_clamp_counterexample` never widens), which is a statement about that
+   rule only.
+8. **IPM C.9b is answered only in the abstract wipe relation.** A fixed wipe floor admits an
+   abstract run with `h` bounded away from 0 (`wipe_floor_counterexample`); a wipe value tending
+   to zero, or finitely many wipes, suffices (`wipe_theorem1`). Whether hven's μ-event schedule
+   admits the failing run is open (stated, not proved).
+9. **IPM C.9a is correct** and proved (`wb_cert_alphaMin`). There is also an α_min-free
+   alternative under a slope bound (`wb_cert`). The conclusion holds for the hybrid funnel only
+   with a sound fallback (`ipm_cap_theorem1`).
+10. **IPM C.10a/b/c and C.11a/b are correct as stated** (`klv_contract`, `max_contract`,
+    `max_contract_needs_membership` with `F2_run`, `klvExit`, `ipmExit`). C.11a's membership needs
+    `θ̂ ≥ 0`, which holds for a violation measure.
+11. **C.2 F6** lists "every accepted f-type step has α ≥ α_min". Under the trial-step reading of
+    (10) (finding 2) this is not needed for F6. It is needed under the full-step reading and for
+    the W&B05-form switching without a slope bound (`wb_unbounded_slope_counterexample`).
+
+## The model–code gap (each item is a candidate test or assert)
+
+The proofs assume the following facts about hven's code. None is checked by the proofs. Citations
+are to the hven tree at `m8-api-round` @ a1bcf9a30 (items 1–8 were taken at origin/m8). The
+`sqp_solver.cpp` citations were re-read from the commit itself (`git show a1bcf9a30:<path>`), not
+from a working tree. [ANCHOR-DRIFT 2026-12-14: every numbered citation in this section is now
+re-anchored to f651ed1f8 — the SQP items by the first paragraph below, the IPM items by the
+second; this pin sentence is kept as the record of where the items were first read.]
+
+**[ANCHOR-DRIFT 2026-12-14] The SQP items (10, 11, 12, 16), the `SqpResume` rows above (the
+"What is proved" table row, the `SqpResume` block, the G3 (d)-resume and watchdog rows) and the
+`SqpResume*` modules are RE-ANCHORED to `m8-api-round` @ f651ed1f8** (prose only; no statement
+changed). Each citation was located by content (`git show a1bcf9a30:<path>` against
+`git show f651ed1f8:<path>`), and the cited lines are byte-identical at their new anchors, so
+every re-anchored statement still describes the code. The IPM items (1–9, 13–15) were NOT
+re-anchored in this pass; they are re-anchored by the next paragraph. Read at f651ed1f8, the OLD SQP numbers
+land on different code (`sqp_solver.cpp` shifted +95 to +215 lines; `sqp_options.h:166` → `:182`,
+`:541-555` → `:530-544`; `sqp_options_fields.h:388-398` → `:362-372`; `qp_problem.h:212-214` →
+`:283-285`; `restoration.h`, `funnel.cpp`, `funnel.h` and `sqp_solver_types.h` did not move).
+The hazardous landings: the old zero-step commit lines `:11224-11226`, `:11250-11252`,
+`:11298-11302` now land on the QP-FAILURE-STEP gate, the accept branch of its `judge` call and
+its `qp_failures_routed` counter — a JUDGED path, the opposite of the unjudged commit item 16
+describes (the zero-step code is unchanged at `:11439-11441`, `:11465-11467`, `:11513-11517`);
+the old entry rule `:7116-7122` is now the `RestorationOutcome` contract comment, and the old
+count `:7166` an exception-scope comment, while the old comparison value `:7263-7266` is now the
+entry count itself; the old resume arms `:8339-8352` are now the `return_entry_point` stash
+restore; the old re-base `:8384` is now the `h_r` measurement; the old watchdog `:9456-9513` is now
+the non-finite-step rollback and exit; the old `x + p` installs `:11193`, `:11966` are now a
+`kFinishQpFailure` return and a struct member. Items and rows carrying re-anchored numbers are
+tagged `[ANCHOR-DRIFT 2026-12-14]`.
+
+**[ANCHOR-DRIFT 2026-12-14] The IPM items (1–9, 13–15), the IPM rows above that carry the same
+anchors (the "What is proved" `RefStep` and `FunnelParams.strategy` rows, the
+`clear_cycle_counterexample` note, the C.9b entry of "Stated, not proved") and the same
+citations in `Core`, `FilterEvents` and `FunnelVariants` are RE-ANCHORED to `m8-api-round` @
+f651ed1f8** (prose only; no statement changed). Each citation was located by content as above,
+and every cited range is byte-identical at its new anchor, so every re-anchored statement still
+describes the code. `IpmWipe`'s handoff citation `:2407-2413` (an a1bcf9a30 number in an
+f651ed1f8-pinned header) is re-anchored to `:2403-2409`. Items 2, 5, 6, 7, 9 and 15 cite no line
+numbers and move to the new pin with the section; between the two pins the IPM globalization code
+(`src/ipm/ipm_solver_globalization.cpp`, `include/hven/detail/ipm/globalization/`) changed only in
+comments and in the removal of the two non-default `step_length_rule` arms of
+`max_primal_dual_step`, and `max_line_search_backtracks` still defaults to 2. Shifts:
+`ipm_solver_globalization.cpp` −4 lines at every cited range (`:1029` → `:1025`, `:2145-2150` →
+`:2141-2146`, `:2059` → `:2055`, `:2054-2059` → `:2050-2055`, `:2011-2032` → `:2007-2028`,
+`:1939-1953` → `:1935-1949`, `:1904-1921` → `:1900-1917`, `:2389-2395` → `:2385-2391`, `:2389` →
+`:2385`, `:2407-2413` → `:2403-2409`, `:1833-1854` → `:1829-1850`, `:1297` → `:1293`,
+`:2225-2257` → `:2221-2253`, `:2286-2289` → `:2282-2285`); `ipm_solver.cpp` +38 at the μ-event
+reset (`:4416-4418` → `:4454-4456`) and +77 at the commit (`:5122-5123` → `:5199-5200`, the
+commit line itself `:5200`); `funnel_acceptance.h:14-17` did not move. The hazardous landings
+(the OLD numbers read at f651ed1f8): `ipm_solver.cpp:5122-5123` is the iteration-limit stop test,
+not the commit; `ipm_solver.cpp:4416-4418` is the `kkt_no_numerics` governor-tail branch, not the
+μ-event reset; `:1904-1921` loses `initialize_bounds` (the `τ = max(τ̄, κ̄θ)` formula) and picks
+up the head of `is_trial_acceptable_to_strategy`; the old gate numbers `:2389` and `:1297` land on
+the advance assignment `monotone_mu_ = new_mu` and the `new_mu < mu_in` test, not on
+`sub_err ≤ 10μ`, and `:2389-2395` misses the gate; `:2407-2413` is the handoff's tail and the
+free-mode comment; `:1029` is a line inside `generic_line_search`'s body; `:2059` is a
+reset-invariant comment, not the count zeroing; `:2286-2289` is the exit's filter augmentation,
+not the stashed-count restore. The other old ranges overlap their code shifted by four lines.
+
+1. Acceptance in `BacktrackingLineSearch::generic_line_search`
+   (`src/ipm/ipm_solver_globalization.cpp:1025`; [ANCHOR-DRIFT 2026-12-14: re-anchored from
+   a1bcf9a30 `:1029`; cited line unchanged at f651ed1f8]) is exactly `FStep ∨ HStep` with:
+   - `member` = `Filter::acceptable` plus the θ_max ceiling (for the funnel the ceiling is NOT in
+     the model, see item 14);
+   - `switching` = `compute_switching_holds` (W&B05 (9) with s_f = 2.3, s_θ = 1.1, δ = 1, gated by
+     θ ≤ θ_min, Remark 4);
+   - Armijo = `armijo_holds`;
+   - `hProgress` = `is_acceptable_to_current`. The code's extra objective-max-increase rule only
+     makes acceptance stricter.
+2. The filter entry added on an h-type accept is the open corner `((1−γ_θ)θ_k, φ_k − γ_φθ_k)` of
+   the **current** iterate (`Filter::augment`), and nothing else ever adds entries.
+3. The filter only grows within a fixed-μ phase. The code departs from this, outside the reference
+   relation: `kFilterResetTrigger` / `kFilterMaxResets` (≤ 5 clears per phase, `:2141-2146`),
+   `restore_acceptance_state` (retraction) and `reset_bounds` on μ changes (count zeroed at
+   `:2055`). `FilterEvents` states what each event's EFFECT preserves and breaks; the triggers are
+   not modelled (`Shrink` may fire at any step). [ANCHOR-DRIFT 2026-12-14: re-anchored from
+   a1bcf9a30 `:2145-2150`, `:2059`; cited lines unchanged at f651ed1f8.]
+4. Trials are `α_j = 2^{-j}` for `j < max_line_search_backtracks` (default 2), and the first
+   acceptance is taken. On exhaustion the loop returns `α = 2^{-N}`, `NoopRecovery` answers
+   `kAcceptAsIs`, and `XSL += alpha * DXSL` commits (`src/ipm/ipm_solver.cpp:5199-5200`) with no
+   filter update. This is `commitFb`. The ladder's smallest rung `2^{-(N−1)}` is a positive floor on
+   accepted step sizes (relevant to (b)). [ANCHOR-DRIFT 2026-12-14: re-anchored from a1bcf9a30
+   `:5122-5123`; cited lines unchanged at f651ed1f8, the commit itself at `:5200`.]
+5. The same scalar `dirderiv` feeds switching, Armijo and (after a repair) α_min: the IPM model is
+   linear, `LSData.Linear D dirderiv`.
+6. θ = ‖c‖₁ (after the slack reset) and φ = `prim_obj + barr_obj`. The current measures used for
+   augmentation are those of the committed iterate.
+7. Funnel (`funnel_acceptance.h`): `member` is θ ≤ τ, `hProgress` is θ ≤ βτ, and the update is the
+   max form. Switching is the W&B05-form test shared with the filter, not KLV24 (10).
+8. IPM restoration, when enabled, exits only when `is_infeasibility_sufficiently_reduced` holds and
+   the strategy admits the point (the oracle postcondition), but the funnel's exit update is the
+   Eq. (13) re-base of the stashed width (`ipm_solver_globalization.cpp:2007-2028`), not the max
+   form `RefStep.restore` applies with the max-form strategy (ordinary updates `:1935-1949`).
+   [ANCHOR-DRIFT 2026-12-14: re-anchored from a1bcf9a30 `:2011-2032`, `:1939-1953`; cited lines
+   unchanged at f651ed1f8.]
+9. Convergence-layer assumptions. `KLV_theorem1` and its variants read `f` as the merit function
+   φ of one fixed problem. For the IPM that is φ_μ, so these results hold per μ-segment unless
+   stated (`wipe_theorem1` allows φ to change at wipes). `hbdd` (φ bounded below along the run)
+   follows from KLV24 Assumption 1 / W&B05 G1 and is not checked by the code. The slope bound
+   `|g_kᵀd_k| ≤ M` (`wb_theorem1`, `ipm_cap_theorem1`, `WB_theorem1`) holds for hven's Lagrangian
+   model only with a bound on the TRUE objective slope AND bounded multipliers (`T4_lemma1`). Audit
+   entries 11/20 permit unbounded multipliers.
+10. hven SQP (`funnel.cpp:62-114`): `member` is h ≤ τ, `hProgress` is h ≤ βτ, the update is (13),
+    and the switching is KLV24 (10) on `pred_df`, the QUADRATIC predicted decrease of the step it
+    judges (`sqp_solver.cpp:1218-1226`, fed at `:11411-11416`): `LSData.model` with
+    `LSData.Quadratic`. hven SQP judges the full step of a radius-limited QP (no backtracking α), so
+    its `α` is the trial-family index; second-order-correction trials are not modelled separately.
+    The resume is `SqpResume.HvenResume`. Full-step mode (audit
+    F5) and its watchdog exit (`sqp_solver.cpp:9651-9708`, clamp) are outside the run model: no
+    inequality constrains committed iterates while the mode is armed (item 16). [ANCHOR-DRIFT 2026-12-14: re-anchored from a1bcf9a30; cited lines unchanged at f651ed1f8; see the model–code gap intro].
+11. **SQP restoration entries are capped per solve**: `max_restoration_entries`, default 10, `0`
+    refuses (`include/hven/sqp/sqp_options.h:530-544`; `restoration.h:129-132`; applied
+    `sqp_solver.cpp:7214-7220`, counted `:7264`); a refused request ends the solve
+    `kNumericalError`/`kRestorationRefused` (`:7220-7244`). Hence finitely many resumes in one
+    solve, independent of the iteration budget. [ANCHOR-DRIFT 2026-12-14: re-anchored from a1bcf9a30; cited lines unchanged at f651ed1f8; see the model–code gap intro].
+12. **SQP reduction baseline and seed.** The gate compares `h_r` with the REQUESTING iterate's
+    violation (`sqp_solver.cpp:7361-7364`, `:8444`); a candidate only seeds the phase's start, iff
+    finite and strictly less violated (`:7366-7424`; `SeedStart` over-approximates this). The seed guard compares caller-unit
+    violations, the gate engine-unit ones (equal without row scaling). [ANCHOR-DRIFT 2026-12-14: re-anchored from a1bcf9a30; cited lines unchanged at f651ed1f8; see the model–code gap intro].
+13. **IPM μ-event wipe.** `FunnelAcceptance::reset_bounds` restores the `∞` sentinel and the next
+    capture sets `τ = max(τ̄, κ̄θ)` with compile-time `τ̄ = 1.0`, `κ̄ = 1.5`
+    (`ipm_solver_globalization.cpp:1900-1917`, `funnel_acceptance.h:14-17`) — the formula of
+    `wipe_floor_counterexample` with `ω = τ̄`. It is not tied to μ. It fires when
+    `acceptance_->reset()` runs on a μ-event (`ipm_solver.cpp:4454-4456`): a monotone advance, gated
+    on `sub_err ≤ 10μ` (`ipm_solver_globalization.cpp:2385-2391`, so κ̄θ vanishes with μ on that
+    channel), or a free→monotone handoff, which re-derives μ with no θ gate (`:2403-2409`). The
+    number of μ-events per solve is bounded only by `max_iterations`. φ_μ changes at each event.
+    None of the trigger, the coupling, the schedule or the changing objective is in the model.
+    [ANCHOR-DRIFT 2026-12-14: re-anchored from a1bcf9a30 `:1904-1921`, `ipm_solver.cpp:4416-4418`,
+    `:2389-2395`, `:2407-2413` (`funnel_acceptance.h:14-17` did not move); cited lines unchanged at
+    f651ed1f8.]
+14. **IPM funnel θ_max ceiling** (`ipm_solver_globalization.cpp:1829-1850`) is checked before
+    funnel membership and is absent from `FunnelParams.strategy`. [ANCHOR-DRIFT 2026-12-14:
+    re-anchored from a1bcf9a30 `:1833-1854`; cited lines unchanged at f651ed1f8.]
+15. **Exact arithmetic.** Lean does not model floating-point finiteness checks, overflow or
+    comparison tolerances (see "The model").
+16. **hven SQP accepted transitions outside `RefStep` and `HvenResume`** (all at
+    `m8-api-round` @ f651ed1f8 [ANCHOR-DRIFT 2026-12-14: re-anchored from a1bcf9a30 by content;
+    cited lines unchanged; see the section intro]). These are why the SQP resume theorems are conditional (kind B):
+    - *Warm full-step accepts.* While full-step mode is armed, `FunnelStrategy::judge` returns
+      `kAcceptObjectiveStep` after the non-finite guard and before every Algorithm 2 test
+      (`src/sqp/globalization/funnel.cpp:58-60`); the width is not touched. Armed once, at funnel
+      start (`sqp_solver.cpp:9568`), on a warm-state ingest with `warm_full_step` on
+      (`:9607-9611`; default true, `include/hven/sqp/sqp_options.h:182`). It ends only at the
+      watchdog exit (`:9651-9708`) or a restoration resume (`:8483`, and `funnel.cpp:132`). **No
+      per-solve bound independent of the iteration budget**: the watchdog fires after
+      `kWarmResidualGrowthMax = 2` majors of growth in a row or `kWarmFullStepWindow = 5` majors
+      without a new best (`include/hven/sqp/sqp_solver_types.h:49`, `:54`), and every new best
+      resets the window (`sqp_solver.cpp:9633-9639`).
+    - *The watchdog restore* (`sqp_solver.cpp:9651-9708`): moves the iterate to the best one seen
+      and re-bases with `min(h_best, τ)`. **At most once per solve** (armed only at funnel start,
+      cleared at `:9708`, never re-armed).
+    - *Unjudged zero-step commits* (`sqp_solver.cpp:11439-11441`, `:11465-11467`,
+      `:11513-11517`): a step that passes the QP no-motion test with the radius inactive is
+      accepted without calling `judge`, unless it is the elastic-exhaustion case (routed to
+      restoration, `:11463-11465`) or the equality-basis hand-off (`:11451-11457`, no commit). The
+      funnel width is unchanged (`note_unjudged_commit` only clears the retraction flag,
+      `include/hven/detail/sqp/globalization/funnel.h:451`), but the commit is NOT an exact stay:
+      it installs `x + p` (`:11408`, `:12184`) with `‖p‖∞` at most the no-motion tolerance
+      (`include/hven/detail/qp/qp_problem.h:283-285`), so `h` and `f` may change. Hence no stay
+      constructor is modelled for it. **No per-solve bound found** independent of the iteration
+      budget. [ANCHOR-DRIFT 2026-12-14: re-anchored from a1bcf9a30 `:11224-11226`,
+      `:11250-11252`, `:11298-11302`, which at f651ed1f8 are the QP-failure-step gate, its judge
+      accept branch and its routing counter (a judged path); the unjudged zero-step code is
+      unchanged at the new anchors, so this item still describes the code.]
+    Failed-QP steps (`sqp_solver.cpp:11195-11258`, judged by the unchanged funnel), elastic
+    trials and SOC trials (judged by the same tests) and ordinary trust-region accepts fit
+    `RefStep` with `α` as the trial-family index.
+
+Suggested Debug asserts:
+- At the top of each IPM iteration, `filter.acceptable(φ_k, θ_k)` (filter) or `θ_k ≤ τ_k`
+  (funnel). A violation is reachable on the commit path in the model (the T2/F2 runs); it has not
+  been observed in an hven run, because no probe has instrumented it.
+- After a repair, `!Citer.accepted ⇒` restoration invoked, solve stopped, or α = 0.
+- hven SQP, at a restoration request: `h(requesting iterate) ≤ τ` (the hypothesis of
+  `gate_contract`); a violation is exactly the case in which a reduction resume can widen.
+
+Suggested counter: committed-but-rejected steps (audit entry 29, experiment ii).
+
+## Review history
+
+An independent review of statement faithfulness (against the papers and the hven code) found two
+blockers and two major issues in the revision at `95b796503`. Resolutions:
+- **B1, wrong resume gate.** The relation then called `ReductionResume` measured restoration
+  progress against a rejected trial; hven measures it against the requesting iterate, and a
+  rejected trial only seeds the start (and would have been refused as a seed in the witness).
+  Resolved: hven's resume is modelled clause by clause with code citations (`SqpResume`); the
+  old relation is renamed `CandidateRelativeResume` and its counterexamples `candResume_*`,
+  relabelled as statements about a hypothetical gate; new lemmas characterize the actual gate
+  (`gate_contract`, `gate_widen_iff`, `gate_uniform_iff`, the repairs under the gate) and the
+  shipped and uncapped run-level outcomes (`sqp_shipped_resume_outcome`, `reduction_theorem1`).
+  The verdict for hven reversed: the shipped resume preserves feasibility convergence.
+- **B2, reachability.** "Infinitely many resumes, as shipped" was unreachable in one solve
+  (`max_restoration_entries`). Resolved: every "infinitely many" hypothesis now carries the code
+  fact that bounds it (cap, budget, schedule) or "not established"; recurring-event results are
+  labelled rule-level (B).
+- **M1, linear model.** `LSData` fixed the model `α · slope`, while KLV24 (and hven SQP) use a
+  quadratic one. Resolved: `LSData` now carries a model value `model x α`; the KLV/funnel results
+  hold for any model read alike by switching and Armijo; the W&B results take `D.Linear s`; the
+  funnel α_min is relabelled "linearized line-search model" with its quadratic carry-over
+  (`funnelAlphaMin_no_switching_quad`, `quad_switching_negcurv`); "exact transcription" is
+  withdrawn.
+- **M2, wipe and clear verdicts.** The fixed-floor wipe counterexample was presented as a
+  necessary code change. Resolved: the G3 cell now states sufficient repairs in the abstract wipe
+  relation and that an hven verdict needs the μ-event trigger and cross-segment merit changes
+  (model–code item 13); `clear_cycle_counterexample` and `wb_unbounded_slope_counterexample` are
+  labelled abstract (not fixed-phase / not capped-hven runs).
+- Minor findings were applied as wording corrections: the independent true-slope bound beside
+  bounded multipliers; the IPM funnel's θ_max ceiling and its Eq. (13) restoration exit disclosed;
+  `SeqStay` described as constancy of three measures; the W&B boundary case no longer called
+  "measure zero"; exact-real semantics disclosed; KLV24 Theorem 1 described as a defect in
+  applicability; the (17) finding narrowed to the line-search reading.
+
+A scoped re-review of the revision at `f82ccb4d1` found no blocker, one major issue and three
+minor ones. Resolutions:
+- **M-R2-1, a conditional theorem labelled as shipped.** The SQP resume theorem assumed every
+  accepted transition is a reference step or a capped resume, but was presented as kind A, "as
+  shipped | preserved". The driver also takes warm full-step accepts, a watchdog restore and
+  unjudged zero-step commits, which fit neither. Resolved: the theorem is renamed
+  `sqp_capped_resume_outcome_of_reference_steps` (statement unchanged) and relabelled kind B,
+  conditional; `sqp_capped_resume_outcome_of_eventual_reference_steps` adds the same conclusion
+  when those transitions occur only finitely often; the verdict for the shipped SQP resume is now
+  "not established", with the three transitions, their code lines and their per-solve bounds in
+  model–code item 16 and a "stated, not proved" entry. No stay constructor was added for zero-step
+  commits: the code installs `x + p` with `p` within the no-motion tolerance, which is not an exact
+  stay.
+- **N-R2-1, `SeedStart` exactness and stale citations.** `SeedStart` is now described as an
+  over-approximation (every code seed is a `SeedStart`; not conversely). Every `sqp_solver.cpp`
+  line citation in this directory was re-read from commit a1bcf9a30 itself; several earlier ones
+  (and the re-review's suggested replacements) had been read from an uncommitted working tree
+  whose lines were shifted. [ANCHOR-DRIFT 2026-12-14: the `SqpResume` citations have since been
+  re-anchored to f651ed1f8; see the model–code gap intro.]
+- **N-R2-2, filter-clear reachability.** The clear count is renewed by `reset()` on two channels,
+  μ changes and feasibility-phase entries; the note now names both. The conclusion (not reachable
+  in one shipped solve) is unchanged.
+- **N-R2-3, "fallback must be restoration or a stop".** Reworded everywhere to the exact
+  condition `FallbackSound`: a reference step (restoration is one) or an unchanged modelled state.
+
+A third review (Codex, at `b1a40ae22`) covered the 2026-12-14 additions below: thirty groups,
+of which seven were WRONG, fifteen OVERCLAIM, six FAITHFUL-WITH-WORDING and two FAITHFUL. The fix
+round (`d16b312c9`, `0778f879a`, `3a6f7d536`) withdrew or relabelled every WRONG item, applied the
+review's smallest fixes to the OVERCLAIM and WITH-WORDING items, and classified every refutation
+as SHIPPED-BEHAVIOUR, RULE-LEVEL or LOGICAL COUNTERMODEL. A scoped re-review (Opus, at
+`3a6f7d536`) resolved twenty-five groups and asked for three wording fixes (SR-6 hand-back exits,
+IU-3 contract scope and open exposures, SE-1 routing hypothesis), applied at `2293add6e` and
+checked by the lead. Signed off 2026-12-14.
+
+## Prior mechanizations (web search, 2026-12-12)
+
+Found nearby:
+- Lean 4, line search: Zhang & Shum, "Formalization of Line Search Methods by Lean",
+  arXiv:2606.25412. It covers Armijo, Goldstein and Wolfe conditions and the Zoutendijk theorem
+  (abstract only read; no repository listed).
+- Lean 4, optlib (https://github.com/optsuite/optlib): first-order method complexity
+  (arXiv:2403.11437) and constrained optimality conditions (KKT, LICQ; arXiv:2503.18821).
+- Isabelle: gradient descent convergence (arXiv:2511.20550), and AFP `Projected_Gradient_Descent`.
+
+No formalization of filter methods (Fletcher–Leyffer, Wächter–Biegler), of funnel or trust-funnel
+methods (Gould–Toint, KLV24), of trust-region methods or of SQP/interior-point convergence was
+found in Lean, Isabelle, Coq/Rocq or other searched sources. HOL Light, HOL4, PVS and Mizar were
+not searched directly. This is a statement about the search, not a claim of novelty.
+
+## Toward a full global-convergence proof
+
+Now proved: the feasibility halves of both methods (`KLV_theorem1`, `WB_theorem1`) on the
+abstract core, under explicit hypotheses (φ bounded below; for W&B-form switching, the linear
+model with bounded slope).
+What a complete mechanized convergence proof through the optimality results would still need,
+with a frank rating of each piece:
+
+1. **A concrete problem layer** (moderate). ℝⁿ with C² `f, c`, a compact set containing the
+   iterates, and the Hessian bound (KLV24 Assumption 1; W&B05 G1–G2). It also needs a theorem
+   that discharges this file's abstract hypotheses (φ bounded below, slope bounded, Lemma 1–3
+   Taylor bounds) from those assumptions. Mathlib has the Taylor and compactness tools. The work
+   is bookkeeping heavy but not deep.
+2. **The step computation** (substantial). W&B05 Lemma 4 (the null-space curvature assumption
+   G3, and the bound `m_k(α) ≤ −αε` near feasible non-stationary points) and KLV24 Lemmas 2–4 (the
+   QP/TR model: feasible QP step, MFCQ neighbourhood, (20)/(21)). This needs the QP subproblem's
+   KKT conditions and MFCQ as Lean objects. Mathlib/optlib have KKT and LICQ for smooth problems
+   (optlib, arXiv:2503.18821), but not MFCQ-neighbourhood lemmas or QP solution sensitivity.
+3. **Step-size lower bounds and eventual f-type steps** (substantial, the core of the analysis).
+   W&B05 Lemmas 7–10 and Theorem 2; KLV24 Lemma 5 and Theorem 2's case analysis, where the TR
+   radius interval argument is elementary once item 2 is in place. These are uniform-constant
+   arguments over subsequences, long but first-order.
+4. **The line-search funnel's optimality theorem** (open in the literature). KLV24 proves Theorem 2
+   for the trust-region variant only (§4.2: "here we analyze only trust-region methods"). A
+   line-search funnel stationarity theorem would be new mathematics: a W&B05-style Lemma 7–10
+   chain with the funnel's width-relative h-type test, and this file's observation that the
+   funnel α_min is non-positive inside the inner funnel (`funnelAlphaMin_nonpos_inside`) is the
+   first obstacle to such a chain.
+5. **hven-specific links**. Bounded multipliers plus a bounded true slope for the Lagrangian
+   model (C.3 / entry 30), a floor-routing (never committing) line-search exit (C.1b), the
+   requesting-iterate membership behind the SQP reduction resume (stated, not proved), and a model
+   of the IPM μ-event schedule (C.9b) to decide whether the wipe needs changing. Each is a code fact
+   or change plus a short lemma connecting it to the hypotheses already stated here.
+
+Rough size: items 1–3 for one method are several thousand lines of Lean (the abstract layer here is
+about 1,500). The funnel trust-region chain (KLV24) is shorter than W&B05's because its state is a
+scalar and its Theorem 2 argument is a radius interval. A sensible next target is KLV24 Lemmas 3
+and 5 plus Theorem 2 on a concrete ℝⁿ layer, with the QP step treated as an oracle with the
+postconditions of Lemma 4.
+
+## Additions after the 2026-12-12 faithfulness review
+
+Each entry or lane block below carries its own review status (lanes integrated on
+`mac/lean-glob-integrated`, 2026-12-14).
+
+Nothing above this section is modified by the entries below; every wording covered by the
+2026-12-12 review and the scoped re-review stands as written. Each tranche-1 entry here (SF-1
+through IC-1, up to the build-time note) is dated and REVIEWED: review by Codex at
+`b1a40ae22`, scoped re-review by Opus at `3a6f7d536`, final wording checked by the lead at
+`2293add6e`; signed off 2026-12-14. "Reviewed" means the statements and
+prose are faithful as scoped, nothing more: it is not a solver-run convergence claim, and a
+conditional schema stays conditional. Code citations in this section are pinned at
+`m8-api-round` @ f651ed1f8 (the v0.2.1 globalization-menu pin), not a1bcf9a30.
+
+**2026-12-14 — SF-1 (`SqpQuadratic`), menu entry SF-1: KLV Theorem 1 at hven SQP's quadratic
+`pred_df`.** Status: proved (statement reviewed 2026-12-14). The module makes the SQP instantiation of
+the model-generalized convergence layer a named artifact: `PredData` is the predicted-reduction
+oracle (`ctx.pred_df` as `src/sqp/sqp_solver.cpp:11415-11416` computes it, quadratic form
+`predicted_decrease` `sqp_solver.cpp:1218-1226` = KLV24 (6b)); `fStep_iff_code` /
+`hStep_iff_code` show the model's acceptance tests are exactly the code's tests
+(`funnel.cpp:63`, `:86`, `:90`, `:98` at f651ed1f8), making the shared-model axiom definitional.
+`sqp_funnel_invariant`, `sqp_width_monotone`, **`sqp_KLV_theorem1`** (THE SQP result: membership
+invariant, width monotonicity and h → 0 at the pred_df oracle; update (13), `funnel.cpp:109`)
+and `sqp_klv_cert`. `klv_cert_needs_shared_model` shows SOME coupling of the two model values is
+necessary — arbitrary decoupling is insufficient (with unrelated values in (10) and (11) the
+(17) certificate fails); it does NOT show literal equality logically necessary, and it is a
+LOGICAL COUNTERMODEL, impossible in shipped code (one `pred_df` is read by both tests,
+`funnel.cpp:86`, `:90`). `PredData.Quadratic`/`toLS_quadratic`/`sqp_KLV_theorem1_scalar_ray`
+(review rename, was `..._quadratic`) carry the SCALAR-RAY quadratic form `−(αg + α²q/2)` for
+fixed `g(x), q(x)` — KLV24 (5b)/(6b) along one ray `αd`, NOT the radius-indexed trial family the
+code produces: the kernels re-solve the QP per radius and the solutions `p(Δ)` are generally
+non-collinear, so the code family has not been shown to satisfy (and generally will not satisfy)
+the scalar-ray relation; the hypothesis is recorded, not consumed. Code hypotheses H1–H7 in the
+module docstring; the finiteness axiom is the non-finite guard `funnel.cpp:47-52`. Kind: (A) for
+the acceptance-core relation at the abstract oracle (judged commits + restoration oracle only;
+unjudged commits are SF-3/SF-6/SR-1's entries, covered conditionally in `SqpResume`).
+
+**2026-12-14 — SQ-1 layers 1+2 (`SqpCauchy`), menu entry SQ-1 / strat F12.** Status: proved
+(statement reviewed 2026-12-14). Kind: (B) throughout — statements about the v0.2.1 REPAIR (Cauchy
+safeguard + Δ° reset, disposition LABEL+SAFEGUARD), not about shipped behaviour; the shipped
+code is the gap the module header cites (`funnel.cpp:47-114` no decrease condition;
+`qp_inexact_acceptance.h:39-64`; `sqp_solver.cpp:11236-11238` failed-QP gate;
+`trust_region.h:28`, `:37-55`, `sqp_solver.cpp:12449` exit floor, no Δ°). **Layer 1 is a 1-D
+proof plus an UNPROVED multidimensional code contract**: `CauchyContract` is GT10 (2.24)'s
+modified Cauchy condition (display re-verified in the held PDF by this pass:
+`δ_k^{f,t} ≥ κ_tC·π_k·min(π_k/(1+‖G_k‖), Δ_k)`); `cauchy_ray_value` (the classical Cauchy-step
+computation, c₁ = 1/2), `dominating_pred_contract`, `qp1d_global_contract` (the global QP
+solution satisfies it, ONE-dimensional model only), `contract_threshold_pos`. The
+multidimensional and all-step-class content — feasibility of the projected Cauchy point and
+dominance by the returned kernel step — lives in code hypotheses C1–C2, which are the MAIN
+solver obligations, not plumbing. The F12 witness `q(d) = −d − d²/2`, `1 < Δ < 2`, `d = −Δ`:
+`f12_witness_pred_neg`, `f12_witness_local_min`, `f12_witness_excluded` (every `c₁ > 0`),
+`f12_global_min` + `f12_global_contract` (the same QP's global answer passes). Classification:
+a GENUINE CONDITIONAL CODE-PATH VULNERABILITY — the shipped judge would accept the witness
+(switching fails at `pred_df < 0`, `funnel.cpp:86`; a sufficiently feasible trial passes
+`:98-110`), but reachability of that boundary local minimizer from a shipped kernel seed is NOT
+proved: a conditional code-path witness, not an exhibited solver run. **Layer 2 is CONDITIONAL
+on a uniform positive acceptance radius** — essentially KLV26 Lemma 5's "for Δ sufficiently
+small" (p.340) / FLT02 Lemma 5, the hard analytic obligation, named as a hypothesis and NOT
+established here: `inner_loop_finite`, `accepted_radius_lb` (`min(Δ°, γ·Δacc)`,
+history-independent under the reset), `reset_radii_not_vanishing`, `reset_radii_not_summable`,
+`carry_forward_vanishing_run` (without the reset a legal run's accepted radii tend to 0 and are
+summable — the repair's justification, not an hven reachability claim). **The Δ° reset is
+therefore NOT a proved solver repair** until C1–C2 and the uniform acceptance radius are
+established; the layer-2 theorems give a conditional lower bound and do not yet license the
+proposed stationarity repair. Code hypotheses C1-C4 in the module docstring.
+
+**2026-12-14 — SR-1 (`SqpResumeClamped`), menu entry SR-1: the clamped resume re-base (conform
+candidate) and the shipped form's missing invariant.** Status: proved (statement reviewed 2026-12-14).
+The corrected statement set (i)–(iii) the menu carries is largely this tree's existing
+`SqpResume` work (the 2026-12-12 review's blockers were resolved there): (i) =
+`gate_contract` + `clamp_gate` (membership at the requesting iterate forces τ⁺ ≤ 0.55τ at the
+defaults and the clamp is inactive); (ii) pointwise = `gate_widen_iff` (widening only at
+h_e > 10τ); (iii) = `sqp_capped_resume_outcome_of_reference_steps` /
+`..._of_eventual_reference_steps` (capped resumes; conditional, kind B). NEW here:
+`ClampedResume` (hven's resume, clause-by-clause as `HvenResume`, with the re-base argument
+clamped `min(h_r, τ)` — the watchdog caller's own form `sqp_solver.cpp:9706-9708` applied at
+`funnel.cpp:129`'s site); `clampRebase_cap` (the clamp is exactly a cap at the old width and
+agrees with the shipped form iff h_r ≤ τ — it alters no contractive resume);
+`clampedResume_never_widens`; `refStep_klv_width_le` (reference steps never widen, no
+membership hypothesis); `clamped_run_width_mono` (KLV's run-wide τ-monotonicity restored BY
+CONSTRUCTION — the invariant `rebase_widens` shows the shipped form loses);
+`clamped_capped_theorem1` (h → 0 under the cap, both arms, no membership hypothesis);
+`reduction_run_never_widens` (statement (ii)'s run half for the SHIPPED reduction arm: along
+reference steps + gated reduction resumes from inside, membership is invariant and nothing
+widens, so a widening resume is reachable only through a non-modelled transition — model–code
+item 16's routes; the "only via SF-3's armed mode" identification is that lemma plus item 16's
+enumeration, a code fact). **The clamp is a WIDTH-MONOTONICITY repair ONLY: it does NOT restore
+funnel membership at the resume** — `clamp_member_iff` (`FunnelRate`) is exactly
+`h_r ≤ τ⁺ ↔ h_r ≤ τ`, so at `h_r = 2τ` the clamped update keeps `τ⁺ = τ` with the resumed
+point still outside. `clamped_capped_theorem1` holds because resumes are finitely many and the
+first later reference step repairs membership (the tail theorem absorbs any finite-prefix
+disturbance — the clamp is not distinguished from one); it does NOT establish that every
+resumed state satisfies the KLV invariant. A KLV-CONFORMING restoration exit needs `h_r ≤ τ` or
+the KLV gate `h_r ≤ β·min(τ, h_entry)` (`klvExit`; see IU-3's `shipped_exit_contract` for the
+IPM side). Code hypotheses K1–K3 in the module docstring. **SR-2 is CONDITIONALLY closed**:
+`clamped_capped_theorem1` and the existing capped theorems cover both arms UNDER K2's
+transition hypothesis (every accepted transition a reference step or a capped resume) — a
+driver-level transition enumeration, warm/full-step and zero-step commits included, is still
+needed, and the clamp does not restore membership at the resume itself.
+
+**2026-12-14 — IC-3 (`IpmSlackReset`), menu entry IC-3 / ipm C.4: the two-sided slack reset,
+prove-or-refute.** Status: proved (statement reviewed 2026-12-14). Against the shipped
+`apply_reset_slacks` (`barrier_math.h:35-55`, transcribed per component as `resetSlack`).
+**(ii) REFUTED, as the menu expected — SHIPPED-BEHAVIOUR** (concrete inputs take the shipped
+branch: at the shipped floor `r = 1e−12`, `ipm_options.h:345-346`, choose `μ > 0`, `g = −1`,
+stored `s = 2`; the path runs on every trial, e.g. `ipm_solver_globalization.cpp:316-318`):
+`reset_raises_barrier` — a downward reset (`g < 0`, `r ≤ −g < s`) strictly raises `φ_μ` by
+exactly `μ·ln(s/(−g)) > 0` while zeroing the same component's measured residual (merit up,
+infeasibility down, one trial — the cross-contamination WMNO06's upward-only rule avoids);
+`upward_reset_barrier_monotone` proves WMNO06 (3.13)'s justification and licenses ONLY the
+barrier-monotonicity GUARD of an upward-only implementation — it does not define the concrete
+replacement rule nor prove the resulting measured residual is the residual of the stored state;
+a concrete `upwardReset` definition plus a residual/state theorem is still needed before the
+CONFORM candidate counts as proved.
+**(i) SPLIT with the boundary exact**: above the floor the reset is measure-exact and
+non-increasing (`reset_exact_normal`, `reset_exact_zero` — the zeroing branch lands ON the
+slacked manifold, `g + s' = 0` — and `reset_measured_le`: θ_R ≤ θ componentwise, so a
+(27a)-type bound transfers); AT the floor the measured θ_R is the violation of NO stored state
+(`reset_zero_misreport`: measured 0, true `g + r > 0`, for `−r < g < 0`;
+`reset_clamp_misreport`: measured `g + r`, true `g + s < g + r`, for `s < r`), so (27a) — a
+statement relating states — cannot transfer there. Code hypotheses J1–J4 in the module
+docstring.
+
+**2026-12-14 — IU-1 (`IpmWipe`), menu entry IU-1 / ipm C.9b: the fixed wipe floor at shipped
+constants, and the μ-tied repair.** Status: proved (statement reviewed 2026-12-14).
+`ipmWipeParams` fixes the shipped constant set (`τ̄ = 1`, `κ̄ = 3/2`, `β = 9999/10000`,
+`κ = 1/2`; `funnel_acceptance.h:14-23`; the KLV δ field is inhabited by 1/2 and never consulted
+by the instance). `wipe_floor_counterexample_shipped` instantiates the proved abstract
+counterexample at those constants: a run of reference steps and wipes with the shipped FORMULA
+(`τ⁺ = max(1, 1.5·θ)`, `ipm_solver_globalization.cpp:1900-1921`) with `φ ≡ 0` whose h sits at
+`β·τ̄ = 0.9999` forever (`shipped_floor_level`). **Classification (review relabel): an ABSTRACT
+wipe-relation example only — not a run shown possible in a shipped solve.** The relation wipes
+at every step; the shipped event SCHEDULE is unmodelled: monotone advances are gated
+(`:2384-2391`), handoffs are separate ungated events (`:2402-2412`), the monotone μ update has
+a positive tolerance-derived floor (`fiacco_mccormick_mu`, `:2324-2333`), and φ_μ changes with
+μ (omitted by W3). Only the formula and constants are the code's. `mu_tied_wipe_theorem1` is
+the repair CANDIDATE, CONDITIONAL: IF the floor is tied to μ (`τ⁺ = max(c·μ⁺, κ̄·θ)`), every
+wipe is an ADVANCE wipe (gated `θ ≤ G·μ`, shipped `G = kBarrierTolFactor = 10`,
+`monitored_governor.h:31`) and the event-μ sequence tends to 0, THEN cross-segment `h → 0`
+(`ω_k = max(c·μ⁺_k, κ̄·G·μ_k) → 0`, then `wipe_theorem1`). Neither hypothesis is established
+for shipped code: handoff wipes are ungated and the shipped μ schedule's floor means a
+fixed-tolerance solve need not drive the event-μ to 0 — the repair licenses the variant only
+once its floor is tied to a quantity proved to tend to zero under the actual event model. The
+menu's CONFORM disposition (drop the wipe) closes the handoff hole entirely. Code hypotheses
+W1–W4 in the module docstring.
+
+**2026-12-14 — IM-1 (`IpmClassicMerit`), menu entry IM-1 / strat Q11: the classic-merit
+2-cycle.** Status: proved (statement reviewed 2026-12-14). Against `ClassicMeritAcceptance`'s shipped
+l1 variant (`ipm_solver_globalization.cpp:350-410`, acceptance `:391` `merit-decrease OR
+secondary_accept`; `secondary_accept` `:261-265`; `compute_penalties` `:255-259` with `l2` the
+SQUARED norm; scale `sc ≥ 0.1` always, `:361-363`). `classic_merit_two_cycle`: smooth (affine)
+`f(t) = t/100`, `c(t) = (3 + 3t/2, 4 − 4t)` on ℝ, `x = 0 ≠ x′ = 1`, give
+`ACC(x,x′) ∧ ACC(x′,x)` — forward through the merit arm for EVERY `sc ≥ 0.1` (`‖c‖²` falls
+25 → 20.25 against a 0.01 objective rise), back through the scale-free secondary arm (`f` and
+`‖c‖_∞` fall while `‖c‖²` rises: the secondary OR's two norms move oppositely).
+**Classification: RULE-LEVEL — a two-cycle in the ACCEPTANCE RELATION (non-well-foundedness
+witness), not an exhibited shipped solver run.** The theorem supplies the offers `0 → 1` and
+`1 → 0` as arbitrary trials with `λ = 0` at both ends; Newton/KKT direction generation,
+multiplier evolution and the line-search ray are not modelled, so nothing shows the shipped
+KKT solve generates these alternating directions — each transition WOULD be accepted by the
+shipped predicate, which is the rule-level retire rationale. `secondary_not_cyclic`: the
+secondary arm alone is antisymmetric in `f`, so every 2-cycle mixes the arms — the defect is
+the disjunction, not either test. Instance slice: two equality rows, no slacks, `λ = 0` (code
+hypotheses M1–M3 in the module docstring). A solver-reachability claim would additionally need
+the direction and multiplier dynamics.
+
+**2026-12-14 — SF-2 (`SqpSignature`), menu entry SF-2 / sqp-rep F4: the restoration
+signature.** Status: proved (statement reviewed 2026-12-14). The judge's rejection branch
+(`funnel.cpp:63-77`) transcribed as a verdict function (positive-condition form of the (8)
+test); `judge_eq_restore_iff` characterizes `kRestore` as (8)-failure plus the full signature.
+F4(a) `no_restore_without_rejections` (no request below the count gate); F4(b)
+`restore_only_outside_funnel` (a request only from a trial that failed (8) — no accepted step is
+converted) and `restore_needs_signature`; F4(c) `restore_monotone_in_rejections` +
+`verdict_count_independent` (the verdict is monotone in the count and the count is read nowhere
+else; on data carrying the full signature, crossing the threshold DOES change the verdict from
+reject to restore — the gate delays such requests and never manufactures one from data lacking
+(b)–(d)); F4(d) `shrink_four_iff` (`(1/2)^r ≤ 1/10 ⟺ r ≥ 4`, the `kRestoreMinRejections = 4` /
+`kTrShrinkFactor = 0.5` coupling, `funnel.h:152`, `trust_region.h:28`). **The 4/½ coupling pins
+a heuristic 16× shrink; it does NOT discharge KLV26 Lemma 5** (p.340): the paper's
+"sufficiently small" threshold is problem- and iterate-dependent, not one decimal order, and
+the C++ commentary itself records the threshold as unknown (`funnel.h:123-152`); the rejection
+count can also include routed failures never judged (`funnel.h:139-147`). Fail-safety only: the
+lever's value stays with the register. Code hypotheses S1–S4 in the module docstring.
+
+**2026-12-14 — SF-4 (`SqpRetraction`), SF-5 (`SqpBoxInvariance`), SF-6 (`SqpZeroStep`),
+SF-7 (`FunnelConstantsTwo`).** Status: proved (statements reviewed 2026-12-14).
+*SF-4* (sqp-rep #22): the retraction state machine (`funnel.h:441-451`, `funnel.cpp:38-39`)
+transcribed; `retract_judge_width_id` (retraction restores the pre-judge width for every
+verdict), `retract_noop_unjudged` + `retract_idempotent` (no standing judgement → no-op; a
+double rollback cannot undo the previous major), `unjudged_commit_shields`
+(`note_unjudged_commit` protects the older judgement), `judge_after_retract` (from the next
+judge call on, the rolled-back judgement is invisible — the strategy-state half of "equals a
+driver that never committed the non-finite point"; the iterate half is the driver's, pinned by
+`SqpSolverNonfiniteRollback.*`). The `dynamic_cast` interface gap stays a CONFORM finding for a
+second strategy, not Lean work.
+*SF-5* (sqp-rep F6): `box_run_invariant` is a GENERIC invariant-propagation SCHEMA, conditional
+on an unproved C++ audit — it takes one blanket preservation hypothesis per abstract site and
+does not define the actual commit sites or prove B1–B5, which remain code hypotheses: B1 QP box
+hard (shifted box built into the subproblem, `sqp_solver.cpp:1201-1206`), B2 failed-QP offer
+route in-box (`:11227-11258`; the earlier `:1291` anchor was stale), B3 elastic folds TR into
+the original box (`elastic.h:182-190`), B4 restoration carries the box + resume box conjunct
+(`:8434-8447`), B5 start projected. `boxViol1_eq_zero_iff`, `h_eq_full_on_box`,
+`boxViol1_pos_of_outside` (the bound-free h IS the KLV h exactly on the invariant set, and
+genuinely differs off it) are the measure identities — proved. A concrete commit-site/driver
+transition type with per-constructor proofs is the open follow-up.
+*SF-6* (sqp-rep #20): `zero_step_inactive_kkt` (d = 0 solving the QP with the radius INACTIVE
+forces `g = 0` — 1-D UNCONSTRAINED model only; constrained KKT with rows/bounds/multipliers is
+not modelled), `zero_step_active_not_kkt` (**model artifact / logical countermodel**: its
+`Δ = 0` witness is EXCLUDED by shipped options — `trust_region_min > 0` validated,
+`sqp_options.cpp:202-215`, default 1e-10, `sqp_options.h:708`, floor exit first,
+`sqp_solver.cpp:11826-11864`; the "strictly necessary" claim is WITHDRAWN — the theorem shows
+the conjunct non-vacuous in the model only), `unjudged_zero_commit_preserves` (the EXACT-ZERO
+idealization is a modelled stay; the code commits to the no-motion TOLERANCE,
+`sqp_solver.cpp:11431-11467`, and that unquantified perturbation remains model–code item 16's).
+*SF-7* (strat F10): `hvenSqpFunnelParams` (KLV Table 1 verbatim, `funnel.h:90-113`) and the IPM
+set (`IpmWipe.ipmWipeParams`); named corollaries `sqp_rho_eq` (ρ = 0.995), `ipm_rho_eq`
+(ρ = 0.99995), `sqp_klv_contract`, `ipm_klv_contract` (IPM constants under the KLV update —
+the shared-citation comparison point, NOT the shipped update), **`ipm_max_contract`** (NEW this
+review round: the SHIPPED max-form update, `ipm_solver_globalization.cpp:1935-1950`, contracts
+to the same `0.99995·τ` bound under membership — the actual-code corollary), `rho_gap` (the IPM
+bound is strictly weaker) — the "which funnel" claim as a checked artifact; the constants
+decision stays the register's A/B.
+
+**2026-12-14 — SR-2, SR-3, SR-4, SR-6 (`SqpRestorationGuards`).** Status: proved (statements
+reviewed 2026-12-14). *SR-2* adds no new module: the run-level composition the menu asked for is
+`SqpResume.clamped_capped_theorem1` / `reduction_run_never_widens` (the SR-1 row above) —
+**CONDITIONALLY closed** there, under the SR-1 row's K2 transition hypothesis (see that row;
+the driver-level enumeration is still open). *SR-3* (`restoration_entry_admissible`,
+`restoration.h:129-132`, applied `sqp_solver.cpp:7214-7222`, cap `sqp_options.h:544`): the
+modelled event is the SUCCESSFUL RESTORATION EPISODE — in C++ `entries` increments at each
+ADMITTED entry (`sqp_solver.cpp:7262-7270`) while `accepted_at_resume` is written only on a
+successful resume (`:8479-8483`), and a failed terminal entry increments without resuming, so
+the counter bounds rather than counts resumes: `resumes ≤ entries ≤ max_entries`, which is what
+the convergence use consumes. `entries_le_max` (at most `max_entries` = 10 episodes per solve),
+`resume_count_le_max` (the `Finset`-count form the capped-run theorems consume),
+`accept_between_resumes` (the mark stored at an episode survives to the next, so admissibility
+forces a strictly larger accepted count — an accepted step between consecutive episodes; the
+phase-switch graph is well-founded, review blocker 2's formal content); refusal-terminal stays
+code hypothesis G1. *SR-4* (`RestorationStallWindow::observe`, `restoration.h:65-78`): BOTH
+verdict forms are now transcribed — `LatestStalled` (the deque's latest-reference selection)
+and `Stalled` (existential) — and their equivalence is PROVED under the running best's
+monotonicity (`latestStalled_iff_stalled`, G3, which `observe`'s running-min supplies);
+`stall_needs_passes` + `no_stall_early` (a verdict rests on ≥ 6 passes and a reference ≥ window
+back; one expensive pass cannot fire it), `stall_monotone_window` (larger windows strictly more
+patient), `no_stall_of_decreasing` (≥ 10% per-window decrease never stalls). The 73 open
+slow/stall cells stay empirical. *SR-6* (the failure exit, `sqp_solver.cpp:8734-8756`):
+**corrected this review round — the no-worse gate compares ∞-NORM components, not the funnel's
+row-l1 h.** `FeasibilityGates::no_worse_than` (`sqp_solver_impl.h:623-646`) compares the
+engine-unit inf-norm `kkt.feasibility` and, on a scaled solve, the caller-unit inf-norm;
+`handback_no_worse` now concludes nonincrease of exactly those gate components. Two exits
+bypass the gate and are outside it: a certified kInfeasible keeps the restored point ungated
+(`sqp_solver.cpp:8745`); a stopped-in-recovery exit does NOT keep it — it is excluded from the
+gate (`:8746`) and then `return_entry_point()` (`:8762-8763`, defined `:8337-8350`) reinstalls
+the entry iterate and multipliers. `no_worse_gate_not_l1` is the registered CODE FINDING's
+witness — entry rows `(1, 0)`, restored `(0.6, 0.6)`: the gate passes (∞-norm 1 → 0.6) while
+the l1 funnel measure rises (1 → 1.2), so the exit does NOT guarantee `h_r ≤ h_entry` (v0.2.1:
+the gate gains the l1 measure, or the claim stays dropped) — and `episodes_never_increase` is a
+GENERIC composition lemma per gate component, NOT a run property (failure exits are terminal
+and accepted steps lie between successful episodes, so the back-to-back chain is a model
+idealization) and NOT at the funnel h. Code hypotheses G1–G4 in the module header.
+
+**2026-12-14 — SS-1, ST-1, ST-2 (`SqpTrustRegion`).** Status: proved (statements reviewed 2026-12-14).
+*SS-1* (sqp-rep #19; gate `sqp_solver.cpp:11529-11531`): `soc_step_sound` — SOC acceptance
+soundness inherited from `refStep_preserves` because the SOC trial is judged by the UNCHANGED
+strategy; the oracle quantification covers the reused original `pred_df` (the invariant
+conclusions never read the model value); `HvenSocTrigger`/`FL02SocTrigger`/`soc_trigger_subset`
+— both triggers defined, and with `h_old ≥ 0` hven's five-conjunct trigger implies FL02 §3.1's
+rejected-with-positive-violation trigger (pp.245-246); hven is one-shot where FL02 may run a
+SEQUENCE of corrections, which is not modelled. The SLIQUE-practice note stays unverified
+(paper not held). *ST-1* (sqp-rep #16/F11; `trust_region.h:37-55`): **the KLV-compliance claim
+is WITHDRAWN and the relation renamed** — KLV26 Alg. 3 (p.336) INCREASES the radius on an
+accepted TR-active step, while the relation here permits keeping it (hven's `kRatio` does
+exactly that when the 0.75 ratio fails), so what is proved is a conservative "no growth unless
+active" SIMULATION (`NoGrowthUnlessActiveStep`, was `KlvCompliantStep`), with no claim that
+conservative non-growth preserves KLV26's convergence results. Coverage is now ALL THREE
+shipped growth rules (`kRatio`, `kRatioOrFeasibilityStep`, `kAnyAccepted`,
+`trust_region.h:45-52`): the common guard (`:38-42`) requires an active TR for every rule, so
+`hven_grows_tr_active` (was `hven_grows_klv_grows`), `hven_step_no_growth_unless_active` and
+`hven_run_no_growth_unless_active` (were `hven_step/run_klv_compliant`) are rule-parametric.
+*ST-2* (floor `sqp_solver.cpp:12449`): `shrink_count_bound` (`2ⁿ ≤ Δ₀/Δ_min` while above the
+floor), `shrink_run_finite` + `rejection_run_ends` (the floor forces a FINITE TERMINAL ACTION —
+no unbounded α-ladder; the structural answer to IC-1's capped ladder). **The terminal action is
+NOT necessarily restoration**: a rejected regular trial at the floor may finish directly
+(`trust_region_floor_exit`, `sqp_solver.cpp:11830-11838`), a failed-QP floor likewise
+(`:11328-11340`); restoration is one later branch (`:11346-11363`, `:11846-11861`).
+`judge_verdict_total` is enum exhaustiveness only — it proves neither driver exit routing nor
+that rejected trials cannot commit (the commit-site sweep stays hypothesis T3/sqp-rep A.6).
+Code hypotheses T1–T3 in the module header.
+
+**2026-12-14 — SE-1, SE-2, SE-3 (`SqpElastic`).** Status: proved (statements reviewed 2026-12-14).
+*SE-2* (sqp-rep #25/F7, strat Q4; `elastic.h:146-234`, ONE RELAXED ROW modelled): `no_loss`
+(relaxed row ⊇ original), `witness_feasible` (`(p_ref, |residual|)` satisfies the relaxed row
+at any radius — PER RELAXED ROW; the complete elastic QP is feasible only TO THE CONFIGURED ROW
+TOLERANCE: the builder relaxes only rows violated beyond `tol` at `p_ref` (`elastic.h:146-170`),
+so an equality row with residual within `tol` gets no slack and is not exactly satisfied by the
+witness — tolerance-feasible, not exact-feasible in the Lean sense), `relaxed_iff_no_overshoot`
+(the slack is forced to `σ(b − row p)`; the exclusion is exactly paid overshoot),
+`penalty_in_violation_units` (`ρ·s = ρ·|b − row p|`), `exact_penalty_zero_slack` (`ρ > |λ|` ⇒
+`s = 0` at every elastic optimum, GIVEN an original-feasible comparison point and the Lagrangian
+lower bound E1 — convex duality not re-proved, and neither fact established for every shipped
+nonconvex QP). A full theorem would cover all rows, inequalities, the original box and the
+solver's feasibility convention. The pair-variant A/B stays empirical. *SE-3* (sqp-rep F8,
+strat Q5; `elastic.h:256-271`, `:85-100`): `open_slack_price` (an open slack's stationarity
+forces `|λ| = ρ·c` — the price contamination is DERIVED for OPEN rows only; the code zeros the
+WHOLE multiplier vector whenever the relaxation stays open, relying on empirically observed
+contamination of other, possibly closed, rows (`elastic.h:256-269`) — that broader action stays
+an empirical safeguard, not derived-correct, pending a coupled KKT theorem),
+`exhaustion_gain_symmetric`, `exhaustion_eps_mono`, `real_worsening_not_exhausted`,
+`real_gain_not_exhausted`. *SE-1* (sqp-rep #28; `funnel.h:487-495`):
+`trigger_implies_admissible`, `trigger_strict_at_boundary`, `infeasible_persists_under_shrink`
+(the radius-feasible set only shrinks — the floor route can never again commit a
+(feasible-)QP step), `elastic_trigger_floor_equivalent` — a CONDITIONAL REFINEMENT lemma, not
+an equivalence of shipped routes: it ASSUMES the QP stays infeasible, the bookkeeping frozen
+and the floor request admissible, under TWO unproved routing hypotheses — N1 (no intervening
+failed-QP commit or resume along the floor route; the failed-QP offer route is
+`sqp_solver.cpp:11223-11258`) and N2 = `hforce` (below the floor the driver issues a
+restoration request AT ALL: the shipped failed-QP branch can instead finish directly at the
+floor, `sqp_solver.cpp:11327-11340`, before the restoration offer at `:11346` — ST-2's
+corrected reading); prove both from a concrete driver model or the equivalence claim stays
+withdrawn. Code hypotheses N1–N2, E1–E4 in the module header.
+
+**2026-12-14 — IC-5 (`IpmStepRules`), IF-1 remaining (`IpmFilterBudget`), IM-2
+(`IpmOptionLattice`).** Status: proved (statements reviewed 2026-12-14).
+*IC-5 Q2* (`barrier_math.h:62-73`, `ipm_solver_globalization.cpp:933-961`): `ftbAlpha_pos`,
+`ftbAlpha_le_one`, `ftb_keeps_margin` + `ftb_keeps_positive` (EVERY α in (0, cap] keeps
+`(1−bfrac)·s > 0` — the whole backtracking ladder), `block_min_safe` (both shipped rules
+preserve interiority of every capped block; the shipped enum has exactly two rules — the
+removed variants' hole is guarded by `refuse_removed_enumerator`), `eqmult_sign_unprotected`
+(no cap is derived from λ_e; a full admissible step can flip its sign — the formal retire
+rationale). *IC-5 Q3* (`feasibility_stall.h`): `kNone_dispatch_never` (accept-everything stage
+⇒ rejected-trial dispatch identically false), `observe_fires_iff` (exact per-step
+characterization), `plateau_or_decrease_never_fires`, `zero_best_never_fires` (the finishing
+guard), `elevated_window_fires` (50 consecutive elevated observations DO fire). The detector is
+the exact ELEVATED-WORSENING detector — by its own theorems plateaus and slow improvement never
+fire; only 50 consecutive observations ≥ 1.25× the best do — NOT a complete replacement for
+rejected-trial dispatch. *IF-1 remaining* (`filter_acceptance.h:17-30`): the counting unit is
+the RESET EPOCH — a working filter/reset-counter instance as ARMED, opened at μ-events
+(`ipm_solver.cpp:4454-4456`), at every feasibility-phase entry
+(`ipm_solver_globalization.cpp:2221-2254`), and at every acceptance-state RETRACTION, which
+rolls the clear counter back and re-arms the cap (`restore_acceptance_state`, `:2176-2181`;
+the exit restores the stashed instance, `:2282-2285`; the counter is zeroed at both
+`initialize_bounds`, `:2039-2048`, and `reset_bounds`, `:2050-2056`). `budgeted_clears_bound`
+(clears ≤ 5·(epochs) in every prefix — CORRECTING this entry's earlier `5·(μ-events+1)` bound,
+which was false: two feasibility entries at one fixed μ admit 10 clears at zero μ-events),
+`clears_eventually_stop` (the period-4 clear cycle of `clear_cycle_counterexample` is
+unreachable in any run whose μ-events, feasibility entries and retractions are
+budget-bounded). *IM-2* (`ipm_options.cpp:294-316`,
+`ipm_solver_presets.h:61-131`): `allTriples_complete`, `valid_card` (the valid set is exactly
+10 of 16), `presets_valid` (all five shipped presets valid), `refusals` (both guard families
+checked). Code hypotheses Y1–Y3, V1–V2, L1 in the module headers.
+
+**2026-12-14 — IR-4 (`IpmWatchdog`), strat Q8 / ipm-rep #35.** Status: proved (statements under
+review). `WatchdogState` (`watchdog.h:95-174`, trigger 10 / trial cap 3 at `:25-26`)
+transcribed; `revert_characterized` (a revert EXACTLY from an armed, same-μ, exhausted,
+no-progress window), `relax_characterized` + `window_closes` (at most `M − 2` relaxed outcomes
+after an arming; each activation commits ≤ `M − 1` relaxed iterates — 2 at the shipped cap —
+before progress or revert), `snapshot_invariant_along_relax` (the revert target is the
+**ARMING-TIME CURRENT ITERATE** — review correction: NOT a "last strategy-accepted iterate".
+With only the watchdog enabled (`NoopRecovery`, `ipm_solver.cpp:1238-1272`) the first `T − 1` fully rejected
+iterations are COMMITTED UNACCEPTED (`kAcceptAsIs` commits `XSL += α·DXSL` at `:4777-4790`,
+`:5195-5205`, with `notify_step_accepted` only on judged accepts, `:4950-4965`), so the arming
+snapshot (`ipm_solver_globalization.cpp:1590-1618`, "XSL as it stands right now") can be an
+unaccepted drift point; "revert = known-accepted state" additionally needs IC-1's never-commit
+repair; the driver-side installer exactness is hypothesis W1),
+`arming_consec_lb` + `consec_le_calls` + `accept_breaks_run` (≥ 10 consecutive shortened
+iterations, unbroken by an accept or μ-change, precede every arming),
+`mu_change_resets_not_reverts` (a μ-change mid-window resets, never reverts). The "shortened"
+narrowing stays hypothesis W2 (hven-original, ON/OFF empirical). Code hypotheses W1–W3 in the
+module header.
+
+**2026-12-14 — IR-5 (`IpmL1Condensation`), ipm-rep #37 / C.8.** Status: proved (statements
+reviewed 2026-12-14). The condensed l1 restoration's per-row block elimination
+(`l1_restoration.h:60-125`; `update_pivots`, `condensed_residuals`, `recover_elastic_steps` at
+`ipm_solver_globalization.cpp:2628-2784`) against WB06 §3.3's explicit elastic system, one row
+(elastic groups of different rows never couple, so the scalar identity is the block identity):
+`pivot_pos`; `recovered_satisfy_eliminated` (the shipped recovery honors (E2)–(E5) for every
+Δy); `eliminated_forces_recovery` (the elimination is invertible — the recovered steps are the
+unique consistent completion); `condensed_iff_row` (the shipped pivot and r̃ are algebraically
+exact — this one needs no interiority: it is a ring identity in the quotient atoms);
+`step_identity` (C.8, PER ROW: the LOCAL row Schur-complement formulas are algebraically exact
+at the same state and μ — the full x/y vector system's projected-step identity is one lifting
+step beyond this lemma and not proved; a full-RUN divergence is NOT diagnosed from it —
+trajectories also differ through initialization, barrier schedules, regularization, line search
+and the documented restoration deviations, on top of floating-point; STEENBRD's 116.7× miss
+stays empirical and gates the M8 decision, per deviation (a)'s disclosed 1/μ pivot conditioning
+asymmetry). Code hypotheses C1–C3 in the module header.
+
+**2026-12-14 — IC-1(a), IC-2 restored (27b), IC-4, IU-3 (`IpmConformed`).** Status: proved
+(statements reviewed 2026-12-14). *IC-1(a)* (strat Q1; `watchdog.h:33-49`): `ladder_exponents_cover`
+(the extended ladder's seeding arithmetic is exact — tested exponents are
+`{0, …, m(1+N) − 1}`, no re-test, no gap), `committed_below_every_tested` +
+`committed_not_tested` (the exhaustion commit `d^{−m(1+N)}` was never examined, at every
+budget — qualified: C++ validation permits `m = max_line_search_backtracks = 0`
+(`ipm_options.h:257`, "Must be >= 0"; default 2), where there is no internal ladder and the
+statements are vacuous; "at every budget" means every budget with `m ≥ 1`, hypothesis X1).
+[CHANGED 2026-12-14, F-1: "never examined, at every budget" is WRONG as a reading of the code;
+the two lemmas' arithmetic and names are unchanged. Code at f651ed1f8: the commit is always the
+ORIGINAL ladder's `d^{−m}` — the extended chain's exhaustion returns `kAcceptAsIs` without
+writing `alpha` (`ipm_solver_globalization.cpp:1557-1577`), and `XSL += alpha * DXSL` commits
+(`ipm_solver.cpp:5200`). (i) Extended backtracks OFF, the shipped default
+(`max_extended_backtracks = 0`, `ipm_options.h:244`): the committed rung `d^{−m}` is UNTESTED.
+(ii) Extended backtracks ON: the committed point `XSL + d^{−m}·DXSL` was examined at extended
+call 0, rung 0, and REJECTED [CHANGED 2026-12-14, F-1b: was "rejected or un-evaluable"; an eval
+error diverts to the un-evaluable fallback, `ipm_solver.cpp:4811ff`
+`else if (eval_error_log_.count_ > eval_errs_before)`, α → 0], and is committed anyway —
+committed DESPITE REJECTION, not "never examined"; `d^{−m(1+N)}` there is the chain's discarded local
+scale. New companion `committed_rung_tested_iff`: `d^{−m}` is a tested rung iff `N ≥ 1`
+(`m ≥ 1`). Audit +1.]
+*IC-2* (the CONFORM's restored half): `corrected_27b` — a ONE-DIMENSIONAL Taylor bound along
+the ray: for an abstract `φ` with an `L·t`-Lipschitz-at-0 derivative, W&B05 (27b)'s shape holds
+with `C_f = L`, and the `λᵀc` misfit of `T4_27b_fails` is gone identically for a φ-faithful
+slope. NOT proved: that `φ` is the IPM barrier objective, that any concrete C++ expression
+computes `φ′(0)` (the shipped dirderiv at `ipm_solver_globalization.cpp:1040-1043` carries the
+Lagrangian contribution), or that the per-ray `L` is W&B05's uniform `C_f` — the lemma licenses
+the conform's DIRECTION; it supersedes the 500-line bounded-multiplier salvage in direction,
+not with a completed patch proof. *IC-4* (ipm-rep #20/C.5; `ipm_solver.cpp:616-709`, WB06
+(16)–(17)): `unclamped_ratio_unbounded` (the expected counterexample half — nothing bounds the
+unclamped λ_i ratio; positivity of all three witnesses now in the statement), `clamp_sandwich`
+(`μ/κ_Σ ≤ v·x ≤ κ_Σ·μ` by construction under the clamp FORMULA, per component — the algebraic
+ingredient of the λ_i-extension CONFORM. Caveats: the shipped clamp runs on the free-mode
+surrogate `mu_clip` (`ipm_solver.cpp:628-685`), not the live μ; equality multipliers stay
+unclamped; no uniform multiplier bound as a slack → 0 follows; and it does NOT remove IC-2's
+exposure — independent conforms). *IU-3* (ipm-rep C.11;
+`ipm_solver_globalization.cpp:1964-1979`; frozen entry reference `ipm_solver.cpp:3591-3600`,
+`:3687-3693`): REWRITTEN this review round. `shipped_exit_implies_klv_gate` /
+`shipped_exit_contract` / `ipm_shipped_exit_contract` — with entry membership
+`θ_ref ≤ τ_stash`, the shipped two-comparison exit (`θ_r ≤ τ_stash ∧ θ_r ≤ β·θ_ref`) already
+implies the KLV gate `θ_r ≤ β·min(τ_stash, θ_ref)`, so `klvExit`'s membership, contraction
+(ρ = 0.99995 at the IPM constants) and margin all hold — SCOPED to a GATED kIterationLimit
+exit, PROXIMAL mode (one ℓ1 measure on both sides), from a membership-respecting entry. OPEN
+EXPOSURES (non-exhaustive): (a) the nested and proximal near-feasible resumes SKIP
+`is_infeasibility_sufficiently_reduced` and still re-base
+(`exit_feasibility_restoration_nested`, `ipm_solver.cpp:3557-3566`;
+`leave_restoration(…, "resumed")`, `:3639-3658`); (b) nested mode MIXES NORMS — ℓ1 entry
+reference and width (`:1528`; `ipm_solver_globalization.cpp:1036`) against the ∞-norm
+`θ_orig = original_infeasibility_inf()` fed to gate and re-base (`:3541-3544`, `:1816-1825`,
+`:1795-1796`; the SR-6 shape `(1,0)→(0.6,0.6)` passes, τ⁺ = 0.8, resumed ℓ1 = 1.2); (c) entry
+membership can be broken non-exhaustively by the untested exhaustion commit (IC-1's path;
+[CHANGED 2026-12-14, F-1] untested at the shipped default, examined-and-not-accepted with
+extended backtracks ON), the
+watchdog kArmed/kTrialRelax commits (`ipm_solver_globalization.cpp:1605-1620`), kTrialRevert
+reinstalling the snapshot without restoring the width (`:1633-1656`), the ungated exits in
+(a)/(b), and the unchecked `try_soft_feasibility_step` (`ipm_solver.cpp:4930-4936`). WITHDRAWN:
+`shipped_resume_run_counterexample` and the claim that the menu's option (a) is false — the
+withdrawn model omitted the shipped `β·θ_ref` comparison and the frozen entry reference; its
+boundary run `h ≡ 1` contradicts entry membership. No run-level `h → 0` claim is made for the
+shipped IPM (`resume_contractive_theorem1` hardcodes KLV switching + `klvUpdate`; the shipped
+IPM uses W&B switching + the max update — a run theorem over that relation is future work).
+`ipm_klv_resume_contract` stays as the CONFORMED-exit contract. Code hypotheses X1–X4 in the
+module header.
+
+Build time (informational): a clean build of the seventeen `GlobalizationProofs` modules took 41 s
+wall time (mathlib from the cache, `nice -n 19`, 3 threads).
+
+**2026-12-14 — SR-5 foundation: the nonsmooth-composite module
+(`Nonsmooth/OneSided`, `Nonsmooth/MaxRule`, `Nonsmooth/L1Rule`). Reviewed 2026-12-14.**
+Review provenance: review by Opus at 6ec655de9; re-review plus first review of SocArmijo by
+Opus at 1cc23f4a2; signed off 2026-12-14. Reviewed means the statements and prose are
+faithful as scoped, nothing more: it is not a solver-run convergence claim, and a conditional
+schema stays conditional. The review @ 6ec655de9 found files 1–3 mathematics faithful, with
+one wrong header sentence in file 1 (OneSided, since fixed). (Per PROCESS rule 2, README
+wording changes only after sign-off: this entry's earlier label "Files 1–3 FAITHFUL (lead's
+faithfulness review @ 6ec655de9)" had been written before the re-review.) Status: files 1–3 proved; file 4 (the shipped-constant
+statements) is committed as `Nonsmooth/CompositeArmijo` — see the next entry. One-sided second-order
+expansions `ψ(t) = ψ(0) + p·t + (q/2)·t² + o(t²)` at `0⁺`, defined along PARABOLIC ARCS
+`t ↦ x + t·d + (t²/2)·w` from the start (ray = `w = 0`); the arc-vs-ray decision and its SOC
+code evidence (`sqp_solver.cpp:11652`, `soc.h:41-48`) are `notes/nonsmooth-arc-decision.md`.
+*OneSided*: `coeff_zero_of_isLittleO`/`unique` (coefficient uniqueness), the expansion
+algebra (`add`/`const_mul`/`neg`/`sub`/`const`/`poly`), the value limit and sign lemmas
+(`tendsto`, `eventually_pos_of_pos`, `eventually_pos_of_slope_pos`),
+`hasRightExpansionAt_of_hasDerivAt` (Peano-form Taylor by the `corrected_27b`
+mean-value route), agreement with `deriv`/`iteratedDeriv` for C² functions
+(`ContDiffAt.hasRightExpansionAt`, `_iteratedDeriv`, `eq_deriv`), and the arc layer
+(`arcPath`, `HasArcExpansionAt`, `hasArcExpansionAt_ray_iff`). *MaxRule* (active sets
+explicit, tie cases enumerated): `eventually_lt_of_value_lt` / `eventually_lt_of_slope_lt`
+(inactive pieces eventually strictly below — never silently ignored), `max_of_value_lt`,
+`max_of_slope_lt`, `max_of_tie` (`q = max q₁ q₂`, via the half-sum identity and
+`abs_of_degenerate`), and the n-ary rule by induction on the two-function lemmas
+(`sup'_expansion_spec`, `sup'_hasRightExpansionAt` with `A = {i | gᵢ(0) = M}` and
+`B = {i ∈ A | pᵢ = P}` explicit, `eventually_lt_sup'_of_inactive`). *L1Rule*: all three
+`|u|` cases as theorems — `abs_of_pos`/`abs_of_neg`/`abs_of_ne_zero`,
+`abs_of_root_slope_pos`/`_neg`/`abs_of_root` (`(|p|, sign(p)·q)`), and the DEGENERATE kink
+`abs_of_root_degenerate` (`u(0) = 0`, `p = 0` ⇒ `(0, |q|)`, including the `u″(0) = 0`
+subcase `abs_of_root_degenerate_flat`) — plus the plus-part cases
+(`posPart_of_pos`/`_neg`/`_root_slope_pos`/`_root_slope_neg`/`_root_degenerate`,
+`(0, max(q,0))` at the degenerate kink), matching `second_order_certificate.h:21-23`'s row
+classification. PER-ARC throughout: no uniformity in the direction or arc is claimed
+anywhere; file-4 statements that would need one introduce it as a named hypothesis. Audit:
++50 theorems (262 → 312), axioms propext/Classical.choice/Quot.sound only, no sorry.
+
+**2026-12-14 — SR-5 file 4 (`Nonsmooth/CompositeArmijo`): the shipped-constant statements,
+PROVED after statement review. Reviewed 2026-12-14.** Review provenance: review by Opus at
+6ec655de9; re-review plus first review of SocArmijo by Opus at 1cc23f4a2; signed off
+2026-12-14. Reviewed means the statements and prose are faithful as scoped, nothing more: it
+is not a solver-run convergence claim, and a conditional schema stays conditional. The
+same-day statement review approved
+S0/S1/S2/S3/S5/S7 as written and required R1–R4, applied exactly; the approved proof push is
+this module. Shipped constants as defs with checked artifact equalities (`sigmaArmijo` 1e-4
+funnel.h:98, `betaFunnel` 0.99 :110, `remainderFactor` 16 second_order_certificate.h:107,
+`sigmaEscape` 1e-4 second_order_certificate.cpp:45, `maxEscapes` 3 sqp_options.h:565).
+*S0/S1*: `hasRightExpansionAt_sum`, `composite_h_arc_expansion` — the certificate's h″
+classification formula (second_order_certificate.h:19-24), assembled row-by-row from files
+2–3. *S2*: `refute_sound` (+ `eventually_pos_of_curv_pos`). *S3*: `probe_step_dominates`
+(the t₁ formula, C = 16). *S4 (R1)*: `probe_sound` — the direction the exact-mode REFUTE
+relies on, under the named H-NOISE budget hypothesis (the R1 finding on the shipped budget's
+three-role compound is in `notes/nonsmooth-file4-statements.md` §S4; H-NOISE has TWO
+named-empirical cores: per-row evaluation error ≲ 4ε(|c| + |∇c|·|x|), a conditioning
+assumption on user code, and x-only magnitudes) — and `probe_complete` (completeness half,
+now about the READINGS under the same H-NOISE); the vacuous eventual form dropped (R2).
+*S5*: `escape_armijo_eventually` at `sigmaEscape` — a CONSISTENCY fact only (the shipped
+search doubles outward from 4t₁ on box-clamped points). *S6 (R3)*:
+`multiplier_signs_determined` — the kink multipliers' signs PROVED from
+stationarity-along-d + criticality + the ℓ1 boxes — and `pass_quadratic_le_composite` with
+H-MULT reduced accordingly. The `kMultiplierInconsistent` refusal checks a stationarity
+PREMISE to 1e-3 relative (second_order_certificate.cpp:519), not this conclusion; the code
+imposes the conclusion by orienting the cone by price. *S7*: `escape_budget_le`,
+`escape_h_strict_chain` (over the alternating restored/escape sequence; the restarted
+sub-solve's no-increase is the named H-RESTART, not shown by the code). *S8 (R4)*:
+finite-scale `soc_arc_armijo` / `soc_full_step_armijo` / `soc_arc_funnel` with named H-REM2
+— BOOKKEEPING as stated (`q`, `R` free; H-MODEL's `−Δ` slope is not the code's
+`pred_df = −(g·p + ½pᵀHp)`; Armijo / Eq. (12) conjuncts only; Eq. (11) is on f alone),
+kept for history and SUPERSEDED by `Nonsmooth/SocArmijo` (below). The former `maratos_*`
+example is renamed `arc_coefficient_example_ray` / `_arc` / `_bound_gap`, an unconstrained
+arc-vs-ray coefficient illustration (RULE-LEVEL), not the Maratos effect. The eventual
+forms survive only as `*_first_order` lemmas, labelled no-second-order-content, `hq` removed.
+**Non-claims (tolerance gaps, carried from S1 through S2–S6):** the Lean model classifies rows
+exactly (code: `feas_tol`), reads faces exactly (code: 1e-9), takes criticality and
+multiplier stationarity exactly (code: slope to `eps1`, stationarity to 1e-3·zscale +
+stationarity_tol per free coordinate, prices snapped at a 1e-6 margin), and carries no bound
+multipliers. So the shipped REFUTE does NOT establish `refute_sound`'s hypotheses — the
+exact-mode code verifies a lower h at three probe points within the probe radius — and
+`pass_quadratic_le_composite` is a per-direction, single-multiplier inequality, not the
+max-over-multipliers SONC. Faithfulness review @ 6ec655de9: fix round applied (items 1, 2, 4,
+smaller items); item 3 replaced by `Nonsmooth/SocArmijo`. Audit: +27 theorems (312 → 339),
+axioms propext/Classical.choice/Quot.sound only, no sorry; the fix round adds none (three
+renames).
+
+**2026-12-14 — SR-5 S8 replacement (`Nonsmooth/SocArmijo`), statements approved by the lead
+(note §S8-R), PROVED. Reviewed 2026-12-14.** Review provenance: review by Opus at
+6ec655de9; re-review plus first review of SocArmijo by Opus at 1cc23f4a2; signed off
+2026-12-14. Reviewed means the statements and prose are faithful as scoped, nothing more: it
+is not a solver-run convergence claim, and a conditional schema stays conditional. *(i)* `arc_expansion_of_lipschitz_hessian`: along
+the arc `(x, d, w)`, `q = φ''(x)(d,d) + φ'(x)(w)` (Euclidean `dᵀ∇²φ d + ∇φ·w`) is DERIVED and
+the finite-scale remainder is bounded by `arcRemainderCoeff ‖φ''(x)‖ L ‖d‖ ‖w‖ t · t²` from a
+NAMED center-Lipschitz Hessian constant `L` (H-LIPHESS) — `R` derived, not assumed — with the
+little-o `HasArcExpansionAt` conjunct. *(ii)+(iii)* `soc_full_step_armijo_conjunct`: the KLV
+Eq. (11) Armijo CONJUNCT on `f` alone (funnel.cpp:90) at the judged SOC point `x + (p + s)`
+(sqp_solver.cpp:11652) against the code's `pred_df = modelDecrease = −(g·p + ½H(p,p))`
+(sqp_solver.cpp:1217-1225), under the HYPOTHESIS H-SOCGAP, checkable given `L` (`B(1)`
+contains the named-empirical Lipschitz constant `L`),
+`½(φ''−H)(p,p) + φ'(x)s + B(1) ≤ (1−σ)Δ` (model gap and arc term explicit; the shipped SOC is
+not shown to achieve it in general); `soc_armijo_identity` shows it is sharp up to the
+remainder. Conjunct only: acceptance also needs `h_new ≤ width` (:63) and the switching
+branch (:86); nothing applies in full-step mode (:58). *(iv)* Powell's classical Maratos
+problem (Chamberlain, Powell, Lemaréchal & Pedersen 1982, §3, Eqs. (3.1)–(3.4)), RULE-LEVEL
+under named idealizations (H = I, exact QP solves, TR inactive, obj_scale = 1,
+second_order_correction on (the default) and elastic not applied (the SOC trigger,
+sqp_solver.cpp:11529-11530), no equality-basis reduction so the NON-reduced
+`build_soc_subproblem` branch is the one taken (:11540-11544), not full-step, iterate on the
+circle): `powell_qp_step` / `powell_soc_qp_step` (p
+and p + s minimize the unshifted / soc.h:41-48-shifted QP), `powell_full_step_fails` (f-type,
+raises h — the SOC trigger — and fails Armijo), `powell_soc_passes` (the corrected point
+passes, with closed forms), and the consistency instance `powell_socgap` /
+`powell_soc_armijo_via_conjunct` (H-SOCGAP holds at Powell's data for |sin θ| ≤ 1/50, so (ii)
+applies non-vacuously; the 1/50 is an artifact of the loose remainder bound, not of the
+problem — with the exact remainder the gap condition holds at every θ tested, and
+`powell_soc_passes` gives the Armijo conjunct for all θ with sin θ ≠ 0). Non-claims: the ceiling at the corrected point (it reduces to
+`width ≥ sin⁴θ/4`, `powell_soc_width_iff`) and the full funnel verdict are not stated. Audit:
++35 theorems (339 → 374), axioms propext/Classical.choice/Quot.sound only, no sorry.
+
+**Crit-lane sign-off (2026-12-14).** Every entry from here to the end of this section (SQ-1
+layer 3, SQ1-T6, IF-2, the N4 consistency models, the F2/F5 labels, the F3 cap-cost pair and
+the fix rounds; NOT the P-1/P-2/P-3 appends, which carry their own provenance below) is
+REVIEWED: review by Opus at `61935b2de`, scoped re-review by Opus at `748e45a17`, final
+wording checked by the lead at `26d49fdcd`; signed off 2026-12-14.
+"Reviewed" means the statements and prose are faithful as scoped, nothing more: it is not a
+solver-run convergence claim, and a conditional schema stays conditional. The per-entry
+"UNREVIEWED" tags below are replaced by "reviewed 2026-12-14". The entries are dated appends:
+where an earlier entry's wording was corrected, the correction is in the later fix-round
+append (and in the module docstrings), and the later text governs.
+
+**2026-12-14 — SQ-1 layer 3 part 1 (`SqpCriticality`), the criticality/trichotomy skeleton
+(APPROVED-WITH-CONDITIONS implementation, statements-first).** Status: proved (statement reviewed
+2026-12-14) for the green core; SIGNATURES ONLY for the trichotomy itself — the long-proof
+statements live in `proofs/lean/notes/criticality-statements.md` and are the lead's review
+object; no proof of them is in this tree. The shared `CriticalityRun` skeleton (classified
+reference runs — kind ∈ {fStep, hStep, restore} with per-kind coherence, committed radius,
+criticality oracle `CritData.crit` read as KLV26's optimality measure / GT10's π_k) is
+parameterized by an ABSTRACT per-step decrease certificate (`Certified`); only the SQ-1
+instantiation `Sq1Cert c₁ κH` (= `SqpCauchy.CauchyContract`, GT10 (2.24)) exists — the IF-2
+filter instantiation is HELD until the skeleton is reviewed. Green: `isRun`,
+`fFilter_neBot_iff`, `kind_dichotomy`, `fstep_decrease`, `fTail_pred_floor_false` (abstract
+all-f-tail divergence), `cauchy_pred_floor`, `sq1_fTail_false` +
+`sq1_fTail_crit_frequently_small` (the f-branch core, committed-radius floor as an explicit
+hypothesis; the floor's discharge from L5+L6+L7 is the deferred long proof),
+`crit_run_h_tendsto` (h → 0 on all classified funnel runs, via SF-1), `crit_run_width_pos`.
+The h-branch's criticality content is the LABELLED HYPOTHESIS `HBranchCriticality` — a def,
+not a theorem; outcome (ii) does not absorb it. Hypotheses L1–L7 (all constants named
+binders; L7 = KLV26 Lemma 2 displays (18)/(19) exactly) with anchors and assert shapes, the
+per-accept-type L5 audit — f-accepts and h-accepts carry NO Δ° floor at f651ed1f8
+(`sqp_solver.cpp:12127-12147`, keep-or-grow only: a FINDING, gap (ii) confirmed at the accept
+site), the restoration re-entry does (`:8484`, `max(trust_region_min, 0.1·Δ_base)`,
+`:12456-12461`, `restoration.h:38`) — and the FLT02 discipline (structure follows FLT02 Thm 7
+as reported by KLV26; UNVERIFIED-AGAINST-SOURCE, with a disclosure: an FLT02 PDF was found in
+the session scratchpad after that condition was set, consulted for branch structure only,
+label retained pending the lead's ruling) are all in `criticality-statements.md`. Kind: (A)
+for the green core over the classified run model; (B) for everything touching L3/L5 (the
+v0.2.1 safeguard + Δ° reset contracts, not shipped behaviour).
+
+**2026-12-14 (later the same day) — SQ-1 layer 3 part 2: review changes and the approved proof
+push.** The lead's statement review returned APPROVED TO PROVE with required change R1 (the
+per-trial hypotheses hL3/hL7f/hL7h are gated at a named compatibility scale `μc·h_k ≤ Δ` —
+below it the radius-Δ QP can be infeasible and the oracle's trial is a fiction; T2's `μ` comes
+out `≥ μc` in the signature; L6 asserts rejection only at compatible rungs, an incompatible
+rung being a restoration request; the CQ lives in the uniformity over k of μc/c₁/the
+certificate — hypothesis, not theorem) and small changes S1–S3 (HBranchCriticality
+vacuity/mixed-case notes; hL5 as a tail `∀ k ≥ K₀`; T4's liminf boundedness carried
+explicitly). All applied in `criticality-statements.md` and the module header. Then the proof
+push landed, same signatures, all green and audited: `sq1_ladder_floor` (T2b),
+`sq1_accept_radius` (T2), `sq1_trichotomy` (T3), `sq1_fTail_liminf` (T4),
+`sq1_trichotomy_with_hb` (T5), helper `CriticalityRun.fTail_width_const`. SQ1-T6 (the no-reset
+alternative under a named `hNoSub`) is signature-only in the statements doc, awaiting the
+lead's ruling — not proved. FLT02 standing per the lead: the scratchpad copy may be consulted
+for structure; UNVERIFIED-AGAINST-SOURCE stays until the faithfulness reviewer lifts it. Kind:
+(A) over the classified run model for the theorems as stated; (B) in force for L3/L5's contract
+reading (safeguard + Δ° reset, not shipped at f651ed1f8 — §5 findings unchanged).
+
+**2026-12-14 (third entry, same day) — SQ1-T6 ruled PROVE AS STATED; proved, with corollary.
+Reviewed 2026-12-14.** The lead's ruling on the proof-push hand-back: T6 signatures accepted, T6 to be
+proved as stated. `sq1_carry_forward_floor` is green: induction with invariant
+`min(Δ_{K₀}, γ·Δacc) ≤ Δ_k`; at major k+1 the ladder's `hstart` comes from `hNoSub` at k+1 plus
+the rung bound `Δ_{k+1} = Δstart(k+1)·γ^j ≤ Δstart(k+1)` (γ < 1) — the route the lead flagged,
+not from `hcf`, and no monotonicity of `h` is used; `hcf` only carries the invariant into the
+next start radius. Docstring states plainly that `hNoSub` is NOT assertable in code (`μ` is an
+analysis constant); its role is to identify what the v0.2.1 Δ° reset buys
+(`SqpCauchy.carry_forward_vanishing_run` is the matching negative). Corollary
+`sq1_carry_forward_fTail_false` (SQ1-T6c): T6's floor discharges `sq1_fTail_false`'s
+committed-radius floor hypothesis, so the f-branch conclusion holds under carry-forward +
+`hNoSub` with NO L5. Audit: 280 declarations, three standard axioms, zero sorry. Kind: (A)
+over the classified run model; `hNoSub` itself is explicitly non-assertable — analysis-only.
+
+**2026-12-14 (fourth entry, same day) — IF-2 released statements-first: the filter/WB05
+instantiation's statements document and green structural core. Reviewed 2026-12-14.** The lead
+released IF-2 (held since SQ-1's condition 1) as statements-first, judged against WB05 only
+(Wächter & Biegler, SIAM J. Optim. 16(1):1–31 (2005); source held and read — no
+UNVERIFIED-AGAINST-SOURCE label needed for it). New module `FilterCriticality.lean` holds
+only the cheap green core: `Wb05Cert` (the certificate slot at WB05 Lemma 2's slope form —
+instantiating SQ-1's skeleton, nothing duplicated), `wb_crit_run_theta_tendsto` ((51a) for
+classified runs, a one-line wrapper over `WB_theorem1`), `mem_of_pair_le` (the
+(19)/(42)/(43) membership mechanism). Everything substantive is a type-checked SIGNATURE in
+`notes/filter-criticality-statements.md`, awaiting the lead's statement review: IF2-PM
+(Lemma 4 (29) margin), T2 (Lemmas 7+9 acceptance window), T2b (ladder floor from α=1), T3
+(Lemma 8 contradiction core, last-rejected-rung route), T3c (Lemma 8's FULL limit), T10
+(Lemma 10, restores and h-steps excluded at criticality), T5 (Theorem 2, (51a) ∧ (51b)
+liminf) — notable: NO labelled h-branch hypothesis and no μc compatibility gate (both
+differences argued in the doc §1). The document also carries the per-accept-type IPM audit
+@ f651ed1f8 (findings F1–F9): the headline is F3 — the shipped default ladder is capped at
+N=2 rungs with a commit-untested-rung fallback and exhaustion-triggered (not (18)-triggered)
+restoration, so the acceptance-governed asymptotics stop binding once c₆·θ_k < r^N; plus
+the θ_min switching gate (F2, tail-only kind-faithfulness), the capped filter-reset
+heuristic (F5, reference-faithful tail via `IpmFilterBudget.clears_eventually_stop`), the
+faithful restoration entry/exit transcription (F6, positive), eval-error rejections (F7),
+SOC/watchdog exclusions (F8), and per-μ-phase scoping (F9). Audit: 282 declarations, three
+standard axioms, zero sorry. Kind: (A) for the two green theorems over the classified run
+model; the statements are unproved signatures and carry no kind yet.
+
+---
+
+**2026-12-14 (append, reviewed 2026-12-14 — IF-2 proof push):** the seven approved IF-2 statements in
+`FilterCriticality.lean` are now PROVED: `wb_crit_run_pos_margin` (PM, WB05 Lemma 4 (29)),
+`wb_ladder_floor` (T2b), `wb_accept_window` (T2, Lemmas 7+9 with Lemma 10's (46)/(47)),
+`wb_fTail_false` (T3, Lemma 8's last-rejected-rung contradiction — switching at the
+rejected rung via the LINEAR model, `switch_rpow_linear`), `wb_fTail_crit_tendsto` (T3c,
+full limit on an all-f tail), `wb_nonopt_eventually_fstep` (T10, Lemma 10), and
+`wb_theorem2` (T5, Theorem 2: θ → 0 ∧ liminf χ = 0, per barrier subproblem — see its
+docstring's F9 scope note). Helpers: `toLS_model`, `cert_rpow_bound`,
+`switch_rpow_linear`. Signature delta vs the reviewed statements doc: PM gained
+`hΔ1 : ∀ k, R.Δ k ≤ 1` (N2's gated hL4 needs it; consumers derive it from IL6). Status and
+the N3 field-consumption table: `notes/filter-criticality-statements.md` §8.
+
+**2026-12-14 (append, reviewed 2026-12-14 — N4 consistency models):** `CriticalityModels.lean` proves the
+headline hypothesis sets CONSISTENT (lead's N4 standing requirement): `sq1_trichotomy` and
+`sq1_trichotomy_with_hb` hold on the stationary feasible-critical `Unit` run `sqRun`
+(funnel switching is non-strict, so a zero-progress f-step is acceptable); `wb_theorem2`
+holds on the halving run `ifRun` on ℝ (WB05's strict (9) + the gated hL4 exclude stationary
+models — the structural observation the file records). Classification per the lead's
+standing rule: RULE-LEVEL, both — toy oracle data, no solver-run claim.
+
+**2026-12-14 (append, reviewed 2026-12-14 — labels, F3 signature, flag closures):** F2/F5 ruled LABEL,
+keep — recorded in `notes/globalization-menu.md` (dated append): F2 conforms to the published
+θ_min variant (WB05 Remark 4; WB06 §2.3, gated (19)); F5 is WB06 §3.2 Case I's filter
+re-initialization heuristic (hven bounds it by a per-phase cap instead of the θ_max decrease;
+tail fact: `IpmFilterBudget.clears_eventually_stop`). The F3 "what the cap costs" NEGATIVE
+signature is type-checked and recorded in `notes/filter-criticality-statements.md` §9 —
+SIGNATURE AWAITING RULING, DO NOT PROVE; classified RULE-LEVEL (shipped facts: the N = 2
+cap, divisor 2, commit-untested fallback; everything else oracle abstraction). Flag closures
+(dated appends in the module headers, reviewed wording untouched): SS-1's SLIQUE note now
+cites BGNW 2004 §7 (7.1)/(7.2) pp. 36–37 with the residual pred-denominator ambiguity named
+(BGNW 2005 has no SOC treatment); IR-4's watchdog note now cites CPLP82 §2 Steps 3–5,
+pp. 4–5. Review-lens pass (lead's tranche-1 addendum): T5's docstring and the statements doc
+§8 now state the conditional-schema reading explicitly.
+
+**2026-12-14 (append, reviewed 2026-12-14 — F3 proved with paired positive):** the lead ruled PROVE on
+the F3 negative signature. `wb_cap_cost_theta_stall_exists` (FilterCriticality.lean): under
+the shipped ladder structure (N = 2 cap, divisor 2, commit-untested fallback — the shipped
+defaults) an oracle run satisfying IL1–IL5, IL7 and the IL2 package stalls at θ ≡ 1 forever —
+Theorem 1's θ → 0 fails. Paired positive `wb_uncapped_first_accept_on_cap_witness`: on the
+SAME data the uncapped factor-1/2 ladder accepts at α = 1/8 (shipped (8a) margin:
+15/16 ≤ 1 − 1e-5; rung 1/4 fails both (8a) and (8b)) and θ strictly decreases — the cap is
+the sole cause. Witness runs the SHIPPED filter constants. Classified RULE-LEVEL; the
+ε₁ < θlo disclosure and the feasibility-half scoping are in the docstring. Statements doc §9
+addendum records the ruling and the margin arithmetic.
+
+**2026-12-14 (append, reviewed 2026-12-14 — faithfulness-review fix round on the crit lane):** the
+tranche review of this lane came back SIGNOFF NO on three SQ-1 items (IF-2 ruled well
+calibrated); one fix round landed, scoped re-review pending.
+
+- **A (blocker)**: the SQ-1 certificate/accuracy rows hL3/hL7f/hL7h were strictly stronger
+  than KLV26 Lemma 4 / FLT02 Lemma 5 and unsatisfiable on ordinary runs; they are RE-GATED to
+  per-ε packages (`∀ ε > 0, ∃ K₀ c₁ μc, ∀ k ≥ K₀, ε ≤ χ_k → ∀ Δ ≥ μc·h_k, Sq1Cert …`), T2
+  gains the tail/ε gates, T3/T4/T5 are re-proved, hL6's gate constant μ₆ is split out, and
+  the GT 2010 (2.24) total-vs-tangential difference is labelled (`Sq1Cert` docstring). The
+  statements doc's L3 assert row is corrected: an unconditional total-pred assert would fire
+  on legitimate iterates; the Lean proofs need the GATED TOTAL-pred form.
+- **B**: the "infeasible QP = restoration request / every judged trial is at a QP-feasible
+  radius" prose was wrong about the code (elastic ladder, `sqp_solver.cpp:2044ff`, judged
+  `:11465-11467`); corrected everywhere, planned asserts restricted to
+  `elastic_applied == false`, and SOC commits / unjudged zero-step kAcceptObjectiveStep
+  commits / full-step mode added to the outside-the-run-model list.
+- **C**: T6's reading restated (carry-forward + hNoSub SUFFICES; the reset removes the NEED
+  for hNoSub; exactness open); "a cheaper guard would do the same job" deleted; new
+  RULE-LEVEL `CriticalityModels.carry_forward_vanishing_without_floor` proves hNoSub is
+  load-bearing (a run with all other T6 rows, vanishing radii, and hNoSub failing at every
+  major).
+- FLT02's UNVERIFIED-AGAINST-SOURCE labels (two earlier appends above) are LIFTED: the
+  reviewer verified Thm 7's branch structure against the SIAM PDF (case 1 pp. 55–56, case 2
+  pp. 56–57; KLV26's "[16, Lemma 4]" is Lemma 5 in the SIAM numbering).
+- F3 corrections to the append above: the cap theorems now run the SHIPPED `η = ηφ = 1e-8`
+  (η = 1/2 was not a shipped constant; η enters no branch of the proofs); "the cap is the
+  sole cause" is tightened to "the sole cause of this fixed point"; qualifier added that the
+  IL2 package holds VACUOUSLY on the witness (ε₁ < θlo — the run never enters the
+  near-feasible region); and at θ = 1 shipped code would enter restoration for the first two
+  exhaustions per phase, so the modelled fallback is the post-refusal one.
+- F5's label is corrected to "a VARIANT of the published IPOPT heuristic" (hven counts
+  successive ACCEPTED iterations whose last rejection was filter-caused; WB06 §3.2 Case I
+  p. 37 triggers on > 4 successive first-trial-rejected iterations AND θmax > θ/10).
+- New positive consistency models (`CriticalityModels`): `sq1_trichotomy_pos_consistent`
+  (h, χ > 0 at every major under the re-gated rows, nontrivial per-ε tail indices) and
+  `wb_theorem2_pos_consistent` (θ > 0 at every major with one genuine backtrack); the
+  degenerate witnesses are relabelled and their non-exercised features listed. wb_theorem2
+  gains the IL7θ-vs-δ_c regularization disclosure (WB06 (13)).
+
+**P-1/P-2/P-3 sign-off (2026-12-14).** The three appends below and their R1–R9 fix round are
+REVIEWED 2026-12-14: review by Opus at `50bb2c149`; fix round verified by the lead's diff check at
+`418fcb6e7`; the R6 witness `sq1_noSub_propagates_consistent` and the ungated-ladder lemma were
+checked by the lead at statement level only. Reviewed means the statements and prose are faithful
+as scoped, nothing more: not a solver-run convergence claim; a conditional schema stays
+conditional.
+
+**2026-12-14 (append, reviewed 2026-12-14 — P-1: does `hNoSub` propagate?):** new module
+`SqpNoSubPropagation.lean` (statements doc §10). PROVED, with one quantifier correction to the
+reviewer's sketch.
+- **The correction.** L7h's `h_{k+1} ≤ ½·n·m·M·Δ_k²` gives `μ·h_{k+1} ≤ Δ_k` only while
+  `μ·C·Δ_k ≤ 1` and `Δ_k ≤ ν`. Larger radii need `h_{k+1}` small at the analysis scale. So
+  "`hNoSub` once" means once at an index past an analysis-determined, code-unknown tail `K⋆`.
+- **What is proved.** `sq1_noSub_step` / `sq1_noSub_propagates`: carry-forward + `hNoSub` at
+  ONE such index + L7h ⇒ `hNoSub` on the whole tail and the committed-radius floor
+  `min(Δ_{K₁}, γ·Δacc)`, with no Δ° reset. `sq1_noSub_once_fTail_false` is SQ1-T6c with
+  `hNoSub` assumed once. `sq1_noSub_of_start_floor` is the code-side discharge: a start radius
+  `≥ Δfl` at one late index.
+- **Refutation side.** RULE-LEVEL `sq1_noSub_early_index_countermodel`: an all-f run with
+  `χ ≡ 1`, `pred > 0`, a radius-dependent trial, `h → 0`, every other row, and `hNoSub` at
+  major 0. `hNoSub` nevertheless fails at every later major and the radii vanish, so an early
+  (pre-`K⋆`) compatible commit does not propagate. Its "radii vanish" conjunct cannot happen
+  in shipped code: the floor intervenes (at major 18 at the default `trust_region_min`). It
+  also fits an ungated first-acceptable-rung ladder
+  (`sq1_noSub_early_index_countermodel_ungated_ladder`).
+- **Consistency side (R6).** RULE-LEVEL `sq1_noSub_propagates_consistent`: one all-f run with
+  `χ ≡ 1`, `h_k > 0`, `φ` unbounded below, one Armijo backtrack per major and strict
+  carry-forward satisfies every hypothesis of `sq1_noSub_propagates`, `hsmall` included. Its
+  not-exercised list is in statements doc §10.
+- **FINDING for the lead (code @ f651ed1f8).** The shipped radius never drops below
+  `trust_region_min` (validated `> 0`). Every shrink is `shrink_hits_floor`-guarded. Lead's
+  ruling: hL5 holds with Δfl = trust_region_min on every major the run model represents.
+  [CHANGED 2026-12-14, flag 3; replaces: "A radius collapse is not prevented; it becomes a
+  restoration request or one of the finite stops below, all outside the infinite-run model."] A
+  radius collapse is not prevented. A floor-triggered restoration that RESUMES at h > 0 is a
+  `restore` major inside the run model (r_coh); a restoration that does not resume, and every
+  finite stop listed below, is outside the infinite-run model. Either way it ends the all-f tail
+  the f-branch theorem reasons about. (The stops — `kTrustRegionFloor`,
+  `kFinishQpFailure` at a feasible point, a non-resumed restoration, and the non-finite
+  `kNumericalError` exits — are listed by site in statements doc §10.) §5 items 1–2 ("L5 NOT
+  satisfied") and §8 are marked [SUPERSEDED by §10, 2026-12-14], with a restatement. Scale
+  (rule 7): `Δ` is in engine units, and at the default `trust_region_min = 1e-10` the regime
+  where the floor makes `hNoSub` automatic lies far below the default feasibility tolerance.
+- **v0.2.1 reading.** The f-branch conclusion needs neither a new reset nor a new re-entry
+  guard, for the `hL5` ROW only: T3 stays a conditional schema on L3, L6, L7 and the run-model
+  exclusions. A re-entry guard alone would not substitute for a floor. A Δ° reset changes the
+  scale at which `hNoSub` becomes automatic, not validity; it still raises the propagated
+  committed-radius floor from `min(Δ_{K₁}, γ·Δacc)` to `min(Δ°, γ·Δacc)`. Statements doc §10
+  lists what a KLV26 reset provides that the floor does not.
+
+**2026-12-14 (append, reviewed 2026-12-14 — P-2: consistency witnesses that FIRE the certificate):** new
+module `CriticalityFiringModels.lean` (statements docs §11, both). RULE-LEVEL.
+- **SQ-1.** `sq1_trichotomy_fires_consistent` and `sq1_fTail_liminf_fires_consistent` run on
+  `sq3Run`. That run has f-steps only, with `h_k > 0`, `pred = ½·χ·min(χ, Δ) > 0` and one
+  genuine Armijo backtrack per major. The hL3/hL7f/hL7h packages are non-vacuous: the gates
+  open at major 0, so the rows are genuinely true inequalities there (T3 consumes rows only
+  inside a contradiction branch no consistent model realizes). hL7h's gate is load-bearing.
+- **IF-2.** `wb_theorem2_cert_fires` runs on the reviewed `if2Run` with the IL2 package
+  `ε₁ = 1`, `ε₂ = ε²`. The gate is open at major 0 for every `ε ≤ 1`, so the certificate is
+  [CHANGED 2026-12-14, flag 4; was "used"] non-vacuous: the gate opens at major 0, so the row is
+  a genuinely true inequality there (on this all-f run `wb_theorem2` consumes the IL2 rows only
+  inside `wb_fTail_crit_tendsto`'s contradiction branch, which the run does not realize), and
+  `αmin > 0`.
+- Each witness lists the regimes it does NOT exercise.
+
+**2026-12-14 (append, reviewed 2026-12-14 — P-3: tangential bridge + ν ceiling):** statements doc §12.
+- **(a) The bridge.** New module `SqpCauchyBridge.lean`. `normal_model_cost` (Cauchy–Schwarz)
+  and `tangential_total_bridge` (one step) lead to `sq1_tangential_bridge_package`: a tangential
+  safeguard at `c₁`, `‖n_k‖ ≤ κn·h_k`, `‖∇f‖ ≤ G` and `h → 0` deliver the per-ε gated
+  TOTAL-pred hL3 package at `c₁/2`, with `μc ≥ 2C/(c₁ε)` and `C = κn·(G + ½·κH·κn·hb)`.
+  `sq1_trichotomy_tangential` is T3 with hL3 discharged this way.
+- **(b) The STATEMENT CHANGE.**
+  - The hL3/hL7f/hL7h packages carry KLV26 Lemma 4's ceiling `ν` (FLT02 (3.7)).
+  - T2 gains `{ν} (hν : 0 < ν)`, rows gated by `Δ ≤ ν`, and the conclusion `Δacc ≤ ν`.
+  - hL3 gains a separate above-`ν` clause: the contract value frozen at `ν`, gated by
+    `μc·h ≤ ν`. This is a common consequence of both monotone `Δq` and the safeguard's
+    contract, so assuming it is weaker than assuming either. No radius cap is used.
+  - T3/T4/T5 and all SQ models are re-proved; T6/T6c/T2b are unchanged.
+  - Reviewed text touched by the change is marked `[CHANGED 2026-12-14, P-3]`.

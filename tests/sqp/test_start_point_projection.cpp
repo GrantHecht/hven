@@ -1,8 +1,8 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// tests/sqp/test_start_point_projection.cpp -- M7 W2 M4: the out-of-box start
-// point, `SqpOptions::project_start_point`, and `SqpCounters::start_point_clamps`.
+// M7 W2 M4: the out-of-box start
+// point, `SqpOptions::project_start_point`, and `SqpCounters::diagnostics.start_point_clamps`.
 //
 // WHAT THE FIXTURE REPRODUCES. CUTEst declares three problems (NET3, STEENBRD,
 // STEENBRE) whose own `x0` lies outside their own declared box, and whose
@@ -34,11 +34,21 @@
 #include <gtest/gtest.h>
 
 #include <hven/core/solver_counters.h>
-#include <hven/drivers/solve_status.h>
-#include <hven/drivers/sqp_solver.h>
-#include <hven/model/nlp_model.h>
+#include <hven/core/solver_status.h>
+#include <hven/detail/model/nlp_model.h>
+#include <hven/detail/model/problem_access.h>
+#include <hven/detail/sqp/sqp_solver_impl.h>
+#include <hven/detail/warmstart/sqp_warm_access.h>
 
-namespace hven::solvers {
+#include "qp/support/witness_view.h"
+
+using namespace hven::detail;
+
+namespace {
+using hven::detail::SqpWarmAccess;
+} // namespace
+
+namespace hven {
 namespace {
 
 constexpr double kInf = std::numeric_limits<double>::infinity();
@@ -101,7 +111,7 @@ OutOfBoxSqrtModel unit_box_model() { return OutOfBoxSqrtModel(vec2(1.0, 1.0), ve
 
 SqpOptions quiet_options(bool project) {
     SqpOptions o;
-    o.common.print_level = 10;
+    o.common.verbosity = hven::Verbosity::kSilent;
     o.project_start_point = project;
     return o;
 }
@@ -109,14 +119,30 @@ SqpOptions quiet_options(bool project) {
 /// Every counter, through the tables, so a field added without a thought here
 /// is still compared.
 void expect_same_counters(const SqpCounters &a, const SqpCounters &b, const char *tag) {
-#define HVEN_TEST_SAME(f, absent) EXPECT_EQ(a.f, b.f) << tag << " " #f;
+#define HVEN_TEST_SAME(f, absent, doc) EXPECT_EQ(a.f, b.f) << tag << " " #f;
     HVEN_SQP_COUNTERS_FIELDS(HVEN_TEST_SAME)
 #undef HVEN_TEST_SAME
-#define HVEN_TEST_SAME(f, absent) EXPECT_EQ(a.ssn.f, b.ssn.f) << tag << " ssn." #f;
+#define HVEN_TEST_SAME(f, absent, doc) EXPECT_EQ(a.diagnostics.f, b.diagnostics.f) << tag << " " #f;
+    HVEN_SQP_DIAGNOSTIC_COUNTERS_FIELDS(HVEN_TEST_SAME)
+#undef HVEN_TEST_SAME
+#define HVEN_TEST_SAME(f, absent, doc)                                                             \
+    EXPECT_EQ(a.diagnostics.ssn.f, b.diagnostics.ssn.f) << tag << " ssn." #f;
     HVEN_SSN_COUNTERS_FIELDS(HVEN_TEST_SAME)
 #undef HVEN_TEST_SAME
-#define HVEN_TEST_SAME(f, absent) EXPECT_EQ(a.ipqp.f, b.ipqp.f) << tag << " ipqp." #f;
+#define HVEN_TEST_SAME(f, absent, doc)                                                             \
+    EXPECT_EQ(a.diagnostics.ipqp.f, b.diagnostics.ipqp.f) << tag << " ipqp." #f;
     HVEN_IPQP_COUNTERS_FIELDS(HVEN_TEST_SAME)
+#undef HVEN_TEST_SAME
+#define HVEN_TEST_SAME(f, absent, doc)                                                             \
+    EXPECT_EQ(hven::test::witness_view(a.diagnostics.experimental).f,                              \
+              hven::test::witness_view(b.diagnostics.experimental).f)                              \
+        << tag << " witness." #f;
+    HVEN_TEST_WITNESS_VIEW(HVEN_TEST_SAME)
+#undef HVEN_TEST_SAME
+#define HVEN_TEST_SAME(f, absent, doc)                                                             \
+    EXPECT_EQ(a.diagnostics.terminal_certificate.f, b.diagnostics.terminal_certificate.f)          \
+        << tag << " terminal_certificate." #f;
+    HVEN_TERMINAL_CERTIFICATE_COUNTERS_FIELDS(HVEN_TEST_SAME)
 #undef HVEN_TEST_SAME
 }
 
@@ -133,7 +159,7 @@ TEST(StartPointProjection, OffTakesAnOutOfBoxStartVerbatimAndExitsNumericalError
     OutOfBoxSqrtModel model = unit_box_model();
     SqpSolver driver(quiet_options(/*project=*/false));
     SqpResult out;
-    ASSERT_NO_THROW(out = driver.solve(model, vec2(-1.0, -1.0)));
+    ASSERT_NO_THROW(out = driver.solve(hven::detail::problem_ref(model), vec2(-1.0, -1.0)));
 
     EXPECT_EQ(out.status, SolveStatus::kNumericalError);
     EXPECT_TRUE(std::isnan(out.f));
@@ -142,20 +168,20 @@ TEST(StartPointProjection, OffTakesAnOutOfBoxStartVerbatimAndExitsNumericalError
     // The solve stood where the caller pointed, and says so.
     EXPECT_EQ(out.x, vec2(-1.0, -1.0));
     // Nothing was clamped, because nothing clamps at OFF.
-    EXPECT_EQ(out.counters.start_point_clamps, 0);
+    EXPECT_EQ(out.counters.diagnostics.start_point_clamps, 0);
     // The cold hand-off the exit's own comment promises, so a caller retrying
     // from a corrected x0 is honoured.
-    EXPECT_FALSE(out.warm_start.valid);
+    EXPECT_FALSE(SqpWarmAccess::state(out.sqp_warm_start).valid);
 }
 
 TEST(StartPointProjection, OffIsUnchangedOnAnInBoxStart) {
     OutOfBoxSqrtModel model = unit_box_model();
     SqpSolver driver(quiet_options(/*project=*/false));
-    const SqpResult out = driver.solve(model, vec2(2.0, 3.0));
+    const SqpResult out = driver.solve(hven::detail::problem_ref(model), vec2(2.0, 3.0));
 
     EXPECT_EQ(out.status, SolveStatus::kOptimal);
     EXPECT_NEAR(out.f, -2.0 * std::sqrt(5.0), 1e-9);
-    EXPECT_EQ(out.counters.start_point_clamps, 0);
+    EXPECT_EQ(out.counters.diagnostics.start_point_clamps, 0);
 }
 
 // ---------------------------------------------------------------------------
@@ -165,14 +191,14 @@ TEST(StartPointProjection, OffIsUnchangedOnAnInBoxStart) {
 TEST(StartPointProjection, OnSolvesTheOutOfBoxStartAndCountsBothComponents) {
     OutOfBoxSqrtModel model = unit_box_model();
     SqpSolver driver(quiet_options(/*project=*/true));
-    const SqpResult out = driver.solve(model, vec2(-1.0, -1.0));
+    const SqpResult out = driver.solve(hven::detail::problem_ref(model), vec2(-1.0, -1.0));
 
     EXPECT_EQ(out.status, SolveStatus::kOptimal);
     EXPECT_NEAR(out.f, -2.0 * std::sqrt(5.0), 1e-9);
     EXPECT_NEAR(out.x(0), 5.0, 1e-7);
     EXPECT_NEAR(out.x(1), 5.0, 1e-7);
     // EXACT: two components lay strictly outside, both below their lower bound.
-    EXPECT_EQ(out.counters.start_point_clamps, 2);
+    EXPECT_EQ(out.counters.diagnostics.start_point_clamps, 2);
 }
 
 TEST(StartPointProjection, OnCountsOnlyTheComponentsStrictlyOutsideTheBox) {
@@ -180,11 +206,17 @@ TEST(StartPointProjection, OnCountsOnlyTheComponentsStrictlyOutsideTheBox) {
     SqpSolver driver(quiet_options(/*project=*/true));
 
     // One below its lower bound, one already inside.
-    EXPECT_EQ(driver.solve(model, vec2(-1.0, 3.0)).counters.start_point_clamps, 1);
+    EXPECT_EQ(driver.solve(hven::detail::problem_ref(model), vec2(-1.0, 3.0))
+                  .counters.diagnostics.start_point_clamps,
+              1);
     // One below, one ABOVE: the count is a component count and covers both sides.
-    EXPECT_EQ(driver.solve(model, vec2(-1.0, 9.0)).counters.start_point_clamps, 2);
+    EXPECT_EQ(driver.solve(hven::detail::problem_ref(model), vec2(-1.0, 9.0))
+                  .counters.diagnostics.start_point_clamps,
+              2);
     // ON A BOUND is not OUTSIDE it: the predicate is strict.
-    EXPECT_EQ(driver.solve(model, vec2(1.0, 5.0)).counters.start_point_clamps, 0);
+    EXPECT_EQ(driver.solve(hven::detail::problem_ref(model), vec2(1.0, 5.0))
+                  .counters.diagnostics.start_point_clamps,
+              0);
 }
 
 TEST(StartPointProjection, OnLeavesAnInBoxStartByteIdenticalToOff) {
@@ -195,18 +227,18 @@ TEST(StartPointProjection, OnLeavesAnInBoxStartByteIdenticalToOff) {
     const Vec x0 = vec2(2.0, 3.0);
 
     SqpSolver off(quiet_options(/*project=*/false));
-    const SqpResult a = off.solve(model, x0);
+    const SqpResult a = off.solve(hven::detail::problem_ref(model), x0);
     SqpSolver on(quiet_options(/*project=*/true));
-    const SqpResult b = on.solve(model, x0);
+    const SqpResult b = on.solve(hven::detail::problem_ref(model), x0);
 
     ASSERT_EQ(a.status, SolveStatus::kOptimal);
     EXPECT_EQ(b.status, a.status);
     EXPECT_EQ(b.f, a.f);
     EXPECT_EQ(b.x, a.x);
-    EXPECT_EQ(b.kkt_residual, a.kkt_residual);
+    EXPECT_EQ(b.convergence.kkt_residual, a.convergence.kkt_residual);
     EXPECT_EQ(b.iterations, a.iterations);
     EXPECT_EQ(b.history.size(), a.history.size());
-    EXPECT_EQ(b.counters.start_point_clamps, 0);
+    EXPECT_EQ(b.counters.diagnostics.start_point_clamps, 0);
     expect_same_counters(a.counters, b.counters, "in-box ON vs OFF");
 }
 
@@ -222,14 +254,14 @@ TEST(StartPointProjection, OnLandsAFixedVariableExactlyOnItsValueAndLeavesInfini
     SqpSolver driver(quiet_options(/*project=*/true));
     Vec first;
     driver.set_iteration_callback([&first](const IterationEvent &e) {
-        if (first.size() == 0 && e.depth.value_or(0) == 0) {
+        if (first.size() == 0 && (e.sqp ? e.sqp->depth : Index{0}) == 0) {
             first = e.x;
         }
         return CallbackAction::kContinue;
     });
-    const SqpResult out = driver.solve(model, vec2(4.0, 9.0));
+    const SqpResult out = driver.solve(hven::detail::problem_ref(model), vec2(4.0, 9.0));
 
-    EXPECT_EQ(out.counters.start_point_clamps, 2);
+    EXPECT_EQ(out.counters.diagnostics.start_point_clamps, 2);
     ASSERT_EQ(first.size(), 2);
     // EXACTLY its value, not near it.
     EXPECT_EQ(first(0), 2.0);
@@ -244,18 +276,18 @@ TEST(StartPointProjection, OnMovesNothingWhereTheBoundIsInfinite) {
     // The objective is unbounded below on this box, so the solve is capped:
     // this pin is about the START POINT, not about where the iteration goes.
     SqpOptions opts = quiet_options(/*project=*/true);
-    opts.max_iter = 2;
+    opts.common.max_iterations = 2;
     SqpSolver driver(opts);
     Vec first;
     driver.set_iteration_callback([&first](const IterationEvent &e) {
-        if (first.size() == 0 && e.depth.value_or(0) == 0) {
+        if (first.size() == 0 && (e.sqp ? e.sqp->depth : Index{0}) == 0) {
             first = e.x;
         }
         return CallbackAction::kContinue;
     });
-    const SqpResult out = driver.solve(model, vec2(1e6, 1e6));
+    const SqpResult out = driver.solve(hven::detail::problem_ref(model), vec2(1e6, 1e6));
 
-    EXPECT_EQ(out.counters.start_point_clamps, 0);
+    EXPECT_EQ(out.counters.diagnostics.start_point_clamps, 0);
     ASSERT_EQ(first.size(), 2);
     EXPECT_EQ(first(0), 1e6);
     EXPECT_EQ(first(1), 1e6);
@@ -268,10 +300,13 @@ TEST(StartPointProjection, OnStillRefusesANonFiniteStartPoint) {
     OutOfBoxSqrtModel model = unit_box_model();
     SqpSolver driver(quiet_options(/*project=*/true));
 
-    EXPECT_THROW(driver.solve(model, vec2(std::numeric_limits<double>::quiet_NaN(), 3.0)),
+    EXPECT_THROW(driver.solve(hven::detail::problem_ref(model),
+                              vec2(std::numeric_limits<double>::quiet_NaN(), 3.0)),
                  std::invalid_argument);
-    EXPECT_THROW(driver.solve(model, vec2(kInf, 3.0)), std::invalid_argument);
-    EXPECT_THROW(driver.solve(model, Vec::Constant(3, 2.0)), std::invalid_argument);
+    EXPECT_THROW(driver.solve(hven::detail::problem_ref(model), vec2(kInf, 3.0)),
+                 std::invalid_argument);
+    EXPECT_THROW(driver.solve(hven::detail::problem_ref(model), Vec::Constant(3, 2.0)),
+                 std::invalid_argument);
 }
 
 TEST(StartPointProjection, TheOptionsValidatorAcceptsBothStatesAndTheDumpCarriesTheField) {
@@ -285,7 +320,7 @@ TEST(StartPointProjection, TheOptionsValidatorAcceptsBothStatesAndTheDumpCarries
     EXPECT_NO_THROW(validate(o));
 
     // The dump's own line, in declaration position; the LINE COUNT and the
-    // field count are pinned by tests/drivers/test_options_dump.cpp.
+    // field count are pinned by tests/solver/test_options_dump.cpp.
     std::ostringstream os;
     dump_options(o, os);
     EXPECT_NE(os.str().find("project_start_point = true\n"), std::string::npos) << os.str();
@@ -301,13 +336,13 @@ TEST(StartPointProjection, TheDefaultProjectsAndSolvesTheNanStartShape) {
     EXPECT_TRUE(SqpOptions{}.project_start_point);
     OutOfBoxSqrtModel model = unit_box_model();
     SqpOptions o;
-    o.common.print_level = 10;
+    o.common.verbosity = hven::Verbosity::kSilent;
     SqpSolver driver(o);
-    const SqpResult out = driver.solve(model, vec2(-1.0, -1.0));
+    const SqpResult out = driver.solve(hven::detail::problem_ref(model), vec2(-1.0, -1.0));
 
     EXPECT_EQ(out.status, SolveStatus::kOptimal);
     EXPECT_NEAR(out.f, -2.0 * std::sqrt(5.0), 1e-9);
-    EXPECT_EQ(out.counters.start_point_clamps, 2);
+    EXPECT_EQ(out.counters.diagnostics.start_point_clamps, 2);
 }
 
 // ---------------------------------------------------------------------------
@@ -326,4 +361,4 @@ TEST(StartPointProjection, TheBoxHalfOfHIsTheL1DistanceToTheBox) {
     EXPECT_THROW(box_violation_l1(Vec::Zero(3), lo, up), std::invalid_argument);
 }
 
-} // namespace hven::solvers
+} // namespace hven
