@@ -145,6 +145,19 @@ struct SolverContext {
     /// W&B 2006 A-5.6 to A-5.8 test each corrected point once, at its own fraction-to-boundary
     /// step.
     bool single_trial_ = false;
+
+    /// The experimental key `ipm.barrier_model_slope` (default false): the generic ladder's model
+    /// slope (the switching condition's and the Armijo test's m_f, the filter's minimum step) is
+    /// the directional derivative of the barrier objective the ladder tests (W&B 2006 Eqs. (19),
+    /// (20), (23)), not the Lagrangian's -- see barrier_model_slope() in
+    /// ipm_solver_globalization.cpp. False keeps the v0.2.0 slope token for token.
+    bool barrier_model_slope_ = false;
+
+    /// Read only under barrier_model_slope_ and outside restoration: the gradient of the objective
+    /// term the ladder's trial objective carries at the current primals (the solver's objective-
+    /// scaled grad f), or nullptr when that term is identically zero (the SOE stage). Inside an
+    /// active restoration phase the restoration strategy supplies its own objective's slope.
+    const Eigen::VectorXd *ls_objective_gradient_ = nullptr;
 };
 
 } // namespace hven::detail

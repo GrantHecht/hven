@@ -330,6 +330,15 @@ class RestorationStrategy {
             "implement the nested restoration surface");
     }
 
+    /// d/dalpha at alpha = 0 of trial_objective's elastic term, rho * sum(dn + dp) over both
+    /// channels (the term's x part is add_nested_gradient's). Read only by the generic ladder
+    /// under the experimental `ipm.barrier_model_slope`.
+    virtual double trial_objective_elastic_slope() const {
+        throw std::logic_error(
+            "RestorationStrategy::trial_objective_elastic_slope called on a strategy that does "
+            "not implement the nested restoration surface");
+    }
+
   protected:
     /// Per-phase diagnostics (write-only via append_diagnostics()) and the
     /// entry-permission budget counter entry_permitted() reads. Both concrete

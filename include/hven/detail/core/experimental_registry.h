@@ -124,7 +124,20 @@
       "test, after the filter is augmented with the iterate). Extended backtracking is inert. "    \
       "Refused under acceptance_mode kClassicMerit, whose ladder it does not change. False (the " \
       "default): after max_line_search_backtracks rejected trials the step one division below "   \
-      "the last trial is committed untested (counted by ipm.untested_step_commits).")
+      "the last trial is committed untested (counted by ipm.untested_step_commits).")            \
+    X(8, barrier_model_slope, false, false, r_any(), "0.2.1",                                     \
+      "EXPERIMENTAL -- the default flip is pending a ruling on the evidence. The model slope of " \
+      "the filter, funnel and merit line searches is the directional derivative of the barrier "  \
+      "objective the line search tests. True: the switching condition, the Armijo test and the "  \
+      "filter's minimum step (Waechter-Biegler 2006 Eqs. (19), (20), (23)) read grad "            \
+      "phi_mu(x)'d: the objective term's gradient (objective scaling included; inside "           \
+      "restoration the restoration objective's, the nested phase's elastic term included), "      \
+      "-mu/s on the slacks and the variable bounds' barrier gradient (one-sided damping "         \
+      "included) on the fraction-to-boundary scaled step. The trial evaluation's slack reset is " \
+      "not part of the slope. Refused under acceptance_mode kClassicMerit, whose merit "          \
+      "functions keep their own slopes. False (the default): the slope is the Lagrangian's, "     \
+      "(grad f + J'lambda + bound terms)'dx + (lambda_I - mu/s)'ds, which differs from the "      \
+      "tested function's by lambda'(J dx + ds) and can have the opposite sign.")
 #define HVEN_EXPERIMENTAL_REMOVED_OPTIONS(X) /* empty at v0.2.0 */
 
 #if defined(HVEN_TESTING)

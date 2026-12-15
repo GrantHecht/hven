@@ -847,6 +847,62 @@ void modern_eval_trial_point(SolverContext &ctx, double obj_scale, double mu, do
 
     theta = RHS2.tail(ec + ic).template lpNorm<1>();
 }
+
+// barrier_model_slope -- the experimental `ipm.barrier_model_slope` model slope: the directional
+// derivative, at alpha = 0, of the barrier objective modern_eval_trial_point evaluates along the
+// fraction-to-boundary scaled DXSL (W&B 2006 Eqs. (19), (20), (23) and W&B 2005 Eq. (10) state
+// the switching condition, the Armijo test and alpha_min on grad phi_mu(x_k)' d_k):
+//
+//   phi(alpha) = [objective term at x + alpha dx] - mu sum ln(s + alpha ds)
+//                + [variable-bound barrier at x + alpha dx, kappa_d damping included]
+//
+// so phi'(0) = g' dx - mu sum ds_i / s_i + b' dx, with g the objective term's gradient and b the
+// bound barrier's mu-form gradient (accumulate_bound_barrier_gradient, the exact gradient of
+// bound_barrier_objective). The objective term is the solver's objective-scaled f (gradient
+// ctx.ls_objective_gradient_, null when the term is zero), or inside an active restoration phase
+// the restoration objective: the proximal term (add_proximal_gradient), or the nested phase's
+// trial_objective, whose derivative also carries its elastic term rho sum(dn + dp) (the elastic
+// steps enter the trial at alpha, not alpha * alpha_p, exactly as trial_objective evaluates them).
+//
+// Not modelled: the trial evaluation's slack reset (a row with g_i(x + alpha dx) < 0 takes
+// s_i = -g_i). It moves the tested phi only where it fires; on a row whose current residual is
+// zero its derivative -mu grad g_i' dx / s_i equals the -mu ds_i / s_i used here up to the
+// linear solve (grad g_i' dx + ds_i = -(g_i + s_i) = 0 on the linearization). Ipopt's slope
+// likewise ignores its slack adjustment.
+double barrier_model_slope(const SolverContext &ctx, double mu, const Eigen::VectorXd &XSL,
+                           const Eigen::VectorXd &DXSL, Eigen::VectorXd &grad_scratch) {
+    const int pv = ctx.primal_vars_;
+    const int sv = ctx.slack_vars_;
+    const int ic = ctx.inequal_cons_;
+    const auto x = XSL.head(pv);
+    const auto dx = DXSL.head(pv);
+
+    double slope = 0.0;
+    if (ctx.restoration_ && ctx.restoration_->is_active()) {
+        grad_scratch.setZero(pv);
+        if (ctx.restoration_->is_nested()) {
+            ctx.restoration_->add_nested_gradient(mu, x, grad_scratch);
+            slope += ctx.restoration_->trial_objective_elastic_slope();
+        } else {
+            ctx.restoration_->add_proximal_gradient(x, grad_scratch);
+        }
+        slope += grad_scratch.dot(dx);
+    } else if (ctx.ls_objective_gradient_ != nullptr) {
+        slope += ctx.ls_objective_gradient_->head(pv).dot(dx);
+    }
+
+    const auto s = XSL.segment(pv, sv);
+    const auto ds = DXSL.segment(pv, sv);
+    for (int i = 0; i < ic; i++)
+        slope += -mu * ds[i] / s[i];
+
+    if (ctx.bounds_) {
+        grad_scratch.setZero(pv);
+        detail::accumulate_bound_barrier_gradient(x, *ctx.bounds_, mu, grad_scratch);
+        slope += grad_scratch.dot(dx);
+    }
+    return slope;
+}
 } // namespace
 
 // BacktrackingLineSearch — step-length mechanism. max_step_to_boundary and
@@ -1037,10 +1093,18 @@ double BacktrackingLineSearch::generic_line_search(
     current.objective = prim_obj;
     current.auxiliary = barr_obj;
 
-    // Directional derivative of the smooth objective ϕ_μ along the (already
-    // fraction-to-boundary-scaled) step: ∇ϕ_μ(z_k)ᵀd = RHS.prim_dual_grad ·
-    // DXSL.primals_slacks — the exact quantity ls_l1/ls_auglang call `vv`.
-    const double dirderiv = v_rhs.prim_dual_grad().dot(v_dxsl.primals_slacks());
+    // The model slope along the (already fraction-to-boundary-scaled) step. The v0.2.0 slope is
+    // RHS.prim_dual_grad · DXSL.primals_slacks -- the quantity ls_l1/ls_auglang call `vv` -- and
+    // that is the LAGRANGIAN's directional derivative, not ϕ_μ's: RHS.prim_dual_grad holds
+    // (grad f + J'lambda + bound terms, lambda_I - mu/s), so it differs from grad phi_mu' d by
+    // lambda'(J dx + [0; ds]), which on a step satisfying the linearized constraints is
+    // lambda'(-c) -- of either sign, and dominant far from feasibility with large multipliers
+    // (HS99EXP: -1957 against the tested function's +5.2e7). Under the experimental
+    // `ipm.barrier_model_slope` it is the directional derivative of the barrier objective the
+    // ladder tests (barrier_model_slope above).
+    const double dirderiv = ctx.barrier_model_slope_
+                                ? barrier_model_slope(ctx, mu, XSL, DXSL, slope_grad_scratch_)
+                                : v_rhs.prim_dual_grad().dot(v_dxsl.primals_slacks());
 
     // THE MINIMUM-STEP LADDER (experimental `ipm.line_search_alpha_min`; off by default, and then
     // the loop below is the v0.2.0 fixed-count ladder, token for token in its arithmetic). On:
@@ -2991,6 +3055,11 @@ NestedL1Restoration::trial_objective(double mu, double alpha,
     const Eigen::VectorXd dx = trial_primals - x_r_;
     const double prox = 0.5 * eta * dr2_.dot(dx.cwiseProduct(dx));
     return kRestoPenaltyParameter * slack_sum + prox;
+}
+
+double NestedL1Restoration::trial_objective_elastic_slope() const {
+    // d/dalpha of rho * sum(n + alpha*dn + p + alpha*dp) (trial_objective's elastic term).
+    return kRestoPenaltyParameter * (dn_e_.sum() + dp_e_.sum() + dn_i_.sum() + dp_i_.sum());
 }
 
 void NestedL1Restoration::trial_residual_shift(double alpha,

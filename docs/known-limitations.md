@@ -40,6 +40,32 @@ Option names are as in [options-reference.md](options-reference.md), counter nam
    after the filter is augmented with the iterate). The merit test (`kMerit`) has no published
    round-off relaxation and is not relaxed. The experimental counter `ipm.untested_step_commits`
    counts the untested commits of a solve.
+
+   Under `kFilter`, `kFunnel` and `kMerit` the line search's model slope -- the switching
+   condition's and the Armijo test's predicted decrease, and the filter's minimum step -- is the
+   Lagrangian's directional derivative, `(grad f + J'lambda + bound terms)'dx + (lambda_I -
+   mu/s)'ds`, while the function the ladder tests is the barrier objective. The two differ by
+   `lambda'(J dx + ds)`, which on a step that satisfies the linearized constraints is `-lambda'c`:
+   away from feasibility, with large multipliers, the model can predict a decrease where the tested
+   function increases (HS99EXP: -1957 against +5.2e7), so the Armijo test is unsatisfiable and the
+   ladder runs out. *Today:* the experimental key `experimental.ipm.barrier_model_slope` (0.2.1,
+   off by default) uses the barrier objective's own directional derivative `grad phi_mu(x)'d`
+   (Waechter-Biegler 2006 Eqs. (19), (20), (23)): the objective term's gradient (objective scaling
+   included; inside a restoration phase the restoration objective's, the nested phase's elastic
+   term included), `-mu/s` on the slacks and the variable bounds' barrier gradient (one-sided
+   damping included), on the fraction-to-boundary scaled step. Not part of the slope: the trial
+   evaluation's slack reset (a row whose constraint is strictly satisfied at the trial takes the
+   slack that closes it; on a row whose current residual is zero its derivative equals the slack
+   term to the accuracy of the linear solve). Lean: `corrected_27b`
+   (`proofs/lean/GlobalizationProofs/IpmConformed.lean`, IC-2) proves the one-dimensional Taylor
+   bound `|phi(alpha) - phi(0) - alpha phi'(0)| <= L alpha^2` on `(0, 1]` for a function whose
+   derivative is `L t`-Lipschitz at 0 -- the shape of Waechter-Biegler 2005 Lemma 3's (27b) for the
+   model `alpha phi'(0)` -- and `T4_27b_fails` (`ModelConsistency.lean`) that (27b) cannot hold for
+   the Lagrangian slope at an infeasible iterate with `lambda'c != 0`. It does not prove that the
+   C++ expression computes `phi'(0)` (the finite-difference tests in
+   `tests/ipm/test_barrier_model_slope.cpp` check that) or that `L` is uniform over a run. A
+   second-order correction's trial is judged on the slope of its own corrected direction (as
+   without the key), not on the original direction's as Waechter-Biegler 2006 A-5.7 states.
 2. **Interior-point barrier parameter in free mode.** Under the default barrier governor
    (`advanced.barrier_governor_mode` `kMonitored`), free mode may change the barrier parameter at
    every iteration. The acceptance state (the filter, or the funnel under `kFunnel`) is reset only
