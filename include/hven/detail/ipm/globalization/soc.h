@@ -114,7 +114,10 @@ RecoveryChain::Action soc_run_loop(double first_trial_violation, int max_soc, In
 /// fraction-to-boundary scaled and the FULL acceptance backtrack re-runs on it
 /// THROUGH THE MECHANISM (run_acceptance_backtrack), so the corrected trial
 /// faces the same criteria as the ordinary step — this is what lets SOC compose
-/// with every acceptance strategy rather than only classic merit. An accepted
+/// with every acceptance strategy rather than only classic merit. Under the
+/// experimental `ipm.line_search_alpha_min` the corrected point is instead tested
+/// once, at its own fraction-to-boundary step, and the seed and accumulation use
+/// the tested points' primal steps (W&B 2006 A-5.5 to A-5.9). An accepted
 /// corrected step replaces the rejected one (kRetry); once the violation
 /// stagnates or the Settings::max_soc_ cap is hit, the originally-rejected step
 /// is taken (kAcceptAsIs — bit-identical to the no-SOC path).

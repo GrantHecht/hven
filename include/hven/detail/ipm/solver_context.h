@@ -139,6 +139,12 @@ struct SolverContext {
     /// (W&B 2006 §3.9), so the ladder takes the full step once its point evaluates, without the
     /// acceptance test.
     bool tiny_step_ = false;
+
+    /// Under the experimental key only, set by the second-order correction around its acceptance
+    /// test (never for the main step's ladder): the ladder tests its first trial and stops, as
+    /// W&B 2006 A-5.6 to A-5.8 test each corrected point once, at its own fraction-to-boundary
+    /// step.
+    bool single_trial_ = false;
 };
 
 } // namespace hven::detail

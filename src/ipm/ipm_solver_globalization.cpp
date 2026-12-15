@@ -1059,6 +1059,9 @@ double BacktrackingLineSearch::generic_line_search(
             if (j >= max_trials)
                 break;
         } else if (j > 0) {
+            // A second-order correction's trial (W&B 2006 A-5.6 to A-5.8): tested once.
+            if (ctx.single_trial_)
+                break;
             if (report.alpha_min == 0.0)
                 report.alpha_min = acceptance.minimum_step_length(current, dirderiv);
             if (alpha < report.alpha_min) {
@@ -1479,7 +1482,24 @@ RecoveryChain::Action SocRecovery::on_step_rejected(
         // mutates them), so this early return needs no restore.
         return Action::kAcceptAsIs;
     }
-    c_soc = RHS.tail(ncons) + trial_cons;
+    // Under the experimental `ipm.line_search_alpha_min` the correction follows W&B 2006 A-5.5 to
+    // A-5.9 (Ipopt TrySecondOrderCorrection): the seed is (27) with the first trial's primal
+    // fraction-to-boundary step alpha_{k,0} (alphap; DXSL already carries it), each corrected
+    // point x_soc = x_k + alpha_soc d_cor is tested ONCE at its own step (28) -- never a ladder on
+    // the corrected direction -- and the next correction accumulates
+    // c_soc <- alpha_soc c_soc + c(x_soc) at that tested point. Off: the v0.2.0 correction.
+    const bool paper_soc = ctx.alpha_min_ladder_;
+    // The factor max_primal_dual_step scaled the primal block by (alphap, or min(alphap, alphad)
+    // under kAllMinimum).
+    const auto primal_scale = [&ctx](double ap, double ad) {
+        return ctx.opts_.advanced.step_length_rule == IpmStepLengthRule::kAllMinimum
+                   ? std::min(ap, ad)
+                   : ap;
+    };
+    if (paper_soc)
+        c_soc = primal_scale(alphap_orig, alphad_orig) * RHS.tail(ncons) + trial_cons;
+    else
+        c_soc = RHS.tail(ncons) + trial_cons;
 
     auto do_correction = [&](int /*correction_index*/, double /*prev_violation*/) {
         // Corrected RHS: reuse the factored RHS (objective block unchanged) and
@@ -1514,10 +1534,13 @@ RecoveryChain::Action SocRecovery::on_step_rejected(
         // the rejected one, so it has to be held to the same bounds the
         // rejected one was -- which is the whole reason the scaling lives behind
         // one shared entry point rather than being re-derived here.
+        double alpha_soc_ftb = 1.0;
         if (ctx.inequal_cons_ > 0 || ctx.bounds_ ||
-            (ctx.restoration_ && ctx.restoration_->is_active() && ctx.restoration_->is_nested()))
+            (ctx.restoration_ && ctx.restoration_->is_active() && ctx.restoration_->is_nested())) {
             mechanism.max_primal_dual_step(XSL, dxsl_soc, ctx.opts_.fraction_to_boundary, alphap,
                                            alphad, ctx);
+            alpha_soc_ftb = primal_scale(alphap, alphad);
+        }
 
         // Re-run the full acceptance backtrack on the corrected direction,
         // through the mechanism so the SAME acceptance criteria the ordinary
@@ -1528,10 +1551,13 @@ RecoveryChain::Action SocRecovery::on_step_rejected(
         // verdict and, on rejection, the first corrected trial's infeasibility
         // (theta_at_first_rejection_, in the driving path's own norm) without
         // clobbering Citer's recorded signals.
+        // Under the key the test sees the one corrected point (single_trial_).
         IpmIterate trial_iter;
+        ctx.single_trial_ = paper_soc;
         const double alpha_soc = mechanism.run_acceptance_backtrack(
             lsmode, obj_scale, mu, prim_obj, barr_obj, XSL, dxsl_soc, XSL2, RHS, RHS2, acceptance,
             trial_iter, iters, ctx);
+        ctx.single_trial_ = false;
 
         if (trial_iter.accepted) {
             commit_recovered_step(DXSL, alpha, Citer, dxsl_soc, alpha_soc, trial_iter);
@@ -1549,13 +1575,16 @@ RecoveryChain::Action SocRecovery::on_step_rejected(
         // An un-evaluable accumulation point leaves no corrected constraint block
         // to carry forward: end the correction loop with the same signal the
         // non-finite direction guard above uses.
+        // Under the key: at the tested point x_soc (the whole fraction-to-boundary scaled
+        // dxsl_soc), weighted by its step alpha_soc (A-5.9); off, at the v0.2.0 ladder's return.
         try {
-            eval_trial_constraints(ctx, obj_scale, XSL, dxsl_soc, alpha_soc, XSL2, trial_cons);
+            eval_trial_constraints(ctx, obj_scale, XSL, dxsl_soc, paper_soc ? 1.0 : alpha_soc, XSL2,
+                                   trial_cons);
         } catch (const EvaluationError &e) {
             note_eval_error(ctx.eval_errors_, e.what());
             return SocCorrectionOutcome{false, std::numeric_limits<double>::infinity()};
         }
-        c_soc = alpha_soc * c_soc + trial_cons;
+        c_soc = (paper_soc ? alpha_soc_ftb : alpha_soc) * c_soc + trial_cons;
         return SocCorrectionOutcome{false, trial_violation};
     };
 
