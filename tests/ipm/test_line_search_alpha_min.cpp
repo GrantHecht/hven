@@ -25,6 +25,7 @@
 #include <cmath>
 #include <limits>
 #include <memory>
+#include <optional>
 #include <set>
 #include <string>
 #include <utility>
@@ -166,6 +167,8 @@ struct LadderDrive {
     IpmIterate citer_;
     std::vector<IpmIterate> iters_;
 
+    bool single_trial_ = false;
+
     explicit LadderDrive(bool alpha_min_ladder, Index max_backtracks = 2)
         : alpha_min_ladder_(alpha_min_ladder) {
         pattern_.resize(program_->kkt_dim_, program_->kkt_dim_);
@@ -189,6 +192,7 @@ struct LadderDrive {
     double run(AcceptanceStrategy &acceptance) {
         SolverContext ctx = inert_.ctx();
         ctx.alpha_min_ladder_ = alpha_min_ladder_;
+        ctx.single_trial_ = single_trial_;
         ctx.ladder_report_ = &report_;
         BacktrackingLineSearch ls;
         return ls.run_acceptance_backtrack(hven::IpmLineSearchMode::kAugmentedLagrangian, 1.0, 1e-3,
@@ -242,6 +246,26 @@ TEST(LineSearchAlphaMin, OnEveryRungRejectedEndsAtAlphaMin) {
     EXPECT_TRUE(d.report_.alpha_min_exit);
     EXPECT_EQ(d.report_.alpha_min, 1e-3);
     EXPECT_EQ(d.citer_.first_rejection_iter, 0);
+}
+
+// On, a second-order correction's test (single_trial_, W&B 2006 A-5.6 to A-5.8): the corrected
+// point is tested once, at alpha = 1 on its fraction-to-boundary scaled direction, and nothing
+// else -- accepted or not, no ladder runs and no minimum step is asked for.
+TEST(LineSearchAlphaMin, ASecondOrderCorrectionTrialIsTestedOnce) {
+    for (const double accept_at_or_below : {0.0, 1.0}) {
+        SCOPED_TRACE(accept_at_or_below);
+        LadderDrive d(/*alpha_min_ladder=*/true);
+        d.single_trial_ = true;
+        ScriptedAcceptance acceptance(accept_at_or_below, /*alpha_min=*/1e-3);
+        const double alpha = d.run(acceptance);
+        EXPECT_EQ(acceptance.tested_, (std::vector<double>{1.0}));
+        EXPECT_EQ(d.citer_.accepted, accept_at_or_below == 1.0);
+        if (d.citer_.accepted)
+            EXPECT_EQ(alpha, 1.0);
+        EXPECT_EQ(d.report_.rungs_tested, 1);
+        EXPECT_FALSE(d.report_.alpha_min_exit);
+        EXPECT_EQ(acceptance.alpha_min_reads_, 0);
+    }
 }
 
 // On, an alpha_min above 1/2: the first trial is still tested (it always is), then the ladder ends.
@@ -595,6 +619,7 @@ struct LyingProblem final : hven::Nlp {
         gu << 1.0;
     }
     double eval_f(hven::ConstVecRef x) const override {
+        ++f_evals_;
         return value_sign_ * 0.5 * x.squaredNorm();
     }
     void eval_grad_f(hven::ConstVecRef x, hven::VecRef g) const override { g = x; }
@@ -615,6 +640,8 @@ struct LyingProblem final : hven::Nlp {
         v << obj_factor, obj_factor;
     }
     std::string name() const override { return "LyingProblem"; }
+
+    mutable Index f_evals_ = 0; ///< Objective evaluations, every caller.
 
   private:
     double value_sign_;
@@ -759,18 +786,89 @@ TEST(LineSearchAlphaMin, AFailedLadderInsideRestorationStopsStalled) {
     EXPECT_EQ(exp_counter(r, "ipm.untested_step_commits"), 0);
 }
 
-// A second-order correction under the key: its inner ladder is an alpha_min ladder on the corrected
-// direction, and when it fails too the dispatch reads the MAIN ladder's report (the 3d9e7d0da fix):
-// the message's trial count is the main ladder's, the one the rungs counter records.
-TEST(LineSearchAlphaMin, ASecondOrderCorrectionUnderTheKeyCommitsNothingUntested) {
+// A second-order correction under the key (W&B 2006 A-5.5 to A-5.9). The main ladder fails (40
+// trials, down to the floor 1e-12); the first trial does not reduce the violation (the constraint
+// is linear: 0 >= 0), so the correction triggers, and every corrected point fails too while its
+// violation keeps meeting the kappa_soc test (0 <= 0.99 * 0), so all four corrections run. Each
+// corrected point is tested ONCE: per correction one trial evaluation and one accumulation
+// evaluation (c_soc <- alpha_soc c_soc + c(x_soc)), plus the seed's -- 2 * 4 + 1 objective
+// evaluations more than the same solve without corrections (a ladder per correction would add
+// 40 each). The dispatch then reads the MAIN ladder's report (the 3d9e7d0da fix): the last
+// correction's report reads 1 trial and no minimum-step exit, so a dispatch reading it would say
+// "1 trial(s) rejected" and name the cap.
+TEST(LineSearchAlphaMin, ASecondOrderCorrectionUnderTheKeyTestsEachCorrectedPointOnce) {
+    for (const IpmAcceptanceMode mode : {IpmAcceptanceMode::kFilter, IpmAcceptanceMode::kFunnel}) {
+        SCOPED_TRACE(static_cast<int>(mode));
+        const auto with_soc = std::make_shared<LyingProblem>(-1.0, 1.0);
+        IpmOptions o = with_mode(mode, true);
+        o.advanced.max_second_order_corrections = 4;
+        const IpmResult r = solve_nlp(with_soc, kFeasibleStart, o);
+        EXPECT_EQ(r.status, SolveStatus::kStalled);
+        EXPECT_EQ(r.counters.soc_steps, 4);
+        EXPECT_EQ(exp_counter(r, "ipm.untested_step_commits"), 0);
+        EXPECT_EQ(exp_counter(r, "ipm.line_search_rungs_tested"), 40);
+        EXPECT_NE(r.message.find("40 trial(s) rejected"), std::string::npos) << r.message;
+        EXPECT_NE(r.message.find("below the minimum step 1.000e-12"), std::string::npos)
+            << r.message;
+        EXPECT_EQ(r.x, kFeasibleStart) << "nothing moved";
+
+        const auto without_soc = std::make_shared<LyingProblem>(-1.0, 1.0);
+        const IpmResult r0 = solve_nlp(without_soc, kFeasibleStart, with_mode(mode, true));
+        EXPECT_EQ(r0.status, SolveStatus::kStalled);
+        EXPECT_EQ(r0.counters.soc_steps, 0);
+        EXPECT_EQ(with_soc->f_evals_ - without_soc->f_evals_, 2 * 4 + 1);
+    }
+}
+
+// The soft feasibility pre-stage at a current primal-dual error of exactly 0 (the curr_pd == 0
+// corner): v0.2.0 calls that point "trivially reduced" and takes the full step unevaluated; under
+// the key the trial is evaluated and tested like any other (R-3 then asks for a zero trial error).
+// Reached with one variable in [0, 3e-6] started at 1e-6: both bound multipliers seed at the cap
+// 1e3, the reported gradient there is 0, so the error (dual infeasibility; no constraints) is
+// exactly 0 while the barrier gradient is not, and the step is not small. The objective's value
+// rises 1e12 per unit away from the start, so every rung of the ladder is rejected; the gradient
+// reported anywhere but the start is 1, so the evaluated soft trial's error is 1: no soft step.
+struct ZeroErrorProblem final : hven::Nlp {
+    hven::NlpDimensions dimensions() const override { return {1, 0, 0, 1}; }
+    void bounds(hven::VecRef xl, hven::VecRef xu, hven::VecRef, hven::VecRef) const override {
+        xl << 0.0;
+        xu << 3e-6;
+    }
+    double eval_f(hven::ConstVecRef x) const override {
+        if (!start_)
+            start_ = x[0];
+        return 1e12 * std::abs(x[0] - *start_);
+    }
+    void eval_grad_f(hven::ConstVecRef x, hven::VecRef g) const override {
+        g << ((start_ && x[0] == *start_) ? 0.0 : 1.0);
+        if (start_ && x[0] != *start_)
+            ++moved_gradients_;
+    }
+    void eval_g(hven::ConstVecRef, hven::VecRef) const override {}
+    void jacobian_structure(hven::IndexVecRef, hven::IndexVecRef) const override {}
+    void eval_jacobian(hven::ConstVecRef, hven::VecRef) const override {}
+    void hessian_structure(hven::IndexVecRef r, hven::IndexVecRef c) const override {
+        r << 0;
+        c << 0;
+    }
+    void eval_hessian(hven::ConstVecRef, double, hven::ConstVecRef, hven::VecRef v) const override {
+        v << 0.0;
+    }
+    std::string name() const override { return "ZeroErrorProblem"; }
+
+    mutable std::optional<double> start_;
+    mutable Index moved_gradients_ = 0; ///< Gradients asked for away from the start.
+};
+
+TEST(LineSearchAlphaMin, TheSoftPreStageEvaluatesTheTrialAtAZeroError) {
     IpmOptions o = with_mode(IpmAcceptanceMode::kFilter, true);
-    o.advanced.max_second_order_corrections = 4;
-    const IpmResult r = solve_nlp(value_liar(), kFeasibleStart, o);
-    EXPECT_EQ(r.status, SolveStatus::kStalled);
+    o.advanced.restoration_mode = hven::IpmRestorationMode::kL1Nested;
+    const auto nlp = std::make_shared<ZeroErrorProblem>();
+    const IpmResult r = solve_nlp(nlp, (Eigen::VectorXd(1) << 1e-6).finished(), o);
+    EXPECT_GE(exp_counter(r, "ipm.line_search_exhausted_ladders"), 1) << r.message;
+    EXPECT_EQ(exp_counter(r, "ipm.line_search_soft_steps"), 0) << r.message;
+    EXPECT_GE(nlp->moved_gradients_, 1) << "the soft trial was evaluated";
     EXPECT_EQ(exp_counter(r, "ipm.untested_step_commits"), 0);
-    const Index rungs = exp_counter(r, "ipm.line_search_rungs_tested");
-    EXPECT_NE(r.message.find(fmt::format("{} trial(s) rejected", rungs)), std::string::npos)
-        << r.message;
 }
 
 // min (x - 3)^2 from x = 0, with two scripted faults: the first two objective values reported at
