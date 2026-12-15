@@ -8,6 +8,7 @@
 set(_hven_ipm_sources
     test_acceptance_diagnostics.cpp
     test_acceptance_retraction.cpp
+    test_barrier_model_slope.cpp
     test_classic_merit_restoration.cpp
     test_filter_acceptance.cpp
     test_funnel_acceptance.cpp

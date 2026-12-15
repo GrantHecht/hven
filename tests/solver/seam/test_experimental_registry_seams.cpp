@@ -291,11 +291,13 @@ TEST(ExperimentalRegistrySeam, InfoRowsAndTombstonesComeFromTheRegistry) {
         }
     }
     EXPECT_TRUE(found);
-    // The interior-point engine's one experimental row is its own key (0.2.1); every probe row is
+    // The interior-point engine's experimental rows are its own keys (0.2.1); every probe row is
     // SQP-scope.
     for (const hven::OptionInfo &r : hven::ipm_option_info())
         if (r.tier == hven::OptionTier::kExperimental)
-            EXPECT_EQ(r.name, "experimental.ipm.line_search_alpha_min") << r.name;
+            EXPECT_TRUE(r.name == "experimental.ipm.line_search_alpha_min" ||
+                        r.name == "experimental.ipm.barrier_model_slope")
+                << r.name;
     const auto &dead = hven::removed_experimental_options();
     ASSERT_EQ(dead.size(), 3U);
     EXPECT_EQ(dead[0].id, 4294967281u);
