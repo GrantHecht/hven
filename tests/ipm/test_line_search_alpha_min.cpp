@@ -2,30 +2,36 @@
 // (see LICENSE).
 
 // v0.2.1 (globalization soundness): the experimental key `ipm.line_search_alpha_min` -- the
-// interior-point line search never commits a step its acceptance test did not accept.
+// interior-point line search never commits a step its acceptance test did not accept, outside the
+// published exceptions (Waechter & Biegler 2006: the tiny step of Sec. 3.9, the watchdog's relaxed
+// step of Sec. 3.2, the soft feasibility pre-stage of Sec. 3.3.2).
 //
 //   - The ladder itself (BacktrackingLineSearch on a real program, a scripted acceptance test):
 //     off, the v0.2.0 two-trial ladder that returns the untested third rung; on, the ladder runs
-//     to the strategy's minimum step, an explicit max_line_search_backtracks caps it, and an
-//     all-rejecting test ends it at alpha_min.
-//   - The strategies' minimum steps: the filter's W&B 2006 Eq. (23), the funnel's constant.
-//   - The recovery links: extended backtracking is inert under the key; the watchdog's relaxed
-//     accept is unchanged (the published exception the solver then commits at the first trial).
-//   - End to end, filter AND funnel, on the HS problems the v0.2.0 path commits untested steps on
-//     (the ipm-probe battery's cells): off counts them, on there are none and the solve still
-//     converges; an explicit cap of one trial makes the ladder fail, and the three defined outcomes
-//     follow (kStalled; kAcceptable at an acceptable iterate; restoration when configured).
-//   - Off is the default: setting the key to false is the default solve, value for value.
+//     to the strategy's minimum step, max_line_search_backtracks is not read, the trials are
+//     bounded at 100 whatever the divisor, and a tiny step is taken untested once it evaluates.
+//   - The strategies' minimum steps (the filter's W&B 2006 Eq. (23), the funnel's constant) and
+//     the round-off relaxation of (18)/(20) (W&B 2006 Sec. 3.10).
+//   - The monitored governor's tiny-step flag (Ipopt's AdaptiveMuUpdate).
+//   - The recovery links: extended backtracking is inert under the key.
+//   - End to end, filter AND funnel: the HS cells the v0.2.0 path commits untested steps on; small
+//     programs whose reported derivatives and values disagree, so a ladder fails for certain, and
+//     the defined outcomes follow (kStalled; kAcceptable; restoration; the soft pre-stage; a stall
+//     inside restoration); a non-finite rollback below the old floor; a solve that round-off alone
+//     would stall; a second-order correction under the key.
+//   - Off is v0.2.0: the key false reproduces the v0.2.0 trajectory (pinned from the v0.2.0 build).
 
 #include <algorithm>
 #include <cmath>
 #include <limits>
 #include <memory>
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
 
 #include <Eigen/Core>
+#include <fmt/format.h>
 #include <gtest/gtest.h>
 
 #include <hven/detail/ipm/eval_error_log.h>
@@ -38,6 +44,7 @@
 #include <hven/detail/ipm/globalization/recovery_chain.h>
 #include <hven/detail/ipm/globalization/switching_acceptance.h>
 #include <hven/detail/ipm/globalization/watchdog.h>
+#include <hven/detail/ipm/monitored_governor.h>
 #include <hven/detail/model/nlp_adapter.h>
 #include <hven/detail/model/problem_access.h>
 #include <hven/ipm/ipm_solver.h>
@@ -64,6 +71,7 @@ using hven::detail::kFilterAlphaMinFrac;
 using hven::detail::kFilterGammaPhi;
 using hven::detail::kFilterGammaTheta;
 using hven::detail::kLineSearchAlphaMinFloor;
+using hven::detail::kLineSearchMaxTrials;
 using hven::detail::kRecoveryDepthUnresolved;
 using hven::detail::kRecoveryDepthWatchdog;
 using hven::detail::kSwitchingDelta;
@@ -245,33 +253,59 @@ TEST(LineSearchAlphaMin, OnTheFirstTrialIsAlwaysTested) {
     EXPECT_TRUE(d.report_.alpha_min_exit);
 }
 
-// On, an explicit max_line_search_backtracks (anything but the default 2) stays a cap: three
-// trials, then the ladder ends unaccepted with no alpha_min exit -- even though 1/8 would pass.
-TEST(LineSearchAlphaMin, OnAnExplicitCapIsRespected) {
-    LadderDrive d(/*alpha_min_ladder=*/true, /*max_backtracks=*/3);
-    ScriptedAcceptance acceptance(/*accept_at_or_below=*/0.125, /*alpha_min=*/1e-3);
-    (void)d.run(acceptance);
-    EXPECT_EQ(acceptance.tested_, (std::vector<double>{1.0, 0.5, 0.25}));
-    EXPECT_FALSE(d.citer_.accepted);
-    EXPECT_EQ(d.report_.rungs_tested, 3);
-    EXPECT_FALSE(d.report_.alpha_min_exit) << "a cap exit, not an alpha_min exit";
-    // An explicit 0 tests nothing.
-    LadderDrive zero(/*alpha_min_ladder=*/true, /*max_backtracks=*/0);
-    ScriptedAcceptance none(/*accept_at_or_below=*/1.0, /*alpha_min=*/1e-3);
-    (void)zero.run(none);
-    EXPECT_TRUE(none.tested_.empty());
-    EXPECT_FALSE(zero.citer_.accepted);
-    EXPECT_EQ(zero.report_.rungs_tested, 0);
+// On, max_line_search_backtracks is not read (a fixed trial count is not part of the published
+// ladder): a cap of 1, 0 or 3 still runs the ladder to the accepted 1/8.
+TEST(LineSearchAlphaMin, OnTheBacktrackCapIsNotRead) {
+    for (const Index cap : {Index{0}, Index{1}, Index{3}}) {
+        SCOPED_TRACE(cap);
+        LadderDrive d(/*alpha_min_ladder=*/true, /*max_backtracks=*/cap);
+        ScriptedAcceptance acceptance(/*accept_at_or_below=*/0.125, /*alpha_min=*/1e-3);
+        const double alpha = d.run(acceptance);
+        EXPECT_EQ(acceptance.tested_, (std::vector<double>{1.0, 0.5, 0.25, 0.125}));
+        EXPECT_TRUE(d.citer_.accepted);
+        EXPECT_EQ(alpha, 0.125);
+    }
 }
 
-// The documented limit of "explicit": IpmOptions records no is-set bit, so an explicit 2 is the
-// default 2 and does not cap the ladder under the key.
-TEST(LineSearchAlphaMin, OnAnExplicitTwoReadsAsTheDefault) {
-    LadderDrive d(/*alpha_min_ladder=*/true, /*max_backtracks=*/2);
-    ScriptedAcceptance acceptance(/*accept_at_or_below=*/0.125, /*alpha_min=*/1e-3);
+// On, the trials are bounded at kLineSearchMaxTrials whatever the divisor: at 1.001 the minimum
+// step alone would allow about 27,600 trials.
+TEST(LineSearchAlphaMin, OnTheLadderIsBoundedAtOneHundredTrials) {
+    LadderDrive d(/*alpha_min_ladder=*/true);
+    d.inert_.opts_.advanced.backtrack_divisor = 1.001;
+    ScriptedAcceptance acceptance(/*accept_at_or_below=*/0.0, /*alpha_min=*/1e-12);
     (void)d.run(acceptance);
+    EXPECT_EQ(acceptance.tested_.size(), static_cast<std::size_t>(kLineSearchMaxTrials));
+    EXPECT_EQ(d.report_.rungs_tested, kLineSearchMaxTrials);
+    EXPECT_TRUE(d.report_.trial_bound_exit);
+    EXPECT_FALSE(d.report_.alpha_min_exit);
+    EXPECT_FALSE(d.citer_.accepted);
+    // At the default divisor 2 the minimum step ends the ladder first (40 trials).
+    LadderDrive two(/*alpha_min_ladder=*/true);
+    ScriptedAcceptance all(/*accept_at_or_below=*/0.0, /*alpha_min=*/1e-12);
+    (void)two.run(all);
+    EXPECT_EQ(all.tested_.size(), 40U);
+    EXPECT_TRUE(two.report_.alpha_min_exit);
+}
+
+// The tiny step (W&B 2006 Sec. 3.9), flagged by the solver for the main ladder: the first trial's
+// point is evaluated, the acceptance test is not consulted, and the full step is taken. Without
+// the flag the same test rejects every trial.
+TEST(LineSearchAlphaMin, ATinyStepIsTakenWithoutTheAcceptanceTest) {
+    LadderDrive d(/*alpha_min_ladder=*/true);
+    ScriptedAcceptance acceptance(/*accept_at_or_below=*/0.0, /*alpha_min=*/1e-3);
+    SolverContext ctx = d.inert_.ctx();
+    ctx.alpha_min_ladder_ = true;
+    ctx.ladder_report_ = &d.report_;
+    ctx.tiny_step_ = true;
+    BacktrackingLineSearch ls;
+    const double alpha = ls.run_acceptance_backtrack(
+        hven::IpmLineSearchMode::kAugmentedLagrangian, 1.0, 1e-3, 0.0, 0.0, d.xsl_, d.dxsl_,
+        d.xsl2_, d.rhs_, d.rhs2_, acceptance, d.citer_, d.iters_, ctx);
+    EXPECT_EQ(alpha, 1.0);
     EXPECT_TRUE(d.citer_.accepted);
-    EXPECT_EQ(d.report_.rungs_tested, 4);
+    EXPECT_TRUE(acceptance.tested_.empty()) << "the acceptance test is not consulted";
+    EXPECT_TRUE(d.report_.tiny_step);
+    EXPECT_EQ(d.report_.rungs_tested, 1) << "its point was evaluated";
 }
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -320,6 +354,92 @@ TEST(LineSearchAlphaMin, TheFunnelAndMeritMinimumStepIsTheConstantFloor) {
     EXPECT_EQ(kLineSearchAlphaMinFloor, 1e-12);
 }
 
+// The round-off relaxation (W&B 2006 Sec. 3.10: "(20) is replaced in the code by
+// phi(x_{k,l}) - phi(x_k) - 10 eps_mach |phi(x_k)| <= eta_phi alpha grad phi^T d"): a trial a few
+// ulps above the current barrier objective with a vanishing predicted decrease fails the plain
+// Armijo test and passes the relaxed one, for the filter and the funnel alike (they share (20));
+// the filter's (18) is relaxed the same way.
+TEST(LineSearchAlphaMin, TheRoundOffRelaxationAdmitsAFewUlpsAboveTheCurrentValue) {
+    const double phi = 1.0e6;
+    const double above = phi + 3.0 * (std::nextafter(phi, 2.0 * phi) - phi);
+    // Feasible, descent: the switching condition holds, so (20) decides.
+    const ProgressMeasures current{0.0, phi, 0.0};
+    const ProgressMeasures trial{0.0, above, 0.0};
+    const ProgressMeasures pred{0.0, 1e-20, 0.0};
+    FilterAcceptance plain_filter, relaxed_filter;
+    relaxed_filter.set_roundoff_relaxation(true);
+    FunnelAcceptance plain_funnel, relaxed_funnel;
+    relaxed_funnel.set_roundoff_relaxation(true);
+    EXPECT_FALSE(plain_filter.is_iterate_acceptable(current, trial, pred, 1.0, 1.0));
+    EXPECT_TRUE(relaxed_filter.is_iterate_acceptable(current, trial, pred, 1.0, 1.0));
+    EXPECT_FALSE(plain_funnel.is_iterate_acceptable(current, trial, pred, 1.0, 1.0));
+    EXPECT_TRUE(relaxed_funnel.is_iterate_acceptable(current, trial, pred, 1.0, 1.0));
+    // 20 ulps is beyond 10 eps |phi|: rejected either way.
+    const double far = phi + 20.0 * (std::nextafter(phi, 2.0 * phi) - phi);
+    FilterAcceptance relaxed_far;
+    relaxed_far.set_roundoff_relaxation(true);
+    EXPECT_FALSE(relaxed_far.is_iterate_acceptable(current, ProgressMeasures{0.0, far, 0.0}, pred,
+                                                   1.0, 1.0));
+    // (18b) at an infeasible point where switching fails (an ascent step): the margin
+    // -gamma_phi theta = -1e-9 is below an ulp of phi, so only the relaxed test (10 eps |phi| =
+    // 2.2e-9) can pass a trial with the same phi and the same theta.
+    const ProgressMeasures cur_h{0.1, phi, 0.0};
+    const ProgressMeasures same{0.1, phi, 0.0};
+    const ProgressMeasures ascent{0.0, -1.0, 0.0};
+    FilterAcceptance plain_h, relaxed_h;
+    relaxed_h.set_roundoff_relaxation(true);
+    EXPECT_FALSE(plain_h.is_iterate_acceptable(cur_h, same, ascent, 1.0, 1.0));
+    EXPECT_TRUE(relaxed_h.is_iterate_acceptable(cur_h, same, ascent, 1.0, 1.0));
+}
+
+// The monitored governor's tiny-step flag (formulation item (7); Ipopt AdaptiveMuUpdate): in
+// monotone mode the advance is forced although the barrier subproblem is far from solved, and
+// at the floor the flag reports it; in free mode the flag hands off to the monotone mode.
+TEST(LineSearchAlphaMin, TheTinyStepFlagForcesTheMonotoneDecrease) {
+    auto at = [](double e) {
+        IpmIterate it;
+        it.kkt_inf = e;
+        it.econ_inf = e;
+        it.icon_inf = e;
+        it.barr_inf = e;
+        return it;
+    };
+    hven::detail::MonitoredBarrierGovernor plain, flagged;
+    // Fill both reference windows with a decreasing error: free mode throughout.
+    for (int k = 0; k < hven::detail::kAdaptiveMuKktErrorRedIters; ++k) {
+        (void)plain.decide(at(std::ldexp(1e-3, -k)), 0.1, 0.1, 1e-8, 1e-8, 1e-11, 1e5);
+        (void)flagged.decide(at(std::ldexp(1e-3, -k)), 0.1, 0.1, 1e-8, 1e-8, 1e-11, 1e5);
+    }
+    // Sufficient progress: the plain governor stays free; the flag hands off to monotone.
+    const IpmIterate better = at(1e-5);
+    auto d = plain.decide(better, 0.1, 0.1, 1e-8, 1e-8, 1e-11, 1e5);
+    EXPECT_FALSE(d.monotone);
+    flagged.set_tiny_step_flag();
+    d = flagged.decide(better, 0.1, 0.1, 1e-8, 1e-8, 1e-11, 1e5);
+    EXPECT_TRUE(d.monotone);
+    EXPECT_TRUE(d.mu_event);
+    const double mu0 = d.mu;
+    // Monotone, unflagged, sub-problem error 1 > 10 mu: mu is held.
+    const IpmIterate far = at(1.0);
+    d = flagged.decide(far, mu0, 0.1, 1e-8, 1e-8, 1e-11, 1e5);
+    ASSERT_TRUE(d.monotone);
+    EXPECT_EQ(d.mu, mu0);
+    EXPECT_FALSE(d.mu_event);
+    // Flagged: the advance is forced.
+    flagged.set_tiny_step_flag();
+    d = flagged.decide(far, mu0, 0.1, 1e-8, 1e-8, 1e-11, 1e5);
+    ASSERT_TRUE(d.monotone);
+    EXPECT_LT(d.mu, mu0);
+    EXPECT_TRUE(d.mu_event);
+    EXPECT_FALSE(flagged.tiny_step_floor());
+    // Down to the floor: a flagged advance that cannot lower mu reports it.
+    for (int k = 0; k < 40 && !flagged.tiny_step_floor(); ++k) {
+        flagged.set_tiny_step_flag();
+        d = flagged.decide(far, d.mu, 0.1, 1e-8, 1e-8, 1e-11, 1e5);
+    }
+    EXPECT_TRUE(flagged.tiny_step_floor());
+}
+
 ///////////////////////////////////////////////////////////////////////////////
 // The recovery links under the key.
 ///////////////////////////////////////////////////////////////////////////////
@@ -353,10 +473,13 @@ TEST(LineSearchAlphaMin, ExtendedBacktrackingIsInertUnderTheKey) {
     EXPECT_FALSE(acceptance.tested_.empty());
 }
 
-// The watchdog's relaxed accept -- the published exception -- is untouched by the key: once armed
-// it resolves the rejection (accepted, watchdog depth), and the solver then commits the ladder's
-// first, evaluated trial (alpha = 1) rather than an untested rung.
-TEST(LineSearchAlphaMin, TheWatchdogRelaxedAcceptStillResolvesUnderTheKey) {
+// The watchdog LINK under the key: it reads nothing of the key, so this pins only that a ladder
+// the key ran to alpha_min still arms it and its relaxed accept still resolves the rejection
+// (accepted, watchdog depth). What the solver then commits -- the first, evaluated trial,
+// alpha = 1 -- is alg_impl's and is not reached by this test (see the hand-off note in the
+// end-to-end section: no in-repo program reaches ten consecutive unresolved rejections under
+// the key).
+TEST(LineSearchAlphaMin, TheWatchdogLinkStillArmsAfterAlphaMinLadders) {
     LadderDrive d(/*alpha_min_ladder=*/true);
     SolverContext ctx = d.inert_.ctx();
     ctx.alpha_min_ladder_ = true;
@@ -438,29 +561,96 @@ TEST(LineSearchAlphaMin, OffCommitsUntestedStepsOnTheProbeCellsAndOnCommitsNone)
     }
 }
 
-// An explicit cap of one trial makes the ladder fail on these cells, and the key's defined
-// outcome follows: no step is taken and the phase stops kStalled with the failure named.
+// The counters every solve under the key writes (owned by the key: written, 0 or not).
+void expect_key_counters_written(const IpmResult &r) {
+    for (const char *name : {"ipm.line_search_alpha_min_exits", "ipm.line_search_failure_exits",
+                             "ipm.line_search_tiny_steps", "ipm.line_search_watchdog_steps",
+                             "ipm.line_search_soft_steps"})
+        EXPECT_TRUE(r.counters.diagnostics.experimental.written(name)) << name;
+}
+
+IpmResult solve_nlp(const std::shared_ptr<hven::Nlp> &nlp, const Eigen::VectorXd &x0,
+                    IpmOptions o) {
+    o.common.verbosity = hven::Verbosity::kSilent;
+    o.common.threads = 1;
+    auto program = hven::detail::make_nlp_program(nlp);
+    hven::IpmSolver solver(o);
+    return solver.solve(hven::detail::problem_ref(*program), x0);
+}
+
+// min 1/2 |x|^2 s.t. x0 + x1 = 1, whose REPORTED derivatives are that program's while its reported
+// values may disagree with them: value_sign -1 reports -f, so a Newton step on the derivatives
+// raises the reported objective along every trial; jacobian_sign -1 reports -J, so the step raises
+// the constraint violation. Either way no trial of a ladder is acceptable, for certain -- the
+// stand-in for a ladder that genuinely fails, which the key's outcomes are about.
+struct LyingProblem final : hven::Nlp {
+    LyingProblem(double value_sign, double jacobian_sign)
+        : value_sign_(value_sign), jacobian_sign_(jacobian_sign) {}
+    hven::NlpDimensions dimensions() const override { return {2, 1, 2, 2}; }
+    void bounds(hven::VecRef xl, hven::VecRef xu, hven::VecRef gl, hven::VecRef gu) const override {
+        const double inf = std::numeric_limits<double>::infinity();
+        xl.setConstant(-inf);
+        xu.setConstant(inf);
+        gl << 1.0;
+        gu << 1.0;
+    }
+    double eval_f(hven::ConstVecRef x) const override {
+        return value_sign_ * 0.5 * x.squaredNorm();
+    }
+    void eval_grad_f(hven::ConstVecRef x, hven::VecRef g) const override { g = x; }
+    void eval_g(hven::ConstVecRef x, hven::VecRef g) const override { g << x[0] + x[1]; }
+    void jacobian_structure(hven::IndexVecRef r, hven::IndexVecRef c) const override {
+        r << 0, 0;
+        c << 0, 1;
+    }
+    void eval_jacobian(hven::ConstVecRef, hven::VecRef v) const override {
+        v << jacobian_sign_, jacobian_sign_;
+    }
+    void hessian_structure(hven::IndexVecRef r, hven::IndexVecRef c) const override {
+        r << 0, 1;
+        c << 0, 1;
+    }
+    void eval_hessian(hven::ConstVecRef, double obj_factor, hven::ConstVecRef,
+                      hven::VecRef v) const override {
+        v << obj_factor, obj_factor;
+    }
+    std::string name() const override { return "LyingProblem"; }
+
+  private:
+    double value_sign_;
+    double jacobian_sign_;
+};
+
+std::shared_ptr<hven::Nlp> value_liar() { return std::make_shared<LyingProblem>(-1.0, 1.0); }
+const Eigen::VectorXd kFeasibleStart = (Eigen::VectorXd(2) << 1.0, 0.0).finished();
+// theta_0 = 1e-6: below theta_min (switching is tested) and below the ~6.5e-6 above which the
+// filter's (18a) would accept a rung between 1e-5 and the switching threshold.
+const Eigen::VectorXd kNearlyFeasibleStart = (Eigen::VectorXd(2) << 1.0, 1e-6).finished();
+
+// A failed ladder with nothing to resolve it: no step is taken and the phase stops kStalled, the
+// message naming the failure (feasible start: (23) is 0, the floor 1e-12 ends the ladder after 40
+// trials). Off, the v0.2.0 path commits the untested rung instead.
 TEST(LineSearchAlphaMin, AFailedLadderStopsStalledAndCommitsNothing) {
     for (const IpmAcceptanceMode mode : {IpmAcceptanceMode::kFilter, IpmAcceptanceMode::kFunnel}) {
         SCOPED_TRACE(static_cast<int>(mode));
-        IpmOptions o = with_mode(mode, true);
-        o.advanced.max_line_search_backtracks = 1;
-        const IpmResult on = solve_hs(1, o);
+        const IpmResult on = solve_nlp(value_liar(), kFeasibleStart, with_mode(mode, true));
         EXPECT_EQ(on.status, SolveStatus::kStalled);
         EXPECT_EQ(on.stop_reason, StopReason::kStageStalled);
         EXPECT_NE(on.message.find("the line search found no acceptable trial step"),
                   std::string::npos)
             << on.message;
-        EXPECT_NE(on.message.find("max_line_search_backtracks cap"), std::string::npos)
+        EXPECT_NE(on.message.find("40 trial(s) rejected"), std::string::npos) << on.message;
+        EXPECT_NE(on.message.find("below the minimum step 1.000e-12"), std::string::npos)
             << on.message;
-        EXPECT_NE(on.message.find("1 trial(s) rejected"), std::string::npos) << on.message;
+        EXPECT_EQ(on.iterations, 1);
+        EXPECT_EQ(on.x, kFeasibleStart) << "nothing moved";
         EXPECT_EQ(exp_counter(on, "ipm.untested_step_commits"), 0);
         EXPECT_EQ(exp_counter(on, "ipm.line_search_failure_exits"), 1);
         EXPECT_EQ(exp_counter(on, "ipm.line_search_exhausted_ladders"), 1);
-        EXPECT_EQ(exp_counter(on, "ipm.line_search_alpha_min_exits"), 0) << "a cap exit";
-        // Off, the same cap commits the untested second rung and carries on.
-        o.experimental.reset(kKey);
-        const IpmResult off = solve_hs(1, o);
+        EXPECT_EQ(exp_counter(on, "ipm.line_search_alpha_min_exits"), 1);
+        EXPECT_EQ(exp_counter(on, "ipm.line_search_rungs_tested"), 40);
+        expect_key_counters_written(on);
+        const IpmResult off = solve_nlp(value_liar(), kFeasibleStart, with_mode(mode, false));
         EXPECT_GT(exp_counter(off, "ipm.untested_step_commits"), 0);
     }
 }
@@ -468,39 +658,237 @@ TEST(LineSearchAlphaMin, AFailedLadderStopsStalledAndCommitsNothing) {
 // The same failure at an iterate inside the acceptable tolerances stops there as kAcceptable
 // (Ipopt's "restoration phase called at acceptable point").
 TEST(LineSearchAlphaMin, AFailedLadderAtAnAcceptableIterateStopsAcceptable) {
+    for (const IpmAcceptanceMode mode : {IpmAcceptanceMode::kFilter, IpmAcceptanceMode::kFunnel}) {
+        SCOPED_TRACE(static_cast<int>(mode));
+        IpmOptions o = with_mode(mode, true);
+        o.termination.acceptable_stationarity_tol = 1e6;
+        o.termination.acceptable_equality_tol = 1e6;
+        o.termination.acceptable_inequality_tol = 1e6;
+        o.termination.acceptable_complementarity_tol = 1e6;
+        const IpmResult r = solve_nlp(value_liar(), kFeasibleStart, o);
+        EXPECT_EQ(r.status, SolveStatus::kAcceptable);
+        EXPECT_EQ(r.x, kFeasibleStart);
+        EXPECT_EQ(exp_counter(r, "ipm.line_search_failure_exits"), 1);
+        EXPECT_EQ(exp_counter(r, "ipm.untested_step_commits"), 0);
+    }
+}
+
+// With restoration configured (the proximal switch: no pre-stage), a failed ladder enters it --
+// the chain's own answer -- and no untested step is committed anywhere.
+TEST(LineSearchAlphaMin, AFailedLadderEntersRestorationWhenConfigured) {
     IpmOptions o = with_mode(IpmAcceptanceMode::kFilter, true);
-    o.advanced.max_line_search_backtracks = 1;
-    o.termination.acceptable_stationarity_tol = 1e6;
-    o.termination.acceptable_equality_tol = 1e6;
-    o.termination.acceptable_inequality_tol = 1e6;
-    o.termination.acceptable_complementarity_tol = 1e6;
-    const IpmResult r = solve_hs(1, o);
-    EXPECT_EQ(r.status, SolveStatus::kAcceptable);
-    EXPECT_EQ(exp_counter(r, "ipm.line_search_failure_exits"), 1);
+    o.advanced.restoration_mode = hven::IpmRestorationMode::kProximalSwitch;
+    const IpmResult r = solve_nlp(value_liar(), kNearlyFeasibleStart, o);
+    EXPECT_GE(r.counters.restoration_entries, 1);
+    EXPECT_GE(exp_counter(r, "ipm.line_search_exhausted_ladders"), 1);
+    EXPECT_EQ(exp_counter(r, "ipm.line_search_soft_steps"), 0);
     EXPECT_EQ(exp_counter(r, "ipm.untested_step_commits"), 0);
 }
 
-// With restoration configured, a failed ladder enters it (the chain's own answer) while the entry
-// is permitted, and the solve commits no untested step.
-TEST(LineSearchAlphaMin, AFailedLadderEntersRestorationWhenConfigured) {
+// The soft feasibility pre-stage (kL1Nested; W&B 2006 Sec. 3.3.2) under the key: the failed
+// ladder's first trial reduces the primal-dual error (the derivatives are consistent, so the
+// full Newton step lands on their KKT point) and is taken, counted -- and the pre-stage's start
+// augmented the filter with the iterate, as A-9 does (one entry; v0.2.0 augments nothing there).
+TEST(LineSearchAlphaMin, TheSoftPreStageAugmentsTheFilterAndIsCounted) {
     IpmOptions o = with_mode(IpmAcceptanceMode::kFilter, true);
-    o.advanced.max_line_search_backtracks = 1;
     o.advanced.restoration_mode = hven::IpmRestorationMode::kL1Nested;
-    // hs015: the one failed ladder enters restoration, which brings the solve home.
-    const IpmResult r = solve_hs(15, o);
+    const IpmResult r = solve_nlp(value_liar(), kNearlyFeasibleStart, o);
     EXPECT_EQ(r.status, SolveStatus::kOptimal);
-    EXPECT_EQ(r.counters.restoration_entries, 1);
-    EXPECT_EQ(exp_counter(r, "ipm.line_search_exhausted_ladders"), 1);
-    EXPECT_EQ(exp_counter(r, "ipm.line_search_failure_exits"), 0);
+    EXPECT_EQ(exp_counter(r, "ipm.line_search_soft_steps"), 1);
+    EXPECT_EQ(r.counters.restoration_entries, 0);
     EXPECT_EQ(exp_counter(r, "ipm.untested_step_commits"), 0);
-    // hs027: two failed ladders spend the per-phase entry budget (2); the third, refused entry,
-    // ends the phase kStalled -- still nothing untested committed.
-    const IpmResult spent = solve_hs(27, o);
-    EXPECT_EQ(spent.status, SolveStatus::kStalled);
-    EXPECT_EQ(spent.counters.restoration_entries, 2);
-    EXPECT_EQ(exp_counter(spent, "ipm.line_search_exhausted_ladders"), 3);
-    EXPECT_EQ(exp_counter(spent, "ipm.line_search_failure_exits"), 1);
-    EXPECT_EQ(exp_counter(spent, "ipm.untested_step_commits"), 0);
+    ASSERT_FALSE(r.phases.empty());
+    ASSERT_TRUE(r.phases[0].filter_size.has_value());
+    EXPECT_EQ(*r.phases[0].filter_size, 1) << "the pre-stage's A-9 augmentation";
+}
+
+// min 1/2 |x|^2 s.t. x0 + x1 = 1 whose objective reports -f (as value_liar) and whose constraint
+// value reads 1 high at the first evaluation of each point but the start (a re-evaluation is
+// exact): every
+// trial point, of the ordinary phase and of the restoration phase alike, reads a larger
+// violation than the iterate it is tried from, so no ladder can succeed anywhere.
+struct ViolationLiar final : hven::Nlp {
+    explicit ViolationLiar(const Eigen::VectorXd &start) { seen_.insert({start[0], start[1]}); }
+    hven::NlpDimensions dimensions() const override { return {2, 1, 2, 2}; }
+    void bounds(hven::VecRef xl, hven::VecRef xu, hven::VecRef gl, hven::VecRef gu) const override {
+        const double inf = std::numeric_limits<double>::infinity();
+        xl.setConstant(-inf);
+        xu.setConstant(inf);
+        gl << 1.0;
+        gu << 1.0;
+    }
+    double eval_f(hven::ConstVecRef x) const override { return -0.5 * x.squaredNorm(); }
+    void eval_grad_f(hven::ConstVecRef x, hven::VecRef g) const override { g = x; }
+    void eval_g(hven::ConstVecRef x, hven::VecRef g) const override {
+        g << x[0] + x[1];
+        if (seen_.insert({x[0], x[1]}).second)
+            g[0] += 1.0;
+    }
+    void jacobian_structure(hven::IndexVecRef r, hven::IndexVecRef c) const override {
+        r << 0, 0;
+        c << 0, 1;
+    }
+    void eval_jacobian(hven::ConstVecRef, hven::VecRef v) const override { v << 1.0, 1.0; }
+    void hessian_structure(hven::IndexVecRef r, hven::IndexVecRef c) const override {
+        r << 0, 1;
+        c << 0, 1;
+    }
+    void eval_hessian(hven::ConstVecRef, double obj_factor, hven::ConstVecRef,
+                      hven::VecRef v) const override {
+        v << obj_factor, obj_factor;
+    }
+    std::string name() const override { return "ViolationLiar"; }
+
+  private:
+    mutable std::set<std::pair<double, double>> seen_;
+};
+
+// A ladder that fails INSIDE an active restoration phase (the proximal switch, entered directly:
+// under kL1Nested the soft pre-stage's re-evaluated trial reads exact and solves the problem):
+// the phase stops kStalled -- no
+// acceptable exit inside restoration, no second entry, nothing untested committed.
+TEST(LineSearchAlphaMin, AFailedLadderInsideRestorationStopsStalled) {
+    IpmOptions o = with_mode(IpmAcceptanceMode::kFilter, true);
+    o.advanced.restoration_mode = hven::IpmRestorationMode::kProximalSwitch;
+    const Eigen::VectorXd start = (Eigen::VectorXd(2) << 2.0, 0.0).finished();
+    const IpmResult r = solve_nlp(std::make_shared<ViolationLiar>(start), start, o);
+    EXPECT_EQ(r.status, SolveStatus::kStalled) << r.message;
+    EXPECT_EQ(r.counters.restoration_entries, 1);
+    EXPECT_EQ(exp_counter(r, "ipm.line_search_failure_exits"), 1);
+    EXPECT_NE(r.message.find("already active"), std::string::npos) << r.message;
+    EXPECT_EQ(exp_counter(r, "ipm.untested_step_commits"), 0);
+}
+
+// A second-order correction under the key: its inner ladder is an alpha_min ladder on the corrected
+// direction, and when it fails too the dispatch reads the MAIN ladder's report (the 3d9e7d0da fix):
+// the message's trial count is the main ladder's, the one the rungs counter records.
+TEST(LineSearchAlphaMin, ASecondOrderCorrectionUnderTheKeyCommitsNothingUntested) {
+    IpmOptions o = with_mode(IpmAcceptanceMode::kFilter, true);
+    o.advanced.max_second_order_corrections = 4;
+    const IpmResult r = solve_nlp(value_liar(), kFeasibleStart, o);
+    EXPECT_EQ(r.status, SolveStatus::kStalled);
+    EXPECT_EQ(exp_counter(r, "ipm.untested_step_commits"), 0);
+    const Index rungs = exp_counter(r, "ipm.line_search_rungs_tested");
+    EXPECT_NE(r.message.find(fmt::format("{} trial(s) rejected", rungs)), std::string::npos)
+        << r.message;
+}
+
+// min (x - 3)^2 from x = 0, with two scripted faults: the first two objective values reported at
+// points beyond x = 1 are raised by 1e3 (so the ladder rejects 1 and 1/2 and accepts 1/4, x =
+// 0.75), and the first gradient asked for in (0.5, 1) is NaN. The committed point x = 0.75 then
+// fails its screen and the step is rolled back and capped at 1/8. v0.2.0's floor for that cap is
+// the two-trial ladder's 1/4, so the rollback ended the phase kNumericalError; under the key the
+// floor is the minimum-step floor and the solve goes on to the optimum (R1).
+struct RollbackProblem final : hven::Nlp {
+    hven::NlpDimensions dimensions() const override { return {1, 0, 0, 1}; }
+    void bounds(hven::VecRef xl, hven::VecRef xu, hven::VecRef, hven::VecRef) const override {
+        xl.setConstant(-std::numeric_limits<double>::infinity());
+        xu.setConstant(std::numeric_limits<double>::infinity());
+    }
+    double eval_f(hven::ConstVecRef x) const override {
+        double v = (x[0] - 3.0) * (x[0] - 3.0);
+        if (x[0] > 1.0 && raised_left_ > 0) {
+            --raised_left_;
+            v += 1e3;
+        }
+        return v;
+    }
+    void eval_grad_f(hven::ConstVecRef x, hven::VecRef g) const override {
+        g << 2.0 * (x[0] - 3.0);
+        if (nan_left_ > 0 && x[0] > 0.5 && x[0] < 1.0) {
+            --nan_left_;
+            g << std::numeric_limits<double>::quiet_NaN();
+        }
+    }
+    void eval_g(hven::ConstVecRef, hven::VecRef) const override {}
+    void jacobian_structure(hven::IndexVecRef, hven::IndexVecRef) const override {}
+    void eval_jacobian(hven::ConstVecRef, hven::VecRef) const override {}
+    void hessian_structure(hven::IndexVecRef r, hven::IndexVecRef c) const override {
+        r << 0;
+        c << 0;
+    }
+    void eval_hessian(hven::ConstVecRef, double obj_factor, hven::ConstVecRef,
+                      hven::VecRef v) const override {
+        v << 2.0 * obj_factor;
+    }
+    std::string name() const override { return "RollbackProblem"; }
+
+  private:
+    mutable int raised_left_ = 2;
+    mutable int nan_left_ = 1;
+};
+
+TEST(LineSearchAlphaMin, ARollbackBelowTheTwoTrialFloorRollsBackUnderTheKey) {
+    const Eigen::VectorXd x0 = Eigen::VectorXd::Zero(1);
+    for (const IpmAcceptanceMode mode : {IpmAcceptanceMode::kFilter, IpmAcceptanceMode::kFunnel}) {
+        SCOPED_TRACE(static_cast<int>(mode));
+        const IpmResult on =
+            solve_nlp(std::make_shared<RollbackProblem>(), x0, with_mode(mode, true));
+        EXPECT_EQ(on.status, SolveStatus::kOptimal) << on.message;
+        EXPECT_EQ(on.counters.nonfinite_step_rollbacks, 1);
+        EXPECT_NEAR(on.x[0], 3.0, 1e-6);
+        const IpmResult off =
+            solve_nlp(std::make_shared<RollbackProblem>(), x0, with_mode(mode, false));
+        EXPECT_EQ(off.status, SolveStatus::kNumericalError) << "v0.2.0: the floor ends the phase";
+    }
+}
+
+// min C + (x0 - 1)^2 + (x1 + 1)^2 s.t. x1 >= 0 with C = 1e12, whose objective carries a round-off
+// error: the first evaluation at each point reads 3 ulps of C high (a re-evaluation is exact), so
+// every trial point reads higher than the current iterate did. Once the true decrease along the
+// step falls below those 3 ulps, every rung fails the plain Armijo test -- by round-off alone, far
+// from an acceptable point. The relaxation of W&B 2006 Sec. 3.10 (10 eps |phi| > 3 ulps of C)
+// takes such trials and the solve converges (R2).
+struct RoundoffProblem final : hven::Nlp {
+    static constexpr double kC = 1e12;
+    hven::NlpDimensions dimensions() const override { return {2, 1, 1, 2}; }
+    void bounds(hven::VecRef xl, hven::VecRef xu, hven::VecRef gl, hven::VecRef gu) const override {
+        xl.setConstant(-std::numeric_limits<double>::infinity());
+        xu.setConstant(std::numeric_limits<double>::infinity());
+        gl << 0.0;
+        gu << std::numeric_limits<double>::infinity();
+    }
+    double eval_f(hven::ConstVecRef x) const override {
+        double v = kC + ((x[0] - 1.0) * (x[0] - 1.0) + (x[1] + 1.0) * (x[1] + 1.0));
+        if (seen_.insert({x[0], x[1]}).second)
+            v += 3.0 * (std::nextafter(kC, 2.0 * kC) - kC);
+        return v;
+    }
+    void eval_grad_f(hven::ConstVecRef x, hven::VecRef g) const override {
+        g << 2.0 * (x[0] - 1.0), 2.0 * (x[1] + 1.0);
+    }
+    void eval_g(hven::ConstVecRef x, hven::VecRef g) const override { g << x[1]; }
+    void jacobian_structure(hven::IndexVecRef r, hven::IndexVecRef c) const override {
+        r << 0;
+        c << 1;
+    }
+    void eval_jacobian(hven::ConstVecRef, hven::VecRef v) const override { v << 1.0; }
+    void hessian_structure(hven::IndexVecRef r, hven::IndexVecRef c) const override {
+        r << 0, 1;
+        c << 0, 1;
+    }
+    void eval_hessian(hven::ConstVecRef, double obj_factor, hven::ConstVecRef,
+                      hven::VecRef v) const override {
+        v << 2.0 * obj_factor, 2.0 * obj_factor;
+    }
+    std::string name() const override { return "RoundoffProblem"; }
+
+  private:
+    mutable std::set<std::pair<double, double>> seen_;
+};
+
+TEST(LineSearchAlphaMin, ASolveRoundOffAloneWouldStallConverges) {
+    const Eigen::VectorXd x0 = (Eigen::VectorXd(2) << 3.0, 2.0).finished();
+    for (const IpmAcceptanceMode mode : {IpmAcceptanceMode::kFilter, IpmAcceptanceMode::kFunnel}) {
+        SCOPED_TRACE(static_cast<int>(mode));
+        const IpmResult r =
+            solve_nlp(std::make_shared<RoundoffProblem>(), x0, with_mode(mode, true));
+        EXPECT_EQ(r.status, SolveStatus::kOptimal) << r.message;
+        EXPECT_NEAR(r.x[0], 1.0, 1e-6);
+        EXPECT_NEAR(r.x[1], 0.0, 1e-6);
+        EXPECT_EQ(exp_counter(r, "ipm.line_search_failure_exits"), 0);
+        EXPECT_EQ(exp_counter(r, "ipm.untested_step_commits"), 0);
+    }
 }
 
 // kClassicMerit runs its own ladder, which the key does not change: refused.
@@ -518,15 +906,35 @@ TEST(LineSearchAlphaMin, TheClassicMeritPathRefusesTheKey) {
     EXPECT_NO_THROW(hven::validate(o)) << "false is the default, refused nowhere";
 }
 
-// Off is the default: the key set to false is the default solve, value for value.
-TEST(LineSearchAlphaMin, TheKeyFalseIsTheDefaultSolve) {
-    for (const IpmAcceptanceMode mode : {IpmAcceptanceMode::kFilter, IpmAcceptanceMode::kFunnel}) {
+// Off is v0.2.0: the key false reproduces the v0.2.0 trajectory on cells where v0.2.0 commits
+// untested steps -- status, iterations, factorizations and objective pinned from the v0.2.0 build
+// (tag v0.2.0, ef0cc6796; the out-of-tree probe battery, 2026-12-15, this platform) -- and it is
+// the default solve, value for value.
+TEST(LineSearchAlphaMin, TheKeyFalseIsTheV020Solve) {
+    struct Pin {
+        IpmAcceptanceMode mode;
+        int hs;
+        Index iterations;
+        Index factorizations;
+        double f;
+    };
+    for (const Pin p : {Pin{IpmAcceptanceMode::kFilter, 1, 24, 24, 4.428648516e-13},
+                        Pin{IpmAcceptanceMode::kFilter, 12, 13, 13, -3.000000000e+01},
+                        Pin{IpmAcceptanceMode::kFilter, 38, 37, 44, 3.046840614e-23},
+                        Pin{IpmAcceptanceMode::kFunnel, 1, 24, 24, 4.428648516e-13},
+                        Pin{IpmAcceptanceMode::kFunnel, 12, 27, 27, -3.000000001e+01},
+                        Pin{IpmAcceptanceMode::kFunnel, 38, 37, 44, 3.046840614e-23}}) {
+        SCOPED_TRACE(::testing::Message() << "mode " << static_cast<int>(p.mode) << " hs" << p.hs);
         IpmOptions def;
-        def.advanced.acceptance_mode = mode;
+        def.advanced.acceptance_mode = p.mode;
         IpmOptions off = def;
         off.experimental.set(kKey, "false");
-        const IpmResult a = solve_hs(12, def);
-        const IpmResult b = solve_hs(12, off);
+        const IpmResult a = solve_hs(p.hs, def);
+        const IpmResult b = solve_hs(p.hs, off);
+        EXPECT_EQ(b.status, SolveStatus::kOptimal);
+        EXPECT_EQ(b.iterations, p.iterations);
+        EXPECT_EQ(b.counters.factorizations, p.factorizations);
+        EXPECT_NEAR(b.f, p.f, 1e-9 * std::max(1.0, std::abs(p.f)));
         EXPECT_EQ(a.status, b.status);
         EXPECT_EQ(a.iterations, b.iterations);
         EXPECT_EQ(a.x, b.x);
