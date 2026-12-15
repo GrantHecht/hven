@@ -291,8 +291,11 @@ TEST(ExperimentalRegistrySeam, InfoRowsAndTombstonesComeFromTheRegistry) {
         }
     }
     EXPECT_TRUE(found);
+    // The interior-point engine's one experimental row is its own key (0.2.1); every probe row is
+    // SQP-scope.
     for (const hven::OptionInfo &r : hven::ipm_option_info())
-        EXPECT_NE(r.tier, hven::OptionTier::kExperimental) << r.name << " is SQP-scope";
+        if (r.tier == hven::OptionTier::kExperimental)
+            EXPECT_EQ(r.name, "experimental.ipm.line_search_alpha_min") << r.name;
     const auto &dead = hven::removed_experimental_options();
     ASSERT_EQ(dead.size(), 3U);
     EXPECT_EQ(dead[0].id, 4294967281u);
@@ -357,10 +360,21 @@ TEST(ExperimentalCountersSeam, ActivationSetsExactlyTheUnownedAndEffectivelyOwne
         EXPECT_EQ(written_names(on), V{"qp.test_probe_counter"});
         EXPECT_TRUE(off.written().empty());
     }
-    { // IPM layer: no counter of this registry is on it.
+    { // IPM layer: no probe counter is on it; the production line-search counters are (0.2.1):
+      // the three unowned ones always, the two the key owns only with it set.
         hven::ExperimentalCounters c;
         hven::detail::activate_experimental_counters(c, hven::detail::IpmExperimental{});
-        EXPECT_TRUE(c.written().empty());
+        EXPECT_EQ(written_names(c),
+                  (V{"ipm.untested_step_commits", "ipm.line_search_exhausted_ladders",
+                     "ipm.line_search_rungs_tested"}));
+        hven::detail::IpmExperimental on;
+        on.line_search_alpha_min = true;
+        hven::ExperimentalCounters k;
+        hven::detail::activate_experimental_counters(k, on);
+        EXPECT_EQ(written_names(k),
+                  (V{"ipm.untested_step_commits", "ipm.line_search_exhausted_ladders",
+                     "ipm.line_search_rungs_tested", "ipm.line_search_alpha_min_exits",
+                     "ipm.line_search_failure_exits"}));
     }
     { // The test layer: the unowned counter, whatever the owners say.
         hven::ExperimentalCounters c;
@@ -422,11 +436,13 @@ TEST(ExperimentalCountersSeam, ARemovedCounterRefusesByIdAndByName) {
 }
 
 TEST(ExperimentalCountersSeam, TheProbeRowsTakeTheTopSlots) {
-    // The three probe rows after the 32 production counters (qp.witness_*, slots 0-25; the six
-    // qp.converged_refinement counters, slots 26-31).
-    EXPECT_EQ(hven::detail::kExperimentalCounterCount, 32U + 3U);
+    // The three probe rows after the 37 production counters (qp.witness_*, slots 0-25; the six
+    // qp.converged_refinement counters, slots 26-31; the five ipm.* line-search counters, slots
+    // 32-36).
+    EXPECT_EQ(hven::detail::kExperimentalCounterCount, 37U + 3U);
     EXPECT_EQ(hven::detail::experimental_counter_slot(26u), 25U);
     EXPECT_EQ(hven::detail::experimental_counter_slot(32u), 31U);
+    EXPECT_EQ(hven::detail::experimental_counter_slot(37u), 36U);
     EXPECT_EQ(hven::detail::experimental_counter_slot(4294967270u), 127U);
     EXPECT_EQ(hven::detail::experimental_counter_slot(4294967271u), 126U);
     EXPECT_EQ(hven::detail::experimental_counter_slot(4294967272u), 125U);

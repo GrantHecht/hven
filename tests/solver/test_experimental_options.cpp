@@ -110,11 +110,14 @@ TEST(ExperimentalOptions, TheExperimentalInfoRowsAreTheRegistrysAndNoTombstoneEx
                 EXPECT_TRUE(r.since.empty()) << r.name;
                 continue;
             }
-            EXPECT_EQ(r.since, "0.2.0") << r.name;
+            // 0.2.1 added the interior-point engine's first key.
+            EXPECT_EQ(r.since,
+                      r.name == "experimental.ipm.line_search_alpha_min" ? "0.2.1" : "0.2.0")
+                << r.name;
             (rows == &hven::ipm_option_info() ? ipm_exp : sqp_exp).push_back(r.name);
         }
     }
-    EXPECT_TRUE(ipm_exp.empty());
+    EXPECT_EQ(ipm_exp, (std::vector<std::string>{"experimental.ipm.line_search_alpha_min"}));
     EXPECT_EQ(sqp_exp, (std::vector<std::string>{"experimental.qp.stationarity_witness_reading",
                                                  "experimental.qp.converged_refinement",
                                                  "experimental.qp.strict_row_certificate",

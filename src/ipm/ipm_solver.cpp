@@ -4930,6 +4930,10 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
                         if (!(this->restoration_ && this->restoration_->is_active()) &&
                             interior_point_iterate_acceptable(Citer, opts_)) {
                             exit_at_acceptable = true;
+                            this->stop_detail_ = fmt::format(
+                                "stopped at an acceptable iterate: the line search found no "
+                                "acceptable trial step at iteration {}",
+                                Citer.iteration);
                         } else {
                             this->stop_detail_ = fmt::format(
                                 "the line search found no acceptable trial step at iteration {}: "

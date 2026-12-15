@@ -5,9 +5,11 @@
 // the folds and every refusal it can reach. The registry probe (seam executable) covers the
 // activation pass, written counters and the removal refusals.
 
+#include <cstdint>
 #include <functional>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <gtest/gtest.h>
@@ -47,8 +49,9 @@ TEST(ExperimentalCounters, AnUnknownIdOrNameRefusesNamingIt) {
 TEST(ExperimentalCounters, TheLiveCountersAreTheWitnessAndExactStepSetsAndNoneIsWrittenByDefault) {
     // v0.2.0's live counters: the 26 qp.witness_* (step 9a), owned by
     // qp.stationarity_witness_reading (id 1), then the six exact-face-step counters (step 9c),
-    // owned by qp.converged_refinement (id 2); both owners default off.
-    EXPECT_EQ(hven::detail::kExperimentalCounterCount, 32U);
+    // owned by qp.converged_refinement (id 2); both owners default off. Then 0.2.1's five
+    // interior-point line-search counters (ids 33-37, below).
+    EXPECT_EQ(hven::detail::kExperimentalCounterCount, 37U);
     const std::vector<std::string> exact_step = {"qp.dead_end_farkas_certificates",
                                                  "qp.dead_end_uncertified_violations",
                                                  "qp.probe_unverified_restores",
@@ -65,6 +68,22 @@ TEST(ExperimentalCounters, TheLiveCountersAreTheWitnessAndExactStepSetsAndNoneIs
             EXPECT_EQ(r->name, exact_step[id - 27]);
             EXPECT_EQ(r->owner, 2u) << r->name;
         }
+        EXPECT_EQ(r->slot, id - 1) << r->name;
+    }
+    // 0.2.1: the interior-point line search (ipm.line_search_alpha_min, id 7). The first three are
+    // unowned -- written by every interior-point solve -- the last two owned by the key.
+    const std::vector<std::pair<std::string, std::uint32_t>> ipm = {
+        {"ipm.untested_step_commits", 0u},
+        {"ipm.line_search_exhausted_ladders", 0u},
+        {"ipm.line_search_rungs_tested", 0u},
+        {"ipm.line_search_alpha_min_exits", 7u},
+        {"ipm.line_search_failure_exits", 7u}};
+    for (std::uint32_t id = 33; id <= 37; ++id) {
+        const auto *r = hven::detail::find_experimental_counter(id);
+        ASSERT_NE(r, nullptr) << id;
+        EXPECT_EQ(r->name, ipm[id - 33].first);
+        EXPECT_EQ(r->owner, ipm[id - 33].second) << r->name;
+        EXPECT_EQ(r->layers, hven::detail::kCounterLayerIpm) << r->name;
         EXPECT_EQ(r->slot, id - 1) << r->name;
     }
     EXPECT_EQ(hven::detail::kExperimentalCounterTombstoneCount, 0U);

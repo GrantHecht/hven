@@ -24,7 +24,12 @@ Option names are as in [options-reference.md](options-reference.md), counter nam
 
    Under `advanced.acceptance_mode` `kFunnel` (not the default) the committed point can lie
    outside the funnel. *Today:* `advanced.restoration_mode` `kL1Nested` or `kProximalSwitch` (both
-   experimental) route that case to restoration instead.
+   experimental) route that case to restoration instead, while their entry is permitted. The
+   experimental key `experimental.ipm.line_search_alpha_min` (0.2.1, off by default) closes the
+   gap under `kFilter`, `kFunnel` and `kMerit`: the ladder runs down to a minimum step and a ladder
+   that finds no acceptable trial is never committed -- restoration when configured, else a stop
+   as `kAcceptable` at an acceptable iterate or as `kStalled` (stop reason `kStageStalled`). The
+   experimental counter `ipm.untested_step_commits` counts the untested commits of a solve.
 2. **Interior-point barrier parameter in free mode.** Under the default barrier governor
    (`advanced.barrier_governor_mode` `kMonitored`), free mode may change the barrier parameter at
    every iteration. The acceptance state (the filter, or the funnel under `kFunnel`) is reset only

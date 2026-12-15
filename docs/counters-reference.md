@@ -6223,3 +6223,33 @@ Tier: experimental | Since: 0.2.0 | Owner: `qp.converged_refinement` | Written o
 
 row-accuracy: THE ROW-ACCURACY CAP (walk_engine.h, Degeneracy) -- would-be kOptimal exits at which the mandatory rows' l1 residual exceeded QpSolveOverrides::row_accuracy_cap and opened the terminal polish as a row-triggered entry (whether or not the polish then adopted). Counted only with a finite cap (QpSolveOverrides::row_accuracy_cap). Owned by qp.converged_refinement: written only when it is set.
 
+### `diagnostics.experimental.ipm.untested_step_commits`
+
+Tier: experimental | Since: 0.2.1
+
+Interior-point line search: steps committed although no trial of the iteration's ladder was accepted and no recovery link resolved the rejection -- the step one division below the last rejected trial, never evaluated by the acceptance test (the v0.2.0 default fallback). Unowned: written by every interior-point solve. Always 0 with ipm.line_search_alpha_min set.
+
+### `diagnostics.experimental.ipm.line_search_exhausted_ladders`
+
+Tier: experimental | Since: 0.2.1
+
+Interior-point line search: main-step ladders that ended with no accepted trial (whatever followed: a recovery link, restoration, the untested commit, or a stop). Second-order-correction and extended-backtracking ladders are not counted. Unowned: written by every interior-point solve.
+
+### `diagnostics.experimental.ipm.line_search_rungs_tested`
+
+Tier: experimental | Since: 0.2.1
+
+Interior-point line search: trials of the main-step ladder whose point was evaluated or whose evaluation was attempted (an un-evaluable trial counts), summed over the solve. Second-order-correction and extended-backtracking trials are not counted. Unowned: written by every interior-point solve.
+
+### `diagnostics.experimental.ipm.line_search_alpha_min_exits`
+
+Tier: experimental | Since: 0.2.1 | Owner: `ipm.line_search_alpha_min` | Written only when `ipm.line_search_alpha_min` is true
+
+Interior-point line search: main-step ladders that ended because the next trial step fell below alpha_min (as opposed to an explicit advanced.max_line_search_backtracks cap). Owned by ipm.line_search_alpha_min: written only when it is set.
+
+### `diagnostics.experimental.ipm.line_search_failure_exits`
+
+Tier: experimental | Since: 0.2.1 | Owner: `ipm.line_search_alpha_min` | Written only when `ipm.line_search_alpha_min` is true
+
+Interior-point line search: exhausted ladders that ended the phase (a stop as kAcceptable at an acceptable iterate, or as kStalled) because nothing could resolve them and the step was not committed. Owned by ipm.line_search_alpha_min: written only when it is set.
+

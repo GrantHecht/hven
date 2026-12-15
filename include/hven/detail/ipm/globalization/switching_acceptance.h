@@ -74,14 +74,14 @@ enum class RejectionCause {
 ///   4. On any accept: register_accepted_step(current, trial, h_type).
 ///   5. On any rejection: notify_trial_rejected(cause, t1_result).
 ///
-/// Deliberate deviation callout: the minimal-step / restoration trigger
-/// (WB Eq. (23), α_min) is deliberately NOT implemented here — recovery
-/// dispatch already owns "the line search cannot make progress" through
-/// FeasibilitySwitchRecovery, which converts a ladder-exhausted kAcceptAsIs
-/// into the restoration switch. A second α_min-based trigger would be
-/// redundant with that dispatch, not a missing prerequisite. Until one is
-/// added (if ever), a persistently failing trial simply keeps backtracking to
-/// the generic ladder's floor and the recovery dispatch above.
+/// The minimal-step trigger (WB Eq. (23), α_min): by default NOT applied -- the
+/// generic ladder stops after max_line_search_backtracks trials and the
+/// recovery dispatch (FeasibilitySwitchRecovery when restoration is configured)
+/// owns the exhausted ladder; with restoration off the solver then commits the
+/// untested next rung (docs/known-limitations.md, item 1). Under the
+/// experimental key `ipm.line_search_alpha_min` the ladder runs down to the
+/// strategy's minimum_step_length() (FilterAcceptance: Eq. (23); the funnel: a
+/// constant) and an exhausted ladder is never committed.
 ///
 /// Ownership: no SolverContext, no NLP evaluation — pure function of its
 /// ProgressMeasures arguments plus its own θ_min/θ_max state (and whatever
