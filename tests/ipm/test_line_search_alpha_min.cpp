@@ -453,6 +453,7 @@ TEST(LineSearchAlphaMin, AFailedLadderStopsStalledAndCommitsNothing) {
             << on.message;
         EXPECT_NE(on.message.find("max_line_search_backtracks cap"), std::string::npos)
             << on.message;
+        EXPECT_NE(on.message.find("1 trial(s) rejected"), std::string::npos) << on.message;
         EXPECT_EQ(exp_counter(on, "ipm.untested_step_commits"), 0);
         EXPECT_EQ(exp_counter(on, "ipm.line_search_failure_exits"), 1);
         EXPECT_EQ(exp_counter(on, "ipm.line_search_exhausted_ladders"), 1);

@@ -4623,6 +4623,10 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
         // (IpmPhaseStop::kStageStalled), the same idiom as evaluation_abort. Never set off.
         bool line_search_abort = false;
 
+        // The main step's ladder report, kept apart from ladder_report: a recovery link's inner
+        // ladder (the second-order correction's) rewrites that one before the dispatch reads it.
+        LineSearchLadderReport main_ladder;
+
         Funtimer.start();
         ladder_report = LineSearchLadderReport{};
         if (GoodStep && step_cap < 1.0) [[unlikely]] {
@@ -4661,16 +4665,17 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
         // every solve, the alpha_min one only under its key). Read before any recovery link runs,
         // so the report is the main ladder's; on the classic path the trial count is read off
         // ls_iters (a rejected ladder records every trial, an accepted one the trials before it).
+        main_ladder = ladder_report;
         if (GoodStep && lsmode != IpmLineSearchMode::kNone) {
             ExperimentalCounters &xc = this->result_.counters.diagnostics.experimental;
             const Index rungs =
                 this->acceptance_->drives_classic_path()
                     ? static_cast<Index>(Citer.accepted ? Citer.ls_iters + 1 : Citer.ls_iters)
-                    : static_cast<Index>(ladder_report.rungs_tested);
+                    : static_cast<Index>(main_ladder.rungs_tested);
             exp_slot(xc, kExpSlotIpmLineSearchRungsTested) += rungs;
             if (!Citer.accepted) {
                 exp_slot(xc, kExpSlotIpmLineSearchExhaustedLadders)++;
-                if (ladder_report.alpha_min_exit)
+                if (main_ladder.alpha_min_exit)
                     exp_slot(xc, kExpSlotIpmLineSearchAlphaMinExits)++;
             }
         }
@@ -4941,14 +4946,14 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
                                 "({}), and feasibility restoration was unavailable (not "
                                 "configured, entry refused, or already active); the step was not "
                                 "taken",
-                                Citer.iteration, ladder_report.rungs_tested,
-                                ladder_report.rungs_tested > 0
+                                Citer.iteration, main_ladder.rungs_tested,
+                                main_ladder.rungs_tested > 0
                                     ? std::pow(opts_.advanced.backtrack_divisor,
-                                               -(ladder_report.rungs_tested - 1))
+                                               -(main_ladder.rungs_tested - 1))
                                     : 0.0,
-                                ladder_report.alpha_min_exit
+                                main_ladder.alpha_min_exit
                                     ? fmt::format("the next is below the minimum step {:.3e}",
-                                                  ladder_report.alpha_min)
+                                                  main_ladder.alpha_min)
                                     : std::string("the advanced.max_line_search_backtracks cap"));
                             line_search_abort = true;
                         }
@@ -4962,7 +4967,7 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
                     // the branch above) -- as Ipopt's watchdog iteration does, never an untested
                     // rung. With no trial tried (an explicit cap of 0) nothing was evaluated:
                     // the step is not taken.
-                    alpha = ladder_report.rungs_tested > 0 ? 1.0 : 0.0;
+                    alpha = main_ladder.rungs_tested > 0 ? 1.0 : 0.0;
                 }
                 break;
             case RecoveryChain::Action::kRetry:
