@@ -151,32 +151,41 @@ experimental options).*
 
     *Today:* a `kOptimal` walk answer with `weak_working_members > 0` and label `indicated` is not
     known to be a local minimizer of the QP.
+19. **The walk's near-tie band has no floating-point resolution floor.** Once the cycle-proof
+    memory has armed the degeneracy perturbation, each ratio test collects the near-tied blockers:
+    every candidate whose remaining slack after the step, `rho = max(0, slack - alpha_min * rate)`,
+    is at most a band width `delta`. `delta` is a fixed multiple of the QP's `feasibility_tol`
+    times a scale (the bound or row bound, the iterate and, for a bound, a column cap); it has no
+    floor tied to the rounding of `slack`. Where `delta` is narrower than one unit in the last place
+    of `slack`, membership of a near-tie can be decided by rounding at the last bit, and so can
+    whether the perturbation activates: whether the compiler fuses `alpha_min * rate` into the
+    subtraction is enough to change it (`CHANGELOG.md`, the removal of the QPD degeneracy arms).
 
 ## Options and interface
 
 *Planned theme: the next API window (a breaking release; [stability.md](stability.md)).*
 
-19. **`advanced.optimize_line_search_mode` (interior-point)** names a merit function that the
+20. **`advanced.optimize_line_search_mode` (interior-point)** names a merit function that the
     default acceptance path (`acceptance_mode` `kFilter`) does not read. Only whether it is `kNone`
     matters there; its other values matter under `kClassicMerit`.
-20. **Experimental and work-in-progress options.**
+21. **Experimental and work-in-progress options.**
     - The options reference labels 37 option rows EXPERIMENTAL or WORK IN PROGRESS, five of them
       WORK IN PROGRESS.
     - The experimental registry holds six SQP-scope keys, all off by default.
     - `advanced.max_extended_backtracks` (interior-point, default 0) is labeled a retire candidate,
       to be decided together with item 1.
     - What may change, and when, is in [stability.md](stability.md).
-21. **Removed enumerator values are refused holes.** `IpmSolvePhaseMode` 1 and
+22. **Removed enumerator values are refused holes.** `IpmSolvePhaseMode` 1 and
     `SqpRestorationCurvature` 1 are refused by name. The enums keep their integers
     ([stability.md](stability.md)).
 
 ## Tooling and interfaces
 
-22. **The QP replay programs run dense-off.** The test-side replay programs build the QP engine with
+23. **The QP replay programs run dense-off.** The test-side replay programs build the QP engine with
     `DensePolicy::kNever`, while the SQP's default `linear.dense_policy` is `kAuto`. A replayed QP
     can therefore take a different linear-algebra path from the production solve. *Today:* set
     `linear.dense_policy = kNever` on the solve you want to compare.
-23. **No modelling-language interfaces.** There is no AMPL `.nl` driver, JuMP or Pyomo interface,
+24. **No modelling-language interfaces.** There is no AMPL `.nl` driver, JuMP or Pyomo interface,
     and no Python bindings (`bindings/` is empty). Without second derivatives, the only mode is
     the SQP's `SqpHessianMode::kLbfgsDamped`, which switches to full-memory damped BFGS at or below
     `advanced.max_lbfgs_full_memory_dimension` (default 400).

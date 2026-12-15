@@ -1282,6 +1282,17 @@ and the default walk handles degenerate cycling with the cycle-proof memory.
 `perturb_activations`, `perturb_resets` and `perturb_resumes` are not zero by construction: the
 cycle-proof memory's first cycle event arms the QPD-P perturbation on the default path.
 
+**Correction (a declared behaviour change, found after the round).** "The default walk" above is
+not exactly the walk that callers who left the arms `false` ran before this step, and "same
+values" holds except as follows. The removal did not change source arithmetic, but it changed
+generated code. In the walk's near-tie test `rho = max(0, slack - alpha_min * rate)`, the product
+`alpha_min * rate` now has a single use, and under the library's fast-math build it is contracted
+into a fused multiply-add. Where the tie band is narrower than one unit in the last place of the
+slack, the fused and unfused results can fall on opposite sides of the band, which changes whether
+the degeneracy perturbation activates. Observed effect: 2 of 284 training-set cell-runs (CUTEst
+STEENBRD and STEENBRE, default SQP configuration) take a different but equally valid path to the
+same local minimum, and their counters differ accordingly; every other measured cell is identical.
+
 Rebuild: `QpOptions`, `SqpOptions`, `QpCounters` and `SqpCounters` change size; code built against the
 old headers needs a rebuild. Aggregate initializers of `SqpDiagnosticCounters` take four nested
 aggregates now (`ssn`, `ipqp`, `terminal_certificate`, `experimental`).

@@ -9,7 +9,9 @@ API round and the solver work of M8. How to move code written against an earlier
 The entries were written as each change landed and are kept as written. Where a later entry changes
 what an earlier one introduced (an option added and later moved behind the experimental interface
 or removed, a counter group added and later folded or removed), the later entry describes this
-release; `docs/migration-0.2.md` and the reference pages describe the release as shipped.
+release; `docs/migration-0.2.md` and the reference pages describe the release as shipped. One
+behaviour change on default solves was found after the final API round; it is declared in that
+round's entry for the removal of the QPD degeneracy arms.
 
 ### The M8 final API round
 
@@ -386,6 +388,18 @@ release; `docs/migration-0.2.md` and the reference pages describe the release as
   version-1 QP dump whose `result` line carries `rk=1`, `db=1`, `rb=1`, `eb=1` or `pt=1` now
   refuses to load, naming the removal (`qp_dump.h`, `qpio.py`); the writer no longer writes those
   tokens. The replay tools lose their `rk`/`db`/`rb`/`eb`/`pt` arms. See docs/migration-0.2.md.
+
+  **Correction (a declared behaviour change, found after the round).** "The default path is
+  unchanged" above is not exact. The removal (commit 2fdf16d9d, step 9b of the round) did not
+  change source arithmetic, but it changed generated code. In the active-set (walk) engine's
+  near-tie test `rho = max(0, slack - alpha_min * rate)`, the product `alpha_min * rate` now has a
+  single use, and under the library's fast-math build it is contracted into a fused multiply-add.
+  Where the tie band is narrower than one unit in the last place of the slack, the fused and
+  unfused results can fall on opposite sides of the band, which changes whether the degeneracy
+  perturbation activates. Observed effect: 2 of 284 training-set cell-runs (CUTEst STEENBRD and
+  STEENBRE, default SQP configuration) take a different but equally valid path to the same local
+  minimum; every other measured cell is identical. `docs/known-limitations.md` lists the near-tie
+  band's missing floating-point resolution floor.
 
 - **Exact face steps and the strict row certificate move behind the experimental interface**
   (API; the default path is unchanged). `QpOptions::converged_refinement` and
