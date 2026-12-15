@@ -128,34 +128,24 @@ each struct. `QpCounters` has no table, so its count is its declared fields.
 | `IpmCounters` | `core/solver_counters.h` | 14 table entries (18 words: `recovery_depth_histogram` is one entry, an array of five), plus `diagnostics` (`IpmDiagnosticCounters`, which holds only `experimental` at 0.2.0; its table `HVEN_IPM_DIAGNOSTIC_COUNTERS_FIELDS` is empty) | the interior-point driver |
 | `SymmetricFactor::Counters` | `linear/symmetric_factor.h:728-796` | 13 | every sparse symmetric factor, `linear/` |
 
-`sizeof(SqpCounters)` is 2256 bytes: 158 words of direct fields, plus `SsnCounters` (18 words),
-`IpqpCounters` (43), `QpdCounters` (17), `StationarityWitnessCounters` (26) and
-`TerminalCertificateCounters` (20), which it carries whole (pinned in `tests/solver/test_threads.cpp`;
-measured on the qp-degen head with `sizeof`, 2026-12-11). Counting each field once, with the nested groups inside
-`SqpCounters` and not again beside it, the SQP side is 168 + 154 + 18 + 43 + 17 + 26 + 20 = 446 fields (the qp-degen head; 351 before the
-nested witness and terminal-certificate groups and the later appends) across
-`QpCounters` (per-subproblem) and `SqpCounters` (per-solve). The previous figures in this page (100,
-50 direct, "131 across the four groups") were stale: `SqpCounters` has grown from 50 to 139 table
-entries since the M7 W2 M3a re-derivation recorded below, most recently by the eight
-`restoration_second_order_*` fields (ainf-fix, 135 -> 143 words), with the nested `QpdCounters`
-declared after them (M8 QPD). (The history of the earlier moves: 130 and 60 until M7 W2 A3, which
-appended `ipqp_ladder_zero_trial_skips`, the fire counter of
-`IpqpOptions::ladder_skip_after`, last in `IpqpCounters`; 127 and 57 until M7 W2 A2, which
-appended the three fire counters of `IpqpOptions::barrier_initial_rule` and
-`IpqpOptions::barrier_residual_floor` -- `ipqp_mu0_derived`, `ipqp_mu0_fallbacks` and
-`ipqp_mu_floor_binds` -- last in `IpqpCounters`; 115 and 38 until M7 W2 M4, which
-appended `start_point_clamps`; 116 and 39 until M7 W2 M1, which appended the
-five-field subproblem-exit group -- `qp_maxiter_exits`, `qp_numerical_exits`,
-`qp_failures_routed`, `qp_failures_in_a_row_peak` and `qp_cap_retries`; 121 and
-44 until M7 W2 M2, which appended the five-field restoration excursion record --
-`restoration_entries`, `restoration_h_in`, `restoration_h_out`,
-`restoration_f_in` and `restoration_f_out`, the first `double`s the SQP driver's
-own direct block has ever carried; 126 and 49 until M7 W2 M3a appended
-`restoration_sub_status` to that same record -- the feasibility sub-solve's own
-terminal status at the last measured entry, the block's second enum after
-`start_level_used` and the only field in it narrower than 8 bytes. The per-step history of the
-table's growth from 50 to 139 is in the comment above `expect_counters_identical` in
-`tests/solver/test_threads.cpp`.)
+The layout at 0.2.0 (Linux x86-64; the sizes are the ABI manifest's,
+`tests/compat/manifest/v0.2.0.txt`). `sizeof(SqpCounters)` is 3024 bytes: the 21 core fields (168
+bytes) and `SqpDiagnosticCounters` (2856), which holds 146 words of direct fields (1168 bytes) and
+carries whole `SsnCounters` (144), `IpqpCounters` (344), `TerminalCertificateCounters` (160) and the
+experimental store `ExperimentalCounters` (1040: 128 counters and a 128-bit written bitmap).
+`sizeof(QpCounters)` is 2232: the 4 core fields (32) and `QpDiagnosticCounters` (2200), which holds
+125 words of direct fields (1000 bytes: 124 `Index` and `bool k0_reused`, padded to a word) and
+carries `TerminalCertificateCounters` (160) and the experimental store (1040).
+`sizeof(IpmCounters)` is 1184: 18 words of core fields (144) and `IpmDiagnosticCounters` (1040, the
+experimental store alone). The compositions are pinned in `tests/solver/test_threads.cpp`,
+`tests/solver/test_callback.cpp` and `tests/ipm/test_ipm_counters.cpp`. Counting each table entry
+once, with the nested groups inside their parent and not again beside it, the SQP side is
+21 + 142 + 18 + 43 + 20 = 244 entries and the QP side 4 + 125 + 20 = 149, plus each store's
+experimental counters. Earlier versions of this page gave the layout before the core / diagnostics split, the
+experimental store and steps 9a-9c of the final API round (`SqpCounters` was 2256 bytes on the
+qp-degen head, with the nested `QpdCounters` and `StationarityWitnessCounters`); the CHANGELOG
+records each size change, and the per-step history of the SQP table's growth is in the comment
+above `expect_counters_identical` in `tests/solver/test_threads.cpp`.
 
 QPD-P (the walk's lazy data perturbation, `detail/qp/walk/degeneracy_band.h`) counts in three
 `QpCounters` diagnostics fields: `perturb_activations` (constraints relaxed), `perturb_resets`
