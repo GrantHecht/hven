@@ -1047,11 +1047,10 @@ double BacktrackingLineSearch::generic_line_search(
     // the first trial (α = 1) is always tested (Ipopt's `n_steps == 0`); every later trial is
     // tested only while α ≥ α_min, the strategy's minimum step (W&B 2006 A-5.10; KLV 2026
     // Algorithm 4), computed once, after the first trial, so a lazily-initialized strategy state
-    // is in place. advanced.max_line_search_backtracks stays a cap when it is set to anything but
-    // its default -- IpmOptions records no is-set bit, so an explicit 2 reads as the default.
+    // is in place. advanced.max_line_search_backtracks is not read: a fixed trial count is not
+    // part of the published ladder. kLineSearchMaxTrials bounds the trials whatever the divisor.
     const bool alpha_min_ladder = ctx.alpha_min_ladder_;
-    const int max_trials = ctx.opts_.advanced.max_line_search_backtracks;
-    const bool explicit_cap = max_trials != IpmAdvancedOptions{}.max_line_search_backtracks;
+    const Index max_trials = ctx.opts_.advanced.max_line_search_backtracks;
     LineSearchLadderReport report;
 
     double alpha = 1.0;
@@ -1059,16 +1058,16 @@ double BacktrackingLineSearch::generic_line_search(
         if (!alpha_min_ladder) {
             if (j >= max_trials)
                 break;
-        } else {
-            if (explicit_cap && j >= max_trials)
+        } else if (j > 0) {
+            if (report.alpha_min == 0.0)
+                report.alpha_min = acceptance.minimum_step_length(current, dirderiv);
+            if (alpha < report.alpha_min) {
+                report.alpha_min_exit = true;
                 break;
-            if (j > 0) {
-                if (report.alpha_min == 0.0)
-                    report.alpha_min = acceptance.minimum_step_length(current, dirderiv);
-                if (alpha < report.alpha_min) {
-                    report.alpha_min_exit = true;
-                    break;
-                }
+            }
+            if (j >= kLineSearchMaxTrials) {
+                report.trial_bound_exit = true;
+                break;
             }
         }
         ++report.rungs_tested;
@@ -1090,6 +1089,19 @@ double BacktrackingLineSearch::generic_line_search(
             Citer.first_rejection_iter =
                 Citer.first_rejection_iter < 0 ? j : Citer.first_rejection_iter;
             continue;
+        }
+        // THE TINY STEP (W&B 2006 §3.9; experimental `ipm.line_search_alpha_min`, main ladder only,
+        // flagged by the solver): the direction is numerically insignificant, so the full step is
+        // taken without the acceptance test -- its point was evaluated just above (an un-evaluable
+        // one falls through to the ordinary ladder, as in Ipopt). The strategy is not consulted
+        // and registers nothing, as in Ipopt.
+        if (ctx.tiny_step_ && j == 0) {
+            Citer.merit_val = ptest + btest;
+            Citer.ls_iters = 0;
+            Citer.accepted = true;
+            report.tiny_step = true;
+            acceptance.notify_unchecked_step();
+            break;
         }
         ProgressMeasures trial{theta_t, ptest, btest};
 
@@ -1846,6 +1858,12 @@ bool SwitchingAcceptance::armijo_holds(const ProgressMeasures &current,
     // Eq. (20). φ(pt) = pt.objective + pt.auxiliary.
     const double phi_current = current.objective + current.auxiliary;
     const double phi_trial = trial.objective + trial.auxiliary;
+    if (roundoff_relaxation()) {
+        // W&B 2006 §3.10: phi(trial) - phi(x_k) - 10 eps_mach |phi(x_k)| <= eta_phi alpha slope
+        // (the experimental `ipm.line_search_alpha_min`).
+        return roundoff_le(phi_trial - phi_current, -kArmijoEtaPhi * predicted_reduction.objective,
+                           phi_current);
+    }
     return phi_trial <= phi_current - kArmijoEtaPhi * predicted_reduction.objective;
 }
 
@@ -2104,6 +2122,7 @@ void FilterAcceptance::reset_bounds() {
     successive_filter_rejections_ = 0;
     n_filter_resets_ = 0;
     last_rejection_was_filter_ = false;
+    restoration_start_prepared_ = false;
     // Reset invariant (see (6) in filter_acceptance.h): inside the feasibility
     // phase this is a μ-event reset — clear WORKING state only, preserving the
     // stashed optimality filter and the in-feasibility flag so the exit test
@@ -2120,7 +2139,7 @@ void FilterAcceptance::reset_bounds() {
 }
 
 bool FilterAcceptance::is_acceptable_to_current(double phi_trial, double theta_trial,
-                                                double phi_current, double theta_current) {
+                                                double phi_current, double theta_current) const {
     // (1a) barrier-objective ceiling (Ipopt IsAcceptableToCurrentIterate's
     // obj_max_inc test) — only when the barrier objective increases.
     if (phi_trial > phi_current) {
@@ -2133,6 +2152,13 @@ bool FilterAcceptance::is_acceptable_to_current(double phi_trial, double theta_t
 
     // (1a) two-condition margin test (WB Eqs. (18a)/(18b)); both margins scale
     // by θ_current, matching Ipopt. Plain ≤ (see the Compare_le divergence note).
+    if (roundoff_relaxation()) {
+        // W&B 2006 §3.10 on (18a)/(18b), Ipopt IsAcceptableToCurrentIterate's Compare_le pair
+        // (the experimental `ipm.line_search_alpha_min`): theta relaxed against theta_current,
+        // phi against phi_current. The filter's own envelope test stays plain, as in Ipopt.
+        return roundoff_le(theta_trial, (1.0 - kFilterGammaTheta) * theta_current, theta_current) ||
+               roundoff_le(phi_trial - phi_current, -kFilterGammaPhi * theta_current, phi_current);
+    }
     return theta_trial <= (1.0 - kFilterGammaTheta) * theta_current ||
            phi_trial - phi_current <= -kFilterGammaPhi * theta_current;
 }
@@ -2201,6 +2227,8 @@ void FilterAcceptance::register_accepted_step(const ProgressMeasures &current,
         }
     }
     last_rejection_was_filter_ = false;
+    // An ordinary accept ends a soft pre-stage (its exit, R-4); a later pre-stage augments anew.
+    restoration_start_prepared_ = false;
 
     // (2) Augment ONLY on an H-type accept (Ipopt AugmentFilter, called from the
     // H-type acceptance branch): store the CURRENT (reference) iterate's margined
@@ -2284,9 +2312,14 @@ void FilterAcceptance::notify_switch_to_feasibility(const ProgressMeasures &curr
     // PrepareRestoPhaseStart analog): augment the optimality filter with the
     // entry pair BEFORE it is preserved. φ = objective + auxiliary (the
     // unconstrained merit measure), θ = infeasibility.
-    const double theta_entry = current_progress.infeasibility;
-    const double phi_entry = current_progress.objective + current_progress.auxiliary;
-    filter_.augment(phi_entry, theta_entry);
+    // After a soft pre-stage (experimental `ipm.line_search_alpha_min`) the augmentation was
+    // done at the pre-stage's start, at that iterate; not again here (Ipopt).
+    if (!restoration_start_prepared_) {
+        const double theta_entry = current_progress.infeasibility;
+        const double phi_entry = current_progress.objective + current_progress.auxiliary;
+        filter_.augment(phi_entry, theta_entry);
+    }
+    restoration_start_prepared_ = false;
 
     // Preserve the optimality-phase working state (the augmented filter + the
     // reset-heuristic counters) — the exit test consults stashed_filter_.
@@ -2301,6 +2334,14 @@ void FilterAcceptance::notify_switch_to_feasibility(const ProgressMeasures &curr
     // reset_bounds() preserves the stash just written above.
     in_feasibility_phase_ = true;
     this->reset();
+}
+
+void FilterAcceptance::prepare_restoration_start(const ProgressMeasures &current) {
+    // Once per pre-stage: Ipopt calls PrepareRestoPhaseStart only when the soft phase starts.
+    if (restoration_start_prepared_)
+        return;
+    filter_.augment(current.objective + current.auxiliary, current.infeasibility);
+    restoration_start_prepared_ = true;
 }
 
 void FilterAcceptance::notify_switch_to_optimality(const ProgressMeasures &current_progress) {
@@ -2420,10 +2461,13 @@ MonitoredBarrierGovernor::decide(const IpmIterate &current, double mu_in, double
     const double curr_error = monitor_error(current);
     BarrierDecision d;
     d.mu = mu_in;
+    // Formulation item (7): never raised off the experimental `ipm.line_search_alpha_min`, and
+    // then every test below is its v0.2.0 form.
+    const bool tiny_step = take_tiny_step_flag();
 
     if (monotone_mode_) {
         // Fixed-mu branch (IpAdaptiveMuUpdate.cpp:299-341).
-        if (check_sufficient_progress(curr_error)) {
+        if (check_sufficient_progress(curr_error) && !tiny_step) {
             // Re-entry to free mode (AMU:303-311); no mu_event.
             monotone_mode_ = false;
             remember_accepted(curr_error);
@@ -2432,12 +2476,14 @@ MonitoredBarrierGovernor::decide(const IpmIterate &current, double mu_in, double
             // Remain monotone (AMU:313-340).
             ++last_monotone_iters_;
             const double sub_err = barrier_subproblem_error(current);
-            if (sub_err <= kBarrierTolFactor * monotone_mu_) {
+            if (sub_err <= kBarrierTolFactor * monotone_mu_ || tiny_step) {
                 const double new_mu =
                     fiacco_mccormick_mu(monotone_mu_, bar_tol, kkt_tol, min_mu, max_mu);
                 if (new_mu < monotone_mu_) {
                     monotone_mu_ = new_mu; // advance (AMU:335)
                     d.mu_event = true;     // new subproblem -> filter reset (AMU:339)
+                } else if (tiny_step) {
+                    tiny_step_floor_ = true; // AMU: TINY_STEP_DETECTED
                 }
             }
             d.mu = monotone_mu_;
@@ -2446,13 +2492,15 @@ MonitoredBarrierGovernor::decide(const IpmIterate &current, double mu_in, double
         }
     } else {
         // Free-mu branch (IpAdaptiveMuUpdate.cpp:343-389).
-        if (check_sufficient_progress(curr_error)) {
+        if (check_sufficient_progress(curr_error) && !tiny_step) {
             remember_accepted(curr_error); // stay free (AMU:352-357)
         } else {
             // Handoff to monotone (AMU:358-388).
             monotone_mode_ = true;
             ++last_monotone_switches_;
             monotone_mu_ = handoff_mu(avgcomp, min_mu, max_mu); // NewFixedMu (AMU:374)
+            if (tiny_step && monotone_mu_ == mu_in)
+                tiny_step_floor_ = true; // AMU:377 TINY_STEP_DETECTED
             d.mu = monotone_mu_;
             d.mu_event = true; // new subproblem -> filter reset (AMU:386)
             d.monotone = true;

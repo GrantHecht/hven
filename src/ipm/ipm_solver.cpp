@@ -1210,6 +1210,11 @@ void hven::detail::IpmSolverImpl::rebuild_globalization_components() {
             this->declaration_primals_scratch_, this->restoration_.get(), &this->eval_error_log_,
             this->bounds_, &this->bound_duals_});
     }
+    // The round-off relaxation of the acceptance comparisons (W&B 2006 §3.10) rides the
+    // experimental `ipm.line_search_alpha_min`; off it is never set and every comparison is the
+    // plain one.
+    if (this->experimental_.line_search_alpha_min)
+        this->acceptance_->set_roundoff_relaxation(true);
 
     // The step-length globalization mechanism. Stateless (holds
     // NO solver state per GlobalizationMechanism's ownership rule) — every call
@@ -1881,8 +1886,11 @@ bool hven::detail::IpmSolverImpl::try_soft_feasibility_step(
     const double curr_pd =
         this->bounds_ ? this->primal_dual_error(v_xsl, v_rhs, this->bound_grad_scratch_, mu)
                       : this->primal_dual_error(v_xsl, v_rhs, v_rhs.prim_grad(), mu);
-    if (curr_pd == 0.0)
-        return true; // already at the KKT point for this μ — trivially reduced.
+    // Already at the KKT point for this μ: trivially reduced, the trial unevaluated. Under the
+    // experimental `ipm.line_search_alpha_min` the trial is evaluated and tested like any other
+    // (R-3 then asks for an exactly zero trial error): a never-evaluated point is never committed.
+    if (curr_pd == 0.0 && !this->experimental_.line_search_alpha_min)
+        return true;
 
     // Full fraction-to-boundary trial step: DXSL already carries compute_step's
     // fraction-to-boundary scaling, so the full step is the whole of DXSL. The
@@ -3052,10 +3060,22 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
     double rollback_alpha = 0.0;
     double rollback_cap = 1.0;
     bool rollback_valid = false;
+    // THE TINY-STEP RULE'S STATE (W&B 2006 §3.9; experimental `ipm.line_search_alpha_min` only,
+    // never moved off): the run of consecutive iterations that took a tiny step, and the request
+    // the second of them leaves for the next barrier update (reduce mu; at its floor, stop).
+    int tiny_step_run = 0;
+    bool tiny_step_pending = false;
     double step_cap = 1.0;
     bool cap_reset_pending = false;
-    const double step_cap_floor =
-        std::pow(1.0 / opts_.advanced.backtrack_divisor, opts_.advanced.max_line_search_backtracks);
+    // The floor is the line search's own smallest fraction: off, backtrack_divisor to the power
+    // max_line_search_backtracks (the v0.2.0 two-trial ladder); under the experimental
+    // `ipm.line_search_alpha_min` the ladder accepts steps down to its minimum step, so the floor
+    // is the smallest minimum step any strategy reports (kLineSearchAlphaMinFloor) -- a rollback
+    // of an accepted rung below the old floor is a rollback, not a phase end.
+    const double step_cap_floor = this->experimental_.line_search_alpha_min
+                                      ? kLineSearchAlphaMinFloor
+                                      : std::pow(1.0 / opts_.advanced.backtrack_divisor,
+                                                 opts_.advanced.max_line_search_backtracks);
 
     double mu = MuI;
 
@@ -3205,9 +3225,11 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
         // point it reached; alpha = 0 iterations in between leave it alone. So a
         // run of rollbacks with no such step between them reaches the floor --
         // the line search's own smallest fraction, backtrack_divisor to the
-        // power max_line_search_backtracks -- within max_line_search_backtracks
-        // rollbacks, and the rollback that would cross it ends the phase
-        // instead.
+        // power max_line_search_backtracks (under the experimental
+        // `ipm.line_search_alpha_min`, kLineSearchAlphaMinFloor) -- within
+        // max_line_search_backtracks rollbacks (under the key, within
+        // ceil(ln(1e12) / ln(backtrack_divisor))), and the rollback that would
+        // cross it ends the phase instead.
         //
         // Where no rollback is possible -- the start point, a phase's first
         // iterate, an active restoration (or a point restoration just moved
@@ -4387,6 +4409,15 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
         // monotone schedule would perturb its established convergence.
         const bool force_monotone_barrier =
             nested_active && !governor_->provides_restoration_barrier_safeguard();
+        // The tiny-step rule's barrier step (W&B 2006 §3.9: after two consecutive tiny steps "the
+        // algorithm assumes that the current barrier problem has been solved as well as possible
+        // given the finite precision, and reduces the barrier parameter in A-3. If mu_j is already
+        // very small (tol/10), the algorithm terminates"). Set only under the experimental
+        // `ipm.line_search_alpha_min`; tiny_step_floor is the termination, taken below without a
+        // step.
+        const bool tiny_step_mu = tiny_step_pending && !nested_active;
+        tiny_step_pending = false;
+        bool tiny_step_floor = false;
         // The barrier parameter is updated whenever there is a barrier term to
         // drive -- an inequality slack OR a variable bound. Without the bound
         // disjunct a problem whose only barrier terms
@@ -4415,9 +4446,40 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
                 mu = governor_->update_barrier_monotone(mu, XSL, RHS, ctx, barr_obj, Citer,
                                                         mu_event);
             } else {
+                if (tiny_step_mu && governor_->handles_tiny_step_flag()) [[unlikely]]
+                    governor_->set_tiny_step_flag();
                 mu = governor_->update_barrier(barmode, mu, avgcomp, mincomp, XSL, RHS, DXSL, Temp,
                                                *mechanism_, ctx, barr_obj, Citer, mu_event);
             }
+            if (tiny_step_mu) [[unlikely]] {
+                if (governor_->handles_tiny_step_flag()) {
+                    // Ipopt's adaptive update (IpAdaptiveMuUpdate): the flag hands a free mode to
+                    // the monotone mode and forces the monotone decrease; at its floor, stop.
+                    tiny_step_floor = governor_->tiny_step_floor();
+                } else if (!(mu < eval_mu)) {
+                    // A governor with no monotone mode (kClassicAdaptive): the paper's A-3
+                    // decrease (W&B 2006 Eq. (7), the Fiacco-McCormick rule), unless the governor
+                    // already decreased mu; the tail it wrote is rewritten at the new mu, the
+                    // arithmetic every governor's tail runs.
+                    const double forced = MonitoredBarrierGovernor::fiacco_mccormick_mu(
+                        eval_mu, effective_complementarity_tol(opts_), opts_.common.optimality_tol,
+                        opts_.barrier_min, opts_.barrier_max);
+                    if (forced < eval_mu) {
+                        mu = forced;
+                        mu_event = true;
+                        barr_obj =
+                            detail::barrier_objective(v_xsl.slacks(), mu, this->inequal_cons_);
+                        detail::barrier_gradient(v_xsl.slacks(), v_xsl.iq_lmults(), mu,
+                                                 v_rhs.dual_grad());
+                    } else {
+                        tiny_step_floor = true;
+                    }
+                }
+            }
+        } else if (tiny_step_mu && !kkt_no_numerics) [[unlikely]] {
+            // No barrier term: the barrier problem is the problem, solved as well as the finite
+            // precision allows -- the rule's ending.
+            tiny_step_floor = true;
         } else if (kkt_no_numerics && (this->inequal_cons_ > 0 || this->bounds_)) [[unlikely]] {
             // THE GOVERNOR'S TAIL WITHOUT ITS UPDATE: the slack barrier objective
             // and dual gradient at the CURRENT mu, the arithmetic every governor's
@@ -4629,6 +4691,22 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
 
         Funtimer.start();
         ladder_report = LineSearchLadderReport{};
+        // THE TINY-STEP TEST (W&B 2006 §3.9; experimental `ipm.line_search_alpha_min` only):
+        // max_i |d_i| / (1 + |x_i|) < 10 eps_mach over the primal and slack components of the
+        // search direction, before the fraction-to-boundary scaling (the paper's d_k^x). The main
+        // ladder then takes the full step once its point evaluates. Not applied inside an active
+        // restoration phase (in the reference implementation the restoration phase is a separate
+        // solve with its own line search) nor on the fused classic path (the key is refused
+        // there).
+        ctx.tiny_step_ = false;
+        if (this->experimental_.line_search_alpha_min && GoodStep && !tiny_step_floor &&
+            lsmode != IpmLineSearchMode::kNone && !this->acceptance_->drives_classic_path() &&
+            !(this->restoration_ && this->restoration_->is_active())) [[unlikely]] {
+            const KktVector v_dxsl = kkt_view(DXSL);
+            ctx.tiny_step_ = (v_dxsl.primals_slacks().array().abs() /
+                              (1.0 + v_xsl.primals_slacks().array().abs()))
+                                 .maxCoeff() < kTinyStepTol;
+        }
         if (GoodStep && step_cap < 1.0) [[unlikely]] {
             // THE CAPPED STEP AFTER A ROLLBACK (M8 B5): compute_step's two halves,
             // with the fraction-to-boundary scaled direction shortened by
@@ -4660,6 +4738,7 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
         } else {
             Citer.h_facs = -1;
         }
+        ctx.tiny_step_ = false;
 
         // The main step's line-search counters (experimental store; unowned ones are written by
         // every solve, the alpha_min one only under its key). Read before any recovery link runs,
@@ -4691,6 +4770,20 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
         // anything); it states that a no-numerics iteration is never accepted.
         if (kkt_exhausted || kkt_no_numerics)
             Citer.accepted = false;
+
+        // The tiny-step rule's run (experimental `ipm.line_search_alpha_min` only): a taken tiny
+        // step extends it, anything else ends it; the second consecutive one asks the next
+        // barrier update to reduce mu (or to stop at its floor).
+        if (this->experimental_.line_search_alpha_min && !tiny_step_floor) [[unlikely]] {
+            if (main_ladder.tiny_step && Citer.accepted) {
+                exp_slot(this->result_.counters.diagnostics.experimental,
+                         kExpSlotIpmLineSearchTinySteps)++;
+                if (++tiny_step_run >= 2)
+                    tiny_step_pending = true;
+            } else {
+                tiny_step_run = 0;
+            }
+        }
 
         Funtimer.stop();
 
@@ -4765,7 +4858,33 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
         // then the elastic re-centre, then restoration entry, and failing all
         // three kNumericalError with the failed factorization named. The
         // wrong-inertia order (re-centre, entry, SINGULAR_KKT) is unchanged.
-        if ((kkt_exhausted && GoodStep) || kkt_no_numerics_numeric) {
+        if (tiny_step_floor) [[unlikely]] {
+            // THE TINY-STEP RULE'S ENDING (W&B 2006 §3.9; experimental
+            // `ipm.line_search_alpha_min`): two consecutive tiny steps and mu already at its floor
+            // (or no barrier term) -- "the algorithm terminates with a warning message" (Ipopt:
+            // STOP_AT_TINY_STEP). Whatever this iteration's line search found is not taken; the
+            // phase stops at this iterate, as kAcceptable when it meets the acceptable tolerances,
+            // else as kStalled.
+            alpha = 0.0;
+            Citer.accepted = false;
+            if (interior_point_iterate_acceptable(Citer, opts_)) {
+                exit_at_acceptable = true;
+                this->stop_detail_ = fmt::format(
+                    "stopped at an acceptable iterate: the search direction was numerically "
+                    "insignificant at two consecutive iterations and the barrier parameter could "
+                    "not be reduced further (iteration {})",
+                    Citer.iteration);
+            } else {
+                this->stop_detail_ = fmt::format(
+                    "the search direction was numerically insignificant (every primal component "
+                    "below 10 machine epsilon relative to the iterate) at two consecutive "
+                    "iterations and the barrier parameter could not be reduced further: the "
+                    "problem is solved to the best accuracy the finite precision allows "
+                    "(iteration {})",
+                    Citer.iteration);
+                line_search_abort = true;
+            }
+        } else if ((kkt_exhausted && GoodStep) || kkt_no_numerics_numeric) {
             int resolved_depth = kRecoveryDepthUnresolved;
             if (kkt_no_numerics_numeric &&
                 !(this->restoration_ && this->restoration_->is_active()) &&
@@ -4951,23 +5070,25 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
                                     ? std::pow(opts_.advanced.backtrack_divisor,
                                                -(main_ladder.rungs_tested - 1))
                                     : 0.0,
-                                main_ladder.alpha_min_exit
-                                    ? fmt::format("the next is below the minimum step {:.3e}",
-                                                  main_ladder.alpha_min)
-                                    : std::string("the advanced.max_line_search_backtracks cap"));
+                                main_ladder.trial_bound_exit
+                                    ? fmt::format("the ladder's bound of {} trials",
+                                                  kLineSearchMaxTrials)
+                                    : fmt::format("the next is below the minimum step {:.3e}",
+                                                  main_ladder.alpha_min));
                             line_search_abort = true;
                         }
                     }
                 } else if (this->experimental_.line_search_alpha_min &&
                            resolved_depth == kRecoveryDepthWatchdog && Citer.accepted) {
-                    // THE WATCHDOG'S RELAXED STEP, the one published exception to never
-                    // committing a rejected trial (W&B 2006 §3.2; Chamberlain et al. 1982).
-                    // Under the key it takes the first trial of the ladder -- the full
-                    // fraction-to-boundary step, which was evaluated (an un-evaluable trial took
-                    // the branch above) -- as Ipopt's watchdog iteration does, never an untested
-                    // rung. With no trial tried (an explicit cap of 0) nothing was evaluated:
-                    // the step is not taken.
+                    // THE WATCHDOG'S RELAXED STEP, a published exception to never committing a
+                    // rejected trial (W&B 2006 §3.2, Case II; Chamberlain et al. 1982). Under the
+                    // key it takes the first trial of the ladder -- the full fraction-to-boundary
+                    // step, which was evaluated (an un-evaluable trial took the branch above; the
+                    // key ignores max_line_search_backtracks, so the first trial always runs) --
+                    // as Ipopt's watchdog iteration does, never an untested rung.
                     alpha = main_ladder.rungs_tested > 0 ? 1.0 : 0.0;
+                    exp_slot(this->result_.counters.diagnostics.experimental,
+                             kExpSlotIpmLineSearchWatchdogSteps)++;
                 }
                 break;
             case RecoveryChain::Action::kRetry:
@@ -5016,12 +5137,28 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
                 // evaluated under the current algmode/obj_scale/eval-time μ. Only
                 // FeasibilitySwitchRecovery produces this Action, and only for a
                 // nested strategy that is inactive and entry-permitted.
+                // Under the experimental `ipm.line_search_alpha_min` the pre-stage is W&B 2006
+                // §3.3.2 (Algorithm KKT Error Reduction, entered from A-9), a published
+                // exception to never committing a rejected trial: its start augments the filter
+                // with this iterate as A-9 does (Ipopt PrepareRestoPhaseStart; once per
+                // pre-stage, a no-op for the funnel), so the pre-stage's exit -- the ordinary
+                // acceptance test a later iteration passes (R-4) -- is against F_{k+1}.
+                if (this->experimental_.line_search_alpha_min) {
+                    ProgressMeasures pre_stage;
+                    pre_stage.infeasibility = this->constraint_violation_l1(v_rhs);
+                    pre_stage.objective = prim_obj;
+                    pre_stage.auxiliary = barr_obj;
+                    this->acceptance_->prepare_restoration_start(pre_stage);
+                }
                 if (this->try_soft_feasibility_step(algmode, obj_scale, eval_mu, XSL, DXSL, Temp,
                                                     RHS, RHS2, PGX)) {
                     // Take the full fraction-to-boundary step; the outer loop's
                     // XSL += alpha*DXSL commit applies it.
                     alpha = 1.0;
                     Citer.accepted = true;
+                    if (this->experimental_.line_search_alpha_min)
+                        exp_slot(this->result_.counters.diagnostics.experimental,
+                                 kExpSlotIpmLineSearchSoftSteps)++;
                 } else {
                     this->dispatch_restoration_entry(XSL, RHS, prim_obj, barr_obj, mu,
                                                      this->constraint_violation_l1(v_rhs),

@@ -73,8 +73,9 @@ inline constexpr double kBarrierTolFactor = 10.0;
 /// (5) Re-entry monotone -> free: the sufficient-progress test is re-evaluated
 ///     every monotone iteration against the frozen band; passing it re-enters
 ///     free mode. (The reference additionally requires that the previous step
-///     was not a tiny step; this engine tracks no tiny-step state and does not
-///     apply that extra condition.)
+///     was not a tiny step; this engine applies that condition only under the
+///     experimental `ipm.line_search_alpha_min`, whose tiny-step rule raises
+///     the flag -- see (7).)
 /// (6) Monotone Fiacco–McCormick advance: only once the barrier subproblem has
 ///         converged: sub_problem_error ≤ kBarrierTolFactor · μ,
 ///     then μ⁺ = max(floor, min(kBarrierKappaMu·μ, μ^kBarrierThetaMu)) with
@@ -85,6 +86,13 @@ inline constexpr double kBarrierTolFactor = 10.0;
 ///     sub_problem_error = max(kkt_inf_, econ_inf_, icon_inf_, barr_inf_),
 ///     where at a barrier solution s·λ ≈ μ makes the gate read "complementarity
 ///     is within kBarrierTolFactor of μ".
+///
+/// (7) The tiny-step flag (W&B 2006 §3.9; experimental `ipm.line_search_alpha_min`
+///     only, raised by the solver after two consecutive tiny steps, consumed by
+///     the next decide): Ipopt's AdaptiveMuUpdate -- a free mode hands off to
+///     the monotone mode as on insufficient progress, a monotone mode does not
+///     re-enter free mode, and the monotone advance is forced; a forced advance
+///     that cannot lower μ sets tiny_step_floor() (Ipopt TINY_STEP_DETECTED).
 ///
 /// mu_event semantics (the per-barrier-subproblem acceptance-reset trigger):
 /// set exactly when a new monotone barrier subproblem begins with a fresh
@@ -107,6 +115,9 @@ class MonitoredBarrierGovernor : public BarrierGovernor {
                           bool &mu_event) override;
 
     bool in_monotone_mode() const override { return monotone_mode_; }
+
+    /// Reads the tiny-step flag in decide() (formulation item (7)).
+    bool handles_tiny_step_flag() const override { return true; }
 
     /// This governor supplies its own safeguarded schedule during nested
     /// restoration (its monitor forces the Fiacco-McCormick decrease), so the

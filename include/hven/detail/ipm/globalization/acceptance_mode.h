@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include <limits>
 #include <stdexcept>
 #include <vector>
 
@@ -36,6 +37,19 @@ inline constexpr double kKappaResto = 0.9;
 /// feasible iterate with a descent step, where the theory relies on Armijo succeeding in exact
 /// arithmetic. With the default divisor 2 it bounds a ladder at 40 trials (1 down to 2^-39).
 inline constexpr double kLineSearchAlphaMinFloor = 1.0e-12;
+
+/// @brief The most trials one ladder tests under the experimental key `ipm.line_search_alpha_min`,
+/// whatever advanced.backtrack_divisor is. The minimum step alone bounds a ladder at
+/// 1 + ceil(ln(1/alpha_min) / ln(divisor)) trials -- 40 at the default divisor 2 and the floor
+/// 1e-12, but about 27,600 at a divisor of 1.001. This bound keeps the cost of one ladder
+/// independent of the divisor; it binds only for divisors below about 1.32 (where 100 trials
+/// stop short of 1e-12), and a ladder it ends is a failed ladder like any other.
+inline constexpr int kLineSearchMaxTrials = 100;
+
+/// @brief The tiny-step threshold (Wächter & Biegler 2006 §3.9): a search direction whose every
+/// primal component satisfies |d_i| / (1 + |x_i|) < kTinyStepTol is numerically insignificant
+/// (10 eps_mach; Ipopt option tiny_step_tol). Experimental key `ipm.line_search_alpha_min` only.
+inline constexpr double kTinyStepTol = 10.0 * std::numeric_limits<double>::epsilon();
 
 /// @brief Decides whether a trial step is accepted.
 ///
@@ -117,6 +131,30 @@ class AcceptanceStrategy {
     /// rejected trial) retracts nothing. Default no-op: a strategy that records
     /// nothing per acceptance has nothing to undo.
     virtual void retract_last_acceptance() {}
+
+    /// @brief The solver committed a step without asking this strategy (the tiny step of
+    /// W&B 2006 §3.9, experimental key `ipm.line_search_alpha_min` only): disarms the
+    /// retraction, as an is_iterate_acceptable() call would, so a later rollback of that step
+    /// gives back nothing this strategy did not register. Default no-op.
+    virtual void notify_unchecked_step() {}
+
+    /// @brief The soft feasibility pre-stage starts at @p current (W&B 2006 §3.3.2, entered from
+    /// A-9; experimental key `ipm.line_search_alpha_min` only): Ipopt's PrepareRestoPhaseStart,
+    /// which augments the filter with the current iterate (Eq. (22)) so the pre-stage's exit,
+    /// the original acceptance test (R-4), is against the augmented filter F_{k+1}. A full
+    /// restoration entry that follows the pre-stage does not augment again. Default no-op: a
+    /// strategy whose restoration entry augments nothing (the funnel, the merit test) prepares
+    /// nothing.
+    virtual void prepare_restoration_start(const ProgressMeasures &current) { (void)current; }
+
+    /// @brief Turns on the round-off relaxation of the acceptance comparisons (W&B 2006 §3.10,
+    /// last paragraph: "(20) is replaced in the code by phi(x_{k,l}) - phi(x_k) -
+    /// 10 eps_mach |phi(x_k)| <= eta_phi alpha_{k,l} grad phi(x_k)^T d_k", and (18) likewise --
+    /// Ipopt's Compare_le). Set once at construction under the experimental key
+    /// `ipm.line_search_alpha_min`; off, every comparison is the plain one. Default no-op: the
+    /// relaxation is published for the filter's (18) and (20) only, and a strategy without them
+    /// relaxes nothing.
+    virtual void set_roundoff_relaxation(bool on) { (void)on; }
 
     /// @brief The minimum trial step of the generic ladder under the experimental key
     /// `ipm.line_search_alpha_min`: a trial step below it is not tested, and the ladder ends

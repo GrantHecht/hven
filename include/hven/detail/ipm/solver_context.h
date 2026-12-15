@@ -38,6 +38,12 @@ struct LineSearchLadderReport {
     bool alpha_min_exit = false;
     /// The minimum step the ladder used (0 when alpha_min_ladder_ is off or it was never needed).
     double alpha_min = 0.0;
+    /// The ladder ended at its trial bound kLineSearchMaxTrials before reaching alpha_min (a
+    /// backtrack divisor close to 1; only with alpha_min_ladder_ set).
+    bool trial_bound_exit = false;
+    /// The step was a tiny step (W&B 2006 §3.9): the full step was taken after its point was
+    /// evaluated, without the acceptance test (only with tiny_step_ set).
+    bool tiny_step = false;
 };
 
 /// @brief The sparse KKT factorization type, matching IpmSolver's
@@ -127,6 +133,12 @@ struct SolverContext {
     /// main step's, and the inner ladders of the recovery links); nullptr writes nothing. The
     /// solver reads it right after the main step's ladder, before any recovery link runs.
     LineSearchLadderReport *ladder_report_ = nullptr;
+
+    /// Under the experimental key only, set by the solver for the main step's ladder alone (never
+    /// for a recovery link's inner ladder): the search direction is numerically insignificant
+    /// (W&B 2006 §3.9), so the ladder takes the full step once its point evaluates, without the
+    /// acceptance test.
+    bool tiny_step_ = false;
 };
 
 } // namespace hven::detail

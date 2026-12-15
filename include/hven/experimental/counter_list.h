@@ -53,5 +53,8 @@
     X(IpmLineSearchExhaustedLadders, 34, "ipm.line_search_exhausted_ladders") \
     X(IpmLineSearchRungsTested, 35, "ipm.line_search_rungs_tested") \
     X(IpmLineSearchAlphaMinExits, 36, "ipm.line_search_alpha_min_exits") \
-    X(IpmLineSearchFailureExits, 37, "ipm.line_search_failure_exits")
+    X(IpmLineSearchFailureExits, 37, "ipm.line_search_failure_exits") \
+    X(IpmLineSearchTinySteps, 38, "ipm.line_search_tiny_steps") \
+    X(IpmLineSearchWatchdogSteps, 39, "ipm.line_search_watchdog_steps") \
+    X(IpmLineSearchSoftSteps, 40, "ipm.line_search_soft_steps")
 // clang-format on

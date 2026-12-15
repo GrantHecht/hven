@@ -4,6 +4,8 @@
 #pragma once
 
 #include <algorithm>
+#include <cmath>
+#include <limits>
 
 #include <hven/detail/ipm/globalization/acceptance_mode.h>
 #include <hven/detail/ipm/globalization/progress_measures.h>
@@ -113,6 +115,12 @@ class SwitchingAcceptance : public AcceptanceStrategy {
     /// reset() or a phase switch.
     void retract_last_acceptance() override;
 
+    /// A step the solver committed unasked (the tiny step) disarms the retraction.
+    void notify_unchecked_step() override { disarm_retraction(); }
+
+    /// The round-off relaxation of (20) here and of the filter's (18) (W&B 2006 §3.10).
+    void set_roundoff_relaxation(bool on) override { roundoff_relaxation_ = on; }
+
     /// Bound accessors (diagnostics + unit tests).
     double theta_min() const { return theta_min_; }
     double theta_max() const { return theta_max_; }
@@ -175,6 +183,16 @@ class SwitchingAcceptance : public AcceptanceStrategy {
     /// hooks, after which the saved state no longer describes the live phase.
     void disarm_retraction() { retraction_armed_ = false; }
 
+    /// Whether set_roundoff_relaxation(true) was called. Every relaxed comparison branches on it
+    /// and keeps its plain form, token for token, when it is off.
+    bool roundoff_relaxation() const { return roundoff_relaxation_; }
+
+    /// The relaxed comparison lhs <= rhs of W&B 2006 §3.10 (Ipopt's Compare_le(lhs, rhs, base)):
+    /// lhs - rhs <= 10 eps_mach |base|.
+    static bool roundoff_le(double lhs, double rhs, double base) {
+        return lhs - rhs <= 10.0 * std::numeric_limits<double>::epsilon() * std::abs(base);
+    }
+
   private:
     /// Eq. (19), factored out so the membership-reject branch can evaluate it
     /// speculatively without duplicating the arithmetic the template method
@@ -188,6 +206,8 @@ class SwitchingAcceptance : public AcceptanceStrategy {
     bool armijo_holds(const ProgressMeasures &current, const ProgressMeasures &trial,
                       const ProgressMeasures &predicted_reduction) const;
 
+    /// set_roundoff_relaxation's flag (experimental key `ipm.line_search_alpha_min`).
+    bool roundoff_relaxation_ = false;
     /// Lazy-init flag; re-armed by reset().
     bool bounds_initialized_ = false;
     /// True from an accept until the next acceptance test, reset() or switch.

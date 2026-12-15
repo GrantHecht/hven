@@ -209,6 +209,13 @@ class FilterAcceptance final : public SwitchingAcceptance {
     ///   feasibility phase).
     void notify_switch_to_feasibility(const ProgressMeasures &current_progress) override;
 
+    /// Soft feasibility pre-stage entry (experimental `ipm.line_search_alpha_min`): Ipopt's
+    /// PrepareRestoPhaseStart -- augment the filter with @p current (W&B 2006 A-9, Eq. (22)) --
+    /// once per pre-stage. The full entry that may follow then does not augment again (Ipopt:
+    /// "if we are already in the soft restoration phase, this has been done earlier"). An
+    /// ordinary accept or a reset() ends the pre-stage's claim on the augmentation.
+    void prepare_restoration_start(const ProgressMeasures &current) override;
+
     /// Exit hook (see above).
     /// @throws std::logic_error On a mis-wired transition (not in the
     ///   feasibility phase).
@@ -260,8 +267,8 @@ class FilterAcceptance final : public SwitchingAcceptance {
   private:
     /// Acceptable-to-current-iterate: the barrier-objective ceiling AND the
     /// two-condition margin test.
-    static bool is_acceptable_to_current(double phi_trial, double theta_trial, double phi_current,
-                                         double theta_current);
+    bool is_acceptable_to_current(double phi_trial, double theta_trial, double phi_current,
+                                  double theta_current) const;
 
     Filter filter_;
 
@@ -283,6 +290,10 @@ class FilterAcceptance final : public SwitchingAcceptance {
     int stashed_successive_filter_rejections_ = 0;
     int stashed_n_filter_resets_ = 0;
     bool stashed_last_rejection_was_filter_ = false;
+
+    /// Set by prepare_restoration_start (the pre-stage's augmentation is in filter_), cleared by
+    /// the full entry that consumes it, an ordinary accept, or reset_bounds().
+    bool restoration_start_prepared_ = false;
 
     /// Set at entry, cleared at exit; makes reset() phase-aware (a mid-phase
     /// mu-event must preserve the stash and this flag).

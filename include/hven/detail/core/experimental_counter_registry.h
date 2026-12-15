@@ -210,13 +210,30 @@ inline constexpr std::uint8_t kCounterLayerTest = 8;
       "written by every interior-point solve.") \
     X(36u, 35, 7u, ::hven::detail::kCounterLayerIpm, "0.2.1", \
       "Interior-point line search: main-step ladders that ended because the next trial step " \
-      "fell below alpha_min (as opposed to an explicit advanced.max_line_search_backtracks " \
-      "cap). Owned by ipm.line_search_alpha_min: written only when it is set.") \
+      "fell below alpha_min (as opposed to the ladder's bound of 100 trials, which binds only " \
+      "for a backtrack divisor below about 1.32). Owned by ipm.line_search_alpha_min: written " \
+      "only when it is set.") \
     X(37u, 36, 7u, ::hven::detail::kCounterLayerIpm, "0.2.1", \
-      "Interior-point line search: exhausted ladders that ended the phase (a stop as " \
-      "kAcceptable at an acceptable iterate, or as kStalled) because nothing could resolve them " \
-      "and the step was not committed. Owned by ipm.line_search_alpha_min: written only when " \
-      "it is set.")
+      "Interior-point line search: exhausted ladders nothing could resolve, so the step was " \
+      "not committed and the phase stopped (as kAcceptable at an acceptable iterate, else as " \
+      "kStalled). Owned by ipm.line_search_alpha_min: written only when it is set.") \
+    X(38u, 37, 7u, ::hven::detail::kCounterLayerIpm, "0.2.1", \
+      "Interior-point line search: tiny steps taken (Waechter-Biegler 2006 Sec. 3.9): the search " \
+      "direction was below 10 machine epsilon relative to the iterate in every primal " \
+      "component, so the full step was taken once its point evaluated, without the acceptance " \
+      "test. A published exception to never committing an untested step. Owned by " \
+      "ipm.line_search_alpha_min: written only when it is set.") \
+    X(39u, 38, 7u, ::hven::detail::kCounterLayerIpm, "0.2.1", \
+      "Interior-point line search: watchdog relaxed steps taken (Waechter-Biegler 2006 Sec. 3.2, " \
+      "Case II): the first, evaluated trial committed although the acceptance test rejected " \
+      "it. A published exception to never committing a rejected step. Owned by " \
+      "ipm.line_search_alpha_min: written only when it is set.") \
+    X(40u, 39, 7u, ::hven::detail::kCounterLayerIpm, "0.2.1", \
+      "Interior-point line search: soft feasibility pre-stage steps taken (Waechter-Biegler 2006 " \
+      "Sec. 3.3.2, Algorithm KKT Error Reduction): the first, evaluated trial committed on the " \
+      "primal-dual error test although the acceptance test rejected it. A published exception " \
+      "to never committing a rejected step. Owned by ipm.line_search_alpha_min: written only " \
+      "when it is set.")
 #define HVEN_EXPERIMENTAL_REMOVED_COUNTERS(X) /* empty at v0.2.0 */
 
 #if defined(HVEN_TESTING)
