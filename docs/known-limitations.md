@@ -13,77 +13,135 @@ Option names are as in [options-reference.md](options-reference.md), counter nam
 *Planned theme: globalization soundness.*
 
 1. **Interior-point line search.** When every backtracking trial of an iteration is rejected and
-   restoration is off (`advanced.restoration_mode` `kOff`, the default), the step at the end of the
-   backtracking ladder is committed without passing the acceptance test, unless a trial evaluation
-   failed in that iteration. This happens at the default settings. Under
-   `advanced.acceptance_mode` `kFunnel` (not the default) the committed point can lie outside the
-   funnel. *Today:* `advanced.restoration_mode` `kL1Nested` or `kProximalSwitch` (both
+   restoration is off (`advanced.restoration_mode` `kOff`, the default), a step is committed
+   without passing the acceptance test, unless a trial evaluation failed in that iteration. The
+   ladder tries `advanced.max_line_search_backtracks` steps (default 2: the full step and half of
+   it) and the step committed is the ladder's next one (by default a quarter of the full step).
+   - With extended backtracking off (`advanced.max_extended_backtracks` 0, the default), that step
+     was never tested. This happens at the default settings.
+   - With extended backtracking on and every extended trial rejected, the committed step is one
+     that was tested and rejected: the first extended trial is that same step.
+
+   Under `advanced.acceptance_mode` `kFunnel` (not the default) the committed point can lie
+   outside the funnel. *Today:* `advanced.restoration_mode` `kL1Nested` or `kProximalSwitch` (both
    experimental) route that case to restoration instead.
-2. **SQP restoration hand-back.** The Lean proofs show that a resume from restoration leads to
-   `h → 0` only under a hypothesis the shipped SQP does not meet: every other accepted step must
-   be judged by the funnel. Warm full-step accepts, the watchdog restore and zero-step commits are
-   not (`proofs/lean/GlobalizationProofs/README.md`, `SqpResume`).
-3. **SQP warm full-step mode.** `advanced.warm_full_step` (default true, labeled experimental)
+2. **Interior-point barrier parameter in free mode.** Under the default barrier governor
+   (`advanced.barrier_governor_mode` `kMonitored`), free mode may change the barrier parameter at
+   every iteration. The acceptance state (the filter, or the funnel under `kFunnel`) is reset only
+   when a monotone barrier subproblem begins: at the switch to monotone mode and at each decrease
+   of the parameter there. A change of the parameter in free mode, and the return to free mode, do
+   not reset it, so trials are judged against entries recorded under earlier values of the
+   parameter.
+3. **Interior-point restoration exits (only where restoration is on).** Restoration is off by
+   default. The presets `filter_l1`, `soc_recovery_l1` and `merit_l1` select the nested l1 mode
+   (`kL1Nested`) and `soc_proximal` the proximal mode (`kProximalSwitch`); setting
+   `advanced.restoration_mode` selects them too.
+   - In both modes, when the restoration subproblem converges at a point within
+     `100 * common.feasibility_tol` of feasible (the nested mode measures the largest violation,
+     the proximal mode the sum), the phase resumes from it without the infeasibility-reduction
+     test against the entry point that its other exit requires (in the nested mode, also without
+     the per-iteration reduction ratchet).
+   - In the nested mode the exit test compares the largest violation of the original constraints
+     with the entry point's sum of violations, and the same largest violation is what the
+     acceptance strategy is given at the exit (the funnel's width is re-based on it under
+     `kFunnel`; the filter gains it as an entry under `kFilter`), while the line search of
+     `kFilter` and `kFunnel` measures sums.
+4. **SQP restoration hand-back.** The Lean proofs establish `h → 0` across resumes from
+   restoration only as a conditional result, under a hypothesis the shipped SQP does not meet:
+   every other accepted step must be judged by the funnel. Warm full-step accepts, the watchdog
+   restore and zero-step commits are not (`proofs/lean/GlobalizationProofs/README.md`,
+   `SqpResume`).
+5. **SQP restoration: the point reported when restoration fails.** When a restoration phase ends
+   the solve without resuming, the reported point must be no worse than the point restoration was
+   entered from in the convergence test's feasibility measure: the largest violation over rows
+   and bounds, in engine units and, on a row- or column-scaled solve, also in caller units.
+   Otherwise the entry point is reported. The restoration phase minimizes, and the funnel
+   measures, the sum of the row violations, which this comparison does not read, so the reported
+   point can have a larger sum than the entry point. A certified `kInfeasible` exit keeps the
+   restored point without the comparison: it is where the certificate was taken.
+6. **SQP restoration's second-order check refutes on probe evidence.** Before a local
+   infeasibility verdict is certified, the restored point is checked to second order
+   (`SolveResult::infeasibility_second_order`). With exact second derivatives, the code's own
+   documentation calls a negative curvature reading of the violation along a critical direction a
+   proof that the point is not a local minimizer of the violation
+   (`detail/sqp/globalization/second_order_certificate.h`). What the code verifies is narrower:
+   the violation, evaluated at three probe points along that direction within a local radius,
+   falls by more than a stated noise bound, with the direction's criticality and each row's
+   classification (violated, at its kink, inactive) decided to tolerances. The noise bound is
+   built from the constraint values and Jacobian magnitudes at the current point only, not at
+   the probe points. A refuted point is never certified: the phase restarts from the lower point
+   (an escape), or the solve ends `kInfeasible` uncertified with stop reason
+   `kRestorationSecondOrderRefuted`.
+7. **SQP warm full-step mode.** `advanced.warm_full_step` (default true, labeled experimental)
    applies to warm solves only (`start_level` resolved to `kWarm` or above). While it is armed, an
    accepted step is not checked against the funnel; only a non-finite guard runs. *Today:* set
    `advanced.warm_full_step = false`. `diagnostics.full_step_majors` counts the majors taken in the
    mode.
-4. **What the proofs cover.** The mechanized proofs establish the feasibility half of convergence
-   (`h → 0`) on an abstract model of the acceptance core, under stated hypotheses. No stationarity
-   (optimality) result is proved for either engine. For a line-search funnel, the interior-point
-   engine's `kFunnel` mode, such a result is open in the literature.
-5. **Non-finite Hessian after a restoration resume (SQP).** The resume does not re-evaluate the
-   model. If the Hessian at the resumed point is not finite and the Hessian-free certificate does
-   not apply, the solve ends `kNumericalError` with stop reason `kNonFiniteIterate` on a
-   well-posed problem: an honest failure, not a wrong answer. The step rollback cannot help,
-   because a resume is not a commit, so no rollback snapshot covers it. In warm full-step mode the
-   non-finite step rollback is refused by design.
-   `tests/sqp/test_resume_nonfinite_hessian.cpp` holds a reproducer:
-   - `ResumeNonfiniteHessian.ShippedDefaultsFailHonestly` pins today's behaviour;
-   - the disabled `ResumeNonfiniteHessian.DISABLED_ShippedDefaultsSolveTheWellPosedNlp` states
-     what the fix must deliver.
-6. **In-house SQP restoration rules without a proof.** The Lean proofs do not cover three rules:
-   - the elastic early-restoration trigger (`advanced.elastic_funnel_restoration`, default true);
-   - the restoration phase funnel's absolute width floor;
-   - the switch to regularized curvature (`advanced.restoration_curvature`
-     `kModelThenRegularized`, the default; `kModel` turns the switch off).
-7. **Interior-point funnel update.** Under `kFunnel` the funnel width update uses a different form
-   from the one in the published method (`detail/ipm/globalization/funnel_acceptance.h`). The
-   default `kFilter` is not affected.
+8. **SQP with no trust region.** `trust_region_initial` and `trust_region_max` may both be +inf.
+   Then a rejected step leaves the radius at +inf, and the radius floor (`trust_region_min`), whose
+   crossing turns repeated shrinking into a restoration request or a trust-region-floor stop, is
+   never reached. With `trust_region_initial` +inf and a finite `trust_region_max` (default 1e10),
+   the first rejection sets the radius to `trust_region_max`. *Today:* keep `trust_region_max`
+   finite.
+9. **What the proofs cover.** The Lean proofs merged for this release (`proofs/lean/`) are
+   machine-checked, and their statements were reviewed independently for faithfulness, within the
+   scope each review states (reviewed 2026-12-14). The convergence results are conditional
+   schemas: they establish the feasibility half of convergence (`h → 0`) on an abstract model of
+   the acceptance core, under stated hypotheses, and are not guarantees about any solver run. No
+   stationarity (optimality) result is proved for either engine. For a line-search funnel, the
+   interior-point engine's `kFunnel` mode, such a result is open in the literature.
+10. **Non-finite Hessian after a restoration resume (SQP).** The resume does not re-evaluate the
+    model. If the Hessian at the resumed point is not finite and the Hessian-free certificate does
+    not apply, the solve ends `kNumericalError` with stop reason `kNonFiniteIterate` on a
+    well-posed problem: an honest failure, not a wrong answer. The step rollback cannot help,
+    because a resume is not a commit, so no rollback snapshot covers it. In warm full-step mode the
+    non-finite step rollback is refused by design.
+    `tests/sqp/test_resume_nonfinite_hessian.cpp` holds a reproducer:
+    - `ResumeNonfiniteHessian.ShippedDefaultsFailHonestly` pins today's behaviour;
+    - the disabled `ResumeNonfiniteHessian.DISABLED_ShippedDefaultsSolveTheWellPosedNlp` states
+      what the fix must deliver.
+11. **In-house SQP restoration rules without a proof.** The Lean proofs do not cover three rules:
+    - the elastic early-restoration trigger (`advanced.elastic_funnel_restoration`, default true);
+    - the restoration phase funnel's absolute width floor;
+    - the switch to regularized curvature (`advanced.restoration_curvature`
+      `kModelThenRegularized`, the default; `kModel` turns the switch off).
+12. **Interior-point funnel update.** Under `kFunnel` the funnel width update uses a different form
+    from the one in the published method (`detail/ipm/globalization/funnel_acceptance.h`). The
+    default `kFilter` is not affected.
 
 ## Termination and reporting
 
 *Planned theme: termination and reporting.*
 
-8. **SQP convergence test and bound complementarity.** The SQP's convergence test reads
-   stationarity, feasibility, row complementarity (`max |lambda_i c_i|`) and the signs of the
-   inequality multipliers. It has no bound-complementarity term. Bounds enter only through
-   stationarity, whose bound multipliers are implied by the gradient: a variable within the
-   activity tolerance of a bound counts as on it, but it is not moved onto it.
-   - The reported `SolveResult::complementarity` does include bound products. Each bound price is
-     charged against the bound it prices, and a wrong-signed price at an active bound is charged to
-     `stationarity` instead (`include/hven/solver/solve_result.h`, "BOUNDS").
-   - So the test and the reported value are not one function. On a problem with bounds the
-     reported `complementarity` can exceed `common.optimality_tol` at an `optimal` solve.
+13. **SQP convergence test and bound complementarity.** The SQP's convergence test reads
+    stationarity, feasibility, row complementarity (`max |lambda_i c_i|`) and the signs of the
+    inequality multipliers. It has no bound-complementarity term. Bounds enter only through
+    stationarity, whose bound multipliers are implied by the gradient: a variable within the
+    activity tolerance of a bound counts as on it, but it is not moved onto it.
+    - The reported `SolveResult::complementarity` does include bound products. Each bound price is
+      charged against the bound it prices, and a wrong-signed price at an active bound is charged to
+      `stationarity` instead (`include/hven/solver/solve_result.h`, "BOUNDS").
+    - So the test and the reported value are not one function. On a problem with bounds the
+      reported `complementarity` can exceed `common.optimality_tol` at an `optimal` solve.
 
-   *Today:* `SqpResult::convergence` holds the values the test actually compared.
-9. **Absolute tolerances.** `common.optimality_tol` and `common.feasibility_tol` (both 1e-6) are
-   absolute. Neither engine scales them by the size of the multipliers, so a badly scaled problem
-   can sit at a rounding floor above them. *Today:* the SQP's `column_scaling` (default `kAuto`)
-   and `row_scaling` (experimental), and the interior-point engine's `objective_scale`, change the
-   problem the tolerances are compared against ([options-reference.md](options-reference.md),
-   "What `optimality_tol` and `feasibility_tol` test").
-10. **SQP zero steps at a non-KKT point.** A QP step shorter than the no-motion tolerance is taken
+    *Today:* `SqpResult::convergence` holds the values the test actually compared.
+14. **Absolute tolerances.** `common.optimality_tol` and `common.feasibility_tol` (both 1e-6) are
+    absolute. Neither engine scales them by the size of the multipliers, so a badly scaled problem
+    can sit at a rounding floor above them. *Today:* the SQP's `column_scaling` (default `kAuto`)
+    and `row_scaling` (experimental), and the interior-point engine's `objective_scale`, change the
+    problem the tolerances are compared against ([options-reference.md](options-reference.md),
+    "What `optimality_tol` and `feasibility_tol` test").
+15. **SQP zero steps at a non-KKT point.** A QP step shorter than the no-motion tolerance is taken
     without being judged. Nothing counts consecutive zero steps or stops on them, so such a run
     ends at the iteration cap (`kIterationLimit`). The SQP's stall exit for a point that has stopped
     moving, `kCallerStationarityStalled`, applies only to column-scaled solves. *Today:* bound the solve with
     `common.max_iterations` or `common.max_factorizations`.
-11. **QP `kOptimal` is certified only from the active-set walk.** An SSN answer without the walk's
+16. **QP `kOptimal` is certified only from the active-set walk.** An SSN answer without the walk's
     refinement, an answer from an IPQP elastic rung, and an accepted `kInexact` answer are reported
     `kOptimal` without the walk's terminal certificate. On an IPQP elastic rung, `kIterationLimit`
     is stamped on any refused exit. *Today:* `qp_mode` `kWalk` and `elastic_rung_engine` `kWalk`
     are the defaults. Details are in [statuses.md](statuses.md).
-12. **QP infeasibility is verified only on the walk.** On the walk every `kInfeasible` is proved:
+17. **QP infeasibility is verified only on the walk.** On the walk every `kInfeasible` is proved:
     either a variable's bounds cross by more than `feasibility_tol`, or a Farkas certificate's
     value has been verified in exact integer arithmetic. Under a caller-enabled flush-to-zero /
     denormals-are-zero mode the engines' floating-point arithmetic treats subnormal data as zero,
@@ -91,14 +149,14 @@ Option names are as in [options-reference.md](options-reference.md), counter nam
     engine's infeasibility verdict is a diagnosis from the solver's behaviour, not a certificate,
     and the IPQP engine never reports `kInfeasible` ([qp-subproblems.md](qp-subproblems.md),
     `kInfeasible`).
-13. **QP multipliers differ by engine.**
+18. **QP multipliers differ by engine.**
     - At a trust-region-held variable, the walk and IPQP report `z = 0`; SSN can still report a real
       bound's multiplier there.
     - On `kInfeasible` and `kNumericalError`, the walk zeroes every multiplier, while SSN and IPQP
       keep the final iterate's.
 
     See [statuses.md](statuses.md).
-14. **`QpInexactReason::kComplementarity` is reached rarely.** The walk produces it only when its
+19. **`QpInexactReason::kComplementarity` is reached rarely.** The walk produces it only when its
     face re-solves are spent and the release step is not allowed or is out of budget.
 
 ## The QP engine
@@ -106,12 +164,12 @@ Option names are as in [options-reference.md](options-reference.md), counter nam
 *Planned theme: the active-set walk's degeneracy handling (work in progress, partly behind
 experimental options).*
 
-15. **Working-set independence is a numerical test.** When the walk adds a row to its working set,
+20. **Working-set independence is a numerical test.** When the walk adds a row to its working set,
     it decides whether the row is independent of the rows already there from a solve with its
     regularized KKT factor, against a fixed threshold. A test whose refinement stalls can admit
     the row as independent; these admissions are counted in `diagnostics.dep_stall_admits`
     (`include/hven/detail/qp/walk/ws_independence.h`).
-16. **The walk's cycle handling guarantees that it stops, not that it reaches an optimum.**
+21. **The walk's cycle handling guarantees that it stops, not that it reaches an optimum.**
     With `qp.independent_working_set` on (the default), the walk keeps a memory of the working sets
     it has left and counts the "cycle events" when it returns to one without progress.
     - A termination argument for this memory is written out in
@@ -119,7 +177,7 @@ experimental options).*
     - A run of cycle events without progress ends the walk `kIterationLimit` at its best iterate.
       That exit certifies nothing.
 
-17. **The QP second-order label is evidence, not a certificate.** Every QP answer carries
+22. **The QP second-order label is evidence, not a certificate.** Every QP answer carries
     `QpSecondOrder` ([qp-subproblems.md](qp-subproblems.md#second-order-evidence)). No 0.2.0 QP
     kernel returns `certified`. `convex` rests on a structural test of `H` alone (finite, zero off
     the diagonal, nonnegative on it); a positive semidefinite `H` with off-diagonal entries reads
@@ -127,7 +185,7 @@ experimental options).*
     `indicated` carries no mathematical guarantee: it is one factorization's inertia, read on a
     regularized matrix in floating point. *Today:* read `qp_second_order` together with
     `qp_status`; the label is reporting only and changes no solver decision.
-18. **The walk releases weak members one at a time.** At a would-be `kOptimal` exit the walk
+23. **The walk releases weak members one at a time.** At a would-be `kOptimal` exit the walk
     probes each working member whose multiplier is (near) zero by releasing it alone. That cannot
     see a direction of negative curvature that needs two members released together. Lean proves
     (statement reviewed) that at these two points the KKT conditions hold with both multipliers
@@ -151,7 +209,7 @@ experimental options).*
 
     *Today:* a `kOptimal` walk answer with `weak_working_members > 0` and label `indicated` is not
     known to be a local minimizer of the QP.
-19. **The walk's near-tie band has no floating-point resolution floor.** Once the cycle-proof
+24. **The walk's near-tie band has no floating-point resolution floor.** Once the cycle-proof
     memory has armed the degeneracy perturbation, each ratio test collects the near-tied blockers:
     every candidate whose remaining slack after the step, `rho = max(0, slack - alpha_min * rate)`,
     is at most a band width `delta`. `delta` is a fixed multiple of the QP's `feasibility_tol`
@@ -165,27 +223,27 @@ experimental options).*
 
 *Planned theme: the next API window (a breaking release; [stability.md](stability.md)).*
 
-20. **`advanced.optimize_line_search_mode` (interior-point)** names a merit function that the
+25. **`advanced.optimize_line_search_mode` (interior-point)** names a merit function that the
     default acceptance path (`acceptance_mode` `kFilter`) does not read. Only whether it is `kNone`
     matters there; its other values matter under `kClassicMerit`.
-21. **Experimental and work-in-progress options.**
+26. **Experimental and work-in-progress options.**
     - The options reference labels 37 option rows EXPERIMENTAL or WORK IN PROGRESS, five of them
       WORK IN PROGRESS.
     - The experimental registry holds six SQP-scope keys, all off by default.
     - `advanced.max_extended_backtracks` (interior-point, default 0) is labeled a retire candidate,
       to be decided together with item 1.
     - What may change, and when, is in [stability.md](stability.md).
-22. **Removed enumerator values are refused holes.** `IpmSolvePhaseMode` 1 and
+27. **Removed enumerator values are refused holes.** `IpmSolvePhaseMode` 1 and
     `SqpRestorationCurvature` 1 are refused by name. The enums keep their integers
     ([stability.md](stability.md)).
 
 ## Tooling and interfaces
 
-23. **The QP replay programs run dense-off.** The test-side replay programs build the QP engine with
+28. **The QP replay programs run dense-off.** The test-side replay programs build the QP engine with
     `DensePolicy::kNever`, while the SQP's default `linear.dense_policy` is `kAuto`. A replayed QP
     can therefore take a different linear-algebra path from the production solve. *Today:* set
     `linear.dense_policy = kNever` on the solve you want to compare.
-24. **No modelling-language interfaces.** There is no AMPL `.nl` driver, JuMP or Pyomo interface,
+29. **No modelling-language interfaces.** There is no AMPL `.nl` driver, JuMP or Pyomo interface,
     and no Python bindings (`bindings/` is empty). Without second derivatives, the only mode is
     the SQP's `SqpHessianMode::kLbfgsDamped`, which switches to full-memory damped BFGS at or below
     `advanced.max_lbfgs_full_memory_dimension` (default 400).
