@@ -2082,11 +2082,11 @@ figures were re-derived (unchanged) at the event.
 
 `tests/golden_rig/` is the instrument that gates both engine migrations. It
 runs a fixed set of traces — each pinning one clause of the frozen linear
-interface contract — against three *seams*: `hven::linear` itself, and the two
-seams it replaces, each driven through one abstract `SeamUnderTest` surface.
-Its purpose is to prove old-vs-new reproduction on the numerics the engines
-already trust, so the numbers come from observing the trusted thing rather
-than from asserting about the new one.
+interface contract — against `hven::linear` through one abstract
+`SeamUnderTest` surface. It was built to prove old-vs-new reproduction against
+the two seams `hven::linear` replaced; those two adapters are retired, and
+the committed expected tables, derived against them, remain as the regression
+record for the native arms.
 
 ### Running it
 
@@ -2099,18 +2099,11 @@ cmake --preset linux-clang-release
 cd build && ninja && ctest --output-on-failure
 ```
 
-The **three-seam run is a local/derivation activity**. Both old-seam adapters
-are behind CMake path options, and the SQP one is pinned to a tag whose commit
-is verified at configure time:
-
-```bash
-cmake -S . -B build-3seam -G Ninja \
-    -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER=/usr/bin/clang++ \
-    -DHVEN_RIG_PSIOPT_SEAM=/path/to/tycho \
-    -DHVEN_RIG_SQP_SEAM=/path/to/tycho_sqp
-cmake --build build-3seam
-MKL_NUM_THREADS=1 ctest --test-dir build-3seam --output-on-failure
-```
+The old-seam adapters (`seam_psiopt.cpp`, `seam_sqp.cpp`) and their CMake path
+options (`HVEN_RIG_PSIOPT_SEAM`, `HVEN_RIG_SQP_SEAM`) have been removed, so the
+rig is the native seam only; passages of this section that describe old-seam
+arms are historical (they record how the committed expected tables were
+derived and what the old seams did).
 
 `MKL_NUM_THREADS=1` matters and is not decoration. Every asserted run pins
 threads to one by the mechanism the seam under test possesses; the native arms
@@ -2599,11 +2592,12 @@ seam the rule was originally read out of (when that checkout is configured in).
 If the instrument ever stops finding it, the audit has a demonstrated coverage
 gap and its method is fixed before its output is trusted.
 
-### Temporary by construction
+### Retired by construction
 
-`seam_psiopt.cpp` and `seam_sqp.cpp` are test-only and are **deleted when the
-two engine migrations close**. The traces stay, as permanent regression tests
-against the native arm.
+`seam_psiopt.cpp` and `seam_sqp.cpp` were test-only and have been **deleted**
+(the engine migrations closed), along with `fail_by_design_control.cpp`, which
+guarded only the old-seam arms. The traces stay, as permanent regression tests
+against the native arms.
 
 ## Tight absolute-tolerance sites: the M2.5 watch-list disposition
 

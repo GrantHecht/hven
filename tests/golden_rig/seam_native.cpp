@@ -3,9 +3,8 @@
 
 // The rig's NATIVE arm: hven::linear::SymmetricFactor driven through the
 // SeamUnderTest surface. This is the product under test, and the only adapter
-// that is permanent -- the two old-seam adapters beside it are deleted once
-// the engine migrations close, at which point the traces stay as regression
-// tests against this one.
+// that exists -- the two old-seam adapters that once sat beside it are
+// deleted, and the traces stay as regression tests against this one.
 //
 // There is almost nothing to adapt: the surface the rig defines was drawn
 // from this class's contract, so this file is mostly forwarding. What it does
