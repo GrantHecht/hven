@@ -203,7 +203,8 @@ hypothesis of `v021S_T1`, `v021S_no_cycle` and `v021S_theta_tendsto` holds:
 - `θ = 0`;
 - α-dependent trials (DEGENERATE in that sense);
 - an SOC accept whose corrected point is filter-rejected first;
-- `v021S_theorem2` (no `CritData` witness: its IL rows are not exercised here).
+- `v021S_theorem2` (no `CritData` witness: its IL rows are not exercised here). This is a recorded
+  GAP, and the lead ruled on 2026-12-16 that no witness is to be added for now.
 
 ## Corrections
 
@@ -242,6 +243,24 @@ models a clear as `F ← F_0`). It does not fit the mechanism as it stands, for 
 With a fifth label and the split reading, the clear steps would be covered by `v021S_T1` (iii),
 and (i)/(iv) one step after each `none` commit, and by `v021S_no_cycle` and `v021S_theta_tendsto`
 under `hfin`. They would not be covered by `v021S_T1_mono` (`shrink_not_monotone`). Not extended.
+
+**Lead's check against the v0.2.1 code (2026-12-16; the lead's report, no anchors).**
+- Reasons 1 and 2 are confirmed. The accept bookkeeping clears first, then augments on an h-type
+  accept, so one commit can take `F` to `F_0 ∪ region(cur)`.
+- On reason 3, both statements are true, each in its own scope:
+  - The clear counter is zeroed at every reset (phase start, monotone μ event, feasibility entry).
+  - At a feasibility entry the outer count is stashed, and it is RESTORED at the return, so a
+    restoration phase does not re-arm the outer budget.
+  - A retraction restores the filter and the count together, so a retracted clear is undone, not
+    refunded.
+  - The nested restoration phase has its own epoch with its own budget.
+- So within one μ-phase the original problem's sequence has at most 5 clears of the outer filter,
+  and `hfin` HOLDS for those clears.
+- The free-mode clear (the barrier-history reset) is separate. It has no budget and does not occur
+  inside one monotone μ-phase.
+- **Decision:** no fifth label now. This is a recorded GAP. When the lead sends the merged v0.2.1
+  sha, a small statements batch follows, using the split reading above: the clear as its own
+  in-place step, then the augmentation.
 
 ## Not covered
 

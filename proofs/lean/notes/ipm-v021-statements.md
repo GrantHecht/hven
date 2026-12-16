@@ -455,6 +455,14 @@ Audit: `globalization-axioms.txt` 475 → 530 entries; the 475 earlier entries a
   hypothesis. The rule row `TinyRowWB06` and its consequences are above.
 - Papers: author-year plus section or equation number only; no paper text and no paper file in
   the repo.
+- **θ_max is a constant of the run (lead's report, 2026-12-16; no statement change).**
+  - The model takes `θ_max` (in `F_0`) as one constant along a run.
+  - hven's v0.2.1 code was found not to save `θ_min`/`θ_max` in the restoration stash. After a
+    return from restoration, the outer filter keeps the values derived from the nested phase's
+    first θ, and that defect is being fixed.
+  - hven also re-derives them at every μ event, where the 2006 IPOPT paper sets them once per
+    solve; the lead is having that settled.
+  - So within one μ-phase, the model's constant `θ_max` matches the code only after the fix.
 
 ## Review riders (lead review @ eaedfd930, 2026-12-16)
 
