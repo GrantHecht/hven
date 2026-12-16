@@ -30,6 +30,11 @@ units (rule 8: it must read the same absolute slope as the switching condition a
   its rejection. The termination theorems read acceptance only through excluded middle, so they
   hold whatever the acceptance outcome of each rung is; `hwin` (the window) excludes eval errors
   inside the window.
+* SOC loop continuation: the MAIN rule `SocReached` continues after ANY rejection of a corrected
+  point (the filter test included) while `p < pmax` and the `κ_soc` decrease holds; this is the
+  lead's report of hven's behaviour (lead's ruling on the shared SOC vocabulary). WB06's A-5.7
+  abort on a filter rejection is the stricter `SocReachedA57`. The corrected-point oracle `pt`
+  reads the point only, so `X` is the full iterate within one μ-phase.
 * The un-floored `α_min` is W&B05 (18) (`FilterParams.alphaMin`) or WB06 (23) (`alphaMin23`).
   The FLOORED rule (a positive `α_min` floor, as the lead describes the code) and a hard trial cap
   are modelled in the section "The floored rule and the hard trial cap".
@@ -79,7 +84,10 @@ theorem accPt_trial (st : FSt X) (α : ℝ) :
 
 /-- The SOC rule, abstract: the cap `pmax`, the decrease fraction `κsoc`, and the oracle of
 corrected points `pt x p` (`p ≥ 1`); WB06 (24)–(28) abstracted (the direction and its step are
-not modelled). `pmax = 0` reads as "no SOC" (lead's ruling (a); see the module header). -/
+not modelled). `pt` is a function of the point (and `p`) only. The real corrected point also
+depends on the multipliers and on μ, so, as for `D.trial`, `X` is read as the FULL iterate
+(primal, multipliers) within one μ-phase. `pmax = 0` reads as "no SOC" (lead's ruling (a); see the
+module header). -/
 structure SocRule (X : Type) where
   pmax : ℕ
   κsoc : ℝ
@@ -93,14 +101,40 @@ noncomputable def socθold (S : SocRule X) (x : X) (p : ℕ) : ℝ :=
 def socGate (αtop : X → ℝ) (st : FSt X) : Prop :=
   (curM D st).θ ≤ (trialM D st (αtop st.x)).θ
 
-/-- SOC trial `p` is performed: `1 ≤ p ≤ pmax`, the gate holds, and every earlier SOC trial
-`q < p` was rejected (A-5.8 → A-5.9) after passing the filter (A-5.7 did not abort) and the
-`κsoc` decrease (A-5.9 did not abort). -/
+/-- **SOC trial `p` is performed (the MAIN rule).** `1 ≤ p ≤ pmax`, the gate holds (A-5.5), and
+every earlier SOC trial `q < p` was NOT accepted and passed the `κsoc` decrease
+(`θ(x_soc) ≤ κsoc·θ_old`). There is NO filter clause: the lead reports that hven's loop continues
+after ANY rejection of a corrected point (the filter test included) as long as `p < pmax` and the
+`κsoc` decrease holds (lead's ruling on the shared SOC vocabulary). WB06's own A-5.7 aborts the
+SOC loop on a filter rejection; that stricter rule is `SocReachedA57`
+(`socReachedA57_socReached`). The weaker rule admits more corrections; the bound
+`1 + pmax + Jmin` is unchanged (it uses only `p ≤ pmax`). -/
 def SocReached (αtop : X → ℝ) (S : SocRule X) (st : FSt X) (p : ℕ) : Prop :=
+  1 ≤ p ∧ p ≤ S.pmax ∧ socGate D αtop st ∧
+    ∀ q, 1 ≤ q → q < p →
+      ¬ AccPt P η D st (αtop st.x) (S.pt st.x q) ∧
+        (D.meas (S.pt st.x q)).θ ≤ S.κsoc * socθold D S st.x q
+
+/-- **SOC trial `p` is performed under WB06's A-5.7 (the STRICTER rule).** As `SocReached`, and
+every earlier SOC point also passed the filter (A-5.7 did not abort). -/
+def SocReachedA57 (αtop : X → ℝ) (S : SocRule X) (st : FSt X) (p : ℕ) : Prop :=
   1 ≤ p ∧ p ≤ S.pmax ∧ socGate D αtop st ∧
     ∀ q, 1 ≤ q → q < p →
       ¬ AccPt P η D st (αtop st.x) (S.pt st.x q) ∧ (D.meas (S.pt st.x q)).pair ∉ st.s ∧
         (D.meas (S.pt st.x q)).θ ≤ S.κsoc * socθold D S st.x q
+
+variable {P η D} in
+/-- The A-5.7 rule is stricter: every SOC trial it performs, the main rule performs. -/
+theorem socReachedA57_socReached {αtop : X → ℝ} {S : SocRule X} {st : FSt X} {p : ℕ}
+    (h : SocReachedA57 P η D αtop S st p) : SocReached P η D αtop S st p :=
+  ⟨h.1, h.2.1, h.2.2.1, fun q hq hqp => ⟨(h.2.2.2 q hq hqp).1, (h.2.2.2 q hq hqp).2.2⟩⟩
+
+variable {P η D} in
+/-- `SocReached` is downward closed on `[1, p]`. -/
+theorem socReached_down {αtop : X → ℝ} {S : SocRule X} {st : FSt X} {p q : ℕ}
+    (h : SocReached P η D αtop S st p) (hq : 1 ≤ q) (hqp : q ≤ p) :
+    SocReached P η D αtop S st q :=
+  ⟨hq, hqp.trans h.2.1, h.2.2.1, fun i hi hiq => h.2.2.2 i hi (lt_of_lt_of_le hiq hqp)⟩
 
 /-- Number of SOC trials performed. -/
 noncomputable def socCount (αtop : X → ℝ) (S : SocRule X) (st : FSt X) : ℕ :=
@@ -213,6 +247,27 @@ theorem socCount_le (αtop : X → ℝ) (S : SocRule X) (st : FSt X) :
     socCount P η D αtop S st ≤ S.pmax := by
   unfold socCount
   refine (Finset.card_filter_le _ _).trans ?_
+  simp
+
+/-- An SOC accept at trial `p` performed exactly `p` SOC trials (`socCount = p`), by downward
+closure: every `q ≤ p` is reached, and no `q > p` is (it would need trial `p` rejected). So the
+`soc` constructor's count `1 + p` is `1 + socCount`. -/
+theorem socCount_of_soc_accept {αtop : X → ℝ} {S : SocRule X} {st : FSt X} {p : ℕ}
+    (hreach : SocReached P η D αtop S st p) (hacc : AccPt P η D st (αtop st.x) (S.pt st.x p)) :
+    socCount P η D αtop S st = p := by
+  unfold socCount
+  have : (Finset.Icc 1 S.pmax).filter (fun q => SocReached P η D αtop S st q) =
+      Finset.Icc 1 p := by
+    ext q
+    simp only [Finset.mem_filter, Finset.mem_Icc]
+    constructor
+    · rintro ⟨⟨h1, _⟩, hq⟩
+      refine ⟨h1, ?_⟩
+      by_contra hc
+      exact (hq.2.2.2 p hreach.1 (by omega)).1 hacc
+    · rintro ⟨h1, h2⟩
+      exact ⟨⟨h1, h2.trans hreach.2.1⟩, socReached_down hreach h1 h2⟩
+  rw [this]
   simp
 
 /-! ## Uniqueness and termination -/
@@ -569,15 +624,18 @@ theorem window_at_feasible (hη1 : η < 1) {st : FSt X} (hθ0 : (curM D st).θ =
     rw [hlin]
     nlinarith
 
-/-- **In the h-type regime at the first trial, at most ONE SOC trial.** If the switching
-condition fails at `αtop` (so every SOC point is judged by (8), WB06 (18)) and
+/-- **Under the A-5.7 rule, in the h-type regime at the first trial, at most ONE SOC trial.** If
+the switching condition fails at `αtop` (so every SOC point is judged by (8), WB06 (18)) and
 `κ_soc ≤ 1 − γ_θ` (true at the WB06 defaults `0.99 ≤ 1 − 10⁻⁵`), an SOC point that passes the
-`κ_soc` decrease of A-5.9 and the filter passes (8a), so it is accepted: a second SOC trial is
-never reached. The bound tightens there to `2 + Jmin`. Exact reals (rule 7). -/
-theorem soc_one_trial_htype {αtop : X → ℝ} {S : SocRule X} {st : FSt X}
+`κ_soc` decrease of A-5.9 AND the filter (A-5.7, `SocReachedA57`) passes (8a), so it is accepted:
+a second SOC trial is never reached, and the bound tightens there to `2 + Jmin`. It needs the
+A-5.7 clause: under the main rule `SocReached` (no filter clause) an h-type correction can pass
+(8a), fail the filter, and the loop goes on (`soc_two_trials_htype_main`). Exact reals
+(rule 7). -/
+theorem soc_one_trial_htype_A57 {αtop : X → ℝ} {S : SocRule X} {st : FSt X}
     (hκ : S.κsoc ≤ 1 - P.γθ)
     (hns : ¬ P.switching (curM D st) (D.model st.x (αtop st.x)) (αtop st.x)) :
-    ∀ p, SocReached P η D αtop S st p → p ≤ 1 := by
+    ∀ p, SocReachedA57 P η D αtop S st p → p ≤ 1 := by
   intro p hp
   by_contra hc
   obtain ⟨hrej, hmem, hκd⟩ := hp.2.2.2 1 le_rfl (by omega)
@@ -868,6 +926,49 @@ theorem floored_restore_at_feasible :
     by norm_num [wbη], by norm_num, by norm_num, LSData.ofSlope_linear _ _ _, fm_theta,
     by norm_num, one_pos, by rw [fm_theta]; exact alphaMin_feasible wbP _ (by norm_num),
     trivial, by rw [fm_theta]; exact lt_irrefl 0⟩
+
+/-- Data for `soc_two_trials_htype_main`: the current point `0` and the trial point `1` have
+`(θ, φ) = (1, 0)`; every corrected point `n ≥ 2` has `(1/2, 1)`; model slope `0`. -/
+noncomputable def hmMeas (n : ℕ) : Meas :=
+  if n ≤ 1 then ⟨1, 0, zero_le_one⟩ else ⟨1 / 2, 1, by norm_num⟩
+
+/-- See `hmMeas`. -/
+noncomputable def hmD : LSData ℕ := LSData.ofSlope hmMeas (fun _ _ => 1) (fun _ => 0)
+
+/-- The filter `{θ > 1/4, φ > 1/2}` (an open quadrant, up-closed). -/
+def hmSt : FSt ℕ := ⟨0, {q | 1 / 4 < q.1 ∧ 1 / 2 < q.2}⟩
+
+/-- `pmax = 2`, `κ_soc = 0.99`, corrected point `p` is `p + 1`. -/
+noncomputable def hmS : SocRule ℕ := ⟨2, 99 / 100, fun _ p => p + 1⟩
+
+/-- **RULE-LEVEL countermodel: without the A-5.7 clause, the h-type regime admits a SECOND SOC
+trial.** At the WB06 default constants (`κ_soc = 0.99 ≤ 1 − γ_θ`), with the switching condition
+failing at the first trial (model slope `0`), the first corrected point `(θ, φ) = (1/2, 1)`
+passes (8a) and the `κ_soc` decrease but lies in the (up-closed) filter, which does not contain
+the current point: it is rejected, and under the main rule `SocReached` (the loop continues after
+a filter rejection, per the lead's report of hven's behaviour) SOC trial `2` is performed, while
+the A-5.7 rule stops. So `soc_one_trial_htype_A57` needs its A-5.7 clause. Class: RULE-LEVEL.
+Exact reals (rule 7). -/
+theorem soc_two_trials_htype_main :
+    ∃ (P : FilterParams) (η : ℝ) (D : LSData ℕ) (st : FSt ℕ) (S : SocRule ℕ) (αtop : ℕ → ℝ),
+      S.κsoc ≤ 1 - P.γθ ∧ ¬ P.switching (curM D st) (D.model st.x (αtop st.x)) (αtop st.x) ∧
+      FilterParams.UpClosed st.s ∧ (curM D st).pair ∉ st.s ∧
+      SocReached P η D αtop S st 2 ∧ ¬ SocReachedA57 P η D αtop S st 2 := by
+  have hmem : (hmD.meas (hmS.pt hmSt.x 1)).pair ∈ hmSt.s := by
+    simp [hmD, LSData.ofSlope, hmMeas, hmS, hmSt, Meas.pair]; norm_num
+  have hns : ¬ wbP.switching (curM hmD hmSt) (hmD.model hmSt.x 1) 1 := by
+    rintro ⟨hm, _⟩; simp [hmD, LSData.ofSlope] at hm
+  refine ⟨wbP, wbη, hmD, hmSt, hmS, fun _ => 1, by norm_num [hmS, wbP], hns,
+    fun a ha b h1 h2 => ⟨lt_of_lt_of_le ha.1 h1, lt_of_lt_of_le ha.2 h2⟩, ?_, ?_, ?_⟩
+  · simp [curM, hmD, LSData.ofSlope, hmMeas, hmSt, Meas.pair]
+  · refine ⟨by norm_num, by norm_num [hmS], ?_, fun q hq hq2 => ?_⟩
+    · simp [socGate, curM, trialM, hmD, LSData.ofSlope, hmMeas, hmSt]
+    · obtain rfl : q = 1 := by omega
+      refine ⟨?_, ?_⟩
+      · rintro (⟨hin, _⟩ | ⟨hin, _⟩) <;> exact hin hmem
+      · simp [socθold, hmD, LSData.ofSlope, hmMeas, hmS, hmSt]; norm_num
+  · rintro ⟨_, _, _, h⟩
+    exact (h 1 le_rfl (by norm_num)).2.1 hmem
 
 end LSTerm
 

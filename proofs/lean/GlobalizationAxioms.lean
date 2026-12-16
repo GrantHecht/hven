@@ -530,12 +530,15 @@ import GlobalizationProofs
 #print axioms GlobalizationProofs.IpmV021.Consistency.v021_consistent
 #print axioms GlobalizationProofs.IpmV021.Consistency.v021_consistent_fires
 #print axioms GlobalizationProofs.IpmV021.LSTerm.accPt_trial
+#print axioms GlobalizationProofs.IpmV021.LSTerm.socReachedA57_socReached
+#print axioms GlobalizationProofs.IpmV021.LSTerm.socReached_down
 #print axioms GlobalizationProofs.IpmV021.LSTerm.rung_ge_iff
 #print axioms GlobalizationProofs.IpmV021.LSTerm.window_le_iff
 #print axioms GlobalizationProofs.IpmV021.LSTerm.rung_le_window
 #print axioms GlobalizationProofs.IpmV021.LSTerm.Jmin_anti
 #print axioms GlobalizationProofs.IpmV021.LSTerm.rung_lt_rung
 #print axioms GlobalizationProofs.IpmV021.LSTerm.socCount_le
+#print axioms GlobalizationProofs.IpmV021.LSTerm.socCount_of_soc_accept
 #print axioms GlobalizationProofs.IpmV021.LSTerm.lsOut_unique
 #print axioms GlobalizationProofs.IpmV021.LSTerm.ls_exists_of_event
 #print axioms GlobalizationProofs.IpmV021.LSTerm.ls_terminates_alphaMin
@@ -548,7 +551,7 @@ import GlobalizationProofs
 #print axioms GlobalizationProofs.IpmV021.LSTerm.lsOut_ladder_commit
 #print axioms GlobalizationProofs.IpmV021.LSTerm.switching_at_feasible
 #print axioms GlobalizationProofs.IpmV021.LSTerm.window_at_feasible
-#print axioms GlobalizationProofs.IpmV021.LSTerm.soc_one_trial_htype
+#print axioms GlobalizationProofs.IpmV021.LSTerm.soc_one_trial_htype_A57
 #print axioms GlobalizationProofs.IpmV021.LSTerm.ls_terminates_floored
 #print axioms GlobalizationProofs.IpmV021.LSTerm.ls_terminates_flooredRule
 #print axioms GlobalizationProofs.IpmV021.LSTerm.lsOutCap_unique
@@ -563,6 +566,7 @@ import GlobalizationProofs
 #print axioms GlobalizationProofs.IpmV021.LSTerm.fm_soc_reject
 #print axioms GlobalizationProofs.IpmV021.LSTerm.fm_floored_val
 #print axioms GlobalizationProofs.IpmV021.LSTerm.floored_restore_at_feasible
+#print axioms GlobalizationProofs.IpmV021.LSTerm.soc_two_trials_htype_main
 #print axioms GlobalizationProofs.IpmV021.LSTerm.Consistency.socCount_eq_pmax
 #print axioms GlobalizationProofs.IpmV021.LSTerm.Consistency.b_curθ
 #print axioms GlobalizationProofs.IpmV021.LSTerm.Consistency.b_curφ

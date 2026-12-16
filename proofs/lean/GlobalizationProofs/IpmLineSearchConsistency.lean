@@ -32,7 +32,8 @@ and no claim about hven code. Exact reals (rule 7).
 accepts enter `Commit` is the pending SOC batch); an h-type ACCEPT (only h-type rejections, in
 witness 1); a filter REJECTION (every filter here is `∅`, so the filter test always passes, and
 `hmargin`/`hup` are met trivially); an SOC loop stopped by the `κ_soc` test or the filter
-(A-5.7/A-5.9 aborts); `pmax = 0`; `soc_one_trial_htype`'s regime (switching fails at `αtop`);
+(A-5.9 aborts), and the stricter `SocReachedA57` rule; `pmax = 0`; `soc_one_trial_htype_A57`'s
+regime (switching fails at `αtop`; `soc_two_trials_htype_main` is a countermodel, not a witness);
 the window together with a restore (witness 3 restores, but its window lies below the floor);
 `θ > 0` together with the window; `lsOut_restore_theta_pos23` (WB06 (23) with a `θ_min`); a cap
 that fires on an EMPTY `LSOut` (the non-terminating case, `ls_no_outcome_without_window`'s data
@@ -148,7 +149,7 @@ theorem b_soc_rej (p : ℕ) : ¬ AccPt bP (1 / 2) bD bSt (bαtop bSt.x) (bS.pt b
 
 theorem b_reached (p : ℕ) (h1 : 1 ≤ p) (h2 : p ≤ bS.pmax) :
     SocReached bP (1 / 2) bD bαtop bS bSt p := by
-  refine ⟨h1, h2, ?_, fun q hq hqp => ⟨b_soc_rej q, fun h => h, ?_⟩⟩
+  refine ⟨h1, h2, ?_, fun q hq hqp => ⟨b_soc_rej q, ?_⟩⟩
   · show (curM bD bSt).θ ≤ (trialM bD bSt (bαtop bSt.x)).θ
     rw [b_curθ, b_trialθ]
   · have hq1 : q = 1 := by simp only [bS] at h2; omega
@@ -203,7 +204,7 @@ theorem fm_unfloored_val : fmUnfloored fmSt.x = 0 :=
 
 theorem fm_reached (p : ℕ) (h1 : 1 ≤ p) (h2 : p ≤ fmS.pmax) :
     SocReached wbP wbη fmD (fun _ => 1) fmS fmSt p := by
-  refine ⟨h1, h2, le_refl _, fun q _ _ => ⟨fm_soc_reject q, fun h => h, ?_⟩⟩
+  refine ⟨h1, h2, le_refl _, fun q _ _ => ⟨fm_soc_reject q, ?_⟩⟩
   simp only [socθold]
   split_ifs <;> simp [fmD, LSData.ofSlope, fmMeas]
 
