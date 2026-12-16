@@ -34,6 +34,7 @@
 
 #include <hven/detail/ipm/classic_adaptive_governor.h>
 #include <hven/detail/ipm/globalization/globalization_mechanism.h>
+#include <hven/detail/ipm/globalization/l1_restoration.h>
 #include <hven/detail/ipm/monitored_governor.h>
 
 #include "ipm/support/solver_test_utils.h"
@@ -750,6 +751,58 @@ TEST(MonoBarSchedule, NoDecreaseAtTheNestedPhasesFirstIteration) {
               0.1);
     EXPECT_FALSE(event);
     EXPECT_FALSE(floor);
+}
+
+// The wiring of the two no-decrease rules into MonotoneBarrierGovernor::update_barrier (the
+// schedule's own no_decrease argument is pinned above). At an iterate where the barrier test holds
+// (error 0 <= 10 mu) the governor decreases mu = 0.1 (A-3.3, repeatedly), except while the solver
+// reports an open watchdog window (ctx.in_watchdog_: the window's barrier problem is kept) and at
+// the first update inside a nested phase (Ipopt MonotoneMuUpdate first_iter_resto_: the elastic
+// pairs were just centred at the entry mu-bar). Neither rule had a failing test.
+double MonoBarUpdate(MonotoneBarrierGovernor &g, SolverContext &ctx, MonGovMonotoneDrive &d,
+                     bool &event) {
+    Eigen::VectorXd dxsl = Eigen::VectorXd::Zero(7), temp = Eigen::VectorXd::Zero(7);
+    MonGovUnusedMechanism mech;
+    return g.update_barrier(hven::IpmBarrierMode::kLoqo, 0.1, 0.1, 0.1, d.xsl_, d.rhs_, dxsl, temp,
+                            mech, ctx, d.barr_obj_, MonGovIterate(0, 0, 0, 0.1), event);
+}
+
+TEST(MonoBarWiring, NoDecreaseWhileAWatchdogWindowIsOpen) {
+    for (const bool window : {true, false}) {
+        SCOPED_TRACE(window ? "window open" : "no window");
+        MonGovMonotoneDrive d;
+        SolverContext ctx = d.inert_.ctx();
+        ctx.in_watchdog_ = window;
+        MonotoneBarrierGovernor g;
+        bool event = !window;
+        const double mu = MonoBarUpdate(g, ctx, d, event);
+        if (window)
+            EXPECT_DOUBLE_EQ(mu, 0.1);
+        else
+            EXPECT_LT(mu, 0.1);
+        EXPECT_EQ(event, !window);
+    }
+}
+
+TEST(MonoBarWiring, NoDecreaseAtTheFirstUpdateOfANestedPhaseOnly) {
+    MonGovMonotoneDrive d;
+    hven::detail::NestedL1Restoration resto;
+    resto.enter_nested(hven::detail::ProgressMeasures{}, d.xsl_.head(2), Eigen::VectorXd::Zero(1),
+                       Eigen::VectorXd::Zero(2), 0.1);
+    ASSERT_TRUE(resto.is_active() && resto.is_nested());
+    d.inert_.restoration_ = &resto;
+    SolverContext ctx = d.inert_.ctx();
+    MonotoneBarrierGovernor g;
+    bool event = true;
+    EXPECT_DOUBLE_EQ(MonoBarUpdate(g, ctx, d, event), 0.1);
+    EXPECT_FALSE(event);
+    EXPECT_LT(MonoBarUpdate(g, ctx, d, event), 0.1);
+    EXPECT_TRUE(event);
+    // Outside a phase the first update decreases.
+    MonGovMonotoneDrive d2;
+    SolverContext ctx2 = d2.inert_.ctx();
+    MonotoneBarrierGovernor g2;
+    EXPECT_LT(MonoBarUpdate(g2, ctx2, d2, event), 0.1);
 }
 
 // W&B 2006 Sec. 3.9: the tiny-step flag forces one decrease although the test fails; at the floor
