@@ -15,6 +15,10 @@
 //     function's derivative.
 //   - End to end: filter, funnel and merit solve HS cells with the key on; the classic merit path
 //     refuses the key (test_validate_refusals.cpp).
+//   - The nested l1 restoration phase's line search (not keyed: v0.2.1 behaviour corrections of
+//     the presets that configure it): the elastic pairs move at the primal fraction-to-boundary
+//     factor, the current infeasibility is ||c + n - p||_1, and the tested function carries the
+//     elastic log-barrier; the three nested presets solve HS cells.
 
 #include <cmath>
 #include <limits>
@@ -109,8 +113,10 @@ class RecordingAcceptance final : public AcceptanceStrategy {
     bool is_iterate_acceptable(const ProgressMeasures &current, const ProgressMeasures &trial,
                                const ProgressMeasures &pred, double, double step_length) override {
         phi0_ = current.objective + current.auxiliary;
+        theta0_ = current.infeasibility;
         alpha_.push_back(step_length);
         phi_.push_back(trial.objective + trial.auxiliary);
+        theta_.push_back(trial.infeasibility);
         slope_.push_back(-pred.objective / step_length);
         return false;
     }
@@ -122,7 +128,8 @@ class RecordingAcceptance final : public AcceptanceStrategy {
     double minimum_step_length(const ProgressMeasures &, double) const override { return 1e-9; }
 
     double phi0_ = 0.0;
-    std::vector<double> alpha_, phi_, slope_;
+    double theta0_ = 0.0;
+    std::vector<double> alpha_, phi_, slope_, theta_;
 };
 
 constexpr double kMu = 0.1;
@@ -196,10 +203,12 @@ struct SlopeDrive {
     }
 
     void run(bool barrier_slope, RecordingAcceptance &acceptance,
-             const hven::detail::RestorationStrategy *restoration = nullptr) {
+             const hven::detail::RestorationStrategy *restoration = nullptr,
+             hven::detail::NestedLineSearchState *nested_ls = nullptr) {
         inert_.restoration_ = restoration;
         SolverContext ctx = inert_.ctx();
         ctx.bounds_ = &bounds_;
+        ctx.nested_ls_ = nested_ls;
         ctx.alpha_min_ladder_ = true; // every rung down to 1e-9 is evaluated
         ctx.barrier_model_slope_ = barrier_slope;
         // As the solver hands it: the objective-scaled gradient outside restoration, none inside.
@@ -214,10 +223,12 @@ struct SlopeDrive {
 };
 
 // The derivative at 0 of the function the ladder evaluated, from its own trial values: a
-// Richardson-extrapolated forward difference on two rungs near alpha = 2^-16, against the value
-// at alpha = 0 (phi0, which the trial values must approach).
-double ladder_fd_slope(const RecordingAcceptance &a) {
-    const double h = std::ldexp(1.0, -16);
+// Richardson-extrapolated forward difference on two rungs near alpha = 2^-exponent, against the
+// value at alpha = 0 (phi0, which the trial values must approach). Inside nested restoration the
+// elastic pairs' log-barrier has a large third derivative (pairs near 0), so those tests take the
+// rungs nearer 0.
+double ladder_fd_slope(const RecordingAcceptance &a, int exponent = 16) {
+    const double h = std::ldexp(1.0, -exponent);
     double phi_h = std::numeric_limits<double>::quiet_NaN();
     double phi_2h = phi_h;
     for (std::size_t k = 0; k < a.alpha_.size(); ++k) {
@@ -305,20 +316,175 @@ TEST(BarrierModelSlope, InsideNestedRestorationTheSlopeIsTheRestorationObjective
                                 Eigen::VectorXd::Constant(1, 0.3),
                                 Eigen::VectorXd::Constant(1, -0.2));
     ASSERT_NE(resto.trial_objective_elastic_slope(), 0.0) << "non-vacuous elastic term";
-    // The current value the ladder compares against: the restoration objective at alpha = 0.
+    // The current value the ladder compares against: the restoration objective at alpha = 0, the
+    // elastic pairs' log-barrier in the barrier term.
     d.prim_obj_ = resto.trial_objective(kMu, 0.0, d.xsl_.head(3));
+    d.barr_obj_ += resto.elastic_barrier(kMu, 0.0);
 
     RecordingAcceptance on;
     d.run(/*barrier_slope=*/true, on, &resto);
     ASSERT_GE(on.alpha_.size(), 30U);
-    const double fd = ladder_fd_slope(on);
     const double model = the_slope(on);
     EXPECT_NEAR(on.phi_.back(), on.phi0_, 2.0 * on.alpha_.back() * std::abs(model) + 1e-12);
-    // The elastic term is linear in alpha and dominates here (rho = 1000), so the agreement is
+    // The elastic terms dominate here (rho = 1000), so the agreement is
     // asserted absolutely, at a size the x part (O(1)) and the barrier terms would break.
-    const double x_part = model - resto.trial_objective_elastic_slope();
+    const double x_part =
+        model - resto.trial_objective_elastic_slope() - resto.elastic_barrier_slope(kMu);
     ASSERT_GT(std::abs(x_part), 1e-3) << "non-vacuous x part";
-    EXPECT_NEAR(model, fd, 1e-5);
+    EXPECT_NEAR(model, ladder_fd_slope(on, 22), 1e-5);
+}
+
+// ---------------------------------------------------------------------------------------------
+// v0.2.1: the nested l1 restoration phase's line search (Waechter & Biegler 2006 Sec. 3.3; Ipopt's
+// restoration problem is an ordinary barrier problem). The phase's ladder tests ONE function --
+// rho sum(n + p) + proximal term + every log-barrier, the elastic pairs' included -- at ONE
+// point per trial: x, s and the eliminated elastic pairs at the same step length, the elastic
+// pairs taking the primal block's fraction-to-boundary factor. Its current values are that
+// function's at alpha = 0, its current infeasibility the trial measure ||c + n - p||_1, not the
+// condensed right-hand side r~ the KKT rows carry.
+// ---------------------------------------------------------------------------------------------
+
+// A nested phase entered at x_R with residuals of both signs, one recovered step, the right-hand
+// side's constraint block holding r~ (as the solver's evaluation seam leaves it), and the line-
+// search state the solver keeps: the primal fraction-to-boundary factor `fraction` and the current
+// elastic residual c + n - p.
+struct NestedDrive {
+    SlopeDrive d{0.4, 0.2};
+    NestedL1Restoration resto;
+    hven::detail::NestedLineSearchState state;
+    double c_e = 0.0, c_i = 0.0; // the raw residuals at x (c_i = g + s)
+
+    explicit NestedDrive(double fraction) {
+        c_e = d.rhs_[4];
+        c_i = d.rhs_[5];
+        resto.enter_nested(ProgressMeasures{1.0, 0.0, 0.0}, Eigen::Vector3d(0.6, 1.4, 1.0),
+                           Eigen::VectorXd::Constant(1, -0.5), Eigen::VectorXd::Constant(1, 1.5),
+                           kMu);
+        resto.recover_elastic_steps(kMu, d.xsl_.segment(4, 1), d.xsl_.segment(5, 1),
+                                    Eigen::VectorXd::Constant(1, 0.3),
+                                    Eigen::VectorXd::Constant(1, -0.2));
+        Eigen::VectorXd rt_e(1), rt_i(1);
+        resto.condensed_residuals(kMu, Eigen::VectorXd::Constant(1, c_e),
+                                  Eigen::VectorXd::Constant(1, c_i), d.xsl_.segment(4, 1),
+                                  d.xsl_.segment(5, 1), rt_e, rt_i);
+        d.rhs_[4] = rt_e[0];
+        d.rhs_[5] = rt_i[0];
+        state.primal_fraction = fraction;
+        state.dual_fraction = fraction;
+        Eigen::VectorXd se(1), si(1);
+        resto.trial_residual_shift(0.0, se, si);
+        state.current_cons = Eigen::Vector2d(c_e + se[0], c_i + si[0]);
+        // The current values: the restoration objective and every log-barrier at alpha = 0.
+        d.prim_obj_ = resto.trial_objective(kMu, 0.0, d.xsl_.head(3));
+        d.barr_obj_ += resto.elastic_barrier(kMu, 0.0);
+    }
+
+    // The trial the ladder should test at step alpha: x + alpha dx, s + alpha ds, and the elastic
+    // pairs at alpha * fraction (this program's inequality stays violated, so no slack reset).
+    double expected_theta(double alpha) const {
+        const Eigen::Vector3d x = d.xsl_.head(3) + alpha * d.dxsl_.head(3);
+        const double s = d.xsl_[3] + alpha * d.dxsl_[3];
+        Eigen::VectorXd se(1), si(1);
+        resto.trial_residual_shift(alpha * state.primal_fraction, se, si);
+        const double ce = x[0] * x[0] + x[1] + x[2] - 3.0;
+        const double ci = x[0] * x[1] + x[2] * x[2] - 1.0 + s;
+        return std::abs(ce + se[0]) + std::abs(ci + si[0]);
+    }
+    double expected_phi(double alpha) const {
+        const Eigen::Vector3d x = d.xsl_.head(3) + alpha * d.dxsl_.head(3);
+        const double s = d.xsl_[3] + alpha * d.dxsl_[3];
+        const double a = alpha * state.primal_fraction;
+        return resto.trial_objective(kMu, a, x) - kMu * std::log(s) +
+               hven::detail::bound_barrier_objective(x, d.bounds_, kMu) +
+               resto.elastic_barrier(kMu, a);
+    }
+};
+
+// (a) Every trial takes the elastic pairs at alpha times the primal fraction-to-boundary factor
+// -- the step the commit takes (apply_elastic_step(alpha * primal_fraction, ...)) -- not at alpha.
+TEST(NestedRestorationLineSearch, TheElasticPairsMoveAtThePrimalFraction) {
+    NestedDrive n(0.25);
+    ASSERT_NE(n.resto.ec_dn()[0], 0.0) << "non-vacuous elastic step";
+    RecordingAcceptance rec;
+    n.d.run(false, rec, &n.resto, &n.state);
+    ASSERT_GE(rec.alpha_.size(), 5U);
+    for (std::size_t k = 0; k < 5; ++k) {
+        SCOPED_TRACE(rec.alpha_[k]);
+        EXPECT_NEAR(rec.theta_[k], n.expected_theta(rec.alpha_[k]), 1e-12);
+    }
+    // The committed pairs are the tested ones: the commit (apply_elastic_step) moves them by
+    // alpha * primal_fraction * (dn, dp); measure the first trial's point with them.
+    const double a = rec.alpha_[0] * n.state.primal_fraction;
+    const Eigen::Vector3d x1 = n.d.xsl_.head(3) + rec.alpha_[0] * n.d.dxsl_.head(3);
+    const double s1 = n.d.xsl_[3] + rec.alpha_[0] * n.d.dxsl_[3];
+    const double e_shift =
+        (n.resto.ec_n()[0] + a * n.resto.ec_dn()[0]) - (n.resto.ec_p()[0] + a * n.resto.ec_dp()[0]);
+    const double i_shift =
+        (n.resto.ic_n()[0] + a * n.resto.ic_dn()[0]) - (n.resto.ic_p()[0] + a * n.resto.ic_dp()[0]);
+    const double theta1 = std::abs(x1[0] * x1[0] + x1[1] + x1[2] - 3.0 + e_shift) +
+                          std::abs(x1[0] * x1[1] + x1[2] * x1[2] - 1.0 + s1 + i_shift);
+    EXPECT_NEAR(rec.theta_[0], theta1, 1e-12);
+}
+
+// (b) The current infeasibility is the trial measure at alpha = 0, ||c + n - p||_1, which the
+// trials approach as alpha -> 0 -- not ||r~||_1.
+TEST(NestedRestorationLineSearch, TheCurrentInfeasibilityIsTheTrialMeasureAtZero) {
+    NestedDrive n(0.5);
+    const double rtilde_l1 = std::abs(n.d.rhs_[4]) + std::abs(n.d.rhs_[5]);
+    RecordingAcceptance rec;
+    n.d.run(false, rec, &n.resto, &n.state);
+    EXPECT_EQ(rec.theta0_, n.state.current_cons.lpNorm<1>());
+    ASSERT_GT(std::abs(rtilde_l1 - rec.theta0_), 1e-2) << "non-vacuous: r~ is another vector";
+    ASSERT_GE(rec.alpha_.size(), 25U);
+    EXPECT_NEAR(rec.theta_.back(), rec.theta0_, 1e-5);
+}
+
+// (c) The tested function carries the elastic pairs' log-barrier, at the trials and at the
+// current point alike: the trial values are the function's, they approach the current value,
+// and the barrier model slope is their derivative.
+TEST(NestedRestorationLineSearch, TheTestedFunctionCarriesTheElasticBarrier) {
+    NestedDrive n(0.25);
+    ASSERT_GT(std::abs(n.resto.elastic_barrier_slope(kMu)), 1e-3) << "non-vacuous";
+    RecordingAcceptance rec;
+    n.d.run(true, rec, &n.resto, &n.state);
+    ASSERT_GE(rec.alpha_.size(), 30U);
+    // The first rungs may cross the elastic pairs' boundary (this harness sets the fraction by
+    // hand; the solver's is the fraction-to-boundary factor) and read NaN on both sides.
+    int compared = 0;
+    for (std::size_t k = 0; k < rec.alpha_.size() && compared < 5; ++k) {
+        if (!std::isfinite(n.expected_phi(rec.alpha_[k])))
+            continue;
+        EXPECT_NEAR(rec.phi_[k], n.expected_phi(rec.alpha_[k]), 1e-11 * std::abs(rec.phi_[k]));
+        ++compared;
+    }
+    EXPECT_EQ(compared, 5);
+    EXPECT_NEAR(rec.phi0_, n.expected_phi(0.0), 1e-13 * std::abs(rec.phi0_));
+    const double model = the_slope(rec);
+    EXPECT_NEAR(rec.phi_.back(), rec.phi0_, 2.0 * rec.alpha_.back() * std::abs(model) + 1e-9);
+    EXPECT_NEAR(model, ladder_fd_slope(rec, 22), 1e-5);
+}
+
+// The presets that configure nested l1 restoration solve HS cells, with and without the
+// minimum-step ladder (under which a failed ladder enters the phase).
+TEST(NestedRestorationLineSearch, TheNestedPresetsSolve) {
+    for (const char *preset : {"filter_l1", "soc_recovery_l1", "merit_l1"}) {
+        for (const int hs : {1, 12, 38}) {
+            for (const bool ladder : {false, true}) {
+                SCOPED_TRACE(::testing::Message() << preset << " hs" << hs << " " << ladder);
+                IpmOptions o = hven::ipm_preset(preset);
+                o.common.verbosity = hven::Verbosity::kSilent;
+                o.common.threads = 1;
+                if (ladder && std::string(preset) != "soc_recovery_l1")
+                    o.experimental.set("ipm.line_search_alpha_min", "true");
+                const hven::test_support::HsProblem p = hven::test_support::make_hs(hs);
+                hven::IpmSolver solver(o);
+                const IpmResult r =
+                    solver.solve(hven::detail::problem_ref(*p.model), p.model->start_point());
+                EXPECT_EQ(r.status, SolveStatus::kOptimal) << r.message;
+                EXPECT_NEAR(r.f, p.f_star, 1e-6 * std::max(1.0, std::abs(p.f_star)));
+            }
+        }
+    }
 }
 
 // End to end, the three generic acceptance tests solve HS cells with the key (alone and with

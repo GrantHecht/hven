@@ -1209,7 +1209,7 @@ void hven::detail::IpmSolverImpl::rebuild_globalization_components() {
             this->nlp_, this->kkt_sol_, this->opts_, this->primal_vars_, this->slack_vars_,
             this->equal_cons_, this->inequal_cons_, this->kkt_dim_, this->stli_scratch_,
             this->declaration_primals_scratch_, this->restoration_.get(), &this->eval_error_log_,
-            this->bounds_, &this->bound_duals_});
+            this->bounds_, &this->bound_duals_, &this->nested_ls_});
     }
     // The round-off relaxation of the acceptance comparisons (W&B 2006 §3.10) rides the
     // experimental `ipm.line_search_alpha_min`; off it is never set and every comparison is the
@@ -1426,6 +1426,7 @@ void hven::detail::IpmSolverImpl::eval_nlp(AlgorithmMode algmode, double obj_sca
             // here. This is also the true original-problem inequality infeasibility
             // the exit ratchet/classification reads back from resto_ic_scratch_.
             this->resto_ec_scratch_ = AGXS_FX.segment(primal_vars_ + slack_vars_, ec);
+            this->resto_ig_scratch_ = AGXS_FX.tail(ic);
             this->resto_ic_scratch_ = AGXS_FX.tail(ic) + XSL.segment(primal_vars_, slack_vars_);
             this->restoration_->condensed_residuals(
                 mu, this->resto_ec_scratch_, this->resto_ic_scratch_,
@@ -1574,6 +1575,7 @@ void hven::detail::IpmSolverImpl::enter_feasibility_restoration(Eigen::VectorXd 
         // (later phases) buffers.
         this->resto_ec_scratch_ = v_rhs.eq_cons();
         this->resto_ic_scratch_ = v_rhs.iq_cons();
+        this->resto_ig_scratch_ = v_rhs.iq_cons() - v_xsl.slacks();
         double theta_orig = 0.0;
         if (this->equal_cons_ > 0)
             theta_orig = std::max(theta_orig, v_rhs.eq_cons().template lpNorm<Eigen::Infinity>());
@@ -1686,10 +1688,8 @@ void hven::detail::IpmSolverImpl::leave_restoration(const ProgressMeasures &meas
 // MinC_1NrmRestorationPhase::PerformRestoration, strict order). Dead on the
 // default path. Shared byte-for-byte by the κ_resto ratchet exit and the
 // near-feasible stall exit.
-void hven::detail::IpmSolverImpl::exit_feasibility_restoration_nested(Eigen::VectorXd &XSL,
-                                                                      double obj_scale,
-                                                                      double theta_orig,
-                                                                      double barr_obj, double &mu) {
+void hven::detail::IpmSolverImpl::exit_feasibility_restoration_nested(
+    Eigen::VectorXd &XSL, const ProgressMeasures &exit_measures, double &mu) {
     KktVector v_xsl = kkt_view(XSL);
 
     // (1) The phase's final x/s are already in XSL — kept as both current and
@@ -1794,18 +1794,20 @@ void hven::detail::IpmSolverImpl::exit_feasibility_restoration_nested(Eigen::Vec
 
     // (5) The shared exit protocol, with the stashed outer μ restored: exit
     // restoration and notify the acceptance strategy of the switch back to
-    // optimality with true-objective exit measures (the loop's prim_obj is φ_l1
-    // while active — never valid for the optimality filter/funnel; re-evaluated
-    // here), then reset the recovery chain. BestXSL tracking resumes implicitly
-    // once is_active() flips false.
-    this->leave_restoration(
-        this->build_restoration_exit_measures(obj_scale, theta_orig, v_xsl.primals(), barr_obj),
-        true, mu, "resumed");
+    // optimality with the original problem's measures at the returned point (l1 θ,
+    // the true objective and the barrier at the outer μ: the loop's prim_obj is φ_l1
+    // and its barr_obj the phase's -- never valid for the optimality filter/funnel),
+    // taken by the caller before the multipliers moved (nested_original_measures reads
+    // only x, s and the raw residuals), then reset the recovery chain. BestXSL tracking
+    // resumes implicitly once is_active() flips false.
+    this->leave_restoration(exit_measures, true, mu, "resumed");
 }
 
-// Per-iteration κ_resto ratchet: the original-problem infeasibility must fall to
-// at most max(kKappaResto · previous-iteration value, econ_tol_) (Ipopt
-// RestoConvCheck::CheckConvergence's orig_inf_pr_max, single-tolerance floor).
+// The κ_resto test: the original-problem infeasibility must fall to at most
+// max(kKappaResto · the entry iterate's, econ_tol_) (Ipopt
+// RestoConvCheck::CheckConvergence's orig_inf_pr_max, single-tolerance floor: its
+// orig_curr_inf_pr is the ORIGINAL problem's current iterate, which stays at the
+// entry point for the whole phase -- only the trial is set from the phase iterate).
 bool hven::detail::IpmSolverImpl::resto_ratchet_passes(double theta_orig) const {
     return theta_orig <=
            std::max(kKappaResto * this->resto_theta_orig_prev_, opts_.common.feasibility_tol);
@@ -1828,6 +1830,44 @@ double hven::detail::IpmSolverImpl::original_infeasibility_inf() const {
         theta_orig =
             std::max(theta_orig, this->resto_ic_scratch_.template lpNorm<Eigen::Infinity>());
     return theta_orig;
+}
+
+// The trial evaluator's residual completion (modern_eval_trial_point; the classic evaluators
+// share it through apply_reset_slacks), at the current point, without writing XSL. See the
+// declaration in ipm_solver_impl.h.
+void hven::detail::IpmSolverImpl::nested_completed_residuals(ConstEigenRef<Eigen::VectorXd> XSL) {
+    const int ec = this->equal_cons_;
+    const int ic = this->inequal_cons_;
+    const double nsr = opts_.advanced.negative_slack_reset;
+    this->resto_completed_cons_scratch_.resize(ec + ic);
+    this->resto_completed_cons_scratch_.head(ec) = this->resto_ec_scratch_;
+    this->resto_completed_slacks_scratch_ = XSL.segment(this->primal_vars_, this->slack_vars_);
+    for (int i = 0; i < ic; i++) {
+        const double g = this->resto_ig_scratch_[i];
+        double &s = this->resto_completed_slacks_scratch_[i];
+        if (g < 0.0) {
+            this->resto_completed_cons_scratch_[ec + i] = 0.0;
+            s = std::max(std::abs(g), nsr);
+        } else {
+            this->resto_completed_cons_scratch_[ec + i] = g + std::max(s, nsr);
+        }
+    }
+}
+
+hven::detail::ProgressMeasures
+hven::detail::IpmSolverImpl::nested_original_measures(double obj_scale,
+                                                      ConstEigenRef<Eigen::VectorXd> XSL) {
+    this->nested_completed_residuals(XSL);
+    ProgressMeasures m;
+    m.infeasibility = this->resto_completed_cons_scratch_.template lpNorm<1>();
+    m.objective = 0.0;
+    this->assemble_objective(obj_scale, XSL.head(this->primal_vars_), m.objective);
+    m.auxiliary = detail::barrier_objective(this->resto_completed_slacks_scratch_,
+                                            this->stashed_mu_, this->inequal_cons_);
+    if (this->bounds_)
+        m.auxiliary += detail::bound_barrier_objective(XSL.head(this->primal_vars_), *this->bounds_,
+                                                       this->stashed_mu_);
+    return m;
 }
 
 // Second-level elastic re-centering fallback (nested l1 phase, disclosure (f) in
@@ -3629,41 +3669,64 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
             double locally_infeasible_threshold = 0.0;
 
             if (this->restoration_->is_nested()) {
-                // Nested l1 restoration exit tests (Ipopt RestoConvCheck structure):
-                // first-iteration guard, then the per-iteration κ_resto ratchet, then
-                // the acceptance-strategy exit test; all three pass → the full
-                // multiplier re-entry sequence. θ_orig is the ORIGINAL-problem
-                // infeasibility at the current point. The eval seam replaced the RHS
-                // constraint rows with the condensed r̃, so the raw residuals come
-                // from the seam's saved copies (resto_ec_/ic_scratch_, populated this
-                // same iteration before the r̃ overwrite) — no extra NLP evaluation.
+                // Nested l1 restoration exit tests, in Ipopt RestoConvCheck::CheckConvergence's
+                // order (Waechter & Biegler 2006 Sec. 3.3): first-iteration guard; then the
+                // return test -- the kappa_resto reduction of the original infeasibility against
+                // the ENTRY iterate (max-norm; Ipopt's original current iterate stays frozen at
+                // the entry point during the phase) AND the outer acceptance strategy's
+                // sufficient-reduction test on the original problem's measures (Ipopt
+                // TestOrigProgress: the l1 theta and the barrier objective at the outer mu, in
+                // the units of the restoration reference); only when the point is not yet
+                // returnable, the subproblem's own convergence (stall at a feasible point,
+                // or local infeasibility). θ_orig is the ORIGINAL-problem infeasibility (max-norm)
+                // at the current point, from the seam's saved raw residuals
+                // (resto_ec_/ic_scratch_, populated this iteration before the r̃ overwrite).
                 const double theta_orig = this->original_infeasibility_inf();
-
-                ProgressMeasures cur;
-                cur.infeasibility = theta_orig; // TRUE original-problem infeasibility.
-                cur.objective =
-                    prim_obj; // = φ_l1 while active; the exit test reads only infeasibility.
-                cur.auxiliary = barr_obj;
                 const double resto_failure_threshold =
                     kRestoFailureFeasibilityFactor * opts_.common.feasibility_tol;
+                // The original measures cost one objective evaluation; taken only when the
+                // kappa_resto test passes (Ipopt evaluates the original barrier objective only
+                // then too), and reused by the return below.
+                bool have_orig = false;
+                ProgressMeasures orig;
+                bool returnable = false;
 
                 if (this->resto_first_iter_) {
                     // First phase iteration: take at least one step before any exit
-                    // test (Ipopt first_resto_iter_). Re-seed the ratchet baseline.
+                    // test (Ipopt first_resto_iter_). Re-seed the entry baseline.
                     this->resto_first_iter_ = false;
                     this->resto_theta_orig_prev_ = theta_orig;
                     this->restoration_->note_iteration();
                 } else if (PreExitCode == SolveStatus::kOptimal ||
-                           PreExitCode == SolveStatus::kAcceptable) {
-                    // Condensed subproblem converged/stalled: near-feasible → exit via
-                    // the full multiplier re-entry sequence; still infeasible → the
-                    // problem is locally infeasible (same classification and failure
-                    // threshold as the proximal mode).
-                    this->resto_theta_orig_prev_ = theta_orig;
-                    if (theta_orig <= resto_failure_threshold) {
+                           PreExitCode == SolveStatus::kAcceptable ||
+                           PreExitCode == SolveStatus::kIterationLimit) {
+                    if (this->resto_ratchet_passes(theta_orig)) {
+                        orig = this->nested_original_measures(obj_scale, XSL);
+                        have_orig = true;
+                        returnable = this->acceptance_->is_infeasibility_sufficiently_reduced(
+                            this->restoration_->reference(), orig);
+                    }
+                    // A converged/stalled subproblem whose point the return test refuses, at a
+                    // still-infeasible point: local infeasibility. Within the failure threshold
+                    // the point is returned without the test (the v0.2.0 behaviour; Ipopt
+                    // instead tightens the restoration tolerance once and then reports a
+                    // restoration failure -- an open design choice, see the hand-back).
+                    const bool converged = PreExitCode == SolveStatus::kOptimal ||
+                                           PreExitCode == SolveStatus::kAcceptable;
+                    if (!returnable && converged) {
+                        if (theta_orig <= resto_failure_threshold) {
+                            returnable = true;
+                        } else {
+                            locally_infeasible = true;
+                            locally_infeasible_theta = theta_orig;
+                            locally_infeasible_threshold = resto_failure_threshold;
+                        }
+                    }
+                    if (returnable) {
+                        if (!have_orig)
+                            orig = this->nested_original_measures(obj_scale, XSL);
                         this->restoration_->note_iteration();
-                        this->exit_feasibility_restoration_nested(XSL, obj_scale, theta_orig,
-                                                                  barr_obj, mu);
+                        this->exit_feasibility_restoration_nested(XSL, orig, mu);
                         // (b) OF THE PROVENANCE RULE (M6 W5 T8.4 fix1): this
                         // path re-anchors multipliers into XSL and goes round
                         // the loop again, so the right-hand side just
@@ -3681,43 +3744,10 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
                         rollback_valid = false;
                         continue;
                     }
-                    // Locally infeasible: hand off to the shared teardown below
-                    // (which restores μ and resets the governor for this arm) and
-                    // stop NOT-converged. No multiplier re-entry — the phase failed.
-                    locally_infeasible = true;
-                    locally_infeasible_theta = theta_orig;
-                    locally_infeasible_threshold = resto_failure_threshold;
-                } else if (PreExitCode == SolveStatus::kIterationLimit) {
-                    // κ_resto ratchet (per-iteration, vs the previous iteration's
-                    // value) AND the acceptance-strategy exit test (vs the frozen
-                    // entry reference): both must pass to leave the phase. The ratchet
-                    // reads resto_theta_orig_prev_ BEFORE it is updated this iteration.
-                    const bool ratchet = this->resto_ratchet_passes(theta_orig);
-                    this->resto_theta_orig_prev_ = theta_orig;
-                    if (ratchet && this->acceptance_->is_infeasibility_sufficiently_reduced(
-                                       this->restoration_->reference(), cur)) {
+                    // Staying in restoration mode this iteration (the locally-infeasible
+                    // teardown below counts its own iteration).
+                    if (!locally_infeasible)
                         this->restoration_->note_iteration();
-                        this->exit_feasibility_restoration_nested(XSL, obj_scale, theta_orig,
-                                                                  barr_obj, mu);
-                        // (b) OF THE PROVENANCE RULE (M6 W5 T8.4 fix1): this
-                        // path re-anchors multipliers into XSL and goes round
-                        // the loop again, so the right-hand side just
-                        // evaluated no longer describes the iterate that would
-                        // be returned if the loop is EXHAUSTED here (exit door
-                        // 2, which assigns no verdict of its own and takes no
-                        // further evaluation). Marked stale rather than
-                        // re-measured: an evaluation at the exit would move
-                        // evals_full on a path that never spent one.
-                        this->cur_eval_prov_.at_returned_point = false;
-                        iters.pop_back();
-                        QPtimer.stop();
-                        // The return moved the iterate (multipliers re-anchored):
-                        // the snapshot no longer describes the step to it.
-                        rollback_valid = false;
-                        continue;
-                    }
-                    // Staying in restoration mode this iteration.
-                    this->restoration_->note_iteration();
                 }
                 // DIVERGING while active falls through to the early-exit block below;
                 // the post-loop teardown clears restoration before alg_impl returns.
@@ -3834,8 +3864,13 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
                     // live iterate) — the filter augment describes the exit point
                     // itself, independent of the return_best_ reporting substitution
                     // below.
-                    ProgressMeasures exit_measures = this->build_restoration_exit_measures(
-                        obj_scale, locally_infeasible_theta, v_xsl.primals(), barr_obj);
+                    // The nested phase's are the original problem's measures (l1 theta, barrier
+                    // at the outer mu), in the units of the outer filter/funnel it re-enters.
+                    ProgressMeasures exit_measures =
+                        this->restoration_->is_nested()
+                            ? this->nested_original_measures(obj_scale, XSL)
+                            : this->build_restoration_exit_measures(
+                                  obj_scale, locally_infeasible_theta, v_xsl.primals(), barr_obj);
                     restoration_was_active = true;
                     // Count this exit iteration in the in-mode total (see the
                     // near-feasible exits above).
@@ -4586,6 +4621,29 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
 
         const double step_mu = nested_active ? eval_mu : mu;
 
+        // THE NESTED PHASE'S CURRENT MEASURES (Waechter & Biegler 2006 Sec. 3.3; Ipopt's
+        // restoration problem is an ordinary barrier problem, its line search comparing trial and
+        // current values of ONE barrier function at ONE mu). The trials are evaluated at step_mu
+        // (= eval_mu, the barrier parameter of this iteration's elastic algebra) with the slack-
+        // reset completion and the elastic pairs; the current point's barrier objective is
+        // taken the same way, at the same mu, with the elastic pairs' log-barrier, and its
+        // infeasibility is the trial's elastic residual ||c + n - p||_1 at alpha = 0 -- not the
+        // condensed right-hand side r~ the KKT rows carry. Dead off the nested path.
+        if (nested_active && !kkt_no_numerics) {
+            this->nested_completed_residuals(XSL);
+            barr_obj = detail::barrier_objective(this->resto_completed_slacks_scratch_, step_mu,
+                                                 this->inequal_cons_);
+            if (this->bounds_)
+                barr_obj +=
+                    detail::bound_barrier_objective(v_xsl.primals(), *this->bounds_, step_mu);
+            barr_obj += this->restoration_->elastic_barrier(step_mu, 0.0);
+            const int ec = this->equal_cons_;
+            const int ic = this->inequal_cons_;
+            Eigen::VectorXd shift(ec + ic);
+            this->restoration_->trial_residual_shift(0.0, shift.head(ec), shift.tail(ic));
+            this->nested_ls_.current_cons = this->resto_completed_cons_scratch_ + shift;
+        }
+
         // Per-barrier-subproblem acceptance reset: when the governor's monotone
         // mode begins a new barrier subproblem (fresh mu), the acceptance
         // strategy's filter/funnel must clear. Placed here — after update_barrier
@@ -4595,6 +4653,18 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
         // classic path (mu_event stays false there).
         if (mu_event) {
             this->acceptance_->reset();
+        } else if (nested_active && !force_monotone_barrier && !kkt_no_numerics &&
+                   (this->inequal_cons_ > 0 || this->bounds_) && !governor_->in_monotone_mode())
+            [[unlikely]] {
+            // A nested restoration phase run by a governor with its own free mode (the monitored
+            // governor; a free governor without one is routed to the monotone schedule above):
+            // the free mode moves mu without a mu_event, and the phase's filter would keep
+            // (phi, theta) pairs whose phi belongs to an earlier mu. Ipopt's restoration
+            // algorithm under an adaptive mu strategy resets its line search on every free-mode
+            // iteration (AdaptiveMuUpdate::UpdateBarrierParameter; Nocedal, Waechter & Waltz
+            // 2009 Sec. 5, a filter without history in the free mode). Not keyed: restoration
+            // runs only under the presets that configure it.
+            this->acceptance_->reset_barrier_history();
         } else if (this->experimental_.acceptance_reset_on_free_mu && !nested_active &&
                    !kkt_no_numerics && (this->inequal_cons_ > 0 || this->bounds_) &&
                    !governor_->in_monotone_mode()) [[unlikely]] {
@@ -4847,6 +4917,10 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
             DXSL *= step_cap;
             alphap *= step_cap;
             alphad *= step_cap;
+            if (nested_active) {
+                this->nested_ls_.primal_fraction *= step_cap;
+                this->nested_ls_.dual_fraction *= step_cap;
+            }
             alpha = mechanism_->run_acceptance_backtrack(lsmode, obj_scale * lsobjscale, step_mu,
                                                          prim_obj, barr_obj, XSL, DXSL, Temp, RHS,
                                                          RHS2, *acceptance_, Citer, iters, ctx);
@@ -5600,7 +5674,13 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
         // were eliminated from. Reached only on committed steps (this line is
         // skipped on the terminating iteration, exactly like the XSL commit).
         if (nested_active) {
-            this->restoration_->apply_elastic_step(alpha * alphap, alpha * alphad);
+            // At the fractions the direction under test carried (max_primal_dual_step; the
+            // rollback cap; a second-order correction restores them on rejection), the ones every
+            // trial of the line search took (NestedLineSearchState) -- so the committed elastic
+            // pairs are the tested ones. alphap/alphad equal them except under kAllMinimum,
+            // where the primal block took min(alphap, alphad).
+            this->restoration_->apply_elastic_step(alpha * this->nested_ls_.primal_fraction,
+                                                   alpha * this->nested_ls_.dual_fraction);
         }
     }
 

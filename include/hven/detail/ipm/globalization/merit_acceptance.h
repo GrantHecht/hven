@@ -116,6 +116,9 @@ class ClassicMeritAcceptance : public AcceptanceStrategy {
     /// subproblem's infeasibility, without per-backtrack heap allocation.
     /// mutable so the const-facing trial helpers may fill them.
     mutable Eigen::VectorXd resto_eq_shift_scratch_;
+    /// The right-hand side the classic merits read inside an active nested restoration phase: RHS
+    /// with its constraint block replaced by the current elastic residual c + n - p.
+    Eigen::VectorXd nested_rhs_scratch_;
     mutable Eigen::VectorXd resto_iq_shift_scratch_;
 };
 

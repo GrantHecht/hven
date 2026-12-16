@@ -222,9 +222,13 @@ void ClassicMeritAcceptance::eval_trial_point_occ(double obj_scale, double mu, d
     // additionally uses the live-μ, step-fraction-α elastic trial objective and
     // shifts the constraint residuals by the elastic slacks so the merit measures
     // the restoration subproblem's infeasibility θ_elastic = ‖c + n − p‖.
+    // The elastic pairs move at the primal block's fraction-to-boundary factor
+    // (NestedLineSearchState), as the commit moves them.
+    const double elastic_alpha =
+        ctx_.nested_ls_ != nullptr ? alpha * ctx_.nested_ls_->primal_fraction : alpha;
     if (ctx_.restoration_ && ctx_.restoration_->is_active()) {
         if (ctx_.restoration_->is_nested())
-            ptest += ctx_.restoration_->trial_objective(mu, alpha, xsl2.primals());
+            ptest += ctx_.restoration_->trial_objective(mu, elastic_alpha, xsl2.primals());
         else
             ptest += ctx_.restoration_->proximal_objective(xsl2.primals());
     }
@@ -243,9 +247,11 @@ void ClassicMeritAcceptance::eval_trial_point_occ(double obj_scale, double mu, d
     if (ctx_.bounds_)
         btest += detail::bound_barrier_objective(xsl2.primals(), *ctx_.bounds_, mu);
     if (ctx_.restoration_ && ctx_.restoration_->is_active() && ctx_.restoration_->is_nested()) {
+        // The restoration subproblem's barrier carries the elastic pairs' log terms.
+        btest += ctx_.restoration_->elastic_barrier(mu, elastic_alpha);
         resto_eq_shift_scratch_.resize(ctx_.equal_cons_);
         resto_iq_shift_scratch_.resize(ctx_.inequal_cons_);
-        ctx_.restoration_->trial_residual_shift(alpha, resto_eq_shift_scratch_,
+        ctx_.restoration_->trial_residual_shift(elastic_alpha, resto_eq_shift_scratch_,
                                                 resto_iq_shift_scratch_);
         rhs2.eq_cons() += resto_eq_shift_scratch_;
         rhs2.iq_cons() += resto_iq_shift_scratch_;
@@ -307,9 +313,11 @@ double ClassicMeritAcceptance::ls_lang(double obj_scale, double mu, double prim_
         // the uniform objective substitution the eval seam applies to prim_obj.
         // The nested mode uses the live-μ, α-fraction elastic trial objective and
         // shifts the residuals by the elastic slacks (see eval_trial_point_occ).
+        const double elastic_alpha =
+            ctx_.nested_ls_ != nullptr ? alpha * ctx_.nested_ls_->primal_fraction : alpha;
         if (ctx_.restoration_ && ctx_.restoration_->is_active()) {
             if (ctx_.restoration_->is_nested())
-                ptest += ctx_.restoration_->trial_objective(mu, alpha, xsl2.primals());
+                ptest += ctx_.restoration_->trial_objective(mu, elastic_alpha, xsl2.primals());
             else
                 ptest += ctx_.restoration_->proximal_objective(xsl2.primals());
         }
@@ -320,9 +328,10 @@ double ClassicMeritAcceptance::ls_lang(double obj_scale, double mu, double prim_
             btest += detail::bound_barrier_objective(xsl2.primals(), *ctx_.bounds_, mu);
         this->barrier_gradient(xsl2.slacks(), xsl2.iq_lmults(), mu, rhs2.dual_grad());
         if (ctx_.restoration_ && ctx_.restoration_->is_active() && ctx_.restoration_->is_nested()) {
+            btest += ctx_.restoration_->elastic_barrier(mu, elastic_alpha);
             resto_eq_shift_scratch_.resize(ctx_.equal_cons_);
             resto_iq_shift_scratch_.resize(ctx_.inequal_cons_);
-            ctx_.restoration_->trial_residual_shift(alpha, resto_eq_shift_scratch_,
+            ctx_.restoration_->trial_residual_shift(elastic_alpha, resto_eq_shift_scratch_,
                                                     resto_iq_shift_scratch_);
             rhs2.eq_cons() += resto_eq_shift_scratch_;
             rhs2.iq_cons() += resto_iq_shift_scratch_;
@@ -525,7 +534,17 @@ double ClassicMeritAcceptance::classic_line_search(IpmLineSearchMode lsmode, dou
     KktVector v_xsl = kkt_view(XSL);
     KktVector v_dxsl = kkt_view(DXSL);
     KktVector v_xsl2 = kkt_view(XSL2);
-    KktVector v_rhs = kkt_view(RHS);
+    // Inside an active nested restoration phase RHS's constraint block is the condensed r~; the
+    // merits' current constraint residual is the trial measure c + n - p at alpha = 0
+    // (NestedLineSearchState), on a copy, RHS itself untouched.
+    const bool nested_phase = ctx_.nested_ls_ != nullptr && ctx_.restoration_ &&
+                              ctx_.restoration_->is_active() && ctx_.restoration_->is_nested();
+    if (nested_phase) {
+        nested_rhs_scratch_ = RHS;
+        nested_rhs_scratch_.tail(ctx_.equal_cons_ + ctx_.inequal_cons_) =
+            ctx_.nested_ls_->current_cons;
+    }
+    KktVector v_rhs = kkt_view(nested_phase ? nested_rhs_scratch_ : RHS);
     KktVector v_rhs2 = kkt_view(RHS2);
 
     switch (lsmode) {
@@ -804,9 +823,13 @@ void modern_eval_trial_point(SolverContext &ctx, double obj_scale, double mu, do
     // mode uses the live-μ, α-fraction elastic trial objective and shifts the
     // residuals by the elastic slacks so θ measures ‖c + n − p‖ (added below,
     // before θ is taken).
+    // The elastic pairs move at the primal block's fraction-to-boundary factor
+    // (NestedLineSearchState), as the commit moves them.
+    const double elastic_alpha =
+        ctx.nested_ls_ != nullptr ? alpha * ctx.nested_ls_->primal_fraction : alpha;
     if (ctx.restoration_ && ctx.restoration_->is_active()) {
         if (ctx.restoration_->is_nested())
-            ptest += ctx.restoration_->trial_objective(mu, alpha, XSL2.head(pv));
+            ptest += ctx.restoration_->trial_objective(mu, elastic_alpha, XSL2.head(pv));
         else
             ptest += ctx.restoration_->proximal_objective(XSL2.head(pv));
     }
@@ -837,9 +860,11 @@ void modern_eval_trial_point(SolverContext &ctx, double obj_scale, double mu, do
         btest += detail::bound_barrier_objective(XSL2.head(pv), *ctx.bounds_, mu);
 
     if (ctx.restoration_ && ctx.restoration_->is_active() && ctx.restoration_->is_nested()) {
+        // The restoration subproblem's barrier carries the elastic pairs' log terms.
+        btest += ctx.restoration_->elastic_barrier(mu, elastic_alpha);
         resto_eq_shift_scratch.resize(ec);
         resto_iq_shift_scratch.resize(ic);
-        ctx.restoration_->trial_residual_shift(alpha, resto_eq_shift_scratch,
+        ctx.restoration_->trial_residual_shift(elastic_alpha, resto_eq_shift_scratch,
                                                resto_iq_shift_scratch);
         RHS2.segment(pv + sv, ec) += resto_eq_shift_scratch;
         RHS2.tail(ic) += resto_iq_shift_scratch;
@@ -861,8 +886,9 @@ void modern_eval_trial_point(SolverContext &ctx, double obj_scale, double mu, do
 // bound_barrier_objective). The objective term is the solver's objective-scaled f (gradient
 // ctx.ls_objective_gradient_, null when the term is zero), or inside an active restoration phase
 // the restoration objective: the proximal term (add_proximal_gradient), or the nested phase's
-// trial_objective, whose derivative also carries its elastic term rho sum(dn + dp) (the elastic
-// steps enter the trial at alpha, not alpha * alpha_p, exactly as trial_objective evaluates them).
+// trial_objective, whose derivative also carries its elastic term rho sum(dn + dp), and the elastic
+// pairs' log-barrier -mu sum(dn/n + dp/p); the elastic steps enter the trial at alpha times the
+// primal fraction-to-boundary factor (NestedLineSearchState), as DXSL's primal block does.
 //
 // Not modelled: the trial evaluation's slack reset (a row with g_i(x + alpha dx) < 0 takes
 // s_i = -g_i). It moves the tested phi only where it fires; on a row whose current residual is
@@ -882,7 +908,9 @@ double barrier_model_slope(const SolverContext &ctx, double mu, const Eigen::Vec
         grad_scratch.setZero(pv);
         if (ctx.restoration_->is_nested()) {
             ctx.restoration_->add_nested_gradient(mu, x, grad_scratch);
-            slope += ctx.restoration_->trial_objective_elastic_slope();
+            const double f = ctx.nested_ls_ != nullptr ? ctx.nested_ls_->primal_fraction : 1.0;
+            slope += f * (ctx.restoration_->trial_objective_elastic_slope() +
+                          ctx.restoration_->elastic_barrier_slope(mu));
         } else {
             ctx.restoration_->add_proximal_gradient(x, grad_scratch);
         }
@@ -1009,6 +1037,15 @@ void BacktrackingLineSearch::max_primal_dual_step(Eigen::VectorXd &XSL, Eigen::V
     if (ctx.inequal_cons_ > 0)
         dxsl.iq_lmults() *= iqmultstep;
 
+    // The eliminated elastic pairs move with the block they were eliminated beside: (n, p) at the
+    // primal factor, (z_n, z_p) at the inequality multipliers' (NestedLineSearchState). Recorded
+    // here, where the direction is scaled, for every trial and the commit.
+    if (ctx.nested_ls_ != nullptr && ctx.restoration_ && ctx.restoration_->is_active() &&
+        ctx.restoration_->is_nested()) {
+        ctx.nested_ls_->primal_fraction = primstep;
+        ctx.nested_ls_->dual_fraction = iqmultstep;
+    }
+
     alphap = Smax;
     alphad = Lmax;
 }
@@ -1089,7 +1126,13 @@ double BacktrackingLineSearch::generic_line_search(
     // merit ‖c‖); objective/auxiliary = the smooth barrier objective split
     // f + (−μ·Σ log s). See modern_merit.h's ProgressMeasures mapping.
     ProgressMeasures current;
-    current.infeasibility = v_rhs.all_cons().template lpNorm<1>();
+    // Inside an active nested restoration phase RHS's constraint block is the condensed r~; the
+    // phase's current infeasibility is the trial measure ||c + n - p||_1 at alpha = 0
+    // (NestedLineSearchState), and barr_obj carries the elastic log-barrier at the trials' mu.
+    const bool nested_phase = ctx.nested_ls_ != nullptr && ctx.restoration_ &&
+                              ctx.restoration_->is_active() && ctx.restoration_->is_nested();
+    current.infeasibility = nested_phase ? ctx.nested_ls_->current_cons.template lpNorm<1>()
+                                         : v_rhs.all_cons().template lpNorm<1>();
     current.objective = prim_obj;
     current.auxiliary = barr_obj;
 
@@ -1511,13 +1554,20 @@ RecoveryChain::Action SocRecovery::on_step_rejected(
     // the norm by drives_classic_path() keeps the classic path byte-identical
     // (squaredNorm, unchanged) while making the generic trigger dimensionally
     // consistent. RHS's inequality block already carries the merit slack reset
-    // (see the RHS assembly in ipm_solver.cpp), and during a nested restoration
-    // phase it carries the condensed residual r̃ — the same quantity the driving
-    // line search's current measure reads, so the comparison stays internally
-    // consistent on that path too.
+    // (see the RHS assembly in ipm_solver.cpp). During a nested restoration phase
+    // RHS carries the condensed residual r̃ instead, so the current point is
+    // measured on c + n − p (NestedLineSearchState), the measure the phase's line
+    // search reads.
+    const bool nested_current = ctx.nested_ls_ != nullptr && ctx.restoration_ &&
+                                ctx.restoration_->is_active() && ctx.restoration_->is_nested();
+    const auto current_cons = [&]() -> Eigen::Ref<const Eigen::VectorXd> {
+        if (nested_current)
+            return ctx.nested_ls_->current_cons;
+        return RHS.tail(ncons);
+    };
     const double current_infeasibility = acceptance.drives_classic_path()
-                                             ? RHS.tail(ncons).squaredNorm()
-                                             : RHS.tail(ncons).template lpNorm<1>();
+                                             ? current_cons().squaredNorm()
+                                             : current_cons().template lpNorm<1>();
     if (!soc_should_trigger(Citer, current_infeasibility))
         return Action::kAcceptAsIs;
 
@@ -1526,6 +1576,10 @@ RecoveryChain::Action SocRecovery::on_step_rejected(
     // corrected step's alphap/alphad.
     const double alphap_orig = alphap;
     const double alphad_orig = alphad;
+    // The nested phase's elastic fractions follow the direction under test the same way (every
+    // corrected direction's max_primal_dual_step rewrites them); restored with alphap/alphad.
+    const NestedLineSearchState nested_fractions_orig =
+        ctx.nested_ls_ != nullptr ? *ctx.nested_ls_ : NestedLineSearchState{};
 
     // Correction-loop scratch (local — SocRecovery holds no state).
     Eigen::VectorXd rhs_soc(RHS.size());
@@ -1661,6 +1715,10 @@ RecoveryChain::Action SocRecovery::on_step_rejected(
         // rejected correction).
         alphap = alphap_orig;
         alphad = alphad_orig;
+        if (ctx.nested_ls_ != nullptr) {
+            ctx.nested_ls_->primal_fraction = nested_fractions_orig.primal_fraction;
+            ctx.nested_ls_->dual_fraction = nested_fractions_orig.dual_fraction;
+        }
     }
     return action;
 }
@@ -1695,8 +1753,18 @@ RecoveryChain::Action ExtendedBacktrackRecovery::on_step_rejected(
     // like the classic loop's own internal divisions do.
     Eigen::VectorXd dxsl_ext(DXSL.size());
     double scale = alpha;
+    // An active nested phase's elastic pairs are part of the direction: their fractions take the
+    // same extra scale for every trial and the commit, and are restored if nothing is accepted.
+    const bool nested = ctx.nested_ls_ != nullptr && ctx.restoration_ &&
+                        ctx.restoration_->is_active() && ctx.restoration_->is_nested();
+    const double primal_fraction_orig = nested ? ctx.nested_ls_->primal_fraction : 1.0;
+    const double dual_fraction_orig = nested ? ctx.nested_ls_->dual_fraction : 1.0;
     for (int i = 0; i < max_extended; ++i) {
         dxsl_ext = scale * DXSL;
+        if (nested) {
+            ctx.nested_ls_->primal_fraction = scale * primal_fraction_orig;
+            ctx.nested_ls_->dual_fraction = scale * dual_fraction_orig;
+        }
         IpmIterate trial_iter;
         const double alpha_result = mechanism.run_acceptance_backtrack(
             lsmode, obj_scale, mu, prim_obj, barr_obj, XSL, dxsl_ext, XSL2, RHS, RHS2, acceptance,
@@ -1712,6 +1780,10 @@ RecoveryChain::Action ExtendedBacktrackRecovery::on_step_rejected(
         // untested rung (relative to dxsl_ext); carry that forward as the
         // next external trial's absolute scale.
         scale = alpha_result * scale;
+    }
+    if (nested) {
+        ctx.nested_ls_->primal_fraction = primal_fraction_orig;
+        ctx.nested_ls_->dual_fraction = dual_fraction_orig;
     }
     return Action::kAcceptAsIs; // extended budget exhausted: take the original rejected step.
 }
@@ -3074,6 +3146,35 @@ NestedL1Restoration::trial_objective(double mu, double alpha,
 double NestedL1Restoration::trial_objective_elastic_slope() const {
     // d/dalpha of rho * sum(n + alpha*dn + p + alpha*dp) (trial_objective's elastic term).
     return kRestoPenaltyParameter * (dn_e_.sum() + dp_e_.sum() + dn_i_.sum() + dp_i_.sum());
+}
+
+double NestedL1Restoration::elastic_barrier(double mu, double alpha) const {
+    // -mu * sum ln(v + alpha dv) over the four elastic blocks. Every trial fraction the line
+    // search passes is at most the elastic fraction-to-boundary cap (primal_boundary_alpha), so
+    // every argument is positive.
+    double sum = 0.0;
+    auto add = [&sum, alpha](const Eigen::VectorXd &v, const Eigen::VectorXd &dv) {
+        for (Eigen::Index i = 0; i < v.size(); ++i)
+            sum += std::log(v[i] + alpha * dv[i]);
+    };
+    add(n_e_, dn_e_);
+    add(p_e_, dp_e_);
+    add(n_i_, dn_i_);
+    add(p_i_, dp_i_);
+    return -mu * sum;
+}
+
+double NestedL1Restoration::elastic_barrier_slope(double mu) const {
+    double sum = 0.0;
+    auto add = [&sum](const Eigen::VectorXd &v, const Eigen::VectorXd &dv) {
+        for (Eigen::Index i = 0; i < v.size(); ++i)
+            sum += dv[i] / v[i];
+    };
+    add(n_e_, dn_e_);
+    add(p_e_, dp_e_);
+    add(n_i_, dn_i_);
+    add(p_i_, dp_i_);
+    return -mu * sum;
 }
 
 void NestedL1Restoration::trial_residual_shift(double alpha,

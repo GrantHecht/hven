@@ -339,6 +339,26 @@ class RestorationStrategy {
             "not implement the nested restoration surface");
     }
 
+    /// The elastic pairs' log-barrier, -mu * sum(ln(n + alpha*dn) + ln(p + alpha*dp)) over both
+    /// channels: part of the restoration subproblem's barrier objective (the condensed step is
+    /// its Newton step), so the phase's line search measures it at the current point
+    /// (alpha = 0) and at every trial.
+    virtual double elastic_barrier(double mu, double alpha) const {
+        (void)mu;
+        (void)alpha;
+        throw std::logic_error(
+            "RestorationStrategy::elastic_barrier called on a strategy that does not implement "
+            "the nested restoration surface");
+    }
+
+    /// d/dalpha at alpha = 0 of elastic_barrier: -mu * sum(dn / n + dp / p).
+    virtual double elastic_barrier_slope(double mu) const {
+        (void)mu;
+        throw std::logic_error(
+            "RestorationStrategy::elastic_barrier_slope called on a strategy that does not "
+            "implement the nested restoration surface");
+    }
+
   protected:
     /// Per-phase diagnostics (write-only via append_diagnostics()) and the
     /// entry-permission budget counter entry_permitted() reads. Both concrete

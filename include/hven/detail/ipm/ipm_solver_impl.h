@@ -31,6 +31,7 @@
 #include <hven/detail/ipm/eval_error_log.h>
 #include <hven/detail/ipm/ipm_phase_status.h>
 #include <hven/detail/ipm/kkt_vector.h>
+#include <hven/detail/ipm/nested_line_search_state.h>
 #include <hven/detail/kkt/kkt_factorization.h>
 #include <hven/detail/model/non_linear_program.h>
 #include <hven/detail/solver/declared_diagnostics.h>
@@ -1077,14 +1078,24 @@ class IpmSolverImpl {
     Eigen::VectorXd resto_ipiv_scratch_;
     Eigen::VectorXd resto_ec_scratch_;
     Eigen::VectorXd resto_ic_scratch_;
+    // The raw inequality values g(x) of the same evaluation (resto_ic_scratch_ is g(x) + s), for
+    // the slack-reset completion nested_completed_residuals applies.
+    Eigen::VectorXd resto_ig_scratch_;
+    // nested_completed_residuals' outputs: the completed constraint residual and slacks.
+    Eigen::VectorXd resto_completed_cons_scratch_;
+    Eigen::VectorXd resto_completed_slacks_scratch_;
+    // The nested phase's line-search state, reached by the globalization components through
+    // SolverContext::nested_ls_.
+    NestedLineSearchState nested_ls_;
 
     // Nested feasibility-restoration lifecycle state, all dead unless a nested
     // strategy is active. stashed_mu_ holds the outer barrier parameter captured
     // at entry; resto_first_iter_ guards the first phase iteration;
-    // resto_theta_orig_prev_ carries the previous iteration's original-problem
-    // infeasibility for the kappa_resto ratchet, seeded at entry and ratcheted
-    // each iteration. A mu-event reset() mid-phase does NOT touch this state --
-    // only the phase-boundary reset clears it.
+    // resto_theta_orig_prev_ carries the ENTRY iterate's original-problem
+    // infeasibility (max-norm) for the kappa_resto test, seeded at entry (Ipopt
+    // RestoConvCheck: the original problem's current iterate is frozen at the
+    // entry point during the phase). A mu-event reset() mid-phase does NOT touch
+    // this state -- only the phase-boundary reset clears it.
     double stashed_mu_ = 0.0;
     bool resto_first_iter_ = false;
     double resto_theta_orig_prev_ = 0.0;
@@ -2054,14 +2065,14 @@ class IpmSolverImpl {
     // inequality (slack) multipliers and, when the problem declares variable
     // bounds, both sides of those -- under ONE shared dual fraction-to-boundary
     // damping and one reset-threshold max over all of them.
-    void exit_feasibility_restoration_nested(Eigen::VectorXd &XSL, double obj_scale,
-                                             double theta_orig, double barr_obj, double &mu);
+    void exit_feasibility_restoration_nested(Eigen::VectorXd &XSL,
+                                             const ProgressMeasures &exit_measures, double &mu);
 
-    // Per-iteration κ_resto ratchet test for the nested phase: the current
-    // original-problem infeasibility must fall to at most max(kKappaResto ·
-    // previous-iteration infeasibility, econ_tol_) (Ipopt RestoConvCheck's
-    // orig_inf_pr_max, single-tolerance floor). Reads resto_theta_orig_prev_
-    // (seeded at entry, ratcheted each phase iteration). Defined in ipm_solver.cpp so
+    // The κ_resto test for the nested phase: the current original-problem
+    // infeasibility (max-norm) must fall to at most max(kKappaResto · the entry
+    // iterate's, econ_tol_) (Ipopt RestoConvCheck's orig_inf_pr_max against the
+    // frozen original current iterate, single-tolerance floor). Reads
+    // resto_theta_orig_prev_ (seeded at entry). Defined in ipm_solver.cpp so
     // the kKappaResto constant (detail/ipm/globalization/acceptance_mode.h) stays out of
     // this header's include set.
     bool resto_ratchet_passes(double theta_orig) const;
@@ -2079,6 +2090,22 @@ class IpmSolverImpl {
     // deliberately not fused. Meaningless off the nested path — every caller is
     // inside a nested-active branch.
     double original_infeasibility_inf() const;
+
+    // The current iterate's original constraint residual as the trial evaluator forms it
+    // (modern_eval_trial_point): equality rows raw, inequality rows completed by the slack reset
+    // (g < 0 -> 0 with s = max(|g|, negative_slack_reset); else g + max(s, negative_slack_reset)),
+    // from the raw values the nested eval seam saved this iteration. Writes the residual (eq then
+    // iq) into resto_completed_cons_scratch_ and the reset slacks into
+    // resto_completed_slacks_scratch_; XSL is not modified. Nested-active callers only.
+    void nested_completed_residuals(ConstEigenRef<Eigen::VectorXd> XSL);
+
+    // The original problem's progress measures at the current in-phase iterate, in the units of
+    // the outer line search and of the restoration reference (Ipopt TestOrigProgress reads the
+    // original problem's theta and barrier objective): infeasibility = the l1 norm of the
+    // completed residual, objective = the scaled objective (one evaluation), auxiliary = the
+    // slack and variable-bound log-barrier at the stashed outer barrier parameter. Calls
+    // nested_completed_residuals.
+    ProgressMeasures nested_original_measures(double obj_scale, ConstEigenRef<Eigen::VectorXd> XSL);
 
     // Second-level elastic re-centering fallback for the nested l1 phase. Invoked
     // from alg_impl's kAcceptAsIs case when an in-phase line search exhausts the

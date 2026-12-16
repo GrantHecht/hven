@@ -15,6 +15,7 @@
 // context still names the solver's other types.)
 #include <hven/detail/barrier/bound_set.h>
 #include <hven/detail/ipm/eval_error_log.h>
+#include <hven/detail/ipm/nested_line_search_state.h>
 #include <hven/detail/kkt/kkt_factorization.h>
 #include <hven/detail/model/non_linear_program.h>
 #include <hven/ipm/ipm_solver.h>
@@ -122,6 +123,10 @@ struct SolverContext {
 
     /// Multiplier state paired with bounds_; see above.
     BoundDualState *bound_duals_ = nullptr;
+
+    /// The solver's nested-restoration line-search state (see NestedLineSearchState); read and
+    /// written only while a nested restoration phase is active. nullptr in isolation.
+    NestedLineSearchState *nested_ls_ = nullptr;
 
     /// The experimental key `ipm.line_search_alpha_min` (default false): the generic ladder runs
     /// down to the acceptance strategy's minimum step and an exhausted ladder is never committed

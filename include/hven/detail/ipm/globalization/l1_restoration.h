@@ -198,6 +198,8 @@ class NestedL1Restoration final : public RestorationStrategy {
     void trial_residual_shift(double alpha, Eigen::Ref<Eigen::VectorXd> eq_shift_out,
                               Eigen::Ref<Eigen::VectorXd> iq_shift_out) const override;
     double trial_objective_elastic_slope() const override;
+    double elastic_barrier(double mu, double alpha) const override;
+    double elastic_barrier_slope(double mu) const override;
 
     /// Test/diagnostic observers.
     const Eigen::VectorXd &dr2() const { return dr2_; }
