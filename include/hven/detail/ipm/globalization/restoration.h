@@ -217,6 +217,32 @@ class RestorationStrategy {
             "not implement the nested restoration surface");
     }
 
+    /// The restoration problem's own KKT residual parts that the condensation hides, at the
+    /// CURRENT point (Waechter & Biegler 2006 Sec. 3.3: the phase is an ordinary barrier problem
+    /// and converges on its own optimality error). Writes, over every elastic row of both
+    /// channels, the infinity norms of the elastic row residual c + n - p (per channel) and of
+    /// the elastic stationarity residuals rho + y - z_n and rho - y - z_p. The condensed r-tilde
+    /// is NOT such a part: it also carries (mu - n z_n)/z_n, which at a locally infeasible point
+    /// (n bounded away from 0, z_n ~ mu/n) stays n (1 - n z_n/mu), the relative centrality error
+    /// times the row violation, however small mu and the complementarity become.
+    virtual void elastic_kkt_residuals(const Eigen::Ref<const Eigen::VectorXd> &eq_residuals,
+                                       const Eigen::Ref<const Eigen::VectorXd> &iq_residuals,
+                                       const Eigen::Ref<const Eigen::VectorXd> &eq_lmults,
+                                       const Eigen::Ref<const Eigen::VectorXd> &iq_lmults,
+                                       double &eq_primal_inf, double &iq_primal_inf,
+                                       double &dual_inf) const {
+        (void)eq_residuals;
+        (void)iq_residuals;
+        (void)eq_lmults;
+        (void)iq_lmults;
+        (void)eq_primal_inf;
+        (void)iq_primal_inf;
+        (void)dual_inf;
+        throw std::logic_error(
+            "RestorationStrategy::elastic_kkt_residuals called on a strategy that does "
+            "not implement the nested restoration surface");
+    }
+
     /// The proximal objective/gradient/Hessian-diagonal pieces of the nested
     /// reformulation, evaluated with the LIVE barrier parameter (eta recomputed
     /// from mu on every call, unlike the frozen-zeta proximal-switch trio).

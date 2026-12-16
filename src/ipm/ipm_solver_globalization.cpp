@@ -49,6 +49,7 @@
 #include <hven/core/errors.h>
 #include <hven/detail/barrier/barrier_math.h>
 #include <hven/detail/core/finite_screen.h>
+#include <hven/detail/core/inf_norm.h>
 #include <hven/detail/ipm/aggregate_views.h>
 #include <hven/detail/ipm/classic_adaptive_governor.h>
 #include <hven/detail/ipm/eval_error_log.h>
@@ -3007,6 +3008,32 @@ void NestedL1Restoration::condensed_residuals(double mu,
     };
     condense(eq_residuals, n_e_, p_e_, z_ne_, z_pe_, eq_lmults, eq_rtilde_out);
     condense(iq_residuals, n_i_, p_i_, z_ni_, z_pi_, iq_lmults, iq_rtilde_out);
+}
+
+void NestedL1Restoration::elastic_kkt_residuals(
+    const Eigen::Ref<const Eigen::VectorXd> &eq_residuals,
+    const Eigen::Ref<const Eigen::VectorXd> &iq_residuals,
+    const Eigen::Ref<const Eigen::VectorXd> &eq_lmults,
+    const Eigen::Ref<const Eigen::VectorXd> &iq_lmults, double &eq_primal_inf,
+    double &iq_primal_inf, double &dual_inf) const {
+    const double rho = kRestoPenaltyParameter;
+    // Row residual c + n - p; elastic stationarity rho + y - z_n (n) and rho - y - z_p (p), the
+    // residuals recover_elastic_steps's dz_n, dz_p close. NaN-sticky, as the original rows' norms.
+    dual_inf = 0.0;
+    auto channel = [&](const Eigen::Ref<const Eigen::VectorXd> &c, const Eigen::VectorXd &n,
+                       const Eigen::VectorXd &p, const Eigen::VectorXd &zn,
+                       const Eigen::VectorXd &zp, const Eigen::Ref<const Eigen::VectorXd> &y) {
+        if (c.size() == 0)
+            return 0.0;
+        const double dn = nan_sticky_inf_norm((rho + y.array() - zn.array()).matrix());
+        const double dp = nan_sticky_inf_norm((rho - y.array() - zp.array()).matrix());
+        dual_inf = std::isnan(dual_inf) || std::isnan(dn) || std::isnan(dp)
+                       ? std::numeric_limits<double>::quiet_NaN()
+                       : std::max({dual_inf, dn, dp});
+        return nan_sticky_inf_norm(c + n - p);
+    };
+    eq_primal_inf = channel(eq_residuals, n_e_, p_e_, z_ne_, z_pe_, eq_lmults);
+    iq_primal_inf = channel(iq_residuals, n_i_, p_i_, z_ni_, z_pi_, iq_lmults);
 }
 
 double

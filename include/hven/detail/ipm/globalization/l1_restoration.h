@@ -175,6 +175,13 @@ class NestedL1Restoration final : public RestorationStrategy {
                              Eigen::Ref<Eigen::VectorXd> eq_rtilde_out,
                              Eigen::Ref<Eigen::VectorXd> iq_rtilde_out) const override;
 
+    void elastic_kkt_residuals(const Eigen::Ref<const Eigen::VectorXd> &eq_residuals,
+                               const Eigen::Ref<const Eigen::VectorXd> &iq_residuals,
+                               const Eigen::Ref<const Eigen::VectorXd> &eq_lmults,
+                               const Eigen::Ref<const Eigen::VectorXd> &iq_lmults,
+                               double &eq_primal_inf, double &iq_primal_inf,
+                               double &dual_inf) const override;
+
     double nested_objective(double mu,
                             const Eigen::Ref<const Eigen::VectorXd> &primals) const override;
     void add_nested_gradient(double mu, const Eigen::Ref<const Eigen::VectorXd> &primals,

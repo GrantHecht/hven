@@ -74,10 +74,73 @@ struct WaechterBieglerExample final : hven::Nlp {
     std::string name() const override { return "WaechterBieglerExample"; }
 };
 
-// From the paper's start (-2, 1, 1) filter_l1 does not finish: its restoration phase settles at
-// (-1, 0, 0), a local minimizer of the l1 violation (1.5), and runs to the iteration limit
-// without converging there (pre-existing; recorded, not pinned). From (-0.5, 0.1, 0.1) each
-// nested preset enters the phase, returns and solves.
+// Locally infeasible equality row: x0^2 + x1^2 + 1 = 0 has no solution; the l1 violation
+// x0^2 + x1^2 + 1 has its (global) minimizer at the origin, violation 1.
+struct InfeasibleCircle final : hven::Nlp {
+    hven::NlpDimensions dimensions() const override { return {2, 1, 2, 2}; }
+    void bounds(hven::VecRef xl, hven::VecRef xu, hven::VecRef gl, hven::VecRef gu) const override {
+        xl.setConstant(-std::numeric_limits<double>::infinity());
+        xu.setConstant(std::numeric_limits<double>::infinity());
+        gl << -1.0;
+        gu << -1.0;
+    }
+    double eval_f(hven::ConstVecRef x) const override { return x[0] + x[1]; }
+    void eval_grad_f(hven::ConstVecRef, hven::VecRef g) const override { g << 1.0, 1.0; }
+    void eval_g(hven::ConstVecRef x, hven::VecRef g) const override {
+        g << x[0] * x[0] + x[1] * x[1];
+    }
+    void jacobian_structure(hven::IndexVecRef r, hven::IndexVecRef c) const override {
+        r << 0, 0;
+        c << 0, 1;
+    }
+    void eval_jacobian(hven::ConstVecRef x, hven::VecRef v) const override {
+        v << 2.0 * x[0], 2.0 * x[1];
+    }
+    void hessian_structure(hven::IndexVecRef r, hven::IndexVecRef c) const override {
+        r << 0, 1;
+        c << 0, 1;
+    }
+    void eval_hessian(hven::ConstVecRef, double, hven::ConstVecRef lambda,
+                      hven::VecRef v) const override {
+        v << 2.0 * lambda[0], 2.0 * lambda[0];
+    }
+    std::string name() const override { return "InfeasibleCircle"; }
+};
+
+// Infeasible inequality row against the variable bounds: x0 + x1 >= 3 with x0, x1 in [0, 1]; the
+// l1 violation 3 - x0 - x1 is minimized at the corner (1, 1), violation 1 (both bounds active).
+struct InfeasibleBox final : hven::Nlp {
+    hven::NlpDimensions dimensions() const override { return {2, 1, 2, 1}; }
+    void bounds(hven::VecRef xl, hven::VecRef xu, hven::VecRef gl, hven::VecRef gu) const override {
+        xl.setZero();
+        xu.setOnes();
+        gl << 3.0;
+        gu << std::numeric_limits<double>::infinity();
+    }
+    double eval_f(hven::ConstVecRef x) const override { return x[0] * x[0] + x[1] * x[1]; }
+    void eval_grad_f(hven::ConstVecRef x, hven::VecRef g) const override {
+        g << 2.0 * x[0], 2.0 * x[1];
+    }
+    void eval_g(hven::ConstVecRef x, hven::VecRef g) const override { g << x[0] + x[1]; }
+    void jacobian_structure(hven::IndexVecRef r, hven::IndexVecRef c) const override {
+        r << 0, 0;
+        c << 0, 1;
+    }
+    void eval_jacobian(hven::ConstVecRef, hven::VecRef v) const override { v << 1.0, 1.0; }
+    void hessian_structure(hven::IndexVecRef r, hven::IndexVecRef c) const override {
+        r << 0;
+        c << 0;
+    }
+    void eval_hessian(hven::ConstVecRef, double sigma, hven::ConstVecRef,
+                      hven::VecRef v) const override {
+        v << 2.0 * sigma;
+    }
+    std::string name() const override { return "InfeasibleBox"; }
+};
+
+// From (-0.5, 0.1, 0.1) each nested preset enters the phase, returns and solves. From the
+// paper's start (-2, 1, 1) the phase settles at (-1, 0, 0), a local minimizer of the l1
+// violation (1.5), and must end there as locally infeasible.
 const Eigen::Vector3d kStart(-0.5, 0.1, 0.1);
 
 // Test access to the solver's globalization members (befriended by IpmSolverImpl).
@@ -184,10 +247,13 @@ class RecordingWrapper final : public AcceptanceStrategy {
 struct SolveRecord {
     hven::IpmResult result;
     RecordingWrapper *wrapper = nullptr;
-    std::vector<Eigen::Vector3d> xs;
+    std::vector<Eigen::VectorXd> xs;
     std::vector<std::size_t> nested_free_filter_sizes;
     std::unique_ptr<hven::IpmSolver> solver;
 };
+
+SolveRecord run_with(hven::IpmOptions o, int reject_nested_ladder, const Eigen::VectorXd &start,
+                     const std::shared_ptr<hven::Nlp> &nlp = nullptr);
 
 SolveRecord run(const char *preset, int reject_nested_ladder = 0,
                 const Eigen::Vector3d &start = kStart, bool alpha_min_ladder = false) {
@@ -196,6 +262,11 @@ SolveRecord run(const char *preset, int reject_nested_ladder = 0,
         o.experimental.set("ipm.line_search_alpha_min", "true");
         o.experimental.set("ipm.barrier_model_slope", "true");
     }
+    return run_with(o, reject_nested_ladder, start);
+}
+
+SolveRecord run_with(hven::IpmOptions o, int reject_nested_ladder, const Eigen::VectorXd &start,
+                     const std::shared_ptr<hven::Nlp> &nlp) {
     o.common.verbosity = hven::Verbosity::kSilent;
     o.common.threads = 1;
     o.phases = {hven::IpmPhase::kOptimize};
@@ -220,12 +291,14 @@ SolveRecord run(const char *preset, int reject_nested_ladder = 0,
             return hven::CallbackAction::kContinue;
         },
         hven::IterationPayload::kVectors);
-    const auto program = hven::detail::make_nlp_program(std::make_shared<WaechterBieglerExample>());
+    const auto program = hven::detail::make_nlp_program(
+        nlp ? nlp
+            : std::static_pointer_cast<hven::Nlp>(std::make_shared<WaechterBieglerExample>()));
     r.result = r.solver->solve(hven::detail::problem_ref(*program), start);
     return r;
 }
 
-double l1_violation(const Eigen::Vector3d &x) {
+double l1_violation(const Eigen::VectorXd &x) {
     return std::abs(x[0] * x[0] - x[1] - 1.0) + std::abs(x[0] - x[2] - 0.5);
 }
 
@@ -256,7 +329,7 @@ TEST(NestedRestorationSolver, TheReturnTestComparesTheOriginalProblemsMeasures) 
         ASSERT_FALSE(r.wrapper->exits_.empty()) << "the phase must reach its return test";
         for (const auto &ex : r.wrapper->exits_) {
             bool matched = false;
-            for (const Eigen::Vector3d &x : r.xs) {
+            for (const Eigen::VectorXd &x : r.xs) {
                 if (std::abs(l1_violation(x) - ex.trial.infeasibility) <=
                         1e-12 * std::max(1.0, l1_violation(x)) &&
                     std::abs(x[0] - ex.trial.objective) <= 1e-12 * std::max(1.0, std::abs(x[0])))
@@ -310,6 +383,102 @@ TEST(NestedRestorationSolver, TheLadderCurrentValueIsTheTrialFunctionAtZero) {
     EXPECT_LE(ladder.phi0, tangent + tol);
     // (b) on the same ladder: the infeasibility the trials approach is the current one.
     EXPECT_NEAR(t1.theta, ladder.theta0, 1e-6 * std::max(1.0, ladder.theta0));
+}
+
+// The configurations that run the nested phase: the three presets, and the new line search
+// (ipm.line_search_alpha_min, barrier_model_slope, acceptance_reset_on_free_mu,
+// perturbed_pivot_curvature_test) with restoration_mode = l1_nested over the filter and over the
+// funnel.
+std::vector<std::pair<std::string, hven::IpmOptions>> nested_configurations() {
+    std::vector<std::pair<std::string, hven::IpmOptions>> out;
+    for (const char *preset : {"filter_l1", "soc_recovery_l1", "merit_l1"})
+        out.emplace_back(preset, hven::ipm_preset(preset));
+    for (const bool funnel : {false, true}) {
+        hven::IpmOptions o;
+        o.advanced.restoration_mode = hven::IpmRestorationMode::kL1Nested;
+        if (funnel)
+            o.advanced.acceptance_mode = hven::IpmAcceptanceMode::kFunnel;
+        for (const char *k :
+             {"ipm.line_search_alpha_min", "ipm.barrier_model_slope",
+              "ipm.acceptance_reset_on_free_mu", "ipm.perturbed_pivot_curvature_test"})
+            o.experimental.set(k, "true");
+        out.emplace_back(funnel ? "new search, funnel" : "new search, filter", o);
+    }
+    return out;
+}
+
+// At a locally infeasible point the phase converges to its own tolerance and the solve reports
+// local infeasibility (Waechter & Biegler 2006 Sec. 3.3; Ipopt's RestoConvergenceCheck). Hand
+// check of the point: at (-1, 0, 0) c = (0, -1.5); the l1 violation's subgradient
+// t (2 x0, -1, 0) - (1, 0, -1), t in [-1, 1], equals the bound multipliers (0, z1, z2) >= 0 at
+// t = -1/2, z = (1/2, 1): a strict KKT point of min ||c(x)||_1 s.t. x1, x2 >= 0 (the phase's
+// multipliers are rho = 1e3 times these: y = (-500, -1000), z = (500, 1000)).
+// Before the fix the phase's convergence test read the condensed right-hand side r~, whose
+// second row (mu - n z_n)/z_n = n (1 - n z_n/mu) stays ~3e-2 at n = 1.5 for every mu: filter_l1
+// ran the phase to the iteration limit.
+TEST(NestedRestorationSolver, APointOfLocalInfeasibilityEndsTheSolveAsLocallyInfeasible) {
+    for (const char *preset : {"filter_l1", "merit_l1"}) {
+        SCOPED_TRACE(preset);
+        const SolveRecord r = run(preset, 0, Eigen::Vector3d(-2.0, 1.0, 1.0));
+        EXPECT_EQ(r.result.status, hven::SolveStatus::kInfeasible) << r.result.message;
+        EXPECT_EQ(r.result.stop_reason, hven::StopReason::kRestorationLocallyInfeasible);
+        EXPECT_LT(r.result.iterations, 100);
+        EXPECT_NEAR(r.result.x[0], -1.0, 1e-6);
+        EXPECT_NEAR(r.result.x[1], 0.0, 1e-6);
+        EXPECT_NEAR(r.result.x[2], 0.0, 1e-6);
+    }
+}
+
+// The same over a grid of starts and every configuration: no solve runs to the iteration limit;
+// a locally infeasible verdict is at (-1, 0, 0), an optimal one at the solution (1, 0, 0.5).
+// (Other verdicts on this grid -- a diverging outer phase whose bound multipliers grow past
+// 1e15 before restoration is entered, a stalled line search -- are not the phase's own and are
+// not pinned here.)
+TEST(NestedRestorationSolver, NoStartOfTheWaechterBieglerGridRunsToTheIterationLimit) {
+    for (const auto &[name, options] : nested_configurations())
+        for (const double x0 : {-3.0, -2.5, -2.0, -1.5, -1.0, -0.5, 0.0})
+            for (const double x12 : {0.1, 1.0, 3.0}) {
+                SCOPED_TRACE(name + " from x0 " + std::to_string(x0) +
+                             ", x1 = x2 = " + std::to_string(x12));
+                const SolveRecord r = run_with(options, 0, Eigen::Vector3d(x0, x12, x12));
+                EXPECT_NE(r.result.status, hven::SolveStatus::kIterationLimit) << r.result.message;
+                if (r.result.status == hven::SolveStatus::kInfeasible) {
+                    EXPECT_NEAR(r.result.x[0], -1.0, 1e-5);
+                    EXPECT_LT(l1_violation(r.result.x) - 1.5, 1e-5);
+                }
+                if (r.result.status == hven::SolveStatus::kOptimal) {
+                    EXPECT_NEAR(r.result.x[0], 1.0, 1e-5);
+                    EXPECT_NEAR(r.result.x[2], 0.5, 1e-5);
+                }
+            }
+}
+
+// Genuinely infeasible programs, an equality row and an inequality row against the bounds: every
+// preset ends locally infeasible at the minimizer of the l1 violation (violation 1 on both).
+// Under the new line search (filter and funnel) the outer phase can instead diverge before it
+// ever enters restoration (InfeasibleCircle on both; InfeasibleBox on the funnel, its bound
+// multipliers growing past 1e15 on accepted fraction-to-boundary-cut steps): not the phase's own
+// verdict and not pinned here; those configurations must only not run to the iteration limit.
+TEST(NestedRestorationSolver, InfeasibleProgramsEndLocallyInfeasible) {
+    const auto circle_violation = [](const Eigen::VectorXd &x) { return x.squaredNorm() + 1.0; };
+    const auto box_violation = [](const Eigen::VectorXd &x) { return 3.0 - x[0] - x[1]; };
+    for (const auto &[name, options] : nested_configurations()) {
+        SCOPED_TRACE(name);
+        const bool preset = name.rfind("new search", 0) != 0;
+        for (const bool box : {false, true}) {
+            SCOPED_TRACE(box ? "InfeasibleBox" : "InfeasibleCircle");
+            const SolveRecord r = box ? run_with(options, 0, Eigen::Vector2d(0.5, 0.5),
+                                                 std::make_shared<InfeasibleBox>())
+                                      : run_with(options, 0, Eigen::Vector2d(1.0, 0.5),
+                                                 std::make_shared<InfeasibleCircle>());
+            EXPECT_NE(r.result.status, hven::SolveStatus::kIterationLimit) << r.result.message;
+            if (preset || r.result.status == hven::SolveStatus::kInfeasible) {
+                EXPECT_EQ(r.result.status, hven::SolveStatus::kInfeasible) << r.result.message;
+                EXPECT_NEAR(box ? box_violation(r.result.x) : circle_violation(r.result.x), 1.0,
+                            1e-6);
+            }
+        }
+    }
 }
 
 } // namespace

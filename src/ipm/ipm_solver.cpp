@@ -1362,6 +1362,26 @@ void hven::detail::IpmSolverImpl::fill_residual_info(KktVector &xsl, KktVector &
         iter.econ_inf = hven::detail::nan_sticky_inf_norm(rhs.eq_cons());
         iter.max_e_mult = xsl.eq_lmults().lpNorm<Eigen::Infinity>();
     }
+    // An active nested l1 restoration phase converges on its own problem's optimality error
+    // (Waechter & Biegler 2006 Sec. 3.3; Ipopt's restoration problem is an ordinary barrier
+    // problem): the constraint rows' error is the elastic row residual c + n - p, and the
+    // stationarity error also covers the eliminated elastic variables (rho +- y - z). The
+    // constraint rows of `rhs` carry the condensed r~ instead, which is not an error of that
+    // problem and does not vanish at a locally infeasible point. The complementarity already
+    // covers the elastic pairs (augment_complementarity_nested above). Dead off the nested path.
+    if (this->restoration_ && this->restoration_->is_active() && this->restoration_->is_nested()) {
+        double eq_primal = 0.0;
+        double iq_primal = 0.0;
+        double elastic_dual = 0.0;
+        this->restoration_->elastic_kkt_residuals(this->resto_ec_scratch_, this->resto_ic_scratch_,
+                                                  xsl.eq_lmults(), xsl.iq_lmults(), eq_primal,
+                                                  iq_primal, elastic_dual);
+        if (equal_cons_ > 0)
+            iter.econ_inf = eq_primal;
+        if (inequal_cons_ > 0)
+            iter.icon_inf = iq_primal;
+        iter.kkt_inf = hven::detail::nan_sticky_max(iter.kkt_inf, elastic_dual);
+    }
 }
 
 void hven::detail::IpmSolverImpl::fill_iter_info(KktVector &xsl, KktVector &rhs, double pobj,
