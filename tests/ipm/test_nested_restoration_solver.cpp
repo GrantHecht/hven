@@ -558,6 +558,13 @@ class SlackStepRecorder final : public hven::detail::GlobalizationMechanism {
     void max_primal_dual_step(Eigen::VectorXd &XSL, Eigen::VectorXd &DXSL, double bfrac,
                               double &alphap, double &alphad,
                               const hven::detail::SolverContext &ctx) override {
+        // Reached through the wrapper only from outside compute_step: a second-order correction
+        // (or the capped step after a non-finite rollback).
+        if (ctx.restoration_ != nullptr && ctx.restoration_->is_active() &&
+            ctx.restoration_->is_nested())
+            ++nested_corrections;
+        else
+            ++outer_corrections;
         inner_->max_primal_dual_step(XSL, DXSL, bfrac, alphap, alphad, ctx);
     }
     double run_acceptance_backtrack(hven::IpmLineSearchMode lsmode, double obj_scale, double mu,
@@ -575,6 +582,8 @@ class SlackStepRecorder final : public hven::detail::GlobalizationMechanism {
 
     double worst = 0.0;
     int steps = 0;
+    int nested_corrections = 0;
+    int outer_corrections = 0;
 
   private:
     std::unique_ptr<hven::detail::GlobalizationMechanism> inner_;
@@ -584,32 +593,68 @@ class SlackStepRecorder final : public hven::detail::GlobalizationMechanism {
 // elimination and the phase's line search use (the iteration's evaluation mu), not at the mu the
 // barrier governor has just moved to. Before the change the slack rows of the direction met
 // lambda ds + s dlambda = mu_new - s lambda, off by the governor's mu change.
+// Solves `nlp` from `start` with the solver's mechanism wrapped in a SlackStepRecorder.
+SlackStepRecorder record_steps(hven::IpmOptions o, const std::shared_ptr<hven::Nlp> &nlp,
+                               const Eigen::VectorXd &start, hven::IpmResult *result = nullptr) {
+    o.common.verbosity = hven::Verbosity::kSilent;
+    o.common.threads = 1;
+    o.phases = {hven::IpmPhase::kOptimize};
+    hven::IpmSolver solver(o);
+    IpmSolverImpl &impl = hven::detail::IpmSolverAccess::impl(solver);
+    SlackStepRecorder *rec = nullptr;
+    solver.set_iteration_callback([&](const hven::IterationEvent &) {
+        if (rec == nullptr) {
+            auto &m = NestedRestorationProbe::mechanism(impl);
+            auto w = std::make_unique<SlackStepRecorder>(std::move(m));
+            rec = w.get();
+            m = std::move(w);
+        }
+        return hven::CallbackAction::kContinue;
+    });
+    const auto program = hven::detail::make_nlp_program(nlp);
+    hven::IpmResult r = solver.solve(hven::detail::problem_ref(*program), start);
+    if (result != nullptr)
+        *result = r;
+    SlackStepRecorder out(nullptr);
+    if (rec != nullptr) {
+        out.worst = rec->worst;
+        out.steps = rec->steps;
+        out.nested_corrections = rec->nested_corrections;
+        out.outer_corrections = rec->outer_corrections;
+    }
+    return out;
+}
+
 TEST(NestedRestorationSolver, ThePhaseDirectionsSlackBlockUsesTheStepMu) {
     for (const auto &[name, options] : nested_configurations()) {
         SCOPED_TRACE(name);
-        hven::IpmOptions o = options;
-        o.common.verbosity = hven::Verbosity::kSilent;
-        o.common.threads = 1;
-        o.phases = {hven::IpmPhase::kOptimize};
-        hven::IpmSolver solver(o);
-        IpmSolverImpl &impl = hven::detail::IpmSolverAccess::impl(solver);
-        SlackStepRecorder *rec = nullptr;
-        solver.set_iteration_callback([&](const hven::IterationEvent &) {
-            if (rec == nullptr) {
-                auto &m = NestedRestorationProbe::mechanism(impl);
-                auto w = std::make_unique<SlackStepRecorder>(std::move(m));
-                rec = w.get();
-                m = std::move(w);
-            }
-            return hven::CallbackAction::kContinue;
-        });
-        const auto program = hven::detail::make_nlp_program(std::make_shared<InfeasibleBox>());
-        solver.solve(hven::detail::problem_ref(*program), Eigen::Vector2d(0.5, 0.5));
-        ASSERT_NE(rec, nullptr);
+        const SlackStepRecorder rec_value =
+            record_steps(options, std::make_shared<InfeasibleBox>(), Eigen::Vector2d(0.5, 0.5));
+        const SlackStepRecorder *rec = &rec_value;
         if (rec->steps == 0)
             continue; // the configuration never computed a step inside the phase
         EXPECT_LE(rec->worst, 1e-9) << "over " << rec->steps << " phase steps";
     }
+}
+
+// S1: no second-order correction inside a nested l1 restoration phase (Waechter & Biegler 2006
+// Sec. 3.3.1). soc_recovery_l1 (SOC 4) on the paper's example: the phase computes steps and its
+// line search rejects trials, yet no correction is attempted while the phase is active (before:
+// 7 attempts over these four starts). A
+// correction would have committed corrected x, y with the rejected direction's elastic step;
+// without one the committed elastic pairs are the tested ones (the fractions the trials took).
+TEST(NestedRestorationSolver, NoSecondOrderCorrectionInsideTheNestedPhase) {
+    int phase_steps = 0;
+    // The starts of the 7 x 3 grid where a correction was attempted inside the phase before.
+    for (const auto &start : {Eigen::Vector3d(-2.5, 3.0, 3.0), Eigen::Vector3d(-1.0, 3.0, 3.0),
+                              Eigen::Vector3d(-0.5, 1.0, 1.0), Eigen::Vector3d(0.0, 1.0, 1.0)}) {
+        SCOPED_TRACE(start.transpose());
+        const SlackStepRecorder rec = record_steps(
+            hven::ipm_preset("soc_recovery_l1"), std::make_shared<WaechterBieglerExample>(), start);
+        phase_steps += rec.steps;
+        EXPECT_EQ(rec.nested_corrections, 0);
+    }
+    EXPECT_GT(phase_steps, 0);
 }
 
 } // namespace

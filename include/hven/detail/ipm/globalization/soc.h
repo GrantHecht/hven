@@ -131,14 +131,11 @@ RecoveryChain::Action soc_run_loop(double first_trial_violation, int max_soc, In
 ///      rungs advance the filter's last-rejection reset heuristic like any
 ///      other line-search invocation — a corrected re-test IS just another
 ///      line search.
-///  (b) During an active nested l1 restoration phase the chain runs in-phase;
-///      the acceptance re-test measures the elastic subproblem's objective and
-///      infeasibility via the restoration trial seam, while the c_soc
-///      accumulation and CURRENT-side trigger measure stay in raw-slack-reset
-///      space (the TRIAL-side trigger is elastic-shifted in-phase) — a mixed-
-///      space trigger comparison that is a pre-existing property shared with
-///      the classic link: it affects only heuristic sensitivity, never the
-///      rigor of the phase-aware acceptance decision.
+///  (b) No correction is attempted while a nested l1 restoration phase is active
+///      (kAcceptAsIs; Waechter & Biegler 2006 Sec. 3.3.1 uses none there): a
+///      correction on the live factorization does not recover the elastic
+///      steps of its corrected direction, so it would test and commit corrected
+///      x, y with the rejected direction's n, p, z step.
 ///  (c) Watchdog composition is unchanged: the watchdog wraps the chain and
 ///      delegates rejections to the inner chain, using the strategy-agnostic
 ///      merit proxy for its own arm/revert logic.

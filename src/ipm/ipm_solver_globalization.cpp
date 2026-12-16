@@ -1552,6 +1552,14 @@ RecoveryChain::Action SocRecovery::on_step_rejected(
     if (max_soc <= 0)
         return Action::kAcceptAsIs; // defensive: SocRecovery is only built when max_soc_ > 0.
 
+    // No second-order correction inside a nested l1 restoration phase: Waechter & Biegler 2006
+    // Sec. 3.3.1 does not use one there, and a corrected direction would need the elastic steps
+    // recovered from its corrected multiplier step (recover_elastic_steps), which a correction on
+    // the live factorization does not compute -- it would test and commit corrected x, y with the
+    // rejected direction's n, p, z step. The rejected step stands for the rest of the chain.
+    if (ctx.restoration_ && ctx.restoration_->is_active() && ctx.restoration_->is_nested())
+        return Action::kAcceptAsIs;
+
     const int ncons = ctx.equal_cons_ + ctx.inequal_cons_;
 
     // Current-iterate constraint violation, in the SAME norm the driving line
@@ -1562,20 +1570,11 @@ RecoveryChain::Action SocRecovery::on_step_rejected(
     // the norm by drives_classic_path() keeps the classic path byte-identical
     // (squaredNorm, unchanged) while making the generic trigger dimensionally
     // consistent. RHS's inequality block already carries the merit slack reset
-    // (see the RHS assembly in ipm_solver.cpp). During a nested restoration phase
-    // RHS carries the condensed residual r̃ instead, so the current point is
-    // measured on c + n − p (NestedLineSearchState), the measure the phase's line
-    // search reads.
-    const bool nested_current = ctx.nested_ls_ != nullptr && ctx.restoration_ &&
-                                ctx.restoration_->is_active() && ctx.restoration_->is_nested();
-    const auto current_cons = [&]() -> Eigen::Ref<const Eigen::VectorXd> {
-        if (nested_current)
-            return ctx.nested_ls_->current_cons;
-        return RHS.tail(ncons);
-    };
+    // (see the RHS assembly in ipm_solver.cpp).
+    const auto current_cons = RHS.tail(ncons);
     const double current_infeasibility = acceptance.drives_classic_path()
-                                             ? current_cons().squaredNorm()
-                                             : current_cons().template lpNorm<1>();
+                                             ? current_cons.squaredNorm()
+                                             : current_cons.template lpNorm<1>();
     if (!soc_should_trigger(Citer, current_infeasibility))
         return Action::kAcceptAsIs;
 
@@ -1584,10 +1583,6 @@ RecoveryChain::Action SocRecovery::on_step_rejected(
     // corrected step's alphap/alphad.
     const double alphap_orig = alphap;
     const double alphad_orig = alphad;
-    // The nested phase's elastic fractions follow the direction under test the same way (every
-    // corrected direction's max_primal_dual_step rewrites them); restored with alphap/alphad.
-    const NestedLineSearchState nested_fractions_orig =
-        ctx.nested_ls_ != nullptr ? *ctx.nested_ls_ : NestedLineSearchState{};
 
     // Correction-loop scratch (local — SocRecovery holds no state).
     Eigen::VectorXd rhs_soc(RHS.size());
@@ -1652,17 +1647,15 @@ RecoveryChain::Action SocRecovery::on_step_rejected(
 
         // Fraction-to-boundary scale the corrected direction, exactly as the
         // main step path scales DXSL before its backtrack (mechanism's shared
-        // entry point, under the same guard compute_step applies): there are
+        // entry point, under the guard compute_step applies outside a nested
+        // restoration phase, the only place a correction runs): there are
         // inequality slacks to keep positive, OR the problem declares variable
-        // bounds, OR a nested restoration strategy is active, whose eliminated
-        // elastic variables carry their own positivity caps even on an
-        // equality-only problem. A corrected direction is committed in place of
+        // bounds. A corrected direction is committed in place of
         // the rejected one, so it has to be held to the same bounds the
         // rejected one was -- which is the whole reason the scaling lives behind
         // one shared entry point rather than being re-derived here.
         double alpha_soc_ftb = 1.0;
-        if (ctx.inequal_cons_ > 0 || ctx.bounds_ ||
-            (ctx.restoration_ && ctx.restoration_->is_active() && ctx.restoration_->is_nested())) {
+        if (ctx.inequal_cons_ > 0 || ctx.bounds_) {
             mechanism.max_primal_dual_step(XSL, dxsl_soc, ctx.opts_.fraction_to_boundary, alphap,
                                            alphad, ctx);
             alpha_soc_ftb = primal_scale(alphap, alphad);
@@ -1723,10 +1716,6 @@ RecoveryChain::Action SocRecovery::on_step_rejected(
         // rejected correction).
         alphap = alphap_orig;
         alphad = alphad_orig;
-        if (ctx.nested_ls_ != nullptr) {
-            ctx.nested_ls_->primal_fraction = nested_fractions_orig.primal_fraction;
-            ctx.nested_ls_->dual_fraction = nested_fractions_orig.dual_fraction;
-        }
     }
     return action;
 }
