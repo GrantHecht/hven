@@ -474,3 +474,7 @@ import GlobalizationProofs
 #print axioms GlobalizationProofs.Nonsmooth.powell_modelDecrease_eq
 #print axioms GlobalizationProofs.Nonsmooth.powell_socgap
 #print axioms GlobalizationProofs.Nonsmooth.powell_soc_armijo_via_conjunct
+#print axioms GlobalizationProofs.SqpDriver.accept_has_step
+#print axioms GlobalizationProofs.SqpDriver.runMajor_sound
+#print axioms GlobalizationProofs.SqpDriver.runMajor_complete
+#print axioms GlobalizationProofs.SqpDriver.runMajor_cases

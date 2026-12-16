@@ -1591,3 +1591,21 @@ module `CriticalityFiringModels.lean` (statements docs §11, both). RULE-LEVEL.
     contract, so assuming it is weaker than assuming either. No radius cap is used.
   - T3/T4/T5 and all SQ models are re-proved; T6/T6c/T2b are unchanged.
   - Reviewed text touched by the change is marked `[CHANGED 2026-12-14, P-3]`.
+
+**2026-12-16 — SQP driver model, P1 long push (`SqpDriverRun`, `SqpDriverCases`).** Status:
+**UNREVIEWED** (PROCESS rule 2; statements approved by the lead at `12ca39b20`, proofs not yet
+reviewed). Code pin `ef0cc6796` (tag `v0.2.0`). Every row is a statement about the MODEL of
+`SqpDriver.lean`; model↔code completeness is not a Lean theorem (push-site census plus the Linux
+replay, `contracts/LINUX-WORKLIST.md` LBL-0). Tolerance gaps in every row: ℝ width (FP-11),
+ℝ `h` (FP-9), NaN fails every comparison (FP-15), `FunnelStrategy` only, production build only.
+- **`runMajor`** (`SqpDriverRun`): the body of `RunMajorSig`, `finish ∘ branch`. `branch` is the
+  routing if-cascade of S:8965-11909 in code order; `finish` makes each leaf's writes verbatim
+  from its `Major` constructor, reusing `restoStep` at the four requesters. Definition, no
+  theorem. `Ans` gains `rbBest` (the rollback's best, S:9461-9464) so that `runMajor` is a
+  function of its answers.
+- **`accept_has_step`** (`SqpDriverCases`): on admitted answers an accepted verdict on the
+  optimal branch has a trial point. Consumes QP-14 [R] (new at the re-pin; size half on QP-2 [I]).
+- **`runMajor_sound` / `runMajor_complete` / `runMajor_cases`**: `Major` is the graph of
+  `runMajor` on answers admitted by `AnsOk` and restoration answers admitted at the path's
+  request (`RestoAnsOk`). Soundness assumes QP-14 only; completeness assumes nothing (the 26
+  guards are pairwise exclusive). Model match-completeness, not code completeness.

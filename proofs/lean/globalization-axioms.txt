@@ -659,3 +659,7 @@
 'GlobalizationProofs.Nonsmooth.powell_soc_armijo_via_conjunct' depends on axioms: [propext,
  Classical.choice,
  Quot.sound]
+'GlobalizationProofs.SqpDriver.accept_has_step' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpDriver.runMajor_sound' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpDriver.runMajor_complete' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpDriver.runMajor_cases' depends on axioms: [propext, Classical.choice, Quot.sound]

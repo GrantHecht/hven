@@ -46,3 +46,4 @@ import GlobalizationProofs.Nonsmooth.CompositeArmijo
 import GlobalizationProofs.Nonsmooth.SocArmijo
 import GlobalizationProofs.SqpDriver
 import GlobalizationProofs.SqpDriverRun
+import GlobalizationProofs.SqpDriverCases

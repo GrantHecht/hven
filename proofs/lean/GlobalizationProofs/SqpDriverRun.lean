@@ -131,15 +131,20 @@ def brOpt (cfg : Cfg) (s : DState σ) (a : Ans σ) : Br σ :=
 def brPast (cfg : Cfg) (s : DState σ) (a : Ans σ) : Br σ :=
   if (qsE a).status = .optimal then brOpt cfg s a else brFail cfg s a
 
-/-- `P_qp` (S:10920-11117): the elastic test `Eg`; the ladder's stop poll T7, the rung E1, the
-feasible exit T8 and the restoration E2 when the ladder is not usable; else past the route. -/
+/-- The unusable ladder (S:11031-11111): the rung E1, the feasible exit T8, the restoration E2.
+`E1g` names its rung (`next_rung() = some r`), so `choose` picks the one rung there is. -/
+def brLad (cfg : Cfg) (s : DState σ) (a : Ans σ) : Br σ :=
+  if h : ∃ r, E1g cfg (dispS cfg s a) a r then .e1 (Classical.choose h)
+  else if FF cfg a.qs a.within ∧ a.qs.fallback = false then .t8
+  else .e2
+
+/-- `P_qp` (S:10920-11117): the elastic test `Eg`; the ladder's stop poll T7, then `brLad` when
+the ladder is not usable; else past the route. -/
 def brQp (cfg : Cfg) (s : DState σ) (a : Ans σ) : Br σ :=
   if a.eg = true then
     if a.s3 = true then .t7l
     else if a.lad.usable = true then brPast cfg s a
-    else if h : ∃ r, E1g cfg (dispS cfg s a) a r then .e1 (Classical.choose h)
-    else if FF cfg a.qs a.within ∧ a.qs.fallback = false then .t8
-    else .e2
+    else brLad cfg s a
   else brPast cfg s a
 
 /-- A non-finite subproblem (S:10220-10277): the certificate T5, the rollback N2, else T6. -/
