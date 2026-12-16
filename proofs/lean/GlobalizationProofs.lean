@@ -50,3 +50,4 @@ import GlobalizationProofs.SqpDriverCases
 import GlobalizationProofs.SqpDriverTranscription
 import GlobalizationProofs.SqpDriverInvariants
 import GlobalizationProofs.SqpDriverModel
+import GlobalizationProofs.SqpDriverFrames
