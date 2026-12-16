@@ -597,3 +597,14 @@ import GlobalizationProofs
 #print axioms GlobalizationProofs.SqpDriver.stay_run_bounded_sharp
 #print axioms GlobalizationProofs.SqpDriver.stay_run_bounded
 #print axioms GlobalizationProofs.SqpDriver.se1_request_or_floorExit
+#print axioms GlobalizationProofs.SqpDriver.resto_cont
+#print axioms GlobalizationProofs.SqpDriver.cont_rollback
+#print axioms GlobalizationProofs.SqpDriver.rollback_armed_only_by_commit
+#print axioms GlobalizationProofs.SqpDriver.rollback_some_started
+#print axioms GlobalizationProofs.SqpDriver.toF_retract
+#print axioms GlobalizationProofs.SqpDriver.preludeState_funnel_or_disarmed
+#print axioms GlobalizationProofs.SqpDriver.rollback_retracts_first
+#print axioms GlobalizationProofs.SqpDriver.rej_reset_commit_resume
+#print axioms GlobalizationProofs.SqpDriver.rollback_rej
+#print axioms GlobalizationProofs.SqpDriver.pipe_zero
+#print axioms GlobalizationProofs.SqpDriver.zero_commit_width_untouched
