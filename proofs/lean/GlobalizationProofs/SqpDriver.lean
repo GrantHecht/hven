@@ -472,8 +472,11 @@ inductive QpStatus
   deriving DecidableEq
 
 /-- One answer of the QP dispatch (`qp-subproblem.md`), after the cap retry and the stagnation
-projection (QP-7). `p = none` collapses "mis-sized" and "not finite" (QP-2): routing treats both
-alike (not retryable, not usable, trial non-finite). `pred` is the driver's
+projection (QP-7). `p = none` collapses "mis-sized" and "not finite" (QP-2, QP-5). On a failure answer
+the code treats both alike (not retryable, `allFinite` fails, S:1301). On an `optimal` answer the
+non-finite case is EXCLUDED BY ASSUMPTION (QP-15, an open code defect), not routed: the code's
+optimal branch has no finiteness guard, and its zero-step test reads a `PropagateFast` norm with
+undefined NaN semantics (S:11134, 11439-11441). [UNREVIEWED: review fix 3] `pred` is the driver's
 `predicted_decrease(qp, p)` (S:1218-1226), recorded with the answer. -/
 structure QpOut (σ : Sig) where
   status : QpStatus
@@ -633,7 +636,11 @@ def EV_2 {σ : Sig} (O : Oracles σ) : Prop :=
 `pred = predicted_decrease(qp, p)` is not finite when `p` is not a finite vector. It holds for
 the dispatch answer and for the ladder's projected answer, since the driver computes `pred` from
 whichever answer it routes on (S:11415-11416). [R] arithmetic (the dense linear term `g·p` is
-already non-finite); the size half rests on QP-2 [I]. -/
+already non-finite); the size half rests on QP-2 [I]. On `optimal`, `p = none` is excluded by
+QP-15 (ASSUMED; an open code defect), so this row does not claim that the code routes a
+non-finite optimal step to a judge: the code's zero-step test may take it to the unjudged ZERO
+accept (S:11439-11441, 11464-11466). The row holds with or without QP-15. [UNREVIEWED: review
+fix 3] -/
 def QP_14 {σ : Sig} (O : Oracles σ) : Prop :=
   (∀ i q, O.qp i q → q.p = none → q.pred.fin = none) ∧
     (∀ i q r, O.lad i q r → r.proj.p = none → r.proj.pred.fin = none)
@@ -1146,7 +1153,10 @@ def F1gate (cfg : Cfg) (hOld : Rd) (a : Ans σ) : Prop :=
 def f1Ctx (s₂ : DState σ) (hOld : Rd) (a : Ans σ) : JCtx :=
   ⟨s₂.ev.f, a.evF1.f, hOld, a.evF1.h, a.qs.pred, s₂.rej⟩
 
-/-- The zero-step test (S:11439-11441; FP-7). -/
+/-- The zero-step test (S:11439-11441; FP-7). It needs `p = some v`, so the model never
+zero-accepts a non-finite step. The code's test reads `step_norm = lpNorm<Infinity>` (S:11134),
+whose `PropagateFast` `maxCoeff` has undefined NaN semantics; the model's reading is faithful on
+`optimal` only under QP-15 (ASSUMED; an open code defect). [UNREVIEWED: review fix 3] -/
 def ZeroStep (cfg : Cfg) (q : QpOut σ) : Prop :=
   q.regionLimited = false ∧ ∃ v, q.p = some v ∧ ‖v‖ ≤ cfg.qpFeasTol * max 1 ‖v‖
 

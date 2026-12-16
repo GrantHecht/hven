@@ -429,3 +429,23 @@ P1 stayed UNREVIEWED until the scoped re-review; it is now REVIEWED 2026-12-16 (
     step `p = 1` inside the radius `Δ = 1` (at the floor since `½ < ¾`). The old major T1' remains
     as a witness of `reject_floor_split` (`p2_reject`), labelled DEGENERATE in the module header
     and the README row.
+
+## P2 review fix round, review fix 3, Lean side (2026-12-16; UNREVIEWED)
+
+30. **Review fix 3, Lean side: a non-finite optimal step is EXCLUDED BY ASSUMPTION (QP-15), not
+    routed.** Lead ruling. The Lean prose said that routing treats a mis-sized and a non-finite
+    answer alike (`QpOut` docstring) and the P1/P2 note said that "the zero test fails on a
+    non-finite norm". Both overclaimed. The zero-step test (S:11439-11441) reads
+    `step_norm = lpNorm<Infinity>` (S:11134), a `cwiseAbs().maxCoeff()` under Eigen's default
+    `PropagateFast`, whose NaN semantics are undefined, and the optimal branch has no `allFinite`
+    guard. So the code may take an optimal answer holding a NaN to the unjudged ZERO accept
+    (S:11464-11466). The model reads such an answer as `p = none` (so `ZeroStep` is false); that
+    reading is faithful only under QP-15, an [I] assumption and an OPEN CODE DEFECT (planned
+    v0.2.1 guard), not a checked fact. No QP path has been shown to return `optimal` with a NaN.
+    Fixed, prose only (no statement, definition or proof changes): the `QpOut`, `QP_14` and
+    `ZeroStep` docstrings (`SqpDriver.lean`), the `accept_has_step` docstring
+    (`SqpDriverCases.lean`), the `GlobalizationProofs/README.md` P1 long-push row (QP-15 beside
+    "size half on QP-2"), and `notes/sqp-driver-p1p2-statements.md` §3 (the long-push
+    obligation) and its "carried" table (a QP-15 row). A grep for other claims that a
+    non-finite optimal step is judged or rejected found none: `SqpQuadratic`'s "no judged
+    acceptance ever reads a non-finite `pred_df`" is about judged acceptances only and stands.

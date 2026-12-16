@@ -1607,6 +1607,10 @@ Scope: normal returns only. Exception unwinding (callback and evaluation throws,
   function of its answers.
 - **`accept_has_step`** (`SqpDriverCases`): on admitted answers an accepted verdict on the
   optimal branch has a trial point. Consumes QP-14 [R] (new at the re-pin; size half on QP-2 [I]).
+  The model's `p = none` reading of an optimal answer is faithful only under QP-15 (ASSUMED; an
+  open code defect, planned v0.2.1 guard): a non-finite optimal step is excluded by assumption,
+  not routed, and the code's zero-step test may take it to the unjudged ZERO accept
+  (UNREVIEWED: review fix 3, correction 30).
 - **`runMajor_sound` / `runMajor_complete` / `runMajor_cases`**: `Major` is the graph of
   `runMajor` on answers admitted by `AnsOk` and restoration answers admitted at the path's
   request (`RestoAnsOk`). Soundness assumes QP-14 only; completeness assumes nothing (the 26

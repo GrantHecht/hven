@@ -100,7 +100,9 @@ theorem qsE_pred_none (hq : QP_14 O) (hok : AnsOk cfg O s a) (hP : Popt0 cfg s a
 verdict on the optimal branch has a trial point: `(vOut cfg s a).xT = some xC`. The SOC and the
 slack reset carry their own point; the first verdict's acceptance is a zero step (which has a
 step) or a judged one (finite `pred`, hence a step by QP-14). Model statement; QP-14 is [R]
-arithmetic with the size half on QP-2 [I]. Tolerance gaps: FP-11, FP-9, FP-15 as in the module
+arithmetic with the size half on QP-2 [I]. It says nothing about a non-finite optimal step in the
+code: the model's `p = none` reading excludes one by assumption (QP-15, an open code defect),
+and the code's zero-step test may accept one unjudged. [UNREVIEWED: review fix 3] Tolerance gaps: FP-11, FP-9, FP-15 as in the module
 docstring. -/
 theorem accept_has_step (hq : QP_14 O) (hok : AnsOk cfg O s a) (hP : Popt0 cfg s a)
     (hv : accepts (vOut cfg s a).v = true) : ∃ xC, (vOut cfg s a).xT = some xC :=

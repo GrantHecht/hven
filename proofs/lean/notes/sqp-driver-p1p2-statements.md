@@ -157,9 +157,15 @@ The four instrumentation points are worklist LBL-1 … LBL-4:
   push sites". There are 22. The same stale "ten" is at SI:2055, S:5580, S:8790, S:9131 and
   S:12009.
 - **One model-completeness obligation for the long push.** The `accept` constructor needs the
-  committed point `xT = some xC`. The code never accepts a non-finite step: a non-finite `p` gives
-  a non-finite `pred_df`, which the judge's finite guard rejects (FC:47-51), and the zero test
-  fails on a non-finite norm. The model records `pred` with the QP answer, so `runMajor_cases`
+  committed point `xT = some xC`. A non-finite `p` gives a non-finite `pred_df`, which the
+  judge's finite guard rejects (FC:47-51), so the JUDGE never accepts a non-finite step. The code
+  does not route every such step to the judge, though: on `optimal`, the zero-step test
+  (S:11439-11441) reads `step_norm = lpNorm<Infinity>` (S:11134), a `PropagateFast` `maxCoeff`
+  with undefined NaN semantics, so an optimal answer holding a NaN could take the unjudged ZERO
+  accept (S:11464-11466). The model excludes that case BY ASSUMPTION, QP-15 (an open code defect;
+  planned v0.2.1 guard), and does not route it; no QP path has been shown to return `optimal`
+  with a NaN. (Corrected in review fix 3, correction 30; UNREVIEWED.) The model records `pred`
+  with the QP answer, so `runMajor_cases`
   needs a row tying `pred` to `p`: "`p` not a finite size-`n` vector → `pred` not finite". That
   row is [R] arithmetic (S:1218-1226), with QP-2 [I] for the size. Added as QP-14 at the re-pin
   (`contracts/qp-subproblem.md`, status [R]).
@@ -555,6 +561,7 @@ major").
 |---|---|
 | QP-1 (SSN/IPQP tier mappings) | `Oracles.Contract`, which no P2 theorem assumes |
 | QP-2 | the `accept_has_step` obligation, §3 |
+| QP-15 | the model's `p = none` reading of an optimal answer (`QpOut.p`, `ZeroStep`): a premise of faithfulness, not a conjunct of `Oracles.Contract`; an open code defect (UNREVIEWED: review fix 3) |
 | QP-3, QP-4, EL-5, SOC-6, SO-3 | HELD P3 |
 | QP-6, QP-8, LA-4, LA-5, POL-5, SO-8, RS-6 non-negativity | absorbed by ℕ in the model |
 | KM-1 | measurement as a recorded reading |
