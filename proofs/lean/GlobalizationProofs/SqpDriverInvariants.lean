@@ -390,32 +390,56 @@ theorem f1J_width :
 end Pipe
 
 /-- **At most one mutating verdict commits, the major form.** A committing leaf (a failure step
-or an accept with `·COMMIT`) leaves the post-prelude width, or one h-type update of it by the
-committed context: never two updates in one major. MODEL statement (ℝ width, FP-11). -/
+or an accept with `·COMMIT`) is reached on answers `a` admitted by `AnsOk` (the answers the
+`Major` witness used), with that leaf's guard, its label computed from `a`, and the funnel the
+commit installs; and the width it leaves is the major-start width as the commit reads it
+(`(dispS cfg s a).funnel.τ`, the post-prelude width), or ONE h-type update of it AT THAT LEAF'S
+CONTEXT with an `acceptH` verdict: the failure-step context `f1Ctx …` and `f1J`'s verdict for
+`FAILURE_STEP` (S:11239-11246), the context the verdict pipeline hands to the commit
+`(vOut …).ctx` and its verdict for `ACCEPT` (S:11465-11773). Never two updates in one major, and
+never an update by a context other than the committed one. The answers are tied to the leaf, not
+chosen freely: the leaf equation and `s'.funnel` both read the same `a`. P1 review fix round
+2026-12-16, finding 5 (the earlier form had `a` and `ctx` as free existentials). MODEL statement
+(ℝ width, FP-11; ℝ `h`, FP-9; NaN fails every comparison, FP-15). -/
 theorem commit_width {c : Leaf} {s' : DState σ} (h : Major cfg O c s (.cont s'))
     (hc : c.commits = true) :
-    ∃ (a : Ans σ) (ctx : JCtx), s'.funnel.τ = (dispS cfg s a).funnel.τ ∨
-      s'.funnel.τ = upd cfg.K ctx (dispS cfg s a).funnel.τ := by
+    ∃ a : Ans σ, AnsOk cfg O s a ∧
+      ((Pfail cfg s a ∧ F1g cfg s a ∧ c = .failureStep (f1J cfg s a).1 .commit ∧
+          s'.funnel = (f1J cfg s a).2.2 ∧
+          (s'.funnel.τ = (dispS cfg s a).funnel.τ ∨
+            ((f1J cfg s a).1 = .acceptH ∧
+              s'.funnel.τ = upd cfg.K (f1Ctx (dispS cfg s a) (preludeState cfg s a).ev.h a)
+                (dispS cfg s a).funnel.τ))) ∨
+        (Popt cfg s a ∧ accepts (vOut cfg s a).v = true ∧
+          c = .accept (acceptKind cfg (optS cfg s a) a (vOut cfg s a)) .commit ∧
+          s'.funnel = (vOut cfg s a).F ∧
+          (s'.funnel.τ = (dispS cfg s a).funnel.τ ∨
+            ((vOut cfg s a).v = .acceptH ∧
+              s'.funnel.τ = upd cfg.K (vOut cfg s a).ctx (dispS cfg s a).funnel.τ)))) := by
   generalize ho : Outcome.cont s' = o at h
   cases h with
-  | failureStep _ a v sfx =>
+  | failureStep _ a v sfx hok hP hcs hF1 hp hsfx =>
     dsimp only at ho
     split at ho
     · cases ho
     · cases ho
-      refine ⟨a, f1Ctx (dispS cfg s a) (preludeState cfg s a).ev.h a, ?_⟩
+      have e : sfx = .commit := by cases sfx <;> simp_all
+      subst e
+      refine ⟨a, hok, Or.inl ⟨hP, hF1, rfl, rfl, ?_⟩⟩
       rcases f1J_width (cfg := cfg) (s := s) (a := a) with e | e
       · exact Or.inl e
-      · exact Or.inr e.2
-  | accept _ a xC sfx =>
+      · exact Or.inr e
+  | accept _ a xC sfx hok hP hv hx hsfx =>
     split at ho
     · cases ho
     · cases ho
-      refine ⟨a, (vOut cfg s a).ctx, ?_⟩
+      have e : sfx = .commit := by cases sfx <;> simp_all
+      subst e
+      refine ⟨a, hok, Or.inr ⟨hP, hv, rfl, rfl, ?_⟩⟩
       rcases vOut_width (cfg := cfg) (s₁ := preludeState cfg s a) (sO := optS cfg s a) (a := a)
         with e | e
       · exact Or.inl e
-      · exact Or.inr e.2
+      · exact Or.inr e
   | _ => simp [Leaf.commits] at hc
 
 /-! ## 5. The mirror invariant `fs.isSome ↔ funnel.full` -/

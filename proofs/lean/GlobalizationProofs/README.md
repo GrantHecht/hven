@@ -1642,7 +1642,11 @@ Scope: normal returns only. Exception unwinding (callback and evaluation throws,
   (only `acceptH` moves the width), `vOut_width` (the verdict pipeline's up to three `judge`
   calls and the slack-reset retraction leave the major-start width or ONE h-type update of it by
   the committed context, with an `acceptH` verdict), `f1J_width`, `commit_width` (the major
-  form). The FH:227-235 contract is a lemma of the model, not an assumption.
+  form: on the admitted answers the `Major` witness used, with the leaf's guard and its label
+  computed from them, the width is unchanged or ONE `upd` at THAT leaf's context, `f1Ctx …` for
+  a failure step and `(vOut …).ctx` for an accept, with verdict `acceptH`; restated in the P1
+  review fix round 2026-12-16, finding 5). The FH:227-235 contract is a lemma of the model, not
+  an assumption.
 - **Rule-5 consistency model** (`SqpDriverModel`, lead condition 4): a concrete solve
   (`n = 1`, every opaque carrier `Unit`, shipped funnel constants, the weakest oracles
   satisfying `Oracles.Contract` including QP-14) with a three-major run at `h > 0`

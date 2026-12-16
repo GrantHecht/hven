@@ -602,3 +602,6 @@ P1 review fix round, 2026-12-16 (lead rulings on the review of `d1741ec25`; reco
     (EV-5, EV-6), the sub-solve's rethrow (RS-14), QP throws (QP-11, QP-14's size case), the
     probe's malformed call (SO-9), all unwinding through `record_interrupted_solve`
     (S:11942-11952).
+14. **P1 review fix round 2026-12-16, finding 5.** `commit_width` ties its answers to the leaf:
+    `∃ a, AnsOk ∧ (guard ∧ leaf equation from a ∧ installed funnel ∧ (τ' = τ ∨ (acceptH ∧
+    τ' = upd ctx τ)))`, with `ctx = f1Ctx …` for `FAILURE_STEP` and `(vOut …).ctx` for `ACCEPT`.

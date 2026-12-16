@@ -279,3 +279,12 @@ P1 stays UNREVIEWED until the scoped re-review.
     `InterruptedSolveRecorder`, S:11942-11952) under "Exclusions"; `FinishArm`'s docstring, the
     consistency model's unexercised list, the P1/P2 note (§1, §7 item 13), the scope limits
     above and the module README say the same.
+21. **P1 review fix round 2026-12-16, finding 5: `commit_width` was weaker than its docstring.**
+    Its conclusion `∃ a ctx, τ' = τ ∨ τ' = upd ctx τ` let one invented context match any width,
+    and `a` was free. Restated: on answers `a` with `AnsOk`, the leaf's guard (`Pfail ∧ F1g`, or
+    `Popt ∧ accepts`), the leaf equation computed from `a`
+    (`c = .failureStep (f1J …).1 .commit`, or `c = .accept (acceptKind …) .commit`) and the
+    installed funnel (`s'.funnel = (f1J …).2.2`, or `(vOut …).F`), the width is unchanged or ONE
+    `upd` at that leaf's context with verdict `acceptH`: `f1Ctx …` for a failure step,
+    `(vOut …).ctx` for an accept (the forms `f1J_width` and `vOut_width` already carry).
+    Proved; no other proof changed.
