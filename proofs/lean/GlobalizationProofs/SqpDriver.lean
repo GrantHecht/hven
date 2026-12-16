@@ -600,16 +600,26 @@ def SOC_4 {σ : Sig} (O : Oracles σ) : Prop := ∀ i a, O.soc i a → a.status 
 def EV_2 {σ : Sig} (O : Oracles σ) : Prop :=
   ∀ k x v, O.ev k x v → v.finite = false → v.f = .nan
 
+/-- QP-14 (S:1218-1226; `qn_lift_bridge.cpp:133-143`; added at the re-pin): the driver's
+`pred = predicted_decrease(qp, p)` is not finite when `p` is not a finite vector. It holds for
+the dispatch answer and for the ladder's projected answer, since the driver computes `pred` from
+whichever answer it routes on (S:11415-11416). [R] arithmetic (the dense linear term `g·p` is
+already non-finite); the size half rests on QP-2 [I]. -/
+def QP_14 {σ : Sig} (O : Oracles σ) : Prop :=
+  (∀ i q, O.qp i q → q.p = none → q.pred.fin = none) ∧
+    (∀ i q r, O.lad i q r → r.proj.p = none → r.proj.pred.fin = none)
+
 /-- RS-10 (S:8355-8383) read with RS-7: a non-finite read-back never resumes. Encoded in the
 transcribed `restoStep`, listed here for completeness; no oracle constraint. -/
 def RS_10 {σ : Sig} (_O : Oracles σ) : Prop := True
 
-/-- The contract: the conjunction of the rows the P1 model encodes. Rows of the sheets that only
+/-- The contract: the conjunction of the rows the P1 model encodes (QP-14 added in the P1 long
+push; `runMajor_sound` assumes QP-14 alone, nothing else of it). Rows of the sheets that only
 HELD phases consume (QP-3, QP-4, EL-5, SOC-6, SO-*, RS-17 for the depth-1 recursion) are not
 encoded here; they are added when P3/P5 re-open. Permission rows (QP-11, EV-9, EQ-8, ENV-9,
 RS-18) are the absence of constraints. -/
 def Oracles.Contract {σ : Sig} (O : Oracles σ) : Prop :=
-  QP_1 O ∧ EL_4 O ∧ EL_6 O ∧ SOC_4 O ∧ EV_2 O
+  QP_1 O ∧ EL_4 O ∧ EL_6 O ∧ SOC_4 O ∧ EV_2 O ∧ QP_14 O
 
 /-! ## 7. Conformance labels (condition 1; `contracts/sqp-driver-conformance-labels.md`) -/
 
@@ -852,6 +862,11 @@ structure Ans (σ : Sig) where
   polish : Option (Vec σ.me × Vec σ.mi)
   /-- P6: the tracked best after this major's measurement (opaque) -/
   best : σ.Best
+  /-- the tracked best a non-finite rollback leaves (S:9461-9464: `mb_before` swapped back when
+  this pass improved it; opaque). Read only by the two rollback leaves. Added in the P1 long push
+  so that `runMajor` is a function of its answers (the `Major` rollback constructors keep it
+  free as `b`). -/
+  rbBest : σ.Best
   /-- RECORDED first true limit flag among probe/work/stall/time/guard (S:9994-10010) and
   whether the arm is `kFinishBudgetBest` (S:10086-10096) -/
   limit : Option LimitKind
@@ -1758,7 +1773,8 @@ structure RestoAns (σ : Sig) where
   sub1 : SubOut σ
   sub2 : SubOut σ
 
-/-- `runMajor`'s type. -/
+/-- `runMajor`'s type. The body is `SqpDriverRun.runMajor` (P1 long push), and
+`runMajor_cases` there states the graph property. -/
 abbrev RunMajorSig (σ : Sig) := Cfg → Ans σ → RestoAns σ → DState σ → Leaf × Outcome σ
 
 end Runs
