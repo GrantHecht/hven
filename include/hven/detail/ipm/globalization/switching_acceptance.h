@@ -61,7 +61,9 @@ enum class RejectionCause {
 /// Bounds: θ_min = kThetaMinFact·max(1,θ₀) and θ_max = kThetaMaxFact·max(1,θ₀),
 /// fixed once per phase from θ₀ — the infeasibility of the first current
 /// iterate seen after reset() — via a lazy initialization, not an argument.
-/// Across a
+/// Under the experimental key `ipm.line_search_alpha_min` (set_fixed_switching_bounds) θ₀ is
+/// the first current iterate of the phase of the solve (reset_phase()), and a mu event's
+/// reset() keeps the pair, as W&B 2006 (from x_0) and Ipopt (once per acceptor) do. Across a
 /// restoration phase the original problem's pair is stashed at the entry, the phase derives
 /// its own, and the return puts the original pair back (set_restore_switching_bounds_on_return).
 ///
@@ -113,6 +115,12 @@ class SwitchingAcceptance : public AcceptanceStrategy {
     /// mu-event / phase-change hook: re-arm the lazy theta_min/theta_max init
     /// and defer to the subclass's own bound-tracking reset.
     void reset() override;
+
+    /// Phase-boundary reset: re-arms θ_min/θ_max even when they are fixed, then reset().
+    void reset_phase() override;
+
+    /// See AcceptanceStrategy::set_fixed_switching_bounds.
+    void set_fixed_switching_bounds(bool on) override { fixed_switching_bounds_ = on; }
 
     /// See AcceptanceStrategy::set_restore_switching_bounds_on_return.
     void set_restore_switching_bounds_on_return(bool on) override {
@@ -244,9 +252,11 @@ class SwitchingAcceptance : public AcceptanceStrategy {
     bool roundoff_relaxation_ = false;
     /// Lazy-init flag of the subclass's own state (initialize_bounds); re-armed by reset().
     bool bounds_initialized_ = false;
-    /// Lazy-init flag of θ_min/θ_max; re-armed by reset() and by a restoration entry
-    /// (stash_switching_bounds()).
+    /// Lazy-init flag of θ_min/θ_max; re-armed by reset() unless fixed_switching_bounds_, by
+    /// reset_phase(), and by a restoration entry (stash_switching_bounds()).
     bool theta_bounds_initialized_ = false;
+    /// set_fixed_switching_bounds's flag (experimental key `ipm.line_search_alpha_min`).
+    bool fixed_switching_bounds_ = false;
     /// set_restore_switching_bounds_on_return's flag.
     bool restore_switching_bounds_on_return_ = false;
     /// The original problem's θ_min/θ_max (and whether they had been derived) across a

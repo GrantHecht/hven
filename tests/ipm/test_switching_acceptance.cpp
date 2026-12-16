@@ -162,6 +162,38 @@ TEST(SwitchingAcceptance, ResetRearmsLazyInit) {
     EXPECT_DOUBLE_EQ(a.theta_max(), kThetaMaxFact * 10.0);
 }
 
+// Under set_fixed_switching_bounds (the experimental `ipm.line_search_alpha_min`, v0.2.1 E1)
+// θ_min/θ_max are fixed for the phase of the solve: a mu event's reset() re-arms the subclass's
+// own state (initialize_bounds runs again, from the new θ₀) but keeps the pair (W&B 2006 derive
+// it from x_0, Ipopt once per acceptor); reset_phase() re-derives it.
+TEST(SwitchingAcceptance, FixedBoundsSurviveAMuEventReset) {
+    SwitchingFakeAcceptance a;
+    a.set_fixed_switching_bounds(true);
+    a.is_iterate_acceptable(pm(2.0, 10.0, 0.0), pm(0.1, 9.0, 0.0), pm(1.0, 1.0, 0.0), 1.0, 1.0);
+    a.reset();
+    a.is_iterate_acceptable(pm(10.0, 10.0, 0.0), pm(0.1, 9.0, 0.0), pm(1.0, 1.0, 0.0), 1.0, 1.0);
+    EXPECT_EQ(a.initialize_bounds_calls, 2);
+    EXPECT_DOUBLE_EQ(a.last_theta0, 10.0);
+    EXPECT_DOUBLE_EQ(a.theta_min(), kThetaMinFact * 2.0);
+    EXPECT_DOUBLE_EQ(a.theta_max(), kThetaMaxFact * 2.0);
+
+    a.reset_phase();
+    a.is_iterate_acceptable(pm(10.0, 10.0, 0.0), pm(0.1, 9.0, 0.0), pm(1.0, 1.0, 0.0), 1.0, 1.0);
+    EXPECT_EQ(a.initialize_bounds_calls, 3);
+    EXPECT_DOUBLE_EQ(a.theta_min(), kThetaMinFact * 10.0);
+    EXPECT_DOUBLE_EQ(a.theta_max(), kThetaMaxFact * 10.0);
+}
+
+// Off (v0.2.0): reset_phase() is reset(), and both re-derive the pair.
+TEST(SwitchingAcceptance, ResetPhaseIsResetWhenBoundsAreNotFixed) {
+    SwitchingFakeAcceptance a;
+    a.is_iterate_acceptable(pm(2.0, 10.0, 0.0), pm(0.1, 9.0, 0.0), pm(1.0, 1.0, 0.0), 1.0, 1.0);
+    a.reset_phase();
+    EXPECT_EQ(a.reset_bounds_calls, 1);
+    a.is_iterate_acceptable(pm(10.0, 10.0, 0.0), pm(0.1, 9.0, 0.0), pm(1.0, 1.0, 0.0), 1.0, 1.0);
+    EXPECT_DOUBLE_EQ(a.theta_max(), kThetaMaxFact * 10.0);
+}
+
 // ===========================================================================
 // θ_max hard ceiling (Eq. 21) — rejects outright, before membership/switching.
 // ===========================================================================

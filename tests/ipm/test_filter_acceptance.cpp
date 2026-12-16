@@ -691,6 +691,30 @@ TEST(FilterRestoration, ReturnKeepsThePhasesThetaBoundsWhenNotAsked) {
     EXPECT_FALSE(FilterHType(a, 2.0e4, 0.0, 1.5e4, 0.0));
 }
 
+// Under set_fixed_switching_bounds (experimental `ipm.line_search_alpha_min`, v0.2.1 E1) each
+// phase keeps its pair across mu events: the original problem's from θ₀ = 5e4, the restoration
+// phase's own from its θ₀ = 0 (Ipopt's restoration acceptor is initialized per restoration
+// call); the return restores the original pair and reset_phase() derives a new one.
+TEST(FilterRestoration, FixedBoundsHoldPerPhaseAcrossMuEvents) {
+    FilterAcceptance a;
+    a.set_fixed_switching_bounds(true);
+    a.set_restore_switching_bounds_on_return(true);
+    FilterPrimeCeilingReject(a, 5.0e4);
+    a.reset();
+    FilterHType(a, 3.0, 0.0, 2.0, 0.0);
+    EXPECT_EQ(a.theta_max(), kThetaMaxFact * 5.0e4);
+    a.notify_switch_to_feasibility(pm(5.0e4, 0.0, 0.0));
+    FilterPrimeCeilingReject(a, 0.0);
+    a.reset();
+    FilterHType(a, 3.0, 0.0, 2.0, 0.0);
+    EXPECT_EQ(a.theta_max(), kThetaMaxFact) << "the phase's own pair, kept across its mu event";
+    a.notify_switch_to_optimality(pm(2.0e4, 0.0, 0.0));
+    EXPECT_EQ(a.theta_max(), kThetaMaxFact * 5.0e4);
+    a.reset_phase();
+    FilterPrimeCeilingReject(a, 2.0);
+    EXPECT_EQ(a.theta_max(), kThetaMaxFact * 2.0);
+}
+
 // ===========================================================================
 // Restoration-exit test (Ipopt IpRestoConvCheck / IpRestoFilterConvCheck):
 //   θ_trial ≤ max(kKappaResto·θ_ref, restoration_constraint_tol_)   (Tmax floor)

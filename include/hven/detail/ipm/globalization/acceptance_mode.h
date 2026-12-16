@@ -90,6 +90,21 @@ class AcceptanceStrategy {
     /// state survive, because the restoration-exit test reduces against it.
     virtual void reset() = 0;
 
+    /// @brief Phase-boundary reset: called where a new phase of the solve begins (the
+    /// optimality phase, then a conditional second phase), never at a mu event. Default: reset().
+    /// A strategy whose state is fixed for the phase of the solve (the switching bounds under the
+    /// experimental `ipm.line_search_alpha_min`, set_fixed_switching_bounds) re-derives it here.
+    virtual void reset_phase() { reset(); }
+
+    /// @brief Fixes θ_min and θ_max (W&B 2006 Eqs. (19) and (21)) for the phase of the solve:
+    /// derived from the first iterate the phase tests, kept across mu events (reset()), derived
+    /// anew only by reset_phase() and, for the restoration phase's own pair, at its entry. W&B
+    /// 2006 derive both from x_0; Ipopt sets them once per FilterLSAcceptor (once per solve, once
+    /// per restoration call). Set once at construction under the experimental key
+    /// `ipm.line_search_alpha_min`; off, every reset() re-derives them (v0.2.0). Default no-op:
+    /// only the switching strategies have the pair.
+    virtual void set_fixed_switching_bounds(bool on) { (void)on; }
+
     /// @brief Puts the original problem's θ_min and θ_max back at the restoration return
     /// (notify_switch_to_optimality), in place of those the restoration phase derived from its
     /// own first iterate. Set once at construction: for the nested l1 restoration (whose phase

@@ -1238,6 +1238,9 @@ void hven::detail::IpmSolverImpl::rebuild_globalization_components() {
         this->acceptance_->set_roundoff_relaxation(true);
         // So does the funnel's published width update (KLV 2026 Eq. (13)).
         this->acceptance_->set_published_width_update(true);
+        // And θ_min/θ_max fixed for the phase of the solve (W&B 2006: from x_0; Ipopt: once per
+        // acceptor), not re-derived at every mu event.
+        this->acceptance_->set_fixed_switching_bounds(true);
     }
     // The original problem's θ_min/θ_max come back at a restoration return: always for the
     // nested l1 phase (its own pair, derived from its θ_0 = 0, is (1e-4, 1e4), and its ceiling
@@ -7601,7 +7604,9 @@ hven::IpmResult hven::detail::IpmSolverImpl::run_phase_sequence(NonLinearProgram
         // monotone-mode tracking — each cleared at every new phase (OPT, then a
         // conditional SOE, etc.) rather than carried over from the previous
         // phase.
-        this->acceptance_->reset();
+        // reset_phase(): reset(), plus re-deriving what a strategy fixes for the phase of the
+        // solve (θ_min/θ_max under the experimental `ipm.line_search_alpha_min`).
+        this->acceptance_->reset_phase();
         this->mechanism_->reset();
         this->governor_->reset();
         this->recovery_->reset();

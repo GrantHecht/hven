@@ -2138,9 +2138,15 @@ RecoveryChain::Action FeasibilitySwitchRecovery::on_step_rejected(
 
 void SwitchingAcceptance::reset() {
     bounds_initialized_ = false;
-    theta_bounds_initialized_ = false;
+    if (!fixed_switching_bounds_)
+        theta_bounds_initialized_ = false;
     retraction_armed_ = false;
     reset_bounds();
+}
+
+void SwitchingAcceptance::reset_phase() {
+    theta_bounds_initialized_ = false;
+    reset();
 }
 
 void SwitchingAcceptance::retract_last_acceptance() {
@@ -2202,9 +2208,10 @@ bool SwitchingAcceptance::is_iterate_acceptable(const ProgressMeasures &current,
 
     // Lazy per-phase initialization (see the file-top formulation): θ₀ is the
     // FIRST current.infeasibility seen since the last reset().
-    // θ_min/θ_max have their own flag: a restoration return may put back the original
-    // problem's pair while the subclass's state stays initialized. Outside restoration the two
-    // flags move together, as the one flag did in v0.2.0.
+    // θ_min/θ_max have their own flag: under set_fixed_switching_bounds a mu event's reset()
+    // re-arms the subclass's state but not the pair, and a restoration return may put back a
+    // pair while the subclass's state stays initialized. Off the key and outside restoration
+    // the two flags move together, as the one flag did in v0.2.0.
     if (!theta_bounds_initialized_) {
         const double theta_0 = current.infeasibility;
         theta_min_ = kThetaMinFact * std::max(1.0, theta_0);

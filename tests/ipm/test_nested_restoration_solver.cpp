@@ -213,8 +213,15 @@ class RecordingWrapper final : public AcceptanceStrategy {
             if (static_cast<int>(ladders_.size()) == reject_)
                 return false;
         }
-        return inner_->is_iterate_acceptable(current, trial, pred, objective_multiplier,
-                                             step_length);
+        const bool accepted =
+            inner_->is_iterate_acceptable(current, trial, pred, objective_multiplier, step_length);
+        if (!NestedRestorationProbe::nested_active(impl_))
+            if (const auto *s =
+                    dynamic_cast<const hven::detail::SwitchingAcceptance *>(inner_.get()))
+                if (std::find(outer_theta_max_.begin(), outer_theta_max_.end(), s->theta_max()) ==
+                    outer_theta_max_.end())
+                    outer_theta_max_.push_back(s->theta_max());
+        return accepted;
     }
     bool is_infeasibility_sufficiently_reduced(const ProgressMeasures &reference,
                                                const ProgressMeasures &trial) const override {
@@ -228,6 +235,10 @@ class RecordingWrapper final : public AcceptanceStrategy {
     void reset() override {
         history_mus_.clear();
         inner_->reset();
+    }
+    void reset_phase() override {
+        history_mus_.clear();
+        inner_->reset_phase();
     }
     bool reset_barrier_history() override {
         const bool cleared = inner_->reset_barrier_history();
@@ -287,6 +298,8 @@ class RecordingWrapper final : public AcceptanceStrategy {
     // theta_max of a switching strategy at each restoration entry (the original problem's), at
     // the return before and after notify_switch_to_optimality.
     std::vector<double> theta_max_at_entry_, theta_max_in_phase_, theta_max_after_return_;
+    // The distinct theta_max values the original problem's trials were tested under.
+    std::vector<double> outer_theta_max_;
     std::vector<double> history_mus_;
 
   private:
@@ -375,6 +388,18 @@ TEST(NestedRestorationSolver, TheReturnRestoresTheOriginalProblemsThetaMax) {
                 << "vacuous: the phase's pair equals the original one";
         }
     }
+}
+
+// v0.2.1 E1: under ipm.line_search_alpha_min the original problem's theta_min/theta_max are fixed
+// for the phase of the solve (W&B 2006: from x_0; Ipopt: once per acceptor): its trials see one
+// theta_max through mu events and nested phases. Off the key every mu event re-derives it.
+TEST(NestedRestorationSolver, UnderTheAlphaMinKeyTheOriginalThetaMaxIsFixedForTheSolve) {
+    const SolveRecord off = run("filter_l1", 0, kStart, false);
+    ASSERT_NE(off.wrapper, nullptr);
+    EXPECT_GT(off.wrapper->outer_theta_max_.size(), 1u) << "vacuous: no re-derivation off the key";
+    const SolveRecord on = run("filter_l1", 0, kStart, true);
+    ASSERT_NE(on.wrapper, nullptr);
+    EXPECT_EQ(on.wrapper->outer_theta_max_.size(), 1u);
 }
 
 // End to end: each nested preset enters the phase on this program, returns, and solves it.
