@@ -65,8 +65,9 @@ touches no P1 statement or proof). Shipped funnel constants
   non-finite BRANCH (no `nonfiniteIterate`, `nonfiniteSubproblem` or non-finite trial verdict;
   NaN appears only as an inert recorded value: the watchdog residual `resid := .nan` in every
   answer, read by no branch since `fs = none`, and the infeasible QP's prediction
-  `cmQsInf.pred := .nan`, which passes the QP contract at major 2), the stop latch, the limit
-  flags. (Exception unwinding is out of the
+  `cmQsInf.pred := .nan`, which passes the QP contract at major 2), the stop latch (every
+  sub-solve answer's latch is clear, so `resumeState`'s `latch := o.latch`, correction 31, leaves
+  it clear; a resume with the stop set is not exercised), the limit flags. (Exception unwinding is out of the
   model's scope altogether, `SqpDriver.lean` "Exclusions".) No theorem here evaluates the
   commit's growth test. The restoration sub-solve is the oracle (depth-1 recursion HELD).
 * Not witnessed: the P2 statements (none is applied here). In particular the conditional P2

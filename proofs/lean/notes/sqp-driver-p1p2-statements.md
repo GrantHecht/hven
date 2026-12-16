@@ -608,7 +608,8 @@ These are recorded in `contracts/README.md`, corrections 9-14:
 
 1. **Labels `kf`.** The S:9493 `kf` is the S:9474 measurement. The P5 re-measure runs after it.
 2. **RS-3 scope.** A refusal of the all-rows continuation follows an admission. The model's
-   `refused` carries a state.
+   `refused` carries a state. (Superseded by correction 33, UNREVIEWED: that refusal is
+   unreachable in the code, and `restoStep` no longer has it.)
 3. **Design §1.5.f, slack-reset gate.** It also needs `ev_trial.all_finite`, the wrapper, and
    `ev_reset.all_finite`.
 4. **Design §2.2, B2 hazard.** It applies to the failure-step context too: `f_old` is post-B2,

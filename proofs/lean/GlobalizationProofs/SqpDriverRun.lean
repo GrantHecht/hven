@@ -296,7 +296,7 @@ def restoReq (cfg : Cfg) (a : Ans σ) (s : DState σ) : Option (DState σ × Opt
 def RestoOk (cfg : Cfg) (O : Oracles σ) (q : DState σ) (cand : Option (Vec σ.n))
     (ra : RestoAns σ) : Prop :=
   (¬ RefuseEntry cfg q false ∧ ¬ RefuseBudget cfg q → O.sub (subIn cfg q cand false) ra.sub1) ∧
-    (ra.sub1.r3 = true → O.sub (subIn cfg (admitState q false ra.sub1) cand true) ra.sub2)
+    (ra.sub1.r3 = true → O.sub (subIn cfg (admitState q false ra.sub1) none true) ra.sub2)
 
 /-- Path-aware admission of the restoration answers: constrained only at the path's request. -/
 def RestoAnsOk (cfg : Cfg) (O : Oracles σ) (s : DState σ) (a : Ans σ) (ra : RestoAns σ) :

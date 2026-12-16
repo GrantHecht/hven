@@ -186,6 +186,8 @@ the design before P1 transcribes the affected constructor.
 10. **RS-3 scope.** "A refusal is a frame" holds per call. A refusal of the all-rows continuation
     (the budget check inside the recursive call) follows the first phase's admission, so the
     requester sees `entries + 1`, `used` and the spend. The model's `refused` carries a state.
+    Superseded by correction 33: that refusal is unreachable in the code (R3's guard implies the
+    budget), and the model no longer has it.
 11. **Design §1.5.f, slack-reset gate.** The gate also needs `ev_trial.all_finite` and
     `restoration_wrapper_ != nullptr` (S:11716-11718), and the reset judge runs only when
     `ev_reset.all_finite` (S:11723). The design row omitted them.
@@ -409,6 +411,9 @@ P1 stayed UNREVIEWED until the scoped re-review; it is now REVIEWED 2026-12-16 (
     item "Z0 fires boundedly often" is now promised by EQ-9. Observation for the lead (not changed
     here; P1 is reviewed): `buildState`'s B2 branch also omits the reduce refusal's carry drop
     (`have_seed := false`, S:10206), which the dispatch input `qpIn` reads.
+    Superseded in part by correction 34: the B2 reduce refusal fires only on a stale major and is
+    covered by the stale branch's `a.eqbB` / `a.dropB`, read as the build's net effect; the
+    "not transcribed, upper bound" sentence above no longer describes the model.
 28. **Finding 2: the witness headline was false.** `SqpDriverP2Model`'s header and the
     `GlobalizationProofs/README.md` P2 row claimed every non-vacuous P2 theorem was applied to a
     witness; `accept_between_resumes_prefix` and `entries_counts_admissions` were not (the corpus
@@ -449,3 +454,61 @@ P1 stayed UNREVIEWED until the scoped re-review; it is now REVIEWED 2026-12-16 (
     obligation) and its "carried" table (a QP-15 row). A grep for other claims that a
     non-finite optimal step is judged or rejected found none: `SqpQuadratic`'s "no judged
     acceptance ever reads a non-finite `pred_df`" is about judged acceptances only and stands.
+
+## P1 model correction (lead ruling, 2026-12-16; UNREVIEWED)
+
+The P1 model was signed off at `0c1ffb925`. These four corrections are the lead's ruling, each
+verified against the code at `ef0cc6796`, in one commit so the re-review can scope it.
+
+31. **The latch on resume.** `resumeState` kept the requester's latch and ignored `o.latch`,
+    while both exits write `latch := o.latch`. In the code the phase writes the requester's own
+    `st`: the forwarder lambda captures `&st` (S:7906) and a nested callback stop sets
+    `st.interrupted` and `st.stop_return_best` (S:7963-7966); an `Interrupted` sub-solve sets
+    `st.interrupted` and `st.token_interrupt` (S:8328-8331). Only the two exits clear the latch
+    (S:8378-8381, S:8764-8768, for a phase-terminal stop). The resume path S:8451-8503 writes none
+    of the three fields, and S:8320-8321 says so ("on a resume the latch ends the solve at the
+    restored point at the next boundary"). So the code resumes with the stop set and stops at the
+    next C0 poll. Fix: `resumeState` writes `latch := o.latch`. No merge: `SubOut.latch` is the
+    latch at the call's return (RS-15), which already contains whatever the requester held at
+    entry (the writes are in place, and the callback's `stop_return_best` is an assignment, not an
+    OR). Rows: RS-8, RS-15; the sheet's `SubOut.latch` comment.
+32. **The continuation's candidate.** `Resto` (and `RestoOk` in `SqpDriverRun`) passed the
+    requester's `cand` to the all-rows continuation. The code passes
+    `RestorationCandidate{nullptr, nullptr}` (S:8414; "a measured candidate's bundle was consumed
+    above"). Fix: `none`. Rows: RS-13; the sheet's `SubIn.cand` comment and `Resto` text.
+33. **The continuation's budget refusal is unreachable; removed.** `restoStep` had
+    `if RefuseBudget cfg s₁ then .refused s₁` before the continuation. R3's guard (S:8411)
+    requires `iter + 1 + restoration_iters < eff_max_iter`. The recursive call refuses on budget
+    iff `iter + 1 + restoration_iters ≥ eff_max_iter` (S:7206, 7245), with the same `iter` (passed
+    at S:8414) and the same `restoration_iters`: every `fold_phase` of the first call (S:8010,
+    8042, 8310) precedes S:8411, and nothing between S:8411 and S:7245 writes it (S:8413 writes
+    `escapes_carry`, S:7200-7203 the three flags). In the model `s₁ = admitState s false o₁` has
+    `s₁.iter = s.iter` and `s₁.spentResto = s.spentResto + o₁.spent`, `o₁.spent` being the first
+    call's folded spend (RS-6), so `RefuseBudget cfg s₁` is exactly the code's recursive test, and
+    R3's budget conjunct is its negation. Removal was cheap: only `restoStep_admitted`'s proof
+    changes. Its statement is unchanged, and its first disjunct (`.refused (admitState s false
+    o₁)`) is now never produced; the docstring says so. Every other proof re-closes unchanged.
+    The budget conjunct is recorded in the bit `r3` (`SubOut.r3`, RS-13). RS-3's "Scope (P1
+    correction)" note and correction 10 are corrected: the continuation's refusal was a dead
+    path, and every model refusal returns the requester's state.
+34. **B2's reduce refusal: covered by the stale branch, not an omission of the model.**
+    `buildState` applies `haveSeed := s.haveSeed && !a.dropB` (and `eqb := a.eqbB`) only in the
+    stale branch. The code's B2 reduce refusal (S:10202-10207: `refuse_equality_basis`,
+    `drop_row_coordinate_carries`) sits in the B2 block S:10182-10208, which is not gated on
+    `stale`. It cannot fire on a non-stale major. B2 needs `¬subproblem_data_finite(st.qp)`. That
+    predicate reads `g`, `be`, `bi`, `H`, `Ae`, `Ai` (S:2954-2957), and only the builders and
+    `eqb.basis.reduce` write those fields, inside the build (S:10158-10164, S:10196-10202). The
+    tier bodies and `limit_subproblem_step` write only `lower`/`upper` (S:6990-6991).
+    `stale := false` is written only at S:10170, and the S:10220 guard follows it in the same
+    major. A non-finite subproblem there either ends the major terminally (HF certificate
+    S:10227-10240, exit S:10245 onward) or rolls back with `stale := true` (S:10242 → S:9455).
+    Every `x` move sets `stale` (S:8491, 9455, 9715, 12219) or ends the solve (restoration exits).
+    So on a non-stale major the data already passed S:10220.
+    The omission was in the documented reading, not in the definition: `Ans.eqbB`/`dropB` were
+    documented as the B1 step only, which left B2's carry drop (read by `qpIn`) out of the model on
+    a stale major. Fix (docstrings only; no definition changes): they are read as the build's net
+    equality-basis effect, S:10131-10207, B2 included. EQ-2 and EQ-9 are updated, and
+    correction 27's "not transcribed, upper bound" sentence is superseded. The EQ-9 (rebuild)
+    clause still holds, because B2's refusal only clears `on`. The model's unconstrained `a.b2`
+    still admits a B2 on a non-stale major with no drop. The code never takes that path, so the
+    model only over-approximates there.

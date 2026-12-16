@@ -558,8 +558,10 @@ structure SubOut (σ : Sig) where
   certified : Bool
   /-- `stopped_in_recovery` (S:8328-8350) -/
   stopped : Bool
-  /-- R3's continuation predicate at S:8406-8417 (reduced rows, not stopped, no limit, neither
-  feasible nor improving, budget left) -/
+  /-- R3's continuation predicate at S:8406-8411 (reduced rows, not stopped, no phase-terminal
+  latch, no limit, neither feasible nor improving, budget left: `iter + 1 + restoration_iters <
+  eff_max_iter` at S:8411, after the first call's spend is folded). RECORDED (RS-13); the budget
+  conjunct is why the continuation has no budget-refusal branch in `restoStep`. -/
   r3 : Bool
   /-- `gates_r.no_worse_than(entry_gates)` (S:8745-8756) -/
   noWorse : Bool
@@ -914,7 +916,12 @@ structure Ans (σ : Sig) where
   qctx : σ.QpCtx
   qf : Bool
   b2 : Option (Vec σ.n × Vals σ)
-  /-- B1 equality-basis step: the new basis and whether the carries drop (EQ-1, EQ-2) -/
+  /-- The build's equality-basis steps, read on a stale major: the basis after the build and
+  whether the build dropped the carries (EQ-1, EQ-2). The reading is the NET effect of every
+  build-time step: the B1 refuse, refresh and hand-off (S:10131-10152), the B1 reduce refusal
+  (S:10164-10169) and the B2 reduce refusal (S:10202-10207). The last is in the stale branch
+  too: B2 fires only on a stale major (P1 model correction, correction 34, UNREVIEWED; see
+  `buildState`). -/
   eqbB : σ.Eqb
   dropB : Bool
   /-- T5: the Hessian-free certificate's adopted multipliers, if it fired (POL-4) -/
@@ -1016,7 +1023,26 @@ def preludeState (cfg : Cfg) (s : DState σ) (a : Ans σ) : DState σ :=
   | none => s₂
 
 /-- B1/B2: the stale rebuild (S:10130-10172) and the B2 box projection (S:10182-10208). B2 moves
-`x` and `ev` with no `rej` reset and no funnel change (design finding 4). -/
+`x` and `ev` with no `rej` reset and no funnel change (design finding 4).
+
+B2's reduce refusal (S:10202-10207: `refuse_equality_basis`, `drop_row_coordinate_carries`, so
+`have_seed := false`) is covered by the stale branch's `a.eqbB` / `a.dropB`, read as the build's
+net equality-basis effect (P1 model correction, correction 34, UNREVIEWED). That is sound
+because B2 fires only on a stale major. B2 needs `¬subproblem_data_finite(st.qp)` (S:10182). On
+a non-stale major `st.qp` is the subproblem an earlier major built and then let through the
+S:10220 guard, since:
+* `subproblem_is_stale := false` is written only at S:10170, and S:10220 follows it in the same
+  major;
+* a non-finite subproblem there ends the major terminally (S:10227-10240 HF certificate, S:10245
+  onward exit) or rolls back with `subproblem_is_stale := true` (S:10242 → S:9455);
+* every move of `x` sets `stale` (S:8491, 9455, 9715, 12219) or ends the solve (the restoration
+  exits);
+* the fields `subproblem_data_finite` reads (`g`, `be`, `bi`, `H`, `Ae`, `Ai`, S:2954-2957) are
+  written only by the builders and `eqb.basis.reduce` inside the build (S:10158-10164,
+  S:10196-10202). The tier bodies and `limit_subproblem_step` write only `lower`/`upper`
+  (S:6990-6991).
+The model leaves `a.b2` unconstrained, so it also admits a B2 on a non-stale major with no carry
+drop. The code never takes that path, so the model only over-approximates there. -/
 def buildState (s : DState σ) (a : Ans σ) : DState σ :=
   let s₁ : DState σ :=
     if s.stale then { s with stale := false, eqb := a.eqbB, qp := a.qctx,
@@ -1316,13 +1342,24 @@ def ResumeGate (cfg : Cfg) (hIn : Rd) (o : SubOut σ) : Prop :=
           (o.status = .optimal ∧ ¬ o.pricedFeas.gtR (2 * cfg.feasTol)))))
 
 /-- RS-8: the resume writes (S:8464-8501). The restored point's `h` is finite here (KM-2 [I]:
-a finite read-back KKT implies a finite bundle), so `toR` reads the real value. -/
+a finite read-back KKT implies a finite bundle), so `toR` reads the real value.
+
+The latch is the sub's, as on both exits (RS-15; P1 model correction, correction 31,
+UNREVIEWED). The phase writes the requester's own `st` in place: a nested callback stop sets
+`st.interrupted` and `st.stop_return_best` (S:7963-7966; the forwarder captures `&st`, S:7906), and an
+`Interrupted` sub-solve sets `st.interrupted` and `st.token_interrupt` (S:8328-8331). Only the
+two exits clear a phase-terminal latch (S:8378-8381, S:8764-8768); the resume path S:8451-8503
+writes none of the three fields. So the code resumes with the latch the phase left, and a set
+stop ends the solve at the next C0 poll (S:8320-8321, comment: "on a resume the latch ends the
+solve at the restored point at the next boundary"). `o.latch` is `st.{interrupted,
+token_interrupt, stop_return_best}` at the call's return (`SubOut.latch`), which already
+includes whatever the requester held at entry, so it is written as is, not merged. -/
 def resumeState (cfg : Cfg) (s : DState σ) (o : SubOut σ) (xr : Vec σ.n) : DState σ :=
   { s with x := xr, ev := o.evr, atStart := false, lamE := 0, lamI := 0,
            funnel := FunnelSt.resume cfg.K o.hR.toR s.funnel,
            resto := { s.resto with accAtResume := s.stepsAccepted },
            fs := none, Δ := restartRadius cfg, rej := 0, counted := 0, qpFail := 0, rungs := ∅,
-           pending := none, fp := none, stale := true, haveSeed := false }
+           pending := none, fp := none, stale := true, haveSeed := false, latch := o.latch }
 
 /-- RS-10/RS-11/RS-15: the exit writes (S:8355-8383, 8522-8770). What moves, by branch:
 * **kept restored point** (finite read-back, not stopped, and a certified `kInfeasible` or no
@@ -1366,7 +1403,17 @@ def subCfg (cfg : Cfg) (Δ : Radius) (stopPhase : Bool) : Cfg :=
 
 /-- `enter_restoration` (S:7193-8771) as a function of the two sub-solve answers: the first
 phase `o₁` and, if R3 fires, the all-rows continuation `o₂` (depth ≤ 1 by construction, RS-13:
-the continuation is entered with `allRows = true` and never recurses). -/
+the continuation is entered with `allRows = true` and never recurses).
+
+The continuation has no refusal branch (P1 model correction, correction 33, UNREVIEWED). It
+skips the entry refusal (S:7219-7220), and its budget refusal (S:7245) is unreachable in the
+code: R3's guard (S:8411) requires `iter + 1 + restoration_iters < eff_max_iter`, and the
+recursive call tests `iter + 1 + restoration_iters ≥ eff_max_iter` (S:7206, 7245) with the same
+`iter` (passed at S:8414) and the same `restoration_iters` (every `fold_phase` of the first call,
+S:8010, 8042, 8310, precedes S:8411; nothing between S:8411 and S:7245 writes it). That conjunct
+is part of the RECORDED bit `o₁.r3` (`SubOut.r3`, RS-13); in the model's terms it is
+`¬ RefuseBudget cfg (admitState s false o₁)`, since `admitState` adds the first call's folded
+spend `o₁.spent` and leaves `iter`. -/
 def restoStep (cfg : Cfg) (s : DState σ) (o₁ o₂ : SubOut σ) : RestoResult σ :=
   if RefuseEntry cfg s false then .refused s
   else if RefuseBudget cfg s then .refused s
@@ -1376,15 +1423,13 @@ def restoStep (cfg : Cfg) (s : DState σ) (o₁ o₂ : SubOut σ) : RestoResult 
     | none => .exited (exitState s₁ o₁)
     | some x₁ =>
       if o₁.kktFin = true ∧ o₁.r3 = true then
-        -- R3: the all-rows continuation (S:8406-8417): budget refusal only, no entry count;
-        -- its refusal keeps the first phase's admission writes
-        if RefuseBudget cfg s₁ then .refused s₁
-        else
-          let s₂ := admitState s₁ true o₂
-          match o₂.xr with
-          | some x₂ => if ResumeGate cfg s.ev.h o₂ then .resumed (resumeState cfg s₂ o₂ x₂)
-                       else .exited (exitState s₂ o₂)
-          | none => .exited (exitState s₂ o₂)
+        -- R3: the all-rows continuation (S:8406-8417): no entry refusal, no entry count; its
+        -- budget refusal is unreachable (R3's guard has the budget conjunct, recorded in `r3`)
+        let s₂ := admitState s₁ true o₂
+        match o₂.xr with
+        | some x₂ => if ResumeGate cfg s.ev.h o₂ then .resumed (resumeState cfg s₂ o₂ x₂)
+                     else .exited (exitState s₂ o₂)
+        | none => .exited (exitState s₂ o₂)
       else if ResumeGate cfg s.ev.h o₁ then .resumed (resumeState cfg s₁ o₁ x₁)
       else .exited (exitState s₁ o₁)
 
@@ -1393,12 +1438,15 @@ def subIn (cfg : Cfg) (s : DState σ) (cand : Option (Vec σ.n)) (allRows : Bool
   ⟨s.x, s.ev, cand, allRows, cfg.maxIter - (s.iter + 1 + s.spentResto)⟩
 
 /-- `Resto cfg O s cand r`: restoration from requester state `s` returns `r`, for sub-solve
-answers admitted by the `Sub` oracle. The oracle is consulted only past the refusals. -/
+answers admitted by the `Sub` oracle. The oracle is consulted only past the refusals. The first
+phase gets the requester's candidate `cand`; the all-rows continuation gets none: it passes
+`RestorationCandidate{nullptr, nullptr}` (S:8414, "a measured candidate's bundle was consumed
+above"; P1 model correction, correction 32, UNREVIEWED). -/
 def Resto (cfg : Cfg) (O : Oracles σ) (s : DState σ) (cand : Option (Vec σ.n))
     (r : RestoResult σ) : Prop :=
   ∃ o₁ o₂ : SubOut σ, restoStep cfg s o₁ o₂ = r ∧
     (¬ RefuseEntry cfg s false ∧ ¬ RefuseBudget cfg s → O.sub (subIn cfg s cand false) o₁) ∧
-    (o₁.r3 = true → O.sub (subIn cfg (admitState s false o₁) cand true) o₂)
+    (o₁.r3 = true → O.sub (subIn cfg (admitState s false o₁) none true) o₂)
 
 /-- The requester's outcome sub-label. -/
 def RestoResult.kind : RestoResult σ → RestoKind

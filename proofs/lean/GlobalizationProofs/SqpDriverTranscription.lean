@@ -418,9 +418,12 @@ theorem restoStep_refuse {o₁ o₂ : SubOut σ} (h : RefuseEntry cfg s false �
 /-- **RS-4/RS-13: past the refusals, the first phase is admitted** (S:7262-7277): the result's
 state descends from `admitState s false o₁` (one entry counted, `used`, the spend), and the
 all-rows continuation is entered only with `allRows = true` (no second count; depth ≤ 1). The
-three outcomes: the continuation's budget refusal keeps the first admission; a resume writes
-RS-8 at the phase's state; an exit writes RS-10/11/15. INVALIDATED BY: a change to the admission
-writes or to R3's continuation (S:8406-8417). -/
+outcomes: a resume writes RS-8 at the phase's state; an exit writes RS-10/11/15. The first
+disjunct (`.refused (admitState s false o₁)`, the continuation's budget refusal) NEVER HOLDS
+since the P1 model correction (correction 33, UNREVIEWED): `restoStep` has no such branch, since
+R3's guard implies the budget (S:8411 vs S:7245). It is kept so that the statement is unchanged;
+the proof no longer produces it. INVALIDATED BY: a change to the admission writes or to R3's
+continuation (S:8406-8417). -/
 theorem restoStep_admitted {o₁ o₂ : SubOut σ} (h₁ : ¬ RefuseEntry cfg s false)
     (h₂ : ¬ RefuseBudget cfg s) :
     restoStep cfg s o₁ o₂ = .refused (admitState s false o₁) ∨
@@ -438,18 +441,15 @@ theorem restoStep_admitted {o₁ o₂ : SubOut σ} (h₁ : ¬ RefuseEntry cfg s 
     dsimp only
     by_cases h3 : o₁.kktFin = true ∧ o₁.r3 = true
     · rw [ite_eq_left h3]
-      by_cases hb : RefuseBudget cfg (admitState s false o₁)
-      · rw [ite_eq_left hb]; exact Or.inl rfl
-      · rw [ite_eq_right hb]
-        cases hx₂ : o₂.xr with
-        | none => exact Or.inr ⟨_, o₂, s.x, Or.inr ⟨rfl, rfl⟩, Or.inr rfl⟩
-        | some x₂ =>
-          dsimp only
-          by_cases hg : ResumeGate cfg s.ev.h o₂
-          · rw [ite_eq_left hg]
-            exact Or.inr ⟨_, o₂, x₂, Or.inr ⟨rfl, rfl⟩, Or.inl ⟨hg, hx₂, rfl⟩⟩
-          · rw [ite_eq_right hg]
-            exact Or.inr ⟨_, o₂, x₂, Or.inr ⟨rfl, rfl⟩, Or.inr rfl⟩
+      cases hx₂ : o₂.xr with
+      | none => exact Or.inr ⟨_, o₂, s.x, Or.inr ⟨rfl, rfl⟩, Or.inr rfl⟩
+      | some x₂ =>
+        dsimp only
+        by_cases hg : ResumeGate cfg s.ev.h o₂
+        · rw [ite_eq_left hg]
+          exact Or.inr ⟨_, o₂, x₂, Or.inr ⟨rfl, rfl⟩, Or.inl ⟨hg, hx₂, rfl⟩⟩
+        · rw [ite_eq_right hg]
+          exact Or.inr ⟨_, o₂, x₂, Or.inr ⟨rfl, rfl⟩, Or.inr rfl⟩
     · rw [ite_eq_right h3]
       by_cases hg : ResumeGate cfg s.ev.h o₁
       · rw [ite_eq_left hg]

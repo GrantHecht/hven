@@ -137,12 +137,12 @@ listed at the end so that the count is complete.
 - RS-5 | TRACE @ S:11102, 11353, 11853, 11894 | sub-label `REFUSED/RESUMED/EXITED`
 - RS-6 | ASSERT @ S:7586 | `phase.counters.major_iters >= 0` and the phase's `max_iterations >= 1`
 - RS-7 | TRACE @ S:8455 | `feasible_resume`, `reduction_resume`, `h_r`, `box_r`, `excursion_h_in`; the replay recomputes the gate
-- RS-8 | ASSERT @ S:8502 | each RS-8 field, including `st.delta >= trust_region_min`
+- RS-8 | ASSERT @ S:8502 | each RS-8 field, including `st.delta >= trust_region_min`; the latch fields unchanged since S:8451 (correction 31)
 - RS-9 | TRACE @ S:12359, 12403 | `st.resto.status` ∈ {Infeasible, NumericalError, IterationLimit, Stalled, WorkLimit, TimeLimit, Interrupted}
 - RS-10 | TRACE @ S:8382 | reason `kRestorationNonFinite` and `moved_x == false`
 - RS-11 | ASSERT @ S:8756 | `moved_x → (Infeasible ∧ certified) ∨ stopped_in_recovery ∨ gates_r.no_worse_than(entry_gates)`
 - RS-12 | ASSERT @ S:8303 | `escapes_this_entry <= max_restoration_escapes`
-- RS-13 | ASSERT @ S:7197 | a recursion-depth counter `<= 1`
+- RS-13 | ASSERT @ S:7197 | a recursion-depth counter `<= 1`; and @ S:7245, `!continuation` when the budget refusal fires (correction 33)
 - RS-14 | UNIT @ S:7989-8001 | a model throwing inside restoration: `kInterrupted` via `record_interrupted_solve`, `restoration_iters` includes the folded phase
 - RS-15 | TRACE @ S:8770 | `interrupted`, `stopped_in_recovery`, `moved_x`
 - RS-16 | TRACE @ S:11102, 11353, 11853, 11894 | one row per requester, `restoration_entered == (outcome != kRefused)`

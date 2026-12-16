@@ -1622,7 +1622,9 @@ Scope: normal returns only. Exception unwinding (callback and evaluation throws,
   constructor's anchor and "INVALIDATED BY" line. They record the permissive half of the
   corrected ST-2 set as guard facts: F1's guard has no floor conjunct, and the rung guards
   exclude only a shrink rung at the floor. The restoration shell: `restoStep_refuse` (RS-1/RS-2
-  refusals are frames), `restoStep_admitted` (RS-4/RS-13 the three outcomes past the refusals),
+  refusals are frames), `restoStep_admitted` (RS-4/RS-13 the outcomes past the refusals; its first disjunct, the
+  continuation's budget refusal, never holds since the P1 model correction, correction 33,
+  UNREVIEWED),
   `restoStep_entries` (entries count admissions, finding 5), `restoStep_frame` (the shell never
   commits or arms the rollback), `restoStep_resumed` (RS-8 writes), `restoStep_exited`
   (RS-10/11/15: only `x`, `λ`, `atStart`, the latch and the book move; `exitState` writes
@@ -1683,6 +1685,16 @@ Scope: normal returns only. Exception unwinding (callback and evaluation throws,
   on a stopped non-finite exit; exceptions are out of scope (normal returns only); the
   consistency model above; `commit_width` tied to the leaf; the `/START` sub-label reads the
   state's `atStart`. P1 stayed UNREVIEWED until the scoped re-review; it is now REVIEWED 2026-12-16 (independent review @ d1741ec25 and dc1f9c46c; lead check @ 0c1ffb925).
+- **P1 model correction (2026-12-16; UNREVIEWED; `contracts/README.md` corrections 31-34).** By
+  the lead's ruling, after the P1 sign-off at `0c1ffb925`: `resumeState` writes the sub's latch
+  (`latch := o.latch`, as both exits do; the code resumes with the stop set and stops at the next
+  C0 poll); the all-rows continuation gets no candidate (`Resto`, `RestoOk`: `none`, S:8414); the
+  continuation's budget refusal is removed from `restoStep` (unreachable in the code: R3's guard
+  at S:8411 is its negation on the same values, recorded in `r3`); `Ans.eqbB` / `Ans.dropB` are
+  read as the build's net equality-basis effect, B2's reduce refusal included (B2 fires only on
+  a stale major). No theorem statement changes; only `restoStep_admitted`'s proof changes (its
+  first disjunct is now never produced). The statements that quantify over `Major`, `Resto`,
+  `RestoOk` or `restoStep` now range over the corrected definitions.
 
 **2026-12-16 — SQP driver model, P2 (`SqpDriverFrames`, `SqpDriverRadiusBook`, `SqpDriverStay`,
 `SqpDriverRollback`, `SqpDriverBookPrefix`, `SqpDriverP2Model`).** Status: **UNREVIEWED**
