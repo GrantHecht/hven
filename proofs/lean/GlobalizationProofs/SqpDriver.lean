@@ -880,8 +880,6 @@ replay records each of them (`contracts/LINUX-WORKLIST.md`). -/
 structure Ans (σ : Sig) where
   /-- RECORDED `kf`: `mj.kkt.finite` at the S:9474 measurement, tested at S:9493 -/
   kf : Bool
-  /-- `at_start_point(st)` (labels 2, 6) -/
-  atStartPt : Bool
   /-- RECORDED `max(kkt.residual(), complementarity)` for the watchdog (S:9625) -/
   resid : Rd
   /-- RECORDED `converged`, after the P5 re-measure and the P7 polish (S:9885-9986; KM-4) -/
@@ -1555,10 +1553,13 @@ inductive Major (cfg : Cfg) (O : Oracles σ) : Leaf → DState σ → Outcome σ
       (hrb : RB cfg s) :
       Major cfg O (.rollback .measure) s (.cont (contState (rollbackState cfg r b s) a))
   /-- **T1, label `NONFINITE_ITERATE`** (push S:9503; S:9497-9561 → arm S:12227-12237).
-  Guard `¬kf ∧ ¬rb`. INVALIDATED BY: a new recovery for a non-finite iterate before S:9497. -/
+  Guard `¬kf ∧ ¬rb`. Sub-label `/START` iff `at_start_point(st)`, which reads `st.at_start`
+  (S:13184) at S:9500: the major-start state's `atStart` (nothing before S:9500 writes it).
+  INVALIDATED BY: a new recovery for a non-finite iterate before S:9497, or a write of
+  `at_start` before S:9500. -/
   | nonfiniteIterate (s : DState σ) (a : Ans σ) (hok : AnsOk cfg O s a) (hkf : a.kf = false)
       (hrb : ¬ RB cfg s) :
-      Major cfg O (.nonfiniteIterate a.atStartPt) s (.term .manual (contState s a))
+      Major cfg O (.nonfiniteIterate s.atStart) s (.term .manual (contState s a))
   /-- **T3, label `STOP/EXIT_TEST`** (push S:10033 in `stop_exit` S:10030-10035; caller S:10043).
   Guard `kf ∧ T ∧ stopT`. INVALIDATED BY: a change to the exit-test order (S:10039-10043). -/
   | stopExitTest (s : DState σ) (a : Ans σ) (hok : AnsOk cfg O s a) (hkf : a.kf = true)
@@ -1594,11 +1595,13 @@ inductive Major (cfg : Cfg) (O : Oracles σ) : Leaf → DState σ → Outcome σ
       Major cfg O (.rollback .subproblem) s
         (.cont (contState (rollbackState cfg r b (buildState (preludeState cfg s a) a)) a))
   /-- **T6, label `NONFINITE_SUBPROBLEM`** (push S:10276; S:10245-10277 → S:12313-12318).
-  Guard `P_test ∧ ¬qf ∧ ¬hf ∧ ¬rb`. INVALIDATED BY: as N2. -/
+  Guard `P_test ∧ ¬qf ∧ ¬hf ∧ ¬rb`. Sub-label `/START` iff `at_start_point(st)` = `st.at_start`
+  (S:13184) read at S:10246, at the post-build state. INVALIDATED BY: as N2, or a write of
+  `at_start` before S:10246. -/
   | nonfiniteSubproblem (s : DState σ) (a : Ans σ) (hok : AnsOk cfg O s a)
       (hP : Ptest cfg (preludeState cfg s a) a) (hqf : a.qf = false) (hhf : a.hf = none)
       (hrb : ¬ RB cfg (buildState (preludeState cfg s a) a)) :
-      Major cfg O (.nonfiniteSubproblem a.atStartPt) s
+      Major cfg O (.nonfiniteSubproblem (buildState (preludeState cfg s a) a).atStart) s
         (.term .qpFailure (contState (buildState (preludeState cfg s a) a) a))
   /-- **T7, label `STOP/BUILD`** (push S:10033; caller S:10283 → S:10112-10120). Guard
   `P_test ∧ qf ∧ s1`. INVALIDATED BY: moving the engine-flag poll (S:10282). -/

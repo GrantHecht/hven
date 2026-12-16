@@ -149,7 +149,7 @@ def cmS0 : DState cmSig :=
 
 /-- Major 0's answers: a measured, untested iterate; an optimal QP; the trial `f = 2, h = ½`. -/
 def cmA0 : Ans cmSig :=
-  { kf := true, atStartPt := true, resid := .nan, converged := false, within := false,
+  { kf := true, resid := .nan, converged := false, within := false,
     polish := none, best := (), rbBest := (), limit := none, budgetBest := false, token := false,
     qctx := (), qf := true, b2 := none, eqbB := (), dropB := false, hf := none, s1 := false,
     s2 := false, s3 := false, qs := cmQsOpt, inBoxTol := false, eg := false,

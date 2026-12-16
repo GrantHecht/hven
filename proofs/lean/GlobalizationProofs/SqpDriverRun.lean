@@ -197,7 +197,7 @@ def x3State (cfg : Cfg) (s : DState σ) (a : Ans σ) : DState σ :=
 /-- The leaf's label and outcome: the writes of each `Major` constructor, verbatim. -/
 def finish (cfg : Cfg) (a : Ans σ) (ra : RestoAns σ) (s : DState σ) : Br σ → Leaf × Outcome σ
   | .n1 r => (.rollback .measure, .cont (contState (rollbackState cfg r a.rbBest s) a))
-  | .t1 => (.nonfiniteIterate a.atStartPt, .term .manual (contState s a))
+  | .t1 => (.nonfiniteIterate s.atStart, .term .manual (contState s a))
   | .t3 => (.stop .exitTest, .term .current (contState (preludeState cfg s a) a))
   | .t24 =>
     (.finishTest (if a.converged = true then .converged
@@ -213,7 +213,7 @@ def finish (cfg : Cfg) (a : Ans σ) (ra : RestoAns σ) (s : DState σ) : Br σ �
     (.rollback .subproblem,
       .cont (contState (rollbackState cfg r a.rbBest (buildState (preludeState cfg s a) a)) a))
   | .t6 =>
-    (.nonfiniteSubproblem a.atStartPt,
+    (.nonfiniteSubproblem (buildState (preludeState cfg s a) a).atStart,
       .term .qpFailure (contState (buildState (preludeState cfg s a) a) a))
   | .t7b =>
     (.stop .build, .term .current (contState (qpState (buildState (preludeState cfg s a) a)) a))

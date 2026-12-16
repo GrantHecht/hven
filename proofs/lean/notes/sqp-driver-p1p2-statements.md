@@ -605,3 +605,6 @@ P1 review fix round, 2026-12-16 (lead rulings on the review of `d1741ec25`; reco
 14. **P1 review fix round 2026-12-16, finding 5.** `commit_width` ties its answers to the leaf:
     `∃ a, AnsOk ∧ (guard ∧ leaf equation from a ∧ installed funnel ∧ (τ' = τ ∨ (acceptH ∧
     τ' = upd ctx τ)))`, with `ctx = f1Ctx …` for `FAILURE_STEP` and `(vOut …).ctx` for `ACCEPT`.
+15. **P1 review fix round 2026-12-16, finding 6.** The `/START` sub-label of T1 and T6 reads the
+    state's `atStart` (`at_start_point(st)` is `st.at_start`, S:13184): `s.atStart` at S:9500,
+    the post-build state's at S:10246. `Ans.atStartPt` is removed.

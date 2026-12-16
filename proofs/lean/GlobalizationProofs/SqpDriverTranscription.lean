@@ -45,10 +45,12 @@ theorem major_rollbackMeasure_iff :
   · rintro ⟨a, r, b, hok, hkf, hr, hrb, rfl⟩; exact .rollbackMeasure s a r b hok hkf hr hrb
 
 /-- **T1, `NONFINITE_ITERATE`** (push S:9503; S:9497-9561 → arm S:12227-12237). Guard
-`¬kf ∧ ¬rb`. INVALIDATED BY: a new recovery for a non-finite iterate before S:9497. -/
+`¬kf ∧ ¬rb`; the `/START` sub-label is the state's `at_start` (S:13184, read at S:9500).
+INVALIDATED BY: a new recovery for a non-finite iterate before S:9497, or a write of `at_start`
+before S:9500. -/
 theorem major_nonfiniteIterate_iff {st : Bool} :
     Major cfg O (.nonfiniteIterate st) s o ↔ ∃ a, AnsOk cfg O s a ∧ a.kf = false ∧ ¬ RB cfg s ∧
-      st = a.atStartPt ∧ o = .term .manual (contState s a) := by
+      st = s.atStart ∧ o = .term .manual (contState s a) := by
   constructor
   · intro h; cases h with
     | nonfiniteIterate _ a hok hkf hrb => exact ⟨a, hok, hkf, hrb, rfl, rfl⟩
@@ -110,11 +112,13 @@ theorem major_rollbackSubproblem_iff :
     exact .rollbackSubproblem s a r b hok hP hqf hhf hr hrb
 
 /-- **T6, `NONFINITE_SUBPROBLEM`** (push S:10276; S:10245-10277 → S:12313-12318). Guard
-`P_test ∧ ¬qf ∧ ¬hf ∧ ¬rb`. INVALIDATED BY: as N2. -/
+`P_test ∧ ¬qf ∧ ¬hf ∧ ¬rb`; the `/START` sub-label is the post-build state's `at_start`
+(S:13184, read at S:10246). INVALIDATED BY: as N2, or a write of `at_start` before S:10246. -/
 theorem major_nonfiniteSubproblem_iff {st : Bool} :
     Major cfg O (.nonfiniteSubproblem st) s o ↔ ∃ a, AnsOk cfg O s a ∧
       Ptest cfg (preludeState cfg s a) a ∧ a.qf = false ∧ a.hf = none ∧
-      ¬ RB cfg (buildState (preludeState cfg s a) a) ∧ st = a.atStartPt ∧
+      ¬ RB cfg (buildState (preludeState cfg s a) a) ∧
+      st = (buildState (preludeState cfg s a) a).atStart ∧
       o = .term .qpFailure (contState (buildState (preludeState cfg s a) a) a) := by
   constructor
   · intro h; cases h with

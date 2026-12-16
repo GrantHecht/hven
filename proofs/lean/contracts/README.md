@@ -288,3 +288,11 @@ P1 stays UNREVIEWED until the scoped re-review.
     `upd` at that leaf's context with verdict `acceptH`: `f1Ctx …` for a failure step,
     `(vOut …).ctx` for an accept (the forms `f1J_width` and `vOut_width` already carry).
     Proved; no other proof changed.
+22. **P1 review fix round 2026-12-16, finding 6 (lead's addition): the `/START` sub-label read an
+    unconstrained answer.** `nonfiniteIterate` and `nonfiniteSubproblem` took the flag from
+    `a.atStartPt`, which no oracle constrained, while `at_start_point(st)` reads `st.at_start`
+    (S:13184). Fix, the preferred form: the leaves read the STATE's field, `s.atStart` for T1 (read
+    at S:9500, before anything writes it) and `(buildState (preludeState …) …).atStart` for T6
+    (read at S:10246); the `Ans` field `atStartPt` is removed (no equation in `AnsOk`).
+    `runMajor`, `major_nonfiniteIterate_iff` and `major_nonfiniteSubproblem_iff` follow; no proof
+    changed beyond the definitions.
