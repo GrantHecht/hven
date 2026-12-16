@@ -201,7 +201,17 @@
       "at 1e3), as Ipopt corrects its slack-bound multipliers v_L and v_U with z_L and z_U; "     \
       "inside a nested l1 restoration phase the elastic multipliers (of n and p) as well. "     \
       "False (the default): the slack multipliers are not clamped and their products with the "  \
-      "slacks may leave the central neighbourhood without bound.")
+      "slacks may leave the central neighbourhood without bound.")                               \
+    X(14, primal_divergence_test, false, false, r_any(), "0.2.1",                                 \
+      "EXPERIMENTAL -- the default is pending a ruling on the evidence. True: the solve is "      \
+      "diverging when an iterate's largest primal component exceeds 1e20 in magnitude (Ipopt's "  \
+      "diverging_iterates_tol, checked on the iterate the convergence test reads), and "           \
+      "termination.divergence_stationarity_tol and termination.divergence_complementarity_tol "  \
+      "no longer end a solve: neither Waechter-Biegler 2006 nor Ipopt stops on the size of the "  \
+      "dual residuals, and a dual-driven stop pre-empts the restoration phase that would report " \
+      "local infeasibility. A non-finite residual still ends the solve at once, and "            \
+      "termination.divergence_equality_tol and termination.divergence_inequality_tol still end " \
+      "it as before. False (the default): the four residual thresholds decide, no primal test.")
 #define HVEN_EXPERIMENTAL_REMOVED_OPTIONS(X) /* empty at v0.2.0 */
 
 #if defined(HVEN_TESTING)

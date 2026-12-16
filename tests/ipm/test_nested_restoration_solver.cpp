@@ -525,6 +525,36 @@ std::vector<std::pair<std::string, hven::IpmOptions>> nested_configurations() {
     return out;
 }
 
+// v0.2.1 E2, the experimental `ipm.primal_divergence_test`. With the unit multiplier start the new
+// search diverges on the infeasible circle (filter: f-type steps through x ~ 0, where J = 2x
+// vanishes, drive y past 1e15) and on the infeasible box (funnel: x pinned at (1, 1), full dual
+// steps drive the multipliers past 1e15), in both cases on the stationarity threshold, before any
+// restoration entry. Ipopt has no such test and reaches restoration and local infeasibility on
+// the circle; on the key both end locally infeasible at the l1 minimiser (violation 1).
+TEST(NestedRestorationSolver, UnderThePrimalDivergenceTestInfeasibleProgramsEndLocallyInfeasible) {
+    const auto configurations = nested_configurations();
+    for (const bool box : {false, true}) {
+        SCOPED_TRACE(box ? "InfeasibleBox, funnel" : "InfeasibleCircle, filter");
+        hven::IpmOptions o = configurations[box ? 4 : 3].second;
+        o.experimental.set("ipm.unit_multiplier_start", "true");
+        const auto solve = [&](const hven::IpmOptions &options) {
+            return box ? run_with(options, 0, Eigen::Vector2d(0.5, 0.5),
+                                  std::make_shared<InfeasibleBox>())
+                       : run_with(options, 0, Eigen::Vector2d(1.0, 0.5),
+                                  std::make_shared<InfeasibleCircle>());
+        };
+        const SolveRecord off = solve(o);
+        EXPECT_EQ(off.result.status, hven::SolveStatus::kDiverging) << off.result.message;
+        EXPECT_EQ(off.result.counters.restoration_entries, 0);
+        o.experimental.set("ipm.primal_divergence_test", "true");
+        const SolveRecord on = solve(o);
+        EXPECT_EQ(on.result.status, hven::SolveStatus::kInfeasible) << on.result.message;
+        EXPECT_GE(on.result.counters.restoration_entries, 1);
+        EXPECT_NEAR(box ? 3.0 - on.result.x[0] - on.result.x[1] : on.result.x.squaredNorm() + 1.0,
+                    1.0, 1e-6);
+    }
+}
+
 // At a locally infeasible point the phase converges to its own tolerance and the solve reports
 // local infeasibility (Waechter & Biegler 2006 Sec. 3.3; Ipopt's RestoConvergenceCheck). Hand
 // check of the point: at (-1, 0, 0) c = (0, -1.5); the l1 violation's subgradient

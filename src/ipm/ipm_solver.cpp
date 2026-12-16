@@ -2063,29 +2063,43 @@ hven::SolveStatus hven::detail::IpmSolverImpl::converge_check(std::vector<IpmIte
     // kDivergencePersistIters iterations in a row (see the constant's rationale
     // in ipm_solver.h). Splitting the two keeps the hard-error path immediate while
     // giving genuinely recoverable overshoots (Maratos-class) room to recover.
-    auto iterate_divergent = [this](const IpmIterate &it) {
-        return (it.kkt_inf > opts_.termination.divergence_stationarity_tol) ||
+    // Under the experimental `ipm.primal_divergence_test` the stationarity and complementarity
+    // thresholds take no part (Ipopt and W&B 2006 have no dual-based divergence test; the size of
+    // the primal iterate decides, below); their non-finite checks stay.
+    const bool dual_thresholds = !this->experimental_.primal_divergence_test;
+    auto iterate_divergent = [this, dual_thresholds](const IpmIterate &it) {
+        return (dual_thresholds && it.kkt_inf > opts_.termination.divergence_stationarity_tol) ||
                !std::isfinite(it.kkt_inf) ||
                (it.econ_inf > opts_.termination.divergence_equality_tol) ||
                !std::isfinite(it.econ_inf) ||
                (it.icon_inf > opts_.termination.divergence_inequality_tol) ||
                !std::isfinite(it.icon_inf) ||
-               (it.barr_inf > opts_.termination.divergence_complementarity_tol) ||
+               (dual_thresholds &&
+                it.barr_inf > opts_.termination.divergence_complementarity_tol) ||
                !std::isfinite(it.barr_inf);
     };
 
     bool nan_inf = !std::isfinite(last.kkt_inf) || !std::isfinite(last.econ_inf) ||
                    !std::isfinite(last.icon_inf) || !std::isfinite(last.barr_inf);
-    bool beyond_thresholds = (last.kkt_inf > opts_.termination.divergence_stationarity_tol) ||
-                             (last.econ_inf > opts_.termination.divergence_equality_tol) ||
-                             (last.icon_inf > opts_.termination.divergence_inequality_tol) ||
-                             (last.barr_inf > opts_.termination.divergence_complementarity_tol);
+    bool beyond_thresholds =
+        (dual_thresholds && last.kkt_inf > opts_.termination.divergence_stationarity_tol) ||
+        (last.econ_inf > opts_.termination.divergence_equality_tol) ||
+        (last.icon_inf > opts_.termination.divergence_inequality_tol) ||
+        (dual_thresholds && last.barr_inf > opts_.termination.divergence_complementarity_tol);
 
     if (nan_inf) {
         // Non-finite residual: unrecoverable, abort immediately regardless of
         // history length. Preserves the original hard-error semantics.
         Flag = SolveStatus::kDiverging;
         return Flag;
+    }
+    // The primal test (experimental `ipm.primal_divergence_test`): Ipopt's DIVERGING_ITERATES,
+    // at once, on the iterate whose residuals `last` holds.
+    if (!dual_thresholds && this->primal_amax_ > kDivergingIteratesTol) [[unlikely]] {
+        this->stop_detail_ =
+            fmt::format("the iterate diverged: its largest primal component {:.3e} exceeds {:.0e}",
+                        this->primal_amax_, kDivergingIteratesTol);
+        return SolveStatus::kDiverging;
     }
     if (beyond_thresholds) {
         // Finite overshoot. Declare DIVERGING only once the trailing window of
@@ -3708,6 +3722,9 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
         // never needed (that work only ever feeds `XSL += alpha*DXSL`, which those
         // three exit codes never reach).
         this->fill_residual_info(v_xsl, v_rhs, prim_obj, Citer);
+        if (this->experimental_.primal_divergence_test) [[unlikely]]
+            this->primal_amax_ =
+                this->primal_vars_ > 0 ? v_xsl.primals().template lpNorm<Eigen::Infinity>() : 0.0;
         Citer.factorizations = this->lifetime_factorize_count() - this->factorizations_at_entry_;
         // The record's at-point facts (12b), kept beside the fields the step from this point
         // overwrites (`factorizations` below, `mu` by the barrier update).

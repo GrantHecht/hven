@@ -29,6 +29,7 @@ set(_hven_ipm_sources
     test_monitored_governor.cpp
     test_nested_restoration_solver.cpp
     test_nlp_multiplier_seeding.cpp
+    test_primal_divergence_test.cpp
     test_objective_scale_reporting.cpp
     test_proximal_restoration.cpp
     test_recovery_dispatch_gate.cpp

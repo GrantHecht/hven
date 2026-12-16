@@ -122,7 +122,8 @@ TEST(ExperimentalOptions, TheExperimentalInfoRowsAreTheRegistrysAndNoTombstoneEx
                                                  "experimental.ipm.barrier_model_slope",
                                                  "experimental.ipm.unit_multiplier_start",
                                                  "experimental.ipm.free_mu_sigma_min",
-                                                 "experimental.ipm.slack_multiplier_clamp"}));
+                                                 "experimental.ipm.slack_multiplier_clamp",
+                                                 "experimental.ipm.primal_divergence_test"}));
     EXPECT_EQ(sqp_exp, (std::vector<std::string>{"experimental.qp.stationarity_witness_reading",
                                                  "experimental.qp.converged_refinement",
                                                  "experimental.qp.strict_row_certificate",

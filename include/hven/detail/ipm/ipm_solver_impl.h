@@ -98,6 +98,11 @@ enum class LiveRecord { kReached, kTerminal };
 /// @see docs/notes/2026-09-header-prose-archive.md §ipm_solver.h
 inline constexpr int kDivergencePersistIters = 3;
 
+/// The primal divergence threshold of the experimental `ipm.primal_divergence_test`: Ipopt's
+/// diverging_iterates_tol default (IpOptErrorConvCheck: max|x_i| > 1e20 ends the solve
+/// DIVERGING_ITERATES).
+inline constexpr double kDivergingIteratesTol = 1.0e20;
+
 // The five globalization components below are held through unique_ptr members
 // whose concrete types are complete only in ipm_solver.cpp, which is
 // why the constructors and the destructor are defined out-of-line there. The
@@ -921,6 +926,9 @@ class IpmSolverImpl {
     // The resolved experimental configuration (resolved at construction and set_options(),
     // right after validate()).
     IpmExperimental experimental_;
+    /// max|x_i| of the iterate converge_check() reads, written beside its residuals (only under
+    /// the experimental `ipm.primal_divergence_test`, the one reader).
+    double primal_amax_ = 0.0;
     // The result under construction for the call in flight; MOVED OUT at the
     // exit seam and returned by value. Not a cross-call accumulator any more:
     // solve() default-constructs it at entry, which is what retired
