@@ -1,10 +1,10 @@
 # v0.2.1 IPM statements: never-commit soundness (a), inertia-free descent (b)
 
 Status: **statements APPROVED by the lead; all PROVED on branch `mac/lean-v021-ipm-targets`;
-REVIEWED 2026-12-16 (lead scoped check @ `eecce0761`, first-rung change requested). Lead
+REVIEWED 2026-12-16 (lead check @ `4a72eea70`). Lead
 review @ `eaedfd930` signed off subject to riders 1–4, applied as recorded in "Review riders
 (lead review @ eaedfd930)" at the end; the lead's scoped check accepted the rider-3
-generalization at `eecce0761` (statements marked `-- CHANGED, rider 3` below); first-rung change @ the commit on top of eecce0761: pending the lead's check (statements
+generalization at `eecce0761` (statements marked `-- CHANGED, rider 3` below); first-rung change @ `4a72eea70`: REVIEWED 2026-12-16 (lead check @ `4a72eea70`) (statements
 marked `-- CHANGED, first rung` below; see "First-rung change" at the end).** Reviewed means the statements
 and prose are faithful as scoped, nothing more: not a solver-run convergence claim; a conditional
 schema stays conditional. The approved statements are proved as stated, in
@@ -404,10 +404,10 @@ assumptions; nothing here does).
 - How often the test passes, and any inertia statement.
 - Floating point beyond the residuals `e₁`, `e₂`.
 
-## Proved: statement → theorem (all PROVED, 2026-12-16; REVIEWED 2026-12-16, lead scoped check @ eecce0761, first-rung change requested)
+## Proved: statement → theorem (all PROVED, 2026-12-16; REVIEWED 2026-12-16, lead check @ `4a72eea70`)
 
 The rider-3 generalization (listed under rider 3 below) was accepted by the lead's scoped check
-@ `eecce0761`. First-rung change @ the commit on top of `eecce0761`: pending the lead's check
+@ `eecce0761`. First-rung change @ `4a72eea70`: REVIEWED 2026-12-16 (lead check @ `4a72eea70`)
 (listed under "First-rung change" below).
 
 (a), `GlobalizationProofs/IpmV021Commit.lean`, namespace `GlobalizationProofs.IpmV021`:
@@ -512,11 +512,11 @@ one commit:
    that is an open item on the code side.
 
 Review status: (a), (b), the consistency model, this note and the README rows are REVIEWED
-2026-12-16 (lead scoped check @ `eecce0761`, first-rung change requested). Rider 2's one changed
+2026-12-16 (lead check @ `4a72eea70`). Rider 2's one changed
 statement is recorded above. The lead's scoped check accepted the rider-3 generalization, the
 `0 < αtop` hypothesis, `v021_criticality_run` pinned to `αtop ≡ 1`, and the `cmαtop` model.
 
-## First-rung change (lead's scoped check @ eecce0761; first-rung change @ the commit on top of eecce0761: pending the lead's check)
+## First-rung change (lead's scoped check @ eecce0761; first-rung change @ `4a72eea70`: REVIEWED 2026-12-16 (lead check @ `4a72eea70`))
 
 **The change.** The first rung is exempt from `α_min`. The published ladder tests the first
 trial `α = αtop x` and compares with `α_min` only after a rejection. With `αtop < 1`,

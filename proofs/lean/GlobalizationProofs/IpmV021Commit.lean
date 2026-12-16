@@ -5,11 +5,10 @@ import GlobalizationProofs.AlphaMin
 /-!
 # Never-commit soundness for an abstract v0.2.1 IPM commit rule
 
-**(a) of `notes/ipm-v021-statements.md`. Status: PROVED; REVIEWED 2026-12-16 (lead scoped check
-@ `eecce0761`, first-rung change requested)** (lead review @ `eaedfd930`, riders 1–4 applied at
+**(a) of `notes/ipm-v021-statements.md`. Status: PROVED; REVIEWED 2026-12-16 (lead check @ `4a72eea70`)** (lead review @ `eaedfd930`, riders 1–4 applied at
 `c5193ac90`; the rider-3 generalization at `eecce0761` — rungs `αtop x · r^j` in absolute `α`,
 `v021_criticality_run` pinned to `αtop ≡ 1` — was accepted by the lead's scoped check).
-**First-rung change @ the commit on top of `eecce0761`: pending the lead's check** — the first
+**First-rung change @ `4a72eea70`: REVIEWED 2026-12-16 (lead check @ `4a72eea70`)** — the first
 rung `j = 0` is exempt from `α_min` (`Commit.ladderF`/`ladderH` `hmin`, `Commit.restore` `hrej`,
 `commit_none_cases`, and `v021_criticality_run`'s IL6R conjunct). Reviewed means the statements and
 prose are faithful as scoped, nothing more: not a solver-run convergence claim; a conditional
