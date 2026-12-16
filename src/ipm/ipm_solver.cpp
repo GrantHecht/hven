@@ -3124,7 +3124,11 @@ hven::detail::IpmSolverImpl::make_iteration_record(const IpmIterate &r, const Ip
         rec.step_norm = p->step_norm;
         rec.accepted = p->accepted;
         row.alpha_primal = p->alpha_t * p->alpha_p;
-        row.alpha_dual = p->alpha_t * p->alpha_d;
+        // Under the experimental `ipm.undamped_bound_multiplier_step` the multipliers moved by
+        // alpha_d itself on a step that moved the point.
+        row.alpha_dual = this->experimental_.undamped_bound_multiplier_step && p->alpha_t > 0.0
+                             ? p->alpha_d
+                             : p->alpha_t * p->alpha_d;
         diag.alpha_scale = p->alpha_t;
         diag.alpha_primal_boundary = p->alpha_p;
         diag.alpha_dual_boundary = p->alpha_d;
@@ -5821,8 +5825,26 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
         // clean; an alpha = 0 iteration does not spend it.
         cap_reset_pending = alpha > 0.0;
 
-        // Apply step
+        // Apply step. Under the experimental `ipm.undamped_bound_multiplier_step` the inequality
+        // multipliers -- hven's one multiplier per inequality row is the bound multiplier of its
+        // slack (the slack's stationarity is eliminated, so the row multiplier and the slack's z
+        // are one variable, kept positive by the DUAL fraction-to-the-boundary rule) -- take the
+        // whole of their fraction-to-boundary-scaled block (W&B 2006 (14c)), not alpha of it; the
+        // primal block and the equality multipliers keep alpha (W&B (14a)-(14b), Ipopt's default
+        // alpha_for_y "primal"). A zero step moves nothing.
+        const bool undamped_duals = this->experimental_.undamped_bound_multiplier_step;
+        if (undamped_duals && alpha > 0.0 && this->inequal_cons_ > 0) [[unlikely]]
+            this->undamped_iq_scratch_ = v_xsl.iq_lmults();
         XSL += alpha * DXSL;
+        if (undamped_duals && alpha > 0.0 && this->inequal_cons_ > 0) [[unlikely]]
+            v_xsl.iq_lmults() = this->undamped_iq_scratch_ + kkt_view(DXSL).iq_lmults();
+        // The multiplier step of a fraction-to-boundary length @p frac: alpha * frac (v0.2.0),
+        // or, under the key, frac itself on a step that moved the point and 0 on one that did not.
+        auto bound_dual_step = [&](double frac) {
+            if (undamped_duals) [[unlikely]]
+                return alpha > 0.0 ? frac : 0.0;
+            return alpha * frac;
+        };
 
         // The ONE iterate-commit site, and therefore the only place the bound
         // multipliers move ALONG dz. (They are written at one other site, the
@@ -5837,8 +5859,9 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
         // the pair stays consistent, its snapshot of the bound multipliers too --
         // and leaves alpha = 0). The dual fraction is alpha*alphad, matching the
         // damping the KKT dual blocks took inside compute_step and the elastic
-        // commit below; on the alpha = 0 paths the multipliers do not move, and
-        // the kappa_sigma clamp simply re-projects whatever x and z now are.
+        // commit below (alphad itself under the experimental
+        // `ipm.undamped_bound_multiplier_step`); on the alpha = 0 paths the multipliers do not
+        // move, and the kappa_sigma clamp simply re-projects whatever x and z now are.
         //
         // Which barrier parameter that clamp is taken at depends on the barrier
         // schedule in force this iteration: a monotone one holds mu fixed for
@@ -5858,12 +5881,12 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
         const bool elastic_first = slack_clamp && nested_active;
         if (elastic_first) [[unlikely]] {
             this->restoration_->apply_elastic_step(alpha * this->nested_ls_.primal_fraction,
-                                                   alpha * this->nested_ls_.dual_fraction);
+                                                   bound_dual_step(this->nested_ls_.dual_fraction));
         }
         if (this->bounds_ || (slack_clamp && (this->slack_vars_ > 0 || nested_active))) {
             const bool monotone_clip_mu = this->inequal_cons_ == 0 || force_monotone_barrier ||
                                           this->governor_->in_monotone_mode();
-            this->apply_bound_dual_step(alpha * alphad, v_xsl, step_mu, monotone_clip_mu,
+            this->apply_bound_dual_step(bound_dual_step(alphad), v_xsl, step_mu, monotone_clip_mu,
                                         nested_active);
         }
 
@@ -5883,7 +5906,7 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
             // pairs are the tested ones. alphap/alphad equal them except under kAllMinimum,
             // where the primal block took min(alphap, alphad).
             this->restoration_->apply_elastic_step(alpha * this->nested_ls_.primal_fraction,
-                                                   alpha * this->nested_ls_.dual_fraction);
+                                                   bound_dual_step(this->nested_ls_.dual_fraction));
         }
     }
 

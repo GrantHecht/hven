@@ -213,7 +213,17 @@
       "dual residuals, and a dual-driven stop pre-empts the restoration phase that would report " \
       "local infeasibility. A non-finite residual still ends the solve at once, and "            \
       "termination.divergence_equality_tol and termination.divergence_inequality_tol still end " \
-      "it as before. False (the default): the four residual thresholds decide, no primal test.")
+      "it as before. False (the default): the four residual thresholds decide, no primal test.") \
+    X(15, undamped_bound_multiplier_step, false, false, r_any(), "0.2.1",                         \
+      "EXPERIMENTAL -- the default is pending a ruling on the evidence. True: on an accepted "     \
+      "step every multiplier of a bound -- of a variable bound, of an inequality slack (hven's "  \
+      "one inequality-row multiplier, which is the slack's bound multiplier) and, inside a "      \
+      "nested l1 restoration phase, of the elastic variables -- moves by its full "                \
+      "fraction-to-the-boundary step alpha^z, not damped by the line search's backtracking "      \
+      "factor (Waechter-Biegler 2006 Eq. (14c); Ipopt's PerformDualStep). The primal variables "  \
+      "and the equality multipliers keep the backtracked step. A step of length 0 (a rejected "  \
+      "step, a restoration dispatch, a watchdog revert) moves no multiplier. False (the "        \
+      "default): every multiplier step is damped by the backtracking factor.")
 #define HVEN_EXPERIMENTAL_REMOVED_OPTIONS(X) /* empty at v0.2.0 */
 
 #if defined(HVEN_TESTING)

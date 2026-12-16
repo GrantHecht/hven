@@ -29,5 +29,6 @@
     X(IpmUnitMultiplierStart, 11, "ipm.unit_multiplier_start", bool)                      \
     X(IpmFreeMuSigmaMin, 12, "ipm.free_mu_sigma_min", double)                             \
     X(IpmSlackMultiplierClamp, 13, "ipm.slack_multiplier_clamp", bool)                    \
-    X(IpmPrimalDivergenceTest, 14, "ipm.primal_divergence_test", bool)
+    X(IpmPrimalDivergenceTest, 14, "ipm.primal_divergence_test", bool)                    \
+    X(IpmUndampedBoundMultiplierStep, 15, "ipm.undamped_bound_multiplier_step", bool)
 // clang-format on

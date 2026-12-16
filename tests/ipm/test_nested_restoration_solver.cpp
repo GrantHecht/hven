@@ -555,6 +555,37 @@ TEST(NestedRestorationSolver, UnderThePrimalDivergenceTestInfeasibleProgramsEndL
     }
 }
 
+// v0.2.1 H1, the experimental `ipm.undamped_bound_multiplier_step` inside the nested phase. On
+// InfeasibleCircle (one equality row, no variable bounds, no inequality rows) the only multipliers
+// the key moves are the phase's elastic ones (z_n, z_p): every iterate up to the first phase step
+// the line search shortened is the same with and without the key, and the step after it differs
+// (its direction reads the elastic multipliers the shortened step left).
+TEST(NestedRestorationSolver, TheUndampedMultiplierStepMovesTheElasticMultipliersUndamped) {
+    int differing = 0;
+    for (const auto &[name, options] : nested_configurations()) {
+        SCOPED_TRACE(name);
+        hven::IpmOptions on = options;
+        on.experimental.set("ipm.undamped_bound_multiplier_step", "true");
+        const SolveRecord a =
+            run_with(options, 0, Eigen::Vector2d(1.0, 0.5), std::make_shared<InfeasibleCircle>());
+        const SolveRecord b =
+            run_with(on, 0, Eigen::Vector2d(1.0, 0.5), std::make_shared<InfeasibleCircle>());
+        if (a.result.counters.restoration_entries == 0)
+            continue;
+        std::size_t k = 0;
+        while (k < a.xs.size() && k < b.xs.size() && a.xs[k] == b.xs[k])
+            k++;
+        if (k == a.xs.size() && k == b.xs.size())
+            continue;
+        differing++;
+        // The first difference follows a step taken inside the phase.
+        ASSERT_GT(k, 0u);
+        EXPECT_TRUE(a.recovering[k - 1]) << "first difference at event " << k;
+        EXPECT_TRUE(b.recovering[k - 1]) << "first difference at event " << k;
+    }
+    EXPECT_GE(differing, 1) << "vacuous: no configuration took a shortened phase step";
+}
+
 // At a locally infeasible point the phase converges to its own tolerance and the solve reports
 // local infeasibility (Waechter & Biegler 2006 Sec. 3.3; Ipopt's RestoConvergenceCheck). Hand
 // check of the point: at (-1, 0, 0) c = (0, -1.5); the l1 violation's subgradient

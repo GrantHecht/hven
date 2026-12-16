@@ -926,6 +926,9 @@ class IpmSolverImpl {
     // The resolved experimental configuration (resolved at construction and set_options(),
     // right after validate()).
     IpmExperimental experimental_;
+    /// The inequality multipliers before the commit (experimental
+    /// `ipm.undamped_bound_multiplier_step` only).
+    Eigen::VectorXd undamped_iq_scratch_;
     /// max|x_i| of the iterate converge_check() reads, written beside its residuals (only under
     /// the experimental `ipm.primal_divergence_test`, the one reader).
     double primal_amax_ = 0.0;
