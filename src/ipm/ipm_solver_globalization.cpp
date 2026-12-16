@@ -1246,10 +1246,14 @@ double BacktrackingLineSearch::generic_line_search(
         ProgressMeasures trial{theta_t, ptest, btest};
 
         // Predicted reductions (α-scaled; see modern_merit.h): m_f = −α·∇ϕ_μᵀd
-        // (≥0 for descent), m_θ = α·θ_c (linearized-constraint model).
+        // (≥0 for descent), m_θ = α·θ_c (linearized-constraint model). Under the key both are of
+        // the absolute step a_max * alpha along the unscaled d_k: the linearized violation of
+        // x + a_max alpha d_k is (1 - a_max alpha) theta_c, as m_f is -a_max alpha grad phi^T d_k
+        // (dirderiv = a_max grad phi^T d_k). In rung units m_theta was 1/a_max too large next to
+        // m_f, and the merit penalty's ratio m_f / m_theta read a_max times the slope.
         ProgressMeasures pred;
         pred.objective = soc_reference ? -(a_max * alpha) * slope : -alpha * dirderiv;
-        pred.infeasibility = alpha * current.infeasibility;
+        pred.infeasibility = (alpha_min_ladder ? a_max * alpha : alpha) * current.infeasibility;
 
         // Diagnostic merit (barrier objective sans penalty; the penalty is
         // strategy-internal state). Not printed — see IpmIterate's field note.

@@ -131,9 +131,11 @@ class ScriptedAcceptance final : public AcceptanceStrategy {
         : accept_at_or_below_(accept_at_or_below), alpha_min_(alpha_min) {}
 
     bool drives_classic_path() const override { return false; }
-    bool is_iterate_acceptable(const ProgressMeasures &, const ProgressMeasures &,
-                               const ProgressMeasures &, double, double step_length) override {
+    bool is_iterate_acceptable(const ProgressMeasures &current, const ProgressMeasures &,
+                               const ProgressMeasures &pred, double, double step_length) override {
         tested_.push_back(step_length);
+        currents_.push_back(current);
+        preds_.push_back(pred);
         return step_length <= accept_at_or_below_;
     }
     bool is_infeasibility_sufficiently_reduced(const ProgressMeasures &,
@@ -148,6 +150,7 @@ class ScriptedAcceptance final : public AcceptanceStrategy {
     }
 
     std::vector<double> tested_;
+    std::vector<ProgressMeasures> currents_, preds_;
     mutable int alpha_min_reads_ = 0;
     mutable std::vector<double> slopes_;
 
@@ -352,6 +355,40 @@ TEST(LineSearchAlphaMin, OnTheFirstTrialIsTestedWhenTheFractionToBoundaryStepIsB
     EXPECT_EQ(acceptance.tested_, (std::vector<double>{1e-4}));
     EXPECT_EQ(d.report_.rungs_tested, 1);
     EXPECT_TRUE(d.report_.alpha_min_exit);
+}
+
+// The merit predictions on the absolute step (modern merit reads both; the filter and funnel
+// read neither). Under the key, with a_max = 0.1, trial l is the absolute step 0.1 * 2^-l along
+// the unscaled Newton direction: the linearized violation falls by that step times theta
+// (m_theta), as the objective model falls by it times the unscaled slope (m_f), so their ratio --
+// the merit penalty's tau -- is the unscaled one, whatever a_max. In rung units m_theta was
+// 2^-l * theta, ten times too large here. Off, every prediction is the v0.2.0 rung one.
+TEST(LineSearchAlphaMin, TheMeritPredictionsAreOfTheAbsoluteStep) {
+    for (const bool key : {true, false}) {
+        SCOPED_TRACE(key ? "key on" : "key off");
+        std::vector<double> ratios;
+        for (const double a_max : {1.0, 0.1}) {
+            SCOPED_TRACE(a_max);
+            LadderDrive d(/*alpha_min_ladder=*/key);
+            d.primal_fraction_ = a_max;
+            ScriptedAcceptance acceptance(/*accept_at_or_below=*/0.0, /*alpha_min=*/1e-3);
+            (void)d.run(acceptance);
+            ASSERT_GE(acceptance.tested_.size(), 2U);
+            for (std::size_t l = 0; l < acceptance.tested_.size(); ++l) {
+                const double rung = std::ldexp(1.0, -static_cast<int>(l));
+                const double step = key ? a_max * rung : rung;
+                ASSERT_GT(acceptance.currents_[l].infeasibility, 0.0);
+                EXPECT_DOUBLE_EQ(acceptance.preds_[l].infeasibility,
+                                 step * acceptance.currents_[l].infeasibility);
+            }
+            ratios.push_back(acceptance.preds_[0].objective / acceptance.preds_[0].infeasibility);
+        }
+        // dxsl_ is the same scaled direction in both drives; the unscaled one is dxsl_ / a_max.
+        if (key)
+            EXPECT_DOUBLE_EQ(ratios[1], ratios[0] / 0.1);
+        else
+            EXPECT_DOUBLE_EQ(ratios[1], ratios[0]);
+    }
 }
 
 // The switching condition (19) on the absolute step. a_max = 0.01, the scaled direction's slope
