@@ -609,3 +609,4 @@ import GlobalizationProofs
 #print axioms GlobalizationProofs.IpmV021.SocCommit.commitS_mono_step
 #print axioms GlobalizationProofs.IpmV021.SocCommit.commitS_none_lands_admissible
 #print axioms GlobalizationProofs.IpmV021.SocCommit.a7_literal_breaks_T1
+#print axioms GlobalizationProofs.IpmV021.SocCommit.commitS_none_tag

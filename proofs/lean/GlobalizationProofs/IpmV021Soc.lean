@@ -302,6 +302,133 @@ theorem commitS_none_lands_admissible {r : ℝ} {αtop αmin : X → ℝ} {S : S
     · exact hm hin
     · exact not_mem_openRegion_of_suffRed P hp hin
 
+/-! ## The tag device: SOC accepts as reference steps of time-tagged data
+
+`tagD`, `tagSeq` and `commitS_none_tag` are public; every other lemma about tagged data below is
+`private` (module header; lead's tagD conditions 1 and 3). -/
+
+open Classical in
+/-- **PROOF DEVICE (like `projF`), not a model of anything.** Time-tagged data over `ℕ × X`: the
+measures and the model are `D`'s (read on the `X` component), and the trial of the tagged point
+`(k, x)` at the top rung `α = αtop x` is `(k + 1, (seq (k + 1)).x)`, the point the run commits
+next; every other trial is `D`'s, tagged `k + 1`. So the trial at the top rung of commit `k` IS
+the committed point, which makes an SOC accept a reference step "at `αtop`" (lead's R7: an SOC
+accept is charged to the first rung `j = 0`). -/
+noncomputable def tagD (αtop : X → ℝ) (seq : ℕ → FSt X) : LSData (ℕ × X) where
+  meas z := D.meas z.2
+  trial z α := (z.1 + 1, if α = αtop z.2 then (seq (z.1 + 1)).x else D.trial z.2 α)
+  model z α := D.model z.2 α
+
+/-- The tagged run: the state `k` with its point tagged by `k`. PROOF DEVICE. -/
+def tagSeq (seq : ℕ → FSt X) (k : ℕ) : FSt (ℕ × X) := ⟨(k, (seq k).x), (seq k).s⟩
+
+/-- The tagged current measures are the original ones. -/
+private theorem tag_curM (αtop : X → ℝ) (seq : ℕ → FSt X) (k : ℕ) :
+    curM (tagD D αtop seq) (tagSeq seq k) = curM D (seq k) := rfl
+
+/-- The tagged trial at the top rung is the next committed point. -/
+private theorem tag_trial_top (αtop : X → ℝ) (seq : ℕ → FSt X) (k : ℕ) :
+    (tagD D αtop seq).trial (tagSeq seq k).x (αtop (seq k).x) = (tagSeq seq (k + 1)).x := by
+  simp [tagD, tagSeq]
+
+/-- At any step `α` whose original trial IS the next committed point, the tagged trial is the
+next tagged point (both branches of the tag agree). -/
+private theorem tag_trial_of_eq (αtop : X → ℝ) (seq : ℕ → FSt X) (k : ℕ) {α : ℝ}
+    (hx : (seq (k + 1)).x = D.trial (seq k).x α) :
+    (tagD D αtop seq).trial (tagSeq seq k).x α = (tagSeq seq (k + 1)).x := by
+  simp only [tagD, tagSeq]
+  split_ifs <;> simp [hx]
+
+/-- The f-type reference step of the tagged data, re-established from its three tests on the
+original measures and model at a step `α` where the tagged trial is the next point. -/
+private theorem tag_refF (αtop : X → ℝ) (seq : ℕ → FSt X) (k : ℕ) {α : ℝ} (hα : 0 < α)
+    (hx : (tagD D αtop seq).trial (tagSeq seq k).x α = (tagSeq seq (k + 1)).x)
+    (hs : (seq (k + 1)).s = (seq k).s)
+    (hm : (D.meas (seq (k + 1)).x).pair ∉ (seq k).s)
+    (hsw : P.switching (curM D (seq k)) (D.model (seq k).x α) α)
+    (harm : armijo η (curM D (seq k)) (D.meas (seq (k + 1)).x) (D.model (seq k).x α)) :
+    FilterRef P η (tagD D αtop seq) (tagSeq seq k) (tagSeq seq (k + 1)) := by
+  have e : tagSeq seq (k + 1) =
+      ⟨(tagD D αtop seq).trial (tagSeq seq k).x α, (tagSeq seq k).s⟩ := by
+    rw [hx]; simp [tagSeq, hs]
+  rw [e]
+  refine RefStep.f _ _ hα ⟨?_, hsw, ?_⟩
+  · show (D.meas ((tagD D αtop seq).trial (tagSeq seq k).x α).2).pair ∉ (seq k).s
+    rw [hx]; exact hm
+  · show (D.meas ((tagD D αtop seq).trial (tagSeq seq k).x α).2).φ ≤ _
+    rw [hx]; exact harm
+
+/-- The h-type reference step of the tagged data, re-established from its three tests on the
+original measures and model at a step `α` where the tagged trial is the next point. -/
+private theorem tag_refH (αtop : X → ℝ) (seq : ℕ → FSt X) (k : ℕ) {α : ℝ} (hα : 0 < α)
+    (hx : (tagD D αtop seq).trial (tagSeq seq k).x α = (tagSeq seq (k + 1)).x)
+    (hs : (seq (k + 1)).s = (seq k).s ∪ P.openRegion (curM D (seq k)))
+    (hm : (D.meas (seq (k + 1)).x).pair ∉ (seq k).s)
+    (hns : ¬ P.switching (curM D (seq k)) (D.model (seq k).x α) α)
+    (hp : P.suffRed (curM D (seq k)) (D.meas (seq (k + 1)).x)) :
+    FilterRef P η (tagD D αtop seq) (tagSeq seq k) (tagSeq seq (k + 1)) := by
+  have e : tagSeq seq (k + 1) =
+      ⟨(tagD D αtop seq).trial (tagSeq seq k).x α,
+        (P.strategy P.openRegion).hUpdate (tagSeq seq k).s (curM (tagD D αtop seq) (tagSeq seq k))
+          (trialM (tagD D αtop seq) (tagSeq seq k) α)⟩ := by
+    rw [hx]; simp [tagSeq, hs, FilterParams.strategy]; rfl
+  rw [e]
+  refine RefStep.h _ _ hα ⟨?_, hns, ?_⟩
+  · show (D.meas ((tagD D αtop seq).trial (tagSeq seq k).x α).2).pair ∉ (seq k).s
+    rw [hx]; exact hm
+  · show P.suffRed (curM D (seq k)) (D.meas ((tagD D αtop seq).trial (tagSeq seq k).x α).2)
+    rw [hx]; exact hp
+
+/-- The restoration reference step of the tagged data (the oracle point tagged `k + 1`). -/
+private theorem tag_refR (αtop : X → ℝ) (seq : ℕ → FSt X) (k : ℕ)
+    (hθ : 0 < (curM D (seq k)).θ)
+    (hs : (seq (k + 1)).s = (seq k).s ∪ P.openRegion (curM D (seq k)))
+    (hm : (D.meas (seq (k + 1)).x).pair ∉ (seq k).s)
+    (hp : P.suffRed (curM D (seq k)) (D.meas (seq (k + 1)).x)) :
+    FilterRef P η (tagD D αtop seq) (tagSeq seq k) (tagSeq seq (k + 1)) := by
+  have e : tagSeq seq (k + 1) =
+      ⟨(k + 1, (seq (k + 1)).x),
+        (P.strategy P.openRegion).hUpdate (tagSeq seq k).s (curM (tagD D αtop seq) (tagSeq seq k))
+          ((tagD D αtop seq).meas (k + 1, (seq (k + 1)).x))⟩ := by
+    simp [tagSeq, hs, FilterParams.strategy]; rfl
+  rw [e]
+  exact RefStep.restore _ _ hθ hm hp
+
+/-- **Every unlabelled SOC-enabled commit is a reference step of the TIME-TAGGED data.** This is
+the ONLY public theorem about tagged data (`tagD`, `tagSeq`): it is a proof device, and says that
+commit `k` of the run, read on the tagged data in which the trial at the top rung of commit `k`
+is the committed point, is a `FilterRef` step. A ladder commit is the same step as before (the
+tag does not change its trial), a restoration is the same oracle step, an f-type SOC accept is
+`RefStep.f` at `αtop`, and an h-type SOC accept is `RefStep.h` at `αtop` (no `θ > 0` is needed
+for it, unlike `commitS_none_ref_or_socF`'s `RefStep.restore`). Measures and model are `D`'s, so
+every measure/filter conclusion of a reference-run theorem applied to the tagged run is a
+conclusion about the original run. Exact reals (rule 7). -/
+theorem commitS_none_tag {r : ℝ} {αtop αmin : X → ℝ} {S : SocRule X}
+    {ExcOK : Exc → FSt X → FSt X → Prop} (hr0 : 0 < r) (hαtop : ∀ x, 0 < αtop x)
+    {seq : ℕ → FSt X} {k : ℕ} (h : CommitS P η D r αtop αmin S ExcOK none (seq k) (seq (k + 1))) :
+    FilterRef P η (tagD D αtop seq) (tagSeq seq k) (tagSeq seq (k + 1)) := by
+  rcases commitS_none_cases P η D h with hc | ⟨p, -, -, hm, hsw, harm, he⟩ |
+      ⟨p, -, -, hm, hns, hp, he⟩
+  · rcases commit_none_cases P η D hc with ⟨j, -, hf, he⟩ | ⟨j, -, hh, he⟩ |
+        ⟨y, hθ, -, hm, hp, he⟩
+    · have hx : (seq (k + 1)).x = D.trial (seq k).x (αtop (seq k).x * r ^ j) := by rw [he]
+      have hm' := hf.1
+      have harm := hf.2.2
+      simp only [trialM, ← hx] at hm' harm
+      exact tag_refF P η D αtop seq k (mul_pos (hαtop _) (pow_pos hr0 j))
+        (tag_trial_of_eq D αtop seq k hx) (by rw [he]) hm' hf.2.1 harm
+    · have hx : (seq (k + 1)).x = D.trial (seq k).x (αtop (seq k).x * r ^ j) := by rw [he]
+      have hm' := hh.1
+      have hp := hh.2.2
+      simp only [trialM, ← hx] at hm' hp
+      exact tag_refH P η D αtop seq k (mul_pos (hαtop _) (pow_pos hr0 j))
+        (tag_trial_of_eq D αtop seq k hx) (by rw [he]) hm' hh.2.1 hp
+    · exact tag_refR P η D αtop seq k hθ (by rw [he]) (by rw [he]; exact hm) (by rw [he]; exact hp)
+  · exact tag_refF P η D αtop seq k (hαtop _) (tag_trial_top D αtop seq k) (by rw [he])
+      (by rw [he]; exact hm) hsw (by rw [he]; exact harm)
+  · exact tag_refH P η D αtop seq k (hαtop _) (tag_trial_top D αtop seq k) (by rw [he])
+      (by rw [he]; exact hm) hns (by rw [he]; exact hp)
+
 /-- **RULE-LEVEL: why A-7 is read at `α_{k,0}`.** Under the LITERAL reading of A-7 after an SOC
 accept ((19) and (20) "for `α_k`", with `α_k := α_k^soc` from A-6), a Case-I accept (switching
 and Armijo at `α_{k,0} = α0`) can be followed by a filter augmentation, because (19) can fail at
