@@ -152,9 +152,13 @@ struct NestedRestorationProbe {
         return s.restoration_ && s.restoration_->is_active() && s.restoration_->is_nested();
     }
     static bool monotone(const IpmSolverImpl &s) { return s.governor_->in_monotone_mode(); }
+    static double tolerance_factor(const IpmSolverImpl &s) { return s.resto_tol_factor_; }
 };
 
 namespace {
+
+// `reject_nested_ladder` value: every return test of the nested phase is refused.
+constexpr int kRefuseReturns = -1;
 
 // Delegates every call to the solver's own strategy and records what the nested phase hands it.
 // `reject_nested_ladder`: every trial of that nested ladder (1-based) is refused, so the ladder
@@ -193,8 +197,11 @@ class RecordingWrapper final : public AcceptanceStrategy {
     }
     bool is_infeasibility_sufficiently_reduced(const ProgressMeasures &reference,
                                                const ProgressMeasures &trial) const override {
-        if (NestedRestorationProbe::nested_active(impl_))
+        if (NestedRestorationProbe::nested_active(impl_)) {
             exits_.push_back({reference, trial});
+            if (reject_ == kRefuseReturns)
+                return false;
+        }
         return inner_->is_infeasibility_sufficiently_reduced(reference, trial);
     }
     void reset() override { inner_->reset(); }
@@ -249,6 +256,7 @@ struct SolveRecord {
     RecordingWrapper *wrapper = nullptr;
     std::vector<Eigen::VectorXd> xs;
     std::vector<std::size_t> nested_free_filter_sizes;
+    std::vector<double> nested_tolerance_factors;
     std::unique_ptr<hven::IpmSolver> solver;
 };
 
@@ -283,6 +291,9 @@ SolveRecord run_with(hven::IpmOptions o, int reject_nested_ladder, const Eigen::
                 acc = std::move(w);
             }
             r.xs.emplace_back(e.x);
+            if (NestedRestorationProbe::nested_active(impl))
+                r.nested_tolerance_factors.push_back(
+                    NestedRestorationProbe::tolerance_factor(impl));
             const auto *filter =
                 dynamic_cast<const hven::detail::FilterAcceptance *>(&r.wrapper->inner());
             if (filter != nullptr && NestedRestorationProbe::nested_active(impl) &&
@@ -478,6 +489,31 @@ TEST(NestedRestorationSolver, InfeasibleProgramsEndLocallyInfeasible) {
                             1e-6);
             }
         }
+    }
+}
+
+// A converged phase whose point the return test refuses never resumes the original problem
+// untested, also not within 1e2 * tol (Ipopt RestoConvergenceCheck). Every return test refused,
+// the phase on this feasible program converges to a feasible point: it tightens its tolerances
+// once (by 1e-2), converges again, and ends the solve kStalled (kStageStalled) -- Ipopt's
+// RESTORATION_CONVERGED_TO_FEASIBLE_POINT. Before the change the point was returned to the
+// original problem without the test, and the solve went on to kOptimal.
+TEST(NestedRestorationSolver, ARefusedFeasiblePhasePointTightensOnceThenFails) {
+    for (const auto &[name, options] : nested_configurations()) {
+        SCOPED_TRACE(name);
+        const SolveRecord r = run_with(options, kRefuseReturns, kStart);
+        if (r.result.counters.restoration_entries == 0)
+            continue; // this configuration never enters the phase from this start
+        EXPECT_EQ(r.result.status, hven::SolveStatus::kStalled) << r.result.message;
+        EXPECT_EQ(r.result.stop_reason, hven::StopReason::kStageStalled);
+        EXPECT_FALSE(r.wrapper->exits_.empty());
+        // Tightened exactly once, inside the phase, and only to 1e-2.
+        ASSERT_FALSE(r.nested_tolerance_factors.empty());
+        EXPECT_EQ(r.nested_tolerance_factors.front(), 1.0);
+        EXPECT_EQ(r.nested_tolerance_factors.back(), 1e-2);
+        for (const double f : r.nested_tolerance_factors)
+            EXPECT_TRUE(f == 1.0 || f == 1e-2) << f;
+        EXPECT_LE(l1_violation(r.result.x), 1e2 * 1e-6);
     }
 }
 

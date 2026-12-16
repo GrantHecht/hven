@@ -1103,6 +1103,11 @@ class IpmSolverImpl {
     double stashed_mu_ = 0.0;
     bool resto_first_iter_ = false;
     double resto_theta_orig_prev_ = 0.0;
+    // The phase's convergence tolerances as a factor of the solve's (Ipopt RestoConvergenceCheck:
+    // a converged phase whose point the return test refuses at a violation within 1e2 * tol
+    // tightens the phase tolerance once by 1e-2 and continues). 1 outside a tightened phase;
+    // re-armed at every entry. converge_check multiplies its three tolerances by it (exact at 1).
+    double resto_tol_factor_ = 1.0;
     Eigen::VectorXd resto_dz_scratch_;
     // The bound families' re-centring steps at that same return, the two sides
     // separate because they index different lists. Deliberately NOT

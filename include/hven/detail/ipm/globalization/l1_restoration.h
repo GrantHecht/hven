@@ -18,6 +18,12 @@ namespace hven::detail {
 /// "resto_penalty_parameter" default 1e3.
 inline constexpr double kRestoPenaltyParameter = 1.0e3;
 
+/// The one tightening of a nested phase's convergence tolerances when its converged point is
+/// refused by the return test within 1e2 times the tolerance (Ipopt RestoConvergenceCheck:
+/// `IpData().Set_tol(1e-2 * IpData().tol())`, once, while the phase tolerance exceeds
+/// 1e-1 times the solve's).
+inline constexpr double kRestoToleranceTightening = 1.0e-2;
+
 /// Threshold above which the re-entry bound-multiplier update resets all slack
 /// multipliers to 1 (Ipopt option "bound_mult_reset_threshold" default 1e3).
 /// Exposed here so the solver's exit step and the constant live at the same

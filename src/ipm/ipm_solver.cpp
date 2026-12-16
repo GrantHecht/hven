@@ -1594,6 +1594,7 @@ void hven::detail::IpmSolverImpl::enter_feasibility_restoration(Eigen::VectorXd 
         mu = this->restoration_->entry_mu();
         this->governor_->reset();
         this->resto_first_iter_ = true;
+        this->resto_tol_factor_ = 1.0;
         // Re-arm the one-shot second-level re-center budget for this episode.
         this->resto_recentered_ = false;
         // Seed the raw-residual copies the exit tests and the max-iterations
@@ -1708,6 +1709,8 @@ void hven::detail::IpmSolverImpl::leave_restoration(const ProgressMeasures &meas
         mu = this->stashed_mu_;
         this->governor_->reset();
     }
+    // A tightened phase tolerance belongs to the phase (exact no-op when it was not tightened).
+    this->resto_tol_factor_ = 1.0;
     this->restoration_->exit_restoration();
     this->acceptance_->notify_switch_to_optimality(measures);
     this->recovery_->reset();
@@ -2013,10 +2016,13 @@ hven::SolveStatus hven::detail::IpmSolverImpl::converge_check(std::vector<IpmIte
     assert(!iters.empty() && "converge_check called with empty iteration history");
     SolveStatus Flag = SolveStatus::kOptimal;
     IpmIterate last = iters.back();
-    bool KKTFeas = (last.kkt_inf < opts_.common.optimality_tol);
-    bool EConFeas = (last.econ_inf < opts_.common.feasibility_tol);
-    bool IConFeas = (last.icon_inf < opts_.common.feasibility_tol);
-    bool BarFeas = (last.barr_inf < effective_complementarity_tol(opts_));
+    // resto_tol_factor_ is 1 except inside a nested restoration phase that tightened its
+    // tolerances (exact: x * 1.0 == x).
+    const double tf = this->resto_tol_factor_;
+    bool KKTFeas = (last.kkt_inf < opts_.common.optimality_tol * tf);
+    bool EConFeas = (last.econ_inf < opts_.common.feasibility_tol * tf);
+    bool IConFeas = (last.icon_inf < opts_.common.feasibility_tol * tf);
+    bool BarFeas = (last.barr_inf < effective_complementarity_tol(opts_) * tf);
 
     // Per-iterate divergent predicate: any monitored residual either non-finite
     // or past its divergence threshold. This is the exact condition that used to
@@ -3697,6 +3703,9 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
             // block reads straight off is_nested(), since exit_restoration() has
             // not run yet at that point.
             bool locally_infeasible = false;
+            // With locally_infeasible: the converged point is feasible within the phase's
+            // failure threshold but refused by the outer acceptance test (nested phase only).
+            bool restoration_failed = false;
             double locally_infeasible_theta = 0.0;
             double locally_infeasible_threshold = 0.0;
 
@@ -3738,20 +3747,30 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
                         returnable = this->acceptance_->is_infeasibility_sufficiently_reduced(
                             this->restoration_->reference(), orig);
                     }
-                    // A converged/stalled subproblem whose point the return test refuses, at a
-                    // still-infeasible point: local infeasibility. Within the failure threshold
-                    // the point is returned without the test (the v0.2.0 behaviour; Ipopt
-                    // instead tightens the restoration tolerance once and then reports a
-                    // restoration failure -- an open design choice, see the hand-back).
+                    // A converged subproblem whose point the return test refuses never resumes
+                    // the original problem untested (Ipopt RestoConvergenceCheck, after
+                    // CheckConvergence): within 1e2 times the phase tolerance the phase
+                    // tightens its tolerances once by 1e-2 and continues; converged again
+                    // within 1e2 times the (tightened) tolerance -- a feasible point the outer
+                    // acceptance test refuses -- the phase fails (Ipopt
+                    // RESTORATION_CONVERGED_TO_FEASIBLE_POINT, reported RESTORATION_FAILURE:
+                    // here kStalled, kStageStalled); beyond it the point is one of local
+                    // infeasibility (Ipopt LOCALLY_INFEASIBLE: kInfeasible,
+                    // kRestorationLocallyInfeasible).
                     const bool converged = PreExitCode == SolveStatus::kOptimal ||
                                            PreExitCode == SolveStatus::kAcceptable;
                     if (!returnable && converged) {
-                        if (theta_orig <= resto_failure_threshold) {
-                            returnable = true;
+                        const double phase_threshold =
+                            resto_failure_threshold * this->resto_tol_factor_;
+                        if (theta_orig <= phase_threshold && this->resto_tol_factor_ == 1.0) {
+                            this->resto_tol_factor_ = kRestoToleranceTightening;
+                            // The phase goes on: its converged verdict is not the solve's.
+                            PreExitCode = SolveStatus::kIterationLimit;
                         } else {
                             locally_infeasible = true;
+                            restoration_failed = theta_orig <= phase_threshold;
                             locally_infeasible_theta = theta_orig;
-                            locally_infeasible_threshold = resto_failure_threshold;
+                            locally_infeasible_threshold = phase_threshold;
                         }
                     }
                     if (returnable) {
@@ -3915,7 +3934,9 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
                 ExitCode = SolveStatus::kIterationLimit;
                 // The first of the two labelled NOTCONVERGED doors; see
                 // last_stop_reason(). A store into a member nothing else reads.
-                this->last_stop_reason_ = IpmPhaseStop::kRestorationLocallyInfeasible;
+                this->last_stop_reason_ = restoration_failed
+                                              ? IpmPhaseStop::kStageStalled
+                                              : IpmPhaseStop::kRestorationLocallyInfeasible;
                 // THE ROW THIS DOOR RETURNS, ON THE `ipm.iter` STREAM (M6 W5
                 // T8.6 fix1, the SQP lane's I2). This exit KEEPS the record
                 // pushed at the top of this iteration -- `result_.iterations`
@@ -3993,7 +4014,7 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
                         msg.iteration = this->trace_iter_;
                         msg.a = locally_infeasible_theta;
                         msg.b = locally_infeasible_threshold;
-                        msg.s = "locally_infeasible";
+                        msg.s = restoration_failed ? "failed" : "locally_infeasible";
                         msg.severity = default_message_severity(msg.kind);
                         return msg;
                     });
@@ -5490,6 +5511,13 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
         // and the two dispatch sites above.
 
         ExitCode = this->converge_check(iters);
+        // A nested restoration phase's row converged at the top of this iteration only with a
+        // tightened phase tolerance (it would have left the phase there otherwise), and the
+        // phase's convergence is never the solve's: the verdict on it is taken by the exit tests
+        // at the top of the next iteration. Dead off the nested path.
+        if (nested_active && (ExitCode == SolveStatus::kOptimal ||
+                              ExitCode == SolveStatus::kAcceptable)) [[unlikely]]
+            ExitCode = SolveStatus::kIterationLimit;
         // A factorization that left no numerics has no direction, not a
         // non-finite one: it is never DIVERGING (it ends below, or continues
         // from the dispatch's outcome).
@@ -7507,6 +7535,7 @@ hven::IpmResult hven::detail::IpmSolverImpl::run_phase_sequence(NonLinearProgram
             this->stashed_mu_ = 0.0;
             this->resto_first_iter_ = false;
             this->resto_theta_orig_prev_ = 0.0;
+            this->resto_tol_factor_ = 1.0;
             this->resto_recentered_ = false;
         }
         // Phase-scoped like the resets above, and placed after the conditional
