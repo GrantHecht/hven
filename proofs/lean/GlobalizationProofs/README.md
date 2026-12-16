@@ -1647,17 +1647,32 @@ Scope: normal returns only. Exception unwinding (callback and evaluation throws,
   a failure step and `(vOut …).ctx` for an accept, with verdict `acceptH`; restated in the P1
   review fix round 2026-12-16, finding 5). The FH:227-235 contract is a lemma of the model, not
   an assumption.
-- **Rule-5 consistency model** (`SqpDriverModel`, lead condition 4): a concrete solve
-  (`n = 1`, every opaque carrier `Unit`, shipped funnel constants, the weakest oracles
-  satisfying `Oracles.Contract` including QP-14) with a three-major run at `h > 0`
-  (`h = 1, 1, ½, ¼`): `REJECT_SHRINK/ARMIJO` (X1), `ACCEPT/F·COMMIT` (A1),
-  `LADDER_RESTORATION/RESUMED` (E2). Every witnessed hypothesis is proved by construction:
-  `cm_valid`, `cm_Δmax`, `cm_contract`, `cm_init`, `cm_full`, `cm_major0/1/2` (with `AnsOk` and
-  `Resto` admitted), `cm_admissible`, `cm_reach`, `cm_h_pos`; non-vacuity of the P1 theorems by
-  application: `cm_graph` (`runMajor_complete`), `cm_mirror` (`mirror_reach`). The docstring
-  lists what it does NOT exercise: 19 of 22 labels (23 of 26 constructors), `acceptH`, the other
-  reject causes, `·STOPPED`, the floor, `Δ = +∞`, the failed-QP branch, the SOC, the slack
-  reset, the override, the zero step, the full-step mode, warm starts, R3, refusals, the
+- **Rule-5 consistency model** (`SqpDriverModel`, lead condition 4; rebuilt in the P1 review
+  fix round 2026-12-16, finding 4): a CONTRACT-LEVEL consistency witness. One variable, ONE
+  equality row (`me = 1`, `mi = 0`, no bounds), `f(x) = (1 - 2x)²`, `c(x) = 1 - x`, every opaque
+  carrier `Unit`, shipped funnel constants; `Ev` is the evaluation itself and `Sub` returns a
+  read-back evaluated at its own point, `Qp`/`Lad`/`Soc` are the weakest relations satisfying
+  their contract rows (QP-14 included). The QP and restoration answers satisfy the contract and
+  are NOT claimed to be what the real engines return (`pred = 1` is a recorded reading, not a
+  model's predicted decrease). A three-major run at `h > 0` (`x = 0, 0, ½, ¾`;
+  `h = 1, 1, ½, ¼`), each QP step inside its radius (`p = 1` at `Δ = 1`, `p = ½` at `Δ = ½`):
+  `REJECT_SHRINK/ARMIJO` (X1; trial `x = 1`, `f = 1`, `h = 0`), `ACCEPT/F·COMMIT` (A1; trial
+  and commit at `x = ½`), `LADDER_RESTORATION/RESUMED` (E2; RS-7's reduction resume at
+  `x_r = ¾`). Every witnessed hypothesis is proved by construction: `cm_valid`, `cm_Δmax`,
+  `cm_contract`, `cm_init`, `cm_full`, `cm_major0/1/2` (with `AnsOk` and `Resto` admitted),
+  `cm_admissible`, `cm_reach`, `cm_h_pos`, `cm_at_points` (every evaluation at its own point,
+  `h = |c(x)|`), `cm_step_fit`; non-vacuity of the P1 theorems by application: `cm_graph`
+  (`runMajor_complete`), `cm_mirror` (`mirror_reach`). The docstring lists what it does NOT
+  exercise: 19 of 22 labels (23 of 26 constructors), `acceptH`, the other reject causes,
+  `·STOPPED`, the floor, `Δ = +∞`, a step strictly inside the radius, a pending rung, the
+  failed-QP branch, the SOC, the slack reset, the override, the zero step, the full-step mode,
+  warm starts, R3, the feasible resume, refusals and exits, inequality rows and bounds, the
   sub-driver role, NaN readings, the limits. It does not witness the P2 statements; the
   conditional P2 theorem `se1_request_or_floorExit` takes `hroute`, which is EMPIRICAL and
   ORACLE-DEPENDENT, as a hypothesis, and this model neither witnesses nor uses it.
+- **P1 review fix round (2026-12-16).** The lead's rulings on the review of `d1741ec25`, findings
+  1-6, are applied (`contracts/README.md` corrections 18-23): the QP oracle sees the pending rung
+  (`preDispS`, `qpIn_pending`, `ansOk_qp_pending`); `exitState` writes `atStart` and keeps `λ`
+  on a stopped non-finite exit; exceptions are out of scope (normal returns only); the
+  consistency model above; `commit_width` tied to the leaf; the `/START` sub-label reads the
+  state's `atStart`. P1 stays UNREVIEWED until the scoped re-review.

@@ -728,6 +728,8 @@
 'GlobalizationProofs.SqpDriver.cm_leaves' depends on axioms: [propext]
 'GlobalizationProofs.SqpDriver.cm_graph' depends on axioms: [propext, Classical.choice, Quot.sound]
 'GlobalizationProofs.SqpDriver.cm_mirror' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpDriver.cm_at_points' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpDriver.cm_step_fit' depends on axioms: [propext, Classical.choice, Quot.sound]
 'GlobalizationProofs.SqpDriver.seedState_frame' depends on axioms: [propext, Classical.choice, Quot.sound]
 'GlobalizationProofs.SqpDriver.watchState_frame' depends on axioms: [propext, Classical.choice, Quot.sound]
 'GlobalizationProofs.SqpDriver.watchState_rollback' depends on axioms: [propext, Classical.choice, Quot.sound]

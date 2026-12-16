@@ -608,3 +608,8 @@ P1 review fix round, 2026-12-16 (lead rulings on the review of `d1741ec25`; reco
 15. **P1 review fix round 2026-12-16, finding 6.** The `/START` sub-label of T1 and T6 reads the
     state's `atStart` (`at_start_point(st)` is `st.at_start`, S:13184): `s.atStart` at S:9500,
     the post-build state's at S:10246. `Ans.atStartPt` is removed.
+16. **P1 review fix round 2026-12-16, finding 4.** The rule-5 consistency model is rebuilt as a
+    CONTRACT-LEVEL witness on a realizable problem: one equality row, `f(x) = (1 - 2x)²`,
+    `c(x) = 1 - x`, run `x = 0, 0, ½, ¾` with `h = 1, 1, ½, ¼`, every evaluation at its own point
+    (`cm_at_points`), every QP step inside its radius (`cm_step_fit`); the resume is RS-7's
+    reduction resume.

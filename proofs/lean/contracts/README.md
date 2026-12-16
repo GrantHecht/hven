@@ -296,3 +296,19 @@ P1 stays UNREVIEWED until the scoped re-review.
     (read at S:10246); the `Ans` field `atStartPt` is removed (no equation in `AnsOk`).
     `runMajor`, `major_nonfiniteIterate_iff` and `major_nonfiniteSubproblem_iff` follow; no proof
     changed beyond the definitions.
+23. **P1 review fix round 2026-12-16, finding 4: the consistency model was not realizable.** It
+    had `me = mi = 0` with `h = 1` (but `h` is the sum of row violations), and one `x` carried two
+    different `h` values. Rebuilt (`SqpDriverModel`): one equality row (`me = 1`, `mi = 0`, no
+    bounds), `f(x) = (1 - 2x)²`, `c(x) = 1 - x`, `Ev` the evaluation itself, `Sub` a read-back
+    evaluated at its own point. The run keeps its three labels: X1 at `x = 0` (step `p = 1` at
+    `Δ = 1`, trial `x = 1`: `f = 1`, `h = 0`, Armijo fails), A1 at `x = 0` (step `p = ½` at
+    `Δ = ½`, trial and commit at `x = ½`: `f = 0`, `h = ½`), E2 at `x = ½` (restored point
+    `x_r = ¾`: `f = ¼`, `h = ¼`; since one row's inf-norm feasibility is `¼ > feasTol`, it resumes
+    by RS-7's REDUCTION disjunct with `rrr = ½`, status `stalled`). Each step fits its radius
+    (major 1's step had been a unit step at `Δ = ½`). The docstring states it is a CONTRACT-LEVEL
+    witness (the QP and restoration answers satisfy the contract, and are not claimed to be what
+    the real engines return); "concrete solve" and "NOT degenerate" are dropped; the unexercised
+    list now also names a step strictly inside the radius, a pending rung, the feasible resume,
+    restoration exits, and inequality rows and bounds. New deliverables `cm_at_points` (every
+    evaluation at its own point, `h = |c(x)|`) and `cm_step_fit`; `cm_graph`, `cm_mirror`,
+    `cm_init` and the rest are re-proved.

@@ -543,6 +543,8 @@ import GlobalizationProofs
 #print axioms GlobalizationProofs.SqpDriver.cm_leaves
 #print axioms GlobalizationProofs.SqpDriver.cm_graph
 #print axioms GlobalizationProofs.SqpDriver.cm_mirror
+#print axioms GlobalizationProofs.SqpDriver.cm_at_points
+#print axioms GlobalizationProofs.SqpDriver.cm_step_fit
 #print axioms GlobalizationProofs.SqpDriver.seedState_frame
 #print axioms GlobalizationProofs.SqpDriver.watchState_frame
 #print axioms GlobalizationProofs.SqpDriver.watchState_rollback
