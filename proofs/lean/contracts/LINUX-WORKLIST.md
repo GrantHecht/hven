@@ -48,7 +48,7 @@ listed at the end so that the count is complete.
 - QP-1 | ASSERT @ S:10647 | `mj.qs.status != QpStatus::kInexact`
 - QP-2 | ASSERT @ S:11407 | `mj.qs.x.size() == st.n`
 - QP-3 | ASSERT @ S:10757 | on `kOptimal`: `qp.lower(i) <= qs.x(i) <= qp.upper(i)` for all `i`, exact (a ulp failure is FP-6 evidence)
-- QP-4 | TRACE @ S:10757 | `max_i |qs.x(i) - c_i| / w` with `w = min(Δ, qp.trust_region_radius)`, `c_i = clamp(0, lower_i, upper_i)`; replay asserts `<= 1` (stated tolerance)
+- QP-4 | TRACE @ S:10757 | `max_i |qs.x(i) - c_i|` (NaN-propagating max) and `w = min(Δ, qp.trust_region_radius)`, `c_i = clamp(0, lower_i, upper_i)`; replay asserts `max_i |qs.x(i) - c_i| <= w*(1 + tol)` (stated relative tolerance `tol`; no ratio: `w = 0` is legal, OC:164, and the assert is then exact; `w` may be `+inf`, then vacuous for non-NaN `qs.x`)
 - QP-5 | UNIT @ S:1291-1310 | `qp_failure_is_retryable`: boundary at exactly `lower - tol`/`upper + tol`, NaN entry, mis-sized `x`, each status
 - QP-6 | ASSERT @ S:10647 | each `qs.counters.diagnostics` field read by routing is `>= 0`
 - QP-7 | UNIT @ S:1354-1374 | `project_onto_subproblem_box`: the post-image lies in `[lower, upper] ∩ window`
