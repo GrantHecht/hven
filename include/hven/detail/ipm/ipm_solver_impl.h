@@ -2148,6 +2148,14 @@ class IpmSolverImpl {
     // inside a nested-active branch.
     double original_infeasibility_inf() const;
 
+    // Whether this iteration's problem carries a barrier term: an inequality slack, a variable
+    // bound, or -- inside a nested l1 restoration phase -- the elastic pairs (p, n), whose log
+    // terms are part of the phase's barrier problem (Waechter & Biegler 2006 Eq. (31a)). The
+    // complementarity account, the barrier-parameter update and the phase's barrier-history reset
+    // run exactly when it holds, so the phase of a problem with no slack and no bound drives its
+    // own mu-bar to zero as the regular algorithm does (WB06 Sec. 3.3.1, A-3).
+    bool has_barrier_terms() const;
+
     // The current iterate's original constraint residual as the trial evaluator forms it
     // (modern_eval_trial_point): equality rows raw, inequality rows completed by the slack reset
     // (g < 0 -> 0 with s = max(|g|, negative_slack_reset); else g + max(s, negative_slack_reset)),

@@ -855,6 +855,40 @@ TEST(NestedRestorationSolver, TheNewSearchFunnelEndsInfeasibleCircleLocallyInfea
     EXPECT_TRUE(ran);
 }
 
+// The phase's barrier problem carries the elastic pairs' log terms (WB06 Eq. (31a)) even when the
+// program has neither an inequality nor a bound, and its mu-bar follows the regular algorithm's
+// update (WB06 Sec. 3.3.1, A-3). InfeasibleCircle has no barrier term of its own. Before: the
+// complementarity account and the barrier update were gated on the program's own slacks and
+// bounds, so the phase held mu-bar at its entry value max(mu, |c|_inf) for its whole length and
+// its convergence test read no complementarity at all.
+TEST(NestedRestorationSolver, APhaseWithoutProgramBarrierTermsDrivesItsMuDown) {
+    for (const bool new_search : {false, true}) {
+        SCOPED_TRACE(new_search ? "new search, monotone" : "filter_l1");
+        hven::IpmOptions o = nested_configurations()[new_search ? 3 : 0].second;
+        if (new_search) {
+            o.experimental.set("ipm.primal_divergence_test", "true");
+            o.experimental.set("ipm.monotone_barrier", "true");
+        }
+        std::vector<double> phase_mu;
+        o.common.verbosity = hven::Verbosity::kSilent;
+        o.common.threads = 1;
+        o.phases = {hven::IpmPhase::kOptimize};
+        hven::IpmSolver solver(o);
+        solver.set_iteration_callback([&](const hven::IterationEvent &e) {
+            if (e.recovering && e.ipm.has_value())
+                phase_mu.push_back(e.ipm->mu);
+            return hven::CallbackAction::kContinue;
+        });
+        const auto program = hven::detail::make_nlp_program(std::make_shared<InfeasibleCircle>());
+        const hven::IpmResult r =
+            solver.solve(hven::detail::problem_ref(*program), Eigen::Vector2d(1.0, 0.5));
+        EXPECT_EQ(r.status, hven::SolveStatus::kInfeasible) << r.message;
+        EXPECT_NEAR(r.x.squaredNorm() + 1.0, 1.0, 1e-6);
+        ASSERT_GE(phase_mu.size(), 2u);
+        EXPECT_LT(*std::min_element(phase_mu.begin(), phase_mu.end()), 1e-2 * phase_mu.front());
+    }
+}
+
 // The phase's acceptance history belongs to the mu its trials are tested at. Its line search runs
 // at the evaluation mu (the governor's update takes effect at the next iteration); a mu_event
 // resets the strategy at the iteration where the new mu takes effect, not before a line search

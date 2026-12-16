@@ -1376,8 +1376,9 @@ void hven::detail::IpmSolverImpl::fill_residual_info(KktVector &xsl, KktVector &
     // barr_inf_ at zero there would make the convergence check's barrier tier
     // pass vacuously -- the solve would report converged with its bound
     // multipliers still far off the central path. Byte-identical off the bound
-    // path: same statements, same order, same guard value.
-    if (inequal_cons_ > 0 || this->bounds_) {
+    // path: same statements, same order, same guard value. A nested phase counts its elastic
+    // pairs even when the problem has neither (has_barrier_terms).
+    if (this->has_barrier_terms()) {
         this->complementarity(xsl.primals(), xsl.slacks(), xsl.iq_lmults(), avgcomp, mincomp,
                               maxcomp);
         // While a nested restoration phase is active, the barrier error the
@@ -1890,6 +1891,12 @@ double hven::detail::IpmSolverImpl::constraint_violation_l1(const ConstKktVector
 // Original-problem infeasibility (∞-norm) from the nested restoration eval
 // seam's saved raw residuals. Two separate reductions, deliberately not fused;
 // see the declaration in ipm_solver.h.
+bool hven::detail::IpmSolverImpl::has_barrier_terms() const {
+    return this->inequal_cons_ > 0 || this->bounds_ != nullptr ||
+           (this->restoration_ && this->restoration_->is_active() &&
+            this->restoration_->is_nested());
+}
+
 double hven::detail::IpmSolverImpl::original_infeasibility_inf() const {
     double theta_orig = 0.0;
     if (this->equal_cons_ > 0)
@@ -3674,8 +3681,9 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
         // whenever there is ANY barrier term to drive -- inequality slacks or
         // variable bounds. The slack-reset and slack-Hessian work above stays
         // behind the narrower guard: those are about the slack block alone, and
-        // there is no slack block here. Byte-identical off the bound path.
-        if (this->inequal_cons_ > 0 || this->bounds_) {
+        // there is no slack block here. Byte-identical off the bound path. Inside a nested phase
+        // the elastic pairs are barrier terms too (has_barrier_terms).
+        if (this->has_barrier_terms()) {
             this->complementarity(v_xsl.primals(), v_xsl.slacks(), v_xsl.iq_lmults(), avgcomp,
                                   mincomp, maxcomp);
             // avgcomp/mincomp feed the free-mode barrier-parameter oracle
@@ -4707,7 +4715,8 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
         tiny_step_pending = false;
         bool tiny_step_floor = false;
         // The barrier parameter is updated whenever there is a barrier term to
-        // drive -- an inequality slack OR a variable bound. Without the bound
+        // drive -- an inequality slack OR a variable bound, or a nested phase's elastic
+        // pairs (has_barrier_terms). Without the bound
         // disjunct a problem whose only barrier terms
         // are bound terms would hold mu at init_mu_ for the whole phase, its
         // bound complementarity would floor at that value, and the solve could
@@ -4716,7 +4725,7 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
         // gradient writes an empty segment, and loqo_mu reads the aggregates the
         // bound pairs now populate. Provably false off the bound path. Not run on
         // a factorization that left no numerics: the PROBE predictor solves on it.
-        if (!kkt_no_numerics && (this->inequal_cons_ > 0 || this->bounds_)) {
+        if (!kkt_no_numerics && this->has_barrier_terms()) {
             if (force_monotone_barrier) {
                 // Ipopt's default restoration mu_strategy is MONOTONE: while the
                 // nested l1 phase is active the barrier parameter must follow the
@@ -4870,8 +4879,7 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
         } else if (mu_event) {
             this->acceptance_->reset();
         } else if (nested_active && !force_monotone_barrier && !kkt_no_numerics &&
-                   (this->inequal_cons_ > 0 || this->bounds_) && !governor_->in_monotone_mode())
-            [[unlikely]] {
+                   !governor_->in_monotone_mode()) [[unlikely]] {
             // A nested restoration phase run by a governor with its own free mode (the monitored
             // governor; a free governor without one is routed to the monotone schedule above):
             // the free mode moves mu without a mu_event, and the phase's filter would keep
