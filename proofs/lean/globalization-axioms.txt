@@ -659,3 +659,39 @@
 'GlobalizationProofs.Nonsmooth.powell_soc_armijo_via_conjunct' depends on axioms: [propext,
  Classical.choice,
  Quot.sound]
+'GlobalizationProofs.IpmInertiaFree.inertiaFree_scalar' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmInertiaFree.transpose_mulVec_dot' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmInertiaFree.slope_identity' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmInertiaFree.inertiaFree_descent' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmInertiaFree.inertiaFree_descent_feasible' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.IpmInertiaFree.inertiaFree_strict' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmInertiaFree.inertiaFree_descent_of_nonpos' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.IpmInertiaFree.inertiaFree_bound_sigma' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmInertiaFree.inertiaFree_bound_general' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.IpmInertiaFree.inertiaFree_descent_Jd' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmInertiaFree.deltaC_test_admits_ascent' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.IpmInertiaFree.shipped_slope_identity' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmInertiaFree.l1_nonneg' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmInertiaFree.l1_neg' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmInertiaFree.l1_add_le' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmInertiaFree.dot_le_norm_mul_l1' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmInertiaFree.max_le_bound' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmInertiaFree.inertiaFree_descent_cz32' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmInertiaFree.inertiaFree_descent_Jd_cz32' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.IpmInertiaFree.inertiaFree_descent_Jd_cz32_feas' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.IpmInertiaFree.inertiaFree_consistent' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmInertiaFree.inertiaFree_feasible_consistent' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
