@@ -29,8 +29,10 @@
 #include <Eigen/Core>
 #include <gtest/gtest.h>
 
+#include <hven/detail/ipm/globalization/feasibility_switch_recovery.h>
 #include <hven/detail/ipm/globalization/globalization_mechanism.h>
 #include <hven/detail/ipm/globalization/recovery_chain.h>
+#include <hven/detail/ipm/globalization/restoration.h>
 #include <hven/detail/ipm/globalization/watchdog.h>
 #include <hven/ipm/ipm_iterate.h>
 
@@ -777,6 +779,150 @@ TEST(WatchdogRecoveryDecorator, ResetPropagatesToInner) {
 // caller bug and must throw rather than defer a null dereference to solve time.
 TEST(WatchdogRecoveryDecorator, NullInnerThrowsAtConstruction) {
     EXPECT_THROW(WatchdogRecovery(nullptr), std::invalid_argument);
+}
+
+///////////////////////////////////////////////////////////////////////////////
+// The watchdog and restoration (Ipopt BacktrackingLineSearch: StopWatchDog runs before any
+// restoration call, so restoration never starts from a relaxed trial point; the restoration phase
+// runs its own line search, never the outer watchdog).
+///////////////////////////////////////////////////////////////////////////////
+
+// A restoration strategy that is only a phase flag: active or not, nested or not.
+class FlagRestoration final : public hven::detail::RestorationStrategy {
+  public:
+    FlagRestoration(bool active, bool nested) : active_(active), nested_(nested) {}
+    void enter_restoration(const ProgressMeasures &, const Eigen::Ref<const Eigen::VectorXd> &,
+                           double) override {}
+    void exit_restoration() override {}
+    bool is_active() const override { return active_; }
+    bool is_nested() const override { return nested_; }
+    void reset() override {}
+    double proximal_objective(const Eigen::Ref<const Eigen::VectorXd> &) const override {
+        return 0.0;
+    }
+    void add_proximal_gradient(const Eigen::Ref<const Eigen::VectorXd> &,
+                               Eigen::Ref<Eigen::VectorXd>) const override {}
+    const Eigen::VectorXd &proximal_diagonal() const override { return diag_; }
+    const ProgressMeasures &reference() const override { return reference_; }
+    void note_iteration() override {}
+    bool entry_permitted(double, const SolverContext &) const override { return permit_; }
+
+    bool permit_ = true;
+
+  private:
+    bool active_, nested_;
+    Eigen::VectorXd diag_;
+    ProgressMeasures reference_;
+};
+
+// Inside a nested l1 phase the watchdog never arms: its snapshot and revert hold neither the
+// elastic pairs nor their multipliers. Every rejection goes to the wrapped chain, none is counted.
+// (Before: armed at the tenth in-phase rejection.)
+TEST(WatchdogRestoration, NeverArmsInsideANestedPhase) {
+    InertSolverContext inert;
+    FlagRestoration phase(/*active=*/true, /*nested=*/true);
+    inert.restoration_ = &phase;
+    SolverContext ctx = inert.ctx();
+    WatchdogUnusedAcceptance acceptance;
+    WatchdogUnusedMechanism mechanism;
+    auto inner = std::make_unique<WatchdogSpyRecovery>(Action::kAcceptAsIs);
+    WatchdogSpyRecovery *inner_ptr = inner.get();
+    WatchdogRecovery watchdog(std::move(inner));
+    Index watchdog_activations = 0;
+    for (int i = 0; i < 3 * kWatchdogShortenedIterTrigger; ++i) {
+        Eigen::VectorXd v = Eigen::VectorXd::Constant(1, 1.0);
+        IpmIterate citer;
+        double alpha = 1.0;
+        int resolved_depth = kRecoveryDepthUnresolved;
+        const Action action =
+            drive_watchdog(watchdog, ctx, acceptance, mechanism, v, citer, /*mu=*/1.0,
+                           /*prim_obj=*/10.0, alpha, resolved_depth, watchdog_activations);
+        EXPECT_EQ(action, Action::kAcceptAsIs);
+        EXPECT_EQ(resolved_depth, kRecoveryDepthUnresolved);
+    }
+    EXPECT_EQ(watchdog_activations, 0);
+    EXPECT_EQ(inner_ptr->calls_, 3 * kWatchdogShortenedIterTrigger);
+    Eigen::VectorXd v = Eigen::VectorXd::Constant(1, 2.0);
+    EXPECT_FALSE(watchdog.cancel_watchdog(v, ctx));
+    EXPECT_EQ(v[0], 2.0);
+}
+
+// An armed watchdog cancels at a restoration entry door by reverting to its reference point
+// (Ipopt StopWatchDog), once; a closed window has nothing to cancel.
+TEST(WatchdogRestoration, CancelRevertsAnArmedWindowToItsReferencePoint) {
+    InertSolverContext inert;
+    SolverContext ctx = inert.ctx();
+    WatchdogUnusedAcceptance acceptance;
+    WatchdogUnusedMechanism mechanism;
+    WatchdogRecovery watchdog(std::make_unique<WatchdogSpyRecovery>(Action::kAcceptAsIs));
+    Index watchdog_activations = 0;
+    Eigen::VectorXd v = Eigen::VectorXd::Constant(1, 5.0);
+    EXPECT_FALSE(watchdog.cancel_watchdog(v, ctx)) << "nothing armed";
+    for (int i = 0; i < kWatchdogShortenedIterTrigger; ++i) { // arms on the last, at 5.0
+        IpmIterate citer;
+        double alpha = 1.0;
+        int resolved_depth = kRecoveryDepthUnresolved;
+        drive_watchdog(watchdog, ctx, acceptance, mechanism, v, citer, /*mu=*/1.0,
+                       /*prim_obj=*/10.0, alpha, resolved_depth, watchdog_activations);
+    }
+    ASSERT_EQ(watchdog_activations, 1);
+    v[0] = 7.0; // a relaxed trial point
+    EXPECT_TRUE(watchdog.cancel_watchdog(v, ctx));
+    EXPECT_EQ(v[0], 5.0);
+    v[0] = 7.0;
+    EXPECT_FALSE(watchdog.cancel_watchdog(v, ctx)) << "the window is closed";
+    EXPECT_EQ(v[0], 7.0);
+}
+
+// The chain's own entry door: a window the current rejection closed on its progress reading hands
+// the rejection on unresolved, and the feasibility switch would enter restoration from the relaxed
+// trial point. It cancels instead -- kRetry at alpha = 0 on the reference point -- and the next
+// unresolved rejection (the window closed) is the entry, here the nested soft pre-stage.
+TEST(WatchdogRestoration, TheFeasibilitySwitchCancelsAnOpenWindowInsteadOfEntering) {
+    InertSolverContext inert;
+    FlagRestoration outer(/*active=*/false, /*nested=*/true);
+    outer.permit_ = false; // refused while the window builds up, then permitted
+    inert.restoration_ = &outer;
+    SolverContext ctx = inert.ctx();
+    WatchdogUnusedAcceptance acceptance;
+    WatchdogUnusedMechanism mechanism;
+    hven::detail::FeasibilitySwitchRecovery chain(std::make_unique<WatchdogRecovery>(
+        std::make_unique<WatchdogSpyRecovery>(Action::kAcceptAsIs)));
+    WatchdogChainDrive d;
+    d.v = Eigen::VectorXd::Constant(1, 50.0);
+    for (int i = 0; i < kWatchdogShortenedIterTrigger; ++i) { // arms on the last, at 50
+        d.citer = IpmIterate{};
+        d.resolved_depth = kRecoveryDepthUnresolved;
+        const Action action = chain.on_step_rejected(
+            d.citer, d.iters, ctx, acceptance, mechanism,
+            hven::IpmLineSearchMode::kAugmentedLagrangian, 1.0, 1e-3, /*prim_obj=*/10.0, 0.0, d.v,
+            d.v, d.v, d.v, d.v, d.alpha, d.alphap, d.alphad, d.soc_steps, d.resolved_depth,
+            d.watchdog_activations);
+        if (i + 1 < kWatchdogShortenedIterTrigger)
+            ASSERT_EQ(action, Action::kAcceptAsIs) << "entry refused";
+    }
+    ASSERT_EQ(d.watchdog_activations, 1);
+    outer.permit_ = true;
+    d.v[0] = 80.0; // the relaxed trial point; its merit beats the reference's
+    d.citer = IpmIterate{};
+    d.alpha = 1.0;
+    d.resolved_depth = kRecoveryDepthUnresolved;
+    Action action = chain.on_step_rejected(
+        d.citer, d.iters, ctx, acceptance, mechanism, hven::IpmLineSearchMode::kAugmentedLagrangian,
+        1.0, 1e-3, /*prim_obj=*/5.0, 0.0, d.v, d.v, d.v, d.v, d.v, d.alpha, d.alphap, d.alphad,
+        d.soc_steps, d.resolved_depth, d.watchdog_activations);
+    EXPECT_EQ(action, Action::kRetry);
+    EXPECT_EQ(d.v[0], 50.0) << "the reference point";
+    EXPECT_EQ(d.alpha, 0.0);
+    EXPECT_EQ(d.resolved_depth, kRecoveryDepthWatchdog);
+    d.citer = IpmIterate{};
+    d.resolved_depth = kRecoveryDepthUnresolved;
+    action = chain.on_step_rejected(
+        d.citer, d.iters, ctx, acceptance, mechanism, hven::IpmLineSearchMode::kAugmentedLagrangian,
+        1.0, 1e-3, /*prim_obj=*/10.0, 0.0, d.v, d.v, d.v, d.v, d.v, d.alpha, d.alphap, d.alphad,
+        d.soc_steps, d.resolved_depth, d.watchdog_activations);
+    EXPECT_EQ(action, Action::kSoftFeasibilityStep);
+    EXPECT_EQ(d.resolved_depth, hven::detail::kRecoveryDepthRestoration);
 }
 
 } // namespace

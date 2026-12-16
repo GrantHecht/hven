@@ -208,15 +208,24 @@ class WatchdogRecovery : public RecoveryChain {
     /// the notification through to the wrapped chain.
     void notify_step_accepted() override {
         state_.record_accepted_iteration();
+        progress_unresolved_ = false;
         inner_->notify_step_accepted();
     }
 
+    /// Restoration entry and exit (the solver resets the chain at both): whatever window was
+    /// open is gone without a revert -- an entry door calls cancel_watchdog first.
     void reset() override {
         state_.reset();
+        progress_unresolved_ = false;
         snapshot_xsl_.resize(0);
         snapshot_bound_duals_ = BoundDualState{};
         inner_->reset();
     }
+
+    /// An open window at a restoration entry reverts to the reference point (see
+    /// RecoveryChain::cancel_watchdog): restoration never starts from a relaxed trial point, and
+    /// the snapshot never spans an entry.
+    bool cancel_watchdog(Eigen::VectorXd &XSL, SolverContext &ctx) override;
 
   private:
     std::unique_ptr<RecoveryChain> inner_;
@@ -230,6 +239,12 @@ class WatchdogRecovery : public RecoveryChain {
     /// iterate that no longer exists. Empty (stash/restore skipped) on a
     /// problem with no variable bounds.
     BoundDualState snapshot_bound_duals_;
+
+    /// The current rejection closed the window on the progress reading (kTrialProgress) and was
+    /// handed to the wrapped chain unresolved: the iterate is still the last relaxed trial point,
+    /// so a restoration entry this iteration cancels to the snapshot as an armed window does.
+    /// Cleared by the next rejection, an accepted step, a revert and reset().
+    bool progress_unresolved_ = false;
 };
 
 /// @brief Composes SOC and extended backtracking in a fixed order: SOC first.

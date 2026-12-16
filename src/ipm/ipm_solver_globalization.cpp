@@ -1860,6 +1860,17 @@ RecoveryChain::Action WatchdogRecovery::on_step_rejected(
     Eigen::VectorXd &DXSL, Eigen::VectorXd &XSL2, Eigen::VectorXd &RHS, Eigen::VectorXd &RHS2,
     double &alpha, double &alphap, double &alphad, Index &soc_steps, int &resolved_depth,
     Index &watchdog_activations) {
+    progress_unresolved_ = false;
+    // Never inside a nested l1 restoration phase: its iterate carries the elastic pairs (n, p and
+    // their multipliers), which neither the snapshot nor the revert holds, and the phase is its
+    // own problem (Ipopt's restoration runs its own line search, never the outer watchdog). The
+    // chain is reset at the phase's entry and exit, so no window spans either.
+    if (ctx.restoration_ != nullptr && ctx.restoration_->is_active() &&
+        ctx.restoration_->is_nested())
+        return inner_->on_step_rejected(Citer, iters, ctx, acceptance, mechanism, lsmode, obj_scale,
+                                        mu, prim_obj, barr_obj, XSL, DXSL, XSL2, RHS, RHS2, alpha,
+                                        alphap, alphad, soc_steps, resolved_depth,
+                                        watchdog_activations);
     // Always-available proxy for "did the point improve" — see the file
     // docstring for why prim_obj + barr_obj (rather than a per-variant merit
     // value) is used here.
@@ -1898,7 +1909,9 @@ RecoveryChain::Action WatchdogRecovery::on_step_rejected(
         // to the wrapped chain for its normal treatment. inner_ is enforced
         // non-null at construction (see the class doc) -- no
         // kAcceptAsIs/kRecoveryDepthUnresolved fallback branch is reachable
-        // here.
+        // here. The iterate is still the window's last relaxed trial point: a
+        // restoration entry this iteration cancels to the snapshot.
+        progress_unresolved_ = true;
         return inner_->on_step_rejected(Citer, iters, ctx, acceptance, mechanism, lsmode, obj_scale,
                                         mu, prim_obj, barr_obj, XSL, DXSL, XSL2, RHS, RHS2, alpha,
                                         alphap, alphad, soc_steps, resolved_depth,
@@ -1931,6 +1944,22 @@ RecoveryChain::Action WatchdogRecovery::on_step_rejected(
     }
     throw std::logic_error(
         "WatchdogRecovery::on_step_rejected: unreachable WatchdogState::Outcome");
+}
+
+bool WatchdogRecovery::cancel_watchdog(Eigen::VectorXd &XSL, SolverContext &ctx) {
+    if (!state_.armed() && !progress_unresolved_)
+        return false;
+    // Ipopt StopWatchDog: the reference iterate becomes the current one (primals and every
+    // multiplier) and the method goes on from there -- a restoration phase, if one is still
+    // needed, starts at the reference point. The bound multipliers revert with the primals, as
+    // on kTrialRevert; the snapshot never spans a nested phase (no window opens inside one and
+    // the chain is reset at its entry), so there are no elastic pairs to restore.
+    XSL = snapshot_xsl_;
+    if (ctx.bounds_)
+        *ctx.bound_duals_ = snapshot_bound_duals_;
+    state_.reset();
+    progress_unresolved_ = false;
+    return true;
 }
 
 // ChainedRecovery — tries SOC then extended backtracking (see watchdog.h's
@@ -2013,6 +2042,18 @@ RecoveryChain::Action FeasibilitySwitchRecovery::on_step_rejected(
     // entry_permitted). Either refusing keeps the inner take-as-is behavior.
     if (!ctx.restoration_->entry_permitted(constraint_violation, ctx))
         return inner;
+
+    // A watchdog window still open on this iterate (closed this rejection on its progress
+    // reading, the only way one reaches here) cancels instead: the iterate reverts to the
+    // watchdog's reference point, nothing is committed (alpha = 0), and restoration, if still
+    // warranted, is entered from the reference point at a later iteration (Ipopt: StopWatchDog
+    // before any restoration call).
+    if (inner_->cancel_watchdog(XSL, ctx)) {
+        alpha = 0.0; // XSL is the reference point; the commit XSL += 0 * DXSL is a no-op
+        Citer.accepted = true;
+        resolved_depth = kRecoveryDepthWatchdog;
+        return Action::kRetry;
+    }
 
     // The ladder is exhausted and a real restoration episode is warranted. Both
     // the soft pre-stage and the full switch belong to the restoration recovery

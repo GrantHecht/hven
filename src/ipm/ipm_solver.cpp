@@ -5155,7 +5155,15 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
             } else {
                 const double violation_sk = this->constraint_violation_l1(v_rhs);
                 if (this->restoration_ && !this->restoration_->is_active() &&
-                    this->restoration_->entry_permitted(violation_sk, ctx)) {
+                    this->restoration_->entry_permitted(violation_sk, ctx) &&
+                    this->recovery_->cancel_watchdog(XSL, ctx)) {
+                    // An open watchdog window cancels to its reference point instead of
+                    // entering restoration from a relaxed trial point (Ipopt: a step
+                    // computation failure inside the watchdog runs StopWatchDog first).
+                    alpha = 0.0;
+                    resolved_depth = kRecoveryDepthWatchdog;
+                } else if (this->restoration_ && !this->restoration_->is_active() &&
+                           this->restoration_->entry_permitted(violation_sk, ctx)) {
                     // Enter feasibility restoration, skipping the soft
                     // pre-stage, whose trial would be the very direction the
                     // exhausted factorization produced -- the same precedent as
@@ -5254,6 +5262,14 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
                         alpha = 0.0;
                         Citer.accepted = false;
                         exit_at_acceptable = true;
+                    } else if (this->restoration_ && !this->restoration_->is_active() &&
+                               this->restoration_->entry_permitted(violation_ue, ctx) &&
+                               this->recovery_->cancel_watchdog(XSL, ctx)) {
+                        // An open watchdog window cancels to its reference point instead
+                        // (Ipopt: an evaluation error inside the watchdog runs StopWatchDog).
+                        alpha = 0.0;
+                        Citer.accepted = false;
+                        resolved_depth = kRecoveryDepthWatchdog;
                     } else if (this->restoration_ && !this->restoration_->is_active() &&
                                this->restoration_->entry_permitted(violation_ue, ctx)) {
                         this->dispatch_restoration_entry(XSL, RHS, prim_obj, barr_obj, mu,

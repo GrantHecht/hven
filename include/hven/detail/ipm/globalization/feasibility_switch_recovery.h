@@ -112,6 +112,10 @@ class FeasibilitySwitchRecovery : public RecoveryChain {
         inner_->reset();
     }
 
+    bool cancel_watchdog(Eigen::VectorXd &XSL, SolverContext &ctx) override {
+        return inner_->cancel_watchdog(XSL, ctx);
+    }
+
   private:
     std::unique_ptr<RecoveryChain> inner_;
 
