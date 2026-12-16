@@ -1,6 +1,8 @@
 # SQP driver model: P1 definitions and P2 statements (statements-first)
 
-Status: **for the lead's review before the long push. UNREVIEWED.** Code pin `f651ed1f8`.
+Status: **APPROVED by the lead at `12ca39b20` (with conditions); P1 long push in progress,
+UNREVIEWED.** Code pin `ef0cc6796` (tag `v0.2.0`), re-pinned from `f651ed1f8` on 2026-12-16 by a
+byte-identity check of every cited range (`contracts/README.md` correction 15).
 Approved design: `sqp-driver-transition-design.md` (scratchpad), ruling of 2026-12-14, P0
 approval with conditions C1-C3.
 
@@ -157,8 +159,8 @@ The four instrumentation points are worklist LBL-1 … LBL-4:
   a non-finite `pred_df`, which the judge's finite guard rejects (FC:47-51), and the zero test
   fails on a non-finite norm. The model records `pred` with the QP answer, so `runMajor_cases`
   needs a row tying `pred` to `p`: "`p` not a finite size-`n` vector → `pred` not finite". That
-  row is [R] arithmetic (S:1218-1226), with QP-2 [I] for the size. It is to be added as QP-14
-  with the transcription lemmas.
+  row is [R] arithmetic (S:1218-1226), with QP-2 [I] for the size. Added as QP-14 at the re-pin
+  (`contracts/qp-subproblem.md`, status [R]).
 
 ## 4. P2 signatures
 

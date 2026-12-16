@@ -1,6 +1,6 @@
 # Contract sheet: KKT measurement and the feasibility gates
 
-Code pin `f651ed1f8`. UNREVIEWED (P0). Abbreviations are in `README.md`.
+Code pin `ef0cc6796`. UNREVIEWED (P0). Abbreviations are in `README.md`.
 
 ## Scope
 
@@ -24,7 +24,7 @@ def Gates.within (g : Gates) (t : ℝ) : Prop := g.engine ≤ t ∧ (g.callerGua
 -- `≤` on ℝ∞ₙ is false whenever either side is NaN (negation-safe), per SI:628-629.
 ```
 
-## C++ anchors (verified at `f651ed1f8`)
+## C++ anchors (verified at `ef0cc6796`)
 
 `measure_kkt` S:1266-1289. Re-measure note: S:8979-8986. Measurement into the row: S:9232-9241.
 `FeasibilityGates`: SI:623-652. `MajorState::feasibility_gates`: S:5550-5552. Convergence test:

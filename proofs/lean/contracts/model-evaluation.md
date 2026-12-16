@@ -1,6 +1,6 @@
 # Contract sheet: `Ev`, model evaluations (finite or non-finite outcomes; EvaluationError)
 
-Code pin `f651ed1f8`. UNREVIEWED (P0). Abbreviations are in `README.md`.
+Code pin `ef0cc6796`. UNREVIEWED (P0). Abbreviations are in `README.md`.
 
 ## Scope
 
@@ -33,7 +33,7 @@ inductive EvKind | values | refresh | hessianBuild | full
 def evOracle : EvKind → Point → (Vals ⊕ Exception) → Prop
 ```
 
-## C++ anchors (verified at `f651ed1f8`)
+## C++ anchors (verified at `ef0cc6796`)
 
 `eval_nlp` S:536-591; `eval_nlp_values` S:593-617; `constraint_violation_l1` S:655-669;
 `unevaluable_bundle` S:2841-2852; `trial_values` S:2872-2891; `trial_full` S:2895-2903;

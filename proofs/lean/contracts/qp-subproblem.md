@@ -1,6 +1,6 @@
 # Contract sheet: `Qp`, the QP subproblem dispatch (inexact)
 
-Code pin `f651ed1f8`. P0 APPROVED (2026-12-14); P1 revisions UNREVIEWED. Abbreviations are in
+Code pin `ef0cc6796`. P0 APPROVED (2026-12-14); P1 revisions UNREVIEWED. Abbreviations are in
 `README.md`.
 
 > **Q4 (determinism) is UNVERIFIED and UNUSED (condition C3).** Design §4's Q4, "equal inputs give
@@ -56,13 +56,20 @@ structure QpOut (n : ℕ) where
 def qpOracle (i : QpIn n) (o : QpOut n) : Prop := QP_1 i o ∧ QP_2 i o ∧ … ∧ QP_10 i o
 ```
 
-## C++ anchors (verified at `f651ed1f8`)
+## C++ anchors (verified at `ef0cc6796`)
 
 - Dispatch: S:10286-10403; `pending := none` at S:10405.
 - Walk solve plus inexact resolution: S:6920-6957.
 - Inexact rule: QIA:1-226 (banner QIA:4-50, `resolve_qp_inexact` at QIA:161), QIAC:144-175.
+  Re-pin note (2026-12-16): between `f651ed1f8` and `ef0cc6796` the banner's QIA:27-29 were
+  reworded (comment only: "second order unverified" is now glossed as "an H not known convex
+  whose inertia read at the answer was not a clean agreement"). No row reads that clause, and
+  QIA:10, 161, 196-221 and QIAC:144-175 are byte-identical (README correction 15).
+- `predicted_decrease`: S:1218-1226; its quasi-Newton form
+  `src/sqp/quasi_newton/qn_lift_bridge.cpp:133-143`; the driver's reads S:11229-11230,
+  11326-11327, 11415-11416 (QP-14).
 - Cap retry: S:10544-10646. Seams: S:10661-10742. Stagnation projection: S:10749-10756 → S:1354-1374.
-- `QpStatus`: SST:53-59. `QpSolution`: QPP:216-282.
+- `QpStatus`: SST:54-60. `QpSolution`: QPP:216-282.
 - `qp_failure_is_retryable`: S:1291-1310. `release_step_limit_pins`: S:7003-7024.
 
 ## Contract rows
@@ -83,7 +90,9 @@ def qpOracle (i : QpIn n) (o : QpOut n) : Prop := QP_1 i o ∧ QP_2 i o ∧ … 
 | QP-12 | **Production scope.** The model is of the production build. Under `HVEN_TESTING`, the seam `perturb_restoration_walk_step` (S:10704-10714) edits an `optimal` answer's `x` and can break QP-3 and QP-4 in the test build. The other seams write only `status`, `x` on non-optimal answers, flags and counters. [R] | S:10661-10742 | yes: **replay configuration check**: a conformance replay that asserts QP-3 or QP-4 must run with that seam at 0 (its default) | scope of every QP row |
 | QP-13 | **The retry rung is transcribed, not assumed.** `next_rung() = choose_retry_rung(in)` (S:10797-10812 → S:1316-1341) returns a rung **not in** `in.used = st.retry_rungs_used`, or `kNone`; `take_rung(r)` ORs `r` into `retry_rungs_used` (S:10816), and only S:8488, 11253, 11381 clear it. So a run of rung-taking majors at one iterate strictly grows the used set. [R] | S:1316-1341, 10797-10856, 8488, 11253, 11381 | yes: **UNIT** on `choose_retry_rung`: the result is never in `used`, and each rung's precondition | F2, E1, T10–T12 (`NF`); P2 ST-2 `rung_fresh`, `stay_run_bounded` |
 
-**Counts: 13 rows. 12 assertable, 1 not assertable.**
+| QP-14 | **`pred` is not finite when `p` is not a finite vector (transcribed arithmetic).** The driver's `pred_df = predicted_decrease(qp, p)` (S:1218-1226, or the quasi-Newton form at `qn_lift_bridge.cpp:133-143`) is `-(g·p + ½·quadratic)`, and both forms compute the dense linear term `g·p` over all of `p`. If some `p_i` is `±inf` or NaN, the product `g_i·p_i` is `±inf` or NaN for every double `g_i` (`0·inf = NaN`), and an IEEE sum with a non-finite summand is non-finite in any order; `½·x` and `-(x)` keep it non-finite. A mis-sized `p` throws (`invalid_argument`, the exception exit), so it never reaches a judge. Model: `q.p = none → q.pred.fin = none`, for the dispatch answer and for the ladder's projected answer `proj` (S:11415-11416 computes `pred_df` from whichever answer E3 left in `mj.qs`). [R] arithmetic; the size half rests on QP-2 [I]. | S:1218-1226, 11229-11230, 11326-11327, 11415-11416; `qn_lift_bridge.cpp:133-143` | yes: **UNIT** on `predicted_decrease` and `QnLiftBridge::predicted_decrease` with a `p` holding `inf`, `-inf`, NaN (and `g_i = 0` at that entry); **ASSERT @ S:11417**: `!mj.qs.x.allFinite() → !std::isfinite(mj.ctx.pred_df)` | the `accept` constructor through `accept_has_step` and `runMajor_cases` (P1): an accepted trial point exists |
+
+**Counts: 14 rows. 13 assertable, 1 not assertable.**
 
 ## NOT promised (condition 4)
 

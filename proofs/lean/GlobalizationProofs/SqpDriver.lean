@@ -2,7 +2,7 @@ import GlobalizationProofs.SqpElastic
 import GlobalizationProofs.SqpRetraction
 
 /-!
-# The SQP driver transition model, P1 top-level definitions (pin f651ed1f8)
+# The SQP driver transition model, P1 top-level definitions (pin ef0cc6796, tag v0.2.0)
 
 Status: **P1 statements-first. UNREVIEWED.** This module holds the top-level DEFINITIONS of the
 formal model of hven's SQP driver: the state record, the configuration, the oracle relations
@@ -12,7 +12,10 @@ It proves nothing. The transcription lemmas, the exhaustiveness lemma `runMajor_
 P2 discharges come after the lead's review of these definitions and of the P2 signatures in
 `proofs/lean/notes/sqp-driver-p1p2-statements.md`.
 
-Code pin: `f651ed1f8`. Abbreviations as in `proofs/lean/contracts/README.md`:
+Code pin: `ef0cc6796` (tag `v0.2.0`). Re-pinned from `f651ed1f8` on 2026-12-16 by a byte-identity
+check of every cited range (`contracts/README.md` correction 15): only the `SST` anchors moved
+(`QpStatus`, `SolveStatus`, content identical); no `Major` constructor's anchor changed.
+Abbreviations as in `proofs/lean/contracts/README.md`:
 S = `src/sqp/sqp_solver.cpp`, SI = `include/hven/detail/sqp/sqp_solver_impl.h`,
 FH/FC = `funnel.h`/`funnel.cpp`, TRH = `trust_region.h`, RH = `restoration.h`.
 
@@ -440,7 +443,7 @@ def admissible {σ : Sig} (cfg : Cfg) (s : DState σ) : Prop :=
 
 /-! ## 6. Oracles (contract sheets in `proofs/lean/contracts/`) -/
 
-/-- `QpStatus` (SST:53-59). -/
+/-- `QpStatus` (SST:54-60). -/
 inductive QpStatus
   | optimal
   | iterLimit
@@ -506,7 +509,7 @@ structure SocAns (σ : Sig) where
   lamE : Vec σ.me
   lamI : Vec σ.mi
 
-/-- `SolveStatus` (SST:162-180), as the restoration read-back sees it. -/
+/-- `SolveStatus` (SST:164-182), as the restoration read-back sees it. -/
 inductive SolveStatus
   | optimal
   | infeasible
@@ -610,7 +613,7 @@ def Oracles.Contract {σ : Sig} (O : Oracles σ) : Prop :=
 
 /-! ## 7. Conformance labels (condition 1; `contracts/sqp-driver-conformance-labels.md`) -/
 
-/-- The 22 path-ending push sites of `run_major` at f651ed1f8, one label each. -/
+/-- The 22 path-ending push sites of `run_major` at ef0cc6796, one label each. -/
 inductive Label
   | ROLLBACK
   | NONFINITE_ITERATE
@@ -647,7 +650,7 @@ def Label.all : List Label :=
 instance : Fintype Label :=
   Fintype.ofList Label.all (by intro x; cases x <;> simp [Label.all])
 
-/-- The push site (line of S at f651ed1f8) of each label: the census of design §2.1. -/
+/-- The push site (line of S at ef0cc6796) of each label: the census of design §2.1. -/
 def Label.pushSite : Label → ℕ
   | .ROLLBACK => 9447
   | .NONFINITE_ITERATE => 9503

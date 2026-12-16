@@ -15,8 +15,11 @@ Conditions of the P0 approval:
 - **C3.** QP determinism (design Q4) is UNVERIFIED and unused until P5 re-opens; the
   `qp-subproblem.md` header says so.
 
-**Code pin: `f651ed1f8`** (`f651ed1f848f9be498d034e498e4f77da3c7ab51`). Every C++ anchor in these
-sheets was read at that pin with `git show f651ed1f8:<path>`. Nothing was read from a working tree.
+**Code pin: `ef0cc6796`** (`ef0cc6796cb34a28751443fe29dfc8952e6d3459`, tag `v0.2.0`). The anchors
+were first read at `f651ed1f8` with `git show f651ed1f8:<path>`, and re-pinned to `ef0cc6796` on
+2026-12-16 (lead condition 2) by a scripted byte-identity check of every cited range: the text of
+each range at `f651ed1f8` against the same range at `ef0cc6796` (correction 15). Nothing was read
+from a working tree.
 When the driver moves (v0.2.1 changes the failure-step commit, the restoration hand-back gates
 and the radius handling), each sheet must be re-pinned row by row. A row whose anchor changed
 meaning is struck, not edited silently.
@@ -36,7 +39,7 @@ assumption is a **row**. For each row, the sheet states:
 |---|---|
 | id | A stable row id, for example `QP-2`. Theorem docstrings cite rows by id. |
 | statement | The postcondition, over the oracle's inputs and outputs. It carries a tag: **[R]** read directly at the cited lines, or **[I]** inferred from code that was read but not traced end-to-end. |
-| code anchor | File and lines at `f651ed1f8`. |
+| code anchor | File and lines at `ef0cc6796`. |
 | assertable? | **yes**: the shape of the assert or test, and where it would sit. **NOT ASSERTABLE**: why not. |
 | consumed by | The design constructor (N1, T1 … A6, R0 … R6, W1 … W7) or discharge target ((a) … (f), the P2 items) that uses the row. "none in P1/P2" is a legal entry. It means the row is recorded for a HELD phase. |
 
@@ -72,7 +75,7 @@ contract.
 
 | Sheet | Oracle (design §1.4 / §4) | Rows | Assertable | Not assertable |
 |---|---|---|---|---|
-| [qp-subproblem.md](qp-subproblem.md) | `Qp`: the whole QP dispatch | 13 | 12 | 1 |
+| [qp-subproblem.md](qp-subproblem.md) | `Qp`: the whole QP dispatch | 14 | 13 | 1 |
 | [model-evaluation.md](model-evaluation.md) | `Ev`: model evaluation | 9 | 8 | 1 |
 | [linear-algebra.md](linear-algebra.md) | factorization outcomes the driver branches on | 7 | 5 | 2 |
 | [kkt-measurement.md](kkt-measurement.md) | `measure_kkt` and the feasibility gates | 6 | 6 | 0 |
@@ -84,7 +87,7 @@ contract.
 | [multiplier-proposals.md](multiplier-proposals.md) | `Pol`: polish and Hessian-free multipliers | 5 | 5 | 0 |
 | [environment.md](environment.md) | `Env`: callback, stop token, QP stop flag, clock | 9 | 8 | 1 |
 | [floating-point.md](floating-point.md) | the driver's own arithmetic | 18 | 15 | 3 |
-| **Total** | | **121** | **108** | **13** |
+| **Total** | | **122** | **109** | **13** |
 
 Also here: [sqp-driver-conformance-labels.md](sqp-driver-conformance-labels.md), the condition 1
 LABEL table (FINAL for P1, with its Lean mapping), and
@@ -94,7 +97,7 @@ over quantities the code has in hand at the push.
 
 ## Conventions
 
-File abbreviations, all at `f651ed1f8`:
+File abbreviations, all at `ef0cc6796`:
 
 | Abbrev. | Path |
 |---|---|
@@ -187,3 +190,32 @@ the design before P1 transcribes the affected constructor.
 13. **Design §1.5.g C1.** The commit also sets `have_seed := true` (S:12220).
 14. **C1 upgrades.** QP-9 and EQ-7 (frames) and FP-5 (radius never NaN) are now [R], by a
     per-field write census of S. QP-13 (the retry rung is fresh) is new, [R].
+
+## Corrections found at the re-pin to v0.2.0 (2026-12-16)
+
+15. **Re-pin `f651ed1f8` → `ef0cc6796` (tag `v0.2.0`), lead condition 2.** Every cited
+    `file:line` range in `GlobalizationProofs/SqpDriver.lean`, the P1/P2 note and these sheets
+    (including `LINUX-WORKLIST.md` and the labels table, plus the 22 `Label.pushSite` lines) was
+    compared byte for byte between the two pins by a script kept outside the repository: 737
+    distinct ranges, 733 identical at the same lines, 2 identical at shifted lines, 2 changed.
+    - **Shifted (content identical):** SST:53-59 → SST:54-60 (`QpStatus`; `SqpDriver.lean`,
+      `qp-subproblem.md`) and SST:162-180 → SST:164-182 (`SolveStatus`; `SqpDriver.lean`,
+      `restoration-subsolve.md`). Cause: doc-comment rewording above them in `solver_status.h`.
+    - **Changed:** QIA:1-226 and its banner QIA:4-50 (`qp-subproblem.md` "C++ anchors"). Only
+      QIA:27-29 differ, a comment: the gloss of "second order unverified" now reads "an H not
+      known convex whose inertia read at the answer was not a clean agreement" instead of "a
+      nonconvex H without a trusted inertia verdict". No row reads that clause; the cited
+      sub-ranges QIA:10, 161 and 196-221 and QIAC:144-175 are identical, so the inexact rule's
+      code is unchanged. The anchors stand at the same lines; no model transcription changes,
+      and no `Major` constructor cites QIA, so no "INVALIDATED BY" line changes.
+    - The v0.2.0 code changes outside these ranges (the walk's mu-free re-read flag in
+      `src/qp/walk/walk_engine.cpp`, the SSN `second_order` reset order in
+      `src/qp/ssn/ssn_engine.cpp`, the second-order wording in `qp_second_order.h`, `qp_types.h`,
+      `qp_options_fields.h`) are not cited by any anchor of these sheets. S, SI, FH, FC, TRH, RH,
+      EH, SOCH, SER, SO2H/SO2C, QPP, OC, SOPT, SVT, AES, EB, QIAC, `common_options.cpp` and
+      `qn_lift_bridge.cpp` are byte-identical between the
+      pins.
+    - The other Lean modules of `GlobalizationProofs/` (reviewed batches) keep their own
+      `f651ed1f8` pins; this re-pin covers the SQP driver model and its sheets only.
+16. **QP-14 (new, [R]).** `pred` is not finite when `p` is not a finite vector. Added to
+    `qp-subproblem.md` as the P1/P2 note §3 proposed; the model's `accept_has_step` consumes it.

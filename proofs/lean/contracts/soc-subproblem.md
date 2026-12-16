@@ -1,6 +1,6 @@
 # Contract sheet: `Soc`, the second-order-correction build and re-solve (non-reduced branch)
 
-Code pin `f651ed1f8`. UNREVIEWED (P0). Abbreviations are in `README.md`.
+Code pin `ef0cc6796`. UNREVIEWED (P0). Abbreviations are in `README.md`.
 
 ## Scope
 
@@ -32,7 +32,7 @@ structure SocOut (n : ℕ) where
 def socOracle : QpIn n → SocOut n → Prop     -- QpIn with lo/up = qp's, Δ := st.delta
 ```
 
-## C++ anchors (verified at `f651ed1f8`)
+## C++ anchors (verified at `ef0cc6796`)
 
 Gate: S:11529-11530. Build: S:11539-11549; SER:25-50; SOCH:25-46. Solve: S:11553-11574. Use:
 S:11651-11701. Commit: S:12161-12171.

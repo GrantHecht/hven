@@ -1,6 +1,6 @@
 # Contract sheet: `EqbSt`, the equality basis (opaque, nondeterministic refresh)
 
-Code pin `f651ed1f8`. P0 APPROVED (2026-12-14); P1 revisions UNREVIEWED. Abbreviations are in `README.md`; EB =
+Code pin `ef0cc6796`. P0 APPROVED (2026-12-14); P1 revisions UNREVIEWED. Abbreviations are in `README.md`; EB =
 `include/hven/detail/sqp/equality_basis.h`.
 
 ## Scope
@@ -25,7 +25,7 @@ structure EqbEffect where
 def eqbStep : EqbSite → EqbSt → (EqbSt × EqbEffect) → Prop       -- nondeterministic
 ```
 
-## C++ anchors (verified at `f651ed1f8`)
+## C++ anchors (verified at `ef0cc6796`)
 
 `drop_row_coordinate_carries`: S:8972-8978. Rebuild-time refuse/refresh/hand-off: S:10131-10152.
 Build-time reduce: S:10164-10169 (B1) and S:10202-10207 (B2). `take_rung` recompute:

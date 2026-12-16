@@ -1,6 +1,6 @@
 # Contract sheet: linear algebra and factorization outcomes, where the driver branches on them
 
-Code pin `f651ed1f8`. UNREVIEWED (P0). Abbreviations are in `README.md`.
+Code pin `ef0cc6796`. UNREVIEWED (P0). Abbreviations are in `README.md`.
 
 ## Scope
 
@@ -32,7 +32,7 @@ constrain how the channels above may carry such outcomes.
 --   work : ℕ × ℕ  (factorizations)                             (all of the above)
 ```
 
-## C++ anchors (verified at `f651ed1f8`)
+## C++ anchors (verified at `ef0cc6796`)
 
 - `run_major` S:8965-11909 and the caller arm S:11979-12421: searched for factorization/inertia
   branches (none found outside counter accumulation).

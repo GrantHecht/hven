@@ -1,6 +1,6 @@
 # SQP driver conformance labels (draft of condition 1's LABEL table)
 
-Code pin `f651ed1f8`. **FINAL for P1** (statements-first; UNREVIEWED until the lead signs the P1
+Code pin `ef0cc6796`. **FINAL for P1** (statements-first; UNREVIEWED until the lead signs the P1
 definitions). Abbreviations are in `README.md`. The Lean side is
 `GlobalizationProofs/SqpDriver.lean`: `Label` (the 22), `Leaf` (a label with its sub-labels, the
 replay's natural key), and `Major` (one constructor per leaf row below; see "Lean mapping"). Every
@@ -29,7 +29,7 @@ A **suffix** after `·` is decided after the push, in the caller arm (the commit
   **by construction**. `Major` is the graph of `runMajor`, and `runMajor_cases` maps each result
   to its leaf. That is a statement about the **model only**.
 - **Model↔code completeness is not a Lean theorem.** It rests on two things outside Lean:
-  1. **This 22-site census.** At `f651ed1f8`, `push_history(` occurs at exactly 23 lines of S:
+  1. **This 22-site census.** At `ef0cc6796`, `push_history(` occurs at exactly 23 lines of S:
      S:9411 (inside `end_with_attempt`, the terminal second row; not path-ending) and the 22
      path-ending sites below. [R: a grep of the whole file] Every path through a major pushes
      exactly one path-ending row, and the code itself enforces it: S:11980-11986 throws

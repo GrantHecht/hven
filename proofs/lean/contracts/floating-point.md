@@ -1,6 +1,6 @@
 # Contract sheet: floating-point evaluation of the driver's own arithmetic
 
-Code pin `f651ed1f8`. P0 APPROVED (2026-12-14); P1 revisions UNREVIEWED. Abbreviations are in `README.md`.
+Code pin `ef0cc6796`. P0 APPROVED (2026-12-14); P1 revisions UNREVIEWED. Abbreviations are in `README.md`.
 
 ## Scope
 
@@ -26,7 +26,7 @@ def shrinkHitsFloor (Δ : Radius) (Δmin : ℝ) : Prop := ∃ r : ℝ, Δ = r �
 def shrunk (Δ : Radius) (Δmax : Radius) : Radius := match Δ with | (r : ℝ) => r * (1/2) | ⊤ => Δmax
 ```
 
-## C++ anchors (verified at `f651ed1f8`)
+## C++ anchors (verified at `ef0cc6796`)
 
 `shrink_hits_floor`/`shrunk_radius`/`restoration_restart_radius`: S:12448-12460. Growth:
 S:12141-12147, TRH:37-53. Radius writes: S:6089-6092, 8484, 9452, 10820, 11864, 12146 (and the

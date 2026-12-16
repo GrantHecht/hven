@@ -1,6 +1,6 @@
 # Contract sheet: `Resto`, restoration as a SUB-SOLVE ORACLE
 
-Code pin `f651ed1f8`. P0 APPROVED (2026-12-14); P1 revisions UNREVIEWED. Abbreviations are in `README.md`.
+Code pin `ef0cc6796`. P0 APPROVED (2026-12-14); P1 revisions UNREVIEWED. Abbreviations are in `README.md`.
 
 ## Scope and ruling
 
@@ -23,7 +23,7 @@ that the sub-solve resumes, reduces `h`, or lands in the box.
 
 ```lean
 structure SubOut (n : ℕ) where
-  status     : SolveStatus          -- rs.status, any of the 10 values (SST:162-180)
+  status     : SolveStatus          -- rs.status, any of the 10 values (SST:164-182)
   xr         : Option (Vec n)       -- phase_wrapper->original_x(rs.x); none ↔ not all finite
   evr        : Option Vals          -- trial_full at xr (S:8067-8069)
   kktFin     : Bool                 -- kkt_r.finite
@@ -51,7 +51,7 @@ def restoOracle cfg s cand iter : RestoResult n → Prop :=
            (¬ refusedBy … ∧ ∃ o, subOracle (subIn cfg s cand) o ∧ r = restoStep cfg s cand iter allRows o)
 ```
 
-## C++ anchors (verified at `f651ed1f8`)
+## C++ anchors (verified at `ef0cc6796`)
 
 Entry: S:7193-7277. Sub-driver construction: S:3224-3230, 7462-7550, 7800-7835. Phase run:
 S:8008-8046. Read-back: S:8056-8078. Escape loop: S:8134-8312. Stop handling: S:8328-8350.

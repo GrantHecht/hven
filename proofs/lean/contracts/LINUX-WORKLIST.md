@@ -1,6 +1,6 @@
 # LINUX-WORKLIST: the v0.2.1 work order for the SQP conformance replay
 
-Code pin `f651ed1f8`. Status: **P1, UNREVIEWED.** This file is condition C2 of the P0 approval.
+Code pin `ef0cc6796`. Status: **P1, UNREVIEWED.** This file is condition C2 of the P0 approval.
 It lists, one line each, every ASSERT, UNIT, TRACE and static check that the contract sheets in
 this directory call for, the four label-instrumentation points, the label emission itself, and
 the readings the P1 model RECORDS rather than transcribes (`GlobalizationProofs/SqpDriver.lean`,
@@ -60,6 +60,8 @@ listed at the end so that the count is complete.
 - QP-10 | TRACE @ S:11141 | `row.region_limited`, `row.radius_binding`, `row.cap_binding`
 - QP-12 | replay configuration @ S:10704-10714 | any replay asserting QP-3 or QP-4 runs with `perturb_restoration_walk_step == 0`
 - QP-13 | UNIT @ S:1316-1341 | `choose_retry_rung`: the returned rung is never in `in.used`; each rung's own precondition (shrink: cuts; cold: warm non-empty; algebra/reg: walk-owned; reg: dependent-or-zero and a changed value)
+- QP-14 | UNIT @ S:1218-1226 and `qn_lift_bridge.cpp:133-143` | `predicted_decrease` (both forms) returns a non-finite value for a `p` holding `inf`, `-inf` or NaN, including at an entry with `g_i = 0`
+- QP-14 | ASSERT @ S:11417 | `!mj.qs.x.allFinite() → !std::isfinite(mj.ctx.pred_df)`
 
 ## model-evaluation.md
 
