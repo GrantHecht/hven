@@ -841,3 +841,7 @@
  Quot.sound]
 'GlobalizationProofs.IpmV021.SocCommit.a7_literal_breaks_T1' depends on axioms: [propext, Classical.choice, Quot.sound]
 'GlobalizationProofs.IpmV021.SocCommit.commitS_none_tag' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.SocCommit.v021S_T1' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.SocCommit.v021S_T1_mono' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.SocCommit.v021S_no_cycle' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.SocCommit.v021S_theta_tendsto' depends on axioms: [propext, Classical.choice, Quot.sound]

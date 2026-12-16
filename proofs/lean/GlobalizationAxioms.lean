@@ -610,3 +610,7 @@ import GlobalizationProofs
 #print axioms GlobalizationProofs.IpmV021.SocCommit.commitS_none_lands_admissible
 #print axioms GlobalizationProofs.IpmV021.SocCommit.a7_literal_breaks_T1
 #print axioms GlobalizationProofs.IpmV021.SocCommit.commitS_none_tag
+#print axioms GlobalizationProofs.IpmV021.SocCommit.v021S_T1
+#print axioms GlobalizationProofs.IpmV021.SocCommit.v021S_T1_mono
+#print axioms GlobalizationProofs.IpmV021.SocCommit.v021S_no_cycle
+#print axioms GlobalizationProofs.IpmV021.SocCommit.v021S_theta_tendsto

@@ -429,6 +429,149 @@ theorem commitS_none_tag {r : ℝ} {αtop αmin : X → ℝ} {S : SocRule X}
   · exact tag_refH P η D αtop seq k (hαtop _) (tag_trial_top D αtop seq k) (by rw [he])
       (by rw [he]; exact hm) hns (by rw [he]; exact hp)
 
+/-! ## T1 and the feasibility schemas over `LRunS`
+
+The reviewed statements of `IpmV021Commit` (`v021_T1`, `v021_T1_mono`, `v021_no_cycle`,
+`v021_theta_tendsto`) with `LRun` replaced by `LRunS` and an implicit `S`. -/
+
+/-- **T1 for SOC-enabled v0.2.1 runs.** As `v021_T1`: along every labelled run from `F_0` whose
+exceptions have the admissible shape, (iii) every filter is up-closed and contains `F_0`; one step
+after every UNLABELLED commit (an SOC accept included), (i) the iterate is admissible and (iv)
+`θ < θ_max`. For an SOC accept (i) comes from the filter test on the corrected point (and, for
+`socH`, from (18)); Armijo is not read. The filter test on the corrected point is exact here and
+toleranced in the code (rule 7). -/
+theorem v021S_T1 {r : ℝ} {αtop αmin : X → ℝ} {S : SocRule X} {ExcOK : Exc → FSt X → FSt X → Prop}
+    (hr0 : 0 < r) (hαtop : ∀ x, 0 < αtop x) (hshape : ShapeOK P ExcOK) {lab : ℕ → Option Exc}
+    {seq : ℕ → FSt X} (hrun : LRunS P η D r αtop αmin S ExcOK lab seq)
+    (h0 : FilterInit P D (seq 0)) (k : ℕ) :
+    FilterParams.UpClosed (seq k).s ∧ P.F0 ⊆ (seq k).s ∧
+      (lab k = none → (curM D (seq (k + 1))).pair ∉ (seq (k + 1)).s ∧
+        (curM D (seq (k + 1))).θ < P.θmax) := by
+  have hinv : ∀ n, FilterParams.UpClosed (seq n).s ∧ P.F0 ⊆ (seq n).s := by
+    intro n
+    induction n with
+    | zero => rw [h0.1]; exact ⟨P.upClosed_F0, subset_rfl⟩
+    | succ n ih => exact commitS_shape_step P η D hshape (hrun n) ih.1 ih.2
+  refine ⟨(hinv k).1, (hinv k).2, fun hl => ?_⟩
+  have hk := hrun k
+  rw [hl] at hk
+  have hadm := commitS_none_lands_admissible P η D hr0 hαtop hk
+  refine ⟨hadm, ?_⟩
+  by_contra hc
+  exact hadm ((hinv (k + 1)).2 (not_lt.mp hc))
+
+/-- **T1 (ii) for SOC-enabled v0.2.1 runs when every exception only augments.** An f-type SOC
+accept keeps the filter, an h-type one augments it. -/
+theorem v021S_T1_mono {r : ℝ} {αtop αmin : X → ℝ} {S : SocRule X}
+    {ExcOK : Exc → FSt X → FSt X → Prop}
+    (haug : ∀ e st st', ExcOK e st st' → ∃ G, FilterParams.UpClosed G ∧ st'.s = st.s ∪ G)
+    {lab : ℕ → Option Exc} {seq : ℕ → FSt X} (hrun : LRunS P η D r αtop αmin S ExcOK lab seq)
+    (k : ℕ) : ∀ j ≤ k, (seq j).s ⊆ (seq k).s := by
+  have hstep : ∀ n, (seq n).s ⊆ (seq (n + 1)).s := fun n => commitS_mono_step P η D haug (hrun n)
+  induction k with
+  | zero => intro j hj; rw [Nat.le_zero.mp hj]
+  | succ n ih =>
+    intro j hj
+    rcases Nat.lt_or_ge j (n + 1) with hlt | hge
+    · exact (ih j (Nat.lt_succ_iff.mp hlt)).trans (hstep n)
+    · rw [le_antisymm hj hge]
+
+/-- The tagged tail: every unlabelled commit is a tagged reference step. -/
+private theorem tag_tail {r : ℝ} {αtop αmin : X → ℝ} {S : SocRule X}
+    {ExcOK : Exc → FSt X → FSt X → Prop} (hr0 : 0 < r) (hαtop : ∀ x, 0 < αtop x)
+    {lab : ℕ → Option Exc} {seq : ℕ → FSt X} (hrun : LRunS P η D r αtop αmin S ExcOK lab seq)
+    {K : ℕ} (hK : ∀ k ≥ K, lab k = none) :
+    ∀ k ≥ K, FilterRef P η (tagD D αtop seq) (tagSeq seq k) (tagSeq seq (k + 1)) := by
+  intro k hk
+  have h := hrun k
+  rw [hK k hk] at h
+  exact commitS_none_tag P η D hr0 hαtop h
+
+/-- IL4 (W&B05 Lemma 4 (28)) re-established on the tagged run: the tagged model is `D`'s. -/
+private theorem tag_L4 (αtop : X → ℝ) {seq : ℕ → FSt X}
+    (hL4 : ∀ k, (curM D (seq k)).θ = 0 → ∀ α, 0 < α → D.model (seq k).x α < 0) :
+    ∀ k, (curM (tagD D αtop seq) (tagSeq seq k)).θ = 0 →
+      ∀ α, 0 < α → (tagD D αtop seq).model (tagSeq seq k).x α < 0 := hL4
+
+/-- Admissibility re-established on the tagged run: tagged measures and filters are `D`'s. -/
+private theorem tag_admissible (αtop : X → ℝ) {seq : ℕ → FSt X} {k : ℕ}
+    (h : (curM D (seq k)).pair ∉ (seq k).s) :
+    (curM (tagD D αtop seq) (tagSeq seq k)).pair ∉ (tagSeq seq k).s := h
+
+/-- `F_0 ⊆` re-established on the tagged run. -/
+private theorem tag_F0 {seq : ℕ → FSt X} {k : ℕ} (h : P.F0 ⊆ (seq k).s) :
+    P.F0 ⊆ (tagSeq seq k).s := h
+
+/-- IL3 linearity re-established on the tagged data, with the slope read on the `X` component. -/
+private theorem tag_linear (αtop : X → ℝ) (seq : ℕ → FSt X) {s : X → ℝ} (hlin : D.Linear s) :
+    (tagD D αtop seq).Linear (fun z => s z.2) := fun z α => hlin z.2 α
+
+/-- The bounded slope re-established on the tagged run. -/
+private theorem tag_slope {seq : ℕ → FSt X} {s : X → ℝ} {M : ℝ} (h : ∀ k, |s (seq k).x| ≤ M) :
+    ∀ k, |(fun z : ℕ × X => s z.2) (tagSeq seq k).x| ≤ M := h
+
+/-- IL1 (`φ` bounded below) re-established on the tagged run. -/
+private theorem tag_bdd (αtop : X → ℝ) {seq : ℕ → FSt X} {L : ℝ}
+    (h : ∀ k, L ≤ (curM D (seq k)).φ) : ∀ k, L ≤ (curM (tagD D αtop seq) (tagSeq seq k)).φ := h
+
+/-- The tagged θ sequence is the original one. -/
+private theorem tag_hSeq (αtop : X → ℝ) (seq : ℕ → FSt X) :
+    hSeq (tagD D αtop seq) (tagSeq seq) = hSeq D seq := rfl
+
+/-- **Conditional schema: no cycling for SOC-enabled v0.2.1 runs (conditional on `hfin`, i.e.
+H-TINY, H-WD-FIN and H-SOFT-FIN).** As `v021_no_cycle`. SOC accepts are `none`, so they do not
+count against `hfin`. Proof: the tagged tail is a reference run (`commitS_none_tag`), admissible
+one step after the last exception, with the tagged model `D`'s, so `filter_no_cycle_tail`
+applies to it; its conclusion is about `D`'s measures. An f-type SOC accept decreases `φ` by (19)'s
+`m < 0` and Armijo, both read at `α_{k,0}`. `hL4` is W&B05 Lemma 4's (28) (IL4). One μ-phase (F9);
+exact reals (rule 7). -/
+theorem v021S_no_cycle (hη : 0 < η) {r : ℝ} (hr0 : 0 < r) {αtop αmin : X → ℝ}
+    (hαtop : ∀ x, 0 < αtop x) {S : SocRule X}
+    {ExcOK : Exc → FSt X → FSt X → Prop} {lab : ℕ → Option Exc} {seq : ℕ → FSt X}
+    (hrun : LRunS P η D r αtop αmin S ExcOK lab seq) (hfin : ∃ K, ∀ k ≥ K, lab k = none)
+    (hL4 : ∀ k, (curM D (seq k)).θ = 0 → ∀ α, 0 < α → D.model (seq k).x α < 0) :
+    ¬ ∃ K p, 0 < p ∧ ∀ k ≥ K, (curM D (seq (k + p))).pair = (curM D (seq k)).pair := by
+  obtain ⟨K, hK⟩ := hfin
+  have hstep := tag_tail P η D hr0 hαtop hrun hK
+  exact filter_no_cycle_tail P η (tagD D αtop seq) hη (K := K + 1)
+    (fun k hk => hstep k (by omega))
+    (filterRef_lands_admissible P η _ (hstep K le_rfl)) (tag_L4 D αtop hL4)
+
+/-- **Conditional schema: θ → 0 for SOC-enabled v0.2.1 runs (conditional on `hfin`, i.e.
+H-TINY, H-WD-FIN and H-SOFT-FIN).** As `v021_theta_tendsto`. The tagged tail after the last
+exception's successor is a reference run from an admissible start containing `F_0`
+(`v021S_T1`), and `WB_theorem1_from` applies to it; W&B05 Lemma 5 (31) then reads (19) and (20)
+on the committed pair at `α_{k,0}` for an f-type SOC accept. Its conclusion is about `D`'s θ.
+One μ-phase (F9); exact reals (rule 7). -/
+theorem v021S_theta_tendsto (hη : 0 < η) {M : ℝ} (hM : 0 < M) {s : X → ℝ}
+    (hlin : D.Linear s) {r : ℝ} (hr0 : 0 < r) {αtop αmin : X → ℝ} (hαtop : ∀ x, 0 < αtop x)
+    {S : SocRule X} {ExcOK : Exc → FSt X → FSt X → Prop} (hshape : ShapeOK P ExcOK)
+    {lab : ℕ → Option Exc} {seq : ℕ → FSt X}
+    (hrun : LRunS P η D r αtop αmin S ExcOK lab seq) (h0 : FilterInit P D (seq 0))
+    (hfin : ∃ K, ∀ k ≥ K, lab k = none) (hbdd : ∃ L, ∀ k, L ≤ (curM D (seq k)).φ)
+    (hslope : ∀ k, |s (seq k).x| ≤ M) :
+    Tendsto (hSeq D seq) atTop (𝓝 0) := by
+  obtain ⟨K, hK⟩ := hfin
+  obtain ⟨L, hL⟩ := hbdd
+  have hT := v021S_T1 P η D hr0 hαtop hshape hrun h0
+  have hstep := tag_tail P η D hr0 hαtop hrun hK
+  have htail : IsRun (FilterRef P η (tagD D αtop seq)) (fun n => tagSeq seq (n + (K + 1))) := by
+    intro n
+    have e : n + 1 + (K + 1) = n + (K + 1) + 1 := by omega
+    show FilterRef P η _ (tagSeq seq (n + (K + 1))) (tagSeq seq (n + 1 + (K + 1)))
+    rw [e]
+    exact hstep _ (by omega)
+  have hF0 : P.F0 ⊆ (tagSeq seq (0 + (K + 1))).s := by
+    rw [Nat.zero_add]; exact tag_F0 P (hT (K + 1)).2.1
+  have hm0 : (curM (tagD D αtop seq) (tagSeq seq (0 + (K + 1)))).pair ∉
+      (tagSeq seq (0 + (K + 1))).s := by
+    rw [Nat.zero_add]; exact tag_admissible D αtop ((hT K).2.2 (hK K le_rfl)).1
+  have h := WB_theorem1_from P η (tagD D αtop seq) hη hM (tag_linear D αtop seq hlin) htail hF0
+    hm0 ⟨L, fun n => tag_bdd D αtop hL _⟩ (fun n => tag_slope hslope _)
+  have h' : Tendsto (fun n => hSeq D seq (n + (K + 1))) atTop (𝓝 0) := by
+    rw [← tag_hSeq D αtop seq]; exact h
+  exact (tendsto_add_atTop_iff_nat (K + 1)).mp h'
+
 /-- **RULE-LEVEL: why A-7 is read at `α_{k,0}`.** Under the LITERAL reading of A-7 after an SOC
 accept ((19) and (20) "for `α_k`", with `α_k := α_k^soc` from A-6), a Case-I accept (switching
 and Armijo at `α_{k,0} = α0`) can be followed by a filter augmentation, because (19) can fail at
