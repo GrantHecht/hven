@@ -62,6 +62,7 @@ listed at the end so that the count is complete.
 - QP-13 | UNIT @ S:1316-1341 | `choose_retry_rung`: the returned rung is never in `in.used`; each rung's own precondition (shrink: cuts; cold: warm non-empty; algebra/reg: walk-owned; reg: dependent-or-zero and a changed value)
 - QP-14 | UNIT @ S:1218-1226 and `qn_lift_bridge.cpp:133-143` | `predicted_decrease` (both forms) returns a non-finite value for a `p` holding `inf`, `-inf` or NaN, including at an entry with `g_i = 0`
 - QP-14 | ASSERT @ S:11417 | `!mj.qs.x.allFinite() → !std::isfinite(mj.ctx.pred_df)`
+- QP-15 | ASSERT @ S:11407 | `mj.qs.x.size() == st.n && mj.qs.x.allFinite()` (follows E3, so it also checks the projected answer; an OPEN CODE DEFECT until the v0.2.1 guard: expected to fire only if a QP path returns `optimal` with a non-finite `x`, which has not been shown)
 
 ## model-evaluation.md
 
