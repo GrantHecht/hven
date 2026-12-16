@@ -774,3 +774,39 @@
 'GlobalizationProofs.IpmV021.LSTerm.floored_restore_at_feasible' depends on axioms: [propext,
  Classical.choice,
  Quot.sound]
+'GlobalizationProofs.IpmV021.LSTerm.Consistency.socCount_eq_pmax' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.IpmV021.LSTerm.Consistency.b_curθ' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.LSTerm.Consistency.b_curφ' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.LSTerm.Consistency.b_model' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.LSTerm.Consistency.b_measθ' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.LSTerm.Consistency.b_measφ' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.LSTerm.Consistency.b_trialθ' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.LSTerm.Consistency.b_trialφ' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.LSTerm.Consistency.b_αmin' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.LSTerm.Consistency.b_rej' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.LSTerm.Consistency.b_switch' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.LSTerm.Consistency.b_soc_rej' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.LSTerm.Consistency.b_reached' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.LSTerm.Consistency.b_Jmin' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.LSTerm.Consistency.ls_bound_attained' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.IpmV021.LSTerm.Consistency.fm_unfloored_val' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.IpmV021.LSTerm.Consistency.fm_reached' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.LSTerm.Consistency.fm_socCount' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.LSTerm.Consistency.fm_window' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.LSTerm.Consistency.fm_Jwin' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.LSTerm.Consistency.fm_Jmin' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.LSTerm.Consistency.ls_window_attained' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.IpmV021.LSTerm.Consistency.ls_floored_attained' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.IpmV021.LSTerm.Consistency.ls_consistent_fires' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]

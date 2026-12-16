@@ -48,3 +48,4 @@ import GlobalizationProofs.IpmInertiaFree
 import GlobalizationProofs.IpmV021Commit
 import GlobalizationProofs.IpmV021Consistency
 import GlobalizationProofs.IpmLineSearchTermination
+import GlobalizationProofs.IpmLineSearchConsistency
