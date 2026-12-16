@@ -1,13 +1,19 @@
 # v0.2.1 IPM statements: never-commit soundness (a), inertia-free descent (b)
 
-Status: **statements first, for the lead's review. UNREVIEWED. Nothing here is proved.** Every
-signature below type-checks against the tree at tag v0.2.0 (`ef0cc6796`) in a scratch file with
-`sorry` bodies (never committed). The blocks below abbreviate those signatures: implicit binders
-and repeated hypotheses are elided (`(hstat)`, `…same…`). Code anchors are at `ef0cc6796`. The v0.2.1 branch
-`v021-ipm-fallback` is not pushed, so the v0.2.1 rule is modelled ABSTRACTLY and no v0.2.1 code
-fact is cited. Papers are cited by section or equation number only. WB05 = Wächter & Biegler 2005
-(held). WB06 = the IPOPT paper, not held: every WB06 citation is UNVERIFIED-AGAINST-SOURCE.
-CPLP82 = the watchdog paper (held). CZ = Chiang & Zavala, not held on this machine.
+Status: **statements APPROVED by the lead; all PROVED (UNREVIEWED, PROCESS rule 2) on branch
+`mac/lean-v021-ipm-targets`, 2026-12-16.** The approved statements are proved as stated, in
+`GlobalizationProofs/IpmInertiaFree.lean` (b), `GlobalizationProofs/IpmV021Commit.lean` (a) and
+`GlobalizationProofs/IpmV021Consistency.lean` (the rule-5 consistency model). The lead's rulings
+and the source-check resolutions are recorded in "Rulings and resolutions" at the end; the map
+from each statement to its `module:theorem` is in "Proved: statement → theorem". One statement
+gained a conjunct (`v021_criticality_run`, recorded there); no statement proved false. The blocks
+below abbreviate the signatures: implicit binders and repeated hypotheses are elided (`(hstat)`,
+`…same…`). Code anchors are at `ef0cc6796`. The v0.2.1 branch `v021-ipm-fallback` is not merged,
+so the v0.2.1 rule is modelled ABSTRACTLY and no v0.2.1 code fact is cited or claimed. Papers are
+cited by author-year and section or equation number only. WB05 = Wächter & Biegler 2005 (held).
+WB06 = Wächter & Biegler 2006, the IPOPT implementation paper (§3.9 read by the lead; the copy
+used is outside the repo). CPLP82 = the watchdog paper (held). CZ16 = Chiang & Zavala 2016
+(preprint; read by the lead; the copy used is outside the repo).
 
 ## (a) Never-commit soundness for the v0.2.1 IPM rule
 
@@ -42,7 +48,7 @@ def LRun (r) (αmin) (ExcOK) (lab : ℕ → Option Exc) (seq : ℕ → FSt X) : 
 def NamedExc (tiny : X → Prop) (relaxOK : X → X → Prop) (snap : FSt X → X → Prop)
     (soft : X → X → Prop) : Exc → FSt X → FSt X → Prop
   | .tiny, st, st' => tiny st.x ∧ st'.x = D.trial st.x 1 ∧
-      (st'.s = st.s ∨ st'.s = st.s ∪ P.openRegion (curM D st))      -- CHECK WB06 §3.9
+      (st'.s = st.s ∨ st'.s = st.s ∪ P.openRegion (curM D st))      -- WB06 §3.9: both kept open
   | .relax, st, st' => relaxOK st.x st'.x ∧ st'.s = st.s
   | .revert, st, st' => snap st st'.x ∧ (st'.s = st.s ∨ P.Shrink st.s st'.s)
   | .soft, st, st' => soft st.x st'.x ∧
@@ -108,7 +114,8 @@ theorem v021_criticality_run (Dc : CritData X) (hr0 : 0 < r) (hr1 : r < 1)
     ∃ R : CriticalityRun (P.strategy P.openRegion) η Dc, R.seq = seq ∧
       (∀ k, ∃ j, R.Δ k = r ^ j ∧ ∀ i < j, ¬ Acceptable (P.strategy P.openRegion) η Dc.toLS (R.seq k) (r ^ i)) ∧
       (∀ k, R.kind k = .restore → ∀ j : ℕ, αmin (R.seq k).x ≤ r ^ j →
-        ¬ Acceptable (P.strategy P.openRegion) η Dc.toLS (R.seq k) (r ^ j))
+        ¬ Acceptable (P.strategy P.openRegion) η Dc.toLS (R.seq k) (r ^ j)) ∧
+      (∀ k, R.kind k = .restore → ∃ N : ℕ, ∀ j : ℕ, αmin (R.seq k).x ≤ r ^ j → j < N)  -- ADDED
 theorem alphaMin_le_IL2 (hγα0 : 0 < γα) (hγα1 : γα ≤ 1) (hθ : 0 ≤ θ) (hε₂ : 0 < ε₂)
     (hcert : ε₂ ≤ -s) : P.alphaMin γα θ s ≤ P.δ * θ ^ P.sθ / ε₂ ^ P.sφ
 ```
@@ -116,8 +123,38 @@ theorem alphaMin_le_IL2 (hγα0 : 0 < γα) (hγα1 : γα ≤ 1) (hθ : 0 ≤ �
 `filterRef_lands_admissible` needs no hypothesis on the source state. The proof of
 `strategy_lawful.update_member` never reads the current point's membership. This is what restarts
 T1 (i) one step after any exception. `WB_theorem1_from` restates `WB_theorem1` from an admissible,
-up-closed start containing `F_0` in place of `FilterInit`; the proof is a reprise. `hcert` is IL2's
-certificate under IL3 linearity: `ε₂α ≤ −αs` gives `ε₂ ≤ −s`.
+up-closed start containing `F_0` in place of `FilterInit`. The proof is not a reprise after all:
+it projects the run onto filters grown from `F_0` (`projF`, always inside the run's filters, so
+every acceptance test still passes; `filterRef_shrink_source`) and applies `WB_theorem1` to the
+projection, which has the same points. `hup` is unused by that proof and kept from the approved
+signature. `hcert` is IL2's certificate under IL3 linearity: `ε₂α ≤ −αs` gives `ε₂ ≤ −s`.
+
+**Added conjunct (recorded, not a silent change).** `v021_criticality_run`'s approved signature
+carried `hr1 : r < 1` and `hαpos`, which its three approved conclusions do not use. The proof
+adds a fourth conjunct that uses them: every restoration rejects only finitely many rungs (there
+is `N` with `α_min ≤ r^j ⇒ j < N`; `backtracking_finite`). The three approved conjuncts are
+unchanged.
+
+**The WB06 §3.9 rule row (ADDED by the lead's ruling; PROVED, UNREVIEWED).** A hypothesis on the
+abstract rule set, named after WB06 §3.9, not a code fact. `ev k` marks commit `k` as the last of
+its μ-phase (μ is reduced after it, or the run terminates):
+
+```lean
+def TinyRowWB06 (lab : ℕ → Option Exc) (ev : ℕ → Prop) : Prop :=
+  ∀ k, lab k = some .tiny → ¬ ev k → lab (k + 1) = some .tiny → ev (k + 1)
+theorem tiny_isolated_in_phase (hrow : TinyRowWB06 lab ev) (hph : ∀ k, a ≤ k → k < b → ¬ ev k)
+    (hak : a ≤ k) (hkb : k + 1 < b) : ¬ (lab k = some .tiny ∧ lab (k + 1) = some .tiny)
+theorem tiny_isolated_final_phase (hrow) (hph : ∀ k ≥ a, ¬ ev k) (hak : a ≤ k)
+    (htiny : lab k = some .tiny) : lab (k + 1) ≠ some .tiny
+theorem tiny_count_le (hrow) (hph : ∀ k ≥ a, ¬ ev k) (n : ℕ) :
+    ((Finset.range n).filter (fun i => lab (a + i) = some .tiny)).card ≤ (n + 1) / 2
+theorem tinyRow_not_hTiny : ∃ lab, TinyRowWB06 lab (fun _ => False) ∧
+    ∀ K, ∃ k ≥ K, lab k = some .tiny                                   -- RULE-LEVEL
+```
+
+Within a phase, tiny labels are isolated and at most about half of the commits; but the
+alternating run `tiny, none, tiny, …` satisfies the row with infinitely many tiny labels, so the
+row does not discharge H-TINY.
 
 **Hypotheses and satisfiability (rule 6).**
 - `hr0`, `hr1`: the divisor (`backtrack_divisor > 1`; v0.2.0 default `r = 1/2`).
@@ -125,20 +162,34 @@ certificate under IL3 linearity: `ε₂α ≤ −αs` gives `ε₂ ≤ −s`.
   `dirderiv` model (IL3).
 - `hshape`: discharged for `NamedExc` by `namedExc_shape`.
 - `hfin` (finitely many exceptions) is THE hard hypothesis. It is gated per μ-phase, as F9 scopes
-  `wb_theorem2`. It is not established for any v0.2.1 code; see the cost table.
+  `wb_theorem2`. It is not established for any v0.2.1 code; see the cost table. It packs H-TINY,
+  H-WD-FIN and H-SOFT-FIN, so `v021_no_cycle` and `v021_theta_tendsto` are CONDITIONAL SCHEMAS
+  (the word is in their docstring titles). **H-WD-FIN stays an unproved hypothesis** (lead's
+  ruling; the lead records it as a gap on their side).
 - `hbdd`, `hslope`, `hlin`, `hL4`: IL1, IL3, IL4, with their existing satisfiability notes
   (`notes/filter-criticality-statements.md` §4).
-- Consistency model (rule 5), owed by the proof push: one run carrying one exception of each kind,
-  then reference steps, with `hfin` holding.
+- Consistency model (rule 5): DONE, `IpmV021Consistency:v021_consistent`, and
+  `IpmV021Consistency:v021_consistent_fires` applies both conditional schemas to it. The witness:
+  `γ_θ = γ_φ = 1/2`, `δ = 1`, `s_θ = 2`, `s_φ = 1`, `θ_max = 10`, `η = 1/2`, `r = 1/2`, `α_min`
+  = (18) with `γ_α = 1/2`; points `x ∈ ℝ`, `θ = |x|`, `φ = 0`, trial `x/2`, linear model of slope
+  0. The run is `1 →tiny 1/2 →relax 1/4 →soft 1/8 →revert 1/2 →restore 1/16 → 1/32 → …`
+  (ladder h-steps at rung `r^0` forever). `hfin` holds with `K = 4`, the WB06 §3.9 row holds, the
+  soft entry augments the filter so that commit 4 rejects every rung (only the restoration exit is
+  possible), and the revert target is inadmissible (T1 (i) genuinely fails at an exception
+  target). Degenerate in the f-branch (`φ ≡ 0`, slope 0: no f-type commit, no active Armijo test).
+  NOT exercised: f-type commits, backtracking below rung `r^0`, a revert that shrinks the filter,
+  a tiny step that augments the filter, several μ-phases, `v021_criticality_run` (all-`none`
+  runs), and what v0.2.1's tiny/relaxed/snapshot/soft criteria are (free predicates, instantiated
+  by point equalities).
 
 **Cost of each exception.**
 
 | Exception | Breaks | Survives | Replaces it |
 |---|---|---|---|
-| tiny (WB06 §3.9) | the target is not filter-tested: T1 (i), (iv) fail there, and the step is not a `RefStep`, so `wb_theorem2`'s classification fails | T1 (ii), (iii), `F0 ⊆` (filter unchanged or augmented) | H-TINY: finitely many tiny steps per phase (`v021_no_cycle`, `v021_theta_tendsto`), or tiny ⇒ μ-event (a phase boundary; `T1_after_restart` restarts T1). CHECK WB06 §3.9: is the filter tested or augmented, and does μ update? |
+| tiny (WB06 §3.9) | the target is not filter-tested: T1 (i), (iv) fail there, and the step is not a `RefStep`, so `wb_theorem2`'s classification fails | T1 (ii), (iii), `F0 ⊆` (filter unchanged or augmented) | H-TINY: finitely many tiny steps per phase (`v021_no_cycle`, `v021_theta_tendsto`). RESOLVED (WB06 §3.9, lead's reading): the full step `α_max` is taken when the scaled step is below `10·ε_mach`; the section says nothing about a filter test or augmentation, so both stay open in `NamedExc.tiny`; TWO CONSECUTIVE tiny steps reduce μ (or terminate with a warning when μ ≤ tol/10). So an isolated tiny step is NOT a phase boundary and H-TINY stays a hypothesis. The rule row is `IpmV021Commit:TinyRowWB06`: tiny labels are isolated within a phase (`tiny_isolated_in_phase`, `tiny_isolated_final_phase`, `tiny_count_le`), and the row does NOT imply H-TINY (`tinyRow_not_hTiny`, RULE-LEVEL) |
 | watchdog relax | T1 (i), (iv) at the target | (ii), (iii) (filter unchanged) | H-WD-FIN: finitely many activations per phase. v0.2.0's machine bounds relaxed commits per activation by `M − 1` (`IpmWatchdog.window_closes`, `relax_characterized`), but activations only by the budget (`arming_consec_lb`). A macro-step lemma collapsing one episode is NOT stated |
 | watchdog revert | T1 (ii) under rollback (`shrink_not_monotone`); it repeats one earlier pair | (i) if the snapshot was a `none`-target and nothing added since arming excludes it (`filterRef_lands_admissible`); (iii) (`shrink_keeps`) | H-WD-FIN. Under v0.2.1 never-commit, IR-4's W1 caveat (the snapshot as an unaccepted drift point) disappears whenever the arming iterate is a ladder target |
-| soft restoration (filter augmented at entry) | T1 (i), (iv) at targets (a primal-dual-error test, not a filter test); `filter_aug_finite` needs membership at later augmenting sources | (ii), (iii), `F0 ⊆`. Entry augmentation forbids the entry pair afterwards when θ > 0 (`self_mem_openRegion`) | H-SOFT-FIN: finitely many soft steps per phase. Section number for soft restoration in WB06: UNVERIFIED |
+| soft restoration (filter augmented at entry) | T1 (i), (iv) at targets (a primal-dual-error test, not a filter test); `filter_aug_finite` needs membership at later augmenting sources | (ii), (iii), `F0 ⊆`. Entry augmentation forbids the entry pair afterwards when θ > 0 (`self_mem_openRegion`) | H-SOFT-FIN: finitely many soft steps per phase. Soft restoration is WB06 §3.3.2 (section number checked against a copy held outside the repo; no content of that section is relied on) |
 
 **The ladder costs nothing:** a ladder commit is a `RefStep` plus `α ≥ α_min`, a sub-relation.
 
@@ -162,9 +213,10 @@ certificate under IL3 linearity: `ε₂α ≤ −αs` gives `ε₂ ≤ −s`.
 
 ## (b) Inertia-free descent (the Chiang–Zavala test)
 
-**Claim: pure linear algebra.** Nothing below needs symmetry, definiteness or inertia of `H`. The
-scalar core and `slope_identity`, `inertiaFree_bound_general` and `deltaC_test_admits_ascent` were
-checked TRUE by a scratch proof (not committed). The rest are one-line corollaries.
+**Claim: pure linear algebra.** Nothing below needs symmetry, definiteness or inertia of `H`. All
+statements are PROVED (UNREVIEWED) in `GlobalizationProofs/IpmInertiaFree.lean` under the names
+below, plus a helper `transpose_mulVec_dot` and two consistency witnesses
+(`inertiaFree_consistent`, `inertiaFree_feasible_consistent`, the two listed under rule 6 below).
 
 **hven's convention at `ef0cc6796`** (variant σ = +1, with an optional −δ_c block):
 - The solve is `kkt_sol_.solve(RHS, DXSL)` then `DXSL = -DXSL` (`src/ipm/ipm_solver.cpp:4477`,
@@ -255,14 +307,45 @@ derived bounds, with `g = ∇φ_μ` and `λ⁺ = λ + Δλ`:
 With `c = 0` and `δ_c = 0`, the shipped `dirderiv` (`ipm_solver_globalization.cpp:1043`) equals
 `∇φ_μᵀd` (`shipped_slope_identity`). Otherwise it differs by `λᵀJd`, which is IC-2's misfit.
 
-**CHECK AGAINST CZ eq. (28)** (the paper is not on this machine; the bound is derived from the
-stated system only):
-1. The sign of λ in the stationarity row (σ), and hence of `(λ⁺)ᵀc` inside the max.
-2. Whether `λ⁺` is `λ + Δλ` from the full, unscaled step.
-3. Whether the test matrix includes Σ and δ_w, as the lead's quote does.
-4. Whether CZ carry a `−δ_c I` block, and whether their test reads `c`, `J d`, or `c − δ_cΔλ`.
-5. The norm and space of `κ·dᵀd`: Euclidean, and over x only or `(x, s)`.
-6. Whether CZ's conclusion is about `∇φ_μᵀd` or about a merit or model slope.
+**Checked against CZ16 (RESOLVED, lead's reading of Chiang & Zavala 2016 (preprint),
+2026-12-16).** Cited by section and equation number only:
+1. `σ = +1`: the Lagrangian is `φ_μ + λᵀc`; the stationarity is CZ16 (3a), and the system is
+   CZ16 (4), `[W Jᵀ; J 0][d; λ⁺] = −[g; c]`. hven's convention agrees.
+2. `λ⁺` is the FULL multiplier from CZ16 (4), unscaled (`λ⁺ = λ + Δλ` here).
+3. `W = H + Σ`, and CZ16 §4.1 has (28) holding for any regularization `δ`, so the regularized
+   `W(δ)` is the matrix: one `H` standing for `W + Σ + δ_w I`, as stated.
+4. CZ16 has NO `−δ_c` block, and CZ16 (28) reads `c_k`. hven's reading of the test on `J d` is
+   therefore hven's DOCUMENTED DEPARTURE from CZ16, forced by `δ_c`; the docstrings of
+   `inertiaFree_descent_Jd` and `deltaC_test_admits_ascent` say exactly that. The countermodel is
+   classified RULE-LEVEL. The lead confirmed it found a real defect in the PLANNED guard, whose
+   plan is now repaired to read `J d` (no v0.2.1 code is cited or claimed).
+5. `dᵀd` is Euclidean over the full primal, which in hven's terms is `(x, s)`.
+6. CZ16's conclusion is on the barrier slope `g_kᵀd_k` (CZ16 (32)), with a constant from bounded
+   `λ⁺`. Added as corollaries, below.
+
+**The CZ16 (32)-form corollaries (ADDED by the lead's ruling; PROVED, UNREVIEWED).** `θ := ‖c‖₁`
+(`IpmInertiaFree:l1`), the measure the shipped line search reads
+(`src/ipm/ipm_solver_globalization.cpp:1036` @ ef0cc6796, `lpNorm<1>()` of the RHS constraint
+block). The multiplier bound is in the Hölder-dual norm, `‖λ⁺‖∞ ≤ Λ` (Mathlib's sup norm on
+`Fin m → ℝ`), so the Hölder step `(λ⁺)ᵀc ≤ ‖λ⁺‖∞·‖c‖₁` (`dot_le_norm_mul_l1`) uses one norm pair
+throughout (rule 8). `dᵀd` stays Euclidean.
+
+```lean
+theorem inertiaFree_descent_cz32 (hstat : H *ᵥ d + Jᵀ *ᵥ dlam = -(g + Jᵀ *ᵥ lam))
+    (hfeas : J *ᵥ d = -c)
+    (htest : κ * (d ⬝ᵥ d) ≤ d ⬝ᵥ (H *ᵥ d) + max (-((lam + dlam) ⬝ᵥ c)) 0)
+    (hΛ : ‖lam + dlam‖ ≤ Λ) : g ⬝ᵥ d ≤ -κ * (d ⬝ᵥ d) + Λ * l1 c
+theorem inertiaFree_descent_Jd_cz32 (hstat : H *ᵥ d + Jᵀ *ᵥ dlam = -(g + Jᵀ *ᵥ lam) + e₁)
+    (htest : κ * (d ⬝ᵥ d) ≤ d ⬝ᵥ (H *ᵥ d) + max ((lam + dlam) ⬝ᵥ (J *ᵥ d)) 0)
+    (hΛ : ‖lam + dlam‖ ≤ Λ) : g ⬝ᵥ d ≤ -κ * (d ⬝ᵥ d) + Λ * l1 (J *ᵥ d) + e₁ ⬝ᵥ d
+theorem inertiaFree_descent_Jd_cz32_feas (hstat) (hfeas : J *ᵥ d = -c + r) (htest) (hΛ) :
+    g ⬝ᵥ d ≤ -κ * (d ⬝ᵥ d) + Λ * (l1 c + l1 r) + e₁ ⬝ᵥ d
+```
+
+In words: `∇φ_μᵀd ≤ −κ‖d‖₂² + Λ·‖c‖₁` on CZ16's system; on hven's `J d` reading the violation
+is the linearized `‖J d‖₁`, and with `J d = −c + r` (`r = e₂ + δ_cΔλ` for hven's system) it is at
+most `‖c‖₁ + ‖r‖₁`. `Λ` is a HYPOTHESIS, not derived (CZ16 derive boundedness of `λ⁺` from their
+assumptions; nothing here does).
 
 **Unexercised regimes / not covered.**
 - The bound-multiplier condensation and the nested l1 restoration's condensed rows
@@ -271,3 +354,51 @@ stated system only):
 - Far-slack rows, where the assembled diagonal is not `λ/s` (`barrier_math.h:88-91`).
 - How often the test passes, and any inertia statement.
 - Floating point beyond the residuals `e₁`, `e₂`.
+
+## Proved: statement → theorem (all PROVED, UNREVIEWED, 2026-12-16)
+
+(a), `GlobalizationProofs/IpmV021Commit.lean`, namespace `GlobalizationProofs.IpmV021`:
+`namedExc_shape`, `commit_none_ref`, `filterRef_lands_admissible`, `v021_T1`, `v021_T1_mono`,
+`v021_no_cycle` (CONDITIONAL SCHEMA), `WB_theorem1_from`, `v021_theta_tendsto` (CONDITIONAL
+SCHEMA), `v021_criticality_run` (one conjunct added, above), `alphaMin_le_IL2`; the WB06 §3.9
+row `TinyRowWB06` with `tiny_isolated_in_phase`, `tiny_isolated_final_phase`, `tiny_count_le`,
+`tinyRow_not_hTiny` (RULE-LEVEL); helpers `upClosed_empty`, `commit_none_cases`,
+`not_mem_openRegion_of_suffRed`, `filterRef_mono`, `commit_shape_step`, `commit_mono_step`,
+`projF`, `filterRef_shrink_source`.
+
+Rule-5 consistency model, `GlobalizationProofs/IpmV021Consistency.lean`, namespace
+`GlobalizationProofs.IpmV021.Consistency`: `v021_consistent` (every hypothesis at once, the
+witness above), `v021_consistent_fires` (both conditional schemas applied to it); helpers
+`cmSeq_tail`, `cmSeq_pos`, `cm_reject4`, `cm_run`, `cm_tinyRow` and the small lemmas
+`cmP_openRegion`, `cmP_F0`, `cmSeq_succ`, `cm_not_switching`, `cm_alphaMin_le`.
+
+(b), `GlobalizationProofs/IpmInertiaFree.lean`, namespace `GlobalizationProofs.IpmInertiaFree`:
+`inertiaFree_scalar`, `slope_identity`, `inertiaFree_descent`, `inertiaFree_descent_feasible`,
+`inertiaFree_strict`, `inertiaFree_descent_of_nonpos`, `inertiaFree_bound_sigma`,
+`inertiaFree_bound_general`, `inertiaFree_descent_Jd`, `deltaC_test_admits_ascent` (RULE-LEVEL),
+`shipped_slope_identity`; the CZ16 (32)-form corollaries `inertiaFree_descent_cz32`,
+`inertiaFree_descent_Jd_cz32`, `inertiaFree_descent_Jd_cz32_feas`; helpers
+`transpose_mulVec_dot`, `l1`, `l1_nonneg`, `l1_neg`, `l1_add_le`, `dot_le_norm_mul_l1`,
+`max_le_bound`; witnesses `inertiaFree_consistent`, `inertiaFree_feasible_consistent`.
+
+Audit: `globalization-axioms.txt` 475 → 530 entries; the 475 earlier entries are byte-identical;
+`axioms.txt` and `qp-kernel-axioms.txt` are cmp-identical; every entry is `propext`,
+`Classical.choice`, `Quot.sound` or a subset; no `sorryAx`.
+
+## Rulings and resolutions (lead, 2026-12-16)
+
+- Prove (a) and (b) as stated, with the additions below. Done; the one added conjunct is recorded
+  above.
+- Conditional schemas carry "conditional" in their docstring titles (`v021_no_cycle`,
+  `v021_theta_tendsto`, conditional on `hfin` = H-TINY, H-WD-FIN, H-SOFT-FIN). H-WD-FIN stays an
+  unproved hypothesis; the lead notes it as a gap.
+- No claim about v0.2.1 code; the commit rule stays abstract.
+- The rule-5 consistency model goes in, with a concrete witness: `v021_consistent`.
+- (b) CZ16 check: resolutions 1–6 under "Checked against CZ16" in (b), and the (32)-form
+  corollaries with `θ = ‖c‖₁` and `‖λ⁺‖∞ ≤ Λ`.
+- (a) WB06 §3.9 check: the full step is taken below `10·ε_mach`; no filter test or augmentation
+  is stated, so both stay open in `NamedExc.tiny`; two consecutive tiny steps reduce μ (or
+  terminate, when μ ≤ tol/10). An isolated tiny step is not a phase boundary; H-TINY stays a
+  hypothesis. The rule row `TinyRowWB06` and its consequences are above.
+- Papers: author-year plus section or equation number only; no paper text and no paper file in
+  the repo.

@@ -1591,3 +1591,48 @@ module `CriticalityFiringModels.lean` (statements docs §11, both). RULE-LEVEL.
     contract, so assuming it is weaker than assuming either. No radius cap is used.
   - T3/T4/T5 and all SQ models are re-proved; T6/T6c/T2b are unchanged.
   - Reviewed text touched by the change is marked `[CHANGED 2026-12-14, P-3]`.
+
+**2026-12-16 (append, UNREVIEWED — v0.2.1 IPM targets (a) and (b), statements approved by the
+lead, proved).** Statements, rulings and resolutions: `notes/ipm-v021-statements.md`. Contract
+sheet: `contracts/ipm-v021-targets.md`. Kind (B) throughout: theorems about an ABSTRACT rule and
+about linear algebra. **No claim about v0.2.1 code** (that branch is not merged); v0.2.0 anchors
+are at `ef0cc6796`. Exact reals (rule 7). Papers: CZ16 = Chiang & Zavala 2016 (preprint), WB06 =
+Wächter & Biegler 2006, cited by section and equation number only.
+- **(a) `IpmV021Commit`: never-commit soundness for an abstract commit rule.** UNREVIEWED. The
+  relation `Commit` admits ladder accepts at the first acceptable rung `r^j ≥ α_min`, a
+  restoration exit after every such rung is rejected, and four LABELLED exceptions (`tiny`,
+  watchdog `relax`/`revert`, `soft`); there is no untested commit. `commit_none_ref` makes every
+  unlabelled commit a `FilterRef` step, so the reference-run theorems apply verbatim to
+  all-unlabelled runs or tails. `filterRef_lands_admissible` (from any source),
+  `namedExc_shape`, `v021_T1` (T1 (iii) and `F_0 ⊆` always; (i), (iv) one step after every
+  unlabelled commit), `v021_T1_mono` (T1 (ii) when no exception shrinks), `WB_theorem1_from`
+  (W&B05 Theorem 1 from an admissible, `F_0`-containing start, by projecting the run),
+  `v021_criticality_run` (IL6 and IL6R of `wb_theorem2` by construction; one conjunct added:
+  restorations reject finitely many rungs), `alphaMin_le_IL2`. **Conditional schemas**
+  `v021_no_cycle` and `v021_theta_tendsto`: conditional on `hfin` (finitely many exceptions per
+  μ-phase = H-TINY, H-WD-FIN, H-SOFT-FIN), which is established for no code; H-WD-FIN stays an
+  unproved hypothesis. The WB06 §3.9 rule row `TinyRowWB06` (two consecutive tiny labels end the
+  μ-phase; a rule row, not a code fact) gives `tiny_isolated_in_phase`,
+  `tiny_isolated_final_phase`, `tiny_count_le`, and the RULE-LEVEL `tinyRow_not_hTiny`: the row
+  does not discharge H-TINY.
+- **Consistency model (rule 5) `IpmV021Consistency`.** UNREVIEWED, RULE-LEVEL. `v021_consistent`:
+  a concrete run (`θ = |x|`, `φ ≡ 0`, trial `x/2`, slope 0; `1 →tiny 1/2 →relax 1/4 →soft 1/8
+  →revert 1/2 →restore 1/16 →` ladder h-steps) satisfies every hypothesis at once, with
+  `hfin` at `K = 4`; commit 4 rejects every rung and the revert target is inadmissible.
+  `v021_consistent_fires` applies both conditional schemas. Degenerate in the f-branch. Not
+  exercised: f-type commits, backtracking below `r^0`, a shrinking revert, an augmenting tiny
+  step, several μ-phases, `v021_criticality_run`, and what the v0.2.1 exception criteria are.
+- **(b) `IpmInertiaFree`: the inertia-free curvature test.** UNREVIEWED. Pure linear algebra; no
+  symmetry, definiteness or inertia of `H` is used. `slope_identity` and the bounds
+  `inertiaFree_descent` (CZ16 (4) and (28)), `_feasible`, `_strict`, `_of_nonpos`,
+  `inertiaFree_bound_sigma`, `inertiaFree_bound_general` (with `δ_c` and solve residuals);
+  `inertiaFree_descent_Jd`: the test read on `J d`, hven's DOCUMENTED DEPARTURE from CZ16 (no
+  `−δ_c` block there, and (28) reads `c_k`), forced by `δ_c`; `deltaC_test_admits_ascent`
+  (RULE-LEVEL): read on `c` with `δ_c > 0`, the test admits ascent even at `c = 0`. The CZ16
+  (32) form: `inertiaFree_descent_cz32` gives `∇φ_μᵀd ≤ −κ·dᵀd + Λ·‖c‖₁` from `‖λ⁺‖∞ ≤ Λ`
+  (Hölder, one norm pair; `‖c‖₁` is the shipped line search's θ, `ipm_solver_globalization.cpp:1036`
+  @ ef0cc6796), and `inertiaFree_descent_Jd_cz32`/`_feas` give the `J d` reading's form. Two
+  consistency witnesses. Not covered: condensed rows, SOC, far-slack rows, how often the test
+  passes, any inertia statement, floating point beyond `e₁`, `e₂`.
+- Audit: 475 → 530 entries in `globalization-axioms.txt`, the 475 earlier entries byte-identical;
+  `axioms.txt` and `qp-kernel-axioms.txt` unchanged; standard axioms only, no `sorryAx`.

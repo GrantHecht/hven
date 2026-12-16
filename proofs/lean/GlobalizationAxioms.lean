@@ -517,3 +517,15 @@ import GlobalizationProofs
 #print axioms GlobalizationProofs.IpmV021.tiny_isolated_final_phase
 #print axioms GlobalizationProofs.IpmV021.tiny_count_le
 #print axioms GlobalizationProofs.IpmV021.tinyRow_not_hTiny
+#print axioms GlobalizationProofs.IpmV021.Consistency.cmP_openRegion
+#print axioms GlobalizationProofs.IpmV021.Consistency.cmP_F0
+#print axioms GlobalizationProofs.IpmV021.Consistency.cmSeq_succ
+#print axioms GlobalizationProofs.IpmV021.Consistency.cmSeq_tail
+#print axioms GlobalizationProofs.IpmV021.Consistency.cmSeq_pos
+#print axioms GlobalizationProofs.IpmV021.Consistency.cm_not_switching
+#print axioms GlobalizationProofs.IpmV021.Consistency.cm_reject4
+#print axioms GlobalizationProofs.IpmV021.Consistency.cm_alphaMin_le
+#print axioms GlobalizationProofs.IpmV021.Consistency.cm_run
+#print axioms GlobalizationProofs.IpmV021.Consistency.cm_tinyRow
+#print axioms GlobalizationProofs.IpmV021.Consistency.v021_consistent
+#print axioms GlobalizationProofs.IpmV021.Consistency.v021_consistent_fires
