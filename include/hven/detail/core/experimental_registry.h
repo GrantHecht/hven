@@ -145,7 +145,8 @@
       "0), or reports no count at all (Apple Accelerate: unknown is not zero), the inertia is "    \
       "that of a perturbed matrix and the solved direction is tested with the inertia-free "       \
       "curvature condition of Chiang & Zavala 2016, Eq. (28): d'(W + Sigma + delta_w I) d + "      \
-      "max(-(lambda+)'c, 0) >= 1e-12 d'd over the primal and slack step. On failure the "          \
+      "max((lambda+)'(J d), 0) >= 1e-12 d'd over the primal and slack step (J d read from the "    \
+      "KKT rows: the paper's -c equals J d only without the dual shift delta_c). On failure the "  \
       "inertia-correction ladder raises delta_w and the step is re-solved, at most "               \
       "advanced.max_inertia_correction_attempts times; past that the step is refused as after an " \
       "exhausted ladder. A factorization reporting no perturbed pivot is not touched. Counted by " \

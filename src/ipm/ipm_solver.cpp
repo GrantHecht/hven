@@ -22,6 +22,7 @@
 #include <hven/detail/solver/callback_rows.h>
 #include <hven/detail/ipm/ipm_solver_impl.h>
 #include <hven/detail/ipm/ipm_dense_testing.h>
+#include <hven/detail/kkt/curvature_condition.h>
 #include <hven/detail/kkt/dense_selection.h>
 
 #include <algorithm>
@@ -2306,27 +2307,16 @@ int hven::detail::IpmSolverImpl::dense_step_singularity_guard(
     return extra;
 }
 
-bool hven::detail::IpmSolverImpl::curvature_test_holds(const Eigen::VectorXd &rhs,
-                                                       const Eigen::VectorXd &x,
+bool hven::detail::IpmSolverImpl::curvature_test_holds(const Eigen::VectorXd &x,
                                                        const Eigen::VectorXd &xsl) {
-    // Chiang & Zavala 2016, Eq. (28), in their sign convention, which is this system's: the
-    // Lagrangian is f + lambda'c, the KKT reads [W J'; J 0][d; dlambda] = -[grad phi + J'lambda; c]
-    // (the RHS this solve was handed), and the direction is d = -x.
-    const Index nps = this->primal_vars_ + this->slack_vars_;
-    const Index ncons = this->equal_cons_ + this->inequal_cons_;
-    Eigen::VectorXd &w = this->curvature_dir_scratch_;
-    w = x; // the sign of d does not enter a quadratic form
-    w.tail(ncons).setZero();
-    Eigen::VectorXd &kw = this->curvature_kd_scratch_;
-    kw.noalias() = this->kkt_sol_.matrix().selfadjointView<Eigen::Upper>() * w;
-    const double dwd = w.head(nps).dot(kw.head(nps));
-    const double dd = w.head(nps).squaredNorm();
-    // lambda+ = lambda + dlambda with dlambda = -x's multiplier block; c = rhs's constraint block.
-    const double lambda_plus_c = (xsl.tail(ncons) - x.tail(ncons)).dot(rhs.tail(ncons));
-    const double lhs = dwd + std::max(-lambda_plus_c, 0.0);
-    if (!std::isfinite(lhs) || !std::isfinite(dd))
-        return true;
-    return lhs >= hven::detail::kCurvatureTestKappa * dd;
+    // Chiang & Zavala 2016 Eq. (28) with the constraint term read as J d, not c (they differ
+    // under the dual shift delta_c this guard runs under; curvature_condition.h states why). Runs
+    // on the RAW solution: before DXSL is negated, before the far-slack multiplier recovery, the
+    // bound/elastic recoveries and the fraction-to-boundary scaling.
+    return hven::detail::curvature_condition_holds(
+        this->kkt_sol_.matrix(), x, xsl, this->primal_vars_ + this->slack_vars_,
+        this->equal_cons_ + this->inequal_cons_, hven::detail::kCurvatureTestKappa,
+        this->curvature_dir_scratch_, this->curvature_kd_scratch_);
 }
 
 int hven::detail::IpmSolverImpl::perturbed_pivot_curvature_guard(
@@ -2347,7 +2337,7 @@ int hven::detail::IpmSolverImpl::perturbed_pivot_curvature_guard(
         exp_slot(store, kExpSlotIpmCurvatureTests)++;
         if (unknown)
             exp_slot(store, kExpSlotIpmCurvatureTestsUnknownPivots)++;
-        if (this->curvature_test_holds(rhs, x, xsl))
+        if (this->curvature_test_holds(x, xsl))
             break;
         exp_slot(store, kExpSlotIpmCurvatureTestFailures)++;
         if (attempt >= opts_.advanced.max_inertia_correction_attempts) {

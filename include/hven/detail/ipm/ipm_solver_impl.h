@@ -1806,15 +1806,13 @@ class IpmSolverImpl {
                                         double dual_shift, bool &exhausted, bool &dc_applied);
 
     // Chiang & Zavala 2016 (Comput. Optim. Appl. 64(2), Eq. (28)) on the raw solution `x` of
-    // K x = rhs (the direction is -x): with d the primal and slack part of the direction,
-    // lambda+ = lambda + dlambda the constraint multipliers after the step and c the constraint
-    // residuals (rhs's constraint block),
-    //   d'(W + Sigma + delta_w I) d + max(-(lambda+)'c, 0) >= kCurvatureTestKappa * d'd,
-    // the quadratic form read from the factored KKT buffer's primal-slack block (so it carries
-    // every shift the factorization did). A non-finite left side passes: the non-finite step
-    // screen downstream owns that case.
-    bool curvature_test_holds(const Eigen::VectorXd &rhs, const Eigen::VectorXd &x,
-                              const Eigen::VectorXd &xsl);
+    // K x = rhs (the direction is -x), with the constraint term read as J d rather than c:
+    //   d'(W + Sigma + delta_w I) d + max((lambda+)'(J d), 0) >= kCurvatureTestKappa * d'd
+    // (detail/kkt/curvature_condition.h: the published c = -J d fails under delta_c > 0). The
+    // quadratic form and J d are read from the factored KKT buffer (so they carry every shift the
+    // factorization did). A non-finite left side passes: `GoodStep` screens a non-finite
+    // direction downstream.
+    bool curvature_test_holds(const Eigen::VectorXd &x, const Eigen::VectorXd &xsl);
 
     int dense_step_singularity_guard(const Eigen::VectorXd &rhs, Eigen::VectorXd &x, double ipurt,
                                      double incpurt, double &finalpert, double &cumpert,
