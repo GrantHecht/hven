@@ -296,6 +296,9 @@ InertiaEvidence evidence_of(const detail::FactorSession &session) {
     evidence.zero = n_zero;
     evidence.zero_is_derived = false; // native 3-way report, not derived by subtraction
     evidence.perturbed_pivots = std::nullopt;
+#ifdef HVEN_TESTING
+    detail::testing::InertiaEvidenceOverride::apply(evidence, n_pos + n_zero + n_neg);
+#endif
     return evidence;
 }
 

@@ -25,7 +25,6 @@
 #include <cmath>
 #include <limits>
 #include <memory>
-#include <optional>
 #include <set>
 #include <string>
 #include <utility>
@@ -818,57 +817,6 @@ TEST(LineSearchAlphaMin, ASecondOrderCorrectionUnderTheKeyTestsEachCorrectedPoin
         EXPECT_EQ(r0.counters.soc_steps, 0);
         EXPECT_EQ(with_soc->f_evals_ - without_soc->f_evals_, 2 * 4 + 1);
     }
-}
-
-// The soft feasibility pre-stage at a current primal-dual error of exactly 0 (the curr_pd == 0
-// corner): v0.2.0 calls that point "trivially reduced" and takes the full step unevaluated; under
-// the key the trial is evaluated and tested like any other (R-3 then asks for a zero trial error).
-// Reached with one variable in [0, 3e-6] started at 1e-6: both bound multipliers seed at the cap
-// 1e3, the reported gradient there is 0, so the error (dual infeasibility; no constraints) is
-// exactly 0 while the barrier gradient is not, and the step is not small. The objective's value
-// rises 1e12 per unit away from the start, so every rung of the ladder is rejected; the gradient
-// reported anywhere but the start is 1, so the evaluated soft trial's error is 1: no soft step.
-struct ZeroErrorProblem final : hven::Nlp {
-    hven::NlpDimensions dimensions() const override { return {1, 0, 0, 1}; }
-    void bounds(hven::VecRef xl, hven::VecRef xu, hven::VecRef, hven::VecRef) const override {
-        xl << 0.0;
-        xu << 3e-6;
-    }
-    double eval_f(hven::ConstVecRef x) const override {
-        if (!start_)
-            start_ = x[0];
-        return 1e12 * std::abs(x[0] - *start_);
-    }
-    void eval_grad_f(hven::ConstVecRef x, hven::VecRef g) const override {
-        g << ((start_ && x[0] == *start_) ? 0.0 : 1.0);
-        if (start_ && x[0] != *start_)
-            ++moved_gradients_;
-    }
-    void eval_g(hven::ConstVecRef, hven::VecRef) const override {}
-    void jacobian_structure(hven::IndexVecRef, hven::IndexVecRef) const override {}
-    void eval_jacobian(hven::ConstVecRef, hven::VecRef) const override {}
-    void hessian_structure(hven::IndexVecRef r, hven::IndexVecRef c) const override {
-        r << 0;
-        c << 0;
-    }
-    void eval_hessian(hven::ConstVecRef, double, hven::ConstVecRef, hven::VecRef v) const override {
-        v << 0.0;
-    }
-    std::string name() const override { return "ZeroErrorProblem"; }
-
-    mutable std::optional<double> start_;
-    mutable Index moved_gradients_ = 0; ///< Gradients asked for away from the start.
-};
-
-TEST(LineSearchAlphaMin, TheSoftPreStageEvaluatesTheTrialAtAZeroError) {
-    IpmOptions o = with_mode(IpmAcceptanceMode::kFilter, true);
-    o.advanced.restoration_mode = hven::IpmRestorationMode::kL1Nested;
-    const auto nlp = std::make_shared<ZeroErrorProblem>();
-    const IpmResult r = solve_nlp(nlp, (Eigen::VectorXd(1) << 1e-6).finished(), o);
-    EXPECT_GE(exp_counter(r, "ipm.line_search_exhausted_ladders"), 1) << r.message;
-    EXPECT_EQ(exp_counter(r, "ipm.line_search_soft_steps"), 0) << r.message;
-    EXPECT_GE(nlp->moved_gradients_, 1) << "the soft trial was evaluated";
-    EXPECT_EQ(exp_counter(r, "ipm.untested_step_commits"), 0);
 }
 
 // min (x - 3)^2 from x = 0, with two scripted faults: the first two objective values reported at

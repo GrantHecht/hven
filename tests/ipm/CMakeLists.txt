@@ -10,6 +10,7 @@ set(_hven_ipm_sources
     test_acceptance_retraction.cpp
     test_classic_merit_restoration.cpp
     test_filter_acceptance.cpp
+    test_free_mu_acceptance_reset.cpp
     test_funnel_acceptance.cpp
     test_ipm_counters.cpp
     test_ipm_phase_status.cpp
@@ -46,4 +47,4 @@ hven_add_test_executable(hven_ipm_tests
 
 hven_add_seam_executable(hven_ipm_seam_tests
     WHOLE_LIBRARY
-    SOURCES seam/test_ipm_dense_guard_seams.cpp)
+    SOURCES seam/test_ipm_dense_guard_seams.cpp seam/test_ipm_curvature_test_seams.cpp)

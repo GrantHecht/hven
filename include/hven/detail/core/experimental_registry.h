@@ -124,7 +124,33 @@
       "test, after the filter is augmented with the iterate). Extended backtracking is inert. "    \
       "Refused under acceptance_mode kClassicMerit, whose ladder it does not change. False (the " \
       "default): after max_line_search_backtracks rejected trials the step one division below "   \
-      "the last trial is committed untested (counted by ipm.untested_step_commits).")
+      "the last trial is committed untested (counted by ipm.untested_step_commits).")           \
+    X(8, acceptance_reset_on_free_mu, false, false, r_any(), "0.2.1",                             \
+      "EXPERIMENTAL -- the default is pending a ruling on the evidence. True: at every "          \
+      "iteration the monitored barrier governor spends in its free mode (and every iteration of " \
+      "the classic adaptive governor, which has no other mode), outside an active nested "        \
+      "restoration phase, the filter acceptance test discards its stored (phi, theta) pairs "     \
+      "before the line search: their barrier objectives phi belong to earlier barrier "            \
+      "parameters (Nocedal-Waechter-Waltz 2009 Sec. 5, a filter without history in the free "      \
+      "mode; Ipopt's adaptive update resets its line search every free-mode iteration). The "      \
+      "filter's clear budget, its theta bounds and a restoration stash are kept. Global "          \
+      "convergence in the free mode is the governor's own progress test (NWW 2009 Algorithm A); " \
+      "the classic adaptive governor has none, with or without the key. The funnel and merit "     \
+      "tests store no barrier-objective value and are unchanged. Counted by "                      \
+      "ipm.acceptance_free_mu_resets. False (the default): the filter is emptied only when a "     \
+      "monotone barrier subproblem begins.")                                                       \
+    X(9, perturbed_pivot_curvature_test, false, false, r_any(), "0.2.1",                          \
+      "EXPERIMENTAL -- the default is pending a ruling on the evidence. True: when the KKT "        \
+      "factorization the inertia test accepted reports perturbed pivots (MKL Pardiso's count > "   \
+      "0), or reports no count at all (Apple Accelerate: unknown is not zero), the inertia is "    \
+      "that of a perturbed matrix and the solved direction is tested with the inertia-free "       \
+      "curvature condition of Chiang & Zavala 2016, Eq. (28): d'(W + Sigma + delta_w I) d + "      \
+      "max(-(lambda+)'c, 0) >= 1e-12 d'd over the primal and slack step. On failure the "          \
+      "inertia-correction ladder raises delta_w and the step is re-solved, at most "               \
+      "advanced.max_inertia_correction_attempts times; past that the step is refused as after an " \
+      "exhausted ladder. A factorization reporting no perturbed pivot is not touched. Counted by " \
+      "ipm.curvature_tests, ipm.curvature_test_failures and "                                       \
+      "ipm.curvature_tests_unknown_pivots. False (the default): the inertia count alone decides.")
 #define HVEN_EXPERIMENTAL_REMOVED_OPTIONS(X) /* empty at v0.2.0 */
 
 #if defined(HVEN_TESTING)

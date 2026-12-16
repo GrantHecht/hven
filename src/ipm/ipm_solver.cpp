@@ -1889,6 +1889,11 @@ bool hven::detail::IpmSolverImpl::try_soft_feasibility_step(
     // Already at the KKT point for this μ: trivially reduced, the trial unevaluated. Under the
     // experimental `ipm.line_search_alpha_min` the trial is evaluated and tested like any other
     // (R-3 then asks for an exactly zero trial error): a never-evaluated point is never committed.
+    // UNREACHABLE through a solve, with or without the key: the pre-stage runs only where the
+    // restoration entry is permitted (FeasibilitySwitchRecovery), which needs the constraint
+    // violation above kNearFeasibleGuardFactor * feasibility_tol >= 0 (RestorationStrategy::
+    // near_feasible), and curr_pd includes the infinity norm of those same constraint residuals,
+    // so it is positive here. Kept as the v0.2.0 text; no test can reach it.
     if (curr_pd == 0.0 && !this->experimental_.line_search_alpha_min)
         return true;
 
@@ -2290,6 +2295,81 @@ int hven::detail::IpmSolverImpl::dense_step_singularity_guard(
         exhausted = rerun_exhausted;
         // A re-run that left no numerics ends the guard (as the init guard does)
         // and the step it was for is not taken (DN-1b review F8).
+        if (this->kkt_sol_.info() != Eigen::Success) {
+            exhausted = true;
+            break;
+        }
+        this->kkt_sol_.solve(rhs, x);
+        if (rerun_exhausted)
+            break;
+    }
+    return extra;
+}
+
+bool hven::detail::IpmSolverImpl::curvature_test_holds(const Eigen::VectorXd &rhs,
+                                                       const Eigen::VectorXd &x,
+                                                       const Eigen::VectorXd &xsl) {
+    // Chiang & Zavala 2016, Eq. (28), in their sign convention, which is this system's: the
+    // Lagrangian is f + lambda'c, the KKT reads [W J'; J 0][d; dlambda] = -[grad phi + J'lambda; c]
+    // (the RHS this solve was handed), and the direction is d = -x.
+    const Index nps = this->primal_vars_ + this->slack_vars_;
+    const Index ncons = this->equal_cons_ + this->inequal_cons_;
+    Eigen::VectorXd &w = this->curvature_dir_scratch_;
+    w = x; // the sign of d does not enter a quadratic form
+    w.tail(ncons).setZero();
+    Eigen::VectorXd &kw = this->curvature_kd_scratch_;
+    kw.noalias() = this->kkt_sol_.matrix().selfadjointView<Eigen::Upper>() * w;
+    const double dwd = w.head(nps).dot(kw.head(nps));
+    const double dd = w.head(nps).squaredNorm();
+    // lambda+ = lambda + dlambda with dlambda = -x's multiplier block; c = rhs's constraint block.
+    const double lambda_plus_c = (xsl.tail(ncons) - x.tail(ncons)).dot(rhs.tail(ncons));
+    const double lhs = dwd + std::max(-lambda_plus_c, 0.0);
+    if (!std::isfinite(lhs) || !std::isfinite(dd))
+        return true;
+    return lhs >= hven::detail::kCurvatureTestKappa * dd;
+}
+
+int hven::detail::IpmSolverImpl::perturbed_pivot_curvature_guard(
+    const Eigen::VectorXd &rhs, Eigen::VectorXd &x, const Eigen::VectorXd &xsl, double ipurt,
+    double incpurt, double &finalpert, double &cumpert, double base_prox, double dual_shift,
+    bool &exhausted, bool &dc_applied) {
+    const bool proximal = opts_.advanced.inertia_mode == IpmInertiaMode::kProximalRegularization;
+    auto &store = this->result_.counters.diagnostics.experimental;
+    int extra = 0;
+    for (int attempt = 0;; ++attempt) {
+        // The evidence of the factorization `x` was solved on. Absent (Accelerate has no
+        // perturbed-pivot counter, and its zeroTolerance may replace small pivots) is not zero:
+        // the count may be that of a perturbed matrix, so the direction is tested.
+        const std::optional<Index> &perturbed = this->kkt_sol_.inertia_evidence().perturbed_pivots;
+        const bool unknown = !perturbed.has_value();
+        if (!unknown && *perturbed <= 0)
+            break;
+        exp_slot(store, kExpSlotIpmCurvatureTests)++;
+        if (unknown)
+            exp_slot(store, kExpSlotIpmCurvatureTestsUnknownPivots)++;
+        if (this->curvature_test_holds(rhs, x, xsl))
+            break;
+        exp_slot(store, kExpSlotIpmCurvatureTestFailures)++;
+        if (attempt >= opts_.advanced.max_inertia_correction_attempts) {
+            exhausted = true;
+            break;
+        }
+        // Back to the base matrix (the ladder's shifts are additive), then a larger delta_w:
+        // Chiang & Zavala's IFR-2..IFR-4 on the existing ladder.
+        const double applied = cumpert + (proximal ? base_prox : 0.0);
+        if (applied != 0.0)
+            this->nlp_->perturb_kkt_p_diags(-applied, this->kkt_sol_.matrix());
+        if (dc_applied)
+            this->nlp_->perturb_kkt_c_diags(dual_shift, this->kkt_sol_.matrix());
+        const double target =
+            attempt == 0
+                ? std::max({ipurt, opts_.advanced.inertia_correction_initial, incpurt * cumpert})
+                : incpurt * cumpert;
+        finalpert = 0.0;
+        bool rerun_exhausted = false;
+        extra += this->factor_impl(false, false, target, incpurt, incpurt, finalpert, cumpert,
+                                   base_prox, dual_shift, rerun_exhausted, false, dc_applied);
+        exhausted = rerun_exhausted;
         if (this->kkt_sol_.info() != Eigen::Success) {
             exhausted = true;
             break;
@@ -4331,6 +4411,9 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
         // kkt_no_numerics_numeric there).
         bool kkt_no_numerics = this->kkt_sol_.info() != Eigen::Success;
         bool kkt_no_numerics_at_guard = false;
+        // The guard whose refactorization failed was the curvature test's (experimental
+        // `ipm.perturbed_pivot_curvature_test`), not the dense step guard's.
+        bool kkt_no_numerics_at_curvature_guard = false;
 
         if (Citer.h_facs > 0) {
             // Hpert0 warm-start MUST keep consuming nhpert (the last perturbation
@@ -4520,6 +4603,24 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
         // classic path (mu_event stays false there).
         if (mu_event) {
             this->acceptance_->reset();
+        } else if (this->experimental_.acceptance_reset_on_free_mu && !nested_active &&
+                   !kkt_no_numerics && (this->inequal_cons_ > 0 || this->bounds_) &&
+                   !governor_->in_monotone_mode()) [[unlikely]] {
+            // The free mode's line search, under the experimental
+            // `ipm.acceptance_reset_on_free_mu`: a filter without history (Nocedal, Wächter &
+            // Waltz 2009 §5; Ipopt AdaptiveMuUpdate resets its line search on every free-mode
+            // iteration, the switch to the fixed mode being the mu_event above). Every free
+            // iteration, not only those whose μ moved: the free mode's convergence is the
+            // governor's progress test (NWW 2009 Algorithm A), not the filter's, and keeping
+            // history only while the oracle happens to repeat its μ (at a clamp) would make the
+            // free-mode acceptance depend on that accident, which no theory asks for. Not inside a
+            // nested restoration phase: its line search runs on the phase's own filter, over the
+            // restoration subproblem (Ipopt runs that phase monotone), and is left as it was.
+            // With no barrier term or no numerics the barrier parameter did not move and no line
+            // search follows.
+            if (this->acceptance_->reset_barrier_history())
+                exp_slot(this->result_.counters.diagnostics.experimental,
+                         kExpSlotIpmAcceptanceFreeMuResets)++;
         }
 
         // [NEWTON FORM IN] Install the mu-form variable-bound terms on the primal
@@ -4568,6 +4669,34 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
                 if (this->kkt_sol_.info() != Eigen::Success) [[unlikely]] {
                     kkt_no_numerics = true;
                     kkt_no_numerics_at_guard = true;
+                }
+            }
+            // The experimental `ipm.perturbed_pivot_curvature_test`: an inertia count taken
+            // through perturbed pivots (or with no count reported) is not trusted on its own;
+            // the direction is tested (Chiang & Zavala 2016 Eq. (28)) and, on failure, delta_w is
+            // raised through the ladder and the step re-solved. A factorization reporting no
+            // perturbed pivot is not touched.
+            if (this->experimental_.perturbed_pivot_curvature_test && !kkt_no_numerics &&
+                !kkt_exhausted) [[unlikely]] {
+                const int extra = this->perturbed_pivot_curvature_guard(
+                    RHS, DXSL, XSL, Hpert0, Incr, nhpert, nhpert_cum, base_prox, dual_shift,
+                    kkt_exhausted, kkt_dc_applied);
+                if (extra > 0) {
+                    Citer.h_facs += extra;
+                    this->result_.counters.inertia_corrections += extra;
+                    Hpert0 = std::max(opts_.advanced.inertia_correction_initial,
+                                      nhpert * opts_.advanced.inertia_correction_decrease);
+                    FirstPert = false;
+                    Citer.h_pert = nhpert;
+                    Citer.h_pert_cum = nhpert_cum;
+                    if (opts_.advanced.inertia_mode == IpmInertiaMode::kProximalRegularization)
+                        rho_k = hven::detail::prox_reg_decay(
+                            base_prox + nhpert, opts_.advanced.inertia_correction_decrease);
+                }
+                if (this->kkt_sol_.info() != Eigen::Success) [[unlikely]] {
+                    kkt_no_numerics = true;
+                    kkt_no_numerics_at_guard = true;
+                    kkt_no_numerics_at_curvature_guard = true;
                 }
             }
         }
@@ -5281,8 +5410,10 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
         if (no_numerics_acceptable && ExitCode == SolveStatus::kAcceptable) [[unlikely]]
             this->stop_detail_ = fmt::format(
                 "stopped at an acceptable iterate: the {} at iteration {} left no numerics",
-                kkt_no_numerics_at_guard ? "dense step guard's refactorization"
-                                         : "KKT factorization",
+                kkt_no_numerics_at_guard
+                    ? (kkt_no_numerics_at_curvature_guard ? "curvature test's refactorization"
+                                                          : "dense step guard's refactorization")
+                    : "KKT factorization",
                 i);
 
         // SINGULAR_KKT is decisive: an inertia-correction failure is a
@@ -5302,7 +5433,9 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
             this->last_stop_reason_ = IpmPhaseStop::kNone;
             this->stop_detail_ = fmt::format(
                 "{} at iteration {} {} ({}); no step can be computed{}",
-                kkt_no_numerics_at_guard ? "the dense step guard's refactorization"
+                kkt_no_numerics_at_guard ? (kkt_no_numerics_at_curvature_guard
+                                                ? "the curvature test's refactorization"
+                                                : "the dense step guard's refactorization")
                                          : "the inertia-correction ladder",
                 i, kkt_no_numerics_at_guard ? "failed" : "ended on a failed KKT factorization",
                 kkt_no_numerics_hard ? "backend error" : "numerical issue",

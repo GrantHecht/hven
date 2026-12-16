@@ -73,6 +73,13 @@ inline constexpr double kDenseResidualRatioSingular = 1.0e-5;
 /// before its result is used as it stands.
 inline constexpr int kDenseSingularAttempts = 3;
 
+/// The constant of the inertia-free curvature test (experimental key
+/// `ipm.perturbed_pivot_curvature_test`): Chiang & Zavala 2016's alpha_d in Eq. (28), whose stated
+/// default is 1e-12 (Sec. 5.1; Ipopt's neg_curv_test_tol, which implements the test, recommends
+/// [1e-12, 1e-11]). Not scaled by the barrier parameter: the paper's "scale these parameters using
+/// the barrier parameter" names no formula, and Ipopt applies the constant as is.
+inline constexpr double kCurvatureTestKappa = 1.0e-12;
+
 /// @brief One decay step of the persistent primal base shift toward its floor:
 /// rho_{k+1} = max(kProxRegFloor, applied_total * decr).
 ///

@@ -216,6 +216,15 @@ class FilterAcceptance final : public SwitchingAcceptance {
     /// ordinary accept or a reset() ends the pre-stage's claim on the augmentation.
     void prepare_restoration_start(const ProgressMeasures &current) override;
 
+    /// Free-mode barrier hook (experimental `ipm.acceptance_reset_on_free_mu`): Ipopt's
+    /// FilterLSAcceptor::Reset -- empties the working filter, whose margined (φ, θ) pairs carry
+    /// φ_μ of an earlier μ, and the successive-rejection heuristic state that refers to it; ends
+    /// a soft pre-stage's claim on its augmentation (the augmented entry is gone). Keeps the
+    /// clear budget n_filter_resets_ (neither consumed nor replenished: Ipopt's Reset does not
+    /// touch its counter either), θ_min/θ_max, and the restoration stash. Returns whether the
+    /// filter held an entry.
+    bool reset_barrier_history() override;
+
     /// Exit hook (see above).
     /// @throws std::logic_error On a mis-wired transition (not in the
     ///   feasibility phase).
