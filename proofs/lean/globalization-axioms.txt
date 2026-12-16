@@ -659,3 +659,74 @@
 'GlobalizationProofs.Nonsmooth.powell_soc_armijo_via_conjunct' depends on axioms: [propext,
  Classical.choice,
  Quot.sound]
+'GlobalizationProofs.IpmInertiaFree.inertiaFree_scalar' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmInertiaFree.transpose_mulVec_dot' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmInertiaFree.slope_identity' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmInertiaFree.inertiaFree_descent' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmInertiaFree.inertiaFree_descent_feasible' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.IpmInertiaFree.inertiaFree_strict' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmInertiaFree.inertiaFree_descent_of_nonpos' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.IpmInertiaFree.inertiaFree_bound_sigma' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmInertiaFree.inertiaFree_bound_general' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.IpmInertiaFree.inertiaFree_descent_Jd' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmInertiaFree.deltaC_test_admits_ascent' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.IpmInertiaFree.shipped_slope_identity' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmInertiaFree.l1_nonneg' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmInertiaFree.l1_neg' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmInertiaFree.l1_add_le' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmInertiaFree.dot_le_norm_mul_l1' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmInertiaFree.max_le_bound' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmInertiaFree.inertiaFree_descent_cz32' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmInertiaFree.inertiaFree_descent_Jd_cz32' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.IpmInertiaFree.inertiaFree_descent_Jd_cz32_feas' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.IpmInertiaFree.inertiaFree_consistent' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmInertiaFree.inertiaFree_feasible_consistent' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.IpmV021.upClosed_empty' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.namedExc_shape' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.commit_none_ref' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.commit_none_cases' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.not_mem_openRegion_of_suffRed' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.filterRef_lands_admissible' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.filterRef_mono' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.commit_shape_step' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.v021_T1' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.commit_mono_step' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.v021_T1_mono' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.v021_no_cycle' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.filterRef_shrink_source' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.WB_theorem1_from' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.v021_theta_tendsto' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.v021_criticality_run' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.alphaMin_le_IL2' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.tiny_isolated_in_phase' depends on axioms: [propext, Quot.sound]
+'GlobalizationProofs.IpmV021.tiny_isolated_final_phase' depends on axioms: [propext, Quot.sound]
+'GlobalizationProofs.IpmV021.tiny_count_le' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.tinyRow_not_hTiny' depends on axioms: [propext, Quot.sound]
+'GlobalizationProofs.IpmV021.Consistency.cmP_openRegion' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.Consistency.cmP_F0' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.Consistency.cmSeq_succ' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.Consistency.cmSeq_tail' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.Consistency.cmSeq_pos' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.Consistency.cm_not_switching' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.Consistency.cm_reject4' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.Consistency.cm_alphaMin_le' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.Consistency.cm_run' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.Consistency.cm_tinyRow' depends on axioms: [propext]
+'GlobalizationProofs.IpmV021.Consistency.v021_consistent' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.Consistency.v021_consistent_fires' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
