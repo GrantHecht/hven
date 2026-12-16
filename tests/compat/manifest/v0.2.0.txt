@@ -1,0 +1,921 @@
+# hven ABI manifest (scripts/abi_manifest.sh): the stable surface and the fixed experimental
+# containers. A patch release reproduces every header and layout line and keeps every symbol.
+header compiler clang version 22.1.8 (Fedora 22.1.8-4.fc44)
+header build_type Release
+header consumer_flags -std=c++20 -O2 -DNDEBUG -DEIGEN_MAX_ALIGN_BYTES=32
+layout sizeof hven::CommonOptions 88
+layout alignof hven::CommonOptions 8
+layout sizeof hven::IpmOptions 480
+layout alignof hven::IpmOptions 8
+layout sizeof hven::IpmLinearOptions 40
+layout alignof hven::IpmLinearOptions 8
+layout sizeof hven::IpmTerminationOptions 88
+layout alignof hven::IpmTerminationOptions 8
+layout sizeof hven::IpmAdvancedOptions 144
+layout alignof hven::IpmAdvancedOptions 8
+layout sizeof hven::IpmCrossoverOptions 16
+layout alignof hven::IpmCrossoverOptions 8
+layout sizeof hven::SqpOptions 760
+layout alignof hven::SqpOptions 8
+layout sizeof hven::SqpLinearOptions 4
+layout alignof hven::SqpLinearOptions 4
+layout sizeof hven::SqpTerminationOptions 32
+layout alignof hven::SqpTerminationOptions 8
+layout sizeof hven::SqpAdvancedOptions 424
+layout alignof hven::SqpAdvancedOptions 8
+layout sizeof hven::QpOptions 88
+layout alignof hven::QpOptions 8
+layout sizeof hven::IpqpOptions 184
+layout alignof hven::IpqpOptions 8
+layout sizeof hven::ExperimentalOptions 24
+layout alignof hven::ExperimentalOptions 8
+layout sizeof hven::ExperimentalValue 16
+layout alignof hven::ExperimentalValue 8
+layout sizeof hven::ExperimentalType 1
+layout alignof hven::ExperimentalType 1
+layout sizeof hven::ExperimentalKeyState 1
+layout alignof hven::ExperimentalKeyState 1
+layout sizeof hven::ExperimentalCounters 1040
+layout alignof hven::ExperimentalCounters 8
+layout sizeof hven::IpmCounters 1184
+layout alignof hven::IpmCounters 8
+layout sizeof hven::SqpCounters 3024
+layout alignof hven::SqpCounters 8
+layout sizeof hven::QpCounters 2232
+layout alignof hven::QpCounters 8
+layout sizeof hven::SqpDiagnosticCounters 2856
+layout alignof hven::SqpDiagnosticCounters 8
+layout sizeof hven::QpDiagnosticCounters 2200
+layout alignof hven::QpDiagnosticCounters 8
+layout sizeof hven::IpmDiagnosticCounters 1040
+layout alignof hven::IpmDiagnosticCounters 8
+layout sizeof hven::IpqpCounters 344
+layout alignof hven::IpqpCounters 8
+layout sizeof hven::SsnCounters 144
+layout alignof hven::SsnCounters 8
+layout sizeof hven::WorkCounters 48
+layout alignof hven::WorkCounters 8
+layout sizeof hven::SolveResult 896
+layout alignof hven::SolveResult 8
+layout sizeof hven::IpmResult 2392
+layout alignof hven::IpmResult 8
+layout sizeof hven::SqpResult 4360
+layout alignof hven::SqpResult 8
+layout sizeof hven::IpmConvergence 40
+layout alignof hven::IpmConvergence 8
+layout sizeof hven::SqpConvergence 32
+layout alignof hven::SqpConvergence 8
+layout sizeof hven::IpmTiming 56
+layout alignof hven::IpmTiming 8
+layout sizeof hven::SqpTiming 16
+layout alignof hven::SqpTiming 8
+layout sizeof hven::IpmIterationInfo 112
+layout alignof hven::IpmIterationInfo 8
+layout sizeof hven::SqpIterationInfo 128
+layout alignof hven::SqpIterationInfo 8
+layout sizeof hven::IterationRecord 1224
+layout alignof hven::IterationRecord 8
+layout sizeof hven::SolveRecord 2456
+layout alignof hven::SolveRecord 8
+layout sizeof hven::IpmSolveRecord 1288
+layout alignof hven::IpmSolveRecord 8
+layout sizeof hven::SqpSolveRecord 3160
+layout alignof hven::SqpSolveRecord 8
+layout sizeof hven::WarmStart 104
+layout alignof hven::WarmStart 8
+layout sizeof hven::SqpWarmStart 16
+layout alignof hven::SqpWarmStart 8
+layout sizeof hven::OptionInfo 200
+layout alignof hven::OptionInfo 8
+layout sizeof hven::RemovedExperimentalOption 168
+layout alignof hven::RemovedExperimentalOption 8
+layout offsetof hven::IpmOptions::common.optimality_tol 0
+layout offsetof hven::IpmOptions::common.feasibility_tol 8
+layout offsetof hven::IpmOptions::common.max_iterations 16
+layout offsetof hven::IpmOptions::common.max_factorizations 24
+layout offsetof hven::IpmOptions::common.time_limit_seconds 40
+layout offsetof hven::IpmOptions::common.verbosity 56
+layout offsetof hven::IpmOptions::common.threads 60
+layout offsetof hven::IpmOptions::common.start_level 64
+layout offsetof hven::IpmOptions::common.infinite_bound 72
+layout offsetof hven::IpmOptions::common.return_best 80
+layout offsetof hven::IpmOptions::phases 88
+layout offsetof hven::IpmOptions::termination.complementarity_tol 112
+layout offsetof hven::IpmOptions::termination.acceptable_iterations 128
+layout offsetof hven::IpmOptions::termination.acceptable_stationarity_tol 136
+layout offsetof hven::IpmOptions::termination.acceptable_equality_tol 144
+layout offsetof hven::IpmOptions::termination.acceptable_inequality_tol 152
+layout offsetof hven::IpmOptions::termination.acceptable_complementarity_tol 160
+layout offsetof hven::IpmOptions::termination.divergence_stationarity_tol 168
+layout offsetof hven::IpmOptions::termination.divergence_equality_tol 176
+layout offsetof hven::IpmOptions::termination.divergence_inequality_tol 184
+layout offsetof hven::IpmOptions::termination.divergence_complementarity_tol 192
+layout offsetof hven::IpmOptions::barrier_initial 200
+layout offsetof hven::IpmOptions::barrier_max 208
+layout offsetof hven::IpmOptions::barrier_min 216
+layout offsetof hven::IpmOptions::fraction_to_boundary 224
+layout offsetof hven::IpmOptions::bound_push 232
+layout offsetof hven::IpmOptions::bound_interval_push 240
+layout offsetof hven::IpmOptions::fixed_variable_treatment 248
+layout offsetof hven::IpmOptions::bound_relax_factor 256
+layout offsetof hven::IpmOptions::objective_scale 264
+layout offsetof hven::IpmOptions::linear.ordering 272
+layout offsetof hven::IpmOptions::linear.pivot_strategy 276
+layout offsetof hven::IpmOptions::linear.weighted_matching 280
+layout offsetof hven::IpmOptions::linear.matrix_scaling 281
+layout offsetof hven::IpmOptions::linear.pivot_perturbation_exponent 284
+layout offsetof hven::IpmOptions::linear.max_refinement_steps 288
+layout offsetof hven::IpmOptions::linear.solve_parallelism 292
+layout offsetof hven::IpmOptions::linear.conditional_reproducibility 296
+layout offsetof hven::IpmOptions::linear.force_analysis 297
+layout offsetof hven::IpmOptions::linear.dense_policy 300
+layout offsetof hven::IpmOptions::linear.accelerate_zero_tol 304
+layout offsetof hven::IpmOptions::advanced.acceptance_mode 312
+layout offsetof hven::IpmOptions::advanced.merit_penalty_rule 316
+layout offsetof hven::IpmOptions::advanced.barrier_governor_mode 320
+layout offsetof hven::IpmOptions::advanced.never_monotone 324
+layout offsetof hven::IpmOptions::advanced.restoration_mode 328
+layout offsetof hven::IpmOptions::advanced.inertia_mode 332
+layout offsetof hven::IpmOptions::advanced.max_second_order_corrections 336
+layout offsetof hven::IpmOptions::advanced.max_extended_backtracks 344
+layout offsetof hven::IpmOptions::advanced.watchdog 352
+layout offsetof hven::IpmOptions::advanced.max_restoration_entries 360
+layout offsetof hven::IpmOptions::advanced.max_line_search_backtracks 368
+layout offsetof hven::IpmOptions::advanced.backtrack_divisor 376
+layout offsetof hven::IpmOptions::advanced.solve_phase_mode 384
+layout offsetof hven::IpmOptions::advanced.optimize_barrier_mode 388
+layout offsetof hven::IpmOptions::advanced.solve_barrier_mode 392
+layout offsetof hven::IpmOptions::advanced.optimize_line_search_mode 396
+layout offsetof hven::IpmOptions::advanced.solve_line_search_mode 400
+layout offsetof hven::IpmOptions::advanced.step_length_rule 404
+layout offsetof hven::IpmOptions::advanced.inertia_correction_initial 408
+layout offsetof hven::IpmOptions::advanced.inertia_correction_increase 416
+layout offsetof hven::IpmOptions::advanced.inertia_correction_decrease 424
+layout offsetof hven::IpmOptions::advanced.max_inertia_correction_attempts 432
+layout offsetof hven::IpmOptions::advanced.skip_unperturbed_attempts 440
+layout offsetof hven::IpmOptions::advanced.negative_slack_reset 448
+layout offsetof hven::IpmOptions::experimental 456
+layout offsetof hven::SqpOptions::common.optimality_tol 0
+layout offsetof hven::SqpOptions::common.feasibility_tol 8
+layout offsetof hven::SqpOptions::common.max_iterations 16
+layout offsetof hven::SqpOptions::common.max_factorizations 24
+layout offsetof hven::SqpOptions::common.time_limit_seconds 40
+layout offsetof hven::SqpOptions::common.verbosity 56
+layout offsetof hven::SqpOptions::common.threads 60
+layout offsetof hven::SqpOptions::common.start_level 64
+layout offsetof hven::SqpOptions::common.infinite_bound 72
+layout offsetof hven::SqpOptions::common.return_best 80
+layout offsetof hven::SqpOptions::termination.acceptable_stationarity_tol 88
+layout offsetof hven::SqpOptions::termination.acceptable_equality_tol 96
+layout offsetof hven::SqpOptions::termination.acceptable_inequality_tol 104
+layout offsetof hven::SqpOptions::termination.acceptable_complementarity_tol 112
+layout offsetof hven::SqpOptions::trust_region_initial 120
+layout offsetof hven::SqpOptions::trust_region_max 128
+layout offsetof hven::SqpOptions::trust_region_min 136
+layout offsetof hven::SqpOptions::caller_step_limit 144
+layout offsetof hven::SqpOptions::qp.primal_regularization 152
+layout offsetof hven::SqpOptions::qp.dual_regularization 160
+layout offsetof hven::SqpOptions::qp.feasibility_tol 168
+layout offsetof hven::SqpOptions::qp.optimality_tol 176
+layout offsetof hven::SqpOptions::qp.max_iterations 184
+layout offsetof hven::SqpOptions::qp.max_schur_border_dimension 200
+layout offsetof hven::SqpOptions::qp.schur_condition_max 208
+layout offsetof hven::SqpOptions::qp.working_set_algebra 216
+layout offsetof hven::SqpOptions::qp.trust_region_radius 224
+layout offsetof hven::SqpOptions::qp.independent_working_set 232
+layout offsetof hven::SqpOptions::qp.hessian_known_convex 233
+layout offsetof hven::SqpOptions::qp_mode 240
+layout offsetof hven::SqpOptions::row_scaling 244
+layout offsetof hven::SqpOptions::scaling_max_gradient 248
+layout offsetof hven::SqpOptions::scaling_factor_max 256
+layout offsetof hven::SqpOptions::column_scaling 264
+layout offsetof hven::SqpOptions::column_scaling_threshold 272
+layout offsetof hven::SqpOptions::column_scaling_factor_max 280
+layout offsetof hven::SqpOptions::project_start_point 288
+layout offsetof hven::SqpOptions::hessian_mode 292
+layout offsetof hven::SqpOptions::lbfgs_memory 296
+layout offsetof hven::SqpOptions::linear.dense_policy 304
+layout offsetof hven::SqpOptions::advanced.second_order_correction 312
+layout offsetof hven::SqpOptions::advanced.adaptive_dual_regularization 313
+layout offsetof hven::SqpOptions::advanced.make_strategy 320
+layout offsetof hven::SqpOptions::advanced.warm_full_step 352
+layout offsetof hven::SqpOptions::advanced.elastic_ladder_early_exit 353
+layout offsetof hven::SqpOptions::advanced.crash_basis 354
+layout offsetof hven::SqpOptions::advanced.elastic_rung_engine 356
+layout offsetof hven::SqpOptions::advanced.ipqp_reseed_after_disproval 360
+layout offsetof hven::SqpOptions::advanced.ipqp.max_iterations 368
+layout offsetof hven::SqpOptions::advanced.ipqp.hard_max_iterations 384
+layout offsetof hven::SqpOptions::advanced.ipqp.max_factorizations 392
+layout offsetof hven::SqpOptions::advanced.ipqp.barrier_initial 408
+layout offsetof hven::SqpOptions::advanced.ipqp.barrier_min 416
+layout offsetof hven::SqpOptions::advanced.ipqp.primal_regularization_initial 424
+layout offsetof hven::SqpOptions::advanced.ipqp.dual_regularization_initial 432
+layout offsetof hven::SqpOptions::advanced.ipqp.regularization_min 440
+layout offsetof hven::SqpOptions::advanced.ipqp.regularization_max 448
+layout offsetof hven::SqpOptions::advanced.ipqp.regularization_decrease 456
+layout offsetof hven::SqpOptions::advanced.ipqp.fraction_to_boundary 464
+layout offsetof hven::SqpOptions::advanced.ipqp.face_ratio_threshold 472
+layout offsetof hven::SqpOptions::advanced.ipqp.convergence_slack 480
+layout offsetof hven::SqpOptions::advanced.ipqp.ruiz_equilibration 488
+layout offsetof hven::SqpOptions::advanced.ipqp.warm_repair 489
+layout offsetof hven::SqpOptions::advanced.ipqp.max_warm_iterations 496
+layout offsetof hven::SqpOptions::advanced.ipqp.barrier_adoption_factor 504
+layout offsetof hven::SqpOptions::advanced.ipqp.stall_window 512
+layout offsetof hven::SqpOptions::advanced.ipqp.max_consecutive_escapes 520
+layout offsetof hven::SqpOptions::advanced.ipqp.farkas_gate 528
+layout offsetof hven::SqpOptions::advanced.ipqp.hoist_symbolic_analysis 529
+layout offsetof hven::SqpOptions::advanced.ipqp.require_final_inertia 530
+layout offsetof hven::SqpOptions::advanced.ipqp.barrier_initial_rule 532
+layout offsetof hven::SqpOptions::advanced.ipqp.barrier_residual_floor 536
+layout offsetof hven::SqpOptions::advanced.ipqp.ladder_skip_after 544
+layout offsetof hven::SqpOptions::advanced.qp_dump_directory 552
+layout offsetof hven::SqpOptions::advanced.qp_dump_policy 584
+layout offsetof hven::SqpOptions::advanced.ssn_proximal_carry 588
+layout offsetof hven::SqpOptions::advanced.ssn_certify_from_face 589
+layout offsetof hven::SqpOptions::advanced.ssn_sigma_rule 592
+layout offsetof hven::SqpOptions::advanced.ssn_infeasibility_rule 596
+layout offsetof hven::SqpOptions::advanced.max_consecutive_qp_failures 600
+layout offsetof hven::SqpOptions::advanced.qp_iteration_limit_retry 608
+layout offsetof hven::SqpOptions::advanced.qp_failure_step 609
+layout offsetof hven::SqpOptions::advanced.equality_basis 610
+layout offsetof hven::SqpOptions::advanced.elastic_witness_start 611
+layout offsetof hven::SqpOptions::advanced.elastic_last_optimal_rung 612
+layout offsetof hven::SqpOptions::advanced.elastic_funnel_restoration 613
+layout offsetof hven::SqpOptions::advanced.restoration_resume_reduction 616
+layout offsetof hven::SqpOptions::advanced.restoration_stall_factorizations 624
+layout offsetof hven::SqpOptions::advanced.lbfgs_update_on_reject 632
+layout offsetof hven::SqpOptions::advanced.lbfgs_nonlinear_only 633
+layout offsetof hven::SqpOptions::advanced.max_lbfgs_full_memory_dimension 640
+layout offsetof hven::SqpOptions::advanced.restoration_curvature 648
+layout offsetof hven::SqpOptions::advanced.max_restoration_entries 656
+layout offsetof hven::SqpOptions::advanced.max_restoration_escapes 664
+layout offsetof hven::SqpOptions::advanced.trust_region_growth 672
+layout offsetof hven::SqpOptions::advanced.ssn_farkas_residual_tol 680
+layout offsetof hven::SqpOptions::advanced.ssn_uncertain_tol 688
+layout offsetof hven::SqpOptions::advanced.ssn_levenberg_marquardt_scale 696
+layout offsetof hven::SqpOptions::advanced.ssn_levenberg_marquardt_exponent 704
+layout offsetof hven::SqpOptions::advanced.restoration_elastic_seed 712
+layout offsetof hven::SqpOptions::advanced.elastic_rho_initial_headroom_rungs 720
+layout offsetof hven::SqpOptions::advanced.adaptive_dual_regularization_max 728
+layout offsetof hven::SqpOptions::experimental 736
+layout offsetof hven::SqpCounters::major_iters 0
+layout offsetof hven::SqpCounters::qp_minor_iters 8
+layout offsetof hven::SqpCounters::factorizations 16
+layout offsetof hven::SqpCounters::symbolic_analyses 24
+layout offsetof hven::SqpCounters::steps_accepted 32
+layout offsetof hven::SqpCounters::rejected_steps 40
+layout offsetof hven::SqpCounters::soc_steps 48
+layout offsetof hven::SqpCounters::restoration_entries 56
+layout offsetof hven::SqpCounters::restoration_iters 64
+layout offsetof hven::SqpCounters::elastic_activations 72
+layout offsetof hven::SqpCounters::watchdog_restores 80
+layout offsetof hven::SqpCounters::start_level_used 88
+layout offsetof hven::SqpCounters::nonfinite_step_rollbacks 96
+layout offsetof hven::SqpCounters::polish_ignored 104
+layout offsetof hven::SqpCounters::payload_ignored 112
+layout offsetof hven::SqpCounters::qn_updates 120
+layout offsetof hven::SqpCounters::dense_factorizations 128
+layout offsetof hven::SqpCounters::dense_solve_residual_refusals 136
+layout offsetof hven::SqpCounters::scaled_convergence_refusals 144
+layout offsetof hven::SqpCounters::qp_failures_routed 152
+layout offsetof hven::SqpCounters::evals_full 160
+layout offsetof hven::SqpCounters::diagnostics 168
+layout offsetof hven::SqpDiagnosticCounters::soc_applied 0
+layout offsetof hven::SqpDiagnosticCounters::soc_qp_infeasible 8
+layout offsetof hven::SqpDiagnosticCounters::soc_rejected 16
+layout offsetof hven::SqpDiagnosticCounters::elastic_escalations 24
+layout offsetof hven::SqpDiagnosticCounters::elastic_from_ipqp_escape 32
+layout offsetof hven::SqpDiagnosticCounters::ipqp_suspicion_disproved 40
+layout offsetof hven::SqpDiagnosticCounters::ipqp_fallback_rung_b 48
+layout offsetof hven::SqpDiagnosticCounters::elastic_rho0_ceiling_hits 56
+layout offsetof hven::SqpDiagnosticCounters::elastic_floor_retries 64
+layout offsetof hven::SqpDiagnosticCounters::eqp_refine_steps 72
+layout offsetof hven::SqpDiagnosticCounters::border_refine_steps 80
+layout offsetof hven::SqpDiagnosticCounters::verdict_refine_steps 88
+layout offsetof hven::SqpDiagnosticCounters::suspect_escalations 96
+layout offsetof hven::SqpDiagnosticCounters::full_step_majors 104
+layout offsetof hven::SqpDiagnosticCounters::evals_values 112
+layout offsetof hven::SqpDiagnosticCounters::probe_budget_stops 120
+layout offsetof hven::SqpDiagnosticCounters::crash_seeded_rows 128
+layout offsetof hven::SqpDiagnosticCounters::crash_seeded_bounds 136
+layout offsetof hven::SqpDiagnosticCounters::n_seeded 144
+layout offsetof hven::SqpDiagnosticCounters::seeded_clamped 152
+layout offsetof hven::SqpDiagnosticCounters::ip_activity_inferred 160
+layout offsetof hven::SqpDiagnosticCounters::active_set_delta_total 168
+layout offsetof hven::SqpDiagnosticCounters::active_set_delta_peak 176
+layout offsetof hven::SqpDiagnosticCounters::weak_active_peak 184
+layout offsetof hven::SqpDiagnosticCounters::near_active_peak 192
+layout offsetof hven::SqpDiagnosticCounters::start_point_clamps 200
+layout offsetof hven::SqpDiagnosticCounters::qp_maxiter_exits 208
+layout offsetof hven::SqpDiagnosticCounters::qp_numerical_exits 216
+layout offsetof hven::SqpDiagnosticCounters::qp_failures_in_a_row_peak 224
+layout offsetof hven::SqpDiagnosticCounters::qp_cap_retries 232
+layout offsetof hven::SqpDiagnosticCounters::restoration_h_in 240
+layout offsetof hven::SqpDiagnosticCounters::restoration_h_out 248
+layout offsetof hven::SqpDiagnosticCounters::restoration_f_in 256
+layout offsetof hven::SqpDiagnosticCounters::restoration_f_out 264
+layout offsetof hven::SqpDiagnosticCounters::restoration_sub_status 272
+layout offsetof hven::SqpDiagnosticCounters::eqp_refine_iters 280
+layout offsetof hven::SqpDiagnosticCounters::eqp_residual_refusals 288
+layout offsetof hven::SqpDiagnosticCounters::eqp_polish_steps 296
+layout offsetof hven::SqpDiagnosticCounters::terminal_polish_solves 304
+layout offsetof hven::SqpDiagnosticCounters::terminal_polish_rejected 312
+layout offsetof hven::SqpDiagnosticCounters::terminal_polish_adopted 320
+layout offsetof hven::SqpDiagnosticCounters::eqp_row_drift_refusals 328
+layout offsetof hven::SqpDiagnosticCounters::qp_failure_steps_judged 336
+layout offsetof hven::SqpDiagnosticCounters::qp_failure_steps_accepted 344
+layout offsetof hven::SqpDiagnosticCounters::nonfinite_subproblems 352
+layout offsetof hven::SqpDiagnosticCounters::nonfinite_box_projections 360
+layout offsetof hven::SqpDiagnosticCounters::elastic_last_rung_fallbacks 368
+layout offsetof hven::SqpDiagnosticCounters::restoration_reduction_resumes 376
+layout offsetof hven::SqpDiagnosticCounters::eval_hess_calls 384
+layout offsetof hven::SqpDiagnosticCounters::qn_damped 392
+layout offsetof hven::SqpDiagnosticCounters::qn_skipped_nonfinite 400
+layout offsetof hven::SqpDiagnosticCounters::qn_skipped_zero_step 408
+layout offsetof hven::SqpDiagnosticCounters::qn_skipped_curvature 416
+layout offsetof hven::SqpDiagnosticCounters::qn_skipped_conditioning 424
+layout offsetof hven::SqpDiagnosticCounters::qn_rank_dropped 432
+layout offsetof hven::SqpDiagnosticCounters::qn_resets_consecutive_skips 440
+layout offsetof hven::SqpDiagnosticCounters::qn_resets_radius_floor 448
+layout offsetof hven::SqpDiagnosticCounters::qn_resets_restoration_resume 456
+layout offsetof hven::SqpDiagnosticCounters::qn_pairs_peak 464
+layout offsetof hven::SqpDiagnosticCounters::qn_lift_rank_peak 472
+layout offsetof hven::SqpDiagnosticCounters::qn_kwrong_seen 480
+layout offsetof hven::SqpDiagnosticCounters::qn_nonpd_seen 488
+layout offsetof hven::SqpDiagnosticCounters::qn_dimension 496
+layout offsetof hven::SqpDiagnosticCounters::restoration_feas_out 504
+layout offsetof hven::SqpDiagnosticCounters::restoration_curvature_switches 512
+layout offsetof hven::SqpDiagnosticCounters::inertia_suspect_verdicts 520
+layout offsetof hven::SqpDiagnosticCounters::inertia_wrong_verdicts 528
+layout offsetof hven::SqpDiagnosticCounters::dense_platform_retakes 536
+layout offsetof hven::SqpDiagnosticCounters::dense_flagged_factorizations 544
+layout offsetof hven::SqpDiagnosticCounters::dense_singular_refactors 552
+layout offsetof hven::SqpDiagnosticCounters::dense_shifted_solve_refusals 560
+layout offsetof hven::SqpDiagnosticCounters::dense_shifted_k0_fallbacks 568
+layout offsetof hven::SqpDiagnosticCounters::dense_shifted_terminations 576
+layout offsetof hven::SqpDiagnosticCounters::optimal_row_gray_exits 584
+layout offsetof hven::SqpDiagnosticCounters::reject_funnel_ceiling 592
+layout offsetof hven::SqpDiagnosticCounters::reject_f_armijo 600
+layout offsetof hven::SqpDiagnosticCounters::reject_h_funnel 608
+layout offsetof hven::SqpDiagnosticCounters::reject_qp_failed 616
+layout offsetof hven::SqpDiagnosticCounters::reject_other 624
+layout offsetof hven::SqpDiagnosticCounters::accepted_f_type 632
+layout offsetof hven::SqpDiagnosticCounters::accepted_h_type 640
+layout offsetof hven::SqpDiagnosticCounters::rejection_run_histogram 648
+layout offsetof hven::SqpDiagnosticCounters::sparse_scaled_retakes 688
+layout offsetof hven::SqpDiagnosticCounters::sparse_matched_retakes 696
+layout offsetof hven::SqpDiagnosticCounters::sparse_retake_refusals 704
+layout offsetof hven::SqpDiagnosticCounters::backend_symbolic_analyses 712
+layout offsetof hven::SqpDiagnosticCounters::backend_symbolic_repeats 720
+layout offsetof hven::SqpDiagnosticCounters::backend_solves_ordinary 728
+layout offsetof hven::SqpDiagnosticCounters::backend_solves_detector 736
+layout offsetof hven::SqpDiagnosticCounters::backend_solves_polish 744
+layout offsetof hven::SqpDiagnosticCounters::backend_solves_border_refine 752
+layout offsetof hven::SqpDiagnosticCounters::backend_solve_rhs_ordinary 760
+layout offsetof hven::SqpDiagnosticCounters::backend_solve_rhs_detector 768
+layout offsetof hven::SqpDiagnosticCounters::backend_solve_rhs_polish 776
+layout offsetof hven::SqpDiagnosticCounters::backend_solve_rhs_border_refine 784
+layout offsetof hven::SqpDiagnosticCounters::backend_solve_refine_ordinary 792
+layout offsetof hven::SqpDiagnosticCounters::backend_solve_refine_detector 800
+layout offsetof hven::SqpDiagnosticCounters::backend_solve_refine_polish 808
+layout offsetof hven::SqpDiagnosticCounters::backend_solve_refine_border_refine 816
+layout offsetof hven::SqpDiagnosticCounters::symbolic_analysis_reuses 824
+layout offsetof hven::SqpDiagnosticCounters::qp_retry_rung_shrink 832
+layout offsetof hven::SqpDiagnosticCounters::qp_retry_rung_cold 840
+layout offsetof hven::SqpDiagnosticCounters::qp_retry_rung_algebra 848
+layout offsetof hven::SqpDiagnosticCounters::qp_retry_rung_regularization 856
+layout offsetof hven::SqpDiagnosticCounters::qp_retry_replays 864
+layout offsetof hven::SqpDiagnosticCounters::qp_failure_box_projections 872
+layout offsetof hven::SqpDiagnosticCounters::trust_region_floor_exits 880
+layout offsetof hven::SqpDiagnosticCounters::soc_qp_iteration_limits 888
+layout offsetof hven::SqpDiagnosticCounters::converged_refinement_arms 896
+layout offsetof hven::SqpDiagnosticCounters::restoration_second_order_checks 904
+layout offsetof hven::SqpDiagnosticCounters::restoration_second_order_passed 912
+layout offsetof hven::SqpDiagnosticCounters::restoration_second_order_limited 920
+layout offsetof hven::SqpDiagnosticCounters::restoration_second_order_escapes 928
+layout offsetof hven::SqpDiagnosticCounters::restoration_second_order_refuted_stops 936
+layout offsetof hven::SqpDiagnosticCounters::restoration_second_order_limit_stops 944
+layout offsetof hven::SqpDiagnosticCounters::restoration_second_order_factorizations 952
+layout offsetof hven::SqpDiagnosticCounters::restoration_second_order_jacobian_evals 960
+layout offsetof hven::SqpDiagnosticCounters::stationarity_polishes 968
+layout offsetof hven::SqpDiagnosticCounters::stationarity_polish_adoptions 976
+layout offsetof hven::SqpDiagnosticCounters::qp_inexact_accepted_row_feasibility 984
+layout offsetof hven::SqpDiagnosticCounters::qp_inexact_accepted_stationarity 992
+layout offsetof hven::SqpDiagnosticCounters::qp_inexact_accepted_complementarity 1000
+layout offsetof hven::SqpDiagnosticCounters::qp_inexact_accepted_second_order_unverified 1008
+layout offsetof hven::SqpDiagnosticCounters::qp_inexact_accepted_main 1016
+layout offsetof hven::SqpDiagnosticCounters::qp_inexact_accepted_soc 1024
+layout offsetof hven::SqpDiagnosticCounters::qp_inexact_accepted_elastic 1032
+layout offsetof hven::SqpDiagnosticCounters::qp_inexact_accepted_face 1040
+layout offsetof hven::SqpDiagnosticCounters::qp_inexact_refused_multiplier_sign 1048
+layout offsetof hven::SqpDiagnosticCounters::qp_inexact_refused_residual 1056
+layout offsetof hven::SqpDiagnosticCounters::qp_inexact_refused_curvature 1064
+layout offsetof hven::SqpDiagnosticCounters::hessian_free_kkt_tests 1072
+layout offsetof hven::SqpDiagnosticCounters::hessian_free_certifications 1080
+layout offsetof hven::SqpDiagnosticCounters::perturb_activations 1088
+layout offsetof hven::SqpDiagnosticCounters::perturb_resets 1096
+layout offsetof hven::SqpDiagnosticCounters::perturb_resumes 1104
+layout offsetof hven::SqpDiagnosticCounters::cycle_events 1112
+layout offsetof hven::SqpDiagnosticCounters::cycle_stops 1120
+layout offsetof hven::SqpDiagnosticCounters::point_memory_holds 1128
+layout offsetof hven::SqpDiagnosticCounters::qp_second_order_certified 1136
+layout offsetof hven::SqpDiagnosticCounters::qp_second_order_convex 1144
+layout offsetof hven::SqpDiagnosticCounters::qp_second_order_indicated 1152
+layout offsetof hven::SqpDiagnosticCounters::qp_second_order_unverified 1160
+layout offsetof hven::SqpDiagnosticCounters::ssn 1168
+layout offsetof hven::SqpDiagnosticCounters::ipqp 1312
+layout offsetof hven::SqpDiagnosticCounters::terminal_certificate 1656
+layout offsetof hven::SqpDiagnosticCounters::experimental 1816
+layout offsetof hven::QpCounters::minor_iters 0
+layout offsetof hven::QpCounters::factorizations 8
+layout offsetof hven::QpCounters::symbolic_analyses 16
+layout offsetof hven::QpCounters::dense_factorizations 24
+layout offsetof hven::QpCounters::diagnostics 32
+layout offsetof hven::QpDiagnosticCounters::schur_updates 0
+layout offsetof hven::QpDiagnosticCounters::eqp_refine_steps 8
+layout offsetof hven::QpDiagnosticCounters::border_refine_steps 16
+layout offsetof hven::QpDiagnosticCounters::eqp_refine_iters 24
+layout offsetof hven::QpDiagnosticCounters::eqp_residual_refusals 32
+layout offsetof hven::QpDiagnosticCounters::eqp_row_drift_refusals 40
+layout offsetof hven::QpDiagnosticCounters::eqp_polish_steps 48
+layout offsetof hven::QpDiagnosticCounters::verdict_refine_steps 56
+layout offsetof hven::QpDiagnosticCounters::suspect_escalations 64
+layout offsetof hven::QpDiagnosticCounters::dual_regularization_decreases 72
+layout offsetof hven::QpDiagnosticCounters::k0_reused 80
+layout offsetof hven::QpDiagnosticCounters::ws_adds 88
+layout offsetof hven::QpDiagnosticCounters::ws_drops 96
+layout offsetof hven::QpDiagnosticCounters::shift_adds 104
+layout offsetof hven::QpDiagnosticCounters::degenerate_steps 112
+layout offsetof hven::QpDiagnosticCounters::degenerate_run_max 120
+layout offsetof hven::QpDiagnosticCounters::ws_adds_bound 128
+layout offsetof hven::QpDiagnosticCounters::ws_drops_bound 136
+layout offsetof hven::QpDiagnosticCounters::distinct_ineq_added 144
+layout offsetof hven::QpDiagnosticCounters::distinct_bound_added 152
+layout offsetof hven::QpDiagnosticCounters::drop_ties 160
+layout offsetof hven::QpDiagnosticCounters::ratio_ties 168
+layout offsetof hven::QpDiagnosticCounters::dep_test_solves 176
+layout offsetof hven::QpDiagnosticCounters::dep_tests 184
+layout offsetof hven::QpDiagnosticCounters::dep_dependent 192
+layout offsetof hven::QpDiagnosticCounters::dep_undecidable 200
+layout offsetof hven::QpDiagnosticCounters::entry_dependency_removals 208
+layout offsetof hven::QpDiagnosticCounters::mandatory_dependent_entries 216
+layout offsetof hven::QpDiagnosticCounters::dep_recheck_removals 224
+layout offsetof hven::QpDiagnosticCounters::dep_ride_blockers 232
+layout offsetof hven::QpDiagnosticCounters::ride_exchanges 240
+layout offsetof hven::QpDiagnosticCounters::ride_declines_fallthrough_blocked 248
+layout offsetof hven::QpDiagnosticCounters::ride_sign_vetoes 256
+layout offsetof hven::QpDiagnosticCounters::ride_predicted_signs 264
+layout offsetof hven::QpDiagnosticCounters::eq_drift_violations 272
+layout offsetof hven::QpDiagnosticCounters::saddle_exits 280
+layout offsetof hven::QpDiagnosticCounters::saddle_exit_misses 288
+layout offsetof hven::QpDiagnosticCounters::saddle_direction_solves 296
+layout offsetof hven::QpDiagnosticCounters::convex_certificates 304
+layout offsetof hven::QpDiagnosticCounters::ascent_rides 312
+layout offsetof hven::QpDiagnosticCounters::ascent_footprint_rides 320
+layout offsetof hven::QpDiagnosticCounters::ascent_footprint_rungs 328
+layout offsetof hven::QpDiagnosticCounters::ascent_footprint_rung_reverts 336
+layout offsetof hven::QpDiagnosticCounters::ascent_footprint_ride_refusals 344
+layout offsetof hven::QpDiagnosticCounters::ascent_footprint_declines 352
+layout offsetof hven::QpDiagnosticCounters::dep_pin_skips 360
+layout offsetof hven::QpDiagnosticCounters::ws_count_violations 368
+layout offsetof hven::QpDiagnosticCounters::dep_untested_growth 376
+layout offsetof hven::QpDiagnosticCounters::dep_screen_under_mandatory_dependence 384
+layout offsetof hven::QpDiagnosticCounters::ws_exchanges 392
+layout offsetof hven::QpDiagnosticCounters::ws_exchanges_bound 400
+layout offsetof hven::QpDiagnosticCounters::ws_exchanges_shifted 408
+layout offsetof hven::QpDiagnosticCounters::dep_infeasible_certificates 416
+layout offsetof hven::QpDiagnosticCounters::dep_certificate_toleranced 424
+layout offsetof hven::QpDiagnosticCounters::dep_certificate_rejections 432
+layout offsetof hven::QpDiagnosticCounters::dep_passovers 440
+layout offsetof hven::QpDiagnosticCounters::dep_blocker_terminations 448
+layout offsetof hven::QpDiagnosticCounters::dep_deferred_adds 456
+layout offsetof hven::QpDiagnosticCounters::dep_border_retreats 464
+layout offsetof hven::QpDiagnosticCounters::standstill_retreats 472
+layout offsetof hven::QpDiagnosticCounters::border_uncertified_fallbacks 480
+layout offsetof hven::QpDiagnosticCounters::dep_structural_exact 488
+layout offsetof hven::QpDiagnosticCounters::dep_known_dependent_refusals 496
+layout offsetof hven::QpDiagnosticCounters::dep_uncertified_trims 504
+layout offsetof hven::QpDiagnosticCounters::dep_uncertified_fallbacks 512
+layout offsetof hven::QpDiagnosticCounters::dep_stall_admits 520
+layout offsetof hven::QpDiagnosticCounters::dep_unrun_tests 528
+layout offsetof hven::QpDiagnosticCounters::dep_repair_screen_pins 536
+layout offsetof hven::QpDiagnosticCounters::dep_repair_budget_stops 544
+layout offsetof hven::QpDiagnosticCounters::dep_repair_restarts 552
+layout offsetof hven::QpDiagnosticCounters::dep_implied_passovers 560
+layout offsetof hven::QpDiagnosticCounters::rank_repairs 568
+layout offsetof hven::QpDiagnosticCounters::rank_repair_releases 576
+layout offsetof hven::QpDiagnosticCounters::rank_repair_misses 584
+layout offsetof hven::QpDiagnosticCounters::dep_refused_exchanges 592
+layout offsetof hven::QpDiagnosticCounters::reentry_exemptions 600
+layout offsetof hven::QpDiagnosticCounters::zero_motion_exhausted 608
+layout offsetof hven::QpDiagnosticCounters::zero_motion_cap_hits 616
+layout offsetof hven::QpDiagnosticCounters::dep_structural_first 624
+layout offsetof hven::QpDiagnosticCounters::dep_unlocks 632
+layout offsetof hven::QpDiagnosticCounters::dep_inertia_rereads 640
+layout offsetof hven::QpDiagnosticCounters::dep_inertia_reread_flips 648
+layout offsetof hven::QpDiagnosticCounters::dep_gray_rereads 656
+layout offsetof hven::QpDiagnosticCounters::dep_gray_reread_dependent 664
+layout offsetof hven::QpDiagnosticCounters::terminal_mu_refines 672
+layout offsetof hven::QpDiagnosticCounters::terminal_mu_refine_rescues 680
+layout offsetof hven::QpDiagnosticCounters::terminal_polish_solves 688
+layout offsetof hven::QpDiagnosticCounters::terminal_polish_rejected 696
+layout offsetof hven::QpDiagnosticCounters::terminal_polish_adopted 704
+layout offsetof hven::QpDiagnosticCounters::certificate_sign_refusals 712
+layout offsetof hven::QpDiagnosticCounters::saddle_shifted_searches 720
+layout offsetof hven::QpDiagnosticCounters::saddle_shifted_directions 728
+layout offsetof hven::QpDiagnosticCounters::terminal_polish_sign_reverts 736
+layout offsetof hven::QpDiagnosticCounters::certificate_bound_refusals 744
+layout offsetof hven::QpDiagnosticCounters::terminal_polish_bound_reverts 752
+layout offsetof hven::QpDiagnosticCounters::terminal_farkas_certificates 760
+layout offsetof hven::QpDiagnosticCounters::certificate_row_refusals 768
+layout offsetof hven::QpDiagnosticCounters::stagnation_drops 776
+layout offsetof hven::QpDiagnosticCounters::stagnation_stops 784
+layout offsetof hven::QpDiagnosticCounters::cycle_events 792
+layout offsetof hven::QpDiagnosticCounters::cycle_stops 800
+layout offsetof hven::QpDiagnosticCounters::point_memory_holds 808
+layout offsetof hven::QpDiagnosticCounters::border_latches_cap 816
+layout offsetof hven::QpDiagnosticCounters::border_latches_conditioning 824
+layout offsetof hven::QpDiagnosticCounters::border_latch_releases 832
+layout offsetof hven::QpDiagnosticCounters::border_latch_holds 840
+layout offsetof hven::QpDiagnosticCounters::inertia_suspect_verdicts 848
+layout offsetof hven::QpDiagnosticCounters::inertia_wrong_verdicts 856
+layout offsetof hven::QpDiagnosticCounters::dense_platform_retakes 864
+layout offsetof hven::QpDiagnosticCounters::dense_flagged_factorizations 872
+layout offsetof hven::QpDiagnosticCounters::dense_singular_refactors 880
+layout offsetof hven::QpDiagnosticCounters::dense_shifted_solve_refusals 888
+layout offsetof hven::QpDiagnosticCounters::dense_shifted_k0_fallbacks 896
+layout offsetof hven::QpDiagnosticCounters::dense_shifted_terminations 904
+layout offsetof hven::QpDiagnosticCounters::dense_solve_residual_refusals 912
+layout offsetof hven::QpDiagnosticCounters::optimal_row_gray_exits 920
+layout offsetof hven::QpDiagnosticCounters::sparse_scaled_retakes 928
+layout offsetof hven::QpDiagnosticCounters::sparse_matched_retakes 936
+layout offsetof hven::QpDiagnosticCounters::sparse_retake_refusals 944
+layout offsetof hven::QpDiagnosticCounters::symbolic_analysis_reuses 952
+layout offsetof hven::QpDiagnosticCounters::converged_refinement_arms 960
+layout offsetof hven::QpDiagnosticCounters::perturb_activations 968
+layout offsetof hven::QpDiagnosticCounters::perturb_resets 976
+layout offsetof hven::QpDiagnosticCounters::perturb_resumes 984
+layout offsetof hven::QpDiagnosticCounters::farkas_rounding_refusals 992
+layout offsetof hven::QpDiagnosticCounters::terminal_certificate 1000
+layout offsetof hven::QpDiagnosticCounters::experimental 1160
+layout offsetof hven::IpmCounters::factorizations 0
+layout offsetof hven::IpmCounters::symbolic_analyses 8
+layout offsetof hven::IpmCounters::restoration_entries 16
+layout offsetof hven::IpmCounters::restoration_iters 24
+layout offsetof hven::IpmCounters::soc_steps 32
+layout offsetof hven::IpmCounters::nonfinite_step_rollbacks 40
+layout offsetof hven::IpmCounters::polish_ignored 48
+layout offsetof hven::IpmCounters::start_level_used 56
+layout offsetof hven::IpmCounters::payload_ignored 64
+layout offsetof hven::IpmCounters::watchdog_activations 72
+layout offsetof hven::IpmCounters::recovery_depth_histogram 80
+layout offsetof hven::IpmCounters::inertia_corrections 120
+layout offsetof hven::IpmCounters::dense_solve_residual_refusals 128
+layout offsetof hven::IpmCounters::dense_factorizations 136
+layout offsetof hven::IpmCounters::diagnostics 144
+layout offsetof hven::IpmDiagnosticCounters::experimental 0
+layout offsetof hven::SsnCounters::ssn_iters 0
+layout offsetof hven::SsnCounters::ssn_bulk_flips 8
+layout offsetof hven::SsnCounters::ssn_backtracks 16
+layout offsetof hven::SsnCounters::ssn_prox_updates 24
+layout offsetof hven::SsnCounters::ssn_escapes 32
+layout offsetof hven::SsnCounters::ssn_uncertain_peak 40
+layout offsetof hven::SsnCounters::ssn_refinements 48
+layout offsetof hven::SsnCounters::ssn_refine_refused 56
+layout offsetof hven::SsnCounters::ssn_refine_factorizations 64
+layout offsetof hven::SsnCounters::ssn_refine_neg_duals 72
+layout offsetof hven::SsnCounters::ssn_sign_swept 80
+layout offsetof hven::SsnCounters::ssn_sign_sweep_max 88
+layout offsetof hven::SsnCounters::ssn_escape_budget 96
+layout offsetof hven::SsnCounters::ssn_escape_singular 104
+layout offsetof hven::SsnCounters::ssn_escape_no_contraction 112
+layout offsetof hven::SsnCounters::ssn_escape_infeasible_suspect 120
+layout offsetof hven::SsnCounters::ssn_escape_indefinite 128
+layout offsetof hven::SsnCounters::ssn_escape_gate_refused 136
+layout offsetof hven::IpqpCounters::ipqp_iters 0
+layout offsetof hven::IpqpCounters::ipqp_factorizations 8
+layout offsetof hven::IpqpCounters::ipqp_symbolic_analyses 16
+layout offsetof hven::IpqpCounters::ipqp_solves 24
+layout offsetof hven::IpqpCounters::ipqp_pattern_verifies 32
+layout offsetof hven::IpqpCounters::ipqp_rho_demanded_max 40
+layout offsetof hven::IpqpCounters::ipqp_rho_demanded_last 48
+layout offsetof hven::IpqpCounters::ipqp_inertia_retries 56
+layout offsetof hven::IpqpCounters::ipqp_iters_at_elevated_rho 64
+layout offsetof hven::IpqpCounters::ipqp_ladder_reclimbs 72
+layout offsetof hven::IpqpCounters::ipqp_pivot_reroute_primal 80
+layout offsetof hven::IpqpCounters::ipqp_pivot_reroute_dual_fallback 88
+layout offsetof hven::IpqpCounters::ipqp_iters_ladder_armed_no_advance 96
+layout offsetof hven::IpqpCounters::ipqp_final_inertia_read 104
+layout offsetof hven::IpqpCounters::ipqp_reg_decreases 112
+layout offsetof hven::IpqpCounters::ipqp_reg_increases 120
+layout offsetof hven::IpqpCounters::ipqp_prox_center_updates 128
+layout offsetof hven::IpqpCounters::ipqp_restart_repairs 136
+layout offsetof hven::IpqpCounters::ipqp_restart_shift_max 144
+layout offsetof hven::IpqpCounters::ipqp_mu_adopted 152
+layout offsetof hven::IpqpCounters::ipqp_warm_restart_abandoned 160
+layout offsetof hven::IpqpCounters::ipqp_declined_pinned 168
+layout offsetof hven::IpqpCounters::ipqp_tier_retired_after 176
+layout offsetof hven::IpqpCounters::ipqp_face_uncertain 184
+layout offsetof hven::IpqpCounters::ipqp_refine_accepted 192
+layout offsetof hven::IpqpCounters::ipqp_refine_refused 200
+layout offsetof hven::IpqpCounters::ipqp_to_refine 208
+layout offsetof hven::IpqpCounters::ipqp_to_ssn 216
+layout offsetof hven::IpqpCounters::ipqp_to_walk 224
+layout offsetof hven::IpqpCounters::ipqp_escapes 232
+layout offsetof hven::IpqpCounters::ipqp_escape_budget 240
+layout offsetof hven::IpqpCounters::ipqp_escape_stall 248
+layout offsetof hven::IpqpCounters::ipqp_escape_indefinite 256
+layout offsetof hven::IpqpCounters::ipqp_escape_numerical 264
+layout offsetof hven::IpqpCounters::ipqp_escape_infeasible_suspect 272
+layout offsetof hven::IpqpCounters::ipqp_alpha_p_min 280
+layout offsetof hven::IpqpCounters::ipqp_alpha_d_min 288
+layout offsetof hven::IpqpCounters::ipqp_read_kept_tight_sides 296
+layout offsetof hven::IpqpCounters::ipqp_read_barrier_noise_sides 304
+layout offsetof hven::IpqpCounters::ipqp_mu0_derived 312
+layout offsetof hven::IpqpCounters::ipqp_mu0_fallbacks 320
+layout offsetof hven::IpqpCounters::ipqp_mu_floor_binds 328
+layout offsetof hven::IpqpCounters::ipqp_ladder_zero_trial_skips 336
+layout offsetof hven::TerminalCertificateCounters::reads 0
+layout offsetof hven::TerminalCertificateCounters::row_structural 8
+layout offsetof hven::TerminalCertificateCounters::row_feasibility 16
+layout offsetof hven::TerminalCertificateCounters::bound 24
+layout offsetof hven::TerminalCertificateCounters::cap 32
+layout offsetof hven::TerminalCertificateCounters::sign 40
+layout offsetof hven::TerminalCertificateCounters::stationarity 48
+layout offsetof hven::TerminalCertificateCounters::complementarity 56
+layout offsetof hven::TerminalCertificateCounters::second_order 64
+layout offsetof hven::TerminalCertificateCounters::weakly_active 72
+layout offsetof hven::TerminalCertificateCounters::reprices 80
+layout offsetof hven::TerminalCertificateCounters::resolves 88
+layout offsetof hven::TerminalCertificateCounters::resolve_adoptions 96
+layout offsetof hven::TerminalCertificateCounters::gray_returns 104
+layout offsetof hven::TerminalCertificateCounters::releases 112
+layout offsetof hven::TerminalCertificateCounters::inertia_rereads 120
+layout offsetof hven::TerminalCertificateCounters::inertia_reread_flips 128
+layout offsetof hven::TerminalCertificateCounters::refusals 136
+layout offsetof hven::TerminalCertificateCounters::bound_exports 144
+layout offsetof hven::TerminalCertificateCounters::inexact 152
+symbol hven::AssemblyDeclaration::AssemblyDeclaration()
+symbol hven::AssemblyDeclaration::AssemblyDeclaration(hven::AssemblyDeclaration const&)
+symbol hven::AssemblyDeclaration::AssemblyDeclaration(hven::AssemblyDeclaration&&)
+symbol hven::AssemblyDeclaration::AssemblyDeclaration(long)
+symbol hven::AssemblyDeclaration::add_constraint_handle(hven::ConstraintInterface, Eigen::Matrix<int, -1, -1, 0, -1, -1> const&, Eigen::Matrix<int, -1, -1, 0, -1, -1> const&, bool)
+symbol hven::AssemblyDeclaration::add_objective_handle(hven::ObjectiveInterface, Eigen::Matrix<int, -1, -1, 0, -1, -1> const&)
+symbol hven::AssemblyDeclaration::materialize_variable_bounds() const
+symbol hven::AssemblyDeclaration::operator=(hven::AssemblyDeclaration const&)
+symbol hven::AssemblyDeclaration::operator=(hven::AssemblyDeclaration&&)
+symbol hven::AssemblyDeclaration::set_bounds(long, double, double)
+symbol hven::AssemblyDeclaration::set_bounds(long, long, double, double)
+symbol hven::AssemblyDeclaration::set_partitions(long)
+symbol hven::AssemblyDeclaration::validate() const
+symbol hven::AssemblyDeclaration::~AssemblyDeclaration()
+symbol hven::ConsoleTraceSink::ConsoleTraceSink(hven::ConsoleTraceSink::Format, _IO_FILE*)
+symbol hven::ConsoleTraceSink::at_least(hven::Verbosity) const
+symbol hven::ConsoleTraceSink::on_fallback_verdict(hven::SqpFallbackVerdictTraceEvent const&)
+symbol hven::ConsoleTraceSink::on_ipm_kkt_analysis(hven::IpmKktAnalysisTraceEvent const&)
+symbol hven::ConsoleTraceSink::on_ipm_phase_begin(hven::IpmPhaseTraceEvent const&)
+symbol hven::ConsoleTraceSink::on_ipm_phase_end(hven::IpmPhaseTraceEvent const&)
+symbol hven::ConsoleTraceSink::on_ipm_phase_exit(hven::IpmPhaseExitTraceEvent const&)
+symbol hven::ConsoleTraceSink::on_ipqp_certify(hven::IpqpCertifyTraceEvent const&)
+symbol hven::ConsoleTraceSink::on_ipqp_escape(hven::IpqpEscapeTraceEvent const&)
+symbol hven::ConsoleTraceSink::on_ipqp_iter(hven::IpqpIterTraceEvent const&)
+symbol hven::ConsoleTraceSink::on_ipqp_reg(hven::IpqpRegTraceEvent const&)
+symbol hven::ConsoleTraceSink::on_ipqp_restart(hven::IpqpRestartTraceEvent const&)
+symbol hven::ConsoleTraceSink::on_ipqp_route(hven::IpqpRouteTraceEvent const&)
+symbol hven::ConsoleTraceSink::on_iter(hven::IterTraceEvent const&)
+symbol hven::ConsoleTraceSink::on_message(hven::MessageTraceEvent const&)
+symbol hven::ConsoleTraceSink::on_qp_mode(hven::QpModeTraceEvent const&)
+symbol hven::ConsoleTraceSink::on_solve_abort()
+symbol hven::ConsoleTraceSink::on_solve_begin(hven::SolveBeginTraceEvent const&)
+symbol hven::ConsoleTraceSink::on_solve_end(hven::SolveEndTraceEvent const&)
+symbol hven::ConsoleTraceSink::print_line(std::basic_string_view<char, std::char_traits<char> >)
+symbol hven::ConsoleTraceSink::~ConsoleTraceSink()
+symbol hven::ExperimentalCounters::get(std::basic_string_view<char, std::char_traits<char> >) const
+symbol hven::ExperimentalCounters::get_checked(unsigned int) const
+symbol hven::ExperimentalCounters::operator+=(hven::ExperimentalCounters const&)
+symbol hven::ExperimentalCounters::written(std::basic_string_view<char, std::char_traits<char> >) const
+symbol hven::ExperimentalCounters::written[abi:cxx11]() const
+symbol hven::ExperimentalCounters::written_checked(unsigned int) const
+symbol hven::ExperimentalOptions::entries[abi:cxx11]() const
+symbol hven::ExperimentalOptions::get[abi:cxx11](std::basic_string_view<char, std::char_traits<char> >) const
+symbol hven::ExperimentalOptions::get_checked(unsigned int, hven::ExperimentalType) const
+symbol hven::ExperimentalOptions::is_set(std::basic_string_view<char, std::char_traits<char> >) const
+symbol hven::ExperimentalOptions::is_set_checked(unsigned int, hven::ExperimentalType) const
+symbol hven::ExperimentalOptions::reset(std::basic_string_view<char, std::char_traits<char> >)
+symbol hven::ExperimentalOptions::reset_checked(unsigned int, hven::ExperimentalType)
+symbol hven::ExperimentalOptions::set(std::basic_string_view<char, std::char_traits<char> >, std::basic_string_view<char, std::char_traits<char> >)
+symbol hven::ExperimentalOptions::set(std::basic_string_view<char, std::char_traits<char> >, std::variant<bool, long, double> const&)
+symbol hven::ExperimentalOptions::set_checked(unsigned int, hven::ExperimentalType, std::variant<bool, long, double>)
+symbol hven::FanOutTraceSink::FanOutTraceSink(hven::TraceSink*, hven::TraceSink*)
+symbol hven::FanOutTraceSink::on_fallback_verdict(hven::SqpFallbackVerdictTraceEvent const&)
+symbol hven::FanOutTraceSink::on_ipm_kkt_analysis(hven::IpmKktAnalysisTraceEvent const&)
+symbol hven::FanOutTraceSink::on_ipm_phase_begin(hven::IpmPhaseTraceEvent const&)
+symbol hven::FanOutTraceSink::on_ipm_phase_end(hven::IpmPhaseTraceEvent const&)
+symbol hven::FanOutTraceSink::on_ipm_phase_exit(hven::IpmPhaseExitTraceEvent const&)
+symbol hven::FanOutTraceSink::on_ipqp_certify(hven::IpqpCertifyTraceEvent const&)
+symbol hven::FanOutTraceSink::on_ipqp_escape(hven::IpqpEscapeTraceEvent const&)
+symbol hven::FanOutTraceSink::on_ipqp_iter(hven::IpqpIterTraceEvent const&)
+symbol hven::FanOutTraceSink::on_ipqp_reg(hven::IpqpRegTraceEvent const&)
+symbol hven::FanOutTraceSink::on_ipqp_restart(hven::IpqpRestartTraceEvent const&)
+symbol hven::FanOutTraceSink::on_ipqp_route(hven::IpqpRouteTraceEvent const&)
+symbol hven::FanOutTraceSink::on_iter(hven::IterTraceEvent const&)
+symbol hven::FanOutTraceSink::on_message(hven::MessageTraceEvent const&)
+symbol hven::FanOutTraceSink::on_qp_mode(hven::QpModeTraceEvent const&)
+symbol hven::FanOutTraceSink::on_solve_abort()
+symbol hven::FanOutTraceSink::on_solve_begin(hven::SolveBeginTraceEvent const&)
+symbol hven::FanOutTraceSink::on_solve_end(hven::SolveEndTraceEvent const&)
+symbol hven::FanOutTraceSink::~FanOutTraceSink()
+symbol hven::IpmSolver::IpmSolver(hven::IpmOptions)
+symbol hven::IpmSolver::IpmSolver(hven::IpmSolver&&)
+symbol hven::IpmSolver::attach_ledger(hven::Ledger*, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >)
+symbol hven::IpmSolver::attach_trace(hven::TraceSink*)
+symbol hven::IpmSolver::clear_iteration_callback()
+symbol hven::IpmSolver::clear_kkt_hook()
+symbol hven::IpmSolver::impl()
+symbol hven::IpmSolver::impl() const
+symbol hven::IpmSolver::iteration_payload() const
+symbol hven::IpmSolver::iteration_scope() const
+symbol hven::IpmSolver::kkt_pattern_is_analyzed(hven::Problem const&) const
+symbol hven::IpmSolver::last_result() const
+symbol hven::IpmSolver::operator=(hven::IpmSolver&&)
+symbol hven::IpmSolver::options() const
+symbol hven::IpmSolver::set_iteration_callback(std::function<hven::CallbackAction (hven::IterationEvent const&)>, hven::IterationPayload, hven::CallbackScope)
+symbol hven::IpmSolver::set_kkt_hook(std::function<int (int, double, Eigen::Ref<Eigen::Matrix<double, -1, 1, 0, -1, 1> const, 0, Eigen::InnerStride<1> > const&, double, Eigen::Ref<Eigen::Matrix<double, -1, 1, 0, -1, 1> const, 0, Eigen::InnerStride<1> > const&, Eigen::Ref<Eigen::Matrix<double, -1, 1, 0, -1, 1> const, 0, Eigen::InnerStride<1> > const&, Eigen::SparseMatrix<double, 1, int>&)> const&)
+symbol hven::IpmSolver::set_options(hven::IpmOptions)
+symbol hven::IpmSolver::solve(hven::Problem&, Eigen::Ref<Eigen::Matrix<double, -1, 1, 0, -1, 1> const, 0, Eigen::InnerStride<1> > const&, hven::WarmStart const&, hven::SolveBudget)
+symbol hven::IpmSolver::~IpmSolver()
+symbol hven::JsonLinesTraceSink::JsonLinesTraceSink(std::ostream&)
+symbol hven::JsonLinesTraceSink::flush()
+symbol hven::JsonLinesTraceSink::on_fallback_verdict(hven::SqpFallbackVerdictTraceEvent const&)
+symbol hven::JsonLinesTraceSink::on_ipm_kkt_analysis(hven::IpmKktAnalysisTraceEvent const&)
+symbol hven::JsonLinesTraceSink::on_ipm_phase_begin(hven::IpmPhaseTraceEvent const&)
+symbol hven::JsonLinesTraceSink::on_ipm_phase_end(hven::IpmPhaseTraceEvent const&)
+symbol hven::JsonLinesTraceSink::on_ipm_phase_exit(hven::IpmPhaseExitTraceEvent const&)
+symbol hven::JsonLinesTraceSink::on_ipqp_certify(hven::IpqpCertifyTraceEvent const&)
+symbol hven::JsonLinesTraceSink::on_ipqp_escape(hven::IpqpEscapeTraceEvent const&)
+symbol hven::JsonLinesTraceSink::on_ipqp_iter(hven::IpqpIterTraceEvent const&)
+symbol hven::JsonLinesTraceSink::on_ipqp_reg(hven::IpqpRegTraceEvent const&)
+symbol hven::JsonLinesTraceSink::on_ipqp_restart(hven::IpqpRestartTraceEvent const&)
+symbol hven::JsonLinesTraceSink::on_ipqp_route(hven::IpqpRouteTraceEvent const&)
+symbol hven::JsonLinesTraceSink::on_iter(hven::IterTraceEvent const&)
+symbol hven::JsonLinesTraceSink::on_message(hven::MessageTraceEvent const&)
+symbol hven::JsonLinesTraceSink::on_qp_mode(hven::QpModeTraceEvent const&)
+symbol hven::JsonLinesTraceSink::on_solve_abort()
+symbol hven::JsonLinesTraceSink::on_solve_begin(hven::SolveBeginTraceEvent const&)
+symbol hven::JsonLinesTraceSink::on_solve_end(hven::SolveEndTraceEvent const&)
+symbol hven::JsonLinesTraceSink::pop_depth()
+symbol hven::JsonLinesTraceSink::push_depth()
+symbol hven::JsonLinesTraceSink::write_line(char const*, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&, char const*)
+symbol hven::JsonLinesTraceSink::~JsonLinesTraceSink()
+symbol hven::Ledger::ipm_summary_table[abi:cxx11]() const
+symbol hven::Ledger::level_histogram() const
+symbol hven::Ledger::sqp_summary_table[abi:cxx11]() const
+symbol hven::Ledger::summary_table[abi:cxx11]() const
+symbol hven::Nlp::eval_g(Eigen::Ref<Eigen::Matrix<double, -1, 1, 0, -1, 1> const, 0, Eigen::InnerStride<1> > const&, Eigen::Ref<Eigen::Matrix<double, -1, 1, 0, -1, 1>, 0, Eigen::InnerStride<1> >) const
+symbol hven::Nlp::eval_hessian(Eigen::Ref<Eigen::Matrix<double, -1, 1, 0, -1, 1> const, 0, Eigen::InnerStride<1> > const&, double, Eigen::Ref<Eigen::Matrix<double, -1, 1, 0, -1, 1> const, 0, Eigen::InnerStride<1> > const&, Eigen::Ref<Eigen::Matrix<double, -1, 1, 0, -1, 1>, 0, Eigen::InnerStride<1> >) const
+symbol hven::Nlp::eval_jacobian(Eigen::Ref<Eigen::Matrix<double, -1, 1, 0, -1, 1> const, 0, Eigen::InnerStride<1> > const&, Eigen::Ref<Eigen::Matrix<double, -1, 1, 0, -1, 1>, 0, Eigen::InnerStride<1> >) const
+symbol hven::Nlp::hessian_structure(Eigen::Ref<Eigen::Matrix<long, -1, 1, 0, -1, 1>, 0, Eigen::InnerStride<1> >, Eigen::Ref<Eigen::Matrix<long, -1, 1, 0, -1, 1>, 0, Eigen::InnerStride<1> >) const
+symbol hven::Nlp::jacobian_structure(Eigen::Ref<Eigen::Matrix<long, -1, 1, 0, -1, 1>, 0, Eigen::InnerStride<1> >, Eigen::Ref<Eigen::Matrix<long, -1, 1, 0, -1, 1>, 0, Eigen::InnerStride<1> >) const
+symbol hven::Problem::Problem(hven::AssemblyDeclaration)
+symbol hven::Problem::Problem(hven::Problem&&)
+symbol hven::Problem::Problem(std::shared_ptr<hven::Nlp>)
+symbol hven::Problem::num_constraints() const
+symbol hven::Problem::num_partitions() const
+symbol hven::Problem::num_variables() const
+symbol hven::Problem::operator=(hven::Problem&&)
+symbol hven::Problem::statistics() const
+symbol hven::Problem::~Problem()
+symbol hven::SqpSolver::SqpSolver(hven::SqpOptions)
+symbol hven::SqpSolver::SqpSolver(hven::SqpSolver&&)
+symbol hven::SqpSolver::attach_ledger(hven::Ledger*, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >)
+symbol hven::SqpSolver::attach_trace(hven::TraceSink*)
+symbol hven::SqpSolver::clear_iteration_callback()
+symbol hven::SqpSolver::impl()
+symbol hven::SqpSolver::impl() const
+symbol hven::SqpSolver::iteration_payload() const
+symbol hven::SqpSolver::iteration_scope() const
+symbol hven::SqpSolver::last_result() const
+symbol hven::SqpSolver::operator=(hven::SqpSolver&&)
+symbol hven::SqpSolver::options() const
+symbol hven::SqpSolver::set_iteration_callback(std::function<hven::CallbackAction (hven::IterationEvent const&)>, hven::IterationPayload, hven::CallbackScope)
+symbol hven::SqpSolver::set_options(hven::SqpOptions)
+symbol hven::SqpSolver::solve(hven::Problem&, Eigen::Ref<Eigen::Matrix<double, -1, 1, 0, -1, 1> const, 0, Eigen::InnerStride<1> > const&, hven::SqpWarmStart const&, hven::SolveBudget)
+symbol hven::SqpSolver::solve(hven::Problem&, Eigen::Ref<Eigen::Matrix<double, -1, 1, 0, -1, 1> const, 0, Eigen::InnerStride<1> > const&, hven::WarmStart const&, hven::SolveBudget)
+symbol hven::SqpSolver::~SqpSolver()
+symbol hven::SqpWarmStart::valid() const
+symbol hven::SqpWarmStart::x() const
+symbol hven::TraceSink::on_fallback_verdict(hven::SqpFallbackVerdictTraceEvent const&)
+symbol hven::TraceSink::on_ipm_kkt_analysis(hven::IpmKktAnalysisTraceEvent const&)
+symbol hven::TraceSink::on_ipm_phase_begin(hven::IpmPhaseTraceEvent const&)
+symbol hven::TraceSink::on_ipm_phase_end(hven::IpmPhaseTraceEvent const&)
+symbol hven::TraceSink::on_ipm_phase_exit(hven::IpmPhaseExitTraceEvent const&)
+symbol hven::TraceSink::on_ipqp_certify(hven::IpqpCertifyTraceEvent const&)
+symbol hven::TraceSink::on_ipqp_escape(hven::IpqpEscapeTraceEvent const&)
+symbol hven::TraceSink::on_ipqp_iter(hven::IpqpIterTraceEvent const&)
+symbol hven::TraceSink::on_ipqp_reg(hven::IpqpRegTraceEvent const&)
+symbol hven::TraceSink::on_ipqp_restart(hven::IpqpRestartTraceEvent const&)
+symbol hven::TraceSink::on_ipqp_route(hven::IpqpRouteTraceEvent const&)
+symbol hven::TraceSink::on_iter(hven::IterTraceEvent const&)
+symbol hven::TraceSink::on_message(hven::MessageTraceEvent const&)
+symbol hven::TraceSink::on_qp_mode(hven::QpModeTraceEvent const&)
+symbol hven::TraceSink::on_solve_abort()
+symbol hven::TraceSink::on_solve_begin(hven::SolveBeginTraceEvent const&)
+symbol hven::TraceSink::on_solve_end(hven::SolveEndTraceEvent const&)
+symbol hven::TraceSink::~TraceSink()
+symbol hven::WarmStart::lambda(hven::Problem const&) const
+symbol hven::WarmStart::seed(hven::Problem const&, Eigen::Ref<Eigen::Matrix<double, -1, 1, 0, -1, 1> const, 0, Eigen::InnerStride<1> > const&, Eigen::Ref<Eigen::Matrix<double, -1, 1, 0, -1, 1> const, 0, Eigen::InnerStride<1> > const&, Eigen::Ref<Eigen::Matrix<double, -1, 1, 0, -1, 1> const, 0, Eigen::InnerStride<1> > const&)
+symbol hven::census_variable_bounds(Eigen::Matrix<double, -1, 1, 0, -1, 1> const&, Eigen::Matrix<double, -1, 1, 0, -1, 1> const&, long)
+symbol hven::declaration_identity_digest(hven::AssemblyDeclaration const&)
+symbol hven::declaration_key(hven::AssemblyDeclaration const&)
+symbol hven::dense_jacobian_nonzeros(long, long)
+symbol hven::dense_jacobian_structure(long, long, Eigen::Ref<Eigen::Matrix<long, -1, 1, 0, -1, 1>, 0, Eigen::InnerStride<1> >, Eigen::Ref<Eigen::Matrix<long, -1, 1, 0, -1, 1>, 0, Eigen::InnerStride<1> >)
+symbol hven::dense_lower_hessian_nonzeros(long)
+symbol hven::dense_lower_hessian_structure(long, Eigen::Ref<Eigen::Matrix<long, -1, 1, 0, -1, 1>, 0, Eigen::InnerStride<1> >, Eigen::Ref<Eigen::Matrix<long, -1, 1, 0, -1, 1>, 0, Eigen::InnerStride<1> >)
+symbol hven::deserialize_ipm_polish(std::span<std::byte const, 18446744073709551615ul>)
+symbol hven::deserialize_warm_start(std::span<std::byte const, 18446744073709551615ul>)
+symbol hven::dump_counters(hven::IpmResult const&, std::ostream&)
+symbol hven::dump_counters(hven::SqpResult const&, std::ostream&)
+symbol hven::dump_options(hven::IpmOptions const&, std::ostream&)
+symbol hven::dump_options(hven::SqpOptions const&, std::ostream&)
+symbol hven::experimental_key_state(std::basic_string_view<char, std::char_traits<char> >)
+symbol hven::find_ipm_polish(hven::WarmStart const&)
+symbol hven::ipm_option_info()
+symbol hven::ipm_preset(std::basic_string_view<char, std::char_traits<char> >)
+symbol hven::linear::DenseSymmetricFactor::block_evidence() const
+symbol hven::linear::DenseSymmetricFactor::dim() const
+symbol hven::linear::DenseSymmetricFactor::factorize(Eigen::Ref<Eigen::Matrix<double, -1, -1, 0, -1, -1> const, 0, Eigen::OuterStride<-1> > const&)
+symbol hven::linear::DenseSymmetricFactor::factorize(Eigen::Ref<Eigen::Matrix<double, -1, -1, 0, -1, -1> const, 0, Eigen::OuterStride<-1> > const&, hven::linear::Triangle)
+symbol hven::linear::DenseSymmetricFactor::factorize_core(Eigen::Ref<Eigen::Matrix<double, -1, -1, 0, -1, -1> const, 0, Eigen::OuterStride<-1> > const&, hven::linear::Triangle, char const*)
+symbol hven::linear::DenseSymmetricFactor::factorized() const
+symbol hven::linear::DenseSymmetricFactor::set_threads(int)
+symbol hven::linear::DenseSymmetricFactor::solve(Eigen::Ref<Eigen::Matrix<double, -1, -1, 0, -1, -1> const, 0, Eigen::OuterStride<-1> > const&, Eigen::Ref<Eigen::Matrix<double, -1, -1, 0, -1, -1>, 0, Eigen::OuterStride<-1> >) const
+symbol hven::linear::DenseSymmetricFactor::threads() const
+symbol hven::linear::DenseSymmetricFactor::triangle() const
+symbol hven::linear::DenseSymmetricFactor::try_factorize(Eigen::Ref<Eigen::Matrix<double, -1, -1, 0, -1, -1> const, 0, Eigen::OuterStride<-1> > const&, hven::linear::Triangle)
+symbol hven::linear::Factorization::epoch() const
+symbol hven::linear::Factorization::inertia() const
+symbol hven::linear::Factorization::pattern_hash() const
+symbol hven::linear::Factorization::session_id() const
+symbol hven::linear::Factorization::solve(Eigen::Ref<Eigen::Matrix<double, -1, -1, 0, -1, -1> const, 0, Eigen::OuterStride<-1> > const&, Eigen::Ref<Eigen::Matrix<double, -1, -1, 0, -1, -1>, 0, Eigen::OuterStride<-1> >) const
+symbol hven::linear::Factorization::solve_single(Eigen::Ref<Eigen::Matrix<double, -1, 1, 0, -1, 1> const, 0, Eigen::InnerStride<1> > const&, Eigen::Ref<Eigen::Matrix<double, -1, 1, 0, -1, 1>, 0, Eigen::InnerStride<1> >) const
+symbol hven::linear::Factorization::~Factorization()
+symbol hven::linear::SymmetricFactor::SymmetricFactor(hven::linear::SymmetricFactor&&)
+symbol hven::linear::SymmetricFactor::SymmetricFactor(hven::linear::SymmetricFactor::Options)
+symbol hven::linear::SymmetricFactor::adopt(std::shared_ptr<hven::linear::Factorization const>)
+symbol hven::linear::SymmetricFactor::analyze(Eigen::SparseMatrix<double, 1, int> const&)
+symbol hven::linear::SymmetricFactor::check_factorize_input(Eigen::SparseMatrix<double, 1, int> const&, hven::linear::SymmetricFactor::PatternCheck, char const*)
+symbol hven::linear::SymmetricFactor::counters() const
+symbol hven::linear::SymmetricFactor::epoch() const
+symbol hven::linear::SymmetricFactor::factorize(Eigen::SparseMatrix<double, 1, int> const&, hven::linear::SymmetricFactor::PatternCheck)
+symbol hven::linear::SymmetricFactor::factorize_equilibrated(Eigen::SparseMatrix<double, 1, int> const&, long, double const*, double, hven::linear::SymmetricFactor::PatternCheck)
+symbol hven::linear::SymmetricFactor::factorize_on_platform(Eigen::SparseMatrix<double, 1, int> const&)
+symbol hven::linear::SymmetricFactor::has_usable_numerics() const
+symbol hven::linear::SymmetricFactor::inertia() const
+symbol hven::linear::SymmetricFactor::operator=(hven::linear::SymmetricFactor&&)
+symbol hven::linear::SymmetricFactor::require_solvable(char const*) const
+symbol hven::linear::SymmetricFactor::retake_on_platform(Eigen::SparseMatrix<double, 1, int> const&, hven::linear::SymmetricFactor::PatternCheck)
+symbol hven::linear::SymmetricFactor::session_id() const
+symbol hven::linear::SymmetricFactor::set_threads(int)
+symbol hven::linear::SymmetricFactor::share()
+symbol hven::linear::SymmetricFactor::solve(Eigen::Ref<Eigen::Matrix<double, -1, -1, 0, -1, -1> const, 0, Eigen::OuterStride<-1> > const&, Eigen::Ref<Eigen::Matrix<double, -1, -1, 0, -1, -1>, 0, Eigen::OuterStride<-1> >) const
+symbol hven::linear::SymmetricFactor::solve_partial(hven::linear::SymmetricFactor::SolvePhase, Eigen::Ref<Eigen::Matrix<double, -1, 1, 0, -1, 1> const, 0, Eigen::InnerStride<1> > const&, Eigen::Ref<Eigen::Matrix<double, -1, 1, 0, -1, 1>, 0, Eigen::InnerStride<1> >) const
+symbol hven::linear::SymmetricFactor::solve_single(Eigen::Ref<Eigen::Matrix<double, -1, 1, 0, -1, 1> const, 0, Eigen::InnerStride<1> > const&, Eigen::Ref<Eigen::Matrix<double, -1, 1, 0, -1, 1>, 0, Eigen::InnerStride<1> >) const
+symbol hven::linear::SymmetricFactor::supports_partial_solve() const
+symbol hven::linear::SymmetricFactor::threads() const
+symbol hven::linear::SymmetricFactor::~SymmetricFactor()
+symbol hven::linear::dense_svd_right(Eigen::Ref<Eigen::Matrix<double, -1, -1, 0, -1, -1> const, 0, Eigen::OuterStride<-1> > const&, Eigen::Matrix<double, -1, 1, 0, -1, 1>&, Eigen::Matrix<double, -1, -1, 0, -1, -1>&, int)
+symbol hven::linear::dense_symmetric_eigen(Eigen::Ref<Eigen::Matrix<double, -1, -1, 0, -1, -1> const, 0, Eigen::OuterStride<-1> > const&, Eigen::Matrix<double, -1, 1, 0, -1, 1>&, Eigen::Matrix<double, -1, -1, 0, -1, -1>&, int)
+symbol hven::pattern_hash(Eigen::SparseMatrix<double, 1, int> const&)
+symbol hven::removed_experimental_counters()
+symbol hven::removed_experimental_options()
+symbol hven::serialize_ipm_polish(hven::IpmPolishData const&)
+symbol hven::serialize_warm_start(hven::WarmStart const&)
+symbol hven::severity(hven::SolveStatus)
+symbol hven::snapshot(hven::IterationEvent const&)
+symbol hven::sqp_option_info()
+symbol hven::sqp_preset(std::basic_string_view<char, std::char_traits<char> >)
+symbol hven::to_restoration_sub_status(hven::SolveStatus)
+symbol hven::to_sqp_warm_start(hven::WarmStart const&, hven::Problem const&, hven::IpmCrossoverOptions const&)
+symbol hven::to_string(hven::IpmKktFactorStatus)
+symbol hven::to_string(hven::MessageKind)
+symbol hven::to_string(hven::QpConvexityBasis)
+symbol hven::to_string(hven::QpFormulation)
+symbol hven::to_string(hven::QpIndicationDiagonal)
+symbol hven::to_string(hven::QpIndicationMatrix)
+symbol hven::to_string(hven::QpInexactDisposition)
+symbol hven::to_string(hven::QpInexactReason)
+symbol hven::to_string(hven::QpSecondOrder)
+symbol hven::to_string(hven::RestorationSubStatus)
+symbol hven::to_string(hven::SecondOrderCheckState)
+symbol hven::to_string(hven::SolveStatus)
+symbol hven::to_string(hven::StartLevel)
+symbol hven::to_string(hven::StepVerdict)
+symbol hven::to_string(hven::StopReason)
+symbol hven::validate(hven::IpmOptions const&)
+symbol hven::validate(hven::IpqpOptions const&)
+symbol hven::validate(hven::SolveBudget const&)
+symbol hven::validate(hven::SqpOptions const&)
+symbol hven::version()
+symbol hven::worker_options(hven::IpmOptions)
+symbol hven::worker_options(hven::SqpOptions)
+symbol hven::write_options_reference(std::ostream&)

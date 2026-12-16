@@ -24,9 +24,9 @@
 //   conjunct takes, so an accepted answer never by itself fails it and no global data scale
 //   dilutes it) (Murray-Prieto: a stationary point with a wrong-signed member is not a usable
 //   direction until the sign is repaired);
-//   and, when the answer's second order is unverified (a nonconvex H without a trusted inertia
-//   verdict), only with nonnegative curvature along the answer, x'Hx >= 0 (for a step
-//   subproblem x is the step d).
+//   and, when the answer's second order is unverified (an H not known convex whose inertia read
+//   at the answer was not a clean agreement), only with nonnegative curvature along the answer,
+//   x'Hx >= 0 (for a step subproblem x is the step d).
 //
 // The bound is the stage-A invariant `kCert x qp_tol <= sqp_tol / 10` carried from "certified"
 // to "usable". The invariant holds at the defaults (qp 1e-9 against SQP 1e-6); a caller who

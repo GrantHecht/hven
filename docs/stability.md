@@ -130,6 +130,24 @@ Each engine's counters have three tiers (`include/hven/core/solver_counters.h`;
   - Only counters the solve wrote are emitted. A live counter that was not written reads 0, and
     `written<K>()` tells the two apart.
 
+## The QP second-order report
+
+The second-order report of the QP subproblems
+([qp-subproblems.md](qp-subproblems.md#second-order-evidence)) has two tiers:
+
+- **Stable:** `enum class QpSecondOrder`, its four enumerators and their `to_string` spellings
+  (`certified`, `convex`, `indicated`, `unverified`); `SqpIterationInfo::qp_second_order` and its
+  trace key `iter.sqp.qp_second_order` (in the v1 freeze); `SolveRecord::second_order`. A new
+  enumerator is a breaking change: a later release that produces `kCertified` uses the one that
+  exists.
+- **Diagnostic:** the provenance -- `QpSecondOrderDiagnostics` and every type it holds
+  (`QpFormulation`, `QpConvexityBasis`, `QpIndication`, `QpIndicationMatrix`,
+  `QpIndicationDiagonal`, `QpInertiaCounts`), their members, enumerators and spellings;
+  `SqpIterationDiagnostics::qp_second_order_diagnostics` and its trace key;
+  `SolveRecord::second_order_diagnostics`; and the four counters
+  `counters.diagnostics.qp_second_order_{certified,convex,indicated,unverified}`. The provenance
+  vocabulary is expected to grow with a certifying QP kernel, at a breaking release.
+
 ## The machine trace
 
 The JSON-lines trace carries its schema version in every line (`"v": 1`), and a reader rejects any

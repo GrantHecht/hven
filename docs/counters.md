@@ -117,45 +117,35 @@ each struct. `QpCounters` has no table, so its count is its declared fields.
 
 | group | header, line range | fields | produced by |
 |---|---|---|---|
-| `QpDiagnosticCounters` | `core/solver_counters.h` (declared above `QpCounters`) | 143 table entries (`HVEN_QP_DIAGNOSTIC_COUNTERS_FIELDS`: 142 `Index` and the `bool k0_reused`), plus the nested `terminal_certificate`, `witness` and `experimental`; nested as `QpCounters::diagnostics` | the walk (active-set) QP tier, `qp/` |
+| `QpDiagnosticCounters` | `core/solver_counters.h` (declared above `QpCounters`) | 125 table entries (`HVEN_QP_DIAGNOSTIC_COUNTERS_FIELDS`: 124 `Index` and the `bool k0_reused`), plus the nested `terminal_certificate` and `experimental` (`witness` until step 9a of the final API round); nested as `QpCounters::diagnostics` | the walk (active-set) QP tier, `qp/` |
 | `QpCounters` | `core/solver_counters.h` | 4 core table entries (`HVEN_QP_COUNTERS_FIELDS`: `minor_iters`, `factorizations`, `symbolic_analyses`, `dense_factorizations`), plus `diagnostics` | the walk (active-set) QP tier, `qp/` |
-| `SsnCounters` | `core/solver_counters.h:812-950` | 18 | the SSN QP tier, `qp/` |
-| `IpqpCounters` | `core/solver_counters.h:1069-1520` | 43 | the IPQP QP tier, `qp/` |
+| `SsnCounters` | `core/solver_counters.h` | 18 | the SSN QP tier, `qp/` |
+| `IpqpCounters` | `core/solver_counters.h` | 43 | the IPQP QP tier, `qp/` |
 | (the 26 `qp.witness_*` experimental counters) | `experimental/counter_list.h`, registry `detail/core/experimental_counter_registry.h` | 26 | the walk's stationarity-witness reading (M8 QPC-S); until step 9a of the final API round the nested `StationarityWitnessCounters` (`diagnostics.witness`). Owned by the experimental key `qp.stationarity_witness_reading`: written (and emitted under `diagnostics.experimental`) only when it is on |
-| `TerminalCertificateCounters` | `core/solver_counters.h` (declared above `QpCounters`; its table after the witness table) | 20 | the terminal certificate readings (qp-terminal-cert, qp-cert-contract), nested as `QpCounters::diagnostics.terminal_certificate` (one QP solve) and `SqpCounters::diagnostics.terminal_certificate` (summed over every reading of an SQP solve's subproblems, the walk's and `refine_on_face`'s) |
-| `SqpDiagnosticCounters` | `core/solver_counters.h` (declared above `SqpCounters`) | 133 table entries (`HVEN_SQP_DIAGNOSTIC_COUNTERS_FIELDS`; 137 eight-byte words: `rejection_run_histogram` is one entry, an array of five), plus the nested `ssn`, `ipqp`, `terminal_certificate` and `experimental` (`qpd` until step 9b and `witness` until step 9a of the final API round); nested as `SqpCounters::diagnostics` | the SQP driver, `sqp/` |
+| `TerminalCertificateCounters` | `core/solver_counters.h` (declared above `QpCounters`) | 20 | the terminal certificate readings (qp-terminal-cert, qp-cert-contract), nested as `QpCounters::diagnostics.terminal_certificate` (one QP solve) and `SqpCounters::diagnostics.terminal_certificate` (summed over every reading of an SQP solve's subproblems, the walk's and `refine_on_face`'s) |
+| `SqpDiagnosticCounters` | `core/solver_counters.h` (declared above `SqpCounters`) | 142 table entries (`HVEN_SQP_DIAGNOSTIC_COUNTERS_FIELDS`; 146 eight-byte words: `rejection_run_histogram` is one entry, an array of five), plus the nested `ssn`, `ipqp`, `terminal_certificate` and `experimental` (`qpd` until step 9b and `witness` until step 9a of the final API round); nested as `SqpCounters::diagnostics` | the SQP driver, `sqp/` |
 | `SqpCounters` | `core/solver_counters.h` | 21 core table entries (`HVEN_SQP_COUNTERS_FIELDS`), plus `diagnostics` | the SQP driver, `sqp/` |
-| `IpmCounters` | `core/solver_counters.h:3034-3066` | 14 table entries (18 words: `recovery_depth_histogram` is one entry, an array of five), plus `diagnostics` (`IpmDiagnosticCounters`, which holds only `experimental` at 0.2.0; its table `HVEN_IPM_DIAGNOSTIC_COUNTERS_FIELDS` is empty) | the interior-point driver |
+| `IpmCounters` | `core/solver_counters.h` | 14 table entries (18 words: `recovery_depth_histogram` is one entry, an array of five), plus `diagnostics` (`IpmDiagnosticCounters`, which holds only `experimental` at 0.2.0; its table `HVEN_IPM_DIAGNOSTIC_COUNTERS_FIELDS` is empty) | the interior-point driver |
 | `SymmetricFactor::Counters` | `linear/symmetric_factor.h:728-796` | 13 | every sparse symmetric factor, `linear/` |
 
-`sizeof(SqpCounters)` is 2256 bytes: 158 words of direct fields, plus `SsnCounters` (18 words),
-`IpqpCounters` (43), `QpdCounters` (17), `StationarityWitnessCounters` (26) and
-`TerminalCertificateCounters` (20), which it carries whole (pinned in `tests/solver/test_threads.cpp`;
-measured on the qp-degen head with `sizeof`, 2026-12-11). Counting each field once, with the nested groups inside
-`SqpCounters` and not again beside it, the SQP side is 168 + 154 + 18 + 43 + 17 + 26 + 20 = 446 fields (the qp-degen head; 351 before the
-nested witness and terminal-certificate groups and the later appends) across
-`QpCounters` (per-subproblem) and `SqpCounters` (per-solve). The previous figures in this page (100,
-50 direct, "131 across the four groups") were stale: `SqpCounters` has grown from 50 to 139 table
-entries since the M7 W2 M3a re-derivation recorded below, most recently by the eight
-`restoration_second_order_*` fields (ainf-fix, 135 -> 143 words), with the nested `QpdCounters`
-declared after them (M8 QPD). (The history of the earlier moves: 130 and 60 until M7 W2 A3, which
-appended `ipqp_ladder_zero_trial_skips`, the fire counter of
-`IpqpOptions::ladder_skip_after`, last in `IpqpCounters`; 127 and 57 until M7 W2 A2, which
-appended the three fire counters of `IpqpOptions::barrier_initial_rule` and
-`IpqpOptions::barrier_residual_floor` -- `ipqp_mu0_derived`, `ipqp_mu0_fallbacks` and
-`ipqp_mu_floor_binds` -- last in `IpqpCounters`; 115 and 38 until M7 W2 M4, which
-appended `start_point_clamps`; 116 and 39 until M7 W2 M1, which appended the
-five-field subproblem-exit group -- `qp_maxiter_exits`, `qp_numerical_exits`,
-`qp_failures_routed`, `qp_failures_in_a_row_peak` and `qp_cap_retries`; 121 and
-44 until M7 W2 M2, which appended the five-field restoration excursion record --
-`restoration_entries`, `restoration_h_in`, `restoration_h_out`,
-`restoration_f_in` and `restoration_f_out`, the first `double`s the SQP driver's
-own direct block has ever carried; 126 and 49 until M7 W2 M3a appended
-`restoration_sub_status` to that same record -- the feasibility sub-solve's own
-terminal status at the last measured entry, the block's second enum after
-`start_level_used` and the only field in it narrower than 8 bytes. The per-step history of the
-table's growth from 50 to 139 is in the comment above `expect_counters_identical` in
-`tests/solver/test_threads.cpp`.)
+The layout at 0.2.0 (Linux x86-64; the sizes are the ABI manifest's,
+`tests/compat/manifest/v0.2.0.txt`). `sizeof(SqpCounters)` is 3024 bytes: the 21 core fields (168
+bytes) and `SqpDiagnosticCounters` (2856), which holds 146 words of direct fields (1168 bytes) and
+carries whole `SsnCounters` (144), `IpqpCounters` (344), `TerminalCertificateCounters` (160) and the
+experimental store `ExperimentalCounters` (1040: 128 counters and a 128-bit written bitmap).
+`sizeof(QpCounters)` is 2232: the 4 core fields (32) and `QpDiagnosticCounters` (2200), which holds
+125 words of direct fields (1000 bytes: 124 `Index` and `bool k0_reused`, padded to a word) and
+carries `TerminalCertificateCounters` (160) and the experimental store (1040).
+`sizeof(IpmCounters)` is 1184: 18 words of core fields (144) and `IpmDiagnosticCounters` (1040, the
+experimental store alone). The compositions are pinned in `tests/solver/test_threads.cpp`,
+`tests/solver/test_callback.cpp` and `tests/ipm/test_ipm_counters.cpp`. Counting each table entry
+once, with the nested groups inside their parent and not again beside it, the SQP side is
+21 + 142 + 18 + 43 + 20 = 244 entries and the QP side 4 + 125 + 20 = 149, plus each store's
+experimental counters. Earlier versions of this page gave the layout before the core / diagnostics split, the
+experimental store and steps 9a-9c of the final API round (`SqpCounters` was 2256 bytes on the
+qp-degen head, with the nested `QpdCounters` and `StationarityWitnessCounters`); the CHANGELOG
+records each size change, and the per-step history of the SQP table's growth is in the comment
+above `expect_counters_identical` in `tests/solver/test_threads.cpp`.
 
 QPD-P (the walk's lazy data perturbation, `detail/qp/walk/degeneracy_band.h`) counts in three
 `QpCounters` diagnostics fields: `perturb_activations` (constraints relaxed), `perturb_resets`
@@ -205,7 +195,7 @@ the walk and of `refine_on_face`, the complete certificate is read on the point 
 row-accuracy cap over all rows when one is passed; dual signs and stationarity on every column over
 the data scale `max(1, ||g||, ||Hx||)` at 10 `optimality_tol`, after the bound multipliers are
 re-priced at the exported x; the complementarity gap over `max(1, |f|)` at 100 `feasibility_tol`; a
-trusted inertia verdict for a nonconvex H). ENFORCED since stage B: no `kOptimal` is returned on a
+an agreeing inertia read for an H not known convex). ENFORCED since stage B: no `kOptimal` is returned on a
 failed certificate (see the stage-B fields below). `reads` counts readings (one per exit
 reached, an exit that returns to the walk included; the reason fields read the verdict after the
 repairs); `row_structural`, `_row_feasibility`, `_bound`, `_cap`,
@@ -308,6 +298,16 @@ restoration sub-solve (which folds its own). The per-subproblem ledger (`SolveRe
 bound on the SQP field; the difference is the SOC, elastic and restoration QPs. The face-refinement
 solves (`refine_on_face`) run no walk and contribute 0. The other walk groups (`zero_motion_*`,
 `dep_*`, `ride_*`) are not folded and still reach a consumer through the ledger alone.
+
+M8 final API round, S0 (`docs/qp-subproblems.md`, "Second-order evidence") appends four, all
+`Index`, to `SqpCounters::diagnostics`: `qp_second_order_certified`, `qp_second_order_convex`,
+`qp_second_order_indicated`, `qp_second_order_unverified` -- the public SQP iteration records
+(history, callback, trace) whose `qp_second_order` carries that label, counted when the record is
+pushed, so an attempt no record follows is not counted. A restoration phase's records are folded
+in (`detail::fold_qp_second_order_counters`), so each equals the number of trace `iter` lines,
+depths 0 and 1 together, with that label. `qp_second_order_certified` is 0 in 0.2.0 (no
+producer). Reporting only: no solver decision reads them. `TerminalCertificateCounters` is
+unchanged.
 
 **The aggregate is no longer "`Index` fields (and one `bool`)" alone**, and has
 not been since M7 W2 M2: `SqpCounters` carries four `double`s and, since M7 W2

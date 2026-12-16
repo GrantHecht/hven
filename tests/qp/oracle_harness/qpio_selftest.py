@@ -9,11 +9,24 @@ Version 2 is also read from the library's real writer (step 9e): the replay tool
 second argument writes each walk arm's solve of a fixture sample, and each written dump must read
 back to the fixture's problem with the arm's configuration and replay like the fixture.
 
-Usage: python3 -I qpio_selftest.py <tests/qp/fixtures> <hven_qp_oracle_replay>"""
+Two kinds of claim live in that round trip, and they are asserted differently.
+  * The READER/WRITER's (deterministic, every platform): the written dump parses as version 2 with
+    the arm's configuration, and every number the solve reads from it -- infinite_bound, opts,
+    overrides, hkc, the problem and seed sections -- is BIT-equal to the version-1 fixture's
+    (same IEEE-754 bits; +0 and -0 differ; NaN matches only NaN).
+  * The SOLVER's: the two replays run in two separate processes (the version-1 route in one, the
+    written dump's in another), so their equality is a route claim, pinned on the reference build
+    only (docs/testing.md "The reference build"; HVEN_TEST_ROUTE_REFERENCE's verdict, passed as the
+    third argument). There every line of the two result bodies must agree. Off it, the `status`
+    line must agree and any other differing line is REPORTED as UNOBSERVED-ROUTE, not failed: on
+    Apple Accelerate two processes have produced different walk counters from bit-equal data.
+
+Usage: python3 -I qpio_selftest.py <tests/qp/fixtures> <hven_qp_oracle_replay> reference|off-reference"""
 import importlib.util
 import math
 import os
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
@@ -160,7 +173,10 @@ PROBLEM_SECTIONS = ('H', 'g', 'Ae', 'be', 'Ai', 'bi', 'lower', 'upper', 'seed_x'
 
 
 def same_num(a, b):
-    return a == b or (math.isnan(a) and math.isnan(b))
+    """Bit equality of two doubles (a NaN matches any NaN: the dump spells every NaN `nan`)."""
+    if math.isnan(a) or math.isnan(b):
+        return math.isnan(a) and math.isnan(b)
+    return struct.pack('<d', a) == struct.pack('<d', b)
 
 
 def same_section(s1, s2):
@@ -177,9 +193,31 @@ def res_body(path):
         return [ln for ln in f.read().split('\n') if not ln.startswith(('arm ', 'wall_s '))]
 
 
+def status_lines(body):
+    return [ln for ln in body if ln.startswith('status ')]
+
+
+def res_difference(v1, v2, limit=5):
+    """The first `limit` lines where two replay bodies differ, both routes shown, so a lane that
+    cannot be reproduced locally still names the cause."""
+    out = []
+    if len(v1) != len(v2):
+        out.append(f'{len(v1)} lines (version-1 route) vs {len(v2)} (version-2 replay)')
+    for i, (a, b) in enumerate(zip(v1, v2)):
+        if a != b and len(out) < limit:
+            out.append(f'line {i}: v1 {a[:160]!r} | v2 {b[:160]!r}')
+    return '; '.join(out)
+
+
 v2_cases = 0
+ROUTE_REPORTS = []  # off the reference build: (case, differing lines), reported, not failed
 if len(sys.argv) > 2:
     tool = sys.argv[2]
+    route = sys.argv[3] if len(sys.argv) > 3 else None
+    if route not in ('reference', 'off-reference'):
+        print(f'qpio_selftest: the third argument is the build\'s route verdict, reference or '
+              f'off-reference (tests/qp/CMakeLists.txt); got {route!r}')
+        sys.exit(2)
     names = sorted(qpio.QP_EXPERIMENTAL_KEYS)
     for rel, every in SAMPLE:
         fx = os.path.join(root, rel)
@@ -227,6 +265,8 @@ if len(sys.argv) > 2:
             check(len(q1.overrides) == len(q2.overrides) and
                   all(same_num(a, b) for a, b in zip(q1.overrides, q2.overrides)),
                   f'{rel} {arm}: overrides')
+            check((q1.result_tokens or {}).get('hkc', '0') == q2.result_tokens.get('hkc', '0'),
+                  f'{rel} {arm}: hkc')
             check(q1.has_seed == q2.has_seed, f'{rel} {arm}: seed flag')
             check(same_num(q1.infinite_bound, q2.infinite_bound), f'{rel} {arm}: infinite_bound')
             for s in PROBLEM_SECTIONS:
@@ -237,9 +277,18 @@ if len(sys.argv) > 2:
             rc = subprocess.run([tool, path, out2, 'base']).returncode
             check(rc == 0, f'{rel} {arm}: replaying the written dump exited {rc}')
             if rc == 0:
-                check(res_body(os.path.join(out2, 'base.res')) ==
-                      res_body(os.path.join(out1, arm + '.res')),
-                      f'{rel} {arm}: the version-2 replay differs from the version-1 route')
+                body1 = res_body(os.path.join(out1, arm + '.res'))
+                body2 = res_body(os.path.join(out2, 'base.res'))
+                if route == 'reference':
+                    check(body2 == body1,
+                          f'{rel} {arm}: the version-2 replay differs from the version-1 route: ' +
+                          res_difference(body1, body2))
+                else:
+                    check(status_lines(body2) == status_lines(body1),
+                          f'{rel} {arm}: the version-2 replay\'s status differs from the version-1 '
+                          f'route\'s: ' + res_difference(body1, body2))
+                    if body2 != body1:
+                        ROUTE_REPORTS.append((f'{rel} {arm}', res_difference(body1, body2)))
             v2_cases += 1
     check(v2_cases >= 24, f'only {v2_cases} writer round-trip cases ran')
 else:
@@ -265,10 +314,16 @@ else:
     WRITE_DUMP_CHECK = 'source text (numpy/scipy absent)'
 
 shutil.rmtree(TMP)
+for case, diff in ROUTE_REPORTS:
+    print(f'qpio_selftest: UNOBSERVED-ROUTE off the reference build: {case}: the two replay '
+          f'processes agree on status and differ on: {diff}')
 if FAILS:
     print('qpio_selftest: FAILED')
     for f in FAILS:
         print('  ' + f)
     sys.exit(1)
 print(f'qpio_selftest: OK ({len(files)} fixtures, {v2_cases} writer round trips, write_dump '
-      f'checked by {WRITE_DUMP_CHECK})')
+      f'checked by {WRITE_DUMP_CHECK}; replay outputs compared '
+      + ('line for line (reference build)' if v2_cases and route == 'reference' else
+         f'on status, {len(ROUTE_REPORTS)} route differences reported (off-reference)'
+         if v2_cases else 'nowhere') + ')')

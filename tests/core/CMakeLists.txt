@@ -21,10 +21,14 @@ list(APPEND _hven_core_sources
 )
 
 # HVEN_VERSION_STRING is the same single source of truth as the hven target itself (root
-# CMakeLists.txt); see src/core/version.cpp and test_version.cpp.
+# CMakeLists.txt); see src/core/version.cpp and test_version.cpp. The CHANGELOG and the generated
+# package version file are the two other places the release version is written; test_version.cpp
+# reads both and requires the same version.
 hven_add_test_executable(hven_core_tests
     SOURCES ${_hven_core_sources}
     DEFINITIONS
         HVEN_VERSION_STRING="${PROJECT_VERSION}"
+        HVEN_CHANGELOG_PATH="${HVEN_REPO_ROOT}/CHANGELOG.md"
+        HVEN_PACKAGE_VERSION_FILE="${hven_BINARY_DIR}/hvenConfigVersion.cmake"
         HVEN_INCLUDE_ROOT="${HVEN_REPO_ROOT}/include/hven"
         HVEN_SRC_ROOT="${HVEN_REPO_ROOT}/src")

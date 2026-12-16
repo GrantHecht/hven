@@ -1,0 +1,110 @@
+import QpKernelProofs.Farkas
+import QpKernelProofs.Descent
+import QpKernelProofs.RankCert
+import QpKernelProofs.Inertia
+import QpKernelProofs.TerminalOptimality
+import QpKernelProofs.FgmCopositive
+import QpKernelProofs.InertiaStationarity
+import QpKernelProofs.VecNorm
+import QpKernelProofs.RankRepair
+import QpKernelProofs.Transitions
+import QpKernelProofs.ModeB
+import QpKernelProofs.FpModel
+import QpKernelProofs.FpBulk
+import QpKernelProofs.FpKernels
+import QpKernelProofs.FpNecessity
+import QpKernelProofs.FpSigma
+import QpKernelProofs.FpRank
+import QpKernelProofs.FpEta
+import QpKernelProofs.Bridge
+import QpKernelProofs.Label
+import QpKernelProofs.LabelR6
+import QpKernelProofs.TermNd
+import QpKernelProofs.ExactAcc
+import QpKernelProofs.FarkasExact
+import QpKernelProofs.Obligations
+import QpKernelProofs.PoR5
+import QpKernelProofs.PoScale
+import QpKernelProofs.FrobTrackFp
+import QpKernelProofs.FrobTrackFpFix
+import QpKernelProofs.R1Fp
+import QpKernelProofs.BandFp
+import QpKernelProofs.WeylFp
+import QpKernelProofs.CopFp
+import QpKernelProofs.BLemmaFp
+import QpKernelProofs.CongFp
+import QpKernelProofs.DescentFp
+import QpKernelProofs.G16Models
+
+/-!
+# QpKernelProofs: Lean formalization of the QP-kernel design (exact statements)
+
+Formal statements of design rev8 §11 (the classical two-phase active-set QP kernel), in exact real
+arithmetic. No floating-point layer. Every "models the design" statement cites the design section;
+code file:line citations come when the kernel code exists. The per-theorem faithfulness
+classification, what is not modelled, and the only sanctioned summary wording are in
+`QpKernelProofs/README.md`.
+
+* `QpKernelProofs.Farkas` — T6 (Theorem F, rev8 §5.4.3): box-Farkas soundness, the corrected
+  equivalence F(ii), and the counterexample to F(ii) as written.
+* `QpKernelProofs.Descent` — T2, exact part (rev8 §5.5): Lemma D and the step rule.
+* `QpKernelProofs.RankCert` — T1, T3, T4, T5 exact parts (rev8 §5.2): Theorems S, R, G and Lemma B,
+  and the counterexample to Lemma B's stated consequence for stored rows with `‖a‖ > 1`.
+* `QpKernelProofs.Inertia` — T8 (rev8 §5.5, REP and INV-H; GMSW 1991 §2.4, Lemma 3.2): the
+  subspace form of INV-H, its preservation by delete/add/re-impose/append, its equivalence with
+  "the reduced Hessian has at most one non-positive eigenvalue", and the necessity of the guard.
+* `QpKernelProofs.TerminalOptimality` — T-CC §1–§4 (terminal optimality of a nonconvex QP): the
+  critical cone, T0 necessity, T0s (strict) as an equivalence, GMSW (2.2) / O1 / O2, O3, the
+  one-at-a-time release counterexamples, Lemma KKT-DEC and the two driver claims.
+* `QpKernelProofs.FgmCopositive` — FGM Theorem 3.6 (local minimality ⇔ copositivity of `Y₀ᵀHY₀`),
+  existence of `Y`, and T0 sufficiency under FGM A2, A3, A5.
+* `QpKernelProofs.InertiaStationarity` — the first-order half of GMSW's "delete only at a
+  minimizer" (GMSW §2.4): descent after a wrong-signed deletion, the Z2 premise, and INV-H under the
+  full guard.
+* `QpKernelProofs.RankRepair` (with `VecNorm`) — T-LU r4: Theorem INV, FROB-TRACK (exact identity),
+  WEYL-S, REP-DET, REP-LU and REPAIR-TERM-r4.
+* `QpKernelProofs.Transitions`, `QpKernelProofs.ModeB` — T-R2 r4: Theorems APP, CONG and the
+  mode-A swap (MS78 (22)), Lemmas ADD-K and RM, invariant I5, the exact core of PD-R (Rump 2006),
+  Theorem MB, the TERM-ND counting core, and a counterexample to TERM-ND as stated.
+* `QpKernelProofs.FpModel`, `FpBulk`, `FpKernels`, `FpNecessity` — the floating-point layer against
+  the CODE (`origin/qp-kernel` @ `a4a67e874`, `fp_outward`): an abstract binary64 model, the
+  outward-rounded primitives, `Γ(k)`, BK-DOT/BK-NRM/BK-ABS, necessity witnesses for the `N·η` terms,
+  and a wrong-sign composition in R-FP's `c_hi`.
+* `QpKernelProofs.FpSigma` — S-FP as implemented (`certify_sigma_min`): the returned `σ_lo` is a
+  true lower bound on `σ_min(A)`; and `column_norms`.
+* `QpKernelProofs.FpRank` — R-FP (`certify_rank`, with the intended post-fix `c_hi`) and G-FP
+  (`grow_sigma`) as implemented are sound; Theorems R and G in coordinates.
+* `QpKernelProofs.FpEta` — the five dropped-`η` mutants (`R-er-eta`, `R-G-eta`, `B-H-eta`,
+  `S-eG-eta`, `S-eB-eta`): the gap lemma `Γ(k) − θ_k ≥ k(k+1)u²/4`, the `nrm2_hi` floor, and the
+  soundness of each reading without its underflow term (`S-eB-eta`: for defined certificates).
+* `QpKernelProofs.Bridge` — T-R2 r5 §7: BRIDGE-1, BRIDGE-2 and its monotonicity.
+* `QpKernelProofs.Label` — T-R2 r5 §1.3 Theorem LABEL (status/report split), run independence, and
+  the two decided disputes.
+* `QpKernelProofs.LabelR6` — the 0.2.0 RELEASE labeller `QpSecondOrder` (r6 §1), its per-label claims
+  and the negative results the release documentation cites.
+* `QpKernelProofs.TermNd` — T-R2 r5 §§3–4 TERM-ND-r5: the machine without SWAP, the `ℕ⁵` measure,
+  the window `B = 2n + 2|T₀| + 3`, concrete runs with re-basis, and terminal states.
+* `QpKernelProofs.ExactAcc` — T6(b): binary64 decoding and the integer `ExactAccumulator` (exact
+  products, `int64_t` safety, top-digit bound, exact `sign()`).
+* `QpKernelProofs.FarkasExact` — T6(b): `farkas_exact_exceeds` decides the exact certificate, and
+  composed with Theorem F(i) it certifies the QP's constraint system infeasible.
+* `QpKernelProofs.PoR5` — round-5 obligations REP-EXIST, PO-3 and PO-1(b) (APP's smaller
+  eigenvalue: monotonicity, and the floating-point APP-FP bound).
+* `QpKernelProofs.PoScale` — PO-SCALE: power-of-two scaling exact in the decode model (with the
+  normal-or-zero guard), and (strict) local minimality and `H ≻ 0` on `null(A_W)` scale-invariant.
+* `QpKernelProofs.FrobTrackFp` — FROB-TRACK-FP (T-LU r5 §3.3) transcribed and REFUTED: the
+  down-rounded `a_lo ×dn a_lo` is `−η` when `a_lo²` underflows, `T₂ < 0`, and a valid run returns
+  `Φ′_hi < 0`.
+* `QpKernelProofs.Obligations` — round-5 proof obligations (PO-RANK-NEED, …).
+* `QpKernelProofs.DescentFp` — T2, floating-point part (design §5.5, the lead's 2026-12-14
+  transcription; gates the next C++ module): AXPY and Claim AX (group 15a); the line-model bounds
+  `ε_g`, `ε_h`, `γ_hi`, `κ_hi`, `κ_lo` (group 15b); CERT and Theorem D-FP, modular and dense
+  end-to-end, with the `α ×dn α` endpoint proved sound (group 15c); the computed step-rule inputs
+  admissible, with `α_s` as written REFUTED and guarded by a clamp at 0 (group 15d).
+* `QpKernelProofs.G16Models` — group 16c (the G16 review fix round): consistency models for the
+  group-16 headline theorems (PO-L2a guarded, CONG constructed) in `trivialModel`, and the
+  logical-model witness that the UNGUARDED PO-L2a conversion can return a negative `σ_lo`.
+
+Build: `lake build QpKernelProofs`. Axiom audit: `lake env lean QpKernelAxioms.lean`, recorded in
+`qp-kernel-axioms.txt`; every audited theorem depends only on `propext`, `Classical.choice`, `Quot.sound`.
+-/
