@@ -237,7 +237,10 @@
       "only raises s, so it lowers the barrier term and the row's violation together. Inside a "  \
       "nested l1 restoration phase -g is replaced by -(g + n - p), the rest of the phase's "      \
       "row. 2 (none, Waechter-Biegler 2006): s is s + alpha ds and the residual is g + s. Under " \
-      "1 and 2 the fraction-to-the-boundary rule alone keeps s positive.")                       \
+      "1 and 2 the fraction-to-the-boundary rule alone keeps s positive; under 2 a committed "    \
+      "slack below eps_mach min(1, mu) outside a nested restoration phase has its bound relaxed " \
+      "(Waechter-Biegler 2006 Sec. 3.5: s rises by at most eps_mach^(3/4), the row's residual "     \
+      "g + s - (the row's accumulated relaxation) is unchanged).")                       \
     X(17, monotone_barrier, false, false, r_any(), "0.2.1",                                       \
       "EXPERIMENTAL -- the default is pending a ruling on the evidence. True: the barrier "        \
       "parameter follows the monotone Fiacco-McCormick scheme of Waechter-Biegler 2006 from the "  \

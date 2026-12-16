@@ -229,6 +229,11 @@ struct SolverContext {
     /// the step's barrier parameter (IpmSolverImpl::fraction_to_boundary). alg_impl sets it; a
     /// context built elsewhere (tests) keeps the constant.
     double fraction_to_boundary_ = opts_.fraction_to_boundary;
+
+    /// Under the experimental `ipm.slack_reset_rule` 2: the solver's accumulated slack-bound
+    /// relaxations (IpmSolverImpl::slack_relaxation_), read by every kNone completion; null until
+    /// a slack is first relaxed.
+    const double *slack_relaxation_ = nullptr;
 };
 
 } // namespace hven::detail

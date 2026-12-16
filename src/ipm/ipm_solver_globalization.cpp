@@ -189,7 +189,7 @@ void ClassicMeritAcceptance::apply_reset_slacks(Eigen::Ref<Eigen::VectorXd> S,
                                                 const double *offset) const {
     detail::complete_slack_residuals(S, FXI, ctx_.slack_vars_,
                                      ctx_.opts_.advanced.negative_slack_reset,
-                                     ctx_.slack_reset_rule_, offset);
+                                     ctx_.slack_reset_rule_, offset, ctx_.slack_relaxation_);
 }
 
 const double *ClassicMeritAcceptance::grow_only_offset(double elastic_alpha) {
@@ -864,7 +864,7 @@ void modern_eval_trial_point(SolverContext &ctx, double obj_scale, double mu, do
         offset = resto_iq_shift_scratch.data();
     }
     detail::complete_slack_residuals(S, FXI, sv, ctx.opts_.advanced.negative_slack_reset,
-                                     ctx.slack_reset_rule_, offset);
+                                     ctx.slack_reset_rule_, offset, ctx.slack_relaxation_);
 
     btest = 0.0;
     for (int i = 0; i < ic; i++)
@@ -1616,7 +1616,7 @@ void SocRecovery::eval_trial_constraints(SolverContext &ctx, double obj_scale,
     auto S = xsl2_scratch.segment(pv, sv);
     auto FXI = cons_out.tail(ic);
     detail::complete_slack_residuals(S, FXI, sv, ctx.opts_.advanced.negative_slack_reset,
-                                     ctx.slack_reset_rule_);
+                                     ctx.slack_reset_rule_, nullptr, ctx.slack_relaxation_);
 }
 
 RecoveryChain::Action SocRecovery::on_step_rejected(
