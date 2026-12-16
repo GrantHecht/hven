@@ -267,6 +267,7 @@ struct SolveRecord {
     std::vector<Eigen::VectorXd> xs;
     std::vector<std::size_t> nested_free_filter_sizes;
     std::vector<double> nested_tolerance_factors;
+    std::vector<bool> recovering;
     std::unique_ptr<hven::IpmSolver> solver;
 };
 
@@ -301,6 +302,7 @@ SolveRecord run_with(hven::IpmOptions o, int reject_nested_ladder, const Eigen::
                 acc = std::move(w);
             }
             r.xs.emplace_back(e.x);
+            r.recovering.push_back(e.recovering);
             if (NestedRestorationProbe::nested_active(impl))
                 r.nested_tolerance_factors.push_back(
                     NestedRestorationProbe::tolerance_factor(impl));
@@ -796,6 +798,43 @@ TEST(SecondOrderCorrection, RecomputesTheBoundMultiplierDirectionAndRestoresItOn
             EXPECT_GT(refused_episodes, 0);
             EXPECT_EQ(restore_mismatches, 0);
         }
+    }
+}
+
+// T2: the return test's reference is the restoration-ENTRY iterate's measures, the same for
+// every return test of the phase (Ipopt RestoConvergenceCheck: the original problem's current
+// iterate stays frozen at the entry point) -- not the previous phase iterate's, which a ratchet
+// against the last iterate would hand it. Every return test refused, the phase tests many points
+// against the one entry reference while the tested violation moves.
+TEST(NestedRestorationSolver, TheReturnTestsReferenceIsTheEntryIterateThroughoutThePhase) {
+    for (const char *preset : {"filter_l1", "merit_l1"}) {
+        SCOPED_TRACE(preset);
+        const SolveRecord r = run(preset, kRefuseReturns);
+        ASSERT_NE(r.wrapper, nullptr);
+        ASSERT_EQ(r.result.counters.restoration_entries, 1);
+        const auto &exits = r.wrapper->exits_;
+        ASSERT_GE(exits.size(), 3U);
+        // The entry iterate: the last point before the first restoration row.
+        std::size_t first_resto = 0;
+        while (first_resto < r.recovering.size() && !r.recovering[first_resto])
+            ++first_resto;
+        ASSERT_GT(first_resto, 0U);
+        ASSERT_LT(first_resto, r.recovering.size());
+        const double entry_violation = l1_violation(r.xs[first_resto - 1]);
+        double lo = exits.front().trial.infeasibility;
+        double hi = lo;
+        for (const auto &ex : exits) {
+            EXPECT_EQ(ex.reference.infeasibility, exits.front().reference.infeasibility);
+            EXPECT_EQ(ex.reference.objective, exits.front().reference.objective);
+            EXPECT_EQ(ex.reference.auxiliary, exits.front().reference.auxiliary);
+            lo = std::min(lo, ex.trial.infeasibility);
+            hi = std::max(hi, ex.trial.infeasibility);
+        }
+        EXPECT_NEAR(exits.front().reference.infeasibility, entry_violation,
+                    1e-12 * std::max(1.0, entry_violation));
+        EXPECT_NEAR(exits.front().reference.objective, r.xs[first_resto - 1][0], 1e-12);
+        // The tested points move: a reference following them would not be constant.
+        EXPECT_GT(hi - lo, 1e-6);
     }
 }
 
