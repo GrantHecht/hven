@@ -4,6 +4,7 @@ import GlobalizationProofs.SqpDriverBookPrefix
 # The SQP driver transition model, P2: the rule-5 witnesses (pin ef0cc6796)
 
 Status: **P2. UNREVIEWED** (PROCESS rule 2). Code pin `ef0cc6796` (tag `v0.2.0`). PROCESS rule 5.
+Section 6 and the restated `p2_stay` were added in the P2 review fix round (fix 1), UNREVIEWED.
 
 Extends the CONTRACT-LEVEL consistency model of `SqpDriverModel` (one variable, ONE equality
 row, `f(x) = (1 - 2x)²`, `c(x) = 1 - x`, every evaluation at its own point, `h = |c(x)|`) so that
@@ -44,8 +45,8 @@ reading).
   `p = -1/64` (inside the radius) gives the trial `x = -1/64`, `f = (33/32)²`, `h = 65/64`, an
   Armijo reject at the floor; `within = false`, so no floor exit; restoration is refused by the
   budget (RS-2: `max_iter = 2 ≤ iter + 1 = 2`).
-These give: `stay_run_bounded_sharp` / `stay_run_bounded` on the two-major stay run T0, T1 from
-`Δ₀ = +∞` (an X1 run, a rung, the floor, the `[Δ₀ = ⊤]` term; `p2_stay`); `rung_fresh`,
+These give: `stay_run_bounded_count` on the two-major stay run T0, T1 from `Δ₀ = +∞` (an X1, a
+rung, the floor, the `[Δ₀ = ⊤]` term, no Z0; `p2_stay`); `rung_fresh`,
 `rung_at_floor` on T1 (`p2_rung`); `rejectShrink_frame` on T0, `reject_floor_split` on T0 and
 T1' (`p2_reject`); `se1_request_or_floorExit` on the route T0, T1' (`p2_se1`: the route ends in
 the REQUEST at `k = 1`). For `se1` the hypothesis `hroute` holds here BY CONSTRUCTION of this
@@ -70,16 +71,28 @@ contract-level answers that `cmO.qp` admits and the real linearised QP would not
 returns the zero step, as at `cm_majorZ`), and `pred = 0` is a recorded reading. The state, the
 evaluations (each at its own point), the radius and the `within` reading are the run's own.
 
+**Z0 and EQ-9** (section 6; review fix 1). `cmSig`'s equality basis is `Bool` and `on = id`.
+From `cmZE` (`cmZ` with the basis ON, standalone like `cmZ`): Z0, `EQB_HANDOFF_ZERO`, on the zero
+step (`p = 0`, GENUINE at `x = 1`) with the readings `eqb.on = eqb.suspect = true` (`cm_eqbZ0`);
+then, from the state it leaves (basis off, stale), the same zero step is an
+`ACCEPT/ZERO·COMMIT` (`cm_eqbZ1`). Both are conforming majors (`MajorEqb id`, `EqbConform`).
+These give `z0_at_most_once` and `eqb_on_step` on the two-major run and `eqbHandoffZero_frame`
+at the Z0 (`p2_z0_once`), and `stay_run_bounded_count`, `stay_run_bounded_sharp`,
+`stay_run_bounded` on the one-major stay run [Z0] (`p2_stay_z0`). `eqb.suspect = true` is a
+RECORDED reading (EQ-8: a permission; this smooth problem never makes the two-iterate evidence).
+
 **NOT exercised** (rule 5), with the reason:
 * `accept_between_resumes_prefix`: needs two resumes in one run (the run has one).
 * `entries_counts_admissions`: needs an EXITED restoration (none in the witnesses: the
   restorations are one resume and one refusal).
 * A shrink rung (R1), `LADDER_RUNG` (E1), an X1 run longer than one major, a stay run that halves
-  more than once: the count `stay_run_bounded_sharp` bounds is exercised only at length 2. On
+  more than once: the count the stay bounds bound is exercised only at lengths 1 and 2. On
   `cmCfgT` the first halving lands at `Δmax = 1/64`, already at the floor, so no run there halves
   twice or takes a shrink rung after an X1; that needs another configuration.
-* The sharp case of `cont_run_length_le`: neither run reaches `iter = maxIter` and then takes a
-  `ROLLBACK/MEASURE` (the `+1`).
+* A stay run mixing Z0 with X1 / F2 / E1, and a Z0 reached from `Init` (`cmZE` is standalone);
+  the conformance form `MajorEqb` is exercised only on the Z0 run of section 6.
+* The sharp cases of `cont_run_length_le` (the `+1` of a `ROLLBACK/MEASURE` at
+  `iter = maxIter`) and of `stay_run_bounded_sharp` (`N = 4·A + 7` is not reached).
 * `FLOOR_EXIT_REJECT` off the degenerate QP readings above.
 * `rollback_retracts_first` at `/SUBPROBLEM`, and at a state whose funnel is judged at the
   rollback (`cmS2`'s funnel is the committed one); `zero_commit_width_untouched` reached by a run.
@@ -509,21 +522,22 @@ def cmTLeaf : ℕ → Leaf
 
 theorem cmT_stayRun : ∀ k < 2, Major cmCfgT cmO (cmTLeaf k) (cmTSeq k) (.cont (cmTSeq (k + 1))) ∧
     ((cmTLeaf k).label = .REJECT_SHRINK ∨ (cmTLeaf k).label = .ROUTED_RUNG ∨
-      (cmTLeaf k).label = .LADDER_RUNG) := by
+      (cmTLeaf k).label = .LADDER_RUNG ∨ (cmTLeaf k).label = .EQB_HANDOFF_ZERO) := by
   intro k hk
   interval_cases k
   · exact ⟨cmT_major0, Or.inl rfl⟩
   · exact ⟨cmT_major1, Or.inr (Or.inl rfl)⟩
 
-/-- **P2-ST2 on a stay run from `Δ₀ = +∞`** (an X1, then a rung at the floor):
-`stay_run_bounded_sharp` and `stay_run_bounded` at `N = 2`. -/
+/-- **P2-ST2 on a stay run from `Δ₀ = +∞`** (an X1, then a rung at the floor; no Z0):
+`stay_run_bounded_count` at `N = 2`, with `Z = 0`. (Before review fix 1 this applied the
+three-leaf `stay_run_bounded_sharp` / `stay_run_bounded`; their restated forms are applied in
+`p2_stay_z0`.) -/
 theorem p2_stay :
     2 ≤ 4 * (⌊Real.logb 2 (effRadius cmCfgT (cmTSeq 0).Δ / cmCfgT.Δmin)⌋₊ +
-        (if (cmTSeq 0).Δ = ⊤ then 1 else 0)) + 3 ∧
-      2 ≤ 5 * (⌈Real.logb 2 (effRadius cmCfgT (cmTSeq 0).Δ / cmCfgT.Δmin)⌉₊ + 2) ∧
+        (if (cmTSeq 0).Δ = ⊤ then 1 else 0) +
+        ((Finset.range 2).filter (fun k => (cmTLeaf k).label = .EQB_HANDOFF_ZERO)).card) + 3 ∧
       (cmTSeq 0).Δ = ⊤ :=
-  ⟨stay_run_bounded_sharp cmT_valid cmT_Δmax cmTSeq cmTLeaf 2 cmT_stayRun,
-    stay_run_bounded cmT_valid cmT_Δmax cmTSeq cmTLeaf 2 cmT_stayRun, rfl⟩
+  ⟨stay_run_bounded_count cmT_valid cmT_Δmax cmTSeq cmTLeaf 2 cmT_stayRun, rfl⟩
 
 /-- **P2-ST2 on the rung at the floor** (`rung_fresh`, `rung_at_floor`). -/
 theorem p2_rung : (Rung.cold ∉ cmT1.rungs ∧ cmT2.rungs = insert .cold cmT1.rungs) ∧
@@ -738,6 +752,205 @@ theorem p2_se1_floorExit : ∃ k, ((cmURouteLeaf k).label = .FLOOR_EXIT_REJECT �
     match k, hk with
     | 0, _ => exact cmU_major0
     | k + 1, hk => exact absurd hk (by simp [cmURouteLeaf, Leaf.label])
+
+/-! ## 6. Z0 and EQ-9 (review fix 1) -/
+
+/-- QP-14 for the model's oracles (`cm_contract`). -/
+theorem cm_qp14 : QP_14 cmO := cm_contract.2.2.2.2.2
+
+/-- Packaging a conforming major from its branch equation. -/
+theorem majorEqb_of {σ : Sig} {on : σ.Eqb → Bool} {cfg : Cfg} {O : Oracles σ} {s : DState σ}
+    {a : Ans σ} {ra : RestoAns σ} {b : Br σ} {c : Leaf} {r : Outcome σ} (hok : AnsOk cfg O s a)
+    (hra : RestoAnsOk cfg O s a ra) (hb : branch cfg a s = b) (hf : finish cfg a ra s b = (c, r))
+    (hc : EqbConform on cfg s a) : MajorEqb on cfg O c s r :=
+  ⟨a, ra, hok, hra, by show finish cfg a ra s (branch cfg a s) = _; rw [hb, hf], hc⟩
+
+theorem cmS1_stale : cmS1.stale = false := by
+  simp only [cmS1, contState, shrinkState, rejS]
+  rw [cm_optS0]
+
+/-- The Z0 state: the zero-step state `cmZ` (`x = 1`, the feasible set's only point, where the
+linearised QP's step is `p = 0`) with the equality basis ON (`eqb = true`). Standalone, as `cmZ`:
+the main run's basis is off throughout. -/
+def cmZE : DState cmSig := { cmZ with eqb := true }
+
+/-- Z0's answers: `cmAZ` (the zero step, its trial and bundle at `x = 1`) with the Z0 readings
+`eqb.on = eqb.suspect = true`; the hand-off basis is `eqbZ = false` (`cmA0`). -/
+def cmAZE : Ans cmSig := { cmAZ with eqbOn := true, eqbSuspect := true }
+
+/-- The state after Z0: the basis off, the subproblem stale, the carries dropped; `x`, the
+radius and the funnel are `cmZE`'s. -/
+def cmZE1 : DState cmSig :=
+  contState { optS cmCfg cmZE cmAZE with eqb := cmAZE.eqbZ, haveSeed := false, stale := true }
+    cmAZE
+
+theorem cm_preludeZE : preludeState cmCfg cmZE cmAZE = cmZE :=
+  prelude_id_of _ _ _ cmZ_fields.1 cmZ_fields.2.1 rfl
+
+theorem cm_popt0ZE : Popt0 cmCfg cmZE cmAZE := by
+  obtain ⟨-, -, hl, hi, hs⟩ := cmZ_fields
+  refine ⟨⟨ptest_of _ _ _ rfl rfl ?_ rfl rfl ?_, rfl, rfl, rfl⟩, Or.inl rfl, rfl⟩
+  · rw [cm_preludeZE]; exact hl
+  · rw [cm_preludeZE]; show cmZ.iter + cmZ.spentResto < _; rw [hi, hs]; norm_num [cmCfg]
+
+theorem cm_ansOkZE : AnsOk cmCfg cmO cmZE cmAZE := by
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, hdx, -⟩ :=
+    optS_fields_of cmCfg cmZE cmAZE cm_preludeZE rfl
+  refine ⟨fun _ => trivial, fun _ => ⟨by simp [cmAZE, cmAZ, cmQsZero, cmQsOpt], by
+    simp [cmAZE, cmAZ, cmQsZero, cmQsOpt]⟩,
+    fun h => absurd h.2.1 (by simp [cmAZE, cmAZ, cmA0]), fun h => absurd h.2.1 (by simp [cmCfg]),
+    fun _ => evT_of cmCfg cmZE cmAZE 1 0 ?_ rfl ?_, fun h => absurd h.2.2.1 (by simp [cmCfg])⟩
+  · rw [hdx]; rfl
+  · rw [cmEval_pt]; norm_num [cmAZE, cmAZ, cmF, cmC]
+
+/-- EQ-9 at the Z0 major, with `on = id`: the basis is on before the hand-off (no rebuild:
+`cmZE` is not stale), the reading `eqb.on = true` is the basis's bit, the hand-off basis is off. -/
+theorem cm_confZE : EqbConform id cmCfg cmZE cmAZE := by
+  have hb : (buildState (preludeState cmCfg cmZE cmAZE) cmAZE).eqb = true := by
+    rw [buildState_eqb, cm_preludeZE, ite_eq_right (by
+      rw [show cmZE.stale = cmZ.stale from rfl, show cmZ.stale = false from cmS1_stale]
+      decide)]
+    rfl
+  exact ⟨fun _ _ => rfl, fun b hb' => by simp [cmAZE, cmAZ, cmA0] at hb',
+    fun _ _ => by rw [dispS_eqb]; exact hb, fun _ => rfl⟩
+
+theorem cm_branchZE : branch cmCfg cmAZE cmZE = .z0 := by
+  rw [branch_popt0 cm_popt0ZE, brOpt, ite_eq_left (show ZeroStep cmCfg (qsE cmAZE) ∧
+    cmAZE.eqbOn = true ∧ cmAZE.eqbSuspect = true from ⟨cm_zero, rfl, rfl⟩)]
+
+/-- **Z0, `EQB_HANDOFF_ZERO`, as a conforming major** (EQ-9, `on = id`) at `cmZE`: the zero step
+at a suspected inconsistency, with the basis on, hands off. -/
+theorem cm_eqbZ0 : MajorEqb id cmCfg cmO .eqbHandoffZero cmZE (.cont cmZE1) :=
+  majorEqb_of (ra := RestoAns.dummy cmZE) cm_ansOkZE
+    (restoAnsOk_of_none (by simp only [restoReq, cm_branchZE])) cm_branchZE rfl cm_confZE
+
+theorem cm_majorZ0 : Major cmCfg cmO .eqbHandoffZero cmZE (.cont cmZE1) := cm_eqbZ0.major cm_qp14
+
+theorem cmZE1_fields : cmZE1.started = true ∧ cmZE1.fs = none ∧ cmZE1.latch.intr = false ∧
+    cmZE1.iter = 2 ∧ cmZE1.spentResto = 0 ∧ cmZE1.x = pt 1 ∧ cmZE1.eqb = false ∧
+    cmZE1.stale = true := by
+  obtain ⟨-, -, hfs, hlat, hx, hit, hsp, -, -, hst, -⟩ :=
+    optS_fields_of cmCfg cmZE cmAZE cm_preludeZE rfl
+  obtain ⟨hst0, hfs0, hl0, hi0, hs0⟩ := cmZ_fields
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, rfl, rfl⟩
+  · show (optS cmCfg cmZE cmAZE).started = true
+    rw [hst]; exact hst0
+  · show (optS cmCfg cmZE cmAZE).fs = none
+    rw [hfs]; exact hfs0
+  · show (pushLatch (optS cmCfg cmZE cmAZE).latch cmAZE.cb).intr = false
+    rw [hlat]
+    have : cmZE.latch.intr = false := hl0
+    simp [pushLatch, this, cmAZE, cmAZ, cmA0]
+  · show (optS cmCfg cmZE cmAZE).iter + 1 = 2
+    rw [hit]; show cmZ.iter + 1 = 2; rw [hi0]
+  · show (optS cmCfg cmZE cmAZE).spentResto = 0
+    rw [hsp]; exact hs0
+  · show (optS cmCfg cmZE cmAZE).x = pt 1
+    rw [hx]; rfl
+
+theorem cm_preludeZE1 : preludeState cmCfg cmZE1 cmAZ = cmZE1 :=
+  prelude_id_of _ _ _ cmZE1_fields.1 cmZE1_fields.2.1 rfl
+
+theorem cm_poptZE1 : Popt cmCfg cmZE1 cmAZ := by
+  obtain ⟨-, -, hl, hi, hs, -⟩ := cmZE1_fields
+  refine ⟨⟨⟨ptest_of _ _ _ rfl rfl ?_ rfl rfl ?_, rfl, rfl, rfl⟩, Or.inl rfl, rfl⟩,
+    fun h => by simp [cmAZ, cmA0] at h⟩
+  · rw [cm_preludeZE1]; exact hl
+  · rw [cm_preludeZE1, hi, hs]; norm_num [cmCfg]
+
+theorem cm_ansOkZE1 : AnsOk cmCfg cmO cmZE1 cmAZ := by
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, hdx, -⟩ :=
+    optS_fields_of cmCfg cmZE1 cmAZ cm_preludeZE1 rfl
+  refine ⟨fun _ => trivial, fun _ => ⟨by simp [cmAZ, cmQsZero, cmQsOpt], by
+    simp [cmAZ, cmQsZero, cmQsOpt]⟩,
+    fun h => absurd h.2.1 (by simp [cmAZ, cmA0]), fun h => absurd h.2.1 (by simp [cmCfg]),
+    fun _ => evT_of cmCfg cmZE1 cmAZ 1 0 ?_ rfl ?_, fun h => absurd h.2.2.1 (by simp [cmCfg])⟩
+  · rw [hdx]; exact cmZE1_fields.2.2.2.2.2.1
+  · rw [cmEval_pt]; norm_num [cmAZ, cmF, cmC]
+
+/-- EQ-9 at the zero-step commit after Z0: the reading is off, the stale rebuild's basis
+(`eqbB = false`) is off, nothing else is written. -/
+theorem cm_confZE1 : EqbConform id cmCfg cmZE1 cmAZ :=
+  ⟨fun _ h => by simp [cmAZ, cmA0, id] at h, fun b hb => by simp [cmAZ, cmA0] at hb,
+    fun _ h => by simp [cmAZ, cmA0] at h, fun _ => rfl⟩
+
+/-- The state after the zero-step commit at `cmZE1`. -/
+def cmZE2 : DState cmSig :=
+  commitState cmCfg (optS cmCfg cmZE1 cmAZ) cmAZ ((optS cmCfg cmZE1 cmAZ).x + pt 0)
+    (if (vOut cmCfg cmZE1 cmAZ).socApplied then cmAZ.socA.seed else (qsE cmAZ).seed) false
+    (qsE cmAZ).regionLimited (vOut cmCfg cmZE1 cmAZ).ctx
+    (decide ((vOut cmCfg cmZE1 cmAZ).v = .acceptH)) (vOut cmCfg cmZE1 cmAZ).F
+
+/-- **The zero-step commit after Z0, `ACCEPT/ZERO·COMMIT`, as a conforming major** at `cmZE1`:
+the same zero step, now with the basis off, is not a hand-off; it is an unjudged f-accept
+(the code's "the existing ladder decides from this same iterate", S:11441-11446). -/
+theorem cm_eqbZ1 : MajorEqb id cmCfg cmO (.accept .zero .commit) cmZE1 (.cont cmZE2) := by
+  obtain ⟨-, -, hfs, hlat, -⟩ := optS_fields_of cmCfg cmZE1 cmAZ cm_preludeZE1 rfl
+  obtain ⟨hv, hsoc, hsr, hxT⟩ := vOut_zero (cfg := cmCfg) (s := cmZE1) (a := cmAZ) rfl rfl
+    cm_zero rfl
+  have hC0 : ¬ C0 (optS cmCfg cmZE1 cmAZ) cmAZ := by
+    rw [C0, hlat]
+    rintro (h | h)
+    · simp [pushLatch, cmZE1_fields.2.2.1, cmAZ, cmA0] at h
+    · simp [cmAZ, cmA0] at h
+  have hk : acceptKind cmCfg (optS cmCfg cmZE1 cmAZ) cmAZ (vOut cmCfg cmZE1 cmAZ) = .zero := by
+    rw [acceptKind, hsoc, hsr, ite_eq_right (by simp), ite_eq_right (by simp), ite_eq_left cm_zero]
+  have hx : (vOut cmCfg cmZE1 cmAZ).xT = some ((optS cmCfg cmZE1 cmAZ).x + pt 0) := by
+    rw [hxT]; rfl
+  have hb : branch cmCfg cmAZ cmZE1 = .acc ((optS cmCfg cmZE1 cmAZ).x + pt 0) := by
+    rw [branch_popt cm_poptZE1, brVerdict, ite_eq_right (by rw [hv]; decide),
+      ite_eq_right (by rw [hv]; decide)]
+    simp only [hx]
+  refine majorEqb_of (ra := RestoAns.dummy cmZE1) cm_ansOkZE1
+    (restoAnsOk_of_none (by simp only [restoReq, hb])) hb ?_ cm_confZE1
+  simp only [finish, hC0, ite_false, hk]
+  rfl
+
+/-- The Z0 run: Z0 at `cmZE`, then the zero-step commit at the same iterate. -/
+def cmZSeq : ℕ → DState cmSig
+  | 0 => cmZE
+  | 1 => cmZE1
+  | _ => cmZE2
+
+def cmZLeaf : ℕ → Leaf
+  | 0 => .eqbHandoffZero
+  | _ => .accept .zero .commit
+
+theorem cm_z0Run : ∀ k < 2, MajorEqb id cmCfg cmO (cmZLeaf k) (cmZSeq k) (.cont (cmZSeq (k + 1))) := by
+  intro k hk
+  interval_cases k
+  exacts [cm_eqbZ0, cm_eqbZ1]
+
+/-- **EQ-9 along the Z0 run** (`z0_at_most_once`, `eqb_on_step`): one Z0, and the basis it
+leaves is off, so the zero step at the same iterate is not a second hand-off. -/
+theorem p2_z0_once :
+    ((Finset.range 2).filter (fun k => (cmZLeaf k).label = .EQB_HANDOFF_ZERO)).card ≤ 1 ∧
+      (id cmZE.eqb = true ∧ id cmZE1.eqb = false) ∧
+      (cmZE1.Δ = cmZE.Δ ∧ cmZE1.rungs = ∅ ∧ cmZE1.book = cmZE.book) := by
+  obtain ⟨a, ra, -, -, he, hc⟩ := cm_eqbZ0
+  exact ⟨z0_at_most_once id cmZSeq cmZLeaf 2 cm_z0Run, (eqb_on_step hc he).2 rfl,
+    eqbHandoffZero_frame cm_majorZ0⟩
+
+/-- **P2-ST2 with Z0 on a one-major stay run** (the Z0 at `cmZE`, `Δ₀ = ½`):
+`stay_run_bounded_count` (`Z = 1`), the restated `stay_run_bounded_sharp` and
+`stay_run_bounded` (conforming majors, QP-14 from `cm_contract`). -/
+theorem p2_stay_z0 :
+    1 ≤ 4 * (⌊Real.logb 2 (effRadius cmCfg (cmZSeq 0).Δ / cmCfg.Δmin)⌋₊ +
+        (if (cmZSeq 0).Δ = ⊤ then 1 else 0) +
+        ((Finset.range 1).filter (fun k => (cmZLeaf k).label = .EQB_HANDOFF_ZERO)).card) + 3 ∧
+      1 ≤ 4 * (⌊Real.logb 2 (effRadius cmCfg (cmZSeq 0).Δ / cmCfg.Δmin)⌋₊ +
+        (if (cmZSeq 0).Δ = ⊤ then 1 else 0)) + 7 ∧
+      1 ≤ 5 * (⌈Real.logb 2 (effRadius cmCfg (cmZSeq 0).Δ / cmCfg.Δmin)⌉₊ + 3) := by
+  have hrun : ∀ k < 1, MajorEqb id cmCfg cmO (cmZLeaf k) (cmZSeq k) (.cont (cmZSeq (k + 1))) ∧
+      ((cmZLeaf k).label = .REJECT_SHRINK ∨ (cmZLeaf k).label = .ROUTED_RUNG ∨
+        (cmZLeaf k).label = .LADDER_RUNG ∨ (cmZLeaf k).label = .EQB_HANDOFF_ZERO) := by
+    intro k hk
+    interval_cases k
+    exact ⟨cm_eqbZ0, Or.inr (Or.inr (Or.inr rfl))⟩
+  exact ⟨stay_run_bounded_count cm_valid cm_Δmax cmZSeq cmZLeaf 1
+      (fun k hk => ⟨(hrun k hk).1.major cm_qp14, (hrun k hk).2⟩),
+    stay_run_bounded_sharp cm_valid cm_Δmax cm_qp14 id cmZSeq cmZLeaf 1 hrun,
+    stay_run_bounded cm_valid cm_Δmax cm_qp14 id cmZSeq cmZLeaf 1 hrun⟩
 
 end
 

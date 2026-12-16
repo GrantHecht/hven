@@ -6,6 +6,8 @@ import GlobalizationProofs.SqpDriverInvariants
 Status: **P1 long push. REVIEWED 2026-12-16 (independent review @ d1741ec25 and dc1f9c46c;
 lead check @ 0c1ffb925)** (PROCESS rule 2). Code pin `ef0cc6796` (tag `v0.2.0`).
 Lead condition 4 / PROCESS rule 5. Rebuilt in the P1 review fix round 2026-12-16 (finding 4).
+P2 review fix round edit (UNREVIEWED, `contracts/README.md` correction 27): `cmSig.Eqb := Bool`
+(was `Unit`), every basis of the run `false`; no P1 statement or proof changes.
 
 A **CONTRACT-LEVEL consistency witness**: a configuration, oracles and a three-major run on
 which every hypothesis of the P1 statements holds BY CONSTRUCTION. The problem is genuine: one
@@ -37,7 +39,10 @@ three majors), `cm_mirror` (`mirror_reach`).
 The oracles: `Ev` is the evaluation itself (`v = cmEval x`), and `Sub` returns a read-back
 evaluated at its own point (`evr = cmEval xr`, `hR = h(evr)`); `Qp`, `Lad` and `Soc` are the
 weakest relations satisfying their rows of `Oracles.Contract` (QP-1, QP-14, EL-4, EL-6, SOC-4);
-`build` and `eqb` admit everything. Every opaque carrier is `Unit`. Shipped funnel constants
+`build` and `eqb` admit everything. Every opaque carrier is `Unit` except the equality basis,
+which is `Bool` (its `on` bit; P2 review fix 1, `contracts/README.md` correction 27: the P2
+conformance EQ-9 needs an off and an on basis; every basis of this run is `false`; the change
+touches no P1 statement or proof). Shipped funnel constants
 (FH:90-152); radius `Δmin = 1/100`, `Δinit = 1`, `Δmax = 10`, and `restoration_resume_reduction
 = ½` (not the shipped defaults; validated by `Cfg.Valid`).
 
@@ -86,14 +91,14 @@ def rv (x : ℝ) : Rd := .val (x : EReal)
   simp [rv, Rd.fin, EReal.coe_ne_top, EReal.coe_ne_bot]
 
 /-- One primal variable, ONE equality row, no inequality rows, no bounds (`clamp = id`), every
-opaque carrier `Unit`. -/
+opaque carrier `Unit` but the equality basis, `Bool` (P2 review fix 1). -/
 def cmSig : Sig where
   n := 1
   me := 1
   mi := 0
   Bundle := Unit
   QpCtx := Unit
-  Eqb := Unit
+  Eqb := Bool
   Seed := Unit
   FP := Unit
   Best := Unit
@@ -183,7 +188,7 @@ def cmS0 : DState cmSig :=
     funnel := ⟨0, 0, false, false, false⟩, rej := 0, counted := 0, qpFail := 0, rungs := ∅,
     pending := none, fp := none, stale := true, haveSeed := false, atStart := true,
     started := false, seed := (), qp := (), resto := ⟨0, 0, false⟩, stepsAccepted := 0,
-    spentResto := 0, rollback := none, fs := none, eqb := (), latch := ⟨false, false, false⟩,
+    spentResto := 0, rollback := none, fs := none, eqb := false, latch := ⟨false, false, false⟩,
     best := () }
 
 /-- Major 0's answers: a measured, untested iterate; the optimal QP step `p = 1`; the trial at
@@ -191,10 +196,10 @@ def cmS0 : DState cmSig :=
 def cmA0 : Ans cmSig :=
   { kf := true, resid := .nan, converged := false, within := false,
     polish := none, best := (), rbBest := (), limit := none, budgetBest := false, token := false,
-    qctx := (), qf := true, b2 := none, eqbB := (), dropB := false, hf := none, s1 := false,
+    qctx := (), qf := true, b2 := none, eqbB := false, dropB := false, hf := none, s1 := false,
     s2 := false, s3 := false, qs := cmQsOpt 1, inBoxTol := false, eg := false,
     lad := ⟨false, false, none, cmQsInf⟩, warmNonempty := false, regDiffers := false,
-    evF1 := cmVals 1 0, evT := cmVals 1 0, eqbOn := false, eqbSuspect := false, eqbZ := (),
+    evF1 := cmVals 1 0, evT := cmVals 1 0, eqbOn := false, eqbSuspect := false, eqbZ := false,
     ovr := false, socA := ⟨.optimal, none, cmVals 1 1, (), 0, 0⟩, srX := pt 0,
     srEv := cmVals 1 1, srParentOk := false, eqbRung := none, tokC := false, evC := cmVals 1 0,
     lamC := (0, 0), cb := false }

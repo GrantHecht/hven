@@ -83,11 +83,11 @@ contract.
 | [soc-subproblem.md](soc-subproblem.md) | `Soc`: build (non-reduced) and re-solve | 9 | 8 | 1 |
 | [elastic-ladder.md](elastic-ladder.md) | `Lad`: the elastic ladder's QP outcomes | 10 | 9 | 1 |
 | [restoration-subsolve.md](restoration-subsolve.md) | `Resto` with the `Sub` sub-solve oracle | 18 | 17 | 1 |
-| [equality-basis.md](equality-basis.md) | `EqbSt`: the opaque equality basis | 8 | 7 | 1 |
+| [equality-basis.md](equality-basis.md) | `EqbSt`: the opaque equality basis | 9 | 8 | 1 |
 | [multiplier-proposals.md](multiplier-proposals.md) | `Pol`: polish and Hessian-free multipliers | 5 | 5 | 0 |
 | [environment.md](environment.md) | `Env`: callback, stop token, QP stop flag, clock | 9 | 8 | 1 |
 | [floating-point.md](floating-point.md) | the driver's own arithmetic | 18 | 15 | 3 |
-| **Total** | | **122** | **109** | **13** |
+| **Total** | | **123** | **110** | **13** |
 
 Also here: [sqp-driver-conformance-labels.md](sqp-driver-conformance-labels.md), the condition 1
 LABEL table (FINAL for P1, with its Lean mapping), and
@@ -337,6 +337,7 @@ P1 stayed UNREVIEWED until the scoped re-review; it is now REVIEWED 2026-12-16 (
     S:12452-12454) and disclose the exact-ℝ halving (FP-1) as a tolerance gap. The sharp bound
     holds in the model as stated (no countermodel). `se1_request_or_floorExit` is titled a
     CONDITIONAL SCHEMA: its `hroute` is EMPIRICAL and ORACLE-DEPENDENT.
+    Superseded in part by correction 27: the stay set includes Z0, and both bounds are restated.
 
 ## Lead ruling on correction 24 (2026-12-16; UNREVIEWED)
 
@@ -366,3 +367,45 @@ P1 stayed UNREVIEWED until the scoped re-review; it is now REVIEWED 2026-12-16 (
     `cmCfgT` from `x = 1` (`p2_floorExit`, `p2_se1_floorExit`, which reaches se1's floor-exit
     conclusion). That route is DEGENERATE in its QP readings: at `x = 1` the linearised row forces
     `p = 0`, and `pred = 0` is recorded.
+
+## P2 review fix round (review of `90726562e`; 2026-12-16; UNREVIEWED)
+
+27. **Finding 1: the P2-ST2 stay set omitted Z0, and the model allowed repeated Z0s.**
+    `EQB_HANDOFF_ZERO` (Z0, S:11447-11457) is a continuing leaf that moves neither `x` nor the
+    radius, the funnel or `rej`/`counted` (EQ-3), so it belongs to the stay set with X1, F2 and E1.
+    It does NOT preserve the rung set: its state is built from `optS`, and `optState`
+    (S:11380-11383, `retry_rungs_used = 0` at S:11381) runs before the Z0 test (S:11451), so a Z0
+    CLEARS the rungs and the rung budget restarts after it (`eqbHandoffZero_frame`). Code facts at
+    `ef0cc6796`: `hand_off_equality_basis` sets `eb.on = false` and `eb.suspect = false`
+    (S:4697-4699); the only write of `eqb.on := true` is the solve start (S:6200,
+    `st.eqb.on = opts_.advanced.equality_basis && seam.me() > 0`); every other write sets it
+    false (S:4688 `maybe_switch_off_equality_basis`, S:4709 `refuse_equality_basis`, and the
+    hand-off reached from the stale rebuild S:10149 and from Z0 S:11452); `refresh_equality_basis`
+    and `recompute_equality_basis` never write `on`; `recompute_after_qp_failure` returns at once
+    unless `eb.on` (S:4798); no rollback or restoration path writes `st.eqb`. Hence at most one Z0
+    per solve. The model recorded the Z0 reading `a.eqbOn` and the written bases (`a.eqbB` at the
+    stale rebuild, `a.eqbRung` at `take_rung`, `a.eqbZ` at Z0) as answers tied to nothing (the
+    declared `O.eqb` is not consulted by `AnsOk`), so it allowed a Z0 at every major. Fix, in
+    `SqpDriverStay` (UNREVIEWED): the new row EQ-9 of `equality-basis.md`, entered as the
+    conformance `EqbConform on cfg s a` of a major's answers through a projection
+    `on : σ.Eqb → Bool` (the code's `eqb.on`; clauses `rebuild`, `rung`, `view`, `handOff`, one
+    per in-loop write and the reading), and `MajorEqb` (a major realized through `runMajor` by
+    admitted, conforming answers; a `Major` under QP-14, `MajorEqb.major`). Proved:
+    `eqb_on_step` (along a conforming major `on` never rises, and a Z0 starts on and ends off),
+    `z0_at_most_once` (at most one Z0 along any conforming run), `stay_run_bounded_count` (every
+    X1 / F2 / E1 / Z0 run has `N ≤ 4·(A + Z) + 3`, `A` the halving budget, `Z` the number of Z0s,
+    no conformance needed), and the RESTATED `stay_run_bounded_sharp`
+    (`N ≤ 4·(⌊log₂(Δeff/Δmin)⌋₊ + [Δ₀ = ⊤]) + 7`) and `stay_run_bounded`
+    (`N ≤ 5·(⌈log₂(Δeff/Δmin)⌉₊ + 3)`), over `MajorEqb` runs, with QP-14 added as a hypothesis.
+    `se1_request_or_floorExit` keeps its statement (its route has no Z0; its proof now uses
+    `stay_run_bounded_count`). Satisfiability: EQ-9 holds for the code by the census above; the
+    B2 reduce refusal (S:10202-10207), which `buildState` does not transcribe, only clears `on`,
+    so the model's `on` bit bounds the code's from above and each clause stays true. In the
+    consistency model the equality basis is now `Bool` (`SqpDriverModel`: `Eqb := Bool`, every
+    basis of the P1 run `false`; no P1 statement or proof changes), and `SqpDriverP2Model` adds a
+    Z0 at `x = 1` with the basis on, followed by the zero-step commit it leaves (`p2_z0_once`,
+    `p2_stay_z0`). The old statements were true of X1 / F2 / E1 runs; the module's claim that
+    these are the whole stay set was wrong. The equality-basis sheet's NOT-promised
+    item "Z0 fires boundedly often" is now promised by EQ-9. Observation for the lead (not changed
+    here; P1 is reviewed): `buildState`'s B2 branch also omits the reduce refusal's carry drop
+    (`have_seed := false`, S:10206), which the dispatch input `qpIn` reads.
