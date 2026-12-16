@@ -2,7 +2,8 @@
 
 Status: **statements APPROVED by the lead; all PROVED on branch `mac/lean-v021-ipm-targets`;
 REVIEWED 2026-12-16 (lead review @ `eaedfd930`, signed off subject to riders 1–4, applied as
-recorded in "Review riders (lead review @ eaedfd930)" at the end).** Reviewed means the statements
+recorded in "Review riders (lead review @ eaedfd930)" at the end; rider-3 generalization @ the commit on top of c5193ac90: changed statements pending the lead's scoped check; the changed
+statements are marked `-- CHANGED, rider 3` below).** Reviewed means the statements
 and prose are faithful as scoped, nothing more: not a solver-run convergence claim; a conditional
 schema stays conditional. The approved statements are proved as stated, in
 `GlobalizationProofs/IpmInertiaFree.lean` (b), `GlobalizationProofs/IpmV021Commit.lean` (a) and
@@ -10,7 +11,9 @@ schema stays conditional. The approved statements are proved as stated, in
 and the source-check resolutions are recorded in "Rulings and resolutions" at the end; the map
 from each statement to its `module:theorem` is in "Proved: statement → theorem". One statement
 gained a conjunct (`v021_criticality_run`, recorded there; the lead accepted it, rider 1), one
-lost an unused hypothesis (`WB_theorem1_from`'s `hup`, rider 2); no statement proved false. The blocks
+lost an unused hypothesis (`WB_theorem1_from`'s `hup`, rider 2), and the ladder was generalized
+to rungs `αtop x · r^j` in absolute `α` (rider 3; the approved forms are the instance
+`αtop = fun _ => 1`); no statement proved false. The blocks
 below abbreviate the signatures: implicit binders and repeated hypotheses are elided (`(hstat)`,
 `…same…`). Code anchors are at `ef0cc6796`. The v0.2.1 branch `v021-ipm-fallback` is not merged,
 so the v0.2.1 rule is modelled ABSTRACTLY and no v0.2.1 code fact is cited or claimed. Papers are
@@ -21,7 +24,9 @@ used is outside the repo). CPLP82 = the watchdog paper (held). CZ16 = Chiang & Z
 
 ## (a) Never-commit soundness for the v0.2.1 IPM rule
 
-**The rule, abstract.** Every committed transition is a ladder accept at a rung `r^j ≥ α_min`, a
+**The rule, abstract.** Every committed transition is a ladder accept at a rung
+`αtop x · r^j ≥ α_min` (absolute step `α`, `trial x α = x + α d`; the ladder starts at
+`αtop x`, the fraction-to-boundary step `α_max`, `0 < αtop x ≤ 1`), a
 restoration exit, or one of four labelled exceptions. All other commits are forbidden: there is
 no `commitFb`. The filter state is `Set (ℝ × ℝ)` exactly as in `Filter.lean` (open region, T0).
 
@@ -31,27 +36,35 @@ abbrev FSt (X : Type) := St X (Set (ℝ × ℝ))
 inductive Exc | tiny | relax | revert | soft
 variable {X : Type} (P : FilterParams) (η : ℝ) (D : LSData X)
 
-inductive Commit (r : ℝ) (αmin : X → ℝ) (ExcOK : Exc → FSt X → FSt X → Prop) :
+-- CHANGED, rider 3: `αtop`, rungs `αtop st.x * r ^ j` (the approved form is `αtop = fun _ => 1`)
+inductive Commit (r : ℝ) (αtop αmin : X → ℝ) (ExcOK : Exc → FSt X → FSt X → Prop) :
     Option Exc → FSt X → FSt X → Prop
-  | ladderF (st) (j : ℕ) (hmin : αmin st.x ≤ r ^ j)
-      (hfirst : ∀ i < j, ¬ Acceptable (P.strategy P.openRegion) η D st (r ^ i))
-      (h : FStep (P.strategy P.openRegion) η D st (r ^ j)) :
-      Commit r αmin ExcOK none st ⟨D.trial st.x (r ^ j), st.s⟩
-  | ladderH (st) (j : ℕ) (hmin : αmin st.x ≤ r ^ j) (hfirst : …same…)
-      (h : HStep (P.strategy P.openRegion) D st (r ^ j)) :
-      Commit r αmin ExcOK none st ⟨D.trial st.x (r ^ j), st.s ∪ P.openRegion (curM D st)⟩
-  | restore (st) (y : X) (hθ : 0 < (curM D st).θ)
-      (hrej : ∀ j : ℕ, αmin st.x ≤ r ^ j → ¬ Acceptable (P.strategy P.openRegion) η D st (r ^ j))
+  | ladderF (st : FSt X) (j : ℕ) (hmin : αmin st.x ≤ αtop st.x * r ^ j)
+      (hfirst : ∀ i < j, ¬ Acceptable (P.strategy P.openRegion) η D st (αtop st.x * r ^ i))
+      (h : FStep (P.strategy P.openRegion) η D st (αtop st.x * r ^ j)) :
+      Commit r αtop αmin ExcOK none st ⟨D.trial st.x (αtop st.x * r ^ j), st.s⟩
+  | ladderH (st : FSt X) (j : ℕ) (hmin : αmin st.x ≤ αtop st.x * r ^ j)
+      (hfirst : ∀ i < j, ¬ Acceptable (P.strategy P.openRegion) η D st (αtop st.x * r ^ i))
+      (h : HStep (P.strategy P.openRegion) D st (αtop st.x * r ^ j)) :
+      Commit r αtop αmin ExcOK none st
+        ⟨D.trial st.x (αtop st.x * r ^ j), st.s ∪ P.openRegion (curM D st)⟩
+  | restore (st : FSt X) (y : X) (hθ : 0 < (curM D st).θ)
+      (hrej : ∀ j : ℕ, αmin st.x ≤ αtop st.x * r ^ j →
+        ¬ Acceptable (P.strategy P.openRegion) η D st (αtop st.x * r ^ j))
       (hm : (D.meas y).pair ∉ st.s) (hp : P.suffRed (curM D st) (D.meas y)) :
-      Commit r αmin ExcOK none st ⟨y, st.s ∪ P.openRegion (curM D st)⟩
-  | exc (e : Exc) (st st') (h : ExcOK e st st') : Commit r αmin ExcOK (some e) st st'
+      Commit r αtop αmin ExcOK none st ⟨y, st.s ∪ P.openRegion (curM D st)⟩
+  | exc (e : Exc) (st st' : FSt X) (h : ExcOK e st st') :
+      Commit r αtop αmin ExcOK (some e) st st'
 
-def LRun (r) (αmin) (ExcOK) (lab : ℕ → Option Exc) (seq : ℕ → FSt X) : Prop :=
-  ∀ k, Commit P η D r αmin ExcOK (lab k) (seq k) (seq (k + 1))
+-- CHANGED, rider 3
+def LRun (r : ℝ) (αtop αmin : X → ℝ) (ExcOK : Exc → FSt X → FSt X → Prop)
+    (lab : ℕ → Option Exc) (seq : ℕ → FSt X) : Prop :=
+  ∀ k, Commit P η D r αtop αmin ExcOK (lab k) (seq k) (seq (k + 1))
 
-def NamedExc (tiny : X → Prop) (relaxOK : X → X → Prop) (snap : FSt X → X → Prop)
-    (soft : X → X → Prop) : Exc → FSt X → FSt X → Prop
-  | .tiny, st, st' => tiny st.x ∧ st'.x = D.trial st.x 1 ∧
+-- CHANGED, rider 3: the tiny step commits the full step `αtop x` (WB06 §3.9: `α_k^max`)
+def NamedExc (αtop : X → ℝ) (tiny : X → Prop) (relaxOK : X → X → Prop)
+    (snap : FSt X → X → Prop) (soft : X → X → Prop) : Exc → FSt X → FSt X → Prop
+  | .tiny, st, st' => tiny st.x ∧ st'.x = D.trial st.x (αtop st.x) ∧
       (st'.s = st.s ∨ st'.s = st.s ∪ P.openRegion (curM D st))      -- WB06 §3.9: both kept open
   | .relax, st, st' => relaxOK st.x st'.x ∧ st'.s = st.s
   | .revert, st, st' => snap st st'.x ∧ (st'.s = st.s ∨ P.Shrink st.s st'.s)
@@ -81,7 +94,8 @@ def ShapeOK (ExcOK : Exc → FSt X → FSt X → Prop) : Prop := ∀ e st st', E
   - IL1 (`hL1`), IL2's certificate clause, IL3 (`hlin`, `hslope`), IL4 (`hL4`), IL7θ and IL7φ are
     oracle and problem rows. The rule does not touch them, and they are unchanged.
   - IL6 and IL6R are rule rows that v0.2.0 violates (F3, `wb_cap_cost_theta_stall_exists`).
-    `v021_criticality_run` discharges them **by construction**.
+    `v021_criticality_run` discharges them **by construction**, for ladders from 1 (`αtop ≡ 1`,
+    rider 3).
   - IL2's `αmin` clause is discharged by `alphaMin_le_IL2` when α_min is (18).
 - `IpmFilterBudget.clears_eventually_stop`, if v0.2.1 keeps the clear heuristic. A clear is a
   `Shrink`, which `ShapeOK` admits.
@@ -89,19 +103,30 @@ def ShapeOK (ExcOK : Exc → FSt X → FSt X → Prop) : Prop := ∀ e st st', E
 **New statements** (kind B, about the rule; each is a conditional schema where marked):
 
 ```lean
-theorem namedExc_shape (tiny relaxOK snap soft) : ShapeOK P (NamedExc P D tiny relaxOK snap soft)
-theorem commit_none_ref (hr0 : 0 < r) (h : Commit P η D r αmin ExcOK none st st') :
-    FilterRef P η D st st'
+-- CHANGED, rider 3 (namedExc_shape … v021_theta_tendsto): `αtop` added, `hαtop : ∀ x, 0 < αtop x`
+-- where a rung's positivity is used (`αtop ≤ 1` is not needed by any of them)
+theorem namedExc_shape (αtop : X → ℝ) (tiny : X → Prop) (relaxOK : X → X → Prop)
+    (snap : FSt X → X → Prop) (soft : X → X → Prop) :
+    ShapeOK P (NamedExc P D αtop tiny relaxOK snap soft)
+theorem commit_none_ref {r : ℝ} {αtop αmin : X → ℝ} {ExcOK : Exc → FSt X → FSt X → Prop}
+    (hr0 : 0 < r) (hαtop : ∀ x, 0 < αtop x) {st st' : FSt X}
+    (h : Commit P η D r αtop αmin ExcOK none st st') : FilterRef P η D st st'
 theorem filterRef_lands_admissible (h : FilterRef P η D st st') : (curM D st').pair ∉ st'.s
-theorem v021_T1 (hr0 : 0 < r) (hshape : ShapeOK P ExcOK) (hrun : LRun P η D r αmin ExcOK lab seq)
-    (h0 : FilterInit P D (seq 0)) (k : ℕ) :
+theorem v021_T1 {r : ℝ} {αtop αmin : X → ℝ} {ExcOK : Exc → FSt X → FSt X → Prop}
+    (hr0 : 0 < r) (hαtop : ∀ x, 0 < αtop x) (hshape : ShapeOK P ExcOK) {lab : ℕ → Option Exc}
+    {seq : ℕ → FSt X} (hrun : LRun P η D r αtop αmin ExcOK lab seq) (h0 : FilterInit P D (seq 0))
+    (k : ℕ) :
     FilterParams.UpClosed (seq k).s ∧ P.F0 ⊆ (seq k).s ∧
-      (lab k = none → (curM D (seq (k+1))).pair ∉ (seq (k+1)).s ∧ (curM D (seq (k+1))).θ < P.θmax)
-theorem v021_T1_mono (haug : ∀ e st st', ExcOK e st st' →
-      ∃ G, FilterParams.UpClosed G ∧ st'.s = st.s ∪ G)
-    (hrun : LRun P η D r αmin ExcOK lab seq) (k : ℕ) : ∀ j ≤ k, (seq j).s ⊆ (seq k).s
-theorem v021_no_cycle (hη : 0 < η) (hr0 : 0 < r) (hrun : LRun P η D r αmin ExcOK lab seq)
-    (hfin : ∃ K, ∀ k ≥ K, lab k = none)                                   -- conditional schema
+      (lab k = none → (curM D (seq (k + 1))).pair ∉ (seq (k + 1)).s ∧
+        (curM D (seq (k + 1))).θ < P.θmax)
+theorem v021_T1_mono {r : ℝ} {αtop αmin : X → ℝ} {ExcOK : Exc → FSt X → FSt X → Prop}
+    (haug : ∀ e st st', ExcOK e st st' → ∃ G, FilterParams.UpClosed G ∧ st'.s = st.s ∪ G)
+    {lab : ℕ → Option Exc} {seq : ℕ → FSt X} (hrun : LRun P η D r αtop αmin ExcOK lab seq)
+    (k : ℕ) : ∀ j ≤ k, (seq j).s ⊆ (seq k).s
+theorem v021_no_cycle (hη : 0 < η) {r : ℝ} (hr0 : 0 < r) {αtop αmin : X → ℝ}
+    (hαtop : ∀ x, 0 < αtop x)
+    {ExcOK : Exc → FSt X → FSt X → Prop} {lab : ℕ → Option Exc} {seq : ℕ → FSt X}
+    (hrun : LRun P η D r αtop αmin ExcOK lab seq) (hfin : ∃ K, ∀ k ≥ K, lab k = none)  -- cond.
     (hL4 : ∀ k, (curM D (seq k)).θ = 0 → ∀ α, 0 < α → D.model (seq k).x α < 0) :
     ¬ ∃ K p, 0 < p ∧ ∀ k ≥ K, (curM D (seq (k + p))).pair = (curM D (seq k)).pair
 theorem WB_theorem1_from (hη : 0 < η) (hM : 0 < M) (hlin : D.Linear s)
@@ -109,12 +134,18 @@ theorem WB_theorem1_from (hη : 0 < η) (hM : 0 < M) (hlin : D.Linear s)
     (hm0 : (curM D (seq 0)).pair ∉ (seq 0).s)                         -- `hup` DROPPED, rider 2
     (hbdd : ∃ L, ∀ k, L ≤ (curM D (seq k)).φ) (hslope : ∀ k, |s (seq k).x| ≤ M) :
     Tendsto (hSeq D seq) atTop (𝓝 0)
-theorem v021_theta_tendsto (hη) (hM) (hlin) (hr0) (hshape : ShapeOK P ExcOK) (hrun)
-    (h0 : FilterInit P D (seq 0)) (hfin : ∃ K, ∀ k ≥ K, lab k = none)       -- conditional schema
-    (hbdd) (hslope) : Tendsto (hSeq D seq) atTop (𝓝 0)
+theorem v021_theta_tendsto (hη : 0 < η) {M : ℝ} (hM : 0 < M) {s : X → ℝ}
+    (hlin : D.Linear s) {r : ℝ} (hr0 : 0 < r) {αtop αmin : X → ℝ} (hαtop : ∀ x, 0 < αtop x)
+    {ExcOK : Exc → FSt X → FSt X → Prop} (hshape : ShapeOK P ExcOK) {lab : ℕ → Option Exc}
+    {seq : ℕ → FSt X}
+    (hrun : LRun P η D r αtop αmin ExcOK lab seq) (h0 : FilterInit P D (seq 0))
+    (hfin : ∃ K, ∀ k ≥ K, lab k = none)                                   -- conditional schema
+    (hbdd : ∃ L, ∀ k, L ≤ (curM D (seq k)).φ) (hslope : ∀ k, |s (seq k).x| ≤ M) :
+    Tendsto (hSeq D seq) atTop (𝓝 0)
+-- CHANGED, rider 3: `hrun` pinned to `αtop ≡ 1` (NOT carried over; reason below)
 theorem v021_criticality_run (Dc : CritData X) (hr0 : 0 < r) (hr1 : r < 1)
     (hαpos : ∀ x, 0 < (Dc.toLS.meas x).θ → 0 < αmin x)
-    (hrun : LRun P η Dc.toLS r αmin ExcOK (fun _ => none) seq) :
+    (hrun : LRun P η Dc.toLS r (fun _ => 1) αmin ExcOK (fun _ => none) seq) :
     ∃ R : CriticalityRun (P.strategy P.openRegion) η Dc, R.seq = seq ∧
       (∀ k, ∃ j, R.Δ k = r ^ j ∧ ∀ i < j, ¬ Acceptable (P.strategy P.openRegion) η Dc.toLS (R.seq k) (r ^ i)) ∧
       (∀ k, R.kind k = .restore → ∀ j : ℕ, αmin (R.seq k).x ≤ r ^ j →
@@ -163,6 +194,8 @@ row does not discharge H-TINY.
 
 **Hypotheses and satisfiability (rule 6).**
 - `hr0`, `hr1`: the divisor (`backtrack_divisor > 1`; v0.2.0 default `r = 1/2`).
+- `hαtop`: the ladder's top rung, the fraction-to-boundary step `α_max(x)`, is positive. The
+  intended range is `0 < αtop x ≤ 1`; no carried theorem needs `αtop ≤ 1`.
 - `hαpos`: discharged by `alphaMin_pos` for `αmin x = P.alphaMin γα θ(x) gd(x)`, from the same
   `dirderiv` model (IL3).
 - `hshape`: discharged for `NamedExc` by `namedExc_shape`.
@@ -176,13 +209,17 @@ row does not discharge H-TINY.
 - Consistency model (rule 5): DONE, `IpmV021Consistency:v021_consistent`, and
   `IpmV021Consistency:v021_consistent_fires` applies both conditional schemas to it. The witness:
   `γ_θ = γ_φ = 1/2`, `δ = 1`, `s_θ = 2`, `s_φ = 1`, `θ_max = 10`, `η = 1/2`, `r = 1/2`, `α_min`
-  = (18) with `γ_α = 1/2`; points `x ∈ ℝ`, `θ = |x|`, `φ = 0`, trial `x/2`, linear model of slope
-  0. The run is `1 →tiny 1/2 →relax 1/4 →soft 1/8 →revert 1/2 →restore 1/16 → 1/32 → …`
-  (ladder h-steps at rung `r^0` forever). `hfin` holds with `K = 4`, the WB06 §3.9 row holds, the
+  = (18) with `γ_α = 1/2` (value `1/4`), ladder top rung `αtop ≡ 1/2`; points `x ∈ ℝ`,
+  `θ = |x|`, `φ = 0`, trial `x/2` for every `α`, linear model of slope 0. The run is
+  `1 →tiny 1/2 →relax 1/4 →soft 1/8 →revert 1/2 →restore 1/16 → 1/32 → …` (the tiny step at the
+  full step `αtop = 1/2`; ladder h-steps at rung `αtop·r^0 = 1/2 ≥ α_min = 1/4` forever, so every
+  ladder commit uses a top rung `< 1`). `hfin` holds with `K = 4`, the WB06 §3.9 row holds, the
   soft entry augments the filter so that commit 4 rejects every rung (only the restoration exit is
   possible), and the revert target is inadmissible (T1 (i) genuinely fails at an exception
   target). Degenerate in the f-branch (`φ ≡ 0`, slope 0: no f-type commit, no active Armijo test).
-  NOT exercised: f-type commits, backtracking below rung `r^0`, a revert that shrinks the filter,
+  The trial point does not depend on `α`, so `αtop < 1` enters only through `hmin` and the tiny
+  step's parameter (degenerate in that sense).
+  NOT exercised: f-type commits, backtracking below rung `αtop·r^0`, a revert that shrinks the filter,
   a tiny step that augments the filter, several μ-phases, `v021_criticality_run` (all-`none`
   runs), and what v0.2.1's tiny/relaxed/snapshot/soft criteria are (free predicates, instantiated
   by point equalities).
@@ -215,8 +252,8 @@ row does not discharge H-TINY.
 - Cross-μ behaviour (F9), the funnel (only the filter is modelled), SOC, eval-error rejections
   (F7), and what v0.2.1's relaxed criterion, snapshot and soft test are (free predicates here).
 - Exact reals throughout: no tolerance on the filter test, θ, or α_min (rule 7).
-- A ladder that starts at the fraction-to-boundary step `α_max < 1`: the rungs `r^j` start at 1
-  (rider 3 caveat, below).
+- `wb_theorem2` for a ladder that starts at `α_max < 1`: `v021_criticality_run` is stated at
+  `αtop ≡ 1` only (rider 3, below).
 
 ## (b) Inertia-free descent (the Chiang–Zavala test)
 
@@ -364,6 +401,9 @@ assumptions; nothing here does).
 
 ## Proved: statement → theorem (all PROVED, 2026-12-16; REVIEWED 2026-12-16, lead review @ eaedfd930)
 
+Rider-3 generalization @ the commit on top of c5193ac90: changed statements (listed under rider 3
+below) pending the lead's scoped check.
+
 (a), `GlobalizationProofs/IpmV021Commit.lean`, namespace `GlobalizationProofs.IpmV021`:
 `namedExc_shape`, `commit_none_ref`, `filterRef_lands_admissible`, `v021_T1`, `v021_T1_mono`,
 `v021_no_cycle` (CONDITIONAL SCHEMA), `WB_theorem1_from`, `v021_theta_tendsto` (CONDITIONAL
@@ -423,48 +463,48 @@ one commit:
    up-closed or not). The one caller, `v021_theta_tendsto`, no longer builds or passes it; its
    statement is unchanged. The consistency model calls only `v021_theta_tendsto` and
    `v021_no_cycle`, whose statements are unchanged, so it needs no edit.
-3. **Rung units: the CAVEAT route, not the generalization.** Estimate for the generalization
-   (rungs `α_max(x)·r^j`, `0 < α_max(x) ≤ 1`, absolute `α`): the new parameter and the rung
-   expression touch every `Commit` constructor (≈14 lines), `LRun` and `NamedExc` (≈4),
-   `commit_none_ref`/`commit_none_cases` (≈13), the five run theorems that thread `Commit`'s
-   parameters (≈14), `v021_criticality_run`'s statement and proof (≈18), plus ≈8 in the
-   consistency model: about 70–75 changed lines, over the ≈60-line budget. The caveat is in the
-   docstrings of `Commit` and `alphaMin_le_IL2` and in the contract sheet:
-   - `alphaMin_le_IL2`, `alphaMin_pos` and the switching statements (W&B05 (9), (18), (19)) apply
-     where the trial parameter is the ABSOLUTE `α` (`trial x α = x + α d`; a real ladder's rungs
-     are `α_max·r^j`).
-   - `Commit`'s rungs `r^j`, starting at 1, correspond to `α/α_max` (data with direction
-     `α_max·d`, slope `α_max·gᵀd`). In those units the Armijo test, filter membership, (8) and
-     (13) are unchanged for the linear model, and `αmin := α_min/α_max` is admissible because
-     `αmin` is free. But (9) read on that data equals absolute (9) with `δ` replaced by
-     `δ·α_max^{1−s_φ}` (a factor `α_max^{s_φ−1}` on the switching side), and (18) evaluated on
-     the rescaled slope, converted back to absolute `α`, keeps its second term but multiplies the
-     third, `δθ^{s_θ}/(−s)^{s_φ}`, by `α_max^{1−s_φ}` and the first, `γ_θ`, by `α_max`. Both agree
-     with the absolute forms when `α_max = 1`, and the switching test also when `s_φ = 1`.
-   - With the ladder starting at `α_max`, these theorems of `IpmV021Commit` STILL HOLD (they
-     never read the rungs): `upClosed_empty`, `not_mem_openRegion_of_suffRed`,
-     `filterRef_lands_admissible`, `filterRef_mono`, `filterRef_shrink_source`, `projF`,
-     `WB_theorem1_from` (`FilterRef` takes any `α > 0`), `namedExc_shape` (`ShapeOK` reads only
-     filter effects; `NamedExc.tiny`'s `trial x 1` is the full step only in `α/α_max` units),
-     `alphaMin_le_IL2` (a real inequality, read in absolute units), and `TinyRowWB06`,
-     `tiny_isolated_in_phase`, `tiny_isolated_final_phase`, `tiny_count_le`, `tinyRow_not_hTiny`
-     (labels only).
-   - These do NOT APPLY AS PROVED (their hypothesis is a `Commit` step or an `LRun` on rungs
-     `r^j` from 1; in absolute units rung 1 is never tried when `α_max < 1`, and in `α/α_max`
-     units the f/h classification differs by the (9) factor): `commit_none_ref`,
-     `commit_none_cases`, `commit_shape_step`, `commit_mono_step`, `v021_T1`, `v021_T1_mono`,
-     `v021_no_cycle`, `v021_theta_tendsto`, `v021_criticality_run`. All but the last use only
-     `0 < rung` and the filter effects, so they would transfer to rungs `α_max·r^j` with
-     `α_max > 0`; that is NOT proved here. `v021_criticality_run` additionally feeds
-     `wb_theorem2`, whose IL6 row is stated on rungs `r^j` and which reads `Δ` through (9) and
-     `Δ ≤ 1`.
-   - Consistency model: it reads `α_max ≡ 1` (and has `s_φ = 1`), where the two unit systems
-     coincide; `α_max < 1` is listed as not exercised.
+3. **Rung units.** At `c5193ac90` this rider was met by a caveat (the generalization was
+   estimated at ≈70–75 changed lines, over the then ≈60-line budget). The lead then lifted the cap
+   and asked for the generalization, which is done in the commit on top of `c5193ac90`
+   (**rider-3 generalization @ the commit on top of c5193ac90: changed statements pending the
+   lead's scoped check**):
+   - `Commit`'s rungs are `αtop x · r^j` with `αtop : X → ℝ`, in ABSOLUTE `α`
+     (`trial x α = x + α d`), and `αmin` is compared in absolute `α`. So `alphaMin_le_IL2`,
+     `alphaMin_pos` and the switching statements (W&B05 (9), (18), (19)) apply unscaled. The
+     pre-generalization relation is the instance `αtop = fun _ => 1`; no theorem is duplicated.
+   - `NamedExc.tiny` commits the full step `D.trial x (αtop x)` (WB06 §3.9: `α_k^max`).
+   - Changed statements (verbatim in the blocks above, marked `-- CHANGED, rider 3`): `Commit`,
+     `LRun`, `NamedExc`, `namedExc_shape`, `commit_none_ref`, `v021_T1`, `v021_T1_mono`,
+     `v021_no_cycle`, `v021_theta_tendsto`, `v021_criticality_run` (its `hrun` only), and the
+     helpers `commit_none_cases` (rungs `αtop st.x * r ^ j`), `commit_shape_step` and
+     `commit_mono_step` (`αtop` threaded through). The carried theorems need only
+     `hαtop : ∀ x, 0 < αtop x`; `αtop ≤ 1` is the intended range and is used by none of them.
+   - **`v021_criticality_run` is NOT carried over**; its `hrun` is pinned to `αtop ≡ 1`, so its
+     conjuncts are in `α/α_max` units. Reason: its output feeds `wb_theorem2`, whose IL6 row is
+     `Δ_k = r^j` with every earlier rung `r^i` (from 1) rejected. That proof excludes `j = 0`
+     because there `Δ_k = 1 > r·B` (`B ≤ 1` a margin built from the IL constants) contradicts the
+     certificate, so the committed rung has a rejected predecessor `Δ_k/r` at which (9) and
+     Armijo are shown to hold. With rungs `αtop x · r^j` the case `j = 0` gives
+     `Δ_k = αtop(x_k)`, which may lie below `r·B` with no rung rejected; the contradiction then
+     needs a uniform lower bound on `αtop` along the tail, which `wb_theorem2` does not take.
+     `wb_ladder_floor` and IL6R are also stated on rungs `r^j`.
+   - Why absolute units (kept from the caveat): reading the rungs `r^j` from 1 as `α/α_max`
+     (data with direction `α_max·d`, slope `α_max·gᵀd`) is not neutral. (9) read there is
+     absolute (9) with `δ` replaced by `δ·α_max^{1−s_φ}`. (18) evaluated on the rescaled slope and
+     converted back to absolute `α` keeps only its second term: the first, `γ_θ`, picks up
+     `α_max`, and the third, `δθ^{s_θ}/(−s)^{s_φ}`, picks up `α_max^{1−s_φ}` (the lead confirmed
+     that only the second term is invariant). This is also why `v021_criticality_run`, at
+     `αtop ≡ 1`, applies to a ladder from `α_max < 1` only with that (9) factor.
+   - Consistency model: `cmαtop ≡ 1/2`. Every ladder commit (`k ≥ 5`) is taken by
+     `Commit.ladderH` at rung `cmαtop x · (1/2)^0 = 1/2` with `α_min = 1/4 ≤ 1/2`, and the tiny
+     commit 0 takes the full step at `αtop = 1/2`. `v021_consistent` gains the conjunct
+     `∀ x, 0 < cmαtop x ∧ cmαtop x < 1`, and every earlier obligation still holds. Degenerate in
+     that the trial `x/2` does not depend on `α`.
 4. **Soft restoration keeps the WB06 §3.3.2 citation** (the lead confirmed it). The README row for
    H-WD-FIN now says plainly that no bound on watchdog activations per phase is known for hven;
    that is an open item on the code side.
 
 Review status: (a), (b), the consistency model, this note and the README rows are REVIEWED
-2026-12-16 (lead review @ `eaedfd930`). No statement changed under rider 3 (the caveat route), so
-no "pending the lead's scoped check" mark applies; rider 2's one changed statement is recorded
-above.
+2026-12-16 (lead review @ `eaedfd930`). Rider 2's one changed statement is recorded above. The
+rider-3 generalization's changed statements (listed under rider 3) are pending the lead's scoped
+check.

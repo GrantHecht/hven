@@ -13,7 +13,7 @@ shape must say which tolerance it uses.
 
 | Hypothesis / row | Assert or test shape | Assertable? |
 |---|---|---|
-| `Commit.ladderF/H` `hmin` (`α_min ≤ r^j`) | at every ladder commit, assert the committed rung is `≥ α_min` as computed by (18) at the current point | yes |
+| `Commit.ladderF/H` `hmin` (`α_min ≤ αtop·r^j`) | at every ladder commit, assert the committed ABSOLUTE rung `α_max·r^j` is `≥ α_min` as computed by (18) on the absolute slope at the current point | yes |
 | `Commit.ladderF/H` `hfirst` | the committed rung is the first acceptable one: every earlier rung was evaluated and rejected | yes (trace of the ladder) |
 | `Commit.restore` `hrej`, `hθ` | restoration is entered only with `θ > 0` and after every rung `≥ α_min` was rejected | yes |
 | no `commitFb` | every commit carries a label: ladder, restore, or one of the four named exceptions; an unlabelled untested commit is a failure | yes (exhaustive label enum) |
@@ -22,36 +22,22 @@ shape must say which tolerance it uses.
 | `TinyRowWB06` (WB06 §3.9) | two consecutive tiny labels within a phase are followed by a μ-event or termination | yes (phase-boundary check on the label trace) |
 | IL1 `hbdd`, IL3 `hlin`/`hslope`, IL4 `hL4` | unchanged from `notes/filter-criticality-statements.md` §4 | as recorded there |
 
-**Rung units (rider 3, lead review @ `eaedfd930`; caveat, not a generalization).** `Commit`'s
-rungs are `r^j` starting at 1 in the trial parameter. A ladder that starts at the
-fraction-to-boundary step `α_max(x) ≤ 1` has, in absolute units (`trial x α = x + α d`), the rungs
-`α_max·r^j`. `alphaMin_le_IL2` (with `alphaMin_pos`) and the switching statements, W&B05 (9),
-(18) and (19), apply in those absolute units, with `s = gᵀd` and the absolute certificate `ε₂`.
-`Commit`'s rungs correspond to `α/α_max`, i.e. data with direction `α_max·d` and slope
-`α_max·gᵀd`. In those units the Armijo test, filter membership, (8) and (13) are unchanged for
-the linear model, and `αmin` may be taken as `α_min/α_max` because it is a free function. The
-switching test is not unit-neutral: read in `α/α_max` units it is the absolute test with `δ`
-replaced by `δ·α_max^{1−s_φ}`. (18) evaluated on the rescaled slope and converted back keeps its
-second term, multiplies its third term `δθ^{s_θ}/(−s)^{s_φ}` by `α_max^{1−s_φ}`, and its first
-term `γ_θ` by `α_max`. So an assert of the `hmin` row must compare like with like: the absolute
-rung `α_max·r^j` against the absolute (18), or `r^j` against `α_min/α_max`, never mixed.
+**Rung units (rider 3, generalized; rider-3 generalization @ the commit on top of `c5193ac90`:
+changed statements pending the lead's scoped check).** `Commit`'s rungs are `αtop x · r^j` in
+ABSOLUTE `α` (`trial x α = x + α d`), where `αtop x` is the ladder's top rung, the
+fraction-to-boundary step `α_max(x)`, `0 < αtop x ≤ 1`; `αmin` is compared in the same absolute
+units. So the `hmin` assert compares the absolute rung `α_max·r^j` with (18) evaluated on the
+absolute slope `gᵀd`, and `alphaMin_le_IL2` and the switching statements apply unscaled. Absolute
+units are used because the rescaled reading (rungs `r^j` from 1 as `α/α_max`, slope `α_max·gᵀd`)
+is not neutral: (9) there carries `δ·α_max^{1−s_φ}` for `δ`, and (18) evaluated on the rescaled
+slope and converted back keeps only its second term (the first, `γ_θ`, picks up `α_max`; the
+third, `δθ^{s_θ}/(−gᵀd)^{s_φ}`, picks up `α_max^{1−s_φ}`).
 
-With the ladder starting at `α_max` instead of 1, the theorems of `IpmV021Commit`:
-
-| Theorem | Holds? | Reason |
+| Row | Assert or test shape | Assertable? |
 |---|---|---|
-| `upClosed_empty`, `not_mem_openRegion_of_suffRed` | holds | measures and sets only |
-| `filterRef_lands_admissible`, `filterRef_mono`, `filterRef_shrink_source`, `projF` | holds | about `FilterRef`, which takes any `α > 0`; no ladder |
-| `WB_theorem1_from` | holds | a `FilterRef` run, ladder-agnostic; read in absolute units |
-| `namedExc_shape` | holds | `ShapeOK` reads only filter effects; `NamedExc.tiny`'s `trial x 1` is the full step only in `α/α_max` units |
-| `alphaMin_le_IL2` | holds | a real inequality; it applies in absolute units |
-| `TinyRowWB06`, `tiny_isolated_in_phase`, `tiny_isolated_final_phase`, `tiny_count_le`, `tinyRow_not_hTiny` | holds | labels only |
-| `commit_none_ref` | does not apply as proved | hypothesis is a `Commit` step on rungs `r^j`; the proof uses only `0 < rung`, so it would transfer, unproved |
-| `commit_none_cases` | does not apply as proved | it classifies `Commit`'s `r^j` constructors |
-| `commit_shape_step`, `commit_mono_step` | do not apply as proved | hypothesis is a `Commit` step; the filter effects they read are unit-free |
-| `v021_T1`, `v021_T1_mono` | do not apply as proved | hypothesis `LRun` on rungs `r^j` from 1 (rung 1 never tried when `α_max < 1`) |
-| `v021_no_cycle`, `v021_theta_tendsto` | do not apply as proved | same `LRun` hypothesis; in `α/α_max` units the f/h classification differs by the (9) factor |
-| `v021_criticality_run` | does not apply as proved | its IL6/IL6R conjuncts are in `α/α_max` units, and `wb_theorem2` reads `Δ` through (9) and `Δ ≤ 1` |
+| `hαtop` (`0 < αtop x`) | the top rung (the fraction-to-boundary step) is positive at every ladder start; `≤ 1` is its intended range, used by no carried theorem | yes |
+| `NamedExc.tiny` | a tiny commit takes the full step `αtop x` (WB06 §3.9: `α_k^max`) | yes |
+| `v021_criticality_run` (`wb_theorem2`'s IL6, IL6R) | stated at `αtop ≡ 1` only: `wb_theorem2`'s IL6 is on rungs `r^j` from 1, and its proof rules out `j = 0` through `Δ = 1`; with `Δ = αtop(x_k)` that step needs a uniform lower bound on `αtop`, which it does not take. For a ladder from `α_max < 1` it applies only in `α/α_max` units, with the (9) factor above | NOT carried over |
 
 ## (b) `GlobalizationProofs/IpmInertiaFree.lean` — the curvature test on the computed step
 

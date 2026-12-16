@@ -6,16 +6,21 @@ import GlobalizationProofs.AlphaMin
 # Never-commit soundness for an abstract v0.2.1 IPM commit rule
 
 **(a) of `notes/ipm-v021-statements.md`. Status: PROVED; REVIEWED 2026-12-16** (lead review @
-`eaedfd930`, signed off subject to riders 1–4, which this revision applies: rider 1 keeps
-`v021_criticality_run`'s fourth conjunct, rider 2 drops `WB_theorem1_from`'s unused `hup`, rider 3
-is the rung-units caveat in the docstrings of `Commit` and `alphaMin_le_IL2`, rider 4 is prose).
-Reviewed means the statements and prose are faithful as scoped, nothing more: not a solver-run
-convergence claim; a conditional schema stays conditional. Kind (B):
+`eaedfd930`, signed off subject to riders 1–4, applied at `c5193ac90`: rider 1 keeps
+`v021_criticality_run`'s fourth conjunct, rider 2 drops `WB_theorem1_from`'s unused `hup`, rider 4
+is prose). **Rider-3 generalization @ the commit on top of `c5193ac90`: changed statements pending
+the lead's scoped check** — the ladder's rungs are `αtop x · r^j` in absolute `α` (`Commit`,
+`LRun`, `NamedExc`, `namedExc_shape`, `commit_none_ref`, `commit_none_cases`, `commit_shape_step`,
+`commit_mono_step`, `v021_T1`, `v021_T1_mono`, `v021_no_cycle`, `v021_theta_tendsto`, and
+`v021_criticality_run`'s `hrun`, which is pinned to `αtop ≡ 1`). Reviewed means the statements and
+prose are faithful as scoped, nothing more: not a solver-run convergence claim; a conditional
+schema stays conditional. Kind (B):
 theorems about an ABSTRACT commit rule. **No claim is made about v0.2.1 code**: that branch is not
 merged, no v0.2.1 line is cited, and the rule here is the one the statements note fixes, not a
 transcription of any code.
 
-**The rule.** Every committed transition is a ladder accept at a rung `r^j ≥ α_min`
+**The rule.** Every committed transition is a ladder accept at a rung `αtop x · r^j ≥ α_min`
+(absolute step; `αtop x` is the fraction-to-boundary step `α_max`)
 (`Commit.ladderF`, `Commit.ladderH`, the first acceptable rung), a restoration exit
 (`Commit.restore`, only after every rung at or above `α_min` is rejected), or one of four
 LABELLED exceptions (`Commit.exc`): `tiny` (WB06 §3.9), watchdog `relax`, watchdog `revert`, and
@@ -26,7 +31,8 @@ constructor. The filter state is `Set (ℝ × ℝ)` with the OPEN region, exactl
 **What survives.** On every run, or tail of a run, whose labels are all `none`,
 `commit_none_ref` makes the run an `IsRun (FilterRef P η D)`, so every reference-run theorem of
 `Core`, `Filter`, `FilterEvents`, `FilterFeasibility`, `AlphaMin`, `FunnelConvergence` and
-`FilterCriticality` applies VERBATIM (the list is in the statements note). Across exceptions:
+`FilterCriticality` applies VERBATIM (the list is in the statements note; `wb_theorem2`'s rule
+rows come from `v021_criticality_run`, which is stated at `αtop ≡ 1`). Across exceptions:
 `v021_T1` (T1 (iii) and `F_0 ⊆` always; T1 (i), (iv) one step after every `none` commit),
 `v021_T1_mono` (T1 (ii) when every exception only augments).
 
@@ -61,75 +67,63 @@ inductive Exc
 variable {X : Type} (P : FilterParams) (η : ℝ) (D : LSData X)
 
 /-- **The abstract v0.2.1 commit relation**, labelled: `none` is a ladder or restoration commit,
-`some e` an exception of kind `e` whose effect is the free relation `ExcOK e`.
-* `ladderF` / `ladderH`: the FIRST acceptable rung `r^j` (`hfirst`), at or above `α_min`
-  (`hmin`), accepted f-type (filter unchanged) or h-type (filter augmented by W&B05 (13), open).
+`some e` an exception of kind `e` whose effect is the free relation `ExcOK e`. The trial parameter
+is the ABSOLUTE step `α` (`D.trial x α`, `x + α d` in a line search), and the ladder's rungs are
+`αtop x · r^j`, `j = 0, 1, …`: the ladder starts at `αtop x`, the fraction-to-boundary step
+`α_max(x)` (`0 < αtop x ≤ 1` in the intended reading; the theorems below need only `0 < αtop x`).
+`αmin` is compared in the same absolute units, so W&B05 (18) and the switching test (9) apply
+unscaled. The pre-generalization relation (rungs `r^j` from 1) is the instance
+`αtop = fun _ => 1` (lead's rider 3 generalization, 2026-12-16).
+* `ladderF` / `ladderH`: the FIRST acceptable rung `αtop x · r^j` (`hfirst`), at or above
+  `α_min` (`hmin`), accepted f-type (filter unchanged) or h-type (filter augmented by W&B05 (13),
+  open).
 * `restore`: θ > 0, EVERY rung at or above `α_min` rejected (`hrej`), and the oracle point is
   admissible and passes (8); the filter is augmented as on an h-type step.
 * `exc`: a labelled exception.
 No constructor commits an untested trial. Exact reals (rule 7).
 
-**Rung units (lead's rider 3, 2026-12-16; CAVEAT, no generalization).** The rungs here are `r^j`
-from `1` in the trial parameter of `D`. A W&B05-style IPM ladder starts at the
-fraction-to-boundary step `α_max(x) ≤ 1`: in ABSOLUTE units (`trial x α = x + α d`) its rungs are `α_max·r^j`, and W&B05
-(18)/(19) and the switching test (9) are stated for that absolute `α` (`alphaMin_le_IL2`,
-`alphaMin_pos` and `FilterParams.switching` apply there unscaled). The rungs `r^j` of this
-relation therefore correspond to `α/α_max`: data with direction `α_max·d` and slope
-`α_max·gᵀd`. In those units the Armijo test, filter membership, (8) and the update (13) are
-unchanged (linear model), and `αmin` is free, so `αmin := α_min/α_max` is admissible; but (9)
-read on that data is absolute (9) with `δ` replaced by `δ·α_max^{1−s_φ}`, so the f/h
-classification agrees only when `s_φ = 1` or `α_max = 1`. With the ladder starting at `α_max`:
-* still hold (they never read the rungs): `upClosed_empty`, `not_mem_openRegion_of_suffRed`
-  (measures only); `filterRef_lands_admissible`, `filterRef_mono`, `filterRef_shrink_source`,
-  `projF`, `WB_theorem1_from` (`FilterRef` takes any `α > 0`, no ladder); `namedExc_shape`
-  (`ShapeOK` reads only filter effects; `NamedExc.tiny`'s `trial x 1` is the full step only in
-  `α/α_max` units); `alphaMin_le_IL2` (a real inequality, read in absolute units);
-  `TinyRowWB06`, `tiny_isolated_in_phase`, `tiny_isolated_final_phase`, `tiny_count_le`,
-  `tinyRow_not_hTiny` (labels only).
-* do NOT apply as proved (hypothesis `Commit`/`LRun` with rungs `r^j` from 1: in absolute units
-  rung `1` is never tried when `α_max < 1`; in `α/α_max` units the (9) factor above):
-  `commit_none_ref` and `commit_none_cases` (classify `Commit`'s `r^j` constructors);
-  `commit_shape_step`, `commit_mono_step` (a `Commit` step; the filter effects are unit-free);
-  `v021_T1`, `v021_T1_mono`, `v021_no_cycle`, `v021_theta_tendsto` (`LRun`; their proofs use
-  only `0 < rung` and the filter effects, so they would transfer to rungs `α_max·r^j`, `α_max >
-  0` — NOT proved here); `v021_criticality_run` (its IL6/IL6R conjuncts are in `α/α_max` units,
-  and `wb_theorem2` reads `Δ` through (9) and `Δ ≤ 1`). -/
-inductive Commit (r : ℝ) (αmin : X → ℝ) (ExcOK : Exc → FSt X → FSt X → Prop) :
+**Why absolute units.** Reading the ladder as `r^j` from 1 in the units `α/α_max` (data with
+direction `α_max·d`, slope `α_max·gᵀd`) is not neutral for W&B05's tests: (9) read there is
+absolute (9) with `δ` replaced by `δ·α_max^{1−s_φ}`, and (18) evaluated on the rescaled slope and
+converted back keeps only its second term — the first, `γ_θ`, picks up `α_max` and the third,
+`δθ^{s_θ}/(−gᵀd)^{s_φ}`, picks up `α_max^{1−s_φ}`. So the rungs carry `αtop` explicitly. -/
+inductive Commit (r : ℝ) (αtop αmin : X → ℝ) (ExcOK : Exc → FSt X → FSt X → Prop) :
     Option Exc → FSt X → FSt X → Prop
-  | ladderF (st : FSt X) (j : ℕ) (hmin : αmin st.x ≤ r ^ j)
-      (hfirst : ∀ i < j, ¬ Acceptable (P.strategy P.openRegion) η D st (r ^ i))
-      (h : FStep (P.strategy P.openRegion) η D st (r ^ j)) :
-      Commit r αmin ExcOK none st ⟨D.trial st.x (r ^ j), st.s⟩
-  | ladderH (st : FSt X) (j : ℕ) (hmin : αmin st.x ≤ r ^ j)
-      (hfirst : ∀ i < j, ¬ Acceptable (P.strategy P.openRegion) η D st (r ^ i))
-      (h : HStep (P.strategy P.openRegion) D st (r ^ j)) :
-      Commit r αmin ExcOK none st
-        ⟨D.trial st.x (r ^ j), st.s ∪ P.openRegion (curM D st)⟩
+  | ladderF (st : FSt X) (j : ℕ) (hmin : αmin st.x ≤ αtop st.x * r ^ j)
+      (hfirst : ∀ i < j, ¬ Acceptable (P.strategy P.openRegion) η D st (αtop st.x * r ^ i))
+      (h : FStep (P.strategy P.openRegion) η D st (αtop st.x * r ^ j)) :
+      Commit r αtop αmin ExcOK none st ⟨D.trial st.x (αtop st.x * r ^ j), st.s⟩
+  | ladderH (st : FSt X) (j : ℕ) (hmin : αmin st.x ≤ αtop st.x * r ^ j)
+      (hfirst : ∀ i < j, ¬ Acceptable (P.strategy P.openRegion) η D st (αtop st.x * r ^ i))
+      (h : HStep (P.strategy P.openRegion) D st (αtop st.x * r ^ j)) :
+      Commit r αtop αmin ExcOK none st
+        ⟨D.trial st.x (αtop st.x * r ^ j), st.s ∪ P.openRegion (curM D st)⟩
   | restore (st : FSt X) (y : X) (hθ : 0 < (curM D st).θ)
-      (hrej : ∀ j : ℕ, αmin st.x ≤ r ^ j →
-        ¬ Acceptable (P.strategy P.openRegion) η D st (r ^ j))
+      (hrej : ∀ j : ℕ, αmin st.x ≤ αtop st.x * r ^ j →
+        ¬ Acceptable (P.strategy P.openRegion) η D st (αtop st.x * r ^ j))
       (hm : (D.meas y).pair ∉ st.s) (hp : P.suffRed (curM D st) (D.meas y)) :
-      Commit r αmin ExcOK none st ⟨y, st.s ∪ P.openRegion (curM D st)⟩
-  | exc (e : Exc) (st st' : FSt X) (h : ExcOK e st st') : Commit r αmin ExcOK (some e) st st'
+      Commit r αtop αmin ExcOK none st ⟨y, st.s ∪ P.openRegion (curM D st)⟩
+  | exc (e : Exc) (st st' : FSt X) (h : ExcOK e st st') :
+      Commit r αtop αmin ExcOK (some e) st st'
 
 /-- A labelled run of the commit relation: commit `k` carries label `lab k`. -/
-def LRun (r : ℝ) (αmin : X → ℝ) (ExcOK : Exc → FSt X → FSt X → Prop)
+def LRun (r : ℝ) (αtop αmin : X → ℝ) (ExcOK : Exc → FSt X → FSt X → Prop)
     (lab : ℕ → Option Exc) (seq : ℕ → FSt X) : Prop :=
-  ∀ k, Commit P η D r αmin ExcOK (lab k) (seq k) (seq (k + 1))
+  ∀ k, Commit P η D r αtop αmin ExcOK (lab k) (seq k) (seq (k + 1))
 
 /-- **The named exceptions' effects, abstract.** The predicates `tiny`, `relaxOK`, `snap`, `soft`
 are FREE: what v0.2.1's tiny-step criterion, relaxed criterion, snapshot and soft test are is not
 modelled.
-* `tiny` (WB06 §3.9): the full step `α_max` is taken — the trial parameter `1` here — and the
-  filter is left unchanged OR augmented: WB06 §3.9 says nothing about a filter test or a filter
-  augmentation, so both stay open (lead's resolution, 2026-12-16).
+* `tiny` (WB06 §3.9): the full step `α_k^max` is taken — the trial at `αtop x`, the ladder's top
+  rung, in absolute units — and the filter is left unchanged OR augmented: WB06 §3.9 says nothing
+  about a filter test or a filter augmentation, so both stay open (lead's resolution, 2026-12-16).
 * `relax`: the watchdog's relaxed commit; the filter is unchanged.
 * `revert`: the watchdog's return to its snapshot; the filter is unchanged or shrinks
   (`FilterParams.Shrink`).
 * `soft` (WB06 §3.3.2): the filter is augmented at entry, unchanged on continuation. -/
-def NamedExc (tiny : X → Prop) (relaxOK : X → X → Prop) (snap : FSt X → X → Prop)
-    (soft : X → X → Prop) : Exc → FSt X → FSt X → Prop
-  | .tiny, st, st' => tiny st.x ∧ st'.x = D.trial st.x 1 ∧
+def NamedExc (αtop : X → ℝ) (tiny : X → Prop) (relaxOK : X → X → Prop)
+    (snap : FSt X → X → Prop) (soft : X → X → Prop) : Exc → FSt X → FSt X → Prop
+  | .tiny, st, st' => tiny st.x ∧ st'.x = D.trial st.x (αtop st.x) ∧
       (st'.s = st.s ∨ st'.s = st.s ∪ P.openRegion (curM D st))
   | .relax, st, st' => relaxOK st.x st'.x ∧ st'.s = st.s
   | .revert, st, st' => snap st st'.x ∧ (st'.s = st.s ∨ P.Shrink st.s st'.s)
@@ -145,8 +139,9 @@ def ShapeOK (ExcOK : Exc → FSt X → FSt X → Prop) : Prop :=
 theorem upClosed_empty : FilterParams.UpClosed (∅ : Set (ℝ × ℝ)) := fun _ hp => hp.elim
 
 /-- The named exceptions have the admissible shape. -/
-theorem namedExc_shape (tiny : X → Prop) (relaxOK : X → X → Prop) (snap : FSt X → X → Prop)
-    (soft : X → X → Prop) : ShapeOK P (NamedExc P D tiny relaxOK snap soft) := by
+theorem namedExc_shape (αtop : X → ℝ) (tiny : X → Prop) (relaxOK : X → X → Prop)
+    (snap : FSt X → X → Prop) (soft : X → X → Prop) :
+    ShapeOK P (NamedExc P D αtop tiny relaxOK snap soft) := by
   intro e st st' h
   cases e with
   | tiny =>
@@ -165,28 +160,30 @@ theorem namedExc_shape (tiny : X → Prop) (relaxOK : X → X → Prop) (snap : 
     · exact Or.inl ⟨_, P.upClosed_openRegion _, hs⟩
     · exact Or.inl ⟨∅, upClosed_empty, by rw [hs, Set.union_empty]⟩
 
-/-- **Never-commit soundness, one step.** With `r > 0`, every unlabelled commit is a reference
+/-- **Never-commit soundness, one step.** With `r > 0` and `αtop > 0` (the ladder's top rung,
+positive; `αtop ≤ 1` is not needed), every unlabelled commit is a reference
 filter step (`FilterRef`, W&B05 Algorithm I over-approximated). The ladder costs nothing: a ladder
 commit is a `RefStep` plus `α ≥ α_min` and first-acceptance, a sub-relation. -/
-theorem commit_none_ref {r : ℝ} {αmin : X → ℝ} {ExcOK : Exc → FSt X → FSt X → Prop}
-    (hr0 : 0 < r) {st st' : FSt X} (h : Commit P η D r αmin ExcOK none st st') :
-    FilterRef P η D st st' := by
+theorem commit_none_ref {r : ℝ} {αtop αmin : X → ℝ} {ExcOK : Exc → FSt X → FSt X → Prop}
+    (hr0 : 0 < r) (hαtop : ∀ x, 0 < αtop x) {st st' : FSt X}
+    (h : Commit P η D r αtop αmin ExcOK none st st') : FilterRef P η D st st' := by
   cases h with
-  | ladderF _ j _ _ hf => exact RefStep.f _ _ (pow_pos hr0 j) hf
-  | ladderH _ j _ _ hh => exact RefStep.h _ _ (pow_pos hr0 j) hh
+  | ladderF _ j _ _ hf => exact RefStep.f _ _ (mul_pos (hαtop _) (pow_pos hr0 j)) hf
+  | ladderH _ j _ _ hh => exact RefStep.h _ _ (mul_pos (hαtop _) (pow_pos hr0 j)) hh
   | restore _ y hθ _ hm hp => exact RefStep.restore _ y hθ hm hp
 
 /-- The unlabelled commits, by constructor (the classification `v021_criticality_run` reads). -/
-theorem commit_none_cases {r : ℝ} {αmin : X → ℝ} {ExcOK : Exc → FSt X → FSt X → Prop}
-    {st st' : FSt X} (h : Commit P η D r αmin ExcOK none st st') :
-    (∃ j : ℕ, (∀ i < j, ¬ Acceptable (P.strategy P.openRegion) η D st (r ^ i)) ∧
-        FStep (P.strategy P.openRegion) η D st (r ^ j) ∧
-        st' = ⟨D.trial st.x (r ^ j), st.s⟩) ∨
-    (∃ j : ℕ, (∀ i < j, ¬ Acceptable (P.strategy P.openRegion) η D st (r ^ i)) ∧
-        HStep (P.strategy P.openRegion) D st (r ^ j) ∧
-        st' = ⟨D.trial st.x (r ^ j), st.s ∪ P.openRegion (curM D st)⟩) ∨
+theorem commit_none_cases {r : ℝ} {αtop αmin : X → ℝ} {ExcOK : Exc → FSt X → FSt X → Prop}
+    {st st' : FSt X} (h : Commit P η D r αtop αmin ExcOK none st st') :
+    (∃ j : ℕ, (∀ i < j, ¬ Acceptable (P.strategy P.openRegion) η D st (αtop st.x * r ^ i)) ∧
+        FStep (P.strategy P.openRegion) η D st (αtop st.x * r ^ j) ∧
+        st' = ⟨D.trial st.x (αtop st.x * r ^ j), st.s⟩) ∨
+    (∃ j : ℕ, (∀ i < j, ¬ Acceptable (P.strategy P.openRegion) η D st (αtop st.x * r ^ i)) ∧
+        HStep (P.strategy P.openRegion) D st (αtop st.x * r ^ j) ∧
+        st' = ⟨D.trial st.x (αtop st.x * r ^ j), st.s ∪ P.openRegion (curM D st)⟩) ∨
     (∃ y, 0 < (curM D st).θ ∧
-        (∀ j : ℕ, αmin st.x ≤ r ^ j → ¬ Acceptable (P.strategy P.openRegion) η D st (r ^ j)) ∧
+        (∀ j : ℕ, αmin st.x ≤ αtop st.x * r ^ j →
+          ¬ Acceptable (P.strategy P.openRegion) η D st (αtop st.x * r ^ j)) ∧
         (D.meas y).pair ∉ st.s ∧ P.suffRed (curM D st) (D.meas y) ∧
         st' = ⟨y, st.s ∪ P.openRegion (curM D st)⟩) := by
   cases h with
@@ -227,9 +224,9 @@ theorem filterRef_mono {st st' : FSt X} (h : FilterRef P η D st st') : st.s ⊆
   | restore => exact Set.subset_union_left
 
 /-- One commit of any label keeps the filter up-closed and containing `F_0`, given `ShapeOK`. -/
-theorem commit_shape_step {r : ℝ} {αmin : X → ℝ} {ExcOK : Exc → FSt X → FSt X → Prop}
+theorem commit_shape_step {r : ℝ} {αtop αmin : X → ℝ} {ExcOK : Exc → FSt X → FSt X → Prop}
     (hshape : ShapeOK P ExcOK) {l : Option Exc} {st st' : FSt X}
-    (h : Commit P η D r αmin ExcOK l st st') (hup : FilterParams.UpClosed st.s)
+    (h : Commit P η D r αtop αmin ExcOK l st st') (hup : FilterParams.UpClosed st.s)
     (hF0 : P.F0 ⊆ st.s) : FilterParams.UpClosed st'.s ∧ P.F0 ⊆ st'.s := by
   cases h with
   | ladderF => exact ⟨hup, hF0⟩
@@ -248,9 +245,10 @@ theorem commit_shape_step {r : ℝ} {αmin : X → ℝ} {ExcOK : Exc → FSt X �
 admissible shape: (iii) every filter is up-closed and contains `F_0`, at every index; and one
 step after every UNLABELLED commit, (i) the iterate is admissible and (iv) `θ < θ_max`. At the
 target of an exception (i) and (iv) may fail (the cost table of the statements note). -/
-theorem v021_T1 {r : ℝ} {αmin : X → ℝ} {ExcOK : Exc → FSt X → FSt X → Prop}
-    (hr0 : 0 < r) (hshape : ShapeOK P ExcOK) {lab : ℕ → Option Exc} {seq : ℕ → FSt X}
-    (hrun : LRun P η D r αmin ExcOK lab seq) (h0 : FilterInit P D (seq 0)) (k : ℕ) :
+theorem v021_T1 {r : ℝ} {αtop αmin : X → ℝ} {ExcOK : Exc → FSt X → FSt X → Prop}
+    (hr0 : 0 < r) (hαtop : ∀ x, 0 < αtop x) (hshape : ShapeOK P ExcOK) {lab : ℕ → Option Exc}
+    {seq : ℕ → FSt X} (hrun : LRun P η D r αtop αmin ExcOK lab seq) (h0 : FilterInit P D (seq 0))
+    (k : ℕ) :
     FilterParams.UpClosed (seq k).s ∧ P.F0 ⊆ (seq k).s ∧
       (lab k = none → (curM D (seq (k + 1))).pair ∉ (seq (k + 1)).s ∧
         (curM D (seq (k + 1))).θ < P.θmax) := by
@@ -262,15 +260,15 @@ theorem v021_T1 {r : ℝ} {αmin : X → ℝ} {ExcOK : Exc → FSt X → FSt X �
   refine ⟨(hinv k).1, (hinv k).2, fun hl => ?_⟩
   have hk := hrun k
   rw [hl] at hk
-  have hadm := filterRef_lands_admissible P η D (commit_none_ref P η D hr0 hk)
+  have hadm := filterRef_lands_admissible P η D (commit_none_ref P η D hr0 hαtop hk)
   refine ⟨hadm, ?_⟩
   by_contra hc
   exact hadm ((hinv (k + 1)).2 (not_lt.mp hc))
 
 /-- One commit of any label never removes a pair, when every exception only augments. -/
-theorem commit_mono_step {r : ℝ} {αmin : X → ℝ} {ExcOK : Exc → FSt X → FSt X → Prop}
+theorem commit_mono_step {r : ℝ} {αtop αmin : X → ℝ} {ExcOK : Exc → FSt X → FSt X → Prop}
     (haug : ∀ e st st', ExcOK e st st' → ∃ G, FilterParams.UpClosed G ∧ st'.s = st.s ∪ G)
-    {l : Option Exc} {st st' : FSt X} (h : Commit P η D r αmin ExcOK l st st') :
+    {l : Option Exc} {st st' : FSt X} (h : Commit P η D r αtop αmin ExcOK l st st') :
     st.s ⊆ st'.s := by
   cases h with
   | ladderF => exact subset_rfl
@@ -282,9 +280,9 @@ theorem commit_mono_step {r : ℝ} {αmin : X → ℝ} {ExcOK : Exc → FSt X �
 
 /-- **T1 (ii) for v0.2.1 runs when every exception only augments.** If no exception shrinks the
 filter (no revert-with-shrink), the filter only grows along the whole run. -/
-theorem v021_T1_mono {r : ℝ} {αmin : X → ℝ} {ExcOK : Exc → FSt X → FSt X → Prop}
+theorem v021_T1_mono {r : ℝ} {αtop αmin : X → ℝ} {ExcOK : Exc → FSt X → FSt X → Prop}
     (haug : ∀ e st st', ExcOK e st st' → ∃ G, FilterParams.UpClosed G ∧ st'.s = st.s ∪ G)
-    {lab : ℕ → Option Exc} {seq : ℕ → FSt X} (hrun : LRun P η D r αmin ExcOK lab seq)
+    {lab : ℕ → Option Exc} {seq : ℕ → FSt X} (hrun : LRun P η D r αtop αmin ExcOK lab seq)
     (k : ℕ) : ∀ j ≤ k, (seq j).s ⊆ (seq k).s := by
   have hstep : ∀ n, (seq n).s ⊆ (seq (n + 1)).s := fun n => commit_mono_step P η D haug (hrun n)
   induction k with
@@ -302,16 +300,17 @@ after the last exception's successor is admissible (`filterRef_lands_admissible`
 `filter_no_cycle_tail` applies. `hfin` is THE hard hypothesis, gated per μ-phase (F9); it is not
 established for any code, and H-WD-FIN stays an unproved hypothesis. `hL4` is W&B05 Lemma 4's
 (28) (IL4). Exact reals (rule 7). -/
-theorem v021_no_cycle (hη : 0 < η) {r : ℝ} (hr0 : 0 < r) {αmin : X → ℝ}
+theorem v021_no_cycle (hη : 0 < η) {r : ℝ} (hr0 : 0 < r) {αtop αmin : X → ℝ}
+    (hαtop : ∀ x, 0 < αtop x)
     {ExcOK : Exc → FSt X → FSt X → Prop} {lab : ℕ → Option Exc} {seq : ℕ → FSt X}
-    (hrun : LRun P η D r αmin ExcOK lab seq) (hfin : ∃ K, ∀ k ≥ K, lab k = none)
+    (hrun : LRun P η D r αtop αmin ExcOK lab seq) (hfin : ∃ K, ∀ k ≥ K, lab k = none)
     (hL4 : ∀ k, (curM D (seq k)).θ = 0 → ∀ α, 0 < α → D.model (seq k).x α < 0) :
     ¬ ∃ K p, 0 < p ∧ ∀ k ≥ K, (curM D (seq (k + p))).pair = (curM D (seq k)).pair := by
   obtain ⟨K, hK⟩ := hfin
   have hstep : ∀ k ≥ K, FilterRef P η D (seq k) (seq (k + 1)) := fun k hk => by
     have h := hrun k
     rw [hK k hk] at h
-    exact commit_none_ref P η D hr0 h
+    exact commit_none_ref P η D hr0 hαtop h
   exact filter_no_cycle_tail P η D hη (K := K + 1) (fun k hk => hstep k (by omega))
     (filterRef_lands_admissible P η D (hstep K le_rfl)) hL4
 
@@ -388,16 +387,16 @@ reference run from an admissible start containing `F_0` (`v021_T1`), and
 `WB_theorem1_from` applies. `hfin` is not established for any code; H-WD-FIN stays an unproved
 hypothesis. One μ-phase (F9); exact reals (rule 7). -/
 theorem v021_theta_tendsto (hη : 0 < η) {M : ℝ} (hM : 0 < M) {s : X → ℝ}
-    (hlin : D.Linear s) {r : ℝ} (hr0 : 0 < r) {αmin : X → ℝ}
+    (hlin : D.Linear s) {r : ℝ} (hr0 : 0 < r) {αtop αmin : X → ℝ} (hαtop : ∀ x, 0 < αtop x)
     {ExcOK : Exc → FSt X → FSt X → Prop} (hshape : ShapeOK P ExcOK) {lab : ℕ → Option Exc}
     {seq : ℕ → FSt X}
-    (hrun : LRun P η D r αmin ExcOK lab seq) (h0 : FilterInit P D (seq 0))
+    (hrun : LRun P η D r αtop αmin ExcOK lab seq) (h0 : FilterInit P D (seq 0))
     (hfin : ∃ K, ∀ k ≥ K, lab k = none) (hbdd : ∃ L, ∀ k, L ≤ (curM D (seq k)).φ)
     (hslope : ∀ k, |s (seq k).x| ≤ M) :
     Tendsto (hSeq D seq) atTop (𝓝 0) := by
   obtain ⟨K, hK⟩ := hfin
   obtain ⟨L, hL⟩ := hbdd
-  have hT := v021_T1 P η D hr0 hshape hrun h0
+  have hT := v021_T1 P η D hr0 hαtop hshape hrun h0
   have htail : IsRun (FilterRef P η D) (fun n => seq (n + (K + 1))) := by
     intro n
     have h := hrun (n + (K + 1))
@@ -405,7 +404,7 @@ theorem v021_theta_tendsto (hη : 0 < η) {M : ℝ} (hM : 0 < M) {s : X → ℝ}
     have e : n + 1 + (K + 1) = n + (K + 1) + 1 := by omega
     show FilterRef P η D (seq (n + (K + 1))) (seq (n + 1 + (K + 1)))
     rw [e]
-    exact commit_none_ref P η D hr0 h
+    exact commit_none_ref P η D hr0 hαtop h
   have hF0 : P.F0 ⊆ (seq (0 + (K + 1))).s := by rw [Nat.zero_add]; exact (hT (K + 1)).2.1
   have hm0 : (curM D (seq (0 + (K + 1)))).pair ∉ (seq (0 + (K + 1))).s := by
     rw [Nat.zero_add]; exact ((hT K).2.2 (hK K le_rfl)).1
@@ -422,11 +421,22 @@ only after every rung at or above `α_min` is rejected (IL6R, with `αmin k := �
 Moreover (with `r < 1` and `α_min > 0` wherever `θ > 0`, `hαpos`) the rungs a restoration
 rejects are finitely many (`backtracking_finite`). The IL rows that are not rule rows (IL1–IL4,
 IL7θ, IL7φ) are untouched. `hαpos` is discharged by `alphaMin_pos` for W&B05's (18). One μ-phase
-(F9); exact reals (rule 7). -/
+(F9); exact reals (rule 7).
+
+**Stated at `αtop ≡ 1`, i.e. in `α/α_max` units (rider 3 generalization, NOT carried over).** Its
+output feeds `wb_theorem2`, whose IL6 row is `Δ_k = r^j` with every earlier rung `r^i` (from 1)
+rejected, and whose proof excludes the case `j = 0` because there `Δ_k = 1 > r·B` (`B ≤ 1` a
+margin built from the IL constants) contradicts the certificate; so the committed rung has a
+rejected predecessor `Δ_k/r ≤ 1` at which (9) and Armijo are then shown to hold. With rungs `αtop x · r^j` the case `j = 0` gives `Δ_k = αtop(x_k)`, which may lie below
+`r·B` with no rung rejected, so that contradiction is unavailable without a uniform lower bound on
+`αtop` along the tail, which `wb_theorem2` does not take. (`wb_ladder_floor` and IL6R are also
+stated on rungs `r^j`.) So the theorem is the `αtop ≡ 1` instance: for a ladder that starts at
+`α_max < 1` it applies only in `α/α_max` units, where (9) carries `δ·α_max^{1−s_φ}`
+(see `Commit`). -/
 theorem v021_criticality_run (Dc : CritData X) {r : ℝ} (hr0 : 0 < r) (hr1 : r < 1)
     {αmin : X → ℝ} (hαpos : ∀ x, 0 < (Dc.toLS.meas x).θ → 0 < αmin x)
     {ExcOK : Exc → FSt X → FSt X → Prop} {seq : ℕ → FSt X}
-    (hrun : LRun P η Dc.toLS r αmin ExcOK (fun _ => none) seq) :
+    (hrun : LRun P η Dc.toLS r (fun _ => 1) αmin ExcOK (fun _ => none) seq) :
     ∃ R : CriticalityRun (P.strategy P.openRegion) η Dc, R.seq = seq ∧
       (∀ k, ∃ j, R.Δ k = r ^ j ∧
         ∀ i < j, ¬ Acceptable (P.strategy P.openRegion) η Dc.toLS (R.seq k) (r ^ i)) ∧
@@ -450,11 +460,14 @@ theorem v021_criticality_run (Dc : CritData X) {r : ℝ} (hr0 : 0 < r) (hr1 : r 
     intro k
     rcases commit_none_cases P η Dc.toLS (hrun k) with
       ⟨j, hfirst, hf, heq⟩ | ⟨j, hfirst, hh, heq⟩ | ⟨y, hθ, hrej, hm, hp, heq⟩
-    · exact ⟨.fStep, r ^ j, pow_pos hr0 j, ⟨j, rfl, hfirst⟩, fun _ => ⟨hf, heq⟩,
+    · simp only [one_mul] at hfirst hf heq
+      exact ⟨.fStep, r ^ j, pow_pos hr0 j, ⟨j, rfl, hfirst⟩, fun _ => ⟨hf, heq⟩,
         (fun h => by cases h), (fun h => by cases h)⟩
-    · exact ⟨.hStep, r ^ j, pow_pos hr0 j, ⟨j, rfl, hfirst⟩, (fun h => by cases h),
+    · simp only [one_mul] at hfirst hh heq
+      exact ⟨.hStep, r ^ j, pow_pos hr0 j, ⟨j, rfl, hfirst⟩, (fun h => by cases h),
         fun _ => ⟨hh, heq⟩, (fun h => by cases h)⟩
-    · refine ⟨.restore, r ^ 0, pow_pos hr0 0, ⟨0, rfl, fun i hi => absurd hi (Nat.not_lt_zero i)⟩,
+    · simp only [one_mul] at hrej
+      refine ⟨.restore, r ^ 0, pow_pos hr0 0, ⟨0, rfl, fun i hi => absurd hi (Nat.not_lt_zero i)⟩,
         (fun h => by cases h), (fun h => by cases h), fun _ => ⟨⟨y, hθ, hm, hp, heq⟩, hrej, ?_⟩⟩
       obtain ⟨l, hl⟩ := backtracking_finite hr0 hr1 (hαpos _ hθ)
       refine ⟨l, fun j hj => ?_⟩
@@ -470,19 +483,14 @@ theorem v021_criticality_run (Dc : CritData X) {r : ℝ} (hr0 : 0 < r) (hr1 : r 
 linearity turns `ε₂α ≤ −αgᵀd` into it) and `γ_α ≤ 1`:
 `α_min ≤ δ θ^{s_θ} / ε₂^{s_φ}`, which is IL2's `αmin` clause of `wb_theorem2`. Exact reals.
 
-**Units (lead's rider 3, 2026-12-16; CAVEAT).** This and the switching statements apply where
-the trial parameter is the ABSOLUTE `α` (`trial x α = x + α d`, ladder `α_max·r^j`), with `s` the
-absolute slope `gᵀd` and `ε₂` the absolute certificate. `Commit`'s rungs `r^j` from 1 correspond
-to `α/α_max`. Read in those units (slope `α_max·gᵀd`), (18)'s second term is unchanged after
-converting back, but its third term `δθ^{s_θ}/(−s)^{s_φ}` picks up `α_max^{1−s_φ}` (the first,
-`γ_θ`, picks up `α_max`) and the switching test picks up `α_max^{s_φ−1}`. Of `Commit`'s
-theorems, with the ladder starting at `α_max`: still hold `upClosed_empty`,
-`not_mem_openRegion_of_suffRed`, `filterRef_lands_admissible`, `filterRef_mono`,
-`filterRef_shrink_source`, `projF`, `WB_theorem1_from`, `namedExc_shape`, this theorem, and the
-WB06 §3.9 row with its four theorems (they never read the rungs); do NOT apply as proved
-`commit_none_ref`, `commit_none_cases`, `commit_shape_step`, `commit_mono_step`, `v021_T1`,
-`v021_T1_mono`, `v021_no_cycle`, `v021_theta_tendsto`, `v021_criticality_run` (their hypothesis
-is a `Commit` run on rungs `r^j` from 1). One-line reasons: the docstring of `Commit`. -/
+**Units (lead's rider 3, 2026-12-16).** This and the switching statements apply in ABSOLUTE
+units — trial parameter `α` with `trial x α = x + α d`, `s` the absolute slope `gᵀd`, `ε₂` the
+absolute certificate — which are `Commit`'s units since the rider-3 generalization (rungs
+`αtop x · r^j`). In the units `α/α_max` they would not apply unscaled: (18) evaluated on the
+rescaled slope `α_max·gᵀd` and converted back keeps only its second term (the first, `γ_θ`, picks
+up `α_max`; the third, `δθ^{s_θ}/(−s)^{s_φ}`, picks up `α_max^{1−s_φ}`), and (9) there reads
+`δ·α_max^{1−s_φ}` for `δ`. Note that `v021_criticality_run`, which feeds `wb_theorem2`, is still
+stated at `αtop ≡ 1` (see its docstring). -/
 theorem alphaMin_le_IL2 {γα : ℝ} (hγα0 : 0 < γα) (hγα1 : γα ≤ 1) {θ s ε₂ : ℝ}
     (hθ : 0 ≤ θ) (hε₂ : 0 < ε₂) (hcert : ε₂ ≤ -s) :
     P.alphaMin γα θ s ≤ P.δ * θ ^ P.sθ / ε₂ ^ P.sφ := by
