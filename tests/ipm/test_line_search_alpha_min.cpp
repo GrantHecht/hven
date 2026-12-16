@@ -49,6 +49,7 @@
 #include <hven/detail/model/problem_access.h>
 #include <hven/ipm/ipm_solver.h>
 #include <hven/model/nlp.h>
+#include <hven/trace/trace.h>
 
 #include "ipm/support/solver_test_utils.h"
 #include "model/support/hs_problems.h"
@@ -917,6 +918,122 @@ TEST(LineSearchAlphaMin, AFailedLadderInsideRestorationStopsStalled) {
     EXPECT_EQ(exp_counter(r, "ipm.line_search_failure_exits"), 1);
     EXPECT_NE(r.message.find("already active"), std::string::npos) << r.message;
     EXPECT_EQ(exp_counter(r, "ipm.untested_step_commits"), 0);
+}
+
+// min 1/2 |x|^2 s.t. x0^2 + x1^2 = 4 whose objective reads 1e3 high and constraint value 1e2 high
+// at every evaluation, while `lying` is set, of a point first evaluated while it was set (the start
+// and every point a phase evaluated read exact), so no trial passes the filter's tests (18) or the
+// soft pre-stage, and every iterate the ordinary phase holds reads exact. PhaseToggle (a trace
+// sink)
+// clears it at every restoration entry and sets it again at every exit until `returns_to_lie`
+// phases have returned: every ordinary ladder until then fails, and every phase is truthful.
+struct ToggledViolationLiar final : hven::Nlp {
+    explicit ToggledViolationLiar(const Eigen::VectorXd &start) {
+        seen_.insert({start[0], start[1]});
+        exact_.insert({start[0], start[1]});
+    }
+    bool lying = true;
+    hven::NlpDimensions dimensions() const override { return {2, 1, 2, 2}; }
+    void bounds(hven::VecRef xl, hven::VecRef xu, hven::VecRef gl, hven::VecRef gu) const override {
+        const double inf = std::numeric_limits<double>::infinity();
+        xl.setConstant(-inf);
+        xu.setConstant(inf);
+        gl << 4.0;
+        gu << 4.0;
+    }
+    double eval_f(hven::ConstVecRef x) const override {
+        return 0.5 * x.squaredNorm() + (lies_at(x) ? 1e3 : 0.0);
+    }
+    void eval_grad_f(hven::ConstVecRef x, hven::VecRef g) const override { g = x; }
+    void eval_g(hven::ConstVecRef x, hven::VecRef g) const override {
+        g << x[0] * x[0] + x[1] * x[1];
+        if (lies_at(x))
+            g[0] += 1e2;
+    }
+    void jacobian_structure(hven::IndexVecRef r, hven::IndexVecRef c) const override {
+        r << 0, 0;
+        c << 0, 1;
+    }
+    void eval_jacobian(hven::ConstVecRef x, hven::VecRef v) const override {
+        v << 2.0 * x[0], 2.0 * x[1];
+    }
+    void hessian_structure(hven::IndexVecRef r, hven::IndexVecRef c) const override {
+        r << 0, 1;
+        c << 0, 1;
+    }
+    void eval_hessian(hven::ConstVecRef, double obj_factor, hven::ConstVecRef lambda,
+                      hven::VecRef v) const override {
+        v << obj_factor + 2.0 * lambda[0], obj_factor + 2.0 * lambda[0];
+    }
+    std::string name() const override { return "ToggledViolationLiar"; }
+
+  private:
+    bool lies_at(hven::ConstVecRef x) const {
+        const std::pair<double, double> key{x[0], x[1]};
+        if (seen_.insert(key).second && !lying)
+            exact_.insert(key);
+        return lying && !exact_.contains(key);
+    }
+    mutable std::set<std::pair<double, double>> seen_;
+    mutable std::set<std::pair<double, double>> exact_;
+};
+
+struct PhaseToggle final : hven::TraceSink {
+    ToggledViolationLiar *nlp = nullptr;
+    int returns_to_lie = 0;
+    int entered = 0;
+    int resumed = 0;
+    void on_message(const hven::MessageTraceEvent &e) override {
+        if (e.kind == hven::MessageKind::kRestorationEntered) {
+            ++entered;
+            nlp->lying = false;
+        } else if (e.kind == hven::MessageKind::kRestorationExited) {
+            if (e.s == "resumed")
+                ++resumed;
+            nlp->lying = resumed < returns_to_lie;
+        }
+    }
+};
+
+// Under the key with kL1Nested a phase that returned does not use up
+// advanced.max_restoration_entries (neither W&B 2006 nor Ipopt caps the number of phases): three
+// ordinary ladders fail in turn, three phases run and return, and the solve ends kOptimal -- with
+// the default budget of 2, which refused the third phase (kStalled) when every entry counted.
+TEST(LineSearchAlphaMin, APhaseThatReturnedDoesNotUseUpTheEntryBudget) {
+    IpmOptions o = with_mode(IpmAcceptanceMode::kFilter, true);
+    o.advanced.restoration_mode = hven::IpmRestorationMode::kL1Nested;
+    ASSERT_EQ(o.advanced.max_restoration_entries, 2);
+    o.common.verbosity = hven::Verbosity::kSilent;
+    o.common.threads = 1;
+    const Eigen::VectorXd start = (Eigen::VectorXd(2) << 3.0, 1.0).finished();
+    auto nlp = std::make_shared<ToggledViolationLiar>(start);
+    PhaseToggle toggle;
+    toggle.nlp = nlp.get();
+    toggle.returns_to_lie = 3;
+    auto program = hven::detail::make_nlp_program(nlp);
+    hven::IpmSolver solver(o);
+    solver.attach_trace(&toggle);
+    const IpmResult r = solver.solve(hven::detail::problem_ref(*program), start);
+    EXPECT_EQ(toggle.entered, 3) << r.message;
+    EXPECT_EQ(toggle.resumed, 3) << r.message;
+    EXPECT_EQ(r.counters.restoration_entries, 3);
+    EXPECT_EQ(r.status, SolveStatus::kOptimal) << r.message;
+    EXPECT_NEAR(r.x.norm(), 2.0, 1e-6);
+    EXPECT_EQ(exp_counter(r, "ipm.untested_step_commits"), 0);
+
+    // 0 still refuses restoration: the first failed ladder stops the phase.
+    o.advanced.max_restoration_entries = 0;
+    auto nlp0 = std::make_shared<ToggledViolationLiar>(start);
+    PhaseToggle toggle0;
+    toggle0.nlp = nlp0.get();
+    toggle0.returns_to_lie = 3;
+    auto program0 = hven::detail::make_nlp_program(nlp0);
+    hven::IpmSolver solver0(o);
+    solver0.attach_trace(&toggle0);
+    const IpmResult r0 = solver0.solve(hven::detail::problem_ref(*program0), start);
+    EXPECT_EQ(toggle0.entered, 0);
+    EXPECT_EQ(r0.counters.restoration_entries, 0);
+    EXPECT_NE(r0.status, SolveStatus::kOptimal) << r0.message;
 }
 
 // A second-order correction under the key (W&B 2006 A-5.5 to A-5.9). The main ladder fails (40

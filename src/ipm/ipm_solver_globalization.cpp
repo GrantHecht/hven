@@ -2942,6 +2942,7 @@ void ProximalSwitchRestoration::reset() {
     zeta_ = 0.0;
     reference_ = ProgressMeasures{};
     entries_ = 0;
+    returned_ = 0;
     iterations_in_mode_ = 0;
 }
 
@@ -3009,6 +3010,7 @@ void NestedL1Restoration::reset() {
     e_pivots_.resize(0);
     i_pivots_.resize(0);
     entries_ = 0;
+    returned_ = 0;
     iterations_in_mode_ = 0;
     recenter_calls_ = 0;
 }

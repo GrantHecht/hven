@@ -673,6 +673,57 @@ TEST(L1RestoEntryPermitted, BudgetExhaustionCountsNestedEntries) {
     EXPECT_FALSE(r.entry_permitted(violation, ctx)); // 2 >= max_feas_rest_
 }
 
+// Under `ipm.line_search_alpha_min` (ctx.alpha_min_ladder_) a nested phase that returned to the
+// original problem does not use up the budget: only phases that did not return count. Off the
+// key every entry counts, as before.
+TEST(L1RestoEntryPermitted, ReturnedPhasesDoNotCountUnderTheMinimumStepLadder) {
+    InertSolverContext inert;
+    inert.opts_.common.feasibility_tol = 1e-6;
+    inert.opts_.advanced.max_restoration_entries = 2;
+    SolverContext on = inert.ctx();
+    on.alpha_min_ladder_ = true;
+    const SolverContext off = inert.ctx();
+
+    NestedL1Restoration r;
+    Eigen::VectorXd xr(1);
+    xr << 1.0;
+    Eigen::VectorXd eq(1);
+    eq << 0.5;
+    const Eigen::VectorXd empty(0);
+    const ProgressMeasures ref{0.5, 0.0, 0.0};
+    const double violation = 1.0;
+
+    for (int k = 0; k < 5; ++k) { // five phases that all returned
+        ASSERT_TRUE(r.entry_permitted(violation, on)) << "phase " << k;
+        r.enter_nested(ref, xr, eq, empty, 0.1);
+        r.exit_restoration();
+        r.note_returned();
+    }
+    EXPECT_EQ(r.entries(), 5);
+    EXPECT_FALSE(r.entry_permitted(violation, off)); // off the key every entry counts
+    // Two phases that did not return use the budget up.
+    r.enter_nested(ref, xr, eq, empty, 0.1);
+    r.exit_restoration();
+    EXPECT_TRUE(r.entry_permitted(violation, on));
+    r.enter_nested(ref, xr, eq, empty, 0.1);
+    r.exit_restoration();
+    EXPECT_FALSE(r.entry_permitted(violation, on));
+    // reset() clears the returned count with the entries.
+    r.reset();
+    EXPECT_TRUE(r.entry_permitted(violation, off));
+}
+
+// 0 refuses restoration under the minimum-step ladder too.
+TEST(L1RestoEntryPermitted, ZeroBudgetRefusesUnderTheMinimumStepLadder) {
+    InertSolverContext inert;
+    inert.opts_.common.feasibility_tol = 1e-6;
+    inert.opts_.advanced.max_restoration_entries = 0;
+    SolverContext ctx = inert.ctx();
+    ctx.alpha_min_ladder_ = true;
+    NestedL1Restoration r;
+    EXPECT_FALSE(r.entry_permitted(1e6, ctx));
+}
+
 TEST(L1RestoEntryPermitted, ZeroBudgetAlwaysRefuses) {
     InertSolverContext inert;
     inert.opts_.common.feasibility_tol = 1e-6;

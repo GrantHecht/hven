@@ -1821,6 +1821,7 @@ void hven::detail::IpmSolverImpl::exit_feasibility_restoration_nested(
     // taken by the caller before the multipliers moved (nested_original_measures reads
     // only x, s and the raw residuals), then reset the recovery chain. BestXSL tracking
     // resumes implicitly once is_active() flips false.
+    this->restoration_->note_returned();
     this->leave_restoration(exit_measures, true, mu, "resumed");
 }
 

@@ -113,7 +113,10 @@
       "trial moves nothing. The filter's and funnel's acceptance comparisons (18) and (20) are "   \
       "relaxed by 10 machine epsilon times the current value (W&B 2006 Sec. 3.10). Then, in "      \
       "order: feasibility restoration when advanced.restoration_mode configures it and the "      \
-      "entry is permitted; else, outside restoration, the phase stops at the current iterate, "   \
+      "entry is permitted (under kL1Nested a phase that returned to the original problem does "  \
+      "not count against advanced.max_restoration_entries; only phases that did not return do, " \
+      "and 0 still refuses restoration); else, outside restoration, the phase stops at the "      \
+      "current iterate, "                                                                         \
       "as kAcceptable when it meets the acceptable tolerances, else as kStalled (StopReason "      \
       "kStageStalled), the message naming the failed line search. The published exceptions, "     \
       "each counted: the tiny step (W&B 2006 Sec. 3.9: a direction below 10 machine epsilon "     \

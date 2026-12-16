@@ -207,7 +207,11 @@
       "\n"                                                                                         \
       "Restoration entries allowed per PHASE (each `IpmOptions::phases` entry\n"                   \
       "counts afresh; the SQP's `max_restoration_entries` counts per solve).\n"                    \
-      "Default 2. Must be >= 0; 0 refuses restoration.")                                           \
+      "Default 2. Must be >= 0; 0 refuses restoration. Under the experimental\n"                    \
+      "`ipm.line_search_alpha_min` with `restoration_mode` kL1Nested a phase\n"                      \
+      "that returned to the original problem does not count: only phases that\n"                    \
+      "did not return do (neither W&B 2006 nor Ipopt caps the number of phases;\n"                  \
+      "the iteration limit bounds the solve).")                                                     \
     X(max_line_search_backtracks, r_ge(0.0),                                                       \
       "Classic backtracking trials per rejected step. Default 2. Must be >= 0.")                   \
     X(backtrack_divisor, r_gt(1.0),                                                                \

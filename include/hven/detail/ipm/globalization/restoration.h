@@ -94,11 +94,21 @@ class RestorationStrategy {
         if (near_feasible(constraint_violation, ctx)) {
             return false;
         }
-        if (entries_ >= ctx.opts_.advanced.max_restoration_entries) {
+        // Under the experimental `ipm.line_search_alpha_min` a nested phase that returned to the
+        // original problem does not use up the budget: only phases that did not return count
+        // (W&B 2006 and Ipopt bound restoration by the iteration limit alone, not by a count of
+        // phases). 0 still refuses every entry. Off the key, and for the proximal switch, every
+        // entry counts.
+        const int counted = ctx.alpha_min_ladder_ && is_nested() ? entries_ - returned_ : entries_;
+        if (counted >= ctx.opts_.advanced.max_restoration_entries) {
             return false;
         }
         return true;
     }
+
+    /// Records that the active phase returned to the original problem (the nested phase's
+    /// successful exit). Read only by entry_permitted() under `ipm.line_search_alpha_min`.
+    void note_returned() { ++returned_; }
 
     /// The (theta, f) pair restoration was entered from.
     virtual const ProgressMeasures &reference() const = 0;
@@ -392,6 +402,8 @@ class RestorationStrategy {
     /// reset().
     int entries_ = 0;
     int iterations_in_mode_ = 0;
+    /// Phases that returned to the original problem (note_returned()); cleared in reset().
+    int returned_ = 0;
 };
 
 } // namespace hven::detail
