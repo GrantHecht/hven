@@ -15,6 +15,7 @@ set(_hven_ipm_sources
     test_free_mode_start.cpp
     test_slack_multiplier_clamp.cpp
     test_slack_reset_rule.cpp
+    test_published_inertia_correction.cpp
     test_free_mu_acceptance_reset.cpp
     test_funnel_acceptance.cpp
     test_ipm_counters.cpp

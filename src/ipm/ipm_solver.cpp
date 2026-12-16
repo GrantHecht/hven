@@ -2354,8 +2354,37 @@ int hven::detail::IpmSolverImpl::factor_impl(bool docompute, bool Zfac, double i
             return 0;
     }
     double p = ipurt;
+    int attempts_taken = opts_.advanced.max_inertia_correction_attempts;
 
-    for (int i = 0; i < opts_.advanced.max_inertia_correction_attempts; i++) {
+    if (this->published_ic()) {
+        // The experimental `ipm.published_inertia_correction`: Waechter-Biegler 2006 Algorithm IC
+        // IC-3..IC-5. `ipurt` is the first trial the caller chose (IC-2, or the guard's next
+        // trial); every rung sets the primal diagonal to base + trial (the shifts are additive in
+        // the matrix, so the increment is applied), and the correction fails past kIcDeltaMax.
+        const double last = this->ic_delta_last_;
+        double trial = ipurt;
+        int i = 0;
+        for (; trial <= hven::detail::kIcDeltaMax; ++i) {
+            if (hven::detail::poll_stop(stop, hven::detail::StopPollSite::kIpmLadder)) [[unlikely]]
+                return kLadderStopped;
+            Perturb(trial - cumpert);
+            cumpert = trial;
+            Refactor();
+            CheckInfo();
+            RankDef();
+            IncEigs = Inertia();
+            finalpert = trial;
+            if (SingularitySignal())
+                EngageDualReg();
+            if (IncEigs == 0 && !Singular())
+                return i + 1;
+            trial = hven::detail::ic_next_trial(trial, last);
+        }
+        attempts_taken = i;
+    }
+
+    for (int i = 0; !this->published_ic() && i < opts_.advanced.max_inertia_correction_attempts;
+         i++) {
         // THE STOP, BETWEEN LADDER ATTEMPTS (M8 AP-5 G4): the iteration is
         // abandoned before the next factorization; nothing but the KKT buffer's
         // values has moved, so the caller returns the iteration's start point.
@@ -2393,7 +2422,7 @@ int hven::detail::IpmSolverImpl::factor_impl(bool docompute, bool Zfac, double i
             msg.kind = MessageKind::kInertiaExhausted;
             msg.phase = this->trace_phase_;
             msg.iteration = this->trace_iter_;
-            msg.k = opts_.advanced.max_inertia_correction_attempts;
+            msg.k = attempts_taken;
             msg.p = this->kkt_sol_.peigs();
             msg.n = this->kkt_sol_.neigs();
             msg.z = this->kkt_dim_ - this->kkt_sol_.peigs() - this->kkt_sol_.neigs();
@@ -2404,7 +2433,7 @@ int hven::detail::IpmSolverImpl::factor_impl(bool docompute, bool Zfac, double i
         });
     }
     exhausted = true;
-    return opts_.advanced.max_inertia_correction_attempts;
+    return attempts_taken;
 }
 
 double hven::detail::IpmSolverImpl::dense_residual_ratio(const Eigen::VectorXd &rhs,
@@ -2439,8 +2468,13 @@ int hven::detail::IpmSolverImpl::dense_step_singularity_guard(
             this->nlp_->perturb_kkt_p_diags(-applied, this->kkt_sol_.matrix());
         if (dc_applied)
             this->nlp_->perturb_kkt_c_diags(dual_shift, this->kkt_sol_.matrix());
+        // Under the experimental `ipm.published_inertia_correction` the next delta_w is Algorithm
+        // IC's: the first trial when nothing was applied yet, else the grown one.
         const double target =
-            attempt == 0
+            this->published_ic()
+                ? (cumpert > 0.0 ? hven::detail::ic_next_trial(cumpert, this->ic_delta_last_)
+                                 : ipurt)
+            : attempt == 0
                 ? std::max({ipurt, opts_.advanced.inertia_correction_initial, incpurt * cumpert})
                 : incpurt * cumpert;
         finalpert = 0.0;
@@ -2499,7 +2533,9 @@ int hven::detail::IpmSolverImpl::perturbed_pivot_curvature_guard(
         if (this->curvature_test_holds(x, xsl))
             break;
         exp_slot(store, kExpSlotIpmCurvatureTestFailures)++;
-        if (attempt >= opts_.advanced.max_inertia_correction_attempts) {
+        // Under the experimental `ipm.published_inertia_correction` the cap is the ladder's own
+        // kIcDeltaMax (each re-run starts above the last total, so it is reached).
+        if (!this->published_ic() && attempt >= opts_.advanced.max_inertia_correction_attempts) {
             exhausted = true;
             break;
         }
@@ -2510,8 +2546,13 @@ int hven::detail::IpmSolverImpl::perturbed_pivot_curvature_guard(
             this->nlp_->perturb_kkt_p_diags(-applied, this->kkt_sol_.matrix());
         if (dc_applied)
             this->nlp_->perturb_kkt_c_diags(dual_shift, this->kkt_sol_.matrix());
+        // Under the experimental `ipm.published_inertia_correction` the next delta_w is Algorithm
+        // IC's: the first trial when nothing was applied yet, else the grown one.
         const double target =
-            attempt == 0
+            this->published_ic()
+                ? (cumpert > 0.0 ? hven::detail::ic_next_trial(cumpert, this->ic_delta_last_)
+                                 : ipurt)
+            : attempt == 0
                 ? std::max({ipurt, opts_.advanced.inertia_correction_initial, incpurt * cumpert})
                 : incpurt * cumpert;
         finalpert = 0.0;
@@ -3234,6 +3275,7 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
     // Fresh phase: re-probe rank rather than inheriting the previous phase's
     // degeneracy diagnosis.
     this->dc_latched_ = false;
+    this->ic_delta_last_ = 0.0;
     // Fresh phase, fresh provenance (M6 W5 T8.4 fix1): a phase that returns
     // before evaluating anything must not leave the PREVIOUS phase's
     // provenance standing beside this phase's right-hand side.
@@ -4557,7 +4599,12 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
         // near-singular. The (i*3)%4 != 0 condition samples 3/4 of iterations,
         // periodically re-probing for recovered inertia.
         bool Zfac = true;
-        if (opts_.advanced.skip_unperturbed_attempts && i > 6 && ((i * 3) % 4) != 0) {
+        // The experimental `ipm.published_inertia_correction`: IC-1 factorizes the unshifted
+        // matrix in every iteration, and IC-2 picks the first trial from the last shift used.
+        if (this->published_ic())
+            Hpert0 = hven::detail::ic_first_trial(this->ic_delta_last_);
+        if (opts_.advanced.skip_unperturbed_attempts && !this->published_ic() && i > 6 &&
+            ((i * 3) % 4) != 0) {
             bool cycling = true;
             for (int j = 0; j < 4; j++) {
                 int ns = iters[iters.size() - 1 - j].h_facs;
@@ -4619,6 +4666,7 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
                               nhpert * opts_.advanced.inertia_correction_decrease);
             FirstPert = false;
         }
+
         Citer.h_pert = nhpert;
         Citer.h_pert_cum = nhpert_cum;
 
@@ -4959,6 +5007,15 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
                     kkt_no_numerics_at_curvature_guard = true;
                 }
             }
+        }
+        // delta_w^last of Algorithm IC (experimental `ipm.published_inertia_correction`), once this
+        // iteration's matrix is final (the guards above grow from the previous step's value): the
+        // total shift this step uses, kept when it used none, and 0 after a failed correction.
+        if (this->published_ic()) {
+            if (kkt_exhausted)
+                this->ic_delta_last_ = 0.0;
+            else if (Citer.h_facs > 0)
+                this->ic_delta_last_ = nhpert_cum;
         }
         // NO NUMERICS, SPLIT ON THE FAILURE'S KIND (Wächter & Biegler 2006,
         // Algorithm IC: a matrix the inertia correction cannot make usable is

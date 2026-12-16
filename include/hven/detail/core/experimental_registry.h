@@ -237,7 +237,22 @@
       "only raises s, so it lowers the barrier term and the row's violation together. Inside a "  \
       "nested l1 restoration phase -g is replaced by -(g + n - p), the rest of the phase's "      \
       "row. 2 (none, Waechter-Biegler 2006): s is s + alpha ds and the residual is g + s. Under " \
-      "1 and 2 the fraction-to-the-boundary rule alone keeps s positive.")
+      "1 and 2 the fraction-to-the-boundary rule alone keeps s positive.")                        \
+    X(18, published_inertia_correction, false, false, r_any(), "0.2.1",                           \
+      "EXPERIMENTAL -- the default is pending a ruling on the evidence. True: the classic "        \
+      "inertia correction is Algorithm IC of Waechter-Biegler 2006 (Sec. 3.1) with Ipopt's "       \
+      "constants. Every iteration first factorizes the matrix without delta_w; the first delta_w " \
+      "tried is 1e-4 while no step has used one, else max(1e-20, delta_w^last / 3) with "          \
+      "delta_w^last the total shift the last shifted step used; a failed trial grows by 100 while " \
+      "no step has used a shift or once the trial exceeds 1e5 delta_w^last, else by 8; the "      \
+      "correction fails past 1e20. The perturbed-pivot curvature test and the dense-arm residual " \
+      "guard raise delta_w by the same rule. advanced.inertia_correction_initial, _increase, "    \
+      "_decrease, max_inertia_correction_attempts and skip_unperturbed_attempts are not read. "    \
+      "The dual shift delta_c is unchanged. Inert in the proximal_regularization inertia mode. "   \
+      "False (the default): the first shift is at least advanced.inertia_correction_initial "      \
+      "(1e-5) in every correction, it grows by 8 then 64, at most "                                \
+      "advanced.max_inertia_correction_attempts times, and advanced.skip_unperturbed_attempts "    \
+      "skips the unshifted factorization in 3 of 4 iterations after four shifted ones.")
 #define HVEN_EXPERIMENTAL_REMOVED_OPTIONS(X) /* empty at v0.2.0 */
 
 #if defined(HVEN_TESTING)

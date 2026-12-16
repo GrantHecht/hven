@@ -62,6 +62,29 @@ inline double dual_regularization(double mu) {
     return kDualRegScale * std::pow(mu, kDualRegExponent);
 }
 
+/// Algorithm IC of Waechter & Biegler 2006 (Sec. 3.1), with Ipopt's PDPerturbationHandler defaults,
+/// as the experimental key `ipm.published_inertia_correction` runs it: the first delta_w ever tried
+/// (delta_w^0), the smallest and largest delta_w, the growth factors (bar kappa_w^+ while no
+/// earlier shift exists, kappa_w^+ after) and the decay kappa_w^- applied to the last shift used.
+inline constexpr double kIcDeltaFirst = 1.0e-4;
+inline constexpr double kIcDeltaMin = 1.0e-20;
+inline constexpr double kIcDeltaMax = 1.0e20;
+inline constexpr double kIcGrowFirst = 100.0;
+inline constexpr double kIcGrow = 8.0;
+inline constexpr double kIcDecay = 1.0 / 3.0;
+
+/// IC-2: the first delta_w of a correction, from the last delta_w a step used (0: none yet).
+inline double ic_first_trial(double last) {
+    return last == 0.0 ? kIcDeltaFirst : std::max(kIcDeltaMin, kIcDecay * last);
+}
+
+/// IC-4: the next delta_w after @p curr failed. Like Ipopt, the large factor also applies once the
+/// trial has grown past 1e5 times the last shift used, so a correction that decayed toward
+/// kIcDeltaMin climbs back in a bounded number of factorizations.
+inline double ic_next_trial(double curr, double last) {
+    return (last == 0.0 || 1.0e5 * last < curr) ? kIcGrowFirst * curr : kIcGrow * curr;
+}
+
 /// @brief Residual ratio ||K x - rhs|| / ||rhs|| above which a solve on a
 /// dense-arm factorization is treated as a singular system: Ipopt's published
 /// `residual_ratio_singular` option value (Waechter & Biegler 2006, sec. 3.1;

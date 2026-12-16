@@ -989,6 +989,15 @@ class IpmSolverImpl {
     // phase init. See inertia_regularization.h for the δ_c reference.
     bool dc_latched_ = false;
 
+    // The experimental `ipm.published_inertia_correction`: delta_w^last of Waechter-Biegler 2006
+    // Algorithm IC, the total primal shift the last shifted step of this phase used (0 = none yet,
+    // and again after a failed correction, as Ipopt resets it). Reset at each alg_impl phase init.
+    double ic_delta_last_ = 0.0;
+    bool published_ic() const {
+        return this->experimental_.published_inertia_correction &&
+               opts_.advanced.inertia_mode != IpmInertiaMode::kProximalRegularization;
+    }
+
     // dense_residual_ratio's residual; sized at its first use.
     Eigen::VectorXd dense_residual_scratch_;
     /// curvature_test_holds' direction (multiplier block zeroed) and its product with the KKT.
