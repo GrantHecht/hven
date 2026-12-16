@@ -1,7 +1,6 @@
 # SQP driver conformance labels (draft of condition 1's LABEL table)
 
-Code pin `ef0cc6796`. **FINAL for P1** (statements-first; UNREVIEWED until the lead signs the P1
-definitions). Abbreviations are in `README.md`. The Lean side is
+Code pin `ef0cc6796`. **FINAL for P1** (REVIEWED 2026-12-16 (independent review @ d1741ec25 and dc1f9c46c; lead check of the prose-fix commit)). Abbreviations are in `README.md`. The Lean side is
 `GlobalizationProofs/SqpDriver.lean`: `Label` (the 22), `Leaf` (a label with its sub-labels, the
 replay's natural key), and `Major` (one constructor per leaf row below; see "Lean mapping"). Every
 instrumentation point this table needs is a line of `LINUX-WORKLIST.md` (`LBL-*`, `REC-*`).
@@ -28,11 +27,14 @@ A **suffix** after `·` is decided after the push, in the caller arm (the commit
   oracle answers. Lean's match-completeness then makes "every model path ends in a leaf" true
   **by construction**. `Major` is the graph of `runMajor`, and `runMajor_cases` maps each result
   to its leaf. That is a statement about the **model only**.
-- **Model↔code completeness is not a Lean theorem.** It rests on two things outside Lean:
+- **Model↔code completeness, for normal returns, is not a Lean theorem.** It rests on two things
+  outside Lean:
   1. **This 22-site census.** At `ef0cc6796`, `push_history(` occurs at exactly 23 lines of S:
      S:9411 (inside `end_with_attempt`, the terminal second row; not path-ending) and the 22
-     path-ending sites below. [R: a grep of the whole file] Every path through a major pushes
-     exactly one path-ending row, and the code itself enforces it: S:11980-11986 throws
+     path-ending sites below. [R: a grep of the whole file] Every NORMAL-RETURN path through a
+     major pushes exactly one path-ending row (exception unwinding pushes none and is out of the
+     model's scope, `GlobalizationProofs/SqpDriver.lean` "Exclusions"; e.g. an `EvaluationError`
+     at the start point is rethrown at S:13259-13266), and the code itself enforces it: S:11980-11986 throws
      `logic_error` unless each continued major pushed exactly one row, and S:11997-12005 does the
      same for a finishing major, allowing `terminal_rows` extra rows.
   2. **The Linux conformance replay**, which checks that each observed major's label has a guard

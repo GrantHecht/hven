@@ -1,10 +1,9 @@
 # Oracle contract sheets: SQP driver model
 
-Status: **P0 APPROVED** by the lead (2026-12-14), with conditions C1-C3. **P1 statements-first,
-UNREVIEWED:** the P1 top-level definitions are `GlobalizationProofs/SqpDriver.lean`; the P1/P2
-statements are `proofs/lean/notes/sqp-driver-p1p2-statements.md`. P1 revisions to these sheets
-(C1 upgrades [I] → [R], the C3 header, QP-13, the RS-3 scope, the labels table made final) are
-UNREVIEWED until that review.
+Status: **P0 APPROVED** by the lead (2026-12-14), with conditions C1-C3. **P1 REVIEWED 2026-12-16 (independent review @ d1741ec25 and dc1f9c46c; lead check of the prose-fix commit):** the P1 top-level definitions are `GlobalizationProofs/SqpDriver.lean`; the P1/P2
+statements are `proofs/lean/notes/sqp-driver-p1p2-statements.md`. The P1 revisions to these
+sheets (C1 upgrades [I] → [R], the C3 header, QP-13, the RS-3 scope, the labels table made final)
+were in that review. The P2 proofs are UNREVIEWED.
 
 Conditions of the P0 approval:
 - **C1.** An [I] row a P2 theorem consumes is either upgraded to [R] by reading the code (and the
@@ -241,7 +240,7 @@ the design before P1 transcribes the affected constructor.
 
 The independent review of P1 at `d1741ec25` raised five blocking findings; the lead checked each
 against the Lean source and the v0.2.0 C++ and ruled on all five, plus one addition (finding 6).
-P1 stays UNREVIEWED until the scoped re-review.
+P1 stayed UNREVIEWED until the scoped re-review; it is now REVIEWED 2026-12-16 (independent review @ d1741ec25 and dc1f9c46c; lead check of the prose-fix commit).
 
 18. **P1 review fix round 2026-12-16, finding 1: the QP oracle saw the retry rung cleared.**
     `dispS` applies `dispatchState` (`pending := none`, S:10405), and `AnsOk` passed

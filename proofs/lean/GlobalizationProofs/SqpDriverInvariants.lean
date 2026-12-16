@@ -3,7 +3,8 @@ import GlobalizationProofs.SqpDriverTranscription
 /-!
 # The SQP driver transition model, P1 long push: exhaustiveness and invariants (pin ef0cc6796)
 
-Status: **P1 long push. UNREVIEWED** (PROCESS rule 2). Code pin `ef0cc6796` (tag `v0.2.0`).
+Status: **P1 long push. REVIEWED 2026-12-16 (independent review @ d1741ec25 and dc1f9c46c;
+lead check of the prose-fix commit)** (PROCESS rule 2). Code pin `ef0cc6796` (tag `v0.2.0`).
 
 * **Exhaustiveness (model level).** `Label.mem_all`, `Label.all_nodup`, `Label.all_length` (the
   22 labels); `Label.pushSite_sorted` and `Label.pushSite_injective` (the census: 22 distinct push
@@ -11,7 +12,8 @@ Status: **P1 long push. UNREVIEWED** (PROCESS rule 2). Code pin `ef0cc6796` (tag
   `Leaf.ArmOk`/`Leaf.ContOk` with `major_term_arm`, `major_cont_leaf` and `arm_coverage` (every
   finishing arm has a leaf, every leaf's outcome is in the table). With `runMajor_cases` and
   `accept_has_step` (QP-14) in `SqpDriverCases`, this is MODEL match-completeness. Model↔code
-  completeness is the push-site census plus the Linux replay (worklist LBL-0), not a theorem.
+  completeness, for normal returns (exception unwinding is out of scope, `SqpDriver.lean`
+  "Exclusions"), is the push-site census plus the Linux replay (worklist LBL-0), not a theorem.
 * **The mirror invariant** `fs.isSome ↔ funnel.full` (design §1.2, S:5414-5421), carried with
   its companion `fs.isSome → started`: `mirror_step` (every continuing major preserves it) and
   `mirror_reach` (it holds on every state reachable from an initial state; `Init` states

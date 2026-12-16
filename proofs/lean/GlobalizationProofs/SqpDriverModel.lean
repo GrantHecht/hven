@@ -3,7 +3,8 @@ import GlobalizationProofs.SqpDriverInvariants
 /-!
 # The SQP driver transition model, P1 long push: the rule-5 consistency model (pin ef0cc6796)
 
-Status: **P1 long push. UNREVIEWED** (PROCESS rule 2). Code pin `ef0cc6796` (tag `v0.2.0`).
+Status: **P1 long push. REVIEWED 2026-12-16 (independent review @ d1741ec25 and dc1f9c46c;
+lead check of the prose-fix commit)** (PROCESS rule 2). Code pin `ef0cc6796` (tag `v0.2.0`).
 Lead condition 4 / PROCESS rule 5. Rebuilt in the P1 review fix round 2026-12-16 (finding 4).
 
 A **CONTRACT-LEVEL consistency witness**: a configuration, oracles and a three-major run on
@@ -56,7 +57,11 @@ weakest relations satisfying their rows of `Oracles.Contract` (QP-1, QP-14, EL-4
   watchdog (`fs = none` throughout), a warm start, the R3 all-rows continuation, RS-7's FEASIBLE
   resume (the run resumes by the reduction disjunct), a restoration refusal or exit (so neither
   `exitState` branch), inequality rows and bounds, the sub-driver role, the polish and B2, any
-  non-finite reading (NaN), the stop latch, the limit flags. (Exception unwinding is out of the
+  non-finite BRANCH (no `nonfiniteIterate`, `nonfiniteSubproblem` or non-finite trial verdict;
+  NaN appears only as an inert recorded value: the watchdog residual `resid := .nan` in every
+  answer, read by no branch since `fs = none`, and the infeasible QP's prediction
+  `cmQsInf.pred := .nan`, which passes the QP contract at major 2), the stop latch, the limit
+  flags. (Exception unwinding is out of the
   model's scope altogether, `SqpDriver.lean` "Exclusions".) No theorem here evaluates the
   commit's growth test. The restoration sub-solve is the oracle (depth-1 recursion HELD).
 * Not witnessed: the P2 statements (none is applied here). In particular the conditional P2

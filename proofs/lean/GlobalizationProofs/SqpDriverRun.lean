@@ -3,12 +3,14 @@ import GlobalizationProofs.SqpDriver
 /-!
 # The SQP driver transition model, P1 long push: `runMajor` and its graph (pin ef0cc6796)
 
-Status: **P1 long push. UNREVIEWED** (PROCESS rule 2). Code pin `ef0cc6796` (tag `v0.2.0`).
+Status: **P1 long push. REVIEWED 2026-12-16 (independent review @ d1741ec25 and dc1f9c46c;
+lead check of the prose-fix commit)** (PROCESS rule 2). Code pin `ef0cc6796` (tag `v0.2.0`).
 Abbreviations as in `proofs/lean/contracts/README.md`.
 
 This module gives the body of `runMajor : RunMajorSig σ` (declared in `SqpDriver.lean`, design
 §2.1) and proves that the per-major relation `Major` is its graph on admitted answers
-(`runMajor_cases`). Both are statements about the MODEL only: model↔code completeness rests on
+(`runMajor_cases`). Both are statements about the MODEL only: model↔code completeness, for
+normal returns (exception unwinding is out of scope, `SqpDriver.lean` "Exclusions"), rests on
 the push-site census and the Linux conformance replay (`contracts/LINUX-WORKLIST.md` LBL-0), not
 on a Lean theorem (`notes/sqp-driver-p1p2-statements.md` §3).
 

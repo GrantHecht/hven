@@ -3,7 +3,8 @@ import GlobalizationProofs.SqpDriverCases
 /-!
 # The SQP driver transition model, P1 long push: transcription lemmas (pin ef0cc6796)
 
-Status: **P1 long push. UNREVIEWED** (PROCESS rule 2). Code pin `ef0cc6796` (tag `v0.2.0`).
+Status: **P1 long push. REVIEWED 2026-12-16 (independent review @ d1741ec25 and dc1f9c46c;
+lead check of the prose-fix commit)** (PROCESS rule 2). Code pin `ef0cc6796` (tag `v0.2.0`).
 
 One lemma per `Major` constructor (26) and a group for the restoration shell (`restoStep`).
 

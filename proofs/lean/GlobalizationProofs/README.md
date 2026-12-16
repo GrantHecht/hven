@@ -1593,10 +1593,9 @@ module `CriticalityFiringModels.lean` (statements docs §11, both). RULE-LEVEL.
   - Reviewed text touched by the change is marked `[CHANGED 2026-12-14, P-3]`.
 
 **2026-12-16 — SQP driver model, P1 long push (`SqpDriverRun`, `SqpDriverCases`).** Status:
-**UNREVIEWED** (PROCESS rule 2; statements approved by the lead at `12ca39b20`, proofs not yet
-reviewed). Code pin `ef0cc6796` (tag `v0.2.0`). Every row is a statement about the MODEL of
-`SqpDriver.lean`; model↔code completeness is not a Lean theorem (push-site census plus the Linux
-replay, `contracts/LINUX-WORKLIST.md` LBL-0). Tolerance gaps in every row: ℝ width (FP-11),
+**REVIEWED 2026-12-16 (independent review @ d1741ec25 and dc1f9c46c; lead check of the prose-fix commit)** (PROCESS rule 2; statements approved by the lead at `12ca39b20`). Code pin `ef0cc6796` (tag `v0.2.0`). Every row is a statement about the MODEL of
+`SqpDriver.lean`; model↔code completeness, for normal returns, is not a Lean theorem (push-site
+census plus the Linux replay, `contracts/LINUX-WORKLIST.md` LBL-0). Tolerance gaps in every row: ℝ width (FP-11),
 ℝ `h` (FP-9), NaN fails every comparison (FP-15), `FunnelStrategy` only, production build only.
 Scope: normal returns only. Exception unwinding (callback and evaluation throws,
 `record_interrupted_solve`) is out of scope and has no arm or constructor (P1 review fix round
@@ -1611,7 +1610,8 @@ Scope: normal returns only. Exception unwinding (callback and evaluation throws,
 - **`runMajor_sound` / `runMajor_complete` / `runMajor_cases`**: `Major` is the graph of
   `runMajor` on answers admitted by `AnsOk` and restoration answers admitted at the path's
   request (`RestoAnsOk`). Soundness assumes QP-14 only; completeness assumes nothing (the 26
-  guards are pairwise exclusive). Model match-completeness, not code completeness.
+  guards are pairwise exclusive). Model match-completeness, not code completeness (which, for
+  normal returns, is the census plus the replay).
 - **Transcription lemmas** (`SqpDriverTranscription`): `major_<leaf>_iff` for each of the 26
   constructors states exactly when a major ends at that leaf (the label table's guard over
   admitted answers, the sub-labels) and what it writes; each docstring repeats its
@@ -1667,7 +1667,8 @@ Scope: normal returns only. Exception unwinding (callback and evaluation throws,
   `·STOPPED`, the floor, `Δ = +∞`, a step strictly inside the radius, a pending rung, the
   failed-QP branch, the SOC, the slack reset, the override, the zero step, the full-step mode,
   warm starts, R3, the feasible resume, refusals and exits, inequality rows and bounds, the
-  sub-driver role, NaN readings, the limits. It does not witness the P2 statements; the
+  sub-driver role, any non-finite BRANCH (NaN appears only as an inert recorded value: the
+  watchdog residual and the infeasible QP's prediction), the limits. It does not witness the P2 statements; the
   conditional P2 theorem `se1_request_or_floorExit` takes `hroute`, which is EMPIRICAL and
   ORACLE-DEPENDENT, as a hypothesis, and this model neither witnesses nor uses it.
 - **P1 review fix round (2026-12-16).** The lead's rulings on the review of `d1741ec25`, findings
@@ -1675,4 +1676,4 @@ Scope: normal returns only. Exception unwinding (callback and evaluation throws,
   (`preDispS`, `qpIn_pending`, `ansOk_qp_pending`); `exitState` writes `atStart` and keeps `λ`
   on a stopped non-finite exit; exceptions are out of scope (normal returns only); the
   consistency model above; `commit_width` tied to the leaf; the `/START` sub-label reads the
-  state's `atStart`. P1 stays UNREVIEWED until the scoped re-review.
+  state's `atStart`. P1 stayed UNREVIEWED until the scoped re-review; it is now REVIEWED 2026-12-16 (independent review @ d1741ec25 and dc1f9c46c; lead check of the prose-fix commit).

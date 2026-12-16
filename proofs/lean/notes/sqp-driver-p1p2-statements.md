@@ -1,6 +1,6 @@
 # SQP driver model: P1 definitions and P2 statements (statements-first)
 
-Status: **APPROVED by the lead at `12ca39b20` (with conditions); P1 long push in progress,
+Status: **APPROVED by the lead at `12ca39b20` (with conditions); P1 REVIEWED 2026-12-16 (independent review @ d1741ec25 and dc1f9c46c; lead check of the prose-fix commit); P2
 UNREVIEWED.** Code pin `ef0cc6796` (tag `v0.2.0`), re-pinned from `f651ed1f8` on 2026-12-16 by a
 byte-identity check of every cited range (`contracts/README.md` correction 15).
 Approved design: `sqp-driver-transition-design.md` (scratchpad), ruling of 2026-12-14, P0
@@ -144,8 +144,9 @@ The four instrumentation points are worklist LBL-1 … LBL-4:
   Lean's match-completeness makes "every model path ends in a leaf" true by construction.
   `runMajor_cases` will state that `Major` is its graph on admitted answers. Both are statements
   about the MODEL only.
-- **What it does not claim: model↔code completeness.** That is not a Lean theorem. It rests on
-  two things:
+- **What it does not claim: model↔code completeness.** That is not a Lean theorem. For normal
+  returns (exception unwinding is out of scope: `SqpDriver.lean` "Exclusions", §7 item 13) it
+  rests on two things:
   1. **The push-site census.** There are 22 path-ending `push_history` sites (`Label.pushSite`),
      plus S:9411 inside `end_with_attempt`, which pushes the terminal second row and is not a
      leaf: 23 `push_history(` lines in S at the pin. The code enforces exactly-once push
@@ -524,7 +525,7 @@ No P2 theorem needs a "conditional on contract row X ([I], assert pending)" clau
 
 The 1,768 lines already written are about half docstrings.
 
-### P1 long-push status (2026-12-16, UNREVIEWED)
+### P1 long-push status (2026-12-16, REVIEWED 2026-12-16 (independent review @ d1741ec25 and dc1f9c46c; lead check of the prose-fix commit))
 
 Done, each stage green with its audits: `runMajor` (`SqpDriverRun.lean`); `runMajor_cases`,
 `runMajor_sound`, `runMajor_complete`, `accept_has_step` (`SqpDriverCases.lean`); the 26
@@ -533,6 +534,9 @@ the mirror invariant and "at most one mutating verdict commits" (`SqpDriverInvar
 the rule-5 consistency model (`SqpDriverModel.lean`). Corrections 8-10 below. P2 is not started.
 
 ## 7. Corrections found while writing P1
+
+Status of the P1 items below: **REVIEWED 2026-12-16 (independent review @ d1741ec25 and
+dc1f9c46c; lead check of the prose-fix commit).**
 
 These are recorded in `contracts/README.md`, corrections 9-14:
 
@@ -582,7 +586,8 @@ Found in the P1 long push (2026-12-16):
     The converse direction (`runMajor_complete`) needs no contract row.
 
 P1 review fix round, 2026-12-16 (lead rulings on the review of `d1741ec25`; recorded in
-`contracts/README.md` corrections 18-23; P1 stays UNREVIEWED until the scoped re-review):
+`contracts/README.md` corrections 18-23; P1 stayed UNREVIEWED until the scoped re-review; it is
+now REVIEWED 2026-12-16 (independent review @ d1741ec25 and dc1f9c46c; lead check of the prose-fix commit)):
 
 11. **P1 review fix round 2026-12-16, finding 1.** The QP oracle now takes the post-build,
     PRE-dispatch state (`preDispS`), so it sees the pending rung the dispatch reads (S:10292-10295,

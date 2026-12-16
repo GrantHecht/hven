@@ -3,7 +3,8 @@ import GlobalizationProofs.SqpDriverRun
 /-!
 # The SQP driver transition model, P1 long push: `runMajor_cases` (pin ef0cc6796)
 
-Status: **P1 long push. UNREVIEWED** (PROCESS rule 2). Code pin `ef0cc6796` (tag `v0.2.0`).
+Status: **P1 long push. REVIEWED 2026-12-16 (independent review @ d1741ec25 and dc1f9c46c;
+lead check of the prose-fix commit)** (PROCESS rule 2). Code pin `ef0cc6796` (tag `v0.2.0`).
 
 `Major` is the graph of `runMajor` on admitted answers (`runMajor_cases`), in both directions:
 
@@ -13,7 +14,8 @@ Status: **P1 long push. UNREVIEWED** (PROCESS rule 2). Code pin `ef0cc6796` (tag
 * `runMajor_complete`: every `Major` instance is `runMajor` on some admitted answers. It assumes
   nothing: the 26 constructors' guards are pairwise exclusive and select the cascade's branch.
 
-Both directions are statements about the MODEL. Model↔code completeness is not a Lean theorem:
+Both directions are statements about the MODEL. Model↔code completeness, for normal returns
+(exception unwinding is out of scope, `SqpDriver.lean` "Exclusions"), is not a Lean theorem:
 it rests on the push-site census (`Label.pushSite`, 22 sites) and the Linux conformance replay
 (`contracts/LINUX-WORKLIST.md` LBL-0). Tolerance gaps (PROCESS rule 7): ℝ arithmetic for the
 funnel width (FP-11) and `h` (FP-9); NaN collapses to "every comparison fails" (FP-15); the
@@ -317,9 +319,9 @@ end Sound
 /-- **`runMajor_sound`.** On answers admitted by `AnsOk` and restoration answers admitted at the
 path's request (`RestoAnsOk`), `runMajor`'s leaf and outcome are a `Major` instance. Assumes
 QP-14 only (for `accept_has_step`). MODEL statement: it says the cascade and the 26 constructors
-agree, nothing about the code; model↔code completeness is the push-site census plus the Linux
-replay (LBL-0). Tolerance gaps: FP-11 (width over ℝ), FP-9 (`h` over ℝ), FP-15 (NaN fails every
-comparison); `FunnelStrategy` only; production build only. -/
+agree, nothing about the code; model↔code completeness, for normal returns, is the push-site
+census plus the Linux replay (LBL-0). Tolerance gaps: FP-11 (width over ℝ), FP-9 (`h` over
+ℝ), FP-15 (NaN fails every comparison); `FunnelStrategy` only; production build only. -/
 theorem runMajor_sound (hq : QP_14 O) (hok : AnsOk cfg O s a) (hra : RestoAnsOk cfg O s a ra) :
     Major cfg O (runMajor cfg a ra s).1 s (runMajor cfg a ra s).2 := by
   show Major cfg O (finish cfg a ra s (branch cfg a s)).1 s (finish cfg a ra s (branch cfg a s)).2
@@ -571,8 +573,9 @@ exactly the graph of `runMajor` on admitted answers: `Major cfg O c s r` iff som
 admitted by `AnsOk` and restoration answers admitted at the path's request give
 `runMajor cfg a ra s = (c, r)`. MODEL statement: it proves that the cascade and the 26
 constructors agree and that every model path ends in exactly one leaf (match-completeness of a
-total function). It does NOT prove model↔code completeness; that rests on the push-site census
-(`Label.pushSite`) and the Linux conformance replay (worklist LBL-0). QP-14 is [R] arithmetic
+total function). It does NOT prove model↔code completeness; that, for normal returns
+(exception unwinding is out of scope, `SqpDriver.lean` "Exclusions"), rests on the push-site
+census (`Label.pushSite`) and the Linux conformance replay (worklist LBL-0). QP-14 is [R] arithmetic
 (S:1218-1226) with its size half on QP-2 [I]. Tolerance gaps: FP-11, FP-9, FP-15; `FunnelStrategy`
 only; production build only. -/
 theorem runMajor_cases (hq : QP_14 O) {c : Leaf} {r : Outcome σ} :
