@@ -26,7 +26,10 @@ FH/FC = `funnel.h`/`funnel.cpp`, TRH = `trust_region.h`, RH = `restoration.h`.
   `AnsOk cfg O s a` says that every answer the major actually consumed is admitted by its
   oracle relation (path-aware: an answer the path never reads is unconstrained).
 * The intermediate states are functions: `preludeState` (P2–P7), `buildState` (B1/B2),
-  `qpState` (the S:10280 disarm), `dispatchState` (S:10405), `optState` (S:11380-11383).
+  `qpState` (the S:10280 disarm), `dispatchState` (the S:10405 clear of the pending rung),
+  `optState` (S:11380-11383). The QP dispatch and the elastic ladder read the state BEFORE the
+  S:10405 clear (`preDispS`: the dispatch reads the pending rung at S:10292-10295 and S:6942);
+  routing past the dispatch reads the state after it (`dispS`).
 * `Major cfg O c s r` is the per-major relation: `c : Leaf` is the conformance label with its
   sub-labels, `r : Outcome` is `cont s'` or `term arm s'`. Each constructor is one leaf; its
   hypotheses are the label table's guard (`contracts/sqp-driver-conformance-labels.md`) and its
@@ -566,11 +569,21 @@ inductive EvKind
 nondeterministic relation; `Oracles.Contract` is the conjunction of the sheet rows the model may
 assume, and nothing else. -/
 structure Oracles (σ : Sig) where
-  /-- `Qp`: the whole dispatch (`qp-subproblem.md`) -/
+  /-- `Qp`: the whole dispatch (`qp-subproblem.md`). Its input is `qpIn (preDispS …)`, the
+  post-build state BEFORE the S:10405 clear, so it carries the pending rung the dispatch reads:
+  R4's raised regularization (S:10292-10295) and R3's algebra engine (S:6942, in
+  `solve_with_walk`, called at S:10403). -/
   qp : QpIn σ → QpOut σ → Prop
-  /-- `Lad`: the elastic ladder (`elastic-ladder.md`) -/
+  /-- `Lad`: the elastic ladder (`elastic-ladder.md`). Its input is the PRE-dispatch one, as
+  `qp`'s: on the IPQP certified fallback the report is produced inside the dispatch
+  (S:10391 → S:2393-2465, `fallback_report` S:2465), before the S:10405 clear; otherwise it is
+  `run_elastic_ladder` at S:10941-10948, after the clear, on `*engine_` with a fresh
+  `rung_accuracy` override (it reads no rung). One relation covers both, so it takes the input
+  that carries the rung. -/
   lad : QpIn σ → QpOut σ → LadReport σ → Prop
-  /-- `Soc`: the SOC re-solve and its trial evaluation (`soc-subproblem.md`) -/
+  /-- `Soc`: the SOC re-solve and its trial evaluation (`soc-subproblem.md`). Its input is the
+  POST-dispatch one (`qpIn (dispS …)`): the re-solve (S:11555-11570) runs after the S:10405 clear
+  and after S:11382, on `*engine_` with a fresh `soc_overrides`; it reads no rung. -/
   soc : QpIn σ → SocAns σ → Prop
   /-- `Sub`: the restoration sub-solve (`restoration-subsolve.md`) -/
   sub : SubIn σ → SubOut σ → Prop
@@ -993,14 +1006,18 @@ def buildState (s : DState σ) (a : Ans σ) : DState σ :=
 /-- S:10280: a finite subproblem disarms the rollback. -/
 def qpState (s : DState σ) : DState σ := { s with rollback := none }
 
-/-- S:10405: the dispatch consumes the pending rung. -/
+/-- S:10405: AFTER the dispatch has read it (R4 at S:10292-10295, R3 at S:6942), the pending
+rung is cleared. The dispatch's input is the state BEFORE this clear (`preDispS`, `AnsOk`).
+INVALIDATED BY: a read of `pending_rung` moved after S:10405, or the clear moved before a read. -/
 def dispatchState (s : DState σ) : DState σ := { s with pending := none }
 
 /-- S:11380-11383: an optimal answer clears the failure bookkeeping. -/
 def optState (s : DState σ) : DState σ :=
   { s with qpFail := 0, rungs := ∅, pending := none, fp := none }
 
-/-- The QP's input at the post-build state. -/
+/-- The QP's input at a state: the built subproblem, the radius, the seed and the pending rung.
+The dispatch and the ladder read it at the post-build, PRE-dispatch state (`preDispS`), so
+`pending` is the rung `take_rung` left (`qpIn_pending`); the SOC reads it at `dispS`. -/
 def qpIn (s : DState σ) : QpIn σ := ⟨s.qp, s.Δ, s.seed, s.haveSeed, s.pending⟩
 
 /-- `take_rung(r)` (S:10815-10856): records the rung; R1 shrinks the radius; R3/R4 set the
@@ -1368,9 +1385,16 @@ def Ptest (cfg : Cfg) (s : DState σ) (a : Ans σ) : Prop := a.kf = true ∧ ¬ 
 def Pqp (cfg : Cfg) (s : DState σ) (a : Ans σ) : Prop :=
   Ptest cfg s a ∧ a.qf = true ∧ a.s1 = false ∧ a.s2 = false
 
-/-- The state at the elastic test: prelude, build, the S:10280 disarm and the S:10405 dispatch. -/
+/-- The state the QP dispatch reads (S:10286-10403): prelude, build and the S:10280 disarm, BEFORE
+the S:10405 clear. It still holds the pending rung (R4 read at S:10292-10295, R3 at S:6942).
+INVALIDATED BY: a write between S:10280 and the dispatch, or a change to the clear (S:10405). -/
+def preDispS (cfg : Cfg) (s : DState σ) (a : Ans σ) : DState σ :=
+  qpState (buildState (preludeState cfg s a) a)
+
+/-- The state at the elastic test: `preDispS` followed by the S:10405 clear of the pending
+rung. -/
 def dispS (cfg : Cfg) (s : DState σ) (a : Ans σ) : DState σ :=
-  dispatchState (qpState (buildState (preludeState cfg s a) a))
+  dispatchState (preDispS cfg s a)
 
 /-- The routing branch is taken (past the elastic route): `¬Eg`, or `Eg` with a usable ladder. -/
 def PastElastic (a : Ans σ) : Prop := a.eg = false ∨ (a.s3 = false ∧ a.lad.usable = true)
@@ -1461,13 +1485,17 @@ variable {σ : Sig}
 /-- `AnsOk cfg O s a`: every answer the major's path reads is admitted by its oracle. The build
 and the dispatch are read on every path past the exit test; the ladder past `Eg`; the failure-
 step trial values under its pre-gate; the main trial values on the optimal branch; the SOC under
-its gate. Recorded readings carry no constraint here; the replay checks them. -/
+its gate. The dispatch and the ladder take the PRE-dispatch input `qpIn (preDispS …)`, which
+carries the pending rung (S:10292-10295, S:6942; the clear is S:10405); the SOC takes the
+post-dispatch input (S:11555-11570 runs after the clear). Recorded readings carry no constraint
+here; the replay checks them. -/
 def AnsOk (cfg : Cfg) (O : Oracles σ) (s : DState σ) (a : Ans σ) : Prop :=
   let s₁ := preludeState cfg s a
+  let sP := preDispS cfg s a
   let sD := dispS cfg s a
   (Ptest cfg s₁ a → O.build s₁ a.qctx a.qf) ∧
-  (Pqp cfg s₁ a → O.qp (qpIn sD) a.qs) ∧
-  (Pqp cfg s₁ a ∧ a.eg = true ∧ a.s3 = false → O.lad (qpIn sD) a.qs a.lad) ∧
+  (Pqp cfg s₁ a → O.qp (qpIn sP) a.qs) ∧
+  (Pqp cfg s₁ a ∧ a.eg = true ∧ a.s3 = false → O.lad (qpIn sP) a.qs a.lad) ∧
   (Pfail cfg s a ∧ F1pre cfg sD a → ∀ v, a.qs.p = some v → O.ev .values (sD.x + v) a.evF1) ∧
   (Popt0 cfg s a → ∀ v, (qsE a).p = some v → O.ev .values (sD.x + v) a.evT) ∧
   (Popt cfg s a ∧ SocGate cfg s₁ (optS cfg s a) a → O.soc (qpIn sD) a.socA)

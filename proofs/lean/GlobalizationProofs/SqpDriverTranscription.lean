@@ -531,6 +531,37 @@ theorem restoStep_exited {o₁ o₂ : SubOut σ} {s' : DState σ}
       rw [e1, e2, e3, e4, e5, e6, e7, e8]
       rcases hq with ⟨rfl, -⟩ | ⟨rfl, -⟩ <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
+/-! ## 3. The dispatch input carries the pending rung (lead ruling, P1 review finding 1) -/
+
+/-- **The pending rung reaches the QP input** (S:10292-10295 reads R4, S:6942 reads R3, both
+before the S:10405 clear). The dispatch's input `qpIn (preDispS …)` carries the pending rung of
+the major-start state: the prelude (P2-P7), the build (B1/B2) and the S:10280 disarm do not
+write it. The state past the dispatch has it cleared. INVALIDATED BY: a write of `pending_rung`
+between the major's start and S:10403, or a read moved after S:10405. MODEL statement. -/
+theorem qpIn_pending {a : Ans σ} :
+    (qpIn (preDispS cfg s a)).pending = s.pending ∧ (dispS cfg s a).pending = none := by
+  refine ⟨?_, rfl⟩
+  have hs : (seedState cfg s).pending = s.pending := by
+    unfold seedState; split_ifs <;> (try split) <;> rfl
+  have hw : (watchState cfg a.resid (seedState cfg s)).pending = (seedState cfg s).pending := by
+    unfold watchState; split
+    · rfl
+    · dsimp only; split_ifs <;> rfl
+  have hp : (preludeState cfg s a).pending = s.pending := by
+    unfold preludeState; dsimp only; split <;> exact hw.trans hs
+  have hb : (buildState (preludeState cfg s a) a).pending = (preludeState cfg s a).pending := by
+    unfold buildState; dsimp only; split <;> split_ifs <;> rfl
+  exact hb.trans hp
+
+/-- **The QP oracle sees the pending rung** (the useful form of `qpIn_pending`): on admitted
+answers, at a major that reaches the dispatch, the dispatch answer `a.qs` is admitted by `O.qp`
+at an input whose pending rung is the major-start state's (`some .algebra`/`some .reg` after a
+major that took R3/R4, `take_rung` S:10827-10831). MODEL statement. -/
+theorem ansOk_qp_pending {a : Ans σ} (hok : AnsOk cfg O s a)
+    (hP : Pqp cfg (preludeState cfg s a) a) :
+    ∃ i : QpIn σ, O.qp i a.qs ∧ i.pending = s.pending :=
+  ⟨_, hok.2.1 hP, qpIn_pending.1⟩
+
 end
 
 end SqpDriver

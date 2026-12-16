@@ -695,6 +695,8 @@
 'GlobalizationProofs.SqpDriver.restoStep_frame' depends on axioms: [propext, Classical.choice, Quot.sound]
 'GlobalizationProofs.SqpDriver.restoStep_resumed' depends on axioms: [propext, Classical.choice, Quot.sound]
 'GlobalizationProofs.SqpDriver.restoStep_exited' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpDriver.qpIn_pending' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpDriver.ansOk_qp_pending' depends on axioms: [propext, Classical.choice, Quot.sound]
 'GlobalizationProofs.SqpDriver.Label.mem_all' depends on axioms: [propext]
 'GlobalizationProofs.SqpDriver.Label.all_nodup' does not depend on any axioms
 'GlobalizationProofs.SqpDriver.Label.all_length' does not depend on any axioms

@@ -276,7 +276,7 @@ theorem cm_notZero (a : Ans cmSig) (h : (qsE a).regionLimited = true) : ¬ ZeroS
 theorem cm_optS0 : optS cmCfg cmS0 cmA0 =
     { cmS0 with funnel := ⟨100, 100, false, true, false⟩, started := true, stale := false,
                 qpFail := 0, rungs := ∅, pending := none, fp := none, rollback := none } := by
-  simp [optS, optState, dispS, dispatchState, qpState, buildState, preludeState, watchState,
+  simp [optS, optState, dispS, preDispS, dispatchState, qpState, buildState, preludeState, watchState,
     seedState, cmS0, cmA0, cmCfg, cmK, FunnelSt.reset, cmVals, Rd.toR]
   norm_num
 
@@ -354,7 +354,7 @@ theorem cm_optS_fields (q : DState cmSig) (a : Ans cmSig) (hpre : preludeState c
       (optS cmCfg q a).x = q.x ∧ (optS cmCfg q a).iter = q.iter ∧
       (optS cmCfg q a).spentResto = q.spentResto ∧ (optS cmCfg q a).resto = q.resto ∧
       (optS cmCfg q a).stepsAccepted = q.stepsAccepted ∧ (optS cmCfg q a).started = q.started := by
-  simp only [optS, optState, dispS, dispatchState, qpState, hpre, buildState, hb]
+  simp only [optS, optState, dispS, preDispS, dispatchState, qpState, hpre, buildState, hb]
   split_ifs <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 theorem cm_S1 : cmS1.started = true ∧ cmS1.fs = none ∧
@@ -446,7 +446,7 @@ theorem cm_pqp2 : Pqp cmCfg (preludeState cmCfg cmS2 cmA2) cmA2 := by
 theorem cm_Q : cmQ.resto = ⟨0, 0, false⟩ ∧ cmQ.iter = 2 ∧ cmQ.spentResto = 0 ∧
     cmQ.stepsAccepted = 1 := by
   obtain ⟨hi, -, hsp, hr, hsa, -⟩ := cm_S2
-  simp only [cmQ, dispS, cm_prelude2, dispatchState, qpState, buildState]
+  simp only [cmQ, dispS, preDispS, cm_prelude2, dispatchState, qpState, buildState]
   split <;> split_ifs <;> simp [hi, hsp, hr, hsa]
 
 /-- **The restoration book is admissible at the request** (RS-1). -/

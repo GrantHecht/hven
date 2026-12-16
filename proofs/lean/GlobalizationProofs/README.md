@@ -1619,6 +1619,10 @@ replay, `contracts/LINUX-WORKLIST.md` LBL-0). Tolerance gaps in every row: ℝ w
   `restoStep_entries` (entries count admissions, finding 5), `restoStep_frame` (the shell never
   commits or arms the rollback), `restoStep_resumed` (RS-8 writes), `restoStep_exited`
   (RS-10/11/15: only `x`, `λ`, the latch and the book move). Model statements.
+  `qpIn_pending` / `ansOk_qp_pending` (P1 review fix round 2026-12-16, finding 1): the QP
+  dispatch's input is the post-build, PRE-dispatch state `preDispS`, so it carries the pending
+  rung the code reads at S:10292-10295 and S:6942 before the S:10405 clear; the ladder takes the
+  same input, the SOC the post-dispatch one.
 - **Exhaustiveness** (`SqpDriverInvariants`): `Label.mem_all`, `Label.all_nodup`,
   `Label.all_length` (22 labels); `Label.pushSite_sorted`, `Label.pushSite_injective` (22
   distinct push lines of S at the pin, in push-site order); `Leaf.label_surjective`; the

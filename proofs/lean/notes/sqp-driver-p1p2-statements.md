@@ -33,7 +33,7 @@ What this note is:
 | 10 | `pushLatch`, `seedState`, `watchState`, `preludeState`, `buildState`, `qpState`, `dispatchState`, `optState`, `qpIn`, `takeRung`, `rollbackState` | the micro-steps, as total functions |
 | 11 | `RB`, `StopT`, `ExitT`, `noiseOK`, `FloorExit`, `FF`, `nextRung`, `NF`, `LT`, `E1g`, `qsE`, `elasticApplied`, `weightExh`, `F1pre`, `F1gate`, `f1Ctx`, `ZeroStep`, `mainCtx`, `firstV`, `v1`, `F1v`, `SocGate`, `VOut`, `verdictPipe`, `acceptKind`, `commitState`, `C0`, `stoppedState`, `contState` | the label table's named quantities, the verdict pipeline (S:11465-11773) and the commit (C0/C1) |
 | 12 | `RestoResult`, `RefuseEntry`, `RefuseBudget`, `admitState`, `ResumeGate`, `resumeState`, `exitState`, `subCfg`, `restoStep`, `subIn`, `Resto`, `restoOutcome` | restoration as a SUB-SOLVE ORACLE: the transcribed shell around `Sub`, with depth ≤ 1 by construction |
-| 13 | `dispS`, `Ptest`, `Pqp`, `PastElastic`, `Pfail`, `Popt0`, `Popt`, `f1J`, `F1judged`, `F1g`, `failFunnel`, `RouteP`, `RO`, `NFat`, `routedState`, `failState`, `optS`, `vOut`, `rejS`, `shrinkState` | the path prefixes and the per-branch states |
+| 13 | `preDispS`, `dispS`, `Ptest`, `Pqp`, `PastElastic`, `Pfail`, `Popt0`, `Popt`, `f1J`, `F1judged`, `F1g`, `failFunnel`, `RouteP`, `RO`, `NFat`, `routedState`, `failState`, `optS`, `vOut`, `rejS`, `shrinkState` | the path prefixes and the per-branch states |
 | 14 | `AnsOk` | path-aware admissibility: an answer is constrained only if the path reads it |
 | 15 | `Major cfg O : Leaf → DState → Outcome → Prop` | **26 constructors over the 22 labels**, each with its anchor range and a one-line "INVALIDATED BY" |
 | 16 | `Step`, `Reach`, `IsLeafRun`, `InitRadius`, `Init`, `RestoAns`, `RunMajorSig` | runs, the initial state, and the TYPE of `runMajor` |
@@ -579,3 +579,12 @@ Found in the P1 long push (2026-12-16):
 10. **`runMajor_cases` assumes QP-14, as §3 foresaw**, and the restoration answers are admitted
     path-aware (`RestoAnsOk`: the `Sub` oracle at the path's request only, exactly as `Resto`).
     The converse direction (`runMajor_complete`) needs no contract row.
+
+P1 review fix round, 2026-12-16 (lead rulings on the review of `d1741ec25`; recorded in
+`contracts/README.md` corrections 18-23; P1 stays UNREVIEWED until the scoped re-review):
+
+11. **P1 review fix round 2026-12-16, finding 1.** The QP oracle now takes the post-build,
+    PRE-dispatch state (`preDispS`), so it sees the pending rung the dispatch reads (S:10292-10295,
+    S:6942) before the S:10405 clear. `O.lad` takes the same input (the IPQP fallback's report is
+    produced inside the dispatch); `O.soc` keeps `dispS` (S:11555-11570 runs after the clear).
+    Lemmas `qpIn_pending`, `ansOk_qp_pending`.

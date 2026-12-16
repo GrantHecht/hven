@@ -231,3 +231,24 @@ the design before P1 transcribes the affected constructor.
     if it returns a fresh `FunnelStrategy`. The lead also accepted corrections 9 and 10 of that
     note (`Ans.rbBest`; QP-14 and the path-aware restoration answers), the scope additions and
     the re-pin (15 above).
+
+## P1 review fix round (2026-12-16)
+
+The independent review of P1 at `d1741ec25` raised five blocking findings; the lead checked each
+against the Lean source and the v0.2.0 C++ and ruled on all five, plus one addition (finding 6).
+P1 stays UNREVIEWED until the scoped re-review.
+
+18. **P1 review fix round 2026-12-16, finding 1: the QP oracle saw the retry rung cleared.**
+    `dispS` applies `dispatchState` (`pending := none`, S:10405), and `AnsOk` passed
+    `qpIn (dispS …)` to `O.qp`, so the oracle never saw a pending rung. The code READS it first:
+    R4's raised regularization at S:10292-10295, R3's algebra engine at S:6942 (in
+    `solve_with_walk`, called at S:10403), and clears it only at S:10405. Fix: new
+    `preDispS` (prelude, build, the S:10280 disarm, before the clear), `dispS := dispatchState ∘
+    preDispS`, and `AnsOk` gives `O.qp` the input `qpIn (preDispS …)`. `O.lad` takes the
+    pre-dispatch input too: on the IPQP certified fallback the ladder report is produced inside the
+    dispatch (S:10391 → S:2393-2465), before the clear; the direct `run_elastic_ladder`
+    (S:10941-10948) runs after it and reads no rung, and one relation covers both. `O.soc` keeps
+    the post-dispatch input: the SOC re-solve (S:11555-11570) runs after S:10405 and S:11382 on
+    `*engine_` with a fresh override. New lemmas `qpIn_pending` (the dispatch input's `pending`
+    is the major-start state's; `dispS`'s is `none`) and `ansOk_qp_pending` (on admitted answers
+    the QP oracle admitted `a.qs` at an input carrying that rung).

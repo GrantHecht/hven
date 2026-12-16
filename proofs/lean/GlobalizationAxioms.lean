@@ -510,6 +510,8 @@ import GlobalizationProofs
 #print axioms GlobalizationProofs.SqpDriver.restoStep_frame
 #print axioms GlobalizationProofs.SqpDriver.restoStep_resumed
 #print axioms GlobalizationProofs.SqpDriver.restoStep_exited
+#print axioms GlobalizationProofs.SqpDriver.qpIn_pending
+#print axioms GlobalizationProofs.SqpDriver.ansOk_qp_pending
 #print axioms GlobalizationProofs.SqpDriver.Label.mem_all
 #print axioms GlobalizationProofs.SqpDriver.Label.all_nodup
 #print axioms GlobalizationProofs.SqpDriver.Label.all_length
