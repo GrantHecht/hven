@@ -1,0 +1,876 @@
+import GlobalizationProofs.IpmV021Commit
+
+/-!
+# Filter line-search termination in absolute units, with second-order correction at the first trial
+
+**Status: PROVED; UNREVIEWED (PROCESS rule 2).** Statements approved by the lead with rulings
+(a)–(g) (`notes/ipm-ls-termination-statements.md`). Kind (B): theorems about an ABSTRACT
+line-search rule. **No hven code is cited or claimed**: no file or line is anchored here, and the
+rule is the one the statements note fixes, not a transcription of any code. Exact reals (rule 7).
+
+**The rule (one line search from a state `st`; WB06 Algorithm A steps A-5.1–A-5.10, A-9).** The
+first trial is the top rung `αtop x` (the fraction-to-boundary step `α_max`, WB06 (15a), given;
+A-5.1). If it is not acceptable (A-5.3/A-5.4), up to `pmax` second-order corrections are tried at
+that rung only (A-5.5–A-5.9, the corrected points abstract: `SocRule.pt`), each judged by the
+switching condition and the Armijo right-hand side of the ORIGINAL model at `αtop x` (A-5.8, so
+`AccPt`). Then the rungs `αtop x · r^j`, `j ≥ 1`, are tried (A-5.10; WB06 fixes `r = 1/2`); a
+rung is first compared with `α_min` (STRICT `<`, as in A-5.10 and WB05 Algorithm I step 4.2) and,
+if below, NOT evaluated: the search goes to restoration (A-9). Absolute units: the trial
+parameter is the absolute step (`D.trial x α = x + α d`), and `α_min` is compared in the same
+units (rule 8: it must read the same absolute slope as the switching condition and the model).
+
+**Modelling choices** (each also stated where it is used):
+* `pmax = 0` reads as "no SOC" (`SocReached` requires `1 ≤ p ≤ pmax`). The literal A-5.9 with
+  `pmax = 0` would not bound the SOC loop (A-5.5 sets `p ← 1`, so `p = pmax` never fires). The lead
+  reports that this reading is how the code behaves (no correction is built at `pmax = 0`) and
+  accepted it (ruling (a)).
+* An UN-EVALUABLE trial (an evaluation error) is modelled as NOT `Acceptable`: the lead reports
+  that the code counts it as a rejected rung (ruling (c)); WB06 (the paragraph after A-9) also
+  rejects such a step size at once. `D.meas` is total, so the model represents such a rung only by
+  its rejection. The termination theorems read acceptance only through excluded middle, so they
+  hold whatever the acceptance outcome of each rung is; `hwin` (the window) excludes eval errors
+  inside the window.
+* The un-floored `α_min` is W&B05 (18) (`FilterParams.alphaMin`) or WB06 (23) (`alphaMin23`).
+  The FLOORED rule (a positive `α_min` floor, as the lead describes the code) and a hard trial cap
+  are modelled in the section "The floored rule and the hard trial cap".
+
+**What is proved.**
+* `ls_terminates_alphaMin` (UNCONDITIONAL; the explicit bound): with `0 < r < 1`, `αtop > 0` and
+  `α_min > 0`, exactly one terminating trace exists and its trial count is at most
+  `1 + pmax + Jmin`, `Jmin = ⌊log_r(α_min/αtop)⌋₊`. Attained (`IpmLineSearchConsistency`).
+* `ls_terminates_window` (CONDITIONAL SCHEMA on the window `hwin`), `ls_terminates_min`.
+* `ls_terminates_floored`, `ls_capped_terminates`, `ls_capped_floored`: the floored corollary and
+  the cap; `floored_restore_at_feasible` (RULE-LEVEL): the floored rule CAN request restoration at
+  a feasible point.
+* Bridges to the reviewed `Commit` of `IpmV021Commit`: `lsOut_restore_hrej`,
+  `lsOut_ladder_commit` (non-SOC, non-restore outcomes only), `lsOut_restore_theta_pos` (the
+  un-floored (18)/(23) rule only).
+
+**Tolerance gaps (rule 7).** Exact reals throughout. Not modelled: floating-point rungs (the code
+computes `r^j` by repeated multiplication, so a rung can land on either side of `α_min`; `Jmin`
+matches a code loop counter only up to rounding at the boundary rung), the toleranced filter
+test, toleranced θ comparisons in the SOC gate and the `κ_soc` test, the θ_min gate of WB06 Case I
+(inherited from `FilterParams.switching`). One μ-phase, fixed filter during the search.
+-/
+
+namespace GlobalizationProofs
+
+namespace IpmV021
+
+namespace LSTerm
+
+open Classical
+
+variable {X : Type} (P : FilterParams) (η : ℝ) (D : LSData X)
+
+/-- Acceptance of a point `y` judged at step `α`: the filter test on `y`, with the switching
+condition (W&B05 (9) = WB06 (19)) and the Armijo right-hand side (W&B05 (11) = WB06 (20)) read on
+the ORIGINAL model at `α` (WB06 §2.4 and A-5.8). Exact reals (rule 7). -/
+def AccPt (st : FSt X) (α : ℝ) (y : X) : Prop :=
+  ((D.meas y).pair ∉ st.s ∧ P.switching (curM D st) (D.model st.x α) α ∧
+      armijo η (curM D st) (D.meas y) (D.model st.x α)) ∨
+  ((D.meas y).pair ∉ st.s ∧ ¬ P.switching (curM D st) (D.model st.x α) α ∧
+      P.suffRed (curM D st) (D.meas y))
+
+/-- At the trial point itself, `AccPt` IS `Acceptable` (definitional). -/
+theorem accPt_trial (st : FSt X) (α : ℝ) :
+    AccPt P η D st α (D.trial st.x α) ↔ Acceptable (P.strategy P.openRegion) η D st α :=
+  Iff.rfl
+
+/-- The SOC rule, abstract: the cap `pmax`, the decrease fraction `κsoc`, and the oracle of
+corrected points `pt x p` (`p ≥ 1`); WB06 (24)–(28) abstracted (the direction and its step are
+not modelled). `pmax = 0` reads as "no SOC" (lead's ruling (a); see the module header). -/
+structure SocRule (X : Type) where
+  pmax : ℕ
+  κsoc : ℝ
+  pt : X → ℕ → X
+
+/-- `θ_old` before SOC trial `p`: `θ(x)` for `p = 1` (A-5.5), else `θ` of trial `p − 1` (A-5.9). -/
+noncomputable def socθold (S : SocRule X) (x : X) (p : ℕ) : ℝ :=
+  if p ≤ 1 then (D.meas x).θ else (D.meas (S.pt x (p - 1))).θ
+
+/-- The SOC gate (WB06 A-5.5, `l = 0` case): `θ(x(α_{k,0})) ≥ θ(x)`. Exact (rule 7). -/
+def socGate (αtop : X → ℝ) (st : FSt X) : Prop :=
+  (curM D st).θ ≤ (trialM D st (αtop st.x)).θ
+
+/-- SOC trial `p` is performed: `1 ≤ p ≤ pmax`, the gate holds, and every earlier SOC trial
+`q < p` was rejected (A-5.8 → A-5.9) after passing the filter (A-5.7 did not abort) and the
+`κsoc` decrease (A-5.9 did not abort). -/
+def SocReached (αtop : X → ℝ) (S : SocRule X) (st : FSt X) (p : ℕ) : Prop :=
+  1 ≤ p ∧ p ≤ S.pmax ∧ socGate D αtop st ∧
+    ∀ q, 1 ≤ q → q < p →
+      ¬ AccPt P η D st (αtop st.x) (S.pt st.x q) ∧ (D.meas (S.pt st.x q)).pair ∉ st.s ∧
+        (D.meas (S.pt st.x q)).θ ≤ S.κsoc * socθold D S st.x q
+
+/-- Number of SOC trials performed. -/
+noncomputable def socCount (αtop : X → ℝ) (S : SocRule X) (st : FSt X) : ℕ :=
+  ((Finset.Icc 1 S.pmax).filter (fun p => SocReached P η D αtop S st p)).card
+
+/-- **The terminating traces of ONE line search from `st`** (WB06 A-5.1–A-5.10 and A-9, `r` for
+the backtracking factor ½, rung `j` is `αtop st.x * r ^ j`). Each constructor carries its
+first-event conditions, so at most one applies (`lsOut_unique`).
+* `first`: the first trial (rung 0) is acceptable.
+* `soc p`: rung 0 rejected, SOC trial `p` performed and accepted.
+* `rung j`: rung 0 and every SOC trial rejected, rungs `1..j` at or above `α_min`, rungs
+  `1..j−1` rejected, rung `j` accepted.
+* `restore j`: as above up to rung `j − 1`, and rung `j` is STRICTLY below `α_min`, so it is
+  not evaluated and the search goes to restoration (A-9).
+An un-evaluable trial is a rejected rung (lead's ruling (c)). Exact reals (rule 7). -/
+inductive LSOut (r : ℝ) (αtop αmin : X → ℝ) (S : SocRule X) (st : FSt X) : Type
+  | first (hacc : Acceptable (P.strategy P.openRegion) η D st (αtop st.x))
+  | soc (p : ℕ) (hrej0 : ¬ Acceptable (P.strategy P.openRegion) η D st (αtop st.x))
+      (hreach : SocReached P η D αtop S st p)
+      (hacc : AccPt P η D st (αtop st.x) (S.pt st.x p))
+  | rung (j : ℕ) (hj : 1 ≤ j)
+      (hrej0 : ¬ Acceptable (P.strategy P.openRegion) η D st (αtop st.x))
+      (hsoc : ∀ p, SocReached P η D αtop S st p → ¬ AccPt P η D st (αtop st.x) (S.pt st.x p))
+      (hmin : ∀ i, 1 ≤ i → i ≤ j → αmin st.x ≤ αtop st.x * r ^ i)
+      (hprev : ∀ i, 1 ≤ i → i < j →
+        ¬ Acceptable (P.strategy P.openRegion) η D st (αtop st.x * r ^ i))
+      (hacc : Acceptable (P.strategy P.openRegion) η D st (αtop st.x * r ^ j))
+  | restore (j : ℕ) (hj : 1 ≤ j)
+      (hrej0 : ¬ Acceptable (P.strategy P.openRegion) η D st (αtop st.x))
+      (hsoc : ∀ p, SocReached P η D αtop S st p → ¬ AccPt P η D st (αtop st.x) (S.pt st.x p))
+      (hmin : ∀ i, 1 ≤ i → i < j → αmin st.x ≤ αtop st.x * r ^ i)
+      (hprev : ∀ i, 1 ≤ i → i < j →
+        ¬ Acceptable (P.strategy P.openRegion) η D st (αtop st.x * r ^ i))
+      (hlow : αtop st.x * r ^ j < αmin st.x)
+
+variable {P η D}
+
+/-- Trials evaluated: trial points and SOC points. The rung that fails `α_min` is not one. -/
+noncomputable def LSOut.trials {r : ℝ} {αtop αmin : X → ℝ} {S : SocRule X} {st : FSt X} :
+    LSOut P η D r αtop αmin S st → ℕ
+  | .first _ => 1
+  | .soc p .. => 1 + p
+  | .rung j .. => 1 + socCount P η D αtop S st + j
+  | .restore j .. => 1 + socCount P η D αtop S st + (j - 1)
+
+/-- The outcome is a restoration request. -/
+def LSOut.IsRestore {r : ℝ} {αtop αmin : X → ℝ} {S : SocRule X} {st : FSt X} :
+    LSOut P η D r αtop αmin S st → Prop
+  | .restore .. => True
+  | _ => False
+
+/-- The outcome is an SOC accept. -/
+def LSOut.IsSoc {r : ℝ} {αtop αmin : X → ℝ} {S : SocRule X} {st : FSt X} :
+    LSOut P η D r αtop αmin S st → Prop
+  | .soc .. => True
+  | _ => False
+
+/-- Rungs `j ≥ 1` at or above `α_min`: exactly `j ≤ Jmin` (`rung_ge_iff`),
+`Jmin = ⌊log_r(m/a)⌋₊ = ⌊log(m/a) / log r⌋₊`. -/
+noncomputable def Jmin (r a m : ℝ) : ℕ := ⌊Real.logb r (m / a)⌋₊
+
+/-- First rung at or below the window top `ᾱ` (`window_le_iff`), `⌈log_r(ᾱ/a)⌉₊`. -/
+noncomputable def Jwin (r a ᾱ : ℝ) : ℕ := ⌈Real.logb r (ᾱ / a)⌉₊
+
+/-! ## Rung arithmetic -/
+
+/-- A rung `j ≥ 1` is at or above `m > 0` iff `j ≤ Jmin`. -/
+theorem rung_ge_iff {r a m : ℝ} (hr0 : 0 < r) (hr1 : r < 1) (ha : 0 < a) (hm : 0 < m)
+    {j : ℕ} (hj : 1 ≤ j) : m ≤ a * r ^ j ↔ j ≤ Jmin r a m := by
+  unfold Jmin
+  rw [Nat.le_floor_iff' (by omega)]
+  have hma : 0 < m / a := div_pos hm ha
+  have hlr : Real.log r < 0 := Real.log_neg hr0 hr1
+  have hrj : 0 < r ^ j := pow_pos hr0 j
+  rw [show m ≤ a * r ^ j ↔ m / a ≤ r ^ j by rw [div_le_iff₀ ha, mul_comm]]
+  rw [← Real.log_le_log_iff hma hrj, Real.log_pow, Real.logb, le_div_iff_of_neg hlr]
+
+/-- `Jwin ≤ n` iff rung `n` is at or below the window top `ᾱ > 0`. -/
+theorem window_le_iff {r a ᾱ : ℝ} (hr0 : 0 < r) (hr1 : r < 1) (ha : 0 < a) (hᾱ : 0 < ᾱ)
+    (n : ℕ) : Jwin r a ᾱ ≤ n ↔ a * r ^ n ≤ ᾱ := by
+  unfold Jwin
+  rw [Nat.ceil_le]
+  have hba : 0 < ᾱ / a := div_pos hᾱ ha
+  have hlr : Real.log r < 0 := Real.log_neg hr0 hr1
+  rw [show a * r ^ n ≤ ᾱ ↔ r ^ n ≤ ᾱ / a by rw [le_div_iff₀ ha, mul_comm]]
+  rw [← Real.log_le_log_iff (pow_pos hr0 n) hba, Real.log_pow, Real.logb,
+    div_le_iff_of_neg hlr]
+
+/-- The rung `Jwin` is at or below the window top. -/
+theorem rung_le_window {r a ᾱ : ℝ} (hr0 : 0 < r) (hr1 : r < 1) (ha : 0 < a) (hᾱ : 0 < ᾱ) :
+    a * r ^ Jwin r a ᾱ ≤ ᾱ :=
+  (window_le_iff hr0 hr1 ha hᾱ _).mp le_rfl
+
+/-- `Jmin` is antitone in the threshold: a larger `α_min` leaves fewer rungs. -/
+theorem Jmin_anti {r a m₁ m₂ : ℝ} (hr0 : 0 < r) (hr1 : r < 1) (ha : 0 < a) (hm₁ : 0 < m₁)
+    (h : m₁ ≤ m₂) : Jmin r a m₂ ≤ Jmin r a m₁ := by
+  rcases Nat.eq_zero_or_pos (Jmin r a m₂) with h0 | hpos
+  · rw [h0]; exact Nat.zero_le _
+  · have hm₂ : 0 < m₂ := lt_of_lt_of_le hm₁ h
+    have h2 := (rung_ge_iff hr0 hr1 ha hm₂ hpos).mpr le_rfl
+    exact (rung_ge_iff hr0 hr1 ha hm₁ hpos).mp (le_trans h h2)
+
+/-- The rungs strictly decrease. -/
+theorem rung_lt_rung {r a : ℝ} (hr0 : 0 < r) (hr1 : r < 1) (ha : 0 < a) {i j : ℕ}
+    (hij : i < j) : a * r ^ j < a * r ^ i :=
+  mul_lt_mul_of_pos_left (pow_lt_pow_right_of_lt_one₀ hr0 hr1 hij) ha
+
+/-- The number of SOC trials is at most `pmax`. -/
+theorem socCount_le (αtop : X → ℝ) (S : SocRule X) (st : FSt X) :
+    socCount P η D αtop S st ≤ S.pmax := by
+  unfold socCount
+  refine (Finset.card_filter_le _ _).trans ?_
+  simp
+
+/-! ## Uniqueness and termination -/
+
+/-- **At most one terminating trace.** Any two outcomes of the same line search are equal: the
+constructors' first-event conditions exclude each other. No hypotheses. -/
+theorem lsOut_unique {r : ℝ} {αtop αmin : X → ℝ} {S : SocRule X} {st : FSt X}
+    (o₁ o₂ : LSOut P η D r αtop αmin S st) : o₁ = o₂ := by
+  cases o₁ with
+  | first hacc =>
+    cases o₂ with
+    | first => rfl
+    | soc _ hrej0 => exact absurd hacc hrej0
+    | rung _ _ hrej0 => exact absurd hacc hrej0
+    | restore _ _ hrej0 => exact absurd hacc hrej0
+  | soc p hrej0 hreach hacc =>
+    cases o₂ with
+    | first hacc' => exact absurd hacc' hrej0
+    | soc p' _ hreach' hacc' =>
+      rcases lt_trichotomy p p' with h | h | h
+      · exact absurd hacc ((hreach'.2.2.2 p hreach.1 h).1)
+      · subst h; rfl
+      · exact absurd hacc' ((hreach.2.2.2 p' hreach'.1 h).1)
+    | rung _ _ _ hsoc => exact absurd hacc (hsoc p hreach)
+    | restore _ _ _ hsoc => exact absurd hacc (hsoc p hreach)
+  | rung j hj hrej0 hsoc hmin hprev hacc =>
+    cases o₂ with
+    | first hacc' => exact absurd hacc' hrej0
+    | soc p _ hreach hacc' => exact absurd hacc' (hsoc p hreach)
+    | rung j' hj' _ _ _ hprev' hacc' =>
+      rcases lt_trichotomy j j' with h | h | h
+      · exact absurd hacc (hprev' j hj h)
+      · subst h; rfl
+      · exact absurd hacc' (hprev j' hj' h)
+    | restore j' hj' _ _ _ hprev' hlow' =>
+      rcases lt_or_ge j j' with h | h
+      · exact absurd hacc (hprev' j hj h)
+      · exact absurd (hmin j' hj' h) (not_le.mpr hlow')
+  | restore j hj hrej0 hsoc hmin hprev hlow =>
+    cases o₂ with
+    | first hacc' => exact absurd hacc' hrej0
+    | soc p _ hreach hacc' => exact absurd hacc' (hsoc p hreach)
+    | rung j' hj' _ _ hmin' _ hacc' =>
+      rcases lt_or_ge j' j with h | h
+      · exact absurd hacc' (hprev j' hj' h)
+      · exact absurd (hmin' j hj h) (not_le.mpr hlow)
+    | restore j' hj' _ _ hmin' _ hlow' =>
+      rcases lt_trichotomy j j' with h | h | h
+      · exact absurd (hmin' j hj h) (not_le.mpr hlow)
+      · subst h; rfl
+      · exact absurd (hmin j' hj' h) (not_le.mpr hlow')
+
+/-- Existence from an event: if some rung `j ≥ 1` is acceptable or below `α_min`, the line
+search terminates (the first such rung is the ladder's event). -/
+theorem ls_exists_of_event {r : ℝ} {αtop αmin : X → ℝ} (S : SocRule X) (st : FSt X)
+    (hev : ∃ j, 1 ≤ j ∧ (Acceptable (P.strategy P.openRegion) η D st (αtop st.x * r ^ j) ∨
+      αtop st.x * r ^ j < αmin st.x)) :
+    Nonempty (LSOut P η D r αtop αmin S st) := by
+  by_cases h0 : Acceptable (P.strategy P.openRegion) η D st (αtop st.x)
+  · exact ⟨.first h0⟩
+  by_cases hs : ∃ p, SocReached P η D αtop S st p ∧ AccPt P η D st (αtop st.x) (S.pt st.x p)
+  · obtain ⟨p, hp, hacc⟩ := hs
+    exact ⟨.soc p h0 hp hacc⟩
+  have hsoc : ∀ p, SocReached P η D αtop S st p → ¬ AccPt P η D st (αtop st.x) (S.pt st.x p) :=
+    fun p hp hacc => hs ⟨p, hp, hacc⟩
+  have hspec := Nat.find_spec hev
+  have hbefore : ∀ i, 1 ≤ i → i < Nat.find hev →
+      ¬ Acceptable (P.strategy P.openRegion) η D st (αtop st.x * r ^ i) ∧
+        αmin st.x ≤ αtop st.x * r ^ i := by
+    intro i hi hlt
+    have hn := Nat.find_min hev hlt
+    push Not at hn
+    exact (hn hi)
+  by_cases hlow : αtop st.x * r ^ Nat.find hev < αmin st.x
+  · exact ⟨.restore (Nat.find hev) hspec.1 h0 hsoc (fun i hi hlt => (hbefore i hi hlt).2)
+      (fun i hi hlt => (hbefore i hi hlt).1) hlow⟩
+  · have hacc := hspec.2.resolve_right hlow
+    refine ⟨.rung (Nat.find hev) hspec.1 h0 hsoc (fun i hi hle => ?_)
+      (fun i hi hlt => (hbefore i hi hlt).1) hacc⟩
+    rcases hle.lt_or_eq with hlt | heq
+    · exact (hbefore i hi hlt).2
+    · rw [heq]; exact not_lt.mp hlow
+
+/-- **Termination with the explicit bound (UNCONDITIONAL in the rule's data).** With
+`0 < r < 1`, a positive top rung `αtop` and a positive `α_min` at the current point, the line
+search has a terminating trace (unique by `lsOut_unique`) and every trace evaluates at most
+`1 + pmax + Jmin` trials, `Jmin = ⌊log_r(α_min/αtop)⌋₊` (the rungs `j ≥ 1` evaluated are exactly
+`1..Jmin`; A-5.10 restores on STRICT `<`). The bound is attained (`ls_bound_attained`). Under
+W&B05 (18) `α_min > 0` holds when `θ > 0` (`alphaMin_pos`, W&B05 Remark 1) and when `gᵀd ≥ 0`.
+Exact reals (rule 7): the code's rung and `α_min` are floating point, and its trial count matches
+`Jmin` only up to rounding at the boundary rung. -/
+theorem ls_terminates_alphaMin {r : ℝ} {αtop αmin : X → ℝ} (S : SocRule X) (st : FSt X)
+    (hr0 : 0 < r) (hr1 : r < 1) (hαtop : 0 < αtop st.x) (hαmin : 0 < αmin st.x) :
+    Nonempty (LSOut P η D r αtop αmin S st) ∧ ∀ o : LSOut P η D r αtop αmin S st,
+      o.trials ≤ 1 + S.pmax + Jmin r (αtop st.x) (αmin st.x) := by
+  refine ⟨ls_exists_of_event S st ?_, fun o => ?_⟩
+  · obtain ⟨l, hl⟩ := exists_pow_lt_of_lt_one (div_pos hαmin hαtop) hr1
+    refine ⟨l + 1, by omega, Or.inr ?_⟩
+    have h1 : r ^ (l + 1) ≤ r ^ l := pow_le_pow_of_le_one hr0.le hr1.le (Nat.le_succ l)
+    rw [lt_div_iff₀ hαtop] at hl
+    nlinarith
+  · have hsc := socCount_le (P := P) (η := η) (D := D) αtop S st
+    cases o with
+    | first => simp only [LSOut.trials]; omega
+    | soc p _ hreach => simp only [LSOut.trials]; have := hreach.2.1; omega
+    | rung j hj _ _ hmin =>
+      have := (rung_ge_iff hr0 hr1 hαtop hαmin hj).mp (hmin j hj le_rfl)
+      simp only [LSOut.trials]; omega
+    | restore j hj _ _ hmin =>
+      simp only [LSOut.trials]
+      rcases Nat.lt_or_ge j 2 with h | h
+      · omega
+      · have := (rung_ge_iff hr0 hr1 hαtop hαmin (by omega : 1 ≤ j - 1)).mp
+          (hmin (j - 1) (by omega) (by omega))
+        omega
+
+/-- **CONDITIONAL SCHEMA: termination from a window.** If every step `α ∈ (0, ᾱ]` is acceptable
+(`hwin`, the hard part), the line search terminates within `1 + pmax + Jwin` trials,
+`Jwin = ⌈log_r(ᾱ/αtop)⌉₊` (the first rung at or below `ᾱ`), and with `α_min ≤ 0` it does not
+restore. This is the case `α_min = 0` (under W&B05 (18): `θ = 0` and `gᵀd < 0`), where the
+`α_min` exit never fires; `ls_no_outcome_without_window` shows that `hwin` cannot be dropped, and
+`window_at_feasible` derives it from IL7-type rows (a conditional schema too). An eval error in the
+window violates `hwin`. Exact reals (rule 7). -/
+theorem ls_terminates_window {r : ℝ} {αtop αmin : X → ℝ} (S : SocRule X) (st : FSt X)
+    (hr0 : 0 < r) (hr1 : r < 1) (hαtop : 0 < αtop st.x) {ᾱ : ℝ} (hᾱ : 0 < ᾱ)
+    (hwin : ∀ α, 0 < α → α ≤ ᾱ → Acceptable (P.strategy P.openRegion) η D st α) :
+    Nonempty (LSOut P η D r αtop αmin S st) ∧ ∀ o : LSOut P η D r αtop αmin S st,
+      o.trials ≤ 1 + S.pmax + Jwin r (αtop st.x) ᾱ ∧ (αmin st.x ≤ 0 → ¬ o.IsRestore) := by
+  have hrpos : ∀ j : ℕ, 0 < αtop st.x * r ^ j := fun j => mul_pos hαtop (pow_pos hr0 j)
+  have hwinJ : ∀ n, Jwin r (αtop st.x) ᾱ ≤ n →
+      Acceptable (P.strategy P.openRegion) η D st (αtop st.x * r ^ n) := fun n hn =>
+    hwin _ (hrpos n) ((window_le_iff hr0 hr1 hαtop hᾱ n).mp hn)
+  -- after a rejected first trial, `Jwin ≥ 1`
+  have hJ1 : ¬ Acceptable (P.strategy P.openRegion) η D st (αtop st.x) →
+      1 ≤ Jwin r (αtop st.x) ᾱ := by
+    intro h0
+    by_contra hc
+    have := hwinJ 0 (by omega)
+    rw [pow_zero, mul_one] at this
+    exact h0 this
+  refine ⟨ls_exists_of_event S st ⟨max 1 (Jwin r (αtop st.x) ᾱ), le_max_left _ _,
+    Or.inl (hwinJ _ (le_max_right _ _))⟩, fun o => ⟨?_, ?_⟩⟩
+  · have hsc := socCount_le (P := P) (η := η) (D := D) αtop S st
+    cases o with
+    | first => simp only [LSOut.trials]; omega
+    | soc p _ hreach => simp only [LSOut.trials]; have := hreach.2.1; omega
+    | rung j hj hrej0 _ _ hprev =>
+      have h1 := hJ1 hrej0
+      have : j ≤ Jwin r (αtop st.x) ᾱ := by
+        by_contra hc
+        exact hprev _ h1 (by omega) (hwinJ _ le_rfl)
+      simp only [LSOut.trials]; omega
+    | restore j hj hrej0 _ _ hprev =>
+      have h1 := hJ1 hrej0
+      have : j ≤ Jwin r (αtop st.x) ᾱ := by
+        by_contra hc
+        exact hprev _ h1 (by omega) (hwinJ _ le_rfl)
+      simp only [LSOut.trials]; omega
+  · intro hle hres
+    cases o with
+    | restore j _ _ _ _ _ hlow => linarith [hrpos j]
+    | _ => exact hres.elim
+
+/-- **Both: the minimum of the two bounds.** With `α_min > 0` AND a window, the trial count is
+at most `1 + pmax + min(Jmin, Jwin)`. The window part is a CONDITIONAL SCHEMA on `hwin`. Exact
+reals (rule 7). -/
+theorem ls_terminates_min {r : ℝ} {αtop αmin : X → ℝ} (S : SocRule X) (st : FSt X)
+    (hr0 : 0 < r) (hr1 : r < 1) (hαtop : 0 < αtop st.x) (hαmin : 0 < αmin st.x)
+    {ᾱ : ℝ} (hᾱ : 0 < ᾱ)
+    (hwin : ∀ α, 0 < α → α ≤ ᾱ → Acceptable (P.strategy P.openRegion) η D st α) :
+    Nonempty (LSOut P η D r αtop αmin S st) ∧ ∀ o : LSOut P η D r αtop αmin S st, o.trials ≤
+      1 + S.pmax + min (Jmin r (αtop st.x) (αmin st.x)) (Jwin r (αtop st.x) ᾱ) := by
+  have hA := ls_terminates_alphaMin (P := P) (η := η) (D := D) S st hr0 hr1 hαtop hαmin
+  have hW := ls_terminates_window (P := P) (η := η) (D := D) (αmin := αmin) S st hr0 hr1 hαtop
+    hᾱ hwin
+  refine ⟨hA.1, fun o => ?_⟩
+  have h1 := hA.2 o
+  have h2 := (hW.2 o).1
+  omega
+
+/-! ## Restoration needs `α_min > 0`; the un-floored rules restore only at `θ > 0` -/
+
+/-- A restore outcome forces `α_min > 0` at the current point (the rung below it is positive). -/
+theorem lsOut_restore_alphaMin_pos {r : ℝ} {αtop αmin : X → ℝ} {S : SocRule X} {st : FSt X}
+    (hr0 : 0 < r) (hαtop : 0 < αtop st.x) (o : LSOut P η D r αtop αmin S st)
+    (hres : o.IsRestore) : 0 < αmin st.x := by
+  cases o with
+  | restore j _ _ _ _ _ hlow => linarith [mul_pos hαtop (pow_pos hr0 j)]
+  | _ => exact hres.elim
+
+/-- **Restoration only at `θ > 0`, for the UN-FLOORED W&B05 (18) rule.** If `α_min` is W&B05 (18)
+(`FilterParams.alphaMin`) on a slope `gd` with IL4's form at the current point
+(`θ = 0 ⇒ gd < 0`, W&B05 Lemma 4 (28)), a restore outcome has `θ > 0`: at `θ = 0` with `gd < 0`,
+(18) is `0`, and a positive rung is never below it. This is what `Commit.restore`'s `hθ` needs.
+Rule 8: `gd` must be the absolute slope of the model the switching test reads. **It is FALSE for
+the floored rule** (`floored_restore_at_feasible`): the floor is positive at `θ = 0`. Exact reals
+(rule 7). -/
+theorem lsOut_restore_theta_pos {r : ℝ} {αtop : X → ℝ} {S : SocRule X} {st : FSt X}
+    {γα : ℝ} {gd : X → ℝ}
+    (hL4 : (curM D st).θ = 0 → gd st.x < 0) (hr0 : 0 < r) (hαtop : 0 < αtop st.x)
+    (o : LSOut P η D r αtop (fun x => P.alphaMin γα (D.meas x).θ (gd x)) S st)
+    (hres : o.IsRestore) : 0 < (curM D st).θ := by
+  have hpos := lsOut_restore_alphaMin_pos hr0 hαtop o hres
+  rcases (curM D st).θ_nonneg.lt_or_eq with h | h
+  · exact h
+  · exfalso
+    have hg := hL4 h.symm
+    have h0 : (D.meas st.x).θ = 0 := h.symm
+    simp only [FilterParams.alphaMin, hg, ↓reduceIte, h0, mul_zero, zero_div,
+      Real.zero_rpow (by linarith [P.hsθ] : P.sθ ≠ 0), min_self] at hpos
+    rw [min_eq_right P.hγθ0.le, mul_zero] at hpos
+    exact lt_irrefl _ hpos
+
+/-- WB06 (23), the minimal trial step size of the implementation paper: as W&B05 (18) when
+`θ ≤ θ_min`, without its third term when `θ > θ_min`, and `γ_α γ_θ` when `gᵀd ≥ 0`. Exact
+transcription (real powers); the code's `α_min` is not claimed to be this (it is floored, see
+below). -/
+noncomputable def alphaMin23 (P : FilterParams) (γα θmin θ gd : ℝ) : ℝ :=
+  if gd < 0 then
+    (if θ ≤ θmin then γα * min P.γθ (min (P.γφ * θ / (-gd)) (P.δ * θ ^ P.sθ / (-gd) ^ P.sφ))
+     else γα * min P.γθ (P.γφ * θ / (-gd)))
+  else γα * P.γθ
+
+/-- **Restoration only at `θ > 0`, for the UN-FLOORED WB06 (23) rule.** As
+`lsOut_restore_theta_pos`, with `α_min` = WB06 (23) at any `θ_min`. **FALSE for the floored rule**
+(`floored_restore_at_feasible`). Exact reals (rule 7). -/
+theorem lsOut_restore_theta_pos23 {r : ℝ} {αtop : X → ℝ} {S : SocRule X} {st : FSt X}
+    {γα θmin : ℝ} {gd : X → ℝ}
+    (hL4 : (curM D st).θ = 0 → gd st.x < 0) (hr0 : 0 < r) (hαtop : 0 < αtop st.x)
+    (o : LSOut P η D r αtop (fun x => alphaMin23 P γα θmin (D.meas x).θ (gd x)) S st)
+    (hres : o.IsRestore) : 0 < (curM D st).θ := by
+  have hpos := lsOut_restore_alphaMin_pos hr0 hαtop o hres
+  rcases (curM D st).θ_nonneg.lt_or_eq with h | h
+  · exact h
+  · exfalso
+    have hg := hL4 h.symm
+    have h0 : (D.meas st.x).θ = 0 := h.symm
+    simp only [alphaMin23, hg, ↓reduceIte, h0, mul_zero, zero_div,
+      Real.zero_rpow (by linarith [P.hsθ] : P.sθ ≠ 0), min_self] at hpos
+    split_ifs at hpos <;> rw [min_eq_right P.hγθ0.le, mul_zero] at hpos <;> exact lt_irrefl _ hpos
+
+/-! ## Bridges to the reviewed `Commit` -/
+
+/-- **Bridge: a restore outcome supplies `Commit.restore`'s `hrej`.** The first rung and every
+rung at or above `α_min` are rejected. Exact reals (rule 7). -/
+theorem lsOut_restore_hrej {r : ℝ} {αtop αmin : X → ℝ} {S : SocRule X} {st : FSt X}
+    (hr0 : 0 < r) (hr1 : r < 1) (hαtop : 0 < αtop st.x)
+    (o : LSOut P η D r αtop αmin S st) (hres : o.IsRestore) :
+    ∀ j : ℕ, (j = 0 ∨ αmin st.x ≤ αtop st.x * r ^ j) →
+      ¬ Acceptable (P.strategy P.openRegion) η D st (αtop st.x * r ^ j) := by
+  cases o with
+  | restore j' hj' hrej0 _ _ hprev hlow =>
+    rintro j (h0 | hle)
+    · rw [h0, pow_zero, mul_one]; exact hrej0
+    · have hlt : j < j' := by
+        by_contra hc
+        have := (pow_le_pow_of_le_one hr0.le hr1.le (not_lt.mp hc) : r ^ j ≤ r ^ j')
+        nlinarith
+      rcases Nat.eq_zero_or_pos j with hz | hp
+      · rw [hz, pow_zero, mul_one]; exact hrej0
+      · exact hprev j hp hlt
+  | _ => exact hres.elim
+
+/-- **Bridge: a `first` or `rung` outcome is a ladder step of the reviewed `Commit`.** It covers
+ONLY non-SOC, non-restore outcomes. An SOC accept is NOT a `Commit` step: the SOC point is not
+`D.trial x α`, so it is neither `ladderF`/`ladderH` nor `RefStep.f`; how SOC accepts enter the
+commit relation is the subject of the pending SOC statements batch (a separate agent drafts it;
+`Commit` is not changed here, lead's ruling (e)). A restore outcome gives `Commit.restore`'s
+`hrej` (`lsOut_restore_hrej`) and, for the un-floored rules, its `hθ`
+(`lsOut_restore_theta_pos`); the oracle point is not part of the line search. -/
+theorem lsOut_ladder_commit {r : ℝ} {αtop αmin : X → ℝ} {S : SocRule X} {st : FSt X}
+    {ExcOK : Exc → FSt X → FSt X → Prop} (o : LSOut P η D r αtop αmin S st)
+    (hsoc : ¬ o.IsSoc) (hres : ¬ o.IsRestore) :
+    ∃ st', Commit P η D r αtop αmin ExcOK none st st' := by
+  cases o with
+  | first hacc =>
+    have hacc' : Acceptable (P.strategy P.openRegion) η D st (αtop st.x * r ^ 0) := by
+      rw [pow_zero, mul_one]; exact hacc
+    rcases hacc' with hf | hh
+    · exact ⟨_, Commit.ladderF st 0 (Or.inl rfl) (fun i hi => absurd hi (Nat.not_lt_zero i)) hf⟩
+    · exact ⟨_, Commit.ladderH st 0 (Or.inl rfl) (fun i hi => absurd hi (Nat.not_lt_zero i)) hh⟩
+  | soc => exact absurd trivial hsoc
+  | rung j hj hrej0 _ hmin hprev hacc =>
+    have hfirst : ∀ i < j, ¬ Acceptable (P.strategy P.openRegion) η D st (αtop st.x * r ^ i) := by
+      intro i hi
+      rcases Nat.eq_zero_or_pos i with hz | hp
+      · rw [hz, pow_zero, mul_one]; exact hrej0
+      · exact hprev i hp hi
+    rcases hacc with hf | hh
+    · exact ⟨_, Commit.ladderF st j (Or.inr (hmin j hj le_rfl)) hfirst hf⟩
+    · exact ⟨_, Commit.ladderH st j (Or.inr (hmin j hj le_rfl)) hfirst hh⟩
+  | restore => exact absurd trivial hres
+
+/-! ## The window at a feasible point; one SOC trial in the h-type regime -/
+
+/-- At `θ = 0` the switching condition holds for every descent model value. -/
+theorem switching_at_feasible (P : FilterParams) {cur : Meas} (hθ : cur.θ = 0) {m α : ℝ} (hm : m < 0)
+    (hα : 0 < α) : P.switching cur m α := by
+  refine ⟨hm, ?_⟩
+  rw [hθ, Real.zero_rpow (by linarith [P.hsθ] : P.sθ ≠ 0), mul_zero]
+  exact mul_pos (Real.rpow_pos_of_pos (by linarith) _) (Real.rpow_pos_of_pos hα _)
+
+/-- **CONDITIONAL SCHEMA: the window at a feasible point.** At `θ(x) = 0` with a linear descent
+model of slope `s < 0`, IL7-type rows `θ(trial) ≤ Cθ α²` and `φ(trial) ≤ φ(x) + α s + Cφ α²` for
+`α ∈ (0, 1]` (the hard part: they carry compactness and the constraint qualification through
+their constants, as in `wb_accept_window`), an up-closed filter and a margin `(τ, φ(x)) ∉ F`
+(the role of W&B05 Lemma 4 (29) at a feasible point), every `α ∈ (0, ᾱ]` is acceptable (f-type),
+with `ᾱ = min(1, min(1, 1−η)(−s)/Cφ, τ/Cθ)`. The analogue of W&B05 Lemmas 7 (Armijo) and 9
+(filter) at `θ = 0` (Lemma 9's own bound `c₆ θ` vanishes there; the margin replaces it). The
+approved draft's `ᾱ` read `(1−η)(−s)/Cφ`; the `min(1, 1−η)` also covers `η < 0`, which the
+signature allows (the statement is unchanged). Exact reals (rule 7). -/
+theorem window_at_feasible (hη1 : η < 1) {st : FSt X} (hθ0 : (curM D st).θ = 0)
+    {s : ℝ} (hs : s < 0) (hlin : ∀ α, D.model st.x α = α * s) {Cθ Cφ : ℝ}
+    (hCθ : 0 < Cθ) (hCφ : 0 < Cφ)
+    (h7θ : ∀ α, 0 < α → α ≤ 1 → (trialM D st α).θ ≤ Cθ * α ^ 2)
+    (h7φ : ∀ α, 0 < α → α ≤ 1 → (trialM D st α).φ ≤ (curM D st).φ + α * s + Cφ * α ^ 2)
+    (hup : FilterParams.UpClosed st.s) {τ : ℝ} (hτ : 0 < τ)
+    (hmargin : (τ, (curM D st).φ) ∉ st.s) :
+    ∃ ᾱ > 0, ∀ α, 0 < α → α ≤ ᾱ → Acceptable (P.strategy P.openRegion) η D st α := by
+  set c := min 1 (1 - η) with hc
+  have hc0 : 0 < c := lt_min one_pos (by linarith)
+  have hc1 : c ≤ 1 := min_le_left _ _
+  have hcη : c ≤ 1 - η := min_le_right _ _
+  refine ⟨min 1 (min (c * (-s) / Cφ) (τ / Cθ)),
+    lt_min one_pos (lt_min (div_pos (mul_pos hc0 (by linarith)) hCφ) (div_pos hτ hCθ)),
+    fun α hα hle => ?_⟩
+  have hα1 : α ≤ 1 := le_trans hle (min_le_left _ _)
+  have hαφ : α ≤ c * (-s) / Cφ := le_trans hle (le_trans (min_le_right _ _) (min_le_left _ _))
+  have hαθ : α ≤ τ / Cθ := le_trans hle (le_trans (min_le_right _ _) (min_le_right _ _))
+  rw [le_div_iff₀ hCφ] at hαφ
+  rw [le_div_iff₀ hCθ] at hαθ
+  have hφ := h7φ α hα hα1
+  have hθt := h7θ α hα hα1
+  have hsq : α ^ 2 ≤ α := by nlinarith
+  have hCa : Cφ * α ^ 2 ≤ c * (-s) * α := by nlinarith
+  have hc1' : c * (-s) * α ≤ (-s) * α :=
+    mul_le_mul_of_nonneg_right (by nlinarith) hα.le
+  have hcη' : c * (-s) * α ≤ (1 - η) * (-s) * α :=
+    mul_le_mul_of_nonneg_right (by nlinarith) hα.le
+  left
+  refine ⟨?_, ?_, ?_⟩
+  · -- admissible: `(θ_t, φ_t) ≤ (τ, φ(x))` componentwise and the filter is up-closed
+    intro hin
+    apply hmargin
+    refine hup _ hin _ ?_ ?_
+    · show (trialM D st α).θ ≤ τ
+      nlinarith
+    · show (trialM D st α).φ ≤ (curM D st).φ
+      nlinarith
+  · show P.switching (curM D st) (D.model st.x α) α
+    rw [hlin]
+    exact switching_at_feasible P hθ0 (by nlinarith) hα
+  · show (trialM D st α).φ ≤ (curM D st).φ + η * D.model st.x α
+    rw [hlin]
+    nlinarith
+
+/-- **In the h-type regime at the first trial, at most ONE SOC trial.** If the switching
+condition fails at `αtop` (so every SOC point is judged by (8), WB06 (18)) and
+`κ_soc ≤ 1 − γ_θ` (true at the WB06 defaults `0.99 ≤ 1 − 10⁻⁵`), an SOC point that passes the
+`κ_soc` decrease of A-5.9 and the filter passes (8a), so it is accepted: a second SOC trial is
+never reached. The bound tightens there to `2 + Jmin`. Exact reals (rule 7). -/
+theorem soc_one_trial_htype {αtop : X → ℝ} {S : SocRule X} {st : FSt X}
+    (hκ : S.κsoc ≤ 1 - P.γθ)
+    (hns : ¬ P.switching (curM D st) (D.model st.x (αtop st.x)) (αtop st.x)) :
+    ∀ p, SocReached P η D αtop S st p → p ≤ 1 := by
+  intro p hp
+  by_contra hc
+  obtain ⟨hrej, hmem, hκd⟩ := hp.2.2.2 1 le_rfl (by omega)
+  apply hrej
+  right
+  refine ⟨hmem, hns, Or.inl ?_⟩
+  have hθ0 := (curM D st).θ_nonneg
+  simp only [socθold, le_refl, ↓reduceIte] at hκd
+  show (D.meas (S.pt st.x 1)).θ ≤ (1 - P.γθ) * (D.meas st.x).θ
+  have : S.κsoc * (D.meas st.x).θ ≤ (1 - P.γθ) * (D.meas st.x).θ :=
+    mul_le_mul_of_nonneg_right hκ hθ0
+  linarith
+
+/-! ## The floored rule and the hard trial cap (lead's ruling (d))
+
+The lead describes the code's `α_min` as NOT (23) alone: it is the maximum of the (23) value
+(with its safety factor `γ_α`) and a fixed positive floor, tested as STRICT `<` before the rung
+is evaluated, and the loop also has a hard trial cap. Both are modelled here as concepts; no code
+constant or anchor is used (the merged sha is not yet sent). -/
+
+/-- The floored minimal step: `max(base(x), floor)`, for any base rule (W&B05 (18), WB06 (23)). -/
+noncomputable def flooredAlphaMin (base : X → ℝ) (floor : ℝ) : X → ℝ := fun x => max (base x) floor
+
+/-- **Floored corollary (i): termination with NO window hypothesis.** For any `α_min` with
+`α_min(x) ≥ floor > 0` at the current point (the lead's "for all `x`" form implies it), the line
+search terminates (uniquely) and every trace evaluates at most `1 + pmax + Jmin(α_min)` trials,
+which is at most `1 + pmax + Jmin(floor)` (`Jmin_anti`). The floor makes the bound uniform in
+`x`: it depends only on `αtop(x)` and the floor. Exact reals (rule 7). -/
+theorem ls_terminates_floored {r : ℝ} {αtop αmin : X → ℝ} (S : SocRule X) (st : FSt X)
+    (hr0 : 0 < r) (hr1 : r < 1) (hαtop : 0 < αtop st.x) {floor : ℝ} (hfl : 0 < floor)
+    (hfloor : floor ≤ αmin st.x) :
+    Nonempty (LSOut P η D r αtop αmin S st) ∧ ∀ o : LSOut P η D r αtop αmin S st,
+      o.trials ≤ 1 + S.pmax + Jmin r (αtop st.x) (αmin st.x) ∧
+      o.trials ≤ 1 + S.pmax + Jmin r (αtop st.x) floor := by
+  have hαmin : 0 < αmin st.x := lt_of_lt_of_le hfl hfloor
+  have hA := ls_terminates_alphaMin (P := P) (η := η) (D := D) S st hr0 hr1 hαtop hαmin
+  have hJ := Jmin_anti hr0 hr1 hαtop hfl hfloor
+  exact ⟨hA.1, fun o => ⟨hA.2 o, (hA.2 o).trans (by omega)⟩⟩
+
+/-- Floored corollary (i) for the floored rule itself, `α_min = max(base, floor)`: no hypothesis
+on the base rule. Exact reals (rule 7). -/
+theorem ls_terminates_flooredRule {r : ℝ} {αtop base : X → ℝ} (S : SocRule X) (st : FSt X)
+    (hr0 : 0 < r) (hr1 : r < 1) (hαtop : 0 < αtop st.x) {floor : ℝ} (hfl : 0 < floor) :
+    Nonempty (LSOut P η D r αtop (flooredAlphaMin base floor) S st) ∧
+      ∀ o : LSOut P η D r αtop (flooredAlphaMin base floor) S st,
+        o.trials ≤ 1 + S.pmax + Jmin r (αtop st.x) floor :=
+  let h := ls_terminates_floored (P := P) (η := η) (D := D) S st hr0 hr1 hαtop hfl
+    (le_max_right (base st.x) floor)
+  ⟨h.1, fun o => (h.2 o).2⟩
+
+variable (P η D) in
+/-- **The line search with a hard trial cap `N`.** Modelling choice: the search is deterministic
+and evaluates one point at a time, so the capped loop IS the uncapped trace truncated after `N`
+evaluated points. `done o` — the uncapped trace `o` ends within `N` trials, with its own outcome.
+`capped` — no uncapped trace ends within `N` trials (it ends later, or never: `LSOut` may be
+empty, as in `ls_no_outcome_without_window`), so the cap fires after `N` trials. This wraps
+`LSOut` rather than re-indexing the trace. NOT modelled: which test fires first when the
+uncapped trace would restore exactly after its `N`-th trial (the cap or the `α_min` test; the
+count is `N` either way, only the label differs), and a cap `N = 0` (the code evaluates at least
+the first trial; `N = 0` is a model artifact with `0` trials). -/
+inductive LSOutCap (N : ℕ) (r : ℝ) (αtop αmin : X → ℝ) (S : SocRule X) (st : FSt X) : Type
+  | done (o : LSOut P η D r αtop αmin S st) (h : o.trials ≤ N)
+  | capped (h : ∀ o : LSOut P η D r αtop αmin S st, N < o.trials)
+
+/-- Trials of a capped search: the uncapped count, or `N` when the cap fires. -/
+noncomputable def LSOutCap.trials {N : ℕ} {r : ℝ} {αtop αmin : X → ℝ} {S : SocRule X}
+    {st : FSt X} : LSOutCap P η D N r αtop αmin S st → ℕ
+  | .done o _ => o.trials
+  | .capped _ => N
+
+/-- The cap fired. -/
+def LSOutCap.IsCapped {N : ℕ} {r : ℝ} {αtop αmin : X → ℝ} {S : SocRule X} {st : FSt X} :
+    LSOutCap P η D N r αtop αmin S st → Prop
+  | .capped _ => True
+  | _ => False
+
+/-- The capped search has exactly one outcome. -/
+theorem lsOutCap_unique {N : ℕ} {r : ℝ} {αtop αmin : X → ℝ} {S : SocRule X} {st : FSt X}
+    (c₁ c₂ : LSOutCap P η D N r αtop αmin S st) : c₁ = c₂ := by
+  cases c₁ with
+  | done o h =>
+    cases c₂ with
+    | done o' _ => obtain rfl := lsOut_unique o o'; rfl
+    | capped h' => exact absurd h (not_le.mpr (h' o))
+  | capped h =>
+    cases c₂ with
+    | done o' h' => exact absurd h' (not_le.mpr (h o'))
+    | capped => rfl
+
+/-- **The cap alone terminates the search within `N` trials**, with no hypothesis at all (not
+even on `r`, `αtop` or `α_min`). Exact reals (rule 7). -/
+theorem ls_capped_terminates {r : ℝ} {αtop αmin : X → ℝ} (S : SocRule X) (st : FSt X) (N : ℕ) :
+    Nonempty (LSOutCap P η D N r αtop αmin S st) ∧
+      ∀ c : LSOutCap P η D N r αtop αmin S st, c.trials ≤ N := by
+  refine ⟨?_, fun c => ?_⟩
+  · by_cases h : ∃ o : LSOut P η D r αtop αmin S st, o.trials ≤ N
+    · obtain ⟨o, ho⟩ := h
+      exact ⟨.done o ho⟩
+    · push Not at h
+      exact ⟨.capped h⟩
+  · cases c with
+    | done o h => exact h
+    | capped => exact le_rfl
+
+/-- **Floored corollary (ii): the minimum with the hard cap.** With a floor `0 < floor ≤ α_min`
+and a cap `N`, the capped search terminates (uniquely, `lsOutCap_unique`) within
+`min(1 + pmax + Jmin(floor), N)` trials, and when `1 + pmax + Jmin(floor) ≤ N` the cap never
+fires. Exact reals (rule 7). -/
+theorem ls_capped_floored {r : ℝ} {αtop αmin : X → ℝ} (S : SocRule X) (st : FSt X) (N : ℕ)
+    (hr0 : 0 < r) (hr1 : r < 1) (hαtop : 0 < αtop st.x) {floor : ℝ} (hfl : 0 < floor)
+    (hfloor : floor ≤ αmin st.x) :
+    Nonempty (LSOutCap P η D N r αtop αmin S st) ∧
+      ∀ c : LSOutCap P η D N r αtop αmin S st,
+        c.trials ≤ min (1 + S.pmax + Jmin r (αtop st.x) floor) N ∧
+        (1 + S.pmax + Jmin r (αtop st.x) floor ≤ N → ¬ c.IsCapped) := by
+  have hF := ls_terminates_floored (P := P) (η := η) (D := D) S st hr0 hr1 hαtop hfl hfloor
+  have hC := ls_capped_terminates (P := P) (η := η) (D := D) (r := r) (αtop := αtop)
+    (αmin := αmin) S st N
+  obtain ⟨o⟩ := hF.1
+  refine ⟨hC.1, fun c => ⟨le_min ?_ (hC.2 c), fun hle hcap => ?_⟩⟩
+  · cases c with
+    | done o' _ => exact (hF.2 o').2
+    | capped h => exact le_trans (h o).le (hF.2 o).2
+  · cases c with
+    | done => exact hcap.elim
+    | capped h => have := h o; have := (hF.2 o).2; omega
+
+/-! ## Countermodels -/
+
+/-- Filter constants at the WB06 defaults (the constants paragraph after Algorithm A):
+`γ_θ = γ_φ = 10⁻⁵`, `δ = 1`, `s_θ = 1.1`, `s_φ = 2.3`; `θ_max = 10⁴`. -/
+noncomputable def wbP : FilterParams where
+  γθ := 1 / 100000
+  γφ := 1 / 100000
+  δ := 1
+  sθ := 11 / 10
+  sφ := 23 / 10
+  θmax := 10000
+  hγθ0 := by norm_num
+  hγθ1 := by norm_num
+  hγφ0 := by norm_num
+  hγφ1 := by norm_num
+  hδ := by norm_num
+  hsθ := by norm_num
+  hsφ := by norm_num
+
+/-- The WB06 default `η_φ = 10⁻⁴`. -/
+noncomputable def wbη : ℝ := 1 / 10000
+
+/-- `W&B05 (18)` vanishes at `θ = 0` on a descent slope. -/
+theorem alphaMin_feasible (P : FilterParams) (γα : ℝ) {gd : ℝ} (hg : gd < 0) :
+    P.alphaMin γα 0 gd = 0 := by
+  simp only [FilterParams.alphaMin, hg, ↓reduceIte, mul_zero, zero_div,
+    Real.zero_rpow (by linarith [P.hsθ] : P.sθ ≠ 0), min_self]
+  rw [min_eq_right P.hγθ0.le, mul_zero]
+
+/-- Flat data: every point has `θ = 0`, `φ = 0`; trial `x + α`; model slope `−1`. -/
+noncomputable def flatD : LSData ℝ :=
+  LSData.ofSlope (fun _ => ⟨0, 0, le_rfl⟩) (fun x α => x + α) (fun _ => -1)
+
+/-- **RULE-LEVEL countermodel: without the window the line search need not terminate.** At a
+feasible point (`θ = 0`) with a descent slope `−1`, W&B05 (18) gives `α_min = 0`, so the `α_min`
+exit never fires; on flat data (`φ ≡ 0`, inconsistent with the model slope `−1`, which is exactly
+what `hwin` excludes) every trial and every SOC point fails Armijo, and NO terminating trace
+exists. So `hwin` cannot be dropped from `ls_terminates_window`. WB06 default constants,
+`pmax = 4`, `κ_soc = 0.99`. Class: RULE-LEVEL (about the rule only; the data is not a smooth
+problem). Exact reals (rule 7). -/
+theorem ls_no_outcome_without_window :
+    ∃ (P : FilterParams) (η : ℝ) (D : LSData ℝ) (st : FSt ℝ) (S : SocRule ℝ),
+      0 < η ∧ (curM D st).θ = 0 ∧ D.Linear (fun _ => -1) ∧
+      P.alphaMin (1 / 2) (curM D st).θ (-1) = 0 ∧
+      IsEmpty (LSOut P η D (1 / 2) (fun _ => 1)
+        (fun x => P.alphaMin (1 / 2) (D.meas x).θ (-1)) S st) := by
+  let st : FSt ℝ := ⟨0, ∅⟩
+  let S : SocRule ℝ := ⟨4, 99 / 100, fun x _ => x⟩
+  have hη : (0 : ℝ) < wbη := by norm_num [wbη]
+  have hθ : (curM flatD st).θ = 0 := rfl
+  have ham : wbP.alphaMin (1 / 2) (curM flatD st).θ (-1) = 0 := by
+    rw [hθ]; exact alphaMin_feasible wbP _ (by norm_num)
+  have hno : ∀ α, 0 < α → ∀ y, ¬ AccPt wbP wbη flatD st α y := by
+    intro α hα y h
+    rcases h with ⟨_, _, harm⟩ | ⟨_, hns, _⟩
+    · simp only [armijo, flatD, LSData.ofSlope, curM] at harm
+      nlinarith
+    · exact hns (switching_at_feasible wbP hθ (by simp [flatD, LSData.ofSlope]; linarith) hα)
+  refine ⟨wbP, wbη, flatD, st, S, hη, hθ, LSData.ofSlope_linear _ _ _, ham, ⟨fun o => ?_⟩⟩
+  cases o with
+  | first hacc => exact hno 1 one_pos _ hacc
+  | soc p _ _ hacc => exact hno 1 one_pos _ hacc
+  | rung j _ _ _ _ _ hacc => exact hno _ (by positivity) _ hacc
+  | restore j _ _ _ _ _ hlow =>
+    have : wbP.alphaMin (1 / 2) (flatD.meas st.x).θ (-1) = 0 := ham
+    rw [this] at hlow
+    have : (0 : ℝ) < 1 * (1 / 2) ^ j := by positivity
+    linarith
+
+/-- The smooth feasible data: `θ ≡ 0`, `φ(y) = −y + 4y²`, trial `x + α`, model slope `−1`
+(the true slope of `φ` at `0`). At `x = 0`, Armijo with `η` holds iff `4α ≤ 1 − η`. -/
+noncomputable def fmMeas (y : ℝ) : Meas := ⟨0, -y + 4 * y ^ 2, le_rfl⟩
+
+/-- See `fmMeas`. -/
+noncomputable def fmD : LSData ℝ := LSData.ofSlope fmMeas (fun x α => x + α) (fun _ => -1)
+
+/-- The start state: the point `0`, empty filter. -/
+def fmSt : FSt ℝ := ⟨0, ∅⟩
+
+/-- SOC at the WB06 defaults `pmax = 4`, `κ_soc = 0.99`; every corrected point is `x + 1`. -/
+noncomputable def fmS : SocRule ℝ := ⟨4, 99 / 100, fun x _ => x + 1⟩
+
+theorem fm_theta : (curM fmD fmSt).θ = 0 := rfl
+
+/-- At `fmSt`, a point `y` judged at `α > 0` is acceptable iff it is f-type: admissible to the
+empty filter and Armijo. -/
+theorem fm_accPt_iff {α : ℝ} (hα : 0 < α) (y : ℝ) :
+    AccPt wbP wbη fmD fmSt α y ↔ -y + 4 * y ^ 2 ≤ wbη * (α * -1) := by
+  have hsw : wbP.switching (curM fmD fmSt) (fmD.model fmSt.x α) α :=
+    switching_at_feasible wbP fm_theta (by simp [fmD, LSData.ofSlope]; linarith) hα
+  constructor
+  · rintro (⟨_, _, harm⟩ | ⟨_, hns, _⟩)
+    · simpa [armijo, fmD, LSData.ofSlope, curM, fmMeas, fmSt] using harm
+    · exact absurd hsw hns
+  · intro h
+    left
+    refine ⟨fun hin => hin, hsw, ?_⟩
+    simpa [armijo, fmD, LSData.ofSlope, curM, fmMeas, fmSt] using h
+
+/-- Steps `α ≥ 1/4` are rejected at `fmSt` (`4α ≥ 1 > 1 − η`). -/
+theorem fm_reject {α : ℝ} (hα : 1 / 4 ≤ α) :
+    ¬ Acceptable (wbP.strategy wbP.openRegion) wbη fmD fmSt α := by
+  rw [← accPt_trial, fm_accPt_iff (by linarith)]
+  simp only [fmD, LSData.ofSlope, fmSt, zero_add, wbη]
+  nlinarith
+
+/-- Steps `0 < α ≤ (1 − η)/4` are accepted at `fmSt`. -/
+theorem fm_accept {α : ℝ} (hα : 0 < α) (hle : α ≤ (1 - wbη) / 4) :
+    Acceptable (wbP.strategy wbP.openRegion) wbη fmD fmSt α := by
+  rw [← accPt_trial, fm_accPt_iff hα]
+  simp only [fmD, LSData.ofSlope, fmSt, zero_add]
+  nlinarith
+
+/-- Every corrected point (`y = 1`) is rejected at the first trial. -/
+theorem fm_soc_reject (p : ℕ) : ¬ AccPt wbP wbη fmD fmSt 1 (fmS.pt fmSt.x p) := by
+  rw [fm_accPt_iff one_pos]
+  simp only [fmS, fmSt, wbη]
+  norm_num
+
+/-- The floored rule on `fmD` with floor `1/4`: base W&B05 (18), `γ_α = 0.05` (WB06 default). -/
+noncomputable def fmFloored : ℝ → ℝ :=
+  flooredAlphaMin (fun x => wbP.alphaMin (1 / 20) (fmD.meas x).θ (-1)) (1 / 4)
+
+theorem fm_floored_val : fmFloored fmSt.x = 1 / 4 := by
+  simp only [fmFloored, flooredAlphaMin]
+  rw [show (fmD.meas fmSt.x).θ = 0 from rfl, alphaMin_feasible wbP _ (by norm_num)]
+  norm_num
+
+/-- The restore outcome of the floored search on `fmD`: rungs `1, 1/2, 1/4` are rejected, and
+`1/8 < 1/4` sends the search to restoration. -/
+noncomputable def fmRestore : LSOut wbP wbη fmD (1 / 2) (fun _ => 1) fmFloored fmS fmSt :=
+  .restore 3 (by norm_num) (fm_reject (by norm_num)) (fun p _ => fm_soc_reject p)
+    (fun i hi hlt => by
+      rw [fm_floored_val]
+      interval_cases i <;> norm_num)
+    (fun i hi hlt => fm_reject (by interval_cases i <;> norm_num))
+    (by rw [fm_floored_val]; norm_num)
+
+/-- **RULE-LEVEL countermodel: the FLOORED rule requests restoration at a FEASIBLE point.** On
+smooth data (`θ ≡ 0`, `φ(y) = −y + 4y²`, the model slope `−1` is the true slope), at the WB06
+default constants (`η = 10⁻⁴`, `γ_α = 0.05`, `pmax = 4`, `κ_soc = 0.99`, `r = 1/2`, `αtop = 1`)
+with `θ(x) = 0`, `gᵀd = −1 < 0` and a floor `1/4 > 0`: W&B05 (18) is `0` there, so
+`α_min = max(0, 1/4) = 1/4`; the first trial, the four SOC points and the rungs `1/2`, `1/4` fail
+Armijo (the Armijo window is `α ≤ (1 − η)/4 < 1/4`), and the rung `1/8 < 1/4` is not evaluated:
+the outcome is RESTORE at `θ = 0`. So `lsOut_restore_theta_pos` is FALSE for the floored rule.
+**A fact the lead needs for the code: the floored rule's restoration request does not imply
+infeasibility.** A consumer of the restore outcome (e.g. `Commit.restore`'s `hθ : 0 < θ`, or a
+restoration phase that assumes `θ > 0`) must not read infeasibility from it; at `θ = 0` the
+un-floored rule would have accepted the rung `1/8` (`IpmLineSearchConsistency`). Class:
+RULE-LEVEL (about the floored rule; concrete data, no code path or shipped floor value is
+claimed). Exact reals (rule 7). -/
+theorem floored_restore_at_feasible :
+    ∃ (P : FilterParams) (η : ℝ) (D : LSData ℝ) (st : FSt ℝ) (S : SocRule ℝ) (αtop : ℝ → ℝ)
+      (γα floor : ℝ) (gd : ℝ → ℝ)
+      (o : LSOut P η D (1 / 2) αtop
+        (flooredAlphaMin (fun x => P.alphaMin γα (D.meas x).θ (gd x)) floor) S st),
+      0 < η ∧ 0 < γα ∧ 0 < floor ∧ D.Linear gd ∧ (curM D st).θ = 0 ∧ gd st.x < 0 ∧
+      0 < αtop st.x ∧ P.alphaMin γα (curM D st).θ (gd st.x) = 0 ∧ o.IsRestore ∧
+      ¬ 0 < (curM D st).θ :=
+  ⟨wbP, wbη, fmD, fmSt, fmS, fun _ => 1, 1 / 20, 1 / 4, fun _ => -1, fmRestore,
+    by norm_num [wbη], by norm_num, by norm_num, LSData.ofSlope_linear _ _ _, fm_theta,
+    by norm_num, one_pos, by rw [fm_theta]; exact alphaMin_feasible wbP _ (by norm_num),
+    trivial, by rw [fm_theta]; exact lt_irrefl 0⟩
+
+end LSTerm
+
+end IpmV021
+
+end GlobalizationProofs

@@ -47,3 +47,4 @@ import GlobalizationProofs.Nonsmooth.SocArmijo
 import GlobalizationProofs.IpmInertiaFree
 import GlobalizationProofs.IpmV021Commit
 import GlobalizationProofs.IpmV021Consistency
+import GlobalizationProofs.IpmLineSearchTermination
