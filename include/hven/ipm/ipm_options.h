@@ -251,7 +251,11 @@ struct IpmAdvancedOptions {
     ///
     /// Restoration entries allowed per PHASE (each `IpmOptions::phases` entry
     /// counts afresh; the SQP's `max_restoration_entries` counts per solve).
-    /// Default 2. Must be >= 0; 0 refuses restoration.
+    /// Default 2. Must be >= 0; 0 refuses restoration. Under the experimental
+    /// `ipm.line_search_alpha_min` with `restoration_mode` kL1Nested a phase
+    /// that returned to the original problem does not count: only phases that
+    /// did not return do (neither W&B 2006 nor Ipopt caps the number of phases;
+    /// the iteration limit bounds the solve).
     Index max_restoration_entries = 2;
     /// Classic backtracking trials per rejected step. Default 2. Must be >= 0.
     Index max_line_search_backtracks = 2;
