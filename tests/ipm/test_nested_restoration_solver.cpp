@@ -157,6 +157,7 @@ struct NestedRestorationProbe {
     }
     static bool monotone(const IpmSolverImpl &s) { return s.governor_->in_monotone_mode(); }
     static double tolerance_factor(const IpmSolverImpl &s) { return s.resto_tol_factor_; }
+    static double step_mu(const IpmSolverImpl &s) { return s.nested_step_mu_; }
     static const hven::detail::BoundDualState &bound_duals(const IpmSolverImpl &s) {
         return s.bound_duals_;
     }
@@ -191,6 +192,16 @@ class RecordingWrapper final : public AcceptanceStrategy {
                                const ProgressMeasures &pred, double objective_multiplier,
                                double step_length) override {
         if (NestedRestorationProbe::nested_active(impl_)) {
+            // The acceptance history a trial is tested against holds what the trials since the
+            // last reset added: every one of them must be at this trial's mu.
+            const double mu = NestedRestorationProbe::step_mu(impl_);
+            for (const double m : history_mus_)
+                if (m != mu)
+                    ++mixed_mu_trials_;
+            if (std::find(history_mus_.begin(), history_mus_.end(), mu) == history_mus_.end())
+                history_mus_.push_back(mu);
+            if (std::find(phase_mus_.begin(), phase_mus_.end(), mu) == phase_mus_.end())
+                phase_mus_.push_back(mu);
             // A ladder is the trials against one current point (second-order corrections
             // included: they test against the same current values).
             const double phi0 = current.objective + current.auxiliary;
@@ -214,10 +225,19 @@ class RecordingWrapper final : public AcceptanceStrategy {
         }
         return inner_->is_infeasibility_sufficiently_reduced(reference, trial);
     }
-    void reset() override { inner_->reset(); }
-    bool reset_barrier_history() override { return inner_->reset_barrier_history(); }
+    void reset() override {
+        history_mus_.clear();
+        inner_->reset();
+    }
+    bool reset_barrier_history() override {
+        const bool cleared = inner_->reset_barrier_history();
+        if (cleared)
+            history_mus_.clear();
+        return cleared;
+    }
     bool drives_classic_path() const override { return inner_->drives_classic_path(); }
     void notify_switch_to_feasibility(const ProgressMeasures &c) override {
+        history_mus_.clear();
         inner_->notify_switch_to_feasibility(c);
     }
     void notify_switch_to_optimality(const ProgressMeasures &c) override {
@@ -254,6 +274,11 @@ class RecordingWrapper final : public AcceptanceStrategy {
         ProgressMeasures reference, trial;
     };
     mutable std::vector<Exit> exits_;
+    // Phase trials tested against a history that holds a trial at another mu; the distinct mus
+    // of the phase's trials.
+    int mixed_mu_trials_ = 0;
+    std::vector<double> phase_mus_;
+    std::vector<double> history_mus_;
 
   private:
     std::unique_ptr<AcceptanceStrategy> inner_;
@@ -502,6 +527,41 @@ TEST(NestedRestorationSolver, InfeasibleProgramsEndLocallyInfeasible) {
             }
         }
     }
+}
+
+// The phase's acceptance history belongs to the mu its trials are tested at. Its line search runs
+// at the evaluation mu (the governor's update takes effect at the next iteration); a mu_event
+// resets the strategy at the iteration where the new mu takes effect, not before a line search
+// still at the old one. Before: the reset ran at once, that iteration's old-mu trials went into
+// the fresh history, and the next iteration's trials at the new mu were tested against them.
+TEST(NestedRestorationSolver, ThePhasesAcceptanceHistoryHoldsOneMu) {
+    int phases_with_two_mus = 0;
+    for (const auto &[name, options] : nested_configurations()) {
+        if (name.rfind("new search", 0) != 0)
+            continue;
+        for (const double x0 : {-3.0, -2.0, -1.0, 0.0})
+            for (const double x12 : {0.1, 1.0, 3.0}) {
+                SCOPED_TRACE(name + " from x0 " + std::to_string(x0) +
+                             ", x1 = x2 = " + std::to_string(x12));
+                const SolveRecord r = run_with(options, 0, Eigen::Vector3d(x0, x12, x12));
+                ASSERT_NE(r.wrapper, nullptr);
+                EXPECT_EQ(r.wrapper->mixed_mu_trials_, 0);
+                if (r.wrapper->phase_mus_.size() >= 2)
+                    ++phases_with_two_mus;
+            }
+        for (const bool box : {false, true}) {
+            SCOPED_TRACE(name + (box ? " InfeasibleBox" : " InfeasibleCircle"));
+            const SolveRecord r = box ? run_with(options, 0, Eigen::Vector2d(0.5, 0.5),
+                                                 std::make_shared<InfeasibleBox>())
+                                      : run_with(options, 0, Eigen::Vector2d(1.0, 0.5),
+                                                 std::make_shared<InfeasibleCircle>());
+            ASSERT_NE(r.wrapper, nullptr);
+            EXPECT_EQ(r.wrapper->mixed_mu_trials_, 0);
+            if (r.wrapper->phase_mus_.size() >= 2)
+                ++phases_with_two_mus;
+        }
+    }
+    EXPECT_GE(phases_with_two_mus, 2) << "phases whose mu moves must run";
 }
 
 // A converged phase whose point the return test refuses never resumes the original problem

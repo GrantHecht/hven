@@ -1579,6 +1579,7 @@ void hven::detail::IpmSolverImpl::enter_feasibility_restoration(Eigen::VectorXd 
         this->governor_->reset();
         this->resto_first_iter_ = true;
         this->resto_tol_factor_ = 1.0;
+        this->resto_history_mu_valid_ = false;
         // Re-arm the one-shot second-level re-center budget for this episode.
         this->resto_recentered_ = false;
         // Seed the raw-residual copies the exit tests and the max-iterations
@@ -1693,8 +1694,10 @@ void hven::detail::IpmSolverImpl::leave_restoration(const ProgressMeasures &meas
         mu = this->stashed_mu_;
         this->governor_->reset();
     }
-    // A tightened phase tolerance belongs to the phase (exact no-op when it was not tightened).
+    // A tightened phase tolerance belongs to the phase (exact no-op when it was not tightened);
+    // so does the phase acceptance history's mu (it must never reach the original problem's).
     this->resto_tol_factor_ = 1.0;
+    this->resto_history_mu_valid_ = false;
     this->restoration_->exit_restoration();
     this->acceptance_->notify_switch_to_optimality(measures);
     this->recovery_->reset();
@@ -4699,7 +4702,25 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
         // solve and line search below — so the reset lands before this
         // iteration's line search consumes the acceptance strategy. Dead on the
         // classic path (mu_event stays false there).
-        if (mu_event) {
+        // Inside a nested l1 restoration phase this iteration's line search runs at step_mu =
+        // eval_mu, the mu before the governor's update: the acceptance history must belong to
+        // the mu its trials are tested at. A mu_event that moved mu is therefore not reset here,
+        // before a line search still at the old mu; the history is reset at the iteration whose
+        // line search first runs at another mu than the history's (whatever moved it: a
+        // mu_event, the tiny-step decrease, the free mode's last update before a switch to the
+        // monotone mode), before that line search. The history's mu is forgotten at every phase
+        // entry and exit, so nothing of it reaches the original problem's strategy. Off the nested
+        // path step_mu = mu and the reset is immediate, as in v0.2.0.
+        if (nested_active && !kkt_no_numerics) {
+            if (this->resto_history_mu_valid_ && this->resto_history_mu_ != step_mu)
+                this->acceptance_->reset();
+            this->resto_history_mu_ = step_mu;
+            this->resto_history_mu_valid_ = true;
+            this->nested_step_mu_ = step_mu;
+        }
+        if (mu_event && nested_active && mu != step_mu) {
+            // Deferred to the next iteration's line search (above).
+        } else if (mu_event) {
             this->acceptance_->reset();
         } else if (nested_active && !force_monotone_barrier && !kkt_no_numerics &&
                    (this->inequal_cons_ > 0 || this->bounds_) && !governor_->in_monotone_mode())

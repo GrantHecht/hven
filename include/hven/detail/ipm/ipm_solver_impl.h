@@ -1101,6 +1101,14 @@ class IpmSolverImpl {
     // entry point during the phase). A mu-event reset() mid-phase does NOT touch
     // this state -- only the phase-boundary reset clears it.
     double stashed_mu_ = 0.0;
+    // Nested l1 phase only: the mu the phase's acceptance history was built at (its line search
+    // runs at the evaluation mu); a line search at another mu resets the strategy first. Forgotten
+    // (valid false) at every phase entry and exit.
+    double resto_history_mu_ = 0.0;
+    bool resto_history_mu_valid_ = false;
+    // Nested l1 phase only: the mu this iteration's phase line search tests its trials at
+    // (step_mu). Written, never read, by the solver: test observation.
+    double nested_step_mu_ = 0.0;
     bool resto_first_iter_ = false;
     double resto_theta_orig_prev_ = 0.0;
     // The phase's convergence tolerances as a factor of the solve's (Ipopt RestoConvergenceCheck:
