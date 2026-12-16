@@ -476,7 +476,8 @@ one commit:
    lead's scoped check**):
    - `Commit`'s rungs are `αtop x · r^j` with `αtop : X → ℝ`, in ABSOLUTE `α`
      (`trial x α = x + α d`), and `αmin` is compared in absolute `α`. So `alphaMin_le_IL2`,
-     `alphaMin_pos` and the switching statements (W&B05 (9), (18), (19)) apply unscaled. The
+     `alphaMin_pos` and the switching statements (W&B05 (9), its descent form (16), and (18))
+     apply unscaled. The
      pre-generalization relation is the instance `αtop = fun _ => 1`; no theorem is duplicated.
    - `NamedExc.tiny` commits the full step `D.trial x (αtop x)` (WB06 §3.9: `α_k^max`).
    - Changed statements (verbatim in the blocks above, marked `-- CHANGED, rider 3`): `Commit`,
@@ -543,8 +544,9 @@ points `x ≤ 1/16`) keep `αtop = 1/2 ≥ α_min = 1/4` and use `hmin`'s right 
 `cm_alphaMin_le` gains `x ≠ 1/2`. NOT exercised: a first-rung ACCEPT with `α_min > αtop`.
 
 **A code defect, as the lead reports it** (not a claim about code read here). The lead reports
-that the units note found a defect: under the new line search, hven evaluates W&B05 (19) and (23)
-in `α/α_max` units, which makes the left side of (19) too small by `α_max^{s_φ−1}`. The lead
+that the units note found a defect: under the new line search, hven evaluates WB06 (19) and (23)
+(the switching condition and α_min; W&B05 (9) and (18)) in `α/α_max` units, which makes the left
+side of (19) too small by `α_max^{s_φ−1}`. The lead
 reports it is being fixed to absolute `α`. So the absolute-units model here is the right target,
 and the code will not match it until that fix lands.
 

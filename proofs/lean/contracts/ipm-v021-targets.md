@@ -56,6 +56,6 @@ condensed rows; SOC directions; far-slack rows; cross-μ behaviour (F9); the fun
 rejections (F7); floating point beyond `e₁`, `e₂`.
 
 Code note, as the lead reports it (not a claim about code read for this sheet): under the new line
-search hven evaluates W&B05 (19) and (23) in `α/α_max` units, which makes the left side of (19)
+search hven evaluates WB06 (19) and (23) (W&B05 (9) and (18)) in `α/α_max` units, which makes the left side of (19)
 too small by `α_max^{s_φ−1}`; the lead reports it is being fixed to absolute `α`. The asserts
 above target the absolute-units model and will not hold until that fix lands.

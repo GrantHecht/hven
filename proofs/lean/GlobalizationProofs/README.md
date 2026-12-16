@@ -1641,7 +1641,8 @@ Wächter & Biegler 2006, cited by section and equation number only.
   IL6 is on rungs `r^j` from 1, and its `j = 0` case needs `Δ = 1`). Absolute units are used
   because the `α/α_max` reading is not neutral: (9) carries `δ·α_max^{1−s_φ}`, and (18) keeps only
   its second term (the first picks up `α_max`, the third `α_max^{1−s_φ}`). The lead reports a
-  code defect found by this units note: under the new line search hven evaluates (19) and (23) in
+  code defect found by this units note: under the new line search hven evaluates WB06 (19) and (23)
+  (W&B05 (9) and (18)) in
   `α/α_max` units, making the left side of (19) too small by `α_max^{s_φ−1}`; per the lead it is
   being fixed to absolute `α`, so the absolute-units model is the target and the code will not
   match it until that fix lands. The WB06 §3.9 rule row `TinyRowWB06` (two consecutive tiny labels end the
