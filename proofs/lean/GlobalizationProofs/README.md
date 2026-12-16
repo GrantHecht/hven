@@ -1609,3 +1609,13 @@ replay, `contracts/LINUX-WORKLIST.md` LBL-0). Tolerance gaps in every row: ℝ w
   `runMajor` on answers admitted by `AnsOk` and restoration answers admitted at the path's
   request (`RestoAnsOk`). Soundness assumes QP-14 only; completeness assumes nothing (the 26
   guards are pairwise exclusive). Model match-completeness, not code completeness.
+- **Transcription lemmas** (`SqpDriverTranscription`): `major_<leaf>_iff` for each of the 26
+  constructors states exactly when a major ends at that leaf (the label table's guard over
+  admitted answers, the sub-labels) and what it writes; each docstring repeats its
+  constructor's anchor and "INVALIDATED BY" line. They record the permissive half of the
+  corrected ST-2 set as guard facts: F1's guard has no floor conjunct, and the rung guards
+  exclude only a shrink rung at the floor. The restoration shell: `restoStep_refuse` (RS-1/RS-2
+  refusals are frames), `restoStep_admitted` (RS-4/RS-13 the three outcomes past the refusals),
+  `restoStep_entries` (entries count admissions, finding 5), `restoStep_frame` (the shell never
+  commits or arms the rollback), `restoStep_resumed` (RS-8 writes), `restoStep_exited`
+  (RS-10/11/15: only `x`, `λ`, the latch and the book move). Model statements.
