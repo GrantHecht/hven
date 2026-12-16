@@ -794,18 +794,21 @@ TEST(IpmNoNumericsSeam, TheAbortedIterationsRowCarriesNoBarrierObjective) {
     EXPECT_EQ(row.barr_obj, 0.0) << "a row without a step carries no barrier objective";
 }
 
-// Inside restoration a row's residuals are the restoration subproblem's (here the nested phase's
-// condensed elastic residual), so a row at the acceptable tier must never become an acceptable
-// stop. The injectors stay armed through restoration; the acceptable tolerances are set so that
-// the start is NOT at the tier (its inequality residual is 1.05e-3) while the restoration rows ARE
-// (1.03e-3) -- asserted below, so the fixture fails loudly if a platform moves either row. The
-// solve must end as ANumericRefusalEntersRestoration's does.
+// Inside restoration a row's residuals are the restoration subproblem's (here the nested phase's:
+// the elastic primal residual c + n - p, 0 at entry, and the elastic stationarity |rho + y - z_n|,
+// 999 at the entry point), so a row at the acceptable tier must never become an acceptable stop.
+// The injectors stay armed through restoration, so every row is the phase's at its entry point.
+// The acceptable tolerances are set so that the start is NOT at the tier in the original problem
+// (HS071's equality residual there is 52 - 40 = 12 > 1; the phase entry, asserted below, shows the
+// solve did not stop at it) while the restoration rows ARE (equality residual 0; asserted, so the
+// fixture fails loudly if a platform moves a row). The solve must end as
+// ANumericRefusalEntersRestoration's does.
 TEST(IpmNoNumericsSeam, AnAcceptableRestorationRowIsNeverAnAcceptableStop) {
     hven::IpmOptions o = hs071_options(hven::IpmBarrierMode::kLoqo);
     o.advanced.restoration_mode = hven::IpmRestorationMode::kL1Nested;
     o.termination.acceptable_stationarity_tol = 1e6;
-    o.termination.acceptable_equality_tol = 1e6;
-    o.termination.acceptable_inequality_tol = 1.04e-3;
+    o.termination.acceptable_equality_tol = 1.0;
+    o.termination.acceptable_inequality_tol = 1e6;
     o.termination.acceptable_complementarity_tol = 1e6;
     RecordedSolve run;
     {
@@ -814,8 +817,8 @@ TEST(IpmNoNumericsSeam, AnAcceptableRestorationRowIsNeverAnAcceptableStop) {
     }
     const hven::IpmResult &r = run.result;
     ASSERT_GE(run.rows.size(), 2U) << r.message;
-    ASSERT_FALSE(row_acceptable(run.rows.front(), o)) << "icon " << run.rows.front().icon_inf;
-    ASSERT_TRUE(row_acceptable(run.rows.back(), o)) << "icon " << run.rows.back().icon_inf;
+    for (const auto &row : run.rows)
+        ASSERT_TRUE(row_acceptable(row, o)) << "iteration " << row.iter << " econ " << row.econ_inf;
     EXPECT_EQ(last_ran_phase(r)->restoration_entries.value_or(0), 1) << r.message;
     EXPECT_EQ(r.status, hven::SolveStatus::kNumericalError) << r.message;
     EXPECT_EQ(run.stop_reason, hven::StopReason::kNone);
@@ -828,15 +831,16 @@ TEST(IpmNoNumericsSeam, AnAcceptableRestorationRowIsNeverAnAcceptableStop) {
 // a real one); from iteration 2 every trial point is refused. Outside restoration an un-evaluable
 // iteration enters restoration from a row short of the tier; inside it the first re-centres the
 // elastics and the next finds nothing left. The row the solve ends on is at the acceptable tier
-// under the tolerance chosen here (stationarity 2.2 against the start's 14.8 -- asserted, as
-// above), and the solve must still end kNumericalError (kEvaluationFailure), never kAcceptable.
+// under the tolerances chosen here (the phase's complementarity 0.90 against its entry rows' 11.9,
+// equality residual 0 against the original start's 12 -- asserted, as above), and the solve must
+// still end kNumericalError (kEvaluationFailure), never kAcceptable.
 TEST(IpmNoNumericsSeam, AnUnevaluableStepInsideRestorationIsNeverAnAcceptableStop) {
     hven::IpmOptions o = hs071_options(hven::IpmBarrierMode::kLoqo);
     o.advanced.restoration_mode = hven::IpmRestorationMode::kL1Nested;
-    o.termination.acceptable_stationarity_tol = 5.0;
-    o.termination.acceptable_equality_tol = 1e6;
+    o.termination.acceptable_stationarity_tol = 1e6;
+    o.termination.acceptable_equality_tol = 1.0;
     o.termination.acceptable_inequality_tol = 1e6;
-    o.termination.acceptable_complementarity_tol = 1e6;
+    o.termination.acceptable_complementarity_tol = 5.0;
     auto nlp = std::make_shared<TrialRefusingHs071>();
     TrialRefusingHs071 *model = nlp.get();
     RecordedSolve run;
@@ -855,8 +859,8 @@ TEST(IpmNoNumericsSeam, AnUnevaluableStepInsideRestorationIsNeverAnAcceptableSto
     }
     const hven::IpmResult &r = run.result;
     ASSERT_GE(run.rows.size(), 2U) << r.message;
-    ASSERT_FALSE(row_acceptable(run.rows.front(), o)) << "kkt " << run.rows.front().kkt_inf;
-    ASSERT_TRUE(row_acceptable(run.rows.back(), o)) << "kkt " << run.rows.back().kkt_inf;
+    ASSERT_FALSE(row_acceptable(run.rows.front(), o)) << "barr " << run.rows.front().barr_inf;
+    ASSERT_TRUE(row_acceptable(run.rows.back(), o)) << "barr " << run.rows.back().barr_inf;
     EXPECT_GE(last_ran_phase(r)->restoration_entries.value_or(0), 1) << r.message;
     EXPECT_EQ(r.status, hven::SolveStatus::kNumericalError) << r.message;
     EXPECT_EQ(run.stop_reason, hven::StopReason::kEvaluationFailure);
