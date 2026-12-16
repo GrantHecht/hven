@@ -219,3 +219,15 @@ the design before P1 transcribes the affected constructor.
       `f651ed1f8` pins; this re-pin covers the SQP driver model and its sheets only.
 16. **QP-14 (new, [R]).** `pred` is not finite when `p` is not a finite vector. Added to
     `qp-subproblem.md` as the P1/P2 note §3 proposed; the model's `accept_has_step` consumes it.
+
+## Lead rulings on the P1 long push (2026-12-16)
+
+17. **P1/P2 note §7 correction 8 (`Init` and `funnel.full`) resolved by option (A).** `Init`
+    (`SqpDriver.lean` §16) gains `s.funnel.full = false`; `mirror_reach` drops its `hfull`
+    hypothesis. Anchors, verified at `ef0cc6796`: S:4380-4384 (one strategy per `solve()`, the
+    default a fresh `FunnelStrategy`), FH:469 (`bool full_step_ = false;`), and FC:20-31
+    (`reset()` does NOT clear `full_step_`, so the fact rests on construction; the lead records
+    that as a code item). Scope: the default strategy, and a caller-supplied `make_strategy` only
+    if it returns a fresh `FunnelStrategy`. The lead also accepted corrections 9 and 10 of that
+    note (`Ans.rbBest`; QP-14 and the path-aware restoration answers), the scope additions and
+    the re-pin (15 above).

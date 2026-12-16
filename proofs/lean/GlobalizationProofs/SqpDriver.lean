@@ -1756,12 +1756,20 @@ def InitRadius (cfg : Cfg) (Δ : Radius) : Prop :=
   Δ = cfg.Δinit ∨ (cfg.warmIngest = true ∧ ∃ w : Radius, Δ = max ((cfg.Δmin : ℝ) : Radius) (min w cfg.Δinit))
 
 /-- The state `prepare_solve` hands the first major (S:5029-5481 defaults; W1/W2): no major run,
-no restoration, nothing accepted, no snapshot, no full-step mode, the funnel not started. -/
+no restoration, nothing accepted, no snapshot, no full-step mode, the funnel not started.
+
+The last conjunct, `funnel.full = false`, was added by the lead's ruling on notes §7 correction 8,
+option (A), 2026-12-16. It rests on CONSTRUCTION, not on `reset`: S:4380-4384 builds one fresh
+strategy per `solve()` call (`make_strategy()` if supplied, else `std::make_unique<FunnelStrategy>()`),
+and FH:469 initialises `full_step_ = false`. `FunnelStrategy::reset()` (FC:20-31) does NOT clear
+`full_step_`; the lead records that as a code item. SCOPE: the conjunct holds for the default
+strategy, and for a caller-supplied `make_strategy` only if the factory returns a fresh
+`FunnelStrategy` (the model fixes `strategy = FunnelStrategy` anyway, design §2.2). -/
 def Init (cfg : Cfg) (s : DState σ) : Prop :=
   s.iter = 0 ∧ InitRadius cfg s.Δ ∧ s.resto.entries = 0 ∧ s.resto.accAtResume = 0 ∧
     s.resto.used = false ∧ s.stepsAccepted = 0 ∧ s.spentResto = 0 ∧ s.rollback = none ∧
     s.fs = none ∧ s.started = false ∧ s.rej = 0 ∧ s.counted = 0 ∧ s.qpFail = 0 ∧ s.rungs = ∅ ∧
-    s.pending = none ∧ s.fp = none ∧ s.atStart = true
+    s.pending = none ∧ s.fp = none ∧ s.atStart = true ∧ s.funnel.full = false
 
 /-- The TYPE of `runMajor` (design §2.1): a total function of the configuration, the major's
 answers and the state, returning the leaf and the outcome. Its body (the if-cascade of

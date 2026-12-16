@@ -1626,8 +1626,9 @@ replay, `contracts/LINUX-WORKLIST.md` LBL-0). Tolerance gaps in every row: ℝ w
   `arm_coverage`. With `runMajor_cases` and `accept_has_step` this is model match-completeness.
 - **Mirror invariant** (`SqpDriverInvariants`): `mirror_step` (every continuing major preserves
   `fs.isSome ↔ funnel.full`, with the companion `fs.isSome → started`) and `mirror_reach` (on
-  reachable states, under the named hypothesis `s₀.funnel.full = false`: `Init` does not state
-  it; notes §7 correction 8, [R] at FH:469).
+  reachable states from `Init`; `Init` states `funnel.full = false` since the lead's ruling on
+  notes §7 correction 8, option (A), 2026-12-16: [R] by construction, S:4380-4384 and FH:469;
+  `reset()` FC:20-31 does not clear the flag).
 - **At most one mutating verdict commits** (FH:227-235; `SqpDriverInvariants`): `judge_tau`
   (only `acceptH` moves the width), `vOut_width` (the verdict pipeline's up to three `judge`
   calls and the slack-reset retraction leave the major-start width or ONE h-type update of it by

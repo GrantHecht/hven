@@ -17,7 +17,8 @@ three-major run at `h > 0` that rejects and shrinks, commits, and resumes from r
 
 Witnessed hypotheses (each a theorem below, proved, nothing assumed): `Cfg.Valid` and
 `Δmax < ⊤` (`cm_valid`, `cm_Δmax`); `Oracles.Contract`, which includes QP-14 (`cm_contract`);
-`Init` and the mirror's `funnel.full = false` (`cm_init`, `cm_full`); per major `AnsOk` and the
+`Init`, which states `funnel.full = false` since correction 8 (A) (`cm_init`; `cm_full` is that
+conjunct alone); per major `AnsOk` and the
 `Major` instance (`cm_major0/1/2`), with `Resto` admitted by the `Sub` oracle at the request;
 `Reach` (`cm_reach`); `h > 0` at every state (`cm_h_pos`); the restoration book admissible at
 the request (`cm_admissible`). Non-vacuity of the P1 theorems is shown by applying them:
@@ -201,8 +202,9 @@ theorem cm_contract : cmO.Contract :=
     fun _ _ _ h hf => h hf, fun _ _ h => h.2, fun _ _ _ h => h.2.2⟩
 
 theorem cm_init : Init cmCfg cmS0 :=
-  ⟨rfl, Or.inl rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  ⟨rfl, Or.inl rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
+/-- `Init`'s last conjunct (correction 8 (A)), kept as its own entry. -/
 theorem cm_full : cmS0.funnel.full = false := rfl
 
 /-! ## 3. The verdict pipeline with every experimental branch off -/
@@ -510,7 +512,7 @@ theorem cm_graph :
 
 /-- **Non-vacuity of `mirror_reach`**: its hypotheses hold on the run. -/
 theorem cm_mirror : (cmS3.fs.isSome = true ↔ cmS3.funnel.full = true) :=
-  mirror_reach cm_init cm_full cm_reach
+  mirror_reach cm_init cm_reach
 
 end
 

@@ -565,6 +565,13 @@ Found in the P1 long push (2026-12-16):
    `fs.isSome → started`, needed because the first-major seed's warm re-base clears `full`).
    For the lead: either add `s.funnel.full = false` to `Init` (it is [R] at FH:469) or keep the
    hypothesis.
+   **RESOLVED by (A), lead ruling 2026-12-16.** `Init` now has the conjunct
+   `s.funnel.full = false`, and `mirror_reach` no longer takes `hfull`. The anchor is construction,
+   not `reset`: S:4380-4384 builds one fresh strategy per `solve()` (default
+   `std::make_unique<FunnelStrategy>()`), and FH:469 initialises `full_step_ = false`;
+   `FunnelStrategy::reset()` (FC:20-31) does NOT clear `full_step_` (a code item the lead
+   records). Scope, stated in `Init`'s docstring: the default strategy, and a caller-supplied
+   `make_strategy` only if it returns a fresh `FunnelStrategy`. Lines verified at `ef0cc6796`.
 9. **`runMajor` needed one more answer.** The two rollback leaves take a free best `b` (the
    `mb_before` swap, S:9461-9464). For `runMajor` to be a function of its answers, `Ans` gains
    `rbBest`; the `Major` constructors are unchanged (they keep `b` free), and

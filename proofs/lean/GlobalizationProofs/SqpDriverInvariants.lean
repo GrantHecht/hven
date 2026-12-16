@@ -14,8 +14,8 @@ Status: **P1 long push. UNREVIEWED** (PROCESS rule 2). Code pin `ef0cc6796` (tag
   completeness is the push-site census plus the Linux replay (worklist LBL-0), not a theorem.
 * **The mirror invariant** `fs.isSome ↔ funnel.full` (design §1.2, S:5414-5421), carried with
   its companion `fs.isSome → started`: `mirror_step` (every continuing major preserves it) and
-  `mirror_reach` (it holds on every state reachable from an initial state whose funnel is not
-  in full-step mode; see the correction in notes §7: `Init` does not state `funnel.full = false`).
+  `mirror_reach` (it holds on every state reachable from an initial state; `Init` states
+  `funnel.full = false` since the lead's ruling on notes §7 correction 8, option (A)).
 * **At most one mutating verdict commits** (FH:227-235): `judge_tau`, `vOut_width`,
   `f1J_width`: across the up to four `judge` calls of a major, the width the major leaves is the
   major-start width or ONE h-type update of it, by the committed context with an `acceptH`
@@ -557,13 +557,13 @@ theorem mirror_step {c : Leaf} {s' : DState σ} (hm : Mirror s)
         (by simp [commitState, optS, optState]) (hd a)
   | _ => cases ho
 
-/-- **The mirror on reachable states.** From an initial state whose funnel is not in full-step
-mode (`Init` does not state it; notes §7 correction 8), every reachable state satisfies
-`fs.isSome ↔ funnel.full` (and `fs.isSome → started`). MODEL statement. -/
-theorem mirror_reach {s₀ s : DState σ} (h0 : Init cfg s₀) (hfull : s₀.funnel.full = false)
+/-- **The mirror on reachable states.** From an initial state (whose funnel is not in full-step
+mode: `Init`'s last conjunct, notes §7 correction 8 resolved by (A)), every reachable state
+satisfies `fs.isSome ↔ funnel.full` (and `fs.isSome → started`). MODEL statement. -/
+theorem mirror_reach {s₀ s : DState σ} (h0 : Init cfg s₀)
     (hr : Reach cfg O s₀ s) : (s.fs.isSome = true ↔ s.funnel.full = true) := by
   have hm₀ : Mirror s₀ := by
-    obtain ⟨-, -, -, -, -, -, -, -, hfs, -⟩ := h0
+    obtain ⟨-, -, -, -, -, -, -, -, hfs, -, -, -, -, -, -, -, -, hfull⟩ := h0
     simp [Mirror, hfs, hfull]
   have : Mirror s := by
     induction hr with
