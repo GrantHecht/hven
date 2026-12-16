@@ -4,14 +4,24 @@ import GlobalizationProofs.SqpDriverBookPrefix
 # The SQP driver transition model, P2: the rule-5 witnesses (pin ef0cc6796)
 
 Status: **P2. UNREVIEWED** (PROCESS rule 2). Code pin `ef0cc6796` (tag `v0.2.0`). PROCESS rule 5.
-Section 6 and the restated `p2_stay` were added in the P2 review fix round (fix 1), UNREVIEWED.
+Sections 6-8 and the restated `p2_stay`, `p2_se1` were added in the P2 review fix round
+(`contracts/README.md` corrections 27-29), UNREVIEWED.
 
 Extends the CONTRACT-LEVEL consistency model of `SqpDriverModel` (one variable, ONE equality
-row, `f(x) = (1 - 2x)²`, `c(x) = 1 - x`, every evaluation at its own point, `h = |c(x)|`) so that
-the hypotheses of every non-vacuous P2 theorem hold on a witness, and applies each theorem to it
-(non-vacuity by application). As there, the QP and restoration answers satisfy the oracle contract
-and are NOT claimed to be what the real QP engine or sub-solve returns (`pred` is a recorded
-reading).
+row, `f(x) = (1 - 2x)²`, `c(x) = 1 - x`, every evaluation at its own point, `h = |c(x)|`) and
+applies the P2 theorems to witnesses (non-vacuity by application). As there, the QP and
+restoration answers satisfy the oracle contract and are NOT claimed to be what the real QP engine
+or sub-solve returns (`pred` is a recorded reading).
+
+**Coverage (corrected in review fix 2, correction 28).** Every theorem NAMED in the P2 rows of
+`GlobalizationProofs/README.md` is applied to a witness here, with one exception:
+`isLeafRun_impossible`, a refutation whose hypothesis (an infinite run) is unsatisfiable by
+design (correction 24). The helper lemmas the named theorems rest on (the frame lemmas of
+`SqpDriverFrames`, `stay_step`, `rung_step`, `halvingBudget_shrunk`, `cont_iter`,
+`cont_budget`, `resto_exited_entries`, the EQ-9 helpers behind `eqb_on_step`, and the like) are
+exercised only through them. (Before review fix 2 this
+header claimed every non-vacuous P2 theorem was applied while `accept_between_resumes_prefix` and
+`entries_counts_admissions` were not; both now are, in sections 7 and 8.)
 
 **Witnesses on the `SqpDriverModel` run** (`cmCfg`, `Δmin = 1/100`, `Δinit = 1`, `Δmax = 10`):
 * P2-R: `radius_ge_min_reach` on `cm_reach` (`p2_radius`).
@@ -44,14 +54,14 @@ reading).
 * from `cmT1` with other answers, major T1', `FLOOR_RESTORATION/REFUSED` (X2): the step
   `p = -1/64` (inside the radius) gives the trial `x = -1/64`, `f = (33/32)²`, `h = 65/64`, an
   Armijo reject at the floor; `within = false`, so no floor exit; restoration is refused by the
-  budget (RS-2: `max_iter = 2 ≤ iter + 1 = 2`).
+  budget (RS-2: `max_iter = 2 ≤ iter + 1 = 2`). DEGENERATE in its QP answer (review finding 6):
+  the linearised row `c(0) - p = 1 - p = 0` requires `p = 1`, which the radius `1/64` excludes, so
+  the real QP has no optimal answer here; `p = -1/64` is a contract-level answer that `cmO.qp`
+  admits, and `cmAF` records it. The non-degenerate request is section 7.
 These give: `stay_run_bounded_count` on the two-major stay run T0, T1 from `Δ₀ = +∞` (an X1, a
-rung, the floor, the `[Δ₀ = ⊤]` term, no Z0; `p2_stay`); `rung_fresh`,
-`rung_at_floor` on T1 (`p2_rung`); `rejectShrink_frame` on T0, `reject_floor_split` on T0 and
-T1' (`p2_reject`); `se1_request_or_floorExit` on the route T0, T1' (`p2_se1`: the route ends in
-the REQUEST at `k = 1`). For `se1` the hypothesis `hroute` holds here BY CONSTRUCTION of this
-two-major route; that says nothing about the code, where `hroute` is EMPIRICAL and
-ORACLE-DEPENDENT (the EL NOT-promised list).
+rung, the floor, the `[Δ₀ = ⊤]` term, no Z0; `p2_stay`); `rung_fresh`, `rung_at_floor` on T1
+(`p2_rung`); `rejectShrink_frame` on T0, `reject_floor_split` on T0 and on the degenerate T1'
+(`p2_reject`).
 
 **A `FLOOR_EXIT_REJECT` route on `cmCfgT`** (correction 26), from a second initial state `cmU0`
 (`x = 1`, the feasible set's only point: `f = 1`, `h = |c(1)| = 0`; `Δ = +∞`; `Init`, which fixes
@@ -63,32 +73,57 @@ the counters and flags, not the point):
   the iterate, so `δ·h² = 0 ≤ pred` puts the step on the Armijo test, which `f` rising fails);
   `within = true` (the gates' reading at `h = 0`) and `pred = 0 ≤ 100·ε·max(1, |f|)`, so the
   floor exit fires.
-These give `se1_request_or_floorExit` with its OTHER conclusion (`p2_se1_floorExit`: the route
-ends in the floor exit at `k = 1`; `hroute` holds by construction, as for `p2_se1`), and
-`reject_floor_split` at T13 (`p2_floorExit`). DEGENERATE in the QP readings: at `x = 1` the
-linearised row `c(1) - p = 0` forces `p = 0`, so the steps `p = 1` and `p = 1/64` are
-contract-level answers that `cmO.qp` admits and the real linearised QP would not return (it
-returns the zero step, as at `cm_majorZ`), and `pred = 0` is a recorded reading. The state, the
-evaluations (each at its own point), the radius and the `within` reading are the run's own.
+These give `se1_request_or_floorExit` with its floor-exit conclusion (`p2_se1_floorExit`: the
+route ends in the floor exit at `k = 1`; `hroute` holds BY CONSTRUCTION of this two-major route,
+which says nothing about the code, where `hroute` is EMPIRICAL and ORACLE-DEPENDENT, the EL
+NOT-promised list), and `reject_floor_split` at T13 (`p2_floorExit`). DEGENERATE in the QP
+readings: at `x = 1` the linearised row `c(1) - p = 0` forces `p = 0`, so the steps `p = 1` and
+`p = 1/64` are contract-level answers that `cmO.qp` admits and the real linearised QP would not
+return (it returns the zero step, as at `cm_majorZ`), and `pred = 0` is a recorded reading. The
+state, the evaluations (each at its own point), the radius and the `within` reading are the
+run's own.
 
-**Z0 and EQ-9** (section 6; review fix 1). `cmSig`'s equality basis is `Bool` and `on = id`.
-From `cmZE` (`cmZ` with the basis ON, standalone like `cmZ`): Z0, `EQB_HANDOFF_ZERO`, on the zero
-step (`p = 0`, GENUINE at `x = 1`) with the readings `eqb.on = eqb.suspect = true` (`cm_eqbZ0`);
-then, from the state it leaves (basis off, stale), the same zero step is an
-`ACCEPT/ZERO·COMMIT` (`cm_eqbZ1`). Both are conforming majors (`MajorEqb id`, `EqbConform`).
-These give `z0_at_most_once` and `eqb_on_step` on the two-major run and `eqbHandoffZero_frame`
-at the Z0 (`p2_z0_once`), and `stay_run_bounded_count`, `stay_run_bounded_sharp`,
-`stay_run_bounded` on the one-major stay run [Z0] (`p2_stay_z0`). `eqb.suspect = true` is a
-RECORDED reading (EQ-8: a permission; this smooth problem never makes the two-iterate evidence).
+**Z0 and EQ-9** (section 6; review fix 1, correction 27). `cmSig`'s equality basis is `Bool`
+and `on = id`. From `cmZE` (`cmZ` with the basis ON, standalone like `cmZ`): Z0,
+`EQB_HANDOFF_ZERO`, on the zero step (`p = 0`, GENUINE at `x = 1`) with the readings
+`eqb.on = eqb.suspect = true` (`cm_eqbZ0`); then, from the state it leaves (basis off, stale),
+the same zero step is an `ACCEPT/ZERO·COMMIT` (`cm_eqbZ1`). Both are conforming majors
+(`MajorEqb id`, `EqbConform`). These give `z0_at_most_once` and `eqb_on_step` on the two-major
+run and `eqbHandoffZero_frame` at the Z0 (`p2_z0_once`), and `stay_run_bounded_count`, `stay_run_bounded_sharp`, `stay_run_bounded` on
+the one-major stay run [Z0] (`p2_stay_z0`). `eqb.suspect = true` is a RECORDED reading (EQ-8: a
+permission; this smooth problem never makes the two-iterate evidence).
+
+**A non-degenerate floor request with an EXITED restoration** (section 7; review fixes 2 and 6,
+corrections 28-29) on a third configuration `cmCfgS` (`cmCfg` with `Δinit = +∞`, `Δmax = 1`,
+`Δmin = ¾`), from `cmT0`:
+* major S0, `REJECT_SHRINK/ARMIJO` (X1) at `Δ = +∞`: `Δ := Δmax = 1`, at the floor (`½ < ¾`);
+* major S1, `FLOOR_RESTORATION/EXITED` (X2) at `Δ = 1`: the linearised QP's OWN step `p = 1`
+  (`c(0) - p = 0`, inside the radius; NOT degenerate), the trial `x = 1`, `f = 1`, `h = 0`, an
+  Armijo reject (`pred = 1` recorded, as in `SqpDriverModel`); no floor exit; restoration is
+  admitted and the sub-solve stops at its iteration limit at `x_r = ½` (`f = 0`, `h = ½`, at its
+  own point; `iterLimit` is not a resume status, RS-7), so the shell EXITS.
+These give `se1_request_or_floorExit` with its request conclusion (`p2_se1`, restated from the
+degenerate route T0, T1'; `hroute` holds by construction, as above), `entries_counts_admissions`
+(`p2_entries_exited`), `rejectShrink_frame`, `rejectShrink_rungs`, `reject_floor_split`
+(`p2_reject_nondeg`), and `radius_ge_min_init/step/term`, `shrunk_ge_of_not_floor`,
+`major_radius`, `subCfg_valid` (`p2_radius_parts`). The sub-solve's `iterLimit` answer is an admissible `Sub`
+answer, not what a real sub-solve on this problem returns (it would reach `x = 1` and resume).
+
+**A second resume** (section 8; review fix 2, correction 28): the `SqpDriverModel` run extended
+by two majors from `cmS3` (`x = ¾`, the restart radius `1/10`): major 3, `ACCEPT/H·COMMIT` (A2)
+with the step `p = 1/10` toward the row (CONTRACT-LEVEL: the row asks for `p = ¼`, beyond the
+radius, as at major 1 of `SqpDriverModel`) and `pred = 1/100` recorded, an h-type acceptance at
+`x = 17/20`; major 4, `LADDER_RESTORATION/RESUMED` (E2): an infeasible QP (GENUINE: the row asks
+for `p = 3/20 > 1/10`), the unusable ladder, an admitted restoration (an accept since the last
+resume) that resumes at `x_r = 19/20` by RS-7's reduction. These give
+`accept_between_resumes_prefix` and `resume_count_le_max_prefix` on the five-major run
+(`p2_accept_between`).
 
 **NOT exercised** (rule 5), with the reason:
-* `accept_between_resumes_prefix`: needs two resumes in one run (the run has one).
-* `entries_counts_admissions`: needs an EXITED restoration (none in the witnesses: the
-  restorations are one resume and one refusal).
 * A shrink rung (R1), `LADDER_RUNG` (E1), an X1 run longer than one major, a stay run that halves
   more than once: the count the stay bounds bound is exercised only at lengths 1 and 2. On
-  `cmCfgT` the first halving lands at `Δmax = 1/64`, already at the floor, so no run there halves
-  twice or takes a shrink rung after an X1; that needs another configuration.
+  `cmCfgT` and `cmCfgS` the first halving lands at `Δmax`, already at the floor, so no run there
+  halves twice or takes a shrink rung after an X1; that needs another configuration.
 * A stay run mixing Z0 with X1 / F2 / E1, and a Z0 reached from `Init` (`cmZE` is standalone);
   the conformance form `MajorEqb` is exercised only on the Z0 run of section 6.
 * The sharp cases of `cont_run_length_le` (the `+1` of a `ROLLBACK/MEASURE` at
@@ -96,6 +131,8 @@ RECORDED reading (EQ-8: a permission; this smooth problem never makes the two-it
 * `FLOOR_EXIT_REJECT` off the degenerate QP readings above.
 * `rollback_retracts_first` at `/SUBPROBLEM`, and at a state whose funnel is judged at the
   rollback (`cmS2`'s funnel is the committed one); `zero_commit_width_untouched` reached by a run.
+* An exited restoration from a resumable sub-solve read-back, and a refused one off the budget
+  refusal; the all-rows continuation (R3).
 * Everything `SqpDriverModel` lists, apart from the items above.
 
 MODEL statements. Tolerance gaps (PROCESS rule 7): ℝ width (FP-11), ℝ `h` (FP-9), NaN fails every
@@ -464,7 +501,9 @@ theorem cmT_major1 : Major cmCfgT cmO (.routedRung .cold false) cmT1 (.cont cmT2
   rw [hfp, hfp1]; simp
 
 /-- Major T1' answers: the step `p = -1/64` (inside the radius); the trial at `x = -1/64`:
-`f = (33/32)²`, `h = 65/64`. -/
+`f = (33/32)²`, `h = 65/64`. DEGENERATE (review finding 6): the linearised row `1 - p = 0` needs
+`p = 1`, outside the radius `1/64`, so the real QP has no optimal answer here; `p = -1/64` is a
+contract-level answer only. -/
 def cmAF : Ans cmSig :=
   { cmA0 with qs := cmQsOpt (-1 / 64), evT := cmVals (1089 / 1024) (65 / 64) }
 
@@ -546,7 +585,8 @@ theorem p2_rung : (Rung.cold ∉ cmT1.rungs ∧ cmT2.rungs = insert .cold cmT1.r
     rung_at_floor cmT_major1 (Or.inr ⟨false, rfl⟩) cmT_floor⟩
 
 /-- **P2-SE1 on the reject branch** (`rejectShrink_frame` at `Δ = +∞`; `reject_floor_split` off
-and at the floor). -/
+and at the floor). The at-the-floor instance is T1', DEGENERATE in its QP answer (`cmAF`); the
+non-degenerate one is `p2_reject_nondeg`. -/
 theorem p2_reject :
     (cmT1.book = cmT0.book ∧ cmT1.Δ = shrunk cmCfgT.Δmax cmT0.Δ ∧
         ¬ shrinkHitsFloor cmCfgT.Δmin cmT0.Δ) ∧
@@ -557,34 +597,6 @@ theorem p2_reject :
   obtain ⟨q, hq⟩ := cmT_majorF
   exact ⟨rejectShrink_frame cmT_major0, reject_floor_split cmT_major0 (Or.inl rfl),
     reject_floor_split hq (Or.inr (Or.inr rfl))⟩
-
-/-- The route of P2-SE1: an X1 at `+∞`, then the floor request. -/
-def cmTRouteLeaf : ℕ → Leaf
-  | 0 => .rejectShrink .armijo false
-  | _ => .floorRestoration .refused
-
-def cmTRouteSeq : ℕ → DState cmSig
-  | 0 => cmT0
-  | _ => cmT1
-
-/-- **P2-SE1 applied** (`se1_request_or_floorExit`, a CONDITIONAL SCHEMA): on this route its
-`hroute` holds by construction (a fact about this two-major witness only; in the code `hroute`
-is EMPIRICAL and ORACLE-DEPENDENT). -/
-theorem p2_se1 : ∃ k, ((cmTRouteLeaf k).label = .FLOOR_EXIT_REJECT ∨
-    (cmTRouteLeaf k).label = .FLOOR_RESTORATION) ∧
-    (∀ j < k, (cmTRouteLeaf j).label = .REJECT_SHRINK) ∧
-    (cmTRouteSeq k).book = (cmTRouteSeq 0).book := by
-  obtain ⟨q, hq⟩ := cmT_majorF
-  refine se1_request_or_floorExit (O := cmO) cmT_valid cmT_Δmax cmTRouteSeq cmTRouteLeaf ?_ ?_
-  · intro k hpre
-    match k, hpre with
-    | 0, _ => exact ⟨Or.inl rfl, _, cmT_major0⟩
-    | 1, _ => exact ⟨Or.inr (Or.inr rfl), _, hq⟩
-    | k + 2, hpre => exact absurd (hpre 1 (by omega)) (by simp [cmTRouteLeaf, Leaf.label])
-  · intro k hk
-    match k, hk with
-    | 0, _ => exact cmT_major0
-    | k + 1, hk => exact absurd hk (by simp [cmTRouteLeaf, Leaf.label])
 
 /-! ## 5. The run-length bound and a `FLOOR_EXIT_REJECT` route (correction 26) -/
 
@@ -951,6 +963,455 @@ theorem p2_stay_z0 :
       (fun k hk => ⟨(hrun k hk).1.major cm_qp14, (hrun k hk).2⟩),
     stay_run_bounded_sharp cm_valid cm_Δmax cm_qp14 id cmZSeq cmZLeaf 1 hrun,
     stay_run_bounded cm_valid cm_Δmax cm_qp14 id cmZSeq cmZLeaf 1 hrun⟩
+
+/-! ## 7. A non-degenerate floor request with an EXITED restoration (review fixes 2 and 6) -/
+
+/-- `cmCfg` with an infinite initial radius, `Δmax = 1` and `Δmin = ¾`, so `Δ = 1` is at the
+floor (`1·½ < ¾`) and still holds the linearised QP's step `p = 1` at `x = 0`. -/
+def cmCfgS : Cfg :=
+  { cmCfg with Δinit := ⊤, Δmax := ((1 : ℝ) : Radius), Δmin := 3 / 4 }
+
+theorem cmS_valid : cmCfgS.Valid :=
+  ⟨by norm_num [cmCfgS], le_top, WithTop.coe_le_coe.mpr (by norm_num [cmCfgS]),
+    fun h => absurd h (lt_irrefl _)⟩
+
+theorem cmS_Δmax : cmCfgS.Δmax < ⊤ := WithTop.coe_lt_top _
+
+theorem cmS_init : Init cmCfgS cmT0 :=
+  ⟨rfl, Or.inl rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+
+theorem cmS_optS0 : optS cmCfgS cmT0 cmA0 =
+    { cmT0 with funnel := ⟨100, 100, false, true, false⟩, started := true, stale := false,
+                qpFail := 0, rungs := ∅, pending := none, fp := none, rollback := none } := by
+  simp [optS, optState, dispS, preDispS, dispatchState, qpState, buildState, preludeState,
+    watchState, seedState, cmT0, cmS0, cmA0, cmCfgS, cmCfg, cmK, FunnelSt.reset, cmVals, Rd.toR]
+  norm_num
+
+theorem cmS_prelude0 : preludeState cmCfgS cmT0 cmA0 =
+    { cmT0 with funnel := ⟨100, 100, false, true, false⟩, started := true } := by
+  simp [preludeState, watchState, seedState, cmT0, cmS0, cmA0, cmCfgS, cmCfg, cmK,
+    FunnelSt.reset, cmVals, Rd.toR]
+  norm_num
+
+theorem cmS_judge0 :
+    judge cmCfgS.K (optS cmCfgS cmT0 cmA0).funnel
+        (mainCtx (preludeState cmCfgS cmT0 cmA0) (optS cmCfgS cmT0 cmA0) cmA0) =
+      (.reject, .armijo, ⟨100, 100, true, true, false⟩) := by
+  rw [cmS_optS0, cmS_prelude0]
+  simp [judge, mainCtx, cmT0, cmS0, cmA0, cmVals, qsE, cmQsOpt, cmCfgS, cmCfg, cmK]
+  norm_num
+
+theorem cmS_vOut0 : (vOut cmCfgS cmT0 cmA0).v = .reject ∧ (vOut cmCfgS cmT0 cmA0).rc = .armijo ∧
+    (vOut cmCfgS cmT0 cmA0).F = ⟨100, 100, true, true, false⟩ := by
+  obtain ⟨h1, h2, h3, -⟩ := vOut_plain (cfg := cmCfgS) (s := cmT0) (a := cmA0) rfl rfl
+    (fun hz => by have := hz.1; simp [qsE, cmA0, cmQsOpt] at this) rfl
+  rw [h1, h2, h3, cmS_judge0]
+  exact ⟨rfl, rfl, rfl⟩
+
+/-- **Major S0: `REJECT_SHRINK/ARMIJO` at `Δ = +∞`** (X1; `Δ := shrunk(+∞) = Δmax = 1`): the
+step `p = 1` (the linearised row `1 - p = 0`), the trial `x = 1`, `f = 1`, `h = 0`. -/
+def cmSS1 : DState cmSig := contState (shrinkState cmCfgS cmT0 cmA0) cmA0
+
+theorem cmS_major0 : Major cmCfgS cmO (.rejectShrink .armijo false) cmT0 (.cont cmSS1) := by
+  obtain ⟨hv, hrc, -⟩ := cmS_vOut0
+  have hok : AnsOk cmCfgS cmO cmT0 cmA0 := by
+    refine ⟨fun _ => trivial, fun _ => ⟨by simp [cmA0, cmQsOpt], by simp [cmA0, cmQsOpt]⟩,
+      fun h => absurd h.2.1 (by simp [cmA0]), fun h => absurd h.2.1 (by simp [cmCfgS, cmCfg]),
+      fun _ => evT_of cmCfgS cmT0 cmA0 0 1 ?_ rfl ?_,
+      fun h => absurd h.2.2.1 (by simp [cmCfgS, cmCfg])⟩
+    · show (optS cmCfgS cmT0 cmA0).x = pt 0
+      rw [cmS_optS0]; rfl
+    · rw [cmEval_pt]; norm_num [cmA0, cmF, cmC]
+  have hP : Popt cmCfgS cmT0 cmA0 := by
+    refine ⟨⟨⟨ptest_of _ _ _ rfl rfl ?_ rfl rfl ?_, rfl, rfl, rfl⟩, Or.inl rfl, rfl⟩, ?_⟩
+    · rw [cmS_prelude0]; rfl
+    · rw [cmS_prelude0]; simp [cmT0, cmS0, cmCfgS, cmCfg]
+    · rintro ⟨-, h, -⟩; cases h
+  refine major_rejectShrink_iff.mpr ⟨cmA0, hok, hP, hv, ?_, hrc.symm, rfl, rfl⟩
+  rw [cmS_optS0]
+  rintro ⟨r, hr, -⟩
+  exact WithTop.top_ne_coe hr
+
+theorem cmS_S1 : cmSS1.started = true ∧ cmSS1.fs = none ∧
+    cmSS1.funnel = ⟨100, 100, true, true, false⟩ ∧ cmSS1.iter = 1 ∧ cmSS1.spentResto = 0 ∧
+    cmSS1.latch.intr = false ∧ cmSS1.ev = cmVals 1 1 ∧ cmSS1.x = pt 0 ∧
+    cmSS1.Δ = ((1 : ℝ) : Radius) ∧ cmSS1.resto = ⟨0, 0, false⟩ ∧ cmSS1.stepsAccepted = 0 := by
+  have h3 := cmS_vOut0.2.2
+  simp only [cmSS1, contState, shrinkState, rejS, h3]
+  rw [cmS_optS0]
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> trivial
+
+/-- `Δ = Δmax = 1` is at the floor of `cmCfgS` (`1·½ < ¾`). -/
+theorem cmS_floor : shrinkHitsFloor cmCfgS.Δmin cmSS1.Δ :=
+  ⟨1, cmS_S1.2.2.2.2.2.2.2.2.1, by norm_num [cmCfgS]⟩
+
+theorem cmS_prelude1 (a : Ans cmSig) (hp : a.polish = none) : preludeState cmCfgS cmSS1 a = cmSS1 :=
+  prelude_id_of _ _ _ cmS_S1.1 cmS_S1.2.1 hp
+
+theorem cmS_judge1 :
+    judge cmCfgS.K (optS cmCfgS cmSS1 cmA0).funnel
+        (mainCtx (preludeState cmCfgS cmSS1 cmA0) (optS cmCfgS cmSS1 cmA0) cmA0) =
+      (.reject, .armijo, ⟨100, 100, true, true, false⟩) := by
+  obtain ⟨hF, hE, -⟩ := optS_fields_of cmCfgS cmSS1 cmA0 (cmS_prelude1 _ rfl) rfl
+  obtain ⟨-, -, hfun, -, -, -, hev, -⟩ := cmS_S1
+  simp only [mainCtx, hF, hE, cmS_prelude1 cmA0 rfl, hfun, hev]
+  simp [judge, cmA0, cmVals, qsE, cmQsOpt, cmCfgS, cmCfg, cmK]
+  norm_num
+
+/-- The sub-solve's answer at the floor request: it stops at its iteration limit (status
+`iterLimit`) at `x_r = ½` (`f = 0`, `h = ½`, evaluated at its own point), with a finite KKT
+read-back, no worse than the entry. `iterLimit` is not a resume status (RS-7), so the shell
+EXITS, keeping the restored point (RS-11). An admissible `Sub` answer, not claimed to be what the
+real sub-solve returns. -/
+def cmSubIL : SubOut cmSig :=
+  { cmSub with status := .iterLimit, xr := some (pt (1 / 2)), evr := cmVals 0 (1 / 2),
+               feasR := rv (1 / 2), hR := rv (1 / 2) }
+
+theorem cmSubIL_ok (i : SubIn cmSig) : cmO.sub i cmSubIL := by
+  intro x hx
+  simp only [cmSubIL, Option.some.injEq] at hx
+  subst hx
+  refine ⟨?_, ?_⟩ <;> simp [cmSubIL, cmEval_pt, cmVals, cmF, cmC] <;> norm_num [rv]
+
+theorem cmSubIL_gate (h : Rd) : ¬ ResumeGate cmCfgS h cmSubIL := by
+  rintro ⟨-, -, -, h1 | ⟨-, -, -, -, h2⟩⟩
+  · obtain ⟨r, hr, hle⟩ := h1
+    simp only [cmSubIL, rv, Rd.val.injEq] at hr
+    subst hr
+    have := EReal.coe_le_coe_iff.mp hle
+    norm_num [cmCfgS, cmCfg] at this
+  · rcases h2 with h | h | ⟨h, -⟩ | ⟨h, -⟩ <;> simp [cmSubIL, cmSub] at h
+
+/-- **Major S1: `FLOOR_RESTORATION/EXITED`** (X2) at `Δ = 1`, the floor: the linearised QP's own
+step `p = 1` (NON-DEGENERATE: `c(0) - p = 0`, inside the radius), the trial `x = 1`, `f = 1`,
+`h = 0`, an Armijo reject; `within = false`, so no floor exit; restoration is admitted (entries
+`0 < 10`, budget left) and the sub-solve's `iterLimit` answer exits. -/
+theorem cmS_majorX : ∃ s', Major cmCfgS cmO (.floorRestoration .exited) cmSS1 (.term .restorationQp s') := by
+  obtain ⟨h1, -, -, -, -, -, -⟩ := vOut_plain (cfg := cmCfgS) (s := cmSS1) (a := cmA0) rfl rfl
+    (fun hz => by have := hz.1; simp [qsE, cmA0, cmQsOpt] at this) rfl
+  rw [cmS_judge1] at h1
+  obtain ⟨-, -, -, -, -, hit, hsp, hres, hsa, -, hΔ, hdx, -⟩ :=
+    optS_fields_of cmCfgS cmSS1 cmA0 (cmS_prelude1 _ rfl) rfl
+  obtain ⟨-, -, -, hi, hs, hl, -, hx1, -, hr1, -⟩ := cmS_S1
+  have hP0 : Popt0 cmCfgS cmSS1 cmA0 := by
+    refine ⟨⟨ptest_of _ _ _ rfl rfl ?_ rfl rfl ?_, rfl, rfl, rfl⟩, Or.inl rfl, rfl⟩
+    · rw [cmS_prelude1 _ rfl]; exact hl
+    · rw [cmS_prelude1 _ rfl, hi, hs]; norm_num [cmCfgS, cmCfg]
+  have hP : Popt cmCfgS cmSS1 cmA0 := ⟨hP0, fun h => by simp [cmA0] at h⟩
+  have hok : AnsOk cmCfgS cmO cmSS1 cmA0 := by
+    refine ⟨fun _ => trivial, fun _ => ⟨by simp [cmA0, cmQsOpt], by simp [cmA0, cmQsOpt]⟩,
+      fun h => absurd h.2.1 (by simp [cmA0]), fun h => absurd h.2.1 (by simp [cmCfgS, cmCfg]),
+      fun _ => evT_of cmCfgS cmSS1 cmA0 0 1 ?_ rfl ?_,
+      fun h => absurd h.2.2.1 (by simp [cmCfgS, cmCfg])⟩
+    · rw [hdx, hx1]
+    · rw [cmEval_pt]; norm_num [cmA0, cmF, cmC]
+  have hE : ¬ RefuseEntry cmCfgS (rejS cmCfgS cmSS1 cmA0) false := by
+    rintro ⟨-, h | h⟩
+    · cases h
+    · apply h
+      show SqpRestorationGuards.EntryAdmissible (optS cmCfgS cmSS1 cmA0).resto.entries 10
+        (optS cmCfgS cmSS1 cmA0).stepsAccepted (optS cmCfgS cmSS1 cmA0).resto.accAtResume
+      rw [hres, hr1]
+      exact ⟨by norm_num, Or.inl rfl⟩
+  have hB : ¬ RefuseBudget cmCfgS (rejS cmCfgS cmSS1 cmA0) := by
+    show ¬ (100 ≤ (optS cmCfgS cmSS1 cmA0).iter + 1 + (optS cmCfgS cmSS1 cmA0).spentResto)
+    rw [hit, hsp, hi, hs]; norm_num
+  have hres' : restoStep cmCfgS (rejS cmCfgS cmSS1 cmA0) cmSubIL cmSubIL =
+      .exited (exitState (admitState (rejS cmCfgS cmSS1 cmA0) false cmSubIL) cmSubIL) := by
+    have h3 : ¬ (cmSubIL.kktFin = true ∧ cmSubIL.r3 = true) := by simp [cmSubIL, cmSub]
+    unfold restoStep
+    rw [ite_eq_right hE, ite_eq_right hB]
+    simp only [show cmSubIL.xr = some (pt (1 / 2)) from rfl]
+    rw [ite_eq_right h3, ite_eq_right (cmSubIL_gate _)]
+  refine ⟨_, major_floorRestoration_iff.mpr ⟨cmA0, _, hok, hP, h1, ?_, ?_,
+    ⟨cmSubIL, cmSubIL, hres', fun _ => cmSubIL_ok _, fun h => by simp [cmSubIL, cmSub] at h⟩,
+    rfl, rfl⟩⟩
+  · rw [hΔ]; exact cmS_floor
+  · rintro ⟨h, -⟩; simp [cmA0] at h
+
+/-- **P2-B, finding 5, applied** (`entries_counts_admissions`): the exited restoration at
+`cmSS1` counted one entry and resumed nothing. -/
+theorem p2_entries_exited : ∃ s', Major cmCfgS cmO (.floorRestoration .exited) cmSS1
+    (.term .restorationQp s') ∧ s'.resto.entries = cmSS1.resto.entries + 1 := by
+  obtain ⟨s', h⟩ := cmS_majorX
+  exact ⟨s', h, entries_counts_admissions h (Or.inr (Or.inr (Or.inl rfl)))⟩
+
+/-- The non-degenerate route of P2-SE1: an X1 at `+∞`, then the floor request. -/
+def cmSRouteSeq : ℕ → DState cmSig
+  | 0 => cmT0
+  | _ => cmSS1
+
+def cmSRouteLeaf : ℕ → Leaf
+  | 0 => .rejectShrink .armijo false
+  | _ => .floorRestoration .exited
+
+/-- **P2-SE1 applied, the request conclusion** (`se1_request_or_floorExit`, a CONDITIONAL
+SCHEMA) on the NON-DEGENERATE route of `cmCfgS` (review fix 6): an X1 at `+∞`, then the
+`FLOOR_RESTORATION` request at `k = 1`, both with the linearised QP's own step `p = 1`. On this
+route its `hroute` holds by construction (a fact about this two-major witness only; in the code
+`hroute` is EMPIRICAL and ORACLE-DEPENDENT). (Before review fix 6 this was applied to the `cmCfgT`
+route T0, T1', whose QP answer at T1' is degenerate.) -/
+theorem p2_se1 : ∃ k, ((cmSRouteLeaf k).label = .FLOOR_EXIT_REJECT ∨
+    (cmSRouteLeaf k).label = .FLOOR_RESTORATION) ∧
+    (∀ j < k, (cmSRouteLeaf j).label = .REJECT_SHRINK) ∧
+    (cmSRouteSeq k).book = (cmSRouteSeq 0).book := by
+  obtain ⟨q, hq⟩ := cmS_majorX
+  refine se1_request_or_floorExit (O := cmO) cmS_valid cmS_Δmax cmSRouteSeq cmSRouteLeaf ?_ ?_
+  · intro k hpre
+    match k, hpre with
+    | 0, _ => exact ⟨Or.inl rfl, _, cmS_major0⟩
+    | 1, _ => exact ⟨Or.inr (Or.inr rfl), _, hq⟩
+    | k + 2, hpre => exact absurd (hpre 1 (by omega)) (by simp [cmSRouteLeaf, Leaf.label])
+  · intro k hk
+    match k, hk with
+    | 0, _ => exact cmS_major0
+    | k + 1, hk => exact absurd hk (by simp [cmSRouteLeaf, Leaf.label])
+
+/-- **P2-SE1 on the non-degenerate reject branch** (`rejectShrink_frame` at `+∞`;
+`reject_floor_split` at the X2 of `cmCfgS`). -/
+theorem p2_reject_nondeg :
+    (cmSS1.book = cmT0.book ∧ cmSS1.Δ = shrunk cmCfgS.Δmax cmT0.Δ ∧
+        ¬ shrinkHitsFloor cmCfgS.Δmin cmT0.Δ) ∧ cmSS1.rungs = ∅ ∧
+      ((Leaf.floorRestoration .exited).label = .REJECT_SHRINK ↔
+        ¬ shrinkHitsFloor cmCfgS.Δmin cmSS1.Δ) := by
+  obtain ⟨q, hq⟩ := cmS_majorX
+  exact ⟨rejectShrink_frame cmS_major0, rejectShrink_rungs cmS_major0,
+    reject_floor_split hq (Or.inr (Or.inr rfl))⟩
+
+/-- **P2-R's parts applied** (review fix 2): `radius_ge_min_init` at `cmT0` (`Δ = +∞`),
+`shrunk_ge_of_not_floor` and `radius_ge_min_step` at the X1 from `+∞` (to `Δmax = 1 ≥ ¾`),
+`radius_ge_min_term` at the exited floor request, `subCfg_valid` for the sub-driver of `cmCfgS`
+at `Δ = 1`, the census `major_radius` at the X1. -/
+theorem p2_radius_parts :
+    ((cmCfgS.Δmin : ℝ) : Radius) ≤ cmT0.Δ ∧
+      ((cmCfgS.Δmin : ℝ) : Radius) ≤ shrunk cmCfgS.Δmax cmT0.Δ ∧
+      ((cmCfgS.Δmin : ℝ) : Radius) ≤ cmSS1.Δ ∧
+      (∃ s', Major cmCfgS cmO (.floorRestoration .exited) cmSS1 (.term .restorationQp s') ∧
+        ((cmCfgS.Δmin : ℝ) : Radius) ≤ s'.Δ) ∧
+      ((subCfg cmCfgS ((1 : ℝ) : Radius) false).Valid ∧
+        (subCfg cmCfgS ((1 : ℝ) : Radius) false).Δmin = cmCfgS.Δmin) ∧
+      RadiusW cmCfgS cmT0.Δ (Outcome.cont cmSS1).st.Δ := by
+  have h0 := radius_ge_min_init cmS_valid cmS_init
+  have h1 := radius_ge_min_step cmS_valid h0 cmS_major0
+  obtain ⟨s', hX⟩ := cmS_majorX
+  exact ⟨h0, shrunk_ge_of_not_floor cmS_valid (rejectShrink_frame cmS_major0).2.2, h1,
+    ⟨s', hX, radius_ge_min_term cmS_valid h1 hX⟩, subCfg_valid cmS_valid _ _,
+    major_radius cmS_major0⟩
+
+/-! ## 8. A second resume after a commit: the run extended by two majors (review fix 2) -/
+
+theorem cm_S2_funnel : cmS2.funnel = ⟨100, 100, true, true, false⟩ := by
+  obtain ⟨-, -, h3, -⟩ := vOut_plain (cfg := cmCfg) (s := cmS1) (a := cmA1) rfl rfl
+    (cm_notZero _ rfl) rfl
+  show (vOut cmCfg cmS1 cmA1).F = _
+  rw [h3, cm_judge1]
+
+theorem cm_Q2 : cmQ.funnel = ⟨100, 100, true, true, false⟩ ∧ cmQ.started = true ∧
+    cmQ.fs = none ∧ cmQ.latch.intr = false := by
+  obtain ⟨-, hl, -, -, -, hst, hfs, -⟩ := cm_S2
+  simp only [cmQ, dispS, preDispS, cm_prelude2, dispatchState, qpState, buildState,
+    show cmA2.b2 = none from rfl]
+  split_ifs <;> simp [cm_S2_funnel, hl, hst, hfs]
+
+/-- The state after the resume at major 2 (`cmS3`): `x = ¾`, `f = h = ¼`, the restart radius
+`max(Δmin, Δinit/10) = 1/10`, the funnel re-based to `½·¼ + ½·100 = 401/8`. -/
+theorem cm_S3 : cmS3.started = true ∧ cmS3.fs = none ∧ cmS3.iter = 3 ∧ cmS3.spentResto = 3 ∧
+    cmS3.latch.intr = false ∧ cmS3.ev = cmVals (1 / 4) (1 / 4) ∧ cmS3.x = pt (3 / 4) ∧
+    cmS3.funnel = ⟨401 / 8, 401 / 8, false, true, false⟩ ∧ cmS3.resto = ⟨1, 1, true⟩ ∧
+    cmS3.stepsAccepted = 1 := by
+  obtain ⟨hr, hi, hsp, hsa, -⟩ := cm_Q
+  obtain ⟨hF, -, -, hl⟩ := cm_Q2
+  simp only [cmS3, contState, resumeState, admitState, hr, hi, hsp, hsa, hF]
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  all_goals first
+    | trivial
+    | (simp [FunnelSt.resume, cmCfg, cmK, cmSub, Rd.toR]; norm_num)
+
+theorem cm_prelude3 (a : Ans cmSig) (hp : a.polish = none) : preludeState cmCfg cmS3 a = cmS3 :=
+  prelude_id_of _ _ _ cm_S3.1 cm_S3.2.1 hp
+
+/-- Major 3's answers: the step `p = 1/10` toward the row, with the recorded `pred = 1/100`; the
+trial and the refreshed bundle at `x = 17/20`: `f = 49/100`, `h = 3/20`. CONTRACT-LEVEL: the
+linearised row asks for `p = ¼`, beyond the radius `1/10`, so the real QP would go elastic; as at
+major 1 of `SqpDriverModel`, the radius-limited step is an admissible `Qp` answer only. -/
+def cmA3 : Ans cmSig :=
+  { cmA0 with qs := { cmQsOpt (1 / 10) with pred := rv (1 / 100) },
+              evT := cmVals (49 / 100) (3 / 20), evC := cmVals (49 / 100) (3 / 20) }
+
+theorem cm_judge3 :
+    (judge cmCfg.K (optS cmCfg cmS3 cmA3).funnel
+        (mainCtx (preludeState cmCfg cmS3 cmA3) (optS cmCfg cmS3 cmA3) cmA3)).1 = .acceptH := by
+  obtain ⟨hF, hE, -⟩ := optS_fields_of cmCfg cmS3 cmA3 (cm_prelude3 _ rfl) rfl
+  obtain ⟨-, -, -, -, -, hev, -, hfun, -⟩ := cm_S3
+  simp only [mainCtx, hF, hE, cm_prelude3 cmA3 rfl, hfun, hev]
+  simp [judge, cmA3, cmA0, cmVals, qsE, cmQsOpt, cmCfg, cmK]
+  norm_num
+
+/-- The committed point `x = ¾ + 1/10`. -/
+def cmX4 : Vec cmSig.n := (optS cmCfg cmS3 cmA3).x + pt (1 / 10)
+
+def cmS4 : DState cmSig :=
+  commitState cmCfg (optS cmCfg cmS3 cmA3) cmA3 cmX4
+    (if (vOut cmCfg cmS3 cmA3).socApplied then cmA3.socA.seed else (qsE cmA3).seed) false
+    (qsE cmA3).regionLimited (vOut cmCfg cmS3 cmA3).ctx
+    (decide ((vOut cmCfg cmS3 cmA3).v = .acceptH)) (vOut cmCfg cmS3 cmA3).F
+
+/-- **Major 3: `ACCEPT/H·COMMIT`** (A2) at `cmS3`: `h` falls from `¼` to `3/20` under the width,
+the switching test fails (`δ·h² ≈ 0.062 > pred = 0.01`), an h-type acceptance; C1 commits. -/
+theorem cm_major3 : Major cmCfg cmO (.accept .h .commit) cmS3 (.cont cmS4) := by
+  obtain ⟨h1, -, -, hsoc, hsr, hx, -⟩ := vOut_plain (cfg := cmCfg) (s := cmS3) (a := cmA3) rfl rfl
+    (cm_notZero _ rfl) rfl
+  rw [cm_judge3] at h1
+  obtain ⟨-, -, hfs, hlat, hdx, -⟩ := optS_fields_of cmCfg cmS3 cmA3 (cm_prelude3 _ rfl) rfl
+  obtain ⟨hst, hfs3, hi, hsp, hl, -, hx3, -⟩ := cm_S3
+  have hok : AnsOk cmCfg cmO cmS3 cmA3 := by
+    refine ⟨fun _ => trivial, fun _ => ⟨by simp [cmA3, cmQsOpt], by simp [cmA3, cmQsOpt]⟩,
+      fun h => absurd h.2.1 (by simp [cmA3, cmA0]), fun h => absurd h.2.1 (by simp [cmCfg]),
+      fun _ => cm_evT cmS3 cmA3 (3 / 4) (1 / 10) ?_ rfl ?_, fun h => absurd h.2.2.1 (by simp [cmCfg])⟩
+    · show (optS cmCfg cmS3 cmA3).x = _
+      rw [hdx, hx3]
+    · rw [cmEval_pt]; norm_num [cmA3, cmF, cmC]
+  have hP : Popt cmCfg cmS3 cmA3 := by
+    refine ⟨⟨⟨cm_ptest _ _ rfl rfl ?_ rfl rfl ?_, rfl, rfl, rfl⟩, Or.inl rfl, rfl⟩, ?_⟩
+    · rw [cm_prelude3 _ rfl]; exact hl
+    · rw [cm_prelude3 _ rfl, hi, hsp]; norm_num
+    · rintro ⟨-, h, -⟩; cases h
+  have hC0 : ¬ C0 (optS cmCfg cmS3 cmA3) cmA3 := by
+    rw [C0, hlat]
+    rintro (h | h)
+    · simp [pushLatch, hl, cmA3, cmA0] at h
+    · simp [cmA3, cmA0] at h
+  refine major_accept_iff.mpr ⟨cmA3, cmX4, hok, hP, by rw [h1]; rfl, ?_,
+    by rw [ite_eq_right hC0], ?_, ?_⟩
+  · rw [hx]; rfl
+  · have hfs' : ¬ ((optS cmCfg cmS3 cmA3).fs.isSome = true ∧ (vOut cmCfg cmS3 cmA3).rc = .none) :=
+      fun h => by rw [hfs, hfs3] at h; simp at h
+    rw [acceptKind, hsoc, hsr, ite_eq_right (by simp), ite_eq_right (by simp),
+      ite_eq_right (cm_notZero _ rfl), ite_eq_right hfs', h1]
+    rfl
+  · rfl
+
+theorem cm_S4 : cmS4.started = true ∧ cmS4.fs = none ∧ cmS4.iter = 4 ∧ cmS4.spentResto = 3 ∧
+    cmS4.latch.intr = false ∧ cmS4.ev = cmVals (49 / 100) (3 / 20) ∧ cmS4.resto = ⟨1, 1, true⟩ ∧
+    cmS4.stepsAccepted = 2 := by
+  obtain ⟨-, -, hfs, hlat, -, hit, hsp, hres, hsa, hst, -⟩ :=
+    optS_fields_of cmCfg cmS3 cmA3 (cm_prelude3 _ rfl) rfl
+  obtain ⟨hst3, hfs3, hi3, hsp3, hl3, -, -, -, hr3, hsa3⟩ := cm_S3
+  simp only [cmS4, commitState, hit, hsp, hres, hsa, hst, hfs, hlat, hi3, hsp3, hr3, hsa3, hst3,
+    hfs3]
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  all_goals trivial
+
+theorem cm_prelude4 : preludeState cmCfg cmS4 cmA2 = cmS4 :=
+  prelude_id_of _ _ _ cm_S4.1 cm_S4.2.1 rfl
+
+/-- The requester state at major 4. -/
+def cmQ4 : DState cmSig := dispS cmCfg cmS4 cmA2
+
+theorem cm_Q4 : cmQ4.resto = ⟨1, 1, true⟩ ∧ cmQ4.iter = 4 ∧ cmQ4.spentResto = 3 ∧
+    cmQ4.stepsAccepted = 2 ∧ cmQ4.ev = cmVals (49 / 100) (3 / 20) := by
+  obtain ⟨-, -, hi, hsp, -, hev, hr, hsa⟩ := cm_S4
+  simp only [cmQ4, dispS, preDispS, cm_prelude4, dispatchState, qpState, buildState,
+    show cmA2.b2 = none from rfl]
+  split_ifs <;> simp [hi, hsp, hr, hsa, hev]
+
+/-- The sub-solve's answer at major 4: the read-back `x_r = 19/20` (`f = 81/100`, `h = 1/20`,
+at its own point), status `stalled`; RS-7's reduction resume (`1/20 ≤ ½·3/20`). An admissible
+`Sub` answer. -/
+def cmSub4 : SubOut cmSig :=
+  { cmSub with xr := some (pt (19 / 20)), evr := cmVals (81 / 100) (1 / 20),
+               feasR := rv (1 / 20), hR := rv (1 / 20) }
+
+theorem cmSub4_ok (i : SubIn cmSig) : cmO.sub i cmSub4 := by
+  intro x hx
+  simp only [cmSub4, Option.some.injEq] at hx
+  subst hx
+  refine ⟨?_, ?_⟩ <;> simp [cmSub4, cmEval_pt, cmVals, cmF, cmC] <;> norm_num [rv]
+
+theorem cm_resumeGate4 : ResumeGate cmCfg cmQ4.ev.h cmSub4 := by
+  have hev := cm_Q4.2.2.2.2
+  refine ⟨rfl, rfl, rfl, Or.inr ⟨by norm_num [cmCfg], ?_, ⟨0, rfl, ?_⟩,
+    ⟨1 / 20, 3 / 20, rv_fin _, by rw [hev]; exact rv_fin _, by norm_num [cmCfg]⟩,
+    Or.inr (Or.inl rfl)⟩⟩
+  · rintro ⟨r, hr, hle⟩
+    simp only [cmSub4, rv, Rd.val.injEq] at hr
+    subst hr
+    have := EReal.coe_le_coe_iff.mp hle
+    norm_num [cmCfg] at this
+  · exact EReal.coe_le_coe_iff.mpr (by norm_num [cmCfg])
+
+theorem cm_resto4 : restoStep cmCfg cmQ4 cmSub4 cmSub4 =
+    .resumed (resumeState cmCfg (admitState cmQ4 false cmSub4) cmSub4 (pt (19 / 20))) := by
+  obtain ⟨hr, hi, hsp, hsa, -⟩ := cm_Q4
+  have hE : ¬ RefuseEntry cmCfg cmQ4 false := by
+    rintro ⟨-, h | h⟩
+    · cases h
+    · apply h
+      show SqpRestorationGuards.EntryAdmissible cmQ4.resto.entries 10 cmQ4.stepsAccepted
+        cmQ4.resto.accAtResume
+      rw [hr, hsa]
+      exact ⟨by norm_num, Or.inr (by norm_num)⟩
+  have hB : ¬ RefuseBudget cmCfg cmQ4 := by
+    simp only [RefuseBudget, hi, hsp, cmCfg]; omega
+  have h3 : ¬ (cmSub4.kktFin = true ∧ cmSub4.r3 = true) := by simp [cmSub4, cmSub]
+  unfold restoStep
+  rw [ite_eq_right hE, ite_eq_right hB]
+  simp only [show cmSub4.xr = some (pt (19 / 20)) from rfl]
+  rw [ite_eq_right h3, ite_eq_left cm_resumeGate4]
+
+def cmS5 : DState cmSig :=
+  contState (resumeState cmCfg (admitState cmQ4 false cmSub4) cmSub4 (pt (19 / 20))) cmA2
+
+/-- **Major 4: `LADDER_RESTORATION/RESUMED`** (E2) at `cmS4` (`x = 17/20`, `h = 3/20`,
+`Δ = 1/10`): an infeasible QP (GENUINE here: the row asks for `p = 3/20`, beyond the radius)
+routes to the unusable ladder, which offers no rung; restoration is admitted (one entry so far,
+and an accept since the resume: `1 < 2`) and resumes by RS-7's reduction. -/
+theorem cm_major4 : Major cmCfg cmO (.ladderRestoration .resumed false) cmS4 (.cont cmS5) := by
+  obtain ⟨-, -, hi, hsp, hl, -⟩ := cm_S4
+  have hok : AnsOk cmCfg cmO cmS4 cmA2 := by
+    refine ⟨fun _ => trivial, fun _ => ⟨by simp [cmA2, cmQsInf], fun _ => rfl⟩,
+      fun _ => ⟨by simp [cmA2, cmA0], by simp [cmA2, cmA0], fun _ => rfl⟩,
+      fun h => absurd h.1.2.1 (by rintro (h | ⟨-, h⟩) <;> simp [cmA2, cmA0] at h),
+      fun h => absurd h.2.1 (by rintro (h | ⟨-, h⟩) <;> simp [cmA2, cmA0] at h),
+      fun h => absurd h.1.1.2.1 (by rintro (h | ⟨-, h⟩) <;> simp [cmA2, cmA0] at h)⟩
+  have hP : Pqp cmCfg (preludeState cmCfg cmS4 cmA2) cmA2 := by
+    refine ⟨cm_ptest _ _ rfl rfl ?_ rfl rfl ?_, rfl, rfl, rfl⟩
+    · rw [cm_prelude4]; exact hl
+    · rw [cm_prelude4, hi, hsp]; norm_num
+  refine major_ladderRestoration_iff.mpr ⟨cmA2, _, hok, hP, rfl, rfl, rfl,
+    fun r h => ?_, ?_, ⟨cmSub4, cmSub4, cm_resto4, fun _ => cmSub4_ok _, fun _ => cmSub4_ok _⟩,
+    rfl, ?_, rfl⟩
+  · have := h.2.2.1; simp [cmA2, cmQsInf, cmQsOpt] at this
+  · rintro ⟨⟨-, h, -⟩, -⟩; rcases h with h | h <;> simp [cmA2, cmQsInf] at h
+  · simp [cmCfg]
+
+/-- The run extended: X1, a commit, a resume, a commit, a resume. -/
+def cmSeq5 : ℕ → DState cmSig
+  | 0 => cmS0
+  | 1 => cmS1
+  | 2 => cmS2
+  | 3 => cmS3
+  | 4 => cmS4
+  | _ => cmS5
+
+def cmLeaf5 : ℕ → Leaf
+  | 0 => .rejectShrink .armijo false
+  | 1 => .accept .f .commit
+  | 2 => .ladderRestoration .resumed false
+  | 3 => .accept .h .commit
+  | _ => .ladderRestoration .resumed false
+
+theorem cm_run5 : ∀ k < 5, Major cmCfg cmO (cmLeaf5 k) (cmSeq5 k) (.cont (cmSeq5 (k + 1))) := by
+  intro k hk
+  interval_cases k
+  exacts [cm_major0, cm_major1, cm_major2, cm_major3, cm_major4]
+
+/-- **P2-B on two resumes** (`accept_between_resumes_prefix`, RS-1's accept-between-resumes, at
+the resumes of majors 2 and 4; `resume_count_le_max_prefix` on the five-major run). -/
+theorem p2_accept_between : (cmSeq5 2).stepsAccepted < (cmSeq5 4).stepsAccepted ∧
+    ((Finset.range 5).filter (fun k => (cmLeaf5 k).resumes = true)).card ≤ cmCfg.maxEntries :=
+  ⟨accept_between_resumes_prefix (fun k hk => cm_run5 k (by omega)) (by norm_num : 2 < 4) rfl rfl,
+    resume_count_le_max_prefix cm_run5 rfl⟩
 
 end
 

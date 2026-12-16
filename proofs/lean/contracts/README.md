@@ -409,3 +409,23 @@ P1 stayed UNREVIEWED until the scoped re-review; it is now REVIEWED 2026-12-16 (
     item "Z0 fires boundedly often" is now promised by EQ-9. Observation for the lead (not changed
     here; P1 is reviewed): `buildState`'s B2 branch also omits the reduce refusal's carry drop
     (`have_seed := false`, S:10206), which the dispatch input `qpIn` reads.
+28. **Finding 2: the witness headline was false.** `SqpDriverP2Model`'s header and the
+    `GlobalizationProofs/README.md` P2 row claimed every non-vacuous P2 theorem was applied to a
+    witness; `accept_between_resumes_prefix` and `entries_counts_admissions` were not (the corpus
+    had one resume and no exited restoration). Fix: witnesses added and applied: a floor request
+    whose restoration EXITS on a third configuration `cmCfgS` (`Δinit = +∞`, `Δmax = 1`,
+    `Δmin = ¾`; the sub-solve stops at `iterLimit`, not a resume status; `p2_entries_exited`), and
+    the `SqpDriverModel` run extended by an h-type commit and a second resume (`cm_major3`,
+    `cm_major4`, `p2_accept_between`). To make the headline exact, `rejectShrink_rungs`,
+    `radius_ge_min_init/step/term`, `shrunk_ge_of_not_floor`, `major_radius` and `subCfg_valid`
+    are applied too (`p2_reject_nondeg`, `p2_radius_parts`). The headline now reads: every
+    theorem named in the P2 README rows is applied to a witness, except the refutation
+    `isLeafRun_impossible` (its hypothesis is unsatisfiable by design, correction 24); helper
+    lemmas are exercised only through the named theorems.
+29. **Finding 6: the SE-1 request witness had a degenerate QP answer.** At `x = 0` the linearised
+    row `1 - p = 0` requires `p = 1`; `cmAF` recorded `p = -1/64` (the radius `1/64` excludes
+    `p = 1`, so the real QP has no optimal answer there). `p2_se1` now applies
+    `se1_request_or_floorExit` to the `cmCfgS` route, whose floor request takes the linearised
+    step `p = 1` inside the radius `Δ = 1` (at the floor since `½ < ¾`). The old major T1' remains
+    as a witness of `reject_floor_split` (`p2_reject`), labelled DEGENERATE in the module header
+    and the README row.

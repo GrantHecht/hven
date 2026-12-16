@@ -683,3 +683,16 @@ import GlobalizationProofs
 #print axioms GlobalizationProofs.SqpDriver.cm_z0Run
 #print axioms GlobalizationProofs.SqpDriver.p2_z0_once
 #print axioms GlobalizationProofs.SqpDriver.p2_stay_z0
+#print axioms GlobalizationProofs.SqpDriver.cmS_valid
+#print axioms GlobalizationProofs.SqpDriver.cmS_Δmax
+#print axioms GlobalizationProofs.SqpDriver.cmS_init
+#print axioms GlobalizationProofs.SqpDriver.cmS_major0
+#print axioms GlobalizationProofs.SqpDriver.cmS_floor
+#print axioms GlobalizationProofs.SqpDriver.cmS_majorX
+#print axioms GlobalizationProofs.SqpDriver.p2_entries_exited
+#print axioms GlobalizationProofs.SqpDriver.p2_reject_nondeg
+#print axioms GlobalizationProofs.SqpDriver.cm_major3
+#print axioms GlobalizationProofs.SqpDriver.cm_major4
+#print axioms GlobalizationProofs.SqpDriver.cm_run5
+#print axioms GlobalizationProofs.SqpDriver.p2_accept_between
+#print axioms GlobalizationProofs.SqpDriver.p2_radius_parts
