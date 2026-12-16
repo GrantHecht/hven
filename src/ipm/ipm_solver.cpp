@@ -5494,6 +5494,19 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
                 // reset). FeasibilitySwitchRecovery is the only link that produces
                 // this Action, and only when restoration_ is non-null and inactive
                 // (so the calls below are safe).
+                if (this->experimental_.line_search_alpha_min && this->restoration_->is_nested() &&
+                    interior_point_iterate_acceptable(Citer, opts_)) [[unlikely]] {
+                    // Ipopt's order (see the soft step above): an acceptable current iterate
+                    // ends the solve instead of entering restoration.
+                    alpha = 0.0;
+                    exit_at_acceptable = true;
+                    this->stop_detail_ = fmt::format(
+                        "stopped at an acceptable iterate: the line search found no acceptable "
+                        "step at iteration {}, and restoration is not entered from an "
+                        "acceptable point",
+                        Citer.iteration);
+                    break;
+                }
                 this->dispatch_restoration_entry(XSL, RHS, prim_obj, barr_obj, mu,
                                                  this->constraint_violation_l1(v_rhs), feas_stall,
                                                  Citer, true);
@@ -5541,6 +5554,18 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
                     if (this->experimental_.line_search_alpha_min)
                         exp_slot(this->result_.counters.diagnostics.experimental,
                                  kExpSlotIpmLineSearchSoftSteps)++;
+                } else if (this->experimental_.line_search_alpha_min &&
+                           interior_point_iterate_acceptable(Citer, opts_)) [[unlikely]] {
+                    // Ipopt's order after a failed soft step (BacktrackingLineSearch::
+                    // FindAcceptableTrialPoint): an acceptable current iterate ends the solve
+                    // (ACCEPTABLE_POINT_REACHED) before the almost-feasible guard and the entry.
+                    alpha = 0.0;
+                    exit_at_acceptable = true;
+                    this->stop_detail_ = fmt::format(
+                        "stopped at an acceptable iterate: the line search and the soft "
+                        "restoration step found no acceptable step at iteration {}, and "
+                        "restoration is not entered from an acceptable point",
+                        Citer.iteration);
                 } else if (this->experimental_.line_search_alpha_min &&
                            !this->restoration_->entry_permitted(
                                this->constraint_violation_l1(v_rhs), ctx)) [[unlikely]] {

@@ -177,6 +177,8 @@ namespace {
 
 // `reject_nested_ladder` value: every return test of the nested phase is refused.
 constexpr int kRefuseReturns = -1;
+// `reject_nested_ladder` value: every trial of the original problem is refused.
+constexpr int kRefuseOuterTrials = -2;
 
 // Delegates every call to the solver's own strategy and records what the nested phase hands it.
 // `reject_nested_ladder`: every trial of that nested ladder (1-based) is refused, so the ladder
@@ -220,6 +222,8 @@ class RecordingWrapper final : public AcceptanceStrategy {
             if (static_cast<int>(ladders_.size()) == reject_)
                 return false;
         }
+        if (reject_ == kRefuseOuterTrials && !NestedRestorationProbe::nested_active(impl_))
+            return false;
         const bool accepted =
             inner_->is_iterate_acceptable(current, trial, pred, objective_multiplier, step_length);
         if (!NestedRestorationProbe::nested_active(impl_))
@@ -727,6 +731,34 @@ TEST(NestedRestorationSolver, TheSolveEquationsStallEntryCancelsAnOpenWatchdogWi
     EXPECT_EQ(cancels_at_first_entry, 1);
     EXPECT_EQ(spy->cancels_, 1);
     EXPECT_TRUE(spy->cancelled_outside_restoration_);
+}
+
+// v0.2.1 H4. Under ipm.line_search_alpha_min with nested restoration a failed line search at an
+// acceptable iterate ends the solve there (Ipopt BacktrackingLineSearch::FindAcceptableTrialPoint:
+// CurrentIsAcceptable before the almost-feasible guard and PerformRestoration). Every original
+// trial is refused and the acceptable tolerances admit every iterate (the soft steps take the
+// stationarity residual to 6e14 on this fixture): the soft restoration steps run until one fails,
+// then the solve stops at the acceptable point instead of entering the phase. Before: the
+// acceptable test ran only when the entry was refused, so the phase was entered (at iteration 6).
+TEST(NestedRestorationSolver, UnderTheAlphaMinKeyAnAcceptableIterateEndsTheSolveBeforeRestoration) {
+    const auto configurations = nested_configurations();
+    for (const std::size_t c : {std::size_t{3}, std::size_t{4}}) {
+        SCOPED_TRACE(configurations[c].first);
+        hven::IpmOptions o = configurations[c].second;
+        o.termination.acceptable_stationarity_tol = 1.0e30;
+        o.termination.acceptable_equality_tol = 1.0e30;
+        o.termination.acceptable_inequality_tol = 1.0e30;
+        o.termination.acceptable_complementarity_tol = 1.0e30;
+        o.termination.divergence_stationarity_tol = 1.0e300;
+        o.termination.divergence_equality_tol = 1.0e300;
+        o.termination.divergence_inequality_tol = 1.0e300;
+        o.termination.divergence_complementarity_tol = 1.0e300;
+        const SolveRecord r = run_with(o, kRefuseOuterTrials, kStart);
+        EXPECT_EQ(r.result.status, hven::SolveStatus::kAcceptable) << r.result.message;
+        EXPECT_EQ(r.result.counters.restoration_entries, 0);
+        EXPECT_NE(r.result.message.find("not entered from an acceptable point"), std::string::npos)
+            << r.result.message;
+    }
 }
 
 // At a locally infeasible point the phase converges to its own tolerance and the solve reports
