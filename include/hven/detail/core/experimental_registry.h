@@ -190,7 +190,18 @@
       "Sec. 4 (sigma_min = max(gamma, mu_min n / x'z): the clamp is the mu_min term, this key "   \
       "the constant one) and of Ipopt's quality-function oracle (sigma_min 1e-6). 0 (the "        \
       "default): no lower bound -- at xi = 1, when every product is equal, sigma is 0 and mu "    \
-      "falls to barrier_min. Inert under advanced.barrier_mode kProbe and in the monotone mode.")
+      "falls to barrier_min. Inert under advanced.barrier_mode kProbe and in the monotone mode.") \
+    X(13, slack_multiplier_clamp, false, false, r_any(), "0.2.1",                                 \
+      "EXPERIMENTAL -- the default is pending a ruling on the evidence. True: the kappa_sigma "    \
+      "safeguard (Waechter-Biegler 2006 Eq. (16), kappa_sigma 1e10) that already holds every "     \
+      "variable-bound multiplier within [mu/(kappa_sigma d), kappa_sigma mu/d] of its bound "      \
+      "distance d after each step also holds every inequality-slack multiplier within "          \
+      "[mu/(kappa_sigma s), kappa_sigma mu/s] of its slack s, at the same mu (the barrier "         \
+      "parameter in the monotone mode, else the average complementarity at the new point, capped " \
+      "at 1e3), as Ipopt corrects its slack-bound multipliers v_L and v_U with z_L and z_U; "     \
+      "inside a nested l1 restoration phase the elastic multipliers (of n and p) as well. "     \
+      "False (the default): the slack multipliers are not clamped and their products with the "  \
+      "slacks may leave the central neighbourhood without bound.")
 #define HVEN_EXPERIMENTAL_REMOVED_OPTIONS(X) /* empty at v0.2.0 */
 
 #if defined(HVEN_TESTING)

@@ -343,6 +343,18 @@ class RestorationStrategy {
             "implement the nested restoration surface");
     }
 
+    /// The kappa_sigma safeguard (Waechter & Biegler 2006 Eq. (16)) on the elastic pairs: each
+    /// multiplier z of an elastic variable v (n or p, both channels) into
+    /// [mu_clip / (kappa_sigma v), kappa_sigma mu_clip / v], at the committed elastic point.
+    /// Called after apply_elastic_step, only under the experimental `ipm.slack_multiplier_clamp`.
+    virtual void clamp_elastic_multipliers(double mu_clip, double kappa_sigma) {
+        (void)mu_clip;
+        (void)kappa_sigma;
+        throw std::logic_error(
+            "RestorationStrategy::clamp_elastic_multipliers called on a strategy that does not "
+            "implement the nested restoration surface");
+    }
+
     /// Trial-path measures at step fraction alpha, for acceptance during the phase.
     virtual double trial_objective(double mu, double alpha,
                                    const Eigen::Ref<const Eigen::VectorXd> &trial_primals) const {

@@ -366,6 +366,24 @@ TEST(NestedRestorationSolver, TheNestedPresetsSolveTheWaechterBieglerExample) {
     }
 }
 
+// `ipm.slack_multiplier_clamp` inside the nested phase: the elastic step is committed before the
+// clamp (not twice, not skipped) and the elastic clamp runs on the live strategy. On this program
+// no product leaves the kappa_sigma band, so the key on is the key off iterate for iterate.
+TEST(NestedRestorationSolver, TheSlackMultiplierClampKeepsANonBindingPhaseIdentical) {
+    for (const char *preset : {"filter_l1", "soc_recovery_l1", "merit_l1"}) {
+        SCOPED_TRACE(preset);
+        hven::IpmOptions on = hven::ipm_preset(preset);
+        on.experimental.set("ipm.slack_multiplier_clamp", "true");
+        const SolveRecord a = run(preset);
+        const SolveRecord b = run_with(on, 0, kStart);
+        EXPECT_GE(b.result.counters.restoration_entries, 1);
+        EXPECT_EQ(b.result.status, a.result.status) << b.result.message;
+        ASSERT_EQ(b.xs.size(), a.xs.size());
+        for (std::size_t k = 0; k < a.xs.size(); k++)
+            EXPECT_EQ(b.xs[k], a.xs[k]) << "event " << k;
+    }
+}
+
 // (e) The return test reads the original problem: its infeasibility is the l1 violation of an
 // iterate of the solve, its objective that iterate's objective (scale 1 on this program) -- not
 // the infinity norm, and not the restoration objective rho sum(n + p) + proximal term.

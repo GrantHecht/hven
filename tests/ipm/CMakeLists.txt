@@ -13,6 +13,7 @@ set(_hven_ipm_sources
     test_curvature_condition.cpp
     test_filter_acceptance.cpp
     test_free_mode_start.cpp
+    test_slack_multiplier_clamp.cpp
     test_free_mu_acceptance_reset.cpp
     test_funnel_acceptance.cpp
     test_ipm_counters.cpp

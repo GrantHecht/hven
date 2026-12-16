@@ -608,10 +608,22 @@ void hven::detail::IpmSolverImpl::compute_bound_dual_direction(ConstEigenRef<Eig
 }
 
 void hven::detail::IpmSolverImpl::apply_bound_dual_step(double alphad, KktVector &xsl_new,
-                                                        double mu, bool monotone_mu) {
-    if (!this->bounds_)
+                                                        double mu, bool monotone_mu,
+                                                        bool nested_step) {
+    // The experimental `ipm.slack_multiplier_clamp` extends the kappa_sigma clamp below to the
+    // inequality-slack multipliers (Ipopt corrects v_L/v_U with z_L/z_U); off it, a problem with
+    // no variable bounds returns here as before.
+    const bool clamp_slack_mults =
+        this->experimental_.slack_multiplier_clamp && this->slack_vars_ > 0;
+    // Only on a step taken INSIDE the phase (nested_step: the phase was active when the
+    // iteration began, so mu is the phase's and the elastic step was committed): the iteration
+    // that enters a phase commits no elastic step and stands at the outer mu, and the elastic
+    // pairs, just centred at the entry mu, must not be clamped against it.
+    const bool clamp_elastic_mults = this->experimental_.slack_multiplier_clamp && nested_step;
+    if (!this->bounds_ && !clamp_slack_mults && !clamp_elastic_mults)
         return;
-    const BoundSet &b = *this->bounds_;
+    static const BoundSet kNoBounds{};
+    const BoundSet &b = this->bounds_ ? *this->bounds_ : kNoBounds;
     const int nl = static_cast<int>(b.lower_idx_.size());
     const int nu = static_cast<int>(b.upper_idx_.size());
     auto x_new = xsl_new.primals();
@@ -665,7 +677,8 @@ void hven::detail::IpmSolverImpl::apply_bound_dual_step(double alphad, KktVector
             count += ecount;
         }
 
-        // count > 0 is guaranteed: bounds_ is non-null only for a non-empty set.
+        // count > 0 is guaranteed: bounds_ is non-null only for a non-empty set; without bounds
+        // this runs only under `ipm.slack_multiplier_clamp`, with slacks or elastic pairs.
         // Every product in the average is positive, because the
         // fraction-to-boundary rule keeps every slack, every inequality
         // multiplier and every bound multiplier strictly positive -- which is
@@ -688,6 +701,20 @@ void hven::detail::IpmSolverImpl::apply_bound_dual_step(double alphad, KktVector
         const int i = b.upper_idx_[k];
         this->bound_duals_.z_upper_[k] =
             clamp(this->bound_duals_.z_upper_[k], b.upper_val_[k] - x_new[i]);
+    }
+    // The same clamp, at the same mu_clip (taken before any multiplier was corrected, as Ipopt's
+    // one trial average serves all four of its families), on each slack multiplier against its
+    // slack, and inside a nested phase on each elastic multiplier against its elastic variable
+    // (the caller has committed the elastic step first, so the average above and the clamp read
+    // the new elastic point).
+    if (clamp_slack_mults) [[unlikely]] {
+        auto s = xsl_new.slacks();
+        auto li = xsl_new.iq_lmults();
+        for (int i = 0; i < this->slack_vars_; i++)
+            li[i] = clamp(li[i], s[i]);
+    }
+    if (clamp_elastic_mults) [[unlikely]] {
+        this->restoration_->clamp_elastic_multipliers(mu_clip, kKappaSigma);
     }
 
     // The direction has been consumed; clear it. dz is only meaningful between
@@ -5768,10 +5795,22 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
         // definition; force_monotone_barrier is the nested-restoration route
         // through update_barrier_monotone; otherwise the governor reports its
         // own live mode (always free for classic_adaptive).
-        if (this->bounds_) {
+        //
+        // Under the experimental `ipm.slack_multiplier_clamp` the clamp also covers the slack
+        // multipliers and, inside a nested phase, the elastic ones; the elastic step is then
+        // committed FIRST (the block below skips it), so the free-mode average and the clamp
+        // read the new elastic point, as Ipopt's one trial average reads the whole trial point.
+        const bool slack_clamp = this->experimental_.slack_multiplier_clamp;
+        const bool elastic_first = slack_clamp && nested_active;
+        if (elastic_first) [[unlikely]] {
+            this->restoration_->apply_elastic_step(alpha * this->nested_ls_.primal_fraction,
+                                                   alpha * this->nested_ls_.dual_fraction);
+        }
+        if (this->bounds_ || (slack_clamp && (this->slack_vars_ > 0 || nested_active))) {
             const bool monotone_clip_mu = this->inequal_cons_ == 0 || force_monotone_barrier ||
                                           this->governor_->in_monotone_mode();
-            this->apply_bound_dual_step(alpha * alphad, v_xsl, step_mu, monotone_clip_mu);
+            this->apply_bound_dual_step(alpha * alphad, v_xsl, step_mu, monotone_clip_mu,
+                                        nested_active);
         }
 
         // Commit the recovered elastic step alongside the outer primal/dual step.
@@ -5783,7 +5822,7 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
         // condensed elastic variables move in lockstep with the KKT variables they
         // were eliminated from. Reached only on committed steps (this line is
         // skipped on the terminating iteration, exactly like the XSL commit).
-        if (nested_active) {
+        if (nested_active && !elastic_first) {
             // At the fractions the direction under test carried (max_primal_dual_step; the
             // rollback cap; a second-order correction restores them on rejection), the ones every
             // trial of the line search took (NestedLineSearchState) -- so the committed elastic

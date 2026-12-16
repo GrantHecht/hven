@@ -3320,6 +3320,23 @@ void NestedL1Restoration::apply_elastic_step(double alpha_primal, double alpha_d
     update_pivots(n_i_, p_i_, z_ni_, z_pi_, i_pivots_);
 }
 
+void NestedL1Restoration::clamp_elastic_multipliers(double mu_clip, double kappa_sigma) {
+    // Ipopt's restoration problem is an ordinary barrier problem in which n and p are bounded
+    // variables, so its correct_bound_multiplier clamps their multipliers with the rest; the
+    // nested phase condenses them out of the KKT system but keeps the same pairs.
+    auto clamp = [mu_clip, kappa_sigma](const Eigen::VectorXd &v, Eigen::VectorXd &z) {
+        for (Eigen::Index i = 0; i < v.size(); i++)
+            z[i] = std::max(std::min(z[i], kappa_sigma * mu_clip / v[i]),
+                            mu_clip / (kappa_sigma * v[i]));
+    };
+    clamp(n_e_, z_ne_);
+    clamp(p_e_, z_pe_);
+    clamp(n_i_, z_ni_);
+    clamp(p_i_, z_pi_);
+    update_pivots(n_e_, p_e_, z_ne_, z_pe_, e_pivots_);
+    update_pivots(n_i_, p_i_, z_ni_, z_pi_, i_pivots_);
+}
+
 double
 NestedL1Restoration::trial_objective(double mu, double alpha,
                                      const Eigen::Ref<const Eigen::VectorXd> &trial_primals) const {

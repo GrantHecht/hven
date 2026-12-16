@@ -205,6 +205,7 @@ class NestedL1Restoration final : public RestorationStrategy {
     double primal_boundary_alpha(double tau) const override;
     double dual_boundary_alpha(double tau) const override;
     void apply_elastic_step(double alpha_primal, double alpha_dual) override;
+    void clamp_elastic_multipliers(double mu_clip, double kappa_sigma) override;
 
     double trial_objective(double mu, double alpha,
                            const Eigen::Ref<const Eigen::VectorXd> &trial_primals) const override;

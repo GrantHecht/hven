@@ -1910,7 +1910,11 @@ class IpmSolverImpl {
     // complementarity at the new point capped at kFreeModeClipMuCap -- a free-mode
     // parameter is a proposal for the NEXT step, and the safeguard needs a
     // description of where the iterate sits.
-    void apply_bound_dual_step(double alphad, KktVector &xsl_new, double mu, bool monotone_mu);
+    //
+    // `nested_step`: the iteration began inside a nested phase (read only under the experimental
+    // `ipm.slack_multiplier_clamp`, which then clamps the elastic multipliers too).
+    void apply_bound_dual_step(double alphad, KktVector &xsl_new, double mu, bool monotone_mu,
+                               bool nested_step);
 
     // Accumulates the condensed bound curvature onto a primal-diagonal base
     // vector. The two callers that already have a base vector in hand call this

@@ -76,8 +76,8 @@ Each option has a tier, shown in [options-reference.md](options-reference.md) an
 - Every live key records the release that added it. In 0.2.0 every key's `since` is `"0.2.0"`,
   and no non-experimental row has one. Those six keys are SQP-scope; 0.2.1 adds the
   interior-point engine's first, `ipm.line_search_alpha_min`, then `ipm.acceptance_reset_on_free_mu`,
-  `ipm.perturbed_pivot_curvature_test`, `ipm.barrier_model_slope`, `ipm.unit_multiplier_start` and
-  `ipm.free_mu_sigma_min` (`since` `"0.2.1"`). No key has been
+  `ipm.perturbed_pivot_curvature_test`, `ipm.barrier_model_slope`, `ipm.unit_multiplier_start`,
+  `ipm.free_mu_sigma_min` and `ipm.slack_multiplier_clamp` (`since` `"0.2.1"`). No key has been
   removed yet. The test
   `ExperimentalOptions.TheExperimentalInfoRowsAreTheRegistrysAndNoTombstoneExists`
   (`tests/solver/test_experimental_options.cpp`) checks this exact list.
