@@ -9,7 +9,10 @@
 // ascent directions under delta_c > 0, the regime the guard runs in.
 
 #include <cmath>
+#include <memory>
 #include <random>
+#include <string>
+#include <vector>
 
 #include <Eigen/Core>
 #include <Eigen/Dense>
@@ -18,6 +21,10 @@
 
 #include <hven/detail/kkt/curvature_condition.h>
 #include <hven/detail/kkt/inertia_regularization.h>
+#include <hven/ipm/ipm_solver.h>
+#include <hven/linear/dense_policy.h>
+#include <hven/model/nlp.h>
+#include <hven/model/problem.h>
 
 namespace {
 
@@ -122,6 +129,67 @@ TEST(CurvatureCondition, APassingDirectionMeetsTheDescentBound) {
     }
     EXPECT_GT(passed, 50);
     EXPECT_GT(published_violations, 0) << "non-vacuous: the published reading breaks the bound";
+}
+
+// v0.2.1 H2. The dense arm (LAPACK Bunch-Kaufman / rook LDL^T) perturbs no pivot: a matrix it
+// cannot factor without a zero pivot is refused, and a shifted factorization reports every pivot as
+// perturbed. Its count is a known zero, not an unknown one, so under the key a dense factorization
+// with the expected inertia is not tested, exactly as a sparse one reporting 0 is not: the solve is
+// the key-off one. Before: the dense arm's absent count read as unknown and every accepted
+// factorization's direction was tested (CRESC4: 808 tests, a second inertia correction at its
+// fourth iteration that the key-off solve does not take).
+class DenseNegativeCurvatureBox final : public hven::Nlp {
+  public:
+    hven::NlpDimensions dimensions() const override { return {2, 0, 0, 2}; }
+    void bounds(hven::VecRef xl, hven::VecRef xu, hven::VecRef, hven::VecRef) const override {
+        xl << -1.0, -3.0;
+        xu << 2.0, 1.0;
+    }
+    double eval_f(hven::ConstVecRef x) const override { return -x[0] * x[0] - x[1] * x[1] + x[1]; }
+    void eval_grad_f(hven::ConstVecRef x, hven::VecRef g) const override {
+        g << -2.0 * x[0], -2.0 * x[1] + 1.0;
+    }
+    void eval_g(hven::ConstVecRef, hven::VecRef) const override {}
+    void jacobian_structure(hven::IndexVecRef, hven::IndexVecRef) const override {}
+    void eval_jacobian(hven::ConstVecRef, hven::VecRef) const override {}
+    void hessian_structure(hven::IndexVecRef r, hven::IndexVecRef c) const override {
+        r << 0, 1;
+        c << 0, 1;
+    }
+    void eval_hessian(hven::ConstVecRef, double obj_factor, hven::ConstVecRef,
+                      hven::VecRef v) const override {
+        v << -2.0 * obj_factor, -2.0 * obj_factor;
+    }
+    std::string name() const override { return "DenseNegativeCurvatureBox"; }
+};
+
+TEST(CurvatureCondition, ADenseFactorizationsPivotCountIsAKnownZero) {
+    auto solve = [](bool key, std::vector<Eigen::VectorXd> &xs) {
+        hven::IpmOptions o;
+        o.common.verbosity = hven::Verbosity::kSilent;
+        o.common.threads = 1;
+        o.linear.dense_policy = hven::linear::DensePolicy::kAlways;
+        if (key)
+            o.experimental.set("ipm.perturbed_pivot_curvature_test", "true");
+        hven::IpmSolver solver(o);
+        solver.set_iteration_callback([&xs](const hven::IterationEvent &e) {
+            xs.emplace_back(e.x);
+            return hven::CallbackAction::kContinue;
+        });
+        hven::Problem problem(std::make_shared<DenseNegativeCurvatureBox>());
+        return solver.solve(problem, Eigen::Vector2d(0.5, -0.5));
+    };
+    std::vector<Eigen::VectorXd> xs_off, xs_on;
+    const hven::IpmResult off = solve(false, xs_off);
+    const hven::IpmResult on = solve(true, xs_on);
+    ASSERT_GE(off.counters.inertia_corrections, 1) << "non-vacuous: the Hessian is indefinite";
+    const auto &x = on.counters.diagnostics.experimental;
+    EXPECT_TRUE(x.written("ipm.curvature_tests"));
+    EXPECT_EQ(x.get("ipm.curvature_tests"), 0);
+    EXPECT_EQ(x.get("ipm.curvature_tests_unknown_pivots"), 0);
+    EXPECT_EQ(on.status, off.status) << on.message;
+    EXPECT_EQ(xs_on, xs_off);
+    EXPECT_EQ(on.counters.inertia_corrections, off.counters.inertia_corrections);
 }
 
 } // namespace

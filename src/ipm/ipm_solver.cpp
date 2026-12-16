@@ -2449,8 +2449,13 @@ int hven::detail::IpmSolverImpl::perturbed_pivot_curvature_guard(
     for (int attempt = 0;; ++attempt) {
         // The evidence of the factorization `x` was solved on. Absent (Accelerate has no
         // perturbed-pivot counter, and its zeroTolerance may replace small pivots) is not zero:
-        // the count may be that of a perturbed matrix, so the direction is tested.
-        const std::optional<Index> &perturbed = this->kkt_sol_.inertia_evidence().perturbed_pivots;
+        // the count may be that of a perturbed matrix, so the direction is tested. The dense arm
+        // reports no count either, but its count is KNOWN: LAPACK's Bunch-Kaufman (or rook)
+        // LDL^T perturbs no pivot -- an exactly singular block refuses the factorization -- and a
+        // shifted dense factorization reports every pivot as perturbed (dense_evidence_of).
+        std::optional<Index> perturbed = this->kkt_sol_.inertia_evidence().perturbed_pivots;
+        if (!perturbed.has_value() && this->kkt_sol_.arm() == hven::linear::FactorArm::kDense)
+            perturbed = 0;
         const bool unknown = !perturbed.has_value();
         if (!unknown && *perturbed <= 0)
             break;
