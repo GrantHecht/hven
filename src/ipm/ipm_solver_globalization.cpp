@@ -2090,6 +2090,30 @@ RecoveryChain::Action FeasibilitySwitchRecovery::on_step_rejected(
     const int ncons = ctx.equal_cons_ + ctx.inequal_cons_;
     const double constraint_violation = RHS.tail(ncons).template lpNorm<1>();
 
+    // Under the experimental `ipm.line_search_alpha_min`, a nested strategy takes Ipopt's order
+    // after a failed line search (BacktrackingLineSearch::FindAcceptableTrialPoint; W&B 2006
+    // A-9 and §3.3.2): the watchdog stops first, then the soft restoration step is tried, and
+    // only then the restoration entry with its almost-feasible guard. Off the key (below) the
+    // guard and the budget come first, so the soft step never runs at a near-feasible point --
+    // where a failed ladder (an objective whose evaluated decrease is below its noise, theta 0)
+    // needs it most.
+    if (ctx.alpha_min_ladder_ && ctx.restoration_->is_nested()) [[unlikely]] {
+        if (inner_->cancel_watchdog(XSL, ctx)) {
+            alpha = 0.0;
+            Citer.accepted = true;
+            resolved_depth = kRecoveryDepthWatchdog;
+            return Action::kRetry;
+        }
+        if (++soft_counter_ <= kMaxSoftRestoIters) {
+            resolved_depth = kRecoveryDepthRestoration;
+            return Action::kSoftFeasibilityStep;
+        }
+        if (!ctx.restoration_->entry_permitted(constraint_violation, ctx))
+            return inner;
+        resolved_depth = kRecoveryDepthRestoration;
+        return Action::kSwitchToFeasibility;
+    }
+
     // Near-feasible guard + per-phase entry budget (RestorationStrategy::
     // entry_permitted). Either refusing keeps the inner take-as-is behavior.
     if (!ctx.restoration_->entry_permitted(constraint_violation, ctx))

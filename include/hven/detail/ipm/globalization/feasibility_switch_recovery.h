@@ -60,6 +60,13 @@ inline constexpr int kMaxSoftRestoIters = 10;
 /// machinery. The proximal-switch mode has NO pre-stage: it switches directly,
 /// byte-for-byte as before.
 ///
+/// Order under the experimental `ipm.line_search_alpha_min` (nested only): Ipopt's
+/// (BacktrackingLineSearch::FindAcceptableTrialPoint; W&B 2006 A-9, §3.3.2) -- an open watchdog
+/// window cancels, then the soft pre-stage, and only past kMaxSoftRestoIters the entry test
+/// (near-feasible guard, budget) and the switch. Off the key the entry test comes first, so the
+/// pre-stage never runs at a near-feasible point. The solver checks the entry again when a soft
+/// trial fails, and stops (acceptable, else kStalled) when it is refused.
+///
 /// Acceptance-notification timing callout: the single
 /// notify_switch_to_feasibility stays at the FULL restoration entry in the
 /// solver — issued exactly once per episode, never during the pre-stage. Soft

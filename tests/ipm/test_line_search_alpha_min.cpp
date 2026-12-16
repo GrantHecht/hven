@@ -863,6 +863,78 @@ TEST(LineSearchAlphaMin, TheSoftPreStageAugmentsTheFilterAndIsCounted) {
     EXPECT_EQ(*r.phases[0].filter_size, 1) << "the pre-stage's A-9 augmentation";
 }
 
+// v0.2.1 E3: at a FEASIBLE iterate the near-feasible guard refuses restoration; Ipopt still tries
+// its soft restoration step first (FindAcceptableTrialPoint: soft step, then the almost-feasible
+// test). Under the key a nested strategy now does the same: the failed ladder's first trial
+// reduces the primal-dual error and is taken, and the solve ends optimal without an entry.
+// Before: the guard came first, no soft step ran, and the solve stopped kStalled at the start.
+TEST(LineSearchAlphaMin, AtAFeasibleIterateTheNestedSoftStepPrecedesTheEntryGuard) {
+    for (const IpmAcceptanceMode mode : {IpmAcceptanceMode::kFilter, IpmAcceptanceMode::kFunnel}) {
+        SCOPED_TRACE(static_cast<int>(mode));
+        IpmOptions o = with_mode(mode, true);
+        o.advanced.restoration_mode = hven::IpmRestorationMode::kL1Nested;
+        const IpmResult r = solve_nlp(value_liar(), kFeasibleStart, o);
+        EXPECT_EQ(r.status, SolveStatus::kOptimal) << r.message;
+        EXPECT_GE(exp_counter(r, "ipm.line_search_soft_steps"), 1);
+        EXPECT_EQ(r.counters.restoration_entries, 0);
+        EXPECT_EQ(exp_counter(r, "ipm.untested_step_commits"), 0);
+    }
+}
+
+// value_liar whose objective gradient also lies away from the start (x + 10 there): from a feasible
+// start every ladder fails (the reported objective rises) and so does the soft step (its trial's
+// stationarity reads 10 high, so the primal-dual error rises).
+struct SoftStepLiar final : hven::Nlp {
+    explicit SoftStepLiar(const Eigen::VectorXd &start) : start_(start) {}
+    hven::NlpDimensions dimensions() const override { return {2, 1, 2, 2}; }
+    void bounds(hven::VecRef xl, hven::VecRef xu, hven::VecRef gl, hven::VecRef gu) const override {
+        const double inf = std::numeric_limits<double>::infinity();
+        xl.setConstant(-inf);
+        xu.setConstant(inf);
+        gl << 1.0;
+        gu << 1.0;
+    }
+    double eval_f(hven::ConstVecRef x) const override { return -0.5 * x.squaredNorm(); }
+    void eval_grad_f(hven::ConstVecRef x, hven::VecRef g) const override {
+        g = x;
+        if (x[0] != start_[0] || x[1] != start_[1])
+            g.array() += 10.0;
+    }
+    void eval_g(hven::ConstVecRef x, hven::VecRef g) const override { g << x[0] + x[1]; }
+    void jacobian_structure(hven::IndexVecRef r, hven::IndexVecRef c) const override {
+        r << 0, 0;
+        c << 0, 1;
+    }
+    void eval_jacobian(hven::ConstVecRef, hven::VecRef v) const override { v << 1.0, 1.0; }
+    void hessian_structure(hven::IndexVecRef r, hven::IndexVecRef c) const override {
+        r << 0, 1;
+        c << 0, 1;
+    }
+    void eval_hessian(hven::ConstVecRef, double obj_factor, hven::ConstVecRef,
+                      hven::VecRef v) const override {
+        v << obj_factor, obj_factor;
+    }
+    std::string name() const override { return "SoftStepLiar"; }
+
+  private:
+    Eigen::VectorXd start_;
+};
+
+// v0.2.1 E3: a failed soft step at a feasible iterate meets the refused entry (the near-feasible
+// guard): Ipopt's order then stops (STEP_COMPUTATION_FAILED; here kStalled) -- never a restoration
+// entry at a feasible point.
+TEST(LineSearchAlphaMin, AFailedSoftStepAtAFeasibleIterateStopsStalledWithoutAnEntry) {
+    IpmOptions o = with_mode(IpmAcceptanceMode::kFilter, true);
+    o.advanced.restoration_mode = hven::IpmRestorationMode::kL1Nested;
+    const IpmResult r =
+        solve_nlp(std::make_shared<SoftStepLiar>(kFeasibleStart), kFeasibleStart, o);
+    EXPECT_EQ(r.status, SolveStatus::kStalled) << r.message;
+    EXPECT_EQ(r.counters.restoration_entries, 0);
+    EXPECT_NE(r.message.find("soft restoration step did not reduce"), std::string::npos)
+        << r.message;
+    EXPECT_EQ(r.x, kFeasibleStart);
+}
+
 // min 1/2 |x|^2 s.t. x0 + x1 = 1 whose objective reports -f (as value_liar) and whose constraint
 // value reads 1 high at the first evaluation of each point but the start (a re-evaluation is
 // exact): every

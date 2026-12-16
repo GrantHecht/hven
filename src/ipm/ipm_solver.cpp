@@ -1992,11 +1992,12 @@ bool hven::detail::IpmSolverImpl::try_soft_feasibility_step(
     // Already at the KKT point for this μ: trivially reduced, the trial unevaluated. Under the
     // experimental `ipm.line_search_alpha_min` the trial is evaluated and tested like any other
     // (R-3 then asks for an exactly zero trial error): a never-evaluated point is never committed.
-    // UNREACHABLE through a solve, with or without the key: the pre-stage runs only where the
+    // UNREACHABLE through a solve off the key: there the pre-stage runs only where the
     // restoration entry is permitted (FeasibilitySwitchRecovery), which needs the constraint
     // violation above kNearFeasibleGuardFactor * feasibility_tol >= 0 (RestorationStrategy::
     // near_feasible), and curr_pd includes the infinity norm of those same constraint residuals,
-    // so it is positive here. Kept as the v0.2.0 text; no test can reach it.
+    // so it is positive here. Kept as the v0.2.0 text. Under the key the pre-stage precedes the
+    // entry test and may meet curr_pd = 0; the trial is then evaluated and tested.
     if (curr_pd == 0.0 && !this->experimental_.line_search_alpha_min)
         return true;
 
@@ -5516,6 +5517,32 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
                     if (this->experimental_.line_search_alpha_min)
                         exp_slot(this->result_.counters.diagnostics.experimental,
                                  kExpSlotIpmLineSearchSoftSteps)++;
+                } else if (this->experimental_.line_search_alpha_min &&
+                           !this->restoration_->entry_permitted(
+                               this->constraint_violation_l1(v_rhs), ctx)) [[unlikely]] {
+                    // Under the key the soft step precedes the entry test (Ipopt's order; see
+                    // FeasibilitySwitchRecovery), so a failed soft step can meet a refused entry:
+                    // the almost-feasible guard or the entry budget. Ipopt's order after it: stop
+                    // at an acceptable current iterate, else abort (STEP_COMPUTATION_FAILED; here
+                    // kStalled, as after an exhausted ladder with restoration unavailable).
+                    alpha = 0.0;
+                    exp_slot(this->result_.counters.diagnostics.experimental,
+                             kExpSlotIpmLineSearchFailureExits)++;
+                    if (interior_point_iterate_acceptable(Citer, opts_)) {
+                        exit_at_acceptable = true;
+                        this->stop_detail_ = fmt::format(
+                            "stopped at an acceptable iterate: the line search and the soft "
+                            "restoration step found no acceptable step at iteration {}",
+                            Citer.iteration);
+                    } else {
+                        this->stop_detail_ = fmt::format(
+                            "the line search found no acceptable trial step at iteration {}, the "
+                            "soft restoration step did not reduce the primal-dual error, and "
+                            "feasibility restoration was refused (the point is near-feasible or "
+                            "the entry budget is spent); the step was not taken",
+                            Citer.iteration);
+                        line_search_abort = true;
+                    }
                 } else {
                     this->dispatch_restoration_entry(XSL, RHS, prim_obj, barr_obj, mu,
                                                      this->constraint_violation_l1(v_rhs),

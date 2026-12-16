@@ -925,4 +925,36 @@ TEST(WatchdogRestoration, TheFeasibilitySwitchCancelsAnOpenWindowInsteadOfEnteri
     EXPECT_EQ(d.resolved_depth, hven::detail::kRecoveryDepthRestoration);
 }
 
+// v0.2.1 E3: under the experimental `ipm.line_search_alpha_min` a nested strategy tries the soft
+// restoration step before the entry test (Ipopt FindAcceptableTrialPoint), so it runs at a
+// near-feasible point the guard refuses: kMaxSoftRestoIters soft steps, then the refused entry
+// hands the rejection on unresolved. Off the key the guard comes first and no soft step runs.
+TEST(WatchdogRestoration, UnderTheAlphaMinKeyTheSoftStepPrecedesTheEntryGuard) {
+    for (const bool key : {false, true}) {
+        SCOPED_TRACE(key);
+        InertSolverContext inert;
+        FlagRestoration outer(/*active=*/false, /*nested=*/true);
+        outer.permit_ = false; // near-feasible: the guard refuses
+        inert.restoration_ = &outer;
+        SolverContext ctx = inert.ctx();
+        ctx.alpha_min_ladder_ = key;
+        WatchdogUnusedAcceptance acceptance;
+        WatchdogUnusedMechanism mechanism;
+        hven::detail::FeasibilitySwitchRecovery chain(
+            std::make_unique<WatchdogSpyRecovery>(Action::kAcceptAsIs));
+        for (int i = 0; i <= hven::detail::kMaxSoftRestoIters; ++i) {
+            SCOPED_TRACE(i);
+            WatchdogChainDrive d;
+            const Action action = watchdog_drive_chain(chain, d, ctx, acceptance, mechanism);
+            if (key && i < hven::detail::kMaxSoftRestoIters) {
+                EXPECT_EQ(action, Action::kSoftFeasibilityStep);
+                EXPECT_EQ(d.resolved_depth, hven::detail::kRecoveryDepthRestoration);
+            } else {
+                EXPECT_EQ(action, Action::kAcceptAsIs);
+                EXPECT_EQ(d.resolved_depth, kRecoveryDepthUnresolved);
+            }
+        }
+    }
+}
+
 } // namespace
