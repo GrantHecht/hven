@@ -816,3 +816,10 @@
 'GlobalizationProofs.IpmV021.LSTerm.Consistency.ls_consistent_fires' depends on axioms: [propext,
  Classical.choice,
  Quot.sound]
+'GlobalizationProofs.IpmV021.LSTerm.lsOut_trials_le_rungs' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.LSTerm.lsOut_rungs_le' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.LSTerm.lsOutCap_trials_le_rungs' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.LSTerm.lsOut_not_endsBy_le' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.LSTerm.ls_cap_dead' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.LSTerm.Jmin_half_floor_le' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.LSTerm.ls_cap_dead_default' depends on axioms: [propext, Classical.choice, Quot.sound]

@@ -84,7 +84,8 @@ statement; it now reads (9), its descent form (16), and (18)).
   `1`, `1 + p`, `1 + socCount + j`, `1 + socCount + (j − 1)`.
 - `Jmin r a m := ⌊logb r (m / a)⌋₊`, `Jwin r a ᾱ := ⌈logb r (ᾱ / a)⌉₊`.
 - NEW: `alphaMin23` (WB06 (23), with `θ_min`), `flooredAlphaMin base floor := fun x => max (base x)
-  floor`, `LSOutCap` (the hard cap, below).
+  floor`, `LSOutCap` (the hard cap on LADDER RUNGS, below; lead's correction 2026-12-16),
+  `LSOut.rungs` (`1`, `1`, `1 + j`, `j`), `capIdx N := max N 1`, `LSOut.EndsBy`.
 
 ## Theorems (all PROVED; signatures verbatim in the module)
 
@@ -126,23 +127,47 @@ theorem ls_terminates_flooredRule {r : ℝ} {αtop base : X → ℝ} (S : SocRul
 Both bounds are stated; `Jmin r a α_min ≤ Jmin r a floor` is `Jmin_anti`. The hypothesis is
 pointwise (`floor ≤ αmin st.x`); the lead's "for all `x`" form implies it.
 
-(ii) The cap. **Modelling choice**: the search is deterministic and evaluates one point at a time,
-so the capped loop IS the uncapped trace truncated after `N` evaluated points. `LSOutCap` wraps
-`LSOut` instead of re-indexing the trace: `done o` (the uncapped trace `o` ends within `N` trials,
-same outcome) or `capped` (no uncapped trace ends within `N` trials — it ends later, or never, as
-`LSOut` may be empty), with `trials = N`. `lsOutCap_unique`; `ls_capped_terminates` (the cap alone
-terminates within `N`, no hypotheses at all). Not modelled: which test fires first when the
-uncapped trace would restore exactly after its `N`-th trial (count `N` either way; only the label
-differs), and `N = 0` (a model artifact).
+(ii) The cap. **CORRECTED 2026-12-16 (lead's correction; the lead's report, no code anchor).**
+The first version capped ALL evaluated points (trial and SOC points) at `N`. The lead reports that
+hven's cap counts LADDER RUNGS: the loop is "for `j = 0, 1, …`" with the cap test `j ≥ N` for
+`j > 0`, so it counts the rungs `0..N−1`, the first trial included; the second-order corrections
+run inside `j = 0` and are not counted; and `α_min` is tested BEFORE the cap, so at the same `j`
+the `α_min` exit wins. The trial-count `LSOutCap` is REPLACED (not kept beside the new one).
+**Modelling choice**: the search is deterministic, so the capped loop IS the uncapped trace cut at
+rung `capIdx N = max N 1` (the cap test never runs at `j = 0`, so `N = 0` acts as `N = 1`).
+`LSOutCap` wraps `LSOut` instead of re-indexing the trace: `done o` when `o.EndsBy N` (`first` and
+`soc` always; `rung j` iff `j < capIdx N`; `restore j` iff `j ≤ capIdx N`, the `α_min` exit
+winning at the same rung) or `capped` (no uncapped trace ends before the cap — it ends later, or
+never, as `LSOut` may be empty), with `rungs = capIdx N` and `trials = socCount + capIdx N`.
+`lsOutCap_unique`; `ls_capped_terminates` (the cap alone: rungs `≤ capIdx N`, points
+`≤ pmax + capIdx N`, no hypotheses at all); helpers `lsOut_trials_le_rungs` (`trials ≤ pmax +
+rungs`), `lsOutCap_trials_le_rungs`, `lsOut_rungs_le` (`rungs ≤ 1 + Jmin`), `lsOut_not_endsBy_le`.
 ```lean
-theorem ls_capped_floored {r : ℝ} {αtop αmin : X → ℝ} (S : SocRule X) (st : FSt X) (N : ℕ)
-    (hr0 : 0 < r) (hr1 : r < 1) (hαtop : 0 < αtop st.x) {floor : ℝ} (hfl : 0 < floor)
-    (hfloor : floor ≤ αmin st.x) :
+theorem ls_capped_floored {r : ℝ} {αtop αmin : X → ℝ} (S : SocRule X) (st : FSt X) {N : ℕ}
+    (hN : 1 ≤ N) (hr0 : 0 < r) (hr1 : r < 1) (hαtop : 0 < αtop st.x) {floor : ℝ}
+    (hfl : 0 < floor) (hfloor : floor ≤ αmin st.x) :
     Nonempty (LSOutCap P η D N r αtop αmin S st) ∧
       ∀ c : LSOutCap P η D N r αtop αmin S st,
-        c.trials ≤ min (1 + S.pmax + Jmin r (αtop st.x) floor) N ∧
-        (1 + S.pmax + Jmin r (αtop st.x) floor ≤ N → ¬ c.IsCapped)
+        c.rungs ≤ min (1 + Jmin r (αtop st.x) floor) N ∧
+        c.trials ≤ S.pmax + min (1 + Jmin r (αtop st.x) floor) N ∧
+        (1 + Jmin r (αtop st.x) floor ≤ N → ¬ c.IsCapped)
+
+theorem ls_cap_dead {r : ℝ} {αtop αmin : X → ℝ} (S : SocRule X) (st : FSt X) {N : ℕ}
+    (hr0 : 0 < r) (hr1 : r < 1) (hαtop : 0 < αtop st.x) {floor : ℝ} (hfl : 0 < floor)
+    (hfloor : floor ≤ αmin st.x) (hN : 1 + Jmin r (αtop st.x) floor ≤ N) :
+    ∀ c : LSOutCap P η D N r αtop αmin S st, ¬ c.IsCapped
+
+theorem Jmin_half_floor_le {a : ℝ} (ha0 : 0 < a) (ha1 : a ≤ 1) :
+    Jmin (1 / 2) a (1 / 10 ^ 12) ≤ 39
+
+theorem ls_cap_dead_default {αtop αmin : X → ℝ} (S : SocRule X) (st : FSt X)
+    (hαtop0 : 0 < αtop st.x) (hαtop1 : αtop st.x ≤ 1) (hfloor : 1 / 10 ^ 12 ≤ αmin st.x) :
+    ∀ c : LSOutCap P η D 100 (1 / 2) αtop αmin S st, ¬ c.IsCapped
 ```
+`ls_capped_floored` needs `N ≥ 1` only for its `min` form (rung `0` is always evaluated). The
+lead reports a real run observed ending after exactly `40` rejected rungs at a feasible point,
+`40 = 1 + 39`, the behaviour `floored_restore_at_feasible` describes (the floored rule restores at
+`θ = 0`); with the cap `100` the cap is dead there (`ls_cap_dead_default`).
 
 (iii) What the floor costs — RULE-LEVEL countermodel:
 ```lean
@@ -218,9 +243,11 @@ is unconditional (corollary (i)), at the price of (iii).
    `window_at_feasible` fires with `Cθ = 1`, `Cφ = 4`, `τ = 1`.
 3. `ls_floored_attained`: the same data with floor `1/4`: restore at `θ = 0`,
    `7 = 1 + 4 + Jmin(1/4) = 1 + 4 + min(Jmin, Jwin)` (so `ls_terminates_min`'s hypotheses hold at
-   once and its bound is attained); cap `N = 5` fires at `5 = min(7, 5)`.
+   once and its bound is attained), `3 = 1 + Jmin(1/4)` rungs; the RUNG cap `N = 2` fires after
+   `2 = min(3, 2)` rungs and `6 = 4 + min(3, 2)` points (both capped bounds attained); the cap
+   `N = 3` is dead (`ls_cap_dead`). (The trial-cap version used `N = 5`, firing at `5 = min(7, 5)`.)
 `ls_consistent_fires` applies `ls_terminates_alphaMin`, `ls_terminates_window`, `ls_terminates_min`,
-`ls_terminates_floored`, `ls_capped_floored` and `window_at_feasible` to these data.
+`ls_terminates_floored`, `ls_capped_floored`, `ls_cap_dead` and `window_at_feasible` to these data.
 
 **Unexercised:** an accepted first trial; an SOC accept; an h-type accept; a filter rejection
 (every filter is `∅`); an SOC loop stopped by the `κ_soc` test or the filter; `pmax = 0`;

@@ -591,3 +591,10 @@ import GlobalizationProofs
 #print axioms GlobalizationProofs.IpmV021.LSTerm.Consistency.ls_window_attained
 #print axioms GlobalizationProofs.IpmV021.LSTerm.Consistency.ls_floored_attained
 #print axioms GlobalizationProofs.IpmV021.LSTerm.Consistency.ls_consistent_fires
+#print axioms GlobalizationProofs.IpmV021.LSTerm.lsOut_trials_le_rungs
+#print axioms GlobalizationProofs.IpmV021.LSTerm.lsOut_rungs_le
+#print axioms GlobalizationProofs.IpmV021.LSTerm.lsOutCap_trials_le_rungs
+#print axioms GlobalizationProofs.IpmV021.LSTerm.lsOut_not_endsBy_le
+#print axioms GlobalizationProofs.IpmV021.LSTerm.ls_cap_dead
+#print axioms GlobalizationProofs.IpmV021.LSTerm.Jmin_half_floor_le
+#print axioms GlobalizationProofs.IpmV021.LSTerm.ls_cap_dead_default

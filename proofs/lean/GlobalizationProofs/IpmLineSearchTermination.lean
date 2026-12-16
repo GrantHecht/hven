@@ -36,16 +36,19 @@ units (rule 8: it must read the same absolute slope as the switching condition a
   abort on a filter rejection is the stricter `SocReachedA57`. The corrected-point oracle `pt`
   reads the point only, so `X` is the full iterate within one μ-phase.
 * The un-floored `α_min` is W&B05 (18) (`FilterParams.alphaMin`) or WB06 (23) (`alphaMin23`).
-  The FLOORED rule (a positive `α_min` floor, as the lead describes the code) and a hard trial cap
-  are modelled in the section "The floored rule and the hard trial cap".
+  The FLOORED rule (a positive `α_min` floor, as the lead describes the code) and a hard cap on
+  LADDER RUNGS (the first trial included, SOC points not counted, the `α_min` test before the cap
+  test at the same rung; lead's correction) are modelled in the section "The floored rule and the
+  hard rung cap".
 
 **What is proved.**
 * `ls_terminates_alphaMin` (UNCONDITIONAL; the explicit bound): with `0 < r < 1`, `αtop > 0` and
   `α_min > 0`, exactly one terminating trace exists and its trial count is at most
   `1 + pmax + Jmin`, `Jmin = ⌊log_r(α_min/αtop)⌋₊`. Attained (`IpmLineSearchConsistency`).
 * `ls_terminates_window` (CONDITIONAL SCHEMA on the window `hwin`), `ls_terminates_min`.
-* `ls_terminates_floored`, `ls_capped_terminates`, `ls_capped_floored`: the floored corollary and
-  the cap; `floored_restore_at_feasible` (RULE-LEVEL): the floored rule CAN request restoration at
+* `ls_terminates_floored`, `ls_capped_terminates`, `ls_capped_floored`, `ls_cap_dead`,
+  `ls_cap_dead_default`: the floored corollary and the rung cap (rungs `≤ min(1 + Jmin(floor), N)`,
+  points `≤ pmax + min(1 + Jmin(floor), N)`, the cap dead when `1 + Jmin(floor) ≤ N`); `floored_restore_at_feasible` (RULE-LEVEL): the floored rule CAN request restoration at
   a feasible point.
 * Bridges to the reviewed `Commit` of `IpmV021Commit`: `lsOut_restore_hrej`,
   `lsOut_ladder_commit` (non-SOC, non-restore outcomes only), `lsOut_restore_theta_pos` (the
@@ -649,11 +652,13 @@ theorem soc_one_trial_htype_A57 {αtop : X → ℝ} {S : SocRule X} {st : FSt X}
     mul_le_mul_of_nonneg_right hκ hθ0
   linarith
 
-/-! ## The floored rule and the hard trial cap (lead's ruling (d))
+/-! ## The floored rule and the hard rung cap (lead's ruling (d); rung semantics per the lead's correction)
 
 The lead describes the code's `α_min` as NOT (23) alone: it is the maximum of the (23) value
 (with its safety factor `γ_α`) and a fixed positive floor, tested as STRICT `<` before the rung
-is evaluated, and the loop also has a hard trial cap. Both are modelled here as concepts; no code
+is evaluated, and the loop also has a hard cap, which counts LADDER RUNGS `j = 0..N−1` (the first
+trial included; SOC points uncounted; the `α_min` test runs before the cap test, so at the same
+rung the `α_min` exit wins; lead's correction, 2026-12-16). Both are modelled here as concepts; no code
 constant or anchor is used (the merged sha is not yet sent). -/
 
 /-- The floored minimal step: `max(base(x), floor)`, for any base rule (W&B05 (18), WB06 (23)). -/
@@ -686,25 +691,89 @@ theorem ls_terminates_flooredRule {r : ℝ} {αtop base : X → ℝ} (S : SocRul
     (le_max_right (base st.x) floor)
   ⟨h.1, fun o => (h.2 o).2⟩
 
-variable (P η D) in
-/-- **The line search with a hard trial cap `N`.** Modelling choice: the search is deterministic
-and evaluates one point at a time, so the capped loop IS the uncapped trace truncated after `N`
-evaluated points. `done o` — the uncapped trace `o` ends within `N` trials, with its own outcome.
-`capped` — no uncapped trace ends within `N` trials (it ends later, or never: `LSOut` may be
-empty, as in `ls_no_outcome_without_window`), so the cap fires after `N` trials. This wraps
-`LSOut` rather than re-indexing the trace. NOT modelled: which test fires first when the
-uncapped trace would restore exactly after its `N`-th trial (the cap or the `α_min` test; the
-count is `N` either way, only the label differs), and a cap `N = 0` (the code evaluates at least
-the first trial; `N = 0` is a model artifact with `0` trials). -/
-inductive LSOutCap (N : ℕ) (r : ℝ) (αtop αmin : X → ℝ) (S : SocRule X) (st : FSt X) : Type
-  | done (o : LSOut P η D r αtop αmin S st) (h : o.trials ≤ N)
-  | capped (h : ∀ o : LSOut P η D r αtop αmin S st, N < o.trials)
+/-- Ladder rungs evaluated by an outcome, the first trial (rung `0`) included. SOC points are NOT
+rungs: the corrections run inside rung `0`. `restore j` evaluated rungs `0..j−1` (rung `j` fails
+the `α_min` test and is not evaluated). -/
+def LSOut.rungs {r : ℝ} {αtop αmin : X → ℝ} {S : SocRule X} {st : FSt X} :
+    LSOut P η D r αtop αmin S st → ℕ
+  | .first _ => 1
+  | .soc .. => 1
+  | .rung j .. => 1 + j
+  | .restore j .. => j
 
-/-- Trials of a capped search: the uncapped count, or `N` when the cap fires. -/
+/-- Every outcome evaluates at most `pmax` points besides its rungs (the SOC points). -/
+theorem lsOut_trials_le_rungs {r : ℝ} {αtop αmin : X → ℝ} {S : SocRule X} {st : FSt X}
+    (o : LSOut P η D r αtop αmin S st) : o.trials ≤ S.pmax + o.rungs := by
+  have hsc := socCount_le (P := P) (η := η) (D := D) αtop S st
+  cases o with
+  | first => simp only [LSOut.trials, LSOut.rungs]; omega
+  | soc p _ hreach => simp only [LSOut.trials, LSOut.rungs]; have := hreach.2.1; omega
+  | rung j => simp only [LSOut.trials, LSOut.rungs]; omega
+  | restore j hj => simp only [LSOut.trials, LSOut.rungs]; omega
+
+/-- With `0 < r < 1`, `αtop > 0` and `α_min > 0`, every outcome evaluates at most `1 + Jmin`
+rungs (rung `0` and the rungs `1..Jmin` at or above `α_min`). -/
+theorem lsOut_rungs_le {r : ℝ} {αtop αmin : X → ℝ} {S : SocRule X} {st : FSt X}
+    (hr0 : 0 < r) (hr1 : r < 1) (hαtop : 0 < αtop st.x) (hαmin : 0 < αmin st.x)
+    (o : LSOut P η D r αtop αmin S st) : o.rungs ≤ 1 + Jmin r (αtop st.x) (αmin st.x) := by
+  cases o with
+  | first => simp only [LSOut.rungs]; omega
+  | soc => simp only [LSOut.rungs]; omega
+  | rung j hj _ _ hmin =>
+    have := (rung_ge_iff hr0 hr1 hαtop hαmin hj).mp (hmin j hj le_rfl)
+    simp only [LSOut.rungs]; omega
+  | restore j hj _ _ hmin =>
+    simp only [LSOut.rungs]
+    rcases Nat.lt_or_ge j 2 with h | h
+    · omega
+    · have := (rung_ge_iff hr0 hr1 hαtop hαmin (by omega : 1 ≤ j - 1)).mp
+        (hmin (j - 1) (by omega) (by omega))
+      omega
+
+/-- The rung index at which the hard cap `N` fires: `max N 1`. The cap test `j ≥ N` runs only
+for `j > 0` (rung `0`, the first trial, is always evaluated), so `N = 0` acts as `N = 1`. -/
+def capIdx (N : ℕ) : ℕ := max N 1
+
+/-- The uncapped outcome `o` ends before the cap fires. At each rung `j ≥ 1` the `α_min` test
+runs FIRST, then the cap test `j ≥ N`, then the evaluation (lead's report). So `first` and `soc`
+(rung `0`) always end first; `rung j` needs `j < capIdx N` (at `j = capIdx N` the `α_min` test
+passes, by `hmin`, and the cap fires before the evaluation); `restore j` needs `j ≤ capIdx N` (at
+the same `j` the `α_min` exit wins). -/
+def LSOut.EndsBy {r : ℝ} {αtop αmin : X → ℝ} {S : SocRule X} {st : FSt X} (N : ℕ) :
+    LSOut P η D r αtop αmin S st → Prop
+  | .first _ => True
+  | .soc .. => True
+  | .rung j .. => j < capIdx N
+  | .restore j .. => j ≤ capIdx N
+
+variable (P η D) in
+/-- **The line search with a hard cap `N` on LADDER RUNGS** (lead's correction, 2026-12-16; the
+lead's report, no code anchor). The loop runs over rungs `j = 0, 1, …`; the cap test `j ≥ N` runs
+for `j > 0` only, so the cap counts the rungs `0..N−1`, the first trial included. The second-order
+corrections run inside rung `0` and are NOT counted. At each rung `j ≥ 1` the `α_min` test runs
+BEFORE the cap test, so at the same `j` the `α_min` exit (restoration) wins. Modelling choice: the
+search is deterministic, so the capped loop IS the uncapped trace cut at rung `capIdx N`; this
+wraps `LSOut` rather than re-indexing the trace. `done o`: the uncapped trace `o` ends before
+the cap (`LSOut.EndsBy`), with its own outcome. `capped`: no uncapped trace does (it ends later,
+or never: `LSOut` may be empty, as in `ls_no_outcome_without_window`), so the cap fires at rung
+`capIdx N` after `capIdx N` evaluated rungs. -/
+inductive LSOutCap (N : ℕ) (r : ℝ) (αtop αmin : X → ℝ) (S : SocRule X) (st : FSt X) : Type
+  | done (o : LSOut P η D r αtop αmin S st) (h : o.EndsBy N)
+  | capped (h : ∀ o : LSOut P η D r αtop αmin S st, ¬ o.EndsBy N)
+
+/-- Rungs evaluated by a capped search (first trial included): the uncapped count, or
+`capIdx N` when the cap fires. -/
+def LSOutCap.rungs {N : ℕ} {r : ℝ} {αtop αmin : X → ℝ} {S : SocRule X}
+    {st : FSt X} : LSOutCap P η D N r αtop αmin S st → ℕ
+  | .done o _ => o.rungs
+  | .capped _ => capIdx N
+
+/-- Points evaluated by a capped search (rungs and SOC points): the uncapped count, or
+`socCount + capIdx N` when the cap fires (rung `0`, its SOC points, rungs `1..capIdx N − 1`). -/
 noncomputable def LSOutCap.trials {N : ℕ} {r : ℝ} {αtop αmin : X → ℝ} {S : SocRule X}
     {st : FSt X} : LSOutCap P η D N r αtop αmin S st → ℕ
   | .done o _ => o.trials
-  | .capped _ => N
+  | .capped _ => socCount P η D αtop S st + capIdx N
 
 /-- The cap fired. -/
 def LSOutCap.IsCapped {N : ℕ} {r : ℝ} {αtop αmin : X → ℝ} {S : SocRule X} {st : FSt X} :
@@ -719,49 +788,143 @@ theorem lsOutCap_unique {N : ℕ} {r : ℝ} {αtop αmin : X → ℝ} {S : SocRu
   | done o h =>
     cases c₂ with
     | done o' _ => obtain rfl := lsOut_unique o o'; rfl
-    | capped h' => exact absurd h (not_le.mpr (h' o))
+    | capped h' => exact absurd h (h' o)
   | capped h =>
     cases c₂ with
-    | done o' h' => exact absurd h' (not_le.mpr (h o'))
+    | done o' h' => exact absurd h' (h o')
     | capped => rfl
 
-/-- **The cap alone terminates the search within `N` trials**, with no hypothesis at all (not
-even on `r`, `αtop` or `α_min`). Exact reals (rule 7). -/
+/-- A capped search evaluates at most `pmax` points besides its rungs. -/
+theorem lsOutCap_trials_le_rungs {N : ℕ} {r : ℝ} {αtop αmin : X → ℝ} {S : SocRule X}
+    {st : FSt X} (c : LSOutCap P η D N r αtop αmin S st) : c.trials ≤ S.pmax + c.rungs := by
+  cases c with
+  | done o _ => exact lsOut_trials_le_rungs o
+  | capped =>
+    have := socCount_le (P := P) (η := η) (D := D) αtop S st
+    simp only [LSOutCap.trials, LSOutCap.rungs]; omega
+
+/-- **The cap alone terminates the search within `capIdx N` rungs** and `pmax + capIdx N`
+evaluated points, with no hypothesis at all (not even on `r`, `αtop` or `α_min`). Exact reals
+(rule 7). -/
 theorem ls_capped_terminates {r : ℝ} {αtop αmin : X → ℝ} (S : SocRule X) (st : FSt X) (N : ℕ) :
     Nonempty (LSOutCap P η D N r αtop αmin S st) ∧
-      ∀ c : LSOutCap P η D N r αtop αmin S st, c.trials ≤ N := by
-  refine ⟨?_, fun c => ?_⟩
-  · by_cases h : ∃ o : LSOut P η D r αtop αmin S st, o.trials ≤ N
-    · obtain ⟨o, ho⟩ := h
-      exact ⟨.done o ho⟩
-    · push Not at h
-      exact ⟨.capped h⟩
-  · cases c with
-    | done o h => exact h
+      ∀ c : LSOutCap P η D N r αtop αmin S st,
+        c.rungs ≤ capIdx N ∧ c.trials ≤ S.pmax + capIdx N := by
+  have hr : ∀ c : LSOutCap P η D N r αtop αmin S st, c.rungs ≤ capIdx N := by
+    intro c
+    cases c with
+    | done o h =>
+      cases o with
+      | first => simp only [LSOutCap.rungs, LSOut.rungs, capIdx]; omega
+      | soc => simp only [LSOutCap.rungs, LSOut.rungs, capIdx]; omega
+      | rung j => simp only [LSOut.EndsBy] at h; simp only [LSOutCap.rungs, LSOut.rungs]; omega
+      | restore j => simp only [LSOut.EndsBy] at h; simp only [LSOutCap.rungs, LSOut.rungs]; omega
     | capped => exact le_rfl
+  refine ⟨?_, fun c => ⟨hr c, (lsOutCap_trials_le_rungs c).trans (by have := hr c; omega)⟩⟩
+  by_cases h : ∃ o : LSOut P η D r αtop αmin S st, o.EndsBy N
+  · obtain ⟨o, ho⟩ := h
+    exact ⟨.done o ho⟩
+  · push Not at h
+    exact ⟨.capped h⟩
 
-/-- **Floored corollary (ii): the minimum with the hard cap.** With a floor `0 < floor ≤ α_min`
-and a cap `N`, the capped search terminates (uniquely, `lsOutCap_unique`) within
-`min(1 + pmax + Jmin(floor), N)` trials, and when `1 + pmax + Jmin(floor) ≤ N` the cap never
-fires. Exact reals (rule 7). -/
-theorem ls_capped_floored {r : ℝ} {αtop αmin : X → ℝ} (S : SocRule X) (st : FSt X) (N : ℕ)
-    (hr0 : 0 < r) (hr1 : r < 1) (hαtop : 0 < αtop st.x) {floor : ℝ} (hfl : 0 < floor)
-    (hfloor : floor ≤ αmin st.x) :
+/-- An uncapped outcome that does NOT end before the cap reaches rung `capIdx N` at or above
+`α_min`: `capIdx N ≤ Jmin`. -/
+theorem lsOut_not_endsBy_le {N : ℕ} {r : ℝ} {αtop αmin : X → ℝ} {S : SocRule X} {st : FSt X}
+    (hr0 : 0 < r) (hr1 : r < 1) (hαtop : 0 < αtop st.x) (hαmin : 0 < αmin st.x)
+    (o : LSOut P η D r αtop αmin S st) (h : ¬ o.EndsBy N) :
+    capIdx N ≤ Jmin r (αtop st.x) (αmin st.x) := by
+  have hc : 1 ≤ capIdx N := le_max_right _ _
+  cases o with
+  | first => exact absurd trivial h
+  | soc => exact absurd trivial h
+  | rung j hj _ _ hmin =>
+    simp only [LSOut.EndsBy, not_lt] at h
+    have := (rung_ge_iff hr0 hr1 hαtop hαmin hj).mp (hmin j hj le_rfl)
+    omega
+  | restore j hj _ _ hmin =>
+    simp only [LSOut.EndsBy, not_le] at h
+    exact (rung_ge_iff hr0 hr1 hαtop hαmin hc).mp (hmin _ hc h)
+
+/-- **Floored corollary (ii): the minimum with the hard rung cap.** With a floor
+`0 < floor ≤ α_min` and a cap `N ≥ 1` on ladder rungs, the capped search terminates (uniquely,
+`lsOutCap_unique`); it evaluates at most `min(1 + Jmin(floor), N)` rungs, the first trial
+included, and at most `pmax + min(1 + Jmin(floor), N)` points (rungs and SOC points); when
+`1 + Jmin(floor) ≤ N` the cap never fires. A cap `N = 0` acts as `N = 1` (`capIdx`). Exact reals
+(rule 7). -/
+theorem ls_capped_floored {r : ℝ} {αtop αmin : X → ℝ} (S : SocRule X) (st : FSt X) {N : ℕ}
+    (hN : 1 ≤ N) (hr0 : 0 < r) (hr1 : r < 1) (hαtop : 0 < αtop st.x) {floor : ℝ}
+    (hfl : 0 < floor) (hfloor : floor ≤ αmin st.x) :
     Nonempty (LSOutCap P η D N r αtop αmin S st) ∧
       ∀ c : LSOutCap P η D N r αtop αmin S st,
-        c.trials ≤ min (1 + S.pmax + Jmin r (αtop st.x) floor) N ∧
-        (1 + S.pmax + Jmin r (αtop st.x) floor ≤ N → ¬ c.IsCapped) := by
-  have hF := ls_terminates_floored (P := P) (η := η) (D := D) S st hr0 hr1 hαtop hfl hfloor
+        c.rungs ≤ min (1 + Jmin r (αtop st.x) floor) N ∧
+        c.trials ≤ S.pmax + min (1 + Jmin r (αtop st.x) floor) N ∧
+        (1 + Jmin r (αtop st.x) floor ≤ N → ¬ c.IsCapped) := by
+  have hαmin : 0 < αmin st.x := lt_of_lt_of_le hfl hfloor
+  have hJ := Jmin_anti hr0 hr1 hαtop hfl hfloor
   have hC := ls_capped_terminates (P := P) (η := η) (D := D) (r := r) (αtop := αtop)
     (αmin := αmin) S st N
-  obtain ⟨o⟩ := hF.1
-  refine ⟨hC.1, fun c => ⟨le_min ?_ (hC.2 c), fun hle hcap => ?_⟩⟩
-  · cases c with
-    | done o' _ => exact (hF.2 o').2
-    | capped h => exact le_trans (h o).le (hF.2 o).2
-  · cases c with
-    | done => exact hcap.elim
-    | capped h => have := h o; have := (hF.2 o).2; omega
+  have hcap : capIdx N = N := max_eq_left hN
+  have hcapped : ∀ c : LSOutCap P η D N r αtop αmin S st, c.IsCapped →
+      N ≤ Jmin r (αtop st.x) floor := by
+    intro c hc
+    cases c with
+    | done => exact hc.elim
+    | capped h =>
+      obtain ⟨o⟩ := (ls_terminates_floored (P := P) (η := η) (D := D) S st hr0 hr1 hαtop hfl
+        hfloor).1
+      have := lsOut_not_endsBy_le hr0 hr1 hαtop hαmin o (h o)
+      omega
+  have hrungs : ∀ c : LSOutCap P η D N r αtop αmin S st,
+      c.rungs ≤ min (1 + Jmin r (αtop st.x) floor) N := by
+    intro c
+    have h1 := (hC.2 c).1
+    rw [hcap] at h1
+    refine le_min ?_ h1
+    cases c with
+    | done o _ =>
+      have := lsOut_rungs_le hr0 hr1 hαtop hαmin o
+      simp only [LSOutCap.rungs]; omega
+    | capped h =>
+      have := hcapped (.capped h) trivial
+      simp only [LSOutCap.rungs]; omega
+  refine ⟨hC.1, fun c => ⟨hrungs c, (lsOutCap_trials_le_rungs c).trans (by have := hrungs c; omega),
+    fun hle hc => ?_⟩⟩
+  have := hcapped c hc
+  omega
+
+/-- **The dead cap.** With a floor `0 < floor ≤ α_min` and `1 + Jmin(floor) ≤ N`, no outcome of
+the rung-capped search is capped: the `α_min` exit or an accept always comes first. Exact reals
+(rule 7). -/
+theorem ls_cap_dead {r : ℝ} {αtop αmin : X → ℝ} (S : SocRule X) (st : FSt X) {N : ℕ}
+    (hr0 : 0 < r) (hr1 : r < 1) (hαtop : 0 < αtop st.x) {floor : ℝ} (hfl : 0 < floor)
+    (hfloor : floor ≤ αmin st.x) (hN : 1 + Jmin r (αtop st.x) floor ≤ N) :
+    ∀ c : LSOutCap P η D N r αtop αmin S st, ¬ c.IsCapped := fun c =>
+  ((ls_capped_floored (P := P) (η := η) (D := D) S st (by omega) hr0 hr1 hαtop hfl
+    hfloor).2 c).2.2 hN
+
+/-- With `r = 1/2`, a top rung `0 < αtop ≤ 1` and the floor `10⁻¹²`: `Jmin ≤ 39`, since
+`2⁻⁴⁰ < 10⁻¹²`. -/
+theorem Jmin_half_floor_le {a : ℝ} (ha0 : 0 < a) (ha1 : a ≤ 1) :
+    Jmin (1 / 2) a (1 / 10 ^ 12) ≤ 39 := by
+  by_contra hc
+  have h := (rung_ge_iff (r := 1 / 2) (m := 1 / 10 ^ 12) (by norm_num) (by norm_num) ha0
+    (by norm_num) (j := 40) (by norm_num)).mpr (by omega)
+  have h2 : a * (1 / 2 : ℝ) ^ 40 ≤ (1 / 2) ^ 40 :=
+    mul_le_of_le_one_left (by positivity) ha1
+  have h3 : (1 / 2 : ℝ) ^ 40 < 1 / 10 ^ 12 := by norm_num
+  linarith
+
+/-- **The dead cap at concrete values.** With `r = 1/2`, a top rung `0 < αtop ≤ 1`, a floor
+`10⁻¹² ≤ α_min` and a rung cap `N = 100`, the cap never fires: at most `1 + 39 = 40` rungs are
+evaluated before an accept or the `α_min` exit. The lead reports a real run observed ending
+after exactly `40` rejected rungs at a feasible point (`1 + 39`), which is the behaviour
+`floored_restore_at_feasible` describes: the floored rule restores at `θ = 0`. Exact reals
+(rule 7): the code's rungs are floating point. -/
+theorem ls_cap_dead_default {αtop αmin : X → ℝ} (S : SocRule X) (st : FSt X)
+    (hαtop0 : 0 < αtop st.x) (hαtop1 : αtop st.x ≤ 1) (hfloor : 1 / 10 ^ 12 ≤ αmin st.x) :
+    ∀ c : LSOutCap P η D 100 (1 / 2) αtop αmin S st, ¬ c.IsCapped :=
+  ls_cap_dead S st (by norm_num) (by norm_num) hαtop0 (by norm_num) hfloor
+    (by have := Jmin_half_floor_le hαtop0 hαtop1; omega)
 
 /-! ## Countermodels -/
 

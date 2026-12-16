@@ -23,10 +23,12 @@ and no claim about hven code. Exact reals (rule 7).
    rungs `1/2`, `1/4` rejected, rung `1/8` accepted f-type. Trials `8 = 1 + 4 + 3`.
 3. `ls_floored_attained` (hypotheses of `ls_terminates_floored`, `ls_capped_floored` and, at once,
    `ls_terminates_min`): the same data with the floor `1/4`: restore at `θ = 0`, trials
-   `7 = 1 + 4 + Jmin(1/4) = 1 + 4 + 2 = 1 + 4 + min(Jmin, Jwin)`; with the cap `N = 5` the cap
-   fires at `5 = min(7, 5)`.
+   `7 = 1 + 4 + Jmin(1/4) = 1 + 4 + 2 = 1 + 4 + min(Jmin, Jwin)`, rungs `3 = 1 + Jmin(1/4)`; with
+   the rung cap `N = 2` the cap fires after `2 = min(3, 2)` rungs and `6 = 4 + min(3, 2)` points;
+   with `N = 3` the cap is dead (`ls_cap_dead`).
 `ls_consistent_fires` applies `ls_terminates_alphaMin`, `ls_terminates_window`,
-`ls_terminates_min`, `ls_terminates_floored`, `ls_capped_floored` and `window_at_feasible` to them.
+`ls_terminates_min`, `ls_terminates_floored`, `ls_capped_floored`, `ls_cap_dead` and
+`window_at_feasible` to them.
 
 **NOT exercised.** An accepted FIRST trial; an SOC ACCEPT (every SOC point is rejected; how SOC
 accepts enter `Commit` is the pending SOC batch); an h-type ACCEPT (only h-type rejections, in
@@ -256,41 +258,50 @@ theorem ls_window_attained :
   show 1 + socCount wbP wbη fmD (fun _ => 1) fmS fmSt + 3 = 1 + 4 + 3
   rw [fm_socCount]
 
-/-- The capped floored search with `N = 5`: the cap fires (the uncapped trace needs 7). -/
-noncomputable def fmCapped : LSOutCap wbP wbη fmD 5 (1 / 2) (fun _ => 1) fmFloored fmS fmSt :=
+/-- The rung-capped floored search with `N = 2`: the cap fires at rung `2` (the uncapped trace
+restores at rung `3`, after evaluating rungs `0, 1, 2`). -/
+noncomputable def fmCapped : LSOutCap wbP wbη fmD 2 (1 / 2) (fun _ => 1) fmFloored fmS fmSt :=
   .capped (fun o => by
     rw [lsOut_unique o fmRestore]
-    show 5 < 1 + socCount wbP wbη fmD (fun _ => 1) fmS fmSt + (3 - 1)
-    rw [fm_socCount]; norm_num)
+    show ¬ 3 ≤ capIdx 2
+    decide)
 
 /-- **Witness for the floored corollary (i)/(ii) and, at once, `ls_terminates_min`.** The floored
 search on the smooth feasible data restores at `θ = 0` after `7 = 1 + pmax + Jmin(floor)`
-trials, which is also `1 + pmax + min(Jmin, Jwin)` (`Jmin = 2`, `Jwin = 3`, and the window holds):
-every bound is attained. With the cap `N = 5` the cap fires, at `5 = min(7, 5)` trials.
+trials, which is also `1 + pmax + min(Jmin, Jwin)` (`Jmin = 2`, `Jwin = 3`, and the window holds),
+and `3 = 1 + Jmin(floor)` rungs: every bound is attained. With the rung cap `N = 2` the cap fires,
+after `2 = min(3, 2)` rungs and `6 = pmax + min(3, 2)` points (both capped bounds attained).
 RULE-LEVEL; exact reals (rule 7). -/
 theorem ls_floored_attained :
     fmFloored fmSt.x = 1 / 4 ∧ fmRestore.IsRestore ∧ Jmin (1 / 2) 1 (1 / 4) = 2 ∧
       fmRestore.trials = 1 + fmS.pmax + Jmin (1 / 2) 1 (1 / 4) ∧
       fmRestore.trials = 1 + fmS.pmax + min (Jmin (1 / 2) 1 (fmFloored fmSt.x))
         (Jwin (1 / 2) 1 ((1 - wbη) / 4)) ∧
-      fmCapped.IsCapped ∧ fmCapped.trials = min (1 + fmS.pmax + Jmin (1 / 2) 1 (1 / 4)) 5 := by
+      fmRestore.rungs = 1 + Jmin (1 / 2) 1 (1 / 4) ∧ fmCapped.IsCapped ∧
+      fmCapped.rungs = min (1 + Jmin (1 / 2) 1 (1 / 4)) 2 ∧
+      fmCapped.trials = fmS.pmax + min (1 + Jmin (1 / 2) 1 (1 / 4)) 2 := by
   have ht : fmRestore.trials = 7 := by
     show 1 + socCount wbP wbη fmD (fun _ => 1) fmS fmSt + (3 - 1) = 7
     rw [fm_socCount]
-  refine ⟨fm_floored_val, trivial, fm_Jmin, ?_, ?_, trivial, ?_⟩
+  refine ⟨fm_floored_val, trivial, fm_Jmin, ?_, ?_, ?_, trivial, ?_, ?_⟩
   · rw [ht, fm_Jmin]; rfl
   · rw [ht, fm_floored_val, fm_Jmin, fm_Jwin]; rfl
   · rw [fm_Jmin]; rfl
+  · rw [fm_Jmin]; rfl
+  · show socCount wbP wbη fmD (fun _ => 1) fmS fmSt + capIdx 2 = _
+    rw [fm_socCount, fm_Jmin]; rfl
 
 /-- **The main theorems FIRE on the witnesses**: `ls_terminates_alphaMin` on witness 1,
 `ls_terminates_window` and `window_at_feasible` on witness 2, `ls_terminates_floored`,
-`ls_capped_floored` (cap `5`) and `ls_terminates_min` on witness 3, every hypothesis discharged.
+`ls_capped_floored` (rung cap `2`), `ls_cap_dead` (rung cap `3`) and `ls_terminates_min` on
+witness 3, every hypothesis discharged.
 RULE-LEVEL; exact reals (rule 7). -/
 theorem ls_consistent_fires :
     Nonempty (LSOut bP (1 / 2) bD (1 / 2) bαtop bαmin bS bSt) ∧
       Nonempty (LSOut wbP wbη fmD (1 / 2) (fun _ => 1) fmUnfloored fmS fmSt) ∧
       Nonempty (LSOut wbP wbη fmD (1 / 2) (fun _ => 1) fmFloored fmS fmSt) ∧
-      Nonempty (LSOutCap wbP wbη fmD 5 (1 / 2) (fun _ => 1) fmFloored fmS fmSt) ∧
+      Nonempty (LSOutCap wbP wbη fmD 2 (1 / 2) (fun _ => 1) fmFloored fmS fmSt) ∧
+      (∀ c : LSOutCap wbP wbη fmD 3 (1 / 2) (fun _ => 1) fmFloored fmS fmSt, ¬ c.IsCapped) ∧
       (∀ o : LSOut wbP wbη fmD (1 / 2) (fun _ => 1) fmFloored fmS fmSt,
         o.trials ≤ 1 + fmS.pmax + Jmin (1 / 2) 1 (1 / 4)) ∧
       (∃ ᾱ > 0, ∀ α, 0 < α → α ≤ ᾱ → Acceptable (wbP.strategy wbP.openRegion) wbη fmD fmSt α) := by
@@ -301,8 +312,10 @@ theorem ls_consistent_fires :
     (ls_terminates_window fmS fmSt (by norm_num) (by norm_num) one_pos hᾱ hwin).1,
     (ls_terminates_min fmS fmSt (by norm_num) (by norm_num) one_pos
       (by rw [fm_floored_val]; norm_num) hᾱ hwin).1,
-    (ls_capped_floored fmS fmSt 5 (by norm_num) (by norm_num) one_pos (floor := 1 / 4)
-      (by norm_num) (by rw [fm_floored_val])).1,
+    (ls_capped_floored fmS fmSt (N := 2) (by norm_num) (by norm_num) (by norm_num) one_pos
+      (floor := 1 / 4) (by norm_num) (by rw [fm_floored_val])).1,
+    ls_cap_dead fmS fmSt (N := 3) (by norm_num) (by norm_num) one_pos (floor := 1 / 4)
+      (by norm_num) (by rw [fm_floored_val]) (by rw [fm_Jmin]),
     fun o => ((ls_terminates_floored (P := wbP) (η := wbη) (D := fmD) (αmin := fmFloored) fmS fmSt
       (r := 1 / 2) (αtop := fun _ => 1) (by norm_num) (by norm_num) one_pos (floor := 1 / 4)
       (by norm_num) (by rw [fm_floored_val])).2 o).2, ?_⟩
