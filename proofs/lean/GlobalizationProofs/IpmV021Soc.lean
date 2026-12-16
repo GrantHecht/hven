@@ -592,6 +592,260 @@ theorem a7_literal_breaks_T1 :
   · simp [FilterParams.F0, Meas.pair, Consistency.cmP]
   · simp [FilterParams.openRegion, Meas.pair, Consistency.cmP]; norm_num
 
+/-! ## Consistency witness (PROCESS rule 5)
+
+A concrete SOC-enabled run (RULE-LEVEL: data for the abstract rule, not a solver run). It reuses
+`IpmV021Consistency.cmP` (`γ_θ = γ_φ = 1/2`, `δ = 1`, `s_θ = 2`, `s_φ = 1`, `θ_max = 10`) with
+`η = 1/2`, `r = 1/2`, `αtop ≡ 1`, `α_min` = W&B05 (18) with `γ_α = 1/2`, and
+`S = ⟨pmax = 1, κ_soc = 1/2, pt n _ = n + 1⟩`. Points are `X = ℕ` with `(θ, φ, slope)`: point
+`0` is `(1, 0, −1/2)`, point `1` is `(1/4, 0, −1)`, point `n + 2` is `(2^{−(n+3)}, −1, 0)`.
+Trials are stationary at points `0` and `1`, and `n ↦ n + 1` for `n ≥ 2`. The run:
+* commit `0` is an h-type SOC accept: the first trial fails (8), the SOC gate holds with
+  equality, ¬(19) (`1 < 1/2` fails), the corrected point `1` passes (8a) (`1/4 ≤ 1/2`) and the
+  filter gains `{θ > 1/2, φ > −1/2}`;
+* commit `1` is an f-type SOC accept: (19) holds (`1/16 < 1`), the first trial fails Armijo
+  (`0 > −1/2`), the corrected point `2` = `(1/8, −1)` passes the filter test and Armijo
+  (`−1 ≤ −1/2`), and the filter is unchanged (A-7 read at `α_{k,0}`: (19) and (20) hold there);
+* then first-rung h-type ladder commits forever (θ halves, `φ = −1`).
+Every SOC trial satisfies the MAIN rule `SocReached` (with `pmax = 1` its continuation clause is
+vacuous). -/
+
+open Consistency
+
+/-- Measures of the witness. -/
+noncomputable def scMeas : ℕ → Meas
+  | 0 => ⟨1, 0, by norm_num⟩
+  | 1 => ⟨1 / 4, 0, by norm_num⟩
+  | n + 2 => ⟨(1 / 2) ^ (n + 3), -1, by positivity⟩
+
+/-- Model slopes of the witness. -/
+noncomputable def scSlope : ℕ → ℝ
+  | 0 => -1 / 2
+  | 1 => -1
+  | _ => 0
+
+/-- The witness data: stationary trials at `0` and `1`, `n ↦ n + 1` beyond. -/
+noncomputable def scD : LSData ℕ :=
+  LSData.ofSlope scMeas (fun n _ => if n ≤ 1 then n else n + 1) scSlope
+
+/-- The SOC rule of the witness: one correction, `κ_soc = 1/2`, corrected point `n + 1`. -/
+noncomputable def scS : SocRule ℕ := ⟨1, 1 / 2, fun n _ => n + 1⟩
+
+/-- `α_min` of the witness: W&B05 (18), `γ_α = 1/2`. -/
+noncomputable def scαmin (n : ℕ) : ℝ := cmP.alphaMin (1 / 2) (scMeas n).θ (scSlope n)
+
+/-- The transition taken at commit `k`. -/
+noncomputable def scNext : ℕ → FSt ℕ → FSt ℕ
+  | 0, st => ⟨1, st.s ∪ cmP.openRegion (curM scD st)⟩
+  | 1, st => ⟨2, st.s⟩
+  | n + 2, st => ⟨n + 3, st.s ∪ cmP.openRegion (curM scD st)⟩
+
+/-- The witness run. -/
+noncomputable def scSeq : ℕ → FSt ℕ
+  | 0 => ⟨0, cmP.F0⟩
+  | k + 1 => scNext k (scSeq k)
+
+theorem scSeq_x (k : ℕ) : (scSeq k).x = k := by
+  cases k with
+  | zero => rfl
+  | succ k =>
+    show (scNext k (scSeq k)).x = k + 1
+    match k with
+    | 0 => rfl
+    | 1 => rfl
+    | _ + 2 => rfl
+
+theorem sc_curM (k : ℕ) : curM scD (scSeq k) = scMeas k := by
+  simp [curM, scD, LSData.ofSlope, scSeq_x]
+
+theorem cmP_switching_iff (cur : Meas) (m α : ℝ) :
+    cmP.switching cur m α ↔ m < 0 ∧ cur.θ ^ 2 < -m := by
+  simp [FilterParams.switching, cmP]
+
+/-- The filter from commit `2` on lies strictly right of `θ = 2^{−(n+3)}`. -/
+theorem scSeq_tail (n : ℕ) : ∀ p ∈ (scSeq (n + 2)).s, (1 / 2 : ℝ) ^ (n + 3) < p.1 := by
+  induction n with
+  | zero =>
+    intro p hp
+    have e : (scSeq 2).s = cmP.F0 ∪ cmP.openRegion (scMeas 0) := by
+      show (scSeq 1).s = _
+      show (scSeq 0).s ∪ cmP.openRegion (curM scD (scSeq 0)) = _
+      rw [sc_curM]; rfl
+    rw [e] at hp
+    rcases hp with hp | hp
+    · have h10 : (10 : ℝ) ≤ p.1 := hp
+      norm_num; linarith
+    · have h := hp.1
+      simp [cmP, scMeas] at h
+      norm_num; linarith
+  | succ n ih =>
+    intro p hp
+    have e : (scSeq (n + 1 + 2)).s =
+        (scSeq (n + 2)).s ∪ cmP.openRegion (scMeas (n + 2)) := by
+      show (scSeq (n + 2)).s ∪ cmP.openRegion (curM scD (scSeq (n + 2))) = _
+      rw [sc_curM]
+    rw [e, cmP_openRegion] at hp
+    rcases hp with hp | hp
+    · have h1 := ih p hp
+      have : (1 / 2 : ℝ) ^ (n + 1 + 3) < (1 / 2) ^ (n + 3) :=
+        pow_lt_pow_right_of_lt_one₀ (by norm_num) (by norm_num) (by omega)
+      linarith
+    · simp only [scMeas, Set.mem_ofPred_eq] at hp
+      have := hp.1
+      rw [show n + 1 + 3 = (n + 3) + 1 by omega, pow_succ]
+      linarith
+
+theorem sc_reject0 : ¬ Acceptable (cmP.strategy cmP.openRegion) (1 / 2) scD (scSeq 0) 1 := by
+  rintro (⟨-, hsw, -⟩ | ⟨-, -, hp⟩)
+  · rw [show FilterParams.strategy cmP cmP.openRegion = cmP.strategy cmP.openRegion from rfl]
+      at hsw
+    have := ((cmP_switching_iff _ _ _).mp hsw).2
+    simp [curM, scD, LSData.ofSlope, scMeas, scSlope, scSeq] at this
+    norm_num at this
+  · rcases hp with hp | hp <;>
+      simp [trialM, curM, scD, LSData.ofSlope, scMeas, scSeq, cmP] at hp <;> norm_num at hp
+
+theorem sc_reject1 : ¬ Acceptable (cmP.strategy cmP.openRegion) (1 / 2) scD (scSeq 1) 1 := by
+  have hsw : cmP.switching (curM scD (scSeq 1)) (scD.model (scSeq 1).x 1) 1 := by
+    rw [cmP_switching_iff, sc_curM, scSeq_x]
+    simp [scD, LSData.ofSlope, scMeas, scSlope]; norm_num
+  rintro (⟨-, -, harm⟩ | ⟨-, hns, -⟩)
+  · simp only [armijo, trialM, curM, scSeq_x] at harm
+    simp [scD, LSData.ofSlope, scMeas, scSlope] at harm
+    norm_num at harm
+  · exact hns hsw
+
+/-- The witness is an SOC-enabled run, all commits unlabelled. -/
+theorem sc_run :
+    LRunS cmP (1 / 2) scD (1 / 2) (fun _ => 1) scαmin scS (fun _ _ _ => False)
+      (fun _ => none) scSeq := by
+  intro k
+  match k with
+  | 0 =>
+    refine CommitS.socH (scSeq 0) 1 sc_reject0 ⟨le_rfl, le_rfl, ?_, fun q h1 h2 => by omega⟩ ?_ ?_ ?_
+    · show (curM scD (scSeq 0)).θ ≤ (scD.meas (scD.trial (scSeq 0).x 1)).θ
+      simp [curM, scD, LSData.ofSlope, scSeq]
+    · simp [scD, LSData.ofSlope, scS, scMeas, scSeq, cmP_F0, Meas.pair]; norm_num
+    · rw [cmP_switching_iff, sc_curM]
+      simp [scD, LSData.ofSlope, scMeas, scSlope, scSeq]; norm_num
+    · left; simp [curM, scD, LSData.ofSlope, scS, scMeas, scSeq, cmP]; norm_num
+  | 1 =>
+    refine CommitS.socF (scSeq 1) 1 sc_reject1 ⟨le_rfl, le_rfl, ?_, fun q h1 h2 => by omega⟩ ?_ ?_ ?_
+    · show (curM scD (scSeq 1)).θ ≤ (scD.meas (scD.trial (scSeq 1).x 1)).θ
+      rw [sc_curM, scSeq_x]; simp [scD, LSData.ofSlope]
+    · rw [scSeq_x]
+      show (scMeas 2).pair ∉ (scSeq 0).s ∪ cmP.openRegion (curM scD (scSeq 0))
+      rw [sc_curM, cmP_openRegion]
+      simp [scMeas, Meas.pair, scSeq, cmP_F0]; norm_num
+    · rw [cmP_switching_iff, sc_curM, scSeq_x]
+      simp [scD, LSData.ofSlope, scMeas, scSlope]; norm_num
+    · simp only [armijo, sc_curM, scSeq_x]
+      simp [scD, LSData.ofSlope, scS, scMeas, scSlope]; norm_num
+  | n + 2 =>
+    have hx := scSeq_x (n + 2)
+    have e : scSeq (n + 2 + 1) =
+        ⟨scD.trial (scSeq (n + 2)).x ((fun _ => (1 : ℝ)) (scSeq (n + 2)).x * (1 / 2) ^ 0),
+          (scSeq (n + 2)).s ∪ cmP.openRegion (curM scD (scSeq (n + 2)))⟩ := by
+      show scNext (n + 2) (scSeq (n + 2)) = _
+      simp [scNext, scD, LSData.ofSlope, hx]
+    rw [e]
+    refine CommitS.ladderH (scSeq (n + 2)) 0 (Or.inl rfl)
+      (fun i hi => absurd hi (Nat.not_lt_zero i)) ⟨?_, ?_, ?_⟩
+    · intro hin
+      have h1 := scSeq_tail n _ hin
+      simp [trialM, scD, LSData.ofSlope, hx, scMeas, Meas.pair] at h1
+      have : (2 : ℝ) ^ (n + 3) < 2 ^ (n + 1 + 3) := pow_lt_pow_right₀ (by norm_num) (by omega)
+      rw [inv_lt_inv₀ (by positivity) (by positivity)] at h1
+      linarith
+    · show ¬ cmP.switching _ _ _
+      rw [cmP_switching_iff]
+      simp [scD, LSData.ofSlope, hx, scSlope]
+    · left
+      show (scD.meas (scD.trial (scSeq (n + 2)).x _)).θ ≤ (1 - cmP.γθ) * (curM scD (scSeq (n + 2))).θ
+      rw [sc_curM]
+      simp [scD, LSData.ofSlope, hx, scMeas, cmP]
+      rw [show n + 1 + 3 = (n + 3) + 1 by omega, pow_succ]
+      ring_nf; rfl
+
+theorem sc_theta_pos (k : ℕ) : 0 < (curM scD (scSeq k)).θ := by
+  rw [sc_curM]
+  match k with
+  | 0 => simp [scMeas]
+  | 1 => simp [scMeas]
+  | n + 2 => simp only [scMeas]; positivity
+
+/-- **Consistency model (rule 5) for SOC accepts: every hypothesis is satisfiable at once.** The
+run (`LRunS`), `FilterInit`, `ShapeOK` (no exceptions), IL3 linearity and bounded slope (`M = 1`),
+IL1 (`φ ≥ −1`), IL4 (vacuous: `θ > 0` throughout); commit `0` is an h-type SOC accept and commit
+`1` an f-type SOC accept (`soc_consistent_active` records that the MAIN `SocReached` holds at both
+and that (19) and Armijo are active at commit `1`). RULE-LEVEL; exact reals (rule 7). -/
+theorem soc_consistent :
+    LRunS cmP (1 / 2) scD (1 / 2) (fun _ => 1) scαmin scS (fun _ _ _ => False)
+      (fun _ => none) scSeq ∧
+    FilterInit cmP scD (scSeq 0) ∧ ShapeOK (X := ℕ) cmP (fun _ _ _ => False) ∧
+    scD.Linear scSlope ∧ (∀ k, |scSlope (scSeq k).x| ≤ 1) ∧
+    (∀ k, -1 ≤ (curM scD (scSeq k)).φ) ∧
+    (∀ k, (curM scD (scSeq k)).θ = 0 → ∀ α, 0 < α → scD.model (scSeq k).x α < 0) ∧
+    -- commit 0 is an h-type SOC accept, commit 1 an f-type SOC accept
+    (¬ Acceptable (cmP.strategy cmP.openRegion) (1 / 2) scD (scSeq 0) 1 ∧
+      (scSeq 1).x = scS.pt (scSeq 0).x 1 ∧
+      ¬ cmP.switching (curM scD (scSeq 0)) (scD.model (scSeq 0).x 1) 1 ∧
+      (scSeq 1).s = (scSeq 0).s ∪ cmP.openRegion (curM scD (scSeq 0))) ∧
+    (¬ Acceptable (cmP.strategy cmP.openRegion) (1 / 2) scD (scSeq 1) 1 ∧
+      (scSeq 2).x = scS.pt (scSeq 1).x 1 ∧
+      cmP.switching (curM scD (scSeq 1)) (scD.model (scSeq 1).x 1) 1 ∧
+      (scSeq 2).s = (scSeq 1).s) := by
+  refine ⟨sc_run, ⟨rfl, ?_⟩, fun _ _ _ h => h.elim, LSData.ofSlope_linear _ _ _, fun k => ?_,
+    fun k => ?_, fun k hk => absurd hk (sc_theta_pos k).ne', ⟨sc_reject0, rfl, ?_, rfl⟩,
+    ⟨sc_reject1, rfl, ?_, rfl⟩⟩
+  · simp [curM, scD, LSData.ofSlope, scMeas, scSeq, cmP]
+  · rw [scSeq_x]
+    match k with
+    | 0 => simp [scSlope]; norm_num
+    | 1 => simp [scSlope]
+    | _ + 2 => simp [scSlope]
+  · rw [sc_curM]
+    match k with
+    | 0 => simp [scMeas]
+    | 1 => simp [scMeas]
+    | _ + 2 => simp [scMeas]
+  · rw [cmP_switching_iff, sc_curM]
+    simp [scD, LSData.ofSlope, scMeas, scSlope, scSeq]; norm_num
+  · rw [cmP_switching_iff, sc_curM, scSeq_x]
+    simp [scD, LSData.ofSlope, scMeas, scSlope]; norm_num
+
+/-- **The SOC accepts of the witness are genuine.** Both satisfy the MAIN rule `SocReached`
+(trial `p = 1`); at commit `1` Armijo FAILS at the first trial and HOLDS at the corrected point,
+both read on the original model at `α_{k,0} = 1`, and (19) holds there: the f-branch is not
+degenerate. RULE-LEVEL; exact reals (rule 7). -/
+theorem soc_consistent_active :
+    SocReached cmP (1 / 2) scD (fun _ => 1) scS (scSeq 0) 1 ∧
+      SocReached cmP (1 / 2) scD (fun _ => 1) scS (scSeq 1) 1 ∧
+      ¬ armijo (1 / 2) (curM scD (scSeq 1)) (trialM scD (scSeq 1) 1) (scD.model (scSeq 1).x 1) ∧
+      armijo (1 / 2) (curM scD (scSeq 1)) (scD.meas (scSeq 2).x) (scD.model (scSeq 1).x 1) := by
+  refine ⟨⟨le_rfl, le_rfl, ?_, fun q h1 h2 => by omega⟩,
+    ⟨le_rfl, le_rfl, ?_, fun q h1 h2 => by omega⟩, ?_, ?_⟩
+  · show (curM scD (scSeq 0)).θ ≤ (scD.meas (scD.trial (scSeq 0).x 1)).θ
+    simp [curM, scD, LSData.ofSlope, scSeq]
+  · show (curM scD (scSeq 1)).θ ≤ (scD.meas (scD.trial (scSeq 1).x 1)).θ
+    rw [sc_curM, scSeq_x]; simp [scD, LSData.ofSlope]
+  · simp only [armijo, trialM, sc_curM, scSeq_x]
+    simp [scD, LSData.ofSlope, scMeas, scSlope]
+  · simp only [armijo, sc_curM, scSeq_x]
+    simp [scD, LSData.ofSlope, scMeas, scSlope]; norm_num
+
+/-- **The two conditional schemas FIRE on the witness**: `v021S_theta_tendsto` gives `θ → 0` and
+`v021S_no_cycle` gives no eventual cycle, every hypothesis discharged by `soc_consistent`
+(`hfin` with `K = 0`). RULE-LEVEL; exact reals (rule 7). -/
+theorem soc_consistent_fires :
+    Tendsto (hSeq scD scSeq) atTop (𝓝 0) ∧
+      ¬ ∃ K p, 0 < p ∧ ∀ k ≥ K, (curM scD (scSeq (k + p))).pair = (curM scD (scSeq k)).pair := by
+  obtain ⟨hrun, h0, hshape, hlin, hslope, hφ, hL4, -, -⟩ := soc_consistent
+  exact ⟨v021S_theta_tendsto cmP (1 / 2) scD (by norm_num) one_pos hlin (by norm_num)
+      (fun _ => one_pos) hshape hrun h0 ⟨0, fun _ _ => rfl⟩ ⟨-1, hφ⟩ hslope,
+    v021S_no_cycle cmP (1 / 2) scD (by norm_num) (by norm_num) (fun _ => one_pos) hrun
+      ⟨0, fun _ _ => rfl⟩ hL4⟩
+
 end SocCommit
 
 end IpmV021

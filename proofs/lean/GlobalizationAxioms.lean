@@ -614,3 +614,14 @@ import GlobalizationProofs
 #print axioms GlobalizationProofs.IpmV021.SocCommit.v021S_T1_mono
 #print axioms GlobalizationProofs.IpmV021.SocCommit.v021S_no_cycle
 #print axioms GlobalizationProofs.IpmV021.SocCommit.v021S_theta_tendsto
+#print axioms GlobalizationProofs.IpmV021.SocCommit.scSeq_x
+#print axioms GlobalizationProofs.IpmV021.SocCommit.sc_curM
+#print axioms GlobalizationProofs.IpmV021.SocCommit.cmP_switching_iff
+#print axioms GlobalizationProofs.IpmV021.SocCommit.scSeq_tail
+#print axioms GlobalizationProofs.IpmV021.SocCommit.sc_reject0
+#print axioms GlobalizationProofs.IpmV021.SocCommit.sc_reject1
+#print axioms GlobalizationProofs.IpmV021.SocCommit.sc_run
+#print axioms GlobalizationProofs.IpmV021.SocCommit.sc_theta_pos
+#print axioms GlobalizationProofs.IpmV021.SocCommit.soc_consistent
+#print axioms GlobalizationProofs.IpmV021.SocCommit.soc_consistent_active
+#print axioms GlobalizationProofs.IpmV021.SocCommit.soc_consistent_fires
