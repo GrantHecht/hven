@@ -28,6 +28,8 @@ namespace hven::detail {
 // pointer is null whenever feasibility restoration is off (the default), which
 // is exactly when every restoration branch that consults it is provably dead.
 class RestorationStrategy;
+class SocRecovery;
+class GlobalizationMechanism;
 
 /// What one generic backtracking ladder did (generic_line_search). Reporting only: no control
 /// flow inside the ladder reads it.
@@ -55,6 +57,9 @@ struct LineSearchLadderReport {
     /// The step was a tiny step (W&B 2006 §3.9): the full step was taken after its point was
     /// evaluated, without the acceptance test (only with tiny_step_ set).
     bool tiny_step = false;
+    /// The ladder's first trial was rejected and a second-order correction of it was accepted
+    /// (experimental key, W&B 2006 A-5.5 to A-5.9 run inside the ladder): no shorter trial ran.
+    bool soc_accepted = false;
 };
 
 /// @brief The sparse KKT factorization type, matching IpmSolver's
@@ -154,6 +159,12 @@ struct SolverContext {
     /// (W&B 2006 §3.9), so the ladder takes the full step once its point evaluates, without the
     /// acceptance test.
     bool tiny_step_ = false;
+    /// A watchdog window is open for this iteration's step (RecoveryChain::in_watchdog): the main
+    /// ladder then tries no second-order correction (early_soc_).
+    bool in_watchdog_ = false;
+    /// The solver's globalization mechanism for this iteration: an early correction's trials and
+    /// fraction-to-boundary lengths go through it, as the recovery link's do.
+    GlobalizationMechanism *early_soc_mechanism_ = nullptr;
 
     /// Under the experimental key only, set by the second-order correction around its acceptance
     /// test (never for the main step's ladder): the ladder tests its first trial and stops, as
@@ -178,6 +189,18 @@ struct SolverContext {
     /// 0 = not set.
     double soc_reference_step_ = 0.0;
     double soc_reference_slope_ = 0.0;
+
+    /// Under the experimental key with second-order corrections on: the correction procedure the
+    /// main step's ladder runs right after its FIRST trial is rejected, before any shorter trial
+    /// (W&B 2006 A-5.4 to A-5.10; Ipopt DoBacktrackingLineSearch), and the attempt counter it
+    /// advances. Null otherwise; then a correction runs only as a recovery link after the whole
+    /// ladder is rejected (the v0.2.0 order). early_soc_alphap_/alphad_ point at compute_step's
+    /// fraction-to-boundary lengths while its ladder runs (null outside it), which an accepted
+    /// correction replaces and a rejected one restores.
+    SocRecovery *early_soc_ = nullptr;
+    Index *early_soc_steps_ = nullptr;
+    double *early_soc_alphap_ = nullptr;
+    double *early_soc_alphad_ = nullptr;
 
     /// The experimental key `ipm.barrier_model_slope` (default false): the generic ladder's model
     /// slope (the switching condition's and the Armijo test's m_f, the filter's minimum step) is

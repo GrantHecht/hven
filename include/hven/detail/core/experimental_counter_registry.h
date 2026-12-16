@@ -251,7 +251,12 @@ inline constexpr std::uint8_t kCounterLayerTest = 8;
     X(44u, 43, 9u, ::hven::detail::kCounterLayerIpm, "0.2.1", \
       "Interior-point KKT: the curvature tests of ipm.curvature_tests that ran because the " \
       "backend reported no perturbed-pivot count (Apple Accelerate), not a positive one. Owned " \
-      "by ipm.perturbed_pivot_curvature_test: written only when it is set.")
+      "by ipm.perturbed_pivot_curvature_test: written only when it is set.") \
+    X(45u, 44, 7u, ::hven::detail::kCounterLayerIpm, "0.2.1", \
+      "Interior-point line search: second-order corrections accepted (Waechter-Biegler 2006 " \
+      "A-5.5 to A-5.9), run right after the main ladder's first trial is rejected; each " \
+      "replaced that iteration's step and no shorter trial ran. Attempts are counted by " \
+      "soc_steps. Owned by ipm.line_search_alpha_min: written only when it is set.")
 #define HVEN_EXPERIMENTAL_REMOVED_COUNTERS(X) /* empty at v0.2.0 */
 
 #if defined(HVEN_TESTING)

@@ -60,5 +60,6 @@
     X(IpmAcceptanceFreeMuResets, 41, "ipm.acceptance_free_mu_resets") \
     X(IpmCurvatureTests, 42, "ipm.curvature_tests") \
     X(IpmCurvatureTestFailures, 43, "ipm.curvature_test_failures") \
-    X(IpmCurvatureTestsUnknownPivots, 44, "ipm.curvature_tests_unknown_pivots")
+    X(IpmCurvatureTestsUnknownPivots, 44, "ipm.curvature_tests_unknown_pivots") \
+    X(IpmSecondOrderCorrectionsAccepted, 45, "ipm.second_order_corrections_accepted")
 // clang-format on

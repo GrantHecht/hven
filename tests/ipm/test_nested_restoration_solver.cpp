@@ -916,10 +916,21 @@ class SocReferenceProbe final : public hven::detail::GlobalizationMechanism {
         const double a =
             inner_->compute_step(lsmode, obj_scale, mu, prim_obj, barr_obj, XSL, DXSL, XSL2, RHS,
                                  RHS2, acceptance, alphap, alphad, Citer, iters, ctx);
+        // The corrections run inside the main ladder, right after its first trial: compared with
+        // the main ladder's report once it is written.
         if (ctx.ladder_report_ != nullptr) {
-            main_fraction_ = ctx.ladder_report_->primal_fraction;
-            main_slope_ = ctx.ladder_report_->slope;
+            const double main_fraction = ctx.ladder_report_->primal_fraction;
+            const double main_slope = ctx.ladder_report_->slope;
+            for (const auto &[fraction, slope] : pending_) {
+                ++corrections;
+                if (main_fraction < 1.0)
+                    ++below_one;
+                if (fraction != main_fraction ||
+                    std::abs(slope - main_slope) > 1e-12 * std::max(1.0, std::abs(main_slope)))
+                    ++mismatches;
+            }
         }
+        pending_.clear();
         return a;
     }
     void max_primal_dual_step(Eigen::VectorXd &XSL, Eigen::VectorXd &DXSL, double bfrac,
@@ -937,15 +948,8 @@ class SocReferenceProbe final : public hven::detail::GlobalizationMechanism {
         const double a =
             inner_->run_acceptance_backtrack(lsmode, obj_scale, mu, prim_obj, barr_obj, XSL, DXSL,
                                              XSL2, RHS, RHS2, acceptance, Citer, iters, ctx);
-        if (ctx.single_trial_ && ctx.ladder_report_ != nullptr) {
-            ++corrections;
-            if (main_fraction_ < 1.0)
-                ++below_one;
-            const auto &rep = *ctx.ladder_report_;
-            if (rep.primal_fraction != main_fraction_ ||
-                std::abs(rep.slope - main_slope_) > 1e-12 * std::max(1.0, std::abs(main_slope_)))
-                ++mismatches;
-        }
+        if (ctx.single_trial_ && ctx.ladder_report_ != nullptr)
+            pending_.emplace_back(ctx.ladder_report_->primal_fraction, ctx.ladder_report_->slope);
         return a;
     }
     void reset() override { inner_->reset(); }
@@ -956,8 +960,7 @@ class SocReferenceProbe final : public hven::detail::GlobalizationMechanism {
 
   private:
     std::unique_ptr<hven::detail::GlobalizationMechanism> inner_;
-    double main_fraction_ = 1.0;
-    double main_slope_ = 0.0;
+    std::vector<std::pair<double, double>> pending_;
 };
 
 TEST(SecondOrderCorrection, UnderTheAlphaMinKeyTestsWithTheOriginalStepAndSlope) {
@@ -1001,6 +1004,288 @@ TEST(SecondOrderCorrection, UnderTheAlphaMinKeyTestsWithTheOriginalStepAndSlope)
         EXPECT_GT(below_one, 0) << "a correction of a fraction-to-boundary-scaled step";
         EXPECT_EQ(mismatches, 0);
     }
+}
+
+// The Maratos example (Nocedal & Wright, Example 15.4): min 2 (x0^2 + x1^2 - 1) - x0 s.t.
+// x0^2 + x1^2 = 1, solution (1, 0). Near the solution the full Newton step increases the
+// violation and is refused by the filter; a second-order correction recovers it.
+struct MaratosExample final : hven::Nlp {
+    hven::NlpDimensions dimensions() const override { return {2, 1, 2, 2}; }
+    void bounds(hven::VecRef xl, hven::VecRef xu, hven::VecRef gl, hven::VecRef gu) const override {
+        xl.setConstant(-std::numeric_limits<double>::infinity());
+        xu.setConstant(std::numeric_limits<double>::infinity());
+        gl << 1.0;
+        gu << 1.0;
+    }
+    double eval_f(hven::ConstVecRef x) const override {
+        return 2.0 * (x[0] * x[0] + x[1] * x[1] - 1.0) - x[0];
+    }
+    void eval_grad_f(hven::ConstVecRef x, hven::VecRef g) const override {
+        g << 4.0 * x[0] - 1.0, 4.0 * x[1];
+    }
+    void eval_g(hven::ConstVecRef x, hven::VecRef g) const override {
+        g << x[0] * x[0] + x[1] * x[1];
+    }
+    void jacobian_structure(hven::IndexVecRef r, hven::IndexVecRef c) const override {
+        r << 0, 0;
+        c << 0, 1;
+    }
+    void eval_jacobian(hven::ConstVecRef x, hven::VecRef v) const override {
+        v << 2.0 * x[0], 2.0 * x[1];
+    }
+    void hessian_structure(hven::IndexVecRef r, hven::IndexVecRef c) const override {
+        r << 0, 1;
+        c << 0, 1;
+    }
+    void eval_hessian(hven::ConstVecRef, double sigma, hven::ConstVecRef lambda,
+                      hven::VecRef v) const override {
+        v << 4.0 * sigma + 2.0 * lambda[0], 4.0 * sigma + 2.0 * lambda[0];
+    }
+    std::string name() const override { return "MaratosExample"; }
+};
+
+// Records the step of every trial the solver's acceptance strategy is asked about, per iteration.
+class StepRecorder final : public AcceptanceStrategy {
+  public:
+    explicit StepRecorder(std::unique_ptr<AcceptanceStrategy> inner) : inner_(std::move(inner)) {}
+    bool is_iterate_acceptable(const ProgressMeasures &current, const ProgressMeasures &trial,
+                               const ProgressMeasures &pred, double objective_multiplier,
+                               double step_length) override {
+        const bool ok =
+            inner_->is_iterate_acceptable(current, trial, pred, objective_multiplier, step_length);
+        iterations_.back().push_back({step_length, ok});
+        return ok;
+    }
+    bool is_infeasibility_sufficiently_reduced(const ProgressMeasures &reference,
+                                               const ProgressMeasures &trial) const override {
+        return inner_->is_infeasibility_sufficiently_reduced(reference, trial);
+    }
+    void reset() override { inner_->reset(); }
+    bool reset_barrier_history() override { return inner_->reset_barrier_history(); }
+    bool drives_classic_path() const override { return inner_->drives_classic_path(); }
+    void notify_switch_to_feasibility(const ProgressMeasures &c) override {
+        inner_->notify_switch_to_feasibility(c);
+    }
+    void notify_switch_to_optimality(const ProgressMeasures &c) override {
+        inner_->notify_switch_to_optimality(c);
+    }
+    void append_diagnostics(hven::IpmPhaseReport &r) const override {
+        inner_->append_diagnostics(r);
+    }
+    void retract_last_acceptance() override { inner_->retract_last_acceptance(); }
+    void notify_unchecked_step() override { inner_->notify_unchecked_step(); }
+    void prepare_restoration_start(const ProgressMeasures &c) override {
+        inner_->prepare_restoration_start(c);
+    }
+    void set_roundoff_relaxation(bool on) override { inner_->set_roundoff_relaxation(on); }
+    double minimum_step_length(const ProgressMeasures &c, double slope) const override {
+        return inner_->minimum_step_length(c, slope);
+    }
+    double classic_line_search(hven::IpmLineSearchMode lsmode, double obj_scale, double mu,
+                               double prim_obj, double barr_obj, Eigen::VectorXd &XSL,
+                               Eigen::VectorXd &DXSL, Eigen::VectorXd &XSL2, Eigen::VectorXd &RHS,
+                               Eigen::VectorXd &RHS2, hven::IpmIterate &Citer,
+                               const std::vector<hven::IpmIterate> &iters) override {
+        return inner_->classic_line_search(lsmode, obj_scale, mu, prim_obj, barr_obj, XSL, DXSL,
+                                           XSL2, RHS, RHS2, Citer, iters);
+    }
+    struct Trial {
+        double step;
+        bool accepted;
+    };
+    std::vector<std::vector<Trial>> iterations_{1};
+
+  private:
+    std::unique_ptr<AcceptanceStrategy> inner_;
+};
+
+struct StepRun {
+    hven::IpmResult result;
+    std::vector<std::vector<StepRecorder::Trial>> trials;
+    std::vector<Eigen::VectorXd> xs;
+};
+
+StepRun run_recording_steps(hven::IpmOptions o, const std::shared_ptr<hven::Nlp> &nlp,
+                            const Eigen::VectorXd &start) {
+    o.common.verbosity = hven::Verbosity::kSilent;
+    o.common.threads = 1;
+    o.phases = {hven::IpmPhase::kOptimize};
+    hven::IpmSolver solver(o);
+    IpmSolverImpl &impl = hven::detail::IpmSolverAccess::impl(solver);
+    StepRecorder *recorder = nullptr;
+    StepRun run;
+    solver.set_iteration_callback(
+        [&](const hven::IterationEvent &e) {
+            auto &acc = NestedRestorationProbe::acceptance(impl);
+            if (recorder == nullptr) {
+                auto w = std::make_unique<StepRecorder>(std::move(acc));
+                recorder = w.get();
+                acc = std::move(w);
+            } else {
+                recorder->iterations_.emplace_back();
+            }
+            run.xs.emplace_back(e.x);
+            return hven::CallbackAction::kContinue;
+        },
+        hven::IterationPayload::kVectors);
+    const auto program = hven::detail::make_nlp_program(nlp);
+    run.result = solver.solve(hven::detail::problem_ref(*program), start);
+    if (recorder != nullptr)
+        run.trials = recorder->iterations_;
+    return run;
+}
+
+hven::IpmOptions alpha_min_filter(int max_soc) {
+    hven::IpmOptions o;
+    o.advanced.acceptance_mode = hven::IpmAcceptanceMode::kFilter;
+    o.advanced.max_second_order_corrections = max_soc;
+    o.experimental.set("ipm.line_search_alpha_min", "true");
+    o.experimental.set("ipm.barrier_model_slope", "true");
+    return o;
+}
+
+// W&B 2006 A-5.4 to A-5.10 (Ipopt DoBacktrackingLineSearch): a correction is tried as soon as the
+// FIRST trial is rejected with theta(trial) >= theta(x_k), before any shorter trial. On the
+// Maratos example the full step is refused near the solution and the correction is accepted: in
+// every such iteration the strategy saw the first trial (refused) and the corrected point
+// (accepted) at the same step alpha_{k,0}, and no shorter trial. Before, the ladder ran to its end
+// (or accepted a shorter step) before any correction ran.
+TEST(SecondOrderCorrection, UnderTheAlphaMinKeyACorrectionFollowsTheFirstRejectedTrial) {
+    const StepRun r = run_recording_steps(alpha_min_filter(4), std::make_shared<MaratosExample>(),
+                                          Eigen::Vector2d(std::cos(0.3), std::sin(0.3)));
+    EXPECT_EQ(r.result.status, hven::SolveStatus::kOptimal) << r.result.message;
+    const hven::Index accepted =
+        r.result.counters.diagnostics.experimental.get("ipm.second_order_corrections_accepted");
+    EXPECT_GE(accepted, 1);
+    EXPECT_GE(r.result.counters.soc_steps, accepted);
+    hven::Index seen = 0;
+    for (const auto &it : r.trials) {
+        if (it.size() == 2 && !it[0].accepted && it[1].accepted && it[1].step == it[0].step)
+            ++seen;
+        // A refused first trial is never followed by a shorter one that is then accepted after a
+        // correction: when the iteration accepted a corrected point it tested nothing shorter.
+        for (std::size_t i = 1; i < it.size(); ++i)
+            if (it[i].accepted && it[i].step == it[0].step)
+                for (std::size_t k = 1; k < i; ++k)
+                    EXPECT_GE(it[k].step, it[0].step) << "a shorter trial before the correction";
+    }
+    EXPECT_EQ(seen, accepted);
+}
+
+// Refuses every corrected trial (under the key a correction's trial is a single trial) without a
+// reading, before the acceptance strategy sees it: the correction loop stops there.
+class SocRefusingProbe final : public hven::detail::GlobalizationMechanism {
+  public:
+    explicit SocRefusingProbe(std::unique_ptr<hven::detail::GlobalizationMechanism> inner)
+        : inner_(std::move(inner)) {}
+    double compute_step(hven::IpmLineSearchMode lsmode, double obj_scale, double mu,
+                        double prim_obj, double barr_obj, Eigen::VectorXd &XSL,
+                        Eigen::VectorXd &DXSL, Eigen::VectorXd &XSL2, Eigen::VectorXd &RHS,
+                        Eigen::VectorXd &RHS2, AcceptanceStrategy &acceptance, double &alphap,
+                        double &alphad, hven::IpmIterate &Citer,
+                        const std::vector<hven::IpmIterate> &iters,
+                        hven::detail::SolverContext &ctx) override {
+        return inner_->compute_step(lsmode, obj_scale, mu, prim_obj, barr_obj, XSL, DXSL, XSL2, RHS,
+                                    RHS2, acceptance, alphap, alphad, Citer, iters, ctx);
+    }
+    void max_primal_dual_step(Eigen::VectorXd &XSL, Eigen::VectorXd &DXSL, double bfrac,
+                              double &alphap, double &alphad,
+                              const hven::detail::SolverContext &ctx) override {
+        inner_->max_primal_dual_step(XSL, DXSL, bfrac, alphap, alphad, ctx);
+    }
+    double run_acceptance_backtrack(hven::IpmLineSearchMode lsmode, double obj_scale, double mu,
+                                    double prim_obj, double barr_obj, Eigen::VectorXd &XSL,
+                                    Eigen::VectorXd &DXSL, Eigen::VectorXd &XSL2,
+                                    Eigen::VectorXd &RHS, Eigen::VectorXd &RHS2,
+                                    AcceptanceStrategy &acceptance, hven::IpmIterate &Citer,
+                                    const std::vector<hven::IpmIterate> &iters,
+                                    hven::detail::SolverContext &ctx) override {
+        if (ctx.single_trial_) {
+            ++refused;
+            Citer.accepted = false;
+            Citer.theta_at_first_rejection = -1.0;
+            return 0.0;
+        }
+        return inner_->run_acceptance_backtrack(lsmode, obj_scale, mu, prim_obj, barr_obj, XSL,
+                                                DXSL, XSL2, RHS, RHS2, acceptance, Citer, iters,
+                                                ctx);
+    }
+    void reset() override { inner_->reset(); }
+    int refused = 0;
+
+  private:
+    std::unique_ptr<hven::detail::GlobalizationMechanism> inner_;
+};
+
+// When every correction is refused, the iteration goes on with the original direction exactly as
+// the run without corrections does: on the Maratos example, the corrected trials refused by a
+// mechanism probe (before the acceptance strategy sees them), the solves with and without
+// corrections take the same iterates.
+TEST(SecondOrderCorrection, UnderTheAlphaMinKeyRefusedCorrectionsLeaveTheLadderAsItWas) {
+    int corrected_runs = 0;
+    int bounded_runs = 0;
+    const auto check = [&](const std::shared_ptr<hven::Nlp> &nlp, const Eigen::VectorXd &start,
+                           bool nested) {
+        std::vector<Eigen::VectorXd> xs[2];
+        hven::IpmResult res[2];
+        int refused = 0;
+        for (const int run : {0, 1}) {
+            hven::IpmOptions o = alpha_min_filter(run == 0 ? 4 : 0);
+            if (nested)
+                o.advanced.restoration_mode = hven::IpmRestorationMode::kL1Nested;
+            o.common.verbosity = hven::Verbosity::kSilent;
+            o.common.threads = 1;
+            o.phases = {hven::IpmPhase::kOptimize};
+            hven::IpmSolver solver(o);
+            IpmSolverImpl &impl = hven::detail::IpmSolverAccess::impl(solver);
+            SocRefusingProbe *probe = nullptr;
+            solver.set_iteration_callback(
+                [&](const hven::IterationEvent &e) {
+                    if (probe == nullptr) {
+                        auto &m = NestedRestorationProbe::mechanism(impl);
+                        auto w = std::make_unique<SocRefusingProbe>(std::move(m));
+                        probe = w.get();
+                        m = std::move(w);
+                    }
+                    xs[run].emplace_back(e.x);
+                    return hven::CallbackAction::kContinue;
+                },
+                hven::IterationPayload::kVectors);
+            const auto program = hven::detail::make_nlp_program(nlp);
+            res[run] = solver.solve(hven::detail::problem_ref(*program), start);
+            if (run == 0 && probe != nullptr)
+                refused = probe->refused;
+        }
+        if (refused == 0)
+            return;
+        ++corrected_runs;
+        bounded_runs += nested ? 1 : 0;
+        EXPECT_EQ(
+            res[0].counters.diagnostics.experimental.get("ipm.second_order_corrections_accepted"),
+            0);
+        EXPECT_GT(res[0].counters.soc_steps, 0);
+        EXPECT_EQ(res[0].status, res[1].status);
+        ASSERT_EQ(xs[0].size(), xs[1].size());
+        for (std::size_t k = 0; k < xs[0].size(); ++k)
+            EXPECT_EQ((xs[0][k] - xs[1][k]).cwiseAbs().maxCoeff(), 0.0) << "iterate " << k;
+    };
+    for (const double angle : {0.1, 0.3, 0.6, 1.0, 1.5, 2.5})
+        for (const double radius : {1.0, 1.2}) {
+            SCOPED_TRACE("Maratos from angle " + std::to_string(angle) + ", radius " +
+                         std::to_string(radius));
+            check(std::make_shared<MaratosExample>(),
+                  Eigen::Vector2d(radius * std::cos(angle), radius * std::sin(angle)), false);
+        }
+    // Bounded: the corrections move the fraction-to-boundary lengths and the bound multipliers'
+    // direction, which a refused correction must put back.
+    for (const double x0 : {-3.0, -2.5, -2.0, -1.5, -1.0, -0.5, 0.0})
+        for (const double x12 : {0.1, 1.0, 3.0}) {
+            SCOPED_TRACE("Waechter-Biegler from x0 " + std::to_string(x0) +
+                         ", x1 = x2 = " + std::to_string(x12));
+            check(std::make_shared<WaechterBieglerExample>(), Eigen::Vector3d(x0, x12, x12), true);
+        }
+    EXPECT_GE(corrected_runs, 2) << "starts that try a correction must run";
+    EXPECT_GE(bounded_runs, 1) << "a bounded start that tries a correction must run";
 }
 
 } // namespace

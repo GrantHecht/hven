@@ -116,6 +116,8 @@ class FeasibilitySwitchRecovery : public RecoveryChain {
         return inner_->cancel_watchdog(XSL, ctx);
     }
 
+    bool in_watchdog() const override { return inner_->in_watchdog(); }
+
   private:
     std::unique_ptr<RecoveryChain> inner_;
 

@@ -155,6 +155,20 @@ class SocRecovery : public RecoveryChain {
     /// Stateless (per RecoveryChain's ownership rule): nothing to clear.
     void reset() override {}
 
+    /// @brief The correction procedure on the rejected first trial (the trigger, then the
+    /// correction loop), shared by the recovery link (after the whole ladder, the v0.2.0 order)
+    /// and, under the experimental `ipm.line_search_alpha_min`, by the main ladder right after its
+    /// first trial is rejected (SolverContext::early_soc_). kRetry: a correction was accepted and
+    /// DXSL/alpha/alphap/alphad (and the bound multipliers' direction) are the corrected step's;
+    /// kAcceptAsIs: none was, and all of them are as they came in.
+    Action correct_first_trial(IpmIterate &Citer, const std::vector<IpmIterate> &iters,
+                               SolverContext &ctx, AcceptanceStrategy &acceptance,
+                               GlobalizationMechanism &mechanism, IpmLineSearchMode lsmode,
+                               double obj_scale, double mu, double prim_obj, double barr_obj,
+                               Eigen::VectorXd &XSL, Eigen::VectorXd &DXSL, Eigen::VectorXd &XSL2,
+                               Eigen::VectorXd &RHS, Eigen::VectorXd &RHS2, double &alpha,
+                               double &alphap, double &alphad, Index &soc_steps);
+
   private:
     /// @brief Evaluates the constraint block c(x_k + alpha*dir) into cons_out
     /// (size equal_cons_ + inequal_cons_, layout [eq | iq]) using the same

@@ -1085,8 +1085,16 @@ double BacktrackingLineSearch::compute_step(
     // on a prepared direction. The classic path still forwards verbatim to
     // classic_line_search with the identical arguments — byte-identical to
     // pre-modern-merit behavior.
-    return this->run_acceptance_backtrack(lsmode, obj_scale, mu, prim_obj, barr_obj, XSL, DXSL,
-                                          XSL2, RHS, RHS2, acceptance, Citer, iters, ctx);
+    // Under the key with corrections on, the ladder may run them after its first trial; they
+    // replace (accepted) or restore (rejected) these lengths.
+    ctx.early_soc_alphap_ = &alphap;
+    ctx.early_soc_alphad_ = &alphad;
+    const double alpha =
+        this->run_acceptance_backtrack(lsmode, obj_scale, mu, prim_obj, barr_obj, XSL, DXSL, XSL2,
+                                       RHS, RHS2, acceptance, Citer, iters, ctx);
+    ctx.early_soc_alphap_ = nullptr;
+    ctx.early_soc_alphad_ = nullptr;
+    return alpha;
 }
 
 // Acceptance backtrack only — the classic-vs-generic dispatch, without the
@@ -1274,6 +1282,35 @@ double BacktrackingLineSearch::generic_line_search(
                 Citer.first_rejection_iter < 0 ? theta_t : Citer.theta_at_first_rejection;
             Citer.first_rejection_iter =
                 Citer.first_rejection_iter < 0 ? j : Citer.first_rejection_iter;
+            // THE SECOND-ORDER CORRECTION AT ITS PUBLISHED MOMENT (experimental
+            // `ipm.line_search_alpha_min` with corrections on): right after the FIRST trial
+            // alpha_{k,0} is rejected, before any shorter trial (W&B 2006 A-5.4 to A-5.10; Ipopt
+            // DoBacktrackingLineSearch tries TrySecondOrderCorrection when alpha_primal ==
+            // alpha_primal_max and theta(x_k) <= theta(trial)). The procedure's own trigger and
+            // gates apply (no correction inside a nested phase; an un-evaluable first trial never
+            // reaches here). Accepted: the corrected step is the ladder's verdict. Rejected:
+            // DXSL, the fraction-to-boundary lengths and the bound multipliers' direction are as
+            // they were, and the ladder goes on at the second rung. Never for a corrected
+            // point's own test (single_trial_), a ladder outside compute_step, or inside an open
+            // watchdog window (Ipopt: `if (in_watchdog_) break;` before the correction).
+            if (j == 0 && alpha_min_ladder && !ctx.single_trial_ && ctx.early_soc_ != nullptr &&
+                ctx.early_soc_alphap_ != nullptr && !ctx.in_watchdog_) {
+                static const std::vector<IpmIterate> kNoHistory;
+                double alpha_soc = alpha;
+                Index scratch_steps = 0;
+                const RecoveryChain::Action soc = ctx.early_soc_->correct_first_trial(
+                    Citer, kNoHistory, ctx, acceptance,
+                    ctx.early_soc_mechanism_ != nullptr ? *ctx.early_soc_mechanism_ : *this, lsmode,
+                    obj_scale, mu, prim_obj, barr_obj, XSL, DXSL, XSL2, RHS, RHS2, alpha_soc,
+                    *ctx.early_soc_alphap_, *ctx.early_soc_alphad_,
+                    ctx.early_soc_steps_ != nullptr ? *ctx.early_soc_steps_ : scratch_steps);
+                if (soc == RecoveryChain::Action::kRetry) {
+                    alpha = alpha_soc;
+                    Citer.soc = true;
+                    report.soc_accepted = true;
+                    break;
+                }
+            }
         }
     }
     if (ctx.ladder_report_ != nullptr)
@@ -1582,6 +1619,21 @@ RecoveryChain::Action SocRecovery::on_step_rejected(
     Eigen::VectorXd &DXSL, Eigen::VectorXd &XSL2, Eigen::VectorXd &RHS, Eigen::VectorXd &RHS2,
     double &alpha, double &alphap, double &alphad, Index &soc_steps, int & /*resolved_depth*/,
     Index & /*watchdog_activations*/) {
+    // Under the experimental `ipm.line_search_alpha_min` the main ladder ran the corrections
+    // right after its first trial (ctx.early_soc_): never a second time after the ladder.
+    if (ctx.early_soc_ != nullptr)
+        return Action::kAcceptAsIs;
+    return correct_first_trial(Citer, iters, ctx, acceptance, mechanism, lsmode, obj_scale, mu,
+                               prim_obj, barr_obj, XSL, DXSL, XSL2, RHS, RHS2, alpha, alphap,
+                               alphad, soc_steps);
+}
+
+RecoveryChain::Action SocRecovery::correct_first_trial(
+    IpmIterate &Citer, const std::vector<IpmIterate> &iters, SolverContext &ctx,
+    AcceptanceStrategy &acceptance, GlobalizationMechanism &mechanism, IpmLineSearchMode lsmode,
+    double obj_scale, double mu, double prim_obj, double barr_obj, Eigen::VectorXd &XSL,
+    Eigen::VectorXd &DXSL, Eigen::VectorXd &XSL2, Eigen::VectorXd &RHS, Eigen::VectorXd &RHS2,
+    double &alpha, double &alphap, double &alphad, Index &soc_steps) {
     const int max_soc = ctx.opts_.advanced.max_second_order_corrections;
     if (max_soc <= 0)
         return Action::kAcceptAsIs; // defensive: SocRecovery is only built when max_soc_ > 0.

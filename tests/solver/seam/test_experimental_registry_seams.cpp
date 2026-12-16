@@ -381,7 +381,8 @@ TEST(ExperimentalCountersSeam, ActivationSetsExactlyTheUnownedAndEffectivelyOwne
                   (V{"ipm.untested_step_commits", "ipm.line_search_exhausted_ladders",
                      "ipm.line_search_rungs_tested", "ipm.line_search_alpha_min_exits",
                      "ipm.line_search_failure_exits", "ipm.line_search_tiny_steps",
-                     "ipm.line_search_watchdog_steps", "ipm.line_search_soft_steps"}));
+                     "ipm.line_search_watchdog_steps", "ipm.line_search_soft_steps",
+                     "ipm.second_order_corrections_accepted"}));
         hven::detail::IpmExperimental free_mu;
         free_mu.acceptance_reset_on_free_mu = true;
         hven::ExperimentalCounters f;
@@ -458,11 +459,11 @@ TEST(ExperimentalCountersSeam, ARemovedCounterRefusesByIdAndByName) {
 }
 
 TEST(ExperimentalCountersSeam, TheProbeRowsTakeTheTopSlots) {
-    // The three probe rows after the 44 production counters (qp.witness_*, slots 0-25; the six
+    // The three probe rows after the 45 production counters (qp.witness_*, slots 0-25; the six
     // qp.converged_refinement counters, slots 26-31; the eight ipm.* line-search counters, slots
     // 32-39; ipm.acceptance_free_mu_resets, slot 40; the three ipm.curvature_* counters, slots
-    // 41-43).
-    EXPECT_EQ(hven::detail::kExperimentalCounterCount, 44U + 3U);
+    // 41-43; ipm.second_order_corrections_accepted, slot 44).
+    EXPECT_EQ(hven::detail::kExperimentalCounterCount, 45U + 3U);
     EXPECT_EQ(hven::detail::experimental_counter_slot(26u), 25U);
     EXPECT_EQ(hven::detail::experimental_counter_slot(32u), 31U);
     EXPECT_EQ(hven::detail::experimental_counter_slot(37u), 36U);

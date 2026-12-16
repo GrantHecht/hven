@@ -722,7 +722,7 @@ TEST(LineSearchAlphaMin, OffCommitsUntestedStepsOnTheProbeCellsAndOnCommitsNone)
 void expect_key_counters_written(const IpmResult &r) {
     for (const char *name : {"ipm.line_search_alpha_min_exits", "ipm.line_search_failure_exits",
                              "ipm.line_search_tiny_steps", "ipm.line_search_watchdog_steps",
-                             "ipm.line_search_soft_steps"})
+                             "ipm.line_search_soft_steps", "ipm.second_order_corrections_accepted"})
         EXPECT_TRUE(r.counters.diagnostics.experimental.written(name)) << name;
 }
 

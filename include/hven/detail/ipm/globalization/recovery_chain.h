@@ -119,6 +119,11 @@ class RecoveryChain {
     /// BacktrackingLineSearch::FindAcceptableTrialPoint: StopWatchDog before any restoration
     /// call). Returns whether it reverted; the caller then leaves alpha = 0. Default: no
     /// watchdog, nothing to cancel.
+    /// Whether a watchdog window is open (Ipopt in_watchdog_): no second-order correction is
+    /// tried inside one (Ipopt DoBacktrackingLineSearch breaks before TrySecondOrderCorrection).
+    /// Default: no watchdog.
+    virtual bool in_watchdog() const { return false; }
+
     virtual bool cancel_watchdog(Eigen::VectorXd &XSL, SolverContext &ctx) {
         (void)XSL;
         (void)ctx;

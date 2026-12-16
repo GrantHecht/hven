@@ -1254,9 +1254,10 @@ void hven::detail::IpmSolverImpl::rebuild_globalization_components() {
     // class doc.
     if (this->opts_.advanced.max_second_order_corrections > 0 ||
         this->opts_.advanced.max_extended_backtracks > 0) {
-        std::unique_ptr<RecoveryChain> soc_link =
+        std::unique_ptr<SocRecovery> soc_link =
             this->opts_.advanced.max_second_order_corrections > 0 ? std::make_unique<SocRecovery>()
                                                                   : nullptr;
+        this->soc_link_ = soc_link.get();
         std::unique_ptr<RecoveryChain> extended_link =
             this->opts_.advanced.max_extended_backtracks > 0
                 ? std::make_unique<ExtendedBacktrackRecovery>()
@@ -1264,6 +1265,7 @@ void hven::detail::IpmSolverImpl::rebuild_globalization_components() {
         this->recovery_ =
             std::make_unique<ChainedRecovery>(std::move(soc_link), std::move(extended_link));
     } else {
+        this->soc_link_ = nullptr;
         this->recovery_ = std::make_unique<NoopRecovery>();
     }
     if (this->opts_.advanced.watchdog) {
@@ -3245,6 +3247,12 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
     ctx.free_mu_sigma_min_ = this->experimental_.free_mu_sigma_min;
     // The experimental barrier model slope (`ipm.barrier_model_slope`, default off).
     ctx.barrier_model_slope_ = this->experimental_.barrier_model_slope;
+    // Under the minimum-step ladder a second-order correction runs inside the main ladder, right
+    // after its first trial (W&B 2006 A-5.4 to A-5.10), not after the whole ladder.
+    if (this->experimental_.line_search_alpha_min && this->soc_link_ != nullptr) {
+        ctx.early_soc_ = this->soc_link_;
+        ctx.early_soc_steps_ = &this->result_.counters.soc_steps;
+    }
     LineSearchLadderReport ladder_report;
     ctx.ladder_report_ = &ladder_report;
 
@@ -4964,6 +4972,8 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
         // solve with its own line search) nor on the fused classic path (the key is refused
         // there).
         ctx.tiny_step_ = false;
+        ctx.in_watchdog_ = this->recovery_->in_watchdog();
+        ctx.early_soc_mechanism_ = this->mechanism_.get();
         if (this->experimental_.line_search_alpha_min && GoodStep && !tiny_step_floor &&
             lsmode != IpmLineSearchMode::kNone && !this->acceptance_->drives_classic_path() &&
             !(this->restoration_ && this->restoration_->is_active())) [[unlikely]] {
@@ -5022,6 +5032,8 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
                     ? static_cast<Index>(Citer.accepted ? Citer.ls_iters + 1 : Citer.ls_iters)
                     : static_cast<Index>(main_ladder.rungs_tested);
             exp_slot(xc, kExpSlotIpmLineSearchRungsTested) += rungs;
+            if (main_ladder.soc_accepted)
+                exp_slot(xc, kExpSlotIpmSecondOrderCorrectionsAccepted)++;
             if (!Citer.accepted) {
                 exp_slot(xc, kExpSlotIpmLineSearchExhaustedLadders)++;
                 if (main_ladder.alpha_min_exit)

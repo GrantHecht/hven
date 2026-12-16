@@ -227,6 +227,8 @@ class WatchdogRecovery : public RecoveryChain {
     /// the snapshot never spans an entry.
     bool cancel_watchdog(Eigen::VectorXd &XSL, SolverContext &ctx) override;
 
+    bool in_watchdog() const override { return state_.armed(); }
+
   private:
     std::unique_ptr<RecoveryChain> inner_;
     WatchdogState state_;

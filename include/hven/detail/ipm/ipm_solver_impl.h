@@ -108,6 +108,7 @@ class AcceptanceStrategy;
 class GlobalizationMechanism;
 class BarrierGovernor;
 class RecoveryChain;
+class SocRecovery;
 class RestorationStrategy;
 struct ProgressMeasures;
 struct FeasibilityStallDetector;
@@ -958,6 +959,9 @@ class IpmSolverImpl {
     // NoopRecovery, which always returns kAcceptAsIs and is stateless; opt in to
     // any subset through the corresponding Settings fields.
     std::unique_ptr<RecoveryChain> recovery_;
+    // Non-owning: the SocRecovery link inside recovery_ (null when corrections are off). Under
+    // the experimental ipm.line_search_alpha_min the main ladder runs it after its first trial.
+    SocRecovery *soc_link_ = nullptr;
 
     // Optional feasibility-restoration mode-switch. NOT always constructed:
     // rebuild_globalization_components() leaves it null unless restoration_mode_
