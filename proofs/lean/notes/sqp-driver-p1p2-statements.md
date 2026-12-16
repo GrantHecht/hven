@@ -377,7 +377,9 @@ theorem stay_run_bounded {cfg : Cfg} {O : Oracles σ} (hv : cfg.Valid) (hΔmax :
 
 - **Restates:** `SqpTrustRegion.rejection_run_ends` (:219). That theorem's premise, "the only
   non-exiting outcome halves the radius", is false (finding 2). It is replaced by the model's
-  actual stay set: X1, F2 and E1, the continuing leaves that do not move `x`.
+  actual stay set: X1, F2, E1 and Z0, the continuing leaves that do not move `x` (Z0 was missing
+  from the approved statement; added in the P2 review fix round, §7 item 20, with the restated
+  signatures below).
   - `stay_run_bounded` proves every such run is finite. The docstring will name the bound
     `B = 5·(⌈log₂(Δ₀/Δmin)⌉ + 2)`, with `Δ₀` the start radius, or `Δmax` if the run starts at `+∞`.
   - The proof uses the lexicographic measure `(⌈log₂(Δ/Δmin)⌉, 4 − |rungs|)`. X1 lowers the
@@ -405,6 +407,57 @@ theorem stay_run_bounded {cfg : Cfg} {O : Oracles σ} (hv : cfg.Valid) (hΔmax :
   | QP-9 | [R] | census: `retry_rungs_used` is written only at S:8488, 10816, 11253 and 11381 |
 
 - **Lines:** ≈280 (most of it the measure).
+- **Restated in the P2 review fix round (§7 item 20; UNREVIEWED).** Z0 (`EQB_HANDOFF_ZERO`) is in
+  the stay set; it keeps `x` and `Δ` and CLEARS the rung set (S:11381 runs before S:11451). The
+  count without any conformance, and the Z0 bound under EQ-9 (`equality-basis.md`):
+
+  ```lean
+  theorem stay_run_bounded_count {cfg : Cfg} {O : Oracles σ} (hv : cfg.Valid)
+      (hΔmax : cfg.Δmax < ⊤) (seq : ℕ → DState σ) (leaf : ℕ → Leaf) :
+      ∀ N, (∀ k < N, Major cfg O (leaf k) (seq k) (.cont (seq (k + 1))) ∧
+          ((leaf k).label = .REJECT_SHRINK ∨ (leaf k).label = .ROUTED_RUNG ∨
+            (leaf k).label = .LADDER_RUNG ∨ (leaf k).label = .EQB_HANDOFF_ZERO)) →
+        N ≤ 4 * (⌊Real.logb 2 (effRadius cfg (seq 0).Δ / cfg.Δmin)⌋₊ +
+          (if (seq 0).Δ = ⊤ then 1 else 0) +
+          ((Finset.range N).filter (fun k => (leaf k).label = .EQB_HANDOFF_ZERO)).card) + 3
+
+  structure EqbConform (on : σ.Eqb → Bool) (cfg : Cfg) (s : DState σ) (a : Ans σ) : Prop where
+    rebuild : (preludeState cfg s a).stale = true → on a.eqbB = true → on s.eqb = true
+    rung : ∀ b, a.eqbRung = some b → on b = true →
+      on (buildState (preludeState cfg s a) a).eqb = true
+    view : ZeroStep cfg (qsE a) → a.eqbOn = true → on (dispS cfg s a).eqb = true
+    handOff : ZeroStep cfg (qsE a) ∧ a.eqbOn = true ∧ a.eqbSuspect = true → on a.eqbZ = false
+
+  def MajorEqb (on : σ.Eqb → Bool) (cfg : Cfg) (O : Oracles σ) (c : Leaf) (s : DState σ)
+      (r : Outcome σ) : Prop :=
+    ∃ a ra, AnsOk cfg O s a ∧ RestoAnsOk cfg O s a ra ∧ runMajor cfg a ra s = (c, r) ∧
+      EqbConform on cfg s a
+
+  theorem z0_at_most_once {cfg : Cfg} {O : Oracles σ} (on : σ.Eqb → Bool) (seq : ℕ → DState σ)
+      (leaf : ℕ → Leaf) (N : ℕ)
+      (hrun : ∀ k < N, MajorEqb on cfg O (leaf k) (seq k) (.cont (seq (k + 1)))) :
+      ((Finset.range N).filter (fun k => (leaf k).label = .EQB_HANDOFF_ZERO)).card ≤ 1
+
+  theorem stay_run_bounded_sharp {cfg : Cfg} {O : Oracles σ} (hv : cfg.Valid)
+      (hΔmax : cfg.Δmax < ⊤) (hq : QP_14 O) (on : σ.Eqb → Bool) (seq : ℕ → DState σ)
+      (leaf : ℕ → Leaf) :
+      ∀ N, (∀ k < N, MajorEqb on cfg O (leaf k) (seq k) (.cont (seq (k + 1))) ∧
+          ((leaf k).label = .REJECT_SHRINK ∨ (leaf k).label = .ROUTED_RUNG ∨
+            (leaf k).label = .LADDER_RUNG ∨ (leaf k).label = .EQB_HANDOFF_ZERO)) →
+        N ≤ 4 * (⌊Real.logb 2 (effRadius cfg (seq 0).Δ / cfg.Δmin)⌋₊ +
+          (if (seq 0).Δ = ⊤ then 1 else 0)) + 7
+
+  theorem stay_run_bounded {cfg : Cfg} {O : Oracles σ} (hv : cfg.Valid) (hΔmax : cfg.Δmax < ⊤)
+      (hq : QP_14 O) (on : σ.Eqb → Bool) (seq : ℕ → DState σ) (leaf : ℕ → Leaf) :
+      ∀ N, (∀ k < N, MajorEqb on cfg O (leaf k) (seq k) (.cont (seq (k + 1))) ∧
+          ((leaf k).label = .REJECT_SHRINK ∨ (leaf k).label = .ROUTED_RUNG ∨
+            (leaf k).label = .LADDER_RUNG ∨ (leaf k).label = .EQB_HANDOFF_ZERO)) →
+        N ≤ 5 * (⌈Real.logb 2 (effRadius cfg (seq 0).Δ / cfg.Δmin)⌉₊ + 3)
+  ```
+
+  Consumes, in addition: EQ-3 [R] (Z0's frame), EQ-9 [R] (new; the conformance hypothesis),
+  QP-14 [R] (`MajorEqb.major`, via `runMajor_sound`). `se1_request_or_floorExit` keeps its
+  statement; its route has no Z0, so its termination uses `stay_run_bounded_count` with `Z = 0`.
 
 ### P2-R2 / P2-S3 / P2-hs (`SqpRetraction` R2, `SqpSignature` S3, `SqpZeroStep` hs)
 
@@ -661,7 +714,7 @@ correction 26):
     - `isLeafRun_impossible`: concludes `¬ IsLeafRun`, so no satisfiability question arises.
     - `book_isSolveRun_prefix`, `resume_count_le_max_prefix`: prefix-only, satisfiable (`p2_book_prefix`).
     - `accept_between_resumes_prefix`: prefix-only (`∀ k ≤ k₂`); NOT WITNESSED (needs two
-      resumes), a disclosed gap.
+      resumes), a disclosed gap. (Witnessed since item 21: `p2_accept_between`.)
     - `cont_run_length_le`: prefix-only, satisfiable (`p2_run_length`).
     - `stay_run_bounded_sharp`, `stay_run_bounded`: quantify over `N` with a prefix hypothesis
       (`∀ k < N`), satisfiable (`p2_stay`, `N = 2`).
@@ -677,11 +730,44 @@ correction 26):
     recorded. A stay run with a halving AND a shrink rung is not witnessed: on `cmCfgT` the first
     halving lands at `Δmax`, already at the floor, so it needs another configuration.
 
+P2 review fix round (review of `90726562e`; 2026-12-16; UNREVIEWED; recorded in
+`contracts/README.md` corrections 27-29):
+
+20. **Finding 1: the stay set omitted Z0.** `EQB_HANDOFF_ZERO` (S:11447-11457) continues without
+    moving `x`, `Δ`, the funnel or `rej`/`counted`, so it is a stay leaf, and the model let it
+    repeat: its reading `a.eqbOn` and its written basis `a.eqbZ` were answers tied to nothing
+    (`O.eqb` is declared but `AnsOk` never consults it). Z0 also CLEARS the rung set: `optState`
+    (S:11380-11383) runs before the Z0 test (S:11451), so after a Z0 the rung budget restarts. Code
+    facts at the pin: the only write of `eqb.on := true` is the solve start S:6200; the in-loop
+    writes (S:4688, 4698, 4709, via S:10131-10169, 10851-10855, 11452) write `false`. New contract
+    row EQ-9 (`equality-basis.md`), entered as the conformance `EqbConform` of a major's answers
+    through a projection `on : σ.Eqb → Bool`, and `MajorEqb` (a major realized by conforming
+    admitted answers through `runMajor`). Proved: `eqb_on_step`, `z0_at_most_once` (at most one
+    Z0 along any conforming run), `stay_run_bounded_count` (`N ≤ 4·(A + Z) + 3`, no conformance),
+    and the RESTATED `stay_run_bounded_sharp` (`N ≤ 4·A + 7`) and `stay_run_bounded`
+    (`N ≤ 5·(⌈log₂(Δeff/Δmin)⌉₊ + 3)`), both over `MajorEqb` runs with QP-14. `cmSig`'s equality
+    basis is now `Bool` (witness change only). Satisfiable: `p2_z0_once`, `p2_stay_z0`.
+21. **Finding 2: the witness headline was false.** `SqpDriverP2Model` and the README claimed every
+    non-vacuous P2 theorem was applied to a witness while `accept_between_resumes_prefix` and
+    `entries_counts_admissions` were not. Now applied: an exited floor restoration on `cmCfgS`
+    (`p2_entries_exited`) and a five-major run with a second resume after a commit
+    (`p2_accept_between`); also applied, so that the headline is exact: `rejectShrink_rungs`,
+    `radius_ge_min_init/step/term`, `shrunk_ge_of_not_floor`, `major_radius`, `subCfg_valid`.
+    The headline now reads: every theorem named in the P2 README rows is applied, except the
+    refutation `isLeafRun_impossible`.
+22. **Finding 6: the SE-1 request witness was degenerate.** T1' (`cmAF`, `p = -1/64` at `x = 0`)
+    is not the linearised QP's answer (`1 - p = 0` needs `p = 1`, which the radius `1/64`
+    excludes). `p2_se1` now uses the route of `cmCfgS` (`Δmax = 1`, `Δmin = ¾`), whose request
+    major takes the linearised step `p = 1` at the floor; T1' stays as `p2_reject`'s witness,
+    labelled DEGENERATE.
+
 ## 8. P2 status and the statement → theorem map (2026-12-16, UNREVIEWED)
 
 All P2 items of §4 are proved, each stage green with its audits (insertions only in
 `globalization-axioms.txt`, apart from the three entries item 19 retires; `axioms.txt` and
-`qp-kernel-axioms.txt` unchanged). P3-P5 stay HELD.
+`qp-kernel-axioms.txt` unchanged). P3-P5 stay HELD. The P2 review fix round (items 20-22) appends
+51 entries and retires none; `stay_run_bounded_sharp`, `stay_run_bounded`, `p2_stay`, `p2_se1`
+and `cmT_stayRun` keep their names with restated statements.
 
 | §4 item | Approved statement | Theorem (module) |
 |---|---|---|
@@ -689,8 +775,8 @@ All P2 items of §4 are proved, each stage green with its audits (insertions onl
 | P2-R | `shrunk_ge_of_not_floor`, `radius_ge_min_init/step/term/reach`, `subCfg_valid` | same names (`SqpDriverRadiusBook`); census `major_radius` |
 | P2-B | `book_step`, `entries_le_max_reach`, `entries_counts_admissions`; the run statements `book_isSolveRun_prefix`, `resume_count_le_max_prefix`, `accept_between_resumes_prefix` (approved by item 19; the `IsLeafRun` forms `book_isSolveRun`, `resume_count_le_max_model`, `accept_between_resumes_model` are RETIRED) | `book_step`, `entries_le_max_reach`, `entries_counts_admissions` (`SqpDriverRadiusBook`); the prefix forms, `isLeafRun_impossible` and `cont_run_length_le` (items 17, 19) (`SqpDriverBookPrefix`) |
 | P2-SE1 | `rejectShrink_frame`, `reject_floor_split`, `se1_request_or_floorExit` | same names, plus the companion `rejectShrink_rungs` (`SqpDriverStay`); `se1_request_or_floorExit` is a CONDITIONAL SCHEMA (`hroute` empirical, oracle-dependent) |
-| P2-ST2 | `rung_fresh`, `rung_at_floor`, `stay_run_bounded` | same names, via `rung_step`, `stay_step`, `halvingBudget_shrunk`, and `stay_run_bounded_sharp` (item 18) (`SqpDriverStay`) |
+| P2-ST2 | `rung_fresh`, `rung_at_floor`, `stay_run_bounded` (restated, item 20) | same names, via `rung_step`, `stay_step`, `halvingBudget_shrunk`, `eqbHandoffZero_frame`, `stay_run_bounded_count`, `z0_at_most_once` (EQ-9: `EqbConform`, `MajorEqb`, `eqb_on_step`) and `stay_run_bounded_sharp` (items 18, 20) (`SqpDriverStay`) |
 | P2-R2 | `rollback_armed_only_by_commit`, `rollback_some_started`, `rollback_retracts_first` | same names, via `cont_rollback`, `toF_retract`, `preludeState_funnel_or_disarmed` (`SqpDriverRollback`) |
 | P2-S3 | `rej_reset_commit_resume`, `rollback_rej` | same names (`SqpDriverRollback`) |
 | P2-hs | `zero_commit_width_untouched` | same name, via `pipe_zero` (`SqpDriverRollback`) |
-| rule 5 | — | `SqpDriverP2Model`: `p2_radius`, `p2_book_step`, `p2_entries`, `p2_book_prefix`, `p2_run_length`, `p2_rej_reset`, `p2_rollback_armed`, `p2_rollback` (`cm_majorRb`, degenerate `kf`), `p2_zero` (`cm_majorZ`, standalone), and on `cmCfgT` (`Δinit = +∞`): `p2_stay`, `p2_rung`, `p2_reject`, `p2_se1`, and from `cmU0` (`x = 1`; degenerate QP readings) `p2_floorExit`, `p2_se1_floorExit`. Unexercised list in its header. |
+| rule 5 | — | `SqpDriverP2Model`: `p2_radius`, `p2_book_step`, `p2_entries`, `p2_book_prefix`, `p2_run_length`, `p2_rej_reset`, `p2_rollback_armed`, `p2_rollback` (`cm_majorRb`, degenerate `kf`), `p2_zero` (`cm_majorZ`, standalone), and on `cmCfgT` (`Δinit = +∞`): `p2_stay` (count form), `p2_rung`, `p2_reject` (T1' DEGENERATE, item 22), and from `cmU0` (`x = 1`; degenerate QP readings) `p2_floorExit`, `p2_se1_floorExit`; Z0 (item 20): `p2_z0_once`, `p2_stay_z0`; on `cmCfgS` (items 21-22): `p2_se1` (non-degenerate request), `p2_entries_exited`, `p2_reject_nondeg`, `p2_radius_parts`; the run extended to five majors: `p2_accept_between`. Every theorem named in the P2 README rows is applied except `isLeafRun_impossible` (a refutation). Unexercised list in its header. |

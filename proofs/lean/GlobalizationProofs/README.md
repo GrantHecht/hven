@@ -1650,7 +1650,9 @@ Scope: normal returns only. Exception unwinding (callback and evaluation throws,
 - **Rule-5 consistency model** (`SqpDriverModel`, lead condition 4; rebuilt in the P1 review
   fix round 2026-12-16, finding 4): a CONTRACT-LEVEL consistency witness. One variable, ONE
   equality row (`me = 1`, `mi = 0`, no bounds), `f(x) = (1 - 2x)²`, `c(x) = 1 - x`, every opaque
-  carrier `Unit`, shipped funnel constants; `Ev` is the evaluation itself and `Sub` returns a
+  carrier `Unit` (the equality basis is `Bool` since the P2 review fix round,
+  `contracts/README.md` correction 27; every basis of this run is `false`), shipped funnel
+  constants; `Ev` is the evaluation itself and `Sub` returns a
   read-back evaluated at its own point, `Qp`/`Lad`/`Soc` are the weakest relations satisfying
   their contract rows (QP-14 included). The QP and restoration answers satisfy the contract and
   are NOT claimed to be what the real engines return (`pred = 1` is a recorded reading, not a
@@ -1702,17 +1704,25 @@ halving (FP-1). Map of the notes' §4 items to theorems: `notes/sqp-driver-p1p2-
   `maxIter - iter₀ + 1` (the budget clock rises at every continuing major; a `ROLLBACK/MEASURE`
   skips the exit test once).
 - **P2-ST2** (`SqpDriverStay`, UNREVIEWED): `rung_fresh` (QP-13), `rung_at_floor` (the
-  restrictive half of the corrected ST-2 set), `stay_run_bounded_sharp`
-  (`N ≤ 4·(⌊log₂(Δeff/Δmin)⌋₊ + [Δ₀ = ⊤]) + 3`) and `stay_run_bounded`
-  (`N ≤ 5·(⌈log₂(Δeff/Δmin)⌉₊ + 2)`): every run of X1 / F2 / E1 majors is bounded, with
-  `Δeff = effRadius` the effective start radius (`Δmax` at `+∞`) and `Δmax < ⊤` a hypothesis.
-  Restates `SqpTrustRegion.rejection_run_ends`, whose premise is false (finding 2).
+  restrictive half of the corrected ST-2 set). The stay set is X1 / F2 / E1 / Z0 (Z0 added in the
+  P2 review fix round, `contracts/README.md` correction 27; Z0 keeps `x` and `Δ` and CLEARS the
+  rung set, `eqbHandoffZero_frame`). `stay_run_bounded_count` (`N ≤ 4·(A + Z) + 3`, `A` the
+  halving budget `⌊log₂(Δeff/Δmin)⌋₊ + [Δ₀ = ⊤]`, `Z` the number of Z0s; no conformance needed);
+  `z0_at_most_once` (`Z ≤ 1` along any run of majors whose answers conform to the new contract
+  row EQ-9: the equality basis's `on` bit is never turned back on inside the loop and the
+  hand-off turns it off; `EqbConform`, `MajorEqb`, `eqb_on_step`); and, RESTATED over such runs
+  with QP-14, `stay_run_bounded_sharp` (`N ≤ 4·(⌊log₂(Δeff/Δmin)⌋₊ + [Δ₀ = ⊤]) + 7`) and
+  `stay_run_bounded` (`N ≤ 5·(⌈log₂(Δeff/Δmin)⌉₊ + 3)`), with `Δeff = effRadius` the effective
+  start radius (`Δmax` at `+∞`) and `Δmax < ⊤` a hypothesis. EQ-9 is a CODE-FACING hypothesis,
+  [R] at the pin by its write census (`equality-basis.md`), asserted by the replay. Restates
+  `SqpTrustRegion.rejection_run_ends`, whose premise is false (finding 2).
 - **P2-SE1** (`SqpDriverStay`, UNREVIEWED): `rejectShrink_frame` (discharges `hfrozen`),
   `rejectShrink_rungs`, `reject_floor_split`, and `se1_request_or_floorExit`, a CONDITIONAL
   SCHEMA: its `hroute` (the route stays an elastic reject) is EMPIRICAL and ORACLE-DEPENDENT and
   is the hypothesis; given it, the route ends in a request (X2) or a floor exit (T13) with the
-  book frozen. Its hypotheses are satisfiable: one witness per conclusion (`p2_se1`,
-  `p2_se1_floorExit`).
+  book frozen. Its hypotheses are satisfiable: one witness per conclusion (`p2_se1`, on a
+  non-degenerate route since correction 29; `p2_se1_floorExit`, degenerate QP readings). Its
+  route has no Z0, so its termination needs no conformance (`stay_run_bounded_count`).
 - **P2-R2** (`SqpDriverRollback`, UNREVIEWED): `rollback_armed_only_by_commit`,
   `rollback_some_started`, `rollback_retracts_first` (the funnel a rollback writes is `retract`
   of the major-start funnel, `SqpRetraction.retract` on the projection: R2 discharged on the
@@ -1721,16 +1731,32 @@ halving (FP-1). Map of the notes' §4 items to theorems: `notes/sqp-driver-p1p2-
   (`rej := r.rej + 1`, not 0).
 - **P2-hs** (`SqpDriverRollback`, UNREVIEWED): `zero_commit_width_untouched` (a zero-step commit
   keeps the width and clears the judgement; `hx`, Z2, stays a hypothesis of `SqpZeroStep`).
-- **Rule-5 witnesses** (`SqpDriverP2Model`, UNREVIEWED): every non-vacuous P2 theorem applied
-  to a contract-level witness on the `SqpDriverModel` problem: the P1 run (P2-R, P2-B and its
-  prefix forms, P2-S3, the commit's snapshot), a `ROLLBACK/MEASURE` from it (degenerate recorded
-  `kf = false`), a standalone zero-step commit at `x = 1`, and a second configuration with
-  `Δinit = +∞`, `Δmax = 1/64`: X1 at `+∞`, a cold rung at the floor, an X2 refused at the floor
-  (the stay run, the rung lemmas, the floor split, the SE-1 route to the request), and from
-  `x = 1` an X1 at `+∞` then a `FLOOR_EXIT_REJECT` (the SE-1 route to the floor exit;
-  DEGENERATE in its QP readings: the linearised row forces `p = 0` at `x = 1`, `pred = 0` is
-  recorded); `cont_run_length_le` on two runs. The header lists what is not exercised:
-  `entries_counts_admissions` (no exited restoration), `accept_between_resumes_prefix` (one
-  resume), a shrink rung, `LADDER_RUNG`, longer stay runs (on `cmCfgT` the first halving already
-  lands at the floor), the sharp case of `cont_run_length_le`, a non-degenerate
+- **Rule-5 witnesses** (`SqpDriverP2Model`, UNREVIEWED; headline corrected in the P2 review fix
+  round, `contracts/README.md` correction 28): every theorem named in these P2 rows is applied to
+  a contract-level witness on the `SqpDriverModel` problem, except `isLeafRun_impossible` (a
+  refutation; its hypothesis is unsatisfiable by design); helper lemmas are exercised only
+  through the named theorems. The witnesses: the P1 run (P2-R, P2-B and its prefix forms, P2-S3,
+  the commit's snapshot), extended by an h-type commit and a second resume (`p2_accept_between`:
+  `accept_between_resumes_prefix`); a `ROLLBACK/MEASURE` from it (degenerate recorded
+  `kf = false`); a standalone zero-step commit at `x = 1`; a Z0 at `x = 1` with the equality basis
+  on, then the zero-step commit it leaves (`p2_z0_once`, `p2_stay_z0`: EQ-9, `z0_at_most_once`,
+  the three stay bounds; the `eqb.suspect` reading is recorded); a second configuration with
+  `Δinit = +∞`, `Δmax = 1/64`: X1 at `+∞`, a cold rung at the floor (the count form of the stay
+  bound, the rung lemmas), an X2 refused at the floor (`p2_reject`; DEGENERATE in its QP answer:
+  `p = -1/64` where the linearised row needs `p = 1`, correction 29), and from `x = 1` an X1 at
+  `+∞` then a `FLOOR_EXIT_REJECT` (the SE-1 route to the floor exit; DEGENERATE in its QP
+  readings: the linearised row forces `p = 0` at `x = 1`, `pred = 0` is recorded); a third
+  configuration with `Δinit = +∞`, `Δmax = 1`, `Δmin = ¾`: X1 at `+∞`, then an X2 at the floor
+  with the linearised step `p = 1` whose restoration EXITS (the sub-solve stops at `iterLimit`)
+  (`p2_se1`, the non-degenerate SE-1 request; `p2_entries_exited`: `entries_counts_admissions`;
+  `p2_reject_nondeg`; `p2_radius_parts`); `cont_run_length_le` on two runs. The header lists
+  what is not exercised: a shrink rung, `LADDER_RUNG`, longer stay runs (the first halving
+  already lands at the floor), a stay run mixing Z0 with X1 / F2 / E1, a Z0 reached from `Init`,
+  the sharp cases of `cont_run_length_le` and `stay_run_bounded_sharp`, a non-degenerate
   `FLOOR_EXIT_REJECT`, the `/SUBPROBLEM` rollback.
+- **P2 review fix round (2026-12-16; UNREVIEWED; corrections 27-29).** Finding 1: Z0 in the stay
+  set, EQ-9 and `z0_at_most_once`, the two stay bounds restated (`cmSig`'s equality basis is now
+  `Bool`, a witness-only change in `SqpDriverModel`). Finding 2: the witness headline corrected
+  and the two unexercised theorems witnessed. Finding 6: the SE-1 request witness made
+  non-degenerate. Audit: `globalization-axioms.txt` grows 646 → 697 entries (51 appended, none
+  retired), axioms `propext`/`Classical.choice`/`Quot.sound` only, no `sorry`.
