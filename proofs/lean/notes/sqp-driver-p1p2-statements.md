@@ -523,6 +523,14 @@ No P2 theorem needs a "conditional on contract row X ([I], assert pending)" clau
 
 The 1,768 lines already written are about half docstrings.
 
+### P1 long-push status (2026-12-16, UNREVIEWED)
+
+Done, each stage green with its audits: `runMajor` (`SqpDriverRun.lean`); `runMajor_cases`,
+`runMajor_sound`, `runMajor_complete`, `accept_has_step` (`SqpDriverCases.lean`); the 26
+transcription lemmas and the restoration shell (`SqpDriverTranscription.lean`); exhaustiveness,
+the mirror invariant and "at most one mutating verdict commits" (`SqpDriverInvariants.lean`);
+the rule-5 consistency model (`SqpDriverModel.lean`). Corrections 8-10 below. P2 is not started.
+
 ## 7. Corrections found while writing P1
 
 These are recorded in `contracts/README.md`, corrections 9-14:

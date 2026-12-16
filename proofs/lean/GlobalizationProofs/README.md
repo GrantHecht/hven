@@ -1633,3 +1633,17 @@ replay, `contracts/LINUX-WORKLIST.md` LBL-0). Tolerance gaps in every row: ℝ w
   calls and the slack-reset retraction leave the major-start width or ONE h-type update of it by
   the committed context, with an `acceptH` verdict), `f1J_width`, `commit_width` (the major
   form). The FH:227-235 contract is a lemma of the model, not an assumption.
+- **Rule-5 consistency model** (`SqpDriverModel`, lead condition 4): a concrete solve
+  (`n = 1`, every opaque carrier `Unit`, shipped funnel constants, the weakest oracles
+  satisfying `Oracles.Contract` including QP-14) with a three-major run at `h > 0`
+  (`h = 1, 1, ½, ¼`): `REJECT_SHRINK/ARMIJO` (X1), `ACCEPT/F·COMMIT` (A1),
+  `LADDER_RESTORATION/RESUMED` (E2). Every witnessed hypothesis is proved by construction:
+  `cm_valid`, `cm_Δmax`, `cm_contract`, `cm_init`, `cm_full`, `cm_major0/1/2` (with `AnsOk` and
+  `Resto` admitted), `cm_admissible`, `cm_reach`, `cm_h_pos`; non-vacuity of the P1 theorems by
+  application: `cm_graph` (`runMajor_complete`), `cm_mirror` (`mirror_reach`). The docstring
+  lists what it does NOT exercise: 19 of 22 labels (23 of 26 constructors), `acceptH`, the other
+  reject causes, `·STOPPED`, the floor, `Δ = +∞`, the failed-QP branch, the SOC, the slack
+  reset, the override, the zero step, the full-step mode, warm starts, R3, refusals, the
+  sub-driver role, NaN readings, the limits. It does not witness the P2 statements; the
+  conditional P2 theorem `se1_request_or_floorExit` takes `hroute`, which is EMPIRICAL and
+  ORACLE-DEPENDENT, as a hypothesis, and this model neither witnesses nor uses it.
