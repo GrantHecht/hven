@@ -1583,6 +1583,13 @@ RecoveryChain::Action SocRecovery::on_step_rejected(
     // corrected step's alphap/alphad.
     const double alphap_orig = alphap;
     const double alphad_orig = alphad;
+    // The native-bound multipliers' direction belongs to the direction under test: each corrected
+    // direction recomputes it from its own unscaled dx (at the step's mu, as the main step does)
+    // before the fraction-to-boundary rule reads it, and the commit takes it. Restored when no
+    // correction is accepted, so the rejected step keeps its own.
+    const bool bounded = ctx.bounds_ != nullptr && ctx.bound_duals_ != nullptr;
+    const Eigen::VectorXd dz_lower_orig = bounded ? ctx.bound_duals_->dz_lower_ : Eigen::VectorXd();
+    const Eigen::VectorXd dz_upper_orig = bounded ? ctx.bound_duals_->dz_upper_ : Eigen::VectorXd();
 
     // Correction-loop scratch (local — SocRecovery holds no state).
     Eigen::VectorXd rhs_soc(RHS.size());
@@ -1644,6 +1651,11 @@ RecoveryChain::Action SocRecovery::on_step_rejected(
                                                        rhs_soc.segment(pv, sv),
                                                        dxsl_soc.segment(pv, sv), dxsl_soc.tail(ic));
         }
+
+        if (bounded)
+            detail::bound_dual_direction(XSL.head(ctx.primal_vars_),
+                                         dxsl_soc.head(ctx.primal_vars_), *ctx.bounds_,
+                                         *ctx.bound_duals_, mu);
 
         // Fraction-to-boundary scale the corrected direction, exactly as the
         // main step path scales DXSL before its backtrack (mechanism's shared
@@ -1716,6 +1728,10 @@ RecoveryChain::Action SocRecovery::on_step_rejected(
         // rejected correction).
         alphap = alphap_orig;
         alphad = alphad_orig;
+        if (bounded) {
+            ctx.bound_duals_->dz_lower_ = dz_lower_orig;
+            ctx.bound_duals_->dz_upper_ = dz_upper_orig;
+        }
     }
     return action;
 }

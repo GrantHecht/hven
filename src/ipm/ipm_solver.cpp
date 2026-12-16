@@ -604,23 +604,7 @@ void hven::detail::IpmSolverImpl::compute_bound_dual_direction(ConstEigenRef<Eig
                                                                double mu) {
     if (!this->bounds_)
         return;
-    const BoundSet &b = *this->bounds_;
-    const int nl = static_cast<int>(b.lower_idx_.size());
-    const int nu = static_cast<int>(b.upper_idx_.size());
-    for (int k = 0; k < nl; k++) {
-        const int i = b.lower_idx_[k];
-        const double d = x[i] - b.lower_val_[k];
-        const double z = this->bound_duals_.z_lower_[k];
-        this->bound_duals_.dz_lower_[k] = mu / d - z - (z / d) * dx[i];
-    }
-    // Upper-bound distance shrinks as x grows, so the curvature term enters with
-    // the opposite sign to the lower-bound one.
-    for (int k = 0; k < nu; k++) {
-        const int i = b.upper_idx_[k];
-        const double d = b.upper_val_[k] - x[i];
-        const double z = this->bound_duals_.z_upper_[k];
-        this->bound_duals_.dz_upper_[k] = mu / d - z + (z / d) * dx[i];
-    }
+    detail::bound_dual_direction(x, dx, *this->bounds_, this->bound_duals_, mu);
 }
 
 void hven::detail::IpmSolverImpl::apply_bound_dual_step(double alphad, KktVector &xsl_new,

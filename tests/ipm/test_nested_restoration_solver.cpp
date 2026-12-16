@@ -27,6 +27,7 @@
 #include <Eigen/Core>
 #include <gtest/gtest.h>
 
+#include <hven/detail/barrier/barrier_math.h>
 #include <hven/detail/ipm/barrier_governor.h>
 #include <hven/detail/ipm/globalization/acceptance_mode.h>
 #include <hven/detail/ipm/globalization/filter_acceptance.h>
@@ -156,6 +157,9 @@ struct NestedRestorationProbe {
     }
     static bool monotone(const IpmSolverImpl &s) { return s.governor_->in_monotone_mode(); }
     static double tolerance_factor(const IpmSolverImpl &s) { return s.resto_tol_factor_; }
+    static const hven::detail::BoundDualState &bound_duals(const IpmSolverImpl &s) {
+        return s.bound_duals_;
+    }
     static std::unique_ptr<hven::detail::GlobalizationMechanism> &mechanism(IpmSolverImpl &s) {
         return s.mechanism_;
     }
@@ -655,6 +659,144 @@ TEST(NestedRestorationSolver, NoSecondOrderCorrectionInsideTheNestedPhase) {
         EXPECT_EQ(rec.nested_corrections, 0);
     }
     EXPECT_GT(phase_steps, 0);
+}
+
+// S3: a second-order correction recomputes the native-bound multipliers' direction from its own
+// unscaled corrected dx (at the step's mu) before the fraction-to-boundary rule reads it, and a
+// correction that is not accepted leaves the rejected step's direction in place.
+Eigen::VectorXd stacked_dz(const hven::detail::BoundDualState &z) {
+    Eigen::VectorXd v(z.dz_lower_.size() + z.dz_upper_.size());
+    v << z.dz_lower_, z.dz_upper_;
+    return v;
+}
+
+class SocBoundDualProbe final : public hven::detail::GlobalizationMechanism {
+  public:
+    SocBoundDualProbe(std::unique_ptr<hven::detail::GlobalizationMechanism> inner, bool refuse)
+        : inner_(std::move(inner)), refuse_(refuse) {}
+    double compute_step(hven::IpmLineSearchMode lsmode, double obj_scale, double mu,
+                        double prim_obj, double barr_obj, Eigen::VectorXd &XSL,
+                        Eigen::VectorXd &DXSL, Eigen::VectorXd &XSL2, Eigen::VectorXd &RHS,
+                        Eigen::VectorXd &RHS2, AcceptanceStrategy &acceptance, double &alphap,
+                        double &alphad, hven::IpmIterate &Citer,
+                        const std::vector<hven::IpmIterate> &iters,
+                        hven::detail::SolverContext &ctx) override {
+        mu_ = mu;
+        in_soc_ = false;
+        const double a =
+            inner_->compute_step(lsmode, obj_scale, mu, prim_obj, barr_obj, XSL, DXSL, XSL2, RHS,
+                                 RHS2, acceptance, alphap, alphad, Citer, iters, ctx);
+        if (ctx.bound_duals_ != nullptr)
+            dz_of_step = stacked_dz(*ctx.bound_duals_);
+        return a;
+    }
+    void max_primal_dual_step(Eigen::VectorXd &XSL, Eigen::VectorXd &DXSL, double bfrac,
+                              double &alphap, double &alphad,
+                              const hven::detail::SolverContext &ctx) override {
+        // Reached through the wrapper only from a correction (or a rollback's capped step):
+        // DXSL is the corrected direction, still unscaled.
+        if (ctx.bounds_ != nullptr && ctx.bound_duals_ != nullptr) {
+            in_soc_ = true;
+            ++corrections;
+            hven::detail::BoundDualState expected = *ctx.bound_duals_;
+            hven::detail::bound_dual_direction(XSL.head(ctx.primal_vars_),
+                                               DXSL.head(ctx.primal_vars_), *ctx.bounds_, expected,
+                                               mu_);
+            const Eigen::VectorXd want = stacked_dz(expected);
+            const Eigen::VectorXd have = stacked_dz(*ctx.bound_duals_);
+            worst = std::max(worst, (have - want).lpNorm<Eigen::Infinity>() /
+                                        std::max(1.0, want.lpNorm<Eigen::Infinity>()));
+        }
+        inner_->max_primal_dual_step(XSL, DXSL, bfrac, alphap, alphad, ctx);
+    }
+    double run_acceptance_backtrack(hven::IpmLineSearchMode lsmode, double obj_scale, double mu,
+                                    double prim_obj, double barr_obj, Eigen::VectorXd &XSL,
+                                    Eigen::VectorXd &DXSL, Eigen::VectorXd &XSL2,
+                                    Eigen::VectorXd &RHS, Eigen::VectorXd &RHS2,
+                                    AcceptanceStrategy &acceptance, hven::IpmIterate &Citer,
+                                    const std::vector<hven::IpmIterate> &iters,
+                                    hven::detail::SolverContext &ctx) override {
+        if (refuse_ && in_soc_) {
+            // The corrected trial refused without a reading: the correction loop stops there.
+            Citer.accepted = false;
+            Citer.theta_at_first_rejection = -1.0;
+            return 0.0;
+        }
+        return inner_->run_acceptance_backtrack(lsmode, obj_scale, mu, prim_obj, barr_obj, XSL,
+                                                DXSL, XSL2, RHS, RHS2, acceptance, Citer, iters,
+                                                ctx);
+    }
+    void reset() override { inner_->reset(); }
+
+    double worst = 0.0;
+    int corrections = 0;
+    bool in_soc() const { return in_soc_; }
+    Eigen::VectorXd dz_of_step;
+
+  private:
+    std::unique_ptr<hven::detail::GlobalizationMechanism> inner_;
+    bool refuse_;
+    double mu_ = 0.0;
+    bool in_soc_ = false;
+};
+
+TEST(SecondOrderCorrection, RecomputesTheBoundMultiplierDirectionAndRestoresItOnRejection) {
+    for (const bool refuse : {false, true}) {
+        SCOPED_TRACE(refuse ? "every correction refused" : "corrections tested");
+        int corrections = 0;
+        int refused_episodes = 0;
+        int restore_mismatches = 0;
+        for (const auto &start : {Eigen::Vector3d(-3.0, 0.1, 0.1), Eigen::Vector3d(-3.0, 3.0, 3.0),
+                                  Eigen::Vector3d(-2.5, 0.1, 0.1), Eigen::Vector3d(0.0, 1.0, 1.0),
+                                  Eigen::Vector3d(0.0, 3.0, 3.0)}) {
+            // SOC alone (published setting 4) over the default filter: no watchdog, no extended
+            // backtracking and no restoration move the multipliers' direction besides it.
+            hven::IpmOptions o;
+            o.advanced.max_second_order_corrections = 4;
+            o.common.verbosity = hven::Verbosity::kSilent;
+            o.common.threads = 1;
+            o.phases = {hven::IpmPhase::kOptimize};
+            hven::IpmSolver solver(o);
+            IpmSolverImpl &impl = hven::detail::IpmSolverAccess::impl(solver);
+            SocBoundDualProbe *probe = nullptr;
+            Eigen::VectorXd z_prev;
+            solver.set_iteration_callback([&](const hven::IterationEvent &e) {
+                if (probe == nullptr) {
+                    auto &m = NestedRestorationProbe::mechanism(impl);
+                    auto w = std::make_unique<SocBoundDualProbe>(std::move(m), refuse);
+                    probe = w.get();
+                    m = std::move(w);
+                    return hven::CallbackAction::kContinue;
+                }
+                // The step the previous iteration committed to the bound multipliers (dz itself
+                // is cleared at the commit): after a refused correction, along the rejected
+                // step's own direction (WB's two lower bounds: z_new - z_old parallel to it).
+                const Eigen::VectorXd z_now = NestedRestorationProbe::bound_duals(impl).z_lower_;
+                if (refuse && !e.recovering && probe->in_soc() && probe->dz_of_step.size() == 2 &&
+                    z_prev.size() == 2) {
+                    ++refused_episodes;
+                    const Eigen::VectorXd dz = z_now - z_prev;
+                    const Eigen::VectorXd &d = probe->dz_of_step;
+                    const double cross = dz[0] * d[1] - dz[1] * d[0];
+                    if (std::abs(cross) > 1e-9 * dz.norm() * d.norm())
+                        ++restore_mismatches;
+                }
+                z_prev = z_now;
+                return hven::CallbackAction::kContinue;
+            });
+            const auto program =
+                hven::detail::make_nlp_program(std::make_shared<WaechterBieglerExample>());
+            solver.solve(hven::detail::problem_ref(*program), start);
+            ASSERT_NE(probe, nullptr);
+            corrections += probe->corrections;
+            EXPECT_LE(probe->worst, 1e-12);
+        }
+        EXPECT_GT(corrections, 0);
+        if (refuse) {
+            EXPECT_GT(refused_episodes, 0);
+            EXPECT_EQ(restore_mismatches, 0);
+        }
+    }
 }
 
 } // namespace

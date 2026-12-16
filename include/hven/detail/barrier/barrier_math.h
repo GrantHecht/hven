@@ -172,6 +172,31 @@ inline void accumulate_bound_barrier_gradient(ConstEigenRef<Eigen::VectorXd> x, 
     }
 }
 
+/// @brief The bound multipliers' Newton step recovered from a primal step dx at x:
+/// dz_l = mu/(x - l) - z_l - (z_l/(x - l)) dx and dz_u = mu/(u - x) - z_u + (z_u/(u - x)) dx,
+/// the linearized complementarity the condensed system's Sigma was eliminated with. dx is the
+/// UNSCALED solution (before any fraction-to-boundary scaling). Writes z.dz_lower_/dz_upper_.
+inline void bound_dual_direction(ConstEigenRef<Eigen::VectorXd> x,
+                                 ConstEigenRef<Eigen::VectorXd> dx, const BoundSet &b,
+                                 BoundDualState &z, double mu) {
+    const int nl = static_cast<int>(b.lower_idx_.size());
+    const int nu = static_cast<int>(b.upper_idx_.size());
+    for (int k = 0; k < nl; k++) {
+        const int i = b.lower_idx_[k];
+        const double d = x[i] - b.lower_val_[k];
+        const double zk = z.z_lower_[k];
+        z.dz_lower_[k] = mu / d - zk - (zk / d) * dx[i];
+    }
+    // Upper-bound distance shrinks as x grows, so the curvature term enters with
+    // the opposite sign to the lower-bound one.
+    for (int k = 0; k < nu; k++) {
+        const int i = b.upper_idx_[k];
+        const double d = b.upper_val_[k] - x[i];
+        const double zk = z.z_upper_[k];
+        z.dz_upper_[k] = mu / d - zk + (zk / d) * dx[i];
+    }
+}
+
 /// @brief z-FORM primal gradient terms: gx_i += -zL_i, += +zU_i. This is the
 /// DUAL INFEASIBILITY contribution -- the residual whose norm the convergence
 /// check consumes. Agrees with the mu-form only where bound complementarity
