@@ -3,7 +3,9 @@ import Mathlib
 /-!
 # Inertia-free descent for the IPM step: the curvature test, read hven's way
 
-**(b) of `notes/ipm-v021-statements.md`. Status: PROVED, UNREVIEWED (PROCESS rule 2).** Kind (B):
+**(b) of `notes/ipm-v021-statements.md`. Status: PROVED; REVIEWED 2026-12-16** (lead review @
+`eaedfd930`, signed off subject to riders 1–4; none of the riders touches this module). Reviewed
+means the statements and prose are faithful as scoped, nothing more. Kind (B):
 statements about a rule (a curvature test on the computed step) and pure linear algebra. Nothing
 here is a claim about v0.2.1 code: the guard is not in this tree, and no v0.2.1 line is cited.
 

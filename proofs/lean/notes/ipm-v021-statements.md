@@ -1,12 +1,16 @@
 # v0.2.1 IPM statements: never-commit soundness (a), inertia-free descent (b)
 
-Status: **statements APPROVED by the lead; all PROVED (UNREVIEWED, PROCESS rule 2) on branch
-`mac/lean-v021-ipm-targets`, 2026-12-16.** The approved statements are proved as stated, in
+Status: **statements APPROVED by the lead; all PROVED on branch `mac/lean-v021-ipm-targets`;
+REVIEWED 2026-12-16 (lead review @ `eaedfd930`, signed off subject to riders 1–4, applied as
+recorded in "Review riders (lead review @ eaedfd930)" at the end).** Reviewed means the statements
+and prose are faithful as scoped, nothing more: not a solver-run convergence claim; a conditional
+schema stays conditional. The approved statements are proved as stated, in
 `GlobalizationProofs/IpmInertiaFree.lean` (b), `GlobalizationProofs/IpmV021Commit.lean` (a) and
 `GlobalizationProofs/IpmV021Consistency.lean` (the rule-5 consistency model). The lead's rulings
 and the source-check resolutions are recorded in "Rulings and resolutions" at the end; the map
 from each statement to its `module:theorem` is in "Proved: statement → theorem". One statement
-gained a conjunct (`v021_criticality_run`, recorded there); no statement proved false. The blocks
+gained a conjunct (`v021_criticality_run`, recorded there; the lead accepted it, rider 1), one
+lost an unused hypothesis (`WB_theorem1_from`'s `hup`, rider 2); no statement proved false. The blocks
 below abbreviate the signatures: implicit binders and repeated hypotheses are elided (`(hstat)`,
 `…same…`). Code anchors are at `ef0cc6796`. The v0.2.1 branch `v021-ipm-fallback` is not merged,
 so the v0.2.1 rule is modelled ABSTRACTLY and no v0.2.1 code fact is cited or claimed. Papers are
@@ -102,7 +106,7 @@ theorem v021_no_cycle (hη : 0 < η) (hr0 : 0 < r) (hrun : LRun P η D r αmin E
     ¬ ∃ K p, 0 < p ∧ ∀ k ≥ K, (curM D (seq (k + p))).pair = (curM D (seq k)).pair
 theorem WB_theorem1_from (hη : 0 < η) (hM : 0 < M) (hlin : D.Linear s)
     (hrun : IsRun (FilterRef P η D) seq) (hF0 : P.F0 ⊆ (seq 0).s)
-    (hup : FilterParams.UpClosed (seq 0).s) (hm0 : (curM D (seq 0)).pair ∉ (seq 0).s)
+    (hm0 : (curM D (seq 0)).pair ∉ (seq 0).s)                         -- `hup` DROPPED, rider 2
     (hbdd : ∃ L, ∀ k, L ≤ (curM D (seq k)).φ) (hslope : ∀ k, |s (seq k).x| ≤ M) :
     Tendsto (hSeq D seq) atTop (𝓝 0)
 theorem v021_theta_tendsto (hη) (hM) (hlin) (hr0) (hshape : ShapeOK P ExcOK) (hrun)
@@ -122,20 +126,21 @@ theorem alphaMin_le_IL2 (hγα0 : 0 < γα) (hγα1 : γα ≤ 1) (hθ : 0 ≤ �
 
 `filterRef_lands_admissible` needs no hypothesis on the source state. The proof of
 `strategy_lawful.update_member` never reads the current point's membership. This is what restarts
-T1 (i) one step after any exception. `WB_theorem1_from` restates `WB_theorem1` from an admissible,
-up-closed start containing `F_0` in place of `FilterInit`. The proof is not a reprise after all:
-it projects the run onto filters grown from `F_0` (`projF`, always inside the run's filters, so
-every acceptance test still passes; `filterRef_shrink_source`) and applies `WB_theorem1` to the
-projection, which has the same points. `hup` is unused by that proof and kept from the approved
-signature. `hcert` is IL2's certificate under IL3 linearity: `ε₂α ≤ −αs` gives `ε₂ ≤ −s`.
+T1 (i) one step after any exception. `WB_theorem1_from` restates `WB_theorem1` from an admissible
+start containing `F_0` in place of `FilterInit`. The proof is not a reprise after all: it projects
+the run onto filters grown from `F_0` (`projF`, always inside the run's filters, so every
+acceptance test still passes; `filterRef_shrink_source`) and applies `WB_theorem1` to the
+projection, which has the same points. The approved signature also carried
+`hup : FilterParams.UpClosed (seq 0).s`, which that proof never uses; rider 2 dropped it (below).
+`hcert` is IL2's certificate under IL3 linearity: `ε₂α ≤ −αs` gives `ε₂ ≤ −s`.
 
 **Added conjunct (recorded, not a silent change).** `v021_criticality_run`'s approved signature
 carried `hr1 : r < 1` and `hαpos`, which its three approved conclusions do not use. The proof
 adds a fourth conjunct that uses them: every restoration rejects only finitely many rungs (there
 is `N` with `α_min ≤ r^j ⇒ j < N`; `backtracking_finite`). The three approved conjuncts are
-unchanged.
+unchanged. **The lead accepted the fourth conjunct** (rider 1, lead review @ `eaedfd930`).
 
-**The WB06 §3.9 rule row (ADDED by the lead's ruling; PROVED, UNREVIEWED).** A hypothesis on the
+**The WB06 §3.9 rule row (ADDED by the lead's ruling; PROVED, REVIEWED 2026-12-16).** A hypothesis on the
 abstract rule set, named after WB06 §3.9, not a code fact. `ev k` marks commit `k` as the last of
 its μ-phase (μ is reduced after it, or the run terminates):
 
@@ -210,11 +215,13 @@ row does not discharge H-TINY.
 - Cross-μ behaviour (F9), the funnel (only the filter is modelled), SOC, eval-error rejections
   (F7), and what v0.2.1's relaxed criterion, snapshot and soft test are (free predicates here).
 - Exact reals throughout: no tolerance on the filter test, θ, or α_min (rule 7).
+- A ladder that starts at the fraction-to-boundary step `α_max < 1`: the rungs `r^j` start at 1
+  (rider 3 caveat, below).
 
 ## (b) Inertia-free descent (the Chiang–Zavala test)
 
 **Claim: pure linear algebra.** Nothing below needs symmetry, definiteness or inertia of `H`. All
-statements are PROVED (UNREVIEWED) in `GlobalizationProofs/IpmInertiaFree.lean` under the names
+statements are PROVED (REVIEWED 2026-12-16) in `GlobalizationProofs/IpmInertiaFree.lean` under the names
 below, plus a helper `transpose_mulVec_dot` and two consistency witnesses
 (`inertiaFree_consistent`, `inertiaFree_feasible_consistent`, the two listed under rule 6 below).
 
@@ -323,7 +330,7 @@ With `c = 0` and `δ_c = 0`, the shipped `dirderiv` (`ipm_solver_globalization.c
 6. CZ16's conclusion is on the barrier slope `g_kᵀd_k` (CZ16 (32)), with a constant from bounded
    `λ⁺`. Added as corollaries, below.
 
-**The CZ16 (32)-form corollaries (ADDED by the lead's ruling; PROVED, UNREVIEWED).** `θ := ‖c‖₁`
+**The CZ16 (32)-form corollaries (ADDED by the lead's ruling; PROVED, REVIEWED 2026-12-16).** `θ := ‖c‖₁`
 (`IpmInertiaFree:l1`), the measure the shipped line search reads
 (`src/ipm/ipm_solver_globalization.cpp:1036` @ ef0cc6796, `lpNorm<1>()` of the RHS constraint
 block). The multiplier bound is in the Hölder-dual norm, `‖λ⁺‖∞ ≤ Λ` (Mathlib's sup norm on
@@ -355,7 +362,7 @@ assumptions; nothing here does).
 - How often the test passes, and any inertia statement.
 - Floating point beyond the residuals `e₁`, `e₂`.
 
-## Proved: statement → theorem (all PROVED, UNREVIEWED, 2026-12-16)
+## Proved: statement → theorem (all PROVED, 2026-12-16; REVIEWED 2026-12-16, lead review @ eaedfd930)
 
 (a), `GlobalizationProofs/IpmV021Commit.lean`, namespace `GlobalizationProofs.IpmV021`:
 `namedExc_shape`, `commit_none_ref`, `filterRef_lands_admissible`, `v021_T1`, `v021_T1_mono`,
@@ -402,3 +409,62 @@ Audit: `globalization-axioms.txt` 475 → 530 entries; the 475 earlier entries a
   hypothesis. The rule row `TinyRowWB06` and its consequences are above.
 - Papers: author-year plus section or equation number only; no paper text and no paper file in
   the repo.
+
+## Review riders (lead review @ eaedfd930, 2026-12-16)
+
+The lead signed off `mac/lean-v021-ipm-targets` @ `eaedfd930` subject to four riders, applied in
+one commit:
+
+1. **`v021_criticality_run`'s fourth conjunct is KEPT** (restorations reject only finitely many
+   rungs). The lead accepted it; the statement is unchanged.
+2. **`WB_theorem1_from` drops `hup`.** Change from the approved form: the hypothesis
+   `(hup : FilterParams.UpClosed (seq 0).s)` is removed, and nothing else changes. The proof never
+   used it, so the theorem is now stronger (it holds from any admissible start containing `F_0`,
+   up-closed or not). The one caller, `v021_theta_tendsto`, no longer builds or passes it; its
+   statement is unchanged. The consistency model calls only `v021_theta_tendsto` and
+   `v021_no_cycle`, whose statements are unchanged, so it needs no edit.
+3. **Rung units: the CAVEAT route, not the generalization.** Estimate for the generalization
+   (rungs `α_max(x)·r^j`, `0 < α_max(x) ≤ 1`, absolute `α`): the new parameter and the rung
+   expression touch every `Commit` constructor (≈14 lines), `LRun` and `NamedExc` (≈4),
+   `commit_none_ref`/`commit_none_cases` (≈13), the five run theorems that thread `Commit`'s
+   parameters (≈14), `v021_criticality_run`'s statement and proof (≈18), plus ≈8 in the
+   consistency model: about 70–75 changed lines, over the ≈60-line budget. The caveat is in the
+   docstrings of `Commit` and `alphaMin_le_IL2` and in the contract sheet:
+   - `alphaMin_le_IL2`, `alphaMin_pos` and the switching statements (W&B05 (9), (18), (19)) apply
+     where the trial parameter is the ABSOLUTE `α` (`trial x α = x + α d`; a real ladder's rungs
+     are `α_max·r^j`).
+   - `Commit`'s rungs `r^j`, starting at 1, correspond to `α/α_max` (data with direction
+     `α_max·d`, slope `α_max·gᵀd`). In those units the Armijo test, filter membership, (8) and
+     (13) are unchanged for the linear model, and `αmin := α_min/α_max` is admissible because
+     `αmin` is free. But (9) read on that data equals absolute (9) with `δ` replaced by
+     `δ·α_max^{1−s_φ}` (a factor `α_max^{s_φ−1}` on the switching side), and (18) evaluated on
+     the rescaled slope, converted back to absolute `α`, keeps its second term but multiplies the
+     third, `δθ^{s_θ}/(−s)^{s_φ}`, by `α_max^{1−s_φ}` and the first, `γ_θ`, by `α_max`. Both agree
+     with the absolute forms when `α_max = 1`, and the switching test also when `s_φ = 1`.
+   - With the ladder starting at `α_max`, these theorems of `IpmV021Commit` STILL HOLD (they
+     never read the rungs): `upClosed_empty`, `not_mem_openRegion_of_suffRed`,
+     `filterRef_lands_admissible`, `filterRef_mono`, `filterRef_shrink_source`, `projF`,
+     `WB_theorem1_from` (`FilterRef` takes any `α > 0`), `namedExc_shape` (`ShapeOK` reads only
+     filter effects; `NamedExc.tiny`'s `trial x 1` is the full step only in `α/α_max` units),
+     `alphaMin_le_IL2` (a real inequality, read in absolute units), and `TinyRowWB06`,
+     `tiny_isolated_in_phase`, `tiny_isolated_final_phase`, `tiny_count_le`, `tinyRow_not_hTiny`
+     (labels only).
+   - These do NOT APPLY AS PROVED (their hypothesis is a `Commit` step or an `LRun` on rungs
+     `r^j` from 1; in absolute units rung 1 is never tried when `α_max < 1`, and in `α/α_max`
+     units the f/h classification differs by the (9) factor): `commit_none_ref`,
+     `commit_none_cases`, `commit_shape_step`, `commit_mono_step`, `v021_T1`, `v021_T1_mono`,
+     `v021_no_cycle`, `v021_theta_tendsto`, `v021_criticality_run`. All but the last use only
+     `0 < rung` and the filter effects, so they would transfer to rungs `α_max·r^j` with
+     `α_max > 0`; that is NOT proved here. `v021_criticality_run` additionally feeds
+     `wb_theorem2`, whose IL6 row is stated on rungs `r^j` and which reads `Δ` through (9) and
+     `Δ ≤ 1`.
+   - Consistency model: it reads `α_max ≡ 1` (and has `s_φ = 1`), where the two unit systems
+     coincide; `α_max < 1` is listed as not exercised.
+4. **Soft restoration keeps the WB06 §3.3.2 citation** (the lead confirmed it). The README row for
+   H-WD-FIN now says plainly that no bound on watchdog activations per phase is known for hven;
+   that is an open item on the code side.
+
+Review status: (a), (b), the consistency model, this note and the README rows are REVIEWED
+2026-12-16 (lead review @ `eaedfd930`). No statement changed under rider 3 (the caveat route), so
+no "pending the lead's scoped check" mark applies; rider 2's one changed statement is recorded
+above.

@@ -5,7 +5,12 @@ import GlobalizationProofs.AlphaMin
 /-!
 # Never-commit soundness for an abstract v0.2.1 IPM commit rule
 
-**(a) of `notes/ipm-v021-statements.md`. Status: PROVED, UNREVIEWED (PROCESS rule 2).** Kind (B):
+**(a) of `notes/ipm-v021-statements.md`. Status: PROVED; REVIEWED 2026-12-16** (lead review @
+`eaedfd930`, signed off subject to riders 1–4, which this revision applies: rider 1 keeps
+`v021_criticality_run`'s fourth conjunct, rider 2 drops `WB_theorem1_from`'s unused `hup`, rider 3
+is the rung-units caveat in the docstrings of `Commit` and `alphaMin_le_IL2`, rider 4 is prose).
+Reviewed means the statements and prose are faithful as scoped, nothing more: not a solver-run
+convergence claim; a conditional schema stays conditional. Kind (B):
 theorems about an ABSTRACT commit rule. **No claim is made about v0.2.1 code**: that branch is not
 merged, no v0.2.1 line is cited, and the rule here is the one the statements note fixes, not a
 transcription of any code.
@@ -62,7 +67,33 @@ variable {X : Type} (P : FilterParams) (η : ℝ) (D : LSData X)
 * `restore`: θ > 0, EVERY rung at or above `α_min` rejected (`hrej`), and the oracle point is
   admissible and passes (8); the filter is augmented as on an h-type step.
 * `exc`: a labelled exception.
-No constructor commits an untested trial. Exact reals (rule 7). -/
+No constructor commits an untested trial. Exact reals (rule 7).
+
+**Rung units (lead's rider 3, 2026-12-16; CAVEAT, no generalization).** The rungs here are `r^j`
+from `1` in the trial parameter of `D`. A W&B05-style IPM ladder starts at the
+fraction-to-boundary step `α_max(x) ≤ 1`: in ABSOLUTE units (`trial x α = x + α d`) its rungs are `α_max·r^j`, and W&B05
+(18)/(19) and the switching test (9) are stated for that absolute `α` (`alphaMin_le_IL2`,
+`alphaMin_pos` and `FilterParams.switching` apply there unscaled). The rungs `r^j` of this
+relation therefore correspond to `α/α_max`: data with direction `α_max·d` and slope
+`α_max·gᵀd`. In those units the Armijo test, filter membership, (8) and the update (13) are
+unchanged (linear model), and `αmin` is free, so `αmin := α_min/α_max` is admissible; but (9)
+read on that data is absolute (9) with `δ` replaced by `δ·α_max^{1−s_φ}`, so the f/h
+classification agrees only when `s_φ = 1` or `α_max = 1`. With the ladder starting at `α_max`:
+* still hold (they never read the rungs): `upClosed_empty`, `not_mem_openRegion_of_suffRed`
+  (measures only); `filterRef_lands_admissible`, `filterRef_mono`, `filterRef_shrink_source`,
+  `projF`, `WB_theorem1_from` (`FilterRef` takes any `α > 0`, no ladder); `namedExc_shape`
+  (`ShapeOK` reads only filter effects; `NamedExc.tiny`'s `trial x 1` is the full step only in
+  `α/α_max` units); `alphaMin_le_IL2` (a real inequality, read in absolute units);
+  `TinyRowWB06`, `tiny_isolated_in_phase`, `tiny_isolated_final_phase`, `tiny_count_le`,
+  `tinyRow_not_hTiny` (labels only).
+* do NOT apply as proved (hypothesis `Commit`/`LRun` with rungs `r^j` from 1: in absolute units
+  rung `1` is never tried when `α_max < 1`; in `α/α_max` units the (9) factor above):
+  `commit_none_ref` and `commit_none_cases` (classify `Commit`'s `r^j` constructors);
+  `commit_shape_step`, `commit_mono_step` (a `Commit` step; the filter effects are unit-free);
+  `v021_T1`, `v021_T1_mono`, `v021_no_cycle`, `v021_theta_tendsto` (`LRun`; their proofs use
+  only `0 < rung` and the filter effects, so they would transfer to rungs `α_max·r^j`, `α_max >
+  0` — NOT proved here); `v021_criticality_run` (its IL6/IL6R conjuncts are in `α/α_max` units,
+  and `wb_theorem2` reads `Δ` through (9) and `Δ ≤ 1`). -/
 inductive Commit (r : ℝ) (αmin : X → ℝ) (ExcOK : Exc → FSt X → FSt X → Prop) :
     Option Exc → FSt X → FSt X → Prop
   | ladderF (st : FSt X) (j : ℕ) (hmin : αmin st.x ≤ r ^ j)
@@ -315,17 +346,16 @@ theorem filterRef_shrink_source {st st' : FSt X} {F : Set (ℝ × ℝ)} (hF : F 
       (fun hin => hm (hF hin)) hp, Set.union_subset_union_left _ hF⟩
 
 /-- **W&B05 Theorem 1 from an admissible start.** `WB_theorem1` restated from any start that is
-admissible, up-closed and contains `F_0`, in place of `FilterInit`. The proof projects the run
-onto filters grown from `F_0` (`projF`, always a subset of the run's filters, so every
-acceptance test still passes) and applies `WB_theorem1` to the projection, which has the same
-points. `hup` is not needed by the proof; it is kept from the approved signature (T1 (iii)
-supplies it at every restart point). Exact reals (rule 7). -/
+admissible and contains `F_0`, in place of `FilterInit`. The proof projects the run onto filters
+grown from `F_0` (`projF`, always a subset of the run's filters, so every acceptance test still
+passes) and applies `WB_theorem1` to the projection, which has the same points. No up-closure
+hypothesis on the start filter: the approved signature's `hup` was unused and is dropped (lead's
+rider 2, 2026-12-16), which makes the theorem stronger. Exact reals (rule 7). -/
 theorem WB_theorem1_from (hη : 0 < η) {M : ℝ} (hM : 0 < M) {s : X → ℝ} (hlin : D.Linear s)
     {seq : ℕ → FSt X} (hrun : IsRun (FilterRef P η D) seq) (hF0 : P.F0 ⊆ (seq 0).s)
-    (hup : FilterParams.UpClosed (seq 0).s) (hm0 : (curM D (seq 0)).pair ∉ (seq 0).s)
+    (hm0 : (curM D (seq 0)).pair ∉ (seq 0).s)
     (hbdd : ∃ L, ∀ k, L ≤ (curM D (seq k)).φ) (hslope : ∀ k, |s (seq k).x| ≤ M) :
     Tendsto (hSeq D seq) atTop (𝓝 0) := by
-  have _ := hup
   have hsub : ∀ k, projF P η D seq k ⊆ (seq k).s := by
     intro k
     induction k with
@@ -354,7 +384,7 @@ theorem WB_theorem1_from (hη : 0 < η) {M : ℝ} (hM : 0 < M) {s : X → ℝ} (
 and H-SOFT-FIN).** Along every labelled run from `F_0` with admissible-shape exceptions and only
 finitely many of them, with `φ` bounded below (IL1), the model linear with bounded slope (IL3):
 `θ(x_k) → 0` (W&B05 Theorem 1's conclusion). The tail after the last exception's successor is a
-reference run from an admissible, up-closed start containing `F_0` (`v021_T1`), and
+reference run from an admissible start containing `F_0` (`v021_T1`), and
 `WB_theorem1_from` applies. `hfin` is not established for any code; H-WD-FIN stays an unproved
 hypothesis. One μ-phase (F9); exact reals (rule 7). -/
 theorem v021_theta_tendsto (hη : 0 < η) {M : ℝ} (hM : 0 < M) {s : X → ℝ}
@@ -377,11 +407,9 @@ theorem v021_theta_tendsto (hη : 0 < η) {M : ℝ} (hM : 0 < M) {s : X → ℝ}
     rw [e]
     exact commit_none_ref P η D hr0 h
   have hF0 : P.F0 ⊆ (seq (0 + (K + 1))).s := by rw [Nat.zero_add]; exact (hT (K + 1)).2.1
-  have hup : FilterParams.UpClosed (seq (0 + (K + 1))).s := by
-    rw [Nat.zero_add]; exact (hT (K + 1)).1
   have hm0 : (curM D (seq (0 + (K + 1)))).pair ∉ (seq (0 + (K + 1))).s := by
     rw [Nat.zero_add]; exact ((hT K).2.2 (hK K le_rfl)).1
-  have h := WB_theorem1_from P η D hη hM hlin htail hF0 hup hm0 ⟨L, fun n => hL _⟩
+  have h := WB_theorem1_from P η D hη hM hlin htail hF0 hm0 ⟨L, fun n => hL _⟩
     (fun n => hslope _)
   exact (tendsto_add_atTop_iff_nat (K + 1)).mp h
 
@@ -440,7 +468,21 @@ theorem v021_criticality_run (Dc : CritData X) {r : ℝ} (hr0 : 0 < r) (hr1 : r 
 
 /-- **IL2's `α_min` clause from W&B05's (18).** Under IL2's certificate `ε₂ ≤ −gᵀd` (IL3
 linearity turns `ε₂α ≤ −αgᵀd` into it) and `γ_α ≤ 1`:
-`α_min ≤ δ θ^{s_θ} / ε₂^{s_φ}`, which is IL2's `αmin` clause of `wb_theorem2`. Exact reals. -/
+`α_min ≤ δ θ^{s_θ} / ε₂^{s_φ}`, which is IL2's `αmin` clause of `wb_theorem2`. Exact reals.
+
+**Units (lead's rider 3, 2026-12-16; CAVEAT).** This and the switching statements apply where
+the trial parameter is the ABSOLUTE `α` (`trial x α = x + α d`, ladder `α_max·r^j`), with `s` the
+absolute slope `gᵀd` and `ε₂` the absolute certificate. `Commit`'s rungs `r^j` from 1 correspond
+to `α/α_max`. Read in those units (slope `α_max·gᵀd`), (18)'s second term is unchanged after
+converting back, but its third term `δθ^{s_θ}/(−s)^{s_φ}` picks up `α_max^{1−s_φ}` (the first,
+`γ_θ`, picks up `α_max`) and the switching test picks up `α_max^{s_φ−1}`. Of `Commit`'s
+theorems, with the ladder starting at `α_max`: still hold `upClosed_empty`,
+`not_mem_openRegion_of_suffRed`, `filterRef_lands_admissible`, `filterRef_mono`,
+`filterRef_shrink_source`, `projF`, `WB_theorem1_from`, `namedExc_shape`, this theorem, and the
+WB06 §3.9 row with its four theorems (they never read the rungs); do NOT apply as proved
+`commit_none_ref`, `commit_none_cases`, `commit_shape_step`, `commit_mono_step`, `v021_T1`,
+`v021_T1_mono`, `v021_no_cycle`, `v021_theta_tendsto`, `v021_criticality_run` (their hypothesis
+is a `Commit` run on rungs `r^j` from 1). One-line reasons: the docstring of `Commit`. -/
 theorem alphaMin_le_IL2 {γα : ℝ} (hγα0 : 0 < γα) (hγα1 : γα ≤ 1) {θ s ε₂ : ℝ}
     (hθ : 0 ≤ θ) (hε₂ : 0 < ε₂) (hcert : ε₂ ≤ -s) :
     P.alphaMin γα θ s ≤ P.δ * θ ^ P.sθ / ε₂ ^ P.sφ := by

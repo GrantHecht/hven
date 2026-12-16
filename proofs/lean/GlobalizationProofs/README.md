@@ -1592,13 +1592,20 @@ module `CriticalityFiringModels.lean` (statements docs §11, both). RULE-LEVEL.
   - T3/T4/T5 and all SQ models are re-proved; T6/T6c/T2b are unchanged.
   - Reviewed text touched by the change is marked `[CHANGED 2026-12-14, P-3]`.
 
-**2026-12-16 (append, UNREVIEWED — v0.2.1 IPM targets (a) and (b), statements approved by the
-lead, proved).** Statements, rulings and resolutions: `notes/ipm-v021-statements.md`. Contract
+**v0.2.1 IPM sign-off (2026-12-16).** The entry below ((a), the consistency model, (b)) is
+REVIEWED 2026-12-16: lead review @ `eaedfd930`, signed off subject to riders 1–4, applied in one
+commit and recorded in the statements note ("Review riders"). Reviewed means the statements and
+prose are faithful as scoped, nothing more: not a solver-run convergence claim; a conditional
+schema stays conditional. The per-entry "UNREVIEWED" tags below are replaced by "reviewed
+2026-12-16".
+
+**2026-12-16 (append, reviewed 2026-12-16 — v0.2.1 IPM targets (a) and (b), statements approved
+by the lead, proved).** Statements, rulings and resolutions: `notes/ipm-v021-statements.md`. Contract
 sheet: `contracts/ipm-v021-targets.md`. Kind (B) throughout: theorems about an ABSTRACT rule and
 about linear algebra. **No claim about v0.2.1 code** (that branch is not merged); v0.2.0 anchors
 are at `ef0cc6796`. Exact reals (rule 7). Papers: CZ16 = Chiang & Zavala 2016 (preprint), WB06 =
 Wächter & Biegler 2006, cited by section and equation number only.
-- **(a) `IpmV021Commit`: never-commit soundness for an abstract commit rule.** UNREVIEWED. The
+- **(a) `IpmV021Commit`: never-commit soundness for an abstract commit rule.** Reviewed 2026-12-16. The
   relation `Commit` admits ladder accepts at the first acceptable rung `r^j ≥ α_min`, a
   restoration exit after every such rung is rejected, and four LABELLED exceptions (`tiny`,
   watchdog `relax`/`revert`, `soft`); there is no untested commit. `commit_none_ref` makes every
@@ -1606,23 +1613,32 @@ Wächter & Biegler 2006, cited by section and equation number only.
   all-unlabelled runs or tails. `filterRef_lands_admissible` (from any source),
   `namedExc_shape`, `v021_T1` (T1 (iii) and `F_0 ⊆` always; (i), (iv) one step after every
   unlabelled commit), `v021_T1_mono` (T1 (ii) when no exception shrinks), `WB_theorem1_from`
-  (W&B05 Theorem 1 from an admissible, `F_0`-containing start, by projecting the run),
+  (W&B05 Theorem 1 from an admissible, `F_0`-containing start, by projecting the run; rider 2
+  dropped the unused up-closure hypothesis `hup`, a stronger statement),
   `v021_criticality_run` (IL6 and IL6R of `wb_theorem2` by construction; one conjunct added:
-  restorations reject finitely many rungs), `alphaMin_le_IL2`. **Conditional schemas**
-  `v021_no_cycle` and `v021_theta_tendsto`: conditional on `hfin` (finitely many exceptions per
-  μ-phase = H-TINY, H-WD-FIN, H-SOFT-FIN), which is established for no code; H-WD-FIN stays an
-  unproved hypothesis. The WB06 §3.9 rule row `TinyRowWB06` (two consecutive tiny labels end the
+  restorations reject finitely many rungs, accepted by the lead, rider 1), `alphaMin_le_IL2`.
+  **Conditional schemas** `v021_no_cycle` and `v021_theta_tendsto`: conditional on `hfin`
+  (finitely many exceptions per μ-phase = H-TINY, H-WD-FIN, H-SOFT-FIN), which is established for
+  no code. **H-WD-FIN: no bound on watchdog activations per phase is known for hven; this is an
+  open item on the code side**, and H-WD-FIN stays an unproved hypothesis. Soft restoration is
+  cited as WB06 §3.3.2 (confirmed by the lead, rider 4). **Rung units (rider 3, caveat):**
+  `Commit`'s rungs `r^j` start at 1 and correspond to `α/α_max`; `alphaMin_le_IL2` and the
+  switching statements apply in absolute `α` (ladder `α_max·r^j`), where (18)'s third term and
+  (9) differ from the rescaled forms by powers of `α_max`; the `Commit`/`LRun` theorems do not
+  apply as proved to a ladder starting at `α_max < 1` (the per-theorem list is in the contract
+  sheet). The WB06 §3.9 rule row `TinyRowWB06` (two consecutive tiny labels end the
   μ-phase; a rule row, not a code fact) gives `tiny_isolated_in_phase`,
   `tiny_isolated_final_phase`, `tiny_count_le`, and the RULE-LEVEL `tinyRow_not_hTiny`: the row
   does not discharge H-TINY.
-- **Consistency model (rule 5) `IpmV021Consistency`.** UNREVIEWED, RULE-LEVEL. `v021_consistent`:
+- **Consistency model (rule 5) `IpmV021Consistency`.** Reviewed 2026-12-16, RULE-LEVEL. `v021_consistent`:
   a concrete run (`θ = |x|`, `φ ≡ 0`, trial `x/2`, slope 0; `1 →tiny 1/2 →relax 1/4 →soft 1/8
   →revert 1/2 →restore 1/16 →` ladder h-steps) satisfies every hypothesis at once, with
   `hfin` at `K = 4`; commit 4 rejects every rung and the revert target is inadmissible.
   `v021_consistent_fires` applies both conditional schemas. Degenerate in the f-branch. Not
   exercised: f-type commits, backtracking below `r^0`, a shrinking revert, an augmenting tiny
-  step, several μ-phases, `v021_criticality_run`, and what the v0.2.1 exception criteria are.
-- **(b) `IpmInertiaFree`: the inertia-free curvature test.** UNREVIEWED. Pure linear algebra; no
+  step, several μ-phases, `v021_criticality_run`, `α_max < 1` (the witness reads `α_max ≡ 1`),
+  and what the v0.2.1 exception criteria are.
+- **(b) `IpmInertiaFree`: the inertia-free curvature test.** Reviewed 2026-12-16. Pure linear algebra; no
   symmetry, definiteness or inertia of `H` is used. `slope_identity` and the bounds
   `inertiaFree_descent` (CZ16 (4) and (28)), `_feasible`, `_strict`, `_of_nonpos`,
   `inertiaFree_bound_sigma`, `inertiaFree_bound_general` (with `δ_c` and solve residuals);

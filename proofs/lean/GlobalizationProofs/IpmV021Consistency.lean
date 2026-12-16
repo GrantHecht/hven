@@ -3,9 +3,13 @@ import GlobalizationProofs.IpmV021Commit
 /-!
 # Consistency model (PROCESS rule 5) for the v0.2.1 commit rule
 
-**Status: PROVED, UNREVIEWED (PROCESS rule 2).** Class: a RULE-LEVEL consistency witness — a
-concrete run of the abstract commit relation of `IpmV021Commit`, not a solver run, and no claim
-about v0.2.1 code.
+**Status: PROVED; REVIEWED 2026-12-16** (lead review @ `eaedfd930`, signed off subject to riders
+1–4; no rider changes this module's statements or proofs: rider 2's change is inside
+`v021_theta_tendsto`'s proof, whose statement this model calls unchanged; under rider 3 the
+witness reads `α_max ≡ 1`, where rung units and absolute units coincide; its `s_φ = 1` also makes
+the switching factor `α_max^{s_φ−1}` trivial). Reviewed means the statements and prose are faithful
+as scoped, nothing more. Class: a RULE-LEVEL consistency witness — a concrete run of the
+abstract commit relation of `IpmV021Commit`, not a solver run, and no claim about v0.2.1 code.
 
 **The witness.** Filter constants `γ_θ = γ_φ = 1/2`, `δ = 1`, `s_θ = 2`, `s_φ = 1`,
 `θ_max = 10`; Armijo `η = 1/2`; ladder divisor `r = 1/2`; `α_min` is W&B05's (18)
@@ -35,7 +39,8 @@ ladder never backtracks (only rung `r^0`); no revert shrinks the filter; the tin
 filter unchanged (the augmenting alternative is not exercised); the exception predicates are free
 and instantiated by point equalities (what v0.2.1's tiny, relaxed, snapshot and soft criteria
 are is not modelled); one μ-phase only (no phase end, `ev ≡ False`); `v021_criticality_run` is
-not exercised (its run is all-`none`); exact reals (rule 7).
+not exercised (its run is all-`none`); a fraction-to-boundary step `α_max < 1` is not exercised
+(`α_max ≡ 1`, rider 3); exact reals (rule 7).
 -/
 
 namespace GlobalizationProofs
