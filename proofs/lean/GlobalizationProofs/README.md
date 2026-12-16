@@ -1593,8 +1593,11 @@ module `CriticalityFiringModels.lean` (statements docs §11, both). RULE-LEVEL.
   - Reviewed text touched by the change is marked `[CHANGED 2026-12-14, P-3]`.
 
 **v0.2.1 IPM sign-off (2026-12-16).** The entry below ((a), the consistency model, (b)) is
-REVIEWED 2026-12-16: lead review @ `eaedfd930`, signed off subject to riders 1–4, applied in one
-commit and recorded in the statements note ("Review riders"). Reviewed means the statements and
+REVIEWED 2026-12-16 (lead scoped check @ `eecce0761`, first-rung change requested): lead review
+@ `eaedfd930`, signed off subject to riders 1–4, applied and recorded in the statements note
+("Review riders"); the scoped check accepted the rider-3 generalization at `eecce0761`; rows
+marked "first-rung change @ the commit on top of `eecce0761`: pending the lead's check" changed
+after it. Reviewed means the statements and
 prose are faithful as scoped, nothing more: not a solver-run convergence claim; a conditional
 schema stays conditional. The per-entry "UNREVIEWED" tags below are replaced by "reviewed
 2026-12-16".
@@ -1605,15 +1608,21 @@ sheet: `contracts/ipm-v021-targets.md`. Kind (B) throughout: theorems about an A
 about linear algebra. **No claim about v0.2.1 code** (that branch is not merged); v0.2.0 anchors
 are at `ef0cc6796`. Exact reals (rule 7). Papers: CZ16 = Chiang & Zavala 2016 (preprint), WB06 =
 Wächter & Biegler 2006, cited by section and equation number only.
-- **(a) `IpmV021Commit`: never-commit soundness for an abstract commit rule.** Reviewed 2026-12-16. The
-  relation `Commit` admits ladder accepts at the first acceptable rung `αtop x · r^j ≥ α_min`
-  (absolute step `α`; `αtop x` is the ladder's top rung, the fraction-to-boundary step), a
-  restoration exit after every such rung is rejected, and four LABELLED exceptions (`tiny`,
+- **(a) `IpmV021Commit`: never-commit soundness for an abstract commit rule.** Reviewed
+  2026-12-16 (lead scoped check @ `eecce0761`, first-rung change requested). The relation
+  `Commit` admits ladder accepts at the first acceptable rung `αtop x · r^j` that is the first
+  rung or `≥ α_min` (absolute step `α`; `αtop x` is the ladder's top rung, the
+  fraction-to-boundary step), a restoration exit after the first rung and every rung `≥ α_min`
+  are rejected (**first-rung change @ the commit on top of `eecce0761`: pending the lead's
+  check** — the first rung is exempt from `α_min` in `Commit.ladderF`/`ladderH` `hmin`,
+  `Commit.restore` `hrej`, `commit_none_cases`, and `v021_criticality_run`'s IL6R conjunct, which
+  now includes `j = 0`; the proofs of `v021_T1`, `v021_no_cycle`, `v021_theta_tendsto` and
+  `v021_criticality_run` are unchanged), and four LABELLED exceptions (`tiny`,
   watchdog `relax`/`revert`, `soft`); there is no untested commit. `commit_none_ref` makes every
   unlabelled commit a `FilterRef` step, so the reference-run theorems apply verbatim to
   all-unlabelled runs or tails. `filterRef_lands_admissible` (from any source),
-  `namedExc_shape` (the tiny step takes the full step `αtop x`), `v021_T1` (T1 (iii) and `F_0 ⊆` always; (i), (iv) one step after every
-  unlabelled commit), `v021_T1_mono` (T1 (ii) when no exception shrinks), `WB_theorem1_from`
+  `namedExc_shape` (the tiny step takes the full step `αtop x`), `v021_T1` (T1 (iii) and
+  `F_0 ⊆` always; (i), (iv) one step after every unlabelled commit), `v021_T1_mono` (T1 (ii) when no exception shrinks), `WB_theorem1_from`
   (W&B05 Theorem 1 from an admissible, `F_0`-containing start, by projecting the run; rider 2
   dropped the unused up-closure hypothesis `hup`, a stronger statement),
   `v021_criticality_run` (IL6 and IL6R of `wb_theorem2` by construction, for ladders from 1:
@@ -1623,9 +1632,8 @@ Wächter & Biegler 2006, cited by section and equation number only.
   (finitely many exceptions per μ-phase = H-TINY, H-WD-FIN, H-SOFT-FIN), which is established for
   no code. **H-WD-FIN: no bound on watchdog activations per phase is known for hven; this is an
   open item on the code side**, and H-WD-FIN stays an unproved hypothesis. Soft restoration is
-  cited as WB06 §3.3.2 (confirmed by the lead, rider 4). **Rung units (rider 3, generalized;
-  rider-3 generalization @ the commit on top of `c5193ac90`: changed statements pending the lead's
-  scoped check):** `Commit`'s rungs are `αtop x · r^j` in absolute `α`, `αmin` is compared in
+  cited as WB06 §3.3.2 (confirmed by the lead, rider 4). **Rung units (rider 3, generalized at
+  `eecce0761`, accepted by the lead's scoped check):** `Commit`'s rungs are `αtop x · r^j` in absolute `α`, `αmin` is compared in
   absolute `α`, and the pre-generalization form is the instance `αtop = fun _ => 1`. Changed
   statements: `Commit`, `LRun`, `NamedExc`, `namedExc_shape`, `commit_none_ref`,
   `commit_none_cases`, `commit_shape_step`, `commit_mono_step`, `v021_T1`, `v021_T1_mono`,
@@ -1633,18 +1641,25 @@ Wächter & Biegler 2006, cited by section and equation number only.
   `v021_criticality_run`, whose `hrun` is pinned to `αtop ≡ 1` (NOT carried over: `wb_theorem2`'s
   IL6 is on rungs `r^j` from 1, and its `j = 0` case needs `Δ = 1`). Absolute units are used
   because the `α/α_max` reading is not neutral: (9) carries `δ·α_max^{1−s_φ}`, and (18) keeps only
-  its second term (the first picks up `α_max`, the third `α_max^{1−s_φ}`). The WB06 §3.9 rule row `TinyRowWB06` (two consecutive tiny labels end the
+  its second term (the first picks up `α_max`, the third `α_max^{1−s_φ}`). The lead reports a
+  code defect found by this units note: under the new line search hven evaluates (19) and (23) in
+  `α/α_max` units, making the left side of (19) too small by `α_max^{s_φ−1}`; per the lead it is
+  being fixed to absolute `α`, so the absolute-units model is the target and the code will not
+  match it until that fix lands. The WB06 §3.9 rule row `TinyRowWB06` (two consecutive tiny labels end the
   μ-phase; a rule row, not a code fact) gives `tiny_isolated_in_phase`,
   `tiny_isolated_final_phase`, `tiny_count_le`, and the RULE-LEVEL `tinyRow_not_hTiny`: the row
   does not discharge H-TINY.
-- **Consistency model (rule 5) `IpmV021Consistency`.** Reviewed 2026-12-16 (rider-3
-  generalization @ the commit on top of `c5193ac90`: changed statements pending the lead's scoped
-  check), RULE-LEVEL. `v021_consistent`: a concrete run (`θ = |x|`, `φ ≡ 0`, trial `x/2`, slope
-  0, top rung `αtop ≡ 1/2`; `1 →tiny 1/2 →relax 1/4 →soft 1/8 →revert 1/2 →restore 1/16 →`
-  ladder h-steps at rung `αtop·r^0 = 1/2`) satisfies every hypothesis at once, with `hfin` at
-  `K = 4` and `0 < αtop < 1`; commit 4 rejects every rung and the revert target is inadmissible.
+- **Consistency model (rule 5) `IpmV021Consistency`.** Reviewed 2026-12-16 (lead scoped check
+  @ `eecce0761`, first-rung change requested; **first-rung change @ the commit on top of
+  `eecce0761`: pending the lead's check**), RULE-LEVEL. `v021_consistent`: a concrete run
+  (`θ = |x|`, `φ ≡ 0`, trial `x/2`, slope 0, top rung `αtop = 1/8` at `x = 1/2` and `1/2`
+  elsewhere; `1 →tiny 1/2 →relax 1/4 →soft 1/8 →revert 1/2 →restore 1/16 →` ladder h-steps at
+  rung `αtop·r^0 = 1/2`) satisfies every hypothesis at once, with `hfin` at `K = 4` and
+  `0 < αtop < 1`; commit 4 rejects every rung, with `α_min = 1/4 > αtop = 1/8` there (so its
+  `hrej` ranges over the first rung only), and the revert target is inadmissible.
   `v021_consistent_fires` applies both conditional schemas. Degenerate in the f-branch, and the
-  trial does not depend on `α`. Not exercised: f-type commits, backtracking below `αtop·r^0`, a
+  trial does not depend on `α`. Not exercised: a first-rung accept with `α_min > αtop`, f-type
+  commits, backtracking below `αtop·r^0`, a
   shrinking revert, an augmenting tiny step, several μ-phases, `v021_criticality_run`, and what
   the v0.2.1 exception criteria are.
 - **(b) `IpmInertiaFree`: the inertia-free curvature test.** Reviewed 2026-12-16. Pure linear algebra; no

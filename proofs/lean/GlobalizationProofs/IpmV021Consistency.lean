@@ -3,20 +3,23 @@ import GlobalizationProofs.IpmV021Commit
 /-!
 # Consistency model (PROCESS rule 5) for the v0.2.1 commit rule
 
-**Status: PROVED; REVIEWED 2026-12-16** (lead review @ `eaedfd930`, signed off subject to riders
-1–4, applied at `c5193ac90`). **Rider-3 generalization @ the commit on top of `c5193ac90`: changed
-statements pending the lead's scoped check** — `cmαtop` (the ladder's top rung `α_max`, `1/2`
-everywhere) is added, so `cmExc`, `cm_alphaMin_le`, `cm_run`, `v021_consistent` (one conjunct
-added: `0 < αtop < 1`) and the calls in `v021_consistent_fires` change. Reviewed means the
-statements and prose are faithful as scoped, nothing more. Class: a RULE-LEVEL consistency witness — a concrete run of the
-abstract commit relation of `IpmV021Commit`, not a solver run, and no claim about v0.2.1 code.
+**Status: PROVED; REVIEWED 2026-12-16 (lead scoped check @ `eecce0761`, first-rung change
+requested)** (lead review @ `eaedfd930`, riders 1–4 applied at `c5193ac90`; the rider-3 `cmαtop`
+model at `eecce0761` was accepted by the scoped check). **First-rung change @ the commit on top of
+`eecce0761`: pending the lead's check** — `cmαtop` is now `1/8` at the point `1/2`, so
+`cm_alphaMin_le` gains `x ≠ 1/2`, the ladder commits use `hmin`'s right disjunct, and
+`v021_consistent` gains the conjunct `cmαtop (cmSeq 4).x < cmαmin (cmSeq 4).x`. Reviewed means
+the statements and prose are faithful as scoped, nothing more. Class: a RULE-LEVEL consistency
+witness — a concrete run of the abstract commit relation of `IpmV021Commit`, not a solver run,
+and no claim about v0.2.1 code.
 
 **The witness.** Filter constants `γ_θ = γ_φ = 1/2`, `δ = 1`, `s_θ = 2`, `s_φ = 1`,
-`θ_max = 10`; Armijo `η = 1/2`; ladder divisor `r = 1/2`; ladder top rung `αtop ≡ 1/2` (a
-fraction-to-boundary step below 1), so the rungs are `(1/2)·(1/2)^j`; `α_min` is W&B05's (18)
-(`FilterParams.alphaMin` with `γ_α = 1/2`, value `1/4` on slope `0`). Points are reals `x`, with
-`θ(x) = |x|`, `φ(x) = 0`, trial `x ↦ x/2` for every `α` and the linear model of slope `0`. The run starts at `x = 1` with
-`F_0` and carries ONE exception of each kind, then a restoration, then reference steps forever:
+`θ_max = 10`; Armijo `η = 1/2`; ladder divisor `r = 1/2`; ladder top rung `αtop x = 1/8` at
+`x = 1/2` and `1/2` elsewhere (a fraction-to-boundary step below 1), so the rungs are
+`αtop x·(1/2)^j`; `α_min` is W&B05's (18) (`FilterParams.alphaMin` with `γ_α = 1/2`, value `1/4`
+on slope `0`). Points are reals `x`, with `θ(x) = |x|`, `φ(x) = 0`, trial `x ↦ x/2` for every `α`
+and the linear model of slope `0`. The run starts at `x = 1` with `F_0` and carries ONE exception
+of each kind, then a restoration, then reference steps forever:
 
 | commit | label | from → to | filter |
 |---|---|---|---|
@@ -24,25 +27,29 @@ fraction-to-boundary step below 1), so the rungs are `(1/2)·(1/2)^j`; `α_min` 
 | 1 | `relax` | `1/2 → 1/4` | unchanged |
 | 2 | `soft` | `1/4 → 1/8` | augmented at entry by the region of `1/4` |
 | 3 | `revert` | `1/8 → 1/2` (the snapshot) | unchanged |
-| 4 | `none` (restore) | `1/2 → 1/16` | augmented by the region of `1/2` |
+| 4 | `none` (restore; `α_min = 1/4 > αtop = 1/8`) | `1/2 → 1/16` | augmented by the region of `1/2` |
 | `k ≥ 5` | `none` (ladder, h-type, rung `αtop·r^0 = 1/2 ≥ α_min = 1/4`) | `x → x/2` | augmented by the region of `x` |
 
 At commit 4 every rung is rejected (the trial `1/4` lies in the region the soft entry added),
-so only the restoration exit is possible. The revert target `1/2` is INADMISSIBLE to its filter:
-T1 (i) fails at an exception target, as the cost table of the statements note says it may.
-Every hypothesis of `v021_T1`, `v021_no_cycle` and `v021_theta_tendsto` holds, `hfin` with
-`K = 4`, and the WB06 §3.9 row `TinyRowWB06` holds; `v021_consistent_fires` applies both
-conditional schemas.
+so only the restoration exit is possible. There `α_min = 1/4 > αtop = 1/8 ≥ αtop·r^j`, so the
+range of `hrej` is the first rung `j = 0` alone: the first-rung exemption is what keeps `hrej`
+from being vacuous (the regime `α_min > αtop` is exercised by a restoration). The revert target
+`1/2` is INADMISSIBLE to its filter: T1 (i) fails at an exception target, as the cost table of the
+statements note says it may. Every hypothesis of `v021_T1`, `v021_no_cycle` and
+`v021_theta_tendsto` holds, `hfin` with `K = 4`, and the WB06 §3.9 row `TinyRowWB06` holds;
+`v021_consistent_fires` applies both conditional schemas.
 
 **Degenerate in places, and what it does NOT exercise.** `φ ≡ 0` and the model slope is `0`, so
 there is no f-type commit and no Armijo test is ever active (DEGENERATE in the f-branch); the
 ladder never backtracks (only rung `αtop·r^0`); the trial point does not depend on `α`, so the
-top rung `αtop = 1/2 < 1` enters only through `hmin` (`α_min = 1/4 ≤ 1/2`) and the tiny step's
-full-step parameter (DEGENERATE in that sense); no revert shrinks the filter; the tiny step leaves the
-filter unchanged (the augmenting alternative is not exercised); the exception predicates are free
-and instantiated by point equalities (what v0.2.1's tiny, relaxed, snapshot and soft criteria
-are is not modelled); one μ-phase only (no phase end, `ev ≡ False`); `v021_criticality_run` is
-not exercised (its run is all-`none`, and it is stated at `αtop ≡ 1`); exact reals (rule 7).
+top rung enters only through `hmin`, `hrej`'s range and the tiny step's full-step parameter
+(DEGENERATE in that sense); a FIRST-RUNG ACCEPT with `α_min > αtop` is not exercised (every
+ladder commit has `α_min ≤ αtop`; the regime is exercised only by the restoration at commit 4);
+no revert shrinks the filter; the tiny step leaves the filter unchanged (the augmenting
+alternative is not exercised); the exception predicates are free and instantiated by point
+equalities (what v0.2.1's tiny, relaxed, snapshot and soft criteria are is not modelled); one
+μ-phase only (no phase end, `ev ≡ False`); `v021_criticality_run` is not exercised (its run is
+all-`none`, and it is stated at `αtop ≡ 1`); exact reals (rule 7).
 -/
 
 namespace GlobalizationProofs
@@ -78,9 +85,11 @@ noncomputable def cmD : LSData ℝ := LSData.ofSlope cmMeas (fun x _ => x / 2) (
 /-- `α_min` from W&B05 (18), `γ_α = 1/2`, read on the model slope `0`. -/
 noncomputable def cmαmin (x : ℝ) : ℝ := cmP.alphaMin (1 / 2) |x| 0
 
-/-- The ladder's top rung (the fraction-to-boundary step `α_max`): `1/2` at every point, so every
-ladder commit and the tiny step use a top rung strictly below 1 (rider 3 generalization). -/
-noncomputable def cmαtop (_ : ℝ) : ℝ := 1 / 2
+/-- The ladder's top rung (the fraction-to-boundary step `α_max`): `1/8` at the point `1/2` (the
+source of the restoration, commit 4, where `α_min = 1/4 > 1/8`, so only the first rung is in
+`hrej`'s range — the first-rung exemption exercised), and `1/2` everywhere else (every ladder commit
+and the tiny step use a top rung strictly below 1). -/
+noncomputable def cmαtop (x : ℝ) : ℝ := if x = 1 / 2 then 1 / 8 else 1 / 2
 
 /-- The exception relation: `NamedExc` with point-equality predicates. -/
 def cmExc : Exc → FSt ℝ → FSt ℝ → Prop :=
@@ -177,8 +186,8 @@ theorem cm_reject4 (α : ℝ) :
     simp only [Set.mem_ofPred_eq]
     norm_num [abs_of_pos]
 
-theorem cm_alphaMin_le (x : ℝ) : cmαmin x ≤ cmαtop x * (1 / 2 : ℝ) ^ 0 := by
-  simp only [cmαmin, cmαtop, FilterParams.alphaMin, lt_irrefl, ↓reduceIte, pow_zero, cmP]
+theorem cm_alphaMin_le (x : ℝ) (hx : x ≠ 1 / 2) : cmαmin x ≤ cmαtop x * (1 / 2 : ℝ) ^ 0 := by
+  simp only [cmαmin, cmαtop, FilterParams.alphaMin, lt_irrefl, ↓reduceIte, pow_zero, cmP, hx]
   norm_num
 
 /-- The run is a labelled run of the v0.2.1 commit relation. -/
@@ -202,7 +211,8 @@ theorem cm_run : LRun cmP (1 / 2) cmD (1 / 2) cmαtop cmαmin cmExc cmLab cmSeq 
       norm_num [abs_of_pos]
   | n + 5 =>
     obtain ⟨hpos, hle, hsub⟩ := cmSeq_tail n
-    refine Commit.ladderH (cmSeq (n + 5)) 0 (cm_alphaMin_le _)
+    refine Commit.ladderH (cmSeq (n + 5)) 0
+      (Or.inr (cm_alphaMin_le _ (fun h => by rw [h] at hle; norm_num at hle)))
       (fun i hi => absurd hi (Nat.not_lt_zero i)) ⟨?_, cm_not_switching _ _, ?_⟩
     · intro hin
       have := hsub hin
@@ -229,7 +239,8 @@ once.** A concrete labelled run carrying one exception of each kind and a restor
 reference steps, with: the run (`LRun`), `FilterInit`, `ShapeOK` (by `namedExc_shape`), `hfin`
 (`K = 4`), IL3 linearity and bounded slope, IL1 (`φ` bounded below), IL4 (`hL4`, vacuous: `θ > 0`
 throughout), `η, r, M > 0`, the WB06 §3.9 row, and the top rung `0 < αtop < 1` (every ladder
-commit is taken at rung `αtop·r^0 = 1/2`). Further, every exception kind occurs, commit 4
+commit is taken at rung `αtop·r^0 = 1/2`). Further, at commit 4 `αtop = 1/8 < α_min = 1/4` (the
+restoration's `hrej` ranges over the first rung only), every exception kind occurs, commit 4
 rejects every rung, and the revert target is inadmissible (T1 (i) genuinely fails at an exception
 target). RULE-LEVEL; degenerate in the f-branch (`φ ≡ 0`, slope `0`); the unexercised regimes are
 listed in the module header. Exact reals (rule 7). -/
@@ -242,10 +253,12 @@ theorem v021_consistent :
       (0 : ℝ) < 1 / 2 ∧ TinyRowWB06 cmLab (fun _ => False) ∧
       (∀ e : Exc, ∃ k, cmLab k = some e) ∧
       (∀ α, ¬ Acceptable (cmP.strategy cmP.openRegion) (1 / 2) cmD (cmSeq 4) α) ∧
-      (curM cmD (cmSeq 4)).pair ∈ (cmSeq 4).s ∧ (∀ x, 0 < cmαtop x ∧ cmαtop x < 1) := by
+      (curM cmD (cmSeq 4)).pair ∈ (cmSeq 4).s ∧ (∀ x, 0 < cmαtop x ∧ cmαtop x < 1) ∧
+      cmαtop (cmSeq 4).x < cmαmin (cmSeq 4).x := by
   refine ⟨cm_run, ⟨rfl, ?_⟩, namedExc_shape cmP cmD _ _ _ _ _, ⟨4, fun k hk => ?_⟩,
     LSData.ofSlope_linear _ _ _, fun k => by simp, ⟨0, fun k => le_refl _⟩, fun k hk => ?_,
-    by norm_num, cm_tinyRow, fun e => ?_, cm_reject4, ?_, fun x => by norm_num [cmαtop]⟩
+    by norm_num, cm_tinyRow, fun e => ?_, cm_reject4, ?_,
+    fun x => by unfold cmαtop; split_ifs <;> norm_num, ?_⟩
   · simp [curM, cmD, LSData.ofSlope, cmMeas, cmSeq, cmP]
   · match k, hk with
     | n + 4, _ => cases n <;> rfl
@@ -263,6 +276,8 @@ theorem v021_consistent :
       Meas.pair, Set.mem_union, Set.mem_ofPred_eq]
     right
     norm_num [abs_of_pos]
+  · simp only [cmSeq, cmNext, cmαtop, cmαmin, FilterParams.alphaMin, lt_irrefl, ↓reduceIte, cmP]
+    norm_num
 
 /-- **The two conditional schemas FIRE on the witness.** `v021_theta_tendsto` gives `θ → 0` and
 `v021_no_cycle` gives no eventual cycle, with every hypothesis discharged by `v021_consistent`.
@@ -270,7 +285,7 @@ RULE-LEVEL; exact reals (rule 7). -/
 theorem v021_consistent_fires :
     Tendsto (hSeq cmD cmSeq) atTop (𝓝 0) ∧
       ¬ ∃ K p, 0 < p ∧ ∀ k ≥ K, (curM cmD (cmSeq (k + p))).pair = (curM cmD (cmSeq k)).pair := by
-  obtain ⟨hrun, h0, hshape, hfin, hlin, hslope, hbdd, hL4, hη, -, -, -, -, hαtop⟩ :=
+  obtain ⟨hrun, h0, hshape, hfin, hlin, hslope, hbdd, hL4, hη, -, -, -, -, hαtop, -⟩ :=
     v021_consistent
   exact ⟨v021_theta_tendsto cmP (1 / 2) cmD hη one_pos hlin (by norm_num)
       (fun x => (hαtop x).1) hshape hrun h0 hfin hbdd hslope,

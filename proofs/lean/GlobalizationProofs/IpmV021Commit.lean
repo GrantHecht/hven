@@ -5,24 +5,24 @@ import GlobalizationProofs.AlphaMin
 /-!
 # Never-commit soundness for an abstract v0.2.1 IPM commit rule
 
-**(a) of `notes/ipm-v021-statements.md`. Status: PROVED; REVIEWED 2026-12-16** (lead review @
-`eaedfd930`, signed off subject to riders 1–4, applied at `c5193ac90`: rider 1 keeps
-`v021_criticality_run`'s fourth conjunct, rider 2 drops `WB_theorem1_from`'s unused `hup`, rider 4
-is prose). **Rider-3 generalization @ the commit on top of `c5193ac90`: changed statements pending
-the lead's scoped check** — the ladder's rungs are `αtop x · r^j` in absolute `α` (`Commit`,
-`LRun`, `NamedExc`, `namedExc_shape`, `commit_none_ref`, `commit_none_cases`, `commit_shape_step`,
-`commit_mono_step`, `v021_T1`, `v021_T1_mono`, `v021_no_cycle`, `v021_theta_tendsto`, and
-`v021_criticality_run`'s `hrun`, which is pinned to `αtop ≡ 1`). Reviewed means the statements and
+**(a) of `notes/ipm-v021-statements.md`. Status: PROVED; REVIEWED 2026-12-16 (lead scoped check
+@ `eecce0761`, first-rung change requested)** (lead review @ `eaedfd930`, riders 1–4 applied at
+`c5193ac90`; the rider-3 generalization at `eecce0761` — rungs `αtop x · r^j` in absolute `α`,
+`v021_criticality_run` pinned to `αtop ≡ 1` — was accepted by the lead's scoped check).
+**First-rung change @ the commit on top of `eecce0761`: pending the lead's check** — the first
+rung `j = 0` is exempt from `α_min` (`Commit.ladderF`/`ladderH` `hmin`, `Commit.restore` `hrej`,
+`commit_none_cases`, and `v021_criticality_run`'s IL6R conjunct). Reviewed means the statements and
 prose are faithful as scoped, nothing more: not a solver-run convergence claim; a conditional
 schema stays conditional. Kind (B):
 theorems about an ABSTRACT commit rule. **No claim is made about v0.2.1 code**: that branch is not
 merged, no v0.2.1 line is cited, and the rule here is the one the statements note fixes, not a
 transcription of any code.
 
-**The rule.** Every committed transition is a ladder accept at a rung `αtop x · r^j ≥ α_min`
-(absolute step; `αtop x` is the fraction-to-boundary step `α_max`)
-(`Commit.ladderF`, `Commit.ladderH`, the first acceptable rung), a restoration exit
-(`Commit.restore`, only after every rung at or above `α_min` is rejected), or one of four
+**The rule.** Every committed transition is a ladder accept at a rung `αtop x · r^j` that is the
+first rung (`j = 0`) or at least `α_min` (absolute step; `αtop x` is the fraction-to-boundary step
+`α_max`) (`Commit.ladderF`, `Commit.ladderH`, the first acceptable rung), a restoration exit
+(`Commit.restore`, only after the first rung and every rung at or above `α_min` are rejected), or
+one of four
 LABELLED exceptions (`Commit.exc`): `tiny` (WB06 §3.9), watchdog `relax`, watchdog `revert`, and
 `soft` restoration (WB06 §3.3.2). There is no `commitFb`: an untested commit is not a
 constructor. The filter state is `Set (ℝ × ℝ)` with the OPEN region, exactly as in `Filter.lean`
@@ -74,11 +74,15 @@ is the ABSOLUTE step `α` (`D.trial x α`, `x + α d` in a line search), and the
 `αmin` is compared in the same absolute units, so W&B05 (18) and the switching test (9) apply
 unscaled. The pre-generalization relation (rungs `r^j` from 1) is the instance
 `αtop = fun _ => 1` (lead's rider 3 generalization, 2026-12-16).
-* `ladderF` / `ladderH`: the FIRST acceptable rung `αtop x · r^j` (`hfirst`), at or above
-  `α_min` (`hmin`), accepted f-type (filter unchanged) or h-type (filter augmented by W&B05 (13),
-  open).
-* `restore`: θ > 0, EVERY rung at or above `α_min` rejected (`hrej`), and the oracle point is
-  admissible and passes (8); the filter is augmented as on an h-type step.
+* `ladderF` / `ladderH`: the FIRST acceptable rung `αtop x · r^j` (`hfirst`), which is the first
+  rung `j = 0` or at or above `α_min` (`hmin`), accepted f-type (filter unchanged) or h-type
+  (filter augmented by W&B05 (13), open).
+* `restore`: θ > 0, the first rung and EVERY rung at or above `α_min` rejected (`hrej`), and the
+  oracle point is admissible and passes (8); the filter is augmented as on an h-type step.
+**First rung exempt from `α_min`** (lead's first-rung change, 2026-12-16): the ladder tests the
+first trial `α = αtop x` unconditionally and compares with `α_min` only after a rejection. With
+`αtop x < 1`, `α_min(x) > αtop x` is possible; without the exemption `ladderF`/`ladderH` would
+forbid committing an accepted first trial and `hrej` would be vacuous.
 * `exc`: a labelled exception.
 No constructor commits an untested trial. Exact reals (rule 7).
 
@@ -89,17 +93,17 @@ converted back keeps only its second term — the first, `γ_θ`, picks up `α_m
 `δθ^{s_θ}/(−gᵀd)^{s_φ}`, picks up `α_max^{1−s_φ}`. So the rungs carry `αtop` explicitly. -/
 inductive Commit (r : ℝ) (αtop αmin : X → ℝ) (ExcOK : Exc → FSt X → FSt X → Prop) :
     Option Exc → FSt X → FSt X → Prop
-  | ladderF (st : FSt X) (j : ℕ) (hmin : αmin st.x ≤ αtop st.x * r ^ j)
+  | ladderF (st : FSt X) (j : ℕ) (hmin : j = 0 ∨ αmin st.x ≤ αtop st.x * r ^ j)
       (hfirst : ∀ i < j, ¬ Acceptable (P.strategy P.openRegion) η D st (αtop st.x * r ^ i))
       (h : FStep (P.strategy P.openRegion) η D st (αtop st.x * r ^ j)) :
       Commit r αtop αmin ExcOK none st ⟨D.trial st.x (αtop st.x * r ^ j), st.s⟩
-  | ladderH (st : FSt X) (j : ℕ) (hmin : αmin st.x ≤ αtop st.x * r ^ j)
+  | ladderH (st : FSt X) (j : ℕ) (hmin : j = 0 ∨ αmin st.x ≤ αtop st.x * r ^ j)
       (hfirst : ∀ i < j, ¬ Acceptable (P.strategy P.openRegion) η D st (αtop st.x * r ^ i))
       (h : HStep (P.strategy P.openRegion) D st (αtop st.x * r ^ j)) :
       Commit r αtop αmin ExcOK none st
         ⟨D.trial st.x (αtop st.x * r ^ j), st.s ∪ P.openRegion (curM D st)⟩
   | restore (st : FSt X) (y : X) (hθ : 0 < (curM D st).θ)
-      (hrej : ∀ j : ℕ, αmin st.x ≤ αtop st.x * r ^ j →
+      (hrej : ∀ j : ℕ, (j = 0 ∨ αmin st.x ≤ αtop st.x * r ^ j) →
         ¬ Acceptable (P.strategy P.openRegion) η D st (αtop st.x * r ^ j))
       (hm : (D.meas y).pair ∉ st.s) (hp : P.suffRed (curM D st) (D.meas y)) :
       Commit r αtop αmin ExcOK none st ⟨y, st.s ∪ P.openRegion (curM D st)⟩
@@ -182,7 +186,7 @@ theorem commit_none_cases {r : ℝ} {αtop αmin : X → ℝ} {ExcOK : Exc → F
         HStep (P.strategy P.openRegion) D st (αtop st.x * r ^ j) ∧
         st' = ⟨D.trial st.x (αtop st.x * r ^ j), st.s ∪ P.openRegion (curM D st)⟩) ∨
     (∃ y, 0 < (curM D st).θ ∧
-        (∀ j : ℕ, αmin st.x ≤ αtop st.x * r ^ j →
+        (∀ j : ℕ, (j = 0 ∨ αmin st.x ≤ αtop st.x * r ^ j) →
           ¬ Acceptable (P.strategy P.openRegion) η D st (αtop st.x * r ^ j)) ∧
         (D.meas y).pair ∉ st.s ∧ P.suffRed (curM D st) (D.meas y) ∧
         st' = ⟨y, st.s ∪ P.openRegion (curM D st)⟩) := by
@@ -417,7 +421,9 @@ theorem v021_theta_tendsto (hη : 0 < η) {M : ℝ} (hM : 0 < M) {s : X → ℝ}
 /-- **`wb_theorem2`'s rule rows IL6 and IL6R hold by construction for unlabelled v0.2.1 runs.**
 Every all-`none` labelled run is a classified `CriticalityRun` whose committed radius is the
 first acceptable rung (IL6: `Δ_k = r^j`, every earlier rung rejected) and whose restorations come
-only after every rung at or above `α_min` is rejected (IL6R, with `αmin k := αmin (seq k).x`).
+only after the first rung `j = 0` and every rung at or above `α_min` are rejected (IL6R, with
+`αmin k := αmin (seq k).x`; it includes `j = 0` since the first-rung change, and implies
+`wb_theorem2`'s IL6R form by `Or.inr`).
 Moreover (with `r < 1` and `α_min > 0` wherever `θ > 0`, `hαpos`) the rungs a restoration
 rejects are finitely many (`backtracking_finite`). The IL rows that are not rule rows (IL1–IL4,
 IL7θ, IL7φ) are untouched. `hαpos` is discharged by `alphaMin_pos` for W&B05's (18). One μ-phase
@@ -440,7 +446,7 @@ theorem v021_criticality_run (Dc : CritData X) {r : ℝ} (hr0 : 0 < r) (hr1 : r 
     ∃ R : CriticalityRun (P.strategy P.openRegion) η Dc, R.seq = seq ∧
       (∀ k, ∃ j, R.Δ k = r ^ j ∧
         ∀ i < j, ¬ Acceptable (P.strategy P.openRegion) η Dc.toLS (R.seq k) (r ^ i)) ∧
-      (∀ k, R.kind k = .restore → ∀ j : ℕ, αmin (R.seq k).x ≤ r ^ j →
+      (∀ k, R.kind k = .restore → ∀ j : ℕ, (j = 0 ∨ αmin (R.seq k).x ≤ r ^ j) →
         ¬ Acceptable (P.strategy P.openRegion) η Dc.toLS (R.seq k) (r ^ j)) ∧
       (∀ k, R.kind k = .restore → ∃ N : ℕ, ∀ j : ℕ, αmin (R.seq k).x ≤ r ^ j → j < N) := by
   set σ := P.strategy P.openRegion
@@ -455,7 +461,7 @@ theorem v021_criticality_run (Dc : CritData X) {r : ℝ} (hr0 : 0 < r) (hr1 : r 
         (∃ y, 0 < (curM Dc.toLS (seq k)).θ ∧ σ.member (seq k).s (Dc.toLS.meas y) ∧
           σ.hProgress (seq k).s (curM Dc.toLS (seq k)) (Dc.toLS.meas y) ∧
           seq (k + 1) = ⟨y, σ.hUpdate (seq k).s (curM Dc.toLS (seq k)) (Dc.toLS.meas y)⟩) ∧
-        (∀ j : ℕ, αmin (seq k).x ≤ r ^ j → ¬ Acceptable σ η Dc.toLS (seq k) (r ^ j)) ∧
+        (∀ j : ℕ, (j = 0 ∨ αmin (seq k).x ≤ r ^ j) → ¬ Acceptable σ η Dc.toLS (seq k) (r ^ j)) ∧
         ∃ N : ℕ, ∀ j : ℕ, αmin (seq k).x ≤ r ^ j → j < N) := by
     intro k
     rcases commit_none_cases P η Dc.toLS (hrun k) with
