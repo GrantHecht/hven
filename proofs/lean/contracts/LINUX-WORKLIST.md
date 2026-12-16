@@ -48,7 +48,7 @@ listed at the end so that the count is complete.
 - QP-1 | ASSERT @ S:10647 | `mj.qs.status != QpStatus::kInexact`
 - QP-2 | ASSERT @ S:11407 | `mj.qs.x.size() == st.n`
 - QP-3 | ASSERT @ S:10757 | on `kOptimal`: `qp.lower(i) <= qs.x(i) <= qp.upper(i)` for all `i`, exact (a ulp failure is FP-6 evidence)
-- QP-4 | TRACE @ S:10757 | `max_i |qs.x(i) - c_i| / w` with `w = min(Δ, qp.trust_region_radius)`, `c_i = clamp(0, lower_i, upper_i)`; replay asserts `<= 1` (stated tolerance)
+- QP-4 | TRACE @ S:10757 | `max_i |qs.x(i) - c_i|` (NaN-propagating max) and `w = min(Δ, qp.trust_region_radius)`, `c_i = clamp(0, lower_i, upper_i)`; replay asserts `max_i |qs.x(i) - c_i| <= w*(1 + tol)` (stated relative tolerance `tol`; no ratio: `w = 0` is legal, OC:164, and the assert is then exact; `w` may be `+inf`, then vacuous for non-NaN `qs.x`)
 - QP-5 | UNIT @ S:1291-1310 | `qp_failure_is_retryable`: boundary at exactly `lower - tol`/`upper + tol`, NaN entry, mis-sized `x`, each status
 - QP-6 | ASSERT @ S:10647 | each `qs.counters.diagnostics` field read by routing is `>= 0`
 - QP-7 | UNIT @ S:1354-1374 | `project_onto_subproblem_box`: the post-image lies in `[lower, upper] ∩ window`
@@ -62,6 +62,7 @@ listed at the end so that the count is complete.
 - QP-13 | UNIT @ S:1316-1341 | `choose_retry_rung`: the returned rung is never in `in.used`; each rung's own precondition (shrink: cuts; cold: warm non-empty; algebra/reg: walk-owned; reg: dependent-or-zero and a changed value)
 - QP-14 | UNIT @ S:1218-1226 and `qn_lift_bridge.cpp:133-143` | `predicted_decrease` (both forms) returns a non-finite value for a `p` holding `inf`, `-inf` or NaN, including at an entry with `g_i = 0`
 - QP-14 | ASSERT @ S:11417 | `!mj.qs.x.allFinite() → !std::isfinite(mj.ctx.pred_df)`
+- QP-15 | ASSERT @ S:11407 | `mj.qs.x.size() == st.n && mj.qs.x.allFinite()` (follows E3, so it also checks the projected answer; an OPEN CODE DEFECT until the v0.2.1 guard: expected to fire only if a QP path returns `optimal` with a non-finite `x`, which has not been shown)
 
 ## model-evaluation.md
 
@@ -159,6 +160,8 @@ listed at the end so that the count is complete.
 - EQ-6 | TRACE @ S:7440 | `st.eqb.basis.reduces()` at the restoration rows
 - EQ-7 | static check @ S (whole file) | the QP-9 per-field census also shows no write of the EQ-7 fields inside an eqb call (`refresh/hand_off_equality_basis`, `recompute_after_qp_failure` take `st.eqb`, not `st`; `drop_row_coordinate_carries` writes only `have_seed`)
 - EQ-7 | ASSERT @ S:10131-10169, 10851-10855, 11451-11455 | snapshot compare of the EQ-7 fields around each eqb call (runtime cross-check)
+- EQ-9 | TRACE @ major start, S:10172, S:10855, S:11451 | `eqb.on` at each point; the replay asserts `on` never rises after S:6200 and is `false` after S:11455
+- EQ-9 | static check @ S (whole file) | census of `eb.on =` / `eqb.on =` writes: S:4688, 4698, 4709 write `false`; S:6200 is the only other
 
 ## multiplier-proposals.md
 

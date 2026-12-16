@@ -75,7 +75,7 @@ contract.
 
 | Sheet | Oracle (design §1.4 / §4) | Rows | Assertable | Not assertable |
 |---|---|---|---|---|
-| [qp-subproblem.md](qp-subproblem.md) | `Qp`: the whole QP dispatch | 14 | 13 | 1 |
+| [qp-subproblem.md](qp-subproblem.md) | `Qp`: the whole QP dispatch | 15 | 14 | 1 |
 | [model-evaluation.md](model-evaluation.md) | `Ev`: model evaluation | 9 | 8 | 1 |
 | [linear-algebra.md](linear-algebra.md) | factorization outcomes the driver branches on | 7 | 5 | 2 |
 | [kkt-measurement.md](kkt-measurement.md) | `measure_kkt` and the feasibility gates | 6 | 6 | 0 |
@@ -87,7 +87,7 @@ contract.
 | [multiplier-proposals.md](multiplier-proposals.md) | `Pol`: polish and Hessian-free multipliers | 5 | 5 | 0 |
 | [environment.md](environment.md) | `Env`: callback, stop token, QP stop flag, clock | 9 | 8 | 1 |
 | [floating-point.md](floating-point.md) | the driver's own arithmetic | 18 | 15 | 3 |
-| **Total** | | **123** | **110** | **13** |
+| **Total** | | **124** | **111** | **13** |
 
 Also here: [sqp-driver-conformance-labels.md](sqp-driver-conformance-labels.md), the condition 1
 LABEL table (FINAL for P1, with its Lean mapping), and
