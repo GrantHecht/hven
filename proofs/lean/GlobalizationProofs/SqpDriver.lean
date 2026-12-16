@@ -1298,18 +1298,35 @@ def resumeState (cfg : Cfg) (s : DState σ) (o : SubOut σ) (xr : Vec σ.n) : DS
            fs := none, Δ := restartRadius cfg, rej := 0, counted := 0, qpFail := 0, rungs := ∅,
            pending := none, fp := none, stale := true, haveSeed := false }
 
-/-- RS-10/RS-11/RS-15: the exit writes (S:8355-8383, 8522-8770): `x` moves to the read-back
-point when finite, kept, and not reverted by the no-worse gate or a stop; `λ` from the sub's
-selectors (zero on the non-finite exit); the latch from the sub. `ev` is not updated (S:8530). -/
+/-- RS-10/RS-11/RS-15: the exit writes (S:8355-8383, 8522-8770). What moves, by branch:
+* **kept restored point** (finite read-back, not stopped, and a certified `kInfeasible` or no
+  worse than the entry): `x := xr` (S:8529), `atStart := false` (S:8531), `λ` from the sub's
+  selectors (S:8536-8537); the latch from the sub.
+* **no-worse revert** (S:8745-8756: not a certified `kInfeasible`, not stopped, worse than the
+  entry): `x`, `λ` and `atStart` go back to the entry values stashed at S:8525-8528
+  (`st.at_start = entry_at_start`, S:8754). The model writes that as "unchanged": the state
+  `exitState` receives is the requester's, whose `x`, `λ`, `atStart` the admission writes do
+  not touch. Only the latch moves.
+* **stopped phase** (`stopped_in_recovery`, S:8333): the revert test is skipped (S:8746), and
+  `return_entry_point` (S:8336-8349) puts back `x`, `λ` and `at_start` from the restoration-entry
+  stash (S:7321-7327) on both exits (S:8376-8377, S:8762-8763). Also "unchanged"; only the latch
+  moves. This holds on the non-finite exit too: its `λ := 0` (S:8362-8363) is undone by the
+  stash restore.
+* **non-finite exit, not stopped** (S:8355-8383): `λ := 0`, `x` and `atStart` kept.
+`ev` is never updated on an exit (S:8530 sets `ev_lags_x` instead). -/
 def exitState (s : DState σ) (o : SubOut σ) : DState σ :=
   let keep : Prop := o.kktFin = true ∧ o.stopped = false ∧
     (o.status = .infeasible ∧ o.certified = true ∨ o.noWorse = true)
+  let nonFin : DState σ :=
+    if o.stopped = true then { s with latch := o.latch }
+    else { s with lamE := 0, lamI := 0, latch := o.latch }
   match o.xr with
   | some xr =>
-    if o.kktFin = false then { s with lamE := 0, lamI := 0, latch := o.latch }
-    else if keep then { s with x := xr, lamE := o.lamE, lamI := o.lamI, latch := o.latch }
+    if o.kktFin = false then nonFin
+    else if keep then
+      { s with x := xr, lamE := o.lamE, lamI := o.lamI, atStart := false, latch := o.latch }
     else { s with latch := o.latch }
-  | none => { s with lamE := 0, lamI := 0, latch := o.latch }
+  | none => nonFin
 
 /-- RS-17: the sub-driver's radius options (S:7542-7545): `Δinit := isfinite(Δ) ? max(Δ, restart)
 : Δmax`, `Δmax := max(Δmax, Δinit)`, `Δmin` inherited; the role is `sub` and

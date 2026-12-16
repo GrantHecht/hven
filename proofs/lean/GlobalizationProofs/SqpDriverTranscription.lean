@@ -503,7 +503,7 @@ theorem restoStep_resumed {o₁ o₂ : SubOut σ} {s' : DState σ}
       rcases hq with ⟨rfl, -⟩ | ⟨rfl, -⟩ <;>
         exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
-/-- The exit writes touch only `x`, `λ` and the latch. -/
+/-- The exit writes touch only `x`, `λ`, `atStart` and the latch. -/
 theorem exitState_frame (q : DState σ) (o : SubOut σ) :
     (exitState q o).resto = q.resto ∧ (exitState q o).stepsAccepted = q.stepsAccepted ∧
       (exitState q o).Δ = q.Δ ∧ (exitState q o).funnel = q.funnel ∧ (exitState q o).fs = q.fs ∧
@@ -514,8 +514,8 @@ theorem exitState_frame (q : DState σ) (o : SubOut σ) :
   split <;> (try split_ifs) <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 /-- **RS-10/11/15: an exit keeps the radius, the funnel, the watch and the routing counters**
-(S:8355-8383, 8522-8770): only `x`, `λ`, the latch and the restoration book move, and one entry
-was counted. INVALIDATED BY: a write added to the exit paths. -/
+(S:8355-8383, 8522-8770): only `x`, `λ`, `atStart`, the latch and the restoration book move,
+and one entry was counted. INVALIDATED BY: a write added to the exit paths. -/
 theorem restoStep_exited {o₁ o₂ : SubOut σ} {s' : DState σ}
     (h : restoStep cfg s o₁ o₂ = .exited s') :
     s'.resto.entries = s.resto.entries + 1 ∧ s'.resto.accAtResume = s.resto.accAtResume ∧

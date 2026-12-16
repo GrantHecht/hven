@@ -588,3 +588,9 @@ P1 review fix round, 2026-12-16 (lead rulings on the review of `d1741ec25`; reco
     S:6942) before the S:10405 clear. `O.lad` takes the same input (the IPQP fallback's report is
     produced inside the dispatch); `O.soc` keeps `dispS` (S:11555-11570 runs after the clear).
     Lemmas `qpIn_pending`, `ansOk_qp_pending`.
+12. **P1 review fix round 2026-12-16, finding 2.** `exitState` writes `atStart := false` on a kept
+    restored point (S:8531); the no-worse revert restores the entry value (S:8754), which the
+    model writes as "unchanged". Stop case: a stopped phase returns the entry point through
+    `return_entry_point` (S:8336-8349, stash S:7321-7327) on both exits (S:8376-8377,
+    S:8762-8763), so `keep`'s `stopped = false` was right; the non-finite exit's `λ := 0` is now
+    skipped when stopped (the stash restore undoes it).

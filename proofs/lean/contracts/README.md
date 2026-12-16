@@ -252,3 +252,16 @@ P1 stays UNREVIEWED until the scoped re-review.
     `*engine_` with a fresh override. New lemmas `qpIn_pending` (the dispatch input's `pending`
     is the major-start state's; `dispS`'s is `none`) and `ansOk_qp_pending` (on admitted answers
     the QP oracle admitted `a.qs` at an input carrying that rung).
+19. **P1 review fix round 2026-12-16, finding 2: `exitState` never wrote `atStart`.** The code
+    sets `st.at_start = false` when it takes the restored point (S:8531) and restores the entry
+    value only on the no-worse revert (S:8754, from the S:8528 stash). Fix: `exitState`'s keep
+    branch writes `atStart := false`; the revert branch leaves the requester's `atStart`, `x`
+    and `λ` (the entry values: the admission writes touch none of them), and the docstring
+    lists what moves per branch. **The stop case**, re-checked: when `stopped_in_recovery`
+    (S:8333) the revert test is skipped (S:8745-8746), and `return_entry_point` (S:8336-8349)
+    puts back `x`, `λ` and `at_start` from the restoration-entry stash (S:7321-7327) on BOTH
+    exits (S:8376-8377 non-finite, S:8762-8763 general). The keep branch was right to require
+    `stopped = false`. One defect found and corrected: on the non-finite exit the model zeroed
+    `λ` even when stopped, but the stash restore undoes the S:8362-8363 zeroing, so a stopped
+    non-finite exit now leaves `λ` (only the latch moves). RS-10 and RS-11 in
+    `restoration-subsolve.md` gain the same two facts.
