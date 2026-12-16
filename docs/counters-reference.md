@@ -6300,3 +6300,4 @@ Interior-point KKT: the curvature tests of ipm.curvature_tests that ran because 
 Tier: experimental | Since: 0.2.1 | Owner: `ipm.line_search_alpha_min` | Written only when `ipm.line_search_alpha_min` is true
 
 Interior-point line search: second-order corrections accepted (Waechter-Biegler 2006 A-5.5 to A-5.9), run right after the main ladder's first trial is rejected; each replaced that iteration's step and no shorter trial ran. Attempts are counted by soc_steps. Owned by ipm.line_search_alpha_min: written only when it is set.
+
