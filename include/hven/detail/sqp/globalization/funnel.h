@@ -372,7 +372,8 @@ class GlobalizationStrategy {
 /// bit-identity proof held fixed; pruning owes its own proof.
 class FunnelStrategy final : public GlobalizationStrategy {
   public:
-    /// @brief Eq. (9): tau_0 = max(tau_bar, kappa_bar * h_0).
+    /// @brief Eq. (9): tau_0 = max(tau_bar, kappa_bar * h_0); also leaves the
+    /// full-step mode off and the last reject cause kNone (a new solve).
     /// @throws std::invalid_argument On a negative or non-finite h0: a funnel
     ///   seeded from garbage silently mis-scales every later verdict, and +inf
     ///   specifically would make Eq. (8) accept everything forever.
@@ -402,9 +403,10 @@ class FunnelStrategy final : public GlobalizationStrategy {
     /// a caller resuming from outside its own funnel instead of reporting the
     /// width that behaviour implies.
     ///
-    /// Also the ONLY way out of the full-step mode: both callers (restoration
-    /// resume, full-step watchdog) are the same event to this class, and
-    /// neither may leave the mode armed.
+    /// Also the only way out of the full-step mode within a solve: both callers
+    /// (restoration resume, full-step watchdog) are the same event to this
+    /// class, and neither may leave the mode armed. reset() starts a new solve
+    /// without the mode.
     ///
     /// @throws std::invalid_argument On negative/non-finite h_restored;
     ///   std::logic_error on a call before the first reset() (no width to
@@ -413,7 +415,8 @@ class FunnelStrategy final : public GlobalizationStrategy {
 
     /// Enters the full-step mode. Callable only after reset() (a started
     /// solve's state; its eventual exit re-bases a width that must exist);
-    /// idempotent while armed. Nothing but resume_from_restoration() leaves it.
+    /// idempotent while armed. Within a solve nothing but resume_from_restoration()
+    /// leaves it; reset() (a new solve) clears it.
     /// @throws std::logic_error If called before reset(h0).
     void begin_full_step() {
         if (!initialized_) {
