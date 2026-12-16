@@ -46,6 +46,8 @@ using hven::detail::FunnelAcceptance;
 using hven::detail::kFunnelBeta;
 using hven::detail::kFunnelInitialUpperBound;
 using hven::detail::kFunnelKappa;
+using hven::detail::kThetaMaxFact;
+using hven::detail::kThetaMinFact;
 using HvenTest::pm;
 
 // Priming: run the FIRST is_iterate_acceptable() so the width is derived from
@@ -462,6 +464,35 @@ TEST(FunnelAcceptance, EntryBeforeFirstCallStashesInfinityExitStaysWide) {
     EXPECT_TRUE(std::isinf(a.stashed_funnel_width()));
     a.notify_switch_to_optimality(pm(2.0, 0.0, 0.0));
     EXPECT_TRUE(std::isinf(a.funnel_width()));
+}
+
+// θ_min/θ_max across a restoration phase (v0.2.1 E1), as for the filter: the original problem's
+// θ₀ = 5e4 (width 7.5e4, θ_max = 5e8), the nested phase's θ₀ = 0 (width τ̄ = 1, θ_max = 1e4). With
+// set_restore_switching_bounds_on_return the return restores the pair beside the width, and the
+// original problem's h-type trial 2e4 -> 1.5e4 (inside β times the re-based width) is accepted.
+TEST(FunnelAcceptance, ReturnPutsTheOriginalThetaBoundsBack) {
+    FunnelAcceptance a;
+    a.set_restore_switching_bounds_on_return(true);
+    FunnelPrimeRejecting(a, 5.0e4, 8.0e4);
+    a.notify_switch_to_feasibility(pm(5.0e4, 0.0, 0.0));
+    FunnelPrimeRejecting(a, 0.0, 2.0);
+    EXPECT_EQ(a.theta_max(), kThetaMaxFact) << "the phase derives its own pair";
+    a.notify_switch_to_optimality(pm(2.0e4, 0.0, 0.0));
+    EXPECT_EQ(a.funnel_width(), kFunnelKappa * 7.5e4 + (1.0 - kFunnelKappa) * 2.0e4);
+    EXPECT_EQ(a.theta_min(), kThetaMinFact * 5.0e4);
+    EXPECT_EQ(a.theta_max(), kThetaMaxFact * 5.0e4);
+    EXPECT_TRUE(FunnelHType(a, 2.0e4, 1.5e4));
+}
+
+// Not asked (the proximal switch off the experimental key): v0.2.0, the phase's pair stays.
+TEST(FunnelAcceptance, ReturnKeepsThePhasesThetaBoundsWhenNotAsked) {
+    FunnelAcceptance a;
+    FunnelPrimeRejecting(a, 5.0e4, 8.0e4);
+    a.notify_switch_to_feasibility(pm(5.0e4, 0.0, 0.0));
+    FunnelPrimeRejecting(a, 0.0, 2.0);
+    a.notify_switch_to_optimality(pm(2.0e4, 0.0, 0.0));
+    EXPECT_EQ(a.theta_max(), kThetaMaxFact);
+    EXPECT_FALSE(FunnelHType(a, 2.0e4, 1.5e4));
 }
 
 // Throw guards on mis-ordered transitions (T6): a second entry without an

@@ -58,6 +58,8 @@ using hven::detail::kFilterGammaTheta;
 using hven::detail::kFilterMaxResets;
 using hven::detail::kFilterResetTrigger;
 using hven::detail::kKappaResto;
+using hven::detail::kThetaMaxFact;
+using hven::detail::kThetaMinFact;
 using HvenTest::pm;
 
 // Priming: run the FIRST is_iterate_acceptable() so the base captures θ₀ and
@@ -656,6 +658,37 @@ TEST(FilterRestoration, FreeModeHookKeepsTheStash) {
     a.reset_barrier_history();
     EXPECT_TRUE(a.in_feasibility_phase());
     EXPECT_EQ(a.stashed_filter_size(), stashed);
+}
+
+// θ_min/θ_max across a restoration phase (v0.2.1 E1). The nested l1 phase's first iterate is
+// feasible for its own problem (θ₀ = 0), so the phase derives θ_max = 1e4; the original problem
+// stood at θ₀ = 5e4 (θ_max = 5e8). With set_restore_switching_bounds_on_return the return puts
+// the original pair back, and a trial of the original problem at θ = 1.5e4 -- an h-type
+// reduction from 2e4, acceptable to the restored filter (its exit entry is at θ ≈ 2e4) -- is no
+// longer refused at the phase's ceiling.
+TEST(FilterRestoration, ReturnPutsTheOriginalThetaBoundsBack) {
+    FilterAcceptance a;
+    a.set_restore_switching_bounds_on_return(true);
+    FilterPrimeCeilingReject(a, 5.0e4);
+    a.notify_switch_to_feasibility(pm(5.0e4, 0.0, 0.0));
+    FilterPrimeCeilingReject(a, 0.0);
+    EXPECT_EQ(a.theta_max(), kThetaMaxFact) << "the phase derives its own pair";
+    a.notify_switch_to_optimality(pm(2.0e4, 0.0, 0.0));
+    EXPECT_EQ(a.theta_min(), kThetaMinFact * 5.0e4);
+    EXPECT_EQ(a.theta_max(), kThetaMaxFact * 5.0e4);
+    EXPECT_TRUE(FilterHType(a, 2.0e4, 0.0, 1.5e4, 0.0));
+}
+
+// Not asked (the proximal switch off the experimental `ipm.line_search_alpha_min`): the phase's
+// pair stays in force after the return, as in v0.2.0.
+TEST(FilterRestoration, ReturnKeepsThePhasesThetaBoundsWhenNotAsked) {
+    FilterAcceptance a;
+    FilterPrimeCeilingReject(a, 5.0e4);
+    a.notify_switch_to_feasibility(pm(5.0e4, 0.0, 0.0));
+    FilterPrimeCeilingReject(a, 0.0);
+    a.notify_switch_to_optimality(pm(2.0e4, 0.0, 0.0));
+    EXPECT_EQ(a.theta_max(), kThetaMaxFact);
+    EXPECT_FALSE(FilterHType(a, 2.0e4, 0.0, 1.5e4, 0.0));
 }
 
 // ===========================================================================

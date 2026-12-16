@@ -238,10 +238,16 @@ class RecordingWrapper final : public AcceptanceStrategy {
     bool drives_classic_path() const override { return inner_->drives_classic_path(); }
     void notify_switch_to_feasibility(const ProgressMeasures &c) override {
         history_mus_.clear();
+        if (const auto *s = dynamic_cast<const hven::detail::SwitchingAcceptance *>(inner_.get()))
+            theta_max_at_entry_.push_back(s->theta_max());
         inner_->notify_switch_to_feasibility(c);
     }
     void notify_switch_to_optimality(const ProgressMeasures &c) override {
+        if (const auto *s = dynamic_cast<const hven::detail::SwitchingAcceptance *>(inner_.get()))
+            theta_max_in_phase_.push_back(s->theta_max());
         inner_->notify_switch_to_optimality(c);
+        if (const auto *s = dynamic_cast<const hven::detail::SwitchingAcceptance *>(inner_.get()))
+            theta_max_after_return_.push_back(s->theta_max());
     }
     void append_diagnostics(hven::IpmPhaseReport &r) const override {
         inner_->append_diagnostics(r);
@@ -278,6 +284,9 @@ class RecordingWrapper final : public AcceptanceStrategy {
     // of the phase's trials.
     int mixed_mu_trials_ = 0;
     std::vector<double> phase_mus_;
+    // theta_max of a switching strategy at each restoration entry (the original problem's), at
+    // the return before and after notify_switch_to_optimality.
+    std::vector<double> theta_max_at_entry_, theta_max_in_phase_, theta_max_after_return_;
     std::vector<double> history_mus_;
 
   private:
@@ -348,6 +357,24 @@ SolveRecord run_with(hven::IpmOptions o, int reject_nested_ladder, const Eigen::
 
 double l1_violation(const Eigen::VectorXd &x) {
     return std::abs(x[0] * x[0] - x[1] - 1.0) + std::abs(x[0] - x[2] - 0.5);
+}
+
+// v0.2.1 E1: a nested return puts the original problem's theta_max back. The phase starts at its
+// own theta_0 = 0 (theta_max 1e4); left in force, its ceiling would refuse every original trial
+// above 1e4. Here the start is scaled so the original pair is not 1e4 itself.
+TEST(NestedRestorationSolver, TheReturnRestoresTheOriginalProblemsThetaMax) {
+    for (const bool key : {false, true}) {
+        SCOPED_TRACE(key);
+        const SolveRecord r = run("filter_l1", 0, kStart, key);
+        ASSERT_NE(r.wrapper, nullptr);
+        ASSERT_FALSE(r.wrapper->theta_max_after_return_.empty()) << "no nested return";
+        for (std::size_t i = 0; i < r.wrapper->theta_max_after_return_.size(); ++i) {
+            SCOPED_TRACE(i);
+            EXPECT_EQ(r.wrapper->theta_max_after_return_[i], r.wrapper->theta_max_at_entry_[i]);
+            EXPECT_NE(r.wrapper->theta_max_in_phase_[i], r.wrapper->theta_max_at_entry_[i])
+                << "vacuous: the phase's pair equals the original one";
+        }
+    }
 }
 
 // End to end: each nested preset enters the phase on this program, returns, and solves it.

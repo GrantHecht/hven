@@ -61,6 +61,9 @@ enum class RejectionCause {
 /// Bounds: θ_min = kThetaMinFact·max(1,θ₀) and θ_max = kThetaMaxFact·max(1,θ₀),
 /// fixed once per phase from θ₀ — the infeasibility of the first current
 /// iterate seen after reset() — via a lazy initialization, not an argument.
+/// Across a
+/// restoration phase the original problem's pair is stashed at the entry, the phase derives
+/// its own, and the return puts the original pair back (set_restore_switching_bounds_on_return).
 ///
 /// ACCEPTANCE ORDER (every trial passes through it in order):
 ///   1. θ_max ceiling (Eq. 21): θ(trial) > θ_max ⇒ reject (kCeiling).
@@ -111,6 +114,11 @@ class SwitchingAcceptance : public AcceptanceStrategy {
     /// and defer to the subclass's own bound-tracking reset.
     void reset() override;
 
+    /// See AcceptanceStrategy::set_restore_switching_bounds_on_return.
+    void set_restore_switching_bounds_on_return(bool on) override {
+        restore_switching_bounds_on_return_ = on;
+    }
+
     /// Selects the GENERIC driving path in compute_step.
     bool drives_classic_path() const override { return false; }
 
@@ -135,8 +143,30 @@ class SwitchingAcceptance : public AcceptanceStrategy {
     /// (the first current iterate of a phase IS θ₀). For a reader outside the template method
     /// (minimum_step_length), which may run before any trial reached it.
     double switching_theta_min(const ProgressMeasures &current) const {
-        return bounds_initialized_ ? theta_min_
-                                   : kThetaMinFact * std::max(1.0, current.infeasibility);
+        return theta_bounds_initialized_ ? theta_min_
+                                         : kThetaMinFact * std::max(1.0, current.infeasibility);
+    }
+
+    /// The restoration entry's half of the θ_min/θ_max hand-over: keeps the original problem's
+    /// pair aside and re-arms the derivation, so the phase derives its own from its first
+    /// iterate. Called by a subclass's notify_switch_to_feasibility.
+    void stash_switching_bounds() {
+        stashed_theta_min_ = theta_min_;
+        stashed_theta_max_ = theta_max_;
+        stashed_theta_bounds_initialized_ = theta_bounds_initialized_;
+        theta_bounds_initialized_ = false;
+    }
+
+    /// The return's half: puts the original problem's pair back when
+    /// set_restore_switching_bounds_on_return(true) was called; otherwise the phase's pair stays
+    /// in force (v0.2.0) until the next reset() re-derives it. Called by a subclass's
+    /// notify_switch_to_optimality.
+    void restore_switching_bounds() {
+        if (!restore_switching_bounds_on_return_)
+            return;
+        theta_min_ = stashed_theta_min_;
+        theta_max_ = stashed_theta_max_;
+        theta_bounds_initialized_ = stashed_theta_bounds_initialized_;
     }
 
     /// Abstract base: only a concrete filter/funnel subclass may construct.
@@ -212,8 +242,18 @@ class SwitchingAcceptance : public AcceptanceStrategy {
 
     /// set_roundoff_relaxation's flag (experimental key `ipm.line_search_alpha_min`).
     bool roundoff_relaxation_ = false;
-    /// Lazy-init flag; re-armed by reset().
+    /// Lazy-init flag of the subclass's own state (initialize_bounds); re-armed by reset().
     bool bounds_initialized_ = false;
+    /// Lazy-init flag of θ_min/θ_max; re-armed by reset() and by a restoration entry
+    /// (stash_switching_bounds()).
+    bool theta_bounds_initialized_ = false;
+    /// set_restore_switching_bounds_on_return's flag.
+    bool restore_switching_bounds_on_return_ = false;
+    /// The original problem's θ_min/θ_max (and whether they had been derived) across a
+    /// restoration phase.
+    double stashed_theta_min_ = 0.0;
+    double stashed_theta_max_ = 0.0;
+    bool stashed_theta_bounds_initialized_ = false;
     /// True from an accept until the next acceptance test, reset() or switch.
     bool retraction_armed_ = false;
     double theta_min_ = 0.0;

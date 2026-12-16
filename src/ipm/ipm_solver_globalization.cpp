@@ -2138,6 +2138,7 @@ RecoveryChain::Action FeasibilitySwitchRecovery::on_step_rejected(
 
 void SwitchingAcceptance::reset() {
     bounds_initialized_ = false;
+    theta_bounds_initialized_ = false;
     retraction_armed_ = false;
     reset_bounds();
 }
@@ -2201,11 +2202,17 @@ bool SwitchingAcceptance::is_iterate_acceptable(const ProgressMeasures &current,
 
     // Lazy per-phase initialization (see the file-top formulation): θ₀ is the
     // FIRST current.infeasibility seen since the last reset().
-    if (!bounds_initialized_) {
+    // θ_min/θ_max have their own flag: a restoration return may put back the original
+    // problem's pair while the subclass's state stays initialized. Outside restoration the two
+    // flags move together, as the one flag did in v0.2.0.
+    if (!theta_bounds_initialized_) {
         const double theta_0 = current.infeasibility;
         theta_min_ = kThetaMinFact * std::max(1.0, theta_0);
         theta_max_ = kThetaMaxFact * std::max(1.0, theta_0);
-        initialize_bounds(theta_0);
+        theta_bounds_initialized_ = true;
+    }
+    if (!bounds_initialized_) {
+        initialize_bounds(current.infeasibility);
         bounds_initialized_ = true;
     }
 
@@ -2378,6 +2385,7 @@ void FunnelAcceptance::notify_switch_to_feasibility(const ProgressMeasures &curr
     // flag is set FIRST so the phase-aware reset_bounds() preserves the stash
     // just written. See (5b) in funnel_acceptance.h.
     stashed_width_ = width_;
+    stash_switching_bounds();
     in_feasibility_phase_ = true;
     this->reset();
 }
@@ -2403,6 +2411,8 @@ void FunnelAcceptance::notify_switch_to_optimality(const ProgressMeasures &curre
     // dropped by the next reset() OUTSIDE the phase.
     width_ = stashed_width_;
     width_ = convex_combination(width_, current_progress.infeasibility, kFunnelKappa);
+    // θ_min/θ_max: the original problem's pair, when set_restore_switching_bounds_on_return.
+    restore_switching_bounds();
     in_feasibility_phase_ = false;
     // The saved width belonged to the feasibility phase just left.
     disarm_retraction();
@@ -2667,6 +2677,7 @@ void FilterAcceptance::notify_switch_to_feasibility(const ProgressMeasures &curr
     stashed_successive_filter_rejections_ = successive_filter_rejections_;
     stashed_n_filter_resets_ = n_filter_resets_;
     stashed_last_rejection_was_filter_ = last_rejection_was_filter_;
+    stash_switching_bounds();
 
     // Enter feasibility mode, then reinitialize fresh working state via the
     // reset() machinery (re-arms the lazy θ₀ init so the feasibility phase
@@ -2706,15 +2717,19 @@ void FilterAcceptance::notify_switch_to_optimality(const ProgressMeasures &curre
     // (bounds_initialized_ stays true from the feasibility phase), because
     // re-arming it would make the next optimality is_iterate_acceptable call
     // initialize_bounds(), which clears the filter — wiping the very state just
-    // restored. The θ_min/θ_max thresholds therefore retain their feasibility-
-    // phase values until the next phase-boundary reset (see the base-bounds
-    // divergence note); this affects only the heuristic switching/ceiling
-    // scalars, not the restored filter membership/dominance semantics.
+    // restored. θ_min/θ_max are put back separately (restore_switching_bounds()
+    // below) for the nested l1 phase, and for the proximal switch under the
+    // experimental `ipm.line_search_alpha_min`; otherwise they keep the
+    // feasibility phase's values until the next reset() (v0.2.0; see the
+    // base-bounds note in filter_acceptance.h). They are not heuristic scalars:
+    // θ_max is the ceiling (21) that rejects every trial above it, and the nested
+    // phase starts at θ₀ = 0, which makes it 1e4.
     filter_ = stashed_filter_;
     successive_filter_rejections_ = stashed_successive_filter_rejections_;
     n_filter_resets_ = stashed_n_filter_resets_;
     last_rejection_was_filter_ = stashed_last_rejection_was_filter_;
     filter_.augment(phi_exit, theta_exit);
+    restore_switching_bounds();
     // The saved filter belonged to the feasibility phase just left.
     disarm_retraction();
 

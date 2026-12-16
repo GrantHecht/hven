@@ -90,6 +90,14 @@ class AcceptanceStrategy {
     /// state survive, because the restoration-exit test reduces against it.
     virtual void reset() = 0;
 
+    /// @brief Puts the original problem's θ_min and θ_max back at the restoration return
+    /// (notify_switch_to_optimality), in place of those the restoration phase derived from its
+    /// own first iterate. Set once at construction: for the nested l1 restoration (whose phase
+    /// starts at θ_0 = 0, so its pair is 1e-4 and 1e4), and for the proximal switch under the
+    /// experimental key `ipm.line_search_alpha_min`. Default no-op: only the switching
+    /// strategies have the pair.
+    virtual void set_restore_switching_bounds_on_return(bool on) { (void)on; }
+
     /// @brief Free-mode barrier hook (experimental key `ipm.acceptance_reset_on_free_mu` only):
     /// called at every iteration the barrier governor spends in its free mode (Nocedal, Wächter
     /// & Waltz 2009 §5: there the line search enforces progress in "a filter (without history)"

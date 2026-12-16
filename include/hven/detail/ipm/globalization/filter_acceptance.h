@@ -158,14 +158,17 @@ class Filter {
 ///    tolerance is a member defaulting to Settings' econ_tol_ default and
 ///    injected from the live setting by the solver seam at every build; the
 ///    polymorphic interface is unchanged (concrete-class setter).
-///  - Base theta_min/theta_max are NOT byte-stashed (they live privately in
-///    the base): entry re-arms the lazy init; exit restores the filter directly
-///    but deliberately leaves the init armed-as-initialized — re-arming there
-///    would clear the just-restored filter. Consequence: after exit the ceiling
-///    retains feasibility-phase values until the next phase-boundary reset —
-///    LOOSER than a byte-restore (feasibility theta_0 is the high entry
-///    infeasibility), affecting only the heuristic scalars, never membership or
-///    dominance, and self-healing at the next mu-event/reset.
+///  - Base theta_min/theta_max: the entry stashes the original problem's pair
+///    and re-arms its derivation (the phase derives its own from its first
+///    iterate, as Ipopt's restoration acceptor does); the exit restores the
+///    filter directly, leaving the subclass init armed-as-initialized —
+///    re-arming there would clear the just-restored filter — and puts the
+///    original pair back under set_restore_switching_bounds_on_return (the
+///    nested l1 phase; the proximal switch under the experimental
+///    `ipm.line_search_alpha_min`). Without it (the proximal switch off the
+///    key, v0.2.0) the phase's pair stays in force until the next reset(). The
+///    nested phase starts at theta_0 = 0, so its pair is (1e-4, 1e4): left in
+///    force after the return, the ceiling (21) rejects every trial above 1e4.
 ///
 /// Ownership: no SolverContext reference and no NLP evaluation — a pure
 /// function of its ProgressMeasures arguments plus the filter/counter state.

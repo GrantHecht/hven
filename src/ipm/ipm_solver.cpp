@@ -1239,6 +1239,13 @@ void hven::detail::IpmSolverImpl::rebuild_globalization_components() {
         // So does the funnel's published width update (KLV 2026 Eq. (13)).
         this->acceptance_->set_published_width_update(true);
     }
+    // The original problem's θ_min/θ_max come back at a restoration return: always for the
+    // nested l1 phase (its own pair, derived from its θ_0 = 0, is (1e-4, 1e4), and its ceiling
+    // would reject every trial of the original problem above 1e4), for the proximal switch
+    // under the experimental `ipm.line_search_alpha_min` only (off it the v0.2.0 behaviour).
+    if (this->opts_.advanced.restoration_mode == IpmRestorationMode::kL1Nested ||
+        this->experimental_.line_search_alpha_min)
+        this->acceptance_->set_restore_switching_bounds_on_return(true);
 
     // The step-length globalization mechanism. Stateless (holds
     // NO solver state per GlobalizationMechanism's ownership rule) — every call
