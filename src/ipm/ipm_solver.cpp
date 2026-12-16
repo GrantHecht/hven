@@ -404,7 +404,8 @@ void hven::detail::IpmSolverImpl::record_solve(const IpmResult &result,
 
 void hven::detail::IpmSolverImpl::apply_reset_slacks(Eigen::Ref<Eigen::VectorXd> S,
                                                      Eigen::Ref<Eigen::VectorXd> FXI) const {
-    detail::apply_reset_slacks(S, FXI, this->slack_vars_, opts_.advanced.negative_slack_reset);
+    detail::complete_slack_residuals(S, FXI, this->slack_vars_, opts_.advanced.negative_slack_reset,
+                                     this->slack_reset_rule());
 }
 
 // max_step_to_boundary lives on BacktrackingLineSearch
@@ -1897,13 +1898,25 @@ double hven::detail::IpmSolverImpl::original_infeasibility_inf() const {
 // The trial evaluator's residual completion (modern_eval_trial_point; the classic evaluators
 // share it through apply_reset_slacks), at the current point, without writing XSL. See the
 // declaration in ipm_solver_impl.h.
-void hven::detail::IpmSolverImpl::nested_completed_residuals(ConstEigenRef<Eigen::VectorXd> XSL) {
+void hven::detail::IpmSolverImpl::nested_completed_residuals(ConstEigenRef<Eigen::VectorXd> XSL,
+                                                             bool phase_row) {
     const int ec = this->equal_cons_;
     const int ic = this->inequal_cons_;
     const double nsr = opts_.advanced.negative_slack_reset;
     this->resto_completed_cons_scratch_.resize(ec + ic);
     this->resto_completed_cons_scratch_.head(ec) = this->resto_ec_scratch_;
     this->resto_completed_slacks_scratch_ = XSL.segment(this->primal_vars_, this->slack_vars_);
+    // The experimental `ipm.slack_reset_rule` 1 or 2: the original problem's rows complete by the
+    // rule the outer iteration top applies on return; the phase's own rows (phase_row) are the
+    // committed g + s, which the phase top has already completed against g + n - p.
+    if (const SlackResetRule rule = this->slack_reset_rule(); rule != SlackResetRule::kReset)
+        [[unlikely]] {
+        this->resto_completed_cons_scratch_.tail(ic) = this->resto_ig_scratch_;
+        detail::complete_slack_residuals(this->resto_completed_slacks_scratch_,
+                                         this->resto_completed_cons_scratch_.tail(ic), ic, nsr,
+                                         phase_row ? SlackResetRule::kNone : rule);
+        return;
+    }
     for (int i = 0; i < ic; i++) {
         const double g = this->resto_ig_scratch_[i];
         double &s = this->resto_completed_slacks_scratch_[i];
@@ -1914,6 +1927,27 @@ void hven::detail::IpmSolverImpl::nested_completed_residuals(ConstEigenRef<Eigen
             this->resto_completed_cons_scratch_[ec + i] = g + std::max(s, nsr);
         }
     }
+}
+
+// The experimental grow-only slack rule inside a nested phase, at the iteration top: each slack
+// with s < -(g + n - p) takes that value in XSL (the reset the trials apply, so the committed
+// point is the tested one), and the slack-completed g + s and the condensed r~ are formed again.
+void hven::detail::IpmSolverImpl::nested_grow_slacks(Eigen::VectorXd &XSL, Eigen::VectorXd &RHS,
+                                                     double mu) {
+    const int pv = this->primal_vars_;
+    const int sv = this->slack_vars_;
+    const int ec = this->equal_cons_;
+    const int ic = this->inequal_cons_;
+    this->resto_grow_shift_scratch_.resize(ec + ic);
+    this->restoration_->trial_residual_shift(0.0, this->resto_grow_shift_scratch_.head(ec),
+                                             this->resto_grow_shift_scratch_.tail(ic));
+    this->resto_ic_scratch_ = this->resto_ig_scratch_;
+    detail::complete_slack_residuals(XSL.segment(pv, sv), this->resto_ic_scratch_, ic,
+                                     opts_.advanced.negative_slack_reset, SlackResetRule::kGrowOnly,
+                                     this->resto_grow_shift_scratch_.data() + ec);
+    this->restoration_->condensed_residuals(mu, this->resto_ec_scratch_, this->resto_ic_scratch_,
+                                            XSL.segment(pv + sv, ec), XSL.tail(ic),
+                                            RHS.segment(pv + sv, ec), RHS.tail(ic));
 }
 
 hven::detail::ProgressMeasures
@@ -3312,6 +3346,8 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
     ctx.free_mu_sigma_min_ = this->experimental_.free_mu_sigma_min;
     // The experimental barrier model slope (`ipm.barrier_model_slope`, default off).
     ctx.barrier_model_slope_ = this->experimental_.barrier_model_slope;
+    // The experimental slack completion rule (`ipm.slack_reset_rule`, default 0 = kReset).
+    ctx.slack_reset_rule_ = this->slack_reset_rule();
     // Under the minimum-step ladder a second-order correction runs inside the main ladder, right
     // after its first trial (W&B 2006 A-5.4 to A-5.10), not after the whole ladder.
     if (this->experimental_.line_search_alpha_min && this->soc_link_ != nullptr) {
@@ -3621,6 +3657,8 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
                                              this->restoration_->is_nested();
             if (!nested_resto_active)
                 this->apply_reset_slacks(v_xsl.slacks(), v_rhs.iq_cons());
+            else if (this->slack_reset_rule() == SlackResetRule::kGrowOnly) [[unlikely]]
+                this->nested_grow_slacks(XSL, RHS, mu);
             this->barrier_hessian(this->kkt_sol_.matrix(), v_xsl.slacks(), v_xsl.iq_lmults(), mu);
         }
         // The complementarity account and the barrier-parameter update below run
@@ -4761,7 +4799,7 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
         // infeasibility is the trial's elastic residual ||c + n - p||_1 at alpha = 0 -- not the
         // condensed right-hand side r~ the KKT rows carry. Dead off the nested path.
         if (nested_active && !kkt_no_numerics) {
-            this->nested_completed_residuals(XSL);
+            this->nested_completed_residuals(XSL, /*phase_row=*/true);
             barr_obj = detail::barrier_objective(this->resto_completed_slacks_scratch_, step_mu,
                                                  this->inequal_cons_);
             if (this->bounds_)

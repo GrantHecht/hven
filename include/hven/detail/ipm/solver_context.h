@@ -13,6 +13,7 @@
 // (Before M6 W5 T8.3 the options were the nested IpmSolver::Settings,
 // so the include was mandatory; the options are their own header now, but this
 // context still names the solver's other types.)
+#include <hven/detail/barrier/barrier_math.h>
 #include <hven/detail/barrier/bound_set.h>
 #include <hven/detail/ipm/eval_error_log.h>
 #include <hven/detail/ipm/nested_line_search_state.h>
@@ -218,6 +219,10 @@ struct SolverContext {
     /// The experimental `ipm.free_mu_sigma_min` (default 0 = off): the lower bound on the free-mode
     /// LOQO oracle's centring parameter (ClassicAdaptiveGovernor::loqo_mu).
     double free_mu_sigma_min_ = 0.0;
+
+    /// The experimental `ipm.slack_reset_rule` (default kReset, the v0.2.0 rule): how every trial
+    /// evaluator completes the inequality residual g + s, as the solver's iteration top does.
+    SlackResetRule slack_reset_rule_ = SlackResetRule::kReset;
 };
 
 } // namespace hven::detail

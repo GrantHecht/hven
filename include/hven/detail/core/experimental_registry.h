@@ -223,7 +223,21 @@
       "factor (Waechter-Biegler 2006 Eq. (14c); Ipopt's PerformDualStep). The primal variables "  \
       "and the equality multipliers keep the backtracked step. A step of length 0 (a rejected "  \
       "step, a restoration dispatch, a watchdog revert) moves no multiplier. False (the "        \
-      "default): every multiplier step is damped by the backtracking factor.")
+      "default): every multiplier step is damped by the backtracking factor.")                  \
+    X(16, slack_reset_rule, 0, 0, r_closed(0.0, 2.0), "0.2.1",                                    \
+      "EXPERIMENTAL -- the default is pending a ruling on the evidence. How an inequality "        \
+      "row's slack s is completed after the constraint value g(x) <= 0 is evaluated, at every "    \
+      "trial point, at the top of every iteration and in the restoration phase alike, so the "    \
+      "point a line search tests is the point it commits. 0 (the default, the v0.2.0 rule): a "    \
+      "row with g < 0 takes s = max(-g, advanced.negative_slack_reset) and residual 0, whether "  \
+      "that raises or lowers s; any other row keeps s and has residual g + max(s, "               \
+      "advanced.negative_slack_reset). Lowering s raises the barrier term -mu ln s at any step "  \
+      "length. 1 (grow-only, Waltz-Morales-Nocedal-Orban 2006 Sec. 3.3): a row with s < -g "      \
+      "takes s = -g, every other slack keeps its value, and the residual is g + s; the reset "    \
+      "only raises s, so it lowers the barrier term and the row's violation together. Inside a "  \
+      "nested l1 restoration phase -g is replaced by -(g + n - p), the rest of the phase's "      \
+      "row. 2 (none, Waechter-Biegler 2006): s is s + alpha ds and the residual is g + s. Under " \
+      "1 and 2 the fraction-to-the-boundary rule alone keeps s positive.")
 #define HVEN_EXPERIMENTAL_REMOVED_OPTIONS(X) /* empty at v0.2.0 */
 
 #if defined(HVEN_TESTING)

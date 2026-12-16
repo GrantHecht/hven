@@ -54,6 +54,42 @@ inline void apply_reset_slacks(Eigen::Ref<Eigen::VectorXd> S, Eigen::Ref<Eigen::
     }
 }
 
+/// @brief The slack completion rules of the experimental `ipm.slack_reset_rule` (its integer
+/// values). kReset is apply_reset_slacks above, the v0.2.0 rule.
+enum class SlackResetRule : int { kReset = 0, kGrowOnly = 1, kNone = 2 };
+
+/// @brief Completes the raw inequality residual g(x) into g(x) + s under @p rule.
+///
+/// kReset: apply_reset_slacks (offset not read; the caller adds any elastic shift after).
+/// kGrowOnly (Waltz-Morales-Nocedal-Orban 2006 Sec. 3.3): S[i] = -c where -c > S[i], with c =
+/// g + offset[i] (offset: the nested phase's n - p, else absent and c = g); every other slack is
+/// left as it is. Then FXI[i] = g + S[i]. A slack only grows, so -mu ln s falls and the row's
+/// violation |c + s| falls to 0 on a reset row (up to the rounding of the offset's addition).
+/// kNone: FXI[i] = g + S[i], S untouched (Waechter-Biegler 2006: s moves by alpha ds only).
+/// Under kGrowOnly and kNone the slack keeps the positivity the fraction-to-the-boundary rule
+/// gave it; neg_slack_reset is read only by kReset.
+inline void complete_slack_residuals(Eigen::Ref<Eigen::VectorXd> S, Eigen::Ref<Eigen::VectorXd> FXI,
+                                     int slack_vars, double neg_slack_reset, SlackResetRule rule,
+                                     const double *offset = nullptr) {
+    switch (rule) {
+    case SlackResetRule::kReset:
+        apply_reset_slacks(S, FXI, slack_vars, neg_slack_reset);
+        return;
+    case SlackResetRule::kGrowOnly:
+        for (int i = 0; i < slack_vars; i++) {
+            const double c = offset != nullptr ? FXI[i] + offset[i] : FXI[i];
+            if (-c > S[i])
+                S[i] = -c;
+            FXI[i] += S[i];
+        }
+        return;
+    case SlackResetRule::kNone:
+        for (int i = 0; i < slack_vars; i++)
+            FXI[i] += S[i];
+        return;
+    }
+}
+
 /// @brief Fraction-to-boundary step for one block of strictly-positive
 /// quantities: the largest alpha in (0, 1] with SLI + alpha*dSLI >=
 /// (1-bfrac)*SLI componentwise. count is passed explicitly because the blocks

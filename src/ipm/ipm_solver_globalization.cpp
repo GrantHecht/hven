@@ -185,8 +185,22 @@ void ClassicMeritAcceptance::eval_rhs(double obj_scale,
 }
 
 void ClassicMeritAcceptance::apply_reset_slacks(Eigen::Ref<Eigen::VectorXd> S,
-                                                Eigen::Ref<Eigen::VectorXd> FXI) const {
-    detail::apply_reset_slacks(S, FXI, ctx_.slack_vars_, ctx_.opts_.advanced.negative_slack_reset);
+                                                Eigen::Ref<Eigen::VectorXd> FXI,
+                                                const double *offset) const {
+    detail::complete_slack_residuals(S, FXI, ctx_.slack_vars_,
+                                     ctx_.opts_.advanced.negative_slack_reset,
+                                     ctx_.slack_reset_rule_, offset);
+}
+
+const double *ClassicMeritAcceptance::grow_only_offset(double elastic_alpha) {
+    if (ctx_.slack_reset_rule_ != SlackResetRule::kGrowOnly || !ctx_.restoration_ ||
+        !ctx_.restoration_->is_active() || !ctx_.restoration_->is_nested())
+        return nullptr;
+    resto_eq_shift_scratch_.resize(ctx_.equal_cons_);
+    resto_iq_shift_scratch_.resize(ctx_.inequal_cons_);
+    ctx_.restoration_->trial_residual_shift(elastic_alpha, resto_eq_shift_scratch_,
+                                            resto_iq_shift_scratch_);
+    return resto_iq_shift_scratch_.data();
 }
 
 double ClassicMeritAcceptance::barrier_objective(Eigen::Ref<Eigen::VectorXd> S, double mu) const {
@@ -239,7 +253,7 @@ void ClassicMeritAcceptance::eval_trial_point_occ(double obj_scale, double mu, d
     // ranks step candidates, while the exit/convergence decisions read the
     // main-seam measure, and the reset completion is conservative for
     // strictly-feasible rows.
-    this->apply_reset_slacks(xsl2.slacks(), rhs2.iq_cons());
+    this->apply_reset_slacks(xsl2.slacks(), rhs2.iq_cons(), this->grow_only_offset(elastic_alpha));
     btest = this->barrier_objective(xsl2.slacks(), mu);
     // Variable-bound barrier at the TRIAL primals. The current-point barr_obj
     // this is compared against carries the matching term (added once in
@@ -322,7 +336,8 @@ double ClassicMeritAcceptance::ls_lang(double obj_scale, double mu, double prim_
             else
                 ptest += ctx_.restoration_->proximal_objective(xsl2.primals());
         }
-        this->apply_reset_slacks(xsl2.slacks(), rhs2.iq_cons());
+        this->apply_reset_slacks(xsl2.slacks(), rhs2.iq_cons(),
+                                 this->grow_only_offset(elastic_alpha));
         btest = this->barrier_objective(xsl2.slacks(), mu);
         // Variable-bound barrier at the TRIAL primals — see eval_trial_point_occ.
         if (ctx_.bounds_)
@@ -837,18 +852,19 @@ void modern_eval_trial_point(SolverContext &ctx, double obj_scale, double mu, do
 
     auto S = XSL2.segment(pv, sv);
     auto FXI = RHS2.tail(ic);
-    for (int i = 0; i < sv; i++) {
-        double fxi = FXI[i];
-        double si = S[i];
-        if (si < ctx.opts_.advanced.negative_slack_reset)
-            si = ctx.opts_.advanced.negative_slack_reset;
-        if (fxi < 0.0) {
-            FXI[i] = 0.0;
-            S[i] = std::max(std::abs(fxi), ctx.opts_.advanced.negative_slack_reset);
-        } else {
-            FXI[i] += si;
-        }
+    // The slack completion (experimental `ipm.slack_reset_rule`; kReset is the v0.2.0 reset).
+    // Under grow-only inside a nested phase the reset reads the whole phase row g + (n - p).
+    const double *offset = nullptr;
+    if (ctx.slack_reset_rule_ == SlackResetRule::kGrowOnly && ctx.restoration_ &&
+        ctx.restoration_->is_active() && ctx.restoration_->is_nested()) {
+        resto_eq_shift_scratch.resize(ec);
+        resto_iq_shift_scratch.resize(ic);
+        ctx.restoration_->trial_residual_shift(elastic_alpha, resto_eq_shift_scratch,
+                                               resto_iq_shift_scratch);
+        offset = resto_iq_shift_scratch.data();
     }
+    detail::complete_slack_residuals(S, FXI, sv, ctx.opts_.advanced.negative_slack_reset,
+                                     ctx.slack_reset_rule_, offset);
 
     btest = 0.0;
     for (int i = 0; i < ic; i++)
@@ -1595,21 +1611,12 @@ void SocRecovery::eval_trial_constraints(SolverContext &ctx, double obj_scale,
     // Slack reset on the inequality block against the trial slacks — the same
     // convention ClassicMeritAcceptance::apply_reset_slacks / alg_impl's RHS
     // assembly use, so cons_out is directly comparable to RHS.all_cons().
+    // Under the experimental `ipm.slack_reset_rule` the rule the iteration top applies (no
+    // correction runs inside a nested phase, so no elastic shift).
     auto S = xsl2_scratch.segment(pv, sv);
     auto FXI = cons_out.tail(ic);
-    for (int i = 0; i < sv; i++) {
-        double fxi = FXI[i];
-        double si = S[i];
-        if (si < ctx.opts_.advanced.negative_slack_reset) {
-            si = ctx.opts_.advanced.negative_slack_reset;
-        }
-        if (fxi < 0.0) {
-            FXI[i] = 0.0;
-            S[i] = std::max(std::abs(fxi), ctx.opts_.advanced.negative_slack_reset);
-        } else {
-            FXI[i] += si;
-        }
-    }
+    detail::complete_slack_residuals(S, FXI, sv, ctx.opts_.advanced.negative_slack_reset,
+                                     ctx.slack_reset_rule_);
 }
 
 RecoveryChain::Action SocRecovery::on_step_rejected(

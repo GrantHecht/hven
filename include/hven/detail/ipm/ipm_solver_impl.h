@@ -25,6 +25,7 @@
 #include <fmt/color.h>
 #include <fmt/core.h>
 
+#include <hven/detail/barrier/barrier_math.h>
 #include <hven/detail/barrier/bound_set.h>
 #include <hven/detail/core/eigen_types.h>
 #include <hven/detail/core/stop_poll.h>
@@ -1103,6 +1104,8 @@ class IpmSolverImpl {
     // nested_completed_residuals' outputs: the completed constraint residual and slacks.
     Eigen::VectorXd resto_completed_cons_scratch_;
     Eigen::VectorXd resto_completed_slacks_scratch_;
+    // nested_grow_slacks' elastic shift n - p (experimental `ipm.slack_reset_rule` 1 only).
+    Eigen::VectorXd resto_grow_shift_scratch_;
     // The nested phase's line-search state, reached by the globalization components through
     // SolverContext::nested_ls_.
     NestedLineSearchState nested_ls_;
@@ -1867,7 +1870,12 @@ class IpmSolverImpl {
     void ensure_solver_initialized();
 
     // --- Barrier math helpers (defined in ipm_solver.cpp) ---
+    // Completes g into g + s under the experimental `ipm.slack_reset_rule` (kReset: the v0.2.0
+    // reset; see detail::complete_slack_residuals).
     void apply_reset_slacks(Eigen::Ref<Eigen::VectorXd> S, Eigen::Ref<Eigen::VectorXd> FXI) const;
+    SlackResetRule slack_reset_rule() const {
+        return static_cast<SlackResetRule>(this->experimental_.slack_reset_rule);
+    }
     // max_step_to_boundary is now a private helper of BacktrackingLineSearch.
     // The complementarity account mu is driven by and barr_inf_ reports: the
     // inequality slack/multiplier pairs, plus -- when the problem declares
@@ -2133,7 +2141,11 @@ class IpmSolverImpl {
     // from the raw values the nested eval seam saved this iteration. Writes the residual (eq then
     // iq) into resto_completed_cons_scratch_ and the reset slacks into
     // resto_completed_slacks_scratch_; XSL is not modified. Nested-active callers only.
-    void nested_completed_residuals(ConstEigenRef<Eigen::VectorXd> XSL);
+    // phase_row (experimental `ipm.slack_reset_rule` 1 or 2 only): the phase's own rows, g + s
+    // as committed, in place of the original problem's completion.
+    void nested_completed_residuals(ConstEigenRef<Eigen::VectorXd> XSL, bool phase_row = false);
+    // The experimental grow-only slack rule at a nested phase's iteration top (see the body).
+    void nested_grow_slacks(Eigen::VectorXd &XSL, Eigen::VectorXd &RHS, double mu);
 
     // The original problem's progress measures at the current in-phase iterate, in the units of
     // the outer line search and of the restoration reference (Ipopt TestOrigProgress reads the

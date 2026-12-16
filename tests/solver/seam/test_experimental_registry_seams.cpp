@@ -303,7 +303,8 @@ TEST(ExperimentalRegistrySeam, InfoRowsAndTombstonesComeFromTheRegistry) {
                         r.name == "experimental.ipm.free_mu_sigma_min" ||
                         r.name == "experimental.ipm.slack_multiplier_clamp" ||
                         r.name == "experimental.ipm.primal_divergence_test" ||
-                        r.name == "experimental.ipm.undamped_bound_multiplier_step")
+                        r.name == "experimental.ipm.undamped_bound_multiplier_step" ||
+                        r.name == "experimental.ipm.slack_reset_rule")
                 << r.name;
     const auto &dead = hven::removed_experimental_options();
     ASSERT_EQ(dead.size(), 3U);
