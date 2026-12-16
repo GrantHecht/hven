@@ -59,6 +59,11 @@ class ClassicAdaptiveGovernor : public BarrierGovernor {
     /// persistent state across iterations.
     void reset() override {}
 
+    /// The LOQO oracle is a pure function of the complementarity aggregates. @p sigma_min > 0
+    /// (the experimental `ipm.free_mu_sigma_min`) bounds its centring parameter from below.
+    /// Public for its unit test (tests/ipm/test_free_mode_start.cpp).
+    double loqo_mu(double avgcomp, double mincomp, double sigma_min = 0.0) const;
+
   private:
     /// @brief Creates a KktVector view over a VectorXd using the context's
     /// dimensions; shared view type, so the barrier block keeps its
@@ -85,9 +90,6 @@ class ClassicAdaptiveGovernor : public BarrierGovernor {
     void barrier_gradient(Eigen::Ref<Eigen::VectorXd> S, Eigen::Ref<Eigen::VectorXd> LI, double mu,
                           Eigen::Ref<Eigen::VectorXd> AGS) const;
     void barrier_gradient(Eigen::Ref<Eigen::VectorXd> LI, Eigen::Ref<Eigen::VectorXd> AGS) const;
-
-    /// The LOQO oracle is a pure function of the complementarity aggregates.
-    double loqo_mu(double avgcomp, double mincomp) const;
 
     /// The Mehrotra oracle re-runs complementarity on the predictor point (X is
     /// the predictor's primal block, so the ratio's numerator covers the same

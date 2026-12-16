@@ -588,6 +588,15 @@ void hven::detail::IpmSolverImpl::push_initial_point_interior(EigenRef<Eigen::Ve
         this->bound_duals_.z_upper_[k] =
             std::min(kBoundMultInitCap, mu0 / (b.upper_val_[k] - x[i]));
     }
+    // The experimental `ipm.unit_multiplier_start`: the constant start z = 1 (Waechter & Biegler
+    // 2006 Sec. 3.6; Ipopt's default bound_mult_init_method "constant", bound_mult_init_val 1).
+    // The mu0/d start above makes every product (x - l) z equal to mu0, so the free-mode LOQO
+    // oracle reads xi = 1 and returns sigma = 0 at the first update. A warm start's
+    // bound-multiplier extension still replaces these values afterwards (run_phase_sequence).
+    if (this->experimental_.unit_multiplier_start) [[unlikely]] {
+        this->bound_duals_.z_lower_.setOnes();
+        this->bound_duals_.z_upper_.setOnes();
+    }
 }
 
 void hven::detail::IpmSolverImpl::compute_bound_dual_direction(ConstEigenRef<Eigen::VectorXd> x,
@@ -3214,10 +3223,13 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
                       this->restoration_.get(),
                       &this->eval_error_log_,
                       this->bounds_,
-                      &this->bound_duals_};
+                      &this->bound_duals_,
+                      &this->nested_ls_};
     // The experimental minimum-step ladder (`ipm.line_search_alpha_min`, default off) and the
     // report the main step's ladder leaves for the line-search counters below.
     ctx.alpha_min_ladder_ = this->experimental_.line_search_alpha_min;
+    // The experimental free-mode centring safeguard (`ipm.free_mu_sigma_min`, default 0 = off).
+    ctx.free_mu_sigma_min_ = this->experimental_.free_mu_sigma_min;
     // The experimental barrier model slope (`ipm.barrier_model_slope`, default off).
     ctx.barrier_model_slope_ = this->experimental_.barrier_model_slope;
     LineSearchLadderReport ladder_report;
@@ -6037,7 +6049,11 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::init_impl(const Eigen::VectorXd &x,
             v_xsl.slacks()[i] = opts_.bound_push;
         }
         hp[i] = 1.0;
-        v_xsl.iq_lmults()[i] = mu / v_xsl.slacks()[i];
+        // The experimental `ipm.unit_multiplier_start`: lambda_I = 1 (W&B 2006 Sec. 3.6; see
+        // push_initial_point_interior). Seeded multipliers replace it afterwards
+        // (apply_staged_multipliers), exactly as they replace mu / s.
+        v_xsl.iq_lmults()[i] =
+            this->experimental_.unit_multiplier_start ? 1.0 : mu / v_xsl.slacks()[i];
     }
 
     RHS.tail(this->equal_cons_ + this->inequal_cons_).setZero();

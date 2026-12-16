@@ -164,7 +164,28 @@
       "not part of the slope. Refused under acceptance_mode kClassicMerit, whose merit "          \
       "functions keep their own slopes. False (the default): the slope is the Lagrangian's, "     \
       "(grad f + J'lambda + bound terms)'dx + (lambda_I - mu/s)'ds, which differs from the "      \
-      "tested function's by lambda'(J dx + ds) and can have the opposite sign.")
+      "tested function's by lambda'(J dx + ds) and can have the opposite sign.")            \
+    X(11, unit_multiplier_start, false, false, r_any(), "0.2.1",                                  \
+      "EXPERIMENTAL -- the default is pending a ruling on the evidence. True: the multipliers "   \
+      "of the inequality slacks and of the variable bounds start at 1 (Waechter-Biegler 2006 "    \
+      "Sec. 3.6, Ipopt's default constant bound-multiplier start), at the solve's start and at "  \
+      "every re-initialization between phases. Multipliers the caller supplies (seeded "          \
+      "multipliers, a warm start's inequality multipliers or its bound-multiplier extension) "    \
+      "replace these starting values exactly as they replace the default ones. False (the "      \
+      "default): each starts at barrier_initial divided by its slack or bound distance (capped " \
+      "at 1e3 for a bound), which makes every starting complementarity product equal to "        \
+      "barrier_initial.")                                                                         \
+    X(12, free_mu_sigma_min, 0.0, 0.0, r_closed(0.0, 0.8), "0.2.1",                              \
+      "EXPERIMENTAL -- the default is pending a ruling on the evidence. A lower bound sigma_min " \
+      "on the centring parameter of the free-mode LOQO barrier oracle (advanced.barrier_mode "    \
+      "kLoqo, in the classic adaptive governor and in the monitored governor's free mode): "      \
+      "mu = max(sigma, sigma_min) * (average complementarity), sigma = min(0.8, 0.1 (0.05 "       \
+      "(1 - xi) / xi)^3) with xi = (smallest complementarity product) / (average), then clamped " \
+      "to [barrier_min, barrier_max] as before. The safeguard of Nocedal-Waechter-Waltz 2009 "    \
+      "Sec. 4 (sigma_min = max(gamma, mu_min n / x'z): the clamp is the mu_min term, this key "   \
+      "the constant one) and of Ipopt's quality-function oracle (sigma_min 1e-6). 0 (the "        \
+      "default): no lower bound -- at xi = 1, when every product is equal, sigma is 0 and mu "    \
+      "falls to barrier_min. Inert under advanced.barrier_mode kProbe and in the monotone mode.")
 #define HVEN_EXPERIMENTAL_REMOVED_OPTIONS(X) /* empty at v0.2.0 */
 
 #if defined(HVEN_TESTING)

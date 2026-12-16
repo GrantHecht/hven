@@ -163,6 +163,10 @@ struct SolverContext {
     /// scaled grad f), or nullptr when that term is identically zero (the SOE stage). Inside an
     /// active restoration phase the restoration strategy supplies its own objective's slope.
     const Eigen::VectorXd *ls_objective_gradient_ = nullptr;
+
+    /// The experimental `ipm.free_mu_sigma_min` (default 0 = off): the lower bound on the free-mode
+    /// LOQO oracle's centring parameter (ClassicAdaptiveGovernor::loqo_mu).
+    double free_mu_sigma_min_ = 0.0;
 };
 
 } // namespace hven::detail

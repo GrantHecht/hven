@@ -1315,10 +1315,17 @@ void ClassicAdaptiveGovernor::barrier_gradient(Eigen::Ref<Eigen::VectorXd> LI,
     AGS = LI;
 }
 
-double ClassicAdaptiveGovernor::loqo_mu(double avgcomp, double mincomp) const {
+double ClassicAdaptiveGovernor::loqo_mu(double avgcomp, double mincomp, double sigma_min) const {
     double eta = mincomp / avgcomp;
     double sigmat = .1 * std::pow(0.05 * (1.0 - eta) / eta, 3);
     double sigma = std::min(0.8, std::abs(sigmat));
+    // The experimental `ipm.free_mu_sigma_min` (0 = off, then this is the v0.2.0 oracle token for
+    // token): the constant term gamma of Nocedal, Waechter & Waltz 2009's safeguard
+    // sigma_min = max(gamma, mu_min n / x'z) (Ipopt's quality-function oracle: sigma_min 1e-6).
+    // Its other term is the caller's clamp mu >= barrier_min. At xi = 1 -- every product equal,
+    // which the mu0/d multiplier start produces -- the LOQO sigma is exactly 0.
+    if (sigma_min > 0.0) [[unlikely]]
+        sigma = std::max(sigma, sigma_min);
     return sigma * avgcomp;
 }
 
@@ -1406,7 +1413,7 @@ double ClassicAdaptiveGovernor::update_barrier(
 
         break;
     case IpmBarrierMode::kLoqo:
-        mu = this->loqo_mu(avgcomp, mincomp);
+        mu = this->loqo_mu(avgcomp, mincomp, ctx.free_mu_sigma_min_);
         break;
     default:
         throw std::invalid_argument("Unknown BarrierMode");

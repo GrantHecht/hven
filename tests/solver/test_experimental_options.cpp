@@ -116,11 +116,12 @@ TEST(ExperimentalOptions, TheExperimentalInfoRowsAreTheRegistrysAndNoTombstoneEx
             (rows == &hven::ipm_option_info() ? ipm_exp : sqp_exp).push_back(r.name);
         }
     }
-    EXPECT_EQ(ipm_exp,
-              (std::vector<std::string>{"experimental.ipm.line_search_alpha_min",
-                                        "experimental.ipm.acceptance_reset_on_free_mu",
-                                        "experimental.ipm.perturbed_pivot_curvature_test",
-                                        "experimental.ipm.barrier_model_slope"}));
+    EXPECT_EQ(ipm_exp, (std::vector<std::string>{"experimental.ipm.line_search_alpha_min",
+                                                 "experimental.ipm.acceptance_reset_on_free_mu",
+                                                 "experimental.ipm.perturbed_pivot_curvature_test",
+                                                 "experimental.ipm.barrier_model_slope",
+                                                 "experimental.ipm.unit_multiplier_start",
+                                                 "experimental.ipm.free_mu_sigma_min"}));
     EXPECT_EQ(sqp_exp, (std::vector<std::string>{"experimental.qp.stationarity_witness_reading",
                                                  "experimental.qp.converged_refinement",
                                                  "experimental.qp.strict_row_certificate",

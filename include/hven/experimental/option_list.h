@@ -25,5 +25,7 @@
     X(IpmLineSearchAlphaMin, 7, "ipm.line_search_alpha_min", bool)                         \
     X(IpmAcceptanceResetOnFreeMu, 8, "ipm.acceptance_reset_on_free_mu", bool)               \
     X(IpmPerturbedPivotCurvatureTest, 9, "ipm.perturbed_pivot_curvature_test", bool)       \
-    X(IpmBarrierModelSlope, 10, "ipm.barrier_model_slope", bool)
+    X(IpmBarrierModelSlope, 10, "ipm.barrier_model_slope", bool)                          \
+    X(IpmUnitMultiplierStart, 11, "ipm.unit_multiplier_start", bool)                      \
+    X(IpmFreeMuSigmaMin, 12, "ipm.free_mu_sigma_min", double)
 // clang-format on
