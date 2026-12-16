@@ -598,3 +598,14 @@ import GlobalizationProofs
 #print axioms GlobalizationProofs.IpmV021.LSTerm.ls_cap_dead
 #print axioms GlobalizationProofs.IpmV021.LSTerm.Jmin_half_floor_le
 #print axioms GlobalizationProofs.IpmV021.LSTerm.ls_cap_dead_default
+#print axioms GlobalizationProofs.IpmV021.SocCommit.commit_toS
+#print axioms GlobalizationProofs.IpmV021.SocCommit.lrun_toS
+#print axioms GlobalizationProofs.IpmV021.SocCommit.commitS_pmax_zero
+#print axioms GlobalizationProofs.IpmV021.SocCommit.commitS_none_cases
+#print axioms GlobalizationProofs.IpmV021.SocCommit.commitS_none_ref_or_socF
+#print axioms GlobalizationProofs.IpmV021.SocCommit.commit_none_ref_fails_soc
+#print axioms GlobalizationProofs.IpmV021.SocCommit.lsOut_commitS
+#print axioms GlobalizationProofs.IpmV021.SocCommit.commitS_shape_step
+#print axioms GlobalizationProofs.IpmV021.SocCommit.commitS_mono_step
+#print axioms GlobalizationProofs.IpmV021.SocCommit.commitS_none_lands_admissible
+#print axioms GlobalizationProofs.IpmV021.SocCommit.a7_literal_breaks_T1
