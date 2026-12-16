@@ -1614,4 +1614,216 @@ TEST(SecondOrderCorrection, UnderTheAlphaMinKeyRefusedCorrectionsLeaveTheLadderA
     EXPECT_GE(bounded_runs, 1) << "a bounded start that tries a correction must run";
 }
 
+// v0.2.1 M1: the experimental `ipm.monotone_barrier` (WB06's monotone Fiacco-McCormick schedule
+// from the first iteration). A mechanism wrapper records, at every main step, the step's barrier
+// parameter, whether a nested phase is active, and the primal fraction-to-the-boundary step the
+// line search scaled the direction by, next to the steps the slack and bound blocks allow at
+// WB06 (8)'s tau = max(0.99, 1 - mu) and at the constant 0.99.
+class MuTauRecorder final : public hven::detail::GlobalizationMechanism {
+  public:
+    struct Step {
+        double mu;
+        bool nested;
+        double alphap, alpha_wb06, alpha_const;
+    };
+    explicit MuTauRecorder(std::unique_ptr<hven::detail::GlobalizationMechanism> inner)
+        : inner_(std::move(inner)) {}
+    double compute_step(hven::IpmLineSearchMode lsmode, double obj_scale, double mu,
+                        double prim_obj, double barr_obj, Eigen::VectorXd &XSL,
+                        Eigen::VectorXd &DXSL, Eigen::VectorXd &XSL2, Eigen::VectorXd &RHS,
+                        Eigen::VectorXd &RHS2, AcceptanceStrategy &acceptance, double &alphap,
+                        double &alphad, hven::IpmIterate &Citer,
+                        const std::vector<hven::IpmIterate> &iters,
+                        hven::detail::SolverContext &ctx) override {
+        const bool nested = ctx.restoration_ != nullptr && ctx.restoration_->is_active() &&
+                            ctx.restoration_->is_nested();
+        const double tau = std::max(0.99, 1.0 - mu);
+        const double a_wb = primal_alpha(XSL, DXSL, tau, ctx);
+        const double a_c = primal_alpha(XSL, DXSL, 0.99, ctx);
+        const double r =
+            inner_->compute_step(lsmode, obj_scale, mu, prim_obj, barr_obj, XSL, DXSL, XSL2, RHS,
+                                 RHS2, acceptance, alphap, alphad, Citer, iters, ctx);
+        steps.push_back({mu, nested, alphap, a_wb, a_c});
+        return r;
+    }
+    void max_primal_dual_step(Eigen::VectorXd &XSL, Eigen::VectorXd &DXSL, double bfrac,
+                              double &alphap, double &alphad,
+                              const hven::detail::SolverContext &ctx) override {
+        inner_->max_primal_dual_step(XSL, DXSL, bfrac, alphap, alphad, ctx);
+    }
+    double run_acceptance_backtrack(hven::IpmLineSearchMode lsmode, double obj_scale, double mu,
+                                    double prim_obj, double barr_obj, Eigen::VectorXd &XSL,
+                                    Eigen::VectorXd &DXSL, Eigen::VectorXd &XSL2,
+                                    Eigen::VectorXd &RHS, Eigen::VectorXd &RHS2,
+                                    AcceptanceStrategy &acceptance, hven::IpmIterate &Citer,
+                                    const std::vector<hven::IpmIterate> &iters,
+                                    hven::detail::SolverContext &ctx) override {
+        return inner_->run_acceptance_backtrack(lsmode, obj_scale, mu, prim_obj, barr_obj, XSL,
+                                                DXSL, XSL2, RHS, RHS2, acceptance, Citer, iters,
+                                                ctx);
+    }
+    void reset() override { inner_->reset(); }
+
+    std::vector<Step> steps;
+
+  private:
+    // The slack and variable-bound blocks' fraction-to-the-boundary step (the kernel the solver
+    // runs), outside a nested phase.
+    static double primal_alpha(const Eigen::VectorXd &XSL, const Eigen::VectorXd &DXSL, double tau,
+                               const hven::detail::SolverContext &ctx) {
+        Eigen::VectorXd xsl = XSL, dxsl = DXSL;
+        const hven::detail::KktVector x(xsl, ctx.primal_vars_, ctx.slack_vars_, ctx.equal_cons_,
+                                        ctx.inequal_cons_);
+        const hven::detail::KktVector d(dxsl, ctx.primal_vars_, ctx.slack_vars_, ctx.equal_cons_,
+                                        ctx.inequal_cons_);
+        Eigen::VectorXd s = x.slacks(), ds = d.slacks();
+        double a = hven::detail::max_step_to_boundary(s, ds, tau, ctx.inequal_cons_);
+        if (ctx.bounds_ != nullptr) {
+            const auto &b = *ctx.bounds_;
+            const int nl = static_cast<int>(b.lower_idx_.size());
+            const int nu = static_cast<int>(b.upper_idx_.size());
+            Eigen::VectorXd dist(nl), dir(nl);
+            for (int k = 0; k < nl; ++k) {
+                dist[k] = x.primals()[b.lower_idx_[k]] - b.lower_val_[k];
+                dir[k] = d.primals()[b.lower_idx_[k]];
+            }
+            a = std::min(a, hven::detail::max_step_to_boundary(dist, dir, tau, nl));
+            dist.resize(nu);
+            dir.resize(nu);
+            for (int k = 0; k < nu; ++k) {
+                dist[k] = b.upper_val_[k] - x.primals()[b.upper_idx_[k]];
+                dir[k] = -d.primals()[b.upper_idx_[k]];
+            }
+            a = std::min(a, hven::detail::max_step_to_boundary(dist, dir, tau, nu));
+        }
+        return a;
+    }
+
+    std::unique_ptr<hven::detail::GlobalizationMechanism> inner_;
+};
+
+// The new search (nested l1 restoration, filter) with the key, starting at mu = 0.1 (WB06).
+hven::IpmOptions monotone_new_search(bool key = true) {
+    hven::IpmOptions o;
+    o.advanced.restoration_mode = hven::IpmRestorationMode::kL1Nested;
+    for (const char *k : {"ipm.line_search_alpha_min", "ipm.barrier_model_slope",
+                          "ipm.acceptance_reset_on_free_mu", "ipm.perturbed_pivot_curvature_test"})
+        o.experimental.set(k, "true");
+    if (key)
+        o.experimental.set("ipm.monotone_barrier", "true");
+    o.barrier_initial = 0.1;
+    return o;
+}
+
+std::vector<MuTauRecorder::Step> record_mu_tau(hven::IpmOptions o,
+                                               const std::shared_ptr<hven::Nlp> &nlp,
+                                               const Eigen::VectorXd &start,
+                                               hven::IpmResult *result = nullptr) {
+    o.common.verbosity = hven::Verbosity::kSilent;
+    o.common.threads = 1;
+    o.phases = {hven::IpmPhase::kOptimize};
+    hven::IpmSolver solver(o);
+    IpmSolverImpl &impl = hven::detail::IpmSolverAccess::impl(solver);
+    MuTauRecorder *rec = nullptr;
+    solver.set_iteration_callback([&](const hven::IterationEvent &) {
+        if (rec == nullptr) {
+            auto &m = NestedRestorationProbe::mechanism(impl);
+            auto w = std::make_unique<MuTauRecorder>(std::move(m));
+            rec = w.get();
+            m = std::move(w);
+        }
+        return hven::CallbackAction::kContinue;
+    });
+    const auto program = hven::detail::make_nlp_program(nlp);
+    const hven::IpmResult r = solver.solve(hven::detail::problem_ref(*program), start);
+    if (result != nullptr)
+        *result = r;
+    return rec != nullptr ? rec->steps : std::vector<MuTauRecorder::Step>{};
+}
+
+// WB06 A-1..A-3: the first barrier problem is barrier_initial's, and mu never rises outside a
+// restoration phase (the return restores the outer mu). Off the key the monitored governor's free
+// mode takes mu to barrier_min at the first iteration from this centred start.
+TEST(MonotoneBarrier, MuStartsAtBarrierInitialAndNeverRises) {
+    for (const double x0 : {-3.0, -0.5, 1.5}) {
+        SCOPED_TRACE(x0);
+        hven::IpmResult res;
+        const auto steps =
+            record_mu_tau(monotone_new_search(), std::make_shared<WaechterBieglerExample>(),
+                          Eigen::Vector3d(x0, 0.1, 0.1), &res);
+        EXPECT_EQ(res.status, hven::SolveStatus::kOptimal) << res.message;
+        ASSERT_GE(steps.size(), 2u);
+        ASSERT_FALSE(steps[0].nested);
+        EXPECT_EQ(steps[0].mu, 0.1);
+        double last = steps[0].mu;
+        int decreases = 0;
+        for (const auto &st : steps) {
+            if (st.nested)
+                continue;
+            EXPECT_LE(st.mu, last);
+            decreases += st.mu < last ? 1 : 0;
+            last = st.mu;
+        }
+        EXPECT_GE(decreases, 1);
+    }
+}
+
+// WB06 (8): every step's primal fraction to the boundary is taken at tau = max(0.99, 1 - mu).
+// Vacuity guard: at least one step where that differs from the constant 0.99.
+TEST(MonotoneBarrier, TheFractionToTheBoundaryIsOneMinusMu) {
+    int distinct = 0;
+    for (const double x0 : {-3.0, -2.0, -1.0, -0.5, 0.5, 1.5, 3.0})
+        for (const double x12 : {0.1, 1.0}) {
+            SCOPED_TRACE("x0 " + std::to_string(x0) + " x12 " + std::to_string(x12));
+            const auto steps =
+                record_mu_tau(monotone_new_search(), std::make_shared<WaechterBieglerExample>(),
+                              Eigen::Vector3d(x0, x12, x12));
+            for (const auto &st : steps) {
+                if (st.nested)
+                    continue;
+                EXPECT_EQ(st.alphap, st.alpha_wb06) << "mu " << st.mu;
+                distinct += st.alpha_wb06 != st.alpha_const ? 1 : 0;
+            }
+        }
+    EXPECT_GE(distinct, 1) << "vacuous: no step where tau = 1 - mu binds";
+}
+
+// WB06 Sec. 3.3.1 with Ipopt's first-iteration rule: a nested phase starts at its entry mu-bar >=
+// the outer mu and keeps it for its first iteration; inside the phase mu never rises.
+TEST(MonotoneBarrier, TheNestedPhaseKeepsItsEntryMuForItsFirstIteration) {
+    int episodes = 0;
+    for (const auto &[name, options] : nested_configurations()) {
+        SCOPED_TRACE(name);
+        hven::IpmOptions o = options;
+        o.experimental.set("ipm.monotone_barrier", "true");
+        o.barrier_initial = 0.1;
+        std::vector<std::pair<std::shared_ptr<hven::Nlp>, Eigen::VectorXd>> runs = {
+            {std::make_shared<InfeasibleCircle>(), Eigen::Vector2d(1.0, 0.5)},
+            {std::make_shared<InfeasibleBox>(), Eigen::Vector2d(0.5, 0.5)}};
+        for (const double x0 : {-3.0, -2.0, -1.0, -0.5})
+            for (const double x12 : {0.1, 1.0})
+                runs.emplace_back(std::make_shared<WaechterBieglerExample>(),
+                                  Eigen::Vector3d(x0, x12, x12));
+        for (const auto &[nlp, start] : runs) {
+            const auto steps = record_mu_tau(o, nlp, start);
+            for (std::size_t i = 0; i < steps.size(); ++i) {
+                if (!steps[i].nested || (i > 0 && steps[i - 1].nested))
+                    continue;
+                std::size_t j = i;
+                while (j + 1 < steps.size() && steps[j + 1].nested)
+                    ++j;
+                if (j == i)
+                    continue;
+                ++episodes;
+                if (i > 0)
+                    EXPECT_GE(steps[i].mu, steps[i - 1].mu);
+                EXPECT_EQ(steps[i + 1].mu, steps[i].mu) << "phase of " << (j - i + 1) << " steps";
+                for (std::size_t k = i + 1; k <= j; ++k)
+                    EXPECT_LE(steps[k].mu, steps[k - 1].mu);
+            }
+        }
+    }
+    EXPECT_GE(episodes, 1) << "vacuous: no phase of two steps";
+}
+
 } // namespace

@@ -1876,6 +1876,13 @@ class IpmSolverImpl {
     SlackResetRule slack_reset_rule() const {
         return static_cast<SlackResetRule>(this->experimental_.slack_reset_rule);
     }
+    // The fraction to the boundary at barrier parameter mu: WB06 (8), max(fraction_to_boundary,
+    // 1 - mu), under the experimental `ipm.monotone_barrier`; otherwise fraction_to_boundary.
+    double fraction_to_boundary(double mu) const {
+        if (this->experimental_.monotone_barrier) [[unlikely]]
+            return std::max(this->opts_.fraction_to_boundary, 1.0 - mu);
+        return this->opts_.fraction_to_boundary;
+    }
     // max_step_to_boundary is now a private helper of BacktrackingLineSearch.
     // The complementarity account mu is driven by and barr_inf_ reports: the
     // inequality slack/multiplier pairs, plus -- when the problem declares

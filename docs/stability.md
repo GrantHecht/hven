@@ -78,7 +78,8 @@ Each option has a tier, shown in [options-reference.md](options-reference.md) an
   interior-point engine's first, `ipm.line_search_alpha_min`, then `ipm.acceptance_reset_on_free_mu`,
   `ipm.perturbed_pivot_curvature_test`, `ipm.barrier_model_slope`, `ipm.unit_multiplier_start`,
   `ipm.free_mu_sigma_min`, `ipm.slack_multiplier_clamp`, `ipm.primal_divergence_test`,
-  `ipm.undamped_bound_multiplier_step` and `ipm.slack_reset_rule` (`since` `"0.2.1"`). No key has been
+  `ipm.undamped_bound_multiplier_step`, `ipm.slack_reset_rule` and `ipm.monotone_barrier` (`since`
+  `"0.2.1"`). No key has been
   removed yet. The test
   `ExperimentalOptions.TheExperimentalInfoRowsAreTheRegistrysAndNoTombstoneExists`
   (`tests/solver/test_experimental_options.cpp`) checks this exact list.

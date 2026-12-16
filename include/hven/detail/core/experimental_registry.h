@@ -237,7 +237,26 @@
       "only raises s, so it lowers the barrier term and the row's violation together. Inside a "  \
       "nested l1 restoration phase -g is replaced by -(g + n - p), the rest of the phase's "      \
       "row. 2 (none, Waechter-Biegler 2006): s is s + alpha ds and the residual is g + s. Under " \
-      "1 and 2 the fraction-to-the-boundary rule alone keeps s positive.")
+      "1 and 2 the fraction-to-the-boundary rule alone keeps s positive.")                       \
+    X(17, monotone_barrier, false, false, r_any(), "0.2.1",                                       \
+      "EXPERIMENTAL -- the default is pending a ruling on the evidence. True: the barrier "        \
+      "parameter follows the monotone Fiacco-McCormick scheme of Waechter-Biegler 2006 from the "  \
+      "first iteration and never a free mode, whatever advanced.barrier_governor_mode says: mu "   \
+      "starts at barrier_initial and is held until the barrier problem counts as solved, E_mu <= " \
+      "10 mu (Eqs. (5), (6): the stationarity error divided by s_d, the constraint errors, and "   \
+      "the centred complementarity max |s lambda - mu| over every slack, bound and elastic pair " \
+      "divided by s_c, with s_d and s_c the multipliers' 1-norm averages over s_max = 100, floored " \
+      "at 1), then lowered to max(floor, min(0.2 mu, mu^1.5)) (Eq. (7); floor = the smallest of "  \
+      "the complementarity, optimality and feasibility tolerances divided by 11, as in Ipopt, "    \
+      "then clamped to [barrier_min, barrier_max]), again while the test still holds at the new "  \
+      "mu; each decrease re-initializes the filter or funnel (A-3.2). No decrease while a "         \
+      "watchdog window is open. The fraction to the boundary is tau = max(fraction_to_boundary, " \
+      "1 - mu) (Eq. (8)) at every step, the second-order correction's included. Inside a nested " \
+      "l1 restoration phase the same schedule runs on the phase's problem from its entry mu "      \
+      "(Sec. 3.3.1), with no decrease at the phase's first iteration (Ipopt); the return restores " \
+      "the outer mu. Two tiny steps in a row force a decrease (Sec. 3.9). Refused with "            \
+      "advanced.never_monotone. False (the default): advanced.barrier_governor_mode decides, and " \
+      "tau is fraction_to_boundary.")
 #define HVEN_EXPERIMENTAL_REMOVED_OPTIONS(X) /* empty at v0.2.0 */
 
 #if defined(HVEN_TESTING)

@@ -1089,7 +1089,7 @@ double BacktrackingLineSearch::compute_step(
     // selected — so the guard is byte-identical off.
     if (ctx.inequal_cons_ > 0 || ctx.bounds_ ||
         (ctx.restoration_ && ctx.restoration_->is_active() && ctx.restoration_->is_nested())) {
-        this->max_primal_dual_step(XSL, DXSL, ctx.opts_.fraction_to_boundary, alphap, alphad, ctx);
+        this->max_primal_dual_step(XSL, DXSL, ctx.fraction_to_boundary_, alphap, alphad, ctx);
         ctx.ladder_primal_fraction_ = primal_step_fraction(ctx, alphap, alphad);
     } else {
         ctx.ladder_primal_fraction_ = 1.0;
@@ -1773,8 +1773,8 @@ RecoveryChain::Action SocRecovery::correct_first_trial(
         // one shared entry point rather than being re-derived here.
         double alpha_soc_ftb = 1.0;
         if (ctx.inequal_cons_ > 0 || ctx.bounds_) {
-            mechanism.max_primal_dual_step(XSL, dxsl_soc, ctx.opts_.fraction_to_boundary, alphap,
-                                           alphad, ctx);
+            mechanism.max_primal_dual_step(XSL, dxsl_soc, ctx.fraction_to_boundary_, alphap, alphad,
+                                           ctx);
             alpha_soc_ftb = primal_step_fraction(ctx, alphap, alphad);
         }
 
@@ -2977,6 +2977,100 @@ void MonitoredBarrierGovernor::reset() {
 void MonitoredBarrierGovernor::append_diagnostics(IpmPhaseReport &report) const {
     report.monotone_switches = last_monotone_switches_;
     report.monotone_iterations = last_monotone_iters_;
+}
+
+// MonotoneBarrierGovernor -- WB06's monotone schedule from the first iteration (experimental
+// `ipm.monotone_barrier`); see monitored_governor.h. Ipopt citations: MonotoneMuUpdate
+// (IpMonotoneMuUpdate.cpp, releases/3.14.19), UpdateBarrierParameter and CalcNewMuAndTau.
+
+double MonotoneBarrierGovernor::barrier_error(const IpmIterate &current, double mincomp, double mu,
+                                              double s_d, double s_c) {
+    // WB06 (5): the centred complementarity max_i |p_i - mu| over the products in
+    // [mincomp, maxcomp] is max(maxcomp - mu, mu - mincomp).
+    const double compl_err = std::max(current.barr_inf - mu, mu - mincomp);
+    return std::max({current.kkt_inf / s_d, current.econ_inf, current.icon_inf, compl_err / s_c});
+}
+
+void MonotoneBarrierGovernor::error_scaling(double y_l1, double y_count, double z_l1,
+                                            double z_count, double &s_d, double &s_c) {
+    // WB06 Sec. 2.1 / Ipopt ComputeOptimalityErrorScaling, s_max = 100.
+    constexpr double kSMax = 100.0;
+    s_c = z_count > 0 ? std::max(kSMax, z_l1 / z_count) / kSMax : 1.0;
+    const double n = y_count + z_count;
+    s_d = n > 0 ? std::max(kSMax, (y_l1 + z_l1) / n) / kSMax : 1.0;
+}
+
+double MonotoneBarrierGovernor::schedule(const IpmIterate &current, double mincomp, double s_d,
+                                         double s_c, double mu_in, double bar_tol, double kkt_tol,
+                                         double min_mu, double max_mu, bool no_decrease,
+                                         bool tiny_step, bool &mu_event, bool &floor) {
+    double mu = mu_in;
+    mu_event = false;
+    floor = false;
+    if (no_decrease)
+        return mu;
+    // A-3 with A-3.3 repeated (MonotoneMuUpdate::UpdateBarrierParameter's loop): decrease while
+    // the barrier test holds at the current mu, or once on the tiny-step flag.
+    while (tiny_step || barrier_error(current, mincomp, mu, s_d, s_c) <= kBarrierTolFactor * mu) {
+        const double new_mu =
+            MonitoredBarrierGovernor::fiacco_mccormick_mu(mu, bar_tol, kkt_tol, min_mu, max_mu);
+        if (!(new_mu < mu)) {
+            floor = tiny_step; // TINY_STEP_DETECTED: mu cannot be lowered
+            break;
+        }
+        mu = new_mu;
+        mu_event = true;
+        tiny_step = false;
+    }
+    return mu;
+}
+
+double MonotoneBarrierGovernor::update_barrier(
+    IpmBarrierMode /*barmode*/, double mu_in, double /*avgcomp*/, double mincomp,
+    Eigen::VectorXd &XSL, Eigen::VectorXd &RHS, Eigen::VectorXd & /*DXSL*/,
+    Eigen::VectorXd & /*Temp*/, GlobalizationMechanism & /*mechanism*/, SolverContext &ctx,
+    double &barr_obj, const IpmIterate &current, bool &mu_event) {
+    // Ipopt's first_iter_resto_: the nested phase's first iteration keeps the entry mu-bar. An open
+    // watchdog window keeps its barrier problem (the solver sets ctx.in_watchdog_ under the key).
+    const bool nested =
+        ctx.restoration_ && ctx.restoration_->is_active() && ctx.restoration_->is_nested();
+    const bool no_decrease = (first_update_ && nested) || ctx.in_watchdog_;
+    first_update_ = false;
+    // WB06's s_d, s_c over the original problem's multipliers (the class doc): y = the equality
+    // and inequality multipliers, z = the inequality (slack bound) and variable-bound multipliers.
+    double y_l1 = 0.0, z_l1 = 0.0;
+    double z_count = ctx.inequal_cons_;
+    if (ctx.equal_cons_ > 0)
+        y_l1 += XSL.segment(ctx.primal_vars_ + ctx.slack_vars_, ctx.equal_cons_).lpNorm<1>();
+    if (ctx.inequal_cons_ > 0) {
+        const double iq = XSL.tail(ctx.inequal_cons_).lpNorm<1>();
+        y_l1 += iq;
+        z_l1 += iq;
+    }
+    if (ctx.bounds_ && ctx.bound_duals_) {
+        z_l1 += ctx.bound_duals_->z_lower_.lpNorm<1>() + ctx.bound_duals_->z_upper_.lpNorm<1>();
+        z_count += static_cast<double>(ctx.bound_duals_->z_lower_.size() +
+                                       ctx.bound_duals_->z_upper_.size());
+    }
+    double s_d = 1.0, s_c = 1.0;
+    error_scaling(y_l1, static_cast<double>(ctx.equal_cons_ + ctx.inequal_cons_), z_l1, z_count,
+                  s_d, s_c);
+    // The floor's tol: the smallest of the complementarity, optimality and feasibility tolerances.
+    const double tol_c =
+        std::min(effective_complementarity_tol(ctx.opts_), ctx.opts_.common.feasibility_tol);
+    bool floor = false;
+    const double mu =
+        schedule(current, mincomp, s_d, s_c, mu_in, tol_c, ctx.opts_.common.optimality_tol,
+                 ctx.opts_.barrier_min, ctx.opts_.barrier_max, no_decrease, take_tiny_step_flag(),
+                 mu_event, floor);
+    tiny_step_floor_ = floor;
+    // The barrier tail at the resulting mu (the arithmetic the monitored monotone mode writes).
+    auto slacks = XSL.segment(ctx.primal_vars_, ctx.slack_vars_);
+    auto iq_lmults = XSL.tail(ctx.inequal_cons_);
+    auto dual_grad = RHS.segment(ctx.primal_vars_, ctx.slack_vars_);
+    barr_obj = detail::barrier_objective(slacks, mu, ctx.inequal_cons_);
+    detail::barrier_gradient(slacks, iq_lmults, mu, dual_grad);
+    return mu;
 }
 
 // ProximalSwitchRestoration — proximal feasibility mode-switch. See
