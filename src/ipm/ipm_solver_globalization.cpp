@@ -1173,13 +1173,21 @@ double BacktrackingLineSearch::generic_line_search(
     // Ipopt FilterLSAcceptor::IsFtype and CalculateAlphaMin read alpha_primal and
     // curr_gradBarrTDelta; KLV 2026 Sec. 2.3.2 and Algorithm 4: x + alpha d, alpha < alpha_min).
     // The Armijo test's predicted reduction -alpha_{k,l} grad phi^T d_k = -alpha * dirderiv keeps
-    // its value. Off: a_max = 1 and the v0.2.0 arguments.
+    // its value. A second-order correction's trial reads its original direction's alpha_{k,0} and
+    // slope instead, in (19) and on the right-hand side of (20) (W&B 2006 Sec. 2.4 after Eq. (28);
+    // Ipopt TrySecondOrderCorrection). Off: a_max = 1 and the v0.2.0 arguments.
+    const bool soc_reference =
+        alpha_min_ladder && ctx.single_trial_ && ctx.soc_reference_step_ > 0.0;
     double a_max = 1.0;
     double slope = dirderiv;
-    if (alpha_min_ladder) {
+    if (soc_reference) {
+        a_max = ctx.soc_reference_step_;
+        slope = ctx.soc_reference_slope_;
+    } else if (alpha_min_ladder) {
         a_max = ctx.ladder_primal_fraction_;
         slope = a_max > 0.0 ? dirderiv / a_max : dirderiv;
     }
+    report.slope = slope;
     report.primal_fraction = a_max;
 
     double alpha = 1.0;
@@ -1240,7 +1248,7 @@ double BacktrackingLineSearch::generic_line_search(
         // Predicted reductions (α-scaled; see modern_merit.h): m_f = −α·∇ϕ_μᵀd
         // (≥0 for descent), m_θ = α·θ_c (linearized-constraint model).
         ProgressMeasures pred;
-        pred.objective = -alpha * dirderiv;
+        pred.objective = soc_reference ? -(a_max * alpha) * slope : -alpha * dirderiv;
         pred.infeasibility = alpha * current.infeasibility;
 
         // Diagnostic merit (barrier objective sans penalty; the penalty is
@@ -1643,6 +1651,25 @@ RecoveryChain::Action SocRecovery::on_step_rejected(
         c_soc = primal_step_fraction(ctx, alphap_orig, alphad_orig) * RHS.tail(ncons) + trial_cons;
     else
         c_soc = RHS.tail(ncons) + trial_cons;
+    // Under the key every corrected point is tested against the ORIGINAL direction's first trial
+    // step alpha_{k,0} and its slope per unit step (W&B 2006 Sec. 2.4 after Eq. (28): (19) and
+    // (20) keep alpha_{k,0} and grad phi^T d_k; Ipopt TrySecondOrderCorrection passes
+    // alpha_primal_test and keeps reference_gradBarrTDelta_): the main ladder's own slope, on the
+    // same RHS and the original DXSL, divided by alpha_{k,0}.
+    double reference_step = 0.0;
+    double reference_slope = 0.0;
+    if (paper_soc) {
+        reference_step = primal_step_fraction(ctx, alphap_orig, alphad_orig);
+        Eigen::VectorXd grad_scratch;
+        const KktVector v_rhs(RHS, ctx.primal_vars_, ctx.slack_vars_, ctx.equal_cons_,
+                              ctx.inequal_cons_);
+        const KktVector v_dxsl(DXSL, ctx.primal_vars_, ctx.slack_vars_, ctx.equal_cons_,
+                               ctx.inequal_cons_);
+        const double scaled = ctx.barrier_model_slope_
+                                  ? barrier_model_slope(ctx, mu, XSL, DXSL, grad_scratch)
+                                  : v_rhs.prim_dual_grad().dot(v_dxsl.primals_slacks());
+        reference_slope = reference_step > 0.0 ? scaled / reference_step : scaled;
+    }
 
     auto do_correction = [&](int /*correction_index*/, double /*prev_violation*/) {
         // Corrected RHS: reuse the factored RHS (objective block unchanged) and
@@ -1700,13 +1727,14 @@ RecoveryChain::Action SocRecovery::on_step_rejected(
         // Under the key the test sees the one corrected point (single_trial_).
         IpmIterate trial_iter;
         ctx.single_trial_ = paper_soc;
-        // Under the key the trial's step is the corrected direction's own fraction-to-boundary
-        // step times its rung (read only under the key).
-        ctx.ladder_primal_fraction_ = alpha_soc_ftb;
+        ctx.soc_reference_step_ = reference_step;
+        ctx.soc_reference_slope_ = reference_slope;
         const double alpha_soc = mechanism.run_acceptance_backtrack(
             lsmode, obj_scale, mu, prim_obj, barr_obj, XSL, dxsl_soc, XSL2, RHS, RHS2, acceptance,
             trial_iter, iters, ctx);
         ctx.single_trial_ = false;
+        ctx.soc_reference_step_ = 0.0;
+        ctx.soc_reference_slope_ = 0.0;
 
         if (trial_iter.accepted) {
             commit_recovered_step(DXSL, alpha, Citer, dxsl_soc, alpha_soc, trial_iter);

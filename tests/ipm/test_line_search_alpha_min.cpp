@@ -172,6 +172,9 @@ struct LadderDrive {
     // a_max, the fraction-to-boundary factor compute_step would have scaled dxsl_ by.
     double primal_fraction_ = 1.0;
     double prim_obj_ = 0.0;
+    // A second-order correction's reference: its original direction's alpha_{k,0} and slope.
+    double soc_step_ = 0.0;
+    double soc_slope_ = 0.0;
 
     explicit LadderDrive(bool alpha_min_ladder, Index max_backtracks = 2)
         : alpha_min_ladder_(alpha_min_ladder) {
@@ -199,6 +202,8 @@ struct LadderDrive {
         ctx.single_trial_ = single_trial_;
         ctx.ladder_report_ = &report_;
         ctx.ladder_primal_fraction_ = primal_fraction_;
+        ctx.soc_reference_step_ = soc_step_;
+        ctx.soc_reference_slope_ = soc_slope_;
         BacktrackingLineSearch ls;
         return ls.run_acceptance_backtrack(hven::IpmLineSearchMode::kAugmentedLagrangian, 1.0, 1e-3,
                                            prim_obj_, 0.0, xsl_, dxsl_, xsl2_, rhs_, rhs2_,
@@ -369,6 +374,36 @@ TEST(LineSearchAlphaMin, OnTheSwitchingConditionReadsTheAbsoluteStep) {
         EXPECT_EQ(d.report_.rungs_tested, 1);
         EXPECT_EQ(filter.filter_size(), key ? 0U : 1U)
             << (key ? "f-type: no augmentation" : "the v0.2.0 rung units: h-type");
+    }
+}
+
+// A corrected point is tested with its ORIGINAL direction's first trial step alpha_{k,0} and slope
+// (W&B 2006 Sec. 2.4 after Eq. (28); Ipopt TrySecondOrderCorrection): here alpha_{k,0} = 0.5 and
+// grad phi^T d_k = -10, so the switching condition holds (0.5 * 10^2.3 > theta^1.1) and the Armijo
+// test asks phi to fall by 1e-8 * 0.5 * 10 = 5e-8; it falls by 1e-9 and the point is rejected.
+// The corrected direction's own slope (-0.4e-3 / 0.01 = -0.04 at its own a_max 0.01) fails the
+// switching condition, and the same point passes the h-type test (phi falls by more than
+// gamma_phi * theta = 1e-12): the verdict the corrected slope would give.
+TEST(LineSearchAlphaMin, ASecondOrderCorrectionIsTestedWithTheOriginalDirectionsSlope) {
+    for (const bool reference : {true, false}) {
+        SCOPED_TRACE(reference ? "original direction's alpha_{k,0} and slope" : "its own");
+        LadderDrive d(/*alpha_min_ladder=*/true);
+        d.single_trial_ = true;
+        d.primal_fraction_ = 0.01;
+        const double h = 1e-3;
+        d.dxsl_.head(2).setConstant(-h);
+        d.rhs_.tail(1).setConstant(1e-4);
+        d.prim_obj_ = (0.5 - h) * (0.5 - h) + 1e-9;
+        if (reference) {
+            d.soc_step_ = 0.5;
+            d.soc_slope_ = -10.0;
+        }
+        FilterAcceptance filter;
+        (void)d.run(filter);
+        EXPECT_EQ(d.report_.rungs_tested, 1);
+        EXPECT_EQ(d.citer_.accepted, !reference);
+        EXPECT_EQ(d.report_.primal_fraction, reference ? 0.5 : 0.01);
+        EXPECT_DOUBLE_EQ(d.report_.slope, reference ? -10.0 : -0.04);
     }
 }
 

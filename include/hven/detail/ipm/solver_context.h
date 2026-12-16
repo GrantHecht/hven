@@ -45,6 +45,10 @@ struct LineSearchLadderReport {
     /// unscaled Newton direction is primal_fraction times its rung (1 when alpha_min_ladder_ is
     /// off, whose ladder works in rungs).
     double primal_fraction = 1.0;
+    /// The model slope the ladder's tests read: per unit absolute step under alpha_min_ladder_
+    /// (grad phi^T d_k; a second-order correction's trial: its original direction's), else along
+    /// the fraction-to-boundary-scaled direction.
+    double slope = 0.0;
     /// The ladder ended at its trial bound kLineSearchMaxTrials before reaching alpha_min (a
     /// backtrack divisor close to 1; only with alpha_min_ladder_ set).
     bool trial_bound_exit = false;
@@ -165,6 +169,15 @@ struct SolverContext {
     /// CalculateAlphaMin on alpha_primal and curr_gradBarrTDelta). Written by compute_step and by
     /// the solver's capped rollback step for their own ladder.
     double ladder_primal_fraction_ = 1.0;
+
+    /// Under the experimental key only, set by the second-order correction around its acceptance
+    /// test together with single_trial_, and cleared after it: the ORIGINAL direction's first
+    /// trial step alpha_{k,0} (its a_max) and its slope per unit step, which the corrected trial's
+    /// switching condition and Armijo right-hand side read (W&B 2006 Sec. 2.4 after Eq. (28);
+    /// Ipopt TrySecondOrderCorrection tests with alpha_primal_test and reference_gradBarrTDelta_).
+    /// 0 = not set.
+    double soc_reference_step_ = 0.0;
+    double soc_reference_slope_ = 0.0;
 
     /// The experimental key `ipm.barrier_model_slope` (default false): the generic ladder's model
     /// slope (the switching condition's and the Armijo test's m_f, the filter's minimum step) is

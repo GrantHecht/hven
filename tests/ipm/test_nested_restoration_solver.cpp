@@ -838,4 +838,109 @@ TEST(NestedRestorationSolver, TheReturnTestsReferenceIsTheEntryIterateThroughout
     }
 }
 
+// S2: under ipm.line_search_alpha_min each corrected point is tested with the ORIGINAL direction's
+// first trial step alpha_{k,0} and slope per unit step (W&B 2006 Sec. 2.4 after Eq. (28); Ipopt
+// TrySecondOrderCorrection): the second-order correction hands the ladder the main ladder's own
+// a_max and slope, with ipm.barrier_model_slope on and off.
+class SocReferenceProbe final : public hven::detail::GlobalizationMechanism {
+  public:
+    explicit SocReferenceProbe(std::unique_ptr<hven::detail::GlobalizationMechanism> inner)
+        : inner_(std::move(inner)) {}
+    double compute_step(hven::IpmLineSearchMode lsmode, double obj_scale, double mu,
+                        double prim_obj, double barr_obj, Eigen::VectorXd &XSL,
+                        Eigen::VectorXd &DXSL, Eigen::VectorXd &XSL2, Eigen::VectorXd &RHS,
+                        Eigen::VectorXd &RHS2, AcceptanceStrategy &acceptance, double &alphap,
+                        double &alphad, hven::IpmIterate &Citer,
+                        const std::vector<hven::IpmIterate> &iters,
+                        hven::detail::SolverContext &ctx) override {
+        const double a =
+            inner_->compute_step(lsmode, obj_scale, mu, prim_obj, barr_obj, XSL, DXSL, XSL2, RHS,
+                                 RHS2, acceptance, alphap, alphad, Citer, iters, ctx);
+        if (ctx.ladder_report_ != nullptr) {
+            main_fraction_ = ctx.ladder_report_->primal_fraction;
+            main_slope_ = ctx.ladder_report_->slope;
+        }
+        return a;
+    }
+    void max_primal_dual_step(Eigen::VectorXd &XSL, Eigen::VectorXd &DXSL, double bfrac,
+                              double &alphap, double &alphad,
+                              const hven::detail::SolverContext &ctx) override {
+        inner_->max_primal_dual_step(XSL, DXSL, bfrac, alphap, alphad, ctx);
+    }
+    double run_acceptance_backtrack(hven::IpmLineSearchMode lsmode, double obj_scale, double mu,
+                                    double prim_obj, double barr_obj, Eigen::VectorXd &XSL,
+                                    Eigen::VectorXd &DXSL, Eigen::VectorXd &XSL2,
+                                    Eigen::VectorXd &RHS, Eigen::VectorXd &RHS2,
+                                    AcceptanceStrategy &acceptance, hven::IpmIterate &Citer,
+                                    const std::vector<hven::IpmIterate> &iters,
+                                    hven::detail::SolverContext &ctx) override {
+        const double a =
+            inner_->run_acceptance_backtrack(lsmode, obj_scale, mu, prim_obj, barr_obj, XSL, DXSL,
+                                             XSL2, RHS, RHS2, acceptance, Citer, iters, ctx);
+        if (ctx.single_trial_ && ctx.ladder_report_ != nullptr) {
+            ++corrections;
+            if (main_fraction_ < 1.0)
+                ++below_one;
+            const auto &rep = *ctx.ladder_report_;
+            if (rep.primal_fraction != main_fraction_ ||
+                std::abs(rep.slope - main_slope_) > 1e-12 * std::max(1.0, std::abs(main_slope_)))
+                ++mismatches;
+        }
+        return a;
+    }
+    void reset() override { inner_->reset(); }
+
+    int corrections = 0;
+    int below_one = 0;
+    int mismatches = 0;
+
+  private:
+    std::unique_ptr<hven::detail::GlobalizationMechanism> inner_;
+    double main_fraction_ = 1.0;
+    double main_slope_ = 0.0;
+};
+
+TEST(SecondOrderCorrection, UnderTheAlphaMinKeyTestsWithTheOriginalStepAndSlope) {
+    for (const bool model_slope : {false, true}) {
+        SCOPED_TRACE(model_slope ? "barrier_model_slope on" : "barrier_model_slope off");
+        int corrections = 0;
+        int below_one = 0;
+        int mismatches = 0;
+        for (const double x0 : {-3.0, -2.5, -2.0, -1.5, -1.0, -0.5, 0.0})
+            for (const double x12 : {0.1, 1.0, 3.0}) {
+                hven::IpmOptions o;
+                o.common.verbosity = hven::Verbosity::kSilent;
+                o.common.threads = 1;
+                o.phases = {hven::IpmPhase::kOptimize};
+                o.advanced.restoration_mode = hven::IpmRestorationMode::kL1Nested;
+                o.advanced.max_second_order_corrections = 4;
+                o.experimental.set("ipm.line_search_alpha_min", "true");
+                if (model_slope)
+                    o.experimental.set("ipm.barrier_model_slope", "true");
+                hven::IpmSolver solver(o);
+                IpmSolverImpl &impl = hven::detail::IpmSolverAccess::impl(solver);
+                SocReferenceProbe *probe = nullptr;
+                solver.set_iteration_callback([&](const hven::IterationEvent &) {
+                    if (probe == nullptr) {
+                        auto &m = NestedRestorationProbe::mechanism(impl);
+                        auto w = std::make_unique<SocReferenceProbe>(std::move(m));
+                        probe = w.get();
+                        m = std::move(w);
+                    }
+                    return hven::CallbackAction::kContinue;
+                });
+                const auto program =
+                    hven::detail::make_nlp_program(std::make_shared<WaechterBieglerExample>());
+                solver.solve(hven::detail::problem_ref(*program), Eigen::Vector3d(x0, x12, x12));
+                ASSERT_NE(probe, nullptr);
+                corrections += probe->corrections;
+                below_one += probe->below_one;
+                mismatches += probe->mismatches;
+            }
+        EXPECT_GT(corrections, 0);
+        EXPECT_GT(below_one, 0) << "a correction of a fraction-to-boundary-scaled step";
+        EXPECT_EQ(mismatches, 0);
+    }
+}
+
 } // namespace
