@@ -45,7 +45,8 @@ f-type commit, and an admitted restoration that resumes. Shipped funnel constant
   (`P_fail`), the SOC, the slack reset, the elastic override, the zero step, the full-step mode
   and the watchdog (`fs = none` throughout), a warm start, the R3 all-rows continuation, a
   restoration refusal, the sub-driver role, the polish and B2, any non-finite reading (NaN),
-  the stop latch, the limit flags, the exception exit. No theorem here evaluates the commit's
+  the stop latch, the limit flags. (Exception unwinding is out of the model's scope altogether,
+  `SqpDriver.lean` "Exclusions".) No theorem here evaluates the commit's
   growth test. The restoration sub-solve is the oracle (depth-1 recursion HELD).
 * Not witnessed: the P2 statements (not yet proved). In particular the conditional P2 theorem
   `se1_request_or_floorExit` takes `hroute` as a hypothesis, which is EMPIRICAL and

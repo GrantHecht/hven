@@ -38,7 +38,10 @@ FH/FC = `funnel.h`/`funnel.cpp`, TRH = `trust_region.h`, RH = `restoration.h`.
   if-cascade of S:8965-11909 plus the caller arm S:12069-12226; it is deferred to the long push,
   and `Major` is meant to be its graph (`runMajor_cases`, P1 long push).
 
-## Over-approximations (every code behaviour is a model behaviour, not conversely)
+## Over-approximations (every normal-return behaviour of the code is a model behaviour, not conversely)
+
+The claim covers the majors that RETURN normally: each ends at one of the 22 push sites and the
+caller's arm (S:12069-12420). Exception unwinding is excluded (below).
 
 * The QP dispatch, the elastic ladder, the SOC re-solve, the restoration sub-solve, the model
   evaluations, the multiplier proposals, the equality basis and the environment are oracles.
@@ -53,6 +56,18 @@ FH/FC = `funnel.h`/`funnel.cpp`, TRH = `trust_region.h`, RH = `restoration.h`.
 * `strategy = FunnelStrategy` is fixed (design §2.2): a caller-supplied `make_strategy` is out of
   scope.
 * Production build only (`HVEN_TESTING` undefined): the `disable_hand_off` seam is excluded.
+
+## Exclusions
+
+* **Exception unwinding is OUT OF SCOPE** (lead ruling, P1 review fix round 2026-12-16,
+  finding 3): a throwing iteration callback (rethrown at S:8906-8909, ENV-9); a model-evaluation
+  throw the driver does not catch (EV-5 at the start point, EV-6); the restoration sub-solve's
+  fold-and-rethrow (S:7989-8001, RS-14); a QP engine or tier throw (QP-11); a mis-sized step's
+  `invalid_argument` (QP-14); the probe's malformed-call throw (SO-9). Each unwinds through
+  `InterruptedSolveRecorder` (S:11942-11952), whose destructor calls `record_interrupted_solve`
+  (S:13275). No `FinishArm` and no `Major` constructor models them; the sheets' "exception
+  leaf" / "exception terminal" names no model object. No statement here is about a solve that
+  throws.
 -/
 
 namespace GlobalizationProofs
@@ -835,8 +850,10 @@ open Classical
 
 /-! ## 8. Outcomes -/
 
-/-- The finishing `MajorOutcome` tags (SI:1922-1947) plus the C0 stop and the exception exit.
-`kContinue` and `kCommitAccepted` are not terminal: they are `Outcome.cont`. -/
+/-- The finishing `MajorOutcome` tags (SI:1922-1947) plus the C0 stop. `kContinue` and
+`kCommitAccepted` are not terminal: they are `Outcome.cont`. A normal return only: exception
+unwinding (callback and evaluation throws, `record_interrupted_solve`, S:11942-11952) is out of
+scope and has no arm (module header, "Exclusions"). -/
 inductive FinishArm
   | manual
   | current

@@ -107,7 +107,8 @@ It RECORDS, as `Ans` fields, the readings it does not transcribe at this stage: 
 `converged`, `within`, `resid`, `limit`/`budgetBest`, `qf`, `eg`, `inBoxTol`, `warmNonempty`,
 `regDiffers`, `ovr`, `eqbOn`/`eqbSuspect`, `srParentOk`, and the environment polls. Each has a
 `REC-*` or sheet line in `contracts/LINUX-WORKLIST.md`, so the replay checks it. A recorded
-reading over-approximates: every code behaviour is a model behaviour. That is sound for every P2
+reading over-approximates: every normal-return code behaviour is a model behaviour (exception
+unwinding is out of scope; correction 13 below). That is sound for every P2
 statement below, because none of them reads a recorded value's meaning.
 
 **Deferred to the long push:**
@@ -594,3 +595,10 @@ P1 review fix round, 2026-12-16 (lead rulings on the review of `d1741ec25`; reco
     `return_entry_point` (S:8336-8349, stash S:7321-7327) on both exits (S:8376-8377,
     S:8762-8763), so `keep`'s `stopped = false` was right; the non-finite exit's `λ := 0` is now
     skipped when stopped (the stash restore undoes it).
+13. **P1 review fix round 2026-12-16, finding 3.** Exceptions are OUT OF SCOPE. The claim is now
+    "every normal-return behaviour of the code is a model behaviour"; `FinishArm` has no exception
+    arm and `Major` no exception constructor (none is added). Exclusions, listed in the
+    `SqpDriver.lean` header: callback throws (S:8906-8909, ENV-9), uncaught evaluation throws
+    (EV-5, EV-6), the sub-solve's rethrow (RS-14), QP throws (QP-11, QP-14's size case), the
+    probe's malformed call (SO-9), all unwinding through `record_interrupted_solve`
+    (S:11942-11952).

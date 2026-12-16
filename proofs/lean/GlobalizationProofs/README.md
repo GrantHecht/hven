@@ -1598,6 +1598,9 @@ reviewed). Code pin `ef0cc6796` (tag `v0.2.0`). Every row is a statement about t
 `SqpDriver.lean`; model↔code completeness is not a Lean theorem (push-site census plus the Linux
 replay, `contracts/LINUX-WORKLIST.md` LBL-0). Tolerance gaps in every row: ℝ width (FP-11),
 ℝ `h` (FP-9), NaN fails every comparison (FP-15), `FunnelStrategy` only, production build only.
+Scope: normal returns only. Exception unwinding (callback and evaluation throws,
+`record_interrupted_solve`) is out of scope and has no arm or constructor (P1 review fix round
+2026-12-16, finding 3).
 - **`runMajor`** (`SqpDriverRun`): the body of `RunMajorSig`, `finish ∘ branch`. `branch` is the
   routing if-cascade of S:8965-11909 in code order; `finish` makes each leaf's writes verbatim
   from its `Major` constructor, reusing `restoStep` at the four requesters. Definition, no

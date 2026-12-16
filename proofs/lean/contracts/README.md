@@ -137,6 +137,11 @@ File abbreviations, all at `ef0cc6796`:
 - P3 (box), P4 (SR-2) and P5 (criticality extraction) are HELD. Rows that only those phases
   would consume say so in "consumed by", and no P1/P2 statement may cite them.
 - The reduced SOC build (`build_reduced_soc_subproblem`, S:4813-4835) is outside the SOC sheet.
+- **Exception unwinding is out of scope** (P1 review fix round 2026-12-16, finding 3). The model
+  covers normal returns only. Where a sheet's "consumed by" column names "the exception leaf" or
+  "the exception terminal" (ENV-9, EV-5, EV-6, QP-11, RS-14, SO-9), it names no model object:
+  those rows are recorded for the replay and the unit tests, and no P1/P2 statement consumes
+  them.
 
 ## Design corrections found while writing P0
 
@@ -265,3 +270,12 @@ P1 stays UNREVIEWED until the scoped re-review.
     `λ` even when stopped, but the stash restore undoes the S:8362-8363 zeroing, so a stopped
     non-finite exit now leaves `λ` (only the latch moves). RS-10 and RS-11 in
     `restoration-subsolve.md` gain the same two facts.
+20. **P1 review fix round 2026-12-16, finding 3: the exception exit was claimed but not
+    modelled.** `FinishArm`'s docstring listed "the exception exit" and the `SqpDriver.lean`
+    header said "every code behaviour is a model behaviour", with no arm or constructor behind
+    either. Ruling: exceptions are OUT OF SCOPE, and no constructor is added. The claim now reads
+    "every normal-return behaviour"; the header lists exception unwinding (callback and
+    evaluation throws, the sub-solve's rethrow, QP throws, `record_interrupted_solve` via
+    `InterruptedSolveRecorder`, S:11942-11952) under "Exclusions"; `FinishArm`'s docstring, the
+    consistency model's unexercised list, the P1/P2 note (§1, §7 item 13), the scope limits
+    above and the module README say the same.
