@@ -31,7 +31,7 @@ and no claim about hven code. Exact reals (rule 7).
 `window_at_feasible` to them.
 
 **NOT exercised.** An accepted FIRST trial; an SOC ACCEPT (every SOC point is rejected; how SOC
-accepts enter `Commit` is the pending SOC batch); an h-type ACCEPT (only h-type rejections, in
+accepts enter the commit relation is `IpmV021Soc`, whose witness exercises them); an h-type ACCEPT (only h-type rejections, in
 witness 1); a filter REJECTION (every filter here is `∅`, so the filter test always passes, and
 `hmargin`/`hup` are met trivially); an SOC loop stopped by the `κ_soc` test or the filter
 (A-5.9 aborts), and the stricter `SocReachedA57` rule; `pmax = 0`; `soc_one_trial_htype_A57`'s

@@ -25,7 +25,7 @@ rule for the boundary rung (compute the bound with the same loop, or allow one r
 | `hfl`, `hfloor` (`0 < floor ≤ α_min`) | the floor is positive and `α_min ≥ floor` at every test | yes |
 | rule 8: `α_min` on the absolute slope | `α_min` is computed from the same absolute slope `gᵀd` the switching test and the Armijo model read, and compared with the ABSOLUTE rung `α_max·r^j` | yes (recompute and compare) |
 | `hwin` (the window), `window_at_feasible`'s IL7 rows and margin | every step in `(0, ᾱ]` is acceptable | NOT assertable (a property of the problem near the iterate); conditional schemas only |
-| `lsOut_ladder_commit` | a first-trial or rung accept is a `Commit.ladderF/H` step (the reviewed sheet `ipm-v021-targets.md` rows apply); an SOC accept is NOT covered here (pending SOC batch) | as in `ipm-v021-targets.md` |
+| `lsOut_ladder_commit` | a first-trial or rung accept is a `Commit.ladderF/H` step (the reviewed sheet `ipm-v021-targets.md` rows apply); an SOC accept is NOT covered here; it is a `CommitS.socF/socH` commit (`SocCommit.lsOut_commitS`; rows in `ipm-v021-targets.md` (c)) | as in `ipm-v021-targets.md` |
 | cap modelling (`LSOutCap`, rung semantics, lead's correction 2026-12-16) | when the cap fires at rung `N ≥ 1`, exactly `N` rungs (`0..N−1`) were evaluated, plus the SOC points at rung `0`; at the same rung the `α_min` test runs BEFORE the cap test, so a rung below `α_min` at index `N` ends in restoration, not in the cap | yes (counter / trace) |
 
 Not covered (from the statements note): the watchdog, the tiny step, soft restoration, μ updates

@@ -537,8 +537,9 @@ theorem lsOut_restore_hrej {r : ℝ} {αtop αmin : X → ℝ} {S : SocRule X} {
 /-- **Bridge: a `first` or `rung` outcome is a ladder step of the reviewed `Commit`.** It covers
 ONLY non-SOC, non-restore outcomes. An SOC accept is NOT a `Commit` step: the SOC point is not
 `D.trial x α`, so it is neither `ladderF`/`ladderH` nor `RefStep.f`; how SOC accepts enter the
-commit relation is the subject of the pending SOC statements batch (a separate agent drafts it;
-`Commit` is not changed here, lead's ruling (e)). A restore outcome gives `Commit.restore`'s
+commit relation is `CommitS` (`IpmV021Soc`, beside `Commit`), and
+`SocCommit.lsOut_commitS` bridges every non-restore outcome, SOC accepts included, to it
+(`Commit` is not changed, lead's ruling (e)). A restore outcome gives `Commit.restore`'s
 `hrej` (`lsOut_restore_hrej`) and, for the un-floored rules, its `hθ`
 (`lsOut_restore_theta_pos`); the oracle point is not part of the line search. -/
 theorem lsOut_ladder_commit {r : ℝ} {αtop αmin : X → ℝ} {S : SocRule X} {st : FSt X}

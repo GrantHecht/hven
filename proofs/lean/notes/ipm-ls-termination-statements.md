@@ -53,7 +53,8 @@ statement; it now reads (9), its descent form (16), and (18)).
   `hwin` excludes eval errors inside the window.
 - (d) The floored corollary, (i)–(iii), below.
 - (e) `Commit` is NOT changed. `lsOut_ladder_commit` covers only non-SOC, non-restore outcomes;
-  its docstring points to the pending SOC statements batch (drafted by a separate agent).
+  its docstring points to `CommitS` and `SocCommit.lsOut_commitS` (`IpmV021Soc`,
+  `notes/ipm-v021-soc-statements.md`).
 - (f) Rule 5 witnesses in a NEW module, `IpmLineSearchConsistency` (below).
 - (g) This note, README rows (UNREVIEWED), the contract sheet.
 - (SOC vocabulary, a later lead ruling, applied before finalising.) The MAIN `SocReached` has NO
@@ -262,7 +263,8 @@ on `α`; in witnesses 2–3 all SOC points coincide.
    (`floored_restore_at_feasible`, RULE-LEVEL, smooth data, WB06 default constants). Anything
    downstream that assumes `θ > 0` at a restore request (the restoration phase, `Commit.restore`'s
    `hθ`) needs another source for it, or the floor must not fire at `θ = 0`.
-2. **SOC accepts are outside the reviewed `Commit`** (unchanged; the pending SOC batch).
+2. **SOC accepts are outside the reviewed `Commit`** (unchanged); they are in `CommitS`
+   (`IpmV021Soc`, `notes/ipm-v021-soc-statements.md`).
 3. **`p_max = 0`** reads as "no SOC" (ruling (a), the lead's report of the code).
 4. **h-type regime at `α_{k,0}` with `κ_soc ≤ 1 − γ_θ`: at most one SOC trial**
    (`soc_one_trial_htype_A57`), UNDER THE A-5.7 RULE ONLY; the bound tightens to `2 + J` there.

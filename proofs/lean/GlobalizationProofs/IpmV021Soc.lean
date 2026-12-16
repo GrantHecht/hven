@@ -30,7 +30,9 @@ point also depends on the multipliers and on μ, so, as for `D.trial`, `X` is re
 iterate (primal, multipliers) within one μ-phase.
 
 **What survives.** T1 (`v021S_T1`, `v021S_T1_mono`) and the two feasibility schemas
-(`v021S_no_cycle`, `v021S_theta_tendsto`), with the reviewed statements over `LRunS`.
+(`v021S_no_cycle`, `v021S_theta_tendsto`), with the reviewed statements over `LRunS`, and WB05
+Theorem 2 end to end at `αtop ≡ 1` (`v021S_theorem2`, stated on the original run, no new
+hypothesis). Consistency witness: `soc_consistent` (an h-type, then an f-type SOC accept).
 `commit_none_ref` FAILS for `CommitS` (`commit_none_ref_fails_soc`): an f-type SOC accept is not
 a `RefStep` of the original data. It is replaced by `commitS_none_ref_or_socF` and by the tag
 device `commitS_none_tag`.

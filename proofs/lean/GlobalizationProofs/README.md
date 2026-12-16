@@ -1698,7 +1698,7 @@ in absolute `α`); **no hven code is cited or claimed**. Exact reals (rule 7).
   (`1 + Jmin(floor) ≤ N` ⟹ the cap never fires), `ls_cap_dead_default` (`r = 1/2`, `αtop ≤ 1`,
   floor `10⁻¹²`: `Jmin ≤ 39`, cap `100` dead); bridges to the reviewed `Commit`:
   `lsOut_restore_hrej`, `lsOut_ladder_commit` (non-SOC, non-restore outcomes only; SOC accepts
-  await the pending SOC batch), `lsOut_restore_theta_pos` / `_theta_pos23` (UN-FLOORED W&B05 (18)
+  are `CommitS` commits, `SocCommit.lsOut_commitS` in `IpmV021Soc`), `lsOut_restore_theta_pos` / `_theta_pos23` (UN-FLOORED W&B05 (18)
   / WB06 (23) only); `soc_one_trial_htype_A57` (A-5.7 rule only). RULE-LEVEL countermodels:
   `ls_no_outcome_without_window` (`hwin` cannot be dropped), `soc_two_trials_htype_main` (the
   main SOC rule admits a second h-type correction), and **`floored_restore_at_feasible`: on smooth
@@ -1714,4 +1714,34 @@ in absolute `α`); **no hven code is cited or claimed**. Exact reals (rule 7).
   window with restore; `θ > 0` with a window; (23); a cap on an empty `LSOut`; `r ≠ 1/2`.
 - Audit: 530 → 592 entries in `globalization-axioms.txt`, the 530 earlier entries byte-identical
   (rung-cap correction: 592 → 599, the 592 byte-identical);
+  `axioms.txt` and `qp-kernel-axioms.txt` unchanged; standard axioms only, no `sorryAx`.
+
+**2026-12-16 (append, UNREVIEWED — SOC accepts in the v0.2.1 commit rule; statements approved by
+the lead, R1–R8 with changes and conditions, proved).** Statements, rulings, proofs, the filter-reset
+verdict: `notes/ipm-v021-soc-statements.md`. Contract rows: `contracts/ipm-v021-targets.md` (c).
+Kind (B): theorems about an ABSTRACT commit rule; **no hven code is cited or claimed**. Exact reals
+(rule 7): the A-5.5 gate, the `κ_soc` test, the filter test on the corrected point and (19)/(20) at
+`α_{k,0}` are exact here and toleranced in the code.
+- **`IpmV021Soc`.** UNREVIEWED. `CommitS` beside the reviewed `Commit` (its four constructors
+  verbatim, plus `socF`/`socH`: SOC accepts at the first trial, gated by the MAIN `SocReached`,
+  classified once at `α_{k,0}` — A-7 read there, the lead's report of hven's behaviour), `LRunS`.
+  `commit_toS`, `commitS_pmax_zero` (`p_max = 0` ⟹ the reviewed rule), `commitS_none_cases`,
+  `commitS_none_ref_or_socF` (replaces `commit_none_ref`; `socH` is `RefStep.restore` under IL4),
+  `lsOut_commitS` (bridge from the line-search module), the proof device `tagD`/`tagSeq` with
+  `commitS_none_tag` (the only public statement about tagged data; tag lemmas `private`);
+  `v021S_T1`, `v021S_T1_mono`, **conditional schemas** `v021S_no_cycle`, `v021S_theta_tendsto`
+  (`hfin` unchanged: SOC accepts are `none`), and `v021S_theorem2` (WB05 Theorem 2 end to end at
+  `αtop ≡ 1`, stated on the original run, IL6/IL6R by construction, no new hypothesis; a
+  conditional schema as `wb_theorem2`). RULE-LEVEL: `commit_none_ref_fails_soc` (an f-type SOC
+  accept is no reference step of the same data), `a7_literal_breaks_T1` (the literal A-7 reading
+  breaks T1 (i)).
+- **Consistency witness (rule 5), in `IpmV021Soc`.** UNREVIEWED, RULE-LEVEL. `soc_consistent`,
+  `soc_consistent_active`, `soc_consistent_fires`: an h-type SOC accept, then an f-type SOC accept
+  with (19) and Armijo active, then first-rung h-type ladder commits; both schemas fire. Not
+  exercised: `p_max ≥ 2` and the `κ_soc` test, `αtop < 1`, backtracking, exceptions with SOC,
+  `θ = 0`, α-dependent trials, `v021S_theorem2`.
+- **Filter reset:** does NOT fit the existing exception mechanism (no `Exc` label; the clear
+  precedes the h-type augmentation, so the fused transition is not `ShapeOK`; the cap is per reset
+  epoch, so it does not discharge `hfin`); not extended (statements note).
+- Audit: 599 → 628 entries in `globalization-axioms.txt`, the 599 earlier entries byte-identical;
   `axioms.txt` and `qp-kernel-axioms.txt` unchanged; standard axioms only, no `sorryAx`.
