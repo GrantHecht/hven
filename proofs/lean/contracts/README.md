@@ -312,3 +312,27 @@ P1 stayed UNREVIEWED until the scoped re-review; it is now REVIEWED 2026-12-16 (
     restoration exits, and inequality rows and bounds. New deliverables `cm_at_points` (every
     evaluation at its own point, `h = |c(x)|`) and `cm_step_fit`; `cm_graph`, `cm_mirror`,
     `cm_init` and the rest are re-proved.
+
+## Found in the P2 push (2026-12-16; UNREVIEWED)
+
+24. **`IsLeafRun` is unsatisfiable in the model, so three approved P2-B statements are vacuous.**
+    `IsLeafRun cfg O seq leaf` asks for an INFINITE run of continuing majors. None exists:
+    `iter`, the budget clock (S:10041), rises by one at every continuing major (`cont_iter`);
+    every continuing leaf except `ROLLBACK/MEASURE` passed the exit test, so `iter < maxIter` held
+    at its start (`cont_budget`, S:10039-10041); and `ROLLBACK/MEASURE` disarms the snapshot it
+    consumes (S:9456), so two never follow each other. Proved: `isLeafRun_impossible`
+    (`SqpDriverBookPrefix`). LOGICAL COUNTERMODEL class (a fact about the model's hypothesis; the
+    code agrees, `eff_max_iter` ends every solve). `book_isSolveRun`,
+    `resume_count_le_max_model` and `accept_between_resumes_model` (`SqpDriverRadiusBook`) are
+    therefore TRUE BUT VACUOUS (PROCESS rule 6). They stay as approved; the nearest non-vacuous
+    forms are the PREFIX forms over a run of `n` continuing majors: `book_isSolveRun_prefix` (the
+    run's book, held constant after `n`, is a `SqpRestorationGuards.IsSolveRun`),
+    `resume_count_le_max_prefix`, `accept_between_resumes_prefix`. The rule-5 witness applies
+    the first two (`p2_book_prefix`); the third needs two resumes and is listed as unexercised.
+25. **Lead rulings on P2-ST2 and P2-SE1 (2026-12-16), recorded.** `stay_run_bounded` carries its
+    bound in the statement, `N ≤ 5·(⌈log₂(Δeff/Δmin)⌉₊ + 2)`, instead of the approved `∃ B`, and is
+    derived from `stay_run_bounded_sharp`, `N ≤ 4·(⌊log₂(Δeff/Δmin)⌋₊ + [Δ₀ = ⊤]) + 3`. Both name
+    the effective start radius `Δeff = effRadius cfg Δ₀` (`Δ₀` if finite, `Δmax` at `+∞`,
+    S:12452-12454) and disclose the exact-ℝ halving (FP-1) as a tolerance gap. The sharp bound
+    holds in the model as stated (no countermodel). `se1_request_or_floorExit` is titled a
+    CONDITIONAL SCHEMA: its `hroute` is EMPIRICAL and ORACLE-DEPENDENT.

@@ -618,3 +618,35 @@ now REVIEWED 2026-12-16 (independent review @ d1741ec25 and dc1f9c46c; lead chec
     `c(x) = 1 - x`, run `x = 0, 0, ½, ¾` with `h = 1, 1, ½, ¼`, every evaluation at its own point
     (`cm_at_points`), every QP step inside its radius (`cm_step_fit`); the resume is RS-7's
     reduction resume.
+
+Found in the P2 push (2026-12-16; UNREVIEWED; recorded in `contracts/README.md` corrections 24-25):
+
+17. **`IsLeafRun` is unsatisfiable; three P2-B statements are vacuous.** No infinite run of
+    continuing majors exists in the model (`isLeafRun_impossible`: the budget clock `iter` rises at
+    every continuing major, every continuing leaf but `ROLLBACK/MEASURE` needs `iter < maxIter`,
+    and two `ROLLBACK/MEASURE` never follow each other). LOGICAL COUNTERMODEL class.
+    `book_isSolveRun`, `resume_count_le_max_model`, `accept_between_resumes_model` stay as
+    approved; the nearest non-vacuous forms are the prefix forms `book_isSolveRun_prefix`,
+    `resume_count_le_max_prefix`, `accept_between_resumes_prefix` (`SqpDriverBookPrefix`).
+18. **`stay_run_bounded` (lead ruling).** The bound is in the statement,
+    `N ≤ 5·(⌈log₂(Δeff/Δmin)⌉₊ + 2)` with `Δeff = effRadius cfg (seq 0).Δ`, derived from
+    `stay_run_bounded_sharp`, `N ≤ 4·(⌊log₂(Δeff/Δmin)⌋₊ + [Δ₀ = ⊤]) + 3`. The proof does not use
+    the lexicographic measure of §4 but the potential `k + 4·budget(Δ_k) ≤ 4·budget(Δ_0) +
+    |rungs_k ∖ {shrink}|` (`halvingBudget`, `stay_step`). No statement is false.
+
+## 8. P2 status and the statement → theorem map (2026-12-16, UNREVIEWED)
+
+All P2 items of §4 are proved, each stage green with its audits (insertions only in
+`globalization-axioms.txt`; `axioms.txt` and `qp-kernel-axioms.txt` unchanged). P3-P5 stay HELD.
+
+| §4 item | Approved statement | Theorem (module) |
+|---|---|---|
+| shared frames | — | `PFrame`, `*_frame`, `*_rungs`, `*_rollback`, `takeRung_fields`, `chooseRung_fresh`, `restoStep_Δ`, `restoStep_book` (`SqpDriverFrames`) |
+| P2-R | `shrunk_ge_of_not_floor`, `radius_ge_min_init/step/term/reach`, `subCfg_valid` | same names (`SqpDriverRadiusBook`); census `major_radius` |
+| P2-B | `book_step`, `book_isSolveRun`, `entries_le_max_reach`, `resume_count_le_max_model`, `accept_between_resumes_model`, `entries_counts_admissions` | same names (`SqpDriverRadiusBook`); item 17: prefix forms `book_isSolveRun_prefix`, `resume_count_le_max_prefix`, `accept_between_resumes_prefix`, and `isLeafRun_impossible` (`SqpDriverBookPrefix`) |
+| P2-SE1 | `rejectShrink_frame`, `reject_floor_split`, `se1_request_or_floorExit` | same names, plus the companion `rejectShrink_rungs` (`SqpDriverStay`); `se1_request_or_floorExit` is a CONDITIONAL SCHEMA (`hroute` empirical, oracle-dependent) |
+| P2-ST2 | `rung_fresh`, `rung_at_floor`, `stay_run_bounded` | same names, via `rung_step`, `stay_step`, `halvingBudget_shrunk`, and `stay_run_bounded_sharp` (item 18) (`SqpDriverStay`) |
+| P2-R2 | `rollback_armed_only_by_commit`, `rollback_some_started`, `rollback_retracts_first` | same names, via `cont_rollback`, `toF_retract`, `preludeState_funnel_or_disarmed` (`SqpDriverRollback`) |
+| P2-S3 | `rej_reset_commit_resume`, `rollback_rej` | same names (`SqpDriverRollback`) |
+| P2-hs | `zero_commit_width_untouched` | same name, via `pipe_zero` (`SqpDriverRollback`) |
+| rule 5 | — | `SqpDriverP2Model`: `p2_radius`, `p2_book_step`, `p2_entries`, `p2_book_prefix`, `p2_rej_reset`, `p2_rollback_armed`, `p2_rollback` (`cm_majorRb`, degenerate `kf`), `p2_zero` (`cm_majorZ`, standalone), and on `cmCfgT` (`Δinit = +∞`): `p2_stay`, `p2_rung`, `p2_reject`, `p2_se1`. Unexercised list in its header. |

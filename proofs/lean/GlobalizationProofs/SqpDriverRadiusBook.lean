@@ -371,7 +371,8 @@ theorem Leaf.resumes_of_commits {c : Leaf} (h : c.commits = true) : c.resumes = 
   cases c <;> simp_all [Leaf.commits, Leaf.resumes]
 
 /-- **P2-B: a run of continuing majors is a solve-run of `SqpRestorationGuards`** (its `hrun`,
-code hypothesis G2, discharged). MODEL statement. -/
+code hypothesis G2, discharged). MODEL statement. TRUE BUT VACUOUS: `IsLeafRun` is unsatisfiable (`isLeafRun_impossible`, `contracts/README.md`
+correction 24); the non-vacuous statement is `book_isSolveRun_prefix`. -/
 theorem book_isSolveRun {cfg : Cfg} {O : Oracles σ} {seq : ℕ → DState σ} {leaf : ℕ → Leaf}
     (hrun : IsLeafRun cfg O seq leaf) :
     SqpRestorationGuards.IsSolveRun cfg.maxEntries (fun k => (seq k).book) := by
@@ -402,7 +403,8 @@ theorem entries_le_max_reach {cfg : Cfg} {O : Oracles σ} {s₀ s : DState σ}
 
 /-- **P2-B: at most `max_restoration_entries` resumes in any prefix of a run** from a zero
 counter (`SqpRestorationGuards.resume_count_le_max` with `hR` discharged: on a continuing major
-the counter rises exactly at a resume). MODEL statement. -/
+the counter rises exactly at a resume). MODEL statement. TRUE BUT VACUOUS: `IsLeafRun` is unsatisfiable (`isLeafRun_impossible`, `contracts/README.md`
+correction 24); the non-vacuous statement is `resume_count_le_max_prefix`. -/
 theorem resume_count_le_max_model {cfg : Cfg} {O : Oracles σ} {seq : ℕ → DState σ}
     {leaf : ℕ → Leaf} (hrun : IsLeafRun cfg O seq leaf) (h0 : (seq 0).resto.entries = 0)
     (n : ℕ) : ((Finset.range n).filter (fun k => (leaf k).resumes = true)).card ≤ cfg.maxEntries := by
@@ -415,7 +417,8 @@ theorem resume_count_le_max_model {cfg : Cfg} {O : Oracles σ} {seq : ℕ → DS
 /-- **P2-B: an accepted step between any two resumes** (`SqpRestorationGuards.
 accept_between_resumes` with `hres₁`, `hnores` and `hadm₂` discharged; the model needs no
 "no resume in between" hypothesis, since a resume in between only raises the mark to an
-accepted count that is already at least the first one's). MODEL statement. -/
+accepted count that is already at least the first one's). MODEL statement. TRUE BUT VACUOUS: `IsLeafRun` is unsatisfiable (`isLeafRun_impossible`, `contracts/README.md`
+correction 24); the non-vacuous statement is `accept_between_resumes_prefix`. -/
 theorem accept_between_resumes_model {cfg : Cfg} {O : Oracles σ} {seq : ℕ → DState σ}
     {leaf : ℕ → Leaf} (hrun : IsLeafRun cfg O seq leaf) {k₁ k₂ : ℕ} (hlt : k₁ < k₂)
     (h₁ : (leaf k₁).resumes = true) (h₂ : (leaf k₂).resumes = true) :

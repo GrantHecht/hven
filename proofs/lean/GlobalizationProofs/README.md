@@ -1677,3 +1677,51 @@ Scope: normal returns only. Exception unwinding (callback and evaluation throws,
   on a stopped non-finite exit; exceptions are out of scope (normal returns only); the
   consistency model above; `commit_width` tied to the leaf; the `/START` sub-label reads the
   state's `atStart`. P1 stayed UNREVIEWED until the scoped re-review; it is now REVIEWED 2026-12-16 (independent review @ d1741ec25 and dc1f9c46c; lead check @ 0c1ffb925).
+
+**2026-12-16 — SQP driver model, P2 (`SqpDriverFrames`, `SqpDriverRadiusBook`, `SqpDriverStay`,
+`SqpDriverRollback`, `SqpDriverBookPrefix`, `SqpDriverP2Model`).** Status: **UNREVIEWED**
+(PROCESS rule 2; statements approved by the lead at `12ca39b20`, with the rulings of 2026-12-16).
+Code pin `ef0cc6796` (tag `v0.2.0`). Every row is a statement about the MODEL of `SqpDriver.lean`
+(P1, reviewed). Tolerance gaps in every row: ℝ width (FP-11), ℝ `h` (FP-9), NaN fails every
+comparison (FP-15), `FunnelStrategy` only, production build only; the radius rows add exact ℝ
+halving (FP-1). Map of the notes' §4 items to theorems: `notes/sqp-driver-p1p2-statements.md` §8.
+- **Frames** (`SqpDriverFrames`, UNREVIEWED): the micro-steps and per-branch states leave `Δ`,
+  the book, the rungs, the rollback, `rej`/`counted` and `started` as the QP-9/EQ-7 [R] write
+  census says.
+- **P2-R** (`SqpDriverRadiusBook`, UNREVIEWED): `radius_ge_min_reach` (`Δ ≥ trust_region_min` on
+  every reachable state), with `shrunk_ge_of_not_floor`, `radius_ge_min_init/step/term`,
+  `subCfg_valid`, the census `major_radius`. Unconditional given `Cfg.Valid`.
+- **P2-B** (`SqpDriverRadiusBook`, `SqpDriverBookPrefix`, UNREVIEWED): `book_step`,
+  `entries_le_max_reach`, `entries_counts_admissions` (finding 5: `entries` counts admissions).
+  `book_isSolveRun`, `resume_count_le_max_model`, `accept_between_resumes_model` are TRUE BUT
+  VACUOUS: `isLeafRun_impossible` (`contracts/README.md` correction 24) shows `IsLeafRun` is
+  unsatisfiable (the budget clock); the prefix forms `book_isSolveRun_prefix`,
+  `resume_count_le_max_prefix`, `accept_between_resumes_prefix` are the non-vacuous statements.
+- **P2-ST2** (`SqpDriverStay`, UNREVIEWED): `rung_fresh` (QP-13), `rung_at_floor` (the
+  restrictive half of the corrected ST-2 set), `stay_run_bounded_sharp`
+  (`N ≤ 4·(⌊log₂(Δeff/Δmin)⌋₊ + [Δ₀ = ⊤]) + 3`) and `stay_run_bounded`
+  (`N ≤ 5·(⌈log₂(Δeff/Δmin)⌉₊ + 2)`): every run of X1 / F2 / E1 majors is bounded, with
+  `Δeff = effRadius` the effective start radius (`Δmax` at `+∞`) and `Δmax < ⊤` a hypothesis.
+  Restates `SqpTrustRegion.rejection_run_ends`, whose premise is false (finding 2).
+- **P2-SE1** (`SqpDriverStay`, UNREVIEWED): `rejectShrink_frame` (discharges `hfrozen`),
+  `rejectShrink_rungs`, `reject_floor_split`, and `se1_request_or_floorExit`, a CONDITIONAL
+  SCHEMA: its `hroute` (the route stays an elastic reject) is EMPIRICAL and ORACLE-DEPENDENT and
+  is the hypothesis; given it, the route ends in a request (X2) or a floor exit (T13) with the
+  book frozen.
+- **P2-R2** (`SqpDriverRollback`, UNREVIEWED): `rollback_armed_only_by_commit`,
+  `rollback_some_started`, `rollback_retracts_first` (the funnel a rollback writes is `retract`
+  of the major-start funnel, `SqpRetraction.retract` on the projection: R2 discharged on the
+  model).
+- **P2-S3** (`SqpDriverRollback`, UNREVIEWED): `rej_reset_commit_resume`; `rollback_rej`
+  (`rej := r.rej + 1`, not 0).
+- **P2-hs** (`SqpDriverRollback`, UNREVIEWED): `zero_commit_width_untouched` (a zero-step commit
+  keeps the width and clears the judgement; `hx`, Z2, stays a hypothesis of `SqpZeroStep`).
+- **Rule-5 witnesses** (`SqpDriverP2Model`, UNREVIEWED): every non-vacuous P2 theorem applied
+  to a contract-level witness on the `SqpDriverModel` problem: the P1 run (P2-R, P2-B and its
+  prefix forms, P2-S3, the commit's snapshot), a `ROLLBACK/MEASURE` from it (degenerate recorded
+  `kf = false`), a standalone zero-step commit at `x = 1`, and a second configuration with
+  `Δinit = +∞`, `Δmax = 1/64`: X1 at `+∞`, a cold rung at the floor, an X2 refused at the floor
+  (the stay run, the rung lemmas, the floor split, the SE-1 route). The header lists what is not
+  exercised: the vacuous `IsLeafRun` forms, `entries_counts_admissions` (no exited
+  restoration), `accept_between_resumes_prefix` (one resume), a shrink rung, `LADDER_RUNG`,
+  longer stay runs, `FLOOR_EXIT_REJECT`, the `/SUBPROBLEM` rollback.
