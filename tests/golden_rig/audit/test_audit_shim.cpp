@@ -11,11 +11,9 @@
 // audit has a demonstrated coverage gap and its METHOD is wrong, not just its
 // output. So it is asserted here, before any audit output is trusted.
 //
-// The test is written twice over: once against the library's own seam, so it
-// runs on every commit in the default suite, and once against the old seam
-// that the rule was originally read out of, when that checkout is configured
-// in. The second is the real coverage claim; the first is what keeps the
-// instrument working between derivation runs.
+// The test runs against the library's own seam on every commit in the default
+// suite. (A second copy against the old seam the rule was originally read out
+// of went with the retired old-seam adapters.)
 
 #include <algorithm>
 #include <memory>
@@ -28,11 +26,6 @@
 #include "pardiso_recorder.h"
 #include "recipes.h"
 #include "seam.h"
-
-#if defined(HVEN_RIG_HAVE_SQP_SEAM)
-#include <tycho_sqp/kkt_system.h>
-#include <tycho_sqp/types.h>
-#endif
 
 namespace hven::rig::audit {
 namespace {
@@ -136,56 +129,6 @@ TEST(AuditRuntimeShim, FindsTheRefinementCapRuleAroundAPhaseSplitSolve) {
         << "the full solve FOLLOWING the phase-split one must see the restored cap -- this is "
            "the half of the save/zero/restore rule that a missing restore would break";
 }
-
-#if defined(HVEN_RIG_HAVE_SQP_SEAM)
-// THE PRE-REGISTERED COVERAGE TEST, against the old seam the rule was read out
-// of. This is the claim the audit's method rests on: the instrument finds the
-// rule in code the audit did not write.
-TEST(AuditRuntimeShim, FindsTheRefinementCapRuleInTheOldSeam) {
-    const Fixture fx = pd_on_face_kkt(6, 2);
-
-    RecordingWindow window;
-    tycho::sqp::KktSystem kkt{tycho::sqp::QpOptions{}};
-    kkt.analyze(fx.K);
-    kkt.factorize(fx.K);
-    const Vec x_full = kkt.solve(fx.rhs);
-    const Vec y = kkt.solve_forward(fx.rhs);
-    const Vec x_again = kkt.solve(fx.rhs);
-    (void)x_full;
-    (void)y;
-    (void)x_again;
-
-    const BackendRecorder &r = BackendRecorder::instance();
-    const int cap_at_full = r.parameter_at_phase(kFullSolvePhase, kRefinementCapEntry, -1);
-
-    EXPECT_EQ(r.parameter_at_phase(kForwardPhase, kRefinementCapEntry, -1), 0)
-        << "the old seam's phase-split solve must run with the refinement cap at zero";
-
-    if (cap_at_full > 0) {
-        EXPECT_TRUE(contains(r.entries_that_varied(), kRefinementCapEntry))
-            << "the instrument must notice the old seam's cap moving between calls";
-        int last_full_solve_cap = -1;
-        bool seen_partial = false;
-        for (const BackendCall &c : r.calls()) {
-            if (c.phase == kForwardPhase) {
-                seen_partial = true;
-            } else if (c.phase == kFullSolvePhase && seen_partial) {
-                last_full_solve_cap = c.parameters[kRefinementCapEntry];
-            }
-        }
-        EXPECT_EQ(last_full_solve_cap, cap_at_full)
-            << "the old seam must restore its refinement cap after a phase-split solve";
-    } else {
-        // The old seam configures no cap of its own -- it rides its library's
-        // initializer -- so if that initializer's default is zero on this
-        // build, the RESTORE half of the rule has nothing to restore and is
-        // not observable here. Recorded rather than asserted away.
-        GTEST_SKIP() << "the backend initializer's refinement cap is " << cap_at_full
-                     << " on this build, so the restore half of the rule leaves no observable "
-                        "trace through this seam; the zeroing half above still holds";
-    }
-}
-#endif
 
 } // namespace
 } // namespace hven::rig::audit

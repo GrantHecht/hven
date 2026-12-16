@@ -24,10 +24,10 @@
 // would report absent. That divergence is the point of several traces; it is
 // never smoothed over here.
 //
-// TEST-ONLY, AND TEMPORARY FOR TWO OF THE THREE. The two old-seam adapters
-// (seam_psiopt.cpp, seam_sqp.cpp) exist to prove old-vs-new reproduction at
-// the two engine migrations and are DELETED once those close. Nothing in this
-// directory is installed or linked into the hven library.
+// TEST-ONLY. The two old-seam adapters that once proved old-vs-new
+// reproduction at the engine migrations have been deleted; the native seam is
+// the only one. Nothing in this directory is installed or linked into the hven
+// library.
 
 #include <cstdint>
 #include <iosfwd>
@@ -43,9 +43,7 @@ namespace hven::rig {
 
 // Which seam an arm drives.
 enum class SeamId {
-    kNative,    // hven::linear::SymmetricFactor -- always available
-    kPsioptOld, // Eigen::PardisoLDLT / AccelerateLDLTTPP  (HVEN_RIG_PSIOPT_SEAM)
-    kSqpOld     // tycho::sqp::KktSystem + the LAPACKE border (HVEN_RIG_SQP_SEAM)
+    kNative // hven::linear::SymmetricFactor -- always available
 };
 
 const char *seam_id_name(SeamId id);

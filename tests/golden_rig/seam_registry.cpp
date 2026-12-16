@@ -46,21 +46,11 @@ SeamUnderTest::~SeamUnderTest() = default;
 // Defined in the per-seam adapter TUs. Declared here rather than in seam.h so
 // the header carries only the surface the traces use.
 std::unique_ptr<SeamUnderTest> make_native_seam(const SeamOptions &opts);
-#if defined(HVEN_RIG_HAVE_PSIOPT_SEAM)
-std::unique_ptr<SeamUnderTest> make_psiopt_seam(const SeamOptions &opts);
-#endif
-#if defined(HVEN_RIG_HAVE_SQP_SEAM)
-std::unique_ptr<SeamUnderTest> make_sqp_seam(const SeamOptions &opts);
-#endif
 
 const char *seam_id_name(SeamId id) {
     switch (id) {
     case SeamId::kNative:
         return "native";
-    case SeamId::kPsioptOld:
-        return "psiopt-old";
-    case SeamId::kSqpOld:
-        return "sqp-old";
     }
     return "unknown";
 }
@@ -95,18 +85,6 @@ bool seam_available(SeamId id) {
     switch (id) {
     case SeamId::kNative:
         return true;
-    case SeamId::kPsioptOld:
-#if defined(HVEN_RIG_HAVE_PSIOPT_SEAM)
-        return true;
-#else
-        return false;
-#endif
-    case SeamId::kSqpOld:
-#if defined(HVEN_RIG_HAVE_SQP_SEAM)
-        return true;
-#else
-        return false;
-#endif
     }
     return false;
 }
@@ -115,22 +93,9 @@ std::unique_ptr<SeamUnderTest> make_seam(SeamId id, const SeamOptions &opts) {
     switch (id) {
     case SeamId::kNative:
         return make_native_seam(opts);
-    case SeamId::kPsioptOld:
-#if defined(HVEN_RIG_HAVE_PSIOPT_SEAM)
-        return make_psiopt_seam(opts);
-#else
-        break;
-#endif
-    case SeamId::kSqpOld:
-#if defined(HVEN_RIG_HAVE_SQP_SEAM)
-        return make_sqp_seam(opts);
-#else
-        break;
-#endif
     }
-    throw std::invalid_argument(
-        std::string("hven::rig::make_seam: seam '") + seam_id_name(id) +
-        "' was not compiled into this build -- configure with its HVEN_RIG_*_SEAM path option");
+    throw std::invalid_argument(std::string("hven::rig::make_seam: seam '") + seam_id_name(id) +
+                                "' is not a seam this build has");
 }
 
 namespace {
@@ -225,33 +190,6 @@ std::vector<ArmSpec> build_arms() {
         out.push_back(std::move(a));
     }
 #endif
-
-    if (seam_available(SeamId::kPsioptOld)) {
-        ArmSpec a;
-        a.name = "psiopt-old";
-        a.seam = SeamId::kPsioptOld;
-        a.options.num_threads = 1;
-        a.options.max_refinement_iters = 0;
-        a.options.pivot_perturb_exp = 8;
-        a.options.ordering = SeamOptions::Ordering::kNestedDissection;
-        a.options.weighted_matching = true;
-        a.parity_note = "the interior-point engine's own settings, driven through its own seam. "
-                        "Its native comparison arm is native-psiopt-parity.";
-        out.push_back(std::move(a));
-    }
-
-    if (seam_available(SeamId::kSqpOld)) {
-        ArmSpec a;
-        a.name = "sqp-old";
-        a.seam = SeamId::kSqpOld;
-        a.options.num_threads = 1;
-        a.parity_note = "this seam applies none of the rig's backend-parameter options -- it "
-                        "writes one backend parameter and rides its library initializer for the "
-                        "rest, so the options above are recorded for the row and not applied. "
-                        "Its native comparison arm is native-sqp-parity, whose values come from "
-                        "a live probe of that same initializer.";
-        out.push_back(std::move(a));
-    }
 
     return out;
 }

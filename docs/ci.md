@@ -146,7 +146,7 @@ estimated):
 | Rig parity arms (`native-sqp-parity`, `native-psiopt-parity`; 32 of the 48 `Arms/*` cases) | included in the 48 | 0 | `seam_registry.cpp`: `#if !defined(__APPLE__)` — native rig arm only on Apple (16 `Arms/*` cases) |
 | `SymmetricFactorPardisoOnlyOptions` | 2 (`...DoesNotThrowOnMkl` cases) | 3 (`...ThrowsAtConstruction` cases plus a default-options case) | same file, platform-conditional halves with a genuinely different case count on each side, not just different names |
 | `AccelerateInertiaQueryFaultInjection` | 0 | 1 | Apple-only fault-injection seam (the structural mirror of `MklFactorizeFaultInjection`, which is why the counts don't need to match) |
-| Everything else (native `Arms/*` only — 16 of the 48 — plus `DenseSymmetricFactor`, `PatternHash`, `SymmetricFactorEvidenceInvariants`, `SparseBackendLink`, `Version`, `GoldenRigAudit.StaticScanSelfTest`, `FailByDesignControl`'s no-old-seam-configured case) | 47 | 47 | backend-neutral, same cases both sides |
+| Everything else (native `Arms/*` only — 16 of the 48 — plus `DenseSymmetricFactor`, `PatternHash`, `SymmetricFactorEvidenceInvariants`, `SparseBackendLink`, `Version`, `GoldenRigAudit.StaticScanSelfTest`; `FailByDesignControl`'s skip case, counted in these figures, was removed with the old-seam adapters -- the counts below are the historical snapshot of that table) | 47 | 47 | backend-neutral, same cases both sides |
 
 macOS total: `47 + 3 (SymmetricFactorPardisoOnlyOptions) + 1
 (AccelerateInertiaQueryFaultInjection) = 51`. Linux total: `47 + 26 + 4 + 2 +
@@ -491,10 +491,9 @@ report step's own label was written to fill.
 
 Two further limits on what that artifact can ever fill:
 
-- **Native arms only.** Neither old seam builds on a runner (there are no
-  sibling checkouts there, and the SQP seam does not compile against
-  Accelerate at all), so `psiopt-old@accelerate` stays `UNOBSERVED` until
-  a Mac with both checkouts runs the three-seam configuration by hand.
+- **Native arms only.** The old-seam adapters have been removed from the
+  rig, so `psiopt-old@accelerate` can never be observed and stays
+  `UNOBSERVED`.
 - **A row still has to reproduce before it is committed**, and on this
   route the second gate is the one that binds. Reproduction across runs is
   easy to get — two dispatches, and the artifacts were byte-identical. The

@@ -665,8 +665,7 @@ endif()
 ################################################################################
 # The golden-numerics rig: the harness, the seam adapters, the traces, the
 # expected-table machinery, and the consumed-surface audit tooling. Its native
-# arms need nothing beyond this repository and run here on every build; its two
-# old-seam arms are built only when their sibling checkout is named. See
+# arms need nothing beyond this repository and run here on every build. See
 # tests/golden_rig/CMakeLists.txt and docs/testing.md's rig section.
 ################################################################################
 

@@ -38,16 +38,7 @@ originated in tycho and a companion SQP engine originated in a sibling
 project, but both engines' identity in this repository is `hven` — their
 origin project names do not appear here.
 
-Two bounded exceptions.
-
-The first, for as long as it exists: the golden-numerics rig's two
-OLD-SEAM adapters (`tests/golden_rig/seam_psiopt.cpp`, `seam_sqp.cpp`) name
-those projects, because they compile against those checkouts and are pinned to
-them by path and by tag — a temporary test-only artifact cannot be
-origin-neutral about the tree it includes. They are deleted when the two engine
-migrations close.
-
-The second, permanent by construction: **frozen baseline and evidence CSVs
+One bounded exception, permanent by construction: **frozen baseline and evidence CSVs
 retain their origin-naming provenance headers verbatim.** A provenance header
 records what actually ran — the binary, the invocation, the machine — and a
 pinned artifact's bytes are the pin. Rewriting one to satisfy a naming rule
@@ -57,7 +48,7 @@ headers are historical records, not statements about this repository's identity.
 Artifacts derived *after* the migrations close carry hven-native headers, so the
 exception does not grow.
 
-Outside these two, the rule holds without exception.
+Outside this exception, the rule holds without exception.
 
 ## 2. Repository structure
 
