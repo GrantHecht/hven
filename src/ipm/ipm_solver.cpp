@@ -4690,6 +4690,17 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
                 barr_obj +=
                     detail::bound_barrier_objective(v_xsl.primals(), *this->bounds_, step_mu);
             barr_obj += this->restoration_->elastic_barrier(step_mu, 0.0);
+            // ONE MU PER PHASE ITERATION: the direction's slack block too. The governor's tail
+            // wrote the slack rows' barrier gradient lambda - mu/s at the mu it has just moved to,
+            // while the elastic elimination (r~, its pivots), the proximal term and the bound
+            // rows of this direction, phi at the current and trial points and the model slope
+            // are all at step_mu (the evaluation mu: the factorized matrix carries
+            // eta(eval_mu) D_R^2, so the updated mu takes effect at the next evaluation).
+            // Rewritten here at step_mu, so the direction is the Newton step of one barrier
+            // problem.
+            if (this->inequal_cons_ > 0)
+                detail::barrier_gradient(v_xsl.slacks(), v_xsl.iq_lmults(), step_mu,
+                                         v_rhs.dual_grad());
             const int ec = this->equal_cons_;
             const int ic = this->inequal_cons_;
             Eigen::VectorXd shift(ec + ic);

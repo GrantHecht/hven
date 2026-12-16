@@ -30,8 +30,11 @@
 #include <hven/detail/ipm/barrier_governor.h>
 #include <hven/detail/ipm/globalization/acceptance_mode.h>
 #include <hven/detail/ipm/globalization/filter_acceptance.h>
+#include <hven/detail/ipm/globalization/globalization_mechanism.h>
 #include <hven/detail/ipm/globalization/restoration.h>
 #include <hven/detail/ipm/ipm_solver_impl.h>
+#include <hven/detail/ipm/kkt_vector.h>
+#include <hven/detail/ipm/solver_context.h>
 #include <hven/detail/model/nlp_adapter.h>
 #include <hven/detail/model/problem_access.h>
 #include <hven/ipm/ipm_solver.h>
@@ -153,6 +156,9 @@ struct NestedRestorationProbe {
     }
     static bool monotone(const IpmSolverImpl &s) { return s.governor_->in_monotone_mode(); }
     static double tolerance_factor(const IpmSolverImpl &s) { return s.resto_tol_factor_; }
+    static std::unique_ptr<hven::detail::GlobalizationMechanism> &mechanism(IpmSolverImpl &s) {
+        return s.mechanism_;
+    }
 };
 
 namespace {
@@ -514,6 +520,95 @@ TEST(NestedRestorationSolver, ARefusedFeasiblePhasePointTightensOnceThenFails) {
         for (const double f : r.nested_tolerance_factors)
             EXPECT_TRUE(f == 1.0 || f == 1e-2) << f;
         EXPECT_LE(l1_violation(r.result.x), 1e2 * 1e-6);
+    }
+}
+
+// Delegates to the solver's mechanism; on every step computed inside the nested phase, records
+// the worst violation of the slack rows' linearized complementarity
+// lambda ds + s dlambda = mu - s lambda at the mu the step is computed with (the direction as the
+// KKT solve returned it, before the fraction-to-boundary scaling).
+class SlackStepRecorder final : public hven::detail::GlobalizationMechanism {
+  public:
+    explicit SlackStepRecorder(std::unique_ptr<hven::detail::GlobalizationMechanism> inner)
+        : inner_(std::move(inner)) {}
+    double compute_step(hven::IpmLineSearchMode lsmode, double obj_scale, double mu,
+                        double prim_obj, double barr_obj, Eigen::VectorXd &XSL,
+                        Eigen::VectorXd &DXSL, Eigen::VectorXd &XSL2, Eigen::VectorXd &RHS,
+                        Eigen::VectorXd &RHS2, AcceptanceStrategy &acceptance, double &alphap,
+                        double &alphad, hven::IpmIterate &Citer,
+                        const std::vector<hven::IpmIterate> &iters,
+                        hven::detail::SolverContext &ctx) override {
+        if (ctx.restoration_ != nullptr && ctx.restoration_->is_active() &&
+            ctx.restoration_->is_nested()) {
+            const hven::detail::KktVector x(XSL, ctx.primal_vars_, ctx.slack_vars_, ctx.equal_cons_,
+                                            ctx.inequal_cons_);
+            const hven::detail::KktVector d(DXSL, ctx.primal_vars_, ctx.slack_vars_,
+                                            ctx.equal_cons_, ctx.inequal_cons_);
+            for (Eigen::Index i = 0; i < x.slacks().size(); ++i) {
+                const double s = x.slacks()[i];
+                const double l = x.iq_lmults()[i];
+                const double r = l * d.slacks()[i] + s * d.iq_lmults()[i] - (mu - s * l);
+                worst = std::max(worst, std::abs(r) / std::max({1.0, mu, s * l}));
+            }
+            ++steps;
+        }
+        return inner_->compute_step(lsmode, obj_scale, mu, prim_obj, barr_obj, XSL, DXSL, XSL2, RHS,
+                                    RHS2, acceptance, alphap, alphad, Citer, iters, ctx);
+    }
+    void max_primal_dual_step(Eigen::VectorXd &XSL, Eigen::VectorXd &DXSL, double bfrac,
+                              double &alphap, double &alphad,
+                              const hven::detail::SolverContext &ctx) override {
+        inner_->max_primal_dual_step(XSL, DXSL, bfrac, alphap, alphad, ctx);
+    }
+    double run_acceptance_backtrack(hven::IpmLineSearchMode lsmode, double obj_scale, double mu,
+                                    double prim_obj, double barr_obj, Eigen::VectorXd &XSL,
+                                    Eigen::VectorXd &DXSL, Eigen::VectorXd &XSL2,
+                                    Eigen::VectorXd &RHS, Eigen::VectorXd &RHS2,
+                                    AcceptanceStrategy &acceptance, hven::IpmIterate &Citer,
+                                    const std::vector<hven::IpmIterate> &iters,
+                                    hven::detail::SolverContext &ctx) override {
+        return inner_->run_acceptance_backtrack(lsmode, obj_scale, mu, prim_obj, barr_obj, XSL,
+                                                DXSL, XSL2, RHS, RHS2, acceptance, Citer, iters,
+                                                ctx);
+    }
+    void reset() override { inner_->reset(); }
+
+    double worst = 0.0;
+    int steps = 0;
+
+  private:
+    std::unique_ptr<hven::detail::GlobalizationMechanism> inner_;
+};
+
+// One mu per phase iteration: the direction's slack block is formed at the mu the elastic
+// elimination and the phase's line search use (the iteration's evaluation mu), not at the mu the
+// barrier governor has just moved to. Before the change the slack rows of the direction met
+// lambda ds + s dlambda = mu_new - s lambda, off by the governor's mu change.
+TEST(NestedRestorationSolver, ThePhaseDirectionsSlackBlockUsesTheStepMu) {
+    for (const auto &[name, options] : nested_configurations()) {
+        SCOPED_TRACE(name);
+        hven::IpmOptions o = options;
+        o.common.verbosity = hven::Verbosity::kSilent;
+        o.common.threads = 1;
+        o.phases = {hven::IpmPhase::kOptimize};
+        hven::IpmSolver solver(o);
+        IpmSolverImpl &impl = hven::detail::IpmSolverAccess::impl(solver);
+        SlackStepRecorder *rec = nullptr;
+        solver.set_iteration_callback([&](const hven::IterationEvent &) {
+            if (rec == nullptr) {
+                auto &m = NestedRestorationProbe::mechanism(impl);
+                auto w = std::make_unique<SlackStepRecorder>(std::move(m));
+                rec = w.get();
+                m = std::move(w);
+            }
+            return hven::CallbackAction::kContinue;
+        });
+        const auto program = hven::detail::make_nlp_program(std::make_shared<InfeasibleBox>());
+        solver.solve(hven::detail::problem_ref(*program), Eigen::Vector2d(0.5, 0.5));
+        ASSERT_NE(rec, nullptr);
+        if (rec->steps == 0)
+            continue; // the configuration never computed a step inside the phase
+        EXPECT_LE(rec->worst, 1e-9) << "over " << rec->steps << " phase steps";
     }
 }
 
