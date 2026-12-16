@@ -625,3 +625,5 @@ import GlobalizationProofs
 #print axioms GlobalizationProofs.IpmV021.SocCommit.soc_consistent
 #print axioms GlobalizationProofs.IpmV021.SocCommit.soc_consistent_active
 #print axioms GlobalizationProofs.IpmV021.SocCommit.soc_consistent_fires
+#print axioms GlobalizationProofs.IpmV021.SocCommit.lrunS_none_excOK
+#print axioms GlobalizationProofs.IpmV021.SocCommit.v021S_theorem2

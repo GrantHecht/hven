@@ -572,6 +572,357 @@ theorem v021S_theta_tendsto (hη : 0 < η) {M : ℝ} (hM : 0 < M) {s : X → ℝ
     rw [← tag_hSeq D αtop seq]; exact h
   exact (tendsto_add_atTop_iff_nat (K + 1)).mp h'
 
+/-! ## WB05 Theorem 2 end to end for SOC-enabled runs
+
+`v021S_theorem2` is stated on the ORIGINAL run only (lead's tagD condition 2). Its proof builds a
+`CriticalityRun` on SELECTIVELY time-tagged criticality data (`tagC`, private): only the indices
+`k` at which the committed point passes the filter test, (19) and (20) at `α = 1` with the filter
+unchanged (`RepS`, private; every f-type SOC accept is one) have their trial at `α = 1` replaced by
+the committed point, and they are classified `fStep` at `Δ = 1 = r⁰` (IL6 vacuous there). An
+h-type SOC accept is classified `restore` with `α_min := 1`. Every hypothesis of `wb_theorem2`
+re-established on the tagged data is its own private lemma (`tagC_*`). -/
+
+/-- An all-`none` run does not read its exception relation. -/
+theorem lrunS_none_excOK {r : ℝ} {αtop αmin : X → ℝ} {S : SocRule X}
+    {ExcOK : Exc → FSt X → FSt X → Prop} {seq : ℕ → FSt X}
+    (h : LRunS P η D r αtop αmin S ExcOK (fun _ => none) seq)
+    (ExcOK' : Exc → FSt X → FSt X → Prop) :
+    LRunS P η D r αtop αmin S ExcOK' (fun _ => none) seq := by
+  intro k
+  have hk : CommitS P η D r αtop αmin S ExcOK none (seq k) (seq (k + 1)) := h k
+  show CommitS P η D r αtop αmin S ExcOK' none (seq k) (seq (k + 1))
+  generalize seq k = st at hk ⊢
+  generalize seq (k + 1) = st' at hk ⊢
+  cases hk with
+  | ladderF _ j hmin hfirst hf => exact .ladderF _ j hmin hfirst hf
+  | ladderH _ j hmin hfirst hh => exact .ladderH _ j hmin hfirst hh
+  | restore _ y hθ hrej hm hp => exact .restore _ y hθ hrej hm hp
+  | socF _ p hrej0 hreach hm hsw harm => exact .socF _ p hrej0 hreach hm hsw harm
+  | socH _ p hrej0 hreach hm hns hp => exact .socH _ p hrej0 hreach hm hns hp
+
+/-- The re-tagged indices: the committed point passes the filter test, (19) and (20) at `α = 1`,
+and the filter is unchanged. PROOF DEVICE. -/
+private def RepS (seq : ℕ → FSt X) (k : ℕ) : Prop :=
+  (seq (k + 1)).s = (seq k).s ∧ (D.meas (seq (k + 1)).x).pair ∉ (seq k).s ∧
+    P.switching (curM D (seq k)) (D.model (seq k).x 1) 1 ∧
+    armijo η (curM D (seq k)) (D.meas (seq (k + 1)).x) (D.model (seq k).x 1)
+
+open Classical in
+/-- Selectively time-tagged criticality data: at a `RepS` index the trial at `α = 1` is the
+committed point. PROOF DEVICE. -/
+private noncomputable def tagC (Dc : CritData X) (seq : ℕ → FSt X) : CritData (ℕ × X) where
+  meas z := Dc.meas z.2
+  trial z α := (z.1 + 1, if α = 1 ∧ RepS P η Dc.toLS seq z.1 then (seq (z.1 + 1)).x
+    else Dc.trial z.2 α)
+  pred z α := Dc.pred z.2 α
+  crit z := Dc.crit z.2
+  crit_nonneg z := Dc.crit_nonneg z.2
+
+open Classical in
+private theorem tagC_trial_eq (Dc : CritData X) (seq : ℕ → FSt X) (k : ℕ) (α : ℝ) :
+    (tagC P η Dc seq).toLS.trial (tagSeq seq k).x α =
+      (k + 1, if α = 1 ∧ RepS P η Dc.toLS seq k then (seq (k + 1)).x
+        else Dc.toLS.trial (seq k).x α) := rfl
+
+private theorem tagC_trial_rep (Dc : CritData X) (seq : ℕ → FSt X) {k : ℕ}
+    (h : RepS P η Dc.toLS seq k) :
+    (tagC P η Dc seq).toLS.trial (tagSeq seq k).x 1 = (tagSeq seq (k + 1)).x := by
+  rw [tagC_trial_eq, ite_eq_left_of_eq_true _ _ (eq_true ⟨rfl, h⟩)]; rfl
+
+private theorem tagC_trial_nrep (Dc : CritData X) (seq : ℕ → FSt X) {k : ℕ} {α : ℝ}
+    (hn : ¬ (α = 1 ∧ RepS P η Dc.toLS seq k)) :
+    (tagC P η Dc seq).toLS.trial (tagSeq seq k).x α = (k + 1, Dc.toLS.trial (seq k).x α) := by
+  rw [tagC_trial_eq, ite_eq_right_of_eq_false _ _ (eq_false hn)]
+
+private theorem tagC_trialM_nrep (Dc : CritData X) (seq : ℕ → FSt X) {k : ℕ} {α : ℝ}
+    (hn : ¬ (α = 1 ∧ RepS P η Dc.toLS seq k)) :
+    trialM (tagC P η Dc seq).toLS (tagSeq seq k) α = trialM Dc.toLS (seq k) α := by
+  show Dc.toLS.meas ((tagC P η Dc seq).toLS.trial (tagSeq seq k).x α).2 = _
+  rw [tagC_trial_nrep P η Dc seq hn]; rfl
+
+/-- Acceptance at a step whose trial is not re-tagged is the original acceptance (IL6/IL6R
+transfer). -/
+private theorem tagC_acceptable_iff (Dc : CritData X) (seq : ℕ → FSt X) {k : ℕ} {α : ℝ}
+    (hn : ¬ (α = 1 ∧ RepS P η Dc.toLS seq k)) :
+    Acceptable (P.strategy P.openRegion) η (tagC P η Dc seq).toLS (tagSeq seq k) α ↔
+      Acceptable (P.strategy P.openRegion) η Dc.toLS (seq k) α := by
+  simp only [Acceptable, FStep, HStep, tagC_trialM_nrep P η Dc seq hn]
+  exact Iff.rfl
+
+/-- `f_coh` at a re-tagged index: an f-type step at `Δ = 1`. -/
+private theorem tagC_fcoh_rep (Dc : CritData X) (seq : ℕ → FSt X) {k : ℕ}
+    (h : RepS P η Dc.toLS seq k) :
+    FStep (P.strategy P.openRegion) η (tagC P η Dc seq).toLS (tagSeq seq k) 1 ∧
+      tagSeq seq (k + 1) =
+        ⟨(tagC P η Dc seq).toLS.trial (tagSeq seq k).x 1, (tagSeq seq k).s⟩ := by
+  have ht := tagC_trial_rep P η Dc seq h
+  refine ⟨⟨?_, h.2.2.1, ?_⟩, ?_⟩
+  · show (Dc.meas ((tagC P η Dc seq).toLS.trial (tagSeq seq k).x 1).2).pair ∉ (seq k).s
+    rw [ht]; exact h.2.1
+  · show (Dc.meas ((tagC P η Dc seq).toLS.trial (tagSeq seq k).x 1).2).φ ≤ _
+    rw [ht]; exact h.2.2.2
+  · rw [ht]; simp [tagSeq, h.1]
+
+/-- `f_coh` at a step that is not re-tagged, from the original f-step. -/
+private theorem tagC_fcoh (Dc : CritData X) (seq : ℕ → FSt X) {k : ℕ} {α : ℝ}
+    (hn : ¬ (α = 1 ∧ RepS P η Dc.toLS seq k))
+    (hf : FStep (P.strategy P.openRegion) η Dc.toLS (seq k) α)
+    (he : seq (k + 1) = ⟨Dc.toLS.trial (seq k).x α, (seq k).s⟩) :
+    FStep (P.strategy P.openRegion) η (tagC P η Dc seq).toLS (tagSeq seq k) α ∧
+      tagSeq seq (k + 1) =
+        ⟨(tagC P η Dc seq).toLS.trial (tagSeq seq k).x α, (tagSeq seq k).s⟩ := by
+  refine ⟨?_, ?_⟩
+  · simp only [FStep, tagC_trialM_nrep P η Dc seq hn]; exact hf
+  · rw [tagC_trial_nrep P η Dc seq hn]; simp only [tagSeq, he]
+
+/-- `h_coh` at a step that is not re-tagged, from the original h-step. -/
+private theorem tagC_hcoh (Dc : CritData X) (seq : ℕ → FSt X) {k : ℕ} {α : ℝ}
+    (hn : ¬ (α = 1 ∧ RepS P η Dc.toLS seq k))
+    (hh : HStep (P.strategy P.openRegion) Dc.toLS (seq k) α)
+    (he : seq (k + 1) = ⟨Dc.toLS.trial (seq k).x α,
+      (seq k).s ∪ P.openRegion (curM Dc.toLS (seq k))⟩) :
+    HStep (P.strategy P.openRegion) (tagC P η Dc seq).toLS (tagSeq seq k) α ∧
+      tagSeq seq (k + 1) =
+        ⟨(tagC P η Dc seq).toLS.trial (tagSeq seq k).x α,
+          (P.strategy P.openRegion).hUpdate (tagSeq seq k).s
+            (curM (tagC P η Dc seq).toLS (tagSeq seq k))
+            (trialM (tagC P η Dc seq).toLS (tagSeq seq k) α)⟩ := by
+  refine ⟨?_, ?_⟩
+  · simp only [HStep, tagC_trialM_nrep P η Dc seq hn]; exact hh
+  · rw [tagC_trial_nrep P η Dc seq hn]; simp only [tagSeq, he]; rfl
+
+/-- `r_coh`: an oracle point (a restoration exit or an h-type SOC point), tagged `k + 1`. -/
+private theorem tagC_rcoh (Dc : CritData X) (seq : ℕ → FSt X) {k : ℕ} {y : X}
+    (hθ : 0 < (curM Dc.toLS (seq k)).θ) (hm : (Dc.toLS.meas y).pair ∉ (seq k).s)
+    (hp : P.suffRed (curM Dc.toLS (seq k)) (Dc.toLS.meas y))
+    (he : seq (k + 1) = ⟨y, (seq k).s ∪ P.openRegion (curM Dc.toLS (seq k))⟩) :
+    ∃ y', 0 < (curM (tagC P η Dc seq).toLS (tagSeq seq k)).θ ∧
+      (P.strategy P.openRegion).member (tagSeq seq k).s ((tagC P η Dc seq).toLS.meas y') ∧
+      (P.strategy P.openRegion).hProgress (tagSeq seq k).s
+        (curM (tagC P η Dc seq).toLS (tagSeq seq k)) ((tagC P η Dc seq).toLS.meas y') ∧
+      tagSeq seq (k + 1) = ⟨y', (P.strategy P.openRegion).hUpdate (tagSeq seq k).s
+        (curM (tagC P η Dc seq).toLS (tagSeq seq k)) ((tagC P η Dc seq).toLS.meas y')⟩ :=
+  ⟨(k + 1, y), hθ, hm, hp, by simp only [tagSeq, he]; rfl⟩
+
+/-- IL7θ re-established on the tagged data, with `Cθ' = max(Cθ, θ_max)`: at a re-tagged step
+`α = 1` the committed point has `θ < θ_max` (`hT`). -/
+private theorem tagC_IL7θ (Dc : CritData X) (seq : ℕ → FSt X) {Cθ : ℝ}
+    (hIL7θ : ∀ k α, 0 < α → α ≤ 1 →
+      (trialM Dc.toLS (seq k) α).θ ≤ (1 - α) * (curM Dc.toLS (seq k)).θ + Cθ * α ^ 2)
+    (hT : ∀ k, (curM Dc.toLS (seq (k + 1))).θ < P.θmax) :
+    ∀ k α, 0 < α → α ≤ 1 →
+      (trialM (tagC P η Dc seq).toLS (tagSeq seq k) α).θ ≤
+        (1 - α) * (curM (tagC P η Dc seq).toLS (tagSeq seq k)).θ + max Cθ P.θmax * α ^ 2 := by
+  intro k α hα hα1
+  by_cases h : α = 1 ∧ RepS P η Dc.toLS seq k
+  · obtain ⟨rfl, hr⟩ := h
+    have ht := tagC_trial_rep P η Dc seq hr
+    show (Dc.meas ((tagC P η Dc seq).toLS.trial (tagSeq seq k).x 1).2).θ ≤ _
+    rw [ht]
+    show (Dc.meas (seq (k + 1)).x).θ ≤ (1 - 1) * (curM Dc.toLS (seq k)).θ + max Cθ P.θmax * 1 ^ 2
+    have h1 : (Dc.meas (seq (k + 1)).x).θ < P.θmax := hT k
+    have h2 := le_max_right Cθ P.θmax
+    simp only [sub_self, zero_mul, one_pow, mul_one, zero_add]
+    linarith
+  · rw [tagC_trialM_nrep P η Dc seq h]
+    have h1 := hIL7θ k α hα hα1
+    have : Cθ * α ^ 2 ≤ max Cθ P.θmax * α ^ 2 :=
+      mul_le_mul_of_nonneg_right (le_max_left _ _) (sq_nonneg α)
+    exact h1.trans (by show _ ≤ (1 - α) * (curM Dc.toLS (seq k)).θ + _; linarith)
+
+/-- IL7φ re-established on the tagged data, with `Cφ' = Cφ + M`: at a re-tagged step `α = 1`,
+Armijo (20) and `pred(1) = −s ≤ M` give the row. -/
+private theorem tagC_IL7φ (Dc : CritData X) (seq : ℕ → FSt X) (hη0 : 0 < η) (hη1 : η < 1)
+    {M : ℝ} {s : X → ℝ} (hlin : Dc.toLS.Linear s) (hslope : ∀ k, |s (seq k).x| ≤ M) {Cφ : ℝ}
+    (hCφ : 0 < Cφ)
+    (hIL7φ : ∀ k α, 0 < α → α ≤ 1 →
+      (trialM Dc.toLS (seq k) α).φ ≤
+        (curM Dc.toLS (seq k)).φ - Dc.pred (seq k).x α + Cφ * α ^ 2) :
+    ∀ k α, 0 < α → α ≤ 1 →
+      (trialM (tagC P η Dc seq).toLS (tagSeq seq k) α).φ ≤
+        (curM (tagC P η Dc seq).toLS (tagSeq seq k)).φ -
+          (tagC P η Dc seq).pred (tagSeq seq k).x α + (Cφ + M) * α ^ 2 := by
+  intro k α hα hα1
+  by_cases h : α = 1 ∧ RepS P η Dc.toLS seq k
+  · obtain ⟨rfl, hr⟩ := h
+    have ht := tagC_trial_rep P η Dc seq hr
+    show (Dc.meas ((tagC P η Dc seq).toLS.trial (tagSeq seq k).x 1).2).φ ≤
+      (curM Dc.toLS (seq k)).φ - Dc.pred (seq k).x 1 + (Cφ + M) * 1 ^ 2
+    rw [ht]
+    have harm : (Dc.meas (seq (k + 1)).x).φ ≤
+        (curM Dc.toLS (seq k)).φ + η * Dc.toLS.model (seq k).x 1 := hr.2.2.2
+    have hm : Dc.toLS.model (seq k).x 1 = -Dc.pred (seq k).x 1 := rfl
+    have hl := hlin (seq k).x 1
+    have hsl := abs_le.mp (hslope k)
+    rw [hm] at harm hl
+    show (Dc.meas (seq (k + 1)).x).φ ≤ _
+    nlinarith [mul_le_mul_of_nonneg_left (show Dc.pred (seq k).x 1 ≤ M by linarith)
+      (show (0 : ℝ) ≤ 1 - η by linarith)]
+  · rw [tagC_trialM_nrep P η Dc seq h]
+    have h1 := hIL7φ k α hα hα1
+    have hM : 0 ≤ M := (abs_nonneg _).trans (hslope k)
+    have : Cφ * α ^ 2 ≤ (Cφ + M) * α ^ 2 :=
+      mul_le_mul_of_nonneg_right (by linarith) (sq_nonneg α)
+    show _ ≤ (curM Dc.toLS (seq k)).φ - Dc.pred (seq k).x α + _
+    linarith
+
+/-- IL2's `α_min` clause for an h-type SOC accept classified `restore` with `α_min := 1`:
+¬(19) at `α = 1` and IL2's certificate `ε₂ ≤ pred(1)` give `ε₂^{s_φ} ≤ δθ^{s_θ}`. -/
+private theorem il2_one_of_not_switching (Dc : CritData X) {x : X} {cur : Meas} {ε₂ : ℝ}
+    (hε₂ : 0 < ε₂) (hcert : ε₂ * 1 ≤ Dc.pred x 1)
+    (hns : ¬ P.switching cur (Dc.toLS.model x 1) 1) :
+    (1 : ℝ) ≤ P.δ * cur.θ ^ P.sθ / ε₂ ^ P.sφ := by
+  have hns' : ¬ P.switching cur (-Dc.pred x 1) 1 := hns
+  rw [mul_one] at hcert
+  have hpos : 0 < Dc.pred x 1 := lt_of_lt_of_le hε₂ hcert
+  have hle : P.δ * cur.θ ^ P.sθ ≥ (Dc.pred x 1) ^ P.sφ := by
+    by_contra hc
+    push Not at hc
+    refine hns' ⟨by linarith, ?_⟩
+    rw [neg_neg, Real.one_rpow, mul_one]
+    exact hc
+  rw [le_div_iff₀ (Real.rpow_pos_of_pos hε₂ _), one_mul]
+  exact (Real.rpow_le_rpow hε₂.le hcert (by linarith [P.hsφ])).trans hle
+
+/-- The classification of one commit of the tagged run (proof-internal). -/
+private theorem tagC_classify (Dc : CritData X) {r : ℝ} (hr0 : 0 < r) (hr1 : r < 1)
+    {αmin : X → ℝ} {S : SocRule X} {ExcOK : Exc → FSt X → FSt X → Prop} {seq : ℕ → FSt X}
+    (hrun : LRunS P η Dc.toLS r (fun _ => 1) αmin S ExcOK (fun _ => none) seq)
+    (hL4 : ∀ k, (curM Dc.toLS (seq k)).θ = 0 →
+      ∀ α, 0 < α → α ≤ 1 → Dc.toLS.model (seq k).x α < 0) (k : ℕ) :
+    ∃ (kd : StepKind) (Δ αm : ℝ), 0 < Δ ∧
+      (∃ j, Δ = r ^ j ∧ ∀ i < j, ¬ Acceptable (P.strategy P.openRegion) η
+        (tagC P η Dc seq).toLS (tagSeq seq k) (r ^ i)) ∧
+      (kd = .fStep → FStep (P.strategy P.openRegion) η (tagC P η Dc seq).toLS (tagSeq seq k) Δ ∧
+        tagSeq seq (k + 1) = ⟨(tagC P η Dc seq).toLS.trial (tagSeq seq k).x Δ,
+          (tagSeq seq k).s⟩) ∧
+      (kd = .hStep → HStep (P.strategy P.openRegion) (tagC P η Dc seq).toLS (tagSeq seq k) Δ ∧
+        tagSeq seq (k + 1) = ⟨(tagC P η Dc seq).toLS.trial (tagSeq seq k).x Δ,
+          (P.strategy P.openRegion).hUpdate (tagSeq seq k).s
+            (curM (tagC P η Dc seq).toLS (tagSeq seq k))
+            (trialM (tagC P η Dc seq).toLS (tagSeq seq k) Δ)⟩) ∧
+      (kd = .restore →
+        (∃ y, 0 < (curM (tagC P η Dc seq).toLS (tagSeq seq k)).θ ∧
+          (P.strategy P.openRegion).member (tagSeq seq k).s ((tagC P η Dc seq).toLS.meas y) ∧
+          (P.strategy P.openRegion).hProgress (tagSeq seq k).s
+            (curM (tagC P η Dc seq).toLS (tagSeq seq k)) ((tagC P η Dc seq).toLS.meas y) ∧
+          tagSeq seq (k + 1) = ⟨y, (P.strategy P.openRegion).hUpdate (tagSeq seq k).s
+            (curM (tagC P η Dc seq).toLS (tagSeq seq k)) ((tagC P η Dc seq).toLS.meas y)⟩) ∧
+        ∀ j : ℕ, αm ≤ r ^ j → ¬ Acceptable (P.strategy P.openRegion) η
+          (tagC P η Dc seq).toLS (tagSeq seq k) (r ^ j)) ∧
+      (αm = αmin (seq k).x ∨
+        (αm = 1 ∧ ¬ P.switching (curM Dc.toLS (seq k)) (Dc.toLS.model (seq k).x 1) 1)) := by
+  by_cases hrep : RepS P η Dc.toLS seq k
+  · obtain ⟨hf, he⟩ := tagC_fcoh_rep P η Dc seq hrep
+    exact ⟨.fStep, 1, αmin (seq k).x, one_pos, ⟨0, (pow_zero r).symm, fun i hi => absurd hi
+      (Nat.not_lt_zero i)⟩, fun _ => ⟨hf, he⟩, (fun h => by cases h), (fun h => by cases h),
+      Or.inl rfl⟩
+  have hn : ∀ α : ℝ, ¬ (α = 1 ∧ RepS P η Dc.toLS seq k) := fun _ h => hrep h.2
+  have hacc := fun α => tagC_acceptable_iff P η Dc seq (k := k) (hn α)
+  have hk : CommitS P η Dc.toLS r (fun _ => 1) αmin S ExcOK none (seq k) (seq (k + 1)) := hrun k
+  rcases commitS_none_cases P η Dc.toLS hk with hc | ⟨p, -, -, hm, hsw, harm, he⟩ |
+      ⟨p, hrej0, -, hm, hns, hp, he⟩
+  · rcases commit_none_cases P η Dc.toLS hc with ⟨j, hfirst, hf, he⟩ | ⟨j, hfirst, hh, he⟩ |
+        ⟨y, hθ, hrej, hm, hp, he⟩
+    · simp only [one_mul] at hfirst hf he
+      exact ⟨.fStep, r ^ j, αmin (seq k).x, pow_pos hr0 j,
+        ⟨j, rfl, fun i hi => (hacc _).not.mpr (hfirst i hi)⟩,
+        fun _ => tagC_fcoh P η Dc seq (hn _) hf he, (fun h => by cases h), (fun h => by cases h),
+        Or.inl rfl⟩
+    · simp only [one_mul] at hfirst hh he
+      exact ⟨.hStep, r ^ j, αmin (seq k).x, pow_pos hr0 j,
+        ⟨j, rfl, fun i hi => (hacc _).not.mpr (hfirst i hi)⟩, (fun h => by cases h),
+        fun _ => tagC_hcoh P η Dc seq (hn _) hh he, (fun h => by cases h), Or.inl rfl⟩
+    · simp only [one_mul] at hrej
+      exact ⟨.restore, 1, αmin (seq k).x, one_pos,
+        ⟨0, (pow_zero r).symm, fun i hi => absurd hi (Nat.not_lt_zero i)⟩,
+        (fun h => by cases h), (fun h => by cases h),
+        fun _ => ⟨tagC_rcoh P η Dc seq hθ hm hp he,
+          fun j hj => (hacc _).not.mpr (hrej j (Or.inr hj))⟩, Or.inl rfl⟩
+  · exact absurd ⟨by rw [he], by rw [he]; exact hm, hsw, by rw [he]; exact harm⟩ hrep
+  · have hθ : 0 < (curM Dc.toLS (seq k)).θ := by
+      rcases (curM Dc.toLS (seq k)).θ_nonneg.lt_or_eq with hpos | h0
+      · exact hpos
+      · exact absurd (switching_at_feasible P h0.symm (hL4 k h0.symm 1 one_pos le_rfl) one_pos)
+          hns
+    exact ⟨.restore, 1, 1, one_pos,
+      ⟨0, (pow_zero r).symm, fun i hi => absurd hi (Nat.not_lt_zero i)⟩,
+      (fun h => by cases h), (fun h => by cases h),
+      fun _ => ⟨tagC_rcoh P η Dc seq hθ hm hp he, fun j hj => by
+        have hj0 : j = 0 := by
+          by_contra hne
+          exact absurd hj (not_le.mpr (pow_lt_one₀ hr0.le hr1 hne))
+        subst hj0
+        rw [pow_zero]
+        exact (hacc 1).not.mpr hrej0⟩,
+      Or.inr ⟨rfl, hns⟩⟩
+
+/-- **WB05 Theorem 2 end to end for all-`none` SOC-enabled runs at `αtop ≡ 1`** ((51a) `θ → 0`
+and (51b) `liminf χ = 0`), stated on the ORIGINAL run. The hypotheses are exactly
+`wb_theorem2`'s IL1, IL2, IL3, IL4, IL7θ and IL7φ, read on the ORDINARY trials of `seq`; IL6 and
+IL6R are discharged by construction (an SOC accept is charged to the first rung `j = 0`), so they
+are not hypotheses, and the corrected points need no IL7 row. **No new hypothesis.** Proof: a
+`CriticalityRun` on selectively tagged data (section header): an f-type SOC accept is an f-step at
+`Δ = 1`, an h-type SOC accept a restoration with `α_min := 1` (its `θ > 0` from ¬(19) at `1` and
+IL4, its IL6R from `hrej0`, its IL2 `α_min` clause from ¬(19) at `1` and IL2's certificate), and IL7
+holds at the re-tagged steps with `Cθ' = max(Cθ, θ_max)` (`v021S_T1`) and `Cφ' = Cφ + M` (Armijo
+and `pred(1) = −s ≤ M`); then `wb_theorem2` applies verbatim. A **conditional schema**, as
+`wb_theorem2` (the IL rows are hypotheses about the run's data; several are not code-assertable).
+Stated at `αtop ≡ 1` (`α/α_max` units), for the reason recorded at `v021_criticality_run`. Scope
+F9 (one μ-phase); IL7θ vs `δ_c > 0` disclosed as in `wb_theorem2`. The A-5.5 gate, the `κ_soc`
+test, the filter test on the corrected point and (19)/(20) at `α_{k,0}` are exact here and
+toleranced in the code (rule 7). -/
+theorem v021S_theorem2 (Dc : CritData X) (hη0 : 0 < η) (hη1 : η < 1) {r : ℝ} (hr0 : 0 < r)
+    (hr1 : r < 1) {αmin : X → ℝ} {S : SocRule X} {ExcOK : Exc → FSt X → FSt X → Prop}
+    {seq : ℕ → FSt X}
+    (hrun : LRunS P η Dc.toLS r (fun _ => 1) αmin S ExcOK (fun _ => none) seq)
+    (h0 : FilterInit P Dc.toLS (seq 0))
+    {L : ℝ} (hL1 : ∀ k, L ≤ (curM Dc.toLS (seq k)).φ)
+    {M : ℝ} (hM : 0 < M) {s : X → ℝ} (hlin : Dc.toLS.Linear s)
+    (hslope : ∀ k, |s (seq k).x| ≤ M)
+    (hL4 : ∀ k, (curM Dc.toLS (seq k)).θ = 0 →
+      ∀ α, 0 < α → α ≤ 1 → Dc.toLS.model (seq k).x α < 0)
+    (hIL2 : ∀ ε, 0 < ε → ∃ ε₁ ε₂, 0 < ε₁ ∧ 0 < ε₂ ∧
+      (∀ k α, ε ≤ Dc.crit (seq k).x → (curM Dc.toLS (seq k)).θ ≤ ε₁ →
+        0 < α → α ≤ 1 → ε₂ * α ≤ Dc.pred (seq k).x α) ∧
+      (∀ k, ε ≤ Dc.crit (seq k).x → (curM Dc.toLS (seq k)).θ ≤ ε₁ →
+        αmin (seq k).x ≤ P.δ * (curM Dc.toLS (seq k)).θ ^ P.sθ / ε₂ ^ P.sφ))
+    {Cθ Cφ : ℝ} (hCθ : 0 < Cθ) (hCφ : 0 < Cφ)
+    (hIL7θ : ∀ k α, 0 < α → α ≤ 1 →
+      (trialM Dc.toLS (seq k) α).θ ≤ (1 - α) * (curM Dc.toLS (seq k)).θ + Cθ * α ^ 2)
+    (hIL7φ : ∀ k α, 0 < α → α ≤ 1 →
+      (trialM Dc.toLS (seq k) α).φ ≤
+        (curM Dc.toLS (seq k)).φ - Dc.pred (seq k).x α + Cφ * α ^ 2) :
+    Tendsto (hSeq Dc.toLS seq) atTop (𝓝 0) ∧
+      Filter.liminf (fun k => Dc.crit (seq k).x) atTop = 0 := by
+  set T := tagC P η Dc seq with hT
+  have hT1 : ∀ k, (curM Dc.toLS (seq (k + 1))).θ < P.θmax := fun k =>
+    ((v021S_T1 P η Dc.toLS hr0 (fun _ => one_pos) (fun _ _ _ h => h.elim)
+      (lrunS_none_excOK P η Dc.toLS hrun (fun _ _ _ => False)) h0 k).2.2 rfl).2
+  choose kd Δ αm hΔ hIL6 hf hh hr hαm using
+    tagC_classify P η Dc hr0 hr1 hrun hL4
+  let R : CriticalityRun (P.strategy P.openRegion) η T :=
+    ⟨tagSeq seq, kd, Δ, hΔ, fun k hk => hf k hk, fun k hk => hh k hk, fun k hk => (hr k hk).1⟩
+  have hIL2' : ∀ ε, 0 < ε → ∃ ε₁ ε₂, 0 < ε₁ ∧ 0 < ε₂ ∧
+      (∀ k α, ε ≤ T.crit (R.seq k).x → (curM T.toLS (R.seq k)).θ ≤ ε₁ →
+        0 < α → α ≤ 1 → ε₂ * α ≤ T.pred (R.seq k).x α) ∧
+      (∀ k, ε ≤ T.crit (R.seq k).x → (curM T.toLS (R.seq k)).θ ≤ ε₁ →
+        αm k ≤ P.δ * (curM T.toLS (R.seq k)).θ ^ P.sθ / ε₂ ^ P.sφ) := by
+    intro ε hε
+    obtain ⟨ε₁, ε₂, h1, h2, hcert, hbnd⟩ := hIL2 ε hε
+    refine ⟨ε₁, ε₂, h1, h2, hcert, fun k hc hθ => ?_⟩
+    rcases hαm k with he | ⟨he, hns⟩
+    · rw [he]; exact hbnd k hc hθ
+    · rw [he]
+      exact il2_one_of_not_switching P Dc h2 (hcert k 1 hc hθ one_pos le_rfl) hns
+  have hres := FilterCriticality.wb_theorem2 P T hη0 hη1 R h0 hL1 hM
+    (s := fun z => s z.2) (fun z α => hlin z.2 α) hslope hL4 hIL2'
+    (lt_max_of_lt_left hCθ) (by linarith : 0 < Cφ + M)
+    (tagC_IL7θ P η Dc seq hIL7θ hT1)
+    (tagC_IL7φ P η Dc seq hη0 hη1 hlin hslope hCφ hIL7φ) hr0 hr1 hIL6
+    (fun k hk => (hr k hk).2)
+  exact hres
+
 /-- **RULE-LEVEL: why A-7 is read at `α_{k,0}`.** Under the LITERAL reading of A-7 after an SOC
 accept ((19) and (20) "for `α_k`", with `α_k := α_k^soc` from A-6), a Case-I accept (switching
 and Armijo at `α_{k,0} = α0`) can be followed by a filter augmentation, because (19) can fail at

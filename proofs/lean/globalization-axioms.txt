@@ -856,3 +856,5 @@
 'GlobalizationProofs.IpmV021.SocCommit.soc_consistent' depends on axioms: [propext, Classical.choice, Quot.sound]
 'GlobalizationProofs.IpmV021.SocCommit.soc_consistent_active' depends on axioms: [propext, Classical.choice, Quot.sound]
 'GlobalizationProofs.IpmV021.SocCommit.soc_consistent_fires' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.SocCommit.lrunS_none_excOK' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.SocCommit.v021S_theorem2' depends on axioms: [propext, Classical.choice, Quot.sound]
