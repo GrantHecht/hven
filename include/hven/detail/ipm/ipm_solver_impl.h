@@ -1115,6 +1115,12 @@ class IpmSolverImpl {
     Eigen::VectorXd resto_completed_slacks_scratch_;
     // nested_grow_slacks' elastic shift n - p (experimental `ipm.slack_reset_rule` 1 only).
     Eigen::VectorXd resto_grow_shift_scratch_;
+    // Under the experimental `ipm.slack_reset_rule` 2: each inequality row's accumulated bound
+    // relaxation (detail::relax_tiny_slacks); empty until a slack is first relaxed in a solve.
+    Eigen::VectorXd slack_relaxation_;
+    const double *slack_relaxation() const {
+        return this->slack_relaxation_.size() > 0 ? this->slack_relaxation_.data() : nullptr;
+    }
     // The nested phase's line-search state, reached by the globalization components through
     // SolverContext::nested_ls_.
     NestedLineSearchState nested_ls_;
@@ -1884,6 +1890,13 @@ class IpmSolverImpl {
     void apply_reset_slacks(Eigen::Ref<Eigen::VectorXd> S, Eigen::Ref<Eigen::VectorXd> FXI) const;
     SlackResetRule slack_reset_rule() const {
         return static_cast<SlackResetRule>(this->experimental_.slack_reset_rule);
+    }
+    // The fraction to the boundary at barrier parameter mu: WB06 (8), max(fraction_to_boundary,
+    // 1 - mu), under the experimental `ipm.monotone_barrier`; otherwise fraction_to_boundary.
+    double fraction_to_boundary(double mu) const {
+        if (this->experimental_.monotone_barrier) [[unlikely]]
+            return std::max(this->opts_.fraction_to_boundary, 1.0 - mu);
+        return this->opts_.fraction_to_boundary;
     }
     // max_step_to_boundary is now a private helper of BacktrackingLineSearch.
     // The complementarity account mu is driven by and barr_inf_ reports: the

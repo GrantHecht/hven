@@ -654,4 +654,116 @@ TEST(MonGovMonotoneSchedule, EveryGovernorRunsTheSameSharedSchedule) {
     EXPECT_TRUE(monitored_drive.rhs_.isApprox(classic_drive.rhs_));
 }
 
+// ---------------------------------------------------------------------------
+// MonotoneBarrierGovernor (experimental `ipm.monotone_barrier`): WB06's monotone schedule from
+// the first iteration. Constants: kBarrierTolFactor 10, kappa_mu 0.2, theta_mu 1.5; floor
+// min(bar_tol, kkt_tol) / 11.
+// ---------------------------------------------------------------------------
+
+using hven::detail::MonotoneBarrierGovernor;
+
+double MonoBarSchedule(const IpmIterate &it, double mincomp, double mu, bool no_decrease, bool tiny,
+                       bool &event, bool &floor) {
+    return MonotoneBarrierGovernor::schedule(
+        it, mincomp, 1.0, 1.0, mu, /*bar_tol=*/1e-8, /*kkt_tol=*/1e-8,
+        /*min_mu=*/1e-12, /*max_mu=*/100.0, no_decrease, tiny, event, floor);
+}
+
+// WB06 (5): the complementarity part is centred at mu, max(maxcomp - mu, mu - mincomp).
+TEST(MonoBarError, ComplementarityIsCentredAtMu) {
+    // Every product equal to mu: no complementarity error (the uncentred max would read mu).
+    EXPECT_EQ(
+        MonotoneBarrierGovernor::barrier_error(MonGovIterate(0, 0, 0, 0.1), 0.1, 0.1, 1.0, 1.0),
+        0.0);
+    // Products in [0, 0.1] at mu = 0.05: 0.05 either side.
+    EXPECT_DOUBLE_EQ(
+        MonotoneBarrierGovernor::barrier_error(MonGovIterate(0, 0, 0, 0.1), 0.0, 0.05, 1.0, 1.0),
+        0.05);
+    // The other parts enter as they are.
+    EXPECT_EQ(
+        MonotoneBarrierGovernor::barrier_error(MonGovIterate(3, 2, 1, 0.1), 0.1, 0.1, 1.0, 1.0),
+        3.0);
+}
+
+// WB06 (5): stationarity divided by s_d, complementarity by s_c; s_d, s_c from the multipliers'
+// 1-norm averages, floored at s_max = 100 (then 1).
+TEST(MonoBarError, StationarityAndComplementarityAreScaled) {
+    double s_d = 0, s_c = 0;
+    MonotoneBarrierGovernor::error_scaling(/*y_l1=*/50.0, 1, /*z_l1=*/10.0, 1, s_d, s_c);
+    EXPECT_EQ(s_d, 1.0);
+    EXPECT_EQ(s_c, 1.0);
+    // ||(y, z)||_1 / (m + n) = (1000 + 3000) / 4 = 1000 -> s_d 10; ||z||_1 / n = 3000 / 2 -> 15.
+    MonotoneBarrierGovernor::error_scaling(1000.0, 2, 3000.0, 2, s_d, s_c);
+    EXPECT_EQ(s_d, 10.0);
+    EXPECT_EQ(s_c, 15.0);
+    EXPECT_EQ(
+        MonotoneBarrierGovernor::barrier_error(MonGovIterate(30, 2, 1, 0.1), 0.1, 0.1, 10.0, 15.0),
+        3.0);
+    EXPECT_DOUBLE_EQ(
+        MonotoneBarrierGovernor::barrier_error(MonGovIterate(0, 0, 0, 3.1), 0.1, 0.1, 10.0, 15.0),
+        0.2);
+    MonotoneBarrierGovernor::error_scaling(0, 0, 0, 0, s_d, s_c);
+    EXPECT_EQ(s_d, 1.0);
+    EXPECT_EQ(s_c, 1.0);
+}
+
+// A-3: mu is held while E_mu > 10 mu.
+TEST(MonoBarSchedule, HoldsMuUntilTheBarrierProblemIsSolved) {
+    bool event = true, floor = true;
+    // Stationarity 1.01 > 10 * 0.1.
+    EXPECT_EQ(MonoBarSchedule(MonGovIterate(1.01, 0, 0, 0.1), 0.1, 0.1, false, false, event, floor),
+              0.1);
+    EXPECT_FALSE(event);
+    EXPECT_FALSE(floor);
+}
+
+// A-3.3 / Ipopt's fast monotone decrease: products all 0.1, mu 0.1. E = 0 <= 1 -> 0.02
+// (min(0.02, 0.0316)); E = 0.08 <= 0.2 -> 0.02^1.5 = 0.0028284; E = 0.0971716 > 0.028284: stop.
+TEST(MonoBarSchedule, DecreasesAgainWhileTheTestHoldsAtTheNewMu) {
+    bool event = false, floor = true;
+    const double mu =
+        MonoBarSchedule(MonGovIterate(0, 0, 0, 0.1), 0.1, 0.1, false, false, event, floor);
+    EXPECT_DOUBLE_EQ(mu, std::pow(0.02, 1.5));
+    EXPECT_TRUE(event);
+    EXPECT_FALSE(floor);
+}
+
+// At the floor min(tol) / 11 the loop ends (no decrease possible) without a tiny-step floor flag.
+TEST(MonoBarSchedule, StopsAtTheFloor) {
+    bool event = false, floor = true;
+    const double fl = 1e-8 / 11.0;
+    EXPECT_EQ(MonoBarSchedule(MonGovIterate(0, 0, 0, 0.0), 0.0, fl, false, false, event, floor),
+              fl);
+    EXPECT_FALSE(event);
+    EXPECT_FALSE(floor);
+    // From above, a converged point lands exactly on the floor.
+    EXPECT_EQ(MonoBarSchedule(MonGovIterate(0, 0, 0, 0.0), 0.0, 1e-3, false, false, event, floor),
+              fl);
+    EXPECT_TRUE(event);
+}
+
+// The nested phase's first iteration (Ipopt first_iter_resto_): no decrease even when the test
+// holds, and no tiny-step forcing.
+TEST(MonoBarSchedule, NoDecreaseAtTheNestedPhasesFirstIteration) {
+    bool event = true, floor = true;
+    EXPECT_EQ(MonoBarSchedule(MonGovIterate(0, 0, 0, 0.1), 0.1, 0.1, true, true, event, floor),
+              0.1);
+    EXPECT_FALSE(event);
+    EXPECT_FALSE(floor);
+}
+
+// W&B 2006 Sec. 3.9: the tiny-step flag forces one decrease although the test fails; at the floor
+// it reports the floor (TINY_STEP_DETECTED).
+TEST(MonoBarSchedule, TheTinyStepFlagForcesOneDecreaseAndFlagsTheFloor) {
+    bool event = false, floor = true;
+    EXPECT_DOUBLE_EQ(
+        MonoBarSchedule(MonGovIterate(5, 0, 0, 0.1), 0.1, 0.1, false, true, event, floor), 0.02);
+    EXPECT_TRUE(event);
+    EXPECT_FALSE(floor);
+    const double fl = 1e-8 / 11.0;
+    EXPECT_EQ(MonoBarSchedule(MonGovIterate(5, 0, 0, 0.1), 0.1, fl, false, true, event, floor), fl);
+    EXPECT_FALSE(event);
+    EXPECT_TRUE(floor);
+}
+
 } // namespace

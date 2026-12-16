@@ -324,6 +324,13 @@ void hven::validate(const IpmOptions &o) {
             "advanced.acceptance_mode = kClassicMerit is not supported: the classic merit path "
             "keeps its own merit slopes, which the key does not change; use kFilter, kFunnel or "
             "kMerit, or leave the key unset");
+    // The experimental `ipm.monotone_barrier` runs the monotone schedule never_monotone opts out
+    // of.
+    if (adv.never_monotone && detail::resolve_ipm_experimental(o.experimental).monotone_barrier)
+        throw std::invalid_argument(
+            "IpmSolver: experimental option 'ipm.monotone_barrier' with advanced.never_monotone = "
+            "true is contradictory: the key runs the monotone barrier schedule never_monotone opts "
+            "out of; leave one of them unset");
     // never_monotone accepts running WITHOUT a monotone safeguard; kMonitored
     // provides one, so the combination is a direct contradiction.
     if (adv.never_monotone && adv.barrier_governor_mode == IpmBarrierGovernorMode::kMonitored)

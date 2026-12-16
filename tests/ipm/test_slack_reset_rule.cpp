@@ -221,4 +221,57 @@ TEST(SlackResetRule, TheNewSearchCompletesTheCommittedSlackByTheRule) {
     expect_rules(new_search());
 }
 
+// M2. Under rule 2 only the fraction to the boundary keeps s > 0. In floating point that does not
+// keep s out of the subnormal range or off 0: a step that overshoots the boundary (ds = -2 s) takes
+// s to (1 - tau) s up to rounding, and at tau = 1 - 1e-12 (WB06 (8) at mu = 1e-12) a slack of 1
+// reaches the subnormal range and then exactly 0 through the solver's own kernel and commit
+// arithmetic (s + alpha_max ds).
+TEST(SlackResetRule, TheFractionToTheBoundaryAloneLetsASlackReachZero) {
+    double s = 1.0;
+    int k = 0;
+    bool subnormal = false;
+    for (; k < 200 && s > 0.0; ++k) {
+        Eigen::VectorXd sv(1), dv(1);
+        sv << s;
+        dv << -2.0 * s;
+        const double a = hven::detail::max_step_to_boundary(sv, dv, 1.0 - 1e-12, 1);
+        s = s + a * dv[0];
+        subnormal = subnormal || (s > 0.0 && s < std::numeric_limits<double>::min());
+    }
+    EXPECT_TRUE(subnormal);
+    EXPECT_EQ(s, 0.0) << "after " << k << " steps";
+}
+
+// WB06 Sec. 3.5 (end) / Ipopt CalculateSafeSlack: a slack below eps min(1, mu) is raised to
+// min(max(mu / lambda, s_min), max(s, 0) + eps^(3/4)); the raise is the bound's relaxation, so the
+// completed residual g + s - relax does not move. Slacks at or above s_min are untouched.
+TEST(SlackResetRule, ATinySlacksBoundIsRelaxedAndItsResidualKept) {
+    const double mu = 1e-9;
+    const double eps = std::numeric_limits<double>::epsilon();
+    const double s_min = eps * mu;
+    Eigen::VectorXd s(4), lam(4), relax = Eigen::VectorXd::Zero(4), g(4);
+    s << 1e-300, 0.0, s_min, 1e-3;
+    lam << 1.0, 1e10, 1.0, 1.0;
+    g << -1e-300, 1e-12, -s_min, -1e-3;
+    Eigen::VectorXd r0 = g;
+    hven::detail::complete_slack_residuals(s, r0, 4, 1e-12, SlackResetRule::kNone);
+    const int n = hven::detail::relax_tiny_slacks(s, lam, mu, relax);
+    EXPECT_EQ(n, 2);
+    // Row 0: mu / lambda = 1e-9 > 1e-300 + eps^(3/4): capped by the move.
+    EXPECT_EQ(s[0], 1e-300 + hven::detail::kSlackMove);
+    // Row 1: mu / lambda = 1e-19 < eps^(3/4): to mu / lambda.
+    EXPECT_EQ(s[1], mu / 1e10);
+    EXPECT_EQ(s[2], s_min);
+    EXPECT_EQ(s[3], 1e-3);
+    EXPECT_EQ(relax[2], 0.0);
+    EXPECT_EQ(relax[3], 0.0);
+    Eigen::VectorXd r1 = g;
+    hven::detail::complete_slack_residuals(s, r1, 4, 1e-12, SlackResetRule::kNone, nullptr,
+                                           relax.data());
+    for (int i = 0; i < 4; ++i)
+        EXPECT_NEAR(r1[i], r0[i], 4.0 * eps * hven::detail::kSlackMove) << i;
+    EXPECT_GT(relax[0], 0.0);
+    EXPECT_GT(relax[1], 0.0);
+}
+
 } // namespace

@@ -116,17 +116,17 @@ TEST(ExperimentalOptions, TheExperimentalInfoRowsAreTheRegistrysAndNoTombstoneEx
             (rows == &hven::ipm_option_info() ? ipm_exp : sqp_exp).push_back(r.name);
         }
     }
-    EXPECT_EQ(ipm_exp, (std::vector<std::string>{"experimental.ipm.line_search_alpha_min",
-                                                 "experimental.ipm.acceptance_reset_on_free_mu",
-                                                 "experimental.ipm.perturbed_pivot_curvature_test",
-                                                 "experimental.ipm.barrier_model_slope",
-                                                 "experimental.ipm.unit_multiplier_start",
-                                                 "experimental.ipm.free_mu_sigma_min",
-                                                 "experimental.ipm.slack_multiplier_clamp",
-                                                 "experimental.ipm.primal_divergence_test",
-                                                 "experimental.ipm.undamped_bound_multiplier_step",
-                                                 "experimental.ipm.slack_reset_rule",
-                                                 "experimental.ipm.published_inertia_correction"}));
+    EXPECT_EQ(
+        ipm_exp,
+        (std::vector<std::string>{
+            "experimental.ipm.line_search_alpha_min",
+            "experimental.ipm.acceptance_reset_on_free_mu",
+            "experimental.ipm.perturbed_pivot_curvature_test",
+            "experimental.ipm.barrier_model_slope", "experimental.ipm.unit_multiplier_start",
+            "experimental.ipm.free_mu_sigma_min", "experimental.ipm.slack_multiplier_clamp",
+            "experimental.ipm.primal_divergence_test",
+            "experimental.ipm.undamped_bound_multiplier_step", "experimental.ipm.slack_reset_rule",
+            "experimental.ipm.monotone_barrier", "experimental.ipm.published_inertia_correction"}));
     EXPECT_EQ(sqp_exp, (std::vector<std::string>{"experimental.qp.stationarity_witness_reading",
                                                  "experimental.qp.converged_refinement",
                                                  "experimental.qp.strict_row_certificate",

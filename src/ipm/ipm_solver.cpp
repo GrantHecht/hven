@@ -405,7 +405,7 @@ void hven::detail::IpmSolverImpl::record_solve(const IpmResult &result,
 void hven::detail::IpmSolverImpl::apply_reset_slacks(Eigen::Ref<Eigen::VectorXd> S,
                                                      Eigen::Ref<Eigen::VectorXd> FXI) const {
     detail::complete_slack_residuals(S, FXI, this->slack_vars_, opts_.advanced.negative_slack_reset,
-                                     this->slack_reset_rule());
+                                     this->slack_reset_rule(), nullptr, this->slack_relaxation());
 }
 
 // max_step_to_boundary lives on BacktrackingLineSearch
@@ -1271,7 +1271,11 @@ void hven::detail::IpmSolverImpl::rebuild_globalization_components() {
     // the GlobalizationMechanism as explicit parameters — so it is constructed
     // with no context here; alg_impl builds the SolverContext view and passes
     // *mechanism_ to update_barrier.
-    if (this->opts_.advanced.barrier_governor_mode == IpmBarrierGovernorMode::kMonitored) {
+    // The experimental `ipm.monotone_barrier` replaces either governor with WB06's monotone
+    // schedule from the first iteration (MonotoneBarrierGovernor, monitored_governor.h).
+    if (this->experimental_.monotone_barrier) [[unlikely]] {
+        this->governor_ = std::make_unique<MonotoneBarrierGovernor>();
+    } else if (this->opts_.advanced.barrier_governor_mode == IpmBarrierGovernorMode::kMonitored) {
         this->governor_ = std::make_unique<MonitoredBarrierGovernor>();
     } else {
         this->governor_ = std::make_unique<ClassicAdaptiveGovernor>();
@@ -1784,7 +1788,9 @@ void hven::detail::IpmSolverImpl::exit_feasibility_restoration_nested(
     // Every family's step is formed BEFORE any is applied: the shared fraction
     // is a minimum over all of them, so stepping one early would damp it by a
     // fraction taken without the others in view.
-    const double tau = opts_.fraction_to_boundary;
+    // The outer problem's tau at the restored mu (WB06 (8) under the experimental
+    // `ipm.monotone_barrier`; otherwise the constant).
+    const double tau = this->fraction_to_boundary(this->stashed_mu_);
     const BoundSet *bounds = this->bounds_;
     const int nl = bounds ? static_cast<int>(bounds->lower_idx_.size()) : 0;
     const int nu = bounds ? static_cast<int>(bounds->upper_idx_.size()) : 0;
@@ -1912,9 +1918,9 @@ void hven::detail::IpmSolverImpl::nested_completed_residuals(ConstEigenRef<Eigen
     if (const SlackResetRule rule = this->slack_reset_rule(); rule != SlackResetRule::kReset)
         [[unlikely]] {
         this->resto_completed_cons_scratch_.tail(ic) = this->resto_ig_scratch_;
-        detail::complete_slack_residuals(this->resto_completed_slacks_scratch_,
-                                         this->resto_completed_cons_scratch_.tail(ic), ic, nsr,
-                                         phase_row ? SlackResetRule::kNone : rule);
+        detail::complete_slack_residuals(
+            this->resto_completed_slacks_scratch_, this->resto_completed_cons_scratch_.tail(ic), ic,
+            nsr, phase_row ? SlackResetRule::kNone : rule, nullptr, this->slack_relaxation());
         return;
     }
     for (int i = 0; i < ic; i++) {
@@ -3390,6 +3396,9 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
     ctx.barrier_model_slope_ = this->experimental_.barrier_model_slope;
     // The experimental slack completion rule (`ipm.slack_reset_rule`, default 0 = kReset).
     ctx.slack_reset_rule_ = this->slack_reset_rule();
+    // The fraction to the boundary (re-set after every barrier update; see fraction_to_boundary).
+    ctx.fraction_to_boundary_ = this->fraction_to_boundary(mu);
+    ctx.slack_relaxation_ = this->slack_relaxation();
     // Under the minimum-step ladder a second-order correction runs inside the main ladder, right
     // after its first trial (W&B 2006 A-5.4 to A-5.10), not after the whole ladder.
     if (this->experimental_.line_search_alpha_min && this->soc_link_ != nullptr) {
@@ -4775,6 +4784,11 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
             } else {
                 if (tiny_step_mu && governor_->handles_tiny_step_flag()) [[unlikely]]
                     governor_->set_tiny_step_flag();
+                // The experimental `ipm.monotone_barrier`: no barrier problem changes inside an
+                // open watchdog window (the governor reads the flag; the line search re-reads it
+                // below).
+                if (this->experimental_.monotone_barrier) [[unlikely]]
+                    ctx.in_watchdog_ = this->recovery_->in_watchdog();
                 mu = governor_->update_barrier(barmode, mu, avgcomp, mincomp, XSL, RHS, DXSL, Temp,
                                                *mechanism_, ctx, barr_obj, Citer, mu_event);
             }
@@ -4837,6 +4851,10 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
             barr_obj += detail::bound_barrier_objective(v_xsl.primals(), *this->bounds_, mu);
 
         const double step_mu = nested_active ? eval_mu : mu;
+        // The fraction to the boundary of this iteration's step: WB06 (8), tau_j = max(tau_min,
+        // 1 - mu_j), under the experimental `ipm.monotone_barrier` (tau_min = fraction_to_boundary,
+        // mu_j = step_mu, the barrier parameter the step solves for); otherwise the constant.
+        ctx.fraction_to_boundary_ = this->fraction_to_boundary(step_mu);
 
         // THE NESTED PHASE'S CURRENT MEASURES (Waechter & Biegler 2006 Sec. 3.3; Ipopt's
         // restoration problem is an ordinary barrier problem, its line search comparing trial and
@@ -5169,7 +5187,7 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
             if (ctx.inequal_cons_ > 0 || ctx.bounds_ ||
                 (ctx.restoration_ && ctx.restoration_->is_active() &&
                  ctx.restoration_->is_nested()))
-                mechanism_->max_primal_dual_step(XSL, DXSL, opts_.fraction_to_boundary, alphap,
+                mechanism_->max_primal_dual_step(XSL, DXSL, ctx.fraction_to_boundary_, alphap,
                                                  alphad, ctx);
             DXSL *= step_cap;
             alphap *= step_cap;
@@ -6047,6 +6065,23 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
             // where the primal block took min(alphap, alphad).
             this->restoration_->apply_elastic_step(alpha * this->nested_ls_.primal_fraction,
                                                    bound_dual_step(this->nested_ls_.dual_fraction));
+        }
+
+        // Under the experimental `ipm.slack_reset_rule` 2 only the fraction to the boundary keeps
+        // s > 0, and a slack can fall below eps_mach mu (and, after enough boundary-limited steps,
+        // into the subnormal range): Waechter-Biegler 2006 Sec. 3.5 (end), the bound of such a
+        // slack is relaxed (detail::relax_tiny_slacks), at the committed point, outside a nested
+        // phase (whose rows are formed beside the condensed elastic algebra).
+        if (alpha > 0.0 && this->slack_vars_ > 0 && !nested_active &&
+            this->slack_reset_rule() == SlackResetRule::kNone) [[unlikely]] {
+            auto s = v_xsl.slacks();
+            const double s_min = std::numeric_limits<double>::epsilon() * std::min(1.0, step_mu);
+            if (!(s.minCoeff() >= s_min)) {
+                if (this->slack_relaxation_.size() != this->slack_vars_)
+                    this->slack_relaxation_.setZero(this->slack_vars_);
+                detail::relax_tiny_slacks(s, v_xsl.iq_lmults(), step_mu, this->slack_relaxation_);
+                ctx.slack_relaxation_ = this->slack_relaxation();
+            }
         }
     }
 
@@ -7142,6 +7177,8 @@ hven::IpmResult hven::detail::IpmSolverImpl::run_phase_sequence(NonLinearProgram
     this->pending_entry_failure_.clear();
     this->pending_entry_factorization_failed_ = false;
     this->stop_detail_.clear();
+    // The slack-bound relaxations of the experimental `ipm.slack_reset_rule` 2 belong to one solve.
+    this->slack_relaxation_.resize(0);
     validate(budget);
     // The in-flight guard, and the ONE site it is set from: the public solve()
     // entry reaches this function exactly once per call. Cleared on every exit,

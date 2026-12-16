@@ -223,6 +223,17 @@ struct SolverContext {
     /// The experimental `ipm.slack_reset_rule` (default kReset, the v0.2.0 rule): how every trial
     /// evaluator completes the inequality residual g + s, as the solver's iteration top does.
     SlackResetRule slack_reset_rule_ = SlackResetRule::kReset;
+
+    /// The fraction to the boundary tau of the current step: opts_.fraction_to_boundary, or under
+    /// the experimental `ipm.monotone_barrier` WB06 (8)'s max(fraction_to_boundary, 1 - mu) at
+    /// the step's barrier parameter (IpmSolverImpl::fraction_to_boundary). alg_impl sets it; a
+    /// context built elsewhere (tests) keeps the constant.
+    double fraction_to_boundary_ = opts_.fraction_to_boundary;
+
+    /// Under the experimental `ipm.slack_reset_rule` 2: the solver's accumulated slack-bound
+    /// relaxations (IpmSolverImpl::slack_relaxation_), read by every kNone completion; null until
+    /// a slack is first relaxed.
+    const double *slack_relaxation_ = nullptr;
 };
 
 } // namespace hven::detail

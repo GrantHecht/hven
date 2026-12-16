@@ -24,6 +24,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 #include <Eigen/Core>
 
@@ -65,12 +66,14 @@ enum class SlackResetRule : int { kReset = 0, kGrowOnly = 1, kNone = 2 };
 /// g + offset[i] (offset: the nested phase's n - p, else absent and c = g); every other slack is
 /// left as it is. Then FXI[i] = g + S[i]. A slack only grows, so -mu ln s falls and the row's
 /// violation |c + s| falls to 0 on a reset row (up to the rounding of the offset's addition).
-/// kNone: FXI[i] = g + S[i], S untouched (Waechter-Biegler 2006: s moves by alpha ds only).
+/// kNone: FXI[i] = g + S[i], S untouched (Waechter-Biegler 2006: s moves by alpha ds only);
+/// with @p relax (relax_tiny_slacks' accumulated bound relaxations), FXI[i] = g + S[i] - relax[i].
 /// Under kGrowOnly and kNone the slack keeps the positivity the fraction-to-the-boundary rule
 /// gave it; neg_slack_reset is read only by kReset.
 inline void complete_slack_residuals(Eigen::Ref<Eigen::VectorXd> S, Eigen::Ref<Eigen::VectorXd> FXI,
                                      int slack_vars, double neg_slack_reset, SlackResetRule rule,
-                                     const double *offset = nullptr) {
+                                     const double *offset = nullptr,
+                                     const double *relax = nullptr) {
     switch (rule) {
     case SlackResetRule::kReset:
         apply_reset_slacks(S, FXI, slack_vars, neg_slack_reset);
@@ -86,8 +89,39 @@ inline void complete_slack_residuals(Eigen::Ref<Eigen::VectorXd> S, Eigen::Ref<E
     case SlackResetRule::kNone:
         for (int i = 0; i < slack_vars; i++)
             FXI[i] += S[i];
+        if (relax != nullptr)
+            for (int i = 0; i < slack_vars; i++)
+                FXI[i] -= relax[i];
         return;
     }
+}
+
+/// @brief Ipopt's slack_move (eps_mach^(3/4)), the most a tiny slack's bound is relaxed by at once.
+inline const double kSlackMove = std::pow(std::numeric_limits<double>::epsilon(), 0.75);
+
+/// @brief Waechter-Biegler 2006 Sec. 3.5 (end) for the inequality slacks under
+/// `ipm.slack_reset_rule` 2 (kNone, where only the fraction to the boundary keeps s > 0): a slack
+/// below s_min = eps_mach min(1, mu) has its bound 0 relaxed, its distance S[i] raised to
+/// min(max(mu / LI[i], s_min), max(S[i], 0) + kSlackMove) (Ipopt
+/// IpoptCalculatedQuantities::CalculateSafeSlack, slack_move = eps_mach^(3/4) max(1, |0|)), and
+/// the raise added to relax[i], so the row's residual g + S - relax and the point are unchanged:
+/// the problem's row becomes g(x) <= relax[i]. Returns the number of slacks relaxed.
+inline int relax_tiny_slacks(Eigen::Ref<Eigen::VectorXd> S, ConstEigenRef<Eigen::VectorXd> LI,
+                             double mu, Eigen::Ref<Eigen::VectorXd> relax) {
+    double s_min = std::numeric_limits<double>::epsilon() * std::min(1.0, mu);
+    if (s_min == 0.0)
+        s_min = std::numeric_limits<double>::min();
+    int count = 0;
+    for (Eigen::Index i = 0; i < S.size(); i++) {
+        if (!(S[i] < s_min))
+            continue;
+        const double s_old = std::max(S[i], 0.0);
+        const double target = std::min(std::max(mu / LI[i], s_min), s_old + kSlackMove);
+        relax[i] += target - S[i];
+        S[i] = target;
+        ++count;
+    }
+    return count;
 }
 
 /// @brief Fraction-to-boundary step for one block of strictly-positive

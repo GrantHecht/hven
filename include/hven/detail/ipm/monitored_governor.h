@@ -204,4 +204,82 @@ class MonitoredBarrierGovernor : public BarrierGovernor {
     int last_monotone_iters_ = 0;    ///< Iterations spent in monotone mode this phase.
 };
 
+/// @brief The monotone Fiacco-McCormick barrier schedule of Waechter & Biegler 2006 (WB06) run
+/// from the first iteration, never in a free mode (the experimental `ipm.monotone_barrier`).
+///
+/// mu is the solver's current mu, held fixed until the barrier problem counts as solved,
+/// E_mu <= kBarrierTolFactor mu (WB06 (5), (6), A-3), then decreased by
+/// MonitoredBarrierGovernor::fiacco_mccormick_mu (WB06 (7)), again while the test still holds at
+/// the new mu (A-3.3; Ipopt's mu_allow_fast_monotone_decrease, default yes, at every iteration).
+/// Each decrease is a mu_event (A-3.2: the filter is re-initialized). Where the monitored
+/// governor's monotone mode departs from WB06 this class does not:
+///   - E_mu is (5): max(||grad L||_inf / s_d, ||c||_inf, ||S z - mu e||_inf / s_c). The
+///     complementarity part is centred, max(maxcomp - mu, mu - mincomp) over every pair the
+///     solver's complementarity account holds (slack, bound and, inside a nested l1 phase,
+///     elastic pairs); the monitored governor reads the uncentred max_i s_i lambda_i, which does
+///     not depend on mu and cannot drive a repeated decrease. s_d = max(s_max, ||(y, z)||_1 /
+///     (m + n)) / s_max and s_c = max(s_max, ||z||_1 / n) / s_max, s_max = 100, as Ipopt's
+///     ComputeOptimalityErrorScaling forms them over its multipliers: y = the equality and
+///     inequality row multipliers, z = the variable-bound multipliers and the slacks' bound
+///     multipliers (hven's inequality multiplier is both, so it is counted in y and in z). The
+///     elastic multipliers of a nested phase are not in the averages. The monitored mode and
+///     hven's own convergence test (E_0) are unscaled;
+///   - the floor's tol is the smallest of the complementarity, optimality and feasibility
+///     tolerances (the monitored mode omits the feasibility tolerance);
+///   - no decrease while a watchdog window is open: the watchdog compares phi_mu at two iterates
+///     of one barrier problem (WB06 Sec. 3.2);
+///   - several decreases in a row (the monitored mode takes one per iteration);
+///   - no free mode, no KKT-error monitor and no handoff.
+/// Kept from the monitored mode: the floor min(bar_tol, kkt_tol) / (kBarrierTolFactor + 1),
+/// Ipopt's (MonotoneMuUpdate::CalcNewMuAndTau), not WB06 (7)'s tol / 10: at the floor a barrier
+/// solution has every product within kBarrierTolFactor mu of mu, so below (kBarrierTolFactor + 1)
+/// mu = tol, the overall test (6) -- with tol / 10 a barrier solution at the floor can stand
+/// above tol. The clamp to [barrier_min, barrier_max] stays.
+///
+/// Inside a nested l1 restoration phase the same schedule runs on the phase's problem (WB06
+/// Sec. 3.3.1: the phase is Algorithm A on (31)), from the entry mu-bar = max(mu, ||c||_inf) the
+/// solver sets, and with Ipopt's first-iteration rule (MonotoneMuUpdate first_iter_resto_): no
+/// decrease at the phase's first iteration, where the elastic pairs were just centred at mu-bar.
+/// The return restores the outer mu (the solver's stash) and reset() re-arms that rule.
+/// The tiny-step flag (W&B 2006 Sec. 3.9) forces one decrease; one that cannot lower mu sets
+/// tiny_step_floor() (Ipopt TINY_STEP_DETECTED).
+class MonotoneBarrierGovernor : public BarrierGovernor {
+  public:
+    double update_barrier(IpmBarrierMode barmode, double mu_in, double avgcomp, double mincomp,
+                          Eigen::VectorXd &XSL, Eigen::VectorXd &RHS, Eigen::VectorXd &DXSL,
+                          Eigen::VectorXd &Temp, GlobalizationMechanism &mechanism,
+                          SolverContext &ctx, double &barr_obj, const IpmIterate &current,
+                          bool &mu_event) override;
+
+    /// Always monotone: the solver's free-mode branches (the free-mode filter reset, the
+    /// average-complementarity clamp mu) never apply.
+    bool in_monotone_mode() const override { return true; }
+    bool handles_tiny_step_flag() const override { return true; }
+    /// Its own schedule is the monotone one, so the seam does not overlay
+    /// update_barrier_monotone inside a nested phase.
+    bool provides_restoration_barrier_safeguard() const override { return true; }
+    /// Phase boundaries and restoration entry and exit: the next update is a first iteration.
+    void reset() override { first_update_ = true; }
+
+    /// WB06 (5) at @p mu: max(kkt_inf / s_d, econ_inf, icon_inf, max(maxcomp - mu, mu - mincomp) /
+    /// s_c), with maxcomp = current.barr_inf.
+    static double barrier_error(const IpmIterate &current, double mincomp, double mu, double s_d,
+                                double s_c);
+
+    /// WB06's s_d, s_c (s_max = 100) from the multipliers' 1-norms and counts (see the class doc).
+    static void error_scaling(double y_l1, double y_count, double z_l1, double z_count, double &s_d,
+                              double &s_c);
+
+    /// The schedule without a KKT system (unit tests). Returns the new mu; mu_event is set iff it
+    /// is below @p mu_in. @p no_decrease: the nested phase's first iteration. @p tiny_step: forces
+    /// one decrease; @p floor is set when that decrease cannot lower mu.
+    static double schedule(const IpmIterate &current, double mincomp, double s_d, double s_c,
+                           double mu_in, double bar_tol, double kkt_tol, double min_mu,
+                           double max_mu, bool no_decrease, bool tiny_step, bool &mu_event,
+                           bool &floor);
+
+  private:
+    bool first_update_ = true;
+};
+
 } // namespace hven::detail
