@@ -543,3 +543,24 @@ These are recorded in `contracts/README.md`, corrections 9-14:
 
 No correction changes a P2 statement's truth relative to the design's verdicts. Each one only
 fixes how the model transcribes the code.
+
+Found in the P1 long push (2026-12-16):
+
+8. **The mirror invariant needs `funnel.full = false` at the start, and `Init` does not say it.**
+   As written, "`fs.isSome ↔ funnel.full` on every reachable state" is false of the model.
+   LOGICAL COUNTERMODEL: any `s₀` with `Init cfg s₀` and `s₀.funnel.full = true` (Init constrains
+   `fs = none` but not the funnel's mode); `s₀` is reachable from itself, and there
+   `fs.isSome = false` while `funnel.full = true`. It cannot happen in shipped code: a fresh
+   `FunnelStrategy` has `full_step_ = false` (FH:469). The statement was NOT changed:
+   `mirror_reach` (`SqpDriverInvariants`) carries `hfull : s₀.funnel.full = false` as a named
+   hypothesis, and `mirror_step` proves the step preservation (with the companion
+   `fs.isSome → started`, needed because the first-major seed's warm re-base clears `full`).
+   For the lead: either add `s.funnel.full = false` to `Init` (it is [R] at FH:469) or keep the
+   hypothesis.
+9. **`runMajor` needed one more answer.** The two rollback leaves take a free best `b` (the
+   `mb_before` swap, S:9461-9464). For `runMajor` to be a function of its answers, `Ans` gains
+   `rbBest`; the `Major` constructors are unchanged (they keep `b` free), and
+   `runMajor_complete` instantiates `rbBest := b`. Definition change only; no statement moves.
+10. **`runMajor_cases` assumes QP-14, as §3 foresaw**, and the restoration answers are admitted
+    path-aware (`RestoAnsOk`: the `Sub` oracle at the path's request only, exactly as `Resto`).
+    The converse direction (`runMajor_complete`) needs no contract row.

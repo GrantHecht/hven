@@ -695,3 +695,19 @@
 'GlobalizationProofs.SqpDriver.restoStep_frame' depends on axioms: [propext, Classical.choice, Quot.sound]
 'GlobalizationProofs.SqpDriver.restoStep_resumed' depends on axioms: [propext, Classical.choice, Quot.sound]
 'GlobalizationProofs.SqpDriver.restoStep_exited' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpDriver.Label.mem_all' depends on axioms: [propext]
+'GlobalizationProofs.SqpDriver.Label.all_nodup' does not depend on any axioms
+'GlobalizationProofs.SqpDriver.Label.all_length' does not depend on any axioms
+'GlobalizationProofs.SqpDriver.Label.pushSite_sorted' does not depend on any axioms
+'GlobalizationProofs.SqpDriver.Label.pushSite_injective' depends on axioms: [propext]
+'GlobalizationProofs.SqpDriver.Leaf.label_surjective' does not depend on any axioms
+'GlobalizationProofs.SqpDriver.major_term_arm' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpDriver.major_cont_leaf' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpDriver.arm_coverage' depends on axioms: [propext]
+'GlobalizationProofs.SqpDriver.judge_tau' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpDriver.judge_tauLast' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpDriver.vOut_width' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpDriver.f1J_width' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpDriver.commit_width' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpDriver.mirror_step' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpDriver.mirror_reach' depends on axioms: [propext, Classical.choice, Quot.sound]

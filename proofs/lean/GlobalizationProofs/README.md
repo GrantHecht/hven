@@ -1619,3 +1619,17 @@ replay, `contracts/LINUX-WORKLIST.md` LBL-0). Tolerance gaps in every row: ℝ w
   `restoStep_entries` (entries count admissions, finding 5), `restoStep_frame` (the shell never
   commits or arms the rollback), `restoStep_resumed` (RS-8 writes), `restoStep_exited`
   (RS-10/11/15: only `x`, `λ`, the latch and the book move). Model statements.
+- **Exhaustiveness** (`SqpDriverInvariants`): `Label.mem_all`, `Label.all_nodup`,
+  `Label.all_length` (22 labels); `Label.pushSite_sorted`, `Label.pushSite_injective` (22
+  distinct push lines of S at the pin, in push-site order); `Leaf.label_surjective`; the
+  outcome-arm table `Leaf.ArmOk`/`Leaf.ContOk` with `major_term_arm`, `major_cont_leaf`,
+  `arm_coverage`. With `runMajor_cases` and `accept_has_step` this is model match-completeness.
+- **Mirror invariant** (`SqpDriverInvariants`): `mirror_step` (every continuing major preserves
+  `fs.isSome ↔ funnel.full`, with the companion `fs.isSome → started`) and `mirror_reach` (on
+  reachable states, under the named hypothesis `s₀.funnel.full = false`: `Init` does not state
+  it; notes §7 correction 8, [R] at FH:469).
+- **At most one mutating verdict commits** (FH:227-235; `SqpDriverInvariants`): `judge_tau`
+  (only `acceptH` moves the width), `vOut_width` (the verdict pipeline's up to three `judge`
+  calls and the slack-reset retraction leave the major-start width or ONE h-type update of it by
+  the committed context, with an `acceptH` verdict), `f1J_width`, `commit_width` (the major
+  form). The FH:227-235 contract is a lemma of the model, not an assumption.

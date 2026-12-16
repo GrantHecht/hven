@@ -48,3 +48,4 @@ import GlobalizationProofs.SqpDriver
 import GlobalizationProofs.SqpDriverRun
 import GlobalizationProofs.SqpDriverCases
 import GlobalizationProofs.SqpDriverTranscription
+import GlobalizationProofs.SqpDriverInvariants
