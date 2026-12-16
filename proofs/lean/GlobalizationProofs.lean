@@ -54,3 +54,5 @@ import GlobalizationProofs.SqpDriverFrames
 import GlobalizationProofs.SqpDriverRadiusBook
 import GlobalizationProofs.SqpDriverStay
 import GlobalizationProofs.SqpDriverRollback
+import GlobalizationProofs.SqpDriverBookPrefix
+import GlobalizationProofs.SqpDriverP2Model
