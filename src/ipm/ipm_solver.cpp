@@ -4271,6 +4271,21 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
             !this->restoration_->is_active()) {
             const double theta_fs = this->constraint_violation_l1(v_rhs);
             if (feas_stall.observe(theta_fs)) {
+                if (this->restoration_->entry_permitted(theta_fs, ctx) &&
+                    this->recovery_->cancel_watchdog(XSL, ctx)) {
+                    // An open watchdog window cancels to its reference point instead of entering
+                    // restoration from a relaxed trial point (Ipopt: StopWatchDog before any
+                    // restoration call), as at the other entry doors. The iterate moved, so this
+                    // iteration's evaluation describes a point the method left: the record is
+                    // discarded and the loop re-evaluates at the reference point, where the
+                    // detector reads again (its window is not re-armed: a stall it still sees
+                    // there enters at once).
+                    this->cur_eval_prov_.at_returned_point = false;
+                    iters.pop_back();
+                    QPtimer.stop();
+                    rollback_valid = false;
+                    continue;
+                }
                 if (this->restoration_->entry_permitted(theta_fs, ctx)) {
                     // Entry measures are (theta, 0, 0) here: prim_obj and barr_obj are
                     // still their pre-factorization 0.0 initializers (eval_soe never

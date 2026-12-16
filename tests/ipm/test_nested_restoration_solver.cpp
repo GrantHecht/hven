@@ -32,6 +32,7 @@
 #include <hven/detail/ipm/globalization/acceptance_mode.h>
 #include <hven/detail/ipm/globalization/filter_acceptance.h>
 #include <hven/detail/ipm/globalization/globalization_mechanism.h>
+#include <hven/detail/ipm/globalization/recovery_chain.h>
 #include <hven/detail/ipm/globalization/restoration.h>
 #include <hven/detail/ipm/ipm_solver_impl.h>
 #include <hven/detail/ipm/kkt_vector.h>
@@ -163,6 +164,12 @@ struct NestedRestorationProbe {
     }
     static std::unique_ptr<hven::detail::GlobalizationMechanism> &mechanism(IpmSolverImpl &s) {
         return s.mechanism_;
+    }
+    static std::unique_ptr<hven::detail::RecoveryChain> &recovery(IpmSolverImpl &s) {
+        return s.recovery_;
+    }
+    static bool restoration_active(const IpmSolverImpl &s) {
+        return s.restoration_ && s.restoration_->is_active();
     }
 };
 
@@ -584,6 +591,142 @@ TEST(NestedRestorationSolver, TheUndampedMultiplierStepMovesTheElasticMultiplier
         EXPECT_TRUE(b.recovering[k - 1]) << "first difference at event " << k;
     }
     EXPECT_GE(differing, 1) << "vacuous: no configuration took a shortened phase step";
+}
+
+// v0.2.1 H5. The solve-equations phase's feasibility-stall entry is a restoration entry door like
+// the others: an open watchdog window cancels to its reference point first (Ipopt: StopWatchDog
+// before any restoration call) instead of entering from a relaxed trial point. The fixture is the
+// stalling solve-equations stage of test_ipm_stop_reason.cpp (c(x) = 1 + 1e-4 x0 + x0^10 = 0, no
+// real root; its first restoration entry is the stall door's), with the solver's recovery chain
+// wrapped so a watchdog window is open from the first iteration until something cancels it (the
+// reference point is the iterate the cancel is called at). Before: the door entered restoration
+// with the window open and nothing cancelled it.
+namespace {
+
+// min x1  s.t.  1 + 1e-4 x0 + x0^10 = 0.
+struct PowerSpike final : hven::Nlp {
+    hven::NlpDimensions dimensions() const override { return {2, 1, 2, 2}; }
+    void bounds(hven::VecRef xl, hven::VecRef xu, hven::VecRef gl, hven::VecRef gu) const override {
+        const double inf = std::numeric_limits<double>::infinity();
+        xl << -inf, -inf;
+        xu << inf, inf;
+        gl << 0.0;
+        gu << 0.0;
+    }
+    double eval_f(hven::ConstVecRef x) const override { return x[1]; }
+    void eval_grad_f(hven::ConstVecRef, hven::VecRef g) const override { g << 0.0, 1.0; }
+    void eval_g(hven::ConstVecRef x, hven::VecRef g) const override {
+        g[0] = 1.0 + 1.0e-4 * x[0] + std::pow(x[0], 10);
+    }
+    void jacobian_structure(hven::IndexVecRef r, hven::IndexVecRef c) const override {
+        r << 0, 0;
+        c << 0, 1;
+    }
+    void hessian_structure(hven::IndexVecRef r, hven::IndexVecRef c) const override {
+        r << 0, 1;
+        c << 0, 1;
+    }
+    void eval_jacobian(hven::ConstVecRef x, hven::VecRef v) const override {
+        v << 1.0e-4 + 10.0 * std::pow(x[0], 9), 0.0;
+    }
+    void eval_hessian(hven::ConstVecRef x, double, hven::ConstVecRef lambda,
+                      hven::VecRef v) const override {
+        v << lambda[0] * 90.0 * std::pow(x[0], 8), 0.0;
+    }
+    std::string name() const override { return "PowerSpike"; }
+};
+
+// Delegates to the solver's chain; a watchdog window is open until the first cancel, which
+// reverts to the point it is called at.
+class OpenWindowRecovery final : public hven::detail::RecoveryChain {
+  public:
+    OpenWindowRecovery(std::unique_ptr<RecoveryChain> inner, const IpmSolverImpl &impl)
+        : inner_(std::move(inner)), impl_(impl) {}
+    Action on_step_rejected(hven::IpmIterate &Citer, const std::vector<hven::IpmIterate> &iters,
+                            hven::detail::SolverContext &ctx, AcceptanceStrategy &acceptance,
+                            hven::detail::GlobalizationMechanism &mechanism,
+                            hven::IpmLineSearchMode lsmode, double obj_scale, double mu,
+                            double prim_obj, double barr_obj, Eigen::VectorXd &XSL,
+                            Eigen::VectorXd &DXSL, Eigen::VectorXd &XSL2, Eigen::VectorXd &RHS,
+                            Eigen::VectorXd &RHS2, double &alpha, double &alphap, double &alphad,
+                            hven::Index &soc_steps, int &resolved_depth,
+                            hven::Index &watchdog_activations) override {
+        return inner_->on_step_rejected(Citer, iters, ctx, acceptance, mechanism, lsmode, obj_scale,
+                                        mu, prim_obj, barr_obj, XSL, DXSL, XSL2, RHS, RHS2, alpha,
+                                        alphap, alphad, soc_steps, resolved_depth,
+                                        watchdog_activations);
+    }
+    void notify_step_accepted() override { inner_->notify_step_accepted(); }
+    void reset() override { inner_->reset(); }
+    bool in_watchdog() const override { return open_ || inner_->in_watchdog(); }
+    bool cancel_watchdog(Eigen::VectorXd &XSL, hven::detail::SolverContext &ctx) override {
+        if (open_) {
+            open_ = false;
+            ++cancels_;
+            cancelled_outside_restoration_ = !NestedRestorationProbe::restoration_active(impl_);
+            return true;
+        }
+        return inner_->cancel_watchdog(XSL, ctx);
+    }
+
+    bool open_ = true;
+    int cancels_ = 0;
+    bool cancelled_outside_restoration_ = false;
+
+  private:
+    std::unique_ptr<RecoveryChain> inner_;
+    const IpmSolverImpl &impl_;
+};
+
+} // namespace
+
+TEST(NestedRestorationSolver, TheSolveEquationsStallEntryCancelsAnOpenWatchdogWindowFirst) {
+    hven::IpmOptions o;
+    o.phases = {hven::IpmPhase::kSolve};
+    o.common.verbosity = hven::Verbosity::kSilent;
+    o.common.threads = 1;
+    o.advanced.acceptance_mode = hven::IpmAcceptanceMode::kClassicMerit;
+    o.advanced.barrier_governor_mode = hven::IpmBarrierGovernorMode::kClassicAdaptive;
+    o.common.max_iterations = 600;
+    o.common.optimality_tol = 1.0e-8;
+    o.common.feasibility_tol = 0.02;
+    o.termination.complementarity_tol = 1.0e-8;
+    o.termination.acceptable_stationarity_tol = 1.0e-6;
+    o.termination.acceptable_equality_tol = 0.2;
+    o.termination.acceptable_inequality_tol = 0.2;
+    o.termination.acceptable_complementarity_tol = 1.0e-6;
+    o.termination.divergence_stationarity_tol = 1.0e300;
+    o.termination.divergence_equality_tol = 1.0e300;
+    o.termination.divergence_inequality_tol = 1.0e300;
+    o.termination.divergence_complementarity_tol = 1.0e300;
+    o.advanced.restoration_mode = hven::IpmRestorationMode::kL1Nested;
+    o.advanced.max_restoration_entries = 1;
+
+    hven::IpmSolver solver(o);
+    IpmSolverImpl &impl = hven::detail::IpmSolverAccess::impl(solver);
+    OpenWindowRecovery *spy = nullptr;
+    int cancels_at_first_entry = -1;
+    solver.set_iteration_callback([&](const hven::IterationEvent &e) {
+        if (spy == nullptr) {
+            auto &chain = NestedRestorationProbe::recovery(impl);
+            auto w = std::make_unique<OpenWindowRecovery>(std::move(chain), impl);
+            spy = w.get();
+            chain = std::move(w);
+        }
+        if (e.recovering && cancels_at_first_entry < 0)
+            cancels_at_first_entry = spy->cancels_;
+        return hven::CallbackAction::kContinue;
+    });
+    const auto program = hven::detail::make_nlp_program(std::make_shared<PowerSpike>());
+    const hven::IpmResult r =
+        solver.solve(hven::detail::problem_ref(*program), Eigen::Vector2d(0.0, 0.0));
+    ASSERT_NE(spy, nullptr);
+    EXPECT_GE(r.counters.restoration_entries, 1) << r.message;
+    // The window was cancelled before the first entry, outside restoration, and the entry followed
+    // (from the reference point, the window closed).
+    EXPECT_EQ(cancels_at_first_entry, 1);
+    EXPECT_EQ(spy->cancels_, 1);
+    EXPECT_TRUE(spy->cancelled_outside_restoration_);
 }
 
 // At a locally infeasible point the phase converges to its own tolerance and the solve reports
