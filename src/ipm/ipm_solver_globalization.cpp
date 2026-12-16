@@ -2314,6 +2314,11 @@ void FunnelAcceptance::register_accepted_step(const ProgressMeasures &current,
         return;
     const double theta_current = current.infeasibility;
     const double theta_trial = trial.infeasibility;
+    if (published_width_update_) [[unlikely]] {
+        // KLV 2026 Eq. (13) (experimental `ipm.line_search_alpha_min`).
+        width_ = convex_combination(theta_trial, width_, 1.0 - kFunnelKappa);
+        return;
+    }
     if (theta_trial <= theta_current) {
         width_ = std::max(kFunnelBeta * width_,
                           convex_combination(theta_current, theta_trial, kFunnelKappa));

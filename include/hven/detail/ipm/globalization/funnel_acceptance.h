@@ -59,6 +59,13 @@ inline constexpr double kFunnelKappa = 0.5;
 ///      so tau+ < tau unconditionally at strategy level — monotonically
 ///      non-increasing width.
 ///
+///      Under the experimental `ipm.line_search_alpha_min` the update is KLV 2026 Eq. (13)
+///      instead: tau+ = (1-kappa)*theta_trial + kappa*tau. Strategy 1 is Gould-Toint's (14)
+///      ([22] in KLV) with kappa on theta_cur; with theta flat it moves tau by beta = 0.9999
+///      only, so h-type steps that barely move theta keep passing (12) for thousands of
+///      iterations. (13) halves the gap tau - theta_trial at each h-type step (kappa = 0.5);
+///      theta_trial <= beta*tau < tau keeps it decreasing.
+///
 ///      ONE residual edge, disclosed: when the backtracking ladder exhausts,
 ///      the solver's recovery fallback may accept a strategy-REJECTED trial;
 ///      such an iterate can lie OUTSIDE the funnel (theta_current >> tau), and
@@ -105,6 +112,10 @@ class FunnelAcceptance final : public SwitchingAcceptance {
     /// acceptance call after a reset() this is the uninitialized sentinel
     /// (+inf); it is derived from theta_0 on the first call.
     double funnel_width() const { return width_; }
+
+    /// KLV 2026 Eq. (13) for the h-type width update (experimental `ipm.line_search_alpha_min`):
+    /// tau+ = (1 - kappa) theta_trial + kappa tau. Off: Uno's update strategy 1, (3) above.
+    void set_published_width_update(bool on) override { published_width_update_ = on; }
 
     /// Reports the current width into IpmPhaseReport::funnel_width, or the
     /// -1.0 sentinel if uninitialized (the pathological case of a phase that
@@ -191,6 +202,9 @@ class FunnelAcceptance final : public SwitchingAcceptance {
 
     /// Set at entry, cleared at exit; makes reset_bounds() phase-aware.
     bool in_feasibility_phase_ = false;
+
+    /// set_published_width_update's flag.
+    bool published_width_update_ = false;
 };
 
 } // namespace hven::detail

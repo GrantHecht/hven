@@ -1207,8 +1207,11 @@ void hven::detail::IpmSolverImpl::rebuild_globalization_components() {
     // The round-off relaxation of the acceptance comparisons (W&B 2006 §3.10) rides the
     // experimental `ipm.line_search_alpha_min`; off it is never set and every comparison is the
     // plain one.
-    if (this->experimental_.line_search_alpha_min)
+    if (this->experimental_.line_search_alpha_min) {
         this->acceptance_->set_roundoff_relaxation(true);
+        // So does the funnel's published width update (KLV 2026 Eq. (13)).
+        this->acceptance_->set_published_width_update(true);
+    }
 
     // The step-length globalization mechanism. Stateless (holds
     // NO solver state per GlobalizationMechanism's ownership rule) — every call

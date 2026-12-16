@@ -503,8 +503,8 @@ TEST(NestedRestorationSolver, NoStartOfTheWaechterBieglerGridRunsToTheIterationL
 
 // Genuinely infeasible programs, an equality row and an inequality row against the bounds: every
 // preset ends locally infeasible at the minimizer of the l1 violation (violation 1 on both).
-// Under the new line search (filter and funnel) the outer phase can instead diverge before it
-// ever enters restoration (InfeasibleCircle on both; InfeasibleBox on the funnel, its bound
+// Under the new line search the outer phase can instead diverge before it ever enters
+// restoration (InfeasibleCircle on the filter; InfeasibleBox on the funnel, its bound
 // multipliers growing past 1e15 on accepted fraction-to-boundary-cut steps): not the phase's own
 // verdict and not pinned here; those configurations must only not run to the iteration limit.
 TEST(NestedRestorationSolver, InfeasibleProgramsEndLocallyInfeasible) {
@@ -527,6 +527,26 @@ TEST(NestedRestorationSolver, InfeasibleProgramsEndLocallyInfeasible) {
             }
         }
     }
+}
+
+// The funnel's published width update (KLV 2026 Eq. (13), under the new line search): on
+// InfeasibleCircle the h-type steps that barely move theta no longer keep passing (12) against a
+// width that shrinks by beta = 0.9999 per step; the funnel closes on theta, the ladder fails,
+// restoration runs and the solve ends locally infeasible at the l1 minimizer. Before (Uno's
+// strategy 1): 0 entries, kDiverging after 31 iterations.
+TEST(NestedRestorationSolver, TheNewSearchFunnelEndsInfeasibleCircleLocallyInfeasible) {
+    bool ran = false;
+    for (const auto &[name, options] : nested_configurations()) {
+        if (name != "new search, funnel")
+            continue;
+        ran = true;
+        const SolveRecord r =
+            run_with(options, 0, Eigen::Vector2d(1.0, 0.5), std::make_shared<InfeasibleCircle>());
+        EXPECT_EQ(r.result.status, hven::SolveStatus::kInfeasible) << r.result.message;
+        EXPECT_GE(r.result.counters.restoration_entries, 1);
+        EXPECT_NEAR(r.result.x.squaredNorm() + 1.0, 1.0, 1e-6);
+    }
+    EXPECT_TRUE(ran);
 }
 
 // The phase's acceptance history belongs to the mu its trials are tested at. Its line search runs

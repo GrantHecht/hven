@@ -111,7 +111,9 @@
       "funnel's is the constant 1e-12 (KLV's Algorithm 4 leaves alpha_min a parameter; 1e-12 is " \
       "Uno's default); the merit test's is that floor -- and a ladder that finds no acceptable "    \
       "trial moves nothing. The filter's and funnel's acceptance comparisons (18) and (20) are "   \
-      "relaxed by 10 machine epsilon times the current value (W&B 2006 Sec. 3.10). Then, in "      \
+      "relaxed by 10 machine epsilon times the current value (W&B 2006 Sec. 3.10), and the "     \
+      "funnel's width update on an h-type step is KLV's Eq. (13), (1 - kappa) theta_trial + "     \
+      "kappa tau, in place of Uno's update strategy 1. Then, in "                                  \
       "order: feasibility restoration when advanced.restoration_mode configures it and the "      \
       "entry is permitted (under kL1Nested a phase that returned to the original problem does "  \
       "not count against advanced.max_restoration_entries; only phases that did not return do, " \

@@ -172,6 +172,11 @@ class AcceptanceStrategy {
     /// relaxes nothing.
     virtual void set_roundoff_relaxation(bool on) { (void)on; }
 
+    /// @brief Turns on the funnel's published width update (KLV 2026 Eq. (13)) in place of Uno's
+    /// update strategy 1. Set once at construction under the experimental key
+    /// `ipm.line_search_alpha_min`. Default no-op: only the funnel has a width.
+    virtual void set_published_width_update(bool on) { (void)on; }
+
     /// @brief The minimum trial step of the generic ladder under the experimental key
     /// `ipm.line_search_alpha_min`: a trial step below it is not tested, and the ladder ends
     /// (W&B 2006 A-5.10; KLV 2026 Algorithm 4). Read only under that key, after the ladder's

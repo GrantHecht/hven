@@ -152,6 +152,27 @@ TEST(FunnelAcceptance, WidthUpdateFloorDominates) {
     EXPECT_DOUBLE_EQ(a.funnel_width(), kFunnelBeta * 6.0); // 5.9994
 }
 
+// KLV 2026 Eq. (13) under the experimental `ipm.line_search_alpha_min`
+// (set_published_width_update): τ⁺ = (1−κ)·θ_trial + κ·τ. τ = 6.0, current θ = 4.0, trial θ = 2.0 ⇒
+// τ⁺ = 0.5·2 + 0.5·6 = 4.0 (strategy 1: 5.9994). With θ flat (current = trial = 2.0, inside β·τ)
+// strategy 1 moves τ by β only; (13) halves the gap τ − θ at each h-type step: 4.0 → 3.0 → 2.5.
+TEST(FunnelAcceptance, PublishedWidthUpdateIsKlvEquation13) {
+    FunnelAcceptance a;
+    a.set_published_width_update(true);
+    FunnelPrimeRejecting(a, 4.0, 10.0); // τ = 6.0
+    ASSERT_TRUE(FunnelHType(a, 4.0, 2.0));
+    EXPECT_DOUBLE_EQ(a.funnel_width(), 4.0);
+    ASSERT_TRUE(FunnelHType(a, 2.0, 2.0));
+    EXPECT_DOUBLE_EQ(a.funnel_width(), 3.0);
+    ASSERT_TRUE(FunnelHType(a, 2.0, 2.0));
+    EXPECT_DOUBLE_EQ(a.funnel_width(), 2.5);
+
+    FunnelAcceptance b; // off: strategy 1
+    FunnelPrimeRejecting(b, 4.0, 10.0);
+    ASSERT_TRUE(FunnelHType(b, 2.0, 2.0));
+    EXPECT_DOUBLE_EQ(b.funnel_width(), kFunnelBeta * 6.0);
+}
+
 // Convex-combination branch dominates. τ = 150.0, β·τ = 0.9999·150 = 149.985.
 // current θ = 150.0, trial θ = 149.98 (≤ current, and ≤ β·τ ⇒ accepted) ⇒
 //   convex = 0.5·150 + 0.5·149.98 = 0.5·299.98 = 149.99
