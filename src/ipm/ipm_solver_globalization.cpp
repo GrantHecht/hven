@@ -1072,8 +1072,12 @@ double BacktrackingLineSearch::compute_step(
     // bound set was configured, ctx.restoration_ unless a restoration mode was
     // selected — so the guard is byte-identical off.
     if (ctx.inequal_cons_ > 0 || ctx.bounds_ ||
-        (ctx.restoration_ && ctx.restoration_->is_active() && ctx.restoration_->is_nested()))
+        (ctx.restoration_ && ctx.restoration_->is_active() && ctx.restoration_->is_nested())) {
         this->max_primal_dual_step(XSL, DXSL, ctx.opts_.fraction_to_boundary, alphap, alphad, ctx);
+        ctx.ladder_primal_fraction_ = primal_step_fraction(ctx, alphap, alphad);
+    } else {
+        ctx.ladder_primal_fraction_ = 1.0;
+    }
 
     // Second half: the acceptance backtrack on the scaled DXSL, dispatched
     // classic-vs-generic. Factored into run_acceptance_backtrack so the same
@@ -1161,6 +1165,23 @@ double BacktrackingLineSearch::generic_line_search(
     const Index max_trials = ctx.opts_.advanced.max_line_search_backtracks;
     LineSearchLadderReport report;
 
+    // THE ABSOLUTE STEP (experimental `ipm.line_search_alpha_min`). The rung alpha multiplies a
+    // direction max_primal_dual_step already scaled by a_max (ctx.ladder_primal_fraction_), so
+    // the trial's step along the unscaled Newton direction d_k is alpha_{k,l} = a_max * alpha, and
+    // the first trial is alpha_{k,0} = a_max. The switching condition (19), the minimum step (23)
+    // and the funnel's alpha_min are stated for that step and the slope grad phi^T d_k (W&B 2006;
+    // Ipopt FilterLSAcceptor::IsFtype and CalculateAlphaMin read alpha_primal and
+    // curr_gradBarrTDelta; KLV 2026 Sec. 2.3.2 and Algorithm 4: x + alpha d, alpha < alpha_min).
+    // The Armijo test's predicted reduction -alpha_{k,l} grad phi^T d_k = -alpha * dirderiv keeps
+    // its value. Off: a_max = 1 and the v0.2.0 arguments.
+    double a_max = 1.0;
+    double slope = dirderiv;
+    if (alpha_min_ladder) {
+        a_max = ctx.ladder_primal_fraction_;
+        slope = a_max > 0.0 ? dirderiv / a_max : dirderiv;
+    }
+    report.primal_fraction = a_max;
+
     double alpha = 1.0;
     for (int j = 0;; j++) {
         if (!alpha_min_ladder) {
@@ -1171,8 +1192,8 @@ double BacktrackingLineSearch::generic_line_search(
             if (ctx.single_trial_)
                 break;
             if (report.alpha_min == 0.0)
-                report.alpha_min = acceptance.minimum_step_length(current, dirderiv);
-            if (alpha < report.alpha_min) {
+                report.alpha_min = acceptance.minimum_step_length(current, slope);
+            if (a_max * alpha < report.alpha_min) {
                 report.alpha_min_exit = true;
                 break;
             }
@@ -1226,7 +1247,8 @@ double BacktrackingLineSearch::generic_line_search(
         // strategy-internal state). Not printed — see IpmIterate's field note.
         Citer.merit_val = trial.objective + trial.auxiliary;
 
-        if (acceptance.is_iterate_acceptable(current, trial, pred, obj_scale, alpha)) {
+        if (acceptance.is_iterate_acceptable(current, trial, pred, obj_scale,
+                                             alpha_min_ladder ? a_max * alpha : alpha)) {
             Citer.ls_iters = j;
             Citer.accepted = true;
             break;
@@ -1617,15 +1639,8 @@ RecoveryChain::Action SocRecovery::on_step_rejected(
     // the corrected direction -- and the next correction accumulates
     // c_soc <- alpha_soc c_soc + c(x_soc) at that tested point. Off: the v0.2.0 correction.
     const bool paper_soc = ctx.alpha_min_ladder_;
-    // The factor max_primal_dual_step scaled the primal block by (alphap, or min(alphap, alphad)
-    // under kAllMinimum).
-    const auto primal_scale = [&ctx](double ap, double ad) {
-        return ctx.opts_.advanced.step_length_rule == IpmStepLengthRule::kAllMinimum
-                   ? std::min(ap, ad)
-                   : ap;
-    };
     if (paper_soc)
-        c_soc = primal_scale(alphap_orig, alphad_orig) * RHS.tail(ncons) + trial_cons;
+        c_soc = primal_step_fraction(ctx, alphap_orig, alphad_orig) * RHS.tail(ncons) + trial_cons;
     else
         c_soc = RHS.tail(ncons) + trial_cons;
 
@@ -1670,7 +1685,7 @@ RecoveryChain::Action SocRecovery::on_step_rejected(
         if (ctx.inequal_cons_ > 0 || ctx.bounds_) {
             mechanism.max_primal_dual_step(XSL, dxsl_soc, ctx.opts_.fraction_to_boundary, alphap,
                                            alphad, ctx);
-            alpha_soc_ftb = primal_scale(alphap, alphad);
+            alpha_soc_ftb = primal_step_fraction(ctx, alphap, alphad);
         }
 
         // Re-run the full acceptance backtrack on the corrected direction,
@@ -1685,6 +1700,9 @@ RecoveryChain::Action SocRecovery::on_step_rejected(
         // Under the key the test sees the one corrected point (single_trial_).
         IpmIterate trial_iter;
         ctx.single_trial_ = paper_soc;
+        // Under the key the trial's step is the corrected direction's own fraction-to-boundary
+        // step times its rung (read only under the key).
+        ctx.ladder_primal_fraction_ = alpha_soc_ftb;
         const double alpha_soc = mechanism.run_acceptance_backtrack(
             lsmode, obj_scale, mu, prim_obj, barr_obj, XSL, dxsl_soc, XSL2, RHS, RHS2, acceptance,
             trial_iter, iters, ctx);

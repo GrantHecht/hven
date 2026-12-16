@@ -64,7 +64,10 @@ class AcceptanceStrategy {
     /// point's (theta, f) pair acceptable relative to the current iterate?
     /// Driven whenever a non-classic strategy is selected.
     /// @param step_length Trial alpha in (0, 1], the live ladder value from
-    ///   the backtracking loop that produced @p trial.
+    ///   the backtracking loop that produced @p trial: its rung on the
+    ///   fraction-to-boundary-scaled direction, or, under the experimental key
+    ///   `ipm.line_search_alpha_min`, the absolute step a_max·rung along the
+    ///   unscaled Newton direction (the units of W&B 2006 Eq. (19)).
     /// @param predicted_reduction Stays alpha-scaled; recover the raw
     ///   directional derivative as predicted_reduction.objective / step_length.
     virtual bool is_iterate_acceptable(const ProgressMeasures &current,
@@ -174,8 +177,9 @@ class AcceptanceStrategy {
     /// (W&B 2006 A-5.10; KLV 2026 Algorithm 4). Read only under that key, after the ladder's
     /// first trial, so a lazily-initialized strategy state is in place.
     /// @param current The current iterate's measures (the ladder's own).
-    /// @param slope The model slope the ladder hands the switching test (the raw directional
-    ///   derivative along the fraction-to-boundary-scaled step, `-m_f / alpha`).
+    /// @param slope The model slope per unit step along the unscaled Newton direction
+    ///   (grad phi^T d_k, `-m_f / step_length` in the switching test's absolute units). The
+    ///   value returned is an absolute step, compared with the trial's a_max·rung.
     /// Default: the floor kLineSearchAlphaMinFloor, the shipped answer for a strategy with no
     /// published minimum-step rule (the merit test's Armijo backtrack).
     virtual double minimum_step_length(const ProgressMeasures &current, double slope) const {

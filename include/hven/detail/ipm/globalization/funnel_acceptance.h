@@ -115,7 +115,11 @@ class FunnelAcceptance final : public SwitchingAcceptance {
     /// kLineSearchAlphaMinFloor. KLV 2026 Algorithm 4 takes alpha_min as a parameter and states
     /// no rule; a rule derived from the funnel's own tests is <= 0 inside the inner funnel (the
     /// h-type test is relative to the width, not to the current iterate), so a positive constant
-    /// is what ends a failing funnel ladder. A labeled choice: Uno's default.
+    /// is what ends a failing funnel ladder. A labeled choice: Uno's default. Compared with the
+    /// trial's absolute step a_max·rung: KLV 2026 Sec. 2.3.2 writes the trial as x + α d with α
+    /// the multiplier of the whole direction, Algorithm 4 ends the ladder when α < α_min, and
+    /// Theorem 1's line-search case uses Δf ≥ α σ m_f(d) > α_min σ m_f(d), which holds for α the
+    /// multiplier of the model's own d.
     double minimum_step_length(const ProgressMeasures &current, double slope) const override {
         (void)current;
         (void)slope;

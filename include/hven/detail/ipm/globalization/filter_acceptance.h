@@ -194,8 +194,10 @@ class FilterAcceptance final : public SwitchingAcceptance {
     ///   otherwise:            γ_α·γ_θ.
     /// The slope is the model the switching and Armijo tests use (W&B 2005 §2.3: the rule must
     /// not end the ladder while the switching condition holds for a step ≥ the trial's, which
-    /// holds only for the SAME model). γ_θ is not divided by the fraction-to-boundary step the
-    /// direction was scaled by: the smaller value, so the ladder never ends early.
+    /// holds only for the SAME model), per unit step along the unscaled Newton direction
+    /// (∇φᵀd_k), and the value returned is an absolute step: the ladder compares it with its
+    /// trial's a_max·rung, a_max the fraction-to-boundary step (Ipopt compares it with
+    /// alpha_primal, on curr_gradBarrTDelta).
     double minimum_step_length(const ProgressMeasures &current, double slope) const override;
 
     /// Restoration-exit test: relative theta-reduction floor AND acceptable to

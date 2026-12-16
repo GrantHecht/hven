@@ -4965,6 +4965,7 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
             DXSL *= step_cap;
             alphap *= step_cap;
             alphad *= step_cap;
+            ctx.ladder_primal_fraction_ = primal_step_fraction(ctx, alphap, alphad);
             if (nested_active) {
                 this->nested_ls_.primal_fraction *= step_cap;
                 this->nested_ls_.dual_fraction *= step_cap;
@@ -5309,14 +5310,15 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
                         } else {
                             this->stop_detail_ = fmt::format(
                                 "the line search found no acceptable trial step at iteration {}: "
-                                "{} trial(s) rejected, the smallest step fraction tried {:.3e} "
+                                "{} trial(s) rejected, the smallest step tried {:.3e} "
                                 "({}), and feasibility restoration was unavailable (not "
                                 "configured, entry refused, or already active); the step was not "
                                 "taken",
                                 Citer.iteration, main_ladder.rungs_tested,
                                 main_ladder.rungs_tested > 0
-                                    ? std::pow(opts_.advanced.backtrack_divisor,
-                                               -(main_ladder.rungs_tested - 1))
+                                    ? main_ladder.primal_fraction *
+                                          std::pow(opts_.advanced.backtrack_divisor,
+                                                   -(main_ladder.rungs_tested - 1))
                                     : 0.0,
                                 main_ladder.trial_bound_exit
                                     ? fmt::format("the ladder's bound of {} trials",

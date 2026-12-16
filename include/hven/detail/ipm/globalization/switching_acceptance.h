@@ -52,7 +52,11 @@ enum class RejectionCause {
 ///   predicted_reduction.objective = m_f = −α·∇φ_kᵀd_k   (α-scaled model
 ///     reduction, positive for descent; raw directional derivative recovers
 ///     as m_f / step_length)
-///   step_length = α_k ∈ (0, 1]
+///   step_length = α_k ∈ (0, 1]: the ladder's rung on the fraction-to-boundary-
+///     scaled direction (v0.2.0), or, under the experimental key
+///     `ipm.line_search_alpha_min`, the absolute step a_max·rung along the
+///     unscaled Newton direction, so m_f / step_length is ∇φᵀd_k as Eq. (19)
+///     states it
 ///
 /// Bounds: θ_min = kThetaMinFact·max(1,θ₀) and θ_max = kThetaMaxFact·max(1,θ₀),
 /// fixed once per phase from θ₀ — the infeasibility of the first current

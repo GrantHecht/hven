@@ -37,8 +37,14 @@ struct LineSearchLadderReport {
     /// The ladder ended because the next trial step fell below alpha_min (only with
     /// alpha_min_ladder_ set).
     bool alpha_min_exit = false;
-    /// The minimum step the ladder used (0 when alpha_min_ladder_ is off or it was never needed).
+    /// The minimum step the ladder used (0 when alpha_min_ladder_ is off or it was never needed),
+    /// in absolute units: a step along the unscaled Newton direction, compared with
+    /// primal_fraction times a rung.
     double alpha_min = 0.0;
+    /// The fraction-to-boundary factor a_max the ladder's rungs multiply: a trial's step along the
+    /// unscaled Newton direction is primal_fraction times its rung (1 when alpha_min_ladder_ is
+    /// off, whose ladder works in rungs).
+    double primal_fraction = 1.0;
     /// The ladder ended at its trial bound kLineSearchMaxTrials before reaching alpha_min (a
     /// backtrack divisor close to 1; only with alpha_min_ladder_ set).
     bool trial_bound_exit = false;
@@ -150,6 +156,15 @@ struct SolverContext {
     /// W&B 2006 A-5.6 to A-5.8 test each corrected point once, at its own fraction-to-boundary
     /// step.
     bool single_trial_ = false;
+
+    /// Under the experimental key only: a_max, the factor the fraction-to-boundary rule scaled
+    /// DXSL's primal block by before the ladder runs (primal_step_fraction; 1 when the rule did
+    /// not run). The ladder's trial step along the unscaled Newton direction is a_max times its
+    /// rung, and the switching condition, the minimum step and the funnel read that absolute step
+    /// with the unscaled slope (W&B 2006 Eqs. (19), (23); Ipopt FilterLSAcceptor::IsFtype and
+    /// CalculateAlphaMin on alpha_primal and curr_gradBarrTDelta). Written by compute_step and by
+    /// the solver's capped rollback step for their own ladder.
+    double ladder_primal_fraction_ = 1.0;
 
     /// The experimental key `ipm.barrier_model_slope` (default false): the generic ladder's model
     /// slope (the switching condition's and the Armijo test's m_f, the filter's minimum step) is

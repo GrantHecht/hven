@@ -141,13 +141,15 @@ class ScriptedAcceptance final : public AcceptanceStrategy {
         return false;
     }
     void reset() override {}
-    double minimum_step_length(const ProgressMeasures &, double) const override {
+    double minimum_step_length(const ProgressMeasures &, double slope) const override {
         ++alpha_min_reads_;
+        slopes_.push_back(slope);
         return alpha_min_;
     }
 
     std::vector<double> tested_;
     mutable int alpha_min_reads_ = 0;
+    mutable std::vector<double> slopes_;
 
   private:
     double accept_at_or_below_;
@@ -167,6 +169,9 @@ struct LadderDrive {
     std::vector<IpmIterate> iters_;
 
     bool single_trial_ = false;
+    // a_max, the fraction-to-boundary factor compute_step would have scaled dxsl_ by.
+    double primal_fraction_ = 1.0;
+    double prim_obj_ = 0.0;
 
     explicit LadderDrive(bool alpha_min_ladder, Index max_backtracks = 2)
         : alpha_min_ladder_(alpha_min_ladder) {
@@ -193,10 +198,11 @@ struct LadderDrive {
         ctx.alpha_min_ladder_ = alpha_min_ladder_;
         ctx.single_trial_ = single_trial_;
         ctx.ladder_report_ = &report_;
+        ctx.ladder_primal_fraction_ = primal_fraction_;
         BacktrackingLineSearch ls;
         return ls.run_acceptance_backtrack(hven::IpmLineSearchMode::kAugmentedLagrangian, 1.0, 1e-3,
-                                           0.0, 0.0, xsl_, dxsl_, xsl2_, rhs_, rhs2_, acceptance,
-                                           citer_, iters_, ctx);
+                                           prim_obj_, 0.0, xsl_, dxsl_, xsl2_, rhs_, rhs2_,
+                                           acceptance, citer_, iters_, ctx);
     }
 
   private:
@@ -308,6 +314,62 @@ TEST(LineSearchAlphaMin, OnTheLadderIsBoundedAtOneHundredTrials) {
     (void)two.run(all);
     EXPECT_EQ(all.tested_.size(), 40U);
     EXPECT_TRUE(two.report_.alpha_min_exit);
+}
+
+// On, a direction the fraction-to-boundary rule scaled by a_max = 0.1: the ladder's trials are
+// the absolute steps a_max * 2^-l along the unscaled Newton direction (the units of W&B 2006
+// Eq. (19) and of Ipopt's alpha_primal), the minimum step is computed on the unscaled slope
+// (dirderiv / a_max = -0.04 / 0.1) and compared with the absolute step: 0.1 * 2^-6 = 1.6e-3 is the
+// last trial at or above alpha_min = 1e-3. In rungs, the ladder would test ten trials (down to
+// 2^-9) and hand the strategy the rung.
+TEST(LineSearchAlphaMin, OnTheLadderTestsAbsoluteStepsAgainstTheMinimumStep) {
+    LadderDrive d(/*alpha_min_ladder=*/true);
+    d.primal_fraction_ = 0.1;
+    ScriptedAcceptance acceptance(/*accept_at_or_below=*/0.0, /*alpha_min=*/1e-3);
+    (void)d.run(acceptance);
+    ASSERT_EQ(acceptance.tested_.size(), 7U);
+    for (std::size_t l = 0; l < acceptance.tested_.size(); ++l)
+        EXPECT_EQ(acceptance.tested_[l], 0.1 * std::ldexp(1.0, -static_cast<int>(l)));
+    ASSERT_EQ(acceptance.slopes_.size(), 1U);
+    EXPECT_DOUBLE_EQ(acceptance.slopes_[0], -0.4);
+    EXPECT_TRUE(d.report_.alpha_min_exit);
+    EXPECT_EQ(d.report_.primal_fraction, 0.1);
+    EXPECT_EQ(d.report_.rungs_tested, 7);
+}
+
+// On, a fraction-to-boundary step a_max = 1e-4 below the minimum step 1e-3: the first trial (the
+// absolute step a_max) is still tested, as Ipopt's `n_steps == 0` trial is, and the ladder ends.
+TEST(LineSearchAlphaMin, OnTheFirstTrialIsTestedWhenTheFractionToBoundaryStepIsBelowAlphaMin) {
+    LadderDrive d(/*alpha_min_ladder=*/true);
+    d.primal_fraction_ = 1e-4;
+    ScriptedAcceptance acceptance(/*accept_at_or_below=*/0.0, /*alpha_min=*/1e-3);
+    (void)d.run(acceptance);
+    EXPECT_EQ(acceptance.tested_, (std::vector<double>{1e-4}));
+    EXPECT_EQ(d.report_.rungs_tested, 1);
+    EXPECT_TRUE(d.report_.alpha_min_exit);
+}
+
+// The switching condition (19) on the absolute step. a_max = 0.01, the scaled direction's slope
+// -1/300 (dirderiv = 0.2 * (dx0 + dx1)), theta = 1e-4 = theta_min: in absolute units
+// 0.01 * (1/3)^2.3 = 8.0e-4 > theta^1.1 = 4.0e-5 holds and the trial is an f-type step (Armijo
+// holds: phi falls from 0.25 to 0.2417), accepted with no filter augmentation; in rungs
+// 1 * (1/300)^2.3 = 2.0e-6 fails, the step is h-type and the filter is augmented.
+TEST(LineSearchAlphaMin, OnTheSwitchingConditionReadsTheAbsoluteStep) {
+    for (const bool key : {true, false}) {
+        SCOPED_TRACE(key ? "key on" : "key off");
+        LadderDrive d(/*alpha_min_ladder=*/key);
+        d.primal_fraction_ = 0.01;
+        d.prim_obj_ = 0.25;
+        const double h = 1.0 / 120.0; // 0.2 * (-2h) = -1/300
+        d.dxsl_.head(2).setConstant(-h);
+        d.rhs_.tail(1).setConstant(1e-4);
+        FilterAcceptance filter;
+        (void)d.run(filter);
+        EXPECT_TRUE(d.citer_.accepted);
+        EXPECT_EQ(d.report_.rungs_tested, 1);
+        EXPECT_EQ(filter.filter_size(), key ? 0U : 1U)
+            << (key ? "f-type: no augmentation" : "the v0.2.0 rung units: h-type");
+    }
 }
 
 // The tiny step (W&B 2006 Sec. 3.9), flagged by the solver for the main ladder: the first trial's
