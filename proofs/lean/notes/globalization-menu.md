@@ -559,8 +559,10 @@ labeled with a guard; prove the guarded form).
   (i) Extended backtracks OFF, the shipped default (max_extended_backtracks = 0,
   `ipm_options.h:244`): the committed rung d^(−m) is UNTESTED. (ii) ON: the
   committed point XSL + d^(−m)·DXSL was examined at extended call 0, rung 0,
-  NOT accepted (rejected or un-evaluable), and is committed anyway —
-  committed despite non-acceptance, not never examined. See
+  evaluated and REJECTED [CHANGED 2026-12-14, F-1b: was "rejected or
+  un-evaluable"; an eval error diverts to the un-evaluable fallback,
+  `ipm_solver.cpp:4811ff`, α → 0], and is committed anyway —
+  committed despite rejection, not never examined. See
   `IpmConformed.committed_rung_tested_iff`.]
   (b) the W&B optimality half (Theorem 2) — see IF-2.
 - **Effort:** 50 remaining at this entry. **Formalizability:** NOW.

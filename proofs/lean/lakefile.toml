@@ -1,5 +1,5 @@
 name = "QpdProofs"
-defaultTargets = ["QpdProofs", "GlobalizationProofs"]
+defaultTargets = ["QpdProofs", "GlobalizationProofs", "QpKernelProofs"]
 
 [leanOptions]
 autoImplicit = false
@@ -14,3 +14,6 @@ name = "QpdProofs"
 
 [[lean_lib]]
 name = "GlobalizationProofs"
+
+[[lean_lib]]
+name = "QpKernelProofs"

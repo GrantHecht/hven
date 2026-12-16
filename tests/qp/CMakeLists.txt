@@ -33,6 +33,7 @@ list(APPEND _hven_qp_sources
     test_qp_dump.cpp
     test_qp_row_contract.cpp
     test_qp_second_order.cpp
+    test_qp_second_order_limits.cpp
     test_qp_terminal_certificate.cpp
     test_qp_terminal_enforce.cpp
     test_qp_types.cpp
@@ -107,6 +108,7 @@ hven_add_seam_executable(hven_qp_seam_tests
         seam/test_qp_release_readmission.cpp
         seam/test_qp_saddle_exit.cpp
         seam/test_qp_saddle_shift.cpp
+        seam/test_qp_second_order_seams.cpp
         seam/test_qp_stagnation_stop.cpp
         seam/test_qp_standstill_retreat.cpp
         seam/test_qp_unrun_dependency_test.cpp
@@ -167,15 +169,25 @@ target_compile_options(hven_qp_trace_replay PRIVATE ${COMPILE_FLAGS})
 ################################################################################
 # The Python dump reader's self-test (tests/qp/oracle_harness/qpio_selftest.py): qpio.py's grammar
 # by version, the twin of QpDump.* (test_qp_dump.cpp). Run isolated (`-I`) wherever a Python 3
-# interpreter is found; the grammar needs neither numpy nor scipy.
+# interpreter is found; the grammar needs neither numpy nor scipy. The third argument is the
+# build's route verdict (tests/CMakeLists.txt's dispatch probe, the same decision that sets
+# HVEN_TEST_ROUTE_REFERENCE): the writer round trip's two replay PROCESSES are compared line for
+# line on the reference build only; off it, status exactly and the rest reported
+# (docs/testing.md "The reference build").
 ################################################################################
 
+if(_hven_reference_dispatch)
+    set(_hven_qpio_route reference)
+else()
+    set(_hven_qpio_route off-reference)
+endif()
 find_package(Python3 COMPONENTS Interpreter QUIET)
 if(Python3_Interpreter_FOUND)
     add_test(NAME QpDump.PythonReader
         COMMAND Python3::Interpreter -I
             "${CMAKE_CURRENT_SOURCE_DIR}/oracle_harness/qpio_selftest.py"
-            "${CMAKE_CURRENT_SOURCE_DIR}/fixtures" $<TARGET_FILE:hven_qp_oracle_replay>)
+            "${CMAKE_CURRENT_SOURCE_DIR}/fixtures" $<TARGET_FILE:hven_qp_oracle_replay>
+            ${_hven_qpio_route})
 else()
     message(STATUS "hven tests: no Python 3 interpreter; QpDump.PythonReader is not registered")
 endif()

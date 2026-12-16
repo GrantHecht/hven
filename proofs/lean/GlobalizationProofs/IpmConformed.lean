@@ -32,8 +32,10 @@ re-testing. With `N = ls_extended_iters` external calls, the tested set is
   `d^{−m}` is UNTESTED (`committed_not_tested` at `N = 0`). (ii) Extended backtracks ON
   (`N ≥ 1`): the committed point `XSL + d^{−m}·DXSL` WAS examined — at extended call 0, rung 0
   (the internal ladder restarts at relative α = 1 on `dxsl_ext = d^{−m}·DXSL`) — and was NOT
-  accepted (rejected, or un-evaluable), and is committed anyway: committed DESPITE
-  NON-ACCEPTANCE, not "never examined". The companion `committed_rung_tested_iff` states both
+  accepted — evaluated and REJECTED [CHANGED 2026-12-14, F-1b: was "rejected, or un-evaluable"; an eval error in the iteration
+  diverts to the un-evaluable fallback, `ipm_solver.cpp:4811ff`, `else if (eval_error_log_.count_ >
+  eval_errs_before)`, with α → 0, so an exhaustion commit follows only evaluated rejections] — and is committed anyway: committed
+  DESPITE REJECTION, not "never examined". The companion `committed_rung_tested_iff` states both
   regimes: `d^{−m}` is in the tested set iff `N ≥ 1`. Scope: the extended chain's exhaustion
   return only; SOC (default off) and the other recovery-chain members are not modelled.]
 
@@ -169,8 +171,10 @@ theorem ladder_exponents_cover {m N : ℕ} (hm : 1 ≤ m) (j : ℕ) :
 [CHANGED 2026-12-14, F-1: `d^{−m(1+N)}` is the committed value only at `N = 0` (extended
 backtracks OFF, the shipped default `max_extended_backtracks = 0`, `ipm_options.h:244`), where it
 is `d^{−m}` and UNTESTED. With extended backtracks ON (`N ≥ 1`) the code commits `d^{−m}`, not
-`d^{−m(1+N)}`: the point `XSL + d^{−m}·DXSL` was examined at extended call 0, rung 0, NOT accepted
-(rejected or un-evaluable), and is committed anyway (`ipm_solver_globalization.cpp:1557-1577`;
+`d^{−m(1+N)}`: the point `XSL + d^{−m}·DXSL` was evaluated at extended call 0, rung 0, and
+REJECTED [CHANGED 2026-12-14, F-1b: was "rejected, or un-evaluable"; an eval error in the iteration
+diverts to the un-evaluable fallback, `ipm_solver.cpp:4811ff`, `else if (eval_error_log_.count_ >
+eval_errs_before)`, with α → 0, so an exhaustion commit follows only evaluated rejections], and is committed anyway (`ipm_solver_globalization.cpp:1557-1577`;
 `ipm_solver.cpp:5200`). The inequality itself is unchanged; see `committed_rung_tested_iff`.] -/
 theorem committed_below_every_tested {d : ℝ} (hd : 1 < d) {m N j : ℕ}
     (hj : j < m * (N + 1)) : (1 / d) ^ (m * (N + 1)) < (1 / d) ^ j := by
@@ -192,8 +196,10 @@ committed point is `XSL + d^{−m}·DXSL`, not `d^{−m(1+N)}` — the extended 
 `kAcceptAsIs` on budget exhaustion without writing `alpha`
 (`ipm_solver_globalization.cpp:1557-1577`) and `XSL += alpha * DXSL` commits the original
 ladder's `d^{−m}` (`ipm_solver.cpp:5200`). That point WAS examined, at extended call 0, rung 0,
-and NOT accepted (rejected, or un-evaluable): it is committed DESPITE NON-ACCEPTANCE, not "never
-examined". In regime (ii) the value this theorem names is the chain's discarded local `scale`,
+and REJECTED [CHANGED 2026-12-14, F-1b: was "rejected, or un-evaluable"; an eval error in the iteration
+diverts to the un-evaluable fallback, `ipm_solver.cpp:4811ff`, `else if (eval_error_log_.count_ >
+eval_errs_before)`, with α → 0, so an exhaustion commit follows only evaluated rejections]: it is committed
+DESPITE REJECTION, not "never examined". In regime (ii) the value this theorem names is the chain's discarded local `scale`,
 not the commit. The name `committed_not_tested` is therefore accurate in regime (i) only; the
 companion `committed_rung_tested_iff` states the shipped commit for both regimes.] -/
 theorem committed_not_tested {d : ℝ} (hd : 1 < d) {m N : ℕ} :
@@ -211,7 +217,9 @@ rungs the ladders test iff `N ≥ 1`:
 * (ii) `N ≥ 1` — extended backtracks ON: the committed rung is the tested exponent `1·m + 0`,
   i.e. extended call 0, rung 0; since that test did not accept it (else the chain would have
   committed it as a recovered step and returned `kRetry`), the point is committed DESPITE
-  NON-ACCEPTANCE (rejected or un-evaluable).
+  REJECTION [CHANGED 2026-12-14, F-1b: was "rejected, or un-evaluable"; an eval error in the iteration
+  diverts to the un-evaluable fallback, `ipm_solver.cpp:4811ff`, `else if (eval_error_log_.count_ >
+  eval_errs_before)`, with α → 0, so an exhaustion commit follows only evaluated rejections].
 Exact arithmetic on the rung values; the acceptance outcome in (ii) is the code's control flow,
 not part of this statement. Requires `m ≥ 1` (hypothesis X1). -/
 theorem committed_rung_tested_iff {d : ℝ} (hd : 1 < d) {m N : ℕ} (hm : 1 ≤ m) :

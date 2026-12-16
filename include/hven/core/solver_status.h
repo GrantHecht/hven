@@ -24,8 +24,9 @@ namespace hven {
 /// docs/qp-subproblems.md). From the active-set walk, including the walk's face refinement of an
 /// SSN or IPQP answer, it is a certified claim (except an accepted kInexact answer, below): the
 /// answer passed the walk's optimality test, the terminal certificate (primal and dual
-/// feasibility, stationarity, complementarity, and a trusted second-order verdict on a nonconvex
-/// Hessian). On an answer taken from the semismooth-Newton
+/// feasibility, stationarity, complementarity, and, on the active-set walk, an agreeing inertia
+/// read when the Hessian is not known convex; see QpSecondOrder). On an answer taken from the
+/// semismooth-Newton
 /// engine without that refinement it means the engine ended kOptimal on its own exit test; on an
 /// elastic rung solved by the interior-point engine (SqpElasticRungEngine::kTier) it means the SQP
 /// engine's usable-step test accepted the exit, which admits a downgraded IPQP certificate and an
@@ -85,8 +86,9 @@ enum class QpInexactReason {
     /// does not sit on. Usable as a step when the gap is small against the caller's tolerance.
     kComplementarity,
     /// The answer passes every first-order condition, but the QP's Hessian is not known convex and
-    /// no trusted inertia verdict exists at the answer, so it may be a saddle point of the
-    /// subproblem. Usable as a step when the curvature along it is not negative.
+    /// the inertia read at the answer was not a clean agreement (perturbed pivots, unavailable
+    /// evidence, or a count that does not sum), so nothing is known about its second order.
+    /// Usable as a step when the curvature along it is not negative.
     kSecondOrderUnverified,
 };
 

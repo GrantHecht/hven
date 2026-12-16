@@ -94,8 +94,9 @@ elastic rungs under `elastic_rung_engine` `kTier`). The text below restates
 
 - **Walk**, including the walk's face refinement of an SSN or IPQP answer: a certified claim. The
   answer passed the walk's terminal certificate: primal feasibility, multiplier signs,
-  stationarity, complementarity, and, when the Hessian is not known convex, a second-order check
-  (what it establishes: [below](#the-qp-second-order-status-placeholder)).
+  stationarity, complementarity, and, when the Hessian is not known convex, an inertia read of
+  the final working face that agreed with a positive definite reduced Hessian: evidence, not a
+  proof ([below](#the-qp-second-order-label)).
 - **SSN without that refinement:** the engine ended `kOptimal` on its own exit test. No terminal
   certificate is run.
 - **IPQP elastic rung (`kTier`):** the SQP engine's usable-step test (`ipqp_exit_is_a_usable_step`)
@@ -175,7 +176,7 @@ The reason is the first condition of the QP's optimality test that the answer fa
 | `kMultiplierSign` | `multiplier_sign` | A multiplier has the wrong sign: the active set is not optimal. Always refused. |
 | `kStationarity` | `stationarity` | The QP's stationarity residual exceeds its tolerance. |
 | `kComplementarity` | `complementarity` | A multiplier prices a constraint the answer does not sit on. |
-| `kSecondOrderUnverified` | `second_order_unverified` | Every first-order condition holds, but the Hessian is not known convex and no trusted inertia verdict exists, so the answer may be a saddle point. |
+| `kSecondOrderUnverified` | `second_order_unverified` | Every first-order condition holds, but the Hessian is not known convex and the inertia read at the answer was not a clean agreement, so nothing is known about its second order. |
 
 The disposition is what the SQP engine decided:
 
@@ -188,15 +189,26 @@ The disposition is what the SQP engine decided:
 
 The acceptance bounds are stated in [qp-subproblems.md](qp-subproblems.md).
 
-### The QP second-order status (placeholder)
+### The QP second-order label
 
-<!-- PLACEHOLDER (docs-v020): reserved for the public four-way QP second-order status
-     `QpSecondOrder { kCertified, kConvex, kIndicated, kUnverified }` (label STABLE; provenance
-     DIAGNOSTIC), replacing the internal yes/no "trusted inertia" reading in user-visible text. Its
-     implementing commit writes this section. -->
+`qp_second_order` (`QpSecondOrder`, STABLE) is the second-order evidence behind an attempt's QP
+answer, with its provenance in the diagnostics (`qp_second_order_diagnostics`, DIAGNOSTIC, present
+iff it is). It is present iff `qp_solved` is true and the answer's effective status is `kOptimal`
+or its raw status was `kInexact`; like every attempt member it sits on the next record (or the
+terminal record). It is reporting only: no solver decision reads it.
+Exactly one label is reported, the first that applies, in the order `certified` > `convex` >
+`indicated` > `unverified`:
 
-*Reserved for the QP second-order status, which arrives with its implementation. See also
-[qp-subproblems.md](qp-subproblems.md#the-qp-second-order-status-placeholder).*
+| `QpSecondOrder` | Spelling | Meaning |
+| --- | --- | --- |
+| `kCertified` | `certified` | A checked proof that the point is a local minimizer of the (perturbed) QP. No 0.2.0 QP kernel returns it. |
+| `kConvex` | `convex` | The Hessian is positive semidefinite by a stated basis (0.2.0: every stored entry finite, zero off the diagonal, nonnegative on it). A first-order point is then a global minimizer; the label alone does not say the point is first-order optimal. |
+| `kIndicated` | `indicated` | One factorization's inertia agreed with a positive definite reduced Hessian. Floating-point evidence about a regularized matrix, not a proof; with weakly active constraints the answer may still not be a local minimizer. |
+| `kUnverified` | `unverified` | None of the above. A caller's convexity assertion (`qp.hessian_known_convex`) is never credited, so a `kOptimal` answer can read `unverified`. |
+
+Read the label with the status: `convex` and `indicated` can appear on an answer whose raw
+status was `kInexact`. Who produces each label, what `indicated` does not mean, and where each
+member appears are in [qp-subproblems.md](qp-subproblems.md#second-order-evidence).
 
 ## What a status does and does not guarantee
 
@@ -208,9 +220,10 @@ The acceptance bounds are stated in [qp-subproblems.md](qp-subproblems.md).
   (`include/hven/solver/solve_result.h`). On a problem with bounds it can therefore exceed the
   tolerance at an `optimal` solve. `SqpResult::convergence` holds what the test compared. On a scaled solve, see
   the options reference's "What `optimality_tol` and `feasibility_tol` test".
-- **Global convergence.** The mechanized proofs establish the feasibility half (`h → 0`) of the
-  acceptance core under stated hypotheses. No stationarity result is established for either
-  engine as shipped ([known-limitations.md](known-limitations.md)).
+- **Global convergence.** The machine-checked proofs establish the feasibility half (`h → 0`) on
+  an abstract model of the acceptance core, as conditional results under stated hypotheses; they
+  are not guarantees about a solver run. No stationarity result is established for either engine
+  as shipped ([known-limitations.md](known-limitations.md)).
 - **QP `kInfeasible`** is proved only on the active-set walk, where it is verified in exact
   integer arithmetic, so it stays sound under a caller-enabled flush-to-zero /
   denormals-are-zero mode ([qp-subproblems.md](qp-subproblems.md), `kInfeasible`). The SSN
