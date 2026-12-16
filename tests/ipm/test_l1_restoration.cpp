@@ -31,6 +31,7 @@
 #include <gtest/gtest.h>
 
 #include <hven/detail/ipm/globalization/l1_restoration.h>
+#include <hven/detail/ipm/globalization/proximal_restoration.h>
 
 #include "ipm/support/solver_test_utils.h"
 
@@ -647,6 +648,31 @@ TEST(L1RestoEntryPermitted, NearFeasibleGuardBoundary) {
     EXPECT_FALSE(r.entry_permitted(threshold * 0.5, ctx)); // below -> refused
     EXPECT_TRUE(r.entry_permitted(threshold * 2.0, ctx));  // above -> permitted
     EXPECT_TRUE(r.entry_permitted(1.0, ctx));
+}
+
+// Under `ipm.line_search_alpha_min` (ctx.alpha_min_ladder_) the nested strategy's guard is Ipopt's
+// almost-feasible test, theta_l1 <= 1e-2 * feasibility_tol: a violation in (1e-8, 1e-7] that the
+// off-key guard refuses is permitted (TAX53322 stalled at theta_l1 1.5e-8 on the old guard).
+TEST(L1RestoEntryPermitted, AlmostFeasibleGuardUnderTheMinimumStepLadder) {
+    InertSolverContext inert;
+    inert.opts_.common.feasibility_tol = 1e-6;
+    inert.opts_.advanced.max_restoration_entries = 2;
+    SolverContext on = inert.ctx();
+    on.alpha_min_ladder_ = true;
+    const SolverContext off = inert.ctx();
+
+    NestedL1Restoration r;
+    const double threshold = hven::detail::kAlmostFeasibleEntryFactor * 1e-6; // 1e-8
+    EXPECT_FALSE(r.entry_permitted(threshold, on));        // "<=" refuses at the boundary
+    EXPECT_FALSE(r.entry_permitted(threshold * 0.5, on));  // below -> refused
+    EXPECT_TRUE(r.entry_permitted(threshold * 1.5, on));   // 1.5e-8 -> permitted on the key
+    EXPECT_FALSE(r.entry_permitted(threshold * 1.5, off)); // ... refused off it (<= 1e-7)
+    EXPECT_TRUE(r.entry_permitted(threshold * 11.0, on));
+    EXPECT_TRUE(r.entry_permitted(threshold * 11.0, off));
+
+    // The proximal switch keeps kNearFeasibleGuardFactor on the key too.
+    hven::detail::ProximalSwitchRestoration prox;
+    EXPECT_FALSE(prox.entry_permitted(threshold * 1.5, on));
 }
 
 TEST(L1RestoEntryPermitted, BudgetExhaustionCountsNestedEntries) {

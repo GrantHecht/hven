@@ -117,7 +117,8 @@
       "order: feasibility restoration when advanced.restoration_mode configures it and the "      \
       "entry is permitted (under kL1Nested a phase that returned to the original problem does "  \
       "not count against advanced.max_restoration_entries; only phases that did not return do, " \
-      "and 0 still refuses restoration); else, outside restoration, the phase stops at the "      \
+      "and 0 still refuses restoration, and its almost-feasible guard is Ipopt's, theta_l1 <= "  \
+      "1e-2 feasibility_tol, in place of 1e-1); else, outside restoration, the phase stops at the " \
       "current iterate, "                                                                         \
       "as kAcceptable when it meets the acceptable tolerances, else as kStalled (StopReason "      \
       "kStageStalled), the message naming the failed line search. The published exceptions, "     \

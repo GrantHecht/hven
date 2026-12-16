@@ -24,6 +24,14 @@ namespace hven::detail {
 /// the feasibility-stage stall seam, through near_feasible() below.
 inline constexpr double kNearFeasibleGuardFactor = 0.1;
 
+/// Almost-feasible entry-guard factor of a nested strategy under the experimental
+/// `ipm.line_search_alpha_min`: Ipopt BacktrackingLineSearch's restoration call refuses at
+/// curr_constraint_violation() <= 1e-2 * tol (the line search's theta, a 1-norm by default, like
+/// this engine's) AND unscaled max-norm violation <= 1e-1 * constr_viol_tol. Here tol is the
+/// tolerance the convergence test applies to the same residuals (common.feasibility_tol); the
+/// max-norm member is then implied (max-norm <= 1-norm <= 1e-2 tol), so one test remains.
+inline constexpr double kAlmostFeasibleEntryFactor = 1e-2;
+
 /// @brief Feasibility-restoration mode-switch interface.
 ///
 /// A RestorationStrategy caches NO live solver state beyond what defines its
@@ -91,7 +99,18 @@ class RestorationStrategy {
     /// this guard + budget test and do not override it; test doubles override
     /// it directly for controllability.
     virtual bool entry_permitted(double constraint_violation, const SolverContext &ctx) const {
-        if (near_feasible(constraint_violation, ctx)) {
+        // Under the experimental `ipm.line_search_alpha_min` a nested strategy refuses only at
+        // Ipopt's almost-feasible point (kAlmostFeasibleEntryFactor; W&B 2006 Sec. 3.3: the
+        // restoration phase is not called at theta < tol). Every entry then starts at theta above
+        // a fixed positive floor, which is what keeps entry-return cycles finite: a return is
+        // acceptable to the filter holding the entry pair (or, for the funnel, below beta times
+        // the entry theta). Off the key, and for the proximal switch, kNearFeasibleGuardFactor.
+        const bool almost_feasible =
+            ctx.alpha_min_ladder_ && is_nested()
+                ? constraint_violation <=
+                      kAlmostFeasibleEntryFactor * ctx.opts_.common.feasibility_tol
+                : near_feasible(constraint_violation, ctx);
+        if (almost_feasible) {
             return false;
         }
         // Under the experimental `ipm.line_search_alpha_min` a nested phase that returned to the
