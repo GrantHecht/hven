@@ -3188,6 +3188,8 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
     // The experimental minimum-step ladder (`ipm.line_search_alpha_min`, default off) and the
     // report the main step's ladder leaves for the line-search counters below.
     ctx.alpha_min_ladder_ = this->experimental_.line_search_alpha_min;
+    // The experimental barrier model slope (`ipm.barrier_model_slope`, default off).
+    ctx.barrier_model_slope_ = this->experimental_.barrier_model_slope;
     LineSearchLadderReport ladder_report;
     ctx.ladder_report_ = &ladder_report;
 
@@ -4773,6 +4775,11 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
                              (this->restoration_ && this->restoration_->is_active()))
                                 ? 0.0
                                 : 1.0;
+        // The barrier model slope's objective term (experimental `ipm.barrier_model_slope`): PGX
+        // is this iterate's objective-scaled grad f, the gradient of the objective term the trial
+        // evaluations carry while lsobjscale is 1; with lsobjscale 0 that term is zero (inside
+        // restoration the strategy supplies its own objective's slope). Read by no other path.
+        ctx.ls_objective_gradient_ = lsobjscale != 0.0 ? &PGX : nullptr;
 
         // Trial evaluations from here to the end of the recovery hook may
         // absorb NLP evaluation exceptions; the delta against this snapshot

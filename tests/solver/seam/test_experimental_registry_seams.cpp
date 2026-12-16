@@ -297,7 +297,8 @@ TEST(ExperimentalRegistrySeam, InfoRowsAndTombstonesComeFromTheRegistry) {
         if (r.tier == hven::OptionTier::kExperimental)
             EXPECT_TRUE(r.name == "experimental.ipm.line_search_alpha_min" ||
                         r.name == "experimental.ipm.acceptance_reset_on_free_mu" ||
-                        r.name == "experimental.ipm.perturbed_pivot_curvature_test")
+                        r.name == "experimental.ipm.perturbed_pivot_curvature_test" ||
+                        r.name == "experimental.ipm.barrier_model_slope")
                 << r.name;
     const auto &dead = hven::removed_experimental_options();
     ASSERT_EQ(dead.size(), 3U);

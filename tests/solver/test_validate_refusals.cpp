@@ -204,6 +204,12 @@ TEST(ValidateRefusals, IpmEveryRefusablePath) {
              o.experimental.set("ipm.line_search_alpha_min", "true");
          },
          "'ipm.line_search_alpha_min'"},
+        {"ipm.barrier_model_slope under kClassicMerit",
+         [](IpmOptions &o) {
+             o.advanced.acceptance_mode = hven::IpmAcceptanceMode::kClassicMerit;
+             o.experimental.set("ipm.barrier_model_slope", "true");
+         },
+         "'ipm.barrier_model_slope'"},
         {"merit_penalty_rule range",
          [](IpmOptions &o) {
              o.advanced.merit_penalty_rule = static_cast<hven::IpmMeritPenaltyRule>(77);

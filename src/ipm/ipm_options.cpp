@@ -316,6 +316,14 @@ void hven::validate(const IpmOptions &o) {
             "advanced.acceptance_mode = kClassicMerit is not supported: the classic merit path "
             "runs its own backtracking ladder, which the key does not change; use kFilter, "
             "kFunnel or kMerit, or leave the key unset");
+    // `ipm.barrier_model_slope` likewise changes the generic ladder's slope only.
+    if (adv.acceptance_mode == IpmAcceptanceMode::kClassicMerit &&
+        detail::resolve_ipm_experimental(o.experimental).barrier_model_slope)
+        throw std::invalid_argument(
+            "IpmSolver: experimental option 'ipm.barrier_model_slope' with "
+            "advanced.acceptance_mode = kClassicMerit is not supported: the classic merit path "
+            "keeps its own merit slopes, which the key does not change; use kFilter, kFunnel or "
+            "kMerit, or leave the key unset");
     // never_monotone accepts running WITHOUT a monotone safeguard; kMonitored
     // provides one, so the combination is a direct contradiction.
     if (adv.never_monotone && adv.barrier_governor_mode == IpmBarrierGovernorMode::kMonitored)
