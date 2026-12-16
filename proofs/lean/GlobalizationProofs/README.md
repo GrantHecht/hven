@@ -1674,3 +1674,38 @@ Wächter & Biegler 2006, cited by section and equation number only.
   passes, any inertia statement, floating point beyond `e₁`, `e₂`.
 - Audit: 475 → 530 entries in `globalization-axioms.txt`, the 475 earlier entries byte-identical;
   `axioms.txt` and `qp-kernel-axioms.txt` unchanged; standard axioms only, no `sorryAx`.
+
+**2026-12-16 (append, UNREVIEWED — filter line-search termination, absolute units, first-trial
+SOC; statements approved by the lead with rulings (a)–(g) and the SOC-vocabulary ruling,
+proved).** Statements, rulings, the WB05 check and the corrections:
+`notes/ipm-ls-termination-statements.md`. Contract sheet: `contracts/ipm-ls-termination-targets.md`.
+Kind (B): theorems about an ABSTRACT line-search rule (WB06 A-5.1–A-5.10, A-9; rungs `αtop x·r^j`
+in absolute `α`); **no hven code is cited or claimed**. Exact reals (rule 7).
+- **`IpmLineSearchTermination`.** UNREVIEWED. `LSOut` (the terminating traces: `first`, `soc p`,
+  `rung j`, `restore j`; the restore rung is strictly below `α_min` and not evaluated), `AccPt`,
+  `SocRule`, `SocReached` (the MAIN SOC rule: no A-5.7 filter clause — the lead reports that the
+  loop continues after any rejection of a corrected point while `p < p_max` and the `κ_soc`
+  decrease holds) and the stricter `SocReachedA57`. `lsOut_unique` (at most one trace);
+  `ls_terminates_alphaMin` (**UNCONDITIONAL**: `α_min > 0` ⟹ termination within
+  `1 + p_max + ⌊log_r(α_min/αtop)⌋₊` trials, attained); **conditional schemas**
+  `ls_terminates_window` (on the window `hwin`), `ls_terminates_min`, `window_at_feasible` (on
+  IL7-type rows and a filter margin); the floored corollary `ls_terminates_floored`,
+  `ls_terminates_flooredRule` (a positive `α_min` floor: no window needed, bound
+  `1 + p_max + Jmin(floor)`), the hard cap `LSOutCap`, `ls_capped_terminates`,
+  `ls_capped_floored` (`≤ min(1 + p_max + Jmin(floor), N)`); bridges to the reviewed `Commit`:
+  `lsOut_restore_hrej`, `lsOut_ladder_commit` (non-SOC, non-restore outcomes only; SOC accepts
+  await the pending SOC batch), `lsOut_restore_theta_pos` / `_theta_pos23` (UN-FLOORED W&B05 (18)
+  / WB06 (23) only); `soc_one_trial_htype_A57` (A-5.7 rule only). RULE-LEVEL countermodels:
+  `ls_no_outcome_without_window` (`hwin` cannot be dropped), `soc_two_trials_htype_main` (the
+  main SOC rule admits a second h-type correction), and **`floored_restore_at_feasible`: on smooth
+  data at a feasible point, at the WB06 default constants, the FLOORED rule requests restoration —
+  a floored restoration request does not imply infeasibility** (so `lsOut_restore_theta_pos` is
+  false for the floored rule).
+- **Consistency models (rule 5) `IpmLineSearchConsistency`.** UNREVIEWED, RULE-LEVEL.
+  `ls_bound_attained` (the draft's witness, `7 = 1 + 2 + 4`), `ls_window_attained`
+  (`8 = 1 + 4 + Jwin`), `ls_floored_attained` (`7 = 1 + 4 + Jmin(floor) = 1 + 4 + min(Jmin, Jwin)`;
+  the cap `5` fires at `min(7, 5)`), `ls_consistent_fires`. Not exercised: first-trial, SOC and
+  h-type accepts; filter rejections (all filters `∅`); SOC aborts; `p_max = 0`; the A-5.7 rule;
+  window with restore; `θ > 0` with a window; (23); a cap on an empty `LSOut`; `r ≠ 1/2`.
+- Audit: 530 → 592 entries in `globalization-axioms.txt`, the 530 earlier entries byte-identical;
+  `axioms.txt` and `qp-kernel-axioms.txt` unchanged; standard axioms only, no `sorryAx`.
