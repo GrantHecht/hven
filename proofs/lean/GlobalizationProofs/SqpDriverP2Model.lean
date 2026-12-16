@@ -15,8 +15,11 @@ reading).
 **Witnesses on the `SqpDriverModel` run** (`cmCfg`, `Δmin = 1/100`, `Δinit = 1`, `Δmax = 10`):
 * P2-R: `radius_ge_min_reach` on `cm_reach` (`p2_radius`).
 * P2-B: `book_step` on the three majors (`p2_book_step`, a non-commit non-resume, a commit, a
-  resume); `entries_le_max_reach` (`p2_entries`); the prefix forms of correction 24 on the
-  three-major run (`p2_book_prefix`, `p2_resume_count`).
+  resume); `entries_le_max_reach` (`p2_entries`); the approved prefix forms (correction 26)
+  `book_isSolveRun_prefix` and `resume_count_le_max_prefix` on the three-major run
+  (`p2_book_prefix`).
+* The run-length bound `cont_run_length_le` (correction 24) on the three-major run and on the
+  `cmCfgT` stay run below (`p2_run_length`).
 * P2-R2: `rollback_armed_only_by_commit` on the commit major 1, `rollback_some_started` on
   `Reach cmS0 cmS2` (`p2_rollback_armed`); `rollback_retracts_first` and `rollback_rej` on a
   fourth major from `cmS2`: `ROLLBACK/MEASURE` (`cm_majorRb`, `p2_rollback`). DEGENERATE in one
@@ -49,16 +52,35 @@ the REQUEST at `k = 1`). For `se1` the hypothesis `hroute` holds here BY CONSTRU
 two-major route; that says nothing about the code, where `hroute` is EMPIRICAL and
 ORACLE-DEPENDENT (the EL NOT-promised list).
 
+**A `FLOOR_EXIT_REJECT` route on `cmCfgT`** (correction 26), from a second initial state `cmU0`
+(`x = 1`, the feasible set's only point: `f = 1`, `h = |c(1)| = 0`; `Δ = +∞`; `Init`, which fixes
+the counters and flags, not the point):
+* major U0, `REJECT_SHRINK/ARMIJO` (X1) at `Δ = +∞`: the step `p = 1` (`pred = 1`), the trial
+  `x = 2`, `f = 9`, `h = 1`, an Armijo reject; `Δ := Δmax = 1/64`, at the floor;
+* from `cmU1`, major U1, `FLOOR_EXIT_REJECT` (T13): the step `p = 1/64` (on the radius),
+  `pred = 0`, the trial `x = 65/64`, `f = (33/32)²`, `h = 1/64`: an Armijo reject (`h = 0` at
+  the iterate, so `δ·h² = 0 ≤ pred` puts the step on the Armijo test, which `f` rising fails);
+  `within = true` (the gates' reading at `h = 0`) and `pred = 0 ≤ 100·ε·max(1, |f|)`, so the
+  floor exit fires.
+These give `se1_request_or_floorExit` with its OTHER conclusion (`p2_se1_floorExit`: the route
+ends in the floor exit at `k = 1`; `hroute` holds by construction, as for `p2_se1`), and
+`reject_floor_split` at T13 (`p2_floorExit`). DEGENERATE in the QP readings: at `x = 1` the
+linearised row `c(1) - p = 0` forces `p = 0`, so the steps `p = 1` and `p = 1/64` are
+contract-level answers that `cmO.qp` admits and the real linearised QP would not return (it
+returns the zero step, as at `cm_majorZ`), and `pred = 0` is a recorded reading. The state, the
+evaluations (each at its own point), the radius and the `within` reading are the run's own.
+
 **NOT exercised** (rule 5), with the reason:
-* `book_isSolveRun`, `resume_count_le_max_model`, `accept_between_resumes_model`: their
-  `IsLeafRun` is UNSATISFIABLE (`isLeafRun_impossible`, correction 24); the prefix forms are
-  witnessed instead, except `accept_between_resumes_prefix`, which needs two resumes (the run has
-  one).
+* `accept_between_resumes_prefix`: needs two resumes in one run (the run has one).
 * `entries_counts_admissions`: needs an EXITED restoration (none in the witnesses: the
   restorations are one resume and one refusal).
 * A shrink rung (R1), `LADDER_RUNG` (E1), an X1 run longer than one major, a stay run that halves
-  more than once: the count `stay_run_bounded_sharp` bounds is exercised only at length 2.
-* `FLOOR_EXIT_REJECT` (T13): the floor witness takes the other branch (X2).
+  more than once: the count `stay_run_bounded_sharp` bounds is exercised only at length 2. On
+  `cmCfgT` the first halving lands at `Δmax = 1/64`, already at the floor, so no run there halves
+  twice or takes a shrink rung after an X1; that needs another configuration.
+* The sharp case of `cont_run_length_le`: neither run reaches `iter = maxIter` and then takes a
+  `ROLLBACK/MEASURE` (the `+1`).
+* `FLOOR_EXIT_REJECT` off the degenerate QP readings above.
 * `rollback_retracts_first` at `/SUBPROBLEM`, and at a state whose funnel is judged at the
   rollback (`cmS2`'s funnel is the committed one); `zero_commit_width_untouched` reached by a run.
 * Everything `SqpDriverModel` lists, apart from the items above.
@@ -549,6 +571,173 @@ theorem p2_se1 : ∃ k, ((cmTRouteLeaf k).label = .FLOOR_EXIT_REJECT ∨
     match k, hk with
     | 0, _ => exact cmT_major0
     | k + 1, hk => exact absurd hk (by simp [cmTRouteLeaf, Leaf.label])
+
+/-! ## 5. The run-length bound and a `FLOOR_EXIT_REJECT` route (correction 26) -/
+
+/-- **The run-length bound on the two runs** (`cont_run_length_le`): `3 ≤ 100 - 0 + 1` on the
+`SqpDriverModel` run, `2 ≤ 2 - 0 + 1` on the `cmCfgT` stay run (whose end state `cmT2` has
+`iter = maxIter = 2`). Not the sharp case (see the module header). -/
+theorem p2_run_length : 3 ≤ cmCfg.maxIter - (cmSeq 0).iter + 1 ∧
+    2 ≤ cmCfgT.maxIter - (cmTSeq 0).iter + 1 :=
+  ⟨cont_run_length_le cm_run3, cont_run_length_le (fun k hk => (cmT_stayRun k hk).1)⟩
+
+/-- The second initial state of `cmCfgT`: `x = 1`, the feasible set's only point (`f = 1`,
+`h = |c(1)| = 0`), `Δ = Δinit = +∞`. -/
+def cmU0 : DState cmSig := { cmS0 with x := pt 1, ev := cmVals 1 0, Δ := ⊤ }
+
+theorem cmU_init : Init cmCfgT cmU0 :=
+  ⟨rfl, Or.inl rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+
+/-- Major U0's answers: the step `p = 1` (`pred = 1`; DEGENERATE, see the module header), the
+trial at `x = 2`: `f = 9`, `h = 1`; `within = true` (`h = 0` at the iterate). -/
+def cmAU0 : Ans cmSig := { cmA0 with within := true, evT := cmVals 9 1 }
+
+theorem cmU_optS0 : optS cmCfgT cmU0 cmAU0 =
+    { cmU0 with funnel := ⟨100, 100, false, true, false⟩, started := true, stale := false,
+                qpFail := 0, rungs := ∅, pending := none, fp := none, rollback := none } := by
+  simp [optS, optState, dispS, preDispS, dispatchState, qpState, buildState, preludeState,
+    watchState, seedState, cmU0, cmS0, cmAU0, cmA0, cmCfgT, cmCfg, cmK, FunnelSt.reset, cmVals,
+    Rd.toR]
+
+theorem cmU_prelude0 : preludeState cmCfgT cmU0 cmAU0 =
+    { cmU0 with funnel := ⟨100, 100, false, true, false⟩, started := true } := by
+  simp [preludeState, watchState, seedState, cmU0, cmS0, cmAU0, cmA0, cmCfgT, cmCfg, cmK,
+    FunnelSt.reset, cmVals, Rd.toR]
+
+theorem cmU_judge0 :
+    judge cmCfgT.K (optS cmCfgT cmU0 cmAU0).funnel
+        (mainCtx (preludeState cmCfgT cmU0 cmAU0) (optS cmCfgT cmU0 cmAU0) cmAU0) =
+      (.reject, .armijo, ⟨100, 100, true, true, false⟩) := by
+  rw [cmU_optS0, cmU_prelude0]
+  simp [judge, mainCtx, cmU0, cmS0, cmAU0, cmA0, cmVals, qsE, cmQsOpt, cmCfgT, cmCfg, cmK]
+  norm_num
+
+theorem cmU_vOut0 : (vOut cmCfgT cmU0 cmAU0).v = .reject ∧ (vOut cmCfgT cmU0 cmAU0).rc = .armijo ∧
+    (vOut cmCfgT cmU0 cmAU0).F = ⟨100, 100, true, true, false⟩ := by
+  obtain ⟨h1, h2, h3, -⟩ := vOut_plain (cfg := cmCfgT) (s := cmU0) (a := cmAU0) rfl rfl
+    (fun hz => by have := hz.1; simp [qsE, cmAU0, cmA0, cmQsOpt] at this) rfl
+  rw [h1, h2, h3, cmU_judge0]
+  exact ⟨rfl, rfl, rfl⟩
+
+/-- **Major U0: `REJECT_SHRINK/ARMIJO` at `x = 1`, `Δ = +∞`** (X1;
+`Δ := shrunk(+∞) = Δmax`). -/
+def cmU1 : DState cmSig := contState (shrinkState cmCfgT cmU0 cmAU0) cmAU0
+
+theorem cmU_major0 : Major cmCfgT cmO (.rejectShrink .armijo false) cmU0 (.cont cmU1) := by
+  obtain ⟨hv, hrc, -⟩ := cmU_vOut0
+  have hok : AnsOk cmCfgT cmO cmU0 cmAU0 := by
+    refine ⟨fun _ => trivial, fun _ => ⟨by simp [cmAU0, cmA0, cmQsOpt], by
+      simp [cmAU0, cmA0, cmQsOpt]⟩,
+      fun h => absurd h.2.1 (by simp [cmAU0, cmA0]), fun h => absurd h.2.1 (by simp [cmCfgT, cmCfg]),
+      fun _ => evT_of cmCfgT cmU0 cmAU0 1 1 ?_ rfl ?_,
+      fun h => absurd h.2.2.1 (by simp [cmCfgT, cmCfg])⟩
+    · show (optS cmCfgT cmU0 cmAU0).x = pt 1
+      rw [cmU_optS0]; rfl
+    · rw [cmEval_pt]; norm_num [cmAU0, cmF, cmC, cmVals]
+  have hP : Popt cmCfgT cmU0 cmAU0 := by
+    refine ⟨⟨⟨ptest_of _ _ _ rfl rfl ?_ rfl rfl ?_, rfl, rfl, rfl⟩, Or.inl rfl, rfl⟩, ?_⟩
+    · rw [cmU_prelude0]; rfl
+    · rw [cmU_prelude0]; simp [cmU0, cmS0, cmCfgT]
+    · rintro ⟨-, h, -⟩; cases h
+  refine major_rejectShrink_iff.mpr ⟨cmAU0, hok, hP, hv, ?_, hrc.symm, rfl, rfl⟩
+  rw [cmU_optS0]
+  rintro ⟨r, hr, -⟩
+  exact WithTop.top_ne_coe hr
+
+theorem cmU_S1 : cmU1.started = true ∧ cmU1.fs = none ∧
+    cmU1.funnel = ⟨100, 100, true, true, false⟩ ∧ cmU1.iter = 1 ∧ cmU1.spentResto = 0 ∧
+    cmU1.latch.intr = false ∧ cmU1.ev = cmVals 1 0 ∧ cmU1.x = pt 1 ∧
+    cmU1.Δ = ((1 / 64 : ℝ) : Radius) := by
+  have h3 := cmU_vOut0.2.2
+  simp only [cmU1, contState, shrinkState, rejS, h3]
+  rw [cmU_optS0]
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> trivial
+
+/-- `Δ = Δmax = 1/64` is at the floor. -/
+theorem cmU_floor : shrinkHitsFloor cmCfgT.Δmin cmU1.Δ :=
+  ⟨1 / 64, cmU_S1.2.2.2.2.2.2.2.2, by norm_num [cmCfgT, cmCfg]⟩
+
+theorem cmU_prelude1 (a : Ans cmSig) (hp : a.polish = none) : preludeState cmCfgT cmU1 a = cmU1 :=
+  prelude_id_of _ _ _ cmU_S1.1 cmU_S1.2.1 hp
+
+/-- Major U1's answers: the step `p = 1/64` (on the radius) with `pred = 0` (DEGENERATE, see the
+module header), `within = true`; the trial at `x = 65/64`: `f = (33/32)²`, `h = 1/64`. -/
+def cmAX : Ans cmSig :=
+  { cmA0 with qs := { cmQsOpt (1 / 64) with pred := rv 0 }, within := true,
+               evT := cmVals (1089 / 1024) (1 / 64) }
+
+theorem cmU_judgeX :
+    judge cmCfgT.K (optS cmCfgT cmU1 cmAX).funnel
+        (mainCtx (preludeState cmCfgT cmU1 cmAX) (optS cmCfgT cmU1 cmAX) cmAX) =
+      (.reject, .armijo, ⟨100, 100, true, true, false⟩) := by
+  obtain ⟨hF, hE, -⟩ := optS_fields_of cmCfgT cmU1 cmAX (cmU_prelude1 _ rfl) rfl
+  obtain ⟨-, -, hfun, -, -, -, hev, -⟩ := cmU_S1
+  simp only [mainCtx, hF, hE, cmU_prelude1 cmAX rfl, hfun, hev]
+  simp [judge, cmAX, cmA0, cmVals, qsE, cmQsOpt, cmCfgT, cmCfg, cmK]
+  norm_num
+
+/-- **Major U1: `FLOOR_EXIT_REJECT`** (T13) at the floor: an Armijo reject, `within`, and
+`pred = 0` under the noise floor. -/
+theorem cmU_majorX : ∃ s', Major cmCfgT cmO .floorExitReject cmU1 (.term .qpFailure s') := by
+  obtain ⟨h1, -, -, -, -, -, hctx⟩ := vOut_plain (cfg := cmCfgT) (s := cmU1) (a := cmAX)
+    rfl rfl (fun hz => by have := hz.1; simp [qsE, cmAX, cmA0, cmQsOpt] at this) rfl
+  rw [cmU_judgeX] at h1
+  obtain ⟨-, hE, -, -, -, -, -, -, -, -, hΔ, hdx, -⟩ :=
+    optS_fields_of cmCfgT cmU1 cmAX (cmU_prelude1 _ rfl) rfl
+  obtain ⟨-, -, -, hi, hs, hl, hev, hx1, -⟩ := cmU_S1
+  have hP0 : Popt0 cmCfgT cmU1 cmAX := by
+    refine ⟨⟨ptest_of _ _ _ rfl rfl ?_ rfl rfl ?_, rfl, rfl, rfl⟩, Or.inl rfl, rfl⟩
+    · rw [cmU_prelude1 _ rfl]; exact hl
+    · rw [cmU_prelude1 _ rfl, hi, hs]; norm_num [cmCfgT]
+  have hP : Popt cmCfgT cmU1 cmAX := ⟨hP0, fun h => by simp [cmAX, cmA0] at h⟩
+  have hok : AnsOk cmCfgT cmO cmU1 cmAX := by
+    refine ⟨fun _ => trivial, fun _ => ⟨by simp [cmAX, cmQsOpt], by simp [cmAX, cmQsOpt]⟩,
+      fun h => absurd h.2.1 (by simp [cmAX, cmA0]), fun h => absurd h.2.1 (by simp [cmCfgT, cmCfg]),
+      fun _ => evT_of cmCfgT cmU1 cmAX 1 (1 / 64) ?_ rfl ?_,
+      fun h => absurd h.2.2.1 (by simp [cmCfgT, cmCfg])⟩
+    · rw [hdx, hx1]
+    · rw [cmEval_pt]; norm_num [cmAX, cmF, cmC, cmVals]
+  refine ⟨_, major_floorExitReject_iff.mpr ⟨cmAX, hok, hP, h1, ?_, ?_, rfl⟩⟩
+  · rw [hΔ]; exact cmU_floor
+  · rw [hctx, hE, hev]
+    refine ⟨rfl, ((0 : ℝ) : EReal), rfl, ?_⟩
+    simp only [noiseOK, cmVals, rv_fin]
+    exact EReal.coe_le_coe_iff.mpr (by norm_num [cmCfgT, cmCfg])
+
+/-- **P2-SE1 at the floor exit** (`reject_floor_split` at T13). -/
+theorem p2_floorExit : (∃ s', Major cmCfgT cmO .floorExitReject cmU1 (.term .qpFailure s')) ∧
+    (Leaf.floorExitReject.label = .REJECT_SHRINK ↔ ¬ shrinkHitsFloor cmCfgT.Δmin cmU1.Δ) := by
+  obtain ⟨s', hX⟩ := cmU_majorX
+  exact ⟨⟨s', hX⟩, reject_floor_split hX (Or.inr (Or.inl rfl))⟩
+
+/-- The floor-exit route of P2-SE1: an X1 at `+∞`, then the floor exit. -/
+def cmURouteLeaf : ℕ → Leaf
+  | 0 => .rejectShrink .armijo false
+  | _ => .floorExitReject
+
+def cmURouteSeq : ℕ → DState cmSig
+  | 0 => cmU0
+  | _ => cmU1
+
+/-- **P2-SE1 applied, the floor-exit conclusion** (`se1_request_or_floorExit`, a CONDITIONAL
+SCHEMA): the route ends in `FLOOR_EXIT_REJECT` at `k = 1`. On this route its `hroute` holds by
+construction (a fact about this two-major witness only; in the code `hroute` is EMPIRICAL and
+ORACLE-DEPENDENT). -/
+theorem p2_se1_floorExit : ∃ k, ((cmURouteLeaf k).label = .FLOOR_EXIT_REJECT ∨
+    (cmURouteLeaf k).label = .FLOOR_RESTORATION) ∧
+    (∀ j < k, (cmURouteLeaf j).label = .REJECT_SHRINK) ∧
+    (cmURouteSeq k).book = (cmURouteSeq 0).book := by
+  obtain ⟨s', hX⟩ := cmU_majorX
+  refine se1_request_or_floorExit (O := cmO) cmT_valid cmT_Δmax cmURouteSeq cmURouteLeaf ?_ ?_
+  · intro k hpre
+    match k, hpre with
+    | 0, _ => exact ⟨Or.inl rfl, _, cmU_major0⟩
+    | 1, _ => exact ⟨Or.inr (Or.inl rfl), _, hX⟩
+    | k + 2, hpre => exact absurd (hpre 1 (by omega)) (by simp [cmURouteLeaf, Leaf.label])
+  · intro k hk
+    match k, hk with
+    | 0, _ => exact cmU_major0
+    | k + 1, hk => exact absurd hk (by simp [cmURouteLeaf, Leaf.label])
 
 end
 

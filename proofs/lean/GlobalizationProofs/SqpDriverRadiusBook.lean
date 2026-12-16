@@ -25,14 +25,17 @@ the HELD depth-1 recursion.
 
 ## P2-B. The restoration counters (design §5 rows 2-4, finding 5)
 
-`book_step`, `book_isSolveRun`, `entries_le_max_reach`, `resume_count_le_max_model`,
-`accept_between_resumes_model`, `entries_counts_admissions`. Unconditional on the model. They
-discharge the hypotheses `hrun`/`h0` of `SqpRestorationGuards.entries_le_max`, `hR` of
-`resume_count_le_max` and `hres₁`/`hnores`/`hadm₂` of `accept_between_resumes`; those theorems
-stay as they are. Finding 5: `entries` counts ADMISSIONS (S:7264), not resumes (S:8482). On a
-continuing major the two coincide (`book_step`: refusals and exits are terminal, RS-16); on a
-terminal major they need not (`entries_counts_admissions`: an exited restoration counts an entry
-and resumes nothing).
+`book_step`, `entries_le_max_reach`, `entries_counts_admissions` here; the run statements
+`book_isSolveRun_prefix`, `resume_count_le_max_prefix`, `accept_between_resumes_prefix` in
+`SqpDriverBookPrefix` (the APPROVED forms since correction 26: the infinite-run forms
+`book_isSolveRun`, `resume_count_le_max_model`, `accept_between_resumes_model` were vacuous and
+are RETIRED). Unconditional on the model. They discharge the hypotheses `hrun`/`h0` of
+`SqpRestorationGuards.entries_le_max`, `hR` of `resume_count_le_max` and
+`hres₁`/`hnores`/`hadm₂` of `accept_between_resumes` on a run of `n` continuing majors; those
+theorems stay as they are. Finding 5: `entries` counts ADMISSIONS (S:7264), not resumes
+(S:8482). On a continuing major the two coincide (`book_step`: refusals and exits are terminal,
+RS-16); on a terminal major they need not (`entries_counts_admissions`: an exited restoration
+counts an entry and resumes nothing).
 
 MODEL statements. Tolerance gaps as above.
 -/
@@ -370,18 +373,6 @@ theorem book_step {cfg : Cfg} {O : Oracles σ} {c : Leaf} {s s' : DState σ}
 theorem Leaf.resumes_of_commits {c : Leaf} (h : c.commits = true) : c.resumes = false := by
   cases c <;> simp_all [Leaf.commits, Leaf.resumes]
 
-/-- **P2-B: a run of continuing majors is a solve-run of `SqpRestorationGuards`** (its `hrun`,
-code hypothesis G2, discharged). MODEL statement. TRUE BUT VACUOUS: `IsLeafRun` is unsatisfiable (`isLeafRun_impossible`, `contracts/README.md`
-correction 24); the non-vacuous statement is `book_isSolveRun_prefix`. -/
-theorem book_isSolveRun {cfg : Cfg} {O : Oracles σ} {seq : ℕ → DState σ} {leaf : ℕ → Leaf}
-    (hrun : IsLeafRun cfg O seq leaf) :
-    SqpRestorationGuards.IsSolveRun cfg.maxEntries (fun k => (seq k).book) := by
-  intro k
-  rcases book_step (hrun k) with ⟨e, hadm, -⟩ | ⟨e, -⟩ | ⟨e, -⟩
-  · exact Or.inl ⟨e, hadm⟩
-  · exact Or.inr (Or.inl e)
-  · exact Or.inr (Or.inr e)
-
 /-- **P2-B: the entry counter never exceeds `max_restoration_entries`** on a reachable state
 (`SqpRestorationGuards.entries_le_max` with `hrun` and `h0` discharged). MODEL statement. -/
 theorem entries_le_max_reach {cfg : Cfg} {O : Oracles σ} {s₀ s : DState σ}
@@ -400,60 +391,6 @@ theorem entries_le_max_reach {cfg : Cfg} {O : Oracles σ} {s₀ s : DState σ}
     · have := congrArg SqpRestorationGuards.Book.entries e
       simp only [DState.book] at this
       rw [this]; exact ih
-
-/-- **P2-B: at most `max_restoration_entries` resumes in any prefix of a run** from a zero
-counter (`SqpRestorationGuards.resume_count_le_max` with `hR` discharged: on a continuing major
-the counter rises exactly at a resume). MODEL statement. TRUE BUT VACUOUS: `IsLeafRun` is unsatisfiable (`isLeafRun_impossible`, `contracts/README.md`
-correction 24); the non-vacuous statement is `resume_count_le_max_prefix`. -/
-theorem resume_count_le_max_model {cfg : Cfg} {O : Oracles σ} {seq : ℕ → DState σ}
-    {leaf : ℕ → Leaf} (hrun : IsLeafRun cfg O seq leaf) (h0 : (seq 0).resto.entries = 0)
-    (n : ℕ) : ((Finset.range n).filter (fun k => (leaf k).resumes = true)).card ≤ cfg.maxEntries := by
-  refine SqpRestorationGuards.resume_count_le_max (book_isSolveRun hrun) h0 (fun k => ?_) n
-  rcases book_step (hrun k) with ⟨e, -, hc⟩ | ⟨e, hc⟩ | ⟨e, hc, -⟩
-  · simp [e, hc]
-  · simp [e, Leaf.resumes_of_commits hc]
-  · simp [e, hc]
-
-/-- **P2-B: an accepted step between any two resumes** (`SqpRestorationGuards.
-accept_between_resumes` with `hres₁`, `hnores` and `hadm₂` discharged; the model needs no
-"no resume in between" hypothesis, since a resume in between only raises the mark to an
-accepted count that is already at least the first one's). MODEL statement. TRUE BUT VACUOUS: `IsLeafRun` is unsatisfiable (`isLeafRun_impossible`, `contracts/README.md`
-correction 24); the non-vacuous statement is `accept_between_resumes_prefix`. -/
-theorem accept_between_resumes_model {cfg : Cfg} {O : Oracles σ} {seq : ℕ → DState σ}
-    {leaf : ℕ → Leaf} (hrun : IsLeafRun cfg O seq leaf) {k₁ k₂ : ℕ} (hlt : k₁ < k₂)
-    (h₁ : (leaf k₁).resumes = true) (h₂ : (leaf k₂).resumes = true) :
-    (seq k₁).stepsAccepted < (seq k₂).stepsAccepted := by
-  -- the per-step book facts
-  have hb : ∀ k, (seq k).stepsAccepted ≤ (seq (k + 1)).stepsAccepted ∧
-      (seq k).resto.entries ≤ (seq (k + 1)).resto.entries ∧
-      ((seq (k + 1)).resto.accAtResume = (seq k).resto.accAtResume ∨
-        (seq (k + 1)).resto.accAtResume = (seq k).stepsAccepted) := by
-    intro k
-    rcases book_step (hrun k) with ⟨e, -, -⟩ | ⟨e, -⟩ | ⟨e, -⟩ <;>
-      simp only [DState.book, SqpRestorationGuards.Book.mk.injEq] at e <;> omega
-  -- the k₁ resume: the mark is the accepted count, the counter positive
-  have hr₁ : (seq (k₁ + 1)).resto.accAtResume = (seq k₁).stepsAccepted ∧
-      1 ≤ (seq (k₁ + 1)).resto.entries := by
-    rcases book_step (hrun k₁) with ⟨e, -, -⟩ | ⟨-, hc⟩ | ⟨-, hc, -⟩
-    · simp only [DState.book, SqpRestorationGuards.Book.mk.injEq] at e; omega
-    · rw [Leaf.resumes_of_commits hc] at h₁; cases h₁
-    · rw [hc] at h₁; cases h₁
-  have hinv : ∀ j, k₁ + 1 ≤ j → (seq k₁).stepsAccepted ≤ (seq j).resto.accAtResume ∧
-      (seq k₁).stepsAccepted ≤ (seq j).stepsAccepted ∧ 1 ≤ (seq j).resto.entries := by
-    intro j hj
-    induction j, hj using Nat.le_induction with
-    | base => exact ⟨hr₁.1.ge, (hb k₁).1, hr₁.2⟩
-    | succ j _ ih =>
-      obtain ⟨b1, b2, b3⟩ := hb j
-      refine ⟨?_, by omega, by omega⟩
-      rcases b3 with e | e <;> rw [e] <;> omega
-  obtain ⟨i1, -, i3⟩ := hinv k₂ (by omega)
-  rcases book_step (hrun k₂) with ⟨-, hadm, -⟩ | ⟨-, hc⟩ | ⟨-, hc, -⟩
-  · rcases hadm.2 with h | h
-    · simp only [DState.book] at h; omega
-    · simp only [DState.book] at h; omega
-  · rw [Leaf.resumes_of_commits hc] at h₂; cases h₂
-  · rw [hc] at h₂; cases h₂
 
 /-- An exited restoration leaf counts one entry against its requester (RS-4, RS-10/11/15). -/
 theorem resto_exited_entries {q s' : DState σ} {cand : Option (Vec σ.n)} {res : RestoResult σ}

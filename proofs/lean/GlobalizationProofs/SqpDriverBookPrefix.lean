@@ -5,20 +5,26 @@ import GlobalizationProofs.SqpDriverRollback
 
 Status: **P2. UNREVIEWED** (PROCESS rule 2). Code pin `ef0cc6796` (tag `v0.2.0`).
 
-**Correction (notes §7 item 17; `contracts/README.md` correction 24): `IsLeafRun` is
+**Correction 24 (notes §7 item 17; `contracts/README.md` correction 24): `IsLeafRun` is
 unsatisfiable in the model.** An infinite run of continuing majors cannot exist: `iter` (the
 budget clock, S:10041) rises by one at every continuing major (`cont_iter`); every continuing leaf
 except `ROLLBACK/MEASURE` passed the exit test, so `iter < maxIter` held at its start
 (`cont_budget`); and a `ROLLBACK/MEASURE` disarms the snapshot it needs, so two never follow each
-other. `isLeafRun_impossible` proves it. LOGICAL COUNTERMODEL class (PROCESS rule 4): it is a
-statement about the model's hypothesis, and the code agrees (a solve ends by `eff_max_iter`).
-Consequently the three approved P2-B statements over `IsLeafRun` (`book_isSolveRun`,
-`resume_count_le_max_model`, `accept_between_resumes_model`) are TRUE BUT VACUOUS. They stay as
-approved; the nearest non-vacuous forms are the PREFIX forms below, over a run of `n` continuing
-majors (`∀ k < n, Major …`), which the rule-5 witness (`SqpDriverP2Model`) satisfies:
-`book_isSolveRun_prefix` (the run's book, held constant after `n`, is a
+other. `cont_run_length_le` gives the explicit bound (a run of continuing majors from a state with
+clock `iter₀` has at most `maxIter - iter₀ + 1` majors), and `isLeafRun_impossible` is its
+corollary. LOGICAL COUNTERMODEL class (PROCESS rule 4): it is a statement about the model's
+hypothesis, and the code agrees (a solve ends by `eff_max_iter`).
+
+**Correction 26 (lead ruling, 2026-12-16; notes §7 item 19): the infinite-run P2-B statements are
+RETIRED.** `book_isSolveRun`, `resume_count_le_max_model` and
+`accept_between_resumes_model` took `IsLeafRun` as a hypothesis, so they were true but vacuous,
+and a true but vacuous theorem in the axiom list reads as evidence it is not. They are deleted.
+The APPROVED P2-B run statements are the PREFIX forms below, over a run of `n` continuing majors
+(`∀ k < n, Major …`): `book_isSolveRun_prefix` (the run's book, held constant after `n`, is a
 `SqpRestorationGuards.IsSolveRun`), `resume_count_le_max_prefix`,
-`accept_between_resumes_prefix`.
+`accept_between_resumes_prefix`. The rule-5 witness (`SqpDriverP2Model`) satisfies the first
+two; the third needs two resumes in one run and is a disclosed gap. `IsLeafRun` moved here from
+`SqpDriver.lean` §16, unchanged; its only use is `isLeafRun_impossible`.
 
 MODEL statements. Tolerance gaps (PROCESS rule 7): ℝ width (FP-11), ℝ `h` (FP-9), NaN fails every
 comparison (FP-15); `FunnelStrategy` only; production build only.
@@ -156,31 +162,58 @@ theorem cont_budget {c : Leaf} {s' : DState σ} (h : Major cfg O c s (.cont s'))
   | accept _ a xC sfx _ hP => exact Or.inr (iter_lt_of_ptest hP.1.1.1)
   | _ => cases ho
 
-/-- **Correction 24: `IsLeafRun` is unsatisfiable.** No infinite run of continuing majors
-exists in the model: the clock passes `maxIter`, and then two consecutive majors would both have
-to be `ROLLBACK/MEASURE`, the second without an armed snapshot. LOGICAL COUNTERMODEL class (a
-fact about the model's hypothesis; the code agrees: `eff_max_iter` ends every solve). MODEL
-statement. -/
-theorem isLeafRun_impossible {cfg : Cfg} {O : Oracles σ} (seq : ℕ → DState σ)
-    (leaf : ℕ → Leaf) : ¬ IsLeafRun cfg O seq leaf := by
-  intro hrun
-  have hk : ∀ k, (seq 0).iter + k = (seq k).iter := by
-    intro k
+/-- **The explicit bound on a run of continuing majors** (correction 24). A run of `n` continuing
+majors from `seq 0` has `n ≤ maxIter - (seq 0).iter + 1` (truncated subtraction); from an initial
+state (`Init`: `iter = 0`) that is at most `maxIter + 1` continuing majors. The count: `iter`
+rises by one at EVERY continuing major, `ROLLBACK/MEASURE` included (`cont_iter`; the model writes
+the loop increment on it too, S:11979); every continuing leaf but `ROLLBACK/MEASURE` needs
+`iter < maxIter` at its start (`cont_budget`, the exit test S:10039-10041); a `ROLLBACK/MEASURE`
+skips the exit test but needs an armed snapshot and disarms it (S:9456), so once the clock reaches
+`maxIter` at most one more continuing major runs, and it is a `ROLLBACK/MEASURE`. The bound reads
+only `iter`; the exit test also counts `spentResto` (S:10041), so it is not sharp when
+restoration has spent budget. MODEL statement. -/
+theorem cont_run_length_le {cfg : Cfg} {O : Oracles σ} {seq : ℕ → DState σ}
+    {leaf : ℕ → Leaf} {n : ℕ}
+    (hrun : ∀ k < n, Major cfg O (leaf k) (seq k) (.cont (seq (k + 1)))) :
+    n ≤ cfg.maxIter - (seq 0).iter + 1 := by
+  have hk : ∀ k ≤ n, (seq 0).iter + k = (seq k).iter := by
+    intro k hk
     induction k with
     | zero => rfl
-    | succ k ih => rw [cont_iter (hrun k), ← ih]; omega
-  set m := cfg.maxIter
-  rcases cont_budget (hrun m) with ⟨-, hn⟩ | hlt
-  · rcases cont_budget (hrun (m + 1)) with ⟨hs, -⟩ | hlt
-    · rw [hn] at hs; cases hs
-    · have := hk (m + 1); omega
-  · have := hk m; omega
+    | succ k ih => rw [cont_iter (hrun k (by omega)), ← ih (by omega)]; omega
+  by_contra hn
+  set j := cfg.maxIter - (seq 0).iter
+  rcases cont_budget (hrun j (by omega)) with ⟨-, hnone⟩ | hlt
+  · rcases cont_budget (hrun (j + 1) (by omega)) with ⟨hs, -⟩ | hlt
+    · rw [hnone] at hs; cases hs
+    · have := hk (j + 1) (by omega); omega
+  · have := hk j (by omega); omega
+
+/-- An infinite run of continuing majors, with the leaf of each. Its only use is
+`isLeafRun_impossible`, which shows no such run exists (correction 24); the P2-B statements that
+took it as a hypothesis are retired (correction 26). Moved here from `SqpDriver.lean` §16,
+unchanged. -/
+def IsLeafRun (cfg : Cfg) (O : Oracles σ) (seq : ℕ → DState σ) (leaf : ℕ → Leaf) : Prop :=
+  ∀ k, Major cfg O (leaf k) (seq k) (.cont (seq (k + 1)))
+
+/-- **Correction 24: no solve has infinitely many continuing majors.** Under the model, `iter`
+rises at every continuing major and `maxIter` binds: by `cont_run_length_le`, a run of continuing
+majors from a state with clock `iter₀` has at most `maxIter - iter₀ + 1` majors (at most
+`maxIter + 1` from an initial state), the last of which, if it runs at `iter ≥ maxIter`, is a
+`ROLLBACK/MEASURE` (it skips the exit test but consumes the armed snapshot, so two never follow
+each other). Hence `IsLeafRun` is unsatisfiable. LOGICAL COUNTERMODEL class (a fact about the
+model's hypothesis; the code agrees: `eff_max_iter` ends every solve). MODEL statement. -/
+theorem isLeafRun_impossible {cfg : Cfg} {O : Oracles σ} (seq : ℕ → DState σ)
+    (leaf : ℕ → Leaf) : ¬ IsLeafRun cfg O seq leaf := fun hrun => by
+  have := cont_run_length_le (n := cfg.maxIter - (seq 0).iter + 2) (fun k _ => hrun k)
+  omega
 
 /-! ## 2. The P2-B statements on finite prefixes -/
 
-/-- **P2-B, prefix form of `book_isSolveRun`** (correction 24): the book of a run of `n`
-continuing majors, held constant after `n`, is a `SqpRestorationGuards.IsSolveRun`. MODEL
-statement. -/
+/-- **P2-B: a run of continuing majors is a solve-run of `SqpRestorationGuards`** (the APPROVED
+statement since correction 26; its `hrun`, code hypothesis G2, discharged): the book of a run of
+`n` continuing majors, held constant after `n`, is a `SqpRestorationGuards.IsSolveRun`. The
+hypothesis is satisfiable (`p2_book_prefix`, `SqpDriverP2Model`). MODEL statement. -/
 theorem book_isSolveRun_prefix {cfg : Cfg} {O : Oracles σ} {seq : ℕ → DState σ}
     {leaf : ℕ → Leaf} {n : ℕ}
     (hrun : ∀ k < n, Major cfg O (leaf k) (seq k) (.cont (seq (k + 1)))) :
@@ -196,8 +229,10 @@ theorem book_isSolveRun_prefix {cfg : Cfg} {O : Oracles σ} {seq : ℕ → DStat
     simp only [Nat.min_eq_right (Nat.le_of_not_lt hk),
       Nat.min_eq_right (Nat.le_succ_of_le (Nat.le_of_not_lt hk))]
 
-/-- **P2-B, prefix form of `resume_count_le_max_model`** (correction 24): at most
-`max_restoration_entries` resumes in a run of `n` continuing majors from a zero counter. MODEL
+/-- **P2-B: at most `max_restoration_entries` resumes** in a run of `n` continuing majors from a
+zero counter (the APPROVED statement since correction 26; `SqpRestorationGuards.
+resume_count_le_max` with `hR` discharged: on a continuing major the counter rises exactly at a
+resume). The hypotheses are satisfiable (`p2_book_prefix`, `SqpDriverP2Model`). MODEL
 statement. -/
 theorem resume_count_le_max_prefix {cfg : Cfg} {O : Oracles σ} {seq : ℕ → DState σ}
     {leaf : ℕ → Leaf} {n : ℕ}
@@ -223,8 +258,12 @@ theorem resume_count_le_max_prefix {cfg : Cfg} {O : Oracles σ} {seq : ℕ → D
     ext k; simp only [Finset.mem_filter, Finset.mem_range]; tauto
   rwa [he] at this
 
-/-- **P2-B, prefix form of `accept_between_resumes_model`** (correction 24): an accepted step
-between any two resumes of a run of continuing majors. MODEL statement. -/
+/-- **P2-B: an accepted step between any two resumes** of a run of continuing majors (the
+APPROVED statement since correction 26; `SqpRestorationGuards.accept_between_resumes` with
+`hres₁`, `hnores` and `hadm₂` discharged; the model needs no "no resume in between" hypothesis,
+since a resume in between only raises the mark to an accepted count that is already at least the
+first one's). Prefix hypothesis (`∀ k ≤ k₂`); NOT WITNESSED: it needs two resumes in one run
+and the rule-5 run has one (`SqpDriverP2Model`, disclosed gap). MODEL statement. -/
 theorem accept_between_resumes_prefix {cfg : Cfg} {O : Oracles σ} {seq : ℕ → DState σ}
     {leaf : ℕ → Leaf} {k₁ k₂ : ℕ}
     (hrun : ∀ k ≤ k₂, Major cfg O (leaf k) (seq k) (.cont (seq (k + 1)))) (hlt : k₁ < k₂)

@@ -329,6 +329,7 @@ P1 stayed UNREVIEWED until the scoped re-review; it is now REVIEWED 2026-12-16 (
     run's book, held constant after `n`, is a `SqpRestorationGuards.IsSolveRun`),
     `resume_count_le_max_prefix`, `accept_between_resumes_prefix`. The rule-5 witness applies
     the first two (`p2_book_prefix`); the third needs two resumes and is listed as unexercised.
+    Superseded in part by correction 26: the three vacuous statements are retired.
 25. **Lead rulings on P2-ST2 and P2-SE1 (2026-12-16), recorded.** `stay_run_bounded` carries its
     bound in the statement, `N ≤ 5·(⌈log₂(Δeff/Δmin)⌉₊ + 2)`, instead of the approved `∃ B`, and is
     derived from `stay_run_bounded_sharp`, `N ≤ 4·(⌊log₂(Δeff/Δmin)⌋₊ + [Δ₀ = ⊤]) + 3`. Both name
@@ -336,3 +337,32 @@ P1 stayed UNREVIEWED until the scoped re-review; it is now REVIEWED 2026-12-16 (
     S:12452-12454) and disclose the exact-ℝ halving (FP-1) as a tolerance gap. The sharp bound
     holds in the model as stated (no countermodel). `se1_request_or_floorExit` is titled a
     CONDITIONAL SCHEMA: its `hroute` is EMPIRICAL and ORACLE-DEPENDENT.
+
+## Lead ruling on correction 24 (2026-12-16; UNREVIEWED)
+
+26. **The vacuous `IsLeafRun` statements are RETIRED; the prefix forms are approved.** A true but
+    vacuous theorem in the axiom list reads as evidence it is not. `book_isSolveRun`,
+    `resume_count_le_max_model` and `accept_between_resumes_model` (`SqpDriverRadiusBook`) are
+    DELETED, with their `globalization-axioms.txt` entries (no helper was theirs alone). The
+    APPROVED P2-B run statements are the prefix forms `book_isSolveRun_prefix`,
+    `resume_count_le_max_prefix` and `accept_between_resumes_prefix` (`SqpDriverBookPrefix`), over
+    a run of `n` continuing majors. They discharge `SqpRestorationGuards.entries_le_max`'s
+    `hrun`, `resume_count_le_max`'s `hR` and `accept_between_resumes`'s `hres₁`/`hnores`/`hadm₂`
+    on such a run. `isLeafRun_impossible` stays, restated: under the model no solve has infinitely
+    many continuing majors, because `iter` rises at every continuing major and `maxIter` binds.
+    New: `cont_run_length_le`, a run of `n` continuing majors from `seq 0` has
+    `n ≤ maxIter - (seq 0).iter + 1`, so at most `maxIter + 1` from an initial state.
+    `ROLLBACK/MEASURE` also raises `iter` (`cont_iter`); it skips the exit test, but it consumes
+    the armed snapshot, so it adds the `+1` at most once. `isLeafRun_impossible` is its
+    corollary. `IsLeafRun` moved, unchanged, from `SqpDriver.lean` §16 to `SqpDriverBookPrefix`,
+    next to its only use.
+    Audit of every `SqpDriver*` theorem with an infinite-sequence hypothesis (notes §7 item 19):
+    - the prefix forms, `cont_run_length_le` and `stay_run_bounded(_sharp)` constrain only a prefix;
+    - `se1_request_or_floorExit` constrains only the X1 prefix and the first major after it, and
+      is witnessed (`p2_se1`, `p2_se1_floorExit`);
+    - the P1 modules have no such hypothesis.
+    No other vacuous hypothesis set was found.
+    New rule-5 witnesses (`SqpDriverP2Model`): `p2_run_length`, and a `FLOOR_EXIT_REJECT` route on
+    `cmCfgT` from `x = 1` (`p2_floorExit`, `p2_se1_floorExit`, which reaches se1's floor-exit
+    conclusion). That route is DEGENERATE in its QP readings: at `x = 1` the linearised row forces
+    `p = 0`, and `pred = 0` is recorded.

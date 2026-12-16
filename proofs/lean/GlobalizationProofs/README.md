@@ -1692,11 +1692,15 @@ halving (FP-1). Map of the notes' §4 items to theorems: `notes/sqp-driver-p1p2-
   every reachable state), with `shrunk_ge_of_not_floor`, `radius_ge_min_init/step/term`,
   `subCfg_valid`, the census `major_radius`. Unconditional given `Cfg.Valid`.
 - **P2-B** (`SqpDriverRadiusBook`, `SqpDriverBookPrefix`, UNREVIEWED): `book_step`,
-  `entries_le_max_reach`, `entries_counts_admissions` (finding 5: `entries` counts admissions).
-  `book_isSolveRun`, `resume_count_le_max_model`, `accept_between_resumes_model` are TRUE BUT
-  VACUOUS: `isLeafRun_impossible` (`contracts/README.md` correction 24) shows `IsLeafRun` is
-  unsatisfiable (the budget clock); the prefix forms `book_isSolveRun_prefix`,
-  `resume_count_le_max_prefix`, `accept_between_resumes_prefix` are the non-vacuous statements.
+  `entries_le_max_reach`, `entries_counts_admissions` (finding 5: `entries` counts admissions),
+  and the run statements `book_isSolveRun_prefix`, `resume_count_le_max_prefix`,
+  `accept_between_resumes_prefix` over a run of `n` continuing majors (APPROVED by the lead's
+  ruling, `contracts/README.md` correction 26). The `IsLeafRun` forms `book_isSolveRun`,
+  `resume_count_le_max_model`, `accept_between_resumes_model` were true but vacuous and are
+  RETIRED (deleted): `isLeafRun_impossible` (correction 24) shows no solve has infinitely many
+  continuing majors, and `cont_run_length_le` bounds a run of continuing majors by
+  `maxIter - iter₀ + 1` (the budget clock rises at every continuing major; a `ROLLBACK/MEASURE`
+  skips the exit test once).
 - **P2-ST2** (`SqpDriverStay`, UNREVIEWED): `rung_fresh` (QP-13), `rung_at_floor` (the
   restrictive half of the corrected ST-2 set), `stay_run_bounded_sharp`
   (`N ≤ 4·(⌊log₂(Δeff/Δmin)⌋₊ + [Δ₀ = ⊤]) + 3`) and `stay_run_bounded`
@@ -1707,7 +1711,8 @@ halving (FP-1). Map of the notes' §4 items to theorems: `notes/sqp-driver-p1p2-
   `rejectShrink_rungs`, `reject_floor_split`, and `se1_request_or_floorExit`, a CONDITIONAL
   SCHEMA: its `hroute` (the route stays an elastic reject) is EMPIRICAL and ORACLE-DEPENDENT and
   is the hypothesis; given it, the route ends in a request (X2) or a floor exit (T13) with the
-  book frozen.
+  book frozen. Its hypotheses are satisfiable: one witness per conclusion (`p2_se1`,
+  `p2_se1_floorExit`).
 - **P2-R2** (`SqpDriverRollback`, UNREVIEWED): `rollback_armed_only_by_commit`,
   `rollback_some_started`, `rollback_retracts_first` (the funnel a rollback writes is `retract`
   of the major-start funnel, `SqpRetraction.retract` on the projection: R2 discharged on the
@@ -1721,7 +1726,11 @@ halving (FP-1). Map of the notes' §4 items to theorems: `notes/sqp-driver-p1p2-
   prefix forms, P2-S3, the commit's snapshot), a `ROLLBACK/MEASURE` from it (degenerate recorded
   `kf = false`), a standalone zero-step commit at `x = 1`, and a second configuration with
   `Δinit = +∞`, `Δmax = 1/64`: X1 at `+∞`, a cold rung at the floor, an X2 refused at the floor
-  (the stay run, the rung lemmas, the floor split, the SE-1 route). The header lists what is not
-  exercised: the vacuous `IsLeafRun` forms, `entries_counts_admissions` (no exited
-  restoration), `accept_between_resumes_prefix` (one resume), a shrink rung, `LADDER_RUNG`,
-  longer stay runs, `FLOOR_EXIT_REJECT`, the `/SUBPROBLEM` rollback.
+  (the stay run, the rung lemmas, the floor split, the SE-1 route to the request), and from
+  `x = 1` an X1 at `+∞` then a `FLOOR_EXIT_REJECT` (the SE-1 route to the floor exit;
+  DEGENERATE in its QP readings: the linearised row forces `p = 0` at `x = 1`, `pred = 0` is
+  recorded); `cont_run_length_le` on two runs. The header lists what is not exercised:
+  `entries_counts_admissions` (no exited restoration), `accept_between_resumes_prefix` (one
+  resume), a shrink rung, `LADDER_RUNG`, longer stay runs (on `cmCfgT` the first halving already
+  lands at the floor), the sharp case of `cont_run_length_le`, a non-degenerate
+  `FLOOR_EXIT_REJECT`, the `/SUBPROBLEM` rollback.

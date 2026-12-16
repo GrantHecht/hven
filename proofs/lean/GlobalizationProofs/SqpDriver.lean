@@ -1812,10 +1812,6 @@ def Step (cfg : Cfg) (O : Oracles σ) (s s' : DState σ) : Prop := ∃ c, Major 
 def Reach (cfg : Cfg) (O : Oracles σ) : DState σ → DState σ → Prop :=
   Relation.ReflTransGen (Step cfg O)
 
-/-- An infinite run of continuing majors, with the leaf of each. -/
-def IsLeafRun (cfg : Cfg) (O : Oracles σ) (seq : ℕ → DState σ) (leaf : ℕ → Leaf) : Prop :=
-  ∀ k, Major cfg O (leaf k) (seq k) (.cont (seq (k + 1)))
-
 /-- The initial radius (W1/W2, S:6089-6092): `Δinit`, or on a warm ingest with
 `warm.tr_radius ≥ 0` the clamp `std::clamp(w, Δmin, Δinit) = max Δmin (min w Δinit)`. -/
 def InitRadius (cfg : Cfg) (Δ : Radius) : Prop :=

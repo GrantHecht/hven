@@ -36,7 +36,7 @@ What this note is:
 | 13 | `preDispS`, `dispS`, `Ptest`, `Pqp`, `PastElastic`, `Pfail`, `Popt0`, `Popt`, `f1J`, `F1judged`, `F1g`, `failFunnel`, `RouteP`, `RO`, `NFat`, `routedState`, `failState`, `optS`, `vOut`, `rejS`, `shrinkState` | the path prefixes and the per-branch states |
 | 14 | `AnsOk` | path-aware admissibility: an answer is constrained only if the path reads it |
 | 15 | `Major cfg O : Leaf → DState → Outcome → Prop` | **26 constructors over the 22 labels**, each with its anchor range and a one-line "INVALIDATED BY" |
-| 16 | `Step`, `Reach`, `IsLeafRun`, `InitRadius`, `Init`, `RestoAns`, `RunMajorSig` | runs, the initial state, and the TYPE of `runMajor` |
+| 16 | `Step`, `Reach`, `IsLeafRun`, `InitRadius`, `Init`, `RestoAns`, `RunMajorSig` | runs, the initial state, and the TYPE of `runMajor` (`IsLeafRun` moved to `SqpDriverBookPrefix` by correction 26, §7 item 19) |
 
 **`DState` fields** (design §1.2): `iter`, `x`, `lamE`, `lamI`, `ev`, `Δ`, `funnel`, `rej`,
 `counted`, `qpFail`, `rungs`, `pending`, `fp`, `stale`, `haveSeed`, `atStart`, `started`, `seed`,
@@ -249,19 +249,25 @@ theorem book_step {cfg : Cfg} {O : Oracles σ} {c : Leaf} {s s' : DState σ}
         c.commits = true) ∨
       (s'.book = s.book ∧ c.resumes = false ∧ c.commits = false)
 
-theorem book_isSolveRun {cfg : Cfg} {O : Oracles σ} {seq : ℕ → DState σ} {leaf : ℕ → Leaf}
-    (hrun : IsLeafRun cfg O seq leaf) :
-    SqpRestorationGuards.IsSolveRun cfg.maxEntries (fun k => (seq k).book)
+-- §7 item 19 (correction 26): the IsLeafRun forms are RETIRED; the approved run statements are
+-- the prefix forms (`SqpDriverBookPrefix`).
+theorem book_isSolveRun_prefix {cfg : Cfg} {O : Oracles σ} {seq : ℕ → DState σ}
+    {leaf : ℕ → Leaf} {n : ℕ}
+    (hrun : ∀ k < n, Major cfg O (leaf k) (seq k) (.cont (seq (k + 1)))) :
+    SqpRestorationGuards.IsSolveRun cfg.maxEntries (fun k => (seq (min k n)).book)
 
 theorem entries_le_max_reach {cfg : Cfg} {O : Oracles σ} {s₀ s : DState σ}
     (h0 : Init cfg s₀) (hr : Reach cfg O s₀ s) : s.resto.entries ≤ cfg.maxEntries
 
-theorem resume_count_le_max_model {cfg : Cfg} {O : Oracles σ} {seq : ℕ → DState σ}
-    {leaf : ℕ → Leaf} (hrun : IsLeafRun cfg O seq leaf) (h0 : (seq 0).resto.entries = 0)
-    (n : ℕ) : ((Finset.range n).filter (fun k => (leaf k).resumes = true)).card ≤ cfg.maxEntries
+theorem resume_count_le_max_prefix {cfg : Cfg} {O : Oracles σ} {seq : ℕ → DState σ}
+    {leaf : ℕ → Leaf} {n : ℕ}
+    (hrun : ∀ k < n, Major cfg O (leaf k) (seq k) (.cont (seq (k + 1))))
+    (h0 : (seq 0).resto.entries = 0) :
+    ((Finset.range n).filter (fun k => (leaf k).resumes = true)).card ≤ cfg.maxEntries
 
-theorem accept_between_resumes_model {cfg : Cfg} {O : Oracles σ} {seq : ℕ → DState σ}
-    {leaf : ℕ → Leaf} (hrun : IsLeafRun cfg O seq leaf) {k₁ k₂ : ℕ} (hlt : k₁ < k₂)
+theorem accept_between_resumes_prefix {cfg : Cfg} {O : Oracles σ} {seq : ℕ → DState σ}
+    {leaf : ℕ → Leaf} {k₁ k₂ : ℕ}
+    (hrun : ∀ k ≤ k₂, Major cfg O (leaf k) (seq k) (.cont (seq (k + 1)))) (hlt : k₁ < k₂)
     (h₁ : (leaf k₁).resumes = true) (h₂ : (leaf k₂).resumes = true) :
     (seq k₁).stepsAccepted < (seq k₂).stepsAccepted
 
@@ -276,7 +282,7 @@ theorem entries_counts_admissions {cfg : Cfg} {O : Oracles σ} {c : Leaf} {s s' 
 
   | Existing theorem | Hypotheses removed | Route |
   |---|---|---|
-  | `SqpRestorationGuards.entries_le_max` (:104) | `hrun`, `h0` | `book_isSolveRun` + `Init` |
+  | `SqpRestorationGuards.entries_le_max` (:104) | `hrun`, `h0` | `book_isSolveRun_prefix` + `Init` (on a reachable state: `entries_le_max_reach`) |
   | `resume_count_le_max` (:119) | `hR` | |
   | `accept_between_resumes` (:151) | `hres₁`, `hnores`, `hadm₂` | |
 
@@ -625,28 +631,66 @@ Found in the P2 push (2026-12-16; UNREVIEWED; recorded in `contracts/README.md` 
     continuing majors exists in the model (`isLeafRun_impossible`: the budget clock `iter` rises at
     every continuing major, every continuing leaf but `ROLLBACK/MEASURE` needs `iter < maxIter`,
     and two `ROLLBACK/MEASURE` never follow each other). LOGICAL COUNTERMODEL class.
-    `book_isSolveRun`, `resume_count_le_max_model`, `accept_between_resumes_model` stay as
-    approved; the nearest non-vacuous forms are the prefix forms `book_isSolveRun_prefix`,
+    The nearest non-vacuous forms are the prefix forms `book_isSolveRun_prefix`,
     `resume_count_le_max_prefix`, `accept_between_resumes_prefix` (`SqpDriverBookPrefix`).
+    Superseded in part by item 19: the three vacuous statements are retired.
 18. **`stay_run_bounded` (lead ruling).** The bound is in the statement,
     `N ≤ 5·(⌈log₂(Δeff/Δmin)⌉₊ + 2)` with `Δeff = effRadius cfg (seq 0).Δ`, derived from
     `stay_run_bounded_sharp`, `N ≤ 4·(⌊log₂(Δeff/Δmin)⌋₊ + [Δ₀ = ⊤]) + 3`. The proof does not use
     the lexicographic measure of §4 but the potential `k + 4·budget(Δ_k) ≤ 4·budget(Δ_0) +
     |rungs_k ∖ {shrink}|` (`halvingBudget`, `stay_step`). No statement is false.
 
+Lead ruling on correction 24 (2026-12-16; UNREVIEWED; recorded in `contracts/README.md`
+correction 26):
+
+19. **The vacuous `IsLeafRun` statements are RETIRED; the prefix forms are approved.** A true but
+    vacuous theorem in the axiom list reads as evidence it is not. `book_isSolveRun`,
+    `resume_count_le_max_model` and `accept_between_resumes_model` are DELETED (with their audit
+    entries; they had no helper of their own). The APPROVED P2-B run statements are
+    `book_isSolveRun_prefix`, `resume_count_le_max_prefix`, `accept_between_resumes_prefix`
+    (§4 now shows them). `isLeafRun_impossible` stays, restated for what it is: under the model no
+    solve has infinitely many continuing majors, because `iter` rises at every continuing major
+    and `maxIter` binds. New `cont_run_length_le`: a run of `n` continuing majors from `seq 0` has
+    `n ≤ maxIter - (seq 0).iter + 1`, so at most `maxIter + 1` from an initial state.
+    `ROLLBACK/MEASURE` raises `iter` like every continuing major (`cont_iter`), but skips the exit
+    test and consumes the armed snapshot, so it supplies the `+1` once and never twice in a row.
+    `isLeafRun_impossible` is now its corollary. `IsLeafRun` moved from `SqpDriver.lean` §16 to
+    `SqpDriverBookPrefix`, unchanged, next to its only use.
+    **Infinite-sequence audit** of every theorem in the `SqpDriver*` modules (P1 and P2) whose
+    hypotheses range over `ℕ → DState`, `ℕ → Leaf` or `∀ k`:
+    - `isLeafRun_impossible`: concludes `¬ IsLeafRun`, so no satisfiability question arises.
+    - `book_isSolveRun_prefix`, `resume_count_le_max_prefix`: prefix-only, satisfiable (`p2_book_prefix`).
+    - `accept_between_resumes_prefix`: prefix-only (`∀ k ≤ k₂`); NOT WITNESSED (needs two
+      resumes), a disclosed gap.
+    - `cont_run_length_le`: prefix-only, satisfiable (`p2_run_length`).
+    - `stay_run_bounded_sharp`, `stay_run_bounded`: quantify over `N` with a prefix hypothesis
+      (`∀ k < N`), satisfiable (`p2_stay`, `N = 2`).
+    - `se1_request_or_floorExit`: takes `seq`, `leaf : ℕ → …`, but `hroute` constrains only the X1
+      prefix and the first major after it and `hlink` only X1 majors, so it is satisfiable.
+      Witnesses: `p2_se1` (request) and the new `p2_se1_floorExit` (floor exit).
+    - P1 modules (`SqpDriver`, `SqpDriverModel`, `SqpDriverRun`, `SqpDriverCases`,
+      `SqpDriverInvariants`, `SqpDriverTranscription`): no theorem takes an infinite-sequence
+      hypothesis. The only `∀` hypotheses there range over the four rungs.
+    No other vacuous hypothesis set found. New witness: a `FLOOR_EXIT_REJECT` route on `cmCfgT`
+    from `x = 1` (`cmU0`, `cmU_major0`, `cmU_majorX`, `p2_floorExit`, `p2_se1_floorExit`),
+    DEGENERATE in its QP readings: at `x = 1` the linearised row forces `p = 0`, and `pred = 0` is
+    recorded. A stay run with a halving AND a shrink rung is not witnessed: on `cmCfgT` the first
+    halving lands at `Δmax`, already at the floor, so it needs another configuration.
+
 ## 8. P2 status and the statement → theorem map (2026-12-16, UNREVIEWED)
 
 All P2 items of §4 are proved, each stage green with its audits (insertions only in
-`globalization-axioms.txt`; `axioms.txt` and `qp-kernel-axioms.txt` unchanged). P3-P5 stay HELD.
+`globalization-axioms.txt`, apart from the three entries item 19 retires; `axioms.txt` and
+`qp-kernel-axioms.txt` unchanged). P3-P5 stay HELD.
 
 | §4 item | Approved statement | Theorem (module) |
 |---|---|---|
 | shared frames | — | `PFrame`, `*_frame`, `*_rungs`, `*_rollback`, `takeRung_fields`, `chooseRung_fresh`, `restoStep_Δ`, `restoStep_book` (`SqpDriverFrames`) |
 | P2-R | `shrunk_ge_of_not_floor`, `radius_ge_min_init/step/term/reach`, `subCfg_valid` | same names (`SqpDriverRadiusBook`); census `major_radius` |
-| P2-B | `book_step`, `book_isSolveRun`, `entries_le_max_reach`, `resume_count_le_max_model`, `accept_between_resumes_model`, `entries_counts_admissions` | same names (`SqpDriverRadiusBook`); item 17: prefix forms `book_isSolveRun_prefix`, `resume_count_le_max_prefix`, `accept_between_resumes_prefix`, and `isLeafRun_impossible` (`SqpDriverBookPrefix`) |
+| P2-B | `book_step`, `entries_le_max_reach`, `entries_counts_admissions`; the run statements `book_isSolveRun_prefix`, `resume_count_le_max_prefix`, `accept_between_resumes_prefix` (approved by item 19; the `IsLeafRun` forms `book_isSolveRun`, `resume_count_le_max_model`, `accept_between_resumes_model` are RETIRED) | `book_step`, `entries_le_max_reach`, `entries_counts_admissions` (`SqpDriverRadiusBook`); the prefix forms, `isLeafRun_impossible` and `cont_run_length_le` (items 17, 19) (`SqpDriverBookPrefix`) |
 | P2-SE1 | `rejectShrink_frame`, `reject_floor_split`, `se1_request_or_floorExit` | same names, plus the companion `rejectShrink_rungs` (`SqpDriverStay`); `se1_request_or_floorExit` is a CONDITIONAL SCHEMA (`hroute` empirical, oracle-dependent) |
 | P2-ST2 | `rung_fresh`, `rung_at_floor`, `stay_run_bounded` | same names, via `rung_step`, `stay_step`, `halvingBudget_shrunk`, and `stay_run_bounded_sharp` (item 18) (`SqpDriverStay`) |
 | P2-R2 | `rollback_armed_only_by_commit`, `rollback_some_started`, `rollback_retracts_first` | same names, via `cont_rollback`, `toF_retract`, `preludeState_funnel_or_disarmed` (`SqpDriverRollback`) |
 | P2-S3 | `rej_reset_commit_resume`, `rollback_rej` | same names (`SqpDriverRollback`) |
 | P2-hs | `zero_commit_width_untouched` | same name, via `pipe_zero` (`SqpDriverRollback`) |
-| rule 5 | — | `SqpDriverP2Model`: `p2_radius`, `p2_book_step`, `p2_entries`, `p2_book_prefix`, `p2_rej_reset`, `p2_rollback_armed`, `p2_rollback` (`cm_majorRb`, degenerate `kf`), `p2_zero` (`cm_majorZ`, standalone), and on `cmCfgT` (`Δinit = +∞`): `p2_stay`, `p2_rung`, `p2_reject`, `p2_se1`. Unexercised list in its header. |
+| rule 5 | — | `SqpDriverP2Model`: `p2_radius`, `p2_book_step`, `p2_entries`, `p2_book_prefix`, `p2_run_length`, `p2_rej_reset`, `p2_rollback_armed`, `p2_rollback` (`cm_majorRb`, degenerate `kf`), `p2_zero` (`cm_majorZ`, standalone), and on `cmCfgT` (`Δinit = +∞`): `p2_stay`, `p2_rung`, `p2_reject`, `p2_se1`, and from `cmU0` (`x = 1`; degenerate QP readings) `p2_floorExit`, `p2_se1_floorExit`. Unexercised list in its header. |

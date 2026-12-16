@@ -576,10 +576,7 @@ import GlobalizationProofs
 #print axioms GlobalizationProofs.SqpDriver.subCfg_valid
 #print axioms GlobalizationProofs.SqpDriver.resto_book
 #print axioms GlobalizationProofs.SqpDriver.book_step
-#print axioms GlobalizationProofs.SqpDriver.book_isSolveRun
 #print axioms GlobalizationProofs.SqpDriver.entries_le_max_reach
-#print axioms GlobalizationProofs.SqpDriver.resume_count_le_max_model
-#print axioms GlobalizationProofs.SqpDriver.accept_between_resumes_model
 #print axioms GlobalizationProofs.SqpDriver.entries_counts_admissions
 #print axioms GlobalizationProofs.SqpDriver.Leaf.eq_rejectShrink
 #print axioms GlobalizationProofs.SqpDriver.Leaf.eq_routedRung
@@ -640,3 +637,11 @@ import GlobalizationProofs
 #print axioms GlobalizationProofs.SqpDriver.p2_rung
 #print axioms GlobalizationProofs.SqpDriver.p2_reject
 #print axioms GlobalizationProofs.SqpDriver.p2_se1
+#print axioms GlobalizationProofs.SqpDriver.cont_run_length_le
+#print axioms GlobalizationProofs.SqpDriver.p2_run_length
+#print axioms GlobalizationProofs.SqpDriver.cmU_init
+#print axioms GlobalizationProofs.SqpDriver.cmU_major0
+#print axioms GlobalizationProofs.SqpDriver.cmU_floor
+#print axioms GlobalizationProofs.SqpDriver.cmU_majorX
+#print axioms GlobalizationProofs.SqpDriver.p2_floorExit
+#print axioms GlobalizationProofs.SqpDriver.p2_se1_floorExit

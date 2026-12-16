@@ -270,7 +270,10 @@ finding, condition 5). Restates `SqpTrustRegion.rejection_run_ends` (:219), whos
 false. TOLERANCE GAP FP-1 (PROCESS rule 7): the halving is EXACT ℝ arithmetic; in IEEE the floor
 test and the shrink read the same product `Δ·0.5` (FP-1), exact in the normal range, so the count
 is the code's count up to that gap. Other gaps: ℝ width (FP-11), ℝ `h` (FP-9), NaN fails every
-comparison (FP-15), `FunnelStrategy` only, production build only. MODEL statement. -/
+comparison (FP-15), `FunnelStrategy` only, production build only. SATISFIABLE (correction 26
+audit): `seq` and `leaf` are infinite sequences, but the hypothesis constrains only the prefix
+`k < N`; witness `p2_stay` (`N = 2`, `SqpDriverP2Model`). The total run is also bounded by the
+budget clock, `cont_run_length_le`. MODEL statement. -/
 theorem stay_run_bounded_sharp {cfg : Cfg} {O : Oracles σ} (hv : cfg.Valid)
     (hΔmax : cfg.Δmax < ⊤) (seq : ℕ → DState σ) (leaf : ℕ → Leaf) :
     ∀ N, (∀ k < N, Major cfg O (leaf k) (seq k) (.cont (seq (k + 1))) ∧
@@ -315,7 +318,9 @@ S:12452-12454). Derived from `stay_run_bounded_sharp`
 5). Restates `SqpTrustRegion.rejection_run_ends` (:219). TOLERANCE GAP FP-1 (PROCESS rule 7): the
 halving is EXACT ℝ arithmetic; in IEEE the floor test and the shrink read the same product
 `Δ·0.5` (FP-1), exact in the normal range. Other gaps: ℝ width (FP-11), ℝ `h` (FP-9), NaN fails
-every comparison (FP-15), `FunnelStrategy` only, production build only. MODEL statement. -/
+every comparison (FP-15), `FunnelStrategy` only, production build only. SATISFIABLE (correction
+26 audit): the hypothesis constrains only the prefix `k < N` of `seq` and `leaf`; witness
+`p2_stay` (`N = 2`). MODEL statement. -/
 theorem stay_run_bounded {cfg : Cfg} {O : Oracles σ} (hv : cfg.Valid) (hΔmax : cfg.Δmax < ⊤)
     (seq : ℕ → DState σ) (leaf : ℕ → Leaf) :
     ∀ N, (∀ k < N, Major cfg O (leaf k) (seq k) (.cont (seq (k + 1))) ∧
@@ -343,7 +348,13 @@ restoration book at `k` is the book at `0`. Restates `SqpElastic.elastic_trigger
 infeasibility persistence stays with `infeasible_persists_under_shrink`. Termination of the route
 is `stay_run_bounded`: `Δmax < ⊤` is needed only for a route starting at `Δ = +∞`. TOLERANCE GAPS
 (PROCESS rule 7): exact ℝ halving (FP-1), ℝ width (FP-11), ℝ `h` (FP-9), NaN fails every
-comparison (FP-15), `FunnelStrategy` only, production build only. MODEL statement. -/
+comparison (FP-15), `FunnelStrategy` only, production build only. SATISFIABLE (correction 26
+audit): `seq` and `leaf` are infinite sequences, but `hroute` constrains only the X1 prefix and
+the first major after it, and `hlink` only the X1 majors, so any finite route, extended
+arbitrarily, satisfies them. Witnesses (`SqpDriverP2Model`), one per conclusion: `p2_se1` (an X1
+at `+∞`, then `FLOOR_RESTORATION`, the request) and `p2_se1_floorExit` (an X1 at `+∞`, then
+`FLOOR_EXIT_REJECT`, the floor exit); on both, `hroute` holds by construction of the two-major
+route, which says nothing about the code. MODEL statement. -/
 theorem se1_request_or_floorExit {cfg : Cfg} {O : Oracles σ} (hv : cfg.Valid)
     (hΔmax : cfg.Δmax < ⊤) (seq : ℕ → DState σ) (leaf : ℕ → Leaf)
     (hroute : ∀ k, (∀ j < k, (leaf j).label = .REJECT_SHRINK) →
