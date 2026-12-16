@@ -1593,7 +1593,7 @@ module `CriticalityFiringModels.lean` (statements docs §11, both). RULE-LEVEL.
   - Reviewed text touched by the change is marked `[CHANGED 2026-12-14, P-3]`.
 
 **2026-12-16 — SQP driver model, P1 long push (`SqpDriverRun`, `SqpDriverCases`).** Status:
-**REVIEWED 2026-12-16 (independent review @ d1741ec25 and dc1f9c46c; lead check of the prose-fix commit)** (PROCESS rule 2; statements approved by the lead at `12ca39b20`). Code pin `ef0cc6796` (tag `v0.2.0`). Every row is a statement about the MODEL of
+**REVIEWED 2026-12-16 (independent review @ d1741ec25 and dc1f9c46c; lead check @ 0c1ffb925)** (PROCESS rule 2; statements approved by the lead at `12ca39b20`). Code pin `ef0cc6796` (tag `v0.2.0`). Every row is a statement about the MODEL of
 `SqpDriver.lean`; model↔code completeness, for normal returns, is not a Lean theorem (push-site
 census plus the Linux replay, `contracts/LINUX-WORKLIST.md` LBL-0). Tolerance gaps in every row: ℝ width (FP-11),
 ℝ `h` (FP-9), NaN fails every comparison (FP-15), `FunnelStrategy` only, production build only.
@@ -1676,4 +1676,4 @@ Scope: normal returns only. Exception unwinding (callback and evaluation throws,
   (`preDispS`, `qpIn_pending`, `ansOk_qp_pending`); `exitState` writes `atStart` and keeps `λ`
   on a stopped non-finite exit; exceptions are out of scope (normal returns only); the
   consistency model above; `commit_width` tied to the leaf; the `/START` sub-label reads the
-  state's `atStart`. P1 stayed UNREVIEWED until the scoped re-review; it is now REVIEWED 2026-12-16 (independent review @ d1741ec25 and dc1f9c46c; lead check of the prose-fix commit).
+  state's `atStart`. P1 stayed UNREVIEWED until the scoped re-review; it is now REVIEWED 2026-12-16 (independent review @ d1741ec25 and dc1f9c46c; lead check @ 0c1ffb925).

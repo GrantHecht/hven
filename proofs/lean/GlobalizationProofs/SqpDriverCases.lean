@@ -4,7 +4,7 @@ import GlobalizationProofs.SqpDriverRun
 # The SQP driver transition model, P1 long push: `runMajor_cases` (pin ef0cc6796)
 
 Status: **P1 long push. REVIEWED 2026-12-16 (independent review @ d1741ec25 and dc1f9c46c;
-lead check of the prose-fix commit)** (PROCESS rule 2). Code pin `ef0cc6796` (tag `v0.2.0`).
+lead check @ 0c1ffb925)** (PROCESS rule 2). Code pin `ef0cc6796` (tag `v0.2.0`).
 
 `Major` is the graph of `runMajor` on admitted answers (`runMajor_cases`), in both directions:
 

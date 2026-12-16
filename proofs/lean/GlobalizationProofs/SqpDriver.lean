@@ -4,8 +4,8 @@ import GlobalizationProofs.SqpRetraction
 /-!
 # The SQP driver transition model, P1 top-level definitions (pin ef0cc6796, tag v0.2.0)
 
-Status: **P1. REVIEWED 2026-12-16 (independent review @ d1741ec25 and dc1f9c46c; lead check of
-the prose-fix commit).** This module holds the top-level DEFINITIONS of the
+Status: **P1. REVIEWED 2026-12-16 (independent review @ d1741ec25 and dc1f9c46c; lead check @
+0c1ffb925).** This module holds the top-level DEFINITIONS of the
 formal model of hven's SQP driver: the state record, the configuration, the oracle relations
 (named after the contract sheets in `proofs/lean/contracts/`), the conformance label inductive,
 and the per-major transition relation `Major` with one constructor per path-ending push site.

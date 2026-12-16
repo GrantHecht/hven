@@ -1,6 +1,6 @@
 # SQP driver model: P1 definitions and P2 statements (statements-first)
 
-Status: **APPROVED by the lead at `12ca39b20` (with conditions); P1 REVIEWED 2026-12-16 (independent review @ d1741ec25 and dc1f9c46c; lead check of the prose-fix commit); P2
+Status: **APPROVED by the lead at `12ca39b20` (with conditions); P1 REVIEWED 2026-12-16 (independent review @ d1741ec25 and dc1f9c46c; lead check @ 0c1ffb925); P2
 UNREVIEWED.** Code pin `ef0cc6796` (tag `v0.2.0`), re-pinned from `f651ed1f8` on 2026-12-16 by a
 byte-identity check of every cited range (`contracts/README.md` correction 15).
 Approved design: `sqp-driver-transition-design.md` (scratchpad), ruling of 2026-12-14, P0
@@ -525,7 +525,7 @@ No P2 theorem needs a "conditional on contract row X ([I], assert pending)" clau
 
 The 1,768 lines already written are about half docstrings.
 
-### P1 long-push status (2026-12-16, REVIEWED 2026-12-16 (independent review @ d1741ec25 and dc1f9c46c; lead check of the prose-fix commit))
+### P1 long-push status (2026-12-16, REVIEWED 2026-12-16 (independent review @ d1741ec25 and dc1f9c46c; lead check @ 0c1ffb925))
 
 Done, each stage green with its audits: `runMajor` (`SqpDriverRun.lean`); `runMajor_cases`,
 `runMajor_sound`, `runMajor_complete`, `accept_has_step` (`SqpDriverCases.lean`); the 26
@@ -536,7 +536,7 @@ the rule-5 consistency model (`SqpDriverModel.lean`). Corrections 8-10 below. P2
 ## 7. Corrections found while writing P1
 
 Status of the P1 items below: **REVIEWED 2026-12-16 (independent review @ d1741ec25 and
-dc1f9c46c; lead check of the prose-fix commit).**
+dc1f9c46c; lead check @ 0c1ffb925).**
 
 These are recorded in `contracts/README.md`, corrections 9-14:
 
@@ -587,7 +587,7 @@ Found in the P1 long push (2026-12-16):
 
 P1 review fix round, 2026-12-16 (lead rulings on the review of `d1741ec25`; recorded in
 `contracts/README.md` corrections 18-23; P1 stayed UNREVIEWED until the scoped re-review; it is
-now REVIEWED 2026-12-16 (independent review @ d1741ec25 and dc1f9c46c; lead check of the prose-fix commit)):
+now REVIEWED 2026-12-16 (independent review @ d1741ec25 and dc1f9c46c; lead check @ 0c1ffb925)):
 
 11. **P1 review fix round 2026-12-16, finding 1.** The QP oracle now takes the post-build,
     PRE-dispatch state (`preDispS`), so it sees the pending rung the dispatch reads (S:10292-10295,
