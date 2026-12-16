@@ -59,6 +59,16 @@ inline bool soc_should_trigger(const IpmIterate &citer, double current_infeasibi
 /// rejected correction, keep correcting only while the cap has not been
 /// reached AND the corrected trial's violation is still dropping by at least
 /// kSocViolationDecrease versus the previous violation.
+///
+/// The cause of the rejection is not read: a corrected point the FILTER (or the funnel, or the
+/// theta_max ceiling) refused continues exactly like one the Armijo or h-type test refused. This
+/// is Ipopt's rule (FilterLSAcceptor::TrySecondOrderCorrection loops on
+/// `count_soc < max_soc && !accept && theta_trial <= kappa_soc * theta_soc_old`, whatever
+/// CheckAcceptabilityOfTrialPoint rejected on), and a deliberate departure from the paper's
+/// Algorithm A, whose Step A-5.7 abandons the correction loop (to A-5.10) as soon as a corrected
+/// point lies in the filter. Both stop on the A-5.9 violation test; the difference is only
+/// further corrections after a filter refusal, each one back-substitution, none accepted
+/// unless it then passes every test.
 inline bool soc_should_continue(double trial_violation, double prev_violation, int corrections_done,
                                 int max_soc) {
     if (corrections_done >= max_soc)
