@@ -180,6 +180,15 @@ class SwitchingAcceptance : public AcceptanceStrategy {
     /// Abstract base: only a concrete filter/funnel subclass may construct.
     SwitchingAcceptance() = default;
 
+    /// True when a reset() is a barrier-parameter event inside a phase whose θ_min/θ_max stay
+    /// fixed (set_fixed_switching_bounds; experimental `ipm.line_search_alpha_min`), and false
+    /// at a phase begin (reset_phase()), at a restoration entry (stash_switching_bounds()) and
+    /// off the key. Read by a subclass's reset_bounds()/initialize_bounds() for state whose
+    /// lifetime is the phase's, like the switching bounds'.
+    bool reset_keeps_phase_state() const {
+        return fixed_switching_bounds_ && theta_bounds_initialized_;
+    }
+
     /// Called once, lazily, at the first post-reset() acceptance test (i.e.
     /// phase start); lets the filter clear its list / the funnel set its
     /// initial width from theta_0.

@@ -2478,7 +2478,9 @@ void FilterAcceptance::initialize_bounds(double theta_0) {
     (void)theta_0;
     filter_.clear();
     successive_filter_rejections_ = 0;
-    n_filter_resets_ = 0;
+    // The clear budget is the phase's under set_fixed_switching_bounds (see reset_bounds()).
+    if (!reset_keeps_phase_state())
+        n_filter_resets_ = 0;
     last_rejection_was_filter_ = false;
 }
 
@@ -2487,7 +2489,16 @@ void FilterAcceptance::reset_bounds() {
     // the next θ₀ capture re-arms a clean per-phase filter.
     filter_.clear();
     successive_filter_rejections_ = 0;
-    n_filter_resets_ = 0;
+    // Under the experimental `ipm.line_search_alpha_min` the clear budget n_filter_resets_ is
+    // spent over the phase, not per barrier subproblem: a mu event keeps the count, and only a
+    // phase begin or a restoration entry (a fresh acceptor: Ipopt initializes the restoration
+    // algorithm's line search at every PerformRestoration) zeroes it. kFilterMaxResets then
+    // bounds the clears of the whole phase, so the filter is cleared finitely often. (Ipopt's
+    // own count is never incremented -- FilterLSAcceptor reads n_filter_resets_ against
+    // max_filter_resets but nothing advances it -- so its cap is inert.) Off the key, per
+    // barrier subproblem (v0.2.0).
+    if (!reset_keeps_phase_state())
+        n_filter_resets_ = 0;
     last_rejection_was_filter_ = false;
     restoration_start_prepared_ = false;
     // Reset invariant (see (6) in filter_acceptance.h): inside the feasibility

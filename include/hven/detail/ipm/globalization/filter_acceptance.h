@@ -286,7 +286,8 @@ class FilterAcceptance final : public SwitchingAcceptance {
 
     Filter filter_;
 
-    /// Reset-heuristic state; all zeroed by reset_bounds().
+    /// Reset-heuristic state; all zeroed by reset_bounds() (n_filter_resets_ not at a mu event
+    /// under set_fixed_switching_bounds: the clear budget is then the phase's).
     int successive_filter_rejections_ = 0;
     int n_filter_resets_ = 0;
     bool last_rejection_was_filter_ = false;

@@ -590,6 +590,34 @@ TEST(FilterAcceptance, ResetClearsEverythingAndReArms) {
     EXPECT_DOUBLE_EQ(theta_add, (1.0 - kFilterGammaTheta) * 2.0);
 }
 
+// Under set_fixed_switching_bounds (experimental ipm.line_search_alpha_min) the clear budget is
+// the phase's: a barrier-parameter reset() keeps the count, reset_phase() zeroes it. Off the key
+// every reset() zeroes it (v0.2.0).
+TEST(FilterAcceptance, ClearBudgetSpansThePhaseUnderFixedSwitchingBounds) {
+    for (const bool key : {false, true}) {
+        FilterAcceptance a;
+        a.set_fixed_switching_bounds(key);
+        FilterPrimeCeilingReject(a, 4.0);
+        ASSERT_TRUE(FilterHType(a, 4.0, 20.0, 1.0, 20.0)); // seed E
+        for (int i = 1; i <= kFilterResetTrigger; ++i) {
+            FilterMembershipReject(a);
+            FilterFTypeAccept(a);
+        }
+        ASSERT_EQ(a.filter_resets(), 1) << "key " << key;
+
+        a.reset(); // a barrier-parameter event
+        EXPECT_EQ(a.filter_resets(), key ? 1 : 0) << "key " << key;
+        // The next acceptance test runs the lazy initialize_bounds (a ceiling reject, as in
+        // FilterPrimeCeilingReject, whose zero-count check does not hold on the key).
+        EXPECT_FALSE(a.is_iterate_acceptable(pm(4.0, 0.0, 0.0), pm(8.0e4, 0.0, 0.0),
+                                             pm(0.0, 0.0, 0.0), 1.0, 1.0));
+        EXPECT_EQ(a.filter_resets(), key ? 1 : 0) << "key " << key;
+
+        a.reset_phase(); // a phase begin
+        EXPECT_EQ(a.filter_resets(), 0) << "key " << key;
+    }
+}
+
 // ===========================================================================
 // The free-mode barrier hook (experimental ipm.acceptance_reset_on_free_mu): the
 // stored pairs carry phi of an earlier barrier parameter and are discarded; the
