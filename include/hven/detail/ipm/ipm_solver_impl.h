@@ -57,6 +57,7 @@ class RecoveryDispatchGate_FilterSelectionConstructsFilterAcceptance_Test;
 class RecoveryDispatchGate_MonitoredSelectionConstructsMonitoredGovernor_Test;
 class RecoveryDispatchGate_ClassicAdaptiveSelectionConstructsClassicAdaptiveGovernor_Test;
 class RecoveryDispatchGate_MeritPenaltyRuleSelectionReachesTheStrategy_Test;
+struct NestedRestorationProbe;
 
 namespace hven {
 struct IpmPolishData;
@@ -911,6 +912,9 @@ class IpmSolverImpl {
     friend class ::
         RecoveryDispatchGate_ClassicAdaptiveSelectionConstructsClassicAdaptiveGovernor_Test;
     friend class ::RecoveryDispatchGate_MeritPenaltyRuleSelectionReachesTheStrategy_Test;
+    // tests/ipm/test_nested_restoration_solver.cpp: reads the acceptance strategy, the
+    // restoration phase's state and the governor's mode while a solve runs.
+    friend struct ::NestedRestorationProbe;
 
     IpmOptions opts_;
     // The resolved experimental configuration (resolved at construction and set_options(),

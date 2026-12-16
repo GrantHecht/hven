@@ -26,6 +26,7 @@ set(_hven_ipm_sources
     test_line_search_alpha_min.cpp
     test_merit_rules.cpp
     test_monitored_governor.cpp
+    test_nested_restoration_solver.cpp
     test_nlp_multiplier_seeding.cpp
     test_objective_scale_reporting.cpp
     test_proximal_restoration.cpp
