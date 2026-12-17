@@ -445,12 +445,11 @@ theorem restoStep_eqb {q : DState σ} {o₁ o₂ : SubOut σ} :
   by_cases h : RefuseEntry cfg q false ∨ RefuseBudget cfg q
   · rw [restoStep_refuse h]; rfl
   · rw [not_or] at h
-    rcases restoStep_admitted (o₁ := o₁) (o₂ := o₂) h.1 h.2 with he | ⟨q', o, x, hq, he⟩
-    · rw [he]; rfl
-    · rcases hq with ⟨rfl, -⟩ | ⟨rfl, -⟩ <;>
-      rcases he with ⟨-, -, he⟩ | he <;> rw [he] <;>
-      simp [RestoResult.st, resumeState, exitState, admitState] <;> split <;>
-      split_ifs <;> simp
+    obtain ⟨q', o, x, hq, he⟩ := restoStep_admitted (o₁ := o₁) (o₂ := o₂) h.1 h.2
+    rcases hq with ⟨rfl, -⟩ | ⟨rfl, -⟩ <;>
+    rcases he with ⟨-, -, he⟩ | he <;> rw [he] <;>
+    simp [RestoResult.st, resumeState, exitState, admitState] <;> split <;>
+    split_ifs <;> simp
 
 theorem restoOutcome_cont_eqb {arm : FinishArm} {res : RestoResult σ} {s' : DState σ}
     (h : restoOutcome a arm res = .cont s') : s'.eqb = res.st.eqb := by

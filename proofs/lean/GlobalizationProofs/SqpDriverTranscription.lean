@@ -418,44 +418,42 @@ theorem restoStep_refuse {o₁ o₂ : SubOut σ} (h : RefuseEntry cfg s false �
 /-- **RS-4/RS-13: past the refusals, the first phase is admitted** (S:7262-7277): the result's
 state descends from `admitState s false o₁` (one entry counted, `used`, the spend), and the
 all-rows continuation is entered only with `allRows = true` (no second count; depth ≤ 1). The
-outcomes: a resume writes RS-8 at the phase's state; an exit writes RS-10/11/15. The first
-disjunct (`.refused (admitState s false o₁)`, the continuation's budget refusal) NEVER HOLDS
-since the P1 model correction (correction 33, UNREVIEWED): `restoStep` has no such branch, since
-R3's guard implies the budget (S:8411 vs S:7245). It is kept so that the statement is unchanged;
-the proof no longer produces it. INVALIDATED BY: a change to the admission writes or to R3's
-continuation (S:8406-8417). -/
+outcomes: a resume writes RS-8 at the phase's state; an exit writes RS-10/11/15. There is no
+refusal outcome: the continuation's budget refusal (`.refused (admitState s false o₁)`) cannot
+occur since the P1 model correction (correction 33), because `restoStep` has no such branch (R3's
+guard implies the budget, S:8411 vs S:7245). INVALIDATED BY: a change to the admission writes or
+to R3's continuation (S:8406-8417). -/
 theorem restoStep_admitted {o₁ o₂ : SubOut σ} (h₁ : ¬ RefuseEntry cfg s false)
     (h₂ : ¬ RefuseBudget cfg s) :
-    restoStep cfg s o₁ o₂ = .refused (admitState s false o₁) ∨
-      (∃ q o x, (q = admitState s false o₁ ∧ o = o₁ ∨
-                 q = admitState (admitState s false o₁) true o₂ ∧ o = o₂) ∧
-        ((ResumeGate cfg s.ev.h o ∧ o.xr = some x ∧
-            restoStep cfg s o₁ o₂ = .resumed (resumeState cfg q o x)) ∨
-          restoStep cfg s o₁ o₂ = .exited (exitState q o))) := by
+    ∃ q o x, (q = admitState s false o₁ ∧ o = o₁ ∨
+               q = admitState (admitState s false o₁) true o₂ ∧ o = o₂) ∧
+      ((ResumeGate cfg s.ev.h o ∧ o.xr = some x ∧
+          restoStep cfg s o₁ o₂ = .resumed (resumeState cfg q o x)) ∨
+        restoStep cfg s o₁ o₂ = .exited (exitState q o)) := by
   unfold restoStep
   rw [ite_eq_right h₁, ite_eq_right h₂]
   cases hx₁ : o₁.xr with
   | none =>
-    exact Or.inr ⟨_, o₁, s.x, Or.inl ⟨rfl, rfl⟩, Or.inr rfl⟩
+    exact ⟨_, o₁, s.x, Or.inl ⟨rfl, rfl⟩, Or.inr rfl⟩
   | some x₁ =>
     dsimp only
     by_cases h3 : o₁.kktFin = true ∧ o₁.r3 = true
     · rw [ite_eq_left h3]
       cases hx₂ : o₂.xr with
-      | none => exact Or.inr ⟨_, o₂, s.x, Or.inr ⟨rfl, rfl⟩, Or.inr rfl⟩
+      | none => exact ⟨_, o₂, s.x, Or.inr ⟨rfl, rfl⟩, Or.inr rfl⟩
       | some x₂ =>
         dsimp only
         by_cases hg : ResumeGate cfg s.ev.h o₂
         · rw [ite_eq_left hg]
-          exact Or.inr ⟨_, o₂, x₂, Or.inr ⟨rfl, rfl⟩, Or.inl ⟨hg, hx₂, rfl⟩⟩
+          exact ⟨_, o₂, x₂, Or.inr ⟨rfl, rfl⟩, Or.inl ⟨hg, hx₂, rfl⟩⟩
         · rw [ite_eq_right hg]
-          exact Or.inr ⟨_, o₂, x₂, Or.inr ⟨rfl, rfl⟩, Or.inr rfl⟩
+          exact ⟨_, o₂, x₂, Or.inr ⟨rfl, rfl⟩, Or.inr rfl⟩
     · rw [ite_eq_right h3]
       by_cases hg : ResumeGate cfg s.ev.h o₁
       · rw [ite_eq_left hg]
-        exact Or.inr ⟨_, o₁, x₁, Or.inl ⟨rfl, rfl⟩, Or.inl ⟨hg, hx₁, rfl⟩⟩
+        exact ⟨_, o₁, x₁, Or.inl ⟨rfl, rfl⟩, Or.inl ⟨hg, hx₁, rfl⟩⟩
       · rw [ite_eq_right hg]
-        exact Or.inr ⟨_, o₁, x₁, Or.inl ⟨rfl, rfl⟩, Or.inr rfl⟩
+        exact ⟨_, o₁, x₁, Or.inl ⟨rfl, rfl⟩, Or.inr rfl⟩
 
 /-- **RS-4 entries count admissions** (S:7264). The result counts one entry exactly when the
 first phase was admitted, whatever the outcome; the continuation adds none (RS-13). -/
@@ -467,12 +465,11 @@ theorem restoStep_entries {o₁ o₂ : SubOut σ} :
   · rw [restoStep_refuse h, ite_eq_left h]; rfl
   · rw [ite_eq_right h]
     rw [not_or] at h
-    rcases restoStep_admitted (o₁ := o₁) (o₂ := o₂) h.1 h.2 with he | ⟨q, o, x, hq, he⟩
-    · rw [he]; rfl
-    · rcases hq with ⟨rfl, -⟩ | ⟨rfl, -⟩ <;>
-      rcases he with ⟨-, -, he⟩ | he <;> rw [he] <;>
-      simp [RestoResult.st, resumeState, exitState, admitState] <;> split <;>
-      (try split_ifs) <;> rfl
+    obtain ⟨q, o, x, hq, he⟩ := restoStep_admitted (o₁ := o₁) (o₂ := o₂) h.1 h.2
+    rcases hq with ⟨rfl, -⟩ | ⟨rfl, -⟩ <;>
+    rcases he with ⟨-, -, he⟩ | he <;> rw [he] <;>
+    simp [RestoResult.st, resumeState, exitState, admitState] <;> split <;>
+    (try split_ifs) <;> rfl
 
 /-- **The shell never commits and never arms the rollback** (RS-8, RS-10/11/15 write neither
 `steps_accepted` nor `rollback`; S:7193-8771). -/
@@ -482,12 +479,11 @@ theorem restoStep_frame {o₁ o₂ : SubOut σ} :
   by_cases h : RefuseEntry cfg s false ∨ RefuseBudget cfg s
   · rw [restoStep_refuse h]; exact ⟨rfl, rfl⟩
   · rw [not_or] at h
-    rcases restoStep_admitted (o₁ := o₁) (o₂ := o₂) h.1 h.2 with he | ⟨q, o, x, hq, he⟩
-    · rw [he]; exact ⟨rfl, rfl⟩
-    · rcases hq with ⟨rfl, -⟩ | ⟨rfl, -⟩ <;>
-      rcases he with ⟨-, -, he⟩ | he <;> rw [he] <;>
-      simp [RestoResult.st, resumeState, exitState, admitState] <;> split <;>
-      (try split_ifs) <;> simp
+    obtain ⟨q, o, x, hq, he⟩ := restoStep_admitted (o₁ := o₁) (o₂ := o₂) h.1 h.2
+    rcases hq with ⟨rfl, -⟩ | ⟨rfl, -⟩ <;>
+    rcases he with ⟨-, -, he⟩ | he <;> rw [he] <;>
+    simp [RestoResult.st, resumeState, exitState, admitState] <;> split <;>
+    (try split_ifs) <;> simp
 
 /-- **RS-8: the resume writes** (S:8464-8501): the accepted count is marked, `rej`, `counted`,
 `qpFail` and the rungs are cleared, the radius restarts, the full-step watch and mode end, the
@@ -502,11 +498,10 @@ theorem restoStep_resumed {o₁ o₂ : SubOut σ} {s' : DState σ}
   by_cases hr : RefuseEntry cfg s false ∨ RefuseBudget cfg s
   · rw [restoStep_refuse hr] at h; cases h
   · rw [not_or] at hr
-    rcases restoStep_admitted (o₁ := o₁) (o₂ := o₂) hr.1 hr.2 with he | ⟨q, o, x, hq, he⟩
-    · rw [he] at h; cases h
-    · rcases he with ⟨-, -, he⟩ | he <;> rw [he] at h <;> cases h
-      rcases hq with ⟨rfl, -⟩ | ⟨rfl, -⟩ <;>
-        exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    obtain ⟨q, o, x, hq, he⟩ := restoStep_admitted (o₁ := o₁) (o₂ := o₂) hr.1 hr.2
+    rcases he with ⟨-, -, he⟩ | he <;> rw [he] at h <;> cases h
+    rcases hq with ⟨rfl, -⟩ | ⟨rfl, -⟩ <;>
+      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 /-- The exit writes touch only `x`, `λ`, `atStart` and the latch. -/
 theorem exitState_frame (q : DState σ) (o : SubOut σ) :
@@ -529,12 +524,11 @@ theorem restoStep_exited {o₁ o₂ : SubOut σ} {s' : DState σ}
   by_cases hr : RefuseEntry cfg s false ∨ RefuseBudget cfg s
   · rw [restoStep_refuse hr] at h; cases h
   · rw [not_or] at hr
-    rcases restoStep_admitted (o₁ := o₁) (o₂ := o₂) hr.1 hr.2 with he | ⟨q, o, x, hq, he⟩
-    · rw [he] at h; cases h
-    · rcases he with ⟨-, -, he⟩ | he <;> rw [he] at h <;> cases h
-      obtain ⟨e1, e2, e3, e4, e5, e6, e7, e8⟩ := exitState_frame q o
-      rw [e1, e2, e3, e4, e5, e6, e7, e8]
-      rcases hq with ⟨rfl, -⟩ | ⟨rfl, -⟩ <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    obtain ⟨q, o, x, hq, he⟩ := restoStep_admitted (o₁ := o₁) (o₂ := o₂) hr.1 hr.2
+    rcases he with ⟨-, -, he⟩ | he <;> rw [he] at h <;> cases h
+    obtain ⟨e1, e2, e3, e4, e5, e6, e7, e8⟩ := exitState_frame q o
+    rw [e1, e2, e3, e4, e5, e6, e7, e8]
+    rcases hq with ⟨rfl, -⟩ | ⟨rfl, -⟩ <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 /-! ## 3. The dispatch input carries the pending rung (lead ruling, P1 review finding 1) -/
 

@@ -1622,9 +1622,9 @@ Scope: normal returns only. Exception unwinding (callback and evaluation throws,
   constructor's anchor and "INVALIDATED BY" line. They record the permissive half of the
   corrected ST-2 set as guard facts: F1's guard has no floor conjunct, and the rung guards
   exclude only a shrink rung at the floor. The restoration shell: `restoStep_refuse` (RS-1/RS-2
-  refusals are frames), `restoStep_admitted` (RS-4/RS-13 the outcomes past the refusals; its first disjunct, the
-  continuation's budget refusal, never holds since the P1 model correction, correction 33,
-  UNREVIEWED),
+  refusals are frames), `restoStep_admitted` (RS-4/RS-13 the outcomes past the refusals: a resume or an exit, from
+  the first phase or the continuation; the continuation's budget refusal does not occur, since the
+  P1 model correction, correction 33, and the statement has no refusal disjunct),
   `restoStep_entries` (entries count admissions, finding 5), `restoStep_frame` (the shell never
   commits or arms the rollback), `restoStep_resumed` (RS-8 writes), `restoStep_exited`
   (RS-10/11/15: only `x`, `λ`, `atStart`, the latch and the book move; `exitState` writes
@@ -1692,8 +1692,9 @@ Scope: normal returns only. Exception unwinding (callback and evaluation throws,
   continuation's budget refusal is removed from `restoStep` (unreachable in the code: R3's guard
   at S:8411 is its negation on the same values, recorded in `r3`); `Ans.eqbB` / `Ans.dropB` are
   read as the build's net equality-basis effect, B2's reduce refusal included (B2 fires only on
-  a stale major). No theorem statement changes; only `restoStep_admitted`'s proof changes (its
-  first disjunct is now never produced). The statements that quantify over `Major`, `Resto`,
+  a stale major). `restoStep_admitted`'s statement was then strengthened (cleanup after review): its first
+  disjunct, the refusal that is never produced, is removed, and its uses adapted; no other theorem
+  statement changes. The statements that quantify over `Major`, `Resto`,
   `RestoOk` or `restoStep` now range over the corrected definitions.
 
 **2026-12-16 — SQP driver model, P2 (`SqpDriverFrames`, `SqpDriverRadiusBook`, `SqpDriverStay`,

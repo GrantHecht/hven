@@ -196,12 +196,11 @@ theorem restoStep_Δ {q : DState σ} {o₁ o₂ : SubOut σ} :
   by_cases h : RefuseEntry cfg q false ∨ RefuseBudget cfg q
   · rw [restoStep_refuse h]; exact Or.inl rfl
   · rw [not_or] at h
-    rcases restoStep_admitted (o₁ := o₁) (o₂ := o₂) h.1 h.2 with he | ⟨q', o, x, hq, he⟩
-    · rw [he]; exact Or.inl rfl
-    · rcases he with ⟨-, -, he⟩ | he <;> rw [he]
-      · exact Or.inr rfl
-      · left; rw [RestoResult.st, (exitState_frame q' o).2.2.1]
-        rcases hq with ⟨rfl, -⟩ | ⟨rfl, -⟩ <;> rfl
+    obtain ⟨q', o, x, hq, he⟩ := restoStep_admitted (o₁ := o₁) (o₂ := o₂) h.1 h.2
+    rcases he with ⟨-, -, he⟩ | he <;> rw [he]
+    · exact Or.inr rfl
+    · left; rw [RestoResult.st, (exitState_frame q' o).2.2.1]
+      rcases hq with ⟨rfl, -⟩ | ⟨rfl, -⟩ <;> rfl
 
 /-- A refused or exited restoration leaves the requester's radius and keeps its book apart from
 the admission count. -/

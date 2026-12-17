@@ -486,8 +486,8 @@ verified against the code at `ef0cc6796`, in one commit so the re-review can sco
     `s₁.iter = s.iter` and `s₁.spentResto = s.spentResto + o₁.spent`, `o₁.spent` being the first
     call's folded spend (RS-6), so `RefuseBudget cfg s₁` is exactly the code's recursive test, and
     R3's budget conjunct is its negation. Removal was cheap: only `restoStep_admitted`'s proof
-    changes. Its statement is unchanged, and its first disjunct (`.refused (admitState s false
-    o₁)`) is now never produced; the docstring says so. Every other proof re-closes unchanged.
+    changed. Its first disjunct (`.refused (admitState s false o₁)`) was then never produced and
+    has since been removed from the statement (cleanup after review). Every other proof re-closes unchanged.
     The budget conjunct is recorded in the bit `r3` (`SubOut.r3`, RS-13). RS-3's "Scope (P1
     correction)" note and correction 10 are corrected: the continuation's refusal was a dead
     path, and every model refusal returns the requester's state.

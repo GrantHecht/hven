@@ -66,12 +66,11 @@ theorem restoStep_iter {q : DState σ} {o₁ o₂ : SubOut σ} :
   by_cases h : RefuseEntry cfg q false ∨ RefuseBudget cfg q
   · rw [restoStep_refuse h]; rfl
   · rw [not_or] at h
-    rcases restoStep_admitted (o₁ := o₁) (o₂ := o₂) h.1 h.2 with he | ⟨q', o, x, hq, he⟩
-    · rw [he]; rfl
-    · rcases hq with ⟨rfl, -⟩ | ⟨rfl, -⟩ <;>
-      rcases he with ⟨-, -, he⟩ | he <;> rw [he] <;>
-      simp [RestoResult.st, resumeState, exitState, admitState] <;> split <;>
-      (try split_ifs) <;> rfl
+    obtain ⟨q', o, x, hq, he⟩ := restoStep_admitted (o₁ := o₁) (o₂ := o₂) h.1 h.2
+    rcases hq with ⟨rfl, -⟩ | ⟨rfl, -⟩ <;>
+    rcases he with ⟨-, -, he⟩ | he <;> rw [he] <;>
+    simp [RestoResult.st, resumeState, exitState, admitState] <;> split <;>
+    (try split_ifs) <;> rfl
 
 theorem resto_iter {q s' : DState σ} {cand : Option (Vec σ.n)} {res : RestoResult σ}
     {arm : FinishArm} (hR : Resto cfg O q cand res) (he : restoOutcome a arm res = .cont s') :
