@@ -3120,8 +3120,10 @@ double MonotoneBarrierGovernor::update_barrier(
         ctx.restoration_ && ctx.restoration_->is_active() && ctx.restoration_->is_nested();
     const bool no_decrease = (first_update_ && nested) || ctx.in_watchdog_;
     first_update_ = false;
-    // WB06's s_d, s_c over the original problem's multipliers (the class doc): y = the equality
-    // and inequality multipliers, z = the inequality (slack bound) and variable-bound multipliers.
+    // WB06's s_d, s_c over the multipliers of the problem the phase solves (the class doc): y = the
+    // equality and inequality multipliers, z = the inequality (slack bound) and variable-bound
+    // multipliers and, inside a nested l1 phase, the elastic pairs' bound multipliers (WB06 Sec.
+    // 3.3.1: the phase is Algorithm A on (31), whose bounded variables include n and p).
     double y_l1 = 0.0, z_l1 = 0.0;
     double z_count = ctx.inequal_cons_;
     if (ctx.equal_cons_ > 0)
@@ -3135,6 +3137,13 @@ double MonotoneBarrierGovernor::update_barrier(
         z_l1 += ctx.bound_duals_->z_lower_.lpNorm<1>() + ctx.bound_duals_->z_upper_.lpNorm<1>();
         z_count += static_cast<double>(ctx.bound_duals_->z_lower_.size() +
                                        ctx.bound_duals_->z_upper_.size());
+    }
+    if (nested) {
+        double elastic_l1 = 0.0;
+        int elastic_count = 0;
+        ctx.restoration_->nested_multiplier_l1(elastic_l1, elastic_count);
+        z_l1 += elastic_l1;
+        z_count += static_cast<double>(elastic_count);
     }
     double s_d = 1.0, s_c = 1.0;
     error_scaling(y_l1, static_cast<double>(ctx.equal_cons_ + ctx.inequal_cons_), z_l1, z_count,
@@ -3386,6 +3395,11 @@ void NestedL1Restoration::nested_complementarity(double &sum, double &min_comp, 
     accumulate(p_e_, z_pe_);
     accumulate(n_i_, z_ni_);
     accumulate(p_i_, z_pi_);
+}
+
+void NestedL1Restoration::nested_multiplier_l1(double &l1, int &count) const {
+    l1 = z_ne_.lpNorm<1>() + z_pe_.lpNorm<1>() + z_ni_.lpNorm<1>() + z_pi_.lpNorm<1>();
+    count = static_cast<int>(z_ne_.size() + z_pe_.size() + z_ni_.size() + z_pi_.size());
 }
 
 void NestedL1Restoration::condensed_residuals(double mu,

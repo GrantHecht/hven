@@ -199,6 +199,7 @@ class NestedL1Restoration final : public RestorationStrategy {
 
     void nested_complementarity(double &sum, double &min_comp, double &max_comp,
                                 int &count) const override;
+    void nested_multiplier_l1(double &l1, int &count) const override;
 
     void condensed_residuals(double mu, const Eigen::Ref<const Eigen::VectorXd> &eq_residuals,
                              const Eigen::Ref<const Eigen::VectorXd> &iq_residuals,

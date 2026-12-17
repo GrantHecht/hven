@@ -805,6 +805,49 @@ TEST(MonoBarWiring, NoDecreaseAtTheFirstUpdateOfANestedPhaseOnly) {
     EXPECT_LT(MonoBarUpdate(g2, ctx2, d2, event), 0.1);
 }
 
+// WB06 (5)-(6) on the restoration problem as a whole: inside a nested phase the elastic pairs'
+// bound multipliers z_n, z_p are multipliers of the phase's problem (31), so they enter s_d and s_c
+// with their count (two per row). Entered at mu 0.1 with zero residuals every pair has
+// z_n = z_p = rho = 1e3 (z_n + z_p = 2 rho): over the drive's 1 equality and 2 inequality rows
+// s_d = ((7 + 2.25) + (2.25 + 6000)) / (3 + 2 + 6) / 100 = 5.465 and s_c = 6002.25 / 8 / 100 =
+// 7.503. Stationarity 3 then passes the test 3 / 5.465 <= 10 mu = 1 and mu decreases; without
+// the elastic multipliers (s_d = 1) 3 > 1 holds it. The first update in the phase never
+// decreases (Ipopt first_iter_resto_), so the second one is read.
+TEST(MonoBarWiring, TheNestedPhasesElasticMultipliersScaleItsBarrierError) {
+    MonGovMonotoneDrive d;
+    hven::detail::NestedL1Restoration resto;
+    resto.enter_nested(hven::detail::ProgressMeasures{}, d.xsl_.head(2), Eigen::VectorXd::Zero(1),
+                       Eigen::VectorXd::Zero(2), 0.1);
+    double l1 = 0.0;
+    int count = 0;
+    resto.nested_multiplier_l1(l1, count);
+    EXPECT_EQ(count, 6);
+    EXPECT_NEAR(l1, 6000.0, 1e-9);
+    d.inert_.restoration_ = &resto;
+    SolverContext ctx = d.inert_.ctx();
+    MonotoneBarrierGovernor g;
+    Eigen::VectorXd dxsl = Eigen::VectorXd::Zero(7), temp = Eigen::VectorXd::Zero(7);
+    MonGovUnusedMechanism mech;
+    bool event = false;
+    const IpmIterate stationarity3 = MonGovIterate(3.0, 0, 0, 0.1);
+    EXPECT_DOUBLE_EQ(g.update_barrier(hven::IpmBarrierMode::kLoqo, 0.1, 0.1, 0.1, d.xsl_, d.rhs_,
+                                      dxsl, temp, mech, ctx, d.barr_obj_, stationarity3, event),
+                     0.1);
+    EXPECT_FALSE(event);
+    const double mu = g.update_barrier(hven::IpmBarrierMode::kLoqo, 0.1, 0.1, 0.1, d.xsl_, d.rhs_,
+                                       dxsl, temp, mech, ctx, d.barr_obj_, stationarity3, event);
+    EXPECT_LT(mu, 0.1);
+    EXPECT_TRUE(event);
+    // Outside a phase the same iterate holds mu (s_d = 1 over the original multipliers).
+    MonGovMonotoneDrive d2;
+    SolverContext ctx2 = d2.inert_.ctx();
+    MonotoneBarrierGovernor g2;
+    EXPECT_DOUBLE_EQ(g2.update_barrier(hven::IpmBarrierMode::kLoqo, 0.1, 0.1, 0.1, d2.xsl_, d2.rhs_,
+                                       dxsl, temp, mech, ctx2, d2.barr_obj_, stationarity3, event),
+                     0.1);
+    EXPECT_FALSE(event);
+}
+
 // W&B 2006 Sec. 3.9: the tiny-step flag forces one decrease although the test fails; at the floor
 // it reports the floor (TINY_STEP_DETECTED).
 TEST(MonoBarSchedule, TheTinyStepFlagForcesOneDecreaseAndFlagsTheFloor) {

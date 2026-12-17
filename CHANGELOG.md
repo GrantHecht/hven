@@ -64,6 +64,11 @@
   `advanced.step_length_rule = kAllMinimum`): the soft restoration step applied its step length
   twice.** The direction already carried min(alpha_primal, alpha_dual) on every block, and the
   side with the larger limit was scaled by it again. Under the default step rule nothing changes.
+- **Fixed (`ipm.monotone_barrier` inside a nested restoration phase): the barrier test's
+  multiplier scaling omitted the elastic multipliers.** Waechter-Biegler 2006 (5) scales the
+  stationarity and complementarity of the phase's problem by its multipliers' averages s_d, s_c;
+  the elastic pairs' bound multipliers (two per row, near 2 rho in sum) now enter both averages
+  and their counts.
 - **Fixed (experimental `ipm.gradient_scaling`, `ipm.relax_inequality_rows`): the row scaling and
   the relaxation stayed on the program after the solve.** Both are removed when the solve ends,
   an exception included; before, anything else evaluating the program until the next

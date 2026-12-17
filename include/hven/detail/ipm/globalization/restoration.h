@@ -225,6 +225,18 @@ class RestorationStrategy {
             "does not implement the nested restoration surface");
     }
 
+    /// @brief The 1-norm of the elastic bound multipliers (z_n and z_p over every equality- and
+    /// inequality-channel row) and their count, the restoration problem's share of the
+    /// multiplier averages of Waechter & Biegler 2006 (5)-(6) (s_d, s_c). Both outputs are
+    /// reinitialized by the call (0 and 0 when no elastic rows exist).
+    virtual void nested_multiplier_l1(double &l1, int &count) const {
+        (void)l1;
+        (void)count;
+        throw std::logic_error(
+            "RestorationStrategy::nested_multiplier_l1 called on a strategy that "
+            "does not implement the nested restoration surface");
+    }
+
     /// Condensed constraint-row right-hand sides (r-tilde), given the live
     /// barrier parameter and the CURRENT residual values and multipliers.
     virtual void condensed_residuals(double mu,

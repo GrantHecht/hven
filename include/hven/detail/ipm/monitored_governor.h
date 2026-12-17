@@ -221,9 +221,11 @@ class MonitoredBarrierGovernor : public BarrierGovernor {
 ///     (m + n)) / s_max and s_c = max(s_max, ||z||_1 / n) / s_max, s_max = 100, as Ipopt's
 ///     ComputeOptimalityErrorScaling forms them over its multipliers: y = the equality and
 ///     inequality row multipliers, z = the variable-bound multipliers and the slacks' bound
-///     multipliers (hven's inequality multiplier is both, so it is counted in y and in z). The
-///     elastic multipliers of a nested phase are not in the averages. The monitored mode and
-///     hven's own convergence test (E_0) are unscaled;
+///     multipliers (hven's inequality multiplier is both, so it is counted in y and in z) and,
+///     inside a nested l1 phase, the elastic pairs' bound multipliers z_n, z_p (two per row, in
+///     the sums and the counts: the phase's problem (31) as a whole). These scaled errors are
+///     formed here only: the monitored mode, hven's own convergence test (E_0) -- in and out of a
+///     nested phase -- and the trace are unscaled;
 ///   - the floor's tol is the smallest of the complementarity, optimality and feasibility
 ///     tolerances (the monitored mode omits the feasibility tolerance);
 ///   - no decrease while a watchdog window is open: the watchdog compares phi_mu at two iterates
