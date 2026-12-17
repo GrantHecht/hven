@@ -1683,6 +1683,16 @@ void hven::detail::IpmSolverImpl::enter_feasibility_restoration(Eigen::VectorXd 
     }
 
     this->acceptance_->notify_switch_to_feasibility(entry);
+    // A nested phase keeps its own inertia-correction memory, as Ipopt's restoration algorithm
+    // has its own PDPerturbationHandler, initialized at each call: delta_w^last and the degeneracy
+    // latch start fresh in the phase, and the original problem's come back on the return
+    // (leave_restoration).
+    if (this->restoration_->is_nested()) {
+        this->resto_stashed_ic_delta_last_ = this->ic_delta_last_;
+        this->resto_stashed_dc_latched_ = this->dc_latched_;
+        this->ic_delta_last_ = 0.0;
+        this->dc_latched_ = false;
+    }
     // Reset the recovery chain across the mode switch (see the entry rationale at
     // the kSwitchToFeasibility case). Once per transition.
     this->recovery_->reset();
@@ -1762,6 +1772,11 @@ void hven::detail::IpmSolverImpl::leave_restoration(const ProgressMeasures &meas
     if (restore_stashed_mu) {
         mu = this->stashed_mu_;
         this->governor_->reset();
+    }
+    // The original problem's inertia-correction memory, kept at the nested entry.
+    if (this->restoration_->is_nested()) {
+        this->ic_delta_last_ = this->resto_stashed_ic_delta_last_;
+        this->dc_latched_ = this->resto_stashed_dc_latched_;
     }
     // A tightened phase tolerance belongs to the phase (exact no-op when it was not tightened);
     // so does the phase acceptance history's mu (it must never reach the original problem's).

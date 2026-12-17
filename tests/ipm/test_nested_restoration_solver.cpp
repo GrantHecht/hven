@@ -174,6 +174,8 @@ struct NestedRestorationProbe {
         return s.resto_entry_z_lower_;
     }
     static double stashed_mu(const IpmSolverImpl &s) { return s.stashed_mu_; }
+    static double ic_delta_last(const IpmSolverImpl &s) { return s.ic_delta_last_; }
+    static bool dc_latched(const IpmSolverImpl &s) { return s.dc_latched_; }
     static const hven::detail::BoundSet *bounds(const IpmSolverImpl &s) { return s.bounds_; }
     static std::unique_ptr<hven::detail::GlobalizationMechanism> &mechanism(IpmSolverImpl &s) {
         return s.mechanism_;
@@ -284,6 +286,8 @@ class RecordingWrapper final : public AcceptanceStrategy {
         }
         if (const auto *s = dynamic_cast<const hven::detail::SwitchingAcceptance *>(inner_.get()))
             theta_max_at_entry_.push_back(s->theta_max());
+        ic_memory_at_entry_.push_back({NestedRestorationProbe::ic_delta_last(impl_),
+                                       NestedRestorationProbe::dc_latched(impl_)});
         inner_->notify_switch_to_feasibility(c);
     }
     void notify_switch_to_optimality(const ProgressMeasures &c) override {
@@ -295,6 +299,8 @@ class RecordingWrapper final : public AcceptanceStrategy {
                             rows_ != nullptr ? rows_->size() : 0});
         if (const auto *s = dynamic_cast<const hven::detail::SwitchingAcceptance *>(inner_.get()))
             theta_max_in_phase_.push_back(s->theta_max());
+        ic_memory_at_return_.push_back({NestedRestorationProbe::ic_delta_last(impl_),
+                                        NestedRestorationProbe::dc_latched(impl_)});
         inner_->notify_switch_to_optimality(c);
         if (const auto *s = dynamic_cast<const hven::detail::SwitchingAcceptance *>(inner_.get()))
             theta_max_after_return_.push_back(s->theta_max());
@@ -351,6 +357,9 @@ class RecordingWrapper final : public AcceptanceStrategy {
         std::size_t row;
     };
     std::vector<Return> returns_;
+    // The inertia-correction memory (delta_w^last, the degeneracy latch) at each entry, before the
+    // phase starts, and at each return (or teardown).
+    std::vector<std::pair<double, bool>> ic_memory_at_entry_, ic_memory_at_return_;
     // The rows recorded so far (set by run_with).
     const std::vector<Eigen::VectorXd> *rows_ = nullptr;
 
@@ -888,6 +897,51 @@ TEST(NestedRestorationSolver, TheReturnsMultiplierStepIsOneStepFromTheEntryItera
             }
         }
     EXPECT_GT(checked, 0) << "vacuous: every return reset its multipliers";
+}
+
+// The phase keeps its own inertia-correction memory (Ipopt's restoration algorithm has its own
+// PDPerturbationHandler, initialized at each call; the original problem's handler is untouched
+// by the phase): under Algorithm IC (the experimental `ipm.published_inertia_correction`) the
+// original problem's delta_w^last and degeneracy latch at every return equal those at the entry.
+// Before: the phase inherited the entry's memory and the return inherited the phase's.
+TEST(NestedRestorationSolver, ThePhaseKeepsItsOwnInertiaCorrectionMemory) {
+    int episodes = 0;
+    // Episodes whose phase ran on a memory other than the entry's: the phase starts from none, so
+    // every entry with a memory of its own counts; a phase that inherited the entry's never does.
+    int phase_moved = 0;
+    for (const double x0 : {-3.0, -2.5, -2.0, -1.5, -1.0, -0.5, 0.0})
+        for (const double x12 : {0.1, 1.0, 3.0}) {
+            SCOPED_TRACE("from x0 " + std::to_string(x0) + ", x1 = x2 = " + std::to_string(x12));
+            hven::IpmOptions o = hven::ipm_preset("filter_l1");
+            o.experimental.set("ipm.published_inertia_correction", "true");
+            std::vector<std::pair<double, bool>> phase_last; // at each phase's last row
+            bool was_active = false;
+            const SolveRecord r = run_with(
+                o, 0, Eigen::Vector3d(x0, x12, x12), nullptr,
+                [&](IpmSolverImpl &impl, std::size_t) {
+                    const bool active = NestedRestorationProbe::nested_active(impl);
+                    const std::pair<double, bool> m{NestedRestorationProbe::ic_delta_last(impl),
+                                                    NestedRestorationProbe::dc_latched(impl)};
+                    if (active && !was_active)
+                        phase_last.push_back(m);
+                    else if (active)
+                        phase_last.back() = m;
+                    was_active = active;
+                });
+            ASSERT_NE(r.wrapper, nullptr);
+            const auto &in = r.wrapper->ic_memory_at_entry_;
+            const auto &out = r.wrapper->ic_memory_at_return_;
+            ASSERT_GE(in.size(), out.size());
+            for (std::size_t n = 0; n < out.size(); ++n) {
+                ++episodes;
+                EXPECT_EQ(out[n].first, in[n].first) << "episode " << n;
+                EXPECT_EQ(out[n].second, in[n].second) << "episode " << n;
+                if (n < phase_last.size() && phase_last[n] != in[n])
+                    ++phase_moved;
+            }
+        }
+    EXPECT_GT(episodes, 0);
+    EXPECT_GT(phase_moved, 0) << "every phase ran on the original problem's memory";
 }
 
 // At a locally infeasible point the phase converges to its own tolerance and the solve reports

@@ -993,6 +993,10 @@ class IpmSolverImpl {
     // Algorithm IC, the total primal shift the last shifted step of this phase used (0 = none yet,
     // and again after a failed correction, as Ipopt resets it). Reset at each alg_impl phase init.
     double ic_delta_last_ = 0.0;
+    // The original problem's ic_delta_last_ and dc_latched_ while a nested l1 phase runs on its
+    // own (kept at the entry, put back on the return).
+    double resto_stashed_ic_delta_last_ = 0.0;
+    bool resto_stashed_dc_latched_ = false;
     bool published_ic() const {
         return this->experimental_.published_inertia_correction &&
                opts_.advanced.inertia_mode != IpmInertiaMode::kProximalRegularization;

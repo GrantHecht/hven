@@ -6,6 +6,10 @@
   no filter entry.** Waechter-Biegler 2006 Algorithm A step A-9 augments the filter with the
   entry iterate only, and Ipopt adds nothing on the return; hven also added the returned point
   (Uno's practice). The proximal mode is unchanged.
+- **Changed (`l1_nested` only): the nested phase keeps its own inertia-correction memory.** The
+  phase starts with no delta_w^last (experimental `ipm.published_inertia_correction`) and no
+  degeneracy latch, and the return puts the original problem's back, as Ipopt's restoration
+  algorithm has its own perturbation handler.
 
 ## 0.2.0 — M8: the interface break and the final API round
 
