@@ -32,11 +32,11 @@
 
 #include <fmt/format.h>
 
+#include <hven/detail/ipm/ipm_experimental_resolved.h>
 #include <hven/detail/ipm/ipm_options_fields.h>
 #include <hven/detail/ipm/ipm_solver_presets.h>
 #include <hven/detail/model/fixed_variable_treatment.h>
 #include <hven/detail/solver/common_options_validate.h>
-#include <hven/detail/solver/experimental_resolved.h>
 #include <hven/detail/solver/option_info_builder.h>
 #include <hven/ipm/ipm_options.h>
 
@@ -131,6 +131,49 @@ void check_fixed_variable_treatment(hven::IpmFixedVariableTreatment treatment) {
 } // namespace
 
 // Option validation
+
+hven::detail::IpmExperimental hven::detail::resolve_ipm_experimental(const IpmOptions &o) {
+    IpmExperimental r = resolve_ipm_experimental(o.experimental);
+    const auto unset = [&o](std::string_view key) { return !o.experimental.is_set(key); };
+    // kClassicMerit keeps the v0.2.0 search: every key 0.2.1 turned on reads its v0.2.0 value
+    // when unset. The new search has no evidence under that strategy, two of its keys cannot run
+    // on it (validate() refuses them set), and on the HS set the classic presets lost a cell
+    // each with the keys on (HS27 classic; HS12 soc_recovery_l1 and soc_proximal, by
+    // ipm.slack_reset_rule 2).
+    if (o.advanced.acceptance_mode == IpmAcceptanceMode::kClassicMerit) {
+        if (unset("ipm.line_search_alpha_min"))
+            r.line_search_alpha_min = false;
+        if (unset("ipm.barrier_model_slope"))
+            r.barrier_model_slope = false;
+        if (unset("ipm.perturbed_pivot_curvature_test"))
+            r.perturbed_pivot_curvature_test = false;
+        if (unset("ipm.slack_multiplier_clamp"))
+            r.slack_multiplier_clamp = false;
+        if (unset("ipm.primal_divergence_test"))
+            r.primal_divergence_test = false;
+        if (unset("ipm.undamped_bound_multiplier_step"))
+            r.undamped_bound_multiplier_step = false;
+        if (unset("ipm.slack_reset_rule"))
+            r.slack_reset_rule = 0;
+        if (unset("ipm.monotone_barrier"))
+            r.monotone_barrier = false;
+        if (unset("ipm.published_inertia_correction"))
+            r.published_inertia_correction = false;
+        if (unset("ipm.step_residual_test"))
+            r.step_residual_test = false;
+    }
+    // A free-mode barrier strategy the options select: the classic adaptive governor, or the
+    // probe oracle in a phase that runs it.
+    bool probe = false;
+    for (const IpmPhase ph : o.phases)
+        probe = probe || (ph == IpmPhase::kOptimize
+                              ? o.advanced.optimize_barrier_mode == IpmBarrierMode::kProbe
+                              : o.advanced.solve_barrier_mode == IpmBarrierMode::kProbe);
+    if ((o.advanced.barrier_governor_mode == IpmBarrierGovernorMode::kClassicAdaptive || probe) &&
+        unset("ipm.monotone_barrier"))
+        r.monotone_barrier = false;
+    return r;
+}
 
 void hven::validate(const IpmOptions &o) {
     const IpmTerminationOptions &t = o.termination;
@@ -310,7 +353,7 @@ void hven::validate(const IpmOptions &o) {
     // as sqp.restoration_proximity's is in the SQP's validate()): it changes the generic ladder
     // only, so under the classic path it would be set and do nothing.
     if (adv.acceptance_mode == IpmAcceptanceMode::kClassicMerit &&
-        detail::resolve_ipm_experimental(o.experimental).line_search_alpha_min)
+        detail::resolve_ipm_experimental(o).line_search_alpha_min)
         throw std::invalid_argument(
             "IpmSolver: experimental option 'ipm.line_search_alpha_min' with "
             "advanced.acceptance_mode = kClassicMerit is not supported: the classic merit path "
@@ -318,7 +361,7 @@ void hven::validate(const IpmOptions &o) {
             "kFunnel or kMerit, or leave the key unset");
     // `ipm.barrier_model_slope` likewise changes the generic ladder's slope only.
     if (adv.acceptance_mode == IpmAcceptanceMode::kClassicMerit &&
-        detail::resolve_ipm_experimental(o.experimental).barrier_model_slope)
+        detail::resolve_ipm_experimental(o).barrier_model_slope)
         throw std::invalid_argument(
             "IpmSolver: experimental option 'ipm.barrier_model_slope' with "
             "advanced.acceptance_mode = kClassicMerit is not supported: the classic merit path "
@@ -326,7 +369,7 @@ void hven::validate(const IpmOptions &o) {
             "kMerit, or leave the key unset");
     // The experimental `ipm.monotone_barrier` runs the monotone schedule never_monotone opts out
     // of.
-    if (adv.never_monotone && detail::resolve_ipm_experimental(o.experimental).monotone_barrier)
+    if (adv.never_monotone && detail::resolve_ipm_experimental(o).monotone_barrier)
         throw std::invalid_argument(
             "IpmSolver: experimental option 'ipm.monotone_barrier' with advanced.never_monotone = "
             "true is contradictory: the key runs the monotone barrier schedule never_monotone opts "

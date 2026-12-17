@@ -884,7 +884,7 @@ void hven::detail::IpmSolverImpl::ensure_solver_initialized() {
 // the caller's explicit word and is taken verbatim, as it always was.
 hven::detail::IpmSolverImpl::IpmSolverImpl(IpmOptions opts) : opts_(std::move(opts)) {
     hven::validate(this->opts_);
-    experimental_ = resolve_ipm_experimental(opts_.experimental);
+    experimental_ = resolve_ipm_experimental(opts_);
     opts_.common.threads = std::min(opts_.common.threads, hven::detail::get_core_count());
 }
 
@@ -941,7 +941,7 @@ void hven::detail::IpmSolverImpl::set_options(IpmOptions o) {
     if (transcription_field_moved) {
         this->qp_params_dirty_ = true;
     }
-    experimental_ = resolve_ipm_experimental(o.experimental);
+    experimental_ = resolve_ipm_experimental(o);
     this->opts_ = std::move(o);
 }
 
@@ -2319,28 +2319,34 @@ hven::SolveStatus hven::detail::IpmSolverImpl::converge_check(std::vector<IpmIte
     // in ipm_solver.h). Splitting the two keeps the hard-error path immediate while
     // giving genuinely recoverable overshoots (Maratos-class) room to recover.
     // Under the experimental `ipm.primal_divergence_test` the stationarity and complementarity
-    // thresholds take no part (Ipopt and W&B 2006 have no dual-based divergence test; the size of
-    // the primal iterate decides, below); their non-finite checks stay.
-    const bool dual_thresholds = !this->experimental_.primal_divergence_test;
-    auto iterate_divergent = [this, dual_thresholds](const IpmIterate &it) {
-        return (dual_thresholds && it.kkt_inf > opts_.termination.divergence_stationarity_tol) ||
+    // thresholds take no part at their defaults (Ipopt and W&B 2006 have no dual-based divergence
+    // test; the size of the primal iterate decides, below); a smaller value the caller set still
+    // ends the solve. Their non-finite checks stay.
+    const IpmTerminationOptions default_termination{};
+    const bool stat_threshold = !this->experimental_.primal_divergence_test ||
+                                opts_.termination.divergence_stationarity_tol <
+                                    default_termination.divergence_stationarity_tol;
+    const bool comp_threshold = !this->experimental_.primal_divergence_test ||
+                                opts_.termination.divergence_complementarity_tol <
+                                    default_termination.divergence_complementarity_tol;
+    auto iterate_divergent = [this, stat_threshold, comp_threshold](const IpmIterate &it) {
+        return (stat_threshold && it.kkt_inf > opts_.termination.divergence_stationarity_tol) ||
                !std::isfinite(it.kkt_inf) ||
                (it.econ_inf > opts_.termination.divergence_equality_tol) ||
                !std::isfinite(it.econ_inf) ||
                (it.icon_inf > opts_.termination.divergence_inequality_tol) ||
                !std::isfinite(it.icon_inf) ||
-               (dual_thresholds &&
-                it.barr_inf > opts_.termination.divergence_complementarity_tol) ||
+               (comp_threshold && it.barr_inf > opts_.termination.divergence_complementarity_tol) ||
                !std::isfinite(it.barr_inf);
     };
 
     bool nan_inf = !std::isfinite(last.kkt_inf) || !std::isfinite(last.econ_inf) ||
                    !std::isfinite(last.icon_inf) || !std::isfinite(last.barr_inf);
     bool beyond_thresholds =
-        (dual_thresholds && last.kkt_inf > opts_.termination.divergence_stationarity_tol) ||
+        (stat_threshold && last.kkt_inf > opts_.termination.divergence_stationarity_tol) ||
         (last.econ_inf > opts_.termination.divergence_equality_tol) ||
         (last.icon_inf > opts_.termination.divergence_inequality_tol) ||
-        (dual_thresholds && last.barr_inf > opts_.termination.divergence_complementarity_tol);
+        (comp_threshold && last.barr_inf > opts_.termination.divergence_complementarity_tol);
 
     if (nan_inf) {
         // Non-finite residual: unrecoverable, abort immediately regardless of
@@ -2350,7 +2356,8 @@ hven::SolveStatus hven::detail::IpmSolverImpl::converge_check(std::vector<IpmIte
     }
     // The primal test (experimental `ipm.primal_divergence_test`): Ipopt's DIVERGING_ITERATES,
     // at once, on the iterate whose residuals `last` holds.
-    if (!dual_thresholds && this->primal_amax_ > kDivergingIteratesTol) [[unlikely]] {
+    if (this->experimental_.primal_divergence_test && this->primal_amax_ > kDivergingIteratesTol)
+        [[unlikely]] {
         this->stop_detail_ =
             fmt::format("the iterate diverged: its largest primal component {:.3e} exceeds {:.0e}",
                         this->primal_amax_, kDivergingIteratesTol);

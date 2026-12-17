@@ -30,6 +30,7 @@
 #include <hven/detail/core/eigen_types.h>
 #include <hven/detail/core/stop_poll.h>
 #include <hven/detail/ipm/eval_error_log.h>
+#include <hven/detail/ipm/ipm_experimental_resolved.h>
 #include <hven/detail/ipm/ipm_phase_status.h>
 #include <hven/detail/ipm/kkt_vector.h>
 #include <hven/detail/ipm/nested_line_search_state.h>
