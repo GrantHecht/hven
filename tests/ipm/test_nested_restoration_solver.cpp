@@ -385,6 +385,9 @@ struct SolveRecord {
     std::vector<std::size_t> nested_free_filter_sizes;
     std::vector<double> nested_tolerance_factors;
     std::vector<bool> recovering;
+    // The program outlives the solver (declared first, destroyed last): after the solve the
+    // solver still points into it (NestedRestorationProbe::bounds reads its BoundSet).
+    std::shared_ptr<hven::detail::NonLinearProgram> program;
     std::unique_ptr<hven::IpmSolver> solver;
 };
 
@@ -440,10 +443,10 @@ SolveRecord run_with(hven::IpmOptions o, int reject_nested_ladder, const Eigen::
             return hven::CallbackAction::kContinue;
         },
         hven::IterationPayload::kVectors);
-    const auto program = hven::detail::make_nlp_program(
+    r.program = hven::detail::make_nlp_program(
         nlp ? nlp
             : std::static_pointer_cast<hven::Nlp>(std::make_shared<WaechterBieglerExample>()));
-    r.result = r.solver->solve(hven::detail::problem_ref(*program), start);
+    r.result = r.solver->solve(hven::detail::problem_ref(*r.program), start);
     return r;
 }
 
@@ -882,6 +885,8 @@ TEST(NestedRestorationSolver, TheReturnsMultiplierStepIsOneStepFromTheEntryItera
             const hven::detail::BoundSet *b =
                 NestedRestorationProbe::bounds(hven::detail::IpmSolverAccess::impl(*r.solver));
             ASSERT_NE(b, nullptr);
+            ASSERT_EQ(b, &r.program->variable_bound_set());
+            ASSERT_GT(b->lower_idx_.size(), 0) << "the alpha loop below runs over these";
             for (std::size_t n = 0; n < r.wrapper->returns_.size(); ++n) {
                 const auto &ret = r.wrapper->returns_[n];
                 // The returned point is the next row recorded, an original-problem row (none, or a
