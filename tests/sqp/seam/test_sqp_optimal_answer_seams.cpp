@@ -11,6 +11,7 @@
 // never measured as a zero step, never added to x and evaluated, and its multipliers are never
 // committed. No kernel is known to return such an answer; the injector breaks a solved one.
 
+#include <algorithm>
 #include <cmath>
 #include <limits>
 #include <optional>
@@ -265,6 +266,12 @@ const char *kind_name(int kind) {
         return "NaN equality multiplier";
     case 4:
         return "inequality multipliers one entry too long";
+    case 7:
+        return "bound prices one entry too long";
+    case 8:
+        return "NaN bound price";
+    case 9:
+        return "bound activity one entry short";
     default:
         return "?";
     }
@@ -751,6 +758,261 @@ TEST(SqpAnswerSourceSeam, Restoration) {
     expect_broken_line(log, QpTraceMode::kWalk, QpTraceModeSite::kDispatch,
                        QpTraceOutcome::kEscaped);
     EXPECT_EQ(model.nonfinite(), 0);
+}
+
+// ---------------------------------------------------------------------------------------------
+// THE ANSWER GUARD, REPAIR ROUND 2 (v0.2.1). A refused answer leaves the state a failed solve
+// leaves, everywhere: every returned block is checked for its size (the bound prices and the
+// activity too), the walk's border cache is invalidated, the interior-point tier's escape is
+// traced as it is counted, and each source guard -- the lifted face, SSN and interior-point
+// guards inside the quasi-Newton bridge, the tier-solved elastic rung's -- is exercised on its
+// own. Each test fails with its guard removed (docs/testing.md, the sixth seam).
+// ---------------------------------------------------------------------------------------------
+namespace {
+
+// The qp.mode lines and the ipqp.escape lines of a solve.
+struct EscapeLog : ModeLog {
+    std::vector<IpqpTraceEscapeReason> escapes;
+    void on_ipqp_escape(const IpqpEscapeTraceEvent &e) override { escapes.push_back(e.reason); }
+    Index count(IpqpTraceEscapeReason r) const {
+        return static_cast<Index>(std::count(escapes.begin(), escapes.end(), r));
+    }
+};
+
+// Bitwise agreement of two readings, NaN included.
+bool same(double a, double b) { return (std::isnan(a) && std::isnan(b)) || a == b; }
+
+SqpResult run_logged(const NlpModel &model, const SqpOptions &o, EscapeLog &log) {
+    SqpSolver driver(o);
+    driver.attach_trace(&log);
+    return driver.solve(hven::detail::problem_ref(model), model.start_point());
+}
+
+} // namespace
+
+// MISSIZED OR NON-FINITE BOUND PRICES, MISSIZED ACTIVITY (finding 1): a walk answer whose z is
+// one entry too long or holds a NaN, or whose bound activity is one entry short, is the failed
+// subproblem a broken step is -- traced as one at the walk's own line -- and the solve still
+// reaches the optimum from the failed walk's usable iterate.
+TEST(SqpAnswerSourceSeam, WrongSizedOrNonFiniteBoundPricesAndActivity) {
+    for (const int kind : {7, 8, 9}) {
+        SCOPED_TRACE(kind_name(kind));
+        const SeamReset guard;
+        arm(Route::kWalk, kind);
+        LineModel model(0.0, 2.0);
+        ModeLog log;
+        const SqpResult sol = run_traced(model, quiet(), log);
+        ASSERT_EQ(Seam::corrupted, 1);
+        expect_broken_line(log, QpTraceMode::kWalk, QpTraceModeSite::kDispatch,
+                           QpTraceOutcome::kEscaped);
+        EXPECT_EQ(first_qp_status(sol), QpStatus::kNumericalError);
+        EXPECT_GE(sol.counters.diagnostics.qp_numerical_exits, 1);
+        ASSERT_EQ(sol.status, SolveStatus::kOptimal) << sol.message;
+        EXPECT_NEAR(sol.x(0), 1.5, 1e-6);
+    }
+}
+
+// THE WALK'S HOT STATE (finding 2): a refused walk answer leaves the walk's border cache as the
+// walk's own failed exit leaves it -- not reusable -- so the warm data the solve hands back
+// carries no hot handle built on the refused answer. A NaN step at a feasible start ends the
+// solve right there, so the handle exported is the refused solve's.
+TEST(SqpAnswerSourceSeam, ARefusedWalkAnswerLeavesNoHotHandle) {
+    {
+        const SeamReset guard;
+        LineModel model(0.0, 2.0);
+        const SqpResult healthy = run(model, quiet());
+        ASSERT_EQ(healthy.status, SolveStatus::kOptimal);
+        ASSERT_NE(detail::SqpWarmAccess::state(healthy.sqp_warm_start).hot, nullptr)
+            << "premise: a solved walk exports a hot handle";
+    }
+    const SeamReset guard;
+    arm(Route::kWalk, 1);
+    LineModel model(0.0, 2.0);
+    const SqpResult sol = run(model, quiet());
+    ASSERT_EQ(Seam::corrupted, 1);
+    ASSERT_EQ(sol.status, SolveStatus::kNumericalError) << sol.message;
+    EXPECT_EQ(detail::SqpWarmAccess::state(sol.sqp_warm_start).hot, nullptr)
+        << "the refused answer's factorization was exported as reusable";
+}
+
+// THE SAME STATE AS A FAILED SOLVE (item 5): one solve whose first walk answer is refused by the
+// source guard (a NaN equality multiplier, with a certified export reported at a bound), and one
+// whose first walk answer is ended by the seam's stand-in for the walk's own N3 exit
+// (SqpLadderSeam::fail_walk_qps: kNumericalError, multipliers cleared, the iterate kept, the
+// border cache invalidated). From there on the two solves are the same solve: every later row
+// (its subproblem's status, step, radius, cost), the answer, the counters and the warm data.
+TEST(SqpAnswerSourceSeam, ARefusedAnswerLeavesWhatAFailedSolveLeaves) {
+    const auto solve = [](bool refused) {
+        const SeamReset guard;
+        if (refused) {
+            arm(Route::kWalk, 3);
+            Seam::source_with_export = true;
+        } else {
+            Seam::fail_walk_qps = 1;
+            Seam::as_e2_termination = false;
+        }
+        LineModel model(0.0, 0.0);
+        const SqpResult r = run(model, quiet());
+        EXPECT_EQ(refused ? Seam::corrupted : Seam::forced, 1);
+        return r;
+    };
+    const SqpResult a = solve(true);
+    const SqpResult b = solve(false);
+    ASSERT_EQ(first_qp_status(a), QpStatus::kNumericalError);
+    ASSERT_EQ(first_qp_status(b), QpStatus::kNumericalError);
+    ASSERT_EQ(a.history.size(), b.history.size());
+    for (std::size_t k = 1; k < a.history.size(); ++k) {
+        SCOPED_TRACE(k);
+        const auto &ra = a.history[k];
+        const auto &rb = b.history[k];
+        EXPECT_EQ(ra.f, rb.f);
+        EXPECT_EQ(ra.step_norm, rb.step_norm);
+        EXPECT_EQ(ra.factorizations, rb.factorizations);
+        ASSERT_EQ(ra.sqp.has_value(), rb.sqp.has_value());
+        if (ra.sqp) {
+            EXPECT_EQ(ra.sqp->qp_status, rb.sqp->qp_status);
+            EXPECT_EQ(ra.sqp->qp_minor_iterations, rb.sqp->qp_minor_iterations);
+            EXPECT_TRUE(same(ra.sqp->trust_radius, rb.sqp->trust_radius));
+            EXPECT_EQ(ra.sqp->active_set_size, rb.sqp->active_set_size);
+        }
+    }
+    EXPECT_EQ(a.status, b.status);
+    EXPECT_EQ(a.x, b.x);
+    EXPECT_EQ(a.lambda, b.lambda);
+    EXPECT_EQ(a.counters.major_iters, b.counters.major_iters);
+    EXPECT_EQ(a.counters.qp_minor_iters, b.counters.qp_minor_iters);
+    EXPECT_EQ(a.counters.factorizations, b.counters.factorizations);
+    const detail::SqpWarmState &wa = detail::SqpWarmAccess::state(a.sqp_warm_start);
+    const detail::SqpWarmState &wb = detail::SqpWarmAccess::state(b.sqp_warm_start);
+    EXPECT_EQ(wa.x, wb.x);
+    EXPECT_EQ(wa.lambda_e, wb.lambda_e);
+    EXPECT_EQ(wa.lambda_i, wb.lambda_i);
+    EXPECT_EQ(wa.z, wb.z);
+    EXPECT_EQ(wa.bound_active, wb.bound_active);
+    EXPECT_EQ(wa.hot == nullptr, wb.hot == nullptr);
+}
+
+// THE LIFTED FACE GUARD (qn_lift_bridge.cpp, refine_on_face): a NaN in an auxiliary entry of a
+// lifted face refinement -- dropped by the un-lift, so only the guard in the lifted dimensions
+// sees it -- is a refused refinement, never an accepted one.
+TEST(SqpAnswerSourceSeam, MixedLiftFaceRefinement) {
+    SqpOptions o = qn();
+    o.qp_mode = QpMode::kIpqp;
+    const auto solve = [&](bool broken) {
+        const SeamReset guard;
+        if (broken) {
+            arm(Route::kFace, 6, /*lifted=*/true);
+        }
+        test_support::HsProblem p = test_support::make_hs(6);
+        ModeLog log;
+        SqpResult r = run_traced(*p.model, o, log);
+        EXPECT_EQ(Seam::corrupted, broken ? 1 : 0);
+        return r;
+    };
+    const SqpResult healthy = solve(false);
+    ASSERT_GE(healthy.counters.diagnostics.ipqp.ipqp_refine_accepted, 1)
+        << "premise: the tier's face is refined";
+    const SqpResult sol = solve(true);
+    EXPECT_EQ(sol.counters.diagnostics.ipqp.ipqp_refine_refused,
+              healthy.counters.diagnostics.ipqp.ipqp_refine_refused + 1);
+}
+
+// THE LIFTED SSN GUARD (qn_lift_bridge.cpp, SsnEngine): a NaN in an auxiliary entry of a lifted
+// certifying SSN exit is the tier's singular escape, counted in its census.
+TEST(SqpAnswerSourceSeam, MixedLiftSsn) {
+    SqpOptions o = qn();
+    o.qp_mode = QpMode::kSsn;
+    const auto solve = [&](bool broken) {
+        const SeamReset guard;
+        if (broken) {
+            arm(Route::kSsn, 6, /*lifted=*/true);
+        }
+        test_support::HsProblem p = test_support::make_hs(6);
+        ModeLog log;
+        SqpResult r = run_traced(*p.model, o, log);
+        EXPECT_EQ(Seam::corrupted, broken ? 1 : 0);
+        return r;
+    };
+    const SqpResult healthy = solve(false);
+    ASSERT_GE(healthy.counters.diagnostics.ssn.ssn_refinements, 1) << "premise: SSN certifies";
+    const SqpResult sol = solve(true);
+    EXPECT_EQ(sol.counters.diagnostics.ssn.ssn_escape_singular,
+              healthy.counters.diagnostics.ssn.ssn_escape_singular + 1);
+}
+
+// THE LIFTED INTERIOR-POINT GUARD (qn_lift_bridge.cpp, IpqpEngine): a NaN in an auxiliary entry
+// of a lifted converged exit is the tier's numerical escape, counted and traced once.
+TEST(SqpAnswerSourceSeam, MixedLiftIpqp) {
+    SqpOptions o = qn();
+    o.qp_mode = QpMode::kIpqp;
+    const auto solve = [&](bool broken, EscapeLog &log) {
+        const SeamReset guard;
+        if (broken) {
+            arm(Route::kIpqp, 6, /*lifted=*/true);
+        }
+        test_support::HsProblem p = test_support::make_hs(6);
+        SqpResult r = run_logged(*p.model, o, log);
+        EXPECT_EQ(Seam::corrupted, broken ? 1 : 0);
+        return r;
+    };
+    EscapeLog hlog;
+    const SqpResult healthy = solve(false, hlog);
+    EscapeLog log;
+    const SqpResult sol = solve(true, log);
+    EXPECT_EQ(sol.counters.diagnostics.ipqp.ipqp_escape_numerical,
+              healthy.counters.diagnostics.ipqp.ipqp_escape_numerical + 1);
+    EXPECT_EQ(log.count(IpqpTraceEscapeReason::kNumerical),
+              sol.counters.diagnostics.ipqp.ipqp_escape_numerical);
+    EXPECT_EQ(static_cast<Index>(log.escapes.size()), sol.counters.diagnostics.ipqp.ipqp_escapes);
+}
+
+// THE INTERIOR-POINT ESCAPE IS TRACED AS IT IS COUNTED (finding 3): a refused clean exit is one
+// numerical escape in the census AND one `ipqp.escape` line of reason `numerical` -- the
+// stream's escape lines equal the census (trace-schema-v0 section 4.10).
+TEST(SqpAnswerSourceSeam, IpqpRefusalIsTracedAsItIsCounted) {
+    SqpOptions o = quiet();
+    o.qp_mode = QpMode::kIpqp;
+    for (const int kind : {3, 7}) {
+        SCOPED_TRACE(kind_name(kind));
+        const SeamReset guard;
+        arm(Route::kIpqp, kind);
+        LineModel model(0.0, 0.0);
+        EscapeLog log;
+        const SqpResult sol = run_logged(model, o, log);
+        ASSERT_EQ(Seam::corrupted, 1);
+        EXPECT_EQ(sol.counters.diagnostics.ipqp.ipqp_escape_numerical, 1);
+        EXPECT_EQ(log.count(IpqpTraceEscapeReason::kNumerical), 1);
+        EXPECT_EQ(static_cast<Index>(log.escapes.size()),
+                  sol.counters.diagnostics.ipqp.ipqp_escapes);
+        ASSERT_EQ(sol.status, SolveStatus::kOptimal) << sol.message;
+    }
+}
+
+// THE TIER-SOLVED ELASTIC RUNG (solve_elastic_rung_on_tier): a converged rung exit whose bound
+// prices are one entry too long -- finite, so the tier's own usability test passes it -- is the
+// tier's failed rung: it reads kIterationLimit, the status an unusable tier exit has on this
+// ladder, not the kNumericalError of an answer the driver's last defence took back.
+TEST(SqpAnswerSourceSeam, TierSolvedElasticRung) {
+    const SeamReset guard;
+    Seam::pass_walk_qps = 2;
+    Seam::fail_walk_qps = 1; // an E2 termination at an infeasible iterate: the ladder opens
+    arm(Route::kElastic, 7);
+    test_support::HsProblem p = test_support::make_hs(6);
+    SqpOptions o = quiet();
+    o.advanced.qp_failure_step = false;
+    o.advanced.elastic_rung_engine = SqpElasticRungEngine::kTier;
+    ModeLog log;
+    const SqpResult sol = run_traced(*p.model, o, log);
+    ASSERT_EQ(Seam::forced, 1);
+    ASSERT_EQ(Seam::corrupted, 1);
+    bool seen = false;
+    for (const auto &row : sol.history) {
+        if (row.diagnostics.sqp && row.diagnostics.sqp->ladder) {
+            seen = true;
+            EXPECT_EQ(row.diagnostics.sqp->ladder->rung_status, QpStatus::kIterationLimit);
+        }
+    }
+    EXPECT_TRUE(seen);
 }
 
 } // namespace hven

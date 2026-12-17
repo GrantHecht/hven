@@ -2641,6 +2641,12 @@ class QpEngine {
     // an object this engine never certified.
     std::shared_ptr<const HotState> hot_state() const;
 
+    // The last solve's answer was REFUSED by its caller (the SQP driver's answer guard,
+    // qp_inexact_acceptance.h): this engine's border-mode cache is left as a failed exit leaves
+    // it -- not trustworthy (border_valid_ false), so hot_state() is null and the next solve()
+    // reuses no factorization from it, exactly as after its own kNumericalError exit.
+    void invalidate_hot_state() const noexcept { border_valid_ = false; }
+
     // Tier 3: exact refinement on an externally identified face.
     //
     // ONE exact equality-constrained solve on the face `face` names, plus this

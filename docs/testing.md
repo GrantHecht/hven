@@ -1483,6 +1483,33 @@ three lifted fixtures fail, with the call sites' removed the seven others fail (
 by the engine-invariant `logic_error` it threw before the repair), and with the bound-export take
 back removed the walk's warm-data check fails (Release).
 
+Repair round 2 (v0.2.1): a refused answer leaves the state a failed solve leaves, everywhere.
+`corrupt_kind` gains 7 (z one entry too long), 8 (a NaN in z) and 9 (bound_state one entry short),
+which the guard now refuses (it reads the size of every returned block, the activity included).
+`fail_walk_qps`'s forced exit also invalidates the walk's border cache
+(`QpEngine::invalidate_hot_state`), as the walk's own N3 exit leaves it -- before this it left a
+cache the engine had committed for the answer it then replaced, which no failed walk leaves; the
+major's walk engine reaches it through `MajorState::walk_engine`, a member that exists only under
+`HVEN_TESTING`. That stand-in is what `ARefusedAnswerLeavesWhatAFailedSolveLeaves` compares a
+refused answer against: faithful for the state after the failure (status, multipliers, activity,
+iterate, cache), not for what the driver read between the walk's return and the stand-in (the
+`qp.mode` line). New fixtures: the lifted face, SSN and interior-point guards
+(`MixedLiftFaceRefinement`, `MixedLiftSsn`, `MixedLiftIpqp`), the tier-solved elastic rung
+(`TierSolvedElasticRung`), the bound prices and activity
+(`WrongSizedOrNonFiniteBoundPricesAndActivity`), the hot handle
+(`ARefusedWalkAnswerLeavesNoHotHandle`), the escape line (`IpqpRefusalIsTracedAsItIsCounted`)
+and the comparison above. Mutation checks (Release): with the size check on z removed, the bound
+prices fixture, the escape-line fixture and the tier rung fail; with the finiteness check on z, or
+the size check on the activity, removed, the bound prices fixture fails; with the walk's cache
+invalidation removed, the hot-handle fixture fails; with a bridge guard removed, its lifted fixture
+fails; with the escape line removed, the two escape-line readings fail; with the tier rung's guard
+removed, its fixture fails; with the bound-export take-back removed, the comparison (and `Walk`)
+fail. The comparison does NOT see the cache invalidation (its retry's subproblem never matches the
+cache's fingerprints): that is the hot-handle fixture's and the unit test
+`QpAnswerGuard.ARefusedWalkAnswerIsTheWalksFailedExitInTheAnswerAndTheEngine`'s (tests/sqp), which
+reads every field of the refused answer and the next solve on the refused walk against one on a
+walk with no trusted cache, and fails with the invalidation or the second-order clearing removed.
+
 No new target, no `notices/` entry.
 
 ## A seventh seam, in the IPM driver: the dense singular policy (M8 DN-3b)

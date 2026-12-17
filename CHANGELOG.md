@@ -30,6 +30,20 @@ reads the first level-2 heading as the release's version. At the release it beco
   refused one. The check also reads the bound multipliers for finiteness. Tests:
   `SqpAnswerSourceSeam.*`, one per route (walk, SSN, interior-point tier, face refinement, cap
   retry, mixed lift, fallback rung B, elastic rung, second-order correction, restoration).
+  A refused answer now leaves the state a failed solve leaves, everywhere. The check reads the
+  size of every returned block -- the bound prices and the activity (bound states, active rows,
+  trust-region pins) too, not only the step and the multipliers -- and, for the interior-point
+  tier, its slacks and bound duals. A refused walk answer invalidates the walk's factorization
+  cache (no hot handle built on it is exported or reused, as after the walk's own
+  `kNumericalError`), and its second-order report is cleared to a failed exit's; a refused SSN
+  exit drops a deferred certificate it carried; a refused interior-point exit is traced as it is
+  counted (one `ipqp.escape` line, reason `numerical`, per re-filed escape; a refused budget exit
+  stays the budget escape it was and reads unusable). The dual-sign reading refuses a bound-price
+  vector that does not match its activity. Sound answers take the path they took (A/B dump
+  identical, TRAIN counters unchanged). Tests: `SqpAnswerSourceSeam.*` adds the lifted face, SSN
+  and interior-point guards, the tier-solved elastic rung, missized and non-finite bound prices
+  and activity, the absent hot handle, the escape line, and a refused answer against the seam's
+  stand-in for the walk's own failed exit (same later rows, answer, counters and warm data).
 
 - **Fixed: the walk certified a non-stationary point as an optimal QP answer (quasi-Newton MSS1),
   and the stationarity reading could excuse a residual as large as the gradient.** The terminal

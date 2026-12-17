@@ -20,10 +20,11 @@ namespace hven::detail::testing {
 
 /// Ends the TOP-LEVEL driver's next `fail_walk_qps` kOptimal walk subproblems as
 /// the engine's own N3 exit does: status kNumericalError, multipliers cleared,
-/// the iterate kept. It stands in for a QP the engine does not solve (E2-D3: the
-/// DALLASM major-1 QP at a feasible point, the READING6 E2 terminations), which
-/// no small model reproduces. The restoration sub-driver is touched by
-/// `fail_restoration_walk_qps` and `exhaust_restoration_elastic`, and by the walk-cap knobs
+/// the iterate kept, the walk's border cache invalidated (QpEngine::invalidate_hot_state). It
+/// stands in for a QP the engine does not solve (E2-D3: the DALLASM major-1 QP at a feasible point,
+/// the READING6 E2 terminations), which no small model reproduces. The restoration sub-driver is
+/// touched by `fail_restoration_walk_qps` and `exhaust_restoration_elastic`, and by the walk-cap
+/// knobs
 /// (`off_rows_rungs`, `off_rows_inloop_rungs`, `report_reads_slacks_only`), which apply to any
 /// caller's elastic ladder, the sub-driver's included.
 struct SqpLadderSeam {
@@ -149,7 +150,9 @@ struct SqpLadderSeam {
     /// restoration sub-driver (otherwise only the top-level driver's). `source_skip`: let that
     /// many eligible answers through first. `source_with_export`: also report the first kFree
     /// column of a walk answer at its lower bound as a certified export (QpSolution::
-    /// bound_exports), the activity a would-be optimal exit can carry.
+    /// bound_exports), the activity a would-be optimal exit can carry. Kinds for the bound prices
+    /// and the activity (repair round 2): 7 z one entry too long; 8 z(0) is NaN; 9 bound_state one
+    /// entry short.
     enum class Route {
         kNone,
         kWalk,
@@ -180,6 +183,10 @@ struct SqpLadderSeam {
             return false;
         }
         if (corrupt_kind == 6 && !(lifted_n >= 0 && a.x.size() > lifted_n)) {
+            return false;
+        }
+        if ((corrupt_kind == 8 && a.z.size() == 0) ||
+            (corrupt_kind == 9 && a.bound_state.empty())) {
             return false;
         }
         if (source_skip > 0) {
@@ -218,6 +225,16 @@ struct SqpLadderSeam {
         case 5:
         case 6:
             a.x(a.x.size() - 1) = nan;
+            break;
+        case 7:
+            a.z.conservativeResize(a.z.size() + 1);
+            a.z(a.z.size() - 1) = 0.0;
+            break;
+        case 8:
+            a.z(0) = nan;
+            break;
+        case 9:
+            a.bound_state.pop_back();
             break;
         default:
             break;

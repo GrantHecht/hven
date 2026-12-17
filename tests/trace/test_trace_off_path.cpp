@@ -233,7 +233,10 @@ TEST(TraceOffPath, EveryEventConstructionAndEmitCallIsInsideASinkGuardOrABuilder
     // the `MessageTraceEvent` its builder constructs, two matches as at every message site.
     // 132 -> 134 at 12b-3: the interior-point terminal record's trace line and callback event
     // (ipm_solver.cpp's loop tail), each inside its sink / callback guard.
-    EXPECT_EQ(sites, 134U) << "the scan found the engines' emit sites";
+    // 134 -> 136 at the v0.2.1 answer-guard repair: IpqpEngine::trace_refused_exit, the
+    // `ipqp.escape` line of an exit the SQP driver's guard re-filed as a numerical escape (the
+    // event and its emit call, inside the sink guard).
+    EXPECT_EQ(sites, 136U) << "the scan found the engines' emit sites";
     for (const std::string &v : all) {
         ADD_FAILURE() << "unguarded trace site: " << v;
     }

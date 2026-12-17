@@ -792,6 +792,17 @@ void IpqpEngine::emit_trace_escape(const IpqpEscapeTraceEvent &event) const {
     }
 }
 
+void IpqpEngine::trace_refused_exit(const IpqpResult &res) const {
+    if (trace_ == nullptr) {
+        return;
+    }
+    IpqpEscapeTraceEvent eev;
+    eev.reason = IpqpTraceEscapeReason::kNumerical;
+    eev.evidence.stall = res.stall_evidence;
+    eev.evidence.infeasibility = res.infeasibility_evidence;
+    emit_trace_escape(eev);
+}
+
 IpqpResult IpqpEngine::solve(const QpProblem &qp, const IpqpSeed *seed, const IpqpOptions &iopts,
                              const QpSolveOverrides &overrides) {
     // --- boundary validation (CLAUDE.md section 4) -------------------------

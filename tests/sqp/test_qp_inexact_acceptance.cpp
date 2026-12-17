@@ -15,6 +15,7 @@
 #include <array>
 #include <cmath>
 #include <limits>
+#include <memory>
 #include <optional>
 #include <sstream>
 #include <stdexcept>
@@ -26,6 +27,7 @@
 
 #include <hven/detail/model/problem_access.h>
 #include <hven/detail/qp/walk/terminal_certificate.h>
+#include <hven/detail/qp/walk/walk_engine.h>
 #include <hven/detail/qp/working_set.h>
 #include <hven/detail/sqp/qp_inexact_acceptance.h>
 #include <hven/detail/sqp/sqp_solver_impl.h>
@@ -285,6 +287,71 @@ TEST(QpInexactAcceptance, AnAcceptedAnswerIsAnOrdinaryStepAndARefusedOneAFailedS
               c.diagnostics.qp_inexact_accepted_main + c.diagnostics.qp_inexact_accepted_soc +
                   c.diagnostics.qp_inexact_accepted_elastic +
                   c.diagnostics.qp_inexact_accepted_face);
+}
+
+// THE ANSWER GUARD'S TAKE-BACK, FIELD BY FIELD (v0.2.1 repair round 2): a solved walk answer
+// whose bound prices are one entry too long is refused into the walk's own failed exit -- status,
+// multipliers at the subproblem's sizes, no exports, no inexact reason, a failed exit's
+// second-order report, the iterate and the cost kept -- and the walk that produced it is left as
+// its own failure leaves it: no hot handle, and the next solve on it is the solve a walk with no
+// trusted cache runs (no factorization reused), not a reuse of the refused answer's K0.
+TEST(QpAnswerGuard, ARefusedWalkAnswerIsTheWalksFailedExitInTheAnswerAndTheEngine) {
+    QpProblem qp; // min 1/2|x|^2 - x0 - 2 x1  s.t.  x0 + x1 <= 1,  0 <= x <= 10: row + bound active
+    qp.H = Eigen::MatrixXd::Identity(2, 2).sparseView();
+    qp.g = Vec(2);
+    qp.g << -1.0, -2.0;
+    qp.Ae.resize(0, 2);
+    qp.be = Vec(0);
+    Eigen::MatrixXd ai(1, 2);
+    ai << 1.0, 1.0;
+    qp.Ai = ai.sparseView();
+    qp.bi = Vec::Constant(1, 1.0);
+    qp.lower = Vec::Zero(2);
+    qp.upper = Vec::Constant(2, 10.0);
+    QpOptions opts;
+    opts.working_set_algebra = QpWorkingSetAlgebra::kSchurBorder;
+    const auto engine = [&] {
+        return std::make_unique<detail::QpEngine>(opts, 0, hven::linear::DensePolicy::kNever,
+                                                  detail::QpExperimental{});
+    };
+    const auto refused_engine = engine();
+    QpSolution qs = refused_engine->solve(qp);
+    ASSERT_EQ(qs.status, QpStatus::kOptimal);
+    ASSERT_NE(refused_engine->hot_state(), nullptr) << "premise: a solved walk's cache is trusted";
+    ASSERT_NE(qs.second_order.value, QpSecondOrder::kUnverified) << "premise: a report to clear";
+    const Vec x = qs.x;
+    const Index minors = qs.counters.minor_iters;
+    qs.z.conservativeResize(3);
+    qs.z(2) = 0.0;
+    ASSERT_TRUE(detail::admit_qp_answer(*refused_engine, qp, qs));
+    EXPECT_EQ(qs.status, QpStatus::kNumericalError);
+    EXPECT_EQ(qs.lambda_e.size(), 0);
+    ASSERT_EQ(qs.lambda_i.size(), 1);
+    EXPECT_EQ(qs.lambda_i(0), 0.0);
+    ASSERT_EQ(qs.z.size(), 2);
+    EXPECT_EQ(qs.z.lpNorm<Eigen::Infinity>(), 0.0);
+    EXPECT_EQ(qs.x, x);
+    EXPECT_EQ(qs.counters.minor_iters, minors);
+    EXPECT_EQ(qs.bound_state.size(), 2u);
+    EXPECT_TRUE(qs.bound_exports.empty());
+    EXPECT_FALSE(qs.inexact_reason.has_value());
+    EXPECT_FALSE(qs.inexact_disposition.has_value());
+    EXPECT_EQ(qs.second_order.value, QpSecondOrder::kUnverified);
+    EXPECT_FALSE(qs.second_order.diagnostics.convexity_basis.has_value());
+    EXPECT_FALSE(qs.second_order.diagnostics.indication.has_value());
+    EXPECT_EQ(refused_engine->hot_state(), nullptr);
+    // The next subproblem, seeded from the refused answer: the same solve on the refused walk as
+    // on a walk whose cache no solve ever trusted.
+    const auto untrusted_engine = engine();
+    QpSolution seed = qs;
+    seed.x.setZero();
+    const QpSolution next = refused_engine->solve(qp, seed, QpSolveOverrides{});
+    const QpSolution native = untrusted_engine->solve(qp, seed, QpSolveOverrides{});
+    EXPECT_FALSE(next.counters.diagnostics.k0_reused);
+    EXPECT_EQ(next.counters.diagnostics.k0_reused, native.counters.diagnostics.k0_reused);
+    EXPECT_EQ(next.counters.factorizations, native.counters.factorizations);
+    EXPECT_EQ(next.counters.minor_iters, native.counters.minor_iters);
+    EXPECT_EQ(next.x, native.x);
 }
 
 TEST(QpInexactAcceptance, AFaceRefinementIsTakenWhenOptimalOrAcceptedInexact) {

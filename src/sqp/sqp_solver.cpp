@@ -1695,7 +1695,8 @@ void detail::accumulate_ssn_counters(SsnCounters &total, const SsnCounters &one)
 // kNumericalError at `escape_reason == kNone` and is usable (spec section 2.3 item 1).
 bool detail::ipqp_exit_is_a_usable_step(const IpqpResult &res, const QpOptions &opts,
                                         const IpqpOptions &iopts) {
-    if (res.declined_pinned) {
+    // A refused exit (the answer guard, admit_ipqp_answer) is no step, whatever it escaped by.
+    if (res.declined_pinned || res.answer_refused) {
         return false;
     }
     // TWO EXITS LEAVE A CONVERGED ITERATE: no escape (a DOWNGRADED certificate is not one,
@@ -2011,7 +2012,7 @@ QpSolution solve_elastic_rung_on_tier(IpqpEngine &tier, const ElasticQp &elastic
                           : tier.solve(elastic.qp, seed, opts.advanced.ipqp, elastic_overrides);
     HVEN_SQP_SEAM_SOURCE(ires);
     // THE ANSWER GUARD AT THE SOURCE (qp_inexact_acceptance.h): a broken exit is an escape.
-    (void)admit_ipqp_answer(elastic.qp.n(), elastic.qp.me(), elastic.qp.mi(), ires);
+    (void)admit_ipqp_answer(tier, elastic.qp.n(), elastic.qp.me(), elastic.qp.mi(), ires);
 
     QpSolution qs;
     qs.status = ipqp_exit_is_a_usable_step(ires, opts.qp, opts.advanced.ipqp)
@@ -2066,15 +2067,11 @@ detail::QpInexactBounds scaled_solve_bounds(const SqpOptions &opts,
     return b;
 }
 
-// THE OPTIMAL-ANSWER GUARD'S LAST DEFENCE (v0.2.1). Every kernel's answer is checked where it
-// enters the driver (THE ANSWER GUARD, qp_inexact_acceptance.h); this re-reads a kOptimal answer
-// once every producer of it has run (tiers, refinements, fallbacks, projections), where it is
-// consumed as the major's, the correction's or the rung's answer. A broken one is taken back to
-// the walk's own failed exit (take_back_qp_answer), and the caller's failure route takes it.
-// Returns true when `qs` was demoted.
-bool demote_unusable_optimal_answer(const QpProblem &qp, QpSolution &qs) {
-    return qs.status == QpStatus::kOptimal && admit_qp_answer(qp, qs);
-}
+// THE OPTIMAL-ANSWER GUARD'S LAST DEFENCE (v0.2.1): detail::demote_unusable_optimal_answer
+// (qp_inexact_acceptance.h). Every kernel's answer is checked where it enters the driver (THE
+// ANSWER GUARD); that function re-reads a kOptimal answer once every producer of it has run
+// (tiers, refinements, fallbacks, projections), where it is consumed as the major's, the
+// correction's or the rung's answer.
 
 #ifdef HVEN_TESTING
 // THE OPTIMAL-ANSWER GUARD'S INJECTOR (SqpLadderSeam::corrupt_kind): a kOptimal answer broken the
@@ -2197,7 +2194,13 @@ ElasticLadderReport detail::run_elastic_ladder(
         }
         // THE ANSWER GUARD AT THE SOURCE (qp_inexact_acceptance.h), before the inexact rule reads
         // the answer's multipliers.
-        (void)admit_qp_answer(elastic.qp, qs_e);
+        // A tier-solved rung was guarded at its source (admit_ipqp_answer, on the tier); its
+        // conversion is re-read with no kernel state behind it.
+        if (tier != nullptr) {
+            (void)demote_unusable_optimal_answer(elastic.qp, qs_e);
+        } else {
+            (void)admit_qp_answer(engine, elastic.qp, qs_e);
+        }
         // qp-cert-contract: a rung's inexact answer is decided by the driver's one rule; refused,
         // it ends the ladder as a non-optimal rung does.
         detail::resolve_qp_inexact(qs_e, scaled_solve_bounds(opts, dual_sign_units),
@@ -2461,7 +2464,7 @@ QpSolution detail::certified_feasibility_fallback(
         QpSolution cold =
             qn != nullptr ? qn->solve(engine, qp, overrides) : engine.solve(qp, overrides);
         HVEN_SQP_SEAM_SOURCE(cold);
-        (void)admit_qp_answer(qp, cold); // THE ANSWER GUARD AT THE SOURCE
+        (void)admit_qp_answer(engine, qp, cold); // THE ANSWER GUARD AT THE SOURCE
         detail::resolve_qp_inexact(cold, scaled_solve_bounds(opts, dual_sign_units),
                                    detail::QpInexactSite::kMain, out);
         emit_qp_mode_line(sink, QpTraceMode::kWalk, trace_outcome_of(cold.status),
@@ -2523,7 +2526,7 @@ QpSolution detail::certified_feasibility_fallback(
         QpSolution cold =
             qn != nullptr ? qn->solve(engine, qp, overrides) : engine.solve(qp, overrides);
         HVEN_SQP_SEAM_SOURCE(cold);
-        (void)admit_qp_answer(qp, cold); // THE ANSWER GUARD AT THE SOURCE
+        (void)admit_qp_answer(engine, qp, cold); // THE ANSWER GUARD AT THE SOURCE
         detail::resolve_qp_inexact(cold, scaled_solve_bounds(opts, dual_sign_units),
                                    detail::QpInexactSite::kMain, out);
         emit_qp_mode_line(sink, QpTraceMode::kWalk, trace_outcome_of(cold.status),
@@ -5737,6 +5740,11 @@ struct SqpSolverImpl::MajorState {
     // callback stop was latched. Selects StopReason::kStopRequested over
     // kCallbackStop and nothing else.
     bool token_exit = false;
+#ifdef HVEN_TESTING
+    // The walk engine this major's walk ran on (solve_with_walk), for the ladder seam's stand-in
+    // for that walk's own failed exit (SqpLadderSeam::fail_walk_qps), which invalidates its cache.
+    const QpEngine *walk_engine = nullptr;
+#endif
 };
 
 // ---------------------------------------------------------------------------
@@ -6359,7 +6367,7 @@ void SqpSolverImpl::route_through_ssn_tier(SolveState &st, MajorState &mj) {
     HVEN_SQP_SEAM_SOURCE(sres);
     // THE ANSWER GUARD AT THE SOURCE (qp_inexact_acceptance.h): before the usability gate, the
     // proximal centre, the refinement and the counters read it. A broken exit is an escape.
-    (void)admit_ssn_answer(qp.n(), qp.me(), qp.mi(), sres);
+    (void)admit_ssn_answer(ssn_engine(), qp.n(), qp.me(), qp.mi(), sres);
     // GOULD'S LEMMA (R5).
     //
     // INERT AND STRUCTURALLY SO at the shipped default:
@@ -6770,7 +6778,7 @@ void SqpSolverImpl::route_through_ipqp_tier(SolveState &st, MajorState &mj, Asse
     HVEN_SQP_SEAM_SOURCE(ires);
     // THE ANSWER GUARD AT THE SOURCE (qp_inexact_acceptance.h): before the census, the ladder,
     // the trace and the routing read it. A broken exit is the tier's numerical escape.
-    (void)admit_ipqp_answer(qp.n(), qp.me(), qp.mi(), ires);
+    (void)admit_ipqp_answer(ipqp_engine(), qp.n(), qp.me(), qp.mi(), ires);
     ipqp_staged_seed_.reset();
     ipqp_analysis_epoch = seam.epoch();
     accumulate_ipqp_counters(out.counters.diagnostics.ipqp, ires.counters);
@@ -7052,6 +7060,9 @@ void SqpSolverImpl::solve_with_walk(SolveState &st, MajorState &mj,
     if (&eng != engine_.get()) {
         tag_qp_dump(eng, is_restoration_sub_driver_, mj.row.trial, "rung_algebra");
     }
+#ifdef HVEN_TESTING
+    mj.walk_engine = &eng;
+#endif
     HVEN_SQP_SEAM_ROUTE(kWalk);
     qs = qn != nullptr ? (offer_hot   ? qn->solve(eng, qp, seed, overrides, warm.hot)
                           : have_seed ? qn->solve(eng, qp, seed, overrides)
@@ -7064,7 +7075,7 @@ void SqpSolverImpl::solve_with_walk(SolveState &st, MajorState &mj,
     HVEN_SQP_SEAM_SOURCE(qs);
     // THE ANSWER GUARD AT THE SOURCE (qp_inexact_acceptance.h): before the inexact rule, the trace
     // line and every consumer below read it.
-    (void)admit_qp_answer(qp, qs);
+    (void)admit_qp_answer(eng, qp, qs);
     // qp-cert-contract: an inexact answer is decided HERE, before any consumer reads the status
     // (qp_inexact_acceptance.h): accepted, it is the major's ordinary step; refused, it is the
     // failed subproblem it was before the contract.
@@ -10683,7 +10694,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
                                  ? st.qn_bridge->solve(retry_engine, st.qp, retry_seed, overrides)
                                  : retry_engine.solve(st.qp, retry_seed, overrides);
         HVEN_SQP_SEAM_SOURCE(retried);
-        (void)admit_qp_answer(st.qp, retried); // THE ANSWER GUARD AT THE SOURCE
+        (void)admit_qp_answer(retry_engine, st.qp, retried); // THE ANSWER GUARD AT THE SOURCE
         // qp-cert-contract: the retry is the major's subproblem too.
         detail::resolve_qp_inexact(retried, inexact_bounds(), detail::QpInexactSite::kMain,
                                    st.out.counters);
@@ -10806,6 +10817,10 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
             }
             mj.qs.status = SqpLadderSeam::as_iteration_limit ? QpStatus::kIterationLimit
                                                              : QpStatus::kNumericalError;
+            // The walk's own failed exit leaves its border cache untrustworthy.
+            if (mj.walk_engine != nullptr) {
+                mj.walk_engine->invalidate_hot_state();
+            }
             mj.qs.inexact_reason.reset();
             mj.qs.inexact_disposition.reset();
             mj.qs.lambda_e.setZero();
@@ -11706,7 +11721,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
                             ? st.qn_bridge->solve(*engine_, soc_qp, seed_soc, soc_overrides)
                             : engine_->solve(soc_qp, seed_soc, soc_overrides);
             HVEN_SQP_SEAM_SOURCE(mj.qs_soc);
-            (void)admit_qp_answer(soc_qp, mj.qs_soc); // THE ANSWER GUARD AT THE SOURCE
+            (void)admit_qp_answer(*engine_, soc_qp, mj.qs_soc); // THE ANSWER GUARD AT THE SOURCE
         }
         // qp-cert-contract: an accepted inexact correction is an ordinary one.
         detail::resolve_qp_inexact(mj.qs_soc, inexact_bounds(), detail::QpInexactSite::kSoc,
@@ -12849,7 +12864,8 @@ bool SqpSolverImpl::route_through_ssn_warm_grade(const QpProblem &qp, const Ipqp
     qn != nullptr ? qn->solve(ssn_engine(), qp, start, sopts, ssn_overrides, &sres)
                   : ssn_engine().solve(qp, start, sopts, ssn_overrides, &sres);
     HVEN_SQP_SEAM_SOURCE(sres);
-    (void)admit_ssn_answer(qp.n(), qp.me(), qp.mi(), sres); // THE ANSWER GUARD AT THE SOURCE
+    (void)admit_ssn_answer(ssn_engine(), qp.n(), qp.me(), qp.mi(),
+                           sres); // THE ANSWER GUARD AT THE SOURCE
     accumulate_ssn_counters(counters.diagnostics.ssn, sres.counters);
     ssn_budget_charge += sres.factorizations;
     // THE EXPORT SIDE OF THE CARRY, over EVERY subproblem including escaped ones, and the
