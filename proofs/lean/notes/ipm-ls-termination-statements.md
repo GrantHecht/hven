@@ -301,7 +301,7 @@ it. One session.
 
 ## Repair round 2026-12-17 (reviewed 2026-12-17; statements written before the proofs)
 
-Review of `09e676d70` (Codex, PART 1 no, PART 2 no): F1/F2 (θ_min gate missing), F3 (SOC after an
+Review of `09e676d70` (independent, PART 1 no, PART 2 no): F1/F2 (θ_min gate missing), F3 (SOC after an
 evaluation error) blocking; F4–F6 non-blocking. All accepted by the lead. Code pin for this
 round: `a0a8f9b14` (`/home/ghecht/hvb-data/tmp/v021/ipm-inertia/rev`). Cited by file:line.
 
