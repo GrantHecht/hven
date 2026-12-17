@@ -1224,6 +1224,10 @@ void hven::detail::IpmSolverImpl::rebuild_globalization_components() {
         // restoration episode actually drives the exit test.
         auto filter = std::make_unique<FilterAcceptance>();
         filter->set_restoration_constraint_tol(this->opts_.common.feasibility_tol);
+        // The nested l1 phase's return test is Ipopt's TestOrigProgress (no barrier-objective
+        // ceiling); inert unless a nested episode drives the exit test.
+        filter->set_nested_return_test(this->opts_.advanced.restoration_mode ==
+                                       IpmRestorationMode::kL1Nested);
         this->acceptance_ = std::move(filter);
     } else {
         this->acceptance_ = std::make_unique<ClassicMeritAcceptance>(SolverContext{

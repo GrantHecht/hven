@@ -2538,10 +2538,12 @@ bool FilterAcceptance::reset_barrier_history() {
 }
 
 bool FilterAcceptance::is_acceptable_to_current(double phi_trial, double theta_trial,
-                                                double phi_current, double theta_current) const {
+                                                double phi_current, double theta_current,
+                                                bool called_from_restoration) const {
     // (1a) barrier-objective ceiling (Ipopt IsAcceptableToCurrentIterate's
-    // obj_max_inc test) — only when the barrier objective increases.
-    if (phi_trial > phi_current) {
+    // obj_max_inc test) — only when the barrier objective increases, and never for a
+    // restoration point (Ipopt's called_from_restoration).
+    if (!called_from_restoration && phi_trial > phi_current) {
         double basval = 1.0;
         if (std::abs(phi_current) > 10.0)
             basval = std::log10(std::abs(phi_current));
@@ -2691,8 +2693,11 @@ bool FilterAcceptance::is_infeasibility_sufficiently_reduced(const ProgressMeasu
 
     // Acceptable w.r.t. the preserved (frozen entry) iterate — Ipopt
     // IsAcceptableToCurrentIterate against `reference`, margined identically to
-    // the live (1a) acceptable-to-current test.
-    return is_acceptable_to_current(phi_trial, theta_trial, phi_ref, theta_ref);
+    // the live (1a) acceptable-to-current test; under the nested return test with
+    // called_from_restoration = true (no barrier-objective ceiling), as Ipopt
+    // TestOrigProgress calls it.
+    return is_acceptable_to_current(phi_trial, theta_trial, phi_ref, theta_ref,
+                                    nested_return_test_);
 }
 
 void FilterAcceptance::notify_switch_to_feasibility(const ProgressMeasures &current_progress) {

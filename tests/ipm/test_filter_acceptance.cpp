@@ -817,6 +817,22 @@ TEST(FilterRestoration, ExitStashedFilterRejectsOtherwisePassingTrial) {
     EXPECT_FALSE(a.is_infeasibility_sufficiently_reduced(pm(1.0, 10.0, 0.0), pm(0.5, 5.0, 0.0)));
 }
 
+// The nested l1 phase's return test is Ipopt's TestOrigProgress, which tests the frozen entry
+// iterate with IsAcceptableToCurrentIterate(..., called_from_restoration = true): no barrier-
+// objective ceiling. Entry/reference (θ=1, φ=10); trial (θ=0.5, φ=1e9): log10(1e9 − 10) ≈ 9 >
+// 5 + 1 would trip the ceiling, but floor (0.5 ≤ 0.9), stash (θ below the entry pair) and the θ
+// margin (0.5 ≤ 0.99999) all pass ⇒ EXIT under the nested test; the other callers keep it.
+TEST(FilterRestoration, TheNestedReturnTestHasNoBarrierObjectiveCeiling) {
+    for (const bool nested : {false, true}) {
+        SCOPED_TRACE(nested);
+        FilterAcceptance a;
+        a.set_nested_return_test(nested);
+        a.notify_switch_to_feasibility(pm(1.0, 10.0, 0.0));
+        EXPECT_EQ(a.is_infeasibility_sufficiently_reduced(pm(1.0, 10.0, 0.0), pm(0.5, 1.0e9, 0.0)),
+                  nested);
+    }
+}
+
 // ===========================================================================
 // Stash / restore round-trip. Entry augments + stashes the optimality filter,
 // reinitializing fresh working state; exit restores it and augments with the

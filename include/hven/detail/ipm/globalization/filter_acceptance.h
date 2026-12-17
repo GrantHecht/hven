@@ -241,6 +241,14 @@ class FilterAcceptance final : public SwitchingAcceptance {
     /// default until set.
     void set_restoration_constraint_tol(double tol) { restoration_constraint_tol_ = tol; }
 
+    /// The nested l1 restoration's return test (`advanced.restoration_mode = l1_nested`): Ipopt
+    /// RestoFilterConvergenceCheck::TestOrigProgress, which calls IsAcceptableToCurrentIterate with
+    /// called_from_restoration = true -- the barrier-objective ceiling (obj_max_inc) is not
+    /// applied to a restoration point (W&B 2006 Sec. 3.3.1 return conditions (i)/(ii) have no
+    /// objective ceiling). Concrete-class method, set by the solver seam.
+    void set_nested_return_test(bool on) { nested_return_test_ = on; }
+    bool nested_return_test() const { return nested_return_test_; }
+
     /// Restoration diagnostics (unit tests).
     double restoration_constraint_tol() const { return restoration_constraint_tol_; }
     bool in_feasibility_phase() const { return in_feasibility_phase_; }
@@ -279,10 +287,10 @@ class FilterAcceptance final : public SwitchingAcceptance {
     void restore_acceptance_state() override;
 
   private:
-    /// Acceptable-to-current-iterate: the barrier-objective ceiling AND the
-    /// two-condition margin test.
+    /// Acceptable-to-current-iterate: the barrier-objective ceiling (not when
+    /// @p called_from_restoration, as in Ipopt) AND the two-condition margin test.
     bool is_acceptable_to_current(double phi_trial, double theta_trial, double phi_current,
-                                  double theta_current) const;
+                                  double theta_current, bool called_from_restoration = false) const;
 
     Filter filter_;
 
@@ -320,6 +328,9 @@ class FilterAcceptance final : public SwitchingAcceptance {
     /// standalone/unit-test construction bypassing that seam observes the
     /// default.
     double restoration_constraint_tol_ = IpmOptions{}.common.feasibility_tol;
+
+    /// See set_nested_return_test().
+    bool nested_return_test_ = false;
 };
 
 } // namespace hven::detail
