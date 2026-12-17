@@ -1,0 +1,759 @@
+# IPM driver for v0.2.1: statements (a) barrier reductions, (b) slack positivity without the reset, (c) tested point = committed point
+
+Status: **STATEMENTS, UNREVIEWED.** Code pin `d1b883faf`. Nothing here is proved, and no Lean code
+was compiled. The signatures below are proposals for the lead's review (PROCESS rule 1).
+
+Every anchor was read in the working tree at `d1b883faf`; `include/` and `src/` are byte-identical
+to that commit on this branch. File abbreviations:
+- IS = `src/ipm/ipm_solver.cpp`
+- IG = `src/ipm/ipm_solver_globalization.cpp`
+- MG = `include/hven/detail/ipm/monitored_governor.h`
+- BM = `include/hven/detail/barrier/barrier_math.h`
+- OPT = `include/hven/ipm/ipm_options.h`
+- OCC = `src/ipm/ipm_options.cpp`
+- REG = `include/hven/detail/core/experimental_registry.h`
+- IMPL = `include/hven/detail/ipm/ipm_solver_impl.h`
+- CTX = `include/hven/detail/ipm/solver_context.h`
+
+Tags: **[R]** read at the anchor; **[I]** inferred from read code, with the reasoning given.
+
+**Sources.** Papers are cited by equation, step or section number only. The equation numbers
+below were checked against the held copies:
+- WB06 = Wächter & Biegler 2006, the implementation paper: (5)–(8), (14a)–(14c), (15a)–(15b), (16),
+  A-3.1–A-3.3, A-6, §3.3.1 (the paragraph on the phase's first barrier parameter), §3.3.2 R-2–R-4,
+  §3.5 (the bound relaxation) and §3.9.
+- WB05 = Wächter & Biegler 2005, held, not cited for a new fact.
+
+Ipopt behaviour quoted in code comments (the floor `tol/11`, the restoration-phase first-iteration
+rule, `TrySoftRestoStep`) is **as the code comments state it**: Ipopt source was not read for this
+note.
+
+**The default search these statements are about.** At `d1b883faf`, `IpmOptions{}` resolves to:
+
+| Setting | Value | Anchor |
+|---|---|---|
+| `acceptance_mode` | `kFilter` | OPT:193 |
+| `restoration_mode` | `kL1Nested` | OPT:231 |
+| `max_second_order_corrections` | 4 | OPT:243 |
+| `step_length_rule` | `kEqualityMultipliersPrimal` | OPT:340 |
+| `barrier_initial` | 0.1 | OPT:410 |
+| `fraction_to_boundary` | 0.99 | OPT:423 |
+| `watchdog` | false | OPT:256 |
+| `phases` | `{kOptimize}` | OPT:400 |
+
+and to these experimental keys (REG; resolution OCC:143-183; none is unset under `kFilter`):
+
+| Key | Value | Anchor |
+|---|---|---|
+| `ipm.line_search_alpha_min` | true | REG:136 |
+| `ipm.unit_multiplier_start` | true | REG:218 |
+| `ipm.slack_multiplier_clamp` | true | REG:245 |
+| `ipm.undamped_bound_multiplier_step` | true | REG:269 |
+| `ipm.slack_reset_rule` | 2 | REG:280 |
+| `ipm.monotone_barrier` | true | REG:298 |
+
+[R]
+
+---
+
+## (a) Finitely many barrier reductions per solve under the monotone schedule
+
+### Code facts
+
+- **A1. The governor.**
+  - When `ipm.monotone_barrier` resolves true, the solver builds `MonotoneBarrierGovernor`,
+    whatever `barrier_governor_mode` says (IS:1315-1316). [R]
+  - `in_monotone_mode()` is always true, and so are `handles_tiny_step_flag()` and
+    `provides_restoration_barrier_safeguard()` (MG:258-262). [R]
+  - So `force_monotone_barrier` (IS:5091-5092) is false, and `update_barrier_monotone` (IS:5133) is
+    unreachable. [I]
+  - The non-monotone forced tiny-step decrease (IS:5149-5166) is unreachable for the same reason. [I]
+- **A2. The update formula.** `fiacco_mccormick_mu` (IG:2905-2916) computes, in this order:
+  - `new = min(κ_μ·μ, μ^θ_μ)` (IG:2908);
+  - `new = max(new, floor)` (IG:2910);
+  - `new = max(new, μ_lo)` (IG:2913);
+  - `new = min(new, μ_hi)` (IG:2914).
+
+  The constants are `κ_μ = kBarrierKappaMu = 0.2` and `θ_μ = kBarrierThetaMu = 1.5` (MG:29-30).
+  `μ_lo = ctx.barrier_min()` and `μ_hi = barrier_max` (IG:3164-3166). This is WB06 (7) with Ipopt's
+  floor in place of WB06's `tol/10`; the class comment gives the reason (MG:235-239). [R]
+- **A3. The floor.**
+  - The code expression is
+    `floor = std::min(bar_tol, kkt_tol) / (kBarrierTolFactor + 1.0)` (IG:2909), with
+    `kBarrierTolFactor = 10` (MG:31).
+  - The governor passes
+    `bar_tol = tol_c = std::min({effective_complementarity_tol(ctx.opts_), ctx.opts_.common.feasibility_tol, ctx.mu_floor_compl_tol_})`
+    (IG:3157-3158) and `kkt_tol = optimality_tol` (IG:3164).
+  - `effective_complementarity_tol` is `termination.complementarity_tol`, falling back to
+    `optimality_tol` (OPT:473-475).
+  - `mu_floor_compl_tol_` is `+∞` (CTX:235) unless `ipm.gradient_scaling` is on, where it is
+    `1e-4·|objective factor|` (IS:3730-3731). [R]
+  - So the effective floor is
+    `μ_flo = min(max(min(tolerances)/11, μ_lo), μ_hi)`.
+  - **The changelog's claim "min(tolerances)/11" (CHANGELOG.md:63) holds, with two qualifiers.**
+    The result is clamped to `[barrier_min(), barrier_max]`. Under `ipm.gradient_scaling`, the term
+    `1e-4·|factor|` joins the minimum and `barrier_min()` is lowered (CTX:241-246); CHANGELOG.md:173
+    states that variant. At the defaults, `μ_flo = 1e-6/11 ≈ 9.09e-8`. [R]
+- **A4. The schedule.** `schedule` (IG:3090-3115) assigns μ only inside the loop, and only after
+  `!(new_mu < mu)` fails (IG:3106). It runs `fm` while the barrier test (WB06 (5)/(6), A-3) holds,
+  or once on the tiny-step flag. So **an update never raises μ**: every assignment is a strict
+  decrease by `fm`. [R]
+- **A5. No decrease** inside an open watchdog window, nor at a nested phase's first update
+  (IG:3126). These rules only hold μ. [R]
+- **A6. Every write of the solver's μ in `alg_impl`.** [R; completeness by grep of `mu =` over IS,
+  IMPL and the globalization headers]
+  - `μ := MuI` (IS:3695), the value `barrier_initial` at every phase (IS:8468-8469).
+  - The governor update (IS:5143). By A4 it never raises μ.
+  - **Nested entry:** the outer μ is stashed, then `μ := μ̄ = max(μ, ‖h‖∞, ‖g+s‖∞)` (IS:1761-1762;
+    IG:3349-3357). This is WB06 §3.3.1's first restoration barrier parameter. **μ̄ ≥ μ, it can be
+    larger, and it is not clamped to `barrier_max`.**
+  - **Nested return:** `μ := stashed` (IS:1904-1906), on every nested exit: IS:2042 (κ_resto
+    return), IS:4423 (locally-infeasible teardown) and IS:6523 (post-loop teardown).
+  - **Stop return** inside a phase: `μ := stash.mu`, the same outer μ (IS:4868). It is terminal.
+- **A7. Phases and episodes.** Each phase starts at `barrier_initial`. The default runs one phase
+  (OPT:400). A conditional phase can be skipped (IS:8386-8387).
+  - Nested episodes are bounded by `max_restoration_entries` only for episodes that do NOT return:
+    under `ipm.line_search_alpha_min`, a returning episode is not counted (restoration.h:120-123;
+    OPT:261-267).
+  - The number of returning episodes is therefore bounded only by the phase's iteration budget
+    (the loop at IS:3819). [R]
+- **A8. Can μ increase?**
+  - **On the outer problem: never within a phase.** By A4 and A6, the outer μ sequence, with each
+    nested episode cut out, is a run of held steps and strict `fm` decreases. The return restores
+    exactly the value stashed at entry, and nothing writes the stash in between. [I]
+  - **The solver's live μ rises** at a phase start, at each nested entry (μ̄ > μ when the residual is
+    larger) and at each nested return (back from the phase's μ to the stash).
+  - Inside one nested episode, μ is monotone from μ̄ by A4.
+  - So the right form is **monotone between resets, with a bound on resets.** No counterexample
+    finding.
+- **A9. Free modes (key resolved false).** μ can rise:
+  - the monitored governor's free→monotone handoff `μ := 0.8·avgcomp` (IG:2917-2923, IG:2985-2994);
+  - its monotone→free re-entry (IG:2960-2964);
+  - the free oracles. No statement is made there.
+
+### Statements (proposed module `GlobalizationProofs/IpmV021Barrier.lean`, namespace `GlobalizationProofs.IpmDriverV021.Barrier`)
+
+```lean
+/-- The clamped Fiacco–McCormick map, transcribed from IG:2908-2914 (WB06 (7), Ipopt's floor). -/
+noncomputable def fm (κ θ fl lo hi μ : ℝ) : ℝ := min (max (max (min (κ * μ) (μ ^ θ)) fl) lo) hi
+/-- The effective floor `μ_flo` (A3). -/
+noncomputable def muFlo (fl lo hi : ℝ) : ℝ := min (max fl lo) hi
+/-- One update of the schedule (A4): μ is held, or lowered by `fm` and strictly decreases. -/
+def SchedStep (κ θ fl lo hi μ μ' : ℝ) : Prop := μ' = μ ∨ (μ' = fm κ θ fl lo hi μ ∧ μ' < μ)
+/-- The number of strict decreases among the first `T` steps. -/
+noncomputable def decCount (μ : ℕ → ℝ) (T : ℕ) : ℕ :=
+  ((Finset.range T).filter (fun k => μ (k + 1) < μ k)).card
+
+theorem fm_ge_flo : muFlo fl lo hi ≤ fm κ θ fl lo hi μ
+theorem fm_le (hθ : 0 < θ) (hμ : 0 < μ) :
+    fm κ θ fl lo hi μ ≤ max (min (κ * μ) (μ ^ θ)) (muFlo fl lo hi)
+theorem fm_no_decrease (hμ : μ ≤ muFlo fl lo hi) : ¬ fm κ θ fl lo hi μ < μ
+theorem sched_antitone (hstep : ∀ k, SchedStep κ θ fl lo hi (μ k) (μ (k + 1))) : Antitone μ
+/-- (a1) The κ-bound: at most `N` reductions once `κ^N μ₀ ≤ μ_flo`. -/
+theorem sched_count_le_kappa (hκ0 : 0 < κ) (hκ1 : κ < 1) (hθ : 0 < θ) (hflo : 0 < muFlo fl lo hi)
+    (hμ0 : 0 < μ 0) (hstep : ∀ k, SchedStep κ θ fl lo hi (μ k) (μ (k + 1)))
+    {N : ℕ} (hN : κ ^ N * μ 0 ≤ muFlo fl lo hi) (T : ℕ) : decCount μ T ≤ N
+/-- (a1') The θ-bound (superlinear), useful when `μ₀ < 1`. -/
+theorem sched_count_le_theta (hθ : 1 < θ) (hflo0 : 0 < muFlo fl lo hi) (hflo1 : muFlo fl lo hi ≤ 1)
+    (hμ0 : 0 < μ 0) (hstep : ∀ k, SchedStep κ θ fl lo hi (μ k) (μ (k + 1)))
+    {N : ℕ} (hN : μ 0 ^ (θ ^ N) ≤ muFlo fl lo hi) (T : ℕ) : decCount μ T ≤ N
+/-- (a2) Resets. Between resets the run is a schedule. Each segment starts at most at `M`, and
+`κ^N M ≤ μ_flo`. Then the reductions are at most `N · (resets + 1)`. -/
+theorem sched_count_resets (hκ0 : 0 < κ) (hκ1 : κ < 1) (hθ : 0 < θ) (hflo : 0 < muFlo fl lo hi)
+    {R : Set ℕ} [DecidablePred (· ∈ R)] (hpos : ∀ k, 0 < μ k)
+    (hstep : ∀ k, k ∈ R ∨ SchedStep κ θ fl lo hi (μ k) (μ (k + 1)))
+    {M : ℝ} (h0 : μ 0 ≤ M) (hR : ∀ k ∈ R, μ (k + 1) ≤ M) {N : ℕ} (hN : κ ^ N * M ≤ muFlo fl lo hi)
+    (T : ℕ) :
+    ((Finset.range T).filter (fun k => k ∉ R ∧ μ (k + 1) < μ k)).card ≤
+      N * (((Finset.range T).filter (· ∈ R)).card + 1)
+```
+
+**The bound, in words (WITH the code reading A6 as a hypothesis).** Let `N(m)` be the least `N`
+with `κ_μ^N · m ≤ μ_flo` (0 when `m ≤ μ_flo`). Under the covered settings:
+- **Outer problem, per phase:** at most `N(barrier_initial)` reductions, by (a1) on the outer
+  subsequence. With `μ₀ < 1`, the reductions are also at most the least `N` with
+  `μ₀^{θ_μ^N} ≤ μ_flo`, by (a1').
+- **Per nested episode `e`:** at most `N(μ̄_e)`, where `μ̄_e = max(μ_outer, ‖h‖∞, ‖g+s‖∞)` at the
+  entry. This depends on the data; it is not bounded by the options.
+- **Per solve:** at most `P · N(barrier_initial) + Σ_e N(μ̄_e)`, with `P ≤ |phases|` phases run.
+  The number of episodes is bounded only by the iteration budget (A7). (a2) gives the uniform form,
+  with `M = max(barrier_initial, max_e μ̄_e)` and `R` the entries, returns and phase starts.
+
+**Annotation.** [provable] for `fm_*`, `sched_*` (pure real analysis). [empirical] for the code
+transcription H-A-SCHED: "every μ write under the covered settings is a `SchedStep`, a phase start,
+a nested entry or a nested return (restoring the stash exactly), or the terminal stop-return" (A6).
+H-A-SCHED is a contract row, not a theorem. It is checked by grep (done here) plus a TRACE of `mu`
+at IS:5143, :1762, :1905.
+
+**Covered option settings.** Every option set in which `ipm.monotone_barrier` RESOLVES true
+(OCC:143-183): the default; any `acceptance_mode`, `barrier_governor_mode` or barrier mode with the
+key set true explicitly (`never_monotone` with the key is refused, OCC:389-393). Within that:
+- any `restoration_mode`: `kOff` and the proximal switch have no resets beyond phase starts, and
+  `kL1Nested` has the episodes above;
+- `watchdog` on or off (A5 only holds μ);
+- any `phases` list.
+
+NOT covered: the key resolved false (A9), the `kkt_no_numerics` iterations (no update runs; they
+only hold μ), and the reported or returned μ after a stop.
+
+**Rule 6 witness plan.**
+- Exact witness `barrierWitness`:
+  - constants: `κ = 1/2`, `θ = 2`, `fl = 1/16`, `lo = 0`, `hi = 1`;
+  - `μ = 1/2, 1/4, 1/16, 1/16, …`: two strict decreases, then held at `μ_flo = 1/16`;
+  - (a1) holds with `N = 3` (`(1/2)^3 · 1/2 = 1/16`), and (a1') with `N = 2`
+    (`(1/2)^(2^2) = 1/16`);
+  - `hstep` holds at every `k`.
+- Shipped-constant check, numeric and [empirical]: `μ₀ = 0.1`, `tol = 1e-6`, `μ_flo ≈ 9.09e-8`. The
+  run is `0.1 → 0.02 → 2.83e-3 → 1.50e-4 → 1.84e-6 → μ_flo`: 5 reductions. The κ-bound gives 9, the
+  θ-bound gives 5 (tight).
+- (a2) witness: the same run with one reset to `M = 1` at `k = 2`.
+- NOT exercised: `lo > fl`, `hi < μ` (the clamp-from-above branch reached at a nested entry with
+  `μ̄ > barrier_max`), the tiny-step trigger, and a run with several nested episodes.
+
+**Rule 7 gaps.**
+- The code's `fm` is IEEE: `fl(0.2·μ)`, `std::pow`, and the floor division. The comparisons and
+  `min`/`max` are exact.
+- In IEEE, monotonicity is exact: μ is assigned only after `new < mu` on doubles. **Finiteness is
+  unconditional:** a strictly decreasing sequence of doubles bounded below by `μ_flo > 0` is finite.
+- The κ-bound transfers with `κ` replaced by `κ(1+u)`, `u = 2^{-53}` (no contraction is involved in
+  `0.2*mu`).
+- The θ-bound needs `std::pow`'s error, which the standard does not bound: **disclosed gap**.
+- Release builds use `-ffast-math` (cmake/hven_compile_options.cmake:291); see
+  `contracts/ipm-floating-point.md` IFP-14.
+
+**Reused merged results.** None needed. `TinyRowWB06` (IpmV021Commit) is consistent with A4's
+forced decrease, and is not restated.
+
+**Not covered.**
+- Free modes, and any claim that a reduction ever happens. These are counts, not progress.
+- A bound on the number of nested episodes better than the iteration budget.
+- Whether `μ̄_e` is bounded along a solve.
+- The phase's filter reset at each reduction (A-3.2), which is not read here.
+
+---
+
+## (b) Slack and multiplier positivity without the per-trial reset (`ipm.slack_reset_rule = 2`)
+
+### Code facts
+
+- **B0. Rule 2 is the default, under the monotone search too.** Its registry default is 2 (REG:280).
+  Only `kClassicMerit` with the key unset resolves it to 0 (OCC:143, :156-157). It is independent of
+  `ipm.monotone_barrier`. [R]
+  - Under rule 2, `complete_slack_residuals` writes only the residual `FXI = g + S − relax` and never
+    `S` (BM:84-90).
+  - This holds at the iteration top (IS:4050-4051), in every trial evaluator (IG:866-867, IG:1618-1619,
+    IS:2298) and in the nested completion (IS:2096-2099). [R]
+  - So `IpmSlackReset`'s results (rule 0) do not apply here.
+- **B1. Every write of `s` (stored slack) in the default search.** [R; completeness by grep of the
+  slack segment over IS and IG]
+  1. Start (`init_impl`): `s = |g|` if `g < −bound_push`, else `bound_push` (IS:6813-6819).
+     Non-finite start: `s = bound_push` (IS:6802-6804). `bound_push > 0` (OCC:262).
+  2. Commit: `XSL += alpha*DXSL` (IS:6370). The slack block of `DXSL` was scaled by
+     `Smax = min_i ftbAlpha(τ, s_i, ds_i)`, which is also capped by the bound distances and, in a
+     nested phase, the elastic caps (IG:972, 1005, 1017, 1032, 1051).
+     - `alpha ∈ [0,1]` is the ladder fraction. It is 1 for the tiny step, an SOC point, a soft step
+       and a watchdog step, and 0 for every non-step.
+     - After a rollback the direction is further scaled by `step_cap ≤ 1` (IS:5562-5565).
+  3. Tiny-slack relaxation: rule 2, outside a nested phase, `alpha > 0`, run when
+     `min s < s_min = eps·min(1, step_mu)` (IS:6449-6458). Each relaxed slack becomes
+     `min(max(μ/λ, s_min), max(s,0) + eps^{3/4})` (BM:100-117). This is WB06 §3.5.
+  4. Non-finite rollback: `XSL := rollback_xsl`, an earlier committed vector (IS:3939, snapshot
+     IS:6344-6352).
+  5. Phase re-init: as item 1 (IS:8624).
+  6. Terminal substitutions: return-best `XSL := BestXSL` (IS:3970, :4473, :4574, :4840, :4927,
+     :6324) and the stop stash (IS:4862). They are not commits.
+
+  A nested phase moves `s` only through item 2. The nested return keeps `s` (IS:1926-2043 writes only
+  multipliers). `nested_grow_slacks` is rule 1 only (IS:4052-4053).
+- **B2. Every write of λ_I** (the inequality multiplier, which is the slack's bound multiplier,
+  IS:6363-6367).
+  1. Start: 1 under the unit start, else `μ/s` (IS:6825-6826). A warm start is clamped to
+     `≥ 1e-8` (IS:7036-7039; warmstart/seeding.h:34).
+  2. Commit, undamped: `λ_I := λ_I + DXSL.iq`, whose block was scaled by
+     `Lmax = min_i ftbAlpha(τ, λ_i, dλ_i)` (also capped by the bound-multiplier caps and the nested
+     elastic dual caps). That is `λ_I + α^z dλ_I` for `alpha > 0` (IS:6371-6373; IG:973, 1007,
+     1019, 1033, 1055). This is WB06 (14c) with (15b).
+  3. κ_Σ clamp (`ipm.slack_multiplier_clamp`, on): `λ_i := max(min(λ_i, κ_Σ μ_c/s_i), μ_c/(κ_Σ s_i))`
+     at EVERY non-terminal iteration, `alpha = 0` included (IS:6419-6422 → IS:737-743; clamp
+     IS:720-724). Here `κ_Σ = 1e10` (bound_set.h:95) and `μ_c = step_mu` under the monotone
+     governor (IS:6419-6420, :683). This is WB06 (16).
+  4. Nested entry: `λ_I := min(λ_I, ρ)`, `ρ = 1e3` (IS:1802-1803; l1_restoration.h:21).
+  5. Nested return: `λ_I := λ_e + a·Δ`, where `a` is the minimum of the fraction-to-boundary caps
+     against the ENTRY multipliers at the outer `τ`; reset to 1 if any multiplier exceeds `1e3`
+     (IS:1958-2024).
+  6. Rollback: restored with `XSL` (IS:3939).
+- **B3. Every write of `z`** (variable-bound multipliers, `bound_duals_`).
+  1. Start: 1 under the unit start, else `min(1e3, μ₀/d)` (IS:602-630). A warm start is clamped to
+     `≥ 1e-8` (IS:7480-7491).
+  2. Commit: `z += α^z dz` with `α^z = alphad = Lmax`; under the undamped key the step is `alphad`
+     when `alpha > 0` and 0 otherwise (IS:6376-6381, :666-669).
+  3. κ_Σ clamp against `d = x − l` or `u − x` at the NEW `x`, at every non-terminal iteration
+     (IS:711-729).
+  4. Nested entry `min(z, ρ)` (IS:1806-1811).
+  5. Nested return (IS:2006-2024).
+  6. Rollback (IS:3940-3943).
+- **B4. τ.** `τ = max(fraction_to_boundary, 1 − μ)` under the monotone key (IMPL:1980-1984), at
+  `step_mu` (IS:5209) and at the stashed μ on the return (IS:1953).
+  - `fraction_to_boundary ∈ (0,1)` (OCC:261), and `μ > 0` (A3), so `τ ∈ (0,1)` in ℝ.
+  - **In IEEE, `fl(1 − μ) = 1` once `μ < 2^{-54}`.** This happens only if `μ_flo` is that small,
+    i.e. tolerances or `barrier_min` below about 5e-17. Then `τ = 1` and the margin `(1 − τ)s` is 0.
+    [R; I for the rounding]
+- **B5. Positivity of the trial itself.** `btest` takes `log(S)` of the trial slack (IG:870-871).
+  The trial's slack block is the same `s + α ds` (IG:823).
+
+### Statements (proposed module `GlobalizationProofs/IpmV021Positivity.lean`, namespace `GlobalizationProofs.IpmDriverV021.Positivity`)
+
+```lean
+open GlobalizationProofs.IpmStepRules (ftbAlpha ftb_keeps_positive block_min_safe)
+
+def PosV {n : ℕ} (v : Fin n → ℝ) : Prop := ∀ i, 0 < v i
+/-- WB06 (16) and IS:720-724: the κ_Σ clamp of a multiplier `z` against the distance `d`. -/
+noncomputable def kSigmaClamp (κ μ d z : ℝ) : ℝ := max (min z (κ * μ / d)) (μ / (κ * d))
+/-- BM:100-117 (WB06 §3.5): the tiny-slack raise, one component. -/
+noncomputable def relaxSlack (μ lam smin mv s : ℝ) : ℝ :=
+  if s < smin then min (max (μ / lam) smin) (max s 0 + mv) else s
+
+theorem kSigmaClamp_pos (hκ : 0 < κ) (hμ : 0 < μ) (hd : 0 < d) (z : ℝ) : 0 < kSigmaClamp κ μ d z
+theorem kSigmaClamp_mem (hκ : 1 ≤ κ) (hμ : 0 < μ) (hd : 0 < d) (z : ℝ) :
+    μ / (κ * d) ≤ kSigmaClamp κ μ d z ∧ kSigmaClamp κ μ d z ≤ κ * μ / d
+theorem relaxSlack_ge (hsmin : 0 < smin) (hmv : 0 < mv) (μ lam s : ℝ) :
+    min smin mv ≤ relaxSlack μ lam smin mv s ∧ 0 < relaxSlack μ lam smin mv s
+theorem relaxSlack_raises (hs : 0 < s) (hmv : 0 < mv) (μ lam smin : ℝ) : s ≤ relaxSlack μ lam smin mv s
+
+/-- The blocks the invariant reads: slacks `s`, slack multipliers `lam`, bound multipliers `z`, and
+bound distances `d` (one per bound multiplier). -/
+structure PSt (m q : ℕ) where
+  s : Fin m → ℝ
+  lam : Fin m → ℝ
+  z : Fin q → ℝ
+  d : Fin q → ℝ
+def Inv (st : PSt m q) : Prop := PosV st.s ∧ PosV st.lam ∧ PosV st.z ∧ PosV st.d
+
+/-- The committed transitions of the default search (B1–B3), each a constructor. -/
+inductive PStep (τ κ ρ smin mv : ℝ) : PSt m q → PSt m q → Prop
+  /-- B1.2/B2.2-3/B3.2-3: the fraction-to-boundary step, primal fraction `a` (the absolute rung
+  `alpha·Smax`, or `alpha·cap·Smax` after a rollback), multiplier fraction `az` (`α^z`, or 0), then
+  the κ_Σ clamps at `μc` against the NEW `s` and `d`. -/
+  | step (st : PSt m q) (ds dlam : Fin m → ℝ) (dz dd : Fin q → ℝ) (a az μc : ℝ)
+      (ha0 : 0 ≤ a) (ha1 : a ≤ 1) (haz0 : 0 ≤ az) (haz1 : az ≤ 1) (hμc : 0 < μc)
+      (hs : ∀ i, a ≤ ftbAlpha τ (st.s i) (ds i)) (hd : ∀ k, a ≤ ftbAlpha τ (st.d k) (dd k))
+      (hl : ∀ i, az ≤ ftbAlpha τ (st.lam i) (dlam i)) (hz : ∀ k, az ≤ ftbAlpha τ (st.z k) (dz k)) :
+      PStep τ κ ρ smin mv st
+        ⟨st.s + a • ds, fun i => kSigmaClamp κ μc (st.s i + a * ds i) (st.lam i + az * dlam i),
+         fun k => kSigmaClamp κ μc (st.d k + a * dd k) (st.z k + az * dz k), st.d + a • dd⟩
+  /-- B1.3: the tiny-slack relaxation (after `step`, same iteration). -/
+  | relax (st : PSt m q) (μ : ℝ) :
+      PStep τ κ ρ smin mv st ⟨fun i => relaxSlack μ (st.lam i) smin mv (st.s i), st.lam, st.z, st.d⟩
+  /-- B2.4/B3.4: the nested entry. -/
+  | entry (st : PSt m q) :
+      PStep τ κ ρ smin mv st ⟨st.s, fun i => min (st.lam i) ρ, fun k => min (st.z k) ρ, st.d⟩
+  /-- B2.5/B3.5: the nested return. The multipliers restart from the entry values `le`, `ze` (the
+  invariant held there) with fraction `a` within their caps, or are reset to 1. -/
+  | exit (st : PSt m q) (le dl : Fin m → ℝ) (ze dz' : Fin q → ℝ) (a : ℝ) (reset : Bool)
+      (hle : PosV le) (hze : PosV ze) (ha0 : 0 ≤ a) (ha1 : a ≤ 1)
+      (hl : ∀ i, a ≤ ftbAlpha τ (le i) (dl i)) (hz : ∀ k, a ≤ ftbAlpha τ (ze k) (dz' k)) :
+      PStep τ κ ρ smin mv st
+        ⟨st.s, if reset then 1 else le + a • dl, if reset then 1 else ze + a • dz', st.d⟩
+  /-- B1.4/B1.5: a rollback or a re-init to a state the invariant holds at. -/
+  | revert (st st₀ : PSt m q) (h : Inv st₀) : PStep τ κ ρ smin mv st st₀
+
+theorem pstep_inv (hτ0 : 0 < τ) (hτ1 : τ < 1) (hκ : 0 < κ) (hρ : 0 < ρ) (hsmin : 0 < smin)
+    (hmv : 0 < mv) {st st' : PSt m q} (h : PStep τ κ ρ smin mv st st') (hI : Inv st) : Inv st'
+theorem prun_inv (hτ0 : 0 < τ) (hτ1 : τ < 1) (hκ : 0 < κ) (hρ : 0 < ρ) (hsmin : 0 < smin)
+    (hmv : 0 < mv) {seq : ℕ → PSt m q} (hrun : ∀ k, PStep τ κ ρ smin mv (seq k) (seq (k + 1)))
+    (h0 : Inv (seq 0)) : ∀ k, Inv (seq k)
+/-- The trial is interior too (B5): every rung's slack is positive, so `log` is defined. -/
+theorem trial_slack_pos (hτ0 : 0 < τ) (hτ1 : τ < 1) (hs : PosV s) (ha0 : 0 ≤ a) (ha1 : a ≤ 1)
+    (hcap : ∀ i, a ≤ ftbAlpha τ (s i) (ds i)) : PosV (s + a • ds)
+```
+
+`τ` is per iteration in the code (B4). `pstep_inv` is per step, so a run with a varying
+`τ_k ∈ (0,1)` follows by indexing the relation by `k`; the final signature will carry `τ : ℕ → ℝ`.
+`exit`'s `hle`/`hze` are discharged by `prun_inv` at the entry index (strong induction):
+`resto_entry_*` is copied BEFORE the entry clamp (IS:1786-1792 before :1800), so it is a committed
+state's multipliers.
+
+**Remark (the clamp alone suffices for multipliers).** `kSigmaClamp_pos` needs no sign of `z`. Since
+the clamp runs at every non-terminal iteration under the default keys, `λ_I > 0` and `z > 0` hold
+after every commit, from `μ_c > 0` and the distance's positivity alone. The fraction-to-boundary rule
+is what keeps `s` and `d` positive. Without `ipm.slack_multiplier_clamp`, `λ_I` relies on (15b)
+alone, and `pstep_inv` still covers it through `hl`.
+
+**Annotation.** [provable] for every theorem above. [empirical] for the code transcription
+H-B-WRITES: "B1–B3 list every write of `s`, `λ_I`, `z`, `d` under the covered settings, and each is
+an instance of a `PStep` constructor". It is done by grep here; a contract row asserts `Inv` at
+IS:6459 (test build).
+
+**Covered option settings.** `ipm.slack_reset_rule = 2` (the default), with
+`ipm.undamped_bound_multiplier_step` and `ipm.slack_multiplier_clamp` either way (both are
+`PStep.step` instances with `az = alpha·Lmax` or `Lmax`, and with or without the clamp). Also covered:
+- the monotone key either way (`μ_c > 0` is needed; in a free mode `μ_c` is the average
+  complementarity at the new point, which is positive under `Inv`, IS:681-707);
+- `ipm.unit_multiplier_start` either way;
+- `restoration_mode` `kL1Nested` or `kOff`;
+- the step rule `kEqualityMultipliersPrimal` or `kAllMinimum`.
+
+**Rule 6 witness plan** (`posWitness`, `m = q = 1`, `τ = 1/2`, `κ = 10`, `ρ = 1000`, `smin = 1`,
+`mv = 1/4`):
+- `step` from `s = λ = z = d = 1`, `ds = −4` (cap 1/8, `a = 1/8`, `s' = 1/2`), `dlam = −1` (cap 1/2,
+  `az = 1/2`), `dd = 0`, `μc = 1`. The clamp holds `λ' = 1/2` inside `[1/5, 20]`.
+- `relax` at `μ = 1`: `s = 1/2 < 1` becomes `min(max(2, 1), 3/4) = 3/4`.
+- `entry`: no change below ρ.
+- `exit` with `reset = true`.
+- `revert` to the start.
+- Every constructor fires. NOT exercised: `n > 1` blocks, a clamp that binds from above, `τ` close
+  to 1, and the elastic pairs.
+
+**Rule 7 gaps** (in every docstring that cites code).
+- **(i) The cap is rounded.** `an = fl(−τ s/ds)` can exceed the exact cap by one ulp, so
+  `fl(s + an·ds)` can fall below `(1−τ)s` by `O(u·s)`. It stays positive while
+  `1 − τ ≫ u`, i.e. `μ ≫ 2^{-53}` (B4).
+- **(ii) τ rounds to 1** when `μ < 2^{-54}` (B4). Then IEEE positivity of `s + α ds` is NOT
+  implied. Outside a nested phase, `relax` restores it at the commit: `relaxSlack_ge` gives
+  `s ≥ min(s_min, eps^{3/4}) > 0` from ANY input, including `s ≤ 0`. The min/max are exact, and
+  `s_min ≥ DBL_MIN` (BM:104-106). **Inside a nested phase no relax runs, and the gap is open**, as
+  it is for the trial's `log(S)` at every rung before the commit.
+- **(iii) Underflow and NaN.** `μ_c/(κ_Σ d)` underflows to 0 only for `d > μ_c·~10^{298}`. A NaN
+  `z` or `λ` passes through `kSigmaClamp` (`std::max`/`std::min` return their first argument on a
+  NaN comparison) and through `relaxSlack`'s `μ/λ`. The non-finite screens (IFP-5) do not cover the
+  multipliers.
+- **(iv) Same bits at trial and commit.** The trial's `s + α ds` and the commit's are the same
+  expression; their bitwise equality under contraction is `contracts/ipm-floating-point.md` IFP-3
+  (re-anchored here: IG:823, IS:6370).
+
+**Reused merged results.** `IpmStepRules.ftbAlpha`, `ftb_keeps_positive` (the `step`, `exit` and
+`trial_slack_pos` cases), `block_min_safe` (the blockwise form), and `ftbAlpha_le_one`.
+
+**Not covered.**
+- The elastic pairs `(n, p, z_n, z_p)` of a nested phase. Their caps join `Smax`/`Lmax`
+  (IG:1031-1034), but their own commit (`apply_elastic_step`) and re-centre are not modelled.
+- The bound distance `d` under the proximal restoration's prox term.
+- The far-slack multiplier recovery (BM:145-154). It changes `dλ` BEFORE the caps (IS:5441, then
+  :5584), so it is covered implicitly.
+- Rule 0 and rule 1.
+- The equality multipliers (free sign; `IpmStepRules.eqmult_sign_unprotected`).
+
+---
+
+## (c) Tested point and committed point: the commit is `post(trial)`
+
+**Reformulated per the lead's ruling.** The statement neither restricts the path set nor folds the
+post-processing into the trial. The committed point is `post` of the tested point, where
+`post = relax ∘ clamp`:
+- `clamp`: the κ_Σ clamps of `apply_bound_dual_step` (IS:6419-6422);
+- then `relax`: `relax_tiny_slacks` under `slack_reset_rule = 2`, outside a nested phase, for
+  `alpha > 0` (IS:6449-6458).
+
+The measures the filter reads are equal in θ; in φ_μ the committed value is at most the tested one.
+
+### Code facts
+
+- **C1. What the test reads.** `modern_eval_trial_point` (IG:811-891):
+  - forms `XSL2 = XSL + alpha*DXSL` (IG:823);
+  - evaluates `f` and `c` at `x` with NO multipliers (`no_multipliers()`, IG:827-830);
+  - completes the inequality residual as `g + S − relax` (rule 2, IG:866-867);
+  - `θ = ‖RHS2 constraint block‖₁` (IG:890);
+  - `φ_μ = ptest + btest`, with `btest = −μ Σ log S` plus the bound barrier at `x` (IG:870-879).
+
+  Inside a nested phase it also reads the elastic `n, p` at `alpha·primal_fraction`
+  (IG:836-838, 881-888). **The measures read `(x, s)` (and, nested, `n, p`), the barrier parameter
+  `μ = step_mu`, and the relaxation vector — never `y`, `λ_I` or `z`.** [R]
+- **C2. The tested vector and the committed vector differ in the multiplier blocks.**
+  - Commit: `XSL += alpha*DXSL` (IS:6370), then, under the undamped key, `λ_I := λ_I + DXSL.iq`
+    (IS:6371-6373).
+  - `XSL2` carries `λ_I + alpha·α^z dλ_I`; the committed point carries `λ_I + α^z dλ_I`.
+  - `z` is not in `XSL2`; it is committed as `z + α^z dz` (IS:6376-6381).
+  - The x, s and y blocks are the same expression (IFP-3).
+  - Then `post`: the clamp, then relax. [R]
+- **C3. Units.** `DXSL`'s x, s and y blocks were scaled by `α^max = Smax`, and its λ_I block by
+  `α^z = Lmax` (IG:1049-1055). The ladder's `alpha` is relative.
+  - The absolute step is `α = alpha·α^max` (IG:1185-1213: the rung `a_max·alpha`, the first trial
+    `a_max`).
+  - The merged `Commit`'s rung `αtop x · r^j` is this absolute α, with `αtop = α^max` and
+    `r = 1/backtrack_divisor`.
+  - The code's `alpha = r^j` is exact for `divisor = 2^k` (IFP-1). [R]
+- **C4. Paths from the test to the commit.** Each path is listed with what is committed. Between the
+  ladder's verdict and the commit, nothing writes `DXSL`, `alpha`, `alphap` or `alphad` except the
+  recovery dispatch (grep of IS:5600-6370). [R]
+
+| Path | Test | Committed point | Anchors |
+|---|---|---|---|
+| ladder accept | filter test on `XSL2(alpha)` | `post(trial(alpha))` | IG:1286-1290; IS:6370 |
+| early SOC accept | filter test on `XSL + 1·dxsl_soc`, with its own caps and `dz` | `DXSL := dxsl_soc`, `alpha := 1` (`commit_recovered_step`), then `post` | IG:1317-1328, 1757-1763, 1792-1804, 1571-1579 |
+| capped step after a rollback | ladder on `step_cap·DXSL` | `post(trial)` on the same direction | IS:5555-5579 |
+| tiny step (WB06 §3.9) | NONE (evaluated, not tested) | `post(trial(1))`, the merged `NamedExc.tiny` | IG:1262-1270 |
+| soft step (WB06 §3.3.2) | R-3 on `XSL + DXSL` with `z + β dz`; reads `λ_I`, `z` | `post(trial(1))`; the clamp moves `λ_I`, `z` after R-3 (finding F1) | IS:6029-6043, 2229-2235, 2264, 2302-2316 |
+| watchdog relaxed step | none (off by default) | `trial(1)`, the merged `NamedExc.relax` | IS:5950-5960 |
+| nested return | outer return test on `(x_R, s_R)` at the stashed μ (filter + acceptable-to-entry) | `(x_R, s_R)` with multipliers re-anchored (B2.5/B3.5), the merged `Commit.restore` with `y = reanchor(x_R, s_R)` | IS:4236-4275, 2136-2150, 1926-2043; IG:2737-2775 |
+| restoration entry, re-centre, never-commit exits, eval-error fallback | — | `alpha = 0`: point unchanged, multipliers clamped (`post` with a zero step) | IS:5720-5923, 5988, 6000, 6049-6086 |
+| non-finite rollback | — | an earlier committed `XSL`, `z`; `slack_relaxation_` NOT restored (finding F3: defect at `d1b883faf`, fix pending on the lead's side) | IS:3939-3943, 6344-6352 |
+| return-best, stop stash | — | terminal, not a commit | B1.6 |
+
+- **C5. What `post` does.** [R; I for the consequences]
+  - `clamp` changes only `λ_I`, `z` (and, nested, `z_n`, `z_p`).
+  - `relax` changes only `s` and the relaxation vector `r`, by the same amount per row:
+    `r_i += s_i' − s_i` (BM:112-113). So `g + s − r` is unchanged.
+  - For `0 < s_i < s_min`, `s_i' > s_i`: both arguments of the `min` exceed `s_i`.
+  - The clamp runs BEFORE relax (IS:6421 then :6449). So `λ_I` lies in the clamp interval at the
+    pre-relax `s`, and `z` in its interval at `d` (which relax does not move).
+- **C6. Which φ_μ.** Write `v = s − r` for the slack VALUE, so the row is `g + v` and the barrier
+  argument is `v + r`. Relax moves `r` (the slack's bound is `−r`), so it **changes the barrier
+  problem**.
+  - **Tested side:** `φ_μ^{r}(x, v) = f − μ Σ log(v + r) + (bound terms)`, at the old `r`.
+  - **Committed side:** the same `(x, v)` under `φ_μ^{r'}`, with `r' ≥ r`. This is the φ the next
+    iteration's current measure reads: the top re-evaluates with the stored `s' = v + r'`
+    (IS:4050-4051 and the governor's `barrier_objective`, IG:3170).
+  - For EVERY point: `φ_μ^{r'} ≤ φ_μ^{r}`, with θ equal.
+  - **Filter entries are not re-measured** (no acceptance call after IS:6456; only a μ-event or a
+    clear resets the filter). An entry stored before a relaxation over-states its point's φ in the
+    new problem. The stored filter is MORE permissive than the re-measured one, and the merged
+    filter invariants, which assume one measure per μ-phase, do not hold across a relaxation.
+    **Finding F5** (sent): a RULE-LEVEL scenario at the shipped constants
+    (`γ_φ = 1e-8`, `γ_θ = 1e-5`, filter_acceptance.h:17-20) lets a re-measured earlier iterate pass
+    its own stored entry.
+  - Only the θ coordinate of a stored entry stays exact.
+
+### Statements (proposed module `GlobalizationProofs/IpmV021Conform.lean`, namespace `GlobalizationProofs.IpmDriverV021.Conform`)
+
+```lean
+/-- The iterate: primal `x`, slacks `s`, equality multipliers `y`, slack multipliers `lam`, bound
+multipliers `z`, and the relaxation vector `r` (problem data the measures read; moved only by
+`relax`). -/
+structure Pt (n m p q : ℕ) where
+  x : Fin n → ℝ
+  s : Fin m → ℝ
+  y : Fin p → ℝ
+  lam : Fin m → ℝ
+  z : Fin q → ℝ
+  r : Fin m → ℝ
+structure Dir (n m p q : ℕ) where
+  dx : Fin n → ℝ
+  ds : Fin m → ℝ
+  dy : Fin p → ℝ
+  dlam : Fin m → ℝ
+  dz : Fin q → ℝ
+
+/-- The code's TESTED vector `XSL2` at relative `alpha` (IG:823): x, s, y at `alpha·αmax`,
+`lam` damped at `alpha·αz`, `z` unchanged. -/
+def tested (αmax αz alpha : ℝ) (P : Pt n m p q) (d : Dir n m p q) : Pt n m p q :=
+  ⟨P.x + (alpha * αmax) • d.dx, P.s + (alpha * αmax) • d.ds, P.y + (alpha * αmax) • d.dy,
+   P.lam + (alpha * αz) • d.dlam, P.z, P.r⟩
+/-- The code's vector BEFORE `post` (IS:6370-6381): `lam`, `z` undamped at `αz` when `alpha > 0`. -/
+def stepped (αmax αz alpha : ℝ) (P : Pt n m p q) (d : Dir n m p q) : Pt n m p q :=
+  ⟨P.x + (alpha * αmax) • d.dx, P.s + (alpha * αmax) • d.ds, P.y + (alpha * αmax) • d.dy,
+   P.lam + (if 0 < alpha then αz else 0) • d.dlam, P.z + (if 0 < alpha then αz else 0) • d.dz, P.r⟩
+
+/-- `post = relax ∘ clamp` (C5). `dist` gives the bound distances at a point (the new `x`). -/
+noncomputable def clampOp (κ μc : ℝ) (dist : Pt n m p q → Fin q → ℝ) (P : Pt n m p q) : Pt n m p q :=
+  { P with lam := fun i => Positivity.kSigmaClamp κ μc (P.s i) (P.lam i),
+           z := fun k => Positivity.kSigmaClamp κ μc (dist P k) (P.z k) }
+noncomputable def relaxOp (on : Bool) (μ smin mv : ℝ) (P : Pt n m p q) : Pt n m p q :=
+  if on then
+    let s' := fun i => Positivity.relaxSlack μ (P.lam i) smin mv (P.s i)
+    { P with s := s', r := fun i => P.r i + (s' i - P.s i) }
+  else P
+noncomputable def post (κ μc μ smin mv : ℝ) (on : Bool) (dist : Pt n m p q → Fin q → ℝ) :=
+  relaxOp on μ smin mv ∘ clampOp κ μc dist
+
+/-- The measures the filter reads (C1): `θ = Σ|c_eq| + Σ|g + s − r|`, and
+`φ_μ = f(x) − μ Σ log s + B_μ(x)`, with the stored `s = v + r` as the barrier argument.
+`c`, `g`, `f`, `B` are fixed functions of `x`. -/
+noncomputable def theta (ceq : (Fin n → ℝ) → Fin p' → ℝ) (g : (Fin n → ℝ) → Fin m → ℝ)
+    (P : Pt n m p q) : ℝ := ∑ j, |ceq P.x j| + ∑ i, |g P.x i + P.s i - P.r i|
+noncomputable def phi (f B : (Fin n → ℝ) → ℝ) (μ : ℝ) (P : Pt n m p q) : ℝ :=
+  f P.x - μ * ∑ i, Real.log (P.s i) + B P.x
+
+-- What `post` does (the lead's list):
+theorem post_x : (post κ μc μ smin mv on dist P).x = P.x
+theorem post_theta : theta ceq g (post κ μc μ smin mv on dist P) = theta ceq g P
+theorem post_phi_le (hμ : 0 ≤ μ) (hs : Positivity.PosV P.s) (hmv : 0 < mv) :
+    phi f B μ (post κ μc μ smin mv on dist P) ≤ phi f B μ P
+theorem post_z_mem (hκ : 1 ≤ κ) (hμc : 0 < μc) (hd : ∀ k, 0 < dist P k) (k : Fin q) :
+    μc / (κ * dist P k) ≤ (post κ μc μ smin mv on dist P).z k ∧
+      (post κ μc μ smin mv on dist P).z k ≤ κ * μc / dist P k
+/-- `lam` is in its interval at the PRE-relax slack (C5; finding F6). -/
+theorem post_lam_mem_pre (hκ : 1 ≤ κ) (hμc : 0 < μc) (hs : Positivity.PosV P.s) (i : Fin m) :
+    μc / (κ * P.s i) ≤ (post κ μc μ smin mv on dist P).lam i ∧
+      (post κ μc μ smin mv on dist P).lam i ≤ κ * μc / P.s i
+theorem post_s_pos (hs : Positivity.PosV P.s) (hsmin : 0 < smin) (hmv : 0 < mv) :
+    Positivity.PosV (post κ μc μ smin mv on dist P).s
+
+-- (c) proper:
+/-- The tested and stepped vectors agree on `x`, `s`, `y`, `r`; they differ only in `lam`, `z`. -/
+theorem stepped_eq_tested_xs : (stepped αmax αz alpha P d).x = (tested αmax αz alpha P d).x ∧
+    (stepped αmax αz alpha P d).s = (tested αmax αz alpha P d).s ∧
+    (stepped αmax αz alpha P d).r = (tested αmax αz alpha P d).r
+/-- **(c)** The committed point is `post` of the tested step. Its θ equals the tested θ, and its
+φ_μ is at most the tested φ_μ: the tested side at the old relaxation `r`, the committed side at the
+committed `r' ≥ r` (C6). -/
+theorem commit_conform (hμ : 0 ≤ μ) (hs : Positivity.PosV (tested αmax αz alpha P d).s)
+    (hmv : 0 < mv) :
+    let C := post κ μc μ smin mv on dist (stepped αmax αz alpha P d)
+    C.x = (tested αmax αz alpha P d).x ∧
+    theta ceq g C = theta ceq g (tested αmax αz alpha P d) ∧
+    phi f B μ C ≤ phi f B μ (tested αmax αz alpha P d)
+/-- Equality on the no-relax branch (`on = false`, or no slack below `smin`): `post` is the clamp
+alone, and both measures are exactly the tested ones. -/
+theorem commit_conform_eq (hno : on = false ∨ ∀ i, smin ≤ (stepped αmax αz alpha P d).s i) :
+    theta ceq g (post …) = theta ceq g (tested …) ∧ phi f B μ (post …) = phi f B μ (tested …)
+
+/-- The concrete `D.trial` of the merged model. Absolute α, `αtop = αmax`, relative `α / αmax P`. -/
+noncomputable def ipmLS (meas : Pt n m p q → Meas) (model : Pt n m p q → ℝ → ℝ)
+    (dir : Pt n m p q → Dir n m p q) (αmax αz : Pt n m p q → ℝ) (postP : Pt n m p q → Pt n m p q) :
+    LSData (Pt n m p q) where
+  meas := meas
+  trial P α := postP (stepped (αmax P) (αz P) (α / αmax P) P (dir P))
+  model := model
+/-- What the merged `Commit`/`CommitS` read at a rung (`D.meas (D.trial x α)`) against what the
+code's test read (`meas (tested …)`): θ is equal, and φ is at most the tested value. Equality holds
+on the no-relax branch. -/
+theorem ipmLS_rung_conform (hαmax : 0 < αmax P) …
+/-- Tiny step: `NamedExc.tiny`'s target `D.trial x (αtop x)` is the code's `alpha = 1` commit. -/
+theorem tiny_conform (hαmax : 0 < αmax P) :
+    (ipmLS meas model dir αmax αz postP).trial P (αmax P) =
+      postP (stepped (αmax P) (αz P) 1 P (dir P))
+/-- SOC: `S.pt P p := postP (stepped (αsoc P p) (αzsoc P p) 1 P (dsoc P p))` gives the same
+conformance at the corrected point. -/
+theorem soc_conform …
+/-- Nested return: re-anchoring changes only `y`, `lam`, `z`, so the outer test's measures at
+`(x_R, s_R)` are the committed point's (`Commit.restore`'s `hm`, `hp` read the tested values). -/
+theorem restore_conform (hre : ∀ Q, (reanchor Q).x = Q.x ∧ (reanchor Q).s = Q.s ∧ (reanchor Q).r = Q.r) :
+    theta ceq g (reanchor Q) = theta ceq g Q ∧ phi f B μ (reanchor Q) = phi f B μ Q
+/-- RULE-LEVEL countermodel (finding F5): one relax step makes a stored filter entry over-state its
+own point's φ by more than the margin, so a re-measured earlier point passes its own entry. -/
+theorem relax_stales_filter : ∃ …, (θ unchanged) ∧ phi f B μ (relaxOp true μ smin mv P) <
+    phi f B μ P - γφ * theta ceq g P
+```
+
+The filter argument needs exactly `commit_conform`:
+- T1 (i)'s "the committed pair is admissible" transfers from the tested pair, because θ is equal
+  and φ is not larger, and the filter's forbidden regions are up-closed;
+- the h-type augmentation reads the CURRENT point's pair, which is the committed one at the next
+  iteration.
+
+What it does NOT give is a single fixed measure for the whole μ-phase (C6, F5).
+
+**Lead's ruling on F5 (option (C) for v0.2.1; no code change).**
+- **The filter theorems are stated BETWEEN relaxations.** On a stretch of commits with no relaxation,
+  `r` is constant, so `D.meas` is one fixed measure. The merged T1, no-cycle and A-7 statements apply
+  verbatim to the run restricted to that stretch, through `ipmLS`.
+- **The convergence schemas are stated on the TAIL after the last relaxation**, under an explicit
+  hypothesis:
+
+  ```lean
+  /-- H-RELAX-FIN. [EMPIRICAL] Finitely many relaxations in each barrier phase. The code does NOT
+  enforce it: no counter, no cap. -/
+  def RelaxFin (relaxAt : ℕ → Prop) (a b : ℕ) : Prop := ∃ K, ∀ k, a ≤ k → k < b → relaxAt k → k < K
+  ```
+
+  Given `RelaxFin`, the tail from `K` is a run in one fixed measure. The merged conditional schemas
+  (`v021_no_cycle`, `v021_theta_tendsto`, `v021S_*`, the A-7 and gated forms) apply to that tail
+  through `WB_theorem1_from`'s admissible-start form. Their docstring titles say "conditional" for
+  this hypothesis too.
+- **Ipopt comparison** (as the lead read them: `IpIpoptAlg.cpp`, `AcceptTrialPoint`, and
+  `IpIpoptCalculatedQuantities.cpp`, `CalculateSafeSlack`; source files cited only, no text copied).
+  - Ipopt adjusts the bounds when it accepts a trial, and it does NOT reset or re-measure its filter.
+    Not resetting is therefore the published practice.
+  - The difference is where the safe slack is computed. Ipopt computes it inside the trial slack
+    itself, so its trial barrier objective already contains the adjustment, and tested = committed
+    holds there.
+  - hven applies the adjustment AFTER the test (IS:6449-6458), which is why (c) reads `post(trial)`.
+- **Registered for v0.2.4, evidence first.** (A) a filter reset at a relaxation, versus applying the
+  relaxation at the trial point as Ipopt does; and a relaxation counter, so that H-RELAX-FIN can be
+  observed. Moving the relaxation to the trial point would also make the clamp act on the relaxed
+  slack, which removes F2's ordering issue and F6.
+
+**Annotation.** [provable] for every theorem above (`post_*`, `commit_conform*`, `ipmLS_*`,
+`tiny_conform`, `soc_conform`, `restore_conform`, and `relax_stales_filter`, which is RULE-LEVEL).
+[empirical] for the code transcription H-C-PATHS: "C4's table is every path to the commit under the
+covered settings, and C1 is every read of the measures". It is a contract row, checked by grep here.
+A test-build TRACE hashes `(x, s, r)` at IG:823 for the accepted rung and at IS:6458.
+
+**Covered option settings.** The default search (header table), plus:
+- `watchdog` on, which adds the `relax`/`revert` exceptions already in `NamedExc`;
+- `restoration_mode` `kOff`: no nested return and no soft step;
+- `ipm.slack_multiplier_clamp` or `ipm.undamped_bound_multiplier_step` off, which changes only the
+  multiplier blocks and not the conformance.
+
+The relax branch exists only under rule 2. NOT covered: `ipm.line_search_alpha_min` off (the
+v0.2.0 untested-step commit, IS:5913-5916) and the classic merit path.
+
+**Disclosed exceptions (no conformance claimed).**
+- **Tiny step.** Untested by design (WB06 §3.9). Its point is `D.trial x (αtop x)`, exactly as
+  `NamedExc.tiny` states.
+- **Soft step (finding F1, a DISCLOSED FACT per the lead).** R-3 reads `λ_I` and `z + β dz`, and the
+  κ_Σ clamp follows R-3 in the WB06/Ipopt order. So the committed multipliers equal the tested ones
+  only where the clamp does not bind. `(x, s)` conform as on a ladder accept. The merged
+  `NamedExc.soft` predicate stays free.
+  - **Finding F4** (defect at `d1b883faf`, fix pending on the lead's side; confirmed against Ipopt's
+    `TrySoftRestoStep`, which reads the updated μ): R-3 is called with `eval_mu`, the pre-update μ
+    (IS:6035), while the step and the ladder use `step_mu` (IS:5205). The fix will use `step_mu`
+    under `ipm.line_search_alpha_min`.
+- **Non-finite rollback (finding F3; defect at `d1b883faf`, fix pending on the lead's side).** The
+  rollback restores `XSL`, `z` but not `r`. The restored point's θ is then measured against the
+  advanced `r`.
+
+**Rule 6 witness plan** (`conformWitness`, `n = m = 1`, `p = p' = q = 0`):
+- `g(x) = x − 1`, `f(x) = x²`, `B = 0`, `μ = 1`, `κ = 10`, `μc = 1`, `smin = 1`, `mv = 1/4`.
+- `P = ⟨x = 0, s = 2, lam = 1, r = 0⟩`, direction `dx = 1`, `ds = −2`, `dlam = −1`,
+  `αmax = 1/2`, `αz = 1/2`, `alpha = 1/2`.
+- Tested: `x = 1/4`, `s = 3/2`, `lam = 3/4`. Stepped: `lam = 1/2` (the multipliers DIFFER). The
+  clamp interval at `s = 3/2` is `[1/15, 20/3]`, so `lam` is kept. No relax (`s ≥ smin`).
+- `commit_conform_eq` holds with both measures equal.
+- A second instance with `s` driven to `1/2 < smin` fires relax: `s' = min(max(1/lam, 1), 3/4)`. θ is
+  equal and φ falls by `log(s'/s)`, which exercises the strict branch.
+
+NOT exercised: the nested elastic blocks, the SOC instance at `p ≥ 2`, a binding clamp, and
+`relax_stales_filter`'s scenario at the shipped constants. The last is a separate RULE-LEVEL
+countermodel, with the shipped-scale numbers in finding F5.
+
+**Rule 7 gaps** (in every docstring that cites code).
+- **IFP-3.** The trial's and the commit's `x + fl(alpha·DXSL)` are the same expression, but under
+  `-ffast-math` contraction their bits are not guaranteed equal in Release
+  (`contracts/ipm-floating-point.md` IFP-3, re-anchored to IG:823 / IS:6370).
+- **The absolute α.** The model's `α·d` is the code's `fl(alpha·fl(α^max·d))`.
+- **Relax's θ identity.** It holds in ℝ. In IEEE, `r += target − S` then `g + S − r` round
+  differently.
+- **φ's `log`** is `std::log`.
+- **The filter test's margins are FP** (IFP-12).
+
+**Reused merged results.** `LSData`, `Commit`, `LRun`, `NamedExc` (IpmV021Commit); `CommitS`,
+`SocRule` (IpmV021Soc, IpmLineSearchTermination); the A-7 and gated relations (IpmV021A7,
+IpmV021Gated), which read `D.meas (D.trial …)` only through `LSData`, so `ipmLS` instantiates them
+unchanged.
+
+**Not covered.**
+- The `current` measures recomputed at the next iteration top, beyond C6.
+- The nested phase's own filter, and its measures over `(x, s, n, p)`. The structure is the same
+  with `ps` extended, [I] from IG:836-838 and IS:6430-6440, and is not stated.
+- The SOC direction itself.
+- Any statement over a μ-event, which changes the problem (filter reset, A-3.2).
+
+---
+
+## Findings sent (to the orchestrator, 2026-12-17)
+
+- **F1.** Soft step: the κ_Σ clamp after R-3 moves the tested multipliers.
+  Ruled: a DISCLOSED FACT, in the published order.
+- **F2.** `relax_tiny_slacks` writes `s` after the test.
+  Ruled: reformulate (c) as `post(trial)`; done above.
+- **F3.** The rollback does not restore `slack_relaxation_`.
+  Ruled: a defect at `d1b883faf`, fix pending.
+- **F4.** The soft test reads `eval_mu`.
+  Ruled: a defect at `d1b883faf`, fix pending.
+- **F5.** Filter entries stored before a relaxation over-state φ in the relaxed problem; the merged
+  filter invariants do not hold across a relaxation.
+  Ruled: option (C), recorded under (c): the filter theorems are stated between relaxations, the
+  schemas on the tail under the [EMPIRICAL] H-RELAX-FIN, and the fix is registered for v0.2.4.
+  (F2's message gave the φ drop in its scenario as about `8.3e-7`; the correct value is
+  `μ·ln(1.8e-12/1e-24) ≈ 2.8e-7`.)
+- **F6.** The slack multiplier is clamped against the pre-relax slack, so after relax it can lie
+  outside `[μ/(κ_Σ s'), κ_Σ μ/s']`.
+  Ruled: keep the order and the disclosure for v0.2.1. The claim is stated at the pre-relax slack
+  (`post_lam_mem_pre`), with the exception on relaxed rows; it lasts one iterate, since the next
+  commit re-projects. It joins F5's v0.2.4 item.
+
+## Papers
+
+No paper beyond the held copies (WB06, WB05, CZ16) was needed. The Ipopt facts above are from code
+comments, not from Ipopt source.
