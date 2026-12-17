@@ -314,14 +314,24 @@ experimental options).*
 28. **Removed enumerator values are refused holes.** `IpmSolvePhaseMode` 1 and
     `SqpRestorationCurvature` 1 are refused by name. The enums keep their integers
     ([stability.md](stability.md)).
+29. **A far real bound costs the interior-point default search a few iterations.** The default
+    starts every variable-bound and inequality-slack multiplier at 1
+    (`experimental.ipm.unit_multiplier_start`, on wherever the monotone barrier schedule runs), so a
+    real bound's complementarity product starts at its distance, and the monotone schedule waits
+    for it to come down. On the test problem of `HugeRealBound.*`
+    (`tests/solver/test_infinite_bound.cpp`) one inactive bound at 1e2 costs 1 more iteration, at
+    1e4 2, at 1e6 3, and from 1e8 up to the largest double 4: the multiplier clamps cap the cost.
+    *Today:* give a bound meant as "none" as an infinity, or at or beyond `common.infinite_bound`
+    (1e20), where it is absent; setting the key false restores the v0.2.0 start, under which a far
+    bound costs nothing.
 
 ## Tooling and interfaces
 
-29. **The QP replay programs run dense-off.** The test-side replay programs build the QP engine with
+30. **The QP replay programs run dense-off.** The test-side replay programs build the QP engine with
     `DensePolicy::kNever`, while the SQP's default `linear.dense_policy` is `kAuto`. A replayed QP
     can therefore take a different linear-algebra path from the production solve. *Today:* set
     `linear.dense_policy = kNever` on the solve you want to compare.
-30. **No modelling-language interfaces.** There is no AMPL `.nl` driver, JuMP or Pyomo interface,
+31. **No modelling-language interfaces.** There is no AMPL `.nl` driver, JuMP or Pyomo interface,
     and no Python bindings (`bindings/` is empty). Without second derivatives, the only mode is
     the SQP's `SqpHessianMode::kLbfgsDamped`, which switches to full-memory damped BFGS at or below
     `advanced.max_lbfgs_full_memory_dimension` (default 400).
