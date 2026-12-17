@@ -63,7 +63,8 @@ into exactly one of three classes, and handled accordingly:
 An example of the first class: in 0.2.1 the interior-point default search became Waechter and
 Biegler 2006's (Ipopt's): a line search that never commits an untested step, nested l1
 restoration, the monotone barrier schedule and Algorithm IC's inertia correction. Measured against
-the v0.2.0 search on 142 problems it solves 2 more and gives no wrong answer (v0.2.0 gave one).
+the v0.2.0 search on the CHANGELOG's set (142 problems, cold starts) it solves 131 against 130
+and gives 0 wrong answers against 1.
 The v0.2.0 search stays selectable through the experimental keys, as a measured alternative, not
 as the default.
 
