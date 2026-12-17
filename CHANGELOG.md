@@ -42,8 +42,11 @@ reads the first level-2 heading as the release's version. At the release it beco
   |r_i| <= tau_S s + min(c_i u m_i, s). Those answers now leave kInexact (the walk's own gray-row
   point) instead. An audit of every kOptimal main-QP answer of the 119 TRAIN cells (keys off; 2172
   exact, 3104 quasi-Newton) against the original QP data with the best sign-admissible multipliers
-  found these 15 MSS1 answers and no other failing one. Tests:
-  `QpTerminalCertificate.HugeMultipliersDoNotExcuseAResidual`, `WalkKernelFix.MSS1*`.
+  found these 15 MSS1 answers and no other failing one. On the 238 TRAIN cells (both modes, keys
+  off) exactly one cell changes: quasi-Newton MSS1, which reached f* = -16 THROUGH those false steps
+  and now ends `acceptable` at -15.0000001 (over the published and three perturbed starts: 2 of 4
+  optimal, at -14 and -15, against 3 of 4 before); no exact-mode cell and no other counter moves.
+  Tests: `QpTerminalCertificate.HugeMultipliersDoNotExcuseAResidual`, `WalkKernelFix.MSS1*`.
 
 - **Added: experimental key `qp.restore_face_before_pricing` (id 26, bool, default false).** Set,
   the walk removes the dual-regularization bias from its working rows before it prices a release:
@@ -55,8 +58,14 @@ reads the first level-2 heading as the release's version. At the release it beco
   and re-entered the released bound at alpha = 0 (kNumericalError, four majors, then the solve).
   Established active-set solvers refine onto the working set before such a decision
   (Bartlett-Biegler's qpSchur: iterative refinement for "a constraint in the current working set
-  violated by more than the allowed tolerance"; SQIC). Test:
-  `WalkKernelFix.HS92FaceRestoredBeforePricing`.
+  violated by more than the allowed tolerance"; SQIC). Why it stays off: on the 119 TRAIN cells
+  (counters; published start plus three perturbed starts on the cells whose status differs) it
+  changes 30 exact and 31 quasi-Newton cells; exact SPANHYD is solved at the published start (to the
+  SIF optimum 239.738, from a numerical error) but at only 1 of 4 starts, and CRESC100 drops to 2 of
+  4; quasi-Newton factorizations rise 6.7% (geometric mean). With
+  `sqp.trust_region_shrink_to_step` it removes that key's HS92 loss (0 of 4 -> 4 of 4), but
+  CRESC100 then stands at 2 of 4 (3 of 4 under key 22 alone, 4 of 4 off), so key 22 does not pass
+  as a default by the 0.2.1 rule either. Test: `WalkKernelFix.HS92FaceRestoredBeforePricing`.
 
 - **Added: experimental key `sqp.trust_region_reset` (id 19, bool, default false).** Set, every
   SQP major iteration starts with a trust-region radius of at least Delta0 = max(trust_region_min,
