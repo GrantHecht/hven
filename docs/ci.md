@@ -48,6 +48,13 @@ Runs on `ubuntu-latest`. Steps:
    header comment and `docs/testing.md` for exactly what it does and does
    not prove; it is not a substitute for the macOS lane below.
 
+After those, the job asserts PCH neutrality (`scripts/check_pch_neutrality.sh`),
+runs the install smoke three times (system compiler, clang, clang with
+sequential MKL) and asserts the installed export contract.
+`scripts/ci_linux_local.sh` runs every step of this job on a local Linux
+machine, in the job's order and with its preset and flags; its header says
+what it does not cover (the macOS and Windows jobs, the coverage job).
+
 This lane is observed, repeatedly, on GitHub's own infrastructure — it is
 no longer a claim resting on local verification plus a lint check. At the
 time this page was last updated it had run green on every push to `main`
