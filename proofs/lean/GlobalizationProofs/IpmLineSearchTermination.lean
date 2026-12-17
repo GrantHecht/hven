@@ -3,7 +3,7 @@ import GlobalizationProofs.IpmV021Commit
 /-!
 # Filter line-search termination in absolute units, with second-order correction at the first trial
 
-**Status: PROVED; UNREVIEWED (PROCESS rule 2).** Statements approved by the lead with rulings
+**Status: PROVED; REVIEWED 2026-12-17 (independent review, signed off, no blocking finding; six wording points fixed in the repair commit; PROCESS rule 2; `GlobalizationProofs/README.md`, review record 2026-12-17).** Statements approved by the lead with rulings
 (a)–(g) (`notes/ipm-ls-termination-statements.md`). Kind (B): theorems about an ABSTRACT
 line-search rule. The rule is the one the statements note fixes; it is NOT a transcription of
 any code as a whole, but the repair rounds of 2026-12-17 cite code anchors for single facts

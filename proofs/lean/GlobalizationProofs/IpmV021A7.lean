@@ -3,7 +3,7 @@ import GlobalizationProofs.IpmV021Gate
 /-!
 # The conformed v0.2.1 commit relation: WB06 A-7's filter augmentation
 
-**Status: PROVED; UNREVIEWED (PROCESS rule 2).** Repair round 2 (2026-12-17), finding B1 of the
+**Status: PROVED; REVIEWED 2026-12-17 (independent review, signed off, no blocking finding; six wording points fixed in the repair commit; PROCESS rule 2; `GlobalizationProofs/README.md`, review record 2026-12-17).** Repair round 2 (2026-12-17), finding B1 of the
 independent review of the gated relations. Kind (B): theorems about an ABSTRACT rule; the rule
 is transcribed from the code @ `f17626a06` (anchors below).
 
@@ -32,15 +32,28 @@ The rule is active under the experimental key `ipm.line_search_alpha_min` only
 (`published_filter_augmentation_`, `:2334`). **Off the key (the v0.2.0-compatible path) every
 h-type accept augments, and there is no `α_min` test**: the ladder is capped and the untested
 rung is committed (`switching_acceptance.h:104-111` @ `f17626a06`; `Filter.commitFb`), in
-the units `α/α_max`. That path is neither this relation nor the former gated relations
-(`Commit`/`CommitS` on `D.gated (some θmin)`, augment-on-every-Case-II-accept), which match
-no code path and were removed in this round.
+the units `α/α_max`. Precisely: with `ipm.line_search_alpha_min` off, the untested rung is
+committed only with restoration off (`switching_acceptance.h:104-108`); otherwise recovery takes
+the exhausted ladder. The off-key filter update IS "every h-type accept augments". That path is
+not this relation, and the former gated relations (`Commit`/`CommitS` on `D.gated (some θmin)`,
+augment-on-every-Case-II-accept) were removed in this round because they matched neither WB06
+A-7 nor the on-key code: what differs off the key is the second-order correction (run after the
+whole ladder, with its own backtrack on the corrected direction) and the exhausted-ladder
+outcomes, not the augmentation.
+
+**A ladder stop that no constructor covers (`restore`).** `CommitA7.restore` needs every rung at
+or above `α_min` rejected. The code's ladder can also stop at its trial bound
+`kLineSearchMaxTrials = 100` (`ipm_solver_globalization.cpp:1232-1235`, flag
+`trial_bound_exit`, `solver_context.h:63-65` @ `f17626a06`) before reaching `α_min` and go to
+restoration; that needs a backtrack divisor close to 1. No constructor of `CommitA7` covers that
+commit. The termination theorem excludes restoration and is unaffected.
 
 **What is proved** (hypotheses on the ORIGINAL data `D`): termination of the line search and the
 bridge from its outcome to a commit (`v021A_ls_terminates`, `lsOut_commitA7`); reading lemmas
 for every constructor; T1 (`v021A_T1`, `v021A_T1_mono`); no cycling (`v021A_no_cycle`);
 `θ → 0` (`v021A_theta_tendsto`); WB05 Theorem 2 end to end (`v021A_theorem2`), which needs one
-hypothesis the reviewed `SocCommit.v021S_theorem2` does not: `hcoh`, see its docstring.
+hypotheses beyond the reviewed `SocCommit.v021S_theorem2`: `hcoh` (see its docstring) and
+`0 < θ_min`.
 
 **Tolerance gaps (rule 7).** Exact reals. The code compares `θ ≤ θ_min`, evaluates (19) with
 `std::pow`, uses the roundoff-relaxed Armijo test under the key and a margined filter entry;
@@ -96,12 +109,14 @@ def A7Keep (st : FSt X) (α : ℝ) (y : X) : Prop :=
   rung or at or above `α_min` (`hmin`); the filter is unchanged if the A-7 test holds on the
   accepted trial (`ladderKeep`), augmented by the open region of the current point otherwise.
 * `restore`: θ > 0, the first rung and every rung at or above `α_min` rejected by `AccG`, the
-  oracle point admissible and passing (18); the filter is augmented (A-9).
+  oracle point admissible and passing (18); the filter is augmented (A-9). (The code's ladder can
+  also stop at `kLineSearchMaxTrials` and go to restoration; no constructor covers that, see the
+  module docstring.)
 * `exc`: a labelled exception.
 * `socKeep` / `socAug`: the first trial rejected (`hrej0`), SOC trial `p` performed
   (`SocReachedG`), the corrected point evaluable and accepted by `AccPtG` at `α_{k,0}`; the
   filter is unchanged iff the A-7 test holds on the corrected point at `α_{k,0}`.
-**UNREVIEWED.** Exact reals (rule 7). -/
+**Reviewed 2026-12-17.** Exact reals (rule 7). -/
 inductive CommitA7 (θmin r : ℝ) (αtop αmin : X → ℝ) (S : SocRule X)
     (ExcOK : Exc → FSt X → FSt X → Prop) : Option Exc → FSt X → FSt X → Prop
   | ladderKeep (st : FSt X) (j : ℕ) (hmin : j = 0 ∨ αmin st.x ≤ αtop st.x * r ^ j)
@@ -143,7 +158,7 @@ def LRunA7 (θmin r : ℝ) (αtop αmin : X → ℝ) (S : SocRule X)
 
 variable {P η D}
 
-/-- **Reading lemma for a kept accepted point** (`ladderKeep`, `socKeep`; UNREVIEWED). A point
+/-- **Reading lemma for a kept accepted point** (`ladderKeep`, `socKeep`; reviewed 2026-12-17). A point
 accepted by the gated test (judged at `α`) on which the A-7 test holds was accepted EITHER by
 Case I at an open gate (`θ(x_k) ≤ θ_min`, (19), (20)) OR — the new case — by Case II at a
 closed gate (`θ(x_k) > θ_min`, (18)) with (19) and (20) holding too. In both it is not in the
@@ -162,7 +177,7 @@ theorem accPtG_keep_cases {θmin α : ℝ} {st : FSt X} {y : X}
     by_contra hc
     exact hng ⟨not_lt.mp hc, hkeep.1⟩
 
-/-- **Reading lemma for an augmenting accepted point** (`ladderAug`, `socAug`; UNREVIEWED). A
+/-- **Reading lemma for an augmenting accepted point** (`ladderAug`, `socAug`; reviewed 2026-12-17). A
 point accepted by the gated test on which the A-7 test fails was accepted by (18) (Case II), is
 not in the filter, and EITHER ungated (19) fails (an h-type step in W&B05's sense) OR the gate
 is closed (`θ(x_k) > θ_min`) with (19) holding and (20) failing. -/
@@ -185,7 +200,7 @@ theorem accPtG_aug_cases {θmin α : ℝ} {st : FSt X} {y : X}
 theorem accG_accPtG {θmin α : ℝ} {S : SocRule X} {st : FSt X}
     (h : AccG P η D θmin S st α) : AccPtG P η D θmin st α (D.trial st.x α) := h.2
 
-/-- **The new case** (UNREVIEWED): a trial accepted at a CLOSED gate on which the A-7 test holds
+/-- **The new case** (reviewed 2026-12-17): a trial accepted at a CLOSED gate on which the A-7 test holds
 (`ladderKeep` with `θ(x_k) > θ_min`) leaves the filter unchanged, yet it passed (18) and the
 filter test, the model value is negative and `φ` falls by the Armijo amount `η·m(α)`. -/
 theorem ladderKeep_closed_gate {θmin α : ℝ} {S : SocRule X} {st : FSt X}
@@ -197,7 +212,7 @@ theorem ladderKeep_closed_gate {θmin α : ℝ} {S : SocRule X} {st : FSt X}
   · exact absurd hle (not_le.mpr hθ)
   · exact ⟨hm, hp, hs.1, harm⟩
 
-/-- **Reading lemma: Case I, f-type** (gate open, UNREVIEWED). At `θ(x_k) ≤ θ_min` a trial with
+/-- **Reading lemma: Case I, f-type** (gate open, reviewed 2026-12-17). At `θ(x_k) ≤ θ_min` a trial with
 (19) and (20) is accepted by `AccG` (if evaluable and not in the filter) and kept. -/
 theorem accG_of_open_ftype {θmin α : ℝ} {S : SocRule X} {st : FSt X}
     (hopen : (curM D st).θ ≤ θmin) (hev : S.ev (D.trial st.x α))
@@ -205,14 +220,14 @@ theorem accG_of_open_ftype {θmin α : ℝ} {S : SocRule X} {st : FSt X}
     AccG P η D θmin S st α ∧ A7Keep P η D st α (D.trial st.x α) :=
   ⟨⟨hev, Or.inl ⟨hf.1, ⟨hopen, hf.2.1⟩, hf.2.2⟩⟩, hf.2.1, hf.2.2⟩
 
-/-- **Reading lemma: an h-type step** (either gate state, UNREVIEWED). A trial with ¬(19), (18)
+/-- **Reading lemma: an h-type step** (either gate state, reviewed 2026-12-17). A trial with ¬(19), (18)
 and not in the filter is accepted by `AccG` (if evaluable) and augments. -/
 theorem accG_of_htype {θmin α : ℝ} {S : SocRule X} {st : FSt X}
     (hev : S.ev (D.trial st.x α)) (hh : HStep (P.strategy P.openRegion) D st α) :
     AccG P η D θmin S st α ∧ ¬ A7Keep P η D st α (D.trial st.x α) :=
   ⟨⟨hev, Or.inr ⟨hh.1, fun hg => hh.2.1 hg.2, hh.2.2⟩⟩, fun hk => hh.2.1 hk.1⟩
 
-/-- **Reading lemma: the gate closed** (UNREVIEWED). At `θ(x_k) > θ_min` an evaluable trial is
+/-- **Reading lemma: the gate closed** (reviewed 2026-12-17). At `θ(x_k) > θ_min` an evaluable trial is
 accepted by `AccG` iff it is not in the filter and passes (18) (Case II), whatever (19) says. -/
 theorem accG_closed_iff {θmin α : ℝ} {S : SocRule X} {st : FSt X}
     (hθ : θmin < (curM D st).θ) :
@@ -249,7 +264,7 @@ theorem socReached_gated_iff {θmin : ℝ} {αtop : X → ℝ} {S : SocRule X} {
       ((accPt_gated_iffG hαtop _).mp ha), (h4 q hq hqp).2.1, (h4 q hq hqp).2.2⟩⟩
 
 /-- **Every line-search outcome that is not a restoration request is a conformed commit**
-(UNREVIEWED). The line search is `LSOut` on the gated data (its tests are WB06's gated tests,
+(reviewed 2026-12-17). The line search is `LSOut` on the gated data (its tests are WB06's gated tests,
 `acceptable_gated_iff`, `accPt_gated_iff`); the commit's filter update is then decided by the
 A-7 test on the accepted point. No coherence hypothesis: `AccG` carries evaluability, as the
 line search does (N1). Exact reals (rule 7). -/
@@ -289,7 +304,7 @@ theorem lsOut_commitA7 {θmin r : ℝ} {αtop αmin : X → ℝ} {S : SocRule X}
     · exact ⟨_, .ladderAug st j (Or.inr (hmin j hj le_rfl)) hfirst hacc' hk⟩
   | restore => exact absurd trivial hres
 
-/-- **Termination of the conformed line search** (UNREVIEWED). The search part is the gated
+/-- **Termination of the conformed line search** (reviewed 2026-12-17). The search part is the gated
 line search (`ls_terminates_alphaMin_gated`, unchanged): with `0 < r < 1`, `αtop > 0` and
 `α_min > 0` there is exactly one terminating trace, with at most `1 + pmax + Jmin` trials, and
 unless it requests restoration it is a conformed commit (`lsOut_commitA7`). Exact reals
@@ -306,7 +321,7 @@ theorem v021A_ls_terminates {θmin r : ℝ} {αtop αmin : X → ℝ} (S : SocRu
 
 /-! ## T1 -/
 
-/-- **The shape of an unlabelled conformed commit** (UNREVIEWED): the new point is not in the old
+/-- **The shape of an unlabelled conformed commit** (reviewed 2026-12-17): the new point is not in the old
 filter, and the filter is either unchanged or augmented by the open region of the current point
 with (18) on the new point. -/
 theorem commitA7_none_form {θmin r : ℝ} {αtop αmin : X → ℝ} {S : SocRule X}
@@ -372,7 +387,7 @@ theorem commitA7_mono_step {θmin r : ℝ} {αtop αmin : X → ℝ} {S : SocRul
     obtain ⟨G, -, hs⟩ := haug _ _ _ hexc
     rw [hs]; exact Set.subset_union_left
 
-/-- **T1 for the conformed rule** (UNREVIEWED). As `SocCommit.v021S_T1`: along every labelled run
+/-- **T1 for the conformed rule** (reviewed 2026-12-17). As `SocCommit.v021S_T1`: along every labelled run
 from `F_0` whose exceptions have the admissible shape, (iii) every filter is up-closed and
 contains `F_0`; one step after every UNLABELLED commit, (i) the iterate is admissible and (iv)
 `θ < θ_max`. No hypothesis on `θ_min`, `r` or `αtop`: a kept point passed the filter test, an
@@ -397,7 +412,7 @@ theorem v021A_T1 {θmin r : ℝ} {αtop αmin : X → ℝ} {S : SocRule X}
   by_contra hc
   exact hadm ((hinv (k + 1)).2 (not_lt.mp hc))
 
-/-- **T1 (ii) for the conformed rule when every exception only augments** (UNREVIEWED). -/
+/-- **T1 (ii) for the conformed rule when every exception only augments** (reviewed 2026-12-17). -/
 theorem v021A_T1_mono {θmin r : ℝ} {αtop αmin : X → ℝ} {S : SocRule X}
     {ExcOK : Exc → FSt X → FSt X → Prop}
     (haug : ∀ e st st', ExcOK e st st' → ∃ G, FilterParams.UpClosed G ∧ st'.s = st.s ∪ G)
@@ -415,7 +430,7 @@ theorem v021A_T1_mono {θmin r : ℝ} {αtop αmin : X → ℝ} {S : SocRule X}
 
 /-! ## No cycling and θ → 0 -/
 
-/-- **Every unlabelled conformed commit is a point step of `D`** (UNREVIEWED). Kept steps are
+/-- **Every unlabelled conformed commit is a point step of `D`** (reviewed 2026-12-17). Kept steps are
 reference f-steps (ladder) or `PtStep.keep` (SOC); augmenting steps with ¬(19) are reference
 h-steps or `PtStep.aug`; an augmenting step at a closed gate with (19) and ¬(20) is
 restoration-shaped (`θ > θ_min ≥ 0`, (18), not in the filter); a restoration is one. Needs
@@ -450,7 +465,7 @@ theorem commitA7_none_ptStep {θmin r : ℝ} (hθmin : 0 ≤ θmin) (hr0 : 0 < r
         (lt_of_le_of_lt hθmin hθ) hm hp)
 
 /-- **Conditional schema: no cycling for the conformed rule (conditional on `hfin`, i.e.
-H-TINY, H-WD-FIN and H-SOFT-FIN)** (UNREVIEWED). As `SocCommit.v021S_no_cycle`, with `0 ≤ θ_min`
+H-TINY, H-WD-FIN and H-SOFT-FIN)** (reviewed 2026-12-17). As `SocCommit.v021S_no_cycle`, with `0 ≤ θ_min`
 (read by `commitA7_none_ptStep`). The new case (a kept Case-II step) decreases `φ` by (19)'s
 `m < 0` and Armijo like any f-type step. `hL4` is W&B05 Lemma 4's (28) (IL4). One μ-phase (F9);
 exact reals (rule 7). -/
@@ -467,7 +482,7 @@ theorem v021A_no_cycle {θmin : ℝ} (hθmin : 0 ≤ θmin) (hη : 0 < η) {r : 
   exact commitA7_none_ptStep hθmin hr0 hαtop h
 
 /-- **Conditional schema: θ → 0 for the conformed rule (conditional on `hfin`)**
-(UNREVIEWED). As `SocCommit.v021S_theta_tendsto`, with `0 ≤ θ_min`. The tail after the last
+(reviewed 2026-12-17). As `SocCommit.v021S_theta_tendsto`, with `0 ≤ θ_min`. The tail after the last
 exception's successor is a run of point steps from an admissible state containing `F_0`
 (`v021A_T1`), so `ptRun_theta_tendsto` applies. One μ-phase (F9); exact reals (rule 7). -/
 theorem v021A_theta_tendsto {θmin : ℝ} (hθmin : 0 ≤ θmin) (hη : 0 < η) {M : ℝ} (hM : 0 < M)
@@ -529,7 +544,7 @@ theorem accPtG_open_iff {θmin α : ℝ} {st : FSt X} {y : X} (hopen : (curM D s
     · exact Or.inl ⟨hm, ⟨hopen, hs⟩, harm⟩
     · exact Or.inr ⟨hm, fun hs => hns hs.2, hp⟩
 
-/-- **At an open gate a conformed commit is a reviewed SOC-enabled commit** (UNREVIEWED), given
+/-- **At an open gate a conformed commit is a reviewed SOC-enabled commit** (reviewed 2026-12-17), given
 the coherence `hcoh` at the rungs: an ungated-acceptable rung in `(0, 1]` is evaluable. Below
 `θ_min` Case I is W&B05's f-type test, so the A-7 test holds exactly on f-type accepts (kept) and
 fails on h-type accepts (augmented): the conformed and the reviewed filter updates agree. `hcoh`
@@ -576,7 +591,7 @@ theorem commitA7_open_commitS {θmin r : ℝ} (hr0 : 0 < r) (hr1 : r ≤ 1) {αt
     · exact .socH st p (hrej0 h0) (hreachS hreach) hm hns hp hev
     · exact absurd hopen (not_le.mpr hθ)
 
-/-- **The θ-margin along an all-`none` conformed run** (UNREVIEWED; W&B05 Lemma 4 (29)). From
+/-- **The θ-margin along an all-`none` conformed run** (reviewed 2026-12-17; W&B05 Lemma 4 (29)). From
 `F_0` (margin `θ_max`) every filter has a positive θ-margin: kept steps keep the filter; an
 augmenting step augments by the open region of a point with `θ > 0` — for ¬(19) at a step in
 `(0, 1]` through IL4 (at `θ = 0` the model is negative so (19) holds), for a closed gate from
@@ -634,7 +649,7 @@ theorem v021A_margin {θmin r : ℝ} (hθmin : 0 ≤ θmin) (hr0 : 0 < r) (hr1 :
       · exact haug (hpos _ (hαtop0 _) (hαtop1 _) hns)
       · exact haug (lt_of_le_of_lt hθmin hθ)
 
-/-- **WB05 Theorem 2 for the conformed rule, end to end** (UNREVIEWED): along an all-`none`
+/-- **WB05 Theorem 2 for the conformed rule, end to end** (reviewed 2026-12-17): along an all-`none`
 conformed run at `αtop ≡ 1` from `F_0`, `θ → 0` and `liminf χ = 0`. **A conditional schema**, as
 `SocCommit.v021S_theorem2`: the IL rows are hypotheses about the run's data, on the ORIGINAL
 data. Hypotheses beyond `v021S_theorem2`'s:

@@ -40,9 +40,9 @@ third, `δθ^{s_θ}/(−gᵀd)^{s_φ}`, picks up `α_max^{1−s_φ}`).
 | `NamedExc.tiny` | a tiny commit takes the full step `αtop x` (WB06 §3.9: `α_k^max`) | yes |
 | `v021_criticality_run` (`wb_theorem2`'s IL6, IL6R; IL6R includes `j = 0` since the first-rung change, reviewed 2026-12-16 (lead check @ `4a72eea70`)) | stated at `αtop ≡ 1` only: `wb_theorem2`'s IL6 is on rungs `r^j` from 1, and its proof rules out `j = 0` through `Δ = 1`; with `Δ = αtop(x_k)` that step needs a uniform lower bound on `αtop`, which it does not take. For a ladder from `α_max < 1` it applies only in `α/α_max` units, with the (9) factor above | NOT carried over |
 
-## (c) `GlobalizationProofs/IpmV021Soc.lean` — SOC accepts in the commit rule (UNREVIEWED)
+## (c) `GlobalizationProofs/IpmV021Soc.lean` — SOC accepts in the commit rule (reviewed 2026-12-17)
 
-Statements APPROVED by the lead (R1–R8, with changes and conditions); PROVED; **UNREVIEWED**
+Statements APPROVED by the lead (R1–R8, with changes and conditions); PROVED; **reviewed 2026-12-17**
 (PROCESS rule 2). Statements: `proofs/lean/notes/ipm-v021-soc-statements.md`. No code pin. The
 A-5.5 gate, the `κ_soc` test, the filter test on the corrected point and (19)/(20) at `α_{k,0}` are
 exact in Lean and toleranced in the code: each assert shape must say which tolerance it uses.
@@ -83,11 +83,14 @@ search hven evaluates WB06 (19) and (23) (W&B05 (9) and (18)) in `α/α_max` uni
 too small by `α_max^{s_φ−1}`; the lead reports it is being fixed to absolute `α`. The asserts
 above target the absolute-units model and will not hold until that fix lands.
 
-## (d) `GlobalizationProofs/IpmV021A7.lean` — the conformed rule, WB06 A-7 (repair round 2 2026-12-17; UNREVIEWED; code pin `f17626a06`)
+## (d) `GlobalizationProofs/IpmV021A7.lean` — the conformed rule, WB06 A-7 (repair round 2 2026-12-17; reviewed 2026-12-17; code pin `f17626a06`)
 
 Exact reals; the code's comparisons are floating point (rule 7). The rule is active under the
-experimental key `ipm.line_search_alpha_min` only; off it every h-type accept augments and the
-ladder is capped with the untested rung committed (`Filter.commitFb`), which no row here covers.
+experimental key `ipm.line_search_alpha_min` only. Off it the filter update is "every h-type accept
+augments"; the untested rung of the capped ladder is committed only with restoration off
+(`switching_acceptance.h:104-108`), otherwise recovery takes the exhausted ladder (`Filter.commitFb`);
+no row here covers those outcomes, nor the code's ladder stop at `kLineSearchMaxTrials` before
+`α_min` (then restoration; `CommitA7.restore` does not cover it).
 
 | Hypothesis / conclusion | Assert or test shape | Assertable? |
 |---|---|---|

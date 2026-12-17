@@ -3,7 +3,7 @@ import GlobalizationProofs.IpmLineSearchTermination
 /-!
 # Consistency models (PROCESS rule 5) for line-search termination
 
-**Status: PROVED; UNREVIEWED (PROCESS rule 2).** Class: RULE-LEVEL consistency witnesses —
+**Status: PROVED; REVIEWED 2026-12-17 (independent review, signed off, no blocking finding; six wording points fixed in the repair commit; PROCESS rule 2; `GlobalizationProofs/README.md`, review record 2026-12-17).** Class: RULE-LEVEL consistency witnesses —
 concrete data for the abstract line-search rule of `IpmLineSearchTermination`, not solver runs,
 and no claim about hven code. Exact reals (rule 7).
 

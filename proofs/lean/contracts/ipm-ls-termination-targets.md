@@ -1,7 +1,7 @@
 # CONTRACT SHEET — filter line-search termination (absolute units, first-trial SOC)
 
 STATUS: every result named below is proved in Lean; statements APPROVED by the lead with rulings
-(a)–(g); **UNREVIEWED** (PROCESS rule 2). There is NO code pin: no file, line or constant of hven
+(a)–(g); **reviewed 2026-12-17** (PROCESS rule 2). There is NO code pin: no file, line or constant of hven
 is cited, and this sheet claims nothing about any code. It maps each hypothesis or conclusion to
 the shape of the assert or test an implementation would carry, or marks it not code-assertable.
 Statements: `proofs/lean/notes/ipm-ls-termination-statements.md`. Modules:
@@ -32,7 +32,7 @@ Not covered (from the statements note): the watchdog, the tiny step, soft restor
 and the filter reset, the `α_max` computation, filter augmentation after the search, which α A-7
 reads after an SOC accept, the restoration phase itself, the floor's and the cap's values.
 
-## Repair round 2026-12-17 (UNREVIEWED; code pin `a0a8f9b14`)
+## Repair round 2026-12-17 (reviewed 2026-12-17; code pin `a0a8f9b14`)
 
 Module `GlobalizationProofs/IpmV021Gate.lean` cites code; rows for its hypotheses and for the
 F3 evaluability clauses. Exact reals; the code's comparisons are floating point (rule 7).
@@ -46,10 +46,10 @@ F3 evaluability clauses. Exact reals; the code's comparisons are floating point 
 | F3: corrected point evaluability (`LSOut.soc`'s `hacc.1`, `CommitS.socF/socH` `hev`) | an un-evaluable corrected point is never accepted and no further correction follows it (`:1807-1811`, `:1819-1825`, `:1747-1748`; `soc.h:72-77`) | yes (test with an injected evaluation error at the corrected point) |
 | ~~hypotheses of `v021SG_*` / `v021G_theorem2` other than the gate~~ (theorems REMOVED in repair round 2; their successors are `IpmV021A7`'s, rows in `ipm-v021-targets.md` (d)) | — | — |
 
-## Repair round 2 2026-12-17 (UNREVIEWED; code pin `f17626a06`)
+## Repair round 2 2026-12-17 (reviewed 2026-12-17; code pin `f17626a06`)
 
 | Hypothesis / conclusion | Assert or test shape | Assertable? |
 |---|---|---|
 | N1: `AccE` (an un-evaluable trial is a rejected trial; every `LSOut` acceptance is `AccE`) | an `EvaluationError` at a ladder trial is never followed by an accept of that trial (`ipm_solver_globalization.cpp:1245-1255` @ `f17626a06`) | yes (test with an injected evaluation error at a rung) |
 | N3: `socθold` at `p = 1` is θ of the FIRST TRIAL (WB06 A-5.5 prints `θ(x_k)`) | the first `κ_soc` test compares the first correction's θ with `theta_at_first_rejection` (`:1834`, `soc.h`; Ipopt `TrySecondOrderCorrection`) | yes (trace) |
-| `lsOut_ladder_commit`, `lsOut_commitS`: coherence `hcoh` (an acceptable trial is evaluable) | a trial the test would accept was evaluable — true of the code by construction (the test reads the trial's measures) | yes (by construction; NOT a model fact: the model's acceptance is a predicate on a total measure) |
+| `lsOut_ladder_commit`, `lsOut_commitS`: coherence `hcoh` (an acceptable trial is evaluable) | a trial the test would accept was evaluable — it quantifies over untried steps, so it is NOT assertable (the test of a tried step reads its measures, so the tried steps satisfy it; the model's acceptance is a predicate on a total measure, which makes it a hypothesis, not a model fact) | NOT assertable as stated (as `contracts/ipm-v021-targets.md` (d) says of `hcoh`) |

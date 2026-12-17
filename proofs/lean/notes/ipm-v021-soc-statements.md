@@ -1,7 +1,7 @@
 # SOC accepts in the v0.2.1 commit rule: statements, rulings, proofs
 
 Status: statements APPROVED by the lead (R1–R8, with changes and conditions, 2026-12-16);
-**PROVED; UNREVIEWED** (PROCESS rule 2). Module: `GlobalizationProofs/IpmV021Soc.lean`
+**PROVED; REVIEWED 2026-12-17** (PROCESS rule 2). Module: `GlobalizationProofs/IpmV021Soc.lean`
 (namespace `GlobalizationProofs.IpmV021.SocCommit`). Kind (B): theorems about an ABSTRACT commit
 rule; **no hven code is cited or claimed** (no file, line or constant; the merged sha is not yet
 sent). Exact reals (rule 7). The reviewed `Commit` (`IpmV021Commit`) is NOT changed: `CommitS`
@@ -281,7 +281,7 @@ under `hfin`. They would not be covered by `v021S_T1_mono` (`shrink_not_monotone
 `axioms.txt` and `qp-kernel-axioms.txt` are cmp-identical. Standard axioms only (`propext`,
 `Classical.choice`, `Quot.sound`); no `sorry`, `native_decide` or `sorryAx`.
 
-## Repair round 2026-12-17 (UNREVIEWED; statements written before the proofs)
+## Repair round 2026-12-17 (reviewed 2026-12-17; statements written before the proofs)
 
 Findings F2 (θ_min gate missing in `CommitS.socF`), F3 (SOC after an evaluation error) and F6
 (README reason for `hfin`). The full statement list, code anchors (`a0a8f9b14`), tolerance gaps
@@ -291,7 +291,7 @@ this section records what changes for `CommitS`.
 - The "inherited" gate claim (section "Not covered", the θ_min line) was wrong:
   `FilterParams.switching` is W&B05 (9) without the gate. Replaced: the gated SOC-enabled
   relation is `CommitS P η (D.gated (some θmin)) …` (module `IpmV021Gate`); its `socF` needs
-  `θ(x_k) ≤ θmin` and (19) at `α_{k,0}` (`commitSG_none_cases`), every other SOC accept is `socH`
+  `θ(x_k) ≤ θmin` and (19) at `α_{k,0}` (`commitSG_none_cases` [removed in repair round 2]), every other SOC accept is `socH`
   (Case II, (18) on the corrected point). WB06 A-5.8 with A-5.4's gate; code
   `ipm_solver_globalization.cpp:2219-2224`, corrected points judged by the same
   `is_iterate_acceptable` (`:1795-1797`, through `generic_line_search` `:1286-1287`) with the original `α_{k,0}` and slope.
@@ -300,7 +300,7 @@ this section records what changes for `CommitS`.
 - [Repair round 2, 2026-12-17: the gated statements below were REMOVED (review finding B1: the
   gated `CommitS` augments on every Case-II accept, which is not WB06 A-7); successors in
   `IpmV021A7` (`notes/ipm-ls-termination-statements.md`, "Repair round 2").]
-- Gated statements: `v021SG_T1`, `v021SG_no_cycle`, `v021SG_theta_tendsto`, `v021SG_theorem2`
+- Gated statements [removed in repair round 2]: `v021SG_T1`, `v021SG_no_cycle`, `v021SG_theta_tendsto`, `v021SG_theorem2`
   (hypotheses on the original data, plus `0 ≤ θmin` / `0 < θmin`), `v021G_theorem2` for gated
   `Commit` runs. The ungated `v021S_*` statements keep their form (they gain nothing; `SocRule`
   gains the field `ev`, which they do not read except through `SocReached`).

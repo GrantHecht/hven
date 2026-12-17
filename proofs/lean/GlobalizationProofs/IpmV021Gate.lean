@@ -3,7 +3,7 @@ import GlobalizationProofs.IpmV021Soc
 /-!
 # The θ_min gate of WB06 Case I, in the v0.2.1 line search
 
-**Status: PROVED; UNREVIEWED (PROCESS rule 2).** Repair round 2026-12-17, findings F1/F2 of the
+**Status: PROVED; REVIEWED 2026-12-17 (independent review, signed off, no blocking finding; six wording points fixed in the repair commit; PROCESS rule 2; `GlobalizationProofs/README.md`, review record 2026-12-17).** Repair round 2026-12-17, findings F1/F2 of the
 review of `09e676d70`. Statements: `notes/ipm-ls-termination-statements.md`, section "Repair
 round 2026-12-17"; repair round 2 (same day, review finding B1) removed the commit-relation
 part (below). Kind (B): theorems about ABSTRACT rules; the gate itself is transcribed from

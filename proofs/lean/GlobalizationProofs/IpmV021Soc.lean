@@ -4,7 +4,7 @@ import GlobalizationProofs.IpmV021Consistency
 /-!
 # Second-order-correction accepts in the v0.2.1 commit rule
 
-**Status: PROVED; UNREVIEWED (PROCESS rule 2).** Statements approved by the lead (R1–R8, with
+**Status: PROVED; REVIEWED 2026-12-17 (independent review, signed off, no blocking finding; six wording points fixed in the repair commit; PROCESS rule 2; `GlobalizationProofs/README.md`, review record 2026-12-17).** Statements approved by the lead (R1–R8, with
 changes and conditions; `notes/ipm-v021-soc-statements.md`). Kind (B): theorems about an
 ABSTRACT commit rule: the one the statements note fixes, not a transcription of any code as a
 whole. Single code facts are cited where used, pinned to commits (evaluability @ `a0a8f9b14`);

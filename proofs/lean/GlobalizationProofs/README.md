@@ -1868,7 +1868,7 @@ halving (FP-1). Map of the notes' §4 items to theorems: `notes/sqp-driver-p1p2-
   and the two unexercised theorems witnessed. Finding 6: the SE-1 request witness made
   non-degenerate. Audit: `globalization-axioms.txt` grows 646 → 697 entries (51 appended, none
   retired), axioms `propext`/`Classical.choice`/`Quot.sound` only, no `sorry`.
-**2026-12-16 (append, UNREVIEWED — filter line-search termination, absolute units, first-trial
+**2026-12-16 (append, reviewed 2026-12-17 — filter line-search termination, absolute units, first-trial
 SOC; statements approved by the lead with rulings (a)–(g) and the SOC-vocabulary ruling,
 proved).** Statements, rulings, the WB05 check and the corrections:
 `notes/ipm-ls-termination-statements.md`. Contract sheet: `contracts/ipm-ls-termination-targets.md`.
@@ -1876,7 +1876,7 @@ Kind (B): theorems about an ABSTRACT line-search rule (WB06 A-5.1–A-5.10, A-9;
 in absolute `α`); **no hven code is cited or claimed** [corrected in repair round 2,
 2026-12-17: since the repair rounds single code facts are cited, pinned to `a0a8f9b14` /
 `f17626a06`]. Exact reals (rule 7).
-- **`IpmLineSearchTermination`.** UNREVIEWED. `LSOut` (the terminating traces: `first`, `soc p`,
+- **`IpmLineSearchTermination`.** Reviewed 2026-12-17. `LSOut` (the terminating traces: `first`, `soc p`,
   `rung j`, `restore j`; the restore rung is strictly below `α_min` and not evaluated), `AccPt`,
   `SocRule`, `SocReached` (the MAIN SOC rule: no A-5.7 filter clause — the lead reports that the
   loop continues after any rejection of a corrected point while `p < p_max` and the `κ_soc`
@@ -1900,7 +1900,7 @@ in absolute `α`); **no hven code is cited or claimed** [corrected in repair rou
   data at a feasible point, at the WB06 default constants, the FLOORED rule requests restoration —
   a floored restoration request does not imply infeasibility** (so `lsOut_restore_theta_pos` is
   false for the floored rule).
-- **Consistency models (rule 5) `IpmLineSearchConsistency`.** UNREVIEWED, RULE-LEVEL.
+- **Consistency models (rule 5) `IpmLineSearchConsistency`.** Reviewed 2026-12-17, RULE-LEVEL.
   `ls_bound_attained` (the draft's witness, `7 = 1 + 2 + 4`), `ls_window_attained`
   (`8 = 1 + 4 + Jwin`), `ls_floored_attained` (`7 = 1 + 4 + Jmin(floor) = 1 + 4 + min(Jmin, Jwin)`;
   `3 = 1 + Jmin(floor)` rungs; the rung cap `2` fires after `min(3, 2)` rungs, the cap `3` is
@@ -1911,14 +1911,14 @@ in absolute `α`); **no hven code is cited or claimed** [corrected in repair rou
   (rung-cap correction: 592 → 599, the 592 byte-identical);
   `axioms.txt` and `qp-kernel-axioms.txt` unchanged; standard axioms only, no `sorryAx`.
 
-**2026-12-16 (append, UNREVIEWED — SOC accepts in the v0.2.1 commit rule; statements approved by
+**2026-12-16 (append, reviewed 2026-12-17 — SOC accepts in the v0.2.1 commit rule; statements approved by
 the lead, R1–R8 with changes and conditions, proved).** Statements, rulings, proofs, the filter-reset
 verdict: `notes/ipm-v021-soc-statements.md`. Contract rows: `contracts/ipm-v021-targets.md` (c).
 Kind (B): theorems about an ABSTRACT commit rule; **no hven code is cited or claimed** [corrected in
 repair round 2: single code facts are now cited, pinned to commits]. Exact reals
 (rule 7): the A-5.5 gate, the `κ_soc` test, the filter test on the corrected point and (19)/(20) at
 `α_{k,0}` are exact here and toleranced in the code.
-- **`IpmV021Soc`.** UNREVIEWED. `CommitS` beside the reviewed `Commit` (its four constructors
+- **`IpmV021Soc`.** Reviewed 2026-12-17. `CommitS` beside the reviewed `Commit` (its four constructors
   verbatim, plus `socF`/`socH`: SOC accepts at the first trial, gated by the MAIN `SocReached`,
   classified once at `α_{k,0}` — A-7 read there, the lead's report of hven's behaviour), `LRunS`.
   `commit_toS`, `commitS_pmax_zero` (`p_max = 0` ⟹ the reviewed rule), `commitS_none_cases`,
@@ -1931,7 +1931,7 @@ repair round 2: single code facts are now cited, pinned to commits]. Exact reals
   conditional schema as `wb_theorem2`). RULE-LEVEL: `commit_none_ref_fails_soc` (an f-type SOC
   accept is no reference step of the same data), `a7_literal_breaks_T1` (the literal A-7 reading
   breaks T1 (i)).
-- **Consistency witness (rule 5), in `IpmV021Soc`.** UNREVIEWED, RULE-LEVEL. `soc_consistent`,
+- **Consistency witness (rule 5), in `IpmV021Soc`.** Reviewed 2026-12-17, RULE-LEVEL. `soc_consistent`,
   `soc_consistent_active`, `soc_consistent_fires`: an h-type SOC accept, then an f-type SOC accept
   with (19) and Armijo active, then first-rung h-type ladder commits; both schemas fire. Not
   exercised: `p_max ≥ 2` and the `κ_soc` test, `αtop < 1`, backtracking, exceptions with SOC,
@@ -1946,14 +1946,14 @@ repair round 2: single code facts are now cited, pinned to commits]. Exact reals
 - Audit: 599 → 628 entries in `globalization-axioms.txt`, the 599 earlier entries byte-identical;
   `axioms.txt` and `qp-kernel-axioms.txt` unchanged; standard axioms only, no `sorryAx`.
 
-**2026-12-17 (append, UNREVIEWED — repair round for the line-search termination and SOC-accept
+**2026-12-17 (append, reviewed 2026-12-17 — repair round for the line-search termination and SOC-accept
 batches, review of `09e676d70`).** Statements first: `notes/ipm-ls-termination-statements.md` and
 `notes/ipm-v021-soc-statements.md`, sections "Repair round 2026-12-17"; code pin `a0a8f9b14`.
 - **F1/F2 (θ_min gate), `IpmV021Gate`.** `gateOpen`, `FilterParams.gswitching` (WB06 A-5.4
   Case I: `θ(x_k) ≤ θ_min` and (19)), `FilterParams.gstrategy`; the ungated W&B05 rule is the
   special case (`gstrategy_none`, `gated_none`). Gated relations = the existing relations on the
   proof-device data `LSData.gated (some θmin)`; reading lemmas `gated_switching_iff`,
-  `acceptable_gated_iff`, `accPt_gated_iff`, `commitSG_none_cases` show every test is WB06's gated
+  `acceptable_gated_iff`, `accPt_gated_iff`, `commitSG_none_cases` [removed in repair round 2] show every test is WB06's gated
   test on the original data. **[Corrected in repair round 2 (review finding B1): true of the
   ACCEPTANCE tests only. The commit relations on gated data augment the filter on every Case-II
   accept; WB06 A-7 and Ipopt augment only when (19) without the gate or (20) fails at the accepted
@@ -1961,7 +1961,7 @@ batches, review of `09e676d70`).** Statements first: `notes/ipm-ls-termination-s
   statements about them (`commitSG_none_cases`, `v021SG_*`, `v021G_theorem2`) were removed. See
   the repair-round-2 entry.]** Proved for the gated rule (hypotheses on the original data):
   `ls_terminates_alphaMin_gated`, `ls_capped_floored_gated`, `lsOut_restore_theta_pos23_gated`,
-  `window_at_feasible_gated`, `v021SG_T1`, `v021SG_no_cycle` (`0 ≤ θ_min`),
+  `window_at_feasible_gated`, and (all[removed in repair round 2]) `v021SG_T1`, `v021SG_no_cycle` (`0 ≤ θ_min`),
   `v021SG_theta_tendsto`, `v021SG_theorem2` and `v021G_theorem2` (`0 < θ_min`; otherwise exactly
   the hypotheses of `v021S_theorem2`). No theorem failed with the gate. Reviewed ungated
   statements unchanged. **[Corrected in repair round 2: F3 below changed `SocRule` (`ev`),
@@ -1979,12 +1979,12 @@ batches, review of `09e676d70`).** Statements first: `notes/ipm-ls-termination-s
   `IpmV021A7Consistency`], RULE-LEVEL:** `ga` (a run above θ_min that the
   ungated rule rejects), `gc` (a run crossing θ_min), both firing the gated schemas; the review's
   F1/F2 trace formalized (`review_soc_counterexample`). Not exercised: backtracking, a gated SOC
-  accept, `θ = 0`, exceptions, `v021SG_theorem2` (no formal `CritData` witness).
+  accept, `θ = 0`, exceptions, `v021SG_theorem2` [removed in repair round 2] (no formal `CritData` witness).
 - Audit: 850 → 882 entries in `globalization-axioms.txt` (32 appended), the 850 earlier entries
   byte-identical; `axioms.txt` and `qp-kernel-axioms.txt` unchanged; standard axioms only, no
   `sorry`, no `native_decide`.
 
-**2026-12-17 (append, UNREVIEWED — repair round 2: WB06 A-7 conformed, N1, N3; review of the
+**2026-12-17 (append, reviewed 2026-12-17 — repair round 2: WB06 A-7 conformed, N1, N3; review of the
 repair round).** Statements: `notes/ipm-ls-termination-statements.md`, section "Repair round 2";
 contract rows: `contracts/ipm-v021-targets.md` (d), `contracts/ipm-ls-termination-targets.md`
 (repair round 2). Code pin `f17626a06`.
@@ -2001,8 +2001,12 @@ contract rows: `contracts/ipm-v021-targets.md` (d), `contracts/ipm-ls-terminatio
   `v021S_liminf_of`; `FilterCriticality.*_of` (the reviewed `wb_fTail_false`,
   `wb_fTail_crit_tendsto`, `wb_nonopt_eventually_fstep`, `wb_theorem2` keep their statements; their
   proofs now go through the `_of` forms, which take the run facts instead of `FilterInit`).
-- **Removed** (they described no code path: off the key every h-type accept augments and the
-  capped ladder commits its untested rung, `switching_acceptance.h:104-111` @ `f17626a06`):
+- **Removed** (they matched neither WB06 A-7 nor the on-key code; with `ipm.line_search_alpha_min`
+  off the untested rung is committed only with restoration off, `switching_acceptance.h:104-108`
+  @ `f17626a06`, otherwise recovery takes the exhausted ladder; the off-key filter update IS "every
+  h-type accept augments", so what differs off the key is the second-order correction, run after
+  the whole ladder with its own backtrack on the corrected direction, and the exhausted-ladder
+  outcomes):
   `commitSG_none_cases`, `v021SG_T1`, `v021SG_no_cycle`, `v021SG_theta_tendsto`,
   `v021SG_theorem2`, `v021G_theorem2`, `gated_linear`, `gated_slope_abs`, `gated_L4`,
   `critGated_toLS`, and `IpmV021GateConsistency` (all its declarations). `IpmV021Gate` keeps the
@@ -2020,9 +2024,31 @@ contract rows: `contracts/ipm-v021-targets.md` (d), `contracts/ipm-ls-terminatio
   unchanged, then gate-open f-type; T1, no cycle, `θ → 0` fire), `ga` (gate closed, augmented;
   T1, no cycle fire), `ho` (gate open, h-type), `so` (an accepted SOC, kept; the gated
   `LSOut.soc`), `review_soc_counterexample` for `CommitA7`. Not exercised: backtracking,
-  restoration, exceptions, `θ = 0`, an SOC accept at a closed gate, `v021A_theorem2` (no formal
-  `CritData` witness).
+  restoration, exceptions, `θ = 0`, an SOC accept at a closed gate, `socAug` (an augmenting
+  second-order-correction accept), `v021A_theorem2` (no formal `CritData` witness).
 - Audit: 882 → 935 entries in `globalization-axioms.txt`: 17 removed (the declarations above),
   70 appended, the 865 kept entries byte-identical; `axioms.txt` and `qp-kernel-axioms.txt`
   unchanged; axioms `propext`/`Classical.choice`/`Quot.sound` only (12 entries use none), no
   `sorry`, no `native_decide`, no `axiom`; full `lake build` rc 0.
+
+**2026-12-17 (review record — line-search termination, SOC accepts, the θ_min gate, the conformed
+A-7 rule).** The modules `IpmLineSearchTermination`, `IpmLineSearchConsistency`, `IpmV021Gate`,
+`IpmV021Soc` (with its consistency witnesses), `IpmV021A7`, `IpmV021A7Consistency`, and the new
+`FilterCriticality` `_of` lemmas, together with their statements notes and contract sheets, are
+REVIEWED 2026-12-17: independent review of the interior-point line-search work as it stands after
+repair round 2, signed off, no blocking finding. Six wording points were fixed in the same commit
+as this record, and no statement, definition or proof changed: (N1) `CommitA7.restore` needs every
+rung at or above `α_min` rejected, while the code's ladder can also stop at its trial bound
+`kLineSearchMaxTrials = 100` before `α_min` and go to restoration (a backtrack divisor near 1);
+no constructor covers that commit, and the termination theorem, which excludes restoration, is
+unaffected; (N2) the stated reason for removing the former gated commit relations is made exact
+(with the key off, the untested rung is committed only with restoration off, otherwise recovery
+takes the exhausted ladder; the off-key filter update is "every h-type accept augments"; the
+mismatch is the off-key second-order correction and the exhausted-ladder outcomes); (N3) `hcoh`
+in the line-search contract sheet is marked not assertable, as the A-7 sheet says; (N4) the
+`socAug` case is listed as unexercised by the A-7 witnesses; (N5) citations of removed theorems in
+the statements notes and this README are marked "[removed in repair round 2]"; (N6) the header of
+`IpmV021A7` lists `0 < θ_min` beside `hcoh` as the hypotheses of `v021A_theorem2` beyond
+`v021S_theorem2`. Reviewed means the statements and prose are faithful as scoped, nothing more;
+the per-entry and per-file "UNREVIEWED" tags of these modules and entries are replaced by
+"reviewed 2026-12-17". Audit unchanged by this record (935 entries).

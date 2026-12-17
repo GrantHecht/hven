@@ -1,6 +1,6 @@
 # Filter line-search termination (absolute units, first-trial SOC): statements, rulings, proofs
 
-Status: statements APPROVED by the lead with rulings (a)–(g) below; **PROVED; UNREVIEWED**
+Status: statements APPROVED by the lead with rulings (a)–(g) below; **PROVED; REVIEWED 2026-12-17**
 (PROCESS rule 2). Modules: `GlobalizationProofs/IpmLineSearchTermination.lean` (the rule, the
 theorems, the floored corollary, the cap, the bridges, two countermodels) and
 `GlobalizationProofs/IpmLineSearchConsistency.lean` (rule 5 witnesses). Kind (B): theorems about an
@@ -56,7 +56,7 @@ statement; it now reads (9), its descent form (16), and (18)).
   its docstring points to `CommitS` and `SocCommit.lsOut_commitS` (`IpmV021Soc`,
   `notes/ipm-v021-soc-statements.md`).
 - (f) Rule 5 witnesses in a NEW module, `IpmLineSearchConsistency` (below).
-- (g) This note, README rows (UNREVIEWED), the contract sheet.
+- (g) This note, README rows (reviewed 2026-12-17), the contract sheet.
 - (SOC vocabulary, a later lead ruling, applied before finalising.) The MAIN `SocReached` has NO
   A-5.7 filter clause: the lead reports that hven's loop continues after ANY rejection of a
   corrected point (filter included) while `p < p_max` and `θ(x_soc) ≤ κ_soc·θ_old`. No paper or
@@ -299,7 +299,7 @@ The estimate did not include the floored corollary, the cap, the (23) sibling, t
 change with its countermodel, or the two extra witnesses; the approved items alone came in under
 it. One session.
 
-## Repair round 2026-12-17 (UNREVIEWED; statements written before the proofs)
+## Repair round 2026-12-17 (reviewed 2026-12-17; statements written before the proofs)
 
 Review of `09e676d70` (Codex, PART 1 no, PART 2 no): F1/F2 (θ_min gate missing), F3 (SOC after an
 evaluation error) blocking; F4–F6 non-blocking. All accepted by the lead. Code pin for this
@@ -349,13 +349,16 @@ New main statements (gated; hypotheses on the ORIGINAL data `D`/`Dc`):
 - `ls_terminates_alphaMin_gated`, `ls_capped_floored_gated`: as the ungated ones (the termination
   theorems are generic in `D`; acceptance is read only through excluded middle).
 - `lsOut_restore_theta_pos23_gated`: restoration only at `θ > 0` for (23) at the gate's θ_min.
-- `v021SG_T1` (T1 for gated SOC-enabled runs), `v021SG_no_cycle` (`0 ≤ θmin`, IL4 on `D`),
-  `v021SG_theta_tendsto` (IL1, IL3 on `D`), and
-- `v021SG_theorem2` (WB05 Theorem 2 / WB06 Thm 3.x shape, at `αtop ≡ 1`): `0 < θmin`, hypotheses
+- `v021SG_T1` [removed in repair round 2] (T1 for gated SOC-enabled runs), `v021SG_no_cycle` [removed in repair round 2] (`0 ≤ θmin`, IL4 on `D`),
+  `v021SG_theta_tendsto` [removed in repair round 2] (IL1, IL3 on `D`), and
+- `v021SG_theorem2` [removed in repair round 2] (WB05 Theorem 2 / WB06 Thm 3.x shape, at `αtop ≡ 1`): `0 < θmin`, hypotheses
   exactly `v021S_theorem2`'s on `Dc` (IL1, IL2, IL3, IL4, IL7θ, IL7φ), run of the GATED
   `CommitS`; conclusion `θ → 0` and `liminf χ = 0`. Gated `Commit` runs are covered through
-  `commit_toS` (`v021G_theorem2`). Expected argument (brief): above θ_min every accepted step is
-  h-type (sufficient reduction, filter augmented); IL2 is only used at `θ ≤ ε₁`, and
+  `commit_toS` (`v021G_theorem2` [removed in repair round 2]). Expected argument (brief): above θ_min every accepted step is
+  h-type (sufficient reduction, filter augmented) [this sentence is the error that repair round 2
+  corrected: above θ_min an accepted step is h-type, but the filter is augmented only when A-7's
+  test fails, so a step accepted by (18) with (19) and (20) true leaves the filter unchanged
+  (`IpmV021A7.ladderKeep_closed_gate`)]; IL2 is only used at `θ ≤ ε₁`, and
   `ε₁' = min(ε₁, θmin)` keeps the gate open there; IL7φ transfers because the closed-gate model
   value predicts no more decrease than the real one (`−α|s| ≤ −αs`).
 - If any of these fails with the gate, the counterexample is reported, not a weaker statement.
@@ -420,7 +423,7 @@ under the key (`:2234-2238`, roundoff relaxation); the model's gate, (19) and (2
 Evaluability is a free predicate: what makes a point un-evaluable (an `EvaluationError`, a
 non-finite direction) is not modelled.
 
-### Consistency witnesses of this round (rule 5; `IpmV021GateConsistency`, RULE-LEVEL; file deleted in repair round 2, successor `IpmV021A7Consistency`)
+### Consistency witnesses of this round (rule 5; `IpmV021GateConsistency` [removed in repair round 2], RULE-LEVEL; file deleted in repair round 2, successor `IpmV021A7Consistency`)
 
 - `gaRun` (ABOVE θ_min): θ ≡ ½ > θmin = ¼ for ever, slope −1, `φ_n = −n/4`; every commit a gated
   first-rung h-type accept that the ungated rule REJECTS (Armijo fails), so the run is gated-only.
@@ -431,17 +434,17 @@ non-finite direction) is not modelled.
 ### State at hand-back (2026-12-17)
 
 All statements of this section are PROVED as written, with these name changes: the SOC-commit
-reading lemma is `commitSG_none_cases` (it covers `socF` and `socH`); the evaluability lemmas are
+reading lemma is `commitSG_none_cases` [removed in repair round 2] (it covers `socF` and `socH`); the evaluability lemmas are
 `lsOut_soc_evaluable` and `no_soc_after_eval_error` (PART 1) and `commitS_eval_error` (PART 2);
 F5's lemma is `Jmin_eq_zero_of_le`. Extra: `window_at_feasible_gated`, `alphaMin23_of_le`,
-`gated_linear`, `gated_L4`, `critGated_toLS`. Nothing failed with the gate, so there is no
+`gated_linear`, `gated_L4`, `critGated_toLS` (all three [removed in repair round 2]). Nothing failed with the gate, so there is no
 counterexample about the method beyond the review's own trace, which is formalized as
-`review_soc_counterexample` (it shows the UNGATED model admits it and the gated one refuses it).
-Open: a formal `CritData` witness for `v021SG_theorem2` (as before); the gated rule's witnesses
+`review_soc_counterexample` (kept, restated for `CommitA7`; it shows the UNGATED model admits it and the gated one refuses it).
+Open: a formal `CritData` witness for `v021SG_theorem2` [removed in repair round 2] (as before); the gated rule's witnesses
 do not exercise backtracking or a gated SOC accept; ladder-rung evaluation errors stay modelled
-through the surrogate (ruling (c)). UNREVIEWED: everything in this section.
+through the surrogate (ruling (c)). Reviewed 2026-12-17: everything in this section.
 
-## Repair round 2 2026-12-17 (UNREVIEWED)
+## Repair round 2 2026-12-17 (reviewed 2026-12-17)
 
 Independent review of the repair round (blocking B1; N1, N3 and documentation points). Code pin
 `f17626a06` (branch `v021-ipm-default`), read with `git show`.
@@ -456,13 +459,22 @@ Case-II accept, `published_filter_augmentation_ && (19) WITHOUT the gate && (20)
 `FilterAcceptance::register_accepted_step` (`:2671-2706`) augments on an h-type accept whose
 verdict is false. For an accepted SOC, (19)/(20) are read with the first step length and the
 original slope at the corrected point's measures (Ipopt). Off the key
-(`ipm.line_search_alpha_min`), every h-type accept augments AND there is no `α_min` test: the
-ladder is capped and the untested rung is committed (`switching_acceptance.h:104-111`), so the
-former gated relations (augment on every Case-II accept, `α_min` test) are not the
-v0.2.0-compatible path either: they match no code path and are REMOVED (`commitSG_none_cases`,
+(`ipm.line_search_alpha_min`), there is no `α_min` test: the ladder is capped, and the untested
+rung is committed only with restoration off (`switching_acceptance.h:104-108`), otherwise
+recovery takes the exhausted ladder. The off-key filter update IS "every h-type accept augments".
+The former gated relations (augment on every Case-II accept, `α_min` test) matched neither WB06
+A-7 nor the on-key code; what differs off the key is the second-order correction (run after the
+whole ladder, with its own backtrack on the corrected direction) and the exhausted-ladder
+outcomes. They are REMOVED (`commitSG_none_cases`,
 `v021SG_T1`, `v021SG_no_cycle`, `v021SG_theta_tendsto`, `v021SG_theorem2`, `v021G_theorem2`, the
 transfer lemmas `gated_linear`, `gated_slope_abs`, `gated_L4`, `critGated_toLS`, and the
 `IpmV021GateConsistency` witnesses).
+
+Ladder stops without a constructor: `CommitA7.restore` needs every rung at or above `α_min`
+rejected, but the code's ladder can also stop at `kLineSearchMaxTrials = 100`
+(`ipm_solver_globalization.cpp:1232-1235`; `solver_context.h:63-65` @ `f17626a06`) and go to
+restoration (only with a backtrack divisor near 1). No constructor covers that commit; the
+termination theorem excludes restoration and is unaffected.
 
 Lean, new module `IpmV021A7` (all statements on the ORIGINAL data):
 - `AccG` (evaluable gated acceptance), `AccPtG`, `SocReachedG`, `A7Keep` (ungated (19) and (20) at

@@ -3,7 +3,7 @@ import GlobalizationProofs.IpmV021A7
 /-!
 # Consistency models (PROCESS rule 5) for the conformed v0.2.1 rule (WB06 A-7)
 
-**Status: PROVED; UNREVIEWED (PROCESS rule 2).** Repair round 2 (2026-12-17); replaces
+**Status: PROVED; REVIEWED 2026-12-17 (independent review, signed off, no blocking finding; six wording points fixed in the repair commit; PROCESS rule 2; `GlobalizationProofs/README.md`, review record 2026-12-17).** Repair round 2 (2026-12-17); replaces
 `IpmV021GateConsistency` (whose runs were runs of the removed augment-on-every-Case-II
 relations). Class: RULE-LEVEL — concrete runs and commits of `IpmV021A7.CommitA7`, not solver
 runs.
@@ -33,6 +33,7 @@ Filter constants of `Consistency.cmP` (`γ_θ = γ_φ = 1/2`, `δ = 1`, `s_θ = 
 
 **Not exercised.** Backtracking (every commit is the first rung; trials do not depend on `α`:
 DEGENERATE in that sense), `θ = 0`, exceptions, restoration, an SOC accept at a closed gate,
+`socAug` (an augmenting second-order-correction accept: only `socKeep` is exercised),
 `v021A_theorem2` (no formal `CritData` witness, as for `v021S_theorem2`). Exact reals (rule 7).
 -/
 
