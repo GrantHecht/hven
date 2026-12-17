@@ -27,8 +27,8 @@
 
 #include <fmt/format.h>
 
-#include <hven/detail/sqp/column_scaling.h>
 #include <hven/detail/model/problem_scaling.h>
+#include <hven/detail/sqp/column_scaling.h>
 
 namespace hven::detail {
 namespace {

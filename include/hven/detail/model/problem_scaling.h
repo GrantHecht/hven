@@ -4,8 +4,8 @@
 #pragma once
 
 // problem_scaling.h — the problem-scaling layer (M6 W0.2): the SQP engine's, and the rule the
-// interior-point engine's experimental ipm.gradient_scaling computes its factors with (a model-layer
-// type, so both engines include it without including each other).
+// interior-point engine's experimental ipm.gradient_scaling computes its factors with (a
+// model-layer type, so both engines include it without including each other).
 //
 // WHAT IT IS. A diagonal change of units applied to the OBJECTIVE and to each
 // CONSTRAINT ROW, computed once from the derivatives at the start point and

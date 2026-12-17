@@ -19,8 +19,8 @@
 #include <gtest/gtest.h>
 
 #include <hven/detail/model/problem_access.h>
-#include <hven/detail/sqp/globalization/trust_region.h>
 #include <hven/detail/model/problem_scaling.h>
+#include <hven/detail/sqp/globalization/trust_region.h>
 #include <hven/detail/sqp/sqp_solver_impl.h>
 #include <hven/experimental/options.h>
 
