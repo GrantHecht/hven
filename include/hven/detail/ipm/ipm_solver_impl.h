@@ -1746,11 +1746,11 @@ class IpmSolverImpl {
         double mu = 0.0;
     };
     RestorationStash resto_stash_;
-    /// The point the last phase returned was the restoration-entry stash (a
-    /// token stop inside restoration). Written beside solve_exit_restoration_active_;
-    /// it keeps the declared diagnostics of a point that is outside restoration
-    /// from being emptied by that flag (the warm-start capture still treats the
-    /// exit conservatively).
+    /// The point the last phase returned lies outside restoration: the restoration-entry stash (a
+    /// token stop inside restoration) or a substituted best iterate. Written beside
+    /// solve_exit_restoration_active_; it keeps the declared diagnostics of a point that is outside
+    /// restoration from being emptied by that flag (the warm-start capture still treats the exit
+    /// conservatively).
     bool solve_exit_stash_point_ = false;
 
     // KktVector — the compound-KKT segment view — lives in

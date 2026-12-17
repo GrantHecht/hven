@@ -6568,7 +6568,9 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
     // in the header for what is contaminated and why the core blocks are not
     // the same question.
     this->solve_exit_restoration_active_ = restoration_was_active;
-    this->solve_exit_stash_point_ = stash_exit || stop_best_applied;
+    // Every substituted best is such a point too: the tracker records nothing while restoration
+    // is active, so an ordinary return_best at a restoration-active exit returns a declared pair.
+    this->solve_exit_stash_point_ = stash_exit || best_substituted;
 
     if (this->bounds_) {
         // Combine the two per-side multipliers into the single signed z that

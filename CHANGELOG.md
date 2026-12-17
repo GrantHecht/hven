@@ -2,6 +2,10 @@
 
 ### Unreleased (0.2.1)
 
+- **Fixed (`advanced.restoration_mode = l1_nested`): a `return_best` exit inside restoration
+  reports the best iterate's constraint values and diagnostics.** The substituted best iterate
+  lies outside restoration, but the result emptied its declared constraint values and
+  stationarity diagnostics as if it were a restoration point.
 - **Changed (`advanced.restoration_mode = l1_nested` only): the nested restoration's return adds
   no filter entry.** Waechter-Biegler 2006 Algorithm A step A-9 augments the filter with the
   entry iterate only, and Ipopt adds nothing on the return; hven also added the returned point
