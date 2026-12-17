@@ -1095,6 +1095,8 @@ class IpmSolverImpl {
     // a non-converged return_best_ exit would report bound_lmults_ from the LAST
     // iterate beside the rest from the BEST one.
     BoundDualState best_bound_duals_scratch_; ///< @internal return_best_ bound_duals_ snapshot.
+    BoundDualState
+        soft_trial_bound_duals_; ///< @internal the soft step trial's bound multipliers (key).
 
     // Nested feasibility-restoration eval-seam scratch, all dead unless a nested
     // restoration strategy is active, following the *_scratch_
@@ -2208,16 +2210,29 @@ class IpmSolverImpl {
     double primal_dual_error(KktVector &xsl, KktVector &rhs,
                              ConstEigenRef<Eigen::VectorXd> prim_base, double mu) const;
 
+    // Under the experimental `ipm.line_search_alpha_min`: WB06 Sec. 3.3.2 R-3's ||F_mu||_1, the
+    // 1-norm of the primal-dual equations (4) -- z-form stationarity with the variable-bound
+    // multipliers @p z, equality and slack-completed inequality residuals, and every
+    // complementarity pair's deviation from mu (slack and variable bound).
+    double primal_dual_error_l1(KktVector &xsl, KktVector &rhs,
+                                ConstEigenRef<Eigen::VectorXd> prim_base, const BoundDualState *z,
+                                double mu) const;
+
     // Nested soft feasibility pre-stage trial. Forms the full
     // fraction-to-boundary trial point XSL + DXSL, evaluates the original problem
     // there into the caller-supplied scratch, and returns whether its primal-dual
     // error is at most kSoftRestoPdErrorReductionFactor times the current point's.
     // True means the soft step is accepted and alg_impl stays in the pre-stage;
     // false means it escalates to the full restoration switch.
+    // Under the experimental `ipm.line_search_alpha_min` (WB06 R-2, R-3): one step length
+    // beta = min(alphap, alphad) for every block -- DXSL is rescaled and alphap, alphad set to it
+    // -- the trial's variable-bound multipliers are z + beta dz, and the test is on
+    // primal_dual_error_l1.
     bool try_soft_feasibility_step(AlgorithmMode algmode, double obj_scale, double mu,
                                    Eigen::VectorXd &XSL, Eigen::VectorXd &DXSL,
                                    Eigen::VectorXd &XSL2, Eigen::VectorXd &RHS,
-                                   Eigen::VectorXd &RHS2, Eigen::VectorXd &GX);
+                                   Eigen::VectorXd &RHS2, Eigen::VectorXd &GX, double &alphap,
+                                   double &alphad);
 
     // --- Convergence and stepping ---
     // The residual formulas shared by the pre-factorization early convergence

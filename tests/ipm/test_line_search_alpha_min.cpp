@@ -920,6 +920,63 @@ struct SoftStepLiar final : hven::Nlp {
     Eigen::VectorXd start_;
 };
 
+// Rows h_i = x_i - x_0, i = 1..4, objective 0, started at x = (0, 1, 0, 0, 0): one row violated by
+// 1. Away from the start every row REPORTS 0.5 and the objective 100 (true derivatives), so every
+// ladder trial raises the l1 violation (1 -> 2) and the objective: the ladder fails. The soft
+// step's trial has the primal-dual error 1 -> 0.5 in the max-norm but 1 -> 2 in WB06 R-3's 1-norm.
+struct SoftStepNormLiar final : hven::Nlp {
+    explicit SoftStepNormLiar(const Eigen::VectorXd &start) : start_(start) {}
+    hven::NlpDimensions dimensions() const override { return {5, 4, 8, 0}; }
+    void bounds(hven::VecRef xl, hven::VecRef xu, hven::VecRef gl, hven::VecRef gu) const override {
+        const double inf = std::numeric_limits<double>::infinity();
+        xl.setConstant(-inf);
+        xu.setConstant(inf);
+        gl.setZero();
+        gu.setZero();
+    }
+    bool at_start(hven::ConstVecRef x) const { return x == start_; }
+    double eval_f(hven::ConstVecRef x) const override { return at_start(x) ? 0.0 : 100.0; }
+    void eval_grad_f(hven::ConstVecRef, hven::VecRef g) const override { g.setZero(); }
+    void eval_g(hven::ConstVecRef x, hven::VecRef g) const override {
+        for (int i = 0; i < 4; i++)
+            g[i] = at_start(x) ? x[i + 1] - x[0] : 0.5;
+    }
+    void jacobian_structure(hven::IndexVecRef r, hven::IndexVecRef c) const override {
+        for (int i = 0; i < 4; i++) {
+            r[2 * i] = i;
+            c[2 * i] = 0;
+            r[2 * i + 1] = i;
+            c[2 * i + 1] = i + 1;
+        }
+    }
+    void eval_jacobian(hven::ConstVecRef, hven::VecRef v) const override {
+        for (int i = 0; i < 4; i++) {
+            v[2 * i] = -1.0;
+            v[2 * i + 1] = 1.0;
+        }
+    }
+    void hessian_structure(hven::IndexVecRef, hven::IndexVecRef) const override {}
+    void eval_hessian(hven::ConstVecRef, double, hven::ConstVecRef, hven::VecRef) const override {}
+    std::string name() const override { return "SoftStepNormLiar"; }
+
+  private:
+    Eigen::VectorXd start_;
+};
+
+// WB06 Sec. 3.3.2 R-3 under the key: the soft step is taken only if ||F_mu||_1 falls by kappa_F.
+// Here the max-norm falls by half while the 1-norm doubles: the step is refused and restoration is
+// entered. Before: the max-norm test took it.
+TEST(LineSearchAlphaMin, TheSoftStepTestsTheOneNormOfThePrimalDualEquations) {
+    const Eigen::VectorXd start = (Eigen::VectorXd(5) << 0.0, 1.0, 0.0, 0.0, 0.0).finished();
+    IpmOptions o = with_mode(IpmAcceptanceMode::kFilter, true);
+    o.advanced.restoration_mode = hven::IpmRestorationMode::kL1Nested;
+    o.common.max_iterations = 3;
+    const IpmResult r = solve_nlp(std::make_shared<SoftStepNormLiar>(start), start, o);
+    EXPECT_GE(exp_counter(r, "ipm.line_search_exhausted_ladders"), 1) << "non-vacuous";
+    EXPECT_EQ(exp_counter(r, "ipm.line_search_soft_steps"), 0);
+    EXPECT_GE(r.counters.restoration_entries, 1);
+}
+
 // v0.2.1 E3: a failed soft step at a feasible iterate meets the refused entry (the near-feasible
 // guard): Ipopt's order then stops (STEP_COMPUTATION_FAILED; here kStalled) -- never a restoration
 // entry at a feasible point.

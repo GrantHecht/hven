@@ -2014,14 +2014,74 @@ double hven::detail::IpmSolverImpl::primal_dual_error(KktVector &xsl, KktVector 
     return err;
 }
 
+// WB06 Sec. 3.3.2 R-3's ||F_mu||_1. See the declaration in ipm_solver_impl.h. NaN-sticky through
+// the sums (a NaN sum fails the caller's reduction test).
+double hven::detail::IpmSolverImpl::primal_dual_error_l1(KktVector &xsl, KktVector &rhs,
+                                                         ConstEigenRef<Eigen::VectorXd> prim_base,
+                                                         const BoundDualState *z, double mu) const {
+    double err = 0.0;
+    if (this->primal_vars_ > 0) {
+        this->bound_resid_scratch_ = prim_base;
+        if (this->bounds_ && z != nullptr)
+            detail::accumulate_bound_dual_terms(*this->bounds_, *z, this->bound_resid_scratch_);
+        err += this->bound_resid_scratch_.template lpNorm<1>();
+    }
+    if (this->equal_cons_ > 0)
+        err += rhs.eq_cons().template lpNorm<1>();
+    if (this->inequal_cons_ > 0) {
+        err += rhs.iq_cons().template lpNorm<1>();
+        err += (xsl.slacks().cwiseProduct(xsl.iq_lmults()).array() - mu).abs().sum();
+    }
+    if (this->bounds_ && z != nullptr) {
+        const BoundSet &b = *this->bounds_;
+        const auto x = xsl.primals();
+        for (Eigen::Index k = 0; k < static_cast<Eigen::Index>(b.lower_idx_.size()); k++)
+            err += std::abs((x[b.lower_idx_[k]] - b.lower_val_[k]) * z->z_lower_[k] - mu);
+        for (Eigen::Index k = 0; k < static_cast<Eigen::Index>(b.upper_idx_.size()); k++)
+            err += std::abs((b.upper_val_[k] - x[b.upper_idx_[k]]) * z->z_upper_[k] - mu);
+    }
+    return err;
+}
+
 // Nested soft feasibility pre-stage trial. See the declaration in ipm_solver.h. Dead
 // on the default path (only reached with a nested restoration strategy, via the
 // kSoftFeasibilityStep recovery action; restoration is NOT yet active here).
 bool hven::detail::IpmSolverImpl::try_soft_feasibility_step(
     AlgorithmMode algmode, double obj_scale, double mu, Eigen::VectorXd &XSL, Eigen::VectorXd &DXSL,
-    Eigen::VectorXd &XSL2, Eigen::VectorXd &RHS, Eigen::VectorXd &RHS2, Eigen::VectorXd &GX) {
+    Eigen::VectorXd &XSL2, Eigen::VectorXd &RHS, Eigen::VectorXd &RHS2, Eigen::VectorXd &GX,
+    double &alphap, double &alphad) {
     KktVector v_xsl = kkt_view(XSL);
     KktVector v_rhs = kkt_view(RHS);
+    // Under the experimental `ipm.line_search_alpha_min`, WB06 Sec. 3.3.2 R-2: ONE step length
+    // beta for the primal and the dual variables, the largest keeping both (1 - tau)-interior --
+    // min(alphap, alphad) (Ipopt TrySoftRestoStep: alpha = min(alpha_primal_max, alpha_dual_max),
+    // PerformDualStep(alpha, alpha)). DXSL carries alphap on its primal, slack and equality-
+    // multiplier blocks and alphad on its inequality-multiplier block (max_primal_dual_step);
+    // they are rescaled to beta, and the commit reads alphap, alphad (the bound multipliers).
+    const bool paper = this->experimental_.line_search_alpha_min;
+    if (paper) [[unlikely]] {
+        const double beta = std::min(alphap, alphad);
+        KktVector v_dxsl = kkt_view(DXSL);
+        if (beta < alphap && alphap > 0.0) {
+            const double r = beta / alphap;
+            v_dxsl.primals() *= r;
+            if (this->inequal_cons_ > 0)
+                v_dxsl.slacks() *= r;
+            if (this->equal_cons_ > 0 && this->opts_.advanced.step_length_rule !=
+                                             IpmStepLengthRule::kEqualityMultipliersPrimal)
+                v_dxsl.eq_lmults() *= r;
+        }
+        if (this->equal_cons_ > 0 && this->opts_.advanced.step_length_rule ==
+                                         IpmStepLengthRule::kEqualityMultipliersPrimal) {
+            // max_primal_dual_step scaled this block by its primal step Smax = alphap.
+            if (beta < alphap && alphap > 0.0)
+                v_dxsl.eq_lmults() *= beta / alphap;
+        }
+        if (beta < alphad && alphad > 0.0 && this->inequal_cons_ > 0)
+            v_dxsl.iq_lmults() *= beta / alphad;
+        alphap = beta;
+        alphad = beta;
+    }
     // Current point: the live RHS already carries the full stationarity (the
     // main loop added the objective/barrier gradient before this point) and the
     // constraint residuals, so no re-evaluation is needed.
@@ -2033,9 +2093,12 @@ bool hven::detail::IpmSolverImpl::try_soft_feasibility_step(
     // of the reduction test only, biasing it toward accepting the soft step and
     // away from escalating to restoration. Off the bound path the staging is a
     // no-op and the two expressions name the same numbers.
+    ConstEigenRef<Eigen::VectorXd> curr_base =
+        this->bounds_ ? ConstEigenRef<Eigen::VectorXd>(this->bound_grad_scratch_)
+                      : ConstEigenRef<Eigen::VectorXd>(v_rhs.prim_grad());
     const double curr_pd =
-        this->bounds_ ? this->primal_dual_error(v_xsl, v_rhs, this->bound_grad_scratch_, mu)
-                      : this->primal_dual_error(v_xsl, v_rhs, v_rhs.prim_grad(), mu);
+        paper ? this->primal_dual_error_l1(v_xsl, v_rhs, curr_base, &this->bound_duals_, mu)
+              : this->primal_dual_error(v_xsl, v_rhs, curr_base, mu);
     // Already at the KKT point for this μ: trivially reduced, the trial unevaluated. Under the
     // experimental `ipm.line_search_alpha_min` the trial is evaluated and tested like any other
     // (R-3 then asks for an exactly zero trial error): a never-evaluated point is never committed.
@@ -2085,7 +2148,22 @@ bool hven::detail::IpmSolverImpl::try_soft_feasibility_step(
     // The trial RHS was just built by the eval above and never staged, so its
     // primal block IS the base block -- the same form the current point is
     // measured in above.
-    const double trial_pd = this->primal_dual_error(v_xsl2, v_rhs2, v_rhs2.prim_grad(), mu);
+    double trial_pd = 0.0;
+    if (paper) [[unlikely]] {
+        // The trial's variable-bound multipliers are the ones the commit sets, z + beta dz (WB06
+        // R-3 tests (x, lambda, z) + beta d; the commit's kappa_sigma correction (16) follows
+        // acceptance, as in Ipopt).
+        const BoundDualState *z = nullptr;
+        if (this->bounds_) {
+            this->soft_trial_bound_duals_ = this->bound_duals_;
+            this->soft_trial_bound_duals_.z_lower_ += alphad * this->bound_duals_.dz_lower_;
+            this->soft_trial_bound_duals_.z_upper_ += alphad * this->bound_duals_.dz_upper_;
+            z = &this->soft_trial_bound_duals_;
+        }
+        trial_pd = this->primal_dual_error_l1(v_xsl2, v_rhs2, v_rhs2.prim_grad(), z, mu);
+    } else {
+        trial_pd = this->primal_dual_error(v_xsl2, v_rhs2, v_rhs2.prim_grad(), mu);
+    }
 
     return trial_pd <= kSoftRestoPdErrorReductionFactor * curr_pd;
 }
@@ -5672,7 +5750,7 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
                     this->acceptance_->prepare_restoration_start(pre_stage);
                 }
                 if (this->try_soft_feasibility_step(algmode, obj_scale, eval_mu, XSL, DXSL, Temp,
-                                                    RHS, RHS2, PGX)) {
+                                                    RHS, RHS2, PGX, alphap, alphad)) {
                     // Take the full fraction-to-boundary step; the outer loop's
                     // XSL += alpha*DXSL commit applies it.
                     alpha = 1.0;
