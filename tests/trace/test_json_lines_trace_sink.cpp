@@ -4063,7 +4063,7 @@ TEST(JsonLinesTraceSink, GoldenLineSolveBeginSqpBlock) {
         "3,\"boxed_variables\":4,\"fixed_variables\":1,\"constraints\":8,\"equality_rows\":3,\"lo"
         "wer_bounded_rows\":2,\"upper_bounded_rows\":1,\"range_rows\":1,\"free_rows\":1,\"absent_"
         "bounds\":5,\"optimality_tol\":9.9999999999999995e-07,\"feasibility_tol\":1.9999999999999"
-        "999e-06,\"max_iterations\":300,\"hven_version\":\"0.2.0\",\"sqp\":{\"equality_rows\":3,"
+        "999e-06,\"max_iterations\":300,\"hven_version\":\"0.2.1\",\"sqp\":{\"equality_rows\":3,"
         "\"inequality_rows\":5,\"qp_mode\":\"ssn\",\"working_set_algebra\":\"refactorize\",\"hess"
         "ian_mode\":\"lbfgs_damped\",\"row_scaling\":true,\"column_scaling\":\"always\"}}\n");
     EXPECT_EQ(sink.depth(), 0);
@@ -4984,7 +4984,7 @@ TEST(JsonLinesTraceSink, GoldenLineSolveBeginIpmBlock) {
         "3,\"boxed_variables\":4,\"fixed_variables\":1,\"constraints\":8,\"equality_rows\":3,\"lo"
         "wer_bounded_rows\":2,\"upper_bounded_rows\":1,\"range_rows\":1,\"free_rows\":1,\"absent_"
         "bounds\":5,\"optimality_tol\":9.9999999999999995e-07,\"feasibility_tol\":1.9999999999999"
-        "999e-06,\"max_iterations\":200,\"hven_version\":\"0.2.0\",\"ipm\":{\"reduced_variables\""
+        "999e-06,\"max_iterations\":200,\"hven_version\":\"0.2.1\",\"ipm\":{\"reduced_variables\""
         ":10,\"equality_rows\":6,\"inequality_rows\":7,\"internal_fixed_rows\":3,\"phases\":9,\"a"
         "cceptable_iterations\":25,\"barrier_initial\":0.001,\"objective_scale\":2.5,\"acceptable"
         "_stationarity_tol\":5.0000000000000004e-06,\"acceptable_complementarity_tol\":6.00000000"

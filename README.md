@@ -26,7 +26,7 @@ user-facing page. To go from nothing installed to a solved problem, read
 
 ## Status
 
-Version 0.2.0, under active development. Every interface change of the 0.2 line is
+Version 0.2.1, under active development. Every interface change of the 0.2 line is
 listed in [CHANGELOG.md](CHANGELOG.md), and
 [docs/migration-0.2.md](docs/migration-0.2.md) gives the before and after of each one,
 including the change in what an iteration record describes.

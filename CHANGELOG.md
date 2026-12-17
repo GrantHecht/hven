@@ -1,9 +1,6 @@
 # Changelog
 
-### Unreleased (0.2.1)
-
-Kept under a level-3 heading until the version moves: `Version.ProjectLibraryPackageAndChangelogAgree`
-reads the first level-2 heading as the release's version. At the release it becomes `## 0.2.1`.
+## 0.2.1 — the published interior-point line search
 
 #### Interior point
 
@@ -14,7 +11,7 @@ reads the first level-2 heading as the release's version. At the release it beco
   `ipm.perturbed_pivot_curvature_test`, `ipm.primal_divergence_test`,
   `ipm.undamped_bound_multiplier_step`, `ipm.slack_multiplier_clamp`, `ipm.monotone_barrier`,
   `ipm.published_inertia_correction`, `ipm.step_residual_test` and `ipm.unit_multiplier_start` on,
-  and `ipm.slack_reset_rule = 2`. The last of these starts the multipliers of the inequality slacks
+  and `ipm.slack_reset_rule = 2`. `ipm.unit_multiplier_start` starts the multipliers of the inequality slacks
   and of the variable bounds at 1 (Waechter-Biegler 2006 Sec. 3.6, Ipopt's constant start) instead
   of `barrier_initial` divided by the slack or bound distance; a warm start's multipliers still
   replace the starting values.
