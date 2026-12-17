@@ -252,6 +252,34 @@ TEST(QpTerminalCertificate, StationarityScaleLeavesMultipliersOut) {
     EXPECT_NEAR(c.stationarity, 1e-6, 1e-12);
 }
 
+// v0.2.1 K1 (MSS1, quasi-Newton majors 16-30): the rounding floor is excused only up to the data
+// scale. The rows x0 + x1 = 0 and (1 + 2^-52) x0 + x1 = 0 priced +L and -L nearly cancel: x = 0 is
+// feasible, and the computed residual on column 0 is g0 - L 2^-52 = -2.2e9 at L = 1e25 -- far
+// beyond the data scale 1 -- while the floor c u sum|terms| is 8.9e9. Before the cap that floor
+// excused the residual and the certificate held.
+TEST(QpTerminalCertificate, HugeMultipliersDoNotExcuseAResidual) {
+    const double big = 1e25;
+    Eigen::MatrixXd Ae(2, 2);
+    Ae << 1.0, 1.0, 1.0 + std::ldexp(1.0, -52), 1.0;
+    const QpProblem qp = make_qp(Eigen::MatrixXd::Identity(2, 2), v({1.0, -1.0}), Ae, v({0.0, 0.0}),
+                                 none(2), Vec(0), v({-10.0, -10.0}), v({10.0, 10.0}));
+    const WorkingSet ws(2, 0);
+    const auto c = read(qp, ws, v({0.0, 0.0}), v({big, -big}), Vec(0), v({0.0, 0.0}));
+    EXPECT_FALSE(c.holds);
+    EXPECT_EQ(c.reason, R::kStationarity);
+    // |r_0| = 2.2e9 less the capped floor (the data scale, 1), over the data scale.
+    EXPECT_GT(c.stationarity, 1e9);
+    // Cancelling multipliers whose floor stays below the data scale are still excused: the same
+    // rows priced +-1e8 leave a rounding-level residual on column 0 and hold.
+    Eigen::MatrixXd Ae1(2, 2);
+    Ae1 << 1.0, 1.0, 1.0, 1.0;
+    const QpProblem qp1 =
+        make_qp(Eigen::MatrixXd::Identity(2, 2), v({-1.0, -1.0}), Ae1, v({1.0, 1.0}), none(2),
+                Vec(0), v({-10.0, -10.0}), v({10.0, 10.0}));
+    const auto c1 = read(qp1, ws, v({0.5, 0.5}), v({1e8 + 0.5, -1e8}), Vec(0), v({0.0, 0.0}));
+    EXPECT_TRUE(c1.holds) << certificate_refusal_name(c1.reason) << " " << c1.stationarity;
+}
+
 // MECHANISM 3 (HS84 bands): a positive multiplier on a working inequality the point sits
 // strictly inside. The row reads one-sided (primal feasible) and stationarity is exact; only the
 // complementarity gap sees it.

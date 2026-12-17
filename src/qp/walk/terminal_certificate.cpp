@@ -260,10 +260,17 @@ TerminalCertificate terminal_certificate(const QpProblem &qp, const WorkingSet &
     out.complementarity = gap / std::max(1.0, std::abs(f));
 
     // --- S: stationarity on every column, beyond rounding, over the data scale ---------------
+    // The rounding floor is excused only up to the data scale itself (v0.2.1 K1): it grows with the
+    // multipliers' magnitudes, so multipliers blown up on (near-)dependent rows -- 1e70 on MSS1's
+    // rows of norm 1e-35 -- would otherwise excuse ANY residual (1.8e19 there, against a data scale
+    // of 7). An allowance larger than the gradient being certified verifies nothing: a certified
+    // column has |r_i| <= tau_S s_data + min(c_i u m_i, s_data). Legitimately cancelling
+    // multiplier terms stay excused (SAWPATH's rank-deficient equality block: floor 1.5 at s 356).
+    const double floor_cap = s_data;
     double stat = 0.0;
     for (Index i = 0; i < n; ++i) {
         const double res = r0(i) - zr(i);
-        const double floor_i = c(i) * kUnit * (m(i) + std::abs(zr(i)));
+        const double floor_i = std::min(c(i) * kUnit * (m(i) + std::abs(zr(i))), floor_cap);
         stat = smax(stat, std::isnan(res) ? res : std::max(0.0, std::abs(res) - floor_i));
     }
     out.stationarity = stat / s_data;

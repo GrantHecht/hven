@@ -540,6 +540,13 @@ floor:
 - rows: `(nnz_j + 1) u (|a_j||x| + |b_j|)`;
 - stationarity: `c_i u m_i`, where `m_i` sums the magnitudes of the terms of `r_i` (Higham section
   3.1; the floor `certificate_reading` already uses).
+  **Capped at the data scale (v0.2.1):** `m_i` grows with the multipliers, and
+  multipliers of 1e70 on near-dependent equality rows (MSS1, quasi-Newton mode) made the floor
+  8e20 against a residual of 1.8e19, so a point 0.96 of the data scale off stationarity held. An
+  allowance larger than the gradient it certifies verifies nothing, so a column holds iff
+  `|r_i| <= tau_S s + min(fl_i, s)`. A tighter cap (`tau_S s`) refuses SAWPATH qp1's correct optimum,
+  whose rank-deficient equality block carries cancelling multiplier terms of 2e13 (floor 1.5 at
+  s = 356, computed residual 1.7e-4).
 
 | # | condition | reading | pass iff |
 |---|---|---|---|

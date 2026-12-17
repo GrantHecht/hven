@@ -31,6 +31,20 @@ reads the first level-2 heading as the release's version. At the release it beco
   `SqpAnswerSourceSeam.*`, one per route (walk, SSN, interior-point tier, face refinement, cap
   retry, mixed lift, fallback rung B, elastic rung, second-order correction, restoration).
 
+- **Fixed: the walk certified a non-stationary point as an optimal QP answer (quasi-Newton MSS1).**
+  The terminal certificate's stationarity reading subtracts each column's rounding floor
+  c_i u m_i, and m_i sums the magnitudes of the multiplier terms. On a face whose equality rows are
+  numerically dependent (MSS1, majors 16-30: 73 rows of rank 56, rows of norm down to 1e-35) the
+  certificate's own unregularized face re-solve, and the terminal mu-free rescue, return multipliers
+  of 1e70 and more: the floor (8e20) then excused any residual (1.8e19), and the walk returned
+  kOptimal at q = 1.33 where the optimum is -0.14 (best-multiplier stationarity 0.96 of the data
+  scale). The excused floor is now capped at the data scale: a column holds iff
+  |r_i| <= tau_S s + min(c_i u m_i, s). Those answers now leave kInexact (the walk's own gray-row
+  point) instead. An audit of every kOptimal main-QP answer of the 119 TRAIN cells (keys off; 2172
+  exact, 3104 quasi-Newton) against the original QP data with the best sign-admissible multipliers
+  found these 15 MSS1 answers and no other failing one. Tests:
+  `QpTerminalCertificate.HugeMultipliersDoNotExcuseAResidual`, `WalkKernelFix.MSS1*`.
+
 - **Added: experimental key `sqp.trust_region_reset` (id 19, bool, default false).** Set, every
   SQP major iteration starts with a trust-region radius of at least Delta0 = max(trust_region_min,
   0.1 * trust_region_initial), the radius a restoration already resumes at: after an accepted step

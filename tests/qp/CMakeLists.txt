@@ -47,6 +47,7 @@ list(APPEND _hven_qp_sources
     test_walk_engine_border.cpp
     test_walk_engine_indefinite.cpp
     test_walk_engine_tr.cpp
+    test_walk_kernel_fix.cpp
     test_walk_polish_stale_face.cpp
 )
 
@@ -58,6 +59,7 @@ hven_add_test_executable(hven_qp_tests
         HVEN_QP_WALK_DEGEN_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/fixtures/walk-degen"
         HVEN_QP_ROW_ACCURACY_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/fixtures/row-accuracy"
         HVEN_QP_DEGEN_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/fixtures/qp-degen"
+        HVEN_QP_KERNEL_FIX_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/fixtures/kernel-fix"
         HVEN_QPIO_PY="${CMAKE_CURRENT_SOURCE_DIR}/oracle_harness/qpio.py"
         HVEN_A4_GATE_CSV="${CMAKE_CURRENT_SOURCE_DIR}/fixtures/a4-gate/a4-gate-shipped-defaults.csv"
         HVEN_A4_GATE_MU1E2_CSV="${CMAKE_CURRENT_SOURCE_DIR}/fixtures/a4-gate/a4-gate-mu1e-2.csv"

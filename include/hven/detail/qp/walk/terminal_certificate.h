@@ -46,7 +46,9 @@
  *  S. Stationarity on EVERY column, normwise, beyond each component's rounding floor c_i u m_i
  *     (c_i the term count, m_i the sum of the term magnitudes), over the same DATA scale (the
  *     multiplier terms are left out of the scale, so a huge multiplier cannot widen the test).
- *     Pass iff <= tau_S = tau_D.
+ *     The floor is excused only up to the data scale s itself (v0.2.1: multipliers of 1e70 on
+ *     near-dependent rows made it excuse any residual): a column holds iff
+ *     |r_i| <= tau_S s + min(c_i u m_i, s). Pass iff <= tau_S = tau_D.
  *  C. sum_j max(lambda_j, 0) max(0, b_j - a_j x) + sum_i |z_i| dist_i (dist_i: x_i's distance to
  *     the bound on its side) over max(1, |f(x)|). Pass iff <= tau_C =
  *     kCertificateComplementarityFactor * feasibility_tol.

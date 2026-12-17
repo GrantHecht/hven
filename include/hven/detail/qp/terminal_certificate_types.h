@@ -68,8 +68,8 @@ struct TerminalCertificate {
     double cap = std::numeric_limits<double>::infinity();
     double cap_residual = 0.0;
     double cap_floor = 0.0;
-    /// S: max_i max(0, |r_i| - c_i u m_i) / max(1, ||g||inf, ||Hx||inf) over every column, r
-    /// with the re-priced z.
+    /// S: max_i max(0, |r_i| - min(c_i u m_i, s)) / s, s = max(1, ||g||inf, ||Hx||inf),
+    /// over every column, r with the re-priced z.
     double stationarity = 0.0;
     /// D: the worst wrong-signed multiplier (lambda_i < 0; z against the side x sits on; a fixed
     /// column unsigned) over the same data scale.
