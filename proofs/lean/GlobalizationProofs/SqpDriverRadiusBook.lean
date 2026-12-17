@@ -3,7 +3,7 @@ import GlobalizationProofs.SqpDriverFrames
 /-!
 # The SQP driver transition model, P2-R and P2-B (pin ef0cc6796)
 
-Status: **P2. UNREVIEWED** (PROCESS rule 2). Code pin `ef0cc6796` (tag `v0.2.0`). The
+Status: **P2. REVIEWED 2026-12-16 (GlobalizationProofs/README.md, SQP driver P2 sign-off)**. Code pin `ef0cc6796` (tag `v0.2.0`). The
 statements are those of `proofs/lean/notes/sqp-driver-p1p2-statements.md` §4, as approved.
 
 ## P2-R. The radius stays at or above `trust_region_min` (design §3f)

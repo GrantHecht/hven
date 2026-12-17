@@ -3,7 +3,7 @@ import GlobalizationProofs.SqpDriverRollback
 /-!
 # The SQP driver transition model, P2-B on finite prefixes (pin ef0cc6796)
 
-Status: **P2. UNREVIEWED** (PROCESS rule 2). Code pin `ef0cc6796` (tag `v0.2.0`).
+Status: **P2. REVIEWED 2026-12-16 (GlobalizationProofs/README.md, SQP driver P2 sign-off)**. Code pin `ef0cc6796` (tag `v0.2.0`).
 
 **Correction 24 (notes §7 item 17; `contracts/README.md` correction 24): `IsLeafRun` is
 unsatisfiable in the model.** An infinite run of continuing majors cannot exist: `iter` (the
