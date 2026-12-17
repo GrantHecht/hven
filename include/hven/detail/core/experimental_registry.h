@@ -215,16 +215,18 @@
       "its own merit functions' slopes. False: the slope is the Lagrangian's, (grad f + "          \
       "J'lambda + bound terms)'dx + (lambda_I - mu/s)'ds, which differs from the tested "          \
       "function's by lambda'(J dx + ds) and can have the opposite sign.")                          \
-    X(11, unit_multiplier_start, false, false, r_any(), "0.2.1",                                  \
-      "EXPERIMENTAL -- the default is pending a ruling on the evidence. True: the multipliers "   \
-      "of the inequality slacks and of the variable bounds start at 1 (Waechter-Biegler 2006 "    \
-      "Sec. 3.6, Ipopt's default constant bound-multiplier start), at the solve's start and at "  \
-      "every re-initialization between phases. Multipliers the caller supplies (seeded "          \
-      "multipliers, a warm start's inequality multipliers or its bound-multiplier extension) "    \
-      "replace these starting values exactly as they replace the default ones. False (the "      \
-      "default): each starts at barrier_initial divided by its slack or bound distance (capped " \
-      "at 1e3 for a bound), which makes every starting complementarity product equal to "        \
-      "barrier_initial.")                                                                         \
+    X(11, unit_multiplier_start, true, false, r_any(), "0.2.1",                                    \
+      "EXPERIMENTAL -- on by default since 0.2.1 (an unset key is off under acceptance_mode "      \
+      "kClassicMerit); false is the v0.2.0 start. True: the multipliers of the inequality "        \
+      "slacks and of the variable bounds start at 1 (Waechter-Biegler 2006 Sec. 3.6, Ipopt's "     \
+      "default constant bound-multiplier start), at the solve's start and at every "               \
+      "re-initialization between phases. Multipliers the caller supplies (seeded multipliers, a "  \
+      "warm start's inequality multipliers or its bound-multiplier extension) replace these "      \
+      "starting values exactly as they replace the v0.2.0 ones. The free-mode barrier strategies " \
+      "(barrier_governor_mode kClassicAdaptive, a kProbe barrier mode) read the key as the "       \
+      "default search does: the start is not part of the barrier strategy. False: each starts "    \
+      "at barrier_initial divided by its slack or bound distance (capped at 1e3 for a bound), "    \
+      "which makes every starting complementarity product equal to barrier_initial.")              \
     X(12, free_mu_sigma_min, 0.0, 0.0, r_closed(0.0, 0.8), "0.2.1",                              \
       "EXPERIMENTAL -- the default is pending a ruling on the evidence. A lower bound sigma_min " \
       "on the centring parameter of the free-mode LOQO barrier oracle (advanced.barrier_mode "    \

@@ -176,10 +176,12 @@ void expect_same_solve(const SolveResult &a, const SolveResult &b) {
     EXPECT_EQ(a.work.factorizations, b.work.factorizations);
 }
 
-IpmSolver quiet_ipm(double infinite_bound = kThr) {
+IpmSolver quiet_ipm(double infinite_bound = kThr, bool unit_multiplier_start = true) {
     IpmOptions o;
     o.common.verbosity = Verbosity::kSilent;
     o.common.infinite_bound = infinite_bound;
+    if (!unit_multiplier_start) // the v0.2.0 start: every product equals barrier_initial
+        o.experimental.set("ipm.unit_multiplier_start", "false");
     return IpmSolver(o);
 }
 
@@ -1032,10 +1034,23 @@ TEST(InfiniteBound, ThePredictorReadsTheBoxUnderItsThreshold) {
 // double range relaxes to it, not to an infinity.
 // ---------------------------------------------------------------------------
 
+// The iteration claims are made at both multiplier starts. At the v0.2.0 start (every multiplier
+// barrier_initial / distance) a far pair begins on its central path and a huge real side costs no
+// iteration. At the default unit start (Waechter-Biegler 2006 Sec. 3.6) a real side's multiplier
+// begins at 1, its product at its distance, and the monotone barrier test waits until that product
+// has come down: a bounded number of extra iterations (4 here, the same from 1e8 to DBL_MAX), the
+// published start's cost of a real far bound, not rounding noise.
+struct StartCase {
+    const char *name;
+    bool unit;
+    Index allowance; // extra iterations allowed against the reference at this start
+};
+constexpr StartCase kStartCases[] = {{"v0.2.0 start", false, 0}, {"unit start (default)", true, 4}};
+
 /// The reference: the same problem with every huge side an infinity.
-IpmResult reference_ipm_solve(std::vector<double> *mus = nullptr) {
+IpmResult reference_ipm_solve(std::vector<double> *mus = nullptr, bool unit = true) {
     Problem problem(std::make_shared<Shifted>());
-    IpmSolver ipm = quiet_ipm();
+    IpmSolver ipm = quiet_ipm(kThr, unit);
     if (mus != nullptr) {
         ipm.set_iteration_callback([mus](const IterationEvent &ev) {
             if (ev.ipm.has_value())
@@ -1046,14 +1061,16 @@ IpmResult reference_ipm_solve(std::vector<double> *mus = nullptr) {
     return ipm.solve(problem, start());
 }
 
-/// The iteration count of a huge-real-bound solve against the reference's: exactly it on
-/// the reference build; within two iterations of it elsewhere, and the count recorded.
-void expect_reference_iterations(Index iterations, Index reference, const std::string &key) {
+/// The iteration count of a huge-real-bound solve against the reference's: exactly it (plus
+/// the start's allowance) on the reference build; within two more iterations elsewhere, and the
+/// count recorded.
+void expect_reference_iterations(Index iterations, Index reference, const std::string &key,
+                                 Index allowance = 0) {
 #if HVEN_TEST_ROUTE_REFERENCE
     (void)key;
-    EXPECT_EQ(iterations, reference);
+    EXPECT_EQ(iterations, reference + allowance);
 #else
-    EXPECT_LE(iterations, reference + 2);
+    EXPECT_LE(iterations, reference + allowance + 2);
     hven::test_support::record_off_reference_route(key, std::to_string(iterations) + " vs " +
                                                             std::to_string(reference));
 #endif
@@ -1125,80 +1142,98 @@ TEST(HugeRealBound, TheSlackDiagonalsStayFiniteAndNeverSubnormal) {
 }
 
 TEST(HugeRealBound, HugeRealBoundsCostNoIterationsAndKeepTheBarrierParameterDown) {
-    std::vector<double> ref_mus;
-    const IpmResult ref = reference_ipm_solve(&ref_mus);
-    ASSERT_EQ(ref.status, SolveStatus::kOptimal);
-    ASSERT_FALSE(ref_mus.empty());
+    for (const StartCase &sc : kStartCases) {
+        SCOPED_TRACE(sc.name);
+        std::vector<double> ref_mus;
+        const IpmResult ref = reference_ipm_solve(&ref_mus, sc.unit);
+        ASSERT_EQ(ref.status, SolveStatus::kOptimal);
+        ASSERT_FALSE(ref_mus.empty());
 
-    Problem problem(large_finite());
-    IpmSolver ipm = quiet_ipm(kInfinity);
-    std::vector<double> mus;
-    ipm.set_iteration_callback([&mus](const IterationEvent &ev) {
-        if (ev.ipm.has_value())
-            mus.push_back(ev.ipm->mu);
-        return CallbackAction::kContinue;
-    });
-    const IpmResult r = ipm.solve(problem, start());
-    expect_huge_real_bounds_ipm_optimal(r.status, problem, kInfinity);
-    EXPECT_NEAR(r.x[0], 3.0, 1e-5);
-    EXPECT_NEAR(r.x[1], -4.0, 1e-5);
-    EXPECT_NEAR(r.x[2], 0.5, 1e-5);
-    expect_reference_iterations(r.iterations, ref.iterations, "huge_real_bounds_iterations");
-    // The noise this fix removes drove the free-mode oracle to barrier_max (1e2) again and
-    // again; the far pairs now sit on their central path.
-    ASSERT_FALSE(mus.empty());
-    const double ref_max = *std::max_element(ref_mus.begin(), ref_mus.end());
-    const double max_mu = *std::max_element(mus.begin(), mus.end());
-    EXPECT_LE(max_mu, 10.0 * ref_max) << "reference max mu " << ref_max;
-    EXPECT_LT(max_mu, IpmOptions{}.barrier_max);
+        Problem problem(large_finite());
+        IpmSolver ipm = quiet_ipm(kInfinity, sc.unit);
+        std::vector<double> mus;
+        ipm.set_iteration_callback([&mus](const IterationEvent &ev) {
+            if (ev.ipm.has_value())
+                mus.push_back(ev.ipm->mu);
+            return CallbackAction::kContinue;
+        });
+        const IpmResult r = ipm.solve(problem, start());
+        expect_huge_real_bounds_ipm_optimal(r.status, problem, kInfinity);
+        EXPECT_NEAR(r.x[0], 3.0, 1e-5);
+        EXPECT_NEAR(r.x[1], -4.0, 1e-5);
+        EXPECT_NEAR(r.x[2], 0.5, 1e-5);
+        expect_reference_iterations(r.iterations, ref.iterations,
+                                    std::string("huge_real_bounds_iterations_") +
+                                        (sc.unit ? "unit" : "v020"),
+                                    sc.allowance);
+        // The noise this fix removes drove the free-mode oracle to barrier_max (1e2) again and
+        // again; the far pairs now sit on their central path.
+        ASSERT_FALSE(mus.empty());
+        const double ref_max = *std::max_element(ref_mus.begin(), ref_mus.end());
+        const double max_mu = *std::max_element(mus.begin(), mus.end());
+        EXPECT_LE(max_mu, 10.0 * ref_max) << "reference max mu " << ref_max;
+        EXPECT_LT(max_mu, IpmOptions{}.barrier_max);
+    }
 }
 
 TEST(HugeRealBound, ARealRowBoundOfAnyMagnitudeCostsNoIterations) {
-    const IpmResult ref = reference_ipm_solve();
-    ASSERT_EQ(ref.status, SolveStatus::kOptimal);
-    // Row 0's upper side real at growing magnitude, its lower side (-10) inactive: before the
-    // fix the cost grew from 1e14 on (7, 10, 14, 18, 46, 76 iterations against 6).
-    const double dmax = std::numeric_limits<double>::max();
-    for (const double upper : {1e8, 1e14, 1e16, 1e18, 7.9e19, 1e25, dmax}) {
-        SCOPED_TRACE(upper);
-        auto p = std::make_shared<Shifted>();
-        p->gu[0] = upper;
-        Problem problem(p);
-        IpmSolver ipm = quiet_ipm(kInfinity);
-        const IpmResult r = ipm.solve(problem, start());
-        EXPECT_EQ(r.status, SolveStatus::kOptimal);
-        EXPECT_NEAR(r.x[0], 3.0, 1e-5);
-        EXPECT_NEAR(r.x[1], -4.0, 1e-5);
-        expect_reference_iterations(r.iterations, ref.iterations, "huge_real_row_iterations");
+    for (const StartCase &sc : kStartCases) {
+        SCOPED_TRACE(sc.name);
+        const IpmResult ref = reference_ipm_solve(nullptr, sc.unit);
+        ASSERT_EQ(ref.status, SolveStatus::kOptimal);
+        // Row 0's upper side real at growing magnitude, its lower side (-10) inactive: before the
+        // fix the cost grew from 1e14 on (7, 10, 14, 18, 46, 76 iterations against 6).
+        const double dmax = std::numeric_limits<double>::max();
+        for (const double upper : {1e8, 1e14, 1e16, 1e18, 7.9e19, 1e25, dmax}) {
+            SCOPED_TRACE(upper);
+            auto p = std::make_shared<Shifted>();
+            p->gu[0] = upper;
+            Problem problem(p);
+            IpmSolver ipm = quiet_ipm(kInfinity, sc.unit);
+            const IpmResult r = ipm.solve(problem, start());
+            EXPECT_EQ(r.status, SolveStatus::kOptimal);
+            EXPECT_NEAR(r.x[0], 3.0, 1e-5);
+            EXPECT_NEAR(r.x[1], -4.0, 1e-5);
+            expect_reference_iterations(r.iterations, ref.iterations,
+                                        std::string("huge_real_row_iterations_") +
+                                            (sc.unit ? "unit" : "v020"),
+                                        sc.allowance);
+        }
     }
 }
 
 TEST(HugeRealBound, ABoundAtTheTopOfTheDoubleRangeRelaxesToItNotPastIt) {
-    const IpmResult ref = reference_ipm_solve();
-    ASSERT_EQ(ref.status, SolveStatus::kOptimal);
-    const double dmax = std::numeric_limits<double>::max();
-    // x1 boxed by the whole double range, then bounded above only (the damped one-sided case).
-    for (const bool two_sided : {true, false}) {
-        SCOPED_TRACE(two_sided);
-        auto p = std::make_shared<Shifted>();
-        p->xl[1] = two_sided ? std::numeric_limits<double>::lowest() : -kInfinity;
-        p->xu[1] = dmax;
-        Problem problem(p);
-        IpmSolver ipm = quiet_ipm(kInfinity);
-        const IpmResult r = ipm.solve(problem, start());
-        EXPECT_EQ(r.status, SolveStatus::kOptimal); // kDiverging after one iteration before
-        EXPECT_NEAR(r.x[1], -4.0, 1e-5);
-        expect_reference_iterations(r.iterations, ref.iterations, "top_of_range_bound_iterations");
-        const BoundSet &b = ProblemAccess::built_ipm_program(problem)->variable_bound_set();
-        for (Index k = 0; k < b.upper_idx_.size(); ++k) {
-            EXPECT_TRUE(std::isfinite(b.upper_val_[k]));
-            if (b.upper_idx_[k] == 1)
-                EXPECT_EQ(b.upper_val_[k], dmax);
-        }
-        for (Index k = 0; k < b.lower_idx_.size(); ++k) {
-            EXPECT_TRUE(std::isfinite(b.lower_val_[k]));
-            if (b.lower_idx_[k] == 1)
-                EXPECT_EQ(b.lower_val_[k], std::numeric_limits<double>::lowest());
+    for (const StartCase &sc : kStartCases) {
+        SCOPED_TRACE(sc.name);
+        const IpmResult ref = reference_ipm_solve(nullptr, sc.unit);
+        ASSERT_EQ(ref.status, SolveStatus::kOptimal);
+        const double dmax = std::numeric_limits<double>::max();
+        // x1 boxed by the whole double range, then bounded above only (the damped one-sided case).
+        for (const bool two_sided : {true, false}) {
+            SCOPED_TRACE(two_sided);
+            auto p = std::make_shared<Shifted>();
+            p->xl[1] = two_sided ? std::numeric_limits<double>::lowest() : -kInfinity;
+            p->xu[1] = dmax;
+            Problem problem(p);
+            IpmSolver ipm = quiet_ipm(kInfinity, sc.unit);
+            const IpmResult r = ipm.solve(problem, start());
+            EXPECT_EQ(r.status, SolveStatus::kOptimal); // kDiverging after one iteration before
+            EXPECT_NEAR(r.x[1], -4.0, 1e-5);
+            expect_reference_iterations(r.iterations, ref.iterations,
+                                        std::string("top_of_range_bound_iterations_") +
+                                            (sc.unit ? "unit" : "v020"),
+                                        sc.allowance);
+            const BoundSet &b = ProblemAccess::built_ipm_program(problem)->variable_bound_set();
+            for (Index k = 0; k < b.upper_idx_.size(); ++k) {
+                EXPECT_TRUE(std::isfinite(b.upper_val_[k]));
+                if (b.upper_idx_[k] == 1)
+                    EXPECT_EQ(b.upper_val_[k], dmax);
+            }
+            for (Index k = 0; k < b.lower_idx_.size(); ++k) {
+                EXPECT_TRUE(std::isfinite(b.lower_val_[k]));
+                if (b.lower_idx_[k] == 1)
+                    EXPECT_EQ(b.lower_val_[k], std::numeric_limits<double>::lowest());
+            }
         }
     }
 }

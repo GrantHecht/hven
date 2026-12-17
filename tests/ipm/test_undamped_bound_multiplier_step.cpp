@@ -72,6 +72,8 @@ struct BoundedRosenbrock final : hven::Nlp {
     std::string name() const override { return "BoundedRosenbrock"; }
 };
 
+const Eigen::Vector3d kRosenbrockStart(-1.2, 1.0, 2.0);
+
 struct Event {
     Eigen::VectorXd x, lambda, z_lower, z_upper;
 };
@@ -94,7 +96,7 @@ class RowSink : public hven::test::IpmRowSink {
     void on_fallback_verdict(const hven::SqpFallbackVerdictTraceEvent &) override {}
 };
 
-SolveRun run(IpmOptions o) {
+SolveRun run(IpmOptions o, const Eigen::Vector3d &x0) {
     o.common.verbosity = hven::Verbosity::kSilent;
     o.common.threads = 1;
     o.common.max_iterations = 60;
@@ -110,7 +112,7 @@ SolveRun run(IpmOptions o) {
         hven::IterationPayload::kAll);
     RowSink sink;
     solver.attach_trace(&sink);
-    r.result = solver.solve(hven::detail::problem_ref(*program), Eigen::Vector3d(-1.2, 1.0, 2.0));
+    r.result = solver.solve(hven::detail::problem_ref(*program), x0);
     r.rows = sink.rows;
     return r;
 }
@@ -122,13 +124,14 @@ double max_abs(const Eigen::VectorXd &v) { return v.size() ? v.cwiseAbs().maxCoe
 // equality multiplier identically; the bound and inequality multipliers move
 // 1/alpha_t as far on the key (the same direction, undamped), and the trace's alpha_dual is the
 // step the multipliers took.
-void expect_undamped_first_backtrack(const IpmOptions &base) {
+void expect_undamped_first_backtrack(const IpmOptions &base,
+                                     const Eigen::Vector3d &x0 = kRosenbrockStart) {
     IpmOptions on = base;
     on.experimental.set("ipm.undamped_bound_multiplier_step", "true");
     IpmOptions off_options = base; // written: the key is on by default since 0.2.1
     off_options.experimental.set("ipm.undamped_bound_multiplier_step", "false");
-    const SolveRun off = run(off_options);
-    const SolveRun onr = run(on);
+    const SolveRun off = run(off_options, x0);
+    const SolveRun onr = run(on, x0);
     ASSERT_EQ(off.rows.size(), off.events.size());
     ASSERT_EQ(onr.rows.size(), onr.events.size());
 
@@ -177,8 +180,10 @@ void expect_undamped_first_backtrack(const IpmOptions &base) {
     EXPECT_DOUBLE_EQ(onr.rows[k].alpha_d * onr.rows[k].alpha_t, off.rows[k].alpha_d);
 }
 
+// From (-1.2, 1, 2) the default search (its unit multiplier start included) never shortens a
+// step; from (-1.4, 1, 2) its fourth step is backtracked.
 TEST(UndampedBoundMultiplierStep, TheDefaultSearchMovesBoundMultipliersByTheFullDualStep) {
-    expect_undamped_first_backtrack(IpmOptions{});
+    expect_undamped_first_backtrack(IpmOptions{}, Eigen::Vector3d(-1.4, 1.0, 2.0));
 }
 
 TEST(UndampedBoundMultiplierStep, TheV020SearchMovesBoundMultipliersByTheFullDualStep) {
@@ -198,7 +203,7 @@ TEST(UndampedBoundMultiplierStep, TheNewSearchMovesBoundMultipliersByTheFullDual
 TEST(UndampedBoundMultiplierStep, OnTheKeyTheSolveStillConverges) {
     IpmOptions on;
     on.experimental.set("ipm.undamped_bound_multiplier_step", "true");
-    const SolveRun r = run(on);
+    const SolveRun r = run(on, kRosenbrockStart);
     EXPECT_EQ(r.result.status, hven::SolveStatus::kOptimal) << r.result.message;
 }
 

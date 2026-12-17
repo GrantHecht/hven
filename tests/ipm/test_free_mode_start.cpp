@@ -3,10 +3,11 @@
 
 // v0.2.1: the free-mode start of the interior-point engine, two experimental keys.
 //
-//   - `ipm.unit_multiplier_start`: the inequality-slack and variable-bound multipliers start at 1
-//     (Waechter & Biegler 2006 Sec. 3.6) instead of barrier_initial / distance, which makes every
-//     starting complementarity product equal -- the LOQO oracle then reads xi = 1 and returns
-//     sigma = 0. Multipliers the caller supplies (a warm start) still replace the start values.
+//   - `ipm.unit_multiplier_start` (on by default since 0.2.1): the inequality-slack and
+//     variable-bound multipliers start at 1 (Waechter & Biegler 2006 Sec. 3.6) instead of
+//     barrier_initial / distance (the v0.2.0 start), which makes every starting complementarity
+//     product equal -- the LOQO oracle then reads xi = 1 and returns sigma = 0. Multipliers the
+//     caller supplies (a warm start) still replace the start values.
 //   - `ipm.free_mu_sigma_min`: a lower bound on the LOQO oracle's centring parameter (Nocedal,
 //     Waechter & Waltz 2009 Sec. 4; Ipopt's quality-function sigma_min).
 
@@ -78,8 +79,8 @@ struct TwoRowsBounded final : hven::Nlp {
 
 const Eigen::Vector2d kStart(1.0, 0.5);
 
-// The v0.2.0 search: these keys act in the free barrier mode, which the 0.2.1 default (the
-// monotone barrier) never enters.
+// The v0.2.0 search (the v0.2.0 start included): these keys act in the free barrier mode, which
+// the 0.2.1 default (the monotone barrier) never enters.
 IpmOptions base_options() {
     IpmOptions o = hven::test_support::ipm_v020_search();
     o.common.verbosity = hven::Verbosity::kSilent;
@@ -135,7 +136,7 @@ TEST(UnitMultiplierStart, TheSlackAndBoundMultipliersStartEqual) {
     EXPECT_NEAR(a.result.x[0], 2.0, 1e-6);
     EXPECT_NEAR(a.result.x[1], 3.0, 1e-6);
 
-    // Off (the default): mu0 / distance, a different value per pair.
+    // Off (the v0.2.0 start): mu0 / distance, a different value per pair.
     const StartEvents b = run(base_options());
     EXPECT_NE(std::abs(b.lambda[0]), std::abs(b.lambda[1]));
     EXPECT_NE(b.z_lower[0], b.z_lower[1]);
@@ -191,32 +192,59 @@ TEST(FreeMuSigmaMin, OutOfRangeValuesAreRefused) {
     EXPECT_THROW(o.experimental.set("ipm.free_mu_sigma_min", "-1e-6"), std::invalid_argument);
 }
 
-// Both keys false/0 are the default solve, value for value; both on solve the HS cells.
-TEST(FreeModeStart, OffIsTheDefaultAndOnSolves) {
+// The default reads the unit start and no sigma_min: the two keys set to those values are the
+// default solve, value for value; the v0.2.0 start and sigma_min = 1e-6 solve the HS cells too.
+TEST(FreeModeStart, TheDefaultIsTheUnitStartAndEachSettingSolves) {
     for (const int hs : {1, 12, 38}) {
         SCOPED_TRACE(hs);
         const hven::test_support::HsProblem p = hven::test_support::make_hs(hs);
         IpmOptions def;
         def.common.verbosity = hven::Verbosity::kSilent;
         def.common.threads = 1;
-        IpmOptions off = def;
-        off.experimental.set("ipm.unit_multiplier_start", "false");
-        off.experimental.set("ipm.free_mu_sigma_min", "0");
-        IpmOptions on = def;
-        on.experimental.set("ipm.unit_multiplier_start", "true");
-        on.experimental.set("ipm.free_mu_sigma_min", "1e-6");
-        hven::IpmSolver sa(def), sb(off), sc(on);
+        IpmOptions set = def;
+        set.experimental.set("ipm.unit_multiplier_start", "true");
+        set.experimental.set("ipm.free_mu_sigma_min", "0");
+        IpmOptions v020_start = def;
+        v020_start.experimental.set("ipm.unit_multiplier_start", "false");
+        IpmOptions floor = def;
+        floor.experimental.set("ipm.free_mu_sigma_min", "1e-6");
+        hven::IpmSolver sa(def), sb(set), sc(v020_start), sd(floor);
         const IpmResult a = sa.solve(hven::detail::problem_ref(*p.model), p.model->start_point());
         const IpmResult b = sb.solve(hven::detail::problem_ref(*p.model), p.model->start_point());
-        const IpmResult c = sc.solve(hven::detail::problem_ref(*p.model), p.model->start_point());
         EXPECT_EQ(a.status, b.status);
         EXPECT_EQ(a.iterations, b.iterations);
         EXPECT_EQ(a.x, b.x);
         EXPECT_EQ(a.lambda, b.lambda);
         EXPECT_EQ(a.z, b.z);
-        EXPECT_EQ(c.status, SolveStatus::kOptimal);
-        EXPECT_NEAR(c.f, p.f_star, 1e-6 * std::max(1.0, std::abs(p.f_star)));
+        EXPECT_EQ(a.status, SolveStatus::kOptimal);
+        for (hven::IpmSolver *s : {&sc, &sd}) {
+            const IpmResult c =
+                s->solve(hven::detail::problem_ref(*p.model), p.model->start_point());
+            EXPECT_EQ(c.status, SolveStatus::kOptimal);
+            EXPECT_NEAR(c.f, p.f_star, 1e-6 * std::max(1.0, std::abs(p.f_star)));
+        }
     }
+}
+
+// The default search (the unit start on): a warm start's multipliers replace the start values,
+// so the start event of a warm-started default solve equals the v0.2.0 start's.
+TEST(UnitMultiplierStart, AWarmStartsMultipliersReplaceTheDefaultStart) {
+    IpmOptions def;
+    def.common.verbosity = hven::Verbosity::kSilent;
+    def.common.threads = 1;
+    const StartEvents cold = run(def);
+    ASSERT_EQ(cold.result.status, SolveStatus::kOptimal);
+    IpmOptions off = def;
+    off.experimental.set("ipm.unit_multiplier_start", "false");
+    const StartEvents a = run(def, cold.result.warm_start);
+    const StartEvents b = run(off, cold.result.warm_start);
+    ASSERT_EQ(a.lambda.size(), 2);
+    EXPECT_EQ(a.lambda, b.lambda);
+    EXPECT_EQ(a.z_lower, b.z_lower);
+    EXPECT_EQ(a.z_upper, b.z_upper);
+    EXPECT_NE(std::abs(a.lambda[0]), std::abs(a.lambda[1])) << "the warm values, not a constant";
+    // Cold, the default starts every pair at the same value.
+    EXPECT_EQ(std::abs(cold.lambda[0]), std::abs(cold.lambda[1]));
 }
 
 } // namespace

@@ -1471,17 +1471,17 @@ TEST(SolveWork, Hs071InteriorPointSecondSolveHasTheHandCountedWork) {
     (void)solver.solve(problem, x0);
     const hven::IpmResult r = solver.solve(problem, x0);
     ASSERT_EQ(r.status, hven::SolveStatus::kOptimal);
-    // Eleven iterations (ten under the v0.2.0 search; re-pinned at the 0.2.1 default change),
-    // one gradient / constraint / Jacobian / Hessian evaluation and one factorization per
-    // iteration, two objective evaluations per iteration. The same totals the counting fixture
-    // reads back above.
-    EXPECT_EQ(r.iterations, 11);
-    EXPECT_EQ(r.work.objective_evals, 22);
-    EXPECT_EQ(r.work.gradient_evals, 11);
-    EXPECT_EQ(r.work.constraint_evals, 11);
-    EXPECT_EQ(r.work.jacobian_evals, 11);
-    EXPECT_EQ(r.work.hessian_evals, 11);
-    EXPECT_EQ(r.work.factorizations, 11);
+    // Nine iterations (ten under the v0.2.0 search; eleven at the 0.2.1 default before its unit
+    // multiplier start, re-pinned at each change), one gradient / constraint / Jacobian / Hessian
+    // evaluation and one factorization per iteration, two objective evaluations per iteration.
+    // The same totals the counting fixture reads back above.
+    EXPECT_EQ(r.iterations, 9);
+    EXPECT_EQ(r.work.objective_evals, 18);
+    EXPECT_EQ(r.work.gradient_evals, 9);
+    EXPECT_EQ(r.work.constraint_evals, 9);
+    EXPECT_EQ(r.work.jacobian_evals, 9);
+    EXPECT_EQ(r.work.hessian_evals, 9);
+    EXPECT_EQ(r.work.factorizations, 9);
 }
 
 TEST(SolveWork, Hs071SqpHasTheHandCountedWork) {

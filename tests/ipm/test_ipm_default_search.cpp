@@ -4,11 +4,11 @@
 // 0.2.1: the interior-point default search -- nested l1 restoration, 4 second-order corrections,
 // barrier_initial 0.1 and the experimental keys ipm.line_search_alpha_min, barrier_model_slope,
 // perturbed_pivot_curvature_test, primal_divergence_test, undamped_bound_multiplier_step,
-// slack_multiplier_clamp, monotone_barrier, published_inertia_correction, step_residual_test (on)
-// and slack_reset_rule (2) -- and how it meets the options and paths the evidence round did not
-// run: the classic merit strategy, the free-mode barrier strategies, a caller's barrier_initial,
-// a caller's divergence thresholds, the dense and sparse arms, the funnel, restoration off, a warm
-// start and the polish extension.
+// slack_multiplier_clamp, monotone_barrier, published_inertia_correction, step_residual_test,
+// unit_multiplier_start (on) and slack_reset_rule (2) -- and how it meets the options and paths the
+// evidence round did not run: the classic merit strategy, the free-mode barrier strategies, a
+// caller's barrier_initial, a caller's divergence thresholds, the dense and sparse arms, the
+// funnel, restoration off, a warm start and the polish extension.
 
 #include <cmath>
 #include <memory>
@@ -50,6 +50,7 @@ void expect_new_keys(const IpmExperimental &r, bool on) {
     EXPECT_EQ(r.monotone_barrier, on);
     EXPECT_EQ(r.published_inertia_correction, on);
     EXPECT_EQ(r.step_residual_test, on);
+    EXPECT_EQ(r.unit_multiplier_start, on);
 }
 
 IpmResult solve_hs071(IpmOptions o) {
@@ -77,7 +78,6 @@ TEST(IpmDefaultSearch, TheDefaultOptionsAreTheNewSearch) {
     EXPECT_FALSE(r.gradient_scaling);
     EXPECT_FALSE(r.published_multiplier_estimate);
     EXPECT_FALSE(r.acceptance_reset_on_free_mu);
-    EXPECT_FALSE(r.unit_multiplier_start);
     EXPECT_NO_THROW(hven::validate(o));
 }
 
@@ -119,12 +119,14 @@ TEST(IpmDefaultSearch, ClassicMeritKeepsTheV020SearchUnlessAKeyIsSet) {
 
 // The classic adaptive governor and the probe oracle are free-mode barrier strategies; the
 // monotone key would replace them, so an unset key is off there and the strategy runs. Set, it is
-// honoured.
+// honoured. The unit multiplier start is not part of the barrier strategy and stays on.
 TEST(IpmDefaultSearch, AFreeBarrierStrategyKeepsTheMonotoneKeyOffUnlessSet) {
     IpmOptions adaptive;
     adaptive.advanced.barrier_governor_mode = hven::IpmBarrierGovernorMode::kClassicAdaptive;
     EXPECT_FALSE(resolved(adaptive).monotone_barrier);
     EXPECT_TRUE(resolved(adaptive).line_search_alpha_min);
+    EXPECT_TRUE(resolved(adaptive).unit_multiplier_start);
+    EXPECT_TRUE(resolved(hven::ipm_preset("merit_l1")).unit_multiplier_start);
     EXPECT_FALSE(resolved(hven::ipm_preset("merit_l1")).monotone_barrier);
     adaptive.experimental.set("ipm.monotone_barrier", "true");
     EXPECT_TRUE(resolved(adaptive).monotone_barrier);
@@ -132,6 +134,7 @@ TEST(IpmDefaultSearch, AFreeBarrierStrategyKeepsTheMonotoneKeyOffUnlessSet) {
     IpmOptions probe;
     probe.advanced.optimize_barrier_mode = hven::IpmBarrierMode::kProbe;
     EXPECT_FALSE(resolved(probe).monotone_barrier);
+    EXPECT_TRUE(resolved(probe).unit_multiplier_start);
     // A probe mode in a phase the solve does not run changes nothing.
     IpmOptions unused;
     unused.advanced.solve_barrier_mode = hven::IpmBarrierMode::kProbe;

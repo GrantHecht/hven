@@ -1679,10 +1679,12 @@ class SocReferenceProbe final : public hven::detail::GlobalizationMechanism {
 
 // The Waechter-Biegler starts the second-order-correction tests search for corrections: the
 // nested phase's grid, widened (with the phase started and left as W&B 2006 Sec. 3.3.1 states, no
-// start of the narrower grid tries a correction).
+// start of the narrower grid tries a correction). x1 = x2 = 0.25 was added with the unit
+// multiplier start (0.2.1 default): from it x0 = -3, -2.5 and -2 correct a fraction-to-the-boundary
+// scaled step, which no start of the grid did any more.
 const double kSocGridX0[] = {-4.0,  -3.0, -2.5, -2.0, -1.5, -1.0, -0.5,
                              -0.25, 0.0,  0.25, 0.5,  1.0,  1.5,  3.0};
-const double kSocGridX12[] = {0.001, 0.01, 0.1, 0.5, 1.0, 2.0, 3.0};
+const double kSocGridX12[] = {0.001, 0.01, 0.1, 0.25, 0.5, 1.0, 2.0, 3.0};
 
 TEST(SecondOrderCorrection, UnderTheAlphaMinKeyTestsWithTheOriginalStepAndSlope) {
     for (const bool model_slope : {false, true}) {

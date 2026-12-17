@@ -161,9 +161,13 @@ hven::detail::IpmExperimental hven::detail::resolve_ipm_experimental(const IpmOp
             r.published_inertia_correction = false;
         if (unset("ipm.step_residual_test"))
             r.step_residual_test = false;
+        if (unset("ipm.unit_multiplier_start"))
+            r.unit_multiplier_start = false;
     }
     // A free-mode barrier strategy the options select: the classic adaptive governor, or the
-    // probe oracle in a phase that runs it.
+    // probe oracle in a phase that runs it. Only the monotone key replaces such a strategy; the
+    // starting point (barrier_initial, ipm.unit_multiplier_start) is not part of it and keeps the
+    // default search's values.
     bool probe = false;
     for (const IpmPhase ph : o.phases)
         probe = probe || (ph == IpmPhase::kOptimize
