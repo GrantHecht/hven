@@ -115,7 +115,9 @@
       "funnel's width update on an h-type step is KLV's Eq. (13), (1 - kappa) theta_trial + "     \
       "kappa tau, in place of Uno's update strategy 1, and its switching condition is KLV's "     \
       "Eq. (10), m(d) >= 0.999 theta^2 on the full direction's model reduction (no theta_min "    \
-      "gate), in place of W&B 2006 (19); the filter's reset heuristic may clear "                  \
+      "gate), in place of W&B 2006 (19), and its width is kept across barrier-parameter events "  \
+      "(KLV's width never grows; it is derived anew only at a phase boundary or a restoration "   \
+      "entry); the filter's reset heuristic may clear "                                           \
       "the filter 5 times per phase, not per barrier subproblem. Then, in "                                  \
       "order: feasibility restoration when advanced.restoration_mode configures it and the "      \
       "entry is permitted (under kL1Nested a phase that returned to the original problem does "  \

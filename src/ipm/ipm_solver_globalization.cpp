@@ -2330,11 +2330,27 @@ bool SwitchingAcceptance::is_iterate_acceptable(const ProgressMeasures &current,
 // funnel_update_strategy = 1.
 
 void FunnelAcceptance::initialize_bounds(double theta_0) {
+    // A barrier-parameter event under the published update kept the width (reset_bounds).
+    if (keep_width_) {
+        keep_width_ = false;
+        return;
+    }
     // (init): τ = max(τ̄, κ̄·θ₀).
     width_ = std::max(kFunnelInitialUpperBound, kFunnelInfeasibilityFactor * theta_0);
 }
 
 void FunnelAcceptance::reset_bounds() {
+    // KLV 2026: the width is monotonically non-increasing over the whole run (Theorem 1 reads
+    // tau^(k+1) <= tau^(k) for all k; Uno's FunnelMethod::reset is a no-op). h does not depend on
+    // mu, so a barrier-parameter event changes the f measure phi_mu and nothing the width
+    // bounds: under the published update it keeps the width, and each barrier subproblem starts
+    // as a funnel method whose initial width admits its first iterate (an accepted iterate is
+    // inside the width). A phase boundary (reset_phase, the restoration entry) re-derives it.
+    if (published_width_update_ && !phase_reset_ && std::isfinite(width_)) [[unlikely]] {
+        keep_width_ = true;
+        return;
+    }
+    keep_width_ = false;
     // Always restore the uninitialized sentinel on the WORKING width so the next
     // θ₀ re-derives it.
     width_ = std::numeric_limits<double>::infinity();
@@ -2416,6 +2432,12 @@ bool FunnelAcceptance::is_infeasibility_sufficiently_reduced(const ProgressMeasu
            trial.infeasibility <= kFunnelBeta * reference.infeasibility;
 }
 
+void FunnelAcceptance::reset_phase() {
+    phase_reset_ = true;
+    SwitchingAcceptance::reset_phase();
+    phase_reset_ = false;
+}
+
 void FunnelAcceptance::notify_switch_to_feasibility(const ProgressMeasures &current_progress) {
     // A second entry without an intervening exit would stash the FEASIBILITY
     // working width over the preserved optimality width, silently clobbering the
@@ -2439,7 +2461,9 @@ void FunnelAcceptance::notify_switch_to_feasibility(const ProgressMeasures &curr
     stashed_width_ = width_;
     stash_switching_bounds();
     in_feasibility_phase_ = true;
+    phase_reset_ = true;
     this->reset();
+    phase_reset_ = false;
 }
 
 void FunnelAcceptance::notify_switch_to_optimality(const ProgressMeasures &current_progress) {

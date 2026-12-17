@@ -187,6 +187,10 @@ class FunnelAcceptance final : public SwitchingAcceptance {
     void save_acceptance_state() override;
     void restore_acceptance_state() override;
 
+  public:
+    /// A phase boundary re-derives the width from the next theta_0 under either update.
+    void reset_phase() override;
+
   private:
     /// Reference convex_combination(a, b, coeff) = coeff*a + (1-coeff)*b.
     static double convex_combination(double a, double b, double coefficient) {
@@ -209,6 +213,12 @@ class FunnelAcceptance final : public SwitchingAcceptance {
 
     /// set_published_width_update's flag.
     bool published_width_update_ = false;
+    /// Set while a reset is a phase boundary (reset_phase, the restoration entry), not a
+    /// barrier-parameter event.
+    bool phase_reset_ = false;
+    /// A barrier-parameter event under the published update kept the width: the next lazy
+    /// initialization leaves it.
+    bool keep_width_ = false;
 };
 
 } // namespace hven::detail

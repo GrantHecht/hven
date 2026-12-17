@@ -40,6 +40,11 @@
   place of Waechter-Biegler 2006 (19). The filter is unchanged. On a problem whose violation is
   bounded away from 0 (h >= 1 everywhere), f-type steps are now possible where (19) never allowed
   them.
+- **Changed (same configuration): the funnel width is kept across barrier-parameter events.**
+  KLV's width is non-increasing over the whole run (Theorem 1; Uno's FunnelMethod::reset keeps
+  it), and h does not depend on mu, so a new barrier subproblem keeps tau; it is derived anew,
+  max(1, 1.5 h), only at a phase boundary and at a restoration entry. Before, every mu event
+  re-derived it.
 - **Added: experimental `ipm.published_multiplier_estimate` (id 23; off by default).**
   Waechter-Biegler 2006 Sec. 3.6 / Ipopt's least-squares starting multipliers: the right-hand side
   of (36) carries the bound multipliers (grad f - z_L + z_U on the variables, the slacks' bound

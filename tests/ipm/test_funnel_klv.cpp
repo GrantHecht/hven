@@ -46,3 +46,26 @@ TEST(FunnelKlv, TheSwitchingConditionIsEquationTenOnTheFullDirection) {
     EXPECT_EQ(filter_plain.is_iterate_acceptable(current, trial, pm(0.0, 0.25, 0.0), 1.0, 0.25),
               filter_key.is_iterate_acceptable(current, trial, pm(0.0, 0.25, 0.0), 1.0, 0.25));
 }
+
+// Theorem 1 reads a width that never grows over the run, and Uno keeps it at every reset: under
+// the key a barrier-parameter event (reset()) keeps tau, where the v0.2.0 funnel re-derives it as
+// max(1, 1.5 theta). From theta_0 = 0.5 (tau = 1) an h-type step to 0.3 sets tau = 0.65 by
+// Eq. (13); after reset() the published funnel still reads 0.65, a phase boundary re-derives 1.
+TEST(FunnelKlv, TheWidthIsKeptAcrossBarrierParameterEvents) {
+    FunnelAcceptance plain, klv;
+    klv.set_published_width_update(true);
+    for (FunnelAcceptance *f : {&plain, &klv}) {
+        ASSERT_TRUE(f->is_iterate_acceptable(pm(0.5, 0.0, 0.0), pm(0.3, 0.0, 0.0),
+                                             pm(0.0, 0.0, 0.0), 1.0, 1.0));
+        f->reset();
+        // A rejected trial (outside any width here) after the event, to run the lazy init.
+        EXPECT_FALSE(f->is_iterate_acceptable(pm(0.3, 0.0, 0.0), pm(5.0, 0.0, 0.0),
+                                              pm(0.0, 0.0, 0.0), 1.0, 1.0));
+    }
+    EXPECT_DOUBLE_EQ(plain.funnel_width(), 1.0);
+    EXPECT_DOUBLE_EQ(klv.funnel_width(), 0.65);
+    klv.reset_phase();
+    EXPECT_FALSE(klv.is_iterate_acceptable(pm(0.3, 0.0, 0.0), pm(5.0, 0.0, 0.0), pm(0.0, 0.0, 0.0),
+                                           1.0, 1.0));
+    EXPECT_DOUBLE_EQ(klv.funnel_width(), 1.0);
+}
