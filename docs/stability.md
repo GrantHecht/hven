@@ -79,7 +79,8 @@ Each option has a tier, shown in [options-reference.md](options-reference.md) an
   `ipm.perturbed_pivot_curvature_test`, `ipm.barrier_model_slope`, `ipm.unit_multiplier_start`,
   `ipm.free_mu_sigma_min`, `ipm.slack_multiplier_clamp`, `ipm.primal_divergence_test`,
   `ipm.undamped_bound_multiplier_step`, `ipm.slack_reset_rule`, `ipm.monotone_barrier`,
-  `ipm.published_inertia_correction` and `ipm.gradient_scaling` (`since` `"0.2.1"`). No key has been
+  `ipm.published_inertia_correction`, `ipm.relax_inequality_rows` and `ipm.gradient_scaling`
+  (`since` `"0.2.1"`). No key has been
   removed yet. The test
   `ExperimentalOptions.TheExperimentalInfoRowsAreTheRegistrysAndNoTombstoneExists`
   (`tests/solver/test_experimental_options.cpp`) checks this exact list.

@@ -275,7 +275,17 @@
       "(1e-5) in every correction, it grows by 8 then 64, at most "                                \
       "advanced.max_inertia_correction_attempts times, and advanced.skip_unperturbed_attempts "    \
       "skips the unshifted factorization in 3 of 4 iterations after four shifted ones.")      \
-    /* Ids 19 (the SQP branch's) and 20 are taken; this one is 21. */                            \
+    /* Id 19 is the SQP branch's (v0.2.1); 20 and 21 are these two. */                          \
+    X(20, relax_inequality_rows, false, false, r_any(), "0.2.1",                                  \
+      "EXPERIMENTAL -- the default is pending a ruling on the evidence. True: every inequality "  \
+      "row is relaxed as the variable bounds are (Waechter-Biegler 2006 (35); Ipopt relaxes d_L " \
+      "and d_U with x_L and x_U): the engine's row c_I(x) <= 0 becomes c_I(x) <= "                \
+      "bound_relax_factor (the engine's rows carry the bound 0, so Ipopt's max(1, |bound|) is " \
+      "1), which gives rows that hold with equality in opposed pairs a strict interior. The "      \
+      "tolerances are compared with the relaxed rows; the result's constraint values, "            \
+      "feasibility and the iteration events' feasibility are measured against the original "     \
+      "rows. Inert at bound_relax_factor 0. False (the default): only the variable bounds are "    \
+      "relaxed.")                                                                                 \
     X(21, gradient_scaling, false, false, r_any(), "0.2.1",                                       \
       "EXPERIMENTAL -- the default is pending a ruling on the evidence. True: the problem is "    \
       "scaled by the gradient-based rule of Waechter-Biegler 2006 Sec. 3.8 (Ipopt's "             \

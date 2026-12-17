@@ -1391,9 +1391,17 @@ struct NonLinearProgram : public NlpAssembly {
     /// @throws std::invalid_argument if a non-empty block's size is not the row count.
     void set_row_scaling(const VectorXd &eq_rows, const VectorXd &iq_rows);
     bool row_scaling_active() const noexcept { return row_scaling_active_; }
+    /// @brief Relaxation of the inequality rows (the interior-point engine's experimental
+    /// `ipm.relax_inequality_rows`, W&B 2006 (35) on the rows): the engine solves c_I(x) <= eps,
+    /// so assemble() subtracts @p eps from the inequality residual block (before the row factor).
+    /// 0 (the default) switches it off; the evaluate_candidate_* entries never apply it.
+    /// @throws std::invalid_argument if @p eps is negative or not finite.
+    void set_inequality_relaxation(double eps);
+    double inequality_relaxation() const noexcept { return iq_relaxation_; }
 
   private:
     bool row_scaling_active_ = false;
+    double iq_relaxation_ = 0.0;
     VectorXd eq_row_scaling_, iq_row_scaling_;
     VectorXd scaled_eq_mults_scratch_, scaled_iq_mults_scratch_;
 

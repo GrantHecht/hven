@@ -20,6 +20,11 @@
   events are in the caller's units; a warm start's multipliers are taken in the caller's units.
   The iteration records' `*_caller` feasibility is the scaled rows' (known gap). Id 19 is the
   SQP branch's key.
+- **Added: experimental `ipm.relax_inequality_rows` (id 20; off by default).** Waechter-Biegler
+  2006 (35) applied to the rows, as Ipopt relaxes d_L/d_U: the engine's inequality rows
+  c_I(x) <= 0 become c_I(x) <= bound_relax_factor, giving opposed row pairs (NET3) a strict
+  interior. The tolerances read the relaxed rows; the result's constraint values and the
+  iteration events are measured against the original rows. Inert at bound_relax_factor 0.
 
 ## 0.2.0 — M8: the interface break and the final API round
 

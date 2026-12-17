@@ -2987,7 +2987,7 @@ hven::detail::IpmSolverImpl::DeclaredPoint hven::detail::IpmSolverImpl::declared
         if (this->inequal_cons_ > 0) {
             ci_declared = v_rhs.iq_cons() - v_xsl.slacks();
         }
-        // `ipm.gradient_scaling`: the caller's rows (no-op off).
+        // `ipm.gradient_scaling` and `ipm.relax_inequality_rows`: the caller's rows (no-op off).
         this->unscale_row_blocks(nullptr, nullptr, &ce_declared, &ci_declared);
         if (restoration_contaminated) {
             // The rows this right-hand side carries are the restoration
@@ -7249,7 +7249,7 @@ void hven::detail::IpmSolverImpl::unscale_reported_outputs() {
     // was evaluated at would report an objective and duals belonging to no
     // problem.
     const double scale = this->solve_obj_scale_;
-    if (scale == 1.0 && !this->grad_scaling_.active) {
+    if (scale == 1.0 && !this->grad_scaling_.active && this->nlp_->inequality_relaxation() == 0.0) {
         // The default, and the one case where the division would be the only
         // floating-point operation on this path. Skipped so the default path
         // is not merely bit-identical but arithmetically untouched.
@@ -7270,6 +7270,10 @@ void hven::detail::IpmSolverImpl::unscale_row_blocks(Eigen::VectorXd *lambda_e,
                                                      Eigen::VectorXd *lambda_i, Eigen::VectorXd *ce,
                                                      Eigen::VectorXd *ci) const {
     const detail::ProblemScaling &g = this->grad_scaling_;
+    // `ipm.relax_inequality_rows`: the caller's rows are the ORIGINAL ones, c_I = c_I~ + eps.
+    const double eps = this->nlp_->inequality_relaxation();
+    if (eps > 0.0 && !g.active && ci != nullptr && ci->size() == this->inequal_cons_)
+        ci->array() += eps;
     if (!g.active)
         return;
     // A block is converted only at the width the factors were taken over (equal_cons_ rows, or
@@ -7286,6 +7290,8 @@ void hven::detail::IpmSolverImpl::unscale_row_blocks(Eigen::VectorXd *lambda_e,
     mul(lambda_i, g.ineq_rows);
     div(ce, g.eq_rows);
     div(ci, g.ineq_rows);
+    if (eps > 0.0 && ci != nullptr && ci->size() == this->inequal_cons_)
+        ci->array() += eps;
 }
 
 void hven::detail::IpmSolverImpl::install_gradient_scaling(const Eigen::VectorXd &x) {
@@ -7971,6 +7977,9 @@ hven::IpmResult hven::detail::IpmSolverImpl::run_phase_sequence(NonLinearProgram
     // The experimental `ipm.gradient_scaling`, from the caller's start point before the push
     // below moves it (Ipopt's GradientScaling evaluates the unmodified start point).
     this->install_gradient_scaling(x_solver);
+    // The experimental `ipm.relax_inequality_rows`: c_I(x) <= bound_relax_factor (W&B 2006 (35)).
+    this->nlp_->set_inequality_relaxation(
+        this->experimental_.relax_inequality_rows ? opts_.bound_relax_factor : 0.0);
 
     // Into the interior of the declared variable bounds, and seed the bound
     // multipliers there. Runs once per solve, after the gather (so it works in
