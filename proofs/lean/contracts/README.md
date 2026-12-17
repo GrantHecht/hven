@@ -1,4 +1,4 @@
-# Oracle contract sheets: SQP driver model
+# Oracle contract sheets: SQP driver model (IPM: second half of this file)
 
 Status: **P0 APPROVED** by the lead (2026-12-14), with conditions C1-C3. **P1 REVIEWED 2026-12-16 (independent review @ d1741ec25 and dc1f9c46c; lead check @ 0c1ffb925):** the P1 top-level definitions are `GlobalizationProofs/SqpDriver.lean`; the P1/P2
 statements are `proofs/lean/notes/sqp-driver-p1p2-statements.md`. That review's scope was the six
@@ -514,3 +514,116 @@ verified against the code at `ef0cc6796`, in one commit so the re-review can sco
     clause still holds, because B2's refusal only clears `on`. The model's unconstrained `a.b2`
     still admits a B2 on a non-stale major with no drop. The code never takes that path, so the
     model only over-approximates there.
+
+---
+
+# Oracle contract sheets: IPM driver model
+
+Status: **P0, statements only. UNREVIEWED.** Same pin (`f651ed1f8`), same column meanings, same
+assertability shapes and the same no-convergence rule as the SQP sheets above. The IPM model's
+P1 (approved) covers the acceptance sub-machines (filter and funnel), the line-search ladder and
+the recovery chain with the driver's post-ladder dispatch. P2–P5 (outer graph, Layer T,
+exhaustiveness, the IU-3/IR-4/IC-3/IL-row discharges) are HELD; a row consumed only there says so.
+
+The P1 statements themselves are in `../notes/ipm-driver-p1-statements.md`.
+
+## Assertability shapes (IPM)
+
+- **ASSERT @ IS:L / IG:L**: an `#ifdef HVEN_TESTING` check at that line of `src/ipm/ipm_solver.cpp`
+  (IS) or `src/ipm/ipm_solver_globalization.cpp` (IG), throwing `std::logic_error` in the
+  standalone test executable (`docs/testing.md` regime). At the pin the IPM carries one such seam
+  only (`IpmDenseSparseFallbackOverride`, IS:213-216); every IPM ASSERT below is new.
+- **TRACE @ IS:L / IG:L**: a value emitted per iteration (or per rung) under `HVEN_TESTING` for
+  the Linux conformance replay (`ipm-driver-conformance-labels.md`).
+- **UNIT**, **NOT ASSERTABLE**, **static census**: as for the SQP sheets.
+
+## Sheets
+
+| Sheet | Oracle (design §4) | Rows | Assertable | Not assertable |
+|---|---|---|---|---|
+| [ipm-trial-evaluation.md](ipm-trial-evaluation.md) | `TrialEv` (O-1 at trial points): ladder, SOC and soft trials | 12 | 11 | 1 |
+| [ipm-kkt-direction.md](ipm-kkt-direction.md) | `Dir` (O-2/O-3): factorization outcome, step solve, SOC back-solve | 12 | 11 | 1 |
+| [ipm-barrier-governor.md](ipm-barrier-governor.md) | `Gov` (O-4): μ and the μ-event bit | 10 | 10 | 0 |
+| [ipm-soc-subproblem.md](ipm-soc-subproblem.md) | `Soc`: the SOC link's oracle answers | 11 | 10 | 1 |
+| [ipm-dispatch-predicates.md](ipm-dispatch-predicates.md) | restoration interface + the dispatch's reads | 13 | 13 | 0 |
+| [ipm-floating-point.md](ipm-floating-point.md) | the ladder's, the cap's and the acceptance test's own arithmetic | 14 | 10 | 4 |
+| **Total** | | **72** | **65** | **7** |
+
+Also here: [ipm-driver-conformance-labels.md](ipm-driver-conformance-labels.md), condition 1's
+LABEL/guard table for the P1 constructors (50 labels).
+
+## Conventions (IPM)
+
+File abbreviations, all at `f651ed1f8`. The approved design (`ipm-driver-transition-design.md`)
+writes `S`/`G` for IS/IG; the sheets use IS/IG so they cannot be confused with the SQP sheets' `S`.
+
+| Abbrev. | Path |
+|---|---|
+| IS | `src/ipm/ipm_solver.cpp` |
+| IG | `src/ipm/ipm_solver_globalization.cpp` |
+| SA / FA / FU | `include/hven/detail/ipm/globalization/{switching,filter,funnel}_acceptance.h` |
+| AM | `include/hven/detail/ipm/globalization/acceptance_mode.h` |
+| PM | `include/hven/detail/ipm/globalization/progress_measures.h` |
+| RC / NR | `include/hven/detail/ipm/globalization/{recovery_chain,noop_recovery}.h` |
+| WD | `include/hven/detail/ipm/globalization/watchdog.h` |
+| FSR | `include/hven/detail/ipm/globalization/feasibility_switch_recovery.h` |
+| ISOC | `include/hven/detail/ipm/globalization/soc.h` |
+| IRS / PR | `include/hven/detail/ipm/globalization/{restoration,proximal_restoration}.h` |
+| MG | `include/hven/detail/ipm/monitored_governor.h` |
+| SCX | `include/hven/detail/ipm/solver_context.h` |
+| IT | `include/hven/ipm/ipm_iterate.h` |
+| OPT / OCI | `include/hven/ipm/ipm_options.h` / `src/ipm/ipm_options.cpp` |
+| CML / CMK | `CMakeLists.txt` / `cmake/hven_compile_options.cmake` |
+
+- The model fixes `acceptance_mode ∈ {kFilter, kFunnel}` (generic path). The classic/merit fused
+  ladder (IG:1013-1015) is out of P1, as the design scopes it.
+- Restoration is a set of **reads** in P1 (active, nested, entries, entry_permitted) and an
+  `enter`/`resume` event on the acceptance state. The restoration iterations themselves are P2.
+- `accTest`, `ladder`, `chainRun` and `dispatch` are **transcribed** (not oracles); their state
+  is threaded. Nondeterminism lives only in the oracle answers (`Rung`, `SocCorr`, the `Dir`
+  outcome bits, the μ-event bit, the dispatch's restoration reads).
+
+## IPM design corrections found while writing P0
+
+Each needs a one-line fix in `ipm-driver-transition-design.md` (or in the cited Lean docstring)
+before P1 transcribes the affected constructor. Details are in the sheets and the statements note.
+
+1. **IC-1(a) wording (IpmConformed, not the design).** At an exhaustion commit no trial in the
+   iteration was un-evaluable: any absorbed `EvaluationError` (main ladder, SOC seed or
+   accumulation, SOC and extended inner ladders) diverts the `kAcceptAsIs` arm to the
+   un-evaluable dispatch (IS:4811) and α := 0. So with extended backtracking on, the committed
+   point was evaluated and **rejected**, not "rejected, or un-evaluable" (IpmConformed.lean:35, 173,
+   195, 214). The design (§3.4, §8 F-1) already says "tested and rejected".
+2. **Phantom registration (design §1.6.B, §3.1).** On `kkt_exhausted ∧ GoodStep` the ladder runs
+   (IS:4616-4643) and may register an accept in the acceptance state before IS:4657-4658 forces
+   the verdict false; `inertiaRecenter`/`inertiaEntry` do not undo it. The design's breaker list
+   for IU-3 (§3.1, "proved complete") misses it. RULE-LEVEL witness stated in P1.
+3. **IF-1 epoch accounting (design §3.2).** A resume that finds `init = false` (F-2) restores the
+   stashed reset counter and the next test zeroes it again: an epoch opening the design's list
+   (phase, μ-event, Enter) does not contain. The bound `5·(1 + E_μ + Mr) + R` survives because the
+   wipe can be charged to the episode's last reset, which made no test (the P1 credit invariant).
+4. **Un-evaluable rungs (design §1.4).** `L.rungUneval` also sets `first_rejection_iter` (IG:1062)
+   but never `theta_at_first_rejection`; an un-evaluable rung 0 therefore disables SOC
+   (ISOC:49-56).
+5. **Entry-counter anchors (design §3.2).** `entries_` also increments at IG:2551 (the nested
+   strategy's base `enter_restoration`, not called by the driver: IS:1542-1591) and is zeroed at
+   IG:2511 and IG:2578.
+6. **SOC ignores the post-rollback cap (design §1.6.B).** SOC corrections are FTB-scaled only
+   (IG:1475-1478); the step cap of IS:4616-4632 is not re-applied, so a SOC commit can be longer
+   than the cap a rollback imposed. Candidate finding, reproduce first.
+7. **F-9, new: the filter's restoration exit reads a restoration-phase φ.** `cur.objective` is
+   `φ_l1` (nested) or `φ_prox` (proximal) while active (IS:3545-3547, 3628-3629; IS:1410), and the
+   filter's `is_infeasibility_sufficiently_reduced` compares `φ = objective + auxiliary` against
+   the true-objective stash and reference (IG:2196-2218). The IS:3546 comment "the exit test
+   reads only infeasibility" holds for the funnel (IG:1977-1979) only. HELD-phase consumer.
+8. **Soft step without evaluation.** `try_soft_feasibility_step` returns true without evaluating
+   the trial when the current primal-dual error is exactly 0 (IS:1884-1885), so `softStep` can
+   commit an unevaluated point. Minor.
+9. **FP regime (design §7.3).** Release builds default to `HVEN_FP_MODE=SAFER_FAST`
+   (`-ffast-math -fno-finite-math-only`, CML:125, CMK:286-293, 303); "identical
+   `XSL + α·DXSL` arithmetic on the trial and commit sides" is codegen-dependent (contraction).
+   See `ipm-floating-point.md`.
+10. **No numerics after the governor (design §1.6.D `muUpdate.noNumerics`).** When the dense step
+   guard's re-run is what leaves no numerics (IS:4501-4504), the governor has already run
+   (IS:4395-4415): μ may have moved and a μ-event reset may have fired, unlike the design's
+   "kkt_no_numerics → μ unchanged" (KD-4).
