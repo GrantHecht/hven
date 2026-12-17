@@ -3,7 +3,7 @@ import GlobalizationProofs.SqpDriverStay
 /-!
 # The SQP driver transition model, P2-R2, P2-S3 and P2-hs (pin ef0cc6796)
 
-Status: **P2. UNREVIEWED** (PROCESS rule 2). Code pin `ef0cc6796` (tag `v0.2.0`). The
+Status: **P2. REVIEWED 2026-12-16 (GlobalizationProofs/README.md, SQP driver P2 sign-off)**. Code pin `ef0cc6796` (tag `v0.2.0`). The
 statements are those of `proofs/lean/notes/sqp-driver-p1p2-statements.md` §4, as approved.
 
 ## P2-R2 (`SqpRetraction` code hypothesis R2: the driver retracts before any `judge()` of the

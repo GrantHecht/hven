@@ -954,3 +954,232 @@
 'GlobalizationProofs.SqpDriver.cm_run5' depends on axioms: [propext, Classical.choice, Quot.sound]
 'GlobalizationProofs.SqpDriver.p2_accept_between' depends on axioms: [propext, Classical.choice, Quot.sound]
 'GlobalizationProofs.SqpDriver.p2_radius_parts' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.LSTerm.accPt_trial' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.LSTerm.socReachedA57_socReached' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.LSTerm.socReached_down' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.LSTerm.rung_ge_iff' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.LSTerm.window_le_iff' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.LSTerm.rung_le_window' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.LSTerm.Jmin_anti' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.LSTerm.rung_lt_rung' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.LSTerm.socCount_le' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.LSTerm.socCount_of_soc_accept' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.LSTerm.lsOut_unique' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.LSTerm.ls_exists_of_event' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.LSTerm.ls_terminates_alphaMin' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.LSTerm.ls_terminates_window' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.LSTerm.ls_terminates_min' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.LSTerm.lsOut_restore_alphaMin_pos' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.IpmV021.LSTerm.lsOut_restore_theta_pos' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.LSTerm.lsOut_restore_theta_pos23' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.IpmV021.LSTerm.lsOut_restore_hrej' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.LSTerm.lsOut_ladder_commit' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.LSTerm.switching_at_feasible' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.LSTerm.window_at_feasible' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.LSTerm.soc_one_trial_htype_A57' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.LSTerm.ls_terminates_floored' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.LSTerm.ls_terminates_flooredRule' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.IpmV021.LSTerm.lsOutCap_unique' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.LSTerm.ls_capped_terminates' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.LSTerm.ls_capped_floored' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.LSTerm.alphaMin_feasible' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.LSTerm.ls_no_outcome_without_window' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.IpmV021.LSTerm.fm_theta' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.LSTerm.fm_accPt_iff' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.LSTerm.fm_reject' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.LSTerm.fm_accept' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.LSTerm.fm_soc_reject' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.LSTerm.fm_floored_val' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.LSTerm.floored_restore_at_feasible' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.IpmV021.LSTerm.soc_two_trials_htype_main' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.IpmV021.LSTerm.Consistency.socCount_eq_pmax' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.IpmV021.LSTerm.Consistency.b_curθ' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.LSTerm.Consistency.b_curφ' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.LSTerm.Consistency.b_model' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.LSTerm.Consistency.b_measθ' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.LSTerm.Consistency.b_measφ' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.LSTerm.Consistency.b_trialθ' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.LSTerm.Consistency.b_trialφ' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.LSTerm.Consistency.b_αmin' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.LSTerm.Consistency.b_rej' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.LSTerm.Consistency.b_switch' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.LSTerm.Consistency.b_soc_rej' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.LSTerm.Consistency.b_reached' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.LSTerm.Consistency.b_Jmin' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.LSTerm.Consistency.ls_bound_attained' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.IpmV021.LSTerm.Consistency.fm_unfloored_val' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.IpmV021.LSTerm.Consistency.fm_reached' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.LSTerm.Consistency.fm_socCount' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.LSTerm.Consistency.fm_window' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.LSTerm.Consistency.fm_Jwin' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.LSTerm.Consistency.fm_Jmin' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.LSTerm.Consistency.ls_window_attained' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.IpmV021.LSTerm.Consistency.ls_floored_attained' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.IpmV021.LSTerm.Consistency.ls_consistent_fires' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.IpmV021.LSTerm.lsOut_trials_le_rungs' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.LSTerm.lsOut_rungs_le' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.LSTerm.lsOutCap_trials_le_rungs' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.LSTerm.lsOut_not_endsBy_le' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.LSTerm.ls_cap_dead' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.LSTerm.Jmin_half_floor_le' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.LSTerm.ls_cap_dead_default' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.SocCommit.commit_toS' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.SocCommit.lrun_toS' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.SocCommit.commitS_pmax_zero' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.SocCommit.commitS_none_cases' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.SocCommit.commitS_none_ref_or_socF' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.IpmV021.SocCommit.commit_none_ref_fails_soc' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.IpmV021.SocCommit.lsOut_commitS' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.SocCommit.commitS_shape_step' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.SocCommit.commitS_mono_step' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.SocCommit.commitS_none_lands_admissible' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.IpmV021.SocCommit.a7_literal_breaks_T1' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.SocCommit.commitS_none_tag' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.SocCommit.v021S_T1' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.SocCommit.v021S_T1_mono' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.SocCommit.v021S_no_cycle' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.SocCommit.v021S_theta_tendsto' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.SocCommit.scSeq_x' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.SocCommit.sc_curM' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.SocCommit.cmP_switching_iff' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.SocCommit.scSeq_tail' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.SocCommit.sc_reject0' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.SocCommit.sc_reject1' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.SocCommit.sc_run' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.SocCommit.sc_theta_pos' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.SocCommit.soc_consistent' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.SocCommit.soc_consistent_active' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.SocCommit.soc_consistent_fires' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.SocCommit.lrunS_none_excOK' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.SocCommit.v021S_theorem2' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.LSTerm.lsOut_soc_evaluable' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.LSTerm.no_soc_after_eval_error' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.LSTerm.Jmin_eq_zero_of_le' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.LSTerm.capIdx_zero' depends on axioms: [propext]
+'GlobalizationProofs.IpmV021.SocCommit.commitS_eval_error' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.FilterParams.gstrategy_none' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.Gate.gated_none' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.Gate.gated_switching_iff' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.Gate.acceptable_gated_iff' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.Gate.accPt_gated_iff' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.Gate.ls_terminates_alphaMin_gated' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.IpmV021.Gate.ls_capped_floored_gated' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.Gate.lsOut_restore_theta_pos23_gated' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.IpmV021.Gate.window_at_feasible_gated' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.Gate.alphaMin23_of_le' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.FilterCriticality.wb_fTail_false_of' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.FilterCriticality.wb_fTail_crit_tendsto_of' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.FilterCriticality.wb_nonopt_eventually_fstep_of' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.FilterCriticality.wb_theorem2_of' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.SocCommit.ptStep_lands_admissible' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.IpmV021.SocCommit.ptStep_shape' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.SocCommit.ptRun_no_cycle' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.SocCommit.ptRun_theta_tendsto' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.SocCommit.v021S_liminf_of' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.A7.accPtG_keep_cases' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.A7.accPtG_aug_cases' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.A7.accG_accPtG' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.A7.ladderKeep_closed_gate' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.A7.accG_of_open_ftype' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.A7.accG_of_htype' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.A7.accG_closed_iff' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.A7.accE_gated_iff' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.A7.accPt_gated_iffG' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.A7.socReached_gated_iff' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.A7.lsOut_commitA7' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.A7.v021A_ls_terminates' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.A7.commitA7_none_form' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.A7.commitA7_none_lands_admissible' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.IpmV021.A7.commitA7_shape_step' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.A7.commitA7_mono_step' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.A7.v021A_T1' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.A7.v021A_T1_mono' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.A7.commitA7_none_ptStep' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.A7.v021A_no_cycle' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.A7.v021A_theta_tendsto' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.A7.lrunA7_none_excOK' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.A7.acceptable_open_iff' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.A7.accPtG_open_iff' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.A7.commitA7_open_commitS' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.A7.v021A_margin' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.A7.v021A_theorem2' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.A7Consistency.gc_curM' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.A7Consistency.gc_trial' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.A7Consistency.gc_next' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.A7Consistency.gc_notin' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.A7Consistency.gc_sw' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.A7Consistency.gc_arm' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.A7Consistency.gc_keep' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.A7Consistency.gc_open' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.A7Consistency.gc_closed' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.A7Consistency.gc_acc' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.A7Consistency.gc_commit0_closed_keep' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.IpmV021.A7Consistency.gc_run' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.A7Consistency.gc_init' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.A7Consistency.gc_fires' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.A7Consistency.gaSeq_x' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.A7Consistency.ga_curM' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.A7Consistency.gaSeq_filter' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.A7Consistency.ga_trial' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.A7Consistency.ga_run' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.A7Consistency.ga_fires' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.A7Consistency.ho_commit' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.A7Consistency.rv_curM' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.A7Consistency.rv_sw' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.A7Consistency.rv_harm' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.A7Consistency.rv_acc' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.A7Consistency.rv_rej0' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.A7Consistency.rv_reached' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.A7Consistency.so_open' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.A7Consistency.so_rej0' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.A7Consistency.so_reach' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.A7Consistency.so_commit' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.A7Consistency.so_lsOut' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.A7Consistency.rv_gated_reject' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.A7Consistency.review_soc_counterexample' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]

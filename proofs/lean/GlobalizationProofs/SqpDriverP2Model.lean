@@ -3,9 +3,9 @@ import GlobalizationProofs.SqpDriverBookPrefix
 /-!
 # The SQP driver transition model, P2: the rule-5 witnesses (pin ef0cc6796)
 
-Status: **P2. UNREVIEWED** (PROCESS rule 2). Code pin `ef0cc6796` (tag `v0.2.0`). PROCESS rule 5.
+Status: **P2. REVIEWED 2026-12-16 (GlobalizationProofs/README.md, SQP driver P2 sign-off)**. Code pin `ef0cc6796` (tag `v0.2.0`). PROCESS rule 5.
 Sections 6-8 and the restated `p2_stay`, `p2_se1` were added in the P2 review fix round
-(`contracts/README.md` corrections 27-29), UNREVIEWED.
+(`contracts/README.md` corrections 27-29), covered by the same sign-off.
 
 Extends the CONTRACT-LEVEL consistency model of `SqpDriverModel` (one variable, ONE equality
 row, `f(x) = (1 - 2x)²`, `c(x) = 1 - x`, every evaluation at its own point, `h = |c(x)|`) and
