@@ -130,6 +130,13 @@
   re-derived it.
 - **Changed (same configuration): the restoration exit test is KLV Algorithm 2's**,
   h <= beta min(tau, h(x_resto)), where the funnel required h <= tau and h <= beta h(x_resto).
+- **Changed (same configuration): the funnel's initial width is KLV 2026 Table 1's**,
+  tau_0 = max(100, 1.25 h_0) (the SQP engine's funnel uses the same values), where it was
+  max(1, 1.5 h_0) (Uno's option defaults). At a feasible start the width of 1 held every iterate
+  on the funnel's edge with steps of about 1e-5: HS84 and HS85 reached the iteration limit, and
+  now solve in 69 and 30 iterations. On the 142 problems with `acceptance_mode = funnel`: solved
+  131 against 127 (HS84, HS85, NET3, YORKNET newly solved, none lost), no wrong answer; BT7 and
+  DECONVC end at another local minimum (360.38 for 306.5; 2.57e-3, the filter's, for 8.1e-8).
 - **Added: experimental `ipm.published_multiplier_estimate` (id 23; off by default).**
   Waechter-Biegler 2006 Sec. 3.6 / Ipopt's least-squares starting multipliers: the right-hand side
   of (36) carries the bound multipliers (grad f - z_L + z_U on the variables, the slacks' bound
