@@ -139,10 +139,73 @@ TEST(PublishedInertiaCorrection, EveryShiftFollowsAlgorithmIcUnderTheNewSearch) 
     expect_algorithm_ic_shifts(run(with_key(o)));
 }
 
+// The duplicated circle rows of step_residual_fixture.h plus a third variable whose objective
+// term -50 x2^2 is concave and which its own row pins at x2 = 0. The reduced Hessian never sees
+// x2 (the row fixes it), so the inertia is right on that block and no inertia correction is asked
+// for there; but from x2 = 1 the step carries d2 = -1 through the curvature -100, which fails
+// Chiang & Zavala's test (d'(W + Sigma + delta_w I) d + max((lambda+)'(J d), 0) >= kappa d'd)
+// whatever the rest of the step is, until delta_w is near 100.
+//
+// Why both parts. The guard tests the direction only when the factorization's perturbed-pivot
+// count is positive (MKL Pardiso, which perturbs the duplicated rows' zero pivots) or absent
+// (Accelerate reports none, so every factorization is tested). On the circle rows alone the
+// failure came from the direction MKL's perturbed pivots produce; Accelerate does not perturb
+// those pivots the same way (its inertia report of the singular matrix sends the ordinary
+// correction to shift it first), so there the direction passed and the guard never re-ran. The
+// pinned concave direction fails the test on any factorization, so the scenario no longer depends
+// on how a backend treats a singular matrix; the duplicated rows keep MKL testing the direction.
+class CircleRowsAndAPinnedConcaveVariable final : public hven::Nlp {
+  public:
+    static constexpr int kCopies = 2;
+    hven::NlpDimensions dimensions() const override { return {3, kCopies + 1, 2 * kCopies + 1, 3}; }
+    void bounds(hven::VecRef xl, hven::VecRef xu, hven::VecRef gl, hven::VecRef gu) const override {
+        xl.setConstant(-5.0);
+        xu.setConstant(5.0);
+        gl.head(kCopies).setConstant(2.0);
+        gu.head(kCopies).setConstant(2.0);
+        gl[kCopies] = 0.0;
+        gu[kCopies] = 0.0;
+    }
+    double eval_f(hven::ConstVecRef x) const override { return x[0] + x[1] - 50.0 * x[2] * x[2]; }
+    void eval_grad_f(hven::ConstVecRef x, hven::VecRef g) const override {
+        g << 1.0, 1.0, -100.0 * x[2];
+    }
+    void eval_g(hven::ConstVecRef x, hven::VecRef g) const override {
+        g.head(kCopies).setConstant(x[0] * x[0] + x[1] * x[1]);
+        g[kCopies] = x[2];
+    }
+    void jacobian_structure(hven::IndexVecRef r, hven::IndexVecRef c) const override {
+        for (int i = 0; i < kCopies; ++i) {
+            r[2 * i] = i;
+            c[2 * i] = 0;
+            r[2 * i + 1] = i;
+            c[2 * i + 1] = 1;
+        }
+        r[2 * kCopies] = kCopies;
+        c[2 * kCopies] = 2;
+    }
+    void eval_jacobian(hven::ConstVecRef x, hven::VecRef v) const override {
+        for (int i = 0; i < kCopies; ++i) {
+            v[2 * i] = 2.0 * x[0];
+            v[2 * i + 1] = 2.0 * x[1];
+        }
+        v[2 * kCopies] = 1.0;
+    }
+    void hessian_structure(hven::IndexVecRef r, hven::IndexVecRef c) const override {
+        r << 0, 1, 2;
+        c << 0, 1, 2;
+    }
+    void eval_hessian(hven::ConstVecRef, double s, hven::ConstVecRef lambda,
+                      hven::VecRef v) const override {
+        const double circle = 2.0 * lambda.head(kCopies).sum();
+        v << circle, circle, -100.0 * s;
+    }
+    std::string name() const override { return "CircleRowsAndAPinnedConcaveVariable"; }
+};
+
 // The perturbed-pivot curvature guard's re-runs under the key take Algorithm IC's next trial, not
-// the v0.2.0 ladder's (max(initial, 8 x) then 64 x): on the duplicated circle rows (singular KKT,
-// perturbed pivots on the sparse arm) the guard fails the curvature test, and every shifted row's
-// total is still the IC sequence.
+// the v0.2.0 ladder's (max(initial, 8 x) then 64 x): on the problem above the guard fails the
+// curvature test on either backend, and every shifted row's total is still the IC sequence.
 TEST(PublishedInertiaCorrection, TheCurvatureGuardsShiftsFollowAlgorithmIc) {
     IpmOptions o; // the 0.2.1 default: both keys on
     o.common.verbosity = hven::Verbosity::kSilent;
@@ -152,9 +215,9 @@ TEST(PublishedInertiaCorrection, TheCurvatureGuardsShiftsFollowAlgorithmIc) {
     hven::IpmSolver solver(o);
     RowSink sink;
     solver.attach_trace(&sink);
-    hven::Problem problem(std::make_shared<hven_test_step_residual::CircleRows>(2));
+    hven::Problem problem(std::make_shared<CircleRowsAndAPinnedConcaveVariable>());
     SolveRun r;
-    r.result = solver.solve(problem, (Eigen::VectorXd(2) << 1.5, 0.5).finished());
+    r.result = solver.solve(problem, (Eigen::VectorXd(3) << 1.5, 0.5, 1.0).finished());
     r.rows = sink.rows;
     ASSERT_GT(hven_test_step_residual::counter(r.result, "ipm.curvature_test_failures"), 0)
         << "vacuous: the guard never re-ran the factorization";
