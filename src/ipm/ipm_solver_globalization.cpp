@@ -2335,7 +2335,12 @@ void FunnelAcceptance::initialize_bounds(double theta_0) {
         keep_width_ = false;
         return;
     }
-    // (init): τ = max(τ̄, κ̄·θ₀).
+    // (init): τ = max(τ̄, κ̄·θ₀); KLV 2026 Table 1's τ̄ and κ̄ under the published update.
+    if (published_width_update_) [[unlikely]] {
+        width_ = std::max(kFunnelPublishedInitialUpperBound,
+                          kFunnelPublishedInfeasibilityFactor * theta_0);
+        return;
+    }
     width_ = std::max(kFunnelInitialUpperBound, kFunnelInfeasibilityFactor * theta_0);
 }
 

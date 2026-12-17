@@ -155,19 +155,21 @@ TEST(FunnelAcceptance, WidthUpdateFloorDominates) {
 }
 
 // KLV 2026 Eq. (13) under the experimental `ipm.line_search_alpha_min`
-// (set_published_width_update): τ⁺ = (1−κ)·θ_trial + κ·τ. τ = 6.0, current θ = 4.0, trial θ = 2.0 ⇒
-// τ⁺ = 0.5·2 + 0.5·6 = 4.0 (strategy 1: 5.9994). With θ flat (current = trial = 2.0, inside β·τ)
-// strategy 1 moves τ by β only; (13) halves the gap τ − θ at each h-type step: 4.0 → 3.0 → 2.5.
+// (set_published_width_update): τ⁺ = (1−κ)·θ_trial + κ·τ. θ₀ = 96 ⇒ τ = max(100, 1.25·96) = 120
+// (Table 1's τ̄, κ̄ under the key); current θ = 96, trial θ = 48 ⇒ τ⁺ = 0.5·48 + 0.5·120 = 84. With θ
+// flat (current = trial = 48, inside β·τ) (13) halves the gap τ − θ at each h-type step: 84 → 66
+// → 57. Off the key (strategy 1, τ̄ = 1, κ̄ = 1.5): τ = 6 from θ₀ = 4, and a flat step moves τ by β.
 TEST(FunnelAcceptance, PublishedWidthUpdateIsKlvEquation13) {
     FunnelAcceptance a;
     a.set_published_width_update(true);
-    FunnelPrimeRejecting(a, 4.0, 10.0); // τ = 6.0
-    ASSERT_TRUE(FunnelHType(a, 4.0, 2.0));
-    EXPECT_DOUBLE_EQ(a.funnel_width(), 4.0);
-    ASSERT_TRUE(FunnelHType(a, 2.0, 2.0));
-    EXPECT_DOUBLE_EQ(a.funnel_width(), 3.0);
-    ASSERT_TRUE(FunnelHType(a, 2.0, 2.0));
-    EXPECT_DOUBLE_EQ(a.funnel_width(), 2.5);
+    FunnelPrimeRejecting(a, 96.0, 200.0); // τ = 120
+    ASSERT_DOUBLE_EQ(a.funnel_width(), 120.0);
+    ASSERT_TRUE(FunnelHType(a, 96.0, 48.0));
+    EXPECT_DOUBLE_EQ(a.funnel_width(), 84.0);
+    ASSERT_TRUE(FunnelHType(a, 48.0, 48.0));
+    EXPECT_DOUBLE_EQ(a.funnel_width(), 66.0);
+    ASSERT_TRUE(FunnelHType(a, 48.0, 48.0));
+    EXPECT_DOUBLE_EQ(a.funnel_width(), 57.0);
 
     FunnelAcceptance b; // off: strategy 1
     FunnelPrimeRejecting(b, 4.0, 10.0);

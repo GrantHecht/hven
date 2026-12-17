@@ -21,6 +21,13 @@ inline constexpr double kFunnelBeta = 0.9999;
 /// Convex-combination coefficient kappa in (0,1) in the width update
 /// (KLV Eq. (13) / update strategy 1; option "funnel_kappa" = 0.5).
 inline constexpr double kFunnelKappa = 0.5;
+/// (init) tau-bar and kappa-bar under the experimental `ipm.line_search_alpha_min`: KLV 2026
+/// Table 1 (tau-bar = 100, kappa-bar = 1.25), the values of the paper's experiments and of the
+/// SQP engine's funnel (kFunnelTauBar, kFunnelKappaBar). Uno's option defaults (1.0, 1.5, above)
+/// belong to its trust-region preset; at a feasible start (theta_0 = 0) a width of 1 in the
+/// problem's own units held the line-search funnel to steps of alpha ~ 1e-5 on HS84 and HS85.
+inline constexpr double kFunnelPublishedInitialUpperBound = 100.0;
+inline constexpr double kFunnelPublishedInfeasibilityFactor = 1.25;
 
 /// @brief Concrete scalar-funnel strategy on the switching skeleton: replaces
 /// the filter's SET of (theta, f) pairs with ONE scalar — an upper bound on the
@@ -42,7 +49,9 @@ inline constexpr double kFunnelKappa = 0.5;
 ///
 /// Formulation:
 ///  (1) Width init from theta_0 (first current infeasibility after a reset(),
-///      captured lazily by the base): tau = max(tau_bar, kappa_bar * theta_0).
+///      captured lazily by the base): tau = max(tau_bar, kappa_bar * theta_0); tau_bar = 1,
+///      kappa_bar = 1.5, or KLV 2026 Table 1's 100 and 1.25 under the experimental
+///      `ipm.line_search_alpha_min`.
 ///  (2) Verdicts:
 ///      (2a) MEMBERSHIP, every trial: theta_trial <= tau.
 ///      (2b) H-type sufficient reduction: theta_trial <= beta*tau. Since
