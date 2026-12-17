@@ -69,3 +69,21 @@ TEST(FunnelKlv, TheWidthIsKeptAcrossBarrierParameterEvents) {
                                            1.0, 1.0));
     EXPECT_DOUBLE_EQ(klv.funnel_width(), 1.0);
 }
+
+// The restoration exit of KLV 2026 Algorithm 2 is h <= beta min(tau, h(x_resto)): with the stashed
+// width 1 and h(x_resto) = 2, h = 0.99995 is inside the width but not beta inside it.
+TEST(FunnelKlv, TheRestorationExitIsBetaInsideTheWidth) {
+    FunnelAcceptance plain, klv;
+    klv.set_published_width_update(true);
+    for (FunnelAcceptance *f : {&plain, &klv}) {
+        EXPECT_FALSE(f->is_iterate_acceptable(pm(0.5, 0.0, 0.0), pm(5.0, 0.0, 0.0),
+                                              pm(0.0, 0.0, 0.0), 1.0, 1.0));
+        ASSERT_DOUBLE_EQ(f->funnel_width(), 1.0);
+        f->notify_switch_to_feasibility(pm(0.5, 0.0, 0.0));
+    }
+    EXPECT_TRUE(
+        plain.is_infeasibility_sufficiently_reduced(pm(2.0, 0.0, 0.0), pm(0.99995, 0.0, 0.0)));
+    EXPECT_FALSE(
+        klv.is_infeasibility_sufficiently_reduced(pm(2.0, 0.0, 0.0), pm(0.99995, 0.0, 0.0)));
+    EXPECT_TRUE(klv.is_infeasibility_sufficiently_reduced(pm(2.0, 0.0, 0.0), pm(0.9998, 0.0, 0.0)));
+}

@@ -45,6 +45,8 @@
   it), and h does not depend on mu, so a new barrier subproblem keeps tau; it is derived anew,
   max(1, 1.5 h), only at a phase boundary and at a restoration entry. Before, every mu event
   re-derived it.
+- **Changed (same configuration): the restoration exit test is KLV Algorithm 2's**,
+  h <= beta min(tau, h(x_resto)), where the funnel required h <= tau and h <= beta h(x_resto).
 - **Added: experimental `ipm.published_multiplier_estimate` (id 23; off by default).**
   Waechter-Biegler 2006 Sec. 3.6 / Ipopt's least-squares starting multipliers: the right-hand side
   of (36) carries the bound multipliers (grad f - z_L + z_U on the variables, the slacks' bound

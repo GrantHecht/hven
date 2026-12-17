@@ -2428,6 +2428,11 @@ bool FunnelAcceptance::is_infeasibility_sufficiently_reduced(const ProgressMeasu
     // the live width (well-defined; the seam only tests for exit during the
     // phase). See (5a) in funnel_acceptance.h.
     const double effective_width = in_feasibility_phase_ ? stashed_width_ : width_;
+    // KLV 2026 Algorithm 2: h(x^) <= beta min(tau, h(x_resto)) -- the margin beta on the width
+    // too (experimental `ipm.line_search_alpha_min`).
+    if (published_width_update_) [[unlikely]]
+        return trial.infeasibility <=
+               kFunnelBeta * std::min(effective_width, reference.infeasibility);
     return trial.infeasibility <= effective_width &&
            trial.infeasibility <= kFunnelBeta * reference.infeasibility;
 }

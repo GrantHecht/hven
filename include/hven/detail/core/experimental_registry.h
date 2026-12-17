@@ -117,7 +117,8 @@
       "Eq. (10), m(d) >= 0.999 theta^2 on the full direction's model reduction (no theta_min "    \
       "gate), in place of W&B 2006 (19), and its width is kept across barrier-parameter events "  \
       "(KLV's width never grows; it is derived anew only at a phase boundary or a restoration "   \
-      "entry); the filter's reset heuristic may clear "                                           \
+      "entry), and a nested restoration phase returns when h <= beta min(tau, h at the entry) "   \
+      "(KLV Algorithm 2); the filter's reset heuristic may clear "                                \
       "the filter 5 times per phase, not per barrier subproblem. Then, in "                                  \
       "order: feasibility restoration when advanced.restoration_mode configures it and the "      \
       "entry is permitted (under kL1Nested a phase that returned to the original problem does "  \
