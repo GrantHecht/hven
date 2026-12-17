@@ -1673,3 +1673,197 @@ Wächter & Biegler 2006, cited by section and equation number only.
   passes, any inertia statement, floating point beyond `e₁`, `e₂`.
 - Audit: 475 → 530 entries in `globalization-axioms.txt`, the 475 earlier entries byte-identical;
   `axioms.txt` and `qp-kernel-axioms.txt` unchanged; standard axioms only, no `sorryAx`.
+
+**2026-12-16 — SQP driver model, P1 long push (`SqpDriverRun`, `SqpDriverCases`).** Status:
+**REVIEWED 2026-12-16 (independent review @ d1741ec25 and dc1f9c46c; lead check @ 0c1ffb925)** (PROCESS rule 2; statements approved by the lead at `12ca39b20`). Code pin `ef0cc6796` (tag `v0.2.0`). Every row is a statement about the MODEL of
+`SqpDriver.lean`; model↔code completeness, for normal returns, is not a Lean theorem (push-site
+census plus the Linux replay, `contracts/LINUX-WORKLIST.md` LBL-0). Tolerance gaps in every row: ℝ width (FP-11),
+ℝ `h` (FP-9), NaN fails every comparison (FP-15), `FunnelStrategy` only, production build only.
+Scope: normal returns only. Exception unwinding (callback and evaluation throws,
+`record_interrupted_solve`) is out of scope and has no arm or constructor (P1 review fix round
+2026-12-16, finding 3).
+- **`runMajor`** (`SqpDriverRun`): the body of `RunMajorSig`, `finish ∘ branch`. `branch` is the
+  routing if-cascade of S:8965-11909 in code order; `finish` makes each leaf's writes verbatim
+  from its `Major` constructor, reusing `restoStep` at the four requesters. Definition, no
+  theorem. `Ans` gains `rbBest` (the rollback's best, S:9461-9464) so that `runMajor` is a
+  function of its answers.
+- **`accept_has_step`** (`SqpDriverCases`): on admitted answers an accepted verdict on the
+  optimal branch has a trial point. Consumes QP-14 [R] (new at the re-pin; size half on QP-2 [I]).
+  The model's `p = none` reading of an optimal answer is faithful only under QP-15 (ASSUMED; an
+  open code defect, planned v0.2.1 guard): a non-finite optimal step is excluded by assumption,
+  not routed, and the code's zero-step test may take it to the unjudged ZERO accept
+  (UNREVIEWED: review fix 3, correction 30).
+- **`runMajor_sound` / `runMajor_complete` / `runMajor_cases`**: `Major` is the graph of
+  `runMajor` on answers admitted by `AnsOk` and restoration answers admitted at the path's
+  request (`RestoAnsOk`). Soundness assumes QP-14 only; completeness assumes nothing (the 26
+  guards are pairwise exclusive). Model match-completeness, not code completeness (which, for
+  normal returns, is the census plus the replay).
+- **Transcription lemmas** (`SqpDriverTranscription`): `major_<leaf>_iff` for each of the 26
+  constructors states exactly when a major ends at that leaf (the label table's guard over
+  admitted answers, the sub-labels) and what it writes; each docstring repeats its
+  constructor's anchor and "INVALIDATED BY" line. They record the permissive half of the
+  corrected ST-2 set as guard facts: F1's guard has no floor conjunct, and the rung guards
+  exclude only a shrink rung at the floor. The restoration shell: `restoStep_refuse` (RS-1/RS-2
+  refusals are frames), `restoStep_admitted` (RS-4/RS-13 the outcomes past the refusals: a resume or an exit, from
+  the first phase or the continuation; the continuation's budget refusal does not occur, since the
+  P1 model correction, correction 33, and the statement has no refusal disjunct),
+  `restoStep_entries` (entries count admissions, finding 5), `restoStep_frame` (the shell never
+  commits or arms the rollback), `restoStep_resumed` (RS-8 writes), `restoStep_exited`
+  (RS-10/11/15: only `x`, `λ`, `atStart`, the latch and the book move; `exitState` writes
+  `atStart := false` on a kept restored point since the P1 review fix round 2026-12-16, finding 2).
+  Model statements.
+  `qpIn_pending` / `ansOk_qp_pending` (P1 review fix round 2026-12-16, finding 1): the QP
+  dispatch's input is the post-build, PRE-dispatch state `preDispS`, so it carries the pending
+  rung the code reads at S:10292-10295 and S:6942 before the S:10405 clear; the ladder takes the
+  same input, the SOC the post-dispatch one.
+- **Exhaustiveness** (`SqpDriverInvariants`): `Label.mem_all`, `Label.all_nodup`,
+  `Label.all_length` (22 labels); `Label.pushSite_sorted`, `Label.pushSite_injective` (22
+  distinct push lines of S at the pin, in push-site order); `Leaf.label_surjective`; the
+  outcome-arm table `Leaf.ArmOk`/`Leaf.ContOk` with `major_term_arm`, `major_cont_leaf`,
+  `arm_coverage`. With `runMajor_cases` and `accept_has_step` this is model match-completeness.
+- **Mirror invariant** (`SqpDriverInvariants`): `mirror_step` (every continuing major preserves
+  `fs.isSome ↔ funnel.full`, with the companion `fs.isSome → started`) and `mirror_reach` (on
+  reachable states from `Init`; `Init` states `funnel.full = false` since the lead's ruling on
+  notes §7 correction 8, option (A), 2026-12-16: [R] by construction, S:4380-4384 and FH:469;
+  `reset()` FC:20-31 does not clear the flag).
+- **At most one mutating verdict commits** (FH:227-235; `SqpDriverInvariants`): `judge_tau`
+  (only `acceptH` moves the width), `vOut_width` (the verdict pipeline's up to three `judge`
+  calls and the slack-reset retraction leave the major-start width or ONE h-type update of it by
+  the committed context, with an `acceptH` verdict), `f1J_width`, `commit_width` (the major
+  form: on the admitted answers the `Major` witness used, with the leaf's guard and its label
+  computed from them, the width is unchanged or ONE `upd` at THAT leaf's context, `f1Ctx …` for
+  a failure step and `(vOut …).ctx` for an accept, with verdict `acceptH`; restated in the P1
+  review fix round 2026-12-16, finding 5). The FH:227-235 contract is a lemma of the model, not
+  an assumption.
+- **Rule-5 consistency model** (`SqpDriverModel`, lead condition 4; rebuilt in the P1 review
+  fix round 2026-12-16, finding 4): a CONTRACT-LEVEL consistency witness. One variable, ONE
+  equality row (`me = 1`, `mi = 0`, no bounds), `f(x) = (1 - 2x)²`, `c(x) = 1 - x`, every opaque
+  carrier `Unit` (the equality basis is `Bool` since the P2 review fix round,
+  `contracts/README.md` correction 27; every basis of this run is `false`), shipped funnel
+  constants; `Ev` is the evaluation itself and `Sub` returns a
+  read-back evaluated at its own point, `Qp`/`Lad`/`Soc` are the weakest relations satisfying
+  their contract rows (QP-14 included). The QP and restoration answers satisfy the contract and
+  are NOT claimed to be what the real engines return (`pred = 1` is a recorded reading, not a
+  model's predicted decrease). A three-major run at `h > 0` (`x = 0, 0, ½, ¾`;
+  `h = 1, 1, ½, ¼`), each QP step inside its radius (`p = 1` at `Δ = 1`, `p = ½` at `Δ = ½`):
+  `REJECT_SHRINK/ARMIJO` (X1; trial `x = 1`, `f = 1`, `h = 0`), `ACCEPT/F·COMMIT` (A1; trial
+  and commit at `x = ½`), `LADDER_RESTORATION/RESUMED` (E2; RS-7's reduction resume at
+  `x_r = ¾`). Every witnessed hypothesis is proved by construction: `cm_valid`, `cm_Δmax`,
+  `cm_contract`, `cm_init`, `cm_full`, `cm_major0/1/2` (with `AnsOk` and `Resto` admitted),
+  `cm_admissible`, `cm_reach`, `cm_h_pos`, `cm_at_points` (every evaluation at its own point,
+  `h = |c(x)|`), `cm_step_fit`; non-vacuity of the P1 theorems by application: `cm_graph`
+  (`runMajor_complete`), `cm_mirror` (`mirror_reach`). The docstring lists what it does NOT
+  exercise: 19 of 22 labels (23 of 26 constructors), `acceptH`, the other reject causes,
+  `·STOPPED`, the floor, `Δ = +∞`, a step strictly inside the radius, a pending rung, the
+  failed-QP branch, the SOC, the slack reset, the override, the zero step, the full-step mode,
+  warm starts, R3, the feasible resume, refusals and exits, inequality rows and bounds, the
+  sub-driver role, any non-finite BRANCH (NaN appears only as an inert recorded value: the
+  watchdog residual and the infeasible QP's prediction), the limits. It does not witness the P2 statements; the
+  conditional P2 theorem `se1_request_or_floorExit` takes `hroute`, which is EMPIRICAL and
+  ORACLE-DEPENDENT, as a hypothesis, and this model neither witnesses nor uses it.
+- **P1 review fix round (2026-12-16).** The lead's rulings on the review of `d1741ec25`, findings
+  1-6, are applied (`contracts/README.md` corrections 18-23): the QP oracle sees the pending rung
+  (`preDispS`, `qpIn_pending`, `ansOk_qp_pending`); `exitState` writes `atStart` and keeps `λ`
+  on a stopped non-finite exit; exceptions are out of scope (normal returns only); the
+  consistency model above; `commit_width` tied to the leaf; the `/START` sub-label reads the
+  state's `atStart`. P1 stayed UNREVIEWED until the scoped re-review; it is now REVIEWED 2026-12-16 (independent review @ d1741ec25 and dc1f9c46c; lead check @ 0c1ffb925).
+- **P1 model correction (2026-12-16; UNREVIEWED; `contracts/README.md` corrections 31-34).** By
+  the lead's ruling, after the P1 sign-off at `0c1ffb925`: `resumeState` writes the sub's latch
+  (`latch := o.latch`, as both exits do; the code resumes with the stop set and stops at the next
+  C0 poll); the all-rows continuation gets no candidate (`Resto`, `RestoOk`: `none`, S:8414); the
+  continuation's budget refusal is removed from `restoStep` (unreachable in the code: R3's guard
+  at S:8411 is its negation on the same values, recorded in `r3`); `Ans.eqbB` / `Ans.dropB` are
+  read as the build's net equality-basis effect, B2's reduce refusal included (B2 fires only on
+  a stale major). `restoStep_admitted`'s statement was then strengthened (cleanup after review): its first
+  disjunct, the refusal that is never produced, is removed, and its uses adapted; no other theorem
+  statement changes. The statements that quantify over `Major`, `Resto`,
+  `RestoOk` or `restoStep` now range over the corrected definitions.
+
+**SQP driver P2 sign-off (2026-12-16).** The P2 entry below and the P1 model correction above
+(`contracts/README.md` corrections 24-34) are REVIEWED 2026-12-16: independent review
+@ `90726562e`, scoped re-review @ `3d9b14d79`, signed off. The clean-up after it (`3f5d4cdeb`: the
+impossible disjunct of `restoStep_admitted` removed; `2c0eab01f`: two docstrings) was checked by
+the lead. Reviewed means the statements and prose are faithful as scoped, nothing more. The
+per-entry and per-file "UNREVIEWED" tags for P2 and for corrections 24-34 are replaced by
+"reviewed 2026-12-16". QP-15 stays an ASSUMED row: the code does not enforce it yet.
+
+**2026-12-16 — SQP driver model, P2 (`SqpDriverFrames`, `SqpDriverRadiusBook`, `SqpDriverStay`,
+`SqpDriverRollback`, `SqpDriverBookPrefix`, `SqpDriverP2Model`).** Status: **UNREVIEWED**
+(PROCESS rule 2; statements approved by the lead at `12ca39b20`, with the rulings of 2026-12-16).
+Code pin `ef0cc6796` (tag `v0.2.0`). Every row is a statement about the MODEL of `SqpDriver.lean`
+(P1, reviewed). Tolerance gaps in every row: ℝ width (FP-11), ℝ `h` (FP-9), NaN fails every
+comparison (FP-15), `FunnelStrategy` only, production build only; the radius rows add exact ℝ
+halving (FP-1). Map of the notes' §4 items to theorems: `notes/sqp-driver-p1p2-statements.md` §8.
+- **Frames** (`SqpDriverFrames`, UNREVIEWED): the micro-steps and per-branch states leave `Δ`,
+  the book, the rungs, the rollback, `rej`/`counted` and `started` as the QP-9/EQ-7 [R] write
+  census says.
+- **P2-R** (`SqpDriverRadiusBook`, UNREVIEWED): `radius_ge_min_reach` (`Δ ≥ trust_region_min` on
+  every reachable state), with `shrunk_ge_of_not_floor`, `radius_ge_min_init/step/term`,
+  `subCfg_valid`, the census `major_radius`. Unconditional given `Cfg.Valid`.
+- **P2-B** (`SqpDriverRadiusBook`, `SqpDriverBookPrefix`, UNREVIEWED): `book_step`,
+  `entries_le_max_reach`, `entries_counts_admissions` (finding 5: `entries` counts admissions),
+  and the run statements `book_isSolveRun_prefix`, `resume_count_le_max_prefix`,
+  `accept_between_resumes_prefix` over a run of `n` continuing majors (APPROVED by the lead's
+  ruling, `contracts/README.md` correction 26). The `IsLeafRun` forms `book_isSolveRun`,
+  `resume_count_le_max_model`, `accept_between_resumes_model` were true but vacuous and are
+  RETIRED (deleted): `isLeafRun_impossible` (correction 24) shows no solve has infinitely many
+  continuing majors, and `cont_run_length_le` bounds a run of continuing majors by
+  `maxIter - iter₀ + 1` (the budget clock rises at every continuing major; a `ROLLBACK/MEASURE`
+  skips the exit test once).
+- **P2-ST2** (`SqpDriverStay`, UNREVIEWED): `rung_fresh` (QP-13), `rung_at_floor` (the
+  restrictive half of the corrected ST-2 set). The stay set is X1 / F2 / E1 / Z0 (Z0 added in the
+  P2 review fix round, `contracts/README.md` correction 27; Z0 keeps `x` and `Δ` and CLEARS the
+  rung set, `eqbHandoffZero_frame`). `stay_run_bounded_count` (`N ≤ 4·(A + Z) + 3`, `A` the
+  halving budget `⌊log₂(Δeff/Δmin)⌋₊ + [Δ₀ = ⊤]`, `Z` the number of Z0s; no conformance needed);
+  `z0_at_most_once` (`Z ≤ 1` along any run of majors whose answers conform to the new contract
+  row EQ-9: the equality basis's `on` bit is never turned back on inside the loop and the
+  hand-off turns it off; `EqbConform`, `MajorEqb`, `eqb_on_step`); and, RESTATED over such runs
+  with QP-14, `stay_run_bounded_sharp` (`N ≤ 4·(⌊log₂(Δeff/Δmin)⌋₊ + [Δ₀ = ⊤]) + 7`) and
+  `stay_run_bounded` (`N ≤ 5·(⌈log₂(Δeff/Δmin)⌉₊ + 3)`), with `Δeff = effRadius` the effective
+  start radius (`Δmax` at `+∞`) and `Δmax < ⊤` a hypothesis. EQ-9 is a CODE-FACING hypothesis,
+  [R] at the pin by its write census (`equality-basis.md`), asserted by the replay. Restates
+  `SqpTrustRegion.rejection_run_ends`, whose premise is false (finding 2).
+- **P2-SE1** (`SqpDriverStay`, UNREVIEWED): `rejectShrink_frame` (discharges `hfrozen`),
+  `rejectShrink_rungs`, `reject_floor_split`, and `se1_request_or_floorExit`, a CONDITIONAL
+  SCHEMA: its `hroute` (the route stays an elastic reject) is EMPIRICAL and ORACLE-DEPENDENT and
+  is the hypothesis; given it, the route ends in a request (X2) or a floor exit (T13) with the
+  book frozen. Its hypotheses are satisfiable: one witness per conclusion (`p2_se1`, on a
+  non-degenerate route since correction 29; `p2_se1_floorExit`, degenerate QP readings). Its
+  route has no Z0, so its termination needs no conformance (`stay_run_bounded_count`).
+- **P2-R2** (`SqpDriverRollback`, UNREVIEWED): `rollback_armed_only_by_commit`,
+  `rollback_some_started`, `rollback_retracts_first` (the funnel a rollback writes is `retract`
+  of the major-start funnel, `SqpRetraction.retract` on the projection: R2 discharged on the
+  model).
+- **P2-S3** (`SqpDriverRollback`, UNREVIEWED): `rej_reset_commit_resume`; `rollback_rej`
+  (`rej := r.rej + 1`, not 0).
+- **P2-hs** (`SqpDriverRollback`, UNREVIEWED): `zero_commit_width_untouched` (a zero-step commit
+  keeps the width and clears the judgement; `hx`, Z2, stays a hypothesis of `SqpZeroStep`).
+- **Rule-5 witnesses** (`SqpDriverP2Model`, UNREVIEWED; headline corrected in the P2 review fix
+  round, `contracts/README.md` correction 28): every theorem named in these P2 rows is applied to
+  a contract-level witness on the `SqpDriverModel` problem, except `isLeafRun_impossible` (a
+  refutation; its hypothesis is unsatisfiable by design); helper lemmas are exercised only
+  through the named theorems. The witnesses: the P1 run (P2-R, P2-B and its prefix forms, P2-S3,
+  the commit's snapshot), extended by an h-type commit and a second resume (`p2_accept_between`:
+  `accept_between_resumes_prefix`); a `ROLLBACK/MEASURE` from it (degenerate recorded
+  `kf = false`); a standalone zero-step commit at `x = 1`; a Z0 at `x = 1` with the equality basis
+  on, then the zero-step commit it leaves (`p2_z0_once`, `p2_stay_z0`: EQ-9, `z0_at_most_once`,
+  the three stay bounds; the `eqb.suspect` reading is recorded); a second configuration with
+  `Δinit = +∞`, `Δmax = 1/64`: X1 at `+∞`, a cold rung at the floor (the count form of the stay
+  bound, the rung lemmas), an X2 refused at the floor (`p2_reject`; DEGENERATE in its QP answer:
+  `p = -1/64` where the linearised row needs `p = 1`, correction 29), and from `x = 1` an X1 at
+  `+∞` then a `FLOOR_EXIT_REJECT` (the SE-1 route to the floor exit; DEGENERATE in its QP
+  readings: the linearised row forces `p = 0` at `x = 1`, `pred = 0` is recorded); a third
+  configuration with `Δinit = +∞`, `Δmax = 1`, `Δmin = ¾`: X1 at `+∞`, then an X2 at the floor
+  with the linearised step `p = 1` whose restoration EXITS (the sub-solve stops at `iterLimit`)
+  (`p2_se1`, the non-degenerate SE-1 request; `p2_entries_exited`: `entries_counts_admissions`;
+  `p2_reject_nondeg`; `p2_radius_parts`); `cont_run_length_le` on two runs. The header lists
+  what is not exercised: a shrink rung, `LADDER_RUNG`, longer stay runs (the first halving
+  already lands at the floor), a stay run mixing Z0 with X1 / F2 / E1, a Z0 reached from `Init`,
+  the sharp cases of `cont_run_length_le` and `stay_run_bounded_sharp`, a non-degenerate
+  `FLOOR_EXIT_REJECT`, the `/SUBPROBLEM` rollback.
+- **P2 review fix round (2026-12-16; UNREVIEWED; corrections 27-29).** Finding 1: Z0 in the stay
+  set, EQ-9 and `z0_at_most_once`, the two stay bounds restated (`cmSig`'s equality basis is now
+  `Bool`, a witness-only change in `SqpDriverModel`). Finding 2: the witness headline corrected
+  and the two unexercised theorems witnessed. Finding 6: the SE-1 request witness made
+  non-degenerate. Audit: `globalization-axioms.txt` grows 646 → 697 entries (51 appended, none
+  retired), axioms `propext`/`Classical.choice`/`Quot.sound` only, no `sorry`.

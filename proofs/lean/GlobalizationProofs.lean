@@ -47,3 +47,15 @@ import GlobalizationProofs.Nonsmooth.SocArmijo
 import GlobalizationProofs.IpmInertiaFree
 import GlobalizationProofs.IpmV021Commit
 import GlobalizationProofs.IpmV021Consistency
+import GlobalizationProofs.SqpDriver
+import GlobalizationProofs.SqpDriverRun
+import GlobalizationProofs.SqpDriverCases
+import GlobalizationProofs.SqpDriverTranscription
+import GlobalizationProofs.SqpDriverInvariants
+import GlobalizationProofs.SqpDriverModel
+import GlobalizationProofs.SqpDriverFrames
+import GlobalizationProofs.SqpDriverRadiusBook
+import GlobalizationProofs.SqpDriverStay
+import GlobalizationProofs.SqpDriverRollback
+import GlobalizationProofs.SqpDriverBookPrefix
+import GlobalizationProofs.SqpDriverP2Model
