@@ -6,8 +6,10 @@ import GlobalizationProofs.IpmV021Consistency
 
 **Status: PROVED; UNREVIEWED (PROCESS rule 2).** Statements approved by the lead (R1–R8, with
 changes and conditions; `notes/ipm-v021-soc-statements.md`). Kind (B): theorems about an
-ABSTRACT commit rule. **No hven code is cited or claimed**: no file or line is anchored here, and
-the rule is the one the statements note fixes, not a transcription of any code.
+ABSTRACT commit rule: the one the statements note fixes, not a transcription of any code as a
+whole. Single code facts are cited where used, pinned to commits (evaluability @ `a0a8f9b14`);
+`CommitS` itself is the UNGATED rule, and hven's rule under its experimental key is
+`IpmV021A7.CommitA7` (code @ `f17626a06`).
 
 **The rule.** `CommitS` is the reviewed `Commit` of `IpmV021Commit` (its four constructors
 copied verbatim, so `Commit ⊆ CommitS`, `commit_toS`; `Commit` itself is not changed) plus two
@@ -45,9 +47,12 @@ tagD condition 1). Every other lemma about tagged data is `private` to this file
 enforces that no public statement exposes it, which a naming convention alone would not. Every
 hypothesis re-established on tagged data is its own named (private) lemma (`tag_*`).
 
-**The θ_min gate (repair round 2026-12-17, finding F2).** `CommitS` over arbitrary data is the
-UNGATED rule (W&B05 (9)); the gated relation of WB06 A-5.8 with A-5.4's gate is its instance at
-`D.gated (some θmin)` (`IpmV021Gate`: `commitSG_none_cases`, `v021SG_*`). **Evaluability (F3):**
+**The θ_min gate (repair rounds 2026-12-17).** `CommitS` over arbitrary data is the UNGATED rule
+(W&B05 (9)). Its instance at `D.gated (some θmin)` is NOT WB06's gated rule: it augments on every
+Case-II accept, while WB06 A-7 augments only when (19) without the gate or (20) fails (review
+finding B1); the statements made about that instance were removed in repair round 2. WB06's rule
+is `IpmV021A7.CommitA7`; its Theorem 2 reaches this file's through `v021S_liminf_of`, the
+point-step theorems `ptRun_no_cycle`/`ptRun_theta_tendsto` and `PtStep`. **Evaluability (F3):**
 `SocReached` needs the first trial and the earlier corrected points evaluable and `socF`/`socH`
 carry `hev` (`commitS_eval_error`).
 
@@ -267,22 +272,27 @@ theorem commit_none_ref_fails_soc :
 /-- **Bridge to the line-search termination module**: every outcome of one line search that is
 not a restoration request is an unlabelled `CommitS` commit. An `LSOut.soc` outcome is `socF` or
 `socH` by the branch of its `AccPt`; `first` and `rung` outcomes are ladder commits
-(`lsOut_ladder_commit`). Exact reals (rule 7). -/
+(`lsOut_ladder_commit`, with its coherence `hcoh`: `CommitS` has no evaluability on the ladder, so
+a rung the search rejected as un-evaluable must not be acceptable in the model). Exact reals
+(rule 7). -/
 theorem lsOut_commitS {r : ℝ} {αtop αmin : X → ℝ} {S : SocRule X} {st : FSt X}
     {ExcOK : Exc → FSt X → FSt X → Prop} (o : LSOut P η D r αtop αmin S st)
+    (hcoh : ∀ α, Acceptable (P.strategy P.openRegion) η D st α → S.ev (D.trial st.x α))
     (hres : ¬ o.IsRestore) : ∃ st', CommitS P η D r αtop αmin S ExcOK none st st' := by
   cases o with
   | soc p hrej0 hreach hacc =>
     obtain ⟨hev, hacc⟩ := hacc
+    have hrej0' : ¬ Acceptable (P.strategy P.openRegion) η D st (αtop st.x) :=
+      fun ha => hrej0 ⟨hcoh _ ha, ha⟩
     rcases hacc with ⟨hm, hsw, harm⟩ | ⟨hm, hns, hp⟩
-    · exact ⟨_, .socF st p hrej0 hreach hm hsw harm hev⟩
-    · exact ⟨_, .socH st p hrej0 hreach hm hns hp hev⟩
+    · exact ⟨_, .socF st p hrej0' hreach hm hsw harm hev⟩
+    · exact ⟨_, .socH st p hrej0' hreach hm hns hp hev⟩
   | first hacc =>
-    obtain ⟨st', h⟩ := lsOut_ladder_commit (ExcOK := ExcOK) (.first hacc) (fun h => h) hres
+    obtain ⟨st', h⟩ := lsOut_ladder_commit (ExcOK := ExcOK) (.first hacc) hcoh (fun h => h) hres
     exact ⟨st', commit_toS P η D h⟩
   | rung j hj hrej0 hsoc hmin hprev hacc =>
     obtain ⟨st', h⟩ := lsOut_ladder_commit (ExcOK := ExcOK)
-      (.rung j hj hrej0 hsoc hmin hprev hacc) (fun h => h) hres
+      (.rung j hj hrej0 hsoc hmin hprev hacc) hcoh (fun h => h) hres
     exact ⟨st', commit_toS P η D h⟩
   | restore => exact absurd trivial hres
 
@@ -545,6 +555,150 @@ private theorem tag_bdd (αtop : X → ℝ) {seq : ℕ → FSt X} {L : ℝ}
 /-- The tagged θ sequence is the original one. -/
 private theorem tag_hSeq (αtop : X → ℝ) (seq : ℕ → FSt X) :
     hSeq (tagD D αtop seq) (tagSeq seq) = hSeq D seq := rfl
+
+/-! ## Point steps (repair round 2, 2026-12-17)
+
+A committed step to an arbitrary point (a corrected point, or a trial) judged at the top rung, on
+the ORIGINAL data. The conformed commit relation `A7.CommitA7` (WB06 A-7) has commits of this
+shape that are not `CommitS` commits; the run theorems here are stated on `D` only, so the tag
+device stays private (lead's tagD condition 1). -/
+
+/-- **A point step at the top rung.** A reference filter step of `D` (`ref`); or a step to any
+point `y` that passes the filter test, with (19) and (20) read on the model at `α = αtop x` and the
+filter unchanged (`keep`); or a step to any point `y` that passes the filter test, with ¬(19) at
+`αtop x` and (18) on `y`, the filter augmented by the open region of the current point (`aug`).
+Exact reals (rule 7). -/
+inductive PtStep (αtop : X → ℝ) : FSt X → FSt X → Prop
+  | ref (st st' : FSt X) (h : FilterRef P η D st st') : PtStep αtop st st'
+  | keep (st : FSt X) (y : X) (hm : (D.meas y).pair ∉ st.s)
+      (hsw : P.switching (curM D st) (D.model st.x (αtop st.x)) (αtop st.x))
+      (harm : armijo η (curM D st) (D.meas y) (D.model st.x (αtop st.x))) :
+      PtStep αtop st ⟨y, st.s⟩
+  | aug (st : FSt X) (y : X) (hm : (D.meas y).pair ∉ st.s)
+      (hns : ¬ P.switching (curM D st) (D.model st.x (αtop st.x)) (αtop st.x))
+      (hp : P.suffRed (curM D st) (D.meas y)) :
+      PtStep αtop st ⟨y, st.s ∪ P.openRegion (curM D st)⟩
+
+/-- A point step lands admissible, from ANY source. -/
+theorem ptStep_lands_admissible {αtop : X → ℝ} {st st' : FSt X}
+    (h : PtStep P η D αtop st st') : (curM D st').pair ∉ st'.s := by
+  cases h with
+  | ref _ h => exact filterRef_lands_admissible P η D h
+  | keep y hm => exact hm
+  | aug y hm _ hp =>
+    rintro (hin | hin)
+    · exact hm hin
+    · exact not_mem_openRegion_of_suffRed P hp hin
+
+/-- A point step keeps the filter up-closed and containing `F_0`, and never removes a pair. -/
+theorem ptStep_shape {αtop : X → ℝ} {st st' : FSt X} (h : PtStep P η D αtop st st')
+    (hup : FilterParams.UpClosed st.s) (hF0 : P.F0 ⊆ st.s) :
+    FilterParams.UpClosed st'.s ∧ P.F0 ⊆ st'.s ∧ st.s ⊆ st'.s := by
+  cases h with
+  | ref _ h =>
+    cases h with
+    | f => exact ⟨hup, hF0, subset_rfl⟩
+    | h => exact ⟨FilterParams.upClosed_union hup (P.upClosed_openRegion _),
+        hF0.trans Set.subset_union_left, Set.subset_union_left⟩
+    | restore => exact ⟨FilterParams.upClosed_union hup (P.upClosed_openRegion _),
+        hF0.trans Set.subset_union_left, Set.subset_union_left⟩
+  | keep => exact ⟨hup, hF0, subset_rfl⟩
+  | aug => exact ⟨FilterParams.upClosed_union hup (P.upClosed_openRegion _),
+      hF0.trans Set.subset_union_left, Set.subset_union_left⟩
+
+/-- The three shapes of a reference filter step, with the target spelled out. -/
+private theorem filterRef_cases {st st' : FSt X} (h : FilterRef P η D st st') :
+    (∃ α, 0 < α ∧ FStep (P.strategy P.openRegion) η D st α ∧
+        st' = ⟨D.trial st.x α, st.s⟩) ∨
+    (∃ α, 0 < α ∧ HStep (P.strategy P.openRegion) D st α ∧
+        st' = ⟨D.trial st.x α, st.s ∪ P.openRegion (curM D st)⟩) ∨
+    (∃ y, 0 < (curM D st).θ ∧ (D.meas y).pair ∉ st.s ∧ P.suffRed (curM D st) (D.meas y) ∧
+        st' = ⟨y, st.s ∪ P.openRegion (curM D st)⟩) := by
+  cases h with
+  | f α hα hf => exact Or.inl ⟨α, hα, hf, rfl⟩
+  | h α hα hh => exact Or.inr (Or.inl ⟨α, hα, hh, rfl⟩)
+  | restore y hθ hm hp => exact Or.inr (Or.inr ⟨y, hθ, hm, hp, rfl⟩)
+
+/-- The three shapes of a point step, with the target spelled out. -/
+private theorem ptStep_cases {αtop : X → ℝ} {st st' : FSt X} (h : PtStep P η D αtop st st') :
+    FilterRef P η D st st' ∨
+    (∃ y, (D.meas y).pair ∉ st.s ∧
+        P.switching (curM D st) (D.model st.x (αtop st.x)) (αtop st.x) ∧
+        armijo η (curM D st) (D.meas y) (D.model st.x (αtop st.x)) ∧ st' = ⟨y, st.s⟩) ∨
+    (∃ y, (D.meas y).pair ∉ st.s ∧
+        ¬ P.switching (curM D st) (D.model st.x (αtop st.x)) (αtop st.x) ∧
+        P.suffRed (curM D st) (D.meas y) ∧ st' = ⟨y, st.s ∪ P.openRegion (curM D st)⟩) := by
+  cases h with
+  | ref _ h => exact Or.inl h
+  | keep y hm hsw harm => exact Or.inr (Or.inl ⟨y, hm, hsw, harm, rfl⟩)
+  | aug y hm hns hp => exact Or.inr (Or.inr ⟨y, hm, hns, hp, rfl⟩)
+
+/-- Every point step of a run is a reference step of the TIME-TAGGED data (proof-internal). -/
+private theorem ptStep_tag (αtop : X → ℝ) (hαtop : ∀ x, 0 < αtop x) {seq : ℕ → FSt X} {k : ℕ}
+    (h : PtStep P η D αtop (seq k) (seq (k + 1))) :
+    FilterRef P η (tagD D αtop seq) (tagSeq seq k) (tagSeq seq (k + 1)) := by
+  rcases ptStep_cases P η D h with hr | ⟨y, hm, hsw, harm, he⟩ | ⟨y, hm, hns, hp, he⟩
+  · rcases filterRef_cases P η D hr with ⟨α, hα, hf, he⟩ | ⟨α, hα, hh, he⟩ |
+        ⟨y, hθ, hm, hp, he⟩
+    · have hx : (seq (k + 1)).x = D.trial (seq k).x α := by rw [he]
+      have hm' := hf.1
+      have harm := hf.2.2
+      simp only [trialM, ← hx] at hm' harm
+      exact tag_refF P η D αtop seq k hα (tag_trial_of_eq D αtop seq k hx) (by rw [he]) hm'
+        hf.2.1 harm
+    · have hx : (seq (k + 1)).x = D.trial (seq k).x α := by rw [he]
+      have hm' := hh.1
+      have hp := hh.2.2
+      simp only [trialM, ← hx] at hm' hp
+      exact tag_refH P η D αtop seq k hα (tag_trial_of_eq D αtop seq k hx) (by rw [he]) hm'
+        hh.2.1 hp
+    · exact tag_refR P η D αtop seq k hθ (by rw [he]) (by rw [he]; exact hm) (by rw [he]; exact hp)
+  · exact tag_refF P η D αtop seq k (hαtop _) (tag_trial_top D αtop seq k) (by rw [he])
+      (by rw [he]; exact hm) hsw (by rw [he]; exact harm)
+  · exact tag_refH P η D αtop seq k (hαtop _) (tag_trial_top D αtop seq k) (by rw [he])
+      (by rw [he]; exact hm) hns (by rw [he]; exact hp)
+
+/-- **Conditional schema: no cycling for a run whose tail is point steps.** If every step from
+`K` on is a point step (`hstep`), the run is not eventually periodic in `(θ, φ)`. `hL4` is W&B05
+Lemma 4's (28) (IL4). Stated on `D` only. One μ-phase (F9); exact reals (rule 7). -/
+theorem ptRun_no_cycle (hη : 0 < η) {αtop : X → ℝ} (hαtop : ∀ x, 0 < αtop x)
+    {seq : ℕ → FSt X} {K : ℕ} (hstep : ∀ k ≥ K, PtStep P η D αtop (seq k) (seq (k + 1)))
+    (hL4 : ∀ k, (curM D (seq k)).θ = 0 → ∀ α, 0 < α → D.model (seq k).x α < 0) :
+    ¬ ∃ K' p, 0 < p ∧ ∀ k ≥ K', (curM D (seq (k + p))).pair = (curM D (seq k)).pair := by
+  have hs : ∀ k ≥ K, FilterRef P η (tagD D αtop seq) (tagSeq seq k) (tagSeq seq (k + 1)) :=
+    fun k hk => ptStep_tag P η D αtop hαtop (hstep k hk)
+  exact filter_no_cycle_tail P η (tagD D αtop seq) hη (K := K + 1)
+    (fun k hk => hs k (by omega))
+    (filterRef_lands_admissible P η _ (hs K le_rfl)) (tag_L4 D αtop hL4)
+
+/-- **Conditional schema: θ → 0 for a run whose tail is point steps.** If every step from `K` on
+is a point step, the state at `K` is admissible and its filter contains `F_0`, `φ` is bounded
+below and the model is linear with a bounded slope (IL1, IL3), then `θ → 0` (W&B05 Theorem 1, from
+an admissible start). Stated on `D` only. One μ-phase (F9); exact reals (rule 7). -/
+theorem ptRun_theta_tendsto (hη : 0 < η) {M : ℝ} (hM : 0 < M) {s : X → ℝ} (hlin : D.Linear s)
+    {αtop : X → ℝ} (hαtop : ∀ x, 0 < αtop x) {seq : ℕ → FSt X} {K : ℕ}
+    (hstep : ∀ k ≥ K, PtStep P η D αtop (seq k) (seq (k + 1)))
+    (hF0 : P.F0 ⊆ (seq K).s) (hmK : (curM D (seq K)).pair ∉ (seq K).s)
+    (hbdd : ∃ L, ∀ k, L ≤ (curM D (seq k)).φ) (hslope : ∀ k, |s (seq k).x| ≤ M) :
+    Tendsto (hSeq D seq) atTop (𝓝 0) := by
+  obtain ⟨L, hL⟩ := hbdd
+  have hs : ∀ k ≥ K, FilterRef P η (tagD D αtop seq) (tagSeq seq k) (tagSeq seq (k + 1)) :=
+    fun k hk => ptStep_tag P η D αtop hαtop (hstep k hk)
+  have htail : IsRun (FilterRef P η (tagD D αtop seq)) (fun n => tagSeq seq (n + K)) := by
+    intro n
+    have e : n + 1 + K = n + K + 1 := by omega
+    show FilterRef P η _ (tagSeq seq (n + K)) (tagSeq seq (n + 1 + K))
+    rw [e]
+    exact hs _ (by omega)
+  have hF0' : P.F0 ⊆ (tagSeq seq (0 + K)).s := by
+    rw [Nat.zero_add]; exact tag_F0 P hF0
+  have hm0 : (curM (tagD D αtop seq) (tagSeq seq (0 + K))).pair ∉ (tagSeq seq (0 + K)).s := by
+    rw [Nat.zero_add]; exact tag_admissible D αtop hmK
+  have h := WB_theorem1_from P η (tagD D αtop seq) hη hM (tag_linear D αtop seq hlin) htail hF0'
+    hm0 ⟨L, fun n => tag_bdd D αtop hL _⟩ (fun n => tag_slope hslope _)
+  have h' : Tendsto (fun n => hSeq D seq (n + K)) atTop (𝓝 0) := by
+    rw [← tag_hSeq D αtop seq]; exact h
+  exact (tendsto_add_atTop_iff_nat K).mp h'
 
 /-- **Conditional schema: no cycling for SOC-enabled v0.2.1 runs (conditional on `hfin`, i.e.
 H-TINY, H-WD-FIN and H-SOFT-FIN).** As `v021_no_cycle`. SOC accepts are `none`, so they do not
@@ -945,6 +1099,67 @@ theorem v021S_theorem2 (Dc : CritData X) (hη0 : 0 < η) (hη1 : η < 1) {r : �
       exact il2_one_of_not_switching P Dc h2 (hcert k 1 hc hθ one_pos le_rfl) hns
   have hres := FilterCriticality.wb_theorem2 P T hη0 hη1 R h0 hL1 hM
     (s := fun z => s z.2) (fun z α => hlin z.2 α) hslope hL4 hIL2'
+    (lt_max_of_lt_left hCθ) (by linarith : 0 < Cφ + M)
+    (tagC_IL7θ P η Dc seq hIL7θ hT1)
+    (tagC_IL7φ P η Dc seq hη0 hη1 hlin hslope hCφ hIL7φ) hr0 hr1 hIL6
+    (fun k hk => (hr k hk).2)
+  exact hres
+
+/-- **WB05 Theorem 2's (51b) for an all-`none` SOC-enabled run from its run facts** (repair
+round 2, 2026-12-17). `v021S_theorem2`'s liminf with `FilterInit` replaced by what its proof reads
+of it — `θ → 0` (`hθ0`), admissibility, up-closure, `F_0 ⊆` and a positive θ-margin at every index
+(`hadm`, `hup`, `hF0`, `hmargin`) — so that it applies to a run that starts at a LATER state of an
+enclosing run (the tail of an `A7.CommitA7` run once the θ_min gate stays open,
+`A7.v021A_theorem2`). Same proof as `v021S_theorem2` (the selectively tagged `CriticalityRun`), with
+`FilterCriticality.wb_theorem2_of` in place of `wb_theorem2`. A **conditional schema**; scope as
+`v021S_theorem2`. Exact reals (rule 7). -/
+theorem v021S_liminf_of (Dc : CritData X) (hη0 : 0 < η) (hη1 : η < 1) {r : ℝ} (hr0 : 0 < r)
+    (hr1 : r < 1) {αmin : X → ℝ} {S : SocRule X} {ExcOK : Exc → FSt X → FSt X → Prop}
+    {seq : ℕ → FSt X}
+    (hrun : LRunS P η Dc.toLS r (fun _ => 1) αmin S ExcOK (fun _ => none) seq)
+    (hθ0 : Tendsto (hSeq Dc.toLS seq) atTop (𝓝 0))
+    (hadm : ∀ k, (curM Dc.toLS (seq k)).pair ∉ (seq k).s)
+    (hup : ∀ k, FilterParams.UpClosed (seq k).s) (hF0 : ∀ k, P.F0 ⊆ (seq k).s)
+    (hmargin : ∀ k, ∃ τ, 0 < τ ∧ ∀ m : Meas, m.θ < τ → m.pair ∉ (seq k).s)
+    {L : ℝ} (hL1 : ∀ k, L ≤ (curM Dc.toLS (seq k)).φ)
+    {M : ℝ} (hM : 0 < M) {s : X → ℝ} (hlin : Dc.toLS.Linear s)
+    (hslope : ∀ k, |s (seq k).x| ≤ M)
+    (hL4 : ∀ k, (curM Dc.toLS (seq k)).θ = 0 →
+      ∀ α, 0 < α → α ≤ 1 → Dc.toLS.model (seq k).x α < 0)
+    (hIL2 : ∀ ε, 0 < ε → ∃ ε₁ ε₂, 0 < ε₁ ∧ 0 < ε₂ ∧
+      (∀ k α, ε ≤ Dc.crit (seq k).x → (curM Dc.toLS (seq k)).θ ≤ ε₁ →
+        0 < α → α ≤ 1 → ε₂ * α ≤ Dc.pred (seq k).x α) ∧
+      (∀ k, ε ≤ Dc.crit (seq k).x → (curM Dc.toLS (seq k)).θ ≤ ε₁ →
+        αmin (seq k).x ≤ P.δ * (curM Dc.toLS (seq k)).θ ^ P.sθ / ε₂ ^ P.sφ))
+    {Cθ Cφ : ℝ} (hCθ : 0 < Cθ) (hCφ : 0 < Cφ)
+    (hIL7θ : ∀ k α, 0 < α → α ≤ 1 →
+      (trialM Dc.toLS (seq k) α).θ ≤ (1 - α) * (curM Dc.toLS (seq k)).θ + Cθ * α ^ 2)
+    (hIL7φ : ∀ k α, 0 < α → α ≤ 1 →
+      (trialM Dc.toLS (seq k) α).φ ≤
+        (curM Dc.toLS (seq k)).φ - Dc.pred (seq k).x α + Cφ * α ^ 2) :
+    Filter.liminf (fun k => Dc.crit (seq k).x) atTop = 0 := by
+  set T := tagC P η Dc seq with hT
+  have hT1 : ∀ k, (curM Dc.toLS (seq (k + 1))).θ < P.θmax := fun k => by
+    by_contra hc
+    exact hadm (k + 1) (hF0 (k + 1) (not_lt.mp hc))
+  choose kd Δ αm hΔ hIL6 hf hh hr hαm using
+    tagC_classify P η Dc hr0 hr1 hrun hL4
+  let R : CriticalityRun (P.strategy P.openRegion) η T :=
+    ⟨tagSeq seq, kd, Δ, hΔ, fun k hk => hf k hk, fun k hk => hh k hk, fun k hk => (hr k hk).1⟩
+  have hIL2' : ∀ ε, 0 < ε → ∃ ε₁ ε₂, 0 < ε₁ ∧ 0 < ε₂ ∧
+      (∀ k α, ε ≤ T.crit (R.seq k).x → (curM T.toLS (R.seq k)).θ ≤ ε₁ →
+        0 < α → α ≤ 1 → ε₂ * α ≤ T.pred (R.seq k).x α) ∧
+      (∀ k, ε ≤ T.crit (R.seq k).x → (curM T.toLS (R.seq k)).θ ≤ ε₁ →
+        αm k ≤ P.δ * (curM T.toLS (R.seq k)).θ ^ P.sθ / ε₂ ^ P.sφ) := by
+    intro ε hε
+    obtain ⟨ε₁, ε₂, h1, h2, hcert, hbnd⟩ := hIL2 ε hε
+    refine ⟨ε₁, ε₂, h1, h2, hcert, fun k hc hθ => ?_⟩
+    rcases hαm k with he | ⟨he, hns⟩
+    · rw [he]; exact hbnd k hc hθ
+    · rw [he]
+      exact il2_one_of_not_switching P Dc h2 (hcert k 1 hc hθ one_pos le_rfl) hns
+  have hres := FilterCriticality.wb_theorem2_of P T hη0 hη1 R hθ0 hadm hup hmargin hL1
+    (s := fun z => s z.2) (fun z α => hlin z.2 α) hIL2'
     (lt_max_of_lt_left hCθ) (by linarith : 0 < Cφ + M)
     (tagC_IL7θ P η Dc seq hIL7θ hT1)
     (tagC_IL7φ P η Dc seq hη0 hη1 hlin hslope hCφ hIL7φ) hr0 hr1 hIL6

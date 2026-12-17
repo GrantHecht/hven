@@ -1,16 +1,18 @@
 import GlobalizationProofs.IpmV021Soc
 
 /-!
-# The θ_min gate of WB06 Case I, in the v0.2.1 line search and commit relations
+# The θ_min gate of WB06 Case I, in the v0.2.1 line search
 
 **Status: PROVED; UNREVIEWED (PROCESS rule 2).** Repair round 2026-12-17, findings F1/F2 of the
 review of `09e676d70`. Statements: `notes/ipm-ls-termination-statements.md`, section "Repair
-round 2026-12-17". Kind (B): theorems about ABSTRACT rules; the gate itself is transcribed from
+round 2026-12-17"; repair round 2 (same day, review finding B1) removed the commit-relation
+part (below). Kind (B): theorems about ABSTRACT rules; the gate itself is transcribed from
 the code @ `a0a8f9b14` (anchors below).
 
 **The gate.** WB06 Algorithm A, A-5.4 (and A-5.8 for a corrected point): Case I (the switching
 condition (19) selects the f-type test (20)) applies only when `θ(x_k) ≤ θ_min` AND (19) hold;
-otherwise Case II ((18) and the filter, the filter augmented on acceptance). hven:
+otherwise Case II ((18) and the filter test). Acceptance only: the filter update is A-7's
+separate test (below). hven:
 `src/ipm/ipm_solver_globalization.cpp:2219-2224` (`compute_switching_holds`: (19) tested only
 when `current.infeasibility <= theta_min_` and `m_f > 0`, else false), `:2298-2315` (switching
 true → Armijo, false → h-type). W&B05 (9) has no gate (W&B05 Remark 4 discusses the variant).
@@ -23,24 +25,24 @@ true → Armijo, false → h-type). W&B05 (9) has no gate (W&B05 Remark 4 discus
 (`ipm_solver.cpp:1256-1258`). In Lean it is the parameter `θmin`, with `0 ≤ θmin` or `0 < θmin`
 where a theorem needs it.
 
-**How the gate enters the relations.** `LSData.gated (some θmin) D` keeps `D`'s measures and
+**How the gate enters the line search.** `LSData.gated (some θmin) D` keeps `D`'s measures and
 trials and replaces the model value by `D.model x α` where the gate is open and by `α·|D.model x 1|`
 (nonnegative for `α ≥ 0`) where it is closed — a PROOF DEVICE whose only effect is that (19)
 fails above θ_min. The reading lemmas (`gated_switching_iff`, `acceptable_gated_iff`,
-`accPt_gated_iff`, `commitSG_none_cases`) show that every test of `LSOut`, `Commit` and `CommitS`
-on gated data is WB06's gated test on `D`: Case I with `D`'s model only below θ_min, Case II
-otherwise. So `LSOut P η (D.gated (some θmin)) …`, `Commit P η (D.gated (some θmin)) …` and
-`CommitS P η (D.gated (some θmin)) …` ARE the gated line search, commit relation and SOC commits.
-The ungated rule is the special case `g = none` (`gated_none`, `gstrategy_none`); the reviewed
-ungated statements are unchanged.
+`accPt_gated_iff`) show that every ACCEPTANCE test of `LSOut` on gated data is WB06's gated test
+on `D` (A-5.4/A-5.8): Case I with `D`'s model only below θ_min, Case II otherwise. So
+`LSOut P η (D.gated (some θmin)) …` IS the gated line search; its termination results are below
+(the termination theorems are generic in the data). The ungated acceptance is the special case
+`g = none` (`gated_none`, `gstrategy_none`).
 
-**What is proved for the gated rule** (hypotheses on the ORIGINAL data): termination with the
-explicit bound and the floored/capped corollaries (the termination theorems are generic in the
-data); restoration only at `θ > 0` for (23); the window at a feasible point; T1, no cycling,
-`θ → 0`, and WB05 Theorem 2 end to end (`v021SG_theorem2`, `v021G_theorem2`). None fails.
-The argument behind the transfer: above θ_min every accepted step is h-type; IL2 is read only at
-`θ ≤ min(ε₁, θ_min)`, where the gate is open; IL7φ survives because the closed-gate model value
-predicts no more decrease than the real one (`−α|s| ≤ −αs`).
+**The filter update is NOT here.** WB06 A-7 (and Ipopt) augment the filter unless (19) WITHOUT
+the gate and (20) hold at the accepted step — a test separate from the acceptance branch. The
+commit relations `Commit`/`CommitS` read on gated data augment on every Case-II accept, which is
+neither WB06's rule nor any hven code path (review finding B1, repair round 2; off the
+experimental key hven has no `α_min` test and commits a capped ladder's untested rung): the
+theorems stated on them (`v021SG_*`, `v021G_theorem2`, `commitSG_none_cases`) and their transfer
+lemmas were REMOVED in repair round 2. The conformed rule, with its T1, no cycling, `θ → 0` and
+Theorem 2, is `IpmV021A7.CommitA7`.
 
 **Tolerance gaps (rule 7).** Exact reals. The code compares `θ ≤ θ_min` and evaluates (19) in
 floating point (`std::pow`, `:2220-2223`) and uses the roundoff-relaxed Armijo test under the key
@@ -170,74 +172,6 @@ theorem accPt_gated_iff (t : ℝ) (st : FSt X) {α : ℝ} (hα : 0 ≤ α) (y : 
       exact Or.inl ⟨hm, hs, h'⟩
     · exact Or.inr ⟨hm, fun hs => hng (hsw.mp hs), hp⟩
 
-/-- **Reading lemma for the gated SOC-enabled commit relation.** An unlabelled commit of
-`CommitS` on gated data is a ladder or restoration commit of the gated `Commit`, an f-type SOC
-accept ONLY at `θ(x_k) ≤ θ_min` with (19) and (20) read on `D`'s model at `α_{k,0}`, or an h-type
-SOC accept with ¬(gated (19)) and (18) on the corrected point (filter augmented). WB06 A-5.8 with
-A-5.4's gate; code `ipm_solver_globalization.cpp:2219-2224`, `:2298-2315` @ `a0a8f9b14`. -/
-theorem commitSG_none_cases {t r : ℝ} {αtop αmin : X → ℝ} {S : SocRule X}
-    {ExcOK : Exc → FSt X → FSt X → Prop} (hαtop : ∀ x, 0 ≤ αtop x) {st st' : FSt X}
-    (h : CommitS P η (D.gated (some t)) r αtop αmin S ExcOK none st st') :
-    Commit P η (D.gated (some t)) r αtop αmin ExcOK none st st' ∨
-    (∃ p, SocReached P η (D.gated (some t)) αtop S st p ∧ S.ev (S.pt st.x p) ∧
-        (D.meas (S.pt st.x p)).pair ∉ st.s ∧ (curM D st).θ ≤ t ∧
-        P.switching (curM D st) (D.model st.x (αtop st.x)) (αtop st.x) ∧
-        armijo η (curM D st) (D.meas (S.pt st.x p)) (D.model st.x (αtop st.x)) ∧
-        st' = ⟨S.pt st.x p, st.s⟩) ∨
-    (∃ p, SocReached P η (D.gated (some t)) αtop S st p ∧ S.ev (S.pt st.x p) ∧
-        (D.meas (S.pt st.x p)).pair ∉ st.s ∧
-        ¬ P.gswitching (some t) (curM D st) (D.model st.x (αtop st.x)) (αtop st.x) ∧
-        P.suffRed (curM D st) (D.meas (S.pt st.x p)) ∧
-        st' = ⟨S.pt st.x p, st.s ∪ P.openRegion (curM D st)⟩) := by
-  have hsw := gated_switching_iff P D t st.x (hαtop st.x)
-  cases h with
-  | ladderF _ j hmin hfirst hf => exact Or.inl (.ladderF _ j hmin hfirst hf)
-  | ladderH _ j hmin hfirst hh => exact Or.inl (.ladderH _ j hmin hfirst hh)
-  | restore _ y hθ hrej hm hp => exact Or.inl (.restore _ y hθ hrej hm hp)
-  | socF _ p _ hreach hm hs harm hev =>
-    have hg := hsw.mp hs
-    have hmod := gated_model_of_open D hg.1 (αtop st.x)
-    refine Or.inr (Or.inl ⟨p, hreach, hev, hm, hg.1, hg.2, ?_, rfl⟩)
-    have harm' : armijo η (curM D st) (D.meas (S.pt st.x p))
-        ((D.gated (some t)).model st.x (αtop st.x)) := harm
-    rwa [hmod] at harm'
-  | socH _ p _ hreach hm hns hp hev =>
-    exact Or.inr (Or.inr ⟨p, hreach, hev, hm, fun hg => hns (hsw.mpr hg), hp, rfl⟩)
-
-/-! ## Transfer of the hypotheses from `D` to the gated data -/
-
-/-- Linear data stay linear under the gate, with slope `s` where the gate is open and `|s|` where
-it is closed. -/
-theorem gated_linear {t : ℝ} {s : X → ℝ} (hlin : D.Linear s) :
-    (D.gated (some t)).Linear (fun x => if (D.meas x).θ ≤ t then s x else |s x|) := by
-  intro x α
-  simp only [LSData.gated]
-  split_ifs
-  · exact hlin x α
-  · rw [hlin x 1, one_mul]
-
-theorem gated_slope_abs {t : ℝ} (s : X → ℝ) (x : X) :
-    |(if (D.meas x).θ ≤ t then s x else |s x|)| = |s x| := by
-  split_ifs <;> simp
-
-/-- IL4 (W&B05 Lemma 4 (28)) transfers: at `θ = 0 ≤ θ_min` the gate is open. -/
-theorem gated_L4 {t : ℝ} (ht : 0 ≤ t) {x : X} {α : ℝ}
-    (hL4 : (D.meas x).θ = 0 → D.model x α < 0) :
-    (D.meas x).θ = 0 → (D.gated (some t)).model x α < 0 := by
-  intro h0
-  rw [gated_model_of_open D (h0 ▸ ht) α]
-  exact hL4 h0
-
-theorem critGated_toLS (t : ℝ) (Dc : CritData X) :
-    (Dc.gated t).toLS = Dc.toLS.gated (some t) := by
-  show (⟨Dc.meas, Dc.trial, fun x α =>
-      -(if (Dc.meas x).θ ≤ t then Dc.pred x α else -(α * |Dc.pred x 1|))⟩ : LSData X) =
-    ⟨Dc.meas, Dc.trial, fun x α =>
-      if (Dc.meas x).θ ≤ t then -(Dc.pred x α) else α * |-(Dc.pred x 1)|⟩
-  congr 1
-  funext x α
-  split_ifs <;> simp [abs_neg]
-
 /-! ## The line search with the gate (PART 1) -/
 
 /-- **Termination with the explicit bound, for the GATED rule** (WB06 A-5.1–A-5.10, A-9 with
@@ -297,155 +231,8 @@ theorem window_at_feasible_gated {θmin : ℝ} (hθmin : 0 ≤ θmin) (hη1 : η
   exact ⟨ᾱ, hᾱ, fun α hα hle =>
     (acceptable_gated_iff P η D θmin P.openRegion st hα.le).mp (hw α hα hle)⟩
 
-/-! ## The commit relations with the gate (PART 2) -/
-
-/-- **T1 for gated SOC-enabled runs.** As `v021S_T1`. -/
-theorem v021SG_T1 {θmin r : ℝ} {αtop αmin : X → ℝ} {S : SocRule X}
-    {ExcOK : Exc → FSt X → FSt X → Prop} (hr0 : 0 < r) (hαtop : ∀ x, 0 < αtop x)
-    (hshape : ShapeOK P ExcOK) {lab : ℕ → Option Exc} {seq : ℕ → FSt X}
-    (hrun : LRunS P η (D.gated (some θmin)) r αtop αmin S ExcOK lab seq)
-    (h0 : FilterInit P D (seq 0)) (k : ℕ) :
-    FilterParams.UpClosed (seq k).s ∧ P.F0 ⊆ (seq k).s ∧
-      (lab k = none → (curM D (seq (k + 1))).pair ∉ (seq (k + 1)).s ∧
-        (curM D (seq (k + 1))).θ < P.θmax) :=
-  v021S_T1 P η (D.gated (some θmin)) hr0 hαtop hshape hrun h0 k
-
-/-- **No cycling for gated SOC-enabled runs (conditional on `hfin`).** As `v021S_no_cycle`, with
-IL4 on `D` and `0 ≤ θ_min`. Exact reals (rule 7). -/
-theorem v021SG_no_cycle {θmin : ℝ} (hθmin : 0 ≤ θmin) (hη : 0 < η) {r : ℝ} (hr0 : 0 < r)
-    {αtop αmin : X → ℝ} (hαtop : ∀ x, 0 < αtop x) {S : SocRule X}
-    {ExcOK : Exc → FSt X → FSt X → Prop} {lab : ℕ → Option Exc} {seq : ℕ → FSt X}
-    (hrun : LRunS P η (D.gated (some θmin)) r αtop αmin S ExcOK lab seq)
-    (hfin : ∃ K, ∀ k ≥ K, lab k = none)
-    (hL4 : ∀ k, (curM D (seq k)).θ = 0 → ∀ α, 0 < α → D.model (seq k).x α < 0) :
-    ¬ ∃ K p, 0 < p ∧ ∀ k ≥ K, (curM D (seq (k + p))).pair = (curM D (seq k)).pair :=
-  v021S_no_cycle P η (D.gated (some θmin)) hη hr0 hαtop hrun hfin
-    (fun k h0 α hα => gated_L4 D hθmin (fun h => hL4 k h α hα) h0)
-
-/-- **θ → 0 for gated SOC-enabled runs (conditional on `hfin`).** As `v021S_theta_tendsto`, with
-IL1 and IL3 (linear model, bounded slope) on `D`. Exact reals (rule 7). -/
-theorem v021SG_theta_tendsto {θmin : ℝ} (hη : 0 < η) {M : ℝ} (hM : 0 < M) {s : X → ℝ}
-    (hlin : D.Linear s) {r : ℝ} (hr0 : 0 < r) {αtop αmin : X → ℝ} (hαtop : ∀ x, 0 < αtop x)
-    {S : SocRule X} {ExcOK : Exc → FSt X → FSt X → Prop} (hshape : ShapeOK P ExcOK)
-    {lab : ℕ → Option Exc} {seq : ℕ → FSt X}
-    (hrun : LRunS P η (D.gated (some θmin)) r αtop αmin S ExcOK lab seq)
-    (h0 : FilterInit P D (seq 0))
-    (hfin : ∃ K, ∀ k ≥ K, lab k = none) (hbdd : ∃ L, ∀ k, L ≤ (curM D (seq k)).φ)
-    (hslope : ∀ k, |s (seq k).x| ≤ M) :
-    Tendsto (hSeq D seq) atTop (𝓝 0) :=
-  v021S_theta_tendsto P η (D.gated (some θmin)) hη hM (gated_linear D hlin) hr0 hαtop hshape
-    hrun h0 hfin hbdd (fun k => by split_ifs <;> simpa using hslope k)
-
-/-- **WB05 Theorem 2 end to end for all-`none` GATED SOC-enabled runs at `αtop ≡ 1`** ((51a)
-`θ → 0`, (51b) `liminf χ = 0`). The hypotheses are exactly `v021S_theorem2`'s, read on the
-ORIGINAL oracle data `Dc` (IL1, IL2, IL3, IL4, IL7θ, IL7φ), plus `0 < θ_min`; the run is one of
-the GATED relation (Case I only below θ_min). Proof: `v021S_theorem2` on the gated oracle data;
-IL2 is re-established with `ε₁' = min(ε₁, θ_min)` (the gate is open there), IL4 at `θ = 0 ≤ θ_min`,
-IL3 with slope `|s|` above θ_min, IL7φ because the closed-gate model predicts no more decrease
-(`−α|s| ≤ −αs`). A **conditional schema**, as `wb_theorem2`. Stated at `αtop ≡ 1`, for the
-reason recorded at `v021_criticality_run`. One μ-phase (F9); IL7θ vs `δ_c > 0` disclosed as in
-`wb_theorem2`. Exact reals (rule 7). -/
-theorem v021SG_theorem2 (Dc : CritData X) (hη0 : 0 < η) (hη1 : η < 1) {θmin : ℝ}
-    (hθmin : 0 < θmin) {r : ℝ} (hr0 : 0 < r) (hr1 : r < 1) {αmin : X → ℝ} {S : SocRule X}
-    {ExcOK : Exc → FSt X → FSt X → Prop} {seq : ℕ → FSt X}
-    (hrun : LRunS P η (Dc.toLS.gated (some θmin)) r (fun _ => 1) αmin S ExcOK (fun _ => none)
-      seq)
-    (h0 : FilterInit P Dc.toLS (seq 0))
-    {L : ℝ} (hL1 : ∀ k, L ≤ (curM Dc.toLS (seq k)).φ)
-    {M : ℝ} (hM : 0 < M) {s : X → ℝ} (hlin : Dc.toLS.Linear s)
-    (hslope : ∀ k, |s (seq k).x| ≤ M)
-    (hL4 : ∀ k, (curM Dc.toLS (seq k)).θ = 0 →
-      ∀ α, 0 < α → α ≤ 1 → Dc.toLS.model (seq k).x α < 0)
-    (hIL2 : ∀ ε, 0 < ε → ∃ ε₁ ε₂, 0 < ε₁ ∧ 0 < ε₂ ∧
-      (∀ k α, ε ≤ Dc.crit (seq k).x → (curM Dc.toLS (seq k)).θ ≤ ε₁ →
-        0 < α → α ≤ 1 → ε₂ * α ≤ Dc.pred (seq k).x α) ∧
-      (∀ k, ε ≤ Dc.crit (seq k).x → (curM Dc.toLS (seq k)).θ ≤ ε₁ →
-        αmin (seq k).x ≤ P.δ * (curM Dc.toLS (seq k)).θ ^ P.sθ / ε₂ ^ P.sφ))
-    {Cθ Cφ : ℝ} (hCθ : 0 < Cθ) (hCφ : 0 < Cφ)
-    (hIL7θ : ∀ k α, 0 < α → α ≤ 1 →
-      (trialM Dc.toLS (seq k) α).θ ≤ (1 - α) * (curM Dc.toLS (seq k)).θ + Cθ * α ^ 2)
-    (hIL7φ : ∀ k α, 0 < α → α ≤ 1 →
-      (trialM Dc.toLS (seq k) α).φ ≤
-        (curM Dc.toLS (seq k)).φ - Dc.pred (seq k).x α + Cφ * α ^ 2) :
-    Tendsto (hSeq Dc.toLS seq) atTop (𝓝 0) ∧
-      Filter.liminf (fun k => Dc.crit (seq k).x) atTop = 0 := by
-  set G := Dc.gated θmin with hG
-  have hGls : G.toLS = Dc.toLS.gated (some θmin) := critGated_toLS θmin Dc
-  have hrun' : LRunS P η G.toLS r (fun _ => 1) αmin S ExcOK (fun _ => none) seq := by
-    rw [hGls]; exact hrun
-  -- the slope at `α = 1`: `pred x 1 = −s x`
-  have hp1 : ∀ x, Dc.pred x 1 = -(s x) := fun x => by
-    have h : -(Dc.pred x 1) = 1 * s x := hlin x 1
-    linarith
-  have hlin' : G.toLS.Linear (fun x => if (Dc.meas x).θ ≤ θmin then s x else |s x|) := by
-    rw [hGls]; exact gated_linear Dc.toLS hlin
-  have hpred_open : ∀ x α, (Dc.meas x).θ ≤ θmin → G.pred x α = Dc.pred x α := fun x α h => by
-    show (if (Dc.meas x).θ ≤ θmin then Dc.pred x α else -(α * |Dc.pred x 1|)) = Dc.pred x α
-    simp only [h, ↓reduceIte]
-  have hpred_le : ∀ x α, 0 ≤ α → G.pred x α ≤ Dc.pred x α := fun x α hα => by
-    by_cases h : (Dc.meas x).θ ≤ θmin
-    · rw [hpred_open x α h]
-    · have hl : -(Dc.pred x α) = α * s x := hlin x α
-      show (if (Dc.meas x).θ ≤ θmin then Dc.pred x α else -(α * |Dc.pred x 1|)) ≤ Dc.pred x α
-      simp only [h, ↓reduceIte, hp1, abs_neg]
-      nlinarith [mul_le_mul_of_nonneg_left (le_abs_self (s x)) hα]
-  have hres := v021S_theorem2 P η G hη0 hη1 hr0 hr1 hrun' h0 hL1 hM hlin'
-    (fun k => by split_ifs <;> simpa using hslope k)
-    (fun k h0 α hα hα1 => by
-      have hopen : (Dc.meas (seq k).x).θ ≤ θmin := by
-        have : (Dc.meas (seq k).x).θ = 0 := h0
-        rw [this]; exact hθmin.le
-      have h4 : -(Dc.pred (seq k).x α) < 0 := hL4 k h0 α hα hα1
-      show -(G.pred (seq k).x α) < 0
-      rw [hpred_open _ _ hopen]; exact h4)
-    (fun ε hε => by
-      obtain ⟨ε₁, ε₂, h1, h2, hcert, hbnd⟩ := hIL2 ε hε
-      refine ⟨min ε₁ θmin, ε₂, lt_min h1 hθmin, h2, fun k α hc hθ hα hα1 => ?_,
-        fun k hc hθ => hbnd k hc (hθ.trans (min_le_left _ _))⟩
-      have hopen : (Dc.meas (seq k).x).θ ≤ θmin := hθ.trans (min_le_right _ _)
-      rw [hpred_open _ _ hopen]
-      exact hcert k α hc (hθ.trans (min_le_left _ _)) hα hα1)
-    hCθ hCφ hIL7θ
-    (fun k α hα hα1 => (hIL7φ k α hα hα1).trans (by
-      have := hpred_le (seq k).x α hα.le
-      show (curM Dc.toLS (seq k)).φ - Dc.pred (seq k).x α + Cφ * α ^ 2 ≤
-        (curM Dc.toLS (seq k)).φ - G.pred (seq k).x α + Cφ * α ^ 2
-      linarith))
-  exact hres
-
-/-- **WB05 Theorem 2 end to end for all-`none` GATED `Commit` runs at `αtop ≡ 1`** — the gated
-counterpart of `v021_criticality_run` composed with `wb_theorem2`: a gated `Commit` run is a gated
-`CommitS` run (`commit_toS`, any SOC rule), so `v021SG_theorem2` applies. Same hypotheses. A
-**conditional schema**. Exact reals (rule 7). -/
-theorem v021G_theorem2 (Dc : CritData X) (hη0 : 0 < η) (hη1 : η < 1) {θmin : ℝ}
-    (hθmin : 0 < θmin) {r : ℝ} (hr0 : 0 < r) (hr1 : r < 1) {αmin : X → ℝ}
-    {ExcOK : Exc → FSt X → FSt X → Prop} {seq : ℕ → FSt X}
-    (hrun : LRun P η (Dc.toLS.gated (some θmin)) r (fun _ => 1) αmin ExcOK (fun _ => none) seq)
-    (h0 : FilterInit P Dc.toLS (seq 0))
-    {L : ℝ} (hL1 : ∀ k, L ≤ (curM Dc.toLS (seq k)).φ)
-    {M : ℝ} (hM : 0 < M) {s : X → ℝ} (hlin : Dc.toLS.Linear s)
-    (hslope : ∀ k, |s (seq k).x| ≤ M)
-    (hL4 : ∀ k, (curM Dc.toLS (seq k)).θ = 0 →
-      ∀ α, 0 < α → α ≤ 1 → Dc.toLS.model (seq k).x α < 0)
-    (hIL2 : ∀ ε, 0 < ε → ∃ ε₁ ε₂, 0 < ε₁ ∧ 0 < ε₂ ∧
-      (∀ k α, ε ≤ Dc.crit (seq k).x → (curM Dc.toLS (seq k)).θ ≤ ε₁ →
-        0 < α → α ≤ 1 → ε₂ * α ≤ Dc.pred (seq k).x α) ∧
-      (∀ k, ε ≤ Dc.crit (seq k).x → (curM Dc.toLS (seq k)).θ ≤ ε₁ →
-        αmin (seq k).x ≤ P.δ * (curM Dc.toLS (seq k)).θ ^ P.sθ / ε₂ ^ P.sφ))
-    {Cθ Cφ : ℝ} (hCθ : 0 < Cθ) (hCφ : 0 < Cφ)
-    (hIL7θ : ∀ k α, 0 < α → α ≤ 1 →
-      (trialM Dc.toLS (seq k) α).θ ≤ (1 - α) * (curM Dc.toLS (seq k)).θ + Cθ * α ^ 2)
-    (hIL7φ : ∀ k α, 0 < α → α ≤ 1 →
-      (trialM Dc.toLS (seq k) α).φ ≤
-        (curM Dc.toLS (seq k)).φ - Dc.pred (seq k).x α + Cφ * α ^ 2) :
-    Tendsto (hSeq Dc.toLS seq) atTop (𝓝 0) ∧
-      Filter.liminf (fun k => Dc.crit (seq k).x) atTop = 0 :=
-  v021SG_theorem2 P η Dc hη0 hη1 hθmin hr0 hr1
-    (S := ⟨0, 0, fun x _ => x, fun _ => True⟩) (lrun_toS P η _ hrun) h0 hL1 hM hlin hslope hL4
-    hIL2 hCθ hCφ hIL7θ hIL7φ
-
-/-- WB06 (23) at `θ ≤ θ_min` is W&B05 (18) (so `alphaMin_le_IL2` covers it on the gated
-rule's IL2 range `θ ≤ min(ε₁, θ_min)`). -/
+/-- WB06 (23) at `θ ≤ θ_min` is W&B05 (18) (so `alphaMin_le_IL2` covers it wherever the gate
+is open). -/
 theorem alphaMin23_of_le {γα θmin θ gd : ℝ} (h : θ ≤ θmin) :
     alphaMin23 P γα θmin θ gd = P.alphaMin γα θ gd := by
   simp only [alphaMin23, FilterParams.alphaMin, h, ↓reduceIte]

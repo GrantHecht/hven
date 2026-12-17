@@ -650,7 +650,7 @@ theorem z0_at_most_once {cfg : Cfg} {O : Oracles σ} (on : σ.Eqb → Bool) (seq
 
 /-- **P2-ST2, the stay run is bounded, sharp form** (design §3d, finding 2; lead ruling
 2026-12-16; RESTATED in review fix 1, `contracts/README.md` correction 27: the stay set includes
-Z0; UNREVIEWED). Every run of continuing conforming `REJECT_SHRINK` / `ROUTED_RUNG` /
+Z0; reviewed 2026-12-16). Every run of continuing conforming `REJECT_SHRINK` / `ROUTED_RUNG` /
 `LADDER_RUNG` / `EQB_HANDOFF_ZERO` majors from `seq 0` has length
 `N ≤ 4·(⌊log₂(Δeff/Δmin)⌋₊ + [Δ₀ = ⊤]) + 7`,
 where `Δ₀ = (seq 0).Δ` and `Δeff = effRadius cfg Δ₀` is the EFFECTIVE START RADIUS: `Δ₀` when
@@ -688,7 +688,7 @@ theorem stay_run_bounded_sharp {cfg : Cfg} {O : Oracles σ} (hv : cfg.Valid)
 /-- **P2-ST2, the stay run is bounded** (design §3d, finding 2; the approved statement, with the
 bound IN THE STATEMENT by the lead's ruling of 2026-12-16; RESTATED in review fix 1,
 `contracts/README.md` correction 27: Z0 joins the stay set and the constant moves from `+2` to
-`+3`; UNREVIEWED). Every run of
+`+3`; reviewed 2026-12-16). Every run of
 continuing conforming `REJECT_SHRINK` / `ROUTED_RUNG` / `LADDER_RUNG` / `EQB_HANDOFF_ZERO`
 majors from `seq 0` has length
 `N ≤ 5·(⌈log₂(Δeff/Δmin)⌉₊ + 3)`,

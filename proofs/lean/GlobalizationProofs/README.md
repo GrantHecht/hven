@@ -1693,7 +1693,7 @@ Scope: normal returns only. Exception unwinding (callback and evaluation throws,
   The model's `p = none` reading of an optimal answer is faithful only under QP-15 (ASSUMED; an
   open code defect, planned v0.2.1 guard): a non-finite optimal step is excluded by assumption,
   not routed, and the code's zero-step test may take it to the unjudged ZERO accept
-  (UNREVIEWED: review fix 3, correction 30).
+  (reviewed 2026-12-16: review fix 3, correction 30).
 - **`runMajor_sound` / `runMajor_complete` / `runMajor_cases`**: `Major` is the graph of
   `runMajor` on answers admitted by `AnsOk` and restoration answers admitted at the path's
   request (`RestoAnsOk`). Soundness assumes QP-14 only; completeness assumes nothing (the 26
@@ -1768,7 +1768,7 @@ Scope: normal returns only. Exception unwinding (callback and evaluation throws,
   on a stopped non-finite exit; exceptions are out of scope (normal returns only); the
   consistency model above; `commit_width` tied to the leaf; the `/START` sub-label reads the
   state's `atStart`. P1 stayed UNREVIEWED until the scoped re-review; it is now REVIEWED 2026-12-16 (independent review @ d1741ec25 and dc1f9c46c; lead check @ 0c1ffb925).
-- **P1 model correction (2026-12-16; UNREVIEWED; `contracts/README.md` corrections 31-34).** By
+- **P1 model correction (2026-12-16; reviewed 2026-12-16; `contracts/README.md` corrections 31-34).** By
   the lead's ruling, after the P1 sign-off at `0c1ffb925`: `resumeState` writes the sub's latch
   (`latch := o.latch`, as both exits do; the code resumes with the stop set and stops at the next
   C0 poll); the all-rows continuation gets no candidate (`Resto`, `RestoOk`: `none`, S:8414); the
@@ -1789,19 +1789,19 @@ per-entry and per-file "UNREVIEWED" tags for P2 and for corrections 24-34 are re
 "reviewed 2026-12-16". QP-15 stays an ASSUMED row: the code does not enforce it yet.
 
 **2026-12-16 — SQP driver model, P2 (`SqpDriverFrames`, `SqpDriverRadiusBook`, `SqpDriverStay`,
-`SqpDriverRollback`, `SqpDriverBookPrefix`, `SqpDriverP2Model`).** Status: **UNREVIEWED**
-(PROCESS rule 2; statements approved by the lead at `12ca39b20`, with the rulings of 2026-12-16).
+`SqpDriverRollback`, `SqpDriverBookPrefix`, `SqpDriverP2Model`).** Status: **reviewed 2026-12-16** (sign-off above;
+PROCESS rule 2; statements approved by the lead at `12ca39b20`, with the rulings of 2026-12-16).
 Code pin `ef0cc6796` (tag `v0.2.0`). Every row is a statement about the MODEL of `SqpDriver.lean`
 (P1, reviewed). Tolerance gaps in every row: ℝ width (FP-11), ℝ `h` (FP-9), NaN fails every
 comparison (FP-15), `FunnelStrategy` only, production build only; the radius rows add exact ℝ
 halving (FP-1). Map of the notes' §4 items to theorems: `notes/sqp-driver-p1p2-statements.md` §8.
-- **Frames** (`SqpDriverFrames`, UNREVIEWED): the micro-steps and per-branch states leave `Δ`,
+- **Frames** (`SqpDriverFrames`, reviewed 2026-12-16): the micro-steps and per-branch states leave `Δ`,
   the book, the rungs, the rollback, `rej`/`counted` and `started` as the QP-9/EQ-7 [R] write
   census says.
-- **P2-R** (`SqpDriverRadiusBook`, UNREVIEWED): `radius_ge_min_reach` (`Δ ≥ trust_region_min` on
+- **P2-R** (`SqpDriverRadiusBook`, reviewed 2026-12-16): `radius_ge_min_reach` (`Δ ≥ trust_region_min` on
   every reachable state), with `shrunk_ge_of_not_floor`, `radius_ge_min_init/step/term`,
   `subCfg_valid`, the census `major_radius`. Unconditional given `Cfg.Valid`.
-- **P2-B** (`SqpDriverRadiusBook`, `SqpDriverBookPrefix`, UNREVIEWED): `book_step`,
+- **P2-B** (`SqpDriverRadiusBook`, `SqpDriverBookPrefix`, reviewed 2026-12-16): `book_step`,
   `entries_le_max_reach`, `entries_counts_admissions` (finding 5: `entries` counts admissions),
   and the run statements `book_isSolveRun_prefix`, `resume_count_le_max_prefix`,
   `accept_between_resumes_prefix` over a run of `n` continuing majors (APPROVED by the lead's
@@ -1811,7 +1811,7 @@ halving (FP-1). Map of the notes' §4 items to theorems: `notes/sqp-driver-p1p2-
   continuing majors, and `cont_run_length_le` bounds a run of continuing majors by
   `maxIter - iter₀ + 1` (the budget clock rises at every continuing major; a `ROLLBACK/MEASURE`
   skips the exit test once).
-- **P2-ST2** (`SqpDriverStay`, UNREVIEWED): `rung_fresh` (QP-13), `rung_at_floor` (the
+- **P2-ST2** (`SqpDriverStay`, reviewed 2026-12-16): `rung_fresh` (QP-13), `rung_at_floor` (the
   restrictive half of the corrected ST-2 set). The stay set is X1 / F2 / E1 / Z0 (Z0 added in the
   P2 review fix round, `contracts/README.md` correction 27; Z0 keeps `x` and `Δ` and CLEARS the
   rung set, `eqbHandoffZero_frame`). `stay_run_bounded_count` (`N ≤ 4·(A + Z) + 3`, `A` the
@@ -1824,22 +1824,22 @@ halving (FP-1). Map of the notes' §4 items to theorems: `notes/sqp-driver-p1p2-
   start radius (`Δmax` at `+∞`) and `Δmax < ⊤` a hypothesis. EQ-9 is a CODE-FACING hypothesis,
   [R] at the pin by its write census (`equality-basis.md`), asserted by the replay. Restates
   `SqpTrustRegion.rejection_run_ends`, whose premise is false (finding 2).
-- **P2-SE1** (`SqpDriverStay`, UNREVIEWED): `rejectShrink_frame` (discharges `hfrozen`),
+- **P2-SE1** (`SqpDriverStay`, reviewed 2026-12-16): `rejectShrink_frame` (discharges `hfrozen`),
   `rejectShrink_rungs`, `reject_floor_split`, and `se1_request_or_floorExit`, a CONDITIONAL
   SCHEMA: its `hroute` (the route stays an elastic reject) is EMPIRICAL and ORACLE-DEPENDENT and
   is the hypothesis; given it, the route ends in a request (X2) or a floor exit (T13) with the
   book frozen. Its hypotheses are satisfiable: one witness per conclusion (`p2_se1`, on a
   non-degenerate route since correction 29; `p2_se1_floorExit`, degenerate QP readings). Its
   route has no Z0, so its termination needs no conformance (`stay_run_bounded_count`).
-- **P2-R2** (`SqpDriverRollback`, UNREVIEWED): `rollback_armed_only_by_commit`,
+- **P2-R2** (`SqpDriverRollback`, reviewed 2026-12-16): `rollback_armed_only_by_commit`,
   `rollback_some_started`, `rollback_retracts_first` (the funnel a rollback writes is `retract`
   of the major-start funnel, `SqpRetraction.retract` on the projection: R2 discharged on the
   model).
-- **P2-S3** (`SqpDriverRollback`, UNREVIEWED): `rej_reset_commit_resume`; `rollback_rej`
+- **P2-S3** (`SqpDriverRollback`, reviewed 2026-12-16): `rej_reset_commit_resume`; `rollback_rej`
   (`rej := r.rej + 1`, not 0).
-- **P2-hs** (`SqpDriverRollback`, UNREVIEWED): `zero_commit_width_untouched` (a zero-step commit
+- **P2-hs** (`SqpDriverRollback`, reviewed 2026-12-16): `zero_commit_width_untouched` (a zero-step commit
   keeps the width and clears the judgement; `hx`, Z2, stays a hypothesis of `SqpZeroStep`).
-- **Rule-5 witnesses** (`SqpDriverP2Model`, UNREVIEWED; headline corrected in the P2 review fix
+- **Rule-5 witnesses** (`SqpDriverP2Model`, reviewed 2026-12-16; headline corrected in the P2 review fix
   round, `contracts/README.md` correction 28): every theorem named in these P2 rows is applied to
   a contract-level witness on the `SqpDriverModel` problem, except `isLeafRun_impossible` (a
   refutation; its hypothesis is unsatisfiable by design); helper lemmas are exercised only
@@ -1862,7 +1862,7 @@ halving (FP-1). Map of the notes' §4 items to theorems: `notes/sqp-driver-p1p2-
   already lands at the floor), a stay run mixing Z0 with X1 / F2 / E1, a Z0 reached from `Init`,
   the sharp cases of `cont_run_length_le` and `stay_run_bounded_sharp`, a non-degenerate
   `FLOOR_EXIT_REJECT`, the `/SUBPROBLEM` rollback.
-- **P2 review fix round (2026-12-16; UNREVIEWED; corrections 27-29).** Finding 1: Z0 in the stay
+- **P2 review fix round (2026-12-16; reviewed 2026-12-16; corrections 27-29).** Finding 1: Z0 in the stay
   set, EQ-9 and `z0_at_most_once`, the two stay bounds restated (`cmSig`'s equality basis is now
   `Bool`, a witness-only change in `SqpDriverModel`). Finding 2: the witness headline corrected
   and the two unexercised theorems witnessed. Finding 6: the SE-1 request witness made
@@ -1873,7 +1873,9 @@ SOC; statements approved by the lead with rulings (a)–(g) and the SOC-vocabula
 proved).** Statements, rulings, the WB05 check and the corrections:
 `notes/ipm-ls-termination-statements.md`. Contract sheet: `contracts/ipm-ls-termination-targets.md`.
 Kind (B): theorems about an ABSTRACT line-search rule (WB06 A-5.1–A-5.10, A-9; rungs `αtop x·r^j`
-in absolute `α`); **no hven code is cited or claimed**. Exact reals (rule 7).
+in absolute `α`); **no hven code is cited or claimed** [corrected in repair round 2,
+2026-12-17: since the repair rounds single code facts are cited, pinned to `a0a8f9b14` /
+`f17626a06`]. Exact reals (rule 7).
 - **`IpmLineSearchTermination`.** UNREVIEWED. `LSOut` (the terminating traces: `first`, `soc p`,
   `rung j`, `restore j`; the restore rung is strictly below `α_min` and not evaluated), `AccPt`,
   `SocRule`, `SocReached` (the MAIN SOC rule: no A-5.7 filter clause — the lead reports that the
@@ -1912,7 +1914,8 @@ in absolute `α`); **no hven code is cited or claimed**. Exact reals (rule 7).
 **2026-12-16 (append, UNREVIEWED — SOC accepts in the v0.2.1 commit rule; statements approved by
 the lead, R1–R8 with changes and conditions, proved).** Statements, rulings, proofs, the filter-reset
 verdict: `notes/ipm-v021-soc-statements.md`. Contract rows: `contracts/ipm-v021-targets.md` (c).
-Kind (B): theorems about an ABSTRACT commit rule; **no hven code is cited or claimed**. Exact reals
+Kind (B): theorems about an ABSTRACT commit rule; **no hven code is cited or claimed** [corrected in
+repair round 2: single code facts are now cited, pinned to commits]. Exact reals
 (rule 7): the A-5.5 gate, the `κ_soc` test, the filter test on the corrected point and (19)/(20) at
 `α_{k,0}` are exact here and toleranced in the code.
 - **`IpmV021Soc`.** UNREVIEWED. `CommitS` beside the reviewed `Commit` (its four constructors
@@ -1951,12 +1954,20 @@ batches, review of `09e676d70`).** Statements first: `notes/ipm-ls-termination-s
   special case (`gstrategy_none`, `gated_none`). Gated relations = the existing relations on the
   proof-device data `LSData.gated (some θmin)`; reading lemmas `gated_switching_iff`,
   `acceptable_gated_iff`, `accPt_gated_iff`, `commitSG_none_cases` show every test is WB06's gated
-  test on the original data. Proved for the gated rule (hypotheses on the original data):
+  test on the original data. **[Corrected in repair round 2 (review finding B1): true of the
+  ACCEPTANCE tests only. The commit relations on gated data augment the filter on every Case-II
+  accept; WB06 A-7 and Ipopt augment only when (19) without the gate or (20) fails at the accepted
+  step. So the gated `Commit`/`CommitS` were NOT WB06's rule, nor any hven code path; the
+  statements about them (`commitSG_none_cases`, `v021SG_*`, `v021G_theorem2`) were removed. See
+  the repair-round-2 entry.]** Proved for the gated rule (hypotheses on the original data):
   `ls_terminates_alphaMin_gated`, `ls_capped_floored_gated`, `lsOut_restore_theta_pos23_gated`,
   `window_at_feasible_gated`, `v021SG_T1`, `v021SG_no_cycle` (`0 ≤ θ_min`),
   `v021SG_theta_tendsto`, `v021SG_theorem2` and `v021G_theorem2` (`0 < θ_min`; otherwise exactly
   the hypotheses of `v021S_theorem2`). No theorem failed with the gate. Reviewed ungated
-  statements unchanged.
+  statements unchanged. **[Corrected in repair round 2: F3 below changed `SocRule` (`ev`),
+  `SocReached`/`SocReachedA57` (evaluability clauses), `LSOut.soc`/`rung`/`restore` (an
+  evaluable accepted corrected point) and `CommitS.socF`/`socH` (`hev`), all unreviewed
+  statements; the reviewed `Commit` and `v021_*` were unchanged.]**
 - **F3 (evaluation errors).** `SocRule.ev`; `SocReached`/`SocReachedA57` need the first trial and
   every earlier corrected point evaluable; `LSOut.soc` and `CommitS.socF/socH` need the accepted
   corrected point evaluable; `lsOut_soc_evaluable`, `no_soc_after_eval_error`,
@@ -1964,10 +1975,54 @@ batches, review of `09e676d70`).** Statements first: `notes/ipm-ls-termination-s
 - **F5:** `Jmin_eq_zero_of_le`, `capIdx_zero`; the consistency inventory lists `α_min ≥ αtop`,
   `N = 0/1` and the generic declarations not applied. **F6:** the filter-reset line above.
   **F4:** report only (corrected comment sentence in the statements note).
-- **Witnesses (rule 5), `IpmV021GateConsistency`, RULE-LEVEL:** `ga` (a run above θ_min that the
+- **Witnesses (rule 5), `IpmV021GateConsistency` [deleted in repair round 2; successor
+  `IpmV021A7Consistency`], RULE-LEVEL:** `ga` (a run above θ_min that the
   ungated rule rejects), `gc` (a run crossing θ_min), both firing the gated schemas; the review's
   F1/F2 trace formalized (`review_soc_counterexample`). Not exercised: backtracking, a gated SOC
   accept, `θ = 0`, exceptions, `v021SG_theorem2` (no formal `CritData` witness).
 - Audit: 850 → 882 entries in `globalization-axioms.txt` (32 appended), the 850 earlier entries
   byte-identical; `axioms.txt` and `qp-kernel-axioms.txt` unchanged; standard axioms only, no
   `sorry`, no `native_decide`.
+
+**2026-12-17 (append, UNREVIEWED — repair round 2: WB06 A-7 conformed, N1, N3; review of the
+repair round).** Statements: `notes/ipm-ls-termination-statements.md`, section "Repair round 2";
+contract rows: `contracts/ipm-v021-targets.md` (d), `contracts/ipm-ls-termination-targets.md`
+(repair round 2). Code pin `f17626a06`.
+- **B1, `IpmV021A7`.** The conformed rule `CommitA7`: acceptance as WB06 A-5.4/A-5.8 with the gate
+  and evaluability (`AccG`, `AccPtG`, `SocReachedG`); the filter update by A-7's own test
+  `A7Keep` (ungated (19) and (20) at the accepted step; for an SOC accept at `α_{k,0}` with the
+  original slope and the corrected point's measures). Reading lemmas for every constructor
+  (`accPtG_keep_cases`, `accPtG_aug_cases`, `ladderKeep_closed_gate` — the new case —,
+  `accG_of_open_ftype`, `accG_of_htype`, `accG_closed_iff`). Proved: `lsOut_commitA7`,
+  `v021A_ls_terminates`; `v021A_T1`, `v021A_T1_mono` (no new hypothesis); `v021A_no_cycle`,
+  `v021A_theta_tendsto` (`0 ≤ θ_min`); `v021A_theorem2` (`0 < θ_min` and one NEW hypothesis,
+  `hcoh`: at an open gate every ungated-acceptable trial in `(0, 1]` is evaluable; reason in its
+  docstring). Supporting: `SocCommit.PtStep`, `ptRun_no_cycle`, `ptRun_theta_tendsto`,
+  `v021S_liminf_of`; `FilterCriticality.*_of` (the reviewed `wb_fTail_false`,
+  `wb_fTail_crit_tendsto`, `wb_nonopt_eventually_fstep`, `wb_theorem2` keep their statements; their
+  proofs now go through the `_of` forms, which take the run facts instead of `FilterInit`).
+- **Removed** (they described no code path: off the key every h-type accept augments and the
+  capped ladder commits its untested rung, `switching_acceptance.h:104-111` @ `f17626a06`):
+  `commitSG_none_cases`, `v021SG_T1`, `v021SG_no_cycle`, `v021SG_theta_tendsto`,
+  `v021SG_theorem2`, `v021G_theorem2`, `gated_linear`, `gated_slope_abs`, `gated_L4`,
+  `critGated_toLS`, and `IpmV021GateConsistency` (all its declarations). `IpmV021Gate` keeps the
+  gate, the reading lemmas and the gated line-search termination results.
+- **N1.** `LSTerm.AccE` (evaluable AND acceptable); every acceptance in `LSOut` reads it. Changed
+  statements: `ls_exists_of_event`, `ls_terminates_window`, `ls_terminates_min`,
+  `lsOut_restore_hrej`; `lsOut_ladder_commit` and `SocCommit.lsOut_commitS` gain `hcoh`.
+- **N3.** `socθold` at `p = 1` is the first trial's θ (the code's and Ipopt's reference; WB06 A-5.5
+  prints `θ(x_k)`); `soc_one_trial_htype_A57`'s `κ_soc` hypothesis restated accordingly.
+- **Docs.** The sentences calling the gated `Commit`/`CommitS` WB06's rule, the "reviewed ungated
+  statements unchanged" claim and the "no hven code is cited" claims are corrected in place
+  (marked); stale UNREVIEWED tags of the P2 sign-off scope replaced; the statements note's lemma
+  names corrected.
+- **Witnesses (rule 5), `IpmV021A7Consistency`, RULE-LEVEL:** `gc` (gate closed with the filter
+  unchanged, then gate-open f-type; T1, no cycle, `θ → 0` fire), `ga` (gate closed, augmented;
+  T1, no cycle fire), `ho` (gate open, h-type), `so` (an accepted SOC, kept; the gated
+  `LSOut.soc`), `review_soc_counterexample` for `CommitA7`. Not exercised: backtracking,
+  restoration, exceptions, `θ = 0`, an SOC accept at a closed gate, `v021A_theorem2` (no formal
+  `CritData` witness).
+- Audit: 882 → 935 entries in `globalization-axioms.txt`: 17 removed (the declarations above),
+  70 appended, the 865 kept entries byte-identical; `axioms.txt` and `qp-kernel-axioms.txt`
+  unchanged; axioms `propext`/`Classical.choice`/`Quot.sound` only (12 entries use none), no
+  `sorry`, no `native_decide`, no `axiom`; full `lake build` rc 0.

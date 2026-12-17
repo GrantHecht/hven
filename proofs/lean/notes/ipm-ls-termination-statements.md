@@ -336,7 +336,14 @@ Lean (new module `IpmV021Gate`):
   `LSOut P η (D.gated (some θmin)) …`, `Commit P η (D.gated (some θmin)) …` and
   `CommitS P η (D.gated (some θmin)) …` ARE the gated line search, commit relation and SOC commits
   (A-5.4/A-5.8 Case I only below θ_min). Their f-branches read `D.model` (gate open there).
-- Reviewed ungated statements (`Commit`, `v021_*`, `wb_theorem2`) are unchanged.
+  **[Corrected in repair round 2 (review finding B1): true of the line search (acceptance) only.
+  The gated `Commit`/`CommitS` augment on every Case-II accept; WB06 A-7 augments only when (19)
+  without the gate or (20) fails. They are not WB06's rule; see "Repair round 2" below.]**
+- Reviewed ungated statements (`Commit`, `v021_*`, `wb_theorem2`) are unchanged. **[Corrected in
+  repair round 2: `Commit` and `v021_*` are unchanged; `wb_theorem2`'s statement is unchanged and
+  its proof now goes through `wb_theorem2_of` (repair round 2). F3 changed the unreviewed
+  `SocRule`, `SocReached`, `SocReachedA57`, `LSOut.soc`/`rung`/`restore` and
+  `CommitS.socF`/`socH`.]**
 
 New main statements (gated; hypotheses on the ORIGINAL data `D`/`Dc`):
 - `ls_terminates_alphaMin_gated`, `ls_capped_floored_gated`: as the ungated ones (the termination
@@ -383,9 +390,11 @@ Lean (in place, `IpmLineSearchTermination`):
 - `CommitS.socF`/`socH` gain `hev : S.ev (S.pt st.x p)` (and get the first-trial clause through
   `SocReached`).
 - Ladder rungs keep ruling (c) (an un-evaluable rung is a rejected rung, represented through the
-  total measure). New: `lsOut_soc_first_evaluable` (an SOC outcome has an evaluable first trial),
-  `no_soc_after_eval_error` (¬ev at the first trial ⇒ no outcome is SOC),
-  `commitS_soc_evaluable`.
+  total measure). New: `lsOut_soc_evaluable` (an SOC outcome has an evaluable first trial and an
+  evaluable accepted corrected point), `no_soc_after_eval_error` (¬ev at the first trial ⇒ no
+  outcome is SOC), `commitS_eval_error` (¬ev at the first trial ⇒ an unlabelled `CommitS` commit
+  is a `Commit` commit). [Names corrected in repair round 2; the ladder-rung clause is superseded
+  by N1 there: every ladder acceptance is `AccE`, evaluable AND acceptable.]
 
 ### F4 (report only), F5, F6
 
@@ -411,7 +420,7 @@ under the key (`:2234-2238`, roundoff relaxation); the model's gate, (19) and (2
 Evaluability is a free predicate: what makes a point un-evaluable (an `EvaluationError`, a
 non-finite direction) is not modelled.
 
-### Consistency witnesses of this round (rule 5; `IpmV021GateConsistency`, RULE-LEVEL)
+### Consistency witnesses of this round (rule 5; `IpmV021GateConsistency`, RULE-LEVEL; file deleted in repair round 2, successor `IpmV021A7Consistency`)
 
 - `gaRun` (ABOVE θ_min): θ ≡ ½ > θmin = ¼ for ever, slope −1, `φ_n = −n/4`; every commit a gated
   first-rung h-type accept that the ungated rule REJECTS (Armijo fails), so the run is gated-only.
@@ -431,3 +440,78 @@ counterexample about the method beyond the review's own trace, which is formaliz
 Open: a formal `CritData` witness for `v021SG_theorem2` (as before); the gated rule's witnesses
 do not exercise backtracking or a gated SOC accept; ladder-rung evaluation errors stay modelled
 through the surrogate (ruling (c)). UNREVIEWED: everything in this section.
+
+## Repair round 2 2026-12-17 (UNREVIEWED)
+
+Independent review of the repair round (blocking B1; N1, N3 and documentation points). Code pin
+`f17626a06` (branch `v021-ipm-default`), read with `git show`.
+
+### B1: WB06 A-7, the conformed commit relation
+
+Code (`f17626a06`, `src/ipm/ipm_solver_globalization.cpp`): acceptance is unchanged
+(`is_iterate_acceptable` `:2247-2341`; Case I `:2302-2316`, Case II `:2319-2339`; the gated (19)
+`compute_switching_holds` `:2202`, parameter `theta_min_gate`). The A-7 verdict
+`accepted_step_satisfies_switching_and_armijo_` is true on a Case-I accept (`:2308`) and, on a
+Case-II accept, `published_filter_augmentation_ && (19) WITHOUT the gate && (20)` (`:2333-2336`);
+`FilterAcceptance::register_accepted_step` (`:2671-2706`) augments on an h-type accept whose
+verdict is false. For an accepted SOC, (19)/(20) are read with the first step length and the
+original slope at the corrected point's measures (Ipopt). Off the key
+(`ipm.line_search_alpha_min`), every h-type accept augments AND there is no `α_min` test: the
+ladder is capped and the untested rung is committed (`switching_acceptance.h:104-111`), so the
+former gated relations (augment on every Case-II accept, `α_min` test) are not the
+v0.2.0-compatible path either: they match no code path and are REMOVED (`commitSG_none_cases`,
+`v021SG_T1`, `v021SG_no_cycle`, `v021SG_theta_tendsto`, `v021SG_theorem2`, `v021G_theorem2`, the
+transfer lemmas `gated_linear`, `gated_slope_abs`, `gated_L4`, `critGated_toLS`, and the
+`IpmV021GateConsistency` witnesses).
+
+Lean, new module `IpmV021A7` (all statements on the ORIGINAL data):
+- `AccG` (evaluable gated acceptance), `AccPtG`, `SocReachedG`, `A7Keep` (ungated (19) and (20) at
+  the accepted step), `CommitA7` (`ladderKeep`/`ladderAug`, `restore`, `exc`,
+  `socKeep`/`socAug`), `LRunA7`.
+- Reading lemmas: `accPtG_keep_cases` (kept ⇒ Case I at an open gate, or Case II at a closed gate
+  with (19), (20)), `accPtG_aug_cases` (augmented ⇒ (18), and ¬(19) or a closed gate with (19),
+  ¬(20)), `ladderKeep_closed_gate` (the new case: filter unchanged, (18), `m < 0`, Armijo
+  decrease), `accG_of_open_ftype`, `accG_of_htype`, `accG_closed_iff`, `acceptable_open_iff`,
+  `accPtG_open_iff`, `accE_gated_iff`, `accPt_gated_iffG`, `socReached_gated_iff`.
+- Line search: `lsOut_commitA7` (every non-restore outcome of the gated `LSOut` is a `CommitA7`
+  commit; no coherence hypothesis), `v021A_ls_terminates` (termination with the bound, unique
+  trace, and the bridge).
+- T1: `commitA7_none_form`, `commitA7_none_lands_admissible`, `commitA7_shape_step`,
+  `commitA7_mono_step`, `v021A_T1`, `v021A_T1_mono` (no new hypothesis).
+- `commitA7_none_ptStep` (`0 ≤ θ_min`): every unlabelled commit is a `SocCommit.PtStep`.
+  `v021A_no_cycle`, `v021A_theta_tendsto` (`0 ≤ θ_min`, otherwise `v021S_*`'s hypotheses).
+- Theorem 2: `commitA7_open_commitS` (at an open gate a conformed commit is a `CommitS` commit,
+  given `hcoh`), `v021A_margin`, `lrunA7_none_excOK`, `v021A_theorem2` (`0 < θ_min`, the IL rows
+  of `v021S_theorem2`, and the NEW `hcoh`: at `θ_k ≤ θ_min`, every ungated-acceptable trial in
+  `(0, 1]` is evaluable — needed because IL6 is rejection by the test itself, which an
+  un-evaluable but model-acceptable rung would not give).
+- Supporting (statements unchanged where they existed): `SocCommit.PtStep`,
+  `ptStep_lands_admissible`, `ptStep_shape`, `ptRun_no_cycle`, `ptRun_theta_tendsto`,
+  `v021S_liminf_of`; `FilterCriticality.wb_fTail_false_of`, `wb_fTail_crit_tendsto_of`,
+  `wb_nonopt_eventually_fstep_of`, `wb_theorem2_of` (FilterInit replaced by the run facts its proof
+  reads); `wb_fTail_false`, `wb_fTail_crit_tendsto`, `wb_nonopt_eventually_fstep`, `wb_theorem2`
+  keep their statements and now go through the `_of` forms.
+
+### N1: evaluability is part of acceptance
+
+`AccE P η D S st α := S.ev (D.trial st.x α) ∧ Acceptable …`; every acceptance clause of `LSOut`
+(`first`, the `hrej0`/`hprev` rejections, `rung`'s `hacc`) reads `AccE` (code `:1245-1255`: an
+un-evaluable trial is rejected before the test). Consequences: `ls_exists_of_event`,
+`ls_terminates_window`, `ls_terminates_min` read their window/event in `AccE`;
+`lsOut_restore_hrej` concludes `¬ AccE`; the bridges to the ungated relations
+`lsOut_ladder_commit`, `lsOut_commitS` gain the coherence hypothesis `hcoh` (an acceptable trial
+is evaluable), because `Commit`/`CommitS` reject by `Acceptable` alone. `CommitA7` carries
+evaluability in `AccG`, so its bridge needs none.
+
+### N3: the first `κ_soc` reference
+
+`socθold D αtop S x 1 = θ(x(αtop x))`, the rejected FIRST TRIAL (code: `soc_run_loop` receives
+`theta_at_first_rejection`, `:1834`; Ipopt `TrySecondOrderCorrection`); WB06 A-5.5 prints
+`θ(x_k)`. `soc_one_trial_htype_A57`'s `κ_soc` hypothesis is restated at the first trial's θ.
+
+### Witnesses (`IpmV021A7Consistency`, RULE-LEVEL)
+
+`gc` (commit 0: gate closed, (18), (19), (20): filter unchanged; then gate-open f-type; T1, no
+cycle, `θ → 0` fire), `ga` (gate closed, (19), ¬(20): augmented; T1, no cycle fire), `ho` (gate
+open, h-type, augmented), `so` (an accepted SOC, kept, and the gated `LSOut.soc` outcome),
+`review_soc_counterexample` restated for `CommitA7`. No `CritData` witness for `v021A_theorem2`.

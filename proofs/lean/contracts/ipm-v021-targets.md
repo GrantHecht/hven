@@ -82,3 +82,18 @@ Code note, as the lead reports it (not a claim about code read for this sheet): 
 search hven evaluates WB06 (19) and (23) (W&B05 (9) and (18)) in `α/α_max` units, which makes the left side of (19)
 too small by `α_max^{s_φ−1}`; the lead reports it is being fixed to absolute `α`. The asserts
 above target the absolute-units model and will not hold until that fix lands.
+
+## (d) `GlobalizationProofs/IpmV021A7.lean` — the conformed rule, WB06 A-7 (repair round 2 2026-12-17; UNREVIEWED; code pin `f17626a06`)
+
+Exact reals; the code's comparisons are floating point (rule 7). The rule is active under the
+experimental key `ipm.line_search_alpha_min` only; off it every h-type accept augments and the
+ladder is capped with the untested rung committed (`Filter.commitFb`), which no row here covers.
+
+| Hypothesis / conclusion | Assert or test shape | Assertable? |
+|---|---|---|
+| `A7Keep` / `CommitA7.ladderKeep`/`ladderAug`/`socKeep`/`socAug` | after every accept the filter is augmented iff NOT ((19) without the θ_min gate AND (20)) at the accepted step (SOC: at `α_{k,0}` with the original slope, the corrected point's measures) (`ipm_solver_globalization.cpp:2308`, `:2333-2336`, `:2671-2706`) | yes (trace: record (19) ungated, (20), and whether the filter grew) |
+| the new case (`ladderKeep_closed_gate`) | an accept at `θ_k > θ_min` by (18) with (19) and (20) true leaves the filter unchanged | yes (trace) |
+| `AccG` evaluability (N1) | as `ipm-ls-termination-targets.md`, repair round 2 | yes |
+| `v021A_T1`, `v021A_T1_mono` | as `v021S_T1`: after every unlabelled commit the iterate is not in the updated filter; `θ < θ_max` | yes (filter membership after the commit) |
+| `v021A_no_cycle`, `v021A_theta_tendsto` (`0 ≤ θ_min`, `hfin`, IL1, IL3, IL4) | as (c) | as (c) |
+| `v021A_theorem2` (`0 < θ_min`; IL1–IL4, IL7θ, IL7φ; NEW `hcoh`) | as `v021S_theorem2`, plus `hcoh`: at `θ_k ≤ θ_min` every trial in `(0, 1]` the ungated test would accept is evaluable | `hcoh`: NOT assertable as stated (it quantifies over untried steps); the rest as (c) |

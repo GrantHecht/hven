@@ -49,7 +49,7 @@ restores at rung `1` unevaluated); the cap `N = 0` and `N = 1` (both are the one
 `lsOut_restore_alphaMin_pos`, `lsOut_restore_theta_pos`, `lsOut_restore_theta_pos23`,
 `lsOut_restore_hrej`, `lsOut_ladder_commit`, `soc_one_trial_htype_A57`,
 `socReachedA57_socReached`, `socCount_of_soc_accept`, `lsOut_soc_evaluable`,
-`no_soc_after_eval_error`. The gated rule's witnesses are in `IpmV021GateConsistency`.
+`no_soc_after_eval_error`. The conformed rule's witnesses (gate, A-7, an SOC accept) are in `IpmV021A7Consistency`.
 DEGENERATE in places: trials do not depend on `α` in witness 1 (the top rung enters only through
 the switching test, `Jmin` and the rung arithmetic), and all SOC points coincide in witnesses 2–3.
 -/
@@ -166,19 +166,20 @@ theorem b_reached (p : ℕ) (h1 : 1 ≤ p) (h2 : p ≤ bS.pmax) :
     rw [b_curθ, b_trialθ]
   · have hq1 : q = 1 := by simp only [bS] at h2; omega
     subst hq1
-    show (bD.meas (1 + 1)).θ ≤ 1 / 2 * socθold bD bS bSt.x 1
+    show (bD.meas (1 + 1)).θ ≤ 1 / 2 * socθold bD bαtop bS bSt.x 1
     simp only [socθold, le_refl, ↓reduceIte]
     rw [b_measθ]
-    have : (bD.meas bSt.x).θ = 1 := b_curθ
+    have : (bD.meas (bD.trial bSt.x (bαtop bSt.x))).θ = 1 := b_trialθ _
     rw [this]; norm_num
 
 /-- The restore outcome at rung `5` (`1/64 < 1/32`). -/
 noncomputable def bOut : LSOut bP (1 / 2) bD (1 / 2) bαtop bαmin bS bSt :=
-  .restore 5 (by norm_num) (b_rej (by norm_num [bαtop])) (fun p _ h => b_soc_rej p h.2)
+  .restore 5 (by norm_num) (fun h => b_rej (by norm_num [bαtop]) h.2)
+    (fun p _ h => b_soc_rej p h.2)
     (fun i hi hlt => by
       rw [b_αmin]; simp only [bαtop]
       interval_cases i <;> norm_num)
-    (fun i hi _ => b_rej (by simp only [bαtop]; positivity))
+    (fun i hi _ h => b_rej (by simp only [bαtop]; positivity) h.2)
     (by rw [b_αmin]; norm_num [bαtop])
 
 theorem b_Jmin : Jmin (1 / 2) (bαtop bSt.x) (bαmin bSt.x) = 4 := by
@@ -223,9 +224,9 @@ theorem fm_reached (p : ℕ) (h1 : 1 ≤ p) (h2 : p ≤ fmS.pmax) :
 theorem fm_socCount : socCount wbP wbη fmD (fun _ => 1) fmS fmSt = 4 :=
   socCount_eq_pmax fm_reached
 
-/-- The window of the smooth data: `ᾱ = (1 − η)/4`. -/
+/-- The window of the smooth data: `ᾱ = (1 − η)/4` (every trial evaluable, `fmS.ev ≡ True`). -/
 theorem fm_window : ∀ α, 0 < α → α ≤ (1 - wbη) / 4 →
-    Acceptable (wbP.strategy wbP.openRegion) wbη fmD fmSt α := fun _ hα hle => fm_accept hα hle
+    AccE wbP wbη fmD fmS fmSt α := fun _ hα hle => ⟨trivial, fm_accept hα hle⟩
 
 theorem fm_Jwin : Jwin (1 / 2) 1 ((1 - wbη) / 4) = 3 := by
   have hpos : (0 : ℝ) < (1 - wbη) / 4 := by norm_num [wbη]
@@ -246,10 +247,10 @@ theorem fm_Jmin : Jmin (1 / 2) 1 (1 / 4) = 2 := by
 
 /-- The un-floored outcome: rung `3` (`α = 1/8`) accepted f-type. -/
 noncomputable def fmRung : LSOut wbP wbη fmD (1 / 2) (fun _ => 1) fmUnfloored fmS fmSt :=
-  .rung 3 (by norm_num) (fm_reject (by norm_num)) (fun p _ h => fm_soc_reject p h.2)
+  .rung 3 (by norm_num) (fun h => fm_reject (by norm_num) h.2) (fun p _ h => fm_soc_reject p h.2)
     (fun i _ _ => by rw [fm_unfloored_val]; positivity)
-    (fun i hi hlt => fm_reject (by interval_cases i <;> norm_num))
-    (fm_accept (by norm_num) (by norm_num [wbη]))
+    (fun i hi hlt h => fm_reject (by interval_cases i <;> norm_num) h.2)
+    ⟨trivial, fm_accept (by norm_num) (by norm_num [wbη])⟩
 
 /-- **Witness for `ls_terminates_window` (CONDITIONAL SCHEMA) and `window_at_feasible`.** At a
 feasible point with the UN-FLOORED W&B05 (18) (`α_min = 0`, so the `α_min` exit cannot fire), the
@@ -260,7 +261,7 @@ trials and two rejected rungs, and the window bound `1 + pmax + Jwin = 1 + 4 + 3
 (rule 7). -/
 theorem ls_window_attained :
     (curM fmD fmSt).θ = 0 ∧ fmUnfloored fmSt.x = 0 ∧
-      (∀ α, 0 < α → α ≤ (1 - wbη) / 4 → Acceptable (wbP.strategy wbP.openRegion) wbη fmD fmSt α) ∧
+      (∀ α, 0 < α → α ≤ (1 - wbη) / 4 → AccE wbP wbη fmD fmS fmSt α) ∧
       ¬ fmRung.IsRestore ∧ Jwin (1 / 2) 1 ((1 - wbη) / 4) = 3 ∧
       fmRung.trials = 1 + fmS.pmax + Jwin (1 / 2) 1 ((1 - wbη) / 4) := by
   refine ⟨fm_theta, fm_unfloored_val, fm_window, fun h => h, fm_Jwin, ?_⟩

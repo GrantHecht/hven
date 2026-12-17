@@ -63,4 +63,5 @@ import GlobalizationProofs.IpmLineSearchTermination
 import GlobalizationProofs.IpmLineSearchConsistency
 import GlobalizationProofs.IpmV021Soc
 import GlobalizationProofs.IpmV021Gate
-import GlobalizationProofs.IpmV021GateConsistency
+import GlobalizationProofs.IpmV021A7
+import GlobalizationProofs.IpmV021A7Consistency

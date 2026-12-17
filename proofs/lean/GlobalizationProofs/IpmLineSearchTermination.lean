@@ -5,8 +5,10 @@ import GlobalizationProofs.IpmV021Commit
 
 **Status: PROVED; UNREVIEWED (PROCESS rule 2).** Statements approved by the lead with rulings
 (a)–(g) (`notes/ipm-ls-termination-statements.md`). Kind (B): theorems about an ABSTRACT
-line-search rule. **No hven code is cited or claimed**: no file or line is anchored here, and the
-rule is the one the statements note fixes, not a transcription of any code. Exact reals (rule 7).
+line-search rule. The rule is the one the statements note fixes; it is NOT a transcription of
+any code as a whole, but the repair rounds of 2026-12-17 cite code anchors for single facts
+(evaluation errors, the `κ_soc` reference, the θ_min gate) at `a0a8f9b14` and `f17626a06`, each
+where it is used. Exact reals (rule 7).
 
 **The rule (one line search from a state `st`; WB06 Algorithm A steps A-5.1–A-5.10, A-9).** The
 first trial is the top rung `αtop x` (the fraction-to-boundary step `α_max`, WB06 (15a), given;
@@ -24,17 +26,24 @@ units (rule 8: it must read the same absolute slope as the switching condition a
   `pmax = 0` would not bound the SOC loop (A-5.5 sets `p ← 1`, so `p = pmax` never fires). The lead
   reports that this reading is how the code behaves (no correction is built at `pmax = 0`) and
   accepted it (ruling (a)).
-* An UN-EVALUABLE trial (an evaluation error) is modelled as NOT `Acceptable`: the lead reports
-  that the code counts it as a rejected rung (ruling (c)); WB06 (the paragraph after A-9) also
-  rejects such a step size at once. `D.meas` is total, so the model represents such a rung only by
-  its rejection. The termination theorems read acceptance only through excluded middle, so they
-  hold whatever the acceptance outcome of each rung is; `hwin` (the window) excludes eval errors
-  inside the window. **On the SOC path evaluability is explicit** (repair round 2026-12-17,
-  finding F3): `SocRule.ev`; `SocReached` needs the first trial and every earlier corrected point
-  evaluable, and an SOC accept needs its corrected point evaluable (`no_soc_after_eval_error`).
-  Code @ `a0a8f9b14`: an un-evaluable trial `continue`s before the SOC branch
-  (`ipm_solver_globalization.cpp:1242-1256`); an un-evaluable corrected point is rejected and ends
-  the correction loop (`:1807-1811`, `soc.h:72-77`).
+* An UN-EVALUABLE trial (an evaluation error) is a REJECTED trial (lead's ruling (c); WB06, the
+  paragraph after A-9, rejects such a step size at once), and the relation says so itself
+  (review finding N1, repair round 2): a ladder trial is accepted only when it is evaluable AND
+  passes the test (`AccE`, read through `SocRule.ev`), so no model can accept an un-evaluable
+  trial. Code @ `f17626a06`: an un-evaluable rung `continue`s to the next rung before the
+  acceptance test and before the SOC branch (`ipm_solver_globalization.cpp:1245-1255`). An
+  un-evaluable corrected point is rejected and ends the correction loop (`SocReached` needs every
+  earlier corrected point evaluable; `LSOut.soc` needs its corrected point evaluable;
+  `no_soc_after_eval_error`). The termination theorems read acceptance only through excluded
+  middle, so they hold whatever the acceptance outcome of each rung is; the window `hwin` is
+  stated with `AccE`, so it excludes eval errors inside the window.
+* **The first `κ_soc` test follows the code, not WB06** (review finding N3, repair round 2):
+  `socθold` for the first correction is `θ` of the rejected FIRST TRIAL `x_k(α_{k,0})`, as in
+  Ipopt (`TrySecondOrderCorrection`) and hven (`soc.h`, the doc of `soc_run_loop`, @ `f17626a06`;
+  `ipm_solver_globalization.cpp:1834` passes `theta_at_first_rejection`). WB06 A-5.5 sets
+  `θ_old^soc ← θ(x_k)` instead. Under the A-5.5 gate `θ(x_k(α_{k,0})) ≥ θ(x_k)`, so the code's
+  reference is the larger one and admits a second correction at least as often as the paper's;
+  `soc_one_trial_htype_A57` is stated against the code's reference.
 * SOC loop continuation: the MAIN rule `SocReached` continues after ANY rejection of a corrected
   point (the filter test included) while `p < pmax` and the `κ_soc` decrease holds; this is the
   lead's report of hven's behaviour (lead's ruling on the shared SOC vocabulary). WB06's A-5.7
@@ -64,9 +73,11 @@ computes `r^j` by repeated multiplication, so a rung can land on either side of 
 matches a code loop counter only up to rounding at the boundary rung), the toleranced filter
 test, toleranced θ comparisons in the SOC gate and the `κ_soc` test. **The θ_min gate of WB06
 Case I is NOT in `FilterParams.switching`** (W&B05 (9) has none; the earlier "inherited" claim was
-wrong, review finding F1): this module's relations over arbitrary data `D` are the UNGATED rule,
-and the gated rule (WB06 A-5.4/A-5.8, the code) is their instance at `D.gated (some θmin)`
-(`IpmV021Gate`: reading lemmas `accPt_gated_iff`, `acceptable_gated_iff`; gated corollaries).
+wrong, review finding F1): this module's relations over arbitrary data `D` are the UNGATED
+acceptance test, and the gated test (WB06 A-5.4/A-5.8, the code) is their instance at
+`D.gated (some θmin)` (`IpmV021Gate`: reading lemmas `accPt_gated_iff`, `acceptable_gated_iff`).
+Only the SEARCH (which trial is accepted, or restoration) is modelled here; what an accept does to
+the filter (WB06 A-7) is the commit relation's business (`IpmV021A7.CommitA7`).
 One μ-phase, fixed filter during the search.
 -/
 
@@ -114,17 +125,27 @@ structure SocRule (X : Type) where
   un-evaluable is not modelled. -/
   ev : X → Prop
 
-/-- `θ_old` before SOC trial `p`: `θ(x)` for `p = 1` (A-5.5), else `θ` of trial `p − 1` (A-5.9). -/
-noncomputable def socθold (S : SocRule X) (x : X) (p : ℕ) : ℝ :=
-  if p ≤ 1 then (D.meas x).θ else (D.meas (S.pt x (p - 1))).θ
+/-- **Evaluable acceptance of a trial** (review finding N1, repair round 2): the trial at step
+`α` can be evaluated (`S.ev`) AND passes the acceptance test. An un-evaluable trial is a rejected
+trial (lead's ruling (c); WB06, the paragraph after A-9; code @ `f17626a06`:
+`ipm_solver_globalization.cpp:1245-1255` rejects it before the test), so the line search reads
+acceptance only through `AccE`: no model accepts an un-evaluable trial. -/
+def AccE (S : SocRule X) (st : FSt X) (α : ℝ) : Prop :=
+  S.ev (D.trial st.x α) ∧ Acceptable (P.strategy P.openRegion) η D st α
+
+/-- `θ_old` before SOC trial `p`: for `p = 1` the violation of the rejected FIRST TRIAL
+`x(αtop x)` (the code's and Ipopt's reference, review finding N3; WB06 A-5.5 reads `θ(x)` instead,
+see the module header), else `θ` of corrected point `p − 1` (A-5.9). -/
+noncomputable def socθold (αtop : X → ℝ) (S : SocRule X) (x : X) (p : ℕ) : ℝ :=
+  if p ≤ 1 then (D.meas (D.trial x (αtop x))).θ else (D.meas (S.pt x (p - 1))).θ
 
 /-- The SOC gate (WB06 A-5.5, `l = 0` case): `θ(x(α_{k,0})) ≥ θ(x)`. Exact (rule 7). -/
 def socGate (αtop : X → ℝ) (st : FSt X) : Prop :=
   (curM D st).θ ≤ (trialM D st (αtop st.x)).θ
 
 /-- **SOC trial `p` is performed (the MAIN rule).** `1 ≤ p ≤ pmax`, the gate holds (A-5.5), and
-every earlier SOC trial `q < p` was NOT accepted and passed the `κsoc` decrease
-(`θ(x_soc) ≤ κsoc·θ_old`). There is NO filter clause: the lead reports that hven's loop continues
+every earlier SOC trial `q < p` was NOT accepted, was evaluable, and passed the `κsoc` decrease
+(`θ(x_soc) ≤ κsoc·θ_old`, `θ_old` per `socθold`: the first trial's violation for `q = 1`). There is NO filter clause: the lead reports that hven's loop continues
 after ANY rejection of a corrected point (the filter test included) as long as `p < pmax` and the
 `κsoc` decrease holds (lead's ruling on the shared SOC vocabulary). WB06's own A-5.7 aborts the
 SOC loop on a filter rejection; that stricter rule is `SocReachedA57`
@@ -134,7 +155,7 @@ def SocReached (αtop : X → ℝ) (S : SocRule X) (st : FSt X) (p : ℕ) : Prop
   1 ≤ p ∧ p ≤ S.pmax ∧ (S.ev (D.trial st.x (αtop st.x)) ∧ socGate D αtop st) ∧
     ∀ q, 1 ≤ q → q < p →
       ¬ AccPt P η D st (αtop st.x) (S.pt st.x q) ∧ S.ev (S.pt st.x q) ∧
-        (D.meas (S.pt st.x q)).θ ≤ S.κsoc * socθold D S st.x q
+        (D.meas (S.pt st.x q)).θ ≤ S.κsoc * socθold D αtop S st.x q
 
 /-- **SOC trial `p` is performed under WB06's A-5.7 (the STRICTER rule).** As `SocReached`, and
 every earlier SOC point also passed the filter (A-5.7 did not abort). -/
@@ -143,7 +164,7 @@ def SocReachedA57 (αtop : X → ℝ) (S : SocRule X) (st : FSt X) (p : ℕ) : P
     ∀ q, 1 ≤ q → q < p →
       ¬ AccPt P η D st (αtop st.x) (S.pt st.x q) ∧ S.ev (S.pt st.x q) ∧
         (D.meas (S.pt st.x q)).pair ∉ st.s ∧
-        (D.meas (S.pt st.x q)).θ ≤ S.κsoc * socθold D S st.x q
+        (D.meas (S.pt st.x q)).θ ≤ S.κsoc * socθold D αtop S st.x q
 
 variable {P η D} in
 /-- The A-5.7 rule is stricter: every SOC trial it performs, the main rule performs. -/
@@ -172,27 +193,28 @@ first-event conditions, so at most one applies (`lsOut_unique`).
   `1..j−1` rejected, rung `j` accepted.
 * `restore j`: as above up to rung `j − 1`, and rung `j` is STRICTLY below `α_min`, so it is
   not evaluated and the search goes to restoration (A-9).
-An un-evaluable trial is a rejected rung (lead's ruling (c)). Exact reals (rule 7). -/
+Every ladder trial is judged by `AccE` (evaluable AND acceptable; review finding N1): an
+un-evaluable trial is a rejected rung (lead's ruling (c)). Exact reals (rule 7). -/
 inductive LSOut (r : ℝ) (αtop αmin : X → ℝ) (S : SocRule X) (st : FSt X) : Type
-  | first (hacc : Acceptable (P.strategy P.openRegion) η D st (αtop st.x))
-  | soc (p : ℕ) (hrej0 : ¬ Acceptable (P.strategy P.openRegion) η D st (αtop st.x))
+  | first (hacc : AccE P η D S st (αtop st.x))
+  | soc (p : ℕ) (hrej0 : ¬ AccE P η D S st (αtop st.x))
       (hreach : SocReached P η D αtop S st p)
       (hacc : S.ev (S.pt st.x p) ∧ AccPt P η D st (αtop st.x) (S.pt st.x p))
   | rung (j : ℕ) (hj : 1 ≤ j)
-      (hrej0 : ¬ Acceptable (P.strategy P.openRegion) η D st (αtop st.x))
+      (hrej0 : ¬ AccE P η D S st (αtop st.x))
       (hsoc : ∀ p, SocReached P η D αtop S st p →
         ¬ (S.ev (S.pt st.x p) ∧ AccPt P η D st (αtop st.x) (S.pt st.x p)))
       (hmin : ∀ i, 1 ≤ i → i ≤ j → αmin st.x ≤ αtop st.x * r ^ i)
       (hprev : ∀ i, 1 ≤ i → i < j →
-        ¬ Acceptable (P.strategy P.openRegion) η D st (αtop st.x * r ^ i))
-      (hacc : Acceptable (P.strategy P.openRegion) η D st (αtop st.x * r ^ j))
+        ¬ AccE P η D S st (αtop st.x * r ^ i))
+      (hacc : AccE P η D S st (αtop st.x * r ^ j))
   | restore (j : ℕ) (hj : 1 ≤ j)
-      (hrej0 : ¬ Acceptable (P.strategy P.openRegion) η D st (αtop st.x))
+      (hrej0 : ¬ AccE P η D S st (αtop st.x))
       (hsoc : ∀ p, SocReached P η D αtop S st p →
         ¬ (S.ev (S.pt st.x p) ∧ AccPt P η D st (αtop st.x) (S.pt st.x p)))
       (hmin : ∀ i, 1 ≤ i → i < j → αmin st.x ≤ αtop st.x * r ^ i)
       (hprev : ∀ i, 1 ≤ i → i < j →
-        ¬ Acceptable (P.strategy P.openRegion) η D st (αtop st.x * r ^ i))
+        ¬ AccE P η D S st (αtop st.x * r ^ i))
       (hlow : αtop st.x * r ^ j < αmin st.x)
 
 variable {P η D}
@@ -382,10 +404,10 @@ theorem Jmin_eq_zero_of_le {r a m : ℝ} (hr0 : 0 < r) (hr1 : r < 1) (ha : 0 < a
 /-- Existence from an event: if some rung `j ≥ 1` is acceptable or below `α_min`, the line
 search terminates (the first such rung is the ladder's event). -/
 theorem ls_exists_of_event {r : ℝ} {αtop αmin : X → ℝ} (S : SocRule X) (st : FSt X)
-    (hev : ∃ j, 1 ≤ j ∧ (Acceptable (P.strategy P.openRegion) η D st (αtop st.x * r ^ j) ∨
+    (hev : ∃ j, 1 ≤ j ∧ (AccE P η D S st (αtop st.x * r ^ j) ∨
       αtop st.x * r ^ j < αmin st.x)) :
     Nonempty (LSOut P η D r αtop αmin S st) := by
-  by_cases h0 : Acceptable (P.strategy P.openRegion) η D st (αtop st.x)
+  by_cases h0 : AccE P η D S st (αtop st.x)
   · exact ⟨.first h0⟩
   by_cases hs : ∃ p, SocReached P η D αtop S st p ∧
       (S.ev (S.pt st.x p) ∧ AccPt P η D st (αtop st.x) (S.pt st.x p))
@@ -396,7 +418,7 @@ theorem ls_exists_of_event {r : ℝ} {αtop αmin : X → ℝ} (S : SocRule X) (
     fun p hp hacc => hs ⟨p, hp, hacc⟩
   have hspec := Nat.find_spec hev
   have hbefore : ∀ i, 1 ≤ i → i < Nat.find hev →
-      ¬ Acceptable (P.strategy P.openRegion) η D st (αtop st.x * r ^ i) ∧
+      ¬ AccE P η D S st (αtop st.x * r ^ i) ∧
         αmin st.x ≤ αtop st.x * r ^ i := by
     intro i hi hlt
     have hn := Nat.find_min hev hlt
@@ -450,19 +472,19 @@ theorem ls_terminates_alphaMin {r : ℝ} {αtop αmin : X → ℝ} (S : SocRule 
 `Jwin = ⌈log_r(ᾱ/αtop)⌉₊` (the first rung at or below `ᾱ`), and with `α_min ≤ 0` it does not
 restore. This is the case `α_min = 0` (under W&B05 (18): `θ = 0` and `gᵀd < 0`), where the
 `α_min` exit never fires; `ls_no_outcome_without_window` shows that `hwin` cannot be dropped, and
-`window_at_feasible` derives it from IL7-type rows (a conditional schema too). An eval error in the
-window violates `hwin`. Exact reals (rule 7). -/
+`window_at_feasible` derives the acceptance half from IL7-type rows (a conditional schema too);
+`hwin` reads `AccE`, so an eval error in the window violates it. Exact reals (rule 7). -/
 theorem ls_terminates_window {r : ℝ} {αtop αmin : X → ℝ} (S : SocRule X) (st : FSt X)
     (hr0 : 0 < r) (hr1 : r < 1) (hαtop : 0 < αtop st.x) {ᾱ : ℝ} (hᾱ : 0 < ᾱ)
-    (hwin : ∀ α, 0 < α → α ≤ ᾱ → Acceptable (P.strategy P.openRegion) η D st α) :
+    (hwin : ∀ α, 0 < α → α ≤ ᾱ → AccE P η D S st α) :
     Nonempty (LSOut P η D r αtop αmin S st) ∧ ∀ o : LSOut P η D r αtop αmin S st,
       o.trials ≤ 1 + S.pmax + Jwin r (αtop st.x) ᾱ ∧ (αmin st.x ≤ 0 → ¬ o.IsRestore) := by
   have hrpos : ∀ j : ℕ, 0 < αtop st.x * r ^ j := fun j => mul_pos hαtop (pow_pos hr0 j)
   have hwinJ : ∀ n, Jwin r (αtop st.x) ᾱ ≤ n →
-      Acceptable (P.strategy P.openRegion) η D st (αtop st.x * r ^ n) := fun n hn =>
+      AccE P η D S st (αtop st.x * r ^ n) := fun n hn =>
     hwin _ (hrpos n) ((window_le_iff hr0 hr1 hαtop hᾱ n).mp hn)
   -- after a rejected first trial, `Jwin ≥ 1`
-  have hJ1 : ¬ Acceptable (P.strategy P.openRegion) η D st (αtop st.x) →
+  have hJ1 : ¬ AccE P η D S st (αtop st.x) →
       1 ≤ Jwin r (αtop st.x) ᾱ := by
     intro h0
     by_contra hc
@@ -498,7 +520,7 @@ reals (rule 7). -/
 theorem ls_terminates_min {r : ℝ} {αtop αmin : X → ℝ} (S : SocRule X) (st : FSt X)
     (hr0 : 0 < r) (hr1 : r < 1) (hαtop : 0 < αtop st.x) (hαmin : 0 < αmin st.x)
     {ᾱ : ℝ} (hᾱ : 0 < ᾱ)
-    (hwin : ∀ α, 0 < α → α ≤ ᾱ → Acceptable (P.strategy P.openRegion) η D st α) :
+    (hwin : ∀ α, 0 < α → α ≤ ᾱ → AccE P η D S st α) :
     Nonempty (LSOut P η D r αtop αmin S st) ∧ ∀ o : LSOut P η D r αtop αmin S st, o.trials ≤
       1 + S.pmax + min (Jmin r (αtop st.x) (αmin st.x)) (Jwin r (αtop st.x) ᾱ) := by
   have hA := ls_terminates_alphaMin (P := P) (η := η) (D := D) S st hr0 hr1 hαtop hαmin
@@ -573,12 +595,14 @@ theorem lsOut_restore_theta_pos23 {r : ℝ} {αtop : X → ℝ} {S : SocRule X} 
 /-! ## Bridges to the reviewed `Commit` -/
 
 /-- **Bridge: a restore outcome supplies `Commit.restore`'s `hrej`.** The first rung and every
-rung at or above `α_min` are rejected. Exact reals (rule 7). -/
+rung at or above `α_min` are rejected, in the sense of `AccE` (un-evaluable or not acceptable). With
+the coherence `hcoh` of `lsOut_ladder_commit` (the reviewed `Commit` has no evaluability) this is
+`Commit.restore`'s `hrej`. Exact reals (rule 7). -/
 theorem lsOut_restore_hrej {r : ℝ} {αtop αmin : X → ℝ} {S : SocRule X} {st : FSt X}
     (hr0 : 0 < r) (hr1 : r < 1) (hαtop : 0 < αtop st.x)
     (o : LSOut P η D r αtop αmin S st) (hres : o.IsRestore) :
     ∀ j : ℕ, (j = 0 ∨ αmin st.x ≤ αtop st.x * r ^ j) →
-      ¬ Acceptable (P.strategy P.openRegion) η D st (αtop st.x * r ^ j) := by
+      ¬ AccE P η D S st (αtop st.x * r ^ j) := by
   cases o with
   | restore j' hj' hrej0 _ _ hprev hlow =>
     rintro j (h0 | hle)
@@ -599,13 +623,20 @@ commit relation is `CommitS` (`IpmV021Soc`, beside `Commit`), and
 `SocCommit.lsOut_commitS` bridges every non-restore outcome, SOC accepts included, to it
 (`Commit` is not changed, lead's ruling (e)). A restore outcome gives `Commit.restore`'s
 `hrej` (`lsOut_restore_hrej`) and, for the un-floored rules, its `hθ`
-(`lsOut_restore_theta_pos`); the oracle point is not part of the line search. -/
+(`lsOut_restore_theta_pos`); the oracle point is not part of the line search. **Coherence
+`hcoh`** (review finding N1, repair round 2): the reviewed `Commit` has no evaluability, so a rung
+the search rejected as UN-EVALUABLE is a `Commit` rejection only if the model does not accept it;
+`hcoh` (every acceptable trial is evaluable) says so. It is needed for `hfirst` only. -/
 theorem lsOut_ladder_commit {r : ℝ} {αtop αmin : X → ℝ} {S : SocRule X} {st : FSt X}
     {ExcOK : Exc → FSt X → FSt X → Prop} (o : LSOut P η D r αtop αmin S st)
+    (hcoh : ∀ α, Acceptable (P.strategy P.openRegion) η D st α → S.ev (D.trial st.x α))
     (hsoc : ¬ o.IsSoc) (hres : ¬ o.IsRestore) :
     ∃ st', Commit P η D r αtop αmin ExcOK none st st' := by
+  have hrej : ∀ α, ¬ AccE P η D S st α → ¬ Acceptable (P.strategy P.openRegion) η D st α :=
+    fun α h ha => h ⟨hcoh α ha, ha⟩
   cases o with
   | first hacc =>
+    replace hacc := hacc.2
     have hacc' : Acceptable (P.strategy P.openRegion) η D st (αtop st.x * r ^ 0) := by
       rw [pow_zero, mul_one]; exact hacc
     rcases hacc' with hf | hh
@@ -616,9 +647,9 @@ theorem lsOut_ladder_commit {r : ℝ} {αtop αmin : X → ℝ} {S : SocRule X} 
     have hfirst : ∀ i < j, ¬ Acceptable (P.strategy P.openRegion) η D st (αtop st.x * r ^ i) := by
       intro i hi
       rcases Nat.eq_zero_or_pos i with hz | hp
-      · rw [hz, pow_zero, mul_one]; exact hrej0
-      · exact hprev i hp hi
-    rcases hacc with hf | hh
+      · rw [hz, pow_zero, mul_one]; exact hrej _ hrej0
+      · exact hrej _ (hprev i hp hi)
+    rcases hacc.2 with hf | hh
     · exact ⟨_, Commit.ladderF st j (Or.inr (hmin j hj le_rfl)) hfirst hf⟩
     · exact ⟨_, Commit.ladderH st j (Or.inr (hmin j hj le_rfl)) hfirst hh⟩
   | restore => exact absurd trivial hres
@@ -687,15 +718,19 @@ theorem window_at_feasible (hη1 : η < 1) {st : FSt X} (hθ0 : (curM D st).θ =
     nlinarith
 
 /-- **Under the A-5.7 rule, in the h-type regime at the first trial, at most ONE SOC trial.** If
-the switching condition fails at `αtop` (so every SOC point is judged by (8), WB06 (18)) and
-`κ_soc ≤ 1 − γ_θ` (true at the WB06 defaults `0.99 ≤ 1 − 10⁻⁵`), an SOC point that passes the
-`κ_soc` decrease of A-5.9 AND the filter (A-5.7, `SocReachedA57`) passes (8a), so it is accepted:
-a second SOC trial is never reached, and the bound tightens there to `2 + Jmin`. It needs the
-A-5.7 clause: under the main rule `SocReached` (no filter clause) an h-type correction can pass
+the switching condition fails at `αtop` (so every SOC point is judged by (8), WB06 (18)) and the
+first `κ_soc` test already implies (8a) — `κ_soc·θ(x(αtop)) ≤ (1 − γ_θ)·θ(x)` (`hκ`) — an SOC
+point that passes the `κ_soc` decrease AND the filter (A-5.7, `SocReachedA57`) passes (8a), so it
+is accepted: a second SOC trial is never reached, and the bound tightens there to `2 + Jmin`.
+**`hκ` reads the code's reference** (review finding N3): the first test compares with the
+rejected first trial's violation (`socθold`). Under WB06's printed A-5.5 reference `θ(x_k)` the
+hypothesis was `κ_soc ≤ 1 − γ_θ` alone (true at the defaults `0.99 ≤ 1 − 10⁻⁵`); under the code's
+reference that suffices only when `θ(x(αtop)) = θ(x)`, the boundary of the A-5.5 gate. It needs
+the A-5.7 clause: under the main rule `SocReached` (no filter clause) an h-type correction can pass
 (8a), fail the filter, and the loop goes on (`soc_two_trials_htype_main`). Exact reals
 (rule 7). -/
 theorem soc_one_trial_htype_A57 {αtop : X → ℝ} {S : SocRule X} {st : FSt X}
-    (hκ : S.κsoc ≤ 1 - P.γθ)
+    (hκ : S.κsoc * (trialM D st (αtop st.x)).θ ≤ (1 - P.γθ) * (curM D st).θ)
     (hns : ¬ P.switching (curM D st) (D.model st.x (αtop st.x)) (αtop st.x)) :
     ∀ p, SocReachedA57 P η D αtop S st p → p ≤ 1 := by
   intro p hp
@@ -704,11 +739,9 @@ theorem soc_one_trial_htype_A57 {αtop : X → ℝ} {S : SocRule X} {st : FSt X}
   apply hrej
   right
   refine ⟨hmem, hns, Or.inl ?_⟩
-  have hθ0 := (curM D st).θ_nonneg
   simp only [socθold, le_refl, ↓reduceIte] at hκd
   show (D.meas (S.pt st.x 1)).θ ≤ (1 - P.γθ) * (D.meas st.x).θ
-  have : S.κsoc * (D.meas st.x).θ ≤ (1 - P.γθ) * (D.meas st.x).θ :=
-    mul_le_mul_of_nonneg_right hκ hθ0
+  have h1 : S.κsoc * (D.meas (D.trial st.x (αtop st.x))).θ ≤ (1 - P.γθ) * (D.meas st.x).θ := hκ
   linarith
 
 /-! ## The floored rule and the hard rung cap (lead's ruling (d); rung semantics per the lead's correction)
@@ -1048,9 +1081,9 @@ theorem ls_no_outcome_without_window :
     · exact hns (switching_at_feasible wbP hθ (by simp [flatD, LSData.ofSlope]; linarith) hα)
   refine ⟨wbP, wbη, flatD, st, S, hη, hθ, LSData.ofSlope_linear _ _ _, ham, ⟨fun o => ?_⟩⟩
   cases o with
-  | first hacc => exact hno 1 one_pos _ hacc
+  | first hacc => exact hno 1 one_pos _ hacc.2
   | soc p _ _ hacc => exact hno 1 one_pos _ hacc.2
-  | rung j _ _ _ _ _ hacc => exact hno _ (by positivity) _ hacc
+  | rung j _ _ _ _ _ hacc => exact hno _ (by positivity) _ hacc.2
   | restore j _ _ _ _ _ hlow =>
     have : wbP.alphaMin (1 / 2) (flatD.meas st.x).θ (-1) = 0 := ham
     rw [this] at hlow
@@ -1119,11 +1152,11 @@ theorem fm_floored_val : fmFloored fmSt.x = 1 / 4 := by
 /-- The restore outcome of the floored search on `fmD`: rungs `1, 1/2, 1/4` are rejected, and
 `1/8 < 1/4` sends the search to restoration. -/
 noncomputable def fmRestore : LSOut wbP wbη fmD (1 / 2) (fun _ => 1) fmFloored fmS fmSt :=
-  .restore 3 (by norm_num) (fm_reject (by norm_num)) (fun p _ h => fm_soc_reject p h.2)
+  .restore 3 (by norm_num) (fun h => fm_reject (by norm_num) h.2) (fun p _ h => fm_soc_reject p h.2)
     (fun i hi hlt => by
       rw [fm_floored_val]
       interval_cases i <;> norm_num)
-    (fun i hi hlt => fm_reject (by interval_cases i <;> norm_num))
+    (fun i hi hlt h => fm_reject (by interval_cases i <;> norm_num) h.2)
     (by rw [fm_floored_val]; norm_num)
 
 /-- **RULE-LEVEL countermodel: the FLOORED rule requests restoration at a FEASIBLE point.** On

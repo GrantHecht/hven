@@ -297,6 +297,9 @@ this section records what changes for `CommitS`.
   `is_iterate_acceptable` (`:1795-1797`, through `generic_line_search` `:1286-1287`) with the original `α_{k,0}` and slope.
 - F3: `CommitS.socF`/`socH` carry `hev : S.ev (S.pt st.x p)`; `SocReached` carries the
   first-trial and earlier-corrected-point evaluability.
+- [Repair round 2, 2026-12-17: the gated statements below were REMOVED (review finding B1: the
+  gated `CommitS` augments on every Case-II accept, which is not WB06 A-7); successors in
+  `IpmV021A7` (`notes/ipm-ls-termination-statements.md`, "Repair round 2").]
 - Gated statements: `v021SG_T1`, `v021SG_no_cycle`, `v021SG_theta_tendsto`, `v021SG_theorem2`
   (hypotheses on the original data, plus `0 ≤ θmin` / `0 < θmin`), `v021G_theorem2` for gated
   `Commit` runs. The ungated `v021S_*` statements keep their form (they gain nothing; `SocRule`

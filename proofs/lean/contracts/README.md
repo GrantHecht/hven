@@ -316,7 +316,7 @@ P1 stayed UNREVIEWED until the scoped re-review; it is now REVIEWED 2026-12-16 (
     evaluation at its own point, `h = |c(x)|`) and `cm_step_fit`; `cm_graph`, `cm_mirror`,
     `cm_init` and the rest are re-proved.
 
-## Found in the P2 push (2026-12-16; UNREVIEWED)
+## Found in the P2 push (2026-12-16; reviewed 2026-12-16)
 
 24. **`IsLeafRun` is unsatisfiable in the model, so three approved P2-B statements are vacuous.**
     `IsLeafRun cfg O seq leaf` asks for an INFINITE run of continuing majors. None exists:
@@ -343,7 +343,7 @@ P1 stayed UNREVIEWED until the scoped re-review; it is now REVIEWED 2026-12-16 (
     CONDITIONAL SCHEMA: its `hroute` is EMPIRICAL and ORACLE-DEPENDENT.
     Superseded in part by correction 27: the stay set includes Z0, and both bounds are restated.
 
-## Lead ruling on correction 24 (2026-12-16; UNREVIEWED)
+## Lead ruling on correction 24 (2026-12-16; reviewed 2026-12-16)
 
 26. **The vacuous `IsLeafRun` statements are RETIRED; the prefix forms are approved.** A true but
     vacuous theorem in the axiom list reads as evidence it is not. `book_isSolveRun`,
@@ -372,7 +372,7 @@ P1 stayed UNREVIEWED until the scoped re-review; it is now REVIEWED 2026-12-16 (
     conclusion). That route is DEGENERATE in its QP readings: at `x = 1` the linearised row forces
     `p = 0`, and `pred = 0` is recorded.
 
-## P2 review fix round (review of `90726562e`; 2026-12-16; UNREVIEWED)
+## P2 review fix round (review of `90726562e`; 2026-12-16; reviewed 2026-12-16)
 
 27. **Finding 1: the P2-ST2 stay set omitted Z0, and the model allowed repeated Z0s.**
     `EQB_HANDOFF_ZERO` (Z0, S:11447-11457) is a continuing leaf that moves neither `x` nor the
@@ -390,7 +390,7 @@ P1 stayed UNREVIEWED until the scoped re-review; it is now REVIEWED 2026-12-16 (
     per solve. The model recorded the Z0 reading `a.eqbOn` and the written bases (`a.eqbB` at the
     stale rebuild, `a.eqbRung` at `take_rung`, `a.eqbZ` at Z0) as answers tied to nothing (the
     declared `O.eqb` is not consulted by `AnsOk`), so it allowed a Z0 at every major. Fix, in
-    `SqpDriverStay` (UNREVIEWED): the new row EQ-9 of `equality-basis.md`, entered as the
+    `SqpDriverStay` (reviewed 2026-12-16): the new row EQ-9 of `equality-basis.md`, entered as the
     conformance `EqbConform on cfg s a` of a major's answers through a projection
     `on : σ.Eqb → Bool` (the code's `eqb.on`; clauses `rebuild`, `rung`, `view`, `handOff`, one
     per in-loop write and the reading), and `MajorEqb` (a major realized through `runMajor` by
@@ -437,7 +437,7 @@ P1 stayed UNREVIEWED until the scoped re-review; it is now REVIEWED 2026-12-16 (
     as a witness of `reject_floor_split` (`p2_reject`), labelled DEGENERATE in the module header
     and the README row.
 
-## P2 review fix round, review fix 3, Lean side (2026-12-16; UNREVIEWED)
+## P2 review fix round, review fix 3, Lean side (2026-12-16; reviewed 2026-12-16)
 
 30. **Review fix 3, Lean side: a non-finite optimal step is EXCLUDED BY ASSUMPTION (QP-15), not
     routed.** Lead ruling. The Lean prose said that routing treats a mis-sized and a non-finite
@@ -457,7 +457,7 @@ P1 stayed UNREVIEWED until the scoped re-review; it is now REVIEWED 2026-12-16 (
     non-finite optimal step is judged or rejected found none: `SqpQuadratic`'s "no judged
     acceptance ever reads a non-finite `pred_df`" is about judged acceptances only and stands.
 
-## P1 model correction (lead ruling, 2026-12-16; UNREVIEWED)
+## P1 model correction (lead ruling, 2026-12-16; reviewed 2026-12-16)
 
 The P1 model was signed off at `0c1ffb925`. These four corrections are the lead's ruling, each
 verified against the code at `ef0cc6796`, in one commit so the re-review can scope it.

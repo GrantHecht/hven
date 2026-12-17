@@ -476,7 +476,7 @@ projection (QP-7). `p = none` collapses "mis-sized" and "not finite" (QP-2, QP-5
 the code treats both alike (not retryable, `allFinite` fails, S:1301). On an `optimal` answer the
 non-finite case is EXCLUDED BY ASSUMPTION (QP-15, an open code defect), not routed: the code's
 optimal branch has no finiteness guard, and its zero-step test reads a `PropagateFast` norm with
-undefined NaN semantics (S:11134, 11439-11441). [UNREVIEWED: review fix 3] `pred` is the driver's
+undefined NaN semantics (S:11134, 11439-11441). [reviewed 2026-12-16: review fix 3] `pred` is the driver's
 `predicted_decrease(qp, p)` (S:1218-1226), recorded with the answer. -/
 structure QpOut (σ : Sig) where
   status : QpStatus
@@ -641,7 +641,7 @@ whichever answer it routes on (S:11415-11416). [R] arithmetic (the dense linear 
 already non-finite); the size half rests on QP-2 [I]. On `optimal`, `p = none` is excluded by
 QP-15 (ASSUMED; an open code defect), so this row does not claim that the code routes a
 non-finite optimal step to a judge: the code's zero-step test may take it to the unjudged ZERO
-accept (S:11439-11441, 11464-11466). The row holds with or without QP-15. [UNREVIEWED: review
+accept (S:11439-11441, 11464-11466). The row holds with or without QP-15. [reviewed 2026-12-16: review
 fix 3] -/
 def QP_14 {σ : Sig} (O : Oracles σ) : Prop :=
   (∀ i q, O.qp i q → q.p = none → q.pred.fin = none) ∧
@@ -920,7 +920,7 @@ structure Ans (σ : Sig) where
   whether the build dropped the carries (EQ-1, EQ-2). The reading is the NET effect of every
   build-time step: the B1 refuse, refresh and hand-off (S:10131-10152), the B1 reduce refusal
   (S:10164-10169) and the B2 reduce refusal (S:10202-10207). The last is in the stale branch
-  too: B2 fires only on a stale major (P1 model correction, correction 34, UNREVIEWED; see
+  too: B2 fires only on a stale major (P1 model correction, correction 34, reviewed 2026-12-16; see
   `buildState`). -/
   eqbB : σ.Eqb
   dropB : Bool
@@ -1027,7 +1027,7 @@ def preludeState (cfg : Cfg) (s : DState σ) (a : Ans σ) : DState σ :=
 
 B2's reduce refusal (S:10202-10207: `refuse_equality_basis`, `drop_row_coordinate_carries`, so
 `have_seed := false`) is covered by the stale branch's `a.eqbB` / `a.dropB`, read as the build's
-net equality-basis effect (P1 model correction, correction 34, UNREVIEWED). That is sound
+net equality-basis effect (P1 model correction, correction 34, reviewed 2026-12-16). That is sound
 because B2 fires only on a stale major. B2 needs `¬subproblem_data_finite(st.qp)` (S:10182). On
 a non-stale major `st.qp` is the subproblem an earlier major built and then let through the
 S:10220 guard, since:
@@ -1182,7 +1182,7 @@ def f1Ctx (s₂ : DState σ) (hOld : Rd) (a : Ans σ) : JCtx :=
 /-- The zero-step test (S:11439-11441; FP-7). It needs `p = some v`, so the model never
 zero-accepts a non-finite step. The code's test reads `step_norm = lpNorm<Infinity>` (S:11134),
 whose `PropagateFast` `maxCoeff` has undefined NaN semantics; the model's reading is faithful on
-`optimal` only under QP-15 (ASSUMED; an open code defect). [UNREVIEWED: review fix 3] -/
+`optimal` only under QP-15 (ASSUMED; an open code defect). [reviewed 2026-12-16: review fix 3] -/
 def ZeroStep (cfg : Cfg) (q : QpOut σ) : Prop :=
   q.regionLimited = false ∧ ∃ v, q.p = some v ∧ ‖v‖ ≤ cfg.qpFeasTol * max 1 ‖v‖
 
@@ -1345,7 +1345,7 @@ def ResumeGate (cfg : Cfg) (hIn : Rd) (o : SubOut σ) : Prop :=
 a finite read-back KKT implies a finite bundle), so `toR` reads the real value.
 
 The latch is the sub's, as on both exits (RS-15; P1 model correction, correction 31,
-UNREVIEWED). The phase writes the requester's own `st` in place: a nested callback stop sets
+reviewed 2026-12-16). The phase writes the requester's own `st` in place: a nested callback stop sets
 `st.interrupted` and `st.stop_return_best` (S:7963-7966; the forwarder captures `&st`, S:7906), and an
 `Interrupted` sub-solve sets `st.interrupted` and `st.token_interrupt` (S:8328-8331). Only the
 two exits clear a phase-terminal latch (S:8378-8381, S:8764-8768); the resume path S:8451-8503
@@ -1405,7 +1405,7 @@ def subCfg (cfg : Cfg) (Δ : Radius) (stopPhase : Bool) : Cfg :=
 phase `o₁` and, if R3 fires, the all-rows continuation `o₂` (depth ≤ 1 by construction, RS-13:
 the continuation is entered with `allRows = true` and never recurses).
 
-The continuation has no refusal branch (P1 model correction, correction 33, UNREVIEWED). It
+The continuation has no refusal branch (P1 model correction, correction 33, reviewed 2026-12-16). It
 skips the entry refusal (S:7219-7220), and its budget refusal (S:7245) is unreachable in the
 code: R3's guard (S:8411) requires `iter + 1 + restoration_iters < eff_max_iter`, and the
 recursive call tests `iter + 1 + restoration_iters ≥ eff_max_iter` (S:7206, 7245) with the same
@@ -1441,7 +1441,7 @@ def subIn (cfg : Cfg) (s : DState σ) (cand : Option (Vec σ.n)) (allRows : Bool
 answers admitted by the `Sub` oracle. The oracle is consulted only past the refusals. The first
 phase gets the requester's candidate `cand`; the all-rows continuation gets none: it passes
 `RestorationCandidate{nullptr, nullptr}` (S:8414, "a measured candidate's bundle was consumed
-above"; P1 model correction, correction 32, UNREVIEWED). -/
+above"; P1 model correction, correction 32, reviewed 2026-12-16). -/
 def Resto (cfg : Cfg) (O : Oracles σ) (s : DState σ) (cand : Option (Vec σ.n))
     (r : RestoResult σ) : Prop :=
   ∃ o₁ o₂ : SubOut σ, restoStep cfg s o₁ o₂ = r ∧
