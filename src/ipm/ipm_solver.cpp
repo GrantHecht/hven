@@ -1495,7 +1495,7 @@ bool hven::detail::IpmSolverImpl::caller_unit_tests_pass(const IpmIterate &it,
     // and in s lambda; variables are not scaled).
     constexpr double kDualInfTol = 1.0;
     constexpr double kConstrViolTol = 1e-4;
-    constexpr double kComplInfTol = 1e-4;
+    constexpr double kComplInfTol = kCallerComplInfTol;
     constexpr double kAcceptableDualInfTol = 1e10;
     constexpr double kAcceptableConstrViolTol = 1e-2;
     constexpr double kAcceptableComplInfTol = 1e-2;
@@ -3618,6 +3618,9 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
     ctx.alpha_min_ladder_ = this->experimental_.line_search_alpha_min;
     // The experimental free-mode centring safeguard (`ipm.free_mu_sigma_min`, default 0 = off).
     ctx.free_mu_sigma_min_ = this->experimental_.free_mu_sigma_min;
+    // The barrier floor's caller-unit complementarity term (`ipm.gradient_scaling`).
+    if (this->grad_scaling_.active) [[unlikely]]
+        ctx.mu_floor_compl_tol_ = kCallerComplInfTol * std::abs(this->solve_obj_scale_);
     // The experimental barrier model slope (`ipm.barrier_model_slope`, default off).
     ctx.barrier_model_slope_ = this->experimental_.barrier_model_slope;
     // The experimental slack completion rule (`ipm.slack_reset_rule`, default 0 = kReset).
@@ -5036,8 +5039,9 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
                     // already decreased mu; the tail it wrote is rewritten at the new mu, the
                     // arithmetic every governor's tail runs.
                     const double forced = MonitoredBarrierGovernor::fiacco_mccormick_mu(
-                        eval_mu, effective_complementarity_tol(opts_), opts_.common.optimality_tol,
-                        opts_.barrier_min, opts_.barrier_max);
+                        eval_mu,
+                        std::min(effective_complementarity_tol(opts_), ctx.mu_floor_compl_tol_),
+                        opts_.common.optimality_tol, ctx.barrier_min(), opts_.barrier_max);
                     if (forced < eval_mu) {
                         mu = forced;
                         mu_event = true;

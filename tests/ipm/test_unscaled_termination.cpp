@@ -94,6 +94,40 @@ hven::IpmResult solve(bool scaled, bool acceptable_window, hven::TraceSink *sink
     return hven_ipm_tests::solve_declared(solver, route, Eigen::Matrix<double, 1, 1>(2.0));
 }
 
+// min 1e10 x0 + (x1 - 1)^2 / 2  s.t.  x0 + x1 = 2, x0 >= 0: the objective's gradient is 1e10 at
+// any point, so its gradient-scaling factor is 100 / 1e10 = 1e-8, and the bound multiplier at the
+// solution (x0 = 0, x1 = 2) is 1e10 + 1 in the caller's units, 100 scaled. A scaled
+// complementarity product c is c / 1e-8 in the caller's units.
+struct SteepBoundProblem : hven::Nlp {
+    static constexpr double kInf = std::numeric_limits<double>::infinity();
+    hven::NlpDimensions dimensions() const override { return {2, 1, 2, 1}; }
+    void bounds(hven::VecRef xl, hven::VecRef xu, hven::VecRef gl, hven::VecRef gu) const override {
+        xl << 0.0, -kInf;
+        xu.setConstant(kInf);
+        gl << 2.0;
+        gu << 2.0;
+    }
+    double eval_f(hven::ConstVecRef x) const override {
+        return 1e10 * x[0] + 0.5 * (x[1] - 1.0) * (x[1] - 1.0);
+    }
+    void eval_grad_f(hven::ConstVecRef x, hven::VecRef g) const override { g << 1e10, x[1] - 1.0; }
+    void eval_g(hven::ConstVecRef x, hven::VecRef g) const override { g[0] = x[0] + x[1]; }
+    void jacobian_structure(hven::IndexVecRef r, hven::IndexVecRef c) const override {
+        r << 0, 0;
+        c << 0, 1;
+    }
+    void hessian_structure(hven::IndexVecRef r, hven::IndexVecRef c) const override {
+        r << 1;
+        c << 1;
+    }
+    void eval_jacobian(hven::ConstVecRef, hven::VecRef v) const override { v << 1.0, 1.0; }
+    void eval_hessian(hven::ConstVecRef, double obj_factor, hven::ConstVecRef,
+                      hven::VecRef v) const override {
+        v[0] = obj_factor;
+    }
+    std::string name() const override { return "SteepBound"; }
+};
+
 double caller_residual(const hven::IpmResult &r) { return std::abs(1e6 * (r.x[0] * r.x[0] - 1.0)); }
 
 } // namespace
@@ -150,4 +184,33 @@ TEST(UnscaledTermination, TheRecordAndTheBeginEventAreInTheCallersUnits) {
     EXPECT_EQ(off_sink.begin->ipm->objective_scale, 1.0);
     for (const hven::IterationRecord &rec : off.history)
         EXPECT_EQ(rec.feasibility_caller, rec.feasibility);
+}
+
+// The barrier parameter's floor carries the caller-unit complementarity tolerance in the solved
+// problem's units, as Ipopt's (IpMonotoneMuUpdate: min(tol, compl_inf_tol * obj_scaling) /
+// (barrier_tol_factor + 1)), and its smallest value barrier_min is lowered to 0.5 min(tol, that
+// term), as Ipopt lowers its default mu_min. With the floor at tol / 11 = 9.1e-8 scaled the
+// caller-unit complementarity of SteepBound (objective factor 1e-8) could not go below 9.1; with
+// the term (1e-12) but barrier_min 1e-12 it stops at 1e-4 (1 + 5e-11) and the unscaled test
+// refuses it (measured: the solve ends acceptable). Both lowered, it ends optimal with
+// x0 * (1e10 + 1) <= 1e-4.
+TEST(UnscaledTermination, TheBarrierFloorAdmitsTheCallersComplementarity) {
+    const auto route = hven_ipm_tests::transcribe(std::make_shared<SteepBoundProblem>());
+    hven::IpmSolver solver;
+    auto o = solver.options();
+    o.common.verbosity = hven::Verbosity::kSilent;
+    o.common.max_iterations = 200;
+    o.experimental.set("ipm.gradient_scaling", "true");
+    solver.set_options(std::move(o));
+    const hven::IpmResult r =
+        hven_ipm_tests::solve_declared(solver, route, Eigen::Vector2d(1.0, 1.0));
+    EXPECT_EQ(r.status, hven::SolveStatus::kOptimal) << r.message;
+    EXPECT_LE(r.x[0] * (1e10 + 1.0), 1e-4);
+    EXPECT_NEAR(r.x[1], 2.0, 1e-6);
+    if (HasFailure())
+        for (const hven::IterationRecord &rec : r.history)
+            ADD_FAILURE() << "row " << rec.iteration << " stationarity " << rec.stationarity
+                          << " caller " << rec.stationarity_caller << " complementarity "
+                          << rec.complementarity << " caller " << rec.complementarity_caller
+                          << " x0 " << r.x[0];
 }

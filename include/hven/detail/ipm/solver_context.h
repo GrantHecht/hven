@@ -3,6 +3,9 @@
 
 #pragma once
 
+#include <algorithm>
+#include <limits>
+
 #include <Eigen/Core>
 #include <Eigen/Sparse>
 
@@ -22,6 +25,11 @@
 #include <hven/ipm/ipm_solver.h>
 
 namespace hven::detail {
+
+/// Ipopt's compl_inf_tol: the caller-unit complementarity an optimal exit needs under the
+/// experimental `ipm.gradient_scaling` (IpmSolverImpl::caller_unit_tests_pass), and the term the
+/// barrier parameter's floor carries for it (SolverContext::mu_floor_compl_tol_).
+inline constexpr double kCallerComplInfTol = 1e-4;
 
 // Forward declaration only: SolverContext carries a non-owning pointer to the
 // active RestorationStrategy (complete type in detail/ipm/globalization/restoration.h,
@@ -219,6 +227,23 @@ struct SolverContext {
     /// The experimental `ipm.free_mu_sigma_min` (default 0 = off): the lower bound on the free-mode
     /// LOQO oracle's centring parameter (ClassicAdaptiveGovernor::loqo_mu).
     double free_mu_sigma_min_ = 0.0;
+    /// The caller-unit complementarity tolerance in the solved problem's units, for the barrier
+    /// parameter's floor: under the experimental `ipm.gradient_scaling` Ipopt's compl_inf_tol
+    /// (1e-4) times the objective factor (IpMonotoneMuUpdate's floor min(tol, compl_inf_tol
+    /// scaled) / (barrier_tol_factor + 1); AdaptiveMuUpdate's mu_min), so that the unscaled
+    /// termination test can be met; +infinity otherwise (the floor reads the tolerances alone).
+    double mu_floor_compl_tol_ = std::numeric_limits<double>::infinity();
+
+    /// The smallest barrier parameter the original problem's schedules use: barrier_min, and
+    /// under the experimental `ipm.gradient_scaling` at most 0.5 min(optimality_tol,
+    /// mu_floor_compl_tol_), as Ipopt lowers its default mu_min (IpAdaptiveMuUpdate; its
+    /// monotone update has no mu_min), so that the floor above is reachable.
+    double barrier_min() const noexcept {
+        if (!(mu_floor_compl_tol_ < std::numeric_limits<double>::infinity())) [[likely]]
+            return opts_.barrier_min;
+        return std::min(opts_.barrier_min,
+                        0.5 * std::min(opts_.common.optimality_tol, mu_floor_compl_tol_));
+    }
 
     /// The experimental `ipm.slack_reset_rule` (default kReset, the v0.2.0 rule): how every trial
     /// evaluator completes the inequality residual g + s, as the solver's iteration top does.

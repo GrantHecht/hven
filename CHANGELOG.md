@@ -18,7 +18,10 @@
   feasibility and complementarity with the tolerances and, as Ipopt's
   OptimalityErrorConvergenceCheck does, the caller-unit stationarity, constraint violation and
   complementarity with 1, 1e-4 and 1e-4 (acceptable exits: 1e10, 1e-2, 1e-2; not inside the
-  nested restoration phase, which converges on its own problem); the result (x, f, multipliers, constraint values, diagnostics) and the iteration
+  nested restoration phase, which converges on its own problem); for the last, the barrier
+  parameter's floor is min(tolerances, 1e-4 times the objective factor) / 11 and its smallest
+  value min(barrier_min, half that term), as in Ipopt's IpMonotoneMuUpdate and its default
+  mu_min; the result (x, f, multipliers, constraint values, diagnostics) and the iteration
   events are in the caller's units; a warm start's multipliers are taken in the caller's units.
   The iteration records' `*_caller` keys are in the caller's units (the feasibility is each row's
   residual over its row factor, the nested phase's elastic rows included), and `ipm.solve.begin`

@@ -1507,7 +1507,7 @@ double ClassicAdaptiveGovernor::update_barrier(
         throw std::invalid_argument("Unknown BarrierMode");
     }
 
-    mu = std::max(mu, ctx.opts_.barrier_min);
+    mu = std::max(mu, ctx.barrier_min());
     mu = std::min(mu, ctx.opts_.barrier_max);
     barr_obj = this->barrier_objective(v_xsl.slacks(), mu, ctx);
     this->barrier_gradient(v_xsl.slacks(), v_xsl.iq_lmults(), mu, v_rhs.dual_grad());
@@ -2966,8 +2966,9 @@ double MonitoredBarrierGovernor::update_barrier(IpmBarrierMode barmode, double m
                                                 SolverContext &ctx, double &barr_obj,
                                                 const IpmIterate &current, bool &mu_event) {
     const BarrierDecision d =
-        decide(current, mu_in, avgcomp, effective_complementarity_tol(ctx.opts_),
-               ctx.opts_.common.optimality_tol, ctx.opts_.barrier_min, ctx.opts_.barrier_max);
+        decide(current, mu_in, avgcomp,
+               std::min(effective_complementarity_tol(ctx.opts_), ctx.mu_floor_compl_tol_),
+               ctx.opts_.common.optimality_tol, ctx.barrier_min(), ctx.opts_.barrier_max);
     mu_event = d.mu_event;
 
     if (d.monotone) {
@@ -3088,15 +3089,15 @@ double MonotoneBarrierGovernor::update_barrier(
     error_scaling(y_l1, static_cast<double>(ctx.equal_cons_ + ctx.inequal_cons_), z_l1, z_count,
                   s_d, s_c);
     // The floor's tol: the smallest of the complementarity, optimality and feasibility tolerances.
-    const double tol_c =
-        std::min(effective_complementarity_tol(ctx.opts_), ctx.opts_.common.feasibility_tol);
+    const double tol_c = std::min({effective_complementarity_tol(ctx.opts_),
+                                   ctx.opts_.common.feasibility_tol, ctx.mu_floor_compl_tol_});
     bool floor = false;
     // A problem with no inequality, no variable bound and no active nested phase has no
     // complementarity pair; the schedule still runs on the rest of (5) (WB06 A-3).
     const bool has_pairs = ctx.inequal_cons_ > 0 || ctx.bounds_ != nullptr || nested;
     const double mu =
         schedule(current, mincomp, s_d, s_c, mu_in, tol_c, ctx.opts_.common.optimality_tol,
-                 ctx.opts_.barrier_min, ctx.opts_.barrier_max, no_decrease, take_tiny_step_flag(),
+                 ctx.barrier_min(), ctx.opts_.barrier_max, no_decrease, take_tiny_step_flag(),
                  mu_event, floor, has_pairs);
     tiny_step_floor_ = floor;
     // The barrier tail at the resulting mu (the arithmetic the monitored monotone mode writes).
