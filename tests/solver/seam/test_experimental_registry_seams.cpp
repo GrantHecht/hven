@@ -308,7 +308,8 @@ TEST(ExperimentalRegistrySeam, InfoRowsAndTombstonesComeFromTheRegistry) {
                         r.name == "experimental.ipm.monotone_barrier" ||
                         r.name == "experimental.ipm.published_inertia_correction" ||
                         r.name == "experimental.ipm.relax_inequality_rows" ||
-                        r.name == "experimental.ipm.gradient_scaling")
+                        r.name == "experimental.ipm.gradient_scaling" ||
+                        r.name == "experimental.ipm.published_multiplier_estimate")
                 << r.name;
     const auto &dead = hven::removed_experimental_options();
     ASSERT_EQ(dead.size(), 3U);

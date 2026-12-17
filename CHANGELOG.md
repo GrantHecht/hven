@@ -31,6 +31,12 @@
   cap; applied in the caller's units before the `ipm.gradient_scaling` row factor), giving
   opposed row pairs (NET3) a strict interior. The tolerances read the relaxed rows; the result's constraint values and the
   iteration events are measured against the original rows. Inert at bound_relax_factor 0.
+- **Added: experimental `ipm.published_multiplier_estimate` (id 23; off by default).**
+  Waechter-Biegler 2006 Sec. 3.6 / Ipopt's least-squares starting multipliers: the right-hand side
+  of (36) carries the bound multipliers (grad f - z_L + z_U on the variables, the slacks' bound
+  multipliers on the slacks), and the estimate is discarded (equality multipliers start at 0)
+  when the max-norm of its multipliers exceeds 1e3 (Ipopt's constr_mult_init_max) or the problem
+  is square. Id 22 is the SQP branch's key.
 
 ## 0.2.0 — M8: the interface break and the final API round
 

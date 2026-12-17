@@ -304,7 +304,17 @@
       "stationarity, feasibility and complementarity are the caller's, re-measured at the "       \
       "returned point. A warm start's multipliers are read and written in the caller's units. "    \
       "The nested restoration phase works on the scaled problem. False (the default): no "         \
-      "scaling but objective_scale.")
+      "scaling but objective_scale.")                                                             \
+    /* Id 22 is the SQP branch's; this one is 23. */                                              \
+    X(23, published_multiplier_estimate, false, false, r_any(), "0.2.1",                          \
+      "EXPERIMENTAL -- the default is pending a ruling on the evidence. True: the starting "       \
+      "equality multipliers are Waechter-Biegler 2006 Sec. 3.6 / Ipopt's least-squares estimate: " \
+      "the right-hand side of (36) carries the bound multipliers, grad f - z_L + z_U on the "      \
+      "variables and the slacks' bound multipliers (the starting inequality multipliers) on the "  \
+      "slacks, and the estimate is discarded (the equality multipliers start at 0) when the "      \
+      "max-norm of its equality and inequality multipliers exceeds 1e3 (Ipopt's "                 \
+      "constr_mult_init_max) or the problem is square. False (the default): the right-hand side "  \
+      "is grad f alone and the estimate is kept at any size.")
 #define HVEN_EXPERIMENTAL_REMOVED_OPTIONS(X) /* empty at v0.2.0 */
 
 #if defined(HVEN_TESTING)

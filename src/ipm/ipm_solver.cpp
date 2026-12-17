@@ -6678,6 +6678,23 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::init_impl(const Eigen::VectorXd &x,
     }
 
     RHS.tail(this->equal_cons_ + this->inequal_cons_).setZero();
+    // The experimental `ipm.published_multiplier_estimate`: W&B 2006 (36) / Ipopt
+    // LeastSquareMultipliers -- the right-hand side is the Lagrangian gradient without the row
+    // terms, so it carries the bound multipliers: grad f - z_L + z_U on the variables, and on
+    // each slack its own bound multiplier with the sign of its gradient, -z_s, z_s the starting
+    // inequality multiplier (the slack's stationarity is lambda_I - z_s).
+    if (this->experimental_.published_multiplier_estimate) [[unlikely]] {
+        if (this->bounds_) {
+            const int nl = static_cast<int>(this->bounds_->lower_idx_.size());
+            const int nu = static_cast<int>(this->bounds_->upper_idx_.size());
+            for (int k = 0; k < nl; k++)
+                v_rhs.prim_grad()[this->bounds_->lower_idx_[k]] -= this->bound_duals_.z_lower_[k];
+            for (int k = 0; k < nu; k++)
+                v_rhs.prim_grad()[this->bounds_->upper_idx_[k]] += this->bound_duals_.z_upper_[k];
+        }
+        if (this->inequal_cons_ > 0)
+            v_rhs.dual_grad() = -v_xsl.iq_lmults();
+    }
 
     if (this->inequal_cons_ > 0)
         this->nlp_->assign_kkt_slack_hessian(hp, this->kkt_sol_.matrix());
@@ -6783,6 +6800,19 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::init_impl(const Eigen::VectorXd &x,
         dx.setZero();
     dx = -dx;
     KktVector v_dx = kkt_view(dx);
+    // `ipm.published_multiplier_estimate`: Ipopt's least_square_mults keeps the estimate only
+    // when its max-norm over the equality AND inequality multipliers is at most
+    // constr_mult_init_max (1e3; W&B 2006 Sec. 3.6), and a square problem starts at 0.
+    if (this->experimental_.published_multiplier_estimate && !estimate_discarded) [[unlikely]] {
+        constexpr double kConstrMultInitMax = 1e3;
+        const double y_e =
+            this->equal_cons_ > 0 ? v_dx.eq_lmults().template lpNorm<Eigen::Infinity>() : 0.0;
+        const double y_i =
+            this->inequal_cons_ > 0 ? v_dx.iq_lmults().template lpNorm<Eigen::Infinity>() : 0.0;
+        // Not finite, or above the cap: no estimate (a NaN fails the <= test).
+        if (!(std::max(y_e, y_i) <= kConstrMultInitMax) || this->equal_cons_ == this->primal_vars_)
+            estimate_discarded = true;
+    }
 
     if (equal_cons_ > 0 && !estimate_discarded)
         v_xsl.eq_lmults() = v_dx.eq_lmults();
