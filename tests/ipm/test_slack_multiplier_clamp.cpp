@@ -23,6 +23,8 @@
 #include <hven/model/nlp.h>
 #include <hven/warmstart/warm_start.h>
 
+#include "support/ipm_v020_search.h"
+
 namespace {
 
 using hven::IpmOptions;
@@ -67,8 +69,10 @@ struct SlackClampFarRow final : hven::Nlp {
     std::string name() const override { return "SlackClampFarRow"; }
 };
 
+// The v0.2.0 search with the key off (the key is on by default since 0.2.1, together with the rest
+// of the new search); a case sets the key on itself.
 IpmOptions slack_clamp_base_options() {
-    IpmOptions o;
+    IpmOptions o = hven::test_support::ipm_v020_search();
     o.common.verbosity = hven::Verbosity::kSilent;
     o.common.threads = 1;
     o.phases = {hven::IpmPhase::kOptimize};
@@ -120,6 +124,22 @@ TEST(SlackMultiplierClamp, TheSlackProductsStayWithinKappaSigmaOfTheClipMu) {
     // solver's own slack).
     for (size_t k = 1; k < p_on.size(); k++)
         EXPECT_LE(p_on[k], 1.01 * bound) << "event " << k;
+}
+
+// The 0.2.1 default holds the same bound (the key is on by default).
+TEST(SlackMultiplierClamp, TheDefaultSearchHoldsTheBound) {
+    const double bound = hven::detail::kKappaSigma * 1.0e3;
+    IpmOptions o;
+    o.common.verbosity = hven::Verbosity::kSilent;
+    o.common.threads = 1;
+    o.phases = {hven::IpmPhase::kOptimize};
+    o.common.max_iterations = 3;
+    IpmResult r;
+    const std::vector<double> p = slack_clamp_products(o, r);
+    ASSERT_GE(p.size(), 2U) << r.message;
+    EXPECT_GT(p[0], 1.0e17) << "non-vacuous: the seed reached the solver";
+    for (size_t k = 1; k < p.size(); k++)
+        EXPECT_LE(p[k], 1.01 * bound) << "event " << k;
 }
 
 TEST(SlackMultiplierClamp, OnTheKeyTheSeededSolveStillConverges) {

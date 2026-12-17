@@ -53,6 +53,7 @@
 
 #include "ipm/support/solver_test_utils.h"
 #include "model/support/hs_problems.h"
+#include "support/ipm_v020_search.h"
 
 namespace {
 
@@ -678,8 +679,10 @@ IpmResult solve_hs(int number, IpmOptions o) {
     return solver.solve(hven::detail::problem_ref(*p.model), p.model->start_point());
 }
 
+// The key on or off on the v0.2.0 search (since 0.2.1 the key is on by default together with
+// restoration, second-order corrections and the monotone barrier; these cases isolate the key).
 IpmOptions with_mode(IpmAcceptanceMode mode, bool key) {
-    IpmOptions o;
+    IpmOptions o = hven::test_support::ipm_v020_search();
     o.advanced.acceptance_mode = mode;
     if (key)
         o.experimental.set(kKey, "true");
@@ -1351,7 +1354,9 @@ TEST(LineSearchAlphaMin, TheKeyFalseIsTheV020Solve) {
                         Pin{IpmAcceptanceMode::kFunnel, 12, 27, 27, -3.000000001e+01},
                         Pin{IpmAcceptanceMode::kFunnel, 38, 37, 44, 3.046840614e-23}}) {
         SCOPED_TRACE(::testing::Message() << "mode " << static_cast<int>(p.mode) << " hs" << p.hs);
-        IpmOptions def;
+        // Since 0.2.1 the v0.2.0 search is spelled out (the key is on by default); the pins are
+        // the v0.2.0 solve's.
+        IpmOptions def = hven::test_support::ipm_v020_search();
         def.advanced.acceptance_mode = p.mode;
         IpmOptions off = def;
         off.experimental.set(kKey, "false");

@@ -44,6 +44,8 @@
 #include <hven/ipm/ipm_solver.h>
 #include <hven/model/nlp.h>
 
+#include "support/ipm_v020_search.h"
+
 using hven::detail::AcceptanceStrategy;
 using hven::detail::IpmSolverImpl;
 using hven::detail::ProgressMeasures;
@@ -388,7 +390,9 @@ SolveRecord run_with(hven::IpmOptions o, int reject_nested_ladder, const Eigen::
 
 SolveRecord run(const char *preset, int reject_nested_ladder = 0,
                 const Eigen::Vector3d &start = kStart, bool alpha_min_ladder = false) {
-    hven::IpmOptions o = hven::ipm_preset(preset);
+    // The preset on the v0.2.0 keys, which these cases were written against (0.2.1 turned the keys
+    // on by default); alpha_min_ladder adds the two keys of the earlier new-search arm.
+    hven::IpmOptions o = hven::test_support::ipm_v020_keys(hven::ipm_preset(preset));
     if (alpha_min_ladder) {
         o.experimental.set("ipm.line_search_alpha_min", "true");
         o.experimental.set("ipm.barrier_model_slope", "true");
@@ -492,7 +496,7 @@ TEST(NestedRestorationSolver, TheNestedPresetsSolveTheWaechterBieglerExample) {
 TEST(NestedRestorationSolver, TheSlackMultiplierClampKeepsANonBindingPhaseIdentical) {
     for (const char *preset : {"filter_l1", "soc_recovery_l1", "merit_l1"}) {
         SCOPED_TRACE(preset);
-        hven::IpmOptions on = hven::ipm_preset(preset);
+        hven::IpmOptions on = hven::test_support::ipm_v020_keys(hven::ipm_preset(preset));
         on.experimental.set("ipm.slack_multiplier_clamp", "true");
         const SolveRecord a = run(preset);
         const SolveRecord b = run_with(on, 0, kStart);
@@ -591,10 +595,12 @@ TEST(NestedRestorationSolver, TheLadderCurrentValueIsTheTrialFunctionAtZero) {
 // funnel.
 std::vector<std::pair<std::string, hven::IpmOptions>> nested_configurations() {
     std::vector<std::pair<std::string, hven::IpmOptions>> out;
+    // Each on the v0.2.0 keys (see run()); the two "new search" arms are the four-key arm of
+    // v0.2.1 E1, not the 0.2.1 default.
     for (const char *preset : {"filter_l1", "soc_recovery_l1", "merit_l1"})
-        out.emplace_back(preset, hven::ipm_preset(preset));
+        out.emplace_back(preset, hven::test_support::ipm_v020_keys(hven::ipm_preset(preset)));
     for (const bool funnel : {false, true}) {
-        hven::IpmOptions o;
+        hven::IpmOptions o = hven::test_support::ipm_v020_keys(hven::IpmOptions{});
         o.advanced.restoration_mode = hven::IpmRestorationMode::kL1Nested;
         if (funnel)
             o.advanced.acceptance_mode = hven::IpmAcceptanceMode::kFunnel;
@@ -863,7 +869,8 @@ TEST(NestedRestorationSolver, TheReturnsMultiplierStepIsOneStepFromTheEntryItera
         for (const double x12 : {0.1, 1.0, 3.0}) {
             SCOPED_TRACE("from x0 " + std::to_string(x0) + ", x1 = x2 = " + std::to_string(x12));
             const SolveRecord r =
-                run_with(hven::ipm_preset("filter_l1"), 0, Eigen::Vector3d(x0, x12, x12));
+                run_with(hven::test_support::ipm_v020_keys(hven::ipm_preset("filter_l1")), 0,
+                         Eigen::Vector3d(x0, x12, x12));
             ASSERT_NE(r.wrapper, nullptr);
             const hven::detail::BoundSet *b =
                 NestedRestorationProbe::bounds(hven::detail::IpmSolverAccess::impl(*r.solver));
@@ -1417,9 +1424,9 @@ TEST(SecondOrderCorrection, RecomputesTheBoundMultiplierDirectionAndRestoresItOn
         for (const auto &start : {Eigen::Vector3d(-3.0, 0.1, 0.1), Eigen::Vector3d(-3.0, 3.0, 3.0),
                                   Eigen::Vector3d(-2.5, 0.1, 0.1), Eigen::Vector3d(0.0, 1.0, 1.0),
                                   Eigen::Vector3d(0.0, 3.0, 3.0)}) {
-            // SOC alone (published setting 4) over the default filter: no watchdog, no extended
-            // backtracking and no restoration move the multipliers' direction besides it.
-            hven::IpmOptions o;
+            // SOC alone (published setting 4) over the v0.2.0 filter search: no watchdog, no
+            // extended backtracking and no restoration move the multipliers' direction besides it.
+            hven::IpmOptions o = hven::test_support::ipm_v020_search();
             o.advanced.max_second_order_corrections = 4;
             o.common.verbosity = hven::Verbosity::kSilent;
             o.common.threads = 1;

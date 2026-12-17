@@ -25,6 +25,8 @@
 #include <hven/ipm/ipm_solver.h>
 #include <hven/model/nlp.h>
 
+#include "support/ipm_v020_search.h"
+
 namespace {
 
 using hven::IpmOptions;
@@ -147,8 +149,8 @@ Run run(IpmOptions o, bool outside, int rule) {
     o.common.threads = 1;
     o.common.max_iterations = 100;
     o.phases = {hven::IpmPhase::kOptimize};
-    if (rule != 0)
-        o.experimental.set("ipm.slack_reset_rule", std::to_string(rule));
+    // Always written: the default is 2 since 0.2.1, so rule 0 must be set to be read.
+    o.experimental.set("ipm.slack_reset_rule", std::to_string(rule));
     const auto program = hven::detail::make_nlp_program(std::make_shared<CircleRow>(outside));
     hven::IpmSolver solver(o);
     Run out;
@@ -164,8 +166,9 @@ Run run(IpmOptions o, bool outside, int rule) {
     return out;
 }
 
+// The five-key arm of v0.2.1 E2 on the v0.2.0 keys (not the 0.2.1 default).
 IpmOptions new_search() {
-    IpmOptions o;
+    IpmOptions o = hven::test_support::ipm_v020_keys(IpmOptions{});
     o.advanced.restoration_mode = hven::IpmRestorationMode::kL1Nested;
     for (const char *k :
          {"ipm.line_search_alpha_min", "ipm.barrier_model_slope", "ipm.acceptance_reset_on_free_mu",
@@ -215,6 +218,10 @@ void expect_rules(const IpmOptions &base) {
 
 TEST(SlackResetRule, TheDefaultSearchCompletesTheCommittedSlackByTheRule) {
     expect_rules(IpmOptions{});
+}
+
+TEST(SlackResetRule, TheV020SearchCompletesTheCommittedSlackByTheRule) {
+    expect_rules(hven::test_support::ipm_v020_search());
 }
 
 TEST(SlackResetRule, TheNewSearchCompletesTheCommittedSlackByTheRule) {

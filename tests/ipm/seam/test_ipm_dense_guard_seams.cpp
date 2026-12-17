@@ -80,6 +80,7 @@
 #include <hven/trace/trace.h>
 
 #include "model/support/hs071_problem.h"
+#include "support/ipm_v020_search.h"
 
 namespace {
 
@@ -245,8 +246,11 @@ RecordedSolve record_solve(const hven::IpmOptions &o, std::shared_ptr<hven::Nlp>
     return out;
 }
 
+// The fixtures below are tuned to the v0.2.0 search (its inertia ladder, its restoration-off exits,
+// the iteration each refusal lands on), so they run on it; the 0.2.1 search's own case is
+// TheNewSearchUnderReturnBestSurvivesARefusalBeforeTheFirstRecord.
 hven::IpmOptions dense_options() {
-    hven::IpmOptions o;
+    hven::IpmOptions o = hven::test_support::ipm_v020_search();
     o.common.verbosity = hven::Verbosity::kSilent;
     o.linear.dense_policy = DensePolicy::kAlways;
     return o;

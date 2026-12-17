@@ -29,6 +29,7 @@
 #include <hven/warmstart/warm_start.h>
 
 #include "model/support/hs_problems.h"
+#include "support/ipm_v020_search.h"
 
 namespace {
 
@@ -77,8 +78,10 @@ struct TwoRowsBounded final : hven::Nlp {
 
 const Eigen::Vector2d kStart(1.0, 0.5);
 
+// The v0.2.0 search: these keys act in the free barrier mode, which the 0.2.1 default (the
+// monotone barrier) never enters.
 IpmOptions base_options() {
-    IpmOptions o;
+    IpmOptions o = hven::test_support::ipm_v020_search();
     o.common.verbosity = hven::Verbosity::kSilent;
     o.common.threads = 1;
     o.phases = {hven::IpmPhase::kOptimize};

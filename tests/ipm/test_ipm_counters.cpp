@@ -21,6 +21,7 @@
 #include <hven/model/nlp.h>
 
 #include "model/support/hs071_problem.h"
+#include "support/ipm_v020_search.h"
 
 namespace {
 
@@ -87,8 +88,10 @@ IpmResult ipm_counters_solve_maratos(hven::IpmOptions o, double radius, double a
 
 } // namespace
 
+// On the v0.2.0 search, where the correction is a recovery link (the default's in-ladder
+// correction: TraceV1Contract.V3TheDefaultSearchsSocRowsAreItsAcceptedCorrections).
 TEST(IpmCounters, SecondOrderCorrectionsAreCountedAsSocStepsAndNotAsWatchdogArms) {
-    hven::IpmOptions o;
+    hven::IpmOptions o = hven::test_support::ipm_v020_search();
     o.advanced.max_second_order_corrections = 4;
     const IpmResult on = ipm_counters_solve_maratos(o, 1.0, 0.5);
     ASSERT_EQ(on.status, hven::SolveStatus::kOptimal);
@@ -102,8 +105,9 @@ TEST(IpmCounters, SecondOrderCorrectionsAreCountedAsSocStepsAndNotAsWatchdogArms
     EXPECT_EQ(off.counters.soc_steps, 0);
 }
 
+// On the v0.2.0 search: this start arms the watchdog there, not under the 0.2.1 default.
 TEST(IpmCounters, TheWatchdogArmsAreCountedAsWatchdogActivationsAndNotAsSocSteps) {
-    hven::IpmOptions o;
+    hven::IpmOptions o = hven::test_support::ipm_v020_search();
     o.advanced.acceptance_mode = hven::IpmAcceptanceMode::kFunnel;
     o.advanced.max_second_order_corrections = 0;
     o.advanced.watchdog = true;
@@ -202,14 +206,30 @@ TEST(IpmPhaseDiagnostics, TheFilterDefaultReportsTheFilterAndTheMonitoredGoverno
     ASSERT_TRUE(p->filter_size.has_value());
     EXPECT_GT(*p->filter_size, 0);
     EXPECT_TRUE(p->filter_resets.has_value());
-    EXPECT_TRUE(p->monotone_switches.has_value());
-    EXPECT_TRUE(p->monotone_iterations.has_value());
-    // Restoration is off by default: no strategy, nothing reported.
-    EXPECT_FALSE(p->restoration_entries.has_value());
-    EXPECT_FALSE(p->restoration_iters.has_value());
+    // RE-DERIVED at the 0.2.1 default change (declared): the monotone barrier schedule replaces
+    // the monitored governor, whose switch counts are therefore absent, and the nested l1
+    // restoration is configured, so its counts are reported (zero on HS071).
+    EXPECT_FALSE(p->monotone_switches.has_value());
+    EXPECT_FALSE(p->monotone_iterations.has_value());
+    ASSERT_TRUE(p->restoration_entries.has_value());
+    EXPECT_EQ(*p->restoration_entries, 0);
+    ASSERT_TRUE(p->restoration_iters.has_value());
+    EXPECT_EQ(*p->restoration_iters, 0);
     EXPECT_FALSE(p->proximal_regularization_primal.has_value());
     EXPECT_FALSE(p->proximal_regularization_dual.has_value());
     EXPECT_EQ(p->kkt_factor_status, hven::IpmKktFactorStatus::kSuccess);
+}
+
+// The v0.2.0 search runs the monitored governor and no restoration: its switch counts are
+// reported and the restoration counts are not.
+TEST(IpmPhaseDiagnostics, TheV020SearchReportsTheMonitoredGovernorAndNoRestoration) {
+    const IpmResult r = ipm_counters_solve_hs071(hven::test_support::ipm_v020_search());
+    const IpmPhaseReport *p = hven::last_ran_phase(r);
+    ASSERT_NE(p, nullptr);
+    EXPECT_TRUE(p->monotone_switches.has_value());
+    EXPECT_TRUE(p->monotone_iterations.has_value());
+    EXPECT_FALSE(p->restoration_entries.has_value());
+    EXPECT_FALSE(p->restoration_iters.has_value());
 }
 
 TEST(IpmPhaseDiagnostics, TheFunnelReportsItsWidthAndNotTheFilter) {

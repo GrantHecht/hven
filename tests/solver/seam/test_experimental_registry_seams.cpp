@@ -377,13 +377,36 @@ TEST(ExperimentalCountersSeam, ActivationSetsExactlyTheUnownedAndEffectivelyOwne
         EXPECT_TRUE(off.written().empty());
     }
     { // IPM layer: no probe counter is on it; the production line-search counters are (0.2.1):
-      // the three unowned ones always, the two the key owns only with it set.
+      // the three unowned ones always, the ones a key owns only with it set. Each case starts
+      // from the v0.2.0 values (every owner off); the 0.2.1 defaults turn the owners on.
+        hven::detail::IpmExperimental v020;
+        v020.line_search_alpha_min = false;
+        v020.perturbed_pivot_curvature_test = false;
+        v020.barrier_model_slope = false;
+        v020.slack_multiplier_clamp = false;
+        v020.primal_divergence_test = false;
+        v020.undamped_bound_multiplier_step = false;
+        v020.slack_reset_rule = 0;
+        v020.monotone_barrier = false;
+        v020.published_inertia_correction = false;
+        v020.step_residual_test = false;
         hven::ExperimentalCounters c;
-        hven::detail::activate_experimental_counters(c, hven::detail::IpmExperimental{});
+        hven::detail::activate_experimental_counters(c, v020);
         EXPECT_EQ(written_names(c),
                   (V{"ipm.untested_step_commits", "ipm.line_search_exhausted_ladders",
                      "ipm.line_search_rungs_tested"}));
-        hven::detail::IpmExperimental on;
+        hven::ExperimentalCounters d;
+        hven::detail::activate_experimental_counters(d, hven::detail::IpmExperimental{});
+        EXPECT_EQ(written_names(d),
+                  (V{"ipm.untested_step_commits", "ipm.line_search_exhausted_ladders",
+                     "ipm.line_search_rungs_tested", "ipm.line_search_alpha_min_exits",
+                     "ipm.line_search_failure_exits", "ipm.line_search_tiny_steps",
+                     "ipm.line_search_watchdog_steps", "ipm.line_search_soft_steps",
+                     "ipm.curvature_tests", "ipm.curvature_test_failures",
+                     "ipm.curvature_tests_unknown_pivots", "ipm.second_order_corrections_accepted",
+                     "ipm.step_refinement_solves", "ipm.step_reanalyses"}))
+            << "the 0.2.1 defaults (declared)";
+        hven::detail::IpmExperimental on = v020;
         on.line_search_alpha_min = true;
         hven::ExperimentalCounters k;
         hven::detail::activate_experimental_counters(k, on);
@@ -393,14 +416,14 @@ TEST(ExperimentalCountersSeam, ActivationSetsExactlyTheUnownedAndEffectivelyOwne
                      "ipm.line_search_failure_exits", "ipm.line_search_tiny_steps",
                      "ipm.line_search_watchdog_steps", "ipm.line_search_soft_steps",
                      "ipm.second_order_corrections_accepted"}));
-        hven::detail::IpmExperimental free_mu;
+        hven::detail::IpmExperimental free_mu = v020;
         free_mu.acceptance_reset_on_free_mu = true;
         hven::ExperimentalCounters f;
         hven::detail::activate_experimental_counters(f, free_mu);
         EXPECT_EQ(written_names(f),
                   (V{"ipm.untested_step_commits", "ipm.line_search_exhausted_ladders",
                      "ipm.line_search_rungs_tested", "ipm.acceptance_free_mu_resets"}));
-        hven::detail::IpmExperimental curvature;
+        hven::detail::IpmExperimental curvature = v020;
         curvature.perturbed_pivot_curvature_test = true;
         hven::ExperimentalCounters t;
         hven::detail::activate_experimental_counters(t, curvature);
@@ -408,7 +431,7 @@ TEST(ExperimentalCountersSeam, ActivationSetsExactlyTheUnownedAndEffectivelyOwne
                   (V{"ipm.untested_step_commits", "ipm.line_search_exhausted_ladders",
                      "ipm.line_search_rungs_tested", "ipm.curvature_tests",
                      "ipm.curvature_test_failures", "ipm.curvature_tests_unknown_pivots"}));
-        hven::detail::IpmExperimental residual;
+        hven::detail::IpmExperimental residual = v020;
         residual.step_residual_test = true;
         hven::ExperimentalCounters s;
         hven::detail::activate_experimental_counters(s, residual);

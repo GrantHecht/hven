@@ -62,6 +62,7 @@
 #include "ipm/support/terminal_record.h"
 #include "model/support/hs_problems.h"
 #include "support/console_capture.h"
+#include "support/ipm_v020_search.h"
 
 using namespace hven::detail;
 
@@ -265,11 +266,12 @@ Eigen::VectorXd nonconvex_start() {
 }
 
 /// A solver over `NonconvexProblem` with the empty ladder and no console, with
-/// the program it solves (M6 W5 T8.9: declared_route.h's IpmCase).
+/// the program it solves (M6 W5 T8.9: declared_route.h's IpmCase). On the v0.2.0 search: the
+/// empty ladder is its inertia ladder (the 0.2.1 default's Algorithm IC does not read the cap).
 hven_ipm_tests::IpmCase nonconvex_solver() {
     hven_ipm_tests::IpmCase c{hven::detail::make_nlp_program(std::make_shared<NonconvexProblem>()),
                               std::make_unique<hven::IpmSolver>()};
-    auto o = c.engine->options();
+    auto o = hven::test_support::ipm_v020_search(c.engine->options());
     o.common.verbosity = hven::Verbosity::kSilent;
     o.advanced.max_inertia_correction_attempts = 0;
     c.engine->set_options(std::move(o));
@@ -875,7 +877,9 @@ TEST(IpmTrace, SolveWritesExactlyOnePairPerEntryPointAndBracketsEveryIterLine) {
     // LINES PER RECORD KIND, and no out-of-schema spelling anywhere.
     EXPECT_EQ(static_cast<Index>(lines_of_event(os.str(), "iter").size()), result.iterations)
         << "identity 1";
-    EXPECT_EQ(os.str().find("unknown"), std::string::npos);
+    // The quoted token: the counter name ipm.curvature_tests_unknown_pivots (written by the 0.2.1
+    // default) contains the bare word, and is in the schema.
+    EXPECT_EQ(os.str().find("\"unknown\""), std::string::npos);
 }
 
 TEST(IpmTrace, SolveBeginCarriesHs071sDimensionsCensusAndSettings) {
@@ -922,7 +926,7 @@ TEST(IpmTrace, SolveBeginCarriesHs071sDimensionsCensusAndSettings) {
     EXPECT_EQ(field(b, "phases"), "1");
     EXPECT_EQ(field(b, "hven_version").empty(), false);
     EXPECT_EQ(field(b, "inertia_mode"), "\"classic\"");
-    EXPECT_EQ(field(b, "restoration_mode"), "\"off\"");
+    EXPECT_EQ(field(b, "restoration_mode"), "\"l1_nested\""); // the default since 0.2.1
 }
 
 // THE ENGINE BLOCK'S ROW COUNTS ON A PROBLEM WHOSE TWO COUNTS DIFFER (M8 step 12c). HS071
@@ -2151,7 +2155,9 @@ TEST(IpmTrace, AWholeHs071StreamHasOneLinePerRecordKindAndNoUnknownSpelling) {
     EXPECT_EQ(sh.lines, sh.begin + sh.end + sh.iter + sh.message + sh.phase_begin + sh.phase_end +
                             sh.phase_exit + sh.analysis)
         << "no record kind outside the interior-point alphabet";
-    EXPECT_EQ(os.str().find("unknown"), std::string::npos);
+    // The quoted token: the counter name ipm.curvature_tests_unknown_pivots (written by the 0.2.1
+    // default) contains the bare word, and is in the schema.
+    EXPECT_EQ(os.str().find("\"unknown\""), std::string::npos);
     EXPECT_EQ(os.str().find("\"ev\":\"ipm.iter\""), std::string::npos) << "no v0 record";
     // Identity 3: the last row's factorization count never exceeds the end line's
     // work total.

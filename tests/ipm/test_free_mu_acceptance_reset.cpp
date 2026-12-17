@@ -18,6 +18,7 @@
 #include <hven/ipm/ipm_solver.h>
 
 #include "model/support/hs_problems.h"
+#include "support/ipm_v020_search.h"
 
 namespace {
 
@@ -38,8 +39,10 @@ IpmResult free_mu_solve_hs(int number, IpmOptions o) {
     return solver.solve(hven::detail::problem_ref(*p.model), p.model->start_point());
 }
 
+// The v0.2.0 search: the key acts in the free barrier mode, which the 0.2.1 default (the monotone
+// barrier) never enters.
 IpmOptions free_mu_options(IpmAcceptanceMode mode, const char *value) {
-    IpmOptions o;
+    IpmOptions o = hven::test_support::ipm_v020_search();
     o.advanced.acceptance_mode = mode;
     if (value != nullptr)
         o.experimental.set(kFreeMuKey, value);

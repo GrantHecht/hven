@@ -22,6 +22,7 @@
 #include <hven/model/nlp.h>
 
 #include "support/ipm_row_view.h"
+#include "support/ipm_v020_search.h"
 
 namespace {
 
@@ -124,7 +125,9 @@ double max_abs(const Eigen::VectorXd &v) { return v.size() ? v.cwiseAbs().maxCoe
 void expect_undamped_first_backtrack(const IpmOptions &base) {
     IpmOptions on = base;
     on.experimental.set("ipm.undamped_bound_multiplier_step", "true");
-    const SolveRun off = run(base);
+    IpmOptions off_options = base; // written: the key is on by default since 0.2.1
+    off_options.experimental.set("ipm.undamped_bound_multiplier_step", "false");
+    const SolveRun off = run(off_options);
     const SolveRun onr = run(on);
     ASSERT_EQ(off.rows.size(), off.events.size());
     ASSERT_EQ(onr.rows.size(), onr.events.size());
@@ -178,8 +181,13 @@ TEST(UndampedBoundMultiplierStep, TheDefaultSearchMovesBoundMultipliersByTheFull
     expect_undamped_first_backtrack(IpmOptions{});
 }
 
+TEST(UndampedBoundMultiplierStep, TheV020SearchMovesBoundMultipliersByTheFullDualStep) {
+    expect_undamped_first_backtrack(hven::test_support::ipm_v020_search());
+}
+
+// The four-key arm of v0.2.1 E1 on the v0.2.0 keys.
 TEST(UndampedBoundMultiplierStep, TheNewSearchMovesBoundMultipliersByTheFullDualStep) {
-    IpmOptions o;
+    IpmOptions o = hven::test_support::ipm_v020_keys(IpmOptions{});
     o.advanced.restoration_mode = hven::IpmRestorationMode::kL1Nested;
     for (const char *k : {"ipm.line_search_alpha_min", "ipm.barrier_model_slope",
                           "ipm.acceptance_reset_on_free_mu", "ipm.perturbed_pivot_curvature_test"})

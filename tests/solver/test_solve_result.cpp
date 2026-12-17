@@ -41,6 +41,7 @@
 
 #include "model/support/hs071_problem.h"
 #include "model/support/hs_problems.h"
+#include "support/ipm_v020_search.h"
 
 namespace {
 using hven::detail::SqpWarmAccess;
@@ -283,7 +284,8 @@ TEST(IpmPhases, TrailingSolveIsConditionalOnThePrecedingOptimize) {
 // reported the EARLIER phase's answer. The engine resets the verdict at every
 // phase start now, so the two cannot disagree.
 TEST(IpmPhases, EachPhaseCarriesItsOwnVerdict) {
-    hven::IpmOptions o;
+    // The v0.2.0 search, whose trajectory the cap below is tuned to (0.2.1 moved the default).
+    hven::IpmOptions o = hven::test_support::ipm_v020_search();
     o.common.verbosity = hven::Verbosity::kSilent;
     // {kSolve, kOptimize} -- the old solve_optimize(). The second phase is
     // UNCONDITIONAL, so both always run, and a cap tight enough to stop the
@@ -1469,16 +1471,17 @@ TEST(SolveWork, Hs071InteriorPointSecondSolveHasTheHandCountedWork) {
     (void)solver.solve(problem, x0);
     const hven::IpmResult r = solver.solve(problem, x0);
     ASSERT_EQ(r.status, hven::SolveStatus::kOptimal);
-    // Ten iterations, one gradient / constraint / Jacobian / Hessian evaluation
-    // and one factorization per iteration, two objective evaluations per
-    // iteration. The same totals the counting fixture reads back above.
-    EXPECT_EQ(r.iterations, 10);
-    EXPECT_EQ(r.work.objective_evals, 20);
-    EXPECT_EQ(r.work.gradient_evals, 10);
-    EXPECT_EQ(r.work.constraint_evals, 10);
-    EXPECT_EQ(r.work.jacobian_evals, 10);
-    EXPECT_EQ(r.work.hessian_evals, 10);
-    EXPECT_EQ(r.work.factorizations, 10);
+    // Eleven iterations (ten under the v0.2.0 search; re-pinned at the 0.2.1 default change),
+    // one gradient / constraint / Jacobian / Hessian evaluation and one factorization per
+    // iteration, two objective evaluations per iteration. The same totals the counting fixture
+    // reads back above.
+    EXPECT_EQ(r.iterations, 11);
+    EXPECT_EQ(r.work.objective_evals, 22);
+    EXPECT_EQ(r.work.gradient_evals, 11);
+    EXPECT_EQ(r.work.constraint_evals, 11);
+    EXPECT_EQ(r.work.jacobian_evals, 11);
+    EXPECT_EQ(r.work.hessian_evals, 11);
+    EXPECT_EQ(r.work.factorizations, 11);
 }
 
 TEST(SolveWork, Hs071SqpHasTheHandCountedWork) {

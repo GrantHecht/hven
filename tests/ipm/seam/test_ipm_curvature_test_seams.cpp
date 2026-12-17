@@ -33,6 +33,8 @@
 #include <hven/model/nlp.h>
 #include <hven/model/problem.h>
 
+#include "support/ipm_v020_search.h"
+
 namespace {
 
 using hven::IpmOptions;
@@ -78,12 +80,12 @@ CurvatureSolve curvature_solve(bool key, bool lie, int perturbed, long value) {
     InertiaEvidenceOverride::report_negative = lie ? 0 : -1;
     InertiaEvidenceOverride::perturbed = perturbed;
     InertiaEvidenceOverride::perturbed_value = value;
-    IpmOptions o;
+    // The key on or off over the v0.2.0 search (it is on by default since 0.2.1).
+    IpmOptions o = hven::test_support::ipm_v020_search();
     o.common.verbosity = hven::Verbosity::kSilent;
     o.common.threads = 1;
     o.linear.dense_policy = hven::linear::DensePolicy::kNever; // the sparse adapter's evidence
-    if (key)
-        o.experimental.set(kCurvatureKey, "true");
+    o.experimental.set(kCurvatureKey, key ? "true" : "false");
     hven::IpmSolver solver(o);
     CurvatureSolve out;
     solver.set_iteration_callback([&out](const hven::IterationEvent &e) {

@@ -22,6 +22,8 @@
 #include <hven/ipm/ipm_solver.h>
 #include <hven/model/nlp.h>
 
+#include "support/ipm_v020_search.h"
+
 namespace {
 
 using hven::IpmOptions;
@@ -60,13 +62,15 @@ struct PrimalDivergenceCubic final : hven::Nlp {
     std::string name() const override { return "PrimalDivergenceCubic"; }
 };
 
+// The key on or off on the v0.2.0 search, which isolates it. Under the 0.2.1 default this program
+// ends kNumericalError at |x| ~ 3e19: the curvature -6x passes the inertia correction's cap
+// kIcDeltaMax = 1e20 before |x| reaches the divergence threshold 1e20.
 IpmResult primal_divergence_solve(bool key) {
-    IpmOptions o;
+    IpmOptions o = hven::test_support::ipm_v020_search();
     o.common.verbosity = hven::Verbosity::kSilent;
     o.common.threads = 1;
     o.phases = {hven::IpmPhase::kOptimize};
-    if (key)
-        o.experimental.set("ipm.primal_divergence_test", "true");
+    o.experimental.set("ipm.primal_divergence_test", key ? "true" : "false");
     const auto program = hven::detail::make_nlp_program(std::make_shared<PrimalDivergenceCubic>());
     hven::IpmSolver solver(o);
     return solver.solve(hven::detail::problem_ref(*program), Eigen::Vector2d(1.0, 0.5));

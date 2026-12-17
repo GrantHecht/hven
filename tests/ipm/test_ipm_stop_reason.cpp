@@ -33,6 +33,7 @@
 #include "ipm/support/declared_route.h"  // NOLINT(build/include_subdir)
 #include "ipm/support/terminal_record.h" // NOLINT(build/include_subdir)
 #include "support/console_capture.h"     // NOLINT(build/include_subdir)
+#include "support/ipm_v020_search.h"     // NOLINT(build/include_subdir)
 
 namespace stop_reason_test {
 namespace {
@@ -167,7 +168,9 @@ hven_ipm_tests::IpmCase make_stall_solver(int max_iters, bool lift_div_tols = tr
     hven_ipm_tests::IpmCase c{hven::detail::make_nlp_program(std::make_shared<PowerSpikeProblem>()),
                               std::make_unique<IpmSolver>()};
     {
-        auto o = c.engine->options();
+        // The v0.2.0 search: these fixtures are tuned to its trajectories (0.2.1 moved the
+        // defaults); a test of the default builds its own solver.
+        auto o = hven::test_support::ipm_v020_search(c.engine->options());
         o.phases = {hven::IpmPhase::kSolve}; // what solve() ran
         o.common.verbosity = hven::Verbosity::kSilent;
         o.common.threads = 1;
@@ -256,7 +259,9 @@ hven_ipm_tests::IpmCase make_locally_infeasible_solver(int max_iters) {
         hven::detail::make_nlp_program(std::make_shared<LocallyInfeasibleProblem>()),
         std::make_unique<IpmSolver>()};
     {
-        auto o = c.engine->options();
+        // The v0.2.0 search: these fixtures are tuned to its trajectories (0.2.1 moved the
+        // defaults); a test of the default builds its own solver.
+        auto o = hven::test_support::ipm_v020_search(c.engine->options());
         o.phases = {hven::IpmPhase::kOptimize}; // what optimize() ran
         o.common.verbosity = hven::Verbosity::kSilent;
         o.common.threads = 1;
@@ -377,7 +382,9 @@ make_anchor_only_solver(bool acceptable_tier_contains_the_iterate, bool restorat
                         int max_iters = 20) {
     hven_ipm_tests::IpmCase c{hven::detail::make_nlp_program(std::make_shared<AnchorOnlyProblem>()),
                               std::make_unique<IpmSolver>()};
-    auto o = c.engine->options();
+    // The v0.2.0 search: these fixtures are tuned to its trajectories (0.2.1 moved the
+    // defaults); a test of the default builds its own solver.
+    auto o = hven::test_support::ipm_v020_search(c.engine->options());
     o.phases = {hven::IpmPhase::kOptimize};
     o.common.verbosity = hven::Verbosity::kSilent;
     o.common.threads = 1;

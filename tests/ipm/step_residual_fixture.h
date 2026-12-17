@@ -22,6 +22,8 @@
 #include <hven/model/nlp.h>
 #include <hven/model/problem.h>
 
+#include "support/ipm_v020_search.h"
+
 namespace hven_test_step_residual {
 
 class CircleRows final : public hven::Nlp {
@@ -68,27 +70,17 @@ class CircleRows final : public hven::Nlp {
     int copies_;
 };
 
-// `search`: the v0.2.1 search's keys (the evidence rounds' arm C3) as well.
+// `search`: the 0.2.1 default search (the evidence rounds' arm C3 plus this key), with `drop`
+// set false; otherwise the v0.2.0 search. `key` writes ipm.step_residual_test either way.
 inline hven::IpmResult solve_circle(int copies, bool key, bool search = false,
                                     const char *drop = nullptr) {
-    hven::IpmOptions o;
-    if (search) {
-        o.advanced.restoration_mode = hven::IpmRestorationMode::kL1Nested;
-        o.advanced.max_second_order_corrections = 4;
-        o.barrier_initial = 0.1;
-        for (const char *k : {"ipm.barrier_model_slope", "ipm.line_search_alpha_min",
-                              "ipm.perturbed_pivot_curvature_test", "ipm.primal_divergence_test",
-                              "ipm.undamped_bound_multiplier_step", "ipm.slack_multiplier_clamp",
-                              "ipm.monotone_barrier", "ipm.published_inertia_correction"})
-            if (drop == nullptr || std::string(drop) != k)
-                o.experimental.set(k, "true");
-        o.experimental.set("ipm.slack_reset_rule", "2");
-    }
+    hven::IpmOptions o = search ? hven::IpmOptions{} : hven::test_support::ipm_v020_search();
+    if (search && drop != nullptr)
+        o.experimental.set(drop, "false");
     o.common.verbosity = hven::Verbosity::kSilent;
     o.common.threads = 1;
     o.linear.dense_policy = hven::linear::DensePolicy::kNever; // the sparse arm's solves
-    if (key)
-        o.experimental.set("ipm.step_residual_test", "true");
+    o.experimental.set("ipm.step_residual_test", key ? "true" : "false");
     hven::IpmSolver solver(o);
     hven::Problem problem(std::make_shared<CircleRows>(copies));
     return solver.solve(problem, (Eigen::VectorXd(2) << 1.5, 0.5).finished());

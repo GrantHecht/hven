@@ -25,6 +25,7 @@
 #include <hven/model/nlp.h>
 
 #include "support/ipm_row_view.h"
+#include "support/ipm_v020_search.h"
 
 namespace {
 
@@ -129,7 +130,7 @@ TEST(PublishedInertiaCorrection, EveryShiftFollowsAlgorithmIcUnderTheDefaultSear
 }
 
 TEST(PublishedInertiaCorrection, EveryShiftFollowsAlgorithmIcUnderTheNewSearch) {
-    IpmOptions o;
+    IpmOptions o = hven::test_support::ipm_v020_keys(IpmOptions{});
     o.advanced.restoration_mode = hven::IpmRestorationMode::kL1Nested;
     for (const char *k : {"ipm.line_search_alpha_min", "ipm.barrier_model_slope",
                           "ipm.acceptance_reset_on_free_mu", "ipm.perturbed_pivot_curvature_test"})
@@ -149,9 +150,10 @@ TEST(PublishedInertiaCorrection, EveryIterationFactorizesTheUnshiftedMatrixFirst
                 ++n;
         return n;
     };
-    const SolveRun off = run(IpmOptions{});
-    ASSERT_GT(skipped(off), 0) << "vacuous: the default never skipped the unshifted attempt here";
-    const SolveRun on = run(with_key(IpmOptions{}));
+    // Off and on the key over the v0.2.0 search (the key is on by default since 0.2.1).
+    const SolveRun off = run(hven::test_support::ipm_v020_search());
+    ASSERT_GT(skipped(off), 0) << "vacuous: v0.2.0 never skipped the unshifted attempt here";
+    const SolveRun on = run(with_key(hven::test_support::ipm_v020_search()));
     int shifted = 0;
     for (std::size_t i = 1; i < on.rows.size(); i++) {
         SCOPED_TRACE(on.rows[i].iter);
@@ -162,11 +164,12 @@ TEST(PublishedInertiaCorrection, EveryIterationFactorizesTheUnshiftedMatrixFirst
     ASSERT_GT(shifted, 4) << "vacuous: too few shifted iterations";
 }
 
-// With the key off the solve is the v0.2.0 one: identical rows with the key set to false.
+// With the key off the solve is the v0.2.0 one: the key set false last, after a true, over the
+// v0.2.0 search gives its rows (the key is on by default since 0.2.1).
 TEST(PublishedInertiaCorrection, TheKeySetFalseIsTheDefault) {
-    IpmOptions f;
+    IpmOptions f = with_key(hven::test_support::ipm_v020_search());
     f.experimental.set("ipm.published_inertia_correction", "false");
-    const SolveRun a = run(IpmOptions{});
+    const SolveRun a = run(hven::test_support::ipm_v020_search());
     const SolveRun b = run(f);
     ASSERT_EQ(a.rows.size(), b.rows.size());
     for (std::size_t i = 0; i < a.rows.size(); i++) {
