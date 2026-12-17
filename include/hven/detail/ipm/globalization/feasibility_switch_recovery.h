@@ -3,12 +3,15 @@
 
 #pragma once
 
+#include <algorithm>
 #include <memory>
 #include <stdexcept>
 
 #include <Eigen/Core>
 
 #include <hven/detail/ipm/globalization/recovery_chain.h>
+#include <hven/detail/ipm/kkt_vector.h>
+#include <hven/ipm/ipm_enums.h>
 
 namespace hven::detail {
 
@@ -22,6 +25,34 @@ inline constexpr double kSoftRestoPdErrorReductionFactor = 1.0 - 1e-4;
 /// Maximum number of successive soft pre-stage iterations before escalating to
 /// the full restoration switch (Ipopt max_soft_resto_iters, shipped default 10).
 inline constexpr int kMaxSoftRestoIters = 10;
+
+/// @brief The soft restoration step's one step length (Waechter & Biegler 2006 Sec. 3.3.2 R-2;
+/// Ipopt TrySoftRestoStep: alpha = min(alpha_primal_max, alpha_dual_max) for the primal and the
+/// dual variables alike), applied to every block of @p dxsl exactly once.
+///
+/// @p dxsl arrives scaled by BacktrackingLineSearch::max_primal_dual_step under @p rule, which
+/// returned the two fraction-to-boundary limits @p alphap and @p alphad:
+/// kEqualityMultipliersPrimal carries alphap on the primal, slack and equality-multiplier blocks
+/// and alphad on the inequality-multiplier block, so each is rescaled to beta; kAllMinimum
+/// already carries min(alphap, alphad) = beta on every block, so nothing is rescaled.
+/// @return beta = min(alphap, alphad), the length the bound multipliers are committed at.
+inline double apply_soft_step_length(KktVector &dxsl, IpmStepLengthRule rule, double alphap,
+                                     double alphad) {
+    const double beta = std::min(alphap, alphad);
+    if (rule != IpmStepLengthRule::kEqualityMultipliersPrimal)
+        return beta;
+    if (beta < alphap && alphap > 0.0) {
+        const double r = beta / alphap;
+        dxsl.primals() *= r;
+        if (dxsl.slacks().size() > 0)
+            dxsl.slacks() *= r;
+        if (dxsl.eq_lmults().size() > 0)
+            dxsl.eq_lmults() *= r;
+    }
+    if (beta < alphad && alphad > 0.0 && dxsl.iq_lmults().size() > 0)
+        dxsl.iq_lmults() *= beta / alphad;
+    return beta;
+}
 
 /// @brief Outermost recovery link: converts a ladder-exhausted step rejection
 /// into a feasibility-restoration mode switch — the last resort, tried only

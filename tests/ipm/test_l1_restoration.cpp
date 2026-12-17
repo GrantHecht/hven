@@ -33,8 +33,10 @@
 #include <Eigen/Dense>
 #include <gtest/gtest.h>
 
+#include <hven/detail/ipm/globalization/feasibility_switch_recovery.h>
 #include <hven/detail/ipm/globalization/l1_restoration.h>
 #include <hven/detail/ipm/globalization/proximal_restoration.h>
+#include <hven/detail/ipm/kkt_vector.h>
 
 #include "ipm/support/solver_test_utils.h"
 
@@ -311,6 +313,48 @@ TEST(L1RestoSlackInit, TheRecentreAtASmallBarrierKeepsEveryElasticPositive) {
         EXPECT_TRUE(v->allFinite());
         EXPECT_GT(v->minCoeff(), 0.0);
     }
+}
+
+// =============================================================================
+// The soft restoration step's one step length (WB06 Sec. 3.3.2 R-2), applied once.
+//
+// max_primal_dual_step scales DXSL by its rule and returns the two limits. Under kAllMinimum
+// every block already carries beta = min(alphap, alphad); before the repair the soft step scaled
+// the side with the larger limit a second time (limits 1 and 0.5: primal blocks at 0.25, dual at
+// 0.5). Under kEqualityMultipliersPrimal each block is rescaled to beta.
+// =============================================================================
+
+TEST(SoftRestorationStep, OneStepLengthOnEveryBlockUnderEitherRule) {
+    // 2 primals, 1 slack, 1 equality and 1 inequality row: [x x | s | y_e | y_i].
+    const Eigen::VectorXd d = (Eigen::VectorXd(5) << 1.0, -2.0, 3.0, 4.0, -5.0).finished();
+    for (const double alphap : {1.0, 0.5})
+        for (const double alphad : {1.0, 0.5}) {
+            const double beta = std::min(alphap, alphad);
+            {
+                SCOPED_TRACE(testing::Message() << "kAllMinimum " << alphap << " " << alphad);
+                // max_primal_dual_step under kAllMinimum: every block at min(alphap, alphad).
+                Eigen::VectorXd dxsl = beta * d;
+                hven::detail::KktVector v(dxsl, 2, 1, 1, 1);
+                EXPECT_EQ(hven::detail::apply_soft_step_length(
+                              v, hven::IpmStepLengthRule::kAllMinimum, alphap, alphad),
+                          beta);
+                EXPECT_EQ(dxsl, beta * d);
+            }
+            {
+                SCOPED_TRACE(testing::Message()
+                             << "kEqualityMultipliersPrimal " << alphap << " " << alphad);
+                // max_primal_dual_step under kEqualityMultipliersPrimal: alphap on x, s, y_e;
+                // alphad on y_i.
+                Eigen::VectorXd dxsl = alphap * d;
+                dxsl[4] = alphad * d[4];
+                hven::detail::KktVector v(dxsl, 2, 1, 1, 1);
+                EXPECT_EQ(
+                    hven::detail::apply_soft_step_length(
+                        v, hven::IpmStepLengthRule::kEqualityMultipliersPrimal, alphap, alphad),
+                    beta);
+                EXPECT_EQ(dxsl, beta * d);
+            }
+        }
 }
 
 // =============================================================================

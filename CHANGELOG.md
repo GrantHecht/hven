@@ -60,6 +60,10 @@
   mu / rho (mu = 1e-12, rho = 1e3, residual 100: n = 0 and an infinite bound multiplier), at the
   entry and at the second-level re-centre; p = c + n cancelled the same way for a large negative
   residual. Both roots are now formed without cancellation, to a few units in the last place.
+- **Fixed (`advanced.restoration_mode = l1_nested`, `ipm.line_search_alpha_min`,
+  `advanced.step_length_rule = kAllMinimum`): the soft restoration step applied its step length
+  twice.** The direction already carried min(alpha_primal, alpha_dual) on every block, and the
+  side with the larger limit was scaled by it again. Under the default step rule nothing changes.
 - **Fixed (experimental `ipm.gradient_scaling`, `ipm.relax_inequality_rows`): the row scaling and
   the relaxation stayed on the program after the solve.** Both are removed when the solve ends,
   an exception included; before, anything else evaluating the program until the next

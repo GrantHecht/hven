@@ -2217,32 +2217,14 @@ bool hven::detail::IpmSolverImpl::try_soft_feasibility_step(
     KktVector v_xsl = kkt_view(XSL);
     KktVector v_rhs = kkt_view(RHS);
     // Under the experimental `ipm.line_search_alpha_min`, WB06 Sec. 3.3.2 R-2: ONE step length
-    // beta for the primal and the dual variables, the largest keeping both (1 - tau)-interior --
-    // min(alphap, alphad) (Ipopt TrySoftRestoStep: alpha = min(alpha_primal_max, alpha_dual_max),
-    // PerformDualStep(alpha, alpha)). DXSL carries alphap on its primal, slack and equality-
-    // multiplier blocks and alphad on its inequality-multiplier block (max_primal_dual_step);
-    // they are rescaled to beta, and the commit reads alphap, alphad (the bound multipliers).
+    // beta = min(alphap, alphad) for the primal and the dual variables, applied to every block of
+    // DXSL once whatever the step rule scaled it with (apply_soft_step_length). The commit reads
+    // alphap, alphad (the bound multipliers), both set to beta.
     const bool paper = this->experimental_.line_search_alpha_min;
     if (paper) [[unlikely]] {
-        const double beta = std::min(alphap, alphad);
         KktVector v_dxsl = kkt_view(DXSL);
-        if (beta < alphap && alphap > 0.0) {
-            const double r = beta / alphap;
-            v_dxsl.primals() *= r;
-            if (this->inequal_cons_ > 0)
-                v_dxsl.slacks() *= r;
-            if (this->equal_cons_ > 0 && this->opts_.advanced.step_length_rule !=
-                                             IpmStepLengthRule::kEqualityMultipliersPrimal)
-                v_dxsl.eq_lmults() *= r;
-        }
-        if (this->equal_cons_ > 0 && this->opts_.advanced.step_length_rule ==
-                                         IpmStepLengthRule::kEqualityMultipliersPrimal) {
-            // max_primal_dual_step scaled this block by its primal step Smax = alphap.
-            if (beta < alphap && alphap > 0.0)
-                v_dxsl.eq_lmults() *= beta / alphap;
-        }
-        if (beta < alphad && alphad > 0.0 && this->inequal_cons_ > 0)
-            v_dxsl.iq_lmults() *= beta / alphad;
+        const double beta = detail::apply_soft_step_length(
+            v_dxsl, this->opts_.advanced.step_length_rule, alphap, alphad);
         alphap = beta;
         alphad = beta;
     }
