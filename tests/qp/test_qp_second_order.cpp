@@ -1138,6 +1138,13 @@ const std::vector<std::pair<std::string, std::string>> &sanctioned_report_lines(
         {"src/qp/ipqp/ipqp_engine.cpp",
          "assert(detail::second_order_report_well_formed(out.second_order));"},
         {"src/qp/ssn/ssn_engine.cpp", "out->second_order = {};"},
+        // THE ANSWER GUARD (v0.2.1): a broken SSN exit is demoted as the engine's own failed
+        // deferred certification demotes one -- the report cleared, the formulation mark kept.
+        {"src/sqp/qp_inexact_acceptance.cpp",
+         "const QpFormulation formulation = res.second_order.diagnostics.formulation;"},
+        {"src/sqp/qp_inexact_acceptance.cpp", "res.second_order = {};"},
+        {"src/sqp/qp_inexact_acceptance.cpp",
+         "res.second_order.diagnostics.formulation = formulation;"},
         {"src/qp/ssn/ssn_engine.cpp", "convexity_ = detail::qp_convexity_basis(qp);"},
         {"src/qp/ssn/ssn_engine.cpp", "out->second_order = detail::make_second_order_report("},
         {"src/qp/ssn/ssn_engine.cpp", "double so_delta = 0.0;"},

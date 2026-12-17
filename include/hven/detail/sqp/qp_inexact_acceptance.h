@@ -223,4 +223,55 @@ inline bool qp_second_order_row_identities_hold(
 /// @brief Folds a restoration sub-solve's qp_inexact_* decisions into the parent's total.
 void fold_qp_inexact_counters(SqpCounters &total, const SqpCounters &phase) noexcept;
 
+// THE ANSWER GUARD (v0.2.1). A subproblem answer the driver would read as solved is read on trust
+// from where it enters the driver: its step is measured, added to x and evaluated, its multipliers
+// are committed, traced, counted and stored as warm data. So an answer whose step or multipliers
+// do not have the subproblem's sizes, or whose step or multipliers (bound prices included) are
+// not finite, is no answer. It is checked ONCE, at the SOURCE: where the kernel's answer enters
+// the driver, in the kernel's own dimensions (inside the quasi-Newton lift bridge, before the
+// un-lift drops the auxiliary entries; at the call site otherwise), before any consumer. A broken
+// answer leaves exactly the state the kernel's own failed exit of that kind leaves, so the
+// caller's existing failure route takes it. No kernel is known to return one.
+
+struct SsnResult;
+struct IpqpResult;
+
+/// @brief True iff @p x, @p lambda_e, @p lambda_i do not have the sizes @p n, @p me, @p mi, or
+///        any of them or @p z (any size) holds a non-finite entry.
+bool qp_answer_blocks_unusable(Index n, Index me, Index mi, const Vec &x, const Vec &lambda_e,
+                               const Vec &lambda_i, const Vec &z) noexcept;
+
+/// @brief A walk answer taken back to the walk's own failed exit: kNumericalError, the certified
+///        bound exports undone (the activity is the working set's), every multiplier zero at the
+///        subproblem's sizes (@p n, @p me, @p mi), the step kept. resolve_qp_inexact's refusal.
+void take_back_qp_answer(QpSolution &qs, Index n, Index me, Index mi);
+
+/// @brief The source guard on a walk answer (QpEngine::solve) of a subproblem of sizes @p n, @p
+///        me, @p mi: a kOptimal or kInexact answer whose blocks are unusable is taken back
+///        (take_back_qp_answer; its inexact reason, undecided, is dropped). @return whether it was.
+bool admit_qp_answer(Index n, Index me, Index mi, QpSolution &qs);
+inline bool admit_qp_answer(const QpProblem &qp, QpSolution &qs) {
+    return admit_qp_answer(qp.n(), qp.me(), qp.mi(), qs);
+}
+
+/// @brief The source guard on a face refinement (QpEngine::refine_on_face): a kOptimal or kInexact
+///        @p outcome whose refined answer @p out is unusable is the refinement's numerical
+///        failure (@p out taken back). @return the outcome the caller reads.
+QpStatus admit_face_answer(Index n, Index me, Index mi, QpStatus outcome, QpSolution &out);
+inline QpStatus admit_face_answer(const QpProblem &qp, QpStatus outcome, QpSolution &out) {
+    return admit_face_answer(qp.n(), qp.me(), qp.mi(), outcome, out);
+}
+
+/// @brief The source guard on an SSN exit: a kOptimal exit without escape whose blocks are
+///        unusable becomes the escape a failed factorization leaves (kNumericalError,
+///        SsnEscape::kSingular, counted in the exit's own escape census, second-order report
+///        cleared). @return whether it was.
+bool admit_ssn_answer(Index n, Index me, Index mi, SsnResult &res);
+
+/// @brief The source guard on an IPQP exit: an exit the routing could read as a converged point
+///        (no escape, or the budget) whose blocks are unusable becomes the tier's numerical
+///        escape (kNumericalError, IpqpEscape::kNumerical, re-counted in the exit's own escape
+///        census). @return whether it was.
+bool admit_ipqp_answer(Index n, Index me, Index mi, IpqpResult &res);
+
 } // namespace hven::detail

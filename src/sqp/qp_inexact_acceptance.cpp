@@ -7,6 +7,8 @@
 #include <cmath>
 #include <limits>
 
+#include <hven/detail/qp/ipqp/ipqp_engine.h>
+#include <hven/detail/qp/ssn/ssn_engine.h>
 #include <hven/detail/qp/walk/terminal_certificate.h>
 #include <hven/detail/sqp/qp_inexact_acceptance.h>
 
@@ -160,16 +162,7 @@ bool resolve_qp_inexact(QpSolution &qs, const QpInexactBounds &b, QpInexactSite 
     // multipliers, and the activity the walk's working set held (ruling 5's bound exports, which a
     // kInexact exit carries, are taken back), so the next subproblem's warm seed is the one a
     // refusal always handed it.
-    qs.status = QpStatus::kNumericalError;
-    for (const Index i : qs.bound_exports) {
-        if (i >= 0 && static_cast<std::size_t>(i) < qs.bound_state.size()) {
-            qs.bound_state[static_cast<std::size_t>(i)] = BoundState::kFree;
-        }
-    }
-    qs.bound_exports.clear();
-    qs.lambda_e.setZero();
-    qs.lambda_i.setZero();
-    qs.z.setZero();
+    take_back_qp_answer(qs, qs.z.size(), qs.lambda_e.size(), qs.lambda_i.size());
     return false;
 }
 
@@ -213,6 +206,88 @@ void fold_qp_inexact_counters(SqpCounters &total, const SqpCounters &phase) noex
     total.diagnostics.qp_inexact_refused_residual += phase.diagnostics.qp_inexact_refused_residual;
     total.diagnostics.qp_inexact_refused_curvature +=
         phase.diagnostics.qp_inexact_refused_curvature;
+}
+
+bool qp_answer_blocks_unusable(Index n, Index me, Index mi, const Vec &x, const Vec &lambda_e,
+                               const Vec &lambda_i, const Vec &z) noexcept {
+    return x.size() != n || lambda_e.size() != me || lambda_i.size() != mi || !x.allFinite() ||
+           !lambda_e.allFinite() || !lambda_i.allFinite() || !z.allFinite();
+}
+
+void take_back_qp_answer(QpSolution &qs, Index n, Index me, Index mi) {
+    qs.status = QpStatus::kNumericalError;
+    for (const Index i : qs.bound_exports) {
+        if (i >= 0 && static_cast<std::size_t>(i) < qs.bound_state.size()) {
+            qs.bound_state[static_cast<std::size_t>(i)] = BoundState::kFree;
+        }
+    }
+    qs.bound_exports.clear();
+    qs.lambda_e = Vec::Zero(me);
+    qs.lambda_i = Vec::Zero(mi);
+    qs.z = Vec::Zero(n);
+}
+
+bool admit_qp_answer(Index n, Index me, Index mi, QpSolution &qs) {
+    if ((qs.status != QpStatus::kOptimal && qs.status != QpStatus::kInexact) ||
+        !qp_answer_blocks_unusable(n, me, mi, qs.x, qs.lambda_e, qs.lambda_i, qs.z)) {
+        return false;
+    }
+    // Not an inexact answer the driver decided: the reason and the disposition go together
+    // (qp_inexact_row_identities_hold), so an undecided reason is dropped with the answer.
+    qs.inexact_reason.reset();
+    qs.inexact_disposition.reset();
+    take_back_qp_answer(qs, n, me, mi);
+    return true;
+}
+
+QpStatus admit_face_answer(Index n, Index me, Index mi, QpStatus outcome, QpSolution &out) {
+    if (outcome != QpStatus::kOptimal && outcome != QpStatus::kInexact) {
+        return outcome;
+    }
+    if (!qp_answer_blocks_unusable(n, me, mi, out.x, out.lambda_e, out.lambda_i, out.z)) {
+        return outcome;
+    }
+    out.inexact_reason.reset();
+    out.inexact_disposition.reset();
+    take_back_qp_answer(out, n, me, mi);
+    return QpStatus::kNumericalError;
+}
+
+bool admit_ssn_answer(Index n, Index me, Index mi, SsnResult &res) {
+    if (res.status != QpStatus::kOptimal || res.escape_reason != SsnEscape::kNone ||
+        !qp_answer_blocks_unusable(n, me, mi, res.x, res.lambda_e, res.lambda_i, res.z)) {
+        return false;
+    }
+    // SsnEngine::finish_deferred_certification's failed factorization, field for field.
+    res.status = QpStatus::kNumericalError;
+    res.escape_reason = SsnEscape::kSingular;
+    res.escape_detail = "the SQP driver's answer guard: a kOptimal SSN exit whose step or "
+                        "multipliers are missized or not finite";
+    ++res.counters.ssn_escapes;
+    ++res.counters.ssn_escape_singular;
+    const QpFormulation formulation = res.second_order.diagnostics.formulation;
+    res.second_order = {};
+    res.second_order.diagnostics.formulation = formulation;
+    return true;
+}
+
+bool admit_ipqp_answer(Index n, Index me, Index mi, IpqpResult &res) {
+    if (res.declined_pinned ||
+        (res.escape_reason != IpqpEscape::kNone && res.escape_reason != IpqpEscape::kBudget) ||
+        !qp_answer_blocks_unusable(n, me, mi, res.x, res.lambda_e, res.lambda_i, res.z)) {
+        return false;
+    }
+    // The tier's own numerical escape (ipqp_engine.cpp's five-way census): one escape, filed
+    // under kNumerical instead of the budget it may have been filed under.
+    if (res.escape_reason == IpqpEscape::kBudget) {
+        --res.counters.ipqp_escape_budget;
+    } else {
+        ++res.counters.ipqp_escapes;
+    }
+    ++res.counters.ipqp_escape_numerical;
+    res.escape_reason = IpqpEscape::kNumerical;
+    res.status = QpStatus::kNumericalError;
+    return true;
 }
 
 } // namespace hven::detail

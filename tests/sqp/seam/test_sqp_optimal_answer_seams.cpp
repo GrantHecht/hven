@@ -20,7 +20,11 @@
 #include <hven/detail/model/problem_access.h>
 #include <hven/detail/sqp/ladder_testing.h>
 #include <hven/detail/sqp/sqp_solver_impl.h>
+#include <hven/detail/warmstart/sqp_warm_access.h>
 #include <hven/sqp/sqp_solver_types.h>
+#include <hven/trace/trace.h>
+
+#include "model/support/hs_problems.h"
 
 using namespace hven::detail;
 
@@ -167,6 +171,69 @@ class MaratosModel : public NlpModel, public Probe {
     Vec start_point() const override {
         Vec x(2);
         x << std::cos(0.1), std::sin(0.1);
+        return x;
+    }
+};
+
+// The ladder seam's restoration fixture (test_sqp_ladder_seams.cpp): a valley the trust region
+// runs away from; restoration is requested and its sub-driver solves walk subproblems.
+class RunawayValleyModel : public NlpModel, public Probe {
+  public:
+    Index n() const override { return 2; }
+    Index me() const override { return 1; }
+    Index mi() const override { return 0; }
+    double eval_f(const Vec &x) const override {
+        see(x);
+        return -10.0 * x(1) - 0.01 * x(0) + 0.0005 * (x(0) * x(0) + x(1) * x(1));
+    }
+    Vec eval_grad(const Vec &x) const override {
+        see(x);
+        Vec g(2);
+        g << 0.001 * x(0) - 0.01, 0.001 * x(1) - 10.0;
+        return g;
+    }
+    Vec eval_ce(const Vec &x) const override {
+        see(x);
+        Vec c(1);
+        c << x(1) + 1000.0 * x(0) * x(0);
+        return c;
+    }
+    Vec eval_ci(const Vec &x) const override {
+        see(x);
+        return Vec(0);
+    }
+    SpMatRM eval_hess(const Vec &x, double obj_scale, const Vec &lambda_e,
+                      const Vec &) const override {
+        see(x);
+        SpMatRM h(2, 2);
+        h.insert(0, 0) = obj_scale * 0.001 + lambda_e(0) * 2000.0;
+        h.insert(1, 1) = obj_scale * 0.001;
+        h.makeCompressed();
+        return h;
+    }
+    SpMatRM eval_jac_e(const Vec &x) const override {
+        see(x);
+        SpMatRM j(1, 2);
+        j.insert(0, 0) = 2000.0 * x(0);
+        j.insert(0, 1) = 1.0;
+        j.makeCompressed();
+        return j;
+    }
+    SpMatRM eval_jac_i(const Vec &x) const override {
+        see(x);
+        return SpMatRM(0, 2);
+    }
+    const Vec &lower() const override {
+        static const Vec l = Vec::Constant(2, -1e20);
+        return l;
+    }
+    const Vec &upper() const override {
+        static const Vec u = Vec::Constant(2, 1e20);
+        return u;
+    }
+    Vec start_point() const override {
+        Vec x(2);
+        x << 0.0, 0.5;
         return x;
     }
 };
@@ -380,6 +447,310 @@ TEST(SqpOptimalAnswerSeam, ABrokenElasticRungIsARungThatDidNotSolve) {
         SCOPED_TRACE(kind);
         EXPECT_NO_THROW(broken_elastic_rung(kind));
     }
+}
+
+// ---------------------------------------------------------------------------------------------
+// THE ANSWER GUARD AT THE SOURCE (v0.2.1 repair): one route per test. The injector breaks one
+// kernel answer between the kernel's return and the source guard (SqpLadderSeam::
+// corrupt_at_source); each test reads what the driver did with THAT answer before run_major's
+// last-defence guard could see it -- the first qp.mode line written after the injection (the
+// route's own line), the route's own counters, the warm data -- and the solve's end. Each fails
+// with the source guard removed (the line reads `optimal`, the counter moves the other way).
+// ---------------------------------------------------------------------------------------------
+namespace {
+
+using Route = Seam::Route;
+
+// The qp.mode lines of a solve, each with the injector's count when it was written.
+struct ModeLog : TraceSink {
+    struct Line {
+        QpModeTraceEvent e;
+        int corrupted;
+    };
+    std::vector<Line> lines;
+    void on_qp_mode(const QpModeTraceEvent &e) override { lines.push_back({e, Seam::corrupted}); }
+    // The line the broken answer's own route wrote: the first one of that mode and site after the
+    // injection (a route can run another kernel before its own line: the interior tier's escape
+    // runs the fallback's walk first).
+    std::optional<QpModeTraceEvent> broken_line(QpTraceMode mode, QpTraceModeSite site) const {
+        for (const Line &l : lines) {
+            if (l.corrupted > 0 && l.e.mode == mode && l.e.site == site) {
+                return l.e;
+            }
+        }
+        return std::nullopt;
+    }
+};
+
+SqpResult run_traced(const NlpModel &model, const SqpOptions &o, ModeLog &log) {
+    SqpSolver driver(o);
+    driver.attach_trace(&log);
+    return driver.solve(hven::detail::problem_ref(model), model.start_point());
+}
+
+void arm(Route route, int kind, bool lifted = false) {
+    Seam::source_route = route;
+    Seam::source_corruptions = 1;
+    Seam::corrupt_kind = kind;
+    Seam::source_lifted = lifted;
+}
+
+SqpOptions qn() {
+    SqpOptions o = quiet();
+    o.hessian_mode = SqpHessianMode::kLbfgsDamped;
+    o.common.max_iterations = 300;
+    o.advanced.max_lbfgs_full_memory_dimension = 0; // the window's lift: auxiliary columns
+    return o;
+}
+
+void expect_broken_line(const ModeLog &log, QpTraceMode mode, QpTraceModeSite site,
+                        QpTraceOutcome outcome) {
+    const std::optional<QpModeTraceEvent> l = log.broken_line(mode, site);
+    ASSERT_TRUE(l.has_value()) << "no qp.mode line of the route after the injection";
+    EXPECT_EQ(l->outcome, outcome) << "the broken answer was traced as something else";
+}
+
+} // namespace
+
+// THE WALK: a broken kOptimal walk answer is the failed subproblem its kernel's own broken exit
+// is -- traced as one at the walk's own line, never as optimal -- and at a feasible start it ends
+// the solve leaving the working set's activity, not the certified export the answer carried
+// (finding B3), in the warm data the solve hands back.
+TEST(SqpAnswerSourceSeam, Walk) {
+    for (const int kind : {1, 3}) {
+        SCOPED_TRACE(kind_name(kind));
+        const SeamReset guard;
+        arm(Route::kWalk, kind);
+        Seam::source_with_export = true;
+        LineModel model(0.0, 2.0);
+        ModeLog log;
+        const SqpResult sol = run_traced(model, quiet(), log);
+
+        ASSERT_EQ(Seam::corrupted, 1);
+        expect_broken_line(log, QpTraceMode::kWalk, QpTraceModeSite::kDispatch,
+                           QpTraceOutcome::kEscaped);
+        EXPECT_EQ(first_qp_status(sol), QpStatus::kNumericalError);
+        EXPECT_EQ(sol.counters.diagnostics.qp_numerical_exits, 1);
+        EXPECT_EQ(model.nonfinite(), 0);
+        if (kind == 1) { // a NaN step: not retryable, the solve ends at its start
+            EXPECT_EQ(sol.status, SolveStatus::kNumericalError) << sol.message;
+            EXPECT_EQ(sol.stop_reason, StopReason::kSubproblemFailure);
+            const detail::SqpWarmState &w = detail::SqpWarmAccess::state(sol.sqp_warm_start);
+            ASSERT_EQ(w.bound_active.size(), 2u);
+            EXPECT_EQ(w.bound_active[0], 0)
+                << "the demoted answer's certified export reached the warm data";
+        } else { // broken multipliers: the step is a failed walk's usable iterate
+            EXPECT_EQ(sol.status, SolveStatus::kOptimal) << sol.message;
+            EXPECT_TRUE(sol.lambda.allFinite());
+        }
+    }
+}
+
+// THE SSN TIER: a broken certifying exit (a NaN multiplier with a finite step, which the tier's
+// own usability test -- it reads the step only -- let through) is an escape, counted in the
+// tier's escape census: the walk re-solves the subproblem, no refinement is counted for it, and
+// the proximal centre in the warm data is never stamped from it.
+TEST(SqpAnswerSourceSeam, Ssn) {
+    SqpOptions o = quiet();
+    o.qp_mode = QpMode::kSsn;
+    const auto solve = [&](bool broken, ModeLog &log) {
+        const SeamReset guard;
+        if (broken) {
+            arm(Route::kSsn, 3);
+        }
+        LineModel model(0.0, 0.0);
+        const SqpResult r = run_traced(model, o, log);
+        EXPECT_EQ(Seam::corrupted, broken ? 1 : 0);
+        EXPECT_EQ(model.nonfinite(), 0);
+        return r;
+    };
+    ModeLog hlog;
+    const SqpResult healthy = solve(false, hlog);
+    ASSERT_EQ(healthy.status, SolveStatus::kOptimal);
+    ASSERT_GE(healthy.counters.diagnostics.ssn.ssn_refinements, 1) << "premise: SSN certifies";
+    ModeLog log;
+    const SqpResult sol = solve(true, log);
+    expect_broken_line(log, QpTraceMode::kSsn, QpTraceModeSite::kDispatch, QpTraceOutcome::kRouted);
+    EXPECT_EQ(sol.counters.diagnostics.ssn.ssn_escape_singular,
+              healthy.counters.diagnostics.ssn.ssn_escape_singular + 1);
+    EXPECT_EQ(sol.counters.diagnostics.ssn.ssn_escape_gate_refused,
+              healthy.counters.diagnostics.ssn.ssn_escape_gate_refused);
+    ASSERT_EQ(sol.status, SolveStatus::kOptimal) << sol.message;
+    EXPECT_NEAR(sol.x(0), 1.5, 1e-6);
+    EXPECT_TRUE(sol.lambda.allFinite());
+    EXPECT_TRUE(detail::SqpWarmAccess::state(sol.sqp_warm_start).prox_center_lambda.allFinite());
+}
+
+// THE INTERIOR-POINT TIER: a broken converged exit is the tier's numerical escape (before the
+// repair a NaN one threw the engine-invariant logic_error), routed to the walk through the
+// certified fallback.
+TEST(SqpAnswerSourceSeam, Ipqp) {
+    SqpOptions o = quiet();
+    o.qp_mode = QpMode::kIpqp;
+    for (const int kind : {1, 3}) {
+        SCOPED_TRACE(kind_name(kind));
+        const SeamReset guard;
+        arm(Route::kIpqp, kind);
+        LineModel model(0.0, 0.0);
+        ModeLog log;
+        SqpResult sol;
+        ASSERT_NO_THROW(sol = run_traced(model, o, log));
+        ASSERT_EQ(Seam::corrupted, 1);
+        expect_broken_line(log, QpTraceMode::kIpqp, QpTraceModeSite::kDispatch,
+                           QpTraceOutcome::kEscaped);
+        EXPECT_EQ(sol.counters.diagnostics.ipqp.ipqp_escape_numerical, 1);
+        EXPECT_GE(sol.counters.diagnostics.ipqp.ipqp_to_walk, 1);
+        EXPECT_EQ(model.nonfinite(), 0);
+        ASSERT_EQ(sol.status, SolveStatus::kOptimal) << sol.message;
+        EXPECT_NEAR(sol.x(0), 1.5, 1e-6);
+        EXPECT_TRUE(sol.lambda.allFinite());
+    }
+}
+
+// THE FACE REFINEMENT (the tier-3 EQP the SSN and interior-point tiers hand their face to): a
+// broken refined answer is a refused refinement, never an accepted one.
+TEST(SqpAnswerSourceSeam, FaceRefinement) {
+    SqpOptions o = quiet();
+    o.qp_mode = QpMode::kIpqp;
+    const SeamReset guard;
+    arm(Route::kFace, 1);
+    LineModel model(0.0, 0.0);
+    ModeLog log;
+    const SqpResult sol = run_traced(model, o, log);
+    ASSERT_EQ(Seam::corrupted, 1);
+    // The first refinement is the interior tier's own (on its face): refused, never accepted.
+    EXPECT_EQ(sol.counters.diagnostics.ipqp.ipqp_refine_refused, 1);
+    EXPECT_EQ(model.nonfinite(), 0);
+    ASSERT_EQ(sol.status, SolveStatus::kOptimal) << sol.message;
+    EXPECT_NEAR(sol.x(0), 1.5, 1e-6);
+}
+
+// THE CAP RETRY: the walk's capped answer is re-solved at twice the cap; a broken retry answer is
+// traced at the retry's own line as the failure it is.
+TEST(SqpAnswerSourceSeam, CapRetry) {
+    SqpOptions o = quiet();
+    o.advanced.qp_iteration_limit_retry = true;
+    o.qp.max_iterations = 1;
+    {
+        const SeamReset guard;
+        LineModel model(0.0, 0.0);
+        ModeLog hlog;
+        const SqpResult healthy = run_traced(model, o, hlog);
+        ASSERT_GE(healthy.counters.diagnostics.qp_cap_retries, 1) << "premise: the cap is hit";
+    }
+    const SeamReset guard;
+    arm(Route::kCapRetry, 1);
+    LineModel model(0.0, 0.0);
+    ModeLog log;
+    const SqpResult sol = run_traced(model, o, log);
+    ASSERT_EQ(Seam::corrupted, 1);
+    expect_broken_line(log, QpTraceMode::kWalk, QpTraceModeSite::kCapRetry,
+                       QpTraceOutcome::kEscaped);
+    EXPECT_GE(sol.counters.diagnostics.qp_numerical_exits, 1);
+    EXPECT_EQ(model.nonfinite(), 0);
+    EXPECT_EQ(sol.counters.nonfinite_step_rollbacks, 0);
+}
+
+// THE MIXED LIFT: a NaN in an AUXILIARY entry of a lifted walk answer (finding B1) -- the un-lift
+// drops that entry, so only a guard in the kernel's lifted dimensions sees it.
+TEST(SqpAnswerSourceSeam, MixedLiftAuxiliaryEntry) {
+    const SeamReset guard;
+    arm(Route::kWalk, 6, /*lifted=*/true);
+    test_support::HsProblem p = test_support::make_hs(6);
+    ModeLog log;
+    const SqpResult sol = run_traced(*p.model, qn(), log);
+    ASSERT_EQ(Seam::corrupted, 1);
+    expect_broken_line(log, QpTraceMode::kWalk, QpTraceModeSite::kDispatch,
+                       QpTraceOutcome::kEscaped);
+    EXPECT_GE(sol.counters.diagnostics.qp_numerical_exits, 1);
+    ASSERT_EQ(sol.status, SolveStatus::kOptimal) << sol.message;
+    EXPECT_NEAR(sol.f, p.f_star, 1e-6);
+}
+
+// THE CERTIFIED FALLBACK'S RUNG B: the interior-point tier escapes at its budget, the fallback
+// runs the cold walk, and that walk's broken answer is traced at rung B's own line as the
+// failure it is.
+TEST(SqpAnswerSourceSeam, FallbackRungB) {
+    SqpOptions o = quiet();
+    o.qp_mode = QpMode::kIpqp;
+    o.advanced.ipqp.max_iterations = 1;
+    o.advanced.ipqp.hard_max_iterations = 1;
+    const SeamReset guard;
+    arm(Route::kFallback, 1);
+    LineModel model(0.0, 0.0);
+    ModeLog log;
+    const SqpResult sol = run_traced(model, o, log);
+    ASSERT_EQ(Seam::corrupted, 1);
+    expect_broken_line(log, QpTraceMode::kWalk, QpTraceModeSite::kFallbackRungB,
+                       QpTraceOutcome::kEscaped);
+    EXPECT_GE(sol.counters.diagnostics.ipqp_fallback_rung_b +
+                  sol.counters.diagnostics.ipqp.ipqp_to_walk,
+              1);
+    EXPECT_GE(sol.counters.diagnostics.qp_numerical_exits, 1);
+    EXPECT_EQ(model.nonfinite(), 0);
+}
+
+// AN ELASTIC RUNG under the lift: a NaN in an auxiliary entry of a rung's lifted answer ends the
+// ladder as a rung that did not solve (in the exact-Hessian mode the rung's guard already sat
+// before every consumer; the lift is where it was blind).
+TEST(SqpAnswerSourceSeam, ElasticRungAuxiliaryEntry) {
+    const SeamReset guard;
+    Seam::pass_walk_qps = 2;
+    Seam::fail_walk_qps = 1; // an E2 termination at an infeasible iterate: the ladder opens
+    arm(Route::kElastic, 6, /*lifted=*/true);
+    test_support::HsProblem p = test_support::make_hs(6);
+    SqpOptions o = qn();
+    o.advanced.qp_failure_step = false;
+    ModeLog log;
+    const SqpResult sol = run_traced(*p.model, o, log);
+    ASSERT_EQ(Seam::forced, 1);
+    ASSERT_EQ(Seam::corrupted, 1);
+    expect_broken_line(log, QpTraceMode::kWalk, QpTraceModeSite::kElasticRung,
+                       QpTraceOutcome::kEscaped);
+    bool seen = false;
+    for (const auto &row : sol.history) {
+        if (row.diagnostics.sqp && row.diagnostics.sqp->ladder) {
+            seen = true;
+            EXPECT_EQ(row.diagnostics.sqp->ladder->rung_status, QpStatus::kNumericalError);
+        }
+    }
+    EXPECT_TRUE(seen);
+}
+
+// THE SECOND-ORDER CORRECTION under the lift: a NaN in an auxiliary entry of the correction's
+// lifted answer is a failed re-solve (as for the rung, the exact mode's guard was already ahead
+// of every consumer).
+TEST(SqpAnswerSourceSeam, SecondOrderCorrectionAuxiliaryEntry) {
+    SqpOptions o = qn();
+    o.advanced.second_order_correction = true;
+    const SeamReset guard;
+    arm(Route::kSoc, 6, /*lifted=*/true);
+    test_support::HsProblem p = test_support::make_hs(26);
+    ModeLog log;
+    const SqpResult sol = run_traced(*p.model, o, log);
+    ASSERT_EQ(Seam::corrupted, 1);
+    expect_broken_line(log, QpTraceMode::kWalk, QpTraceModeSite::kSocResolve,
+                       QpTraceOutcome::kEscaped);
+    EXPECT_GE(sol.counters.diagnostics.soc_qp_infeasible, 1);
+}
+
+// THE RESTORATION SUB-DRIVER: its walk answers enter through the same source guard; a broken one
+// is traced (the sub-driver writes to the parent's sink) as the failure it is.
+TEST(SqpAnswerSourceSeam, Restoration) {
+    const SeamReset guard;
+    arm(Route::kWalk, 1);
+    Seam::source_in_restoration = true;
+    RunawayValleyModel model;
+    SqpOptions o = quiet();
+    o.trust_region_initial = 8.0;
+    o.common.max_iterations = 200;
+    ModeLog log;
+    const SqpResult sol = run_traced(model, o, log);
+    ASSERT_GE(sol.counters.restoration_entries, 1) << "premise: the phase runs";
+    ASSERT_EQ(Seam::corrupted, 1);
+    expect_broken_line(log, QpTraceMode::kWalk, QpTraceModeSite::kDispatch,
+                       QpTraceOutcome::kEscaped);
+    EXPECT_EQ(model.nonfinite(), 0);
 }
 
 } // namespace hven

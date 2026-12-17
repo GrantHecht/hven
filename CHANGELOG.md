@@ -19,6 +19,17 @@ reads the first level-2 heading as the release's version. At the release it beco
   ladder as a non-optimal rung does. No kernel is known to return such an answer, and no default
   solve changes (no counter or golden moved). Tests: `SqpOptimalAnswerSeam.*` through a new
   injector on the ladder seam (`docs/testing.md`, the sixth seam).
+  The check runs at the SOURCE, once per kernel answer, where it enters the driver and in the
+  kernel's own dimensions: before the quasi-Newton lift's un-lift drops the auxiliary entries
+  (a NaN there was invisible), before the `qp.mode` trace line, the tier counters, the SSN
+  proximal centre and the stored warm data read it. A broken walk answer leaves the state of the
+  walk's own failed exit (its certified bound exports are taken back, as for a refused inexact
+  answer, so they no longer seed a retry or the warm start); a broken SSN exit is an escape
+  (`ssn_escape_singular`), a broken interior-point exit the tier's numerical escape
+  (`ipqp_escape_numerical`; it threw `std::logic_error` before), a broken face refinement a
+  refused one. The check also reads the bound multipliers for finiteness. Tests:
+  `SqpAnswerSourceSeam.*`, one per route (walk, SSN, interior-point tier, face refinement, cap
+  retry, mixed lift, fallback rung B, elastic rung, second-order correction, restoration).
 
 ## 0.2.0 — M8: the interface break and the final API round
 
