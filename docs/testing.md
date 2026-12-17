@@ -1461,6 +1461,28 @@ one of the three guard calls in `src/sqp/sqp_solver.cpp` removed, that site's fi
 kind it injects (Release; the missized kinds partly by an exception out of the solve). Inert at
 their defaults; `HVEN_TESTING` only.
 
+Those five reach the guard's LAST DEFENCE (run_major, the correction and the rung, once every
+producer has run). The guard itself sits at the SOURCE (v0.2.1 repair: `admit_qp_answer`,
+`admit_face_answer`, `admit_ssn_answer`, `admit_ipqp_answer` in
+`src/sqp/qp_inexact_acceptance.cpp`), where each kernel's answer enters the driver: at every
+kernel call site in `src/sqp/sqp_solver.cpp`, and inside the quasi-Newton lift bridge
+(`src/sqp/quasi_newton/qn_lift_bridge.cpp`) in the lifted dimensions, before the un-lift drops the
+auxiliary entries. Its injector is `corrupt_at_source` with `source_route` (the walk, SSN, the
+interior tier, the cap retry, the certified fallback's cold walk, an elastic rung, the correction,
+a face refinement), `source_corruptions`, `source_skip`, `source_lifted` (break it inside the
+bridge; kind 6 is a NaN in the last entry of the LIFTED step, an auxiliary of the mixed lift),
+`source_in_restoration` (only a restoration sub-driver's answers; the parent keeps
+`sub_driver_depth` around the sub-solve) and `source_with_export` (the broken walk answer also
+reports one free column at its bound as a certified export). Each call site names its route
+(`current_route`, set by the `HVEN_SQP_SEAM_ROUTE` macro just before the kernel call, which the
+bridge reads); the macros are empty outside `HVEN_TESTING`. The same faithfulness note holds: an
+INJECTED answer, for the question of what the driver does with it -- the route's own `qp.mode`
+line, counters and warm data before any consumer, and the solve's end. Fixtures:
+`SqpAnswerSourceSeam.*` (same file), one per route; with the bridge's four guard calls removed the
+three lifted fixtures fail, with the call sites' removed the seven others fail (the interior tier's
+by the engine-invariant `logic_error` it threw before the repair), and with the bound-export take
+back removed the walk's warm-data check fails (Release).
+
 No new target, no `notices/` entry.
 
 ## A seventh seam, in the IPM driver: the dense singular policy (M8 DN-3b)

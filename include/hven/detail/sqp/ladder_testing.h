@@ -9,7 +9,12 @@
 
 #ifdef HVEN_TESTING
 
+#include <cstddef>
+#include <limits>
 #include <vector>
+
+#include <hven/core/types.h>
+#include <hven/detail/qp/qp_problem.h>
 
 namespace hven::detail::testing {
 
@@ -131,12 +136,123 @@ struct SqpLadderSeam {
     /// How many answers were broken (read by the test).
     static inline int corrupted = 0;
 
+    /// THE ANSWER GUARD AT THE SOURCE (v0.2.1 repair): where a kernel's answer enters the
+    /// driver. Each call site names its route (`current_route`, set just before the kernel call,
+    /// so the quasi-Newton lift bridge knows whose answer it un-lifts); the injector breaks the
+    /// next `source_corruptions` answers of `source_route` that the driver would read as solved
+    /// (a walk kOptimal/kInexact, an SSN kOptimal exit without escape, an IPQP exit without escape
+    /// or at the budget, a face refinement's kOptimal/kInexact), after the kernel returned and
+    /// before the source guard reads them, as `corrupt_kind` says (kinds 1-5 above; 6: NaN in the
+    /// LAST entry of the lifted step, an auxiliary of the mixed lift, only when the answer has
+    /// one). `source_lifted`: break the answer inside the lift bridge, in the kernel's lifted
+    /// dimensions, instead of at the call site. `source_in_restoration`: only answers of a
+    /// restoration sub-driver (otherwise only the top-level driver's). `source_skip`: let that
+    /// many eligible answers through first. `source_with_export`: also report the first kFree
+    /// column of a walk answer at its lower bound as a certified export (QpSolution::
+    /// bound_exports), the activity a would-be optimal exit can carry.
+    enum class Route {
+        kNone,
+        kWalk,
+        kSsn,
+        kIpqp,
+        kCapRetry,
+        kFallback,
+        kElastic,
+        kSoc,
+        kFace,
+    };
+    static inline Route current_route = Route::kNone;
+    static inline Route source_route = Route::kNone;
+    static inline int source_corruptions = 0;
+    static inline int source_skip = 0;
+    static inline bool source_lifted = false;
+    static inline bool source_in_restoration = false;
+    static inline bool source_with_export = false;
+    /// The restoration sub-drivers running (maintained by the parent around the sub-solve).
+    static inline int sub_driver_depth = 0;
+
+    /// The source injector: breaks `a` when it is eligible (see above). `lifted_n` is the
+    /// un-lifted variable count inside the bridge (kind 6 needs an auxiliary beyond it), -1 at a
+    /// call site. Returns whether it broke `a`.
+    template <class Answer> static bool corrupt_at_source(Answer &a, bool lifted, long lifted_n) {
+        if (source_corruptions <= 0 || current_route != source_route || lifted != source_lifted ||
+            (sub_driver_depth > 0) != source_in_restoration || !would_be_read_as_solved(a)) {
+            return false;
+        }
+        if (corrupt_kind == 6 && !(lifted_n >= 0 && a.x.size() > lifted_n)) {
+            return false;
+        }
+        if (source_skip > 0) {
+            --source_skip;
+            return false;
+        }
+        --source_corruptions;
+        ++corrupted;
+        if constexpr (requires { a.bound_exports; }) {
+            if (source_with_export) {
+                for (std::size_t i = 0; i < a.bound_state.size(); ++i) {
+                    if (a.bound_state[i] == BoundState::kFree) {
+                        a.bound_state[i] = BoundState::kAtLower;
+                        a.bound_exports.push_back(static_cast<Index>(i));
+                        break;
+                    }
+                }
+            }
+        }
+        const double nan = std::numeric_limits<double>::quiet_NaN();
+        switch (corrupt_kind) {
+        case 1:
+            a.x(0) = nan;
+            break;
+        case 2:
+            a.x.conservativeResize(a.x.size() + 1);
+            a.x(a.x.size() - 1) = 0.0;
+            break;
+        case 3:
+            a.lambda_e(0) = nan;
+            break;
+        case 4:
+            a.lambda_i.conservativeResize(a.lambda_i.size() + 1);
+            a.lambda_i(a.lambda_i.size() - 1) = 0.0;
+            break;
+        case 5:
+        case 6:
+            a.x(a.x.size() - 1) = nan;
+            break;
+        default:
+            break;
+        }
+        return true;
+    }
+
+  private:
+    template <class Answer> static bool would_be_read_as_solved(const Answer &a) {
+        if constexpr (requires { a.bound_exports; }) { // QpSolution
+            return a.status == QpStatus::kOptimal || a.status == QpStatus::kInexact;
+        } else if constexpr (requires { a.declined_pinned; }) { // IpqpResult
+            return !a.declined_pinned && (a.escape_reason == decltype(a.escape_reason)::kNone ||
+                                          a.escape_reason == decltype(a.escape_reason)::kBudget);
+        } else { // SsnResult
+            return a.status == QpStatus::kOptimal &&
+                   a.escape_reason == decltype(a.escape_reason)::kNone;
+        }
+    }
+
+  public:
     static void reset() {
         corrupt_optimal_qps = 0;
         corrupt_soc_qps = 0;
         corrupt_elastic_rungs = 0;
         corrupt_kind = 1;
         corrupted = 0;
+        current_route = Route::kNone;
+        source_route = Route::kNone;
+        source_corruptions = 0;
+        source_skip = 0;
+        source_lifted = false;
+        source_in_restoration = false;
+        source_with_export = false;
+        sub_driver_depth = 0;
         reset_refusals.clear();
         refuse_slack_reset = false;
         reset_judged_h_type = false;

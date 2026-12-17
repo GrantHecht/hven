@@ -61,9 +61,32 @@
 
 using namespace hven::detail;
 
+// THE ANSWER GUARD'S SOURCE SEAM (v0.2.1; detail/sqp/ladder_testing.h, docs/testing.md): each
+// kernel call site names its route before the call, and the injector may break the answer between
+// the kernel's return and the source guard. Nothing in a production build.
+#ifdef HVEN_TESTING
+#define HVEN_SQP_SEAM_ROUTE(r)                                                                     \
+    (::hven::detail::testing::SqpLadderSeam::current_route =                                       \
+         ::hven::detail::testing::SqpLadderSeam::Route::r)
+#define HVEN_SQP_SEAM_SOURCE(answer)                                                               \
+    ((void)::hven::detail::testing::SqpLadderSeam::corrupt_at_source(answer, false, -1))
+#else
+#define HVEN_SQP_SEAM_ROUTE(r) ((void)0)
+#define HVEN_SQP_SEAM_SOURCE(answer) ((void)0)
+#endif
+
 namespace hven {
 
 namespace {
+
+// A face refinement's outcome as it enters the driver: THE ANSWER GUARD AT THE SOURCE
+// (qp_inexact_acceptance.h), after the seam's injector.
+QpStatus admitted_face(const QpProblem &qp, QpStatus outcome, QpSolution &out) {
+    if (outcome == QpStatus::kOptimal || outcome == QpStatus::kInexact) { // out.status == outcome
+        HVEN_SQP_SEAM_SOURCE(out);
+    }
+    return admit_face_answer(qp, outcome, out);
+}
 
 // A shared_ptr that OWNS NOTHING, aimed at a model the CALLER owns.
 //
@@ -1983,9 +2006,12 @@ QpSolution solve_elastic_rung_on_tier(IpqpEngine &tier, const ElasticQp &elastic
     // would double-count a tier-solved ladder's rungs against the counters that price it
     // (`elastic_activations + elastic_escalations`).
     // trace: qp.mode silent -- the ladder emits this rung's line itself, naming this kernel
-    const IpqpResult ires =
-        qn != nullptr ? qn->solve(tier, elastic.qp, seed, opts.advanced.ipqp, elastic_overrides)
-                      : tier.solve(elastic.qp, seed, opts.advanced.ipqp, elastic_overrides);
+    IpqpResult ires = qn != nullptr
+                          ? qn->solve(tier, elastic.qp, seed, opts.advanced.ipqp, elastic_overrides)
+                          : tier.solve(elastic.qp, seed, opts.advanced.ipqp, elastic_overrides);
+    HVEN_SQP_SEAM_SOURCE(ires);
+    // THE ANSWER GUARD AT THE SOURCE (qp_inexact_acceptance.h): a broken exit is an escape.
+    (void)admit_ipqp_answer(elastic.qp.n(), elastic.qp.me(), elastic.qp.mi(), ires);
 
     QpSolution qs;
     qs.status = ipqp_exit_is_a_usable_step(ires, opts.qp, opts.advanced.ipqp)
@@ -2040,31 +2066,14 @@ detail::QpInexactBounds scaled_solve_bounds(const SqpOptions &opts,
     return b;
 }
 
-// THE OPTIMAL-ANSWER GUARD (v0.2.1). A kOptimal answer is read on trust from here on: its step
-// is measured (a NaN can read as a zero step), added to the iterate and evaluated, and its
-// multipliers are committed. So an answer whose step or multipliers are missized for `qp` or not
-// finite is no answer: it is demoted to the kNumericalError a kernel's own broken exit carries,
-// multipliers cleared, and the caller's failure route takes it. The step is kept as returned,
-// so `qp_failure_is_retryable` reads it for what it is (a broken solve, never retried).
-bool optimal_answer_unusable(const QpProblem &qp, const QpSolution &qs) {
-    return qs.status == QpStatus::kOptimal &&
-           (qs.x.size() != qp.n() || qs.lambda_e.size() != qp.me() ||
-            qs.lambda_i.size() != qp.mi() || !qs.x.allFinite() || !qs.lambda_e.allFinite() ||
-            !qs.lambda_i.allFinite());
-}
-
+// THE OPTIMAL-ANSWER GUARD'S LAST DEFENCE (v0.2.1). Every kernel's answer is checked where it
+// enters the driver (THE ANSWER GUARD, qp_inexact_acceptance.h); this re-reads a kOptimal answer
+// once every producer of it has run (tiers, refinements, fallbacks, projections), where it is
+// consumed as the major's, the correction's or the rung's answer. A broken one is taken back to
+// the walk's own failed exit (take_back_qp_answer), and the caller's failure route takes it.
 // Returns true when `qs` was demoted.
 bool demote_unusable_optimal_answer(const QpProblem &qp, QpSolution &qs) {
-    if (!optimal_answer_unusable(qp, qs)) {
-        return false;
-    }
-    qs.status = QpStatus::kNumericalError;
-    qs.inexact_reason.reset();
-    qs.inexact_disposition.reset();
-    qs.lambda_e = Vec::Zero(qp.me());
-    qs.lambda_i = Vec::Zero(qp.mi());
-    qs.z = Vec::Zero(qp.n());
-    return true;
+    return qs.status == QpStatus::kOptimal && admit_qp_answer(qp, qs);
 }
 
 #ifdef HVEN_TESTING
@@ -2179,9 +2188,16 @@ ElasticLadderReport detail::run_elastic_ladder(
         if (engine.dump_enabled()) [[unlikely]] {
             engine.set_dump_site(fmt::format("rung{}", rungs_climbed));
         }
+        HVEN_SQP_SEAM_ROUTE(kElastic);
         qs_e = tier != nullptr ? solve_elastic_rung_on_tier(*tier, elastic, opts, has_prev_rung, qn)
                : qn != nullptr ? qn->solve(engine, elastic.qp, seed_elastic, elastic_overrides)
                                : engine.solve(elastic.qp, seed_elastic, elastic_overrides);
+        if (tier == nullptr) {
+            HVEN_SQP_SEAM_SOURCE(qs_e);
+        }
+        // THE ANSWER GUARD AT THE SOURCE (qp_inexact_acceptance.h), before the inexact rule reads
+        // the answer's multipliers.
+        (void)admit_qp_answer(elastic.qp, qs_e);
         // qp-cert-contract: a rung's inexact answer is decided by the driver's one rule; refused,
         // it ends the ladder as a non-optimal rung does.
         detail::resolve_qp_inexact(qs_e, scaled_solve_bounds(opts, dual_sign_units),
@@ -2441,8 +2457,11 @@ QpSolution detail::certified_feasibility_fallback(
         if (engine.dump_enabled()) [[unlikely]] {
             engine.set_dump_site("fallback");
         }
+        HVEN_SQP_SEAM_ROUTE(kFallback);
         QpSolution cold =
             qn != nullptr ? qn->solve(engine, qp, overrides) : engine.solve(qp, overrides);
+        HVEN_SQP_SEAM_SOURCE(cold);
+        (void)admit_qp_answer(qp, cold); // THE ANSWER GUARD AT THE SOURCE
         detail::resolve_qp_inexact(cold, scaled_solve_bounds(opts, dual_sign_units),
                                    detail::QpInexactSite::kMain, out);
         emit_qp_mode_line(sink, QpTraceMode::kWalk, trace_outcome_of(cold.status),
@@ -2500,8 +2519,11 @@ QpSolution detail::certified_feasibility_fallback(
         if (engine.dump_enabled()) [[unlikely]] {
             engine.set_dump_site("fallback");
         }
+        HVEN_SQP_SEAM_ROUTE(kFallback);
         QpSolution cold =
             qn != nullptr ? qn->solve(engine, qp, overrides) : engine.solve(qp, overrides);
+        HVEN_SQP_SEAM_SOURCE(cold);
+        (void)admit_qp_answer(qp, cold); // THE ANSWER GUARD AT THE SOURCE
         detail::resolve_qp_inexact(cold, scaled_solve_bounds(opts, dual_sign_units),
                                    detail::QpInexactSite::kMain, out);
         emit_qp_mode_line(sink, QpTraceMode::kWalk, trace_outcome_of(cold.status),
@@ -6328,8 +6350,13 @@ void SqpSolverImpl::route_through_ssn_tier(SolveState &st, MajorState &mj) {
     const SsnStart ssn_start = ssn_start_from_qp_seed(have_seed ? &seed : nullptr, qp);
     // THIS ARM'S `qp.mode` line is written at the END of the arm, not
     // here: it reports the ARM's outcome, which the branches below decide.
+    HVEN_SQP_SEAM_ROUTE(kSsn);
     qn != nullptr ? qn->solve(ssn_engine(), qp, ssn_start, sopts, ssn_overrides, &sres)
                   : ssn_engine().solve(qp, ssn_start, sopts, ssn_overrides, &sres);
+    HVEN_SQP_SEAM_SOURCE(sres);
+    // THE ANSWER GUARD AT THE SOURCE (qp_inexact_acceptance.h): before the usability gate, the
+    // proximal centre, the refinement and the counters read it. A broken exit is an escape.
+    (void)admit_ssn_answer(qp.n(), qp.me(), qp.mi(), sres);
     // GOULD'S LEMMA (R5).
     //
     // INERT AND STRUCTURALLY SO at the shipped default:
@@ -6370,12 +6397,14 @@ void SqpSolverImpl::route_through_ssn_tier(SolveState &st, MajorState &mj) {
         if (ssn_exit_is_a_usable_step(sres, sopts.fb_tol)) {
             const QpSolution r5_face = ssn_result_to_qp_solution(sres, experimental_.qp);
             // qp-cert-contract: an inexact face answer is taken iff the driver's rule accepts it.
+            HVEN_SQP_SEAM_ROUTE(kFace);
             // trace: qp.mode silent -- the tier-3 face EQP on a face the SSN
             // already produced, not a kernel the dispatch chooses between.
-            r5_took = detail::face_refinement_taken(
+            const QpStatus r5_outcome =
                 qn != nullptr ? qn->refine_on_face(*engine_, qp, r5_face, ssn_overrides, r5_refined)
-                              : engine_->refine_on_face(qp, r5_face, ssn_overrides, r5_refined),
-                r5_refined, inexact_bounds(), out.counters);
+                              : engine_->refine_on_face(qp, r5_face, ssn_overrides, r5_refined);
+            r5_took = detail::face_refinement_taken(admitted_face(qp, r5_outcome, r5_refined),
+                                                    r5_refined, inexact_bounds(), out.counters);
             r5_have = true;
             if (r5_took) {
                 // GOULD'S LEMMA, SPENT. The face EQP's own KKT
@@ -6474,12 +6503,14 @@ void SqpSolverImpl::route_through_ssn_tier(SolveState &st, MajorState &mj) {
             took = r5_took;
             refined = std::move(r5_refined);
         } else {
+            HVEN_SQP_SEAM_ROUTE(kFace);
             // trace: qp.mode silent -- the tier-3 face EQP on the certifying
             // SSN exit's face; excluded by kind (QpModeTraceEvent).
-            took = detail::face_refinement_taken(
+            const QpStatus refined_outcome =
                 qn != nullptr ? qn->refine_on_face(*engine_, qp, qs, ssn_overrides, refined)
-                              : engine_->refine_on_face(qp, qs, ssn_overrides, refined),
-                refined, inexact_bounds(), out.counters);
+                              : engine_->refine_on_face(qp, qs, ssn_overrides, refined);
+            took = detail::face_refinement_taken(admitted_face(qp, refined_outcome, refined),
+                                                 refined, inexact_bounds(), out.counters);
         }
         const Index refine_facts = refined.counters.factorizations;
         const Index refine_steps = refined.counters.diagnostics.eqp_refine_steps;
@@ -6730,9 +6761,13 @@ void SqpSolverImpl::route_through_ipqp_tier(SolveState &st, MajorState &mj, Asse
     ipqp_engine().set_trace_major(iter + 1);
     // THIS CHAIN'S `qp.mode` line comes from emit_ipqp_route_and_mode
     // below -- one per routing destination, which is what it decides.
-    const IpqpResult ires = qn != nullptr
-                                ? qn->solve(ipqp_engine(), qp, ipqp_seed, iopts, ipqp_overrides)
-                                : ipqp_engine().solve(qp, ipqp_seed, iopts, ipqp_overrides);
+    HVEN_SQP_SEAM_ROUTE(kIpqp);
+    IpqpResult ires = qn != nullptr ? qn->solve(ipqp_engine(), qp, ipqp_seed, iopts, ipqp_overrides)
+                                    : ipqp_engine().solve(qp, ipqp_seed, iopts, ipqp_overrides);
+    HVEN_SQP_SEAM_SOURCE(ires);
+    // THE ANSWER GUARD AT THE SOURCE (qp_inexact_acceptance.h): before the census, the ladder,
+    // the trace and the routing read it. A broken exit is the tier's numerical escape.
+    (void)admit_ipqp_answer(qp.n(), qp.me(), qp.mi(), ires);
     ipqp_staged_seed_.reset();
     ipqp_analysis_epoch = seam.epoch();
     accumulate_ipqp_counters(out.counters.diagnostics.ipqp, ires.counters);
@@ -6834,12 +6869,14 @@ void SqpSolverImpl::route_through_ipqp_tier(SolveState &st, MajorState &mj, Asse
         // partition -- see `ipqp_to_refine`'s own doc comment.
         ++out.counters.diagnostics.ipqp.ipqp_to_refine;
         QpSolution refined;
+        HVEN_SQP_SEAM_ROUTE(kFace);
         // trace: qp.mode silent -- the tier-3 face EQP on the IPQP tier's own
         // face; excluded by kind, and it reports no minor count for `iters`.
-        const bool took = detail::face_refinement_taken(
+        const QpStatus refined_outcome =
             qn != nullptr ? qn->refine_on_face(*engine_, qp, face, ipqp_overrides, refined)
-                          : engine_->refine_on_face(qp, face, ipqp_overrides, refined),
-            refined, inexact_bounds(), out.counters);
+                          : engine_->refine_on_face(qp, face, ipqp_overrides, refined);
+        const bool took = detail::face_refinement_taken(admitted_face(qp, refined_outcome, refined),
+                                                        refined, inexact_bounds(), out.counters);
         const Index refine_facts = refined.counters.factorizations;
         const Index refine_steps = refined.counters.diagnostics.eqp_refine_steps;
         // The same read, for the E4 group this call can also have spent
@@ -7012,6 +7049,7 @@ void SqpSolverImpl::solve_with_walk(SolveState &st, MajorState &mj,
     if (&eng != engine_.get()) {
         tag_qp_dump(eng, is_restoration_sub_driver_, mj.row.trial, "rung_algebra");
     }
+    HVEN_SQP_SEAM_ROUTE(kWalk);
     qs = qn != nullptr ? (offer_hot   ? qn->solve(eng, qp, seed, overrides, warm.hot)
                           : have_seed ? qn->solve(eng, qp, seed, overrides)
                           : use_crash ? qn->solve(eng, qp, crash_seed, overrides)
@@ -7020,6 +7058,10 @@ void SqpSolverImpl::solve_with_walk(SolveState &st, MajorState &mj,
          : have_seed   ? eng.solve(qp, seed, overrides)
          : use_crash   ? eng.solve(qp, crash_seed, overrides)
                        : eng.solve(qp, overrides);
+    HVEN_SQP_SEAM_SOURCE(qs);
+    // THE ANSWER GUARD AT THE SOURCE (qp_inexact_acceptance.h): before the inexact rule, the trace
+    // line and every consumer below read it.
+    (void)admit_qp_answer(qp, qs);
     // qp-cert-contract: an inexact answer is decided HERE, before any consumer reads the status
     // (qp_inexact_acceptance.h): accepted, it is the major's ordinary step; refused, it is the
     // failed subproblem it was before the contract.
@@ -8055,6 +8097,13 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
         SolveBudget sub_budget;
         sub_budget.stop = st.stop_token;
         SqpResult phase_result;
+#ifdef HVEN_TESTING
+        // The answer guard's source seam tells the sub-driver's answers apart (ladder_testing.h).
+        struct SubDriverDepth {
+            SubDriverDepth() { ++detail::testing::SqpLadderSeam::sub_driver_depth; }
+            ~SubDriverDepth() { --detail::testing::SqpLadderSeam::sub_driver_depth; }
+        } const seam_sub_driver_depth;
+#endif
         try {
             phase_result = sub.solve(wrapper, wrapper.start_point(), sub_budget);
         } catch (...) {
@@ -10626,9 +10675,12 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         retry_seed.x.setZero(); // never re-center the radius; see WARM SEEDING
         QpEngine &retry_engine = cap_retry_engine(2 * cap);
         tag_qp_dump(retry_engine, is_restoration_sub_driver_, iter, "retry");
+        HVEN_SQP_SEAM_ROUTE(kCapRetry);
         QpSolution retried = st.qn_bridge
                                  ? st.qn_bridge->solve(retry_engine, st.qp, retry_seed, overrides)
                                  : retry_engine.solve(st.qp, retry_seed, overrides);
+        HVEN_SQP_SEAM_SOURCE(retried);
+        (void)admit_qp_answer(st.qp, retried); // THE ANSWER GUARD AT THE SOURCE
         // qp-cert-contract: the retry is the major's subproblem too.
         detail::resolve_qp_inexact(retried, inexact_bounds(), detail::QpInexactSite::kMain,
                                    st.out.counters);
@@ -11646,9 +11698,12 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
             engine_->set_stop_flag(nullptr);
             const StopFlagRestore restore{*engine_, qp_stop_};
             tag_qp_dump(*engine_, is_restoration_sub_driver_, iter, "soc");
+            HVEN_SQP_SEAM_ROUTE(kSoc);
             mj.qs_soc = st.qn_bridge
                             ? st.qn_bridge->solve(*engine_, soc_qp, seed_soc, soc_overrides)
                             : engine_->solve(soc_qp, seed_soc, soc_overrides);
+            HVEN_SQP_SEAM_SOURCE(mj.qs_soc);
+            (void)admit_qp_answer(soc_qp, mj.qs_soc); // THE ANSWER GUARD AT THE SOURCE
         }
         // qp-cert-contract: an accepted inexact correction is an ordinary one.
         detail::resolve_qp_inexact(mj.qs_soc, inexact_bounds(), detail::QpInexactSite::kSoc,
@@ -12764,8 +12819,11 @@ bool SqpSolverImpl::route_through_ssn_warm_grade(const QpProblem &qp, const Ipqp
     assert_ssn_warm_grade_window(ires, start, ssn_overrides, opts_.qp);
     SsnResult sres;
     // THE GRADE'S `qp.mode` line is written below, once its usability verdict is in.
+    HVEN_SQP_SEAM_ROUTE(kSsn);
     qn != nullptr ? qn->solve(ssn_engine(), qp, start, sopts, ssn_overrides, &sres)
                   : ssn_engine().solve(qp, start, sopts, ssn_overrides, &sres);
+    HVEN_SQP_SEAM_SOURCE(sres);
+    (void)admit_ssn_answer(qp.n(), qp.me(), qp.mi(), sres); // THE ANSWER GUARD AT THE SOURCE
     accumulate_ssn_counters(counters.diagnostics.ssn, sres.counters);
     ssn_budget_charge += sres.factorizations;
     // THE EXPORT SIDE OF THE CARRY, over EVERY subproblem including escaped ones, and the
@@ -12823,12 +12881,14 @@ bool SqpSolverImpl::route_through_ssn_warm_grade(const QpProblem &qp, const Ipqp
     // EVERY certifying SSN exit, and reaching SSN through the IPQP chain does not stop
     // section 2.3 item 1 applying. THE COUNTERS ARE THE SSN TIER'S, not the IPQP pair's.
     QpSolution refined;
+    HVEN_SQP_SEAM_ROUTE(kFace);
     // trace: qp.mode silent -- the tier-3 face EQP on the warm grade's face; excluded
     // by kind (QpModeTraceEvent), on the same terms as the kSsn arm's own.
-    const bool took = detail::face_refinement_taken(
+    const QpStatus refined_outcome =
         qn != nullptr ? qn->refine_on_face(*engine_, qp, qs, ssn_overrides, refined)
-                      : engine_->refine_on_face(qp, qs, ssn_overrides, refined),
-        refined, inexact_bounds(), counters);
+                      : engine_->refine_on_face(qp, qs, ssn_overrides, refined);
+    const bool took = detail::face_refinement_taken(admitted_face(qp, refined_outcome, refined),
+                                                    refined, inexact_bounds(), counters);
     const Index refine_facts = refined.counters.factorizations;
     const Index refine_steps = refined.counters.diagnostics.eqp_refine_steps;
     // The same read, for the E4 group this call can also have spent
