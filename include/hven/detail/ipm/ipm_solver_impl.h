@@ -1398,6 +1398,27 @@ class IpmSolverImpl {
     /// This solve's `ipm.gradient_scaling` factors (inactive: the identity). obj is folded into
     /// solve_obj_scale_; the row factors are the model's (NonLinearProgram::set_row_scaling).
     detail::ProblemScaling grad_scaling_;
+    /// Under `ipm.gradient_scaling`: one iterate's measures in the caller's units, which no
+    /// IpmIterate field holds (it is public). Written by fill_residual_info for the iteration it
+    /// fills, keyed by IpmIterate::iteration and fingerprinted by the scaled econ_inf/icon_inf it
+    /// was taken with, so a reader matches a row only to the fill that produced it. Empty off.
+    struct CallerUnitMeasures {
+        Index iteration = -1;
+        double econ_inf = 0.0; ///< fingerprint: the row's scaled equality measure
+        double icon_inf = 0.0; ///< fingerprint: the row's scaled inequality measure
+        /// max(||r_E / s_E||_inf, ||r_I / s_I||_inf) of the rows the scaled `feasibility` reads
+        /// (the phase's elastic rows inside a nested restoration phase): the record's
+        /// feasibility_caller.
+        double feasibility = 0.0;
+        /// Ipopt's unscaled_curr_nlp_constraint_violation (max-norm): |c_E / s_E| and the
+        /// violation max(0, c_I / s_I) of the (relaxed) inequality rows at x.
+        double constr_viol = 0.0;
+        /// false inside a nested restoration phase: the phase converges on its own problem.
+        bool tested = false;
+    };
+    mutable std::vector<CallerUnitMeasures> caller_measures_;
+    /// The caller-unit measures recorded for @p it, or nullptr (off, or no matching fill).
+    const CallerUnitMeasures *caller_measures_of(const IpmIterate &it) const;
 
     // The barrier parameter the last phase of this solve ended at, on the CALLER's
     // objective scale. Written once per phase beside the rest of result_'s

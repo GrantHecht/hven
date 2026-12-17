@@ -188,6 +188,11 @@ class NestedL1Restoration final : public RestorationStrategy {
                                double &eq_primal_inf, double &iq_primal_inf,
                                double &dual_inf) const override;
 
+    void elastic_primal_inf_divided(const Eigen::Ref<const Eigen::VectorXd> &eq_residuals,
+                                    const Eigen::Ref<const Eigen::VectorXd> &iq_residuals,
+                                    const Eigen::VectorXd &eq_div, const Eigen::VectorXd &iq_div,
+                                    double &eq_primal_inf, double &iq_primal_inf) const override;
+
     double nested_objective(double mu,
                             const Eigen::Ref<const Eigen::VectorXd> &primals) const override;
     void add_nested_gradient(double mu, const Eigen::Ref<const Eigen::VectorXd> &primals,

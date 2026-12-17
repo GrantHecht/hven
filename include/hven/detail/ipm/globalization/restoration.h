@@ -272,6 +272,24 @@ class RestorationStrategy {
             "not implement the nested restoration surface");
     }
 
+    /// The elastic row residuals c + n - p divided row-wise by @p eq_div / @p iq_div (the
+    /// `ipm.gradient_scaling` row factors: the caller's units), max-norm per channel, NaN-sticky.
+    virtual void elastic_primal_inf_divided(const Eigen::Ref<const Eigen::VectorXd> &eq_residuals,
+                                            const Eigen::Ref<const Eigen::VectorXd> &iq_residuals,
+                                            const Eigen::VectorXd &eq_div,
+                                            const Eigen::VectorXd &iq_div, double &eq_primal_inf,
+                                            double &iq_primal_inf) const {
+        (void)eq_residuals;
+        (void)iq_residuals;
+        (void)eq_div;
+        (void)iq_div;
+        (void)eq_primal_inf;
+        (void)iq_primal_inf;
+        throw std::logic_error(
+            "RestorationStrategy::elastic_primal_inf_divided called on a strategy that does "
+            "not implement the nested restoration surface");
+    }
+
     /// The proximal objective/gradient/Hessian-diagonal pieces of the nested
     /// reformulation, evaluated with the LIVE barrier parameter (eta recomputed
     /// from mu on every call, unlike the frozen-zeta proximal-switch trio).

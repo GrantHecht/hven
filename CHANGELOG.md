@@ -18,8 +18,10 @@
   feasibility and complementarity with the tolerances (Ipopt's additional unscaled tests are not
   applied); the result (x, f, multipliers, constraint values, diagnostics) and the iteration
   events are in the caller's units; a warm start's multipliers are taken in the caller's units.
-  The iteration records' `*_caller` feasibility is the scaled rows' (known gap). Id 19 is the
-  SQP branch's key.
+  The iteration records' `*_caller` keys are in the caller's units (the feasibility is each row's
+  residual over its row factor, the nested phase's elastic rows included), and `ipm.solve.begin`
+  reports the objective factor the solve runs at (objective_scale times the gradient factor,
+  which is computed before the event). Id 19 is the SQP branch's key.
 - **Added: experimental `ipm.relax_inequality_rows` (id 20; off by default).** Waechter-Biegler
   2006 (35) applied to the rows, as Ipopt relaxes d_L/d_U: the engine's inequality rows
   c_I(x) <= 0 become c_I(x) <= bound_relax_factor, giving opposed row pairs (NET3) a strict

@@ -27,8 +27,10 @@
 
 #include <algorithm>
 #include <atomic>
+#include <bit>
 #include <cassert>
 #include <chrono>
+#include <cstdint>
 #include <cmath>
 #include <exception>
 #include <limits>
@@ -1418,6 +1420,64 @@ void hven::detail::IpmSolverImpl::fill_residual_info(KktVector &xsl, KktVector &
             iter.icon_inf = iq_primal;
         iter.kkt_inf = hven::detail::nan_sticky_max(iter.kkt_inf, elastic_dual);
     }
+    // `ipm.gradient_scaling`: the same rows in the caller's units, beside the row (dead off).
+    if (this->grad_scaling_.active) [[unlikely]] {
+        const detail::ProblemScaling &g = this->grad_scaling_;
+        CallerUnitMeasures m;
+        m.iteration = iter.iteration;
+        m.econ_inf = iter.econ_inf;
+        m.icon_inf = iter.icon_inf;
+        const bool phase = this->restoration_ && this->restoration_->is_active() &&
+                           this->restoration_->is_nested();
+        m.tested = !phase;
+        double eq = 0.0;
+        double iq = 0.0;
+        double iq_viol = 0.0;
+        if (phase) {
+            this->restoration_->elastic_primal_inf_divided(
+                this->resto_ec_scratch_, this->resto_ic_scratch_, g.eq_rows, g.ineq_rows, eq, iq);
+        } else {
+            if (equal_cons_ > 0)
+                eq = hven::detail::nan_sticky_inf_norm(
+                    (rhs.eq_cons().array() / g.eq_rows.array()).matrix());
+            if (inequal_cons_ > 0) {
+                iq = hven::detail::nan_sticky_inf_norm(
+                    (rhs.iq_cons().array() / g.ineq_rows.array()).matrix());
+                // c_I(x) = r_I - s on the engine's (relaxed, scaled) rows c_I(x) <= 0: Ipopt's
+                // d(x) against its upper bound, in the caller's units.
+                for (Index j = 0; j < inequal_cons_; ++j) {
+                    const double c = (rhs.iq_cons()[j] - xsl.slacks()[j]) / g.ineq_rows[j];
+                    iq_viol = std::isnan(c) || std::isnan(iq_viol)
+                                  ? std::numeric_limits<double>::quiet_NaN()
+                                  : std::max(iq_viol, c);
+                }
+            }
+        }
+        m.feasibility = hven::detail::nan_sticky_max(eq, iq);
+        m.constr_viol = hven::detail::nan_sticky_max(eq, iq_viol);
+        if (iter.iteration >= 0) {
+            const auto k = static_cast<std::size_t>(iter.iteration);
+            if (this->caller_measures_.size() <= k)
+                this->caller_measures_.resize(k + 1);
+            this->caller_measures_[k] = m;
+        }
+    }
+}
+
+const hven::detail::IpmSolverImpl::CallerUnitMeasures *
+hven::detail::IpmSolverImpl::caller_measures_of(const IpmIterate &it) const {
+    if (!this->grad_scaling_.active || it.iteration < 0 ||
+        static_cast<std::size_t>(it.iteration) >= this->caller_measures_.size())
+        return nullptr;
+    const CallerUnitMeasures &m = this->caller_measures_[static_cast<std::size_t>(it.iteration)];
+    // Bitwise: the fill that produced this row (a NaN row has no match, and its tests fail).
+    const auto same = [](double a, double b) {
+        return std::bit_cast<std::uint64_t>(a) == std::bit_cast<std::uint64_t>(b);
+    };
+    if (m.iteration != it.iteration || !same(m.econ_inf, it.econ_inf) ||
+        !same(m.icon_inf, it.icon_inf))
+        return nullptr;
+    return &m;
 }
 
 void hven::detail::IpmSolverImpl::fill_iter_info(KktVector &xsl, KktVector &rhs, double pobj,
@@ -3291,6 +3351,9 @@ hven::detail::IpmSolverImpl::make_iteration_record(const IpmIterate &r, const Ip
     }
     rec.stationarity_caller = r.kkt_inf / scale;
     rec.feasibility_caller = std::max(r.econ_inf, r.icon_inf);
+    // `ipm.gradient_scaling`: the same rows divided by their factors (no-op off).
+    if (const CallerUnitMeasures *m = this->caller_measures_of(r); m != nullptr) [[unlikely]]
+        rec.feasibility_caller = m->feasibility;
     rec.complementarity_caller = r.barr_inf / scale;
     rec.stationarity = r.kkt_inf;
     rec.feasibility = std::max(r.econ_inf, r.icon_inf);
@@ -7296,6 +7359,7 @@ void hven::detail::IpmSolverImpl::unscale_row_blocks(Eigen::VectorXd *lambda_e,
 
 void hven::detail::IpmSolverImpl::install_gradient_scaling(const Eigen::VectorXd &x) {
     this->grad_scaling_ = detail::ProblemScaling{};
+    this->caller_measures_.clear();
     this->nlp_->set_row_scaling(Eigen::VectorXd(), Eigen::VectorXd());
     if (!this->experimental_.gradient_scaling)
         return;
@@ -7897,6 +7961,27 @@ hven::IpmResult hven::detail::IpmSolverImpl::run_phase_sequence(NonLinearProgram
         }
     }
 
+    // Into the solver's space: the eliminated coordinates are dropped from the
+    // guess here, and their values live in the NLP until the solution is
+    // expanded again at the return below.
+    //
+    // A staged warm start supplies the point in place of the caller's guess.
+    // Its primal block is declared-space and the gather is the declared ->
+    // reduced mapping, so an eliminated variable's entry is dropped here and
+    // written nowhere -- ignored by construction, not by a special case.
+    const Eigen::VectorXd &start_x = have_warm ? detail::WarmStartAccess::primal(warm) : x;
+    Eigen::VectorXd x_solver(this->primal_vars_);
+    this->nlp_->gather_reduced_x(start_x, x_solver);
+
+    // The experimental `ipm.gradient_scaling`, from the caller's start point before the push
+    // below moves it (Ipopt's GradientScaling evaluates the unmodified start point), and before
+    // `ipm.solve.begin`, whose objective_scale is the factor the solve runs at. Off, neither
+    // call evaluates anything.
+    this->install_gradient_scaling(x_solver);
+    // The experimental `ipm.relax_inequality_rows`: c_I(x) <= bound_relax_factor (W&B 2006 (35)).
+    this->nlp_->set_inequality_relaxation(
+        this->experimental_.relax_inequality_rows ? opts_.bound_relax_factor : 0.0);
+
     // THE SOLVE'S OPENING LINE (`ipm.solve.begin`, M6 W4 T4), placed after every
     // argument refusal and after the variable treatment settled the dimensions:
     // a REFUSED call writes nothing, and n/n_reduced are what the phases run at.
@@ -7961,25 +8046,6 @@ hven::IpmResult hven::detail::IpmSolverImpl::run_phase_sequence(NonLinearProgram
 
     hven::detail::Timer t;
     t.start();
-
-    // Into the solver's space: the eliminated coordinates are dropped from the
-    // guess here, and their values live in the NLP until the solution is
-    // expanded again at the return below.
-    //
-    // A staged warm start supplies the point in place of the caller's guess.
-    // Its primal block is declared-space and the gather is the declared ->
-    // reduced mapping, so an eliminated variable's entry is dropped here and
-    // written nowhere -- ignored by construction, not by a special case.
-    const Eigen::VectorXd &start_x = have_warm ? detail::WarmStartAccess::primal(warm) : x;
-    Eigen::VectorXd x_solver(this->primal_vars_);
-    this->nlp_->gather_reduced_x(start_x, x_solver);
-
-    // The experimental `ipm.gradient_scaling`, from the caller's start point before the push
-    // below moves it (Ipopt's GradientScaling evaluates the unmodified start point).
-    this->install_gradient_scaling(x_solver);
-    // The experimental `ipm.relax_inequality_rows`: c_I(x) <= bound_relax_factor (W&B 2006 (35)).
-    this->nlp_->set_inequality_relaxation(
-        this->experimental_.relax_inequality_rows ? opts_.bound_relax_factor : 0.0);
 
     // Into the interior of the declared variable bounds, and seed the bound
     // multipliers there. Runs once per solve, after the gather (so it works in

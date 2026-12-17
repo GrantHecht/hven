@@ -3370,6 +3370,20 @@ void NestedL1Restoration::elastic_kkt_residuals(
     iq_primal_inf = channel(iq_residuals, n_i_, p_i_, z_ni_, z_pi_, iq_lmults);
 }
 
+void NestedL1Restoration::elastic_primal_inf_divided(
+    const Eigen::Ref<const Eigen::VectorXd> &eq_residuals,
+    const Eigen::Ref<const Eigen::VectorXd> &iq_residuals, const Eigen::VectorXd &eq_div,
+    const Eigen::VectorXd &iq_div, double &eq_primal_inf, double &iq_primal_inf) const {
+    auto channel = [](const Eigen::Ref<const Eigen::VectorXd> &c, const Eigen::VectorXd &n,
+                      const Eigen::VectorXd &p, const Eigen::VectorXd &d) {
+        if (c.size() == 0)
+            return 0.0;
+        return nan_sticky_inf_norm(((c + n - p).array() / d.array()).matrix());
+    };
+    eq_primal_inf = channel(eq_residuals, n_e_, p_e_, eq_div);
+    iq_primal_inf = channel(iq_residuals, n_i_, p_i_, iq_div);
+}
+
 double
 NestedL1Restoration::nested_objective(double mu,
                                       const Eigen::Ref<const Eigen::VectorXd> &primals) const {
