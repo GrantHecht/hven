@@ -161,13 +161,9 @@ hven::detail::IpmExperimental hven::detail::resolve_ipm_experimental(const IpmOp
             r.published_inertia_correction = false;
         if (unset("ipm.step_residual_test"))
             r.step_residual_test = false;
-        if (unset("ipm.unit_multiplier_start"))
-            r.unit_multiplier_start = false;
     }
     // A free-mode barrier strategy the options select: the classic adaptive governor, or the
-    // probe oracle in a phase that runs it. Only the monotone key replaces such a strategy; the
-    // starting point (barrier_initial, ipm.unit_multiplier_start) is not part of it and keeps the
-    // default search's values.
+    // probe oracle in a phase that runs it. Only the monotone key replaces such a strategy.
     bool probe = false;
     for (const IpmPhase ph : o.phases)
         probe = probe || (ph == IpmPhase::kOptimize
@@ -176,6 +172,14 @@ hven::detail::IpmExperimental hven::detail::resolve_ipm_experimental(const IpmOp
     if ((o.advanced.barrier_governor_mode == IpmBarrierGovernorMode::kClassicAdaptive || probe) &&
         unset("ipm.monotone_barrier"))
         r.monotone_barrier = false;
+    // The unit multiplier start is the published monotone schedule's start (Waechter-Biegler 2006
+    // Sec. 3.6) and was measured only with it: unset, it reads the resolved ipm.monotone_barrier,
+    // so it is on exactly where that schedule runs and off wherever another strategy runs
+    // (kClassicMerit and the free-mode strategies above with the monotone key unset, or an
+    // explicit monotone_barrier = false). Under the unit start a huge real bound made the probe
+    // oracle diverge and the merit_l1 preset stall. Set, it is honoured everywhere.
+    if (unset("ipm.unit_multiplier_start"))
+        r.unit_multiplier_start = r.monotone_barrier;
     return r;
 }
 

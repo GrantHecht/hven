@@ -3,11 +3,12 @@
 
 // v0.2.1: the free-mode start of the interior-point engine, two experimental keys.
 //
-//   - `ipm.unit_multiplier_start` (on by default since 0.2.1): the inequality-slack and
-//     variable-bound multipliers start at 1 (Waechter & Biegler 2006 Sec. 3.6) instead of
-//     barrier_initial / distance (the v0.2.0 start), which makes every starting complementarity
-//     product equal -- the LOQO oracle then reads xi = 1 and returns sigma = 0. Multipliers the
-//     caller supplies (a warm start) still replace the start values.
+//   - `ipm.unit_multiplier_start` (on by default since 0.2.1 where the monotone barrier
+//     schedule runs, off when unset elsewhere): the inequality-slack and variable-bound
+//     multipliers start at 1 (Waechter & Biegler 2006 Sec. 3.6) instead of barrier_initial /
+//     distance (the v0.2.0 start), which makes every starting complementarity product equal --
+//     the LOQO oracle then reads xi = 1 and returns sigma = 0. Multipliers the caller supplies (a
+//     warm start) still replace the start values.
 //   - `ipm.free_mu_sigma_min`: a lower bound on the LOQO oracle's centring parameter (Nocedal,
 //     Waechter & Waltz 2009 Sec. 4; Ipopt's quality-function sigma_min).
 

@@ -119,28 +119,61 @@ TEST(IpmDefaultSearch, ClassicMeritKeepsTheV020SearchUnlessAKeyIsSet) {
 
 // The classic adaptive governor and the probe oracle are free-mode barrier strategies; the
 // monotone key would replace them, so an unset key is off there and the strategy runs. Set, it is
-// honoured. The unit multiplier start is not part of the barrier strategy and stays on.
+// honoured. The unit multiplier start belongs to the monotone schedule: an unset
+// ipm.unit_multiplier_start reads the resolved ipm.monotone_barrier, so it is off wherever the
+// schedule does not run (these strategies, an explicit monotone_barrier = false, kClassicMerit)
+// and on wherever it does (an explicit monotone_barrier = true included). Set, it is honoured
+// everywhere.
 TEST(IpmDefaultSearch, AFreeBarrierStrategyKeepsTheMonotoneKeyOffUnlessSet) {
     IpmOptions adaptive;
     adaptive.advanced.barrier_governor_mode = hven::IpmBarrierGovernorMode::kClassicAdaptive;
     EXPECT_FALSE(resolved(adaptive).monotone_barrier);
     EXPECT_TRUE(resolved(adaptive).line_search_alpha_min);
-    EXPECT_TRUE(resolved(adaptive).unit_multiplier_start);
-    EXPECT_TRUE(resolved(hven::ipm_preset("merit_l1")).unit_multiplier_start);
+    EXPECT_FALSE(resolved(adaptive).unit_multiplier_start);
+    EXPECT_FALSE(resolved(hven::ipm_preset("merit_l1")).unit_multiplier_start);
     EXPECT_FALSE(resolved(hven::ipm_preset("merit_l1")).monotone_barrier);
     adaptive.experimental.set("ipm.monotone_barrier", "true");
     EXPECT_TRUE(resolved(adaptive).monotone_barrier);
+    EXPECT_TRUE(resolved(adaptive).unit_multiplier_start);
 
     IpmOptions probe;
     probe.advanced.optimize_barrier_mode = hven::IpmBarrierMode::kProbe;
     EXPECT_FALSE(resolved(probe).monotone_barrier);
-    EXPECT_TRUE(resolved(probe).unit_multiplier_start);
+    EXPECT_FALSE(resolved(probe).unit_multiplier_start);
     // A probe mode in a phase the solve does not run changes nothing.
     IpmOptions unused;
     unused.advanced.solve_barrier_mode = hven::IpmBarrierMode::kProbe;
     EXPECT_TRUE(resolved(unused).monotone_barrier);
+    EXPECT_TRUE(resolved(unused).unit_multiplier_start);
     unused.phases = {hven::IpmPhase::kOptimize, hven::IpmPhase::kSolve};
     EXPECT_FALSE(resolved(unused).monotone_barrier);
+    EXPECT_FALSE(resolved(unused).unit_multiplier_start);
+}
+
+// The unit start follows the monotone schedule when unset, and an explicit value is honoured
+// under every strategy.
+TEST(IpmDefaultSearch, TheUnitStartFollowsTheMonotoneScheduleUnlessSet) {
+    IpmOptions off;
+    off.experimental.set("ipm.monotone_barrier", "false");
+    EXPECT_FALSE(resolved(off).unit_multiplier_start);
+    off.experimental.set("ipm.unit_multiplier_start", "true");
+    EXPECT_TRUE(resolved(off).unit_multiplier_start);
+
+    IpmOptions adaptive;
+    adaptive.advanced.barrier_governor_mode = hven::IpmBarrierGovernorMode::kClassicAdaptive;
+    adaptive.advanced.never_monotone = true; // the filter's validation asks for it here
+    IpmOptions probe;
+    probe.advanced.optimize_barrier_mode = hven::IpmBarrierMode::kProbe;
+    for (IpmOptions o :
+         {adaptive, probe, hven::ipm_preset("merit_l1"), hven::ipm_preset("classic")}) {
+        o.experimental.set("ipm.unit_multiplier_start", "true");
+        EXPECT_TRUE(resolved(o).unit_multiplier_start);
+        EXPECT_NO_THROW(hven::validate(o));
+    }
+    IpmOptions on;
+    on.experimental.set("ipm.unit_multiplier_start", "false");
+    EXPECT_FALSE(resolved(on).unit_multiplier_start);
+    EXPECT_TRUE(resolved(on).monotone_barrier);
 }
 
 // The experimental ipm.filter_augment_above_theta_min (off by default) is off under every preset

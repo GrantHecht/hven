@@ -616,8 +616,9 @@ void hven::detail::IpmSolverImpl::push_initial_point_interior(EigenRef<Eigen::Ve
         this->bound_duals_.z_upper_[k] =
             std::min(kBoundMultInitCap, mu0 / (b.upper_val_[k] - x[i]));
     }
-    // The experimental `ipm.unit_multiplier_start` (on by default since 0.2.1): the constant start
-    // z = 1 (Waechter & Biegler 2006 Sec. 3.6; Ipopt's default bound_mult_init_method "constant",
+    // The experimental `ipm.unit_multiplier_start` (on by default since 0.2.1 under the monotone
+    // barrier schedule; see resolve_ipm_experimental): the constant start z = 1 (Waechter &
+    // Biegler 2006 Sec. 3.6; Ipopt's default bound_mult_init_method "constant",
     // bound_mult_init_val 1). The mu0/d start above (the v0.2.0 start) makes every product
     // (x - l) z equal to mu0, so the free-mode LOQO oracle reads xi = 1 and returns sigma = 0 at
     // the first update. A warm start's bound-multiplier extension still replaces these values
@@ -6817,9 +6818,9 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::init_impl(const Eigen::VectorXd &x,
             v_xsl.slacks()[i] = opts_.bound_push;
         }
         hp[i] = 1.0;
-        // The experimental `ipm.unit_multiplier_start` (on by default): lambda_I = 1 (W&B 2006
-        // Sec. 3.6; see push_initial_point_interior). Seeded multipliers replace it afterwards
-        // (apply_staged_multipliers), exactly as they replace mu / s.
+        // The experimental `ipm.unit_multiplier_start` (on under the monotone schedule): lambda_I =
+        // 1 (W&B 2006 Sec. 3.6; see push_initial_point_interior). Seeded multipliers replace it
+        // afterwards (apply_staged_multipliers), exactly as they replace mu / s.
         v_xsl.iq_lmults()[i] =
             this->experimental_.unit_multiplier_start ? 1.0 : mu / v_xsl.slacks()[i];
     }
