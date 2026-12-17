@@ -98,6 +98,37 @@ double caller_residual(const hven::IpmResult &r) { return std::abs(1e6 * (r.x[0]
 
 } // namespace
 
+// The scaled test alone would stop at a point whose caller-unit residual is above 1e-4: the
+// history holds such a row with every scaled measure under its tolerance. The solve goes on and
+// ends where the caller's residual is under Ipopt's constr_viol_tol.
+TEST(UnscaledTermination, TheOptimalExitNeedsTheCallersConstraintViolation) {
+    const hven::IpmResult r = solve(true, false);
+    ASSERT_EQ(r.status, hven::SolveStatus::kOptimal) << r.message;
+    bool scaled_pass_caller_fail = false;
+    for (const hven::IterationRecord &rec : r.history) {
+        if (rec.feasibility < 1e-2 && rec.stationarity < 1e-3 && rec.complementarity < 1e-3 &&
+            rec.feasibility_caller > 1e-4)
+            scaled_pass_caller_fail = true;
+    }
+    EXPECT_TRUE(scaled_pass_caller_fail) << "the problem no longer has the scaled-pass row";
+    if (HasFailure())
+        for (const hven::IterationRecord &rec : r.history)
+            ADD_FAILURE() << "row " << rec.iteration << " feasibility " << rec.feasibility
+                          << " caller " << rec.feasibility_caller << " stationarity "
+                          << rec.stationarity << " complementarity " << rec.complementarity;
+    EXPECT_LE(caller_residual(r), 1e-4);
+}
+
+// The acceptable exit takes the same guard at Ipopt's acceptable_constr_viol_tol (1e-2): with a
+// one-iterate window whose scaled tolerances every late iterate meets, the scaled test alone
+// would end the solve `acceptable` at the first such iterate (caller residual of order 6e2); the
+// guard refuses it and the solve ends optimal.
+TEST(UnscaledTermination, TheAcceptableExitNeedsTheCallersConstraintViolation) {
+    const hven::IpmResult r = solve(true, true);
+    ASSERT_EQ(r.status, hven::SolveStatus::kOptimal) << r.message;
+    EXPECT_LE(caller_residual(r), 1e-4);
+}
+
 // The record's feasibility_caller is the row in the caller's units (the scaled row over its
 // factor 2.5e-5), and `ipm.solve.begin` reports the objective factor the solve ran at (1e-2).
 // Off, both are the unscaled solve's.

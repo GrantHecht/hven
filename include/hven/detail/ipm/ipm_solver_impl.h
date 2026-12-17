@@ -1419,6 +1419,15 @@ class IpmSolverImpl {
     mutable std::vector<CallerUnitMeasures> caller_measures_;
     /// The caller-unit measures recorded for @p it, or nullptr (off, or no matching fill).
     const CallerUnitMeasures *caller_measures_of(const IpmIterate &it) const;
+    /// Ipopt's unscaled termination tests (OptimalityErrorConvergenceCheck: dual_inf_tol 1,
+    /// constr_viol_tol 1e-4, compl_inf_tol 1e-4; acceptable: 1e10, 1e-2, 1e-2), in the caller's
+    /// units, beside the scaled ones. True when `ipm.gradient_scaling` is off (the scaled measures
+    /// are then the caller's but for objective_scale, which the default leaves untested) and
+    /// inside a nested restoration phase; false for a row with no recorded measures.
+    bool caller_unit_tests_pass(const IpmIterate &it, bool acceptable) const;
+    /// The acceptable tier of one iterate: the scaled tolerances and, under
+    /// `ipm.gradient_scaling`, caller_unit_tests_pass(it, true).
+    bool iterate_acceptable(const IpmIterate &it) const;
 
     // The barrier parameter the last phase of this solve ended at, on the CALLER's
     // objective scale. Written once per phase beside the rest of result_'s

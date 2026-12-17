@@ -330,8 +330,13 @@ ends `stalled` (stop reason `caller_stationarity_stalled`; `acceptable` when
 every component passes at `acceptable_stationarity_tol`). The result's `stationarity`, `feasibility`, `complementarity` and
 `convergence` fields are always measured in your units at the point and
 multipliers returned, so they are the numbers to check against your own
-requirement; on an `optimal` exit they are always finite. The full statement is
-in [options-reference.md](options-reference.md), under the common options.
+requirement; on an `optimal` exit they are always finite. The interior-point
+engine scales the problem only under the experimental `ipm.gradient_scaling`;
+there an `optimal` also needs, as in Ipopt, the stationarity in your units under
+1, the constraint violation under 1e-4 and the complementarity under 1e-4, so
+its feasibility in your units can exceed `feasibility_tol`, by at most 1e-4.
+The full statement is in [options-reference.md](options-reference.md), under the
+common options.
 
 Reading the HS071 rows: the objective is at 17.014 by iteration 7; the real
 work after that is the three measures falling together, from order 10 at the

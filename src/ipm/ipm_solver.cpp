@@ -1480,6 +1480,38 @@ hven::detail::IpmSolverImpl::caller_measures_of(const IpmIterate &it) const {
     return &m;
 }
 
+bool hven::detail::IpmSolverImpl::caller_unit_tests_pass(const IpmIterate &it,
+                                                         bool acceptable) const {
+    if (!this->grad_scaling_.active) [[likely]]
+        return true;
+    const CallerUnitMeasures *m = this->caller_measures_of(it);
+    if (m == nullptr)
+        return false;
+    if (!m->tested)
+        return true;
+    // Ipopt's dual_inf_tol, constr_viol_tol, compl_inf_tol and their acceptable_* counterparts
+    // (IpOptErrorConvCheck.cpp defaults). The stationarity and complementarity of the scaled
+    // problem are the caller's times the objective factor (the rows' factors cancel in J' lambda
+    // and in s lambda; variables are not scaled).
+    constexpr double kDualInfTol = 1.0;
+    constexpr double kConstrViolTol = 1e-4;
+    constexpr double kComplInfTol = 1e-4;
+    constexpr double kAcceptableDualInfTol = 1e10;
+    constexpr double kAcceptableConstrViolTol = 1e-2;
+    constexpr double kAcceptableComplInfTol = 1e-2;
+    const double scale = std::abs(this->solve_obj_scale_);
+    const double dual = it.kkt_inf / scale;
+    const double compl_inf = it.barr_inf / scale;
+    if (acceptable)
+        return dual <= kAcceptableDualInfTol && m->constr_viol <= kAcceptableConstrViolTol &&
+               compl_inf <= kAcceptableComplInfTol;
+    return dual <= kDualInfTol && m->constr_viol <= kConstrViolTol && compl_inf <= kComplInfTol;
+}
+
+bool hven::detail::IpmSolverImpl::iterate_acceptable(const IpmIterate &it) const {
+    return interior_point_iterate_acceptable(it, opts_) && this->caller_unit_tests_pass(it, true);
+}
+
 void hven::detail::IpmSolverImpl::fill_iter_info(KktVector &xsl, KktVector &rhs, double pobj,
                                                  double bobj, double mu, IpmIterate &iter) const {
     this->fill_residual_info(xsl, rhs, pobj, iter);
@@ -2351,13 +2383,13 @@ hven::SolveStatus hven::detail::IpmSolverImpl::converge_check(std::vector<IpmIte
         // tolerances, so this necessarily yields NOTCONVERGED.
     }
 
-    if (KKTFeas && EConFeas && IConFeas && BarFeas) {
+    if (KKTFeas && EConFeas && IConFeas && BarFeas && this->caller_unit_tests_pass(last, false)) {
         Flag = SolveStatus::kOptimal;
         return Flag;
     } else if (int(iters.size()) > opts_.termination.acceptable_iterations) {
         int nfeas = 0;
         for (int i = 0; i < opts_.termination.acceptable_iterations; i++) {
-            if (interior_point_iterate_acceptable(iters[int(iters.size()) - i - 1], opts_))
+            if (this->iterate_acceptable(iters[int(iters.size()) - i - 1]))
                 nfeas++;
             else
                 break;
@@ -5545,7 +5577,7 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
             // else as kStalled.
             alpha = 0.0;
             Citer.accepted = false;
-            if (interior_point_iterate_acceptable(Citer, opts_)) {
+            if (this->iterate_acceptable(Citer)) {
                 exit_at_acceptable = true;
                 this->stop_detail_ = fmt::format(
                     "stopped at an acceptable iterate: the search direction was numerically "
@@ -5566,7 +5598,7 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
             int resolved_depth = kRecoveryDepthUnresolved;
             if (kkt_no_numerics_numeric &&
                 !(this->restoration_ && this->restoration_->is_active()) &&
-                interior_point_iterate_acceptable(Citer, opts_)) {
+                this->iterate_acceptable(Citer)) {
                 // Stop at the acceptable iterate: no step, nothing resolved.
                 alpha = 0.0;
                 exit_at_acceptable = true;
@@ -5687,7 +5719,7 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
                     // loop's exit check).
                     const double violation_ue = this->constraint_violation_l1(v_rhs);
                     if (!(this->restoration_ && this->restoration_->is_active()) &&
-                        interior_point_iterate_acceptable(Citer, opts_)) {
+                        this->iterate_acceptable(Citer)) {
                         alpha = 0.0;
                         Citer.accepted = false;
                         exit_at_acceptable = true;
@@ -5746,7 +5778,7 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
                         alpha = 0.0;
                         exp_slot(xc, kExpSlotIpmLineSearchFailureExits)++;
                         if (!(this->restoration_ && this->restoration_->is_active()) &&
-                            interior_point_iterate_acceptable(Citer, opts_)) {
+                            this->iterate_acceptable(Citer)) {
                             exit_at_acceptable = true;
                             this->stop_detail_ = fmt::format(
                                 "stopped at an acceptable iterate: the line search found no "
@@ -5808,7 +5840,7 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
                 // this Action, and only when restoration_ is non-null and inactive
                 // (so the calls below are safe).
                 if (this->experimental_.line_search_alpha_min && this->restoration_->is_nested() &&
-                    interior_point_iterate_acceptable(Citer, opts_)) [[unlikely]] {
+                    this->iterate_acceptable(Citer)) [[unlikely]] {
                     // Ipopt's order (see the soft step above): an acceptable current iterate
                     // ends the solve instead of entering restoration.
                     alpha = 0.0;
@@ -5868,7 +5900,7 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
                         exp_slot(this->result_.counters.diagnostics.experimental,
                                  kExpSlotIpmLineSearchSoftSteps)++;
                 } else if (this->experimental_.line_search_alpha_min &&
-                           interior_point_iterate_acceptable(Citer, opts_)) [[unlikely]] {
+                           this->iterate_acceptable(Citer)) [[unlikely]] {
                     // Ipopt's order after a failed soft step (BacktrackingLineSearch::
                     // FindAcceptableTrialPoint): an acceptable current iterate ends the solve
                     // (ACCEPTABLE_POINT_REACHED) before the almost-feasible guard and the entry.
@@ -5890,7 +5922,7 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
                     alpha = 0.0;
                     exp_slot(this->result_.counters.diagnostics.experimental,
                              kExpSlotIpmLineSearchFailureExits)++;
-                    if (interior_point_iterate_acceptable(Citer, opts_)) {
+                    if (this->iterate_acceptable(Citer)) {
                         exit_at_acceptable = true;
                         this->stop_detail_ = fmt::format(
                             "stopped at an acceptable iterate: the line search and the soft "

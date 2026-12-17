@@ -15,8 +15,10 @@
   by min(1, 100 / ||grad f||_inf) and each constraint row by min(1, 100 / ||grad c_j||_inf) (floor
   1e-8; the rule is the SQP scaler's, `compute_problem_scaling_from_norms`). The objective factor
   multiplies `objective_scale`. The convergence tests compare the scaled problem's stationarity,
-  feasibility and complementarity with the tolerances (Ipopt's additional unscaled tests are not
-  applied); the result (x, f, multipliers, constraint values, diagnostics) and the iteration
+  feasibility and complementarity with the tolerances and, as Ipopt's
+  OptimalityErrorConvergenceCheck does, the caller-unit stationarity, constraint violation and
+  complementarity with 1, 1e-4 and 1e-4 (acceptable exits: 1e10, 1e-2, 1e-2; not inside the
+  nested restoration phase, which converges on its own problem); the result (x, f, multipliers, constraint values, diagnostics) and the iteration
   events are in the caller's units; a warm start's multipliers are taken in the caller's units.
   The iteration records' `*_caller` keys are in the caller's units (the feasibility is each row's
   residual over its row factor, the nested phase's elastic rows included), and `ipm.solve.begin`

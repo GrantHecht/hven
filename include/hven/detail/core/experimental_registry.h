@@ -295,7 +295,10 @@
       "times objective_scale, and each constraint row j by min(1, 100 / ||grad c_j||_inf), both " \
       "floored at 1e-8; variables and bounds are not scaled. optimality_tol and feasibility_tol "  \
       "are compared with the scaled problem's measures (the trace's stationarity, feasibility "    \
-      "and complementarity); the result's objective, multipliers, constraint values and its "      \
+      "and complementarity) and, as in Ipopt, an optimal exit also needs the caller-unit "         \
+      "stationarity <= 1, constraint violation <= 1e-4 and complementarity <= 1e-4 (an "          \
+      "acceptable one 1e10, 1e-2 and 1e-2), so the caller-unit feasibility of an optimal point "  \
+      "can exceed feasibility_tol, by at most 1e-4; the result's objective, multipliers, constraint values and its "      \
       "stationarity, feasibility and complementarity are the caller's, re-measured at the "       \
       "returned point. A warm start's multipliers are read and written in the caller's units. "    \
       "The nested restoration phase works on the scaled problem. False (the default): no "         \
