@@ -5,7 +5,7 @@ that has first derivatives only. Every hven name below exists at the commit this
 guide was written against; header paths are given so each can be checked.
 
 Status: this guide is written against the 0.2.x line. What a release may change is in
-[stability.md](../stability.md): a patch release changes no public API. The user-tier option
+[stability.md](../stability.md): a patch release changes no public API (until 1.0 it may change an option's default value, declared in the CHANGELOG). The user-tier option
 fields change only at a breaking release, and every such change is listed in that release's
 migration guide. The `advanced` tier, which several settings below use, may change at any breaking
 release without a deprecation period. When moving to a new breaking release, re-read

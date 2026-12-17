@@ -9,7 +9,8 @@ hven's version is `MAJOR.MINOR.PATCH` (0.2.0 is this release; `project()` in `CM
 
 hven follows semantic versioning:
 - While the version is 0.x, a minor release (0.x → 0.(x+1)) may contain breaking changes and a
-  patch release may not.
+  patch release may not. The one thing a patch release may change before 1.0 is the default
+  value of a public option, below.
 - From 1.0.0, a breaking change requires a new major version.
 
 This page calls the release that may break things a **breaking release**: a minor release while
@@ -17,10 +18,16 @@ hven is 0.x, a major release from 1.0.0.
 
 - **A breaking release** may change the public API. Changes are listed in
   [CHANGELOG.md](../CHANGELOG.md); the 0.2 changes are in [migration-0.2.md](migration-0.2.md).
-- **A patch release** changes no public API, no stable layout and no stable
-  default (`scripts/check_patch_surface.sh`). Every header under `include/hven/` outside
-  `experimental/` and `detail/` must be unchanged except in its comments, and so must the
-  options-dump fixtures and the released ABI manifests. An object compiled against an earlier
+- **A patch release** changes no public API and no stable layout. Until 1.0 it may change the
+  default value of a public option, if [CHANGELOG.md](../CHANGELOG.md) lists the change with the
+  old and the new value; it never adds, removes, renames or reorders an option, type, signature,
+  enumerator or member (`scripts/check_patch_surface.sh`). Every header under `include/hven/` outside
+  `experimental/` and `detail/` must be unchanged except in its comments and its declared default
+  values, and so must the options-dump fixtures; the released ABI manifests must be unchanged.
+  A default change is declared in `tests/compat/declared_default_changes.txt` (header, member, old
+  and new value, and the member's options-dump line); the script refuses a default change that is
+  not declared, a declaration the range does not contain, and a declared member the CHANGELOG
+  section does not name. An object compiled against an earlier
   patch's installed headers must link against the later `libhven.a` and behave as the later
   release documents (`scripts/check_patch_compat.sh`, which runs `tests/compat/consumer.cpp`).
   The ABI manifest (`scripts/abi_manifest.sh`, `tests/compat/abi_layout.cpp`) records the size and
@@ -32,21 +39,22 @@ Exempt from both rules:
 - the experimental surface below. It is outside the compatibility promise: it may change or be
   removed in any release, including a patch release, and a removed key is refused by name.
 
-The one exception so far is 0.2.1's interior-point default search. Its ten experimental keys
-changed default, which the rule allows, and so did three option fields, which it does not:
-`barrier_initial` (stable, 1e-3 to 0.1), `advanced.restoration_mode` (kOff to kL1Nested) and
-`advanced.max_second_order_corrections` (0 to 4). Their defaults are initializers in
-`include/hven/ipm/ipm_options.h`, so an object compiled against 0.2.0's headers keeps the 0.2.0
-values of these three and runs the library's new keys with them. Recompile against 0.2.1's headers
-to run the whole new search, or set the v0.2.0 values (CHANGELOG.md, 0.2.1) to keep the old one.
-`scripts/check_patch_surface.sh` and the options-dump fixtures record the three changed lines.
+A changed default reaches you differently depending on how your program was built. A default is
+a member initializer in a public header, so an object compiled against an older release's headers
+keeps the old values of the members whose default changed, while the library's experimental keys
+(which read their defaults at run time) take the new ones; the mix is not a configuration the
+release was measured in. Recompile against the new release's headers to get the whole new default,
+or set the old values (CHANGELOG.md gives them) to keep the old behavior. The 0.2.1 interior-point
+search is the first case: `barrier_initial` (1e-3 to 0.1), `advanced.restoration_mode` (kOff to
+kL1Nested) and `advanced.max_second_order_corrections` (0 to 4) change default, with its
+experimental keys.
 
 Everything else has one of three tiers:
 
 | Tier | What it covers | What may change it |
 | --- | --- | --- |
-| stable | the user option fields, the core counters | Changes only at a breaking release, and every change is listed in that release's migration guide. |
-| advanced / diagnostic | the advanced option blocks, the diagnostic counter blocks | May change at any breaking release without a deprecation period; never changes in a patch release (the layout is fixed within a patch series). |
+| stable | the user option fields, the core counters | Changes only at a breaking release, and every change is listed in that release's migration guide. A patch release may change an option's default value, listed in the CHANGELOG with the old and new value. |
+| advanced / diagnostic | the advanced option blocks, the diagnostic counter blocks | May change at any breaking release without a deprecation period; never changes in a patch release, except that an option's default value may (CHANGELOG), and the layout is fixed within a patch series. |
 | experimental | the string-keyed registry options, the nested experimental counter store | Outside the compatibility promise: may change or be removed in any release, including a patch release; a removed key is refused by name. |
 
 The advanced / diagnostic tier differs from the stable tier in its commitment, not in which

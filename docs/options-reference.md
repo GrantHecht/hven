@@ -31,7 +31,7 @@ Both engines compare the tolerances with measures of the problem they actually s
 
 ## Interior-point engine: user options
 
-The stable tier: these fields change only at a breaking release, and every change is listed in that release's migration guide ([stability.md](stability.md)).
+The stable tier: these fields change only at a breaking release (a patch release may change a default value, declared in the CHANGELOG), and every change is listed in that release's migration guide ([stability.md](stability.md)).
 
 | Option | Type | Default | Range | Description |
 |---|---|---|---|---|
@@ -69,7 +69,7 @@ The stable tier: these fields change only at a breaking release, and every chang
 
 ## Interior-point engine: advanced options
 
-The advanced tier (`advanced.`): these fields may change at any breaking release without a deprecation period, and never change in a patch release (the layout is fixed within a patch series).
+The advanced tier (`advanced.`): these fields may change at any breaking release without a deprecation period, and never change in a patch release except a default value declared in the CHANGELOG (the layout is fixed within a patch series).
 
 | Option | Type | Default | Range | Description |
 |---|---|---|---|---|
@@ -100,7 +100,7 @@ The advanced tier (`advanced.`): these fields may change at any breaking release
 
 ## SQP engine: user options
 
-The stable tier, including the `qp.` block: these fields change only at a breaking release, and every change is listed in that release's migration guide.
+The stable tier, including the `qp.` block: these fields change only at a breaking release (a patch release may change a default value, declared in the CHANGELOG), and every change is listed in that release's migration guide.
 
 | Option | Type | Default | Range | Description |
 |---|---|---|---|---|
@@ -137,7 +137,7 @@ The stable tier, including the `qp.` block: these fields change only at a breaki
 
 ## SQP engine: advanced options
 
-The advanced tier (`advanced.`, including `advanced.ipqp.`): these fields may change at any breaking release without a deprecation period, and never change in a patch release (the layout is fixed within a patch series).
+The advanced tier (`advanced.`, including `advanced.ipqp.`): these fields may change at any breaking release without a deprecation period, and never change in a patch release except a default value declared in the CHANGELOG (the layout is fixed within a patch series).
 
 | Option | Type | Default | Range | Description |
 |---|---|---|---|---|

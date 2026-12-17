@@ -16,7 +16,9 @@
     limit); BURKEHAN ends infeasible where it ended diverging;
   - typical iterations (geometric mean of the per-problem ratio, problems both solve): 42 % fewer
     on the CUTEst set (16 problems; median 83.5 to 38), 2 % fewer on the small dense set (90;
-    median 15.5 to 15), 23 % more on the 22 small Hock-Schittkowski problems (median 9.5 to 10);
+    median 15.5 to 15), 23 % more on the 22 small Hock-Schittkowski problems (median 9.5 to 10;
+    12 % more without hs025, where v0.2.0 stopped at a wrong point: geometric means 1.229 over
+    22 problems, 1.119 over 21);
   - 10 problems end at another local minimum: lower objective on 8 (BT7, FLETCHER, LOOTSMA,
     READING8, STEENBRC, STEENBRE, STEENBRG, hs025), higher on 2 (DECONVC, HS108);
   - a converged solve ends at the monotone schedule's barrier floor, min(tolerances) / 11, where
@@ -32,6 +34,9 @@
   To run the v0.2.0 search: `barrier_initial = 1e-3`, `advanced.restoration_mode = kOff`,
   `advanced.max_second_order_corrections = 0`, the nine keys `false` and
   `ipm.slack_reset_rule = 0`. That reproduces v0.2.0 bit for bit.
+  The three changed option defaults are member initializers in `include/hven/ipm/ipm_options.h`:
+  recompile your program against the 0.2.1 headers, or an object built against older headers keeps
+  the old values of those three while the library's experimental keys use the new ones.
 - **Fixed (`advanced.restoration_mode = l1_nested`): `return_best` before the first recorded
   best iterate.** A phase that entered restoration before its best-iterate tracker recorded a row
   substituted an empty best iterate and crashed; now nothing is substituted and the result
