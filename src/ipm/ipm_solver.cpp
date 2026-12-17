@@ -7751,6 +7751,27 @@ hven::IpmResult hven::detail::IpmSolverImpl::run_phase_sequence(NonLinearProgram
         }
     } solve_guard(this->solve_in_flight_, this->nlp_, model);
 
+    // THE PROGRAM'S ROW SCALING AND INEQUALITY RELAXATION ARE THIS CALL'S. The experimental
+    // `ipm.gradient_scaling` and `ipm.relax_inequality_rows` install them on the program at the
+    // entry (install_gradient_scaling, install_inequality_relaxation) for every phase of the call;
+    // the program is shared -- with the caller, with later solves, with other solvers -- so they
+    // are removed when the call ends, on every exit, a throw included. Declared after the borrow
+    // guard and before the interrupted-result finisher: it runs after the finisher (the reporting
+    // reads the solver's own copy, grad_scaling_, not the program's) and before the borrow ends.
+    struct ProgramRowScalingRemoval {
+        NonLinearProgram &program;
+        ~ProgramRowScalingRemoval() {
+            try {
+                if (program.row_scaling_active())
+                    program.set_row_scaling(Eigen::VectorXd(), Eigen::VectorXd());
+                if (program.inequality_relaxed())
+                    program.set_inequality_relaxation(Eigen::VectorXd());
+            } catch (...) {
+                // Unreachable: empty blocks are the documented off value and are never refused.
+            }
+        }
+    } row_scaling_removal{model};
+
     // THE INTERRUPTED SOLVE'S RESULT (M8 B5). Declared after the guard above, so
     // it is destroyed first and finds the program still bound: when an exception
     // escapes the phase loop, its destructor finishes what the loop reached --

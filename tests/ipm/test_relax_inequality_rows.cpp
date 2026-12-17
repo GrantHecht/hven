@@ -11,6 +11,7 @@
 #include <cmath>
 #include <limits>
 #include <memory>
+#include <stdexcept>
 #include <string>
 
 #include <Eigen/Core>
@@ -178,4 +179,41 @@ TEST(RelaxInequalityRows, EachRowIsRelaxedByItsOwnBoundsMagnitudeCappedAtTheViol
 TEST(RelaxInequalityRows, TheRelaxationIsScaledWithItsRow) {
     constexpr double kInf = std::numeric_limits<double>::infinity();
     EXPECT_NEAR(start_relaxation(OneRowProblem(1e4, -kInf, 1e3), 0.2, true), 1e-7, 1e-15);
+}
+
+// The row scaling and the relaxation belong to the solve: they are removed from the program (which
+// the caller, later solves and other solvers share) when the solve ends, also when a callback's
+// exception ends it. Before the repair both stayed installed until the next interior-point entry,
+// and anything else evaluating the program read the scaled, relaxed rows.
+TEST(RelaxInequalityRows, TheProgramCarriesNeitherScalingNorRelaxationAfterTheSolve) {
+    constexpr double kInf = std::numeric_limits<double>::infinity();
+    for (const bool throw_in_callback : {false, true}) {
+        SCOPED_TRACE(throw_in_callback ? "a callback throws" : "the solve returns");
+        const auto route =
+            hven_ipm_tests::transcribe(std::make_shared<OneRowProblem>(1e4, -kInf, 1e3));
+        hven::IpmSolver solver;
+        auto o = solver.options();
+        o.common.verbosity = hven::Verbosity::kSilent;
+        o.experimental.set("ipm.relax_inequality_rows", "true");
+        o.experimental.set("ipm.gradient_scaling", "true");
+        solver.set_options(std::move(o));
+        bool seen_installed = false;
+        solver.set_iteration_callback([&](const hven::IterationEvent &) {
+            seen_installed = seen_installed || (route.program->row_scaling_active() &&
+                                                route.program->inequality_relaxed());
+            if (throw_in_callback)
+                throw std::runtime_error("the caller stops the solve");
+            return hven::CallbackAction::kContinue;
+        });
+        bool thrown = false;
+        try {
+            (void)hven_ipm_tests::solve_declared(solver, route, Eigen::Matrix<double, 1, 1>(0.2));
+        } catch (const std::runtime_error &) {
+            thrown = true;
+        }
+        EXPECT_EQ(thrown, throw_in_callback);
+        EXPECT_TRUE(seen_installed) << "non-vacuous: both were installed during the solve";
+        EXPECT_FALSE(route.program->row_scaling_active());
+        EXPECT_FALSE(route.program->inequality_relaxed());
+    }
 }
