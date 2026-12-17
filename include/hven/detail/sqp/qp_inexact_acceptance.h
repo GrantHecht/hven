@@ -301,10 +301,11 @@ bool admit_ssn_answer(SsnEngine &source, Index n, Index me, Index mi, SsnResult 
 /// @brief The source guard on an exit of the interior-point tier @p source: an exit the routing
 ///        could read as a converged point (no escape, or the budget) whose blocks (also s, zl,
 ///        zu: sizes mi, n, n and finite) are unusable is refused: `answer_refused` set, the
-///        second-order report's indication dropped, @p source's carry dropped; a clean exit
-///        becomes the tier's numerical escape (kNumericalError, IpqpEscape::kNumerical, counted in
-///        the exit's census, its `ipqp.escape` line written by @p source), a budget exit stays
-///        the budget escape it already is (census and line). @return whether it was refused.
+///        second-order report's indication dropped, @p source's warm carry DROPPED (deliberate and
+///        conservative: also on an elastic rung, where a native escape of the tier keeps it); a
+///        clean exit becomes the tier's numerical escape (kNumericalError, IpqpEscape::kNumerical,
+///        counted in the exit's census, its `ipqp.escape` line written by @p source), a budget exit
+///        stays the budget escape it already is (census and line). @return whether it was refused.
 bool admit_ipqp_answer(IpqpEngine &source, Index n, Index me, Index mi, IpqpResult &res);
 
 } // namespace hven::detail

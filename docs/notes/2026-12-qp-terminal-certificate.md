@@ -1262,6 +1262,23 @@ A column holds iff `R_i <= tau_S s + min(fl_i, tau_S s)`, where
   and inflated by `(1 + 3u)`): the true residual is then at most `2 tau_S s`, whatever the
   multipliers' size. An active column is re-priced on the exact value (step 0's rule, read exactly).
 
+**What is certified about the returned multipliers.** The certificate reads the walk's effective
+problem, where a trust-region-held variable is a pinned column priced by its bound multiplier. The
+walk then exports without that price (`QpSolution::tr_active`: `z(i) = 0` and `bound_state` kFree,
+by design). So for the RETURNED `x`, `lambda_e`, `lambda_i`, `z`: stationarity is certified on every
+column not held by a trust-region bound; on a trust-region-held column the returned residual is that
+bound's multiplier, and its SIGN is certified (D), not its smallness. (One-dimensional example,
+`H = 0`, `g = -1`, radius 1: the answer is `x = 1`, `z` returned 0, the residual is -1, the
+multiplier of the upper trust-region bound; test
+`QpTerminalCertificate.ATrustRegionHeldColumnReturnsItsBoundMultiplierAsTheResidual`.)
+
+**Rounding floor with underflow.** The floor `fl_i` also carries `(c_i + 4)` times `denorm_min`, the
+absolute error of the standard model with underflow (Higham, Accuracy and Stability of Numerical
+Algorithms, Sec. 2.1): a column whose products all underflow to zero otherwise reads `fl_i = 0` and
+a residual of hundreds of `denorm_min` is trusted as zero. The term is about 1e-321 and moves no
+realistic floor; a column it pushes over `tau_S s` is read exactly. Test
+`QpTerminalCertificate.UnderflowingProductsDoNotHideAResidual`.
+
 So the excuse for rounding is at most `tau_S s` on every column, and every certified column's true
 residual for the RETURNED multipliers is within `3 tau_S s`; the other readings are unchanged. Both
 exits are the same test against the same multipliers, so soundness does not depend on which branch a

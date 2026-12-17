@@ -1510,6 +1510,32 @@ cache's fingerprints): that is the hot-handle fixture's and the unit test
 reads every field of the refused answer and the next solve on the refused walk against one on a
 walk with no trusted cache, and fails with the invalidation or the second-order clearing removed.
 
+Review repairs (v0.2.1). `ARefusedAnswerLeavesWhatAFailedSolveLeaves` now compares EVERY field
+of every later row (the iterate row, the `sqp` info and the `sqp` diagnostics), of the answer
+(status, stop reason, message, the three point blocks, `g`, `f`, the shared residuals, the work
+counters, the convergence readings) and of the warm data (blocks, `ineq_active`, `bound_active`,
+the working set, radius, regularizations, hash, hot handle, proximal centre, column factors), and
+EVERY counter of the three counter tables (`HVEN_SQP_COUNTERS_FIELDS`, the diagnostics table, the
+`ssn`, `ipqp` and `terminal_certificate` tables) plus the experimental block, by name; no counter
+differs legitimately on the walk route (the guard charges none), so the expected set is empty.
+Mutation (Release): with the guard's call site made to increment
+`qp_inexact_refused_residual` on a refusal, the comparison fails. `ineq_active` and `tr_active` of a
+refused answer are read by nothing in the driver after a refusal, so no solve-level comparison can
+see them: the unit test `QpAnswerGuard.ARefusedWalkAnswerIsTheWalksFailedExitInTheAnswerAndTheEngine`
+holds them (both kept by a refusal), and fails with a refusal that sets every `tr_active` or clears
+every `ineq_active`.
+The interior-point warm carry IS DROPPED by a refused answer (`admit_ipqp_answer`; deliberate and
+conservative: the main route drops it after every escape, and on the elastic rungs, where a native
+escape of the tier keeps it, a refused answer does not keep it either):
+`QpAnswerGuard.ARefusedInteriorPointAnswerDropsTheWarmCarry` reads `warm_carry() == nullptr` after a
+refusal and a kept carry after a sound answer, and fails with the reset removed. The other repairs'
+fixtures: `QpTerminalCertificate.UnderflowingProductsDoNotHideAResidual` (fails without the
+underflow term of the rounding floor), `QpTerminalCertificate.
+ATrustRegionHeldColumnReturnsItsBoundMultiplierAsTheResidual` (what the certificate speaks for on a
+trust-region-held column; fails if the walk exported the price) and `ExactAccumulator.Value*`
+(correct rounding, ties to even, subnormal and overflow, against an `unsigned __int128` reference;
+the randomised one and the tie fixture fail against the previous three-digit implementation).
+
 No new target, no `notices/` entry.
 
 ## A seventh seam, in the IPM driver: the dense singular policy (M8 DN-3b)

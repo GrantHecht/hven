@@ -374,8 +374,14 @@ bool admit_ipqp_answer(IpqpEngine &source, Index n, Index me, Index mi, IpqpResu
         res.second_order.value = QpSecondOrder::kUnverified;
     }
     res.second_order.diagnostics.indication.reset();
-    // The carry this exit may have armed is its iterate's: dropped, as the driver drops it after
-    // any escape.
+    // THE CARRY IS DROPPED, DELIBERATELY AND CONSERVATIVELY. The solve that produced a refused
+    // answer armed the tier's warm carry from its own finite internal state; it is cleared here, so
+    // a refused answer's iterate never seeds a later solve. The main route drops the carry after
+    // every escape too (sqp_solver.cpp, the kEscape branch), so a refusal there only does early
+    // what the routing would do; on the elastic rungs a NATIVE escape of the tier keeps its carry,
+    // and a REFUSED answer does not -- the guard cannot tell a refused answer's iterate from a
+    // sound one, and a carry the next solve may not trust is not kept. Test:
+    // QpAnswerGuard.ARefusedInteriorPointAnswerDropsTheWarmCarry.
     source.reset_warm_carry();
     if (res.escape_reason == IpqpEscape::kBudget) {
         // Already the budget escape the census counted and the stream traced: it stays that, and

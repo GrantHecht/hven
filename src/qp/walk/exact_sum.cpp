@@ -278,13 +278,48 @@ double ExactAccumulator::value() {
     if (mag[static_cast<std::size_t>(hi_) + 1] != 0) {
         top = hi_ + 1; // cannot happen for a normalized positive sum; kept for safety
     }
-    // The three leading digits (96 bits, the first nonzero): two roundings of at most u each, and
-    // the dropped tail is below 2^-64 of the leading digit's weight.
-    double v = 0.0;
-    for (int k = top; k >= std::max(lo_, top - 2); --k) {
-        v += std::ldexp(static_cast<double>(mag[static_cast<std::size_t>(k)]), 32 * (k - top));
+    // Round |sum| ONCE, to nearest, ties to even, from the integer digits: the value is
+    // mag * 2^kMinExp with mag in base 2^32. Its leading bit is at position msb; the result keeps
+    // 53 bits from msb down, or fewer when that would reach below the subnormal quantum 2^-1074
+    // (the quantum is then fixed at 2^-1074). The bit under the kept ones is the round bit, every
+    // bit under that is the sticky bit. A carry out of the 53 bits (m = 2^53) is exact in the
+    // ldexp, and a result past the largest double becomes infinity there.
+    const auto bit_at = [&](int pos) -> std::uint64_t {
+        if (pos < 0) {
+            return 0;
+        }
+        return (static_cast<std::uint64_t>(mag[static_cast<std::size_t>(pos / 32)]) >> (pos % 32)) &
+               1u;
+    };
+    const auto any_below = [&](int pos) { // any set bit at a position < pos
+        for (int k = 0; k < pos / 32 && k <= top; ++k) {
+            if (mag[static_cast<std::size_t>(k)] != 0) {
+                return true;
+            }
+        }
+        if (pos / 32 <= top) {
+            const std::uint64_t low =
+                static_cast<std::uint64_t>(mag[static_cast<std::size_t>(pos / 32)]) &
+                ((std::uint64_t{1} << (pos % 32)) - 1);
+            return low != 0;
+        }
+        return false;
+    };
+    const int msb = 32 * top +
+                    std::bit_width(static_cast<std::uint64_t>(mag[static_cast<std::size_t>(top)])) -
+                    1;
+    constexpr int kQuantumBit = -1074 - kMinExp; // bit position of 2^-1074
+    const int qb = std::max(msb - 52, kQuantumBit);
+    std::uint64_t m = 0;
+    for (int pos = msb; pos >= qb; --pos) {
+        m = (m << 1) | bit_at(pos);
     }
-    v = std::ldexp(v, 32 * top + kMinExp);
+    const bool round_bit = bit_at(qb - 1) != 0;
+    const bool sticky = any_below(qb - 1);
+    if (round_bit && (sticky || (m & 1u) != 0)) {
+        ++m;
+    }
+    const double v = std::ldexp(static_cast<double>(m), qb + kMinExp);
     return neg ? -v : v;
 }
 

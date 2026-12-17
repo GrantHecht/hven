@@ -493,6 +493,9 @@ QpStatus QpEngine::refine_on_face(const QpProblem &qp_in, const QpSolution &face
         // Section 6's reporting exclusion, applied here for the same
         // reason `run()` applies it: a trust-region pin is not a bound of
         // the caller's problem, so it may not leave a price behind.
+        // The certificate read this face's effective problem (TR pins as bounds): stationarity of
+        // the returned point is certified off the TR-held columns, and on them the residual is the
+        // bound's multiplier, sign certified (see run()).
         for (Index i = 0; i < n; ++i) {
             if (face.tr_active[static_cast<std::size_t>(i)]) {
                 z(i) = 0.0;
@@ -4219,9 +4222,13 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
     // finalize tr_active for whichever side a bound ended up pinned at
     // (the zero-radius kFixed flip already set its own indices), then
     // report bound_state kFree and z == 0 for every TR-pinned index.
-    // border_exit_bound_state_ above deliberately read ws.bound_state()
-    // BEFORE this rewrite: the reuse ledger must see the real, internal
-    // pin state, not this caller-facing view.
+    // What the certificate therefore certifies about the RETURNED (x, lambda, z): stationarity on
+    // every column not held by a trust-region bound. On a TR-held column the returned residual
+    // (Hx + g + Ae'le + Ai'li)_i is that bound's multiplier (certified on the effective problem
+    // before this clearing), and its SIGN -- the one a trust-region price may carry -- is
+    // certified. By design (QpSolution::tr_active), z does not carry it. border_exit_bound_state_
+    // above deliberately read ws.bound_state() BEFORE this rewrite: the reuse ledger must see the
+    // real, internal pin state, not this caller-facing view.
     if (tr_enabled) {
         for (Index i = 0; i < n; ++i) {
             const auto si = static_cast<std::size_t>(i);

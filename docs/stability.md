@@ -75,7 +75,7 @@ Each option has a tier, shown in [options-reference.md](options-reference.md) an
   `removed_experimental_options()` lists the tombstones (`options_reference.h`).
 - Every live key records the release that added it. The six keys of 0.2.0 have `since`
   `"0.2.0"`; 0.2.1 adds `sqp.trust_region_reset` (id 19) and `sqp.trust_region_shrink_to_step` (id 22) and `qp.restore_face_before_pricing` (id 26). No
-  non-experimental row has a `since`. All eight keys are SQP-scope; the interior-point engine has none. No key has been removed yet. The test
+  non-experimental row has a `since`. Every live key is SQP-scope; the interior-point engine has none. No key has been removed yet. The test
   `ExperimentalOptions.TheExperimentalInfoRowsAreTheRegistrysAndNoTombstoneExists`
   (`tests/solver/test_experimental_options.cpp`) checks this exact list.
 

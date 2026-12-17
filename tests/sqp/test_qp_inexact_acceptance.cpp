@@ -321,6 +321,12 @@ TEST(QpAnswerGuard, ARefusedWalkAnswerIsTheWalksFailedExitInTheAnswerAndTheEngin
     ASSERT_NE(qs.second_order.value, QpSecondOrder::kUnverified) << "premise: a report to clear";
     const Vec x = qs.x;
     const Index minors = qs.counters.minor_iters;
+    // The working set's activity is KEPT by a refusal (take_back_qp_answer): the active row, and a
+    // trust-region pin marked by hand (the solve ran without a radius) to give the check a pattern.
+    ASSERT_EQ(qs.ineq_active, std::vector<bool>({true})) << "premise: the row is active";
+    qs.tr_active = {true, false};
+    const std::vector<bool> ineq_active = qs.ineq_active;
+    const std::vector<bool> tr_active = qs.tr_active;
     qs.z.conservativeResize(3);
     qs.z(2) = 0.0;
     ASSERT_TRUE(detail::admit_qp_answer(*refused_engine, qp, qs));
@@ -334,6 +340,8 @@ TEST(QpAnswerGuard, ARefusedWalkAnswerIsTheWalksFailedExitInTheAnswerAndTheEngin
     EXPECT_EQ(qs.counters.minor_iters, minors);
     EXPECT_EQ(qs.bound_state.size(), 2u);
     EXPECT_TRUE(qs.bound_exports.empty());
+    EXPECT_EQ(qs.ineq_active, ineq_active);
+    EXPECT_EQ(qs.tr_active, tr_active);
     EXPECT_FALSE(qs.inexact_reason.has_value());
     EXPECT_FALSE(qs.inexact_disposition.has_value());
     EXPECT_EQ(qs.second_order.value, QpSecondOrder::kUnverified);
@@ -900,6 +908,44 @@ TEST(QpSecondOrderRecords, AcceptanceIsBlindToTheReport) {
             }
         }
     }
+}
+
+// THE REFUSED INTERIOR-POINT ANSWER'S CARRY IS DROPPED (v0.2.1; deliberate and conservative). After
+// a clean interior-point solve the tier holds a warm carry; `admit_ipqp_answer` refusing the answer
+// (here: bound prices one entry too long) clears it, so the refused answer's iterate never seeds a
+// later solve -- the same state the main route leaves after any escape. A native escape of the
+// elastic rungs would keep the carry; a refused answer drops it there too, because the guard cannot
+// tell a refused answer's iterate from a sound one. A sound answer leaves the carry untouched.
+TEST(QpAnswerGuard, ARefusedInteriorPointAnswerDropsTheWarmCarry) {
+    QpProblem qp; // min 1/2 x^2 - x on [-5, 5]: the minimiser x = 1 is interior
+    qp.H = Eigen::MatrixXd::Identity(1, 1).sparseView();
+    qp.g = Vec::Constant(1, -1.0);
+    qp.Ae = SpMatRM(0, 1);
+    qp.Ai = SpMatRM(0, 1);
+    qp.be = Vec(0);
+    qp.bi = Vec(0);
+    qp.lower = Vec::Constant(1, -5.0);
+    qp.upper = Vec::Constant(1, 5.0);
+    QpOptions o;
+    o.trust_region_radius = kInf();
+    const auto solved = [&](detail::IpqpEngine &tier) {
+        detail::IpqpResult r = tier.solve(qp, nullptr, IpqpOptions{}, detail::QpSolveOverrides{});
+        EXPECT_EQ(r.status, QpStatus::kOptimal);
+        EXPECT_NE(tier.warm_carry(), nullptr) << "premise: a converged solve arms the carry";
+        return r;
+    };
+    {
+        detail::IpqpEngine tier(o);
+        detail::IpqpResult r = solved(tier);
+        EXPECT_FALSE(detail::admit_ipqp_answer(tier, 1, 0, 0, r));
+        EXPECT_NE(tier.warm_carry(), nullptr) << "a sound answer keeps its carry";
+    }
+    detail::IpqpEngine tier(o);
+    detail::IpqpResult r = solved(tier);
+    r.z = Vec::Zero(2); // one entry too long
+    EXPECT_TRUE(detail::admit_ipqp_answer(tier, 1, 0, 0, r));
+    EXPECT_TRUE(r.answer_refused);
+    EXPECT_EQ(tier.warm_carry(), nullptr) << "a refused answer's carry must not be reused";
 }
 
 } // namespace

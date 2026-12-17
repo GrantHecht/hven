@@ -90,6 +90,13 @@ TerminalCertificate terminal_certificate(const QpProblem &qp, const WorkingSet &
     const double tau_s = kCertificateStationarityFactor * opts.optimality_tol;
     const double tau_c = kCertificateComplementarityFactor * opts.feasibility_tol;
 
+    // WHAT IS CERTIFIED. qp is the EFFECTIVE problem: a variable the trust region holds is a pinned
+    // column of it, priced by z here like any bound. The walk then exports without that price
+    // (QpSolution::tr_active: z(i) = 0, bound_state kFree, by design), so for the RETURNED
+    // (x, lambda, z) the certificate speaks as follows. Stationarity holds on every column not held
+    // by a trust-region bound. On a TR-held column the returned residual
+    // (Hx + g + Ae'le + Ai'li)_i is the trust-region bound's multiplier, and its SIGN (D) is
+    // certified; its magnitude is not an error, it is the price of the radius.
     TerminalCertificate out;
     out.read = true;
     out.cap = row_accuracy_cap;
@@ -160,12 +167,19 @@ TerminalCertificate terminal_certificate(const QpProblem &qp, const WorkingSet &
     // -- multipliers of 1e70 on near-dependent rows (MSS1), a necessary 2e9 multiplier on a row of
     // norm 1e-8 (ALLINITC), terms of 1e7 cancelling in Hx (CRESC) -- so that column is read
     // EXACTLY instead: r_i = (Hx)_i + g_i + (Ae'lambda_e)_i + (Ai'lambda_i)_i summed in an integer
-    // long accumulator (ExactAccumulator: no rounding, no FP mode dependence) and rounded once
-    // (|err| <= 3 u |r_i|). An active column is re-priced on that exact value, so its z is the
-    // correctly rounded multiplier and its residual is that last rounding alone.
+    // long accumulator (ExactAccumulator: no rounding, no FP mode dependence) and rounded once,
+    // correctly (to nearest, ties to even: |err| <= u |r_i|, and the 3 u allowed below is slack).
+    // An active column is re-priced on that exact value, so its z is the correctly rounded
+    // multiplier and its residual is that last rounding alone.
     Vec fl = Vec::Zero(n);
     for (Index i = 0; i < n; ++i) {
-        fl(i) = c(i) * kUnit * (m(i) + std::abs(zr(i)));
+        // The standard model with underflow (Higham Sec. 2.1): each product also carries an
+        // absolute error of up to eta/2 = denorm_min/2, and the sums of subnormals are exact, so
+        // c_i products cost (c_i + 4) denorm_min in total (the 4 absorbs the final subtraction
+        // and the re-price). Without it a column whose products all underflow reads fl_i = 0 and
+        // is trusted at a rounded-to-zero residual. It is ~1e-321 and moves no realistic floor.
+        fl(i) = c(i) * kUnit * (m(i) + std::abs(zr(i))) +
+                (c(i) + 4.0) * std::numeric_limits<double>::denorm_min();
     }
     const double tol_level = tau_s * s_data;
     std::vector<Index> exact_cols;
@@ -349,7 +363,7 @@ TerminalCertificate terminal_certificate(const QpProblem &qp, const WorkingSet &
     // A column holds iff R_i <= tau_S s + min(fl_i, tau_S s): the rounding excuse is at most the
     // tolerance itself (v0.2.1). R_i is the double residual |r_i| where fl_i <= tau_S s, so the
     // true residual of the returned point is at most |r_i| + fl_i <= 3 tau_S s; and the exact one
-    // (above, plus its last rounding 3 u |r_i|) where fl_i > tau_S s, so it is at most
+    // (above, plus its last rounding, allowed 3 u |r_i|) where fl_i > tau_S s, so it is at most
     // 2 tau_S s. Every certified column's true residual is thus within 3 tau_S s, whatever the
     // multipliers' size. (The cap was the data scale s at f31f55844, which still let a residual as
     // large as the gradient through; multipliers of 1e70 on MSS1's rows of norm 1e-35 made the

@@ -44,6 +44,10 @@ reads the first level-2 heading as the release's version. At the release it beco
   and interior-point guards, the tier-solved elastic rung, missized and non-finite bound prices
   and activity, the absent hot handle, the escape line, and a refused answer against the seam's
   stand-in for the walk's own failed exit (same later rows, answer, counters and warm data).
+  A refused interior-point answer DROPS the tier's warm carry (deliberate and conservative): the
+  main route drops it after every escape, and on the elastic rungs, where a native escape of the
+  tier keeps its carry, a refused answer does not, because a refused answer's iterate is not
+  reused. (`QpAnswerGuard.ARefusedInteriorPointAnswerDropsTheWarmCarry`.)
 
 - **Fixed: the walk certified a non-stationary point as an optimal QP answer (quasi-Newton MSS1),
   and the stationarity reading could excuse a residual as large as the gradient.** The terminal
@@ -76,6 +80,21 @@ reads the first level-2 heading as the release's version. At the release it beco
   subproblem answers (two main, two second-order) whose stationarity the data-scale cap had excused
   now leave kInexact and are accepted as such (+2 QP minor iterations, +46 certificate
   factorizations in `resolves`, 127 -> 173 over the 119 quasi-Newton cells; 0 in exact mode).
+  What the certificate speaks for, exactly: stationarity of the RETURNED x, lambda_e, lambda_i, z on
+  every column not held by a trust-region bound. The certificate reads the walk's effective problem,
+  where a trust-region-held variable is a pinned column priced by the bound's multiplier; the walk
+  then exports without that price (`QpSolution::tr_active`, `z(i) = 0`, by design), so on a
+  trust-region-held column the returned residual is that bound's multiplier and its SIGN is what is
+  certified, not its smallness. (`QpTerminalCertificate.
+  ATrustRegionHeldColumnReturnsItsBoundMultiplierAsTheResidual`.) The rounding floor also carries
+  the standard model's underflow term, (c_i + 4) denorm_min: a column whose products all underflow
+  to zero no longer reads a zero floor and a rounded-to-zero residual (`QpTerminalCertificate.
+  UnderflowingProductsDoNotHideAResidual`: a true residual of 500 denorm_min, previously certified at
+  a tolerance of denorm_min). `ExactAccumulator::value()` is now the exact sum correctly rounded
+  once (nearest, ties to even, from the integer digits with a sticky bit; subnormal results, overflow
+  to infinity and negative sums included), where it dropped all but the three leading 32-bit digits
+  (1 + 2^-53 + 2^-107 read 1, not 1 + 2^-52); the certificate's bound on it is unchanged and now
+  conservative. Tests: `ExactAccumulator.Value*`.
   Tests: `QpTerminalCertificate.HugeMultipliersDoNotExcuseAResidual`,
   `QpTerminalCertificate.HugeMultipliersHideHalfTheDataScale`,
   `QpTerminalCertificate.ANecessaryLargeMultiplierIsReadExactly`,

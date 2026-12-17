@@ -15,6 +15,8 @@
 #include <cmath>
 #include <limits>
 #include <optional>
+#include <string>
+#include <vector>
 
 #include <gtest/gtest.h>
 
@@ -788,6 +790,188 @@ SqpResult run_logged(const NlpModel &model, const SqpOptions &o, EscapeLog &log)
     return driver.solve(hven::detail::problem_ref(model), model.start_point());
 }
 
+// ---- Whole-state comparison of two solves (every row, the answer, every counter, the warm data)
+// ----
+
+// Equality of two readings: doubles bitwise with NaN equal to NaN, optionals by presence then
+// value, anything else by ==.
+template <class T> bool eq(const T &a, const T &b) { return a == b; }
+bool eq(double a, double b) { return same(a, b); }
+template <class T> bool eq(const std::optional<T> &a, const std::optional<T> &b) {
+    return a.has_value() == b.has_value() && (!a || eq(*a, *b));
+}
+bool eq(const Vec &a, const Vec &b) {
+    if (a.size() != b.size()) {
+        return false;
+    }
+    for (Index i = 0; i < a.size(); ++i) {
+        if (!same(a(i), b(i))) {
+            return false;
+        }
+    }
+    return true;
+}
+
+// Names of every SqpCounters field (the three tables, and the experimental block) that differs.
+std::vector<std::string> differing_counters(const SqpCounters &a, const SqpCounters &b) {
+    std::vector<std::string> out;
+#define HVEN_CMP(f, absent, doc)                                                                   \
+    if (!eq(a.f, b.f))                                                                             \
+        out.emplace_back(#f);
+    HVEN_SQP_COUNTERS_FIELDS(HVEN_CMP)
+#undef HVEN_CMP
+#define HVEN_CMP(f, absent, doc)                                                                   \
+    if (!eq(a.diagnostics.f, b.diagnostics.f))                                                     \
+        out.emplace_back("diagnostics." #f);
+    HVEN_SQP_DIAGNOSTIC_COUNTERS_FIELDS(HVEN_CMP)
+#undef HVEN_CMP
+#define HVEN_CMP(f, absent, doc)                                                                   \
+    if (!eq(a.diagnostics.ssn.f, b.diagnostics.ssn.f))                                             \
+        out.emplace_back("ssn." #f);
+    HVEN_SSN_COUNTERS_FIELDS(HVEN_CMP)
+#undef HVEN_CMP
+#define HVEN_CMP(f, absent, doc)                                                                   \
+    if (!eq(a.diagnostics.ipqp.f, b.diagnostics.ipqp.f))                                           \
+        out.emplace_back("ipqp." #f);
+    HVEN_IPQP_COUNTERS_FIELDS(HVEN_CMP)
+#undef HVEN_CMP
+#define HVEN_CMP(f, absent, doc)                                                                   \
+    if (!eq(a.diagnostics.terminal_certificate.f, b.diagnostics.terminal_certificate.f))           \
+        out.emplace_back("terminal_certificate." #f);
+    HVEN_TERMINAL_CERTIFICATE_COUNTERS_FIELDS(HVEN_CMP)
+#undef HVEN_CMP
+    if (!(a.diagnostics.experimental == b.diagnostics.experimental)) {
+        out.emplace_back("experimental");
+    }
+    return out;
+}
+
+void expect_same_rows(const SqpResult &a, const SqpResult &b) {
+    ASSERT_EQ(a.history.size(), b.history.size());
+    for (std::size_t k = 1; k < a.history.size(); ++k) {
+        SCOPED_TRACE(k);
+        const IterationRecord &ra = a.history[k];
+        const IterationRecord &rb = b.history[k];
+        EXPECT_EQ(ra.iteration, rb.iteration);
+        EXPECT_EQ(ra.recovering, rb.recovering);
+        EXPECT_EQ(ra.tier, rb.tier);
+        EXPECT_TRUE(eq(ra.f, rb.f));
+        EXPECT_TRUE(eq(ra.f_recovery, rb.f_recovery));
+        EXPECT_TRUE(eq(ra.stationarity_caller, rb.stationarity_caller));
+        EXPECT_TRUE(eq(ra.feasibility_caller, rb.feasibility_caller));
+        EXPECT_TRUE(eq(ra.complementarity_caller, rb.complementarity_caller));
+        EXPECT_TRUE(eq(ra.stationarity, rb.stationarity));
+        EXPECT_TRUE(eq(ra.feasibility, rb.feasibility));
+        EXPECT_TRUE(eq(ra.complementarity, rb.complementarity));
+        EXPECT_TRUE(eq(ra.step_norm, rb.step_norm));
+        EXPECT_EQ(ra.accepted, rb.accepted);
+        EXPECT_EQ(ra.soc, rb.soc);
+        EXPECT_EQ(ra.watchdog, rb.watchdog);
+        EXPECT_EQ(ra.rolled_back, rb.rolled_back);
+        EXPECT_EQ(ra.factorizations, rb.factorizations);
+        ASSERT_EQ(ra.sqp.has_value(), rb.sqp.has_value());
+        if (ra.sqp) {
+            const SqpIterationInfo &ia = *ra.sqp;
+            const SqpIterationInfo &ib = *rb.sqp;
+            EXPECT_EQ(ia.depth, ib.depth);
+            EXPECT_TRUE(eq(ia.trust_radius, ib.trust_radius));
+            EXPECT_TRUE(eq(ia.violation_l1, ib.violation_l1));
+            EXPECT_TRUE(eq(ia.regularization_dual, ib.regularization_dual));
+            EXPECT_EQ(ia.qp_solved, ib.qp_solved);
+            EXPECT_EQ(ia.qp_status, ib.qp_status);
+            EXPECT_EQ(ia.qp_inexact_reason, ib.qp_inexact_reason);
+            EXPECT_EQ(ia.qp_inexact_disposition, ib.qp_inexact_disposition);
+            EXPECT_EQ(ia.qp_minor_iterations, ib.qp_minor_iterations);
+            EXPECT_EQ(ia.active_set_size, ib.active_set_size);
+            EXPECT_EQ(ia.verdict, ib.verdict);
+            EXPECT_EQ(ia.elastic, ib.elastic);
+            EXPECT_EQ(ia.trust_region_binding, ib.trust_region_binding);
+            EXPECT_EQ(ia.step_limit_binding, ib.step_limit_binding);
+            EXPECT_EQ(ia.qp_second_order, ib.qp_second_order);
+        }
+        ASSERT_EQ(ra.diagnostics.sqp.has_value(), rb.diagnostics.sqp.has_value());
+        if (ra.diagnostics.sqp) {
+            const SqpIterationDiagnostics &da = *ra.diagnostics.sqp;
+            const SqpIterationDiagnostics &db = *rb.diagnostics.sqp;
+            EXPECT_EQ(da.mode, db.mode);
+            EXPECT_EQ(da.qp_factorizations, db.qp_factorizations);
+            EXPECT_EQ(da.elastic_clamped, db.elastic_clamped);
+            EXPECT_EQ(da.restoration_seed_used, db.restoration_seed_used);
+            EXPECT_TRUE(eq(da.ipqp_least_infeasible_primal, db.ipqp_least_infeasible_primal));
+            EXPECT_EQ(da.ipqp_farkas_corroborated, db.ipqp_farkas_corroborated);
+            EXPECT_EQ(da.active_set_delta, db.active_set_delta);
+            EXPECT_EQ(da.weak_active_rows, db.weak_active_rows);
+            EXPECT_EQ(da.near_active_rows, db.near_active_rows);
+            EXPECT_EQ(da.active_rows, db.active_rows);
+            EXPECT_EQ(da.active_lower_sides, db.active_lower_sides);
+            EXPECT_EQ(da.active_upper_sides, db.active_upper_sides);
+            EXPECT_TRUE(eq(da.switching_ratio, db.switching_ratio));
+            EXPECT_EQ(da.ladder.has_value(), db.ladder.has_value());
+            EXPECT_TRUE(eq(da.predicted_decrease, db.predicted_decrease));
+            EXPECT_TRUE(eq(da.f_trial, db.f_trial));
+            EXPECT_TRUE(eq(da.h_trial, db.h_trial));
+            EXPECT_TRUE(eq(da.soc_f, db.soc_f));
+            EXPECT_TRUE(eq(da.soc_h, db.soc_h));
+            EXPECT_TRUE(eq(da.h_lin, db.h_lin));
+            EXPECT_EQ(da.qp_minor_iterations_total, db.qp_minor_iterations_total);
+            EXPECT_EQ(da.qp_factorizations_total, db.qp_factorizations_total);
+        }
+    }
+}
+
+void expect_same_answer(const SqpResult &a, const SqpResult &b) {
+    EXPECT_EQ(a.status, b.status);
+    EXPECT_EQ(a.stop_reason, b.stop_reason);
+    EXPECT_EQ(a.message, b.message);
+    EXPECT_EQ(a.returned_best_iterate, b.returned_best_iterate);
+    EXPECT_EQ(a.returned_pre_restoration_point, b.returned_pre_restoration_point);
+    EXPECT_EQ(a.infeasibility_certified, b.infeasibility_certified);
+    EXPECT_TRUE(eq(a.x, b.x));
+    EXPECT_TRUE(eq(a.lambda, b.lambda));
+    EXPECT_TRUE(eq(a.z, b.z));
+    EXPECT_TRUE(eq(a.g, b.g));
+    EXPECT_TRUE(eq(a.f, b.f));
+    EXPECT_TRUE(eq(a.stationarity, b.stationarity));
+    EXPECT_TRUE(eq(a.feasibility, b.feasibility));
+    EXPECT_TRUE(eq(a.complementarity, b.complementarity));
+    EXPECT_EQ(a.iterations, b.iterations);
+    EXPECT_EQ(a.work.objective_evals, b.work.objective_evals);
+    EXPECT_EQ(a.work.gradient_evals, b.work.gradient_evals);
+    EXPECT_EQ(a.work.constraint_evals, b.work.constraint_evals);
+    EXPECT_EQ(a.work.jacobian_evals, b.work.jacobian_evals);
+    EXPECT_EQ(a.work.hessian_evals, b.work.hessian_evals);
+    EXPECT_EQ(a.work.factorizations, b.work.factorizations);
+    EXPECT_TRUE(eq(a.convergence.stationarity, b.convergence.stationarity));
+    EXPECT_TRUE(eq(a.convergence.feasibility, b.convergence.feasibility));
+    EXPECT_TRUE(eq(a.convergence.complementarity, b.convergence.complementarity));
+    EXPECT_TRUE(eq(a.convergence.kkt_residual, b.convergence.kkt_residual));
+}
+
+void expect_same_warm_state(const SqpResult &a, const SqpResult &b) {
+    const detail::SqpWarmState &wa = detail::SqpWarmAccess::state(a.sqp_warm_start);
+    const detail::SqpWarmState &wb = detail::SqpWarmAccess::state(b.sqp_warm_start);
+    EXPECT_TRUE(eq(wa.x, wb.x));
+    EXPECT_TRUE(eq(wa.lambda_e, wb.lambda_e));
+    EXPECT_TRUE(eq(wa.lambda_i, wb.lambda_i));
+    EXPECT_TRUE(eq(wa.z, wb.z));
+    EXPECT_EQ(wa.ineq_active, wb.ineq_active);
+    EXPECT_EQ(wa.bound_active, wb.bound_active);
+    EXPECT_EQ(wa.qp_working_set.bound_state(), wb.qp_working_set.bound_state());
+    EXPECT_EQ(wa.qp_working_set.active_ineq(), wb.qp_working_set.active_ineq());
+    EXPECT_TRUE(eq(wa.funnel_width, wb.funnel_width));
+    EXPECT_TRUE(eq(wa.tr_radius, wb.tr_radius));
+    EXPECT_TRUE(eq(wa.primal_delta, wb.primal_delta));
+    EXPECT_TRUE(eq(wa.dual_mu, wb.dual_mu));
+    EXPECT_EQ(wa.structure_hash, wb.structure_hash);
+    EXPECT_EQ(wa.hot == nullptr, wb.hot == nullptr);
+    EXPECT_TRUE(eq(wa.prox_center_x, wb.prox_center_x));
+    EXPECT_TRUE(eq(wa.prox_center_lambda, wb.prox_center_lambda));
+    EXPECT_TRUE(eq(wa.prox_sigma, wb.prox_sigma));
+    EXPECT_EQ(wa.has_prox_center, wb.has_prox_center);
+    EXPECT_EQ(wa.valid, wb.valid);
+    EXPECT_TRUE(eq(wa.column_factors, wb.column_factors));
+}
+
 } // namespace
 
 // MISSIZED OR NON-FINITE BOUND PRICES, MISSIZED ACTIVITY (finding 1): a walk answer whose z is
@@ -839,8 +1023,14 @@ TEST(SqpAnswerSourceSeam, ARefusedWalkAnswerLeavesNoHotHandle) {
 // source guard (a NaN equality multiplier, with a certified export reported at a bound), and one
 // whose first walk answer is ended by the seam's stand-in for the walk's own N3 exit
 // (SqpLadderSeam::fail_walk_qps: kNumericalError, multipliers cleared, the iterate kept, the
-// border cache invalidated). From there on the two solves are the same solve: every later row
-// (its subproblem's status, step, radius, cost), the answer, the counters and the warm data.
+// border cache invalidated). From there on the two solves are the same solve: EVERY later row
+// (all its fields, the sqp info and diagnostics), the whole answer, EVERY counter in the three
+// counter tables and the experimental block, and every field of the warm data. No difference is
+// legitimate: the guard charges no counter of its own on the walk route.
+// The answer's `ineq_active` and `tr_active` are the one thing NOT compared here: the driver reads
+// them only from an answer it accepts as a step, so after a refusal nothing observable at this
+// level depends on them; they are held by `QpAnswerGuard.ARefusedWalkAnswerIsTheWalksFailedExit
+// InTheAnswerAndTheEngine` (tests/sqp), which fails when a refusal alters either.
 TEST(SqpAnswerSourceSeam, ARefusedAnswerLeavesWhatAFailedSolveLeaves) {
     const auto solve = [](bool refused) {
         const SeamReset guard;
@@ -860,36 +1050,13 @@ TEST(SqpAnswerSourceSeam, ARefusedAnswerLeavesWhatAFailedSolveLeaves) {
     const SqpResult b = solve(false);
     ASSERT_EQ(first_qp_status(a), QpStatus::kNumericalError);
     ASSERT_EQ(first_qp_status(b), QpStatus::kNumericalError);
-    ASSERT_EQ(a.history.size(), b.history.size());
-    for (std::size_t k = 1; k < a.history.size(); ++k) {
-        SCOPED_TRACE(k);
-        const auto &ra = a.history[k];
-        const auto &rb = b.history[k];
-        EXPECT_EQ(ra.f, rb.f);
-        EXPECT_EQ(ra.step_norm, rb.step_norm);
-        EXPECT_EQ(ra.factorizations, rb.factorizations);
-        ASSERT_EQ(ra.sqp.has_value(), rb.sqp.has_value());
-        if (ra.sqp) {
-            EXPECT_EQ(ra.sqp->qp_status, rb.sqp->qp_status);
-            EXPECT_EQ(ra.sqp->qp_minor_iterations, rb.sqp->qp_minor_iterations);
-            EXPECT_TRUE(same(ra.sqp->trust_radius, rb.sqp->trust_radius));
-            EXPECT_EQ(ra.sqp->active_set_size, rb.sqp->active_set_size);
-        }
-    }
-    EXPECT_EQ(a.status, b.status);
-    EXPECT_EQ(a.x, b.x);
-    EXPECT_EQ(a.lambda, b.lambda);
-    EXPECT_EQ(a.counters.major_iters, b.counters.major_iters);
-    EXPECT_EQ(a.counters.qp_minor_iters, b.counters.qp_minor_iters);
-    EXPECT_EQ(a.counters.factorizations, b.counters.factorizations);
-    const detail::SqpWarmState &wa = detail::SqpWarmAccess::state(a.sqp_warm_start);
-    const detail::SqpWarmState &wb = detail::SqpWarmAccess::state(b.sqp_warm_start);
-    EXPECT_EQ(wa.x, wb.x);
-    EXPECT_EQ(wa.lambda_e, wb.lambda_e);
-    EXPECT_EQ(wa.lambda_i, wb.lambda_i);
-    EXPECT_EQ(wa.z, wb.z);
-    EXPECT_EQ(wa.bound_active, wb.bound_active);
-    EXPECT_EQ(wa.hot == nullptr, wb.hot == nullptr);
+    // No counter is allowed to differ: the refusal (a guard that charges no counter of its own on
+    // the walk route) and the forced failure leave the same census, in all three counter tables and
+    // the experimental block. Were one legitimately different, it would be named here.
+    EXPECT_EQ(differing_counters(a.counters, b.counters), std::vector<std::string>{});
+    expect_same_rows(a, b);
+    expect_same_answer(a, b);
+    expect_same_warm_state(a, b);
 }
 
 // THE LIFTED FACE GUARD (qn_lift_bridge.cpp, refine_on_face): a NaN in an auxiliary entry of a

@@ -618,3 +618,83 @@ TEST(QpTerminalCertificate, DumpCarriesTheReasonOfAFailedReadingOnly) {
     EXPECT_EQ(result_line(&failed), none + " tcr=7");
     fs::remove_all(dir);
 }
+
+// UNDERFLOW IN THE ROUNDING FLOOR (v0.2.1 review). Column 0 of 1000 equality rows
+// 2^-537 x0 + x_j = 0 at x = 0, lambda_j = 2^-538: every product 2^-537 * 2^-538 = 2^-1075 is half
+// of denorm_min and rounds to zero (ties to even), so the double residual, the term magnitudes and
+// the floor c u m all read 0 while the true residual is 1000 * 2^-1075 = 500 denorm_min. With the
+// tolerance at denorm_min (tau_S = 10 denorm_min) that is 50 tau_S. The floor carries the standard
+// model's underflow term (c + 4) denorm_min, which exceeds tau_S s, so the column is read exactly
+// and refused; without the term the certificate held.
+TEST(QpTerminalCertificate, UnderflowingProductsDoNotHideAResidual) {
+    constexpr Index kRows = 1000;
+    const Index n = kRows + 1;
+    const double d = std::numeric_limits<double>::denorm_min();
+    Eigen::MatrixXd Ae = Eigen::MatrixXd::Zero(kRows, n);
+    Vec g = Vec::Zero(n);
+    Vec le(kRows);
+    for (Index j = 0; j < kRows; ++j) {
+        Ae(j, 0) = std::ldexp(1.0, -537);
+        Ae(j, j + 1) = 1.0;
+        g(j + 1) = -std::ldexp(1.0, -538);
+        le(j) = std::ldexp(1.0, -538);
+    }
+    const Eigen::MatrixXd H = Eigen::MatrixXd::Zero(n, n);
+    const QpProblem qp = make_qp(H, g, Ae, Vec::Zero(kRows), none(n), Vec(0),
+                                 Vec::Constant(n, -10.0), Vec::Constant(n, 10.0));
+    const WorkingSet ws(n, 0);
+    QpOptions opts;
+    opts.optimality_tol = d;
+    const auto c = read(qp, ws, Vec::Zero(n), le, Vec(0), Vec::Zero(n), true, kInf, opts);
+    EXPECT_FALSE(c.holds);
+    EXPECT_EQ(c.reason, R::kStationarity);
+    EXPECT_GE(c.exact_columns, 1);
+    // Nothing underflows for ordinary data: the same rows at ordinary magnitudes hold as before.
+    Vec g2 = Vec::Zero(n);
+    Vec le2(kRows);
+    for (Index j = 0; j < kRows; ++j) {
+        g2(j + 1) = -std::ldexp(1.0, -30);
+        le2(j) = std::ldexp(1.0, -30);
+    }
+    Eigen::MatrixXd Ae2 = Ae;
+    for (Index j = 0; j < kRows; ++j) {
+        Ae2(j, 0) = 0.0;
+    }
+    const QpProblem qp2 = make_qp(H, g2, Ae2, Vec::Zero(kRows), none(n), Vec(0),
+                                  Vec::Constant(n, -10.0), Vec::Constant(n, 10.0));
+    const auto c2 = read(qp2, ws, Vec::Zero(n), le2, Vec(0), Vec::Zero(n));
+    EXPECT_TRUE(c2.holds) << certificate_refusal_name(c2.reason) << " " << c2.stationarity;
+    EXPECT_EQ(c2.exact_columns, 0);
+}
+
+// WHAT IS CERTIFIED ABOUT z ON A TRUST-REGION-HELD COLUMN (v0.2.1 review; QpSolution::tr_active).
+// min -x0 + 1/2 (x1 - 0.5)^2 with the box unbounded and the trust radius 1 about the start 0: the
+// answer is x0 = 1, held by the upper trust-region bound. The walk certifies the effective problem
+// (the bound priced) and exports without that price, by design: z(0) = 0, bound_state kFree,
+// tr_active(0). So the RETURNED residual at column 0 is the bound's multiplier, -1 -- right-signed
+// for an upper bound (z <= 0) -- and stationarity holds on column 1, which no trust-region bound
+// holds. The returned multipliers do NOT satisfy stationarity at column 0, and nothing claims they
+// do.
+TEST(QpTerminalCertificate, ATrustRegionHeldColumnReturnsItsBoundMultiplierAsTheResidual) {
+    Eigen::MatrixXd H = Eigen::MatrixXd::Zero(2, 2);
+    H(1, 1) = 1.0;
+    const QpProblem qp = make_qp(H, v({-1.0, -0.5}), none(2), Vec(0), none(2), Vec(0),
+                                 v({-kInf, -kInf}), v({kInf, kInf}));
+    QpOptions opts;
+    opts.trust_region_radius = 1.0;
+    const QpEngine engine(opts, 1, hven::linear::DensePolicy::kNever,
+                          hven::detail::QpExperimental{});
+    const QpSolution s = engine.solve(qp);
+    ASSERT_EQ(s.status, QpStatus::kOptimal);
+    EXPECT_TRUE(s.certificate.holds);
+    ASSERT_EQ(s.tr_active.size(), 2u);
+    EXPECT_TRUE(s.tr_active[0]);
+    EXPECT_FALSE(s.tr_active[1]);
+    EXPECT_EQ(s.x(0), 1.0);
+    EXPECT_EQ(s.z(0), 0.0);
+    EXPECT_EQ(s.bound_state[0], BoundState::kFree);
+    const Vec res = Vec(qp.H.selfadjointView<Eigen::Upper>() * s.x) + qp.g;
+    EXPECT_NEAR(res(0), -1.0, 1e-12); // the trust-region bound's multiplier, SIGN certified (<= 0)
+    EXPECT_LE(res(0), 0.0);
+    EXPECT_NEAR(res(1) - s.z(1), 0.0, 1e-9); // stationarity off the trust-region-held column
+}
