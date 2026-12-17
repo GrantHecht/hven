@@ -3590,6 +3590,11 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
     // Fresh phase, no restoration episode yet: a stash from an earlier phase is
     // never the entry point of this one (M8 AP-5 G2).
     this->resto_stash_.valid = false;
+    // A restoration phase never outlives the solve phase it began in, but an exception can end
+    // one without its exit: its tightened tolerances and acceptance-history mu are dropped here,
+    // also for a solve with no restoration (whose phase-boundary reset skips them).
+    this->resto_tol_factor_ = 1.0;
+    this->resto_history_mu_valid_ = false;
 
     Eigen::VectorXd Temp(this->kkt_dim_);
 

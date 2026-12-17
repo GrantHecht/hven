@@ -2,6 +2,9 @@
 
 ### Unreleased (0.2.1)
 
+- **Fixed (`advanced.restoration_mode = l1_nested`): a restoration phase's tightened tolerances
+  outlived an exception.** A solve an exception ended inside a nested phase that had tightened its tolerances left them tightened for
+  the next solve on the same solver when that solve had no restoration.
 - **Fixed (`advanced.restoration_mode = l1_nested`): a `return_best` exit inside restoration
   reports the best iterate's constraint values and diagnostics.** The substituted best iterate
   lies outside restoration, but the result emptied its declared constraint values and

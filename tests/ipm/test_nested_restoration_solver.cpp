@@ -1138,6 +1138,63 @@ TEST(NestedRestorationSolver, ARefusedFeasiblePhasePointTightensOnceThenFails) {
     }
 }
 
+// The tightened tolerance belongs to the phase: a solve an exception ends inside a tightened phase
+// (no exit runs) must not hand it to the next solve on the same object, also not to one without
+// restoration (no restoration phase-boundary reset runs there). Before the repair the next solve's
+// convergence test ran at 1e-2 times its tolerances.
+TEST(NestedRestorationSolver, AnExceptionInsideATightenedPhaseLeavesTheNextSolveUntightened) {
+    struct Thrown {};
+    int tightened = 0;
+    for (const auto &[name, options] : nested_configurations()) {
+        SCOPED_TRACE(name);
+        hven::IpmOptions o = options;
+        o.common.verbosity = hven::Verbosity::kSilent;
+        o.common.threads = 1;
+        o.phases = {hven::IpmPhase::kOptimize};
+        hven::IpmSolver solver(o);
+        IpmSolverImpl &impl = hven::detail::IpmSolverAccess::impl(solver);
+        RecordingWrapper *wrapper = nullptr;
+        std::vector<Eigen::VectorXd> rows;
+        solver.set_iteration_callback([&](const hven::IterationEvent &e) {
+            auto &acc = NestedRestorationProbe::acceptance(impl);
+            if (wrapper == nullptr) {
+                auto w = std::make_unique<RecordingWrapper>(std::move(acc), impl, kRefuseReturns);
+                wrapper = w.get();
+                wrapper->rows_ = &rows;
+                acc = std::move(w);
+            }
+            rows.emplace_back(e.x);
+            if (NestedRestorationProbe::nested_active(impl) &&
+                NestedRestorationProbe::tolerance_factor(impl) != 1.0)
+                throw Thrown{};
+            return hven::CallbackAction::kContinue;
+        });
+        const auto program =
+            hven::detail::make_nlp_program(std::make_shared<WaechterBieglerExample>());
+        bool thrown = false;
+        try {
+            (void)solver.solve(hven::detail::problem_ref(*program), kStart);
+        } catch (const Thrown &) {
+            thrown = true;
+        }
+        if (!thrown)
+            continue; // this configuration never tightens from this start
+        ++tightened;
+        solver.clear_iteration_callback();
+        hven::IpmOptions plain = o;
+        plain.advanced.restoration_mode = hven::IpmRestorationMode::kOff;
+        solver.set_options(plain);
+        const hven::IpmResult again = solver.solve(hven::detail::problem_ref(*program), kStart);
+        EXPECT_EQ(NestedRestorationProbe::tolerance_factor(impl), 1.0);
+        hven::IpmSolver fresh(plain);
+        const hven::IpmResult reference = fresh.solve(hven::detail::problem_ref(*program), kStart);
+        EXPECT_EQ(again.status, reference.status);
+        EXPECT_EQ(again.iterations, reference.iterations);
+        EXPECT_EQ(again.x, reference.x);
+    }
+    EXPECT_GT(tightened, 0) << "non-vacuous: some configuration tightens its phase";
+}
+
 // Delegates to the solver's mechanism; on every step computed inside the nested phase, records
 // the worst violation of the slack rows' linearized complementarity
 // lambda ds + s dlambda = mu - s lambda at the mu the step is computed with (the direction as the
