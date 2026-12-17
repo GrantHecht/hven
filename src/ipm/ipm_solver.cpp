@@ -4433,7 +4433,10 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
                     this->emit_iter(*sink, iters);
                     Printtimer.stop();
                 }
-                if (rb_applies(ExitCode)) {
+                // Only a recorded best is substituted: a phase that entered restoration before the
+                // tracker ran has none, and BestXSL is then empty or a previous phase's (as at the
+                // G-RB door).
+                if (rb_applies(ExitCode) && best_recorded) {
                     XSL = BestXSL;
                     RHS = BestRHS;
                     this->bound_duals_ = this->best_bound_duals_scratch_;
@@ -4534,7 +4537,7 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
                 Printtimer.stop();
             }
 
-            if (rb_applies(ExitCode)) {
+            if (rb_applies(ExitCode) && best_recorded) {
                 XSL = BestXSL;
                 RHS = BestRHS;
                 this->bound_duals_ = this->best_bound_duals_scratch_;
@@ -6284,7 +6287,7 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
                 ++terminal_rows;
             }
 
-            if (rb_applies(ExitCode)) {
+            if (rb_applies(ExitCode) && best_recorded) {
                 XSL = BestXSL;
                 RHS = BestRHS;
                 this->bound_duals_ = this->best_bound_duals_scratch_;
@@ -6649,9 +6652,12 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
     // A non-finite abort with return_best on substitutes the best iterate in full
     // when one was recorded (best_substituted, set at the abort); with none
     // (abort_without_best) it returns the failed point and claims nothing.
+    // With no recorded best nothing was substituted, and BestIter is not a row of this phase's
+    // walk: the row is the last one, as the point is.
     const bool return_best_applied =
         (rb_applies(ExitCode) && this->last_stop_reason_ != IpmPhaseStop::kCallbackStop &&
-         this->last_stop_reason_ != IpmPhaseStop::kStopRequested && !abort_without_best) ||
+         this->last_stop_reason_ != IpmPhaseStop::kStopRequested && !abort_without_best &&
+         best_recorded) ||
         stop_best_applied;
     const int retiter = return_best_applied ? BestIter : static_cast<int>(iters.size()) - 1;
     // THE ROW THE RESULT DESCRIBES: the restoration-entry stash's when a token

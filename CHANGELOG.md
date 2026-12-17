@@ -2,6 +2,10 @@
 
 ### Unreleased (0.2.1)
 
+- **Fixed (`advanced.restoration_mode = l1_nested`): `return_best` before the first recorded
+  best iterate.** A phase that entered restoration before its best-iterate tracker recorded a row
+  substituted an empty best iterate and crashed; now nothing is substituted and the result
+  describes the last row.
 - **Fixed (`advanced.restoration_mode = l1_nested`): a restoration phase's tightened tolerances
   outlived an exception.** A solve an exception ended inside a nested phase that had tightened its tolerances left them tightened for
   the next solve on the same solver when that solve had no restoration.

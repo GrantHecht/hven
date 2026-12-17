@@ -556,6 +556,50 @@ TEST(IpmNoNumericsSeam, ALadderEndingWithoutNumericsReturnsTheBestIterateUnderRe
     EXPECT_TRUE(r.x.allFinite());
 }
 
+// The 0.2.1 search (nested restoration on) with return_best: the first factorization leaves no
+// numerics, so restoration is entered before the best-iterate tracker has recorded a row. The
+// solve must end without substituting a best it never recorded (it read an empty snapshot, a
+// segfault, before the guard) and must not claim one.
+TEST(IpmNoNumericsSeam, TheNewSearchUnderReturnBestSurvivesARefusalBeforeTheFirstRecord) {
+    // The 0.2.1 search, written out (it reached the crash: nested restoration entered before the
+    // best tracker recorded a row).
+    hven::IpmOptions o;
+    o.barrier_initial = 0.1;
+    o.advanced.restoration_mode = hven::IpmRestorationMode::kL1Nested;
+    o.advanced.max_second_order_corrections = 4;
+    for (const char *k :
+         {"ipm.line_search_alpha_min", "ipm.perturbed_pivot_curvature_test",
+          "ipm.barrier_model_slope", "ipm.slack_multiplier_clamp", "ipm.primal_divergence_test",
+          "ipm.undamped_bound_multiplier_step", "ipm.monotone_barrier",
+          "ipm.published_inertia_correction", "ipm.step_residual_test"})
+        o.experimental.set(k, "true");
+    o.experimental.set("ipm.slack_reset_rule", "2");
+    o.common.verbosity = hven::Verbosity::kSilent;
+    o.linear.dense_policy = DensePolicy::kAlways;
+    o.common.return_best = hven::ReturnBest::kOnAnyNonOptimal;
+    RecordedSolve run;
+    {
+        const Armed armed(1);
+        ASSERT_NO_THROW(run = solve_hs071_dense(o));
+    }
+    const hven::IpmResult &r = run.result;
+    EXPECT_NE(r.status, hven::SolveStatus::kOptimal) << r.message;
+    ASSERT_EQ(r.x.size(), 4);
+    EXPECT_TRUE(r.x.allFinite());
+    EXPECT_FALSE(r.returned_best_iterate) << r.message;
+    // No best was substituted, so the result describes the last row, as without return_best.
+    o.common.return_best = hven::ReturnBest::kNever;
+    RecordedSolve plain;
+    {
+        const Armed armed(1);
+        ASSERT_NO_THROW(plain = solve_hs071_dense(o));
+    }
+    EXPECT_EQ(r.x, plain.result.x);
+    EXPECT_EQ(r.convergence.stationarity, plain.result.convergence.stationarity);
+    EXPECT_EQ(r.convergence.feasibility, plain.result.convergence.feasibility);
+    EXPECT_EQ(r.convergence.complementarity, plain.result.convergence.complementarity);
+}
+
 // Restoration configured: the numeric refusal at the first iteration enters it, with no step and
 // no throw. The injectors stay armed, so every later factorization -- restoration's own -- leaves
 // no numerics too. Under the nested strategy the next refusal re-centres the elastic pairs (its
