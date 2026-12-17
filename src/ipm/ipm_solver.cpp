@@ -2899,6 +2899,13 @@ hven::detail::IpmSolverImpl::DeclaredPoint hven::detail::IpmSolverImpl::declared
     if (this->inequal_cons_ > 0) {
         lambda_i_declared = Eigen::VectorXd(v_xsl.iq_lmults()) / scale;
     }
+    // `ipm.gradient_scaling`: the caller's rows' prices (no-op off). The fixing rows sit after the
+    // user rows, so their factors are the tail.
+    if (this->grad_scaling_.active) {
+        this->unscale_row_blocks(&lambda_e_declared, &lambda_i_declared, nullptr, nullptr);
+        if (fixed_lambda.size() > 0 && this->grad_scaling_.eq_rows.size() == this->equal_cons_)
+            fixed_lambda.array() *= this->grad_scaling_.eq_rows.tail(fixing_rows).array();
+    }
 
     // (3) The bound price, folded from the two per-side multipliers with
     //     the signs the stationarity convention forces, scattered to
@@ -2980,6 +2987,8 @@ hven::detail::IpmSolverImpl::DeclaredPoint hven::detail::IpmSolverImpl::declared
         if (this->inequal_cons_ > 0) {
             ci_declared = v_rhs.iq_cons() - v_xsl.slacks();
         }
+        // `ipm.gradient_scaling`: the caller's rows (no-op off).
+        this->unscale_row_blocks(nullptr, nullptr, &ce_declared, &ci_declared);
         if (restoration_contaminated) {
             // The rows this right-hand side carries are the restoration
             // subproblem's condensed residuals, not the declared ones.
@@ -6738,9 +6747,13 @@ void hven::detail::IpmSolverImpl::apply_staged_multipliers(Eigen::VectorXd &XSL,
     const double scale = this->solve_obj_scale_;
     KktVector v_xsl = kkt_view(XSL);
     if (this->equal_cons_ > 0) {
-        Eigen::VectorXd clamped_eq = (scale == 1.0 ? eq_mults : Eigen::VectorXd(eq_mults * scale))
-                                         .cwiseMax(-kSeededMultiplierMax)
-                                         .cwiseMin(kSeededMultiplierMax);
+        Eigen::VectorXd engine_eq = scale == 1.0 ? eq_mults : Eigen::VectorXd(eq_mults * scale);
+        // `ipm.gradient_scaling`: the caller's prices on the engine's rows, lambda~ = sf lambda /
+        // s.
+        if (this->grad_scaling_.active)
+            engine_eq.array() /= this->grad_scaling_.eq_rows.head(engine_eq.size()).array();
+        Eigen::VectorXd clamped_eq =
+            engine_eq.cwiseMax(-kSeededMultiplierMax).cwiseMin(kSeededMultiplierMax);
         if (eq_mults.size() == this->equal_cons_) {
             v_xsl.eq_lmults() = clamped_eq;
         } else {
@@ -6751,7 +6764,9 @@ void hven::detail::IpmSolverImpl::apply_staged_multipliers(Eigen::VectorXd &XSL,
         }
     }
     for (int i = 0; i < this->inequal_cons_; i++) {
-        const double seeded = scale == 1.0 ? iq_mults[i] : iq_mults[i] * scale;
+        double seeded = scale == 1.0 ? iq_mults[i] : iq_mults[i] * scale;
+        if (this->grad_scaling_.active)
+            seeded /= this->grad_scaling_.ineq_rows[i];
         v_xsl.iq_lmults()[i] =
             std::clamp(seeded, kSeededInequalityMultiplierFloor, kSeededMultiplierMax);
     }
@@ -7234,7 +7249,7 @@ void hven::detail::IpmSolverImpl::unscale_reported_outputs() {
     // was evaluated at would report an objective and duals belonging to no
     // problem.
     const double scale = this->solve_obj_scale_;
-    if (scale == 1.0) {
+    if (scale == 1.0 && !this->grad_scaling_.active) {
         // The default, and the one case where the division would be the only
         // floating-point operation on this path. Skipped so the default path
         // is not merely bit-identical but arithmetically untouched.
@@ -7244,6 +7259,99 @@ void hven::detail::IpmSolverImpl::unscale_reported_outputs() {
     hven::detail::engine_rows(this->result_).lambda_e /= scale;
     hven::detail::engine_rows(this->result_).lambda_i /= scale;
     this->result_.z /= scale;
+    // Under `ipm.gradient_scaling` the rows carry their factors too: the multipliers and the
+    // constraint values go back to the caller's rows (the equality blocks still hold the fixing
+    // rows here; they are split off below).
+    auto &rows = hven::detail::engine_rows(this->result_);
+    this->unscale_row_blocks(&rows.lambda_e, &rows.lambda_i, &rows.ce, &rows.ci);
+}
+
+void hven::detail::IpmSolverImpl::unscale_row_blocks(Eigen::VectorXd *lambda_e,
+                                                     Eigen::VectorXd *lambda_i, Eigen::VectorXd *ce,
+                                                     Eigen::VectorXd *ci) const {
+    const detail::ProblemScaling &g = this->grad_scaling_;
+    if (!g.active)
+        return;
+    // A block is converted only at the width the factors were taken over (equal_cons_ rows, or
+    // the user rows at its head); an emptied block stays empty.
+    const auto mul = [](Eigen::VectorXd *v, const Eigen::VectorXd &f) {
+        if (v != nullptr && v->size() > 0 && v->size() <= f.size())
+            v->array() *= f.head(v->size()).array();
+    };
+    const auto div = [](Eigen::VectorXd *v, const Eigen::VectorXd &f) {
+        if (v != nullptr && v->size() > 0 && v->size() <= f.size())
+            v->array() /= f.head(v->size()).array();
+    };
+    mul(lambda_e, g.eq_rows);
+    mul(lambda_i, g.ineq_rows);
+    div(ce, g.eq_rows);
+    div(ci, g.ineq_rows);
+}
+
+void hven::detail::IpmSolverImpl::install_gradient_scaling(const Eigen::VectorXd &x) {
+    this->grad_scaling_ = detail::ProblemScaling{};
+    this->nlp_->set_row_scaling(Eigen::VectorXd(), Eigen::VectorXd());
+    if (!this->experimental_.gradient_scaling)
+        return;
+    const int pv = this->primal_vars_;
+    const int r0 = pv + this->slack_vars_;
+    const int ec = this->equal_cons_;
+    const int ic = this->inequal_cons_;
+    // One first-order evaluation at x (multipliers zero, objective weight 1) into the KKT
+    // buffer, whose values are put back afterwards: the gradient's inf-norm and each
+    // constraint row's Jacobian inf-norm, read off the entries pairing a primal column with that
+    // row (in either triangle; the solver's own coefficients never pair a primal column with a
+    // constraint row).
+    auto &K = this->kkt_sol_.matrix();
+    const Eigen::VectorXd saved = Eigen::Map<const Eigen::VectorXd>(K.valuePtr(), K.nonZeros());
+    Eigen::Map<Eigen::VectorXd>(K.valuePtr(), K.nonZeros()).setZero();
+    Eigen::VectorXd XSL = Eigen::VectorXd::Zero(this->kkt_dim_);
+    XSL.head(pv) = x;
+    Eigen::VectorXd RHS = Eigen::VectorXd::Zero(this->kkt_dim_);
+    double val = 0.0;
+    bool evaluated = true;
+    try {
+        this->assemble_dispatch(kRequestFirstOrderKkt, 1.0, XSL, val, RHS.head(pv), RHS, K);
+    } catch (const EvaluationError &) {
+        evaluated = false; // Ipopt: no factor from a failed evaluation
+    }
+    Eigen::VectorXd eq_norms = Eigen::VectorXd::Zero(ec);
+    Eigen::VectorXd iq_norms = Eigen::VectorXd::Zero(ic);
+    const auto take = [&](Eigen::Index row, double v) {
+        const Eigen::Index j = row - r0;
+        double &m = j < ec ? eq_norms[j] : iq_norms[j - ec];
+        m = std::max(m, std::abs(v));
+    };
+    for (Eigen::Index r = 0; r < K.outerSize(); ++r)
+        for (Eigen::SparseMatrix<double, Eigen::RowMajor>::InnerIterator it(K, r); it; ++it) {
+            if (r < pv && it.col() >= r0)
+                take(it.col(), it.value());
+            else if (it.col() < pv && r >= r0)
+                take(r, it.value());
+        }
+    Eigen::Map<Eigen::VectorXd>(K.valuePtr(), K.nonZeros()) = saved;
+    // A non-finite norm (or a failed evaluation) maps to the factor 1 (compute_problem_scaling).
+    const double g_norm = evaluated && pv > 0 ? RHS.head(pv).cwiseAbs().maxCoeff() : 0.0;
+    if (!evaluated) {
+        eq_norms.setZero();
+        iq_norms.setZero();
+    }
+    // Ipopt's nlp_scaling_max_gradient and nlp_scaling_min_value defaults (W&B 2006 Sec. 3.8:
+    // g_max = 100); the objective factor is one-sided as Ipopt's (never above 1).
+    constexpr double kMaxGradient = 100.0;
+    constexpr double kMinFactor = 1e-8;
+    detail::ScalingRule rule;
+    rule.max_gradient = kMaxGradient;
+    rule.factor_limit = 1.0 / kMinFactor;
+    rule.amplify_objective = false;
+    this->grad_scaling_ =
+        detail::compute_problem_scaling_from_norms(g_norm, eq_norms, iq_norms, rule);
+    this->solve_obj_scale_ = opts_.objective_scale * this->grad_scaling_.obj;
+    // Rows that all keep the factor 1 install nothing (Ipopt leaves dc/dd unset then).
+    const bool rows_scaled = (this->grad_scaling_.eq_rows.array() != 1.0).any() ||
+                             (this->grad_scaling_.ineq_rows.array() != 1.0).any();
+    if (rows_scaled)
+        this->nlp_->set_row_scaling(this->grad_scaling_.eq_rows, this->grad_scaling_.ineq_rows);
 }
 
 // THE PHASE-STEP LIST IpmOptions::phases names (M6 W5 T8.4).
@@ -7859,6 +7967,10 @@ hven::IpmResult hven::detail::IpmSolverImpl::run_phase_sequence(NonLinearProgram
     const Eigen::VectorXd &start_x = have_warm ? detail::WarmStartAccess::primal(warm) : x;
     Eigen::VectorXd x_solver(this->primal_vars_);
     this->nlp_->gather_reduced_x(start_x, x_solver);
+
+    // The experimental `ipm.gradient_scaling`, from the caller's start point before the push
+    // below moves it (Ipopt's GradientScaling evaluates the unmodified start point).
+    this->install_gradient_scaling(x_solver);
 
     // Into the interior of the declared variable bounds, and seed the bound
     // multipliers there. Runs once per solve, after the gather (so it works in

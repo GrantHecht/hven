@@ -10,6 +10,16 @@
   phase starts with no delta_w^last (experimental `ipm.published_inertia_correction`) and no
   degeneracy latch, and the return puts the original problem's back, as Ipopt's restoration
   algorithm has its own perturbation handler.
+- **Added: experimental `ipm.gradient_scaling` (id 21; off by default).** Waechter-Biegler 2006
+  Sec. 3.8 / Ipopt's gradient-based scaling: at the caller's start point the objective is scaled
+  by min(1, 100 / ||grad f||_inf) and each constraint row by min(1, 100 / ||grad c_j||_inf) (floor
+  1e-8; the rule is the SQP scaler's, `compute_problem_scaling_from_norms`). The objective factor
+  multiplies `objective_scale`. The convergence tests compare the scaled problem's stationarity,
+  feasibility and complementarity with the tolerances (Ipopt's additional unscaled tests are not
+  applied); the result (x, f, multipliers, constraint values, diagnostics) and the iteration
+  events are in the caller's units; a warm start's multipliers are taken in the caller's units.
+  The iteration records' `*_caller` feasibility is the scaled rows' (known gap). Id 19 is the
+  SQP branch's key.
 
 ## 0.2.0 — M8: the interface break and the final API round
 

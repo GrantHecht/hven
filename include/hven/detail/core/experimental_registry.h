@@ -274,7 +274,22 @@
       "False (the default): the first shift is at least advanced.inertia_correction_initial "      \
       "(1e-5) in every correction, it grows by 8 then 64, at most "                                \
       "advanced.max_inertia_correction_attempts times, and advanced.skip_unperturbed_attempts "    \
-      "skips the unshifted factorization in 3 of 4 iterations after four shifted ones.")
+      "skips the unshifted factorization in 3 of 4 iterations after four shifted ones.")      \
+    /* Ids 19 (the SQP branch's) and 20 are taken; this one is 21. */                            \
+    X(21, gradient_scaling, false, false, r_any(), "0.2.1",                                       \
+      "EXPERIMENTAL -- the default is pending a ruling on the evidence. True: the problem is "    \
+      "scaled by the gradient-based rule of Waechter-Biegler 2006 Sec. 3.8 (Ipopt's "             \
+      "nlp_scaling_method gradient-based, nlp_scaling_max_gradient 100, nlp_scaling_min_value "    \
+      "1e-8), computed once per solve from the derivatives at the caller's start point before it " \
+      "is moved into the bounds: the objective is multiplied by min(1, 100 / ||grad f||_inf) "     \
+      "times objective_scale, and each constraint row j by min(1, 100 / ||grad c_j||_inf), both " \
+      "floored at 1e-8; variables and bounds are not scaled. optimality_tol and feasibility_tol "  \
+      "are compared with the scaled problem's measures (the trace's stationarity, feasibility "    \
+      "and complementarity); the result's objective, multipliers, constraint values and its "      \
+      "stationarity, feasibility and complementarity are the caller's, re-measured at the "       \
+      "returned point. A warm start's multipliers are read and written in the caller's units. "    \
+      "The nested restoration phase works on the scaled problem. False (the default): no "         \
+      "scaling but objective_scale.")
 #define HVEN_EXPERIMENTAL_REMOVED_OPTIONS(X) /* empty at v0.2.0 */
 
 #if defined(HVEN_TESTING)

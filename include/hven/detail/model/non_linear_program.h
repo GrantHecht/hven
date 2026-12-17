@@ -1284,6 +1284,8 @@ struct NonLinearProgram : public NlpAssembly {
 
     void assemble_impl(const CandidatePoint &point, EvalRequest request, KktScatterView kkt,
                        RhsScatterView rhs) override;
+    void assemble_unscaled(const CandidatePoint &point, EvalRequest request, KktScatterView kkt,
+                           RhsScatterView rhs);
     void evaluate_candidate_values_impl(const CandidatePoint &point, CandidateValues out) override;
     void evaluate_candidate_first_order_impl(const CandidatePoint &point,
                                              CandidateFirstOrder out) override;
@@ -1378,6 +1380,22 @@ struct NonLinearProgram : public NlpAssembly {
     /// (a resize moves both sides together) and unsafe (a destroyed matrix
     /// cannot be read).
     Eigen::SparseMatrix<double, Eigen::RowMajor> *analyzed_kkt_matrix_ = nullptr;
+
+  public:
+    /// @brief Row scaling of the constraint blocks, applied by assemble() only (the interior-point
+    /// engine's experimental `ipm.gradient_scaling`): the engine solves with rows s_j c_j(x), so
+    /// assemble() reads the engine's multipliers lambda~ and evaluates the provider at s o lambda~
+    /// (the Lagrangian's adjoint gradient and Hessian are then those of the scaled rows), and
+    /// multiplies the residual blocks and the Jacobian's KKT entries by s afterwards. Empty
+    /// vectors (the default) switch it off; the evaluate_candidate_* entries never apply it.
+    /// @throws std::invalid_argument if a non-empty block's size is not the row count.
+    void set_row_scaling(const VectorXd &eq_rows, const VectorXd &iq_rows);
+    bool row_scaling_active() const noexcept { return row_scaling_active_; }
+
+  private:
+    bool row_scaling_active_ = false;
+    VectorXd eq_row_scaling_, iq_row_scaling_;
+    VectorXd scaled_eq_mults_scratch_, scaled_iq_mults_scratch_;
 
     KktLocationTable kkt_table_;
     RhsLocationTable pgx_table_;

@@ -126,7 +126,8 @@ TEST(ExperimentalOptions, TheExperimentalInfoRowsAreTheRegistrysAndNoTombstoneEx
             "experimental.ipm.free_mu_sigma_min", "experimental.ipm.slack_multiplier_clamp",
             "experimental.ipm.primal_divergence_test",
             "experimental.ipm.undamped_bound_multiplier_step", "experimental.ipm.slack_reset_rule",
-            "experimental.ipm.monotone_barrier", "experimental.ipm.published_inertia_correction"}));
+            "experimental.ipm.monotone_barrier", "experimental.ipm.published_inertia_correction",
+            "experimental.ipm.gradient_scaling"}));
     EXPECT_EQ(sqp_exp, (std::vector<std::string>{"experimental.qp.stationarity_witness_reading",
                                                  "experimental.qp.converged_refinement",
                                                  "experimental.qp.strict_row_certificate",

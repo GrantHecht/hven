@@ -38,6 +38,7 @@
 #include <hven/detail/solver/declared_diagnostics.h>
 #include <hven/detail/solver/experimental_resolved.h>
 #include <hven/detail/solver/result_access.h>
+#include <hven/detail/sqp/problem_scaling.h>
 #include <hven/ipm/ipm_iterate.h>
 #include <hven/ipm/ipm_options.h>
 #include <hven/ipm/ipm_solver.h>
@@ -1040,6 +1041,17 @@ class IpmSolverImpl {
     /// What leaves this class is the CALLER's problem: nlp_model.h's stationarity
     /// convention is stated at a unit scale. A unit scale returns untouched.
     void unscale_reported_outputs();
+    /// The experimental `ipm.gradient_scaling` (W&B 2006 Sec. 3.8, Ipopt's gradient-based
+    /// scaling): from the gradient and Jacobian at the caller's start point @p x (reduced space,
+    /// before the push into the bounds), the objective factor folds into solve_obj_scale_ and the
+    /// row factors are installed on the model (NonLinearProgram::set_row_scaling). Off, the model
+    /// carries no row scaling. Once per solve.
+    void install_gradient_scaling(const Eigen::VectorXd &x);
+    /// Engine rows -> the caller's: lambda_caller = s o lambda_engine (the objective scale is
+    /// divided out by the callers), c_caller = c_engine / s. No-op without row scaling. @p
+    /// eq_offset: the first equality row @p lambda_e / @p ce hold.
+    void unscale_row_blocks(Eigen::VectorXd *lambda_e, Eigen::VectorXd *lambda_i,
+                            Eigen::VectorXd *ce, Eigen::VectorXd *ci) const;
 
     /// @brief Lays the KKT sparsity pattern into the assembly buffer, records
     ///        the structure epoch it was laid against, and schedules the
@@ -1383,6 +1395,9 @@ class IpmSolverImpl {
     // written while a solve is in flight therefore takes effect on the NEXT
     // call rather than splitting one call between two scales.
     double solve_obj_scale_ = 1.0;
+    /// This solve's `ipm.gradient_scaling` factors (inactive: the identity). obj is folded into
+    /// solve_obj_scale_; the row factors are the model's (NonLinearProgram::set_row_scaling).
+    detail::ProblemScaling grad_scaling_;
 
     // The barrier parameter the last phase of this solve ended at, on the CALLER's
     // objective scale. Written once per phase beside the rest of result_'s
