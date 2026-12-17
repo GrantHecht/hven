@@ -11,7 +11,8 @@ fields separated by ` | `:
 
 `header` is the stable header holding the member initializer, `old`/`new` the initializer as
 written there, and `dump key`/`dump old`/`dump new` the member's line in the options-dump fixtures
-(tests/solver/fixtures/options_dump/). Blank lines and lines starting with `#` are ignored.
+(tests/solver/fixtures/options_dump/). Blank lines and lines starting with `#` are ignored. `member` must be a plain identifier and
+`old`/`new` must not contain ; { } ( ) , = # (see the checks below); a violation is exit 2.
 
 Subcommands (a failure prints one line per problem to stdout and exits 1):
   apply DECL HEADER   stdin: the comment-stripped token stream of HEADER at BASE. Prints the stream
@@ -21,7 +22,9 @@ Subcommands (a failure prints one line per problem to stdout and exits 1):
                       a declared `-key = old` / `+key = new` line, and every declaration must
                       appear in the diff as both lines.
   headers DECL        Prints the declared headers, one per line.
-  changelog DECL LOG  Fails unless the first CHANGELOG section names every declared member.
+  changelog DECL LOG  Fails unless the first CHANGELOG section names every declared member and gives its
+                      old and new value within 120 characters after the name (numbers compare as
+                      numbers, so 1e-3 matches 1.0e-3; `Type::` prefixes are ignored).
   consumer DECL OUT   OUT: the output of the base release's compat consumer (scripts/check_patch_compat.sh).
                       Accepts it only if its failure lines are EXACTLY the declared default changes,
                       each as the consumer words it: `<Engine>Options: stable default of '<key>' is
@@ -30,6 +33,46 @@ Subcommands (a failure prints one line per problem to stdout and exits 1):
 """
 import re
 import sys
+
+# A declaration's fields are pasted into token streams and matched against them, so they are
+# restricted: `member` is a plain identifier; `old`/`new` are one initializer expression, which
+# today needs only identifiers, `::`, digits, `.`, signs and letters (1.0e-3, 0.1,
+# IpmRestorationMode::kOff). None of ; { } ( ) , = # (or a newline) may appear: such a character
+# could hide a second header change inside a declared value. A real default that needs one (a
+# braced or called initializer) must extend this set with the narrowest class that admits it.
+MEMBER_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+VALUE_FORBIDDEN = re.compile(r"[;{}(),=#\n\r]")
+HEADER_RE = re.compile(r"[A-Za-z0-9_./+-]+")
+
+
+def malformed(f):
+    """The first reason a split declaration is unacceptable, or None."""
+    if len(f) != 7 or not all(f) or f[2] == f[3] or f[5] == f[6]:
+        return "want 7 fields, old != new"
+    if not HEADER_RE.fullmatch(f[0]):
+        return "header is not a plain path"
+    if not MEMBER_RE.fullmatch(f[1]):
+        return "member is not a plain identifier"
+    for v in (f[2], f[3]):
+        if VALUE_FORBIDDEN.search(v):
+            return "old/new contains one of ; { } ( ) , = # or a newline"
+    return None
+
+
+def notation_tokens(text):
+    """(floats, identifiers) in a stretch of CHANGELOG text; identifiers keep the last `::` part."""
+    nums = [float(m) for m in re.findall(r"(?<![A-Za-z0-9_.])[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?", text)]
+    ids = {m.rsplit("::", 1)[-1] for m in re.findall(r"[A-Za-z_]\w*(?:::[A-Za-z_]\w*)*", text)}
+    return nums, ids
+
+
+def value_in(value, nums, ids):
+    v = value.rsplit("::", 1)[-1]
+    try:
+        f = float(v)
+    except ValueError:
+        return v in ids
+    return any(abs(f - n) <= 1e-12 * max(1.0, abs(f)) for n in nums)
 
 
 def load(path):
@@ -44,8 +87,9 @@ def load(path):
         if not line or line.startswith("#"):
             continue
         f = [x.strip() for x in line.split(" | ")]
-        if len(f) != 7 or not all(f) or f[2] == f[3] or f[5] == f[6]:
-            print(f"{path}:{n}: malformed declaration (want 7 fields, old != new): {raw}")
+        why = malformed(f)
+        if why:
+            print(f"{path}:{n}: malformed declaration ({why}): {raw}")
             sys.exit(2)
         rows.append(f)
     return rows
@@ -129,8 +173,20 @@ def main(argv):
                 sec.append(l)
         sec = "\n".join(sec)
         for _, m, old, new, *_ in rows:
-            if not re.search(r"(?<![A-Za-z0-9_])" + re.escape(m) + r"(?![A-Za-z0-9_])", sec):
+            hits = list(re.finditer(r"(?<![A-Za-z0-9_])" + re.escape(m) + r"(?![A-Za-z0-9_])", sec))
+            if not hits:
                 bad.append(f"the CHANGELOG's first section does not name the changed default {m}")
+                continue
+            # the old and the new value within 120 characters after a mention (1e-3 reads as 1.0e-3)
+            ok = False
+            for h in hits:
+                nums, ids = notation_tokens(sec[h.end():h.end() + 120])
+                if value_in(old, nums, ids) and value_in(new, nums, ids):
+                    ok = True
+                    break
+            if not ok:
+                bad.append(f"the CHANGELOG's first section does not give the old value {old} and the new value "
+                           f"{new} of {m} within 120 characters after its name")
     else:
         print(__doc__)
         return 2

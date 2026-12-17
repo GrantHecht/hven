@@ -46,6 +46,23 @@ case_() {
     fi
 }
 
+# case2_ <name> <shell edit>: a range the script must refuse as a malformed declaration (exit 2).
+case2_() {
+    local name=$1 edit=$2 r="$WORK/$1"
+    (base_repo "$r") > /dev/null || { echo "SETUP FAILED $name"; failures=$((failures + 1)); return; }
+    (cd "$r" && eval "$edit" && git add -A && git commit -qm "$name") ||
+        { echo "EDIT FAILED $name"; failures=$((failures + 1)); return; }
+    HVEN_PATCH_SURFACE_REPO="$r" "$SCRIPT" HEAD~1 HEAD > "$WORK/$name.out" 2>&1
+    local rc=$?
+    if [ $rc -eq 2 ] && grep -q 'bad declaration file' "$WORK/$name.out"; then
+        echo "ok   $name (exit 2)"
+    else
+        echo "FAIL $name: expected exit 2 (bad declaration file), script exited $rc"
+        sed 's/^/    /' "$WORK/$name.out"
+        failures=$((failures + 1))
+    fi
+}
+
 # What a patch may contain.
 case_ experimental-key-appended pass \
     "printf '#define HVEN_EXPERIMENTAL_OPTION_KEYS(X) X(K, 7, \"qp.k\", bool)\n' > include/hven/experimental/option_list.h"
@@ -92,6 +109,37 @@ case_ declared-default-and-renamed-member fail \
     "printf '#pragma once\\n/// The stable struct.\\nstruct S {\\n    int c = 2; // a\\n};\\n' > include/hven/solver/s.h && $DECLARE && $FIX2 && $LOG2"
 case_ declared-default-and-reordered-members fail \
     "printf '#pragma once\\n/// The stable struct.\\nstruct S {\\n    int b = 5;\\n    int a = 2;\\n};\\n' > include/hven/solver/s.h && $DECLARE && $FIX2 && $LOG2"
+
+# A declared field cannot smuggle a second header change: old/new carry none of ; { } ( ) , = #, and
+# member is a plain identifier.
+case2_ declared-value-hides-a-header-change \
+    "printf '#pragma once\\n/// The stable struct.\\nstruct S {\\n    int a = 2; }; int f(int extra_arg); struct U { int b = 0; // a\\n};\\n' > include/hven/solver/s.h && mkdir -p tests/compat && printf 'include/hven/solver/s.h | a | 1; }; int f() | 2; }; int f(int extra_arg) | a | 1 | 2\\n' > $DECL && $FIX2 && $LOG2"
+case2_ declared-member-is-not-an-identifier \
+    "$HDR2 && mkdir -p tests/compat && printf 'include/hven/solver/s.h | a = 1; int z | 1 | 2 | a | 1 | 2\\n' > $DECL && $FIX2 && $LOG2"
+# The CHANGELOG must give the old and the new value near the member's name, not only the name.
+case_ declared-default-changelog-without-values fail "$HDR2 && $DECLARE && $FIX2 && printf '### Unreleased\\n- a changed\\n' > CHANGELOG.md"
+case_ declared-default-changelog-wrong-old-value fail "$HDR2 && $DECLARE && $FIX2 && printf '### Unreleased\\n- a is now 2 (was 5)\\n' > CHANGELOG.md"
+
+# The `consumer` subcommand: the base release's compat consumer may fail on EXACTLY the declared
+# default changes, each as it words it, with the matching failure count.
+DD="$(cd "$(dirname "$SCRIPT")" && pwd)/declared_defaults.py"
+mkdir -p "$WORK/cons" && printf 'include/hven/solver/s.h | a | 1 | 2 | a | 1 | 2\ninclude/hven/solver/t.h | b | 3 | 4 | b | 3 | 4\n' > "$WORK/cons/decl"
+CA="consumer: FAIL: S: stable default of 'a' is '2' in the library but '1' in this object"
+CB="consumer: FAIL: T: stable default of 'b' is '4' in the library but '3' in this object"
+consumer_() { # <name> <expect pass|fail> <failure count> <lines...>
+    local name=$1 expect=$2 n=$3; shift 3
+    { printf 'consumer: ok something\n'; for l in "$@"; do printf '%s\n' "$l"; done; printf 'consumer: done; %s failure(s)\n' "$n"; } > "$WORK/cons/$name.out"
+    python3 -I "$DD" consumer "$WORK/cons/decl" "$WORK/cons/$name.out" > "$WORK/cons/$name.res" 2>&1
+    local rc=$? got=fail
+    [ $rc -eq 0 ] && got=pass
+    if [ $rc -le 1 ] && [ "$got" = "$expect" ]; then echo "ok   consumer-$name ($expect)"
+    else echo "FAIL consumer-$name: expected $expect, exit $rc"; sed 's/^/    /' "$WORK/cons/$name.res"; failures=$((failures + 1)); fi
+}
+consumer_ exact-set pass 2 "$CA" "$CB"
+consumer_ missing-declared fail 1 "$CA"
+consumer_ extra-undeclared fail 3 "$CA" "$CB" "consumer: FAIL: S: stable default of 'z' is '9' in the library but '8' in this object"
+consumer_ unrelated-failure fail 2 "$CA" "consumer: FAIL: layout of S changed"
+consumer_ wrong-count fail 5 "$CA" "$CB"
 
 # Usage, a missing commit and a stable header the comment stripper cannot lex fail closed (exit 2).
 r="$WORK/usage"
