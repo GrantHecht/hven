@@ -351,4 +351,101 @@ TEST(SlackResetRule, TheCommittedPointCarriesNoSlackBelowTheRelaxationThreshold)
                                   "relaxed";
 }
 
+// LinearPullToBound whose Hessian is NaN at its @p poison-th evaluation (1-based; 0: never). The
+// adapter evaluates the Hessian afresh at every iteration top (the other callbacks are cached on
+// x, which this problem holds fixed at its last iterates), so the count names one iteration top.
+struct PullWithNonFiniteHessian final : hven::Nlp {
+    explicit PullWithNonFiniteHessian(long poison) : poison_(poison) {}
+    hven::NlpDimensions dimensions() const override { return inner_.dimensions(); }
+    void bounds(hven::VecRef xl, hven::VecRef xu, hven::VecRef gl, hven::VecRef gu) const override {
+        inner_.bounds(xl, xu, gl, gu);
+    }
+    double eval_f(hven::ConstVecRef x) const override { return inner_.eval_f(x); }
+    void eval_grad_f(hven::ConstVecRef x, hven::VecRef g) const override {
+        inner_.eval_grad_f(x, g);
+    }
+    void eval_g(hven::ConstVecRef x, hven::VecRef g) const override { inner_.eval_g(x, g); }
+    void jacobian_structure(hven::IndexVecRef r, hven::IndexVecRef c) const override {
+        inner_.jacobian_structure(r, c);
+    }
+    void eval_jacobian(hven::ConstVecRef x, hven::VecRef v) const override {
+        inner_.eval_jacobian(x, v);
+    }
+    void hessian_structure(hven::IndexVecRef r, hven::IndexVecRef c) const override {
+        inner_.hessian_structure(r, c);
+    }
+    void eval_hessian(hven::ConstVecRef x, double o, hven::ConstVecRef l,
+                      hven::VecRef v) const override {
+        inner_.eval_hessian(x, o, l, v);
+        if (++hessian_evals_ == poison_)
+            v[0] = std::numeric_limits<double>::quiet_NaN();
+    }
+    std::string name() const override { return "PullWithNonFiniteHessian"; }
+
+    mutable long hessian_evals_ = 0;
+
+  private:
+    LinearPullToBound inner_;
+    long poison_;
+};
+
+// One iteration top as the KKT hook sees it: the point XSL = [x, s, lambda], the inequality row's
+// completed residual (the tail of RHS; g + s - relax under rule 2, g = x - 1), and the number of
+// Hessian evaluations made so far (the last of them is this iteration top's).
+struct HookRow {
+    Eigen::VectorXd xsl;
+    double residual;
+    long hessian_evals;
+};
+
+std::vector<HookRow> pull_rows(long poison, hven::IpmResult &r) {
+    IpmOptions o; // the 0.2.1 default: rule 2
+    o.common.verbosity = hven::Verbosity::kSilent;
+    o.common.threads = 1;
+    o.common.max_iterations = 60;
+    o.phases = {hven::IpmPhase::kOptimize};
+    const auto nlp = std::make_shared<PullWithNonFiniteHessian>(poison);
+    const auto program = hven::detail::make_nlp_program(nlp);
+    hven::IpmSolver solver(o);
+    std::vector<HookRow> rows;
+    solver.set_kkt_hook([&](int, double, hven::detail::ConstEigenRef<Eigen::VectorXd> xsl, double,
+                            hven::detail::ConstEigenRef<Eigen::VectorXd>,
+                            hven::detail::ConstEigenRef<Eigen::VectorXd> rhs,
+                            Eigen::SparseMatrix<double, Eigen::RowMajor> &) {
+        rows.push_back({xsl, rhs[rhs.size() - 1], nlp->hessian_evals_});
+        return 0;
+    });
+    r = solver.solve(hven::detail::problem_ref(*program), Eigen::VectorXd::Zero(1));
+    return rows;
+}
+
+// The non-finite step rollback restores everything the rejected step's commit wrote, the
+// slack-bound relaxation of rule 2 included: a commit that relaxed a slack and is then rolled
+// back leaves the restored point with the relaxation it was accepted with, so its completed
+// residual -- its theta -- is the one it had. Each iteration top k >= 1 of the clean solve is made
+// un-evaluable in turn; the restored iterate k - 1 is evaluated again and its residual must equal
+// its first evaluation's, bit for bit. Non-vacuous: one of those commits relaxed a bound (its
+// iterate's residual is not g + s). Before the fix the rollback of that commit kept the
+// relaxation, and the restored residual moved by it.
+TEST(SlackResetRule, ARolledBackStepTakesItsSlackRelaxationBackWithIt) {
+    hven::IpmResult clean;
+    const std::vector<HookRow> rows = pull_rows(0, clean);
+    ASSERT_GT(rows.size(), 3u) << clean.message;
+    int relaxed = 0;
+    for (std::size_t k = 1; k < rows.size(); ++k) {
+        if (rows[k].residual != (rows[k].xsl[0] - 1.0) + rows[k].xsl[1])
+            ++relaxed;
+        hven::IpmResult r;
+        const std::vector<HookRow> rb = pull_rows(rows[k].hessian_evals, r);
+        ASSERT_EQ(r.counters.nonfinite_step_rollbacks, 1) << "k " << k << ": " << r.message;
+        ASSERT_GT(rb.size(), k) << r.message;
+        // rb[0..k-1] are rows[0..k-1]; rb[k] is the restored iterate k - 1, evaluated again.
+        ASSERT_EQ(rb[k].xsl, rows[k - 1].xsl) << "k " << k;
+        EXPECT_EQ(rb[k].residual, rows[k - 1].residual)
+            << "k " << k << ": the restored point's residual moved by "
+            << rb[k].residual - rows[k - 1].residual;
+    }
+    EXPECT_GE(relaxed, 1) << "non-vacuous: a commit of the clean solve relaxed a slack's bound";
+}
+
 } // namespace
