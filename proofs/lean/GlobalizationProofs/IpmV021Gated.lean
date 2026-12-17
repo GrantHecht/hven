@@ -3,7 +3,7 @@ import GlobalizationProofs.IpmV021A7
 /-!
 # The stricter (gated) filter update of the v0.2.1 line search
 
-**Status: PROVED; UNREVIEWED (PROCESS rule 2).** Kind (B): theorems about an ABSTRACT rule. The
+**Status: PROVED; REVIEWED 2026-12-17 (independent review, signed off, no blocking finding; PROCESS rule 2; `GlobalizationProofs/README.md`, review record 2026-12-17, stricter filter update).** Kind (B): theorems about an ABSTRACT rule. The
 rule is the one `ipm.filter_augment_above_theta_min` (experimental key 27, off by default; the
 stricter update) selects on the code path with `ipm.line_search_alpha_min` on; the key is refused
 when `ipm.line_search_alpha_min` is off.
@@ -49,7 +49,9 @@ the keep-predicate `K` as a parameter. Every result below is proved once, for ev
 augmenting one passed (18), and at an open gate `K` is `A7Keep`. `CommitGated` is `CommitK` at
 `CaseIKeep`; `CommitA7` is `CommitK` at `A7Keep` (`commitA7_iff_commitK`). The reviewed
 `CommitA7` and its theorems are unchanged (their statements and proofs); the generic theorems
-re-derive them through `commitA7_iff_commitK` as a cross-check, not as their proofs.
+re-derive them through `commitA7_iff_commitK` as a cross-check, not as their proofs: the instances
+`v021K_T1_A7`, `v021K_no_cycle_A7`, `v021K_theta_tendsto_A7`, `v021K_theorem2_A7` (end of file;
+instances, added after the review) carry exactly the statements of the `v021A_*` theorems.
 
 **What is proved for the stricter rule** (hypotheses on the ORIGINAL data `D`, exactly those of
 the published rule's theorems in `IpmV021A7`): the bridge from line-search termination
@@ -57,9 +59,9 @@ the published rule's theorems in `IpmV021A7`): the bridge from line-search termi
 (`v021G_no_cycle`, `0 ≤ θ_min`); `θ → 0` (`v021G_theta_tendsto`, `0 ≤ θ_min`); WB05 Theorem 2
 end to end (`v021G_theorem2`, `0 < θ_min` and `hcoh`, for the reasons given at
 `IpmV021A7.v021A_theorem2`). None of these needs a hypothesis the published rule's theorem does
-not; none needs fewer (each hypothesis is used: `0 ≤ θ_min` for the closed-gate augmenting step
-being restoration-shaped, `0 < θ_min` for the gate to open eventually, `hcoh` for the open-gate
-tail's rejection clauses).
+not. Each hypothesis is used by the proof; no claim is made that a weaker set would not suffice
+(`0 ≤ θ_min` is used for the closed-gate augmenting step being restoration-shaped, `0 < θ_min`
+for the gate to open eventually, `hcoh` for the open-gate tail's rejection clauses).
 
 **Tolerance gaps (rule 7).** Exact reals, as `IpmV021A7`: the code compares `θ ≤ θ_min`,
 evaluates (19) with `std::pow`, uses the roundoff-relaxed Armijo test under the key and a margined
@@ -734,6 +736,85 @@ theorem v021G_theorem2 (Dc : CritData X) (hη0 : 0 < η) (hη1 : η < 1) {θmin 
       Filter.liminf (fun k => Dc.crit (seq k).x) atTop = 0 :=
   v021K_theorem2 Dc hη0 hη1 hθmin (keepBetween_caseI P η Dc.toLS θmin) hr0 hr1 hrun h0 hL1
     hM hlin hslope hL4 hcoh hIL2 hCθ hCφ hIL7θ hIL7φ
+
+/-! ## The published rule's theorems as instances of the generic ones
+
+The statements below are those of `IpmV021A7.v021A_T1`, `v021A_no_cycle`, `v021A_theta_tendsto`
+and `v021A_theorem2`, restated for `CommitA7` and obtained from the generic `v021K_*` at
+`A7Keep` through `commitA7_iff_commitK`: a cross-check of the generic proofs against the
+reviewed theorems (instance, added after the review of the reviewed statements). -/
+
+/-- A run of `CommitA7` is a run of `CommitK` at `A7Keep`. -/
+theorem lrunA7_lrunK {θmin r : ℝ} {αtop αmin : X → ℝ} {S : SocRule X}
+    {ExcOK : Exc → FSt X → FSt X → Prop} {lab : ℕ → Option Exc} {seq : ℕ → FSt X}
+    (hrun : LRunA7 P η D θmin r αtop αmin S ExcOK lab seq) :
+    LRunK P η D (A7Keep P η D) θmin r αtop αmin S ExcOK lab seq :=
+  fun k => commitA7_iff_commitK.mp (hrun k)
+
+/-- **`v021K_T1_A7`**: the statement of `IpmV021A7.v021A_T1`, from `v021K_T1` at `A7Keep` (instance, added after
+the review of the reviewed statement). -/
+theorem v021K_T1_A7 {θmin r : ℝ} {αtop αmin : X → ℝ} {S : SocRule X}
+    {ExcOK : Exc → FSt X → FSt X → Prop} (hshape : ShapeOK P ExcOK) {lab : ℕ → Option Exc}
+    {seq : ℕ → FSt X} (hrun : LRunA7 P η D θmin r αtop αmin S ExcOK lab seq)
+    (h0 : FilterInit P D (seq 0)) (k : ℕ) :
+    FilterParams.UpClosed (seq k).s ∧ P.F0 ⊆ (seq k).s ∧
+      (lab k = none → (curM D (seq (k + 1))).pair ∉ (seq (k + 1)).s ∧
+        (curM D (seq (k + 1))).θ < P.θmax) :=
+  v021K_T1 (keepBetween_A7 P η D θmin) hshape (lrunA7_lrunK hrun) h0 k
+
+/-- **`v021K_no_cycle_A7`**: the statement of `IpmV021A7.v021A_no_cycle`, from `v021K_no_cycle` at `A7Keep` (instance, added after
+the review of the reviewed statement). -/
+theorem v021K_no_cycle_A7 {θmin : ℝ} (hθmin : 0 ≤ θmin) (hη : 0 < η) {r : ℝ} (hr0 : 0 < r)
+    {αtop αmin : X → ℝ} (hαtop : ∀ x, 0 < αtop x) {S : SocRule X}
+    {ExcOK : Exc → FSt X → FSt X → Prop} {lab : ℕ → Option Exc} {seq : ℕ → FSt X}
+    (hrun : LRunA7 P η D θmin r αtop αmin S ExcOK lab seq) (hfin : ∃ K, ∀ k ≥ K, lab k = none)
+    (hL4 : ∀ k, (curM D (seq k)).θ = 0 → ∀ α, 0 < α → D.model (seq k).x α < 0) :
+    ¬ ∃ K p, 0 < p ∧ ∀ k ≥ K, (curM D (seq (k + p))).pair = (curM D (seq k)).pair :=
+  v021K_no_cycle (keepBetween_A7 P η D θmin) hθmin hη hr0 hαtop (lrunA7_lrunK hrun) hfin hL4
+
+/-- **`v021K_theta_tendsto_A7`**: the statement of `IpmV021A7.v021A_theta_tendsto`, from `v021K_theta_tendsto` at `A7Keep` (instance, added after
+the review of the reviewed statement). -/
+theorem v021K_theta_tendsto_A7 {θmin : ℝ} (hθmin : 0 ≤ θmin) (hη : 0 < η) {M : ℝ} (hM : 0 < M)
+    {s : X → ℝ} (hlin : D.Linear s) {r : ℝ} (hr0 : 0 < r) {αtop αmin : X → ℝ}
+    (hαtop : ∀ x, 0 < αtop x) {S : SocRule X} {ExcOK : Exc → FSt X → FSt X → Prop}
+    (hshape : ShapeOK P ExcOK) {lab : ℕ → Option Exc} {seq : ℕ → FSt X}
+    (hrun : LRunA7 P η D θmin r αtop αmin S ExcOK lab seq) (h0 : FilterInit P D (seq 0))
+    (hfin : ∃ K, ∀ k ≥ K, lab k = none) (hbdd : ∃ L, ∀ k, L ≤ (curM D (seq k)).φ)
+    (hslope : ∀ k, |s (seq k).x| ≤ M) :
+    Tendsto (hSeq D seq) atTop (𝓝 0) :=
+  v021K_theta_tendsto (keepBetween_A7 P η D θmin) hθmin hη hM hlin hr0 hαtop hshape
+    (lrunA7_lrunK hrun) h0 hfin hbdd hslope
+
+/-- **`v021K_theorem2_A7`**: the statement of `IpmV021A7.v021A_theorem2`, from `v021K_theorem2` at `A7Keep` (instance, added after
+the review of the reviewed statement). -/
+theorem v021K_theorem2_A7 (Dc : CritData X) (hη0 : 0 < η) (hη1 : η < 1) {θmin : ℝ}
+    (hθmin : 0 < θmin) {r : ℝ} (hr0 : 0 < r) (hr1 : r < 1) {αmin : X → ℝ} {S : SocRule X}
+    {ExcOK : Exc → FSt X → FSt X → Prop} {seq : ℕ → FSt X}
+    (hrun : LRunA7 P η Dc.toLS θmin r (fun _ => 1) αmin S ExcOK (fun _ => none) seq)
+    (h0 : FilterInit P Dc.toLS (seq 0))
+    {L : ℝ} (hL1 : ∀ k, L ≤ (curM Dc.toLS (seq k)).φ)
+    {M : ℝ} (hM : 0 < M) {s : X → ℝ} (hlin : Dc.toLS.Linear s)
+    (hslope : ∀ k, |s (seq k).x| ≤ M)
+    (hL4 : ∀ k, (curM Dc.toLS (seq k)).θ = 0 →
+      ∀ α, 0 < α → α ≤ 1 → Dc.toLS.model (seq k).x α < 0)
+    (hcoh : ∀ k α, (curM Dc.toLS (seq k)).θ ≤ θmin → 0 < α → α ≤ 1 →
+      Acceptable (P.strategy P.openRegion) η Dc.toLS (seq k) α →
+        S.ev (Dc.toLS.trial (seq k).x α))
+    (hIL2 : ∀ ε, 0 < ε → ∃ ε₁ ε₂, 0 < ε₁ ∧ 0 < ε₂ ∧
+      (∀ k α, ε ≤ Dc.crit (seq k).x → (curM Dc.toLS (seq k)).θ ≤ ε₁ →
+        0 < α → α ≤ 1 → ε₂ * α ≤ Dc.pred (seq k).x α) ∧
+      (∀ k, ε ≤ Dc.crit (seq k).x → (curM Dc.toLS (seq k)).θ ≤ ε₁ →
+        αmin (seq k).x ≤ P.δ * (curM Dc.toLS (seq k)).θ ^ P.sθ / ε₂ ^ P.sφ))
+    {Cθ Cφ : ℝ} (hCθ : 0 < Cθ) (hCφ : 0 < Cφ)
+    (hIL7θ : ∀ k α, 0 < α → α ≤ 1 →
+      (trialM Dc.toLS (seq k) α).θ ≤ (1 - α) * (curM Dc.toLS (seq k)).θ + Cθ * α ^ 2)
+    (hIL7φ : ∀ k α, 0 < α → α ≤ 1 →
+      (trialM Dc.toLS (seq k) α).φ ≤
+        (curM Dc.toLS (seq k)).φ - Dc.pred (seq k).x α + Cφ * α ^ 2) :
+    Tendsto (hSeq Dc.toLS seq) atTop (𝓝 0) ∧
+      Filter.liminf (fun k => Dc.crit (seq k).x) atTop = 0 :=
+  v021K_theorem2 Dc hη0 hη1 hθmin (keepBetween_A7 P η Dc.toLS θmin) hr0 hr1
+    (lrunA7_lrunK hrun) h0 hL1 hM hlin hslope hL4 hcoh hIL2 hCθ hCφ hIL7θ hIL7φ
 
 end Gated
 

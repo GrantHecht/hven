@@ -979,3 +979,8 @@ import GlobalizationProofs
 #print axioms GlobalizationProofs.IpmV021.GatedConsistency.gcG_run
 #print axioms GlobalizationProofs.IpmV021.GatedConsistency.gcG_init
 #print axioms GlobalizationProofs.IpmV021.GatedConsistency.gcG_fires
+#print axioms GlobalizationProofs.IpmV021.Gated.lrunA7_lrunK
+#print axioms GlobalizationProofs.IpmV021.Gated.v021K_T1_A7
+#print axioms GlobalizationProofs.IpmV021.Gated.v021K_no_cycle_A7
+#print axioms GlobalizationProofs.IpmV021.Gated.v021K_theta_tendsto_A7
+#print axioms GlobalizationProofs.IpmV021.Gated.v021K_theorem2_A7

@@ -2053,7 +2053,7 @@ the statements notes and this README are marked "[removed in repair round 2]"; (
 the per-entry and per-file "UNREVIEWED" tags of these modules and entries are replaced by
 "reviewed 2026-12-17". Audit unchanged by this record (935 entries).
 
-**2026-12-17 (append, UNREVIEWED — the stricter filter update as an option).** Statements:
+**2026-12-17 (append, REVIEWED 2026-12-17 — the stricter filter update as an option; see the review record below).** Statements:
 `notes/ipm-ls-termination-statements.md`, section "The stricter filter update as an option";
 contract rows: `contracts/ipm-v021-targets.md` (e). The option is
 `ipm.filter_augment_above_theta_min` (experimental key 27, off by default; the stricter update),
@@ -2074,7 +2074,7 @@ Code anchors at `b9d121bbd` (each read against the Lean definition; none disagre
   (`v021G_*`): the bridge (`lsOut_commitGated`, `v021G_ls_terminates`), T1 (`v021G_T1`,
   `v021G_T1_mono`), no cycling (`v021G_no_cycle`, `0 ≤ θ_min`), `θ → 0`
   (`v021G_theta_tendsto`, `0 ≤ θ_min`), WB05 Theorem 2 (`v021G_theorem2`, `0 < θ_min`, `hcoh`).
-  Exactly the hypotheses of the `v021A_*` counterparts, none fewer. Where the rules differ
+  Exactly the hypotheses of the `v021A_*` counterparts; each hypothesis is used by the proof, and no claim is made that a weaker set would not suffice. Instances of the published rule's four theorems, `v021K_T1_A7`, `v021K_no_cycle_A7`, `v021K_theta_tendsto_A7`, `v021K_theorem2_A7`, carry exactly the `v021A_*` statements and are obtained from the generic theorems at `A7Keep` through `commitA7_iff_commitK` (instance, added after the review). Where the rules differ
   (`commitGated_closed_aug`) and agree (`commitK_open_commitA7`, `commitA7_open_commitK`).
   `CommitA7` and its reviewed theorems are unchanged (statements and proofs).
 - **Witnesses (rule 5), `IpmV021GatedConsistency`, RULE-LEVEL:** `gc_rules_differ`,
@@ -2088,3 +2088,21 @@ Code anchors at `b9d121bbd` (each read against the Lean definition; none disagre
   byte-identical; `axioms.txt` and `qp-kernel-axioms.txt` unchanged; axioms
   `propext`/`Classical.choice`/`Quot.sound` only, no `sorry`, no `native_decide`, no `axiom`;
   full `lake build` rc 0.
+
+**2026-12-17 (review record — the stricter filter update as an option).** The modules
+`IpmV021Gated` and `IpmV021GatedConsistency`, with their statements-note section and contract
+rows (`contracts/ipm-v021-targets.md` (e)), are REVIEWED 2026-12-17: independent review, signed
+off, no blocking finding. Four wording points were fixed in the commit carrying this record, and
+no existing statement, definition or proof changed: (W1) the module docstring's claim that the
+generic theorems re-derive the published rule's theorems is now backed by instances,
+`v021K_T1_A7`, `v021K_no_cycle_A7`, `v021K_theta_tendsto_A7`, `v021K_theorem2_A7` (with the helper
+`lrunA7_lrunK`), whose statements are exactly those of `v021A_T1`, `v021A_no_cycle`,
+`v021A_theta_tendsto`, `v021A_theorem2` and whose proofs are the generic `v021K_*` at `A7Keep`
+through `commitA7_iff_commitK`; they are instances of reviewed statements, added after the
+review; (W2) "none needs fewer" is replaced by "each hypothesis is used by the proof; no claim is
+made that a weaker set would not suffice"; (W3) the statements note's heading "Places waiting for
+the option's name" is renamed "Places that name the option"; (W4) the per-entry and per-file
+"UNREVIEWED" tags are replaced by the reviewed form. Reviewed means the statements and prose are
+faithful as scoped, nothing more. Audit: `globalization-axioms.txt` 980 → 985 entries (the five
+new theorems appended, the 980 earlier entries byte-identical); `axioms.txt` and
+`qp-kernel-axioms.txt` unchanged.

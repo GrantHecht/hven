@@ -101,7 +101,7 @@ no row here covers those outcomes, nor the code's ladder stop at `kLineSearchMax
 | `v021A_no_cycle`, `v021A_theta_tendsto` (`0 ≤ θ_min`, `hfin`, IL1, IL3, IL4) | as (c) | as (c) |
 | `v021A_theorem2` (`0 < θ_min`; IL1–IL4, IL7θ, IL7φ; NEW `hcoh`) | as `v021S_theorem2`, plus `hcoh`: at `θ_k ≤ θ_min` every trial in `(0, 1]` the ungated test would accept is evaluable | `hcoh`: NOT assertable as stated (it quantifies over untried steps); the rest as (c) |
 
-## (e) `GlobalizationProofs/IpmV021Gated.lean` — the stricter filter update (2026-12-17; UNREVIEWED; code pin `b9d121bbd`)
+## (e) `GlobalizationProofs/IpmV021Gated.lean` — the stricter filter update (2026-12-17; REVIEWED 2026-12-17; code pin `b9d121bbd`)
 
 The rule selected by `ipm.filter_augment_above_theta_min` (experimental key 27, off by default;
 the stricter update), with `ipm.line_search_alpha_min` on (the key is refused without it,

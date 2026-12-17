@@ -528,7 +528,7 @@ cycle, `θ → 0` fire), `ga` (gate closed, (19), ¬(20): augmented; T1, no cycl
 open, h-type, augmented), `so` (an accepted SOC, kept, and the gated `LSOut.soc` outcome),
 `review_soc_counterexample` restated for `CommitA7`. No `CritData` witness for `v021A_theorem2`.
 
-## The stricter filter update as an option (2026-12-17; UNREVIEWED)
+## The stricter filter update as an option (2026-12-17; REVIEWED 2026-12-17)
 
 The stricter update (augment on every step accepted by Case II; keep iff the step is a Case-I
 step) is again a code path: `ipm.filter_augment_above_theta_min` (experimental key 27, off by
@@ -562,9 +562,11 @@ removed relations.
 - `v021K_T1`/`v021G_T1`, `v021K_T1_mono`/`v021G_T1_mono` (no hypothesis on θ_min, `r`, `αtop`);
   `v021K_no_cycle`/`v021G_no_cycle`, `v021K_theta_tendsto`/`v021G_theta_tendsto` (`0 ≤ θ_min`);
   `v021K_margin`; `v021K_theorem2`/`v021G_theorem2` (`0 < θ_min`, `hcoh`, IL rows). Exactly the
-  hypotheses of the `v021A_*` counterparts; none fewer: `0 ≤ θ_min` makes an augmenting
+  hypotheses of the `v021A_*` counterparts; each hypothesis is used by the proof, and no claim is made that a weaker set would not suffice: `0 ≤ θ_min` makes an augmenting
   closed-gate step restoration-shaped, `0 < θ_min` opens the gate on the tail, `hcoh` serves the
   open-gate tail's rejection clauses as in `v021A_theorem2`.
+
+Instances (added after the review): `v021K_T1_A7`, `v021K_no_cycle_A7`, `v021K_theta_tendsto_A7`, `v021K_theorem2_A7` carry exactly the statements of `v021A_T1`, `v021A_no_cycle`, `v021A_theta_tendsto`, `v021A_theorem2`, obtained from the generic theorems at `A7Keep` through `commitA7_iff_commitK`.
 
 ### Witnesses (`IpmV021GatedConsistency`, RULE-LEVEL)
 
@@ -576,7 +578,7 @@ bridge applied), `gcG_run`/`gcG_fires` (a stricter run crossing θ_min: augmente
 kept after; T1, no cycle, `θ → 0` fire). Not exercised: backtracking, `θ = 0`, exceptions,
 restoration, an SOC accept at a closed gate, `socAug`, `v021G_theorem2` (no `CritData` witness).
 
-### Places waiting for the option's name
+### Places that name the option
 
 `IpmV021Gated` (module docstring), `IpmV021GatedConsistency` (none, it names the rule only),
 `IpmV021A7` and `IpmV021Gate` (module docstrings, the bracketed corrections),

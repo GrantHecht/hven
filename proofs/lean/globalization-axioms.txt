@@ -1236,3 +1236,8 @@
 'GlobalizationProofs.IpmV021.GatedConsistency.gcG_run' depends on axioms: [propext, Classical.choice, Quot.sound]
 'GlobalizationProofs.IpmV021.GatedConsistency.gcG_init' depends on axioms: [propext, Classical.choice, Quot.sound]
 'GlobalizationProofs.IpmV021.GatedConsistency.gcG_fires' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.Gated.lrunA7_lrunK' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.Gated.v021K_T1_A7' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.Gated.v021K_no_cycle_A7' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.Gated.v021K_theta_tendsto_A7' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmV021.Gated.v021K_theorem2_A7' depends on axioms: [propext, Classical.choice, Quot.sound]

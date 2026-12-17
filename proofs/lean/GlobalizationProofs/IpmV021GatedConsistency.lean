@@ -4,7 +4,7 @@ import GlobalizationProofs.IpmV021A7Consistency
 /-!
 # Consistency models (PROCESS rule 5) for the stricter (gated) filter update
 
-**Status: PROVED; UNREVIEWED (PROCESS rule 2).** Class: RULE-LEVEL — concrete commits and runs of
+**Status: PROVED; REVIEWED 2026-12-17 (independent review, signed off, no blocking finding; PROCESS rule 2; `GlobalizationProofs/README.md`, review record 2026-12-17, stricter filter update).** Class: RULE-LEVEL — concrete commits and runs of
 the abstract relations `IpmV021Gated.CommitGated` and `IpmV021A7.CommitA7`, not solver runs.
 
 Data of `IpmV021A7Consistency` (filter constants `Consistency.cmP`; `r = 1/2`, `αtop ≡ 1`,
