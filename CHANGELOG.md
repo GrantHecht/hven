@@ -55,6 +55,11 @@
   an exception from a provider callback inside that evaluation left them installed, and the next
   solve on the program -- by any solver, restoration on or off -- assembled its KKT systems on top
   of them. They are now removed on every exit of the evaluation.
+- **Fixed (`advanced.restoration_mode = l1_nested`): the elastic initialization lost its small
+  root.** The closed form n = a + sqrt(a^2 + b) cancelled to 0 for a residual much larger than
+  mu / rho (mu = 1e-12, rho = 1e3, residual 100: n = 0 and an infinite bound multiplier), at the
+  entry and at the second-level re-centre; p = c + n cancelled the same way for a large negative
+  residual. Both roots are now formed without cancellation, to a few units in the last place.
 - **Fixed (`advanced.restoration_mode = l1_nested`): `return_best` before the first recorded
   best iterate.** A phase that entered restoration before its best-iterate tracker recorded a row
   substituted an empty best iterate and crashed; now nothing is substituted and the result

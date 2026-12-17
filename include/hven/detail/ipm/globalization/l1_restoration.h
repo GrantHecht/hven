@@ -3,7 +3,9 @@
 
 #pragma once
 
+#include <algorithm>
 #include <cmath>
+#include <limits>
 
 #include <Eigen/Core>
 
@@ -37,24 +39,48 @@ inline constexpr double kBoundMultResetThreshold = 1.0e3;
 /// Result aggregate of the closed-form elastic slack initialization for one
 /// constraint row.
 struct ElasticSlackInit {
-    double n;  ///< Positive slack, root of n² − 2 a n − b = 0.
-    double p;  ///< Paired slack, p = c + n.
+    double n;  ///< Positive slack, root of n² − 2 a n − b = 0 (a = k − c/2, b = c k).
+    double p;  ///< Paired slack, p = c + n (formed as its own root, not by the subtraction).
     double zn; ///< Bound multiplier resto_mu / n.
     double zp; ///< Bound multiplier resto_mu / p.
 };
 
 /// @brief Closed-form elastic slack initialization for one constraint row;
 /// exposed as a free function so it is directly unit-testable at a chosen
-/// resto_mu independent of the entry max-rule. Positive root:
-/// k = resto_mu/(2rho), a = k - c/2, b = c*k, n = a + sqrt(a^2 + b),
-/// p = c + n. The c = 0 edge gives a > 0, b = 0, n = p = 2a (no division by
-/// zero); n,p > 0 for mixed-sign c.
+/// resto_mu independent of the entry max-rule. With k = resto_mu/(2 rho), the
+/// pair solves n p = k (n + p), p - n = c (equivalently z_n + z_p = 2 rho at
+/// z = resto_mu/slack): n and p are the positive roots
+/// n = (k - c/2) + h, p = (k + c/2) + h, h = sqrt(k^2 + c^2/4) = hypot(k, c/2)
+/// (Ipopt's a + sqrt(a^2 + b) with a = k - c/2, b = c k, since a^2 + b = h^2).
+///
+/// Each root is formed without cancellation: when its leading term is negative
+/// it is taken as k * (|c| / (h - leading)), from (h + a)(h - a) = h^2 - a^2 = +-c k.
+/// The direct form a + sqrt(a^2 + b) cancels to 0 for c >> k (mu = 1e-12,
+/// rho = 1e3, c = 100: n = 0 and z_n = mu/n = inf), and the subtraction p = c + n
+/// cancels for -c >> k in the same way. Both roots lie in [k, |c| + 2k], so they
+/// are positive and finite whenever k is a positive normal number and c is
+/// finite; k is floored at the smallest positive normal double (reached only for
+/// resto_mu / rho below about 4.5e-308), where n z_n = p z_p = resto_mu still
+/// hold and z_n + z_p = 2 rho holds no more. Achieved accuracy: n and p within a
+/// few units in the last place (hypot, one add or one divide and one multiply on
+/// operands of one sign); the unit test bounds it against a double-double
+/// reference over mu, rho, c spanning 1e-300 to 1e300. The multipliers resto_mu / n and
+/// resto_mu / p are finite and non-negative; one whose quotient falls below the smallest normal
+/// double (resto_mu = 1e-300 over a slack 1e20) underflows, to 0 under a flush-to-zero
+/// floating-point mode (-ffast-math's startup), which also reads a subnormal resto_mu as 0.
 inline ElasticSlackInit l1_elastic_slack_init(double c, double resto_mu, double rho) {
-    const double k = resto_mu / (2.0 * rho);
-    const double a = k - 0.5 * c;
-    const double b = c * k;
-    const double n = a + std::sqrt(a * a + b);
-    const double p = c + n;
+#if defined(__clang__)
+    // Strict IEEE in this body whatever the build's FP flags: under -ffast-math the compiler
+    // reassociates k * (c / d) into (k * c) / d, whose product underflows to 0 for tiny k.
+#pragma float_control(precise, on)
+#endif
+    const double k = std::max(resto_mu / (2.0 * rho), std::numeric_limits<double>::min());
+    const double half_c = 0.5 * c;
+    const double h = std::hypot(k, half_c);
+    const double a_n = k - half_c;
+    const double a_p = k + half_c;
+    const double n = a_n >= 0.0 ? a_n + h : k * (c / (h - a_n));
+    const double p = a_p >= 0.0 ? a_p + h : k * (-c / (h - a_p));
     return ElasticSlackInit{n, p, resto_mu / n, resto_mu / p};
 }
 
