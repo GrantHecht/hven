@@ -2247,6 +2247,8 @@ bool hven::detail::IpmSolverImpl::try_soft_feasibility_step(
     ConstEigenRef<Eigen::VectorXd> curr_base =
         this->bounds_ ? ConstEigenRef<Eigen::VectorXd>(this->bound_grad_scratch_)
                       : ConstEigenRef<Eigen::VectorXd>(v_rhs.prim_grad());
+    // Both errors, the current point's and the trial's, are taken at the one @p mu the caller
+    // chose (alg_impl's soft_mu); off the nested path nothing else here reads a barrier parameter.
     const double curr_pd =
         paper ? this->primal_dual_error_l1(v_xsl, v_rhs, curr_base, &this->bound_duals_, mu)
               : this->primal_dual_error(v_xsl, v_rhs, curr_base, mu);
@@ -6029,7 +6031,8 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
                 // feasibility notification is issued exactly once, at that entry,
                 // and never during the pre-stage. The soft step is an ordinary
                 // optimality-phase step (restoration is not active yet), so it is
-                // evaluated under the current algmode/obj_scale/eval-time μ. Only
+                // evaluated under the current algmode/obj_scale (the barrier
+                // parameter of its error measure: soft_mu below). Only
                 // FeasibilitySwitchRecovery produces this Action, and only for a
                 // nested strategy that is inactive and entry-permitted.
                 // Under the experimental `ipm.line_search_alpha_min` the pre-stage is W&B 2006
@@ -6045,7 +6048,16 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
                     pre_stage.auxiliary = barr_obj;
                     this->acceptance_->prepare_restoration_start(pre_stage);
                 }
-                if (this->try_soft_feasibility_step(algmode, obj_scale, eval_mu, XSL, DXSL, Temp,
+                // The barrier parameter both primal-dual errors are measured at. Under the key, the
+                // one the step was computed for (W&B 2006 R-3: F_mu at the barrier problem the
+                // regular step solves, mu_j after this iteration's update A-3), or 0 while a free
+                // mode sets mu (Nocedal, Waechter & Waltz 2009 Sec. 5: the free mode's progress is
+                // the original problem's KKT error; Ipopt TrySoftRestoStep likewise). Off the key,
+                // eval_mu, the parameter before the update (v0.2.0).
+                double soft_mu = eval_mu;
+                if (this->experimental_.line_search_alpha_min)
+                    soft_mu = this->governor_->in_monotone_mode() ? step_mu : 0.0;
+                if (this->try_soft_feasibility_step(algmode, obj_scale, soft_mu, XSL, DXSL, Temp,
                                                     RHS, RHS2, PGX, alphap, alphad)) {
                     // Take the full fraction-to-boundary step; the outer loop's
                     // XSL += alpha*DXSL commit applies it.

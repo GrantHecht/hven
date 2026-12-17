@@ -995,6 +995,84 @@ TEST(LineSearchAlphaMin, AFailedSoftStepAtAFeasibleIterateStopsStalledWithoutAnE
     EXPECT_EQ(r.x, kFeasibleStart);
 }
 
+// min 1/2 (x - a)^2 s.t. x <= 0, whose objective REPORTS -f (as value_liar): from x0 = -mu0,
+// a = x0 + 1, the start is the barrier problem's solution at mu0 = barrier_initial for the unit
+// multiplier start (s = mu0, lambda = 1, x - a + lambda = 0), so the monotone schedule decreases
+// mu at the first iteration, and every trial of the ladder (theta stays 0, the reported phi
+// rises) fails.
+struct CentredLiar final : hven::Nlp {
+    explicit CentredLiar(double mu0) : x0_(-mu0), a_(-mu0 + 1.0) {}
+    hven::NlpDimensions dimensions() const override { return {1, 1, 1, 1}; }
+    void bounds(hven::VecRef xl, hven::VecRef xu, hven::VecRef gl, hven::VecRef gu) const override {
+        const double inf = std::numeric_limits<double>::infinity();
+        xl << -inf;
+        xu << inf;
+        gl << -inf;
+        gu << 0.0;
+    }
+    double eval_f(hven::ConstVecRef x) const override { return -0.5 * (x[0] - a_) * (x[0] - a_); }
+    void eval_grad_f(hven::ConstVecRef x, hven::VecRef g) const override { g << x[0] - a_; }
+    void eval_g(hven::ConstVecRef x, hven::VecRef g) const override { g << x[0]; }
+    void jacobian_structure(hven::IndexVecRef r, hven::IndexVecRef c) const override {
+        r << 0;
+        c << 0;
+    }
+    void eval_jacobian(hven::ConstVecRef, hven::VecRef v) const override { v << 1.0; }
+    void hessian_structure(hven::IndexVecRef r, hven::IndexVecRef c) const override {
+        r << 0;
+        c << 0;
+    }
+    void eval_hessian(hven::ConstVecRef, double obj_factor, hven::ConstVecRef,
+                      hven::VecRef v) const override {
+        v << obj_factor;
+    }
+    std::string name() const override { return "CentredLiar"; }
+    Eigen::VectorXd start() const { return Eigen::VectorXd::Constant(1, x0_); }
+
+  private:
+    double x0_;
+    double a_;
+};
+
+// WB06 Sec. 3.3.2 R-3 measures F_mu at the barrier problem the regular step was computed for:
+// in an iteration whose barrier update (A-3) moved mu, the updated mu. Here the ladder of the
+// first iteration fails after the update has moved mu off mu0; the start is that iteration's
+// mu0 solution, so ||F_mu0|| = 0 there and nothing can reduce it, while the step reduces
+// ||F_mu1||. Before: both errors were taken at mu0, the soft step was refused, and the solve
+// stopped kStalled at the start.
+TEST(LineSearchAlphaMin, TheSoftStepIsMeasuredAtTheBarrierParameterOfItsStep) {
+    IpmOptions o; // the 0.2.1 default: the key, the monotone schedule, nested restoration
+    o.common.max_iterations = 5;
+    const auto nlp = std::make_shared<CentredLiar>(o.barrier_initial);
+    const IpmResult r = solve_nlp(nlp, nlp->start(), o);
+    EXPECT_NE(r.status, SolveStatus::kStalled) << r.message;
+    ASSERT_GE(r.history.size(), 2u) << r.message;
+    ASSERT_TRUE(r.history[0].ipm && r.history[1].ipm);
+    EXPECT_LT(r.history[1].ipm->mu, r.history[0].ipm->mu)
+        << "non-vacuous: the first iteration's barrier update moved mu";
+    EXPECT_GE(exp_counter(r, "ipm.line_search_exhausted_ladders"), 1) << "non-vacuous";
+    EXPECT_GE(exp_counter(r, "ipm.line_search_soft_steps"), 1);
+    EXPECT_NE(r.history[1].f, r.history[0].f) << "the soft step moved x";
+    EXPECT_EQ(r.counters.restoration_entries, 0);
+}
+
+// The same in a free barrier mode (the monitored governor, which starts free): the errors are
+// the original problem's KKT error, mu = 0 (Nocedal, Waechter & Waltz 2009 Sec. 5; Ipopt
+// TrySoftRestoStep), which the step reduces too. Before: taken at the parameter before the
+// oracle's update, under which the start's error is 0, and the solve stopped kStalled.
+TEST(LineSearchAlphaMin, InAFreeBarrierModeTheSoftStepIsMeasuredAtMuZero) {
+    IpmOptions o;
+    o.experimental.set("ipm.monotone_barrier", "false");
+    ASSERT_EQ(o.advanced.barrier_governor_mode, hven::IpmBarrierGovernorMode::kMonitored);
+    o.common.max_iterations = 5;
+    const auto nlp = std::make_shared<CentredLiar>(o.barrier_initial);
+    const IpmResult r = solve_nlp(nlp, nlp->start(), o);
+    EXPECT_NE(r.status, SolveStatus::kStalled) << r.message;
+    EXPECT_GE(exp_counter(r, "ipm.line_search_exhausted_ladders"), 1) << "non-vacuous";
+    EXPECT_GE(exp_counter(r, "ipm.line_search_soft_steps"), 1);
+    EXPECT_EQ(r.counters.restoration_entries, 0);
+}
+
 // min 1/2 |x|^2 s.t. x0 + x1 = 1 whose objective reports -f (as value_liar) and whose constraint
 // value reads 1 high at the first evaluation of each point but the start (a re-evaluation is
 // exact): every

@@ -1280,7 +1280,9 @@ TEST(HugeRealBound, ABoundAtTheTopOfTheDoubleRangeRelaxesToItNotPastIt) {
 // start: a one-sided bound near the largest double lets the bound-damping term dominate the merit
 // function (options reference, common.infinite_bound), and under Debug's rounding it stalls at the
 // v0.2.0 start too. Its status is pinned on the reference build under Release only, and recorded
-// elsewhere.
+// elsewhere: kOptimal, at the answer, since the soft restoration step of the free mode measures
+// its primal-dual errors at mu = 0 (before, at the barrier parameter before the oracle's update,
+// it ended kAcceptable).
 TEST(HugeRealBound, TheFreeModeStrategiesSolveHugeBoundsAtTheirDefaults) {
     IpmOptions probe;
     probe.advanced.optimize_barrier_mode = IpmBarrierMode::kProbe;
@@ -1316,7 +1318,7 @@ TEST(HugeRealBound, TheFreeModeStrategiesSolveHugeBoundsAtTheirDefaults) {
             const IpmResult r = ipm.solve(problem, start());
             if (std::string(st.name) == "merit_l1" && c.nlp == x1_above) {
 #if HVEN_TEST_ROUTE_REFERENCE && HVEN_TEST_RELEASE_BUILD
-                EXPECT_EQ(r.status, SolveStatus::kAcceptable) << r.iterations << " iterations";
+                EXPECT_EQ(r.status, SolveStatus::kOptimal) << r.iterations << " iterations";
 #else
                 hven::test_support::record_off_reference_route(
                     "merit_l1_dbl_max_upper_status", std::to_string(static_cast<int>(r.status)) +
