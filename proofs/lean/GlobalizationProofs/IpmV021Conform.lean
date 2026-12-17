@@ -5,7 +5,7 @@ import GlobalizationProofs.IpmV021Positivity
 # IPM driver for v0.2.1, (c): the committed point is `post` of the tested point
 
 **Status: PROVED; UNREVIEWED.** Statements (c) of `notes/ipm-driver-v021-statements.md`, approved
-by the lead as drafted, with the ruling that `relax_stales_filter` stays a PROVED countermodel,
+2026-12-17 as drafted; `relax_stales_filter` stays a PROVED countermodel (decided 2026-12-17),
 labelled RULE-LEVEL. Code anchors are pinned at `d1b883faf`; the file abbreviations (IS, IG, BM,
 …) are the statements note's. Kind (A) where a definition transcribes a code expression (each one
 names its anchor), kind (B) otherwise: theorems about the transcription, not claims that a solver
@@ -35,7 +35,7 @@ reads are `theta` (`‖·‖₁` of the constraint block, IG:890) and `phi` (`φ
 * `relax_stales_filter`, a **RULE-LEVEL countermodel** (finding F5): one relaxation lowers a
   point's own φ_μ by more than the filter margin `γ_φ θ` while θ stays, so a re-measured earlier
   iterate passes the entry stored for it. The filter is NOT re-measured at a relaxation (C6).
-* **The framing of the lead's ruling on F5** (option (C) for v0.2.1). *Between relaxations*
+* **The framing of the F5 decision** (option (C) for v0.2.1, 2026-12-17). *Between relaxations*
   (`RelaxFires`, `post_eq_clamp_of_no_relax`, `clampLS_rung_eq`, `stretch_clamp_only`,
   `stretch_r_const`): on a stretch of commits on which no relaxation fires, every commit is the
   CLAMP-ONLY post (`on = false`), `r` is constant, and the clamp-only `ipmLS` reads, at EVERY
@@ -50,7 +50,7 @@ reads are `theta` (`‖·‖₁` of the constraint block, IG:890) and `phi` (`φ
 **Conditional schemas** (PROCESS rule 3). `tail_clamp_only` and `tail_ladder_is_trial` are
 CONDITIONAL on the [EMPIRICAL] hypothesis H-RELAX-FIN (finitely many relaxations in each barrier
 phase), which the code does NOT enforce (no counter, no cap). **`RelaxFin` is in its
-UNBOUNDED form** (amended by lead ruling; the bounded form was vacuous): `RelaxFin relaxAt a`
+UNBOUNDED form** (amended 2026-12-17: the bounded form was vacuous): `RelaxFin relaxAt a`
 says that from the phase start `a` on, only finitely many commits relax. On any window `[a, b)`
 with `b : ℕ` the bounded form held trivially with `K = b`, so its only content was on the final,
 unbounded phase, which is what the amended form states. `relaxFin_hlast` derives from it the tail
@@ -465,7 +465,7 @@ theorem relax_stales_filter (γφ : ℝ) :
       linarith
     nlinarith [hlog, hγt]
 
-/-! ## Between relaxations, and the tail after the last relaxation (the lead's ruling on F5) -/
+/-! ## Between relaxations, and the tail after the last relaxation (the F5 decision, 2026-12-17) -/
 
 section Framing
 
@@ -543,7 +543,7 @@ theorem stretch_r_const {pts pre : ℕ → Pt n m p q}
 
 /-- H-RELAX-FIN. [EMPIRICAL] Finitely many relaxations in the barrier phase that starts at `a`
 (the final, unbounded phase): only finitely many commits `k ≥ a` relax. The code does NOT enforce
-it: no counter, no cap. Unbounded form, amended by lead ruling: a bounded window was vacuous,
+it: no counter, no cap. Unbounded form, amended 2026-12-17: a bounded window was vacuous,
 because on any window `[a, b)` with `b : ℕ` the hypothesis holds trivially with `K = b`, so its
 only content is on the final, unbounded phase. -/
 def RelaxFin (relaxAt : ℕ → Prop) (a : ℕ) : Prop :=

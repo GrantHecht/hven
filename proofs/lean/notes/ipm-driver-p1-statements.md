@@ -1,4 +1,4 @@
-# IPM driver model — P1 statements (statements-first, for the lead's review)
+# IPM driver model — P1 statements (statements-first, for review)
 
 Status: **P0 deliverable (b). Statements only. UNREVIEWED. Nothing here is proved.**
 Code pin `f651ed1f8`; every anchor was read with `git show f651ed1f8:<path>`. File abbreviations
@@ -6,7 +6,7 @@ are in `../contracts/README.md` (IPM section): IS = `src/ipm/ipm_solver.cpp`, IG
 `src/ipm/ipm_solver_globalization.cpp` (the design's `S`/`G`). Tags: **[R]** read at the anchor,
 **[I]** inferred from read code, with the reasoning given.
 
-Design: `ipm-driver-transition-design.md` (approved). Ruling: P0 and P1 APPROVED (about 1,200
+Design: `ipm-driver-transition-design.md` (approved). Decided 2026-12-14: P0 and P1 APPROVED (about 1,200
 lines together); P1 = the acceptance sub-machines (filter, funnel), the line-search ladder (cap,
 divisor, exhaustion commit, un-evaluable rungs, extended backtracking) and recovery; it unlocks
 **IF-1 sharpened** (clears ≤ 5·(1 + μ-events + Mr) + R per phase) and **IC-1/F3** (exhaustion-commit
@@ -1118,8 +1118,8 @@ funnel (`phantom_register_breaks_membership`'s data) is part of the statements.
 | witnesses (phantom, two consistency models) | ≈ 60 |
 | **total** | **≈ 1,390 (range 1,200–1,550)** |
 
-This is above the design's 800 for P1 and at or above the ruling's ≈ 1,200 for P0 + P1 (P0 came
-out as Markdown, so the whole budget is P1 Lean). Two trims the lead can choose, each a statement
+This is above the design's 800 for P1 and at or above the 2026-12-14 budget's ≈ 1,200 for P0 + P1 (P0 came
+out as Markdown, so the whole budget is P1 Lean). Two trims are available, each a statement
 change: (a) make the SOC correction loop an oracle (`socLink` returns a `SubRes` constrained by
 SC rows instead of transcribing `socGo`): about −120; (b) move the cap (`CapS` and its three
 theorems) to P2, beside the rollback trigger: about −90. With both, ≈ 1,180.

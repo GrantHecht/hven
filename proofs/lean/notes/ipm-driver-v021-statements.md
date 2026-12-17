@@ -1,7 +1,7 @@
 # IPM driver for v0.2.1: statements (a) barrier reductions, (b) slack positivity without the reset, (c) tested point = committed point
 
 Status: **STATEMENTS, UNREVIEWED.** Code pin `d1b883faf`. Nothing here is proved, and no Lean code
-was compiled. The signatures below are proposals for the lead's review (PROCESS rule 1).
+was compiled. The signatures below are proposals for review (PROCESS rule 1).
 
 **Update: (c) is PROVED, UNREVIEWED,** in `GlobalizationProofs/IpmV021Conform.lean`; the Lean
 names are listed at the head of the (c) statements block. (a) and (b) are unchanged.
@@ -483,7 +483,7 @@ IS:6459 (test build).
 
 ## (c) Tested point and committed point: the commit is `post(trial)`
 
-**Reformulated per the lead's ruling.** The statement neither restricts the path set nor folds the
+**Reformulated (decided 2026-12-17).** The statement neither restricts the path set nor folds the
 post-processing into the trial. The committed point is `post` of the tested point, where
 `post = relax ∘ clamp`:
 - `clamp`: the κ_Σ clamps of `apply_bound_dual_step` (IS:6419-6422);
@@ -532,7 +532,7 @@ The measures the filter reads are equal in θ; in φ_μ the committed value is a
 | watchdog relaxed step | none (off by default) | `trial(1)`, the merged `NamedExc.relax` | IS:5950-5960 |
 | nested return | outer return test on `(x_R, s_R)` at the stashed μ (filter + acceptable-to-entry) | `(x_R, s_R)` with multipliers re-anchored (B2.5/B3.5), the merged `Commit.restore` with `y = reanchor(x_R, s_R)` | IS:4236-4275, 2136-2150, 1926-2043; IG:2737-2775 |
 | restoration entry, re-centre, never-commit exits, eval-error fallback | — | `alpha = 0`: point unchanged, multipliers clamped (`post` with a zero step) | IS:5720-5923, 5988, 6000, 6049-6086 |
-| non-finite rollback | — | an earlier committed `XSL`, `z`; `slack_relaxation_` NOT restored (finding F3: defect at `d1b883faf`, fix pending on the lead's side) | IS:3939-3943, 6344-6352 |
+| non-finite rollback | — | an earlier committed `XSL`, `z`; `slack_relaxation_` NOT restored (finding F3: defect at `d1b883faf`, fix pending) | IS:3939-3943, 6344-6352 |
 | return-best, stop stash | — | terminal, not a commit | B1.6 |
 
 - **C5. What `post` does.** [R; I for the consequences]
@@ -625,7 +625,7 @@ noncomputable def theta (ceq : (Fin n → ℝ) → Fin p' → ℝ) (g : (Fin n �
 noncomputable def phi (f B : (Fin n → ℝ) → ℝ) (μ : ℝ) (P : Pt n m p q) : ℝ :=
   f P.x - μ * ∑ i, Real.log (P.s i) + B P.x
 
--- What `post` does (the lead's list):
+-- What `post` does (the list approved 2026-12-17):
 theorem post_x : (post κ μc μ smin mv on dist P).x = P.x
 theorem post_theta : theta ceq g (post κ μc μ smin mv on dist P) = theta ceq g P
 theorem post_phi_le (hμ : 0 ≤ μ) (hs : Positivity.PosV P.s) (hmv : 0 < mv) :
@@ -695,7 +695,7 @@ The filter argument needs exactly `commit_conform`:
 
 What it does NOT give is a single fixed measure for the whole μ-phase (C6, F5).
 
-**Lead's ruling on F5 (option (C) for v0.2.1; no code change).**
+**Decision on F5, 2026-12-17 (option (C) for v0.2.1; no code change).**
 - **The filter theorems are stated BETWEEN relaxations.** On a stretch of commits with no relaxation,
   `r` is constant, so `D.meas` is one fixed measure. The merged T1, no-cycle and A-7 statements apply
   verbatim to the run restricted to that stretch, through `ipmLS`.
@@ -708,13 +708,13 @@ What it does NOT give is a single fixed measure for the whole μ-phase (C6, F5).
   def RelaxFin (relaxAt : ℕ → Prop) (a : ℕ) : Prop := ∃ K, ∀ k, a ≤ k → relaxAt k → k < K
   ```
 
-  Amended by lead ruling; the bounded form was vacuous.
+  Amended 2026-12-17: the bounded form was vacuous.
 
   Given `RelaxFin`, the tail from `K` is a run in one fixed measure. The merged conditional schemas
   (`v021_no_cycle`, `v021_theta_tendsto`, `v021S_*`, the A-7 and gated forms) apply to that tail
   through `WB_theorem1_from`'s admissible-start form. Their docstring titles say "conditional" for
   this hypothesis too.
-- **Ipopt comparison** (as the lead read them: `IpIpoptAlg.cpp`, `AcceptTrialPoint`, and
+- **Ipopt comparison** (from a reading of `IpIpoptAlg.cpp`, `AcceptTrialPoint`, and
   `IpIpoptCalculatedQuantities.cpp`, `CalculateSafeSlack`; source files cited only, no text copied).
   - Ipopt adjusts the bounds when it accepts a trial, and it does NOT reset or re-measure its filter.
     Not resetting is therefore the published practice.
@@ -745,15 +745,15 @@ v0.2.0 untested-step commit, IS:5913-5916) and the classic merit path.
 **Disclosed exceptions (no conformance claimed).**
 - **Tiny step.** Untested by design (WB06 §3.9). Its point is `D.trial x (αtop x)`, exactly as
   `NamedExc.tiny` states.
-- **Soft step (finding F1, a DISCLOSED FACT per the lead).** R-3 reads `λ_I` and `z + β dz`, and the
+- **Soft step (finding F1, a DISCLOSED FACT, decided 2026-12-17).** R-3 reads `λ_I` and `z + β dz`, and the
   κ_Σ clamp follows R-3 in the WB06/Ipopt order. So the committed multipliers equal the tested ones
   only where the clamp does not bind. `(x, s)` conform as on a ladder accept. The merged
   `NamedExc.soft` predicate stays free.
-  - **Finding F4** (defect at `d1b883faf`, fix pending on the lead's side; confirmed against Ipopt's
+  - **Finding F4** (defect at `d1b883faf`, fix pending; confirmed against Ipopt's
     `TrySoftRestoStep`, which reads the updated μ): R-3 is called with `eval_mu`, the pre-update μ
     (IS:6035), while the step and the ladder use `step_mu` (IS:5205). The fix will use `step_mu`
     under `ipm.line_search_alpha_min`.
-- **Non-finite rollback (finding F3; defect at `d1b883faf`, fix pending on the lead's side).** The
+- **Non-finite rollback (finding F3; defect at `d1b883faf`, fix pending).** The
   rollback restores `XSL`, `z` but not `r`. The restored point's θ is then measured against the
   advanced `r`.
 
@@ -795,25 +795,25 @@ unchanged.
 
 ---
 
-## Findings sent (to the orchestrator, 2026-12-17)
+## Findings (2026-12-17)
 
 - **F1.** Soft step: the κ_Σ clamp after R-3 moves the tested multipliers.
-  Ruled: a DISCLOSED FACT, in the published order.
+  Decided 2026-12-17: a DISCLOSED FACT, in the published order.
 - **F2.** `relax_tiny_slacks` writes `s` after the test.
-  Ruled: reformulate (c) as `post(trial)`; done above.
+  Decided 2026-12-17: reformulate (c) as `post(trial)`; done above.
 - **F3.** The rollback does not restore `slack_relaxation_`.
-  Ruled: a defect at `d1b883faf`, fix pending.
+  Decided 2026-12-17: a defect at `d1b883faf`, fix pending.
 - **F4.** The soft test reads `eval_mu`.
-  Ruled: a defect at `d1b883faf`, fix pending.
+  Decided 2026-12-17: a defect at `d1b883faf`, fix pending.
 - **F5.** Filter entries stored before a relaxation over-state φ in the relaxed problem; the merged
   filter invariants do not hold across a relaxation.
-  Ruled: option (C), recorded under (c): the filter theorems are stated between relaxations, the
+  Decided 2026-12-17: option (C), recorded under (c): the filter theorems are stated between relaxations, the
   schemas on the tail under the [EMPIRICAL] H-RELAX-FIN, and the fix is registered for v0.2.4.
   (F2's message gave the φ drop in its scenario as about `8.3e-7`; the correct value is
   `μ·ln(1.8e-12/1e-24) ≈ 2.8e-7`.)
 - **F6.** The slack multiplier is clamped against the pre-relax slack, so after relax it can lie
   outside `[μ/(κ_Σ s'), κ_Σ μ/s']`.
-  Ruled: keep the order and the disclosure for v0.2.1. The claim is stated at the pre-relax slack
+  Decided 2026-12-17: keep the order and the disclosure for v0.2.1. The claim is stated at the pre-relax slack
   (`post_lam_mem_pre`), with the exception on relaxed rows; it lasts one iterate, since the next
   commit re-projects. It joins F5's v0.2.4 item.
 
