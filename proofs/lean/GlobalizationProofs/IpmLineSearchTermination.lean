@@ -29,7 +29,12 @@ units (rule 8: it must read the same absolute slope as the switching condition a
   rejects such a step size at once. `D.meas` is total, so the model represents such a rung only by
   its rejection. The termination theorems read acceptance only through excluded middle, so they
   hold whatever the acceptance outcome of each rung is; `hwin` (the window) excludes eval errors
-  inside the window.
+  inside the window. **On the SOC path evaluability is explicit** (repair round 2026-12-17,
+  finding F3): `SocRule.ev`; `SocReached` needs the first trial and every earlier corrected point
+  evaluable, and an SOC accept needs its corrected point evaluable (`no_soc_after_eval_error`).
+  Code @ `a0a8f9b14`: an un-evaluable trial `continue`s before the SOC branch
+  (`ipm_solver_globalization.cpp:1242-1256`); an un-evaluable corrected point is rejected and ends
+  the correction loop (`:1807-1811`, `soc.h:72-77`).
 * SOC loop continuation: the MAIN rule `SocReached` continues after ANY rejection of a corrected
   point (the filter test included) while `p < pmax` and the `κ_soc` decrease holds; this is the
   lead's report of hven's behaviour (lead's ruling on the shared SOC vocabulary). WB06's A-5.7
@@ -95,6 +100,15 @@ structure SocRule (X : Type) where
   pmax : ℕ
   κsoc : ℝ
   pt : X → ℕ → X
+  /-- Evaluability (repair round 2026-12-17, finding F3): `ev y` says the point `y` can be
+  produced and evaluated (no evaluation error; for a corrected point also a finite corrected
+  direction). Read by the SOC path only: an un-evaluable first trial starts no correction, and an
+  un-evaluable corrected point is rejected and ends the correction loop (code @ `a0a8f9b14`:
+  `ipm_solver_globalization.cpp:1242-1256` `continue`s before the SOC branch; `:1807-1811`,
+  `:1819-1825`, `:1747-1748` end the loop; WB06, the paragraph after A-9). Ladder rungs keep ruling
+  (c): an un-evaluable rung is a rejected rung. A free predicate: what makes a point
+  un-evaluable is not modelled. -/
+  ev : X → Prop
 
 /-- `θ_old` before SOC trial `p`: `θ(x)` for `p = 1` (A-5.5), else `θ` of trial `p − 1` (A-5.9). -/
 noncomputable def socθold (S : SocRule X) (x : X) (p : ℕ) : ℝ :=
@@ -113,24 +127,26 @@ SOC loop on a filter rejection; that stricter rule is `SocReachedA57`
 (`socReachedA57_socReached`). The weaker rule admits more corrections; the bound
 `1 + pmax + Jmin` is unchanged (it uses only `p ≤ pmax`). -/
 def SocReached (αtop : X → ℝ) (S : SocRule X) (st : FSt X) (p : ℕ) : Prop :=
-  1 ≤ p ∧ p ≤ S.pmax ∧ socGate D αtop st ∧
+  1 ≤ p ∧ p ≤ S.pmax ∧ (S.ev (D.trial st.x (αtop st.x)) ∧ socGate D αtop st) ∧
     ∀ q, 1 ≤ q → q < p →
-      ¬ AccPt P η D st (αtop st.x) (S.pt st.x q) ∧
+      ¬ AccPt P η D st (αtop st.x) (S.pt st.x q) ∧ S.ev (S.pt st.x q) ∧
         (D.meas (S.pt st.x q)).θ ≤ S.κsoc * socθold D S st.x q
 
 /-- **SOC trial `p` is performed under WB06's A-5.7 (the STRICTER rule).** As `SocReached`, and
 every earlier SOC point also passed the filter (A-5.7 did not abort). -/
 def SocReachedA57 (αtop : X → ℝ) (S : SocRule X) (st : FSt X) (p : ℕ) : Prop :=
-  1 ≤ p ∧ p ≤ S.pmax ∧ socGate D αtop st ∧
+  1 ≤ p ∧ p ≤ S.pmax ∧ (S.ev (D.trial st.x (αtop st.x)) ∧ socGate D αtop st) ∧
     ∀ q, 1 ≤ q → q < p →
-      ¬ AccPt P η D st (αtop st.x) (S.pt st.x q) ∧ (D.meas (S.pt st.x q)).pair ∉ st.s ∧
+      ¬ AccPt P η D st (αtop st.x) (S.pt st.x q) ∧ S.ev (S.pt st.x q) ∧
+        (D.meas (S.pt st.x q)).pair ∉ st.s ∧
         (D.meas (S.pt st.x q)).θ ≤ S.κsoc * socθold D S st.x q
 
 variable {P η D} in
 /-- The A-5.7 rule is stricter: every SOC trial it performs, the main rule performs. -/
 theorem socReachedA57_socReached {αtop : X → ℝ} {S : SocRule X} {st : FSt X} {p : ℕ}
     (h : SocReachedA57 P η D αtop S st p) : SocReached P η D αtop S st p :=
-  ⟨h.1, h.2.1, h.2.2.1, fun q hq hqp => ⟨(h.2.2.2 q hq hqp).1, (h.2.2.2 q hq hqp).2.2⟩⟩
+  ⟨h.1, h.2.1, h.2.2.1, fun q hq hqp =>
+    ⟨(h.2.2.2 q hq hqp).1, (h.2.2.2 q hq hqp).2.1, (h.2.2.2 q hq hqp).2.2.2⟩⟩
 
 variable {P η D} in
 /-- `SocReached` is downward closed on `[1, p]`. -/
@@ -157,17 +173,19 @@ inductive LSOut (r : ℝ) (αtop αmin : X → ℝ) (S : SocRule X) (st : FSt X)
   | first (hacc : Acceptable (P.strategy P.openRegion) η D st (αtop st.x))
   | soc (p : ℕ) (hrej0 : ¬ Acceptable (P.strategy P.openRegion) η D st (αtop st.x))
       (hreach : SocReached P η D αtop S st p)
-      (hacc : AccPt P η D st (αtop st.x) (S.pt st.x p))
+      (hacc : S.ev (S.pt st.x p) ∧ AccPt P η D st (αtop st.x) (S.pt st.x p))
   | rung (j : ℕ) (hj : 1 ≤ j)
       (hrej0 : ¬ Acceptable (P.strategy P.openRegion) η D st (αtop st.x))
-      (hsoc : ∀ p, SocReached P η D αtop S st p → ¬ AccPt P η D st (αtop st.x) (S.pt st.x p))
+      (hsoc : ∀ p, SocReached P η D αtop S st p →
+        ¬ (S.ev (S.pt st.x p) ∧ AccPt P η D st (αtop st.x) (S.pt st.x p)))
       (hmin : ∀ i, 1 ≤ i → i ≤ j → αmin st.x ≤ αtop st.x * r ^ i)
       (hprev : ∀ i, 1 ≤ i → i < j →
         ¬ Acceptable (P.strategy P.openRegion) η D st (αtop st.x * r ^ i))
       (hacc : Acceptable (P.strategy P.openRegion) η D st (αtop st.x * r ^ j))
   | restore (j : ℕ) (hj : 1 ≤ j)
       (hrej0 : ¬ Acceptable (P.strategy P.openRegion) η D st (αtop st.x))
-      (hsoc : ∀ p, SocReached P η D αtop S st p → ¬ AccPt P η D st (αtop st.x) (S.pt st.x p))
+      (hsoc : ∀ p, SocReached P η D αtop S st p →
+        ¬ (S.ev (S.pt st.x p) ∧ AccPt P η D st (αtop st.x) (S.pt st.x p)))
       (hmin : ∀ i, 1 ≤ i → i < j → αmin st.x ≤ αtop st.x * r ^ i)
       (hprev : ∀ i, 1 ≤ i → i < j →
         ¬ Acceptable (P.strategy P.openRegion) η D st (αtop st.x * r ^ i))
@@ -256,7 +274,8 @@ theorem socCount_le (αtop : X → ℝ) (S : SocRule X) (st : FSt X) :
 closure: every `q ≤ p` is reached, and no `q > p` is (it would need trial `p` rejected). So the
 `soc` constructor's count `1 + p` is `1 + socCount`. -/
 theorem socCount_of_soc_accept {αtop : X → ℝ} {S : SocRule X} {st : FSt X} {p : ℕ}
-    (hreach : SocReached P η D αtop S st p) (hacc : AccPt P η D st (αtop st.x) (S.pt st.x p)) :
+    (hreach : SocReached P η D αtop S st p)
+    (hacc : S.ev (S.pt st.x p) ∧ AccPt P η D st (αtop st.x) (S.pt st.x p)) :
     socCount P η D αtop S st = p := by
   unfold socCount
   have : (Finset.Icc 1 S.pmax).filter (fun q => SocReached P η D αtop S st q) =
@@ -267,7 +286,7 @@ theorem socCount_of_soc_accept {αtop : X → ℝ} {S : SocRule X} {st : FSt X} 
     · rintro ⟨⟨h1, _⟩, hq⟩
       refine ⟨h1, ?_⟩
       by_contra hc
-      exact (hq.2.2.2 p hreach.1 (by omega)).1 hacc
+      exact (hq.2.2.2 p hreach.1 (by omega)).1 hacc.2
     · rintro ⟨h1, h2⟩
       exact ⟨⟨h1, h2.trans hreach.2.1⟩, socReached_down hreach h1 h2⟩
   rw [this]
@@ -291,9 +310,9 @@ theorem lsOut_unique {r : ℝ} {αtop αmin : X → ℝ} {S : SocRule X} {st : F
     | first hacc' => exact absurd hacc' hrej0
     | soc p' _ hreach' hacc' =>
       rcases lt_trichotomy p p' with h | h | h
-      · exact absurd hacc ((hreach'.2.2.2 p hreach.1 h).1)
+      · exact absurd hacc.2 ((hreach'.2.2.2 p hreach.1 h).1)
       · subst h; rfl
-      · exact absurd hacc' ((hreach.2.2.2 p' hreach'.1 h).1)
+      · exact absurd hacc'.2 ((hreach.2.2.2 p' hreach'.1 h).1)
     | rung _ _ _ hsoc => exact absurd hacc (hsoc p hreach)
     | restore _ _ _ hsoc => exact absurd hacc (hsoc p hreach)
   | rung j hj hrej0 hsoc hmin hprev hacc =>
@@ -323,6 +342,39 @@ theorem lsOut_unique {r : ℝ} {αtop αmin : X → ℝ} {S : SocRule X} {st : F
       · subst h; rfl
       · exact absurd (hmin j' hj' h) (not_le.mpr hlow')
 
+/-- **F3 (repair round 2026-12-17): an SOC outcome has an evaluable first trial and an
+evaluable accepted corrected point.** WB06, the paragraph after A-9: an evaluation error at a trial
+rejects it and goes to A-5.10, never to A-5.5; code @ `a0a8f9b14`:
+`ipm_solver_globalization.cpp:1242-1256` (`continue` before the SOC branch). -/
+theorem lsOut_soc_evaluable {r : ℝ} {αtop αmin : X → ℝ} {S : SocRule X} {st : FSt X}
+    (o : LSOut P η D r αtop αmin S st) (hsoc : o.IsSoc) :
+    S.ev (D.trial st.x (αtop st.x)) ∧ ∃ p, S.ev (S.pt st.x p) := by
+  cases o with
+  | soc p _ hreach hacc => exact ⟨hreach.2.2.1.1, p, hacc.1⟩
+  | _ => exact hsoc.elim
+
+/-- **F3: no second-order correction after an evaluation error at the first trial.** If the
+first trial cannot be evaluated, no SOC trial is performed, and no outcome is an SOC accept: the
+search proceeds to the ladder (the first rung `j ≥ 1` that is acceptable or below `α_min` decides,
+`lsOut_unique`). This is exactly the trace the review's F3 example shows the previous model
+admitted. -/
+theorem no_soc_after_eval_error {r : ℝ} {αtop αmin : X → ℝ} {S : SocRule X} {st : FSt X}
+    (hne : ¬ S.ev (D.trial st.x (αtop st.x))) :
+    (∀ p, ¬ SocReached P η D αtop S st p) ∧ ∀ o : LSOut P η D r αtop αmin S st, ¬ o.IsSoc :=
+  ⟨fun _ h => hne h.2.2.1.1, fun o h => hne (lsOut_soc_evaluable o h).1⟩
+
+/-- **F5: `α_min ≥ αtop` leaves no rung `j ≥ 1`**: `Jmin = 0`, so after a rejected first trial and
+rejected corrections the search restores at rung `1` without evaluating it. -/
+theorem Jmin_eq_zero_of_le {r a m : ℝ} (hr0 : 0 < r) (hr1 : r < 1) (ha : 0 < a) (ham : a ≤ m) :
+    Jmin r a m = 0 := by
+  by_contra hne
+  have h1 := (rung_ge_iff hr0 hr1 ha (lt_of_lt_of_le ha ham) (Nat.one_le_iff_ne_zero.mpr hne)).mpr
+    le_rfl
+  have h2 : a * r ^ Jmin r a m < a := by
+    have := rung_lt_rung hr0 hr1 ha (Nat.pos_of_ne_zero hne)
+    simpa using this
+  linarith
+
 /-- Existence from an event: if some rung `j ≥ 1` is acceptable or below `α_min`, the line
 search terminates (the first such rung is the ladder's event). -/
 theorem ls_exists_of_event {r : ℝ} {αtop αmin : X → ℝ} (S : SocRule X) (st : FSt X)
@@ -331,10 +383,12 @@ theorem ls_exists_of_event {r : ℝ} {αtop αmin : X → ℝ} (S : SocRule X) (
     Nonempty (LSOut P η D r αtop αmin S st) := by
   by_cases h0 : Acceptable (P.strategy P.openRegion) η D st (αtop st.x)
   · exact ⟨.first h0⟩
-  by_cases hs : ∃ p, SocReached P η D αtop S st p ∧ AccPt P η D st (αtop st.x) (S.pt st.x p)
+  by_cases hs : ∃ p, SocReached P η D αtop S st p ∧
+      (S.ev (S.pt st.x p) ∧ AccPt P η D st (αtop st.x) (S.pt st.x p))
   · obtain ⟨p, hp, hacc⟩ := hs
     exact ⟨.soc p h0 hp hacc⟩
-  have hsoc : ∀ p, SocReached P η D αtop S st p → ¬ AccPt P η D st (αtop st.x) (S.pt st.x p) :=
+  have hsoc : ∀ p, SocReached P η D αtop S st p →
+      ¬ (S.ev (S.pt st.x p) ∧ AccPt P η D st (αtop st.x) (S.pt st.x p)) :=
     fun p hp hacc => hs ⟨p, hp, hacc⟩
   have hspec := Nat.find_spec hev
   have hbefore : ∀ i, 1 ≤ i → i < Nat.find hev →
@@ -642,7 +696,7 @@ theorem soc_one_trial_htype_A57 {αtop : X → ℝ} {S : SocRule X} {st : FSt X}
     ∀ p, SocReachedA57 P η D αtop S st p → p ≤ 1 := by
   intro p hp
   by_contra hc
-  obtain ⟨hrej, hmem, hκd⟩ := hp.2.2.2 1 le_rfl (by omega)
+  obtain ⟨hrej, _, hmem, hκd⟩ := hp.2.2.2 1 le_rfl (by omega)
   apply hrej
   right
   refine ⟨hmem, hns, Or.inl ?_⟩
@@ -734,6 +788,9 @@ theorem lsOut_rungs_le {r : ℝ} {αtop αmin : X → ℝ} {S : SocRule X} {st :
 /-- The rung index at which the hard cap `N` fires: `max N 1`. The cap test `j ≥ N` runs only
 for `j > 0` (rung `0`, the first trial, is always evaluated), so `N = 0` acts as `N = 1`. -/
 def capIdx (N : ℕ) : ℕ := max N 1
+
+/-- **F5: the caps `N = 0` and `N = 1` are the same one-rung cap** (`capIdx N = max N 1`). -/
+theorem capIdx_zero : capIdx 0 = 1 ∧ capIdx 1 = 1 := by simp [capIdx]
 
 /-- The uncapped outcome `o` ends before the cap fires. At each rung `j ≥ 1` the `α_min` test
 runs FIRST, then the cap test `j ≥ N`, then the evaluation (lead's report). So `first` and `soc`
@@ -974,7 +1031,7 @@ theorem ls_no_outcome_without_window :
       IsEmpty (LSOut P η D (1 / 2) (fun _ => 1)
         (fun x => P.alphaMin (1 / 2) (D.meas x).θ (-1)) S st) := by
   let st : FSt ℝ := ⟨0, ∅⟩
-  let S : SocRule ℝ := ⟨4, 99 / 100, fun x _ => x⟩
+  let S : SocRule ℝ := ⟨4, 99 / 100, fun x _ => x, fun _ => True⟩
   have hη : (0 : ℝ) < wbη := by norm_num [wbη]
   have hθ : (curM flatD st).θ = 0 := rfl
   have ham : wbP.alphaMin (1 / 2) (curM flatD st).θ (-1) = 0 := by
@@ -988,7 +1045,7 @@ theorem ls_no_outcome_without_window :
   refine ⟨wbP, wbη, flatD, st, S, hη, hθ, LSData.ofSlope_linear _ _ _, ham, ⟨fun o => ?_⟩⟩
   cases o with
   | first hacc => exact hno 1 one_pos _ hacc
-  | soc p _ _ hacc => exact hno 1 one_pos _ hacc
+  | soc p _ _ hacc => exact hno 1 one_pos _ hacc.2
   | rung j _ _ _ _ _ hacc => exact hno _ (by positivity) _ hacc
   | restore j _ _ _ _ _ hlow =>
     have : wbP.alphaMin (1 / 2) (flatD.meas st.x).θ (-1) = 0 := ham
@@ -1007,7 +1064,7 @@ noncomputable def fmD : LSData ℝ := LSData.ofSlope fmMeas (fun x α => x + α)
 def fmSt : FSt ℝ := ⟨0, ∅⟩
 
 /-- SOC at the WB06 defaults `pmax = 4`, `κ_soc = 0.99`; every corrected point is `x + 1`. -/
-noncomputable def fmS : SocRule ℝ := ⟨4, 99 / 100, fun x _ => x + 1⟩
+noncomputable def fmS : SocRule ℝ := ⟨4, 99 / 100, fun x _ => x + 1, fun _ => True⟩
 
 theorem fm_theta : (curM fmD fmSt).θ = 0 := rfl
 
@@ -1058,7 +1115,7 @@ theorem fm_floored_val : fmFloored fmSt.x = 1 / 4 := by
 /-- The restore outcome of the floored search on `fmD`: rungs `1, 1/2, 1/4` are rejected, and
 `1/8 < 1/4` sends the search to restoration. -/
 noncomputable def fmRestore : LSOut wbP wbη fmD (1 / 2) (fun _ => 1) fmFloored fmS fmSt :=
-  .restore 3 (by norm_num) (fm_reject (by norm_num)) (fun p _ => fm_soc_reject p)
+  .restore 3 (by norm_num) (fm_reject (by norm_num)) (fun p _ h => fm_soc_reject p h.2)
     (fun i hi hlt => by
       rw [fm_floored_val]
       interval_cases i <;> norm_num)
@@ -1103,7 +1160,7 @@ noncomputable def hmD : LSData ℕ := LSData.ofSlope hmMeas (fun _ _ => 1) (fun 
 def hmSt : FSt ℕ := ⟨0, {q | 1 / 4 < q.1 ∧ 1 / 2 < q.2}⟩
 
 /-- `pmax = 2`, `κ_soc = 0.99`, corrected point `p` is `p + 1`. -/
-noncomputable def hmS : SocRule ℕ := ⟨2, 99 / 100, fun _ p => p + 1⟩
+noncomputable def hmS : SocRule ℕ := ⟨2, 99 / 100, fun _ p => p + 1, fun _ => True⟩
 
 /-- **RULE-LEVEL countermodel: without the A-5.7 clause, the h-type regime admits a SECOND SOC
 trial.** At the WB06 default constants (`κ_soc = 0.99 ≤ 1 − γ_θ`), with the switching condition
@@ -1125,14 +1182,14 @@ theorem soc_two_trials_htype_main :
   refine ⟨wbP, wbη, hmD, hmSt, hmS, fun _ => 1, by norm_num [hmS, wbP], hns,
     fun a ha b h1 h2 => ⟨lt_of_lt_of_le ha.1 h1, lt_of_lt_of_le ha.2 h2⟩, ?_, ?_, ?_⟩
   · simp [curM, hmD, LSData.ofSlope, hmMeas, hmSt, Meas.pair]
-  · refine ⟨by norm_num, by norm_num [hmS], ?_, fun q hq hq2 => ?_⟩
+  · refine ⟨by norm_num, by norm_num [hmS], ⟨trivial, ?_⟩, fun q hq hq2 => ?_⟩
     · simp [socGate, curM, trialM, hmD, LSData.ofSlope, hmMeas, hmSt]
     · obtain rfl : q = 1 := by omega
-      refine ⟨?_, ?_⟩
+      refine ⟨?_, trivial, ?_⟩
       · rintro (⟨hin, _⟩ | ⟨hin, _⟩) <;> exact hin hmem
       · simp [socθold, hmD, LSData.ofSlope, hmMeas, hmS, hmSt]; norm_num
   · rintro ⟨_, _, _, h⟩
-    exact (h 1 le_rfl (by norm_num)).2.1 hmem
+    exact (h 1 le_rfl (by norm_num)).2.2.1 hmem
 
 end LSTerm
 

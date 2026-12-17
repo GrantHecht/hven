@@ -92,7 +92,7 @@ noncomputable def bD : LSData ℕ := LSData.ofSlope bMeas (fun _ _ => 1) (fun _ 
 def bSt : FSt ℕ := ⟨0, ∅⟩
 
 /-- `pmax = 2`, `κ_soc = 1/2`, SOC point `p` is `p + 1`. -/
-noncomputable def bS : SocRule ℕ := ⟨2, 1 / 2, fun _ p => p + 1⟩
+noncomputable def bS : SocRule ℕ := ⟨2, 1 / 2, fun _ p => p + 1, fun _ => True⟩
 
 noncomputable def bαtop : ℕ → ℝ := fun _ => 1 / 2
 
@@ -151,7 +151,7 @@ theorem b_soc_rej (p : ℕ) : ¬ AccPt bP (1 / 2) bD bSt (bαtop bSt.x) (bS.pt b
 
 theorem b_reached (p : ℕ) (h1 : 1 ≤ p) (h2 : p ≤ bS.pmax) :
     SocReached bP (1 / 2) bD bαtop bS bSt p := by
-  refine ⟨h1, h2, ?_, fun q hq hqp => ⟨b_soc_rej q, ?_⟩⟩
+  refine ⟨h1, h2, ⟨trivial, ?_⟩, fun q hq hqp => ⟨b_soc_rej q, trivial, ?_⟩⟩
   · show (curM bD bSt).θ ≤ (trialM bD bSt (bαtop bSt.x)).θ
     rw [b_curθ, b_trialθ]
   · have hq1 : q = 1 := by simp only [bS] at h2; omega
@@ -164,7 +164,7 @@ theorem b_reached (p : ℕ) (h1 : 1 ≤ p) (h2 : p ≤ bS.pmax) :
 
 /-- The restore outcome at rung `5` (`1/64 < 1/32`). -/
 noncomputable def bOut : LSOut bP (1 / 2) bD (1 / 2) bαtop bαmin bS bSt :=
-  .restore 5 (by norm_num) (b_rej (by norm_num [bαtop])) (fun p _ => b_soc_rej p)
+  .restore 5 (by norm_num) (b_rej (by norm_num [bαtop])) (fun p _ h => b_soc_rej p h.2)
     (fun i hi hlt => by
       rw [b_αmin]; simp only [bαtop]
       interval_cases i <;> norm_num)
@@ -206,7 +206,7 @@ theorem fm_unfloored_val : fmUnfloored fmSt.x = 0 :=
 
 theorem fm_reached (p : ℕ) (h1 : 1 ≤ p) (h2 : p ≤ fmS.pmax) :
     SocReached wbP wbη fmD (fun _ => 1) fmS fmSt p := by
-  refine ⟨h1, h2, le_refl _, fun q _ _ => ⟨fm_soc_reject q, ?_⟩⟩
+  refine ⟨h1, h2, ⟨trivial, le_refl _⟩, fun q _ _ => ⟨fm_soc_reject q, trivial, ?_⟩⟩
   simp only [socθold]
   split_ifs <;> simp [fmD, LSData.ofSlope, fmMeas]
 
@@ -236,7 +236,7 @@ theorem fm_Jmin : Jmin (1 / 2) 1 (1 / 4) = 2 := by
 
 /-- The un-floored outcome: rung `3` (`α = 1/8`) accepted f-type. -/
 noncomputable def fmRung : LSOut wbP wbη fmD (1 / 2) (fun _ => 1) fmUnfloored fmS fmSt :=
-  .rung 3 (by norm_num) (fm_reject (by norm_num)) (fun p _ => fm_soc_reject p)
+  .rung 3 (by norm_num) (fm_reject (by norm_num)) (fun p _ h => fm_soc_reject p h.2)
     (fun i _ _ => by rw [fm_unfloored_val]; positivity)
     (fun i hi hlt => fm_reject (by interval_cases i <;> norm_num))
     (fm_accept (by norm_num) (by norm_num [wbη]))

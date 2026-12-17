@@ -95,14 +95,16 @@ inductive CommitS (r : ℝ) (αtop αmin : X → ℝ) (S : SocRule X)
       (hreach : SocReached P η D αtop S st p)
       (hm : (D.meas (S.pt st.x p)).pair ∉ st.s)
       (hsw : P.switching (curM D st) (D.model st.x (αtop st.x)) (αtop st.x))
-      (harm : armijo η (curM D st) (D.meas (S.pt st.x p)) (D.model st.x (αtop st.x))) :
+      (harm : armijo η (curM D st) (D.meas (S.pt st.x p)) (D.model st.x (αtop st.x)))
+      (hev : S.ev (S.pt st.x p)) :
       CommitS r αtop αmin S ExcOK none st ⟨S.pt st.x p, st.s⟩
   | socH (st : FSt X) (p : ℕ)
       (hrej0 : ¬ Acceptable (P.strategy P.openRegion) η D st (αtop st.x))
       (hreach : SocReached P η D αtop S st p)
       (hm : (D.meas (S.pt st.x p)).pair ∉ st.s)
       (hns : ¬ P.switching (curM D st) (D.model st.x (αtop st.x)) (αtop st.x))
-      (hp : P.suffRed (curM D st) (D.meas (S.pt st.x p))) :
+      (hp : P.suffRed (curM D st) (D.meas (S.pt st.x p)))
+      (hev : S.ev (S.pt st.x p)) :
       CommitS r αtop αmin S ExcOK none st ⟨S.pt st.x p, st.s ∪ P.openRegion (curM D st)⟩
 
 /-- A labelled run of the SOC-enabled commit relation: commit `k` carries label `lab k`. -/
@@ -168,6 +170,23 @@ theorem commitS_none_cases {r : ℝ} {αtop αmin : X → ℝ} {S : SocRule X}
   | socH _ p hrej0 hreach hm hns hp =>
     exact Or.inr (Or.inr ⟨p, hrej0, hreach, hm, hns, hp, rfl⟩)
 
+/-- **F3 (repair round 2026-12-17): after an evaluation error at the first trial, no SOC accept.**
+If the first trial `αtop x` cannot be evaluated, every unlabelled SOC-enabled commit from `st` is a
+reviewed `Commit` (a ladder commit or a restoration): `SocReached` needs the first trial
+evaluable. WB06, the paragraph after A-9; code @ `a0a8f9b14`: `ipm_solver_globalization.cpp:1242-1256`.
+An SOC accept also needs its corrected point evaluable (`hev`). -/
+theorem commitS_eval_error {r : ℝ} {αtop αmin : X → ℝ} {S : SocRule X}
+    {ExcOK : Exc → FSt X → FSt X → Prop} {st st' : FSt X}
+    (hne : ¬ S.ev (D.trial st.x (αtop st.x)))
+    (h : CommitS P η D r αtop αmin S ExcOK none st st') :
+    Commit P η D r αtop αmin ExcOK none st st' := by
+  cases h with
+  | ladderF _ j hmin hfirst hf => exact .ladderF _ j hmin hfirst hf
+  | ladderH _ j hmin hfirst hh => exact .ladderH _ j hmin hfirst hh
+  | restore _ y hθ hrej hm hp => exact .restore _ y hθ hrej hm hp
+  | socF _ p _ hreach => exact absurd hreach.2.2.1.1 hne
+  | socH _ p _ hreach => exact absurd hreach.2.2.1.1 hne
+
 /-- **Replacement for `commit_none_ref`.** Under IL4 at the source (W&B05 Lemma 4 (28), read
 only at `α = αtop x`), every unlabelled SOC-enabled commit is a reference filter step, OR has the
 f-type SOC shape (a corrected point that passes the filter test, (19) and (20) at `αtop x`, the
@@ -215,15 +234,15 @@ theorem commit_none_ref_fails_soc :
       (st st' : FSt ℕ), 0 < r ∧ (∀ x, 0 < αtop x) ∧
       CommitS P η D r αtop αmin S (fun _ _ _ => False) none st st' ∧
       ¬ FilterRef P η D st st' := by
-  let S : SocRule ℕ := ⟨1, 1 / 2, fun _ _ => 1⟩
+  let S : SocRule ℕ := ⟨1, 1 / 2, fun _ _ => 1, fun _ => True⟩
   let st0 : FSt ℕ := ⟨0, ∅⟩
   have hsw : Consistency.cmP.switching (curM frD st0) (frD.model 0 1) 1 :=
     switching_at_feasible _ (by simp [st0, curM, frD, LSData.ofSlope])
       (by simp [frD, LSData.ofSlope]) one_pos
   refine ⟨Consistency.cmP, 1 / 2, frD, 1 / 2, fun _ => 1, fun _ => 0, S, st0, ⟨1, ∅⟩,
     by norm_num, fun _ => one_pos, ?_, ?_⟩
-  · refine CommitS.socF (st := st0) (p := 1) ?_ ⟨le_rfl, le_rfl, ?_, fun q h1 h2 => by omega⟩
-      (fun h => h) hsw ?_
+  · refine CommitS.socF (st := st0) (p := 1) ?_
+      ⟨le_rfl, le_rfl, ⟨trivial, ?_⟩, fun q h1 h2 => by omega⟩ (fun h => h) hsw ?_ trivial
     · rintro (⟨-, -, harm⟩ | ⟨-, hns, -⟩)
       · simp [armijo, trialM, curM, frD, LSData.ofSlope] at harm
         norm_num at harm
@@ -248,9 +267,10 @@ theorem lsOut_commitS {r : ℝ} {αtop αmin : X → ℝ} {S : SocRule X} {st : 
     (hres : ¬ o.IsRestore) : ∃ st', CommitS P η D r αtop αmin S ExcOK none st st' := by
   cases o with
   | soc p hrej0 hreach hacc =>
+    obtain ⟨hev, hacc⟩ := hacc
     rcases hacc with ⟨hm, hsw, harm⟩ | ⟨hm, hns, hp⟩
-    · exact ⟨_, .socF st p hrej0 hreach hm hsw harm⟩
-    · exact ⟨_, .socH st p hrej0 hreach hm hns hp⟩
+    · exact ⟨_, .socF st p hrej0 hreach hm hsw harm hev⟩
+    · exact ⟨_, .socH st p hrej0 hreach hm hns hp hev⟩
   | first hacc =>
     obtain ⟨st', h⟩ := lsOut_ladder_commit (ExcOK := ExcOK) (.first hacc) (fun h => h) hres
     exact ⟨st', commit_toS P η D h⟩
@@ -599,8 +619,8 @@ theorem lrunS_none_excOK {r : ℝ} {αtop αmin : X → ℝ} {S : SocRule X}
   | ladderF _ j hmin hfirst hf => exact .ladderF _ j hmin hfirst hf
   | ladderH _ j hmin hfirst hh => exact .ladderH _ j hmin hfirst hh
   | restore _ y hθ hrej hm hp => exact .restore _ y hθ hrej hm hp
-  | socF _ p hrej0 hreach hm hsw harm => exact .socF _ p hrej0 hreach hm hsw harm
-  | socH _ p hrej0 hreach hm hns hp => exact .socH _ p hrej0 hreach hm hns hp
+  | socF _ p hrej0 hreach hm hsw harm hev => exact .socF _ p hrej0 hreach hm hsw harm hev
+  | socH _ p hrej0 hreach hm hns hp hev => exact .socH _ p hrej0 hreach hm hns hp hev
 
 /-- The re-tagged indices: the committed point passes the filter test, (19) and (20) at `α = 1`,
 and the filter is unchanged. PROOF DEVICE. -/
@@ -982,7 +1002,7 @@ noncomputable def scD : LSData ℕ :=
   LSData.ofSlope scMeas (fun n _ => if n ≤ 1 then n else n + 1) scSlope
 
 /-- The SOC rule of the witness: one correction, `κ_soc = 1/2`, corrected point `n + 1`. -/
-noncomputable def scS : SocRule ℕ := ⟨1, 1 / 2, fun n _ => n + 1⟩
+noncomputable def scS : SocRule ℕ := ⟨1, 1 / 2, fun n _ => n + 1, fun _ => True⟩
 
 /-- `α_min` of the witness: W&B05 (18), `γ_α = 1/2`. -/
 noncomputable def scαmin (n : ℕ) : ℝ := cmP.alphaMin (1 / 2) (scMeas n).θ (scSlope n)
@@ -1075,7 +1095,8 @@ theorem sc_run :
   intro k
   match k with
   | 0 =>
-    refine CommitS.socH (scSeq 0) 1 sc_reject0 ⟨le_rfl, le_rfl, ?_, fun q h1 h2 => by omega⟩ ?_ ?_ ?_
+    refine CommitS.socH (scSeq 0) 1 sc_reject0
+      ⟨le_rfl, le_rfl, ⟨trivial, ?_⟩, fun q h1 h2 => by omega⟩ ?_ ?_ ?_ trivial
     · show (curM scD (scSeq 0)).θ ≤ (scD.meas (scD.trial (scSeq 0).x 1)).θ
       simp [curM, scD, LSData.ofSlope, scSeq]
     · simp [scD, LSData.ofSlope, scS, scMeas, scSeq, cmP_F0, Meas.pair]; norm_num
@@ -1083,7 +1104,8 @@ theorem sc_run :
       simp [scD, LSData.ofSlope, scMeas, scSlope, scSeq]; norm_num
     · left; simp [curM, scD, LSData.ofSlope, scS, scMeas, scSeq, cmP]; norm_num
   | 1 =>
-    refine CommitS.socF (scSeq 1) 1 sc_reject1 ⟨le_rfl, le_rfl, ?_, fun q h1 h2 => by omega⟩ ?_ ?_ ?_
+    refine CommitS.socF (scSeq 1) 1 sc_reject1
+      ⟨le_rfl, le_rfl, ⟨trivial, ?_⟩, fun q h1 h2 => by omega⟩ ?_ ?_ ?_ trivial
     · show (curM scD (scSeq 1)).θ ≤ (scD.meas (scD.trial (scSeq 1).x 1)).θ
       rw [sc_curM, scSeq_x]; simp [scD, LSData.ofSlope]
     · rw [scSeq_x]
@@ -1176,8 +1198,8 @@ theorem soc_consistent_active :
       SocReached cmP (1 / 2) scD (fun _ => 1) scS (scSeq 1) 1 ∧
       ¬ armijo (1 / 2) (curM scD (scSeq 1)) (trialM scD (scSeq 1) 1) (scD.model (scSeq 1).x 1) ∧
       armijo (1 / 2) (curM scD (scSeq 1)) (scD.meas (scSeq 2).x) (scD.model (scSeq 1).x 1) := by
-  refine ⟨⟨le_rfl, le_rfl, ?_, fun q h1 h2 => by omega⟩,
-    ⟨le_rfl, le_rfl, ?_, fun q h1 h2 => by omega⟩, ?_, ?_⟩
+  refine ⟨⟨le_rfl, le_rfl, ⟨trivial, ?_⟩, fun q h1 h2 => by omega⟩,
+    ⟨le_rfl, le_rfl, ⟨trivial, ?_⟩, fun q h1 h2 => by omega⟩, ?_, ?_⟩
   · show (curM scD (scSeq 0)).θ ≤ (scD.meas (scD.trial (scSeq 0).x 1)).θ
     simp [curM, scD, LSData.ofSlope, scSeq]
   · show (curM scD (scSeq 1)).θ ≤ (scD.meas (scD.trial (scSeq 1).x 1)).θ

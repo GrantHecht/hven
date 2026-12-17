@@ -294,7 +294,7 @@ this section records what changes for `CommitS`.
   `θ(x_k) ≤ θmin` and (19) at `α_{k,0}` (`socF_gated_iff`), every other SOC accept is `socH`
   (Case II, (18) on the corrected point). WB06 A-5.8 with A-5.4's gate; code
   `ipm_solver_globalization.cpp:2219-2224`, corrected points judged by the same
-  `is_iterate_acceptable` (`:1795-1797`, through `generic_line_search` `:1281-1283`) with the original `α_{k,0}` and slope.
+  `is_iterate_acceptable` (`:1795-1797`, through `generic_line_search` `:1286-1287`) with the original `α_{k,0}` and slope.
 - F3: `CommitS.socF`/`socH` carry `hev : S.ev (S.pt st.x p)`; `SocReached` carries the
   first-trial and earlier-corrected-point evaluability.
 - Gated statements: `v021SG_T1`, `v021SG_no_cycle`, `v021SG_theta_tendsto`, `v021SG_theorem2`
