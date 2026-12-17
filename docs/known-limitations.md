@@ -1,6 +1,6 @@
 # Known limitations
 
-These are the known gaps in hven 0.2.0: places where the code does less than a reader might
+These are the known gaps in hven 0.2.1: places where the code does less than a reader might
 assume, or less than the method's theory asks for. Each entry says what is true today and, where
 an option, status or counter helps, what you can do about it. Each group is tagged with the theme
 of the planned work that addresses it; no dates are promised.
