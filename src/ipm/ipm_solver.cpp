@@ -7738,8 +7738,11 @@ hven::IpmResult hven::detail::IpmSolverImpl::run_phase_sequence(NonLinearProgram
     // entry (install_gradient_scaling, install_inequality_relaxation) for every phase of the call;
     // the program is shared -- with the caller, with later solves, with other solvers -- so they
     // are removed when the call ends, on every exit, a throw included. Declared after the borrow
-    // guard and before the interrupted-result finisher: it runs after the finisher (the reporting
-    // reads the solver's own copy, grad_scaling_, not the program's) and before the borrow ends.
+    // guard and before the interrupted-result finisher. The reporting DOES read the program's
+    // state (unscale_reported_outputs and unscale_row_blocks read its row scaling and its
+    // inequality_relaxation()), so removal must not run first. It does not: the finisher is
+    // declared after this guard and so is destroyed before it, and the normal return unscales
+    // before any destructor runs. Do not swap the two declarations.
     struct ProgramRowScalingRemoval {
         NonLinearProgram &program;
         ~ProgramRowScalingRemoval() {
