@@ -462,7 +462,7 @@ original slope at the corrected point's measures (Ipopt). Off the key
 (`ipm.line_search_alpha_min`), there is no `α_min` test: the ladder is capped, and the untested
 rung is committed only with restoration off (`switching_acceptance.h:104-108`), otherwise
 recovery takes the exhausted ladder. The off-key filter update IS "every h-type accept augments".
-The former gated relations (augment on every Case-II accept, `α_min` test) matched neither WB06
+[Updated 2026-12-17, stricter-update option: the stricter update, augment on every Case-II accept, is again a code path, as an option: the option for the stricter update, with `ipm.line_search_alpha_min` on. Its relation is `IpmV021Gated.CommitGated` (`CommitA7`'s acceptance with N1/N3, `α_min` rule, second-order correction and restoration), not these removed relations; A-7 stays the default.] The former gated relations (augment on every Case-II accept, `α_min` test) matched neither WB06
 A-7 nor the on-key code; what differs off the key is the second-order correction (run after the
 whole ladder, with its own backtrack on the corrected direction) and the exhausted-ladder
 outcomes. They are REMOVED (`commitSG_none_cases`,
@@ -527,3 +527,49 @@ evaluability in `AccG`, so its bridge needs none.
 cycle, `θ → 0` fire), `ga` (gate closed, (19), ¬(20): augmented; T1, no cycle fire), `ho` (gate
 open, h-type, augmented), `so` (an accepted SOC, kept, and the gated `LSOut.soc` outcome),
 `review_soc_counterexample` restated for `CommitA7`. No `CritData` witness for `v021A_theorem2`.
+
+## The stricter filter update as an option (2026-12-17; UNREVIEWED)
+
+The stricter update (augment on every step accepted by Case II; keep iff the step is a Case-I
+step) is again a code path: the option for the stricter update, with `ipm.line_search_alpha_min`
+on. A-7 stays the default. Option name and code anchors not fixed yet (no pin). The statements
+below restore, for this code path, what the removed gated relations had (T1, no cycling, `θ → 0`,
+Theorem 2), on `CommitA7`'s acceptance (N1 evaluability, N3 `κ_soc` reference), not on the
+removed relations.
+
+### Statements (`IpmV021Gated`)
+
+- `CaseIKeep θmin st α y`: gated (19) (`θ(x_k) ≤ θ_min` and (19)) and (20) at `y`, judged at `α`.
+- `KeepBetween θmin K`: `CaseIKeep ⊆ K ⊆ A7Keep`. `keepBetween_caseI`, `keepBetween_A7`.
+- `CommitK K`: `CommitA7`'s constructors with `K` in place of `A7Keep`. `CommitGated :=
+  CommitK (CaseIKeep θmin)`; `commitA7_iff_commitK`: `CommitA7 ↔ CommitK A7Keep`.
+- Reading lemmas: `accPtG_keepK` (kept ⇒ not in the filter, (19), (20)), `accPtG_augK`
+  (augmented ⇒ (18), not in the filter, ¬(19) or `θ_k > θ_min`), `keepK_open_iff`,
+  `caseIKeep_open_iff`, `caseIKeep_closed`, `commitGated_closed_aug` (closed gate ⇒ augmented),
+  `commitK_open_commitA7`, `commitA7_open_commitK` (open gate ⇒ the relations coincide).
+- Bridge: `lsOut_commitK`, `lsOut_commitGated` (no hypothesis beyond `lsOut_commitA7`'s);
+  `v021K_ls_terminates`, `v021G_ls_terminates` (those of `v021A_ls_terminates`).
+- `v021K_T1`/`v021G_T1`, `v021K_T1_mono`/`v021G_T1_mono` (no hypothesis on θ_min, `r`, `αtop`);
+  `v021K_no_cycle`/`v021G_no_cycle`, `v021K_theta_tendsto`/`v021G_theta_tendsto` (`0 ≤ θ_min`);
+  `v021K_margin`; `v021K_theorem2`/`v021G_theorem2` (`0 < θ_min`, `hcoh`, IL rows). Exactly the
+  hypotheses of the `v021A_*` counterparts; none fewer: `0 ≤ θ_min` makes an augmenting
+  closed-gate step restoration-shaped, `0 < θ_min` opens the gate on the tail, `hcoh` serves the
+  open-gate tail's rejection clauses as in `v021A_theorem2`.
+
+### Witnesses (`IpmV021GatedConsistency`, RULE-LEVEL)
+
+`gc_rules_differ` (gate closed, (18), (19), (20): the stricter rule augments, every stricter
+commit from that state augments; A-7 keeps, every `CommitA7` commit from that state keeps; the
+filters differ), `gc_rules_agree` (gate open, Case I: one commit of both relations, filter kept),
+`so_commitGated`, `so_lsOut_commitGated` (an accepted SOC at an open gate, kept by both; the
+bridge applied), `gcG_run`/`gcG_fires` (a stricter run crossing θ_min: augmented at commit 0,
+kept after; T1, no cycle, `θ → 0` fire). Not exercised: backtracking, `θ = 0`, exceptions,
+restoration, an SOC accept at a closed gate, `socAug`, `v021G_theorem2` (no `CritData` witness).
+
+### Places waiting for the option's name
+
+`IpmV021Gated` (module docstring), `IpmV021GatedConsistency` (none, it names the rule only),
+`IpmV021A7` and `IpmV021Gate` (module docstrings, the bracketed corrections),
+`GlobalizationProofs/README.md` (the two bracketed corrections and the 2026-12-17 stricter-update
+entry), this section and the bracketed correction above in this note,
+`contracts/ipm-v021-targets.md` (e), `contracts/ipm-ls-termination-targets.md` (the struck row).

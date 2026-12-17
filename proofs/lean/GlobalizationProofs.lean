@@ -65,3 +65,5 @@ import GlobalizationProofs.IpmV021Soc
 import GlobalizationProofs.IpmV021Gate
 import GlobalizationProofs.IpmV021A7
 import GlobalizationProofs.IpmV021A7Consistency
+import GlobalizationProofs.IpmV021Gated
+import GlobalizationProofs.IpmV021GatedConsistency

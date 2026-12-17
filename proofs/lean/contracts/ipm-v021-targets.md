@@ -100,3 +100,19 @@ no row here covers those outcomes, nor the code's ladder stop at `kLineSearchMax
 | `v021A_T1`, `v021A_T1_mono` | as `v021S_T1`: after every unlabelled commit the iterate is not in the updated filter; `θ < θ_max` | yes (filter membership after the commit) |
 | `v021A_no_cycle`, `v021A_theta_tendsto` (`0 ≤ θ_min`, `hfin`, IL1, IL3, IL4) | as (c) | as (c) |
 | `v021A_theorem2` (`0 < θ_min`; IL1–IL4, IL7θ, IL7φ; NEW `hcoh`) | as `v021S_theorem2`, plus `hcoh`: at `θ_k ≤ θ_min` every trial in `(0, 1]` the ungated test would accept is evaluable | `hcoh`: NOT assertable as stated (it quantifies over untried steps); the rest as (c) |
+
+## (e) `GlobalizationProofs/IpmV021Gated.lean` — the stricter filter update (2026-12-17; UNREVIEWED; code pin: none yet)
+
+The rule selected by the option for the stricter update, with `ipm.line_search_alpha_min` on. The
+option's name and its code anchors are not fixed yet; every row below is to be pinned when they
+are. Acceptance, `α_min`, second-order correction and restoration are (d)'s; only the update
+differs. Exact reals; the code's comparisons are floating point (rule 7).
+
+| Hypothesis / conclusion | Assert or test shape | Assertable? |
+|---|---|---|
+| `CaseIKeep` / `CommitGated` (`CommitK` at `CaseIKeep`) | after every accept the filter is augmented iff the accept was NOT by Case I (`θ_k ≤ θ_min`, (19), (20)); with `θ_min > 0` every Case-II accept augments | yes (trace: record `θ_k`, θ_min, the accept type and whether the filter grew) |
+| where the rules differ (`commitGated_closed_aug`) | an accept at `θ_k > θ_min` augments the filter even when (19) and (20) hold (under (d) it would not) | yes (trace) |
+| where the rules agree (`commitK_open_commitA7`, `commitA7_open_commitK`) | at `θ_k ≤ θ_min` the filter update equals (d)'s | yes (trace, both options on the same run prefix) |
+| `v021G_T1`, `v021G_T1_mono` | as `v021A_T1` | as (d) |
+| `v021G_no_cycle`, `v021G_theta_tendsto` (`0 ≤ θ_min`, `hfin`, IL1, IL3, IL4) | as (d) | as (d) |
+| `v021G_theorem2` (`0 < θ_min`, `hcoh`, IL1–IL4, IL7θ, IL7φ) | as `v021A_theorem2` | `hcoh`: NOT assertable as stated; the rest as (c) |
