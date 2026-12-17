@@ -1660,6 +1660,14 @@ void hven::detail::IpmSolverImpl::enter_feasibility_restoration(Eigen::VectorXd 
             v_xsl.eq_lmults().setZero();
         if (this->inequal_cons_ > 0)
             v_xsl.iq_lmults() = v_xsl.iq_lmults().cwiseMin(kRestoPenaltyParameter);
+        // The variable-bound multipliers take the same clamp: W&B 2006 Sec. 3.3.1 starts the
+        // phase at z̄_0 = min{ρ, z_k} (Ipopt RestoIterateInitializer: z_L, z_U, v_L, v_U alike).
+        if (this->bounds_) {
+            this->bound_duals_.z_lower_ =
+                this->bound_duals_.z_lower_.cwiseMin(kRestoPenaltyParameter);
+            this->bound_duals_.z_upper_ =
+                this->bound_duals_.z_upper_.cwiseMin(kRestoPenaltyParameter);
+        }
     } else {
         // Proximal mode-switch: snapshot the center, freeze ζ from the live μ.
         this->restoration_->enter_restoration(entry, v_xsl.primals(), mu);

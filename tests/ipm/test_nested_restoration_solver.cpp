@@ -19,6 +19,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <functional>
 #include <limits>
 #include <memory>
 #include <string>
@@ -32,6 +33,7 @@
 #include <hven/detail/ipm/globalization/acceptance_mode.h>
 #include <hven/detail/ipm/globalization/filter_acceptance.h>
 #include <hven/detail/ipm/globalization/globalization_mechanism.h>
+#include <hven/detail/ipm/globalization/l1_restoration.h>
 #include <hven/detail/ipm/globalization/recovery_chain.h>
 #include <hven/detail/ipm/globalization/restoration.h>
 #include <hven/detail/ipm/ipm_solver_impl.h>
@@ -162,6 +164,9 @@ struct NestedRestorationProbe {
     static const hven::detail::BoundDualState &bound_duals(const IpmSolverImpl &s) {
         return s.bound_duals_;
     }
+    static hven::detail::BoundDualState &bound_duals_mut(IpmSolverImpl &s) {
+        return s.bound_duals_;
+    }
     static std::unique_ptr<hven::detail::GlobalizationMechanism> &mechanism(IpmSolverImpl &s) {
         return s.mechanism_;
     }
@@ -260,6 +265,15 @@ class RecordingWrapper final : public AcceptanceStrategy {
     bool drives_classic_path() const override { return inner_->drives_classic_path(); }
     void notify_switch_to_feasibility(const ProgressMeasures &c) override {
         history_mus_.clear();
+        {
+            const auto &z = NestedRestorationProbe::bound_duals(impl_);
+            double m = 0.0;
+            if (z.z_lower_.size() > 0)
+                m = std::max(m, z.z_lower_.maxCoeff());
+            if (z.z_upper_.size() > 0)
+                m = std::max(m, z.z_upper_.maxCoeff());
+            bound_z_max_at_entry_.push_back(m);
+        }
         if (const auto *s = dynamic_cast<const hven::detail::SwitchingAcceptance *>(inner_.get()))
             theta_max_at_entry_.push_back(s->theta_max());
         inner_->notify_switch_to_feasibility(c);
@@ -312,6 +326,8 @@ class RecordingWrapper final : public AcceptanceStrategy {
     // The distinct theta_max values the original problem's trials were tested under.
     std::vector<double> outer_theta_max_;
     std::vector<double> history_mus_;
+    // The largest variable-bound multiplier at each restoration entry (after the entry init).
+    std::vector<double> bound_z_max_at_entry_;
 
   private:
     std::unique_ptr<AcceptanceStrategy> inner_;
@@ -329,8 +345,12 @@ struct SolveRecord {
     std::unique_ptr<hven::IpmSolver> solver;
 };
 
+// @p on_row: called after each row is recorded, with the solver and the number of rows so far.
+using RowHook = std::function<void(IpmSolverImpl &, std::size_t)>;
+
 SolveRecord run_with(hven::IpmOptions o, int reject_nested_ladder, const Eigen::VectorXd &start,
-                     const std::shared_ptr<hven::Nlp> &nlp = nullptr);
+                     const std::shared_ptr<hven::Nlp> &nlp = nullptr,
+                     const RowHook &on_row = nullptr);
 
 SolveRecord run(const char *preset, int reject_nested_ladder = 0,
                 const Eigen::Vector3d &start = kStart, bool alpha_min_ladder = false) {
@@ -343,7 +363,7 @@ SolveRecord run(const char *preset, int reject_nested_ladder = 0,
 }
 
 SolveRecord run_with(hven::IpmOptions o, int reject_nested_ladder, const Eigen::VectorXd &start,
-                     const std::shared_ptr<hven::Nlp> &nlp) {
+                     const std::shared_ptr<hven::Nlp> &nlp, const RowHook &on_row) {
     o.common.verbosity = hven::Verbosity::kSilent;
     o.common.threads = 1;
     o.phases = {hven::IpmPhase::kOptimize};
@@ -361,6 +381,8 @@ SolveRecord run_with(hven::IpmOptions o, int reject_nested_ladder, const Eigen::
             }
             r.xs.emplace_back(e.x);
             r.recovering.push_back(e.recovering);
+            if (on_row)
+                on_row(impl, r.xs.size());
             if (NestedRestorationProbe::nested_active(impl))
                 r.nested_tolerance_factors.push_back(
                     NestedRestorationProbe::tolerance_factor(impl));
@@ -474,8 +496,10 @@ TEST(NestedRestorationSolver, TheReturnTestComparesTheOriginalProblemsMeasures) 
 
 // (f) Free mode inside the phase (the monitored governor of filter_l1): the filter is reset every
 // iteration, so after an iteration it holds at most the one entry that iteration's step added.
+// Every return is refused so the phase runs several iterations (from kStart, with the bound
+// multipliers entering at min{rho, z}, it returns after one).
 TEST(NestedRestorationSolver, FreeModeResetsTheFilterEveryPhaseIteration) {
-    const SolveRecord r = run("filter_l1");
+    const SolveRecord r = run("filter_l1", kRefuseReturns);
     ASSERT_GE(r.nested_free_filter_sizes.size(), 2U) << "free-mode phase iterations must run";
     for (const std::size_t n : r.nested_free_filter_sizes)
         EXPECT_LE(n, 1U);
@@ -773,6 +797,24 @@ TEST(NestedRestorationSolver, UnderTheAlphaMinKeyAnAcceptableIterateEndsTheSolve
     }
 }
 
+// W&B 2006 Sec. 3.3.1 starts the phase at z̄_0 = min{rho, z_k} (Ipopt RestoIterateInitializer: z_L,
+// z_U, v_L, v_U alike), the variable-bound multipliers included. The bound multipliers of the
+// start row are raised to 5e3 and every original trial is refused, so the phase is entered at
+// the next iteration with z = 5e3 (a rejected step moves no multiplier). Before: only the
+// inequality multipliers were clamped; the bound multipliers entered the phase at 5e3.
+TEST(NestedRestorationSolver, ThePhaseStartsTheBoundMultipliersAtMostRho) {
+    const RowHook raise = [](IpmSolverImpl &impl, std::size_t rows) {
+        if (rows == 1)
+            NestedRestorationProbe::bound_duals_mut(impl).z_lower_.setConstant(5.0e3);
+    };
+    const SolveRecord r =
+        run_with(hven::ipm_preset("filter_l1"), kRefuseOuterTrials, kStart, nullptr, raise);
+    ASSERT_NE(r.wrapper, nullptr);
+    ASSERT_GE(r.result.counters.restoration_entries, 1);
+    ASSERT_FALSE(r.wrapper->bound_z_max_at_entry_.empty());
+    EXPECT_EQ(r.wrapper->bound_z_max_at_entry_.front(), hven::detail::kRestoPenaltyParameter);
+}
+
 // At a locally infeasible point the phase converges to its own tolerance and the solve reports
 // local infeasibility (Waechter & Biegler 2006 Sec. 3.3; Ipopt's RestoConvergenceCheck). Hand
 // check of the point: at (-1, 0, 0) c = (0, -1.5); the l1 violation's subgradient
@@ -781,18 +823,17 @@ TEST(NestedRestorationSolver, UnderTheAlphaMinKeyAnAcceptableIterateEndsTheSolve
 // multipliers are rho = 1e3 times these: y = (-500, -1000), z = (500, 1000)).
 // Before the fix the phase's convergence test read the condensed right-hand side r~, whose
 // second row (mu - n z_n)/z_n = n (1 - n z_n/mu) stays ~3e-2 at n = 1.5 for every mu: filter_l1
-// ran the phase to the iteration limit.
+// ran the phase to the iteration limit. (merit_l1 from this start, its bound multipliers entering
+// the phase at min{rho, z} (W&B 2006 Sec. 3.3.1), leaves the kink and solves the problem: the
+// grid test below admits both verdicts.)
 TEST(NestedRestorationSolver, APointOfLocalInfeasibilityEndsTheSolveAsLocallyInfeasible) {
-    for (const char *preset : {"filter_l1", "merit_l1"}) {
-        SCOPED_TRACE(preset);
-        const SolveRecord r = run(preset, 0, Eigen::Vector3d(-2.0, 1.0, 1.0));
-        EXPECT_EQ(r.result.status, hven::SolveStatus::kInfeasible) << r.result.message;
-        EXPECT_EQ(r.result.stop_reason, hven::StopReason::kRestorationLocallyInfeasible);
-        EXPECT_LT(r.result.iterations, 100);
-        EXPECT_NEAR(r.result.x[0], -1.0, 1e-6);
-        EXPECT_NEAR(r.result.x[1], 0.0, 1e-6);
-        EXPECT_NEAR(r.result.x[2], 0.0, 1e-6);
-    }
+    const SolveRecord r = run("filter_l1", 0, Eigen::Vector3d(-2.0, 1.0, 1.0));
+    EXPECT_EQ(r.result.status, hven::SolveStatus::kInfeasible) << r.result.message;
+    EXPECT_EQ(r.result.stop_reason, hven::StopReason::kRestorationLocallyInfeasible);
+    EXPECT_LT(r.result.iterations, 100);
+    EXPECT_NEAR(r.result.x[0], -1.0, 1e-6);
+    EXPECT_NEAR(r.result.x[1], 0.0, 1e-6);
+    EXPECT_NEAR(r.result.x[2], 0.0, 1e-6);
 }
 
 // The same over a grid of starts and every configuration: no solve runs to the iteration limit;
@@ -1335,14 +1376,21 @@ class SocReferenceProbe final : public hven::detail::GlobalizationMechanism {
     std::vector<std::pair<double, double>> pending_;
 };
 
+// The Waechter-Biegler starts the second-order-correction tests search for corrections: the
+// nested phase's grid, widened (with the phase started and left as W&B 2006 Sec. 3.3.1 states, no
+// start of the narrower grid tries a correction).
+const double kSocGridX0[] = {-4.0,  -3.0, -2.5, -2.0, -1.5, -1.0, -0.5,
+                             -0.25, 0.0,  0.25, 0.5,  1.0,  1.5,  3.0};
+const double kSocGridX12[] = {0.001, 0.01, 0.1, 0.5, 1.0, 2.0, 3.0};
+
 TEST(SecondOrderCorrection, UnderTheAlphaMinKeyTestsWithTheOriginalStepAndSlope) {
     for (const bool model_slope : {false, true}) {
         SCOPED_TRACE(model_slope ? "barrier_model_slope on" : "barrier_model_slope off");
         int corrections = 0;
         int below_one = 0;
         int mismatches = 0;
-        for (const double x0 : {-3.0, -2.5, -2.0, -1.5, -1.0, -0.5, 0.0})
-            for (const double x12 : {0.1, 1.0, 3.0}) {
+        for (const double x0 : kSocGridX0)
+            for (const double x12 : kSocGridX12) {
                 hven::IpmOptions o;
                 o.common.verbosity = hven::Verbosity::kSilent;
                 o.common.threads = 1;
@@ -1650,8 +1698,8 @@ TEST(SecondOrderCorrection, UnderTheAlphaMinKeyRefusedCorrectionsLeaveTheLadderA
         }
     // Bounded: the corrections move the fraction-to-boundary lengths and the bound multipliers'
     // direction, which a refused correction must put back.
-    for (const double x0 : {-3.0, -2.5, -2.0, -1.5, -1.0, -0.5, 0.0})
-        for (const double x12 : {0.1, 1.0, 3.0}) {
+    for (const double x0 : kSocGridX0)
+        for (const double x12 : kSocGridX12) {
             SCOPED_TRACE("Waechter-Biegler from x0 " + std::to_string(x0) +
                          ", x1 = x2 = " + std::to_string(x12));
             check(std::make_shared<WaechterBieglerExample>(), Eigen::Vector3d(x0, x12, x12), true);
