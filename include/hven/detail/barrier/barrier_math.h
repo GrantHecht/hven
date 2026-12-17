@@ -97,7 +97,15 @@ inline void complete_slack_residuals(Eigen::Ref<Eigen::VectorXd> S, Eigen::Ref<E
 }
 
 /// @brief Ipopt's slack_move (eps_mach^(3/4)), the most a tiny slack's bound is relaxed by at once.
-inline const double kSlackMove = std::pow(std::numeric_limits<double>::epsilon(), 0.75);
+/// eps_mach = 2^-52, so the value is 2^-39 exactly. A constant expression, not a std::pow call:
+/// a dynamically initialized inline variable emits a guarded initializer into every TU that sees
+/// it, which, through the precompiled header, includes TUs that never include this header (the
+/// PCH byte-identity check, scripts/check_pch_neutrality.sh).
+inline constexpr double kSlackMove = 0x1p-39;
+static_assert(kSlackMove * kSlackMove * kSlackMove * kSlackMove ==
+                  std::numeric_limits<double>::epsilon() * std::numeric_limits<double>::epsilon() *
+                      std::numeric_limits<double>::epsilon(),
+              "kSlackMove is eps_mach^(3/4)");
 
 /// @brief Waechter-Biegler 2006 Sec. 3.5 (end) for the inequality slacks under
 /// `ipm.slack_reset_rule` 2 (kNone, where only the fraction to the boundary keeps s > 0): a slack
