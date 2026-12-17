@@ -245,7 +245,9 @@ class FilterAcceptance final : public SwitchingAcceptance {
     /// RestoFilterConvergenceCheck::TestOrigProgress, which calls IsAcceptableToCurrentIterate with
     /// called_from_restoration = true -- the barrier-objective ceiling (obj_max_inc) is not
     /// applied to a restoration point (W&B 2006 Sec. 3.3.1 return conditions (i)/(ii) have no
-    /// objective ceiling). Concrete-class method, set by the solver seam.
+    /// objective ceiling); and without this class's own kappa_resto floor, which the nested
+    /// caller applies on the max-norm (Ipopt RestoConvergenceCheck's orig_inf_pr_max). Concrete-
+    /// class method, set by the solver seam.
     void set_nested_return_test(bool on) { nested_return_test_ = on; }
     bool nested_return_test() const { return nested_return_test_; }
 

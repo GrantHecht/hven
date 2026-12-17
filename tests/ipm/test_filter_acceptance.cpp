@@ -833,6 +833,22 @@ TEST(FilterRestoration, TheNestedReturnTestHasNoBarrierObjectiveCeiling) {
     }
 }
 
+// The nested return test has no kappa_resto floor of its own: the solver applies Ipopt's on the
+// max-norm. Entry/reference (θ=1, φ=10); trial (θ=0.95, φ=9): above the floor 0.9, but the stash
+// (φ below the entry pair) and the θ margin (0.95 ≤ 0.99999) pass ⇒ EXIT only under the nested
+// test (contrast ExitRelativeFloorRejects).
+TEST(FilterRestoration, TheNestedReturnTestLeavesTheKappaRestoTestToTheSolver) {
+    for (const bool nested : {false, true}) {
+        SCOPED_TRACE(nested);
+        FilterAcceptance a;
+        a.set_nested_return_test(nested);
+        a.notify_switch_to_feasibility(pm(1.0, 10.0, 0.0));
+        EXPECT_EQ(a.is_infeasibility_sufficiently_reduced(pm(1.0, 10.0, 0.0),
+                                                          pm(kKappaResto + 0.05, 9.0, 0.0)),
+                  nested);
+    }
+}
+
 // ===========================================================================
 // Stash / restore round-trip. Entry augments + stashes the optimality filter,
 // reinitializing fresh working state; exit restores it and augments with the

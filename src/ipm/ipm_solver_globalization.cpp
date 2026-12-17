@@ -2681,9 +2681,14 @@ bool FilterAcceptance::is_infeasibility_sufficiently_reduced(const ProgressMeasu
     // This engine's single constraint tolerance stands in for Ipopt's two-tolerance
     // minimum (injected via set_restoration_constraint_tol; see the divergence
     // note in the header).
-    const double floor = std::max(kKappaResto * theta_ref, restoration_constraint_tol_);
-    if (theta_trial > floor)
-        return false;
+    // Not under the nested return test: its caller applies Ipopt's kappa_resto test itself, on
+    // the max-norm of the original constraints (resto_ratchet_passes); W&B 2006 Sec. 3.3.1 states
+    // condition (ii) once, and a second copy on the l1 norm would refuse points Ipopt returns.
+    if (!nested_return_test_) {
+        const double floor = std::max(kKappaResto * theta_ref, restoration_constraint_tol_);
+        if (theta_trial > floor)
+            return false;
+    }
 
     // Acceptable to the PRESERVED optimality filter (Ipopt
     // IsAcceptableToCurrentFilter). During feasibility the preserved filter is
