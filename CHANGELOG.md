@@ -45,6 +45,19 @@ reads the first level-2 heading as the release's version. At the release it beco
   found these 15 MSS1 answers and no other failing one. Tests:
   `QpTerminalCertificate.HugeMultipliersDoNotExcuseAResidual`, `WalkKernelFix.MSS1*`.
 
+- **Added: experimental key `qp.restore_face_before_pricing` (id 26, bool, default false).** Set,
+  the walk removes the dual-regularization bias from its working rows before it prices a release:
+  at a KKT point of the working set whose working rows miss feasibility_tol x their row scale (the
+  bias mu*lambda), the face is re-solved mu-free (the stagnation reading's re-solve, adopted only if
+  every row and bound holds) and the multipliers priced are that point's. Off, the walk prices at
+  the regularized point: on HS92 under `sqp.trust_region_shrink_to_step` (majors 105-108) a row of
+  norm 2.2e-3 missed by 3e-6 made the post-release direction a residual correction that ascended
+  and re-entered the released bound at alpha = 0 (kNumericalError, four majors, then the solve).
+  Established active-set solvers refine onto the working set before such a decision
+  (Bartlett-Biegler's qpSchur: iterative refinement for "a constraint in the current working set
+  violated by more than the allowed tolerance"; SQIC). Test:
+  `WalkKernelFix.HS92FaceRestoredBeforePricing`.
+
 - **Added: experimental key `sqp.trust_region_reset` (id 19, bool, default false).** Set, every
   SQP major iteration starts with a trust-region radius of at least Delta0 = max(trust_region_min,
   0.1 * trust_region_initial), the radius a restoration already resumes at: after an accepted step

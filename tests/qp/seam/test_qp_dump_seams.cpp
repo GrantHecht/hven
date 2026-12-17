@@ -200,7 +200,8 @@ TEST(QpDumpSeam, VersionTwoRoundTripsTheWritersDump) {
     fs::remove_all(dir);
     // Every live QP-layer key of this (testing) library, sorted by name, the probes included.
     EXPECT_EQ(experimental_line,
-              "experimental qp.converged_refinement=true qp.stationarity_witness_reading=false "
+              "experimental qp.converged_refinement=true qp.restore_face_before_pricing=false "
+              "qp.stationarity_witness_reading=false "
               "qp.strict_row_certificate=false qp.test_probe=true qp.test_probe_counting=false");
     EXPECT_EQ(one.version, 1);
     EXPECT_EQ(two.version, 2);

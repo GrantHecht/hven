@@ -111,20 +111,21 @@ TEST(ExperimentalOptions, TheExperimentalInfoRowsAreTheRegistrysAndNoTombstoneEx
                 continue;
             }
             const bool since_021 = r.name == "experimental.sqp.trust_region_reset" ||
-                                   r.name == "experimental.sqp.trust_region_shrink_to_step";
+                                   r.name == "experimental.sqp.trust_region_shrink_to_step" ||
+                                   r.name == "experimental.qp.restore_face_before_pricing";
             EXPECT_EQ(r.since, since_021 ? "0.2.1" : "0.2.0") << r.name;
             (rows == &hven::ipm_option_info() ? ipm_exp : sqp_exp).push_back(r.name);
         }
     }
     EXPECT_TRUE(ipm_exp.empty());
-    EXPECT_EQ(sqp_exp, (std::vector<std::string>{"experimental.qp.stationarity_witness_reading",
-                                                 "experimental.qp.converged_refinement",
-                                                 "experimental.qp.strict_row_certificate",
-                                                 "experimental.sqp.restoration_slack_reset",
-                                                 "experimental.sqp.restoration_proximity",
-                                                 "experimental.sqp.row_scaling_power_of_two",
-                                                 "experimental.sqp.trust_region_reset",
-                                                 "experimental.sqp.trust_region_shrink_to_step"}));
+    EXPECT_EQ(
+        sqp_exp,
+        (std::vector<std::string>{
+            "experimental.qp.stationarity_witness_reading", "experimental.qp.converged_refinement",
+            "experimental.qp.strict_row_certificate", "experimental.sqp.restoration_slack_reset",
+            "experimental.sqp.restoration_proximity", "experimental.sqp.row_scaling_power_of_two",
+            "experimental.sqp.trust_region_reset", "experimental.sqp.trust_region_shrink_to_step",
+            "experimental.qp.restore_face_before_pricing"}));
     EXPECT_TRUE(hven::removed_experimental_options().empty());
     EXPECT_TRUE(hven::removed_experimental_counters().empty());
 }

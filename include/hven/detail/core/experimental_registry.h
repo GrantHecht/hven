@@ -65,7 +65,15 @@
       "read and the answer returns kInexact with reason row_gray, so the caller's acceptance "    \
       "rule decides. The diagnostics counter optimal_row_gray_exits counts that exit either "     \
       "way. Off (the default) is the one-sided reading and the gray certificate: the "           \
-      "production walk. Owns no counter.")
+      "production walk. Owns no counter.")                                                         \
+    X(26, restore_face_before_pricing, false, false, r_any(), "0.2.1",                             \
+      "The face restored before pricing (v0.2.1): at a KKT point of the working set whose "       \
+      "working rows miss feasibility_tol x their row scale (the dual-regularization bias "        \
+      "mu*lambda), the walk re-solves the face mu-free (adopted only if every row and bound "     \
+      "holds) before it prices a release, so a release is never decided off the face and the "    \
+      "next direction is not dominated by the correction of that residual. Off (the default): "   \
+      "the walk prices at the regularized point. Owns no counter (the re-solves count in "        \
+      "terminal_mu_refines / terminal_mu_refine_rescues).")
 #define HVEN_EXPERIMENTAL_SQP_OPTIONS(X)                                                           \
     X(4, restoration_slack_reset, false, false, r_any(), "0.2.0",                                 \
       "EXPERIMENTAL — the ruling on the data in docs/notes/2026-12-restoration-speed.md "          \

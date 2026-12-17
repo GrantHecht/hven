@@ -1886,6 +1886,28 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
             // was a KKT point of the current working set.
             walk_obs.record().action = detail::testing::QpWalkAction::kDropDantzig;
 #endif
+            // THE FACE RESTORED BEFORE PRICING (qp.restore_face_before_pricing, EXPERIMENTAL,
+            // v0.2.1 K3). The point and its multipliers are the REGULARIZED system's: its working
+            // rows carry the dual-regularization bias mu*lambda. Priced there, a release is decided
+            // off the face, and the next pass's direction is dominated by the correction of that
+            // residual (HS92: 3e-6 on a row of norm 2.2e-3 is a primal move of 1.3e-3; the
+            // direction ascended and re-entered the released bound at alpha = 0). A working-row
+            // residual past feas_tol x row scale is therefore removed first, by the mu-free face
+            // re-solve the stagnation reading already uses (adopted only if every row and bound
+            // holds), and the multipliers priced are that point's.
+            if (experimental_.restore_face_before_pricing && eff_opts.dual_regularization > 0.0 &&
+                working_row_residual(qp, ws, x, Aix, ai_row_norm1, ae_row_norm1, eff_opts)
+                        .in_floor_units > 1.0) {
+                const Vec x_before_restore = x;
+                if (refine_terminal_mu_free(qp, ws, x, lambda_e, lambda_i, z, counters, eff_opts)) {
+                    if (const Vec moved = x - x_before_restore;
+                        moved.lpNorm<Eigen::Infinity>() > step_tol) {
+                        pt_moved(x);
+                    }
+                    refresh_shifts(qp, x, ai_row_norm1, lambda_i, ws, Aix, shift, counters, seen,
+                                   eff_opts);
+                }
+            }
             double exempt_worst = 0.0;
             const bool dropped_one =
                 eff_opts.independent_working_set

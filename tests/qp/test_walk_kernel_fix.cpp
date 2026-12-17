@@ -72,3 +72,30 @@ TEST(WalkKernelFix, MSS1MuFreeRescueIsNotCertified) {
     }
     EXPECT_NE(s.status, QpStatus::kOptimal);
 }
+
+// K3, PRICING OFF THE FACE (HS92, exact mode under sqp.trust_region_shrink_to_step, major 105):
+// at a KKT point of the regularized system the working row of norm 2.2e-3 is missed by
+// mu*lambda = 3e-6 (mu 1e-8, lambda ~ 3e2; feas_tol 1e-9); the Dantzig rule releases a bound there,
+// the next direction is dominated by the correction of that residual (a primal move of 1.3e-3),
+// ascends, and re-enters the released bound at alpha = 0: kNumericalError, at four majors in a
+// row. Under qp.restore_face_before_pricing the face is re-solved mu-free before pricing and the
+// walk reaches a KKT point of the original data.
+TEST(WalkKernelFix, HS92FaceRestoredBeforePricing) {
+    const auto d = test_support::load_qp_dump(fixture("Kd_HS92_m105_main.txt"));
+    // The default walk: the failure the repair removes (pinned so a change to it is seen).
+    const auto off = test_support::solve_qp_dump(d, d.opts, detail::QpExperimental{});
+    EXPECT_EQ(off.status, QpStatus::kNumericalError);
+
+    detail::QpExperimental on;
+    on.restore_face_before_pricing = true;
+    const auto s = test_support::solve_qp_dump(d, d.opts, on);
+    ASSERT_EQ(s.status, QpStatus::kOptimal);
+    EXPECT_TRUE(s.certificate.holds);
+    EXPECT_GE(s.counters.diagnostics.terminal_mu_refine_rescues, 1);
+    // Every row met on the original data, to the certificate's own row tolerance.
+    const Vec ax = d.qp.Ai * s.x;
+    for (Index j = 0; j < d.qp.mi(); ++j) {
+        EXPECT_LE(ax(j) - d.qp.bi(j), 1e-8) << "row " << j;
+    }
+    EXPECT_LE(s.certificate.stationarity, 1e-7);
+}
