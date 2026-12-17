@@ -3,6 +3,9 @@
 Status: **STATEMENTS, UNREVIEWED.** Code pin `d1b883faf`. Nothing here is proved, and no Lean code
 was compiled. The signatures below are proposals for the lead's review (PROCESS rule 1).
 
+**Update: (c) is PROVED, UNREVIEWED,** in `GlobalizationProofs/IpmV021Conform.lean`; the Lean
+names are listed at the head of the (c) statements block. (a) and (b) are unchanged.
+
 Every anchor was read in the working tree at `d1b883faf`; `include/` and `src/` are byte-identical
 to that commit on this branch. File abbreviations:
 - IS = `src/ipm/ipm_solver.cpp`
@@ -514,6 +517,20 @@ The measures the filter reads are equal in θ; in φ_μ the committed value is a
   - Only the θ coordinate of a stored entry stays exact.
 
 ### Statements (proposed module `GlobalizationProofs/IpmV021Conform.lean`, namespace `GlobalizationProofs.IpmDriverV021.Conform`)
+
+**PROVED, UNREVIEWED** (module `GlobalizationProofs/IpmV021Conform.lean`, namespace
+`GlobalizationProofs.IpmDriverV021.Conform`):
+- post lemmas: `post_x`, `post_theta`, `post_phi_le`, `post_z_mem`, `post_lam_mem_pre`,
+  `post_s_pos` (with `post_xsr_of_no_relax`);
+- (c) proper: `stepped_eq_tested_xs`, `commit_conform`, `commit_conform_eq`;
+- `ipmLS` (with `ipmMeas`), `ipmLS_rung_conform`, `ipmLS_rung_conform_eq`;
+- `tiny_conform`; `soc_conform` (with the instance `ipmSoc`); `restore_conform`;
+- `relax_stales_filter` (RULE-LEVEL countermodel);
+- between relaxations: `RelaxFires`, `not_relaxFires_iff`, `post_eq_clamp_of_no_relax`,
+  `clampLS_rung_eq`, `stretch_clamp_only`, `stretch_r_const`;
+- tail after the last relaxation: `RelaxFin`, `relaxFin_bounded_trivial`, `relaxFin_window`,
+  `tail_clamp_only`, `tail_ladder_is_trial` (conditional on H-RELAX-FIN);
+- rule-6 witness: `cw_eq`, `cw_strict`, `cw_run` (with `cwRun_commit`, `cwRun_pre_r`).
 
 ```lean
 /-- The iterate: primal `x`, slacks `s`, equality multipliers `y`, slack multipliers `lam`, bound
