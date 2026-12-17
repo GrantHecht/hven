@@ -220,6 +220,10 @@ struct SlopeDrive {
     }
 
     double lagrangian_slope() const { return rhs_.head(4).dot(dxsl_.head(4)); }
+    // sum |rhs_i dxsl_i|: the scale of that product's rounding error.
+    double lagrangian_slope_terms() const {
+        return rhs_.head(4).cwiseProduct(dxsl_.head(4)).cwiseAbs().sum();
+    }
 };
 
 // The derivative at 0 of the function the ladder evaluated, from its own trial values: a
@@ -269,8 +273,8 @@ TEST(BarrierModelSlope, TheSlopeIsTheDerivativeOfTheTestedFunction) {
     }
 }
 
-// Without the key, the slope is the v0.2.0 product RHS.prim_dual_grad . DXSL.primals_slacks,
-// token for token; with large multipliers it has the opposite sign of the tested function's
+// Without the key, the slope is the v0.2.0 product RHS.prim_dual_grad . DXSL.primals_slacks
+// (to its rounding error); with large multipliers it has the opposite sign of the tested function's
 // derivative, so the switching condition and the Armijo test read a descent the function does not
 // have (the HS99EXP failure: -1957 against +5.2e7).
 TEST(BarrierModelSlope, TheLagrangianSlopeCanHaveTheWrongSign) {
@@ -293,7 +297,17 @@ TEST(BarrierModelSlope, TheLagrangianSlopeCanHaveTheWrongSign) {
     d.run(/*barrier_slope=*/false, off);
     d.run(/*barrier_slope=*/true, on);
     const double fd = ladder_fd_slope(on);
-    EXPECT_EQ(the_slope(off), d.lagrangian_slope()) << "off is the v0.2.0 product";
+    // The same 4-term dot product, compiled in two places under the build's fast-math flags: the
+    // compiler may contract it into fused multiply-adds or reassociate it differently in each
+    // (arm64 Release does; x86-64 happens not to), so the claim is equality up to the product's
+    // rounding error, a few ulps of sum |rhs_i dxsl_i| -- far below the 10 |true_slope| that
+    // separates it from the barrier slope.
+    EXPECT_NEAR(the_slope(off), d.lagrangian_slope(),
+                8.0 * std::numeric_limits<double>::epsilon() * d.lagrangian_slope_terms())
+        << "off is the v0.2.0 product";
+    ASSERT_GT(std::abs(the_slope(off) - the_slope(on)),
+              1e6 * std::numeric_limits<double>::epsilon() * d.lagrangian_slope_terms())
+        << "the tolerance above separates the v0.2.0 product from the barrier slope";
     EXPECT_NEAR(the_slope(off), -9.0 * true_slope, 1e-9 * std::abs(true_slope));
     EXPECT_LT(the_slope(off) * fd, 0.0) << "the Lagrangian slope has the wrong sign";
     EXPECT_GT(the_slope(on) * fd, 0.0);
