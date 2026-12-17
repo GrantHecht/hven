@@ -1624,6 +1624,27 @@ here is the unperturbed matrix's). Consumer: `tests/ipm/seam/test_ipm_curvature_
 (`IpmCurvatureTestSeam.*`, in `hven_ipm_seam_tests`), on min -x^2 over [-1, 2]. Cost to
 production: none; the struct and both reads compile only under `HVEN_TESTING`.
 
+## A thirteenth seam, on the sparse solve (0.2.1, `ipm.step_residual_test`)
+
+`hven::linear::detail::testing::SparseSolveFaultInjector` (`hven/detail/linear/fault_injection.h`),
+`#ifdef HVEN_TESTING` only, read in `SymmetricFactor::solve()` and `solve_single()` of both
+adapters (`symmetric_factor_mkl.cpp`, `symmetric_factor_accelerate.cpp`: the Apache-2.0 adapter
+files, the boundary; no MPL-derived session file touched, no `notices/` entry), after the
+platform session's solve; dense-arm solves are never touched. Once a numeric factorization with
+ordinal `Counters::factorize_count >= from_factorization` has been solved on, the symbolic
+analysis it lives in (`Counters::analyze_count`) is wounded: every later sparse solve under that
+analysis -- refinement solves and later refactorizations included -- has its answer multiplied
+by `scale` (default -1, which no refinement against K can contract), and the next analysis heals
+it for good. It reproduces the measured YORKNET state no small fixture produces on demand: MKL
+Pardiso, refactorizing into an analysis made at values far from the current ones, perturbed
+pivots, reported the expected inertia and returned a step with residual ratio 1, which
+refinement could not repair and a fresh analysis did. Faithful for a consumer that reads only
+the answers, K and the analysis count -- the interior-point step's residual test -- and not for
+a claim about the factorization's evidence (inertia and perturbed pivots are the real K's).
+Consumer: `tests/ipm/seam/test_ipm_step_residual_seams.cpp` (`IpmStepResidualSeam.*`, in
+`hven_ipm_seam_tests`). Cost to production: none; the struct and both reads compile only under
+`HVEN_TESTING`.
+
 ## The linear injectors through the public handles (M8 B5 riders)
 
 No new seam: `tests/solver/seam/test_backend_error_seams.cpp` (`BackendErrorSeam.*`),

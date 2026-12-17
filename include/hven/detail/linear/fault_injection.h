@@ -169,6 +169,61 @@ struct DenseSolveFaultInjector {
     }
 };
 
+// A WOUNDED SPARSE FACTOR THAT A FRESH ANALYSIS HEALS (BOTH backends; use sites in
+// SymmetricFactor::solve() and solve_single(), symmetric_factor_mkl.cpp and
+// symmetric_factor_accelerate.cpp). When active, the first platform-session solve run on numerics
+// from a numeric factorization whose ordinal (Counters::factorize_count) is at least
+// `from_factorization` wounds the symbolic analysis those numerics live in, and EVERY later
+// sparse solve under that analysis (refinement solves and later refactorizations included) has
+// its answer multiplied by `scale`. The next analysis heals it for good. It stands for the
+// measured failure of the experimental ipm.step_residual_test (YORKNET, v0.2.1): MKL Pardiso,
+// refactorizing values far from those its ordering and weighted matching were computed on,
+// perturbed pivots, reported the expected inertia and returned a solve with residual ratio 1,
+// which refinement against K could not repair and a fresh analysis did.
+//
+// FAITHFUL FOR a consumer's residual test and its response (it reads only the answers, K and
+// the analysis count). NOT FAITHFUL FOR the factorization's own evidence (inertia, perturbed
+// pivots), which are the real K's. `scale` must not contract (see DenseSolveFaultInjector):
+// the default -1 leaves every refinement step no better than the last. Dense-arm solves are
+// never touched.
+struct SparseSolveFaultInjector {
+    static inline bool active = false;
+    static inline long long from_factorization = 1;
+    static inline double scale = -1.0;
+    // Read-outs.
+    static inline bool engaged = false;
+    static inline long long wounded_analysis = -1;
+    static inline int solves_wounded = 0;
+
+    static void reset() {
+        active = false;
+        from_factorization = 1;
+        scale = -1.0;
+        engaged = false;
+        wounded_analysis = -1;
+        solves_wounded = 0;
+    }
+
+    // The factor for one sparse solve under analysis `analyze_count` after `factorize_count`
+    // numeric factorizations.
+    static double factor_for(long long analyze_count, long long factorize_count) {
+        if (!active)
+            return 1.0;
+        if (engaged) {
+            if (analyze_count != wounded_analysis)
+                return 1.0;
+            ++solves_wounded;
+            return scale;
+        }
+        if (factorize_count < from_factorization)
+            return 1.0;
+        engaged = true;
+        wounded_analysis = analyze_count;
+        ++solves_wounded;
+        return scale;
+    }
+};
+
 // A THROWING SOLVE (BOTH backends; use sites at the top of SymmetricFactor::solve() and
 // solve_single(), symmetric_factor_mkl.cpp and symmetric_factor_accelerate.cpp, after the
 // solvability check). When active, the first `pass` solves run untouched, and every later one

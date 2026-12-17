@@ -53,6 +53,15 @@
   multipliers on the slacks), and the estimate is discarded (equality multipliers start at 0)
   when the max-norm of its multipliers exceeds 1e3 (Ipopt's constr_mult_init_max) or the problem
   is square. Id 22 is the SQP branch's key.
+- **Added: experimental `ipm.step_residual_test` (id 25; off by default).** Waechter-Biegler
+  2006 Sec. 3.10 / Ipopt's PDFullSpaceSolver: every step solve on the sparse KKT factorization is
+  refined against the factorized matrix (at least one step, at most 10, ratio target 1e-10), and a
+  solve whose residual ratio stays above 1e-5 is redone on a fresh analysis of the matrix (new
+  ordering, weighted matching and pivot order; the inertia correction re-runs on it), once per
+  iteration -- Ipopt's Pardiso interface redoes its symbolic factorization whenever pivots were
+  perturbed. Measured on YORKNET: refactorizations into the start's analysis returned steps with
+  residual ratio 1 (multipliers to 8e12) that refinement could not repair. New counters
+  `ipm.step_refinement_solves`, `ipm.step_reanalyses`; new test seam `SparseSolveFaultInjector`.
 
 ## 0.2.0 — M8: the interface break and the final API round
 

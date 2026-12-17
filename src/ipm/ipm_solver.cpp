@@ -2715,6 +2715,80 @@ int hven::detail::IpmSolverImpl::dense_step_singularity_guard(
     return extra;
 }
 
+double hven::detail::IpmSolverImpl::step_residual_ratio(const Eigen::VectorXd &rhs,
+                                                        const Eigen::VectorXd &x) {
+    Eigen::VectorXd &r = this->dense_residual_scratch_;
+    r.resize(rhs.size());
+    r.noalias() = this->kkt_sol_.matrix().selfadjointView<Eigen::Upper>() * x;
+    r -= rhs;
+    const double den = x.lpNorm<Eigen::Infinity>() + rhs.lpNorm<Eigen::Infinity>();
+    const double num = r.lpNorm<Eigen::Infinity>();
+    if (!std::isfinite(num) || !std::isfinite(den))
+        return std::numeric_limits<double>::infinity();
+    return den == 0.0 ? 0.0 : num / den;
+}
+
+double hven::detail::IpmSolverImpl::step_refine(const Eigen::VectorXd &rhs, Eigen::VectorXd &x) {
+    auto &store = this->result_.counters.diagnostics.experimental;
+    double ratio = this->step_residual_ratio(rhs, x);
+    Eigen::VectorXd r(rhs.size()), d(rhs.size()), prev;
+    for (int k = 0; k < hven::detail::kStepRefinementMax; ++k) {
+        if (k > 0 && !(ratio > hven::detail::kStepResidualRatioMax))
+            break;
+        // The residual of the system the step was solved on (delta_w and delta_c included).
+        r.noalias() = this->kkt_sol_.matrix().selfadjointView<Eigen::Upper>() * x;
+        r = rhs - r;
+        this->kkt_sol_.solve(r, d);
+        exp_slot(store, kExpSlotIpmStepRefinementSolves)++;
+        prev = x;
+        x += d;
+        const double next = this->step_residual_ratio(rhs, x);
+        if (!(next < ratio)) {
+            // No progress: the last iterate stands (Ipopt gives up on the same test).
+            x = prev;
+            break;
+        }
+        ratio = next;
+    }
+    return ratio;
+}
+
+int hven::detail::IpmSolverImpl::step_residual_test(const Eigen::VectorXd &rhs, Eigen::VectorXd &x,
+                                                    double ipurt, double incpurt, double &finalpert,
+                                                    double &cumpert, double base_prox,
+                                                    double dual_shift, bool &exhausted,
+                                                    bool &dc_applied) {
+    // The dense arm has its own residual guard (dense_step_singularity_guard).
+    if (this->kkt_sol_.arm() != hven::linear::FactorArm::kSparse)
+        return 0;
+    if (this->step_refine(rhs, x) <= hven::detail::kStepResidualRatioSingular)
+        return 0;
+    // Refinement could not repair the solve: the factorization itself is poor. A fresh analysis
+    // recomputes the ordering, the weighted matching and the pivot order from the current matrix
+    // (Ipopt's Pardiso interface redoes its symbolic factorization whenever pivots were
+    // perturbed; Waechter-Biegler 2006 Sec. 3.10 raise the pivot tolerance once per iteration).
+    exp_slot(this->result_.counters.diagnostics.experimental, kExpSlotIpmStepReanalyses)++;
+    const bool proximal = opts_.advanced.inertia_mode == IpmInertiaMode::kProximalRegularization;
+    const double applied = cumpert + (proximal ? base_prox : 0.0);
+    if (applied != 0.0)
+        this->nlp_->perturb_kkt_p_diags(-applied, this->kkt_sol_.matrix());
+    if (dc_applied)
+        this->nlp_->perturb_kkt_c_diags(dual_shift, this->kkt_sol_.matrix());
+    finalpert = 0.0;
+    bool rerun_exhausted = false;
+    const int extra = this->factor_impl(true, true, ipurt, incpurt, incpurt, finalpert, cumpert,
+                                        base_prox, dual_shift, rerun_exhausted, false, dc_applied);
+    exhausted = rerun_exhausted;
+    if (this->kkt_sol_.info() != Eigen::Success) {
+        exhausted = true;
+        return extra;
+    }
+    this->kkt_sol_.solve(rhs, x);
+    // If the fresh factorization is no better, the step is used as it stands (WB06 Sec. 3.10).
+    this->step_refine(rhs, x);
+    return extra;
+}
+
 bool hven::detail::IpmSolverImpl::curvature_test_holds(const Eigen::VectorXd &x,
                                                        const Eigen::VectorXd &xsl) {
     // Chiang & Zavala 2016 Eq. (28) with the constraint term read as J d, not c (they differ
@@ -5205,6 +5279,29 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
         // about the arithmetic moves.
         if (!kkt_no_numerics) [[likely]] {
             this->kkt_sol_.solve(RHS, DXSL);
+            // The experimental `ipm.step_residual_test`: the solve is checked by its residual,
+            // refined, and on a poor factorization re-solved on a fresh analysis.
+            if (this->experimental_.step_residual_test && !kkt_exhausted) [[unlikely]] {
+                const int extra =
+                    this->step_residual_test(RHS, DXSL, Hpert0, Incr, nhpert, nhpert_cum, base_prox,
+                                             dual_shift, kkt_exhausted, kkt_dc_applied);
+                if (extra > 0) {
+                    Citer.h_facs += extra;
+                    this->result_.counters.inertia_corrections += extra;
+                    Hpert0 = std::max(opts_.advanced.inertia_correction_initial,
+                                      nhpert * opts_.advanced.inertia_correction_decrease);
+                    FirstPert = false;
+                    Citer.h_pert = nhpert;
+                    Citer.h_pert_cum = nhpert_cum;
+                    if (opts_.advanced.inertia_mode == IpmInertiaMode::kProximalRegularization)
+                        rho_k = hven::detail::prox_reg_decay(
+                            base_prox + nhpert, opts_.advanced.inertia_correction_decrease);
+                }
+                if (this->kkt_sol_.info() != Eigen::Success) [[unlikely]] {
+                    kkt_no_numerics = true;
+                    kkt_no_numerics_at_guard = true;
+                }
+            }
             // A dense-arm factorization's inertia cannot see numerical singularity
             // (Bunch-Kaufman counts a tiny pivot as nonzero); the solve's residual
             // ratio can. Never entered on a sparse factorization.

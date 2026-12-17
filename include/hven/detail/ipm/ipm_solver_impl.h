@@ -35,10 +35,10 @@
 #include <hven/detail/ipm/nested_line_search_state.h>
 #include <hven/detail/kkt/kkt_factorization.h>
 #include <hven/detail/model/non_linear_program.h>
+#include <hven/detail/model/problem_scaling.h>
 #include <hven/detail/solver/declared_diagnostics.h>
 #include <hven/detail/solver/experimental_resolved.h>
 #include <hven/detail/solver/result_access.h>
-#include <hven/detail/model/problem_scaling.h>
 #include <hven/ipm/ipm_iterate.h>
 #include <hven/ipm/ipm_options.h>
 #include <hven/ipm/ipm_solver.h>
@@ -1931,6 +1931,23 @@ class IpmSolverImpl {
                                         const Eigen::VectorXd &xsl, double ipurt, double incpurt,
                                         double &finalpert, double &cumpert, double base_prox,
                                         double dual_shift, bool &exhausted, bool &dc_applied);
+
+    // The experimental `ipm.step_residual_test` (Waechter-Biegler 2006 Sec. 3.10), entered after
+    // the step solve on a sparse factorization: `x` is refined against the factorized matrix
+    // (step_refine), and a ratio still above kStepResidualRatioSingular sends the matrix to a
+    // fresh analysis -- the ladder's shifts are removed, factor_impl re-runs with docompute at
+    // `ipurt` -- after which `x` is re-solved and refined. Returns the re-run's factorizations;
+    // the other arguments are dense_step_singularity_guard's.
+    int step_residual_test(const Eigen::VectorXd &rhs, Eigen::VectorXd &x, double ipurt,
+                           double incpurt, double &finalpert, double &cumpert, double base_prox,
+                           double dual_shift, bool &exhausted, bool &dc_applied);
+    // |K x - rhs|_inf / (|x|_inf + |rhs|_inf) on the factorized matrix (Ipopt's residual ratio
+    // without its max_cond cap); a non-finite `x` reads +inf.
+    double step_residual_ratio(const Eigen::VectorXd &rhs, const Eigen::VectorXd &x);
+    // Iterative refinement of `x` (at least one step, at most kStepRefinementMax, while the ratio
+    // exceeds kStepResidualRatioMax and each step lowers it; a step that does not is undone).
+    // Returns the final ratio.
+    double step_refine(const Eigen::VectorXd &rhs, Eigen::VectorXd &x);
 
     // Chiang & Zavala 2016 (Comput. Optim. Appl. 64(2), Eq. (28)) on the raw solution `x` of
     // K x = rhs (the direction is -x), with the constraint term read as J d rather than c:

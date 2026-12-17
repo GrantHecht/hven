@@ -36,5 +36,6 @@
     X(IpmPublishedInertiaCorrection, 18, "ipm.published_inertia_correction", bool)       \
     X(IpmRelaxInequalityRows, 20, "ipm.relax_inequality_rows", bool)                      \
     X(IpmGradientScaling, 21, "ipm.gradient_scaling", bool)                               \
-    X(IpmPublishedMultiplierEstimate, 23, "ipm.published_multiplier_estimate", bool)
+    X(IpmPublishedMultiplierEstimate, 23, "ipm.published_multiplier_estimate", bool)       \
+    X(IpmStepResidualTest, 25, "ipm.step_residual_test", bool)
 // clang-format on

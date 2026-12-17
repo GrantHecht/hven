@@ -321,7 +321,9 @@
       "slacks, and the estimate is discarded (the equality multipliers start at 0) when the "      \
       "max-norm of its equality and inequality multipliers exceeds 1e3 (Ipopt's "                 \
       "constr_mult_init_max) or the problem is square. False (the default): the right-hand side "  \
-      "is grad f alone and the estimate is kept at any size.")
+      "is grad f alone and the estimate is kept at any size.")                                    \
+    /* Id 24 is the SQP branch's; this one is 25. */                                              \
+    X(25, step_residual_test, false, false, r_any(), "0.2.1", "EXPERIMENTAL -- the default is pending a ruling on the evidence. True: every step solve " "on the sparse KKT factorization is checked by its residual (Waechter-Biegler 2006 Sec. 3.10; " "Ipopt's PDFullSpaceSolver): with r = K d - b over the system factorized (delta_w and " "delta_c included), the ratio |r|_inf / (|d|_inf + |b|_inf) is reduced by iterative " "refinement (at least one step, at most 10, while the ratio exceeds 1e-10 and falls); if it " "still exceeds 1e-5 the KKT matrix is analyzed afresh (a new fill-reducing ordering, " "weighted matching and pivot order from the current values, which with MKL Pardiso is " "what Ipopt does on perturbed pivots), the inertia correction re-runs on it, and the step " "is re-solved and refined, once per iteration. hven refines the condensed system it " "factorizes, not the unreduced one of the paper. Counted by ipm.step_refinement_solves and " "ipm.step_reanalyses. The dense arm keeps its own residual guard. False (the default): the " "backend's solve is used as it comes.")
 #define HVEN_EXPERIMENTAL_REMOVED_OPTIONS(X) /* empty at v0.2.0 */
 
 #if defined(HVEN_TESTING)

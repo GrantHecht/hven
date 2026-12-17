@@ -309,7 +309,8 @@ TEST(ExperimentalRegistrySeam, InfoRowsAndTombstonesComeFromTheRegistry) {
                         r.name == "experimental.ipm.published_inertia_correction" ||
                         r.name == "experimental.ipm.relax_inequality_rows" ||
                         r.name == "experimental.ipm.gradient_scaling" ||
-                        r.name == "experimental.ipm.published_multiplier_estimate")
+                        r.name == "experimental.ipm.published_multiplier_estimate" ||
+                        r.name == "experimental.ipm.step_residual_test")
                 << r.name;
     const auto &dead = hven::removed_experimental_options();
     ASSERT_EQ(dead.size(), 3U);
@@ -407,6 +408,14 @@ TEST(ExperimentalCountersSeam, ActivationSetsExactlyTheUnownedAndEffectivelyOwne
                   (V{"ipm.untested_step_commits", "ipm.line_search_exhausted_ladders",
                      "ipm.line_search_rungs_tested", "ipm.curvature_tests",
                      "ipm.curvature_test_failures", "ipm.curvature_tests_unknown_pivots"}));
+        hven::detail::IpmExperimental residual;
+        residual.step_residual_test = true;
+        hven::ExperimentalCounters s;
+        hven::detail::activate_experimental_counters(s, residual);
+        EXPECT_EQ(written_names(s),
+                  (V{"ipm.untested_step_commits", "ipm.line_search_exhausted_ladders",
+                     "ipm.line_search_rungs_tested", "ipm.step_refinement_solves",
+                     "ipm.step_reanalyses"}));
     }
     { // The test layer: the unowned counter, whatever the owners say.
         hven::ExperimentalCounters c;
@@ -468,11 +477,12 @@ TEST(ExperimentalCountersSeam, ARemovedCounterRefusesByIdAndByName) {
 }
 
 TEST(ExperimentalCountersSeam, TheProbeRowsTakeTheTopSlots) {
-    // The three probe rows after the 45 production counters (qp.witness_*, slots 0-25; the six
+    // The three probe rows after the 47 production counters (qp.witness_*, slots 0-25; the six
     // qp.converged_refinement counters, slots 26-31; the eight ipm.* line-search counters, slots
     // 32-39; ipm.acceptance_free_mu_resets, slot 40; the three ipm.curvature_* counters, slots
-    // 41-43; ipm.second_order_corrections_accepted, slot 44).
-    EXPECT_EQ(hven::detail::kExperimentalCounterCount, 45U + 3U);
+    // 41-43; ipm.second_order_corrections_accepted, slot 44; the two ipm.step_* counters, slots
+    // 45-46).
+    EXPECT_EQ(hven::detail::kExperimentalCounterCount, 47U + 3U);
     EXPECT_EQ(hven::detail::experimental_counter_slot(26u), 25U);
     EXPECT_EQ(hven::detail::experimental_counter_slot(32u), 31U);
     EXPECT_EQ(hven::detail::experimental_counter_slot(37u), 36U);

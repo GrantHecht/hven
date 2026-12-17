@@ -51,8 +51,9 @@ TEST(ExperimentalCounters, TheLiveCountersAreTheWitnessAndExactStepSetsAndNoneIs
     // qp.stationarity_witness_reading (id 1), then the six exact-face-step counters (step 9c),
     // owned by qp.converged_refinement (id 2); both owners default off. Then 0.2.1's eight
     // interior-point line-search counters (ids 33-40), the free-mode reset counter (41) and the
-    // three curvature-test counters (42-44) and the accepted second-order corrections (45), below.
-    EXPECT_EQ(hven::detail::kExperimentalCounterCount, 45U);
+    // three curvature-test counters (42-44), the accepted second-order corrections (45) and the
+    // step residual test's refinement solves and fresh analyses (46-47), below.
+    EXPECT_EQ(hven::detail::kExperimentalCounterCount, 47U);
     const std::vector<std::string> exact_step = {"qp.dead_end_farkas_certificates",
                                                  "qp.dead_end_uncertified_violations",
                                                  "qp.probe_unverified_restores",
@@ -86,8 +87,10 @@ TEST(ExperimentalCounters, TheLiveCountersAreTheWitnessAndExactStepSetsAndNoneIs
         {"ipm.curvature_tests", 9u},
         {"ipm.curvature_test_failures", 9u},
         {"ipm.curvature_tests_unknown_pivots", 9u},
-        {"ipm.second_order_corrections_accepted", 7u}};
-    for (std::uint32_t id = 33; id <= 45; ++id) {
+        {"ipm.second_order_corrections_accepted", 7u},
+        {"ipm.step_refinement_solves", 25u},
+        {"ipm.step_reanalyses", 25u}};
+    for (std::uint32_t id = 33; id <= 47; ++id) {
         const auto *r = hven::detail::find_experimental_counter(id);
         ASSERT_NE(r, nullptr) << id;
         EXPECT_EQ(r->name, ipm[id - 33].first);

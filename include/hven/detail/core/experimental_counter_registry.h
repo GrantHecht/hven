@@ -256,7 +256,15 @@ inline constexpr std::uint8_t kCounterLayerTest = 8;
       "Interior-point line search: second-order corrections accepted (Waechter-Biegler 2006 " \
       "A-5.5 to A-5.9), run right after the main ladder's first trial is rejected; each " \
       "replaced that iteration's step and no shorter trial ran. Attempts are counted by " \
-      "soc_steps. Owned by ipm.line_search_alpha_min: written only when it is set.")
+      "soc_steps. Owned by ipm.line_search_alpha_min: written only when it is set.") \
+    X(46u, 45, 25u, ::hven::detail::kCounterLayerIpm, "0.2.1", \
+      "Interior-point KKT: iterative-refinement solves run on step solves of the sparse KKT " \
+      "factorization (Waechter-Biegler 2006 Sec. 3.10). Owned by ipm.step_residual_test: " \
+      "written only when it is set.") \
+    X(47u, 46, 25u, ::hven::detail::kCounterLayerIpm, "0.2.1", \
+      "Interior-point KKT: step solves whose residual ratio stayed above 1e-5 after refinement, " \
+      "each answered by a fresh analysis of the KKT matrix, the inertia correction on it and a " \
+      "re-solve. Owned by ipm.step_residual_test: written only when it is set.")
 #define HVEN_EXPERIMENTAL_REMOVED_COUNTERS(X) /* empty at v0.2.0 */
 
 #if defined(HVEN_TESTING)

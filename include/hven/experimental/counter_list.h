@@ -61,5 +61,7 @@
     X(IpmCurvatureTests, 42, "ipm.curvature_tests") \
     X(IpmCurvatureTestFailures, 43, "ipm.curvature_test_failures") \
     X(IpmCurvatureTestsUnknownPivots, 44, "ipm.curvature_tests_unknown_pivots") \
-    X(IpmSecondOrderCorrectionsAccepted, 45, "ipm.second_order_corrections_accepted")
+    X(IpmSecondOrderCorrectionsAccepted, 45, "ipm.second_order_corrections_accepted") \
+    X(IpmStepRefinementSolves, 46, "ipm.step_refinement_solves") \
+    X(IpmStepReanalyses, 47, "ipm.step_reanalyses")
 // clang-format on

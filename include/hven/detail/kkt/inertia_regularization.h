@@ -85,6 +85,15 @@ inline double ic_next_trial(double curr, double last) {
     return (last == 0.0 || 1.0e5 * last < curr) ? kIcGrowFirst * curr : kIcGrow * curr;
 }
 
+/// @brief The experimental `ipm.step_residual_test`'s constants: Ipopt's PDFullSpaceSolver
+/// defaults (Waechter & Biegler 2006 Sec. 3.10). Refinement runs while the ratio
+/// |K x - b|_inf / (|x|_inf + |b|_inf) exceeds kStepResidualRatioMax (residual_ratio_max), at
+/// most kStepRefinementMax steps (max_refinement_steps); a ratio still above
+/// kStepResidualRatioSingular (residual_ratio_singular) sends the matrix to a fresh analysis.
+inline constexpr double kStepResidualRatioMax = 1.0e-10;
+inline constexpr double kStepResidualRatioSingular = 1.0e-5;
+inline constexpr int kStepRefinementMax = 10;
+
 /// @brief Residual ratio ||K x - rhs|| / ||rhs|| above which a solve on a
 /// dense-arm factorization is treated as a singular system: Ipopt's published
 /// `residual_ratio_singular` option value (Waechter & Biegler 2006, sec. 3.1;
