@@ -280,3 +280,28 @@ under `hfin`. They would not be covered by `v021S_T1_mono` (`shrink_not_monotone
 `globalization-axioms.txt`: 599 → 628 entries; the earlier entries are byte-identical.
 `axioms.txt` and `qp-kernel-axioms.txt` are cmp-identical. Standard axioms only (`propext`,
 `Classical.choice`, `Quot.sound`); no `sorry`, `native_decide` or `sorryAx`.
+
+## Repair round 2026-12-17 (UNREVIEWED; statements written before the proofs)
+
+Findings F2 (θ_min gate missing in `CommitS.socF`), F3 (SOC after an evaluation error) and F6
+(README reason for `hfin`). The full statement list, code anchors (`a0a8f9b14`), tolerance gaps
+and witnesses are in `notes/ipm-ls-termination-statements.md`, section "Repair round 2026-12-17";
+this section records what changes for `CommitS`.
+
+- The "inherited" gate claim (section "Not covered", the θ_min line) was wrong:
+  `FilterParams.switching` is W&B05 (9) without the gate. Replaced: the gated SOC-enabled
+  relation is `CommitS P η (D.gated (some θmin)) …` (module `IpmV021Gate`); its `socF` needs
+  `θ(x_k) ≤ θmin` and (19) at `α_{k,0}` (`socF_gated_iff`), every other SOC accept is `socH`
+  (Case II, (18) on the corrected point). WB06 A-5.8 with A-5.4's gate; code
+  `ipm_solver_globalization.cpp:2219-2224`, corrected points judged by the same
+  `is_iterate_acceptable` (`:1795-1797`, through `generic_line_search` `:1281-1283`) with the original `α_{k,0}` and slope.
+- F3: `CommitS.socF`/`socH` carry `hev : S.ev (S.pt st.x p)`; `SocReached` carries the
+  first-trial and earlier-corrected-point evaluability.
+- Gated statements: `v021SG_T1`, `v021SG_no_cycle`, `v021SG_theta_tendsto`, `v021SG_theorem2`
+  (hypotheses on the original data, plus `0 ≤ θmin` / `0 < θmin`), `v021G_theorem2` for gated
+  `Commit` runs. The ungated `v021S_*` statements keep their form (they gain nothing; `SocRule`
+  gains the field `ev`, which they do not read except through `SocReached`).
+- F6 (corrected reason): `hfin` stays a hypothesis because the filter clear is not a `CommitS`
+  transition at all; NOT because the cap is per epoch. The outer clear count is stashed at a
+  feasibility entry (`ipm_solver_globalization.cpp:2780` @ `a0a8f9b14`) and restored at the return
+  (`:2831`), so nested restoration does not re-arm the outer budget.

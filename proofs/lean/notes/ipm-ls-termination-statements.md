@@ -296,3 +296,123 @@ Estimate ≈750 Lean lines. Actual: ≈830 lines of Lean code excluding docstrin
 The estimate did not include the floored corollary, the cap, the (23) sibling, the SOC-vocabulary
 change with its countermodel, or the two extra witnesses; the approved items alone came in under
 it. One session.
+
+## Repair round 2026-12-17 (UNREVIEWED; statements written before the proofs)
+
+Review of `09e676d70` (Codex, PART 1 no, PART 2 no): F1/F2 (θ_min gate missing), F3 (SOC after an
+evaluation error) blocking; F4–F6 non-blocking. All accepted by the lead. Code pin for this
+round: `a0a8f9b14` (`/home/ghecht/hvb-data/tmp/v021/ipm-inertia/rev`). Cited by file:line.
+
+### F1/F2: the θ_min gate, in the model
+
+Code (`a0a8f9b14`):
+- `src/ipm/ipm_solver_globalization.cpp:2219-2224` (`compute_switching_holds`): (19) is tested
+  only when `current.infeasibility <= theta_min_` AND `m_f > 0`; otherwise switching is false.
+  `:2298-2315`: switching true → f-type (Armijo); false → h-type (`is_h_type_progress_acceptable`).
+  This is WB06 A-5.4 (and A-5.8 for a corrected point): Case I needs `θ(x_k) ≤ θ_min` AND (19).
+- θ_min: `:2260-2264` sets `θ_min = 10⁻⁴·max(1, θ₀)` lazily from the first current iterate of a
+  phase (`switching_acceptance.h:27` `kThetaMinFact = 1e-4`), so `θ_min > 0`. Under the key
+  `ipm.line_search_alpha_min` the pair is fixed for the phase (`ipm_solver.cpp:1250`,
+  `set_fixed_switching_bounds`; `ipm_solver_globalization.cpp:2170-2176`: a μ-event `reset()`
+  keeps it) and is put back at a restoration return (`ipm_solver.cpp:1256-1258`). So within one
+  barrier subproblem θ_min is ONE positive constant: in Lean a parameter `θmin : ℝ` with the
+  hypothesis `0 < θmin` where a theorem needs it.
+- `α_min` (23) reads the same θ_min (`:2516`, `switching_theta_min`), already `alphaMin23`.
+
+Lean (new module `IpmV021Gate`):
+- `gateOpen : Option ℝ → ℝ → Prop` (`none` → True: W&B05 (9), no gate; `some t` → `θ ≤ t`).
+- `FilterParams.gswitching g cur m α := gateOpen g cur.θ ∧ P.switching cur m α` and
+  `FilterParams.gstrategy g region` (the filter strategy with `gswitching` as its switching test).
+  `gstrategy_none : P.gstrategy none R = P.strategy R` — the ungated rule is the special case.
+- Proof device `LSData.gated g D`: same measures and trials; model value `D.model x α` where the
+  gate is open, and `α·|D.model x 1|` where it is closed (nonnegative for `α ≥ 0`, so (19) fails
+  there; linear when `D` is). `gated none D = D` (rfl).
+- Reading lemmas (the gate IS in the relations): for `α ≥ 0`,
+  `acceptable_gated_iff : Acceptable (P.strategy R) η (D.gated g) st α ↔
+     Acceptable (P.gstrategy g R) η D st α`, and `accPt_gated_iff` (AccPt on gated data ↔
+  `(filter ∧ gswitching ∧ Armijo) ∨ (filter ∧ ¬gswitching ∧ (18))` on `D`). Hence
+  `LSOut P η (D.gated (some θmin)) …`, `Commit P η (D.gated (some θmin)) …` and
+  `CommitS P η (D.gated (some θmin)) …` ARE the gated line search, commit relation and SOC commits
+  (A-5.4/A-5.8 Case I only below θ_min). Their f-branches read `D.model` (gate open there).
+- Reviewed ungated statements (`Commit`, `v021_*`, `wb_theorem2`) are unchanged.
+
+New main statements (gated; hypotheses on the ORIGINAL data `D`/`Dc`):
+- `ls_terminates_alphaMin_gated`, `ls_capped_floored_gated`: as the ungated ones (the termination
+  theorems are generic in `D`; acceptance is read only through excluded middle).
+- `lsOut_restore_theta_pos23_gated`: restoration only at `θ > 0` for (23) at the gate's θ_min.
+- `v021SG_T1` (T1 for gated SOC-enabled runs), `v021SG_no_cycle` (`0 ≤ θmin`, IL4 on `D`),
+  `v021SG_theta_tendsto` (IL1, IL3 on `D`), and
+- `v021SG_theorem2` (WB05 Theorem 2 / WB06 Thm 3.x shape, at `αtop ≡ 1`): `0 < θmin`, hypotheses
+  exactly `v021S_theorem2`'s on `Dc` (IL1, IL2, IL3, IL4, IL7θ, IL7φ), run of the GATED
+  `CommitS`; conclusion `θ → 0` and `liminf χ = 0`. Gated `Commit` runs are covered through
+  `commit_toS` (`v021G_theorem2`). Expected argument (brief): above θ_min every accepted step is
+  h-type (sufficient reduction, filter augmented); IL2 is only used at `θ ≤ ε₁`, and
+  `ε₁' = min(ε₁, θmin)` keeps the gate open there; IL7φ transfers because the closed-gate model
+  value predicts no more decrease than the real one (`−α|s| ≤ −αs`).
+- If any of these fails with the gate, the counterexample is reported, not a weaker statement.
+
+Counterexample formalized (RULE-LEVEL, the reviewer's values): `γθ = γφ = ½`, `δ = 1`, `sθ = 2`,
+`sφ = 1`, `θ = 1`, `φ = 0`, `θmin = 1/10`, `αtop = 1`, slope `−2`, `η = 1/10`, empty filter; first
+trial `(1, 0)`, corrected point `(1, −¼)`. Ungated: an `LSOut.soc` and a `CommitS.socF` exist.
+Gated: the corrected point is not `AccPt` (Case II, (18) fails), so no gated SOC outcome.
+
+### F3: evaluation errors
+
+Code (`a0a8f9b14`):
+- `ipm_solver_globalization.cpp:1242-1256`: an `EvaluationError` at a trial → `evaluable = false`
+  → α reduced and `continue`, BEFORE the SOC branch (`:1301-1329`, entered only in the `else` of
+  an evaluated rejection). Also `soc.h:49-55` (`soc_should_trigger`) refuses when
+  `theta_at_first_rejection < 0` (never set on an eval error). So: no SOC after an un-evaluable
+  first trial (WB06, paragraph after A-9).
+- A corrected point is tested by the ladder with `single_trial_` (`:1222-1225`): if it cannot be
+  evaluated, the trial `continue`s and the next pass breaks, so it is NOT accepted and
+  `theta_at_first_rejection` stays `−1`; `do_correction` returns `{false, ∞}` (`:1807-1811`) and
+  `soc_should_continue` (`soc.h:72-77`) stops the loop; the ladder resumes at rung 1. A failed
+  constraint re-evaluation at the corrected point (`:1819-1825`) and a non-finite corrected
+  direction (`:1747-1748`) end the loop the same way. So an un-evaluable corrected point is
+  rejected AND ends the SOC loop.
+
+Lean (in place, `IpmLineSearchTermination`):
+- `SocRule` gains `ev : X → Prop` (the point can be produced and evaluated).
+- `SocReached p` (and `SocReachedA57 p`) gain: `S.ev (D.trial st.x (αtop st.x))` (first trial
+  evaluable) and, for every `q < p`, `S.ev (S.pt st.x q)` (every earlier corrected point
+  evaluable). `LSOut.soc` gains `hev : S.ev (S.pt st.x p)`; the rejection premise of `rung` /
+  `restore` becomes `∀ p, SocReached … p → ¬ (S.ev (S.pt st.x p) ∧ AccPt … (S.pt st.x p))`.
+- `CommitS.socF`/`socH` gain `hev : S.ev (S.pt st.x p)` (and get the first-trial clause through
+  `SocReached`).
+- Ladder rungs keep ruling (c) (an un-evaluable rung is a rejected rung, represented through the
+  total measure). New: `lsOut_soc_first_evaluable` (an SOC outcome has an evaluable first trial),
+  `no_soc_after_eval_error` (¬ev at the first trial ⇒ no outcome is SOC),
+  `commitS_soc_evaluable`.
+
+### F4 (report only), F5, F6
+
+- F4: corrected sentence for `include/hven/detail/ipm/globalization/acceptance_mode.h:42-44`
+  (no C++ change here): "The minimum step alone bounds a ladder at
+  1 + floor(ln(1/alpha_min) / ln(divisor)) trials (a rung divisor^-j is tested while it is at least
+  alpha_min) -- 40 at the default divisor 2 and the floor 1e-12 (1 down to 2^-39), but about
+  27,600 at a divisor of 1.001."
+- F5: `IpmLineSearchConsistency` inventory gains `α_min ≥ αtop` (`Jmin = 0`, new lemma
+  `Jmin_eq_zero_of_le`), the cap `N = 0`/`1` (`capIdx 0 = capIdx 1 = 1`, lemma `capIdx_zero`), and
+  the list of generic declarations the witnesses do not apply.
+- F6: README: `hfin` stays open because clear transitions are not `CommitS` steps; the outer clear
+  count is stashed at a feasibility entry and restored at the return
+  (`ipm_solver_globalization.cpp:2780`, `:2831` @ `a0a8f9b14`), so nested restoration does not
+  re-arm it.
+
+### Tolerance gaps of this round (rule 7)
+
+Exact reals. The code compares `θ ≤ θ_min` in floating point (`:2219`), tests (19) as
+`α·(m_f/α)^{s_φ} > δθ^{s_θ}` with `std::pow` (`:2220-2223`), and uses the toleranced Armijo
+under the key (`:2234-2238`, roundoff relaxation); the model's gate, (19) and (20) are exact.
+θ_min is a constant of the model; the code's lazy derivation from θ₀ is not modelled.
+Evaluability is a free predicate: what makes a point un-evaluable (an `EvaluationError`, a
+non-finite direction) is not modelled.
+
+### Consistency witnesses of this round (rule 5; `IpmV021GateConsistency`, RULE-LEVEL)
+
+- `gaRun` (ABOVE θ_min): θ ≡ ½ > θmin = ¼ for ever, slope −1, `φ_n = −n/4`; every commit a gated
+  first-rung h-type accept that the ungated rule REJECTS (Armijo fails), so the run is gated-only.
+- `gcRun` (CROSSES θ_min): `θ_n = 2^{−(n+1)}`, `φ_n = 2^{−n}`, slope `−2^{−n}`, θmin = ¼: commit 0
+  is h-type (gate closed, (19) holds), commits `n ≥ 1` are f-type (gate open).
+- Both fire the gated schemas they satisfy (T1, no-cycle; θ → 0 for `gcRun`).
