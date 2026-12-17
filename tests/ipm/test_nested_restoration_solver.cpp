@@ -181,6 +181,7 @@ struct NestedRestorationProbe {
     }
     static double stashed_mu(const IpmSolverImpl &s) { return s.stashed_mu_; }
     static double ic_delta_last(const IpmSolverImpl &s) { return s.ic_delta_last_; }
+    static void set_ic_delta_last(IpmSolverImpl &s, double v) { s.ic_delta_last_ = v; }
     static bool dc_latched(const IpmSolverImpl &s) { return s.dc_latched_; }
     static const hven::detail::BoundSet *bounds(const IpmSolverImpl &s) { return s.bounds_; }
     static std::unique_ptr<hven::detail::GlobalizationMechanism> &mechanism(IpmSolverImpl &s) {
@@ -214,7 +215,7 @@ class RecordingWrapper final : public AcceptanceStrategy {
         std::vector<Trial> trials;
     };
 
-    RecordingWrapper(std::unique_ptr<AcceptanceStrategy> inner, const IpmSolverImpl &impl,
+    RecordingWrapper(std::unique_ptr<AcceptanceStrategy> inner, IpmSolverImpl &impl,
                      int reject_nested_ladder)
         : inner_(std::move(inner)), impl_(impl), reject_(reject_nested_ladder) {}
 
@@ -292,6 +293,8 @@ class RecordingWrapper final : public AcceptanceStrategy {
         }
         if (const auto *s = dynamic_cast<const hven::detail::SwitchingAcceptance *>(inner_.get()))
             theta_max_at_entry_.push_back(s->theta_max());
+        if (inject_ic_delta_last_ > 0.0)
+            NestedRestorationProbe::set_ic_delta_last(impl_, inject_ic_delta_last_);
         ic_memory_at_entry_.push_back({NestedRestorationProbe::ic_delta_last(impl_),
                                        NestedRestorationProbe::dc_latched(impl_)});
         inner_->notify_switch_to_feasibility(c);
@@ -369,12 +372,16 @@ class RecordingWrapper final : public AcceptanceStrategy {
     // The inertia-correction memory (delta_w^last, the degeneracy latch) at each entry, before the
     // phase starts, and at each return (or teardown).
     std::vector<std::pair<double, bool>> ic_memory_at_entry_, ic_memory_at_return_;
+    // When positive: the original problem's delta_w^last is set to this at each entry, before the
+    // solver keeps it (the solver calls notify_switch_to_feasibility first), so every entry
+    // carries a memory of its own whatever the trajectory did.
+    double inject_ic_delta_last_ = 0.0;
     // The rows recorded so far (set by run_with).
     const std::vector<Eigen::VectorXd> *rows_ = nullptr;
 
   private:
     std::unique_ptr<AcceptanceStrategy> inner_;
-    const IpmSolverImpl &impl_;
+    IpmSolverImpl &impl_;
     int reject_;
 };
 
@@ -924,43 +931,62 @@ TEST(NestedRestorationSolver, TheReturnsMultiplierStepIsOneStepFromTheEntryItera
 // original problem's delta_w^last and degeneracy latch at every return equal those at the entry.
 // Before: the phase inherited the entry's memory and the return inherited the phase's.
 TEST(NestedRestorationSolver, ThePhaseKeepsItsOwnInertiaCorrectionMemory) {
-    int episodes = 0;
-    // Episodes whose phase ran on a memory other than the entry's: the phase starts from none, so
-    // every entry with a memory of its own counts; a phase that inherited the entry's never does.
-    int phase_moved = 0;
-    for (const double x0 : {-3.0, -2.5, -2.0, -1.5, -1.0, -0.5, 0.0})
-        for (const double x12 : {0.1, 1.0, 3.0}) {
-            SCOPED_TRACE("from x0 " + std::to_string(x0) + ", x1 = x2 = " + std::to_string(x12));
-            hven::IpmOptions o = hven::ipm_preset("filter_l1");
-            o.experimental.set("ipm.published_inertia_correction", "true");
-            std::vector<std::pair<double, bool>> phase_last; // at each phase's last row
-            bool was_active = false;
-            const SolveRecord r = run_with(
-                o, 0, Eigen::Vector3d(x0, x12, x12), nullptr,
-                [&](IpmSolverImpl &impl, std::size_t) {
-                    const bool active = NestedRestorationProbe::nested_active(impl);
-                    const std::pair<double, bool> m{NestedRestorationProbe::ic_delta_last(impl),
-                                                    NestedRestorationProbe::dc_latched(impl)};
-                    if (active && !was_active)
-                        phase_last.push_back(m);
-                    else if (active)
-                        phase_last.back() = m;
-                    was_active = active;
-                });
-            ASSERT_NE(r.wrapper, nullptr);
-            const auto &in = r.wrapper->ic_memory_at_entry_;
-            const auto &out = r.wrapper->ic_memory_at_return_;
-            ASSERT_GE(in.size(), out.size());
-            for (std::size_t n = 0; n < out.size(); ++n) {
-                ++episodes;
-                EXPECT_EQ(out[n].first, in[n].first) << "episode " << n;
-                EXPECT_EQ(out[n].second, in[n].second) << "episode " << n;
-                if (n < phase_last.size() && phase_last[n] != in[n])
-                    ++phase_moved;
+    // Whether an entry carries a memory of its own (an inertia correction in the iteration that
+    // entered) depends on the trajectory, which moves at rounding level between platforms and
+    // builds. So each start runs twice: as it comes (the property on whatever episodes occur), and
+    // with a delta_w^last of 1.2345e-5 -- a value no correction produces -- set on the original
+    // problem at every entry, so every phase has an entry memory other than the fresh one it must
+    // start from.
+    constexpr double kInjected = 1.2345e-5;
+    for (const bool inject : {false, true}) {
+        SCOPED_TRACE(inject ? "entry memory injected" : "as the trajectory comes");
+        int episodes = 0;
+        // Episodes whose phase ran on a memory other than the entry's: the phase starts from none,
+        // so every entry with a memory of its own counts; a phase that inherited the entry's
+        // never does.
+        int phase_moved = 0;
+        for (const double x0 : {-3.0, -2.5, -2.0, -1.5, -1.0, -0.5, 0.0})
+            for (const double x12 : {0.1, 1.0, 3.0}) {
+                SCOPED_TRACE("from x0 " + std::to_string(x0) +
+                             ", x1 = x2 = " + std::to_string(x12));
+                hven::IpmOptions o = hven::ipm_preset("filter_l1");
+                o.experimental.set("ipm.published_inertia_correction", "true");
+                std::vector<std::pair<double, bool>> phase_last; // at each phase's last row
+                bool was_active = false;
+                const SolveRecord r = run_with(
+                    o, 0, Eigen::Vector3d(x0, x12, x12), nullptr,
+                    [&](IpmSolverImpl &impl, std::size_t) {
+                        if (inject)
+                            if (auto *w = dynamic_cast<RecordingWrapper *>(
+                                    NestedRestorationProbe::acceptance(impl).get()))
+                                w->inject_ic_delta_last_ = kInjected;
+                        const bool active = NestedRestorationProbe::nested_active(impl);
+                        const std::pair<double, bool> m{NestedRestorationProbe::ic_delta_last(impl),
+                                                        NestedRestorationProbe::dc_latched(impl)};
+                        if (active && !was_active)
+                            phase_last.push_back(m);
+                        else if (active)
+                            phase_last.back() = m;
+                        was_active = active;
+                    });
+                ASSERT_NE(r.wrapper, nullptr);
+                const auto &in = r.wrapper->ic_memory_at_entry_;
+                const auto &out = r.wrapper->ic_memory_at_return_;
+                ASSERT_GE(in.size(), out.size());
+                for (std::size_t n = 0; n < out.size(); ++n) {
+                    ++episodes;
+                    if (inject)
+                        EXPECT_EQ(in[n].first, kInjected) << "episode " << n;
+                    EXPECT_EQ(out[n].first, in[n].first) << "episode " << n;
+                    EXPECT_EQ(out[n].second, in[n].second) << "episode " << n;
+                    if (n < phase_last.size() && phase_last[n] != in[n])
+                        ++phase_moved;
+                }
             }
-        }
-    EXPECT_GT(episodes, 0);
-    EXPECT_GT(phase_moved, 0) << "every phase ran on the original problem's memory";
+        EXPECT_GT(episodes, 0);
+        if (inject)
+            EXPECT_GT(phase_moved, 0) << "every phase ran on the original problem's memory";
+    }
 }
 
 // At a locally infeasible point the phase converges to its own tolerance and the solve reports
