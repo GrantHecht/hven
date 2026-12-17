@@ -42,7 +42,13 @@ neither WB06's rule nor any hven code path (review finding B1, repair round 2; o
 experimental key hven has no `α_min` test and commits a capped ladder's untested rung): the
 theorems stated on them (`v021SG_*`, `v021G_theorem2`, `commitSG_none_cases`) and their transfer
 lemmas were REMOVED in repair round 2. The conformed rule, with its T1, no cycling, `θ → 0` and
-Theorem 2, is `IpmV021A7.CommitA7`.
+Theorem 2, is `IpmV021A7.CommitA7`. **[Updated 2026-12-17: augmenting on every Case-II accept
+is again a code path, as an option: `ipm.filter_augment_above_theta_min` (experimental key 27,
+off by default; the stricter update), with `ipm.line_search_alpha_min` on (A-7 stays the default;
+anchor at `b9d121bbd`: `src/ipm/ipm_solver.cpp:1269-1278` selects the rule, and the key is
+refused without `ipm.line_search_alpha_min`, `src/ipm/ipm_options.cpp:373-380`). Its relation is
+`IpmV021Gated.CommitGated`, on `CommitA7`'s acceptance, not the removed relations; its T1, no
+cycling, `θ → 0` and Theorem 2 are there.]**
 
 **Tolerance gaps (rule 7).** Exact reals. The code compares `θ ≤ θ_min` and evaluates (19) in
 floating point (`std::pow`, `:2220-2223`) and uses the roundoff-relaxed Armijo test under the key

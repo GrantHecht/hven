@@ -1957,7 +1957,7 @@ batches, review of `09e676d70`).** Statements first: `notes/ipm-ls-termination-s
   test on the original data. **[Corrected in repair round 2 (review finding B1): true of the
   ACCEPTANCE tests only. The commit relations on gated data augment the filter on every Case-II
   accept; WB06 A-7 and Ipopt augment only when (19) without the gate or (20) fails at the accepted
-  step. So the gated `Commit`/`CommitS` were NOT WB06's rule, nor any hven code path; the
+  step. So the gated `Commit`/`CommitS` were NOT WB06's rule, nor any hven code path [Updated 2026-12-17, stricter-update option: the stricter update, augment on every Case-II accept, is again a code path, as an option: `ipm.filter_augment_above_theta_min` (experimental key 27, off by default; the stricter update), with `ipm.line_search_alpha_min` on (anchors at `b9d121bbd` in the entry "The stricter filter update as an option" below). Its relation is `IpmV021Gated.CommitGated` (`CommitA7`'s acceptance with N1/N3, `α_min` rule, second-order correction and restoration), not these removed relations; A-7 stays the default.]; the
   statements about them (`commitSG_none_cases`, `v021SG_*`, `v021G_theorem2`) were removed. See
   the repair-round-2 entry.]** Proved for the gated rule (hypotheses on the original data):
   `ls_terminates_alphaMin_gated`, `ls_capped_floored_gated`, `lsOut_restore_theta_pos23_gated`,
@@ -2001,7 +2001,7 @@ contract rows: `contracts/ipm-v021-targets.md` (d), `contracts/ipm-ls-terminatio
   `v021S_liminf_of`; `FilterCriticality.*_of` (the reviewed `wb_fTail_false`,
   `wb_fTail_crit_tendsto`, `wb_nonopt_eventually_fstep`, `wb_theorem2` keep their statements; their
   proofs now go through the `_of` forms, which take the run facts instead of `FilterInit`).
-- **Removed** (they matched neither WB06 A-7 nor the on-key code; with `ipm.line_search_alpha_min`
+- **Removed** [Updated 2026-12-17, stricter-update option: the stricter update, augment on every Case-II accept, is again a code path, as an option: `ipm.filter_augment_above_theta_min` (experimental key 27, off by default; the stricter update), with `ipm.line_search_alpha_min` on (anchors at `b9d121bbd` in the entry "The stricter filter update as an option" below). Its relation is `IpmV021Gated.CommitGated` (`CommitA7`'s acceptance with N1/N3, `α_min` rule, second-order correction and restoration), not these removed relations; A-7 stays the default.] (they matched neither WB06 A-7 nor the on-key code; with `ipm.line_search_alpha_min`
   off the untested rung is committed only with restoration off, `switching_acceptance.h:104-108`
   @ `f17626a06`, otherwise recovery takes the exhausted ladder; the off-key filter update IS "every
   h-type accept augments", so what differs off the key is the second-order correction, run after
@@ -2052,3 +2052,57 @@ the statements notes and this README are marked "[removed in repair round 2]"; (
 `v021S_theorem2`. Reviewed means the statements and prose are faithful as scoped, nothing more;
 the per-entry and per-file "UNREVIEWED" tags of these modules and entries are replaced by
 "reviewed 2026-12-17". Audit unchanged by this record (935 entries).
+
+**2026-12-17 (append, REVIEWED 2026-12-17 — the stricter filter update as an option; see the review record below).** Statements:
+`notes/ipm-ls-termination-statements.md`, section "The stricter filter update as an option";
+contract rows: `contracts/ipm-v021-targets.md` (e). The option is
+`ipm.filter_augment_above_theta_min` (experimental key 27, off by default; the stricter update),
+on the code path with `ipm.line_search_alpha_min` on; A-7 stays the default.
+Code anchors at `b9d121bbd` (each read against the Lean definition; none disagrees):
+`src/ipm/ipm_solver.cpp:1269-1278` (only under `ipm.line_search_alpha_min`, `set_published_filter_augmentation(!filter_augment_above_theta_min)`: key off is `A7Keep`, key on is `CaseIKeep`);
+`src/ipm/ipm_options.cpp:373-380` (the key is refused when `ipm.line_search_alpha_min` is off, so `CommitGated` is always on the `CommitA7` acceptance path);
+`src/ipm/ipm_solver_globalization.cpp:2304-2312` (an accept by the gated switching condition and Armijo keeps the filter, whatever the key: `CaseIKeep`);
+`:2321-2341` (every other accept is H-type; its verdict is flag AND ungated (19) AND (20), so with the key on it is false and the filter is augmented: `commitGated_closed_aug`; with the key off it is the published test);
+`:2707-2711` (augment iff `h_type` and not the verdict: the keep/augment split);
+`:1795-1803` (an accepted second-order correction is judged by the same acceptance with the original step and slope: `socKeep`/`socAug`);
+`switching_acceptance.h:162-163` and `:242-247`, `filter_acceptance.h:116-122`, `experimental_registry.h:385` (setter, verdict, rule statement, key 27).
+- **`IpmV021Gated`.** `CaseIKeep` (keep iff the accepted step is a Case-I step: `θ(x_k) ≤ θ_min`,
+  (19), (20)); `KeepBetween` (`CaseIKeep ⊆ K ⊆ A7Keep`); `CommitK K`, the commit relation of
+  `CommitA7` with the keep-predicate as a parameter; `CommitGated := CommitK CaseIKeep`,
+  `LRunGated`; `commitA7_iff_commitK` (`CommitA7` is `CommitK A7Keep`). Every result is proved
+  once for every `K` between the rules (`v021K_*`) and instantiated for the stricter rule
+  (`v021G_*`): the bridge (`lsOut_commitGated`, `v021G_ls_terminates`), T1 (`v021G_T1`,
+  `v021G_T1_mono`), no cycling (`v021G_no_cycle`, `0 ≤ θ_min`), `θ → 0`
+  (`v021G_theta_tendsto`, `0 ≤ θ_min`), WB05 Theorem 2 (`v021G_theorem2`, `0 < θ_min`, `hcoh`).
+  Exactly the hypotheses of the `v021A_*` counterparts; each hypothesis is used by the proof, and no claim is made that a weaker set would not suffice. Instances of the published rule's four theorems, `v021K_T1_A7`, `v021K_no_cycle_A7`, `v021K_theta_tendsto_A7`, `v021K_theorem2_A7`, carry exactly the `v021A_*` statements and are obtained from the generic theorems at `A7Keep` through `commitA7_iff_commitK` (instance, added after the review). Where the rules differ
+  (`commitGated_closed_aug`) and agree (`commitK_open_commitA7`, `commitA7_open_commitK`).
+  `CommitA7` and its reviewed theorems are unchanged (statements and proofs).
+- **Witnesses (rule 5), `IpmV021GatedConsistency`, RULE-LEVEL:** `gc_rules_differ`,
+  `gc_rules_agree`, `so_commitGated`, `so_lsOut_commitGated`, `gcG_run`, `gcG_fires`. Not
+  exercised: backtracking, `θ = 0`, exceptions, restoration, an SOC accept at a closed gate,
+  `socAug`, `v021G_theorem2` (no `CritData` witness).
+- **Docs.** The sentences saying the stricter update matches no code path (`IpmV021A7`,
+  `IpmV021Gate` module docstrings; this README's two repair-round entries; the statements note;
+  the line-search contract sheet's struck row) carry a bracketed update.
+- Audit: 935 → 980 entries in `globalization-axioms.txt` (45 appended), the 935 earlier entries
+  byte-identical; `axioms.txt` and `qp-kernel-axioms.txt` unchanged; axioms
+  `propext`/`Classical.choice`/`Quot.sound` only, no `sorry`, no `native_decide`, no `axiom`;
+  full `lake build` rc 0.
+
+**2026-12-17 (review record — the stricter filter update as an option).** The modules
+`IpmV021Gated` and `IpmV021GatedConsistency`, with their statements-note section and contract
+rows (`contracts/ipm-v021-targets.md` (e)), are REVIEWED 2026-12-17: independent review, signed
+off, no blocking finding. Four wording points were fixed in the commit carrying this record, and
+no existing statement, definition or proof changed: (W1) the module docstring's claim that the
+generic theorems re-derive the published rule's theorems is now backed by instances,
+`v021K_T1_A7`, `v021K_no_cycle_A7`, `v021K_theta_tendsto_A7`, `v021K_theorem2_A7` (with the helper
+`lrunA7_lrunK`), whose statements are exactly those of `v021A_T1`, `v021A_no_cycle`,
+`v021A_theta_tendsto`, `v021A_theorem2` and whose proofs are the generic `v021K_*` at `A7Keep`
+through `commitA7_iff_commitK`; they are instances of reviewed statements, added after the
+review; (W2) "none needs fewer" is replaced by "each hypothesis is used by the proof; no claim is
+made that a weaker set would not suffice"; (W3) the statements note's heading "Places waiting for
+the option's name" is renamed "Places that name the option"; (W4) the per-entry and per-file
+"UNREVIEWED" tags are replaced by the reviewed form. Reviewed means the statements and prose are
+faithful as scoped, nothing more. Audit: `globalization-axioms.txt` 980 → 985 entries (the five
+new theorems appended, the 980 earlier entries byte-identical); `axioms.txt` and
+`qp-kernel-axioms.txt` unchanged.

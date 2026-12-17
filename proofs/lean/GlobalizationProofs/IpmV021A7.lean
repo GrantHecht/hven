@@ -39,7 +39,15 @@ not this relation, and the former gated relations (`Commit`/`CommitS` on `D.gate
 augment-on-every-Case-II-accept) were removed in this round because they matched neither WB06
 A-7 nor the on-key code: what differs off the key is the second-order correction (run after the
 whole ladder, with its own backtrack on the corrected direction) and the exhausted-ladder
-outcomes, not the augmentation.
+outcomes, not the augmentation. **[Updated 2026-12-17: the stricter update, augment on every
+Case-II accept, is again a code path, as an option: `ipm.filter_augment_above_theta_min`
+(experimental key 27, off by default; the stricter update), with `ipm.line_search_alpha_min` on;
+this rule (A-7) stays the default (anchors at `b9d121bbd`: `src/ipm/ipm_solver.cpp:1269-1278`
+selects the rule, `src/ipm/ipm_solver_globalization.cpp:2333-2337` is the A-7 verdict this module
+models, `:2707-2711` the augment-or-keep split). Its relation is
+`IpmV021Gated.CommitGated`, with this module's acceptance, `α_min` rule, second-order correction
+and restoration, not the removed relations; T1, no cycling, `θ → 0` and Theorem 2 are proved
+there under this module's hypotheses.]**
 
 **A ladder stop that no constructor covers (`restore`).** `CommitA7.restore` needs every rung at
 or above `α_min` rejected. The code's ladder can also stop at its trial bound
