@@ -34,6 +34,7 @@
 
 #include <hven/detail/ipm/classic_adaptive_governor.h>
 #include <hven/detail/ipm/globalization/globalization_mechanism.h>
+#include <hven/detail/ipm/globalization/l1_restoration.h>
 #include <hven/detail/ipm/monitored_governor.h>
 
 #include "ipm/support/solver_test_utils.h"
@@ -652,6 +653,213 @@ TEST(MonGovMonotoneSchedule, EveryGovernorRunsTheSameSharedSchedule) {
     EXPECT_EQ(monitored_drive.mu_event_, classic_drive.mu_event_);
     EXPECT_DOUBLE_EQ(monitored_drive.barr_obj_, classic_drive.barr_obj_);
     EXPECT_TRUE(monitored_drive.rhs_.isApprox(classic_drive.rhs_));
+}
+
+// ---------------------------------------------------------------------------
+// MonotoneBarrierGovernor (experimental `ipm.monotone_barrier`): WB06's monotone schedule from
+// the first iteration. Constants: kBarrierTolFactor 10, kappa_mu 0.2, theta_mu 1.5; floor
+// min(bar_tol, kkt_tol) / 11.
+// ---------------------------------------------------------------------------
+
+using hven::detail::MonotoneBarrierGovernor;
+
+double MonoBarSchedule(const IpmIterate &it, double mincomp, double mu, bool no_decrease, bool tiny,
+                       bool &event, bool &floor) {
+    return MonotoneBarrierGovernor::schedule(
+        it, mincomp, 1.0, 1.0, mu, /*bar_tol=*/1e-8, /*kkt_tol=*/1e-8,
+        /*min_mu=*/1e-12, /*max_mu=*/100.0, no_decrease, tiny, event, floor);
+}
+
+// WB06 (5): the complementarity part is centred at mu, max(maxcomp - mu, mu - mincomp).
+TEST(MonoBarError, ComplementarityIsCentredAtMu) {
+    // Every product equal to mu: no complementarity error (the uncentred max would read mu).
+    EXPECT_EQ(
+        MonotoneBarrierGovernor::barrier_error(MonGovIterate(0, 0, 0, 0.1), 0.1, 0.1, 1.0, 1.0),
+        0.0);
+    // Products in [0, 0.1] at mu = 0.05: 0.05 either side.
+    EXPECT_DOUBLE_EQ(
+        MonotoneBarrierGovernor::barrier_error(MonGovIterate(0, 0, 0, 0.1), 0.0, 0.05, 1.0, 1.0),
+        0.05);
+    // The other parts enter as they are.
+    EXPECT_EQ(
+        MonotoneBarrierGovernor::barrier_error(MonGovIterate(3, 2, 1, 0.1), 0.1, 0.1, 1.0, 1.0),
+        3.0);
+}
+
+// WB06 (5): stationarity divided by s_d, complementarity by s_c; s_d, s_c from the multipliers'
+// 1-norm averages, floored at s_max = 100 (then 1).
+TEST(MonoBarError, StationarityAndComplementarityAreScaled) {
+    double s_d = 0, s_c = 0;
+    MonotoneBarrierGovernor::error_scaling(/*y_l1=*/50.0, 1, /*z_l1=*/10.0, 1, s_d, s_c);
+    EXPECT_EQ(s_d, 1.0);
+    EXPECT_EQ(s_c, 1.0);
+    // ||(y, z)||_1 / (m + n) = (1000 + 3000) / 4 = 1000 -> s_d 10; ||z||_1 / n = 3000 / 2 -> 15.
+    MonotoneBarrierGovernor::error_scaling(1000.0, 2, 3000.0, 2, s_d, s_c);
+    EXPECT_EQ(s_d, 10.0);
+    EXPECT_EQ(s_c, 15.0);
+    EXPECT_EQ(
+        MonotoneBarrierGovernor::barrier_error(MonGovIterate(30, 2, 1, 0.1), 0.1, 0.1, 10.0, 15.0),
+        3.0);
+    EXPECT_DOUBLE_EQ(
+        MonotoneBarrierGovernor::barrier_error(MonGovIterate(0, 0, 0, 3.1), 0.1, 0.1, 10.0, 15.0),
+        0.2);
+    MonotoneBarrierGovernor::error_scaling(0, 0, 0, 0, s_d, s_c);
+    EXPECT_EQ(s_d, 1.0);
+    EXPECT_EQ(s_c, 1.0);
+}
+
+// A-3: mu is held while E_mu > 10 mu.
+TEST(MonoBarSchedule, HoldsMuUntilTheBarrierProblemIsSolved) {
+    bool event = true, floor = true;
+    // Stationarity 1.01 > 10 * 0.1.
+    EXPECT_EQ(MonoBarSchedule(MonGovIterate(1.01, 0, 0, 0.1), 0.1, 0.1, false, false, event, floor),
+              0.1);
+    EXPECT_FALSE(event);
+    EXPECT_FALSE(floor);
+}
+
+// A-3.3 / Ipopt's fast monotone decrease: products all 0.1, mu 0.1. E = 0 <= 1 -> 0.02
+// (min(0.02, 0.0316)); E = 0.08 <= 0.2 -> 0.02^1.5 = 0.0028284; E = 0.0971716 > 0.028284: stop.
+TEST(MonoBarSchedule, DecreasesAgainWhileTheTestHoldsAtTheNewMu) {
+    bool event = false, floor = true;
+    const double mu =
+        MonoBarSchedule(MonGovIterate(0, 0, 0, 0.1), 0.1, 0.1, false, false, event, floor);
+    EXPECT_DOUBLE_EQ(mu, std::pow(0.02, 1.5));
+    EXPECT_TRUE(event);
+    EXPECT_FALSE(floor);
+}
+
+// At the floor min(tol) / 11 the loop ends (no decrease possible) without a tiny-step floor flag.
+TEST(MonoBarSchedule, StopsAtTheFloor) {
+    bool event = false, floor = true;
+    const double fl = 1e-8 / 11.0;
+    EXPECT_EQ(MonoBarSchedule(MonGovIterate(0, 0, 0, 0.0), 0.0, fl, false, false, event, floor),
+              fl);
+    EXPECT_FALSE(event);
+    EXPECT_FALSE(floor);
+    // From above, a converged point lands exactly on the floor.
+    EXPECT_EQ(MonoBarSchedule(MonGovIterate(0, 0, 0, 0.0), 0.0, 1e-3, false, false, event, floor),
+              fl);
+    EXPECT_TRUE(event);
+}
+
+// The nested phase's first iteration (Ipopt first_iter_resto_): no decrease even when the test
+// holds, and no tiny-step forcing.
+TEST(MonoBarSchedule, NoDecreaseAtTheNestedPhasesFirstIteration) {
+    bool event = true, floor = true;
+    EXPECT_EQ(MonoBarSchedule(MonGovIterate(0, 0, 0, 0.1), 0.1, 0.1, true, true, event, floor),
+              0.1);
+    EXPECT_FALSE(event);
+    EXPECT_FALSE(floor);
+}
+
+// The wiring of the two no-decrease rules into MonotoneBarrierGovernor::update_barrier (the
+// schedule's own no_decrease argument is pinned above). At an iterate where the barrier test holds
+// (error 0 <= 10 mu) the governor decreases mu = 0.1 (A-3.3, repeatedly), except while the solver
+// reports an open watchdog window (ctx.in_watchdog_: the window's barrier problem is kept) and at
+// the first update inside a nested phase (Ipopt MonotoneMuUpdate first_iter_resto_: the elastic
+// pairs were just centred at the entry mu-bar). Neither rule had a failing test.
+double MonoBarUpdate(MonotoneBarrierGovernor &g, SolverContext &ctx, MonGovMonotoneDrive &d,
+                     bool &event) {
+    Eigen::VectorXd dxsl = Eigen::VectorXd::Zero(7), temp = Eigen::VectorXd::Zero(7);
+    MonGovUnusedMechanism mech;
+    return g.update_barrier(hven::IpmBarrierMode::kLoqo, 0.1, 0.1, 0.1, d.xsl_, d.rhs_, dxsl, temp,
+                            mech, ctx, d.barr_obj_, MonGovIterate(0, 0, 0, 0.1), event);
+}
+
+TEST(MonoBarWiring, NoDecreaseWhileAWatchdogWindowIsOpen) {
+    for (const bool window : {true, false}) {
+        SCOPED_TRACE(window ? "window open" : "no window");
+        MonGovMonotoneDrive d;
+        SolverContext ctx = d.inert_.ctx();
+        ctx.in_watchdog_ = window;
+        MonotoneBarrierGovernor g;
+        bool event = !window;
+        const double mu = MonoBarUpdate(g, ctx, d, event);
+        if (window)
+            EXPECT_DOUBLE_EQ(mu, 0.1);
+        else
+            EXPECT_LT(mu, 0.1);
+        EXPECT_EQ(event, !window);
+    }
+}
+
+TEST(MonoBarWiring, NoDecreaseAtTheFirstUpdateOfANestedPhaseOnly) {
+    MonGovMonotoneDrive d;
+    hven::detail::NestedL1Restoration resto;
+    resto.enter_nested(hven::detail::ProgressMeasures{}, d.xsl_.head(2), Eigen::VectorXd::Zero(1),
+                       Eigen::VectorXd::Zero(2), 0.1);
+    ASSERT_TRUE(resto.is_active() && resto.is_nested());
+    d.inert_.restoration_ = &resto;
+    SolverContext ctx = d.inert_.ctx();
+    MonotoneBarrierGovernor g;
+    bool event = true;
+    EXPECT_DOUBLE_EQ(MonoBarUpdate(g, ctx, d, event), 0.1);
+    EXPECT_FALSE(event);
+    EXPECT_LT(MonoBarUpdate(g, ctx, d, event), 0.1);
+    EXPECT_TRUE(event);
+    // Outside a phase the first update decreases.
+    MonGovMonotoneDrive d2;
+    SolverContext ctx2 = d2.inert_.ctx();
+    MonotoneBarrierGovernor g2;
+    EXPECT_LT(MonoBarUpdate(g2, ctx2, d2, event), 0.1);
+}
+
+// WB06 (5)-(6) on the restoration problem as a whole: inside a nested phase the elastic pairs'
+// bound multipliers z_n, z_p are multipliers of the phase's problem (31), so they enter s_d and s_c
+// with their count (two per row). Entered at mu 0.1 with zero residuals every pair has
+// z_n = z_p = rho = 1e3 (z_n + z_p = 2 rho): over the drive's 1 equality and 2 inequality rows
+// s_d = ((7 + 2.25) + (2.25 + 6000)) / (3 + 2 + 6) / 100 = 5.465 and s_c = 6002.25 / 8 / 100 =
+// 7.503. Stationarity 3 then passes the test 3 / 5.465 <= 10 mu = 1 and mu decreases; without
+// the elastic multipliers (s_d = 1) 3 > 1 holds it. The first update in the phase never
+// decreases (Ipopt first_iter_resto_), so the second one is read.
+TEST(MonoBarWiring, TheNestedPhasesElasticMultipliersScaleItsBarrierError) {
+    MonGovMonotoneDrive d;
+    hven::detail::NestedL1Restoration resto;
+    resto.enter_nested(hven::detail::ProgressMeasures{}, d.xsl_.head(2), Eigen::VectorXd::Zero(1),
+                       Eigen::VectorXd::Zero(2), 0.1);
+    double l1 = 0.0;
+    int count = 0;
+    resto.nested_multiplier_l1(l1, count);
+    EXPECT_EQ(count, 6);
+    EXPECT_NEAR(l1, 6000.0, 1e-9);
+    d.inert_.restoration_ = &resto;
+    SolverContext ctx = d.inert_.ctx();
+    MonotoneBarrierGovernor g;
+    Eigen::VectorXd dxsl = Eigen::VectorXd::Zero(7), temp = Eigen::VectorXd::Zero(7);
+    MonGovUnusedMechanism mech;
+    bool event = false;
+    const IpmIterate stationarity3 = MonGovIterate(3.0, 0, 0, 0.1);
+    EXPECT_DOUBLE_EQ(g.update_barrier(hven::IpmBarrierMode::kLoqo, 0.1, 0.1, 0.1, d.xsl_, d.rhs_,
+                                      dxsl, temp, mech, ctx, d.barr_obj_, stationarity3, event),
+                     0.1);
+    EXPECT_FALSE(event);
+    const double mu = g.update_barrier(hven::IpmBarrierMode::kLoqo, 0.1, 0.1, 0.1, d.xsl_, d.rhs_,
+                                       dxsl, temp, mech, ctx, d.barr_obj_, stationarity3, event);
+    EXPECT_LT(mu, 0.1);
+    EXPECT_TRUE(event);
+    // Outside a phase the same iterate holds mu (s_d = 1 over the original multipliers).
+    MonGovMonotoneDrive d2;
+    SolverContext ctx2 = d2.inert_.ctx();
+    MonotoneBarrierGovernor g2;
+    EXPECT_DOUBLE_EQ(g2.update_barrier(hven::IpmBarrierMode::kLoqo, 0.1, 0.1, 0.1, d2.xsl_, d2.rhs_,
+                                       dxsl, temp, mech, ctx2, d2.barr_obj_, stationarity3, event),
+                     0.1);
+    EXPECT_FALSE(event);
+}
+
+// W&B 2006 Sec. 3.9: the tiny-step flag forces one decrease although the test fails; at the floor
+// it reports the floor (TINY_STEP_DETECTED).
+TEST(MonoBarSchedule, TheTinyStepFlagForcesOneDecreaseAndFlagsTheFloor) {
+    bool event = false, floor = true;
+    EXPECT_DOUBLE_EQ(
+        MonoBarSchedule(MonGovIterate(5, 0, 0, 0.1), 0.1, 0.1, false, true, event, floor), 0.02);
+    EXPECT_TRUE(event);
+    EXPECT_FALSE(floor);
+    const double fl = 1e-8 / 11.0;
+    EXPECT_EQ(MonoBarSchedule(MonGovIterate(5, 0, 0, 0.1), 0.1, fl, false, true, event, floor), fl);
+    EXPECT_FALSE(event);
+    EXPECT_TRUE(floor);
 }
 
 } // namespace

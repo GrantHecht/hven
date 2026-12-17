@@ -4021,7 +4021,7 @@ void SqpSolverImpl::capture_completed_warm_start(SqpResult &out, const AssemblyE
 // ===========================================================================
 // THE W0.2 PROBLEM-SCALING LAYER'S DRIVER-SIDE HALF.
 //
-// detail/sqp/problem_scaling.h carries the transformation and its inverse;
+// detail/model/problem_scaling.h carries the transformation and its inverse;
 // sqp/assembly_eval_seam.cpp applies it. What is here is the three things
 // only the driver can do: decide the factors once per solve, keep the
 // restoration phase out of the scaled space, and map everything back at the one

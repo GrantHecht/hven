@@ -162,11 +162,22 @@ TEST(DumpCounters, IpmDumpIsTheTraceCountersTableOnARealSolve) {
     dump_counters(r, os);
     const Dump d = parse(os.str());
 
-    // IpmCounters' table, then kkt_analyses_total, then the 13 linear counters.
-    EXPECT_EQ(d.keys.size(), kIpmCountersFieldCount + 1 + 13);
+    // IpmCounters' table, then the experimental counters a default interior-point solve writes,
+    // then kkt_analyses_total, then the 13 linear counters. RE-DERIVED at the 0.2.1 default
+    // change (declared): 3 -> 14, the three unowned ipm.* line-search counters and the eleven the
+    // default keys own (the alpha_min ladder's five, the curvature test's three, the accepted
+    // second-order corrections, and the step residual test's two).
+    constexpr std::size_t kDefaultIpmExperimental = 14;
+    EXPECT_EQ(d.keys.size(), kIpmCountersFieldCount + kDefaultIpmExperimental + 1 + 13);
     EXPECT_EQ(d.keys.front(), "factorizations");
-    EXPECT_EQ(d.keys[kIpmCountersFieldCount], "kkt_analyses_total");
-    EXPECT_EQ(d.keys[kIpmCountersFieldCount + 1], "kkt_factor_counters.analyze_count");
+    EXPECT_EQ(d.keys[kIpmCountersFieldCount], "diagnostics.experimental.ipm.untested_step_commits");
+    EXPECT_EQ(d.keys[kIpmCountersFieldCount + 1],
+              "diagnostics.experimental.ipm.line_search_exhausted_ladders");
+    EXPECT_EQ(d.keys[kIpmCountersFieldCount + 2],
+              "diagnostics.experimental.ipm.line_search_rungs_tested");
+    EXPECT_EQ(d.keys[kIpmCountersFieldCount + kDefaultIpmExperimental], "kkt_analyses_total");
+    EXPECT_EQ(d.keys[kIpmCountersFieldCount + kDefaultIpmExperimental + 1],
+              "kkt_factor_counters.analyze_count");
     expect_matches_trace(d, trace_counters(json.str()),
                          {"kkt_analyses_total", "kkt_factor_counters."});
 

@@ -6223,3 +6223,93 @@ Tier: experimental | Since: 0.2.0 | Owner: `qp.converged_refinement` | Written o
 
 row-accuracy: THE ROW-ACCURACY CAP (walk_engine.h, Degeneracy) -- would-be kOptimal exits at which the mandatory rows' l1 residual exceeded QpSolveOverrides::row_accuracy_cap and opened the terminal polish as a row-triggered entry (whether or not the polish then adopted). Counted only with a finite cap (QpSolveOverrides::row_accuracy_cap). Owned by qp.converged_refinement: written only when it is set.
 
+### `diagnostics.experimental.ipm.untested_step_commits`
+
+Tier: experimental | Since: 0.2.1
+
+Interior-point line search: steps committed although no trial of the iteration's ladder was accepted and no recovery link resolved the rejection -- the step one division below the last rejected trial, never evaluated by the acceptance test (the v0.2.0 default fallback). Unowned: written by every interior-point solve. Always 0 with ipm.line_search_alpha_min set.
+
+### `diagnostics.experimental.ipm.line_search_exhausted_ladders`
+
+Tier: experimental | Since: 0.2.1
+
+Interior-point line search: main-step ladders that ended with no accepted trial (whatever followed: a recovery link, restoration, the untested commit, or a stop). Second-order-correction and extended-backtracking ladders are not counted. Unowned: written by every interior-point solve.
+
+### `diagnostics.experimental.ipm.line_search_rungs_tested`
+
+Tier: experimental | Since: 0.2.1
+
+Interior-point line search: trials of the main-step ladder whose point was evaluated or whose evaluation was attempted (an un-evaluable trial counts), summed over the solve. Second-order-correction and extended-backtracking trials are not counted. Unowned: written by every interior-point solve.
+
+### `diagnostics.experimental.ipm.line_search_alpha_min_exits`
+
+Tier: experimental | Since: 0.2.1 | Owner: `ipm.line_search_alpha_min` | Written only when `ipm.line_search_alpha_min` is true
+
+Interior-point line search: main-step ladders that ended because the next trial step fell below alpha_min (as opposed to the ladder's bound of 100 trials, which binds only for a backtrack divisor below about 1.32). Owned by ipm.line_search_alpha_min: written only when it is set.
+
+### `diagnostics.experimental.ipm.line_search_failure_exits`
+
+Tier: experimental | Since: 0.2.1 | Owner: `ipm.line_search_alpha_min` | Written only when `ipm.line_search_alpha_min` is true
+
+Interior-point line search: exhausted ladders nothing could resolve, so the step was not committed and the phase stopped (as kAcceptable at an acceptable iterate, else as kStalled). Owned by ipm.line_search_alpha_min: written only when it is set.
+
+### `diagnostics.experimental.ipm.line_search_tiny_steps`
+
+Tier: experimental | Since: 0.2.1 | Owner: `ipm.line_search_alpha_min` | Written only when `ipm.line_search_alpha_min` is true
+
+Interior-point line search: tiny steps taken (Waechter-Biegler 2006 Sec. 3.9): the search direction was below 10 machine epsilon relative to the iterate in every primal component, so the full step was taken once its point evaluated, without the acceptance test. A published exception to never committing an untested step. Owned by ipm.line_search_alpha_min: written only when it is set.
+
+### `diagnostics.experimental.ipm.line_search_watchdog_steps`
+
+Tier: experimental | Since: 0.2.1 | Owner: `ipm.line_search_alpha_min` | Written only when `ipm.line_search_alpha_min` is true
+
+Interior-point line search: watchdog relaxed steps taken (Waechter-Biegler 2006 Sec. 3.2, Case II): the first, evaluated trial committed although the acceptance test rejected it. A published exception to never committing a rejected step. Owned by ipm.line_search_alpha_min: written only when it is set.
+
+### `diagnostics.experimental.ipm.line_search_soft_steps`
+
+Tier: experimental | Since: 0.2.1 | Owner: `ipm.line_search_alpha_min` | Written only when `ipm.line_search_alpha_min` is true
+
+Interior-point line search: soft feasibility pre-stage steps taken (Waechter-Biegler 2006 Sec. 3.3.2, Algorithm KKT Error Reduction): the first, evaluated trial committed on the primal-dual error test although the acceptance test rejected it. A published exception to never committing a rejected step. Owned by ipm.line_search_alpha_min: written only when it is set.
+
+### `diagnostics.experimental.ipm.acceptance_free_mu_resets`
+
+Tier: experimental | Since: 0.2.1 | Owner: `ipm.acceptance_reset_on_free_mu` | Written only when `ipm.acceptance_reset_on_free_mu` is true
+
+Interior-point filter: free-mode iterations at which the filter held stored (phi, theta) pairs and discarded them before the line search, because their barrier objectives belong to earlier barrier parameters (Nocedal-Waechter-Waltz 2009 Sec. 5). Owned by ipm.acceptance_reset_on_free_mu: written only when it is set.
+
+### `diagnostics.experimental.ipm.curvature_tests`
+
+Tier: experimental | Since: 0.2.1 | Owner: `ipm.perturbed_pivot_curvature_test` | Written only when `ipm.perturbed_pivot_curvature_test` is true
+
+Interior-point KKT: curvature tests run (Chiang & Zavala 2016 Eq. (28)) on a direction solved on a factorization the inertia test accepted while it reported perturbed pivots, or no perturbed-pivot count at all; a re-solved direction is tested again. Owned by ipm.perturbed_pivot_curvature_test: written only when it is set.
+
+### `diagnostics.experimental.ipm.curvature_test_failures`
+
+Tier: experimental | Since: 0.2.1 | Owner: `ipm.perturbed_pivot_curvature_test` | Written only when `ipm.perturbed_pivot_curvature_test` is true
+
+Interior-point KKT: curvature tests failed (each raised delta_w through the inertia ladder and re-solved, or, past advanced.max_inertia_correction_attempts, refused the step). Owned by ipm.perturbed_pivot_curvature_test: written only when it is set.
+
+### `diagnostics.experimental.ipm.curvature_tests_unknown_pivots`
+
+Tier: experimental | Since: 0.2.1 | Owner: `ipm.perturbed_pivot_curvature_test` | Written only when `ipm.perturbed_pivot_curvature_test` is true
+
+Interior-point KKT: the curvature tests of ipm.curvature_tests that ran because the backend reported no perturbed-pivot count (Apple Accelerate), not a positive one. Owned by ipm.perturbed_pivot_curvature_test: written only when it is set.
+
+### `diagnostics.experimental.ipm.second_order_corrections_accepted`
+
+Tier: experimental | Since: 0.2.1 | Owner: `ipm.line_search_alpha_min` | Written only when `ipm.line_search_alpha_min` is true
+
+Interior-point line search: second-order corrections accepted (Waechter-Biegler 2006 A-5.5 to A-5.9), run right after the main ladder's first trial is rejected; each replaced that iteration's step and no shorter trial ran. Attempts are counted by soc_steps. Owned by ipm.line_search_alpha_min: written only when it is set.
+
+### `diagnostics.experimental.ipm.step_refinement_solves`
+
+Tier: experimental | Since: 0.2.1 | Owner: `ipm.step_residual_test` | Written only when `ipm.step_residual_test` is true
+
+Interior-point KKT: iterative-refinement solves run on step solves of the sparse KKT factorization (Waechter-Biegler 2006 Sec. 3.10). Owned by ipm.step_residual_test: written only when it is set.
+
+### `diagnostics.experimental.ipm.step_reanalyses`
+
+Tier: experimental | Since: 0.2.1 | Owner: `ipm.step_residual_test` | Written only when `ipm.step_residual_test` is true
+
+Interior-point KKT: step solves whose residual ratio stayed above 1e-5 after refinement, each answered by a fresh analysis of the KKT matrix, the inertia correction on it and a re-solve. Owned by ipm.step_residual_test: written only when it is set.
+

@@ -20,11 +20,12 @@
 /// release (0.x -> 0.(x+1)) may contain breaking changes and a patch release may not. From 1.0.0, a
 /// breaking change requires a new major version. A BREAKING release is a minor release while hven
 /// is 0.x, a major release from 1.0.0. The top-level fields, `common`, `termination` and `linear`
-/// are the stable tier: they change only at a breaking release, and every change is listed in that
-/// release's migration guide. `advanced` is the advanced tier (the globalization dispatch,
+/// are the stable tier: they change only at a breaking release (a patch release may change a
+/// default value, declared in the CHANGELOG), and every change is listed in that release's
+/// migration guide. `advanced` is the advanced tier (the globalization dispatch,
 /// line-search and inertia-correction internals): its fields may change at any breaking release
-/// without a deprecation period, and never change in a patch release (the layout is fixed within
-/// a patch series).
+/// without a deprecation period, and never change in a patch release except a default value
+/// declared in the CHANGELOG (the layout is fixed within a patch series).
 
 #include <iosfwd>
 #include <limits>
@@ -147,6 +148,8 @@ struct IpmTerminationOptions {
     /// Divergence threshold on stationarity.
     ///
     /// Divergence thresholds, one per measure. Default 1e15 each.
+    /// Under the experimental `ipm.primal_divergence_test` (on by default since 0.2.1) it
+    /// ends a solve only when set below its default.
     double divergence_stationarity_tol = 1.0e15;
     /// Divergence threshold on the equality residual.
     ///
@@ -159,14 +162,17 @@ struct IpmTerminationOptions {
     /// Divergence threshold on complementarity.
     ///
     /// Divergence thresholds, one per measure. Default 1e15 each.
+    /// Under the experimental `ipm.primal_divergence_test` (on by default since 0.2.1) it
+    /// ends a solve only when set below its default.
     double divergence_complementarity_tol = 1.0e15;
 };
 
 /// @brief The interior-point engine's advanced tier.
 ///
 /// THE ADVANCED TIER: these fields may change at any breaking release without a deprecation
-/// period, and never change in a patch release (the layout is fixed within a patch series;
-/// docs/stability.md). Use `ipm_preset()` for the supported combinations of the first nine.
+/// period, and never change in a patch release except a default value declared in the CHANGELOG
+/// (the layout is fixed within a patch series; docs/stability.md). Use `ipm_preset()` for the
+/// supported combinations of the first nine.
 ///
 /// Member comments are generated from `HVEN_IPM_ADVANCED_OPTIONS_FIELDS`; edit the table.
 struct IpmAdvancedOptions {
@@ -198,6 +204,9 @@ struct IpmAdvancedOptions {
     /// Barrier-parameter governor.
     ///
     /// Default `kMonitored`.
+    /// The default search (the experimental `ipm.monotone_barrier`, on since 0.2.1) runs the
+    /// monotone schedule in place of either governor; kClassicAdaptive turns an unset key
+    /// off, so that governor runs.
     IpmBarrierGovernorMode barrier_governor_mode = IpmBarrierGovernorMode::kMonitored;
     /// Validation-only: no solve reads it. The consent validate() requires to accept a funnel or
     /// filter test over kClassicAdaptive; refused with kMonitored.
@@ -214,33 +223,32 @@ struct IpmAdvancedOptions {
     /// `kMonitored`, which provides the safeguard it opts out of, it is refused,
     /// whatever `acceptance_mode` is. Default false.
     bool never_monotone = false;
-    /// EXPERIMENTAL — kL1Nested and kProximalSwitch (kOff, the default, is not). kL1Nested: has not
-    /// won the registered M8 one-field restoration decision, and its STEENBRD point-quality miss is
-    /// undiagnosed. kProximalSwitch: not shown to beat or complement kL1Nested on that battery.
+    /// EXPERIMENTAL — kProximalSwitch (kL1Nested, the default since 0.2.1, and kOff are not): not
+    /// shown to beat or complement kL1Nested.
     /// Restoration strategy.
     ///
-    /// Default `kOff`.
-    IpmRestorationMode restoration_mode = IpmRestorationMode::kOff;
+    /// Default `kL1Nested` (`kOff` before 0.2.1).
+    IpmRestorationMode restoration_mode = IpmRestorationMode::kL1Nested;
     /// EXPERIMENTAL — kProximalRegularization (kClassic, the default, is not): no battery win on a
     /// named problem class, and negative evidence is on record.
     /// Inertia-correction strategy; kClassic assumes the exact Hessian.
     ///
     /// Default `kClassic`. Assumes the exact model Hessian.
     IpmInertiaMode inertia_mode = IpmInertiaMode::kClassic;
-    /// EXPERIMENTAL — no isolated battery win for turning it on (comparable solvers ship it on;
-    /// here it is off by default).
     /// Second-order corrections after a first-trial rejection. 0 is off.
     ///
-    /// Second-order corrections after a first-trial rejection. Default 0 (off).
+    /// Second-order corrections after a first-trial rejection. Default 4 (Ipopt's
+    /// max_soc; 0 before 0.2.1).
     /// Must be >= 0.
-    Index max_second_order_corrections = 0;
+    Index max_second_order_corrections = 4;
     /// EXPERIMENTAL — retire candidate of the selectable-strategies audit, kept: its fate is
     /// decided with the v0.2.1 line-search fallback work (the untested-step-after-rejected-trials
     /// defect candidate), not in this pass.
     /// Further backtracking trials once the ladder rejects and SOC is exhausted. 0 is off.
     ///
     /// Further backtracking trials on the same direction once the classic
-    /// ladder rejects and SOC is exhausted. Default 0 (off). Must be >= 0.
+    /// ladder rejects and SOC is exhausted. Default 0 (off). Must be >= 0. Inert under the
+    /// experimental `ipm.line_search_alpha_min` (on by default since 0.2.1).
     Index max_extended_backtracks = 0;
     /// EXPERIMENTAL — no isolated battery win for turning it on.
     /// The watchdog (Chamberlain, Powell, Lemarechal and Pedersen 1982).
@@ -251,9 +259,16 @@ struct IpmAdvancedOptions {
     ///
     /// Restoration entries allowed per PHASE (each `IpmOptions::phases` entry
     /// counts afresh; the SQP's `max_restoration_entries` counts per solve).
-    /// Default 2. Must be >= 0; 0 refuses restoration.
+    /// Default 2. Must be >= 0; 0 refuses restoration. Under the experimental
+    /// `ipm.line_search_alpha_min` with `restoration_mode` kL1Nested a phase
+    /// that returned to the original problem does not count: only phases that
+    /// did not return do (neither W&B 2006 nor Ipopt caps the number of phases;
+    /// the iteration limit bounds the solve).
     Index max_restoration_entries = 2;
     /// Classic backtracking trials per rejected step. Default 2. Must be >= 0.
+    /// Not read under the experimental `ipm.line_search_alpha_min` (on by default since
+    /// 0.2.1), which bounds a ladder by its minimum step; read under acceptance_mode
+    /// kClassicMerit.
     Index max_line_search_backtracks = 2;
     /// The divisor applied to the step on each backtrack. Default 2. Must be
     /// finite and > 1.
@@ -268,10 +283,16 @@ struct IpmAdvancedOptions {
     /// EXPERIMENTAL — kProbe (kLoqo, the default, is not): its disclosed bound-pair defect (the
     /// predictor's x paired with the current z) is unfixed, and it has no corpus label.
     /// Barrier update in the optimality phase. Default `kLoqo`.
+    /// Read by a free-mode governor only: the default search (the experimental
+    /// `ipm.monotone_barrier`, on since 0.2.1) has no free mode. kProbe turns an unset
+    /// `ipm.monotone_barrier` off, so the probe oracle runs.
     IpmBarrierMode optimize_barrier_mode = IpmBarrierMode::kLoqo;
     /// EXPERIMENTAL — kProbe (kLoqo, the default, is not): its disclosed bound-pair defect (the
     /// predictor's x paired with the current z) is unfixed, and it has no corpus label.
     /// Barrier update in the feasibility phase. Default `kLoqo`.
+    /// Read by a free-mode governor only: the default search (the experimental
+    /// `ipm.monotone_barrier`, on since 0.2.1) has no free mode. kProbe turns an unset
+    /// `ipm.monotone_barrier` off, so the probe oracle runs.
     IpmBarrierMode solve_barrier_mode = IpmBarrierMode::kLoqo;
     /// EXPERIMENTAL — the choice among kAugmentedLagrangian, kLagrangian and kL1 (kNone is not
     /// experimental): it is kClassicMerit's merit selector, kept only with kClassicMerit and
@@ -320,19 +341,27 @@ struct IpmAdvancedOptions {
 
     /// The inertia correction's first Hessian shift. Default 1e-5. Must be
     /// finite and > 0.
+    /// Not read under the experimental `ipm.published_inertia_correction` (on by default
+    /// since 0.2.1) outside inertia_mode kProximalRegularization.
     double inertia_correction_initial = 1.0e-5;
     /// The inertia correction's growth factor.
     ///
     /// Its growth factor. Default 8. Must be finite and > 1.
+    /// Not read under the experimental `ipm.published_inertia_correction` (on by default
+    /// since 0.2.1) outside inertia_mode kProximalRegularization.
     double inertia_correction_increase = 8.0;
     /// The inertia correction's decay factor between iterations.
     ///
     /// Its decay factor between iterations. Default 0.333333. Must be in (0, 1).
+    /// Not read under the experimental `ipm.published_inertia_correction` (on by default
+    /// since 0.2.1) outside inertia_mode kProximalRegularization.
     double inertia_correction_decrease = 0.333333;
     /// Correction attempts per factorization. 0 disables the ladder.
     ///
     /// Correction attempts per factorization. Default 15. Must be >= 0; 0
     /// disables the ladder.
+    /// Not read under the experimental `ipm.published_inertia_correction` (on by default
+    /// since 0.2.1) outside inertia_mode kProximalRegularization.
     Index max_inertia_correction_attempts = 15;
     /// Skip the unperturbed factorization attempt while the last four iterations all needed Hessian
     /// perturbation.
@@ -341,8 +370,12 @@ struct IpmAdvancedOptions {
     /// every 4 iterations, while the last four iterations all needed Hessian
     /// perturbation. Saves a factorization known to fail on a persistently
     /// near-singular problem. Default true.
+    /// Not read under the experimental `ipm.published_inertia_correction` (on by default
+    /// since 0.2.1) outside inertia_mode kProximalRegularization.
     bool skip_unperturbed_attempts = true;
     /// Reset value for a negative slack. Default 1e-12. Must be finite and > 0.
+    /// Read only under the experimental `ipm.slack_reset_rule` 0 or 1 (the default since
+    /// 0.2.1 is 2).
     double negative_slack_reset = 1.0e-12;
 };
 
@@ -371,9 +404,10 @@ struct IpmOptions {
 
     /// Initial barrier parameter. Must lie in [barrier_min, barrier_max].
     ///
-    /// Initial barrier parameter. Default 1e-3. Must lie in
-    /// [`barrier_min`, `barrier_max`].
-    double barrier_initial = 1.0e-3;
+    /// Initial barrier parameter. Default 0.1 (1e-3 before 0.2.1). Must lie in
+    /// [`barrier_min`, `barrier_max`]. A warm-started solve starts at it too: a smaller value
+    /// suits a warm start near a solution.
+    double barrier_initial = 0.1;
     /// Largest barrier parameter.
     ///
     /// Default 100. Must be finite and > 0.
@@ -384,6 +418,8 @@ struct IpmOptions {
     double barrier_min = 1.0e-12;
 
     /// Fraction-to-boundary factor. Default 0.99. Must be in (0, 1).
+    /// Under the experimental `ipm.monotone_barrier` (on by default since 0.2.1) the factor
+    /// is max(fraction_to_boundary, 1 - mu) (Waechter-Biegler 2006 Eq. (8)).
     double fraction_to_boundary = 0.99;
     /// Absolute interior push of a bounded variable at solve entry, bound_push * max(1, |bound|);
     /// also the floor on an inequality row's initial slack.

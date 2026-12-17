@@ -52,6 +52,7 @@
 #include <hven/trace/json_lines_trace_sink.h>
 
 #include "support/console_capture.h"
+#include "support/ipm_v020_search.h"
 #include "support/route_reference.h"
 
 namespace {
@@ -1218,7 +1219,8 @@ TEST(HugeRealBound, TheAffineProbeRecoversTheFarPairsToo) {
     // equal the reference's: pinned on the reference build, within two of it elsewhere.
     auto probe_ipm = [](double infinite_bound, double &max_mu) {
         IpmSolver ipm = quiet_ipm(infinite_bound);
-        IpmOptions o = ipm.options();
+        // On the v0.2.0 search, whose counts the pins are.
+        IpmOptions o = hven::test_support::ipm_v020_search(ipm.options());
         o.advanced.optimize_barrier_mode = IpmBarrierMode::kProbe;
         ipm.set_options(o);
         track_max_mu(ipm, max_mu);

@@ -506,6 +506,8 @@ TEST(RecoveryDispatchGate, MonitoredSelectionConstructsMonitoredGovernor) {
     {
         auto o = solver.options();
         o.advanced.barrier_governor_mode = hven::IpmBarrierGovernorMode::kMonitored;
+        // The selector's own arm: the 0.2.1 default's monotone schedule replaces it.
+        o.experimental.set("ipm.monotone_barrier", "false");
         solver.set_options(std::move(o));
     }
     solver.rebuild_globalization_components();
@@ -539,13 +541,14 @@ TEST(RecoveryDispatchGate, ClassicAdaptiveSelectionConstructsClassicAdaptiveGove
         EXPECT_EQ(dynamic_cast<hven::detail::MonitoredBarrierGovernor *>(governor), nullptr);
     }
     {
-        // A solver left entirely alone constructs the governor the shipped
-        // default names, which since W2 D1 is the monitored one.
+        // A solver left entirely alone: the selector names the monitored governor (since W2
+        // D1), and the experimental ipm.monotone_barrier, on by default since 0.2.1 (declared),
+        // replaces it with the monotone schedule.
         hven::detail::IpmSolverImpl solver;
         ASSERT_EQ(solver.options().advanced.barrier_governor_mode,
                   hven::IpmBarrierGovernorMode::kMonitored);
         solver.rebuild_globalization_components();
-        ASSERT_NE(dynamic_cast<hven::detail::MonitoredBarrierGovernor *>(solver.governor_.get()),
+        ASSERT_NE(dynamic_cast<hven::detail::MonotoneBarrierGovernor *>(solver.governor_.get()),
                   nullptr);
     }
 }

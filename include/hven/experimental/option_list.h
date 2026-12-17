@@ -22,7 +22,23 @@
     X(SqpRestorationSlackReset, 4, "sqp.restoration_slack_reset", bool)                    \
     X(SqpRestorationProximity, 5, "sqp.restoration_proximity", double)                     \
     X(SqpRowScalingPowerOfTwo, 6, "sqp.row_scaling_power_of_two", bool)                    \
-    X(SqpTrustRegionReset, 19, "sqp.trust_region_reset", bool)                            \
-    X(SqpTrustRegionShrinkToStep, 22, "sqp.trust_region_shrink_to_step", bool)                 \
+    X(IpmLineSearchAlphaMin, 7, "ipm.line_search_alpha_min", bool)                         \
+    X(IpmAcceptanceResetOnFreeMu, 8, "ipm.acceptance_reset_on_free_mu", bool)              \
+    X(IpmPerturbedPivotCurvatureTest, 9, "ipm.perturbed_pivot_curvature_test", bool)       \
+    X(IpmBarrierModelSlope, 10, "ipm.barrier_model_slope", bool)                           \
+    X(IpmUnitMultiplierStart, 11, "ipm.unit_multiplier_start", bool)                       \
+    X(IpmFreeMuSigmaMin, 12, "ipm.free_mu_sigma_min", double)                              \
+    X(IpmSlackMultiplierClamp, 13, "ipm.slack_multiplier_clamp", bool)                     \
+    X(IpmPrimalDivergenceTest, 14, "ipm.primal_divergence_test", bool)                     \
+    X(IpmUndampedBoundMultiplierStep, 15, "ipm.undamped_bound_multiplier_step", bool)      \
+    X(IpmSlackResetRule, 16, "ipm.slack_reset_rule", Index)                                \
+    X(IpmMonotoneBarrier, 17, "ipm.monotone_barrier", bool)                                \
+    X(IpmPublishedInertiaCorrection, 18, "ipm.published_inertia_correction", bool)         \
+    X(SqpTrustRegionReset, 19, "sqp.trust_region_reset", bool)                             \
+    X(IpmRelaxInequalityRows, 20, "ipm.relax_inequality_rows", bool)                       \
+    X(IpmGradientScaling, 21, "ipm.gradient_scaling", bool)                                \
+    X(SqpTrustRegionShrinkToStep, 22, "sqp.trust_region_shrink_to_step", bool)             \
+    X(IpmPublishedMultiplierEstimate, 23, "ipm.published_multiplier_estimate", bool)       \
+    X(IpmStepResidualTest, 25, "ipm.step_residual_test", bool)                             \
     X(QpRestoreFaceBeforePricing, 26, "qp.restore_face_before_pricing", bool)
 // clang-format on

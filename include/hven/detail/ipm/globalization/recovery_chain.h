@@ -111,6 +111,24 @@ class RecoveryChain {
     /// @brief mu-event / phase-change hook; stateful links clear their
     /// persistent state here.
     virtual void reset() = 0;
+
+    /// @brief Restoration is about to be entered at the current iterate: a watchdog whose trial
+    /// window is open (armed, or closed by this very rejection's progress reading) cancels by
+    /// reverting XSL and the bound multipliers to its reference point, and the entry is not made
+    /// -- the reference point, not a relaxed trial point, is where the method continues (Ipopt
+    /// BacktrackingLineSearch::FindAcceptableTrialPoint: StopWatchDog before any restoration
+    /// call). Returns whether it reverted; the caller then leaves alpha = 0. Default: no
+    /// watchdog, nothing to cancel.
+    /// Whether a watchdog window is open (Ipopt in_watchdog_): no second-order correction is
+    /// tried inside one (Ipopt DoBacktrackingLineSearch breaks before TrySecondOrderCorrection).
+    /// Default: no watchdog.
+    virtual bool in_watchdog() const { return false; }
+
+    virtual bool cancel_watchdog(Eigen::VectorXd &XSL, SolverContext &ctx) {
+        (void)XSL;
+        (void)ctx;
+        return false;
+    }
 };
 
 /// @brief Recovery-dispatch gate: the chain is driven only when the step

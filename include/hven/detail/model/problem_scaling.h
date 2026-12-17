@@ -3,7 +3,9 @@
 
 #pragma once
 
-// problem_scaling.h — the SQP engine's problem-scaling layer (M6 W0.2).
+// problem_scaling.h — the problem-scaling layer (M6 W0.2): the SQP engine's, and the rule the
+// interior-point engine's experimental ipm.gradient_scaling computes its factors with (a model-layer
+// type, so both engines include it without including each other).
 //
 // WHAT IT IS. A diagonal change of units applied to the OBJECTIVE and to each
 // CONSTRAINT ROW, computed once from the derivatives at the start point and
@@ -51,7 +53,9 @@
 // 0.0 to drop the objective during restoration -- and it multiplies ON TOP of
 // `obj` here, exactly as THE HESSIAN above spells out.
 // `IpmOptions::obj_scale` is the OTHER engine's
-// caller-supplied problem scale; this layer does not reach the IPM.
+// caller-supplied problem scale. The IPM's experimental `ipm.gradient_scaling` shares THE RULE
+// (compute_problem_scaling_from_norms) with Ipopt's one-sided objective, and applies it in its
+// own evaluation layer (NonLinearProgram::set_row_scaling).
 
 #include <hven/core/types.h>
 
@@ -139,5 +143,11 @@ struct ProblemScaling {
 /// @return factors with `active == true`, sized to Je/Ji's row counts.
 ProblemScaling compute_problem_scaling(const Vec &grad, const SpMatRM &Je, const SpMatRM &Ji,
                                        const ScalingRule &rule);
+
+/// @brief THE RULE from the norms alone: the objective gradient's inf-norm and each equality and
+/// inequality row's Jacobian inf-norm. compute_problem_scaling is this over the norms it takes;
+/// the interior-point engine's `ipm.gradient_scaling` reads its norms off the KKT matrix.
+ProblemScaling compute_problem_scaling_from_norms(double grad_norm, const Vec &eq_row_norms,
+                                                  const Vec &iq_row_norms, const ScalingRule &rule);
 
 } // namespace hven::detail

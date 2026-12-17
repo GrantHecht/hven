@@ -42,6 +42,7 @@
 #include <hven/trace/trace.h>
 
 #include "model/support/hs071_problem.h"
+#include "support/ipm_v020_search.h"
 
 namespace hven {
 namespace {
@@ -211,7 +212,8 @@ std::string ipm_transcript(const ConsoleTraceSink::Format &format, Index *iterat
     Capture capture;
     ConsoleTraceSink sink(format, capture.file());
     Problem problem(std::make_shared<Hs071Problem>());
-    IpmSolver solver{IpmOptions{}};
+    // The goldens pin the format on the v0.2.0 search's transcript (0.2.1 moved the default).
+    IpmSolver solver{hven::test_support::ipm_v020_search()};
     solver.attach_trace(&sink);
     const IpmResult result = solver.solve(problem, hs071_start());
     EXPECT_EQ(result.status, SolveStatus::kOptimal);

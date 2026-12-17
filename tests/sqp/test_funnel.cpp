@@ -927,6 +927,18 @@ TEST(FunnelFullStep, ResumeFromRestorationClearsTheModeAndRebases) {
     EXPECT_EQ(s.judge(ctx(10.0, 10.0, 500.0, 5000.0, 0.0)), StepVerdict::kReject);
 }
 
+// reset() begins a new solve: a mode armed in an earlier solve of the same object does not
+// survive it, so the new solve's first judge() runs Algorithm 2.
+TEST(FunnelFullStep, ResetStartsANewSolveWithoutTheMode) {
+    FunnelStrategy s = funnel_at_1000();
+    s.begin_full_step();
+    ASSERT_TRUE(s.in_full_step());
+
+    s.reset(10.0); // Eq. (9): max(tau_bar = 100, kappa_bar * 10)
+    EXPECT_FALSE(s.in_full_step());
+    EXPECT_EQ(s.judge(ctx(10.0, 10.0, 500.0, 5000.0, 0.0)), StepVerdict::kReject);
+}
+
 // The mode is a state of a STARTED solve: arming it before reset() would leave
 // its eventual exit with no width to re-base, so it throws instead (T5/T6 --
 // the diagnostic lives only in the exception).

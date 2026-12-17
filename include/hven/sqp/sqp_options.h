@@ -19,10 +19,11 @@
 /// release (0.x -> 0.(x+1)) may contain breaking changes and a patch release may not. From 1.0.0, a
 /// breaking change requires a new major version. A BREAKING release is a minor release while hven
 /// is 0.x, a major release from 1.0.0. The top-level fields, `common` and `linear` are the stable
-/// tier: they change only at a breaking release, and every change is listed in that release's
-/// migration guide. `advanced` is the advanced tier: its fields may change at any breaking release
-/// without a deprecation period, and never change in a patch release (the layout is fixed within a
-/// patch series).
+/// tier: they change only at a breaking release (a patch release may change a default value,
+/// declared in the CHANGELOG), and every change is listed in that release's migration guide.
+/// `advanced` is the advanced tier: its fields may change at any breaking release without a
+/// deprecation period, and never change in a patch release except a default value declared in the
+/// CHANGELOG (the layout is fixed within a patch series).
 
 #include <functional>
 #include <iosfwd>
@@ -114,9 +115,9 @@ enum class SqpTrustRegionGrowth {
 /// @brief The SQP engine's advanced tier.
 ///
 /// THE ADVANCED TIER: these fields may change at any breaking release without a deprecation
-/// period, and never change in a patch release (the layout is fixed within a patch series;
-/// docs/stability.md): the QP-tier ladders (IPQP, SSN, elastic), the restoration internals, the
-/// quasi-Newton internals and the globalization hook.
+/// period, and never change in a patch release except a default value declared in the CHANGELOG
+/// (the layout is fixed within a patch series; docs/stability.md): the QP-tier ladders (IPQP, SSN,
+/// elastic), the restoration internals, the quasi-Newton internals and the globalization hook.
 ///
 /// Member comments are generated from `HVEN_SQP_ADVANCED_OPTIONS_FIELDS`; edit the table.
 struct SqpAdvancedOptions {

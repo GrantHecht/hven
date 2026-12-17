@@ -33,6 +33,7 @@
 #include <hven/sqp/sqp_solver.h>
 #include <hven/trace/console_trace_sink.h>
 
+#include "support/ipm_v020_search.h"
 #include "trace/support/trace_battery.h"
 
 #ifndef HVEN_GOLDEN_DIR
@@ -88,8 +89,9 @@ constexpr Rung kRungs[] = {{"warnings", Verbosity::kWarnings},
                            {"iterations", Verbosity::kIterations},
                            {"detail", Verbosity::kDetail}};
 
+// The goldens pin the format on the v0.2.0 search's transcripts (0.2.1 moved the default).
 std::string render(bool ipm, const std::shared_ptr<hven::Nlp> &nlp, const Vec &x0, Verbosity v,
-                   const IpmOptions &ipm_options = IpmOptions{}) {
+                   const IpmOptions &ipm_options = hven::test_support::ipm_v020_search()) {
     std::FILE *f = std::tmpfile();
     std::string text;
     {
@@ -210,7 +212,7 @@ TEST(HumanTraceGoldens, TheRestorationFixture) {
     Vec x0(2);
     x0 << 1.0, 1.0;
     // The IPM enters its nested l1 restoration phase (one entry), whose rows read tier R.
-    IpmOptions restoring;
+    IpmOptions restoring = hven::test_support::ipm_v020_search(); // as the goldens' default
     restoring.advanced.restoration_mode = IpmRestorationMode::kL1Nested;
     restoring.advanced.max_restoration_entries = 1;
     const std::string ipm =

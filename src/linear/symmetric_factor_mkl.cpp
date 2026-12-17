@@ -323,6 +323,9 @@ InertiaEvidence evidence_of(const detail::FactorSession &session) {
     evidence.zero = session.dim() - evidence.positive - evidence.negative;
     evidence.zero_is_derived = true;
     evidence.perturbed_pivots = session.num_perturbed_pivots();
+#ifdef HVEN_TESTING
+    detail::testing::InertiaEvidenceOverride::apply(evidence, session.dim());
+#endif
     return evidence;
 }
 
@@ -961,6 +964,10 @@ SolveInfo SymmetricFactor::solve(ConstMatRef RHS, MatRef X) const {
 #ifdef HVEN_TESTING
     if (dense_active_) {
         wound_dense_solve(*dense_, X); // DenseSolveFaultInjector (fault_injection.h)
+    } else if (const double f = detail::testing::SparseSolveFaultInjector::factor_for(
+                   counters_.analyze_count, counters_.factorize_count);
+               f != 1.0) {
+        X *= f; // SparseSolveFaultInjector (fault_injection.h)
     }
 #endif
     if (X.cols() > 0) {
@@ -983,6 +990,10 @@ SolveInfo SymmetricFactor::solve_single(ConstVecRef rhs, VecRef x) const {
 #ifdef HVEN_TESTING
     if (dense_active_) {
         wound_dense_solve(*dense_, x); // DenseSolveFaultInjector (fault_injection.h)
+    } else if (const double f = detail::testing::SparseSolveFaultInjector::factor_for(
+                   counters_.analyze_count, counters_.factorize_count);
+               f != 1.0) {
+        x *= f; // SparseSolveFaultInjector (fault_injection.h)
     }
 #endif
     ++counters_.solve_count;

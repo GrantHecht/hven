@@ -566,7 +566,7 @@ void AssemblyEvalSeam::publish_matrix(const ClaimBlock &block, const SpMatRM &pa
 // ===========================================================================
 // THE W0.2 PROBLEM-SCALING LAYER'S APPLY SITES.
 //
-// detail/sqp/problem_scaling.h carries the transformation, its inverse and
+// detail/model/problem_scaling.h carries the transformation, its inverse and
 // the argument for both. What is here is only the applying, and it is here
 // rather than in that TU because this is where the values are: a scale is one
 // multiply per element on a buffer this seam has just filled and still owns.

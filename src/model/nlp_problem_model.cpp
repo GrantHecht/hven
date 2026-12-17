@@ -742,3 +742,11 @@ void NlpProblemModel::split_user_multipliers(ConstEigenRef<Vec> lambda_user, Vec
 }
 
 } // namespace hven
+
+Eigen::VectorXd hven::detail::NlpProblemModel::inequality_row_bounds() const {
+    // iq_res_ is in native inequality-row order; each entry's shift is the declared bound.
+    Eigen::VectorXd b(static_cast<Eigen::Index>(iq_res_.size()));
+    for (std::size_t k = 0; k < iq_res_.size(); ++k)
+        b[static_cast<Eigen::Index>(k)] = iq_res_[k].shift_;
+    return b;
+}

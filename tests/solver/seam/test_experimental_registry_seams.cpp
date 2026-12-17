@@ -291,8 +291,27 @@ TEST(ExperimentalRegistrySeam, InfoRowsAndTombstonesComeFromTheRegistry) {
         }
     }
     EXPECT_TRUE(found);
+    // The interior-point engine's experimental rows are its own keys (0.2.1); every probe row is
+    // SQP-scope.
     for (const hven::OptionInfo &r : hven::ipm_option_info())
-        EXPECT_NE(r.tier, hven::OptionTier::kExperimental) << r.name << " is SQP-scope";
+        if (r.tier == hven::OptionTier::kExperimental)
+            EXPECT_TRUE(r.name == "experimental.ipm.line_search_alpha_min" ||
+                        r.name == "experimental.ipm.acceptance_reset_on_free_mu" ||
+                        r.name == "experimental.ipm.perturbed_pivot_curvature_test" ||
+                        r.name == "experimental.ipm.barrier_model_slope" ||
+                        r.name == "experimental.ipm.unit_multiplier_start" ||
+                        r.name == "experimental.ipm.free_mu_sigma_min" ||
+                        r.name == "experimental.ipm.slack_multiplier_clamp" ||
+                        r.name == "experimental.ipm.primal_divergence_test" ||
+                        r.name == "experimental.ipm.undamped_bound_multiplier_step" ||
+                        r.name == "experimental.ipm.slack_reset_rule" ||
+                        r.name == "experimental.ipm.monotone_barrier" ||
+                        r.name == "experimental.ipm.published_inertia_correction" ||
+                        r.name == "experimental.ipm.relax_inequality_rows" ||
+                        r.name == "experimental.ipm.gradient_scaling" ||
+                        r.name == "experimental.ipm.published_multiplier_estimate" ||
+                        r.name == "experimental.ipm.step_residual_test")
+                << r.name;
     const auto &dead = hven::removed_experimental_options();
     ASSERT_EQ(dead.size(), 3U);
     EXPECT_EQ(dead[0].id, 4294967281u);
@@ -357,10 +376,69 @@ TEST(ExperimentalCountersSeam, ActivationSetsExactlyTheUnownedAndEffectivelyOwne
         EXPECT_EQ(written_names(on), V{"qp.test_probe_counter"});
         EXPECT_TRUE(off.written().empty());
     }
-    { // IPM layer: no counter of this registry is on it.
+    { // IPM layer: no probe counter is on it; the production line-search counters are (0.2.1):
+      // the three unowned ones always, the ones a key owns only with it set. Each case starts
+      // from the v0.2.0 values (every owner off); the 0.2.1 defaults turn the owners on.
+        hven::detail::IpmExperimental v020;
+        v020.line_search_alpha_min = false;
+        v020.perturbed_pivot_curvature_test = false;
+        v020.barrier_model_slope = false;
+        v020.slack_multiplier_clamp = false;
+        v020.primal_divergence_test = false;
+        v020.undamped_bound_multiplier_step = false;
+        v020.slack_reset_rule = 0;
+        v020.monotone_barrier = false;
+        v020.published_inertia_correction = false;
+        v020.step_residual_test = false;
         hven::ExperimentalCounters c;
-        hven::detail::activate_experimental_counters(c, hven::detail::IpmExperimental{});
-        EXPECT_TRUE(c.written().empty());
+        hven::detail::activate_experimental_counters(c, v020);
+        EXPECT_EQ(written_names(c),
+                  (V{"ipm.untested_step_commits", "ipm.line_search_exhausted_ladders",
+                     "ipm.line_search_rungs_tested"}));
+        hven::ExperimentalCounters d;
+        hven::detail::activate_experimental_counters(d, hven::detail::IpmExperimental{});
+        EXPECT_EQ(written_names(d),
+                  (V{"ipm.untested_step_commits", "ipm.line_search_exhausted_ladders",
+                     "ipm.line_search_rungs_tested", "ipm.line_search_alpha_min_exits",
+                     "ipm.line_search_failure_exits", "ipm.line_search_tiny_steps",
+                     "ipm.line_search_watchdog_steps", "ipm.line_search_soft_steps",
+                     "ipm.curvature_tests", "ipm.curvature_test_failures",
+                     "ipm.curvature_tests_unknown_pivots", "ipm.second_order_corrections_accepted",
+                     "ipm.step_refinement_solves", "ipm.step_reanalyses"}))
+            << "the 0.2.1 defaults (declared)";
+        hven::detail::IpmExperimental on = v020;
+        on.line_search_alpha_min = true;
+        hven::ExperimentalCounters k;
+        hven::detail::activate_experimental_counters(k, on);
+        EXPECT_EQ(written_names(k),
+                  (V{"ipm.untested_step_commits", "ipm.line_search_exhausted_ladders",
+                     "ipm.line_search_rungs_tested", "ipm.line_search_alpha_min_exits",
+                     "ipm.line_search_failure_exits", "ipm.line_search_tiny_steps",
+                     "ipm.line_search_watchdog_steps", "ipm.line_search_soft_steps",
+                     "ipm.second_order_corrections_accepted"}));
+        hven::detail::IpmExperimental free_mu = v020;
+        free_mu.acceptance_reset_on_free_mu = true;
+        hven::ExperimentalCounters f;
+        hven::detail::activate_experimental_counters(f, free_mu);
+        EXPECT_EQ(written_names(f),
+                  (V{"ipm.untested_step_commits", "ipm.line_search_exhausted_ladders",
+                     "ipm.line_search_rungs_tested", "ipm.acceptance_free_mu_resets"}));
+        hven::detail::IpmExperimental curvature = v020;
+        curvature.perturbed_pivot_curvature_test = true;
+        hven::ExperimentalCounters t;
+        hven::detail::activate_experimental_counters(t, curvature);
+        EXPECT_EQ(written_names(t),
+                  (V{"ipm.untested_step_commits", "ipm.line_search_exhausted_ladders",
+                     "ipm.line_search_rungs_tested", "ipm.curvature_tests",
+                     "ipm.curvature_test_failures", "ipm.curvature_tests_unknown_pivots"}));
+        hven::detail::IpmExperimental residual = v020;
+        residual.step_residual_test = true;
+        hven::ExperimentalCounters s;
+        hven::detail::activate_experimental_counters(s, residual);
+        EXPECT_EQ(written_names(s),
+                  (V{"ipm.untested_step_commits", "ipm.line_search_exhausted_ladders",
+                     "ipm.line_search_rungs_tested", "ipm.step_refinement_solves",
+                     "ipm.step_reanalyses"}));
     }
     { // The test layer: the unowned counter, whatever the owners say.
         hven::ExperimentalCounters c;
@@ -422,11 +500,16 @@ TEST(ExperimentalCountersSeam, ARemovedCounterRefusesByIdAndByName) {
 }
 
 TEST(ExperimentalCountersSeam, TheProbeRowsTakeTheTopSlots) {
-    // The three probe rows after the 32 production counters (qp.witness_*, slots 0-25; the six
-    // qp.converged_refinement counters, slots 26-31).
-    EXPECT_EQ(hven::detail::kExperimentalCounterCount, 32U + 3U);
+    // The three probe rows after the 47 production counters (qp.witness_*, slots 0-25; the six
+    // qp.converged_refinement counters, slots 26-31; the eight ipm.* line-search counters, slots
+    // 32-39; ipm.acceptance_free_mu_resets, slot 40; the three ipm.curvature_* counters, slots
+    // 41-43; ipm.second_order_corrections_accepted, slot 44; the two ipm.step_* counters, slots
+    // 45-46).
+    EXPECT_EQ(hven::detail::kExperimentalCounterCount, 47U + 3U);
     EXPECT_EQ(hven::detail::experimental_counter_slot(26u), 25U);
     EXPECT_EQ(hven::detail::experimental_counter_slot(32u), 31U);
+    EXPECT_EQ(hven::detail::experimental_counter_slot(37u), 36U);
+    EXPECT_EQ(hven::detail::experimental_counter_slot(40u), 39U);
     EXPECT_EQ(hven::detail::experimental_counter_slot(4294967270u), 127U);
     EXPECT_EQ(hven::detail::experimental_counter_slot(4294967271u), 126U);
     EXPECT_EQ(hven::detail::experimental_counter_slot(4294967272u), 125U);

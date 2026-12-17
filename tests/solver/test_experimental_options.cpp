@@ -110,14 +110,29 @@ TEST(ExperimentalOptions, TheExperimentalInfoRowsAreTheRegistrysAndNoTombstoneEx
                 EXPECT_TRUE(r.since.empty()) << r.name;
                 continue;
             }
-            const bool since_021 = r.name == "experimental.sqp.trust_region_reset" ||
+            // 0.2.1 added the interior-point engine's keys and three SQP-scope keys.
+            const bool since_021 = r.name.rfind("experimental.ipm.", 0) == 0 ||
+                                   r.name == "experimental.sqp.trust_region_reset" ||
                                    r.name == "experimental.sqp.trust_region_shrink_to_step" ||
                                    r.name == "experimental.qp.restore_face_before_pricing";
             EXPECT_EQ(r.since, since_021 ? "0.2.1" : "0.2.0") << r.name;
             (rows == &hven::ipm_option_info() ? ipm_exp : sqp_exp).push_back(r.name);
         }
     }
-    EXPECT_TRUE(ipm_exp.empty());
+    EXPECT_EQ(
+        ipm_exp,
+        (std::vector<std::string>{
+            "experimental.ipm.line_search_alpha_min",
+            "experimental.ipm.acceptance_reset_on_free_mu",
+            "experimental.ipm.perturbed_pivot_curvature_test",
+            "experimental.ipm.barrier_model_slope", "experimental.ipm.unit_multiplier_start",
+            "experimental.ipm.free_mu_sigma_min", "experimental.ipm.slack_multiplier_clamp",
+            "experimental.ipm.primal_divergence_test",
+            "experimental.ipm.undamped_bound_multiplier_step", "experimental.ipm.slack_reset_rule",
+            "experimental.ipm.monotone_barrier", "experimental.ipm.published_inertia_correction",
+            "experimental.ipm.relax_inequality_rows", "experimental.ipm.gradient_scaling",
+            "experimental.ipm.published_multiplier_estimate",
+            "experimental.ipm.step_residual_test"}));
     EXPECT_EQ(
         sqp_exp,
         (std::vector<std::string>{

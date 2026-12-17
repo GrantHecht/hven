@@ -56,6 +56,7 @@
 #include <hven/trace/trace.h>
 
 #include "model/support/hs071_problem.h"
+#include "support/ipm_v020_search.h"
 
 namespace {
 
@@ -890,12 +891,15 @@ TEST(RiderRollback, AChainOfRollbacksReachesTheCapFloorAndEndsAtTheFailedPoint) 
     nlp->sticky = true;
     nlp->fresh_only = true;
     Problem problem(nlp);
-    IpmSolver solver(quiet_ipm());
+    // The v0.2.0 search: its cap is max_line_search_backtracks, which the 0.2.1 default's
+    // minimum-step ladder does not read (that floor: LineSearchAlphaMin's rollback case).
+    const IpmOptions o = hven::test_support::ipm_v020_search(quiet_ipm());
+    IpmSolver solver(o);
     IpmResult r;
     ASSERT_NO_THROW(r = solver.solve(problem, hs071_start()));
     EXPECT_EQ(r.status, SolveStatus::kNumericalError) << r.message;
     EXPECT_EQ(r.stop_reason, StopReason::kNonFiniteIterate);
-    const Index max_rollbacks = quiet_ipm().advanced.max_line_search_backtracks;
+    const Index max_rollbacks = o.advanced.max_line_search_backtracks;
     EXPECT_GE(r.counters.nonfinite_step_rollbacks, 2) << "a CHAIN of rollbacks, not one";
     EXPECT_LE(r.counters.nonfinite_step_rollbacks, max_rollbacks)
         << "each rollback divides the cap by at least backtrack_divisor";
@@ -1637,7 +1641,8 @@ TEST(RiderNonFiniteAbort, ExitDiagnosticsAreTheFailedPointsOwnWithNoSinkAttached
     nlp->fire_at = kFireAt;
     nlp->sticky = true;
     Problem problem(nlp);
-    IpmOptions o = quiet_ipm();
+    // The v0.2.0 search: kSingleAccumulation is its failed point's stationarity.
+    IpmOptions o = hven::test_support::ipm_v020_search(quiet_ipm());
     o.common.return_best = hven::ReturnBest::kNever;
     IpmSolver solver(o);
     const IpmResult r = solver.solve(problem, hs071_start());

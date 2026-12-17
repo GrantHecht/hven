@@ -212,7 +212,8 @@ TEST(OptionsDump, EnumsPrintEnumeratorNames) {
     const std::string ipm = dump_to_string(IpmOptions{});
     EXPECT_TRUE(has_line(ipm, "advanced.solve_phase_mode = kSolveEquations")) << ipm;
     EXPECT_TRUE(has_line(ipm, "advanced.optimize_barrier_mode = kLoqo")) << ipm;
-    EXPECT_TRUE(has_line(ipm, "advanced.restoration_mode = kOff")) << ipm;
+    // 0.2.1 (declared): the default search runs the nested l1 restoration.
+    EXPECT_TRUE(has_line(ipm, "advanced.restoration_mode = kL1Nested")) << ipm;
     // M8 DN-3 flip (declared): the default moved from kNever to kAuto.
     EXPECT_TRUE(has_line(ipm, "linear.dense_policy = kAuto")) << ipm;
     EXPECT_TRUE(has_line(ipm, "common.verbosity = kSilent")) << ipm;

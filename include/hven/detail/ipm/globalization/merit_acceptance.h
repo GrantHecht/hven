@@ -105,7 +105,12 @@ class ClassicMeritAcceptance : public AcceptanceStrategy {
     /// request through the aggregate contract and has no shared counterpart).
     void eval_rhs(double obj_scale, const Eigen::Ref<const Eigen::VectorXd> &XSL, double &val,
                   Eigen::Ref<Eigen::VectorXd> GX, Eigen::Ref<Eigen::VectorXd> AGXS_FX);
-    void apply_reset_slacks(Eigen::Ref<Eigen::VectorXd> S, Eigen::Ref<Eigen::VectorXd> FXI) const;
+    /// offset: the nested phase's elastic shift n - p under the grow-only slack rule, else null.
+    void apply_reset_slacks(Eigen::Ref<Eigen::VectorXd> S, Eigen::Ref<Eigen::VectorXd> FXI,
+                            const double *offset = nullptr) const;
+    /// The elastic shift the grow-only slack rule reads inside a nested phase (into
+    /// resto_iq_shift_scratch_), or null.
+    const double *grow_only_offset(double elastic_alpha);
     double barrier_objective(Eigen::Ref<Eigen::VectorXd> S, double mu) const;
     void barrier_gradient(Eigen::Ref<Eigen::VectorXd> S, Eigen::Ref<Eigen::VectorXd> LI, double mu,
                           Eigen::Ref<Eigen::VectorXd> AGS) const;
@@ -116,6 +121,9 @@ class ClassicMeritAcceptance : public AcceptanceStrategy {
     /// subproblem's infeasibility, without per-backtrack heap allocation.
     /// mutable so the const-facing trial helpers may fill them.
     mutable Eigen::VectorXd resto_eq_shift_scratch_;
+    /// The right-hand side the classic merits read inside an active nested restoration phase: RHS
+    /// with its constraint block replaced by the current elastic residual c + n - p.
+    Eigen::VectorXd nested_rhs_scratch_;
     mutable Eigen::VectorXd resto_iq_shift_scratch_;
 };
 

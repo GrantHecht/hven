@@ -234,25 +234,35 @@ void write_options_reference(std::ostream &os) {
          "`stationarity`, `feasibility`, "
          "`complementarity` and `convergence` fields are re-measured in your units at the "
          "returned point and multipliers, so check them when the bound matters. On an optimal "
-         "exit they are always measured (finite).\n\n");
+         "exit they are always measured (finite). On the interior-point engine the problem is "
+         "scaled only under the experimental `ipm.gradient_scaling` (`objective_scale` scales "
+         "the objective alone). Its `optimal` guarantees the scaled stationarity and "
+         "complementarity <= `optimality_tol` and the scaled feasibility <= `feasibility_tol`, "
+         "and, as Ipopt's, the caller-unit stationarity <= 1, constraint violation <= 1e-4 and "
+         "complementarity <= 1e-4 (`acceptable`: 1e10, 1e-2, 1e-2): the caller-unit feasibility "
+         "of an interior-point `optimal` on a scaled solve can exceed `feasibility_tol`, by at "
+         "most 1e-4.\n\n");
 
     emit(os, "## Interior-point engine: user options\n\n"
-             "The stable tier: these fields change only at a breaking release, and every change "
+             "The stable tier: these fields change only at a breaking release (a patch release may "
+             "change a default value, declared in the CHANGELOG), and every change "
              "is listed in that release's migration guide ([stability.md](stability.md)).\n\n");
     section(os, ipm, OptionTier::kUser);
     emit(os, "## Interior-point engine: advanced options\n\n"
              "The advanced tier (`advanced.`): these fields may change at any breaking release "
-             "without a deprecation period, and never change in a patch release (the layout is "
-             "fixed within a patch series).\n\n");
+             "without a deprecation period, and never change in a patch release except a default "
+             "value declared in the CHANGELOG (the layout is fixed within a patch series).\n\n");
     section(os, ipm, OptionTier::kAdvanced);
     emit(os, "## SQP engine: user options\n\n"
              "The stable tier, including the `qp.` block: these fields change only at a breaking "
-             "release, and every change is listed in that release's migration guide.\n\n");
+             "release (a patch release may change a default value, declared in the CHANGELOG), "
+             "and every change is listed in that release's migration guide.\n\n");
     section(os, sqp, OptionTier::kUser);
     emit(os, "## SQP engine: advanced options\n\n"
              "The advanced tier (`advanced.`, including `advanced.ipqp.`): these fields may "
              "change at any breaking release without a deprecation period, and never change in a "
-             "patch release (the layout is fixed within a patch series).\n\n");
+             "patch release except a default value declared in the CHANGELOG (the layout is "
+             "fixed within a patch series).\n\n");
     section(os, sqp, OptionTier::kAdvanced);
     emit(os, "## Interior-point engine: experimental options (`experimental.`)\n\n");
     experimental_section(os, ipm, detail::ipm_experimental_member_doc());

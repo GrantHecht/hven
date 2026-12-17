@@ -49,6 +49,7 @@
 #include <hven/core/errors.h>
 #include <hven/detail/barrier/barrier_math.h>
 #include <hven/detail/core/finite_screen.h>
+#include <hven/detail/core/inf_norm.h>
 #include <hven/detail/ipm/aggregate_views.h>
 #include <hven/detail/ipm/classic_adaptive_governor.h>
 #include <hven/detail/ipm/eval_error_log.h>
@@ -184,8 +185,22 @@ void ClassicMeritAcceptance::eval_rhs(double obj_scale,
 }
 
 void ClassicMeritAcceptance::apply_reset_slacks(Eigen::Ref<Eigen::VectorXd> S,
-                                                Eigen::Ref<Eigen::VectorXd> FXI) const {
-    detail::apply_reset_slacks(S, FXI, ctx_.slack_vars_, ctx_.opts_.advanced.negative_slack_reset);
+                                                Eigen::Ref<Eigen::VectorXd> FXI,
+                                                const double *offset) const {
+    detail::complete_slack_residuals(S, FXI, ctx_.slack_vars_,
+                                     ctx_.opts_.advanced.negative_slack_reset,
+                                     ctx_.slack_reset_rule_, offset, ctx_.slack_relaxation_);
+}
+
+const double *ClassicMeritAcceptance::grow_only_offset(double elastic_alpha) {
+    if (ctx_.slack_reset_rule_ != SlackResetRule::kGrowOnly || !ctx_.restoration_ ||
+        !ctx_.restoration_->is_active() || !ctx_.restoration_->is_nested())
+        return nullptr;
+    resto_eq_shift_scratch_.resize(ctx_.equal_cons_);
+    resto_iq_shift_scratch_.resize(ctx_.inequal_cons_);
+    ctx_.restoration_->trial_residual_shift(elastic_alpha, resto_eq_shift_scratch_,
+                                            resto_iq_shift_scratch_);
+    return resto_iq_shift_scratch_.data();
 }
 
 double ClassicMeritAcceptance::barrier_objective(Eigen::Ref<Eigen::VectorXd> S, double mu) const {
@@ -222,9 +237,13 @@ void ClassicMeritAcceptance::eval_trial_point_occ(double obj_scale, double mu, d
     // additionally uses the live-μ, step-fraction-α elastic trial objective and
     // shifts the constraint residuals by the elastic slacks so the merit measures
     // the restoration subproblem's infeasibility θ_elastic = ‖c + n − p‖.
+    // The elastic pairs move at the primal block's fraction-to-boundary factor
+    // (NestedLineSearchState), as the commit moves them.
+    const double elastic_alpha =
+        ctx_.nested_ls_ != nullptr ? alpha * ctx_.nested_ls_->primal_fraction : alpha;
     if (ctx_.restoration_ && ctx_.restoration_->is_active()) {
         if (ctx_.restoration_->is_nested())
-            ptest += ctx_.restoration_->trial_objective(mu, alpha, xsl2.primals());
+            ptest += ctx_.restoration_->trial_objective(mu, elastic_alpha, xsl2.primals());
         else
             ptest += ctx_.restoration_->proximal_objective(xsl2.primals());
     }
@@ -234,7 +253,7 @@ void ClassicMeritAcceptance::eval_trial_point_occ(double obj_scale, double mu, d
     // ranks step candidates, while the exit/convergence decisions read the
     // main-seam measure, and the reset completion is conservative for
     // strictly-feasible rows.
-    this->apply_reset_slacks(xsl2.slacks(), rhs2.iq_cons());
+    this->apply_reset_slacks(xsl2.slacks(), rhs2.iq_cons(), this->grow_only_offset(elastic_alpha));
     btest = this->barrier_objective(xsl2.slacks(), mu);
     // Variable-bound barrier at the TRIAL primals. The current-point barr_obj
     // this is compared against carries the matching term (added once in
@@ -243,9 +262,11 @@ void ClassicMeritAcceptance::eval_trial_point_occ(double obj_scale, double mu, d
     if (ctx_.bounds_)
         btest += detail::bound_barrier_objective(xsl2.primals(), *ctx_.bounds_, mu);
     if (ctx_.restoration_ && ctx_.restoration_->is_active() && ctx_.restoration_->is_nested()) {
+        // The restoration subproblem's barrier carries the elastic pairs' log terms.
+        btest += ctx_.restoration_->elastic_barrier(mu, elastic_alpha);
         resto_eq_shift_scratch_.resize(ctx_.equal_cons_);
         resto_iq_shift_scratch_.resize(ctx_.inequal_cons_);
-        ctx_.restoration_->trial_residual_shift(alpha, resto_eq_shift_scratch_,
+        ctx_.restoration_->trial_residual_shift(elastic_alpha, resto_eq_shift_scratch_,
                                                 resto_iq_shift_scratch_);
         rhs2.eq_cons() += resto_eq_shift_scratch_;
         rhs2.iq_cons() += resto_iq_shift_scratch_;
@@ -307,22 +328,26 @@ double ClassicMeritAcceptance::ls_lang(double obj_scale, double mu, double prim_
         // the uniform objective substitution the eval seam applies to prim_obj.
         // The nested mode uses the live-μ, α-fraction elastic trial objective and
         // shifts the residuals by the elastic slacks (see eval_trial_point_occ).
+        const double elastic_alpha =
+            ctx_.nested_ls_ != nullptr ? alpha * ctx_.nested_ls_->primal_fraction : alpha;
         if (ctx_.restoration_ && ctx_.restoration_->is_active()) {
             if (ctx_.restoration_->is_nested())
-                ptest += ctx_.restoration_->trial_objective(mu, alpha, xsl2.primals());
+                ptest += ctx_.restoration_->trial_objective(mu, elastic_alpha, xsl2.primals());
             else
                 ptest += ctx_.restoration_->proximal_objective(xsl2.primals());
         }
-        this->apply_reset_slacks(xsl2.slacks(), rhs2.iq_cons());
+        this->apply_reset_slacks(xsl2.slacks(), rhs2.iq_cons(),
+                                 this->grow_only_offset(elastic_alpha));
         btest = this->barrier_objective(xsl2.slacks(), mu);
         // Variable-bound barrier at the TRIAL primals — see eval_trial_point_occ.
         if (ctx_.bounds_)
             btest += detail::bound_barrier_objective(xsl2.primals(), *ctx_.bounds_, mu);
         this->barrier_gradient(xsl2.slacks(), xsl2.iq_lmults(), mu, rhs2.dual_grad());
         if (ctx_.restoration_ && ctx_.restoration_->is_active() && ctx_.restoration_->is_nested()) {
+            btest += ctx_.restoration_->elastic_barrier(mu, elastic_alpha);
             resto_eq_shift_scratch_.resize(ctx_.equal_cons_);
             resto_iq_shift_scratch_.resize(ctx_.inequal_cons_);
-            ctx_.restoration_->trial_residual_shift(alpha, resto_eq_shift_scratch_,
+            ctx_.restoration_->trial_residual_shift(elastic_alpha, resto_eq_shift_scratch_,
                                                     resto_iq_shift_scratch_);
             rhs2.eq_cons() += resto_eq_shift_scratch_;
             rhs2.iq_cons() += resto_iq_shift_scratch_;
@@ -525,7 +550,17 @@ double ClassicMeritAcceptance::classic_line_search(IpmLineSearchMode lsmode, dou
     KktVector v_xsl = kkt_view(XSL);
     KktVector v_dxsl = kkt_view(DXSL);
     KktVector v_xsl2 = kkt_view(XSL2);
-    KktVector v_rhs = kkt_view(RHS);
+    // Inside an active nested restoration phase RHS's constraint block is the condensed r~; the
+    // merits' current constraint residual is the trial measure c + n - p at alpha = 0
+    // (NestedLineSearchState), on a copy, RHS itself untouched.
+    const bool nested_phase = ctx_.nested_ls_ != nullptr && ctx_.restoration_ &&
+                              ctx_.restoration_->is_active() && ctx_.restoration_->is_nested();
+    if (nested_phase) {
+        nested_rhs_scratch_ = RHS;
+        nested_rhs_scratch_.tail(ctx_.equal_cons_ + ctx_.inequal_cons_) =
+            ctx_.nested_ls_->current_cons;
+    }
+    KktVector v_rhs = kkt_view(nested_phase ? nested_rhs_scratch_ : RHS);
     KktVector v_rhs2 = kkt_view(RHS2);
 
     switch (lsmode) {
@@ -804,27 +839,32 @@ void modern_eval_trial_point(SolverContext &ctx, double obj_scale, double mu, do
     // mode uses the live-μ, α-fraction elastic trial objective and shifts the
     // residuals by the elastic slacks so θ measures ‖c + n − p‖ (added below,
     // before θ is taken).
+    // The elastic pairs move at the primal block's fraction-to-boundary factor
+    // (NestedLineSearchState), as the commit moves them.
+    const double elastic_alpha =
+        ctx.nested_ls_ != nullptr ? alpha * ctx.nested_ls_->primal_fraction : alpha;
     if (ctx.restoration_ && ctx.restoration_->is_active()) {
         if (ctx.restoration_->is_nested())
-            ptest += ctx.restoration_->trial_objective(mu, alpha, XSL2.head(pv));
+            ptest += ctx.restoration_->trial_objective(mu, elastic_alpha, XSL2.head(pv));
         else
             ptest += ctx.restoration_->proximal_objective(XSL2.head(pv));
     }
 
     auto S = XSL2.segment(pv, sv);
     auto FXI = RHS2.tail(ic);
-    for (int i = 0; i < sv; i++) {
-        double fxi = FXI[i];
-        double si = S[i];
-        if (si < ctx.opts_.advanced.negative_slack_reset)
-            si = ctx.opts_.advanced.negative_slack_reset;
-        if (fxi < 0.0) {
-            FXI[i] = 0.0;
-            S[i] = std::max(std::abs(fxi), ctx.opts_.advanced.negative_slack_reset);
-        } else {
-            FXI[i] += si;
-        }
+    // The slack completion (experimental `ipm.slack_reset_rule`; kReset is the v0.2.0 reset).
+    // Under grow-only inside a nested phase the reset reads the whole phase row g + (n - p).
+    const double *offset = nullptr;
+    if (ctx.slack_reset_rule_ == SlackResetRule::kGrowOnly && ctx.restoration_ &&
+        ctx.restoration_->is_active() && ctx.restoration_->is_nested()) {
+        resto_eq_shift_scratch.resize(ec);
+        resto_iq_shift_scratch.resize(ic);
+        ctx.restoration_->trial_residual_shift(elastic_alpha, resto_eq_shift_scratch,
+                                               resto_iq_shift_scratch);
+        offset = resto_iq_shift_scratch.data();
     }
+    detail::complete_slack_residuals(S, FXI, sv, ctx.opts_.advanced.negative_slack_reset,
+                                     ctx.slack_reset_rule_, offset, ctx.slack_relaxation_);
 
     btest = 0.0;
     for (int i = 0; i < ic; i++)
@@ -837,15 +877,76 @@ void modern_eval_trial_point(SolverContext &ctx, double obj_scale, double mu, do
         btest += detail::bound_barrier_objective(XSL2.head(pv), *ctx.bounds_, mu);
 
     if (ctx.restoration_ && ctx.restoration_->is_active() && ctx.restoration_->is_nested()) {
+        // The restoration subproblem's barrier carries the elastic pairs' log terms.
+        btest += ctx.restoration_->elastic_barrier(mu, elastic_alpha);
         resto_eq_shift_scratch.resize(ec);
         resto_iq_shift_scratch.resize(ic);
-        ctx.restoration_->trial_residual_shift(alpha, resto_eq_shift_scratch,
+        ctx.restoration_->trial_residual_shift(elastic_alpha, resto_eq_shift_scratch,
                                                resto_iq_shift_scratch);
         RHS2.segment(pv + sv, ec) += resto_eq_shift_scratch;
         RHS2.tail(ic) += resto_iq_shift_scratch;
     }
 
     theta = RHS2.tail(ec + ic).template lpNorm<1>();
+}
+
+// barrier_model_slope -- the experimental `ipm.barrier_model_slope` model slope: the directional
+// derivative, at alpha = 0, of the barrier objective modern_eval_trial_point evaluates along the
+// fraction-to-boundary scaled DXSL (W&B 2006 Eqs. (19), (20), (23) and W&B 2005 Eq. (10) state
+// the switching condition, the Armijo test and alpha_min on grad phi_mu(x_k)' d_k):
+//
+//   phi(alpha) = [objective term at x + alpha dx] - mu sum ln(s + alpha ds)
+//                + [variable-bound barrier at x + alpha dx, kappa_d damping included]
+//
+// so phi'(0) = g' dx - mu sum ds_i / s_i + b' dx, with g the objective term's gradient and b the
+// bound barrier's mu-form gradient (accumulate_bound_barrier_gradient, the exact gradient of
+// bound_barrier_objective). The objective term is the solver's objective-scaled f (gradient
+// ctx.ls_objective_gradient_, null when the term is zero), or inside an active restoration phase
+// the restoration objective: the proximal term (add_proximal_gradient), or the nested phase's
+// trial_objective, whose derivative also carries its elastic term rho sum(dn + dp), and the elastic
+// pairs' log-barrier -mu sum(dn/n + dp/p); the elastic steps enter the trial at alpha times the
+// primal fraction-to-boundary factor (NestedLineSearchState), as DXSL's primal block does.
+//
+// Not modelled: the trial evaluation's slack reset (a row with g_i(x + alpha dx) < 0 takes
+// s_i = -g_i). It moves the tested phi only where it fires; on a row whose current residual is
+// zero its derivative -mu grad g_i' dx / s_i equals the -mu ds_i / s_i used here up to the
+// linear solve (grad g_i' dx + ds_i = -(g_i + s_i) = 0 on the linearization). Ipopt's slope
+// likewise ignores its slack adjustment.
+double barrier_model_slope(const SolverContext &ctx, double mu, const Eigen::VectorXd &XSL,
+                           const Eigen::VectorXd &DXSL, Eigen::VectorXd &grad_scratch) {
+    const int pv = ctx.primal_vars_;
+    const int sv = ctx.slack_vars_;
+    const int ic = ctx.inequal_cons_;
+    const auto x = XSL.head(pv);
+    const auto dx = DXSL.head(pv);
+
+    double slope = 0.0;
+    if (ctx.restoration_ && ctx.restoration_->is_active()) {
+        grad_scratch.setZero(pv);
+        if (ctx.restoration_->is_nested()) {
+            ctx.restoration_->add_nested_gradient(mu, x, grad_scratch);
+            const double f = ctx.nested_ls_ != nullptr ? ctx.nested_ls_->primal_fraction : 1.0;
+            slope += f * (ctx.restoration_->trial_objective_elastic_slope() +
+                          ctx.restoration_->elastic_barrier_slope(mu));
+        } else {
+            ctx.restoration_->add_proximal_gradient(x, grad_scratch);
+        }
+        slope += grad_scratch.dot(dx);
+    } else if (ctx.ls_objective_gradient_ != nullptr) {
+        slope += ctx.ls_objective_gradient_->head(pv).dot(dx);
+    }
+
+    const auto s = XSL.segment(pv, sv);
+    const auto ds = DXSL.segment(pv, sv);
+    for (int i = 0; i < ic; i++)
+        slope += -mu * ds[i] / s[i];
+
+    if (ctx.bounds_) {
+        grad_scratch.setZero(pv);
+        detail::accumulate_bound_barrier_gradient(x, *ctx.bounds_, mu, grad_scratch);
+        slope += grad_scratch.dot(dx);
+    }
+    return slope;
 }
 } // namespace
 
@@ -953,6 +1054,15 @@ void BacktrackingLineSearch::max_primal_dual_step(Eigen::VectorXd &XSL, Eigen::V
     if (ctx.inequal_cons_ > 0)
         dxsl.iq_lmults() *= iqmultstep;
 
+    // The eliminated elastic pairs move with the block they were eliminated beside: (n, p) at the
+    // primal factor, (z_n, z_p) at the inequality multipliers' (NestedLineSearchState). Recorded
+    // here, where the direction is scaled, for every trial and the commit.
+    if (ctx.nested_ls_ != nullptr && ctx.restoration_ && ctx.restoration_->is_active() &&
+        ctx.restoration_->is_nested()) {
+        ctx.nested_ls_->primal_fraction = primstep;
+        ctx.nested_ls_->dual_fraction = iqmultstep;
+    }
+
     alphap = Smax;
     alphad = Lmax;
 }
@@ -978,8 +1088,12 @@ double BacktrackingLineSearch::compute_step(
     // bound set was configured, ctx.restoration_ unless a restoration mode was
     // selected — so the guard is byte-identical off.
     if (ctx.inequal_cons_ > 0 || ctx.bounds_ ||
-        (ctx.restoration_ && ctx.restoration_->is_active() && ctx.restoration_->is_nested()))
-        this->max_primal_dual_step(XSL, DXSL, ctx.opts_.fraction_to_boundary, alphap, alphad, ctx);
+        (ctx.restoration_ && ctx.restoration_->is_active() && ctx.restoration_->is_nested())) {
+        this->max_primal_dual_step(XSL, DXSL, ctx.fraction_to_boundary_, alphap, alphad, ctx);
+        ctx.ladder_primal_fraction_ = primal_step_fraction(ctx, alphap, alphad);
+    } else {
+        ctx.ladder_primal_fraction_ = 1.0;
+    }
 
     // Second half: the acceptance backtrack on the scaled DXSL, dispatched
     // classic-vs-generic. Factored into run_acceptance_backtrack so the same
@@ -987,8 +1101,16 @@ double BacktrackingLineSearch::compute_step(
     // on a prepared direction. The classic path still forwards verbatim to
     // classic_line_search with the identical arguments — byte-identical to
     // pre-modern-merit behavior.
-    return this->run_acceptance_backtrack(lsmode, obj_scale, mu, prim_obj, barr_obj, XSL, DXSL,
-                                          XSL2, RHS, RHS2, acceptance, Citer, iters, ctx);
+    // Under the key with corrections on, the ladder may run them after its first trial; they
+    // replace (accepted) or restore (rejected) these lengths.
+    ctx.early_soc_alphap_ = &alphap;
+    ctx.early_soc_alphad_ = &alphad;
+    const double alpha =
+        this->run_acceptance_backtrack(lsmode, obj_scale, mu, prim_obj, barr_obj, XSL, DXSL, XSL2,
+                                       RHS, RHS2, acceptance, Citer, iters, ctx);
+    ctx.early_soc_alphap_ = nullptr;
+    ctx.early_soc_alphad_ = nullptr;
+    return alpha;
 }
 
 // Acceptance backtrack only — the classic-vs-generic dispatch, without the
@@ -1033,17 +1155,86 @@ double BacktrackingLineSearch::generic_line_search(
     // merit ‖c‖); objective/auxiliary = the smooth barrier objective split
     // f + (−μ·Σ log s). See modern_merit.h's ProgressMeasures mapping.
     ProgressMeasures current;
-    current.infeasibility = v_rhs.all_cons().template lpNorm<1>();
+    // Inside an active nested restoration phase RHS's constraint block is the condensed r~; the
+    // phase's current infeasibility is the trial measure ||c + n - p||_1 at alpha = 0
+    // (NestedLineSearchState), and barr_obj carries the elastic log-barrier at the trials' mu.
+    const bool nested_phase = ctx.nested_ls_ != nullptr && ctx.restoration_ &&
+                              ctx.restoration_->is_active() && ctx.restoration_->is_nested();
+    current.infeasibility = nested_phase ? ctx.nested_ls_->current_cons.template lpNorm<1>()
+                                         : v_rhs.all_cons().template lpNorm<1>();
     current.objective = prim_obj;
     current.auxiliary = barr_obj;
 
-    // Directional derivative of the smooth objective ϕ_μ along the (already
-    // fraction-to-boundary-scaled) step: ∇ϕ_μ(z_k)ᵀd = RHS.prim_dual_grad ·
-    // DXSL.primals_slacks — the exact quantity ls_l1/ls_auglang call `vv`.
-    const double dirderiv = v_rhs.prim_dual_grad().dot(v_dxsl.primals_slacks());
+    // The model slope along the (already fraction-to-boundary-scaled) step. The v0.2.0 slope is
+    // RHS.prim_dual_grad · DXSL.primals_slacks -- the quantity ls_l1/ls_auglang call `vv` -- and
+    // that is the LAGRANGIAN's directional derivative, not ϕ_μ's: RHS.prim_dual_grad holds
+    // (grad f + J'lambda + bound terms, lambda_I - mu/s), so it differs from grad phi_mu' d by
+    // lambda'(J dx + [0; ds]), which on a step satisfying the linearized constraints is
+    // lambda'(-c) -- of either sign, and dominant far from feasibility with large multipliers
+    // (HS99EXP: -1957 against the tested function's +5.2e7). Under the experimental
+    // `ipm.barrier_model_slope` it is the directional derivative of the barrier objective the
+    // ladder tests (barrier_model_slope above).
+    const double dirderiv = ctx.barrier_model_slope_
+                                ? barrier_model_slope(ctx, mu, XSL, DXSL, slope_grad_scratch_)
+                                : v_rhs.prim_dual_grad().dot(v_dxsl.primals_slacks());
+
+    // THE MINIMUM-STEP LADDER (experimental `ipm.line_search_alpha_min`; off by default, and then
+    // the loop below is the v0.2.0 fixed-count ladder, token for token in its arithmetic). On:
+    // the first trial (α = 1) is always tested (Ipopt's `n_steps == 0`); every later trial is
+    // tested only while α ≥ α_min, the strategy's minimum step (W&B 2006 A-5.10; KLV 2026
+    // Algorithm 4), computed once, after the first trial, so a lazily-initialized strategy state
+    // is in place. advanced.max_line_search_backtracks is not read: a fixed trial count is not
+    // part of the published ladder. kLineSearchMaxTrials bounds the trials whatever the divisor.
+    const bool alpha_min_ladder = ctx.alpha_min_ladder_;
+    const Index max_trials = ctx.opts_.advanced.max_line_search_backtracks;
+    LineSearchLadderReport report;
+
+    // THE ABSOLUTE STEP (experimental `ipm.line_search_alpha_min`). The rung alpha multiplies a
+    // direction max_primal_dual_step already scaled by a_max (ctx.ladder_primal_fraction_), so
+    // the trial's step along the unscaled Newton direction d_k is alpha_{k,l} = a_max * alpha, and
+    // the first trial is alpha_{k,0} = a_max. The switching condition (19), the minimum step (23)
+    // and the funnel's alpha_min are stated for that step and the slope grad phi^T d_k (W&B 2006;
+    // Ipopt FilterLSAcceptor::IsFtype and CalculateAlphaMin read alpha_primal and
+    // curr_gradBarrTDelta; KLV 2026 Sec. 2.3.2 and Algorithm 4: x + alpha d, alpha < alpha_min).
+    // The Armijo test's predicted reduction -alpha_{k,l} grad phi^T d_k = -alpha * dirderiv keeps
+    // its value. A second-order correction's trial reads its original direction's alpha_{k,0} and
+    // slope instead, in (19) and on the right-hand side of (20) (W&B 2006 Sec. 2.4 after Eq. (28);
+    // Ipopt TrySecondOrderCorrection). Off: a_max = 1 and the v0.2.0 arguments.
+    const bool soc_reference =
+        alpha_min_ladder && ctx.single_trial_ && ctx.soc_reference_step_ > 0.0;
+    double a_max = 1.0;
+    double slope = dirderiv;
+    if (soc_reference) {
+        a_max = ctx.soc_reference_step_;
+        slope = ctx.soc_reference_slope_;
+    } else if (alpha_min_ladder) {
+        a_max = ctx.ladder_primal_fraction_;
+        slope = a_max > 0.0 ? dirderiv / a_max : dirderiv;
+    }
+    report.slope = slope;
+    report.primal_fraction = a_max;
 
     double alpha = 1.0;
-    for (int j = 0; j < ctx.opts_.advanced.max_line_search_backtracks; j++) {
+    for (int j = 0;; j++) {
+        if (!alpha_min_ladder) {
+            if (j >= max_trials)
+                break;
+        } else if (j > 0) {
+            // A second-order correction's trial (W&B 2006 A-5.6 to A-5.8): tested once.
+            if (ctx.single_trial_)
+                break;
+            if (report.alpha_min == 0.0)
+                report.alpha_min = acceptance.minimum_step_length(current, slope);
+            if (a_max * alpha < report.alpha_min) {
+                report.alpha_min_exit = true;
+                break;
+            }
+            if (j >= kLineSearchMaxTrials) {
+                report.trial_bound_exit = true;
+                break;
+            }
+        }
+        ++report.rungs_tested;
         double ptest = 0.0;
         double btest = 0.0;
         double theta_t = 0.0;
@@ -1063,19 +1254,37 @@ double BacktrackingLineSearch::generic_line_search(
                 Citer.first_rejection_iter < 0 ? j : Citer.first_rejection_iter;
             continue;
         }
+        // THE TINY STEP (W&B 2006 §3.9; experimental `ipm.line_search_alpha_min`, main ladder only,
+        // flagged by the solver): the direction is numerically insignificant, so the full step is
+        // taken without the acceptance test -- its point was evaluated just above (an un-evaluable
+        // one falls through to the ordinary ladder, as in Ipopt). The strategy is not consulted
+        // and registers nothing, as in Ipopt.
+        if (ctx.tiny_step_ && j == 0) {
+            Citer.merit_val = ptest + btest;
+            Citer.ls_iters = 0;
+            Citer.accepted = true;
+            report.tiny_step = true;
+            acceptance.notify_unchecked_step();
+            break;
+        }
         ProgressMeasures trial{theta_t, ptest, btest};
 
         // Predicted reductions (α-scaled; see modern_merit.h): m_f = −α·∇ϕ_μᵀd
-        // (≥0 for descent), m_θ = α·θ_c (linearized-constraint model).
+        // (≥0 for descent), m_θ = α·θ_c (linearized-constraint model). Under the key both are of
+        // the absolute step a_max * alpha along the unscaled d_k: the linearized violation of
+        // x + a_max alpha d_k is (1 - a_max alpha) theta_c, as m_f is -a_max alpha grad phi^T d_k
+        // (dirderiv = a_max grad phi^T d_k). In rung units m_theta was 1/a_max too large next to
+        // m_f, and the merit penalty's ratio m_f / m_theta read a_max times the slope.
         ProgressMeasures pred;
-        pred.objective = -alpha * dirderiv;
-        pred.infeasibility = alpha * current.infeasibility;
+        pred.objective = soc_reference ? -(a_max * alpha) * slope : -alpha * dirderiv;
+        pred.infeasibility = (alpha_min_ladder ? a_max * alpha : alpha) * current.infeasibility;
 
         // Diagnostic merit (barrier objective sans penalty; the penalty is
         // strategy-internal state). Not printed — see IpmIterate's field note.
         Citer.merit_val = trial.objective + trial.auxiliary;
 
-        if (acceptance.is_iterate_acceptable(current, trial, pred, obj_scale, alpha)) {
+        if (acceptance.is_iterate_acceptable(current, trial, pred, obj_scale,
+                                             alpha_min_ladder ? a_max * alpha : alpha)) {
             Citer.ls_iters = j;
             Citer.accepted = true;
             break;
@@ -1089,8 +1298,39 @@ double BacktrackingLineSearch::generic_line_search(
                 Citer.first_rejection_iter < 0 ? theta_t : Citer.theta_at_first_rejection;
             Citer.first_rejection_iter =
                 Citer.first_rejection_iter < 0 ? j : Citer.first_rejection_iter;
+            // THE SECOND-ORDER CORRECTION AT ITS PUBLISHED MOMENT (experimental
+            // `ipm.line_search_alpha_min` with corrections on): right after the FIRST trial
+            // alpha_{k,0} is rejected, before any shorter trial (W&B 2006 A-5.4 to A-5.10; Ipopt
+            // DoBacktrackingLineSearch tries TrySecondOrderCorrection when alpha_primal ==
+            // alpha_primal_max and theta(x_k) <= theta(trial)). The procedure's own trigger and
+            // gates apply (no correction inside a nested phase; an un-evaluable first trial never
+            // reaches here). Accepted: the corrected step is the ladder's verdict. Rejected:
+            // DXSL, the fraction-to-boundary lengths and the bound multipliers' direction are as
+            // they were, and the ladder goes on at the second rung. Never for a corrected
+            // point's own test (single_trial_), a ladder outside compute_step, or inside an open
+            // watchdog window (Ipopt: `if (in_watchdog_) break;` before the correction).
+            if (j == 0 && alpha_min_ladder && !ctx.single_trial_ && ctx.early_soc_ != nullptr &&
+                ctx.early_soc_alphap_ != nullptr && !ctx.in_watchdog_) {
+                static const std::vector<IpmIterate> kNoHistory;
+                double alpha_soc = alpha;
+                Index scratch_steps = 0;
+                const RecoveryChain::Action soc = ctx.early_soc_->correct_first_trial(
+                    Citer, kNoHistory, ctx, acceptance,
+                    ctx.early_soc_mechanism_ != nullptr ? *ctx.early_soc_mechanism_ : *this, lsmode,
+                    obj_scale, mu, prim_obj, barr_obj, XSL, DXSL, XSL2, RHS, RHS2, alpha_soc,
+                    *ctx.early_soc_alphap_, *ctx.early_soc_alphad_,
+                    ctx.early_soc_steps_ != nullptr ? *ctx.early_soc_steps_ : scratch_steps);
+                if (soc == RecoveryChain::Action::kRetry) {
+                    alpha = alpha_soc;
+                    Citer.soc = true;
+                    report.soc_accepted = true;
+                    break;
+                }
+            }
         }
     }
+    if (ctx.ladder_report_ != nullptr)
+        *ctx.ladder_report_ = report;
     return alpha;
 }
 
@@ -1163,10 +1403,17 @@ void ClassicAdaptiveGovernor::barrier_gradient(Eigen::Ref<Eigen::VectorXd> LI,
     AGS = LI;
 }
 
-double ClassicAdaptiveGovernor::loqo_mu(double avgcomp, double mincomp) const {
+double ClassicAdaptiveGovernor::loqo_mu(double avgcomp, double mincomp, double sigma_min) const {
     double eta = mincomp / avgcomp;
     double sigmat = .1 * std::pow(0.05 * (1.0 - eta) / eta, 3);
     double sigma = std::min(0.8, std::abs(sigmat));
+    // The experimental `ipm.free_mu_sigma_min` (0 = off, then this is the v0.2.0 oracle token for
+    // token): the constant term gamma of Nocedal, Waechter & Waltz 2009's safeguard
+    // sigma_min = max(gamma, mu_min n / x'z) (Ipopt's quality-function oracle: sigma_min 1e-6).
+    // Its other term is the caller's clamp mu >= barrier_min. At xi = 1 -- every product equal,
+    // which the mu0/d multiplier start produces -- the LOQO sigma is exactly 0.
+    if (sigma_min > 0.0) [[unlikely]]
+        sigma = std::max(sigma, sigma_min);
     return sigma * avgcomp;
 }
 
@@ -1254,13 +1501,13 @@ double ClassicAdaptiveGovernor::update_barrier(
 
         break;
     case IpmBarrierMode::kLoqo:
-        mu = this->loqo_mu(avgcomp, mincomp);
+        mu = this->loqo_mu(avgcomp, mincomp, ctx.free_mu_sigma_min_);
         break;
     default:
         throw std::invalid_argument("Unknown BarrierMode");
     }
 
-    mu = std::max(mu, ctx.opts_.barrier_min);
+    mu = std::max(mu, ctx.barrier_min());
     mu = std::min(mu, ctx.opts_.barrier_max);
     barr_obj = this->barrier_objective(v_xsl.slacks(), mu, ctx);
     this->barrier_gradient(v_xsl.slacks(), v_xsl.iq_lmults(), mu, v_rhs.dual_grad());
@@ -1364,21 +1611,12 @@ void SocRecovery::eval_trial_constraints(SolverContext &ctx, double obj_scale,
     // Slack reset on the inequality block against the trial slacks — the same
     // convention ClassicMeritAcceptance::apply_reset_slacks / alg_impl's RHS
     // assembly use, so cons_out is directly comparable to RHS.all_cons().
+    // Under the experimental `ipm.slack_reset_rule` the rule the iteration top applies (no
+    // correction runs inside a nested phase, so no elastic shift).
     auto S = xsl2_scratch.segment(pv, sv);
     auto FXI = cons_out.tail(ic);
-    for (int i = 0; i < sv; i++) {
-        double fxi = FXI[i];
-        double si = S[i];
-        if (si < ctx.opts_.advanced.negative_slack_reset) {
-            si = ctx.opts_.advanced.negative_slack_reset;
-        }
-        if (fxi < 0.0) {
-            FXI[i] = 0.0;
-            S[i] = std::max(std::abs(fxi), ctx.opts_.advanced.negative_slack_reset);
-        } else {
-            FXI[i] += si;
-        }
-    }
+    detail::complete_slack_residuals(S, FXI, sv, ctx.opts_.advanced.negative_slack_reset,
+                                     ctx.slack_reset_rule_, nullptr, ctx.slack_relaxation_);
 }
 
 RecoveryChain::Action SocRecovery::on_step_rejected(
@@ -1388,9 +1626,32 @@ RecoveryChain::Action SocRecovery::on_step_rejected(
     Eigen::VectorXd &DXSL, Eigen::VectorXd &XSL2, Eigen::VectorXd &RHS, Eigen::VectorXd &RHS2,
     double &alpha, double &alphap, double &alphad, Index &soc_steps, int & /*resolved_depth*/,
     Index & /*watchdog_activations*/) {
+    // Under the experimental `ipm.line_search_alpha_min` the main ladder ran the corrections
+    // right after its first trial (ctx.early_soc_): never a second time after the ladder.
+    if (ctx.early_soc_ != nullptr)
+        return Action::kAcceptAsIs;
+    return correct_first_trial(Citer, iters, ctx, acceptance, mechanism, lsmode, obj_scale, mu,
+                               prim_obj, barr_obj, XSL, DXSL, XSL2, RHS, RHS2, alpha, alphap,
+                               alphad, soc_steps);
+}
+
+RecoveryChain::Action SocRecovery::correct_first_trial(
+    IpmIterate &Citer, const std::vector<IpmIterate> &iters, SolverContext &ctx,
+    AcceptanceStrategy &acceptance, GlobalizationMechanism &mechanism, IpmLineSearchMode lsmode,
+    double obj_scale, double mu, double prim_obj, double barr_obj, Eigen::VectorXd &XSL,
+    Eigen::VectorXd &DXSL, Eigen::VectorXd &XSL2, Eigen::VectorXd &RHS, Eigen::VectorXd &RHS2,
+    double &alpha, double &alphap, double &alphad, Index &soc_steps) {
     const int max_soc = ctx.opts_.advanced.max_second_order_corrections;
     if (max_soc <= 0)
         return Action::kAcceptAsIs; // defensive: SocRecovery is only built when max_soc_ > 0.
+
+    // No second-order correction inside a nested l1 restoration phase: Waechter & Biegler 2006
+    // Sec. 3.3.1 does not use one there, and a corrected direction would need the elastic steps
+    // recovered from its corrected multiplier step (recover_elastic_steps), which a correction on
+    // the live factorization does not compute -- it would test and commit corrected x, y with the
+    // rejected direction's n, p, z step. The rejected step stands for the rest of the chain.
+    if (ctx.restoration_ && ctx.restoration_->is_active() && ctx.restoration_->is_nested())
+        return Action::kAcceptAsIs;
 
     const int ncons = ctx.equal_cons_ + ctx.inequal_cons_;
 
@@ -1402,13 +1663,11 @@ RecoveryChain::Action SocRecovery::on_step_rejected(
     // the norm by drives_classic_path() keeps the classic path byte-identical
     // (squaredNorm, unchanged) while making the generic trigger dimensionally
     // consistent. RHS's inequality block already carries the merit slack reset
-    // (see the RHS assembly in ipm_solver.cpp), and during a nested restoration
-    // phase it carries the condensed residual r̃ — the same quantity the driving
-    // line search's current measure reads, so the comparison stays internally
-    // consistent on that path too.
+    // (see the RHS assembly in ipm_solver.cpp).
+    const auto current_cons = RHS.tail(ncons);
     const double current_infeasibility = acceptance.drives_classic_path()
-                                             ? RHS.tail(ncons).squaredNorm()
-                                             : RHS.tail(ncons).template lpNorm<1>();
+                                             ? current_cons.squaredNorm()
+                                             : current_cons.template lpNorm<1>();
     if (!soc_should_trigger(Citer, current_infeasibility))
         return Action::kAcceptAsIs;
 
@@ -1417,6 +1676,13 @@ RecoveryChain::Action SocRecovery::on_step_rejected(
     // corrected step's alphap/alphad.
     const double alphap_orig = alphap;
     const double alphad_orig = alphad;
+    // The native-bound multipliers' direction belongs to the direction under test: each corrected
+    // direction recomputes it from its own unscaled dx (at the step's mu, as the main step does)
+    // before the fraction-to-boundary rule reads it, and the commit takes it. Restored when no
+    // correction is accepted, so the rejected step keeps its own.
+    const bool bounded = ctx.bounds_ != nullptr && ctx.bound_duals_ != nullptr;
+    const Eigen::VectorXd dz_lower_orig = bounded ? ctx.bound_duals_->dz_lower_ : Eigen::VectorXd();
+    const Eigen::VectorXd dz_upper_orig = bounded ? ctx.bound_duals_->dz_upper_ : Eigen::VectorXd();
 
     // Correction-loop scratch (local — SocRecovery holds no state).
     Eigen::VectorXd rhs_soc(RHS.size());
@@ -1437,7 +1703,36 @@ RecoveryChain::Action SocRecovery::on_step_rejected(
         // mutates them), so this early return needs no restore.
         return Action::kAcceptAsIs;
     }
-    c_soc = RHS.tail(ncons) + trial_cons;
+    // Under the experimental `ipm.line_search_alpha_min` the correction follows W&B 2006 A-5.5 to
+    // A-5.9 (Ipopt TrySecondOrderCorrection): the seed is (27) with the first trial's primal
+    // fraction-to-boundary step alpha_{k,0} (alphap; DXSL already carries it), each corrected
+    // point x_soc = x_k + alpha_soc d_cor is tested ONCE at its own step (28) -- never a ladder on
+    // the corrected direction -- and the next correction accumulates
+    // c_soc <- alpha_soc c_soc + c(x_soc) at that tested point. Off: the v0.2.0 correction.
+    const bool paper_soc = ctx.alpha_min_ladder_;
+    if (paper_soc)
+        c_soc = primal_step_fraction(ctx, alphap_orig, alphad_orig) * RHS.tail(ncons) + trial_cons;
+    else
+        c_soc = RHS.tail(ncons) + trial_cons;
+    // Under the key every corrected point is tested against the ORIGINAL direction's first trial
+    // step alpha_{k,0} and its slope per unit step (W&B 2006 Sec. 2.4 after Eq. (28): (19) and
+    // (20) keep alpha_{k,0} and grad phi^T d_k; Ipopt TrySecondOrderCorrection passes
+    // alpha_primal_test and keeps reference_gradBarrTDelta_): the main ladder's own slope, on the
+    // same RHS and the original DXSL, divided by alpha_{k,0}.
+    double reference_step = 0.0;
+    double reference_slope = 0.0;
+    if (paper_soc) {
+        reference_step = primal_step_fraction(ctx, alphap_orig, alphad_orig);
+        Eigen::VectorXd grad_scratch;
+        const KktVector v_rhs(RHS, ctx.primal_vars_, ctx.slack_vars_, ctx.equal_cons_,
+                              ctx.inequal_cons_);
+        const KktVector v_dxsl(DXSL, ctx.primal_vars_, ctx.slack_vars_, ctx.equal_cons_,
+                               ctx.inequal_cons_);
+        const double scaled = ctx.barrier_model_slope_
+                                  ? barrier_model_slope(ctx, mu, XSL, DXSL, grad_scratch)
+                                  : v_rhs.prim_dual_grad().dot(v_dxsl.primals_slacks());
+        reference_slope = reference_step > 0.0 ? scaled / reference_step : scaled;
+    }
 
     auto do_correction = [&](int /*correction_index*/, double /*prev_violation*/) {
         // Corrected RHS: reuse the factored RHS (objective block unchanged) and
@@ -1462,20 +1757,26 @@ RecoveryChain::Action SocRecovery::on_step_rejected(
                                                        dxsl_soc.segment(pv, sv), dxsl_soc.tail(ic));
         }
 
+        if (bounded)
+            detail::bound_dual_direction(XSL.head(ctx.primal_vars_),
+                                         dxsl_soc.head(ctx.primal_vars_), *ctx.bounds_,
+                                         *ctx.bound_duals_, mu);
+
         // Fraction-to-boundary scale the corrected direction, exactly as the
         // main step path scales DXSL before its backtrack (mechanism's shared
-        // entry point, under the same guard compute_step applies): there are
+        // entry point, under the guard compute_step applies outside a nested
+        // restoration phase, the only place a correction runs): there are
         // inequality slacks to keep positive, OR the problem declares variable
-        // bounds, OR a nested restoration strategy is active, whose eliminated
-        // elastic variables carry their own positivity caps even on an
-        // equality-only problem. A corrected direction is committed in place of
+        // bounds. A corrected direction is committed in place of
         // the rejected one, so it has to be held to the same bounds the
         // rejected one was -- which is the whole reason the scaling lives behind
         // one shared entry point rather than being re-derived here.
-        if (ctx.inequal_cons_ > 0 || ctx.bounds_ ||
-            (ctx.restoration_ && ctx.restoration_->is_active() && ctx.restoration_->is_nested()))
-            mechanism.max_primal_dual_step(XSL, dxsl_soc, ctx.opts_.fraction_to_boundary, alphap,
-                                           alphad, ctx);
+        double alpha_soc_ftb = 1.0;
+        if (ctx.inequal_cons_ > 0 || ctx.bounds_) {
+            mechanism.max_primal_dual_step(XSL, dxsl_soc, ctx.fraction_to_boundary_, alphap, alphad,
+                                           ctx);
+            alpha_soc_ftb = primal_step_fraction(ctx, alphap, alphad);
+        }
 
         // Re-run the full acceptance backtrack on the corrected direction,
         // through the mechanism so the SAME acceptance criteria the ordinary
@@ -1486,10 +1787,17 @@ RecoveryChain::Action SocRecovery::on_step_rejected(
         // verdict and, on rejection, the first corrected trial's infeasibility
         // (theta_at_first_rejection_, in the driving path's own norm) without
         // clobbering Citer's recorded signals.
+        // Under the key the test sees the one corrected point (single_trial_).
         IpmIterate trial_iter;
+        ctx.single_trial_ = paper_soc;
+        ctx.soc_reference_step_ = reference_step;
+        ctx.soc_reference_slope_ = reference_slope;
         const double alpha_soc = mechanism.run_acceptance_backtrack(
             lsmode, obj_scale, mu, prim_obj, barr_obj, XSL, dxsl_soc, XSL2, RHS, RHS2, acceptance,
             trial_iter, iters, ctx);
+        ctx.single_trial_ = false;
+        ctx.soc_reference_step_ = 0.0;
+        ctx.soc_reference_slope_ = 0.0;
 
         if (trial_iter.accepted) {
             commit_recovered_step(DXSL, alpha, Citer, dxsl_soc, alpha_soc, trial_iter);
@@ -1507,16 +1815,21 @@ RecoveryChain::Action SocRecovery::on_step_rejected(
         // An un-evaluable accumulation point leaves no corrected constraint block
         // to carry forward: end the correction loop with the same signal the
         // non-finite direction guard above uses.
+        // Under the key: at the tested point x_soc (the whole fraction-to-boundary scaled
+        // dxsl_soc), weighted by its step alpha_soc (A-5.9); off, at the v0.2.0 ladder's return.
         try {
-            eval_trial_constraints(ctx, obj_scale, XSL, dxsl_soc, alpha_soc, XSL2, trial_cons);
+            eval_trial_constraints(ctx, obj_scale, XSL, dxsl_soc, paper_soc ? 1.0 : alpha_soc, XSL2,
+                                   trial_cons);
         } catch (const EvaluationError &e) {
             note_eval_error(ctx.eval_errors_, e.what());
             return SocCorrectionOutcome{false, std::numeric_limits<double>::infinity()};
         }
-        c_soc = alpha_soc * c_soc + trial_cons;
+        c_soc = (paper_soc ? alpha_soc_ftb : alpha_soc) * c_soc + trial_cons;
         return SocCorrectionOutcome{false, trial_violation};
     };
 
+    // The first kappa_soc test reads the rejected first trial's violation, Ipopt's reference;
+    // W&B 2006 A-5.5 reads theta(x_k) (soc_run_loop's doc).
     const Action action =
         soc_run_loop(Citer.theta_at_first_rejection, max_soc, soc_steps, do_correction);
 
@@ -1526,6 +1839,10 @@ RecoveryChain::Action SocRecovery::on_step_rejected(
         // rejected correction).
         alphap = alphap_orig;
         alphad = alphad_orig;
+        if (bounded) {
+            ctx.bound_duals_->dz_lower_ = dz_lower_orig;
+            ctx.bound_duals_->dz_upper_ = dz_upper_orig;
+        }
     }
     return action;
 }
@@ -1544,6 +1861,10 @@ RecoveryChain::Action ExtendedBacktrackRecovery::on_step_rejected(
     const int max_extended = ctx.opts_.advanced.max_extended_backtracks;
     if (max_extended <= 0)
         return Action::kAcceptAsIs; // defensive: only built when ls_extended_iters_ > 0.
+    // Under the experimental `ipm.line_search_alpha_min` the ordinary ladder already ran down to
+    // the strategy's minimum step: continuing it would test steps below α_min. Inert.
+    if (ctx.alpha_min_ladder_)
+        return Action::kAcceptAsIs;
 
     // Extended backtracking is a pure α-schedule extension — acceptance-
     // strategy-neutral. It re-drives the acceptance backtrack (through the
@@ -1556,8 +1877,18 @@ RecoveryChain::Action ExtendedBacktrackRecovery::on_step_rejected(
     // like the classic loop's own internal divisions do.
     Eigen::VectorXd dxsl_ext(DXSL.size());
     double scale = alpha;
+    // An active nested phase's elastic pairs are part of the direction: their fractions take the
+    // same extra scale for every trial and the commit, and are restored if nothing is accepted.
+    const bool nested = ctx.nested_ls_ != nullptr && ctx.restoration_ &&
+                        ctx.restoration_->is_active() && ctx.restoration_->is_nested();
+    const double primal_fraction_orig = nested ? ctx.nested_ls_->primal_fraction : 1.0;
+    const double dual_fraction_orig = nested ? ctx.nested_ls_->dual_fraction : 1.0;
     for (int i = 0; i < max_extended; ++i) {
         dxsl_ext = scale * DXSL;
+        if (nested) {
+            ctx.nested_ls_->primal_fraction = scale * primal_fraction_orig;
+            ctx.nested_ls_->dual_fraction = scale * dual_fraction_orig;
+        }
         IpmIterate trial_iter;
         const double alpha_result = mechanism.run_acceptance_backtrack(
             lsmode, obj_scale, mu, prim_obj, barr_obj, XSL, dxsl_ext, XSL2, RHS, RHS2, acceptance,
@@ -1574,6 +1905,10 @@ RecoveryChain::Action ExtendedBacktrackRecovery::on_step_rejected(
         // next external trial's absolute scale.
         scale = alpha_result * scale;
     }
+    if (nested) {
+        ctx.nested_ls_->primal_fraction = primal_fraction_orig;
+        ctx.nested_ls_->dual_fraction = dual_fraction_orig;
+    }
     return Action::kAcceptAsIs; // extended budget exhausted: take the original rejected step.
 }
 
@@ -1586,6 +1921,17 @@ RecoveryChain::Action WatchdogRecovery::on_step_rejected(
     Eigen::VectorXd &DXSL, Eigen::VectorXd &XSL2, Eigen::VectorXd &RHS, Eigen::VectorXd &RHS2,
     double &alpha, double &alphap, double &alphad, Index &soc_steps, int &resolved_depth,
     Index &watchdog_activations) {
+    progress_unresolved_ = false;
+    // Never inside a nested l1 restoration phase: its iterate carries the elastic pairs (n, p and
+    // their multipliers), which neither the snapshot nor the revert holds, and the phase is its
+    // own problem (Ipopt's restoration runs its own line search, never the outer watchdog). The
+    // chain is reset at the phase's entry and exit, so no window spans either.
+    if (ctx.restoration_ != nullptr && ctx.restoration_->is_active() &&
+        ctx.restoration_->is_nested())
+        return inner_->on_step_rejected(Citer, iters, ctx, acceptance, mechanism, lsmode, obj_scale,
+                                        mu, prim_obj, barr_obj, XSL, DXSL, XSL2, RHS, RHS2, alpha,
+                                        alphap, alphad, soc_steps, resolved_depth,
+                                        watchdog_activations);
     // Always-available proxy for "did the point improve" — see the file
     // docstring for why prim_obj + barr_obj (rather than a per-variant merit
     // value) is used here.
@@ -1624,7 +1970,9 @@ RecoveryChain::Action WatchdogRecovery::on_step_rejected(
         // to the wrapped chain for its normal treatment. inner_ is enforced
         // non-null at construction (see the class doc) -- no
         // kAcceptAsIs/kRecoveryDepthUnresolved fallback branch is reachable
-        // here.
+        // here. The iterate is still the window's last relaxed trial point: a
+        // restoration entry this iteration cancels to the snapshot.
+        progress_unresolved_ = true;
         return inner_->on_step_rejected(Citer, iters, ctx, acceptance, mechanism, lsmode, obj_scale,
                                         mu, prim_obj, barr_obj, XSL, DXSL, XSL2, RHS, RHS2, alpha,
                                         alphap, alphad, soc_steps, resolved_depth,
@@ -1657,6 +2005,22 @@ RecoveryChain::Action WatchdogRecovery::on_step_rejected(
     }
     throw std::logic_error(
         "WatchdogRecovery::on_step_rejected: unreachable WatchdogState::Outcome");
+}
+
+bool WatchdogRecovery::cancel_watchdog(Eigen::VectorXd &XSL, SolverContext &ctx) {
+    if (!state_.armed() && !progress_unresolved_)
+        return false;
+    // Ipopt StopWatchDog: the reference iterate becomes the current one (primals and every
+    // multiplier) and the method goes on from there -- a restoration phase, if one is still
+    // needed, starts at the reference point. The bound multipliers revert with the primals, as
+    // on kTrialRevert; the snapshot never spans a nested phase (no window opens inside one and
+    // the chain is reset at its entry), so there are no elastic pairs to restore.
+    XSL = snapshot_xsl_;
+    if (ctx.bounds_)
+        *ctx.bound_duals_ = snapshot_bound_duals_;
+    state_.reset();
+    progress_unresolved_ = false;
+    return true;
 }
 
 // ChainedRecovery — tries SOC then extended backtracking (see watchdog.h's
@@ -1735,10 +2099,46 @@ RecoveryChain::Action FeasibilitySwitchRecovery::on_step_rejected(
     const int ncons = ctx.equal_cons_ + ctx.inequal_cons_;
     const double constraint_violation = RHS.tail(ncons).template lpNorm<1>();
 
+    // Under the experimental `ipm.line_search_alpha_min`, a nested strategy takes Ipopt's order
+    // after a failed line search (BacktrackingLineSearch::FindAcceptableTrialPoint; W&B 2006
+    // A-9 and §3.3.2): the watchdog stops first, then the soft restoration step is tried, and
+    // only then the restoration entry with its almost-feasible guard. Off the key (below) the
+    // guard and the budget come first, so the soft step never runs at a near-feasible point --
+    // where a failed ladder (an objective whose evaluated decrease is below its noise, theta 0)
+    // needs it most.
+    if (ctx.alpha_min_ladder_ && ctx.restoration_->is_nested()) [[unlikely]] {
+        if (inner_->cancel_watchdog(XSL, ctx)) {
+            alpha = 0.0;
+            Citer.accepted = true;
+            resolved_depth = kRecoveryDepthWatchdog;
+            return Action::kRetry;
+        }
+        if (++soft_counter_ <= kMaxSoftRestoIters) {
+            resolved_depth = kRecoveryDepthRestoration;
+            return Action::kSoftFeasibilityStep;
+        }
+        if (!ctx.restoration_->entry_permitted(constraint_violation, ctx))
+            return inner;
+        resolved_depth = kRecoveryDepthRestoration;
+        return Action::kSwitchToFeasibility;
+    }
+
     // Near-feasible guard + per-phase entry budget (RestorationStrategy::
     // entry_permitted). Either refusing keeps the inner take-as-is behavior.
     if (!ctx.restoration_->entry_permitted(constraint_violation, ctx))
         return inner;
+
+    // A watchdog window still open on this iterate (closed this rejection on its progress
+    // reading, the only way one reaches here) cancels instead: the iterate reverts to the
+    // watchdog's reference point, nothing is committed (alpha = 0), and restoration, if still
+    // warranted, is entered from the reference point at a later iteration (Ipopt: StopWatchDog
+    // before any restoration call).
+    if (inner_->cancel_watchdog(XSL, ctx)) {
+        alpha = 0.0; // XSL is the reference point; the commit XSL += 0 * DXSL is a no-op
+        Citer.accepted = true;
+        resolved_depth = kRecoveryDepthWatchdog;
+        return Action::kRetry;
+    }
 
     // The ladder is exhausted and a real restoration episode is warranted. Both
     // the soft pre-stage and the full switch belong to the restoration recovery
@@ -1771,8 +2171,15 @@ RecoveryChain::Action FeasibilitySwitchRecovery::on_step_rejected(
 
 void SwitchingAcceptance::reset() {
     bounds_initialized_ = false;
+    if (!fixed_switching_bounds_)
+        theta_bounds_initialized_ = false;
     retraction_armed_ = false;
     reset_bounds();
+}
+
+void SwitchingAcceptance::reset_phase() {
+    theta_bounds_initialized_ = false;
+    reset();
 }
 
 void SwitchingAcceptance::retract_last_acceptance() {
@@ -1794,10 +2201,26 @@ bool SwitchingAcceptance::is_infeasibility_sufficiently_reduced(
 
 bool SwitchingAcceptance::compute_switching_holds(const ProgressMeasures &current,
                                                   const ProgressMeasures &predicted_reduction,
-                                                  double step_length) const {
-    // Eq. (19): tested only when θ_k ≤ θ_min AND the step is a descent
-    // direction for φ (m_f = predicted_reduction.objective > 0).
-    if (current.infeasibility <= theta_min_ && predicted_reduction.objective > 0.0) {
+                                                  double step_length, bool theta_min_gate) const {
+    if (klv_switching_) [[unlikely]] {
+        // KLV 2026 Eq. (10): m_f(d) >= delta h^2 with d the full direction -- Theorem 1's
+        // line-search case reads the switching condition on d and the Armijo condition as
+        // f_k - f_k+1 >= alpha sigma m_f(d) > alpha_min sigma m_f(d), so the condition holds or
+        // fails for the whole ladder, and alpha_min (a constant) ends a failing f-type ladder.
+        // No theta_min gate (Eq. (10) has none). The model is the line search's linear model of
+        // phi, predicted_reduction.objective = alpha (-grad phi' d); the Armijo test reads the
+        // same model, which is all Theorem 1 uses.
+        if (!(predicted_reduction.objective > 0.0))
+            return false;
+        const double model_reduction = predicted_reduction.objective / step_length;
+        return model_reduction >=
+               kKlvSwitchingDelta * current.infeasibility * current.infeasibility;
+    }
+    // Eq. (19): in the acceptance test (theta_min_gate) tested only when θ_k ≤ θ_min (A-5.4
+    // Case I); A-7's (19) has no gate (Ipopt IsFtype). Either way only for a descent direction
+    // for φ (m_f = predicted_reduction.objective > 0).
+    if ((!theta_min_gate || current.infeasibility <= theta_min_) &&
+        predicted_reduction.objective > 0.0) {
         const double lhs =
             step_length * std::pow(predicted_reduction.objective / step_length, kSwitchingSPhi);
         const double rhs = kSwitchingDelta * std::pow(current.infeasibility, kSwitchingSTheta);
@@ -1812,6 +2235,12 @@ bool SwitchingAcceptance::armijo_holds(const ProgressMeasures &current,
     // Eq. (20). φ(pt) = pt.objective + pt.auxiliary.
     const double phi_current = current.objective + current.auxiliary;
     const double phi_trial = trial.objective + trial.auxiliary;
+    if (roundoff_relaxation()) {
+        // W&B 2006 §3.10: phi(trial) - phi(x_k) - 10 eps_mach |phi(x_k)| <= eta_phi alpha slope
+        // (the experimental `ipm.line_search_alpha_min`).
+        return roundoff_le(phi_trial - phi_current, -kArmijoEtaPhi * predicted_reduction.objective,
+                           phi_current);
+    }
     return phi_trial <= phi_current - kArmijoEtaPhi * predicted_reduction.objective;
 }
 
@@ -1828,11 +2257,18 @@ bool SwitchingAcceptance::is_iterate_acceptable(const ProgressMeasures &current,
 
     // Lazy per-phase initialization (see the file-top formulation): θ₀ is the
     // FIRST current.infeasibility seen since the last reset().
-    if (!bounds_initialized_) {
+    // θ_min/θ_max have their own flag: under set_fixed_switching_bounds a mu event's reset()
+    // re-arms the subclass's state but not the pair, and a restoration return may put back a
+    // pair while the subclass's state stays initialized. Off the key and outside restoration
+    // the two flags move together, as the one flag did in v0.2.0.
+    if (!theta_bounds_initialized_) {
         const double theta_0 = current.infeasibility;
         theta_min_ = kThetaMinFact * std::max(1.0, theta_0);
         theta_max_ = kThetaMaxFact * std::max(1.0, theta_0);
-        initialize_bounds(theta_0);
+        theta_bounds_initialized_ = true;
+    }
+    if (!bounds_initialized_) {
+        initialize_bounds(current.infeasibility);
         bounds_initialized_ = true;
     }
 
@@ -1868,6 +2304,8 @@ bool SwitchingAcceptance::is_iterate_acceptable(const ProgressMeasures &current,
     if (switching_holds) {
         // F-type: accept iff the Armijo condition on φ holds (Eq. 20).
         if (armijo_holds(current, trial, predicted_reduction)) {
+            // A-7: (19) (gated, so also ungated) and (20) hold -- the filter stays unchanged.
+            accepted_step_satisfies_switching_and_armijo_ = true;
             save_acceptance_state();
             register_accepted_step(current, trial, /*h_type=*/false);
             retraction_armed_ = true;
@@ -1885,6 +2323,18 @@ bool SwitchingAcceptance::is_iterate_acceptable(const ProgressMeasures &current,
         notify_trial_rejected(RejectionCause::kHTypeProgress, false);
         return false;
     }
+    // W&B 2006 step A-7 (set_published_filter_augmentation; experimental
+    // `ipm.line_search_alpha_min`): the augmentation question is asked of (19) WITHOUT the θ_min
+    // gate and (20) at the accepted step, not of the acceptance branch. They can both hold here
+    // only when θ_k > θ_min (at θ_k ≤ θ_min a failed gated (19) is a failed (19)); such a step
+    // was accepted by (18) (Case II) and leaves the filter unchanged. Ipopt:
+    // UpdateForNextIteration augments on `!IsFtype(alpha) || !ArmijoHolds(alpha)`, and IsFtype
+    // has no θ_min test. Off the key every H-type accept augments (v0.2.0).
+    accepted_step_satisfies_switching_and_armijo_ =
+        published_filter_augmentation_ &&
+        compute_switching_holds(current, predicted_reduction, step_length,
+                                /*theta_min_gate=*/false) &&
+        armijo_holds(current, trial, predicted_reduction);
     save_acceptance_state();
     register_accepted_step(current, trial, /*h_type=*/true);
     retraction_armed_ = true;
@@ -1898,11 +2348,32 @@ bool SwitchingAcceptance::is_iterate_acceptable(const ProgressMeasures &current,
 // funnel_update_strategy = 1.
 
 void FunnelAcceptance::initialize_bounds(double theta_0) {
-    // (init): τ = max(τ̄, κ̄·θ₀).
+    // A barrier-parameter event under the published update kept the width (reset_bounds).
+    if (keep_width_) {
+        keep_width_ = false;
+        return;
+    }
+    // (init): τ = max(τ̄, κ̄·θ₀); KLV 2026 Table 1's τ̄ and κ̄ under the published update.
+    if (published_width_update_) [[unlikely]] {
+        width_ = std::max(kFunnelPublishedInitialUpperBound,
+                          kFunnelPublishedInfeasibilityFactor * theta_0);
+        return;
+    }
     width_ = std::max(kFunnelInitialUpperBound, kFunnelInfeasibilityFactor * theta_0);
 }
 
 void FunnelAcceptance::reset_bounds() {
+    // KLV 2026: the width is monotonically non-increasing over the whole run (Theorem 1 reads
+    // tau^(k+1) <= tau^(k) for all k; Uno's FunnelMethod::reset is a no-op). h does not depend on
+    // mu, so a barrier-parameter event changes the f measure phi_mu and nothing the width
+    // bounds: under the published update it keeps the width, and each barrier subproblem starts
+    // as a funnel method whose initial width admits its first iterate (an accepted iterate is
+    // inside the width). A phase boundary (reset_phase, the restoration entry) re-derives it.
+    if (published_width_update_ && !phase_reset_ && std::isfinite(width_)) [[unlikely]] {
+        keep_width_ = true;
+        return;
+    }
+    keep_width_ = false;
     // Always restore the uninitialized sentinel on the WORKING width so the next
     // θ₀ re-derives it.
     width_ = std::numeric_limits<double>::infinity();
@@ -1941,6 +2412,11 @@ void FunnelAcceptance::register_accepted_step(const ProgressMeasures &current,
         return;
     const double theta_current = current.infeasibility;
     const double theta_trial = trial.infeasibility;
+    if (published_width_update_) [[unlikely]] {
+        // KLV 2026 Eq. (13) (experimental `ipm.line_search_alpha_min`).
+        width_ = convex_combination(theta_trial, width_, 1.0 - kFunnelKappa);
+        return;
+    }
     if (theta_trial <= theta_current) {
         width_ = std::max(kFunnelBeta * width_,
                           convex_combination(theta_current, theta_trial, kFunnelKappa));
@@ -1975,8 +2451,19 @@ bool FunnelAcceptance::is_infeasibility_sufficiently_reduced(const ProgressMeasu
     // the live width (well-defined; the seam only tests for exit during the
     // phase). See (5a) in funnel_acceptance.h.
     const double effective_width = in_feasibility_phase_ ? stashed_width_ : width_;
+    // KLV 2026 Algorithm 2: h(x^) <= beta min(tau, h(x_resto)) -- the margin beta on the width
+    // too (experimental `ipm.line_search_alpha_min`).
+    if (published_width_update_) [[unlikely]]
+        return trial.infeasibility <=
+               kFunnelBeta * std::min(effective_width, reference.infeasibility);
     return trial.infeasibility <= effective_width &&
            trial.infeasibility <= kFunnelBeta * reference.infeasibility;
+}
+
+void FunnelAcceptance::reset_phase() {
+    phase_reset_ = true;
+    SwitchingAcceptance::reset_phase();
+    phase_reset_ = false;
 }
 
 void FunnelAcceptance::notify_switch_to_feasibility(const ProgressMeasures &current_progress) {
@@ -2000,8 +2487,11 @@ void FunnelAcceptance::notify_switch_to_feasibility(const ProgressMeasures &curr
     // flag is set FIRST so the phase-aware reset_bounds() preserves the stash
     // just written. See (5b) in funnel_acceptance.h.
     stashed_width_ = width_;
+    stash_switching_bounds();
     in_feasibility_phase_ = true;
+    phase_reset_ = true;
     this->reset();
+    phase_reset_ = false;
 }
 
 void FunnelAcceptance::notify_switch_to_optimality(const ProgressMeasures &current_progress) {
@@ -2025,6 +2515,8 @@ void FunnelAcceptance::notify_switch_to_optimality(const ProgressMeasures &curre
     // dropped by the next reset() OUTSIDE the phase.
     width_ = stashed_width_;
     width_ = convex_combination(width_, current_progress.infeasibility, kFunnelKappa);
+    // θ_min/θ_max: the original problem's pair, when set_restore_switching_bounds_on_return.
+    restore_switching_bounds();
     in_feasibility_phase_ = false;
     // The saved width belonged to the feasibility phase just left.
     disarm_retraction();
@@ -2036,6 +2528,22 @@ void FunnelAcceptance::notify_switch_to_optimality(const ProgressMeasures &curre
 // acceptable-to-current test (1a), the acceptable-to-filter test (1b), the
 // augmentation (2), and the filter-reset heuristic (4) documented there.
 
+double FilterAcceptance::minimum_step_length(const ProgressMeasures &current, double slope) const {
+    // W&B 2006 Eq. (23), in Ipopt's FilterLSAcceptor::CalculateAlphaMin form, on the slope and
+    // θ_min the switching test reads (compute_switching_holds: switching holds iff
+    // α > δ θ^{s_θ} / (−slope)^{s_φ}, tested only when θ ≤ θ_min and slope < 0).
+    const double theta = current.infeasibility;
+    double alpha_min = kFilterGammaTheta;
+    if (slope < 0.0) {
+        alpha_min = std::min(kFilterGammaTheta, kFilterGammaPhi * theta / (-slope));
+        if (theta <= switching_theta_min(current)) {
+            alpha_min = std::min(alpha_min, kSwitchingDelta * std::pow(theta, kSwitchingSTheta) /
+                                                std::pow(-slope, kSwitchingSPhi));
+        }
+    }
+    return std::max(kFilterAlphaMinFrac * alpha_min, kLineSearchAlphaMinFloor);
+}
+
 void FilterAcceptance::initialize_bounds(double theta_0) {
     // Start the phase with an empty filter (Ipopt Reset; the θ_max ceiling is
     // the base's scalar bound, not a seeded filter entry — see the divergence
@@ -2043,7 +2551,9 @@ void FilterAcceptance::initialize_bounds(double theta_0) {
     (void)theta_0;
     filter_.clear();
     successive_filter_rejections_ = 0;
-    n_filter_resets_ = 0;
+    // The clear budget is the phase's under set_fixed_switching_bounds (see reset_bounds()).
+    if (!reset_keeps_phase_state())
+        n_filter_resets_ = 0;
     last_rejection_was_filter_ = false;
 }
 
@@ -2052,8 +2562,18 @@ void FilterAcceptance::reset_bounds() {
     // the next θ₀ capture re-arms a clean per-phase filter.
     filter_.clear();
     successive_filter_rejections_ = 0;
-    n_filter_resets_ = 0;
+    // Under the experimental `ipm.line_search_alpha_min` the clear budget n_filter_resets_ is
+    // spent over the phase, not per barrier subproblem: a mu event keeps the count, and only a
+    // phase begin or a restoration entry (a fresh acceptor: Ipopt initializes the restoration
+    // algorithm's line search at every PerformRestoration) zeroes it. kFilterMaxResets then
+    // bounds the clears of the whole phase, so the filter is cleared finitely often. (Ipopt's
+    // own count is never incremented -- FilterLSAcceptor reads n_filter_resets_ against
+    // max_filter_resets but nothing advances it -- so its cap is inert.) Off the key, per
+    // barrier subproblem (v0.2.0).
+    if (!reset_keeps_phase_state())
+        n_filter_resets_ = 0;
     last_rejection_was_filter_ = false;
+    restoration_start_prepared_ = false;
     // Reset invariant (see (6) in filter_acceptance.h): inside the feasibility
     // phase this is a μ-event reset — clear WORKING state only, preserving the
     // stashed optimality filter and the in-feasibility flag so the exit test
@@ -2069,11 +2589,27 @@ void FilterAcceptance::reset_bounds() {
     }
 }
 
+bool FilterAcceptance::reset_barrier_history() {
+    // Ipopt FilterLSAcceptor::Reset, the free-mode half of the adaptive update's line-search
+    // reset (Nocedal-Wachter-Waltz 2009 Sec. 5: a filter without history in the free mode).
+    // The clear budget, the theta bounds and the restoration stash are deliberately kept: see
+    // the declaration.
+    const bool discarded = filter_.size() > 0;
+    filter_.clear();
+    successive_filter_rejections_ = 0;
+    last_rejection_was_filter_ = false;
+    restoration_start_prepared_ = false;
+    disarm_retraction();
+    return discarded;
+}
+
 bool FilterAcceptance::is_acceptable_to_current(double phi_trial, double theta_trial,
-                                                double phi_current, double theta_current) {
+                                                double phi_current, double theta_current,
+                                                bool called_from_restoration) const {
     // (1a) barrier-objective ceiling (Ipopt IsAcceptableToCurrentIterate's
-    // obj_max_inc test) — only when the barrier objective increases.
-    if (phi_trial > phi_current) {
+    // obj_max_inc test) — only when the barrier objective increases, and never for a
+    // restoration point (Ipopt's called_from_restoration).
+    if (!called_from_restoration && phi_trial > phi_current) {
         double basval = 1.0;
         if (std::abs(phi_current) > 10.0)
             basval = std::log10(std::abs(phi_current));
@@ -2083,6 +2619,13 @@ bool FilterAcceptance::is_acceptable_to_current(double phi_trial, double theta_t
 
     // (1a) two-condition margin test (WB Eqs. (18a)/(18b)); both margins scale
     // by θ_current, matching Ipopt. Plain ≤ (see the Compare_le divergence note).
+    if (roundoff_relaxation()) {
+        // W&B 2006 §3.10 on (18a)/(18b), Ipopt IsAcceptableToCurrentIterate's Compare_le pair
+        // (the experimental `ipm.line_search_alpha_min`): theta relaxed against theta_current,
+        // phi against phi_current. The filter's own envelope test stays plain, as in Ipopt.
+        return roundoff_le(theta_trial, (1.0 - kFilterGammaTheta) * theta_current, theta_current) ||
+               roundoff_le(phi_trial - phi_current, -kFilterGammaPhi * theta_current, phi_current);
+    }
     return theta_trial <= (1.0 - kFilterGammaTheta) * theta_current ||
            phi_trial - phi_current <= -kFilterGammaPhi * theta_current;
 }
@@ -2151,11 +2694,17 @@ void FilterAcceptance::register_accepted_step(const ProgressMeasures &current,
         }
     }
     last_rejection_was_filter_ = false;
+    // An ordinary accept ends a soft pre-stage (its exit, R-4); a later pre-stage augments anew.
+    restoration_start_prepared_ = false;
 
-    // (2) Augment ONLY on an H-type accept (Ipopt AugmentFilter, called from the
-    // H-type acceptance branch): store the CURRENT (reference) iterate's margined
-    // pair. An F-type accept never augments.
-    if (h_type) {
+    // (2) Augment unless the accepted step satisfies both (19), without the θ_min gate, and
+    // (20) (W&B 2006 step A-7; Ipopt UpdateForNextIteration, which calls AugmentFilter on
+    // `!IsFtype || !ArmijoHolds` after every accept): store the CURRENT (reference) iterate's
+    // margined pair. An F-type accept never augments. Off the experimental
+    // `ipm.line_search_alpha_min` the verdict is false for every H-type accept, so every H-type
+    // accept augments (v0.2.0); under it an H-type accept at θ_k > θ_min whose (19) and (20)
+    // hold leaves the filter unchanged.
+    if (h_type && !accepted_step_satisfies_switching_and_armijo()) {
         const double theta_current = current.infeasibility;
         const double phi_current = current.objective + current.auxiliary;
         filter_.augment(phi_current, theta_current);
@@ -2202,9 +2751,14 @@ bool FilterAcceptance::is_infeasibility_sufficiently_reduced(const ProgressMeasu
     // This engine's single constraint tolerance stands in for Ipopt's two-tolerance
     // minimum (injected via set_restoration_constraint_tol; see the divergence
     // note in the header).
-    const double floor = std::max(kKappaResto * theta_ref, restoration_constraint_tol_);
-    if (theta_trial > floor)
-        return false;
+    // Not under the nested return test: its caller applies Ipopt's kappa_resto test itself, on
+    // the max-norm of the original constraints (resto_ratchet_passes); W&B 2006 Sec. 3.3.1 states
+    // condition (ii) once, and a second copy on the l1 norm would refuse points Ipopt returns.
+    if (!nested_return_test_) {
+        const double floor = std::max(kKappaResto * theta_ref, restoration_constraint_tol_);
+        if (theta_trial > floor)
+            return false;
+    }
 
     // Acceptable to the PRESERVED optimality filter (Ipopt
     // IsAcceptableToCurrentFilter). During feasibility the preserved filter is
@@ -2214,8 +2768,11 @@ bool FilterAcceptance::is_infeasibility_sufficiently_reduced(const ProgressMeasu
 
     // Acceptable w.r.t. the preserved (frozen entry) iterate — Ipopt
     // IsAcceptableToCurrentIterate against `reference`, margined identically to
-    // the live (1a) acceptable-to-current test.
-    return is_acceptable_to_current(phi_trial, theta_trial, phi_ref, theta_ref);
+    // the live (1a) acceptable-to-current test; under the nested return test with
+    // called_from_restoration = true (no barrier-objective ceiling), as Ipopt
+    // TestOrigProgress calls it.
+    return is_acceptable_to_current(phi_trial, theta_trial, phi_ref, theta_ref,
+                                    nested_return_test_);
 }
 
 void FilterAcceptance::notify_switch_to_feasibility(const ProgressMeasures &current_progress) {
@@ -2234,9 +2791,14 @@ void FilterAcceptance::notify_switch_to_feasibility(const ProgressMeasures &curr
     // PrepareRestoPhaseStart analog): augment the optimality filter with the
     // entry pair BEFORE it is preserved. φ = objective + auxiliary (the
     // unconstrained merit measure), θ = infeasibility.
-    const double theta_entry = current_progress.infeasibility;
-    const double phi_entry = current_progress.objective + current_progress.auxiliary;
-    filter_.augment(phi_entry, theta_entry);
+    // After a soft pre-stage (experimental `ipm.line_search_alpha_min`) the augmentation was
+    // done at the pre-stage's start, at that iterate; not again here (Ipopt).
+    if (!restoration_start_prepared_) {
+        const double theta_entry = current_progress.infeasibility;
+        const double phi_entry = current_progress.objective + current_progress.auxiliary;
+        filter_.augment(phi_entry, theta_entry);
+    }
+    restoration_start_prepared_ = false;
 
     // Preserve the optimality-phase working state (the augmented filter + the
     // reset-heuristic counters) — the exit test consults stashed_filter_.
@@ -2244,6 +2806,7 @@ void FilterAcceptance::notify_switch_to_feasibility(const ProgressMeasures &curr
     stashed_successive_filter_rejections_ = successive_filter_rejections_;
     stashed_n_filter_resets_ = n_filter_resets_;
     stashed_last_rejection_was_filter_ = last_rejection_was_filter_;
+    stash_switching_bounds();
 
     // Enter feasibility mode, then reinitialize fresh working state via the
     // reset() machinery (re-arms the lazy θ₀ init so the feasibility phase
@@ -2251,6 +2814,14 @@ void FilterAcceptance::notify_switch_to_feasibility(const ProgressMeasures &curr
     // reset_bounds() preserves the stash just written above.
     in_feasibility_phase_ = true;
     this->reset();
+}
+
+void FilterAcceptance::prepare_restoration_start(const ProgressMeasures &current) {
+    // Once per pre-stage: Ipopt calls PrepareRestoPhaseStart only when the soft phase starts.
+    if (restoration_start_prepared_)
+        return;
+    filter_.augment(current.objective + current.auxiliary, current.infeasibility);
+    restoration_start_prepared_ = true;
 }
 
 void FilterAcceptance::notify_switch_to_optimality(const ProgressMeasures &current_progress) {
@@ -2275,15 +2846,25 @@ void FilterAcceptance::notify_switch_to_optimality(const ProgressMeasures &curre
     // (bounds_initialized_ stays true from the feasibility phase), because
     // re-arming it would make the next optimality is_iterate_acceptable call
     // initialize_bounds(), which clears the filter — wiping the very state just
-    // restored. The θ_min/θ_max thresholds therefore retain their feasibility-
-    // phase values until the next phase-boundary reset (see the base-bounds
-    // divergence note); this affects only the heuristic switching/ceiling
-    // scalars, not the restored filter membership/dominance semantics.
+    // restored. θ_min/θ_max are put back separately (restore_switching_bounds()
+    // below) for the nested l1 phase, and for the proximal switch under the
+    // experimental `ipm.line_search_alpha_min`; otherwise they keep the
+    // feasibility phase's values until the next reset() (v0.2.0; see the
+    // base-bounds note in filter_acceptance.h). They are not heuristic scalars:
+    // θ_max is the ceiling (21) that rejects every trial above it, and the nested
+    // phase starts at θ₀ = 0, which makes it 1e4.
     filter_ = stashed_filter_;
     successive_filter_rejections_ = stashed_successive_filter_rejections_;
     n_filter_resets_ = stashed_n_filter_resets_;
     last_rejection_was_filter_ = stashed_last_rejection_was_filter_;
-    filter_.augment(phi_exit, theta_exit);
+    // The nested l1 phase returns as WB06 Algorithm A step A-9 does: the filter was augmented
+    // with the ENTRY pair, and the returned point -- acceptable to that filter -- becomes the
+    // next iterate without being added (Ipopt adds nothing on the return either). The exit pair
+    // would keep every later iterate dominated-free of the returned point, a restriction the
+    // method does not have.
+    if (!nested_return_test_)
+        filter_.augment(phi_exit, theta_exit);
+    restore_switching_bounds();
     // The saved filter belonged to the feasibility phase just left.
     disarm_retraction();
 
@@ -2370,10 +2951,13 @@ MonitoredBarrierGovernor::decide(const IpmIterate &current, double mu_in, double
     const double curr_error = monitor_error(current);
     BarrierDecision d;
     d.mu = mu_in;
+    // Formulation item (7): never raised off the experimental `ipm.line_search_alpha_min`, and
+    // then every test below is its v0.2.0 form.
+    const bool tiny_step = take_tiny_step_flag();
 
     if (monotone_mode_) {
         // Fixed-mu branch (IpAdaptiveMuUpdate.cpp:299-341).
-        if (check_sufficient_progress(curr_error)) {
+        if (check_sufficient_progress(curr_error) && !tiny_step) {
             // Re-entry to free mode (AMU:303-311); no mu_event.
             monotone_mode_ = false;
             remember_accepted(curr_error);
@@ -2382,12 +2966,14 @@ MonitoredBarrierGovernor::decide(const IpmIterate &current, double mu_in, double
             // Remain monotone (AMU:313-340).
             ++last_monotone_iters_;
             const double sub_err = barrier_subproblem_error(current);
-            if (sub_err <= kBarrierTolFactor * monotone_mu_) {
+            if (sub_err <= kBarrierTolFactor * monotone_mu_ || tiny_step) {
                 const double new_mu =
                     fiacco_mccormick_mu(monotone_mu_, bar_tol, kkt_tol, min_mu, max_mu);
                 if (new_mu < monotone_mu_) {
                     monotone_mu_ = new_mu; // advance (AMU:335)
                     d.mu_event = true;     // new subproblem -> filter reset (AMU:339)
+                } else if (tiny_step) {
+                    tiny_step_floor_ = true; // AMU: TINY_STEP_DETECTED
                 }
             }
             d.mu = monotone_mu_;
@@ -2396,13 +2982,15 @@ MonitoredBarrierGovernor::decide(const IpmIterate &current, double mu_in, double
         }
     } else {
         // Free-mu branch (IpAdaptiveMuUpdate.cpp:343-389).
-        if (check_sufficient_progress(curr_error)) {
+        if (check_sufficient_progress(curr_error) && !tiny_step) {
             remember_accepted(curr_error); // stay free (AMU:352-357)
         } else {
             // Handoff to monotone (AMU:358-388).
             monotone_mode_ = true;
             ++last_monotone_switches_;
             monotone_mu_ = handoff_mu(avgcomp, min_mu, max_mu); // NewFixedMu (AMU:374)
+            if (tiny_step && monotone_mu_ == mu_in)
+                tiny_step_floor_ = true; // AMU:377 TINY_STEP_DETECTED
             d.mu = monotone_mu_;
             d.mu_event = true; // new subproblem -> filter reset (AMU:386)
             d.monotone = true;
@@ -2434,8 +3022,9 @@ double MonitoredBarrierGovernor::update_barrier(IpmBarrierMode barmode, double m
                                                 SolverContext &ctx, double &barr_obj,
                                                 const IpmIterate &current, bool &mu_event) {
     const BarrierDecision d =
-        decide(current, mu_in, avgcomp, effective_complementarity_tol(ctx.opts_),
-               ctx.opts_.common.optimality_tol, ctx.opts_.barrier_min, ctx.opts_.barrier_max);
+        decide(current, mu_in, avgcomp,
+               std::min(effective_complementarity_tol(ctx.opts_), ctx.mu_floor_compl_tol_),
+               ctx.opts_.common.optimality_tol, ctx.barrier_min(), ctx.opts_.barrier_max);
     mu_event = d.mu_event;
 
     if (d.monotone) {
@@ -2477,6 +3066,114 @@ void MonitoredBarrierGovernor::append_diagnostics(IpmPhaseReport &report) const 
     report.monotone_iterations = last_monotone_iters_;
 }
 
+// MonotoneBarrierGovernor -- WB06's monotone schedule from the first iteration (experimental
+// `ipm.monotone_barrier`); see monitored_governor.h. Ipopt citations: MonotoneMuUpdate
+// (IpMonotoneMuUpdate.cpp, releases/3.14.19), UpdateBarrierParameter and CalcNewMuAndTau.
+
+double MonotoneBarrierGovernor::barrier_error(const IpmIterate &current, double mincomp, double mu,
+                                              double s_d, double s_c, bool has_pairs) {
+    // WB06 (5): the centred complementarity max_i |p_i - mu| over the products in
+    // [mincomp, maxcomp] is max(maxcomp - mu, mu - mincomp); without a pair there is no such part.
+    const double compl_err = has_pairs ? std::max(current.barr_inf - mu, mu - mincomp) : 0.0;
+    return std::max({current.kkt_inf / s_d, current.econ_inf, current.icon_inf, compl_err / s_c});
+}
+
+void MonotoneBarrierGovernor::error_scaling(double y_l1, double y_count, double z_l1,
+                                            double z_count, double &s_d, double &s_c) {
+    // WB06 Sec. 2.1 / Ipopt ComputeOptimalityErrorScaling, s_max = 100.
+    constexpr double kSMax = 100.0;
+    s_c = z_count > 0 ? std::max(kSMax, z_l1 / z_count) / kSMax : 1.0;
+    const double n = y_count + z_count;
+    s_d = n > 0 ? std::max(kSMax, (y_l1 + z_l1) / n) / kSMax : 1.0;
+}
+
+double MonotoneBarrierGovernor::schedule(const IpmIterate &current, double mincomp, double s_d,
+                                         double s_c, double mu_in, double bar_tol, double kkt_tol,
+                                         double min_mu, double max_mu, bool no_decrease,
+                                         bool tiny_step, bool &mu_event, bool &floor,
+                                         bool has_pairs) {
+    double mu = mu_in;
+    mu_event = false;
+    floor = false;
+    if (no_decrease)
+        return mu;
+    // A-3 with A-3.3 repeated (MonotoneMuUpdate::UpdateBarrierParameter's loop): decrease while
+    // the barrier test holds at the current mu, or once on the tiny-step flag.
+    while (tiny_step ||
+           barrier_error(current, mincomp, mu, s_d, s_c, has_pairs) <= kBarrierTolFactor * mu) {
+        const double new_mu =
+            MonitoredBarrierGovernor::fiacco_mccormick_mu(mu, bar_tol, kkt_tol, min_mu, max_mu);
+        if (!(new_mu < mu)) {
+            floor = tiny_step; // TINY_STEP_DETECTED: mu cannot be lowered
+            break;
+        }
+        mu = new_mu;
+        mu_event = true;
+        tiny_step = false;
+    }
+    return mu;
+}
+
+double MonotoneBarrierGovernor::update_barrier(
+    IpmBarrierMode /*barmode*/, double mu_in, double /*avgcomp*/, double mincomp,
+    Eigen::VectorXd &XSL, Eigen::VectorXd &RHS, Eigen::VectorXd & /*DXSL*/,
+    Eigen::VectorXd & /*Temp*/, GlobalizationMechanism & /*mechanism*/, SolverContext &ctx,
+    double &barr_obj, const IpmIterate &current, bool &mu_event) {
+    // Ipopt's first_iter_resto_: the nested phase's first iteration keeps the entry mu-bar. An open
+    // watchdog window keeps its barrier problem (the solver sets ctx.in_watchdog_ under the key).
+    const bool nested =
+        ctx.restoration_ && ctx.restoration_->is_active() && ctx.restoration_->is_nested();
+    const bool no_decrease = (first_update_ && nested) || ctx.in_watchdog_;
+    first_update_ = false;
+    // WB06's s_d, s_c over the multipliers of the problem the phase solves (the class doc): y = the
+    // equality and inequality multipliers, z = the inequality (slack bound) and variable-bound
+    // multipliers and, inside a nested l1 phase, the elastic pairs' bound multipliers (WB06 Sec.
+    // 3.3.1: the phase is Algorithm A on (31), whose bounded variables include n and p).
+    double y_l1 = 0.0, z_l1 = 0.0;
+    double z_count = ctx.inequal_cons_;
+    if (ctx.equal_cons_ > 0)
+        y_l1 += XSL.segment(ctx.primal_vars_ + ctx.slack_vars_, ctx.equal_cons_).lpNorm<1>();
+    if (ctx.inequal_cons_ > 0) {
+        const double iq = XSL.tail(ctx.inequal_cons_).lpNorm<1>();
+        y_l1 += iq;
+        z_l1 += iq;
+    }
+    if (ctx.bounds_ && ctx.bound_duals_) {
+        z_l1 += ctx.bound_duals_->z_lower_.lpNorm<1>() + ctx.bound_duals_->z_upper_.lpNorm<1>();
+        z_count += static_cast<double>(ctx.bound_duals_->z_lower_.size() +
+                                       ctx.bound_duals_->z_upper_.size());
+    }
+    if (nested) {
+        double elastic_l1 = 0.0;
+        int elastic_count = 0;
+        ctx.restoration_->nested_multiplier_l1(elastic_l1, elastic_count);
+        z_l1 += elastic_l1;
+        z_count += static_cast<double>(elastic_count);
+    }
+    double s_d = 1.0, s_c = 1.0;
+    error_scaling(y_l1, static_cast<double>(ctx.equal_cons_ + ctx.inequal_cons_), z_l1, z_count,
+                  s_d, s_c);
+    // The floor's tol: the smallest of the complementarity, optimality and feasibility tolerances.
+    const double tol_c = std::min({effective_complementarity_tol(ctx.opts_),
+                                   ctx.opts_.common.feasibility_tol, ctx.mu_floor_compl_tol_});
+    bool floor = false;
+    // A problem with no inequality, no variable bound and no active nested phase has no
+    // complementarity pair; the schedule still runs on the rest of (5) (WB06 A-3).
+    const bool has_pairs = ctx.inequal_cons_ > 0 || ctx.bounds_ != nullptr || nested;
+    const double mu =
+        schedule(current, mincomp, s_d, s_c, mu_in, tol_c, ctx.opts_.common.optimality_tol,
+                 ctx.barrier_min(), ctx.opts_.barrier_max, no_decrease, take_tiny_step_flag(),
+                 mu_event, floor, has_pairs);
+    tiny_step_floor_ = floor;
+    // The barrier tail at the resulting mu (the arithmetic the monitored monotone mode writes).
+    auto slacks = XSL.segment(ctx.primal_vars_, ctx.slack_vars_);
+    auto iq_lmults = XSL.tail(ctx.inequal_cons_);
+    auto dual_grad = RHS.segment(ctx.primal_vars_, ctx.slack_vars_);
+    barr_obj = detail::barrier_objective(slacks, mu, ctx.inequal_cons_);
+    detail::barrier_gradient(slacks, iq_lmults, mu, dual_grad);
+    return mu;
+}
+
 // ProximalSwitchRestoration — proximal feasibility mode-switch. See
 // proximal_restoration.h for the full formulation and the Uno/Ipopt source
 // citations; the code below transcribes the frozen-ζ snapshot (1), the
@@ -2509,6 +3206,7 @@ void ProximalSwitchRestoration::reset() {
     zeta_ = 0.0;
     reference_ = ProgressMeasures{};
     entries_ = 0;
+    returned_ = 0;
     iterations_in_mode_ = 0;
 }
 
@@ -2576,6 +3274,7 @@ void NestedL1Restoration::reset() {
     e_pivots_.resize(0);
     i_pivots_.resize(0);
     entries_ = 0;
+    returned_ = 0;
     iterations_in_mode_ = 0;
     recenter_calls_ = 0;
 }
@@ -2703,6 +3402,11 @@ void NestedL1Restoration::nested_complementarity(double &sum, double &min_comp, 
     accumulate(p_i_, z_pi_);
 }
 
+void NestedL1Restoration::nested_multiplier_l1(double &l1, int &count) const {
+    l1 = z_ne_.lpNorm<1>() + z_pe_.lpNorm<1>() + z_ni_.lpNorm<1>() + z_pi_.lpNorm<1>();
+    count = static_cast<int>(z_ne_.size() + z_pe_.size() + z_ni_.size() + z_pi_.size());
+}
+
 void NestedL1Restoration::condensed_residuals(double mu,
                                               const Eigen::Ref<const Eigen::VectorXd> &eq_residuals,
                                               const Eigen::Ref<const Eigen::VectorXd> &iq_residuals,
@@ -2723,6 +3427,46 @@ void NestedL1Restoration::condensed_residuals(double mu,
     };
     condense(eq_residuals, n_e_, p_e_, z_ne_, z_pe_, eq_lmults, eq_rtilde_out);
     condense(iq_residuals, n_i_, p_i_, z_ni_, z_pi_, iq_lmults, iq_rtilde_out);
+}
+
+void NestedL1Restoration::elastic_kkt_residuals(
+    const Eigen::Ref<const Eigen::VectorXd> &eq_residuals,
+    const Eigen::Ref<const Eigen::VectorXd> &iq_residuals,
+    const Eigen::Ref<const Eigen::VectorXd> &eq_lmults,
+    const Eigen::Ref<const Eigen::VectorXd> &iq_lmults, double &eq_primal_inf,
+    double &iq_primal_inf, double &dual_inf) const {
+    const double rho = kRestoPenaltyParameter;
+    // Row residual c + n - p; elastic stationarity rho + y - z_n (n) and rho - y - z_p (p), the
+    // residuals recover_elastic_steps's dz_n, dz_p close. NaN-sticky, as the original rows' norms.
+    dual_inf = 0.0;
+    auto channel = [&](const Eigen::Ref<const Eigen::VectorXd> &c, const Eigen::VectorXd &n,
+                       const Eigen::VectorXd &p, const Eigen::VectorXd &zn,
+                       const Eigen::VectorXd &zp, const Eigen::Ref<const Eigen::VectorXd> &y) {
+        if (c.size() == 0)
+            return 0.0;
+        const double dn = nan_sticky_inf_norm((rho + y.array() - zn.array()).matrix());
+        const double dp = nan_sticky_inf_norm((rho - y.array() - zp.array()).matrix());
+        dual_inf = std::isnan(dual_inf) || std::isnan(dn) || std::isnan(dp)
+                       ? std::numeric_limits<double>::quiet_NaN()
+                       : std::max({dual_inf, dn, dp});
+        return nan_sticky_inf_norm(c + n - p);
+    };
+    eq_primal_inf = channel(eq_residuals, n_e_, p_e_, z_ne_, z_pe_, eq_lmults);
+    iq_primal_inf = channel(iq_residuals, n_i_, p_i_, z_ni_, z_pi_, iq_lmults);
+}
+
+void NestedL1Restoration::elastic_primal_inf_divided(
+    const Eigen::Ref<const Eigen::VectorXd> &eq_residuals,
+    const Eigen::Ref<const Eigen::VectorXd> &iq_residuals, const Eigen::VectorXd &eq_div,
+    const Eigen::VectorXd &iq_div, double &eq_primal_inf, double &iq_primal_inf) const {
+    auto channel = [](const Eigen::Ref<const Eigen::VectorXd> &c, const Eigen::VectorXd &n,
+                      const Eigen::VectorXd &p, const Eigen::VectorXd &d) {
+        if (c.size() == 0)
+            return 0.0;
+        return nan_sticky_inf_norm(((c + n - p).array() / d.array()).matrix());
+    };
+    eq_primal_inf = channel(eq_residuals, n_e_, p_e_, eq_div);
+    iq_primal_inf = channel(iq_residuals, n_i_, p_i_, iq_div);
 }
 
 double
@@ -2854,6 +3598,23 @@ void NestedL1Restoration::apply_elastic_step(double alpha_primal, double alpha_d
     update_pivots(n_i_, p_i_, z_ni_, z_pi_, i_pivots_);
 }
 
+void NestedL1Restoration::clamp_elastic_multipliers(double mu_clip, double kappa_sigma) {
+    // Ipopt's restoration problem is an ordinary barrier problem in which n and p are bounded
+    // variables, so its correct_bound_multiplier clamps their multipliers with the rest; the
+    // nested phase condenses them out of the KKT system but keeps the same pairs.
+    auto clamp = [mu_clip, kappa_sigma](const Eigen::VectorXd &v, Eigen::VectorXd &z) {
+        for (Eigen::Index i = 0; i < v.size(); i++)
+            z[i] = std::max(std::min(z[i], kappa_sigma * mu_clip / v[i]),
+                            mu_clip / (kappa_sigma * v[i]));
+    };
+    clamp(n_e_, z_ne_);
+    clamp(p_e_, z_pe_);
+    clamp(n_i_, z_ni_);
+    clamp(p_i_, z_pi_);
+    update_pivots(n_e_, p_e_, z_ne_, z_pe_, e_pivots_);
+    update_pivots(n_i_, p_i_, z_ni_, z_pi_, i_pivots_);
+}
+
 double
 NestedL1Restoration::trial_objective(double mu, double alpha,
                                      const Eigen::Ref<const Eigen::VectorXd> &trial_primals) const {
@@ -2864,6 +3625,40 @@ NestedL1Restoration::trial_objective(double mu, double alpha,
     const Eigen::VectorXd dx = trial_primals - x_r_;
     const double prox = 0.5 * eta * dr2_.dot(dx.cwiseProduct(dx));
     return kRestoPenaltyParameter * slack_sum + prox;
+}
+
+double NestedL1Restoration::trial_objective_elastic_slope() const {
+    // d/dalpha of rho * sum(n + alpha*dn + p + alpha*dp) (trial_objective's elastic term).
+    return kRestoPenaltyParameter * (dn_e_.sum() + dp_e_.sum() + dn_i_.sum() + dp_i_.sum());
+}
+
+double NestedL1Restoration::elastic_barrier(double mu, double alpha) const {
+    // -mu * sum ln(v + alpha dv) over the four elastic blocks. Every trial fraction the line
+    // search passes is at most the elastic fraction-to-boundary cap (primal_boundary_alpha), so
+    // every argument is positive.
+    double sum = 0.0;
+    auto add = [&sum, alpha](const Eigen::VectorXd &v, const Eigen::VectorXd &dv) {
+        for (Eigen::Index i = 0; i < v.size(); ++i)
+            sum += std::log(v[i] + alpha * dv[i]);
+    };
+    add(n_e_, dn_e_);
+    add(p_e_, dp_e_);
+    add(n_i_, dn_i_);
+    add(p_i_, dp_i_);
+    return -mu * sum;
+}
+
+double NestedL1Restoration::elastic_barrier_slope(double mu) const {
+    double sum = 0.0;
+    auto add = [&sum](const Eigen::VectorXd &v, const Eigen::VectorXd &dv) {
+        for (Eigen::Index i = 0; i < v.size(); ++i)
+            sum += dv[i] / v[i];
+    };
+    add(n_e_, dn_e_);
+    add(p_e_, dp_e_);
+    add(n_i_, dn_i_);
+    add(p_i_, dp_i_);
+    return -mu * sum;
 }
 
 void NestedL1Restoration::trial_residual_shift(double alpha,

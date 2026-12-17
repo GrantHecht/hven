@@ -18,6 +18,11 @@ inline constexpr double kFilterGammaTheta = 1.0e-5;
 /// (18b) barrier-objective margin gamma_phi (WB Eq. (18b); Ipopt option
 /// "gamma_phi" = 1e-8).
 inline constexpr double kFilterGammaPhi = 1.0e-8;
+
+/// Eq. (23) safety factor γ_α on the minimum trial step (experimental
+/// `ipm.line_search_alpha_min`); Ipopt alpha_min_frac default 0.05, W&B 2006 §2.3 Eq. (23), §2.5
+/// γ_α = 0.05.
+inline constexpr double kFilterAlphaMinFrac = 0.05;
 /// Barrier-objective ceiling: reject a trial whose barrier objective grows by
 /// more than this many orders of magnitude (log10-scaled comparison, not a
 /// ratio — see the H-type verdict below); Ipopt option "obj_max_inc" = 5.0.
@@ -108,9 +113,13 @@ class Filter {
 ///    entry (per-coordinate <=); no margin is re-applied here — margins are
 ///    baked into stored pairs at augmentation time.
 ///
-/// Augmentation: ONLY on an accepted H-TYPE step (an F-type Armijo accept never
-/// augments, matching the paper/reference). The stored pair is the CURRENT
-/// iterate's, pushed IN from both margins:
+/// Augmentation (W&B 2006 step A-7, Eq. (22); Ipopt UpdateForNextIteration): after an
+/// accepted step unless both the switching condition (19), read without the θ_min gate, and
+/// the Armijo condition (20) hold at it. An F-type accept therefore never augments. Under the
+/// experimental `ipm.line_search_alpha_min` (set_published_filter_augmentation) an H-type accept
+/// at θ_k > θ_min whose (19) and (20) hold does not augment either; off the key (v0.2.0) every
+/// H-type accept augments. The stored pair is the CURRENT iterate's, pushed IN from both
+/// margins:
 ///     phi_add = phi_cur - gamma_phi*theta_cur ; theta_add = (1-gamma_theta)*theta_cur.
 ///
 /// Reset heuristic (per-iteration granularity, reference-transcribed): the last
@@ -153,14 +162,17 @@ class Filter {
 ///    tolerance is a member defaulting to Settings' econ_tol_ default and
 ///    injected from the live setting by the solver seam at every build; the
 ///    polymorphic interface is unchanged (concrete-class setter).
-///  - Base theta_min/theta_max are NOT byte-stashed (they live privately in
-///    the base): entry re-arms the lazy init; exit restores the filter directly
-///    but deliberately leaves the init armed-as-initialized — re-arming there
-///    would clear the just-restored filter. Consequence: after exit the ceiling
-///    retains feasibility-phase values until the next phase-boundary reset —
-///    LOOSER than a byte-restore (feasibility theta_0 is the high entry
-///    infeasibility), affecting only the heuristic scalars, never membership or
-///    dominance, and self-healing at the next mu-event/reset.
+///  - Base theta_min/theta_max: the entry stashes the original problem's pair
+///    and re-arms its derivation (the phase derives its own from its first
+///    iterate, as Ipopt's restoration acceptor does); the exit restores the
+///    filter directly, leaving the subclass init armed-as-initialized —
+///    re-arming there would clear the just-restored filter — and puts the
+///    original pair back under set_restore_switching_bounds_on_return (the
+///    nested l1 phase; the proximal switch under the experimental
+///    `ipm.line_search_alpha_min`). Without it (the proximal switch off the
+///    key, v0.2.0) the phase's pair stays in force until the next reset(). The
+///    nested phase starts at theta_0 = 0, so its pair is (1e-4, 1e4): left in
+///    force after the return, the ceiling (21) rejects every trial above 1e4.
 ///
 /// Ownership: no SolverContext reference and no NLP evaluation — a pure
 /// function of its ProgressMeasures arguments plus the filter/counter state.
@@ -181,6 +193,20 @@ class FilterAcceptance final : public SwitchingAcceptance {
     /// per-phase reset total into IpmPhaseReport::filter_resets.
     void append_diagnostics(IpmPhaseReport &report) const override;
 
+    /// The minimum trial step (experimental `ipm.line_search_alpha_min`): Wächter & Biegler 2006
+    /// Eq. (23) -- Ipopt FilterLSAcceptor::CalculateAlphaMin -- on the switching test's own slope
+    /// and θ_min, γ_α = kFilterAlphaMinFrac, floored at kLineSearchAlphaMinFloor:
+    ///   slope < 0, θ ≤ θ_min: γ_α·min{γ_θ, γ_φ θ/(−slope), δ θ^{s_θ}/(−slope)^{s_φ}}
+    ///   slope < 0, θ > θ_min: γ_α·min{γ_θ, γ_φ θ/(−slope)}
+    ///   otherwise:            γ_α·γ_θ.
+    /// The slope is the model the switching and Armijo tests use (W&B 2005 §2.3: the rule must
+    /// not end the ladder while the switching condition holds for a step ≥ the trial's, which
+    /// holds only for the SAME model), per unit step along the unscaled Newton direction
+    /// (∇φᵀd_k), and the value returned is an absolute step: the ladder compares it with its
+    /// trial's a_max·rung, a_max the fraction-to-boundary step (Ipopt compares it with
+    /// alpha_primal, on curr_gradBarrTDelta).
+    double minimum_step_length(const ProgressMeasures &current, double slope) const override;
+
     /// Restoration-exit test: relative theta-reduction floor AND acceptable to
     /// the preserved (stashed) optimality filter AND acceptable w.r.t. the
     /// preserved entry pair.
@@ -192,6 +218,22 @@ class FilterAcceptance final : public SwitchingAcceptance {
     ///   feasibility phase).
     void notify_switch_to_feasibility(const ProgressMeasures &current_progress) override;
 
+    /// Soft feasibility pre-stage entry (experimental `ipm.line_search_alpha_min`): Ipopt's
+    /// PrepareRestoPhaseStart -- augment the filter with @p current (W&B 2006 A-9, Eq. (22)) --
+    /// once per pre-stage. The full entry that may follow then does not augment again (Ipopt:
+    /// "if we are already in the soft restoration phase, this has been done earlier"). An
+    /// ordinary accept or a reset() ends the pre-stage's claim on the augmentation.
+    void prepare_restoration_start(const ProgressMeasures &current) override;
+
+    /// Free-mode barrier hook (experimental `ipm.acceptance_reset_on_free_mu`): Ipopt's
+    /// FilterLSAcceptor::Reset -- empties the working filter, whose margined (φ, θ) pairs carry
+    /// φ_μ of an earlier μ, and the successive-rejection heuristic state that refers to it; ends
+    /// a soft pre-stage's claim on its augmentation (the augmented entry is gone). Keeps the
+    /// clear budget n_filter_resets_ (neither consumed nor replenished: Ipopt's Reset does not
+    /// touch its counter either), θ_min/θ_max, and the restoration stash. Returns whether the
+    /// filter held an entry.
+    bool reset_barrier_history() override;
+
     /// Exit hook (see above).
     /// @throws std::logic_error On a mis-wired transition (not in the
     ///   feasibility phase).
@@ -202,6 +244,16 @@ class FilterAcceptance final : public SwitchingAcceptance {
     /// seam calls it with the live econ_tol_. Defaults to that field's own
     /// default until set.
     void set_restoration_constraint_tol(double tol) { restoration_constraint_tol_ = tol; }
+
+    /// The nested l1 restoration's return test (`advanced.restoration_mode = l1_nested`): Ipopt
+    /// RestoFilterConvergenceCheck::TestOrigProgress, which calls IsAcceptableToCurrentIterate with
+    /// called_from_restoration = true -- the barrier-objective ceiling (obj_max_inc) is not
+    /// applied to a restoration point (W&B 2006 Sec. 3.3.1 return conditions (i)/(ii) have no
+    /// objective ceiling); and without this class's own kappa_resto floor, which the nested
+    /// caller applies on the max-norm (Ipopt RestoConvergenceCheck's orig_inf_pr_max). Concrete-
+    /// class method, set by the solver seam.
+    void set_nested_return_test(bool on) { nested_return_test_ = on; }
+    bool nested_return_test() const { return nested_return_test_; }
 
     /// Restoration diagnostics (unit tests).
     double restoration_constraint_tol() const { return restoration_constraint_tol_; }
@@ -226,7 +278,7 @@ class FilterAcceptance final : public SwitchingAcceptance {
     bool is_h_type_progress_acceptable(const ProgressMeasures &current,
                                        const ProgressMeasures &trial) override;
 
-    /// Augments on an H-type accept; runs the reset heuristic on any accept.
+    /// Augments per A-7 (see the class doc); runs the reset heuristic on any accept.
     void register_accepted_step(const ProgressMeasures &current, const ProgressMeasures &trial,
                                 bool h_type) override;
 
@@ -241,14 +293,15 @@ class FilterAcceptance final : public SwitchingAcceptance {
     void restore_acceptance_state() override;
 
   private:
-    /// Acceptable-to-current-iterate: the barrier-objective ceiling AND the
-    /// two-condition margin test.
-    static bool is_acceptable_to_current(double phi_trial, double theta_trial, double phi_current,
-                                         double theta_current);
+    /// Acceptable-to-current-iterate: the barrier-objective ceiling (not when
+    /// @p called_from_restoration, as in Ipopt) AND the two-condition margin test.
+    bool is_acceptable_to_current(double phi_trial, double theta_trial, double phi_current,
+                                  double theta_current, bool called_from_restoration = false) const;
 
     Filter filter_;
 
-    /// Reset-heuristic state; all zeroed by reset_bounds().
+    /// Reset-heuristic state; all zeroed by reset_bounds() (n_filter_resets_ not at a mu event
+    /// under set_fixed_switching_bounds: the clear budget is then the phase's).
     int successive_filter_rejections_ = 0;
     int n_filter_resets_ = 0;
     bool last_rejection_was_filter_ = false;
@@ -267,6 +320,10 @@ class FilterAcceptance final : public SwitchingAcceptance {
     int stashed_n_filter_resets_ = 0;
     bool stashed_last_rejection_was_filter_ = false;
 
+    /// Set by prepare_restoration_start (the pre-stage's augmentation is in filter_), cleared by
+    /// the full entry that consumes it, an ordinary accept, or reset_bounds().
+    bool restoration_start_prepared_ = false;
+
     /// Set at entry, cleared at exit; makes reset() phase-aware (a mid-phase
     /// mu-event must preserve the stash and this flag).
     bool in_feasibility_phase_ = false;
@@ -277,6 +334,9 @@ class FilterAcceptance final : public SwitchingAcceptance {
     /// standalone/unit-test construction bypassing that seam observes the
     /// default.
     double restoration_constraint_tol_ = IpmOptions{}.common.feasibility_tol;
+
+    /// See set_nested_return_test().
+    bool nested_return_test_ = false;
 };
 
 } // namespace hven::detail

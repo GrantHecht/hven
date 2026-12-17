@@ -17,6 +17,7 @@
 #include <optional>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <gtest/gtest.h>
@@ -40,6 +41,7 @@
 
 #include "model/support/hs071_problem.h"
 #include "model/support/hs_problems.h"
+#include "support/ipm_v020_search.h"
 
 namespace {
 using hven::detail::SqpWarmAccess;
@@ -282,7 +284,8 @@ TEST(IpmPhases, TrailingSolveIsConditionalOnThePrecedingOptimize) {
 // reported the EARLIER phase's answer. The engine resets the verdict at every
 // phase start now, so the two cannot disagree.
 TEST(IpmPhases, EachPhaseCarriesItsOwnVerdict) {
-    hven::IpmOptions o;
+    // The v0.2.0 search, whose trajectory the cap below is tuned to (0.2.1 moved the default).
+    hven::IpmOptions o = hven::test_support::ipm_v020_search();
     o.common.verbosity = hven::Verbosity::kSilent;
     // {kSolve, kOptimize} -- the old solve_optimize(). The second phase is
     // UNCONDITIONAL, so both always run, and a cap tight enough to stop the
@@ -971,6 +974,43 @@ TEST(SolveResult, ReturnBestReportsTheBestIterateSObjective) {
     EXPECT_NEAR(last.f, f_at_last, 1e-9 * std::max(1.0, std::abs(f_at_last)));
 }
 
+TEST(SolveResult, ReturnBestAtAnActiveRestorationExitReportsTheBestIteratesDeclaredBlocks) {
+    // An iteration limit inside nested restoration under return_best returns the best iterate,
+    // which the tracker only records outside restoration: its right-hand side carries the
+    // declared rows (provenance clean). The exit's restoration flag must not empty them, as it
+    // does not for the restoration-entry stash a stop returns. The cap is searched for: the
+    // exit must be inside restoration with a best recorded.
+    LocallyInfeasibleProblem problem;
+    const auto model = hven::detail::make_nlp_program(std::make_shared<LocallyInfeasibleProblem>());
+    int chosen_cap = -1;
+    hven::IpmResult r;
+    for (int cap = 2; cap <= 60 && chosen_cap < 0; ++cap) {
+        hven::IpmOptions o;
+        o.common.verbosity = hven::Verbosity::kSilent;
+        o.common.threads = 1;
+        o.common.max_iterations = cap;
+        o.common.return_best = hven::ReturnBest::kOnLimit;
+        o.advanced.restoration_mode = hven::IpmRestorationMode::kL1Nested;
+        hven::IpmSolver solver(o);
+        hven::IpmResult t =
+            solver.solve(hven::detail::problem_ref(*model), two_var_start(1.0, 1.0));
+        if (t.status == hven::SolveStatus::kIterationLimit && t.returned_best_iterate &&
+            !t.history.empty() && t.history.back().recovering) {
+            r = std::move(t);
+            chosen_cap = cap;
+        }
+    }
+    ASSERT_GE(chosen_cap, 0) << "no cap in [2, 60] ended inside restoration with a best recorded";
+    ::testing::Test::RecordProperty("cap", chosen_cap);
+    ASSERT_EQ(hven::detail::engine_rows(r).ce.size(), 1)
+        << "the best iterate's declared equality block was emptied";
+    Eigen::VectorXd g(1);
+    problem.eval_g(r.x, g);
+    EXPECT_NEAR(hven::detail::engine_rows(r).ce[0], g[0], 1e-9 * std::max(1.0, std::abs(g[0])));
+    EXPECT_GE(hven::detail::engine_rows(r).ce[0], 1.0 - 1e-12) << "not a condensed residual";
+    EXPECT_FALSE(std::isnan(hven::detail::engine_rows(r).feasibility_e));
+}
+
 TEST(IpmIntrospection, AnalysisIdentityOutlivesTheAnalysingSolver) {
     // THE LIFETIME HOLE T8.4's fourth conjunct left open. That conjunct
     // compared a captured value-array ADDRESS, which answers "did I lay this
@@ -1431,16 +1471,17 @@ TEST(SolveWork, Hs071InteriorPointSecondSolveHasTheHandCountedWork) {
     (void)solver.solve(problem, x0);
     const hven::IpmResult r = solver.solve(problem, x0);
     ASSERT_EQ(r.status, hven::SolveStatus::kOptimal);
-    // Ten iterations, one gradient / constraint / Jacobian / Hessian evaluation
-    // and one factorization per iteration, two objective evaluations per
-    // iteration. The same totals the counting fixture reads back above.
-    EXPECT_EQ(r.iterations, 10);
-    EXPECT_EQ(r.work.objective_evals, 20);
-    EXPECT_EQ(r.work.gradient_evals, 10);
-    EXPECT_EQ(r.work.constraint_evals, 10);
-    EXPECT_EQ(r.work.jacobian_evals, 10);
-    EXPECT_EQ(r.work.hessian_evals, 10);
-    EXPECT_EQ(r.work.factorizations, 10);
+    // Eleven iterations (ten under the v0.2.0 search; re-pinned at the 0.2.1 default change),
+    // one gradient / constraint / Jacobian / Hessian evaluation and one factorization per
+    // iteration, two objective evaluations per iteration. The same totals the counting fixture
+    // reads back above.
+    EXPECT_EQ(r.iterations, 11);
+    EXPECT_EQ(r.work.objective_evals, 22);
+    EXPECT_EQ(r.work.gradient_evals, 11);
+    EXPECT_EQ(r.work.constraint_evals, 11);
+    EXPECT_EQ(r.work.jacobian_evals, 11);
+    EXPECT_EQ(r.work.hessian_evals, 11);
+    EXPECT_EQ(r.work.factorizations, 11);
 }
 
 TEST(SolveWork, Hs071SqpHasTheHandCountedWork) {

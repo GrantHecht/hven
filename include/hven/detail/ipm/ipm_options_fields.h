@@ -108,7 +108,9 @@
     X(divergence_stationarity_tol, r_gt(0.0),                                                      \
       "Divergence threshold on stationarity.\n"                                                    \
       "\n"                                                                                         \
-      "Divergence thresholds, one per measure. Default 1e15 each.")                                \
+      "Divergence thresholds, one per measure. Default 1e15 each."                                 \
+      "\nUnder the experimental `ipm.primal_divergence_test` (on by default since 0.2.1) it\n"     \
+      "ends a solve only when set below its default.")                                             \
     X(divergence_equality_tol, r_gt(0.0),                                                          \
       "Divergence threshold on the equality residual.\n"                                           \
       "\n"                                                                                         \
@@ -120,7 +122,9 @@
     X(divergence_complementarity_tol, r_gt(0.0),                                                   \
       "Divergence threshold on complementarity.\n"                                                 \
       "\n"                                                                                         \
-      "Divergence thresholds, one per measure. Default 1e15 each.")
+      "Divergence thresholds, one per measure. Default 1e15 each."                                 \
+      "\nUnder the experimental `ipm.primal_divergence_test` (on by default since 0.2.1) it\n"     \
+      "ends a solve only when set below its default.")
 
 #define HVEN_IPM_ADVANCED_OPTIONS_FIELDS(X)                                                        \
     X(acceptance_mode, r_any(),                                                                    \
@@ -153,7 +157,10 @@
       "with them.\n"                                                                               \
       "Barrier-parameter governor.\n"                                                              \
       "\n"                                                                                         \
-      "Default `kMonitored`.")                                                                     \
+      "Default `kMonitored`."                                                                      \
+      "\nThe default search (the experimental `ipm.monotone_barrier`, on since 0.2.1) runs the\n"  \
+      "monotone schedule in place of either governor; kClassicAdaptive turns an unset key\n"       \
+      "off, so that governor runs.")                                                               \
     X(never_monotone, r_any(),                                                                     \
       "Validation-only: no solve reads it. The consent validate() requires to accept a funnel or " \
       "filter test over kClassicAdaptive; refused with kMonitored.\n"                              \
@@ -170,13 +177,11 @@
       "`kMonitored`, which provides the safeguard it opts out of, it is refused,\n"               \
       "whatever `acceptance_mode` is. Default false.")                                             \
     X(restoration_mode, r_any(),                                                                   \
-      "EXPERIMENTAL — kL1Nested and kProximalSwitch (kOff, the default, is not). kL1Nested: "      \
-      "has not won the registered M8 one-field restoration decision, and its STEENBRD point-"      \
-      "quality miss is undiagnosed. kProximalSwitch: not shown to beat or complement "             \
-      "kL1Nested on that battery.\n"                                                               \
+      "EXPERIMENTAL — kProximalSwitch (kL1Nested, the default since 0.2.1, and kOff are not): "    \
+      "not shown to beat or complement kL1Nested.\n"                                               \
       "Restoration strategy.\n"                                                                    \
       "\n"                                                                                         \
-      "Default `kOff`.")                                                                           \
+      "Default `kL1Nested` (`kOff` before 0.2.1).")                                                \
     X(inertia_mode, r_any(),                                                                       \
       "EXPERIMENTAL — kProximalRegularization (kClassic, the default, is not): no battery win"     \
       " on a named problem class, and negative evidence is on record.\n"                           \
@@ -184,11 +189,10 @@
       "\n"                                                                                         \
       "Default `kClassic`. Assumes the exact model Hessian.")                                      \
     X(max_second_order_corrections, r_ge(0.0),                                                     \
-      "EXPERIMENTAL — no isolated battery win for turning it on (comparable solvers ship it "      \
-      "on; here it is off by default).\n"                                                          \
       "Second-order corrections after a first-trial rejection. 0 is off.\n"                        \
       "\n"                                                                                         \
-      "Second-order corrections after a first-trial rejection. Default 0 (off).\n"                 \
+      "Second-order corrections after a first-trial rejection. Default 4 (Ipopt's\n"               \
+      "max_soc; 0 before 0.2.1).\n"                                                                \
       "Must be >= 0.")                                                                             \
     X(max_extended_backtracks, r_ge(0.0),                                                          \
       "EXPERIMENTAL — retire candidate of the selectable-strategies audit, kept: its fate is "     \
@@ -197,7 +201,8 @@
       "Further backtracking trials once the ladder rejects and SOC is exhausted. 0 is off.\n"      \
       "\n"                                                                                         \
       "Further backtracking trials on the same direction once the classic\n"                       \
-      "ladder rejects and SOC is exhausted. Default 0 (off). Must be >= 0.")                       \
+      "ladder rejects and SOC is exhausted. Default 0 (off). Must be >= 0."                        \
+      " Inert under the experimental `ipm.line_search_alpha_min` (on by default since 0.2.1).")    \
     X(watchdog, r_any(),                                                                           \
       "EXPERIMENTAL — no isolated battery win for turning it on.\n"                                \
       "The watchdog (Chamberlain, Powell, Lemarechal and Pedersen 1982).\n"                        \
@@ -207,9 +212,16 @@
       "\n"                                                                                         \
       "Restoration entries allowed per PHASE (each `IpmOptions::phases` entry\n"                   \
       "counts afresh; the SQP's `max_restoration_entries` counts per solve).\n"                    \
-      "Default 2. Must be >= 0; 0 refuses restoration.")                                           \
+      "Default 2. Must be >= 0; 0 refuses restoration. Under the experimental\n"                    \
+      "`ipm.line_search_alpha_min` with `restoration_mode` kL1Nested a phase\n"                      \
+      "that returned to the original problem does not count: only phases that\n"                    \
+      "did not return do (neither W&B 2006 nor Ipopt caps the number of phases;\n"                  \
+      "the iteration limit bounds the solve).")                                                     \
     X(max_line_search_backtracks, r_ge(0.0),                                                       \
-      "Classic backtracking trials per rejected step. Default 2. Must be >= 0.")                   \
+      "Classic backtracking trials per rejected step. Default 2. Must be >= 0."                    \
+      "\nNot read under the experimental `ipm.line_search_alpha_min` (on by default since\n"       \
+      "0.2.1), which bounds a ladder by its minimum step; read under acceptance_mode\n"            \
+      "kClassicMerit.")                                                                            \
     X(backtrack_divisor, r_gt(1.0),                                                                \
       "The divisor applied to the step on each backtrack. Default 2. Must be\n"                    \
       "finite and > 1.")                                                                           \
@@ -222,11 +234,17 @@
     X(optimize_barrier_mode, r_any(),                                                              \
       "EXPERIMENTAL — kProbe (kLoqo, the default, is not): its disclosed bound-pair defect "       \
       "(the predictor's x paired with the current z) is unfixed, and it has no corpus label.\n"    \
-      "Barrier update in the optimality phase. Default `kLoqo`.")                                  \
+      "Barrier update in the optimality phase. Default `kLoqo`."                                   \
+      "\nRead by a free-mode governor only: the default search (the experimental\n"                \
+      "`ipm.monotone_barrier`, on since 0.2.1) has no free mode. kProbe turns an unset\n"          \
+      "`ipm.monotone_barrier` off, so the probe oracle runs.")                                     \
     X(solve_barrier_mode, r_any(),                                                                 \
       "EXPERIMENTAL — kProbe (kLoqo, the default, is not): its disclosed bound-pair defect "       \
       "(the predictor's x paired with the current z) is unfixed, and it has no corpus label.\n"    \
-      "Barrier update in the feasibility phase. Default `kLoqo`.")                                 \
+      "Barrier update in the feasibility phase. Default `kLoqo`."                                  \
+      "\nRead by a free-mode governor only: the default search (the experimental\n"                \
+      "`ipm.monotone_barrier`, on since 0.2.1) has no free mode. kProbe turns an unset\n"          \
+      "`ipm.monotone_barrier` off, so the probe oracle runs.")                                     \
     X(optimize_line_search_mode, r_any(),                                                          \
       "EXPERIMENTAL — the choice among kAugmentedLagrangian, kLagrangian and kL1 (kNone is "       \
       "not experimental): it is kClassicMerit's merit selector, kept only with kClassicMerit "     \
@@ -273,20 +291,28 @@
       "Default `kEqualityMultipliersPrimal`.")                                                     \
     X(inertia_correction_initial, r_gt(0.0),                                                       \
       "The inertia correction's first Hessian shift. Default 1e-5. Must be\n"                      \
-      "finite and > 0.")                                                                           \
+      "finite and > 0."                                                                            \
+      "\nNot read under the experimental `ipm.published_inertia_correction` (on by default\n"      \
+      "since 0.2.1) outside inertia_mode kProximalRegularization.")                                \
     X(inertia_correction_increase, r_gt(1.0),                                                      \
       "The inertia correction's growth factor.\n"                                                  \
       "\n"                                                                                         \
-      "Its growth factor. Default 8. Must be finite and > 1.")                                     \
+      "Its growth factor. Default 8. Must be finite and > 1."                                      \
+      "\nNot read under the experimental `ipm.published_inertia_correction` (on by default\n"      \
+      "since 0.2.1) outside inertia_mode kProximalRegularization.")                                \
     X(inertia_correction_decrease, r_open(0.0, 1.0),                                               \
       "The inertia correction's decay factor between iterations.\n"                                \
       "\n"                                                                                         \
-      "Its decay factor between iterations. Default 0.333333. Must be in (0, 1).")                 \
+      "Its decay factor between iterations. Default 0.333333. Must be in (0, 1)."                  \
+      "\nNot read under the experimental `ipm.published_inertia_correction` (on by default\n"      \
+      "since 0.2.1) outside inertia_mode kProximalRegularization.")                                \
     X(max_inertia_correction_attempts, r_ge(0.0),                                                  \
       "Correction attempts per factorization. 0 disables the ladder.\n"                            \
       "\n"                                                                                         \
       "Correction attempts per factorization. Default 15. Must be >= 0; 0\n"                       \
-      "disables the ladder.")                                                                      \
+      "disables the ladder."                                                                       \
+      "\nNot read under the experimental `ipm.published_inertia_correction` (on by default\n"      \
+      "since 0.2.1) outside inertia_mode kProximalRegularization.")                                \
     X(skip_unperturbed_attempts, r_any(),                                                          \
       "Skip the unperturbed factorization attempt while the last four iterations all needed "      \
       "Hessian perturbation.\n"                                                                    \
@@ -294,9 +320,13 @@
       "Skip the unperturbed factorization attempt, past iteration 6 and on 3 of\n"                 \
       "every 4 iterations, while the last four iterations all needed Hessian\n"                    \
       "perturbation. Saves a factorization known to fail on a persistently\n"                      \
-      "near-singular problem. Default true.")                                                      \
+      "near-singular problem. Default true."                                                       \
+      "\nNot read under the experimental `ipm.published_inertia_correction` (on by default\n"      \
+      "since 0.2.1) outside inertia_mode kProximalRegularization.")                                \
     X(negative_slack_reset, r_gt(0.0),                                                             \
-      "Reset value for a negative slack. Default 1e-12. Must be finite and > 0.")
+      "Reset value for a negative slack. Default 1e-12. Must be finite and > 0."                   \
+      "\nRead only under the experimental `ipm.slack_reset_rule` 0 or 1 (the default since\n"      \
+      "0.2.1 is 2).")
 
 #define HVEN_IPM_OPTIONS_FIELDS(X, G)                                                              \
     G(common, common, false)                                                                       \
@@ -315,8 +345,9 @@
     X(barrier_initial, r_gt(0.0),                                                                  \
       "Initial barrier parameter. Must lie in [barrier_min, barrier_max].\n"                       \
       "\n"                                                                                         \
-      "Initial barrier parameter. Default 1e-3. Must lie in\n"                                     \
-      "[`barrier_min`, `barrier_max`].")                                                           \
+      "Initial barrier parameter. Default 0.1 (1e-3 before 0.2.1). Must lie in\n"                  \
+      "[`barrier_min`, `barrier_max`]. A warm-started solve starts at it too: a smaller value\n"   \
+      "suits a warm start near a solution.")                                                       \
     X(barrier_max, r_gt(0.0),                                                                      \
       "Largest barrier parameter.\n"                                                               \
       "\n"                                                                                         \
@@ -326,7 +357,9 @@
       "\n"                                                                                         \
       "Default 1e-12. Must be finite, > 0 and <= `barrier_max`.")                                  \
     X(fraction_to_boundary, r_open(0.0, 1.0),                                                      \
-      "Fraction-to-boundary factor. Default 0.99. Must be in (0, 1).")                             \
+      "Fraction-to-boundary factor. Default 0.99. Must be in (0, 1)."                              \
+      "\nUnder the experimental `ipm.monotone_barrier` (on by default since 0.2.1) the factor\n"   \
+      "is max(fraction_to_boundary, 1 - mu) (Waechter-Biegler 2006 Eq. (8)).")                     \
     X(bound_push, r_gt(0.0),                                                                       \
       "Absolute interior push of a bounded variable at solve entry, bound_push * max(1, "          \
       "|bound|); also the floor on an inequality row's initial slack.\n"                           \

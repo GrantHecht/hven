@@ -1284,6 +1284,8 @@ struct NonLinearProgram : public NlpAssembly {
 
     void assemble_impl(const CandidatePoint &point, EvalRequest request, KktScatterView kkt,
                        RhsScatterView rhs) override;
+    void assemble_unscaled(const CandidatePoint &point, EvalRequest request, KktScatterView kkt,
+                           RhsScatterView rhs);
     void evaluate_candidate_values_impl(const CandidatePoint &point, CandidateValues out) override;
     void evaluate_candidate_first_order_impl(const CandidatePoint &point,
                                              CandidateFirstOrder out) override;
@@ -1378,6 +1380,39 @@ struct NonLinearProgram : public NlpAssembly {
     /// (a resize moves both sides together) and unsafe (a destroyed matrix
     /// cannot be read).
     Eigen::SparseMatrix<double, Eigen::RowMajor> *analyzed_kkt_matrix_ = nullptr;
+
+  public:
+    /// @brief Row scaling of the constraint blocks, applied by assemble() only (the interior-point
+    /// engine's experimental `ipm.gradient_scaling`): the engine solves with rows s_j c_j(x), so
+    /// assemble() reads the engine's multipliers lambda~ and evaluates the provider at s o lambda~
+    /// (the Lagrangian's adjoint gradient and Hessian are then those of the scaled rows), and
+    /// multiplies the residual blocks and the Jacobian's KKT entries by s afterwards. Empty
+    /// vectors (the default) switch it off; the evaluate_candidate_* entries never apply it.
+    /// @throws std::invalid_argument if a non-empty block's size is not the row count.
+    void set_row_scaling(const VectorXd &eq_rows, const VectorXd &iq_rows);
+    bool row_scaling_active() const noexcept { return row_scaling_active_; }
+    /// @brief Relaxation of the inequality rows (the interior-point engine's experimental
+    /// `ipm.relax_inequality_rows`, W&B 2006 (35) on the rows): the engine solves
+    /// c_I,j(x) <= eps_j, so assemble() subtracts @p eps from the inequality residual block
+    /// (before the row factor). Empty (the default) switches it off; the evaluate_candidate_*
+    /// entries never apply it.
+    /// @throws std::invalid_argument if @p eps is neither empty nor one entry per inequality
+    ///         row, or holds a negative or non-finite entry.
+    void set_inequality_relaxation(const VectorXd &eps);
+    bool inequality_relaxed() const noexcept { return iq_relaxation_.size() != 0; }
+    const VectorXd &inequality_relaxation() const noexcept { return iq_relaxation_; }
+    /// The declared bound each inequality row was formed against
+    /// (NlpProblemModel::inequality_row_bounds), for `ipm.relax_inequality_rows`'s
+    /// max(1, |bound|): set by make_nlp_program from an Nlp's model and re-set by the Problem at
+    /// each interior-point solve entry. Empty for a model or pieces that state c_I(x) <= 0 rows
+    /// directly (their bound is 0).
+    VectorXd source_iq_bounds_;
+
+  private:
+    bool row_scaling_active_ = false;
+    VectorXd iq_relaxation_;
+    VectorXd eq_row_scaling_, iq_row_scaling_;
+    VectorXd scaled_eq_mults_scratch_, scaled_iq_mults_scratch_;
 
     KktLocationTable kkt_table_;
     RhsLocationTable pgx_table_;

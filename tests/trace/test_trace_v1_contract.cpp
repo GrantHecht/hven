@@ -35,6 +35,7 @@
 #include "qp/support/witness_view.h"
 #include "solver/support/iteration_record_eq.h"
 #include "support/console_capture.h"
+#include "support/ipm_v020_search.h"
 #include "trace/support/trace_battery.h"
 
 namespace {
@@ -315,13 +316,17 @@ TEST(TraceV1Contract, V1TheIpmRowIsThePointPlusTheStepThatReachedItAndTheEventIs
             EXPECT_TRUE(hven::test::same_block(*r.ipm_infos[k], *row.ipm)) << "row " << k;
             if (row.step_norm) {
                 // alpha_primal is the length taken: the line search's scale times the
-                // fraction-to-the-boundary maximum, both reported in the diagnostics.
+                // fraction-to-the-boundary maximum, both reported in the diagnostics. So is
+                // alpha_dual; under ipm.undamped_bound_multiplier_step (the default since 0.2.1)
+                // the multipliers of a step that moved the point take the boundary maximum itself.
                 const IpmIterationDiagnostics &d = *row.diagnostics.ipm;
                 ASSERT_TRUE(d.alpha_scale && d.alpha_primal_boundary && d.alpha_dual_boundary);
                 EXPECT_TRUE(
                     bit_equal(*row.ipm->alpha_primal, *d.alpha_scale * *d.alpha_primal_boundary));
                 EXPECT_TRUE(
-                    bit_equal(*row.ipm->alpha_dual, *d.alpha_scale * *d.alpha_dual_boundary));
+                    bit_equal(*row.ipm->alpha_dual, *d.alpha_scale > 0.0
+                                                        ? *d.alpha_dual_boundary
+                                                        : *d.alpha_scale * *d.alpha_dual_boundary));
             }
         }
     }
@@ -382,8 +387,11 @@ struct Maratos final : hven::Nlp {
     std::string name() const override { return "Maratos"; }
 };
 
+// On the v0.2.0 search the correction is a recovery link after a rejected step, so its wins are
+// recovery_depth_histogram[0]. The default search runs it inside the line search
+// (V3TheDefaultSearchsSocRowsAreItsAcceptedCorrections).
 TEST(TraceV1Contract, V3TheSocFlagIsTheRowsWhoseStepASecondOrderCorrectionWon) {
-    IpmOptions o;
+    IpmOptions o = hven::test_support::ipm_v020_search();
     o.advanced.max_second_order_corrections = 4;
     IpmSolver solver(o);
     CaptureSink sink;
@@ -407,6 +415,29 @@ TEST(TraceV1Contract, V3TheSocFlagIsTheRowsWhoseStepASecondOrderCorrectionWon) {
     EXPECT_LE(soc_rows, r.counters.soc_steps);
     EXPECT_LE(watchdog_rows, r.counters.watchdog_activations);
     EXPECT_LE(rolled_back_rows, r.counters.nonfinite_step_rollbacks);
+}
+
+// The 0.2.1 default (ipm.line_search_alpha_min) tries the correction right after the first trial is
+// rejected, inside the line search: a won correction is an accepted step, counted by
+// ipm.second_order_corrections_accepted, and the recovery chain never sees a rejection.
+TEST(TraceV1Contract, V3TheDefaultSearchsSocRowsAreItsAcceptedCorrections) {
+    IpmSolver solver{IpmOptions{}};
+    CaptureSink sink;
+    solver.attach_trace(&sink);
+    Problem problem(std::make_shared<Maratos>());
+    Vec x0(2);
+    x0 << std::cos(0.5), std::sin(0.5);
+    const IpmResult r = solver.solve(problem, x0);
+    ASSERT_EQ(r.status, SolveStatus::kOptimal);
+    const Index accepted =
+        r.counters.diagnostics.experimental.get("ipm.second_order_corrections_accepted");
+    ASSERT_GT(accepted, 0) << "non-vacuous: a correction won";
+    Index soc_rows = 0;
+    for (const CapturedRow &row : sink.rows)
+        soc_rows += row.record.soc.value_or(false) ? 1 : 0;
+    EXPECT_EQ(soc_rows, accepted);
+    EXPECT_LE(soc_rows, r.counters.soc_steps);
+    EXPECT_EQ(r.counters.recovery_depth_histogram[0], 0);
 }
 
 // --- V4: the running factorization count ----------------------------------------
@@ -559,7 +590,9 @@ TEST(TraceV1Contract, TheRowMaximumMultipliersAreOnTheCallersObjectiveScale) {
 
 TEST(TraceV1Contract, ARowNoStepLeftNeverCarriesABarrierObjectiveEvenAtANonzeroBarrierTerm) {
     Problem problem(std::make_shared<Hs071Problem>());
-    IpmOptions o;
+    // The v0.2.0 search: the fixture needs the poisoned factorization to end the solve, and the
+    // 0.2.1 default recovers from it.
+    IpmOptions o = hven::test_support::ipm_v020_search();
     o.common.verbosity = Verbosity::kSilent;
     IpmSolver solver(o);
     // The matrix goes non-finite at iteration 3: its factorization fails and no direction
@@ -769,7 +802,9 @@ TEST(TraceV1Contract, TheStreamIsV1WithContiguousSeqAndOneSidPerSolve) {
                 << line;
             EXPECT_NE(line.find(std::string("\"eng\":\"") + name(e) + "\""), std::string::npos)
                 << line;
-            EXPECT_EQ(line.find("unknown"), std::string::npos) << line;
+            // The quoted token: the counter name ipm.curvature_tests_unknown_pivots contains the
+            // bare word and is in the schema.
+            EXPECT_EQ(line.find("\"unknown\""), std::string::npos) << line;
             const bool sid1 = line.find(",\"sid\":1,") != std::string::npos;
             const bool sid2 = line.find(",\"sid\":2,") != std::string::npos;
             EXPECT_TRUE(sid1 || sid2) << line;
@@ -965,7 +1000,9 @@ TEST(TraceV1Contract, IpmStepNormIsTheDisplacementBetweenTheReportedIterates) {
 // Units: `ipm.mu` is the caller's (the engine value over the objective scale the stream's
 // solve.begin declares), the first record's is the start value, and alpha is the length taken.
 TEST(TraceV1Contract, IpmMuIsInCallerUnitsAndAlphaIsTheLengthTaken) {
-    IpmOptions o;
+    // The v0.2.0 search: this case takes shortened steps there (the alpha check is non-vacuous)
+    // and none under the 0.2.1 default.
+    IpmOptions o = hven::test_support::ipm_v020_search();
     o.objective_scale = 8.0;
     const IpmCarriers c = run_ipm_carriers(battery()[0].make(), battery()[0].start(), o);
     ASSERT_EQ(c.objective_scale, 8.0) << "premise: the solve ran scaled";

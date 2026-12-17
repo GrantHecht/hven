@@ -53,6 +53,8 @@
 #include <hven/detail/ipm/ipm_solver_presets.h>
 #include <hven/ipm/ipm_solver_types.h>
 
+#include "support/ipm_v020_search.h"
+
 using hven::IpmAcceptanceMode;
 using hven::IpmBarrierGovernorMode;
 using hven::IpmOptions;
@@ -80,11 +82,16 @@ InteriorPointSolverPresetFields preset_fields_of(const IpmOptions &s) {
 // and the one non-preset field the event also moved written on top. Nothing
 // else -- if reconstructing the old default needed a tenth write, this helper
 // would have to make it and the dump diff below would say so.
+// The D1 event is stated on the v0.2.0 search (0.2.1 moved the defaults again, below): the
+// pre-D1 default is `classic` + max_iters = 500 with the 0.2.1 defaults put back, and the default
+// it is compared with is the v0.2.0 one.
 IpmOptions pre_d1_default() {
-    IpmOptions o = hven::ipm_preset("classic");
+    IpmOptions o = hven::test_support::ipm_v020_keys(hven::ipm_preset("classic"));
     o.common.max_iterations = 500;
     return o;
 }
+
+IpmOptions v020_default() { return hven::test_support::ipm_v020_search(); }
 
 std::string dump_to_string(const IpmOptions &o) {
     std::ostringstream os;
@@ -129,7 +136,7 @@ void PresetGateExpectFieldsMatch(const IpmOptions &s, const InteriorPointSolverP
 TEST(InteriorPointSolverPresetsTest,
      PresetGateClassicDiffersFromTheDefaultInExactlyTheTwoGlobalizationFields) {
     const IpmOptions classic = hven::ipm_preset("classic");
-    const IpmOptions fresh; // default-constructed -- the post-W2-D1 default
+    const IpmOptions fresh = v020_default(); // the post-W2-D1, pre-0.2.1 default
 
     // The two that moved, asserted in both directions so a future revert of
     // either side fails here rather than passing quietly.
@@ -145,6 +152,18 @@ TEST(InteriorPointSolverPresetsTest,
     fresh_as_fields.acceptance_mode_ = IpmAcceptanceMode::kClassicMerit;
     fresh_as_fields.barrier_governor_ = IpmBarrierGovernorMode::kClassicAdaptive;
     PresetGateExpectFieldsMatch(classic, fresh_as_fields);
+
+    // 0.2.1 moved two more of the nine (the default search: nested l1 restoration and four
+    // second-order corrections); `classic` keeps its literals.
+    const IpmOptions now;
+    InteriorPointSolverPresetFields now_as_fields = preset_fields_of(now);
+    EXPECT_EQ(now_as_fields.restoration_mode_, hven::IpmRestorationMode::kL1Nested);
+    EXPECT_EQ(now_as_fields.max_soc_, 4);
+    now_as_fields.acceptance_mode_ = IpmAcceptanceMode::kClassicMerit;
+    now_as_fields.barrier_governor_ = IpmBarrierGovernorMode::kClassicAdaptive;
+    now_as_fields.restoration_mode_ = hven::IpmRestorationMode::kOff;
+    now_as_fields.max_soc_ = 0;
+    PresetGateExpectFieldsMatch(classic, now_as_fields);
 }
 
 // Instrument 2: THE OFF PROOF. The whole struct, through dump_options(), which
@@ -156,7 +175,7 @@ TEST(InteriorPointSolverPresetsTest,
 TEST(InteriorPointSolverPresetsTest,
      PresetGateClassicPlusFiveHundredReconstructsThePreEventDefault) {
     const std::vector<std::string> before = lines_of(dump_to_string(pre_d1_default()));
-    const std::vector<std::string> after = lines_of(dump_to_string(IpmOptions{}));
+    const std::vector<std::string> after = lines_of(dump_to_string(v020_default()));
 
     ASSERT_EQ(before.size(), after.size()) << "dump_options() must print the same fields for both";
 
@@ -191,4 +210,8 @@ TEST(InteriorPointSolverPresetsTest,
 TEST(InteriorPointSolverPresetsTest, PresetGateThePreEventDefaultStillValidates) {
     EXPECT_NO_THROW(hven::validate(pre_d1_default()));
     EXPECT_NO_THROW(hven::validate(IpmOptions{}));
+    // And `classic` alone, on the 0.2.1 defaults: the keys its classic merit path cannot run
+    // (ipm.line_search_alpha_min, ipm.barrier_model_slope) and the monotone schedule that would
+    // replace its classic adaptive governor read off when unset.
+    EXPECT_NO_THROW(hven::validate(hven::ipm_preset("classic")));
 }

@@ -129,6 +129,33 @@ class BarrierGovernor {
     /// AcceptanceStrategy::append_diagnostics; the no-op default keeps the
     /// classic path bit-identical.
     virtual void append_diagnostics(IpmPhaseReport &report) const { (void)report; }
+
+    /// @brief Whether this governor reads the tiny-step flag itself (Ipopt's tiny_step_flag;
+    /// W&B 2006 §3.9). Default false: the solver then applies the rule's barrier decrease after
+    /// the update. Experimental key `ipm.line_search_alpha_min` only.
+    virtual bool handles_tiny_step_flag() const { return false; }
+
+    /// @brief Raises the tiny-step flag for the NEXT update_barrier call, which consumes it.
+    /// Read only by a governor that handles_tiny_step_flag().
+    void set_tiny_step_flag() {
+        tiny_step_flag_ = true;
+        tiny_step_floor_ = false;
+    }
+
+    /// @brief After an update that consumed the flag: the barrier parameter could not be reduced
+    /// (Ipopt's TINY_STEP_DETECTED, "problem solved to best possible numerical accuracy").
+    bool tiny_step_floor() const { return tiny_step_floor_; }
+
+  protected:
+    /// Reads and clears the tiny-step flag (Ipopt reads and clears tiny_step_flag in its update).
+    bool take_tiny_step_flag() {
+        const bool flag = tiny_step_flag_;
+        tiny_step_flag_ = false;
+        return flag;
+    }
+
+    bool tiny_step_flag_ = false;
+    bool tiny_step_floor_ = false;
 };
 
 } // namespace hven::detail

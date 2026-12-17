@@ -12,28 +12,79 @@ Option names are as in [options-reference.md](options-reference.md), counter nam
 
 *Planned theme: globalization soundness.*
 
-1. **Interior-point line search.** When every backtracking trial of an iteration is rejected and
-   restoration is off (`advanced.restoration_mode` `kOff`, the default), a step is committed
-   without passing the acceptance test, unless a trial evaluation failed in that iteration. The
-   ladder tries `advanced.max_line_search_backtracks` steps (default 2: the full step and half of
+1. **Interior-point line search.** Since 0.2.1 the default search runs
+   `experimental.ipm.line_search_alpha_min` and `kL1Nested` restoration, which close this gap; the
+   rest of this item describes a configuration with the key off. When every backtracking trial of
+   an iteration is rejected and restoration is off (`advanced.restoration_mode` `kOff`), a step is
+   committed without passing the acceptance test, unless a trial evaluation failed in that
+   iteration. The ladder tries `advanced.max_line_search_backtracks` steps (default 2: the full step and half of
    it) and the step committed is the ladder's next one (by default a quarter of the full step).
    - With extended backtracking off (`advanced.max_extended_backtracks` 0, the default), that step
-     was never tested. This happens at the default settings.
+     was never tested. This happened at the v0.2.0 default settings.
    - With extended backtracking on and every extended trial rejected, the committed step is one
      that was tested and rejected: the first extended trial is that same step.
 
    Under `advanced.acceptance_mode` `kFunnel` (not the default) the committed point can lie
    outside the funnel. *Today:* `advanced.restoration_mode` `kL1Nested` or `kProximalSwitch` (both
-   experimental) route that case to restoration instead.
-2. **Interior-point barrier parameter in free mode.** Under the default barrier governor
-   (`advanced.barrier_governor_mode` `kMonitored`), free mode may change the barrier parameter at
+   experimental) route that case to restoration instead, while their entry is permitted. The
+   experimental key `experimental.ipm.line_search_alpha_min` (0.2.1, on by default) closes the
+   gap under `kFilter`, `kFunnel` and `kMerit`: the ladder runs down to a minimum step (it does not
+   read `max_line_search_backtracks`, and tests at most 100 trials) and a ladder that finds no
+   acceptable trial is never committed -- restoration when configured, else the phase stops, as
+   `kAcceptable` at an acceptable iterate or as `kStalled` (stop reason `kStageStalled`). In a
+   multi-phase configuration the next phase may then run from that point. Under the key the
+   filter's and funnel's acceptance comparisons carry Waechter-Biegler 2006's round-off relaxation
+   (section 3.10), and three published exceptions still commit a step the acceptance test did not
+   accept, each counted: the tiny step (section 3.9, `ipm.line_search_tiny_steps`; after two in a
+   row the barrier parameter is reduced, and at its floor the phase stops as above), the
+   watchdog's relaxed step (section 3.2, `ipm.line_search_watchdog_steps`), and the soft
+   feasibility pre-stage of `kL1Nested` restoration (section 3.3.2, `ipm.line_search_soft_steps`,
+   after the filter is augmented with the iterate). The merit test (`kMerit`) has no published
+   round-off relaxation and is not relaxed. The experimental counter `ipm.untested_step_commits`
+   counts the untested commits of a solve.
+
+   Under `kFilter`, `kFunnel` and `kMerit` the line search's model slope -- the switching
+   condition's and the Armijo test's predicted decrease, and the filter's minimum step -- is the
+   Lagrangian's directional derivative, `(grad f + J'lambda + bound terms)'dx + (lambda_I -
+   mu/s)'ds`, while the function the ladder tests is the barrier objective. The two differ by
+   `lambda'(J dx + ds)`, which on a step that satisfies the linearized constraints is `-lambda'c`:
+   away from feasibility, with large multipliers, the model can predict a decrease where the tested
+   function increases (HS99EXP: -1957 against +5.2e7), so the Armijo test is unsatisfiable and the
+   ladder runs out. *Today:* the experimental key `experimental.ipm.barrier_model_slope` (0.2.1,
+   on by default) uses the barrier objective's own directional derivative `grad phi_mu(x)'d`
+   (Waechter-Biegler 2006 Eqs. (19), (20), (23)): the objective term's gradient (objective scaling
+   included; inside a restoration phase the restoration objective's, the nested phase's elastic
+   term included), `-mu/s` on the slacks and the variable bounds' barrier gradient (one-sided
+   damping included), on the fraction-to-boundary scaled step. Not part of the slope: the trial
+   evaluation's slack reset (a row whose constraint is strictly satisfied at the trial takes the
+   slack that closes it; on a row whose current residual is zero its derivative equals the slack
+   term to the accuracy of the linear solve). Lean: `corrected_27b`
+   (`proofs/lean/GlobalizationProofs/IpmConformed.lean`, IC-2) proves the one-dimensional Taylor
+   bound `|phi(alpha) - phi(0) - alpha phi'(0)| <= L alpha^2` on `(0, 1]` for a function whose
+   derivative is `L t`-Lipschitz at 0 -- the shape of Waechter-Biegler 2005 Lemma 3's (27b) for the
+   model `alpha phi'(0)` -- and `T4_27b_fails` (`ModelConsistency.lean`) that (27b) cannot hold for
+   the Lagrangian slope at an infeasible iterate with `lambda'c != 0`. It does not prove that the
+   C++ expression computes `phi'(0)` (the finite-difference tests in
+   `tests/ipm/test_barrier_model_slope.cpp` check that) or that `L` is uniform over a run. A
+   second-order correction's trial is judged on the slope of its own corrected direction (as
+   without the key), not on the original direction's as Waechter-Biegler 2006 A-5.7 states.
+2. **Interior-point barrier parameter in free mode.** Since 0.2.1 the default search has no free
+   mode (`experimental.ipm.monotone_barrier`, on by default); this item describes the key off.
+   Under the barrier governor `kMonitored`, free mode may change the barrier parameter at
    every iteration. The acceptance state (the filter, or the funnel under `kFunnel`) is reset only
    when a monotone barrier subproblem begins: at the switch to monotone mode and at each decrease
    of the parameter there. A change of the parameter in free mode, and the return to free mode, do
    not reset it, so trials are judged against entries recorded under earlier values of the
-   parameter.
-3. **Interior-point restoration exits (only where restoration is on).** Restoration is off by
-   default. The presets `filter_l1`, `soc_recovery_l1` and `merit_l1` select the nested l1 mode
+   parameter. The experimental key `experimental.ipm.acceptance_reset_on_free_mu` (0.2.1, off by
+   default) empties the filter at every free-mode iteration instead -- Nocedal, Waechter and Waltz
+   2009, section 5: in the free mode the line search enforces progress in "a filter (without
+   history)" for the current barrier problem, and global convergence there is the governor's own
+   progress test (their Algorithm A). The filter's clear budget, its theta bounds and a
+   restoration stash are kept, and a nested restoration phase is not affected. The funnel's width
+   bounds the constraint violation only, which does not depend on the barrier parameter, and is
+   not reset. Counted by `ipm.acceptance_free_mu_resets`.
+3. **Interior-point restoration exits (only where restoration is on).** Since 0.2.1 the default
+   is the nested l1 mode (`kL1Nested`). The presets `filter_l1`, `soc_recovery_l1` and `merit_l1` select the nested l1 mode
    (`kL1Nested`) and `soc_proximal` the proximal mode (`kProximalSwitch`); setting
    `advanced.restoration_mode` selects them too.
    - In both modes, when the restoration subproblem converges at a point within
@@ -105,9 +156,11 @@ Option names are as in [options-reference.md](options-reference.md), counter nam
     - the restoration phase funnel's absolute width floor;
     - the switch to regularized curvature (`advanced.restoration_curvature`
       `kModelThenRegularized`, the default; `kModel` turns the switch off).
-12. **Interior-point funnel update.** Under `kFunnel` the funnel width update uses a different form
-    from the one in the published method (`detail/ipm/globalization/funnel_acceptance.h`). The
-    default `kFilter` is not affected.
+12. **Interior-point funnel update.** Under `kFunnel` with `experimental.ipm.line_search_alpha_min`
+    false, the funnel width update uses a different form from the one in the published method
+    (`detail/ipm/globalization/funnel_acceptance.h`). With the key on (the default since 0.2.1) the
+    update is the published one, Kiessling-Leyffer-Vanaret Eq. (13). The default `kFilter` is not
+    affected.
 
 ## Termination and reporting
 
@@ -248,9 +301,11 @@ experimental options).*
     default acceptance path (`acceptance_mode` `kFilter`) does not read. Only whether it is `kNone`
     matters there; its other values matter under `kClassicMerit`.
 27. **Experimental and work-in-progress options.**
-    - The options reference labels 37 option rows EXPERIMENTAL or WORK IN PROGRESS, five of them
+    - The options reference labels 54 option rows EXPERIMENTAL or WORK IN PROGRESS, five of them
       WORK IN PROGRESS.
-    - The experimental registry holds six SQP-scope keys, all off by default.
+    - The experimental registry holds 25 keys: nine SQP-scope keys, all off by default, and 16
+      interior-point keys, ten of which are on by default since 0.2.1 (the nine boolean keys of
+      the default search and `ipm.slack_reset_rule = 2`; CHANGELOG.md).
     - `advanced.max_extended_backtracks` (interior-point, default 0) is labeled a retire candidate,
       to be decided together with item 1.
     - What may change, and when, is in [stability.md](stability.md).

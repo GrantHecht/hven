@@ -58,6 +58,8 @@ using hven::detail::kFilterGammaTheta;
 using hven::detail::kFilterMaxResets;
 using hven::detail::kFilterResetTrigger;
 using hven::detail::kKappaResto;
+using hven::detail::kThetaMaxFact;
+using hven::detail::kThetaMinFact;
 using HvenTest::pm;
 
 // Priming: run the FIRST is_iterate_acceptable() so the base captures θ₀ and
@@ -330,6 +332,95 @@ TEST(FilterAcceptance, FTypeAcceptDoesNotAugment) {
 }
 
 // ===========================================================================
+// W&B 2006 step A-7 (set_published_filter_augmentation; experimental
+// ipm.line_search_alpha_min): after an accepted step the filter is augmented
+// unless (19), read WITHOUT the θ_min gate, and (20) both hold at it. Acceptance
+// (A-5.4) keeps its θ_min gate. Each case runs both settings: key = false is the
+// v0.2.0 rule (every H-type accept augments), key = true the published one.
+// θ₀ = 1 ⇒ θ_min = 1e-4. φ_c = 10 throughout; (19): α·(m_f/α)^2.3 > θ_c^1.1 at α = 1; m_f is
+// predicted_reduction.objective (pm's second argument).
+// ===========================================================================
+
+// θ_c = 0.5 > θ_min, m_f = 1: (19) 1 > 0.5^1.1 = 0.467 holds; trial (θ 0.4, φ 9):
+// (20) 9 ≤ 10 − 1e-8 holds. Acceptance is Case II (θ_c > θ_min): (18b)
+// 9 ≤ 10 − 1e-8·0.5 ⇒ ACCEPT. A-7: (19) and (20) hold ⇒ the filter is unchanged
+// under the published rule; v0.2.0 augmented it with (10 − 1e-8·0.5, (1 − 1e-5)·0.5).
+TEST(FilterAcceptance, A7AboveThetaMinSwitchingAndArmijoHoldLeavesTheFilterUnchanged) {
+    for (const bool key : {false, true}) {
+        FilterAcceptance a;
+        a.set_published_filter_augmentation(key);
+        FilterPrimeCeilingReject(a, 1.0);
+        EXPECT_TRUE(a.is_iterate_acceptable(pm(0.5, 10.0, 0.0), pm(0.4, 9.0, 0.0),
+                                            pm(0.0, 1.0, 0.0), 1.0, 1.0))
+            << "key " << key;
+        EXPECT_EQ(a.filter_size(), key ? 0u : 1u) << "key " << key;
+        if (!key) {
+            const auto [phi_add, theta_add] = a.filter_entry(0);
+            EXPECT_DOUBLE_EQ(phi_add, 10.0 - kFilterGammaPhi * 0.5);
+            EXPECT_DOUBLE_EQ(theta_add, (1.0 - kFilterGammaTheta) * 0.5);
+        }
+        // The same accepted step through the solver's retraction pair: nothing to give back
+        // under the key, the v0.2.0 entry otherwise.
+        a.retract_last_acceptance();
+        EXPECT_EQ(a.filter_size(), 0u) << "key " << key;
+    }
+}
+
+// θ_c = 0.5 > θ_min. (a) m_f = 1, (19) holds; trial (θ 0.1, φ 10.5): (20) fails
+// (10.5 > 10), (18a) 0.1 ≤ 0.499995 holds (φ ceiling: log10(0.5) < 6) ⇒ ACCEPT, augment.
+// (b) m_f = 0.1: (19) 0.1^2.3 = 0.005 < 0.467 fails; trial (θ 0.4, φ 9): (20) would hold,
+// (18b) holds ⇒ ACCEPT, augment. Both settings augment both: A-7 asks for (19) AND (20).
+TEST(FilterAcceptance, A7AboveThetaMinAugmentsWhenSwitchingOrArmijoFails) {
+    for (const bool key : {false, true}) {
+        FilterAcceptance a;
+        a.set_published_filter_augmentation(key);
+        FilterPrimeCeilingReject(a, 1.0);
+        EXPECT_TRUE(a.is_iterate_acceptable(pm(0.5, 10.0, 0.0), pm(0.1, 10.5, 0.0),
+                                            pm(0.0, 1.0, 0.0), 1.0, 1.0))
+            << "key " << key;
+        ASSERT_EQ(a.filter_size(), 1u) << "key " << key;
+        const auto [phi_add, theta_add] = a.filter_entry(0);
+        EXPECT_DOUBLE_EQ(phi_add, 10.0 - kFilterGammaPhi * 0.5);
+        EXPECT_DOUBLE_EQ(theta_add, (1.0 - kFilterGammaTheta) * 0.5);
+
+        FilterAcceptance b;
+        b.set_published_filter_augmentation(key);
+        FilterPrimeCeilingReject(b, 1.0);
+        EXPECT_TRUE(b.is_iterate_acceptable(pm(0.5, 10.0, 0.0), pm(0.4, 9.0, 0.0),
+                                            pm(0.0, 0.1, 0.0), 1.0, 1.0))
+            << "key " << key;
+        EXPECT_EQ(b.filter_size(), 1u) << "key " << key;
+    }
+}
+
+// θ_c = 1e-5 ≤ θ_min: acceptance and augmentation are the v0.2.0 ones under both settings.
+// (a) m_f = 0.01: (19) 0.01^2.3 = 2.5e-5 > (1e-5)^1.1 = 3.2e-6 holds; trial (1e-6, 9.9999)
+//     passes (20) ⇒ F-type ACCEPT, no augment.
+// (b) m_f = 0.01, trial (1e-6, 20): (19) holds, (20) fails ⇒ REJECTED (Case I), although
+//     (18a) 1e-6 ≤ 0.99999e-5 holds -- the θ_min gate of acceptance is unchanged.
+// (c) m_f = 0: (19) fails; trial (1e-6, 10): (18a) holds ⇒ H-type ACCEPT, augment.
+TEST(FilterAcceptance, A7AtOrBelowThetaMinIsTheV020Rule) {
+    for (const bool key : {false, true}) {
+        FilterAcceptance a;
+        a.set_published_filter_augmentation(key);
+        FilterPrimeCeilingReject(a, 1.0);
+        EXPECT_TRUE(a.is_iterate_acceptable(pm(1.0e-5, 10.0, 0.0), pm(1.0e-6, 9.9999, 0.0),
+                                            pm(0.0, 0.01, 0.0), 1.0, 1.0))
+            << "key " << key;
+        EXPECT_EQ(a.filter_size(), 0u) << "key " << key;
+        EXPECT_FALSE(a.is_iterate_acceptable(pm(1.0e-5, 10.0, 0.0), pm(1.0e-6, 20.0, 0.0),
+                                             pm(0.0, 0.01, 0.0), 1.0, 1.0))
+            << "key " << key;
+        EXPECT_EQ(a.filter_size(), 0u) << "key " << key;
+        EXPECT_TRUE(FilterHType(a, 1.0e-5, 10.0, 1.0e-6, 10.0)) << "key " << key;
+        ASSERT_EQ(a.filter_size(), 1u) << "key " << key;
+        const auto [phi_add, theta_add] = a.filter_entry(0);
+        EXPECT_DOUBLE_EQ(phi_add, 10.0 - kFilterGammaPhi * 1.0e-5);
+        EXPECT_DOUBLE_EQ(theta_add, (1.0 - kFilterGammaTheta) * 1.0e-5);
+    }
+}
+
+// ===========================================================================
 // θ_max ceiling rejects before the filter (or the counters) is consulted.
 // ===========================================================================
 
@@ -588,6 +679,159 @@ TEST(FilterAcceptance, ResetClearsEverythingAndReArms) {
     EXPECT_DOUBLE_EQ(theta_add, (1.0 - kFilterGammaTheta) * 2.0);
 }
 
+// Under set_fixed_switching_bounds (experimental ipm.line_search_alpha_min) the clear budget is
+// the phase's: a barrier-parameter reset() keeps the count, reset_phase() zeroes it. Off the key
+// every reset() zeroes it (v0.2.0).
+TEST(FilterAcceptance, ClearBudgetSpansThePhaseUnderFixedSwitchingBounds) {
+    for (const bool key : {false, true}) {
+        FilterAcceptance a;
+        a.set_fixed_switching_bounds(key);
+        FilterPrimeCeilingReject(a, 4.0);
+        ASSERT_TRUE(FilterHType(a, 4.0, 20.0, 1.0, 20.0)); // seed E
+        for (int i = 1; i <= kFilterResetTrigger; ++i) {
+            FilterMembershipReject(a);
+            FilterFTypeAccept(a);
+        }
+        ASSERT_EQ(a.filter_resets(), 1) << "key " << key;
+
+        a.reset(); // a barrier-parameter event
+        EXPECT_EQ(a.filter_resets(), key ? 1 : 0) << "key " << key;
+        // The next acceptance test runs the lazy initialize_bounds (a ceiling reject, as in
+        // FilterPrimeCeilingReject, whose zero-count check does not hold on the key).
+        EXPECT_FALSE(a.is_iterate_acceptable(pm(4.0, 0.0, 0.0), pm(8.0e4, 0.0, 0.0),
+                                             pm(0.0, 0.0, 0.0), 1.0, 1.0));
+        EXPECT_EQ(a.filter_resets(), key ? 1 : 0) << "key " << key;
+
+        a.reset_phase(); // a phase begin
+        EXPECT_EQ(a.filter_resets(), 0) << "key " << key;
+    }
+}
+
+// ===========================================================================
+// The free-mode barrier hook (experimental ipm.acceptance_reset_on_free_mu): the
+// stored pairs carry phi of an earlier barrier parameter and are discarded; the
+// clear budget, the theta bounds and the stash are not touched.
+// ===========================================================================
+
+// BRITGAS, iteration 82 -> 83 (the measured stall, ipm-diag FINDING 4): an H-type
+// accept at mu = 1e-12 stored the margined pair of (theta = 4.18e-5,
+// phi = -1.2571e-7); the governor's free mode then raised mu to 8.727e-10, at which
+// the current point reads (theta = 5.2e-2, phi = 1.45e-7) -- inside the stale
+// filter, so every trial that improves on the current point in one coordinate
+// only is dominated by the stored pair. After the hook the same trial is accepted.
+TEST(FilterAcceptance, FreeModeHookDiscardsTheStaleBarrierHistory) {
+    FilterAcceptance a;
+    FilterPrimeCeilingReject(a, 4.18e-5);
+    ASSERT_TRUE(FilterHType(a, 4.18e-5, -1.2571e-7, 4.0e-5, -1.2571e-7)); // seed at mu = 1e-12
+    ASSERT_EQ(a.filter_size(), 1u);
+    // mu moved: the current point and a trial that reduces theta by 1 % at a slightly
+    // lower phi -- acceptable to the current point, dominated by the stale pair.
+    for (double scale = 1.0; scale >= 1e-12; scale *= 0.5)
+        EXPECT_FALSE(
+            FilterHType(a, 5.2e-2, 1.45e-7, 5.2e-2 * (1.0 - 1e-2 * scale), 1.45e-7 - 1e-9 * scale))
+            << "rung " << scale;
+    EXPECT_TRUE(a.reset_barrier_history());
+    EXPECT_EQ(a.filter_size(), 0u);
+    EXPECT_TRUE(FilterHType(a, 5.2e-2, 1.45e-7, 5.2e-2 * (1.0 - 1e-2), 1.45e-7 - 1e-9));
+    EXPECT_TRUE(a.reset_barrier_history()) << "the H-type accept stored the current pair";
+    EXPECT_EQ(a.filter_size(), 0u);
+    EXPECT_FALSE(a.reset_barrier_history()) << "nothing stored: nothing discarded";
+}
+
+TEST(FilterAcceptance, FreeModeHookKeepsTheClearBudgetAndTheThetaBounds) {
+    FilterAcceptance a;
+    FilterPrimeCeilingReject(a, 4.0);
+    ASSERT_TRUE(FilterHType(a, 4.0, 20.0, 1.0, 20.0)); // seed E
+    for (int i = 1; i <= kFilterResetTrigger; ++i) {
+        FilterMembershipReject(a);
+        FilterFTypeAccept(a);
+    }
+    ASSERT_EQ(a.filter_resets(), 1); // the heuristic cleared once
+    ASSERT_TRUE(FilterHType(a, 4.0, 20.0, 1.0, 20.0));
+    FilterMembershipReject(a);
+    FilterFTypeAccept(a);
+    ASSERT_EQ(a.successive_filter_rejections(), 1);
+    const double theta_min = a.theta_min();
+    const double theta_max = a.theta_max();
+
+    EXPECT_TRUE(a.reset_barrier_history());
+    EXPECT_EQ(a.filter_size(), 0u);
+    EXPECT_EQ(a.successive_filter_rejections(), 0) << "the streak referred to the gone entries";
+    EXPECT_EQ(a.filter_resets(), 1) << "the clear budget is neither consumed nor replenished";
+    EXPECT_EQ(a.theta_min(), theta_min);
+    EXPECT_EQ(a.theta_max(), theta_max);
+    // The bounds stay initialized: a trial above the old theta_max is still refused at the
+    // ceiling (a reset() would re-arm theta_0 from the next current point instead).
+    EXPECT_FALSE(FilterHType(a, 1e6, 20.0, theta_max * 1.5, 20.0));
+}
+
+TEST(FilterRestoration, FreeModeHookKeepsTheStash) {
+    FilterAcceptance a;
+    FilterPrimeCeilingReject(a, 4.0);
+    ASSERT_TRUE(FilterHType(a, 4.0, 20.0, 1.0, 20.0));
+    a.notify_switch_to_feasibility(pm(2.0, 15.0, 0.0));
+    const std::size_t stashed = a.stashed_filter_size();
+    ASSERT_GT(stashed, 0u);
+    a.reset_barrier_history();
+    EXPECT_TRUE(a.in_feasibility_phase());
+    EXPECT_EQ(a.stashed_filter_size(), stashed);
+}
+
+// θ_min/θ_max across a restoration phase (v0.2.1 E1). The nested l1 phase's first iterate is
+// feasible for its own problem (θ₀ = 0), so the phase derives θ_max = 1e4; the original problem
+// stood at θ₀ = 5e4 (θ_max = 5e8). With set_restore_switching_bounds_on_return the return puts
+// the original pair back, and a trial of the original problem at θ = 1.5e4 -- an h-type
+// reduction from 2e4, acceptable to the restored filter (its exit entry is at θ ≈ 2e4) -- is no
+// longer refused at the phase's ceiling.
+TEST(FilterRestoration, ReturnPutsTheOriginalThetaBoundsBack) {
+    FilterAcceptance a;
+    a.set_restore_switching_bounds_on_return(true);
+    FilterPrimeCeilingReject(a, 5.0e4);
+    a.notify_switch_to_feasibility(pm(5.0e4, 0.0, 0.0));
+    FilterPrimeCeilingReject(a, 0.0);
+    EXPECT_EQ(a.theta_max(), kThetaMaxFact) << "the phase derives its own pair";
+    a.notify_switch_to_optimality(pm(2.0e4, 0.0, 0.0));
+    EXPECT_EQ(a.theta_min(), kThetaMinFact * 5.0e4);
+    EXPECT_EQ(a.theta_max(), kThetaMaxFact * 5.0e4);
+    EXPECT_TRUE(FilterHType(a, 2.0e4, 0.0, 1.5e4, 0.0));
+}
+
+// Not asked (the proximal switch off the experimental `ipm.line_search_alpha_min`): the phase's
+// pair stays in force after the return, as in v0.2.0.
+TEST(FilterRestoration, ReturnKeepsThePhasesThetaBoundsWhenNotAsked) {
+    FilterAcceptance a;
+    FilterPrimeCeilingReject(a, 5.0e4);
+    a.notify_switch_to_feasibility(pm(5.0e4, 0.0, 0.0));
+    FilterPrimeCeilingReject(a, 0.0);
+    a.notify_switch_to_optimality(pm(2.0e4, 0.0, 0.0));
+    EXPECT_EQ(a.theta_max(), kThetaMaxFact);
+    EXPECT_FALSE(FilterHType(a, 2.0e4, 0.0, 1.5e4, 0.0));
+}
+
+// Under set_fixed_switching_bounds (experimental `ipm.line_search_alpha_min`, v0.2.1 E1) each
+// phase keeps its pair across mu events: the original problem's from θ₀ = 5e4, the restoration
+// phase's own from its θ₀ = 0 (Ipopt's restoration acceptor is initialized per restoration
+// call); the return restores the original pair and reset_phase() derives a new one.
+TEST(FilterRestoration, FixedBoundsHoldPerPhaseAcrossMuEvents) {
+    FilterAcceptance a;
+    a.set_fixed_switching_bounds(true);
+    a.set_restore_switching_bounds_on_return(true);
+    FilterPrimeCeilingReject(a, 5.0e4);
+    a.reset();
+    FilterHType(a, 3.0, 0.0, 2.0, 0.0);
+    EXPECT_EQ(a.theta_max(), kThetaMaxFact * 5.0e4);
+    a.notify_switch_to_feasibility(pm(5.0e4, 0.0, 0.0));
+    FilterPrimeCeilingReject(a, 0.0);
+    a.reset();
+    FilterHType(a, 3.0, 0.0, 2.0, 0.0);
+    EXPECT_EQ(a.theta_max(), kThetaMaxFact) << "the phase's own pair, kept across its mu event";
+    a.notify_switch_to_optimality(pm(2.0e4, 0.0, 0.0));
+    EXPECT_EQ(a.theta_max(), kThetaMaxFact * 5.0e4);
+    a.reset_phase();
+    FilterPrimeCeilingReject(a, 2.0);
+    EXPECT_EQ(a.theta_max(), kThetaMaxFact * 2.0);
+}
+
 // ===========================================================================
 // Restoration-exit test (Ipopt IpRestoConvCheck / IpRestoFilterConvCheck):
 //   θ_trial ≤ max(kKappaResto·θ_ref, restoration_constraint_tol_)   (Tmax floor)
@@ -662,6 +906,38 @@ TEST(FilterRestoration, ExitStashedFilterRejectsOtherwisePassingTrial) {
     EXPECT_FALSE(a.is_infeasibility_sufficiently_reduced(pm(1.0, 10.0, 0.0), pm(0.5, 5.0, 0.0)));
 }
 
+// The nested l1 phase's return test is Ipopt's TestOrigProgress, which tests the frozen entry
+// iterate with IsAcceptableToCurrentIterate(..., called_from_restoration = true): no barrier-
+// objective ceiling. Entry/reference (θ=1, φ=10); trial (θ=0.5, φ=1e9): log10(1e9 − 10) ≈ 9 >
+// 5 + 1 would trip the ceiling, but floor (0.5 ≤ 0.9), stash (θ below the entry pair) and the θ
+// margin (0.5 ≤ 0.99999) all pass ⇒ EXIT under the nested test; the other callers keep it.
+TEST(FilterRestoration, TheNestedReturnTestHasNoBarrierObjectiveCeiling) {
+    for (const bool nested : {false, true}) {
+        SCOPED_TRACE(nested);
+        FilterAcceptance a;
+        a.set_nested_return_test(nested);
+        a.notify_switch_to_feasibility(pm(1.0, 10.0, 0.0));
+        EXPECT_EQ(a.is_infeasibility_sufficiently_reduced(pm(1.0, 10.0, 0.0), pm(0.5, 1.0e9, 0.0)),
+                  nested);
+    }
+}
+
+// The nested return test has no kappa_resto floor of its own: the solver applies Ipopt's on the
+// max-norm. Entry/reference (θ=1, φ=10); trial (θ=0.95, φ=9): above the floor 0.9, but the stash
+// (φ below the entry pair) and the θ margin (0.95 ≤ 0.99999) pass ⇒ EXIT only under the nested
+// test (contrast ExitRelativeFloorRejects).
+TEST(FilterRestoration, TheNestedReturnTestLeavesTheKappaRestoTestToTheSolver) {
+    for (const bool nested : {false, true}) {
+        SCOPED_TRACE(nested);
+        FilterAcceptance a;
+        a.set_nested_return_test(nested);
+        a.notify_switch_to_feasibility(pm(1.0, 10.0, 0.0));
+        EXPECT_EQ(a.is_infeasibility_sufficiently_reduced(pm(1.0, 10.0, 0.0),
+                                                          pm(kKappaResto + 0.05, 9.0, 0.0)),
+                  nested);
+    }
+}
+
 // ===========================================================================
 // Stash / restore round-trip. Entry augments + stashes the optimality filter,
 // reinitializing fresh working state; exit restores it and augments with the
@@ -693,6 +969,23 @@ TEST(FilterRestoration, StashRestoreRoundTrip) {
         const auto [phi1, theta1] = a.filter_entry(1); // exit pair added
         EXPECT_DOUBLE_EQ(phi1, 20.0 - kFilterGammaPhi * 0.5);
         EXPECT_DOUBLE_EQ(theta1, (1.0 - kFilterGammaTheta) * 0.5);
+    }
+}
+
+// The nested l1 return adds no exit pair (WB06 Algorithm A step A-9: only the entry pair is
+// added; Ipopt adds nothing on the return). Same transitions as StashRestoreRoundTrip: under the
+// nested return the restored filter holds the entry pair alone; otherwise the exit pair too.
+TEST(FilterRestoration, TheNestedReturnAddsNoExitPair) {
+    for (const bool nested : {false, true}) {
+        SCOPED_TRACE(nested);
+        FilterAcceptance a;
+        a.set_nested_return_test(nested);
+        a.notify_switch_to_feasibility(pm(2.0, 8.0, 0.0));
+        a.notify_switch_to_optimality(pm(0.5, 20.0, 0.0));
+        ASSERT_EQ(a.filter_size(), nested ? 1u : 2u);
+        const auto [phi0, theta0] = a.filter_entry(0);
+        EXPECT_DOUBLE_EQ(phi0, 8.0 - kFilterGammaPhi * 2.0);
+        EXPECT_DOUBLE_EQ(theta0, (1.0 - kFilterGammaTheta) * 2.0);
     }
 }
 
