@@ -268,6 +268,7 @@ class ProblemState {
                 core_ = std::move(core);
             }
             program_->source_absent_bounds_ = nlp_model_->absent_bounds();
+            program_->source_iq_bounds_ = nlp_model_->inequality_row_bounds();
             return *program_;
         case Kind::kModel:
             // Every refusal first, and the program built whole before anything is

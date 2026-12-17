@@ -1047,6 +1047,12 @@ class IpmSolverImpl {
     /// row factors are installed on the model (NonLinearProgram::set_row_scaling). Off, the model
     /// carries no row scaling. Once per solve.
     void install_gradient_scaling(const Eigen::VectorXd &x);
+    /// The experimental `ipm.relax_inequality_rows` (W&B 2006 (35) on the rows; Ipopt's
+    /// OrigIpoptNLP::relax_bounds on d_L/d_U): row j is relaxed by
+    /// min(1e-4, bound_relax_factor * max(1, |b_j|)), b_j the declared bound it was formed against
+    /// (0 for rows stated as c_I(x) <= 0) and 1e-4 Ipopt's constr_viol_tol cap, in the caller's
+    /// units (before the gradient-scaling row factor). Off, or a zero factor, installs nothing.
+    void install_inequality_relaxation();
     /// Engine rows -> the caller's: lambda_caller = s o lambda_engine (the objective scale is
     /// divided out by the callers), c_caller = c_engine / s. No-op without row scaling. @p
     /// eq_offset: the first equality row @p lambda_e / @p ce hold.

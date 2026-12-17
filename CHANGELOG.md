@@ -26,8 +26,10 @@
   which is computed before the event). Id 19 is the SQP branch's key.
 - **Added: experimental `ipm.relax_inequality_rows` (id 20; off by default).** Waechter-Biegler
   2006 (35) applied to the rows, as Ipopt relaxes d_L/d_U: the engine's inequality rows
-  c_I(x) <= 0 become c_I(x) <= bound_relax_factor, giving opposed row pairs (NET3) a strict
-  interior. The tolerances read the relaxed rows; the result's constraint values and the
+  c_I(x) <= 0 become c_I(x) <= eps_j, eps_j = min(1e-4, bound_relax_factor * max(1, |b_j|)) with
+  b_j the bound the row was declared with (Ipopt's relax_bounds on d_L/d_U, its constr_viol_tol
+  cap; applied in the caller's units before the `ipm.gradient_scaling` row factor), giving
+  opposed row pairs (NET3) a strict interior. The tolerances read the relaxed rows; the result's constraint values and the
   iteration events are measured against the original rows. Inert at bound_relax_factor 0.
 
 ## 0.2.0 — M8: the interface break and the final API round

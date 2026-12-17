@@ -7344,7 +7344,7 @@ void hven::detail::IpmSolverImpl::unscale_reported_outputs() {
     // was evaluated at would report an objective and duals belonging to no
     // problem.
     const double scale = this->solve_obj_scale_;
-    if (scale == 1.0 && !this->grad_scaling_.active && this->nlp_->inequality_relaxation() == 0.0) {
+    if (scale == 1.0 && !this->grad_scaling_.active && !this->nlp_->inequality_relaxed()) {
         // The default, and the one case where the division would be the only
         // floating-point operation on this path. Skipped so the default path
         // is not merely bit-identical but arithmetically untouched.
@@ -7366,9 +7366,10 @@ void hven::detail::IpmSolverImpl::unscale_row_blocks(Eigen::VectorXd *lambda_e,
                                                      Eigen::VectorXd *ci) const {
     const detail::ProblemScaling &g = this->grad_scaling_;
     // `ipm.relax_inequality_rows`: the caller's rows are the ORIGINAL ones, c_I = c_I~ + eps.
-    const double eps = this->nlp_->inequality_relaxation();
-    if (eps > 0.0 && !g.active && ci != nullptr && ci->size() == this->inequal_cons_)
-        ci->array() += eps;
+    const Eigen::VectorXd &eps = this->nlp_->inequality_relaxation();
+    const bool relaxed = eps.size() != 0 && ci != nullptr && ci->size() == eps.size();
+    if (relaxed && !g.active)
+        ci->array() += eps.array();
     if (!g.active)
         return;
     // A block is converted only at the width the factors were taken over (equal_cons_ rows, or
@@ -7385,8 +7386,28 @@ void hven::detail::IpmSolverImpl::unscale_row_blocks(Eigen::VectorXd *lambda_e,
     mul(lambda_i, g.ineq_rows);
     div(ce, g.eq_rows);
     div(ci, g.ineq_rows);
-    if (eps > 0.0 && ci != nullptr && ci->size() == this->inequal_cons_)
-        ci->array() += eps;
+    if (relaxed)
+        ci->array() += eps.array();
+}
+
+void hven::detail::IpmSolverImpl::install_inequality_relaxation() {
+    const double f = opts_.bound_relax_factor;
+    if (!this->experimental_.relax_inequality_rows || !(f > 0.0) || this->inequal_cons_ == 0) {
+        this->nlp_->set_inequality_relaxation(Eigen::VectorXd());
+        return;
+    }
+    // Ipopt's cap is its constr_viol_tol (1e-4, the unscaled termination bound
+    // caller_unit_tests_pass applies); its relaxation runs on the unscaled bounds, before the
+    // NLP scaling, as assemble() applies eps before the row factor.
+    constexpr double kRelaxationCap = 1e-4;
+    const Eigen::VectorXd &b = this->nlp_->source_iq_bounds_;
+    const bool have_bounds = b.size() == this->inequal_cons_;
+    Eigen::VectorXd eps(this->inequal_cons_);
+    for (Index j = 0; j < this->inequal_cons_; ++j) {
+        const double bound = have_bounds ? b[j] : 0.0;
+        eps[j] = std::min(kRelaxationCap, f * std::max(1.0, std::abs(bound)));
+    }
+    this->nlp_->set_inequality_relaxation(eps);
 }
 
 void hven::detail::IpmSolverImpl::install_gradient_scaling(const Eigen::VectorXd &x) {
@@ -8011,8 +8032,7 @@ hven::IpmResult hven::detail::IpmSolverImpl::run_phase_sequence(NonLinearProgram
     // call evaluates anything.
     this->install_gradient_scaling(x_solver);
     // The experimental `ipm.relax_inequality_rows`: c_I(x) <= bound_relax_factor (W&B 2006 (35)).
-    this->nlp_->set_inequality_relaxation(
-        this->experimental_.relax_inequality_rows ? opts_.bound_relax_factor : 0.0);
+    this->install_inequality_relaxation();
 
     // THE SOLVE'S OPENING LINE (`ipm.solve.begin`, M6 W4 T4), placed after every
     // argument refusal and after the variable treatment settled the dimensions:

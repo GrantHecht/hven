@@ -2828,10 +2828,14 @@ void hven::detail::NonLinearProgram::set_row_scaling(const VectorXd &eq_rows,
     this->row_scaling_active_ = eq_rows.size() != 0 || iq_rows.size() != 0;
 }
 
-void hven::detail::NonLinearProgram::set_inequality_relaxation(double eps) {
-    if (!std::isfinite(eps) || eps < 0.0)
+void hven::detail::NonLinearProgram::set_inequality_relaxation(const VectorXd &eps) {
+    if (eps.size() != 0 && eps.size() != this->inequal_cons_)
         throw std::invalid_argument(
-            fmt::format("set_inequality_relaxation: eps must be finite and >= 0, got {}", eps));
+            fmt::format("set_inequality_relaxation: {} entries for {} inequality rows", eps.size(),
+                        this->inequal_cons_));
+    if (eps.size() != 0 && !(eps.allFinite() && (eps.array() >= 0.0).all()))
+        throw std::invalid_argument(
+            "set_inequality_relaxation: every entry must be finite and >= 0");
     this->iq_relaxation_ = eps;
 }
 
@@ -2839,9 +2843,10 @@ void hven::detail::NonLinearProgram::assemble_impl(const CandidatePoint &point, 
                                                    KktScatterView kkt, RhsScatterView rhs) {
     if (!this->row_scaling_active_) [[likely]] {
         this->assemble_unscaled(point, request, kkt, rhs);
-        if (this->iq_relaxation_ > 0.0 && has_request(request, EvalRequest::kConstraintValues) &&
+        if (this->iq_relaxation_.size() != 0 &&
+            has_request(request, EvalRequest::kConstraintValues) &&
             rhs.inequality_residuals.size == this->inequal_cons_)
-            arena_vector(rhs.inequality_residuals).array() -= this->iq_relaxation_;
+            arena_vector(rhs.inequality_residuals).array() -= this->iq_relaxation_.array();
         return;
     }
     // The provider evaluates at the multipliers in its own units, s o lambda~ (the adjoint
@@ -2861,11 +2866,11 @@ void hven::detail::NonLinearProgram::assemble_impl(const CandidatePoint &point, 
     if (has_request(request, EvalRequest::kConstraintValues)) {
         if (rhs.equality_residuals.size == this->equal_cons_)
             arena_vector(rhs.equality_residuals).array() *= this->eq_row_scaling_.array();
-        if (rhs.inequality_residuals.size == this->inequal_cons_)
-            arena_vector(rhs.inequality_residuals) =
-                ((arena_vector(rhs.inequality_residuals).array() - this->iq_relaxation_) *
-                 this->iq_row_scaling_.array())
-                    .matrix();
+        if (rhs.inequality_residuals.size == this->inequal_cons_) {
+            if (this->iq_relaxation_.size() != 0)
+                arena_vector(rhs.inequality_residuals).array() -= this->iq_relaxation_.array();
+            arena_vector(rhs.inequality_residuals).array() *= this->iq_row_scaling_.array();
+        }
     }
     if (has_request(request, EvalRequest::kConstraintJacobian)) {
         // The Jacobian's entries are the KKT entries pairing a primal column with a constraint

@@ -279,9 +279,11 @@
     X(20, relax_inequality_rows, false, false, r_any(), "0.2.1",                                  \
       "EXPERIMENTAL -- the default is pending a ruling on the evidence. True: every inequality "  \
       "row is relaxed as the variable bounds are (Waechter-Biegler 2006 (35); Ipopt relaxes d_L " \
-      "and d_U with x_L and x_U): the engine's row c_I(x) <= 0 becomes c_I(x) <= "                \
-      "bound_relax_factor (the engine's rows carry the bound 0, so Ipopt's max(1, |bound|) is " \
-      "1), which gives rows that hold with equality in opposed pairs a strict interior. The "      \
+      "and d_U with x_L and x_U): the row g(x) <= b (or b <= g(x)) is relaxed by "                \
+      "min(1e-4, bound_relax_factor * max(1, |b|)) with b the declared bound (0 for rows stated "  \
+      "as c_I(x) <= 0; 1e-4 is Ipopt's constr_viol_tol cap), in the caller's units before any "    \
+      "row scaling, which gives rows that hold with equality in opposed pairs a strict "           \
+      "interior. The "                                                                             \
       "tolerances are compared with the relaxed rows; the result's constraint values, "            \
       "feasibility and the iteration events' feasibility are measured against the original "     \
       "rows. Inert at bound_relax_factor 0. False (the default): only the variable bounds are "    \

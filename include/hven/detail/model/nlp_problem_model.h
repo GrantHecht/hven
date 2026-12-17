@@ -309,6 +309,11 @@ class NlpProblemModel final : public NlpModel {
 
     /// @brief The row classification decided at construction.
     const NlpRowClassification &rows() const { return rows_; }
+    /// @brief The declared bound each native inequality row was formed against, one entry per
+    ///        inequality row: g_upper(r) for the upper part of row r (g(x) - g_upper <= 0) and
+    ///        g_lower(r) for its negated lower part (g_lower - g(x) <= 0), as row_lower() and
+    ///        row_upper() report them.
+    Eigen::VectorXd inequality_row_bounds() const;
     /// @brief The number of constraint rows the problem declared.
     int num_declared_rows() const { return m_; }
 
