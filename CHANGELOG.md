@@ -49,6 +49,12 @@
   changes meaning; `IpmPhaseReport::filter_size` can be smaller. The funnel is unchanged: under
   the key its switching condition (KLV Eq. (10)) has no theta_min gate, so it already updates the
   width only on steps where the switching condition fails.
+- **Fixed: a provider exception left solver coefficients on the program.** The interior-point
+  solver installs the nested restoration's elastic pivots and restoration diagonal, the bound
+  curvature and the multiplier initializer's unit diagonal on the program for one evaluation;
+  an exception from a provider callback inside that evaluation left them installed, and the next
+  solve on the program -- by any solver, restoration on or off -- assembled its KKT systems on top
+  of them. They are now removed on every exit of the evaluation.
 - **Fixed (`advanced.restoration_mode = l1_nested`): `return_best` before the first recorded
   best iterate.** A phase that entered restoration before its best-iterate tracker recorded a row
   substituted an empty best iterate and crashed; now nothing is substituted and the result

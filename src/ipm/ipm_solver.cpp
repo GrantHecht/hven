@@ -344,6 +344,31 @@ void sum_phase_restoration(hven::IpmResult &result) {
 }
 } // namespace
 
+// The solver coefficients an evaluation installs on the program it is handed (the primal diagonal,
+// the slack diagonal, the constraint-row pivots: NonLinearProgram's solver-coefficient block) are
+// installed for that one evaluation; the program's at-rest value is 0.0 (its constructor's), and
+// every other evaluation -- of this solve, of a later solve on this or another solver -- reads them
+// as such. The guard puts back the ones it was armed for when its scope ends, a throw included: a
+// provider callback that throws inside the evaluation must not leave them installed.
+namespace {
+struct ProgramCoefficientReset {
+    hven::detail::NonLinearProgram &nlp;
+    bool primal_diags = false;
+    bool slack_diags = false;
+    bool pivots = false;
+    ~ProgramCoefficientReset() {
+        if (primal_diags)
+            nlp.set_primal_diags(0.0);
+        if (slack_diags)
+            nlp.set_slack_diags(0.0);
+        if (pivots) {
+            nlp.set_e_pivots(0.0);
+            nlp.set_i_pivots(0.0);
+        }
+    }
+};
+} // namespace
+
 // THE FUNNEL. Both public solve() overloads pass through this one statement
 // list, and neither the phase loop nor `run_phase_sequence` writes a record --
 // the record's `wall_seconds` is the ENTRY clock's, which only the public
@@ -1556,23 +1581,24 @@ void hven::detail::IpmSolverImpl::eval_nlp(AlgorithmMode algmode, double obj_sca
         // r̃ in place of the raw residual. μ is the live phase barrier parameter
         // (η(μ) is recomputed on every evaluation). Pivots and the primal diagonal
         // are set before eval_kkt_no (assemble_dispatch's fill_solver_coeffs
-        // step scatters them) and reset to 0.0 after, mirroring the
-        // set_primal_diags discipline.
+        // step scatters them) and reset to 0.0 when the block ends, a throw from
+        // the provider included (ProgramCoefficientReset).
         if (this->restoration_->is_nested()) {
             const int ec = this->equal_cons_;
             const int ic = this->inequal_cons_;
-            this->resto_pdiag_scratch_.resize(this->primal_vars_);
-            this->restoration_->nested_primal_diagonal(mu, this->resto_pdiag_scratch_);
-            this->add_bound_sigma(XSL.head(primal_vars_), this->resto_pdiag_scratch_);
-            this->nlp_->set_primal_diags(this->resto_pdiag_scratch_);
-            this->resto_epiv_scratch_ = -this->restoration_->e_pivots();
-            this->resto_ipiv_scratch_ = -this->restoration_->i_pivots();
-            this->nlp_->set_e_pivots(this->resto_epiv_scratch_);
-            this->nlp_->set_i_pivots(this->resto_ipiv_scratch_);
-            eval_kkt_no(0.0, XSL, val, GX, AGXS_FX, KKTmat);
-            this->nlp_->set_primal_diags(0.0);
-            this->nlp_->set_e_pivots(0.0);
-            this->nlp_->set_i_pivots(0.0);
+            {
+                const ProgramCoefficientReset reset{
+                    .nlp = *this->nlp_, .primal_diags = true, .pivots = true};
+                this->resto_pdiag_scratch_.resize(this->primal_vars_);
+                this->restoration_->nested_primal_diagonal(mu, this->resto_pdiag_scratch_);
+                this->add_bound_sigma(XSL.head(primal_vars_), this->resto_pdiag_scratch_);
+                this->nlp_->set_primal_diags(this->resto_pdiag_scratch_);
+                this->resto_epiv_scratch_ = -this->restoration_->e_pivots();
+                this->resto_ipiv_scratch_ = -this->restoration_->i_pivots();
+                this->nlp_->set_e_pivots(this->resto_epiv_scratch_);
+                this->nlp_->set_i_pivots(this->resto_ipiv_scratch_);
+                eval_kkt_no(0.0, XSL, val, GX, AGXS_FX, KKTmat);
+            }
             val = this->restoration_->nested_objective(mu, XSL.head(primal_vars_));
             this->restoration_->add_nested_gradient(mu, XSL.head(primal_vars_),
                                                     GX.head(primal_vars_));
@@ -1598,15 +1624,17 @@ void hven::detail::IpmSolverImpl::eval_nlp(AlgorithmMode algmode, double obj_sca
         // Proximal mode-switch: uniform proximal-objective substitution, no
         // constraint-row modification (the constraints are unchanged in this
         // mode). Byte-identical to the pre-nested seam.
-        if (this->bounds_) {
-            this->bound_sigma_scratch_ = this->restoration_->proximal_diagonal();
-            this->add_bound_sigma(XSL.head(primal_vars_), this->bound_sigma_scratch_);
-            this->nlp_->set_primal_diags(this->bound_sigma_scratch_);
-        } else {
-            this->nlp_->set_primal_diags(this->restoration_->proximal_diagonal());
+        {
+            const ProgramCoefficientReset reset{.nlp = *this->nlp_, .primal_diags = true};
+            if (this->bounds_) {
+                this->bound_sigma_scratch_ = this->restoration_->proximal_diagonal();
+                this->add_bound_sigma(XSL.head(primal_vars_), this->bound_sigma_scratch_);
+                this->nlp_->set_primal_diags(this->bound_sigma_scratch_);
+            } else {
+                this->nlp_->set_primal_diags(this->restoration_->proximal_diagonal());
+            }
+            eval_kkt_no(0.0, XSL, val, GX, AGXS_FX, KKTmat);
         }
-        eval_kkt_no(0.0, XSL, val, GX, AGXS_FX, KKTmat);
-        this->nlp_->set_primal_diags(0.0);
         val = this->restoration_->proximal_objective(XSL.head(primal_vars_));
         this->restoration_->add_proximal_gradient(XSL.head(primal_vars_), GX.head(primal_vars_));
         return;
@@ -1631,23 +1659,27 @@ void hven::detail::IpmSolverImpl::eval_nlp(AlgorithmMode algmode, double obj_sca
     // multipliers a solve starts from, which is not what condensing the bound
     // rows out of the ITERATION's KKT system is about.
     switch (algmode) {
-    case AlgorithmMode::kOpt:
+    case AlgorithmMode::kOpt: {
+        const ProgramCoefficientReset reset{.nlp = *this->nlp_,
+                                            .primal_diags = this->bounds_ != nullptr};
         if (this->bounds_)
             this->install_primal_diags_with_sigma(XSL.head(primal_vars_), 0.0);
         eval_kkt(obj_scale, XSL, val, GX, AGXS_FX, KKTmat);
-        if (this->bounds_)
-            this->nlp_->set_primal_diags(0.0);
         break;
+    }
     case AlgorithmMode::kInit:
         eval_aug(obj_scale, XSL, val, GX, AGXS_FX, KKTmat);
         break;
-    case AlgorithmMode::kSoe:
-        this->install_primal_diags_with_sigma(XSL.head(primal_vars_), 1.0);
-        eval_soe(0.0, XSL, val, GX, AGXS_FX, KKTmat);
-        this->nlp_->set_primal_diags(0.0);
+    case AlgorithmMode::kSoe: {
+        {
+            const ProgramCoefficientReset reset{.nlp = *this->nlp_, .primal_diags = true};
+            this->install_primal_diags_with_sigma(XSL.head(primal_vars_), 1.0);
+            eval_soe(0.0, XSL, val, GX, AGXS_FX, KKTmat);
+        }
         GX.head(primal_vars_).setZero();
         AGXS_FX.head(primal_vars_).setZero();
         break;
+    }
     default:
         throw std::invalid_argument("Unknown AlgorithmMode");
     }
@@ -6732,6 +6764,9 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::init_impl(const Eigen::VectorXd &x,
     Eigen::VectorXd RHS(this->kkt_dim_);
     RHS.setZero();
     double val = 0;
+    // The unit primal diagonal of the multiplier system, removed at every return and on a throw.
+    const ProgramCoefficientReset reset{
+        .nlp = *this->nlp_, .primal_diags = true, .slack_diags = this->inequal_cons_ > 0};
     this->nlp_->set_primal_diags(1.0);
     if (this->inequal_cons_ > 0) {
         this->nlp_->set_slacks_ones();
@@ -6779,9 +6814,7 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::init_impl(const Eigen::VectorXd &x,
         XSL.tail(this->equal_cons_ + this->inequal_cons_).setZero();
         if (this->inequal_cons_ > 0) {
             XSL.segment(this->primal_vars_, this->slack_vars_).setConstant(opts_.bound_push);
-            this->nlp_->set_slack_diags(0.0);
         }
-        this->nlp_->set_primal_diags(0.0);
         return XSL;
     }
 
@@ -6883,9 +6916,6 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::init_impl(const Eigen::VectorXd &x,
         this->pending_entry_factorization_failed_ = true;
         if (docompute)
             this->qp_analyzed_ = false;
-        if (this->inequal_cons_ > 0)
-            this->nlp_->set_slack_diags(0.0);
-        this->nlp_->set_primal_diags(0.0);
         return XSL;
     }
 
@@ -6944,9 +6974,6 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::init_impl(const Eigen::VectorXd &x,
 
     if (equal_cons_ > 0 && !estimate_discarded)
         v_xsl.eq_lmults() = v_dx.eq_lmults();
-    if (this->inequal_cons_ > 0)
-        this->nlp_->set_slack_diags(0.0);
-    this->nlp_->set_primal_diags(0.0);
 
     return XSL;
 }

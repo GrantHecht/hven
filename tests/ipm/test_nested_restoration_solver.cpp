@@ -22,6 +22,7 @@
 #include <functional>
 #include <limits>
 #include <memory>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -1203,6 +1204,100 @@ TEST(NestedRestorationSolver, AnExceptionInsideATightenedPhaseLeavesTheNextSolve
         EXPECT_EQ(again.x, reference.x);
     }
     EXPECT_GT(tightened, 0) << "non-vacuous: some configuration tightens its phase";
+}
+
+// The Waechter-Biegler example whose Hessian evaluation throws (a provider failure, not an
+// EvaluationError): inside a nested phase, where the KKT assembly runs with the elastic pivots and
+// the restoration diagonal installed on the program, or at the third outer evaluation, where the
+// bound curvature is installed on the primal diagonal.
+struct ThrowingWaechterBiegler final : hven::Nlp {
+    const IpmSolverImpl *impl = nullptr;
+    bool in_phase = true;
+    mutable int outer_evals = 0;
+    hven::NlpDimensions dimensions() const override { return {3, 2, 4, 1}; }
+    void bounds(hven::VecRef xl, hven::VecRef xu, hven::VecRef gl, hven::VecRef gu) const override {
+        const double inf = std::numeric_limits<double>::infinity();
+        xl << -inf, 0.0, 0.0;
+        xu.setConstant(inf);
+        gl << 1.0, 0.5;
+        gu << 1.0, 0.5;
+    }
+    double eval_f(hven::ConstVecRef x) const override { return x[0]; }
+    void eval_grad_f(hven::ConstVecRef, hven::VecRef g) const override { g << 1.0, 0.0, 0.0; }
+    void eval_g(hven::ConstVecRef x, hven::VecRef g) const override {
+        g << x[0] * x[0] - x[1], x[0] - x[2];
+    }
+    void jacobian_structure(hven::IndexVecRef r, hven::IndexVecRef c) const override {
+        r << 0, 0, 1, 1;
+        c << 0, 1, 0, 2;
+    }
+    void eval_jacobian(hven::ConstVecRef x, hven::VecRef v) const override {
+        v << 2.0 * x[0], -1.0, 1.0, -1.0;
+    }
+    void hessian_structure(hven::IndexVecRef r, hven::IndexVecRef c) const override {
+        r << 0;
+        c << 0;
+    }
+    void eval_hessian(hven::ConstVecRef, double, hven::ConstVecRef lambda,
+                      hven::VecRef v) const override {
+        if (impl != nullptr &&
+            (in_phase ? NestedRestorationProbe::nested_active(*impl) : ++outer_evals == 3))
+            throw std::runtime_error("the provider fails");
+        v << 2.0 * lambda[0];
+    }
+    std::string name() const override { return "ThrowingWaechterBiegler"; }
+};
+
+// The solver coefficients an evaluation installs on the program (primal diagonal, slack diagonal,
+// constraint-row pivots) are removed when a provider throws inside that evaluation. Before the
+// repair a throw inside a nested phase left the negated elastic pivots and the restoration
+// diagonal on the program, and the next solve on it -- by any solver, with restoration off --
+// assembled its KKT systems on top of them (the optimality modes never write the pivots).
+TEST(NestedRestorationSolver, AProviderThrowLeavesNoSolverCoefficientOnTheProgram) {
+    int thrown_in_phase = 0;
+    for (const auto &[name, options] : nested_configurations()) {
+        for (const bool in_phase : {true, false}) {
+            SCOPED_TRACE(name + (in_phase ? ", inside the phase" : ", outside a phase"));
+            hven::IpmOptions o = options;
+            o.common.verbosity = hven::Verbosity::kSilent;
+            o.common.threads = 1;
+            o.phases = {hven::IpmPhase::kOptimize};
+            hven::IpmSolver solver(o);
+            auto model = std::make_shared<ThrowingWaechterBiegler>();
+            model->impl = &hven::detail::IpmSolverAccess::impl(solver);
+            model->in_phase = in_phase;
+            const auto program = hven::detail::make_nlp_program(model);
+            bool thrown = false;
+            try {
+                (void)solver.solve(hven::detail::problem_ref(*program), kStart);
+            } catch (const std::runtime_error &) {
+                thrown = true;
+            }
+            if (!thrown)
+                continue; // this configuration never enters the phase from this start
+            if (in_phase)
+                ++thrown_in_phase;
+            model->impl = nullptr;
+            EXPECT_TRUE((program->primal_diag_coeffs().array() == 0.0).all());
+            EXPECT_TRUE((program->slack_diag_coeffs().array() == 0.0).all());
+            EXPECT_TRUE((program->e_pivot_coeffs().array() == 0.0).all());
+            EXPECT_TRUE((program->i_pivot_coeffs().array() == 0.0).all());
+            // The next solve on the program is the solve on a fresh one.
+            hven::IpmOptions plain = o;
+            plain.advanced.restoration_mode = hven::IpmRestorationMode::kOff;
+            hven::IpmSolver again(plain);
+            const hven::IpmResult reused = again.solve(hven::detail::problem_ref(*program), kStart);
+            const auto fresh_program =
+                hven::detail::make_nlp_program(std::make_shared<ThrowingWaechterBiegler>());
+            hven::IpmSolver fresh(plain);
+            const hven::IpmResult reference =
+                fresh.solve(hven::detail::problem_ref(*fresh_program), kStart);
+            EXPECT_EQ(reused.status, reference.status);
+            EXPECT_EQ(reused.iterations, reference.iterations);
+            EXPECT_EQ(reused.x, reference.x);
+        }
+    }
+    EXPECT_GT(thrown_in_phase, 0) << "non-vacuous: some configuration throws inside the phase";
 }
 
 // Delegates to the solver's mechanism; on every step computed inside the nested phase, records
