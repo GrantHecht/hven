@@ -10,12 +10,13 @@
   `ipm.undamped_bound_multiplier_step`, `ipm.slack_multiplier_clamp`, `ipm.monotone_barrier`,
   `ipm.published_inertia_correction` and `ipm.step_residual_test` on, and `ipm.slack_reset_rule = 2`.
   No option was added, removed or renamed. Measured against v0.2.0 on 142 problems, cold starts:
-  - solved (optimal or acceptable) 132 against 130; wrong answers 0 against 1 (hs025: v0.2.0
+  - solved (optimal or acceptable) 131 against 130; wrong answers 0 against 1 (hs025: v0.2.0
     stopped "optimal" at objective 32.8; the minimum is 0);
   - newly solved ACOPR57, MSS1, MSS2, NET3; no longer solved BRITGAS and CRESC100 (iteration
-    limit); BURKEHAN ends infeasible where it ended diverging;
-  - typical iterations (geometric mean of the per-problem ratio, problems both solve): 42 % fewer
-    on the CUTEst set (16 problems; median 83.5 to 38), 2 % fewer on the small dense set (90;
+    limit) and YORKNET (ends infeasible; the default solved it before the restoration repairs
+    below); BURKEHAN ends infeasible where it ended diverging;
+  - typical iterations (geometric mean of the per-problem ratio, problems both solve): 47 % fewer
+    on the CUTEst set (15 problems; median 77 to 34), 1 % more on the small dense set (90;
     median 15.5 to 15), 23 % more on the 22 small Hock-Schittkowski problems (median 9.5 to 10;
     12 % more without hs025, where v0.2.0 stopped at a wrong point: geometric means 1.229 over
     22 problems, 1.119 over 21);
