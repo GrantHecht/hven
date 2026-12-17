@@ -1,72 +1,89 @@
 # Contract sheet: the dispatch's reads and the restoration interface (P1 view)
 
-Code pin `f651ed1f8`. UNREVIEWED (P0). Abbreviations are in `README.md` (IPM section).
+Code pin `d1b883faf` (re-pinned 2026-12-17 from `f651ed1f8`; per-row triage below). Status: P0,
+statements only, UNREVIEWED. Abbreviations are in `README.md` (IPM section); the paths are
+unchanged at `d1b883faf`.
+
+**Covered settings at `d1b883faf`.** As in `ipm-trial-evaluation.md`. `restoration_mode`'s
+default is now `kL1Nested` (OPT:231) and `max_second_order_corrections`' is 4 (OPT:243). Several
+rows below differ between the nested strategy and the proximal switch under
+`ipm.line_search_alpha_min`; each says so. Row ids carry their class; OBSOLETE and SUPERSEDED rows
+are one line each, after the table.
 
 ## Scope
 
-The recovery chain's outermost link and the driver's post-ladder dispatch (IS:4733-4963) read a
+The recovery chain's outermost link and the driver's post-ladder dispatch (IS:5713-6106) read a
 handful of predicates that are neither the ladder nor the chain: the restoration strategy's state
 and entry guard, the acceptable-iterate test, the eval-error window, the one-shot re-centre budget,
 and the notify/reset discipline of the chain. Most rows are **transcribed predicates or static
 censuses**, listed so the oracle boundary is explicit (README, "transcribed predicates"). The
-restoration **iterations** (resume tests, the nested exit sequence, the stall door) are P2.
+restoration **iterations** (return tests, the nested exit sequence, the stall door) are P2.
 
 ## Lean signature (text)
 
 ```lean
-def entryPermitted (cfg : Cfg) (θ : ℝ) (entries : ℕ) : Prop :=        -- IRS:83-101
-  ¬ (θ ≤ kNearFeas * cfg.feasTol) ∧ entries < cfg.Mr
+def entryPermitted (cfg : Cfg) (θ : ℝ) (entries returned : ℕ) : Prop :=   -- IRS:101-126
+  ¬ (θ ≤ guard cfg * cfg.feasTol) ∧ counted cfg entries returned < cfg.Mr
+  -- guard = 1e-2 (nested, key) | 0.1 (otherwise); counted = entries − returned (nested, key)
+  --                                                        | entries (otherwise)
 
 structure DispIn where                       -- the dispatch's reads (P1 statements §6)
   noNum numeric finiteDir exhausted : Bool   -- `Dir` (KD rows)
+  tinyFloor : Bool                           -- the tiny-step rule's ending (IS:5713)
   lad : LadderRes                            -- the main ladder (transcribed)
   active nestedActive recentered : Bool      -- restoration state (DP-8, DP-9)
   acceptable : Bool                          -- DP-6
   resto : RestoMode
-  permitted : Bool                           -- entry_permitted at IS:4755 / IS:4855 (DP-1, DP-2)
+  permitted : Bool                           -- entry_permitted at the door (DP-1, DP-2)
   softReduced : Bool                         -- TE-10
 
-def GatedEnters (Mr : ℕ) (es : List AccEv) : Prop :=                  -- DP-3, DP-4
-  ∀ k (hk : k < es.length), (es.get ⟨k, hk⟩).isEnter = true → nEnter (es.take k) < Mr
+def GatedEnters (Mr : ℕ) (es : List AccEv) : Prop := …   -- DP-3, DP-4: to be re-stated on the
+                                                         -- counted entries (entries − returns)
 ```
 
-## C++ anchors (verified at `f651ed1f8`)
+## C++ anchors (verified at `d1b883faf`)
 
-- `entry_permitted` / `near_feasible`: IRS:83-101; constant IRS:25.
-- Entry orchestration: IS:1513-1597, IS:1601-1635. Entry hooks: IG:2486-2502 (proximal),
-  IG:2541-2552 (nested base hook), IG:2635-2680 (nested `enter_nested`, increment IG:2679). Resets:
-  IG:2504-2513 (proximal), IG:2554-2580 (nested).
-- Exit protocol: IS:1653-1677 (`notify_switch_to_optimality` IS:1675).
-- Dispatch: IS:4733-4963. `iterate_acceptable`: IS:102-108. Re-centre: IS:1833-1839, 4971-4972.
-- Chain wiring: IS:1240-1285. Notify: IS:4955-4963; WD:147, 209-212; FSR:103-106.
+- `entry_permitted` / `near_feasible`: IRS:91-126; constants IRS:25 (`kNearFeasibleGuardFactor`),
+  IRS:33 (`kAlmostFeasibleEntryFactor`); `note_returned` IRS:130; `returned_` IRS:467.
+- Entry orchestration: IS:1717-1831, IS:1835-1869. Entry hooks: IG:3183-3199 (proximal, increment
+  IG:3198), IG:3239-3250 (nested base hook, IG:3249), IG:3334-3380 (nested `enter_nested`,
+  increment IG:3378). Resets: IG:3201-3210 (proximal), IG:3252-3278 (nested).
+- Exit protocol: IS:1887-1920 (`notify_switch_to_optimality` IS:1918); the nested return
+  IS:1926-2042 (`note_returned` IS:2041).
+- Dispatch: IS:5713-6106. `iterate_acceptable`: IS:105-111, 1516-1546. Re-centre: IS:2157-2163,
+  6114-6115.
+- Chain wiring: IS:1339-1370. Feasibility switch: IG:2061-2164. Notify: IS:6098-6106; WD:147,
+  209-213; FSR:141-144. Watchdog cancel: IG:2010-2024.
 
 ## Contract rows
 
 | id | statement | code anchor | assertable? | consumed by |
 |---|---|---|---|---|
-| DP-1 | **Entry guard (transcribed).** `entry_permitted(θ) = ¬(θ ≤ 0.1·feasibility_tol) ∧ entries < max_restoration_entries`. Both shipped strategies use the shared body (no override). A NaN θ passes the near-feasible half (negation-unsafe), so it is refused only by the budget. [R] | IRS:25, 83-101 | yes: **UNIT** (boundary at exactly `0.1·tol`, NaN, budget) | `entryPermitted`; `exhaust_needs_refusal`; `chain_entry_needs_exhaustion` |
-| DP-2 | **One measure at every door.** The θ handed to `entry_permitted` is `‖RHS.tail(ncons)‖₁` of the current point at all five doors (IG:1736; IS:4753, 4848, 4022) and is the θ the entry reference is built from (IS:1528). [R] | IG:1735-1740; IS:1528, 4022-4024, 4753-4755, 4848-4855 | yes: **TRACE**: θ at each door | `ChainIn.θc` = the dispatch's θ |
-| DP-3 | **The entry counter.** `entries_` increments only in the enter hooks (IG:2501 proximal; IG:2679 nested; IG:2551 nested base hook, never called by the driver, which calls `enter_nested`, IS:1542-1591) and is zeroed only by `reset()` (IG:2511, 2578), called only at the phase boundary (IS:7030). [R grep] | IG:2501, 2511, 2551, 2578, 2679; IS:7030 | yes: **static census** per re-pin | `GatedEnters`; `enters_le_budget` |
-| DP-4 | **Every entry is gated and notifies once.** All entries go through `dispatch_restoration_entry` (IS:1601-1635) → `enter_feasibility_restoration` (IS:1513-1597), which calls exactly one enter hook and exactly one `notify_switch_to_feasibility` (IS:1593). Its five callers (IS:4031, 4760, 4856, 4908, 4940) are each preceded in the same iteration by a permitting `entry_permitted` (IS:4024, 4755, 4855; IG:1740 for both 4908 and 4940). [R] | IS:1513-1635, 4024-4031, 4755-4760, 4855-4856, 4908, 4940; IG:1740-1763 | yes: **ASSERT @ IS:1633**: `entries() − 1 < max_restoration_entries` after the hook | `GatedEnters` (four doors in P1; the stall door IS:4031 is a P2 constructor and a named hypothesis until then) |
-| DP-5 | **Every exit notifies once.** Every `notify_switch_to_optimality` goes through `leave_restoration` (IS:1653-1677); its callers are IS:1795 (nested exit, from IS:3566 and IS:3601), IS:3655, IS:3697, IS:3744 (locally infeasible) and IS:5308 (teardown). [R grep] | IS:1653-1677, 1795, 3566, 3601, 3655, 3697, 3744, 5308 | yes: **static census** | `AccEv.resume` and its six route labels |
-| DP-6 | **Acceptable iterate (transcribed).** `interior_point_iterate_acceptable` is four strict `<` tests of `Citer`'s residuals against the acceptable tolerances. [R] | IS:102-108 | yes: **UNIT** | `DispIn.acceptable` |
-| DP-7 | **The eval-error read** at IS:4811 is TE-12's window. [R] | IS:4585, 4811 | yes (TE-12) | the dispatch's `0 < lad.uneval + o.uneval` test |
-| DP-8 | **One-shot re-centre.** `try_recenter_elastics` succeeds iff `resto_recentered_` is false, and sets it. It is cleared on any accepted step while nested-active (IS:4971-4972), at nested entry (IS:1562) and at the phase boundary (IS:7034). [R] | IS:1562, 1833-1839, 4742, 4807-4808, 4971-4972, 7034 | yes: **TRACE**: the flag per iteration | `DispIn.recentered` |
-| DP-9 | **Snapshot vs live restoration reads.** `nested_active` is a snapshot at IS:4375; the dispatch's `is_active()` reads (IS:4736, 4754, 4849, 4854) and the link's (IG:1729) are live; no entry or exit happens between IS:4375 and those reads, so `nested_active → is_active()` at each of them. [R] | IS:4375-4376, 4736, 4754, 4849, 4854; IG:1729 | yes: **ASSERT @ IS:4733 and IS:4807**: `!nested_active || restoration_->is_active()` | `exhaust_needs_refusal`'s `hsnap` |
-| DP-10 | **Chain shape (transcribed).** `Noop` unless SOC or extended is on (then `Chained(soc?, ext?)`); wrapped by `Watchdog` iff `watchdog`; wrapped by `FeasibilitySwitch` iff `restoration_mode ≠ kOff`. [R] | IS:1256-1285 | yes: **UNIT** over the option lattice | `chainShape` |
-| DP-11 | **Notify and reset discipline.** `notify_step_accepted` is called iff `GoodStep ∧ accepted ∧ ¬dispatched` (IS:4955-4963); it zeroes the watchdog's consecutive count (WD:147) and the soft counter (FSR:103-106). `recovery_->reset()` runs at entry (IS:1596), exit (IS:1676) and the phase boundary (IS:7007): watchdog to `reset0`, snapshot dropped, soft counter 0 (WD:101-109; FSR:110-113). [R] | IS:1596, 1676, 4955-4963, 7007; WD:101-109, 147; FSR:103-113 | yes: **TRACE**: the watchdog count and soft counter per iteration | `ChainSt` evolution; `notify_iff_plain_accept` |
-| DP-12 | **Retraction census.** `retract_last_acceptance` is called only at IS:3279, inside the rollback. [R grep] | IS:3279 | yes: **static census** | `AccEv.retract`; `nRetract ≤ #rollbacks` |
-| DP-13 | **The kGiveUp arm is unreachable.** No link returns `kGiveUp`: Noop, SOC, extended, chained, watchdog and feasibility-switch return only the other four actions. [R] | NR:39; IG:1384-1764; IS:4947-4950 | yes: **static census**; the arm throws `logic_error` if reached | `dispatch`'s `giveUp` leaf (a lemma: never produced by `chainRun`) |
+| DP-1 · CHANGED | **Entry guard (transcribed).** `entry_permitted(θ)` refuses when the point is almost feasible, then when the budget is spent. Under `ipm.line_search_alpha_min` with the **nested** strategy: almost feasible is `θ ≤ 10⁻²·feasibility_tol`, and the budget counts only phases that did not return, `entries − returned < max_restoration_entries`. Otherwise (the proximal switch): `θ ≤ 0.1·feasibility_tol` and `entries < max_restoration_entries`. Both shipped strategies use the shared body (no override). A NaN θ passes the almost-feasible half (negation-unsafe), so it is refused only by the budget. [R] | IRS:25, 33, 91-126 | yes: **UNIT** (boundary at exactly each factor·tol, NaN, budget with and without returns) | `entryPermitted`; `exhaust_needs_refusal`; `chain_entry_needs_exhaustion` |
+| DP-2 · RE-ANCHORED | **One measure at every door.** The θ handed to `entry_permitted` is `‖RHS.tail(ncons)‖₁` of the current point at every door (IG:2099-2100; IS:4706, 5759, 5862, 6058, via `constraint_violation_l1`, IS:2056-2058) and is the θ the entry reference is built from (IS:1732). [R] | IG:2099-2100; IS:1732, 2056-2058, 4706-4708, 5759-5769, 5862-5877, 6056-6058 | yes: **TRACE**: θ at each door | `ChainIn.θc` = the dispatch's θ |
+| DP-3 · CHANGED | **The entry counter.** `entries_` increments only in the enter hooks (IG:3198 proximal; IG:3378 nested; IG:3249 nested base hook, never called by the driver, which calls `enter_nested`, IS:1753); `returned_` increments only at the nested return (`note_returned`, IS:2041). Both are zeroed only by `reset()` (IG:3208-3209, 3276-3277), called only at the phase boundary (IS:8442). [R grep] | IG:3198, 3208-3209, 3249, 3276-3277, 3378; IS:1753, 2041, 8442; IRS:130 | yes: **static census** per re-pin | `GatedEnters`; `enters_le_budget` (to be re-stated: under the key a returning nested phase leaves the budget unchanged, so `nEnter ≤ Mr` fails) |
+| DP-4 · CHANGED | **Every entry is gated and notifies once.** All entries go through `dispatch_restoration_entry` (IS:1835-1869) → `enter_feasibility_restoration` (IS:1717-1831), which calls exactly one enter hook (IS:1753 or IS:1814) and exactly one `notify_switch_to_feasibility` (IS:1817). Its five callers are each preceded in the same iteration by a permitting `entry_permitted`: IS:4730 (IS:4723), IS:5774 (IS:5769), IS:5878 (IS:5877), IS:5997 (IG:2120 for the nested strategy under the key, else IG:2128), IS:6083 (IS:6056-6058 under the key, else IG:2128). Under the key a nested entry from the chain follows up to `kMaxSoftRestoIters` soft steps (IG:2116-2119), and the door at IS:5997 is skipped at an acceptable iterate (IS:5984-5996). [R] | IS:1717-1869, 4723-4730, 5769-5774, 5877-5878, 5984-6001, 6056-6087; IG:2109-2128 | yes: **ASSERT @ IS:1868**: the counted entries minus 1 `< max_restoration_entries` after the hook (DP-1's count) | `GatedEnters` (four doors in P1; the stall door IS:4730 is a P2 constructor and a named hypothesis until then) |
+| DP-5 · CHANGED | **Every exit notifies once.** Every `notify_switch_to_optimality` goes through `leave_restoration` (IS:1887-1920); its callers are IS:2042 (the nested return, from IS:4274 only), IS:4329 and IS:4371 (the proximal returns), IS:4423 (locally infeasible) and IS:6523 (teardown): five routes. The nested phase's separate stall exit of the `f651ed1f8` sheet is gone; a converged phase the return test refuses tightens its tolerance once, then stops through IS:4423. [R grep] | IS:1887-1920, 2042, 4225-4290, 4329, 4371, 4423, 6523 | yes: **static census** | `AccEv.resume` and its route labels (five, not six) |
+| DP-6 · CHANGED | **Acceptable iterate (transcribed).** The dispatch reads `iterate_acceptable` (IS:1544-1546): the four strict `<` tests of `Citer`'s residuals against the acceptable tolerances (IS:105-111) **and**, under `ipm.gradient_scaling` only (off by default), the caller-unit tests (IS:1516-1542). [R] | IS:105-111, 1516-1546 | yes: **UNIT** | `DispIn.acceptable` |
+| DP-7 · RE-ANCHORED | **The eval-error read** at IS:5825 is TE-12's window. [R] | IS:5495, 5825 | yes (TE-12) | the dispatch's `0 < lad.uneval + o.uneval` test |
+| DP-8 · RE-ANCHORED | **One-shot re-centre.** `try_recenter_elastics` succeeds iff `resto_recentered_` is false, and sets it. It is cleared on any accepted step while nested-active (IS:6114-6115), at nested entry (IS:1768) and at the phase boundary (IS:8447). [R] | IS:1768, 2157-2163, 5748, 5821-5822, 6114-6115, 8447 | yes: **TRACE**: the flag per iteration | `DispIn.recentered` |
+| DP-9 · RE-ANCHORED | **Snapshot vs live restoration reads.** `nested_active` is a snapshot at IS:5083; the dispatch's `is_active()` reads (IS:5742, 5760, 5768, 5863, 5868, 5876, 5922) and the links' (IG:1929, 2093) are live; no entry or exit happens between IS:5083 and those reads (a watchdog cancel moves `XSL` only), so `nested_active → is_active()` at each of them. [R] | IS:5083-5084, 5742, 5760, 5768, 5863, 5868, 5876, 5922; IG:1929, 2093 | yes: **ASSERT @ IS:5739 and IS:5821**: `!nested_active \|\| restoration_->is_active()` | `exhaust_needs_refusal`'s `hsnap` |
+| DP-10 · RE-ANCHORED | **Chain shape (transcribed).** `Noop` unless SOC or extended is on (then `Chained(soc?, ext?)`); wrapped by `Watchdog` iff `watchdog`; wrapped by `FeasibilitySwitch` iff `restoration_mode ≠ kOff`. Under the key both chained links are inert (SC-1; IG:1866-1867). [R] | IS:1339-1370 | yes: **UNIT** over the option lattice | `chainShape` |
+| DP-11 · CHANGED | **Notify and reset discipline.** `notify_step_accepted` is called iff `GoodStep ∧ accepted` after the forced rejections (IS:5623-5624; the tiny-step ending forces `accepted := false`, IS:5721) and no dispatch arm ran (IS:6098-6106); a first-trial SOC accept is such an accept (SC-7). It zeroes the watchdog's consecutive count (WD:147) and the soft counter (FSR:141-144). `recovery_->reset()` runs at entry (IS:1830), exit (IS:1919) and the phase boundary (IS:8419): watchdog to `reset0`, snapshot dropped, soft counter 0 (WD:101-109, 217-223; FSR:148-151). Also: `cancel_watchdog` reverts to the snapshot and resets the watchdog state (IG:2010-2024) before an entry at IS:5762, 5870, 4709, and in the feasibility switch (IG:2110, 2136); the watchdog does not act inside a nested phase (IG:1925-1934). [R] | IS:1830, 1919, 4709, 5623-5624, 5721, 5762, 5870, 6098-6106, 8419; IG:1925-1934, 2010-2024, 2110, 2136; WD:101-109, 147, 209-223; FSR:141-151 | yes: **TRACE**: the watchdog count and soft counter per iteration | `ChainSt` evolution; `notify_iff_plain_accept` |
+| DP-12 · RE-ANCHORED | **Retraction census.** `retract_last_acceptance` is called only at IS:3944, inside the rollback. [R grep] | IS:3944 | yes: **static census** | `AccEv.retract`; `nRetract ≤ #rollbacks` |
+| DP-13 · RE-ANCHORED | **The kGiveUp arm is unreachable.** No link returns `kGiveUp`: Noop, SOC, extended, chained, watchdog and feasibility-switch return only the other four actions. [R] | NR:39; IG:1622-2164; IS:6090-6093 | yes: **static census**; the arm throws `logic_error` if reached | `dispatch`'s `giveUp` leaf (a lemma: never produced by `chainRun`) |
 
-**Counts: 13 rows. 13 assertable, 0 not assertable.**
+**Counts: 13 ids. Live rows 13 (13 assertable, 0 not assertable). By class: 0 unchanged,
+7 re-anchored, 6 changed, 0 obsolete, 0 superseded.**
 
 ## NOT promised (condition 4)
 
 - **That entry is ever permitted**, or that restoration, once entered, returns (P2, and only as
   run hypotheses).
 - **That `iterate_acceptable` agrees with `converge_check`'s acceptable verdict** (the latter needs a
-  window of iterates, IS:95-101 comment).
+  window of iterates, IS:98-104 comment).
 - **That a re-centre changes anything useful** (`recenter_elastics` is opaque, design O-8).
-- **That the `GatedEnters` hypothesis holds for the stall door** until P2 transcribes IS:4020-4046.
-- **That `max_restoration_entries` bounds entries per solve.** It is per phase (OPT:250-255); the
-  phase boundary zeroes the counter.
+- **That the `GatedEnters` hypothesis holds for the stall door** until P2 transcribes IS:4700-4735.
+- **That `max_restoration_entries` bounds the entries of a phase.** It is per phase (OPT:258-267)
+  and the phase boundary zeroes the counter; under the key a nested phase that returned does not
+  count (DP-1), so the number of nested entries per phase is bounded only by the iteration budget.
