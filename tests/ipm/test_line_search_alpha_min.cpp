@@ -534,11 +534,11 @@ TEST(LineSearchAlphaMin, TheRoundOffRelaxationAdmitsAFewUlpsAboveTheCurrentValue
     EXPECT_FALSE(plain_funnel.is_iterate_acceptable(current, trial, pred, 1.0, 1.0));
     EXPECT_TRUE(relaxed_funnel.is_iterate_acceptable(current, trial, pred, 1.0, 1.0));
     // 20 ulps is beyond 10 eps |phi|: rejected either way.
-    const double far = phi + 20.0 * (std::nextafter(phi, 2.0 * phi) - phi);
+    const double distant = phi + 20.0 * (std::nextafter(phi, 2.0 * phi) - phi);
     FilterAcceptance relaxed_far;
     relaxed_far.set_roundoff_relaxation(true);
-    EXPECT_FALSE(relaxed_far.is_iterate_acceptable(current, ProgressMeasures{0.0, far, 0.0}, pred,
-                                                   1.0, 1.0));
+    EXPECT_FALSE(relaxed_far.is_iterate_acceptable(current, ProgressMeasures{0.0, distant, 0.0},
+                                                   pred, 1.0, 1.0));
     // (18b) at an infeasible point where switching fails (an ascent step): the margin
     // -gamma_phi theta = -1e-9 is below an ulp of phi, so only the relaxed test (10 eps |phi| =
     // 2.2e-9) can pass a trial with the same phi and the same theta.
@@ -579,14 +579,14 @@ TEST(LineSearchAlphaMin, TheTinyStepFlagForcesTheMonotoneDecrease) {
     EXPECT_TRUE(d.mu_event);
     const double mu0 = d.mu;
     // Monotone, unflagged, sub-problem error 1 > 10 mu: mu is held.
-    const IpmIterate far = at(1.0);
-    d = flagged.decide(far, mu0, 0.1, 1e-8, 1e-8, 1e-11, 1e5);
+    const IpmIterate far_off = at(1.0);
+    d = flagged.decide(far_off, mu0, 0.1, 1e-8, 1e-8, 1e-11, 1e5);
     ASSERT_TRUE(d.monotone);
     EXPECT_EQ(d.mu, mu0);
     EXPECT_FALSE(d.mu_event);
     // Flagged: the advance is forced.
     flagged.set_tiny_step_flag();
-    d = flagged.decide(far, mu0, 0.1, 1e-8, 1e-8, 1e-11, 1e5);
+    d = flagged.decide(far_off, mu0, 0.1, 1e-8, 1e-8, 1e-11, 1e5);
     ASSERT_TRUE(d.monotone);
     EXPECT_LT(d.mu, mu0);
     EXPECT_TRUE(d.mu_event);
@@ -594,7 +594,7 @@ TEST(LineSearchAlphaMin, TheTinyStepFlagForcesTheMonotoneDecrease) {
     // Down to the floor: a flagged advance that cannot lower mu reports it.
     for (int k = 0; k < 40 && !flagged.tiny_step_floor(); ++k) {
         flagged.set_tiny_step_flag();
-        d = flagged.decide(far, d.mu, 0.1, 1e-8, 1e-8, 1e-11, 1e5);
+        d = flagged.decide(far_off, d.mu, 0.1, 1e-8, 1e-8, 1e-11, 1e5);
     }
     EXPECT_TRUE(flagged.tiny_step_floor());
 }
