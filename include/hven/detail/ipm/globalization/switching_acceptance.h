@@ -25,6 +25,9 @@ inline constexpr double kArmijoEtaPhi = 1.0e-8;
 /// theta_min / theta_max factors (Eq. (21) and the paragraph preceding
 /// Eq. (19)); Ipopt defaults theta_min_fact_ = 1e-4, theta_max_fact_ = 1e4.
 inline constexpr double kThetaMinFact = 1.0e-4;
+/// delta in Kiessling-Leyffer-Vanaret 2026 Eq. (10), m_f(d) >= delta h^2 (the paper: any delta in
+/// (0, 1); Uno's switching_delta default, with its switching exponents 1 and 2).
+inline constexpr double kKlvSwitchingDelta = 0.999;
 inline constexpr double kThetaMaxFact = 1.0e4;
 
 /// Why the template method rejected a trial, handed to the subclass's
@@ -237,6 +240,9 @@ class SwitchingAcceptance : public AcceptanceStrategy {
     /// Whether set_roundoff_relaxation(true) was called. Every relaxed comparison branches on it
     /// and keeps its plain form, token for token, when it is off.
     bool roundoff_relaxation() const { return roundoff_relaxation_; }
+    /// Kiessling-Leyffer-Vanaret 2026 Eq. (10) in place of W&B 2006 Eq. (19) (the funnel under
+    /// the experimental `ipm.line_search_alpha_min`): see compute_switching_holds.
+    bool klv_switching_ = false;
 
     /// The relaxed comparison lhs <= rhs of W&B 2006 §3.10 (Ipopt's Compare_le(lhs, rhs, base)):
     /// lhs - rhs <= 10 eps_mach |base|.

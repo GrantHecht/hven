@@ -1,0 +1,48 @@
+// Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
+// (see LICENSE).
+
+// v0.2.1: the funnel under the experimental `ipm.line_search_alpha_min` follows
+// Kiessling-Leyffer-Vanaret 2026 (Algorithms 2 and 4): the switching condition Eq. (10) on the full
+// direction, the width kept across barrier-parameter events, and the restoration exit test
+// h <= beta min(tau, h(x_resto)). The filter is untouched.
+
+#include <gtest/gtest.h>
+
+#include <hven/detail/ipm/globalization/filter_acceptance.h>
+#include <hven/detail/ipm/globalization/funnel_acceptance.h>
+
+#include "ipm/support/progress_measures_test_utils.h"
+
+namespace {
+
+using hven::detail::FilterAcceptance;
+using hven::detail::FunnelAcceptance;
+using HvenTest::pm;
+
+} // namespace
+
+// Eq. (10) has no theta_min gate and no step length: at h = 0.5 (above theta_min = 1e-4) with
+// grad phi' d = -1, m_f(d) = 1 >= 0.999 * 0.25, so the trial is f-type and the Armijo test
+// refuses its rise in phi. W&B 2006 (19) is never tested above theta_min: the same trial is
+// h-type and passes h <= beta tau (0.49 <= 0.9999).
+TEST(FunnelKlv, TheSwitchingConditionIsEquationTenOnTheFullDirection) {
+    const auto current = pm(0.5, 1.0, 0.0);
+    const auto trial = pm(0.49, 1.5, 0.0);
+    FunnelAcceptance plain, klv;
+    klv.set_published_width_update(true);
+    EXPECT_TRUE(plain.is_iterate_acceptable(current, trial, pm(0.0, 0.25, 0.0), 1.0, 0.25));
+    EXPECT_FALSE(klv.is_iterate_acceptable(current, trial, pm(0.0, 0.25, 0.0), 1.0, 0.25));
+    // The step length cancels: the same direction at alpha = 1e-6 (m = 1e-6) is still f-type.
+    FunnelAcceptance klv_short;
+    klv_short.set_published_width_update(true);
+    EXPECT_FALSE(klv_short.is_iterate_acceptable(current, trial, pm(0.0, 1e-6, 0.0), 1.0, 1e-6));
+    // Below delta h^2 the trial is h-type: m_f(d) = 0.2 < 0.24975.
+    FunnelAcceptance klv_h;
+    klv_h.set_published_width_update(true);
+    EXPECT_TRUE(klv_h.is_iterate_acceptable(current, trial, pm(0.0, 0.2, 0.0), 1.0, 1.0));
+    // The filter reads W&B 2006 (19) whatever the funnel does.
+    FilterAcceptance filter_plain, filter_key;
+    filter_key.set_published_width_update(true);
+    EXPECT_EQ(filter_plain.is_iterate_acceptable(current, trial, pm(0.0, 0.25, 0.0), 1.0, 0.25),
+              filter_key.is_iterate_acceptable(current, trial, pm(0.0, 0.25, 0.0), 1.0, 0.25));
+}

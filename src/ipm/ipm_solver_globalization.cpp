@@ -2200,6 +2200,20 @@ bool SwitchingAcceptance::is_infeasibility_sufficiently_reduced(
 bool SwitchingAcceptance::compute_switching_holds(const ProgressMeasures &current,
                                                   const ProgressMeasures &predicted_reduction,
                                                   double step_length) const {
+    if (klv_switching_) [[unlikely]] {
+        // KLV 2026 Eq. (10): m_f(d) >= delta h^2 with d the full direction -- Theorem 1's
+        // line-search case reads the switching condition on d and the Armijo condition as
+        // f_k - f_k+1 >= alpha sigma m_f(d) > alpha_min sigma m_f(d), so the condition holds or
+        // fails for the whole ladder, and alpha_min (a constant) ends a failing f-type ladder.
+        // No theta_min gate (Eq. (10) has none). The model is the line search's linear model of
+        // phi, predicted_reduction.objective = alpha (-grad phi' d); the Armijo test reads the
+        // same model, which is all Theorem 1 uses.
+        if (!(predicted_reduction.objective > 0.0))
+            return false;
+        const double model_reduction = predicted_reduction.objective / step_length;
+        return model_reduction >=
+               kKlvSwitchingDelta * current.infeasibility * current.infeasibility;
+    }
     // Eq. (19): tested only when θ_k ≤ θ_min AND the step is a descent
     // direction for φ (m_f = predicted_reduction.objective > 0).
     if (current.infeasibility <= theta_min_ && predicted_reduction.objective > 0.0) {

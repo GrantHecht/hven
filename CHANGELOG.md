@@ -31,6 +31,12 @@
   cap; applied in the caller's units before the `ipm.gradient_scaling` row factor), giving
   opposed row pairs (NET3) a strict interior. The tolerances read the relaxed rows; the result's constraint values and the
   iteration events are measured against the original rows. Inert at bound_relax_factor 0.
+- **Changed (experimental `ipm.line_search_alpha_min` with `acceptance_mode = funnel` only): the
+  funnel's switching condition is Kiessling-Leyffer-Vanaret 2026 Eq. (10),** m_f(d) >= 0.999 h^2
+  on the full direction (no step length, no theta_min gate; delta 0.999 is Uno's default), in
+  place of Waechter-Biegler 2006 (19). The filter is unchanged. On a problem whose violation is
+  bounded away from 0 (h >= 1 everywhere), f-type steps are now possible where (19) never allowed
+  them.
 - **Added: experimental `ipm.published_multiplier_estimate` (id 23; off by default).**
   Waechter-Biegler 2006 Sec. 3.6 / Ipopt's least-squares starting multipliers: the right-hand side
   of (36) carries the bound multipliers (grad f - z_L + z_U on the variables, the slacks' bound

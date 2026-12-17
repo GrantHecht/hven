@@ -36,6 +36,7 @@ set(_hven_ipm_sources
     test_objective_scale_reporting.cpp
     test_gradient_scaling.cpp
     test_unscaled_termination.cpp
+    test_funnel_klv.cpp
     test_published_multiplier_estimate.cpp
     test_relax_inequality_rows.cpp
     test_proximal_restoration.cpp

@@ -115,7 +115,11 @@ class FunnelAcceptance final : public SwitchingAcceptance {
 
     /// KLV 2026 Eq. (13) for the h-type width update (experimental `ipm.line_search_alpha_min`):
     /// tau+ = (1 - kappa) theta_trial + kappa tau. Off: Uno's update strategy 1, (3) above.
-    void set_published_width_update(bool on) override { published_width_update_ = on; }
+    void set_published_width_update(bool on) override {
+        published_width_update_ = on;
+        // And the switching condition KLV 2026 Eq. (10) (SwitchingAcceptance::klv_switching_).
+        klv_switching_ = on;
+    }
 
     /// Reports the current width into IpmPhaseReport::funnel_width, or the
     /// -1.0 sentinel if uninitialized (the pathological case of a phase that
