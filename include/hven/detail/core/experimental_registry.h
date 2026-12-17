@@ -391,11 +391,13 @@
       "A-7, Ipopt's rule: after an accepted step the filter is augmented unless the switching "    \
       "condition (19), read without the theta_min gate, and the Armijo condition (20) both hold "  \
       "at it. True: the stricter rule 0.2.1 was developed with before step A-7 was adopted: "      \
-      "every step accepted from a point whose violation exceeds theta_min augments the filter, "   \
-      "so a step accepted above theta_min at which (19) and (20) hold also adds the current "      \
-      "iterate; at or below theta_min the two rules agree. Which trial steps the acceptance "      \
-      "test accepts from a given iterate and filter is the same under both; only the filter "      \
-      "that later trials meet differs. Both rules are covered by the same convergence theory. "    \
+      "every step the acceptance test accepts from a point whose violation exceeds theta_min "     \
+      "augments the filter, so a step accepted above theta_min at which (19) and (20) hold also "  \
+      "adds the current iterate; at or below theta_min the two rules agree. Which trial steps "    \
+      "the acceptance test accepts from a given iterate and filter is the same under both; only "  \
+      "the filter that later trials meet differs. Both rules are covered by the same convergence " \
+      "theory (the machine-checked results in proofs/lean/GlobalizationProofs/ are conditional "   \
+      "on their stated assumptions, not an unconditional guarantee). "                             \
       "Measured on 140 problems, 1274 starts per rule: solved 1154 (published) and 1156 "          \
       "(stricter), typical iterations 1.3 % fewer with the stricter rule (0.7 % without the "      \
       "problem that gains most): not a significant difference. No effect under acceptance_mode "   \

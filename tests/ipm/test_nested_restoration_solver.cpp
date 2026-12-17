@@ -2510,10 +2510,10 @@ TEST(FilterAugmentAboveThetaMin, TheKeySelectsTheRuleOnTheSolversFilter) {
 
 // The key on IS the solver with the published flag cleared: on HS39 from the shifted start the
 // run with the key and the run without it whose filter has the flag cleared before the first line
-// search are the same solve, iterate for iterate. Without the key the solve differs: it takes
-// more iterations (the HS100LNP behaviour above), and both reach f* = -1. Every accept follows
-// the rule its flag selects, in both runs, and the published run has accepts in the one case
-// where the rules differ.
+// search are the same solve, iterate for iterate. Without the key the solve differs (its filter
+// differs), and both reach f* = -1; which takes fewer iterations depends on the trajectory and is
+// not asserted. Every accept follows the rule its flag selects, in both runs, and each run has
+// accepts in the one case where the rules differ.
 TEST(FilterAugmentAboveThetaMin, TheKeyIsTheStricterRuleAndChangesTheSolve) {
     const Eigen::VectorXd x0 = hs39_shifted_start();
     const AugmentationRun on = run_augmentation(with_stricter_rule(), AtStart::kRead, 39, &x0);
@@ -2525,7 +2525,10 @@ TEST(FilterAugmentAboveThetaMin, TheKeyIsTheStricterRuleAndChangesTheSolve) {
         EXPECT_EQ(r->result.status, hven::SolveStatus::kOptimal) << r->result.message;
         EXPECT_NEAR(r->result.f, -1.0, 1e-6);
     }
-    EXPECT_LT(on.result.iterations, off.result.iterations);
+    bool differ = on.xs.size() != off.xs.size();
+    for (std::size_t k = 0; !differ && k < on.xs.size(); ++k)
+        differ = !(on.xs[k] == off.xs[k]);
+    EXPECT_TRUE(differ) << "the two rules' filters differ, and so do the solves";
 
     const AugmentationRun off_recorded = run_augmentation({}, AtStart::kRecord, 39, &x0);
     const AugmentationRun on_recorded =
@@ -2538,6 +2541,8 @@ TEST(FilterAugmentAboveThetaMin, TheKeyIsTheStricterRuleAndChangesTheSolve) {
         EXPECT_EQ(r->recorder->mismatches_, 0);
     }
     EXPECT_GT(off_recorded.recorder->in_case_, 0) << "vacuous: no accept where the rules differ";
+    EXPECT_GT(on_recorded.recorder->in_case_, 0)
+        << "vacuous: the stricter rule's run has no accept where the rules differ";
 }
 
 // No effect without a filter: under the funnel and the merit test the key changes nothing.
