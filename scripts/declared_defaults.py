@@ -24,7 +24,9 @@ Subcommands (a failure prints one line per problem to stdout and exits 1):
   headers DECL        Prints the declared headers, one per line.
   changelog DECL LOG  Fails unless the first CHANGELOG section names every declared member and gives its
                       old and new value within 120 characters after the name (numbers compare as
-                      numbers, so 1e-3 matches 1.0e-3; `Type::` prefixes are ignored).
+                      numbers, so 1e-3 matches 1.0e-3; `Type::` prefixes are ignored). The first
+                      section opens at the first `## ` or `### ` heading and ends at the next
+                      heading of the same or a higher level; its sub-headings stay inside it.
   consumer DECL OUT   OUT: the output of the base release's compat consumer (scripts/check_patch_compat.sh).
                       Accepts it only if its failure lines are EXACTLY the declared default changes,
                       each as the consumer words it: `<Engine>Options: stable default of '<key>' is
@@ -162,15 +164,17 @@ def main(argv):
             for l in want:
                 print("declared default change: " + l.split("FAIL: ", 1)[1])
     elif cmd == "changelog":
-        sec, started = [], False
+        # The first section opens at the first "## " or "### " heading and runs to the next heading
+        # of the same or a higher level, so its own sub-headings stay inside it.
+        sec, level = [], 0
         for l in open(argv[3], encoding="utf-8").read().splitlines():
-            if l.startswith("### ") or l.startswith("## "):
-                if started:
+            m = re.match(r"(#+) ", l)
+            if level:
+                if m and len(m.group(1)) <= level:
                     break
-                started = True
-                continue
-            if started:
                 sec.append(l)
+            elif m and len(m.group(1)) in (2, 3):
+                level = len(m.group(1))
         sec = "\n".join(sec)
         for _, m, old, new, *_ in rows:
             hits = list(re.finditer(r"(?<![A-Za-z0-9_])" + re.escape(m) + r"(?![A-Za-z0-9_])", sec))

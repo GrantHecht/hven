@@ -119,6 +119,10 @@ case2_ declared-member-is-not-an-identifier \
 # The CHANGELOG must give the old and the new value near the member's name, not only the name.
 case_ declared-default-changelog-without-values fail "$HDR2 && $DECLARE && $FIX2 && printf '### Unreleased\\n- a changed\\n' > CHANGELOG.md"
 case_ declared-default-changelog-wrong-old-value fail "$HDR2 && $DECLARE && $FIX2 && printf '### Unreleased\\n- a is now 2 (was 5)\\n' > CHANGELOG.md"
+# The first section runs to the next heading of its own level or higher: a declaration under one of
+# its sub-headings is inside it, one only under the next release's heading is not.
+case_ declared-default-under-a-sub-heading pass "$HDR2 && $DECLARE && $FIX2 && printf '# Changelog\\n\\n## 0.2.1\\n\\n### Interior point\\n- b\\n\\n### Other\\n- a is now 2 (was 1)\\n\\n## 0.2.0\\n- c\\n' > CHANGELOG.md"
+case_ declared-default-only-in-the-older-section fail "$HDR2 && $DECLARE && $FIX2 && printf '# Changelog\\n\\n## 0.2.1\\n\\n### Interior point\\n- b\\n\\n## 0.2.0\\n- a is now 2 (was 1)\\n' > CHANGELOG.md"
 
 # The `consumer` subcommand: the base release's compat consumer may fail on EXACTLY the declared
 # default changes, each as it words it, with the matching failure count.
