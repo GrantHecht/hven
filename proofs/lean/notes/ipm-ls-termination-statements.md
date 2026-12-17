@@ -418,3 +418,16 @@ non-finite direction) is not modelled.
 - `gcRun` (CROSSES θ_min): `θ_n = 2^{−(n+1)}`, `φ_n = 2^{−n}`, slope `−2^{−n}`, θmin = ¼: commit 0
   is h-type (gate closed, (19) holds), commits `n ≥ 1` are f-type (gate open).
 - Both fire the gated schemas they satisfy (T1, no-cycle; θ → 0 for `gcRun`).
+
+### State at hand-back (2026-12-17)
+
+All statements of this section are PROVED as written, with these name changes: the SOC-commit
+reading lemma is `commitSG_none_cases` (it covers `socF` and `socH`); the evaluability lemmas are
+`lsOut_soc_evaluable` and `no_soc_after_eval_error` (PART 1) and `commitS_eval_error` (PART 2);
+F5's lemma is `Jmin_eq_zero_of_le`. Extra: `window_at_feasible_gated`, `alphaMin23_of_le`,
+`gated_linear`, `gated_L4`, `critGated_toLS`. Nothing failed with the gate, so there is no
+counterexample about the method beyond the review's own trace, which is formalized as
+`review_soc_counterexample` (it shows the UNGATED model admits it and the gated one refuses it).
+Open: a formal `CritData` witness for `v021SG_theorem2` (as before); the gated rule's witnesses
+do not exercise backtracking or a gated SOC accept; ladder-rung evaluation errors stay modelled
+through the surrogate (ruling (c)). UNREVIEWED: everything in this section.

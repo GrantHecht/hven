@@ -291,7 +291,7 @@ this section records what changes for `CommitS`.
 - The "inherited" gate claim (section "Not covered", the θ_min line) was wrong:
   `FilterParams.switching` is W&B05 (9) without the gate. Replaced: the gated SOC-enabled
   relation is `CommitS P η (D.gated (some θmin)) …` (module `IpmV021Gate`); its `socF` needs
-  `θ(x_k) ≤ θmin` and (19) at `α_{k,0}` (`socF_gated_iff`), every other SOC accept is `socH`
+  `θ(x_k) ≤ θmin` and (19) at `α_{k,0}` (`commitSG_none_cases`), every other SOC accept is `socH`
   (Case II, (18) on the corrected point). WB06 A-5.8 with A-5.4's gate; code
   `ipm_solver_globalization.cpp:2219-2224`, corrected points judged by the same
   `is_iterate_acceptable` (`:1795-1797`, through `generic_line_search` `:1286-1287`) with the original `α_{k,0}` and slope.
