@@ -177,13 +177,11 @@
       "`kMonitored`, which provides the safeguard it opts out of, it is refused,\n"               \
       "whatever `acceptance_mode` is. Default false.")                                             \
     X(restoration_mode, r_any(),                                                                   \
-      "EXPERIMENTAL — kL1Nested and kProximalSwitch (kOff, the default, is not). kL1Nested: "      \
-      "has not won the registered M8 one-field restoration decision, and its STEENBRD point-"      \
-      "quality miss is undiagnosed. kProximalSwitch: not shown to beat or complement "             \
-      "kL1Nested on that battery.\n"                                                               \
+      "EXPERIMENTAL — kProximalSwitch (kL1Nested, the default since 0.2.1, and kOff are not): "    \
+      "not shown to beat or complement kL1Nested.\n"                                               \
       "Restoration strategy.\n"                                                                    \
       "\n"                                                                                         \
-      "Default `kOff`.")                                                                           \
+      "Default `kL1Nested` (`kOff` before 0.2.1).")                                                \
     X(inertia_mode, r_any(),                                                                       \
       "EXPERIMENTAL — kProximalRegularization (kClassic, the default, is not): no battery win"     \
       " on a named problem class, and negative evidence is on record.\n"                           \
@@ -191,11 +189,10 @@
       "\n"                                                                                         \
       "Default `kClassic`. Assumes the exact model Hessian.")                                      \
     X(max_second_order_corrections, r_ge(0.0),                                                     \
-      "EXPERIMENTAL — no isolated battery win for turning it on (comparable solvers ship it "      \
-      "on; here it is off by default).\n"                                                          \
       "Second-order corrections after a first-trial rejection. 0 is off.\n"                        \
       "\n"                                                                                         \
-      "Second-order corrections after a first-trial rejection. Default 0 (off).\n"                 \
+      "Second-order corrections after a first-trial rejection. Default 4 (Ipopt's\n"               \
+      "max_soc; 0 before 0.2.1).\n"                                                                \
       "Must be >= 0.")                                                                             \
     X(max_extended_backtracks, r_ge(0.0),                                                          \
       "EXPERIMENTAL — retire candidate of the selectable-strategies audit, kept: its fate is "     \
@@ -348,8 +345,9 @@
     X(barrier_initial, r_gt(0.0),                                                                  \
       "Initial barrier parameter. Must lie in [barrier_min, barrier_max].\n"                       \
       "\n"                                                                                         \
-      "Initial barrier parameter. Default 1e-3. Must lie in\n"                                     \
-      "[`barrier_min`, `barrier_max`].")                                                           \
+      "Initial barrier parameter. Default 0.1 (1e-3 before 0.2.1). Must lie in\n"                  \
+      "[`barrier_min`, `barrier_max`]. A warm-started solve starts at it too: a smaller value\n"   \
+      "suits a warm start near a solution.")                                                       \
     X(barrier_max, r_gt(0.0),                                                                      \
       "Largest barrier parameter.\n"                                                               \
       "\n"                                                                                         \

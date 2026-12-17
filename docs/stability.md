@@ -32,6 +32,15 @@ Exempt from both rules:
 - the experimental surface below. It is outside the compatibility promise: it may change or be
   removed in any release, including a patch release, and a removed key is refused by name.
 
+The one exception so far is 0.2.1's interior-point default search. Its ten experimental keys
+changed default, which the rule allows, and so did three option fields, which it does not:
+`barrier_initial` (stable, 1e-3 to 0.1), `advanced.restoration_mode` (kOff to kL1Nested) and
+`advanced.max_second_order_corrections` (0 to 4). Their defaults are initializers in
+`include/hven/ipm/ipm_options.h`, so an object compiled against 0.2.0's headers keeps the 0.2.0
+values of these three and runs the library's new keys with them. Recompile against 0.2.1's headers
+to run the whole new search, or set the v0.2.0 values (CHANGELOG.md, 0.2.1) to keep the old one.
+`scripts/check_patch_surface.sh` and the options-dump fixtures record the three changed lines.
+
 Everything else has one of three tiers:
 
 | Tier | What it covers | What may change it |
