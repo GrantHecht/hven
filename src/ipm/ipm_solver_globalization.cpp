@@ -1828,6 +1828,8 @@ RecoveryChain::Action SocRecovery::correct_first_trial(
         return SocCorrectionOutcome{false, trial_violation};
     };
 
+    // The first kappa_soc test reads the rejected first trial's violation, Ipopt's reference;
+    // W&B 2006 A-5.5 reads theta(x_k) (soc_run_loop's doc).
     const Action action =
         soc_run_loop(Citer.theta_at_first_rejection, max_soc, soc_steps, do_correction);
 
@@ -2199,7 +2201,7 @@ bool SwitchingAcceptance::is_infeasibility_sufficiently_reduced(
 
 bool SwitchingAcceptance::compute_switching_holds(const ProgressMeasures &current,
                                                   const ProgressMeasures &predicted_reduction,
-                                                  double step_length) const {
+                                                  double step_length, bool theta_min_gate) const {
     if (klv_switching_) [[unlikely]] {
         // KLV 2026 Eq. (10): m_f(d) >= delta h^2 with d the full direction -- Theorem 1's
         // line-search case reads the switching condition on d and the Armijo condition as
@@ -2214,9 +2216,11 @@ bool SwitchingAcceptance::compute_switching_holds(const ProgressMeasures &curren
         return model_reduction >=
                kKlvSwitchingDelta * current.infeasibility * current.infeasibility;
     }
-    // Eq. (19): tested only when θ_k ≤ θ_min AND the step is a descent
-    // direction for φ (m_f = predicted_reduction.objective > 0).
-    if (current.infeasibility <= theta_min_ && predicted_reduction.objective > 0.0) {
+    // Eq. (19): in the acceptance test (theta_min_gate) tested only when θ_k ≤ θ_min (A-5.4
+    // Case I); A-7's (19) has no gate (Ipopt IsFtype). Either way only for a descent direction
+    // for φ (m_f = predicted_reduction.objective > 0).
+    if ((!theta_min_gate || current.infeasibility <= theta_min_) &&
+        predicted_reduction.objective > 0.0) {
         const double lhs =
             step_length * std::pow(predicted_reduction.objective / step_length, kSwitchingSPhi);
         const double rhs = kSwitchingDelta * std::pow(current.infeasibility, kSwitchingSTheta);
@@ -2300,6 +2304,8 @@ bool SwitchingAcceptance::is_iterate_acceptable(const ProgressMeasures &current,
     if (switching_holds) {
         // F-type: accept iff the Armijo condition on φ holds (Eq. 20).
         if (armijo_holds(current, trial, predicted_reduction)) {
+            // A-7: (19) (gated, so also ungated) and (20) hold -- the filter stays unchanged.
+            accepted_step_satisfies_switching_and_armijo_ = true;
             save_acceptance_state();
             register_accepted_step(current, trial, /*h_type=*/false);
             retraction_armed_ = true;
@@ -2317,6 +2323,18 @@ bool SwitchingAcceptance::is_iterate_acceptable(const ProgressMeasures &current,
         notify_trial_rejected(RejectionCause::kHTypeProgress, false);
         return false;
     }
+    // W&B 2006 step A-7 (set_published_filter_augmentation; experimental
+    // `ipm.line_search_alpha_min`): the augmentation question is asked of (19) WITHOUT the θ_min
+    // gate and (20) at the accepted step, not of the acceptance branch. They can both hold here
+    // only when θ_k > θ_min (at θ_k ≤ θ_min a failed gated (19) is a failed (19)); such a step
+    // was accepted by (18) (Case II) and leaves the filter unchanged. Ipopt:
+    // UpdateForNextIteration augments on `!IsFtype(alpha) || !ArmijoHolds(alpha)`, and IsFtype
+    // has no θ_min test. Off the key every H-type accept augments (v0.2.0).
+    accepted_step_satisfies_switching_and_armijo_ =
+        published_filter_augmentation_ &&
+        compute_switching_holds(current, predicted_reduction, step_length,
+                                /*theta_min_gate=*/false) &&
+        armijo_holds(current, trial, predicted_reduction);
     save_acceptance_state();
     register_accepted_step(current, trial, /*h_type=*/true);
     retraction_armed_ = true;
@@ -2674,10 +2692,14 @@ void FilterAcceptance::register_accepted_step(const ProgressMeasures &current,
     // An ordinary accept ends a soft pre-stage (its exit, R-4); a later pre-stage augments anew.
     restoration_start_prepared_ = false;
 
-    // (2) Augment ONLY on an H-type accept (Ipopt AugmentFilter, called from the
-    // H-type acceptance branch): store the CURRENT (reference) iterate's margined
-    // pair. An F-type accept never augments.
-    if (h_type) {
+    // (2) Augment unless the accepted step satisfies both (19), without the θ_min gate, and
+    // (20) (W&B 2006 step A-7; Ipopt UpdateForNextIteration, which calls AugmentFilter on
+    // `!IsFtype || !ArmijoHolds` after every accept): store the CURRENT (reference) iterate's
+    // margined pair. An F-type accept never augments. Off the experimental
+    // `ipm.line_search_alpha_min` the verdict is false for every H-type accept, so every H-type
+    // accept augments (v0.2.0); under it an H-type accept at θ_k > θ_min whose (19) and (20)
+    // hold leaves the filter unchanged.
+    if (h_type && !accepted_step_satisfies_switching_and_armijo()) {
         const double theta_current = current.infeasibility;
         const double phi_current = current.objective + current.auxiliary;
         filter_.augment(phi_current, theta_current);

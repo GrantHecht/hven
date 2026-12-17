@@ -316,6 +316,9 @@ class RecordingWrapper final : public AcceptanceStrategy {
         inner_->prepare_restoration_start(c);
     }
     void set_roundoff_relaxation(bool on) override { inner_->set_roundoff_relaxation(on); }
+    void set_published_filter_augmentation(bool on) override {
+        inner_->set_published_filter_augmentation(on);
+    }
     double minimum_step_length(const ProgressMeasures &c, double slope) const override {
         // With a ladder to refuse, phase ladders run down to 2^-30 so their trials approach 0.
         if (reject_ > 0 && NestedRestorationProbe::nested_active(impl_))
@@ -1698,6 +1701,9 @@ class StepRecorder final : public AcceptanceStrategy {
         inner_->prepare_restoration_start(c);
     }
     void set_roundoff_relaxation(bool on) override { inner_->set_roundoff_relaxation(on); }
+    void set_published_filter_augmentation(bool on) override {
+        inner_->set_published_filter_augmentation(on);
+    }
     double minimum_step_length(const ProgressMeasures &c, double slope) const override {
         return inner_->minimum_step_length(c, slope);
     }

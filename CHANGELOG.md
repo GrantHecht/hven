@@ -37,6 +37,18 @@
   The three changed option defaults are member initializers in `include/hven/ipm/ipm_options.h`:
   recompile your program against the 0.2.1 headers, or an object built against older headers keeps
   the old values of those three while the library's experimental keys use the new ones.
+- **Changed (default search, filter): the filter is augmented by Waechter-Biegler 2006's rule.**
+  After an accepted step the filter is augmented unless the switching condition (19), read without
+  the theta_min gate, and the Armijo condition (20) both hold at that step (Algorithm A step A-7;
+  W&B 2005 Remark 4; Ipopt). hven augmented it after every step its sufficient-reduction test (18)
+  accepted, so also when theta(x_k) > theta_min while (19) and (20) both held. Which steps are
+  accepted is unchanged. After an accepted second-order correction the test reads the original
+  step size and search direction with the corrected point's barrier objective, as Ipopt does.
+  This is part of the experimental `ipm.line_search_alpha_min` (on by default); with the key false
+  (the v0.2.0 search) the old rule stays, and v0.2.0 is still reproduced bit for bit. No counter
+  changes meaning; `IpmPhaseReport::filter_size` can be smaller. The funnel is unchanged: under
+  the key its switching condition (KLV Eq. (10)) has no theta_min gate, so it already updates the
+  width only on steps where the switching condition fails.
 - **Fixed (`advanced.restoration_mode = l1_nested`): `return_best` before the first recorded
   best iterate.** A phase that entered restoration before its best-iterate tracker recorded a row
   substituted an empty best iterate and crashed; now nothing is substituted and the result

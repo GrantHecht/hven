@@ -201,6 +201,16 @@ class AcceptanceStrategy {
     /// `ipm.line_search_alpha_min`. Default no-op: only the funnel has a width.
     virtual void set_published_width_update(bool on) { (void)on; }
 
+    /// @brief Turns on the filter's published augmentation rule (W&B 2006 Algorithm A step A-7;
+    /// W&B 2005 Remark 4; Ipopt FilterLSAcceptor::UpdateForNextIteration): after an accepted step
+    /// the filter is augmented unless BOTH the switching condition (19), read without the theta_min
+    /// gate, and the Armijo condition (20) hold at the accepted step. Off (v0.2.0), every step the
+    /// sufficient-reduction test (18) accepted augments it, also when theta(x_k) > theta_min while
+    /// (19) and (20) both hold. Acceptance itself is the same either way. Set once at construction
+    /// under the experimental key `ipm.line_search_alpha_min`. Default no-op: only the filter
+    /// augments.
+    virtual void set_published_filter_augmentation(bool on) { (void)on; }
+
     /// @brief The minimum trial step of the generic ladder under the experimental key
     /// `ipm.line_search_alpha_min`: a trial step below it is not tested, and the ladder ends
     /// (W&B 2006 A-5.10; KLV 2026 Algorithm 4). Read only under that key, after the ladder's

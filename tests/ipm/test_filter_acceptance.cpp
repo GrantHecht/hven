@@ -332,6 +332,95 @@ TEST(FilterAcceptance, FTypeAcceptDoesNotAugment) {
 }
 
 // ===========================================================================
+// W&B 2006 step A-7 (set_published_filter_augmentation; experimental
+// ipm.line_search_alpha_min): after an accepted step the filter is augmented
+// unless (19), read WITHOUT the θ_min gate, and (20) both hold at it. Acceptance
+// (A-5.4) keeps its θ_min gate. Each case runs both settings: key = false is the
+// v0.2.0 rule (every H-type accept augments), key = true the published one.
+// θ₀ = 1 ⇒ θ_min = 1e-4. φ_c = 10 throughout; (19): α·(m_f/α)^2.3 > θ_c^1.1 at α = 1; m_f is
+// predicted_reduction.objective (pm's second argument).
+// ===========================================================================
+
+// θ_c = 0.5 > θ_min, m_f = 1: (19) 1 > 0.5^1.1 = 0.467 holds; trial (θ 0.4, φ 9):
+// (20) 9 ≤ 10 − 1e-8 holds. Acceptance is Case II (θ_c > θ_min): (18b)
+// 9 ≤ 10 − 1e-8·0.5 ⇒ ACCEPT. A-7: (19) and (20) hold ⇒ the filter is unchanged
+// under the published rule; v0.2.0 augmented it with (10 − 1e-8·0.5, (1 − 1e-5)·0.5).
+TEST(FilterAcceptance, A7AboveThetaMinSwitchingAndArmijoHoldLeavesTheFilterUnchanged) {
+    for (const bool key : {false, true}) {
+        FilterAcceptance a;
+        a.set_published_filter_augmentation(key);
+        FilterPrimeCeilingReject(a, 1.0);
+        EXPECT_TRUE(a.is_iterate_acceptable(pm(0.5, 10.0, 0.0), pm(0.4, 9.0, 0.0),
+                                            pm(0.0, 1.0, 0.0), 1.0, 1.0))
+            << "key " << key;
+        EXPECT_EQ(a.filter_size(), key ? 0u : 1u) << "key " << key;
+        if (!key) {
+            const auto [phi_add, theta_add] = a.filter_entry(0);
+            EXPECT_DOUBLE_EQ(phi_add, 10.0 - kFilterGammaPhi * 0.5);
+            EXPECT_DOUBLE_EQ(theta_add, (1.0 - kFilterGammaTheta) * 0.5);
+        }
+        // The same accepted step through the solver's retraction pair: nothing to give back
+        // under the key, the v0.2.0 entry otherwise.
+        a.retract_last_acceptance();
+        EXPECT_EQ(a.filter_size(), 0u) << "key " << key;
+    }
+}
+
+// θ_c = 0.5 > θ_min. (a) m_f = 1, (19) holds; trial (θ 0.1, φ 10.5): (20) fails
+// (10.5 > 10), (18a) 0.1 ≤ 0.499995 holds (φ ceiling: log10(0.5) < 6) ⇒ ACCEPT, augment.
+// (b) m_f = 0.1: (19) 0.1^2.3 = 0.005 < 0.467 fails; trial (θ 0.4, φ 9): (20) would hold,
+// (18b) holds ⇒ ACCEPT, augment. Both settings augment both: A-7 asks for (19) AND (20).
+TEST(FilterAcceptance, A7AboveThetaMinAugmentsWhenSwitchingOrArmijoFails) {
+    for (const bool key : {false, true}) {
+        FilterAcceptance a;
+        a.set_published_filter_augmentation(key);
+        FilterPrimeCeilingReject(a, 1.0);
+        EXPECT_TRUE(a.is_iterate_acceptable(pm(0.5, 10.0, 0.0), pm(0.1, 10.5, 0.0),
+                                            pm(0.0, 1.0, 0.0), 1.0, 1.0))
+            << "key " << key;
+        ASSERT_EQ(a.filter_size(), 1u) << "key " << key;
+        const auto [phi_add, theta_add] = a.filter_entry(0);
+        EXPECT_DOUBLE_EQ(phi_add, 10.0 - kFilterGammaPhi * 0.5);
+        EXPECT_DOUBLE_EQ(theta_add, (1.0 - kFilterGammaTheta) * 0.5);
+
+        FilterAcceptance b;
+        b.set_published_filter_augmentation(key);
+        FilterPrimeCeilingReject(b, 1.0);
+        EXPECT_TRUE(b.is_iterate_acceptable(pm(0.5, 10.0, 0.0), pm(0.4, 9.0, 0.0),
+                                            pm(0.0, 0.1, 0.0), 1.0, 1.0))
+            << "key " << key;
+        EXPECT_EQ(b.filter_size(), 1u) << "key " << key;
+    }
+}
+
+// θ_c = 1e-5 ≤ θ_min: acceptance and augmentation are the v0.2.0 ones under both settings.
+// (a) m_f = 0.01: (19) 0.01^2.3 = 2.5e-5 > (1e-5)^1.1 = 3.2e-6 holds; trial (1e-6, 9.9999)
+//     passes (20) ⇒ F-type ACCEPT, no augment.
+// (b) m_f = 0.01, trial (1e-6, 20): (19) holds, (20) fails ⇒ REJECTED (Case I), although
+//     (18a) 1e-6 ≤ 0.99999e-5 holds -- the θ_min gate of acceptance is unchanged.
+// (c) m_f = 0: (19) fails; trial (1e-6, 10): (18a) holds ⇒ H-type ACCEPT, augment.
+TEST(FilterAcceptance, A7AtOrBelowThetaMinIsTheV020Rule) {
+    for (const bool key : {false, true}) {
+        FilterAcceptance a;
+        a.set_published_filter_augmentation(key);
+        FilterPrimeCeilingReject(a, 1.0);
+        EXPECT_TRUE(a.is_iterate_acceptable(pm(1.0e-5, 10.0, 0.0), pm(1.0e-6, 9.9999, 0.0),
+                                            pm(0.0, 0.01, 0.0), 1.0, 1.0))
+            << "key " << key;
+        EXPECT_EQ(a.filter_size(), 0u) << "key " << key;
+        EXPECT_FALSE(a.is_iterate_acceptable(pm(1.0e-5, 10.0, 0.0), pm(1.0e-6, 20.0, 0.0),
+                                             pm(0.0, 0.01, 0.0), 1.0, 1.0))
+            << "key " << key;
+        EXPECT_EQ(a.filter_size(), 0u) << "key " << key;
+        EXPECT_TRUE(FilterHType(a, 1.0e-5, 10.0, 1.0e-6, 10.0)) << "key " << key;
+        ASSERT_EQ(a.filter_size(), 1u) << "key " << key;
+        const auto [phi_add, theta_add] = a.filter_entry(0);
+        EXPECT_DOUBLE_EQ(phi_add, 10.0 - kFilterGammaPhi * 1.0e-5);
+        EXPECT_DOUBLE_EQ(theta_add, (1.0 - kFilterGammaTheta) * 1.0e-5);
+    }
+}
+
+// ===========================================================================
 // θ_max ceiling rejects before the filter (or the counters) is consulted.
 // ===========================================================================
 

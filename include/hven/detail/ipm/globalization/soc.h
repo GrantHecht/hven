@@ -97,6 +97,14 @@ struct SocCorrectionOutcome {
 /// back-substitution each). Templated on the primitive so unit tests drive it
 /// with a scripted lambda. The first correction always runs once triggered;
 /// subsequent ones are gated by soc_should_continue.
+///
+/// THE FIRST kappa_soc TEST compares the first correction's violation with
+/// @p first_trial_violation, the violation of the rejected FIRST TRIAL x_k(alpha_{k,0}).
+/// This is Ipopt's rule (TrySecondOrderCorrection sets theta_soc_old from the trial's
+/// violation before the first correction), and hven keeps it. W&B 2006 Algorithm A step
+/// A-5.5 initializes theta_old^soc <- theta(x_k), the CURRENT iterate's violation, instead.
+/// The trigger requires theta(x_k(alpha_{k,0})) >= theta(x_k), so Ipopt's reference is the
+/// larger one and its test lets a second correction run at least as often as the paper's.
 template <class CorrectionFn>
 RecoveryChain::Action soc_run_loop(double first_trial_violation, int max_soc, Index &soc_steps,
                                    CorrectionFn &&do_correction) {

@@ -85,7 +85,20 @@ enum class RejectionCause {
 ///      φ(trial) ≤ φ(current) − η_φ·m_f); else reject (kArmijo).
 ///      H-TYPE (fails): accept iff is_h_type_progress_acceptable(); else
 ///      reject (kHTypeProgress).
-///   4. On any accept: register_accepted_step(current, trial, h_type).
+///   4. On any accept: register_accepted_step(current, trial, h_type). h_type names the
+///      acceptance branch (the test that accepted). Whether the accepted step satisfies (19),
+///      read WITHOUT the θ_min gate, and (20) at the accepted step -- W&B 2006 step A-7's
+///      question, which decides the filter's augmentation -- is a separate fact, read through
+///      accepted_step_satisfies_switching_and_armijo(): an F-type accept always does; an H-type
+///      accept does only under set_published_filter_augmentation (the experimental
+///      `ipm.line_search_alpha_min`) and only when θ_k > θ_min, (19) and (20) all hold (Ipopt
+///      UpdateForNextIteration: `!IsFtype || !ArmijoHolds`, IsFtype without θ_min). A-7 reads
+///      the step the acceptance test read: α_{k,l} and the search direction's model, and for an
+///      accepted second-order correction the original α_{k,0} and the original direction's model
+///      with the corrected point's φ (W&B 2006 §2.4 after Eq. (28); Ipopt calls
+///      UpdateForNextIteration(alpha_primal_test) with the original step size). W&B 2006 A-6's
+///      "α_k := α_k^soc" is not used there: it would pair the correction's step length with the
+///      original direction's slope.
 ///   5. On any rejection: notify_trial_rejected(cause, t1_result).
 ///
 /// The minimal-step trigger (WB Eq. (23), α_min): by default NOT applied -- the
@@ -143,6 +156,11 @@ class SwitchingAcceptance : public AcceptanceStrategy {
 
     /// The round-off relaxation of (20) here and of the filter's (18) (W&B 2006 §3.10).
     void set_roundoff_relaxation(bool on) override { roundoff_relaxation_ = on; }
+
+    /// See AcceptanceStrategy::set_published_filter_augmentation (W&B 2006 A-7).
+    void set_published_filter_augmentation(bool on) override {
+        published_filter_augmentation_ = on;
+    }
 
     /// Bound accessors (diagnostics + unit tests).
     double theta_min() const { return theta_min_; }
@@ -209,9 +227,20 @@ class SwitchingAcceptance : public AcceptanceStrategy {
     virtual bool is_h_type_progress_acceptable(const ProgressMeasures &current,
                                                const ProgressMeasures &trial) = 0;
 
-    /// Bookkeeping on any accept; h_type is false for an F-type accept.
+    /// Bookkeeping on any accept; h_type is false for an F-type accept (the acceptance branch).
+    /// The A-7 verdict for the same accept is accepted_step_satisfies_switching_and_armijo().
     virtual void register_accepted_step(const ProgressMeasures &current,
                                         const ProgressMeasures &trial, bool h_type) = 0;
+
+    /// W&B 2006 step A-7's verdict on the accept being registered (valid inside
+    /// register_accepted_step): true when (19), without the θ_min gate, and (20) both hold at the
+    /// accepted step, so the published rule leaves the filter unchanged. Always true for an
+    /// F-type accept; for an H-type accept false unless set_published_filter_augmentation is on
+    /// (then it is the published test), so off the key every H-type accept augments, as in
+    /// v0.2.0.
+    bool accepted_step_satisfies_switching_and_armijo() const {
+        return accepted_step_satisfies_switching_and_armijo_;
+    }
 
     /// @brief Bookkeeping on any rejection; default no-op. The second
     /// argument carries the SPECULATIVE T1 result evaluated in the membership-
@@ -254,9 +283,11 @@ class SwitchingAcceptance : public AcceptanceStrategy {
     /// Eq. (19), factored out so the membership-reject branch can evaluate it
     /// speculatively without duplicating the arithmetic the template method
     /// also runs at step 3.
+    /// @p theta_min_gate: the acceptance test's form (tested only when θ_k ≤ θ_min, W&B 2006
+    /// A-5.4); false for A-7's (19), which has no gate. KLV's Eq. (10) has no gate either way.
     bool compute_switching_holds(const ProgressMeasures &current,
-                                 const ProgressMeasures &predicted_reduction,
-                                 double step_length) const;
+                                 const ProgressMeasures &predicted_reduction, double step_length,
+                                 bool theta_min_gate = true) const;
 
     /// Eq. (20), factored out for the same reason (used at step 3 AND,
     /// speculatively, in the membership-reject branch's T1 evaluation).
@@ -265,6 +296,11 @@ class SwitchingAcceptance : public AcceptanceStrategy {
 
     /// set_roundoff_relaxation's flag (experimental key `ipm.line_search_alpha_min`).
     bool roundoff_relaxation_ = false;
+    /// set_published_filter_augmentation's flag (experimental key `ipm.line_search_alpha_min`).
+    bool published_filter_augmentation_ = false;
+    /// The A-7 verdict of the accept being registered (accepted_step_satisfies_switching_and_
+    /// armijo); written immediately before every register_accepted_step call.
+    bool accepted_step_satisfies_switching_and_armijo_ = false;
     /// Lazy-init flag of the subclass's own state (initialize_bounds); re-armed by reset().
     bool bounds_initialized_ = false;
     /// Lazy-init flag of θ_min/θ_max; re-armed by reset() unless fixed_switching_bounds_, by

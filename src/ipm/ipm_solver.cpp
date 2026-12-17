@@ -1245,6 +1245,9 @@ void hven::detail::IpmSolverImpl::rebuild_globalization_components() {
         this->acceptance_->set_roundoff_relaxation(true);
         // So does the funnel's published width update (KLV 2026 Eq. (13)).
         this->acceptance_->set_published_width_update(true);
+        // So does the filter's published augmentation rule (W&B 2006 A-7): augment unless (19)
+        // and (20) both hold at the accepted step.
+        this->acceptance_->set_published_filter_augmentation(true);
         // And θ_min/θ_max fixed for the phase of the solve (W&B 2006: from x_0; Ipopt: once per
         // acceptor), not re-derived at every mu event.
         this->acceptance_->set_fixed_switching_bounds(true);
@@ -3840,7 +3843,11 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
         // power max_line_search_backtracks (under the experimental
         // `ipm.line_search_alpha_min`, kLineSearchAlphaMinFloor) -- within
         // max_line_search_backtracks rollbacks (under the key, within
-        // ceil(ln(1e12) / ln(backtrack_divisor))), and the rollback that would
+        // floor(ln(1e12) / ln(backtrack_divisor)) rollbacks: the caps run 1,
+        // 1/divisor, ... down to the last power at or above 1e-12, the
+        // 1 + floor(ln(1e12) / ln(backtrack_divisor)) rungs of a ladder at that
+        // floor -- 39 rollbacks, caps 1 down to 2^-39, 40 rungs, at the default
+        // divisor 2, where ln(1e12) / ln(2) = 39.86), and the rollback that would
         // cross it ends the phase instead.
         //
         // Where no rollback is possible -- the start point, a phase's first

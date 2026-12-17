@@ -113,9 +113,13 @@ class Filter {
 ///    entry (per-coordinate <=); no margin is re-applied here — margins are
 ///    baked into stored pairs at augmentation time.
 ///
-/// Augmentation: ONLY on an accepted H-TYPE step (an F-type Armijo accept never
-/// augments, matching the paper/reference). The stored pair is the CURRENT
-/// iterate's, pushed IN from both margins:
+/// Augmentation (W&B 2006 step A-7, Eq. (22); Ipopt UpdateForNextIteration): after an
+/// accepted step unless both the switching condition (19), read without the θ_min gate, and
+/// the Armijo condition (20) hold at it. An F-type accept therefore never augments. Under the
+/// experimental `ipm.line_search_alpha_min` (set_published_filter_augmentation) an H-type accept
+/// at θ_k > θ_min whose (19) and (20) hold does not augment either; off the key (v0.2.0) every
+/// H-type accept augments. The stored pair is the CURRENT iterate's, pushed IN from both
+/// margins:
 ///     phi_add = phi_cur - gamma_phi*theta_cur ; theta_add = (1-gamma_theta)*theta_cur.
 ///
 /// Reset heuristic (per-iteration granularity, reference-transcribed): the last
@@ -274,7 +278,7 @@ class FilterAcceptance final : public SwitchingAcceptance {
     bool is_h_type_progress_acceptable(const ProgressMeasures &current,
                                        const ProgressMeasures &trial) override;
 
-    /// Augments on an H-type accept; runs the reset heuristic on any accept.
+    /// Augments per A-7 (see the class doc); runs the reset heuristic on any accept.
     void register_accepted_step(const ProgressMeasures &current, const ProgressMeasures &trial,
                                 bool h_type) override;
 
