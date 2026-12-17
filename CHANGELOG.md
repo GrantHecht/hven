@@ -13,32 +13,48 @@ reads the first level-2 heading as the release's version. At the release it beco
   experimental keys `ipm.line_search_alpha_min`, `ipm.barrier_model_slope`,
   `ipm.perturbed_pivot_curvature_test`, `ipm.primal_divergence_test`,
   `ipm.undamped_bound_multiplier_step`, `ipm.slack_multiplier_clamp`, `ipm.monotone_barrier`,
-  `ipm.published_inertia_correction` and `ipm.step_residual_test` on, and `ipm.slack_reset_rule = 2`.
-  No option was added, removed or renamed. Measured against v0.2.0 on 142 problems, cold starts:
-  - solved (optimal or acceptable) 131 against 130; wrong answers 0 against 1 (hs025: v0.2.0
-    stopped "optimal" at objective 32.8; the minimum is 0);
+  `ipm.published_inertia_correction`, `ipm.step_residual_test` and `ipm.unit_multiplier_start` on,
+  and `ipm.slack_reset_rule = 2`. The last of these starts the multipliers of the inequality slacks
+  and of the variable bounds at 1 (Waechter-Biegler 2006 Sec. 3.6, Ipopt's constant start) instead
+  of `barrier_initial` divided by the slack or bound distance; a warm start's multipliers still
+  replace the starting values.
+  No option was added, removed or renamed. Measured against v0.2.0 on 142 problems, cold starts
+  (MSS3 and TAX213322 end on the 300 s wall under both; those two were run alone):
+  - solved (optimal or acceptable) 131 against 130, optimal alone 128 against 127; wrong answers
+    0 against 1 (hs025: v0.2.0 stopped "optimal" at objective 32.8; the minimum is 0);
   - newly solved ACOPR57, MSS1, MSS2, NET3; no longer solved BRITGAS and CRESC100 (iteration
-    limit) and YORKNET (ends infeasible; the default solved it before the restoration repairs
-    below); BURKEHAN ends infeasible where it ended diverging;
-  - typical iterations (geometric mean of the per-problem ratio, problems both solve): 47 % fewer
-    on the CUTEst set (15 problems; median 77 to 34), 1 % more on the small dense set (90;
-    median 15.5 to 15), 23 % more on the 22 small Hock-Schittkowski problems (median 9.5 to 10;
-    12 % more without hs025, where v0.2.0 stopped at a wrong point: geometric means 1.229 over
-    22 problems, 1.119 over 21);
-  - 10 problems end at another local minimum: lower objective on 8 (BT7, FLETCHER, LOOTSMA,
-    READING8, STEENBRC, STEENBRE, STEENBRG, hs025), higher on 2 (DECONVC, HS108);
+    limit) and STEENBRD (stalls at objective 9487.5; v0.2.0 reached 9030.1); BT8 and NET1 end
+    acceptable where v0.2.0 ended optimal, ACOPR118 and STEENBRC optimal where it ended acceptable;
+    BURKEHAN ends infeasible where it ended diverging, MESH diverging where it ended in a numerical
+    error;
+  - typical iterations (geometric mean of the per-problem ratio, problems both solve): 52 % fewer
+    on the CUTEst set (15 problems; 42 % fewer without ACOPR118, the largest mover; median 77 to
+    26), 3 % fewer on the small dense set (90; 2 % more without LEWISPOL; median 15.5 to 14), 18 %
+    more on the 22 small Hock-Schittkowski problems (6 % more without hs025, where v0.2.0 stopped
+    at a wrong point; median 9.5 to 9);
+  - typical factorizations, the same way: 53 % fewer on the CUTEst set (42 % without ACOPR118),
+    5 % fewer on the small dense set (0.4 % without LEWISPOL), 15 % more on the Hock-Schittkowski
+    set (2 % more without hs025);
+  - 8 problems end at another local minimum (objective differs by more than 1e-4 relative): lower
+    on 6 (BT7, LOOTSMA, READING8, STEENBRC, STEENBRG, hs025), higher on 2 (HS108, STEENBRE);
+  - against the same search with the v0.2.0 multiplier start, the unit start solves the same
+    number (131: YORKNET solved, STEENBRD no longer) and takes 4 % fewer typical iterations on
+    the Hock-Schittkowski set, 3 % fewer on the small dense set and 10 % fewer on the CUTEst set
+    (3 %, 6 % and 7 % without each set's largest mover); single problems move both ways (SPANHYD
+    189 to 978 iterations, HS93 8 to 60, CRESC4 190 to 37);
   - a converged solve ends at the monotone schedule's barrier floor, min(tolerances) / 11, where
     v0.2.0 went to about 1e-12; on the examples the answers agree with v0.2.0's to about 1e-7.
   Configurations that select another strategy keep it: under `acceptance_mode = kClassicMerit`
   (presets `classic`, `soc_recovery_l1`, `soc_proximal`) every key above reads its v0.2.0 value when
   unset; under `barrier_governor_mode = kClassicAdaptive` or a `kProbe` barrier mode an unset
-  `ipm.monotone_barrier` is off. Under `ipm.primal_divergence_test`
+  `ipm.monotone_barrier` is off (`ipm.unit_multiplier_start` stays on: the start is not part of the
+  barrier strategy). Under `ipm.primal_divergence_test`
   `termination.divergence_stationarity_tol` and `divergence_complementarity_tol` end a solve only
   when set below their default. The options reference marks every option the new search does not
   read. A warm start begins at `barrier_initial` too; set it smaller for a warm start near a
   solution.
   To run the v0.2.0 search: `barrier_initial = 1e-3`, `advanced.restoration_mode = kOff`,
-  `advanced.max_second_order_corrections = 0`, the nine keys `false` and
+  `advanced.max_second_order_corrections = 0`, the ten keys `false` and
   `ipm.slack_reset_rule = 0`. That reproduces v0.2.0 bit for bit.
   The three changed option defaults are member initializers in `include/hven/ipm/ipm_options.h`:
   recompile your program against the 0.2.1 headers, or an object built against older headers keeps

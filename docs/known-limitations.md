@@ -306,7 +306,7 @@ experimental options).*
     - The options reference labels 55 option rows EXPERIMENTAL or WORK IN PROGRESS, five of them
       WORK IN PROGRESS.
     - The experimental registry holds 26 keys: nine SQP-scope keys, all off by default, and 17
-      interior-point keys, ten of which are on by default since 0.2.1 (the nine boolean keys of
+      interior-point keys, eleven of which are on by default since 0.2.1 (the ten boolean keys of
       the default search and `ipm.slack_reset_rule = 2`; CHANGELOG.md).
     - `advanced.max_extended_backtracks` (interior-point, default 0) is labeled a retire candidate,
       to be decided together with item 1.

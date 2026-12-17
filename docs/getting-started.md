@@ -198,7 +198,7 @@ hven::SqpResult s = sqp.solve(problem, x0);
 checks the known optimum f* = 17.0140173:
 
 ```
-IpmSolver    status=optimal   iterations= 11  f=17.0140175  x=(1.0000, 4.7430, 3.8212, 1.3794)  lambda=(-0.5523, 0.1615)  OK
+IpmSolver    status=optimal   iterations=  9  f=17.0140175  x=(1.0000, 4.7430, 3.8212, 1.3794)  lambda=(-0.5523, 0.1615)  OK
 SqpSolver    status=optimal   iterations=  5  f=17.0140173  x=(1.0000, 4.7430, 3.8211, 1.3794)  lambda=(-0.5523, 0.1615)  OK
 ```
 
@@ -257,21 +257,19 @@ engine     KKT dim 7, nnz 22 · inertia classic · restoration l1_nested · phas
 tolerances optimality 1e-06 · feasibility 1e-06 · max iterations 1000
       - solver initialized (1.8 ms)
  iter t      objective stat_scl feas_scl comp_scl     step  lgmu alpha_pr alpha_du ls lg(rg) codes
-    0 B  1.6007993e+01 2.59e+03 1.19e+01 1.00e-01        -  -1.0        -        -  -      -
-    1 B  1.6222031e+01 2.26e+03 9.32e+00 9.93e-02 1.37e-01  -1.0 2.20e-01 7.96e-03  0      -
-    2 B  1.7051657e+01 9.02e+02 5.35e-01 9.88e-02 5.04e-01  -1.0 1.00e+00 6.55e-01  0      -
-    3 B  1.7436256e+01 9.75e+00 4.94e-03 1.12e-01 4.05e-02  -1.0 1.00e+00 1.00e+00  0      -
-    4 B  1.7219342e+01 3.33e-01 1.54e-01 1.00e-01 1.43e-01  -1.0 1.00e+00 1.00e+00  0      -
-    5 B  1.6896033e+01 7.74e-02 2.26e-01 3.65e-02 2.92e-01  -1.7 1.00e+00 8.68e-01  0      -
-    6 B  1.7052099e+01 9.86e-04 2.01e-03 2.07e-02 3.72e-02  -1.7 1.00e+00 1.00e+00  0      -
-    7 B  1.7012288e+01 5.26e-03 6.39e-03 2.01e-03 2.17e-02  -3.8 9.98e-01 9.49e-01  0      -
-    8 B  1.7014278e+01 2.00e-05 9.76e-05 1.67e-04 3.05e-03  -3.8 1.00e+00 1.00e+00  0      -
-    9 B  1.7014021e+01 1.78e-07 6.73e-07 2.00e-06 2.32e-04  -5.7 1.00e+00 1.00e+00  0      -
-   10 B  1.7014017e+01 2.29e-11 8.96e-11 9.09e-08 2.67e-06  -7.0 1.00e+00 1.00e+00  0      -
+    0 B  1.6007993e+01 1.38e+01 1.19e+01 4.00e+00        -  -1.0        -        -  -      -
+    1 B  1.6923292e+01 9.75e+01 8.04e-01 3.84e+00 6.24e-01  -1.0 1.00e+00 9.36e-03  0      -
+    2 B  1.7468112e+01 1.80e+00 1.72e-02 1.70e-01 7.44e-02  -1.0 1.00e+00 1.00e+00  0      -
+    3 B  1.7005574e+01 1.97e-01 2.99e-01 1.05e-01 2.80e-01  -1.0 1.00e+00 1.00e+00  0      -
+    4 B  1.7010695e+01 2.09e-02 6.30e-02 3.14e-02 1.59e-01  -1.7 1.00e+00 1.00e+00  0      -
+    5 B  1.7015612e+01 1.92e-03 8.05e-03 4.47e-03 3.19e-02  -2.5 1.00e+00 1.00e+00  0      -
+    6 B  1.7014183e+01 8.86e-05 3.43e-04 2.21e-04 5.44e-03  -3.8 1.00e+00 1.00e+00  0      -
+    7 B  1.7014020e+01 2.85e-07 1.27e-06 2.08e-06 3.29e-04  -5.7 1.00e+00 1.00e+00  0      -
+    8 B  1.7014017e+01 2.51e-11 9.87e-11 9.09e-08 2.82e-06  -7.0 1.00e+00 1.00e+00  0      -
 exit        Optimal (none) -- converged: optimality and feasibility tolerances met
-iterations  11 · restoration entries 0 · factorizations 11
+iterations  9 · restoration entries 0 · factorizations 9
 objective   1.70140175e+01
-diagnostics stationarity 2.3e-11 · feasibility 1.6e-11 · complementarity 9.1e-08   (declared)
+diagnostics stationarity 2.5e-11 · feasibility 1.7e-11 · complementarity 9.1e-08   (declared)
 counters    soc 0 · watchdog 0 · inertia corrections 0
 time        0.002 s (informational)
 ```
@@ -339,8 +337,8 @@ its feasibility in your units can exceed `feasibility_tol`, by at most 1e-4.
 The full statement is in [options-reference.md](options-reference.md), under the
 common options.
 
-Reading the HS071 rows: the objective is at 17.014 by iteration 8; the real
-work is the three measures falling together, from 2.6e3, 12 and 0.1 at the
+Reading the HS071 rows: the objective is at 17.014 by iteration 6; the real
+work is the three measures falling together, from 14, 12 and 4 at the
 start to under 1e-7 at the end, while the barrier parameter steps down from
 0.1 (`lgmu` -1.0) each time its barrier problem is solved. Every interior-point step column describes the step that
 REACHED the row's point, as IPOPT's do, so row 0 prints `-` there. `lgmu`
@@ -394,9 +392,9 @@ Both traces end with the footer. It is the part you read after every solve:
 
 ```
 exit        Optimal (none) -- converged: optimality and feasibility tolerances met
-iterations  11 · restoration entries 0 · factorizations 11
+iterations  9 · restoration entries 0 · factorizations 9
 objective   1.70140175e+01
-diagnostics stationarity 2.3e-11 · feasibility 1.6e-11 · complementarity 9.1e-08   (declared)
+diagnostics stationarity 2.5e-11 · feasibility 1.7e-11 · complementarity 9.1e-08   (declared)
 counters    soc 0 · watchdog 0 · inertia corrections 0
 time        0.002 s (informational)
 ```
@@ -466,8 +464,8 @@ for (double p : {0.2, 0.4, 0.6, 0.8, 1.0}) {
 engines along a parameter that crosses a constraint switching on:
 
 ```
-IPM    cold : 6 7 7 8 9   total=37  OK
-IPM    warm : 6 6 8 6 6   total=32  OK
+IPM    cold : 7 7 8 7 8   total=37  OK
+IPM    warm : 7 6 8 6 6   total=33  OK
 SQP    cold : 1 1 4 5 6   total=17  OK
 SQP    warm : 1 1 3 3 3   total=11  OK
 ```
@@ -492,15 +490,15 @@ Rules worth knowing:
   `examples/06_ipm_to_sqp_polish.cpp` runs three ways:
 
 ```
-IPM rough          status=optimal  iterations= 9  f=17.0142784790 (tol 1e-3)
-SQP polish staged  status=optimal  iterations= 3  f=17.0140172892  stationarity=7.1e-14  start level=Seeded
-SQP polish payload status=optimal  iterations= 3  f=17.0140172892  stationarity=7.1e-14  start level=Seeded
+IPM rough          status=optimal  iterations= 7  f=17.0141825244 (tol 1e-3)
+SQP polish staged  status=optimal  iterations= 2  f=17.0140172892  stationarity=1.2e-14  start level=Seeded
+SQP polish payload status=optimal  iterations= 2  f=17.0140172892  stationarity=1.2e-14  start level=Seeded
 SQP cold           status=optimal  iterations= 6  f=17.0140172892  stationarity=1.8e-15  start level=Cold
 ```
 
   The staged route (`to_sqp_warm_start(warm, problem)`) lets you inspect the
   crossover's active set before solving from it; the direct route passes the
-  `WarmStart` itself. Both reached the same answer in three iterations here, against
+  `WarmStart` itself. Both reached the same answer in two iterations here, against
   six cold. That is one problem; measure on yours.
 - To start from your own point and multipliers, build a warm start with
   `hven::WarmStart::seed(problem, x, lambda, z)`, with `lambda` in your row
@@ -602,10 +600,10 @@ live feed (SqpSolver)
 live feed (IpmSolver), first and last rows
   iter  0  mu=1.0e-01  alpha=-  step=-
   ...
-  iter 17  mu=9.1e-08  alpha=1.00  step=6.5e-06
+  iter 20  mu=9.1e-08  alpha=1.00  step=6.5e-06
   -> optimal, f=0.0456749
 early stop (IpmSolver): quit once f <= 0.1 and the violation is below 1e-2
-  -> interrupted (callback_stop) at iteration 11 of 18, f=0.066602, x=(+0.7488, +0.5548)
+  -> interrupted (callback_stop) at iteration 14 of 21, f=0.065182, x=(+0.7448, +0.5540)
 early stop (SqpSolver): kStopReturnBest after 3 iterations
   -> interrupted, returned_best_iterate=yes, f=2.674601
 external stop (SqpSolver): a worker thread plays the GUI's stop button
