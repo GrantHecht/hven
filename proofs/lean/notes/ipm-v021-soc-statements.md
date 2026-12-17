@@ -266,7 +266,7 @@ under `hfin`. They would not be covered by `v021S_T1_mono` (`shrink_not_monotone
 
 - the SOC direction and step (24)–(28) (the oracle `pt`), and `α^soc`;
 - the A-6 multiplier step;
-- the θ_min gate of Case I (inherited);
+- the θ_min gate of Case I — CORRECTED 2026-12-17: not inherited; now modelled (`IpmV021Gate`, section "Repair round 2026-12-17");
 - a `v021S_criticality_run` exposing the tagged run;
 - criticality at `αtop < 1`;
 - SOC inside watchdog, tiny or soft episodes;

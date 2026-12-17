@@ -280,7 +280,9 @@ on `α`; in witnesses 2–3 all SOC points coincide.
   computed by repeated multiplication; `Jmin` matches a code loop counter only up to rounding at
   the boundary rung. Not modelled: the toleranced filter test, the toleranced θ comparisons in the
   SOC gate and the `κ_soc` test, `<` versus `≤` at A-5.10 beyond the strict reading.
-- Abstracted: the θ_min gate of WB06 Case I (inherited from `Filter.switching`); the SOC direction
+- Abstracted: the θ_min gate of WB06 Case I — CORRECTED in the repair round 2026-12-17: it was
+  NOT inherited (`Filter.switching` is W&B05 (9), ungated); it is now in the model
+  (`IpmV021Gate`, section "Repair round 2026-12-17" below); the SOC direction
   (26)/(27) and its step (28) (oracle `pt`); the SOC gate on an UN-EVALUABLE first trial (WB06 goes
   straight to A-5.10 there; the model reads the gate on `D.meas`, which is total). Modelled: A-5.8
   reads (19)/(20) at `α_{k,0}`.

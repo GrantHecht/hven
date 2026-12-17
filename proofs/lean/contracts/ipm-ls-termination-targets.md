@@ -31,3 +31,17 @@ rule for the boundary rung (compute the bound with the same loop, or allow one r
 Not covered (from the statements note): the watchdog, the tiny step, soft restoration, μ updates
 and the filter reset, the `α_max` computation, filter augmentation after the search, which α A-7
 reads after an SOC accept, the restoration phase itself, the floor's and the cap's values.
+
+## Repair round 2026-12-17 (UNREVIEWED; code pin `a0a8f9b14`)
+
+Module `GlobalizationProofs/IpmV021Gate.lean` cites code; rows for its hypotheses and for the
+F3 evaluability clauses. Exact reals; the code's comparisons are floating point (rule 7).
+
+| Hypothesis / conclusion | Assert or test shape | Assertable? |
+|---|---|---|
+| the gate (`gswitching (some θmin)`; `accPt_gated_iff`, `acceptable_gated_iff`, `commitSG_none_cases`) | an f-type accept (first trial, rung or corrected point) happens only with `θ(x_k) ≤ θ_min` at the CURRENT iterate and (19) true; above θ_min every accept is h-type and augments the filter (`ipm_solver_globalization.cpp:2219-2224`, `:2298-2315`) | yes (trace: record `θ_k`, θ_min and the accept type) |
+| `0 < θmin`, one constant per barrier subproblem | `θ_min > 0` when the switching test reads it, and unchanged between two reads in one phase under `ipm.line_search_alpha_min` (μ events and restoration returns keep it: `ipm_solver.cpp:1250`, `:1256-1258`; `ipm_solver_globalization.cpp:2170-2176`, `:2260-2264`) | yes (debug assert / test) |
+| (23) reads the same θ_min (`lsOut_restore_theta_pos23_gated`, `alphaMin23_of_le`) | the α_min third term is present iff `θ ≤ θ_min` with the switching test's θ_min (`:2516`) | yes (recompute and compare) |
+| F3: `SocReached` first-trial evaluability (`no_soc_after_eval_error`, `commitS_eval_error`) | after an evaluation error at the first trial, no correction is attempted (SOC step counter unchanged) and the ladder continues at rung 1 (`:1242-1256`; `soc.h:49-55`) | yes (test with an injected evaluation error) |
+| F3: corrected point evaluability (`LSOut.soc`'s `hacc.1`, `CommitS.socF/socH` `hev`) | an un-evaluable corrected point is never accepted and no further correction follows it (`:1807-1811`, `:1819-1825`, `:1747-1748`; `soc.h:72-77`) | yes (test with an injected evaluation error at the corrected point) |
+| hypotheses of `v021SG_*` / `v021G_theorem2` other than the gate | as the ungated rows (`ipm-v021-targets.md`), read on the original data | as there |

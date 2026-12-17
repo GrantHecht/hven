@@ -1934,7 +1934,40 @@ Kind (B): theorems about an ABSTRACT commit rule; **no hven code is cited or cla
   exercised: `p_max ≥ 2` and the `κ_soc` test, `αtop < 1`, backtracking, exceptions with SOC,
   `θ = 0`, α-dependent trials, `v021S_theorem2`.
 - **Filter reset:** does NOT fit the existing exception mechanism (no `Exc` label; the clear
-  precedes the h-type augmentation, so the fused transition is not `ShapeOK`; the cap is per reset
-  epoch, so it does not discharge `hfin`); not extended (statements note).
+  precedes the h-type augmentation, so the fused transition is not `ShapeOK`); not extended
+  (statements note). `hfin` stays a hypothesis because the clear is not a `CommitS` transition at
+  all — not because of the cap: the outer clear count is stashed at a feasibility entry and
+  restored at the return (`ipm_solver_globalization.cpp:2780`, `:2831` @ `a0a8f9b14`), so nested
+  restoration does not re-arm the outer budget (corrected in the repair round 2026-12-17, review
+  finding F6).
 - Audit: 599 → 628 entries in `globalization-axioms.txt`, the 599 earlier entries byte-identical;
   `axioms.txt` and `qp-kernel-axioms.txt` unchanged; standard axioms only, no `sorryAx`.
+
+**2026-12-17 (append, UNREVIEWED — repair round for the line-search termination and SOC-accept
+batches, review of `09e676d70`).** Statements first: `notes/ipm-ls-termination-statements.md` and
+`notes/ipm-v021-soc-statements.md`, sections "Repair round 2026-12-17"; code pin `a0a8f9b14`.
+- **F1/F2 (θ_min gate), `IpmV021Gate`.** `gateOpen`, `FilterParams.gswitching` (WB06 A-5.4
+  Case I: `θ(x_k) ≤ θ_min` and (19)), `FilterParams.gstrategy`; the ungated W&B05 rule is the
+  special case (`gstrategy_none`, `gated_none`). Gated relations = the existing relations on the
+  proof-device data `LSData.gated (some θmin)`; reading lemmas `gated_switching_iff`,
+  `acceptable_gated_iff`, `accPt_gated_iff`, `commitSG_none_cases` show every test is WB06's gated
+  test on the original data. Proved for the gated rule (hypotheses on the original data):
+  `ls_terminates_alphaMin_gated`, `ls_capped_floored_gated`, `lsOut_restore_theta_pos23_gated`,
+  `window_at_feasible_gated`, `v021SG_T1`, `v021SG_no_cycle` (`0 ≤ θ_min`),
+  `v021SG_theta_tendsto`, `v021SG_theorem2` and `v021G_theorem2` (`0 < θ_min`; otherwise exactly
+  the hypotheses of `v021S_theorem2`). No theorem failed with the gate. Reviewed ungated
+  statements unchanged.
+- **F3 (evaluation errors).** `SocRule.ev`; `SocReached`/`SocReachedA57` need the first trial and
+  every earlier corrected point evaluable; `LSOut.soc` and `CommitS.socF/socH` need the accepted
+  corrected point evaluable; `lsOut_soc_evaluable`, `no_soc_after_eval_error`,
+  `commitS_eval_error`. Code: an un-evaluable corrected point is rejected and ends the loop.
+- **F5:** `Jmin_eq_zero_of_le`, `capIdx_zero`; the consistency inventory lists `α_min ≥ αtop`,
+  `N = 0/1` and the generic declarations not applied. **F6:** the filter-reset line above.
+  **F4:** report only (corrected comment sentence in the statements note).
+- **Witnesses (rule 5), `IpmV021GateConsistency`, RULE-LEVEL:** `ga` (a run above θ_min that the
+  ungated rule rejects), `gc` (a run crossing θ_min), both firing the gated schemas; the review's
+  F1/F2 trace formalized (`review_soc_counterexample`). Not exercised: backtracking, a gated SOC
+  accept, `θ = 0`, exceptions, `v021SG_theorem2` (no formal `CritData` witness).
+- Audit: 850 → 882 entries in `globalization-axioms.txt` (32 appended), the 850 earlier entries
+  byte-identical; `axioms.txt` and `qp-kernel-axioms.txt` unchanged; standard axioms only, no
+  `sorry`, no `native_decide`.

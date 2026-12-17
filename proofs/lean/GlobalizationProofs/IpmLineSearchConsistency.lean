@@ -39,7 +39,17 @@ regime (switching fails at `αtop`; `soc_two_trials_htype_main` is a countermode
 the window together with a restore (witness 3 restores, but its window lies below the floor);
 `θ > 0` together with the window; `lsOut_restore_theta_pos23` (WB06 (23) with a `θ_min`); a cap
 that fires on an EMPTY `LSOut` (the non-terminating case, `ls_no_outcome_without_window`'s data
-with a cap); `r ≠ 1/2`; `αtop` depending on `x`; eval errors (modelled only as rejections).
+with a cap); `r ≠ 1/2`; `αtop` depending on `x`; eval errors (modelled only as rejections; every
+witness here has `ev ≡ True`). Added in the repair round 2026-12-17 (finding F5): `α_min ≥ αtop`
+(so `Jmin = 0`, `Jmin_eq_zero_of_le`: after the first trial and the corrections the search
+restores at rung `1` unevaluated); the cap `N = 0` and `N = 1` (both are the one-rung cap,
+`capIdx_zero`; every capped witness here has `N ≥ 2`); and these generic declarations, which
+`ls_consistent_fires` does not apply: `lsOut_unique`, `ls_exists_of_event`,
+`ls_terminates_flooredRule`, `ls_capped_terminates`, `lsOut_not_endsBy_le`,
+`lsOut_restore_alphaMin_pos`, `lsOut_restore_theta_pos`, `lsOut_restore_theta_pos23`,
+`lsOut_restore_hrej`, `lsOut_ladder_commit`, `soc_one_trial_htype_A57`,
+`socReachedA57_socReached`, `socCount_of_soc_accept`, `lsOut_soc_evaluable`,
+`no_soc_after_eval_error`. The gated rule's witnesses are in `IpmV021GateConsistency`.
 DEGENERATE in places: trials do not depend on `α` in witness 1 (the top rung enters only through
 the switching test, `Jmin` and the rung arithmetic), and all SOC points coincide in witnesses 2–3.
 -/

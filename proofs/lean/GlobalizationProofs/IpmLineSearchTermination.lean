@@ -62,8 +62,12 @@ units (rule 8: it must read the same absolute slope as the switching condition a
 **Tolerance gaps (rule 7).** Exact reals throughout. Not modelled: floating-point rungs (the code
 computes `r^j` by repeated multiplication, so a rung can land on either side of `α_min`; `Jmin`
 matches a code loop counter only up to rounding at the boundary rung), the toleranced filter
-test, toleranced θ comparisons in the SOC gate and the `κ_soc` test, the θ_min gate of WB06 Case I
-(inherited from `FilterParams.switching`). One μ-phase, fixed filter during the search.
+test, toleranced θ comparisons in the SOC gate and the `κ_soc` test. **The θ_min gate of WB06
+Case I is NOT in `FilterParams.switching`** (W&B05 (9) has none; the earlier "inherited" claim was
+wrong, review finding F1): this module's relations over arbitrary data `D` are the UNGATED rule,
+and the gated rule (WB06 A-5.4/A-5.8, the code) is their instance at `D.gated (some θmin)`
+(`IpmV021Gate`: reading lemmas `accPt_gated_iff`, `acceptable_gated_iff`; gated corollaries).
+One μ-phase, fixed filter during the search.
 -/
 
 namespace GlobalizationProofs

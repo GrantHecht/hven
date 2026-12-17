@@ -45,6 +45,12 @@ tagD condition 1). Every other lemma about tagged data is `private` to this file
 enforces that no public statement exposes it, which a naming convention alone would not. Every
 hypothesis re-established on tagged data is its own named (private) lemma (`tag_*`).
 
+**The θ_min gate (repair round 2026-12-17, finding F2).** `CommitS` over arbitrary data is the
+UNGATED rule (W&B05 (9)); the gated relation of WB06 A-5.8 with A-5.4's gate is its instance at
+`D.gated (some θmin)` (`IpmV021Gate`: `commitSG_none_cases`, `v021SG_*`). **Evaluability (F3):**
+`SocReached` needs the first trial and the earlier corrected points evaluable and `socF`/`socH`
+carry `hev` (`commitS_eval_error`).
+
 **Tolerance gaps (rule 7).** Exact reals throughout. The A-5.5 gate, the `κ_soc` test, the filter
 test on the corrected point and (19)/(20) at `α_{k,0}` are exact here and toleranced in the code.
 One μ-phase (F9).
