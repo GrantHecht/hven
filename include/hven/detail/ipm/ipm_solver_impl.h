@@ -38,7 +38,7 @@
 #include <hven/detail/solver/declared_diagnostics.h>
 #include <hven/detail/solver/experimental_resolved.h>
 #include <hven/detail/solver/result_access.h>
-#include <hven/detail/sqp/problem_scaling.h>
+#include <hven/detail/model/problem_scaling.h>
 #include <hven/ipm/ipm_iterate.h>
 #include <hven/ipm/ipm_options.h>
 #include <hven/ipm/ipm_solver.h>

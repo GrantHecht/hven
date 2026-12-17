@@ -2,7 +2,7 @@
 // (see LICENSE).
 
 // problem_scaling.cpp -- the factor computation declared in
-// detail/sqp/problem_scaling.h.
+// detail/model/problem_scaling.h.
 //
 // CLAUDE.md section 5 homes orchestration and options-shaped code in .cpp
 // translation units regardless of how hot the surrounding loop is. This code
@@ -28,7 +28,7 @@
 #include <fmt/format.h>
 
 #include <hven/detail/sqp/column_scaling.h>
-#include <hven/detail/sqp/problem_scaling.h>
+#include <hven/detail/model/problem_scaling.h>
 
 namespace hven::detail {
 namespace {
