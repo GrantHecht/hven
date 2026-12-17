@@ -42,20 +42,22 @@ reads are `theta` (`‖·‖₁` of the constraint block, IG:890) and `phi` (`φ
   rung (accepted or rejected), exactly the measures the code's test read; so the merged T1,
   no-cycle and A-7 statements, which read the data only through `LSData`, apply verbatim to the
   stretch through the clamp-only `ipmLS`. *Tail after the last relaxation* (`RelaxFin`,
-  `relaxFin_window`, `tail_clamp_only`, `tail_ladder_is_trial`): the conditional schemas
+  `relaxFin_hlast`, `tail_clamp_only`, `tail_ladder_is_trial`, and their `_of_relaxFin` forms):
+  the conditional schemas
   (`v021_no_cycle`, `v021_theta_tendsto`, `v021S_*`, the A-7 and gated forms) apply to that tail
   through `WB_theorem1_from`'s admissible-start form.
 
 **Conditional schemas** (PROCESS rule 3). `tail_clamp_only` and `tail_ladder_is_trial` are
 CONDITIONAL on the [EMPIRICAL] hypothesis H-RELAX-FIN (finitely many relaxations in each barrier
-phase), which the code does NOT enforce (no counter, no cap). **Disclosure on `RelaxFin` as
-approved:** its window `[a, b)` has `b : ℕ`, so on a bounded window it holds trivially (take
-`K = b`, `relaxFin_bounded_trivial`); it carries content only on the final, unbounded phase,
-which a natural-number `b` cannot express. The tail theorems therefore take H-RELAX-FIN for the
-final phase in its tail form `hlast : ∀ k ≥ K, ¬ relaxAt k` ("`K` is after the last
-relaxation"), which is the doc's "tail after the last relaxation"; `relaxFin_window` is the
-bounded-window form. Every schema that applies to the tail stays conditional on this hypothesis
-too, in addition to its own.
+phase), which the code does NOT enforce (no counter, no cap). **`RelaxFin` is in its
+UNBOUNDED form** (amended by lead ruling; the bounded form was vacuous): `RelaxFin relaxAt a`
+says that from the phase start `a` on, only finitely many commits relax. On any window `[a, b)`
+with `b : ℕ` the bounded form held trivially with `K = b`, so its only content was on the final,
+unbounded phase, which is what the amended form states. `relaxFin_hlast` derives from it the tail
+form `hlast : ∀ k ≥ K, ¬ relaxAt k` ("`K` is after the last relaxation"), which
+`tail_clamp_only` and `tail_ladder_is_trial` take as before; `tail_clamp_only_of_relaxFin` and
+`tail_ladder_is_trial_of_relaxFin` take `RelaxFin` itself. Every schema that applies to the tail
+stays conditional on this hypothesis too, in addition to its own.
 
 **The (b) definitions.** The three definitions this module's statements read (`PosV`,
 `kSigmaClamp`, `relaxSlack`) are owned by the (b) module `IpmV021Positivity`, namespace
@@ -539,26 +541,20 @@ theorem stretch_r_const {pts pre : ℕ → Pt n m p q}
     (hkb : k ≤ b) : (pts k).r = (pts a).r :=
   (stretch_clamp_only hcommit hpre hno).2 k hak hkb
 
-/-- H-RELAX-FIN. [EMPIRICAL] Finitely many relaxations in each barrier phase. The code does NOT
-enforce it: no counter, no cap. (On a bounded window it holds trivially, see
-`relaxFin_bounded_trivial`; its content is on the final, unbounded phase.) -/
-def RelaxFin (relaxAt : ℕ → Prop) (a b : ℕ) : Prop :=
-  ∃ K, ∀ k, a ≤ k → k < b → relaxAt k → k < K
+/-- H-RELAX-FIN. [EMPIRICAL] Finitely many relaxations in the barrier phase that starts at `a`
+(the final, unbounded phase): only finitely many commits `k ≥ a` relax. The code does NOT enforce
+it: no counter, no cap. Unbounded form, amended by lead ruling: a bounded window was vacuous,
+because on any window `[a, b)` with `b : ℕ` the hypothesis holds trivially with `K = b`, so its
+only content is on the final, unbounded phase. -/
+def RelaxFin (relaxAt : ℕ → Prop) (a : ℕ) : Prop :=
+  ∃ K, ∀ k, a ≤ k → relaxAt k → k < K
 
-/-- **Disclosure.** `RelaxFin` on a bounded window `[a, b)` holds for every `relaxAt` (take
-`K = b`). So as a hypothesis it carries content only on the final, unbounded phase, which
-`b : ℕ` cannot express; the tail theorems below take H-RELAX-FIN for the final phase in its tail
-form (`hlast`). -/
-theorem relaxFin_bounded_trivial (relaxAt : ℕ → Prop) (a b : ℕ) : RelaxFin relaxAt a b :=
-  ⟨b, fun _ _ hkb _ => hkb⟩
-
-/-- The window form: under `RelaxFin`, the window `[a, b)` has a tail `[max a K, b)` with no
-relaxation, on which `stretch_clamp_only` applies. -/
-theorem relaxFin_window {relaxAt : ℕ → Prop} {a b : ℕ} (h : RelaxFin relaxAt a b) :
-    ∃ K, ∀ k, max a K ≤ k → k < b → ¬ relaxAt k := by
+/-- H-RELAX-FIN gives the tail hypothesis `hlast`: some `K ≥ a` is after the last relaxation. -/
+theorem relaxFin_hlast {relaxAt : ℕ → Prop} {a : ℕ} (h : RelaxFin relaxAt a) :
+    ∃ K, a ≤ K ∧ ∀ k, K ≤ k → ¬ relaxAt k := by
   obtain ⟨K, hK⟩ := h
-  exact ⟨K, fun k hk hkb hr => absurd (hK k (le_of_max_le_left hk) hkb hr)
-    (not_lt.mpr (le_of_max_le_right hk))⟩
+  exact ⟨max a K, le_max_left _ _, fun k hk hr =>
+    absurd (hK k (le_of_max_le_left hk) hr) (not_lt.mpr (le_of_max_le_right hk))⟩
 
 /-- **Conditional schema (conditional on H-RELAX-FIN for the final phase, `hlast`): the tail
 after the last relaxation.** From `K` on, every commit is the clamp-only post and `r` is
@@ -600,6 +596,39 @@ theorem tail_ladder_is_trial {meas : Pt n m p q → Meas} {model : Pt n m p q �
       (dir (pts k)))
   rw [mul_div_cancel_right₀ _ (hαmax k).ne']
 
+/-- **Conditional schema (conditional on H-RELAX-FIN, `RelaxFin`, for the phase from `a`).**
+`tail_clamp_only` from `RelaxFin` itself, with `relaxAt k := RelaxFires on smin (pre k)`: some
+`K ≥ a` starts a tail on which every commit is the clamp-only post and `r` is constant.
+H-RELAX-FIN is [EMPIRICAL]: the code does not enforce it. Exact reals (rule 7). -/
+theorem tail_clamp_only_of_relaxFin {pts pre : ℕ → Pt n m p q}
+    (hcommit : ∀ k, pts (k + 1) = post κ μc μ smin mv on dist (pre k))
+    (hpre : ∀ k, (pre k).r = (pts k).r) {a : ℕ}
+    (hfin : RelaxFin (fun k => RelaxFires on smin (pre k)) a) :
+    ∃ K, a ≤ K ∧ (∀ k, K ≤ k → pts (k + 1) = post κ μc μ smin mv false dist (pre k)) ∧
+      ∀ k, K ≤ k → (pts k).r = (pts K).r := by
+  obtain ⟨K, haK, hlast⟩ := relaxFin_hlast hfin
+  exact ⟨K, haK, tail_clamp_only hcommit hpre hlast⟩
+
+/-- **Conditional schema (conditional on H-RELAX-FIN, `RelaxFin`, for the phase from `a`).**
+`tail_ladder_is_trial` from `RelaxFin` itself, with `relaxAt k` the relaxation firing at the
+ladder commit `k`: some `K ≥ a` starts a tail on which each commit IS the clamp-only `ipmLS`'s
+trial at the absolute step `alpha k · αmax`. H-RELAX-FIN is [EMPIRICAL]. Exact reals
+(rule 7). -/
+theorem tail_ladder_is_trial_of_relaxFin {meas : Pt n m p q → Meas}
+    {model : Pt n m p q → ℝ → ℝ} {dir : Pt n m p q → Dir n m p q} {αmax αz : Pt n m p q → ℝ}
+    {pts : ℕ → Pt n m p q} {alpha : ℕ → ℝ}
+    (hcommit : ∀ k, pts (k + 1) =
+      post κ μc μ smin mv on dist (stepped (αmax (pts k)) (αz (pts k)) (alpha k) (pts k)
+        (dir (pts k))))
+    (hαmax : ∀ k, 0 < αmax (pts k)) {a : ℕ}
+    (hfin : RelaxFin (fun k => RelaxFires on smin
+      (stepped (αmax (pts k)) (αz (pts k)) (alpha k) (pts k) (dir (pts k)))) a) :
+    ∃ K, a ≤ K ∧ ∀ k, K ≤ k →
+      pts (k + 1) = (ipmLS meas model dir αmax αz (post κ μc μ smin mv false dist)).trial (pts k)
+        (alpha k * αmax (pts k)) := by
+  obtain ⟨K, haK, hlast⟩ := relaxFin_hlast hfin
+  exact ⟨K, haK, fun k hk => tail_ladder_is_trial hcommit hαmax hlast k hk⟩
+
 end Framing
 
 /-! ## Consistency witness (PROCESS rules 5-6) -/
@@ -614,8 +643,8 @@ measures equal (`cw_eq`). A second instance with `ds = −6` drives `s` to `1/2 
 fires, `s' = 3/4`, θ is equal and φ falls by `log(3/2)` (`cw_strict`, the strict branch). A
 run (`cwRun`) starts from `P` with the `ds = −6` ladder commit, then stays (each commit `post`
 of the current point): relaxations fire at commits 0 and 1 (`s = 1/2 → 3/4 → 1`), and none from
-commit 2 on, so `tail_clamp_only`'s hypotheses hold with `K = 2` and `RelaxFin` with `K = 2`
-(`cw_run`). Class: RULE-LEVEL consistency witness.
+commit 2 on, so `tail_clamp_only`'s hypotheses hold with `K = 2` and the unbounded `RelaxFin`
+from the phase start `0` with `K = 2` (`cw_run`). Class: RULE-LEVEL consistency witness.
 
 **NOT exercised:** the nested elastic blocks; `p ≥ 1`, `q ≥ 1` (no equality multiplier, no bound
 multiplier: `post_z_mem` is vacuous here, DEGENERATE in `z`); the SOC instance; a clamp that
@@ -752,14 +781,14 @@ private theorem cw_s_tail (k : ℕ) : (cwRun (k + 2)).s 0 = 1 := by
       (dist := cwDist) (Or.inr hno)).2.1, ih]
 
 /-- **The witness run.** Every hypothesis of `tail_clamp_only` holds with `K = 2`; relaxations
-do fire at commits 0 and 1 (so the hypothesis is not vacuous on this run); and `RelaxFin` holds
-on `[0, b)` with `K = 2` for every `b`. -/
+do fire at commits 0 and 1 (so the hypothesis is not vacuous on this run); and the unbounded
+`RelaxFin` holds from the phase start `0`, with `K = 2`. -/
 theorem cw_run :
     (∀ k, cwRun (k + 1) = post 10 1 1 1 (1 / 4) true cwDist (cwPre cwRun k)) ∧
     (∀ k, (cwPre cwRun k).r = (cwRun k).r) ∧
     RelaxFires true 1 (cwPre cwRun 0) ∧ RelaxFires true 1 (cwPre cwRun 1) ∧
     (∀ k, 2 ≤ k → ¬ RelaxFires true 1 (cwPre cwRun k)) ∧
-    (∀ b, RelaxFin (fun k => RelaxFires true 1 (cwPre cwRun k)) 0 b) := by
+    RelaxFin (fun k => RelaxFires true 1 (cwPre cwRun k)) 0 := by
   have htail : ∀ k, 2 ≤ k → ¬ RelaxFires true 1 (cwPre cwRun k) := by
     intro k hk
     obtain ⟨j, rfl⟩ : ∃ j, k = j + 2 := ⟨k - 2, by omega⟩
@@ -767,9 +796,9 @@ theorem cw_run :
     rw [show cwPre cwRun (j + 2) = cwRun (j + 2) from rfl, Fin.fin_one_eq_zero i,
       cw_s_tail j] at hi
     exact lt_irrefl _ hi
-  refine ⟨cwRun_commit, cwRun_pre_r, (cw_strict).2.1, ⟨rfl, 0, ?_⟩, htail, fun b => ⟨2, ?_⟩⟩
+  refine ⟨cwRun_commit, cwRun_pre_r, (cw_strict).2.1, ⟨rfl, 0, ?_⟩, htail, ⟨2, ?_⟩⟩
   · show (cwRun 1).s 0 < 1; rw [cw_s1]; norm_num
-  · intro k _ _ hr
+  · intro k _ hr
     by_contra hc
     exact htail k (by omega) hr
 

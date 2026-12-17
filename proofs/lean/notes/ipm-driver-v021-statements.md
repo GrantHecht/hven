@@ -541,8 +541,10 @@ The measures the filter reads are equal in θ; in φ_μ the committed value is a
 - `relax_stales_filter` (RULE-LEVEL countermodel);
 - between relaxations: `RelaxFires`, `not_relaxFires_iff`, `post_eq_clamp_of_no_relax`,
   `clampLS_rung_eq`, `stretch_clamp_only`, `stretch_r_const`;
-- tail after the last relaxation: `RelaxFin`, `relaxFin_bounded_trivial`, `relaxFin_window`,
-  `tail_clamp_only`, `tail_ladder_is_trial` (conditional on H-RELAX-FIN);
+- tail after the last relaxation: `RelaxFin` (unbounded form), `relaxFin_hlast`,
+  `tail_clamp_only`, `tail_ladder_is_trial`, `tail_clamp_only_of_relaxFin`,
+  `tail_ladder_is_trial_of_relaxFin` (conditional on H-RELAX-FIN); `relaxFin_bounded_trivial` and
+  `relaxFin_window` are retired with the bounded form;
 - rule-6 witness: `cw_eq`, `cw_strict`, `cw_run` (with `cwRun_commit`, `cwRun_pre_r`).
 
 ```lean
@@ -671,10 +673,12 @@ What it does NOT give is a single fixed measure for the whole μ-phase (C6, F5).
   hypothesis:
 
   ```lean
-  /-- H-RELAX-FIN. [EMPIRICAL] Finitely many relaxations in each barrier phase. The code does NOT
-  enforce it: no counter, no cap. -/
-  def RelaxFin (relaxAt : ℕ → Prop) (a b : ℕ) : Prop := ∃ K, ∀ k, a ≤ k → k < b → relaxAt k → k < K
+  /-- H-RELAX-FIN. [EMPIRICAL] Finitely many relaxations in the final, unbounded barrier phase
+  (from `a`). The code does NOT enforce it: no counter, no cap. -/
+  def RelaxFin (relaxAt : ℕ → Prop) (a : ℕ) : Prop := ∃ K, ∀ k, a ≤ k → relaxAt k → k < K
   ```
+
+  Amended by lead ruling; the bounded form was vacuous.
 
   Given `RelaxFin`, the tail from `K` is a run in one fixed measure. The merged conditional schemas
   (`v021_no_cycle`, `v021_theta_tendsto`, `v021S_*`, the A-7 and gated forms) apply to that tail

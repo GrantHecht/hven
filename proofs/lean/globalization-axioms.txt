@@ -1279,8 +1279,6 @@
  Classical.choice,
  Quot.sound]
 'GlobalizationProofs.IpmDriverV021.Conform.stretch_r_const' depends on axioms: [propext, Classical.choice, Quot.sound]
-'GlobalizationProofs.IpmDriverV021.Conform.relaxFin_bounded_trivial' does not depend on any axioms
-'GlobalizationProofs.IpmDriverV021.Conform.relaxFin_window' depends on axioms: [propext]
 'GlobalizationProofs.IpmDriverV021.Conform.tail_clamp_only' depends on axioms: [propext, Classical.choice, Quot.sound]
 'GlobalizationProofs.IpmDriverV021.Conform.tail_ladder_is_trial' depends on axioms: [propext,
  Classical.choice,
@@ -1308,3 +1306,10 @@
  Quot.sound]
 'GlobalizationProofs.IpmDriverV021.Positivity.pw_hrun' depends on axioms: [propext, Classical.choice, Quot.sound]
 'GlobalizationProofs.IpmDriverV021.Positivity.posWitness' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriverV021.Conform.relaxFin_hlast' depends on axioms: [propext]
+'GlobalizationProofs.IpmDriverV021.Conform.tail_clamp_only_of_relaxFin' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.IpmDriverV021.Conform.tail_ladder_is_trial_of_relaxFin' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]

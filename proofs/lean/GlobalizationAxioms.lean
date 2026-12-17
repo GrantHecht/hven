@@ -1006,8 +1006,6 @@ import GlobalizationProofs
 #print axioms GlobalizationProofs.IpmDriverV021.Conform.clampLS_rung_eq
 #print axioms GlobalizationProofs.IpmDriverV021.Conform.stretch_clamp_only
 #print axioms GlobalizationProofs.IpmDriverV021.Conform.stretch_r_const
-#print axioms GlobalizationProofs.IpmDriverV021.Conform.relaxFin_bounded_trivial
-#print axioms GlobalizationProofs.IpmDriverV021.Conform.relaxFin_window
 #print axioms GlobalizationProofs.IpmDriverV021.Conform.tail_clamp_only
 #print axioms GlobalizationProofs.IpmDriverV021.Conform.tail_ladder_is_trial
 #print axioms GlobalizationProofs.IpmDriverV021.Conform.cw_eq
@@ -1025,3 +1023,6 @@ import GlobalizationProofs
 #print axioms GlobalizationProofs.IpmDriverV021.Positivity.trial_slack_pos
 #print axioms GlobalizationProofs.IpmDriverV021.Positivity.pw_hrun
 #print axioms GlobalizationProofs.IpmDriverV021.Positivity.posWitness
+#print axioms GlobalizationProofs.IpmDriverV021.Conform.relaxFin_hlast
+#print axioms GlobalizationProofs.IpmDriverV021.Conform.tail_clamp_only_of_relaxFin
+#print axioms GlobalizationProofs.IpmDriverV021.Conform.tail_ladder_is_trial_of_relaxFin
