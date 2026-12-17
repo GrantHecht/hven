@@ -9,6 +9,9 @@ names are listed at the head of the (c) statements block. (a) and (b) are unchan
 **Update: (b) is PROVED, UNREVIEWED,** in `GlobalizationProofs/IpmV021Positivity.lean`; the Lean
 names are listed at the head of the (b) statements block. (a) is unchanged.
 
+**Update: (a) is PROVED, UNREVIEWED,** in `GlobalizationProofs/IpmV021Barrier.lean`; the Lean
+names are listed at the head of the (a) statements block.
+
 Every anchor was read in the working tree at `d1b883faf`; `include/` and `src/` are byte-identical
 to that commit on this branch. File abbreviations:
 - IS = `src/ipm/ipm_solver.cpp`
@@ -139,6 +142,22 @@ and to these experimental keys (REG; resolution OCC:143-183; none is unset under
 
 ### Statements (proposed module `GlobalizationProofs/IpmV021Barrier.lean`, namespace `GlobalizationProofs.IpmDriverV021.Barrier`)
 
+**PROVED, UNREVIEWED** (module `GlobalizationProofs/IpmV021Barrier.lean`, namespace
+`GlobalizationProofs.IpmDriverV021.Barrier`):
+- definitions: `fm`, `muFlo`, `SchedStep`, `decCount`;
+- the map: `fm_ge_flo`, `fm_le`, `fm_no_decrease`; `sched_antitone`;
+- (a1) `sched_count_le_kappa`, (a1') `sched_count_le_theta`, (a2) `sched_count_resets` (the
+  per-solve bound; its docstring names the two inputs unbounded by design: the number of phases,
+  and the number of returning nested episodes, limited only by the iteration budget under
+  `ipm.line_search_alpha_min`);
+- additions: `sched_count_le_least` ((a1) at the least `N`, `Jwin κ μ₀ μ_flo`, reusing
+  `IpmLineSearchTermination`); helpers `cnt_succ`, `decCount_succ`, `sched_step_dec`,
+  `fm_le_core`, `fm_lt_of_flo_lt`, `kappa_step`, `theta_step`;
+- rule-6 witnesses: `barrierWitness` (the toy run; `bw_*`), the (a2) instance `bw2_resets`,
+  `bw2_count`, and the shipped-constant check `shippedWitness` (`ship_*`, with helpers
+  `rpow_three_halves_sq`, `ship_fm_ge`, `ship_succ`), PROVED: least κ-bound 9, least θ-bound 5,
+  and exactly 5 reductions.
+
 ```lean
 /-- The clamped Fiacco–McCormick map, transcribed from IG:2908-2914 (WB06 (7), Ipopt's floor). -/
 noncomputable def fm (κ θ fl lo hi μ : ℝ) : ℝ := min (max (max (min (κ * μ) (μ ^ θ)) fl) lo) hi
@@ -190,6 +209,17 @@ transcription H-A-SCHED: "every μ write under the covered settings is a `SchedS
 a nested entry or a nested return (restoring the stash exactly), or the terminal stop-return" (A6).
 H-A-SCHED is a contract row, not a theorem. It is checked by grep (done here) plus a TRACE of `mu`
 at IS:5143, :1762, :1905.
+
+**H-A-SCHED [EMPIRICAL], test suggestion.** An assert or a counter at EVERY write of μ:
+- at IS:5143 (the governor update), assert `new == mu`, or `new < mu` and
+  `new == fiacco_mccormick_mu(mu, …)`; count each strict decrease;
+- at IS:1762 (nested entry) and IS:3695 (phase start), count a reset and record the value written;
+- at IS:1905 (nested return), assert the restored value equals the stash bit for bit; count a
+  reset.
+
+A per-solve test then asserts `reductions ≤ N(M) · (resets + 1)`, with `M` the largest recorded
+reset value. The nested entry value `max(μ, ‖h‖∞, ‖g+s‖∞)` is not clamped to `barrier_max`: that
+is the published choice (WB06 §3.3.1), recorded, not a finding.
 
 **Covered option settings.** Every option set in which `ipm.monotone_barrier` RESOLVES true
 (OCC:143-183): the default; any `acceptance_mode`, `barrier_governor_mode` or barrier mode with the
