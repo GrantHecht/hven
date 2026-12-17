@@ -1158,6 +1158,15 @@ class IpmSolverImpl {
     // nested restoration phase returns on a problem with variable bounds.
     Eigen::VectorXd resto_bound_dz_lower_scratch_;
     Eigen::VectorXd resto_bound_dz_upper_scratch_;
+    // The ENTRY iterate's slacks, primals and slack/bound multipliers (before the entry init
+    // clamps them): the return's multiplier step is taken from them (W&B 2006 Sec. 3.3.1: the
+    // whole phase counts as one step from the entry point; Ipopt ComputeBoundMultiplierStep on
+    // the original problem's current iterate, frozen at the entry). Set at every nested entry.
+    Eigen::VectorXd resto_entry_slacks_;
+    Eigen::VectorXd resto_entry_iq_mults_;
+    Eigen::VectorXd resto_entry_primals_;
+    Eigen::VectorXd resto_entry_z_lower_;
+    Eigen::VectorXd resto_entry_z_upper_;
 
     // --- Native primal variable bounds (all inert on a problem without any) ---
     //

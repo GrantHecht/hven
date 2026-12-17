@@ -1650,6 +1650,15 @@ void hven::detail::IpmSolverImpl::enter_feasibility_restoration(Eigen::VectorXd 
             theta_orig = std::max(theta_orig, v_rhs.iq_cons().template lpNorm<Eigen::Infinity>());
         this->resto_theta_orig_prev_ = theta_orig;
 
+        // The entry iterate the return's multiplier step starts from, before the init below.
+        this->resto_entry_slacks_ = v_xsl.slacks();
+        this->resto_entry_iq_mults_ = v_xsl.iq_lmults();
+        this->resto_entry_primals_ = v_xsl.primals();
+        if (this->bounds_) {
+            this->resto_entry_z_lower_ = this->bound_duals_.z_lower_;
+            this->resto_entry_z_upper_ = this->bound_duals_.z_upper_;
+        }
+
         // Verified entry multiplier init. In this engine's slack-complementarity
         // formulation the inequality multipliers ARE the slack/bound multipliers
         // (s·λ = μ, strictly positive), so they take Ipopt's min(ρ, current)
@@ -1771,90 +1780,91 @@ void hven::detail::IpmSolverImpl::exit_feasibility_restoration_nested(
     Eigen::VectorXd &XSL, const ProgressMeasures &exit_measures, double &mu) {
     KktVector v_xsl = kkt_view(XSL);
 
-    // (1) The phase's final x/s are already in XSL — kept as both current and
-    // trial. (2) Newton complementarity step under the STASHED outer μ (Ipopt
-    // ComputeBoundMultiplierStep) for EVERY bound-multiplier family the solver
-    // carries: the inequality slacks and, when the problem declares variable
-    // bounds, both sides of those. The general step
-    // Δz = [(d_curr − d_trial)·z + μ_outer]/d_curr − z is taken at
-    // d_curr == d_trial, giving Δz = μ_outer/d − z.
+    // (1) The phase's final x/s are already in XSL: the trial point. (2) The bound-multiplier
+    // step of a primal-dual Newton step from the ENTRY iterate to it, under the STASHED outer μ
+    // (W&B 2006 Sec. 3.3.1: "we pretend that the entire progress during the restoration phase
+    // was one single step", z_{k+1} from (12), (14c), (15b); Ipopt
+    // MinC_1NrmRestorationPhase::ComputeBoundMultiplierStep on the original problem's current
+    // iterate, frozen at the entry) for EVERY family the solver carries -- the inequality slacks
+    // and both sides of the variable bounds:
+    //   Δz = [μ_outer + z_entry (d_entry − d_trial)] / d_entry − z_entry,
+    // z_entry the entry iterate's multiplier (not the phase's, nor the clamped phase start) and
+    // d the distance to the bound at the entry and at the trial point.
     //
-    // For the slack family that reduction is forced: no pre-restoration s is
-    // retained, so there is no other d_curr to form. For the bound family it is
-    // a CHOICE — the nested phase's proximal term keeps the entry x as its
-    // reference, so a genuine (x_curr − x_trial) could be formed. Taking the
-    // same reduction is the better of the two: one re-anchoring rule across the
-    // families beats being faithful in one and simplified in the other, and the
-    // whole point of the step is to put every multiplier back on the outer
-    // barrier parameter's scale, which μ_outer/d does directly.
+    // ONE shared dual fraction-to-boundary damping across all families, against the entry
+    // multipliers (Ipopt takes a single alpha_dual over all four of its), so the family whose cap
+    // binds shortens the step for every family — τ the outer problem's. (3) If the largest
+    // updated multiplier ACROSS ALL FAMILIES exceeds kBoundMultResetThreshold, reset them all to
+    // 1 (Ipopt resets every family, not just the one that tripped it). The reset value survives
+    // the next commit's κ_Σ clip untouched — that bracket is ten orders wide on each side — so it
+    // is faithful and inert rather than immediately undone.
     //
-    // ONE shared dual fraction-to-boundary damping across all families (Ipopt
-    // takes a single alpha_dual over all four of its), so the family whose cap
-    // binds shortens the step for every family — τ = bound_fraction_, the same
-    // τ the solver's own dual steps use, through the same kernel. (3) If the
-    // largest updated multiplier ACROSS ALL FAMILIES exceeds
-    // kBoundMultResetThreshold, reset them all to 1 (Ipopt resets every family,
-    // not just the one that tripped it). The reset value survives the next
-    // commit's κ_Σ clip untouched — that bracket is ten orders wide on each
-    // side — so it is faithful and inert rather than immediately undone.
-    //
-    // Every family's step is formed BEFORE any is applied: the shared fraction
-    // is a minimum over all of them, so stepping one early would damp it by a
-    // fraction taken without the others in view.
+    // Every family's step is formed BEFORE any is applied: the shared fraction is a minimum over
+    // all of them.
     // The outer problem's tau at the restored mu (WB06 (8) under the experimental
     // `ipm.monotone_barrier`; otherwise the constant).
     const double tau = this->fraction_to_boundary(this->stashed_mu_);
+    const double mu_outer = this->stashed_mu_;
     const BoundSet *bounds = this->bounds_;
     const int nl = bounds ? static_cast<int>(bounds->lower_idx_.size()) : 0;
     const int nu = bounds ? static_cast<int>(bounds->upper_idx_.size()) : 0;
     double alpha_dual = 1.0;
+    const auto entry_step = [mu_outer](double z_e, double d_e, double d_t) {
+        return (mu_outer + z_e * (d_e - d_t)) / d_e - z_e;
+    };
 
     if (this->inequal_cons_ > 0) {
         auto s = v_xsl.slacks();
-        auto z = v_xsl.iq_lmults();
         this->resto_dz_scratch_.resize(this->inequal_cons_);
-        this->resto_dz_scratch_ = this->stashed_mu_ * s.cwiseInverse() - z;
-        alpha_dual = std::min(alpha_dual, detail::max_step_to_boundary(z, this->resto_dz_scratch_,
-                                                                       tau, this->inequal_cons_));
+        for (int i = 0; i < this->inequal_cons_; i++)
+            this->resto_dz_scratch_[i] =
+                entry_step(this->resto_entry_iq_mults_[i], this->resto_entry_slacks_[i], s[i]);
+        alpha_dual = std::min(alpha_dual, detail::max_step_to_boundary(this->resto_entry_iq_mults_,
+                                                                       this->resto_dz_scratch_, tau,
+                                                                       this->inequal_cons_));
     }
     if (nl > 0) {
         auto x = v_xsl.primals();
         this->resto_bound_dz_lower_scratch_.resize(nl);
         for (int k = 0; k < nl; k++) {
-            const double d = x[bounds->lower_idx_[k]] - bounds->lower_val_[k];
-            this->resto_bound_dz_lower_scratch_[k] =
-                this->stashed_mu_ / d - this->bound_duals_.z_lower_[k];
+            const int i = bounds->lower_idx_[k];
+            const double l = bounds->lower_val_[k];
+            this->resto_bound_dz_lower_scratch_[k] = entry_step(
+                this->resto_entry_z_lower_[k], this->resto_entry_primals_[i] - l, x[i] - l);
         }
         alpha_dual = std::min(
-            alpha_dual, detail::max_step_to_boundary(this->bound_duals_.z_lower_,
+            alpha_dual, detail::max_step_to_boundary(this->resto_entry_z_lower_,
                                                      this->resto_bound_dz_lower_scratch_, tau, nl));
     }
     if (nu > 0) {
         auto x = v_xsl.primals();
         this->resto_bound_dz_upper_scratch_.resize(nu);
         for (int k = 0; k < nu; k++) {
-            const double d = bounds->upper_val_[k] - x[bounds->upper_idx_[k]];
-            this->resto_bound_dz_upper_scratch_[k] =
-                this->stashed_mu_ / d - this->bound_duals_.z_upper_[k];
+            const int i = bounds->upper_idx_[k];
+            const double u = bounds->upper_val_[k];
+            this->resto_bound_dz_upper_scratch_[k] = entry_step(
+                this->resto_entry_z_upper_[k], u - this->resto_entry_primals_[i], u - x[i]);
         }
         alpha_dual = std::min(
-            alpha_dual, detail::max_step_to_boundary(this->bound_duals_.z_upper_,
+            alpha_dual, detail::max_step_to_boundary(this->resto_entry_z_upper_,
                                                      this->resto_bound_dz_upper_scratch_, tau, nu));
     }
 
     double bound_mult_max = 0.0;
     if (this->inequal_cons_ > 0) {
         auto z = v_xsl.iq_lmults();
-        z += alpha_dual * this->resto_dz_scratch_;
+        z = this->resto_entry_iq_mults_ + alpha_dual * this->resto_dz_scratch_;
         bound_mult_max = std::max(bound_mult_max, z.cwiseAbs().maxCoeff());
     }
     if (nl > 0) {
-        this->bound_duals_.z_lower_ += alpha_dual * this->resto_bound_dz_lower_scratch_;
+        this->bound_duals_.z_lower_ =
+            this->resto_entry_z_lower_ + alpha_dual * this->resto_bound_dz_lower_scratch_;
         bound_mult_max =
             std::max(bound_mult_max, this->bound_duals_.z_lower_.cwiseAbs().maxCoeff());
     }
     if (nu > 0) {
-        this->bound_duals_.z_upper_ += alpha_dual * this->resto_bound_dz_upper_scratch_;
+        this->bound_duals_.z_upper_ =
+            this->resto_entry_z_upper_ + alpha_dual * this->resto_bound_dz_upper_scratch_;
         bound_mult_max =
             std::max(bound_mult_max, this->bound_duals_.z_upper_.cwiseAbs().maxCoeff());
     }

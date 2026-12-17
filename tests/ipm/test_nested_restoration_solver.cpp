@@ -167,6 +167,14 @@ struct NestedRestorationProbe {
     static hven::detail::BoundDualState &bound_duals_mut(IpmSolverImpl &s) {
         return s.bound_duals_;
     }
+    static const Eigen::VectorXd &entry_primals(const IpmSolverImpl &s) {
+        return s.resto_entry_primals_;
+    }
+    static const Eigen::VectorXd &entry_z_lower(const IpmSolverImpl &s) {
+        return s.resto_entry_z_lower_;
+    }
+    static double stashed_mu(const IpmSolverImpl &s) { return s.stashed_mu_; }
+    static const hven::detail::BoundSet *bounds(const IpmSolverImpl &s) { return s.bounds_; }
     static std::unique_ptr<hven::detail::GlobalizationMechanism> &mechanism(IpmSolverImpl &s) {
         return s.mechanism_;
     }
@@ -279,6 +287,12 @@ class RecordingWrapper final : public AcceptanceStrategy {
         inner_->notify_switch_to_feasibility(c);
     }
     void notify_switch_to_optimality(const ProgressMeasures &c) override {
+        // The return's multiplier step has been taken: what it started from and where it went.
+        returns_.push_back({NestedRestorationProbe::entry_primals(impl_),
+                            NestedRestorationProbe::entry_z_lower(impl_),
+                            NestedRestorationProbe::bound_duals(impl_).z_lower_,
+                            NestedRestorationProbe::stashed_mu(impl_),
+                            rows_ != nullptr ? rows_->size() : 0});
         if (const auto *s = dynamic_cast<const hven::detail::SwitchingAcceptance *>(inner_.get()))
             theta_max_in_phase_.push_back(s->theta_max());
         inner_->notify_switch_to_optimality(c);
@@ -328,6 +342,17 @@ class RecordingWrapper final : public AcceptanceStrategy {
     std::vector<double> history_mus_;
     // The largest variable-bound multiplier at each restoration entry (after the entry init).
     std::vector<double> bound_z_max_at_entry_;
+    // At each return: the entry primals and lower-bound multipliers, the returned lower-bound
+    // multipliers, and the outer mu.
+    // row: the index the next recorded row takes (the returned point's).
+    struct Return {
+        Eigen::VectorXd x_entry, z_entry, z_returned;
+        double mu;
+        std::size_t row;
+    };
+    std::vector<Return> returns_;
+    // The rows recorded so far (set by run_with).
+    const std::vector<Eigen::VectorXd> *rows_ = nullptr;
 
   private:
     std::unique_ptr<AcceptanceStrategy> inner_;
@@ -377,6 +402,7 @@ SolveRecord run_with(hven::IpmOptions o, int reject_nested_ladder, const Eigen::
                 auto w =
                     std::make_unique<RecordingWrapper>(std::move(acc), impl, reject_nested_ladder);
                 r.wrapper = w.get();
+                r.wrapper->rows_ = &r.xs;
                 acc = std::move(w);
             }
             r.xs.emplace_back(e.x);
@@ -813,6 +839,55 @@ TEST(NestedRestorationSolver, ThePhaseStartsTheBoundMultipliersAtMostRho) {
     ASSERT_GE(r.result.counters.restoration_entries, 1);
     ASSERT_FALSE(r.wrapper->bound_z_max_at_entry_.empty());
     EXPECT_EQ(r.wrapper->bound_z_max_at_entry_.front(), hven::detail::kRestoPenaltyParameter);
+}
+
+// W&B 2006 Sec. 3.3.1: on the return "we pretend that the entire progress during the restoration
+// phase was one single step", from the ENTRY iterate (Ipopt ComputeBoundMultiplierStep on the
+// original problem's current iterate, frozen at the entry): every bound multiplier returns as
+// z_entry + alpha dz, dz = [mu + z_entry (d_entry - d_trial)] / d_entry - z_entry, one alpha in
+// (0, 1] for all. Before: dz = mu / d_trial - z_phase, from the phase's own multipliers.
+TEST(NestedRestorationSolver, TheReturnsMultiplierStepIsOneStepFromTheEntryIterate) {
+    // Returns whose multipliers were not reset to 1 (an entry iterate at the bounds carries
+    // z ~ mu / d of 1e12, and any step from it leaves z above the reset threshold).
+    int checked = 0;
+    for (const double x0 : {-3.0, -2.5, -2.0, -1.5, -1.0, -0.5, 0.0})
+        for (const double x12 : {0.1, 1.0, 3.0}) {
+            SCOPED_TRACE("from x0 " + std::to_string(x0) + ", x1 = x2 = " + std::to_string(x12));
+            const SolveRecord r =
+                run_with(hven::ipm_preset("filter_l1"), 0, Eigen::Vector3d(x0, x12, x12));
+            ASSERT_NE(r.wrapper, nullptr);
+            const hven::detail::BoundSet *b =
+                NestedRestorationProbe::bounds(hven::detail::IpmSolverAccess::impl(*r.solver));
+            ASSERT_NE(b, nullptr);
+            for (std::size_t n = 0; n < r.wrapper->returns_.size(); ++n) {
+                const auto &ret = r.wrapper->returns_[n];
+                // The returned point is the next row recorded, an original-problem row (none, or a
+                // phase row: the phase ended the solve, notify_switch_to_optimality was its
+                // teardown, not a return).
+                if ((ret.z_returned.array() == 1.0).all() || ret.row >= r.xs.size() ||
+                    r.recovering[ret.row])
+                    continue;
+                ++checked;
+                const Eigen::VectorXd &x_trial = r.xs[ret.row];
+                double alpha = -1.0;
+                for (std::size_t k = 0; k < b->lower_idx_.size(); ++k) {
+                    const int i = b->lower_idx_[k];
+                    const double l = b->lower_val_[k];
+                    const double d_e = ret.x_entry[i] - l;
+                    const double d_t = x_trial[i] - l;
+                    const double z_e = ret.z_entry[k];
+                    const double dz = (ret.mu + z_e * (d_e - d_t)) / d_e - z_e;
+                    const double a = (ret.z_returned[k] - z_e) / dz;
+                    if (alpha < 0.0)
+                        alpha = a;
+                    EXPECT_NEAR(a, alpha, 1e-9 * std::max(1.0, alpha))
+                        << "return " << n << " k " << k;
+                }
+                EXPECT_GT(alpha, 0.0);
+                EXPECT_LE(alpha, 1.0 + 1e-12);
+            }
+        }
+    EXPECT_GT(checked, 0) << "vacuous: every return reset its multipliers";
 }
 
 // At a locally infeasible point the phase converges to its own tolerance and the solve reports
