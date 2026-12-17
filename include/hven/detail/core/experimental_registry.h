@@ -170,9 +170,10 @@
       "its floor the phase stops the same way), the watchdog's relaxed step (Sec. 3.2, the "       \
       "first, evaluated trial), and the soft feasibility pre-stage of kL1Nested restoration "      \
       "(Sec. 3.3.2, the first trial on the primal-dual error test, after the filter is "           \
-      "augmented with the iterate). Extended backtracking is inert. False: after "                 \
-      "max_line_search_backtracks rejected trials the step one division below the last trial "     \
-      "is committed untested (counted by ipm.untested_step_commits).")                             \
+      "augmented with the iterate; both errors are measured at the barrier parameter the step "    \
+      "was computed for, at 0 in a free barrier mode). Extended backtracking is inert. False: "    \
+      "after max_line_search_backtracks rejected trials the step one division below the last "     \
+      "trial is committed untested (counted by ipm.untested_step_commits).")                       \
     X(8, acceptance_reset_on_free_mu, false, false, r_any(), "0.2.1",                             \
       "EXPERIMENTAL -- the default is pending a ruling on the evidence. True: at every "          \
       "iteration the monitored barrier governor spends in its free mode (and every iteration of " \
