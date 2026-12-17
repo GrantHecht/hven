@@ -24,6 +24,7 @@
 #include <memory>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <Eigen/Core>
@@ -37,6 +38,7 @@
 #include <hven/detail/ipm/globalization/l1_restoration.h>
 #include <hven/detail/ipm/globalization/recovery_chain.h>
 #include <hven/detail/ipm/globalization/restoration.h>
+#include <hven/detail/ipm/globalization/switching_acceptance.h>
 #include <hven/detail/ipm/ipm_solver_impl.h>
 #include <hven/detail/ipm/kkt_vector.h>
 #include <hven/detail/ipm/solver_context.h>
@@ -45,6 +47,7 @@
 #include <hven/ipm/ipm_solver.h>
 #include <hven/model/nlp.h>
 
+#include "model/support/hs_problems.h"
 #include "support/ipm_v020_search.h"
 
 using hven::detail::AcceptanceStrategy;
@@ -2285,6 +2288,268 @@ TEST(MonotoneBarrier, TheNestedPhaseKeepsItsEntryMuForItsFirstIteration) {
         }
     }
     EXPECT_GE(episodes, 1) << "vacuous: no phase of two steps";
+}
+
+// ===========================================================================
+// The experimental ipm.filter_augment_above_theta_min inside the solver. The key clears the
+// filter's published augmentation flag (W&B 2006 A-7), so every accept at theta_k > theta_min
+// augments the filter; FilterAcceptance.TheStricterRuleDiffersFromA7ExactlyAboveThetaMinWhen...
+// (test_filter_acceptance.cpp) proves the two rules differ in exactly that case.
+// ===========================================================================
+
+// Records, for every accepted trial of the filter, whether the filter was augmented and whether
+// it should have been by the rule the flag selects -- (19) without the theta_min gate and (20)
+// evaluated here from their formulas on the arguments of the acceptance test (the round-off
+// relaxation of (20) is on: the solver sets it under ipm.line_search_alpha_min). Every virtual is
+// forwarded, so the wrapped solve is the unwrapped one (checked below).
+class AugmentationRecorder final : public AcceptanceStrategy {
+  public:
+    explicit AugmentationRecorder(std::unique_ptr<AcceptanceStrategy> inner)
+        : inner_(std::move(inner)),
+          filter_(dynamic_cast<hven::detail::FilterAcceptance *>(inner_.get())) {}
+    bool is_iterate_acceptable(const ProgressMeasures &current, const ProgressMeasures &trial,
+                               const ProgressMeasures &pred, double objective_multiplier,
+                               double step_length) override {
+        const std::vector<std::pair<double, double>> before = entries();
+        const bool ok =
+            inner_->is_iterate_acceptable(current, trial, pred, objective_multiplier, step_length);
+        if (!ok || filter_ == nullptr)
+            return ok;
+        const std::vector<std::pair<double, double>> after = entries();
+        const double phi_c = current.objective + current.auxiliary;
+        const double theta_c = current.infeasibility;
+        const std::pair<double, double> pair{phi_c - hven::detail::kFilterGammaPhi * theta_c,
+                                             (1.0 - hven::detail::kFilterGammaTheta) * theta_c};
+        const bool augmented = !after.empty() && after.back() == pair && after != before;
+        const double m_f = pred.objective;
+        const bool switching =
+            m_f > 0.0 &&
+            step_length * std::pow(m_f / step_length, hven::detail::kSwitchingSPhi) >
+                hven::detail::kSwitchingDelta * std::pow(theta_c, hven::detail::kSwitchingSTheta);
+        const double phi_t = trial.objective + trial.auxiliary;
+        const bool armijo = (phi_t - phi_c) - (-hven::detail::kArmijoEtaPhi * m_f) <=
+                            10.0 * std::numeric_limits<double>::epsilon() * std::abs(phi_c);
+        const bool above = theta_c > filter_->theta_min();
+        const bool expected = filter_->published_filter_augmentation()
+                                  ? !(switching && armijo)
+                                  : !(!above && switching && armijo);
+        ++accepts_;
+        if (above && switching && armijo)
+            ++in_case_;
+        if (augmented != expected)
+            ++mismatches_;
+        return ok;
+    }
+    bool is_infeasibility_sufficiently_reduced(const ProgressMeasures &reference,
+                                               const ProgressMeasures &trial) const override {
+        return inner_->is_infeasibility_sufficiently_reduced(reference, trial);
+    }
+    void reset() override { inner_->reset(); }
+    void reset_phase() override { inner_->reset_phase(); }
+    void set_fixed_switching_bounds(bool on) override { inner_->set_fixed_switching_bounds(on); }
+    void set_restore_switching_bounds_on_return(bool on) override {
+        inner_->set_restore_switching_bounds_on_return(on);
+    }
+    bool reset_barrier_history() override { return inner_->reset_barrier_history(); }
+    bool drives_classic_path() const override { return inner_->drives_classic_path(); }
+    void notify_switch_to_feasibility(const ProgressMeasures &c) override {
+        inner_->notify_switch_to_feasibility(c);
+    }
+    void notify_switch_to_optimality(const ProgressMeasures &c) override {
+        inner_->notify_switch_to_optimality(c);
+    }
+    void append_diagnostics(hven::IpmPhaseReport &r) const override {
+        inner_->append_diagnostics(r);
+    }
+    void retract_last_acceptance() override { inner_->retract_last_acceptance(); }
+    void notify_unchecked_step() override { inner_->notify_unchecked_step(); }
+    void prepare_restoration_start(const ProgressMeasures &c) override {
+        inner_->prepare_restoration_start(c);
+    }
+    void set_roundoff_relaxation(bool on) override { inner_->set_roundoff_relaxation(on); }
+    void set_published_width_update(bool on) override { inner_->set_published_width_update(on); }
+    void set_published_filter_augmentation(bool on) override {
+        inner_->set_published_filter_augmentation(on);
+    }
+    double minimum_step_length(const ProgressMeasures &c, double slope) const override {
+        return inner_->minimum_step_length(c, slope);
+    }
+    double classic_line_search(hven::IpmLineSearchMode lsmode, double obj_scale, double mu,
+                               double prim_obj, double barr_obj, Eigen::VectorXd &XSL,
+                               Eigen::VectorXd &DXSL, Eigen::VectorXd &XSL2, Eigen::VectorXd &RHS,
+                               Eigen::VectorXd &RHS2, hven::IpmIterate &Citer,
+                               const std::vector<hven::IpmIterate> &iters) override {
+        return inner_->classic_line_search(lsmode, obj_scale, mu, prim_obj, barr_obj, XSL, DXSL,
+                                           XSL2, RHS, RHS2, Citer, iters);
+    }
+    int accepts_ = 0;    ///< Accepted trials of the filter.
+    int in_case_ = 0;    ///< Of those, at theta > theta_min with (19) and (20) holding.
+    int mismatches_ = 0; ///< Accepts whose augmentation disagreed with the selected rule.
+
+  private:
+    std::vector<std::pair<double, double>> entries() const {
+        std::vector<std::pair<double, double>> e;
+        for (std::size_t i = 0; filter_ != nullptr && i < filter_->filter_size(); ++i)
+            e.push_back(filter_->filter_entry(i));
+        return e;
+    }
+    std::unique_ptr<AcceptanceStrategy> inner_;
+    hven::detail::FilterAcceptance *filter_;
+};
+
+// How a solve of AugmentationRun meets the solver's acceptance strategy at its first iteration
+// event, before any line search.
+enum class AtStart { kRead, kRecord, kSelectStricterRule };
+
+struct AugmentationRun {
+    hven::IpmResult result;
+    std::vector<Eigen::VectorXd> xs;
+    bool filter = false;         ///< The strategy is a FilterAcceptance.
+    bool switching = false;      ///< It is a SwitchingAcceptance (filter or funnel).
+    bool published_rule = false; ///< Its published-augmentation flag, as the solver set it.
+    AugmentationRecorder *recorder = nullptr;
+    std::unique_ptr<hven::IpmSolver> solver;
+};
+
+// HS39 (min -x1 s.t. x2 = x1^3 + x3^2, x1^2 = x2 + x4^2; f* = -1) from a start 30 % off the
+// published one, (2.63531, 1.97975, 1.89938, 1.76222) to five digits, formed by the same
+// arithmetic the start search used. From it the stricter rule takes about a third of the
+// published rule's iterations: its filter holds an iterate the published rule leaves out and
+// rejects the trial that sends the published search on its long way -- the behaviour seen on
+// HS100LNP (CHANGELOG.md).
+Eigen::VectorXd hs39_shifted_start() {
+    Eigen::VectorXd x0(4);
+    int i = 0;
+    for (const int m : {17059, 9775, 8882, 7358}) {
+        const double u = (static_cast<double>(m) / 10000.0) - 1.0;
+        x0[i++] = 2.0 * (1.0 + 0.3 * u) + 0.3 * u;
+    }
+    return x0;
+}
+
+AugmentationRun run_augmentation(hven::IpmOptions o, AtStart at_start, int hs = 39,
+                                 const Eigen::VectorXd *start = nullptr) {
+    o.common.verbosity = hven::Verbosity::kSilent;
+    o.common.threads = 1;
+    AugmentationRun r;
+    r.solver = std::make_unique<hven::IpmSolver>(o);
+    IpmSolverImpl &impl = hven::detail::IpmSolverAccess::impl(*r.solver);
+    bool first = true;
+    r.solver->set_iteration_callback(
+        [&](const hven::IterationEvent &e) {
+            if (first) {
+                first = false;
+                auto &acc = NestedRestorationProbe::acceptance(impl);
+                auto *sw = dynamic_cast<hven::detail::SwitchingAcceptance *>(acc.get());
+                r.switching = sw != nullptr;
+                r.filter = dynamic_cast<hven::detail::FilterAcceptance *>(acc.get()) != nullptr;
+                r.published_rule = sw != nullptr && sw->published_filter_augmentation();
+                if (at_start == AtStart::kSelectStricterRule && sw != nullptr)
+                    sw->set_published_filter_augmentation(false);
+                if (at_start == AtStart::kRecord) {
+                    auto w = std::make_unique<AugmentationRecorder>(std::move(acc));
+                    r.recorder = w.get();
+                    acc = std::move(w);
+                }
+            }
+            r.xs.emplace_back(e.x);
+            return hven::CallbackAction::kContinue;
+        },
+        hven::IterationPayload::kVectors);
+    const hven::test_support::HsProblem p = hven::test_support::make_hs(hs);
+    r.result = r.solver->solve(hven::detail::problem_ref(*p.model),
+                               start != nullptr ? *start : p.model->start_point());
+    return r;
+}
+
+hven::IpmOptions with_stricter_rule(hven::IpmOptions o = {}) {
+    o.experimental.set("ipm.filter_augment_above_theta_min", "true");
+    return o;
+}
+
+// Two runs are the same solve: every iterate bit for bit, and the outcome.
+void expect_same_solve(const AugmentationRun &a, const AugmentationRun &b) {
+    EXPECT_EQ(a.result.status, b.result.status);
+    EXPECT_EQ(a.result.iterations, b.result.iterations);
+    EXPECT_EQ(a.result.counters.factorizations, b.result.counters.factorizations);
+    ASSERT_EQ(a.xs.size(), b.xs.size());
+    for (std::size_t k = 0; k < a.xs.size(); ++k)
+        EXPECT_TRUE(a.xs[k] == b.xs[k]) << "iterate " << k;
+    EXPECT_TRUE(a.result.x == b.result.x);
+}
+
+// The key reaches the filter: off, the solver selects the published rule (A-7); on, the stricter
+// one; with ipm.line_search_alpha_min off (the v0.2.0 search, where every H-type accept augments)
+// the flag is off as before. The same under a free barrier strategy and the probe oracle.
+TEST(FilterAugmentAboveThetaMin, TheKeySelectsTheRuleOnTheSolversFilter) {
+    hven::IpmOptions adaptive;
+    adaptive.advanced.barrier_governor_mode = hven::IpmBarrierGovernorMode::kClassicAdaptive;
+    adaptive.advanced.never_monotone = true;
+    hven::IpmOptions probe;
+    probe.advanced.optimize_barrier_mode = hven::IpmBarrierMode::kProbe;
+    for (const auto &[name, base] : std::vector<std::pair<const char *, hven::IpmOptions>>{
+             {"default", {}},
+             {"filter_l1", hven::ipm_preset("filter_l1")},
+             {"adaptive", adaptive},
+             {"probe", probe}}) {
+        SCOPED_TRACE(name);
+        const AugmentationRun off = run_augmentation(base, AtStart::kRead);
+        ASSERT_TRUE(off.filter);
+        EXPECT_TRUE(off.published_rule);
+        const AugmentationRun on = run_augmentation(with_stricter_rule(base), AtStart::kRead);
+        ASSERT_TRUE(on.filter);
+        EXPECT_FALSE(on.published_rule);
+    }
+    const AugmentationRun v020 =
+        run_augmentation(hven::test_support::ipm_v020_search(), AtStart::kRead);
+    ASSERT_TRUE(v020.filter);
+    EXPECT_FALSE(v020.published_rule);
+}
+
+// The key on IS the solver with the published flag cleared: on HS39 from the shifted start the
+// run with the key and the run without it whose filter has the flag cleared before the first line
+// search are the same solve, iterate for iterate. Without the key the solve differs: it takes
+// more iterations (the HS100LNP behaviour above), and both reach f* = -1. Every accept follows
+// the rule its flag selects, in both runs, and the published run has accepts in the one case
+// where the rules differ.
+TEST(FilterAugmentAboveThetaMin, TheKeyIsTheStricterRuleAndChangesTheSolve) {
+    const Eigen::VectorXd x0 = hs39_shifted_start();
+    const AugmentationRun on = run_augmentation(with_stricter_rule(), AtStart::kRead, 39, &x0);
+    const AugmentationRun cleared = run_augmentation({}, AtStart::kSelectStricterRule, 39, &x0);
+    expect_same_solve(on, cleared);
+
+    const AugmentationRun off = run_augmentation({}, AtStart::kRead, 39, &x0);
+    for (const AugmentationRun *r : {&on, &off}) {
+        EXPECT_EQ(r->result.status, hven::SolveStatus::kOptimal) << r->result.message;
+        EXPECT_NEAR(r->result.f, -1.0, 1e-6);
+    }
+    EXPECT_LT(on.result.iterations, off.result.iterations);
+
+    const AugmentationRun off_recorded = run_augmentation({}, AtStart::kRecord, 39, &x0);
+    const AugmentationRun on_recorded =
+        run_augmentation(with_stricter_rule(), AtStart::kRecord, 39, &x0);
+    expect_same_solve(off_recorded, off); // The recorder is transparent.
+    expect_same_solve(on_recorded, on);
+    for (const AugmentationRun *r : {&off_recorded, &on_recorded}) {
+        ASSERT_NE(r->recorder, nullptr);
+        EXPECT_GT(r->recorder->accepts_, 0);
+        EXPECT_EQ(r->recorder->mismatches_, 0);
+    }
+    EXPECT_GT(off_recorded.recorder->in_case_, 0) << "vacuous: no accept where the rules differ";
+}
+
+// No effect without a filter: under the funnel and the merit test the key changes nothing.
+TEST(FilterAugmentAboveThetaMin, TheFunnelAndTheMeritTestAreUnchanged) {
+    const Eigen::VectorXd x0 = hs39_shifted_start();
+    for (const auto mode : {hven::IpmAcceptanceMode::kFunnel, hven::IpmAcceptanceMode::kMerit}) {
+        SCOPED_TRACE(static_cast<int>(mode));
+        hven::IpmOptions o;
+        o.advanced.acceptance_mode = mode;
+        const AugmentationRun off = run_augmentation(o, AtStart::kRead, 39, &x0);
+        const AugmentationRun on = run_augmentation(with_stricter_rule(o), AtStart::kRead, 39, &x0);
+        EXPECT_FALSE(on.filter);
+        expect_same_solve(on, off);
+    }
 }
 
 } // namespace

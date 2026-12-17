@@ -131,8 +131,8 @@ TEST(ExperimentalOptions, TheExperimentalInfoRowsAreTheRegistrysAndNoTombstoneEx
             "experimental.ipm.undamped_bound_multiplier_step", "experimental.ipm.slack_reset_rule",
             "experimental.ipm.monotone_barrier", "experimental.ipm.published_inertia_correction",
             "experimental.ipm.relax_inequality_rows", "experimental.ipm.gradient_scaling",
-            "experimental.ipm.published_multiplier_estimate",
-            "experimental.ipm.step_residual_test"}));
+            "experimental.ipm.published_multiplier_estimate", "experimental.ipm.step_residual_test",
+            "experimental.ipm.filter_augment_above_theta_min"}));
     EXPECT_EQ(
         sqp_exp,
         (std::vector<std::string>{

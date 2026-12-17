@@ -91,7 +91,8 @@ enum class RejectionCause {
 ///      question, which decides the filter's augmentation -- is a separate fact, read through
 ///      accepted_step_satisfies_switching_and_armijo(): an F-type accept always does; an H-type
 ///      accept does only under set_published_filter_augmentation (the experimental
-///      `ipm.line_search_alpha_min`) and only when θ_k > θ_min, (19) and (20) all hold (Ipopt
+///      `ipm.line_search_alpha_min`, unless `ipm.filter_augment_above_theta_min` selects the
+///      stricter rule) and only when θ_k > θ_min, (19) and (20) all hold (Ipopt
 ///      UpdateForNextIteration: `!IsFtype || !ArmijoHolds`, IsFtype without θ_min). A-7 reads
 ///      the step the acceptance test read: α_{k,l} and the search direction's model, and for an
 ///      accepted second-order correction the original α_{k,0} and the original direction's model
@@ -161,6 +162,9 @@ class SwitchingAcceptance : public AcceptanceStrategy {
     void set_published_filter_augmentation(bool on) override {
         published_filter_augmentation_ = on;
     }
+
+    /// Which augmentation rule set_published_filter_augmentation selected (unit tests).
+    bool published_filter_augmentation() const { return published_filter_augmentation_; }
 
     /// Bound accessors (diagnostics + unit tests).
     double theta_min() const { return theta_min_; }
@@ -296,7 +300,8 @@ class SwitchingAcceptance : public AcceptanceStrategy {
 
     /// set_roundoff_relaxation's flag (experimental key `ipm.line_search_alpha_min`).
     bool roundoff_relaxation_ = false;
-    /// set_published_filter_augmentation's flag (experimental key `ipm.line_search_alpha_min`).
+    /// set_published_filter_augmentation's flag (experimental key `ipm.line_search_alpha_min`,
+    /// unless `ipm.filter_augment_above_theta_min` is set).
     bool published_filter_augmentation_ = false;
     /// The A-7 verdict of the accept being registered (accepted_step_satisfies_switching_and_
     /// armijo); written immediately before every register_accepted_step call.

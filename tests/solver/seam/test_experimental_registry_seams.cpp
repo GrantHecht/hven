@@ -310,7 +310,8 @@ TEST(ExperimentalRegistrySeam, InfoRowsAndTombstonesComeFromTheRegistry) {
                         r.name == "experimental.ipm.relax_inequality_rows" ||
                         r.name == "experimental.ipm.gradient_scaling" ||
                         r.name == "experimental.ipm.published_multiplier_estimate" ||
-                        r.name == "experimental.ipm.step_residual_test")
+                        r.name == "experimental.ipm.step_residual_test" ||
+                        r.name == "experimental.ipm.filter_augment_above_theta_min")
                 << r.name;
     const auto &dead = hven::removed_experimental_options();
     ASSERT_EQ(dead.size(), 3U);

@@ -47,14 +47,30 @@ reads the first level-2 heading as the release's version. At the release it beco
   After an accepted step the filter is augmented unless the switching condition (19), read without
   the theta_min gate, and the Armijo condition (20) both hold at that step (Algorithm A step A-7;
   W&B 2005 Remark 4; Ipopt). hven augmented it after every step its sufficient-reduction test (18)
-  accepted, so also when theta(x_k) > theta_min while (19) and (20) both held. Which steps are
-  accepted is unchanged. After an accepted second-order correction the test reads the original
-  step size and search direction with the corrected point's barrier objective, as Ipopt does.
+  accepted, so also when theta(x_k) > theta_min while (19) and (20) both held (the next entry's
+  key keeps that rule selectable). Which steps are accepted is unchanged. After an accepted
+  second-order correction the test reads the original step size and search direction with the
+  corrected point's barrier objective, as Ipopt does.
   This is part of the experimental `ipm.line_search_alpha_min` (on by default); with the key false
   (the v0.2.0 search) the old rule stays, and v0.2.0 is still reproduced bit for bit. No counter
   changes meaning; `IpmPhaseReport::filter_size` can be smaller. The funnel is unchanged: under
   the key its switching condition (KLV Eq. (10)) has no theta_min gate, so it already updates the
   width only on steps where the switching condition fails.
+- **Added: experimental `ipm.filter_augment_above_theta_min` (id 27; off by default).** Selects
+  the stricter augmentation rule 0.2.1 was developed with before step A-7 was adopted: under
+  `ipm.line_search_alpha_min`, every step accepted from a point whose violation exceeds theta_min
+  augments the filter, also when (19) and (20) both hold at it, where the published rule leaves
+  the filter unchanged. At or below theta_min the two rules agree, and which steps are accepted
+  from a given iterate and filter is the same under both. Both rules are covered by the same
+  convergence theory; the published rule is Ipopt's. Measured on 140 problems, 1274 starts per
+  rule (the Hock-Schittkowski and small dense sets at 10 starts each, the CUTEst set at 4; the
+  unperturbed start and starts perturbed by 1e-3 relative): solved 1154 (published) and 1156
+  (stricter); typical iterations (geometric mean of the per-problem ratio, problems both solve)
+  1.3 % fewer with the stricter rule, 0.7 % without the problem that gains most (HS100LNP). That
+  is not a significant difference (sign test on the starts only one rule solves: p = 0.63), and
+  the default stays the published rule. No effect under `acceptance_mode = kFunnel` or `kMerit`
+  (no filter); refused when set while `ipm.line_search_alpha_min` is false (an unset key under
+  `kClassicMerit` included), where every such step already augments the filter.
 - **Fixed: a provider exception left solver coefficients on the program.** The interior-point
   solver installs the nested restoration's elastic pivots and restoration diagonal, the bound
   curvature and the multiplier initializer's unit diagonal on the program for one evaluation;

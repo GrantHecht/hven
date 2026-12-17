@@ -42,6 +42,8 @@
 ///////////////////////////////////////////////////////////////////////////////
 
 #include <algorithm>
+#include <cmath>
+#include <limits>
 #include <stdexcept>
 
 #include <gtest/gtest.h>
@@ -418,6 +420,82 @@ TEST(FilterAcceptance, A7AtOrBelowThetaMinIsTheV020Rule) {
         EXPECT_DOUBLE_EQ(phi_add, 10.0 - kFilterGammaPhi * 1.0e-5);
         EXPECT_DOUBLE_EQ(theta_add, (1.0 - kFilterGammaTheta) * 1.0e-5);
     }
+}
+
+// The experimental ipm.filter_augment_above_theta_min clears the published flag: the two rules
+// change the filter in exactly one case. Over a grid of accepted steps (current violation at,
+// below and above θ_min = 1e-4; slopes m_f that fail and pass (19); trials that fail and pass (20);
+// full and half steps; the round-off relaxation off and on), the published filter and the
+// stricter one take the same acceptance verdict, and their filters differ exactly when θ_k >
+// θ_min, the ungated (19) and (20) all hold: then the published one stays empty and the stricter
+// one holds the current pair. (19) and (20) are evaluated here from their formulas, not read back.
+TEST(FilterAcceptance, TheStricterRuleDiffersFromA7ExactlyAboveThetaMinWhenSwitchingAndArmijoHold) {
+    using hven::detail::kArmijoEtaPhi;
+    using hven::detail::kSwitchingDelta;
+    using hven::detail::kSwitchingSPhi;
+    using hven::detail::kSwitchingSTheta;
+    const double phi_c = 10.0;
+    int accepted = 0, differing = 0;
+    for (const bool relax : {false, true})
+        for (const double theta_c : {1.0e-5, 1.0e-4, 2.0e-4, 0.05, 0.5, 2.0})
+            for (const double m_f : {0.0, 0.01, 0.1, 1.0, 3.0})
+                for (const double alpha : {1.0, 0.5})
+                    for (const double theta_ratio : {0.1, 0.9, 1.0})
+                        for (const double dphi : {-2.0, -1.0e-3, 0.0, 0.5}) {
+                            const double theta_t = theta_ratio * theta_c;
+                            const double phi_t = phi_c + dphi;
+                            FilterAcceptance published, stricter;
+                            for (FilterAcceptance *f : {&published, &stricter}) {
+                                f->set_roundoff_relaxation(relax);
+                                FilterPrimeCeilingReject(*f, 1.0); // θ_min = 1e-4
+                            }
+                            published.set_published_filter_augmentation(true);
+                            stricter.set_published_filter_augmentation(false);
+                            ASSERT_TRUE(published.published_filter_augmentation());
+                            ASSERT_FALSE(stricter.published_filter_augmentation());
+                            const bool ok_p = published.is_iterate_acceptable(
+                                pm(theta_c, phi_c), pm(theta_t, phi_t), pm(0.0, m_f), 1.0, alpha);
+                            const bool ok_s = stricter.is_iterate_acceptable(
+                                pm(theta_c, phi_c), pm(theta_t, phi_t), pm(0.0, m_f), 1.0, alpha);
+                            SCOPED_TRACE(::testing::Message()
+                                         << "relax " << relax << " theta_c " << theta_c << " m_f "
+                                         << m_f << " alpha " << alpha << " theta_t " << theta_t
+                                         << " phi_t " << phi_t);
+                            ASSERT_EQ(ok_p, ok_s);
+                            if (!ok_p) {
+                                EXPECT_EQ(published.filter_size(), 0u);
+                                EXPECT_EQ(stricter.filter_size(), 0u);
+                                continue;
+                            }
+                            ++accepted;
+                            const bool switching =
+                                m_f > 0.0 &&
+                                alpha * std::pow(m_f / alpha, kSwitchingSPhi) >
+                                    kSwitchingDelta * std::pow(theta_c, kSwitchingSTheta);
+                            const double armijo_rhs = phi_c - kArmijoEtaPhi * m_f;
+                            const bool armijo =
+                                relax ? (phi_t - phi_c) - (-kArmijoEtaPhi * m_f) <=
+                                            10.0 * std::numeric_limits<double>::epsilon() *
+                                                std::abs(phi_c)
+                                      : phi_t <= armijo_rhs;
+                            const bool above = theta_c > kThetaMinFact * 1.0;
+                            // A-7: augment unless (19) and (20) hold. Stricter: also above θ_min.
+                            const bool augment_published = !(switching && armijo);
+                            const bool augment_stricter = !(!above && switching && armijo);
+                            EXPECT_EQ(published.filter_size(), augment_published ? 1u : 0u);
+                            EXPECT_EQ(stricter.filter_size(), augment_stricter ? 1u : 0u);
+                            const bool the_case = above && switching && armijo;
+                            EXPECT_EQ(augment_published != augment_stricter, the_case);
+                            if (the_case) {
+                                ++differing;
+                                const auto [phi_add, theta_add] = stricter.filter_entry(0);
+                                EXPECT_DOUBLE_EQ(phi_add, phi_c - kFilterGammaPhi * theta_c);
+                                EXPECT_DOUBLE_EQ(theta_add, (1.0 - kFilterGammaTheta) * theta_c);
+                            }
+                        }
+    // Non-vacuous: the grid reaches the case and the cases around it.
+    EXPECT_GT(differing, 0);
+    EXPECT_GT(accepted - differing, differing);
 }
 
 // ===========================================================================

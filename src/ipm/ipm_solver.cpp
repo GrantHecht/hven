@@ -1271,8 +1271,11 @@ void hven::detail::IpmSolverImpl::rebuild_globalization_components() {
         // So does the funnel's published width update (KLV 2026 Eq. (13)).
         this->acceptance_->set_published_width_update(true);
         // So does the filter's published augmentation rule (W&B 2006 A-7): augment unless (19)
-        // and (20) both hold at the accepted step.
-        this->acceptance_->set_published_filter_augmentation(true);
+        // and (20) both hold at the accepted step. The experimental
+        // `ipm.filter_augment_above_theta_min` selects the stricter rule instead: every accept at
+        // θ_k > θ_min augments too (off this key that is already the rule).
+        this->acceptance_->set_published_filter_augmentation(
+            !this->experimental_.filter_augment_above_theta_min);
         // And θ_min/θ_max fixed for the phase of the solve (W&B 2006: from x_0; Ipopt: once per
         // acceptor), not re-derived at every mu event.
         this->acceptance_->set_fixed_switching_bounds(true);

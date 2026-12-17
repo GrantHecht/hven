@@ -155,8 +155,8 @@
       "reset heuristic may clear the filter 5 times per phase, not per barrier subproblem, "       \
       "and after an accepted step the filter is augmented unless the switching condition (19), "   \
       "read without the theta_min gate, and the Armijo condition (20) both hold at it (W&B 2006 "  \
-      "step A-7; Ipopt), where false augments it after every step the sufficient-reduction test "  \
-      "(18) accepted. "                                                                            \
+      "step A-7; Ipopt; ipm.filter_augment_above_theta_min selects a stricter rule), where "       \
+      "false augments it after every step the sufficient-reduction test (18) accepted. "           \
       "Then, in order: feasibility restoration when advanced.restoration_mode configures it "      \
       "and the entry is permitted (under kL1Nested a phase that returned to the original "         \
       "problem does not count against advanced.max_restoration_entries; only phases that did "     \
@@ -381,7 +381,25 @@
       "re-solved and refined, once per iteration. hven refines the condensed system it "           \
       "factorizes, not the unreduced one of the paper. Counted by ipm.step_refinement_solves "     \
       "and ipm.step_reanalyses. The dense arm keeps its own residual guard. False: the "           \
-      "backend's solve is used as it comes.")
+      "backend's solve is used as it comes.")                                                      \
+    X(27, filter_augment_above_theta_min, false, false, r_any(), "0.2.1",                          \
+      "EXPERIMENTAL -- off by default; the default is the published rule. Which accepted steps "   \
+      "add to the filter of the filter line search (acceptance_mode kFilter) under "               \
+      "ipm.line_search_alpha_min. False (the default): Waechter-Biegler 2006 Algorithm A step "    \
+      "A-7, Ipopt's rule: after an accepted step the filter is augmented unless the switching "    \
+      "condition (19), read without the theta_min gate, and the Armijo condition (20) both hold "  \
+      "at it. True: the stricter rule 0.2.1 was developed with before step A-7 was adopted: "      \
+      "every step accepted from a point whose violation exceeds theta_min augments the filter, "   \
+      "so a step accepted above theta_min at which (19) and (20) hold also adds the current "      \
+      "iterate; at or below theta_min the two rules agree. Which trial steps the acceptance "      \
+      "test accepts from a given iterate and filter is the same under both; only the filter "      \
+      "that later trials meet differs. Both rules are covered by the same convergence theory. "    \
+      "Measured on 140 problems, 1274 starts per rule: solved 1154 (published) and 1156 "          \
+      "(stricter), typical iterations 1.3 % fewer with the stricter rule (0.7 % without the "      \
+      "problem that gains most): not a significant difference. No effect under acceptance_mode "   \
+      "kFunnel or kMerit (no filter). Set true while ipm.line_search_alpha_min is false as the "   \
+      "solve reads it (an unset key under kClassicMerit included) it is refused: without that "    \
+      "key every step accepted above theta_min already augments the filter.")
 #define HVEN_EXPERIMENTAL_REMOVED_OPTIONS(X) /* empty at v0.2.0 */
 
 #if defined(HVEN_TESTING)

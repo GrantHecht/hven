@@ -207,7 +207,8 @@ class AcceptanceStrategy {
     /// gate, and the Armijo condition (20) hold at the accepted step. Off (v0.2.0), every step the
     /// sufficient-reduction test (18) accepted augments it, also when theta(x_k) > theta_min while
     /// (19) and (20) both hold. Acceptance itself is the same either way. Set once at construction
-    /// under the experimental key `ipm.line_search_alpha_min`. Default no-op: only the filter
+    /// under the experimental key `ipm.line_search_alpha_min`, on unless the experimental
+    /// `ipm.filter_augment_above_theta_min` selects the off rule. Default no-op: only the filter
     /// augments.
     virtual void set_published_filter_augmentation(bool on) { (void)on; }
 

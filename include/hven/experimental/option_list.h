@@ -40,5 +40,6 @@
     X(SqpTrustRegionShrinkToStep, 22, "sqp.trust_region_shrink_to_step", bool)             \
     X(IpmPublishedMultiplierEstimate, 23, "ipm.published_multiplier_estimate", bool)       \
     X(IpmStepResidualTest, 25, "ipm.step_residual_test", bool)                             \
-    X(QpRestoreFaceBeforePricing, 26, "qp.restore_face_before_pricing", bool)
+    X(QpRestoreFaceBeforePricing, 26, "qp.restore_face_before_pricing", bool)              \
+    X(IpmFilterAugmentAboveThetaMin, 27, "ipm.filter_augment_above_theta_min", bool)
 // clang-format on

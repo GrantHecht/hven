@@ -367,6 +367,17 @@ void hven::validate(const IpmOptions &o) {
             "advanced.acceptance_mode = kClassicMerit is not supported: the classic merit path "
             "keeps its own merit slopes, which the key does not change; use kFilter, kFunnel or "
             "kMerit, or leave the key unset");
+    // The experimental `ipm.filter_augment_above_theta_min` chooses between the two augmentation
+    // rules of the filter under `ipm.line_search_alpha_min`; without that key every accept above
+    // theta_min already augments, so the key set there would change nothing.
+    if (detail::resolve_ipm_experimental(o).filter_augment_above_theta_min &&
+        !detail::resolve_ipm_experimental(o).line_search_alpha_min)
+        throw std::invalid_argument(
+            "IpmSolver: experimental option 'ipm.filter_augment_above_theta_min' without "
+            "'ipm.line_search_alpha_min' is not supported: without that key every step accepted "
+            "above theta_min already augments the filter, so the key would change nothing; set "
+            "ipm.line_search_alpha_min (on by default outside kClassicMerit, which refuses it) or "
+            "leave the key unset");
     // The experimental `ipm.monotone_barrier` runs the monotone schedule never_monotone opts out
     // of.
     if (adv.never_monotone && detail::resolve_ipm_experimental(o).monotone_barrier)

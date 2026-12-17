@@ -14,6 +14,7 @@
 #include <memory>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <Eigen/Core>
@@ -137,6 +138,56 @@ TEST(IpmDefaultSearch, AFreeBarrierStrategyKeepsTheMonotoneKeyOffUnlessSet) {
     EXPECT_TRUE(resolved(unused).monotone_barrier);
     unused.phases = {hven::IpmPhase::kOptimize, hven::IpmPhase::kSolve};
     EXPECT_FALSE(resolved(unused).monotone_barrier);
+}
+
+// The experimental ipm.filter_augment_above_theta_min (off by default) is off under every preset
+// and every strategy the resolution treats specially, and read as set wherever the caller sets
+// it. It selects between the two augmentation rules of the filter under
+// ipm.line_search_alpha_min, so it is refused set wherever that key reads false: the classic merit
+// presets (alpha_min unset reads false there), an explicit false, and the v0.2.0 search. Under
+// the funnel and the merit test it validates (documented inert: no filter).
+TEST(IpmDefaultSearch, TheFilterAugmentationKeyIsOffByDefaultAndRefusedWithoutAlphaMin) {
+    constexpr const char *kKey = "ipm.filter_augment_above_theta_min";
+    IpmOptions adaptive;
+    adaptive.advanced.barrier_governor_mode = hven::IpmBarrierGovernorMode::kClassicAdaptive;
+    adaptive.advanced.never_monotone = true;
+    IpmOptions probe;
+    probe.advanced.optimize_barrier_mode = hven::IpmBarrierMode::kProbe;
+    IpmOptions funnel;
+    funnel.advanced.acceptance_mode = hven::IpmAcceptanceMode::kFunnel;
+    std::vector<std::pair<std::string, IpmOptions>> runs = {
+        {"default", IpmOptions{}}, {"adaptive", adaptive}, {"probe", probe}, {"funnel", funnel}};
+    for (const char *preset : {"filter_l1", "merit_l1"})
+        runs.emplace_back(preset, hven::ipm_preset(preset));
+    for (auto &[name, o] : runs) {
+        SCOPED_TRACE(name);
+        EXPECT_FALSE(resolved(o).filter_augment_above_theta_min);
+        ASSERT_TRUE(resolved(o).line_search_alpha_min);
+        EXPECT_NO_THROW(hven::validate(o));
+        o.experimental.set(kKey, "true");
+        EXPECT_TRUE(resolved(o).filter_augment_above_theta_min);
+        EXPECT_NO_THROW(hven::validate(o));
+        o.experimental.set("ipm.line_search_alpha_min", "false");
+        EXPECT_THROW(hven::validate(o), std::invalid_argument);
+    }
+    for (const char *preset : {"classic", "soc_recovery_l1", "soc_proximal"}) {
+        SCOPED_TRACE(preset);
+        IpmOptions o = hven::ipm_preset(preset);
+        EXPECT_FALSE(resolved(o).filter_augment_above_theta_min);
+        EXPECT_NO_THROW(hven::validate(o));
+        o.experimental.set(kKey, "true");
+        try {
+            hven::validate(o);
+            ADD_FAILURE() << "validate() accepted the key without ipm.line_search_alpha_min";
+        } catch (const std::invalid_argument &e) {
+            EXPECT_NE(std::string(e.what()).find(kKey), std::string::npos) << e.what();
+        }
+        o.experimental.set(kKey, "false"); // Set to its default: nothing to refuse.
+        EXPECT_NO_THROW(hven::validate(o));
+    }
+    IpmOptions v020 = hven::test_support::ipm_v020_search();
+    v020.experimental.set(kKey, "true");
+    EXPECT_THROW(hven::validate(v020), std::invalid_argument);
 }
 
 // A caller's barrier_initial is the start mu, and the monotone schedule decreases from it

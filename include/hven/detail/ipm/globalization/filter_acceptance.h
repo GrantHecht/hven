@@ -117,8 +117,9 @@ class Filter {
 /// accepted step unless both the switching condition (19), read without the θ_min gate, and
 /// the Armijo condition (20) hold at it. An F-type accept therefore never augments. Under the
 /// experimental `ipm.line_search_alpha_min` (set_published_filter_augmentation) an H-type accept
-/// at θ_k > θ_min whose (19) and (20) hold does not augment either; off the key (v0.2.0) every
-/// H-type accept augments. The stored pair is the CURRENT iterate's, pushed IN from both
+/// at θ_k > θ_min whose (19) and (20) hold does not augment either; off the key (v0.2.0), and
+/// under it with the experimental `ipm.filter_augment_above_theta_min`, every H-type accept
+/// augments. The stored pair is the CURRENT iterate's, pushed IN from both
 /// margins:
 ///     phi_add = phi_cur - gamma_phi*theta_cur ; theta_add = (1-gamma_theta)*theta_cur.
 ///
