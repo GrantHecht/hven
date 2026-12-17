@@ -41,6 +41,20 @@ reads the first level-2 heading as the release's version. At the release it beco
   ids 13-18 belong to other 0.2.1 work.) Tests: `RadiusReset.*` (funnel and a filter) and
   `RadiusResetWarm.*` (`tests/sqp/test_sqp_radius_reset.cpp`).
 
+- **Added: experimental key `sqp.trust_region_shrink_to_step` (id 22, bool, default false).** Set,
+  a rejected SQP trial shrinks the trust-region radius to half of min(Delta, ||d||inf), d the
+  subproblem step the trial was built from (the original step when a second-order correction was
+  tried), and the non-finite step rollback shrinks the radius of the step it undoes the same way;
+  the radius floor reads that value. This is Kiessling-Leyffer-Vanaret's rejection rule (Sec.
+  2.3.1): without it a rejection halves Delta whether or not the step was bound by it, and every
+  halving that stays above ||d|| re-solves the same subproblem to the same step. The QP-failure
+  retry's shrink rung is unchanged. Off, nothing changes. On the 119 TRAIN cells (counters, exact
+  and quasi-Newton): rejections -17% and -32%, QP minor iterations -14% and -38% on cells both arms
+  solve; one exact-Hessian cell (HS92) is lost to a subproblem numerical failure on the changed
+  path, so the default stays off pending that failure's diagnosis. Tests:
+  `Strategies/RadiusShrinkToStep.*` (funnel and a filter) and
+  `SqpSolverNonfiniteRollback.UnderShrinkToStepTheRollbackRadiusIsBelowTheUndoneStep`.
+
 ## 0.2.0 — M8: the interface break and the final API round
 
 This release carries the M8 interface break (groups B1-B8), the AP-5 interface groups, the final
