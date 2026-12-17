@@ -140,7 +140,9 @@ Option names are as in [options-reference.md](options-reference.md), counter nam
    schemas: they establish the feasibility half of convergence (`h → 0`) on an abstract model of
    the acceptance core, under stated hypotheses, and are not guarantees about any solver run. No
    stationarity (optimality) result is proved for either engine. For a line-search funnel, the
-   interior-point engine's `kFunnel` mode, such a result is open in the literature.
+   interior-point engine's `kFunnel` mode, such a result is open in the literature. The SQP
+   engine's step does not yet guarantee a sufficient decrease of the model, which the convergence
+   theory of its trust-region funnel method assumes of every step; that is planned work.
 10. **Non-finite Hessian after a restoration resume (SQP).** The resume does not re-evaluate the
     model. If the Hessian at the resumed point is not finite and the Hessian-free certificate does
     not apply, the solve ends `kNumericalError` with stop reason `kNonFiniteIterate` on a

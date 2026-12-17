@@ -223,7 +223,9 @@ member appears are in [qp-subproblems.md](qp-subproblems.md#second-order-evidenc
 - **Global convergence.** The machine-checked proofs establish the feasibility half (`h → 0`) on
   an abstract model of the acceptance core, as conditional results under stated hypotheses; they
   are not guarantees about a solver run. No stationarity result is established for either engine
-  as shipped ([known-limitations.md](known-limitations.md)).
+  as shipped ([known-limitations.md](known-limitations.md)). The SQP engine's step does not yet
+  guarantee a sufficient decrease of the model, which the convergence theory of its trust-region
+  funnel method assumes of every step; that is planned work.
 - **QP `kInfeasible`** is proved only on the active-set walk, where it is verified in exact
   integer arithmetic, so it stays sound under a caller-enabled flush-to-zero /
   denormals-are-zero mode ([qp-subproblems.md](qp-subproblems.md), `kInfeasible`). The SSN
