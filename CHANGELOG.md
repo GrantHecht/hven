@@ -1,5 +1,25 @@
 # Changelog
 
+### Unreleased (0.2.1)
+
+Kept under a level-3 heading until the version moves: `Version.ProjectLibraryPackageAndChangelogAgree`
+reads the first level-2 heading as the release's version. At the release it becomes `## 0.2.1`.
+
+- **Fixed: an "optimal" subproblem answer that is missized or not finite is a failed subproblem
+  (SQP).** The driver read a kOptimal QP answer on trust: a NaN in the step could be measured as a
+  zero step and accepted without a judgement, the model was evaluated at a non-finite trial point,
+  and a missized step or multiplier block was added to the iterate unchecked or thrown out of the
+  solve as `std::invalid_argument` (`evaluate_kkt: multipliers sized ...`). Every place a QP answer
+  enters the driver now checks the step and both multiplier blocks for size and finiteness: the
+  major's answer (whichever kernel or tier produced it) is demoted to `kNumericalError` with its
+  multipliers cleared and takes the existing failure routing (a non-finite or missized step is not
+  retried: the elastic tier at a violated linearization, else the subproblem-failure exit; broken
+  multipliers with a usable step take the retry ladder); a second-order correction counts as a
+  failed re-solve (`soc_qp_infeasible`) and the original rejection stands; an elastic rung ends the
+  ladder as a non-optimal rung does. No kernel is known to return such an answer, and no default
+  solve changes (no counter or golden moved). Tests: `SqpOptimalAnswerSeam.*` through a new
+  injector on the ladder seam (`docs/testing.md`, the sixth seam).
+
 ## 0.2.0 — M8: the interface break and the final API round
 
 This release carries the M8 interface break (groups B1-B8), the AP-5 interface groups, the final

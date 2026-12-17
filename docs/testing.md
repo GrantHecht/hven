@@ -1445,6 +1445,22 @@ settled. Faithful for one question: a refused reset must put the funnel's judgem
 removed it fails on every one of them). The seam changes no production code path: `HVEN_TESTING`
 only, and the three members are inert at their defaults.
 
+Five more members serve the optimal-answer guard (v0.2.1): `corrupt_optimal_qps`,
+`corrupt_soc_qps` and `corrupt_elastic_rungs` break that many kOptimal answers of, respectively, the
+top-level driver's main subproblem (any kernel or tier, not the certified fallback's), its
+second-order correction re-solve, and an elastic rung of any caller -- after the kernel returned and
+before the driver's guard reads them -- in the way `corrupt_kind` names (1 a NaN step entry, 2 the
+step one entry too long, 3 a NaN equality multiplier, 4 the inequality multipliers one entry too
+long, 5 a NaN in the step's last entry, an elastic rung's last slack); `corrupted` counts them. No
+kernel is known to return such an answer, so it is an INJECTED result, faithful for one question:
+what the driver does with an "optimal" answer it cannot use (the failure routing, a failed
+re-solve, a rung that did not solve; never a zero-step accept, a model evaluation at a non-finite
+point or a commit of the broken multipliers). It says nothing about how a kernel could produce one.
+Fixtures: `tests/sqp/seam/test_sqp_optimal_answer_seams.cpp` (`SqpOptimalAnswerSeam.*`); with any
+one of the three guard calls in `src/sqp/sqp_solver.cpp` removed, that site's fixture fails for every
+kind it injects (Release; the missized kinds partly by an exception out of the solve). Inert at
+their defaults; `HVEN_TESTING` only.
+
 No new target, no `notices/` entry.
 
 ## A seventh seam, in the IPM driver: the dense singular policy (M8 DN-3b)

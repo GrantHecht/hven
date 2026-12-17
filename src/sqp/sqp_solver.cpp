@@ -2039,6 +2039,63 @@ detail::QpInexactBounds scaled_solve_bounds(const SqpOptions &opts,
     }
     return b;
 }
+
+// THE OPTIMAL-ANSWER GUARD (v0.2.1). A kOptimal answer is read on trust from here on: its step
+// is measured (a NaN can read as a zero step), added to the iterate and evaluated, and its
+// multipliers are committed. So an answer whose step or multipliers are missized for `qp` or not
+// finite is no answer: it is demoted to the kNumericalError a kernel's own broken exit carries,
+// multipliers cleared, and the caller's failure route takes it. The step is kept as returned,
+// so `qp_failure_is_retryable` reads it for what it is (a broken solve, never retried).
+bool optimal_answer_unusable(const QpProblem &qp, const QpSolution &qs) {
+    return qs.status == QpStatus::kOptimal &&
+           (qs.x.size() != qp.n() || qs.lambda_e.size() != qp.me() ||
+            qs.lambda_i.size() != qp.mi() || !qs.x.allFinite() || !qs.lambda_e.allFinite() ||
+            !qs.lambda_i.allFinite());
+}
+
+// Returns true when `qs` was demoted.
+bool demote_unusable_optimal_answer(const QpProblem &qp, QpSolution &qs) {
+    if (!optimal_answer_unusable(qp, qs)) {
+        return false;
+    }
+    qs.status = QpStatus::kNumericalError;
+    qs.inexact_reason.reset();
+    qs.inexact_disposition.reset();
+    qs.lambda_e = Vec::Zero(qp.me());
+    qs.lambda_i = Vec::Zero(qp.mi());
+    qs.z = Vec::Zero(qp.n());
+    return true;
+}
+
+#ifdef HVEN_TESTING
+// THE OPTIMAL-ANSWER GUARD'S INJECTOR (SqpLadderSeam::corrupt_kind): a kOptimal answer broken the
+// way the guard exists for, after the kernel returned it and before the guard reads it.
+void corrupt_optimal_answer(QpSolution &qs) {
+    using detail::testing::SqpLadderSeam;
+    ++SqpLadderSeam::corrupted;
+    switch (SqpLadderSeam::corrupt_kind) {
+    case 1: // one NaN in the step, the rest as solved
+        qs.x(0) = std::numeric_limits<double>::quiet_NaN();
+        break;
+    case 2: // the step one entry too long
+        qs.x.conservativeResize(qs.x.size() + 1);
+        qs.x(qs.x.size() - 1) = 0.0;
+        break;
+    case 3: // one NaN equality multiplier
+        qs.lambda_e(0) = std::numeric_limits<double>::quiet_NaN();
+        break;
+    case 4: // the inequality multipliers one entry too long
+        qs.lambda_i.conservativeResize(qs.lambda_i.size() + 1);
+        qs.lambda_i(qs.lambda_i.size() - 1) = 0.0;
+        break;
+    case 5: // one NaN in the LAST entry of the step (an elastic rung's last slack)
+        qs.x(qs.x.size() - 1) = std::numeric_limits<double>::quiet_NaN();
+        break;
+    default:
+        break;
+    }
+}
+#endif
 } // namespace
 
 ElasticLadderReport detail::run_elastic_ladder(
@@ -2129,6 +2186,17 @@ ElasticLadderReport detail::run_elastic_ladder(
         // it ends the ladder as a non-optimal rung does.
         detail::resolve_qp_inexact(qs_e, scaled_solve_bounds(opts, dual_sign_units),
                                    detail::QpInexactSite::kElastic, out);
+#ifdef HVEN_TESTING
+        if (detail::testing::SqpLadderSeam::corrupt_elastic_rungs > 0 &&
+            qs_e.status == QpStatus::kOptimal) {
+            --detail::testing::SqpLadderSeam::corrupt_elastic_rungs;
+            corrupt_optimal_answer(qs_e);
+        }
+#endif
+        // THE OPTIMAL-ANSWER GUARD (v0.2.1): a rung whose answer is missized or not finite ends
+        // the ladder as a non-optimal rung does (its step and slacks are read below, and a
+        // missized step would project to a silent zero step).
+        demote_unusable_optimal_answer(elastic.qp, qs_e);
         out.qp_minor_iters += qs_e.counters.minor_iters;
         out.factorizations += qs_e.counters.factorizations;
         ladder_minor_total += qs_e.counters.minor_iters;
@@ -10660,6 +10728,11 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
     bool rho0_ceiling_hit = mj.fallback_report && mj.fallback_report->rho0_ceiling_hit;
 #ifdef HVEN_TESTING
     bool seam_exhaust_elastic = false;
+    if (detail::testing::SqpLadderSeam::corrupt_optimal_qps > 0 && !is_restoration_sub_driver_ &&
+        mj.qs.status == QpStatus::kOptimal && !mj.fallback_report) {
+        --detail::testing::SqpLadderSeam::corrupt_optimal_qps;
+        corrupt_optimal_answer(mj.qs);
+    }
     {
         using detail::testing::SqpLadderSeam;
         const bool eligible = SqpLadderSeam::fail_walk_qps > 0 && !is_restoration_sub_driver_ &&
@@ -10740,6 +10813,13 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         }
     }
 #endif
+    // THE OPTIMAL-ANSWER GUARD (v0.2.1; see demote_unusable_optimal_answer). From here down a
+    // kOptimal `mj.qs` is this major's answer, whichever kernel or tier produced it (the walk, the
+    // cap retry, the SSN and interior-point tiers with their face refinements, the certified
+    // fallback): its step is measured for the zero-step short-circuit, added to x and evaluated,
+    // and its multipliers are committed. A missized or non-finite one is a failed subproblem and
+    // takes the failure routing below, never the zero-step accept.
+    (void)demote_unusable_optimal_answer(st.qp, mj.qs);
     // THE STAGNATION ITERATE, PROJECTED ONTO ITS BOX (RF-1 design 3.2). A walk the stagnation
     // reading ended can stop mid-step off its box, and qp_failure_is_retryable would then end
     // the solve on its first failure (YORKNET). Such an iterate is projected onto the
@@ -11572,6 +11652,16 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         // qp-cert-contract: an accepted inexact correction is an ordinary one.
         detail::resolve_qp_inexact(mj.qs_soc, inexact_bounds(), detail::QpInexactSite::kSoc,
                                    st.out.counters);
+#ifdef HVEN_TESTING
+        if (detail::testing::SqpLadderSeam::corrupt_soc_qps > 0 && !is_restoration_sub_driver_ &&
+            mj.qs_soc.status == QpStatus::kOptimal) {
+            --detail::testing::SqpLadderSeam::corrupt_soc_qps;
+            corrupt_optimal_answer(mj.qs_soc);
+        }
+#endif
+        // THE OPTIMAL-ANSWER GUARD (v0.2.1): a missized or non-finite correction is a failed
+        // re-solve (counted soc_qp_infeasible below), never a point to evaluate or commit.
+        (void)demote_unusable_optimal_answer(soc_qp, mj.qs_soc);
         release_step_limit_pins(mj.qs_soc, st.step_limit_sides);
         // ONE LINE FOR THE CORRECTION'S OWN WALK (M6 W4 T5), at `site`
         // `soc_resolve`: it runs INSIDE a major whose dispatch line is

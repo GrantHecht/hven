@@ -117,7 +117,26 @@ struct SqpLadderSeam {
     /// and no small fixture's phase step has pred_df <= 0. Off by default.
     static inline bool reset_judged_h_type = false;
 
+    /// THE OPTIMAL-ANSWER GUARD's injector (v0.2.1): break the next `corrupt_optimal_qps` kOptimal
+    /// answers of the TOP-LEVEL driver's main subproblem (whichever kernel answered; not the
+    /// certified fallback's), the next `corrupt_soc_qps` kOptimal SOC re-solves of the top-level
+    /// driver, and the next `corrupt_elastic_rungs` kOptimal elastic rungs of any caller, after the
+    /// kernel returned and before the driver's guard reads them, as `corrupt_kind` says: 1 x(0) is
+    /// NaN; 2 x one entry too long; 3 lambda_e(0) is NaN; 4 lambda_i one entry too long; 5 the last
+    /// entry of x is NaN. Each is an answer no kernel is known to return; 0 = off.
+    static inline int corrupt_optimal_qps = 0;
+    static inline int corrupt_soc_qps = 0;
+    static inline int corrupt_elastic_rungs = 0;
+    static inline int corrupt_kind = 1;
+    /// How many answers were broken (read by the test).
+    static inline int corrupted = 0;
+
     static void reset() {
+        corrupt_optimal_qps = 0;
+        corrupt_soc_qps = 0;
+        corrupt_elastic_rungs = 0;
+        corrupt_kind = 1;
+        corrupted = 0;
         reset_refusals.clear();
         refuse_slack_reset = false;
         reset_judged_h_type = false;
