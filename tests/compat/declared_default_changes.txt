@@ -1,0 +1,9 @@
+# Default values this patch release changes (docs/stability.md; checked by
+# scripts/check_patch_surface.sh against the actual header and fixture diff, and against the
+# CHANGELOG). One line per member:
+#   header | member | old | new | dump key | dump old | dump new
+# Replace the lines at each release; an empty list declares no change.
+# 0.2.1
+include/hven/ipm/ipm_options.h | barrier_initial | 1.0e-3 | 0.1 | barrier_initial | 0.001 | 0.1
+include/hven/ipm/ipm_options.h | restoration_mode | IpmRestorationMode::kOff | IpmRestorationMode::kL1Nested | advanced.restoration_mode | kOff | kL1Nested
+include/hven/ipm/ipm_options.h | max_second_order_corrections | 0 | 4 | advanced.max_second_order_corrections | 0 | 4

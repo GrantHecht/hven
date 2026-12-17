@@ -67,6 +67,32 @@ case_ manifest-change fail "printf 'layout sizeof hven::S 8\n' > tests/compat/ma
 case_ options-dump-fixture-moved-away fail \
     "git mv tests/solver/fixtures/options_dump/sqp_default.txt docs/sqp_default.txt"
 
+# Declared default changes: until 1.0 a patch may change a default value, only if declared, in the
+# header, the options-dump fixture and the CHANGELOG alike.
+DECL=tests/compat/declared_default_changes.txt
+HDR2="printf '#pragma once\\n/// The stable struct.\\nstruct S {\\n    int a = 2; // a\\n};\\n' > include/hven/solver/s.h"
+DECLARE="mkdir -p tests/compat && printf 'include/hven/solver/s.h | a | 1 | 2 | a | 1 | 2\\n' > $DECL"
+FIX2="printf 'a = 2\\n' > tests/solver/fixtures/options_dump/sqp_default.txt"
+LOG2="printf '### Unreleased\\n- a is now 2 (was 1)\\n' > CHANGELOG.md"
+case_ declared-default-change pass "$HDR2 && $DECLARE && $FIX2 && $LOG2"
+case_ undeclared-default-change fail "$HDR2 && $FIX2 && $LOG2"
+case_ declared-but-header-unchanged fail "$DECLARE && $FIX2 && $LOG2"
+case_ declared-but-fixture-unchanged fail "$HDR2 && $DECLARE && $LOG2"
+case_ declared-default-fixture-differs fail "$HDR2 && $DECLARE && printf 'a = 3\\n' > tests/solver/fixtures/options_dump/sqp_default.txt && $LOG2"
+case_ declared-default-not-in-changelog fail "$HDR2 && $DECLARE && $FIX2 && printf '### Unreleased\\n- nothing\\n' > CHANGELOG.md"
+case_ declared-default-and-other-value fail \
+    "$HDR2 && $DECLARE && $FIX2 && $LOG2 && printf 'a = 3\\n' >> tests/solver/fixtures/options_dump/sqp_default.txt"
+case_ declared-default-wrong-new-value fail \
+    "printf '#pragma once\\n/// The stable struct.\\nstruct S {\\n    int a = 7; // a\\n};\\n' > include/hven/solver/s.h && $DECLARE && $FIX2 && $LOG2"
+case_ declared-default-and-added-member fail \
+    "printf '#pragma once\\n/// The stable struct.\\nstruct S {\\n    int a = 2; // a\\n    int b = 5;\\n};\\n' > include/hven/solver/s.h && $DECLARE && $FIX2 && $LOG2"
+case_ declared-default-and-changed-type fail \
+    "printf '#pragma once\\n/// The stable struct.\\nstruct S {\\n    long a = 2; // a\\n};\\n' > include/hven/solver/s.h && $DECLARE && $FIX2 && $LOG2"
+case_ declared-default-and-renamed-member fail \
+    "printf '#pragma once\\n/// The stable struct.\\nstruct S {\\n    int c = 2; // a\\n};\\n' > include/hven/solver/s.h && $DECLARE && $FIX2 && $LOG2"
+case_ declared-default-and-reordered-members fail \
+    "printf '#pragma once\\n/// The stable struct.\\nstruct S {\\n    int b = 5;\\n    int a = 2;\\n};\\n' > include/hven/solver/s.h && $DECLARE && $FIX2 && $LOG2"
+
 # Usage, a missing commit and a stable header the comment stripper cannot lex fail closed (exit 2).
 r="$WORK/usage"
 (base_repo "$r") > /dev/null
