@@ -381,10 +381,10 @@ them to the state's basis:
 * `view`: the Z0 reading `a.eqbOn` (`st.eqb.on` at S:11451, read only on a zero step by `&&`'s
   short circuit) is `true` only if the post-build basis is `on`;
 * `handOff`: Z0's basis `a.eqbZ` (`hand_off_equality_basis`, `eb.on = false` at S:4698) is off.
-The one write of `on := true` is the solve start, S:6200, before the loop. The B2 reduce refusal
-(S:10202-10207) is not transcribed by `buildState` (it only clears `on`), so the model's `on` bit
-is an upper bound on the code's; every clause above is an implication in the direction that
-bound preserves. CODE-FACING HYPOTHESIS, [R] at the pin by the write census above; the replay
+The one write of `on := true` is the solve start, S:6200, before the loop. `a.eqbB` and `a.dropB` are the
+stale build's net effect on the basis, the B2 reduce refusal (S:10202-10207) included (since
+correction 34; see `SqpDriver.lean` on `Ans.eqbB`), so the model's `on` bit is the code's, not
+only an upper bound on it; every clause above is an implication on that bit. CODE-FACING HYPOTHESIS, [R] at the pin by the write census above; the replay
 records `eqb.on` per major (EQ-9's assert column). -/
 structure EqbConform (on : σ.Eqb → Bool) (cfg : Cfg) (s : DState σ) (a : Ans σ) : Prop where
   rebuild : (preludeState cfg s a).stale = true → on a.eqbB = true → on s.eqb = true

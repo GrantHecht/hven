@@ -23,7 +23,8 @@ The APPROVED P2-B run statements are the PREFIX forms below, over a run of `n` c
 (`∀ k < n, Major …`): `book_isSolveRun_prefix` (the run's book, held constant after `n`, is a
 `SqpRestorationGuards.IsSolveRun`), `resume_count_le_max_prefix`,
 `accept_between_resumes_prefix`. The rule-5 witness (`SqpDriverP2Model`) satisfies the first
-two; the third needs two resumes in one run and is a disclosed gap. `IsLeafRun` moved here from
+two (`p2_book_prefix`); the third is applied by `p2_accept_between` to the resumes at majors 2 and
+4 of a five-major run with a commit in between. `IsLeafRun` moved here from
 `SqpDriver.lean` §16, unchanged; its only use is `isLeafRun_impossible`.
 
 MODEL statements. Tolerance gaps (PROCESS rule 7): ℝ width (FP-11), ℝ `h` (FP-9), NaN fails every
@@ -261,8 +262,9 @@ theorem resume_count_le_max_prefix {cfg : Cfg} {O : Oracles σ} {seq : ℕ → D
 APPROVED statement since correction 26; `SqpRestorationGuards.accept_between_resumes` with
 `hres₁`, `hnores` and `hadm₂` discharged; the model needs no "no resume in between" hypothesis,
 since a resume in between only raises the mark to an accepted count that is already at least the
-first one's). Prefix hypothesis (`∀ k ≤ k₂`); NOT WITNESSED: it needs two resumes in one run
-and the rule-5 run has one (`SqpDriverP2Model`, disclosed gap). MODEL statement. -/
+first one's). Prefix hypothesis (`∀ k ≤ k₂`). WITNESSED by `p2_accept_between` (`SqpDriverP2Model`), which
+applies it to the resumes at majors 2 and 4 of the five-major run, a commit in between. MODEL
+statement. -/
 theorem accept_between_resumes_prefix {cfg : Cfg} {O : Oracles σ} {seq : ℕ → DState σ}
     {leaf : ℕ → Leaf} {k₁ k₂ : ℕ}
     (hrun : ∀ k ≤ k₂, Major cfg O (leaf k) (seq k) (.cont (seq (k + 1)))) (hlt : k₁ < k₂)

@@ -330,7 +330,8 @@ P1 stayed UNREVIEWED until the scoped re-review; it is now REVIEWED 2026-12-16 (
     forms are the PREFIX forms over a run of `n` continuing majors: `book_isSolveRun_prefix` (the
     run's book, held constant after `n`, is a `SqpRestorationGuards.IsSolveRun`),
     `resume_count_le_max_prefix`, `accept_between_resumes_prefix`. The rule-5 witness applies
-    the first two (`p2_book_prefix`); the third needs two resumes and is listed as unexercised.
+    the first two (`p2_book_prefix`); the third needs two resumes and was listed as unexercised (applied since item 21 by
+    `p2_accept_between`).
     Superseded in part by correction 26: the three vacuous statements are retired.
 25. **Lead rulings on P2-ST2 and P2-SE1 (2026-12-16), recorded.** `stay_run_bounded` carries its
     bound in the statement, `N ≤ 5·(⌈log₂(Δeff/Δmin)⌉₊ + 2)`, instead of the approved `∃ B`, and is
