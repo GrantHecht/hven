@@ -1641,7 +1641,8 @@ Wächter & Biegler 2006, cited by section and equation number only.
   IL6 is on rungs `r^j` from 1, and its `j = 0` case needs `Δ = 1`). Absolute units are used
   because the `α/α_max` reading is not neutral: (9) carries `δ·α_max^{1−s_φ}`, and (18) keeps only
   its second term (the first picks up `α_max`, the third `α_max^{1−s_φ}`). The lead reports a
-  code defect found by this units note: under the new line search hven evaluates (19) and (23) in
+  code defect found by this units note: under the new line search hven evaluates WB06 (19) and (23)
+  (W&B05 (9) and (18)) in
   `α/α_max` units, making the left side of (19) too small by `α_max^{s_φ−1}`; per the lead it is
   being fixed to absolute `α`, so the absolute-units model is the target and the code will not
   match it until that fix lands. The WB06 §3.9 rule row `TinyRowWB06` (two consecutive tiny labels end the
@@ -1867,3 +1868,73 @@ halving (FP-1). Map of the notes' §4 items to theorems: `notes/sqp-driver-p1p2-
   and the two unexercised theorems witnessed. Finding 6: the SE-1 request witness made
   non-degenerate. Audit: `globalization-axioms.txt` grows 646 → 697 entries (51 appended, none
   retired), axioms `propext`/`Classical.choice`/`Quot.sound` only, no `sorry`.
+**2026-12-16 (append, UNREVIEWED — filter line-search termination, absolute units, first-trial
+SOC; statements approved by the lead with rulings (a)–(g) and the SOC-vocabulary ruling,
+proved).** Statements, rulings, the WB05 check and the corrections:
+`notes/ipm-ls-termination-statements.md`. Contract sheet: `contracts/ipm-ls-termination-targets.md`.
+Kind (B): theorems about an ABSTRACT line-search rule (WB06 A-5.1–A-5.10, A-9; rungs `αtop x·r^j`
+in absolute `α`); **no hven code is cited or claimed**. Exact reals (rule 7).
+- **`IpmLineSearchTermination`.** UNREVIEWED. `LSOut` (the terminating traces: `first`, `soc p`,
+  `rung j`, `restore j`; the restore rung is strictly below `α_min` and not evaluated), `AccPt`,
+  `SocRule`, `SocReached` (the MAIN SOC rule: no A-5.7 filter clause — the lead reports that the
+  loop continues after any rejection of a corrected point while `p < p_max` and the `κ_soc`
+  decrease holds) and the stricter `SocReachedA57`. `lsOut_unique` (at most one trace);
+  `ls_terminates_alphaMin` (**UNCONDITIONAL**: `α_min > 0` ⟹ termination within
+  `1 + p_max + ⌊log_r(α_min/αtop)⌋₊` trials, attained); **conditional schemas**
+  `ls_terminates_window` (on the window `hwin`), `ls_terminates_min`, `window_at_feasible` (on
+  IL7-type rows and a filter margin); the floored corollary `ls_terminates_floored`,
+  `ls_terminates_flooredRule` (a positive `α_min` floor: no window needed, bound
+  `1 + p_max + Jmin(floor)`), the hard cap on LADDER RUNGS `LSOutCap` (the first trial included,
+  SOC points uncounted, the `α_min` test before the cap test; lead's correction 2026-12-16,
+  replacing the earlier cap on all trials), `ls_capped_terminates`, `ls_capped_floored` (rungs
+  `≤ min(1 + Jmin(floor), N)`, points `≤ p_max + min(1 + Jmin(floor), N)`), `ls_cap_dead`
+  (`1 + Jmin(floor) ≤ N` ⟹ the cap never fires), `ls_cap_dead_default` (`r = 1/2`, `αtop ≤ 1`,
+  floor `10⁻¹²`: `Jmin ≤ 39`, cap `100` dead); bridges to the reviewed `Commit`:
+  `lsOut_restore_hrej`, `lsOut_ladder_commit` (non-SOC, non-restore outcomes only; SOC accepts
+  are `CommitS` commits, `SocCommit.lsOut_commitS` in `IpmV021Soc`), `lsOut_restore_theta_pos` / `_theta_pos23` (UN-FLOORED W&B05 (18)
+  / WB06 (23) only); `soc_one_trial_htype_A57` (A-5.7 rule only). RULE-LEVEL countermodels:
+  `ls_no_outcome_without_window` (`hwin` cannot be dropped), `soc_two_trials_htype_main` (the
+  main SOC rule admits a second h-type correction), and **`floored_restore_at_feasible`: on smooth
+  data at a feasible point, at the WB06 default constants, the FLOORED rule requests restoration —
+  a floored restoration request does not imply infeasibility** (so `lsOut_restore_theta_pos` is
+  false for the floored rule).
+- **Consistency models (rule 5) `IpmLineSearchConsistency`.** UNREVIEWED, RULE-LEVEL.
+  `ls_bound_attained` (the draft's witness, `7 = 1 + 2 + 4`), `ls_window_attained`
+  (`8 = 1 + 4 + Jwin`), `ls_floored_attained` (`7 = 1 + 4 + Jmin(floor) = 1 + 4 + min(Jmin, Jwin)`;
+  `3 = 1 + Jmin(floor)` rungs; the rung cap `2` fires after `min(3, 2)` rungs, the cap `3` is
+  dead), `ls_consistent_fires`. Not exercised: first-trial, SOC and
+  h-type accepts; filter rejections (all filters `∅`); SOC aborts; `p_max = 0`; the A-5.7 rule;
+  window with restore; `θ > 0` with a window; (23); a cap on an empty `LSOut`; `r ≠ 1/2`.
+- Audit: 530 → 592 entries in `globalization-axioms.txt`, the 530 earlier entries byte-identical
+  (rung-cap correction: 592 → 599, the 592 byte-identical);
+  `axioms.txt` and `qp-kernel-axioms.txt` unchanged; standard axioms only, no `sorryAx`.
+
+**2026-12-16 (append, UNREVIEWED — SOC accepts in the v0.2.1 commit rule; statements approved by
+the lead, R1–R8 with changes and conditions, proved).** Statements, rulings, proofs, the filter-reset
+verdict: `notes/ipm-v021-soc-statements.md`. Contract rows: `contracts/ipm-v021-targets.md` (c).
+Kind (B): theorems about an ABSTRACT commit rule; **no hven code is cited or claimed**. Exact reals
+(rule 7): the A-5.5 gate, the `κ_soc` test, the filter test on the corrected point and (19)/(20) at
+`α_{k,0}` are exact here and toleranced in the code.
+- **`IpmV021Soc`.** UNREVIEWED. `CommitS` beside the reviewed `Commit` (its four constructors
+  verbatim, plus `socF`/`socH`: SOC accepts at the first trial, gated by the MAIN `SocReached`,
+  classified once at `α_{k,0}` — A-7 read there, the lead's report of hven's behaviour), `LRunS`.
+  `commit_toS`, `commitS_pmax_zero` (`p_max = 0` ⟹ the reviewed rule), `commitS_none_cases`,
+  `commitS_none_ref_or_socF` (replaces `commit_none_ref`; `socH` is `RefStep.restore` under IL4),
+  `lsOut_commitS` (bridge from the line-search module), the proof device `tagD`/`tagSeq` with
+  `commitS_none_tag` (the only public statement about tagged data; tag lemmas `private`);
+  `v021S_T1`, `v021S_T1_mono`, **conditional schemas** `v021S_no_cycle`, `v021S_theta_tendsto`
+  (`hfin` unchanged: SOC accepts are `none`), and `v021S_theorem2` (WB05 Theorem 2 end to end at
+  `αtop ≡ 1`, stated on the original run, IL6/IL6R by construction, no new hypothesis; a
+  conditional schema as `wb_theorem2`). RULE-LEVEL: `commit_none_ref_fails_soc` (an f-type SOC
+  accept is no reference step of the same data), `a7_literal_breaks_T1` (the literal A-7 reading
+  breaks T1 (i)).
+- **Consistency witness (rule 5), in `IpmV021Soc`.** UNREVIEWED, RULE-LEVEL. `soc_consistent`,
+  `soc_consistent_active`, `soc_consistent_fires`: an h-type SOC accept, then an f-type SOC accept
+  with (19) and Armijo active, then first-rung h-type ladder commits; both schemas fire. Not
+  exercised: `p_max ≥ 2` and the `κ_soc` test, `αtop < 1`, backtracking, exceptions with SOC,
+  `θ = 0`, α-dependent trials, `v021S_theorem2`.
+- **Filter reset:** does NOT fit the existing exception mechanism (no `Exc` label; the clear
+  precedes the h-type augmentation, so the fused transition is not `ShapeOK`; the cap is per reset
+  epoch, so it does not discharge `hfin`); not extended (statements note).
+- Audit: 599 → 628 entries in `globalization-axioms.txt`, the 599 earlier entries byte-identical;
+  `axioms.txt` and `qp-kernel-axioms.txt` unchanged; standard axioms only, no `sorryAx`.

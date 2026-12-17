@@ -40,6 +40,29 @@ third, `δθ^{s_θ}/(−gᵀd)^{s_φ}`, picks up `α_max^{1−s_φ}`).
 | `NamedExc.tiny` | a tiny commit takes the full step `αtop x` (WB06 §3.9: `α_k^max`) | yes |
 | `v021_criticality_run` (`wb_theorem2`'s IL6, IL6R; IL6R includes `j = 0` since the first-rung change, reviewed 2026-12-16 (lead check @ `4a72eea70`)) | stated at `αtop ≡ 1` only: `wb_theorem2`'s IL6 is on rungs `r^j` from 1, and its proof rules out `j = 0` through `Δ = 1`; with `Δ = αtop(x_k)` that step needs a uniform lower bound on `αtop`, which it does not take. For a ladder from `α_max < 1` it applies only in `α/α_max` units, with the (9) factor above | NOT carried over |
 
+## (c) `GlobalizationProofs/IpmV021Soc.lean` — SOC accepts in the commit rule (UNREVIEWED)
+
+Statements APPROVED by the lead (R1–R8, with changes and conditions); PROVED; **UNREVIEWED**
+(PROCESS rule 2). Statements: `proofs/lean/notes/ipm-v021-soc-statements.md`. No code pin. The
+A-5.5 gate, the `κ_soc` test, the filter test on the corrected point and (19)/(20) at `α_{k,0}` are
+exact in Lean and toleranced in the code: each assert shape must say which tolerance it uses.
+
+| Hypothesis / row | Assert or test shape | Assertable? |
+|---|---|---|
+| `CommitS.socF` / `socH` `hrej0`, `hreach` (main `SocReached`) | an SOC accept is preceded by a rejected first trial `α_max`, happens only at the first trial, only when `θ(x(α_max)) ≥ θ(x_k)`, at correction `p ≤ p_max`, every earlier correction rejected (for any reason) with `θ ≤ κ_soc·θ_old` | yes (trace of the line search) |
+| `socF` `hm`, `hsw`, `harm` | on an f-type SOC accept: the corrected point passed the filter test; (19) and (20) were evaluated with the ORIGINAL first step `α_max` and the ORIGINAL slope (the model at `α_{k,0}`), Armijo on the corrected point's φ; the filter is NOT augmented | yes |
+| `socH` `hm`, `hns`, `hp` | on an h-type SOC accept: the corrected point passed the filter test and (18); (19) failed at `α_max` on the original slope; the filter is augmented by the CURRENT iterate's margined pair | yes |
+| A-7 at `α_{k,0}` (lead's report; `a7_literal_breaks_T1`) | the augmentation decision after an SOC accept is the one taken by the first-trial classification; it is never re-evaluated at `α^soc` | yes (trace) |
+| R1: SOC accepts are `none` | an SOC accept carries no exception label and does not count toward any per-phase exception counter (`hfin`) | yes (label enum) |
+| `v021S_T1` (i), `commitS_none_lands_admissible` | after an SOC accept, the new iterate is not in the updated filter | yes (filter membership after the commit) |
+| `commitS_pmax_zero` | with `p_max = 0` no corrected point is ever built, and the commit trace equals the reviewed rule's | yes |
+| `v021S_no_cycle`, `v021S_theta_tendsto` (`hfin`, IL1, IL3, IL4) | as in (a): `hfin` NOT assertable; IL rows as recorded in `notes/filter-criticality-statements.md` §4 | as in (a) |
+| `v021S_theorem2` (IL1–IL4, IL7θ, IL7φ on the ordinary trials; `αtop ≡ 1`) | as `wb_theorem2`: a conditional schema; several rows NOT assertable; stated at `αtop ≡ 1` (`α/α_max` units), as `v021_criticality_run` | NOT assertable (conditional schema) |
+
+Not covered: the SOC direction and step (24)–(28), `α^soc` and the A-6 multiplier step; SOC
+inside watchdog, tiny or soft episodes; eval errors at the corrected point; the filter reset (it
+does NOT fit the existing exception mechanism; see the statements note).
+
 ## (b) `GlobalizationProofs/IpmInertiaFree.lean` — the curvature test on the computed step
 
 | Hypothesis | Assert or test shape | Assertable? |
@@ -56,6 +79,6 @@ condensed rows; SOC directions; far-slack rows; cross-μ behaviour (F9); the fun
 rejections (F7); floating point beyond `e₁`, `e₂`.
 
 Code note, as the lead reports it (not a claim about code read for this sheet): under the new line
-search hven evaluates W&B05 (19) and (23) in `α/α_max` units, which makes the left side of (19)
+search hven evaluates WB06 (19) and (23) (W&B05 (9) and (18)) in `α/α_max` units, which makes the left side of (19)
 too small by `α_max^{s_φ−1}`; the lead reports it is being fixed to absolute `α`. The asserts
 above target the absolute-units model and will not hold until that fix lands.
