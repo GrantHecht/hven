@@ -46,9 +46,10 @@ What the CUTEst row does and does not show:
   records that an adaptive between-solve switch was dropped from M7 for exactly
   that reason, and registers the cross-engine question for later.
 - Three hven rows on two Hock-Schittkowski problems (hs025 under both engines,
-  hs033 under the SQP engine) end as reference failures: they converge to an
-  alternate local optimum and are counted optimal. A solver finding a different
-  local solution is a property of non-convex problems, not of an engine.
+  hs033 under the SQP engine) end as reference failures: they stop at a
+  first-order point that is not a local minimizer and are counted optimal (see
+  item 20 of [known-limitations.md](../known-limitations.md)). The 0.2.1
+  interior-point default reaches hs025's minimum.
 - The IPM default (filter acceptance with the monitored barrier governor) was
   selected by a pre-registered rule over those training families. One cell,
   STEENBRD, is on the record as a caveat.

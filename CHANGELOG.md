@@ -45,7 +45,8 @@
     mover the other way (762 to 14 iterations), they rose 51 % and 101 %; without both, 4 % and
     13 %;
   - the largest slowdowns: SPANHYD 110 to 978 iterations, DECONVC 29 to 138, HS93 10 to 60 and
-    hs027 18 to 61 (the first three on the small dense set, hs027 on the Hock-Schittkowski set);
+    HS27 18 to 58 on the small dense set; hs027, the same problem in the Hock-Schittkowski set's
+    own model, 18 to 61;
   - 8 problems end at another local minimum (objective differs by more than 1e-4 relative): lower
     on 6 (BT7, LOOTSMA, READING8, STEENBRC, STEENBRG, hs025), higher on 2 (HS108, STEENBRE);
   - against the same search with the v0.2.0 multiplier start, the unit start solves the same
