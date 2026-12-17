@@ -39,6 +39,7 @@ list(APPEND _hven_sqp_sources
     test_resume_nonfinite_hessian.cpp
     test_scale_smoke.cpp
     test_sqp_qn_mode.cpp
+    test_sqp_radius_reset.cpp
     test_sqp_restoration.cpp
     test_sqp_solver.cpp
     test_start_point_projection.cpp

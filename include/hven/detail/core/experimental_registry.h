@@ -99,7 +99,19 @@
       "(docs/counters.md): the `zeta D^2` block is the term's own exact second derivative.")     \
     X(6, row_scaling_power_of_two, false, false, r_any(), "0.2.0",                                \
       "Round each row factor to the nearest power of two after the clamp. Read when the row "     \
-      "layer runs.")
+      "layer runs.")                                                                               \
+    X(19, trust_region_reset, false, false, r_any(), "0.2.1",                                      \
+      "EXPERIMENTAL -- the default is pending a ruling on the evidence. True: every major "        \
+      "iteration starts with a trust-region radius of at least Delta0 = max(trust_region_min, "    \
+      "0.1 * trust_region_initial) (+inf read as trust_region_max), the radius a restoration "     \
+      "already resumes at: after an accepted step the radius is max(Delta, Delta0), the growth "   \
+      "rule applied first, and a warm-started radius is raised to Delta0 too. This is the "        \
+      "start-of-iteration reset of Fletcher-Leyffer-Toint 2002 (Fig. 2, 'initialize rho >= "       \
+      "rho0') and of Kiessling-Leyffer-Vanaret (Algorithm 3), on which their convergence proofs "  \
+      "rely (FLT02 Theorem 7). Rejections still halve the radius within an iteration, and the "    \
+      "floor still requests restoration. The restoration sub-solve runs under the key too, its "    \
+      "Delta0 read off its own initial radius (the larger of the radius at entry and Delta0). False " \
+      "(the default): an accepted step carries its radius on, however small.")
 #define HVEN_EXPERIMENTAL_IPM_OPTIONS(X) /* empty at v0.2.0 */
 #define HVEN_EXPERIMENTAL_REMOVED_OPTIONS(X) /* empty at v0.2.0 */
 

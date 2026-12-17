@@ -20,6 +20,16 @@ reads the first level-2 heading as the release's version. At the release it beco
   solve changes (no counter or golden moved). Tests: `SqpOptimalAnswerSeam.*` through a new
   injector on the ladder seam (`docs/testing.md`, the sixth seam).
 
+- **Added: experimental key `sqp.trust_region_reset` (id 19, bool, default false).** Set, every
+  SQP major iteration starts with a trust-region radius of at least Delta0 = max(trust_region_min,
+  0.1 * trust_region_initial), the radius a restoration already resumes at: after an accepted step
+  the radius is max(Delta, Delta0) (after the growth rule), and a warm-started radius is raised to
+  Delta0. This is the start-of-iteration reset of Fletcher-Leyffer-Toint 2002 (Fig. 2) and
+  Kiessling-Leyffer-Vanaret (Algorithm 3), which their convergence proofs use (FLT02 Theorem 7);
+  without it an accepted step carries its radius on, however small. Off, nothing changes. (Id 19:
+  ids 13-18 belong to other 0.2.1 work.) Tests: `RadiusReset.*` (funnel and a filter) and
+  `RadiusResetWarm.*` (`tests/sqp/test_sqp_radius_reset.cpp`).
+
 ## 0.2.0 — M8: the interface break and the final API round
 
 This release carries the M8 interface break (groups B1-B8), the AP-5 interface groups, the final

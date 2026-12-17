@@ -2163,6 +2163,11 @@ class SqpSolverImpl {
     // own starting radius, +inf resolved to trust_region_max, never below the floor.
     double restoration_restart_radius() const;
 
+    // The radius a major iteration starts at, from the one carried into it: under
+    // sqp.trust_region_reset at least restoration_restart_radius() (the Delta0 of
+    // FLT02/KLV), otherwise `delta` unchanged.
+    double start_of_iteration_radius(double delta) const;
+
     // The SSN engine, constructed on first use. `opts_.qp` is the SAME QpOptions
     // the walk was constructed with, so the two kernels are regularized
     // identically by construction.

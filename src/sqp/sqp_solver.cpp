@@ -6158,6 +6158,7 @@ void SqpSolverImpl::prepare_solve(SolveState &st, AssemblyEvalSeam &seam, const 
     if (warm_state_ingest && warm.tr_radius >= 0.0) {
         delta = std::clamp(warm.tr_radius, opts_.trust_region_min, opts_.trust_region_initial);
     }
+    delta = start_of_iteration_radius(delta);
     // THE PROXIMAL CARRY, INGESTED. `warm_state_ingest`, NOT `warm_ingest`,
     // and for exactly the reason the radius immediately above uses it: a
     // proximal level is a statement about how hard ONE model's subproblems
@@ -12235,6 +12236,9 @@ SqpResult SqpSolverImpl::solve_impl_body(AssemblyEvalSeam &seam, NlpModelAssembl
                                    mj.row.verdict == StepVerdict::kAcceptFeasibilityStep)) {
                 st.delta = std::min(st.delta * kTrGrowFactor, opts_.trust_region_max);
             }
+            // THE START-OF-ITERATION RESET (sqp.trust_region_reset): the next major's
+            // first subproblem gets at least Delta0, after the growth rule.
+            st.delta = start_of_iteration_radius(st.delta);
             // THE QN PAIR'S OLD HALF (M7 QN stage 3), taken before the commit moves the iterate.
             Vec qn_x_old;
             NlpEval qn_ev_old;
@@ -12541,6 +12545,15 @@ bool SqpSolverImpl::shrink_hits_floor(double delta) const {
 
 double SqpSolverImpl::shrunk_radius(double delta) const {
     return std::isfinite(delta) ? delta * kTrShrinkFactor : opts_.trust_region_max;
+}
+
+double SqpSolverImpl::start_of_iteration_radius(double delta) const {
+    // FLT02 Fig. 2 ("initialize rho >= rho0") and KLV Algorithm 3 ("ensure Delta >=
+    // max(Delta0, Delta(k))"), with Delta0 the radius a restoration resumes at, so the
+    // resume and every other outer iteration start from the same constant. FLT02
+    // Theorem 7 needs it: in the f-type case it bounds the accepted radius below by
+    // min(rho_bar/2, rho0), which a carried radius cannot. Off the key: no change.
+    return experimental_.trust_region_reset ? std::max(delta, restoration_restart_radius()) : delta;
 }
 
 double SqpSolverImpl::restoration_restart_radius() const {
