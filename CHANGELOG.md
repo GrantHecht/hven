@@ -1,5 +1,12 @@
 # Changelog
 
+### Unreleased (0.2.1)
+
+- **Changed (`advanced.restoration_mode = l1_nested` only): the nested restoration's return adds
+  no filter entry.** Waechter-Biegler 2006 Algorithm A step A-9 augments the filter with the
+  entry iterate only, and Ipopt adds nothing on the return; hven also added the returned point
+  (Uno's practice). The proximal mode is unchanged.
+
 ## 0.2.0 — M8: the interface break and the final API round
 
 This release carries the M8 interface break (groups B1-B8), the AP-5 interface groups, the final

@@ -883,6 +883,23 @@ TEST(FilterRestoration, StashRestoreRoundTrip) {
     }
 }
 
+// The nested l1 return adds no exit pair (WB06 Algorithm A step A-9: only the entry pair is
+// added; Ipopt adds nothing on the return). Same transitions as StashRestoreRoundTrip: under the
+// nested return the restored filter holds the entry pair alone; otherwise the exit pair too.
+TEST(FilterRestoration, TheNestedReturnAddsNoExitPair) {
+    for (const bool nested : {false, true}) {
+        SCOPED_TRACE(nested);
+        FilterAcceptance a;
+        a.set_nested_return_test(nested);
+        a.notify_switch_to_feasibility(pm(2.0, 8.0, 0.0));
+        a.notify_switch_to_optimality(pm(0.5, 20.0, 0.0));
+        ASSERT_EQ(a.filter_size(), nested ? 1u : 2u);
+        const auto [phi0, theta0] = a.filter_entry(0);
+        EXPECT_DOUBLE_EQ(phi0, 8.0 - kFilterGammaPhi * 2.0);
+        EXPECT_DOUBLE_EQ(theta0, (1.0 - kFilterGammaTheta) * 2.0);
+    }
+}
+
 // ===========================================================================
 // Phase-transition mis-wiring guards (T6): a second entry without an
 // intervening exit would run `stashed_filter_ = filter_` while filter_ holds

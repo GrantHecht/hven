@@ -2787,7 +2787,13 @@ void FilterAcceptance::notify_switch_to_optimality(const ProgressMeasures &curre
     successive_filter_rejections_ = stashed_successive_filter_rejections_;
     n_filter_resets_ = stashed_n_filter_resets_;
     last_rejection_was_filter_ = stashed_last_rejection_was_filter_;
-    filter_.augment(phi_exit, theta_exit);
+    // The nested l1 phase returns as WB06 Algorithm A step A-9 does: the filter was augmented
+    // with the ENTRY pair, and the returned point -- acceptable to that filter -- becomes the
+    // next iterate without being added (Ipopt adds nothing on the return either). The exit pair
+    // would keep every later iterate dominated-free of the returned point, a restriction the
+    // method does not have.
+    if (!nested_return_test_)
+        filter_.augment(phi_exit, theta_exit);
     restore_switching_bounds();
     // The saved filter belonged to the feasibility phase just left.
     disarm_retraction();
