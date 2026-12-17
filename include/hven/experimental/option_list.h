@@ -22,5 +22,6 @@
     X(SqpRestorationSlackReset, 4, "sqp.restoration_slack_reset", bool)                    \
     X(SqpRestorationProximity, 5, "sqp.restoration_proximity", double)                     \
     X(SqpRowScalingPowerOfTwo, 6, "sqp.row_scaling_power_of_two", bool)                    \
-    X(SqpTrustRegionReset, 19, "sqp.trust_region_reset", bool)
+    X(SqpTrustRegionReset, 19, "sqp.trust_region_reset", bool)                            \
+    X(SqpTrustRegionShrinkToStep, 22, "sqp.trust_region_shrink_to_step", bool)
 // clang-format on

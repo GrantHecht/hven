@@ -110,8 +110,9 @@ TEST(ExperimentalOptions, TheExperimentalInfoRowsAreTheRegistrysAndNoTombstoneEx
                 EXPECT_TRUE(r.since.empty()) << r.name;
                 continue;
             }
-            EXPECT_EQ(r.since, r.name == "experimental.sqp.trust_region_reset" ? "0.2.1" : "0.2.0")
-                << r.name;
+            const bool since_021 = r.name == "experimental.sqp.trust_region_reset" ||
+                                   r.name == "experimental.sqp.trust_region_shrink_to_step";
+            EXPECT_EQ(r.since, since_021 ? "0.2.1" : "0.2.0") << r.name;
             (rows == &hven::ipm_option_info() ? ipm_exp : sqp_exp).push_back(r.name);
         }
     }
@@ -122,7 +123,8 @@ TEST(ExperimentalOptions, TheExperimentalInfoRowsAreTheRegistrysAndNoTombstoneEx
                                                  "experimental.sqp.restoration_slack_reset",
                                                  "experimental.sqp.restoration_proximity",
                                                  "experimental.sqp.row_scaling_power_of_two",
-                                                 "experimental.sqp.trust_region_reset"}));
+                                                 "experimental.sqp.trust_region_reset",
+                                                 "experimental.sqp.trust_region_shrink_to_step"}));
     EXPECT_TRUE(hven::removed_experimental_options().empty());
     EXPECT_TRUE(hven::removed_experimental_counters().empty());
 }
@@ -171,7 +173,8 @@ TEST(ExperimentalOptions, TheSqpKeysDefaultOffRefuseOutOfRangeAndAreSqpScoped) {
     EXPECT_NO_THROW(hven::validate(o)) << "0 is the term's OFF state";
     // SQP-scoped: each key refuses in an IpmOptions at validate().
     for (const char *name : {"sqp.restoration_slack_reset", "sqp.restoration_proximity",
-                             "sqp.row_scaling_power_of_two", "sqp.trust_region_reset"}) {
+                             "sqp.row_scaling_power_of_two", "sqp.trust_region_reset",
+                             "sqp.trust_region_shrink_to_step"}) {
         hven::IpmOptions ipm;
         ipm.experimental.set(
             name,

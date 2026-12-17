@@ -108,10 +108,22 @@
       "rule applied first, and a warm-started radius is raised to Delta0 too. This is the "        \
       "start-of-iteration reset of Fletcher-Leyffer-Toint 2002 (Fig. 2, 'initialize rho >= "       \
       "rho0') and of Kiessling-Leyffer-Vanaret (Algorithm 3), on which their convergence proofs "  \
-      "rely (FLT02 Theorem 7). Rejections still halve the radius within an iteration, and the "    \
+      "rely (FLT02 Theorem 7). Rejections still shrink the radius within an iteration (below the "  \
+      "rejected step's norm under sqp.trust_region_shrink_to_step), and the "    \
       "floor still requests restoration. The restoration sub-solve runs under the key too, its "    \
       "Delta0 read off its own initial radius (the larger of the radius at entry and Delta0). False " \
-      "(the default): an accepted step carries its radius on, however small.")
+      "(the default): an accepted step carries its radius on, however small.")                   \
+    X(22, trust_region_shrink_to_step, false, false, r_any(), "0.2.1",                             \
+      "EXPERIMENTAL -- the default is pending a ruling on the evidence. True: a rejected trial "   \
+      "shrinks the trust-region radius to half of min(Delta, ||d||inf), d the subproblem step "    \
+      "the trial was built from (the original step when a second-order correction was tried), "    \
+      "and the non-finite step rollback shrinks the radius of the step it undoes the same way; "   \
+      "the radius floor is tested on that value. This is the rejection rule of "                   \
+      "Kiessling-Leyffer-Vanaret (Sec. 2.3.1, 'a value smaller than min(Delta, ||d||)'): a "       \
+      "radius that did not bind the rejected step is cut below the step, so the next subproblem "  \
+      "differs from the rejected one. The QP-failure retry's shrink rung is unchanged (a failed "  \
+      "answer is no step). False (the default): a rejection halves Delta whether or not the step " \
+      "was bound by it.")
 #define HVEN_EXPERIMENTAL_IPM_OPTIONS(X) /* empty at v0.2.0 */
 #define HVEN_EXPERIMENTAL_REMOVED_OPTIONS(X) /* empty at v0.2.0 */
 

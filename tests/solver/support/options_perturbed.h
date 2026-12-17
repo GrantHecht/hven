@@ -213,6 +213,7 @@ inline SqpOptions sqp_experimental_perturbed() {
     o.experimental.set("sqp.restoration_proximity", "0.5");
     o.experimental.set("sqp.row_scaling_power_of_two", "true");
     o.experimental.set("sqp.trust_region_reset", "true");
+    o.experimental.set("sqp.trust_region_shrink_to_step", "true");
     return o;
 }
 

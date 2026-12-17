@@ -4270,6 +4270,27 @@ TEST(SqpSolverNonfiniteRollback, AnAcceptedStepOntoAnInfiniteHessianIsRolledBack
     EXPECT_GT(sol.x(0), 0.0);
 }
 
+// sqp.trust_region_shrink_to_step (experimental key 22): the rollback rejects the step after the
+// fact, so it shrinks from min(Delta, ||d||inf) like any rejection. Major 0's step from x0 = 9 to
+// the bound 0 has ||d||inf = 9 under Delta = 100: off the restored radius is 50, on it is 4.5.
+TEST(SqpSolverNonfiniteRollback, UnderShrinkToStepTheRollbackRadiusIsBelowTheUndoneStep) {
+    NonfiniteAtTheBoundModel model(0.0);
+    for (const bool on : {false, true}) {
+        SqpOptions o = nonfinite_rollback_options();
+        o.experimental.set("sqp.trust_region_shrink_to_step", on ? "true" : "false");
+        SqpResult sol;
+        ASSERT_NO_THROW(
+            sol = SqpSolver(o).solve(hven::detail::problem_ref(model), model.start_point()));
+        EXPECT_EQ(sol.status, SolveStatus::kOptimal) << on;
+        EXPECT_NEAR(sol.f, -0.5, 1e-9) << on;
+        ASSERT_GE(sol.history.size(), 3u);
+        ASSERT_TRUE(sol.history[2].rolled_back) << on;
+        EXPECT_EQ(sol.history[0].sqp->trust_radius, 100.0);
+        EXPECT_EQ(sol.history[1].f.value(), 0.0) << "the abandoned point x0 = 0";
+        EXPECT_EQ(sol.history[2].sqp->trust_radius, on ? 4.5 : 50.0) << on;
+    }
+}
+
 TEST(SqpSolverNonfiniteRollback, AnAcceptedStepOntoAnInfiniteGradientIsRolledBack) {
     NonfiniteAtTheBoundModel model(0.01);
     SqpSolver driver(nonfinite_rollback_options());

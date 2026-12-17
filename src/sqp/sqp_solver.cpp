@@ -5450,8 +5450,11 @@ struct SqpSolverImpl::SolveState {
         bool valid = false;
         Vec x, lambda_e, lambda_i;
         NlpEval ev;
-        // The radius the committed step was taken under, BEFORE any growth.
+        // The radius the committed step was taken under, BEFORE any growth, and that
+        // step's ||d||inf (the subproblem's step: MajorRow::step_norm), which
+        // sqp.trust_region_shrink_to_step shrinks from.
         double delta = 0.0;
+        double step_inf = std::numeric_limits<double>::quiet_NaN();
         Index rejections_at_iterate = 0;
         Index counted_run_at_iterate = 0;
     };
@@ -9550,7 +9553,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
     // floor, the mode -- the caller's exit stands.
     auto roll_back_nonfinite_step = [&]() -> bool {
         if (!st.rollback.valid || st.full_step_funnel != nullptr ||
-            shrink_hits_floor(st.rollback.delta)) {
+            rejection_hits_floor(st.rollback.delta, st.rollback.step_inf)) {
             st.rollback.valid = false;
             return false;
         }
@@ -9567,7 +9570,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         std::swap(st.ev, st.rollback.ev);
         st.lambda_e = st.rollback.lambda_e;
         st.lambda_i = st.rollback.lambda_i;
-        st.delta = shrunk_radius(st.rollback.delta);
+        st.delta = rejected_radius(st.rollback.delta, st.rollback.step_inf);
         st.rejections_at_iterate = st.rollback.rejections_at_iterate + 1;
         st.counted_run_at_iterate = st.rollback.counted_run_at_iterate;
         st.subproblem_is_stale = true;
@@ -11972,8 +11975,11 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         // THE RADIUS FLOOR -- KLV Algorithm 4's alpha_min
         // trigger in trust-region form. The shrink is NOT taken and
         // NOT clamped: crossing the floor IS the request. See RADIUS
-        // MANAGEMENT.
-        if (shrink_hits_floor(st.delta)) {
+        // MANAGEMENT. Under sqp.trust_region_shrink_to_step the floor reads the radius
+        // the shrink below ||d||inf would leave: for any Delta >= ||d|| the subproblem
+        // returns the same d, so halving Delta alone would reach the same floor only
+        // after re-solving it.
+        if (rejection_hits_floor(st.delta, mj.row.step_norm)) {
             // THE TRUST-REGION FLOOR EXIT (RF-1 design 3.4), read off the rejected step's own
             // predicted decrease.
             if (trust_region_floor_exit(mj, st.ev.f, mj.ctx.pred_df)) {
@@ -12007,7 +12013,11 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
             return end_with_attempt(MajorOutcome::kFinishRestorationQp);
         }
         push_history(mj.row);
-        st.delta = shrunk_radius(st.delta);
+        // THE REJECTION SHRINK (KLV Sec. 2.3.1 under sqp.trust_region_shrink_to_step: below
+        // min(Delta, ||d||inf), d = the subproblem step this trial was built from, the
+        // ORIGINAL step when a SOC was tried -- the radius bounds that step, not the
+        // correction).
+        st.delta = rejected_radius(st.delta, mj.row.step_norm);
         st.seed = std::move(mj.qs);
         st.seed.x.setZero(); // never re-center the radius; see WARM SEEDING
         st.have_seed = true;
@@ -12265,6 +12275,7 @@ SqpResult SqpSolverImpl::solve_impl_body(AssemblyEvalSeam &seam, NlpModelAssembl
             // rejection count at it. The point and its evaluation are SWAPPED into the
             // snapshot further below rather than copied (the commit overwrites both).
             st.rollback.delta = st.delta;
+            st.rollback.step_inf = mj.row.step_norm;
             st.rollback.rejections_at_iterate = st.rejections_at_iterate;
             st.rollback.counted_run_at_iterate = st.counted_run_at_iterate;
             st.rollback.lambda_e = st.lambda_e;
@@ -12600,6 +12611,21 @@ bool SqpSolverImpl::shrink_hits_floor(double delta) const {
 
 double SqpSolverImpl::shrunk_radius(double delta) const {
     return std::isfinite(delta) ? delta * kTrShrinkFactor : opts_.trust_region_max;
+}
+
+double SqpSolverImpl::rejected_radius(double delta, double step_inf) const {
+    // KLV Sec. 2.3.1: a rejected trial decreases the radius "to a value smaller than
+    // min(Delta, ||d||inf)". Halving Delta alone leaves a radius that did not bind the
+    // rejected step in force, and the next subproblem returns that step again.
+    if (!experimental_.trust_region_shrink_to_step || !std::isfinite(delta) ||
+        !std::isfinite(step_inf)) {
+        return shrunk_radius(delta);
+    }
+    return std::min(delta, step_inf) * kTrShrinkFactor;
+}
+
+bool SqpSolverImpl::rejection_hits_floor(double delta, double step_inf) const {
+    return std::isfinite(delta) && rejected_radius(delta, step_inf) < opts_.trust_region_min;
 }
 
 double SqpSolverImpl::start_of_iteration_radius(double delta) const {
