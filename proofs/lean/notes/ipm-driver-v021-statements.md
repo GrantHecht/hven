@@ -6,6 +6,9 @@ was compiled. The signatures below are proposals for the lead's review (PROCESS 
 **Update: (c) is PROVED, UNREVIEWED,** in `GlobalizationProofs/IpmV021Conform.lean`; the Lean
 names are listed at the head of the (c) statements block. (a) and (b) are unchanged.
 
+**Update: (b) is PROVED, UNREVIEWED,** in `GlobalizationProofs/IpmV021Positivity.lean`; the Lean
+names are listed at the head of the (b) statements block. (a) is unchanged.
+
 Every anchor was read in the working tree at `d1b883faf`; `include/` and `src/` are byte-identical
 to that commit on this branch. File abbreviations:
 - IS = `src/ipm/ipm_solver.cpp`
@@ -305,6 +308,16 @@ forced decrease, and is not restated.
   The trial's slack block is the same `s + α ds` (IG:823).
 
 ### Statements (proposed module `GlobalizationProofs/IpmV021Positivity.lean`, namespace `GlobalizationProofs.IpmDriverV021.Positivity`)
+
+**PROVED, UNREVIEWED** (module `GlobalizationProofs/IpmV021Positivity.lean`, namespace
+`GlobalizationProofs.IpmDriverV021.Positivity`; `IpmV021Conform` now reads `PosV`, `kSigmaClamp`,
+`relaxSlack` from it):
+- definitions: `PosV`, `kSigmaClamp`, `relaxSlack`, `PSt`, `Inv`, `PStep` (constructors `step`,
+  `relax`, `entry`, `exit`, `revert`);
+- helpers: `kSigmaClamp_pos`, `kSigmaClamp_mem`, `relaxSlack_ge`, `relaxSlack_raises`;
+- `pstep_inv`; `prun_inv` (with `τ : ℕ → ℝ`); `trial_slack_pos`;
+- addition: `prun_inv_upto` (the prefix form, `τ` and `smin` per iteration);
+- rule-6 witness: `posWitness` (with `pw_hrun`).
 
 ```lean
 open GlobalizationProofs.IpmStepRules (ftbAlpha ftb_keeps_positive block_min_safe)

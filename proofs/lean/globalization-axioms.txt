@@ -1290,3 +1290,21 @@
 'GlobalizationProofs.IpmDriverV021.Conform.cwRun_commit' depends on axioms: [propext, Classical.choice, Quot.sound]
 'GlobalizationProofs.IpmDriverV021.Conform.cwRun_pre_r' depends on axioms: [propext, Classical.choice, Quot.sound]
 'GlobalizationProofs.IpmDriverV021.Conform.cw_run' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriverV021.Positivity.kSigmaClamp_pos' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.IpmDriverV021.Positivity.kSigmaClamp_mem' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.IpmDriverV021.Positivity.relaxSlack_ge' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriverV021.Positivity.relaxSlack_raises' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.IpmDriverV021.Positivity.pstep_inv' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriverV021.Positivity.prun_inv_upto' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriverV021.Positivity.prun_inv' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriverV021.Positivity.trial_slack_pos' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.IpmDriverV021.Positivity.pw_hrun' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriverV021.Positivity.posWitness' depends on axioms: [propext, Classical.choice, Quot.sound]

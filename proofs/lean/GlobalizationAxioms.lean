@@ -1015,3 +1015,13 @@ import GlobalizationProofs
 #print axioms GlobalizationProofs.IpmDriverV021.Conform.cwRun_commit
 #print axioms GlobalizationProofs.IpmDriverV021.Conform.cwRun_pre_r
 #print axioms GlobalizationProofs.IpmDriverV021.Conform.cw_run
+#print axioms GlobalizationProofs.IpmDriverV021.Positivity.kSigmaClamp_pos
+#print axioms GlobalizationProofs.IpmDriverV021.Positivity.kSigmaClamp_mem
+#print axioms GlobalizationProofs.IpmDriverV021.Positivity.relaxSlack_ge
+#print axioms GlobalizationProofs.IpmDriverV021.Positivity.relaxSlack_raises
+#print axioms GlobalizationProofs.IpmDriverV021.Positivity.pstep_inv
+#print axioms GlobalizationProofs.IpmDriverV021.Positivity.prun_inv_upto
+#print axioms GlobalizationProofs.IpmDriverV021.Positivity.prun_inv
+#print axioms GlobalizationProofs.IpmDriverV021.Positivity.trial_slack_pos
+#print axioms GlobalizationProofs.IpmDriverV021.Positivity.pw_hrun
+#print axioms GlobalizationProofs.IpmDriverV021.Positivity.posWitness

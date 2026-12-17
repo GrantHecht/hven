@@ -1,4 +1,5 @@
 import GlobalizationProofs.IpmV021Soc
+import GlobalizationProofs.IpmV021Positivity
 
 /-!
 # IPM driver for v0.2.1, (c): the committed point is `post` of the tested point
@@ -56,11 +57,11 @@ relaxation"), which is the doc's "tail after the last relaxation"; `relaxFin_win
 bounded-window form. Every schema that applies to the tail stays conditional on this hypothesis
 too, in addition to its own.
 
-**Placeholders for (b).** The (b) module (`IpmV021Positivity`) is not in this tree. The three
-definitions this module's statements read from it (`PosV`, `kSigmaClamp`, `relaxSlack`) are
-defined here, verbatim as (b) proposes them, in the sub-namespace `Conform.Positivity`, so that
-the approved statements' `Positivity.*` names resolve unchanged. When (b) lands they are to be
-identified with its definitions.
+**The (b) definitions.** The three definitions this module's statements read (`PosV`,
+`kSigmaClamp`, `relaxSlack`) are owned by the (b) module `IpmV021Positivity`, namespace
+`IpmDriverV021.Positivity`; the approved statements' `Positivity.*` names resolve to them
+unchanged. (They were placeholders in a `Conform.Positivity` sub-namespace until (b) landed,
+verbatim the same definitions.)
 
 **Disclosed exceptions (no conformance claimed).** The soft step (finding F1: the κ_Σ clamp
 after R-3 moves the tested multipliers; `NamedExc.soft` stays free; finding F4 is a defect at
@@ -90,56 +91,13 @@ namespace Conform
 
 open IpmV021 IpmV021.LSTerm
 
-/-! ## Placeholders for the (b) definitions -/
-
-namespace Positivity
-
-/-- Componentwise positivity. Placeholder for (b)'s `PosV` (same definition). -/
-def PosV {n : ℕ} (v : Fin n → ℝ) : Prop := ∀ i, 0 < v i
-
-/-- WB06 (16) and IS:720-724: the κ_Σ clamp of a multiplier `z` against the distance `d`.
-Placeholder for (b)'s `kSigmaClamp` (same definition). Exact reals (rule 7). -/
-noncomputable def kSigmaClamp (κ μ d z : ℝ) : ℝ := max (min z (κ * μ / d)) (μ / (κ * d))
-
-/-- BM:100-117 (WB06 §3.5): the tiny-slack raise, one component. Placeholder for (b)'s
-`relaxSlack` (same definition). Exact reals (rule 7). -/
-noncomputable def relaxSlack (μ lam smin mv s : ℝ) : ℝ :=
-  if s < smin then min (max (μ / lam) smin) (max s 0 + mv) else s
-
-private theorem kSigmaClamp_mem' {κ μ d : ℝ} (hκ : 1 ≤ κ) (hμ : 0 < μ) (hd : 0 < d) (z : ℝ) :
-    μ / (κ * d) ≤ kSigmaClamp κ μ d z ∧ kSigmaClamp κ μ d z ≤ κ * μ / d := by
-  have hκ0 : 0 < κ := by linarith
-  have hb : μ / (κ * d) ≤ κ * μ / d := by
-    rw [div_le_div_iff₀ (mul_pos hκ0 hd) hd]
-    have h1 : 0 ≤ (κ - 1) * (κ + 1) := mul_nonneg (by linarith) (by linarith)
-    nlinarith [mul_pos hμ hd]
-  exact ⟨le_max_right _ _, max_le (min_le_right _ _) hb⟩
-
-private theorem relaxSlack_ge_self {μ lam smin mv s : ℝ} (hs : 0 < s) (hmv : 0 < mv) :
-    s ≤ relaxSlack μ lam smin mv s := by
-  unfold relaxSlack
-  split_ifs with h
-  · refine le_min (le_max_of_le_right h.le) ?_
-    rw [max_eq_left hs.le]; linarith
-  · exact le_rfl
-
-private theorem relaxSlack_pos {μ lam smin mv : ℝ} (hsmin : 0 < smin) (hmv : 0 < mv)
-    (s : ℝ) : 0 < relaxSlack μ lam smin mv s ∨ (¬ s < smin ∧ relaxSlack μ lam smin mv s = s) := by
-  unfold relaxSlack
-  split_ifs with h
-  · refine Or.inl (lt_min (lt_of_lt_of_le hsmin (le_max_right _ _)) ?_)
-    have := le_max_right s 0
-    linarith
-  · exact Or.inr ⟨h, rfl⟩
-
+/-- The relaxation leaves a slack at or above `smin` unchanged (BM:100-117). -/
 private theorem relaxSlack_of_ge {μ lam smin mv s : ℝ} (h : smin ≤ s) :
-    relaxSlack μ lam smin mv s = s := by
-  unfold relaxSlack
+    Positivity.relaxSlack μ lam smin mv s = s := by
+  unfold Positivity.relaxSlack
   split_ifs with h'
   · exact absurd h' (not_lt.mpr h)
   · rfl
-
-end Positivity
 
 /-! ## The iterate, the tested and the stepped vectors, `post`, the measures -/
 
@@ -269,7 +227,7 @@ theorem post_phi_le {f B : (Fin n → ℝ) → ℝ} (hμ : 0 ≤ μ) (hs : Posit
     rw [hs']
     cases on
     · exact le_rfl
-    · exact Positivity.relaxSlack_ge_self (hs i) hmv
+    · exact Positivity.relaxSlack_raises (hs i) hmv _ _ _
   nlinarith [mul_le_mul_of_nonneg_left hsum hμ]
 
 /-- `z` lies in its κ_Σ interval at the bound distance `dist P` (relax does not move the
@@ -278,7 +236,7 @@ theorem post_z_mem (hκ : 1 ≤ κ) (hμc : 0 < μc) (hd : ∀ k, 0 < dist P k) 
     μc / (κ * dist P k) ≤ (post κ μc μ smin mv on dist P).z k ∧
       (post κ μc μ smin mv on dist P).z k ≤ κ * μc / dist P k := by
   rw [(post_fields κ μc μ smin mv on dist P).2.2.1]
-  exact Positivity.kSigmaClamp_mem' hκ hμc (hd k) (P.z k)
+  exact Positivity.kSigmaClamp_mem hκ hμc (hd k) (P.z k)
 
 /-- `lam` is in its interval at the PRE-relax slack (C5; finding F6). After a relaxation the
 relaxed rows may lie outside the interval at the relaxed slack; the next commit re-projects.
@@ -287,7 +245,7 @@ theorem post_lam_mem_pre (hκ : 1 ≤ κ) (hμc : 0 < μc) (hs : Positivity.PosV
     μc / (κ * P.s i) ≤ (post κ μc μ smin mv on dist P).lam i ∧
       (post κ μc μ smin mv on dist P).lam i ≤ κ * μc / P.s i := by
   rw [(post_fields κ μc μ smin mv on dist P).2.1]
-  exact Positivity.kSigmaClamp_mem' hκ hμc (hs i) (P.lam i)
+  exact Positivity.kSigmaClamp_mem hκ hμc (hs i) (P.lam i)
 
 /-- `post` keeps the slacks positive. Exact reals (rule 7; (b)'s rule-7 gaps (i)-(ii) on the
 IEEE cap apply to `P.s` itself). -/
@@ -297,10 +255,7 @@ theorem post_s_pos (hs : Positivity.PosV P.s) (hsmin : 0 < smin) (hmv : 0 < mv) 
   rw [(post_fields κ μc μ smin mv on dist P).2.2.2.1]
   cases on
   · exact hs i
-  · rcases Positivity.relaxSlack_pos (μ := μ)
-      (lam := Positivity.kSigmaClamp κ μc (P.s i) (P.lam i)) hsmin hmv (P.s i) with h | ⟨-, h⟩
-    · exact h
-    · simp only [ite_true]; rw [h]; exact hs i
+  · exact (Positivity.relaxSlack_ge hsmin hmv μ _ (P.s i)).2
 
 /-- On the no-relax branch (`on = false`, or no slack below `smin`), `post` keeps `x`, `s` and
 `r`: it is the clamp alone. -/
@@ -312,9 +267,9 @@ theorem post_xsr_of_no_relax (hno : on = false ∨ ∀ i, smin ≤ P.s i) :
   · cases on
     · exact ⟨rfl, rfl, rfl⟩
     · refine ⟨rfl, funext fun i => ?_, funext fun i => ?_⟩
-      · exact Positivity.relaxSlack_of_ge (h i)
+      · exact relaxSlack_of_ge (h i)
       · show P.r i + (Positivity.relaxSlack μ _ smin mv (P.s i) - P.s i) = P.r i
-        rw [Positivity.relaxSlack_of_ge (h i), sub_self, add_zero]
+        rw [relaxSlack_of_ge (h i), sub_self, add_zero]
 
 end PostLemmas
 
@@ -535,7 +490,7 @@ theorem post_eq_clamp_of_no_relax {S : Pt n m p q} (h : ¬ RelaxFires on smin S)
       show relaxOp true μ smin mv (clampOp κ μc dist S) = clampOp κ μc dist S
       generalize clampOp κ μc dist S = Q at hs
       have e2 : ∀ i, Positivity.relaxSlack μ (Q.lam i) smin mv (Q.s i) = Q.s i :=
-        fun i => Positivity.relaxSlack_of_ge (hs i)
+        fun i => relaxSlack_of_ge (hs i)
       simp only [relaxOp, ite_true, e2, sub_self, add_zero]
 
 /-- **Between relaxations, every rung.** For the CLAMP-ONLY `ipmLS`, what the merged relations
