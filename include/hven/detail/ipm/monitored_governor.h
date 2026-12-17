@@ -262,9 +262,11 @@ class MonotoneBarrierGovernor : public BarrierGovernor {
     void reset() override { first_update_ = true; }
 
     /// WB06 (5) at @p mu: max(kkt_inf / s_d, econ_inf, icon_inf, max(maxcomp - mu, mu - mincomp) /
-    /// s_c), with maxcomp = current.barr_inf.
+    /// s_c), with maxcomp = current.barr_inf. @p has_pairs false: the problem has no
+    /// complementarity pair (no inequality, no variable bound, no active nested phase), so (5) has
+    /// no complementarity part.
     static double barrier_error(const IpmIterate &current, double mincomp, double mu, double s_d,
-                                double s_c);
+                                double s_c, bool has_pairs = true);
 
     /// WB06's s_d, s_c (s_max = 100) from the multipliers' 1-norms and counts (see the class doc).
     static void error_scaling(double y_l1, double y_count, double z_l1, double z_count, double &s_d,
@@ -276,7 +278,7 @@ class MonotoneBarrierGovernor : public BarrierGovernor {
     static double schedule(const IpmIterate &current, double mincomp, double s_d, double s_c,
                            double mu_in, double bar_tol, double kkt_tol, double min_mu,
                            double max_mu, bool no_decrease, bool tiny_step, bool &mu_event,
-                           bool &floor);
+                           bool &floor, bool has_pairs = true);
 
   private:
     bool first_update_ = true;

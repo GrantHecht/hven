@@ -1802,6 +1802,62 @@ TEST(MonotoneBarrier, MuStartsAtBarrierInitialAndNeverRises) {
     }
 }
 
+// Equalities only, no variable bound: x0^2 + x1^2 = 1, minimize x0 + x1 (solution -(1, 1)/sqrt 2).
+struct EqualityCircle final : hven::Nlp {
+    hven::NlpDimensions dimensions() const override { return {2, 1, 2, 2}; }
+    void bounds(hven::VecRef xl, hven::VecRef xu, hven::VecRef gl, hven::VecRef gu) const override {
+        xl.setConstant(-std::numeric_limits<double>::infinity());
+        xu.setConstant(std::numeric_limits<double>::infinity());
+        gl << 1.0;
+        gu << 1.0;
+    }
+    double eval_f(hven::ConstVecRef x) const override { return x[0] + x[1]; }
+    void eval_grad_f(hven::ConstVecRef, hven::VecRef g) const override { g << 1.0, 1.0; }
+    void eval_g(hven::ConstVecRef x, hven::VecRef g) const override {
+        g << x[0] * x[0] + x[1] * x[1];
+    }
+    void jacobian_structure(hven::IndexVecRef r, hven::IndexVecRef c) const override {
+        r << 0, 0;
+        c << 0, 1;
+    }
+    void eval_jacobian(hven::ConstVecRef x, hven::VecRef v) const override {
+        v << 2.0 * x[0], 2.0 * x[1];
+    }
+    void hessian_structure(hven::IndexVecRef r, hven::IndexVecRef c) const override {
+        r << 0, 1;
+        c << 0, 1;
+    }
+    void eval_hessian(hven::ConstVecRef, double, hven::ConstVecRef lambda,
+                      hven::VecRef v) const override {
+        v << 2.0 * lambda[0], 2.0 * lambda[0];
+    }
+    std::string name() const override { return "EqualityCircle"; }
+};
+
+// WB06 A-3 with no barrier term: a problem with neither inequality nor variable bound still
+// decreases mu once its barrier problem (the problem itself) is solved to kBarrierTolFactor mu
+// (Ipopt's MonotoneMuUpdate runs whatever the bounds). Before, mu stayed at barrier_initial for
+// the whole solve, which reached tau (8) and a nested phase's entry mu-bar.
+TEST(MonotoneBarrier, MuDecreasesWithoutBarrierTerms) {
+    for (const double x0 : {-2.0, 0.3, 1.5}) {
+        SCOPED_TRACE(x0);
+        hven::IpmResult res;
+        const auto steps = record_mu_tau(monotone_new_search(), std::make_shared<EqualityCircle>(),
+                                         Eigen::Vector2d(x0, 0.8), &res);
+        EXPECT_EQ(res.status, hven::SolveStatus::kOptimal) << res.message;
+        ASSERT_GE(steps.size(), 2u);
+        EXPECT_LE(steps[0].mu, 0.1);
+        double last = steps[0].mu;
+        for (const auto &st : steps) {
+            if (st.nested)
+                continue;
+            EXPECT_LE(st.mu, last);
+            last = st.mu;
+        }
+        EXPECT_LT(last, 1e-3) << "mu stayed near barrier_initial";
+    }
+}
+
 // WB06 (8): every step's primal fraction to the boundary is taken at tau = max(0.99, 1 - mu).
 // Vacuity guard: at least one step where that differs from the constant 0.99.
 TEST(MonotoneBarrier, TheFractionToTheBoundaryIsOneMinusMu) {

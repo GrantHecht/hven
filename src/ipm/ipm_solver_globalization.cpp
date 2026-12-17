@@ -2984,10 +2984,10 @@ void MonitoredBarrierGovernor::append_diagnostics(IpmPhaseReport &report) const 
 // (IpMonotoneMuUpdate.cpp, releases/3.14.19), UpdateBarrierParameter and CalcNewMuAndTau.
 
 double MonotoneBarrierGovernor::barrier_error(const IpmIterate &current, double mincomp, double mu,
-                                              double s_d, double s_c) {
+                                              double s_d, double s_c, bool has_pairs) {
     // WB06 (5): the centred complementarity max_i |p_i - mu| over the products in
-    // [mincomp, maxcomp] is max(maxcomp - mu, mu - mincomp).
-    const double compl_err = std::max(current.barr_inf - mu, mu - mincomp);
+    // [mincomp, maxcomp] is max(maxcomp - mu, mu - mincomp); without a pair there is no such part.
+    const double compl_err = has_pairs ? std::max(current.barr_inf - mu, mu - mincomp) : 0.0;
     return std::max({current.kkt_inf / s_d, current.econ_inf, current.icon_inf, compl_err / s_c});
 }
 
@@ -3003,7 +3003,8 @@ void MonotoneBarrierGovernor::error_scaling(double y_l1, double y_count, double 
 double MonotoneBarrierGovernor::schedule(const IpmIterate &current, double mincomp, double s_d,
                                          double s_c, double mu_in, double bar_tol, double kkt_tol,
                                          double min_mu, double max_mu, bool no_decrease,
-                                         bool tiny_step, bool &mu_event, bool &floor) {
+                                         bool tiny_step, bool &mu_event, bool &floor,
+                                         bool has_pairs) {
     double mu = mu_in;
     mu_event = false;
     floor = false;
@@ -3011,7 +3012,8 @@ double MonotoneBarrierGovernor::schedule(const IpmIterate &current, double minco
         return mu;
     // A-3 with A-3.3 repeated (MonotoneMuUpdate::UpdateBarrierParameter's loop): decrease while
     // the barrier test holds at the current mu, or once on the tiny-step flag.
-    while (tiny_step || barrier_error(current, mincomp, mu, s_d, s_c) <= kBarrierTolFactor * mu) {
+    while (tiny_step ||
+           barrier_error(current, mincomp, mu, s_d, s_c, has_pairs) <= kBarrierTolFactor * mu) {
         const double new_mu =
             MonitoredBarrierGovernor::fiacco_mccormick_mu(mu, bar_tol, kkt_tol, min_mu, max_mu);
         if (!(new_mu < mu)) {
@@ -3059,10 +3061,13 @@ double MonotoneBarrierGovernor::update_barrier(
     const double tol_c =
         std::min(effective_complementarity_tol(ctx.opts_), ctx.opts_.common.feasibility_tol);
     bool floor = false;
+    // A problem with no inequality, no variable bound and no active nested phase has no
+    // complementarity pair; the schedule still runs on the rest of (5) (WB06 A-3).
+    const bool has_pairs = ctx.inequal_cons_ > 0 || ctx.bounds_ != nullptr || nested;
     const double mu =
         schedule(current, mincomp, s_d, s_c, mu_in, tol_c, ctx.opts_.common.optimality_tol,
                  ctx.opts_.barrier_min, ctx.opts_.barrier_max, no_decrease, take_tiny_step_flag(),
-                 mu_event, floor);
+                 mu_event, floor, has_pairs);
     tiny_step_floor_ = floor;
     // The barrier tail at the resulting mu (the arithmetic the monitored monotone mode writes).
     auto slacks = XSL.segment(ctx.primal_vars_, ctx.slack_vars_);

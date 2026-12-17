@@ -4772,8 +4772,13 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
         // slack block on their own -- the objective sums nothing, the dual
         // gradient writes an empty segment, and loqo_mu reads the aggregates the
         // bound pairs now populate. Provably false off the bound path. Not run on
-        // a factorization that left no numerics: the PROBE predictor solves on it.
-        if (!kkt_no_numerics && this->has_barrier_terms()) {
+        // a factorization that left no numerics: the PROBE predictor solves on it. Under the
+        // experimental `ipm.monotone_barrier` mu follows WB06 A-3 with no barrier term too (the
+        // schedule reads the rest of the barrier error (5); Ipopt's MonotoneMuUpdate runs
+        // whatever the problem's bounds): mu is the fraction to the boundary's tau (8) and the
+        // nested phase's entry mu-bar, so a mu held at barrier_initial reaches both.
+        if (!kkt_no_numerics &&
+            (this->has_barrier_terms() || this->experimental_.monotone_barrier)) {
             if (force_monotone_barrier) {
                 // Ipopt's default restoration mu_strategy is MONOTONE: while the
                 // nested l1 phase is active the barrier parameter must follow the
