@@ -17,6 +17,10 @@ not proofs that the shipped code has the properties — the shipped code is the 
 * Gap (ii), no start-of-major radius reset to a floor Δ°: the radius only shrinks
   (`trust_region.h:28`, `kTrShrinkFactor = 0.5`) or conditionally grows (`trust_region.h:37-55`);
   `trust_region_min` is an exit floor (`sqp_solver.cpp:12449`, `shrink_hits_floor`), not Δ°.
+  0.2.1 adds the reset behind the experimental key `sqp.trust_region_reset` (off by default):
+  `max(Δ_carried, Δ°)` with `Δ° = max(trust_region_min, 0.1·trust_region_initial)`
+  (`SqpSolverImpl::start_of_iteration_radius`), i.e. C3 with a per-solve constant Δ°; the gap
+  stands for the default.
 
 **Published reference.** KLV26 Theorem 2 / Lemmas 4-5 and Remark 1 (the global-QP-solution
 hypothesis may be replaced by a Cauchy-point decrease); FLT02 Lemma 5 / Theorem 7 (the lineage);

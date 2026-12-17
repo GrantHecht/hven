@@ -223,4 +223,89 @@ inline bool qp_second_order_row_identities_hold(
 /// @brief Folds a restoration sub-solve's qp_inexact_* decisions into the parent's total.
 void fold_qp_inexact_counters(SqpCounters &total, const SqpCounters &phase) noexcept;
 
+// THE ANSWER GUARD (v0.2.1). A subproblem answer the driver would read as solved is read on trust
+// from where it enters the driver: its step is measured, added to x and evaluated, its multipliers
+// are committed, traced, counted and stored as warm data. So an answer whose step, multipliers,
+// bound prices or activity do not have the subproblem's sizes, or whose step or multipliers are
+// not finite, is no answer. It is checked ONCE, at the SOURCE: where the kernel's answer enters
+// the driver, in the kernel's own dimensions (inside the quasi-Newton lift bridge, before the
+// un-lift drops the auxiliary entries; at the call site otherwise), before any consumer.
+//
+// A REFUSED ANSWER LEAVES THE STATE A FAILED SOLVE LEAVES, everywhere: in the answer (the fields
+// a native failed exit of that kernel writes), in the kernel instance that produced it (the walk's
+// border cache and hot handle, the SSN engine's pending deferred certificate, the interior-point
+// tier's cross-major carry -- each invalidated as that kernel's own failure leaves it), and in the
+// trace and the counters (one escape, filed once, under the reason both name). The caller's
+// existing failure route then takes it. No kernel is known to return such an answer.
+
+class QpEngine;
+class SsnEngine;
+class IpqpEngine;
+struct SsnResult;
+struct IpqpResult;
+
+/// @brief True iff an answer of a subproblem of sizes @p n, @p me, @p mi is unusable: @p x, @p
+///        lambda_e, @p lambda_i, @p z are not of sizes n, me, mi, n (no kernel documents an
+///        empty z on an answer), @p bound_state, @p ineq_active, @p tr_active not of sizes n, mi,
+///        n, or any of the four vectors holds a non-finite entry.
+bool qp_answer_blocks_unusable(Index n, Index me, Index mi, const Vec &x, const Vec &lambda_e,
+                               const Vec &lambda_i, const Vec &z,
+                               const std::vector<BoundState> &bound_state,
+                               const std::vector<bool> &ineq_active,
+                               const std::vector<bool> &tr_active) noexcept;
+
+/// @brief A walk answer taken back to the walk's own failed exit (kNumericalError) at the
+///        subproblem's sizes @p n, @p me, @p mi; take_back_qp_answer's definition lists every
+///        QpSolution field and what it is left as. resolve_qp_inexact's refusal, and the core of
+///        the source guard's (which also drops the undecided inexact reason and the second-order
+///        report: refuse_broken_qp_answer).
+void take_back_qp_answer(QpSolution &qs, Index n, Index me, Index mi);
+
+/// @brief The source guard's take-back of a broken walk-shaped answer: take_back_qp_answer, plus
+///        the inexact reason (undecided, so it goes with the answer:
+///        qp_inexact_row_identities_hold) and the second-order report (a failed exit's is the
+///        default; the formulation a caller marked is kept) dropped.
+void refuse_broken_qp_answer(QpSolution &qs, Index n, Index me, Index mi);
+
+/// @brief The source guard on an answer of the walk @p source (QpEngine::solve) to a subproblem
+///        of sizes @p n, @p me, @p mi: a kOptimal or kInexact answer whose blocks are unusable is
+///        refused (refuse_broken_qp_answer) and @p source's border cache invalidated
+///        (QpEngine::invalidate_hot_state), as its own kNumericalError exit leaves it.
+///        @return whether it was refused.
+bool admit_qp_answer(const QpEngine &source, Index n, Index me, Index mi, QpSolution &qs);
+inline bool admit_qp_answer(const QpEngine &source, const QpProblem &qp, QpSolution &qs) {
+    return admit_qp_answer(source, qp.n(), qp.me(), qp.mi(), qs);
+}
+
+/// @brief The LAST DEFENCE (no source): a kOptimal @p qs, every producer of it having run, whose
+///        blocks are unusable is refused (refuse_broken_qp_answer). Its kernel's own answer
+///        passed the source guard, so no kernel state is touched. @return whether it was.
+bool demote_unusable_optimal_answer(const QpProblem &qp, QpSolution &qs);
+
+/// @brief The source guard on a face refinement (QpEngine::refine_on_face): a kOptimal or kInexact
+///        @p outcome whose refined answer @p out is unusable is the refinement's numerical
+///        failure (@p out refused). refine_on_face keeps no state on its engine (it never touches
+///        the border cache), so there is none to invalidate. @return the outcome the caller reads.
+QpStatus admit_face_answer(Index n, Index me, Index mi, QpStatus outcome, QpSolution &out);
+inline QpStatus admit_face_answer(const QpProblem &qp, QpStatus outcome, QpSolution &out) {
+    return admit_face_answer(qp.n(), qp.me(), qp.mi(), outcome, out);
+}
+
+/// @brief The source guard on an exit of the SSN engine @p source: a kOptimal exit without
+///        escape whose blocks are unusable becomes the in-loop escape a failed factorization
+///        leaves (kNumericalError, SsnEscape::kSingular, counted in the exit's own escape census,
+///        second-order report cleared, no deferral: a pending deferred certificate is discarded on
+///        @p source and `certification_deferred` cleared). @return whether it was.
+bool admit_ssn_answer(SsnEngine &source, Index n, Index me, Index mi, SsnResult &res);
+
+/// @brief The source guard on an exit of the interior-point tier @p source: an exit the routing
+///        could read as a converged point (no escape, or the budget) whose blocks (also s, zl,
+///        zu: sizes mi, n, n and finite) are unusable is refused: `answer_refused` set, the
+///        second-order report's indication dropped, @p source's warm carry DROPPED (deliberate and
+///        conservative: also on an elastic rung, where a native escape of the tier keeps it); a
+///        clean exit becomes the tier's numerical escape (kNumericalError, IpqpEscape::kNumerical,
+///        counted in the exit's census, its `ipqp.escape` line written by @p source), a budget exit
+///        stays the budget escape it already is (census and line). @return whether it was refused.
+bool admit_ipqp_answer(IpqpEngine &source, Index n, Index me, Index mi, IpqpResult &res);
+
 } // namespace hven::detail

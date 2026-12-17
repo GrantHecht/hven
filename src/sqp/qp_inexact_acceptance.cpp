@@ -7,7 +7,10 @@
 #include <cmath>
 #include <limits>
 
+#include <hven/detail/qp/ipqp/ipqp_engine.h>
+#include <hven/detail/qp/ssn/ssn_engine.h>
 #include <hven/detail/qp/walk/terminal_certificate.h>
+#include <hven/detail/qp/walk/walk_engine.h>
 #include <hven/detail/sqp/qp_inexact_acceptance.h>
 
 namespace hven::detail {
@@ -38,7 +41,11 @@ double caller_dual_sign(const DualSignUnits &u, const Vec &lambda_i, const Vec &
         }
         out = smax(out, -l * r / u.obj * std::max(1.0, row_inf));
     }
-    // Bounds: the wrong-signed price, a unit row, in the caller's units.
+    // Bounds: the wrong-signed price, a unit row, in the caller's units. A price vector that does
+    // not match the activity it is read against is no reading (fails closed).
+    if (z.size() != 0 && z.size() != static_cast<Index>(bound_state.size())) {
+        return std::numeric_limits<double>::quiet_NaN();
+    }
     const Index cols =
         std::min<Index>({z.size(), J.cols(), static_cast<Index>(bound_state.size())});
     for (Index i = 0; i < cols; ++i) {
@@ -160,16 +167,7 @@ bool resolve_qp_inexact(QpSolution &qs, const QpInexactBounds &b, QpInexactSite 
     // multipliers, and the activity the walk's working set held (ruling 5's bound exports, which a
     // kInexact exit carries, are taken back), so the next subproblem's warm seed is the one a
     // refusal always handed it.
-    qs.status = QpStatus::kNumericalError;
-    for (const Index i : qs.bound_exports) {
-        if (i >= 0 && static_cast<std::size_t>(i) < qs.bound_state.size()) {
-            qs.bound_state[static_cast<std::size_t>(i)] = BoundState::kFree;
-        }
-    }
-    qs.bound_exports.clear();
-    qs.lambda_e.setZero();
-    qs.lambda_i.setZero();
-    qs.z.setZero();
+    take_back_qp_answer(qs, qs.z.size(), qs.lambda_e.size(), qs.lambda_i.size());
     return false;
 }
 
@@ -213,6 +211,191 @@ void fold_qp_inexact_counters(SqpCounters &total, const SqpCounters &phase) noex
     total.diagnostics.qp_inexact_refused_residual += phase.diagnostics.qp_inexact_refused_residual;
     total.diagnostics.qp_inexact_refused_curvature +=
         phase.diagnostics.qp_inexact_refused_curvature;
+}
+
+bool qp_answer_blocks_unusable(Index n, Index me, Index mi, const Vec &x, const Vec &lambda_e,
+                               const Vec &lambda_i, const Vec &z,
+                               const std::vector<BoundState> &bound_state,
+                               const std::vector<bool> &ineq_active,
+                               const std::vector<bool> &tr_active) noexcept {
+    const auto sized = [](const auto &v, Index k) { return static_cast<Index>(v.size()) == k; };
+    return !sized(x, n) || !sized(lambda_e, me) || !sized(lambda_i, mi) || !sized(z, n) ||
+           !sized(bound_state, n) || !sized(ineq_active, mi) || !sized(tr_active, n) ||
+           !x.allFinite() || !lambda_e.allFinite() || !lambda_i.allFinite() || !z.allFinite();
+}
+
+namespace {
+bool walk_answer_unusable(Index n, Index me, Index mi, const QpSolution &qs) noexcept {
+    return qp_answer_blocks_unusable(n, me, mi, qs.x, qs.lambda_e, qs.lambda_i, qs.z,
+                                     qs.bound_state, qs.ineq_active, qs.tr_active);
+}
+
+// A failed exit's second-order report: nothing established, the formulation a caller (the
+// quasi-Newton bridge) marked on the answer kept.
+void clear_second_order(QpSecondOrderReport &r) {
+    const QpFormulation formulation = r.diagnostics.formulation;
+    r = {};
+    r.diagnostics.formulation = formulation;
+}
+} // namespace
+
+void take_back_qp_answer(QpSolution &qs, Index n, Index me, Index mi) {
+    // EVERY FIELD OF QpSolution, and what the walk's own kNumericalError exit leaves in it
+    // (walk_engine.cpp, run()'s exit block). The structured binding does not compile once a field
+    // is added or removed: whoever changes QpSolution must say here what a refusal leaves in it.
+    auto &[status, x, lambda_e, lambda_i, z, bound_state, ineq_active, counters, tr_active, farkas,
+           certificate, bound_exports, inexact_reason, inexact_disposition, second_order] = qs;
+    // status: kNumericalError.
+    status = QpStatus::kNumericalError;
+    // x: the final iterate, kept (the failure route reads it: qp_failure_is_retryable refuses a
+    //   missized, non-finite or off-box one, as it refuses such a native iterate).
+    // lambda_e, lambda_i, z: zeroed, at the subproblem's sizes (the exit's own setZero).
+    lambda_e = Vec::Zero(me);
+    lambda_i = Vec::Zero(mi);
+    z = Vec::Zero(n);
+    // bound_state: the working set's activity -- the certified exports (ruling 5, written only on
+    //   a kOptimal or kInexact exit) taken back to kFree. A missized one has no working set to
+    //   return to and is the cold activity (every column kFree), the activity a seed without one
+    //   carries.
+    for (const Index i : bound_exports) {
+        if (i >= 0 && static_cast<std::size_t>(i) < bound_state.size()) {
+            bound_state[static_cast<std::size_t>(i)] = BoundState::kFree;
+        }
+    }
+    if (static_cast<Index>(bound_state.size()) != n) {
+        bound_state.assign(static_cast<std::size_t>(n), BoundState::kFree);
+    }
+    // ineq_active, tr_active: the working set's, kept; a missized one is the cold one (all false).
+    if (static_cast<Index>(ineq_active.size()) != mi) {
+        ineq_active.assign(static_cast<std::size_t>(mi), false);
+    }
+    if (static_cast<Index>(tr_active.size()) != n) {
+        tr_active.assign(static_cast<std::size_t>(n), false);
+    }
+    // counters: the solve's own cost, kept (its work was spent; the failed exit reports it).
+    (void)counters;
+    // farkas: kept. A kOptimal exit carries none; a kInexact one carries the toleranced
+    //   certificate a refusal (kNumericalError) carries too.
+    (void)farkas;
+    // certificate: the terminal certificate's reading, kept (a refusal carries what it read).
+    (void)certificate;
+    // bound_exports: empty (only a kOptimal or kInexact exit exports).
+    bound_exports.clear();
+    // inexact_reason, inexact_disposition: left to the caller. resolve_qp_inexact keeps the raw
+    //   reason and writes its refusal disposition (the row identities, trace-schema-v1 section 4);
+    //   the source guard drops both (refuse_broken_qp_answer).
+    (void)inexact_reason;
+    (void)inexact_disposition;
+    // second_order: left to the caller. A refused INEXACT answer keeps its report (S0 spec r6
+    //   6.7: the row reports a raw kInexact answer's report whatever the disposition); the source
+    //   guard clears it to a failed exit's default (refuse_broken_qp_answer).
+    (void)second_order;
+}
+
+void refuse_broken_qp_answer(QpSolution &qs, Index n, Index me, Index mi) {
+    take_back_qp_answer(qs, n, me, mi);
+    qs.inexact_reason.reset();
+    qs.inexact_disposition.reset();
+    clear_second_order(qs.second_order);
+}
+
+bool admit_qp_answer(const QpEngine &source, Index n, Index me, Index mi, QpSolution &qs) {
+    if ((qs.status != QpStatus::kOptimal && qs.status != QpStatus::kInexact) ||
+        !walk_answer_unusable(n, me, mi, qs)) {
+        return false;
+    }
+    refuse_broken_qp_answer(qs, n, me, mi);
+    // The walk committed its border cache for the exit it took (a kOptimal or kInexact one); its
+    // own kNumericalError exit leaves the cache invalid and hot_state() null.
+    source.invalidate_hot_state();
+    return true;
+}
+
+bool demote_unusable_optimal_answer(const QpProblem &qp, QpSolution &qs) {
+    if (qs.status != QpStatus::kOptimal || !walk_answer_unusable(qp.n(), qp.me(), qp.mi(), qs)) {
+        return false;
+    }
+    refuse_broken_qp_answer(qs, qp.n(), qp.me(), qp.mi());
+    return true;
+}
+
+QpStatus admit_face_answer(Index n, Index me, Index mi, QpStatus outcome, QpSolution &out) {
+    if (outcome != QpStatus::kOptimal && outcome != QpStatus::kInexact) {
+        return outcome;
+    }
+    if (!walk_answer_unusable(n, me, mi, out)) {
+        return outcome;
+    }
+    refuse_broken_qp_answer(out, n, me, mi);
+    return QpStatus::kNumericalError;
+}
+
+bool admit_ssn_answer(SsnEngine &source, Index n, Index me, Index mi, SsnResult &res) {
+    if (res.status != QpStatus::kOptimal || res.escape_reason != SsnEscape::kNone ||
+        !qp_answer_blocks_unusable(n, me, mi, res.x, res.lambda_e, res.lambda_i, res.z,
+                                   res.bound_state, res.ineq_active, res.tr_active)) {
+        return false;
+    }
+    // The in-loop failed factorization (SsnEngine::solve's kSingular escape), field for field: an
+    // escape carries no deferral, so a certificate this exit deferred is dropped on the engine,
+    // which then owes its caller nothing.
+    if (res.certification_deferred && source.has_deferred_certification()) {
+        source.discard_deferred_certification();
+    }
+    res.certification_deferred = false;
+    res.status = QpStatus::kNumericalError;
+    res.escape_reason = SsnEscape::kSingular;
+    res.escape_detail = "the SQP driver's answer guard: a kOptimal SSN exit whose step, "
+                        "multipliers or activity are missized, or whose step or multipliers are "
+                        "not finite";
+    ++res.counters.ssn_escapes;
+    ++res.counters.ssn_escape_singular;
+    clear_second_order(res.second_order);
+    return true;
+}
+
+bool admit_ipqp_answer(IpqpEngine &source, Index n, Index me, Index mi, IpqpResult &res) {
+    if (res.declined_pinned ||
+        (res.escape_reason != IpqpEscape::kNone && res.escape_reason != IpqpEscape::kBudget)) {
+        return false;
+    }
+    const auto sized = [](const auto &v, Index k) { return static_cast<Index>(v.size()) == k; };
+    const bool interior_unusable = !sized(res.s, mi) || !sized(res.zl, n) || !sized(res.zu, n) ||
+                                   !res.s.allFinite() || !res.zl.allFinite() || !res.zu.allFinite();
+    if (!interior_unusable &&
+        !qp_answer_blocks_unusable(n, me, mi, res.x, res.lambda_e, res.lambda_i, res.z,
+                                   res.bound_state, res.ineq_active, res.tr_active)) {
+        return false;
+    }
+    res.answer_refused = true;
+    // A failed exit's report stands on the structural basis alone (ipqp_engine.cpp: the
+    // indication is built only on a converged, undowngraded solve).
+    if (res.second_order.value == QpSecondOrder::kIndicated) {
+        res.second_order.value = QpSecondOrder::kUnverified;
+    }
+    res.second_order.diagnostics.indication.reset();
+    // THE CARRY IS DROPPED, DELIBERATELY AND CONSERVATIVELY. The solve that produced a refused
+    // answer armed the tier's warm carry from its own finite internal state; it is cleared here, so
+    // a refused answer's iterate never seeds a later solve. The main route drops the carry after
+    // every escape too (sqp_solver.cpp, the kEscape branch), so a refusal there only does early
+    // what the routing would do; on the elastic rungs a NATIVE escape of the tier keeps its carry,
+    // and a REFUSED answer does not -- the guard cannot tell a refused answer's iterate from a
+    // sound one, and a carry the next solve may not trust is not kept. Test:
+    // QpAnswerGuard.ARefusedInteriorPointAnswerDropsTheWarmCarry.
+    source.reset_warm_carry();
+    if (res.escape_reason == IpqpEscape::kBudget) {
+        // Already the budget escape the census counted and the stream traced: it stays that, and
+        // `answer_refused` makes it read unusable (a budget exit whose final read was not refused).
+        return true;
+    }
+    // A clean exit: the tier's own numerical escape (ipqp_engine.cpp's five-way census and its
+    // `ipqp.escape` line), counted and traced once.
+    ++res.counters.ipqp_escapes;
+    ++res.counters.ipqp_escape_numerical;
+    res.escape_reason = IpqpEscape::kNumerical;
+    res.status = QpStatus::kNumericalError;
+    source.trace_refused_exit(res);
+    return true;
 }
 
 } // namespace hven::detail

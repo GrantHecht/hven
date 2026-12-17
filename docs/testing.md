@@ -1445,6 +1445,97 @@ settled. Faithful for one question: a refused reset must put the funnel's judgem
 removed it fails on every one of them). The seam changes no production code path: `HVEN_TESTING`
 only, and the three members are inert at their defaults.
 
+Five more members serve the optimal-answer guard (v0.2.1): `corrupt_optimal_qps`,
+`corrupt_soc_qps` and `corrupt_elastic_rungs` break that many kOptimal answers of, respectively, the
+top-level driver's main subproblem (any kernel or tier, not the certified fallback's), its
+second-order correction re-solve, and an elastic rung of any caller -- after the kernel returned and
+before the driver's guard reads them -- in the way `corrupt_kind` names (1 a NaN step entry, 2 the
+step one entry too long, 3 a NaN equality multiplier, 4 the inequality multipliers one entry too
+long, 5 a NaN in the step's last entry, an elastic rung's last slack); `corrupted` counts them. No
+kernel is known to return such an answer, so it is an INJECTED result, faithful for one question:
+what the driver does with an "optimal" answer it cannot use (the failure routing, a failed
+re-solve, a rung that did not solve; never a zero-step accept, a model evaluation at a non-finite
+point or a commit of the broken multipliers). It says nothing about how a kernel could produce one.
+Fixtures: `tests/sqp/seam/test_sqp_optimal_answer_seams.cpp` (`SqpOptimalAnswerSeam.*`); with any
+one of the three guard calls in `src/sqp/sqp_solver.cpp` removed, that site's fixture fails for every
+kind it injects (Release; the missized kinds partly by an exception out of the solve). Inert at
+their defaults; `HVEN_TESTING` only.
+
+Those five reach the guard's LAST DEFENCE (run_major, the correction and the rung, once every
+producer has run). The guard itself sits at the SOURCE (v0.2.1 repair: `admit_qp_answer`,
+`admit_face_answer`, `admit_ssn_answer`, `admit_ipqp_answer` in
+`src/sqp/qp_inexact_acceptance.cpp`), where each kernel's answer enters the driver: at every
+kernel call site in `src/sqp/sqp_solver.cpp`, and inside the quasi-Newton lift bridge
+(`src/sqp/quasi_newton/qn_lift_bridge.cpp`) in the lifted dimensions, before the un-lift drops the
+auxiliary entries. Its injector is `corrupt_at_source` with `source_route` (the walk, SSN, the
+interior tier, the cap retry, the certified fallback's cold walk, an elastic rung, the correction,
+a face refinement), `source_corruptions`, `source_skip`, `source_lifted` (break it inside the
+bridge; kind 6 is a NaN in the last entry of the LIFTED step, an auxiliary of the mixed lift),
+`source_in_restoration` (only a restoration sub-driver's answers; the parent keeps
+`sub_driver_depth` around the sub-solve) and `source_with_export` (the broken walk answer also
+reports one free column at its bound as a certified export). Each call site names its route
+(`current_route`, set by the `HVEN_SQP_SEAM_ROUTE` macro just before the kernel call, which the
+bridge reads); the macros are empty outside `HVEN_TESTING`. The same faithfulness note holds: an
+INJECTED answer, for the question of what the driver does with it -- the route's own `qp.mode`
+line, counters and warm data before any consumer, and the solve's end. Fixtures:
+`SqpAnswerSourceSeam.*` (same file), one per route; with the bridge's four guard calls removed the
+three lifted fixtures fail, with the call sites' removed the seven others fail (the interior tier's
+by the engine-invariant `logic_error` it threw before the repair), and with the bound-export take
+back removed the walk's warm-data check fails (Release).
+
+Repair round 2 (v0.2.1): a refused answer leaves the state a failed solve leaves, everywhere.
+`corrupt_kind` gains 7 (z one entry too long), 8 (a NaN in z) and 9 (bound_state one entry short),
+which the guard now refuses (it reads the size of every returned block, the activity included).
+`fail_walk_qps`'s forced exit also invalidates the walk's border cache
+(`QpEngine::invalidate_hot_state`), as the walk's own N3 exit leaves it -- before this it left a
+cache the engine had committed for the answer it then replaced, which no failed walk leaves; the
+major's walk engine reaches it through `MajorState::walk_engine`, a member that exists only under
+`HVEN_TESTING`. That stand-in is what `ARefusedAnswerLeavesWhatAFailedSolveLeaves` compares a
+refused answer against: faithful for the state after the failure (status, multipliers, activity,
+iterate, cache), not for what the driver read between the walk's return and the stand-in (the
+`qp.mode` line). New fixtures: the lifted face, SSN and interior-point guards
+(`MixedLiftFaceRefinement`, `MixedLiftSsn`, `MixedLiftIpqp`), the tier-solved elastic rung
+(`TierSolvedElasticRung`), the bound prices and activity
+(`WrongSizedOrNonFiniteBoundPricesAndActivity`), the hot handle
+(`ARefusedWalkAnswerLeavesNoHotHandle`), the escape line (`IpqpRefusalIsTracedAsItIsCounted`)
+and the comparison above. Mutation checks (Release): with the size check on z removed, the bound
+prices fixture, the escape-line fixture and the tier rung fail; with the finiteness check on z, or
+the size check on the activity, removed, the bound prices fixture fails; with the walk's cache
+invalidation removed, the hot-handle fixture fails; with a bridge guard removed, its lifted fixture
+fails; with the escape line removed, the two escape-line readings fail; with the tier rung's guard
+removed, its fixture fails; with the bound-export take-back removed, the comparison (and `Walk`)
+fail. The comparison does NOT see the cache invalidation (its retry's subproblem never matches the
+cache's fingerprints): that is the hot-handle fixture's and the unit test
+`QpAnswerGuard.ARefusedWalkAnswerIsTheWalksFailedExitInTheAnswerAndTheEngine`'s (tests/sqp), which
+reads every field of the refused answer and the next solve on the refused walk against one on a
+walk with no trusted cache, and fails with the invalidation or the second-order clearing removed.
+
+Review repairs (v0.2.1). `ARefusedAnswerLeavesWhatAFailedSolveLeaves` now compares EVERY field
+of every later row (the iterate row, the `sqp` info and the `sqp` diagnostics), of the answer
+(status, stop reason, message, the three point blocks, `g`, `f`, the shared residuals, the work
+counters, the convergence readings) and of the warm data (blocks, `ineq_active`, `bound_active`,
+the working set, radius, regularizations, hash, hot handle, proximal centre, column factors), and
+EVERY counter of the three counter tables (`HVEN_SQP_COUNTERS_FIELDS`, the diagnostics table, the
+`ssn`, `ipqp` and `terminal_certificate` tables) plus the experimental block, by name; no counter
+differs legitimately on the walk route (the guard charges none), so the expected set is empty.
+Mutation (Release): with the guard's call site made to increment
+`qp_inexact_refused_residual` on a refusal, the comparison fails. `ineq_active` and `tr_active` of a
+refused answer are read by nothing in the driver after a refusal, so no solve-level comparison can
+see them: the unit test `QpAnswerGuard.ARefusedWalkAnswerIsTheWalksFailedExitInTheAnswerAndTheEngine`
+holds them (both kept by a refusal), and fails with a refusal that sets every `tr_active` or clears
+every `ineq_active`.
+The interior-point warm carry IS DROPPED by a refused answer (`admit_ipqp_answer`; deliberate and
+conservative: the main route drops it after every escape, and on the elastic rungs, where a native
+escape of the tier keeps it, a refused answer does not keep it either):
+`QpAnswerGuard.ARefusedInteriorPointAnswerDropsTheWarmCarry` reads `warm_carry() == nullptr` after a
+refusal and a kept carry after a sound answer, and fails with the reset removed. The other repairs'
+fixtures: `QpTerminalCertificate.UnderflowingProductsDoNotHideAResidual` (fails without the
+underflow term of the rounding floor), `QpTerminalCertificate.
+ATrustRegionHeldColumnReturnsItsBoundMultiplierAsTheResidual` (what the certificate speaks for on a
+trust-region-held column; fails if the walk exported the price) and `ExactAccumulator.Value*`
+(correct rounding, ties to even, subnormal and overflow, against an `unsigned __int128` reference;
+the randomised one and the tie fixture fail against the previous three-digit implementation).
+
 No new target, no `notices/` entry.
 
 ## A seventh seam, in the IPM driver: the dense singular policy (M8 DN-3b)

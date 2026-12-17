@@ -9,16 +9,22 @@
 
 #ifdef HVEN_TESTING
 
+#include <cstddef>
+#include <limits>
 #include <vector>
+
+#include <hven/core/types.h>
+#include <hven/detail/qp/qp_problem.h>
 
 namespace hven::detail::testing {
 
 /// Ends the TOP-LEVEL driver's next `fail_walk_qps` kOptimal walk subproblems as
 /// the engine's own N3 exit does: status kNumericalError, multipliers cleared,
-/// the iterate kept. It stands in for a QP the engine does not solve (E2-D3: the
-/// DALLASM major-1 QP at a feasible point, the READING6 E2 terminations), which
-/// no small model reproduces. The restoration sub-driver is touched by
-/// `fail_restoration_walk_qps` and `exhaust_restoration_elastic`, and by the walk-cap knobs
+/// the iterate kept, the walk's border cache invalidated (QpEngine::invalidate_hot_state). It
+/// stands in for a QP the engine does not solve (E2-D3: the DALLASM major-1 QP at a feasible point,
+/// the READING6 E2 terminations), which no small model reproduces. The restoration sub-driver is
+/// touched by `fail_restoration_walk_qps` and `exhaust_restoration_elastic`, and by the walk-cap
+/// knobs
 /// (`off_rows_rungs`, `off_rows_inloop_rungs`, `report_reads_slacks_only`), which apply to any
 /// caller's elastic ladder, the sub-driver's included.
 struct SqpLadderSeam {
@@ -117,7 +123,153 @@ struct SqpLadderSeam {
     /// and no small fixture's phase step has pred_df <= 0. Off by default.
     static inline bool reset_judged_h_type = false;
 
+    /// THE OPTIMAL-ANSWER GUARD's injector (v0.2.1): break the next `corrupt_optimal_qps` kOptimal
+    /// answers of the TOP-LEVEL driver's main subproblem (whichever kernel answered; not the
+    /// certified fallback's), the next `corrupt_soc_qps` kOptimal SOC re-solves of the top-level
+    /// driver, and the next `corrupt_elastic_rungs` kOptimal elastic rungs of any caller, after the
+    /// kernel returned and before the driver's guard reads them, as `corrupt_kind` says: 1 x(0) is
+    /// NaN; 2 x one entry too long; 3 lambda_e(0) is NaN; 4 lambda_i one entry too long; 5 the last
+    /// entry of x is NaN. Each is an answer no kernel is known to return; 0 = off.
+    static inline int corrupt_optimal_qps = 0;
+    static inline int corrupt_soc_qps = 0;
+    static inline int corrupt_elastic_rungs = 0;
+    static inline int corrupt_kind = 1;
+    /// How many answers were broken (read by the test).
+    static inline int corrupted = 0;
+
+    /// THE ANSWER GUARD AT THE SOURCE (v0.2.1 repair): where a kernel's answer enters the
+    /// driver. Each call site names its route (`current_route`, set just before the kernel call,
+    /// so the quasi-Newton lift bridge knows whose answer it un-lifts); the injector breaks the
+    /// next `source_corruptions` answers of `source_route` that the driver would read as solved
+    /// (a walk kOptimal/kInexact, an SSN kOptimal exit without escape, an IPQP exit without escape
+    /// or at the budget, a face refinement's kOptimal/kInexact), after the kernel returned and
+    /// before the source guard reads them, as `corrupt_kind` says (kinds 1-5 above; 6: NaN in the
+    /// LAST entry of the lifted step, an auxiliary of the mixed lift, only when the answer has
+    /// one). `source_lifted`: break the answer inside the lift bridge, in the kernel's lifted
+    /// dimensions, instead of at the call site. `source_in_restoration`: only answers of a
+    /// restoration sub-driver (otherwise only the top-level driver's). `source_skip`: let that
+    /// many eligible answers through first. `source_with_export`: also report the first kFree
+    /// column of a walk answer at its lower bound as a certified export (QpSolution::
+    /// bound_exports), the activity a would-be optimal exit can carry. Kinds for the bound prices
+    /// and the activity (repair round 2): 7 z one entry too long; 8 z(0) is NaN; 9 bound_state one
+    /// entry short.
+    enum class Route {
+        kNone,
+        kWalk,
+        kSsn,
+        kIpqp,
+        kCapRetry,
+        kFallback,
+        kElastic,
+        kSoc,
+        kFace,
+    };
+    static inline Route current_route = Route::kNone;
+    static inline Route source_route = Route::kNone;
+    static inline int source_corruptions = 0;
+    static inline int source_skip = 0;
+    static inline bool source_lifted = false;
+    static inline bool source_in_restoration = false;
+    static inline bool source_with_export = false;
+    /// The restoration sub-drivers running (maintained by the parent around the sub-solve).
+    static inline int sub_driver_depth = 0;
+
+    /// The source injector: breaks `a` when it is eligible (see above). `lifted_n` is the
+    /// un-lifted variable count inside the bridge (kind 6 needs an auxiliary beyond it), -1 at a
+    /// call site. Returns whether it broke `a`.
+    template <class Answer> static bool corrupt_at_source(Answer &a, bool lifted, long lifted_n) {
+        if (source_corruptions <= 0 || current_route != source_route || lifted != source_lifted ||
+            (sub_driver_depth > 0) != source_in_restoration || !would_be_read_as_solved(a)) {
+            return false;
+        }
+        if (corrupt_kind == 6 && !(lifted_n >= 0 && a.x.size() > lifted_n)) {
+            return false;
+        }
+        if ((corrupt_kind == 8 && a.z.size() == 0) ||
+            (corrupt_kind == 9 && a.bound_state.empty())) {
+            return false;
+        }
+        if (source_skip > 0) {
+            --source_skip;
+            return false;
+        }
+        --source_corruptions;
+        ++corrupted;
+        if constexpr (requires { a.bound_exports; }) {
+            if (source_with_export) {
+                for (std::size_t i = 0; i < a.bound_state.size(); ++i) {
+                    if (a.bound_state[i] == BoundState::kFree) {
+                        a.bound_state[i] = BoundState::kAtLower;
+                        a.bound_exports.push_back(static_cast<Index>(i));
+                        break;
+                    }
+                }
+            }
+        }
+        const double nan = std::numeric_limits<double>::quiet_NaN();
+        switch (corrupt_kind) {
+        case 1:
+            a.x(0) = nan;
+            break;
+        case 2:
+            a.x.conservativeResize(a.x.size() + 1);
+            a.x(a.x.size() - 1) = 0.0;
+            break;
+        case 3:
+            a.lambda_e(0) = nan;
+            break;
+        case 4:
+            a.lambda_i.conservativeResize(a.lambda_i.size() + 1);
+            a.lambda_i(a.lambda_i.size() - 1) = 0.0;
+            break;
+        case 5:
+        case 6:
+            a.x(a.x.size() - 1) = nan;
+            break;
+        case 7:
+            a.z.conservativeResize(a.z.size() + 1);
+            a.z(a.z.size() - 1) = 0.0;
+            break;
+        case 8:
+            a.z(0) = nan;
+            break;
+        case 9:
+            a.bound_state.pop_back();
+            break;
+        default:
+            break;
+        }
+        return true;
+    }
+
+  private:
+    template <class Answer> static bool would_be_read_as_solved(const Answer &a) {
+        if constexpr (requires { a.bound_exports; }) { // QpSolution
+            return a.status == QpStatus::kOptimal || a.status == QpStatus::kInexact;
+        } else if constexpr (requires { a.declined_pinned; }) { // IpqpResult
+            return !a.declined_pinned && (a.escape_reason == decltype(a.escape_reason)::kNone ||
+                                          a.escape_reason == decltype(a.escape_reason)::kBudget);
+        } else { // SsnResult
+            return a.status == QpStatus::kOptimal &&
+                   a.escape_reason == decltype(a.escape_reason)::kNone;
+        }
+    }
+
+  public:
     static void reset() {
+        corrupt_optimal_qps = 0;
+        corrupt_soc_qps = 0;
+        corrupt_elastic_rungs = 0;
+        corrupt_kind = 1;
+        corrupted = 0;
+        current_route = Route::kNone;
+        source_route = Route::kNone;
+        source_corruptions = 0;
+        source_skip = 0;
+        source_lifted = false;
+        source_in_restoration = false;
+        source_with_export = false;
+        sub_driver_depth = 0;
         reset_refusals.clear();
         refuse_slack_reset = false;
         reset_judged_h_type = false;

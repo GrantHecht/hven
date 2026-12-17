@@ -1,5 +1,149 @@
 # Changelog
 
+### Unreleased (0.2.1)
+
+Kept under a level-3 heading until the version moves: `Version.ProjectLibraryPackageAndChangelogAgree`
+reads the first level-2 heading as the release's version. At the release it becomes `## 0.2.1`.
+
+- **Fixed: an "optimal" subproblem answer that is missized or not finite is a failed subproblem
+  (SQP).** The driver read a kOptimal QP answer on trust: a NaN in the step could be measured as a
+  zero step and accepted without a judgement, the model was evaluated at a non-finite trial point,
+  and a missized step or multiplier block was added to the iterate unchecked or thrown out of the
+  solve as `std::invalid_argument` (`evaluate_kkt: multipliers sized ...`). Every place a QP answer
+  enters the driver now checks the step and both multiplier blocks for size and finiteness: the
+  major's answer (whichever kernel or tier produced it) is demoted to `kNumericalError` with its
+  multipliers cleared and takes the existing failure routing (a non-finite or missized step is not
+  retried: the elastic tier at a violated linearization, else the subproblem-failure exit; broken
+  multipliers with a usable step take the retry ladder); a second-order correction counts as a
+  failed re-solve (`soc_qp_infeasible`) and the original rejection stands; an elastic rung ends the
+  ladder as a non-optimal rung does. No kernel is known to return such an answer, and no default
+  solve changes (no counter or golden moved). Tests: `SqpOptimalAnswerSeam.*` through a new
+  injector on the ladder seam (`docs/testing.md`, the sixth seam).
+  The check runs at the SOURCE, once per kernel answer, where it enters the driver and in the
+  kernel's own dimensions: before the quasi-Newton lift's un-lift drops the auxiliary entries
+  (a NaN there was invisible), before the `qp.mode` trace line, the tier counters, the SSN
+  proximal centre and the stored warm data read it. A broken walk answer leaves the state of the
+  walk's own failed exit (its certified bound exports are taken back, as for a refused inexact
+  answer, so they no longer seed a retry or the warm start); a broken SSN exit is an escape
+  (`ssn_escape_singular`), a broken interior-point exit the tier's numerical escape
+  (`ipqp_escape_numerical`; it threw `std::logic_error` before), a broken face refinement a
+  refused one. The check also reads the bound multipliers for finiteness. Tests:
+  `SqpAnswerSourceSeam.*`, one per route (walk, SSN, interior-point tier, face refinement, cap
+  retry, mixed lift, fallback rung B, elastic rung, second-order correction, restoration).
+  A refused answer now leaves the state a failed solve leaves, everywhere. The check reads the
+  size of every returned block -- the bound prices and the activity (bound states, active rows,
+  trust-region pins) too, not only the step and the multipliers -- and, for the interior-point
+  tier, its slacks and bound duals. A refused walk answer invalidates the walk's factorization
+  cache (no hot handle built on it is exported or reused, as after the walk's own
+  `kNumericalError`), and its second-order report is cleared to a failed exit's; a refused SSN
+  exit drops a deferred certificate it carried; a refused interior-point exit is traced as it is
+  counted (one `ipqp.escape` line, reason `numerical`, per re-filed escape; a refused budget exit
+  stays the budget escape it was and reads unusable). The dual-sign reading refuses a bound-price
+  vector that does not match its activity. Sound answers take the path they took (A/B dump
+  identical, TRAIN counters unchanged). Tests: `SqpAnswerSourceSeam.*` adds the lifted face, SSN
+  and interior-point guards, the tier-solved elastic rung, missized and non-finite bound prices
+  and activity, the absent hot handle, the escape line, and a refused answer against the seam's
+  stand-in for the walk's own failed exit (same later rows, answer, counters and warm data).
+  A refused interior-point answer DROPS the tier's warm carry (deliberate and conservative): the
+  main route drops it after every escape, and on the elastic rungs, where a native escape of the
+  tier keeps its carry, a refused answer does not, because a refused answer's iterate is not
+  reused. (`QpAnswerGuard.ARefusedInteriorPointAnswerDropsTheWarmCarry`.)
+
+- **Fixed: the walk certified a non-stationary point as an optimal QP answer (quasi-Newton MSS1),
+  and the stationarity reading could excuse a residual as large as the gradient.** The terminal
+  certificate's stationarity reading subtracts each column's rounding floor fl_i = c_i u m_i, the
+  error bound of evaluating the residual in double, and m_i sums the magnitudes of the terms,
+  multiplier terms included. On a face whose equality rows are numerically dependent (MSS1, majors
+  16-30: 73 rows of rank 56, rows of norm down to 1e-35) the certificate's own unregularized face
+  re-solve, and the terminal mu-free rescue, return multipliers of 1e70 and more: the floor (8e20)
+  then excused any residual (1.8e19), and the walk returned kOptimal at q = 1.33 where the optimum
+  is -0.14 (best-multiplier stationarity 0.96 of the data scale). The rounding excuse is now bounded
+  at the tolerance itself: a column holds iff R_i <= tau_S s + min(fl_i, tau_S s), where R_i is the
+  residual computed in double where fl_i <= tau_S s and the EXACT residual of the returned point
+  and multipliers (an integer long accumulator, rounded once) where fl_i > tau_S s, so every
+  certified column's true residual for the RETURNED multipliers is within 3 tau_S s, whatever their
+  size. When a stationarity failure comes from such a column, the certificate is read once more on
+  least-squares multipliers fitted at the same point and working set (unit-norm rows, Tikhonov
+  regularized, refined against exact residuals, sign-violating members dropped up to twice; at most
+  two fits per solve, one factorization each, counted in `diagnostics.terminal_certificate.resolves`,
+  an adoption in `resolve_adoptions`), which are exported iff the whole certificate then holds.
+  The MSS1 answers leave kInexact (the walk's own gray-row point). An audit of every kOptimal
+  main-QP answer of the 119 TRAIN cells (keys off; 2172 exact, 3104 quasi-Newton) against the
+  original QP data with the best sign-admissible multipliers found these 15 MSS1 answers and no
+  other failing one; replayed under the final rule, 10 answers read some column exactly (ALLINITC,
+  CRESC100, CRESC50), all certified with an exact residual at most 0.56 of the tolerance, and every
+  replayed answer is identical to the previous rule's. SAWPATH's first QP (a correct optimum whose
+  matrix terms reach 7e12) is certified on refined multipliers (stationarity 4e-14 of the data
+  scale; the walk's own multipliers read 137x the tolerance exactly). On the 238
+  TRAIN cells (both modes, keys off) against the previous rule, one cell's counters move and no
+  status, objective, major or factorization count of the solve: quasi-Newton MSS1, where four
+  subproblem answers (two main, two second-order) whose stationarity the data-scale cap had excused
+  now leave kInexact and are accepted as such (+2 QP minor iterations, +46 certificate
+  factorizations in `resolves`, 127 -> 173 over the 119 quasi-Newton cells; 0 in exact mode).
+  What the certificate speaks for, exactly: stationarity of the RETURNED x, lambda_e, lambda_i, z on
+  every column not held by a trust-region bound. The certificate reads the walk's effective problem,
+  where a trust-region-held variable is a pinned column priced by the bound's multiplier; the walk
+  then exports without that price (`QpSolution::tr_active`, `z(i) = 0`, by design), so on a
+  trust-region-held column the returned residual is that bound's multiplier and its SIGN is what is
+  certified, not its smallness. (`QpTerminalCertificate.
+  ATrustRegionHeldColumnReturnsItsBoundMultiplierAsTheResidual`.) The rounding floor also carries
+  the standard model's underflow term, (c_i + 4) denorm_min: a column whose products all underflow
+  to zero no longer reads a zero floor and a rounded-to-zero residual (`QpTerminalCertificate.
+  UnderflowingProductsDoNotHideAResidual`: a true residual of 500 denorm_min, previously certified at
+  a tolerance of denorm_min). `ExactAccumulator::value()` is now the exact sum correctly rounded
+  once (nearest, ties to even, from the integer digits with a sticky bit; subnormal results, overflow
+  to infinity and negative sums included), where it dropped all but the three leading 32-bit digits
+  (1 + 2^-53 + 2^-107 read 1, not 1 + 2^-52); the certificate's bound on it is unchanged and now
+  conservative. Tests: `ExactAccumulator.Value*`.
+  Tests: `QpTerminalCertificate.HugeMultipliersDoNotExcuseAResidual`,
+  `QpTerminalCertificate.HugeMultipliersHideHalfTheDataScale`,
+  `QpTerminalCertificate.ANecessaryLargeMultiplierIsReadExactly`,
+  `QpTerminalCertificate.LeastSquaresMultipliersCertifyAnOptimumOnDependentRows`,
+  `ExactAccumulator.ValueIsTheExactSumRounded`, `WalkKernelFix.MSS1*`, `QpRdvRankRepair.SawpathQp1*`.
+
+- **Added: experimental key `qp.restore_face_before_pricing` (id 26, bool, default false).** Set,
+  the walk removes the dual-regularization bias from its working rows before it prices a release:
+  at a KKT point of the working set whose working rows miss feasibility_tol x their row scale (the
+  bias mu*lambda), the face is re-solved mu-free (the stagnation reading's re-solve, adopted only if
+  every row and bound holds) and the multipliers priced are that point's. Off, the walk prices at
+  the regularized point: on HS92 under `sqp.trust_region_shrink_to_step` (majors 105-108) a row of
+  norm 2.2e-3 missed by 3e-6 made the post-release direction a residual correction that ascended
+  and re-entered the released bound at alpha = 0 (kNumericalError, four majors, then the solve).
+  Established active-set solvers refine onto the working set before such a decision
+  (Bartlett-Biegler's qpSchur: iterative refinement for "a constraint in the current working set
+  violated by more than the allowed tolerance"; SQIC). Why it stays off: on the 119 TRAIN cells
+  (counters; published start plus three perturbed starts on the cells whose status differs) it
+  changes 30 exact and 31 quasi-Newton cells; exact SPANHYD is solved at the published start (to the
+  SIF optimum 239.738, from a numerical error) but at only 1 of 4 starts, and CRESC100 drops to 2 of
+  4; quasi-Newton factorizations rise 6.7% (geometric mean). With
+  `sqp.trust_region_shrink_to_step` it removes that key's HS92 loss (0 of 4 -> 4 of 4), but
+  CRESC100 then stands at 2 of 4 (3 of 4 under key 22 alone, 4 of 4 off), so key 22 does not pass
+  as a default by the 0.2.1 rule either. Test: `WalkKernelFix.HS92FaceRestoredBeforePricing`.
+
+- **Added: experimental key `sqp.trust_region_reset` (id 19, bool, default false).** Set, every
+  SQP major iteration starts with a trust-region radius of at least Delta0 = max(trust_region_min,
+  0.1 * trust_region_initial), the radius a restoration already resumes at: after an accepted step
+  the radius is max(Delta, Delta0) (after the growth rule), and a warm-started radius is raised to
+  Delta0. This is the start-of-iteration reset of Fletcher-Leyffer-Toint 2002 (Fig. 2) and
+  Kiessling-Leyffer-Vanaret (Algorithm 3), which their convergence proofs use (FLT02 Theorem 7);
+  without it an accepted step carries its radius on, however small. Off, nothing changes. (Id 19:
+  ids 13-18 belong to other 0.2.1 work.) Tests: `RadiusReset.*` (funnel and a filter) and
+  `RadiusResetWarm.*` (`tests/sqp/test_sqp_radius_reset.cpp`).
+
+- **Added: experimental key `sqp.trust_region_shrink_to_step` (id 22, bool, default false).** Set,
+  a rejected SQP trial shrinks the trust-region radius to half of min(Delta, ||d||inf), d the
+  subproblem step the trial was built from (the original step when a second-order correction was
+  tried), and the non-finite step rollback shrinks the radius of the step it undoes the same way;
+  the radius floor reads that value. This is Kiessling-Leyffer-Vanaret's rejection rule (Sec.
+  2.3.1): without it a rejection halves Delta whether or not the step was bound by it, and every
+  halving that stays above ||d|| re-solves the same subproblem to the same step. The QP-failure
+  retry's shrink rung is unchanged. Off, nothing changes. On the 119 TRAIN cells (counters, exact
+  and quasi-Newton): rejections -17% and -32%, QP minor iterations -14% and -38% on cells both arms
+  solve; one exact-Hessian cell (HS92) is lost to a subproblem numerical failure on the changed
+  path, so the default stays off pending that failure's diagnosis. Tests:
+  `Strategies/RadiusShrinkToStep.*` (funnel and a filter) and
+  `SqpSolverNonfiniteRollback.UnderShrinkToStepTheRollbackRadiusIsBelowTheUndoneStep`.
+
 ## 0.2.0 — M8: the interface break and the final API round
 
 This release carries the M8 interface break (groups B1-B8), the AP-5 interface groups, the final

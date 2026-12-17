@@ -65,7 +65,15 @@
       "read and the answer returns kInexact with reason row_gray, so the caller's acceptance "    \
       "rule decides. The diagnostics counter optimal_row_gray_exits counts that exit either "     \
       "way. Off (the default) is the one-sided reading and the gray certificate: the "           \
-      "production walk. Owns no counter.")
+      "production walk. Owns no counter.")                                                         \
+    X(26, restore_face_before_pricing, false, false, r_any(), "0.2.1",                             \
+      "The face restored before pricing (v0.2.1): at a KKT point of the working set whose "       \
+      "working rows miss feasibility_tol x their row scale (the dual-regularization bias "        \
+      "mu*lambda), the walk re-solves the face mu-free (adopted only if every row and bound "     \
+      "holds) before it prices a release, so a release is never decided off the face and the "    \
+      "next direction is not dominated by the correction of that residual. Off (the default): "   \
+      "the walk prices at the regularized point. Owns no counter (the re-solves count in "        \
+      "terminal_mu_refines / terminal_mu_refine_rescues).")
 #define HVEN_EXPERIMENTAL_SQP_OPTIONS(X)                                                           \
     X(4, restoration_slack_reset, false, false, r_any(), "0.2.0",                                 \
       "EXPERIMENTAL — the ruling on the data in docs/notes/2026-12-restoration-speed.md "          \
@@ -99,7 +107,31 @@
       "(docs/counters.md): the `zeta D^2` block is the term's own exact second derivative.")     \
     X(6, row_scaling_power_of_two, false, false, r_any(), "0.2.0",                                \
       "Round each row factor to the nearest power of two after the clamp. Read when the row "     \
-      "layer runs.")
+      "layer runs.")                                                                               \
+    X(19, trust_region_reset, false, false, r_any(), "0.2.1",                                      \
+      "EXPERIMENTAL -- the default is pending a ruling on the evidence. True: every major "        \
+      "iteration starts with a trust-region radius of at least Delta0 = max(trust_region_min, "    \
+      "0.1 * trust_region_initial) (+inf read as trust_region_max), the radius a restoration "     \
+      "already resumes at: after an accepted step the radius is max(Delta, Delta0), the growth "   \
+      "rule applied first, and a warm-started radius is raised to Delta0 too. This is the "        \
+      "start-of-iteration reset of Fletcher-Leyffer-Toint 2002 (Fig. 2, 'initialize rho >= "       \
+      "rho0') and of Kiessling-Leyffer-Vanaret (Algorithm 3), on which their convergence proofs "  \
+      "rely (FLT02 Theorem 7). Rejections still shrink the radius within an iteration (below the "  \
+      "rejected step's norm under sqp.trust_region_shrink_to_step), and the "    \
+      "floor still requests restoration. The restoration sub-solve runs under the key too, its "    \
+      "Delta0 read off its own initial radius (the larger of the radius at entry and Delta0). False " \
+      "(the default): an accepted step carries its radius on, however small.")                   \
+    X(22, trust_region_shrink_to_step, false, false, r_any(), "0.2.1",                             \
+      "EXPERIMENTAL -- the default is pending a ruling on the evidence. True: a rejected trial "   \
+      "shrinks the trust-region radius to half of min(Delta, ||d||inf), d the subproblem step "    \
+      "the trial was built from (the original step when a second-order correction was tried), "    \
+      "and the non-finite step rollback shrinks the radius of the step it undoes the same way; "   \
+      "the radius floor is tested on that value. This is the rejection rule of "                   \
+      "Kiessling-Leyffer-Vanaret (Sec. 2.3.1, 'a value smaller than min(Delta, ||d||)'): a "       \
+      "radius that did not bind the rejected step is cut below the step, so the next subproblem "  \
+      "differs from the rejected one. The QP-failure retry's shrink rung is unchanged (a failed "  \
+      "answer is no step). False (the default): a rejection halves Delta whether or not the step " \
+      "was bound by it.")
 #define HVEN_EXPERIMENTAL_IPM_OPTIONS(X) /* empty at v0.2.0 */
 #define HVEN_EXPERIMENTAL_REMOVED_OPTIONS(X) /* empty at v0.2.0 */
 

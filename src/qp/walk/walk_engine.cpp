@@ -33,6 +33,7 @@
 
 #include <algorithm>
 #include <bit>
+#include <cstdint>
 #include <exception>
 #include <optional>
 #include <unordered_map>
@@ -415,10 +416,35 @@ QpStatus QpEngine::refine_on_face(const QpProblem &qp_in, const QpSolution &face
         const double cap = experimental_.converged_refinement
                                ? overrides.row_accuracy_cap
                                : std::numeric_limits<double>::infinity();
-        out.certificate = detail::terminal_certificate(
-            qp, ws, eqp.x, lambda_e, lambda_i, z, eff_opts, cap,
-            overrides.row_accuracy_eq_rows < 0 ? me : overrides.row_accuracy_eq_rows, true,
-            &z_cert);
+        const Index cap_eq =
+            overrides.row_accuracy_eq_rows < 0 ? me : overrides.row_accuracy_eq_rows;
+        out.certificate = detail::terminal_certificate(qp, ws, eqp.x, lambda_e, lambda_i, z,
+                                                       eff_opts, cap, cap_eq, true, &z_cert);
+        // THE LEAST-SQUARES MULTIPLIERS (v0.2.1), as enforce_terminal_certificate's (1b): a
+        // stationarity failure on a column whose rounding floor exceeds the tolerance is read
+        // again on multipliers fitted afresh at this point, adopted iff the reading then holds.
+        if (!out.certificate.holds &&
+            out.certificate.fails(detail::QpCertificateRefusal::kStationarity) &&
+            out.certificate.floor_ratio > 1.0) {
+            Vec le = lambda_e;
+            Vec li = lambda_i;
+            Index facts = 0;
+            if (detail::certificate_multiplier_fit(qp, ws, eqp.x, threads_, dense_policy_, eff_opts,
+                                                   le, li, facts, out.counters)) {
+                Vec zc;
+                const detail::TerminalCertificate cc = detail::terminal_certificate(
+                    qp, ws, eqp.x, le, li, z, eff_opts, cap, cap_eq, true, &zc);
+                if (cc.holds) {
+                    ++out.counters.diagnostics.terminal_certificate.resolve_adoptions;
+                    lambda_e = std::move(le);
+                    lambda_i = std::move(li);
+                    z_cert = std::move(zc);
+                    out.certificate = cc;
+                    out.certificate.multipliers_repaired = true;
+                }
+            }
+            out.certificate.multiplier_repairs = facts;
+        }
         detail::count_terminal_certificate(out.counters, out.certificate);
     }
     // qp-cert-contract: a failed reading on a reason that leaves a usable answer (a gray row, a
@@ -467,6 +493,9 @@ QpStatus QpEngine::refine_on_face(const QpProblem &qp_in, const QpSolution &face
         // Section 6's reporting exclusion, applied here for the same
         // reason `run()` applies it: a trust-region pin is not a bound of
         // the caller's problem, so it may not leave a price behind.
+        // The certificate read this face's effective problem (TR pins as bounds): stationarity of
+        // the returned point is certified off the TR-held columns, and on them the residual is the
+        // bound's multiplier, sign certified (see run()).
         for (Index i = 0; i < n; ++i) {
             if (face.tr_active[static_cast<std::size_t>(i)]) {
                 z(i) = 0.0;
@@ -1886,6 +1915,28 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
             // was a KKT point of the current working set.
             walk_obs.record().action = detail::testing::QpWalkAction::kDropDantzig;
 #endif
+            // THE FACE RESTORED BEFORE PRICING (qp.restore_face_before_pricing, EXPERIMENTAL,
+            // v0.2.1 K3). The point and its multipliers are the REGULARIZED system's: its working
+            // rows carry the dual-regularization bias mu*lambda. Priced there, a release is decided
+            // off the face, and the next pass's direction is dominated by the correction of that
+            // residual (HS92: 3e-6 on a row of norm 2.2e-3 is a primal move of 1.3e-3; the
+            // direction ascended and re-entered the released bound at alpha = 0). A working-row
+            // residual past feas_tol x row scale is therefore removed first, by the mu-free face
+            // re-solve the stagnation reading already uses (adopted only if every row and bound
+            // holds), and the multipliers priced are that point's.
+            if (experimental_.restore_face_before_pricing && eff_opts.dual_regularization > 0.0 &&
+                working_row_residual(qp, ws, x, Aix, ai_row_norm1, ae_row_norm1, eff_opts)
+                        .in_floor_units > 1.0) {
+                const Vec x_before_restore = x;
+                if (refine_terminal_mu_free(qp, ws, x, lambda_e, lambda_i, z, counters, eff_opts)) {
+                    if (const Vec moved = x - x_before_restore;
+                        moved.lpNorm<Eigen::Infinity>() > step_tol) {
+                        pt_moved(x);
+                    }
+                    refresh_shifts(qp, x, ai_row_norm1, lambda_i, ws, Aix, shift, counters, seen,
+                                   eff_opts);
+                }
+            }
             double exempt_worst = 0.0;
             const bool dropped_one =
                 eff_opts.independent_working_set
@@ -4171,9 +4222,13 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
     // finalize tr_active for whichever side a bound ended up pinned at
     // (the zero-radius kFixed flip already set its own indices), then
     // report bound_state kFree and z == 0 for every TR-pinned index.
-    // border_exit_bound_state_ above deliberately read ws.bound_state()
-    // BEFORE this rewrite: the reuse ledger must see the real, internal
-    // pin state, not this caller-facing view.
+    // What the certificate therefore certifies about the RETURNED (x, lambda, z): stationarity on
+    // every column not held by a trust-region bound. On a TR-held column the returned residual
+    // (Hx + g + Ae'le + Ai'li)_i is that bound's multiplier (certified on the effective problem
+    // before this clearing), and its SIGN -- the one a trust-region price may carry -- is
+    // certified. By design (QpSolution::tr_active), z does not carry it. border_exit_bound_state_
+    // above deliberately read ws.bound_state() BEFORE this rewrite: the reuse ledger must see the
+    // real, internal pin state, not this caller-facing view.
     if (tr_enabled) {
         for (Index i = 0; i < n; ++i) {
             const auto si = static_cast<std::size_t>(i);
@@ -4680,12 +4735,14 @@ detail::TerminalCertOutcome QpEngine::enforce_terminal_certificate(
     bool resolve_tried = false;
     bool resolve_solved = false;
     detail::TerminalCertificate resolve_cert;
+    Vec resolve_x;
     if (!first_order_holds(cert) && budget.resolves_left > 0) {
         --budget.resolves_left;
         resolve_tried = true;
         EqpResult r;
         if (certificate_face_resolve(qp, ws, x, r, counters, opts)) {
             resolve_solved = true;
+            resolve_x = r.x;
             Vec le = Vec::Zero(qp.me());
             Vec li = Vec::Zero(qp.mi());
             Vec zz = Vec::Zero(qp.n());
@@ -4704,6 +4761,56 @@ detail::TerminalCertOutcome QpEngine::enforce_terminal_certificate(
             }
         }
     }
+    // (1b) THE LEAST-SQUARES MULTIPLIERS (v0.2.1): a stationarity failure on a column whose
+    // rounding floor exceeds the tolerance says the multipliers' terms are too large to certify
+    // anything at tolerance level -- inflated on near-dependent rows (MSS1's face re-solve: 1e70),
+    // or necessary and read exactly. Fitted afresh at the same point and working set
+    // (certificate_multiplier_repair), they are adopted iff the first-order conditions hold on
+    // them; first on the incumbent, then on the re-solve's candidate when only stationarity
+    // (and second order) failed there.
+    const auto floor_bound = [](const detail::TerminalCertificate &c) {
+        return c.fails(R::kStationarity) && c.floor_ratio > 1.0;
+    };
+    Index fit_factorizations = 0;
+    bool multipliers_repaired = false;
+    const auto try_fit = [&](const Vec &xx) {
+        if (budget.multiplier_repairs_left <= 0) {
+            return false;
+        }
+        --budget.multiplier_repairs_left;
+        Vec le = lambda_e;
+        Vec li = lambda_i;
+        if (!detail::certificate_multiplier_fit(qp, ws, xx, threads_, dense_policy_, opts, le, li,
+                                                fit_factorizations, counters)) {
+            return false;
+        }
+        Vec zr_c;
+        const detail::TerminalCertificate cc = read(xx, le, li, z, trusted, zr_c);
+        if (!first_order_holds(cc)) {
+            return false;
+        }
+        ++counters.diagnostics.terminal_certificate.resolve_adoptions;
+        x = xx;
+        lambda_e = std::move(le);
+        lambda_i = std::move(li);
+        z = zr_c;
+        zr = std::move(zr_c);
+        cert = cc;
+        multipliers_repaired = true;
+        return true;
+    };
+    if (!first_order_holds(cert) && floor_bound(cert)) {
+        const Vec xx = x;
+        (void)try_fit(xx);
+    }
+    if (!first_order_holds(cert) && resolve_solved && floor_bound(resolve_cert)) {
+        const std::uint32_t other =
+            resolve_cert.failed & ~((1u << static_cast<unsigned>(R::kStationarity)) |
+                                    (1u << static_cast<unsigned>(R::kSecondOrderUnverified)));
+        if (other == 0) {
+            (void)try_fit(resolve_x);
+        }
+    }
     // (2) SECOND ORDER: one fresh inertia read of the terminal face per solve, and nothing else.
     if (cert.reason == R::kSecondOrderUnverified && !budget.reread_spent) {
         budget.reread_spent = true;
@@ -4712,6 +4819,8 @@ detail::TerminalCertOutcome QpEngine::enforce_terminal_certificate(
         }
     }
     out.cert = cert;
+    out.cert.multiplier_repairs = fit_factorizations;
+    out.cert.multipliers_repaired = multipliers_repaired;
     out.cert.resolve_tried = resolve_tried;
     out.cert.resolve_solved = resolve_solved;
     if (resolve_solved) {

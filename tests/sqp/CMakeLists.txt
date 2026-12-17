@@ -39,6 +39,7 @@ list(APPEND _hven_sqp_sources
     test_resume_nonfinite_hessian.cpp
     test_scale_smoke.cpp
     test_sqp_qn_mode.cpp
+    test_sqp_radius_reset.cpp
     test_sqp_restoration.cpp
     test_sqp_solver.cpp
     test_start_point_projection.cpp
@@ -87,6 +88,7 @@ hven_add_seam_executable(hven_sqp_seam_tests
     SOURCES
         seam/test_sqp_equality_basis_seams.cpp
         seam/test_sqp_ladder_seams.cpp
+        seam/test_sqp_optimal_answer_seams.cpp
         seam/test_sqp_polish_solve_seams.cpp
         seam/test_sqp_second_order_seams.cpp
         seam/test_sqp_witness_fold_seams.cpp)

@@ -1138,6 +1138,21 @@ const std::vector<std::pair<std::string, std::string>> &sanctioned_report_lines(
         {"src/qp/ipqp/ipqp_engine.cpp",
          "assert(detail::second_order_report_well_formed(out.second_order));"},
         {"src/qp/ssn/ssn_engine.cpp", "out->second_order = {};"},
+        // THE ANSWER GUARD (v0.2.1): a refused answer's report is a failed exit's. A walk answer
+        // and an SSN exit are cleared (the formulation mark kept), as the engines' own failed exits
+        // leave theirs; an interior-point exit keeps its structural basis and loses the indication
+        // (the tier builds it only on a converged, undowngraded solve). The one read is the
+        // report's own value, to rewrite it: no decision reads it.
+        {"src/sqp/qp_inexact_acceptance.cpp", "void clear_second_order(QpSecondOrderReport &r) {"},
+        {"src/sqp/qp_inexact_acceptance.cpp",
+         "const QpFormulation formulation = r.diagnostics.formulation;"},
+        {"src/sqp/qp_inexact_acceptance.cpp", "clear_second_order(qs.second_order);"},
+        {"src/sqp/qp_inexact_acceptance.cpp", "clear_second_order(res.second_order);"},
+        {"src/sqp/qp_inexact_acceptance.cpp",
+         "if (res.second_order.value == QpSecondOrder::kIndicated) {"},
+        {"src/sqp/qp_inexact_acceptance.cpp",
+         "res.second_order.value = QpSecondOrder::kUnverified;"},
+        {"src/sqp/qp_inexact_acceptance.cpp", "res.second_order.diagnostics.indication.reset();"},
         {"src/qp/ssn/ssn_engine.cpp", "convexity_ = detail::qp_convexity_basis(qp);"},
         {"src/qp/ssn/ssn_engine.cpp", "out->second_order = detail::make_second_order_report("},
         {"src/qp/ssn/ssn_engine.cpp", "double so_delta = 0.0;"},

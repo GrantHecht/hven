@@ -540,13 +540,23 @@ floor:
 - rows: `(nnz_j + 1) u (|a_j||x| + |b_j|)`;
 - stationarity: `c_i u m_i`, where `m_i` sums the magnitudes of the terms of `r_i` (Higham section
   3.1; the floor `certificate_reading` already uses).
+  **Bounded at tolerance level (v0.2.1, section 10):** the floor bounds the error of the
+  DOUBLE evaluation, and `m_i` grows with the multipliers: multipliers of 1e70 on near-dependent
+  equality rows (MSS1, quasi-Newton mode) made it 8e20 against a residual of 1.8e19, so a point
+  0.96 of the data scale off stationarity held. A column now holds iff
+  `R_i <= tau_S s + min(fl_i, tau_S s)`, where `R_i = |r_i|` computed in double when
+  `fl_i <= tau_S s`, and the EXACT residual of the returned point and multipliers (an integer
+  long accumulator, rounded once) when `fl_i > tau_S s`; every certified column's true residual is
+  then within `3 tau_S s`. When a stationarity failure comes from such a column, the certificate
+  is read once more on least-squares multipliers fitted at the same point and working set
+  (`detail::certificate_multiplier_fit`), which are exported if they hold.
 
 | # | condition | reading | pass iff |
 |---|---|---|---|
 | P | primal, every equality row (two-sided), inequality row (one-sided) and bound | `max(0, v_j - fl_j) / s_j`, `s_j = max(1,|b_j|,||a_j||_1||x||inf)` | `<= tau_P` |
 | H | the SQP's row-accuracy cap, when one is handed in | `h_lin = sum |Ae x - be| + sum (Ai x - bi)+` over ALL rows; floor as `row_accuracy_reading` | `<= max(cap, floor)` |
 | D | dual signs: `lambda_i >= 0` on every row; z of the right sign FOR THE SIDE x IS ON (nearest finite bound; a fixed column is unsigned) | worst wrong-signed magnitude / the data scale (below) | `<= tau_D` |
-| S | stationarity, on every column (pinned columns read 0 after step 0) | `max_i max(0, |r_i| - fl_i) / sigma_i` | `<= tau_S` |
+| S | stationarity, on every column (pinned columns read 0 after step 0) | `max_i max(0, R_i - min(fl_i, tau_S s)) / s` (v0.2.1: `R_i` exact where `fl_i > tau_S s`) | `<= tau_S` |
 | C | complementarity | `sum_j lambda_j+ (b_j - a_j x)+ + sum_i |z_i| dist_i` over `max(1, |f(x)|)`: the objective the slack priced rows hide | `<= tau_C` |
 | 2 | second order (only when H is not structurally convex, `hessian_is_nonneg_diagonal` false, and `hessian_known_convex` unset) | the verdict that classified the point | a TRUSTED `kOk`; see 4.4 |
 
@@ -1214,3 +1224,151 @@ gains by refusal reason per major index for every cell (only the reproduced loss
 Mac build.
 
 **Outcome: no PR opened.** Criterion for a PR was no reproduced solved-cell loss; there are five.
+
+## 10. A stationarity reading whose rounding excuse is bounded at tolerance level (v0.2.1)
+
+### 10.1 The hole
+
+The S reading subtracts each column's rounding floor `fl_i = c_i u (m_i + |z_i|)`, the error bound
+of evaluating `r_i = (Hx + g + Ae' le + Ai' li - z)_i` in double, and `m_i` grows with the
+multipliers. Commit f31f55844 capped the floor at the data scale `s = max(1, ||g||inf, ||Hx||inf)`,
+which still certified a residual as large as the data itself: a constructed QP with multipliers
+of `+-2^56` on two identical rows and a residual of `0.5 s` held at d98e80276
+(`QpTerminalCertificate.HugeMultipliersHideHalfTheDataScale`). The cap could not be `tau_S s`,
+because SAWPATH qp1, a correct optimum, needed a floor of about 1.5 against `s = 356`.
+
+### 10.2 What SAWPATH qp1 actually needs (measured, offline, exact rational arithmetic)
+
+The large terms on SAWPATH qp1 come from the MATRIX, not the multipliers: entries of `Ae` up to
+6e10, column 4 has 576 nonzeros and a largest term of 7.3e12, while the returned multipliers are
+moderate (`|le| <= 216`; the minimum-norm least-squares multipliers are no smaller, max 154). The
+exact residual of the returned doubles at column 4 is 4.9e-4, 137x `tau_S s` at the fixture's
+`optimality_tol` of 1e-9. So no reading of THOSE doubles certifies the answer at tolerance level,
+and a double-double (Dot2) evaluation would not change that: it judges the same doubles more
+accurately. What does certify it is better doubles: the necessary multipliers are representable to
+within the tolerance, but the walk's own solve (accurate to the system's conditioning times u) did
+not deliver them. Iterative refinement against the exact residual on a fixed Tikhonov factor
+(below) takes the exact residual from 137x the tolerance to 1e-2 of it in an offline replay and to
+`3.8e-14 s` in the implementation.
+
+### 10.3 The rule
+
+A column holds iff `R_i <= tau_S s + min(fl_i, tau_S s)`, where
+
+- `R_i = |r_i|` computed in double where `fl_i <= tau_S s`: the computed value is within `fl_i` of
+  the exact residual of the returned doubles, so the true residual is at most `3 tau_S s`;
+- `R_i` is the EXACT residual of the returned `x`, `le`, `li` and the re-priced `z`, where
+  `fl_i > tau_S s` (an integer long accumulator over every product, `ExactAccumulator`, rounded once
+  and inflated by `(1 + 3u)`): the true residual is then at most `2 tau_S s`, whatever the
+  multipliers' size. An active column is re-priced on the exact value (step 0's rule, read exactly).
+
+**What is certified about the returned multipliers.** The certificate reads the walk's effective
+problem, where a trust-region-held variable is a pinned column priced by its bound multiplier. The
+walk then exports without that price (`QpSolution::tr_active`: `z(i) = 0` and `bound_state` kFree,
+by design). So for the RETURNED `x`, `lambda_e`, `lambda_i`, `z`: stationarity is certified on every
+column not held by a trust-region bound; on a trust-region-held column the returned residual is that
+bound's multiplier, and its SIGN is certified (D), not its smallness. (One-dimensional example,
+`H = 0`, `g = -1`, radius 1: the answer is `x = 1`, `z` returned 0, the residual is -1, the
+multiplier of the upper trust-region bound; test
+`QpTerminalCertificate.ATrustRegionHeldColumnReturnsItsBoundMultiplierAsTheResidual`.)
+
+**Rounding floor with underflow.** The floor `fl_i` also carries `(c_i + 4)` times `denorm_min`, the
+absolute error of the standard model with underflow (Higham, Accuracy and Stability of Numerical
+Algorithms, Sec. 2.1): a column whose products all underflow to zero otherwise reads `fl_i = 0` and
+a residual of hundreds of `denorm_min` is trusted as zero. The term is about 1e-321 and moves no
+realistic floor; a column it pushes over `tau_S s` is read exactly. Test
+`QpTerminalCertificate.UnderflowingProductsDoNotHideAResidual`.
+
+So the excuse for rounding is at most `tau_S s` on every column, and every certified column's true
+residual for the RETURNED multipliers is within `3 tau_S s`; the other readings are unchanged. Both
+exits are the same test against the same multipliers, so soundness does not depend on which branch a
+column takes.
+
+**Repair (completeness, not soundness).** When S fails on a column whose floor exceeds `tau_S s`
+(`floor_ratio > 1`), the certificate is read once more on multipliers fitted afresh at the same point
+and working set (`detail::certificate_multiplier_fit`) and they are exported iff the whole
+certificate then holds (`enforce_terminal_certificate` step 1b, on the incumbent and then on the face
+re-solve's candidate; `refine_on_face` likewise):
+
+- unknowns: every equality row and every working inequality row, scaled to unit norm over the
+  fit's columns `F` (free and strictly inside the box; active columns keep a free `z` priced from the
+  answer), so the fit minimizes the TERMS and is scale invariant: ALLINITC's necessary 2.2e9 on a row
+  of norm 1.3e-8 keeps its size, MSS1's 1e70 on rows of norm 1e-35 is never produced;
+- the fit `min ||(Hx + g)_F + M y||^2 + rho ||y||^2` (rho = 1e-10) through the quasi-definite system
+  `[I, M; M', -rho I]` in a local `KktFactor` (hven::linear; no Eigen sparse factorization);
+- refinement on the same factor against the exact residual of the current multipliers, at most 10
+  steps, best vector kept, stopping at 0.1 `tau_S s`; first from zero (the small multipliers), then,
+  if that does not reach the target, from the multipliers held (Tikhonov keeps a necessary component
+  on a direction of singular value below `sqrt(rho)` near zero; a correction from multipliers that
+  carry it keeps it). SAWPATH qp1 is certified by the warm-started refinement;
+- signs: the worst wrong-signed working row leaves the fit (lambda = 0), or the worst wrong-signed
+  active column enters `F` (z = 0), and the fit is taken again, at most twice.
+
+Budget: two fits per solve, each one factorization plus at most two more for sign drops, counted in
+`diagnostics.terminal_certificate.resolves` (an adoption in `resolve_adoptions`). The QP's public
+counter layout is unchanged (patch release).
+
+**Degenerate active sets.** The sign loop is a heuristic, not NNLS (Lawson-Hanson): on a degenerate
+face it can drop the wrong member and miss a right-signed vector. That costs completeness only. The
+fit's answer is never trusted: the caller re-reads the whole certificate, signs (D), complementarity
+(C) and second order included, on what comes back, so a wrong-signed or non-stationary fit is
+refused as any other answer would be. A point that is not stationary for ANY multipliers (MSS1 m16-30)
+stays refused, whatever the fit returns.
+
+### 10.4 Prior art (documentation and papers; no solver source was read for this section)
+
+- Ipopt scales its dual infeasibility by `s_d = max(s_max, (||lambda||_1 + ||z||_1)/(m + n)) / s_max`
+  (Waechter and Biegler 2006, eq. (5)): the excuse grows with the multipliers, the behaviour this
+  section removes from the QP kernel's certificate.
+- Exact-rational iterative refinement is the established way to certify an LP/QP answer whose
+  floating-point residual cannot be trusted: SoPlex's iterative refinement for LP (Gleixner, Steffy
+  and Wolter, "Iterative refinement for linear programming", INFORMS J. Computing 2016) refines a
+  double primal-dual pair against residuals computed in rational arithmetic; QSopt_ex verifies in
+  exact arithmetic. The fit here is the same idea restricted to the multipliers at a fixed point and
+  working set.
+- Mixed-precision iterative refinement for least squares: Higham, *Accuracy and Stability of
+  Numerical Algorithms*, 2nd ed., ch. 12 and ch. 20; Demmel, Hida, Li and Riedy, "Extra-precise
+  iterative refinement for overdetermined least squares problems" (ACM TOMS 2009).
+- Accurate dot products: Ogita, Rump and Oishi, "Accurate sum and dot product" (SISC 2005) -- Dot2
+  is NOT sufficient here (its error bound still carries `u^2 m_i`, which MSS1's 1e70 terms make huge);
+  the long accumulator (Kulisch) is exact.
+
+### 10.5 Measured (counters only)
+
+**Audit dumps** (every kOptimal main-QP answer of the 119 TRAIN cells, keys off: 2172 exact, 3104
+quasi-Newton), replayed through `hven_qp_oracle_replay` (base arm) at d98e80276 and at the change:
+
+| | exact | quasi-Newton |
+|---|---|---|
+| answers with a floor above `tau_S s` on some column (kOptimal at d98e80276) | 5 (ALLINITC m23-27; active column) | 5 (CRESC100 m59-61, CRESC50 m169-170; free columns) |
+| of those, a free-column residual above `tau_S s` (i.e. the floor was NEEDED) | 0 | 0 |
+| of those, certified by the exact reading (no fit) | 5 | 5 |
+| largest exact residual / `tau_S s` among them | 0.556 (ALLINITC) | 0.008 |
+| answers refused by the new rule | 0 | 0 |
+| fits tried / adopted | 0 / 0 | 15 / 0 (MSS1 m16-30, already kInexact since f31f55844; not stationary for any multipliers) |
+| factorizations added | 0 | 18 (one per fit, two on m22, m28 and m30) |
+| replay outcome vs d98e80276 (status, x, le, li, z) | identical, 2172 of 2172 | identical, 3104 of 3104 |
+
+About 10% of the dumps do not replay faithfully (the replay status differs from the recorded one:
+CRESC50, HS88, HS92, MSS1 and others); the identity above is replay-to-replay.
+
+SAWPATH qp1 (fixture `e2-d4/C11_SAWPATH_qp1.txt`): kOptimal at d98e80276 under the data-scale cap;
+kInexact (stationarity, 137x) under the new rule without the fit; kOptimal with the fit
+(`multipliers_repaired`, stationarity `3.8e-14 s`, two factorizations: the face re-solve and one fit).
+
+**TRAIN cells** (119 problems x {default, sqp-qn}, keys off, hven-sqp lane, counters only), the
+change (pin 162fc2468) against the previous rule (r5 "repaired" arm, pin 786cb86e8; the commits
+between add only an experimental key, off, and a changelog entry):
+
+| mode | cells | solved before / after | cells whose counters move | statuses, objectives, majors, factorizations |
+|---|---|---|---|---|
+| exact | 119 | 110 / 110 | 0 | identical |
+| quasi-Newton | 119 | 107 / 107 | 1 (MSS1) | identical (MSS1 stays `acceptable` at -15.00000014, 86 majors) |
+
+MSS1 (quasi-Newton): four subproblem answers (two main, two second-order correction) that the
+data-scale cap had certified now fail stationarity and leave kInexact, which the driver accepts
+(`qp_inexact_accepted_main` 37 -> 39, `_soc` 12 -> 14; `resolve_adoptions` 14 -> 10). QP minor
+iterations 1481 -> 1483. Certificate factorizations (`terminal_certificate.resolves`, not in
+`factorizations`): 112 -> 158 on MSS1, the only cell that moves, so over the 238 cells the total is
+142 -> 188 (+46), the geometric mean of the per-cell ratio (max(count, 1)) is 1.0014, and the total
+without MSS1 is unchanged (30 -> 30). `harness_factorizations_total` 925 -> 927 on MSS1.

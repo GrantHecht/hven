@@ -204,7 +204,10 @@ struct QpFarkasCertificate {
 ///     with this call's own cost and reading.
 ///   - SQP driver (resolve_qp_inexact): a kInexact answer it refuses is rewritten kNumericalError,
 ///     all multipliers zeroed and `bound_exports` undone; one it accepts is rewritten kOptimal,
-///     its uncertified multipliers kept (`inexact_reason` stays present).
+///     its uncertified multipliers kept (`inexact_reason` stays present). The driver's answer
+///     guard (admit_qp_answer) refuses a broken kOptimal or kInexact answer -- a block missized or
+///     not finite -- the same way and also drops `inexact_reason` and `second_order`;
+///     take_back_qp_answer (qp_inexact_acceptance.cpp) lists what each field is left as.
 ///   - SSN and IPQP: SsnResult and IpqpResult carry the final iterate's multipliers on every
 ///     status -- neither zeroes them on kInfeasible or kNumericalError (IPQP's declined-pinned
 ///     kNumericalError returns before any iterate and carries none). Neither reports kInexact,

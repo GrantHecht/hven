@@ -468,18 +468,21 @@ std::vector<std::pair<std::string, hven::detail::QpExperimental>> round_trip_con
     std::vector<std::pair<std::string, hven::detail::QpExperimental>> out;
     out.emplace_back("default", hven::detail::QpExperimental{});
     if (all) {
-        hven::detail::QpExperimental w, c, s;
+        hven::detail::QpExperimental w, c, s, f;
         w.stationarity_witness_reading = true;
         c.converged_refinement = true;
         s.strict_row_certificate = true;
+        f.restore_face_before_pricing = true;
         out.emplace_back("qp.stationarity_witness_reading", w);
         out.emplace_back("qp.converged_refinement", c);
         out.emplace_back("qp.strict_row_certificate", s);
+        out.emplace_back("qp.restore_face_before_pricing", f);
     }
     hven::detail::QpExperimental every;
     every.stationarity_witness_reading = true;
     every.converged_refinement = true;
     every.strict_row_certificate = true;
+    every.restore_face_before_pricing = true;
     out.emplace_back("all", every);
     return out;
 }
@@ -554,6 +557,8 @@ TEST(QpDump, TheWritersVersionTwoDumpRoundTripsAndReplaysLikeTheVersionOneRoute)
                     v = x.converged_refinement;
                 else if (n == "qp.strict_row_certificate")
                     v = x.strict_row_certificate;
+                else if (n == "qp.restore_face_before_pricing")
+                    v = x.restore_face_before_pricing;
                 else
                     ADD_FAILURE() << "a live QP-layer key this test does not know: " << n;
                 want += " " + n + (v ? "=true" : "=false");

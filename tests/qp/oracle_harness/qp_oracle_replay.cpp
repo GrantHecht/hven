@@ -303,6 +303,10 @@ void cert_reading(const QpSolution &s, ArmOut &o) {
     o.k.emplace_back("cert_resolve_stat", c.resolve_stationarity);
     o.k.emplace_back("cert_resolve_sign", c.resolve_sign);
     o.k.emplace_back("cert_resolve_compl", c.resolve_complementarity);
+    o.k.emplace_back("cert_floor_ratio", c.floor_ratio);
+    o.k.emplace_back("cert_exact_columns", static_cast<double>(c.exact_columns));
+    o.k.emplace_back("cert_multiplier_repairs", static_cast<double>(c.multiplier_repairs));
+    o.k.emplace_back("cert_multipliers_repaired", c.multipliers_repaired ? 1.0 : 0.0);
     const hven::QpCounters &k = s.counters;
 #define HVEN_QPH_CERT(f)                                                                           \
     o.k.emplace_back("terminal_certificate." #f,                                                   \

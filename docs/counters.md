@@ -214,7 +214,8 @@ face re-solve (at most 2 per solve), a return to the walk (a gray row: under the
 solve), one fresh inertia read for an unverified second order (one per solve); else `kNumericalError`
 with the reason on `QpSolution::certificate` (since qp-cert-contract: `kInexact` for a gray row, a
 sign, stationarity, complementarity or an unverified second order, `kNumericalError` for a structural
-row, a bound or the cap; below). `resolves` counts the face re-solves (one
+row, a bound or the cap; below). `resolves` counts the face re-solves and, since v0.2.1, the least-squares multiplier fits of a
+stationarity failure whose rounding floor exceeds the tolerance (one
 factorization each, charged here and NOT to `factorizations`, as `terminal_polish_solves` is) and
 `resolve_adoptions` those whose candidate the certificate accepted;
 `gray_returns` and `releases` the returns; `inertia_rereads`
