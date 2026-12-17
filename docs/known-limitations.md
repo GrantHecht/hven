@@ -226,11 +226,13 @@ Option names are as in [options-reference.md](options-reference.md), counter nam
       direction in the critical cone) the Hessian of the Lagrangian has negative curvature. The
       feasible points (0, t, √(4 − t²)) have a lower objective for every small t > 0. The published
       minimum is √2 − 6 ≈ −4.586, which the interior-point engine reaches from the same start.
-    - *HS25, both engines:* at the standard starting point (100, 12.5, 3), with x1 at its upper
+    - *HS25, SQP engine:* at the standard starting point (100, 12.5, 3), with x1 at its upper
       bound, the gradient is of order 1e-8 and smaller, so the start already passes the
-      stationarity test. The SQP stops there without an iteration and the interior-point engine
-      stops next to it, both with f ≈ 32.835. The published minimum is 0, and the objective still
-      decreases as x3 moves down from 3 inside its bounds, so the point is not a local minimizer.
+      stationarity test. The SQP stops there without an iteration, with f ≈ 32.835. The
+      published minimum is 0, and the objective still decreases as x3 moves down from 3 inside
+      its bounds, so the point is not a local minimizer. The interior-point engine at its
+      0.2.1 default leaves that start and reaches the minimum (39 iterations, f ≈ 1e-12); with
+      the v0.2.0 search it stopped next to the start, also at f ≈ 32.835.
 
     *Today:* read `kOptimal` as a KKT point. Where a minimizer matters, compare against a known
     value or solve from other starting points.

@@ -45,7 +45,7 @@
     mover the other way (762 to 14 iterations), they rose 51 % and 101 %; without both, 4 % and
     13 %;
   - the largest slowdowns: SPANHYD 110 to 978 iterations, DECONVC 29 to 138, HS93 10 to 60 and
-    HS27 18 to 58 (all on the small dense set);
+    hs027 18 to 61 (the first three on the small dense set, hs027 on the Hock-Schittkowski set);
   - 8 problems end at another local minimum (objective differs by more than 1e-4 relative): lower
     on 6 (BT7, LOOTSMA, READING8, STEENBRC, STEENBRG, hs025), higher on 2 (HS108, STEENBRE);
   - against the same search with the v0.2.0 multiplier start, the unit start solves the same
@@ -62,9 +62,10 @@
   - a converged solve ends at the monotone schedule's barrier floor, min(tolerances) / 11, where
     v0.2.0 went to about 1e-12; on the examples the answers agree with v0.2.0's to about 1e-7.
   Configurations that select another strategy keep it: under `acceptance_mode = kClassicMerit`
-  (presets `classic`, `soc_recovery_l1`, `soc_proximal`) every key above reads its v0.2.0 value when
-  unset; under `barrier_governor_mode = kClassicAdaptive` or a `kProbe` barrier mode an unset
-  `ipm.monotone_barrier` is off. An unset `ipm.unit_multiplier_start` is on exactly where the
+  (presets `classic`, `soc_recovery_l1`, `soc_proximal`) every key above reads its v0.2.0 value
+  when unset, except that an explicit `ipm.monotone_barrier = true` there turns an unset
+  `ipm.unit_multiplier_start` on; under `barrier_governor_mode = kClassicAdaptive` or a `kProbe`
+  barrier mode an unset `ipm.monotone_barrier` is off. An unset `ipm.unit_multiplier_start` is on exactly where the
   monotone schedule runs (where `ipm.monotone_barrier` resolves on) and off elsewhere, an explicit
   `ipm.monotone_barrier = false` included: the start was measured only with that schedule, and
   under the probe rule and the `merit_l1` preset it turned a huge real bound into a divergence or
