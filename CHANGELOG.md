@@ -31,22 +31,42 @@ reads the first level-2 heading as the release's version. At the release it beco
   `SqpAnswerSourceSeam.*`, one per route (walk, SSN, interior-point tier, face refinement, cap
   retry, mixed lift, fallback rung B, elastic rung, second-order correction, restoration).
 
-- **Fixed: the walk certified a non-stationary point as an optimal QP answer (quasi-Newton MSS1).**
-  The terminal certificate's stationarity reading subtracts each column's rounding floor
-  c_i u m_i, and m_i sums the magnitudes of the multiplier terms. On a face whose equality rows are
-  numerically dependent (MSS1, majors 16-30: 73 rows of rank 56, rows of norm down to 1e-35) the
-  certificate's own unregularized face re-solve, and the terminal mu-free rescue, return multipliers
-  of 1e70 and more: the floor (8e20) then excused any residual (1.8e19), and the walk returned
-  kOptimal at q = 1.33 where the optimum is -0.14 (best-multiplier stationarity 0.96 of the data
-  scale). The excused floor is now capped at the data scale: a column holds iff
-  |r_i| <= tau_S s + min(c_i u m_i, s). Those answers now leave kInexact (the walk's own gray-row
-  point) instead. An audit of every kOptimal main-QP answer of the 119 TRAIN cells (keys off; 2172
-  exact, 3104 quasi-Newton) against the original QP data with the best sign-admissible multipliers
-  found these 15 MSS1 answers and no other failing one. On the 238 TRAIN cells (both modes, keys
-  off) exactly one cell changes: quasi-Newton MSS1, which reached f* = -16 THROUGH those false steps
-  and now ends `acceptable` at -15.0000001 (over the published and three perturbed starts: 2 of 4
-  optimal, at -14 and -15, against 3 of 4 before); no exact-mode cell and no other counter moves.
-  Tests: `QpTerminalCertificate.HugeMultipliersDoNotExcuseAResidual`, `WalkKernelFix.MSS1*`.
+- **Fixed: the walk certified a non-stationary point as an optimal QP answer (quasi-Newton MSS1),
+  and the stationarity reading could excuse a residual as large as the gradient.** The terminal
+  certificate's stationarity reading subtracts each column's rounding floor fl_i = c_i u m_i, the
+  error bound of evaluating the residual in double, and m_i sums the magnitudes of the terms,
+  multiplier terms included. On a face whose equality rows are numerically dependent (MSS1, majors
+  16-30: 73 rows of rank 56, rows of norm down to 1e-35) the certificate's own unregularized face
+  re-solve, and the terminal mu-free rescue, return multipliers of 1e70 and more: the floor (8e20)
+  then excused any residual (1.8e19), and the walk returned kOptimal at q = 1.33 where the optimum
+  is -0.14 (best-multiplier stationarity 0.96 of the data scale). The rounding excuse is now bounded
+  at the tolerance itself: a column holds iff R_i <= tau_S s + min(fl_i, tau_S s), where R_i is the
+  residual computed in double where fl_i <= tau_S s and the EXACT residual of the returned point
+  and multipliers (an integer long accumulator, rounded once) where fl_i > tau_S s, so every
+  certified column's true residual for the RETURNED multipliers is within 3 tau_S s, whatever their
+  size. When a stationarity failure comes from such a column, the certificate is read once more on
+  least-squares multipliers fitted at the same point and working set (unit-norm rows, Tikhonov
+  regularized, refined against exact residuals, sign-violating members dropped up to twice; at most
+  two fits per solve, one factorization each, counted in `diagnostics.terminal_certificate.resolves`,
+  an adoption in `resolve_adoptions`), which are exported iff the whole certificate then holds.
+  The MSS1 answers leave kInexact (the walk's own gray-row point). An audit of every kOptimal
+  main-QP answer of the 119 TRAIN cells (keys off; 2172 exact, 3104 quasi-Newton) against the
+  original QP data with the best sign-admissible multipliers found these 15 MSS1 answers and no
+  other failing one; replayed under the final rule, 10 answers read some column exactly (ALLINITC,
+  CRESC100, CRESC50), all certified with an exact residual at most 0.56 of the tolerance, and every
+  replayed answer is identical to the previous rule's. SAWPATH's first QP (a correct optimum whose
+  matrix terms reach 7e12) is certified on refined multipliers (stationarity 4e-14 of the data
+  scale; the walk's own multipliers read 137x the tolerance exactly). On the 238
+  TRAIN cells (both modes, keys off) against the previous rule, one cell's counters move and no
+  status, objective, major or factorization count of the solve: quasi-Newton MSS1, where four
+  subproblem answers (two main, two second-order) whose stationarity the data-scale cap had excused
+  now leave kInexact and are accepted as such (+2 QP minor iterations, +46 certificate
+  factorizations in `resolves`, 127 -> 173 over the 119 quasi-Newton cells; 0 in exact mode).
+  Tests: `QpTerminalCertificate.HugeMultipliersDoNotExcuseAResidual`,
+  `QpTerminalCertificate.HugeMultipliersHideHalfTheDataScale`,
+  `QpTerminalCertificate.ANecessaryLargeMultiplierIsReadExactly`,
+  `QpTerminalCertificate.LeastSquaresMultipliersCertifyAnOptimumOnDependentRows`,
+  `ExactAccumulator.ValueIsTheExactSumRounded`, `WalkKernelFix.MSS1*`, `QpRdvRankRepair.SawpathQp1*`.
 
 - **Added: experimental key `qp.restore_face_before_pricing` (id 26, bool, default false).** Set,
   the walk removes the dual-regularization bias from its working rows before it prices a release:

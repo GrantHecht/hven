@@ -1338,3 +1338,20 @@ CRESC50, HS88, HS92, MSS1 and others); the identity above is replay-to-replay.
 SAWPATH qp1 (fixture `e2-d4/C11_SAWPATH_qp1.txt`): kOptimal at d98e80276 under the data-scale cap;
 kInexact (stationarity, 137x) under the new rule without the fit; kOptimal with the fit
 (`multipliers_repaired`, stationarity `3.8e-14 s`, two factorizations: the face re-solve and one fit).
+
+**TRAIN cells** (119 problems x {default, sqp-qn}, keys off, hven-sqp lane, counters only), the
+change (pin 162fc2468) against the previous rule (r5 "repaired" arm, pin 786cb86e8; the commits
+between add only an experimental key, off, and a changelog entry):
+
+| mode | cells | solved before / after | cells whose counters move | statuses, objectives, majors, factorizations |
+|---|---|---|---|---|
+| exact | 119 | 110 / 110 | 0 | identical |
+| quasi-Newton | 119 | 107 / 107 | 1 (MSS1) | identical (MSS1 stays `acceptable` at -15.00000014, 86 majors) |
+
+MSS1 (quasi-Newton): four subproblem answers (two main, two second-order correction) that the
+data-scale cap had certified now fail stationarity and leave kInexact, which the driver accepts
+(`qp_inexact_accepted_main` 37 -> 39, `_soc` 12 -> 14; `resolve_adoptions` 14 -> 10). QP minor
+iterations 1481 -> 1483. Certificate factorizations (`terminal_certificate.resolves`, not in
+`factorizations`): 112 -> 158 on MSS1, the only cell that moves, so over the 238 cells the total is
+142 -> 188 (+46), the geometric mean of the per-cell ratio (max(count, 1)) is 1.0014, and the total
+without MSS1 is unchanged (30 -> 30). `harness_factorizations_total` 925 -> 927 on MSS1.
