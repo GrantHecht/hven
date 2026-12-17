@@ -41,10 +41,10 @@ assignment is a strict decrease by `fm`; every other update only holds μ (A4, A
 * `sched_count_le_least`: (a1) at the LEAST such `N`, `Jwin κ μ₀ μ_flo = ⌈log_κ(μ_flo/μ₀)⌉₊`,
   reusing `IpmLineSearchTermination`'s rung arithmetic. This is the note's `N(m)` ("the least
   `N` with `κ^N · m ≤ μ_flo`").
-* Hypotheses kept as approved but not used by the proof (the linter is silenced on those
-  declarations, the hypotheses are not dropped): `fm_le`'s `hθ`, `hμ`; `sched_count_le_kappa`'s
-  `hθ`, `hμ0`; `sched_count_resets`'s `hθ`, `hpos`. They are true of the code (θ = 1.5,
-  μ > 0 by A3/A4) and do not restrict the statements.
+* Amended 2026-12-17: hypotheses the drafted signatures carried but the proofs do not use are
+  dropped, so each statement carries only what it needs: `fm_le`'s `0 < θ`, `0 < μ`;
+  `sched_count_le_kappa`'s `0 < θ`, `0 < μ₀` (and `sched_count_le_least`'s `0 < θ` with it);
+  `sched_count_resets`'s `0 < θ`, `∀ k, 0 < μ k`.
 
 **Vacuity check.** No hypothesis bounds a window by definition. The count theorems hold for EVERY
 `T`; `hN` is satisfiable for every `μ₀` (κ < 1), and the witnesses below meet every hypothesis
@@ -164,10 +164,10 @@ theorem fm_ge_flo : muFlo fl lo hi ≤ fm κ θ fl lo hi μ := by
   unfold fm muFlo
   exact min_le_min (max_le_max (le_max_right _ _) le_rfl) le_rfl
 
-set_option linter.unusedVariables false in
 /-- Above the floor, `fm` contracts by `min(κμ, μ^θ)`. Exact reals (rule 7: IEEE `fl(0.2·μ)` and
-`std::pow`). The approved hypotheses `hθ`, `hμ` are kept; the proof does not need them. -/
-theorem fm_le (hθ : 0 < θ) (hμ : 0 < μ) :
+`std::pow`). No side condition is needed (amended 2026-12-17: the drafted `0 < θ`, `0 < μ` were
+unused and are dropped). -/
+theorem fm_le :
     fm κ θ fl lo hi μ ≤ max (min (κ * μ) (μ ^ θ)) (muFlo fl lo hi) :=
   fm_le_core
 
@@ -217,13 +217,12 @@ theorem theta_step (hθ : 1 ≤ θ) (hflo0 : 0 < muFlo fl lo hi) (hflo1 : muFlo 
   · rw [max_eq_left h]
     exact le_max_left _ _
 
-set_option linter.unusedVariables false in
 /-- **(a1) The κ-bound.** A schedule run from `μ₀ > 0` makes at most `N` strict reductions, for
 every horizon `T`, once `κ^N μ₀ ≤ μ_flo`. Exact reals (rule 7: in IEEE the bound transfers with
-`κ(1+u)`, not proved here; finiteness alone is unconditional in IEEE). The approved hypotheses
-`hθ`, `hμ0` are kept; the proof does not need them. -/
-theorem sched_count_le_kappa {μ : ℕ → ℝ} (hκ0 : 0 < κ) (hκ1 : κ < 1) (hθ : 0 < θ)
-    (hflo : 0 < muFlo fl lo hi) (hμ0 : 0 < μ 0)
+`κ(1+u)`, not proved here; finiteness alone is unconditional in IEEE). Amended 2026-12-17: the
+drafted `0 < θ` and `0 < μ₀` were unused and are dropped. -/
+theorem sched_count_le_kappa {μ : ℕ → ℝ} (hκ0 : 0 < κ) (hκ1 : κ < 1)
+    (hflo : 0 < muFlo fl lo hi)
     (hstep : ∀ k, SchedStep κ θ fl lo hi (μ k) (μ (k + 1)))
     {N : ℕ} (hN : κ ^ N * μ 0 ≤ muFlo fl lo hi) (T : ℕ) : decCount μ T ≤ N := by
   have key : ∀ t, μ t ≤ max (κ ^ decCount μ t * μ 0) (muFlo fl lo hi) ∧ decCount μ t ≤ N := by
@@ -252,11 +251,11 @@ theorem sched_count_le_kappa {μ : ℕ → ℝ} (hκ0 : 0 < κ) (hκ1 : κ < 1) 
 
 /-- **(a1) at the least `N`** (addition): `N(μ₀) = Jwin κ μ₀ μ_flo = ⌈log_κ(μ_flo/μ₀)⌉₊`, the
 least `N` with `κ^N μ₀ ≤ μ_flo` (`window_le_iff`). Exact reals (rule 7, as (a1)). -/
-theorem sched_count_le_least {μ : ℕ → ℝ} (hκ0 : 0 < κ) (hκ1 : κ < 1) (hθ : 0 < θ)
+theorem sched_count_le_least {μ : ℕ → ℝ} (hκ0 : 0 < κ) (hκ1 : κ < 1)
     (hflo : 0 < muFlo fl lo hi) (hμ0 : 0 < μ 0)
     (hstep : ∀ k, SchedStep κ θ fl lo hi (μ k) (μ (k + 1))) (T : ℕ) :
     decCount μ T ≤ Jwin κ (μ 0) (muFlo fl lo hi) :=
-  sched_count_le_kappa hκ0 hκ1 hθ hflo hμ0 hstep
+  sched_count_le_kappa hκ0 hκ1 hflo hstep
     (by rw [mul_comm]; exact rung_le_window hκ0 hκ1 hμ0 hflo) T
 
 /-- **(a1') The θ-bound** (superlinear, useful when `μ₀ < 1`): at most `N` strict reductions,
@@ -291,7 +290,6 @@ theorem sched_count_le_theta {μ : ℕ → ℝ} (hθ : 1 < θ) (hflo0 : 0 < muFl
         · exact absurd h hd
   exact (key T).2.2
 
-set_option linter.unusedVariables false in
 /-- **(a2) Resets: the per-solve bound.** Between resets the run is a schedule (`k ∉ R`). Each
 segment starts at most at `M` (`h0`, `hR`), and `κ^N M ≤ μ_flo`. Then, for every horizon `T`,
 the reductions are at most `N · (resets + 1)`.
@@ -308,11 +306,11 @@ inputs of this bound are unbounded by design:**
 So `resets` can grow with `T`, and this theorem gives no `T`-independent per-solve bound; it is a
 count in terms of the observed resets. `M` itself depends on the data (`‖h‖∞`, `‖g+s‖∞` at each
 entry). Conditional on H-A-SCHED [EMPIRICAL] for the reading against the code (module
-docstring). Exact reals (rule 7: the κ(1+u) transfer is not proved here). The approved
-hypotheses `hθ`, `hpos` are kept; the proof does not need them. -/
-theorem sched_count_resets {μ : ℕ → ℝ} (hκ0 : 0 < κ) (hκ1 : κ < 1) (hθ : 0 < θ)
+docstring). Exact reals (rule 7: the κ(1+u) transfer is not proved here). Amended 2026-12-17:
+the drafted `0 < θ` and `∀ k, 0 < μ k` were unused and are dropped. -/
+theorem sched_count_resets {μ : ℕ → ℝ} (hκ0 : 0 < κ) (hκ1 : κ < 1)
     (hflo : 0 < muFlo fl lo hi)
-    {R : Set ℕ} [DecidablePred (· ∈ R)] (hpos : ∀ k, 0 < μ k)
+    {R : Set ℕ} [DecidablePred (· ∈ R)]
     (hstep : ∀ k, k ∈ R ∨ SchedStep κ θ fl lo hi (μ k) (μ (k + 1)))
     {M : ℝ} (h0 : μ 0 ≤ M) (hR : ∀ k ∈ R, μ (k + 1) ≤ M) {N : ℕ}
     (hN : κ ^ N * M ≤ muFlo fl lo hi) (T : ℕ) :
@@ -395,8 +393,8 @@ theorem bw_step : ∀ k, SchedStep (1 / 2) 2 (1 / 16) 0 1 (bwμ k) (bwμ (k + 1)
   | _ + 2 => Or.inl rfl
 
 theorem bw_kappa (T : ℕ) : decCount bwμ T ≤ 3 :=
-  sched_count_le_kappa (by norm_num) (by norm_num) (by norm_num) (by rw [bw_flo]; norm_num)
-    (by norm_num [bwμ]) bw_step (by rw [bw_flo]; norm_num [bwμ]) T
+  sched_count_le_kappa (by norm_num) (by norm_num) (by rw [bw_flo]; norm_num)
+    bw_step (by rw [bw_flo]; norm_num [bwμ]) T
 
 theorem bw_theta (T : ℕ) : decCount bwμ T ≤ 2 :=
   sched_count_le_theta (by norm_num) (by rw [bw_flo]; norm_num) (by rw [bw_flo]; norm_num)
@@ -441,12 +439,8 @@ theorem bw2_step : ∀ k, k ∈ bw2R ∨ SchedStep (1 / 2) 2 (1 / 16) 0 1 (bw2μ
 theorem bw2_resets (T : ℕ) :
     ((Finset.range T).filter (fun k => k ∉ bw2R ∧ bw2μ (k + 1) < bw2μ k)).card ≤
       4 * (((Finset.range T).filter (· ∈ bw2R)).card + 1) :=
-  sched_count_resets (M := 1) (by norm_num) (by norm_num) (θ := 2) (by norm_num)
+  sched_count_resets (M := 1) (θ := 2) (by norm_num) (by norm_num)
     (by rw [bw_flo]; norm_num)
-    (fun k => by
-      match k with
-      | 0 | 1 | 2 | 3 | 4 => norm_num [bw2μ]
-      | _ + 5 => norm_num [bw2μ])
     bw2_step (by norm_num [bw2μ])
     (fun k hk => by rw [show k = 1 from hk]; norm_num [bw2μ]) (by rw [bw_flo]; norm_num) T
 
@@ -491,8 +485,8 @@ theorem ship_step (k : ℕ) : SchedStep κS θS flS loS hiS (shipRun k) (shipRun
   · exact Or.inl rfl
 
 theorem ship_kappa (T : ℕ) : decCount shipRun T ≤ 9 :=
-  sched_count_le_kappa (by norm_num [κS]) (by norm_num [κS]) (by norm_num [θS])
-    (by rw [ship_flo]; norm_num) (by norm_num [shipRun]) ship_step
+  sched_count_le_kappa (by norm_num [κS]) (by norm_num [κS])
+    (by rw [ship_flo]; norm_num) ship_step
     (by rw [ship_flo]; norm_num [κS, shipRun]) T
 
 /-- The least κ-bound at the shipped constants is 9: `N(0.1) = Jwin 0.2 0.1 μ_flo = 9`. -/

@@ -157,6 +157,10 @@ and to these experimental keys (REG; resolution OCC:143-183; none is unset under
   `bw2_count`, and the shipped-constant check `shippedWitness` (`ship_*`, with helpers
   `rpow_three_halves_sq`, `ship_fm_ge`, `ship_succ`), PROVED: least κ-bound 9, least θ-bound 5,
   and exactly 5 reductions.
+- Amended 2026-12-17: hypotheses the drafted signatures below carried but the proofs do not use
+  are dropped, so each statement carries only what it needs: `fm_le`'s `hθ`, `hμ`;
+  `sched_count_le_kappa`'s `hθ`, `hμ0` (and `sched_count_le_least`'s `hθ` with it);
+  `sched_count_resets`'s `hθ`, `hpos`. The signatures below are the amended ones.
 
 ```lean
 /-- The clamped Fiacco–McCormick map, transcribed from IG:2908-2914 (WB06 (7), Ipopt's floor). -/
@@ -170,13 +174,13 @@ noncomputable def decCount (μ : ℕ → ℝ) (T : ℕ) : ℕ :=
   ((Finset.range T).filter (fun k => μ (k + 1) < μ k)).card
 
 theorem fm_ge_flo : muFlo fl lo hi ≤ fm κ θ fl lo hi μ
-theorem fm_le (hθ : 0 < θ) (hμ : 0 < μ) :
+theorem fm_le :
     fm κ θ fl lo hi μ ≤ max (min (κ * μ) (μ ^ θ)) (muFlo fl lo hi)
 theorem fm_no_decrease (hμ : μ ≤ muFlo fl lo hi) : ¬ fm κ θ fl lo hi μ < μ
 theorem sched_antitone (hstep : ∀ k, SchedStep κ θ fl lo hi (μ k) (μ (k + 1))) : Antitone μ
 /-- (a1) The κ-bound: at most `N` reductions once `κ^N μ₀ ≤ μ_flo`. -/
-theorem sched_count_le_kappa (hκ0 : 0 < κ) (hκ1 : κ < 1) (hθ : 0 < θ) (hflo : 0 < muFlo fl lo hi)
-    (hμ0 : 0 < μ 0) (hstep : ∀ k, SchedStep κ θ fl lo hi (μ k) (μ (k + 1)))
+theorem sched_count_le_kappa (hκ0 : 0 < κ) (hκ1 : κ < 1) (hflo : 0 < muFlo fl lo hi)
+    (hstep : ∀ k, SchedStep κ θ fl lo hi (μ k) (μ (k + 1)))
     {N : ℕ} (hN : κ ^ N * μ 0 ≤ muFlo fl lo hi) (T : ℕ) : decCount μ T ≤ N
 /-- (a1') The θ-bound (superlinear), useful when `μ₀ < 1`. -/
 theorem sched_count_le_theta (hθ : 1 < θ) (hflo0 : 0 < muFlo fl lo hi) (hflo1 : muFlo fl lo hi ≤ 1)
@@ -184,8 +188,8 @@ theorem sched_count_le_theta (hθ : 1 < θ) (hflo0 : 0 < muFlo fl lo hi) (hflo1 
     {N : ℕ} (hN : μ 0 ^ (θ ^ N) ≤ muFlo fl lo hi) (T : ℕ) : decCount μ T ≤ N
 /-- (a2) Resets. Between resets the run is a schedule. Each segment starts at most at `M`, and
 `κ^N M ≤ μ_flo`. Then the reductions are at most `N · (resets + 1)`. -/
-theorem sched_count_resets (hκ0 : 0 < κ) (hκ1 : κ < 1) (hθ : 0 < θ) (hflo : 0 < muFlo fl lo hi)
-    {R : Set ℕ} [DecidablePred (· ∈ R)] (hpos : ∀ k, 0 < μ k)
+theorem sched_count_resets (hκ0 : 0 < κ) (hκ1 : κ < 1) (hflo : 0 < muFlo fl lo hi)
+    {R : Set ℕ} [DecidablePred (· ∈ R)]
     (hstep : ∀ k, k ∈ R ∨ SchedStep κ θ fl lo hi (μ k) (μ (k + 1)))
     {M : ℝ} (h0 : μ 0 ≤ M) (hR : ∀ k ∈ R, μ (k + 1) ≤ M) {N : ℕ} (hN : κ ^ N * M ≤ muFlo fl lo hi)
     (T : ℕ) :
