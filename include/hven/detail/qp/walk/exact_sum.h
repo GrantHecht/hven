@@ -79,6 +79,12 @@ class ExactAccumulator {
     void clear();
     /// The exact sign of the sum; kRefused after a non-finite factor.
     [[nodiscard]] ExactSign sign();
+    /// The exact sum rounded to binary64: |value() - sum| <= 3 u |sum| (u = 2^-53) wherever the
+    /// result is a normal double (a sum beyond the double range reads +-inf, one below it rounds
+    /// toward 0 by less than the smallest normal); NaN after a refusal. Used where a certificate
+    /// needs the SIZE of a residual whose terms cancel past double precision (the terminal
+    /// certificate's exact stationarity reading).
+    [[nodiscard]] double value();
 
   private:
     static constexpr int kMinExp = -3232; ///< weight of digit 0 (a multiple of 32, <= -3222)

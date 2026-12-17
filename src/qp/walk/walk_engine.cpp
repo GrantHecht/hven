@@ -33,6 +33,7 @@
 
 #include <algorithm>
 #include <bit>
+#include <cstdint>
 #include <exception>
 #include <optional>
 #include <unordered_map>
@@ -415,10 +416,35 @@ QpStatus QpEngine::refine_on_face(const QpProblem &qp_in, const QpSolution &face
         const double cap = experimental_.converged_refinement
                                ? overrides.row_accuracy_cap
                                : std::numeric_limits<double>::infinity();
-        out.certificate = detail::terminal_certificate(
-            qp, ws, eqp.x, lambda_e, lambda_i, z, eff_opts, cap,
-            overrides.row_accuracy_eq_rows < 0 ? me : overrides.row_accuracy_eq_rows, true,
-            &z_cert);
+        const Index cap_eq =
+            overrides.row_accuracy_eq_rows < 0 ? me : overrides.row_accuracy_eq_rows;
+        out.certificate = detail::terminal_certificate(qp, ws, eqp.x, lambda_e, lambda_i, z,
+                                                       eff_opts, cap, cap_eq, true, &z_cert);
+        // THE LEAST-SQUARES MULTIPLIERS (v0.2.1), as enforce_terminal_certificate's (1b): a
+        // stationarity failure on a column whose rounding floor exceeds the tolerance is read
+        // again on multipliers fitted afresh at this point, adopted iff the reading then holds.
+        if (!out.certificate.holds &&
+            out.certificate.fails(detail::QpCertificateRefusal::kStationarity) &&
+            out.certificate.floor_ratio > 1.0) {
+            Vec le = lambda_e;
+            Vec li = lambda_i;
+            Index facts = 0;
+            if (detail::certificate_multiplier_fit(qp, ws, eqp.x, threads_, dense_policy_, eff_opts,
+                                                   le, li, facts, out.counters)) {
+                Vec zc;
+                const detail::TerminalCertificate cc = detail::terminal_certificate(
+                    qp, ws, eqp.x, le, li, z, eff_opts, cap, cap_eq, true, &zc);
+                if (cc.holds) {
+                    ++out.counters.diagnostics.terminal_certificate.resolve_adoptions;
+                    lambda_e = std::move(le);
+                    lambda_i = std::move(li);
+                    z_cert = std::move(zc);
+                    out.certificate = cc;
+                    out.certificate.multipliers_repaired = true;
+                }
+            }
+            out.certificate.multiplier_repairs = facts;
+        }
         detail::count_terminal_certificate(out.counters, out.certificate);
     }
     // qp-cert-contract: a failed reading on a reason that leaves a usable answer (a gray row, a
@@ -4702,12 +4728,14 @@ detail::TerminalCertOutcome QpEngine::enforce_terminal_certificate(
     bool resolve_tried = false;
     bool resolve_solved = false;
     detail::TerminalCertificate resolve_cert;
+    Vec resolve_x;
     if (!first_order_holds(cert) && budget.resolves_left > 0) {
         --budget.resolves_left;
         resolve_tried = true;
         EqpResult r;
         if (certificate_face_resolve(qp, ws, x, r, counters, opts)) {
             resolve_solved = true;
+            resolve_x = r.x;
             Vec le = Vec::Zero(qp.me());
             Vec li = Vec::Zero(qp.mi());
             Vec zz = Vec::Zero(qp.n());
@@ -4726,6 +4754,56 @@ detail::TerminalCertOutcome QpEngine::enforce_terminal_certificate(
             }
         }
     }
+    // (1b) THE LEAST-SQUARES MULTIPLIERS (v0.2.1): a stationarity failure on a column whose
+    // rounding floor exceeds the tolerance says the multipliers' terms are too large to certify
+    // anything at tolerance level -- inflated on near-dependent rows (MSS1's face re-solve: 1e70),
+    // or necessary and read exactly. Fitted afresh at the same point and working set
+    // (certificate_multiplier_repair), they are adopted iff the first-order conditions hold on
+    // them; first on the incumbent, then on the re-solve's candidate when only stationarity
+    // (and second order) failed there.
+    const auto floor_bound = [](const detail::TerminalCertificate &c) {
+        return c.fails(R::kStationarity) && c.floor_ratio > 1.0;
+    };
+    Index fit_factorizations = 0;
+    bool multipliers_repaired = false;
+    const auto try_fit = [&](const Vec &xx) {
+        if (budget.multiplier_repairs_left <= 0) {
+            return false;
+        }
+        --budget.multiplier_repairs_left;
+        Vec le = lambda_e;
+        Vec li = lambda_i;
+        if (!detail::certificate_multiplier_fit(qp, ws, xx, threads_, dense_policy_, opts, le, li,
+                                                fit_factorizations, counters)) {
+            return false;
+        }
+        Vec zr_c;
+        const detail::TerminalCertificate cc = read(xx, le, li, z, trusted, zr_c);
+        if (!first_order_holds(cc)) {
+            return false;
+        }
+        ++counters.diagnostics.terminal_certificate.resolve_adoptions;
+        x = xx;
+        lambda_e = std::move(le);
+        lambda_i = std::move(li);
+        z = zr_c;
+        zr = std::move(zr_c);
+        cert = cc;
+        multipliers_repaired = true;
+        return true;
+    };
+    if (!first_order_holds(cert) && floor_bound(cert)) {
+        const Vec xx = x;
+        (void)try_fit(xx);
+    }
+    if (!first_order_holds(cert) && resolve_solved && floor_bound(resolve_cert)) {
+        const std::uint32_t other =
+            resolve_cert.failed & ~((1u << static_cast<unsigned>(R::kStationarity)) |
+                                    (1u << static_cast<unsigned>(R::kSecondOrderUnverified)));
+        if (other == 0) {
+            (void)try_fit(resolve_x);
+        }
+    }
     // (2) SECOND ORDER: one fresh inertia read of the terminal face per solve, and nothing else.
     if (cert.reason == R::kSecondOrderUnverified && !budget.reread_spent) {
         budget.reread_spent = true;
@@ -4734,6 +4812,8 @@ detail::TerminalCertOutcome QpEngine::enforce_terminal_certificate(
         }
     }
     out.cert = cert;
+    out.cert.multiplier_repairs = fit_factorizations;
+    out.cert.multipliers_repaired = multipliers_repaired;
     out.cert.resolve_tried = resolve_tried;
     out.cert.resolve_solved = resolve_solved;
     if (resolve_solved) {

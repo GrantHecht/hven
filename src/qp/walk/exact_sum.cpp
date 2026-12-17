@@ -2,10 +2,12 @@
 // (see LICENSE).
 
 #include <algorithm>
+#include <array>
 #include <bit>
 #include <cmath>
 #include <cstdint>
 #include <initializer_list>
+#include <limits>
 
 #include <hven/detail/qp/walk/exact_sum.h>
 
@@ -244,6 +246,46 @@ ExactSign ExactAccumulator::sign() {
         }
     }
     return ExactSign::kZero;
+}
+
+double ExactAccumulator::value() {
+    const ExactSign sg = sign(); // normalizes: every digit below hi_ is in [0, 2^32)
+    if (sg == ExactSign::kRefused) {
+        return std::numeric_limits<double>::quiet_NaN();
+    }
+    if (sg == ExactSign::kZero) {
+        return 0.0;
+    }
+    // Sign-magnitude: |sum| in base-2^32 digits all in [0, 2^32), read from a copy (negating a
+    // two's-complement-like digit string: complement every digit against the borrow chain).
+    constexpr std::int64_t kBase = std::int64_t{1} << 32;
+    const bool neg = sg == ExactSign::kNegative;
+    std::array<std::int64_t, kDigits + 1> mag{};
+    for (int k = lo_; k <= hi_; ++k) {
+        mag[static_cast<std::size_t>(k)] =
+            neg ? -d_[static_cast<std::size_t>(k)] : d_[static_cast<std::size_t>(k)];
+    }
+    int top = lo_;
+    for (int k = lo_; k <= hi_; ++k) { // carry so every digit is in [0, 2^32)
+        const std::int64_t v = mag[static_cast<std::size_t>(k)];
+        const std::int64_t c = v >> 32;
+        mag[static_cast<std::size_t>(k)] = v - c * kBase;
+        mag[static_cast<std::size_t>(k) + 1] += c;
+        if (mag[static_cast<std::size_t>(k)] != 0) {
+            top = k;
+        }
+    }
+    if (mag[static_cast<std::size_t>(hi_) + 1] != 0) {
+        top = hi_ + 1; // cannot happen for a normalized positive sum; kept for safety
+    }
+    // The three leading digits (96 bits, the first nonzero): two roundings of at most u each, and
+    // the dropped tail is below 2^-64 of the leading digit's weight.
+    double v = 0.0;
+    for (int k = top; k >= std::max(lo_, top - 2); --k) {
+        v += std::ldexp(static_cast<double>(mag[static_cast<std::size_t>(k)]), 32 * (k - top));
+    }
+    v = std::ldexp(v, 32 * top + kMinExp);
+    return neg ? -v : v;
 }
 
 } // namespace hven::detail

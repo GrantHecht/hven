@@ -210,3 +210,51 @@ TEST(ExactSum, SignAgreesWithAnIntegerOracle) {
     EXPECT_GT(zeros, 1000);
     EXPECT_GT(nonzero_small, 1000);
 }
+
+// ExactAccumulator::value() (v0.2.1, the terminal certificate's exact stationarity reading): the
+// exact sum rounded once. Terms of 1e16 cancelling to 1, signs both ways, a refusal reading NaN,
+// and random cancelling sums against an integer oracle, each within 3 u of the exact value.
+TEST(ExactAccumulator, ValueIsTheExactSumRounded) {
+    using hven::detail::ExactAccumulator;
+    ExactAccumulator a;
+    EXPECT_EQ(a.value(), 0.0);
+    a.add_product({1e16});
+    a.add_product({1.0});
+    a.add_product({1e16}, /*negate=*/true);
+    EXPECT_EQ(a.value(), 1.0);
+    a.clear();
+    a.add_product({3.0, 0.1});
+    a.add_product({0.3}, /*negate=*/true);
+    // 3 fl(0.1) - fl(0.3), exactly representable: fma computes it with one rounding of an exact
+    // value, so it is the same double.
+    EXPECT_EQ(a.value(), std::fma(3.0, 0.1, -0.3));
+    a.clear();
+    a.add_product({std::ldexp(1.0, 60), 7.0});
+    a.add_product({std::ldexp(1.0, 60), 7.0}, true);
+    a.add_product({-2.5, std::ldexp(1.0, -40)});
+    EXPECT_EQ(a.value(), -2.5 * std::ldexp(1.0, -40));
+    a.add_product({kInf});
+    EXPECT_TRUE(std::isnan(a.value()));
+    std::mt19937_64 rng(20261217);
+    std::uniform_real_distribution<double> u(-1.0, 1.0);
+    for (int trial = 0; trial < 2000; ++trial) {
+        ExactAccumulator s;
+        // Integer-valued terms (exact in __int128) at scale 2^k, cancelling but for a remainder.
+        __int128 total = 0;
+        const int k = static_cast<int>(trial % 40) - 20;
+        for (int j = 0; j < 30; ++j) {
+            const auto m = static_cast<std::int64_t>(u(rng) * 9007199254740991.0);
+            s.add_product({static_cast<double>(m), std::ldexp(1.0, k)});
+            s.add_product({static_cast<double>(m), std::ldexp(1.0, k)}, true);
+        }
+        const auto rem = static_cast<std::int64_t>(u(rng) * 1e15);
+        const auto rem2 = static_cast<std::int64_t>(u(rng) * 1e15);
+        s.add_product({static_cast<double>(rem), std::ldexp(1.0, k + 60)});
+        s.add_product({static_cast<double>(rem2), std::ldexp(1.0, k)});
+        total = static_cast<__int128>(rem) * (static_cast<__int128>(1) << 60) + rem2;
+        const double want = std::ldexp(static_cast<double>(total), k);
+        const double got = s.value();
+        ASSERT_LE(std::abs(got - want), 3.0 * 0x1p-53 * std::abs(want) + 0x1p-53 * std::abs(want))
+            << "trial " << trial;
+    }
+}

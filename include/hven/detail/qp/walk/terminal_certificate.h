@@ -12,10 +12,10 @@
  * Read at every would-be kOptimal exit of QpEngine::run() and of QpEngine::refine_on_face(), and
  * ENFORCED (stage B): no kOptimal is returned on a failed certificate. In run() a failure takes
  * the bounded repairs of QpEngine::enforce_terminal_certificate (an unregularized face re-solve,
- * the returns to the walk, one inertia re-read for second order) and otherwise ends kInexact (the
- * walk's own answer, multipliers kept: certificate_reason_is_inexact) or kNumericalError (a
- * structural row, a bound, the cap); refine_on_face returns the same outcome (qp-cert-contract).
- * The verdict and readings are recorded (QpSolution::certificate,
+ * least-squares multipliers, the returns to the walk, one inertia re-read for second order) and
+ * otherwise ends kInexact (the walk's own answer, multipliers kept: certificate_reason_is_inexact)
+ * or kNumericalError (a structural row, a bound, the cap); refine_on_face returns the same outcome
+ * (qp-cert-contract). The verdict and readings are recorded (QpSolution::certificate,
  * QpCounters::diagnostics.terminal_certificate fields, the QP dump's `tcr` token).
  *
  * WHAT IT READS, on the EFFECTIVE QP (trust region folded into the box), in the QP's own units:
@@ -43,12 +43,17 @@
  *  D. lambda_i >= 0 on every row; z of the right sign for the side x sits on (the nearer finite
  *     bound; a fixed column unsigned): worst wrong-signed magnitude over the DATA scale
  *     max(1, ||g||inf, ||Hx||inf). Pass iff <= tau_D = kCertificateStationarityFactor * opt_tol.
- *  S. Stationarity on EVERY column, normwise, beyond each component's rounding floor c_i u m_i
- *     (c_i the term count, m_i the sum of the term magnitudes), over the same DATA scale (the
- *     multiplier terms are left out of the scale, so a huge multiplier cannot widen the test).
- *     The floor is excused only up to the data scale s itself (v0.2.1: multipliers of 1e70 on
- *     near-dependent rows made it excuse any residual): a column holds iff
- *     |r_i| <= tau_S s + min(c_i u m_i, s). Pass iff <= tau_S = tau_D.
+ *  S. Stationarity on EVERY column, over the DATA scale s = max(1, ||g||inf, ||Hx||inf) (the
+ *     multiplier terms are left out of the scale, so a huge multiplier cannot widen the test),
+ *     with a rounding excuse BOUNDED AT TOLERANCE LEVEL (v0.2.1): a column holds iff
+ *     R_i <= tau_S s + min(fl_i, tau_S s). fl_i = c_i u (m_i + |z_i|) is the double evaluation's
+ *     rounding floor (c_i the term count, m_i the sum of the term magnitudes). Where
+ *     fl_i <= tau_S s, R_i is |r_i| computed in double, so the returned point's true residual is
+ *     at most 3 tau_S s; where fl_i > tau_S s -- multiplier terms too large for the double reading
+ *     to say anything at tolerance level -- R_i is the EXACT residual of the returned x, lambda
+ *     and z (ExactAccumulator, rounded up), so it is at most 2 tau_S s, and an active column is
+ *     re-priced on the exact value. Pass iff <= tau_S = tau_D. (A floor capped at the data scale,
+ *     f31f55844, still let a residual as large as the gradient through.)
  *  C. sum_j max(lambda_j, 0) max(0, b_j - a_j x) + sum_i |z_i| dist_i (dist_i: x_i's distance to
  *     the bound on its side) over max(1, |f(x)|). Pass iff <= tau_C =
  *     kCertificateComplementarityFactor * feasibility_tol.
@@ -59,21 +64,31 @@
  *     and when there are any that agreement does not imply a local minimizer (the second-order
  *     report, QpSolution::second_order).
  *
+ * When S fails on a column whose floor exceeds tau_S s, the caller reads the certificate once
+ * more on least-squares multipliers fitted at the same point and working set
+ * (certificate_multiplier_fit, below) and exports them iff it then holds: multipliers inflated on
+ * near-dependent rows are replaced, necessary ones are kept, and a point that is not stationary
+ * stays refused.
+ *
  * The first condition that fails, in the order P, H, D, S, C, 2, names the reason; every failing
  * condition is recorded too (TerminalCertificate::failed). Beside D, the reading also carries
  * `dual_sign`, the wrong-signed multipliers in the NLP's absolute stationarity units (the SQP's
  * acceptance rule reads it against its own optimality_tol; it is not a condition here). Cost: two
- * products with H and with each A and their absolute-value twins; no solve.
+ * products with H and with each A and their absolute-value twins; no solve. A column read exactly
+ * costs its terms in integer arithmetic (and a column-major copy of H and A, once per reading
+ * that needs one).
  */
 
 #include <optional>
 #include <vector>
 
+#include <hven/core/solver_counters.h>
 #include <hven/core/solver_status.h>
 #include <hven/core/types.h>
 #include <hven/detail/qp/qp_problem.h>
 #include <hven/detail/qp/terminal_certificate_types.h>
 #include <hven/detail/qp/working_set.h>
+#include <hven/linear/dense_policy.h>
 #include <hven/qp/qp_types.h>
 
 namespace hven::detail {
@@ -100,6 +115,59 @@ TerminalCertificate terminal_certificate(const QpProblem &qp, const WorkingSet &
                                          const QpOptions &opts, double row_accuracy_cap,
                                          Index row_accuracy_eq_rows, bool inertia_trusted,
                                          Vec *z_repriced = nullptr);
+
+// THE LEAST-SQUARES MULTIPLIERS (v0.2.1; detail::certificate_multiplier_fit). When a failed
+// stationarity reading had a column whose rounding floor exceeds the tolerance (the multipliers'
+// terms too large to certify anything at tolerance level), the certificate is read again on
+// multipliers fitted afresh at the same point and working set: at most
+// kCertificateMultiplierRepairBudget fits per solve, each one factorization of the fit's
+// quasi-definite system plus at most kCertificateSignDrops more when a member comes out
+// wrong-signed; kCertificateMultiplierFitRegularization is the fit's Tikhonov weight on
+// unit-norm rows, and kCertificateMultiplierFitRefinements the most exact-residual refinement steps
+// on the same factor. Charged to diagnostics.terminal_certificate.resolves
+// (an adoption to resolve_adoptions).
+constexpr Index kCertificateMultiplierRepairBudget = 2;
+constexpr Index kCertificateSignDrops = 2;
+constexpr double kCertificateMultiplierFitRegularization = 1e-10;
+constexpr Index kCertificateMultiplierFitRefinements = 10;
+/// The exact-residual refinement stops once every fitted column's exact residual is within this
+/// fraction of the tolerance level tau_S s.
+constexpr double kCertificateMultiplierFitTarget = 0.1;
+
+/// @brief THE LEAST-SQUARES MULTIPLIERS (v0.2.1; S above): multipliers fitted at the FIXED point
+///        @p x on the working set @p ws.
+///
+/// The unknowns are every equality row and every working inequality row, each scaled to unit
+/// norm over the fit's columns F -- the columns neither pinned nor exactly on a bound of the
+/// effective box (those carry a free z, which the certificate's step 0 prices from the answer).
+/// The fit is min ||(Hx + g)_F + M y||^2 + rho ||y||^2, M = A_F' D (D the unit-norm scaling,
+/// rho = kCertificateMultiplierFitRegularization), solved through the quasi-definite system
+/// [I, M; M', -rho I] in a local KktFactor (hven::linear), then refined on the same factor against
+/// the EXACT stationarity residual of the current multipliers (ExactAccumulator; at most
+/// kCertificateMultiplierFitRefinements steps, the best vector kept): mixed-precision iterative
+/// refinement, so the multipliers become as accurate as binary64 allows even where their terms
+/// are far larger than the gradient (SAWPATH qp1: 137x the tolerance at the walk's multipliers,
+/// 1e-2 of it refined, in an offline replay of the same refinement). The refinement starts from
+/// zero (the Tikhonov solution) and, when that does not reach kCertificateMultiplierFitTarget of
+/// tau_S s, again from the multipliers @p lambda_e, @p lambda_i hold on entry (Tikhonov leaves a
+/// necessary component on a direction of singular value below sqrt(rho) at zero; a correction
+/// from multipliers that carry it keeps it); the smaller exact residual wins. The
+/// unit-norm scaling makes the fit minimize the TERMS a_j lambda_j, not the multipliers: a
+/// necessary multiplier on a row of tiny norm keeps its size (ALLINITC: 2.2e9 on a row of norm
+/// 1.3e-8 balances g = 28), and a direction of singular value below sqrt(rho) stays near zero (so
+/// the 1e70 that near-dependent rows of norm 1e-35 allow is never produced). A wrong-signed
+/// working row or active column (past tau_D of the data scale) leaves the fit -- the row at
+/// lambda = 0, the column into F at z = 0 -- and it is taken again, at most kCertificateSignDrops
+/// times; on a degenerate face this is a heuristic, not NNLS, so it can miss a right-signed
+/// vector (a completeness loss, never a false pass). Nothing is certified here: the caller reads
+/// the certificate on the result. Reads @p lambda_e and @p lambda_i on entry (sized me, mi, else
+/// std::invalid_argument) and overwrites them (zero off the fit); each
+/// factorization increments @p factorizations and counters.diagnostics.terminal_certificate
+/// .resolves. False when a factorization fails or the fit is not finite.
+bool certificate_multiplier_fit(const QpProblem &qp, const WorkingSet &ws, const Vec &x,
+                                int threads, hven::linear::DensePolicy dense, const QpOptions &opts,
+                                Vec &lambda_e, Vec &lambda_i, Index &factorizations,
+                                QpCounters &counters);
 
 /// @brief RULING 5's EXPORT (stage B), on a CERTIFIED point whose z is the re-priced z the
 ///        certificate read: a column @p bound_state leaves kFree that carries a non-zero z sits

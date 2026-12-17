@@ -68,9 +68,22 @@ struct TerminalCertificate {
     double cap = std::numeric_limits<double>::infinity();
     double cap_residual = 0.0;
     double cap_floor = 0.0;
-    /// S: max_i max(0, |r_i| - min(c_i u m_i, s)) / s, s = max(1, ||g||inf, ||Hx||inf),
-    /// over every column, r with the re-priced z.
+    /// S: max_i max(0, R_i - min(fl_i, tau_S s)) / s, s = max(1, ||g||inf, ||Hx||inf), over every
+    /// column, r with the re-priced z; fl_i = c_i u (m_i + |z_i|) the double evaluation's rounding
+    /// floor, R_i = |r_i| computed in double where fl_i <= tau_S s and the EXACT |r_i| (rounded up)
+    /// where fl_i > tau_S s. Holds at tau_S: every certified column's true residual is within
+    /// 3 tau_S s.
     double stationarity = 0.0;
+    /// S's largest floor over the tolerance level, max_i fl_i / (tau_S s); > 1 iff some column
+    /// was read exactly (`exact_columns` of them).
+    double floor_ratio = 0.0;
+    Index exact_columns = 0;
+    /// THE LEAST-SQUARES MULTIPLIERS (QpEngine::certificate_multiplier_repair): the
+    /// factorizations spent at this exit computing them (also counted in
+    /// diagnostics.terminal_certificate.resolves), and whether the exported multipliers are
+    /// theirs (the walk's failed the certificate, these hold it).
+    Index multiplier_repairs = 0;
+    bool multipliers_repaired = false;
     /// D: the worst wrong-signed multiplier (lambda_i < 0; z against the side x sits on; a fixed
     /// column unsigned) over the same data scale.
     double sign = 0.0;
