@@ -282,8 +282,8 @@ over the problems both settings solve). The SQP keys below did not pass it and s
   certificate's stationarity reading subtracts each column's rounding floor fl_i = c_i u m_i, the
   error bound of evaluating the residual in double, and m_i sums the magnitudes of the terms,
   multiplier terms included. On a face whose equality rows are numerically dependent (MSS1, majors
-  16-30: 73 rows of rank 56, rows of norm down to 1e-35) the certificate's own unregularized face
-  re-solve, and the terminal mu-free rescue, return multipliers of 1e70 and more: the floor (8e20)
+  16-30: 73 rows of norms 1e-35 to 2) the certificate's own unregularized face re-solve, and the
+  terminal mu-free rescue, return multipliers of 1e70 and more on MKL Pardiso: the floor (8e20)
   then excused any residual (1.8e19), and the walk returned kOptimal at q = 1.33 where the optimum
   is -0.14 (best-multiplier stationarity 0.96 of the data scale). The rounding excuse is now bounded
   at the tolerance itself: a column holds iff R_i <= tau_S s + min(fl_i, tau_S s), where R_i is the
@@ -295,8 +295,12 @@ over the problems both settings solve). The SQP keys below did not pass it and s
   regularized, refined against exact residuals, sign-violating members dropped up to twice; at most
   two fits per solve, one factorization each, counted in
   `diagnostics.terminal_certificate.resolves`, an adoption in `resolve_adoptions`), which are
-  exported iff the whole certificate then holds. The MSS1 answers leave kInexact (the walk's own
-  gray-row point). An audit of every kOptimal main-QP answer on the development problems
+  exported iff the whole certificate then holds. On MKL Pardiso the MSS1 answers leave kInexact
+  (the walk's own gray-row point). On Apple Accelerate, whose LDL^T solves the same face as a
+  nonsingular KKT system, majors 16 and 30 end kOptimal at the exact KKT point of the stored data --
+  the QP's unique solution, H being positive definite with equality rows only -- certified on its
+  returned multipliers (1e13 to 1e23 on rows of norm 1e-14 to 1e-23; exact residual 1.5e-11 of the
+  data scale at major 16). An audit of every kOptimal main-QP answer on the development problems
   (experimental keys off; 2172 with the exact Hessian, 3104 quasi-Newton) against the
   original QP data with the best sign-admissible multipliers found these 15 MSS1 answers and no
   other failing one; replayed under the final rule, 10 answers read some column exactly (ALLINITC,
