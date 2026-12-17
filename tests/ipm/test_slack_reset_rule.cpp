@@ -9,6 +9,7 @@
 // The kernel is tested on its own; the solver is observed through the KKT hook, which sees the
 // committed point (XSL) and its completed residual (RHS) after the iteration top's completion.
 
+#include <algorithm>
 #include <cmath>
 #include <limits>
 #include <memory>
@@ -279,6 +280,75 @@ TEST(SlackResetRule, ATinySlacksBoundIsRelaxedAndItsResidualKept) {
         EXPECT_NEAR(r1[i], r0[i], 4.0 * eps * hven::detail::kSlackMove) << i;
     EXPECT_GT(relax[0], 0.0);
     EXPECT_GT(relax[1], 0.0);
+}
+
+// The commit site of that relaxation (the solver, under the 0.2.1 default's rule 2). min -K x
+// s.t. x <= 1: the row's multiplier tends to K, so the barrier's slack target mu / K lies below
+// eps_mach min(1, mu) for K = 1e17, and the fraction to the boundary takes the slack there in a
+// few steps. Every iteration top must carry a slack of at least eps_mach min(1, mu): the site
+// relaxes the bound of a slack the step left below it.
+struct LinearPullToBound final : hven::Nlp {
+    static constexpr double kPull = 1.0e17;
+    hven::NlpDimensions dimensions() const override { return {1, 1, 1, 1}; }
+    void bounds(hven::VecRef xl, hven::VecRef xu, hven::VecRef gl, hven::VecRef gu) const override {
+        const double inf = std::numeric_limits<double>::infinity();
+        xl << -inf;
+        xu << inf;
+        gl << -inf;
+        gu << 1.0;
+    }
+    double eval_f(hven::ConstVecRef x) const override { return -kPull * x[0]; }
+    void eval_grad_f(hven::ConstVecRef, hven::VecRef g) const override { g << -kPull; }
+    void eval_g(hven::ConstVecRef x, hven::VecRef g) const override { g << x[0]; }
+    void jacobian_structure(hven::IndexVecRef r, hven::IndexVecRef c) const override {
+        r << 0;
+        c << 0;
+    }
+    void eval_jacobian(hven::ConstVecRef, hven::VecRef v) const override { v << 1.0; }
+    void hessian_structure(hven::IndexVecRef r, hven::IndexVecRef c) const override {
+        r << 0;
+        c << 0;
+    }
+    void eval_hessian(hven::ConstVecRef, double, hven::ConstVecRef, hven::VecRef v) const override {
+        v << 0.0;
+    }
+    std::string name() const override { return "LinearPullToBound"; }
+};
+
+TEST(SlackResetRule, TheCommittedPointCarriesNoSlackBelowTheRelaxationThreshold) {
+    IpmOptions o; // the 0.2.1 default: rule 2
+    o.common.verbosity = hven::Verbosity::kSilent;
+    o.common.threads = 1;
+    o.common.max_iterations = 60;
+    o.phases = {hven::IpmPhase::kOptimize};
+    const auto program = hven::detail::make_nlp_program(std::make_shared<LinearPullToBound>());
+    hven::IpmSolver solver(o);
+    // XSL = [x, s, lambda]; the hook sees each iteration's point, after the commit.
+    std::vector<double> slacks;
+    solver.set_kkt_hook([&](int, double, hven::detail::ConstEigenRef<Eigen::VectorXd> xsl, double,
+                            hven::detail::ConstEigenRef<Eigen::VectorXd>,
+                            hven::detail::ConstEigenRef<Eigen::VectorXd>,
+                            Eigen::SparseMatrix<double, Eigen::RowMajor> &) {
+        slacks.push_back(xsl[1]);
+        return 0;
+    });
+    const hven::IpmResult r =
+        solver.solve(hven::detail::problem_ref(*program), Eigen::VectorXd::Zero(1));
+    ASSERT_GT(slacks.size(), 3u) << r.message;
+    EXPECT_TRUE(r.x.allFinite());
+    // The relaxation threshold of a commit is eps_mach min(1, mu) at the step's barrier parameter;
+    // the smallest barrier parameter of the solve bounds every one of them from below.
+    double mu_min = std::numeric_limits<double>::infinity();
+    for (const hven::IterationRecord &row : r.history)
+        if (row.ipm)
+            mu_min = std::min(mu_min, row.ipm->mu);
+    ASSERT_TRUE(std::isfinite(mu_min) && mu_min > 0.0);
+    const double s_min = std::numeric_limits<double>::epsilon() * std::min(1.0, mu_min);
+    const double smallest = *std::min_element(slacks.begin(), slacks.end());
+    EXPECT_LT(smallest, std::numeric_limits<double>::epsilon())
+        << "non-vacuous: the slack reached the relaxation range";
+    EXPECT_GE(smallest, s_min) << "a committed slack lies below eps_mach mu: the bound was not "
+                                  "relaxed";
 }
 
 } // namespace

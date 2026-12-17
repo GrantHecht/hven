@@ -24,6 +24,7 @@
 #include <hven/ipm/ipm_solver.h>
 #include <hven/model/nlp.h>
 
+#include "step_residual_fixture.h"
 #include "support/ipm_row_view.h"
 #include "support/ipm_v020_search.h"
 
@@ -136,6 +137,28 @@ TEST(PublishedInertiaCorrection, EveryShiftFollowsAlgorithmIcUnderTheNewSearch) 
                           "ipm.acceptance_reset_on_free_mu", "ipm.perturbed_pivot_curvature_test"})
         o.experimental.set(k, "true");
     expect_algorithm_ic_shifts(run(with_key(o)));
+}
+
+// The perturbed-pivot curvature guard's re-runs under the key take Algorithm IC's next trial, not
+// the v0.2.0 ladder's (max(initial, 8 x) then 64 x): on the duplicated circle rows (singular KKT,
+// perturbed pivots on the sparse arm) the guard fails the curvature test, and every shifted row's
+// total is still the IC sequence.
+TEST(PublishedInertiaCorrection, TheCurvatureGuardsShiftsFollowAlgorithmIc) {
+    IpmOptions o; // the 0.2.1 default: both keys on
+    o.common.verbosity = hven::Verbosity::kSilent;
+    o.common.threads = 1;
+    o.phases = {hven::IpmPhase::kOptimize};
+    o.linear.dense_policy = hven::linear::DensePolicy::kNever;
+    hven::IpmSolver solver(o);
+    RowSink sink;
+    solver.attach_trace(&sink);
+    hven::Problem problem(std::make_shared<hven_test_step_residual::CircleRows>(2));
+    SolveRun r;
+    r.result = solver.solve(problem, (Eigen::VectorXd(2) << 1.5, 0.5).finished());
+    r.rows = sink.rows;
+    ASSERT_GT(hven_test_step_residual::counter(r.result, "ipm.curvature_test_failures"), 0)
+        << "vacuous: the guard never re-ran the factorization";
+    expect_algorithm_ic_shifts(r);
 }
 
 // IC-1: every iteration factorizes the unshifted matrix before any trial, so an iteration takes

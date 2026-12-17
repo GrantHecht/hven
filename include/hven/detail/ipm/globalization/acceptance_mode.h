@@ -40,8 +40,9 @@ inline constexpr double kLineSearchAlphaMinFloor = 1.0e-12;
 
 /// @brief The most trials one ladder tests under the experimental key `ipm.line_search_alpha_min`,
 /// whatever advanced.backtrack_divisor is. The minimum step alone bounds a ladder at
-/// 1 + ceil(ln(1/alpha_min) / ln(divisor)) trials -- 40 at the default divisor 2 and the floor
-/// 1e-12, but about 27,600 at a divisor of 1.001. This bound keeps the cost of one ladder
+/// 1 + floor(ln(1/alpha_min) / ln(divisor)) trials (a rung divisor^-j is tested while it is at
+/// least alpha_min) -- 40 at the default divisor 2 and the floor 1e-12 (1 down to 2^-39), but
+/// about 27,600 at a divisor of 1.001. This bound keeps the cost of one ladder
 /// independent of the divisor; it binds only for divisors below about 1.32 (where 100 trials
 /// stop short of 1e-12), and a ladder it ends is a failed ladder like any other.
 inline constexpr int kLineSearchMaxTrials = 100;
