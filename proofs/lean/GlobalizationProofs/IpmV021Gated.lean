@@ -4,9 +4,32 @@ import GlobalizationProofs.IpmV021A7
 # The stricter (gated) filter update of the v0.2.1 line search
 
 **Status: PROVED; UNREVIEWED (PROCESS rule 2).** Kind (B): theorems about an ABSTRACT rule. The
-rule is the one the option for the stricter update selects on the code path with
-`ipm.line_search_alpha_min` on; the option's name and its code anchors are not fixed yet (no
-commit pin: the code is being added), so this module cites no code line.
+rule is the one `ipm.filter_augment_above_theta_min` (experimental key 27, off by default; the
+stricter update) selects on the code path with `ipm.line_search_alpha_min` on; the key is refused
+when `ipm.line_search_alpha_min` is off.
+
+**Code anchors, commit `b9d121bbd`** (read against the definitions below; each was checked to do
+what the Lean definition says):
+* `src/ipm/ipm_solver.cpp:1269-1278`: only under `ipm.line_search_alpha_min`, the solver calls
+  `set_published_filter_augmentation(!filter_augment_above_theta_min)`. Key off: the published
+  rule (`A7Keep`, `CommitA7`); key on: the stricter rule (`CaseIKeep`, `CommitGated`).
+* `src/ipm/ipm_options.cpp:373-380`: `validate()` refuses the key while
+  `ipm.line_search_alpha_min` reads false (off it every H-type accept already augments), so
+  `CommitGated` is only ever the relation on the `CommitA7` acceptance path.
+* `src/ipm/ipm_solver_globalization.cpp:2304-2312`: an accept by the gated switching condition
+  (`θ ≤ θ_min` and (19)) plus Armijo (20) sets the A-7 verdict true and leaves the filter
+  unchanged, whatever the key (`CaseIKeep`, contained in both rules; `keepBetween_caseI`).
+* `src/ipm/ipm_solver_globalization.cpp:2321-2341`: every other accept is H-type; its verdict is
+  the flag AND ungated (19) AND (20). With the key on the flag is false, so the verdict is false
+  (`CaseIKeep` fails for every accept from `θ_k > θ_min`: `commitGated_closed_aug`); with it off
+  the verdict is the published test (`A7Keep`).
+* `src/ipm/ipm_solver_globalization.cpp:2707-2711`: the filter is augmented iff `h_type` and not
+  the verdict (the keep/augment split of `ladderKeep`/`ladderAug`/`socKeep`/`socAug`).
+* `src/ipm/ipm_solver_globalization.cpp:1795-1803`: an accepted second-order correction goes
+  through the same acceptance with the original step and slope (`socKeep`/`socAug`).
+* `include/hven/detail/ipm/globalization/switching_acceptance.h:162-163` (the setter),
+  `:242-247` (the verdict); `filter_acceptance.h:116-122` (the rule's statement);
+  `include/hven/detail/core/experimental_registry.h:385` (key 27).
 
 **The rule.** Acceptance, the `α_min` rule, the second-order correction and restoration are those
 of `IpmV021A7` (`AccG`, `AccPtG`, `SocReachedG`, the same constructors). Only the filter update

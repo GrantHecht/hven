@@ -1957,7 +1957,7 @@ batches, review of `09e676d70`).** Statements first: `notes/ipm-ls-termination-s
   test on the original data. **[Corrected in repair round 2 (review finding B1): true of the
   ACCEPTANCE tests only. The commit relations on gated data augment the filter on every Case-II
   accept; WB06 A-7 and Ipopt augment only when (19) without the gate or (20) fails at the accepted
-  step. So the gated `Commit`/`CommitS` were NOT WB06's rule, nor any hven code path [Updated 2026-12-17, stricter-update option: the stricter update, augment on every Case-II accept, is again a code path, as an option: the option for the stricter update, with `ipm.line_search_alpha_min` on. Its relation is `IpmV021Gated.CommitGated` (`CommitA7`'s acceptance with N1/N3, `α_min` rule, second-order correction and restoration), not these removed relations; A-7 stays the default.]; the
+  step. So the gated `Commit`/`CommitS` were NOT WB06's rule, nor any hven code path [Updated 2026-12-17, stricter-update option: the stricter update, augment on every Case-II accept, is again a code path, as an option: `ipm.filter_augment_above_theta_min` (experimental key 27, off by default; the stricter update), with `ipm.line_search_alpha_min` on (anchors at `b9d121bbd` in the entry "The stricter filter update as an option" below). Its relation is `IpmV021Gated.CommitGated` (`CommitA7`'s acceptance with N1/N3, `α_min` rule, second-order correction and restoration), not these removed relations; A-7 stays the default.]; the
   statements about them (`commitSG_none_cases`, `v021SG_*`, `v021G_theorem2`) were removed. See
   the repair-round-2 entry.]** Proved for the gated rule (hypotheses on the original data):
   `ls_terminates_alphaMin_gated`, `ls_capped_floored_gated`, `lsOut_restore_theta_pos23_gated`,
@@ -2001,7 +2001,7 @@ contract rows: `contracts/ipm-v021-targets.md` (d), `contracts/ipm-ls-terminatio
   `v021S_liminf_of`; `FilterCriticality.*_of` (the reviewed `wb_fTail_false`,
   `wb_fTail_crit_tendsto`, `wb_nonopt_eventually_fstep`, `wb_theorem2` keep their statements; their
   proofs now go through the `_of` forms, which take the run facts instead of `FilterInit`).
-- **Removed** [Updated 2026-12-17, stricter-update option: the stricter update, augment on every Case-II accept, is again a code path, as an option: the option for the stricter update, with `ipm.line_search_alpha_min` on. Its relation is `IpmV021Gated.CommitGated` (`CommitA7`'s acceptance with N1/N3, `α_min` rule, second-order correction and restoration), not these removed relations; A-7 stays the default.] (they matched neither WB06 A-7 nor the on-key code; with `ipm.line_search_alpha_min`
+- **Removed** [Updated 2026-12-17, stricter-update option: the stricter update, augment on every Case-II accept, is again a code path, as an option: `ipm.filter_augment_above_theta_min` (experimental key 27, off by default; the stricter update), with `ipm.line_search_alpha_min` on (anchors at `b9d121bbd` in the entry "The stricter filter update as an option" below). Its relation is `IpmV021Gated.CommitGated` (`CommitA7`'s acceptance with N1/N3, `α_min` rule, second-order correction and restoration), not these removed relations; A-7 stays the default.] (they matched neither WB06 A-7 nor the on-key code; with `ipm.line_search_alpha_min`
   off the untested rung is committed only with restoration off, `switching_acceptance.h:104-108`
   @ `f17626a06`, otherwise recovery takes the exhausted ladder; the off-key filter update IS "every
   h-type accept augments", so what differs off the key is the second-order correction, run after
@@ -2055,9 +2055,17 @@ the per-entry and per-file "UNREVIEWED" tags of these modules and entries are re
 
 **2026-12-17 (append, UNREVIEWED — the stricter filter update as an option).** Statements:
 `notes/ipm-ls-termination-statements.md`, section "The stricter filter update as an option";
-contract rows: `contracts/ipm-v021-targets.md` (e). No code pin: the option for the stricter
-update (name not fixed) is being added on the code path with `ipm.line_search_alpha_min` on;
-A-7 stays the default.
+contract rows: `contracts/ipm-v021-targets.md` (e). The option is
+`ipm.filter_augment_above_theta_min` (experimental key 27, off by default; the stricter update),
+on the code path with `ipm.line_search_alpha_min` on; A-7 stays the default.
+Code anchors at `b9d121bbd` (each read against the Lean definition; none disagrees):
+`src/ipm/ipm_solver.cpp:1269-1278` (only under `ipm.line_search_alpha_min`, `set_published_filter_augmentation(!filter_augment_above_theta_min)`: key off is `A7Keep`, key on is `CaseIKeep`);
+`src/ipm/ipm_options.cpp:373-380` (the key is refused when `ipm.line_search_alpha_min` is off, so `CommitGated` is always on the `CommitA7` acceptance path);
+`src/ipm/ipm_solver_globalization.cpp:2304-2312` (an accept by the gated switching condition and Armijo keeps the filter, whatever the key: `CaseIKeep`);
+`:2321-2341` (every other accept is H-type; its verdict is flag AND ungated (19) AND (20), so with the key on it is false and the filter is augmented: `commitGated_closed_aug`; with the key off it is the published test);
+`:2707-2711` (augment iff `h_type` and not the verdict: the keep/augment split);
+`:1795-1803` (an accepted second-order correction is judged by the same acceptance with the original step and slope: `socKeep`/`socAug`);
+`switching_acceptance.h:162-163` and `:242-247`, `filter_acceptance.h:116-122`, `experimental_registry.h:385` (setter, verdict, rule statement, key 27).
 - **`IpmV021Gated`.** `CaseIKeep` (keep iff the accepted step is a Case-I step: `θ(x_k) ≤ θ_min`,
   (19), (20)); `KeepBetween` (`CaseIKeep ⊆ K ⊆ A7Keep`); `CommitK K`, the commit relation of
   `CommitA7` with the keep-predicate as a parameter; `CommitGated := CommitK CaseIKeep`,

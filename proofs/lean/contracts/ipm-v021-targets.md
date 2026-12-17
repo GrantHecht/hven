@@ -101,18 +101,20 @@ no row here covers those outcomes, nor the code's ladder stop at `kLineSearchMax
 | `v021A_no_cycle`, `v021A_theta_tendsto` (`0 ≤ θ_min`, `hfin`, IL1, IL3, IL4) | as (c) | as (c) |
 | `v021A_theorem2` (`0 < θ_min`; IL1–IL4, IL7θ, IL7φ; NEW `hcoh`) | as `v021S_theorem2`, plus `hcoh`: at `θ_k ≤ θ_min` every trial in `(0, 1]` the ungated test would accept is evaluable | `hcoh`: NOT assertable as stated (it quantifies over untried steps); the rest as (c) |
 
-## (e) `GlobalizationProofs/IpmV021Gated.lean` — the stricter filter update (2026-12-17; UNREVIEWED; code pin: none yet)
+## (e) `GlobalizationProofs/IpmV021Gated.lean` — the stricter filter update (2026-12-17; UNREVIEWED; code pin `b9d121bbd`)
 
-The rule selected by the option for the stricter update, with `ipm.line_search_alpha_min` on. The
-option's name and its code anchors are not fixed yet; every row below is to be pinned when they
-are. Acceptance, `α_min`, second-order correction and restoration are (d)'s; only the update
+The rule selected by `ipm.filter_augment_above_theta_min` (experimental key 27, off by default;
+the stricter update), with `ipm.line_search_alpha_min` on (the key is refused without it,
+`src/ipm/ipm_options.cpp:373-380`). Every row below is pinned at `b9d121bbd`; the key's wiring is
+`src/ipm/ipm_solver.cpp:1269-1278` (`set_published_filter_augmentation(!key)` only under
+`ipm.line_search_alpha_min`). Acceptance, `α_min`, second-order correction and restoration are (d)'s; only the update
 differs. Exact reals; the code's comparisons are floating point (rule 7).
 
 | Hypothesis / conclusion | Assert or test shape | Assertable? |
 |---|---|---|
-| `CaseIKeep` / `CommitGated` (`CommitK` at `CaseIKeep`) | after every accept the filter is augmented iff the accept was NOT by Case I (`θ_k ≤ θ_min`, (19), (20)); with `θ_min > 0` every Case-II accept augments | yes (trace: record `θ_k`, θ_min, the accept type and whether the filter grew) |
-| where the rules differ (`commitGated_closed_aug`) | an accept at `θ_k > θ_min` augments the filter even when (19) and (20) hold (under (d) it would not) | yes (trace) |
-| where the rules agree (`commitK_open_commitA7`, `commitA7_open_commitK`) | at `θ_k ≤ θ_min` the filter update equals (d)'s | yes (trace, both options on the same run prefix) |
-| `v021G_T1`, `v021G_T1_mono` | as `v021A_T1` | as (d) |
-| `v021G_no_cycle`, `v021G_theta_tendsto` (`0 ≤ θ_min`, `hfin`, IL1, IL3, IL4) | as (d) | as (d) |
-| `v021G_theorem2` (`0 < θ_min`, `hcoh`, IL1–IL4, IL7θ, IL7φ) | as `v021A_theorem2` | `hcoh`: NOT assertable as stated; the rest as (c) |
+| `CaseIKeep` / `CommitGated` (`CommitK` at `CaseIKeep`) | after every accept the filter is augmented iff the accept was NOT by Case I (`θ_k ≤ θ_min`, (19), (20)); with `θ_min > 0` every Case-II accept augments | after every accept the filter grew iff the accept was H-type (`ipm_solver_globalization.cpp:2321-2341`: verdict = flag AND ungated (19) AND (20), flag false with the key on, so false), and stayed unchanged iff it was F-type (gated (19) and (20): `:2304-2312`); the split is `:2707-2711` (`h_type && !verdict`); an accepted second-order correction is judged the same way at the original step and slope (`:1795-1803`) | yes (trace: record `θ_k`, θ_min, the accept type and whether the filter grew) |
+| where the rules differ (`commitGated_closed_aug`) | an accept at `θ_k > θ_min` augments the filter even when (19) and (20) hold (under (d) it would not) | an H-type accept (`ipm_solver_globalization.cpp:2321-2341`) with the key on and ungated (19), (20) true still augments (`:2707-2711`); with the key off the same accept leaves the filter unchanged (`:2333-2337`) | yes (trace) |
+| where the rules agree (`commitK_open_commitA7`, `commitA7_open_commitK`) | at `θ_k ≤ θ_min` the filter update equals (d)'s | at `θ_k ≤ θ_min` the ungated and gated (19) coincide, so the key-off and key-on verdicts agree (`ipm_solver_globalization.cpp:2304-2312`, `:2333-2337`); the key changes the verdict only above `θ_min` (`filter_acceptance.h:116-122`) | yes (trace, both options on the same run prefix) |
+| `v021G_T1`, `v021G_T1_mono` | as `v021A_T1`, on the stricter rule: after every unlabelled commit the iterate is not in the updated filter (the augmenting branch stores the current pair, `ipm_solver_globalization.cpp:2707-2711`; the keep branch is only taken after (19), (20)) | as (d) |
+| `v021G_no_cycle`, `v021G_theta_tendsto` (`0 ≤ θ_min`, `hfin`, IL1, IL3, IL4) | as (d); the filter update they read is the one anchored in the first row (`src/ipm/ipm_solver.cpp:1269-1278`, `ipm_solver_globalization.cpp:2707-2711`) | as (d) |
+| `v021G_theorem2` (`0 < θ_min`, `hcoh`, IL1–IL4, IL7θ, IL7φ) | as `v021A_theorem2`; the update is the one anchored in the first row (`ipm_solver_globalization.cpp:2304-2341`, `:2707-2711`) | `hcoh`: NOT assertable as stated; the rest as (c) |
