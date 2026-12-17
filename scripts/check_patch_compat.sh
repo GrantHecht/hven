@@ -141,9 +141,26 @@ if ! cmake --build "$C/build" -j "$JOBS" > "$C/build.log" 2>&1; then
     tail -30 "$C/build.log"
     echo "check_patch_compat: FAIL: the base's consumer does not compile or link against the candidate"
     bad=1
-elif ! "$C/build/consumer"; then
-    echo "check_patch_compat: FAIL: the base's consumer fails against the candidate library"
-    bad=1
+else
+    # The consumer counts failures and runs EVERY check to its end (it never stops at the first),
+    # so a non-zero exit is judged on its whole output. Exit 1 whose failure lines are exactly the
+    # default changes this tree declares (tests/compat/declared_default_changes.txt, scripts/
+    # declared_defaults.py) is accepted; any other failure, a missing declared one, a crash or a
+    # signal (any other exit status) is not.
+    "$C/build/consumer" > "$C/consumer.out" 2>&1
+    rc=$?
+    cat "$C/consumer.out"
+    if [ $rc -ne 0 ]; then
+        DECL="$REPO/tests/compat/declared_default_changes.txt"
+        [ -f "$DECL" ] || DECL=/dev/null
+        if [ $rc -eq 1 ] && out=$(python3 -I "$REPO/scripts/declared_defaults.py" consumer "$DECL" "$C/consumer.out"); then
+            echo "$out"
+        else
+            echo "$out"
+            echo "check_patch_compat: FAIL: the base's consumer fails against the candidate library (exit $rc)"
+            bad=1
+        fi
+    fi
 fi
 
 # 4. The manifests.

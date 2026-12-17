@@ -27,7 +27,10 @@ hven is 0.x, a major release from 1.0.0.
   A default change is declared in `tests/compat/declared_default_changes.txt` (header, member, old
   and new value, and the member's options-dump line); the script refuses a default change that is
   not declared, a declaration the range does not contain, and a declared member the CHANGELOG
-  section does not name. An object compiled against an earlier
+  section does not name.
+  `scripts/check_patch_compat.sh` accepts the earlier release's consumer failing only on exactly
+  the declared defaults (the library's new value against the old one compiled into the object);
+  every other check of that consumer, the layout and the symbols must still pass. An object compiled against an earlier
   patch's installed headers must link against the later `libhven.a` and behave as the later
   release documents (`scripts/check_patch_compat.sh`, which runs `tests/compat/consumer.cpp`).
   The ABI manifest (`scripts/abi_manifest.sh`, `tests/compat/abi_layout.cpp`) records the size and
