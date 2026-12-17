@@ -39,6 +39,7 @@ set(_hven_ipm_sources
     test_funnel_klv.cpp
     test_published_multiplier_estimate.cpp
     test_step_residual_test.cpp
+    test_duplicated_equality_rows.cpp
     test_relax_inequality_rows.cpp
     test_proximal_restoration.cpp
     test_recovery_dispatch_gate.cpp
