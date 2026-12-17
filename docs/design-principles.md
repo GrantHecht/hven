@@ -60,6 +60,13 @@ into exactly one of three classes, and handled accordingly:
    safeguard that restores the guarantee in the limit (for example, a fallback
    to the faithful rule after a bounded number of uses).
 
+An example of the first class: in 0.2.1 the interior-point default search became Waechter and
+Biegler 2006's (Ipopt's): a line search that never commits an untested step, nested l1
+restoration, the monotone barrier schedule and Algorithm IC's inertia correction. Measured against
+the v0.2.0 search on 142 problems it solves 2 more and gives no wrong answer (v0.2.0 gave one).
+The v0.2.0 search stays selectable through the experimental keys, as a measured alternative, not
+as the default.
+
 Where no theory exists for something hven does, develop it. A component with no
 theory behind it is not exempt from these rules; it is the most urgent case of
 them.

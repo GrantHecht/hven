@@ -2,6 +2,36 @@
 
 ### Unreleased (0.2.1)
 
+- **Changed: the interior-point default search is Waechter-Biegler 2006 / Ipopt's.** `IpmOptions{}`
+  runs the filter (unchanged) with `advanced.restoration_mode = kL1Nested` (was kOff),
+  `advanced.max_second_order_corrections = 4` (was 0), `barrier_initial = 0.1` (was 1e-3), the
+  experimental keys `ipm.line_search_alpha_min`, `ipm.barrier_model_slope`,
+  `ipm.perturbed_pivot_curvature_test`, `ipm.primal_divergence_test`,
+  `ipm.undamped_bound_multiplier_step`, `ipm.slack_multiplier_clamp`, `ipm.monotone_barrier`,
+  `ipm.published_inertia_correction` and `ipm.step_residual_test` on, and `ipm.slack_reset_rule = 2`.
+  No option was added, removed or renamed. Measured against v0.2.0 on 142 problems, cold starts:
+  - solved (optimal or acceptable) 132 against 130; wrong answers 0 against 1 (hs025: v0.2.0
+    stopped "optimal" at objective 32.8; the minimum is 0);
+  - newly solved ACOPR57, MSS1, MSS2, NET3; no longer solved BRITGAS and CRESC100 (iteration
+    limit); BURKEHAN ends infeasible where it ended diverging;
+  - typical iterations (geometric mean of the per-problem ratio, problems both solve): 42 % fewer
+    on the CUTEst set (16 problems; median 83.5 to 38), 2 % fewer on the small dense set (90;
+    median 15.5 to 15), 23 % more on the 22 small Hock-Schittkowski problems (median 9.5 to 10);
+  - 10 problems end at another local minimum: lower objective on 8 (BT7, FLETCHER, LOOTSMA,
+    READING8, STEENBRC, STEENBRE, STEENBRG, hs025), higher on 2 (DECONVC, HS108);
+  - a converged solve ends at the monotone schedule's barrier floor, min(tolerances) / 11, where
+    v0.2.0 went to about 1e-12; on the examples the answers agree with v0.2.0's to about 1e-7.
+  Configurations that select another strategy keep it: under `acceptance_mode = kClassicMerit`
+  (presets `classic`, `soc_recovery_l1`, `soc_proximal`) every key above reads its v0.2.0 value when
+  unset; under `barrier_governor_mode = kClassicAdaptive` or a `kProbe` barrier mode an unset
+  `ipm.monotone_barrier` is off. Under `ipm.primal_divergence_test`
+  `termination.divergence_stationarity_tol` and `divergence_complementarity_tol` end a solve only
+  when set below their default. The options reference marks every option the new search does not
+  read. A warm start begins at `barrier_initial` too; set it smaller for a warm start near a
+  solution.
+  To run the v0.2.0 search: `barrier_initial = 1e-3`, `advanced.restoration_mode = kOff`,
+  `advanced.max_second_order_corrections = 0`, the nine keys `false` and
+  `ipm.slack_reset_rule = 0`. That reproduces v0.2.0 bit for bit.
 - **Fixed (`advanced.restoration_mode = l1_nested`): `return_best` before the first recorded
   best iterate.** A phase that entered restoration before its best-iterate tracker recorded a row
   substituted an empty best iterate and crashed; now nothing is substituted and the result
@@ -64,7 +94,7 @@
   multipliers on the slacks), and the estimate is discarded (equality multipliers start at 0)
   when the max-norm of its multipliers exceeds 1e3 (Ipopt's constr_mult_init_max) or the problem
   is square. Id 22 is the SQP branch's key.
-- **Added: experimental `ipm.step_residual_test` (id 25; off by default).** Waechter-Biegler
+- **Added: experimental `ipm.step_residual_test` (id 25; on by default, above).** Waechter-Biegler
   2006 Sec. 3.10 / Ipopt's PDFullSpaceSolver: every step solve on the sparse KKT factorization is
   refined against the factorized matrix (at least one step, at most 10, ratio target 1e-10), and a
   solve whose residual ratio stays above 1e-5 is redone on a fresh analysis of the matrix (new

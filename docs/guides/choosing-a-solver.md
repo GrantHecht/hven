@@ -52,6 +52,10 @@ What the CUTEst row does and does not show:
 - The IPM default (filter acceptance with the monitored barrier governor) was
   selected by a pre-registered rule over those training families. One cell,
   STEENBRD, is on the record as a caveat.
+- 0.2.1 replaced that IPM default with the Waechter-Biegler 2006 search (monotone
+  barrier, nested l1 restoration, second-order corrections). The IPM figures above
+  are the v0.2.0 default's; the 0.2.1 figures and the way back are in
+  [CHANGELOG.md](../../CHANGELOG.md).
 
 ## 3. Quasi-Newton: when and how much to expect
 
