@@ -3,7 +3,7 @@ import Mathlib
 /-!
 # SF-5: box invariance of the funnel measure (sqp-rep F6)
 
-Menu entry SF-5, code pinned at `m8-api-round` @ f651ed1f8. hven SQP's funnel measure is
+Menu entry SF-5, code pinned at f651ed1f8. hven SQP's funnel measure is
 `h = ‖c_E‖₁ + Σ max(0, c_I⁺)` with NO bound terms; KLV26 assumes bounds-only (NCO) feasibility
 of every iterate, hven derives it. The commit-site facts (code hypotheses B1–B5 below, the
 sqp-rep A.6 enumeration) are UNPROVED code hypotheses — this module does not define the actual

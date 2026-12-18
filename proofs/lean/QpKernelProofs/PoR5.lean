@@ -389,7 +389,7 @@ variable (M : FPModel)
 sum rounded up), every `h ≤ ½·((λ_lo +dn κ_lo) −dn sqrt_up(sq))` is a lower bound of Theorem APP's
 `λ′ = ½(λ + κ − √((λ − κ)² + 4‖c‖²))`, and hence `h(‖y‖² + β²) ≤ yᵀM_Ry + 2βyᵀc + β²κ`.
 ADDED HYPOTHESIS: the halving `½·` is exact or rounded down (`h ≤ x/2`); see the module note.
-(2026-12-14: the lead RULED the halving to be the concrete `0.5 ×dn (bracket)` — see `appHalfDn`,
+(2026-12-14: the halving was DECIDED to be the concrete `0.5 ×dn (bracket)` — see `appHalfDn`,
 `app_fp_bound_half`, `app_fp_half` below, which discharge this hypothesis by Claim OUT.)
 Proved (statement under review). -/
 theorem app_fp_bound {k : Type*} [Fintype k] {lam lam_lo κ κ_lo chi δ sq h : ℝ} (c : k → ℝ)
@@ -443,7 +443,7 @@ theorem app_fp_sq (δ chi : ℝ) :
   have h4 := M.addUp_ge (M.mulUp δ δ) (M.mulUp 4 (M.mulUp chi chi))
   nlinarith
 
-/-- **The ruled halving** (lead ruling 2026-12-14; general transcription rule (iv): every halving
+/-- **The adopted halving** (decided 2026-12-14; general transcription rule (iv): every halving
 of a bound carries an explicit rounding direction): `h := 0.5 ×dn ((λ_lo +dn κ_lo) −dn sqrt_up(sq))`.
 An unrounded `½·` on a LOWER bound is a defect in its own right (a bracket of `3η` would halve to
 `2η > 1.5η` under round-to-nearest); the down-rounded multiply satisfies `h ≤ bracket/2` by Claim
@@ -457,8 +457,8 @@ theorem appHalfDn_le (lam_lo κ_lo sq : ℝ) :
   simp only [appHalfDn]
   linarith
 
-/-- **PO-1(b) APP-FP with the ruled concrete halving** (group 14d): `app_fp_bound` with its added
-"exact or rounded down" halving hypothesis DISCHARGED by the ruled `0.5 ×dn (bracket)`
+/-- **PO-1(b) APP-FP with the adopted concrete halving** (group 14d): `app_fp_bound` with its added
+"exact or rounded down" halving hypothesis DISCHARGED by the adopted `0.5 ×dn (bracket)`
 (`appHalfDn_le`, Claim OUT). Proved (statement under review). -/
 theorem app_fp_bound_half {k : Type*} [Fintype k] {lam lam_lo κ κ_lo chi δ sq : ℝ} (c : k → ℝ)
     (hlam : lam_lo ≤ lam) (hκ : κ_lo ≤ κ) (hc : vn c ≤ chi) (hδ : |lam_lo - κ_lo| ≤ δ)
@@ -466,7 +466,7 @@ theorem app_fp_bound_half {k : Type*} [Fintype k] {lam lam_lo κ κ_lo chi δ sq
     appHalfDn M lam_lo κ_lo sq ≤ (lam + κ - √((lam - κ) ^ 2 + 4 * (c ⬝ᵥ c))) / 2 :=
   app_fp_bound M c hlam hκ hc hδ hsq (appHalfDn_le M lam_lo κ_lo sq)
 
-/-- **PO-1(b) APP-FP transition bound with the ruled concrete halving** (group 14d). Proved
+/-- **PO-1(b) APP-FP transition bound with the adopted concrete halving** (group 14d). Proved
 (statement under review). -/
 theorem app_fp_half {k : Type*} [Fintype k] (Mr : Matrix k k ℝ) {lam lam_lo κ κ_lo chi δ sq : ℝ}
     (hM : ∀ y, lam * (y ⬝ᵥ y) ≤ y ⬝ᵥ (Mr *ᵥ y)) (c : k → ℝ)

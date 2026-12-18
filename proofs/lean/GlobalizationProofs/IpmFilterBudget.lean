@@ -3,7 +3,7 @@ import GlobalizationProofs.SqpResume
 /-!
 # IF-1 (remaining): budgeted filter clears — the period-4 cycle is unreachable
 
-Code pinned at `m8-api-round` @ f651ed1f8. Constants
+Code pinned at f651ed1f8. Constants
 `include/hven/detail/ipm/globalization/filter_acceptance.h:17-30` (max resets per working
 state = 5); the cap counter `n_filter_resets_` is zeroed by `reset_bounds`
 (`ipm_solver_globalization.cpp:2039-2056`).

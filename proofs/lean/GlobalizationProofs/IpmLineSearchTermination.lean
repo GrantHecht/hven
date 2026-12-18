@@ -3,7 +3,7 @@ import GlobalizationProofs.IpmV021Commit
 /-!
 # Filter line-search termination in absolute units, with second-order correction at the first trial
 
-**Status: PROVED; REVIEWED 2026-12-17 (independent review, signed off, no blocking finding; six wording points fixed in the repair commit; PROCESS rule 2; `GlobalizationProofs/README.md`, review record 2026-12-17).** Statements approved by the lead with rulings
+**Status: PROVED; REVIEWED 2026-12-17 (independent review, signed off, no blocking finding; six wording points fixed in the repair commit; PROCESS rule 2; `GlobalizationProofs/README.md`, review record 2026-12-17).** Statements approved 2026-12-16 with decisions
 (a)–(g) (`notes/ipm-ls-termination-statements.md`). Kind (B): theorems about an ABSTRACT
 line-search rule. The rule is the one the statements note fixes; it is NOT a transcription of
 any code as a whole, but the repair rounds of 2026-12-17 cite code anchors for single facts
@@ -23,10 +23,10 @@ units (rule 8: it must read the same absolute slope as the switching condition a
 
 **Modelling choices** (each also stated where it is used):
 * `pmax = 0` reads as "no SOC" (`SocReached` requires `1 ≤ p ≤ pmax`). The literal A-5.9 with
-  `pmax = 0` would not bound the SOC loop (A-5.5 sets `p ← 1`, so `p = pmax` never fires). The lead
-  reports that this reading is how the code behaves (no correction is built at `pmax = 0`) and
-  accepted it (ruling (a)).
-* An UN-EVALUABLE trial (an evaluation error) is a REJECTED trial (lead's ruling (c); WB06, the
+  `pmax = 0` would not bound the SOC loop (A-5.5 sets `p ← 1`, so `p = pmax` never fires). As stated on 2026-12-16,
+  this reading is how the code behaves (no correction is built at `pmax = 0`), and it was
+  accepted (decision (a)).
+* An UN-EVALUABLE trial (an evaluation error) is a REJECTED trial (decision (c), 2026-12-16; WB06, the
   paragraph after A-9, rejects such a step size at once), and the relation says so itself
   (review finding N1, repair round 2): a ladder trial is accepted only when it is evaluable AND
   passes the test (`AccE`, read through `SocRule.ev`), so no model can accept an un-evaluable
@@ -46,13 +46,13 @@ units (rule 8: it must read the same absolute slope as the switching condition a
   `soc_one_trial_htype_A57` is stated against the code's reference.
 * SOC loop continuation: the MAIN rule `SocReached` continues after ANY rejection of a corrected
   point (the filter test included) while `p < pmax` and the `κ_soc` decrease holds; this is the
-  lead's report of hven's behaviour (lead's ruling on the shared SOC vocabulary). WB06's A-5.7
+  behaviour stated for hven on 2026-12-16 (the shared-SOC-vocabulary decision). WB06's A-5.7
   abort on a filter rejection is the stricter `SocReachedA57`. The corrected-point oracle `pt`
   reads the point only, so `X` is the full iterate within one μ-phase.
 * The un-floored `α_min` is W&B05 (18) (`FilterParams.alphaMin`) or WB06 (23) (`alphaMin23`).
-  The FLOORED rule (a positive `α_min` floor, as the lead describes the code) and a hard cap on
+  The FLOORED rule (a positive `α_min` floor, as the code was described on 2026-12-16; not read from code here) and a hard cap on
   LADDER RUNGS (the first trial included, SOC points not counted, the `α_min` test before the cap
-  test at the same rung; lead's correction) are modelled in the section "The floored rule and the
+  test at the same rung; corrected 2026-12-16) are modelled in the section "The floored rule and the
   hard rung cap".
 
 **What is proved.**
@@ -109,7 +109,7 @@ theorem accPt_trial (st : FSt X) (α : ℝ) :
 corrected points `pt x p` (`p ≥ 1`); WB06 (24)–(28) abstracted (the direction and its step are
 not modelled). `pt` is a function of the point (and `p`) only. The real corrected point also
 depends on the multipliers and on μ, so, as for `D.trial`, `X` is read as the FULL iterate
-(primal, multipliers) within one μ-phase. `pmax = 0` reads as "no SOC" (lead's ruling (a); see the
+(primal, multipliers) within one μ-phase. `pmax = 0` reads as "no SOC" (decision (a); see the
 module header). -/
 structure SocRule (X : Type) where
   pmax : ℕ
@@ -120,14 +120,14 @@ structure SocRule (X : Type) where
   direction). Read by the SOC path only: an un-evaluable first trial starts no correction, and an
   un-evaluable corrected point is rejected and ends the correction loop (code @ `a0a8f9b14`:
   `ipm_solver_globalization.cpp:1242-1256` `continue`s before the SOC branch; `:1807-1811`,
-  `:1819-1825`, `:1747-1748` end the loop; WB06, the paragraph after A-9). Ladder rungs keep ruling
+  `:1819-1825`, `:1747-1748` end the loop; WB06, the paragraph after A-9). Ladder rungs keep decision
   (c): an un-evaluable rung is a rejected rung. A free predicate: what makes a point
   un-evaluable is not modelled. -/
   ev : X → Prop
 
 /-- **Evaluable acceptance of a trial** (review finding N1, repair round 2): the trial at step
 `α` can be evaluated (`S.ev`) AND passes the acceptance test. An un-evaluable trial is a rejected
-trial (lead's ruling (c); WB06, the paragraph after A-9; code @ `f17626a06`:
+trial (decision (c); WB06, the paragraph after A-9; code @ `f17626a06`:
 `ipm_solver_globalization.cpp:1245-1255` rejects it before the test), so the line search reads
 acceptance only through `AccE`: no model accepts an un-evaluable trial. -/
 def AccE (S : SocRule X) (st : FSt X) (α : ℝ) : Prop :=
@@ -145,9 +145,9 @@ def socGate (αtop : X → ℝ) (st : FSt X) : Prop :=
 
 /-- **SOC trial `p` is performed (the MAIN rule).** `1 ≤ p ≤ pmax`, the gate holds (A-5.5), and
 every earlier SOC trial `q < p` was NOT accepted, was evaluable, and passed the `κsoc` decrease
-(`θ(x_soc) ≤ κsoc·θ_old`, `θ_old` per `socθold`: the first trial's violation for `q = 1`). There is NO filter clause: the lead reports that hven's loop continues
+(`θ(x_soc) ≤ κsoc·θ_old`, `θ_old` per `socθold`: the first trial's violation for `q = 1`). There is NO filter clause: as stated on 2026-12-16, hven's loop continues
 after ANY rejection of a corrected point (the filter test included) as long as `p < pmax` and the
-`κsoc` decrease holds (lead's ruling on the shared SOC vocabulary). WB06's own A-5.7 aborts the
+`κsoc` decrease holds (the shared-SOC-vocabulary decision, 2026-12-16). WB06's own A-5.7 aborts the
 SOC loop on a filter rejection; that stricter rule is `SocReachedA57`
 (`socReachedA57_socReached`). The weaker rule admits more corrections; the bound
 `1 + pmax + Jmin` is unchanged (it uses only `p ≤ pmax`). -/
@@ -194,7 +194,7 @@ first-event conditions, so at most one applies (`lsOut_unique`).
 * `restore j`: as above up to rung `j − 1`, and rung `j` is STRICTLY below `α_min`, so it is
   not evaluated and the search goes to restoration (A-9).
 Every ladder trial is judged by `AccE` (evaluable AND acceptable; review finding N1): an
-un-evaluable trial is a rejected rung (lead's ruling (c)). Exact reals (rule 7). -/
+un-evaluable trial is a rejected rung (decision (c)). Exact reals (rule 7). -/
 inductive LSOut (r : ℝ) (αtop αmin : X → ℝ) (S : SocRule X) (st : FSt X) : Type
   | first (hacc : AccE P η D S st (αtop st.x))
   | soc (p : ℕ) (hrej0 : ¬ AccE P η D S st (αtop st.x))
@@ -621,7 +621,7 @@ ONLY non-SOC, non-restore outcomes. An SOC accept is NOT a `Commit` step: the SO
 `D.trial x α`, so it is neither `ladderF`/`ladderH` nor `RefStep.f`; how SOC accepts enter the
 commit relation is `CommitS` (`IpmV021Soc`, beside `Commit`), and
 `SocCommit.lsOut_commitS` bridges every non-restore outcome, SOC accepts included, to it
-(`Commit` is not changed, lead's ruling (e)). A restore outcome gives `Commit.restore`'s
+(`Commit` is not changed, decision (e)). A restore outcome gives `Commit.restore`'s
 `hrej` (`lsOut_restore_hrej`) and, for the un-floored rules, its `hθ`
 (`lsOut_restore_theta_pos`); the oracle point is not part of the line search. **Coherence
 `hcoh`** (review finding N1, repair round 2): the reviewed `Commit` has no evaluability, so a rung
@@ -744,20 +744,20 @@ theorem soc_one_trial_htype_A57 {αtop : X → ℝ} {S : SocRule X} {st : FSt X}
   have h1 : S.κsoc * (D.meas (D.trial st.x (αtop st.x))).θ ≤ (1 - P.γθ) * (D.meas st.x).θ := hκ
   linarith
 
-/-! ## The floored rule and the hard rung cap (lead's ruling (d); rung semantics per the lead's correction)
+/-! ## The floored rule and the hard rung cap (decision (d); rung semantics as corrected 2026-12-16)
 
-The lead describes the code's `α_min` as NOT (23) alone: it is the maximum of the (23) value
+As described on 2026-12-16 (not read from code here), the code's `α_min` is NOT (23) alone: it is the maximum of the (23) value
 (with its safety factor `γ_α`) and a fixed positive floor, tested as STRICT `<` before the rung
 is evaluated, and the loop also has a hard cap, which counts LADDER RUNGS `j = 0..N−1` (the first
 trial included; SOC points uncounted; the `α_min` test runs before the cap test, so at the same
-rung the `α_min` exit wins; lead's correction, 2026-12-16). Both are modelled here as concepts; no code
-constant or anchor is used (the merged sha is not yet sent). -/
+rung the `α_min` exit wins; corrected 2026-12-16). Both are modelled here as concepts; no code
+constant or anchor is used (no merged sha was available when this was written). -/
 
 /-- The floored minimal step: `max(base(x), floor)`, for any base rule (W&B05 (18), WB06 (23)). -/
 noncomputable def flooredAlphaMin (base : X → ℝ) (floor : ℝ) : X → ℝ := fun x => max (base x) floor
 
 /-- **Floored corollary (i): termination with NO window hypothesis.** For any `α_min` with
-`α_min(x) ≥ floor > 0` at the current point (the lead's "for all `x`" form implies it), the line
+`α_min(x) ≥ floor > 0` at the current point (the "for all `x`" form stated on 2026-12-16 implies it), the line
 search terminates (uniquely) and every trace evaluates at most `1 + pmax + Jmin(α_min)` trials,
 which is at most `1 + pmax + Jmin(floor)` (`Jmin_anti`). The floor makes the bound uniform in
 `x`: it depends only on `αtop(x)` and the floor. Exact reals (rule 7). -/
@@ -830,7 +830,7 @@ def capIdx (N : ℕ) : ℕ := max N 1
 theorem capIdx_zero : capIdx 0 = 1 ∧ capIdx 1 = 1 := by simp [capIdx]
 
 /-- The uncapped outcome `o` ends before the cap fires. At each rung `j ≥ 1` the `α_min` test
-runs FIRST, then the cap test `j ≥ N`, then the evaluation (lead's report). So `first` and `soc`
+runs FIRST, then the cap test `j ≥ N`, then the evaluation (as stated on 2026-12-16). So `first` and `soc`
 (rung `0`) always end first; `rung j` needs `j < capIdx N` (at `j = capIdx N` the `α_min` test
 passes, by `hmin`, and the cap fires before the evaluation); `restore j` needs `j ≤ capIdx N` (at
 the same `j` the `α_min` exit wins). -/
@@ -842,8 +842,8 @@ def LSOut.EndsBy {r : ℝ} {αtop αmin : X → ℝ} {S : SocRule X} {st : FSt X
   | .restore j .. => j ≤ capIdx N
 
 variable (P η D) in
-/-- **The line search with a hard cap `N` on LADDER RUNGS** (lead's correction, 2026-12-16; the
-lead's report, no code anchor). The loop runs over rungs `j = 0, 1, …`; the cap test `j ≥ N` runs
+/-- **The line search with a hard cap `N` on LADDER RUNGS** (corrected 2026-12-16; as
+stated, no code anchor). The loop runs over rungs `j = 0, 1, …`; the cap test `j ≥ N` runs
 for `j > 0` only, so the cap counts the rungs `0..N−1`, the first trial included. The second-order
 corrections run inside rung `0` and are NOT counted. At each rung `j ≥ 1` the `α_min` test runs
 BEFORE the cap test, so at the same `j` the `α_min` exit (restoration) wins. Modelling choice: the
@@ -1011,7 +1011,7 @@ theorem Jmin_half_floor_le {a : ℝ} (ha0 : 0 < a) (ha1 : a ≤ 1) :
 
 /-- **The dead cap at concrete values.** With `r = 1/2`, a top rung `0 < αtop ≤ 1`, a floor
 `10⁻¹² ≤ α_min` and a rung cap `N = 100`, the cap never fires: at most `1 + 39 = 40` rungs are
-evaluated before an accept or the `α_min` exit. The lead reports a real run observed ending
+evaluated before an accept or the `α_min` exit. A real run was reported (2026-12-16) as observed ending
 after exactly `40` rejected rungs at a feasible point (`1 + 39`), which is the behaviour
 `floored_restore_at_feasible` describes: the floored rule restores at `θ = 0`. Exact reals
 (rule 7): the code's rungs are floating point. -/
@@ -1166,7 +1166,7 @@ with `θ(x) = 0`, `gᵀd = −1 < 0` and a floor `1/4 > 0`: W&B05 (18) is `0` th
 `α_min = max(0, 1/4) = 1/4`; the first trial, the four SOC points and the rungs `1/2`, `1/4` fail
 Armijo (the Armijo window is `α ≤ (1 − η)/4 < 1/4`), and the rung `1/8 < 1/4` is not evaluated:
 the outcome is RESTORE at `θ = 0`. So `lsOut_restore_theta_pos` is FALSE for the floored rule.
-**A fact the lead needs for the code: the floored rule's restoration request does not imply
+**A fact the code needs: the floored rule's restoration request does not imply
 infeasibility.** A consumer of the restore outcome (e.g. `Commit.restore`'s `hθ : 0 < θ`, or a
 restoration phase that assumes `θ > 0`) must not read infeasibility from it; at `θ = 0` the
 un-floored rule would have accepted the rung `1/8` (`IpmLineSearchConsistency`). Class:
@@ -1204,7 +1204,7 @@ trial.** At the WB06 default constants (`κ_soc = 0.99 ≤ 1 − γ_θ`), with t
 failing at the first trial (model slope `0`), the first corrected point `(θ, φ) = (1/2, 1)`
 passes (8a) and the `κ_soc` decrease but lies in the (up-closed) filter, which does not contain
 the current point: it is rejected, and under the main rule `SocReached` (the loop continues after
-a filter rejection, per the lead's report of hven's behaviour) SOC trial `2` is performed, while
+a filter rejection, per hven's behaviour as stated on 2026-12-16) SOC trial `2` is performed, while
 the A-5.7 rule stops. So `soc_one_trial_htype_A57` needs its A-5.7 clause. Class: RULE-LEVEL.
 Exact reals (rule 7). -/
 theorem soc_two_trials_htype_main :

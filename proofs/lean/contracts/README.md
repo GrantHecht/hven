@@ -1,11 +1,15 @@
 # Oracle contract sheets: SQP driver model (IPM: second half of this file)
 
-Status: **P0 APPROVED** by the lead (2026-12-14), with conditions C1-C3. **P1 REVIEWED 2026-12-16 (independent review @ d1741ec25 and dc1f9c46c; lead check @ 0c1ffb925):** the P1 top-level definitions are `GlobalizationProofs/SqpDriver.lean`; the P1/P2
+Status: **P0 APPROVED** 2026-12-14, with conditions C1-C3. **P1 REVIEWED 2026-12-16 (independent review @ d1741ec25 and dc1f9c46c; checked @ 0c1ffb925):** the P1 top-level definitions are `GlobalizationProofs/SqpDriver.lean`; the P1/P2
 statements are `proofs/lean/notes/sqp-driver-p1p2-statements.md`. That review's scope was the six
 P1 modules, notes §7 and corrections 15-17. The P1 revisions to these sheets (C1 upgrades
 [I] → [R], the C3 header, QP-13, the RS-3 scope, the labels table made final) are UNREVIEWED; they
 go into the P2 review. The P2 proofs and corrections 24-34 are REVIEWED
-2026-12-16 (`GlobalizationProofs/README.md`, "SQP driver P2 sign-off").
+2026-12-16 (`GlobalizationProofs/README.md`, "SQP driver P2 sign-off"). The P3-P5 additions (the
+scope paragraphs and the [empirical] definition below, `box.md`, RS-19..RS-22, EV-4 and EV-8
+opened, QP-3, EL-5, SOC-6, SO-3 and RS-17 as restated, and the P3, P4 and P5 items of
+`LINUX-WORKLIST.md`) are REVIEWED 2026-12-18 (`notes/sqp-driver-p3p5-statements.md` §3.13,
+"Final review").
 
 Conditions of the P0 approval:
 - **C1.** An [I] row a P2 theorem consumes is either upgraded to [R] by reading the code (and the
@@ -43,7 +47,30 @@ assumption is a **row**. For each row, the sheet states:
 | statement | The postcondition, over the oracle's inputs and outputs. It carries a tag: **[R]** read directly at the cited lines, or **[I]** inferred from code that was read but not traced end-to-end. |
 | code anchor | File and lines at `907091f84`. |
 | assertable? | **yes**: the shape of the assert or test, and where it would sit. **NOT ASSERTABLE**: why not. |
-| consumed by | The design constructor (N1, T1 … A6, R0 … R6, W1 … W7) or discharge target ((a) … (f), the P2 items) that uses the row. "none in P1/P2" is a legal entry. It means the row is recorded for a HELD phase. |
+| consumed by | The design constructor (N1, T1 … A6, R0 … R6, W1 … W7) or discharge target ((a) … (f), the P2 items) that uses the row. "none in P1/P2" is a legal entry. It means no P1/P2 statement reads the row: it is consumed by a later phase (P3, P4 or P5, named in the column when it is) or by none, and is recorded for the replay. (At P0 such rows were recorded for the phases then HELD; P3-P5 are now proved.) |
+
+**Sheet status tags.** A sheet header that reads "UNREVIEWED (P0)" means that the sheet's base text
+is the P0 text: APPROVED 2026-12-14 to build on (with conditions C1-C3 above), and not
+independently reviewed as a document. Rows and revisions added later carry their own dated tags,
+which take precedence over the header for those rows.
+
+**[empirical]** (tag defined 2026-12-17; REVIEWED 2026-12-18). A hypothesis about how the code behaves on runs, which
+neither reading the code nor a proof settles: which branches recur along a run (the regime
+hypotheses of P4 and P5), or whether a sub-solve or an engine behaves as the model says. The tag
+requires evidence of a fixed shape, all three of:
+
+1. a registered test item in [LINUX-WORKLIST.md](LINUX-WORKLIST.md) that decides the hypothesis on
+   one run: an ASSERT, or a TRACE with an exact replay predicate, whose failure is a
+   counterexample;
+2. a named corpus and configuration (the options, `qp_mode`, the build) that the replay runs over;
+3. a recorded artifact of that replay, with a provenance stamp (commit, toolchain, machine, date),
+   in which the predicate held on every run.
+
+Until all three exist the hypothesis is tagged [I] with the item named, for example **[I],
+pending P3-SUB**, never [empirical]. A
+failing replay refutes it on that run and is recorded as such. An [empirical] hypothesis never
+becomes [R]: it is evidence over a corpus, not a reading of the code, and every theorem that uses
+it names it as a hypothesis (PROCESS rule 3).
 
 Rule 9 needs a mapping from each hypothesis to the shape of an assert or test, or a mark that it
 is not code-assertable. The "assertable?" column is that mapping. It uses these shapes:
@@ -84,12 +111,13 @@ contract.
 | [second-order-probe.md](second-order-probe.md) | `SO`: the restoration second-order check | 9 | 8 | 1 |
 | [soc-subproblem.md](soc-subproblem.md) | `Soc`: build (non-reduced) and re-solve | 9 | 8 | 1 |
 | [elastic-ladder.md](elastic-ladder.md) | `Lad`: the elastic ladder's QP outcomes | 10 | 9 | 1 |
-| [restoration-subsolve.md](restoration-subsolve.md) | `Resto` with the `Sub` sub-solve oracle | 18 | 17 | 1 |
+| [restoration-subsolve.md](restoration-subsolve.md) | `Resto` with the `Sub` sub-solve oracle | 22 | 21 | 1 |
 | [equality-basis.md](equality-basis.md) | `EqbSt`: the opaque equality basis | 9 | 8 | 1 |
 | [multiplier-proposals.md](multiplier-proposals.md) | `Pol`: polish and Hessian-free multipliers | 5 | 5 | 0 |
 | [environment.md](environment.md) | `Env`: callback, stop token, QP stop flag, clock | 9 | 8 | 1 |
 | [floating-point.md](floating-point.md) | the driver's own arithmetic | 18 | 15 | 3 |
-| **Total** | | **124** | **111** | **13** |
+| [box.md](box.md) | none: the box readings and the clamp (P3; pin `907091f84`) | 5 | 5 | 0 |
+| **Total** | | **133** | **120** | **13** |
 
 Also here: [sqp-driver-conformance-labels.md](sqp-driver-conformance-labels.md), the condition 1
 LABEL table (FINAL for P1, with its Lean mapping), and
@@ -132,12 +160,57 @@ File abbreviations, all at `907091f84`:
 - Tolerance gaps between the exact model and the toleranced code (PROCESS rule 7) are listed in
   `floating-point.md`. Each theorem docstring that cites a row must repeat the gap the row names.
 
-## Scope limits from the lead's ruling
+## Scope limits from the approval decision
 
-- **Restoration stays a SUB-SOLVE ORACLE.** `restoration-subsolve.md` is the contract of that
-  oracle. The depth-1 recursion (`Sub := Major(role=sub)`) is HELD, and no row here assumes it.
-- P3 (box), P4 (SR-2) and P5 (criticality extraction) are HELD. Rows that only those phases
-  would consume say so in "consumed by", and no P1/P2 statement may cite them.
+- **Restoration stays a SUB-SOLVE ORACLE** for P1/P2. `restoration-subsolve.md` is the contract
+  of that oracle. The depth-1 recursion (`Sub := Major(role=sub)`) is proved as P3b
+  (2026-12-17, `SqpDriverDepth1`, REVIEWED 2026-12-17), and no P1/P2 row assumes it.
+- P3 (box), P4 (SR-2) and P5 (criticality extraction) are proved and reviewed (next two items).
+  Rows that only P3, P4 or P5 consume say so in "consumed by", and no P1/P2 statement may cite
+  them.
+- 2026-12-17: P3 (box) was proved at pin `907091f84` (REVIEWED 2026-12-17;
+  `notes/sqp-driver-p3p5-statements.md` §1.11). Its new rows are the sheet [box.md](box.md)
+  (BX-1..BX-5) and RS-19..RS-21 in `restoration-subsolve.md`. The sheets' other rows kept their
+  pin `ef0cc6796`, except the rows P3 re-pinned, until the P1/P2 re-pin moved every row to
+  `907091f84` (merged 2026-12-18). Review fix round, 2026-12-17 (notes §1.12): QP-3, EL-5 and SOC-6 are re-pinned to
+  `907091f84` and RESTATED relative, at the engine tolerance `epsQP`; their exact-box form was not
+  supported (the box FINDING). SO-3 and RS-17 name their P3 consumers; RS-20 and RS-21 are [R];
+  BX-1 is re-anchored and BX-5 restated in ε-form. No row was added or struck, so the counts
+  stand. Second review fix, 2026-12-17 (notes §1.12): QP-3 and SOC-6 take EL-5's form (the
+  certificate's reading at some magnitude `m ≥ ‖v‖∞`, which covers the quasi-Newton lift), the
+  `kInexact` promotion's bound tolerance is corrected to `10 · qp.feasibility_tol`, and RS-20's
+  scaled-bridge anchors are corrected. Counts unchanged.
+- 2026-12-18: P4 (SR-2; `SqpDriverSr2`, REVIEWED 2026-12-17) and P5 (`SqpDriverP5`,
+  `SqpDriverP5Count`, `SqpDriverP5Zero`, `SqpDriverP5Inf`, REVIEWED 2026-12-18) are proved at pin
+  `907091f84` (`notes/sqp-driver-p3p5-statements.md` §2, §3). The rows they consume that no sheet
+  carried are added: RS-22 in `restoration-subsolve.md`, and the opened forms of EV-4 and EV-8 in
+  `model-evaluation.md` (notes §2.2); REVIEWED 2026-12-18. The RS count rises to 22; the opened
+  EV rows are the same rows read in a stronger form, so the EV count stands. P5 consumes neither
+  Q4 nor QP-4 (the `qp-subproblem.md` header).
+- **Named hypotheses of P3-P5 (not rows; condition 4: no row promises progress).** Each is named
+  in the theorems that read it, with its test item in [LINUX-WORKLIST.md](LINUX-WORKLIST.md):
+  - `StepScale` (P3: the certificate's scale, at the magnitude it used, is at most `S`): not
+    assertable as a universal; the QP-3 TRACE records the largest scale per run;
+  - `EngineExactBox` (P3: the engines return steps in the exact step box): NOT a code fact (the
+    box FINDING); read only by the theorems that name it (`accept_inBox_exact`,
+    `box_reach_exact`); the BOX-COMMIT trace is its evidence channel;
+  - `SubRefines` (P3b: the sub-solve is a chain of conforming sub-majors): [I], pending P3-SUB;
+  - `RegimeU`'s Rg-B2 and Rg-Z, and Rg-RA (P4): [I], pending P4-RG-B2, P4-RG-Z and P4-RG-RA;
+  - `HonestRL` (P5'c): [I], pending P4-ZS-READ;
+  - the L-rows L3, L7f and L7h (P5'b, P5'd): read only at the tried radii, where they are
+    checkable on a trace given the constants; trace P5-LROWS;
+  - `Regime5`, with `JudgedFin` (P5): [I]. Its trace item P5-RG5-CENSUS is a census, not a
+    conformance check: its entry index `K₀` is fixed after the fact from the whole trace, so
+    nothing it finds is a counterexample. It therefore cannot meet criterion 1 of [empirical]
+    above, and cannot upgrade `Regime5` to [empirical]; it records where the regime holds.
+- **`advanced.elastic_rung_engine = kWalk` (the default, SOPT:240) is in scope; `kTier` is
+  not** (scoped 2026-12-18 at the final review of the P3-P5 package). EL-5's [R] engine reading
+  rests on the walk's terminal certificate. Under the experimental `kTier` (SOPT:232-233) each
+  rung is solved by the interior-point kernel (`solve_elastic_rung_on_tier`, S:1993-2037) and is
+  marked `kOptimal` by `ipqp_exit_is_a_usable_step` (S:2018-2020), with no box certificate. The
+  option is read at one place, `elastic_rung_tier` (S:12798-12808), for both ladder call sites. The
+  restoration sub-driver forces `kWalk` (S:7651), so a sub-run is always in scope; a parent run
+  under `kTier` is not covered by any P3-P5 statement (`elastic-ladder.md`, EL-5 and NOT covered).
 - The reduced SOC build (`build_reduced_soc_subproblem`, S:4906-4928) is outside the SOC sheet.
 - **Exception unwinding is out of scope** (P1 review fix round 2026-12-16, finding 3). The model
   covers normal returns only. Where a sheet's "consumed by" column names "the exception leaf" or
@@ -168,7 +241,8 @@ the design before P1 transcribes the affected constructor.
    basis reduces. It is not the parent's full-row `h` (SO-2).
 3. **§4 `Qp` Q4 (determinism).** The dispatch reads engine hidden state outside the listed
    inputs: the retry engines, the IPQP warm carry and staged seed, and the iteration-0 hot start.
-   Q4 is unverified as stated. Only P5 (HELD) consumes it (QP NOT-promised list).
+   Q4 is unverified as stated. No statement consumes it: P5 closed on 2026-12-18 without Q4 or
+   QP-4 (QP NOT-promised list).
 4. **§1.5.d E3.** `Maj.elastic` is also set, without `Eg`, whenever the IPQP certified fallback
    produced a report (S:10655). E3 is not its only source (EL NOT-promised list).
 5. **§1.5.b T5 guard.** It is under-specified. The Hessian-free certificate runs only in the main
@@ -206,7 +280,7 @@ the design before P1 transcribes the affected constructor.
 
 ## Corrections found at the re-pin to v0.2.0 (2026-12-16)
 
-15. **Re-pin `f651ed1f8` → `ef0cc6796` (tag `v0.2.0`), lead condition 2.** Every cited
+15. **Re-pin `f651ed1f8` → `ef0cc6796` (tag `v0.2.0`), approval condition 2.** Every cited
     `file:line` range in `GlobalizationProofs/SqpDriver.lean`, the P1/P2 note and these sheets
     (including `LINUX-WORKLIST.md` and the labels table, plus the 22 `Label.pushSite` lines) was
     compared byte for byte between the two pins by a script kept outside the repository: 737
@@ -233,23 +307,23 @@ the design before P1 transcribes the affected constructor.
 16. **QP-14 (new, [R]).** `pred` is not finite when `p` is not a finite vector. Added to
     `qp-subproblem.md` as the P1/P2 note §3 proposed; the model's `accept_has_step` consumes it.
 
-## Lead rulings on the P1 long push (2026-12-16)
+## Decisions on the P1 long push (2026-12-16)
 
 17. **P1/P2 note §7 correction 8 (`Init` and `funnel.full`) resolved by option (A).** `Init`
     (`SqpDriver.lean` §16) gains `s.funnel.full = false`; `mirror_reach` drops its `hfull`
     hypothesis. Anchors, verified at `ef0cc6796`: S:4380-4384 (one strategy per `solve()`, the
     default a fresh `FunnelStrategy`), FH:469 (`bool full_step_ = false;`), and FC:20-31
-    (`reset()` does NOT clear `full_step_`, so the fact rests on construction; the lead records
+    (`reset()` does NOT clear `full_step_`, so the fact rests on construction; this is recorded
     that as a code item). Scope: the default strategy, and a caller-supplied `make_strategy` only
-    if it returns a fresh `FunnelStrategy`. The lead also accepted corrections 9 and 10 of that
+    if it returns a fresh `FunnelStrategy`. Corrections 9 and 10 of that
     note (`Ans.rbBest`; QP-14 and the path-aware restoration answers), the scope additions and
     the re-pin (15 above).
 
 ## P1 review fix round (2026-12-16)
 
-The independent review of P1 at `d1741ec25` raised five blocking findings; the lead checked each
-against the Lean source and the v0.2.0 C++ and ruled on all five, plus one addition (finding 6).
-P1 stayed UNREVIEWED until the scoped re-review; it is now REVIEWED 2026-12-16 (independent review @ d1741ec25 and dc1f9c46c; lead check @ 0c1ffb925).
+The independent review of P1 at `d1741ec25` raised five blocking findings; each was checked
+against the Lean source and the v0.2.0 C++, and all five were decided 2026-12-16, plus one addition (finding 6).
+P1 stayed UNREVIEWED until the scoped re-review; it is now REVIEWED 2026-12-16 (independent review @ d1741ec25 and dc1f9c46c; checked @ 0c1ffb925).
 
 18. **P1 review fix round 2026-12-16, finding 1: the QP oracle saw the retry rung cleared.**
     `dispS` applies `dispatchState` (`pending := none`, S:10405), and `AnsOk` passed
@@ -281,7 +355,7 @@ P1 stayed UNREVIEWED until the scoped re-review; it is now REVIEWED 2026-12-16 (
 20. **P1 review fix round 2026-12-16, finding 3: the exception exit was claimed but not
     modelled.** `FinishArm`'s docstring listed "the exception exit" and the `SqpDriver.lean`
     header said "every code behaviour is a model behaviour", with no arm or constructor behind
-    either. Ruling: exceptions are OUT OF SCOPE, and no constructor is added. The claim now reads
+    either. Decision: exceptions are OUT OF SCOPE, and no constructor is added. The claim now reads
     "every normal-return behaviour"; the header lists exception unwinding (callback and
     evaluation throws, the sub-solve's rethrow, QP throws, `record_interrupted_solve` via
     `InterruptedSolveRecorder`, S:11942-11952) under "Exclusions"; `FinishArm`'s docstring, the
@@ -296,7 +370,7 @@ P1 stayed UNREVIEWED until the scoped re-review; it is now REVIEWED 2026-12-16 (
     `upd` at that leaf's context with verdict `acceptH`: `f1Ctx …` for a failure step,
     `(vOut …).ctx` for an accept (the forms `f1J_width` and `vOut_width` already carry).
     Proved; no other proof changed.
-22. **P1 review fix round 2026-12-16, finding 6 (lead's addition): the `/START` sub-label read an
+22. **P1 review fix round 2026-12-16, finding 6 (added at review): the `/START` sub-label read an
     unconstrained answer.** `nonfiniteIterate` and `nonfiniteSubproblem` took the flag from
     `a.atStartPt`, which no oracle constrained, while `at_start_point(st)` reads `st.at_start`
     (S:13184). Fix, the preferred form: the leaves read the STATE's field, `s.atStart` for T1 (read
@@ -339,7 +413,7 @@ P1 stayed UNREVIEWED until the scoped re-review; it is now REVIEWED 2026-12-16 (
     the first two (`p2_book_prefix`); the third needs two resumes and was listed as unexercised (applied since item 21 by
     `p2_accept_between`).
     Superseded in part by correction 26: the three vacuous statements are retired.
-25. **Lead rulings on P2-ST2 and P2-SE1 (2026-12-16), recorded.** `stay_run_bounded` carries its
+25. **Decisions on P2-ST2 and P2-SE1 (2026-12-16), recorded.** `stay_run_bounded` carries its
     bound in the statement, `N ≤ 5·(⌈log₂(Δeff/Δmin)⌉₊ + 2)`, instead of the approved `∃ B`, and is
     derived from `stay_run_bounded_sharp`, `N ≤ 4·(⌊log₂(Δeff/Δmin)⌋₊ + [Δ₀ = ⊤]) + 3`. Both name
     the effective start radius `Δeff = effRadius cfg Δ₀` (`Δ₀` if finite, `Δmax` at `+∞`,
@@ -348,7 +422,7 @@ P1 stayed UNREVIEWED until the scoped re-review; it is now REVIEWED 2026-12-16 (
     CONDITIONAL SCHEMA: its `hroute` is EMPIRICAL and ORACLE-DEPENDENT.
     Superseded in part by correction 27: the stay set includes Z0, and both bounds are restated.
 
-## Lead ruling on correction 24 (2026-12-16; reviewed 2026-12-16)
+## Decision on correction 24 (2026-12-16; reviewed 2026-12-16)
 
 26. **The vacuous `IsLeafRun` statements are RETIRED; the prefix forms are approved.** A true but
     vacuous theorem in the axiom list reads as evidence it is not. `book_isSolveRun`,
@@ -415,7 +489,7 @@ P1 stayed UNREVIEWED until the scoped re-review; it is now REVIEWED 2026-12-16 (
     Z0 at `x = 1` with the basis on, followed by the zero-step commit it leaves (`p2_z0_once`,
     `p2_stay_z0`). The old statements were true of X1 / F2 / E1 runs; the module's claim that
     these are the whole stay set was wrong. The equality-basis sheet's NOT-promised
-    item "Z0 fires boundedly often" is now promised by EQ-9. Observation for the lead (not changed
+    item "Z0 fires boundedly often" is now promised by EQ-9. Observation (not changed
     here; P1 is reviewed): `buildState`'s B2 branch also omits the reduce refusal's carry drop
     (`have_seed := false`, S:10206), which the dispatch input `qpIn` reads.
     Superseded in part by correction 34: the B2 reduce refusal fires only on a stale major and is
@@ -445,15 +519,17 @@ P1 stayed UNREVIEWED until the scoped re-review; it is now REVIEWED 2026-12-16 (
 ## P2 review fix round, review fix 3, Lean side (2026-12-16; reviewed 2026-12-16)
 
 30. **Review fix 3, Lean side: a non-finite optimal step is EXCLUDED BY ASSUMPTION (QP-15), not
-    routed.** Lead ruling. The Lean prose said that routing treats a mis-sized and a non-finite
+    routed.** Decided 2026-12-16. The Lean prose said that routing treats a mis-sized and a non-finite
     answer alike (`QpOut` docstring) and the P1/P2 note said that "the zero test fails on a
     non-finite norm". Both overclaimed. The zero-step test (S:11439-11441) reads
     `step_norm = lpNorm<Infinity>` (S:11134), a `cwiseAbs().maxCoeff()` under Eigen's default
     `PropagateFast`, whose NaN semantics are undefined, and the optimal branch has no `allFinite`
     guard. So the code may take an optimal answer holding a NaN to the unjudged ZERO accept
     (S:11464-11466). The model reads such an answer as `p = none` (so `ZeroStep` is false); that
-    reading is faithful only under QP-15, an [I] assumption and an OPEN CODE DEFECT (planned
-    v0.2.1 guard), not a checked fact. No QP path has been shown to return `optimal` with a NaN.
+    reading was, at `ef0cc6796`, faithful only under QP-15, an [I] assumption and an open code
+    defect (planned v0.2.1 guard), not a checked fact. QP-15 is enforced by code since `69dd2182c`
+    ([R]; `demote_unusable_optimal_answer` at S:10893 at `907091f84`; correction 35). At
+    `ef0cc6796` no QP path had been shown to return `optimal` with a NaN.
     Fixed, prose only (no statement, definition or proof changes): the `QpOut`, `QP_14` and
     `ZeroStep` docstrings (`SqpDriver.lean`), the `accept_has_step` docstring
     (`SqpDriverCases.lean`), the `GlobalizationProofs/README.md` P1 long-push row (QP-15 beside
@@ -462,9 +538,9 @@ P1 stayed UNREVIEWED until the scoped re-review; it is now REVIEWED 2026-12-16 (
     non-finite optimal step is judged or rejected found none: `SqpQuadratic`'s "no judged
     acceptance ever reads a non-finite `pred_df`" is about judged acceptances only and stands.
 
-## P1 model correction (lead ruling, 2026-12-16; reviewed 2026-12-16)
+## P1 model correction (decided 2026-12-16; reviewed 2026-12-16)
 
-The P1 model was signed off at `0c1ffb925`. These four corrections are the lead's ruling, each
+The P1 model was signed off at `0c1ffb925`. These four corrections were decided 2026-12-16, each
 verified against the code at `ef0cc6796`, in one commit so the re-review can scope it.
 
 31. **The latch on resume.** `resumeState` kept the requester's latch and ignored `o.latch`,
@@ -579,7 +655,7 @@ Pin note (2026-12-17): the anchors were computed at `f6d11276a`; `907091f84` is 
       docstrings of N1, N2, T1, T6, X1, T13, X2, `commitState`, `InitRadius`, `RB` and `Snap`
       say so. FP-1, FP-4, FP-5 and FP-18 state the key-gated forms, and FP-18's census gains
       S:6194 and S:12322.
-    - **QP-15 and QP-2 are [R], enforced by code.** `demote_unusable_optimal_answer` (S:10893)
+    - **QP-15 and QP-2 are [R], enforced by code since `69dd2182c`.** `demote_unusable_optimal_answer` (S:10893)
       checks the major's answer after every producer. Every elastic rung is checked (S:2200,
       2202, 2218), `elastic_project` copies the checked rung's `head(n)` (SER:230), and the SOC
       answer is checked at S:11738. Both rows are rewritten: the "open code defect" status and

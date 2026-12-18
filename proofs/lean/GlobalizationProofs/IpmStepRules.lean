@@ -3,7 +3,7 @@ import Mathlib
 /-!
 # IC-5: step-length rules preserve interiority (strat Q2); kNone totality (strat Q3)
 
-Code pinned at `m8-api-round` @ f651ed1f8.
+Code pinned at f651ed1f8.
 
 ## Q2 — fraction-to-boundary interiority
 

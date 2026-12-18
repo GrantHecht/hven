@@ -31,6 +31,16 @@ poll: S:11106-11108. Seams: S:11111-11120. Not usable: S:11126-11263. Usable: S:
 Report: SI:910-958. `usable`: S:2404, 2416. Elastic build box: SER:63-76. `elastic_project`:
 SER:221-261. Restoration trigger: FH:475-497.
 
+**Scope of EL-5: `advanced.elastic_rung_engine = kWalk`** (the default, SOPT:240; scoped
+2026-12-18 at the final review of the P3-P5 package). The rungs are solved by the walk, and EL-5's
+[R] engine reading is the walk's terminal certificate. Under the experimental `kTier`
+(SOPT:232-233), `solve_elastic_rung_on_tier` (S:1993-2037) hands each rung to the interior-point
+kernel and marks it `kOptimal` by `ipqp_exit_is_a_usable_step` (S:2018-2020), with no box
+certificate; EL-5 is not claimed there, and no P3-P5 statement covers a parent run under `kTier`.
+The option is read only by `elastic_rung_tier` (S:12798-12808), for both ladder call sites (the
+`kIpqp` arm's certified fallback and the direct ladder); the restoration sub-driver forces `kWalk`
+(S:7651).
+
 ## Contract rows
 
 | id | statement | code anchor | assertable? | consumed by |
@@ -39,7 +49,7 @@ SER:221-261. Restoration trigger: FH:475-497.
 | EL-2 | **The source of the report.** `report := fallback` if the IPQP fallback produced one, else `run_elastic_ladder(qp, seed = qs, window = min(Δ, qpRad))`. [R] | S:11092-11105 | yes: **TRACE @ S:11109**: `ladder.entry == kIpqpFallback` iff a fallback report was used | E3 |
 | EL-3 | **Usable means an optimal final rung plus a reason.** `usable ↔ status = optimal ∧ (closed ∨ reduced ∨ promisesF)`. `promisesF ↔ status = optimal ∧ predicted_decrease(qp, pE) > 0`. [R] | SI:913-921; S:2404, 2416 | yes: **ASSERT @ S:11110**: `report.usable == (report.qp_status == kOptimal && (closed‖reduced‖promises_f))` | E1/T8/E2 vs E3 split |
 | EL-4 | **A usable report is routed as an optimal QP answer.** `usable → proj.status = optimal`, because `elastic_project` copies the final rung's status (SER:225). So after E3 the major always enters §1.5.f and never §1.5.e. [R] | SER:225; S:11265-11268 | yes: **ASSERT @ S:11268**: `mj.qs.status == kOptimal` | the `Π_fail → ¬Eg` simplification in the label table; design §1.5.d E3 |
-| EL-5 | **Box ∩ window (over ℝ).** The x-block bounds of every rung are `lo_i = max(qp.lower_i, c_i - w)` and `up_i = min(qp.upper_i, c_i + w)`, with `c_i = clamp(0, lower_i, upper_i)` and `w` = the window (no window when `w = ∞`) [R SER:63-76]. `status = optimal → lo ≤ pE ≤ up` [I: engine side]. | SER:63-76 | yes: **ASSERT @ S:11110**: on `optimal`, `lo ≤ p_elastic ≤ up` (exact; FP-6) | E3 commits in (a) SF-5 (**P3, HELD**) |
+| EL-5 | **Box ∩ window, within the engine tolerance (relative).** *Re-pinned to `907091f84` and RESTATED 2026-12-17 (P3 review fix round): the exact form is NOT supported. REVIEWED 2026-12-18 as restated, at `elastic_rung_engine = kWalk` (scope above).* The x-block bounds of every rung are `lo_i = max(qp.lower_i, c_i - w)` and `up_i = min(qp.upper_i, c_i + w)`, with `c_i = clamp(0, lower_i, upper_i)` and `w` = the window (no window when `w = ∞`) [R SER:63-76]; they only tighten the step box toward the clamped origin. On a usable ladder the projected step `proj.p = qs_e.x.head(n)` (SER:230) is off the step box by at most `εQP · max(1, |bound|, m)` per violated bound, `m` the elastic QP's own `‖x‖∞` (slacks included, and under `hessian_mode = kLbfgsDamped` the lift's auxiliaries too, the rung solve going through `QnLiftBridge::solve`, S:2011, 2190; so `m ≥ ‖pE‖∞`) (`EL_5 B εQP O`, `SqpDriverBox`; since the second review fix of 2026-12-17 QP-3 and SOC-6 take this same form); `εQP` as QP-3. [R] build and projection; [R] engine on the walk (the terminal certificate and the `kInexact` promotion, as QP-3; the rung window implies the reading, `rel_lower_of_tighter`), which holds when `advanced.elastic_rung_engine = kWalk`, the default (SOPT:240); under `kTier` the row is not claimed (scope above). | SER:63-76, 221-262; S:11265-11268; S:1993-2037, 12798-12808; SOPT:232-240 | yes: **ASSERT @ S:11110** (`907091f84`): the relative reading at `epsQP` on a usable ladder (FP-6 on top) | P3 (`SqpDriverBox`): `QpBox` → `accept_inBox` (E3's projection, through `qsE_step`) and the invariant theorems |
 | EL-6 | **Weight exhaustion implies an optimal final rung.** `weightExh → status = optimal` (SI:922-933). The driver reads it only through `elastic_step_requests_restoration` (S:11655-11657; FH:489-497). [R] | SI:922-933; S:11647-11661; FH:475-497 | yes: **ASSERT @ S:11268**: `weight_exhausted → qp_status == kOptimal` | the elastic restoration override (verdict micro-step); SE-1 N1 route predicate `onRoute k` |
 | EL-7 | **Projected duals are zero unless the relaxation closed.** `proj.λ = 0` unless `closed`, and `trActive` is re-derived from the rung's bound states against the caller's bounds (SER:239-258). [R] | SER:232-258 | yes: **UNIT** on `elastic_project` with `carry_multipliers = false`: all of `lambda_e`, `lambda_i` and `z` are zero | C1 (`λ := qs.λ` on an E3 commit is 0 unless closed); QP-10 for E3 majors |
 | EL-8 | **A non-usable ladder ends or continues the major only through E1, T8 or E2.** Its `pE` is used only as a restoration candidate `clamp(x + pE, l, u)`, when `pE ≠ 0` and `restoration_elastic_seed` (S:11154-11163). [R] | S:11126-11263 | yes: **TRACE**: labels `LADDER_RUNG`, `LADDER_FEASIBLE_EXIT`, `LADDER_RESTORATION/*` (see the labels file) | E1, T8, E2 |
@@ -51,6 +61,9 @@ SER:221-261. Restoration trigger: FH:475-497.
 ## NOT promised (condition 4)
 
 - **The ladder is usable**, or closes, or reduces the linearized violation.
+- **NOT covered: `elastic_rung_engine = kTier`** (2026-12-18). A tier-solved rung is `kOptimal`
+  on `ipqp_exit_is_a_usable_step` (S:2018-2020), with no box certificate, so EL-5's engine half
+  is not established for it, and the P3-P5 statements do not cover a run with `kTier`.
 - **`weightExh` means the step minimizes the linearized violation in the radius.** SI:928-932 says
   explicitly that it "is evidence, not a proof". This is why SE-1's route half stays a
   hypothesis (design §3c).

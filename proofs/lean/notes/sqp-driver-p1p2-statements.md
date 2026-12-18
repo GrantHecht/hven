@@ -1,11 +1,13 @@
 # SQP driver model: P1 definitions and P2 statements (statements-first)
 
-Status: **APPROVED by the lead at `12ca39b20` (with conditions); P1 REVIEWED 2026-12-16 (independent review @ d1741ec25 and dc1f9c46c; lead check @ 0c1ffb925); P2
-UNREVIEWED.** Code pin `907091f84` (the v0.2.1 release candidate), re-pinned from `ef0cc6796`
+Status: **APPROVED at `12ca39b20` (with conditions); P1 REVIEWED 2026-12-16 (independent review @ d1741ec25 and dc1f9c46c; checked @ 0c1ffb925); P2
+REVIEWED 2026-12-16** (independent review @ `90726562e`, scoped re-review @ `3d9b14d79`;
+`GlobalizationProofs/README.md`, "SQP driver P2 sign-off"; status tags of this note brought in
+line 2026-12-18). Code pin `907091f84` (the v0.2.1 release candidate), re-pinned from `ef0cc6796`
 (tag `v0.2.0`) on 2026-12-17 by a scripted comparison of every cited range
 (`contracts/README.md` correction 35); no statement changed. Earlier re-pin: `f651ed1f8` →
 `ef0cc6796` on 2026-12-16 (correction 15).
-Approved design: `sqp-driver-transition-design.md` (scratchpad), ruling of 2026-12-14, P0
+Approved design: `sqp-driver-transition-design.md` (a working copy outside the repository), decided 2026-12-14, P0
 approval with conditions C1-C3.
 
 What this note is:
@@ -165,7 +167,7 @@ The four instrumentation points are worklist LBL-1 … LBL-4:
   (S:11590-11592) reads `step_norm = lpNorm<Infinity>` (S:11285), a `PropagateFast` `maxCoeff`
   with undefined NaN semantics, so an optimal answer holding a NaN could take the unjudged ZERO
   accept (S:11615-11617). At `ef0cc6796` the model excluded that case BY ASSUMPTION, QP-15 (then
-  an open code defect; corrected in review fix 3, correction 30). At `907091f84` QP-15 is
+  an open code defect; corrected in review fix 3, correction 30). Since `69dd2182c` QP-15 is
   ENFORCED BY CODE [R]: the answer guard `demote_unusable_optimal_answer` (S:10893) demotes a
   mis-sized or non-finite optimal answer to `numError` before `step_norm` is read, so no such
   answer reaches the zero-step test (correction 35). The model records `pred`
@@ -417,7 +419,7 @@ theorem stay_run_bounded {cfg : Cfg} {O : Oracles σ} (hv : cfg.Valid) (hΔmax :
   | QP-9 | [R] | census: `retry_rungs_used` is written only at S:8620, 10967, 11404 and 11532 |
 
 - **Lines:** ≈280 (most of it the measure).
-- **Restated in the P2 review fix round (§7 item 20; UNREVIEWED).** Z0 (`EQB_HANDOFF_ZERO`) is in
+- **Restated in the P2 review fix round (§7 item 20; reviewed 2026-12-16).** Z0 (`EQB_HANDOFF_ZERO`) is in
   the stay set; it keeps `x` and `Δ` and CLEARS the rung set (S:11532 runs before S:11602). The
   count without any conformance, and the Z0 bound under EQ-9 (`equality-basis.md`):
 
@@ -565,7 +567,7 @@ major").
 |---|---|
 | QP-1 (SSN/IPQP tier mappings) | `Oracles.Contract`, which no P2 theorem assumes |
 | QP-2 | the `accept_has_step` obligation, §3; [R] at `907091f84`, enforced by the answer guard (S:10893) |
-| QP-15 | the model's `p = none` reading of an optimal answer (`QpOut.p`, `ZeroStep`): not a conjunct of `Oracles.Contract`; an open code defect at `ef0cc6796` (review fix 3), ENFORCED BY CODE [R] at `907091f84` (S:10893; correction 35) |
+| QP-15 | the model's `p = none` reading of an optimal answer (`QpOut.p`, `ZeroStep`): not a conjunct of `Oracles.Contract`; an open code defect at `ef0cc6796` (review fix 3), ENFORCED BY CODE [R] since `69dd2182c` (S:10893 at `907091f84`; correction 35) |
 | QP-3, QP-4, EL-5, SOC-6, SO-3 | HELD P3 |
 | QP-6, QP-8, LA-4, LA-5, POL-5, SO-8, RS-6 non-negativity | absorbed by ℕ in the model |
 | KM-1 | measurement as a recorded reading |
@@ -595,7 +597,7 @@ No P2 theorem needs a "conditional on contract row X ([I], assert pending)" clau
 
 The 1,768 lines already written are about half docstrings.
 
-### P1 long-push status (2026-12-16, REVIEWED 2026-12-16 (independent review @ d1741ec25 and dc1f9c46c; lead check @ 0c1ffb925))
+### P1 long-push status (2026-12-16, REVIEWED 2026-12-16 (independent review @ d1741ec25 and dc1f9c46c; checked @ 0c1ffb925))
 
 Done, each stage green with its audits: `runMajor` (`SqpDriverRun.lean`); `runMajor_cases`,
 `runMajor_sound`, `runMajor_complete`, `accept_has_step` (`SqpDriverCases.lean`); the 26
@@ -606,13 +608,13 @@ the rule-5 consistency model (`SqpDriverModel.lean`). Corrections 8-10 below. P2
 ## 7. Corrections found while writing P1
 
 Status of the P1 items below: **REVIEWED 2026-12-16 (independent review @ d1741ec25 and
-dc1f9c46c; lead check @ 0c1ffb925).**
+dc1f9c46c; checked @ 0c1ffb925).**
 
 These are recorded in `contracts/README.md`, corrections 9-14:
 
 1. **Labels `kf`.** The S:9625 `kf` is the S:9606 measurement. The P5 re-measure runs after it.
 2. **RS-3 scope.** A refusal of the all-rows continuation follows an admission. The model's
-   `refused` carries a state. (Superseded by correction 33, UNREVIEWED: that refusal is
+   `refused` carries a state. (Superseded by correction 33, reviewed 2026-12-16: that refusal is
    unreachable in the code, and `restoStep` no longer has it.)
 3. **Design §1.5.f, slack-reset gate.** It also needs `ev_trial.all_finite`, the wrapper, and
    `ev_reset.all_finite`.
@@ -639,13 +641,13 @@ Found in the P1 long push (2026-12-16):
    `mirror_reach` (`SqpDriverInvariants`) carries `hfull : s₀.funnel.full = false` as a named
    hypothesis, and `mirror_step` proves the step preservation (with the companion
    `fs.isSome → started`, needed because the first-major seed's warm re-base clears `full`).
-   For the lead: either add `s.funnel.full = false` to `Init` (it is [R] at FH:472) or keep the
+   Open choice: either add `s.funnel.full = false` to `Init` (it is [R] at FH:472) or keep the
    hypothesis.
-   **RESOLVED by (A), lead ruling 2026-12-16.** `Init` now has the conjunct
+   **RESOLVED by (A), decided 2026-12-16.** `Init` now has the conjunct
    `s.funnel.full = false`, and `mirror_reach` no longer takes `hfull`. The anchor is construction,
    not `reset`: S:4473-4477 builds one fresh strategy per `solve()` (default
    `std::make_unique<FunnelStrategy>()`), and FH:472 initialises `full_step_ = false`;
-   `FunnelStrategy::reset()` (FC:20-31 at `ef0cc6796`) did NOT clear `full_step_` (a code item the lead
+   `FunnelStrategy::reset()` (FC:20-31 at `ef0cc6796`) did NOT clear `full_step_` (recorded as a code item
    records). Scope, stated in `Init`'s docstring: the default strategy, and a caller-supplied
    `make_strategy` only if it returns a fresh `FunnelStrategy`. Lines verified at `ef0cc6796`.
    **Code item CLOSED (2026-12-17, re-pin to `907091f84`).** Since `5b7da3e57`
@@ -662,9 +664,9 @@ Found in the P1 long push (2026-12-16):
     path-aware (`RestoAnsOk`: the `Sub` oracle at the path's request only, exactly as `Resto`).
     The converse direction (`runMajor_complete`) needs no contract row.
 
-P1 review fix round, 2026-12-16 (lead rulings on the review of `d1741ec25`; recorded in
+P1 review fix round, 2026-12-16 (decisions on the review of `d1741ec25`; recorded in
 `contracts/README.md` corrections 18-23; P1 stayed UNREVIEWED until the scoped re-review; it is
-now REVIEWED 2026-12-16 (independent review @ d1741ec25 and dc1f9c46c; lead check @ 0c1ffb925)):
+now REVIEWED 2026-12-16 (independent review @ d1741ec25 and dc1f9c46c; checked @ 0c1ffb925)):
 
 11. **P1 review fix round 2026-12-16, finding 1.** The QP oracle now takes the post-build,
     PRE-dispatch state (`preDispS`), so it sees the pending rung the dispatch reads (S:10424-10427,
@@ -696,7 +698,7 @@ now REVIEWED 2026-12-16 (independent review @ d1741ec25 and dc1f9c46c; lead chec
     (`cm_at_points`), every QP step inside its radius (`cm_step_fit`); the resume is RS-7's
     reduction resume.
 
-Found in the P2 push (2026-12-16; UNREVIEWED; recorded in `contracts/README.md` corrections 24-25):
+Found in the P2 push (2026-12-16; reviewed 2026-12-16; recorded in `contracts/README.md` corrections 24-25):
 
 17. **`IsLeafRun` is unsatisfiable; three P2-B statements are vacuous.** No infinite run of
     continuing majors exists in the model (`isLeafRun_impossible`: the budget clock `iter` rises at
@@ -705,13 +707,13 @@ Found in the P2 push (2026-12-16; UNREVIEWED; recorded in `contracts/README.md` 
     The nearest non-vacuous forms are the prefix forms `book_isSolveRun_prefix`,
     `resume_count_le_max_prefix`, `accept_between_resumes_prefix` (`SqpDriverBookPrefix`).
     Superseded in part by item 19: the three vacuous statements are retired.
-18. **`stay_run_bounded` (lead ruling).** The bound is in the statement,
+18. **`stay_run_bounded` (decided 2026-12-16).** The bound is in the statement,
     `N ≤ 5·(⌈log₂(Δeff/Δmin)⌉₊ + 2)` with `Δeff = effRadius cfg (seq 0).Δ`, derived from
     `stay_run_bounded_sharp`, `N ≤ 4·(⌊log₂(Δeff/Δmin)⌋₊ + [Δ₀ = ⊤]) + 3`. The proof does not use
     the lexicographic measure of §4 but the potential `k + 4·budget(Δ_k) ≤ 4·budget(Δ_0) +
     |rungs_k ∖ {shrink}|` (`halvingBudget`, `stay_step`). No statement is false.
 
-Lead ruling on correction 24 (2026-12-16; UNREVIEWED; recorded in `contracts/README.md`
+Decision on correction 24 (2026-12-16; reviewed 2026-12-16; recorded in `contracts/README.md`
 correction 26):
 
 19. **The vacuous `IsLeafRun` statements are RETIRED; the prefix forms are approved.** A true but
@@ -748,7 +750,7 @@ correction 26):
     recorded. A stay run with a halving AND a shrink rung is not witnessed: on `cmCfgT` the first
     halving lands at `Δmax`, already at the floor, so it needs another configuration.
 
-P2 review fix round (review of `90726562e`; 2026-12-16; UNREVIEWED; recorded in
+P2 review fix round (review of `90726562e`; 2026-12-16; reviewed 2026-12-16; recorded in
 `contracts/README.md` corrections 27-29):
 
 20. **Finding 1: the stay set omitted Z0.** `EQB_HANDOFF_ZERO` (S:11598-11608) continues without
@@ -779,7 +781,7 @@ P2 review fix round (review of `90726562e`; 2026-12-16; UNREVIEWED; recorded in
     major takes the linearised step `p = 1` at the floor; T1' stays as `p2_reject`'s witness,
     labelled DEGENERATE.
 
-## 8. P2 status and the statement → theorem map (2026-12-16, UNREVIEWED)
+## 8. P2 status and the statement → theorem map (2026-12-16, reviewed 2026-12-16)
 
 All P2 items of §4 are proved, each stage green with its audits (insertions only in
 `globalization-axioms.txt`, apart from the three entries item 19 retires; `axioms.txt` and

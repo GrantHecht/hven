@@ -2,7 +2,7 @@ import GlobalizationProofs.SqpCriticality
 import GlobalizationProofs.FilterCriticality
 
 /-!
-# Consistency models for the criticality headlines (N4, lead's standing requirement 2026-12-14)
+# Consistency models for the criticality headlines (N4, standing requirement of 2026-12-14)
 
 The hypothesis sets of `sq1_trichotomy` / `sq1_trichotomy_with_hb` (SQ-1, funnel) and
 `wb_theorem2` (IF-2, filter) are large; this file shows each set is CONSISTENT by exhibiting a
@@ -49,14 +49,14 @@ the headlines are demonstrably non-vacuous.
   the filter frozen at `F₀`; the one backtrack is a membership (`θmax`) rejection.
 
 All models are committed and audited (three standard axioms); none weakened any hypothesis —
-had a set been unsatisfiable, that would have been a finding for the lead, not a patch. Two
+had a set been unsatisfiable, that would have been recorded as a finding, not patched. Two
 findings of the exercise: (i) the structural one — IF-2's rows exclude stationary models
 while SQ-1's admit them, which is exactly the strict-vs-non-strict switching difference
 between WB05 (9) and KLV26 (10); (ii) the re-gating one — the positive SQ model type-checks
 ONLY under the per-ε-packaged rows (finding A's fix), never under the old global ungated
 form.
 
-**Classification (lead's standing rule, 2026-12-14): RULE-LEVEL, all models and the
+**Classification (standing rule of 2026-12-14): RULE-LEVEL, all models and the
 carry-forward countermodel** — each is a property of the acceptance relation and the run
 predicate only, on toy oracle data no shipped solver produces (a `Unit` problem; exact
 halving/cubing scalar recursions). They demonstrate the hypothesis sets are consistent (the
@@ -368,7 +368,7 @@ radius-ignoring trial, so it says nothing about the f-branch regime (f-steps, `�
 `pred > 0`, radius-dependent trials). Whether the reset (or some floor-enforcing guard) does
 real work there is NOT settled by this model.
 
-**Classification (lead's standing rule): RULE-LEVEL** — a property of the acceptance relation
+**Classification (standing rule of 2026-12-14): RULE-LEVEL** — a property of the acceptance relation
 and the run predicate on toy oracle data (`θ = 3|x|`, radius-ignoring halving trial,
 `pred ≡ 0`) that no shipped solver produces; it proves a LOGICAL fact about T6's hypothesis
 set (independence of `hNoSub` from the other rows), not a claim about any solver run. All

@@ -4,7 +4,7 @@ import Mathlib
 # SQ-1 layers 1+2: the Cauchy-decrease safeguard contract and the Δ° reset well-ordering
 
 Menu entry SQ-1 (`proofs/lean/notes/globalization-menu.md` §2), the strat-audit F12 program.
-Code pinned at `m8-api-round` @ f651ed1f8. These are statements about the v0.2.1 REPAIR
+Code pinned at f651ed1f8. These are statements about the v0.2.1 REPAIR
 (disposition LABEL+SAFEGUARD: ship the Cauchy safeguard and the Δ° reset with these statements),
 not proofs that the shipped code has the properties — the shipped code is the GAP:
 

@@ -1,11 +1,11 @@
-# Filter line-search termination (absolute units, first-trial SOC): statements, rulings, proofs
+# Filter line-search termination (absolute units, first-trial SOC): statements, decisions, proofs
 
-Status: statements APPROVED by the lead with rulings (a)–(g) below; **PROVED; REVIEWED 2026-12-17**
+Status: statements APPROVED 2026-12-16 with decisions (a)–(g) below; **PROVED; REVIEWED 2026-12-17**
 (PROCESS rule 2). Modules: `GlobalizationProofs/IpmLineSearchTermination.lean` (the rule, the
 theorems, the floored corollary, the cap, the bridges, two countermodels) and
 `GlobalizationProofs/IpmLineSearchConsistency.lean` (rule 5 witnesses). Kind (B): theorems about an
 ABSTRACT line-search rule; **no hven code is cited or claimed** (no file, line or constant name;
-the merged sha is not yet sent). Exact reals (rule 7). Contract sheet:
+no merged sha was available when this was written). Exact reals (rule 7). Contract sheet:
 `contracts/ipm-ls-termination-targets.md`. Built on `IpmV021Commit` (reviewed).
 
 ## Sources (by step and equation number only; copies held outside the repo, never in git)
@@ -18,7 +18,7 @@ the merged sha is not yet sent). Exact reals (rule 7). Contract sheet:
   (24)–(28); the constants paragraph after Algorithm A (`κ_soc = 0.99`, `p_max = 4`, `γ_α = 0.05`,
   `γ_θ = γ_φ = 10⁻⁵`, `δ = 1`, `s_θ = 1.1`, `s_φ = 2.3`, `η_φ = 10⁻⁴`).
 - WB05 (held copy, **checked this batch** — the draft's UNVERIFIED-AGAINST-SOURCE tag is dropped,
-  ruling (b)):
+  decision (b)):
 
 | Draft citation | Check against WB05 | Verdict |
 |---|---|---|
@@ -41,13 +41,13 @@ slip in `contracts/ipm-v021-targets.md` and the README row, and "(W&B05 (9), (18
 statements note's rider-3 record (W&B05 (19) is Remark 3's up-closure, not a switching
 statement; it now reads (9), its descent form (16), and (18)).
 
-## Lead rulings (binding)
+## Decisions (2026-12-16, binding)
 
-- (a) `p_max = 0` reads as "no SOC" (`SocReached` needs `1 ≤ p ≤ pmax`). The lead reports this is
+- (a) `p_max = 0` reads as "no SOC" (`SocReached` needs `1 ≤ p ≤ pmax`). As stated on 2026-12-16, this is
   how the code behaves: no correction is built at `p_max = 0`. ACCEPTED. (The literal A-5.9 with
   `p_max = 0` would not bound the SOC loop: A-5.5 sets `p ← 1`, so `p = p_max` never fires.)
 - (b) Every WB05 number checked (table above).
-- (c) An UN-EVALUABLE trial is modelled as NOT `Acceptable`; the lead reports the code counts it
+- (c) An UN-EVALUABLE trial is modelled as NOT `Acceptable`; as stated on 2026-12-16, the code counts it
   as a rejected rung. Stated in the module header and in `LSOut`'s docstring. The termination
   theorems read acceptance only through excluded middle, so eval-error rejections are covered;
   `hwin` excludes eval errors inside the window.
@@ -57,10 +57,10 @@ statement; it now reads (9), its descent form (16), and (18)).
   `notes/ipm-v021-soc-statements.md`).
 - (f) Rule 5 witnesses in a NEW module, `IpmLineSearchConsistency` (below).
 - (g) This note, README rows (reviewed 2026-12-17), the contract sheet.
-- (SOC vocabulary, a later lead ruling, applied before finalising.) The MAIN `SocReached` has NO
-  A-5.7 filter clause: the lead reports that hven's loop continues after ANY rejection of a
+- (SOC vocabulary, a later decision of 2026-12-16, applied before finalising.) The MAIN `SocReached` has NO
+  A-5.7 filter clause: as stated on 2026-12-16, hven's loop continues after ANY rejection of a
   corrected point (filter included) while `p < p_max` and `θ(x_soc) ≤ κ_soc·θ_old`. No paper or
-  code is cited for this; it is the lead's report. The A-5.7 version is kept as
+  code is cited for this; it is a statement of hven's behaviour (2026-12-16), not read from code here. The A-5.7 version is kept as
   `SocReachedA57`, with `socReachedA57_socReached`. The bound `1 + p_max + J` is unchanged (it
   uses only `p ≤ p_max`); downward closure is re-proved (`socReached_down`), and
   `socCount_of_soc_accept` checks that an SOC accept at `p` performed exactly `p` corrections.
@@ -85,7 +85,7 @@ statement; it now reads (9), its descent form (16), and (18)).
   `1`, `1 + p`, `1 + socCount + j`, `1 + socCount + (j − 1)`.
 - `Jmin r a m := ⌊logb r (m / a)⌋₊`, `Jwin r a ᾱ := ⌈logb r (ᾱ / a)⌉₊`.
 - NEW: `alphaMin23` (WB06 (23), with `θ_min`), `flooredAlphaMin base floor := fun x => max (base x)
-  floor`, `LSOutCap` (the hard cap on LADDER RUNGS, below; lead's correction 2026-12-16),
+  floor`, `LSOutCap` (the hard cap on LADDER RUNGS, below; corrected 2026-12-16),
   `LSOut.rungs` (`1`, `1`, `1 + j`, `j`), `capIdx N := max N 1`, `LSOut.EndsBy`.
 
 ## Theorems (all PROVED; signatures verbatim in the module)
@@ -96,19 +96,19 @@ Approved, unchanged in statement:
 - `ls_terminates_alphaMin` — **UNCONDITIONAL; the explicit bound**:
   `0 < r < 1`, `0 < αtop st.x`, `0 < αmin st.x` ⟹ `Nonempty LSOut ∧ ∀ o, o.trials ≤ 1 + pmax + Jmin`.
 - `ls_terminates_window` — **CONDITIONAL SCHEMA** on `hwin`; `ls_terminates_min`.
-- `lsOut_restore_theta_pos` — for the UN-FLOORED W&B05 (18) rule only (docstring restricted, ruling
+- `lsOut_restore_theta_pos` — for the UN-FLOORED W&B05 (18) rule only (docstring restricted, decision
   (d)(iii)); NEW sibling `lsOut_restore_theta_pos23` for WB06 (23) at any `θ_min`; both via the new
   `lsOut_restore_alphaMin_pos` (a restore forces `α_min > 0`).
 - `lsOut_restore_hrej`, `lsOut_ladder_commit` (bridges to the reviewed `Commit`).
 - `window_at_feasible` — **CONDITIONAL SCHEMA** (statement unchanged; see "Corrections").
 - `soc_one_trial_htype` (kept, RENAMED `soc_one_trial_htype_A57` and stated for `SocReachedA57`
-  by the SOC-vocabulary ruling; countermodel for the main rule: `soc_two_trials_htype_main`).
+  by the SOC-vocabulary decision; countermodel for the main rule: `soc_two_trials_htype_main`).
 - `ls_no_outcome_without_window` — RULE-LEVEL countermodel (WB06 default constants, flat data,
   `pmax = 4`, `κ_soc = 0.99`; every trial and SOC point fails Armijo; `LSOut` is empty).
 - `ls_bound_attained` — concrete witness, now in `IpmLineSearchConsistency` (full name
   `GlobalizationProofs.IpmV021.LSTerm.Consistency.ls_bound_attained`), the draft's data exactly.
 
-### The floored corollary (ruling (d)), verbatim
+### The floored corollary (decision (d)), verbatim
 
 (i)
 ```lean
@@ -126,10 +126,10 @@ theorem ls_terminates_flooredRule {r : ℝ} {αtop base : X → ℝ} (S : SocRul
         o.trials ≤ 1 + S.pmax + Jmin r (αtop st.x) floor
 ```
 Both bounds are stated; `Jmin r a α_min ≤ Jmin r a floor` is `Jmin_anti`. The hypothesis is
-pointwise (`floor ≤ αmin st.x`); the lead's "for all `x`" form implies it.
+pointwise (`floor ≤ αmin st.x`); the "for all `x`" form stated on 2026-12-16 implies it.
 
-(ii) The cap. **CORRECTED 2026-12-16 (lead's correction; the lead's report, no code anchor).**
-The first version capped ALL evaluated points (trial and SOC points) at `N`. The lead reports that
+(ii) The cap. **CORRECTED 2026-12-16 (as stated, no code anchor).**
+The first version capped ALL evaluated points (trial and SOC points) at `N`. As stated on 2026-12-16,
 hven's cap counts LADDER RUNGS: the loop is "for `j = 0, 1, …`" with the cap test `j ≥ N` for
 `j > 0`, so it counts the rungs `0..N−1`, the first trial included; the second-order corrections
 run inside `j = 0` and are not counted; and `α_min` is tested BEFORE the cap, so at the same `j`
@@ -166,7 +166,7 @@ theorem ls_cap_dead_default {αtop αmin : X → ℝ} (S : SocRule X) (st : FSt 
     ∀ c : LSOutCap P η D 100 (1 / 2) αtop αmin S st, ¬ c.IsCapped
 ```
 `ls_capped_floored` needs `N ≥ 1` only for its `min` form (rung `0` is always evaluated). The
-lead reports a real run observed ending after exactly `40` rejected rungs at a feasible point,
+A real run was reported (2026-12-16) as observed ending after exactly `40` rejected rungs at a feasible point,
 `40 = 1 + 39`, the behaviour `floored_restore_at_feasible` describes (the floored rule restores at
 `θ = 0`); with the cap `100` the cap is dead there (`ls_cap_dead_default`).
 
@@ -185,7 +185,7 @@ Data: smooth and feasible (`θ ≡ 0`, `φ(y) = −y + 4y²`, model slope `−1`
 default constants (`η = 10⁻⁴`, `γ_α = 0.05`, `pmax = 4`, `κ_soc = 0.99`), `r = 1/2`, `αtop = 1`,
 floor `1/4`. (18) is `0` there, so `α_min = 1/4`; the Armijo window is `α ≤ (1 − η)/4 < 1/4`; the
 first trial, the four SOC points and the rungs `1/2`, `1/4` are rejected; `1/8 < 1/4` restores.
-**For the lead, a fact the code needs: the floored rule's restoration request does not imply
+**A fact the code needs: the floored rule's restoration request does not imply
 infeasibility.** `lsOut_restore_theta_pos` is FALSE for the floored rule; any consumer that reads
 `θ > 0` from a restore request (as `Commit.restore`'s `hθ` does) needs it from elsewhere. On the
 same data the un-floored rule accepts the rung `1/8` (`ls_window_attained`).
@@ -201,9 +201,9 @@ No approved statement was false. Changes:
    `pmax = 4`.
 4. Added (not in the draft): `window_le_iff`, `Jmin_anti`, `rung_lt_rung`, `socCount_le`,
    `ls_exists_of_event`, `lsOut_restore_alphaMin_pos`, `alphaMin23`, `lsOut_restore_theta_pos23`,
-   `switching_at_feasible`, `alphaMin_feasible`, the floored corollary and the cap (ruling (d)),
+   `switching_at_feasible`, `alphaMin_feasible`, the floored corollary and the cap (decision (d)),
    `floored_restore_at_feasible`, the fm-data lemmas, and the consistency module.
-5. SOC-vocabulary ruling: `SocReached` lost its filter clause; added `SocReachedA57`,
+5. SOC-vocabulary decision: `SocReached` lost its filter clause; added `SocReachedA57`,
    `socReachedA57_socReached`, `socReached_down`, `socCount_of_soc_accept`,
    `soc_two_trials_htype_main`; `soc_one_trial_htype` → `soc_one_trial_htype_A57`.
 
@@ -233,7 +233,7 @@ is unconditional (corollary (i)), at the price of (iii).
   `θ_i > 0` and `(0, φ(x)) ∉ F` (WB05 Lemma 4 (29)). Compactness and the constraint qualification
   enter only through the IL7 constants (as in `wb_accept_window`).
 - `hκ : κ_soc ≤ 1 − γ_θ`: holds at the WB06 defaults (`0.99 ≤ 1 − 10⁻⁵`).
-- `hfl`, `hfloor`: a positive floor, as the lead describes the code; no value is claimed.
+- `hfl`, `hfloor`: a positive floor, as the code was described on 2026-12-16; no value is claimed.
 
 ## Consistency witnesses (rule 5; `IpmLineSearchConsistency`, RULE-LEVEL)
 
@@ -257,7 +257,7 @@ is unconditional (corollary (i)), at the price of (iii).
 eval errors (modelled only as rejections). Degenerate: in witness 1 the trial point does not depend
 on `α`; in witnesses 2–3 all SOC points coincide.
 
-## Findings for the lead
+## Findings
 
 1. **The floored rule's restoration request does not imply infeasibility**
    (`floored_restore_at_feasible`, RULE-LEVEL, smooth data, WB06 default constants). Anything
@@ -265,7 +265,7 @@ on `α`; in witnesses 2–3 all SOC points coincide.
    `hθ`) needs another source for it, or the floor must not fire at `θ = 0`.
 2. **SOC accepts are outside the reviewed `Commit`** (unchanged); they are in `CommitS`
    (`IpmV021Soc`, `notes/ipm-v021-soc-statements.md`).
-3. **`p_max = 0`** reads as "no SOC" (ruling (a), the lead's report of the code).
+3. **`p_max = 0`** reads as "no SOC" (decision (a), the code as stated on 2026-12-16).
 4. **h-type regime at `α_{k,0}` with `κ_soc ≤ 1 − γ_θ`: at most one SOC trial**
    (`soc_one_trial_htype_A57`), UNDER THE A-5.7 RULE ONLY; the bound tightens to `2 + J` there.
    Under the main rule (the loop continues after a filter rejection) it fails
@@ -297,13 +297,13 @@ Estimate ≈750 Lean lines. Actual: ≈830 lines of Lean code excluding docstrin
 (`IpmLineSearchTermination.lean` 977 lines and `IpmLineSearchConsistency.lean` 321 lines in all).
 The estimate did not include the floored corollary, the cap, the (23) sibling, the SOC-vocabulary
 change with its countermodel, or the two extra witnesses; the approved items alone came in under
-it. One session.
+it.
 
 ## Repair round 2026-12-17 (reviewed 2026-12-17; statements written before the proofs)
 
 Review of `09e676d70` (independent, PART 1 no, PART 2 no): F1/F2 (θ_min gate missing), F3 (SOC after an
-evaluation error) blocking; F4–F6 non-blocking. All accepted by the lead. Code pin for this
-round: `a0a8f9b14` (`/home/ghecht/hvb-data/tmp/v021/ipm-inertia/rev`). Cited by file:line.
+evaluation error) blocking; F4–F6 non-blocking. All accepted. Code pin for this
+round: `a0a8f9b14` (review notes kept outside the repository). Cited by file:line.
 
 ### F1/F2: the θ_min gate, in the model
 
@@ -392,7 +392,7 @@ Lean (in place, `IpmLineSearchTermination`):
   `restore` becomes `∀ p, SocReached … p → ¬ (S.ev (S.pt st.x p) ∧ AccPt … (S.pt st.x p))`.
 - `CommitS.socF`/`socH` gain `hev : S.ev (S.pt st.x p)` (and get the first-trial clause through
   `SocReached`).
-- Ladder rungs keep ruling (c) (an un-evaluable rung is a rejected rung, represented through the
+- Ladder rungs keep decision (c) (an un-evaluable rung is a rejected rung, represented through the
   total measure). New: `lsOut_soc_evaluable` (an SOC outcome has an evaluable first trial and an
   evaluable accepted corrected point), `no_soc_after_eval_error` (¬ev at the first trial ⇒ no
   outcome is SOC), `commitS_eval_error` (¬ev at the first trial ⇒ an unlabelled `CommitS` commit
@@ -442,7 +442,7 @@ counterexample about the method beyond the review's own trace, which is formaliz
 `review_soc_counterexample` (kept, restated for `CommitA7`; it shows the UNGATED model admits it and the gated one refuses it).
 Open: a formal `CritData` witness for `v021SG_theorem2` [removed in repair round 2] (as before); the gated rule's witnesses
 do not exercise backtracking or a gated SOC accept; ladder-rung evaluation errors stay modelled
-through the surrogate (ruling (c)). Reviewed 2026-12-17: everything in this section.
+through the surrogate (decision (c)). Reviewed 2026-12-17: everything in this section.
 
 ## Repair round 2 2026-12-17 (reviewed 2026-12-17)
 

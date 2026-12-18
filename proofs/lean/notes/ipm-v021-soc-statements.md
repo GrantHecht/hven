@@ -1,10 +1,10 @@
-# SOC accepts in the v0.2.1 commit rule: statements, rulings, proofs
+# SOC accepts in the v0.2.1 commit rule: statements, decisions, proofs
 
-Status: statements APPROVED by the lead (R1–R8, with changes and conditions, 2026-12-16);
+Status: statements APPROVED (R1–R8, with changes and conditions, 2026-12-16);
 **PROVED; REVIEWED 2026-12-17** (PROCESS rule 2). Module: `GlobalizationProofs/IpmV021Soc.lean`
 (namespace `GlobalizationProofs.IpmV021.SocCommit`). Kind (B): theorems about an ABSTRACT commit
 rule; **no hven code is cited or claimed** (no file, line or constant; the merged sha is not yet
-sent). Exact reals (rule 7). The reviewed `Commit` (`IpmV021Commit`) is NOT changed: `CommitS`
+available when this was written). Exact reals (rule 7). The reviewed `Commit` (`IpmV021Commit`) is NOT changed: `CommitS`
 sits beside it. The shared SOC vocabulary (`AccPt`, `SocRule`, `socGate`, `SocReached`,
 `SocReachedA57`, `LSOut`) is IMPORTED from `IpmLineSearchTermination`, not copied. Contract rows:
 `contracts/ipm-v021-targets.md` (c).
@@ -19,9 +19,9 @@ sits beside it. The shared SOC vocabulary (`AccPt`, `SocRule`, `socGate`, `SocRe
 - WB05: Algorithm I steps 4.4.1/4.4.2, 6, 8; (8), (9), (11), (13), (18); Remark 1; Lemma 4 (28),
   (29); Lemma 5 (31); Theorems 1 and 2 ((51a)/(51b)). WB05's Algorithm I has no SOC.
 
-## The lead's rulings, as applied
+## The decisions (2026-12-16), as applied
 
-- **Shared vocabulary.** The main `SocReached` has NO A-5.7 filter clause (the lead reports that
+- **Shared vocabulary.** The main `SocReached` has NO A-5.7 filter clause (as stated on 2026-12-16,
   hven's loop continues after any rejection of a corrected point while `p < p_max` and the
   `κ_soc` decrease holds). The constructors use the MAIN rule. The stricter rule is
   `SocReachedA57` (in the termination module, with `socReachedA57_socReached`).
@@ -35,7 +35,7 @@ sits beside it. The shared SOC vocabulary (`AccPt`, `SocRule`, `socGate`, `SocRe
 - **tagD condition 2.** `v021S_theorem2` is stated on the ORIGINAL run only.
 - **tagD condition 3.** Every hypothesis re-established on tagged data is its own named
   (private) lemma (list below).
-- **A-7 at `α_{k,0}`.** The lead reports that this is what hven does: an SOC accept is classified
+- **A-7 at `α_{k,0}`.** As stated on 2026-12-16, this is what hven does: an SOC accept is classified
   once, with the original first step and slope, and the filter is augmented exactly when that
   test took the h-type branch. `a7_literal_breaks_T1` is kept: it documents why the literal reading
   is not used.
@@ -204,12 +204,12 @@ hypothesis of `v021S_T1`, `v021S_no_cycle` and `v021S_theta_tendsto` holds:
 - α-dependent trials (DEGENERATE in that sense);
 - an SOC accept whose corrected point is filter-rejected first;
 - `v021S_theorem2` (no `CritData` witness: its IL rows are not exercised here). This is a recorded
-  GAP, and the lead ruled on 2026-12-16 that no witness is to be added for now.
+  GAP, and it was decided on 2026-12-16 that no witness is to be added for now.
 
 ## Corrections
 
 None to the approved statements: every approved statement is proved as written, with the main
-`SocReached` in its constructors, per the ruling. Additions beyond the batch:
+`SocReached` in its constructors, per the decision. Additions beyond the batch:
 - `lrun_toS`;
 - `commitS_none_lands_admissible`;
 - `lrunS_none_excOK`;
@@ -220,9 +220,9 @@ None to the approved statements: every approved statement is proved as written, 
 
 `tagD` uses the draft's definition unchanged.
 
-## The filter reset (the lead's question): it does NOT fit the existing exception mechanism
+## The filter reset (open question of 2026-12-16): it does NOT fit the existing exception mechanism
 
-The lead reports that hven clears the filter after repeated filter-caused rejections, a capped
+As stated on 2026-12-16, hven clears the filter after repeated filter-caused rejections, a capped
 number of times per phase. Its EFFECT fits `ShapeOK`'s `Shrink` disjunct (`FilterEvents` already
 models a clear as `F ← F_0`). It does not fit the mechanism as it stands, for three reasons:
 1. **No label.** `Exc` has exactly `tiny`, `relax`, `revert` and `soft`. `NamedExc`'s only
@@ -244,7 +244,7 @@ With a fifth label and the split reading, the clear steps would be covered by `v
 and (i)/(iv) one step after each `none` commit, and by `v021S_no_cycle` and `v021S_theta_tendsto`
 under `hfin`. They would not be covered by `v021S_T1_mono` (`shrink_not_monotone`). Not extended.
 
-**Lead's check against the v0.2.1 code (2026-12-16; the lead's report, no anchors).**
+**Check against the v0.2.1 code (2026-12-16; as stated, no anchors).**
 - Reasons 1 and 2 are confirmed. The accept bookkeeping clears first, then augments on an h-type
   accept, so one commit can take `F` to `F_0 ∪ region(cur)`.
 - On reason 3, both statements are true, each in its own scope:
@@ -258,7 +258,7 @@ under `hfin`. They would not be covered by `v021S_T1_mono` (`shrink_not_monotone
   and `hfin` HOLDS for those clears.
 - The free-mode clear (the barrier-history reset) is separate. It has no budget and does not occur
   inside one monotone μ-phase.
-- **Decision:** no fifth label now. This is a recorded GAP. When the lead sends the merged v0.2.1
+- **Decision:** no fifth label now. This is a recorded GAP. When the merged v0.2.1
   sha, a small statements batch follows, using the split reading above: the clear as its own
   in-place step, then the augmentation.
 

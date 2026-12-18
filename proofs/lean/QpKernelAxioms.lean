@@ -356,7 +356,7 @@ import QpKernelProofs
 -- Group 14c: rung r1's corrected FP conversion
 #print axioms QpKernelProofs.isUnit_of_sigma_pos
 #print axioms QpKernelProofs.FPModel.r1Convert_sound
--- Group 14d: PO-1(b) with the ruled concrete halving 0.5 ×dn (bracket)
+-- Group 14d: PO-1(b) with the adopted concrete halving 0.5 ×dn (bracket)
 #print axioms QpKernelProofs.appHalfDn_le
 #print axioms QpKernelProofs.app_fp_bound_half
 #print axioms QpKernelProofs.app_fp_half
@@ -390,7 +390,7 @@ import QpKernelProofs
 #print axioms QpKernelProofs.FPModel.cong_fp_sound
 -- Group 14l: PO-6, the DenseBorder block-elimination formulas
 #print axioms QpKernelProofs.po6_block_elim
--- Group 15a: AXPY, Claim AX (design §5.5, the lead's transcription)
+-- Group 15a: AXPY, Claim AX (design §5.5, the approved transcription)
 #print axioms QpKernelProofs.FPModelR.axpyC_ge
 #print axioms QpKernelProofs.FPModelR.axpy_coord_sound
 #print axioms QpKernelProofs.FPModelR.axpy_copied

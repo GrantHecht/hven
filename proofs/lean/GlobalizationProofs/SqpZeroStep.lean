@@ -3,7 +3,7 @@ import GlobalizationProofs.Funnel
 /-!
 # SF-6: the zero-step short-circuit and its TR-inactive conjunct (sqp-rep #20)
 
-Menu entry SF-6, code pinned at `m8-api-round` @ f651ed1f8: the driver's zero-step short-circuit
+Menu entry SF-6, code pinned at f651ed1f8: the driver's zero-step short-circuit
 (`src/sqp/sqp_solver.cpp`, `:11290` region at the menu's pin: kernel no-motion ∧ TR inactive →
 accept unjudged + adopt multipliers), `note_unjudged_commit`
 (`include/hven/detail/sqp/globalization/funnel.h:451`). Published reference: KLV26 Alg. 2's

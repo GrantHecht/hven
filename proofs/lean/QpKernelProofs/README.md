@@ -30,20 +30,20 @@ This is the only sanctioned wording for citing these results:
 >
 > For groups 12–13, Lean proves: the PO-RANK-NEED counterexamples and a Frobenius-norm perturbation bound; REP-EXIST with "nonbasic" read as "not kept basic" (the literal reading is false when J holds a basic slack); PO-3's row-space, null-space and right-hand-side statements (the "only if" needs independent rows); PO-1(b)'s exact monotonicity core and its floating-point form under an added halving hypothesis; exactness of one power-of-two scaling under the normal-or-zero guard, the guard's necessity, and invariance of (strict) local minimality under scaling; and, in the abstract no-overflow rounding model, that the five dropped-η terms are removable (B-H-eta for the H_hi bound only; S-eB-eta for defined certificates, which is every certificate the code returns). Lean refutes T-LU r5's Theorem FROB-TRACK-FP as written: when a_lo² underflows, T₂ is negative and the step returns a negative Φ′_hi without failing. A binary64 instance using the design's computed residual bounds is confirmed numerically, not in Lean. The c_hi formula at 61aad73a5 is the one proved sound.
 
-*Note (2026-12-14):* the three paragraphs above are the lead's reviewed wording for groups 11–13
+*Note (2026-12-14):* the three paragraphs above are the reviewed wording for groups 11–13
 and the 0.2.0 `QpSecondOrder` labeller (faithfulness review at `9b02b23b6`, NO BLOCKER); groups
 11–13 and LabelR6 are therefore marked "proved (statement reviewed)" below. Results added after
 `9b02b23b6` (groups 14a onward) were UNREVIEWED at that review; groups 14–15 are covered by the
 later `79475b9bb` review (next blockquote and note below).
 
 *Note (2026-12-14, the reviewed paragraphs stand verbatim):* the "added halving hypothesis" of
-PO-1(b)'s floating-point form was discharged on 2026-12-14 by the lead's ruled concrete halving
+PO-1(b)'s floating-point form was discharged on 2026-12-14 by the adopted concrete halving
 `0.5 ×dn (bracket)`: theorems `appHalfDn_le`, `app_fp_bound_half`, `app_fp_half` (group 14d
 below).
 
 > Groups 14–15 prove the corrected conditional floating-point components in an abstract RNE, gradual-underflow, unbounded-exponent model, transferring to binary64 executions only when all relevant operations avoid overflow and run under a strict floating-point environment guard. Descent proves Claim AX, row error bounds, slope and curvature enclosures, stored-step CERT/D-FP, and dense descent under full symmetric-matrix and hmax hypotheses. PO-L2a and CONG remain conditional components, not complete executable proofs. No C++ descent implementation is covered yet.
 
-*Note (2026-12-14):* the paragraph above is the lead's reviewed wording for groups 14–15
+*Note (2026-12-14):* the paragraph above is the reviewed wording for groups 14–15
 (faithfulness review pinned at `79475b9bb`; it explicitly covers the `FPModelR` isolation at
 `5303d13ea`). Groups 14a–14l and 15a–15d are therefore marked "proved (statement reviewed)"
 below, with the review's classification caveats recorded on the sections they concern:
@@ -52,7 +52,7 @@ component (group 14k); `band_untied_refuted` is an abstract-model counterexample
 The η/Γ term tables (after group 10, and group 15's) are relabelled per the review: NECESSARY
 stands only where a formalized necessity witness is named; a term the proof merely consumes is
 "USED BY THE PROOF (necessity not shown)". Results added after `79475b9bb`: group 16 (16a–16c) is
-REVIEWED 2026-12-14 (Codex review @ `cfaa2e490`; Codex scoped re-review @ `a8b752efa`); anything later is UNREVIEWED, "proved (statement under review)".
+REVIEWED 2026-12-14 (independent review @ `cfaa2e490`; scoped re-review @ `a8b752efa`); anything later is UNREVIEWED, "proved (statement under review)".
 
 *Note (2026-12-14, the group-11 paragraph stands verbatim):* the group-11 caveat sentence "The
 threshold is non-negative unless feasibility_tol < 0 and dual_regularization is non-finite, which
@@ -96,15 +96,15 @@ Linux implementations.
 | `PoScale.lean` | PO-SCALE, T-R2 r5 §7 rule SCALE | power-of-two scaling exactness, scale invariance of local minimality (group 13c) |
 | `FrobTrackFp.lean` | T-LU r5 §3.3 | FROB-TRACK-FP transcribed; refuted (group 13d) |
 | `InertiaStationarity.lean` | T-CC §6 item 8; GMSW §2.4, Lemma 3.2 | First-order half of the deletion guard: descent after a wrong-signed deletion, the Z2 premise, INV-H under the full guard |
-| `FrobTrackFpFix.lean` | T-LU r5 §3.3, lead ruling 2026-12-14 | the corrected FROB-TRACK-FP step, sound (group 14b) |
-| `R1Fp.lean` | T-LU r5 §3.5/PO-L1, ruling 2026-12-14 | rung r1's corrected conversion `(m /up σ) /up σ` (group 14c) |
+| `FrobTrackFpFix.lean` | T-LU r5 §3.3, decided 2026-12-14 | the corrected FROB-TRACK-FP step, sound (group 14b) |
+| `R1Fp.lean` | T-LU r5 §3.5/PO-L1, decided 2026-12-14 | rung r1's corrected conversion `(m /up σ) /up σ` (group 14c) |
 | `BandFp.lean` | T-LU r5 §3.2/§3.4 | BAND-FP parts (i), (ii) + the untied-(ii) refutation (group 14e); PO-L2a streamed `σ_lo` conversion (group 14g); PO-L2a's streaming prefix invariant composed with the final conversion (group 16a); the errata-G16-guarded conversion and the concrete residual with its diagonal `fl(dot − 1)` (group 16c) — a CONDITIONAL SCHEMA over row-level reading contracts; no C++ rF implementation is proved |
-| `WeylFp.lean` | PO-WEYL-FP, ruling 2026-12-14 | the executable WEYL-S bound, sound against `weyl_s` (group 14f) |
-| `CopFp.lean` | T-CC r4 §3 test S | the sign enclosure with the ruled divisor guard (group 14h) |
+| `WeylFp.lean` | PO-WEYL-FP, decided 2026-12-14 | the executable WEYL-S bound, sound against `weyl_s` (group 14f) |
+| `CopFp.lean` | T-CC r4 §3 test S | the sign enclosure with the adopted divisor guard (group 14h) |
 | `BLemmaFp.lean` | rev8 §5.2 B-FP, code `RC.cpp:379-416` @ `61aad73a5` | `pivot_body`'s `d_lo_B` is a valid distance bound (group 14i) |
 | `CongFp.lean` | PO-1(a) CONG-FP | the mode-A swap curvature bound, sequential-division form (group 14k); `e_y` constructed from `ν_Sβρ_π` and an upward ℓ1 aggregation of BK-DOT errors (group 16b); the errata-G20 `fl(ŷ_q + 1)` enclosure for `z_hi` (group 16c) — a CONDITIONAL SCHEMA, requiring the external `λ_lo ≥ 0` guard; no C++ CONG implementation is proved |
 | `G16Models.lean` | PROCESS rules 4–5 | consistency models for the group-16 headline theorems; the unguarded PO-L2a conversion's negative `σ_lo` (LOGICAL COUNTERMODEL) (group 16c) |
-| `DescentFp.lean` | dense design §5.5, lead's transcription 2026-12-14 | the descent certificate in FP: AXPY/Claim AX (group 15a); line-model bounds (group 15b); CERT + D-FP (group 15c); computed step-rule inputs, `α_s` refuted + guarded (group 15d) |
+| `DescentFp.lean` | dense design §5.5, approved transcription 2026-12-14 | the descent certificate in FP: AXPY/Claim AX (group 15a); line-model bounds (group 15b); CERT + D-FP (group 15c); computed step-rule inputs, `α_s` refuted + guarded (group 15d) |
 
 The permitted wording above covers groups 1–8 (faithfulness reviews of groups 1–4 and 5–8), groups
 9–10 as summary wording (their PER-THEOREM faithfulness review is still pending), groups 11–13 and
@@ -279,7 +279,7 @@ code line it models.
 *(2026-12-14: the LabelR6 rows of this table — `labelR6`, `labelR6_sound`, `structural_psd`,
 `structural_symm`, `convex_kkt_globalMin`, `indicated_not_localMin_vacuous`,
 `indicated_not_localMin_weak`, `declaration_irrelevant`, `optimal_declared_unverified`,
-`declared_counterexample` — are proved (statement reviewed), covered by the lead's review at
+`declared_counterexample` — are proved (statement reviewed), covered by the review at
 `9b02b23b6`; the rest of group 10 remains under review.)*
 
 | Lean name | Design / code | Verdict | Caveat / added hypotheses |
@@ -392,7 +392,7 @@ T-LU r5 §3.3 Theorem FROB-TRACK-FP, the 7-step procedure transcribed operation 
 
 Fix (as for `c_hi` at `61aad73a5`): `T₂ := (((1 +up A_hi) ×up (ζ_hi ×up ζ_hi)) /up a_lo) /up a_lo`, or
 FAIL when `a_lo ×dn a_lo ≤ 0`. The soundness of a corrected step is NOT proved here (open).
-*(2026-12-14: now proved for the lead's ruled corrected step — group 14b, `stepFix_sound`.)*
+*(2026-12-14: now proved for the adopted corrected step — group 14b, `stepFix_sound`.)*
 
 ### Group 14a (Corollary COL, exact) — proved (statement reviewed)
 
@@ -402,14 +402,14 @@ FAIL when `a_lo ×dn a_lo ≤ 0`. The soundness of a corrected step is NOT prove
 
 ### Group 14b (the corrected FROB-TRACK-FP step) — proved (statement reviewed)
 
-The lead's corrected step (ruling 2026-12-14): `T₂ := (N₂ /up a_lo) /up a_lo` — sequential
+The corrected step (decided 2026-12-14): `T₂ := (N₂ /up a_lo) /up a_lo` — sequential
 up-rounded division by the positive lower bound `a_lo`, never by the down-rounded
 `a_lo ×dn a_lo` — and FAIL when `a_lo ≤ 0` or any reported upper bound (`Φ_hi`, `ρ_α`, `ρ_z`,
 `ρ_u`) is non-finite or `≤ 0`. `FrobTrackFpFix.lean`.
 
 | Lean name | Statement | Verdict | Notes / added hypotheses |
 |---|---|---|---|
-| `FT.T2fix`, `FT.stepFix` | the corrected `T₂` and FAIL set | definition | the ruling's "non-finite" refusals have no counterpart in the no-overflow model; they only narrow the defined cases, so omitting them cannot make a proved defined case unsound |
+| `FT.T2fix`, `FT.stepFix` | the corrected `T₂` and FAIL set | definition | the decision's "non-finite" refusals have no counterpart in the no-overflow model; they only narrow the defined cases, so omitting them cannot make a proved defined case unsound |
 | `stepFix_sound` | FROB-TRACK-FP (T-LU r5 §3.3) with the corrected `T₂`/FAIL set | proved | hypotheses: `B` nonsingular with `‖B⁻¹‖_F² ≤ Φ_hi`; true residual bounds `ρ_α ≥ ‖Bα̂ − a‖`, `ρ_z ≥ ‖Bᵀẑ − e_j‖`, `ρ_u ≥ ‖Bû − ẑ‖`; entries of `α̂, ẑ, û` finite doubles; `m ≤ 2²⁶`; no-overflow execution (as all of groups 9–13). Conclusions: `B′` nonsingular and `Φ′_hi ≥ ‖B′⁻¹‖_F²` |
 | `dropj_dot`, `vn_dropj_le`, `abs_apply_le_vn`, `filterNe_length`, `filterNe_map_sum` | helpers (erased sums as Euclidean-norm facts; list↔Finset bridges) | proved | — |
 
@@ -420,21 +420,21 @@ with `fl(a_lo²) = 0`.
 
 ### Group 14c (rung r1's corrected FP conversion) — proved (statement reviewed)
 
-The lead's corrected conversion (ruling 2026-12-14): `σ_lo^{r1}` is DEFINED only if finite and
+The corrected conversion (decided 2026-12-14): `σ_lo^{r1}` is DEFINED only if finite and
 `> 0` (else the rung FAILs to UNRESOLVED, liveness only), and `Φ_hi := (m /up σ) /up σ` —
 sequential up-rounded division by the positive lower bound, never `m /up σ²` — refused if
 non-finite or `≤ 0`. Only the conversion is formalized; the exact part of PO-L1 stays open by
-ruling. `R1Fp.lean`.
+decision. `R1Fp.lean`.
 
 | Lean name | Statement | Verdict | Notes / added hypotheses |
 |---|---|---|---|
 | `isUnit_of_sigma_pos` | a positive lower bound on the singular values forces `B` nonsingular | proved | — |
-| `FPModel.r1Convert` | the corrected conversion with its `σ ≤ 0` and `Φ_hi ≤ 0` refusals | definition | the ruling's non-finiteness refusals are outside the no-overflow model; they only narrow the defined cases |
+| `FPModel.r1Convert` | the corrected conversion with its `σ ≤ 0` and `Φ_hi ≤ 0` refusals | definition | the decision's non-finiteness refusals are outside the no-overflow model; they only narrow the defined cases |
 | `r1Convert_sound` | a non-refused `Φ_hi` satisfies `‖B⁻¹‖_F² ≤ Φ_hi` and certifies `B` nonsingular | proved | hypothesis: `σ` is a true lower bound on the singular values of `B` (`∀ v, σ‖v‖ ≤ ‖Bv‖`); positivity comes from the conversion's own guard; no-overflow execution. Route: `σ²‖B⁻¹‖_F² ≤ m` (`sq_mul_frobSq_inv_le`), then Claim OUT twice |
 
-### Group 14d (PO-1(b) with the ruled concrete halving) — proved (statement reviewed)
+### Group 14d (PO-1(b) with the adopted concrete halving) — proved (statement reviewed)
 
-The lead's ruling (2026-12-14): the final halving of APP-FP's lower bound is the concrete
+Decided 2026-12-14: the final halving of APP-FP's lower bound is the concrete
 `h := 0.5 ×dn ((λ_lo +dn κ_lo) −dn sqrt_up(sq))` — general transcription rule (iv): every halving
 of a bound carries an explicit rounding direction. An unrounded `½·` on a lower bound is itself a
 defect (a bracket of `3η` halves to `2η > 1.5η` under round-to-nearest); the down-rounded multiply
@@ -443,7 +443,7 @@ satisfies `h ≤ bracket/2` by Claim OUT alone, discharging `app_fp_bound`'s add
 
 | Lean name | Statement | Verdict | Notes / added hypotheses |
 |---|---|---|---|
-| `appHalfDn`, `appHalfDn_le` | the ruled halving and `appHalfDn ≤ bracket/2` | proved | by `mulDn_le` (Claim OUT); no binary64-specific halving-exactness is needed or used |
+| `appHalfDn`, `appHalfDn_le` | the adopted halving and `appHalfDn ≤ bracket/2` | proved | by `mulDn_le` (Claim OUT); no binary64-specific halving-exactness is needed or used |
 | `app_fp_bound_half` | `app_fp_bound` with `h := appHalfDn` and NO halving hypothesis | proved | remaining hypotheses exactly `app_fp_bound`'s: `λ_lo ≤ λ`, `κ_lo ≤ κ`, `c_hi ≥ ‖c‖`, `δ ≥ \|λ_lo − κ_lo\|`, `sq ≥ δ² + 4c_hi²` |
 | `app_fp_half` | the transition bound `h(‖y‖² + β²) ≤ yᵀM_Ry + 2βyᵀc + β²κ` with `h := appHalfDn` | proved | same, plus APP's `λ‖y‖² ≤ yᵀM_Ry` |
 
@@ -461,7 +461,7 @@ test, which is a hypothesis per the general transcription rule. `BandFp.lean`.
 | Lean name | Statement | Verdict | Notes / added hypotheses |
 |---|---|---|---|
 | `eq_zero_of_frob_eq_zero`, `frob_pos_of_inv_residual` | `‖M‖_F = 0 → M = 0`; residual `< 1` forces `‖X̂‖_F > 0` | proved | helpers |
-| `band_sigma_lo_sound` | part (i) lower: `B` nonsingular and `σ_lo ≤ σ_min(B)` | proved | hypotheses: `ρ_hi ≥ ‖X̂B − I‖_F`, `ρ_hi < 1`, `ξ_hi ≥ ‖X̂‖_F`, `ξ_hi > 0` (the ruled divisor test); no sign assumption on `σ_lo` — a negative `σ_lo` is trivially valid |
+| `band_sigma_lo_sound` | part (i) lower: `B` nonsingular and `σ_lo ≤ σ_min(B)` | proved | hypotheses: `ρ_hi ≥ ‖X̂B − I‖_F`, `ρ_hi < 1`, `ξ_hi ≥ ‖X̂‖_F`, `ξ_hi > 0` (the adopted divisor test); no sign assumption on `σ_lo` — a negative `σ_lo` is trivially valid |
 | `band_sigma_up_sound`, `band_sigma_up_min` | part (i) upper: each row bound, and their min over any nonempty admissible row set, upper-bounds every valid lower bound | proved | per row: `0 < ‖ẑ_j‖_lo ≤ ‖ẑ_j‖`, `(1 + ‖r_j‖)_hi ≥ 1 + ‖Bᵀẑ_j − e_j‖`; via `corollary_col` + Claim OUT |
 | `band_window` | part (ii): BAND (`σ_lo < τ ≤ σ_up`) ⇒ `τ/K ≤ σ_min(B)` and `σ_min(B) < K·τ` | proved | ADDED HYPOTHESIS `0 < σ_lo` (not in the design; necessary — see below), plus `0 < τ`, `σ_lo` valid lower bound, `σ_up` valid upper bound; stated for any `τ`, the design's `τ_B` included |
 | `band_untied_refuted` | part (ii) WITHOUT `σ_lo > 0` is FALSE | **refuted** | valid untied readings in `trivialModel`: `B = [η]`, `X̂ = [η⁻¹]`, `ρ_hi = 0`, `ξ_hi = η⁻¹`, `‖ẑ‖_lo = 1`, `(1+‖r‖)_hi = 1`, `τ = τ_B = 1.85e−11`; verdict BAND, part (i) intact, but `σ_lo = −η²` (the quotient `η(1−η)` rounds down a whole `η`), `K < 0`, and `σ_min < K·τ_B` fails (`0` is a valid lower bound, `K·τ_B < 0`). The design proof's "`σ_lo ≥ σ_up/K` by Claim OUT" assumes the sign. Same `pred`-of-underflowing-quotient family as group 13d |
@@ -474,7 +474,7 @@ quotient `< η/2` rounds to `0` and `pred`s to `−η`) and remains stated as su
 
 ### Group 14f (PO-WEYL-FP) — proved (statement reviewed)
 
-The lead's ruled transcription of WEYL-S (2026-12-14): `s := ρ_s ×dn γ_s` required finite `> 0`;
+The adopted transcription of WEYL-S (2026-12-14): `s := ρ_s ×dn γ_s` required finite `> 0`;
 `Φ̃_hi := (Φ_old /up s) /up s` (sequential, never `Φ_old /up s²`); `t := sqrt_up(Φ̃_hi) ×up ε`
 required `< 1`; `d := 1 −dn t` required `> 0`; `bound := (Φ̃_hi /up d) /up d`, refused if
 non-finite or `≤ 0`. `WeylFp.lean`, against the exact `weyl_s` (group 13b-adjacent, RankRepair).
@@ -487,7 +487,7 @@ non-finite or `≤ 0`. `WeylFp.lean`, against the exact `weyl_s` (group 13b-adja
 ### Group 14g (PO-L2a, the streamed `σ_lo` — final conversion only) — proved (statement reviewed)
 
 rF streams the squares: `ρ_acc ≥ ‖X̂B − I‖_F²`, `ξ_acc ≥ ‖X̂‖_F²` accumulated upward, then
-`σ_lo := (1 −dn sqrt_up(ρ_acc)) /dn sqrt_up(ξ_acc)` under the lead's ruled guards (2026-12-14):
+`σ_lo := (1 −dn sqrt_up(ρ_acc)) /dn sqrt_up(ξ_acc)` under the adopted guards (2026-12-14):
 `ξ_acc > 0` and numerator `> 0`, else no reading (liveness only). `BandFp.lean`
 (`FPModel.streamSigmaLo`).
 
@@ -506,7 +506,7 @@ stands as the review wrote it.)*
 ### Group 14h (COP-FP test S, T-CC r4 §3) — proved (statement reviewed)
 
 Test S clears a set `J` (`Ψ_JJ` nonsingular and `y := Ψ_JJ⁻¹1` has a component `≥ 0`) from ANY
-`X̂`, `ŷ`, with `δ_hi := ‖X̂(1 − Ψ_JJŷ)‖_∞ /↑ (1 −↓ ρ_hi)` and the lead's ruled divisor guard
+`X̂`, `ŷ`, with `δ_hi := ‖X̂(1 − Ψ_JJŷ)‖_∞ /↑ (1 −↓ ρ_hi)` and the adopted divisor guard
 `1 −dn ρ_hi > 0` (2026-12-14). The ∞-norms are encoded componentwise, as the design computes them
 (absolute row sums `≤ ρ_hi`; `|w_i| ≤ r`). `CopFp.lean`.
 
@@ -514,7 +514,7 @@ Test S clears a set `J` (`Ψ_JJ` nonsingular and `y := Ψ_JJ⁻¹1` has a compon
 |---|---|---|---|
 | `linf`, `le_linf`, `linf_attained`, `linf_mulVec_le` | the componentwise sup and its row-sum operator bound | proved | helpers (bare-hands `Finset.sup'`) |
 | `isUnit_of_linf_residual` | absolute row sums of `X̂A − I` all `≤ ρ < 1` force `A` nonsingular | proved | ∞-norm Neumann injectivity |
-| `cop_sign_enclosure` | `y_i ≥ ŷ_i −dn (r /up (1 −dn ρ_hi))` for every `i`, with `A` nonsingular | proved | hypotheses: the two componentwise reading bounds and the ruled guard `1 −dn ρ_hi > 0`; `ρ_hi < 1` is NOT assumed — the guard implies it; no accuracy of `X̂`, `ŷ` assumed; no-overflow execution |
+| `cop_sign_enclosure` | `y_i ≥ ŷ_i −dn (r /up (1 −dn ρ_hi))` for every `i`, with `A` nonsingular | proved | hypotheses: the two componentwise reading bounds and the adopted guard `1 −dn ρ_hi > 0`; `ρ_hi < 1` is NOT assumed — the guard implies it; no accuracy of `X̂`, `ŷ` assumed; no-overflow execution |
 | `cop_test_s_clears` | the verdict: computed `ŷ_i −dn δ_hi ≥ 0` clears the set (`(Ψ_JJ⁻¹1)_i ≥ 0`, `Ψ_JJ` nonsingular) | proved | immediate corollary |
 
 ### Group 14i (B-FP, rev8 §5.2) — proved (statement reviewed)
@@ -523,7 +523,7 @@ The shipped `pivot_body` (`rank_certificate.cpp` at `61aad73a5`, lines 379–416
 `piv_lo := max(0, |π̂| −dn E_dot(n, ν_a ×up ν_p))`;
 `H_hi := nrm2_hi(ĥ) +up (Γ(n) ×up α_F ×up ν_p) +up ((nη) ×up sqrt_up(m))`;
 `c_hi_B := ν_a /up σ_lo`; `d_lo_B := (piv_lo −dn (c_hi_B ×up H_hi)) /dn ν_p`. On the `ν_p`
-divisor (the lead's answered code question, 2026-12-14): `p = 0` DOES reach the division at
+divisor (a code question answered 2026-12-14): `p = 0` DOES reach the division at
 `rank_certificate.cpp:411`, but `ν_p = nrm2_hi(p) > 0` by construction (`fp_outward.cpp:140`),
 and with `p = 0` the numerator is negative, so `d_lo_B` is trivially valid — the Lean theorem
 takes `ν_p > 0` as a hypothesis and assumes nothing else about `p`. `BLemmaFp.lean`.
@@ -532,7 +532,7 @@ takes `ν_p > 0` as a hypothesis and assumes nothing else about `p`. `BLemmaFp.l
 |---|---|---|---|
 | `vn_le_of_orth` | Pythagoras: adding an orthogonal vector cannot shorten | proved | helper |
 | `FPModel.pivLo`, `hHiB`, `cHiB`, `dLoB` | the four computed quantities, transcribed from `RC.cpp:404-411` | definition | `H_hi` keeps the shipped `(nη)√m` term (group 13a proved it removable; the shipped formula is the one modelled) |
-| `dLoB_sound` | `d_lo_B ≤ ‖a − Ac‖` for EVERY `c` (Lemma B's executable form) | proved | hypotheses: `a, p` finite doubles; `n, m ≤ 2²⁶`; `0 < σ` with `σ ≤ σ_min(A)` (`∀ v, σ‖v‖ ≤ ‖Av‖`); `α_F ≥ ‖A‖_F`; the ruled `ν_p > 0`; a least-squares solution `c*` with `Aᵀ(a − Ac*) = 0` (the same supplied-normal-equation hypothesis as `certify_rank_sound`). Route: BK-DOT (`dotFl_err` + `eDot`) for `piv_lo ≤ |aᵀp|`; group 13a's `H_hi` bound; Lemma B's argument at `σ` with `‖c*‖ ≤ ‖a‖/σ` by Pythagoras; a positive FP numerator forces `|aᵀp| > 0` hence `p ≠ 0`, and a nonpositive one is trivially below any distance |
+| `dLoB_sound` | `d_lo_B ≤ ‖a − Ac‖` for EVERY `c` (Lemma B's executable form) | proved | hypotheses: `a, p` finite doubles; `n, m ≤ 2²⁶`; `0 < σ` with `σ ≤ σ_min(A)` (`∀ v, σ‖v‖ ≤ ‖Av‖`); `α_F ≥ ‖A‖_F`; the adopted `ν_p > 0`; a least-squares solution `c*` with `Aᵀ(a − Ac*) = 0` (the same supplied-normal-equation hypothesis as `certify_rank_sound`). Route: BK-DOT (`dotFl_err` + `eDot`) for `piv_lo ≤ |aᵀp|`; group 13a's `H_hi` bound; Lemma B's argument at `σ` with `‖c*‖ ≤ ‖a‖/σ` by Pythagoras; a positive FP numerator forces `|aᵀp| > 0` hence `p ≠ 0`, and a nonpositive one is trivially below any distance |
 
 ### Group 14j (SLACK-RED, exact) — proved (statement reviewed)
 
@@ -548,7 +548,7 @@ formalized" in the group 7 list): for the slack-reduced basis `B = [[B₁₁, 0]
 ### Group 14k (CONG-FP, PO-1(a) — conditional component) — proved (statement reviewed)
 
 The executable mode-A swap curvature bound against the exact `swap_lambda` (MS78 (22)). Per the
-lead's binding general rule (i), the design text's division by the up-rounded square `(·)²up` is
+binding general transcription rule (i), the design text's division by the up-rounded square `(·)²up` is
 transcribed as SEQUENTIAL down-rounded division: `D := 1 +up (‖ŷ + e_q‖_hi +up e_y)`,
 `λ′_lo := (λ_lo /dn D) /dn D`. `CongFp.lean`.
 
@@ -562,7 +562,7 @@ the externally enforced `λ_lo ≥ 0` guard. *(Later on 2026-12-14: `e_y` is con
 | Lean name | Statement | Verdict | Notes / added hypotheses |
 |---|---|---|---|
 | `cong_err` | the `ν_S·β·ρ_π` propagation piece of `e_y`: `‖Sᵀπ_p − Sᵀπ̂_p‖ ≤ ν_S·β·ρ_π` | proved | `ν_S ≥ ‖Sᵀ‖₂`, `β ≥ ‖B⁻ᵀ‖₂` (operator encodings), `ρ_π ≥ ‖Bᵀπ̂_p − e_p‖`, `ν_S, β ≥ 0`, `B` nonsingular |
-| `FPModel.congLam` | the ruled `D` and `λ′_lo` | definition | sequential division per rule (i) |
+| `FPModel.congLam` | the adopted `D` and `λ′_lo` | definition | sequential division per rule (i) |
 | `congLam_le` | `λ′_lo ≤ λ/(1 + ‖y + e_q‖)²` | proved | hypotheses: `λ_lo ≤ λ`, TOTAL error `‖y − ŷ‖ ≤ e_y` (its `E_dot` component is the `dotFl_err`/`eDot` pattern of groups 9/14b/14i, not repeated), `‖ŷ + e_q‖ ≤ z_hi`; ADDED HYPOTHESIS `0 ≤ λ_lo` — the exact core needs `0 ≤ λ`, and a negative `λ_lo` divided by a larger denominator moves the WRONG way, so a `λ_lo < 0` reading must be refused, not converted |
 | `cong_fp_sound` | `λ′_lo` is a valid curvature bound for the swapped `GᵀM_sG`, `G = msG y q` | proved | the above plus `swap_lambda`'s `y_q ≠ 0` and `λ` valid for `M_s` |
 
@@ -579,9 +579,9 @@ explicit residuals); no new statement is needed for it. `ModeB.lean` (section `P
 
 ### Group 15a (AXPY, Claim AX) — proved (statement reviewed)
 
-*(2026-12-14)* The descent certificate in floating point, group 15: formalized against the LEAD'S
-TRANSCRIPTION of the dense design §5.5 (errata G5/G6 applied; ruling 2026-12-14) — these theorems
-gate the next C++ module, so there is no code pin; each definition transcribes the lead's formula.
+*(2026-12-14)* The descent certificate in floating point, group 15: formalized against the APPROVED
+TRANSCRIPTION of the dense design §5.5 (errata G5/G6 applied; decided 2026-12-14) — these theorems
+gate the next C++ module, so there is no code pin; each definition transcribes the approved formula.
 `DescentFp.lean`. Same no-overflow scope as groups 9–14, over the extended model `FPModelR`
 (groups 9–14's `FPModel` plus the two result-relative laws below); the design's non-finiteness
 refusals have no counterpart here and only narrow the defined cases.
@@ -589,10 +589,10 @@ refusals have no counterpart here and only narrow the defined cases.
 **Model extension (15a; isolated in `FPModelR` on 2026-12-14):** two result-relative rounding
 laws — `fl_err_res` (`|fl(x) − x| ≤ u·|fl(x)| + η/2`) and `fl_add_err_res`
 (`|fl(a+b) − (a+b)| ≤ u·|fl(a+b)|` for doubles `a`, `b`) — round-to-nearest's
-half-ulp-of-the-RESULT law. The addition form is "addition is exact when subnormal" (the lead's
+half-ulp-of-the-RESULT law. The addition form is "addition is exact when subnormal" (the
 second check item) in exactly the form Claim AX's proof needs: a double sum carries NO absolute
 error term relative to its rounded value (a sum that rounds subnormal is exact; a normal result
-errs by ≤ half its ulp). Scope, in the lead's ruled wording (verbatim): both laws are
+errs by ≤ half its ulp). Scope, in the approved wording (verbatim): both laws are
 true of binary64 round-to-nearest-even with gradual underflow; FALSE under flush-to-zero / denormals-are-zero.
 NEITHER is derivable from `fl_err`/`fl_add_err` — relative-to-exact leaves a second-order
 `u²(|s_j| + |t_j|)/(1 − u)` deficit that the formula's `η` cannot absorb, so without the new laws
@@ -610,13 +610,13 @@ proofs are reused unchanged through `toFPModel := trivialModel`).
 
 | Lean name | Statement | Verdict | Notes / added hypotheses |
 |---|---|---|---|
-| `axpyC_ge` | `c_j` bounds `\|x⁺_j − s_j\|`, the SNAP case included | proved — the lead's first check item resolved | holds for EVERY real `x⁺_j`; nothing is assumed of the snap value `b` (Claim OUT + `pred(v) = −succ(−v)`, `fl(−x) = −fl(x)`) |
+| `axpyC_ge` | `c_j` bounds `\|x⁺_j − s_j\|`, the SNAP case included | proved — the first review check item resolved | holds for EVERY real `x⁺_j`; nothing is assumed of the snap value `b` (Claim OUT + `pred(v) = −succ(−v)`, `fl(−x) = −fl(x)`) |
 | `axpy_coord_sound` | **Claim AX**, per coordinate: `\|x⁺_j − (x_j + α·d_j)\| ≤ δ_hi,j` with `t_j = fl(α·d_j)`, `s_j = fl(x_j + t_j)`, `δ_hi,j = (u ×up (\|s_j\| +up \|t_j\|)) +up η +up c_j` | proved | hypothesis: `x_j` a stored double; `x⁺_j` ARBITRARY (snap, clamp, or `s_j` itself — all covered through `c_j`); the proof consumes `u(\|s\|+\|t\|) + η/2 + c`, so `+up η` carries a factor-2 slack GIVEN subnormal-exact addition, and is consumed exactly if the addition is only given the half-ulp-of-result law |
 | `axpy_copied` | a copied coordinate (`d_j = 0`, no snap) deviates by `0 = δ_hi,j` | proved | — |
 
 ### Group 15b (the line-model bounds) — proved (statement reviewed)
 
-*(2026-12-14)* Design §5.5's `ε_g`, `ε_h`, `γ_hi`, `κ_hi`, `κ_lo`, lead's transcription. A row of
+*(2026-12-14)* Design §5.5's `ε_g`, `ε_h`, `γ_hi`, `κ_hi`, `κ_lo`, approved transcription. A row of
 `H` is a LIST of (entry, operand) pairs, so `r_j` is the stored-entry count as the design says (for
 a dense row the list is `ofFn` and the sum is the matrix-vector entry). `dot_hi(|a|, |b|)` is
 formalized concretely as the up-accumulated `s = add_up(s, mul_up(|a_k|, |b_k|))` (`dotHi`,
@@ -627,7 +627,7 @@ lower bound, which `dotHi_ge`/`dotHiV_ge`/`dotHiV_ge_mul_abs` discharge for the 
 | Lean name | Statement | Verdict | Notes / added hypotheses |
 |---|---|---|---|
 | `sumUp_ge`, `dotHi_ge`, `dotHiV_ge`, `dotHiV_ge_mul_abs`, `eDot_nonneg`, `dotFl_err_eDot` | `Σup`, `dot_hi` and `E_dot` plumbing | proved | `dotFl_err_eDot`: a plain `K ≤ 2²⁶`-term dot errs by `≤ E_dot(K, P)` for any `P ≥ Σ\|a_k b_k\|` (BK-DOT packaged: `dotFl_err_θ` + `eDot_ge`) |
-| `rowGHat_err` | `ε_g,j := (Γ(r_j+1) ×up (\|g_j\| +up a_j)) +up r_j·η` bounds the loop `s = g_j; s += fl(h·x)` | proved — the lead's `r_j·η` check item resolved | `r_j·η` IS enough for the `r_j + 1` summands: `g_j` enters exactly and additions carry no absolute error (`fl_add_err`), so the absolute floor is the `r_j` products' `(1+θ)·r_j·η/2 ≤ r_j·η`; and `r_j·η` needs NO rounding — it is exact for `r_j < 2⁵³` (`fl_nat_eta`). `Γ(r_j+1)` (not `Γ(r_j)`) is required: the first product passes through `r_j + 1` roundings. Hypotheses: `g_j` a stored double, `r_j + 1 ≤ 2²⁶`, `a_j ≥ Σ\|h_k x_k\|` |
+| `rowGHat_err` | `ε_g,j := (Γ(r_j+1) ×up (\|g_j\| +up a_j)) +up r_j·η` bounds the loop `s = g_j; s += fl(h·x)` | proved — the `r_j·η` review check item resolved | `r_j·η` IS enough for the `r_j + 1` summands: `g_j` enters exactly and additions carry no absolute error (`fl_add_err`), so the absolute floor is the `r_j` products' `(1+θ)·r_j·η/2 ≤ r_j·η`; and `r_j·η` needs NO rounding — it is exact for `r_j < 2⁵³` (`fl_nat_eta`). `Γ(r_j+1)` (not `Γ(r_j)`) is required: the first product passes through `r_j + 1` roundings. Hypotheses: `g_j` a stored double, `r_j + 1 ≤ 2²⁶`, `a_j ≥ Σ\|h_k x_k\|` |
 | `rowHHat_err` | `ε_h,j := (Γ(r_j) ×up a_j) +up r_j·η` bounds the loop `s = 0; s += fl(h·d)` | proved | `Γ(r_j)` suffices here (exact first addition into `0.0`); `r_j ≤ 2²⁶` |
 | `gammaHi_sound` | `γ ≤ γ_hi := γ̂ +up E_dot(n, P_γ) +up dot_hi(ε_g, \|d\|)` | proved | `γ` = the true `∇q(x)ᵀd` at the stored `x`; hypotheses: `n ≤ 2²⁶`, per-coordinate `\|ĝ_k − ∇q(x)_k\| ≤ ε_g,k` (from `rowGHat_err`), `P_γ ≥ Σ\|ĝ_k d_k\|`, `D_g ≥ Σ ε_g,k·\|d_k\|` |
 | `kappaHi_sound`, `kappaLo_sound` | `κ_lo ≤ κ ≤ κ_hi` with `κ_hi := κ̂ +up E_dot(n, P_κ) +up dot_hi(\|d\|, ε_h)`, `κ_lo := (κ̂ −dn E_dot(n, P_κ)) −dn dot_hi(\|d\|, ε_h)` | proved | `κ` = the true `dᵀHd`; same shape of hypotheses with `ε_h` from `rowHHat_err` |
@@ -641,7 +641,7 @@ lower bound, which `dotHi_ge`/`dotHiV_ge`/`dotHiV_ge_mul_abs` discharge for the 
 the no-overflow model (narrows the defined cases only); the Lean `CERT` is `0 < α` plus
 `T_hi(α) < 0`. `DescentFp.lean`.
 
-**The `α ×dn α` decision (the lead's flagged shape): SOUND as written, no guard needed — proved,
+**The `α ×dn α` decision (the shape flagged at review): SOUND as written, no guard needed — proved,
 `certP_ge`.** When `α²` underflows, `α ×dn α = pred(0) = −η < 0`; still `α ×dn α ≤ α²` by Claim
 OUT, and in the `κ_hi < 0` branch the rounded product MULTIPLIES `κ_hi`, so a lower bound of `α²`
 times a negative `κ_hi` is an upper bound of `α²κ_hi` (indeed `(−η)·κ_hi > 0 > α²κ_hi`), and the
@@ -652,7 +652,7 @@ multiplication cannot.
 | Lean name | Statement | Verdict | Notes / added hypotheses |
 |---|---|---|---|
 | `certP_ge` | `α²κ ≤ P` for `κ ≤ κ_hi`, both branches of errata G5's `P`, underflowed `α ×dn α = −η` included | proved | needs no sign test on `α ×dn α` and no `α > 0` |
-| `certified_descent_fp` | **Theorem D-FP** (modular): `0 < α` and `T_hi(α) < 0` imply `q(x⁺) < q(x)` EXACTLY, for the stored `x`, `x⁺` and the QP's own `g`, `H` | proved | hypotheses are exactly groups 15a/15b's claims: `γ ≤ γ_hi`, `κ ≤ κ_hi`, per-coordinate `ε_g`/`ε_h` validity, per-coordinate `\|x⁺_j − (x_j + αd_j)\| ≤ δ_hi,j`, plus `\|H_ij\| ≤ h_max` and `0 ≤ h_max` (a max of absolute values). Proof is the lead's sketch: `lemmaD_identity` twice (`y = x + αd`, then `δ = x⁺ − y` at step 1), `\|∇q(y)_j\| ≤ \|ĝ_j\| + ε_g,j + α(\|ĥ_j\| + ε_h,j)`, `\|δᵀHδ\| ≤ h_max(Σ\|δ_j\|)²` |
+| `certified_descent_fp` | **Theorem D-FP** (modular): `0 < α` and `T_hi(α) < 0` imply `q(x⁺) < q(x)` EXACTLY, for the stored `x`, `x⁺` and the QP's own `g`, `H` | proved | hypotheses are exactly groups 15a/15b's claims: `γ ≤ γ_hi`, `κ ≤ κ_hi`, per-coordinate `ε_g`/`ε_h` validity, per-coordinate `\|x⁺_j − (x_j + αd_j)\| ≤ δ_hi,j`, plus `\|H_ij\| ≤ h_max` and `0 ≤ h_max` (a max of absolute values). Proof is the sketch given at review: `lemmaD_identity` twice (`y = x + αd`, then `δ = x⁺ − y` at step 1), `\|∇q(y)_j\| ≤ \|ĝ_j\| + ε_g,j + α(\|ĥ_j\| + ε_h,j)`, `\|δᵀHδ\| ≤ h_max(Σ\|δ_j\|)²` |
 | `denseGHat_err`, `denseHHat_err` | the dense (`r_j = n`) `ε_g`/`ε_h` claims with computed `dot_hi` values | proved | composition of `rowGHat_err`/`rowHHat_err` with `dotHi_ge` |
 | `dense_descent_fp` | **Theorem D-FP, end to end**: `T_hi(α) < 0` with EVERY input computed as designed (`ĝ`, `ε_g`, `ĥ`, `ε_h`, `γ_hi`, `κ_hi`, the `dot_hi` values, the AXPY `δ_hi`) gives exact descent of the stored step | proved | hypotheses: `x`, `g` stored doubles; `n + 1 ≤ 2²⁶`; `0 < α`; `h_max` bounds; `x⁺` arbitrary per coordinate (snap/clamp covered) |
 | `dense_kappaLo_sound` | the dense `κ_lo ≤ dᵀHd` | proved | what the step rule's `κ_lo > 0` reads |
@@ -687,7 +687,7 @@ REMOVABLE; "Lean" = settled by a theorem here, "argued" = a paper argument, not 
 | AXPY `δ_hi`'s `+up η` | USED BY THE PROOF (necessity not shown); coefficient LOOSE by ≤ 2 GIVEN subnormal-exact addition | Lean (`axpy_coord_sound` consumes `η/2` for the product via `fl_err_res` plus `0` for the addition via `fl_add_err_res`; with only the half-ulp-of-result law on both operations, `η/2 + η/2` consumes it exactly). No removability witness: the abstract model's `succ(0) = η` floor blocks the zero-coordinate witnesses, and settling binary64 removability would need a concrete-grid model instance — not attempted |
 | AXPY `δ_hi`'s `+up c_j` | USED BY THE PROOF (necessity not shown) | clamp/snap displacement is not bounded by `u`, `η` (Lean: `axpyC_ge` is what covers it) |
 | `ε_g`'s `Γ(r_j + 1)` | USED BY THE PROOF (necessity not shown) as `Γ(r_j + 1)` — the `Γ(r_j)`-insufficiency is a counting argument, not a formalized witness (the first product passes through `r_j + 1` roundings: `θ_{r_j+1} > γ_{r_j}` for small `r_j·u`); the single shared coefficient is mildly LOOSE on `\|g_j\|`'s share (`g_j` suffers only `r_j` roundings) | Lean consumes `θ_{r_j+1}`; the `Γ(r_j)`-insufficiency is argued (counting), not a Lean refutation since the formula as written is the sufficient one |
-| `ε_g`'s `+up r_j·η` | USED BY THE PROOF (necessity not shown for THIS term: the `eDot_needs_eta` mechanism is argued to transfer, not formalized here); coefficient LOOSE by ≈ 2 (`(1+θ)·r_j·η/2` is the consumed amount) | Lean (`rowGHat_err`); `r_j·η` itself is EXACT (`fl_nat_eta`, `r_j < 2⁵³`): no rounding direction needed — the lead's check item |
+| `ε_g`'s `+up r_j·η` | USED BY THE PROOF (necessity not shown for THIS term: the `eDot_needs_eta` mechanism is argued to transfer, not formalized here); coefficient LOOSE by ≈ 2 (`(1+θ)·r_j·η/2` is the consumed amount) | Lean (`rowGHat_err`); `r_j·η` itself is EXACT (`fl_nat_eta`, `r_j < 2⁵³`): no rounding direction needed — the review check item |
 | `ε_h`'s `Γ(r_j)`, `+up r_j·η` | as `ε_g`'s, with no `+1` (exact first addition into `0.0`) | Lean (`rowHHat_err`) |
 | `E_dot(n, P_γ)`, `E_dot(n, P_κ)` (`Γ(n)·P +up n·η`) | the `n·η` part NECESSARY TERM (witness `eDot_needs_eta`); the `Γ(n)·P` part USED BY THE PROOF (necessity not shown) | Lean, group 9 (`eDot_ge`, `eDot_needs_eta`) |
 | `γ_hi`/`κ_hi`/`κ_lo`'s `dot_hi(ε_g, \|d\|)`, `dot_hi(\|d\|, ε_h)` | USED BY THE PROOF (necessity not shown) | first-order propagation of the per-coordinate errors (Lean consumes them) |
@@ -704,16 +704,16 @@ REMOVABLE; "Lean" = settled by a theorem here, "argued" = a paper argument, not 
    (`FPModel` itself untouched, byte-identical to `0834a1a3a`): the round-to-nearest
    half-ulp-of-the-RESULT laws `fl_err_res` and `fl_add_err_res` — true of binary64
    round-to-nearest-even with gradual underflow; FALSE under flush-to-zero / denormals-are-zero
-   (the ruled scope wording) — with inhabitant `trivialModelR extends trivialModel`.
-2. **Lead check item 1 (snap case `c_j`): PROVED** — `c_j = succ(\|fl(x⁺_j − s_j)\|)` bounds
+   (the approved scope wording) — with inhabitant `trivialModelR extends trivialModel`.
+2. **Review check item 1 (snap case `c_j`): PROVED** — `c_j = succ(\|fl(x⁺_j − s_j)\|)` bounds
    `\|b − s_j\|` for EVERY real snap value `b`, by Claim OUT with `pred(v) = −succ(−v)` and
    `fl(−x) = −fl(x)`; no representability of `b` is needed (`axpyC_ge`).
-3. **Lead check item 2 ("addition is exact when subnormal"): the form the proof needs** is
+3. **Review check item 2 ("addition is exact when subnormal"): the form the proof needs** is
    `\|fl(a+b) − (a+b)\| ≤ u·\|fl(a+b)\|` for doubles `a`, `b` — no absolute term relative to the
    ROUNDED value (`fl_add_err_res`). With it the AXPY `η` has factor-2 slack; without it (half-ulp
    law with `η/2` on both operations) the `η` is consumed exactly, so the claim is used but not
    indispensable to AX at the written constant.
-4. **Lead check item 3 (`r_j·η` with `r_j + 1` summands): PROVED sufficient** — the `(r_j+1)`-th
+4. **Review check item 3 (`r_j·η` with `r_j + 1` summands): PROVED sufficient** — the `(r_j+1)`-th
    summand `g_j` enters exactly and additions carry no absolute term (`fl_add_err`), so only the
    `r_j` products contribute, `(1+θ)·r_j·η/2 ≤ r_j·η`; and `r_j·η` needs NO rounding (exact for
    `r_j < 2⁵³`). `Γ(r_j+1)` (not `Γ(r_j)`) is confirmed required (`rowGHat_err`).
@@ -742,9 +742,9 @@ REMOVABLE; "Lean" = settled by a theorem here, "argued" = a paper argument, not 
 
 *Note (2026-12-14, after sign-off):* the paragraph above is the scoped re-review's updated permitted wording, installed verbatim. Since that review, the `z_w +up ((2u ×up |w_q|) +up η)` enclosure it calls a design proposal has been adopted as design erratum G20 (2026-12-14): `z_hi := z_w +up ((2u ×up |w_q|) +up η)` on the STORED vector, `w_q = fl(ŷ_q + 1)`; a tighter addition-specific enclosure via `fl_add_err` exists and is a possible later tightening, not implemented.
 
-*Review status:* group 16 (16a–16c) is REVIEWED 2026-12-14 — Codex review @ `cfaa2e490`; Codex scoped re-review @ `a8b752efa`, SIGNOFF yes. "Reviewed" means the statements and prose are faithful as scoped, nothing more. Both headline theorems are CONDITIONAL SCHEMAS (PROCESS rule 3) over per-row reading hypotheses: no C++ procedure is covered, and none may be called "closed" or "proved for the solver".
+*Review status:* group 16 (16a–16c) is REVIEWED 2026-12-14 — independent review @ `cfaa2e490`; scoped re-review @ `a8b752efa`, SIGNOFF yes. "Reviewed" means the statements and prose are faithful as scoped, nothing more. Both headline theorems are CONDITIONAL SCHEMAS (PROCESS rule 3) over per-row reading hypotheses: no C++ procedure is covered, and none may be called "closed" or "proved for the solver".
 
-### Group 16a (PO-L2a-INV: the streaming invariant, and its composition with the final conversion) — REVIEWED 2026-12-14 (Codex review @ `cfaa2e490`; Codex scoped re-review @ `a8b752efa`)
+### Group 16a (PO-L2a-INV: the streaming invariant, and its composition with the final conversion) — REVIEWED 2026-12-14 (independent review @ `cfaa2e490`; scoped re-review @ `a8b752efa`)
 
 *(2026-12-14)* T-LU r5 §3.2 (rF, "INV-FP on the nucleus, streamed") with §7 and the PO file's
 PO-L2a: the loop invariant "after processing rows `1..j` (each with up to two refinement steps,
@@ -775,7 +775,7 @@ readings need the `2²⁶` cap.
 | `frobSq_rows`, `row_residual_eq` | `‖M‖_F² = Σ_j ‖row_j‖²`; row `j` of `X̂B − I` is the design's `Bᵀẑ_j − e_j` | proved | helpers |
 | `po_l2a_sound` | stream + UNGUARDED conversion in one theorem: streamed `ρ_acc := Σup_j (a_j +up b_j)²up`, `ξ_acc := Σup_j ξ_j²up` from per-row readings, converted by `streamSigmaLo`; a non-refused `σ_lo` certifies `B` nonsingular and `σ_lo ≤ σ_min(B)` | proved — CONDITIONAL SCHEMA | [CHANGED 2026-12-14, G16 review] NOT the complete executable PO-L2a (`σ_lo` may be `≤ 0`; see `po_l2a_guarded_sound`). Hypotheses: per row `j`, componentwise `\|r̂_jk − (Bᵀẑ_j − e_j)_k\| ≤ ê_jk` and readings `a_j ≥ ‖r̂_j‖`, `b_j ≥ ‖ê_j‖`, `ξ_j ≥ ‖ẑ_j‖` — analytic reading invariants; no-overflow execution. `m = 0` makes `hσ` absurd (the conversion refuses). Composes `sqStreamFrom_ge` + `rowReading_ge` + `streamSigmaLo_sound` |
 
-### Group 16b (CONG-FP: the constructed `e_y`) — REVIEWED 2026-12-14 (Codex review @ `cfaa2e490`; Codex scoped re-review @ `a8b752efa`)
+### Group 16b (CONG-FP: the constructed `e_y`) — REVIEWED 2026-12-14 (independent review @ `cfaa2e490`; scoped re-review @ `a8b752efa`)
 
 *(2026-12-14)* PO-1(a)'s `e_y := ν_S·β·ρ_π + E_dot`, CONSTRUCTED (group 14k took the total
 `‖y − ŷ‖ ≤ e_y` as one hypothesis). Both stated pieces are built in outward arithmetic — only
@@ -817,9 +817,9 @@ closes that step with the enclosure adopted as errata G20. Every remaining hypot
 | `dotFl_err_le_eDot` | BK-DOT packaged over `FPModel`: a plain serial `K ≤ 2²⁶`-term dot errs by `≤ E_dot(K, P)` for any `P ≥ Σ\|a_k b_k\|` | proved | `dotFl_err` + the `eDot` formula (the group 15b `FPModelR` packaging, restated over `FPModel`) |
 | `FPModel.congEy` | the constructed `e_y := ((ν_S ×up β) ×up ρ_π) +up Σup_i ê_i` | definition | rule-(i)-clean: no division, no down-rounding |
 | `congEy_ge` | `‖y − ŷ‖ ≤ e_y` for the true `y = Sᵀπ_p` and ANY `ŷ` with componentwise error `≤ ê`: propagation (`cong_err`) + `E_dot`, composed | proved | hypotheses: `B` nonsingular, `ν_S, β ≥ 0` operator-bound readings, `ρ_π` residual reading, componentwise `\|ŷ_i − (Sᵀπ̂)_i\| ≤ ê_i` |
-| `cong_fp_constructed` | the CONG obligation with `e_y` built: `ŷ_i := fl((Sᵀπ̂_p)_i)` (plain serial dots), `ê_i := E_dot(m, P_i)`; the computed `λ′_lo` (14k's ruled sequential form) is a valid curvature bound for the swapped `GᵀM_sG` | proved — CONDITIONAL SCHEMA | every hypothesis is classified in the table above; NO residual `e_y` hypothesis; the `λ_lo ≥ 0` refusal is the caller's guard (`congLam` is total); no C++ procedure covered. Consistency model: `cong_fp_constructed_consistent` |
+| `cong_fp_constructed` | the CONG obligation with `e_y` built: `ŷ_i := fl((Sᵀπ̂_p)_i)` (plain serial dots), `ê_i := E_dot(m, P_i)`; the computed `λ′_lo` (14k's adopted sequential form) is a valid curvature bound for the swapped `GᵀM_sG` | proved — CONDITIONAL SCHEMA | every hypothesis is classified in the table above; NO residual `e_y` hypothesis; the `λ_lo ≥ 0` refusal is the caller's guard (`congLam` is total); no C++ procedure covered. Consistency model: `cong_fp_constructed_consistent` |
 
-### Group 16c (the G16 review fix round: the guarded PO-L2a, the two rounded steps, consistency models) — REVIEWED 2026-12-14 (Codex review @ `cfaa2e490`; Codex scoped re-review @ `a8b752efa`)
+### Group 16c (the G16 review fix round: the guarded PO-L2a, the two rounded steps, consistency models) — REVIEWED 2026-12-14 (independent review @ `cfaa2e490`; scoped re-review @ `a8b752efa`)
 
 *(2026-12-14, [CHANGED 2026-12-14, G16 review])* Four dispositions of the group-16 review.
 (1) **Errata G16 (binding)**: the final computed `σ_lo` must be finite and strictly positive, else
@@ -880,7 +880,7 @@ Every remaining hypothesis of `po_l2a_guarded_sound` (and, after `rowResidFl_err
 
 ### Group 11 (T6(b), code `ExactAccumulator` and `farkas_exact_exceeds`) — proved (statement reviewed)
 
-Formalized against `origin/m8-integration` @ `8b9280332` (`exact_sum.{h,cpp}`, `walk_engine.cpp`).
+Formalized against `8b9280332` (`exact_sum.{h,cpp}`, `walk_engine.cpp`).
 Integer arithmetic on `ℕ`/`ℤ`, with every C++ integer operation shown to stay inside its type
 (`uint32_t`, `uint64_t`, `int64_t`, array bounds), so the unbounded semantics is the machine's.
 
@@ -896,7 +896,7 @@ Integer arithmetic on `ℕ`/`ℤ`, with every C++ integer operation shown to sta
 | `exceeds_iff` | `WE.cpp:77-121` `farkas_exact_exceeds` | proved | for finite inputs: `true` iff every column with exact `w_i ≠ 0` has its needed side usable (`|c| < infinite_bound`) and the exact `S − T > 0`, `S = Σ_{w_i≠0} w_i c_i − y_Eᵀb_E − y_Iᵀb_I`, `T` the threshold double entered as the negated one-factor product; sparse walk modelled dense (equal for finite inputs) |
 | `certifies_infeasible`, `certifies_infeasible_tol` | `WE.cpp:6929-7084` `farkas_certifies` (its exact last step) | proved | with `y_I ≥ 0` (the clipped `y`) and `T ≥ 0`: no `x` with `A_E x = b_E`, `A_I x ≤ b_I` in the box (only usable sides constrain `x`, so every point of the QP's box qualifies), through `theoremF_i`; the TOLERANCE form (rows within `ρ`) needs the extra hypothesis `T ≥ Σ|y_E|ρ_E + Σ y_I ρ_I`, which the code's rounded `10·margin` is not proved to satisfy |
 
-### Group 12 (round-5 proof obligations, the lead's picks) — proved (statement reviewed)
+### Group 12 (round-5 proof obligations, the selected picks) — proved (statement reviewed)
 
 | Lean name | Obligation | Verdict | Notes |
 |---|---|---|---|

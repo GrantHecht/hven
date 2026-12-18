@@ -4,7 +4,7 @@ import GlobalizationProofs.SqpDriverTranscription
 # The SQP driver transition model, P1 long push: exhaustiveness and invariants (pin 907091f84)
 
 Status: **P1 long push. REVIEWED 2026-12-16 (independent review @ d1741ec25 and dc1f9c46c;
-lead check @ 0c1ffb925)** (PROCESS rule 2). Code pin `907091f84` (v0.2.1 release candidate; re-pinned from `ef0cc6796` (tag `v0.2.0`) on 2026-12-17, `contracts/README.md` correction 35).
+checked @ 0c1ffb925)** (PROCESS rule 2). Code pin `907091f84` (v0.2.1 release candidate; re-pinned from `ef0cc6796` (tag `v0.2.0`) on 2026-12-17, `contracts/README.md` correction 35).
 
 * **Exhaustiveness (model level).** `Label.mem_all`, `Label.all_nodup`, `Label.all_length` (the
   22 labels); `Label.pushSite_sorted` and `Label.pushSite_injective` (the census: 22 distinct push
@@ -17,7 +17,7 @@ lead check @ 0c1ffb925)** (PROCESS rule 2). Code pin `907091f84` (v0.2.1 release
 * **The mirror invariant** `fs.isSome ↔ funnel.full` (design §1.2, S:5510-5517), carried with
   its companion `fs.isSome → started`: `mirror_step` (every continuing major preserves it) and
   `mirror_reach` (it holds on every state reachable from an initial state; `Init` states
-  `funnel.full = false` since the lead's ruling on notes §7 correction 8, option (A)).
+  `funnel.full = false` since the decision on notes §7 correction 8, option (A), 2026-12-16).
 * **At most one mutating verdict commits** (FH:227-235): `judge_tau`, `vOut_width`,
   `f1J_width`: across the up to four `judge` calls of a major, the width the major leaves is the
   major-start width or ONE h-type update of it, by the committed context with an `acceptH`

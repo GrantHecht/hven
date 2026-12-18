@@ -104,7 +104,7 @@ SLACK-RED. -/
 noncomputable def bandSigmaLo (ρhi ξhi : ℝ) : ℝ := M.divDn (M.subDn 1 ρhi) ξhi
 
 /-- **BAND-FP part (i), lower reading**: on valid rF readings (`ρ_hi ≥ ‖X̂B − I‖_F` with
-`ρ_hi < 1`, `ξ_hi ≥ ‖X̂‖_F` with the ruled divisor test `ξ_hi > 0`), `B` is nonsingular and the
+`ρ_hi < 1`, `ξ_hi ≥ ‖X̂‖_F` with the adopted divisor test `ξ_hi > 0`), `B` is nonsingular and the
 computed `σ_lo` is a valid lower bound on its singular values (`σ_lo ≤ σ_min(B)`), through Theorem
 INV and Claim OUT. No sign assumption on `σ_lo` itself: if it rounds below zero the bound is
 trivially valid. Proved (statement under review). -/
@@ -194,12 +194,12 @@ theorem band_window {n : Type*} [Fintype n] [DecidableEq n] {B : Matrix n n ℝ}
 /-! ### Group 14g. PO-L2a: the streamed `σ_lo` from accumulated squares
 
 rF streams the squares: it accumulates `ρ_acc ≥ ‖X̂B − I‖_F²` and `ξ_acc ≥ ‖X̂‖_F²` upward and
-reads `σ_lo := (1 −dn sqrt_up(ρ_acc)) /dn sqrt_up(ξ_acc)`, under the lead's ruled guards
+reads `σ_lo := (1 −dn sqrt_up(ρ_acc)) /dn sqrt_up(ξ_acc)`, under the adopted guards
 (2026-12-14): `ξ_acc > 0` (divisor test) and numerator `1 −dn sqrt_up(ρ_acc) > 0` (else no
 reading, liveness only). Patterned on `certify_sigma_min_sound` (`FpSigma.lean`); soundness is
 through Theorem INV at `ρ := √ρ_acc`, with the numerator guard supplying `ρ < 1`. -/
 
-/-- The streamed `σ_lo` with the two ruled guards of group 14g. [CHANGED 2026-12-14, G16 review:
+/-- The streamed `σ_lo` with the two adopted guards of group 14g. [CHANGED 2026-12-14, G16 review:
 docstring only] UNGUARDED in errata G16's sense — no final `σ_lo > 0` test; the guarded form is
 `streamSigmaLoGuarded` (group 16c). -/
 noncomputable def streamSigmaLo (ρacc ξacc : ℝ) : Option ℝ :=

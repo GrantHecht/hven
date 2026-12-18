@@ -4,7 +4,7 @@ import GlobalizationProofs.SqpDriverCases
 # The SQP driver transition model, P1 long push: transcription lemmas (pin 907091f84)
 
 Status: **P1 long push. REVIEWED 2026-12-16 (independent review @ d1741ec25 and dc1f9c46c;
-lead check @ 0c1ffb925)** (PROCESS rule 2). Code pin `907091f84` (v0.2.1 release candidate; re-pinned from `ef0cc6796` (tag `v0.2.0`) on 2026-12-17, `contracts/README.md` correction 35).
+checked @ 0c1ffb925)** (PROCESS rule 2). Code pin `907091f84` (v0.2.1 release candidate; re-pinned from `ef0cc6796` (tag `v0.2.0`) on 2026-12-17, `contracts/README.md` correction 35).
 
 One lemma per `Major` constructor (26) and a group for the restoration shell (`restoStep`).
 
@@ -530,7 +530,7 @@ theorem restoStep_exited {o₁ o₂ : SubOut σ} {s' : DState σ}
     rw [e1, e2, e3, e4, e5, e6, e7, e8]
     rcases hq with ⟨rfl, -⟩ | ⟨rfl, -⟩ <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
-/-! ## 3. The dispatch input carries the pending rung (lead ruling, P1 review finding 1) -/
+/-! ## 3. The dispatch input carries the pending rung (decided 2026-12-16, P1 review finding 1) -/
 
 /-- **The pending rung reaches the QP input** (S:10424-10427 reads R4, S:7059 reads R3, both
 before the S:10537 clear). The dispatch's input `qpIn (preDispS …)` carries the pending rung of

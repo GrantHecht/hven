@@ -2,12 +2,12 @@ import QpKernelProofs.FpModel
 import QpKernelProofs.RankRepair
 
 /-!
-# Group 14h. COP-FP test S (T-CC r4 §3): the sign enclosure, with the ruled divisor guard
+# Group 14h. COP-FP test S (T-CC r4 §3): the sign enclosure, with the adopted divisor guard
 
 T-CC r4 §3's test S clears a nonempty index set `J` (`Ψ_JJ` nonsingular and `y := Ψ_JJ⁻¹1` has a
 component `≥ 0`) from ANY computed `X̂ ≈ Ψ_JJ⁻¹` and ANY `ŷ`: with `ρ_hi ≥ ‖X̂Ψ_JJ − I‖_∞`,
 `ρ_hi < 1`, and `δ_hi ≥ ‖X̂(1 − Ψ_JJŷ)‖_∞ /↑ (1 −↓ ρ_hi)`, the set is cleared iff
-`ŷ_i −↓ δ_hi ≥ 0` for some `i`. The lead's ruled guard (2026-12-14, general transcription rule):
+`ŷ_i −↓ δ_hi ≥ 0` for some `i`. The adopted guard (2026-12-14, general transcription rule):
 the divisor `1 −dn ρ_hi` is tested `> 0` before the division — `ρ_hi < 1` is NOT taken as given;
 it FOLLOWS from the guard.
 
@@ -98,7 +98,7 @@ namespace FPModel
 
 variable (M : FPModel)
 
-/-- **COP-FP test S** (T-CC r4 §3, design name `cop_sign_enclosure`), with the lead's ruled
+/-- **COP-FP test S** (T-CC r4 §3, design name `cop_sign_enclosure`), with the adopted
 divisor guard `1 −dn ρ_hi > 0` (2026-12-14): on valid readings — every absolute row sum of
 `X̂A − I` at most `ρ_hi`, every component of `X̂(1 − Aŷ)` at most `r` in absolute value — `A` is
 nonsingular and every component of `y := A⁻¹1` satisfies

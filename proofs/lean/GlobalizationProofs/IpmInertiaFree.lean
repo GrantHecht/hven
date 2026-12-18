@@ -3,14 +3,14 @@ import Mathlib
 /-!
 # Inertia-free descent for the IPM step: the curvature test, read hven's way
 
-**(b) of `notes/ipm-v021-statements.md`. Status: PROVED; REVIEWED 2026-12-16** (lead review @
+**(b) of `notes/ipm-v021-statements.md`. Status: PROVED; REVIEWED 2026-12-16** (review @
 `eaedfd930`, signed off subject to riders 1–4; none of the riders touches this module). Reviewed
 means the statements and prose are faithful as scoped, nothing more. Kind (B):
 statements about a rule (a curvature test on the computed step) and pure linear algebra. Nothing
 here is a claim about v0.2.1 code: the guard is not in this tree, and no v0.2.1 line is cited.
 
 Source: **CZ16** = Chiang & Zavala 2016 (preprint), cited by section and equation number only
-(§2 (3a), (4); §4.1 (28)-(32)). The lead's resolution of the six source checks (ruling of
+(§2 (3a), (4); §4.1 (28)-(32)). The resolution of the six source checks (decided
 2026-12-16) is recorded in the statements note; in short:
 1. `σ = +1`: the Lagrangian is `φ_μ + λᵀc`, the stationarity row is CZ16 (3a), and the step
    solves CZ16 (4), `[W Jᵀ; J 0][d; λ⁺] = −[g; c]`.
@@ -139,7 +139,7 @@ theorem inertiaFree_descent_of_nonpos (H : Matrix (Fin n) (Fin n) ℝ)
 /-- The sign variant: with the stationarity row written for `σ ∈ {+1, −1}` and the test as
 CZ16 (28) prints it, `gᵀd ≤ −κ·dᵀd + max(−t, 0) + σt` with `t = (λ⁺)ᵀc`. For `σ = +1` this is
 `inertiaFree_descent`; for `σ = −1` the `max` term no longer compensates. CZ16 (3a) fixes
-`σ = +1` (lead's resolution 1), which is hven's convention. Exact solve assumed (rule 7). -/
+`σ = +1` (resolution 1, 2026-12-16), which is hven's convention. Exact solve assumed (rule 7). -/
 theorem inertiaFree_bound_sigma (H : Matrix (Fin n) (Fin n) ℝ) (J : Matrix (Fin m) (Fin n) ℝ)
     (g d : Fin n → ℝ) (c lam dlam : Fin m → ℝ) {σ κ : ℝ} (hσ : σ = 1 ∨ σ = -1)
     (hstat : H *ᵥ d + σ • (Jᵀ *ᵥ dlam) = -(g + σ • (Jᵀ *ᵥ lam))) (hfeas : J *ᵥ d = -c)
@@ -204,7 +204,7 @@ DOCUMENTED DEPARTURE from CZ16, forced by `δ_c`: CZ16 (4) has no `−δ_c` bloc
 `c_k`, which is sound there and unsound once `−δ_c I` is engaged. Witness (`n = m = 1`):
 `H = J = δ_c = κ = 1`, `λ = 10`, `g = −1`, `c = 0`; the system gives `d = Δλ = −9/2`, the test
 holds (`81/4 ≤ 81/4`), and `gᵀd = 9/2 > 0`. Class: RULE-LEVEL (about the test and the system
-only; no shipped code path, no shipped constants). Per the lead's ruling (2026-12-16) it found
+only; no shipped code path, no shipped constants). As decided 2026-12-16, it found
 a real defect in the PLANNED guard, whose plan was repaired to read `J d`; no v0.2.1 code is
 cited or claimed here. -/
 theorem deltaC_test_admits_ascent :

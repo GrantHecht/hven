@@ -10,7 +10,7 @@ PO-1(a) (r5 proof obligations): given computed `π̂_p`, `ŷ = fl(Sᵀπ̂_p)`, 
 `λ′_lo` from `λ_lo` and the readings is a lower bound of Theorem CONG/MS78(22)'s
 `λ′ = λ/(1 + ‖y + e_q‖)²` (exact core `swap_lambda`, `Transitions.lean`).
 
-The transcription follows the lead's general rules (2026-12-14), which are binding on every FP
+The transcription follows the general transcription rules (2026-12-14), which are binding on every FP
 procedure: the design text's single division by the up-rounded square `(·)²up` is replaced by
 SEQUENTIAL down-rounded division by the up-rounded denominator `D := 1 +up (‖ŷ + e_q‖_hi +up e_y)`
 (rule (i): no bound is ever divided by a rounded product of bounds), so
@@ -68,7 +68,7 @@ namespace FPModel
 
 variable (M : FPModel)
 
-/-- The ruled CONG-FP denominator `D := 1 +up (‖ŷ + e_q‖_hi +up e_y)` and value
+/-- The adopted CONG-FP denominator `D := 1 +up (‖ŷ + e_q‖_hi +up e_y)` and value
 `λ′_lo := (λ_lo /dn D) /dn D` (sequential division, rule (i)). [CHANGED 2026-12-14, G16 review:
 docstring only] `congLam` is TOTAL: it does not model the binding `λ_lo < 0 ⇒ UNDEFINED`
 refusal (errata G17). The refusal is the CALLER's guard — every theorem consuming `congLam`
@@ -133,7 +133,7 @@ theorem cong_fp_sound {k : Type*} [Fintype k] [DecidableEq k] (Ms : Matrix k k �
 PO-1(a)'s "Given computed `π̂_p`, `ŷ = fl(Sᵀπ̂_p)`, residual bound `ρ_π ≥ ‖Bᵀπ̂_p − e_p‖`,
 `β ≥ ‖B⁻¹‖₂`, `ν_S ≥ ‖S‖₂: with `e_y := ν_S·β·ρ_π + E_dot` …". Group 14k took the TOTAL error
 `‖y − ŷ‖ ≤ e_y` as one hypothesis; here `e_y` is CONSTRUCTED from the design's two stated
-pieces, in outward arithmetic per the lead's transcription rules (only up-rounded multiplies and
+pieces, in outward arithmetic per the general transcription rules (only up-rounded multiplies and
 adds of non-negative readings — no division, no down-rounding, so none of the refuted shapes can
 arise):
 
@@ -267,7 +267,7 @@ theorem congEy_ge {mN kN : ℕ} (S : Matrix (Fin mN) (Fin kN) ℝ) (B : Matrix (
 
 /-- **CONG-FP, the constructed executable obligation** (PO-1(a) with `e_y` built, group 16b):
 with `ŷ_i := fl((Sᵀπ̂_p)_i)` the plain serial dots and
-`e_y := (ν_S ×up β) ×up ρ_π +up Σup_i E_dot(m, P_i)`, the computed `λ′_lo` (group 14k's ruled
+`e_y := (ν_S ×up β) ×up ρ_π +up Σup_i E_dot(m, P_i)`, the computed `λ′_lo` (group 14k's adopted
 sequential form) is a valid curvature bound for the swapped `GᵀM_sG`, `G = msG y q`,
 `y = Sᵀ(B⁻ᵀe_p)`. No residual `e_y` hypothesis remains.
 

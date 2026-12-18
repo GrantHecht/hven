@@ -3,7 +3,7 @@ import GlobalizationProofs.FunnelConstantsTwo
 /-!
 # IC-1(a), IC-2, IC-4, IU-3: the IPM CONFORM tail
 
-Code pinned at `m8-api-round` @ f651ed1f8.
+Code pinned at f651ed1f8.
 
 ## IC-1(a) — strat Q1: the extended-backtracks exponent arithmetic
 

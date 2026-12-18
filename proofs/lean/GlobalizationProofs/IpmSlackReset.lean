@@ -4,7 +4,7 @@ import Mathlib
 # IC-3: the two-sided slack reset vs the progress measures (prove-or-refute)
 
 Menu entry IC-3 (`proofs/lean/notes/globalization-menu.md` §7; ipm-rep #17/#31 / C.4). Code
-pinned at `m8-api-round` @ f651ed1f8: `apply_reset_slacks`
+pinned at f651ed1f8: `apply_reset_slacks`
 (`include/hven/detail/barrier/barrier_math.h:35-55`), run on EVERY trial — the θ the filter, the
 funnel, the recovery chain and termination see is the post-reset residual. Per component, with
 `r = neg_slack_reset > 0`, raw inequality residual `g = FXI[i]`, stored slack `s = S[i]`:

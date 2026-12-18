@@ -4,13 +4,13 @@ import GlobalizationProofs.SqpRetraction
 /-!
 # The SQP driver transition model, P1 top-level definitions (pin 907091f84, v0.2.1 release candidate)
 
-Status: **P1. REVIEWED 2026-12-16 (independent review @ d1741ec25 and dc1f9c46c; lead check @
+Status: **P1. REVIEWED 2026-12-16 (independent review @ d1741ec25 and dc1f9c46c; checked @
 0c1ffb925).** This module holds the top-level DEFINITIONS of the
 formal model of hven's SQP driver: the state record, the configuration, the oracle relations
 (named after the contract sheets in `proofs/lean/contracts/`), the conformance label inductive,
 and the per-major transition relation `Major` with one constructor per path-ending push site.
 It proves nothing. The transcription lemmas, the exhaustiveness lemma `runMajor_cases` and the
-P2 discharges come after the lead's review of these definitions and of the P2 signatures in
+P2 discharges come after a review of these definitions and of the P2 signatures in
 `proofs/lean/notes/sqp-driver-p1p2-statements.md`.
 
 Code pin: `907091f84` (the v0.2.1 release candidate). Re-pinned from `ef0cc6796` (tag `v0.2.0`)
@@ -64,7 +64,7 @@ caller's arm (S:12240-12595). Exception unwinding is excluded (below).
 
 ## Exclusions
 
-* **Exception unwinding is OUT OF SCOPE** (lead ruling, P1 review fix round 2026-12-16,
+* **Exception unwinding is OUT OF SCOPE** (decided in the P1 review fix round 2026-12-16,
   finding 3): a throwing iteration callback (rethrown at S:9038-9041, ENV-9); a model-evaluation
   throw the driver does not catch (EV-5 at the start point, EV-6); the restoration sub-solve's
   fold-and-rethrow (S:8121-8133, RS-14); a QP engine or tier throw (QP-11); a mis-sized step's
@@ -482,7 +482,7 @@ inductive QpStatus
 /-- One answer of the QP dispatch (`qp-subproblem.md`), after the cap retry and the stagnation
 projection (QP-7). `p = none` collapses "mis-sized" and "not finite" (QP-2, QP-5). On a failure answer
 the code treats both alike (not retryable, `allFinite` fails, S:1324). On an `optimal` answer
-`p = none` does not occur in the code: QP-15 is enforced by code at 907091f84 (the answer guard
+`p = none` does not occur in the code: QP-15 is enforced by code since 69dd2182c (the answer guard
 `demote_unusable_optimal_answer`, S:10893, demotes a mis-sized or non-finite optimal answer to
 `numError` before `step_norm` S:11285 and the zero-step test S:11590-11592 read it; [R]). At
 ef0cc6796 this was an assumption with an open code defect (review fix 3, 2026-12-16). `pred` is the driver's
@@ -648,7 +648,7 @@ def EV_2 {σ : Sig} (O : Oracles σ) : Prop :=
 the dispatch answer and for the ladder's projected answer, since the driver computes `pred` from
 whichever answer it routes on (S:11566-11567). [R] arithmetic (the dense linear term `g·p` is
 already non-finite); the size half rests on QP-2 ([R] at 907091f84). On `optimal`, `p = none`
-is excluded by QP-15, enforced by code at 907091f84 (the answer guard S:10893 demotes such an
+is excluded by QP-15, enforced by code since 69dd2182c (the answer guard S:10893 demotes such an
 answer to `numError`, so it never reaches the zero-step test S:11590-11592 or the unjudged ZERO
 accept S:11615-11617). The row holds with or without QP-15. [reviewed 2026-12-16: review fix 3;
 QP-15 status updated at the 907091f84 re-pin] -/
@@ -1196,7 +1196,7 @@ def f1Ctx (s₂ : DState σ) (hOld : Rd) (a : Ans σ) : JCtx :=
 /-- The zero-step test (S:11590-11592; FP-7). It needs `p = some v`, so the model never
 zero-accepts a non-finite step. The code's test reads `step_norm = lpNorm<Infinity>` (S:11285),
 whose `PropagateFast` `maxCoeff` has undefined NaN semantics. That read is safe on `optimal`
-because QP-15 is enforced by code at 907091f84: the answer guard (S:10893) demotes a mis-sized or
+because QP-15 is enforced by code since 69dd2182c: the answer guard (S:10893) demotes a mis-sized or
 non-finite optimal answer to `numError` before S:11285, so the model's reading is faithful.
 [reviewed 2026-12-16: review fix 3; QP-15 status updated at the 907091f84 re-pin] -/
 def ZeroStep (cfg : Cfg) (q : QpOut σ) : Prop :=
@@ -1909,7 +1909,7 @@ def InitRadius (cfg : Cfg) (Δ : Radius) : Prop :=
 /-- The state `prepare_solve` hands the first major (S:5122-5577 defaults; W1/W2): no major run,
 no restoration, nothing accepted, no snapshot, no full-step mode, the funnel not started.
 
-The last conjunct, `funnel.full = false`, was added by the lead's ruling on notes §7 correction 8,
+The last conjunct, `funnel.full = false`, was added by the decision on notes §7 correction 8,
 option (A), 2026-12-16. It rests on CONSTRUCTION, not on `reset`: S:4473-4477 builds one fresh
 strategy per `solve()` call (`make_strategy()` if supplied, else `std::make_unique<FunnelStrategy>()`),
 and FH:472 initialises `full_step_ = false`. Since `5b7da3e57` `FunnelStrategy::reset()` also

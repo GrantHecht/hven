@@ -3,9 +3,9 @@ import GlobalizationProofs.CriticalityModels
 /-!
 # P-2 (2026-12-14, reviewed 2026-12-14): consistency witnesses that FIRE the certificate
 
-**Reviewed 2026-12-14** (P-1/P-2/P-3 and their R1–R9 fix round): review by Opus at `50bb2c149`;
-fix round verified by the lead's diff check at `418fcb6e7`; the R6 witness
-`sq1_noSub_propagates_consistent` and the ungated-ladder lemma were checked by the lead at
+**Reviewed 2026-12-14** (P-1/P-2/P-3 and their R1–R9 fix round): independent review at `50bb2c149`;
+fix round verified by a diff check at `418fcb6e7`; the R6 witness
+`sq1_noSub_propagates_consistent` and the ungated-ladder lemma were checked at
 statement level only. Reviewed means the statements and prose are faithful as scoped, nothing
 more: not a solver-run convergence claim; a conditional schema stays conditional.
 

@@ -4,7 +4,7 @@ import QpKernelProofs.TerminalOptimality
 # 10f. The 0.2.0 RELEASE labeller `QpSecondOrder` (r6 spec §1)
 
 This file models the r6 release labeller, which the release documentation cites; `Label.lean` keeps
-the r5 DESIGN labeller. Spec (r6 §1, as given by the lead): `QpSecondOrder ∈ {kCertified, kConvex,
+the r5 DESIGN labeller. Spec (r6 §1, as specified): `QpSecondOrder ∈ {kCertified, kConvex,
 kIndicated, kUnverified}`, ONE primary evidence class reported by the precedence
 `kCertified > kConvex > kIndicated > kUnverified`. Only `kCertified` claims anything about the
 returned point; `kConvex` classifies the Hessian and `kIndicated` a factorization read, and either

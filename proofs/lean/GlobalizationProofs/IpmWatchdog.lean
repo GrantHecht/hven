@@ -3,7 +3,7 @@ import Mathlib
 /-!
 # IR-4: the watchdog revert (strat Q8; ipm-rep #35)
 
-Code pinned at `m8-api-round` @ f651ed1f8: `WatchdogState`
+Code pinned at f651ed1f8: `WatchdogState`
 (`include/hven/detail/ipm/globalization/watchdog.h:95-174`): constants
 `kWatchdogShortenedIterTrigger = 10`, `kWatchdogTrialIterMax = 3` (`:25-26`);
 `record_rejected_iteration` (`:120-141`), `accumulate` (`:150-164`),

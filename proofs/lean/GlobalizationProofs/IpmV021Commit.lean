@@ -5,10 +5,10 @@ import GlobalizationProofs.AlphaMin
 /-!
 # Never-commit soundness for an abstract v0.2.1 IPM commit rule
 
-**(a) of `notes/ipm-v021-statements.md`. Status: PROVED; REVIEWED 2026-12-16 (lead check @ `4a72eea70`)** (lead review @ `eaedfd930`, riders 1–4 applied at
+**(a) of `notes/ipm-v021-statements.md`. Status: PROVED; REVIEWED 2026-12-16 (checked @ `4a72eea70`)** (review @ `eaedfd930`, riders 1–4 applied at
 `c5193ac90`; the rider-3 generalization at `eecce0761` — rungs `αtop x · r^j` in absolute `α`,
-`v021_criticality_run` pinned to `αtop ≡ 1` — was accepted by the lead's scoped check).
-**First-rung change @ `4a72eea70`: REVIEWED 2026-12-16 (lead check @ `4a72eea70`)** — the first
+`v021_criticality_run` pinned to `αtop ≡ 1` — was accepted by a scoped check).
+**First-rung change @ `4a72eea70`: REVIEWED 2026-12-16 (checked @ `4a72eea70`)** — the first
 rung `j = 0` is exempt from `α_min` (`Commit.ladderF`/`ladderH` `hmin`, `Commit.restore` `hrej`,
 `commit_none_cases`, and `v021_criticality_run`'s IL6R conjunct). Reviewed means the statements and
 prose are faithful as scoped, nothing more: not a solver-run convergence claim; a conditional
@@ -40,7 +40,7 @@ rows come from `v021_criticality_run`, which is stated at `αtop ≡ 1`). Across
 of the statements note: H-TINY (finitely many tiny steps per μ-phase), H-WD-FIN (finitely many
 watchdog activations per phase) and H-SOFT-FIN (finitely many soft-restoration steps per
 phase). None is established for any code. H-WD-FIN in particular stays an UNPROVED hypothesis
-(the lead records it as a gap). The WB06 §3.9 rule row (`TinyRowWB06`) makes tiny labels
+(recorded as a gap, 2026-12-16). The WB06 §3.9 rule row (`TinyRowWB06`) makes tiny labels
 isolated inside a phase but does NOT discharge H-TINY (`tinyRow_not_hTiny`).
 
 **Scope.** One μ-phase (finding F9): `φ` is φ_μ at fixed μ, and nothing is claimed across μ
@@ -72,13 +72,13 @@ is the ABSOLUTE step `α` (`D.trial x α`, `x + α d` in a line search), and the
 `α_max(x)` (`0 < αtop x ≤ 1` in the intended reading; the theorems below need only `0 < αtop x`).
 `αmin` is compared in the same absolute units, so W&B05 (18) and the switching test (9) apply
 unscaled. The pre-generalization relation (rungs `r^j` from 1) is the instance
-`αtop = fun _ => 1` (lead's rider 3 generalization, 2026-12-16).
+`αtop = fun _ => 1` (rider 3 generalization, 2026-12-16).
 * `ladderF` / `ladderH`: the FIRST acceptable rung `αtop x · r^j` (`hfirst`), which is the first
   rung `j = 0` or at or above `α_min` (`hmin`), accepted f-type (filter unchanged) or h-type
   (filter augmented by W&B05 (13), open).
 * `restore`: θ > 0, the first rung and EVERY rung at or above `α_min` rejected (`hrej`), and the
   oracle point is admissible and passes (8); the filter is augmented as on an h-type step.
-**First rung exempt from `α_min`** (lead's first-rung change, 2026-12-16): the ladder tests the
+**First rung exempt from `α_min`** (first-rung change, 2026-12-16): the ladder tests the
 first trial `α = αtop x` unconditionally and compares with `α_min` only after a rejection. With
 `αtop x < 1`, `α_min(x) > αtop x` is possible; without the exemption `ladderF`/`ladderH` would
 forbid committing an accepted first trial and `hrej` would be vacuous.
@@ -119,7 +119,7 @@ are FREE: what v0.2.1's tiny-step criterion, relaxed criterion, snapshot and sof
 modelled.
 * `tiny` (WB06 §3.9): the full step `α_k^max` is taken — the trial at `αtop x`, the ladder's top
   rung, in absolute units — and the filter is left unchanged OR augmented: WB06 §3.9 says nothing
-  about a filter test or a filter augmentation, so both stay open (lead's resolution, 2026-12-16).
+  about a filter test or a filter augmentation, so both stay open (resolved 2026-12-16).
 * `relax`: the watchdog's relaxed commit; the filter is unchanged.
 * `revert`: the watchdog's return to its snapshot; the filter is unchanged or shrinks
   (`FilterParams.Shrink`).
@@ -351,8 +351,8 @@ theorem filterRef_shrink_source {st st' : FSt X} {F : Set (ℝ × ℝ)} (hF : F 
 admissible and contains `F_0`, in place of `FilterInit`. The proof projects the run onto filters
 grown from `F_0` (`projF`, always a subset of the run's filters, so every acceptance test still
 passes) and applies `WB_theorem1` to the projection, which has the same points. No up-closure
-hypothesis on the start filter: the approved signature's `hup` was unused and is dropped (lead's
-rider 2, 2026-12-16), which makes the theorem stronger. Exact reals (rule 7). -/
+hypothesis on the start filter: the approved signature's `hup` was unused and is dropped
+(rider 2, 2026-12-16), which makes the theorem stronger. Exact reals (rule 7). -/
 theorem WB_theorem1_from (hη : 0 < η) {M : ℝ} (hM : 0 < M) {s : X → ℝ} (hlin : D.Linear s)
     {seq : ℕ → FSt X} (hrun : IsRun (FilterRef P η D) seq) (hF0 : P.F0 ⊆ (seq 0).s)
     (hm0 : (curM D (seq 0)).pair ∉ (seq 0).s)
@@ -488,7 +488,7 @@ theorem v021_criticality_run (Dc : CritData X) {r : ℝ} (hr0 : 0 < r) (hr1 : r 
 linearity turns `ε₂α ≤ −αgᵀd` into it) and `γ_α ≤ 1`:
 `α_min ≤ δ θ^{s_θ} / ε₂^{s_φ}`, which is IL2's `αmin` clause of `wb_theorem2`. Exact reals.
 
-**Units (lead's rider 3, 2026-12-16).** This and the switching statements apply in ABSOLUTE
+**Units (rider 3, 2026-12-16).** This and the switching statements apply in ABSOLUTE
 units — trial parameter `α` with `trial x α = x + α d`, `s` the absolute slope `gᵀd`, `ε₂` the
 absolute certificate — which are `Commit`'s units since the rider-3 generalization (rungs
 `αtop x · r^j`). In the units `α/α_max` they would not apply unscaled: (18) evaluated on the
@@ -526,7 +526,7 @@ theorem alphaMin_le_IL2 {γα : ℝ} (hγα0 : 0 < γα) (hγα1 : γα ≤ 1) {
 fact; no v0.2.1 code is claimed). `ev k` marks commit `k` as the LAST commit of its μ-phase:
 after it either μ is reduced or, when μ is already at most `tol/10`, the run terminates with a
 warning — either way the phase ends. The row: if commits `k` and `k + 1` are both `tiny` and lie
-in the same phase (`¬ ev k`), then commit `k + 1` ends the phase. Lead's resolution
+in the same phase (`¬ ev k`), then commit `k + 1` ends the phase. Resolution
 (2026-12-16) of the WB06 §3.9 check: the full step `α_max` is taken when the scaled step is below
 `10·ε_mach`; TWO CONSECUTIVE tiny steps reduce μ; an isolated tiny step is therefore NOT a phase
 boundary, and H-TINY stays a hypothesis (`tinyRow_not_hTiny`). -/

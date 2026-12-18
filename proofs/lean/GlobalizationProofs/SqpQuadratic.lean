@@ -4,7 +4,7 @@ import GlobalizationProofs.FunnelConvergence
 # SF-1: KLV Theorem 1 (h → 0) at hven SQP's quadratic predicted-reduction model
 
 Menu entry SF-1 (`proofs/lean/notes/globalization-menu.md` §1). Code pinned at
-`m8-api-round` @ f651ed1f8:
+f651ed1f8:
 
 * `pred_df` — hven SQP's predicted reduction of the objective model for the step it judges:
   `detail::predicted_decrease(qp, p) = −(gᵀp + ½ pᵀHp)` (`src/sqp/sqp_solver.cpp:1218-1226`),

@@ -15,7 +15,7 @@ clock `iter₀` has at most `maxIter - iter₀ + 1` majors), and `isLeafRun_impo
 corollary. LOGICAL COUNTERMODEL class (PROCESS rule 4): it is a statement about the model's
 hypothesis, and the code agrees (a solve ends by `eff_max_iter`).
 
-**Correction 26 (lead ruling, 2026-12-16; notes §7 item 19): the infinite-run P2-B statements are
+**Correction 26 (decided 2026-12-16; notes §7 item 19): the infinite-run P2-B statements are
 RETIRED.** `book_isSolveRun`, `resume_count_le_max_model` and
 `accept_between_resumes_model` took `IsLeafRun` as a hypothesis, so they were true but vacuous,
 and a true but vacuous theorem in the axiom list reads as evidence it is not. They are deleted.

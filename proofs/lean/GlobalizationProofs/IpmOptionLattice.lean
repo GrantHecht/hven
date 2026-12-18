@@ -3,7 +3,7 @@ import Mathlib
 /-!
 # IM-2: the validated option lattice (strat Q12)
 
-Code pinned at `m8-api-round` @ f651ed1f8: `IpmOptions::validate`'s strategy-combination
+Code pinned at f651ed1f8: `IpmOptions::validate`'s strategy-combination
 guards (`src/ipm/ipm_options.cpp:294-316`):
 * funnel/filter acceptance with the `kClassicAdaptive` governor is refused unless
   `never_monotone` opts in (the designed monotone safeguard would be missing);
