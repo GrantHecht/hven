@@ -1154,6 +1154,151 @@ against `GlobalizationProofs.SqpDriverStay`, `SqpDriverBookPrefix`, `SqpDriverIn
 | rule 6 witnesses (§2.7; the infinite lifted run is most of it) | ≈350 |
 | **P4 total** | **≈1,550** |
 
+### 2.11 Proof status (2026-12-17; UNREVIEWED)
+
+Code pin **`907091f84`** (SQP and QP code byte-identical to `69dd2182c`). Scope: both experimental
+radius keys off. Everything below is **PROVED 2026-12-17; UNREVIEWED** (PROCESS rule 2), in the
+namespace `GlobalizationProofs.SqpDriver`.
+
+**Modules** (registered in `GlobalizationProofs.lean`):
+
+| Module | Content |
+|---|---|
+| `GlobalizationProofs/SqpDriverSr2.lean` | the §2.2-§2.5 definitions (verbatim) and `RegimeU` (correction 4); the 16 theorems; the helper lemmas |
+| `GlobalizationProofs/SqpDriverSr2Model.lean` | the rule-5/6 witnesses, every P4 theorem applied |
+
+**The statements and their Lean names.** P4a: `sr2_major`, `sr2_major_post`, `prelude_proj`,
+`hnn_step`, `resumeStep_reductionArm`, `MajorAns.major`. P4b: `started_after_first`,
+`wd_restore_le_one`, `wd_needs_arming`, `fs_disarm_absorbing`, `rollback_undo`. P4c:
+`sr2_prefix`, `erase_run`, `sr2_unbounded`, `capped_outcome_eventual_gen`, `sr2_h_tendsto`.
+`sr2_unbounded`, `sr2_h_tendsto` and `wd_restore_le_one` are marked proved because their witnesses
+exist and apply them (below). `sr2_unbounded` and `sr2_h_tendsto` are CONDITIONAL SCHEMAS over the
+idealization `UMajorRef` and the regime (Rg-B2, Rg-Z [empirical]; Rg-FS [Hyp] in the warm
+full-step regime).
+
+**Corrections of 2026-12-17** (each statement false or unprovable as first written; old → new
+approved on 2026-12-17):
+
+1. `sr2_major`, `sr2_major_post`: add `hm : Mirror s`. Counterexample: a started state with
+   `fs = none` and `funnel.full = true` satisfies `hclean` (the `fullStep` class reads `fs`), and
+   `judge` then accepts any finite trial by the bypass (FC:58-60), which is not a reference step.
+   `Mirror` holds on every reachable state (`mirror_step`); `sr2_prefix` and `sr2_unbounded`
+   derive it, so their signatures are unchanged.
+2. `sr2_major_post`: `hmain` gains `¬ ExcAt cfg c s a .rollback`. Counterexample: a measured major
+   ending in `ROLLBACK/SUBPROBLEM` (N2) continues, neither commits nor resumes, and restores the
+   snapshot, so `proj s' = proj m` fails.
+3. `prelude_proj`: add `hkf : a.kf = true`. Counterexample: `preludeState` does not read `kf` and
+   `WdRev` contains `kf = true`, so with `kf = false` the first conjunct's `¬ WdRev` holds while the
+   watchdog can still revert. The code runs the prelude only on measured majors: the non-finite
+   KKT test S:9625 returns (a rollback, S:9626-9627, or `kFinishManual`, S:9693) before the seed
+   (S:9700-9746) and the watchdog (S:9756-9874).
+4. `sr2_unbounded`, `sr2_h_tendsto`: `hreg : ∀ k, K₀ ≤ k → RegimeU cfg (leaf k) (seq k) (ans k)`,
+   where `RegimeU` is `Regime` with the B2 clause read WITHOUT the iteration budget:
+   `¬ (a.kf = true ∧ a.b2.isSome = true)`. In plain words: **no bound-projection commit at this
+   major at any iteration budget**, no zero-step commit, no commit with the mode armed. The first
+   form `Regime cfg` was unprovable: `ExcAt .boxProject` contains `Ptest cfg`, whose `iterLimit`
+   reads `cfg.maxIter`; on the infinite lifted run `iter` rises at every continuing major, so the
+   clause is eventually vacuous and B2 at every later major is admitted (a B2 commit is a
+   reference step from neither point, the judge reading `f_old` after B2 and `h_old` before it).
+   A budget-quantified form (`∀ M, Regime {cfg with maxIter := M} …`) was also considered; the
+   budget-free `RegimeU` was chosen because it is just as easy to prove from, it implies `Regime`
+   at every budget (on a continuing measured major the build is reached, so the dropped `Ptest`
+   conjunct holds), and it reads only recorded answers, so a trace checks it directly
+   (`P4-RG-B2`). The infinite witness satisfies it (`lf_reg`).
+
+**Dropped hypotheses** (a statement carries only what its proof uses):
+
+- 2026-12-17: `wd_restore_le_one` drops `h0` and `hlast`. After a revert, "started and disarmed"
+  is absorbing (`wd_disarms`, `absorbing`), whatever the run's start and its last major.
+- 2026-12-17: `sr2_major` and `sr2_major_post` drop `hq`. QP-14 is not read; the cascade hands
+  the committed point to the leaf.
+
+**Side conditions added: none** beyond the four corrections. No merged definition or statement was
+changed.
+
+**Proof route.** `cont_shape` follows the cascade (`branch_p4`, the pattern of `branch_path` in
+`SqpDriverBox`) and records, for each continuing leaf, the writes P4 reads: N1, N2, a stay
+(`StayW`), a resume (`ResW`, through `resto_shape`) or a commit (`ComW`: the pre-commit state, the
+committed context, and the committed funnel as ONE accepting `judge` call or the zero-step note,
+`pipe_accept`). `refStep_of_judge` turns an accepting `judge` call into `RefStep.f`/`RefStep.h` of
+the published funnel; `watch_cases` gives the revert's clamped re-base. `undo_pair` is the
+two-major undo at any two configurations, which the lifted run needs. `sr2_unbounded` erases
+through `kept_seq`: every stay and every undone pair lowers the potential `phi` (the EQ-9 `on` bit,
+the halving budget of the radius, the unused rungs), so infinitely many kept steps remain;
+`refStep_runLS` converts the one-step data to the run-built data at `α = j + 1`; the cap is the
+entry count (`book_step`). Helper lemmas are public and audited.
+
+**Witnesses** (PROCESS rules 5 and 6; `SqpDriverSr2Model`, details in its docstrings):
+
+1. **The five-major P2 run** under `rfO` (`cmO` with RS-22 on `Sub`): `sr2_major_post` at the
+   seed major (X1 stay), `sr2_major` at the A1 f-type commit, the two E2 reduction resumes and the
+   A2 h-type commit (`p4_sr2_major_run`) and at a clean F2 stay (`p4_stay`); `hnn_step`,
+   `started_after_first`, `sr2_prefix` (`K₀ = 1`, `N = 5`), `MajorAns.major`, `prelude_proj` (first
+   conjunct), `resumeStep_reductionArm` (`p4_prefix_run`, `rf_hnn`); `rollback_undo` on 0, 1 and
+   the `ROLLBACK/MEASURE` of `cm_majorRb`, `fs_disarm_absorbing` (`p4_rollback_undo`). DEGENERATE in
+   the recorded `pred` values, the contract-level steps of major 3 and of the F2 stay, and the
+   rollback's `kf = false`, as in `SqpDriverModel`/`SqpDriverP2Model`.
+2. **`erase_run`** on five classified steps (`p4_erase`).
+3. **The watchdog, count EXACTLY 1** (`p4_watchdog`, `wd_count_eq_one`): on `wdCfg` (warm ingest
+   and warm full-step on) from `Init`, major 0 seeds and arms the watch and the bypass commits the
+   QP's own step `p = 1`; major 1 at `x = 1` commits the GENUINE zero step; major 2's prelude
+   reverts after two consecutive residual growths and the exit test ends the run. Applied:
+   `wd_restore_le_one` (attained), `wd_needs_arming`, `prelude_proj` (second conjunct, the clamped
+   re-base); the cold corollary `p4_cold_no_revert`. DEGENERATE in the recorded residual readings
+   `1, 2, 3`.
+4. **The INFINITE budget-lifted run with honest QP readings** (`p4_lifted`): NOT on the P2
+   problem. One variable, `f(x) = x`, ONE equality row `c(x) = e^{-x}` (`h = e^{-x}`), `x_k = k`,
+   `Δ = 2`. The linearised row `e^{-x}(1 - p) = 0` has the one solution `p = 1`, so every QP answer
+   is the QP's own: optimal, `p = 1` strictly inside the radius (`regionLimited = false`), the
+   zero-step test fails (`1 > qpFeasTol`), the radius never grows (no binding step) and never
+   reaches the floor. `pred = -(1 + μ_k/2) < 0` with the exact Lagrangian Hessian at the QP's own
+   multipliers, so every major is an h-type `ACCEPT/H·COMMIT`; major `k` carries `maxIter = k + 1`.
+   Every hypothesis of `sr2_unbounded` and `sr2_h_tendsto` is proved (`lf_run`: `UMajorRef`;
+   `lf_reg`: `RegimeU`; `lf_eqb`, `lf_hnn0`, `lf_init`, `lf_fbdd`), the run is infinite
+   (`lf_infinite`), and `h_k = e^{-k} → 0` directly (`lf_h_tendsto`). The recorded
+   `converged = false` rests on the QP's multipliers (the stationarity residual stays above `2/5`,
+   `lf_stationarity`); a multiplier re-estimate or a polish proposal would zero it and the
+   convergence test would then fire once `h ≤ feasTol`. Disclosed in the docstring.
+
+**Finding (the P2 problem cannot host the lifted witness honestly).** On `f = (1 - 2x)²`,
+`c = 1 - x`, the linearised row's own step reaches the feasible optimum `x = 1` in one major
+whenever it fits the radius, and every later QP step is `p = 0`: zero-step commits, so Rg-Z fails.
+Keeping the steps nonzero while `x → 1` needs a binding radius, but commits never shrink the
+radius and `Δ ≥ Δmin` (`radius_ge_min_reach`), so the steps eventually lie strictly inside it, the
+honest `regionLimited` is `false`, and the zero-step test fires once `‖p‖ ≤ qpFeasTol`. More
+generally: **on a tail where the iterates converge, the steps go to zero inside a radius bounded
+below, so the zero-step test eventually fires and Rg-Z fails; Rg-Z and a convergent tail do not
+coexist on an honest run.** `sr2_unbounded`/`sr2_h_tendsto` are therefore informative on tails
+whose steps do NOT vanish (here `x → ∞` with `h → 0`), and say nothing about tails that converge to
+a point, which end in zero-step commits (and, in the shipped solver, in the convergence test). The
+§2.7 witness plan item 5 (a P2-problem run) was replaced by witness 4 for this reason. The trace
+check `P4-RG-Z` classifies zero-step commits on a convergent tail separately.
+
+**What stays unexercised** (rule 5): a B2 move inside a run; an SOC, slack-reset or failure-step
+commit as a reference step; a feasibility-arm resume (both resumes take RS-7's reduction
+disjunct); the all-rows continuation; a resume with the stop latch set; an E1 rung or a shrink
+rung as a stay; Z0 inside a run; `sr2_prefix`'s undo class on a run (the undo is exercised by
+`rollback_undo` and on the toy sequence of `erase_run`); `sr2_prefix` from a `K₀` other than the
+first post-seed major; a warm run whose mode stays armed (Rg-FS failing) and continuing majors
+after a revert; on the lifted run, a resume (`Rs` empty), a stay or an undo, the restoration cap
+and the radius floor.
+
+**Trace checks** (`contracts/LINUX-WORKLIST.md`, beside P3-SUB): `P4-RG-B2` (Rg-B2),
+`P4-RG-Z` (Rg-Z), `P4-RG-RA` (Rg-RA, for `reduction_theorem1` and
+`reduction_run_never_widens`), and the asserts `P4-RS-22` and `P4-EV-8` for the rows P4 consumes.
+Rg-B2, Rg-Z and Rg-RA stay **[empirical]**; Rg-FS stays **[Hyp]** in the warm full-step regime.
+The rows RS-22 and the opened EV-4/EV-8 forms (§2.2) are drafted here and in the worklist; the
+sheets `restoration-subsolve.md` and `model-evaluation.md` are not edited in this round.
+
+**K2 and K3.** K3 is discharged by the classification (§2.6). **K2 stays undischarged**: it
+concerns the clamped-resume candidate `ClampedResume`, a candidate code change that is not
+shipped, so no theorem about the shipped driver can discharge it.
+
+**Audit.** `globalization-axioms.txt`: 1159 → 1312 entries (153 appended: every theorem of the two
+modules); the earlier file is a byte-identical prefix; every new entry depends on a subset of
+`[propext, Classical.choice, Quot.sound]` (two on `[propext]` alone). `axioms.txt` and
+`qp-kernel-axioms.txt` are byte-identical.
+
 ## 3. P5: the extraction to `CriticalityRun`, and the resume clause redesigned
 
 **Scope (decided 2026-12-17).** The statements below are for the shipped defaults: both
