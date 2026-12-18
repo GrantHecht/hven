@@ -1311,3 +1311,10 @@ import GlobalizationProofs
 #print axioms GlobalizationProofs.SqpDriver.p4_lifted
 #print axioms GlobalizationProofs.SqpDriver.lfMu_lt
 #print axioms GlobalizationProofs.SqpDriver.lf_stationarity
+#print axioms GlobalizationProofs.SqpDriver.regimeU_regime
+#print axioms GlobalizationProofs.SqpDriver.resumeStep_widens
+#print axioms GlobalizationProofs.SqpDriver.resumeStep_reductionArm_runLS
+#print axioms GlobalizationProofs.SqpDriver.sr2_tail_never_widens
+#print axioms GlobalizationProofs.SqpDriver.sr2_tail_never_widens_of_ref
+#print axioms GlobalizationProofs.SqpDriver.sr2_tail_theorem1
+#print axioms GlobalizationProofs.SqpDriver.sr2_last_resume

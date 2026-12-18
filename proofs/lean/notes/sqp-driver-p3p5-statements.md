@@ -927,8 +927,8 @@ change any P4 statement.
 | `wdRestore` | ≤ 1, and 0 unless `warmIngest ∧ warmFullStep` | **[provable]** `wd_restore_le_one`, `wd_needs_arming` |
 | `rollback` | not bounded by itself; each one undoes the commit before it | **[provable]** `rollback_undo`; erased pairwise (`erase_run`) |
 | `fullStep` | 0 unless `warmIngest ∧ warmFullStep`; otherwise no bound independent of the budget, because each new best resets the window (S:9764-9771) | **Rg-FS**: eventually `fs = none`. [provable] that it is absorbing once reached (`fs_disarm_absorbing`) and free in the cold regime; **[Hyp]** in the warm full-step regime |
-| `zeroStep` | none found | **Rg-Z**: eventually no zero-step commit. **[Hyp]**, a code fact (the zero-step test FP-7 reads the QP's step) |
-| `boxProject` | none found | **Rg-B2**: eventually no B2. **[Hyp]**, a code fact (B2 needs a non-finite subproblem at a point outside the box by rounding, S:10314-10315) |
+| `zeroStep` | none found; at positive tolerances one is forced on every convergent tail (§2.11, "Convergent runs") | **Rg-Z**: eventually no zero-step commit. **[I], pending P4-RG-Z**, a code fact (the zero-step test FP-7 reads the QP's step). It EXCLUDES convergent tails when `qpFeasTol > 0` |
+| `boxProject` | none found | **Rg-B2**: eventually no B2. **[I], pending P4-RG-B2**, a code fact (B2 needs a non-finite subproblem at a point outside the box by rounding, S:10314-10315) |
 
 ```lean
 def Regime (cfg : Cfg) (c : Leaf) (s : DState σ) (a : Ans σ) : Prop :=
@@ -966,7 +966,11 @@ def UMajorRef (cfg : Cfg) (O : Oracles σ) (c : Leaf) (s : DState σ) (r : Outco
 
 /-- **SR-2, the `hstep` of the merged capped theorems, on the idealized infinite run.** After
 erasing stays and undone pairs, infinitely many steps remain, each from `K₁` on a reference step
-of the published funnel at the run-built data or a capped resume. -/
+of the published funnel at the run-built data or a capped resume. At positive tolerances
+(`qpFeasTol > 0`, the shipped configuration) NO RUN WHOSE ITERATES CONVERGE TO A POINT SATISFIES
+THE HYPOTHESES (the zero-step test eventually fires; §2.11, "Convergent runs"): the conclusion is
+informative only on tails whose steps do not vanish. At tolerance zero the model admits the
+configuration and the theorem describes the idealized algorithm. -/
 theorem sr2_unbounded (hv : cfg.Valid) (hΔmax : cfg.Δmax < ⊤) (hPK : PK P cfg.K)
     (hq : QP_14 O) (hr : RS_22 O) (on : σ.Eqb → Bool) (h0 : Init cfg (seq 0)) (hnn0 : HNN (seq 0))
     (hrun : ∀ k, UMajorRef cfg O (leaf k) (seq k) (.cont (seq (k + 1))) (ans k))
@@ -992,7 +996,9 @@ theorem capped_outcome_eventual_gen (P : FunnelParams) (η : ℝ) (D : LSData X)
     (hbdd : ∃ L, ∀ k, L ≤ (curM D (seq k)).φ) : Tendsto (hSeq D seq) atTop (𝓝 0)
 
 /-- The composition: on the idealized run, in the regime, with `f` bounded below, `h → 0` along
-the erased run. -/
+the erased run. Same reading as `sr2_unbounded`: at positive tolerances no run whose iterates
+converge to a point satisfies the hypotheses, so the conclusion is informative only on tails whose
+steps do not vanish; at tolerance zero it describes the idealized algorithm. -/
 theorem sr2_h_tendsto (hv : cfg.Valid) (hΔmax : cfg.Δmax < ⊤) (hPK : PK P cfg.K)
     (hσA : 0 < cfg.K.σA) (hq : QP_14 O) (hr : RS_22 O) (on : σ.Eqb → Bool)
     (h0 : Init cfg (seq 0)) (hnn0 : HNN (seq 0))
@@ -1020,9 +1026,10 @@ each time (the snapshot is taken BEFORE the growth, S:12292, and the rollback wr
 | `started_after_first`, `wd_restore_le_one`, `wd_needs_arming`, `fs_disarm_absorbing` | [provable], unconditional on the model | the three code facts above; `Init` gives `fs = none`, `started = false` |
 | `rollback_undo` | [provable] | `rollback_armed_only_by_commit`, the snapshot written by `commitState`, and `retract` of the committed funnel restores the pre-judge `τ` (every judge call in a major starts from the post-prelude `τ`: rejects keep it, `judge_tau_of_ne`) |
 | `sr2_prefix`, `erase_run` | [provable], conditional on `Regime` | `erase_run` is combinatorics on a stack |
-| `sr2_unbounded`, `sr2_h_tendsto` | [provable], CONDITIONAL SCHEMA over the idealization; Rg-B2, Rg-Z and (warm) Rg-FS are **[Hyp]** | erasure is infinite by the stay and undo budgets; the cap by `entries_le_max`; `capped_outcome_eventual_gen` closes |
+| `sr2_unbounded`, `sr2_h_tendsto` | [provable], CONDITIONAL SCHEMA over the idealization; Rg-B2, Rg-Z are **[I], pending P4-RG-B2 / P4-RG-Z**, (warm) Rg-FS is **[Hyp]**. At positive tolerances (`qpFeasTol > 0`, shipped) no run whose iterates converge to a point satisfies the hypotheses (the zero-step test eventually fires), so the conclusion is informative only on tails whose steps do not vanish (the divergent witness, `x → ∞`); at tolerance zero the model admits the configuration and they describe the idealized algorithm. NOT COMPLETE until the convergent witness at tolerance zero (planned) exists and applies them (§2.11) | erasure is infinite by the stay and undo budgets; the cap by `entries_le_max`; `capped_outcome_eventual_gen` closes |
 | `capped_outcome_eventual_gen` | [provable] | the merged proof, verbatim |
-| Rg-B2, Rg-Z, Rg-FS (warm regime) | **[empirical]** | code facts, not provable from the model; see the assert plan below |
+| Rg-B2, Rg-Z | **[I], pending P4-RG-B2 / P4-RG-Z** | code facts, not provable from the model; see the trace checks below |
+| Rg-FS (warm regime) | **[Hyp]** | a code fact, not provable from the model |
 
 **Merged theorems discharged or restated.**
 
@@ -1037,19 +1044,44 @@ each time (the snapshot is taken BEFORE the growth, S:12292, and the rollback wr
   no exceptional class at all, i.e. `K₀ = 0`; with the seed always present that is the run
   started after the first major. In practice the eventual form above is the one that applies.
 - `FunnelConvergence.resume_finite_theorem1` (:354): its `hstep` holds on the erased run past
-  the last resume (which exists by the cap).
+  the last resume (which exists by the cap). COMPOSED in Lean (review fix, 2026-12-17):
+  `sr2_last_resume` (from `sr2_unbounded` and `eventually_of_count_le`).
 - `SqpResume.reduction_theorem1` (:282), `SqpResumeClamped.reduction_run_never_widens` (:196):
   discharged on the erased run from `K₁` under ONE more hypothesis, **Rg-RA**: every resume on
-  the tail is a reduction-arm resume (`resumeStep_reductionArm`). Which arm fires is the
-  sub-solve's answer, so Rg-RA is **[empirical]** (TRACE: RS-7's `feasible_resume`,
-  `reduction_resume` at S:8611). Their `h0` (membership at the tail start) holds when the tail
-  starts after a reference step (`klv_refStep_member`).
-- `SqpResumeClamped` code hypotheses: **K3** (a widening resume needs a transition outside the
-  reference set) is discharged by the classification: the outside transitions are exactly
-  `{seed, wdRestore, boxProject, fullStep, zeroStep}` plus undone commits. The watchdog's member
-  of that set re-bases CLAMPED (`prelude_proj`), so it never widens; the others leave `τ`
-  untouched. **K2** is about the conform candidate (`ClampedResume`), which is not shipped code;
-  it is not discharged.
+  the tail is a reduction-arm resume. Which arm fires is the sub-solve's answer, so Rg-RA is
+  **[I], pending P4-RG-RA** (TRACE: RS-7's `feasible_resume`, `reduction_resume` at S:8611).
+  COMPOSED in Lean on the erased run (review fix, 2026-12-17): `resumeStep_reductionArm_runLS`
+  gives `ReductionArm` on the run-built data `runLS` (the earlier `resumeStep_reductionArm` gives
+  it on `stepLS st'.x 0` only); `sr2_tail_never_widens` and `sr2_tail_theorem1` apply
+  `reduction_run_never_widens` and `reduction_theorem1` to the tail of any erased run of the
+  `sr2_unbounded` shape on which every resume meets the reduction inequality; their `h0`
+  (membership at the tail start) is discharged when the tail starts after a reference step by
+  `sr2_tail_never_widens_of_ref` (`klv_refStep_member`). **ARGUED, NOT COMPOSED**: the transfer
+  of Rg-RA from the driver's resumes (what `P4-RG-RA` checks) to the erased run's resumes. Each
+  erased resume is a driver resume at the same two projections, but that correspondence lives
+  inside `sr2_unbounded`'s proof (its `κ`), not in its statement.
+- `SqpResumeClamped` code hypotheses: **K3, RESTATED (review fix, 2026-12-17).** Old: "a
+  widening resume needs a transition outside the reference set; the outside transitions are
+  exactly `{seed, wdRestore, boxProject, fullStep, zeroStep}` plus undone commits." That list
+  omitted the **feasibility-arm resume**. Code check (pin `907091f84`): its gate is the inf-norm
+  `kkt_r.feasibility <= feasibility_tol` over rows and box (S:8567), while the re-base reads the
+  rows' l1 violation `h_r = constraint_violation_l1(ev_r)` (S:8516), passed to
+  `resume_from_restoration(h_r)` (S:8611), which writes `τ' = (1−κ)h_r + κτ` (FC:133) with no
+  clamp. With `m` rows `h_r` can reach `m·feasibility_tol`, and `τ` has no positive lower bound,
+  so `h_r > τ` is possible. The resume then widens (`τ' > τ`) and the resumed point lies outside
+  its re-based funnel (`τ' < h_r`): `resumeStep_widens` (new, Lean). A later reduction-arm resume
+  from that point can widen again (`gate_widen_iff`). New: **K3. A widening resume needs a
+  transition outside `{reference steps, reduction-arm resumes}` (the run relation of
+  `reduction_run_never_widens`); in the driver the transitions outside that set are exactly the
+  classes `{seed, wdRestore, boxProject, fullStep, zeroStep}`, undone commits, AND feasibility-arm
+  resumes that fail the reduction inequality.** Chosen form: the list completed (it holds on every
+  run); on a tail where every resume is a reduction-arm resume (Rg-RA) the added member is empty
+  and the list is the old one. The watchdog's member re-bases CLAMPED (`prelude_proj`), so it never
+  widens; B2, full-step and zero-step commits leave `τ` untouched but may leave the point outside;
+  a feasibility-arm resume with `h_r > τ` both widens and leaves the point outside. No Lean
+  statement changes (K3 is a prose code hypothesis; the K3 text of the merged
+  `SqpResumeClamped` header is not edited in this round). **K2** is about the conform candidate
+  (`ClampedResume`), which is not shipped code; it is not discharged.
 - README model–code item 16: the enumeration it asks for is `sr2_major` plus the class table
   (§2.5). Item 16's "watchdog restore at most once per solve" is `wd_restore_le_one`.
 
@@ -1173,8 +1205,10 @@ namespace `GlobalizationProofs.SqpDriver`.
 `sr2_prefix`, `erase_run`, `sr2_unbounded`, `capped_outcome_eventual_gen`, `sr2_h_tendsto`.
 `sr2_unbounded`, `sr2_h_tendsto` and `wd_restore_le_one` are marked proved because their witnesses
 exist and apply them (below). `sr2_unbounded` and `sr2_h_tendsto` are CONDITIONAL SCHEMAS over the
-idealization `UMajorRef` and the regime (Rg-B2, Rg-Z [empirical]; Rg-FS [Hyp] in the warm
-full-step regime).
+idealization `UMajorRef` and the regime (Rg-B2, Rg-Z [I], pending P4-RG-B2 / P4-RG-Z; Rg-FS
+[Hyp] in the warm full-step regime). At positive tolerances no run whose iterates converge to a
+point satisfies their hypotheses ("Convergent runs", below); they are NOT COMPLETE until the
+convergent witness at tolerance zero (planned) exists and applies them.
 
 **Corrections of 2026-12-17** (each statement false or unprovable as first written; old → new
 approved on 2026-12-17):
@@ -1202,9 +1236,12 @@ approved on 2026-12-17):
    reference step from neither point, the judge reading `f_old` after B2 and `h_old` before it).
    A budget-quantified form (`∀ M, Regime {cfg with maxIter := M} …`) was also considered; the
    budget-free `RegimeU` was chosen because it is just as easy to prove from, it implies `Regime`
-   at every budget (on a continuing measured major the build is reached, so the dropped `Ptest`
-   conjunct holds), and it reads only recorded answers, so a trace checks it directly
-   (`P4-RG-B2`). The infinite witness satisfies it (`lf_reg`).
+   at every budget (PROVED, review fix 2026-12-17: `regimeU_regime`; its B2 clause drops a
+   conjunct, and the other two clauses do not read `maxIter`), and it reads only recorded
+   answers, so a trace checks it directly (`P4-RG-B2`). The converse on a continuing measured
+   major (the build is reached there, so the dropped `Ptest` conjunct holds and `Regime` at that
+   major's own budget gives `RegimeU`) is ARGUED, not proved. The infinite witness satisfies it
+   (`lf_reg`).
 
 **Dropped hypotheses** (a statement carries only what its proof uses):
 
@@ -1245,8 +1282,11 @@ entry count (`book_step`). Helper lemmas are public and audited.
    reverts after two consecutive residual growths and the exit test ends the run. Applied:
    `wd_restore_le_one` (attained), `wd_needs_arming`, `prelude_proj` (second conjunct, the clamped
    re-base); the cold corollary `p4_cold_no_revert`. DEGENERATE in the recorded residual readings
-   `1, 2, 3`.
-4. **The INFINITE budget-lifted run with honest QP readings** (`p4_lifted`): NOT on the P2
+   `1, 2, 3`, and in major 2's recorded `converged = true` (`wdA2`): at the restored point
+   `x = 0`, where `h = 1`, that reading is false; its only role is to end the run.
+4. **The INFINITE budget-lifted run, QP readings honest in exact arithmetic** (`p4_lifted`;
+   in IEEE double `λ_k` overflows near `k = 709` and `h_k = e^{-k}` underflows near `k = 745`, so
+   the witness is about the exact model, not a floating-point solve). A DIVERGENT tail. NOT on the P2
    problem. One variable, `f(x) = x`, ONE equality row `c(x) = e^{-x}` (`h = e^{-x}`), `x_k = k`,
    `Δ = 2`. The linearised row `e^{-x}(1 - p) = 0` has the one solution `p = 1`, so every QP answer
    is the QP's own: optimal, `p = 1` strictly inside the radius (`regionLimited = false`), the
@@ -1259,6 +1299,10 @@ entry count (`book_step`). Helper lemmas are public and audited.
    `converged = false` rests on the QP's multipliers (the stationarity residual stays above `2/5`,
    `lf_stationarity`); a multiplier re-estimate or a polish proposal would zero it and the
    convergence test would then fire once `h ≤ feasTol`. Disclosed in the docstring.
+5. **Convergent witness at tolerance zero: planned, to be built.** `f = x`, one equality row
+   `c(x) = x + x²`, `x_{k+1} = x_k²/(1 + 2x_k)` (the linearised row's own step), LICQ at the limit
+   `x* = 0`, `λ* = −1`, on a configuration with `qpFeasTol = optTol = feasTol = 0`. Until it
+   exists and applies them, `sr2_unbounded` and `sr2_h_tendsto` are NOT COMPLETE.
 
 **Finding (the P2 problem cannot host the lifted witness honestly).** On `f = (1 - 2x)²`,
 `c = 1 - x`, the linearised row's own step reaches the feasible optimum `x = 1` in one major
@@ -1268,11 +1312,30 @@ radius and `Δ ≥ Δmin` (`radius_ge_min_reach`), so the steps eventually lie s
 honest `regionLimited` is `false`, and the zero-step test fires once `‖p‖ ≤ qpFeasTol`. More
 generally: **on a tail where the iterates converge, the steps go to zero inside a radius bounded
 below, so the zero-step test eventually fires and Rg-Z fails; Rg-Z and a convergent tail do not
-coexist on an honest run.** `sr2_unbounded`/`sr2_h_tendsto` are therefore informative on tails
+coexist on an honest run at positive tolerances (`qpFeasTol > 0`).** `sr2_unbounded`/`sr2_h_tendsto` are therefore informative on tails
 whose steps do NOT vanish (here `x → ∞` with `h → 0`), and say nothing about tails that converge to
 a point, which end in zero-step commits (and, in the shipped solver, in the convergence test). The
 §2.7 witness plan item 5 (a P2-problem run) was replaced by witness 4 for this reason. The trace
 check `P4-RG-Z` classifies zero-step commits on a convergent tail separately.
+
+**Convergent runs (review fix, 2026-12-17; stated at each theorem).** This finding is now stated
+in the docstrings of `sr2_unbounded`, `sr2_h_tendsto`, `sr2_last_resume`, the module header
+("What is proved", CONDITIONAL SCHEMAS), §2.5 and the §2.6 table, in two parts:
+
+- (a) **At positive tolerances** (`qpFeasTol > 0`, the shipped configuration), **no run whose
+  iterates converge to a point satisfies the hypotheses**: the zero-step test is absolute below
+  step norm 1 (`‖p‖ ≤ qpFeasTol·max(1, ‖p‖)`, S:11590-11592) and the radius never falls below its
+  floor (`radius_ge_min_reach`), so once the steps vanish they lie strictly inside the radius and
+  the test eventually fires, which `RegimeU` excludes. The conclusion is informative only on tails
+  whose steps do not vanish, as in the divergent witness (`x → ∞`). ARGUED, not a Lean theorem.
+- (b) **At tolerance zero** (`qpFeasTol = optTol = feasTol = 0`, the mathematical algorithm), the
+  model admits the configuration. No hypothesis or definition of P4 needs those tolerances
+  positive: `Cfg.Valid` reads only `Δmin > 0` and the radius order, and `ZeroStep` becomes
+  exactly `p = 0` (`‖v‖ ≤ 0·max(1, ‖v‖)`). Convergent runs are then not excluded, and the theorems
+  describe the idealized algorithm: the zero-step test reads an exact zero step and the
+  convergence test an exact KKT point; floating-point arithmetic is outside the model.
+  Convergent witness at tolerance zero: planned (witness 5 above). The infinite-run theorems are
+  not complete until that witness exists and applies them.
 
 **What stays unexercised** (rule 5): a B2 move inside a run; an SOC, slack-reset or failure-step
 commit as a reference step; a feasibility-arm resume (both resumes take RS-7's reduction
@@ -1286,17 +1349,48 @@ and the radius floor.
 **Trace checks** (`contracts/LINUX-WORKLIST.md`, beside P3-SUB): `P4-RG-B2` (Rg-B2),
 `P4-RG-Z` (Rg-Z), `P4-RG-RA` (Rg-RA, for `reduction_theorem1` and
 `reduction_run_never_widens`), and the asserts `P4-RS-22` and `P4-EV-8` for the rows P4 consumes.
-Rg-B2, Rg-Z and Rg-RA stay **[empirical]**; Rg-FS stays **[Hyp]** in the warm full-step regime.
+Rg-B2, Rg-Z and Rg-RA are **[I], pending** their trace checks; Rg-FS stays **[Hyp]** in the warm
+full-step regime. The regime index `K₀` of the three checks is fixed BEFORE the checked span is
+read, by a rule stated in the worklist (review fix, 2026-12-17), so a check can fail.
 The rows RS-22 and the opened EV-4/EV-8 forms (§2.2) are drafted here and in the worklist; the
 sheets `restoration-subsolve.md` and `model-evaluation.md` are not edited in this round.
 
-**K2 and K3.** K3 is discharged by the classification (§2.6). **K2 stays undischarged**: it
+**K2 and K3.** K3 is RESTATED (review fix, 2026-12-17; §2.6): the transitions outside
+{reference steps, reduction-arm resumes} include the feasibility-arm resume, and with it added the
+list is discharged by the classification. **K2 stays undischarged**: it
 concerns the clamped-resume candidate `ClampedResume`, a candidate code change that is not
 shipped, so no theorem about the shipped driver can discharge it.
 
 **Audit.** `globalization-axioms.txt`: 1159 → 1312 entries (153 appended: every theorem of the two
 modules); the earlier file is a byte-identical prefix; every new entry depends on a subset of
 `[propext, Classical.choice, Quot.sound]` (two on `[propext]` alone). `axioms.txt` and
+`qp-kernel-axioms.txt` are byte-identical.
+
+**Review fix (2026-12-17; UNREVIEWED).** One blocking point and six non-blocking points.
+
+- **Convergent runs (blocking).** Stated at each theorem: see "Convergent runs" above.
+- **K3 list completed.** The feasibility-arm resume is added (§2.6, with the code check);
+  `resumeStep_widens` (new) proves that any resume with `h_r > τ` widens and leaves the resumed
+  point outside. K3 is a prose code hypothesis, so **no Lean statement changes**: old → new is
+  the K3 text, recorded in §2.6.
+- **Discharges.** COMPOSED in Lean: `sr2_last_resume` (`resume_finite_theorem1`'s `hstep` past
+  the last resume), `resumeStep_reductionArm_runLS`, `sr2_tail_never_widens`,
+  `sr2_tail_never_widens_of_ref` (the `h0` through `klv_refStep_member`), `sr2_tail_theorem1`
+  (`reduction_run_never_widens`, `reduction_theorem1` on the erased run). ARGUED, NOT COMPOSED:
+  the transfer of Rg-RA from the driver's resumes to the erased run's (§2.6).
+- **`regimeU_regime`** PROVED (`RegimeU` implies `Regime` at every budget); its converse on a
+  continuing measured major stays ARGUED.
+- **Witness labels.** Witness 3's `converged = true` at major 2 is DEGENERATE; witness 4 is
+  honest in exact arithmetic only.
+- **Trace checks.** `P4-RG-B2`, `P4-RG-Z`, `P4-RG-RA` read the checked span from a `K₀` fixed
+  by a prefix rule before the span is read (worklist); `P4-RG-Z` states that a violation near the
+  end of a converging solve concludes nothing about the theorems.
+- **Regime tags.** Rg-B2, Rg-Z, Rg-RA read **[I], pending** their trace checks, in place of
+  [empirical].
+
+**Audit (review fix).** `globalization-axioms.txt`: 1312 → 1319 entries (7 appended: the seven
+new theorems of section 10 of `SqpDriverSr2`); the earlier file is a byte-identical prefix; every
+new entry depends on a subset of `[propext, Classical.choice, Quot.sound]`. `axioms.txt` and
 `qp-kernel-axioms.txt` are byte-identical.
 
 ## 3. P5: the extraction to `CriticalityRun`, and the resume clause redesigned
