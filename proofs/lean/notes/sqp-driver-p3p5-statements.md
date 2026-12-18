@@ -1299,6 +1299,136 @@ modules); the earlier file is a byte-identical prefix; every new entry depends o
 `[propext, Classical.choice, Quot.sound]` (two on `[propext]` alone). `axioms.txt` and
 `qp-kernel-axioms.txt` are byte-identical.
 
+### 2.12 The convergent-tail follow-up: the zero-step dichotomy (STATEMENT DRAFT, NOT PROVED; 2026-12-17)
+
+**Status: statement draft, not proved, not approved.** Type-checked with `sorry` bodies against
+`GlobalizationProofs.SqpDriverSr2` in a scratch file outside the repository (`lake env lean`,
+2026-12-17, no error). Code pin `907091f84`; every S anchor in this section is at `907091f84`.
+
+**Why.** `sr2_unbounded` and `sr2_h_tendsto` assume Rg-Z (no zero-step commit on the tail). §2.11's
+finding says Rg-Z and a tail converging to a point do not coexist on an honest run at the shipped
+tolerances. The precise form of that finding: at a plain commit (`ACCEPT/F` or `ACCEPT/H`), the
+committed point is the post-optimal point plus the QP step `v`, and the zero-step test
+(S:11590-11592) is false there. So either `regionLimited` is false and
+`‖v‖∞ > qpFeasTol·max(1, ‖v‖∞) ≥ qpFeasTol`, or `regionLimited` is true, and with an honest reading
+(a trust-region pin is active, S:11285-11292, caller step limit off) `‖v‖∞ = Δ ≥ Δmin`. Every
+plain commit therefore moves `x` by at least `min(Δmin, qpFeasTol)` (`1e-10` at the shipped
+defaults, `trust_region_min = 1e-10`, `qp.feasibility_tol = 1e-9`). The follow-up states the run
+WITHOUT Rg-Z as a dichotomy.
+
+**The draft statements** (namespace `GlobalizationProofs.SqpDriver`):
+
+```lean
+/-- The three leaves a zero-step test that fires on a `P_opt` major can end in (S:11590-11668). -/
+def ZeroLeaf : Leaf → Prop
+  | .eqbHandoffZero => True
+  | .restoreVerdict .zeroElastic _ => True
+  | .accept .zero _ => True
+  | _ => False
+
+/-- `RegimeU` minus Rg-Z. -/
+def RegimeNZ (cfg : Cfg) (c : Leaf) (s : DState σ) (a : Ans σ) : Prop :=
+  ¬ (a.kf = true ∧ a.b2.isSome = true) ∧ ¬ ExcAt cfg c s a .fullStep
+
+/-- The honest `regionLimited` reading (S:11285-11292, caller step limit off). -/
+def HonestRL (cfg : Cfg) (s : DState σ) (a : Ans σ) : Prop :=
+  (qsE a).regionLimited = true → ∀ v, (qsE a).p = some v →
+    ∀ r : ℝ, (optS cfg s a).Δ = (r : Radius) → r ≤ ‖v‖
+
+/-- (D1) One major: the three zero-step leaves, with their writes. -/
+theorem zero_step_leaf (h : MajorAns cfg O c s r a) (hP : Popt0 cfg s a)
+    (hZ : ZeroStep cfg (qsE a)) :
+    (c = .eqbHandoffZero ∧ a.eqbOn = true ∧ a.eqbSuspect = true ∧
+        ∃ s', r = .cont s' ∧ s'.x = (optS cfg s a).x ∧ s'.Δ = (optS cfg s a).Δ) ∨
+      (∃ o, c = .restoreVerdict .zeroElastic o ∧ elasticApplied a = true ∧
+        (preludeState cfg s a).ev.h.gtR cfg.feasTol) ∨
+      (∃ v sfx, (qsE a).p = some v ∧ ‖v‖ ≤ cfg.qpFeasTol * max 1 ‖v‖ ∧ c = .accept .zero sfx ∧
+        (sfx = .commit → ∃ s', r = .cont s' ∧ s'.x = (optS cfg s a).x + v ∧
+          s'.Δ = (optS cfg s a).Δ ∧ s'.lamE = a.lamC.1 ∧ s'.lamI = a.lamC.2))
+
+/-- (D2) The terminal test reads the RECORDED `converged`. -/
+theorem finish_of_converged (h : MajorAns cfg O c s r a) (hkf : a.kf = true)
+    (hc : a.converged = true) :
+    c = .finishTest .converged ∧ r = .term .current (contState (preludeState cfg s a) a)
+
+/-- (D3) The step floor at a plain commit. -/
+theorem plain_commit_step_floor (hv : cfg.Valid) (h0 : Init cfg s₀) (hreach : Reach cfg O s₀ s)
+    (hqf : cfg.qpFeasTol < 1)
+    (h : MajorAns cfg O (.accept k .commit) s (.cont s') a) (hk : k = .f ∨ k = .h)
+    (hon : HonestRL cfg s a) :
+    min cfg.Δmin cfg.qpFeasTol ≤ ‖s'.x - (optS cfg s a).x‖
+
+/-- (D4) The convergent-tail dichotomy on the budget-lifted run in the regime minus Rg-Z. -/
+theorem sr2_zero_dichotomy (hv : cfg.Valid) (hΔmax : cfg.Δmax < ⊤) (hPK : PK P cfg.K)
+    (hσA : 0 < cfg.K.σA) (hq : QP_14 O) (hr : RS_22 O) (on : σ.Eqb → Bool)
+    (h0 : Init cfg (seq 0)) (hnn0 : HNN (seq 0))
+    (hrun : ∀ k, UMajorRef cfg O (leaf k) (seq k) (.cont (seq (k + 1))) (ans k))
+    (heqb : ∀ k, EqbConform on cfg (seq k) (ans k))
+    (hreg : ∀ k, K₀ ≤ k → RegimeNZ cfg (leaf k) (seq k) (ans k))
+    (hon : ∀ k, K₀ ≤ k → HonestRL cfg (seq k) (ans k)) (hqf : cfg.qpFeasTol < 1)
+    (hL1 : ∃ L, ∀ k, L ≤ (measV (seq k).ev).φ) :
+    (∃ k, K₀ ≤ k ∧ ZeroLeaf (leaf k)) ∨
+      ((∀ k, K₀ ≤ k → (leaf k = .accept .f .commit ∨ leaf k = .accept .h .commit) →
+          min cfg.Δmin cfg.qpFeasTol ≤ ‖(seq (k + 1)).x - (optS cfg (seq k) (ans k)).x‖) ∧
+        ∃ ι : ℕ → ℕ, StrictMono ι ∧
+          Tendsto (fun j => (measV (seq (ι j)).ev).θ) atTop (𝓝 0))
+```
+
+Branch (ii) follows from `sr2_h_tendsto` (no zero leaf on the tail means `RegimeU` holds there) and
+D3. On (ii) the erased iterates are not Cauchy, so they do not converge, at any positive
+`qpFeasTol`. D1-D3 are one-major and reachability facts. `HonestRL` is a reading of the QP answer,
+**[I], pending `P4-ZS-READ`** (below); `hqf` holds at the defaults.
+
+**(i) What the driver does when the zero-step test fires** (S:11590-11592:
+`zero_step = !region_limited ∧ ‖p‖∞ ≤ qp_no_motion_tol(qp.feasibility_tol, ‖p‖∞)`,
+`qp_no_motion_tol(t, s) = t·max(1, s)`, `qp_problem.h:286`):
+
+1. **`EQB_HANDOFF_ZERO`** (S:11602-11608), when the equality basis is on and suspect: the basis is
+   handed back, the row-coordinate carries are dropped, the subproblem is marked stale, and the
+   major continues. No move, and the radius, funnel and rejection count are unchanged. The next major re-solves
+   from the same point with every row. This leaf has no terminal reading of its own.
+2. **`RESTORE_VERDICT/ZERO_ELASTIC`** (S:11614-11618, S:12049-12053), when the zero step came from the
+   elastic tier and `h_old > feasibility_tol`: this is exhaustion, not KLV's `‖d‖ = 0`. Restoration
+   is entered with no candidate (the trial is `x`). The reading is infeasible-side: inside the
+   radius the elastic tier could not reduce the linearized violation. This is no KKT claim.
+3. **`ACCEPT/ZERO·COMMIT`** otherwise (S:11616-11617: the verdict is `kAcceptObjectiveStep`,
+   unjudged; S:11664-11668: `note_unjudged_commit`). The commit (S:12285-12392) moves to `x + p` with
+   `‖p‖∞ ≤ qpFeasTol·max(1, ‖p‖∞)` and installs the QP's prices as `λ`. The radius does not grow,
+   because the growth test needs a binding step and `region_limited` is false. At the NEXT major the
+   point is re-measured and the convergence test (S:10017-10020) reads:
+   - `stationarity ≤ optimality_tol`;
+   - `engine_within(feasibility_tol)` (rows and box);
+   - `complementarity ≤ optimality_tol`;
+   - `dual_sign_within(optimality_tol)`;
+   - on a scaled solve, also the caller-unit feasibility guard (S:10031-10035) and the column guard
+     (S:10057-10103).
+
+   The readings it gets at `x + p`, with the QP's prices `λ`:
+   - **Stationarity:** `‖∇ₓL(x + p, λ)‖ ≤ r_stat + (‖H‖ + Lip(∇L))·‖p‖`, where `r_stat` is the QP's own
+     stationarity residual `‖g + Hp + Jᵀλ‖`.
+   - **Feasibility:** `|c(x + p)| ≤ r_row + O(‖p‖²)`, where `r_row` is the QP's own row residual
+     `‖c + Jp‖`.
+
+   So the test reads the QP's own KKT residuals at its tolerance, up to `O(qpFeasTol)`. That is
+   three decades below the default `optimality_tol = feasibility_tol = 1e-6`
+   (`docs/migration-0.2.md`, "Zero-step short-circuit"). Complementarity and the dual sign are
+   NOT implied by the zero step: a row strictly slack at the iterate can carry a positive price
+   (S:9997-10007). If the test passes, the leaf is `FINISH_TEST/CONVERGED` (D2;
+   `kFinishCurrent`, S:10171-10233; `kOptimal`, S:12434). If it fails, the solve continues. A QP
+   answering zero again commits again in place, until a limit leaf (`FINISH_TEST/LIMIT`). So branch
+   (i) ends the solve only through the convergence test.
+
+In the model, `converged` is a RECORDED answer: D2 says only that the leaf follows it. The
+residual readings above are **[I], pending `P4-ZS-READ`**.
+
+**Trace item** (registered in `contracts/LINUX-WORKLIST.md`): `P4-ZS-READ`. Per zero-step leaf, it
+records the leaf and, for `ACCEPT/ZERO·COMMIT`, the next major's four conjuncts and the QP's own
+residuals. Per `ACCEPT/F`/`ACCEPT/H` commit, it records `region_limited`, the step's inf-norm, the
+radius and the active trust-region pins (the `HonestRL` reading).
+
+**At tolerance zero** (§3.10). With `qpFeasTol = 0` the floor of D3 is `0`. Branch (ii) then admits
+runs that converge to a point, and P4's run-level schemas apply to them.
+
 ## 3. P5: the extraction to `CriticalityRun`, and the resume clause redesigned
 
 **Scope (decided 2026-12-17).** The statements below are for the shipped defaults: both
