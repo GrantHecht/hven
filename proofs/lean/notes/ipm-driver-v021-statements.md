@@ -865,7 +865,7 @@ v0.2.0 untested-step commit, IS:5913-5916) and the classic merit path.
   κ_Σ clamp follows R-3 in the WB06/Ipopt order. So the committed multipliers equal the tested ones
   only where the clamp does not bind. `(x, s)` conform as on a ladder accept. The merged
   `NamedExc.soft` predicate stays free.
-  - **Finding F4** (defect at `d1b883faf`, fix pending; confirmed against Ipopt's
+  - **Finding F4** (defect at `d1b883faf`, fixed in `59a035b63`; confirmed against Ipopt's
     `TrySoftRestoStep`, which reads the updated μ): R-3 is called with `eval_mu`, the pre-update μ
     (IS:6035), while the step and the ladder use `step_mu` (IS:5205). The fix will use `step_mu`
     under `ipm.line_search_alpha_min`.
@@ -985,7 +985,8 @@ Follow-ups after the scoped re-review (2026-12-17; no existing statement changed
   `v0.2.1-dev`. The Lean statements model the fixed code (the stretch and tail hypotheses are
   restricted to the window; see "Commits from a restored point" under (c)).
 - **F4.** The soft test reads `eval_mu`.
-  Decided 2026-12-17: a defect at `d1b883faf`, fix pending.
+  Decided 2026-12-17: a defect at `d1b883faf`, fixed in `59a035b63` (the soft test reads the step's
+  barrier parameter under `ipm.line_search_alpha_min`).
 - **F5.** Filter entries stored before a relaxation over-state φ in the relaxed problem; the merged
   filter invariants do not hold across a relaxation. `relax_stales_filter`'s point has
   `s = 1/2 < smin = 1`, which no committed point has: `relaxOp` there stands in for some `Δ > 0`
