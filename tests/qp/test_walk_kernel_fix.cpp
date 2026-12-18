@@ -35,8 +35,10 @@ std::string fixture(const char *name) {
 //      independent integer reference in test_exact_sum.cpp) and rounded once, is within 3 tau_S s,
 //      s = max(1, ||g||inf, ||Hx||inf),
 //      tau_S = kCertificateStationarityFactor * optimality_tol;
-//   P: every equality row's exact residual a_j x - b_j is within its rounding floor
-//      (nnz_j + 1) u (|a_j||x| + |b_j|) plus tau_P max(1, |b_j|, ||a_j||_1 ||x||inf),
+//   P: every equality row's exact residual a_j x - b_j is within twice its rounding floor
+//      (nnz_j + 1) u (|a_j||x| + |b_j|) plus tau_P max(1, |b_j|, ||a_j||_1 ||x||inf) (the
+//      certificate allows one floor on the residual it computes in double, which is itself within
+//      one floor of the exact one),
 //      tau_P = kCertificateRowFactor * feasibility_tol.
 // A non-kOptimal answer carries a failed reading whose reason matches its status
 // (certificate_reason_is_inexact; else a structural row, a bound or the cap).
@@ -114,7 +116,7 @@ void expect_certified_or_refused(const test_support::QpDump &d, const detail::Qp
         }
         const double floor = (nnz + 1) * u * (ax_abs + std::abs(qp.be(j)));
         const double row_scale = std::max({1.0, std::abs(qp.be(j)), a1 * xinf});
-        EXPECT_LE(std::abs(row.value()), floor + tau_p * row_scale) << "row " << j;
+        EXPECT_LE(std::abs(row.value()), 2.0 * floor + tau_p * row_scale) << "row " << j;
     }
 }
 
@@ -135,12 +137,13 @@ void expect_certified_or_refused(const test_support::QpDump &d, const detail::Qp
 // a nonsingular KKT system and returns the exact KKT point of the stored data, with multipliers of
 // 1e13 to 1e23 on rows of norm 1e-14 to 1e-23; H = 90 I is positive definite and the rows are
 // equalities only, so that point is the QP's unique solution (major 16: f = -0.14149, the optimum
-// above) and the certificate holds on an exact residual of 1e-10 (major 30: 5e-12). So these tests
-// pin no status: a kOptimal answer must meet the certificate's guarantee on its RETURNED
-// multipliers, checked here in exact arithmetic, and any other answer must be a documented
-// refusal. (The earlier oracle -- least-squares multipliers by a rank-thresholded complete
-// orthogonal decomposition of the raw rows -- dropped the tiny rows that carry those multipliers
-// and read the exact solution as 0.56 off stationarity; no rank decision is made here.)
+// above) and the certificate holds on an exact residual of 1e-10 absolute, 1.5e-11 of the data
+// scale (major 30: 5e-12, 7e-13). So these tests pin no status: a kOptimal answer must meet the
+// certificate's guarantee on its RETURNED multipliers, checked here in exact arithmetic, and any
+// other answer must be a documented refusal. (The earlier oracle -- least-squares multipliers by a
+// rank-thresholded complete orthogonal decomposition of the raw rows -- dropped the tiny rows that
+// carry those multipliers and read the exact solution as 0.56 off stationarity; no rank decision is
+// made here.)
 TEST(WalkKernelFix, MSS1CertificateDoesNotPassANonStationaryPoint) {
     const auto d = test_support::load_qp_dump(fixture("Kq_MSS1_m16_main.txt"));
     ASSERT_EQ(d.qp.mi(), 0);
