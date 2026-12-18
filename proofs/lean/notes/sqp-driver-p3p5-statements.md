@@ -1699,3 +1699,277 @@ checked with every hypothesis written out.
 | `sq1_trichotomy_tail` and the three companion restatements | ≈200 |
 | witnesses (§3.5; on top of P4's infinite run) | ≈200 |
 | **P5 total** | **≈1,000** |
+
+### 3.9 Witness-first finding (2026-12-17): the statement shape, not the theory
+
+Before any P5 proof, §3.5's witness plan was checked first: can an HONEST infinite run satisfy
+`Regime5`, `TrialConform` and the `HvenCritRun` fields together?
+
+1. **The divergent run satisfies them, and the conclusion is trivial on it.** P4's lifted run
+   (`f = x`, `c = e^{-x}`, `x_k = k`, `Δ = 2`, `p = 1`) satisfies `Regime5`. `TrialConform` holds
+   with `ι = id`, `T.trial j r = (x_{j+1}, ev(x_{j+1}))`, `T.pred j r = -(1 + μ_j/2)`. That is the
+   QP's own map for `r ≥ 1`; for `r < 1` the QP is infeasible and the value is unassertable. The
+   fields hold with `kind = hStep`, `Δ = Δstart = 2`, `m = 0`, and no restore. Every step is h-type,
+   so the trichotomy holds by its first arm and says nothing beyond `h_k = e^{-k} → 0`.
+2. **At the shipped tolerances no honest run in the regime converges to a point.** §2.12 gives the
+   reason: every plain commit moves `x` by at least `min(Δmin, qpFeasTol)`. A second obstacle is
+   independent of the first: a run converging to a KKT point with converging prices drives the
+   recorded convergence test (S:10017-10020) true, and `FINISH_TEST/CONVERGED` ends it.
+3. **At tolerance zero both obstacles go away** (§3.10). `Cfg.Valid` reads only `Δmin > 0` and the
+   radius order. With `qpFeasTol = 0`, `ZeroStep` means an exact zero step. `converged` is a
+   recorded answer, so tolerance zero is a reading: an exact KKT point. No P3-P5 statement and no
+   definition it reads (`Regime`, `RegimeU`, `Regime5`, `TrialConform`, `HvenCritRun`, `PK`,
+   `RefConform`, `EqbConform`) needs a positive tolerance. An honest convergent run exists
+   (§3.12), and it satisfies P4's `sr2_unbounded` and `sr2_h_tendsto` too.
+4. **`Regime5` had a defect** (correction, 2026-12-17). It was built on `Regime cfg`, whose box
+   clause contains `Ptest cfg`. That reads `cfg.maxIter`, so on the budget-lifted run the clause is
+   eventually vacuous and B2 moves are admitted; a B2 commit is not `trial(x, Δ)`. This is P4's
+   correction 4 again. Old: `Regime5 := Regime cfg c s a ∧ …`. New: `Regime5 := RegimeU cfg c s a ∧ …`.
+
+### 3.10 The restated P5 (STATEMENTS ONLY, 2026-12-17; not proved, not approved)
+
+These supersede §3.2's `Regime5` and §3.3. Every declaration below type-checks with `sorry`
+bodies against `GlobalizationProofs.SqpDriverSr2` and `GlobalizationProofs.SqpCriticality`, in a
+scratch file outside the repository (`lake env lean`, 2026-12-17, no error). The type extensions
+`CX`, `TrialMap`, `TrialMap.toCrit` and `HvenCritRun` are as in §3.2. `TrialConform` is §3.2's,
+with its body factored as `ConformAt … j`.
+
+**Order of the layers.** P5'b is the headline. P5'a is the structural layer under it, with no
+budget lift. P5'c is §2.12. P5'd is the infinite extraction and the tail trichotomy, about the
+tolerance-zero algorithm.
+
+#### Regime5 (corrected)
+
+```lean
+def Regime5 (cfg : Cfg) (c : Leaf) (s : DState σ) (a : Ans σ) : Prop :=
+  RegimeU cfg c s a ∧ c.label ≠ .ROLLBACK ∧ c.label ≠ .FAILURE_STEP ∧
+    elasticApplied a = false ∧ (vOut cfg s a).socApplied = false ∧
+    (vOut cfg s a).srAdmitted = false ∧
+    (∀ r, c ≠ .ladderRung .shrink ∧ c ≠ .routedRung .shrink r) ∧
+    (c.label = .REJECT_SHRINK → a.evT.finite = true)
+```
+
+**NOT covered by any P5 statement**, because `Regime5` excludes it:
+- rollback commits (undone commits);
+- failure-step commits (F1);
+- elastic-applied majors (E3, the fallback);
+- SOC commits (A3) and slack-reset commits (A6);
+- B2 bound projections, zero-step commits and commits with the full-step mode armed (`RegimeU`);
+- shrink rungs (ladder or routed);
+- rejected trials that are not finite.
+
+Z0 (`EQB_HANDOFF_ZERO`) and the non-shrink rungs stay admitted. Whether these exclusions stop
+recurring on a run is **[I], pending `P5-RG5-CENSUS`** (`contracts/LINUX-WORKLIST.md`). That item
+records which exclusions fire, per problem, and the last index at which one fires.
+
+**The trial map at untried radii.** `TrialConform` fixes `T` only at the radii the run tried.
+That `T` at an UNTRIED radius is the radius-`Δ` QP map is an UNASSERTABLE assumption: no run
+observes it. The L-rows (L3, L7) read `T` at untried radii, and they are hypotheses about it.
+
+#### P5'a: the finite-run extraction (no budget lift)
+
+```lean
+structure CritPrefix (P : FunnelParams) (η : ℝ) (D : CritData X) (N : ℕ) where
+  seq : ℕ → St X ℝ
+  kind : ℕ → StepKind
+  Δ : ℕ → ℝ
+  Δstart : ℕ → ℝ
+  Δ_pos : ∀ k < N, 0 < Δ k
+  f_coh : ∀ k < N, kind k = .fStep → FStep … (seq k) (Δ k) ∧ seq (k + 1) = ⟨trial, (seq k).s⟩
+  h_coh : ∀ k < N, kind k = .hStep → HStep … (seq k) (Δ k) ∧ seq (k + 1) = ⟨trial, klvUpdate …⟩
+  r_coh' : ∀ k < N, kind k = .restore → ∃ y, seq (k + 1) = ⟨y, P.rebase (seq k).s (D.toLS.meas y).θ⟩
+
+def TrialConformN cfg seq leaf ans ι M T : Prop := ∀ j < M, ConformAt cfg seq leaf ans ι T j
+def endLeaf (leaf : ℕ → Leaf) (ι : ℕ → ℕ) (j : ℕ) : Leaf := leaf (ι (j + 1) - 1)
+
+theorem extract_prefix (hv : cfg.Valid) (hΔinit : cfg.Δinit < ⊤) (hPK : PK P cfg.K)
+    (hq : QP_14 O) (hr : RS_22 O) (h0 : Init cfg (seq 0)) (hnn0 : HNN (seq 0))
+    (hrun : ∀ k < N, MajorRef cfg O (leaf k) (seq k) (.cont (seq (k + 1))) (ans k))
+    (hK : 1 ≤ K₀) (hwd : ∀ k, K₀ ≤ k → k < N → ¬ WdRev cfg (seq k) (ans k))
+    (hreg : ∀ k, K₀ ≤ k → k < N → Regime5 cfg (leaf k) (seq k) (ans k)) :
+    ∃ (M : ℕ) (ι : ℕ → ℕ), ι 0 = K₀ ∧ ι M ≤ N ∧ (∀ j < M, ι j < ι (j + 1)) ∧
+      proj (seq (ι M)) = proj (seq N) ∧ (∃ T, TrialConformN cfg seq leaf ans ι M T) ∧
+      ∀ T, TrialConformN cfg seq leaf ans ι M T →
+      ∃ R : CritPrefix P cfg.K.σA T.toCrit M,
+        (∀ j ≤ M, R.seq j = ⟨(j, (proj (seq (ι j))).x), (proj (seq (ι j))).s⟩) ∧
+        (∀ j < M, (R.kind j = .fStep ↔ endLeaf leaf ι j = .accept .f .commit) ∧
+          (R.kind j = .hStep ↔ endLeaf leaf ι j = .accept .h .commit) ∧
+          (R.kind j = .restore ↔ (endLeaf leaf ι j).resumes = true)) ∧
+        (∀ j < M, cfg.Δmin ≤ R.Δstart j) ∧                                        -- hL5
+        (∀ j < M, ∃ m, R.Δ j = R.Δstart j * (1 / 2) ^ m ∧ ∀ i < m,                -- hL6
+          ¬ Acceptable (P.strategy P.klvUpdate) cfg.K.σA T.toCrit.toLS (R.seq j)
+            (R.Δstart j * (1 / 2) ^ i)) ∧
+        (∀ j, j + 1 < M → R.kind j ≠ .restore → R.Δ j ≤ R.Δstart (j + 1)) ∧     -- hcf
+        ((Finset.range M).filter (fun j => R.kind j = .restore)).card ≤ cfg.maxEntries
+```
+
+This is P4's `sr2_prefix` (one solve, a fixed budget) together with the ladder bookkeeping. Under
+`Regime5` there is no undo, so the erasure removes stays only. The hL6 extracted here is UNGATED:
+every rung below the committed one was judged and rejected. It implies the merged gated form at
+every `μ₆ > 0`. `hΔmax` is not needed, because a finite radius stays finite.
+
+#### P5'b: finite-horizon counting (the HEADLINE)
+
+The constants, written out. They are the ones `sq1_accept_radius` constructs inside the merged
+trichotomy proof, which already has a finite form: it is a per-major statement. The asymptotic
+part of the merged proof is ONLY the use of `h → 0` to put `μ·h` under the ladder's gap. Here that
+use is an explicit hypothesis on the stretch, `hsmall`.
+
+```lean
+def accCeil (η ε c₁ κH n m M ν τlo : ℝ) : ℝ :=
+  min ν (min 1 (min (2 * τlo / (n * m * M)) (min (ε / (1 + κH)) ((1 - η) * c₁ * ε / (n * M)))))
+def accSlope (P : FunnelParams) (μA ε c₁ Δacc : ℝ) : ℝ := max μA (max 1 (P.δ * Δacc / (c₁ * ε)))
+def fDec (η ε c₁ κH Δfl γ Δacc : ℝ) : ℝ :=
+  η * (c₁ * (ε * min (ε / (1 + κH)) (min Δfl (γ * Δacc))))
+def hRho (P : FunnelParams) : ℝ := P.κ + (1 - P.κ) * P.β
+```
+
+1. **`sq1_fStretch_count`** (analysis layer, any `CritPrefix`). Take consecutive f-type steps
+   `[a, b)` with `ε ≤ χ_k`, under:
+   - the stretch's L3 rows (band row and above-`ν` row: `c₁`, `κH`, `μc`, `ν`);
+   - L7f and L7h (`n`, `m`, `M`, the same `μc` and `ν`);
+   - L5 (`Δfl`) and L6 (`γ`, `μ₆`);
+   - `0 < τ_a`;
+   - the gate `hsmall : accSlope P (max μ₆ μc) ε c₁ Δacc · h_k ≤ min(γ·Δacc, Δfl)` on the
+     stretch, with `Δacc = accCeil η ε c₁ κH n m M ν τ_a`;
+   - L1 at the end only: `L ≤ φ_b`.
+
+   The conclusion is `(b − a)·fDec η ε c₁ κH Δfl γ Δacc ≤ φ_a − L`. In words: at most
+   `N_f(ε) = (φ_a − L)/(η·c₁·ε·min(ε/(1+κH), min(Δfl, γ·Δacc)))` f-type steps with `χ ≥ ε` in a
+   row. The width stays at `τ_a` on an f-stretch (f-steps keep it), which is why `Δacc` is built
+   at `τ_a`.
+2. **`hStretch_width`** (the h-type companion). On a restore-free stretch `[a, b)`:
+   `τ_b ≤ ρ^{#h}·τ_a` with `ρ = κ + (1 − κ)·β < 1`. Each h-type step writes
+   `τ' = (1 − κ)·h' + κ·τ` with `h' ≤ β·τ`, and an f-type step keeps `τ`. At the defaults
+   (`κ = ½`, `β = 0.99`), `ρ = 0.995`.
+3. **`hStretch_count`** (which floor makes the h-count finite). The width has NO floor of its own:
+   `τ' ≥ κ·τ > 0` shrinks geometrically forever. The count is finite only under a floor on `h`.
+   If `hlo ≤ h_b` at the end of a non-empty restore-free stretch, then `hlo ≤ ρ^{#h}·τ_a`, because
+   `h_b ≤ τ_b` (membership after an accept). So `#h ≤ log(τ_a/hlo)/log(1/ρ)`. Taken with
+   `hlo = feasTol` and read in the contrapositive: after more than `log(τ_a/feasTol)/log(1/ρ)`
+   h-type steps, `h < feasTol`. That meets the FEASIBILITY conjunct of the convergence test only,
+   not the test.
+4. **`regime5_fStretch_count`** (the plain-terms corollary on the driver). Assume
+   `extract_prefix`'s hypotheses with `0 < σA < 1`. Then there are `M`, `ι` and a conforming map,
+   and for EVERY conforming map `T` the following holds. Take erased points `[a, b) ⊆ [0, M)`,
+   each ending in `ACCEPT/F·COMMIT`, with `ε ≤ T.crit j`, `L ≤ f(x_{ι b})`, and the L3/L7 rows of
+   `T` at the erased points (`c₁`, `κH`, `μc`, `ν`, `n`, `m`, `M'`). Take also
+   `0 < τ_{ι a}` and the gate with `γ = ½`, `Δfl = Δmin`, `μ₆ = μc`. Then
+   `(b − a)·fDec σA ε c₁ κH Δmin ½ Δacc ≤ f(x_{ι a}) − L`.
+
+   In plain terms: under L1, L3, L7 and the gate, a run in the regime reaches `χ < ε` within
+   `N_f(ε)` consecutive f-type commits, or the stretch ends first. A stretch ends in one of these
+   ways:
+   - an h-type commit, bounded by items 2-3 under an `h` floor;
+   - a resume (`*/RESUMED`; at most `maxEntries`);
+   - the gate failing (`h` too large for the compatible ladder);
+   - the end of the one-solve run: a zero-step leaf (§2.12: `ACCEPT/ZERO`, `EQB_HANDOFF_ZERO`,
+     `RESTORE_VERDICT/ZERO_ELASTIC`), a terminal leaf (`FINISH_TEST/*`, `STOP/*`, the exits), or
+     a major outside `Regime5` (the list above).
+
+**Assumed, not derived:**
+- **L1:** `L`, at the stretch end.
+- **L3:** `c₁`, `μc`, `ν`, and the above-`ν` clause.
+- **L7:** `n`, `m`, `M`.
+- **L2:** `κH` (the Hessian bound).
+- **The gate:** `hsmall`.
+
+**Derived:** L5 (`Δfl = Δmin`), L6 (`γ = ½`, ungated), the classification, the width, and the
+entry cap.
+
+**Status:** CONDITIONAL SCHEMAS (PROCESS rule 3). L3 and L7 are analysis rows about `T`, at radii
+the run did not try. `hsmall` reads only recorded `h` and the constants, so it is checkable on a
+trace once the constants are fixed. Its constants are not code-known.
+
+#### P5'c: the zero-step dichotomy
+
+P5'c is §2.12 (D1-D4), unchanged.
+
+#### P5'd: the infinite extraction and the tail trichotomy (the tolerance-zero algorithm)
+
+`HvenCritRun.tail`, `HvenCritRun.tail_seq`, `extract_hvenCritRun` and `sq1_trichotomy_tail` are as
+in §3.3. `extract_hvenCritRun` reads the corrected `Regime5`. Its signature is otherwise unchanged
+and carries no tolerance hypothesis: it holds at every configuration. Its docstring and the
+note carry the label:
+
+> Stated for the tolerance-zero algorithm (`qpFeasTol = optTol = feasTol = 0`): the zero-step
+> test reads an exact zero step and the convergence test an exact KKT point; floating-point
+> arithmetic is outside the model.
+
+At the shipped tolerances it holds too, but by §2.12 an honest run in its regime does not
+converge to a point, so there it speaks only of non-convergent runs. `extract_hvenCritRun` and
+`sq1_trichotomy_tail` are CONDITIONAL SCHEMAS: `Regime5` is a hypothesis about the run, and
+`TrialConform` fixes the map only at tried radii.
+
+### 3.11 What P5 does not cover (restated)
+
+- Everything `Regime5` excludes (§3.10 list).
+- The radius-indexed QP map at untried radii (Q4).
+- The f/h criticality rows L3/L7, and `HBranchCriticality`.
+- Warm starts at the run's own start (only through the tail).
+- The filter strategy.
+- At the shipped tolerances, convergent runs on the infinite side (P5'd); they are covered on the
+  finite side by P5'b and P5'c.
+- **The h-type arm on a convergent tail.** On the planned convergent witnesses `pred` is of
+  order `‖p‖`, while `δ·h²` is of order `‖p‖²`, so the switching test holds and every accept is
+  f-type (§3.12). No convergent run in the plan exercises `h_coh` on a tail.
+
+### 3.12 Witness plan (PLANNED; built after the statements are approved)
+
+**The convergent witness** (P5'd, and P4's `sr2_unbounded`/`sr2_h_tendsto` at tolerance zero),
+non-degenerate:
+- Data: `f(x) = x`, ONE equality row `c(x) = x + x²`. The configuration is `cmCfg` with
+  `qpFeasTol = optTol = feasTol = 0`.
+- Start `x₀ = 1/4`, `Δ = 1`.
+- The linearised row `c + (1 + 2x)p = 0` has the ONE solution `p = -(x + x²)/(1 + 2x)`, so the QP's
+  answer is its own: optimal. `|p| ≤ x < Δ`, so honestly `regionLimited = false`.
+- Iterates: `x_{k+1} = x_k²/(1 + 2x_k)`. They are positive, quadratically convergent to `x* = 0`,
+  and never exactly `0`.
+- `x* = 0`: `c'(0) = 1`, so LICQ holds. With the convention `L = f + λc`, `λ* = -1`.
+- Prices: `λ_k = -(1 + 2λ_{k-1}·p_k)/(1 + 2x_k)` with `λ_{-1} = 0`. By induction they stay in
+  `[-1, 0)`.
+- `pred_k = |p_k| + |λ_{k-1}|·p_k² > 0`.
+- Judge (`cmK`):
+  - ceiling: `h_{k+1} ≤ τ = 100`;
+  - switching: `0.999·h_k² ≤ |p_k|` holds while `0.999·x(1 + x)(1 + 2x) ≤ 1`, i.e. at `x₀ = 1/4`
+    and below;
+  - Armijo: `σA·pred ≤ 2σA·|p| ≤ |p| = f_k − f_{k+1}`.
+- So EVERY accept is f-type and `τ` stays `100`. The radius stays `1`: no binding step, so no
+  growth.
+- `converged = false` at tolerance zero: `h(x_k) > 0`.
+- `TrialConform` with `ι = id`.
+- The fields: `kind = fStep`, `Δ = Δstart = 1`, `m = 0` (DEGENERATE ladder), no restore.
+
+**The analytic hypotheses on this problem, checked.** The trichotomy's `crit` is GT 2010's
+`π_k`, the tangential criticality measure. Here `n = m = 1` and `c'(x) ≠ 0`, so the tangent space
+is `{0}` and **`χ ≡ 0`**. Consequences:
+- **L3** (both clauses), **L7f** and **L7h** hold VACUOUSLY: their premise `ε ≤ χ_k` fails for
+  every `ε > 0`.
+- **L1** holds with `L = 0`: `f(x_k) = x_k > 0`.
+- **L2** holds with `κH = 2`: the Lagrangian Hessian is `2λ_{k-1}` with `|λ| ≤ 1`.
+- **L5** holds at `Δmin`.
+- **L6** holds with `m = 0`.
+- `hτ0` and `hmem0` hold: `τ = 100 > 0` and `h ≤ τ`.
+
+So the trichotomy holds by its f-arm TRIVIALLY (`χ_k = 0 < ε`), and the witness is non-vacuity
+for the extraction only. It is NOT evidence that the criticality conclusion has content on a
+convergent run.
+
+**A variant whose criticality conclusion has content.** It is PROPOSED, not decided. It needs a
+two-variable signature. Data: `f(x, y) = x + y²/2 + y⁴/4`, ONE row `c(x, y) = x + x²`, start
+`(1/4, 1)`, `Δ = 1`.
+- The `y`-step is Newton's: `y_{k+1} = 2y_k³/(1 + 3y_k²)`. It is quadratic and never `0`, and SOSC
+  holds.
+- `χ_k = π_k = |y_k + y_k³| > 0`, and `χ_k → 0`.
+- Every compatible radius is feasible. With `μc = 1`, `h = x + x² ≥ |p_x|`, so L3/L7 read only
+  the QP's own map.
+- The rows hold with no tail (`K = 0`):
+  - **L3:** `c₁ = ½`, `κH = 4`, `μc = 1`, `ν = 1`. Unclipped, `pred_y = φ'²/(2φ'') ≥ ½·φ'²/(1 + κH)`;
+    clipped, `pred_y = φ'Δ − ½φ''Δ² ≥ ½φ'Δ`; and `pred_x ≥ 0`.
+  - **L7f:** `n·M = 9/4`, since `ared − pred = −|λ|p_x² − (y·p_y³ + p_y⁴/4) ≥ −(9/4)Δ²`.
+  - **L7h:** `½·n·m·M = 1`, since `θ(trial) = p_x² ≤ Δ²`.
+- Every accept is f-type (switching from `pred ≥ |p_x|`), so the trichotomy's conclusion is its
+  f-arm with `χ_k → 0`: genuine content.
+
+**The divergent witness** (non-vacuity of the extraction at the shipped tolerances) is P4's lifted
+run (§3.9 item 1). It needs no new construction.
