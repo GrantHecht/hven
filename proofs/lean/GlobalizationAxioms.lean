@@ -1,4 +1,5 @@
 import GlobalizationProofs
+-- The audit rule (entries appended; declared retirements removed): PROCESS.md, rule 10.
 #print axioms GlobalizationProofs.refStep_preserves
 #print axioms GlobalizationProofs.refRun_invariant
 #print axioms GlobalizationProofs.refStep_dichotomy
@@ -1435,7 +1436,6 @@ import GlobalizationProofs
 #print axioms GlobalizationProofs.SqpDriver.sr2_major_post
 #print axioms GlobalizationProofs.SqpDriver.sr2_major
 #print axioms GlobalizationProofs.SqpDriver.hnn_step
-#print axioms GlobalizationProofs.SqpDriver.resumeStep_reductionArm
 #print axioms GlobalizationProofs.SqpDriver.started_after_first
 #print axioms GlobalizationProofs.SqpDriver.wd_restore_le_one
 #print axioms GlobalizationProofs.SqpDriver.wd_needs_arming
@@ -1570,7 +1570,6 @@ import GlobalizationProofs
 #print axioms GlobalizationProofs.SqpDriver.extract_prefix
 #print axioms GlobalizationProofs.SqpDriver.regimeU_regime
 #print axioms GlobalizationProofs.SqpDriver.resumeStep_widens
-#print axioms GlobalizationProofs.SqpDriver.resumeStep_reductionArm_runLS
 #print axioms GlobalizationProofs.SqpDriver.sr2_tail_never_widens
 #print axioms GlobalizationProofs.SqpDriver.sr2_tail_never_widens_of_ref
 #print axioms GlobalizationProofs.SqpDriver.sr2_tail_theorem1
@@ -1793,3 +1792,38 @@ import GlobalizationProofs
 #print axioms GlobalizationProofs.SqpDriver.d2Sh_iota_reach
 #print axioms GlobalizationProofs.SqpDriver.p5_w2_regime5_combined_reach
 #print axioms GlobalizationProofs.SqpDriver.p5_w2_regime5_fStretch_reach
+#print axioms GlobalizationProofs.FunnelParams.floorRebase_of_le
+#print axioms GlobalizationProofs.FunnelParams.floorRebase_of_gt
+#print axioms GlobalizationProofs.FunnelParams.floorRebase_member
+#print axioms GlobalizationProofs.FunnelParams.floorRebase_le_iff
+#print axioms GlobalizationProofs.FunnelParams.floorRebase_widen_iff
+#print axioms GlobalizationProofs.FunnelParams.floorRebase_widens
+#print axioms GlobalizationProofs.SqpResume.gate_floor_inactive
+#print axioms GlobalizationProofs.SqpResume.gate_floorRebase_bound
+#print axioms GlobalizationProofs.SqpResume.gate_contract_floor
+#print axioms GlobalizationProofs.SqpResume.gate_widen_iff_floor
+#print axioms GlobalizationProofs.SqpResume.gate_uniform_iff_floor
+#print axioms GlobalizationProofs.SqpResume.reductionArm_of_memberF
+#print axioms GlobalizationProofs.SqpResume.reduction_theorem1_floor
+#print axioms GlobalizationProofs.SqpResume.reduction_run_never_widens_floor
+#print axioms GlobalizationProofs.SqpDriver.resumeState_tau
+#print axioms GlobalizationProofs.SqpDriver.resumeState_member
+#print axioms GlobalizationProofs.SqpDriver.resumeStep_reductionArmF
+#print axioms GlobalizationProofs.SqpDriver.resumeStep_reductionArmF_runLS
+#print axioms GlobalizationProofs.SqpDriver.member_of_commit_or_resume
+#print axioms GlobalizationProofs.SqpDriver.cmF_prelude2
+#print axioms GlobalizationProofs.SqpDriver.cmF_Q
+#print axioms GlobalizationProofs.SqpDriver.cmF_S3
+#print axioms GlobalizationProofs.SqpDriver.cmF_ansOk2
+#print axioms GlobalizationProofs.SqpDriver.cmF_pqp2
+#print axioms GlobalizationProofs.SqpDriver.cmF_resto
+#print axioms GlobalizationProofs.SqpDriver.cmF_major2
+#print axioms GlobalizationProofs.SqpDriver.rfF_ans2
+#print axioms GlobalizationProofs.SqpDriver.rfF_conf
+#print axioms GlobalizationProofs.SqpDriver.rfF_hnn
+#print axioms GlobalizationProofs.SqpDriver.rfF_mirror
+#print axioms GlobalizationProofs.SqpDriver.cmF_S3_ev
+#print axioms GlobalizationProofs.SqpDriver.cmF_θ3
+#print axioms GlobalizationProofs.SqpDriver.cmF_θ2
+#print axioms GlobalizationProofs.SqpDriver.p4_floor_active
+#print axioms GlobalizationProofs.SqpDriver.p4_floor_active_apply

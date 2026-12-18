@@ -623,10 +623,12 @@ Named hypotheses beyond the f-stretch count's: **`hU`**, f is bounded ABOVE alon
 (L1⁺; an h-type commit may raise `f`, so the f-decrease of one f-run cannot be carried over an
 h-type commit without it; supplied e.g. by bounded iterates with `f` continuous, KLV26
 Assumption 1's compactness), and **`hmem`**, the stretch starts inside its funnel (`h_a ≤ τ_a`).
-`hmem` holds after every accept and after a reduction-arm resume; it FAILS after a
-feasibility-arm resume that lands outside its funnel (`h_r > τ`): there the re-base gives
-`τ < τ' < h_r` (`SqpDriverSr2.resumeStep_widens`). So the count covers stretches that start at an
-accept or at a reduction-arm resume, and NOT a stretch that starts at such a widening resume.
+`hmem` holds after every restoration resume at `af040ad00` (`resumeState_member`); it can fail
+after a watchdog revert (warm full-step only, at most once), a B2 move, a full-step commit, a
+zero-step commit from a point outside its funnel (the unjudged commit keeps `τ` and moves to `x`
+or `x + v`), or a rollback (N1, N2: the restored snapshot's membership is not re-established).
+(Re-pinned 2026-12-18: at `907091f84` `hmem` FAILED after a feasibility-arm resume that landed
+outside its funnel; the shipped resume at `af040ad00` is floored at the resumed point.)
 CONDITIONAL SCHEMA (PROCESS rule 3): the L-rows, `hU` and `hmem` are hypotheses. -/
 theorem sq1_combined_count {η : ℝ} {N : ℕ}
     (R : CritPrefix P η D N) (hη0 : 0 < η) (hη1 : η < 1) {a b : ℕ} (hab : a ≤ b) (hbN : b ≤ N)
@@ -851,7 +853,9 @@ theorem fDecC_pos {μA η ε c₁ κH n m M ν Δfl γ τlo : ℝ} (hη0 : 0 < �
 stretch with `χ ≥ ε` at every point has at most `N(ε) = H̄ + (H̄ + 1)·(U − L)/fDecC` commits,
 `H̄ = ⌊log_ρ(hGate/τ_a)⌋₊ + 1`. Same hypotheses and the same NOT-covered case as
 `sq1_combined_count` (`hU`, f bounded above; `hmem`, the stretch starts inside its funnel, which
-fails after a widening feasibility-arm resume).
+holds after every restoration resume at `af040ad00`, `resumeState_member`, and can fail after a
+watchdog revert, a B2 move, a full-step commit, a zero-step commit from a point outside its funnel,
+or a rollback).
 
 **The order** (2026-12-18, review rider): `N(ε) = O(ε⁻² log(1/ε))·(U − L)` PER STRETCH, as
 `ε → 0` with the other constants fixed. From the definitions: `accK = Θ(ε)` and `slopeS = Θ(1)`,
@@ -916,6 +920,66 @@ end Counts
 /-! ## 4. P5'b on the driver -/
 
 variable {σ : Sig}
+
+/-- **Membership after a commit in `Regime5`, or after a resume** (new 2026-12-18, bounds re-pin
+Part A, pin `af040ad00`). A commit that `Regime5` admits is a judged `ACCEPT·COMMIT` outside
+full-step mode (it excludes zero-step commits; full-step mode is excluded through the watch, and
+`hm : Mirror s` ties the watch to the funnel's mode); its committed `h` is the judged `ctx.hNew`
+(`RefConform.commitEv`/`failEv`, EV-8 opened); the judge tests Eq. (8), `hNew ≤ τ`, before either
+acceptance (FC:51-110, L:324-337), so an f-accept leaves `τ` unchanged above `hNew`, and an
+h-accept has `τ' = (1−κ)hNew + κτ = hNew + κ(τ − hNew) ≥ hNew` for `κ ≥ 0`. A restoration resume
+lands inside by the floor (`resumeState_member`'s argument on `ResW`, RS-22). No pre-state
+membership is needed.
+
+**Changed after statement review (2026-12-18): `hm : Mirror s` added.** Without it the statement
+is false. Counterexample, RULE-LEVEL, unreachable pre-state: the P2 run's major 1 (the f-type
+commit `0 → ½`) replayed from a started pre-state with `τ = 1/100`, `funnel.full = true` and
+`fs = none`. `Regime5` holds (`ExcAt .fullStep` reads `fs`, not `full`), the judge accepts by the
+full-step bypass with `τ` unchanged, the leaf is `.accept .f .commit` (`acceptKind` reads `fs`),
+and the committed point has `h = ½ > 1/100`. `Mirror` holds on every reachable state
+(`mirror_step`; along a run, `p5_run_inv`). MODEL statement. Tolerance gaps: ℝ width (FP-11),
+ℝ `h` (FP-9), `measV` reads `Rd.toR`; `FunnelStrategy` only; production build only. -/
+theorem member_of_commit_or_resume {cfg : Cfg} {O : Oracles σ} {c : Leaf} {s s' : DState σ}
+    {a : Ans σ} (hκ : 0 ≤ cfg.K.κ) (hr22 : RS_22 O) (hm : Mirror s)
+    (h : MajorRef cfg O c s (.cont s') a) (hcr : c.commits = true ∨ c.resumes = true)
+    (hreg : c.commits = true → Regime5 cfg c s a) (hnn : HNN s') : Member s' := by
+  obtain ⟨⟨ra, hok, hra, hrun⟩, hrc⟩ := h
+  rcases cont_shape hra hrun with ⟨-, hc, -⟩ | ⟨hkf, -, hcase⟩
+  · rw [hc] at hcr; simp [Leaf.commits, Leaf.resumes] at hcr
+  rcases hcase with ⟨hc, -⟩ | ⟨hst, -⟩ |
+      ⟨-, q, o, xr, -, -, -, -, -, ⟨i, hi⟩, -, h2, h3, -, -, -⟩ | ⟨hcom, hw⟩
+  · rw [hc] at hcr; simp [Leaf.commits, Leaf.resumes] at hcr
+  · obtain ⟨hc1, hc2⟩ := hst.flags; rw [hc1, hc2] at hcr; simp at hcr
+  · obtain ⟨hev, hnn'⟩ := hr22 i o hi
+    show (measV s'.ev).θ ≤ s'.funnel.τ
+    rw [h2, h3, measV_θ_toR (by rw [hev]; exact hnn'), hev]
+    exact le_max_right _ _
+  · have hR5 := hreg hcom
+    obtain ⟨sPre, xC, seedC, fail, binding, ctx, feas, F, rfl, -, -, -, -, -, -, -, -, -, -,
+      hjudge, hconf⟩ := hw
+    rcases hjudge with hz | ⟨G, v, rc, hv, -, hGf, hj⟩
+    · exact absurd hz hR5.1.2.1
+    have hpfs : (preludeState cfg s a).fs = none := by
+      rcases hfs : (preludeState cfg s a).fs with _ | w
+      · rfl
+      · exact absurd ⟨hkf, by simp [hfs], hcom⟩ hR5.1.2.2
+    have hGfull : G.full = false := by
+      rw [hGf, dispS_mir.2.1]
+      have := (mirror_prelude (cfg := cfg) (a := a) hm).1
+      rw [hpfs] at this
+      simpa using this
+    have hnew : a.evC.h = ctx.hNew := by
+      rcases hconf with ⟨hP, rfl⟩ | ⟨hP, hF, rfl⟩
+      · exact (hrc.commitEv hP).2
+      · exact (hrc.failEv hP hF).2
+    obtain ⟨_, _, _, hn, _, -, -, -, h4, -, hle, hcs⟩ := judge_accept_cases hj hv hGfull
+    rw [← hnew] at h4
+    have hθ : (measV a.evC).θ = hn := measV_θ_of h4 (hnn.1 hn h4)
+    show (measV a.evC).θ ≤ F.τ
+    rw [hθ]
+    rcases hcs with ⟨-, -, -, hF⟩ | ⟨-, -, -, hF⟩
+    · rw [hF]; exact hle
+    · rw [hF]; nlinarith [mul_le_mul_of_nonneg_left hle hκ]
 
 /-- (P5'b-4) **The plain-terms corollary on the driver.** On a one-solve run in `Regime5` from
 `K₀` (`extract_prefix`'s hypotheses), for every conforming trial map, every run of consecutive
@@ -1047,15 +1111,21 @@ classical `O(ε⁻²)`. `N` is per stretch and depends on `τ_a`; the constant i
 The constants:
 * ASSUMED: `L`, `U` (L1 and **L1⁺**: f bounded below and above at the erased points, `hL`,
   `hU`); `c₁`, `μc`, `ν` and the above-`ν` clause (L3); `n`, `m`, `M'` (L7f, L7h); `κH` (L2);
-  **`hmem`** (the stretch starts inside its funnel); `0 < τ_a`.
+  **`hmem` at `a = 0` only** (the first stretch starts inside its funnel; changed 2026-12-18: for
+  `a ≥ 1` it is derived, `member_of_commit_or_resume`); `0 < τ_a`.
 * DERIVED: `Δfl = Δmin` (L5), `γ = ½` (L6, ungated; `μ₆ = μc`), the classification, the width,
   the entry cap; `ρ = hRho` (`κ`, `β`), `hGate`, `fDecC`, `accCeilS`, `slopeS` from the above.
 * NO gate `hsmall` and NO floor on `h`: the f-gate is derived per commit.
-**Not covered:** a stretch that starts at a feasibility-arm resume landing outside its funnel
-(`h_r > τ`): `hmem` fails there, since the re-base gives `τ < τ' < h_r`
-(`SqpDriverSr2.resumeStep_widens`). A stretch that starts at an accept or at a reduction-arm
-resume has `hmem`. (A code change that clamps the re-based width at the returned violation would
-make `hmem` a fact after every resume; it is a candidate, not assumed here.)
+**Membership at the stretch starts** (changed 2026-12-18, bounds re-pin Part A, pin
+`af040ad00`). For `a ≥ 1`, `seq (ι a)` is the state right after the major that ends stretch
+`a − 1`, which commits or resumes; that major is in `Regime5`, so membership there is DERIVED
+(`member_of_commit_or_resume`: a judged f- or h-type commit outside full-step mode, or a
+restoration resume, which the shipped code floors at the resumed point, `admit_restored_point`).
+For `a = 0` the stretch starts at `K₀`, and membership there stays the hypothesis `hmem`: before
+`K₀` the run is unrestricted (a watchdog revert, a B2 move, a full-step commit, or a zero commit
+with a nondeterministic re-evaluation can leave the point outside its funnel). At `907091f84` a
+stretch starting at a feasibility-arm resume landing outside its funnel was not covered; at
+`af040ad00` every restoration resume lands inside (`resumeState_member`).
 
 **What `M` counts** (exported; second correction of 2026-12-18). As in `regime5_fStretch_count`:
 the erased points `K₀ = ι 0 < … < ι M ≤ N` are `extract_prefix`'s; the statement exports
@@ -1089,7 +1159,7 @@ with `extract_prefix`'s stays-and-ends conjunct (as in `regime5_fStretch_count`'
 after `proj (seq (ι M)) = proj (seq N)`. Reason: as there. The proof passes the conjunct through.
 
 CONDITIONAL SCHEMA (PROCESS rule 3) on `extract_prefix`'s hypotheses ([I], pending
-`P5-RG5-CENSUS` for `Regime5`), the L-rows of `T`, `hU` and `hmem`. The rows are read only at the
+`P5-RG5-CENSUS` for `Regime5`), the L-rows of `T`, `hU` and `hmem` (at `a = 0`). The rows are read only at the
 tried radii (the module header): equivalent to the rows there, read at the recorded values,
 checkable on a trace given the constants (`P5-LROWS`). Corrections of 2026-12-18 (above): the
 first REVIEWED 2026-12-18; the second REVIEWED 2026-12-18 by check (rider of the 2026-12-18 witness review).
@@ -1127,7 +1197,7 @@ theorem regime5_combined_count {P : FunnelParams} {cfg : Cfg} {O : Oracles σ}
         (∀ j, a ≤ j → j < b → ∀ Δ, 0 < Δ → μc * (measV (seq (ι j)).ev).θ ≤ Δ → Δ ≤ ν →
           (measV (T.trial j Δ).2).θ ≤ 1 / 2 * n * m * M' * Δ ^ 2) →
         0 < (seq (ι a)).funnel.τ →
-        (measV (seq (ι a)).ev).θ ≤ (seq (ι a)).funnel.τ →
+        (a = 0 → (measV (seq (ι 0)).ev).θ ≤ (seq (ι 0)).funnel.τ) →
         ((b - a : ℕ) : ℝ) ≤
           nEps P (hGate P μc cfg.K.σA ε c₁ κH n m M' ν cfg.Δmin (1 / 2)) (seq (ι a)).funnel.τ U L
             (fDecC P μc cfg.K.σA ε c₁ κH n m M' ν cfg.Δmin (1 / 2)
@@ -1135,6 +1205,31 @@ theorem regime5_combined_count {P : FunnelParams} {cfg : Cfg} {O : Oracles σ}
                 (P.κ * hGate P μc cfg.K.σA ε c₁ κH n m M' ν cfg.Δmin (1 / 2)))) := by
   obtain ⟨M, ι, hι0, hιM, hmono, hproj, hstays, hex, hall⟩ :=
     extract_prefix hv hΔinit hPK hq hr h15 h0 hnn0 hrun hK hKN hwd hreg
+  have hinv := p5_run_inv hv hΔinit hq hr h0 hnn0 hrun
+  -- the erased points lie in `[K₀, N]` and the stretches are increasing
+  have hιmono : ∀ i j, i ≤ j → j ≤ M → ι i ≤ ι j := by
+    intro i j hij hjM
+    induction j, hij using Nat.le_induction with
+    | base => exact le_rfl
+    | succ j hij ih => exact le_trans (ih (by omega)) (hmono j (by omega)).le
+  have hιge : ∀ j ≤ M, K₀ ≤ ι j := fun j hj => hι0 ▸ hιmono 0 j (Nat.zero_le j) hj
+  have hιle : ∀ j ≤ M, ι j ≤ ι M := fun j hj => hιmono j M hj le_rfl
+  -- membership at every stretch start after the first (`member_of_commit_or_resume`)
+  have hmemS : ∀ a, 1 ≤ a → a ≤ M → (measV (seq (ι a)).ev).θ ≤ (seq (ι a)).funnel.τ := by
+    intro a ha haM
+    have hlt := hmono (a - 1) (by omega)
+    rw [show a - 1 + 1 = a by omega] at hlt
+    have hk0 : K₀ ≤ ι a - 1 := le_trans (hιge (a - 1) (by omega)) (by omega)
+    have hkN : ι a - 1 < N := by have := hιle a haM; omega
+    have he : ι a - 1 + 1 = ι a := by omega
+    have hmaj := hrun (ι a - 1) hkN
+    rw [he] at hmaj
+    have hcr := hstays.1 (a - 1) (by omega)
+    simp only [endLeaf, show a - 1 + 1 = a by omega] at hcr
+    have := member_of_commit_or_resume (P.hκ0.le.trans_eq hPK.2.2.2.1) hr
+      (hinv (ι a - 1) hkN.le).1 hmaj hcr (fun _ => hreg (ι a - 1) hk0 hkN)
+      (by have := (hinv (ι a) (le_trans (hιle a haM) hιM)).2.1; exact this)
+    exact this
   have hcap : ((Finset.range M).filter (fun j => (endLeaf leaf ι j).resumes = true)).card ≤
       cfg.maxEntries := by
     obtain ⟨T₀, hT₀⟩ := hex
@@ -1144,7 +1239,11 @@ theorem regime5_combined_count {P : FunnelParams} {cfg : Cfg} {O : Oracles σ}
     refine Finset.filter_congr fun j hj => ?_
     exact ((hcls₀ j (Finset.mem_range.mp hj)).2.2).symm
   refine ⟨M, ι, hι0, hιM, hmono, hproj, hstays, hex, hcap, fun T hT a b ε L U κH c₁ μc ν n m M'
-    hab hbM hnres hε hχ hL hU hκH hc₁ hν hn hm hM' h3 h3hi h7f h7h hτ hmem => ?_⟩
+    hab hbM hnres hε hχ hL hU hκH hc₁ hν hn hm hM' h3 h3hi h7f h7h hτ hmem0 => ?_⟩
+  have hmem : (measV (seq (ι a)).ev).θ ≤ (seq (ι a)).funnel.τ := by
+    rcases Nat.eq_zero_or_pos a with rfl | ha
+    · exact hmem0 rfl
+    · exact hmemS a ha (le_trans hab hbM)
   obtain ⟨R, hseq, hcls, hL5, hL6, -, -⟩ := hall T hT
   have hs : ∀ j ≤ M, R.seq j = ⟨(j, (proj (seq (ι j))).x), (proj (seq (ι j))).s⟩ := hseq
   have key := sq1_combined_bound P T.toCrit R hσA0 hσA1 hab hbM

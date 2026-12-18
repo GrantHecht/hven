@@ -45,6 +45,13 @@ They are theorems about models and rules. They are not claims that a solver run 
 10. **Hygiene.**
     - No `sorry`, no added axioms, no `native_decide`.
     - Regenerate the audit file in every commit.
+    - The audit files (`axioms.txt`, `qp-kernel-axioms.txt`, `globalization-axioms.txt`) are
+      generated from their `*Axioms.lean` lists. New entries are appended at the end; every
+      earlier entry stays byte-identical and in its place. Amended 2026-12-18: a commit that
+      retires a theorem, and declares the retirement in its statement sheet, removes that
+      theorem's entry from the list. The diff of the audit file is then exactly the declared
+      retired entries removed and the new entries appended; every other line is unchanged and in
+      order. A retired theorem's statement lives in the history.
     - The only axioms allowed are `propext`, `Classical.choice` and `Quot.sound`.
     - Pin every code anchor to a commit.
     - Cite a paper by page or equation from the copy held. Otherwise mark the citation

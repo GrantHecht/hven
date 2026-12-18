@@ -159,6 +159,55 @@ theorem klv_width_below (τ0 E : ℝ) (hE : 0 < E) (cur : Meas) :
     rw [lt_div_iff₀ (by positivity)] at hn; exact hn
   linarith
 
+/-! ### The floored re-base (the SQP restoration resume at `af040ad00`)
+
+hven SQP's restoration resume at `af040ad00` (S:8756, 8761-8763 of `src/sqp/sqp_solver.cpp`) calls
+`resume_from_restoration(h_r)` (Eq. (13), FC:121-137 of `src/sqp/globalization/funnel.cpp`) and
+then `admit_restored_point(h_r)` (`width := max(width, h_r)`, FC:139-154): Eq. (13), floored at
+the resumed point. `rebase` above is NOT edited: the interior-point conformance (`IpmConformed`)
+reads it, and the interior-point resume did not change. -/
+
+/-- The SQP restoration resume at `af040ad00`: Eq. (13), floored at the resumed point (FC:133 then
+FC:152). -/
+noncomputable def floorRebase (τ hr : ℝ) : ℝ := max (P.rebase τ hr) hr
+
+/-- From inside the funnel the floor never acts: `h_r ≤ τ` gives the Eq. (13) value. -/
+theorem floorRebase_of_le {τ hr : ℝ} (h : hr ≤ τ) : P.floorRebase τ hr = P.rebase τ hr :=
+  max_eq_left (P.rebase_member τ hr h)
+
+/-- At a widening resume (`τ < h_r`) the floor acts: `τ⁺ = h_r` (Eq. (13) alone leaves the
+resumed point outside, `rebase_widens`' fourth conjunct). -/
+theorem floorRebase_of_gt {τ hr : ℝ} (h : τ < hr) : P.floorRebase τ hr = hr :=
+  max_eq_right (by linarith [(P.rebase_widens τ hr h).2.2.2])
+
+/-- Membership after every floored re-base. -/
+theorem floorRebase_member (τ hr : ℝ) : hr ≤ P.floorRebase τ hr := le_max_right _ _
+
+/-- The floored re-base is non-expansive iff the resumed point is inside the current funnel (as
+`rebase_le_iff`). -/
+theorem floorRebase_le_iff (τ hr : ℝ) : P.floorRebase τ hr ≤ τ ↔ hr ≤ τ := by
+  constructor
+  · intro h; exact le_trans (P.floorRebase_member τ hr) h
+  · intro h; exact max_le ((P.rebase_le_iff τ hr).mpr h) h
+
+/-- The floored re-base widens iff the resumed point is outside the current funnel. -/
+theorem floorRebase_widen_iff (τ hr : ℝ) : τ < P.floorRebase τ hr ↔ τ < hr := by
+  rw [← not_le, ← not_le, P.floorRebase_le_iff]
+
+/-- **The cost of the floor, exactly.** At a widening resume (`τ < h_r`) the shipped width
+exceeds `τ` by `h_r − τ`, where Eq. (13) alone exceeded it by `(1−κ)(h_r − τ)`; the extra
+widening is `κ(h_r − τ)`, exactly the amount by which Eq. (13) left the point outside
+(`rebase_widens`). At `κ = ½` the widening doubles. -/
+theorem floorRebase_widens {τ hr : ℝ} (h : τ < hr) :
+    P.floorRebase τ hr - τ = hr - τ ∧
+      P.floorRebase τ hr - P.rebase τ hr = P.κ * (hr - τ) ∧
+      P.floorRebase τ hr - τ = (P.rebase τ hr - τ) / (1 - P.κ) := by
+  have hw := P.rebase_widens τ hr h
+  have hk : (1 - P.κ) ≠ 0 := ne_of_gt (sub_pos.mpr P.hκ1)
+  rw [P.floorRebase_of_gt h]
+  refine ⟨rfl, by linarith [hw.2.2.1], ?_⟩
+  rw [hw.1, mul_div_cancel_left₀ _ hk]
+
 /-! ### Three candidate repairs of the SQP resume (SQP audit §2, entry 31)
 
 Pointwise, under each repair's OWN weak guard. Under hven SQP's actual reduction gate

@@ -897,7 +897,7 @@ theorem bx_S3 : bxS3.started = true ∧ bxS3.fs = none ∧ bxS3.iter = 3 ∧ bxS
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   all_goals first
     | trivial
-    | (simp [FunnelSt.resume, cmCfg, cmK, bxSub, Rd.toR]; norm_num)
+    | (simp [FunnelSt.admit, FunnelSt.resume, cmCfg, cmK, bxSub, Rd.toR]; norm_num)
 
 theorem bx_prelude3 (a : Ans bxSig) (hp : a.polish = none) : preludeState cmCfg bxS3 a = bxS3 :=
   prelude_id_gen _ _ bx_S3.1 bx_S3.2.1 hp rfl

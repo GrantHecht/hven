@@ -541,9 +541,9 @@ theorem p5_w2_regime5_combined_reach :
       rw [(d2T_trial_meas 1 j Δ).1]
       exact d2_L7h (1 + j) hθ)
     (by rw [hs a (by omega), d2Sh_tau (1 + a) (by omega) (by omega)]; norm_num)
-    (by
-      rw [hs a (by omega), d2Sh_tau (1 + a) (by omega) (by omega), (d2Sh_meas (1 + a) (by omega)).1]
-      have := zX_bd (1 + a); nlinarith)
+    (fun _ => by
+      rw [hs 0 (by omega), d2Sh_tau (1 + 0) (by omega) (by omega), (d2Sh_meas (1 + 0) (by omega)).1]
+      have := zX_bd (1 + 0); nlinarith)
 
 /-- **(A) `regime5_fStretch_count` on the shipped-tolerance prefix, with `M = 3` read from its
 statement** (added and REVIEWED 2026-12-18; it applies the form strengthened on 2026-12-18). Every
@@ -706,8 +706,9 @@ theorem d2Z_kind {o : ℕ} (R : HvenCritRun cmP d2Z.K.σA (d2T o).toCrit) {J₀ 
     rw [← hx] at hs
     rw [(measV_d2Pt (zX_bd (o + (J₀ + (j + 1)))).1).1] at hs
     have := zX_bd (o + (J₀ + (j + 1)))
-    simp only [FunnelParams.rebase, cmP] at hs
-    nlinarith
+    simp only [FunnelParams.floorRebase] at hs
+    rcases max_cases (cmP.rebase _ _) _ with ⟨hm, -⟩ | ⟨hm, -⟩ <;> rw [hm] at hs <;>
+      (try simp only [FunnelParams.rebase, cmP] at hs) <;> nlinarith
 
 /-- `χ → 0` along every shift of the run. -/
 theorem d2G_tendsto_shift (K : ℕ) : Tendsto (fun k => d2G (d2Y (K + k))) atTop (𝓝 0) := by
@@ -790,8 +791,9 @@ theorem p5_w2_zero_tol :
       simp only at hs hx
       rw [h1, h0s, ← hx, (measV_d2Pt (zX_bd (ι 0 + (J₀ + 1))).1).1,
         show ι 0 + (J₀ + 1) = 1 by omega] at hs
-      simp only [FunnelParams.rebase, cmP] at hs
-      nlinarith
+      simp only [FunnelParams.floorRebase] at hs
+      rcases max_cases (cmP.rebase _ _) _ with ⟨hm, -⟩ | ⟨hm, -⟩ <;> rw [hm] at hs <;>
+        (try simp only [FunnelParams.rebase, cmP] at hs) <;> nlinarith
   have hseq : ∀ j, R.seq j = d2Erased (ι 0) (J₀ + j) := by
     intro j
     rw [hseq0 j, d2Z_tau _ (by omega)]

@@ -1,5 +1,6 @@
 import GlobalizationProofs.SqpDriverSr2
 import GlobalizationProofs.SqpDriverP2Model
+import GlobalizationProofs.SqpDriverP5Count
 
 /-!
 # The SQP driver transition model, P4 (SR-2): the rule-5/6 witnesses (pin 907091f84)
@@ -23,8 +24,10 @@ answer of the P2 runs satisfies it (`rf_subOk`); `RS_22 rfO` and `QP_14 rfO` are
   `x_r = ¾` (E2), the h-type commit `¾ → 17/20` (A2), the reduction resume at `x_r = 19/20`
   (E2) (`p4_sr2_major_run`); and at a clean STAY, the F2 rung of `cmT_major1` (`p4_stay`);
 * `hnn_step` (`rf_hnn`, along the run), `started_after_first`, `sr2_prefix` (`K₀ = 1`, `N = 5`),
-  `MajorAns.major`, `prelude_proj` (first conjunct, at major 1), `resumeStep_reductionArm`
-  (major 2: `h_r = ¼ ≤ ½·½`) (`p4_prefix_run`);
+  `MajorAns.major`, `prelude_proj` (first conjunct, at major 1), `resumeStep_reductionArmF`
+  then `reductionArm_of_memberF` (major 2: `h_r = ¼ ≤ ½·½`, the requester inside its funnel, so
+  the floor is inactive; re-routed 2026-12-18, the retired `resumeStep_reductionArm` was applied
+  here before) (`p4_prefix_run`);
 * `rollback_undo` on the run 0, 1 followed by the `ROLLBACK/MEASURE` of `cm_majorRb`, and
   `fs_disarm_absorbing` at major 1 (`p4_rollback_undo`).
 DEGENERATE readings (as recorded in `SqpDriverModel`/`SqpDriverP2Model`): `pred = 1` at majors
@@ -32,6 +35,15 @@ DEGENERATE readings (as recorded in `SqpDriverModel`/`SqpDriverP2Model`): `pred 
 major 3 and the failed `numError` answer of the F2 stay are contract-level (the linearised row
 asks for a step beyond the radius); the rollback's `kf = false` is a recorded reading this smooth
 problem would not produce.
+
+**Bounds re-pin, Part A (2026-12-18, pin `af040ad00`).** The restoration resume is floored at the
+resumed point (`floorRebase`). Both resumes of witness 1 have `h_r ≤ τ` (`h_r = ¼` against
+`τ = 100`, `h_r = 1/20` against a width above `25`), so the floor is inactive there and every recorded width is unchanged
+(`floorRebase_of_le`). **W-A1 (section 3c, `p4_floor_active`, `p4_floor_active_apply`)** replays
+major 2 from a pre-state with the width lowered to `1/100`: Eq. (13) gives `13/100 < h_r = ¼`, the
+floor acts, `τ⁺ = ¼`, and the conclusion of the retired `resumeStep_reductionArm` fails there
+(the statement review's A1 counterexample on the driver; RULE-LEVEL, the pre-state is not claimed
+reachable).
 
 **Witness 2 (`p4_erase`)**: `erase_run` on five classified steps over ℕ (a reference step, a
 stay, a reference step undone by the next step, a reference step).
@@ -483,8 +495,11 @@ theorem p4_sr2_major_run :
       (rf_run5 4 (by omega)) (cm_clean5 4 (by omega) (by omega))).2.1 rfl
 
 /-- **`started_after_first`, `sr2_prefix` (`K₀ = 1`, `N = 5`), `MajorAns.major`,
-`prelude_proj` (first conjunct, at major 1), `resumeStep_reductionArm` (major 2's reduction
-resume: `h_r = ¼ ≤ ½·½`) and `hnn_step` (through `rf_hnn`) on the P2 run.** -/
+`prelude_proj` (first conjunct, at major 1), `resumeStep_reductionArmF` (major 2's reduction
+resume: `h_r = ¼ ≤ ½·½`), then `reductionArm_of_memberF` (the requester is inside its funnel,
+`θ = ½ ≤ 100`, so the floor is inactive and the floored step is an Eq. (13) step), and `hnn_step`
+(through `rf_hnn`) on the P2 run.** Re-routed 2026-12-18 (bounds re-pin Part A): the statement is
+kept; its proof applied the retired `resumeStep_reductionArm`. -/
 theorem p4_prefix_run :
     (∀ k, 1 ≤ k → k ≤ 5 → (cmSeq5 k).started = true) ∧
     (∃ (cls : ℕ → StepCls) (pr : ℕ → ℝ), ∀ k, 1 ≤ k → k < 5 →
@@ -506,12 +521,18 @@ theorem p4_prefix_run :
       (fun k h1 h5 => ⟨cm_clean5 k h1 h5 .boxProject, cm_clean5 k h1 h5 .zeroStep,
         cm_clean5 k h1 h5 .fullStep⟩)
       (fun _ => by simp [cmLeaf5, Leaf.label])
-  · refine resumeStep_reductionArm p4_sr2_major_run.2.2.1 ⟨_, rfl, ?_⟩
-    have h3 : cmS3.ev = cmVals (1 / 4) (1 / 4) := cm_S3.2.2.2.2.2.1
+  · have h3 : cmS3.ev = cmVals (1 / 4) (1 / 4) := cm_S3.2.2.2.2.2.1
     have h2 : cmS2.ev = cmVals 0 (1 / 2) := cm_S2.2.2.2.2.2.2.2.1
-    show (measV cmS3.ev).θ ≤ cmCfg.rrr * (measV cmS2.ev).θ
-    rw [h3, h2]
-    simp only [measV, cmVals, rv_toR, cmCfg]
+    have hF := resumeStep_reductionArmF p4_sr2_major_run.2.2.1 ⟨_, rfl, by
+      show (measV cmS3.ev).θ ≤ cmCfg.rrr * (measV cmS2.ev).θ
+      rw [h3, h2]
+      simp only [measV, cmVals, rv_toR, cmCfg]
+      norm_num⟩
+    -- the requester is inside its funnel (`θ = ½ ≤ 100`), so the floor is inactive
+    refine SqpResume.reductionArm_of_memberF cmP _ (by norm_num [cmCfg]) ?_ hF
+    show (measV cmS2.ev).θ ≤ cmS2.funnel.τ
+    rw [h2, cm_S2_funnel]
+    simp only [measV, cmVals, rv_toR]
     norm_num
 
 /-! ## 3b. `sr2_major` on a clean stay (F2) -/
@@ -564,6 +585,224 @@ theorem p4_stay : proj cmT2 = proj cmT1 := by
     · rw [hfs] at hw; cases hw
   exact (sr2_major cm_PK rf_rs22 hnn (mirror_of hfs (by rw [hF]))
     ⟨h, hconf⟩ (clean_of hst hfs rfl (by simp) (by simp [Leaf.label]))).2.2 rfl rfl
+
+/-! ## 3c. W-A1: the funnel floor ACTIVE on the driver (bounds re-pin Part A, 2026-12-18)
+
+The P2 run's major 2 (`LADDER_RESTORATION/RESUMED`, the reduction-arm resume to `x_r = ¾`)
+replayed from a hand-built pre-state with the width lowered to `1/100`. -/
+
+/-- W-A1's pre-state: the P2 run's requester at major 2 (`x = ½`, `f = 0`, `h_e = ½`, started,
+no watch) with the width lowered to `τ = 1/100` (the requester OUTSIDE its funnel). RULE-LEVEL:
+not claimed reachable from `Init`. -/
+def cmS2F : DState cmSig := { cmS2 with funnel := ⟨1 / 100, 1 / 100, false, true, false⟩ }
+/-- W-A1's resumed state: `cmS3` (`x_r = ¾`, `f = h_r = ¼`) with the floored width `¼`. -/
+def cmS3F : DState cmSig := { cmS3 with funnel := ⟨1 / 4, 1 / 4, false, true, false⟩ }
+
+theorem cmF_prelude2 : preludeState cmCfg cmS2F cmA2 = cmS2F := by
+  obtain ⟨-, -, -, -, -, hst, hfs, -⟩ := cm_S2
+  simp only [cmS2F, preludeState, seedState, hst, ite_true, watchState, hfs]
+  rfl
+
+/-- The requester state of W-A1 is major 2's with the lowered width. -/
+theorem cmF_Q : dispS cmCfg cmS2F cmA2 = { cmQ with funnel := cmS2F.funnel } := by
+  simp only [cmQ, dispS, preDispS, cmF_prelude2, cm_prelude2, dispatchState, qpState, buildState,
+    show cmA2.b2 = none from rfl]
+  simp only [show cmS2F.stale = cmS2.stale from rfl]
+  split_ifs <;> rfl
+
+/-- The resume writes of W-A1: Eq. (13) gives `½·¼ + ½·(1/100) = 13/100 < ¼`, and the floor
+`admit_restored_point(¼)` lifts the width to `¼`. -/
+theorem cmF_S3 : contState (resumeState cmCfg (admitState (dispS cmCfg cmS2F cmA2) false cmSub) cmSub
+    (pt (3 / 4))) cmA2 = cmS3F := by
+  rw [cmF_Q]
+  have e : contState (resumeState cmCfg (admitState { cmQ with funnel := cmS2F.funnel } false cmSub)
+      cmSub (pt (3 / 4))) cmA2 = { cmS3 with
+        funnel := (FunnelSt.admit cmSub.hR.toR (FunnelSt.resume cmCfg.K cmSub.hR.toR cmS2F.funnel)) } :=
+    rfl
+  rw [e, cmS3F]
+  simp only [FunnelSt.admit, FunnelSt.resume, cmS2F, cmCfg, cmK, cmSub, Rd.toR]
+  norm_num
+
+theorem cmF_ansOk2 : AnsOk cmCfg cmO cmS2F cmA2 := by
+  refine ⟨fun _ => trivial, fun _ => ⟨by simp [cmA2, cmQsInf], fun _ => rfl⟩,
+    fun _ => ⟨by simp [cmA2, cmA0], by simp [cmA2, cmA0], fun _ => rfl⟩,
+    fun h => absurd h.1.2.1 (by rintro (h | ⟨-, h⟩) <;> simp [cmA2, cmA0] at h),
+    fun h => absurd h.2.1 (by rintro (h | ⟨-, h⟩) <;> simp [cmA2, cmA0] at h),
+    fun h => absurd h.1.1.2.1 (by rintro (h | ⟨-, h⟩) <;> simp [cmA2, cmA0] at h)⟩
+
+theorem cmF_pqp2 : Pqp cmCfg (preludeState cmCfg cmS2F cmA2) cmA2 := by
+  obtain ⟨hi, hl, hsp, -⟩ := cm_S2
+  refine ⟨cm_ptest _ _ rfl rfl ?_ rfl rfl ?_, rfl, rfl, rfl⟩
+  · rw [cmF_prelude2]; exact hl
+  · rw [cmF_prelude2]; show cmS2.iter + cmS2.spentResto < 100
+    rw [hi, hsp]; norm_num
+
+theorem cmF_resto : restoStep cmCfg (dispS cmCfg cmS2F cmA2) cmSub cmSub =
+    .resumed (resumeState cmCfg (admitState (dispS cmCfg cmS2F cmA2) false cmSub) cmSub
+      (pt (3 / 4))) := by
+  rw [cmF_Q]
+  obtain ⟨hr, hi, hsp, -⟩ := cm_Q
+  have hE : ¬ RefuseEntry cmCfg { cmQ with funnel := cmS2F.funnel } false := by
+    rintro ⟨-, h | h⟩
+    · cases h
+    · exact h cm_admissible
+  have hB : ¬ RefuseBudget cmCfg { cmQ with funnel := cmS2F.funnel } := by
+    simp only [RefuseBudget]; rw [show ({ cmQ with funnel := cmS2F.funnel } : DState cmSig).iter = cmQ.iter from rfl,
+      show ({ cmQ with funnel := cmS2F.funnel } : DState cmSig).spentResto = cmQ.spentResto from rfl, hi, hsp]
+    simp [cmCfg]
+  have hx : cmSub.xr = some (pt (3 / 4)) := rfl
+  have h3 : ¬ (cmSub.kktFin = true ∧ cmSub.r3 = true) := by simp [cmSub]
+  unfold restoStep
+  rw [ite_eq_right hE, ite_eq_right hB]
+  simp only [hx]
+  rw [ite_eq_right h3, ite_eq_left cm_resumeGate]
+
+/-- W-A1 as a `Major` instance on `cmO` (the route of major 2, which reads no width). -/
+theorem cmF_major2 : Major cmCfg cmO (.ladderRestoration .resumed false) cmS2F (.cont cmS3F) := by
+  rw [← cmF_S3]
+  refine major_ladderRestoration_iff.mpr ⟨cmA2, _, cmF_ansOk2, cmF_pqp2, rfl, rfl, rfl,
+    fun r h => ?_, ?_, ⟨cmSub, cmSub, cmF_resto, fun _ => cm_subOk _, fun _ => cm_subOk _⟩, rfl,
+    ?_, rfl⟩
+  · have := h.2.2.1; simp [cmA2, cmQsInf, cmQsOpt] at this
+  · rintro ⟨⟨-, h, -⟩, -⟩; rcases h with h | h <;> simp [cmA2, cmQsInf] at h
+  · simp [cmCfg]
+
+/-- W-A1 as a conforming major for `rfO` (RS-22 added). -/
+theorem rfF_ans2 :
+    MajorAns cmCfg rfO (.ladderRestoration .resumed false) cmS2F (.cont cmS3F) cmA2 := by
+  have h := majorAns_ladderRestoration (O := rfO) (o₁ := cmSub) (o₂ := cmSub) cmF_ansOk2 cmF_pqp2
+    rfl rfl rfl (fun r h => by have := h.2.2.1; simp [cmA2, cmQsInf, cmQsOpt] at this)
+    (by rintro ⟨⟨-, h, -⟩, -⟩; rcases h with h | h <;> simp [cmA2, cmQsInf] at h)
+    (fun _ => (rf_subOk _).1) (fun _ => (rf_subOk _).1)
+  have hd : decide (cmCfg.elasticSeed = true ∧ ∃ v, cmA2.lad.pE = some v ∧ ‖v‖ ≠ 0) = false := by
+    simp [cmCfg]
+  rw [cmF_resto, hd] at h
+  rw [← cmF_S3]
+  exact h
+
+theorem rfF_conf : RefConform cmCfg cmS2F cmA2 := by
+  refine refConform_of rfl rfl rfl (fun _ _ => rfl) ?_
+  rintro v (rfl | rfl | rfl | rfl | rfl | ⟨x, hx⟩) h hh
+  · exact cmVals_hnn (f := 1) (r := 0) le_rfl hh
+  · exact cmVals_hnn (f := 1) (r := 0) le_rfl hh
+  · exact cmVals_hnn (f := 1) (r := 1) zero_le_one hh
+  · exact cmVals_hnn (f := 1) (r := 1) zero_le_one hh
+  · exact cmVals_hnn (f := 1) (r := 0) le_rfl hh
+  · simp [cmA2, cmA0] at hx
+
+theorem rfF_hnn : HNN cmS2F := rf_hnn 2 (by omega)
+
+theorem rfF_mirror : Mirror cmS2F := mirror_of cm_S2.2.2.2.2.2.2.1 rfl
+
+theorem cmF_S3_ev : cmS3F.ev = cmVals (1 / 4) (1 / 4) := cm_S3.2.2.2.2.2.1
+
+theorem cmF_θ3 : (measV cmS3F.ev).θ = 1 / 4 := by
+  rw [cmF_S3_ev]; simp only [measV, cmVals, rv_toR]; norm_num
+
+theorem cmF_θ2 : (measV cmS2F.ev).θ = 1 / 2 := by
+  show (measV cmS2.ev).θ = 1 / 2
+  rw [cm_S2.2.2.2.2.2.2.2.1]; simp only [measV, cmVals, rv_toR]; norm_num
+
+open SqpResume in
+/-- **The floor acting on the driver** (W-A1, bounds re-pin Part A, 2026-12-18, pin `af040ad00`).
+RULE-LEVEL in its pre-state: `τ = 1/100` with the requester at `h = ½` is not claimed reachable
+from `Init` here (it needs a transition that leaves the point outside its funnel). The route of
+major 2 reads no width before the restoration shell (no judge call on the E2 route; the entry rule
+reads counters, the resume gate reads `h_e` and the answer), so the leaf and every recorded reading
+are `cm_major2`'s. The reduction gate holds with equality (`h_r = ¼ = κr·h_e`, `κr = ½`); Eq. (13)
+gives `13/100 < ¼`, so the floor acts and `τ⁺ = ¼`: the resumed point sits ON the boundary. Proved
+through `resumeState_tau`, `resumeState_member`, `sr2_major_post` (its resume conjunct),
+`resumeStep_widens` (new form) and `resumeStep_reductionArmF`. The last conjunct is the A1
+counterexample of the statement review on the driver: the conclusion of the retired
+`resumeStep_reductionArm` (the Eq. (13) arm) is false here (RULE-LEVEL). -/
+theorem p4_floor_active :
+    Major cmCfg cmO (.ladderRestoration .resumed false) cmS2F (.cont cmS3F) ∧
+      cmS2F.funnel.τ < (measV cmS3F.ev).θ ∧ cmS3F.funnel.τ = 1 / 4 ∧
+      cmS3F.funnel.τ = cmP.floorRebase cmS2F.funnel.τ (measV cmS3F.ev).θ ∧
+      Member cmS3F ∧ (measV cmS3F.ev).θ = cmS3F.funnel.τ ∧
+      ResumeStep cmP cmCfg.rrr (proj cmS2F) (proj cmS3F) ∧
+      ReductionArmF cmP cmCfg.rrr (stepLS (proj cmS3F).x 0) (proj cmS2F) (proj cmS3F) ∧
+      ¬ SqpResume.ReductionArm cmP cmCfg.rrr (stepLS (proj cmS3F).x 0) (proj cmS2F)
+        (proj cmS3F) := by
+  have hτ2 : cmS2F.funnel.τ = 1 / 100 := rfl
+  have hτ3 : cmS3F.funnel.τ = 1 / 4 := rfl
+  -- the resumed width through `resumeState_tau` (the floor ACTIVE)
+  have htau : cmS3F.funnel.τ = cmP.floorRebase cmS2F.funnel.τ (measV cmS3F.ev).θ := by
+    rw [← cmF_S3]
+    show (resumeState cmCfg (admitState (dispS cmCfg cmS2F cmA2) false cmSub) cmSub
+      (pt (3 / 4))).funnel.τ = _
+    rw [resumeState_tau cm_PK, cmF_S3, cmF_θ3]
+    rfl
+  -- membership through `resumeState_member` (RS-22 of `rfO`)
+  have hmem : Member cmS3F := by
+    rw [← cmF_S3]
+    exact resumeState_member (O := rfO) (xr := pt (3 / 4))
+      (i := subIn cmCfg (dispS cmCfg cmS2F cmA2) (candE cmCfg cmS2F cmA2) false)
+      rf_rs22 (rf_subOk _).1
+  -- the resume conjunct of `sr2_major_post`
+  have hmain : ¬ ExcAt cmCfg (.ladderRestoration .resumed false) cmS2F cmA2 .boxProject ∧
+      ¬ ExcAt cmCfg (.ladderRestoration .resumed false) cmS2F cmA2 .fullStep ∧
+      ¬ ExcAt cmCfg (.ladderRestoration .resumed false) cmS2F cmA2 .zeroStep ∧
+      ¬ ExcAt cmCfg (.ladderRestoration .resumed false) cmS2F cmA2 .rollback :=
+    ⟨fun h => by simp [ExcAt, cmA2, cmA0] at h, fun h => by simp [ExcAt, Leaf.commits] at h,
+      fun h => by simp [ExcAt] at h, fun h => by simp [ExcAt, Leaf.label] at h⟩
+  have hRS : ResumeStep cmP cmCfg.rrr (proj cmS2F) (proj cmS3F) := by
+    have := (sr2_major_post cm_PK rf_rs22 rfF_hnn rfF_mirror ⟨rfF_ans2, rfF_conf⟩ rfl hmain).2.1 rfl
+    rwa [cmF_prelude2] at this
+  have hgt : (proj cmS2F).s < (measV (proj cmS3F).x.2).θ := by
+    show cmS2F.funnel.τ < (measV cmS3F.ev).θ
+    rw [hτ2, cmF_θ3]; norm_num
+  have hw := resumeStep_widens hRS hgt
+  refine ⟨cmF_major2, hgt, hτ3, htau, hmem, (hw.2).symm, hRS, ?_, ?_⟩
+  · refine resumeStep_reductionArmF hRS ⟨_, rfl, ?_⟩
+    show (measV cmS3F.ev).θ ≤ cmCfg.rrr * (measV cmS2F.ev).θ
+    rw [cmF_θ3, cmF_θ2]; norm_num [cmCfg]
+  · rintro ⟨y, -, he⟩
+    have e := congrArg St.s he
+    have hy := congrArg St.x he
+    simp only at e hy
+    rw [← hy] at e
+    change cmS3F.funnel.τ = cmP.rebase cmS2F.funnel.τ (measV cmS3F.ev).θ at e
+    rw [hτ3, hτ2, cmF_θ3] at e
+    norm_num [FunnelParams.rebase, cmP] at e
+
+/-- **W-A1's numbers through the Part A arithmetic** (rule 6): `floorRebase_of_gt`
+(`τ⁺ = h_r = ¼`), Eq. (13)'s `13/100`, all three conjuncts of `floorRebase_widens` (the widening
+`6/25 = h_r − τ`, the floor's extra `3/25 = κ(h_r − τ)`, and the ratio to Eq. (13)'s widening),
+`floorRebase_widen_iff`, the `∃` direction of `gate_widen_iff_floor` (`τ = 1/100 < κr·h_e = ¼`),
+`gate_floorRebase_bound` ATTAINED (`max(13/100, ¼) = ¼ = τ⁺`), and the resume half of
+`member_of_commit_or_resume` (with equality, `θ = τ⁺ = ¼`). W-A1 does not exercise
+`gate_floor_inactive` or `reductionArm_of_memberF` (the requester is outside): those are exercised
+on the P2 run's own resumes (`p4_prefix_run`, the inactive branch). -/
+theorem p4_floor_active_apply :
+    cmP.floorRebase (1 / 100) (1 / 4) = 1 / 4 ∧ cmP.rebase (1 / 100) (1 / 4) = 13 / 100 ∧
+      cmP.floorRebase (1 / 100) (1 / 4) - 1 / 100 = 6 / 25 ∧
+      cmP.floorRebase (1 / 100) (1 / 4) - cmP.rebase (1 / 100) (1 / 4) = 3 / 25 ∧
+      cmP.floorRebase (1 / 100) (1 / 4) - 1 / 100 =
+        (cmP.rebase (1 / 100) (1 / 4) - 1 / 100) / (1 - cmP.κ) ∧
+      (1 / 100 : ℝ) < cmP.floorRebase (1 / 100) (1 / 4) ∧
+      (∃ hr, 0 ≤ hr ∧ hr ≤ cmCfg.rrr * (1 / 2) ∧ (1 / 100 : ℝ) < cmP.floorRebase (1 / 100) hr) ∧
+      cmP.floorRebase (1 / 100) (1 / 4) =
+        max ((1 - cmP.κ) * (cmCfg.rrr * (1 / 2)) + cmP.κ * (1 / 100)) (cmCfg.rrr * (1 / 2)) ∧
+      Member cmS3F := by
+  have hlt : (1 / 100 : ℝ) < 1 / 4 := by norm_num
+  have hw := cmP.floorRebase_widens hlt
+  have hof := cmP.floorRebase_of_gt hlt
+  have hreb : cmP.rebase (1 / 100) (1 / 4) = 13 / 100 := by
+    norm_num [FunnelParams.rebase, cmP]
+  have hg : (1 / 4 : ℝ) ≤ cmCfg.rrr * (1 / 2) := by norm_num [cmCfg]
+  have hb := (SqpResume.gate_floorRebase_bound cmP (1 / 100) (1 / 2) (1 / 4) cmCfg.rrr hg).1
+  refine ⟨hof, hreb, by rw [hw.1]; norm_num, by rw [hw.2.1]; norm_num [cmP], hw.2.2,
+    (cmP.floorRebase_widen_iff _ _).mpr hlt,
+    (SqpResume.gate_widen_iff_floor cmP (1 / 100) (1 / 2) cmCfg.rrr (by norm_num [cmCfg])
+      (by norm_num)).mpr (by norm_num [cmCfg]), ?_, ?_⟩
+  · refine le_antisymm hb ?_
+    rw [hof]; norm_num [cmP, cmCfg]
+  · -- the resume half of `member_of_commit_or_resume`
+    have hmaj : MajorRef cmCfg rfO (.ladderRestoration .resumed false) cmS2F (.cont cmS3F) cmA2 :=
+      ⟨rfF_ans2, rfF_conf⟩
+    exact member_of_commit_or_resume (by norm_num [cmCfg, cmK]) rf_rs22 rfF_mirror hmaj
+      (Or.inr rfl) (fun h => by simp [Leaf.commits] at h) (hnn_step rf_rs22 rfF_hnn hmaj)
 
 /-! ## 4. `rollback_undo` and `fs_disarm_absorbing` -/
 

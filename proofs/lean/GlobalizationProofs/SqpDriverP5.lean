@@ -63,6 +63,13 @@ given the constants (`P5-LROWS`). None of these is "proved for the solver".
    exactly the `M` majors `ι (j + 1) - 1`. These facts were already proved inside the proof
    (`stretch_split`, `p5_stay`); the proof now passes them through.
 
+## Bounds re-pin, Part A (2026-12-18, pin `af040ad00`)
+
+The restoration resume re-bases by `floorRebase` (Eq. (13) floored at the resumed point,
+`admit_restored_point`, S:8761-8763), so the resume field `r_coh'` reads `floorRebase` in place of
+the Eq. (13) `rebase` (statement text of the structure changed; every theorem here that reads it
+changes in meaning only, and its proof only where a helper unfolded the resume).
+
 ## Tolerance gaps (PROCESS rule 7)
 
 ℝ width (FP-11), ℝ `h` (FP-9), `measV` reads `Rd.toR` (a NaN reads `0`; `JudgedFin` is what keeps
@@ -144,7 +151,8 @@ def TrialConformN (cfg : Cfg) (seq : ℕ → DState σ) (leaf : ℕ → Leaf) (a
   ∀ j < M, ConformAt cfg seq leaf ans ι T j
 
 /-- **A finite classified run** of length `N`: the fields of `CriticalityRun` on `k < N`, with the
-shipped resume's shape (the Eq. (13) re-base at the resumed point) in place of `r_coh`. -/
+shipped resume's shape (the floored re-base at the resumed point, `floorRebase`; re-pinned
+2026-12-18 to `af040ad00`, it was the Eq. (13) re-base at `907091f84`) in place of `r_coh`. -/
 structure CritPrefix {X : Type} (P : FunnelParams) (η : ℝ) (D : CritData X) (N : ℕ) where
   seq : ℕ → St X ℝ
   kind : ℕ → StepKind
@@ -159,7 +167,7 @@ structure CritPrefix {X : Type} (P : FunnelParams) (η : ℝ) (D : CritData X) (
       seq (k + 1) = ⟨D.toLS.trial (seq k).x (Δ k),
         P.klvUpdate (seq k).s (curM D.toLS (seq k)) (trialM D.toLS (seq k) (Δ k))⟩
   r_coh' : ∀ k < N, kind k = .restore → ∃ y : X,
-    seq (k + 1) = ⟨y, P.rebase (seq k).s (D.toLS.meas y).θ⟩
+    seq (k + 1) = ⟨y, P.floorRebase (seq k).s (D.toLS.meas y).θ⟩
 
 /-- The leaf of the major that ends the stretch of erased point `j`. -/
 def endLeaf (leaf : ℕ → Leaf) (ι : ℕ → ℕ) (j : ℕ) : Leaf := leaf (ι (j + 1) - 1)
@@ -1009,7 +1017,7 @@ theorem extract_prefix {P : FunnelParams} {cfg : Cfg} {O : Oracles σ} {seq : �
       (proj (seq (ι (j + 1) - 1 + 1))).s⟩ := by
     intro j hj; rw [he1 j hj]
   have hRS : ∀ {st t : St (Pt σ) ℝ}, ResumeStep P cfg.rrr st t →
-      ∃ y, t = ⟨y, P.rebase st.s (measV y.2).θ⟩ := by
+      ∃ y, t = ⟨y, P.floorRebase st.s (measV y.2).θ⟩ := by
     intro st t h; cases h <;> exact ⟨_, rfl⟩
   -- the commit at the end of stretch `j`, on the erased point `j`
   have hfh : ∀ j < M, (leaf (ι (j + 1) - 1)).commits = true →

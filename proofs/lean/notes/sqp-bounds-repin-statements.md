@@ -4,7 +4,8 @@ Status: **UNREVIEWED (statements for review), dated 2026-12-18.** Code pin **`af
 the bounds change is `d172481b1`, followed by `c643734d2` and `af040ad00`, §0); previous pin **`907091f84`** (the v0.2.1 tree). PROCESS rules 1-3 apply to everything below:
 these are statements and hypothesis lists for review, nothing here is proved, and no statement
 may be called proved, closed or a code fact until an independent faithfulness review signs it
-off. **No `.lean` file changes with this note.** The Lean files at `54f1caf19` still describe
+off. **No `.lean` file changed with the first two rounds of this note** (Part A's landing changes
+them; see the Part A paragraph below). The Lean files at `54f1caf19` still describe
 `907091f84`, and every OLD statement below is quoted verbatim from them. Unlike the P3-P5 batch,
 the NEW signatures below have **not** been type-checked against the modules with `sorry` bodies;
 that is the first step after review (§D.4).
@@ -27,6 +28,34 @@ moved to the final commit `af040ad00` with the final anchor pass (§0, §0.1). I
 found that the review did not list are marked "NOT in the review" in §E and collected in §D.3.
 Everything below remains **UNREVIEWED**; a scoped re-review of the added and restated items
 follows (PROCESS rule 2).
+
+**Part A: PROVED (Lean) at the commit that adds this paragraph (2026-12-18); statements REVIEWED
+(statements) 2026-12-18 by the scoped re-review; proofs pending spot review.** Parts B and C stay
+as above (Part B's statements REVIEWED 2026-12-18, not yet proved; Part C held, see §D.1). Part A
+lands with these dated departures from the approved text, each stated in place:
+1. `member_of_commit_or_resume` gains `hm : Mirror s` (§A.4): **changed after statement review
+   (2026-12-18), re-read pending.** Without it the statement is false (counterexample in §A.4).
+2. `gate_floor_inactive` drops `hκr0 : 0 ≤ κr` and `reductionArm_of_memberF` drops
+   `h_kr0 : 0 ≤ κr`, both as unused (2026-12-18, §A.3).
+3. The retired `resumeStep_reductionArm` and `resumeStep_reductionArm_runLS` are DELETED (no
+   alias, no historical copy; their 0.2.1 statements are in the history), and their audit entries
+   are removed under the audit rule as amended 2026-12-18 (PROCESS.md, rule 10).
+4. Placement (review rider R7): `floorRebase` and the `floorRebase_*` lemmas in `FunnelRate`; the
+   `gate_*_floor` lemmas, `gate_floor_inactive`, `ReductionArmF`, `reductionArm_of_memberF` and
+   `reduction_theorem1_floor` in `SqpResume`; `reduction_run_never_widens_floor` in
+   `SqpResumeClamped` (it needs `refStep_klv_width_le`, which lives there, and `SqpResumeClamped`
+   imports `SqpResume`), so `reduction_theorem1_floor` is proved by the stated alternative (the old
+   proof of `reduction_theorem1` with `gate_contract_floor`), with no import cycle; `Member`,
+   `resumeState_tau`, `resumeState_member` and the `resumeStep_*` forms in `SqpDriverSr2`;
+   `member_of_commit_or_resume` in `SqpDriverP5Count` (it reads `Regime5`, beside its consumer
+   `regime5_combined_count`); W-A1 in `SqpDriverSr2Model`, which now imports `SqpDriverP5Count` to
+   apply `member_of_commit_or_resume`.
+5. W-A1 is proved with fourteen helper lemmas (`cmF_prelude2`, `cmF_Q`, `cmF_S3`, `cmF_ansOk2`,
+   `cmF_pqp2`, `cmF_resto`, `cmF_major2`, `rfF_ans2`, `rfF_conf`, `rfF_hnn`, `rfF_mirror`,
+   `cmF_S3_ev`, `cmF_θ3`, `cmF_θ2`) and a companion `p4_floor_active_apply` (the arithmetic
+   applications, §A.5).
+6. The full-step gap of item 1 was checked against every other Part A and Part B statement whose
+   argument could rely on "`Regime5` excludes full-step commits" (§A.4, "The full-step check").
 
 Abbreviations (anchors at `af040ad00` unless marked otherwise; final anchor pass done in the fix
 round, §0.1):
@@ -122,8 +151,11 @@ pass was done in the fix round (2026-12-18): `git diff d172481b1 af040ad00` chan
 `sqp_solver.cpp` in four hunks (five comment lines inserted after S:11076 of `d172481b1`; two
 counter lines after its S:11085 and after its S:11359; one line replaced at its S:11280) and
 `second_order_certificate.cpp` in three (nine lines after its SO:1135; three lines replaced in
-place; seven lines after its SO:1422); `experimental_counter_registry.h` gains five lines after
-its ECR:290. So an `S:` anchor `n` of `d172481b1` is `n` for `n ≤ 11076`, `n + 5` for
+place; seven lines after its SO:1422); `experimental_counter_registry.h` rewords its ECR:291-292
+(the two lines become three: the probe-pass sentence now reads "ordinarily ends the solve
+converged (exceptions: an equality-basis hand-off, a warm-start watchdog restore, an interrupt)")
+and adds the four lines of counter 51 after them, a net five lines after its ECR:290 (corrected
+2026-12-18; this sentence first said the file only gained five lines). So an `S:` anchor `n` of `d172481b1` is `n` for `n ≤ 11076`, `n + 5` for
 `11077 ≤ n ≤ 11085`, `n + 7` for `11086 ≤ n ≤ 11359` and `n + 9` from `11360`; an `SO:` anchor is
 `n` to 1135, `n + 9` to 1422 and `n + 16` after. **Verified line by line**: every line of each
 file at `d172481b1` equals its image at `af040ad00` under the map, except the four changed lines
@@ -311,8 +343,8 @@ theorem floorRebase_widens (h : τ < hr) :
       P.floorRebase τ hr - τ = (P.rebase τ hr - τ) / (1 - P.κ)
 
 /-- **From inside the funnel the floor never acts**: a gated resume from a requester inside its
-funnel is Eq. (13) bit for bit. -/
-theorem gate_floor_inactive (hκr0 : 0 ≤ κr) (hκr1 : κr ≤ 1) (he0 : 0 ≤ he) (hin : he ≤ τ)
+funnel is Eq. (13) bit for bit. (`hκr0 : 0 ≤ κr` dropped as unused, 2026-12-18.) -/
+theorem gate_floor_inactive (hκr1 : κr ≤ 1) (he0 : 0 ≤ he) (hin : he ≤ τ)
     (hg : hr ≤ κr * he) : P.floorRebase τ hr = P.rebase τ hr
 ```
 
@@ -346,7 +378,7 @@ theorem reduction_run_never_widens_floor (η : ℝ) (D : LSData X) {κr : ℝ} (
 floor is inactive there (`gate_floor_inactive`), so the historical statements about `ReductionArm`
 apply to it. -/
 theorem reductionArm_of_memberF (D : LSData X) {κr : ℝ} {st st' : St X ℝ}
-    (h_kr0 : 0 ≤ κr) (h_kr1 : κr ≤ 1) (hin : (curM D st).θ ≤ st.s)
+    (h_kr1 : κr ≤ 1) (hin : (curM D st).θ ≤ st.s)
     (h : ReductionArmF P κr D st st') : ReductionArm P κr D st st'
 /-- NEW (review A1). `reduction_theorem1` for the shipped floored re-base: reference steps and
 floored reduction-arm resumes, started inside the funnel, `f` bounded below: `h → 0`. -/
@@ -360,10 +392,17 @@ theorem reduction_theorem1_floor (η : ℝ) (D : LSData X) (hη : 0 < η) {κr :
 
 `reductionArm_of_memberF` is `gate_floor_inactive` with `he := (curM D st).θ` (`θ ≥ 0`) and
 `hg := ` the arm's inequality; `h_kr1 : κr ≤ 1` is what `gate_floor_inactive` needs (the run
-theorems carry the stronger `κr < 1`). `reduction_theorem1_floor` is proved by membership along
-the run (`reduction_run_never_widens_floor`), then `reductionArm_of_memberF` at every resume, then
-`reduction_theorem1` on the same sequence; equivalently, by the old proof with
-`gate_contract_floor`. They live in `SqpResume` beside `reduction_theorem1`.
+theorems carry the stronger `κr < 1`). **Dropped as unused (2026-12-18):** `gate_floor_inactive`'s
+`hκr0 : 0 ≤ κr` and `reductionArm_of_memberF`'s `h_kr0 : 0 ≤ κr`. The derivation
+`h_r ≤ κr·h_e ≤ h_e ≤ τ` reads only `0 ≤ h_e` (`θ ≥ 0`) and `κr ≤ 1`, and nothing else in
+`reductionArm_of_memberF` reads `0 ≤ κr` (checked: the proof is the arm's own `y` and inequality,
+then `gate_floor_inactive`). `reduction_theorem1_floor` is proved by the stated alternative: the
+old proof of `reduction_theorem1` with `gate_contract_floor` (review rider R7: the run lemma
+`reduction_run_never_widens_floor` lives in `SqpResumeClamped`, which imports `SqpResume`, so
+using it in `SqpResume` would be circular). `reductionArm_of_memberF` and
+`reduction_theorem1_floor` live in `SqpResume` beside `reduction_theorem1`;
+`reduction_run_never_widens_floor` lives in `SqpResumeClamped` beside
+`reduction_run_never_widens`.
 
 `SqpResume`'s module header (items 4 and 5, SqpResume:28-37) takes the anchors above and reads the
 floored re-base; `ReductionArm`'s docstring says it is the 0.2.1 (Eq. (13)) arm, kept for the
@@ -394,11 +433,11 @@ historical statements.
 
 | Statement | New/changed | Class |
 |---|---|---|
-| `floorRebase_of_le`, `floorRebase_of_gt`, `floorRebase_member`, `floorRebase_le_iff`, `floorRebase_widen_iff` | new | PROVED-later (ℝ arithmetic; `_of_gt` from `rebase_widens`' fourth conjunct) |
-| `floorRebase_widens` | new | PROVED-later (needs `P.hκ1 : κ < 1`) |
-| `gate_floor_inactive`, `gate_floorRebase_bound`, `gate_contract_floor`, `gate_widen_iff_floor`, `gate_uniform_iff_floor` | new | PROVED-later |
-| `reduction_run_never_widens_floor` | new | PROVED-later (the old proof with `gate_floor_inactive`) |
-| `reductionArm_of_memberF`, `reduction_theorem1_floor` | new (review A1) | PROVED-later (`gate_floor_inactive`; `reduction_theorem1`) |
+| `floorRebase_of_le`, `floorRebase_of_gt`, `floorRebase_member`, `floorRebase_le_iff`, `floorRebase_widen_iff` | new | PROVED (ℝ arithmetic; `_of_gt` from `rebase_widens`' fourth conjunct) |
+| `floorRebase_widens` | new | PROVED (needs `P.hκ1 : κ < 1`) |
+| `gate_floor_inactive`, `gate_floorRebase_bound`, `gate_contract_floor`, `gate_widen_iff_floor`, `gate_uniform_iff_floor` | new (`gate_floor_inactive`: `hκr0` dropped as unused, 2026-12-18) | PROVED (Part A landing) |
+| `reduction_run_never_widens_floor` | new | PROVED (the old proof with `gate_contract_floor`) |
+| `reductionArm_of_memberF`, `reduction_theorem1_floor` | new (review A1; `reductionArm_of_memberF`: `h_kr0` dropped as unused, 2026-12-18) | PROVED (`gate_floor_inactive`; the old proof of `reduction_theorem1` with `gate_contract_floor`) |
 
 ### A.4 Membership after every restoration resume
 
@@ -421,14 +460,50 @@ acceptance (L:324-337: outside full-step mode every accepting branch lies under 
 f-accept leaves `τ` unchanged above `hNew`, and an h-accept has
 `τ' = (1−κ)hNew + κτ = hNew + κ(τ − hNew) ≥ hNew` for `κ ≥ 0`. No pre-state membership is needed. -/
 theorem member_of_commit_or_resume (hκ : 0 ≤ cfg.K.κ)
-    (hr22 : RS_22 O) (h : MajorRef cfg O c s (.cont s') a) (hcr : c.commits = true ∨ c.resumes = true)
+    (hr22 : RS_22 O) (hm : Mirror s) (h : MajorRef cfg O c s (.cont s') a)
+    (hcr : c.commits = true ∨ c.resumes = true)
     (hreg : c.commits = true → Regime5 cfg c s a) (hnn : HNN s') : Member s'
 ```
 
+**Changed after statement review (2026-12-18), re-read pending: `hm : Mirror s` added.** The
+approved form (without `hm`) is FALSE. Counterexample, **rule-level, unreachable pre-state**: P2
+major 1 (the f-type commit `0 → ½`, answers `cmA1`, oracles with RS-22) replayed from a started
+pre-state with `τ = 1/100`, `funnel.full = true`, `fs = none`. `Regime5` holds: no B2, not the zero
+leaf, `ExcAt .fullStep` reads `(preludeState …).fs.isSome`, which is false, and none of the other
+exclusions applies. The judge takes its full-step bypass (`F.full`) and accepts with `τ`
+unchanged; `acceptKind` reads `fs`, so the leaf is `.accept .f .commit`. The committed point has
+`h = ½ > 1/100 = τ`, so `Member s'` fails, while `hκ`, RS-22 and `HNN s'` hold. `Mirror`
+(`fs.isSome ↔ funnel.full`) is the invariant that excludes this pre-state: it holds on every
+reachable state (`mirror_step`), and `regime5_combined_count` supplies it along its run from
+`p5_run_inv`, so that statement is unchanged.
+
 Rider 1 (fix round): the draft's `hK : 0 < β ∧ β ≤ 1 ∧ 0 ≤ κ ∧ κ ≤ 1` is trimmed to `hκ : 0 ≤ κ`.
 Checked against the model's judge (L:320-337): the full-step branch (`F.full`) accepts without
-Eq. (8), and `Regime5` excludes full-step commits; every other accept lies in the else-branch of
-`if ¬ hn ≤ F.τ` (L:325-327). Neither `β` nor `κ ≤ 1` is read.
+Eq. (8); every other accept lies in the else-branch of `if ¬ hn ≤ F.τ` (L:325-327). Neither `β`
+nor `κ ≤ 1` is read. **The trim's argument was wrong (corrected 2026-12-18)** where it said
+"`Regime5` excludes full-step commits": `Regime5` excludes commits with the WATCH armed
+(`fs.isSome`, through `RegimeU`'s `ExcAt .fullStep`), while the judge's bypass reads the funnel's
+mode (`funnel.full`); the two agree only under `Mirror`. The trim of `hK` to `hκ` stands; the
+missing hypothesis was `Mirror s`.
+
+**The full-step check (2026-12-18).** Every other Part A and Part B statement whose argument could
+rely on "`Regime5` excludes full-step commits" was checked for the same gap:
+- `regime5_combined_count` (A): supplies `hm` from `p5_run_inv` (`Init` and the run); unchanged.
+- `resumeState_member`, `resumeState_tau` (A): no commit, no `Regime5`; no gap.
+- `p4_floor_active` (A): a resume from a pre-state with `full = false`, `fs = none` (`Mirror`
+  holds, `rfF_mirror`); no gap.
+- `sr2_major`, `sr2_major_post` (A, in meaning): carry `hm : Mirror s` since 2026-12-17; no gap.
+- `p5_reject`, `prefix_core`'s `hrej` (B): about a REJECTED trial; with `full = true` the judge
+  accepts every finite trial, so a `JudgedFin` reject in `Regime5` cannot occur there; the Part B
+  restatement changes only the `pred` readings (`predT`); no reliance on the bypass.
+- `plain_commit_step_floor_core`, `plain_commit_step_floor`, `plain_commit_move` (B): about the
+  commit's move (`xTrialB`, `PlainProj`), not its acceptance test; no reliance.
+- `sr2_zero_dichotomy`, `zero_dichotomy_not_converge`, `regime5_not_converge` (B): from `Init`
+  (the mirror along the run); their Part B change is `PlainProj`; no reliance.
+- The box chain (`accept_inBox_exact`, `failureStep_inBox_exact`, `box_reach_exact`, `xT_inBox`,
+  `accept_inBox_of`, `commitPoint_shape`) (B): reads the trial point's form, for every verdict;
+  no reliance.
+Outcome: no other statement has the gap.
 
 **Retired (review A1): `SqpDriverSr2.resumeStep_reductionArm`** (Sr2:1114-1116) and
 **`resumeStep_reductionArm_runLS`** (Sr2:2024-2027). OLD:
@@ -443,7 +518,10 @@ theorem resumeStep_reductionArm_runLS {P : FunnelParams} {κr : ℝ} {E : ℕ �
     ReductionArm P κr (runLS E pr) st st'
 ```
 
-Both are FALSE at `af040ad00`: `ResumeStep` now gives `st'.s = floorRebase st.s h_r`, and
+**Deleted at the Part A landing (2026-12-18)**: no alias and no historical copy; their 0.2.1
+statements live in the history, and their entries are removed from `GlobalizationAxioms.lean` and
+`globalization-axioms.txt` (the audit rule as amended 2026-12-18, PROCESS.md rule 10). Both are
+FALSE at `af040ad00`: `ResumeStep` now gives `st'.s = floorRebase st.s h_r`, and
 `ReductionArm` asks for `rebase st.s h_r`. Counterexample (the statement review's): `κ = ½`,
 `κr = 0.1`, `st.s = 1`, `θ(st.x) = 100`, `θ(y) = 10`; then `st'.s = max(5.5, 10) = 10`, while
 `rebase 1 10 = 5.5`. RULE-LEVEL. NEW in their place:
@@ -560,13 +638,13 @@ under the gate from inside the funnel (`gate_floor_inactive`), so the fact trans
 
 | Statement | New/changed | Class |
 |---|---|---|
-| `resumeState_tau` | new | PROVED-later (needs `PK`) |
-| `resumeState_member` | new | PROVED-later, reads RS-22 [R] |
-| `member_of_commit_or_resume` | new (`hκ` trimmed, rider 1) | PROVED-later, reads `RefConform` (EV-4, EV-8 opened, [R]) and RS-22 [R] |
-| `resumeStep_widens` | changed | PROVED-later (RULE-LEVEL) |
-| `resumeStep_reductionArmF`, `resumeStep_reductionArmF_runLS` | new (A1) | PROVED-later (RULE-LEVEL; definitional) |
-| `resumeStep_reductionArm`, `resumeStep_reductionArm_runLS` | retired (A1) | — |
-| `hvenResume_cases` | changed | PROVED-later (definitional) |
+| `resumeState_tau` | new | PROVED (needs `PK`) |
+| `resumeState_member` | new | PROVED, reads RS-22 [R] |
+| `member_of_commit_or_resume` | new (`hκ` trimmed, rider 1); **changed after statement review (2026-12-18), re-read pending**: `hm : Mirror s` added | PROVED, reads `RefConform` (EV-4, EV-8 opened, [R]), RS-22 [R] and `Mirror` |
+| `resumeStep_widens` | changed | PROVED (RULE-LEVEL) |
+| `resumeStep_reductionArmF`, `resumeStep_reductionArmF_runLS` | new (A1) | PROVED (RULE-LEVEL; definitional) |
+| `resumeStep_reductionArm`, `resumeStep_reductionArm_runLS` | retired (A1); DELETED 2026-12-18, audit entries removed (PROCESS.md rule 10) | — |
+| `hvenResume_cases` | changed | PROVED (definitional) |
 | `regime5_combined_count` | changed (one hypothesis weakened) | [C], as before |
 | `sq1_combined_count`, `sq1_combined_bound` | docstring and meaning | [C], as before |
 | `sr2_tail_never_widens`, `sr2_tail_never_widens_of_ref`, `sr2_tail_theorem1` | meaning; proofs re-routed (A1) | RULE-LEVEL, as before |
@@ -616,6 +694,19 @@ every resume" says "after every restoration resume".
       ReductionArmF cmP cmCfg.rrr (stepLS (proj cmS3F).x 0) (proj cmS2F) (proj cmS3F) ∧
       ¬ SqpResume.ReductionArm cmP cmCfg.rrr (stepLS (proj cmS3F).x 0) (proj cmS2F) (proj cmS3F)
   ```
+
+  Landed (2026-12-18) as stated, with `open SqpResume in` (so `ReductionArmF` resolves as written),
+  fourteen helper lemmas (`cmS2F`, `cmS3F` are the two `def`s; the route of major 2 replayed:
+  `cmF_prelude2`, `cmF_Q` (the requester is `cmQ` with the lowered width), `cmF_S3` (the resume
+  writes: `max(13/100, ¼) = ¼`), `cmF_ansOk2`, `cmF_pqp2`, `cmF_resto`, `cmF_major2`; for `rfO`:
+  `rfF_ans2`, `rfF_conf`, `rfF_hnn`, `rfF_mirror`; readings `cmF_S3_ev`, `cmF_θ3`, `cmF_θ2`), and
+  the companion `p4_floor_active_apply`, which states the numbers through `floorRebase_of_gt`,
+  Eq. (13)'s `13/100`, the three conjuncts of `floorRebase_widens` (`6/25`, `3/25`, and the ratio),
+  `floorRebase_widen_iff`, the `∃` direction of `gate_widen_iff_floor`, `gate_floorRebase_bound`
+  ATTAINED, and `Member cmS3F` through `member_of_commit_or_resume` (its resume half, with `hm`
+  from `rfF_mirror`). `p4_floor_active` itself goes through `resumeState_tau`,
+  `resumeState_member`, `sr2_major_post`'s resume conjunct, `resumeStep_widens` and
+  `resumeStep_reductionArmF`.
 
   It makes non-vacuous, on the ACTIVE branch: `resumeState_tau` (`τ⁺ = floorRebase (1/100) (¼) =
   ¼`), `floorRebase_of_gt`, `floorRebase_widens`, `floorRebase_widen_iff`, `resumeState_member`
@@ -723,7 +814,12 @@ definition, so the main arm reads `(qsE a)`; the statements at the boundary (`An
 `ConformAt`, `HonestRL`, `commitPoint_shape`, `p5_reject`, `prefix_core`) read `qsV`. Part C, which
 re-points every routed read of the pipeline (`firstV`, `F1v`, `acceptKind` and `xT`) to `qsE'`,
 either threads `s` through the pipeline or states `qsE'` on `s₁, sO`; that choice is a Part C
-item and does not change a Part B statement.
+item. **Correction (2026-12-18, review rider R1):** it DOES change Part B statements: every Part B
+statement that names `qsE a` as the pipeline's answer or `ZeroStep cfg (qsE a)` is restated by
+Part C, with no new interface name: `pipe_xT`, `vOut_plain`, `vOut_plainS`, `vOut_zero`,
+`v1_accepts_step`, `verdictPipe_xT`, `vOut_zeroStep`, `plain_commit_step` and
+`major_eqbHandoffZero_iff` (§D.1, §D.4). Part C is held and will be restated against the later
+no-progress code.
 
 **BX-8 is an `AnsOk` clause, not a `BoxConform` field** (review B3 offered either). Its consumers
 (`qsE_pred_none` → `accept_has_step` → `runMajor_sound`, `MajorAns.major`, and through them the P4
@@ -1217,7 +1313,10 @@ The proof of D3 in Part B: `plain_commit_step` gives `s'.x = xTrialB σ a.zeroed
 `HonestRL` (restated on `stepP`). Not region-limited: if `¬ Chg`, `stepP = v` and the failed raw
 `ZeroStep` gives the bound as at the pin; if `Chg`, `hpp.2` gives it. `PlainProj` is satisfiable
 on every existing witness (`zeroed := false`, no step changed by its projection) and on the B5
-witness vacuously (no plain commit).
+witness vacuously (no plain commit). **Rider R2 (2026-12-18):** in the Part B tree the docstrings
+of `plain_commit_step_floor_core`, `plain_commit_step_floor` and `plain_commit_move` say they carry
+the interim [Hyp] `PlainProj` (undischarged until Part C); D.4 counts them separately (conditional
+for the interim).
 
 | Statement | New/changed | Class |
 |---|---|---|
@@ -1358,8 +1457,9 @@ then fire (rider 5: the draft's "major 0 only" is not established for an off-box
   branch has a step, so the clause holds vacuously there; the B5 witness is a failure answer);
   `hne` (B5 witness, above); `PlainProj` (every existing witness: `zeroed := false`, and no
   optimal step is changed by its projection).
-- **Unexercised (rule 5):** a B2 move (no witness starts off the box; BX-4′ is read vacuously); a
-  zeroing (`zeroed = true`, exercised in Part C); BX-8 with a stepless routed answer on the
+- **Unexercised (rule 5):** `PlainProj`'s `Chg` branch (a plain commit whose step the projection
+  changed; no witness has one; added 2026-12-18, rider R2); a B2 move (no witness starts off the
+  box; BX-4′ is read vacuously); a zeroing (`zeroed = true`, exercised in Part C); BX-8 with a stepless routed answer on the
   optimal branch (the code never produces one); an SOC commit with a clamped SOC step; the slack
   reset (BX-5); a box with an infinite bound; the caller step limit (a step box tighter than
   `box − x`); `hessian_mode = kLbfgsDamped`, `qp_mode = kSsn/kIpqp` (the witnesses are
@@ -1512,7 +1612,9 @@ gains it: every call `F1pre cfg sD a` becomes `F1pre cfg s sD a`, including Part
 clause, whose only Part B change is the evaluation point.)
 
 **Changed: E2's candidate** (L:1757-1760): gated by `cfg.elasticSeed = true ∧ ¬ RefEl cfg s a`
-(S:11416-11418).
+(S:11416-11418). **Second copy (review rider R9, 2026-12-18):** `SqpDriverRun.candE`
+(Run:184-188) transcribes the same candidate and changes with it (Appendix E.A classed it
+unchanged).
 
 The rows that tie the recorded bits:
 
@@ -1868,9 +1970,15 @@ has some step `v`" and "the trial point is `x` or the clamp".
 
 **Proof dependence (disclosed).** Part B's proofs walk `runMajor`, whose cascade Part C edits (the
 refusal split, the elastic refusal, the new guards). A Part C change therefore re-runs Part B's
-proofs; it does not change Part B's statements, provided the trial point stays of the form
-`xTrialB` and the failure-step commit stays a clamp. The one Part B lemma that touches the
-cascade is `commitPoint_shape`.
+proofs. **Correction (2026-12-18, review rider R1):** this paragraph said a Part C change does not
+change a Part B statement; that is false. Part C re-points the pipeline's routed reads to `qsE'`
+and changes `ZeroStep`'s signature, so the Part B statements that name `qsE a` as the pipeline's
+answer, or `ZeroStep cfg (qsE a)`, are **restated by Part C** (no new interface name is added):
+`pipe_xT`, `vOut_plain`, `vOut_plainS`, `vOut_zero`, `v1_accepts_step`, `verdictPipe_xT`,
+`vOut_zeroStep`, `plain_commit_step`, and `major_eqbHandoffZero_iff`. Every other Part B
+statement keeps its text provided the trial point stays of the form `xTrialB` and the
+failure-step commit stays a clamp; the one Part B lemma that touches the cascade is
+`commitPoint_shape`. Part C is held and will be restated against the later no-progress code.
 
 ### D.2 PROCESS rule 7: the gaps
 
@@ -1942,7 +2050,9 @@ cascade is `commitPoint_shape`.
    is not enough), the caller step limit off on clamped coordinates, BX-2 as an iff on the
    post-refusal answer, and `RO` needs the failure budget as well.
 10. **BX-5** read `qsE` and `x + v`; restated on the main trial point.
-11. **`box_differenced_hv`** zeroes the strong coordinates only, not "held" ones (C-G9).
+11. **`box_differenced_hv`** zeroes the strong coordinates only, not "held" ones (C-G9), **at
+    `d172481b1`** (qualified 2026-12-18: at `af040ad00` the large tier passes the strong and the
+    held-weak coordinates, F29).
 12. **The refused answer's `pred`.** The draft set `pred := predFl` in `qsD`; unnecessary, since
     the raw `QpOut.pred` is read nowhere after the re-pin.
 13. **Witness risk 4 of the draft is resolved**: both P2 resumes have `h_r ≤ τ` (A.5).
@@ -1969,7 +2079,8 @@ S:9998-9999.
 ### D.3b Found in the fix round (2026-12-18), beyond the statement review's list
 
 The grep-derived edit list (§E) found these; the statement review (2026-12-18) did not list them.
-Each is stated in full where it is applied.
+Each is stated in full where it is applied. The list has **14 items** (count corrected
+2026-12-18: 14, not 13).
 
 1. **`SqpDriverRun.brNF`** (Run:94) reads the routed floor exit's raw `a.qs.pred`; it must read
    `a.predFl` with `Major`'s three floor-exit constructors, or `runMajor_cases` fails (§B.1).
@@ -2003,16 +2114,21 @@ Each is stated in full where it is applied.
 
 | | Part A | Part B | Part C | Total |
 |---|---|---|---|---|
-| New theorems | 20 (the 15 of the first draft; `reductionArm_of_memberF`, `reduction_theorem1_floor`, `resumeStep_reductionArmF`, `resumeStep_reductionArmF_runLS`; the witness `p4_floor_active`) | 11 | 9 (the 8 of the first draft; `plainProj_of_qp17`) | 40 |
-| Changed theorems (statement text) | 4 (`resumeStep_widens`, `regime5_combined_count`, `hvenResume_cases`, `resto_shape`) | 32 (`accept_inBox`, `accept_inBox_exact`, `failureStep_inBoxTol` → `failureStep_inBox_exact`, `box_reach_exact`, `xT_inBox`, `accept_inBox_of`, `pipe_xT`, `vOut_plain`, `vOut_plainS`, `vOut_zero`, `v1_accepts_step`, `verdictPipe_xT`, `qsE_pred_none`, `p5_reject`, `prefix_core`, `vOut_zeroStep`, `plain_commit_step`, `zero_step_leaf`, `plain_commit_step_floor_core`, `plain_commit_step_floor`, `plain_commit_move`, `sr2_zero_dichotomy`, `zero_dichotomy_not_converge`, `regime5_not_converge`, the four `major_*_iff`; the B5 witness lemmas `f1_g`, `f1_judge`, `f1_major`, `f1_inBoxTol_witness`) | 7 re-changed (`zero_step_leaf`, `plain_commit_step_floor_core`, `plain_commit_step_floor`, `plain_commit_move`, `sr2_zero_dichotomy`, `zero_dichotomy_not_converge`, `regime5_not_converge`: Part B's interim forms restated again) | 36 distinct |
+| New theorems | 20 (the 15 of the first draft; `reductionArm_of_memberF`, `reduction_theorem1_floor`, `resumeStep_reductionArmF`, `resumeStep_reductionArmF_runLS`; the witness `p4_floor_active`); landed 2026-12-18 with 15 witness lemmas more (`p4_floor_active_apply` and the 14 helpers of W-A1, §A.5): 35 new audit entries | 11 | 9 (the 8 of the first draft; `plainProj_of_qp17`) | 40 (55 with Part A's witness lemmas) |
+| Changed theorems (statement text) | 4 (`resumeStep_widens`, `regime5_combined_count`, `hvenResume_cases`, `resto_shape`) | 32 (`accept_inBox`, `accept_inBox_exact`, `failureStep_inBoxTol` → `failureStep_inBox_exact`, `box_reach_exact`, `xT_inBox`, `accept_inBox_of`, `pipe_xT`, `vOut_plain`, `vOut_plainS`, `vOut_zero`, `v1_accepts_step`, `verdictPipe_xT`, `qsE_pred_none`, `p5_reject`, `prefix_core`, `vOut_zeroStep`, `plain_commit_step`, `zero_step_leaf`, `plain_commit_step_floor_core`, `plain_commit_step_floor`, `plain_commit_move`, `sr2_zero_dichotomy`, `zero_dichotomy_not_converge`, `regime5_not_converge`, the four `major_*_iff`; the B5 witness lemmas `f1_g`, `f1_judge`, `f1_major`, `f1_inBoxTol_witness`) | 16 re-changed: 7 interim forms (`zero_step_leaf`, `plain_commit_step_floor_core`, `plain_commit_step_floor`, `plain_commit_move`, `sr2_zero_dichotomy`, `zero_dichotomy_not_converge`, `regime5_not_converge`: Part B's interim forms restated again) and 9 **restated by Part C** (rider R1, 2026-12-18; no new interface name): `pipe_xT`, `vOut_plain`, `vOut_plainS`, `vOut_zero`, `v1_accepts_step`, `verdictPipe_xT`, `vOut_zeroStep`, `plain_commit_step` (all in Part B's list) and `major_eqbHandoffZero_iff` (not changed by Part B) | 37 distinct (36 before rider R1) |
 | Changed in meaning only, named in §A/§B | 8 (`sq1_combined_count`, `sq1_combined_bound`, the three `sr2_tail_*`, `extract_hvenCritRun`, the two `sqp_capped_resume_outcome_*`) | 0 | 0 | 8 (all 49 in §E) |
-| Retired (restated or replaced) | 2 (`resumeStep_reductionArm`, `resumeStep_reductionArm_runLS`) | 1 (`exact_box_refuted_at_F1` → `exact_box_refuted_at_F1_v021`) | 0 | 3 |
+| Retired (restated or replaced) | 2 (`resumeStep_reductionArm`, `resumeStep_reductionArm_runLS`; DELETED at the Part A landing, audit entries removed) | 1 (`exact_box_refuted_at_F1` → `exact_box_refuted_at_F1_v021`) | 0 | 3 |
 | Relabelled theorems | 10 (`gate_rebase_bound`, `gate_contract`, `gate_widen_iff`, `gate_uniform_iff`, `clamp_gate`, `flCut_gate`, `flCut_gate_eq`, `gate_implies_klvExit` as facts of Eq. (13) alone; `reduction_run_never_widens`, `reduction_theorem1` as the 0.2.1 resume) | 2 (`box_reach_boxTol`, `hFull_le_reach`, superseded) | 0 | 12 |
 | New definitions | 4 (`admit`, `floorRebase`, `ReductionArmF`, `Member`) | 7 (`stepP`, `Chg`, `ClampExact`, `xTrialB`, `qsV`, `RS_23`, the interim `PlainProj`) and 4 `Ans` fields | as C.6 | — |
 | Changed definitions | 6 (`resumeState`, `ResumeStep`, `HvenResume`, `CritPrefix`, `HvenCritRun`, `ResW`) | 13 (`mainCtx`, `F1gate`, `f1Ctx`, `verdictPipe`, `Major`, `finish`, `brNF`, `AnsOk`, `BoxConform`, `ConformAt`, `trialVal`, `predVal`, `HonestRL`) and the witness state `f1S1` | as C.6 | — |
 | Relabelled definitions | 1 (`ReductionArm`, the 0.2.1 arm) | 3 (`EngineExactBox`, `boxTol`, `runTol`) | 0 | 4 |
 
-By class, the 76 distinct new and changed theorems: **PROVED-later 66**; **[C] 10**
+By class, the 77 distinct new and changed theorems (76 before rider R1 added
+`major_eqbHandoffZero_iff`): **PROVED-later 64**; **conditional for the interim 3**
+(`plain_commit_step_floor_core`, `plain_commit_step_floor`, `plain_commit_move`: unconditional
+statements that, in the Part B tree, carry the undischarged interim [Hyp] `PlainProj` until Part
+C replaces it by QP-17; counted separately, rider R2, 2026-12-18; they were among the 66
+PROVED-later before); **[C] 10**
 (`regime5_combined_count`, `box_reach_exact`, `h_eq_full_reach`, `rgB2_reach`,
 `sr2_zero_dichotomy`, `zero_dichotomy_not_converge`, `regime5_not_converge`, `refused_retryable`,
 `refused_no_shrink`, `passZero_next_converged`, the last titled a conditional schema). The first
@@ -2024,7 +2140,9 @@ landing, not a contract row. Changed rows (all [R]): RS-8, BX-1..BX-5, QP-3, QP-
 first D.4 omitted it), QP-14, EL-1, EL-5, SOC-5, SOC-6, RS-19, EV-8, EQ-5 (→ `EQ_5L`), SO-3, and
 FP-6 (its stale trace bound resolved at the final pin, `floating-point.md`); the worklist items
 P4-RG-B2 and FP-6, and a new worklist line for BX-8. Part C's 9 new and 7 re-changed theorems,
-and its 6 new rows, are expected to change within v0.2.2. Edit-list totals: §E.
+and its 6 new rows, are expected to change within v0.2.2; Part C is held and will be restated
+against the later no-progress code. Part A's 20 sheet theorems (and `member_of_commit_or_resume`
+with `hm`) are PROVED at the Part A landing (2026-12-18). Edit-list totals: §E.
 
 Next steps after review: type-check every signature with `sorry` bodies in a scratch file outside
 the repository (including the definitional transfer of `HonestRL` and `PlainProj` to the

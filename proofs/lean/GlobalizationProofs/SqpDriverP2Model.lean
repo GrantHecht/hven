@@ -1214,7 +1214,9 @@ theorem cm_Q2 : cmQ.funnel = ⟨100, 100, true, true, false⟩ ∧ cmQ.started =
   split_ifs <;> simp [cm_S2_funnel, hl, hst, hfs]
 
 /-- The state after the resume at major 2 (`cmS3`): `x = ¾`, `f = h = ¼`, the restart radius
-`max(Δmin, Δinit/10) = 1/10`, the funnel re-based to `½·¼ + ½·100 = 401/8`. -/
+`max(Δmin, Δinit/10) = 1/10`, the funnel re-based to `½·¼ + ½·100 = 401/8` (the floor of
+`af040ad00`, `max(401/8, ¼)`, is inactive: `h_r = ¼ ≤ 100`; the proof unfolds `admit` since
+2026-12-18). -/
 theorem cm_S3 : cmS3.started = true ∧ cmS3.fs = none ∧ cmS3.iter = 3 ∧ cmS3.spentResto = 3 ∧
     cmS3.latch.intr = false ∧ cmS3.ev = cmVals (1 / 4) (1 / 4) ∧ cmS3.x = pt (3 / 4) ∧
     cmS3.funnel = ⟨401 / 8, 401 / 8, false, true, false⟩ ∧ cmS3.resto = ⟨1, 1, true⟩ ∧
@@ -1225,7 +1227,7 @@ theorem cm_S3 : cmS3.started = true ∧ cmS3.fs = none ∧ cmS3.iter = 3 ∧ cmS
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   all_goals first
     | trivial
-    | (simp [FunnelSt.resume, cmCfg, cmK, cmSub, Rd.toR]; norm_num)
+    | (simp [FunnelSt.admit, FunnelSt.resume, cmCfg, cmK, cmSub, Rd.toR]; norm_num)
 
 theorem cm_prelude3 (a : Ans cmSig) (hp : a.polish = none) : preludeState cmCfg cmS3 a = cmS3 :=
   prelude_id_of _ _ _ cm_S3.1 cm_S3.2.1 hp

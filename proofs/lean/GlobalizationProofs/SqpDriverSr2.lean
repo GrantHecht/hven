@@ -23,7 +23,11 @@ S = `src/sqp/sqp_solver.cpp`, FC = `src/sqp/globalization/funnel.cpp`.
   one-step data (a commit), a resume (`ResumeStep`), or a stay. `sr2_major_post`: the same from the
   post-prelude state (the seed and the watchdog revert are pre-moves). `prelude_proj`: the two
   pre-moves on the projection; the revert re-bases CLAMPED. `hnn_step`: every stored `h` stays
-  nonnegative. `resumeStep_reductionArm`, `MajorAns.major`.
+  nonnegative. `resumeStep_reductionArmF` (2026-12-18; it replaces the retired
+  `resumeStep_reductionArm`, false at `af040ad00`), `MajorAns.major`. **Bounds re-pin, Part A
+  (2026-12-18, pin `af040ad00`)**: the resume re-bases by `floorRebase` (Eq. (13) floored at the
+  resumed point, S:8756 then S:8761-8763); `resumeState_tau` (the resumed width) and
+  `resumeState_member` (membership after every restoration resume, RS-22).
 * **P4b, the counts.** `started_after_first` (the seed is the first major only),
   `wd_restore_le_one` (at most one watchdog restore per solve), `wd_needs_arming` (none without the
   warm full-step regime), `fs_disarm_absorbing`, `rollback_undo` (a rollback undoes the commit just
@@ -46,7 +50,9 @@ S = `src/sqp/sqp_solver.cpp`, FC = `src/sqp/globalization/funnel.cpp`.
   `x₀ = 1/4`, every accept f-type; added and REVIEWED 2026-12-18 by check), so the infinite-run theorems are
   COMPLETE.
 * **Review fix (2026-12-17), section 10.** `regimeU_regime` (`RegimeU` implies `Regime` at every
-  budget), `resumeStep_widens` (the K3 list completed), `resumeStep_reductionArm_runLS`,
+  budget), `resumeStep_widens` (the K3 list completed; restated 2026-12-18: the resumed point now
+  sits on the re-based boundary), `resumeStep_reductionArmF_runLS` (2026-12-18, in place of the
+  retired `resumeStep_reductionArm_runLS`),
   `sr2_tail_never_widens`, `sr2_tail_never_widens_of_ref`, `sr2_tail_theorem1`,
   `sr2_last_resume` (the discharges composed).
 
@@ -107,10 +113,12 @@ not read).
   `ResumeObs` is not a function of the point here); the composition is `sr2_h_tendsto`.
 * `FunnelConvergence.resume_finite_theorem1`: its `hstep` holds on the erased run past the last
   resume (the cap). COMPOSED: `sr2_last_resume`.
-* `SqpResume.reduction_theorem1`, `SqpResumeClamped.reduction_run_never_widens`: on the erased run
+* `SqpResume.reduction_theorem1_floor`, `SqpResumeClamped.reduction_run_never_widens_floor` (the
+  floored forms, re-routed 2026-12-18; the Eq. (13) forms `reduction_theorem1`,
+  `reduction_run_never_widens` describe the 0.2.1 resume): on the erased run
   under ONE more hypothesis, **Rg-RA** (every resume on the tail is a reduction-arm resume; [I],
-  pending `P4-RG-RA`). COMPOSED on the erased run: `resumeStep_reductionArm_runLS` (the
-  `ReductionArm` step at the run-built data `runLS`), `sr2_tail_never_widens`,
+  pending `P4-RG-RA`). COMPOSED on the erased run: `resumeStep_reductionArmF_runLS` (the
+  `ReductionArmF` step at the run-built data `runLS`), `sr2_tail_never_widens`,
   `sr2_tail_theorem1`; `h0` after a reference step, `sr2_tail_never_widens_of_ref`
   (`klv_refStep_member`). ARGUED, NOT COMPOSED: the transfer of Rg-RA from the driver's resumes
   to the erased run's (the correspondence is inside `sr2_unbounded`'s proof, not its statement).
@@ -121,8 +129,9 @@ not read).
   commits, zero-step commits), undone commits (`sr2_major`, `rollback_undo`), AND feasibility-arm
   resumes that fail the reduction inequality.** The feasibility arm's gate is the inf-norm
   `kkt_r.feasibility <= feasibility_tol` (S:8567), its re-base reads the l1 `h_r` (S:8516, S:8611,
-  FC:133), so `h_r > τ` is possible; the resume then widens and leaves the resumed point outside
-  (`resumeStep_widens`), and a later reduction-arm resume can widen again (`gate_widen_iff`). On
+  FC:133), so `h_r > τ` is possible; the resume then widens (`resumeStep_widens`; at `907091f84`
+  it also left the resumed point outside; at `af040ad00` the floor puts it on the boundary), and a
+  later reduction-arm resume can widen again (`gate_widen_iff_floor`). On
   a tail where Rg-RA holds the added member is empty. The revert re-bases CLAMPED
   (`prelude_proj`), so it never widens. No Lean statement changes. **K2 is not discharged**: it
   concerns the clamped-resume candidate (`ClampedResume`), a candidate code change that is not
@@ -167,6 +176,9 @@ def measV (v : Vals σ) : Meas := ⟨max 0 v.h.toR, v.f.toR, le_max_left _ _⟩
 /-- The projection onto the acceptance core's state: the point with its evaluation, the width. -/
 def proj (s : DState σ) : St (Pt σ) ℝ := ⟨(s.x, s.ev), s.funnel.τ⟩
 
+/-- Membership of a driver state in its funnel (new 2026-12-18, Part A of the bounds re-pin). -/
+def Member (s : DState σ) : Prop := (measV s.ev).θ ≤ s.funnel.τ
+
 /-- The funnel constants of `FunnelParams` are the driver's. -/
 def PK (P : FunnelParams) (K : FunnelK) : Prop :=
   P.τbar = K.τbar ∧ P.κbar = K.κbar ∧ P.β = K.β ∧ P.κ = K.κ ∧ P.δ = K.δ
@@ -180,13 +192,15 @@ value is `-pr k` (the trial-family reading). -/
 def runLS (E : ℕ → Pt σ) (pr : ℕ → ℝ) : LSData (Pt σ) :=
   ⟨fun e => measV e.2, fun _ α => E ⌈α⌉₊, fun _ α => -(pr (⌈α⌉₊ - 1))⟩
 
-/-- The resume as the projection sees it (FC:121-136 via S:8596-8633). -/
+/-- The resume as the projection sees it (FC:121-136 via S:8596-8633 at `907091f84`; re-pinned
+2026-12-18 to `af040ad00`: the re-base S:8756 → FC:133, then the floor S:8761-8763 → FC:152, so
+both arms re-base by `floorRebase`, Eq. (13) floored at the resumed point). -/
 inductive ResumeStep (P : FunnelParams) (κr : ℝ) : St (Pt σ) ℝ → St (Pt σ) ℝ → Prop
   | feasibility (st : St (Pt σ) ℝ) (y : Pt σ) :
-      ResumeStep P κr st ⟨y, P.rebase st.s (measV y.2).θ⟩
+      ResumeStep P κr st ⟨y, P.floorRebase st.s (measV y.2).θ⟩
   | reduction (st : St (Pt σ) ℝ) (y : Pt σ) (hκ : 0 < κr)
       (hred : (measV y.2).θ ≤ κr * (measV st.x.2).θ) :
-      ResumeStep P κr st ⟨y, P.rebase st.s (measV y.2).θ⟩
+      ResumeStep P κr st ⟨y, P.floorRebase st.s (measV y.2).θ⟩
 
 /-- The exceptional classes. -/
 inductive Exc
@@ -525,12 +539,14 @@ structure StayW (d s' : DState σ) : Prop where
   started : s'.started = d.started
   rb : s'.rollback = none
 
-/-- A resume's writes (RS-8), relative to the state at the elastic test `d`: the requester `q` has
+/-- A resume's writes (RS-8; the width floored at the resumed point, `af040ad00`), relative to
+the state at the elastic test `d`: the requester `q` has
 `d`'s point, evaluation and width; the sub-solve answer `o` passed RS-7 and is admitted by `Sub`. -/
 def ResW (cfg : Cfg) (O : Oracles σ) (d s' : DState σ) : Prop :=
   ∃ (q : DState σ) (o : SubOut σ) (xr : Vec σ.n), q.x = d.x ∧ q.ev = d.ev ∧
     q.funnel.τ = d.funnel.τ ∧ ResumeGate cfg q.ev.h o ∧ o.xr = some xr ∧ (∃ i, O.sub i o) ∧
-    s'.x = xr ∧ s'.ev = o.evr ∧ s'.funnel.τ = (1 - cfg.K.κ) * o.hR.toR + cfg.K.κ * q.funnel.τ ∧
+    s'.x = xr ∧ s'.ev = o.evr ∧
+    s'.funnel.τ = max ((1 - cfg.K.κ) * o.hR.toR + cfg.K.κ * q.funnel.τ) o.hR.toR ∧
     s'.fs = none ∧ s'.rollback = none ∧ s'.started = d.started
 
 /-- A commit's writes (C1, S:12121-12225): `commitState` from a pre-commit state with the elastic
@@ -564,7 +580,8 @@ theorem resto_shape {q s' : DState σ} {cand : Option (Vec σ.n)} {ra : RestoAns
     (restoStep cfg q ra.sub1 ra.sub2).kind = .resumed ∧
       ∃ (o : SubOut σ) (xr : Vec σ.n), ResumeGate cfg q.ev.h o ∧ o.xr = some xr ∧
         (∃ i, O.sub i o) ∧ s'.x = xr ∧ s'.ev = o.evr ∧
-        s'.funnel.τ = (1 - cfg.K.κ) * o.hR.toR + cfg.K.κ * q.funnel.τ ∧ s'.fs = none ∧
+        s'.funnel.τ = max ((1 - cfg.K.κ) * o.hR.toR + cfg.K.κ * q.funnel.τ) o.hR.toR ∧
+        s'.fs = none ∧
         s'.rollback = q.rollback ∧ s'.started = q.started := by
   obtain ⟨q', hq', rfl⟩ := restoOutcome_cont h
   by_cases hrf : RefuseEntry cfg q false ∨ RefuseBudget cfg q
@@ -580,7 +597,7 @@ theorem resto_shape {q s' : DState σ} {cand : Option (Vec σ.n)} {ra : RestoAns
       have hf : q''.funnel = q.funnel ∧ q''.rollback = q.rollback ∧ q''.started = q.started := by
         rcases hq'' with ⟨rfl, -⟩ | ⟨rfl, -⟩ <;> exact ⟨rfl, rfl, rfl⟩
       refine ⟨by rw [he]; rfl, o, x, hg, hxr, hsub, rfl, rfl, ?_, rfl, ?_, ?_⟩
-      · simp only [contState, resumeState, FunnelSt.resume, hf.1]
+      · simp only [contState, resumeState, FunnelSt.admit, FunnelSt.resume, hf.1]
       · simp only [contState, resumeState, hf.2.1]
       · simp only [contState, resumeState, hf.2.2]
     · cases hq'
@@ -975,8 +992,8 @@ theorem prelude_proj {P : FunnelParams} {cfg : Cfg} {s : DState σ} {a : Ans σ}
 pre-moves, `prelude_proj`). A measured continuing major with no B2, no armed commit, no zero-step
 commit and no rollback is, on the projection from `m := preludeState …`: a reference step of the
 published funnel at the one-step data `stepLS` (a commit: the judge's tests FC:51-110 with
-`η = σA`, the committed evaluation the judged one, EV-8), a resume (`ResumeStep`, the Eq. (13)
-re-base, RS-8 and RS-22), or a stay. CONDITIONAL SCHEMA on `PK`, RS-22, `RefConform` (EV-4/EV-8),
+`η = σA`, the committed evaluation the judged one, EV-8), a resume (`ResumeStep`, the floored
+re-base at `af040ad00`, RS-8 and RS-22), or a stay. CONDITIONAL SCHEMA on `PK`, RS-22, `RefConform` (EV-4/EV-8),
 `HNN` and the mirror. Corrections 1 and 2 of 2026-12-17 (`hm`, the rollback conjunct); `hq`
 dropped. Tolerance gaps: ℝ width (FP-11), ℝ `h` (FP-9), `measV` reads `Rd.toR`; the trial-family
 reading of `α`; `FunnelStrategy` only; production build only. -/
@@ -1016,10 +1033,10 @@ theorem sr2_major_post {P : FunnelParams} {cfg : Cfg} {O : Oracles σ} {c : Leaf
     obtain ⟨hev, hnn'⟩ := hr i o hi
     have hθ : (measV o.evr).θ = o.hR.toR := by
       rw [measV_θ_toR (by rw [hev]; exact hnn'), hev]
-    have he : proj s' = ⟨(xr, o.evr), P.rebase (proj m).s (measV (xr, o.evr).2).θ⟩ := by
+    have he : proj s' = ⟨(xr, o.evr), P.floorRebase (proj m).s (measV (xr, o.evr).2).θ⟩ := by
       show (⟨(s'.x, s'.ev), s'.funnel.τ⟩ : St (Pt σ) ℝ) = _
       rw [h1, h2, h3, hqτ, dF]
-      simp only [FunnelParams.rebase, proj, hθ, hPK.2.2.2.1]
+      simp only [FunnelParams.floorRebase, FunnelParams.rebase, proj, hθ, hPK.2.2.2.1]
       rfl
     rw [he]; exact ResumeStep.feasibility _ _
   · obtain ⟨sPre, xC, seedC, fail, binding, ctx, feas, F, rfl, -, -, -, -, -, -, -, hfo, hho, -,
@@ -1109,11 +1126,35 @@ theorem hnn_step {cfg : Cfg} {O : Oracles σ} {c : Leaf} {s s' : DState σ} {a :
       rw [hev]; exact hd.1
     · simp only [commitState] at h; rw [hfs] at h; exact hd.2.2 w h
 
-/-- A projected resume whose returned point meets the reduction gate is a `ReductionArm` step
-of `SqpResume` (definitional). -/
-theorem resumeStep_reductionArm {P : FunnelParams} {κr : ℝ} {st st' : St (Pt σ) ℝ}
+/-- **The resumed width is the floored re-base** (a transcription identity; RS-8 at `af040ad00`:
+`admit h_r ∘ resume h_r`, S:8756 then S:8761-8763). MODEL statement under `PK`. Tolerance gaps:
+ℝ width (FP-11); `FunnelStrategy` only. -/
+theorem resumeState_tau {P : FunnelParams} {cfg : Cfg} {s : DState σ} {o : SubOut σ}
+    {xr : Vec σ.n} (hPK : PK P cfg.K) :
+    (resumeState cfg s o xr).funnel.τ = P.floorRebase s.funnel.τ o.hR.toR := by
+  simp only [resumeState, FunnelSt.admit, FunnelSt.resume, FunnelParams.floorRebase,
+    FunnelParams.rebase, hPK.2.2.2.1]
+
+/-- **Membership after every restoration resume** (both arms and the all-rows continuation reach
+S:8756-8763 at `af040ad00`). `measV` reads `max 0 h.toR`; RS-22 gives `evr.h = hR` and `hR ≥ 0`
+when finite, and `toR` of a non-finite reading is `0`, so `θ = hR.toR ≤ max _ hR.toR`. Not after
+the watchdog revert or the warm ingest, which keep the bare `resume` (F26). MODEL statement under
+RS-22. Tolerance gaps: ℝ width (FP-11), ℝ `h` (FP-9), `measV` reads `Rd.toR`; `FunnelStrategy`
+only. -/
+theorem resumeState_member {cfg : Cfg} {O : Oracles σ} {s : DState σ} {i : SubIn σ}
+    {o : SubOut σ} {xr : Vec σ.n} (hr22 : RS_22 O) (hsub : O.sub i o) :
+    Member (resumeState cfg s o xr) := by
+  obtain ⟨hev, hnn⟩ := hr22 i o hsub
+  show (measV o.evr).θ ≤ max ((1 - cfg.K.κ) * o.hR.toR + cfg.K.κ * s.funnel.τ) o.hR.toR
+  rw [measV_θ_toR (by rw [hev]; exact hnn), hev]
+  exact le_max_right _ _
+
+/-- A projected resume whose returned point meets the reduction gate is a `ReductionArmF` step
+of `SqpResume` (definitional; added 2026-12-18 in place of the retired `resumeStep_reductionArm`,
+which concluded the Eq. (13) arm `ReductionArm` and is false at `af040ad00`). RULE-LEVEL. -/
+theorem resumeStep_reductionArmF {P : FunnelParams} {κr : ℝ} {st st' : St (Pt σ) ℝ}
     (h : ResumeStep P κr st st') (hred : ∃ y, st'.x = y ∧ (measV y.2).θ ≤ κr * (measV st.x.2).θ) :
-    ReductionArm P κr (stepLS st'.x 0) st st' := by
+    ReductionArmF P κr (stepLS st'.x 0) st st' := by
   obtain ⟨y, hy, hred⟩ := hred
   cases h with
   | feasibility y' =>
@@ -2000,36 +2041,41 @@ theorem regimeU_regime {cfg : Cfg} {c : Leaf} {s : DState σ} {a : Ans σ}
     (h : RegimeU cfg c s a) : ∀ M : ℕ, Regime { cfg with maxIter := M } c s a :=
   fun _ => ⟨fun hb => h.1 ⟨hb.1, hb.2.2⟩, h.2.1, h.2.2⟩
 
-/-- **A resume with `h_r > τ` widens and leaves the resumed point outside** (either arm; the
-re-base `τ' = (1−κ)h_r + κτ`, FC:133, through `rebase_widens`). On the driver this is reachable by
-the FEASIBILITY arm: its gate is the inf-norm `kkt_r.feasibility <= feasibility_tol` over rows and
-box (S:8567), while the re-base reads the rows' l1 violation `h_r` (S:8516, S:8611), which can
-exceed a small `τ`. This is why the K3 list of transitions outside {reference steps, reduction-arm
-resumes} includes feasibility-arm resumes (review fix, 2026-12-17). RULE-LEVEL. -/
+/-- **A resume with `h_r > τ` widens, and the floor puts the resumed point ON the re-based
+boundary** (either arm; the floored re-base `τ⁺ = max((1−κ)h_r + κτ, h_r)`, FC:133 then FC:152 at
+`af040ad00`, through `floorRebase_of_gt`): `τ < τ⁺ = h_r`. Changed 2026-12-18: at `907091f84` the
+bare Eq. (13) re-base left the resumed point OUTSIDE (`τ⁺ < h_r`); that conjunct is false at
+`af040ad00`. On the driver a widening resume is reachable by the FEASIBILITY arm: its gate is the
+inf-norm `kkt_r.feasibility <= feasibility_tol` over rows and box, while the re-base reads the
+rows' l1 violation `h_r`, which can exceed a small `τ`; and by a reduction-arm resume from a
+requester outside its funnel (`p4_floor_active`). This is why the K3 list of transitions outside
+{reference steps, reduction-arm resumes from inside} includes feasibility-arm resumes (review fix,
+2026-12-17). RULE-LEVEL. -/
 theorem resumeStep_widens {P : FunnelParams} {κr : ℝ} {st st' : St (Pt σ) ℝ}
     (h : ResumeStep P κr st st') (hgt : st.s < (measV st'.x.2).θ) :
-    st.s < st'.s ∧ st'.s < (measV st'.x.2).θ := by
+    st.s < st'.s ∧ st'.s = (measV st'.x.2).θ := by
   cases h with
   | feasibility y =>
-    have := P.rebase_widens st.s (measV y.2).θ hgt
-    exact ⟨by linarith [this.2.1], by linarith [this.2.2.2]⟩
+    rw [P.floorRebase_of_gt hgt]; exact ⟨hgt, rfl⟩
   | reduction y _ _ =>
-    have := P.rebase_widens st.s (measV y.2).θ hgt
-    exact ⟨by linarith [this.2.1], by linarith [this.2.2.2]⟩
+    rw [P.floorRebase_of_gt hgt]; exact ⟨hgt, rfl⟩
 
-/-- **A resume meeting the reduction inequality is a `ReductionArm` step at the RUN-BUILT data**
-(`runLS`, the data of `sr2_unbounded`'s conclusion; `resumeStep_reductionArm` gives it at
-`stepLS st'.x 0` only). `ReductionArm` reads only `D.meas`, which `runLS` and `stepLS` share.
-RULE-LEVEL. -/
-theorem resumeStep_reductionArm_runLS {P : FunnelParams} {κr : ℝ} {E : ℕ → Pt σ} {pr : ℕ → ℝ}
+/-- **A resume meeting the reduction inequality is a `ReductionArmF` step at the RUN-BUILT data**
+(`runLS`, the data of `sr2_unbounded`'s conclusion; `resumeStep_reductionArmF` gives it at
+`stepLS st'.x 0` only). `ReductionArmF` reads only `D.meas`, which `runLS` and `stepLS` share.
+Added 2026-12-18 in place of the retired `resumeStep_reductionArm_runLS` (Eq. (13) arm, false at
+`af040ad00`). RULE-LEVEL. -/
+theorem resumeStep_reductionArmF_runLS {P : FunnelParams} {κr : ℝ} {E : ℕ → Pt σ} {pr : ℕ → ℝ}
     {st st' : St (Pt σ) ℝ} (h : ResumeStep P κr st st')
     (hred : (measV st'.x.2).θ ≤ κr * (measV st.x.2).θ) :
-    ReductionArm P κr (runLS E pr) st st' := by
+    ReductionArmF P κr (runLS E pr) st st' := by
   cases h with
   | feasibility y => exact ⟨y, hred, rfl⟩
   | reduction y _ _ => exact ⟨y, hred, rfl⟩
 
-/-- **`reduction_run_never_widens`, composed on an erased run of the `sr2_unbounded` shape.** From
+/-- **`reduction_run_never_widens_floor`, composed on an erased run of the `sr2_unbounded` shape**
+(re-routed 2026-12-18 through `resumeStep_reductionArmF_runLS`; the resumes are floored at
+`af040ad00`). From
 `K` on every step is a reference step at the run-built data or a resume, and every resume meets
 the reduction inequality (Rg-RA on the erased run); from membership at `K`, every later point keeps
 membership and no step widens. The transfer of Rg-RA from the driver's resumes (what the trace
@@ -2042,12 +2088,12 @@ theorem sr2_tail_never_widens {P : FunnelParams} {η κr : ℝ} {E : ℕ → St 
     (hRA : ∀ j ≥ K, Rs j → (measV (E (j + 1)).x.2).θ ≤ κr * (measV (E j).x.2).θ)
     (h0 : (measV (E K).x.2).θ ≤ (E K).s) :
     ∀ j ≥ K, (measV (E j).x.2).θ ≤ (E j).s ∧ (E (j + 1)).s ≤ (E j).s := by
-  have key := reduction_run_never_widens P η (runLS (fun i => (E i).x) pr) hκr0 hκr1
+  have key := reduction_run_never_widens_floor P η (runLS (fun i => (E i).x) pr) hκr0 hκr1
     (seq := fun k => E (K + k))
     (fun k => by
       rcases hstep (K + k) (by omega) with hR | ⟨hr, hs⟩
       · exact Or.inl hR
-      · exact Or.inr (resumeStep_reductionArm_runLS hs (hRA (K + k) (by omega) hr)))
+      · exact Or.inr (resumeStep_reductionArmF_runLS hs (hRA (K + k) (by omega) hr)))
     h0
   intro j hj
   obtain ⟨k, rfl⟩ : ∃ k, j = K + k := ⟨j - K, by omega⟩
@@ -2067,9 +2113,10 @@ theorem sr2_tail_never_widens_of_ref {P : FunnelParams} {η κr : ℝ} {E : ℕ 
   sr2_tail_never_widens hκr0 hκr1 (fun j hj => hstep j (by omega)) (fun j hj => hRA j (by omega))
     (klv_refStep_member P η _ href)
 
-/-- **`reduction_theorem1`, composed on an erased run of the `sr2_unbounded` shape**: under the
-hypotheses of `sr2_tail_never_widens` and `f` bounded below, `h → 0` along the tail. Same ARGUED
-transfer of Rg-RA. RULE-LEVEL. -/
+/-- **`reduction_theorem1_floor`, composed on an erased run of the `sr2_unbounded` shape**
+(re-routed 2026-12-18 through `resumeStep_reductionArmF_runLS`; the resumes are floored at
+`af040ad00`): under the hypotheses of `sr2_tail_never_widens` and `f` bounded below, `h → 0` along
+the tail. Same ARGUED transfer of Rg-RA. RULE-LEVEL. -/
 theorem sr2_tail_theorem1 {P : FunnelParams} {η κr : ℝ} {E : ℕ → St (Pt σ) ℝ}
     {pr : ℕ → ℝ} {Rs : ℕ → Prop} {K : ℕ} (hη : 0 < η) (hκr0 : 0 ≤ κr) (hκr1 : κr < 1)
     (hstep : ∀ j ≥ K, RefStep (P.strategy P.klvUpdate) η (runLS (fun i => (E i).x) pr)
@@ -2079,12 +2126,12 @@ theorem sr2_tail_theorem1 {P : FunnelParams} {η κr : ℝ} {E : ℕ → St (Pt 
     Filter.Tendsto (hSeq (runLS (fun i => (E i).x) pr) (fun k => E (K + k))) Filter.atTop
       (nhds 0) := by
   obtain ⟨L, hL⟩ := hL
-  exact reduction_theorem1 P η (runLS (fun i => (E i).x) pr) hη hκr0 hκr1
+  exact reduction_theorem1_floor P η (runLS (fun i => (E i).x) pr) hη hκr0 hκr1
     (seq := fun k => E (K + k))
     (fun k => by
       rcases hstep (K + k) (by omega) with hR | ⟨hr, hs⟩
       · exact Or.inl hR
-      · exact Or.inr (resumeStep_reductionArm_runLS hs (hRA (K + k) (by omega) hr)))
+      · exact Or.inr (resumeStep_reductionArmF_runLS hs (hRA (K + k) (by omega) hr)))
     h0 ⟨L, fun k => hL (K + k)⟩
 
 /-- **The `hstep` of `resume_finite_theorem1` past the last resume, composed**: under the

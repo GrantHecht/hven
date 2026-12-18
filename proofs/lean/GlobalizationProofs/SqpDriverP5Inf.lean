@@ -54,6 +54,13 @@ field read it (the shipped resume's shape `r_coh'` replaced §3.2's reduction-ar
 `HvenCritRun P η κr D` is now `HvenCritRun P η D`, and `extract_hvenCritRun`'s witness type
 `HvenCritRun P cfg.K.σA cfg.rrr T.toCrit` is now `HvenCritRun P cfg.K.σA T.toCrit`.
 
+## Bounds re-pin, Part A (2026-12-18, pin `af040ad00`)
+
+The restoration resume re-bases by `floorRebase` (Eq. (13) floored at the resumed point,
+`admit_restored_point`, S:8761-8763), so the resume field `r_coh'` reads `floorRebase` in place of
+the Eq. (13) `rebase` (statement text of the structure changed; every theorem here that reads it
+changes in meaning only, and its proof only where a helper unfolded the resume).
+
 ## Tolerance gaps (PROCESS rule 7)
 
 ℝ width (FP-11), ℝ `h` (FP-9), `measV` reads `Rd.toR`, exact ℝ halving (FP-1); the trial-family
@@ -71,7 +78,8 @@ open SqpCriticality Filter Topology Classical
 variable {σ : Sig}
 
 /-- **The infinite classified run of the driver** (§3.2): the fields of `CriticalityRun` with the
-shipped resume's shape (the Eq. (13) re-base at the resumed point) in place of `r_coh`.
+shipped resume's shape (the floored re-base at the resumed point, `floorRebase`; re-pinned
+2026-12-18 to `af040ad00`, it was the Eq. (13) re-base at `907091f84`) in place of `r_coh`.
 Stated for the tolerance-zero algorithm (`qpFeasTol = optTol = feasTol = 0`): the zero-step
 test reads an exact zero step and the convergence test an exact KKT point; floating-point
 arithmetic is outside the model. (2026-12-18: the unread parameter `κr` is dropped.) -/
@@ -89,7 +97,7 @@ structure HvenCritRun (P : FunnelParams) (η : ℝ) (D : CritData (CX σ)) where
       seq (k + 1) = ⟨D.toLS.trial (seq k).x (Δ k),
         P.klvUpdate (seq k).s (curM D.toLS (seq k)) (trialM D.toLS (seq k) (Δ k))⟩
   r_coh' : ∀ k, kind k = .restore → ∃ y : Pt σ,
-    seq (k + 1) = ⟨((seq k).x.1 + 1, y), P.rebase (seq k).s (measV y.2).θ⟩
+    seq (k + 1) = ⟨((seq k).x.1 + 1, y), P.floorRebase (seq k).s (measV y.2).θ⟩
 
 /-- **The tail past the last restore is a `CriticalityRun`** (`r_coh` is vacuous on it).
 Tolerance-independent; used for the tolerance-zero reading. -/
@@ -357,7 +365,7 @@ theorem prefix_core {P : FunnelParams} {cfg : Cfg} {seq : ℕ → DState σ} {le
       (proj (seq (ι (j + 1) - 1 + 1))).s⟩ := by
     intro j hj; rw [he1 j hj]
   have hRS : ∀ {st t : St (Pt σ) ℝ}, ResumeStep P cfg.rrr st t →
-      ∃ y, t = ⟨y, P.rebase st.s (measV y.2).θ⟩ := by
+      ∃ y, t = ⟨y, P.floorRebase st.s (measV y.2).θ⟩ := by
     intro st t h; cases h <;> exact ⟨_, rfl⟩
   -- the commit at the end of stretch `j`, on the erased point `j`
   have hfh : ∀ j < M, (leaf (ι (j + 1) - 1)).commits = true →

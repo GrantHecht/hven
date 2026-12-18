@@ -293,6 +293,12 @@ def resume (K : FunnelK) (h : ℝ) (F : FunnelSt) : FunnelSt :=
   { F with τ := (1 - K.κ) * h + K.κ * F.τ, τLast := (1 - K.κ) * h + K.κ * F.τ, judged := false,
            full := false }
 
+/-- `admit_restored_point(h)` (FC:139-154, pin `af040ad00`): `width := max(width, h)`,
+`width_at_last_judge := width`; `judged`/`full` untouched (`resume` cleared them, FC:135-136).
+The throws (FC:140-149) are unreachable at the resume: `h_r` is finite by the resume gate and
+`≥ 0` by RS-22, and the funnel was reset at the first measured major. -/
+def admit (h : ℝ) (F : FunnelSt) : FunnelSt := { F with τ := max F.τ h, τLast := max F.τ h }
+
 /-- `begin_full_step()` (FH:421-428). -/
 def beginFull (F : FunnelSt) : FunnelSt := { F with full := true }
 
@@ -1371,7 +1377,9 @@ def ResumeGate (cfg : Cfg) (hIn : Rd) (o : SubOut σ) : Prop :=
         (o.status = .numError ∨ o.status = .stalled ∨ (o.status = .workLimit ∧ o.stalled = true) ∨
           (o.status = .optimal ∧ ¬ o.pricedFeas.gtR (2 * cfg.feasTol)))))
 
-/-- RS-8: the resume writes (S:8596-8633). The restored point's `h` is finite here, so `toR`
+/-- RS-8: the resume writes (S:8596-8633; the funnel write re-pinned to `af040ad00`: the re-base
+S:8756 → FC:121-137, then, under `dynamic_cast<FunnelStrategy*>`, the floor
+`admit_restored_point(h_r)` S:8761-8763 → FC:139-154, so `funnel := admit h_r ∘ resume h_r`). The restored point's `h` is finite here, so `toR`
 reads the real value. That is not KM-2 (corrected 2026-12-18, `contracts/README.md` correction
 38): a finite bundle does not give a finite `h`, since an l1 sum of finite entries can overflow
 (S:678-692). It is the resume gate: the feasible arm bounds every `|cE_i|` and every positive
@@ -1389,7 +1397,7 @@ token_interrupt, stop_return_best}` at the call's return (`SubOut.latch`), which
 includes whatever the requester held at entry, so it is written as is, not merged. -/
 def resumeState (cfg : Cfg) (s : DState σ) (o : SubOut σ) (xr : Vec σ.n) : DState σ :=
   { s with x := xr, ev := o.evr, atStart := false, lamE := 0, lamI := 0,
-           funnel := FunnelSt.resume cfg.K o.hR.toR s.funnel,
+           funnel := FunnelSt.admit o.hR.toR (FunnelSt.resume cfg.K o.hR.toR s.funnel),
            resto := { s.resto with accAtResume := s.stepsAccepted },
            fs := none, Δ := restartRadius cfg, rej := 0, counted := 0, qpFail := 0, rungs := ∅,
            pending := none, fp := none, stale := true, haveSeed := false, latch := o.latch }
