@@ -2,8 +2,10 @@
 
 STATUS: `certify_rank_sound`, `grow_sigma_sound`, `certify_sigma_min_sound` — proved; the summary
 wording is REVIEWED (the groups 9–10 PERMITTED WORDING paragraphs, with the 2026-12-13 note
-re-pinning `c_hi` to `61aad73a5`); the per-theorem groups 9–10 faithfulness review is still pending
-("proved, statement under review"). The five η-mutant results (group 13a) — proved (statement
+re-pinning `c_hi` to `61aad73a5`); the per-theorem groups 9–10 faithfulness review is on record
+(independent review at `f67159034`, a 19-row per-theorem classification, listed under the QP-kernel
+README's Independent review records); the Lean docstrings still read "proved, statement under
+review". The five η-mutant results (group 13a) — proved (statement
 reviewed). `dLoB_sound` (group 14i) — proved (statement reviewed; the groups 14–15 review at
 `79475b9bb`). Two `certify_sigma_min` overflow paths and the module's sparse/driver plumbing —
 argued, NOT formalized. Term labels follow the `79475b9bb` relabel: NECESSARY only with a named
