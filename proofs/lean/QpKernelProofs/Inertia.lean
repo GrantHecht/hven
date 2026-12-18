@@ -83,7 +83,7 @@ theorem nonPos_inf_posDef {U W : Submodule ℝ V} (hU : NonPosOn B U) (hW : PosD
 
 /-- **T8(a)** (rev8 §5.5, proof of INV-H (a); §11 T8(a)): if the form is positive definite on `W ≤ N`
 and `dim N ≤ dim W + 1` (a hyperplane, or `W = N`), every non-positive subspace of `N` has dimension at
-most 1. Proved (statement under review). -/
+most 1. Proved. -/
 theorem atMostOneNonpos_of_posDef_hyperplane {N W : Submodule ℝ V} (hW : PosDefOn B W) (hWN : W ≤ N)
     (hdim : finrank ℝ N ≤ finrank ℝ W + 1) : AtMostOneNonpos B N := by
   intro U hUN hU
@@ -123,7 +123,7 @@ theorem Rep.invH (s : Rep B) : AtMostOneNonpos B s.N :=
 state with nothing carried (`N = R`), deleting one constraint enlarges the null space by at most one
 dimension; REP holds with the same factored part. The guard `N = R` models only the second-order
 half of GMSW's "delete only at a minimizer" (positive definiteness, nothing carried); the
-stationarity/multiplier half is not modelled. Proved (statement under review). -/
+stationarity/multiplier half is not modelled. Proved. -/
 def Rep.delete (s : Rep B) (hguard : s.N = s.R) (N' : Submodule ℝ V) (hle : s.N ≤ N')
     (hdim : finrank ℝ N' ≤ finrank ℝ s.N + 1) : Rep B where
   N := N'
@@ -134,7 +134,7 @@ def Rep.delete (s : Rep B) (hguard : s.N = s.R) (N' : Submodule ℝ V) (hle : s.
 
 /-- **Addition** (rev8 §5.5 IC2 and IC4 case 1, "any addition: `N' ⊂ N`"): for ANY `N' ≤ N`, REP holds
 with factored part `R ∩ N'` — the columns of `Z_R` that stay inside the old `span(Z_R)` — whether or not
-a direction was carried. Proved (statement under review). -/
+a direction was carried. Proved. -/
 def Rep.add (s : Rep B) (N' : Submodule ℝ V) (hle : N' ≤ s.N) : Rep B where
   N := N'
   R := s.R ⊓ N'
@@ -160,7 +160,7 @@ theorem Rep.reimpose_noCarry (s : Rep B) : s.reimpose.N = s.reimpose.R := by
 /-- **Append** (rev8 §5.5 IC4 case 2, "append `(w, √κ)` to `R_Z`"): if the form is symmetric, positive
 definite on `R`, and `d` is `H`-conjugate to `R` (`Z_RᵀHd = 0`) with `κ = dᵀHd > 0`, the form is
 positive definite on `R + span{d}`; so for `N ≤ R + span{d}` nothing is carried any more.
-Proved (statement under review). -/
+Proved. -/
 theorem posDefOn_sup_conj (hB : B.IsSymm) {R : Submodule ℝ V} (hR : PosDefOn B R) (d : V)
     (hconj : ∀ r ∈ R, B r d = 0) (hκ : 0 < B d d) : PosDefOn B (R ⊔ Submodule.span ℝ {d}) := by
   intro x hx hne
@@ -281,7 +281,7 @@ noncomputable def nonposIdx : Finset (Fin n) := Finset.univ.filter fun i => hT.e
 
 /-- **INV-H, eigenvalue form ⇔ subspace form.** For a symmetric operator `T`, the number of
 non-positive eigenvalues (with multiplicity) is at most one iff every subspace on which `xᵀTx ≤ 0`
-has dimension at most one. Proved (statement under review). -/
+has dimension at most one. Proved. -/
 theorem card_nonpos_eigenvalues_le_one_iff :
     (nonposIdx hT hn).card ≤ 1 ↔ AtMostOneNonpos (opForm T) ⊤ := by
   constructor
@@ -376,7 +376,7 @@ theorem atMostOneNonpos_reduced_iff (H : V →ₗ[ℝ] V) (N : Submodule ℝ V) 
 /-- **INV-H as rev8 states it** (§5.5): the reduced Hessian on `N(s)` has at most one non-positive
 eigenvalue ⇔ the subspace property for `H` on `N(s)`. Combined with `Rep.invH` and the transition
 rules, every REP state reached by the rules has a reduced Hessian with at most one non-positive
-eigenvalue. Proved (statement under review). -/
+eigenvalue. Proved. -/
 theorem invH_iff_reducedHessian {H : V →ₗ[ℝ] V} (hH : H.IsSymmetric) (N : Submodule ℝ V) {n : ℕ}
     (hn : finrank ℝ N = n) :
     (nonposIdx (reducedHessian_isSymmetric hH N) hn).card ≤ 1 ↔ AtMostOneNonpos (opForm H) N :=

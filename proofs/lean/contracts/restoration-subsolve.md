@@ -1,6 +1,6 @@
 # Contract sheet: `Resto`, restoration as a SUB-SOLVE ORACLE
 
-Code pin `907091f84` (re-pinned from `ef0cc6796` on 2026-12-17, README correction 35). P0 APPROVED (2026-12-14); P1 revisions UNREVIEWED; the P1 model correction
+Code pin `907091f84` (re-pinned from `ef0cc6796` on 2026-12-17, README correction 35). P0 APPROVED (2026-12-14); P1 revisions REVIEWED 2026-12-18 (second independent review); the P1 model correction
 (corrections 31-33, `contracts/README.md`) REVIEWED 2026-12-16 (with corrections 24-34, README
 status). Abbreviations are in `README.md`.
 Rows RS-19..RS-21 were added 2026-12-17 with the P3 proofs, at pin `907091f84` (the v0.2.1 release

@@ -230,7 +230,7 @@ theorem collect_none : ∀ l : List (Fin n), (∃ i ∈ l, I.colStep i = none) �
 
 /-- **11c, `farkas_exact_exceeds` decides the exact certificate**: for finite inputs (and a product
 count `≤ 2²⁵⁴`), it returns `true` iff every column with exact `w_i ≠ 0` has its needed side usable
-(`|c| < infinite_bound`) and the exact `S − T > 0`. Proved (statement under review). -/
+(`|c| < infinite_bound`) and the exact `S − T > 0`. Proved. -/
 theorem exceeds_iff (hf : I.AllFinite) (hN : n * (me + mi) + me + mi + 1 ≤ 2 ^ 254) :
     I.exceeds = true ↔ (∀ i, I.w i ≠ 0 → I.sideOk (I.cw i)) ∧ 0 < I.S - wv I.T := by
   have hN' : me + mi ≤ 2 ^ 254 := by nlinarith [Nat.zero_le n]
@@ -334,7 +334,7 @@ inputs with the clipped multiplier `y_I ≥ 0` and a threshold `T` covering the 
 `Σ|y_E|ρ_E + Σ y_I ρ_I` (for any `ρ ≥ 0`), then NO `x` satisfies `|A_E x − b_E| ≤ ρ_E`,
 `A_I x − b_I ≤ ρ_I` and every USABLE side of the box (`sideOk`; sides at or beyond
 `infinite_bound`, infinite or NaN impose nothing here, so every point of the QP's box qualifies).
-Proved (statement under review). -/
+Proved. -/
 theorem certifies_infeasible_tol (hf : I.AllFinite) (hN : n * (me + mi) + me + mi + 1 ≤ 2 ^ 254)
     (hyI : ∀ j, 0 ≤ wv (I.yI j)) (ρE : Fin me → ℝ) (ρI : Fin mi → ℝ)
     (hT : ∑ j, |wv (I.yE j)| * ρE j + ∑ j, wv (I.yI j) * ρI j ≤ wv I.T)
@@ -390,7 +390,7 @@ theorem certifies_infeasible_tol (hf : I.AllFinite) (hN : n * (me + mi) + me + m
 
 /-- **11c, the QP as posed is infeasible**: `farkas_exact_exceeds = true` on finite inputs, the
 clipped `y_I ≥ 0` and `T ≥ 0` (the code's `10·margin`) imply that `A_E x = b_E`, `A_I x ≤ b_I`,
-`l ≤ x ≤ u` has no real solution. Proved (statement under review). -/
+`l ≤ x ≤ u` has no real solution. Proved. -/
 theorem certifies_infeasible (hf : I.AllFinite) (hN : n * (me + mi) + me + mi + 1 ≤ 2 ^ 254)
     (hyI : ∀ j, 0 ≤ wv (I.yI j)) (hT : 0 ≤ wv I.T) (hex : I.exceeds = true) (x : Fin n → ℝ)
     (hlo : ∀ i, I.sideOk (I.lo i) → wv (I.lo i) ≤ x i)

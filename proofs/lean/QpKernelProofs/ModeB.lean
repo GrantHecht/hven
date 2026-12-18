@@ -57,7 +57,7 @@ theorem proj_sum_rows (a : ι → V) (W : Finset ι) (μ : ι → ℝ) :
 `r₁ := Hp̂ + A_Wᵀμ̂ + g` (`g = c + Hx`): `∇q(x + p̂) = g + Hp̂ = r₁ − A_Wᵀμ̂`, the stationarity
 identity `(c − r₁) + H(x + p̂) = −A_Wᵀμ̂` of the problem with `c` replaced by `c − r₁`, and
 `‖P_R∇q(x + p̂)‖ ≤ ‖r₁‖`. This is WEAKER than MB (i): `r₂ = A_W p̂`, the shifted right-hand sides,
-feasibility and a KKT predicate are not formalized. Proved (statement under review). -/
+feasibility and a KKT predicate are not formalized. Proved. -/
 theorem mode_b_step (H : V →ₗ[ℝ] V) (a : ι → V) (W : Finset ι) (c x ph : V) (μh : ι → ℝ) :
     let g := c + H x
     let r₁ := H ph + ∑ i ∈ W, μh i • a i + g
@@ -176,7 +176,7 @@ theorem norm_dh_sub_dt_le (h : D.Hyp) : ‖D.dh - D.dt‖ ≤ D.δ := by
 
 /-- **Theorem MB (ii)** (T-R2 §7): `d̃ ∈ F`; `‖d̂ − d̃‖ ≤ δ`; if `‖s₂‖ + ‖a_s‖δ < 1` then
 `a_sᵀd̃ > 0`, so `d̃ ∉ R`; and the conjugacy defect `‖P_R H d̃‖ ≤ ‖s₁‖ + ηδ`.
-Proved (statement under review). -/
+Proved. -/
 theorem mode_b_conjugacy (h : D.Hyp) :
     D.dt ∈ D.F ∧ ‖D.dh - D.dt‖ ≤ D.δ ∧
       (wn D.W D.s₂ + ‖D.a D.s‖ * D.δ < 1 → 0 < ⟪D.a D.s, D.dt⟫ ∧ D.dt ∉ D.R) ∧
@@ -201,8 +201,7 @@ theorem mode_b_conjugacy (h : D.Hyp) :
     · exact (Submodule.norm_starProjection_apply_le _ _).trans
         ((h.hH _).trans (mul_le_mul_of_nonneg_left he h.hη))
 
-/-- **Theorem MB (iii)** (T-R2 §7): `|d̃ᵀHd̃ − d̂ᵀHd̂| ≤ ηδ(2‖d̂‖ + δ)`. Proved (statement under
-review). -/
+/-- **Theorem MB (iii)** (T-R2 §7): `|d̃ᵀHd̃ − d̂ᵀHd̂| ≤ ηδ(2‖d̂‖ + δ)`. Proved. -/
 theorem mode_b_curvature (h : D.Hyp) :
     |⟪D.dt, D.H D.dt⟫ - ⟪D.dh, D.H D.dh⟫| ≤ D.η * D.δ * (2 * ‖D.dh‖ + D.δ) := by
   set e := D.dh - D.dt
@@ -264,7 +263,7 @@ theorem app_scalar (lam κ C p q : ℝ) :
 /-- **Theorem MB (iv)** (T-R2 §7): with `H ≥ λ > 0` on `R`, `κ_lo ≤ d̂ᵀHd̂ − ηδ(2‖d̂‖ + δ)`,
 `c_hi := ‖s₁‖ + ηδ`, `‖s₂‖ + ‖a_s‖δ < 1` and `λκ_lo > c_hi²`: every `f ∈ F` is `f = r + βd̃` with
 `r ∈ R`, and `fᵀHf ≥ λ′(‖r‖² + β²)` with Theorem APP's `λ′ = ½(λ + κ_lo − √((λ − κ_lo)² + 4c_hi²))
-> 0`; in particular `H ≻ 0` on `F`. Proved (statement under review). -/
+> 0`; in particular `H ≻ 0` on `F`. Proved. -/
 theorem mode_b_consequence (h : D.Hyp) {lam κlo : ℝ} (hlam : 0 < lam)
     (hR : ∀ r ∈ D.R, lam * ‖r‖ ^ 2 ≤ ⟪r, D.H r⟫)
     (hκ : κlo ≤ ⟪D.dh, D.H D.dh⟫ - D.η * D.δ * (2 * ‖D.dh‖ + D.δ))
@@ -362,7 +361,7 @@ variable {n₁ n₂ : Type*} [Fintype n₁] [Fintype n₂] [DecidableEq n₁] [D
 /-- **PO-6, block elimination** (mode B's DenseBorder): with `K₀` and the Schur complement
 `C = V − UᵀK₀⁻¹U` nonsingular, `z := C⁻¹(c − UᵀK₀⁻¹b)` and `x := K₀⁻¹(b − Uz)` satisfy
 `K₀x + Uz = b` and `Uᵀx + Vz = c`, and the bordered matrix `[[K₀, U], [Uᵀ, V]]` is nonsingular.
-Proved (statement under review). -/
+Proved. -/
 theorem po6_block_elim (K : Matrix n₁ n₁ ℝ) (U : Matrix n₁ n₂ ℝ) (V : Matrix n₂ n₂ ℝ)
     (hK : IsUnit K.det) (hC : IsUnit (V - Uᵀ * K⁻¹ * U).det) (b : n₁ → ℝ) (c : n₂ → ℝ) :
     K *ᵥ (K⁻¹ *ᵥ (b - U *ᵥ ((V - Uᵀ * K⁻¹ * U)⁻¹ *ᵥ (c - Uᵀ *ᵥ (K⁻¹ *ᵥ b)))))

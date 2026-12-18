@@ -1621,7 +1621,10 @@ feasibility-arm resume; the all-rows continuation.
 **Rule 7 gaps**, repeated in every docstring that claims code behaviour:
 
 - ℝ width (FP-11) and ℝ `h` (FP-9); `measV` reads `Rd.toR`, so a NaN reads 0. No judged path
-  reads a NaN (FC:51-52); a resume's `h_r` is finite under `kktFin` (KM-2 [I]).
+  reads a NaN (FC:51-52); a resume's `h_r` is finite by the resume gate, not by KM-2 (corrected
+  2026-12-18, `contracts/README.md` correction 38: an l1 sum of finite entries can overflow,
+  S:678-692): the feasible arm bounds every `|cE_i|` and every positive `cI_j` by `feasTol` (S:8567)
+  and the reduction arm bounds `h_r` by `rrr · h_in` (S:8576).
 - **The trial-family reading.** `α` is an index, not a step size. The KLV switching test does not
   read `α`, so the reading is sound for the funnel. It would NOT be for a W&B05 (9) switching test
   (`α^{1-s_f}`); the filter strategy (IF-2) does not inherit SR-2.
@@ -2661,7 +2664,8 @@ run (§3.9 item 1). It needs no new construction.
    Reason: the measure `measV` reads a non-finite reading as `0` (`Rd.toR`), so a reject verdict
    through the judge's non-finite arm (FC:47-51) does not give "not Acceptable" at the recorded
    values, and the ungated ladder cannot be extracted; `Vals.finite` is a separate recorded flag
-   (EV-2 gives only `finite = false → f = NaN`). `JudgedFin` is **[I], pending
+   (EV-2 gives only `finite = false → f = NaN`, and since 2026-12-18 only on a values evaluation,
+   `contracts/README.md` correction 37). `JudgedFin` is **[I], pending
    `P5-RG5-CENSUS`**.
 2. Conformance at a rejected trial needs the step (`ConformAt` asks `(qsE a).p = some v`).
    `extract_prefix` takes QP-15 as an oracle hypothesis (`h15 : QP_15 O`, the P3 form in

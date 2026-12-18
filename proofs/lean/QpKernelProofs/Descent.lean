@@ -33,7 +33,7 @@ noncomputable def qModel (H : Matrix ι ι ℝ) (g x : ι → ℝ) : ℝ := (1 /
 def qGrad (H : Matrix ι ι ℝ) (g x : ι → ℝ) : ι → ℝ := H *ᵥ x + g
 
 /-- **Lemma D, identity** (rev8 §5.5): for symmetric `H` (no definiteness),
-`q(x+αd) − q(x) = αγ + ½α²κ` with `γ = ∇q(x)ᵀd`, `κ = dᵀHd`. Proved (statement under review). -/
+`q(x+αd) − q(x) = αγ + ½α²κ` with `γ = ∇q(x)ᵀd`, `κ = dᵀHd`. Proved. -/
 theorem lemmaD_identity (H : Matrix ι ι ℝ) (hH : H.IsSymm) (g x d : ι → ℝ) (α : ℝ) :
     qModel H g (x + α • d) - qModel H g x =
       α * (qGrad H g x ⬝ᵥ d) + 1 / 2 * α ^ 2 * (d ⬝ᵥ (H *ᵥ d)) := by
@@ -48,7 +48,7 @@ theorem lemmaD_identity (H : Matrix ι ι ℝ) (hH : H.IsSymm) (g x d : ι → �
 noncomputable def deltaHi (γhi κhi α : ℝ) : ℝ := α * γhi + 1 / 2 * α ^ 2 * κhi
 
 /-- **Lemma D, bound** (rev8 §5.5): with `γ ≤ γ_hi`, `κ ≤ κ_hi` and `α ≥ 0`,
-`q(x+αd) − q(x) ≤ Δ_hi(α)`. Proved (statement under review). -/
+`q(x+αd) − q(x) ≤ Δ_hi(α)`. Proved. -/
 theorem lemmaD_bound (H : Matrix ι ι ℝ) (hH : H.IsSymm) (g x d : ι → ℝ) {α γhi κhi : ℝ}
     (hα : 0 ≤ α) (hγ : qGrad H g x ⬝ᵥ d ≤ γhi) (hκ : d ⬝ᵥ (H *ᵥ d) ≤ κhi) :
     qModel H g (x + α • d) - qModel H g x ≤ deltaHi γhi κhi α := by
@@ -313,8 +313,7 @@ theorem stepRule_zero_toBlocker {r : StepInputs} {k : MoveKind}
       simp only [hm] at h
       split_ifs at h; cases h; rfl
 
-/-- **Step-rule property 3**: every returned `α > 0` has `Δ_hi(α) < 0`. Proved (statement under
-review). -/
+/-- **Step-rule property 3**: every returned `α > 0` has `Δ_hi(α) < 0`. Proved. -/
 theorem stepRule_certified {r : StepInputs} (hr : r.Admissible) {k : MoveKind} {α : ℝ}
     (h : stepRule r = .step k α) (hα : 0 < α) : deltaHi r.γhi r.κhi α < 0 := by
   unfold stepRule at h
@@ -383,7 +382,7 @@ curvature are bounded by the rule's `γ_hi`, `κ_hi` and the rule returns a movi
 `x + αd`, not of the stored AXPY iterate (Claim AX, `CERT`, D-FP are not modelled), and the bounds
 `γ_hi`, `κ_hi` are hypotheses, not derived from the floating-point formulas. Nothing here relates
 `κ_lo` to the true curvature, so the `LineMinimizer` label and the later positive-curvature append
-are not justified by this theorem. Proved (statement under review). -/
+are not justified by this theorem. Proved. -/
 theorem stepRule_descent (H : Matrix ι ι ℝ) (hH : H.IsSymm) (g x d : ι → ℝ) {r : StepInputs}
     (hr : r.Admissible) (hγ : qGrad H g x ⬝ᵥ d ≤ r.γhi) (hκ : d ⬝ᵥ (H *ᵥ d) ≤ r.κhi)
     {k : MoveKind} {α : ℝ} (h : stepRule r = .step k α) (hα : 0 < α) :

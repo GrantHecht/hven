@@ -22,7 +22,7 @@ may appear on a `kInexact` answer, so neither implies first-order optimality.
 * A declaration (`hessian_known_convex`) contributes NOTHING to the label; it sets only the
   diagnostic flag `hessian_declared_convex`.
 
-Results (proved, statements under review): `labelR6_sound` (per-label claims), `structural_psd`,
+Results (proved): `labelR6_sound` (per-label claims), `structural_psd`,
 `convex_kkt_globalMin`, and the negative results: `indicated_not_localMin_vacuous` (vacuous agreement
 on a face with no free variable and no row), `indicated_not_localMin_weak` (a non-vacuous agreement
 with a weakly active constraint), `declaration_irrelevant`, `optimal_declared_unverified`.
@@ -112,7 +112,7 @@ def claimR6 {n : ℕ} {ι : Type*} [Fintype ι] (ev : R6Evidence n) (Ptol : QPro
   | .unverified => True
 
 /-- **The release labeller is sound** (r6 §1): each label implies exactly its claim, given that a
-`kCertified` proof verdict is sound (no 0.2.0 producer exists). Proved (statement under review). -/
+`kCertified` proof verdict is sound (no 0.2.0 producer exists). Proved. -/
 theorem labelR6_sound {n : ℕ} {ι : Type*} [Fintype ι] (ev : R6Evidence n) (Ptol : QProb (EuclideanSpace ℝ (Fin n)) ι)
     (x : EuclideanSpace ℝ (Fin n)) (hcert : ev.certProof = true → Ptol.IsLocalMin x) :
     claimR6 ev Ptol x (labelR6 ev) := by
@@ -147,7 +147,7 @@ theorem posDiag_not_structural : ¬ Structural !![(1 : ℝ), -2; -2, 1] := by
 /-- **`kIndicated` does not imply local minimality — vacuous agreement** (r6 §1): at the origin of
 `min −x₁x₂` on `[0,1]²` (`deadPointQP`) with working face `W = {x₁ ≥ 0, x₂ ≥ 0}` — no free variable
 and no general row, so `null(A_W) = {0}` — the read agrees VACUOUSLY, the label is `kIndicated`, the
-point is even a KKT point, and it is NOT a local minimizer. Proved (statement under review). -/
+point is even a KKT point, and it is NOT a local minimizer. Proved. -/
 theorem indicated_not_localMin_vacuous :
     let ev : R6Evidence 2 := ⟨false, !![0, -1; -1, 0], true, false⟩
     labelR6 ev = .indicated ∧ deadPointQP.H = Matrix.toEuclideanLin ev.Hm ∧
@@ -167,7 +167,7 @@ theorem indicated_not_localMin_vacuous :
 active constraints not even the right condition"): at the origin of `posDiagQP`
 (`H = [[1, −2], [−2, 1]]`, `x ≥ 0`) with working face `W = {x₁ ≥ 0}`, `H` is positive definite on the
 nontrivial face `{p₁ = 0}`, the label is `kIndicated`, the point is a KKT point (the weakly active
-`x₂ ≥ 0` has zero multiplier), and it is NOT a local minimizer. Proved (statement under review). -/
+`x₂ ≥ 0` has zero multiplier), and it is NOT a local minimizer. Proved. -/
 theorem indicated_not_localMin_weak :
     let ev : R6Evidence 2 := ⟨false, !![1, -2; -2, 1], true, false⟩
     labelR6 ev = .indicated ∧ posDiagQP.H = Matrix.toEuclideanLin ev.Hm ∧
@@ -182,14 +182,13 @@ theorem indicated_not_localMin_weak :
   · rw [Set.mem_singleton_iff] at hi; subst hi; simp [posDiagQP, e]
 
 /-- **A declaration contributes nothing to the label** (r6 §1): changing only `declared` never
-changes the label (it sets only the diagnostic flag). Proved (statement under review). -/
+changes the label (it sets only the diagnostic flag). Proved. -/
 theorem declaration_irrelevant {n : ℕ} (ev : R6Evidence n) (b : Bool) :
     labelR6 { ev with declared := b } = labelR6 ev := rfl
 
 /-- **An answer can be a first-order point with label `kUnverified` despite a declaration**: the
 dead-point QP at the origin is a KKT point, the caller declared convexity (flag set), no read
-agreed, and the label is `kUnverified` (the declaration, false here, is not credited). Proved
-(statement under review). -/
+agreed, and the label is `kUnverified` (the declaration, false here, is not credited). Proved. -/
 theorem optimal_declared_unverified :
     let ev : R6Evidence 2 := ⟨false, !![0, -1; -1, 0], false, true⟩
     labelR6 ev = .unverified ∧ declaredFlag ev = true ∧ deadPointQP.KKT 0 0 ∧

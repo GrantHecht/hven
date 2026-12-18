@@ -103,7 +103,7 @@ end FT
 
 /-- **FROB-TRACK-FP, the wrong-signed denominator, in EVERY model**: if `a_lo²` rounds to `0`
 (binary64: `0 < a_lo < 2⁻⁵³⁷·⁵`) and the numerator is `≥ η`, then `a_lo ×dn a_lo = −η` and
-`T₂ < 0`, while the step does not FAIL (`a_lo > 0`). Proved (statement under review). -/
+`T₂ < 0`, while the step does not FAIL (`a_lo > 0`). Proved. -/
 theorem ft_T2_wrong_sign {m : ℕ} (I : FT m) (h0 : M.fl (I.alo M * I.alo M) = 0)
     (hN : M.η ≤ I.N2 M) : M.mulDn (I.alo M) (I.alo M) = -M.η ∧ I.T2 M < 0 :=
   M.chi_term_wrong_sign h0 hN
@@ -153,7 +153,7 @@ theorem triv_nrm2HiL_nil : trivialModel.nrm2HiL [] ≤ 1 := by
 /-- **FROB-TRACK-FP REFUTED** (T-LU r5 §3.3): with valid inputs — `B = [1]`, `‖B⁻¹‖_F² = 1 ≤ Φ_hi`,
 `α̂ = B⁻¹a`, `ẑ = B⁻ᵀe_0`, `û = B⁻¹ẑ` exactly (so the residual bounds `0` are valid), `a = [3η]` —
 the step in `trivialModel` does NOT FAIL and returns `Φ′_hi < 0 < ‖B′⁻¹‖_F²`, `B′ = [3η]`.
-Proved (statement under review). -/
+Proved. -/
 theorem ft_counterexample :
     let B : Matrix (Fin 1) (Fin 1) ℝ := 1
     let a : Fin 1 → ℝ := fun _ => 3 * trivialModel.η

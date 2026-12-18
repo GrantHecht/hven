@@ -68,7 +68,7 @@ noncomputable def dLoB (A : Matrix (Fin n) (Fin m) ℝ) (αF σ : ℝ) (a p : Fi
 (normal equation `Aᵀ(a − Ac*) = 0`, as in `certify_rank_sound`), BK-DOT for `piv_lo ≤ |aᵀp|`, and
 the group 13a `H_hi` bound `‖Aᵀp‖ ≤ H_hi`. The adopted hypothesis `ν_p > 0` holds by construction
 in the shipped code (`fp_outward.cpp:140`); nothing else is assumed of `p`, and `p = 0` lands in
-the nonpositive-numerator case. Proved (statement under review). -/
+the nonpositive-numerator case. Proved. -/
 theorem dLoB_sound (A : Matrix (Fin n) (Fin m) ℝ) (a p : Fin n → ℝ)
     (ha : ∀ i, M.rep (a i)) (hp : ∀ i, M.rep (p i))
     (hn : n ≤ 2 ^ 26) (hm : m ≤ 2 ^ 26) {σ αF : ℝ} (hσ : 0 < σ)

@@ -65,8 +65,7 @@ theorem pow_quad (k : ℕ) :
     rw [pow_succ]
     linarith
 
-/-- **The gap lemma**: `k(k+1)u²/4 ≤ Γ(k) − θ_k` for `1 ≤ k ≤ 2²⁶`. Proved (statement under
-review). -/
+/-- **The gap lemma**: `k(k+1)u²/4 ≤ Γ(k) − θ_k` for `1 ≤ k ≤ 2²⁶`. Proved. -/
 theorem gap {k : ℕ} (hk1 : 1 ≤ k) (hk : k ≤ 2 ^ 26) :
     (k : ℝ) * (k + 1) * M.u ^ 2 / 4 ≤ M.gammaUp k - M.θ k := by
   have hu := M.u_pos
@@ -98,8 +97,7 @@ theorem θ_le_half {k : ℕ} (hk : k ≤ 2 ^ 26) : M.θ k ≤ 1 / 2 :=
 
 /-! ### 2. The `nrm2_hi` floor -/
 
-/-- **The floor**: `√(s + Nη) ≤ nrm2_hi(s, N)` for `s ≥ 0` and `N ≤ 2²⁶`. Proved (statement under
-review). -/
+/-- **The floor**: `√(s + Nη) ≤ nrm2_hi(s, N)` for `s ≥ 0` and `N ≤ 2²⁶`. Proved. -/
 theorem nrm2Hi_floor {N : ℕ} (hN : N ≤ 2 ^ 26) {s : ℝ} (hs : 0 ≤ s) :
     √(s + N * M.η) ≤ M.nrm2Hi s N := by
   obtain ⟨hD0, hD⟩ := M.denom_hi hN
@@ -233,7 +231,7 @@ noncomputable def eRNoEta (κ : ℝ) (a : Fin n → ℝ) (c : Fin m → ℝ) : �
 
 /-- **`R-er-eta` is REMOVABLE**: `‖(a − Aĉ) − r̂‖ ≤ e_r` holds without the `mη√n` term, for every
 input (no case split: `ν_a ≥ √(nη)` and the gap `Γ(m+1) − θ_{m+1}` cover it). Hypotheses as
-`certify_rank_sound`. Proved (statement under review). -/
+`certify_rank_sound`. Proved. -/
 theorem rhat_err_le_eRNoEta (A : Matrix (Fin n) (Fin m) ℝ) (a : Fin n → ℝ) (c : Fin m → ℝ)
     (ha : ∀ i, M.rep (a i)) (hc : ∀ k, M.rep (c k)) (hn : n ≤ 2 ^ 26) (hm : m + 1 ≤ 2 ^ 26)
     {κ : ℝ} (hκ0 : 0 ≤ κ) (hκ : ∀ k, √(∑ i, A i k * A i k) ≤ κ) :
@@ -361,7 +359,7 @@ theorem hhatF_vn_err_θ (A : Matrix (Fin n) (Fin m) ℝ) (p : Fin n → ℝ) {α
 /-- **The `G_hi`/`H_hi` bound without the `nη√m` term**: for any vector `p` with `‖p‖ ≤ ρ` and
 `α_F ≥ ‖A‖_F`, `‖Aᵀp‖ ≤ nrm2_hi(ĥ) +up Γ(n) ×up α_F ×up ρ`. Case split: either the gap
 `(Γ(n) − θ_n)·α_F·ρ` covers the underflow term, or `α_F·ρ < 2η√m/u² ≤ √(mη) ≤ nrm2_hi(ĥ)` (the
-floor). Proved (statement under review). -/
+floor). Proved. -/
 theorem vn_AT_le_gNoEta (A : Matrix (Fin n) (Fin m) ℝ) (p : Fin n → ℝ) (hn : n ≤ 2 ^ 26)
     (hm : m ≤ 2 ^ 26) {αF ρ : ℝ} (hαF : frob A ≤ αF) (hρ : vn p ≤ ρ) :
     vn (Aᵀ *ᵥ p) ≤ M.gNoEta A αF p ρ := by
@@ -441,8 +439,7 @@ theorem vn_AT_le_gNoEta (A : Matrix (Fin n) (Fin m) ℝ) (p : Fin n → ℝ) (hn
       have := M.gammaUp_nonneg hn; rw [mul_assoc]; positivity
     linarith
 
-/-- **`R-G-eta` is REMOVABLE**: `‖Aᵀr̂‖ ≤ G_hi` without the `nη√m` term. Proved (statement under
-review). -/
+/-- **`R-G-eta` is REMOVABLE**: `‖Aᵀr̂‖ ≤ G_hi` without the `nη√m` term. Proved. -/
 theorem gHi_noEta_sound (A : Matrix (Fin n) (Fin m) ℝ) (a : Fin n → ℝ) (c : Fin m → ℝ)
     (ha : ∀ i, M.rep (a i)) (hn : n ≤ 2 ^ 26) (hm : m ≤ 2 ^ 26) {αF : ℝ} (hαF : frob A ≤ αF) :
     vn (Aᵀ *ᵥ M.rhatF A a c) ≤ M.gNoEta A αF (M.rhatF A a c) (M.rhoHi A a c) :=
@@ -450,8 +447,7 @@ theorem gHi_noEta_sound (A : Matrix (Fin n) (Fin m) ℝ) (a : Fin n → ℝ) (c 
 
 /-- **`B-H-eta` is REMOVABLE** for the bound `H_hi` exists to give: `‖Aᵀp‖ ≤ H_hi` without the
 `nη√m` term, `H_hi` as `pivot_body` computes it (`RC.cpp:393-408`: `ĥ = fl(Aᵀp)` by plain loops,
-`ν_p = nrm2_hi(p)`). The rest of B-FP (`piv_lo`, `d_lo_B`) is not formalized. Proved (statement
-under review). -/
+`ν_p = nrm2_hi(p)`). The rest of B-FP (`piv_lo`, `d_lo_B`) is not formalized. Proved. -/
 theorem hHi_noEta_sound (A : Matrix (Fin n) (Fin m) ℝ) (p : Fin n → ℝ) (hp : ∀ i, M.rep (p i))
     (hn : n ≤ 2 ^ 26) (hm : m ≤ 2 ^ 26) {αF : ℝ} (hαF : frob A ≤ αF) :
     vn (Aᵀ *ᵥ p) ≤ M.gNoEta A αF p (M.nrm2HiV p) :=
@@ -547,7 +543,7 @@ theorem gHiNoEta_le (A : Matrix (Fin n) (Fin m) ℝ) (αF : ℝ) (a : Fin n → 
 
 /-- **`R-er-eta` REMOVABLE, the whole reading**: `certify_rank` with `e_r` replaced by the mutant
 `e_r` in `d_lo`, `d_hi`, `c_hi` is still sound — hypotheses and conclusions of
-`certify_rank_sound`. Proved (statement under review). -/
+`certify_rank_sound`. Proved. -/
 theorem certify_rank_sound_eRNoEta (A : Matrix (Fin n) (Fin m) ℝ) (a : Fin n → ℝ)
     (ch : Fin m → ℝ) (ha : ∀ i, M.rep (a i)) (hch : ∀ k, M.rep (ch k))
     (hn : n ≤ 2 ^ 26) (hm : m + 1 ≤ 2 ^ 26) {σ κ αF : ℝ} (hσ : 0 < σ)
@@ -562,7 +558,7 @@ theorem certify_rank_sound_eRNoEta (A : Matrix (Fin n) (Fin m) ℝ) (a : Fin n �
       (M.gHiNoEta_le A αF a ch (by omega)))
 
 /-- **`R-G-eta` REMOVABLE, the whole reading**: `certify_rank` with `G_hi` replaced by the mutant
-`G_hi` in `d_lo` and `c_hi` is still sound. Proved (statement under review). -/
+`G_hi` in `d_lo` and `c_hi` is still sound. Proved. -/
 theorem certify_rank_sound_gHiNoEta (A : Matrix (Fin n) (Fin m) ℝ) (a : Fin n → ℝ)
     (ch : Fin m → ℝ) (ha : ∀ i, M.rep (a i)) (hch : ∀ k, M.rep (ch k))
     (hn : n ≤ 2 ^ 26) (hm : m + 1 ≤ 2 ^ 26) {σ κ αF : ℝ} (hσ : 0 < σ)
@@ -634,7 +630,7 @@ theorem η_le_u_sq_mul : 2 ^ 28 * M.η ≤ M.u ^ 2 / 2 := by
 
 /-- **`S-eG-eta` is REMOVABLE (unconditionally)**: `‖(B̂ᵀB̂ − I) − Ĝ‖_F ≤ e_G` without the
 `2nmη` term: the identity term of `T' = |B̂|ᵀ|B̂| + I` gives `(Γ(n+1) − θ_{n+1})·√m ≥ nmη`.
-Hypotheses as `frob_D_le_eG`. Proved (statement under review). -/
+Hypotheses as `frob_D_le_eG`. Proved. -/
 theorem frob_D_le_eGNoEta (A : Matrix (Fin n) (Fin m) ℝ) (X : Matrix (Fin m) (Fin m) ℝ)
     (hmm : m * m ≤ 2 ^ 26) (hnm : n * m ≤ 2 ^ 26) (hn1 : n + 1 ≤ 2 ^ 26) :
     frob ((M.bhat A X)ᵀ * M.bhat A X - 1 - M.ghat A X) ≤ M.eGNoEta A X := by
@@ -739,7 +735,7 @@ variable {n m : ℕ}
 
 /-- **`S-eG-eta` REMOVABLE, the whole certificate**: `certify_sigma_min` with the mutant `e_G` in
 `eta_hi` returns a true lower bound whenever it is defined — hypotheses of
-`certify_sigma_min_sound`. Proved (statement under review). -/
+`certify_sigma_min_sound`. Proved. -/
 theorem certify_sigma_min_sound_eGNoEta (A : Matrix (Fin n) (Fin m) ℝ)
     (X : Matrix (Fin m) (Fin m) ℝ) (αF : ℝ) (hX : ∀ k l, M.rep (X k l)) (hmm : m * m ≤ 2 ^ 26)
     (hnm : n * m ≤ 2 ^ 26) (hn1 : n + 1 ≤ 2 ^ 26) (hαF : frob A ≤ αF)
@@ -769,8 +765,7 @@ set_option maxHeartbeats 2000000 in
 /-- **`S-eB-eta`, the dichotomy**: either `‖AX̂ − B̂‖_F ≤ e_B` without the `mη√(nm)` term, or
 `g_F + e_G ≥ 1` (so `eta_hi ≥ 1` and the certificate is UNDEFINED, `RC.cpp:245`). In the second
 case `α_F ξ_F < 2⁻⁹⁰⁰`, every `|B̂_il| ≤ 2⁻⁸⁹⁸`, every `|B̂ᵀB̂|_kk ≤ δ = 2²⁸η`, so
-`|Ĝ_kk| = |fl(dot − 1)| ≥ (1 − u)(1 − δ)` and `e_G ≥ Γ(n+1) ≥ 2u`. Proved (statement under
-review). -/
+`|Ĝ_kk| = |fl(dot − 1)| ≥ (1 − u)(1 − δ)` and `e_G ≥ Γ(n+1) ≥ 2u`. Proved. -/
 theorem frob_E_le_eBNoEta_or (A : Matrix (Fin n) (Fin m) ℝ) (X : Matrix (Fin m) (Fin m) ℝ)
     (αF : ℝ) (hX : ∀ k l, M.rep (X k l)) (hmm : m * m ≤ 2 ^ 26) (hnm : n * m ≤ 2 ^ 26)
     (hn1 : n + 1 ≤ 2 ^ 26) (hαF : frob A ≤ αF) :
@@ -969,7 +964,7 @@ theorem frob_E_le_eBNoEta_or (A : Matrix (Fin n) (Fin m) ℝ) (X : Matrix (Fin m
 /-- **`S-eB-eta` REMOVABLE for DEFINED certificates**: `certify_sigma_min` with the mutant `e_B` in
 `eta_hi` returns a true lower bound whenever it is defined (`eta_hi < 1`, `sigma_lo > 0`) —
 hypotheses of `certify_sigma_min_sound`. Where the dropped term would have mattered the mutant's
-`eta_hi ≥ 1`. Proved (statement under review). -/
+`eta_hi ≥ 1`. Proved. -/
 theorem certify_sigma_min_sound_eBNoEta (A : Matrix (Fin n) (Fin m) ℝ)
     (X : Matrix (Fin m) (Fin m) ℝ) (αF : ℝ) (hX : ∀ k l, M.rep (X k l)) (hmm : m * m ≤ 2 ^ 26)
     (hnm : n * m ≤ 2 ^ 26) (hn1 : n + 1 ≤ 2 ^ 26) (hαF : frob A ≤ αF)

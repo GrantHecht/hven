@@ -61,6 +61,15 @@ Neither is derivable from
 `fl_err`/`fl_add_err` (relative-to-exact leaves a `u²|fl x|/(1−u)` second-order deficit that `η`
 cannot absorb).
 
+Platform assumptions under which the two laws, and so every group-15 theorem, describe a real
+execution:
+* round-to-nearest-even with flush-to-zero and denormals-are-zero cleared (`FpEnvGuard`; the
+  guard's AArch64 half has never been compiled);
+* no x87 extended-precision evaluation;
+* no FMA contraction and no reassociation — a requirement on the descent module, which is not yet
+  written;
+* no overflow (the `FpModel` scope: no theorem takes a no-overflow argument).
+
 The laws live HERE, in an extension, and not as fields of `FPModel`, so that no groups 9–14
 theorem changes statement: each still quantifies over the groups 9–14 model class `FPModel`,
 exactly as before group 15. Group 15's theorems quantify over `FPModelR`. The model is inhabited
@@ -124,7 +133,7 @@ noncomputable def axpyDeltaHi (xp s t : ℝ) : ℝ :=
 /-- **Claim AX, per coordinate** (design §5.5): with `t = fl(α·d)`, `s = fl(x + t)` and `x⁺` ANY
 real — the stored result after snap or clamp; every branch is covered because `c` accounts for
 `|x⁺ − s|` — the stored coordinate deviates from the ideal `y = x + αd` by at most `δ_hi`.
-Hypothesis: `x` is a stored double. Proved (statement under review). -/
+Hypothesis: `x` is a stored double. Proved. -/
 theorem axpy_coord_sound (x α d xp : ℝ) (hx : M.rep x) :
     |xp - (x + α * d)| ≤ M.axpyDeltaHi xp (M.fl (x + M.fl (α * d))) (M.fl (α * d)) := by
   set t := M.fl (α * d) with ht
@@ -264,7 +273,7 @@ item on `r_j·η` against the `N·η` necessity results: `r_j·η` IS enough for
 because the extra summand `g_j` enters the loop exactly and additions carry no absolute error
 (`fl_add_err`, the subnormal-exact-addition family) — the absolute floor comes from the `r_j`
 products only, totalling `(1 + θ)·r_j·η/2 ≤ r_j·η`; and `Γ(r_j + 1)` (not `Γ(r_j)`) is required,
-because the first product passes through `r_j + 1` roundings. Proved (statement under review). -/
+because the first product passes through `r_j + 1` roundings. Proved. -/
 theorem rowGHat_err (g : ℝ) (hg : M.rep g) (L : List (ℝ × ℝ))
     (hr : L.length + 1 ≤ 2 ^ 26) {a : ℝ} (ha : (L.map fun p => |p.1 * p.2|).sum ≤ a) :
     |M.rowGHat g L - (g + (L.map fun p => p.1 * p.2).sum)| ≤ M.epsG g L.length a := by
@@ -331,7 +340,7 @@ noncomputable def epsH (r : ℕ) (a : ℝ) : ℝ :=
 
 /-- **The `ε_h` claim** (design §5.5): `|ĥ_j − Σ_k h_k·d_k| ≤ ε_h,j`. Here `Γ(r_j)` suffices (no
 `+1`): the loop starts at `0.0`, whose first addition is exact, so the deepest term passes through
-`r_j` roundings. Proved (statement under review). -/
+`r_j` roundings. Proved. -/
 theorem rowHHat_err (L : List (ℝ × ℝ)) (hr : L.length ≤ 2 ^ 26) {a : ℝ}
     (ha : (L.map fun p => |p.1 * p.2|).sum ≤ a) :
     |M.rowHHat L - (L.map fun p => p.1 * p.2).sum| ≤ M.epsH L.length a := by
@@ -389,7 +398,7 @@ noncomputable def gammaHiF {n : ℕ} (ĝ d : Fin n → ℝ) (Pγ Dg : ℝ) : ℝ
 
 /-- **`γ ≤ γ_hi`** (design §5.5): the true slope `∇q(x)ᵀd` at the stored `x` is bounded by the
 computed `γ_hi`, given per-coordinate gradient error bounds `ε_g` (supplied by `rowGHat_err`),
-`P_γ ≥ Σ|ĝ_k d_k|` and `D_g ≥ Σ ε_g,k·|d_k|`. Proved (statement under review). -/
+`P_γ ≥ Σ|ĝ_k d_k|` and `D_g ≥ Σ ε_g,k·|d_k|`. Proved. -/
 theorem gammaHi_sound {n : ℕ} (H : Matrix (Fin n) (Fin n) ℝ) (g x d ĝ εg : Fin n → ℝ)
     {Pγ Dg : ℝ} (hn : n ≤ 2 ^ 26)
     (hg : ∀ k, |ĝ k - qGrad H g x k| ≤ εg k)
@@ -425,8 +434,7 @@ noncomputable def kappaLoF {n : ℕ} (ĥ d : Fin n → ℝ) (Pκ Dh : ℝ) : ℝ
   M.subDn (M.subDn (M.dotFl d ĥ) (M.eDot n Pκ)) Dh
 
 /-- **`κ ≤ κ_hi`** (design §5.5): given per-coordinate curvature-product error bounds `ε_h`
-(supplied by `rowHHat_err`), `P_κ ≥ Σ|d_k ĥ_k|` and `D_h ≥ Σ |d_k|·ε_h,k`. Proved (statement under
-review). -/
+(supplied by `rowHHat_err`), `P_κ ≥ Σ|d_k ĥ_k|` and `D_h ≥ Σ |d_k|·ε_h,k`. Proved. -/
 theorem kappaHi_sound {n : ℕ} (H : Matrix (Fin n) (Fin n) ℝ) (d ĥ εh : Fin n → ℝ)
     {Pκ Dh : ℝ} (hn : n ≤ 2 ^ 26)
     (hh : ∀ k, |ĥ k - (H *ᵥ d) k| ≤ εh k)
@@ -453,8 +461,7 @@ theorem kappaHi_sound {n : ℕ} (H : Matrix (Fin n) (Fin n) ℝ) (d ĥ εh : Fin
   unfold kappaHiF
   linarith
 
-/-- **`κ_lo ≤ κ`** (design §5.5): the two-sided enclosure's lower half. Proved (statement under
-review). -/
+/-- **`κ_lo ≤ κ`** (design §5.5): the two-sided enclosure's lower half. Proved. -/
 theorem kappaLo_sound {n : ℕ} (H : Matrix (Fin n) (Fin n) ℝ) (d ĥ εh : Fin n → ℝ)
     {Pκ Dh : ℝ} (hn : n ≤ 2 ^ 26)
     (hh : ∀ k, |ĥ k - (H *ᵥ d) k| ≤ εh k)
@@ -537,8 +544,7 @@ noncomputable def certP (α κhi : ℝ) : ℝ :=
   if 0 ≤ κhi then M.mulUp (M.mulUp α α) κhi else M.mulUp (M.mulDn α α) κhi
 
 /-- `α²κ ≤ P` whenever `κ ≤ κ_hi` — BOTH branches, the underflowed `α ×dn α = pred(0) = −η`
-case included (see the section header: multiplication by a negative `κ_hi`, not division). Proved
-(statement under review). -/
+case included (see the section header: multiplication by a negative `κ_hi`, not division). Proved. -/
 theorem certP_ge {α κ κhi : ℝ} (hκ : κ ≤ κhi) : α ^ 2 * κ ≤ M.certP α κhi := by
   have hα2 : 0 ≤ α ^ 2 := sq_nonneg α
   have h0 : α ^ 2 * κ ≤ α ^ 2 * κhi := mul_le_mul_of_nonneg_left hκ hα2
@@ -569,7 +575,7 @@ curvature-product error bounds (`rowGHat_err`, `rowHHat_err`), the AXPY deviatio
 `h_max ≥ |H_jk|` with `h_max ≥ 0` (it is a max of absolute values). Proof: the sketch given at review —
 `q(x⁺) − q(x) = [αγ + ½α²κ] + [∇q(y)ᵀδ + ½δᵀHδ]` with `y = x + αd`, `δ = x⁺ − y`
 (`lemmaD_identity` twice), `|∇q(y)_j| ≤ |ĝ_j| + ε_g,j + α(|ĥ_j| + ε_h,j)` and
-`|δᵀHδ| ≤ h_max·(Σ|δ_j|)²`. Proved (statement under review). -/
+`|δᵀHδ| ≤ h_max·(Σ|δ_j|)²`. Proved. -/
 theorem certified_descent_fp {n : ℕ} (H : Matrix (Fin n) (Fin n) ℝ) (hH : H.IsSymm)
     (g x d xp ĝ εg ĥ εh δ : Fin n → ℝ) {α γhi κhi hmax : ℝ}
     (hα : 0 < α)
@@ -815,7 +821,7 @@ theorem denseHHat_err (H : Matrix (Fin n) (Fin n) ℝ) (d : Fin n → ℝ)
 /-- **Theorem D-FP, end to end** for the dense shipped formulas: `T_hi(α) < 0` with every input
 computed as the design computes it — `ĝ`, `ε_g`, `ĥ`, `ε_h` by the loops, the `dot_hi` values by
 the up-accumulation, `δ_hi` by AXPY — gives exact descent of the STORED `x⁺` over the stored `x`.
-Proved (statement under review). -/
+Proved. -/
 theorem dense_descent_fp (H : Matrix (Fin n) (Fin n) ℝ) (hH : H.IsSymm)
     (g x d xp : Fin n → ℝ) {α hmax : ℝ}
     (hrepx : ∀ j, M.rep (x j)) (hrepg : ∀ j, M.rep (g j))
@@ -944,7 +950,7 @@ noncomputable def computedInputs (γhi κhi κlo γh κh : ℝ) (αmax : Option 
 /-- **The computed forms are admissible** (design §5.5 "the one step rule"): under the orientation
 `γ̂ ≤ 0`, the formula fact `κ_lo ≤ κ̂` (`kappaLoF_le_dotFl`), and a non-negative ratio test, the
 computed `StepInputs` satisfy `StepInputs.Admissible`, so every `stepRule_*` property of the ideal
-rule transfers to the computed rule. Proved (statement under review). -/
+rule transfers to the computed rule. Proved. -/
 theorem computedInputs_admissible {γhi κhi κlo γh κh : ℝ} {αmax : Option ℝ}
     (hγh : γh ≤ 0) (hκlo : κlo ≤ κh)
     (hαmax : ∀ a, αmax = some a → 0 ≤ a) :
@@ -958,8 +964,7 @@ theorem computedInputs_admissible {γhi κhi κlo γh κh : ℝ} {αmax : Option
 /-- **Safety of the computed step rule** (ideal step point): a moving step `α > 0` returned by
 `stepRule` on the computed inputs certifies `q(x + αd) < q(x)`, given true slope/curvature bounds
 `γ ≤ γ_hi`, `κ ≤ κ_hi` (groups 15b). Descent of the STORED step is Theorem D-FP
-(`certified_descent_fp`), gated by `CERT`, not by the step rule alone. Proved (statement under
-review). -/
+(`certified_descent_fp`), gated by `CERT`, not by the step rule alone. Proved. -/
 theorem computed_stepRule_descent {ι : Type*} [Fintype ι] (H : Matrix ι ι ℝ) (hH : H.IsSymm)
     (g x d : ι → ℝ) {γhi κhi κlo γh κh : ℝ} {αmax : Option ℝ}
     (hγh : γh ≤ 0) (hκlo : κlo ≤ κh)

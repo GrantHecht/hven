@@ -164,8 +164,7 @@ theorem release_slope {g : V} {a : ι → V} {W : Finset ι} {μ : ι → ℝ} (
 /-- **(i) Descent along the released direction** (GMSW §2.4): for the QP objective, at a point `x`
 stationary w.r.t. `W` with `μ_s < 0`, and any `p` on the face of `W ∖ {s}` with `a_sᵀp > 0`: there is
 `ᾱ > 0` such that for every `0 < α < ᾱ`, `q(x + αp) < q(x)`, every other working row keeps its value,
-and row `s` strictly increases (the step moves strictly off `s`, onto its feasible side). Proved
-(statement under review). -/
+and row `s` strictly increases (the step moves strictly off `s`, onto its feasible side). Proved. -/
 theorem delete_descent_step {P : QProb V ι} [Fintype ι] (hH : P.H.IsSymmetric) {x : V}
     {W : Finset ι} {μ : ι → ℝ} (hst : Stationary (P.grad x) P.a W μ) {s : ι} (hs : s ∈ W)
     (hneg : μ s < 0) {p : V} (hp : p ∈ rowNull P.a (W.erase s)) (hoff : 0 < ⟪P.a s, p⟫) :
@@ -223,7 +222,7 @@ members; the theorem does not need that), deleting `s`
 2. leaves `x` non-stationary w.r.t. `W ∖ {s}`;
 3. and admits a release direction along which a short step strictly decreases `q`, stays on the other
    working rows and moves strictly off `s`.
-Proved (statement under review). -/
+Proved. -/
 theorem delete_full_guard {P : QProb V ι} [Fintype ι] (hH : P.H.IsSymmetric) {x : V}
     {W : Finset ι} (hind : LinearIndependent ℝ (fun i : W => P.a i)) {μ : ι → ℝ}
     (st : Rep (opForm P.H)) (hN : st.N = rowNull P.a W) (hguard : st.N = st.R)

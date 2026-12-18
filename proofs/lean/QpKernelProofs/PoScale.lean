@@ -51,7 +51,7 @@ theorem Dec.abs_val (d : Dec) : |d.val| = d.m * (2 : ℝ) ^ d.e := by
   split_ifs <;> simp [abs_mul, abs_of_pos h2]
 
 /-- **PO-SCALE (a), one multiplication**: a double times `2^k` with a zero-or-normal, finite result
-is a double. Proved (statement under review). -/
+is a double. Proved. -/
 theorem pow2_mul_isDbl {v : ℝ} (hv : IsDbl v) (k : ℤ)
     (hnorm : v * (2 : ℝ) ^ k = 0 ∨ (2 : ℝ) ^ (-1022 : ℤ) ≤ |v * (2 : ℝ) ^ k|)
     (hfin : |v * (2 : ℝ) ^ k| < (2 : ℝ) ^ (1024 : ℤ)) : IsDbl (v * (2 : ℝ) ^ k) := by
@@ -190,7 +190,7 @@ theorem lin_lip (L : V →ₗ[ℝ] V) : ∃ K, 0 < K ∧ ∀ x y, dist (L x) (L 
     _ ≤ (‖Lc‖ + 1) * ‖x - y‖ := by nlinarith
 
 /-- **PO-SCALE (b), local minimizers**: `x̃` is a local minimizer of the scaled QP iff `C x̃` is one
-of the original (`C` any linear automorphism, `r_i > 0`). Proved (statement under review). -/
+of the original (`C` any linear automorphism, `r_i > 0`). Proved. -/
 theorem scale_localMin_iff (hr : ∀ i, 0 < r i) (x : V) :
     (P.scale C r).IsLocalMin x ↔ P.IsLocalMin (C x) := by
   obtain ⟨K, hK, hKl⟩ := lin_lip (C : V →ₗ[ℝ] V)
@@ -212,7 +212,7 @@ theorem scale_localMin_iff (hr : ∀ i, 0 < r i) (x : V) :
       _ < K * (δ / K) := mul_lt_mul_of_pos_left hd hK
       _ = δ := by field_simp
 
-/-- **PO-SCALE (b), strict local minimizers**. Proved (statement under review). -/
+/-- **PO-SCALE (b), strict local minimizers**. Proved. -/
 theorem scale_strictLocalMin_iff (hr : ∀ i, 0 < r i) (x : V) :
     (P.scale C r).IsStrictLocalMin x ↔ P.IsStrictLocalMin (C x) := by
   obtain ⟨K, hK, hKl⟩ := lin_lip (C : V →ₗ[ℝ] V)

@@ -267,8 +267,11 @@ theorem nrm2Hi_ge {N : ℕ} (hN : N ≤ 2 ^ 26) {S s : ℝ} (hS : 0 ≤ S)
   calc √S ≤ √(M.divUp A D) := Real.sqrt_le_sqrt (hAD.trans h2)
     _ ≤ _ := h3
 
-/-- **BK-NRM, lower** (`FO.h:87-89`): if `ŝ ≤ (1 + γ_N)·S + N·η` then `nrm2_lo(ŝ, N) ≤ √S`. The
-clamps are not needed for this inequality in the real model; they prevent `sqrt(−η) = NaN`. -/
+/-- **BK-NRM, lower** (`FO.h:87-89`): if `ŝ ≤ (1 + γ_N)·S + N·η` then `nrm2_lo(ŝ, N) ≤ √S`, for
+`nrm2Lo` WITH both of the code's clamps — the only form this theorem covers. That the clamps are
+not needed for the inequality is argued here, not proved: no clamp-free form is stated, and the real
+model cannot state one faithfully (in Lean `√` of a negative is `0`; in binary64 `sqrt(−η)` is NaN,
+which is what the clamps prevent). -/
 theorem nrm2Lo_le {N : ℕ} (hN : N ≤ 2 ^ 26) {S s : ℝ} (hS : 0 ≤ S)
     (hs : s ≤ (1 + M.gam N) * S + N * M.η) : M.nrm2Lo s N ≤ √S := by
   obtain ⟨hg, _⟩ := M.gammaUp_bounds hN
@@ -380,7 +383,7 @@ theorem sumSquares_bounds (xs : List ℝ) (hrep : ∀ x ∈ xs, M.rep x) (hN : x
     nlinarith
 
 /-- **`nrm2_hi`, `nrm2_lo` of a stored vector** (`FO.cpp:174-180`): for `N ≤ 2²⁶` doubles,
-`nrm2_lo(x) ≤ ‖x‖₂ ≤ nrm2_hi(x)`. Proved (statement under review). -/
+`nrm2_lo(x) ≤ ‖x‖₂ ≤ nrm2_hi(x)`. Proved. -/
 theorem nrm2_sound (xs : List ℝ) (hrep : ∀ x ∈ xs, M.rep x) (hN : xs.length ≤ 2 ^ 26) :
     M.nrm2Lo (M.sumSquares xs) xs.length ≤ √((xs.map fun v => v * v).sum) ∧
       √((xs.map fun v => v * v).sum) ≤ M.nrm2Hi (M.sumSquares xs) xs.length := by
@@ -390,7 +393,7 @@ theorem nrm2_sound (xs : List ℝ) (hrep : ∀ x ∈ xs, M.rep x) (hN : xs.lengt
   exact ⟨M.nrm2Lo_le hN hS0 h2, M.nrm2Hi_ge hN hS0 h1⟩
 
 /-- **BK-ABS, `sum_abs_hi`** (`FO.h:98-99`): for `N ≤ 2²⁶` doubles, `Σ|x_i| ≤ sum_abs_hi(x)`.
-Proved (statement under review). -/
+Proved. -/
 theorem sumAbsHi_ge (xs : List ℝ) (hrep : ∀ x ∈ xs, M.rep x) (hN : xs.length ≤ 2 ^ 26) :
     (xs.map fun v => |v|).sum ≤ M.sumAbsHi xs := by
   have hu := M.u_pos

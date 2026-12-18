@@ -73,7 +73,9 @@ Three further sheets have no relation of their own:
 
 `linear-algebra.md` has no relation by LA-1.
 
-`Oracles.Contract` encodes QP-1, EL-4, EL-6, SOC-4 and EV-2. The rows only HELD phases consume
+`Oracles.Contract` encodes QP-1, EL-4, EL-6, SOC-4 and EV-2 (EV-2 restricted to values
+evaluations since 2026-12-18, `contracts/README.md` correction 37: `k = .values` is a hypothesis;
+no statement changed). The rows only HELD phases consume
 are not encoded: QP-3, QP-4, EL-5, SOC-6 and SO-*. Permission rows are the absence of
 constraints.
 
@@ -553,10 +555,11 @@ major").
 
 - **QP-9 (the dispatch frame), by a per-field write census of S.** Every write site of `x`,
   `lambda_e/i`, `ev`, `delta`, the strategy mutators, `rejections_at_iterate`,
-  `counted_run_at_iterate`, `qp_failures_in_a_row`, `retry_rungs_used`, `rollback.valid`,
-  `full_step_funnel`, `resto.entries`, `resto.accepted_at_resume`, `steps_accepted`, `seed` and
-  `have_seed` was enumerated. None lies in the dispatch. `st` is local to `solve_impl_body`, and
-  the tier aliases are never assigned.
+  `counted_run_at_iterate`, `qp_failures_in_a_row`, `retry_rungs_used`, `rollback`,
+  `fs`/`full_step_funnel`, `st.resto`, `steps_accepted`, `seed` and `have_seed` was enumerated
+  (field list aligned with QP-9's row 2026-12-18; the row's anchors now list every write site).
+  None lies in the dispatch, the tier bodies or `solve_with_walk`. `st` is local to
+  `solve_impl_body`, and the tier aliases are never assigned.
 - **EQ-7 (the eqb frame), by the same census.** The eqb entry points take `st.eqb`, not `st`.
 - **FP-5 (Δ is never NaN), by the induction read write by write over FP-18.**
 - **QP-13** is new and [R]: the retry rung is fresh.
@@ -569,9 +572,10 @@ major").
 | QP-2 | the `accept_has_step` obligation, §3; [R] at `907091f84`, enforced by the answer guard (S:10893) |
 | QP-15 | the model's `p = none` reading of an optimal answer (`QpOut.p`, `ZeroStep`): not a conjunct of `Oracles.Contract`; an open code defect at `ef0cc6796` (review fix 3), ENFORCED BY CODE [R] since `69dd2182c` (S:10893 at `907091f84`; correction 35) |
 | QP-3, QP-4, EL-5, SOC-6, SO-3 | HELD P3 |
-| QP-6, QP-8, LA-4, LA-5, POL-5, SO-8, RS-6 non-negativity | absorbed by ℕ in the model |
-| KM-1 | measurement as a recorded reading |
-| KM-2 | `seedState`/`resumeState` read `h` through `Rd.toR` on a finite measurement; the docstrings say so |
+| QP-6, QP-8, LA-5, POL-5, SO-8, RS-6 non-negativity | absorbed by ℕ in the model |
+| LA-4 (not a non-negativity row; moved out of the row above 2026-12-18 at the second review) | not consumed: a QP oracle answer is any relation output; NOT ASSERTABLE since 2026-12-18 (`contracts/linear-algebra.md`) |
+| KM-1 | measurement as a recorded reading ([R] since 2026-12-18) |
+| KM-2 | `seedState`/`resumeState` read `h` through `Rd.toR` on a finite measurement; the docstrings say so ([R] since 2026-12-18; a resume's finite `h` comes from the resume gate, not from KM-2: `contracts/README.md` correction 38) |
 | EV-9, LA-6, LA-7 | permissions |
 | RS-17 "default strategy" | not consumed |
 | SOC-3 accessor | ASSERT only |

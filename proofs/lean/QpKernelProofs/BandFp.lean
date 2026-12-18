@@ -107,7 +107,7 @@ noncomputable def bandSigmaLo (ρhi ξhi : ℝ) : ℝ := M.divDn (M.subDn 1 ρhi
 `ρ_hi < 1`, `ξ_hi ≥ ‖X̂‖_F` with the adopted divisor test `ξ_hi > 0`), `B` is nonsingular and the
 computed `σ_lo` is a valid lower bound on its singular values (`σ_lo ≤ σ_min(B)`), through Theorem
 INV and Claim OUT. No sign assumption on `σ_lo` itself: if it rounds below zero the bound is
-trivially valid. Proved (statement under review). -/
+trivially valid. Proved. -/
 theorem band_sigma_lo_sound {n : Type*} [Fintype n] [DecidableEq n] [Nonempty n]
     (B Xh : Matrix n n ℝ) {ρhi ξhi : ℝ}
     (hρ : frob (Xh * B - 1) ≤ ρhi) (hρ1 : ρhi < 1) (hξ : frob Xh ≤ ξhi) (hξ0 : 0 < ξhi) :
@@ -131,7 +131,7 @@ theorem band_sigma_lo_sound {n : Type*} [Fintype n] [DecidableEq n] [Nonempty n]
 /-- **BAND-FP part (i), upper reading, one row**: on a valid row reading
 (`0 < ‖ẑ_j‖_lo ≤ ‖ẑ_j‖`, `(1 + ‖r_j‖)_hi ≥ 1 + ‖Bᵀẑ_j − e_j‖`), every valid lower bound `σ` on
 the singular values of `B` satisfies `σ ≤ (1 + ‖r_j‖)_hi /up ‖ẑ_j‖_lo` — Corollary COL plus Claim
-OUT. Proved (statement under review). -/
+OUT. Proved. -/
 theorem band_sigma_up_sound {n : Type*} [Fintype n] [DecidableEq n] {B : Matrix n n ℝ} (j : n)
     {zh : n → ℝ} {zlo num σ : ℝ} (hzlo : zlo ≤ vn zh) (hzlo0 : 0 < zlo)
     (hnum : 1 + vn (Bᵀ *ᵥ zh - Pi.single j 1) ≤ num)
@@ -152,8 +152,7 @@ theorem band_sigma_up_sound {n : Type*} [Fintype n] [DecidableEq n] {B : Matrix 
   linarith
 
 /-- **BAND-FP part (i), upper reading, the min over rows**: `σ_up := min_j` of the per-row bounds,
-over any nonempty admissible row set (rows with `‖ẑ_j‖_lo > 0`), is a valid upper bound. Proved
-(statement under review). -/
+over any nonempty admissible row set (rows with `‖ẑ_j‖_lo > 0`), is a valid upper bound. Proved. -/
 theorem band_sigma_up_min {n : Type*} [Fintype n] [DecidableEq n] {B : Matrix n n ℝ}
     {s : Finset n} (hs : s.Nonempty) (zh : n → n → ℝ) (zlo num : n → ℝ) {σ : ℝ}
     (hzlo : ∀ j ∈ s, zlo j ≤ vn (zh j)) (hzlo0 : ∀ j ∈ s, 0 < zlo j)
@@ -167,7 +166,7 @@ theorem band_sigma_up_min {n : Type*} [Fintype n] [DecidableEq n] {B : Matrix n 
 `σ_up` a valid upper bound, and the ADDED HYPOTHESIS `0 < σ_lo`, the computed `K := σ_up /up σ_lo`
 windows the singular values: `τ/K` is a valid lower bound (`τ/K ≤ σ_min(B)`) and every valid lower
 bound is `< K·τ` (`σ_min(B) < K·τ`). The hypothesis `0 < σ_lo` is NOT in the design and is
-necessary: see `band_untied_refuted`. Proved (statement under review). -/
+necessary: see `band_untied_refuted`. Proved. -/
 theorem band_window {n : Type*} [Fintype n] [DecidableEq n] {B : Matrix n n ℝ} {σlo σup τ : ℝ}
     (hlo_pos : 0 < σlo) (hτ : 0 < τ) (hb1 : σlo < τ) (hb2 : τ ≤ σup)
     (hσlo : ∀ v, σlo * vn v ≤ vn (B *ᵥ v))
@@ -210,7 +209,7 @@ noncomputable def streamSigmaLo (ρacc ξacc : ℝ) : Option ℝ :=
 /-- **PO-L2a is sound**: on valid accumulated squares (`ρ_acc ≥ ‖X̂B − I‖_F²`,
 `ξ_acc ≥ ‖X̂‖_F²`), a non-refused streamed `σ_lo` certifies `B` nonsingular and is a valid lower
 bound on its singular values. `ρ_acc < 1` is NOT assumed — the numerator guard implies
-`√ρ_acc < 1`. Proved (statement under review). -/
+`√ρ_acc < 1`. Proved. -/
 theorem streamSigmaLo_sound {n : Type*} [Fintype n] [DecidableEq n] [Nonempty n]
     (B Xh : Matrix n n ℝ) {ρacc ξacc σ : ℝ}
     (hρ : frobSq (Xh * B - 1) ≤ ρacc) (hξ : frobSq Xh ≤ ξacc)
@@ -293,8 +292,7 @@ theorem sqStream_append (L₁ L₂ : List ℝ) :
   simp [sqStream, sqStreamFrom, List.foldl_append]
 
 /-- **PO-L2a-INV, the loop invariant**: after any prefix of rows, the up-rounded accumulator
-dominates its start value plus the exact sum of squares of the per-row readings so far. Proved
-(statement under review). -/
+dominates its start value plus the exact sum of squares of the per-row readings so far. Proved. -/
 theorem sqStreamFrom_ge (L : List ℝ) :
     ∀ s : ℝ, s + (L.map fun x => x ^ 2).sum ≤ M.sqStreamFrom s L := by
   induction L with
@@ -314,8 +312,7 @@ theorem sqStream_ge (L : List ℝ) : (L.map fun x => x ^ 2).sum ≤ M.sqStream L
   simpa [sqStream] using this
 
 /-- Valid per-row readings give a valid final accumulator: if each reading `f j` dominates the
-true per-row quantity `g j ≥ 0`, the streamed accumulator dominates `Σ_j (g j)²`. Proved
-(statement under review). -/
+true per-row quantity `g j ≥ 0`, the streamed accumulator dominates `Σ_j (g j)²`. Proved. -/
 theorem sqStream_ge_sum_sq {m : ℕ} (f g : Fin m → ℝ) (hg : ∀ j, 0 ≤ g j)
     (hfg : ∀ j, g j ≤ f j) : ∑ j, g j ^ 2 ≤ M.sqStream (List.ofFn f) := by
   have h1 : ∑ j, g j ^ 2 ≤ ∑ j, f j ^ 2 := by
@@ -332,7 +329,7 @@ theorem sqStream_ge_sum_sq {m : ℕ} (f g : Fin m → ℝ) (hg : ∀ j, 0 ≤ g 
 
 /-- **The per-row reading** (T-LU r5 §3.3's residual pattern, per accepted row): the EXACT
 residual norm is bounded by the up-rounded sum of a bound on the computed residual's norm and a
-bound on the componentwise BK-DOT error vector's norm. Proved (statement under review). -/
+bound on the componentwise BK-DOT error vector's norm. Proved. -/
 theorem rowReading_ge {ι : Type*} [Fintype ι] {r rh eh : ι → ℝ} {a b : ℝ}
     (herr : ∀ k, |rh k - r k| ≤ eh k) (ha : vn rh ≤ a) (hb : vn eh ≤ b) :
     vn r ≤ M.addUp a b := by
@@ -386,7 +383,7 @@ for BAND's `K`); the complete executable form is `po_l2a_guarded_sound`. CONDITI
 `hξ` are analytic reading invariants, `hσ` the code-checkable guard outcome — the full
 classification is in `po_l2a_guarded_sound`'s docstring. The componentwise error of the DIAGONAL
 residual entry `fl(dot − 1)` needs the `m + 1`-term bound (`rowResidFl_err`), not `dotFl_err`
-alone. Proved (statement under review). -/
+alone. Proved. -/
 theorem po_l2a_sound {m : ℕ} (B Xh : Matrix (Fin m) (Fin m) ℝ)
     (rh eh : Fin m → Fin m → ℝ) (aρ bρ ξr : Fin m → ℝ) {σ : ℝ}
     (herr : ∀ j k, |rh j k - (Bᵀ *ᵥ Xh j - Pi.single j 1 : Fin m → ℝ) k| ≤ eh j k)
@@ -466,8 +463,7 @@ noncomputable def streamSigmaLoGuarded (ρacc ξacc : ℝ) : Option ℝ :=
   else if M.divDn (M.subDn 1 (M.sqrtUp ρacc)) (M.sqrtUp ξacc) ≤ 0 then none
   else some (M.divDn (M.subDn 1 (M.sqrtUp ρacc)) (M.sqrtUp ξacc))
 
-/-- The guarded conversion is exactly the unguarded one filtered by `σ_lo > 0`. Proved (statement
-under review). -/
+/-- The guarded conversion is exactly the unguarded one filtered by `σ_lo > 0`. Proved. -/
 theorem streamSigmaLoGuarded_eq_some_iff (ρacc ξacc σ : ℝ) :
     M.streamSigmaLoGuarded ρacc ξacc = some σ ↔ M.streamSigmaLo ρacc ξacc = some σ ∧ 0 < σ := by
   unfold streamSigmaLoGuarded streamSigmaLo
@@ -490,7 +486,7 @@ theorem streamSigmaLoGuarded_eq_some_iff (ρacc ξacc σ : ℝ) :
         · exact fun h => h.1
 
 /-- [CHANGED 2026-12-14, G16 review] The guard is load-bearing: whenever the unguarded conversion
-returns a non-positive `σ_lo`, the guarded one is UNRESOLVED. Proved (statement under review). -/
+returns a non-positive `σ_lo`, the guarded one is UNRESOLVED. Proved. -/
 theorem streamSigmaLoGuarded_refuses {ρacc ξacc σ : ℝ}
     (hs : M.streamSigmaLo ρacc ξacc = some σ) (hσ : σ ≤ 0) :
     M.streamSigmaLoGuarded ρacc ξacc = none := by
@@ -503,7 +499,7 @@ theorem streamSigmaLoGuarded_refuses {ρacc ξacc σ : ℝ}
 
 /-- [CHANGED 2026-12-14, G16 review] **The guarded conversion is sound**: on valid accumulated
 squares, a non-refused GUARDED `σ_lo` is STRICTLY POSITIVE, certifies `B` nonsingular, and is a
-valid lower bound on its singular values. Proved (statement under review). -/
+valid lower bound on its singular values. Proved. -/
 theorem streamSigmaLoGuarded_sound {n : Type*} [Fintype n] [DecidableEq n] [Nonempty n]
     (B Xh : Matrix n n ℝ) {ρacc ξacc σ : ℝ}
     (hρ : frobSq (Xh * B - 1) ≤ ρacc) (hξ : frobSq Xh ≤ ξacc)
@@ -534,7 +530,7 @@ at the pin `61aad73a5` — and the per-row readings are hypotheses. Every remain
 * `m ≥ 1` is NOT a hypothesis: `m = 0` makes `hσ` absurd (the empty nucleus is refused, whereas
   other rank paths use the `σ = +∞` convention — the caller must handle it explicitly).
 Consistency model: `po_l2a_guarded_consistent` (`G16Models.lean`; the guarded conversion returns
-`some σ`, `σ > 0`). Proved (statement under review). -/
+`some σ`, `σ > 0`). Proved. -/
 theorem po_l2a_guarded_sound {m : ℕ} (B Xh : Matrix (Fin m) (Fin m) ℝ)
     (rh eh : Fin m → Fin m → ℝ) (aρ bρ ξr : Fin m → ℝ) {σ : ℝ}
     (herr : ∀ j k, |rh j k - (Bᵀ *ᵥ Xh j - Pi.single j 1 : Fin m → ℝ) k| ≤ eh j k)
@@ -554,8 +550,7 @@ term, so its error is BK-DOT with `m + 1` terms and absolute sum `Σ|B_lk ẑ_jl
 (`dotFl_sub_one_err`, group 9's `Ĝ` diagonal). This discharges `herr` for the concrete residual;
 the analytic input is the `P_jk` reading. -/
 
-/-- BK-DOT for `fl(dot − 1)` through `e_dot`: the `m + 1`-term bound. Proved (statement under
-review). -/
+/-- BK-DOT for `fl(dot − 1)` through `e_dot`: the `m + 1`-term bound. Proved. -/
 theorem dotFl_sub_one_err_le_eDot {K : ℕ} (hK : K + 1 ≤ 2 ^ 26) (a b : Fin K → ℝ) {P : ℝ}
     (hP : ∑ k, |a k * b k| + 1 ≤ P) :
     |M.fl (M.dotFl a b - 1) - (∑ k, a k * b k - 1)| ≤ M.eDot (K + 1) P := by
@@ -590,7 +585,7 @@ noncomputable def rowResidErr (m : ℕ) (P : ℝ) {mm : ℕ} (j k : Fin mm) : �
 
 /-- [CHANGED 2026-12-14, G16 review, item 4] **The concrete residual's componentwise error,
 diagonal `−1` rounding included**: for `P_jk ≥ Σ_l |B_lk ẑ_jl|` (`+ 1` on the diagonal) and
-`m + 1 ≤ 2²⁶`, `|r̂_jk − (Bᵀẑ_j − e_j)_k| ≤ ê_jk`. Proved (statement under review). -/
+`m + 1 ≤ 2²⁶`, `|r̂_jk − (Bᵀẑ_j − e_j)_k| ≤ ê_jk`. Proved. -/
 theorem rowResidFl_err {m : ℕ} (hm : m + 1 ≤ 2 ^ 26) (B Xh : Matrix (Fin m) (Fin m) ℝ)
     (P : Fin m → Fin m → ℝ)
     (hP : ∀ j k, ∑ l, |B l k * Xh j l| + (if k = j then 1 else 0) ≤ P j k) (j k : Fin m) :
@@ -617,8 +612,7 @@ theorem rowResidFl_err {m : ℕ} (hm : m + 1 ≤ 2 ^ 26) (B Xh : Matrix (Fin m) 
 hypotheses: model axioms (`M`); the code-checkable cap `m + 1 ≤ 2²⁶` and the guard outcome `hσ`;
 the analytic readings `hP` (`P_jk`, e.g. a `dot_hi`/`sum_abs_hi` value), `ha`, `hb`, `hξ` (the
 concrete `nrm2_hi` values qualify by `nrm2_sound`). CONDITIONAL SCHEMA: no C++ procedure is
-covered. Consistency model: `po_l2a_guarded_concrete_consistent` (`G16Models.lean`). Proved
-(statement under review). -/
+covered. Consistency model: `po_l2a_guarded_concrete_consistent` (`G16Models.lean`). Proved. -/
 theorem po_l2a_guarded_concrete {m : ℕ} (hm : m + 1 ≤ 2 ^ 26) (B Xh : Matrix (Fin m) (Fin m) ℝ)
     (P : Fin m → Fin m → ℝ)
     (hP : ∀ j k, ∑ l, |B l k * Xh j l| + (if k = j then 1 else 0) ≤ P j k)
@@ -640,7 +634,7 @@ readings in `trivialModel` on the nonsingular `1×1` basis `B = [η]` with exact
 design's `τ_B = 1.85·10⁻¹¹` — give verdict BAND (`ρ_hi < ½`, `σ_lo < τ_B ≤ σ_up`), part (i)
 intact, yet `σ_lo = (1 −dn 0) /dn η⁻¹ = −η² < 0` (the quotient `η(1−η)` rounds DOWN by a whole
 `η`), `K = σ_up /up σ_lo < 0`, and the window's upper claim `σ_min(B) < K·τ_B` fails: `0` is a
-valid lower bound on the singular values and `K·τ_B < 0`. Proved (statement under review). -/
+valid lower bound on the singular values and `K·τ_B < 0`. Proved. -/
 theorem band_untied_refuted :
     ∃ (B Xh : Matrix (Fin 1) (Fin 1) ℝ) (zh : Fin 1 → ℝ) (ρhi ξhi zlo num τ : ℝ),
       -- valid rF readings:

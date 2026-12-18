@@ -210,7 +210,7 @@ theorem eventually_dist_lt (x p : V) {δ : ℝ} (hδ : 0 < δ) :
   exact hcont.eventually (gt_mem_nhds hδ)
 
 /-- **T0, necessity** (T-CC §1; FGM §2.6 C2): at a KKT point that is a local minimizer, `pᵀHp ≥ 0`
-on the critical cone. Proved (statement under review). -/
+on the critical cone. Proved. -/
 theorem curv_nonneg_of_localMin (hH : P.H.IsSymmetric) {x : V} {μ : ι → ℝ} (hK : P.KKT x μ)
     (hmin : P.IsLocalMin x) {p : V} (hp : P.Crit x μ p) : 0 ≤ ⟪p, P.H p⟫ := by
   obtain ⟨hx, δ, hδ, hloc⟩ := hmin
@@ -231,7 +231,7 @@ theorem not_localMin_of_negcurv (hH : P.H.IsSymmetric) {x : V} {μ : ι → ℝ}
   fun hmin => absurd (curv_nonneg_of_localMin hH hK hmin hp) (not_le.mpr hneg)
 
 /-- **T0s, necessity** (T-CC §1; §6 item 4 `not_strict_of_flat_critical`): at a strict local
-minimizer, `pᵀHp > 0` for every nonzero critical `p`. Proved (statement under review). -/
+minimizer, `pᵀHp > 0` for every nonzero critical `p`. Proved. -/
 theorem curv_pos_of_strictLocalMin (hH : P.H.IsSymmetric) {x : V} {μ : ι → ℝ} (hK : P.KKT x μ)
     (hmin : P.IsStrictLocalMin x) {p : V} (hp : P.Crit x μ p) (hp0 : p ≠ 0) :
     0 < ⟪p, P.H p⟫ := by
@@ -286,8 +286,7 @@ theorem abs_inner_H_le (H : V →ₗ[ℝ] V) (u : V) :
 
 /-- **T0s, sufficiency** (T-CC §1; GMSW (2.2) is its special case): a KKT point with `pᵀHp > 0` on
 `C \ {0}` is a strict local minimizer. No closedness or extra hypothesis is needed: the proof is a
-compactness argument on the unit sphere of the (closed) feasible-direction cone. Proved (statement
-under review). -/
+compactness argument on the unit sphere of the (closed) feasible-direction cone. Proved. -/
 theorem strictLocalMin_of_curv_pos (hH : P.H.IsSymmetric) {x : V} {μ : ι → ℝ} (hK : P.KKT x μ)
     (hpos : ∀ p, P.Crit x μ p → p ≠ 0 → 0 < ⟪p, P.H p⟫) : P.IsStrictLocalMin x := by
   set g := P.grad x
@@ -344,7 +343,7 @@ theorem strictLocalMin_of_curv_pos (hH : P.H.IsSymmetric) {x : V} {μ : ι → �
       nlinarith
     nlinarith [mul_le_mul_of_nonneg_left hLm hs.le, mul_le_mul_of_nonneg_left hqM (sq_nonneg s)]
 
-/-- **T0s** (T-CC §1) as an equivalence at a KKT point. Proved (statement under review). -/
+/-- **T0s** (T-CC §1) as an equivalence at a KKT point. Proved. -/
 theorem strictLocalMin_iff (hH : P.H.IsSymmetric) {x : V} {μ : ι → ℝ} (hK : P.KKT x μ) :
     P.IsStrictLocalMin x ↔ ∀ p, P.Crit x μ p → p ≠ 0 → 0 < ⟪p, P.H p⟫ :=
   ⟨fun h _ hp hp0 => curv_pos_of_strictLocalMin hH hK h hp hp0, strictLocalMin_of_curv_pos hH hK⟩
@@ -355,7 +354,7 @@ theorem strictLocalMin_iff (hH : P.H.IsSymmetric) {x : V} {μ : ι → ℝ} (hK 
 `strict_min_of_pd_on_strong_null`): at a KKT point, if for some index set `Pset` every non-equality
 member has a positive multiplier and `H` is positive definite on `{p : a_iᵀp = 0, i ∈ Pset}`, the
 point is a strict local minimizer. (Multipliers outside `Pset` are allowed; `Pset` need not contain
-the equalities.) Proved (statement under review). -/
+the equalities.) Proved. -/
 theorem strictLocalMin_of_pd_on_null (hH : P.H.IsSymmetric) {x : V} {μ : ι → ℝ}
     (hK : P.KKT x μ) (Pset : Set ι) (hμP : ∀ i ∈ Pset, i ∉ P.E → 0 < μ i)
     (hpd : ∀ p, (∀ i ∈ Pset, ⟪P.a i, p⟫ = 0) → p ≠ 0 → 0 < ⟪p, P.H p⟫) :
@@ -369,7 +368,7 @@ theorem strictLocalMin_of_pd_on_null (hH : P.H.IsSymmetric) {x : V} {μ : ι →
 /-- **5b, strict-complementarity variant of O1**: every ACTIVE inequality (idle ones outside the
 working set included) has a positive multiplier and `H` is positive definite on the null space of
 the active rows ⇒ strict local minimizer. This hypothesis is STRONGER than design O1; the design's
-O1 is `O1_strictLocalMin_design`. Proved (statement under review). -/
+O1 is `O1_strictLocalMin_design`. Proved. -/
 theorem O1_strictLocalMin (hH : P.H.IsSymmetric) {x : V} {μ : ι → ℝ} (hK : P.KKT x μ)
     (hsc : ∀ i, i ∉ P.E → P.Active x i → 0 < μ i)
     (hpd : ∀ p, (∀ i, P.Active x i → ⟪P.a i, p⟫ = 0) → p ≠ 0 → 0 < ⟪p, P.H p⟫) :
@@ -377,10 +376,11 @@ theorem O1_strictLocalMin (hH : P.H.IsSymmetric) {x : V} {μ : ι → ℝ} (hK :
   strictLocalMin_of_pd_on_null hH hK {i | P.Active x i} (fun i hi hE => hsc i hE hi)
     (fun p hp hp0 => hpd p hp hp0)
 
-/-- **O1 as the design states it** (T-CC §3.2 O1): first-order certificate (KKT, multipliers supported
-on the working set `W`), `t = 0` (every inequality member of `W` has a positive multiplier), and `H`
-positive definite on `null(A_W)` ⇒ strict local minimizer (GMSW (2.2) with `P = W`). Idle active
-constraints outside `W` need no positive multiplier. Proved (statement under review). -/
+/-- **O1 as the design states it** (T-CC §3.2 O1): first-order certificate (KKT; support of the
+multipliers on the working set `W`, as in the design, is not needed), `t = 0` (every inequality
+member of `W` has a positive multiplier), and `H` positive definite on `null(A_W)` ⇒ strict local
+minimizer (GMSW (2.2) with `P = W`). The theorem is thus more general than the design statement.
+Idle active constraints outside `W` need no positive multiplier. Proved. -/
 theorem O1_strictLocalMin_design (hH : P.H.IsSymmetric) {x : V} {μ : ι → ℝ} (hK : P.KKT x μ)
     (W : Set ι) (ht0 : ∀ i ∈ W, i ∉ P.E → 0 < μ i)
     (hpd : ∀ p, (∀ i ∈ W, ⟪P.a i, p⟫ = 0) → p ≠ 0 → 0 < ⟪p, P.H p⟫) :
@@ -394,8 +394,7 @@ def strongPart (W : Set ι) (μ : ι → ℝ) : Set ι := {i ∈ W | i ∈ P.E �
 /-- **5d / O2 exactly as T-CC §3.2 states it**: first-order certificate (KKT, multipliers supported
 on the working set `W`), `t = |W₀| > 0`, and `H` positive definite on the enlarged face
 `null(A_{W₊})` obtained by releasing ALL weak members simultaneously ⇒ strict local minimizer.
-TRUE as stated (the hypothesis `t > 0` is not used; A2 is not needed). Proved (statement under
-review). -/
+TRUE as stated (the hypothesis `t > 0` is not used; A2 is not needed). Proved. -/
 theorem O2_strictLocalMin (hH : P.H.IsSymmetric) {x : V} {μ : ι → ℝ} (hK : P.KKT x μ)
     (W : Set ι) (_hsupp : ∀ i, μ i ≠ 0 → i ∈ W)
     (_ht : ∃ j ∈ W, j ∉ P.E ∧ μ j = 0)
@@ -410,7 +409,7 @@ theorem O2_strictLocalMin (hH : P.H.IsSymmetric) {x : V} {μ : ι → ℝ} (hK :
 
 /-- **5c / O3** (T-CC §3.2 O3; §6 item 3 `global_min_of_convex_kkt`): if `H` is positive semidefinite
 on the whole space, every KKT point is a global minimizer, whatever the multipliers (and whatever
-`t`). Proved (statement under review). -/
+`t`). Proved. -/
 theorem O3_globalMin (hH : P.H.IsSymmetric) (hpsd : ∀ p, 0 ≤ ⟪p, P.H p⟫) {x : V} {μ : ι → ℝ}
     (hK : P.KKT x μ) : P.IsGlobalMin x := by
   refine ⟨hK.1, fun y hy => ?_⟩
@@ -433,7 +432,7 @@ noncomputable def perturbed (P : QProb V ι) (x : V) (μ : ι → ℝ) (W : Set 
 /-- **Lemma BW** (T-CC §3.1; §6 item 1 `kkt_perturbed`): if `x` satisfies every non-working row, and
 the stored multiplier vector `μ̃` is non-negative off `E` and supported on the working set `W`, then
 `x` is an EXACT KKT point of the perturbed QP `QP(r)` with multipliers `μ̃`. (Zeroing weak entries of
-`μ̃` is covered: any such `μ̃` qualifies.) Proved (statement under review). -/
+`μ̃` is covered: any such `μ̃` qualifies.) Proved. -/
 theorem kkt_perturbed (P : QProb V ι) {x : V} {μ : ι → ℝ} (W : Set ι)
     (hrest : ∀ i, i ∉ W → (i ∈ P.E → ⟪P.a i, x⟫ = P.b i) ∧ (i ∉ P.E → P.b i ≤ ⟪P.a i, x⟫))
     (hsign : ∀ i, i ∉ P.E → 0 ≤ μ i) (hsupp : ∀ i, μ i ≠ 0 → i ∈ W) :
@@ -452,8 +451,7 @@ theorem kkt_perturbed (P : QProb V ι) {x : V} {μ : ι → ℝ} (W : Set ι)
 /-- **Lemma KKT-DEC** (T-CC §4 "the curvature conjunct"; §6 item 9 `kkt_model_decrease`): for the step
 QP `min gᵀd + ½dᵀHd` s.t. `Ad ≥ b` (equality rows allowed), at ANY KKT point `(d, μ)` at which the
 zero step is feasible, the model change is `m(d) = q(d) − q(0) ≤ −½dᵀHd`. (`H` need not be
-symmetric.) Proved (statement under
-review). -/
+symmetric.) Proved. -/
 theorem kkt_model_decrease {d : V} {μ : ι → ℝ} (hK : P.KKT d μ)
     (h0 : P.Feasible 0) : P.q d - P.q 0 ≤ -(1 / 2 * ⟪d, P.H d⟫) := by
   have hq0 : P.q 0 = 0 := by simp [q]
@@ -530,7 +528,7 @@ shipped engine's zero-multiplier probe "One-at-a-time is the KNOWN REMAINING app
 3. releasing `x₂ ≥ 0` alone leaves `{p₁ = 0}`, on which `pᵀHp` is identically `0`;
 4. yet `x = (t, t)` is feasible for `0 < t ≤ 1` with `q = −t² < 0 = q(0)`;
 5. so the origin is NOT a local minimizer (`(1,1)` is a critical direction of curvature `−2`).
-Proved (statement under review). -/
+Proved. -/
 theorem one_at_a_time_release_insufficient :
     deadPointQP.H.IsSymmetric ∧ deadPointQP.KKT 0 0 ∧
     (∀ p : R2, ⟪deadPointQP.a 1, p⟫ = 0 → ⟪p, deadPointQP.H p⟫ = 0) ∧
@@ -580,8 +578,7 @@ theorem posDiagQP_symm : posDiagQP.H.IsSymmetric := by
 
 /-- **5e, second fixture** (T-CC §4, §3.3 oracle list): even an EXACT single-release test sees
 POSITIVE curvature on each single-release face (`pᵀHp = p₁²`, resp. `p₂²`), yet `(1,1)` is a critical
-direction with curvature `−2`: the origin is not a local minimizer. Proved (statement under
-review). -/
+direction with curvature `−2`: the origin is not a local minimizer. Proved. -/
 theorem single_release_positive_but_not_min :
     posDiagQP.KKT 0 0 ∧
     (∀ p : R2, ⟪posDiagQP.a 1, p⟫ = 0 → p ≠ 0 → 0 < ⟪p, posDiagQP.H p⟫) ∧
@@ -624,7 +621,7 @@ noncomputable def ascentQP (Δ : ℝ) : QProb ℝ (Fin 2) where
 for `1 < Δ < 2`, `d = −Δ` is a KKT point with strictly complementary multiplier `Δ − 1 > 0` that
 satisfies GMSW (2.2) (O1: the face `{p : p = 0}` is trivially positive definite), hence a STRICT local
 minimizer; the zero step is feasible; and yet `q(−Δ) = Δ − Δ²/2 > 0 = q(0)`: an ascent step. TRUE.
-Proved (statement under review). -/
+Proved. -/
 theorem strict_min_can_ascend {Δ : ℝ} (h1 : 1 < Δ) (h2 : Δ < 2) :
     (ascentQP Δ).IsStrictLocalMin (-Δ) ∧ (ascentQP Δ).Feasible 0 ∧
       (ascentQP Δ).q 0 < (ascentQP Δ).q (-Δ) := by

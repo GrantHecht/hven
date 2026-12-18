@@ -134,7 +134,7 @@ variable (M : FPModel)
 FAIL set, decided 2026-12-14): on valid inputs — `B` nonsingular, `Φ_hi ≥ ‖B⁻¹‖_F²`, true residual
 bounds, entries of `α̂, ẑ, û` finite doubles, `m ≤ 2²⁶` — a non-FAIL step certifies `B′`
 nonsingular and returns `Φ′_hi ≥ ‖B′⁻¹‖_F²`. No-overflow executions only (module docstring).
-Proved (statement under review). -/
+Proved. -/
 theorem stepFix_sound {m : ℕ} (I : FT m) {B : Matrix (Fin m) (Fin m) ℝ} (hB : IsUnit B.det)
     (a : Fin m → ℝ) (hm : m ≤ 2 ^ 26)
     (hrepα : ∀ i, M.rep (I.αh i)) (hrepz : ∀ i, M.rep (I.zh i)) (hrepu : ∀ i, M.rep (I.uh i))

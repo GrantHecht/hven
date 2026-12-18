@@ -58,7 +58,7 @@ nonsingular with `Φ_old ≥ ‖B_old⁻¹‖_F²`, positive scalings, `ρ_s ≤
 `γ_s ≤ min C_new/C_old`, `ε ≥ ‖E‖₂` with `ε ≥ 0`), a non-refused `weylBound` certifies `B_new`
 nonsingular and `‖B_new⁻¹‖_F² ≤ bound`: the FP guard `t < 1` implies the exact premise
 `√Φ̃·ε < 1`, and the bound upper-bounds the exact `Φ̃/(1 − √Φ̃·ε)²` by Claim OUT at each directed
-operation. Proved (statement under review). -/
+operation. Proved. -/
 theorem weylBound_sound {n : Type*} [Fintype n] [DecidableEq n]
     (rO rN cO cN : n → ℝ) (hrO : ∀ i, 0 < rO i) (hrN : ∀ i, 0 < rN i)
     (hcO : ∀ i, 0 < cO i) (hcN : ∀ i, 0 < cN i) (AO AN : Matrix n n ℝ)
