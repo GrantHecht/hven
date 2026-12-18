@@ -70,6 +70,8 @@ import GlobalizationProofs.SqpDriverP5Count
 import GlobalizationProofs.SqpDriverP5Zero
 import GlobalizationProofs.SqpDriverP5Inf
 import GlobalizationProofs.SqpDriverZeroTolWitness
+import GlobalizationProofs.SqpDriverP5Witness2D
+import GlobalizationProofs.SqpDriverP5Witness2DApply
 import GlobalizationProofs.IpmLineSearchTermination
 import GlobalizationProofs.IpmLineSearchConsistency
 import GlobalizationProofs.IpmV021Soc
