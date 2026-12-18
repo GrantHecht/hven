@@ -1,6 +1,6 @@
 # Contract sheet: floating-point evaluation of the driver's own arithmetic
 
-Code pin `907091f84` (re-pinned from `ef0cc6796` on 2026-12-17, README correction 35). P0 APPROVED (2026-12-14); P1 revisions UNREVIEWED. Abbreviations are in `README.md`.
+Code pin `907091f84` (re-pinned from `ef0cc6796` on 2026-12-17, README correction 35). P0 APPROVED (2026-12-14); P1 revisions REVIEWED 2026-12-18 (second independent review). Abbreviations are in `README.md`.
 
 ## Scope
 

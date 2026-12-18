@@ -131,7 +131,10 @@ not read).
 ## Tolerance gaps (PROCESS rule 7)
 
 * ℝ width (FP-11) and ℝ `h` (FP-9); `measV` reads `Rd.toR`, so a NaN reads `0`. No judged path
-  reads a NaN (FC:51-52); a resume's `h_r` is finite under `kktFin` (KM-2 [I]).
+  reads a NaN (FC:51-52); a resume's `h_r` is finite by the resume gate, not by KM-2 (corrected
+  2026-12-18, `contracts/README.md` correction 38: an l1 sum of finite entries can overflow,
+  S:678-692): the feasible arm bounds every `|cE_i|` and every positive `cI_j` by `feasTol`
+  (S:8567), and the reduction arm bounds `h_r` by `rrr · h_in` (S:8576).
 * **The trial-family reading** (`runLS`): `α` indexes the trials of one run, it is not a step size.
   The KLV switching test (10) does not read `α`, so the reading is sound for the funnel; it would
   not be for a W&B05 (9) switching test, so the filter strategy does not inherit SR-2.
