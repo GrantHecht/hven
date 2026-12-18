@@ -3730,21 +3730,25 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
                       this->bounds_,
                       &this->bound_duals_,
                       &this->nested_ls_};
-    // The experimental minimum-step ladder (`ipm.line_search_alpha_min`, default off) and the
-    // report the main step's ladder leaves for the line-search counters below.
+    // The experimental minimum-step ladder (`ipm.line_search_alpha_min`, on by default since 0.2.1;
+    // an unset key is off under kClassicMerit) and the report the main step's ladder leaves for
+    // the line-search counters below.
     ctx.alpha_min_ladder_ = this->experimental_.line_search_alpha_min;
     // The experimental free-mode centring safeguard (`ipm.free_mu_sigma_min`, default 0 = off).
     ctx.free_mu_sigma_min_ = this->experimental_.free_mu_sigma_min;
     // The barrier floor's caller-unit complementarity term (`ipm.gradient_scaling`).
     if (this->grad_scaling_.active) [[unlikely]]
         ctx.mu_floor_compl_tol_ = kCallerComplInfTol * std::abs(this->solve_obj_scale_);
-    // The experimental barrier model slope (`ipm.barrier_model_slope`, default off).
+    // The experimental barrier model slope (`ipm.barrier_model_slope`, on by default since 0.2.1;
+    // an unset key is off under kClassicMerit).
     ctx.barrier_model_slope_ = this->experimental_.barrier_model_slope;
-    // The experimental slack completion rule (`ipm.slack_reset_rule`, default 0 = kReset).
+    // The experimental slack completion rule (`ipm.slack_reset_rule`, 2 = kNone by default since
+    // 0.2.1; an unset key is 0 = kReset, the v0.2.0 rule, under kClassicMerit).
     ctx.slack_reset_rule_ = this->slack_reset_rule();
     // The fraction to the boundary (re-set after every barrier update; see fraction_to_boundary).
     ctx.fraction_to_boundary_ = this->fraction_to_boundary(mu);
     ctx.slack_relaxation_ = this->slack_relaxation();
+    ctx.slack_relaxation_store_ = &this->slack_relaxation_;
     // Under the minimum-step ladder a second-order correction runs inside the main ladder, right
     // after its first trial (W&B 2006 A-5.4 to A-5.10), not after the whole ladder.
     if (this->experimental_.line_search_alpha_min && this->soc_link_ != nullptr) {
@@ -6415,10 +6419,10 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
         // above: an accepted first trial, a second-order correction, an extended
         // backtrack, a restoration dispatch or a re-center (both alpha = 0), and
         // the watchdog revert (which restores its snapshot into XSL -- and, so
-        // the pair stays consistent, its snapshot of the bound multipliers too --
-        // and leaves alpha = 0). The dual fraction is alpha*alphad, matching the
-        // damping the KKT dual blocks took inside compute_step and the elastic
-        // commit below (alphad itself under the experimental
+        // the pair stays consistent, its snapshot of the bound multipliers and
+        // the slack-bound relaxations too -- and leaves alpha = 0). The dual fraction is
+        // alpha*alphad, matching the damping the KKT dual blocks took inside compute_step and the
+        // elastic commit below (alphad itself under the experimental
         // `ipm.undamped_bound_multiplier_step`); on the alpha = 0 paths the multipliers do not
         // move, and the kappa_sigma clamp simply re-projects whatever x and z now are.
         //
@@ -6483,6 +6487,8 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
                     rollback_slack_relaxation = this->slack_relaxation_;
                     rollback_relaxation_saved = true;
                 }
+                // And the watchdog's, the first time a commit inside its window relaxes a bound.
+                this->recovery_->note_slack_relaxation(this->slack_relaxation_);
                 if (this->slack_relaxation_.size() != this->slack_vars_)
                     this->slack_relaxation_.setZero(this->slack_vars_);
                 detail::relax_tiny_slacks(s, v_xsl.iq_lmults(), step_mu, this->slack_relaxation_);

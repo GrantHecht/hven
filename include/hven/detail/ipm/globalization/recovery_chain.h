@@ -112,23 +112,32 @@ class RecoveryChain {
     /// persistent state here.
     virtual void reset() = 0;
 
-    /// @brief Restoration is about to be entered at the current iterate: a watchdog whose trial
-    /// window is open (armed, or closed by this very rejection's progress reading) cancels by
-    /// reverting XSL and the bound multipliers to its reference point, and the entry is not made
-    /// -- the reference point, not a relaxed trial point, is where the method continues (Ipopt
-    /// BacktrackingLineSearch::FindAcceptableTrialPoint: StopWatchDog before any restoration
-    /// call). Returns whether it reverted; the caller then leaves alpha = 0. Default: no
-    /// watchdog, nothing to cancel.
     /// Whether a watchdog window is open (Ipopt in_watchdog_): no second-order correction is
     /// tried inside one (Ipopt DoBacktrackingLineSearch breaks before TrySecondOrderCorrection).
     /// Default: no watchdog.
     virtual bool in_watchdog() const { return false; }
 
+    /// @brief Restoration is about to be entered at the current iterate: a watchdog whose trial
+    /// window is open (armed, or closed by this very rejection's progress reading) cancels by
+    /// reverting XSL, the bound multipliers and the slack-bound relaxations to its reference point,
+    /// and the entry is not made -- the reference point, not a relaxed trial point, is where the
+    /// method continues (Ipopt BacktrackingLineSearch::FindAcceptableTrialPoint: StopWatchDog
+    /// before any restoration call). Returns whether it reverted; the caller then leaves alpha = 0.
+    /// Default: no watchdog, nothing to cancel.
     virtual bool cancel_watchdog(Eigen::VectorXd &XSL, SolverContext &ctx) {
         (void)XSL;
         (void)ctx;
         return false;
     }
+
+    /// @brief The commit is about to relax a tiny slack's bound (experimental
+    /// `ipm.slack_reset_rule` 2): @p relax is the solver's relaxation vector as it stands (empty
+    /// when the solve has relaxed nothing yet). An open watchdog window keeps the first such copy
+    /// with its reference point and puts it back (SolverContext::slack_relaxation_store_) when it
+    /// reverts or cancels, so the reference point's completed residual g + s - relax is the one it
+    /// was saved with. Called only when a bound is relaxed: a window that relaxes nothing copies
+    /// nothing. Default: no watchdog, nothing to keep.
+    virtual void note_slack_relaxation(const Eigen::VectorXd &relax) { (void)relax; }
 };
 
 /// @brief Recovery-dispatch gate: the chain is driven only when the step

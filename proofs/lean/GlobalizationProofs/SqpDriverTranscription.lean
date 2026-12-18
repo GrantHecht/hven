@@ -1,10 +1,10 @@
 import GlobalizationProofs.SqpDriverCases
 
 /-!
-# The SQP driver transition model, P1 long push: transcription lemmas (pin ef0cc6796)
+# The SQP driver transition model, P1 long push: transcription lemmas (pin 907091f84)
 
 Status: **P1 long push. REVIEWED 2026-12-16 (independent review @ d1741ec25 and dc1f9c46c;
-lead check @ 0c1ffb925)** (PROCESS rule 2). Code pin `ef0cc6796` (tag `v0.2.0`).
+lead check @ 0c1ffb925)** (PROCESS rule 2). Code pin `907091f84` (v0.2.1 release candidate; re-pinned from `ef0cc6796` (tag `v0.2.0`) on 2026-12-17, `contracts/README.md` correction 35).
 
 One lemma per `Major` constructor (26) and a group for the restoration shell (`restoStep`).
 
@@ -34,9 +34,9 @@ variable {σ : Sig} {cfg : Cfg} {O : Oracles σ} {s : DState σ} {o : Outcome σ
 
 /-! ## 1. The 26 leaves -/
 
-/-- **N1, `ROLLBACK/MEASURE`** (push S:9447; caller S:9494; lambda S:9433-9473). Guard
-`¬kf ∧ rb`. INVALIDATED BY: a change to the rollback admission (S:9434-9435) or to the restored
-fields (S:9448-9472). -/
+/-- **N1, `ROLLBACK/MEASURE`** (push S:9579; caller S:9626; lambda S:9565-9605). Guard
+`¬kf ∧ rb`. INVALIDATED BY: a change to the rollback admission (S:9566-9567) or to the restored
+fields (S:9580-9604). -/
 theorem major_rollbackMeasure_iff :
     Major cfg O (.rollback .measure) s o ↔ ∃ a r b, AnsOk cfg O s a ∧ a.kf = false ∧
       s.rollback = some r ∧ RB cfg s ∧ o = .cont (contState (rollbackState cfg r b s) a) := by
@@ -45,10 +45,10 @@ theorem major_rollbackMeasure_iff :
     | rollbackMeasure _ a r b hok hkf hr hrb => exact ⟨a, r, b, hok, hkf, hr, hrb, rfl⟩
   · rintro ⟨a, r, b, hok, hkf, hr, hrb, rfl⟩; exact .rollbackMeasure s a r b hok hkf hr hrb
 
-/-- **T1, `NONFINITE_ITERATE`** (push S:9503; S:9497-9561 → arm S:12227-12237). Guard
-`¬kf ∧ ¬rb`; the `/START` sub-label is the state's `at_start` (S:13184, read at S:9500).
-INVALIDATED BY: a new recovery for a non-finite iterate before S:9497, or a write of `at_start`
-before S:9500. -/
+/-- **T1, `NONFINITE_ITERATE`** (push S:9635; S:9629-9693 → arm S:12402-12412). Guard
+`¬kf ∧ ¬rb`; the `/START` sub-label is the state's `at_start` (S:13389, read at S:9632).
+INVALIDATED BY: a new recovery for a non-finite iterate before S:9629, or a write of `at_start`
+before S:9632. -/
 theorem major_nonfiniteIterate_iff {st : Bool} :
     Major cfg O (.nonfiniteIterate st) s o ↔ ∃ a, AnsOk cfg O s a ∧ a.kf = false ∧ ¬ RB cfg s ∧
       st = s.atStart ∧ o = .term .manual (contState s a) := by
@@ -57,8 +57,8 @@ theorem major_nonfiniteIterate_iff {st : Bool} :
     | nonfiniteIterate _ a hok hkf hrb => exact ⟨a, hok, hkf, hrb, rfl, rfl⟩
   · rintro ⟨a, hok, hkf, hrb, rfl, rfl⟩; exact .nonfiniteIterate s a hok hkf hrb
 
-/-- **T3, `STOP/EXIT_TEST`** (push S:10033 in `stop_exit` S:10030-10035; caller S:10043). Guard
-`kf ∧ T ∧ stopT`. INVALIDATED BY: a change to the exit-test order (S:10039-10043). -/
+/-- **T3, `STOP/EXIT_TEST`** (push S:10165 in `stop_exit` S:10162-10167; caller S:10175). Guard
+`kf ∧ T ∧ stopT`. INVALIDATED BY: a change to the exit-test order (S:10171-10175). -/
 theorem major_stopExitTest_iff :
     Major cfg O (.stop .exitTest) s o ↔ ∃ a, AnsOk cfg O s a ∧ a.kf = true ∧
       StopT (preludeState cfg s a) a ∧
@@ -68,8 +68,8 @@ theorem major_stopExitTest_iff :
     | stopExitTest _ a hok hkf hT => exact ⟨a, hok, hkf, hT, rfl⟩
   · rintro ⟨a, hok, hkf, hT, rfl⟩; exact .stopExitTest s a hok hkf hT
 
-/-- **T2/T4, `FINISH_TEST`** (push S:10047; S:10039-10100 → arms S:12238-12279). Guard
-`kf ∧ T ∧ ¬stopT`. INVALIDATED BY: a new limit flag or a re-ordering of S:10057-10068. -/
+/-- **T2/T4, `FINISH_TEST`** (push S:10179; S:10171-10232 → arms S:12413-12454). Guard
+`kf ∧ T ∧ ¬stopT`. INVALIDATED BY: a new limit flag or a re-ordering of S:10189-10200. -/
 theorem major_finishTest_iff {k : FinishKind} :
     Major cfg O (.finishTest k) s o ↔ ∃ a, AnsOk cfg O s a ∧ a.kf = true ∧
       ExitT cfg (preludeState cfg s a) a ∧ ¬ StopT (preludeState cfg s a) a ∧
@@ -84,8 +84,8 @@ theorem major_finishTest_iff {k : FinishKind} :
     | finishTest _ a k hok hkf hT hst hk => exact ⟨a, hok, hkf, hT, hst, hk, rfl⟩
   · rintro ⟨a, hok, hkf, hT, hst, hk, rfl⟩; exact .finishTest s a k hok hkf hT hst hk
 
-/-- **T5, `HF_CERT`** (push S:10238; S:10220-10240, 13201-13257). Guard `P_test ∧ ¬qf ∧ hf`.
-INVALIDATED BY: a change to the certificate's gates (S:13204-13221). -/
+/-- **T5, `HF_CERT`** (push S:10370; S:10352-10372, 13406-13462). Guard `P_test ∧ ¬qf ∧ hf`.
+INVALIDATED BY: a change to the certificate's gates (S:13409-13426). -/
 theorem major_hfCert_iff :
     Major cfg O .hfCert s o ↔ ∃ a lam, AnsOk cfg O s a ∧ Ptest cfg (preludeState cfg s a) a ∧
       a.qf = false ∧ a.hf = some lam ∧
@@ -96,9 +96,9 @@ theorem major_hfCert_iff :
     | hfCert _ a lam hok hP hqf hhf => exact ⟨a, lam, hok, hP, hqf, hhf, rfl⟩
   · rintro ⟨a, lam, hok, hP, hqf, hhf, rfl⟩; exact .hfCert s a lam hok hP hqf hhf
 
-/-- **N2, `ROLLBACK/SUBPROBLEM`** (push S:9447; caller S:10242). Guard
+/-- **N2, `ROLLBACK/SUBPROBLEM`** (push S:9579; caller S:10374). Guard
 `P_test ∧ ¬qf ∧ ¬hf ∧ rb` at the post-build state. INVALIDATED BY: as N1, or a change to the
-subproblem guard order (S:10220-10243). -/
+subproblem guard order (S:10352-10375). -/
 theorem major_rollbackSubproblem_iff :
     Major cfg O (.rollback .subproblem) s o ↔ ∃ a r b, AnsOk cfg O s a ∧
       Ptest cfg (preludeState cfg s a) a ∧ a.qf = false ∧ a.hf = none ∧
@@ -112,9 +112,9 @@ theorem major_rollbackSubproblem_iff :
   · rintro ⟨a, r, b, hok, hP, hqf, hhf, hr, hrb, rfl⟩
     exact .rollbackSubproblem s a r b hok hP hqf hhf hr hrb
 
-/-- **T6, `NONFINITE_SUBPROBLEM`** (push S:10276; S:10245-10277 → S:12313-12318). Guard
+/-- **T6, `NONFINITE_SUBPROBLEM`** (push S:10408; S:10377-10409 → S:12488-12493). Guard
 `P_test ∧ ¬qf ∧ ¬hf ∧ ¬rb`; the `/START` sub-label is the post-build state's `at_start`
-(S:13184, read at S:10246). INVALIDATED BY: as N2, or a write of `at_start` before S:10246. -/
+(S:13389, read at S:10378). INVALIDATED BY: as N2, or a write of `at_start` before S:10378. -/
 theorem major_nonfiniteSubproblem_iff {st : Bool} :
     Major cfg O (.nonfiniteSubproblem st) s o ↔ ∃ a, AnsOk cfg O s a ∧
       Ptest cfg (preludeState cfg s a) a ∧ a.qf = false ∧ a.hf = none ∧
@@ -127,8 +127,8 @@ theorem major_nonfiniteSubproblem_iff {st : Bool} :
   · rintro ⟨a, hok, hP, hqf, hhf, hrb, rfl, rfl⟩
     exact .nonfiniteSubproblem s a hok hP hqf hhf hrb
 
-/-- **T7, `STOP/BUILD`** (push S:10033; caller S:10283 → S:10112-10120). Guard
-`P_test ∧ qf ∧ s1`. INVALIDATED BY: moving the engine-flag poll (S:10282). -/
+/-- **T7, `STOP/BUILD`** (push S:10165; caller S:10415 → S:10244-10252). Guard
+`P_test ∧ qf ∧ s1`. INVALIDATED BY: moving the engine-flag poll (S:10414). -/
 theorem major_stopBuild_iff :
     Major cfg O (.stop .build) s o ↔ ∃ a, AnsOk cfg O s a ∧ Ptest cfg (preludeState cfg s a) a ∧
       a.qf = true ∧ a.s1 = true ∧
@@ -138,8 +138,8 @@ theorem major_stopBuild_iff :
     | stopBuild _ a hok hP hqf hs => exact ⟨a, hok, hP, hqf, hs, rfl⟩
   · rintro ⟨a, hok, hP, hqf, hs, rfl⟩; exact .stopBuild s a hok hP hqf hs
 
-/-- **T7, `STOP/DISPATCH`** (push S:10033; caller S:10496). Guard `P_test ∧ qf ∧ ¬s1 ∧ s2`.
-INVALIDATED BY: moving the poll at S:10495. -/
+/-- **T7, `STOP/DISPATCH`** (push S:10165; caller S:10628). Guard `P_test ∧ qf ∧ ¬s1 ∧ s2`.
+INVALIDATED BY: moving the poll at S:10627. -/
 theorem major_stopDispatch_iff :
     Major cfg O (.stop .dispatch) s o ↔ ∃ a, AnsOk cfg O s a ∧
       Ptest cfg (preludeState cfg s a) a ∧ a.qf = true ∧ a.s1 = false ∧ a.s2 = true ∧
@@ -149,8 +149,8 @@ theorem major_stopDispatch_iff :
     | stopDispatch _ a hok hP hqf hs1 hs => exact ⟨a, hok, hP, hqf, hs1, hs, rfl⟩
   · rintro ⟨a, hok, hP, hqf, hs1, hs, rfl⟩; exact .stopDispatch s a hok hP hqf hs1 hs
 
-/-- **T7, `STOP/LADDER`** (push S:10033; caller S:10956). Guard `P_qp ∧ Eg ∧ s3`.
-INVALIDATED BY: moving the poll at S:10955. -/
+/-- **T7, `STOP/LADDER`** (push S:10165; caller S:11107). Guard `P_qp ∧ Eg ∧ s3`.
+INVALIDATED BY: moving the poll at S:11106. -/
 theorem major_stopLadder_iff :
     Major cfg O (.stop .ladder) s o ↔ ∃ a, AnsOk cfg O s a ∧ Pqp cfg (preludeState cfg s a) a ∧
       a.eg = true ∧ a.s3 = true ∧ o = .term .current (contState (dispS cfg s a) a) := by
@@ -159,9 +159,9 @@ theorem major_stopLadder_iff :
     | stopLadder _ a hok hP heg hs => exact ⟨a, hok, hP, heg, hs, rfl⟩
   · rintro ⟨a, hok, hP, heg, hs, rfl⟩; exact .stopLadder s a hok hP heg hs
 
-/-- **E1, `LADDER_RUNG/<r>`** (push S:11058; S:11031-11061, `take_rung` S:10815-10856). Guard
+/-- **E1, `LADDER_RUNG/<r>`** (push S:11209; S:11182-11212, `take_rung` S:10966-11007). Guard
 `P_el ∧ ¬U ∧ E1g`; `E1g` excludes only a shrink rung at the floor. INVALIDATED BY: a change to
-`ladder_exit_is_terminal` (S:11031-11036) or the rung gate (S:11037-11042). -/
+`ladder_exit_is_terminal` (S:11182-11187) or the rung gate (S:11188-11193). -/
 theorem major_ladderRung_iff {r : Rung} :
     Major cfg O (.ladderRung r) s o ↔ ∃ a, AnsOk cfg O s a ∧ Pqp cfg (preludeState cfg s a) a ∧
       a.eg = true ∧ a.s3 = false ∧ a.lad.usable = false ∧ E1g cfg (dispS cfg s a) a r ∧
@@ -175,8 +175,8 @@ theorem major_ladderRung_iff {r : Rung} :
     | ladderRung _ a r hok hP heg hs3 hU hE1 => exact ⟨a, hok, hP, heg, hs3, hU, hE1, rfl⟩
   · rintro ⟨a, hok, hP, heg, hs3, hU, hE1, rfl⟩; exact .ladderRung s a r hok hP heg hs3 hU hE1
 
-/-- **T8, `LADDER_FEASIBLE_EXIT`** (push S:11073; S:11070-11075). Guard
-`P_el ∧ ¬U ∧ ¬E1g ∧ ff ∧ ¬fallback`. INVALIDATED BY: the feasible-point rule (S:12437-12441). -/
+/-- **T8, `LADDER_FEASIBLE_EXIT`** (push S:11224; S:11221-11226). Guard
+`P_el ∧ ¬U ∧ ¬E1g ∧ ff ∧ ¬fallback`. INVALIDATED BY: the feasible-point rule (S:12612-12616). -/
 theorem major_ladderFeasibleExit_iff :
     Major cfg O .ladderFeasibleExit s o ↔ ∃ a, AnsOk cfg O s a ∧
       Pqp cfg (preludeState cfg s a) a ∧ a.eg = true ∧ a.s3 = false ∧ a.lad.usable = false ∧
@@ -189,8 +189,8 @@ theorem major_ladderFeasibleExit_iff :
   · rintro ⟨a, hok, hP, heg, hs3, hU, hE1, hff, hfb, rfl⟩
     exact .ladderFeasibleExit s a hok hP heg hs3 hU hE1 hff hfb
 
-/-- **E2, `LADDER_RESTORATION/<o>`** (push S:11102; S:11076-11111). Guard
-`P_el ∧ ¬U ∧ ¬E1g ∧ ¬(ff ∧ ¬fallback)`; candidate `candE` (S:10997-11012). INVALIDATED BY: a
+/-- **E2, `LADDER_RESTORATION/<o>`** (push S:11253; S:11227-11262). Guard
+`P_el ∧ ¬U ∧ ¬E1g ∧ ¬(ff ∧ ¬fallback)`; candidate `candE` (S:11148-11163). INVALIDATED BY: a
 change to the requester's candidate or to `enter_restoration`'s outcome split (RS-5). -/
 theorem major_ladderRestoration_iff {k : RestoKind} {sd : Bool} :
     Major cfg O (.ladderRestoration k sd) s o ↔ ∃ a res, AnsOk cfg O s a ∧
@@ -206,8 +206,8 @@ theorem major_ladderRestoration_iff {k : RestoKind} {sd : Bool} :
   · rintro ⟨a, res, hok, hP, heg, hs3, hU, hE1, hff, hR, rfl, rfl, rfl⟩
     exact .ladderRestoration s a res hok hP heg hs3 hU hE1 hff hR
 
-/-- **T9, `CURVATURE_SWITCH`** (push S:11192; S:11186-11194). Guard `P_fail ∧ cs`. INVALIDATED
-BY: a change to `stop_phase_on_qp_failure_`'s use (S:11186). -/
+/-- **T9, `CURVATURE_SWITCH`** (push S:11343; S:11337-11345). Guard `P_fail ∧ cs`. INVALIDATED
+BY: a change to `stop_phase_on_qp_failure_`'s use (S:11337). -/
 theorem major_curvatureSwitch_iff :
     Major cfg O .curvatureSwitch s o ↔ ∃ a, AnsOk cfg O s a ∧ Pfail cfg s a ∧
       (cfg.stopPhase = true ∧ a.qs.walkOwns = true) ∧
@@ -217,11 +217,11 @@ theorem major_curvatureSwitch_iff :
     | curvatureSwitch _ a hok hP hcs => exact ⟨a, hok, hP, hcs, rfl⟩
   · rintro ⟨a, hok, hP, hcs, rfl⟩; exact .curvatureSwitch s a hok hP hcs
 
-/-- **F1, `FAILURE_STEP/<v>·<sfx>`** (push S:11257; S:11222-11259 → commit S:12072-12226). Guard
+/-- **F1, `FAILURE_STEP/<v>·<sfx>`** (push S:11408; S:11373-11410 → commit S:12243-12401). Guard
 `P_fail ∧ ¬cs ∧ F1g`: no floor conjunct (the failure step is legal at the floor). On `·COMMIT`: C1
 with `failureStep` (λ kept, no growth, TRH:41). On `·STOPPED`: C0. INVALIDATED BY: any change to
-the v0.2.1 failure-step commit (the gate S:11223-11237 or the commit's failure-step branches
-S:12141, 12192). -/
+the v0.2.1 failure-step commit (the gate S:11374-11388 or the commit's failure-step branches
+S:12313, 12367). -/
 theorem major_failureStep_iff {v : Verdict} {sfx : Suffix} :
     Major cfg O (.failureStep v sfx) s o ↔ ∃ a w, AnsOk cfg O s a ∧ Pfail cfg s a ∧
       ¬ (cfg.stopPhase = true ∧ a.qs.walkOwns = true) ∧ F1g cfg s a ∧ a.qs.p = some w ∧
@@ -238,9 +238,9 @@ theorem major_failureStep_iff {v : Verdict} {sfx : Suffix} :
   · rintro ⟨a, w, hok, hP, hcs, hF1, hp, hsfx, rfl, rfl⟩
     exact .failureStep s a w sfx hok hP hcs hF1 hp hsfx
 
-/-- **T10, `FLOOR_EXIT_ROUTED/<nr>`** (push S:11331; S:11318-11333 → kStalled S:12296-12298).
+/-- **T10, `FLOOR_EXIT_ROUTED/<nr>`** (push S:11482; S:11469-11484 → kStalled S:12471-12473).
 Guard `P_route ∧ RO ∧ NF ∧ fe(πr)`. INVALIDATED BY: a change to the floor-exit predicate
-(S:1348-1352) or to the routed-failure gate (S:11283-11319). -/
+(S:1371-1375) or to the routed-failure gate (S:11434-11470). -/
 theorem major_floorExitRouted_iff {nr : NoRung} :
     Major cfg O (.floorExitRouted nr) s o ↔ ∃ a, AnsOk cfg O s a ∧ RouteP cfg s a ∧ RO cfg s a ∧
       NFat cfg s a nr ∧
@@ -251,7 +251,7 @@ theorem major_floorExitRouted_iff {nr : NoRung} :
     | floorExitRouted _ a nr hok hP hRO hNF hfe => exact ⟨a, hok, hP, hRO, hNF, hfe, rfl⟩
   · rintro ⟨a, hok, hP, hRO, hNF, hfe, rfl⟩; exact .floorExitRouted s a nr hok hP hRO hNF hfe
 
-/-- **T11, `FEASIBLE_FAILURE_EXIT/<nr>`** (push S:11339; S:11337-11341). Guard
+/-- **T11, `FEASIBLE_FAILURE_EXIT/<nr>`** (push S:11490; S:11488-11492). Guard
 `P_route ∧ RO ∧ NF ∧ ¬fe ∧ ff`. INVALIDATED BY: as T10, or the feasible-point rule. -/
 theorem major_feasibleFailureExit_iff {nr : NoRung} :
     Major cfg O (.feasibleFailureExit nr) s o ↔ ∃ a, AnsOk cfg O s a ∧ RouteP cfg s a ∧
@@ -265,7 +265,7 @@ theorem major_feasibleFailureExit_iff {nr : NoRung} :
   · rintro ⟨a, hok, hP, hRO, hNF, hfe, hff, rfl⟩
     exact .feasibleFailureExit s a nr hok hP hRO hNF hfe hff
 
-/-- **F3, `ROUTED_RESTORATION/<o>/<nr>`** (push S:11353; S:11342-11363). Guard
+/-- **F3, `ROUTED_RESTORATION/<o>/<nr>`** (push S:11504; S:11493-11514). Guard
 `P_route ∧ RO ∧ NF ∧ ¬fe ∧ ¬ff`; no candidate. INVALIDATED BY: as T10, or a change to
 `enter_restoration` (v0.2.1 hand-back gates). -/
 theorem major_routedRestoration_iff {k : RestoKind} {nr : NoRung} :
@@ -281,9 +281,9 @@ theorem major_routedRestoration_iff {k : RestoKind} {nr : NoRung} :
   · rintro ⟨a, res, hok, hP, hRO, hNF, hfe, hff, hR, rfl, rfl⟩
     exact .routedRestoration s a nr res hok hP hRO hNF hfe hff hR
 
-/-- **F2, `ROUTED_RUNG/<r>[/REPLAY]`** (push S:11365; S:11283-11310, 11365-11369). Guard
+/-- **F2, `ROUTED_RUNG/<r>[/REPLAY]`** (push S:11516; S:11434-11461, 11516-11520). Guard
 `P_route ∧ RO ∧ ¬NF`: any rung but a shrink rung at the floor. INVALIDATED BY: a change to the
-replay guard (S:11287-11296) or `take_rung`. -/
+replay guard (S:11438-11447) or `take_rung`. -/
 theorem major_routedRung_iff {r : Rung} {rp : Bool} :
     Major cfg O (.routedRung r rp) s o ↔ ∃ a, AnsOk cfg O s a ∧ RouteP cfg s a ∧ RO cfg s a ∧
       nextRung (dispS cfg s a) a.qs a = some r ∧
@@ -295,8 +295,8 @@ theorem major_routedRung_iff {r : Rung} {rp : Bool} :
     | routedRung _ a r hok hP hRO hr hfl => exact ⟨a, hok, hP, hRO, hr, hfl, rfl, rfl⟩
   · rintro ⟨a, hok, hP, hRO, hr, hfl, rfl, rfl⟩; exact .routedRung s a r hok hP hRO hr hfl
 
-/-- **T12, `FAILURE_EXIT`** (push S:11372; S:11371-11378 → S:12280-12339). Guard
-`P_route ∧ ¬RO`. INVALIDATED BY: a change to the routed-failure gate (S:11283-11284). -/
+/-- **T12, `FAILURE_EXIT`** (push S:11523; S:11522-11529 → S:12455-12514). Guard
+`P_route ∧ ¬RO`. INVALIDATED BY: a change to the routed-failure gate (S:11434-11435). -/
 theorem major_failureExit_iff :
     Major cfg O .failureExit s o ↔ ∃ a, AnsOk cfg O s a ∧ RouteP cfg s a ∧ ¬ RO cfg s a ∧
       o = .term .qpFailure (contState (failState cfg s a) a) := by
@@ -305,7 +305,7 @@ theorem major_failureExit_iff :
     | failureExit _ a hok hP hRO => exact ⟨a, hok, hP, hRO, rfl⟩
   · rintro ⟨a, hok, hP, hRO, rfl⟩; exact .failureExit s a hok hP hRO
 
-/-- **Z0, `EQB_HANDOFF_ZERO`** (push S:11455; S:11447-11457). Guard `P_opt ∧ Z0g`: hands off,
+/-- **Z0, `EQB_HANDOFF_ZERO`** (push S:11606; S:11598-11608). Guard `P_opt ∧ Z0g`: hands off,
 drops carries, marks stale; no move, no radius, funnel or `rej` change (EQ-3). INVALIDATED BY:
 any change to the hand-off condition or a move added to it. -/
 theorem major_eqbHandoffZero_iff :
@@ -318,8 +318,8 @@ theorem major_eqbHandoffZero_iff :
     | eqbHandoffZero _ a hok hP hZ hon hsus => exact ⟨a, hok, hP, hZ, hon, hsus, rfl⟩
   · rintro ⟨a, hok, hP, hZ, hon, hsus, rfl⟩; exact .eqbHandoffZero s a hok hP hZ hon hsus
 
-/-- **X1, `REJECT_SHRINK/<cause>[/ELASTIC]`** (push S:11863; S:11790-11870). Guard
-`P_v ∧ v = reject ∧ ¬fl`. INVALIDATED BY: a change to the reject branch's order (S:11800-11864)
+/-- **X1, `REJECT_SHRINK/<cause>[/ELASTIC]`** (push S:12030; S:11954-12041). Guard
+`P_v ∧ v = reject ∧ ¬fl`. INVALIDATED BY: a change to the reject branch's order (S:11964-12035)
 or the shrink. -/
 theorem major_rejectShrink_iff {rc : Cause} {el : Bool} :
     Major cfg O (.rejectShrink rc el) s o ↔ ∃ a, AnsOk cfg O s a ∧ Popt cfg s a ∧
@@ -331,9 +331,9 @@ theorem major_rejectShrink_iff {rc : Cause} {el : Bool} :
     | rejectShrink _ a hok hP hv hfl => exact ⟨a, hok, hP, hv, hfl, rfl, rfl, rfl⟩
   · rintro ⟨a, hok, hP, hv, hfl, rfl, rfl, rfl⟩; exact .rejectShrink s a hok hP hv hfl
 
-/-- **T13, `FLOOR_EXIT_REJECT`** (push S:11836; S:11830-11838). Guard
+/-- **T13, `FLOOR_EXIT_REJECT`** (push S:12003; S:11997-12005). Guard
 `P_v ∧ v = reject ∧ fl ∧ fe(pred_df)`. INVALIDATED BY: the floor-exit predicate or the floor test
-(S:11830). -/
+(S:11997). -/
 theorem major_floorExitReject_iff :
     Major cfg O .floorExitReject s o ↔ ∃ a, AnsOk cfg O s a ∧ Popt cfg s a ∧
       (vOut cfg s a).v = .reject ∧ shrinkHitsFloor cfg.Δmin (optS cfg s a).Δ ∧
@@ -344,7 +344,7 @@ theorem major_floorExitReject_iff :
     | floorExitReject _ a hok hP hv hfl hfe => exact ⟨a, hok, hP, hv, hfl, hfe, rfl⟩
   · rintro ⟨a, hok, hP, hv, hfl, hfe, rfl⟩; exact .floorExitReject s a hok hP hv hfl hfe
 
-/-- **X2, `FLOOR_RESTORATION/<o>`** (push S:11853; S:11839-11861). Guard
+/-- **X2, `FLOOR_RESTORATION/<o>`** (push S:12020; S:12006-12028). Guard
 `P_v ∧ v = reject ∧ fl ∧ ¬fe`; candidate `x_trial`. INVALIDATED BY: as T13, or the v0.2.1
 restoration hand-back. -/
 theorem major_floorRestoration_iff {k : RestoKind} :
@@ -360,9 +360,9 @@ theorem major_floorRestoration_iff {k : RestoKind} :
   · rintro ⟨a, res, hok, hP, hv, hfl, hfe, hR, rfl, rfl⟩
     exact .floorRestoration s a res hok hP hv hfl hfe hR
 
-/-- **X3, `RESTORE_VERDICT/<why>/<o>`** (push S:11894; S:11873-11901). Guard `P_v ∧ v = restore`;
+/-- **X3, `RESTORE_VERDICT/<why>/<o>`** (push S:12065; S:12044-12072). Guard `P_v ∧ v = restore`;
 candidate `x_trial` unless zero-elastic exhaustion. INVALIDATED BY: a change to the verdict
-rewrites (S:11465-11510) or the restoration hand-back. -/
+rewrites (S:11616-11661) or the restoration hand-back. -/
 theorem major_restoreVerdict_iff {why : RestoreWhy} {k : RestoKind} :
     Major cfg O (.restoreVerdict why k) s o ↔ ∃ a res, AnsOk cfg O s a ∧ Popt cfg s a ∧
       (vOut cfg s a).v = .restore ∧ why = whyOf cfg s a ∧
@@ -377,9 +377,9 @@ theorem major_restoreVerdict_iff {why : RestoreWhy} {k : RestoKind} :
   · rintro ⟨a, res, hok, hP, hv, rfl, hR, rfl, rfl⟩
     exact .restoreVerdict s a _ res hok hP hv rfl hR
 
-/-- **A1–A6, `ACCEPT/<k>·<sfx>`** (push S:11903 → commit S:12072-12226). Guard
+/-- **A1–A6, `ACCEPT/<k>·<sfx>`** (push S:12074 → commit S:12243-12401). Guard
 `P_v ∧ v ∈ {AccF, AccH}`; `·STOPPED` iff C0. INVALIDATED BY: a change to the commit
-(S:12121-12225), the C0 poll (S:12084), or the verdict pipeline (S:11465-11773). -/
+(S:12292-12400), the C0 poll (S:12255), or the verdict pipeline (S:11616-11937). -/
 theorem major_accept_iff {k : AcceptKind} {sfx : Suffix} :
     Major cfg O (.accept k sfx) s o ↔ ∃ a xC, AnsOk cfg O s a ∧ Popt cfg s a ∧
       accepts (vOut cfg s a).v = true ∧ (vOut cfg s a).xT = some xC ∧
@@ -396,7 +396,7 @@ theorem major_accept_iff {k : AcceptKind} {sfx : Suffix} :
     | accept _ a xC sfx hok hP hv hx hsfx => exact ⟨a, xC, hok, hP, hv, hx, hsfx, rfl, rfl⟩
   · rintro ⟨a, xC, hok, hP, hv, hx, hsfx, rfl, rfl⟩; exact .accept s a xC sfx hok hP hv hx hsfx
 
-/-! ## 2. The restoration shell (`restoStep`, S:7193-8771) -/
+/-! ## 2. The restoration shell (`restoStep`, S:7318-8903) -/
 
 /-- The state a requester holds after `enter_restoration`, whatever the outcome. -/
 def RestoResult.st : RestoResult σ → DState σ
@@ -404,8 +404,8 @@ def RestoResult.st : RestoResult σ → DState σ
   | .resumed s => s
   | .exited s => s
 
-/-- **RS-1/RS-2: the refusals are frames** (S:7214-7261). An entry or budget refusal returns the
-requester's state unchanged. INVALIDATED BY: a write added before S:7262. -/
+/-- **RS-1/RS-2: the refusals are frames** (S:7339-7386). An entry or budget refusal returns the
+requester's state unchanged. INVALIDATED BY: a write added before S:7387. -/
 theorem restoStep_refuse {o₁ o₂ : SubOut σ} (h : RefuseEntry cfg s false ∨ RefuseBudget cfg s) :
     restoStep cfg s o₁ o₂ = .refused s := by
   unfold restoStep
@@ -415,14 +415,14 @@ theorem restoStep_refuse {o₁ o₂ : SubOut σ} (h : RefuseEntry cfg s false �
     · rw [ite_eq_left he]
     · rw [ite_eq_right he, ite_eq_left h]
 
-/-- **RS-4/RS-13: past the refusals, the first phase is admitted** (S:7262-7277): the result's
+/-- **RS-4/RS-13: past the refusals, the first phase is admitted** (S:7387-7402): the result's
 state descends from `admitState s false o₁` (one entry counted, `used`, the spend), and the
 all-rows continuation is entered only with `allRows = true` (no second count; depth ≤ 1). The
 outcomes: a resume writes RS-8 at the phase's state; an exit writes RS-10/11/15. There is no
 refusal outcome: the continuation's budget refusal (`.refused (admitState s false o₁)`) cannot
 occur since the P1 model correction (correction 33), because `restoStep` has no such branch (R3's
-guard implies the budget, S:8411 vs S:7245). INVALIDATED BY: a change to the admission writes or
-to R3's continuation (S:8406-8417). -/
+guard implies the budget, S:8543 vs S:7370). INVALIDATED BY: a change to the admission writes or
+to R3's continuation (S:8538-8549). -/
 theorem restoStep_admitted {o₁ o₂ : SubOut σ} (h₁ : ¬ RefuseEntry cfg s false)
     (h₂ : ¬ RefuseBudget cfg s) :
     ∃ q o x, (q = admitState s false o₁ ∧ o = o₁ ∨
@@ -455,7 +455,7 @@ theorem restoStep_admitted {o₁ o₂ : SubOut σ} (h₁ : ¬ RefuseEntry cfg s 
       · rw [ite_eq_right hg]
         exact ⟨_, o₁, x₁, Or.inl ⟨rfl, rfl⟩, Or.inr rfl⟩
 
-/-- **RS-4 entries count admissions** (S:7264). The result counts one entry exactly when the
+/-- **RS-4 entries count admissions** (S:7389). The result counts one entry exactly when the
 first phase was admitted, whatever the outcome; the continuation adds none (RS-13). -/
 theorem restoStep_entries {o₁ o₂ : SubOut σ} :
     (restoStep cfg s o₁ o₂).st.resto.entries =
@@ -472,7 +472,7 @@ theorem restoStep_entries {o₁ o₂ : SubOut σ} :
     (try split_ifs) <;> rfl
 
 /-- **The shell never commits and never arms the rollback** (RS-8, RS-10/11/15 write neither
-`steps_accepted` nor `rollback`; S:7193-8771). -/
+`steps_accepted` nor `rollback`; S:7318-8903). -/
 theorem restoStep_frame {o₁ o₂ : SubOut σ} :
     (restoStep cfg s o₁ o₂).st.stepsAccepted = s.stepsAccepted ∧
       (restoStep cfg s o₁ o₂).st.rollback = s.rollback := by
@@ -485,7 +485,7 @@ theorem restoStep_frame {o₁ o₂ : SubOut σ} :
     simp [RestoResult.st, resumeState, exitState, admitState] <;> split <;>
     (try split_ifs) <;> simp
 
-/-- **RS-8: the resume writes** (S:8464-8501): the accepted count is marked, `rej`, `counted`,
+/-- **RS-8: the resume writes** (S:8596-8633): the accepted count is marked, `rej`, `counted`,
 `qpFail` and the rungs are cleared, the radius restarts, the full-step watch and mode end, the
 funnel re-bases unclamped with the restored `h` (RS-7's `h_r`), and one entry was counted.
 INVALIDATED BY: a change to the resume writes or to the v0.2.1 hand-back gates. -/
@@ -514,7 +514,7 @@ theorem exitState_frame (q : DState σ) (o : SubOut σ) :
   split <;> (try split_ifs) <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 /-- **RS-10/11/15: an exit keeps the radius, the funnel, the watch and the routing counters**
-(S:8355-8383, 8522-8770): only `x`, `λ`, `atStart`, the latch and the restoration book move,
+(S:8487-8515, 8654-8902): only `x`, `λ`, `atStart`, the latch and the restoration book move,
 and one entry was counted. INVALIDATED BY: a write added to the exit paths. -/
 theorem restoStep_exited {o₁ o₂ : SubOut σ} {s' : DState σ}
     (h : restoStep cfg s o₁ o₂ = .exited s') :
@@ -532,11 +532,11 @@ theorem restoStep_exited {o₁ o₂ : SubOut σ} {s' : DState σ}
 
 /-! ## 3. The dispatch input carries the pending rung (lead ruling, P1 review finding 1) -/
 
-/-- **The pending rung reaches the QP input** (S:10292-10295 reads R4, S:6942 reads R3, both
-before the S:10405 clear). The dispatch's input `qpIn (preDispS …)` carries the pending rung of
-the major-start state: the prelude (P2-P7), the build (B1/B2) and the S:10280 disarm do not
+/-- **The pending rung reaches the QP input** (S:10424-10427 reads R4, S:7059 reads R3, both
+before the S:10537 clear). The dispatch's input `qpIn (preDispS …)` carries the pending rung of
+the major-start state: the prelude (P2-P7), the build (B1/B2) and the S:10412 disarm do not
 write it. The state past the dispatch has it cleared. INVALIDATED BY: a write of `pending_rung`
-between the major's start and S:10403, or a read moved after S:10405. MODEL statement. -/
+between the major's start and S:10535, or a read moved after S:10537. MODEL statement. -/
 theorem qpIn_pending {a : Ans σ} :
     (qpIn (preDispS cfg s a)).pending = s.pending ∧ (dispS cfg s a).pending = none := by
   refine ⟨?_, rfl⟩
@@ -555,7 +555,7 @@ theorem qpIn_pending {a : Ans σ} :
 /-- **The QP oracle sees the pending rung** (the useful form of `qpIn_pending`): on admitted
 answers, at a major that reaches the dispatch, the dispatch answer `a.qs` is admitted by `O.qp`
 at an input whose pending rung is the major-start state's (`some .algebra`/`some .reg` after a
-major that took R3/R4, `take_rung` S:10827-10831). MODEL statement. -/
+major that took R3/R4, `take_rung` S:10978-10982). MODEL statement. -/
 theorem ansOk_qp_pending {a : Ans σ} (hok : AnsOk cfg O s a)
     (hP : Pqp cfg (preludeState cfg s a) a) :
     ∃ i : QpIn σ, O.qp i a.qs ∧ i.pending = s.pending :=

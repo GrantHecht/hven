@@ -448,4 +448,86 @@ TEST(SlackResetRule, ARolledBackStepTakesItsSlackRelaxationBackWithIt) {
     EXPECT_GE(relaxed, 1) << "non-vacuous: a commit of the clean solve relaxed a slack's bound";
 }
 
+// LinearPullToBound whose objective VALUE climbs toward the bound (+K x) while its gradient still
+// pulls to it (-K): every Newton step heads for the bound and every trial point's objective is
+// worse, so the line search rejects every trial. With the watchdog on (restoration refuses the
+// near-feasible point) the rejections arm it, its window takes the rejected steps, and the window
+// reverts for lack of progress; the slack meanwhile reaches eps_mach mu, where the commits inside
+// a window relax its bound.
+struct PullAgainstItsValue final : hven::Nlp {
+    hven::NlpDimensions dimensions() const override { return inner_.dimensions(); }
+    void bounds(hven::VecRef xl, hven::VecRef xu, hven::VecRef gl, hven::VecRef gu) const override {
+        inner_.bounds(xl, xu, gl, gu);
+    }
+    double eval_f(hven::ConstVecRef x) const override { return LinearPullToBound::kPull * x[0]; }
+    void eval_grad_f(hven::ConstVecRef x, hven::VecRef g) const override {
+        inner_.eval_grad_f(x, g);
+    }
+    void eval_g(hven::ConstVecRef x, hven::VecRef g) const override { inner_.eval_g(x, g); }
+    void jacobian_structure(hven::IndexVecRef r, hven::IndexVecRef c) const override {
+        inner_.jacobian_structure(r, c);
+    }
+    void eval_jacobian(hven::ConstVecRef x, hven::VecRef v) const override {
+        inner_.eval_jacobian(x, v);
+    }
+    void hessian_structure(hven::IndexVecRef r, hven::IndexVecRef c) const override {
+        inner_.hessian_structure(r, c);
+    }
+    void eval_hessian(hven::ConstVecRef x, double o, hven::ConstVecRef l,
+                      hven::VecRef v) const override {
+        inner_.eval_hessian(x, o, l, v);
+    }
+    std::string name() const override { return "PullAgainstItsValue"; }
+
+  private:
+    LinearPullToBound inner_;
+};
+
+// The watchdog's revert restores everything its window wrote, the slack-bound relaxations of
+// rule 2 included: the reference point comes back with the relaxations it was saved with, so its
+// completed residual -- its theta -- is the one it had. A window armed at iteration a takes the
+// rejected steps of iterations a and a + 1 and reverts at a + 2, so the top of iteration a + 3 is
+// the reference point (the top of a) again, bit for bit. Non-vacuous: a reverted window relaxed a
+// bound. Before the fix the relaxations made inside the window survived the revert, and the
+// reference point's residual moved by them at every revert.
+TEST(SlackResetRule, AWatchdogRevertTakesItsWindowsSlackRelaxationsBackWithIt) {
+    IpmOptions o; // the 0.2.1 default (rule 2) with the watchdog on
+    o.common.verbosity = hven::Verbosity::kSilent;
+    o.common.threads = 1;
+    o.common.max_iterations = 60;
+    o.phases = {hven::IpmPhase::kOptimize};
+    o.advanced.watchdog = true;
+    // The v0.2.0 fixed-count ladder, one trial: each rejected step the window takes is half the
+    // direction, so the slack reaches the relaxation range within a few windows.
+    o.experimental.set("ipm.line_search_alpha_min", "false");
+    o.advanced.max_line_search_backtracks = 0;
+    const auto program = hven::detail::make_nlp_program(std::make_shared<PullAgainstItsValue>());
+    hven::IpmSolver solver(o);
+    std::vector<HookRow> rows;
+    solver.set_kkt_hook([&](int, double, hven::detail::ConstEigenRef<Eigen::VectorXd> xsl, double,
+                            hven::detail::ConstEigenRef<Eigen::VectorXd>,
+                            hven::detail::ConstEigenRef<Eigen::VectorXd> rhs,
+                            Eigen::SparseMatrix<double, Eigen::RowMajor> &) {
+        rows.push_back({xsl, rhs[rhs.size() - 1], 0});
+        return 0;
+    });
+    const hven::IpmResult r =
+        solver.solve(hven::detail::problem_ref(*program), Eigen::VectorXd::Zero(1));
+    ASSERT_GE(r.counters.watchdog_activations, 2) << r.message;
+    int reverted = 0, relaxed = 0;
+    for (std::size_t a = 0; a < r.history.size() && a + 3 < rows.size(); ++a) {
+        if (!r.history[a].watchdog.value_or(false))
+            continue;
+        ++reverted;
+        if (rows[a + 1].residual != rows[a].residual || rows[a + 2].residual != rows[a].residual)
+            ++relaxed;
+        ASSERT_EQ(rows[a + 3].xsl, rows[a].xsl) << "armed at " << a << ": not reverted";
+        EXPECT_EQ(rows[a + 3].residual, rows[a].residual)
+            << "armed at " << a << ": the reference point's residual moved by "
+            << rows[a + 3].residual - rows[a].residual;
+    }
+    EXPECT_GE(reverted, 2);
+    EXPECT_GE(relaxed, 1) << "non-vacuous: a reverted window relaxed a slack's bound";
+}
+
 } // namespace

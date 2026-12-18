@@ -1,4 +1,4 @@
-# Oracle contract sheets: SQP driver model
+# Oracle contract sheets: SQP driver model (IPM: second half of this file)
 
 Status: **P0 APPROVED** by the lead (2026-12-14), with conditions C1-C3. **P1 REVIEWED 2026-12-16 (independent review @ d1741ec25 and dc1f9c46c; lead check @ 0c1ffb925):** the P1 top-level definitions are `GlobalizationProofs/SqpDriver.lean`; the P1/P2
 statements are `proofs/lean/notes/sqp-driver-p1p2-statements.md`. That review's scope was the six
@@ -16,11 +16,12 @@ Conditions of the P0 approval:
 - **C3.** QP determinism (design Q4) is UNVERIFIED and unused until P5 re-opens; the
   `qp-subproblem.md` header says so.
 
-**Code pin: `ef0cc6796`** (`ef0cc6796cb34a28751443fe29dfc8952e6d3459`, tag `v0.2.0`). The anchors
-were first read at `f651ed1f8` with `git show f651ed1f8:<path>`, and re-pinned to `ef0cc6796` on
-2026-12-16 (lead condition 2) by a scripted byte-identity check of every cited range: the text of
-each range at `f651ed1f8` against the same range at `ef0cc6796` (correction 15). Nothing was read
-from a working tree.
+**Code pin: `907091f84`** (`907091f84535e60f0ae9a374870a013d3b4a3f7a`, the v0.2.1 release
+candidate). The anchors were first read at `f651ed1f8` with `git show f651ed1f8:<path>`, re-pinned
+to `ef0cc6796` (tag `v0.2.0`) on 2026-12-16 by a scripted byte-identity check of every cited
+range (correction 15), and re-pinned to `907091f84` on 2026-12-17 by a scripted
+line map and byte comparison of every cited range (correction 35). Nothing was read from a
+working tree.
 When the driver moves (v0.2.1 changes the failure-step commit, the restoration hand-back gates
 and the radius handling), each sheet must be re-pinned row by row. A row whose anchor changed
 meaning is struck, not edited silently.
@@ -40,7 +41,7 @@ assumption is a **row**. For each row, the sheet states:
 |---|---|
 | id | A stable row id, for example `QP-2`. Theorem docstrings cite rows by id. |
 | statement | The postcondition, over the oracle's inputs and outputs. It carries a tag: **[R]** read directly at the cited lines, or **[I]** inferred from code that was read but not traced end-to-end. |
-| code anchor | File and lines at `ef0cc6796`. |
+| code anchor | File and lines at `907091f84`. |
 | assertable? | **yes**: the shape of the assert or test, and where it would sit. **NOT ASSERTABLE**: why not. |
 | consumed by | The design constructor (N1, T1 … A6, R0 … R6, W1 … W7) or discharge target ((a) … (f), the P2 items) that uses the row. "none in P1/P2" is a legal entry. It means the row is recorded for a HELD phase. |
 
@@ -67,7 +68,7 @@ is not code-assertable. The "assertable?" column is that mapping. It uses these 
 
 - **ASSERT @ S:L**: an `#ifdef HVEN_TESTING` check in `src/sqp/sqp_solver.cpp` at line L. It
   throws `std::logic_error` in the standalone test executable. This is the same regime as the
-  existing `SqpLadderSeam` points (S:10661-10742, S:10960-10969). `docs/testing.md` governs the
+  existing `SqpLadderSeam` points (S:10796-10886, S:11111-11120). `docs/testing.md` governs the
   mechanism: the production library never sees it.
 - **TRACE @ S:L**: a value emitted under `HVEN_TESTING` (or a trace key) at line L. The Linux
   conformance replay asserts it per major. This is the mechanism of condition 1 and of
@@ -117,7 +118,7 @@ over quantities the code has in hand at the push.
 
 ## Conventions
 
-File abbreviations, all at `ef0cc6796`:
+File abbreviations, all at `907091f84`:
 
 | Abbrev. | Path |
 |---|---|
@@ -146,7 +147,7 @@ File abbreviations, all at `ef0cc6796`:
   exception (`disable_hand_off`, see `equality-basis.md`). So every production behaviour is
   also a test-build behaviour, but not conversely.
 - The model fixes `strategy = FunnelStrategy` (design §2.2). `judge` is **not** an oracle: it is
-  transcribed (FC:33-115), and its state is threaded through every call.
+  transcribed (FC:37-119), and its state is threaded through every call.
 - Tolerance gaps between the exact model and the toleranced code (PROCESS rule 7) are listed in
   `floating-point.md`. Each theorem docstring that cites a row must repeat the gap the row names.
 
@@ -160,8 +161,9 @@ File abbreviations, all at `ef0cc6796`:
   them.
 - 2026-12-17: P3 (box) was proved at pin `907091f84` (REVIEWED 2026-12-17;
   `notes/sqp-driver-p3p5-statements.md` §1.11). Its new rows are the sheet [box.md](box.md)
-  (BX-1..BX-5) and RS-19..RS-21 in `restoration-subsolve.md`; the sheets' other rows keep their pin `ef0cc6796`, except the rows P3
-  re-pins. Review fix round, 2026-12-17 (notes §1.12): QP-3, EL-5 and SOC-6 are re-pinned to
+  (BX-1..BX-5) and RS-19..RS-21 in `restoration-subsolve.md`. The sheets' other rows kept their
+  pin `ef0cc6796`, except the rows P3 re-pinned, until the P1/P2 re-pin moved every row to
+  `907091f84` (merged 2026-12-18). Review fix round, 2026-12-17 (notes §1.12): QP-3, EL-5 and SOC-6 are re-pinned to
   `907091f84` and RESTATED relative, at the engine tolerance `epsQP`; their exact-box form was not
   supported (the box FINDING). SO-3 and RS-17 name their P3 consumers; RS-20 and RS-21 are [R];
   BX-1 is re-anchored and BX-5 restated in ε-form. No row was added or struck, so the counts
@@ -179,7 +181,7 @@ File abbreviations, all at `ef0cc6796`:
   named hypotheses of the theorems, [I], pending the trace items P4-RG-B2, P4-RG-Z, P4-RG-RA,
   P5-RG5-CENSUS and P4-ZS-READ in [LINUX-WORKLIST.md](LINUX-WORKLIST.md) (condition 4: no row
   promises progress). P5 consumes neither Q4 nor QP-4 (the `qp-subproblem.md` header).
-- The reduced SOC build (`build_reduced_soc_subproblem`, S:4813-4835) is outside the SOC sheet.
+- The reduced SOC build (`build_reduced_soc_subproblem`, S:4906-4928) is outside the SOC sheet.
 - **Exception unwinding is out of scope** (P1 review fix round 2026-12-16, finding 3). The model
   covers normal returns only. Where a sheet's "consumed by" column names "the exception leaf" or
   "the exception terminal" (ENV-9, EV-5, EV-6, QP-11, RS-14, SO-9), it names no model object:
@@ -187,6 +189,10 @@ File abbreviations, all at `ef0cc6796`:
   them.
 
 ## Design corrections found while writing P0
+
+The dated records 1-34 below keep the anchors of the pin they were written at: `f651ed1f8` for
+1-14 (identical at those lines to `ef0cc6796`) and `ef0cc6796` for 15-34. Correction 35 says how
+those lines map to `907091f84`.
 
 These are places where re-reading the code at `f651ed1f8` showed the approved design
 (`sqp-driver-transition-design.md`) to be wrong or incomplete. Each needs a one-line fix in
@@ -556,3 +562,264 @@ verified against the code at `ef0cc6796`, in one commit so the re-review can sco
     clause still holds, because B2's refusal only clears `on`. The model's unconstrained `a.b2`
     still admits a B2 on a non-stale major with no drop. The code never takes that path, so the
     model only over-approximates there.
+
+## Re-pin to the v0.2.1 release candidate (2026-12-17)
+
+Pin note (2026-12-17): the anchors were computed at `f6d11276a`; `907091f84` is `f6d11276a` plus one comment-only commit (`switching_acceptance.h`:105-112, the same eight lines reworded, line count unchanged), so every anchor holds unchanged at `907091f84`.
+
+35. **Re-pin `ef0cc6796` → `907091f84` (the v0.2.1 release candidate); no statement changed.**
+    - **Method.** Every cited `file:line` range was classified by a script kept outside the
+      repository. Scope: the docstrings of `GlobalizationProofs/SqpDriver*.lean`, the P1/P2 note,
+      and the 15 sheets pinned at `ef0cc6796` (with `LINUX-WORKLIST.md` and the labels table's
+      push-site and caller columns). From `git diff -U0 ef0cc6796 907091f84 -- <file>` each old
+      line maps to its new line or into a changed hunk. Each range's text at `ef0cc6796` was then
+      compared byte for byte with the text at the mapped lines.
+    - **Result.** 849 distinct ranges: 102 unchanged (same lines, same bytes), 700 shifted (same
+      bytes at new lines) and 47 changed. Every anchor now names its `907091f84` lines.
+    - **Not re-anchored.** The dated records 1-34 above and the 2026-12-16 re-pin note in
+      `qp-subproblem.md`. `Label.pushSite` (`SqpDriver.lean`) is a definition, not a docstring:
+      its 22 values are re-pinned in a separate change that touches only definitions, with no
+      statement change (correction 36). The push-site census itself is unchanged: `push_history(` still occurs
+      at exactly 23 lines of S (S:9543 and the 22 sites S:9579 … 12074).
+    - **Byte-identity with the delta analysis's pin.**
+      `git diff --stat 69dd2182c 907091f84 -- src/sqp include/hven/detail/sqp include/hven/sqp src/qp include/hven/detail/qp`
+      is empty.
+    - **Abbreviated files.** Between the two pins, S, SI (the declarations of the three key-gated
+      radius helpers), FH (comments only), FC (`reset`), QIA, QIAC, QPP (a comment), SOPT
+      (comments), AES (a comment) and `qn_lift_bridge.cpp` changed. TRH, RH, EH, SOCH, SER,
+      SO2H/SO2C, SST, OC, SVT, EB and `common_options.cpp` are byte-identical.
+    - **The 47 changed ranges, by cause.**
+      - **The answer guard**, which sits inside the QP oracle:
+        - the tier bodies S:6330-7027, the walk solve S:7037-7082, the dispatch S:10418-10907
+          and the cap retry S:10676-10781;
+        - the verdict pipeline S:11616-11937 and the SOC micro-step S:11680-11866 with its
+          solve S:11704-11728;
+        - the IPQP fallback S:2483-2558;
+        - the inexact rule QIA:1-311 and QIAC:151-173. Its refusal moved from inline code
+          (QIAC:163-174 at `ef0cc6796`) to `take_back_qp_answer` (QIAC:170 → 242-293): the
+          same `numError` with zeroed multipliers.
+      - **`HVEN_TESTING`-only insertions:** `enter_restoration` S:7318-8903 and the phase
+        S:7925-8139 (the lines inserted are S:8114-8120), and the seams S:10796-10886.
+      - **The two experimental radius keys** `sqp.trust_region_shrink_to_step` and
+        `sqp.trust_region_reset` (both default off):
+        - the rollback S:9565-9605 (admission S:9566-9567, write S:9584);
+        - the reject branch S:11954-12041 (floor test S:11997, shrink S:12035);
+        - the commit S:12292-12400 (the `rollback.step_inf` arm S:12293 and
+          `start_of_iteration_radius` S:12322);
+        - the snapshot S:5452-5464 and the state defaults S:5122-5577;
+        - the radius helpers S:12623-12629 and 12655-12659, with the new ones S:12631-12653
+          between them;
+        - the enclosing ranges of `run_major` S:9097-12080 and of the caller arm.
+        Where an edited line was itself an anchor (S:9435, 9452, 11830, 11864 at
+        `ef0cc6796`), the new anchor names the edited line (S:9567, 9584, 11997, 12035).
+      - **`FunnelStrategy::reset`** clears `full_step_` and the last reject cause since
+        `5b7da3e57` (FC:20-35; the funnel range FC:20-137). FH:417-473 differs in comments only.
+    - **At the shipped defaults no definition or statement changes meaning.** The answer guard
+      is inside the QP oracle, and the oracle relation already admits a `numError` answer with
+      any `p`. Off both keys, `rejected_radius` is `shrunk_radius`, `rejection_hits_floor` is
+      `shrink_hits_floor`, and `start_of_iteration_radius` is the identity (S:12631-12653).
+      The model covers both keys at their defaults only, and does not model them. The
+      docstrings of N1, N2, T1, T6, X1, T13, X2, `commitState`, `InitRadius`, `RB` and `Snap`
+      say so. FP-1, FP-4, FP-5 and FP-18 state the key-gated forms, and FP-18's census gains
+      S:6194 and S:12322.
+    - **QP-15 and QP-2 are [R], enforced by code.** `demote_unusable_optimal_answer` (S:10893)
+      checks the major's answer after every producer. Every elastic rung is checked (S:2200,
+      2202, 2218), `elastic_project` copies the checked rung's `head(n)` (SER:230), and the SOC
+      answer is checked at S:11738. Both rows are rewritten: the "open code defect" status and
+      the placeholder sentence are struck. The two ASSERTs stay as cross-checks, so the counts
+      are unchanged (`qp-subproblem.md`: 15 rows, 14 assertable).
+    - **Stale docstrings fixed.**
+      - `QpOut`, `ZeroStep` and `QP_14` (`SqpDriver.lean`), and `accept_has_step` and
+        `runMajor_cases` (`SqpDriverCases.lean`), no longer call QP-15 an open defect.
+      - `Init` no longer says that `reset` leaves the full-step mode set.
+      - The P1/P2 note §7 item 8 is closed.
+    - **Audit.** No Lean definition or statement text changed in this step: each modified
+      `.lean` file is identical to its parent once comments and docstrings are removed.
+      `axioms.txt`, `qp-kernel-axioms.txt` and `globalization-axioms.txt` are byte-identical
+      after the build.
+36. **Two definition changes at the `907091f84` re-pin; no statement text changed.**
+    - **`Label.pushSite`** (`SqpDriver.lean` §7) holds the 22 push-site lines of S at
+      `907091f84`: 9579, 9635, 10165, 10179, 10370, 10408, 11209, 11224, 11253, 11343, 11408,
+      11482, 11490, 11504, 11516, 11523, 11606, 12003, 12020, 12030, 12065, 12074. Each site
+      moved with its line byte-identical (correction 35), and the order is unchanged.
+      `Label.pushSite_sorted` and `Label.pushSite_injective` (`SqpDriverInvariants`) re-check.
+    - **`FunnelSt.reset`** now sets `full := false`, as `FunnelStrategy::reset()` does since
+      `5b7da3e57` (FC:33). The last reject cause the code also clears (FC:34) is not a
+      `FunnelSt` field. No reachable state changes: `reset` runs only in `seedState` on a
+      not-yet-started funnel, where `Init` and the mirror companion `fs.isSome → started`
+      already give `funnel.full = false`. Every proof that unfolds `reset` re-checks
+      (`mirror_step` and `mirror_reach` in `SqpDriverInvariants`, the `SqpDriverModel` and
+      `SqpDriverP2Model` witnesses).
+    - The audit files are byte-identical after the change.
+
+---
+
+# Oracle contract sheets: IPM driver model
+
+Status: **REVIEWED 2026-12-17** (with the P1 proofs). Code pin `907091f84` (re-anchored 2026-12-17 from `d1b883faf`, itself re-pinned from `f651ed1f8`: the six sheets, the P1 statements and the labels file; the re-anchor is recorded below), same column meanings, same
+assertability shapes and the same no-convergence rule as the SQP sheets above. The IPM model's
+P1 (approved) covers the acceptance sub-machines (filter and funnel), the line-search ladder and
+the recovery chain with the driver's post-ladder dispatch. P2–P5 (outer graph, Layer T,
+exhaustiveness, the IU-3/IR-4/IC-3/IL-row discharges) are HELD; a row consumed only there says so.
+
+The P1 statements themselves are in `../notes/ipm-driver-p1-statements.md`.
+
+## Assertability shapes (IPM)
+
+- **ASSERT @ IS:L / IG:L**: an `#ifdef HVEN_TESTING` check at that line of `src/ipm/ipm_solver.cpp`
+  (IS) or `src/ipm/ipm_solver_globalization.cpp` (IG), throwing `std::logic_error` in the
+  standalone test executable (`docs/testing.md` regime). At the pin the IPM carries one such seam
+  only (`IpmDenseSparseFallbackOverride`, IS:213-216); every IPM ASSERT below is new.
+- **TRACE @ IS:L / IG:L**: a value emitted per iteration (or per rung) under `HVEN_TESTING` for
+  the Linux conformance replay (`ipm-driver-conformance-labels.md`).
+- **UNIT**, **NOT ASSERTABLE**, **static census**: as for the SQP sheets.
+
+## Sheets
+
+| Sheet | Oracle (design §4) | Rows | Assertable | Not assertable |
+|---|---|---|---|---|
+| [ipm-trial-evaluation.md](ipm-trial-evaluation.md) | `TrialEv` (O-1 at trial points): ladder, SOC and soft trials | 11 (of 12 ids) | 10 | 1 |
+| [ipm-kkt-direction.md](ipm-kkt-direction.md) | `Dir` (O-2/O-3): factorization outcome, step solve, SOC back-solve | 12 (of 12 ids) | 11 | 1 |
+| [ipm-barrier-governor.md](ipm-barrier-governor.md) | `Gov` (O-4): μ and the μ-event bit | 9 (of 10 ids) | 9 | 0 |
+| [ipm-soc-subproblem.md](ipm-soc-subproblem.md) | `Soc`: the SOC link's oracle answers | 8 (of 11 ids) | 7 | 1 |
+| [ipm-dispatch-predicates.md](ipm-dispatch-predicates.md) | restoration interface + the dispatch's reads | 13 (of 13 ids) | 13 | 0 |
+| [ipm-floating-point.md](ipm-floating-point.md) | the ladder's, the cap's and the acceptance test's own arithmetic | 13 (of 14 ids) | 9 | 4 |
+| [ipm-driver-v021-hypotheses.md](ipm-driver-v021-hypotheses.md) | not an oracle: the [EMPIRICAL] hypotheses of the v0.2.1 statements (a)–(c) and their tail schemas (added 2026-12-17; not in the total) | 6 | 3 | 3 |
+| **Total** | | **66 (of 72 ids)** | **59** | **7** |
+
+Counts at `907091f84` (unchanged from `d1b883faf`; the six sheets re-pinned 2026-12-17): live rows; the other 6 ids are 3
+OBSOLETE and 3 SUPERSEDED one-liners (each sheet's triage).
+
+Also here: [ipm-driver-conformance-labels.md](ipm-driver-conformance-labels.md), condition 1's
+LABEL/guard table for the P1 constructors (69 ids, 64 live).
+
+## Conventions (IPM)
+
+File abbreviations, all at `907091f84` (paths unchanged from `f651ed1f8`). The approved design (`ipm-driver-transition-design.md`)
+writes `S`/`G` for IS/IG; the sheets use IS/IG so they cannot be confused with the SQP sheets' `S`.
+
+| Abbrev. | Path |
+|---|---|
+| IS | `src/ipm/ipm_solver.cpp` |
+| IG | `src/ipm/ipm_solver_globalization.cpp` |
+| SA / FA / FU | `include/hven/detail/ipm/globalization/{switching,filter,funnel}_acceptance.h` |
+| AM | `include/hven/detail/ipm/globalization/acceptance_mode.h` |
+| PM | `include/hven/detail/ipm/globalization/progress_measures.h` |
+| RC / NR | `include/hven/detail/ipm/globalization/{recovery_chain,noop_recovery}.h` |
+| WD | `include/hven/detail/ipm/globalization/watchdog.h` |
+| FSR | `include/hven/detail/ipm/globalization/feasibility_switch_recovery.h` |
+| ISOC | `include/hven/detail/ipm/globalization/soc.h` |
+| IRS / PR | `include/hven/detail/ipm/globalization/{restoration,proximal_restoration}.h` |
+| MG | `include/hven/detail/ipm/monitored_governor.h` |
+| SCX | `include/hven/detail/ipm/solver_context.h` |
+| IT | `include/hven/ipm/ipm_iterate.h` |
+| OPT / OCI | `include/hven/ipm/ipm_options.h` / `src/ipm/ipm_options.cpp` |
+| CML / CMK | `CMakeLists.txt` / `cmake/hven_compile_options.cmake` |
+
+- The model fixes `acceptance_mode ∈ {kFilter, kFunnel}` (generic path). The classic/merit fused
+  ladder (IG:1135-1137 at `907091f84`) is out of P1, as the design scopes it.
+- Restoration is a set of **reads** in P1 (active, nested, entries, entry_permitted) and an
+  `enter`/`resume` event on the acceptance state. The restoration iterations themselves are P2.
+- `accTest`, `ladder`, `chainRun` and `dispatch` are **transcribed** (not oracles); their state
+  is threaded. Nondeterminism lives only in the oracle answers (`Rung`, `SocCorr`, the `Dir`
+  outcome bits, the μ-event bit, the dispatch's restoration reads).
+
+## Re-anchor to `907091f84` (2026-12-17)
+
+Pin note (2026-12-17): the anchors were computed at `f6d11276a`; `907091f84` is `f6d11276a` plus one comment-only commit (`switching_acceptance.h`:105-112, the same eight lines reworded, line count unchanged), so every anchor holds unchanged at `907091f84`.
+
+Every IPM code anchor of the sheets, the labels file, the P1 statements, the v0.2.1 statements,
+their hypotheses sheet and the Lean modules `IpmDriverModel`, `IpmDriverStep`,
+`IpmDriverModelProofs`, `IpmDriverStepProofs`, `IpmV021Barrier`, `IpmV021Positivity` and
+`IpmV021Conform` was moved from `d1b883faf` to `907091f84`, the 0.2.1 release candidate. The
+IPM code differs by `git diff d1b883faf 907091f84 -- src/ipm include/hven/detail/ipm
+include/hven/detail/barrier` (CI fixes; `62980eda2` the rollback restores `slack_relaxation_`;
+`59a035b63` the soft test runs at the step's barrier parameter under `ipm.line_search_alpha_min`;
+`15df022b0` the watchdog revert and cancel restore the relaxation vector; `c0c9f163f` comments,
+the stale "default off" ones included), plus `include/hven/detail/core/experimental_registry.h`
+(the key's description) and `CHANGELOG.md`. Line numbers were mapped through the diff's hunks;
+every line outside a hunk maps to an identical line (checked for all 16,545 such lines of the ten
+cited files that changed). Each cited range was classified: **unchanged** (same lines, same
+text), **shifted** (same text, new numbers), **changed** (a hunk inside the range; re-read).
+Counts, over 2,186 citations (842 distinct ranges; a list continued onto the next line or past
+a parenthesis counted with its file): 378 unchanged (151 ranges), 1,713 shifted (654), 95 changed
+(37). Files cited that did not change (SA, FA, FU, ISOC, IRS, OPT, OCI, MG, …)
+keep their numbers. The changed ranges, by what changed:
+
+- **Comments only** (meaning unchanged): BM:100-125 (`kSlackMove` a `constexpr`, the same value
+  `2^-39`); IG:1121-1336, 1157-1216, 1177-1216, 1181-1183 and IS:3733-3735, 3742-3743 (the stale
+  "default off" comments, now fixed; also IS:3745-3746); IS:2188-2322, 2218-2322, 2229-2318 (a comment in
+  `try_soft_feasibility_step`); REG:136-299 (the key's description).
+- **The rollback restores the relaxation vector** (F3, `62980eda2`): IS:3904-3963, 3905-3967,
+  3940-3963, 3950-3963 (the restore, IS:3958-3962), IS:6374-6388, 6374-6383 (the commit clears the
+  copy's flag, IS:6375), IS:6444-6496, 6450-6496, 6480-6496 (the commit's relaxation run saves the
+  copy before it relaxes, IS:6485-6491). `capCommit`, `capRollback` and the relaxation run's
+  arithmetic are unchanged: no P1 or (b)/(c) statement reads the relaxation vector's copies.
+- **The watchdog revert and cancel restore it** (F3 widened, `15df022b0`): IG:1623-2183,
+  1623-2182 (the chain), IG:1952-1966, 1952-1970 (arming clears the saved flag, IG:1964),
+  IG:1951-2026 (the watchdog, H-C-PATHS), IG:1985-2010 (the revert restores, IG:2006), IG:2016-2031 (the cancel restores, IG:2027;
+  `restore_slack_relaxation` IG:2033-2043), WD:209-225, 217-225 (`reset()` drops the copy).
+  `chainRun`'s arms and the watchdog machine are unchanged.
+- **The soft test's barrier parameter** (F4, `59a035b63`): IS:5619-6401, 5732-6135, 6003-6118,
+  6022-6118, 6048-6072, 6049-6072, 6055-6064. Under the key the soft step's two primal-dual errors
+  are taken at `soft_mu` = `step_mu` while the governor is in monotone mode (always in scope),
+  where `d1b883faf` read `eval_mu` (TE-10 updated). The dispatch's arms are unchanged;
+  `DispIn.softReduced` is an oracle bit, so no statement changes.
+
+No theorem statement changed. Findings F3 and F4 (`../notes/ipm-driver-v021-statements.md`) are
+recorded as fixed at the pin.
+
+## IPM design corrections found while writing P0
+
+Each needs a one-line fix in `ipm-driver-transition-design.md` (or in the cited Lean docstring)
+before P1 transcribes the affected constructor. Details are in the sheets and the statements note.
+
+1. **IC-1(a) wording (IpmConformed, not the design).** At an exhaustion commit no trial in the
+   iteration was un-evaluable: any absorbed `EvaluationError` (main ladder, SOC seed or
+   accumulation, SOC and extended inner ladders) diverts the `kAcceptAsIs` arm to the
+   un-evaluable dispatch (IS:4811) and α := 0. So with extended backtracking on, the committed
+   point was evaluated and **rejected**, not "rejected, or un-evaluable" (IpmConformed.lean:35, 173,
+   195, 214). The design (§3.4, §8 F-1) already says "tested and rejected".
+   **At `907091f84` (re-anchored from `d1b883faf`): obsolete.** Under `ipm.line_search_alpha_min` an exhausted ladder commits nothing (α := 0, IS:5926-5968) and extended backtracking is inert (IG:1867-1868), so no exhaustion commit exists; the merged `Commit` (no `commitFb`) covers the rule.
+2. **Phantom registration (design §1.6.B, §3.1).** On `kkt_exhausted ∧ GoodStep` the ladder runs
+   (IS:4616-4643) and may register an accept in the acceptance state before IS:4657-4658 forces
+   the verdict false; `inertiaRecenter`/`inertiaEntry` do not undo it. The design's breaker list
+   for IU-3 (§3.1, "proved complete") misses it. RULE-LEVEL witness stated in P1.
+   **At `907091f84` (re-anchored from `d1b883faf`): still applies, re-anchored.** The ladder on `exhausted ∧ GoodStep` (IS:5574-5609, now with its first-trial corrections, IG:1313-1330) can register an accept before IS:5642-5643 forces the verdict false (KD-6).
+3. **IF-1 epoch accounting (design §3.2).** A resume that finds `init = false` (F-2) restores the
+   stashed reset counter and the next test zeroes it again: an epoch opening the design's list
+   (phase, μ-event, Enter) does not contain. The bound `5·(1 + E_μ + Mr) + R` survives because the
+   wipe can be charged to the episode's last reset, which made no test (the P1 credit invariant).
+   **At `907091f84` (re-anchored from `d1b883faf`): obsolete.** Under the key the filter's clear budget is the phase's and survives μ-events (IG:2573-2575, 2592-2593; SA:213-215), and a resume restores θ_min/θ_max with their flag (SA:197-203); the epoch list and the bound must be re-derived, with returning nested phases outside `Mr` (DP-1).
+4. **Un-evaluable rungs (design §1.4).** `L.rungUneval` also sets `first_rejection_iter` (IG:1062)
+   but never `theta_at_first_rejection`; an un-evaluable rung 0 therefore disables SOC
+   (ISOC:49-56).
+   **At `907091f84` (re-anchored from `d1b883faf`): still applies, re-anchored.** IG:1254-1255 set `first_rejection_iter` and never `theta_at_first_rejection`; ISOC:49-56. Now also the merged `no_soc_after_eval_error`.
+5. **Entry-counter anchors (design §3.2).** `entries_` also increments at IG:2551 (the nested
+   strategy's base `enter_restoration`, not called by the driver: IS:1542-1591) and is zeroed at
+   IG:2511 and IG:2578.
+   **At `907091f84` (re-anchored from `d1b883faf`): still applies, re-anchored.** Increments IG:3217, 3268, 3397; zeroed IG:3227, 3295; a `returned_` count (IG:3228, 3296; IS:2041) is subtracted by the budget under the key (DP-3).
+6. **SOC ignores the post-rollback cap (design §1.6.B).** SOC corrections are FTB-scaled only
+   (IG:1475-1478); the step cap of IS:4616-4632 is not re-applied, so a SOC commit can be longer
+   than the cap a rollback imposed. Candidate finding, reproduce first.
+   **At `907091f84` (re-anchored from `d1b883faf`): obsolete.** Under the key no correction runs on a capped iteration: the capped path bypasses `compute_step` (IS:5574-5595; IG:1106-1112, 1313-1314) and the chain's SOC link is inert (IG:1632-1633) (KD-8).
+7. **F-9, new: the filter's restoration exit reads a restoration-phase φ.** `cur.objective` is
+   `φ_l1` (nested) or `φ_prox` (proximal) while active (IS:3545-3547, 3628-3629; IS:1410), and the
+   filter's `is_infeasibility_sufficiently_reduced` compares `φ = objective + auxiliary` against
+   the true-objective stash and reference (IG:2196-2218). The IS:3546 comment "the exit test
+   reads only infeasibility" holds for the funnel (IG:1977-1979) only. HELD-phase consumer.
+   **At `907091f84` (re-anchored from `d1b883faf`): still applies to the proximal switch only, re-anchored.** `cur.objective = φ_prox` (IS:4318-4321) meets the filter's exit test (IS:4385-4386; IG:2756-2795); the nested return now reads the original problem's measures (IS:4258-4261).
+8. **Soft step without evaluation.** `try_soft_feasibility_step` returns true without evaluating
+   the trial when the current primal-dual error is exactly 0 (IS:1884-1885), so `softStep` can
+   commit an unevaluated point. Minor.
+   **At `907091f84` (re-anchored from `d1b883faf`): obsolete.** Under the key `curr_pd = 0` no longer short-circuits: the trial is evaluated and tested (IS:2264; TE-10).
+9. **FP regime (design §7.3).** Release builds default to `HVEN_FP_MODE=SAFER_FAST`
+   (`-ffast-math -fno-finite-math-only`, CML:125, CMK:286-293, 303); "identical
+   `XSL + α·DXSL` arithmetic on the trial and commit sides" is codegen-dependent (contraction).
+   See `ipm-floating-point.md`.
+   **At `907091f84` (re-anchored from `d1b883faf`): still applies.** CML:125, CMK:286-293, 303 are unchanged.
+10. **No numerics after the governor (design §1.6.D `muUpdate.noNumerics`).** When the dense step
+   guard's re-run is what leaves no numerics (IS:4501-4504), the governor has already run
+   (IS:4395-4415): μ may have moved and a μ-event reset may have fired, unlike the design's
+   "kkt_no_numerics → μ unchanged" (KD-4).
+   **At `907091f84` (re-anchored from `d1b883faf`): still applies, re-anchored.** A re-run of any of the three guards (IS:5344-5420) can leave no numerics after the governor ran (IS:5136-5190) and after a μ-event reset (IS:5287-5290) (KD-4).

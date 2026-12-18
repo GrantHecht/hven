@@ -1689,7 +1689,8 @@ Scope: normal returns only. Exception unwinding (callback and evaluation throws,
   theorem. `Ans` gains `rbBest` (the rollback's best, S:9461-9464) so that `runMajor` is a
   function of its answers.
 - **`accept_has_step`** (`SqpDriverCases`): on admitted answers an accepted verdict on the
-  optimal branch has a trial point. Consumes QP-14 [R] (new at the re-pin; size half on QP-2 [I]).
+  optimal branch has a trial point. Consumes QP-14 [R] (new at the re-pin; size half on QP-2, [I] at `ef0cc6796`, [R] at `907091f84`:
+  enforced by the answer guard, QP-15).
   The model's `p = none` reading of an optimal answer is faithful only under QP-15 (ASSUMED; an
   open code defect, planned v0.2.1 guard): a non-finite optimal step is excluded by assumption,
   not routed, and the code's zero-step test may take it to the unjudged ZERO accept

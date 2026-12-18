@@ -1,12 +1,12 @@
 # Contract sheet: `Lad`, the elastic ladder's QP outcomes
 
-Code pin `ef0cc6796`. UNREVIEWED (P0). Abbreviations are in `README.md`.
+Code pin `907091f84` (re-pinned from `ef0cc6796` on 2026-12-17, README correction 35). UNREVIEWED (P0). Abbreviations are in `README.md`.
 
 ## Scope
 
-The elastic route of design §1.5.d (S:10765-11118). The entry guard `Eg` and the E1/T8/E2/E3
+The elastic route of design §1.5.d (S:10916-11269). The entry guard `Eg` and the E1/T8/E2/E3
 split are driver code the model transcribes. The ladder run itself (`run_elastic_ladder`,
-S:2044-…, SI:1015) and the IPQP certified fallback's report (`mj.fallback_report`) are the
+S:2107-…, SI:1015) and the IPQP certified fallback's report (`mj.fallback_report`) are the
 oracle. `elastic_project` (SER:221-261) is a function the model may transcribe or keep opaque. Its
 two facts the model needs are rows EL-4 and EL-7.
 
@@ -14,37 +14,37 @@ two facts the model needs are rows EL-4 and EL-7.
 
 ```lean
 structure LadReport (n : ℕ) where
-  status   : QpStatus          -- qs_e.status (final rung), after resolve_qp_inexact (S:2130)
+  status   : QpStatus          -- qs_e.status (final rung), after resolve_qp_inexact (S:2206)
   pE       : Vec n             -- p_elastic: original-variable block, or 0 if not optimal
   closed reduced promisesF usable weightExh : Bool
   work     : ℕ × ℕ
   proj     : QpOut n           -- elastic_project(…): the answer routed on when usable (E3)
 
--- `window = min Δ qpRad` (S:10941); `fallback` = the IPQP report, if the QP oracle produced one
+-- `window = min Δ qpRad` (S:11092); `fallback` = the IPQP report, if the QP oracle produced one
 def ladOracle : QpIn n → (window : ℝ∞) → Option (LadReport n) → LadReport n → Prop
 ```
 
-## C++ anchors (verified at `ef0cc6796`)
+## C++ anchors (verified at `907091f84`)
 
-Entry predicates: S:10765-10794, 10861-10867, 10928-10929. Ladder call: S:10941-10954. Stop
-poll: S:10955-10957. Seams: S:10960-10969. Not usable: S:10975-11112. Usable: S:11114-11117.
-Report: SI:910-958. `usable`: S:2317, 2329. Elastic build box: SER:63-76. `elastic_project`:
-SER:221-261. Restoration trigger: FH:472-494.
+Entry predicates: S:10916-10945, 11012-11018, 11079-11080. Ladder call: S:11092-11105. Stop
+poll: S:11106-11108. Seams: S:11111-11120. Not usable: S:11126-11263. Usable: S:11265-11268.
+Report: SI:910-958. `usable`: S:2404, 2416. Elastic build box: SER:63-76. `elastic_project`:
+SER:221-261. Restoration trigger: FH:475-497.
 
 ## Contract rows
 
 | id | statement | code anchor | assertable? | consumed by |
 |---|---|---|---|---|
-| EL-1 | **Entry (transcribed).** `Eg := status = infeasible ∨ e2ToElastic ∨ boundRefusalToElastic ∨ rungsExhaustedToElastic`, with each predicate as at S:10765-10794 and S:10861-10867 (functions of `QpOut`, `walkOwns`, `stop_phase_on_qp_failure_`, `qp_failures_in_a_row`, `next_rung()`, and `linearization_violated` = `h(ev) + box_l1(x) > feasTol`). [R] | S:10765-10794, 10861-10867, 10928-10929 | yes: **TRACE @ S:10930**: the row's `ladder.entry` (`SqpElasticEntry`); the replay recomputes `Eg` | E1, T8, E2, E3 |
-| EL-2 | **The source of the report.** `report := fallback` if the IPQP fallback produced one, else `run_elastic_ladder(qp, seed = qs, window = min(Δ, qpRad))`. [R] | S:10941-10954 | yes: **TRACE @ S:10958**: `ladder.entry == kIpqpFallback` iff a fallback report was used | E3 |
-| EL-3 | **Usable means an optimal final rung plus a reason.** `usable ↔ status = optimal ∧ (closed ∨ reduced ∨ promisesF)`. `promisesF ↔ status = optimal ∧ predicted_decrease(qp, pE) > 0`. [R] | SI:913-921; S:2317, 2329 | yes: **ASSERT @ S:10959**: `report.usable == (report.qp_status == kOptimal && (closed‖reduced‖promises_f))` | E1/T8/E2 vs E3 split |
-| EL-4 | **A usable report is routed as an optimal QP answer.** `usable → proj.status = optimal`, because `elastic_project` copies the final rung's status (SER:225). So after E3 the major always enters §1.5.f and never §1.5.e. [R] | SER:225; S:11114-11117 | yes: **ASSERT @ S:11117**: `mj.qs.status == kOptimal` | the `Π_fail → ¬Eg` simplification in the label table; design §1.5.d E3 |
+| EL-1 | **Entry (transcribed).** `Eg := status = infeasible ∨ e2ToElastic ∨ boundRefusalToElastic ∨ rungsExhaustedToElastic`, with each predicate as at S:10916-10945 and S:11012-11018 (functions of `QpOut`, `walkOwns`, `stop_phase_on_qp_failure_`, `qp_failures_in_a_row`, `next_rung()`, and `linearization_violated` = `h(ev) + box_l1(x) > feasTol`). [R] | S:10916-10945, 11012-11018, 11079-11080 | yes: **TRACE @ S:11081**: the row's `ladder.entry` (`SqpElasticEntry`); the replay recomputes `Eg` | E1, T8, E2, E3 |
+| EL-2 | **The source of the report.** `report := fallback` if the IPQP fallback produced one, else `run_elastic_ladder(qp, seed = qs, window = min(Δ, qpRad))`. [R] | S:11092-11105 | yes: **TRACE @ S:11109**: `ladder.entry == kIpqpFallback` iff a fallback report was used | E3 |
+| EL-3 | **Usable means an optimal final rung plus a reason.** `usable ↔ status = optimal ∧ (closed ∨ reduced ∨ promisesF)`. `promisesF ↔ status = optimal ∧ predicted_decrease(qp, pE) > 0`. [R] | SI:913-921; S:2404, 2416 | yes: **ASSERT @ S:11110**: `report.usable == (report.qp_status == kOptimal && (closed‖reduced‖promises_f))` | E1/T8/E2 vs E3 split |
+| EL-4 | **A usable report is routed as an optimal QP answer.** `usable → proj.status = optimal`, because `elastic_project` copies the final rung's status (SER:225). So after E3 the major always enters §1.5.f and never §1.5.e. [R] | SER:225; S:11265-11268 | yes: **ASSERT @ S:11268**: `mj.qs.status == kOptimal` | the `Π_fail → ¬Eg` simplification in the label table; design §1.5.d E3 |
 | EL-5 | **Box ∩ window, within the engine tolerance (relative).** *Re-pinned to `907091f84` and RESTATED 2026-12-17 (P3 review fix round): the exact form is NOT supported.* The x-block bounds of every rung are `lo_i = max(qp.lower_i, c_i - w)` and `up_i = min(qp.upper_i, c_i + w)`, with `c_i = clamp(0, lower_i, upper_i)` and `w` = the window (no window when `w = ∞`) [R SER:63-76]; they only tighten the step box toward the clamped origin. On a usable ladder the projected step `proj.p = qs_e.x.head(n)` (SER:230) is off the step box by at most `εQP · max(1, |bound|, m)` per violated bound, `m` the elastic QP's own `‖x‖∞` (slacks included, and under `hessian_mode = kLbfgsDamped` the lift's auxiliaries too, the rung solve going through `QnLiftBridge::solve`, S:2011, 2190; so `m ≥ ‖pE‖∞`) (`EL_5 B εQP O`, `SqpDriverBox`; since the second review fix of 2026-12-17 QP-3 and SOC-6 take this same form); `εQP` as QP-3. [R] build and projection; [R] engine on the walk (the terminal certificate and the `kInexact` promotion, as QP-3; the rung window implies the reading, `rel_lower_of_tighter`). | SER:63-76, 221-262; S:11265-11268 | yes: **ASSERT @ S:11110** (`907091f84`): the relative reading at `epsQP` on a usable ladder (FP-6 on top) | P3 (`SqpDriverBox`): `QpBox` → `accept_inBox` (E3's projection, through `qsE_step`) and the invariant theorems |
-| EL-6 | **Weight exhaustion implies an optimal final rung.** `weightExh → status = optimal` (SI:922-933). The driver reads it only through `elastic_step_requests_restoration` (S:11504-11506; FH:486-494). [R] | SI:922-933; S:11496-11510; FH:472-494 | yes: **ASSERT @ S:11117**: `weight_exhausted → qp_status == kOptimal` | the elastic restoration override (verdict micro-step); SE-1 N1 route predicate `onRoute k` |
+| EL-6 | **Weight exhaustion implies an optimal final rung.** `weightExh → status = optimal` (SI:922-933). The driver reads it only through `elastic_step_requests_restoration` (S:11655-11657; FH:489-497). [R] | SI:922-933; S:11647-11661; FH:475-497 | yes: **ASSERT @ S:11268**: `weight_exhausted → qp_status == kOptimal` | the elastic restoration override (verdict micro-step); SE-1 N1 route predicate `onRoute k` |
 | EL-7 | **Projected duals are zero unless the relaxation closed.** `proj.λ = 0` unless `closed`, and `trActive` is re-derived from the rung's bound states against the caller's bounds (SER:239-258). [R] | SER:232-258 | yes: **UNIT** on `elastic_project` with `carry_multipliers = false`: all of `lambda_e`, `lambda_i` and `z` are zero | C1 (`λ := qs.λ` on an E3 commit is 0 unless closed); QP-10 for E3 majors |
-| EL-8 | **A non-usable ladder ends or continues the major only through E1, T8 or E2.** Its `pE` is used only as a restoration candidate `clamp(x + pE, l, u)`, when `pE ≠ 0` and `restoration_elastic_seed` (S:11003-11012). [R] | S:10975-11112 | yes: **TRACE**: labels `LADDER_RUNG`, `LADDER_FEASIBLE_EXIT`, `LADDER_RESTORATION/*` (see the labels file) | E1, T8, E2 |
-| EL-9 | **Stop is polled once, after the ladder.** `stop_flag_set(qp_stop_)` after the ladder leads to T7 (S:10955-10957). The ladder itself has no other exit to the driver. [R] | S:10955-10957 | yes: **TRACE**: label `STOP/LADDER` | T7 |
-| EL-10 | **Production scope.** The seams at S:10960-10969 force `usable := false` in the test build only. Since the relation already admits `usable = false` at any input, every seam behaviour is a relation behaviour. [R] Totality and non-vacuity are as in QP-11. [I] | S:10960-10969 | **NOT ASSERTABLE** in its totality half (as QP-11). The seam half is a code-structure fact. | scope |
+| EL-8 | **A non-usable ladder ends or continues the major only through E1, T8 or E2.** Its `pE` is used only as a restoration candidate `clamp(x + pE, l, u)`, when `pE ≠ 0` and `restoration_elastic_seed` (S:11154-11163). [R] | S:11126-11263 | yes: **TRACE**: labels `LADDER_RUNG`, `LADDER_FEASIBLE_EXIT`, `LADDER_RESTORATION/*` (see the labels file) | E1, T8, E2 |
+| EL-9 | **Stop is polled once, after the ladder.** `stop_flag_set(qp_stop_)` after the ladder leads to T7 (S:11106-11108). The ladder itself has no other exit to the driver. [R] | S:11106-11108 | yes: **TRACE**: label `STOP/LADDER` | T7 |
+| EL-10 | **Production scope.** The seams at S:11111-11120 force `usable := false` in the test build only. Since the relation already admits `usable = false` at any input, every seam behaviour is a relation behaviour. [R] Totality and non-vacuity are as in QP-11. [I] | S:11111-11120 | **NOT ASSERTABLE** in its totality half (as QP-11). The seam half is a code-structure fact. | scope |
 
 **Counts: 10 rows. 9 assertable, 1 not assertable.**
 
@@ -58,6 +58,6 @@ SER:221-261. Restoration trigger: FH:472-494.
 - **`promisesF` means descent on `f`** at the trial. It is a model prediction only.
 - **The route stays elastic at smaller radii.** This is the design §3c N1 route hypothesis. It is
   empirical and oracle-dependent, and it stays a named hypothesis.
-- **`elastic = true` only after E3.** [R S:10655]: `elastic_applied` starts **true** whenever
+- **`elastic = true` only after E3.** [R S:10790]: `elastic_applied` starts **true** whenever
   the IPQP fallback produced a report, even if `Eg` is false. That is a second source of
   `Maj.elastic`, not covered by design §1.5.d's E3 row.

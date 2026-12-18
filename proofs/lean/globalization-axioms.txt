@@ -1241,6 +1241,277 @@
 'GlobalizationProofs.IpmV021.Gated.v021K_no_cycle_A7' depends on axioms: [propext, Classical.choice, Quot.sound]
 'GlobalizationProofs.IpmV021.Gated.v021K_theta_tendsto_A7' depends on axioms: [propext, Classical.choice, Quot.sound]
 'GlobalizationProofs.IpmV021.Gated.v021K_theorem2_A7' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriverV021.Conform.theta_nonneg' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriverV021.Conform.post_x' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriverV021.Conform.post_theta' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriverV021.Conform.post_phi_le' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriverV021.Conform.post_z_mem' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriverV021.Conform.post_lam_mem_pre' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriverV021.Conform.post_s_pos' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriverV021.Conform.post_xsr_of_no_relax' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.IpmDriverV021.Conform.stepped_eq_tested_xs' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.IpmDriverV021.Conform.commit_conform' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriverV021.Conform.commit_conform_eq' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriverV021.Conform.ipmLS_rung_conform' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.IpmDriverV021.Conform.ipmLS_rung_conform_eq' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.IpmDriverV021.Conform.tiny_conform' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriverV021.Conform.soc_conform' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriverV021.Conform.restore_conform' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriverV021.Conform.relax_stales_filter' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.IpmDriverV021.Conform.not_relaxFires_iff' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.IpmDriverV021.Conform.post_eq_clamp_of_no_relax' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.IpmDriverV021.Conform.clampLS_rung_eq' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriverV021.Conform.stretch_clamp_only' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.IpmDriverV021.Conform.stretch_r_const' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriverV021.Conform.tail_clamp_only' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriverV021.Conform.tail_ladder_is_trial' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.IpmDriverV021.Conform.cw_eq' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriverV021.Conform.cw_strict' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriverV021.Conform.cwRun_commit' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriverV021.Conform.cwRun_pre_r' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriverV021.Conform.cw_run' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriverV021.Positivity.kSigmaClamp_pos' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.IpmDriverV021.Positivity.kSigmaClamp_mem' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.IpmDriverV021.Positivity.relaxSlack_ge' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriverV021.Positivity.relaxSlack_raises' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.IpmDriverV021.Positivity.pstep_inv' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriverV021.Positivity.prun_inv_upto' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriverV021.Positivity.prun_inv' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriverV021.Positivity.trial_slack_pos' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.IpmDriverV021.Positivity.pw_hrun' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriverV021.Positivity.posWitness' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriverV021.Conform.relaxFin_hlast' depends on axioms: [propext]
+'GlobalizationProofs.IpmDriverV021.Conform.tail_clamp_only_of_relaxFin' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.IpmDriverV021.Conform.tail_ladder_is_trial_of_relaxFin' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.IpmDriverV021.Barrier.cnt_succ' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriverV021.Barrier.decCount_succ' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriverV021.Barrier.sched_step_dec' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriverV021.Barrier.fm_le_core' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriverV021.Barrier.fm_ge_flo' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriverV021.Barrier.fm_le' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriverV021.Barrier.fm_no_decrease' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriverV021.Barrier.fm_lt_of_flo_lt' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriverV021.Barrier.sched_antitone' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriverV021.Barrier.kappa_step' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriverV021.Barrier.theta_step' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriverV021.Barrier.sched_count_le_kappa' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.IpmDriverV021.Barrier.sched_count_le_least' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.IpmDriverV021.Barrier.sched_count_le_theta' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.IpmDriverV021.Barrier.sched_count_resets' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.IpmDriverV021.Barrier.bw_flo' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriverV021.Barrier.bw_step' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriverV021.Barrier.bw_kappa' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriverV021.Barrier.bw_theta' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriverV021.Barrier.bw_count' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriverV021.Barrier.barrierWitness' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriverV021.Barrier.bw2_step' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriverV021.Barrier.bw2_resets' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriverV021.Barrier.bw2_count' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriverV021.Barrier.ship_flo' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriverV021.Barrier.ship_step' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriverV021.Barrier.ship_kappa' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriverV021.Barrier.ship_kappa_least' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriverV021.Barrier.rpow_three_halves_sq' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.IpmDriverV021.Barrier.ship_theta_N' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriverV021.Barrier.ship_theta_not4' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriverV021.Barrier.ship_theta' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriverV021.Barrier.ship_fm_ge' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriverV021.Barrier.ship_succ' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriverV021.Barrier.ship_count_eq' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriverV021.Barrier.shippedWitness' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriver.nEnter_append' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriver.nRetract_append' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriver.nRet_append' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriver.nEnter_single' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriver.nRetract_single' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriver.nRet_single' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriver.accRun_credit' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriver.accTest_cases' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriver.lazyInit_filter' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriver.lazyInit_funnel' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriver.wconv_ne_top' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriver.filterRegister_nres' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriver.accTest_filter' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriver.accTest_funnel' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriver.accStep_funnel' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriver.finv_step' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriver.phaseFresh_finv' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriver.clearWeight_sum' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriver.accRun_inv' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriver.nres_le_max' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriver.clear_only_on_filter_accept' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriver.retract_restores_saved' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriver.funnel_no_clears' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriver.lazy_wipe_after_testless_episode' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.IpmDriver.phaseFresh_funnel' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriver.funnel_inf_stash_persists' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriver.enter_logic_error_iff' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriver.resume_logic_error_iff' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriver.gatedEntersC_snoc' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriver.enters_le_budget' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriver.enters_le_iters' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriver.retracts_le_iters' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriver.enters_P0_form_fails' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriver.if1_clears_le' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriver.if1_sharpened' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriver.if1_sharpened_prox' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriver.enter_fresh_budget' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriver.if1_implies_budget_form' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriver.phantom_register_breaks_membership' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.IpmDriver.funnel_witness_setup' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriver.funnel_inf_stash_persists_init_witness' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.IpmDriver.funnel_inf_stash_persists_keep_witness' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.IpmDriver.accRun_snoc' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriver.withCore_core' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriver.lazyInit_armed' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriver.noteRej_core' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriver.registerArm_armed' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriver.accTest_rej' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriver.accTest_acc_armed' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriver.verdict_rej' depends on axioms: [propext, Quot.sound]
+'GlobalizationProofs.IpmDriver.alphaMin_pos' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriver.socGo_spec' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriver.testedOk_mono' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriver.lres_exit' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriver.ladderGo_spec' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriver.lentry_start' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriver.ladder_spec' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriver.ladder_lsNone' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriver.ladder_trace' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriver.ladder_accept_rung' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriver.ladder_exhaust_alpha' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriver.ladder_tested_alphas' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriver.ladder_exhaust_disarmed' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriver.ladderGo_all_uneval' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriver.ladder_all_uneval_frame' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriver.cap_bounds_inv' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriver.rollback_admitted_after_accept' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.IpmDriver.noFS_act' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriver.chainShape_cases' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriver.feasSwitch_entry' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriver.feasSwitch_fail' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriver.dispatch_pos' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriver.dispatch_wd' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriver.dispatch_lsFail' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriver.dispatch_entry' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriver.prepOp_armed' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriver.chain_never_gives_up' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriver.step_trace' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriver.inertia_dispatch_alpha_zero' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriver.lsNone_never_dispatches' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriver.notify_iff_plain_accept' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriver.armed_after_commit' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriver.commit_alpha_cases' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriver.lsNone_false_of_none' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriver.wd_commit_first_trial' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriver.fallback_commit_no_uneval' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriver.ls_failure_needs_refusal' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriver.chain_entry_needs_exhaustion' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriver.ladder_first_accept' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriver.ladder_first_soc_accept' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriver.accTest_ceiling' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriver.ladderGo_ceiling' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriver.witOut_inactive' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriver.witOut_active' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriver.witStep_wf' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriver.wit_tests' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriver.consistency_default_v021' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriverV021.Conform.test_trialM' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriverV021.Conform.test_reads' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriverV021.Conform.tail_lrun' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriverV021.Conform.tail_no_cycle' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriverV021.Conform.tail_theorem1' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriverV021.Conform.tail_theta_tendsto' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.IpmDriverV021.Conform.tail_lrunA7' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriverV021.Conform.tail_lrunGated' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriverV021.Conform.tail_no_cycle_A7' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriverV021.Conform.tail_theorem1_A7' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriverV021.Conform.tail_theta_tendsto_A7' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.IpmDriverV021.Conform.tail_no_cycle_gated' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.IpmDriverV021.Conform.tail_theorem1_gated' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.IpmDriverV021.Conform.tail_theta_tendsto_gated' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.IpmDriverV021.Conform.tailWitness' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriverV021.Positivity.prun_inv_revert' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.IpmDriverV021.Positivity.stepNCWitness' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriverV021.Positivity.revertWitness' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriverV021.Conform.tailWitnessExp_hyps' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.IpmDriverV021.Conform.tailWitnessExp_nondeg' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.IpmDriverV021.Conform.tailWitnessExp' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriver.socGo_nonfinite' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriver.witShape' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriver.witOut_spent' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriver.witOut_cancels' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriver.wit_ceiling_ladder' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriver.witCurF_refused' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriver.consistency_ls_failure_refused' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
 'GlobalizationProofs.SqpDriver.MajorBox.major' depends on axioms: [propext, Classical.choice, Quot.sound]
 'GlobalizationProofs.SqpDriver.inBoxε_mono' depends on axioms: [propext, Classical.choice, Quot.sound]
 'GlobalizationProofs.SqpDriver.step_lands' depends on axioms: [propext, Classical.choice, Quot.sound]
