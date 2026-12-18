@@ -29,10 +29,21 @@ of order `√τ`, so an h-type commit forces `τ > hGate` (`gate_width`), a widt
 assumption on `h`. `accCeilS`, `slopeS`, `fGate`, `hGate`, `fDecC` are new definitions; no merged
 statement changes.
 
-**CONDITIONAL SCHEMAS** (PROCESS rule 3): the L-rows (L3, L7 at radii the run did not try,
-unassertable), the gate `hsmall` (items 1 and 4), the upper bound `hU` (L1⁺) and `hmem` (the
-combined count) are hypotheses; on the driver also `extract_prefix`'s, with `Regime5`
-[I], pending `P5-RG5-CENSUS`.
+**CONDITIONAL SCHEMAS** (PROCESS rule 3): the L-rows (L3, L7), the gate `hsmall` (items 1 and 4),
+the upper bound `hU` (L1⁺) and `hmem` (the combined count) are hypotheses; on the driver also
+`extract_prefix`'s, with `Regime5` [I], pending `P5-RG5-CENSUS`.
+
+**The L-rows bind only at TRIED radii** (2026-12-18, review rider; it replaces "unassertable").
+The rows quantify over every radius in their premise range, but every proof here reads them only
+at the rungs of a stretch's ladder: the rejected rungs (`sq1_ladder_floor` evaluates the
+acceptance interval only at `Δstart·γ^i`, `i < j`) and the committed rung (`ladder_pt`). On the
+driver those are the radii the run tried, where `TrialConformN` fixes the map to the run's
+recorded values; at an untried radius the map is free, and `Vals` realizes every finite reading
+(`vals_realize`), so the map can be given values that meet the rows there (a large enough
+`pred`, a trial with `θ = 0` and `φ = φ_cur − pred`). The counts' bounds do not read the map. So
+the hypothesis family is equivalent to the rows at the tried radii in the premise range, read at
+the recorded `pred_df`, `f` and `h`: checkable on a trace given the constants (`P5-LROWS`,
+`contracts/LINUX-WORKLIST.md`). [Argued; the realizability step `vals_realize` is proved.]
 
 **Dropped hypotheses** (2026-12-18): `sq1_fStretch_count` drops `hμc : 0 < μc` and
 `hμ₆ : 0 < μ₆`; `regime5_fStretch_count` drops the premise `0 < μc`; the combined count's draft
@@ -825,7 +836,15 @@ theorem fDecC_pos {μA η ε c₁ κH n m M ν Δfl γ τlo : ℝ} (hη0 : 0 < �
 stretch with `χ ≥ ε` at every point has at most `N(ε) = H̄ + (H̄ + 1)·(U − L)/fDecC` commits,
 `H̄ = ⌊log_ρ(hGate/τ_a)⌋₊ + 1`. Same hypotheses and the same NOT-covered case as
 `sq1_combined_count` (`hU`, f bounded above; `hmem`, the stretch starts inside its funnel, which
-fails after a widening feasibility-arm resume). -/
+fails after a widening feasibility-arm resume).
+
+**The order** (2026-12-18, review rider): `N(ε) = O(ε⁻² log(1/ε))·(U − L)` PER STRETCH, as
+`ε → 0` with the other constants fixed. From the definitions: `accK = Θ(ε)` and `slopeS = Θ(1)`,
+so `hGate = Θ(ε)`; `τlo = min(τ_a, κ·hGate) = Θ(ε)`, so `accCeilS(τlo) = Θ(ε)`,
+`fGate(τlo) = Θ(ε)` and `fDecC = Θ(ε²)`; and `H̄ = O(log(τ_a/ε)/log(1/ρ))`. That is a log factor
+above the classical `O(ε⁻²)`. `N` is per stretch (a resume starts a new one) and depends on
+`τ_a`, through `H̄` and through `τlo`. The constant is large at the defaults: `ρ = κ + (1 − κ)·β =
+0.995` (`κ = ½`, `β = 0.99`), so `1/log(1/ρ) ≈ 199.5` and `H̄ ≈ 200·ln(τ_a/hGate)`. -/
 theorem sq1_combined_bound {η : ℝ} {N : ℕ}
     (R : CritPrefix P η D N) (hη0 : 0 < η) (hη1 : η < 1) {a b : ℕ} (hab : a ≤ b) (hbN : b ≤ N)
     (hnr : ∀ k, a ≤ k → k < b → R.kind k ≠ .restore)
@@ -890,8 +909,10 @@ points and the gate (`γ = ½`, `Δfl = Δmin`, `μ₆ = μc`), has `(b − a)·
 reaches `χ < ε`, or the stretch ends, within `N_f(ε) = (f_a − L)/fDec` f-type commits. **What it
 does not rule out:** stretches alternating with h-type commits; see `regime5_combined_count`.
 CONDITIONAL SCHEMA (PROCESS rule 3) on `extract_prefix`'s hypotheses ([I], pending
-`P5-RG5-CENSUS` for `Regime5`), the L-rows of `T` at untried radii (unassertable) and the gate.
-Corrections of 2026-12-17: `h15`, `hKN`. Tolerance gaps as `extract_prefix`. -/
+`P5-RG5-CENSUS` for `Regime5`), the L-rows of `T` and the gate. The rows are read only at the
+tried radii (the module header): equivalent to the rows there, read at the recorded values,
+checkable on a trace given the constants (`P5-LROWS`). Corrections of 2026-12-17: `h15`, `hKN`.
+Tolerance gaps as `extract_prefix`. -/
 theorem regime5_fStretch_count {P : FunnelParams} {cfg : Cfg} {O : Oracles σ}
     {seq : ℕ → DState σ} {leaf : ℕ → Leaf} {ans : ℕ → Ans σ} {N K₀ : ℕ} (hv : cfg.Valid)
     (hΔinit : cfg.Δinit < ⊤) (hPK : PK P cfg.K) (hσA0 : 0 < cfg.K.σA) (hσA1 : cfg.K.σA < 1)
@@ -957,6 +978,10 @@ every point has at most
 
 commits: within `N(ε)` regime commits after a stretch start the run reaches `χ < ε`, resumes, or
 leaves the regime by a named exit (a zero-step leaf, a terminal leaf, a major outside `Regime5`).
+**The order** (2026-12-18): `N(ε) = O(ε⁻² log(1/ε))·(U − L)` per stretch, from `hGate = Θ(ε)`,
+`fDecC = Θ(ε²)` and `H̄ = O(log(τ_a/ε)/log(1/ρ))` (`sq1_combined_bound`): a log factor above the
+classical `O(ε⁻²)`. `N` is per stretch and depends on `τ_a`; the constant is large at the defaults
+(`ρ = 0.995`, `1/log(1/ρ) ≈ 199.5`).
 The constants:
 * ASSUMED: `L`, `U` (L1 and **L1⁺**: f bounded below and above at the erased points, `hL`,
   `hU`); `c₁`, `μc`, `ν` and the above-`ν` clause (L3); `n`, `m`, `M'` (L7f, L7h); `κH` (L2);
@@ -970,8 +995,9 @@ The constants:
 resume has `hmem`. (A code change that clamps the re-based width at the returned violation would
 make `hmem` a fact after every resume; it is a candidate, not assumed here.)
 CONDITIONAL SCHEMA (PROCESS rule 3) on `extract_prefix`'s hypotheses ([I], pending
-`P5-RG5-CENSUS` for `Regime5`), the L-rows of `T` at untried radii (unassertable), `hU` and
-`hmem`. Tolerance gaps as `extract_prefix`. -/
+`P5-RG5-CENSUS` for `Regime5`), the L-rows of `T`, `hU` and `hmem`. The rows are read only at the
+tried radii (the module header): equivalent to the rows there, read at the recorded values,
+checkable on a trace given the constants (`P5-LROWS`). Tolerance gaps as `extract_prefix`. -/
 theorem regime5_combined_count {P : FunnelParams} {cfg : Cfg} {O : Oracles σ}
     {seq : ℕ → DState σ} {leaf : ℕ → Leaf} {ans : ℕ → Ans σ} {N K₀ : ℕ} (hv : cfg.Valid)
     (hΔinit : cfg.Δinit < ⊤) (hPK : PK P cfg.K) (hσA0 : 0 < cfg.K.σA) (hσA1 : cfg.K.σA < 1)
@@ -1039,6 +1065,18 @@ theorem regime5_combined_count {P : FunnelParams} {cfg : Cfg} {O : Oracles σ}
     (by rw [hs a (by omega)]; exact hτ) (by rw [hs a (by omega)]; exact hmem)
   rw [hs a (by omega), max_self] at key
   exact key
+
+/-- **`Vals` realizes every finite reading** (2026-12-18, review rider: the check behind "the
+L-rows bind only at tried radii"). For every `θ ≥ 0`, every `φ` and any bundle, there is a finite
+evaluation whose recorded `f` and `h` are `φ` and `θ` and whose measure `measV` reads exactly
+`(θ, φ)`. So a trial map's value at an untried radius can be given any finite measure the L-rows
+ask for. (`θ ≥ 0` is no restriction: `measV` carries `θ ≥ 0`.) -/
+theorem vals_realize (b : σ.Bundle) {θ φ : ℝ} (hθ : 0 ≤ θ) :
+    ∃ v : Vals σ, v.finite = true ∧ v.f.fin = some φ ∧ v.h.fin = some θ ∧
+      (measV v).θ = θ ∧ (measV v).φ = φ := by
+  have e : ∀ x : ℝ, (Rd.val (x : EReal)).fin = some x := fun x => by simp [Rd.fin]
+  exact ⟨⟨.val (φ : EReal), .val (θ : EReal), true, b⟩, rfl, e φ, e θ, measV_θ_of (e θ) hθ,
+    measV_φ_of (e φ)⟩
 
 end
 

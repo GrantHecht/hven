@@ -13,8 +13,14 @@ corrections in §3.13. Code pin `907091f84`; scope: both experimental radius key
 > test reads an exact zero step and the convergence test an exact KKT point; floating-point
 > arithmetic is outside the model.
 
-At the shipped tolerances the statements hold too, but by `sr2_zero_dichotomy` an honest run in
-the regime does not converge to a point, so there they speak only of non-convergent runs.
+The tolerance-zero algorithm is a MATHEMATICAL idealization, not a configuration the solver
+accepts: the shipped option validation rejects every zero tolerance (`common.optimality_tol` and
+`common.feasibility_tol` are `r_gt(0.0)`, `include/hven/detail/solver/common_options_fields.h:22,
+:34`; `qp.feasibility_tol` and `qp.optimality_tol` likewise,
+`include/hven/detail/qp/qp_options_fields.h:57, :64`). The statements here read no tolerance and
+hold at every configuration. At a positive `qpFeasTol` they hold too, but a run in `Regime5` with
+`HonestRL` on its tail does not converge to a point (`regime5_not_converge`, PROVED in
+`SqpDriverP5Zero`, 2026-12-18), so there they speak only of non-convergent runs.
 
 ## What is proved
 
@@ -28,13 +34,21 @@ the regime does not converge to a point, so there they speak only of non-converg
 * `sq1_trichotomy_tail`: the merged trichotomy with `FunnelInit` replaced by `0 < τ₀`.
 
 **CONDITIONAL SCHEMAS** (PROCESS rule 3): the IDEALIZATION `UMajorRef` (no shipped solve is an
-infinite run), `Regime5` ([I], pending `P5-RG5-CENSUS`), the trial map at untried radii
-(unassertable), and the merged L-rows.
+infinite run), `Regime5` ([I], pending `P5-RG5-CENSUS`), and the merged L-rows. The L-rows
+quantify over every radius in their premise range, but the trichotomy's f-branch reads them only
+at TRIED radii (the rejected rungs and the committed rung, `sq1_ladder_floor`); the trial map at
+an untried radius is free (`TrialConform` fixes it only at the tried ones, and `Vals` realizes
+every finite reading, `vals_realize`). So the family is equivalent to the rows at the tried radii
+in the premise range, read at the run's recorded values: checkable on a trace given the constants
+(`P5-LROWS`, `contracts/LINUX-WORKLIST.md`). [Argued; the realizability step is proved.]
 
 **Corrections and drops (2026-12-17/18).** `extract_hvenCritRun` gains `h15 : QP_15 O`
 (correction 2 of §3.13: conformance needs the step). `sq1_trichotomy_tail` drops `hmem0`: part (a)
 is `resume_finite_theorem1` at `K = 0`, which reads no initial membership, and the f-branch reads
-only the width's positivity.
+only the width's positivity. `HvenCritRun` drops its parameter `κr` (2026-12-18, review rider): no
+field read it (the shipped resume's shape `r_coh'` replaced §3.2's reduction-arm `r_coh`), so
+`HvenCritRun P η κr D` is now `HvenCritRun P η D`, and `extract_hvenCritRun`'s witness type
+`HvenCritRun P cfg.K.σA cfg.rrr T.toCrit` is now `HvenCritRun P cfg.K.σA T.toCrit`.
 
 ## Tolerance gaps (PROCESS rule 7)
 
@@ -56,8 +70,8 @@ variable {σ : Sig}
 shipped resume's shape (the Eq. (13) re-base at the resumed point) in place of `r_coh`.
 Stated for the tolerance-zero algorithm (`qpFeasTol = optTol = feasTol = 0`): the zero-step
 test reads an exact zero step and the convergence test an exact KKT point; floating-point
-arithmetic is outside the model. -/
-structure HvenCritRun (P : FunnelParams) (η κr : ℝ) (D : CritData (CX σ)) where
+arithmetic is outside the model. (2026-12-18: the unread parameter `κr` is dropped.) -/
+structure HvenCritRun (P : FunnelParams) (η : ℝ) (D : CritData (CX σ)) where
   seq : ℕ → St (CX σ) ℝ
   kind : ℕ → StepKind
   Δ : ℕ → ℝ
@@ -74,11 +88,9 @@ structure HvenCritRun (P : FunnelParams) (η κr : ℝ) (D : CritData (CX σ)) w
     seq (k + 1) = ⟨((seq k).x.1 + 1, y), P.rebase (seq k).s (measV y.2).θ⟩
 
 /-- **The tail past the last restore is a `CriticalityRun`** (`r_coh` is vacuous on it).
-Stated for the tolerance-zero algorithm (`qpFeasTol = optTol = feasTol = 0`): the zero-step
-test reads an exact zero step and the convergence test an exact KKT point; floating-point
-arithmetic is outside the model. -/
-def HvenCritRun.tail {P : FunnelParams} {η κr : ℝ} {D : CritData (CX σ)}
-    (R : HvenCritRun P η κr D) (Kr : ℕ) (hcap : ∀ k, Kr ≤ k → R.kind k ≠ .restore) :
+Tolerance-independent; used for the tolerance-zero reading. -/
+def HvenCritRun.tail {P : FunnelParams} {η : ℝ} {D : CritData (CX σ)}
+    (R : HvenCritRun P η D) (Kr : ℕ) (hcap : ∀ k, Kr ≤ k → R.kind k ≠ .restore) :
     CriticalityRun (P.strategy P.klvUpdate) η D where
   seq k := R.seq (Kr + k)
   kind k := R.kind (Kr + k)
@@ -92,11 +104,10 @@ def HvenCritRun.tail {P : FunnelParams} {η κr : ℝ} {D : CritData (CX σ)}
     exact ⟨h1, by rw [show Kr + (k + 1) = Kr + k + 1 by omega]; exact h2⟩
   r_coh k hk := absurd hk (hcap (Kr + k) (by omega))
 
-/-- The tail's fields are the run's, shifted by `Kr`. Stated for the tolerance-zero algorithm (`qpFeasTol = optTol = feasTol = 0`): the zero-step
-test reads an exact zero step and the convergence test an exact KKT point; floating-point
-arithmetic is outside the model. -/
-theorem HvenCritRun.tail_seq {P : FunnelParams} {η κr : ℝ} {D : CritData (CX σ)}
-    (R : HvenCritRun P η κr D) (Kr : ℕ) (hcap : ∀ k, Kr ≤ k → R.kind k ≠ .restore) :
+/-- The tail's fields are the run's, shifted by `Kr`. Tolerance-independent; used for the
+tolerance-zero reading. -/
+theorem HvenCritRun.tail_seq {P : FunnelParams} {η : ℝ} {D : CritData (CX σ)}
+    (R : HvenCritRun P η D) (Kr : ℕ) (hcap : ∀ k, Kr ≤ k → R.kind k ≠ .restore) :
     ∀ k, (R.tail Kr hcap).seq k = R.seq (Kr + k) ∧ (R.tail Kr hcap).kind k = R.kind (Kr + k) ∧
       (R.tail Kr hcap).Δ k = R.Δ (Kr + k) := fun _ => ⟨rfl, rfl, rfl⟩
 
@@ -508,16 +519,19 @@ tried radii, `hcf` on non-restore steps, and the restore cap.
 
 Stated for the tolerance-zero algorithm (`qpFeasTol = optTol = feasTol = 0`): the zero-step test
 reads an exact zero step and the convergence test an exact KKT point; floating-point arithmetic is
-outside the model. At the shipped tolerances it holds too, but by §2.12 (`sr2_zero_dichotomy`) an
-honest run in its regime does not converge to a point, so there it speaks only of non-convergent
+outside the model. The idealization is mathematical: the shipped option validation rejects zero
+tolerances (`common_options_fields.h:22, :34`; `qp_options_fields.h:57, :64`). At a positive
+`qpFeasTol` it holds too, but a run in its regime with `HonestRL` on its tail does not converge to
+a point (`regime5_not_converge`, PROVED 2026-12-18), so there it speaks only of non-convergent
 runs.
 
 CONDITIONAL SCHEMA (PROCESS rule 3) on the IDEALIZATION `UMajorRef` (no shipped solve is an
 infinite run), `PK`, QP-14, QP-15, RS-22, `RefConform`, EQ-9 (`EqbConform`) and `Regime5`
-([I], pending `P5-RG5-CENSUS`); the trial map at untried radii is unassertable. Correction of
-2026-12-17: `h15` (QP-15). `J₀ = 0` in the construction. Tolerance gaps: ℝ width (FP-11), ℝ `h`
-(FP-9), `measV` reads `Rd.toR`, exact ℝ halving (FP-1); the trial-family reading of the radius;
-`σA = η` (H1); `FunnelStrategy` only; production build only. -/
+([I], pending `P5-RG5-CENSUS`). The trial map is fixed only at the tried radii; the L-rows a
+consumer adds are read only there (module header). Correction of 2026-12-17: `h15` (QP-15);
+2026-12-18: `HvenCritRun` without `κr`. `J₀ = 0` in the construction. Tolerance gaps: ℝ width
+(FP-11), ℝ `h` (FP-9), `measV` reads `Rd.toR`, exact ℝ halving (FP-1); the trial-family reading of
+the radius; `σA = η` (H1); `FunnelStrategy` only; production build only. -/
 theorem extract_hvenCritRun {P : FunnelParams} {cfg : Cfg} {O : Oracles σ}
     {seq : ℕ → DState σ} {leaf : ℕ → Leaf} {ans : ℕ → Ans σ} {K₀ : ℕ} (hv : cfg.Valid)
     (hΔmax : cfg.Δmax < ⊤) (hΔinit : cfg.Δinit < ⊤) (hPK : PK P cfg.K) (hq : QP_14 O)
@@ -528,7 +542,7 @@ theorem extract_hvenCritRun {P : FunnelParams} {cfg : Cfg} {O : Oracles σ}
     (hreg : ∀ k, K₀ ≤ k → Regime5 cfg (leaf k) (seq k) (ans k)) :
     ∃ (ι : ℕ → ℕ) (J₀ : ℕ), StrictMono ι ∧ (∃ T, TrialConform cfg seq leaf ans ι T) ∧
     ∀ T : TrialMap σ, TrialConform cfg seq leaf ans ι T →
-    ∃ R : HvenCritRun P cfg.K.σA cfg.rrr T.toCrit,
+    ∃ R : HvenCritRun P cfg.K.σA T.toCrit,
       (∀ j, R.seq j = ⟨(J₀ + j, (proj (seq (ι (J₀ + j)))).x), (proj (seq (ι (J₀ + j)))).s⟩) ∧
       (∀ j, cfg.Δmin ≤ R.Δstart j) ∧
       (∀ j, ∃ m, R.Δ j = R.Δstart j * (1 / 2) ^ m ∧ ∀ i < m,
@@ -776,9 +790,8 @@ theorem tail_width_pos (P : FunnelParams) (D : CritData X) {η : ℝ}
 replaced by `hτ0 : 0 < τ₀`; every other hypothesis and the conclusion verbatim. Part (a)
 (`h → 0`) is the merged `resume_finite_theorem1` at `K = 0`, which needs no initial width.
 `hmem0` of §3.3 is dropped (2026-12-18; not read). CONDITIONAL SCHEMA: the L-rows are hypotheses
-about the run. Stated for the tolerance-zero algorithm (`qpFeasTol = optTol = feasTol = 0`): the zero-step
-test reads an exact zero step and the convergence test an exact KKT point; floating-point
-arithmetic is outside the model. -/
+about the run; the f-branch reads them only at the tried radii (the rejected rungs and the
+committed rung). Tolerance-independent; used for the tolerance-zero reading. -/
 theorem sq1_trichotomy_tail {X : Type}
     (P : FunnelParams) (D : CritData X) {η : ℝ}
     (R : CriticalityRun (P.strategy P.klvUpdate) η D)

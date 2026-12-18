@@ -1413,3 +1413,10 @@ import GlobalizationProofs
 #print axioms GlobalizationProofs.SqpDriver.extract_hvenCritRun
 #print axioms GlobalizationProofs.SqpDriver.tail_width_pos
 #print axioms GlobalizationProofs.SqpDriver.sq1_trichotomy_tail
+#print axioms GlobalizationProofs.SqpDriver.vals_realize
+#print axioms GlobalizationProofs.SqpDriver.optS_x_eq
+#print axioms GlobalizationProofs.SqpDriver.plain_commit_move
+#print axioms GlobalizationProofs.SqpDriver.lifted_run_facts
+#print axioms GlobalizationProofs.SqpDriver.zero_dichotomy_not_converge
+#print axioms GlobalizationProofs.SqpDriver.regime5_plain_recur
+#print axioms GlobalizationProofs.SqpDriver.regime5_not_converge

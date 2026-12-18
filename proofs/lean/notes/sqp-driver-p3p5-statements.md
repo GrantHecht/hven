@@ -1880,21 +1880,28 @@ new theorems of section 10 of `SqpDriverSr2`); the earlier file is a byte-identi
 new entry depends on a subset of `[propext, Classical.choice, Quot.sound]`. `axioms.txt` and
 `qp-kernel-axioms.txt` are byte-identical.
 
-### 2.12 The convergent-tail follow-up: the zero-step dichotomy (STATEMENT DRAFT, NOT PROVED; 2026-12-17)
+### 2.12 The convergent-tail follow-up: the zero-step dichotomy (drafted 2026-12-17; PROVED 2026-12-18, UNREVIEWED)
 
-**Status: statement draft, not proved, not approved.** Type-checked with `sorry` bodies against
+**Status: approved to prove 2026-12-17 (as P5'c of §3.10); PROVED 2026-12-18, UNREVIEWED**
+(`GlobalizationProofs/SqpDriverP5Zero.lean`; §3.13). First type-checked with `sorry` bodies against
 `GlobalizationProofs.SqpDriverSr2` in a scratch file outside the repository (`lake env lean`,
 2026-12-17, no error). Code pin `907091f84`; every S anchor in this section is at `907091f84`.
+The draft below is shown AS CORRECTED: `HonestRL` reads the floor (correction of 2026-12-18), and
+D3 and D4 carry no `hΔinit` (the correction of 2026-12-17 that added it is superseded by that of
+2026-12-18). Both corrections, with their reasons, are in §3.13.
 
 **Why.** `sr2_unbounded` and `sr2_h_tendsto` assume Rg-Z (no zero-step commit on the tail). §2.11's
 finding says Rg-Z and a tail converging to a point do not coexist on an honest run at the shipped
 tolerances. The precise form of that finding: at a plain commit (`ACCEPT/F` or `ACCEPT/H`), the
 committed point is the post-optimal point plus the QP step `v`, and the zero-step test
 (S:11590-11592) is false there. So either `regionLimited` is false and
-`‖v‖∞ > qpFeasTol·max(1, ‖v‖∞) ≥ qpFeasTol`, or `regionLimited` is true, and with an honest reading
-(a trust-region pin is active, S:11285-11292, caller step limit off) `‖v‖∞ = Δ ≥ Δmin`. Every
-plain commit therefore moves `x` by at least `min(Δmin, qpFeasTol)` (`1e-10` at the shipped
-defaults, `trust_region_min = 1e-10`, `qp.feasibility_tol = 1e-9`). The follow-up states the run
+`‖v‖∞ > qpFeasTol·max(1, ‖v‖∞) ≥ qpFeasTol`, or `regionLimited` is true, and the honest reading
+(S:11285-11292, caller step limit off; corrected 2026-12-18, §3.13) is the floor itself,
+`‖v‖∞ ≥ min(Δmin, qpFeasTol)`; the first draft's `‖v‖∞ = Δ ≥ Δmin` is not what the engines give
+(the window's centre is `clamp(0, lo, up)`, and a trust-region row can read active with a positive
+slack). Every plain commit therefore moves the post-optimal point by at least
+`min(Δmin, qpFeasTol)` (`1e-10` at the shipped defaults, `trust_region_min = 1e-10`,
+`qp.feasibility_tol = 1e-9`). The follow-up states the run
 WITHOUT Rg-Z as a dichotomy.
 
 **The draft statements** (namespace `GlobalizationProofs.SqpDriver`):
@@ -1911,10 +1918,10 @@ def ZeroLeaf : Leaf → Prop
 def RegimeNZ (cfg : Cfg) (c : Leaf) (s : DState σ) (a : Ans σ) : Prop :=
   ¬ (a.kf = true ∧ a.b2.isSome = true) ∧ ¬ ExcAt cfg c s a .fullStep
 
-/-- The honest `regionLimited` reading (S:11285-11292, caller step limit off). -/
-def HonestRL (cfg : Cfg) (s : DState σ) (a : Ans σ) : Prop :=
-  (qsE a).regionLimited = true → ∀ v, (qsE a).p = some v →
-    ∀ r : ℝ, (optS cfg s a).Δ = (r : Radius) → r ≤ ‖v‖
+/-- The honest `regionLimited` reading (S:11285-11292, caller step limit off), as D3 reads it
+(corrected 2026-12-18; §3.13 has the first form). -/
+def HonestRL (cfg : Cfg) (_s : DState σ) (a : Ans σ) : Prop :=
+  (qsE a).regionLimited = true → ∀ v, (qsE a).p = some v → min cfg.Δmin cfg.qpFeasTol ≤ ‖v‖
 
 /-- (D1) One major: the three zero-step leaves, with their writes. -/
 theorem zero_step_leaf (h : MajorAns cfg O c s r a) (hP : Popt0 cfg s a)
@@ -1932,14 +1939,16 @@ theorem finish_of_converged (h : MajorAns cfg O c s r a) (hkf : a.kf = true)
     (hc : a.converged = true) :
     c = .finishTest .converged ∧ r = .term .current (contState (preludeState cfg s a) a)
 
-/-- (D3) The step floor at a plain commit. -/
-theorem plain_commit_step_floor (hv : cfg.Valid) (h0 : Init cfg s₀) (hreach : Reach cfg O s₀ s)
+/-- (D3) The step floor at a plain commit. No `hΔinit` (§3.13: added 2026-12-17, dropped
+2026-12-18); the validity, the initial state and the reachability are kept, no longer read. -/
+theorem plain_commit_step_floor (_hv : cfg.Valid) (_h0 : Init cfg s₀) (_hreach : Reach cfg O s₀ s)
     (hqf : cfg.qpFeasTol < 1)
     (h : MajorAns cfg O (.accept k .commit) s (.cont s') a) (hk : k = .f ∨ k = .h)
     (hon : HonestRL cfg s a) :
     min cfg.Δmin cfg.qpFeasTol ≤ ‖s'.x - (optS cfg s a).x‖
 
-/-- (D4) The convergent-tail dichotomy on the budget-lifted run in the regime minus Rg-Z. -/
+/-- (D4) The convergent-tail dichotomy on the budget-lifted run in the regime minus Rg-Z.
+No `hΔinit` (§3.13). -/
 theorem sr2_zero_dichotomy (hv : cfg.Valid) (hΔmax : cfg.Δmax < ⊤) (hPK : PK P cfg.K)
     (hσA : 0 < cfg.K.σA) (hq : QP_14 O) (hr : RS_22 O) (on : σ.Eqb → Bool)
     (h0 : Init cfg (seq 0)) (hnn0 : HNN (seq 0))
@@ -1956,9 +1965,15 @@ theorem sr2_zero_dichotomy (hv : cfg.Valid) (hΔmax : cfg.Δmax < ⊤) (hPK : PK
 ```
 
 Branch (ii) follows from `sr2_h_tendsto` (no zero leaf on the tail means `RegimeU` holds there) and
-D3. On (ii) the erased iterates are not Cauchy, so they do not converge, at any positive
-`qpFeasTol`. D1-D3 are one-major and reachability facts. `HonestRL` is a reading of the QP answer,
-**[I], pending `P4-ZS-READ`** (below); `hqf` holds at the defaults.
+D3. Non-convergence on (ii) was CLAIMED here and is now PROVED under its condition (2026-12-18,
+§3.13): D3's floor is relative to the post-optimal point, which is the iterate past the last
+watchdog revert at a measured major with no B2 answer (`optS_x_eq`), so a plain commit moves the
+iterate by the floor (`plain_commit_move`); if plain commits recur, the iterates do not converge
+at `0 < qpFeasTol` (`zero_dichotomy_not_converge`). `RegimeNZ` alone does not force the
+recurrence (SOC, slack-reset and failure-step commits and resumes are admitted); `Regime5` does
+(`regime5_plain_recur`, `regime5_not_converge`). D1-D3 are one-major and reachability facts.
+`HonestRL` is a reading of the QP answer, **[I], pending `P4-ZS-READ`** (below); `hqf` holds at
+the defaults.
 
 **(i) What the driver does when the zero-step test fires** (S:11590-11592:
 `zero_step = !region_limited ∧ ‖p‖∞ ≤ qp_no_motion_tol(qp.feasibility_tol, ‖p‖∞)`,
@@ -2005,7 +2020,8 @@ residual readings above are **[I], pending `P4-ZS-READ`**.
 **Trace item** (registered in `contracts/LINUX-WORKLIST.md`): `P4-ZS-READ`. Per zero-step leaf, it
 records the leaf and, for `ACCEPT/ZERO·COMMIT`, the next major's four conjuncts and the QP's own
 residuals. Per `ACCEPT/F`/`ACCEPT/H` commit, it records `region_limited`, the step's inf-norm, the
-radius and the active trust-region pins (the `HonestRL` reading).
+radius and the active trust-region pins (the `HonestRL` reading, corrected 2026-12-18:
+`region_limited → ‖p‖∞ ≥ min(trust_region_min, qp.feasibility_tol)`).
 
 **At tolerance zero** (§3.10). With `qpFeasTol = 0` the floor of D3 is `0`. Branch (ii) then admits
 runs that converge to a point, and P4's run-level schemas apply to them.
@@ -2293,10 +2309,13 @@ Before any P5 proof, §3.5's witness plan was checked first: can an HONEST infin
    fields hold with `kind = hStep`, `Δ = Δstart = 2`, `m = 0`, and no restore. Every step is h-type,
    so the trichotomy holds by its first arm and says nothing beyond `h_k = e^{-k} → 0`.
 2. **At the shipped tolerances no honest run in the regime converges to a point.** §2.12 gives the
-   reason: every plain commit moves `x` by at least `min(Δmin, qpFeasTol)`. A second obstacle is
+   reason: every plain commit moves `x` by at least `min(Δmin, qpFeasTol)` (PROVED 2026-12-18 for a
+   run in `Regime5` with `HonestRL` on its tail: `regime5_not_converge`, §3.13). A second obstacle is
    independent of the first: a run converging to a KKT point with converging prices drives the
    recorded convergence test (S:10017-10020) true, and `FINISH_TEST/CONVERGED` ends it.
-3. **At tolerance zero both obstacles go away** (§3.10). `Cfg.Valid` reads only `Δmin > 0` and the
+3. **At tolerance zero both obstacles go away** (§3.10). Tolerance zero is a MATHEMATICAL
+   idealization, not a configuration the solver accepts: the shipped option validation rejects
+   every zero tolerance (§3.13, 2026-12-18). `Cfg.Valid` reads only `Δmin > 0` and the
    radius order. With `qpFeasTol = 0`, `ZeroStep` means an exact zero step. `converged` is a
    recorded answer, so tolerance zero is a reading: an exact KKT point. No P3-P5 statement and no
    definition it reads (`Regime`, `RegimeU`, `Regime5`, `TrialConform`, `HvenCritRun`, `PK`,
@@ -2307,7 +2326,11 @@ Before any P5 proof, §3.5's witness plan was checked first: can an HONEST infin
    eventually vacuous and B2 moves are admitted; a B2 commit is not `trial(x, Δ)`. This is P4's
    correction 4 again. Old: `Regime5 := Regime cfg c s a ∧ …`. New: `Regime5 := RegimeU cfg c s a ∧ …`.
 
-### 3.10 The restated P5 (STATEMENTS ONLY, 2026-12-17; not proved, not approved)
+### 3.10 The restated P5 (drafted 2026-12-17, approved to prove 2026-12-17; PROVED 2026-12-18, UNREVIEWED)
+
+**Status:** approved to prove on 2026-12-17 and PROVED on 2026-12-18, UNREVIEWED, with the dated
+corrections and the review riders of §3.13; §3.13 is the status of record. The text below is the
+draft as approved, with pointers where §3.13 corrects it.
 
 These supersede §3.2's `Regime5` and §3.3. Every declaration below type-checks with `sorry`
 bodies against `GlobalizationProofs.SqpDriverSr2` and `GlobalizationProofs.SqpCriticality`, in a
@@ -2327,7 +2350,7 @@ def Regime5 (cfg : Cfg) (c : Leaf) (s : DState σ) (a : Ans σ) : Prop :=
     elasticApplied a = false ∧ (vOut cfg s a).socApplied = false ∧
     (vOut cfg s a).srAdmitted = false ∧
     (∀ r, c ≠ .ladderRung .shrink ∧ c ≠ .routedRung .shrink r) ∧
-    (c.label = .REJECT_SHRINK → a.evT.finite = true)
+    (c.label = .REJECT_SHRINK → a.evT.finite = true)   -- corrected: `JudgedFin` (§3.13)
 ```
 
 **NOT covered by any P5 statement**, because `Regime5` excludes it:
@@ -2344,8 +2367,12 @@ recurring on a run is **[I], pending `P5-RG5-CENSUS`** (`contracts/LINUX-WORKLIS
 records which exclusions fire, per problem, and the last index at which one fires.
 
 **The trial map at untried radii.** `TrialConform` fixes `T` only at the radii the run tried.
-That `T` at an UNTRIED radius is the radius-`Δ` QP map is an UNASSERTABLE assumption: no run
-observes it. The L-rows (L3, L7) read `T` at untried radii, and they are hypotheses about it.
+That `T` at an UNTRIED radius is the radius-`Δ` QP map is not observed by any run, and no P5
+statement needs it. The L-rows (L3, L7) quantify over every radius in their premise range, but
+the proofs read them only at TRIED radii (the rejected rungs and the committed rung); at an
+untried radius `T` is free. So the family is equivalent to the rows at the tried radii in the
+premise range, read at the recorded values, and that is checkable on a trace given the constants
+(corrected 2026-12-18, review rider; §3.13, `P5-LROWS`).
 
 #### P5'a: the finite-run extraction (no budget lift)
 
@@ -2458,9 +2485,13 @@ def hRho (P : FunnelParams) : ℝ := P.κ + (1 - P.κ) * P.β
 **Derived:** L5 (`Δfl = Δmin`), L6 (`γ = ½`, ungated), the classification, the width, and the
 entry cap.
 
-**Status:** CONDITIONAL SCHEMAS (PROCESS rule 3). L3 and L7 are analysis rows about `T`, at radii
-the run did not try. `hsmall` reads only recorded `h` and the constants, so it is checkable on a
-trace once the constants are fixed. Its constants are not code-known.
+**Status:** CONDITIONAL SCHEMAS (PROCESS rule 3). L3 and L7 are analysis rows about `T`. The
+proofs read them only at the tried radii (the rejected rungs and the committed rung), where `T` is
+the run's recorded values; with `T` free at the untried radii (`vals_realize`), the family is
+equivalent to the rows at the tried radii in the premise range, checkable on a trace once the
+constants are fixed (`P5-LROWS`; corrected 2026-12-18, §3.13). `hsmall` reads only recorded `h`
+and the constants, so it is checkable on a trace the same way. Their constants are not
+code-known.
 
 #### P5'c: the zero-step dichotomy
 
@@ -2477,10 +2508,14 @@ note carry the label:
 > test reads an exact zero step and the convergence test an exact KKT point; floating-point
 > arithmetic is outside the model.
 
-At the shipped tolerances it holds too, but by §2.12 an honest run in its regime does not
-converge to a point, so there it speaks only of non-convergent runs. `extract_hvenCritRun` and
-`sq1_trichotomy_tail` are CONDITIONAL SCHEMAS: `Regime5` is a hypothesis about the run, and
-`TrialConform` fixes the map only at tried radii.
+The idealization is mathematical: the shipped option validation rejects zero tolerances (§3.13,
+2026-12-18). At the shipped tolerances it holds too, but a run in its regime with `HonestRL` on its
+tail does not converge to a point (§2.12; PROVED 2026-12-18, `regime5_not_converge`), so there it
+speaks only of non-convergent runs. `HvenCritRun.tail`, `HvenCritRun.tail_seq` and
+`sq1_trichotomy_tail` read no tolerance: their docstrings say "Tolerance-independent; used for the
+tolerance-zero reading" (2026-12-18). `extract_hvenCritRun` and `sq1_trichotomy_tail` are
+CONDITIONAL SCHEMAS: `Regime5` is a hypothesis about the run, and `TrialConform` fixes the map
+only at tried radii.
 
 ### 3.11 What P5 does not cover (restated)
 
@@ -2612,7 +2647,8 @@ itself gives the SQUARE-ROOT term (`½nmMΔ² ≤ τ ⇔ Δ ≤ √(2τ/(nmM))`)
   f-type commit pays `fDecC`: below the gate through the certificate, above it through the
   switching test (`pred ≥ δh²`), so no f-type commit is uncovered.
 - `sq1_combined_bound`: at most `N(ε) = H̄ + (H̄ + 1)·(U − L)/fDecC` commits,
-  `H̄ = ⌊log_ρ(hGate/τ_a)⌋₊ + 1`.
+  `H̄ = ⌊log_ρ(hGate/τ_a)⌋₊ + 1`. The order (2026-12-18): `N(ε) = O(ε⁻² log(1/ε))·(U − L)` per
+  stretch (below, "Review riders", item 1).
 - `regime5_combined_count` (the HEADLINE): on the driver, in `Regime5`, for every conforming
   trial map, every restore-free stretch of erased points with `χ ≥ ε` has at most `N(ε)`
   commits, and the erased run has at most `maxEntries` resumes. Within `N(ε)` regime commits
@@ -2653,7 +2689,8 @@ start where the clipped step's model is inaccurate), on a different problem or s
 **P5'c (D1-D4) proved (2026-12-18; UNREVIEWED).** `GlobalizationProofs/SqpDriverP5Zero.lean`:
 `zero_step_leaf` (D1), `finish_of_converged` (D2), `plain_commit_step_floor` (D3, with the core
 `plain_commit_step_floor_core`), `sr2_zero_dichotomy` (D4). Signatures as in §2.12, with:
-- **Correction of 2026-12-17 (approved): D3 and D4 gain `hΔinit : cfg.Δinit < ⊤`.**
+- **Correction of 2026-12-17 (approved; SUPERSEDED 2026-12-18, see "Review riders" below): D3
+  and D4 gain `hΔinit : cfg.Δinit < ⊤`.**
   Counterexample to the first form: `Cfg.Valid` admits `Δinit = ⊤`; `Init` then gives `Δ = ⊤`
   on a reachable state, and `Δ` stays `⊤` until the first shrink (`grow ⊤ = ⊤`, also under
   `Δmax < ⊤`). `HonestRL` reads only a finite radius, so it holds vacuously there, and a
@@ -2662,8 +2699,9 @@ start where the clipped step's model is inaccurate), on a different problem or s
   `trust_region_initial = 1.0` (`include/hven/sqp/sqp_options.h:687`); its validation
   `r_gt(0.0, false)` (`include/hven/detail/sqp/sqp_options_fields.h:514`) admits `+inf`, which is
   outside D3/D4.
-- `HonestRL` is unchanged: a reading about the TRUST REGION only. **Scope of `HonestRL`, D3 and
-  D4: caller step limit off** (`caller_step_limit ≤ 0`; `limit_subproblem_step`, S:7148-7152).
+- `HonestRL` was unchanged on 2026-12-17: a reading about the TRUST REGION only (SUPERSEDED
+  2026-12-18: it now reads the floor, below). **Scope of `HonestRL`, D3 and D4: caller step limit
+  off** (`caller_step_limit ≤ 0`; `limit_subproblem_step`, S:7148-7152).
 - D4's zero-step leaves' terminal readings stay **[I], pending `P4-ZS-READ`**.
 - **Observed by code reading, [I], pending `P4-ZS-READ`; registered as a solver item:** after a
   zero step that does not pass the convergence test, the driver keeps committing in place until a
@@ -2677,9 +2715,11 @@ model extension: it needs a `Cfg` step-limit field and the column-factor scaling
 **P5'd proved (2026-12-18; UNREVIEWED).** `GlobalizationProofs/SqpDriverP5Inf.lean`:
 `extract_hvenCritRun`, `HvenCritRun.tail`, `HvenCritRun.tail_seq`, `sq1_trichotomy_tail`, and the
 shared core `prefix_core` (the run's own conforming map `confMap`; the explicit data `erasedSt`,
-`kindOf ∘ endLeaf`, `radR`). Every P5'd docstring carries the label of §3.10 ("Stated for the
-tolerance-zero algorithm …"). Every stretch of the lifted run ends because the stays lower P4's
-potential (`phi_stay_lt`: EQ-9 and `Δmax < ⊤`); the construction takes `J₀ = 0`.
+`kindOf ∘ endLeaf`, `radR`). Every P5'd docstring carried the label of §3.10 ("Stated for the
+tolerance-zero algorithm …"); since 2026-12-18 `HvenCritRun.tail`, `HvenCritRun.tail_seq` and
+`sq1_trichotomy_tail` say "Tolerance-independent; used for the tolerance-zero reading" instead.
+Every stretch of the lifted run ends because the stays lower P4's potential (`phi_stay_lt`: EQ-9
+and `Δmax < ⊤`); the construction takes `J₀ = 0`.
 - `extract_hvenCritRun` gains `h15 : QP_15 O` (correction 2 above).
 - Drop (2026-12-18): `sq1_trichotomy_tail` drops `hmem0`. Part (a) is the merged
   `resume_finite_theorem1` at `K = 0`, which reads no initial membership; the f-branch reads only
@@ -2723,3 +2763,121 @@ statement was weakened. The reasons:
   It exercises `h_coh` once. It does not exercise the h-type arm on a tail.
 - A witness with a genuine rejected rung (above).
 
+#### Review riders (2026-12-18; UNREVIEWED)
+
+The independent review of P5 at `4cfe84bb3` signed off with no blocking finding. These are its
+riders, applied in one commit.
+
+1. **The order of `N(ε)`.** `N(ε) = O(ε⁻² log(1/ε))·(U − L)` PER STRETCH, as `ε → 0` with the
+   other constants fixed. From the definitions (`SqpDriverP5Count`): `accK = Θ(ε)`, `slopeS =
+   Θ(1)`, so `hGate = Θ(ε)`; `τlo = min(τ_a, κ·hGate) = Θ(ε)`, so `accCeilS(τlo) = Θ(ε)`,
+   `fGate(τlo) = Θ(ε)` and `fDecC = Θ(ε²)`; and `H̄ = O(log(τ_a/ε)/log(1/ρ))`. That is a log factor
+   above the classical `O(ε⁻²)`. `N` is per stretch (a resume starts a new one) and depends on
+   `τ_a`, through `H̄` and `τlo`. The constant is large at the defaults: `ρ = κ + (1 − κ)·β = 0.995`
+   (`κ = ½`, `β = 0.99`), so `1/log(1/ρ) ≈ 199.5` and `H̄ ≈ 200·ln(τ_a/hGate)`. Stated in the
+   docstrings of `sq1_combined_bound` and `regime5_combined_count`.
+2. **The L-rows bind only at TRIED radii.** Every count proof reads L3, L7f and L7h only at the
+   rungs of a stretch's ladder: the rejected rungs (`sq1_ladder_floor` evaluates the acceptance
+   interval only at `Δstart·γ^i`, `i < j`) and the committed rung (`ladder_pt`). On the driver
+   these are the tried radii, where `TrialConformN` fixes the map to the run's recorded values. At
+   an untried radius the map is free. **The `Vals` check:** `Vals` admits every finite reading the
+   rows need. `vals_realize` (proved): for every `θ ≥ 0`, every `φ` and any bundle there is a
+   finite evaluation whose recorded `f`, `h` are `φ`, `θ` and whose `measV` reads `(θ, φ)`; `pred`
+   is a plain real; and `θ ≥ 0` is no restriction, since `measV` carries it. So at an untried
+   radius the map can be given a large enough `pred` (L3) and a trial with `θ = 0` (L7h) and
+   `φ = φ_cur − pred` (L7f). The counts' bounds do not read the map, and the criticality value
+   enters only through `ε ≤ χ` with a certificate monotone in `χ`. Hence the hypothesis family is
+   EQUIVALENT to the rows at the tried radii in the premise range, read at the recorded `pred_df`,
+   `f` and `h` (at `χ = ε`): checkable on a trace given the constants. "Unassertable" overstated
+   the case. [Argued; the realizability step is proved.] Trace item `P5-LROWS` registered in
+   `contracts/LINUX-WORKLIST.md`. Rewritten in `SqpDriverP5Count` (module header,
+   `regime5_fStretch_count`, `regime5_combined_count`), `SqpDriverP5` (module header,
+   `extract_prefix`), `SqpDriverP5Inf` (module header, `extract_hvenCritRun`,
+   `sq1_trichotomy_tail`) and §3.10.
+3. **Non-convergence at a positive tolerance: PROVED** (it was claimed). D4 bounds the distance
+   from the post-optimal point, `PFrame` does not fix `x`, and `RegimeNZ` has no no-watchdog
+   hypothesis; the proof supplies all three:
+   - `optS_x_eq`: at a measured major with no B2 answer, from a started state with no watchdog
+     revert, `(optS cfg s a).x = s.x` (`prelude_proj`, `disp_clean`);
+   - `plain_commit_move`: so a plain commit moves the iterate itself by `min(Δmin, qpFeasTol)`;
+   - `lifted_run_facts`: on the lifted run, `HNN`, started from index 1, at most one revert;
+   - `zero_dichotomy_not_converge`: in `RegimeNZ` with `HonestRL` on the tail, at
+     `0 < qpFeasTol < 1`, if plain commits recur the iterates converge to no point;
+   - `regime5_plain_recur`: in `Regime5` plain commits recur (every stretch of stays ends,
+     `phi_stay_lt`; resumes are at most `maxEntries`; a regime commit is plain, `p5_commit`);
+   - `regime5_not_converge`: a run in `Regime5` with `HonestRL` on its tail does not converge at
+     `0 < qpFeasTol < 1`.
+   `RegimeNZ` alone does not force the recurrence (SOC, slack-reset and failure-step commits and
+   resumes are admitted), so D4's docstring no longer claims non-convergence; it points to the two
+   theorems. The P5'd docstrings and §3.10 now cite `regime5_not_converge`.
+4. **`HonestRL` as D3 reads it.** The first form is refutable on the engines while D3's floor
+   holds. Anchors verified at `907091f84`:
+   - the IPQP window is centred at `c = min(max(0, lo), up)`, with `lo_eff = max(lo, c − Δ)`,
+     `up_eff = min(up, c + Δ)` (`src/qp/ipqp/ipqp_engine.cpp:465-468`; the cited `:457-459` are the
+     bound reads just above), and the SQP hands the SSN tier that centre (S:12855-12859). With
+     `lo > 0` a pin is at `lo + Δ`, so `|p_i| = lo + Δ > Δ`. The walk centres its window at the
+     clamped warm seed, not at `clamp(0, lo, up)` (`src/qp/walk/walk_engine.cpp:779-780`,
+     `start_center` `:4347-4362`; the face refinement's gate at `:380-384` uses `clamp(0, lo, up)`),
+     so with a seed a pinned coordinate is `c ± Δ` for the seed's `c`;
+   - SSN flags a trust-region row active when `λ > slack` (`src/qp/ssn/ssn_engine.cpp:1366-1380`)
+     and IPQP when `slack < κ·dual ∧ dual > μ` (`ipqp_engine.cpp:3086-3089`, `tr_active` at
+     `:3135-3138`), so a flagged step's inf-norm can sit a slack below `Δ`;
+   - `region_limited` is `any(tr_active)` (S:11291-11292).
+   Neither reading follows from the code (a seed-centred pin can sit near `0`); the new one is the
+   weaker, D3's own, and stays **[I], pending `P4-ZS-READ`**.
+   Statement change: `HonestRL` old `(qsE a).regionLimited = true → ∀ v, (qsE a).p = some v →
+   ∀ r : ℝ, (optS cfg s a).Δ = (r : Radius) → r ≤ ‖v‖`; new `(qsE a).regionLimited = true →
+   ∀ v, (qsE a).p = some v → min cfg.Δmin cfg.qpFeasTol ≤ ‖v‖` (the state binder is now `_s`,
+   unread). The worklist text (`P4-ZS-READ`) now asserts this floor, not `‖p‖∞ = Δ`.
+5. **`hΔinit` dropped from D3 and D4** (this SUPERSEDES the correction of 2026-12-17). With the new
+   `HonestRL`, the 2026-12-17 counterexample (a region-limited commit at `Δ = ⊤` with
+   `0 < ‖v‖ < min(Δmin, qpFeasTol)`) violates `HonestRL` itself, and D3/D4 read no radius. The
+   finite-radius conjunct the rider proposed ("`regionLimited → (radius finite ∧ floor)`") is not
+   needed: D3 does not read it, so the weaker reading is taken. Anchor verified: at `Δ = +inf` no
+   pin exists at the default `qp.trust_region_radius = +inf`
+   (`include/hven/detail/qp/qp_options_fields.h:89`): the `+inf` override resolves to the QP option
+   (`ipqp_engine.cpp:579-583`); a non-finite radius builds no window (`ipqp_engine.cpp:451-454`,
+   `:467-468`; `walk_engine.cpp:759, 768-780`; `ssn_engine.cpp:1123-1140`); so `region_limited` is
+   false and `HonestRL` holds vacuously. Caveat: with a FINITE `qp.trust_region_radius` and
+   `Δ = +inf`, the IPQP and walk engines pin at the QP option's radius, and `HonestRL` is then the
+   trace check. So the legal configuration `trust_region_initial = +inf` is back in scope of D3
+   and D4. Statement changes: `plain_commit_step_floor_core` drops `(hΔ : RadOK cfg s.Δ)`;
+   `plain_commit_step_floor` drops `(hΔinit : cfg.Δinit < ⊤)` and its now-unread `hv`, `h0`,
+   `hreach` are renamed `_hv`, `_h0`, `_hreach` (kept, not dropped: no rider requires it);
+   `sr2_zero_dichotomy` drops `(hΔinit : cfg.Δinit < ⊤)`.
+6. **`P5-RG5-CENSUS` fixed** (`contracts/LINUX-WORKLIST.md`): `K₀ = max(K₀(P4), 1 + e)` with `e`
+   the last exclusion and `K₀(P4)` the index P4's rule fixes before the replay (it gives `K₀ ≥ 1`
+   and no watchdog revert from `K₀` on); `K₀` is defined after the fact, because this is a census,
+   not a conformance check. Only the `ACCEPT/ZERO·COMMIT` is excluded among the zero-step leaves
+   (`Regime5` admits `EQB_HANDOFF_ZERO`; `RESTORE_VERDICT/ZERO_ELASTIC` carries `elastic_applied`).
+   The census records watchdog reverts.
+7. **The tolerance-zero label.** `HvenCritRun.tail`, `HvenCritRun.tail_seq` and
+   `sq1_trichotomy_tail` read no tolerance; they now say "Tolerance-independent; used for the
+   tolerance-zero reading." Disclosed in `SqpDriverP5Inf` (module header, `extract_hvenCritRun`)
+   and §3.9-§3.10: the shipped option validation REJECTS zero tolerances. Anchors verified at
+   `907091f84`: `common.optimality_tol` `r_gt(0.0)`
+   (`include/hven/detail/solver/common_options_fields.h:22`), `common.feasibility_tol` `r_gt(0.0)`
+   (`:34`), `qp.feasibility_tol` `r_gt(0.0)` (`include/hven/detail/qp/qp_options_fields.h:57`),
+   `qp.optimality_tol` `r_gt(0.0)` (`:64`). The tolerance-zero algorithm is a mathematical
+   idealization, not a configuration the solver accepts.
+8. **Stale text.** §2.12's heading and status (it said "statement draft, not proved, not
+   approved"; its D3/D4 signatures are now shown as corrected, pointing here); §3.10's heading;
+   `SqpDriverP5.lean`'s status ("IN PROGRESS" → "PROVED 2026-12-18; UNREVIEWED"). `HvenCritRun`'s
+   parameter `κr` was read by no field (the resume shape `r_coh'` replaced §3.2's reduction-arm
+   `r_coh`); it is REMOVED. Statement changes: `HvenCritRun (P) (η κr : ℝ) (D)` →
+   `HvenCritRun (P) (η : ℝ) (D)`; `HvenCritRun.tail` and `HvenCritRun.tail_seq` lose the implicit
+   `κr` (`R : HvenCritRun P η κr D` → `R : HvenCritRun P η D`); `extract_hvenCritRun`'s
+   conclusion `∃ R : HvenCritRun P cfg.K.σA cfg.rrr T.toCrit` → `∃ R : HvenCritRun P cfg.K.σA
+   T.toCrit`.
+
+**Statement changes, complete list** (all P5; no merged, P3 or P4 statement changes; names
+kept): `HonestRL`; `plain_commit_step_floor_core`; `plain_commit_step_floor`;
+`sr2_zero_dichotomy`; `HvenCritRun`; `HvenCritRun.tail`; `HvenCritRun.tail_seq`;
+`extract_hvenCritRun` (items 4, 5, 8 above). **New, appended:** `vals_realize`
+(`SqpDriverP5Count`), `optS_x_eq`, `plain_commit_move`, `lifted_run_facts`,
+`zero_dichotomy_not_converge`, `regime5_plain_recur`, `regime5_not_converge` (`SqpDriverP5Zero`).
+
+**Audit.** `globalization-axioms.txt`: 1414 → 1421 entries (the seven new theorems appended); the
+earlier file is a byte-identical prefix; every entry depends on a subset of
+`[propext, Classical.choice, Quot.sound]`. `axioms.txt` and `qp-kernel-axioms.txt` are
+byte-identical. No `sorry`, `native_decide`, `sorryAx` or new axiom.
