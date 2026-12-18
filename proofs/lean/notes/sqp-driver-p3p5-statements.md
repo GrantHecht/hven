@@ -1973,3 +1973,37 @@ two-variable signature. Data: `f(x, y) = x + y²/2 + y⁴/4`, ONE row `c(x, y) =
 
 **The divergent witness** (non-vacuity of the extraction at the shipped tolerances) is P4's lifted
 run (§3.9 item 1). It needs no new construction.
+
+### 3.13 Proof status (2026-12-18; UNREVIEWED)
+
+`GlobalizationProofs/SqpDriverP5.lean`. Code pin `907091f84`.
+
+**Corrections of 2026-12-17 (approved).**
+1. `Regime5`'s last conjunct. Old: `c.label = .REJECT_SHRINK → a.evT.finite = true`. New:
+   `c.label = .REJECT_SHRINK → JudgedFin cfg s a`, where `JudgedFin` says the five readings the
+   judge reads (`f_old`, `f_new`, `h_old`, `h_new`, `pred_df` of the judged context) are finite.
+   Reason: the measure `measV` reads a non-finite reading as `0` (`Rd.toR`), so a reject verdict
+   through the judge's non-finite arm (FC:47-51) does not give "not Acceptable" at the recorded
+   values, and the ungated ladder cannot be extracted; `Vals.finite` is a separate recorded flag
+   (EV-2 gives only `finite = false → f = NaN`). `JudgedFin` is **[I], pending
+   `P5-RG5-CENSUS`**.
+2. Conformance at a rejected trial needs the step (`ConformAt` asks `(qsE a).p = some v`).
+   `extract_prefix` takes QP-15 as an oracle hypothesis (`h15 : QP_15 O`, the P3 form in
+   `SqpDriverBox`; [R], enforced by code at S:10893). The same hypothesis goes to
+   `regime5_fStretch_count` and `extract_hvenCritRun`.
+3. `extract_prefix` (and `regime5_fStretch_count`) gains `hKN : K₀ ≤ N`. Countermodel without it:
+   `N = 0`, `K₀ = 1`, every run hypothesis vacuous, while the conclusion `ι 0 = K₀ ∧ ι M ≤ N`
+   forces `K₀ ≤ N`.
+
+**Added to §3.10's NOT-covered list:** a rejected trial with a non-finite judged reading.
+
+**P5'a proved.** `extract_prefix`, with the corrections above and otherwise as in §3.10. Per major:
+`p5_commit` (A1/A2: the leaf is `ACCEPT/F·COMMIT` or `ACCEPT/H·COMMIT`, and the start point,
+the committed point and the recorded `pred_df` pass the published tests of that type),
+`p5_reject` (X1: QP-15 gives the step, `JudgedFin` turns the reject verdict into "not
+Acceptable"), `p5_stay`. Run level: `p5_run_inv` (the mirror, `HNN` and the new radius invariant
+`RadInv`: the radius and the armed snapshot's radius are finite and in `[Δmin, Δmax]` when
+`Δinit < ⊤`, `radInv_step`), `stretch_split`. `RadInv` is what makes the committed radius a real
+number (`Δ_pos`) and the carry-forward hold (`grow` never lowers a radius `≤ Δmax`). CONDITIONAL
+SCHEMA on `PK`, QP-14, QP-15, RS-22, `RefConform` and `Regime5`.
+
