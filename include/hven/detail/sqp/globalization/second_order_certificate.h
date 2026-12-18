@@ -61,6 +61,7 @@
 
 #include <functional>
 #include <optional>
+#include <vector>
 
 #include <hven/core/types.h>
 #include <hven/detail/kkt/dense_selection.h>
@@ -187,5 +188,27 @@ SecondOrderCheckResult check_restoration_second_order(const SecondOrderCheckInpu
 /// @brief h(x) = ||cE||_1 + sum max(0, cI) of @p model at @p x (one row evaluation);
 /// +inf when an evaluation throws or is not finite.
 double restoration_violation_l1(const NlpModel &model, const Vec &x);
+
+/// The large tier's differenced operator product (box_differenced_hv).
+struct BoxDifferencedProduct {
+    Vec hv;         ///< H v of v with its held coordinates zeroed; EMPTY when no step fits.
+    double t = 0.0; ///< The step the difference points were formed with (0: v held entirely).
+    int gradient_evals = 0; ///< Calls of the gradient callback: 0, 1 or 2.
+    bool split = false;     ///< Some coordinate was differenced backward (two evaluations).
+};
+
+/// @brief The differenced-mode product H v of the large tier, every point inside [lo, up]
+/// (v0.2.2). v is zeroed on the @p held coordinates first (they never reach the projected
+/// operator; a projected vector carries only roundoff there). With t = @p t_scale / ||v||_inf,
+/// shortened to half the larger room over |v_i| for any coordinate whose two-sided room is
+/// under t |v_i|, a coordinate is FORWARD iff t |v_i| is within its room in the direction of
+/// v_i, else BACKWARD (then t |v_i| is within the other room), and
+///     H v ~ [g(x + t v_F) - g(x)] / t + [g(x) - g(x - t v_B)] / t,
+/// one evaluation when v_B = 0. Each point is clamped onto the box, which moves a coordinate only
+/// by the rounding of x_i +- t v_i. @p g0 is g(x); @p grad evaluates g (it may throw).
+BoxDifferencedProduct box_differenced_hv(const Vec &x, const Vec &lo, const Vec &up,
+                                         const std::vector<char> &held, const Vec &v,
+                                         double t_scale, const Vec &g0,
+                                         const std::function<Vec(const Vec &)> &grad);
 
 } // namespace hven::detail

@@ -2776,4 +2776,155 @@ TEST(SqpBoxTrialsSeam, AZeroStepTheProjectionChangedCommitsXItself) {
     EXPECT_NEAR(sol.x(0), 0.5, 1e-8);
 }
 
+// ---------------------------------------------------------------------------
+// THE PROJECTED ZERO STEP'S TWO RULES (v0.2.2): the convergence test decides first; a refused
+// answer carries its projected step and is not offered as the failed subproblem's step. The
+// second fixture is a stationary point that needs its multiplier: min x0^2 - 2 x0 + x1^2 + 2 x1
+// s.t. x0 = 0.5 on the same box, from (0.5, 0), where grad f = (-1, 2): x1's bound prices its 2,
+// the row's multiplier (1) must price the -1, and the start's zero multiplier does not.
+// ---------------------------------------------------------------------------
+namespace {
+
+QpAsNlpModel box_edge_model() {
+    QpProblem qp;
+    qp.H = SpMatRM(2, 2);
+    qp.H.insert(0, 0) = 2.0;
+    qp.H.insert(1, 1) = 2.0;
+    qp.g = Vec(2);
+    qp.g << -2.0, 2.0;
+    qp.Ae = SpMatRM(1, 2);
+    qp.Ae.insert(0, 0) = 1.0;
+    qp.be = Vec::Constant(1, 0.5);
+    qp.Ai = SpMatRM(0, 2);
+    qp.bi = Vec(0);
+    qp.lower = vec2(-10.0, 0.0);
+    qp.upper = vec2(10.0, 10.0);
+    return QpAsNlpModel(std::move(qp), vec2(0.5, 0.0));
+}
+
+SqpOptions box_options() {
+    SqpOptions o;
+    o.common.verbosity = hven::Verbosity::kSilent;
+    o.trust_region_initial = 10.0; // no step below is radius-limited
+    return o;
+}
+
+} // namespace
+
+// THE CONVERGENCE TEST DECIDES FIRST: at the stationary point the subproblem answers with its
+// multiplier and a step (replaced) pointing only out of x1's bound. x passes the convergence test
+// with that multiplier, so the answer is committed as a zero step (x itself) and the next
+// iteration ends the solve through the ordinary converged exit. Nothing is refused or routed.
+TEST(SqpBoxTrialsSeam, AProjectedZeroStepAtAStationaryPointEndsTheSolveConverged) {
+    const SeamReset guard;
+    QpAsNlpModel model = box_edge_model();
+    Seam::replace_optimal_walk_steps = 1;
+    Seam::replacement_step = {0.0, -1.0e-7};
+    const SqpResult sol =
+        SqpSolver(box_options()).solve(hven::detail::problem_ref(model), model.start_point());
+    ASSERT_EQ(Seam::replaced_optimal_walk_steps, 1) << "the seam must have fired";
+    EXPECT_EQ(sol.status, SolveStatus::kOptimal);
+    EXPECT_EQ(exp_get(sol, "sqp.box_projection_refused_steps"), 0);
+    EXPECT_EQ(sol.counters.qp_failures_routed, 0);
+    EXPECT_EQ(sol.counters.diagnostics.qp_numerical_exits, 0);
+    EXPECT_EQ(sol.counters.steps_accepted, 1) << "the zero step, committed";
+    EXPECT_EQ(sol.x(0), 0.5);
+    EXPECT_EQ(sol.x(1), 0.0) << "x itself: the point did not move";
+    ASSERT_EQ(sol.history.size(), 2u) << "the first record and the one attempt, its zero step";
+    ASSERT_TRUE(sol.history[1].step_norm.has_value());
+    EXPECT_EQ(*sol.history[1].step_norm, 0.0);
+    ASSERT_TRUE(sol.history[1].sqp.has_value());
+    EXPECT_EQ(sol.history[1].sqp->verdict.value_or(StepVerdict::kReject),
+              StepVerdict::kAcceptObjectiveStep);
+}
+
+// A REFUSED ANSWER CARRIES ITS PROJECTED STEP. The replaced step leaves x1's bound by 1e-3, far
+// beyond the retry test's bound tolerance: the raw step would end the solve at the first failure
+// (qp_failure_is_retryable refuses an off-box iterate); the projected one (0, 0) is routed and
+// the next subproblem solves the problem.
+TEST(SqpBoxTrialsSeam, ARefusedAnswerFarOffItsBoxIsRoutedOnItsProjectedStep) {
+    const SeamReset guard;
+    const SqpResult sol = solve_box_corner({0.0, -1.0e-3});
+    ASSERT_EQ(Seam::replaced_optimal_walk_steps, 1) << "the seam must have fired";
+    EXPECT_EQ(exp_get(sol, "sqp.box_projection_refused_steps"), 1);
+    EXPECT_EQ(sol.counters.qp_failures_routed, 1);
+    EXPECT_EQ(sol.status, SolveStatus::kOptimal);
+    EXPECT_EQ(sol.x(1), 0.0);
+    EXPECT_NEAR(sol.x(0), 0.5, 1e-8);
+}
+
+// A REFUSED ANSWER IS NOT OFFERED AS THE FAILED SUBPROBLEM'S STEP: its projected step (1e-10, 0)
+// is a nonzero step within the no-motion tolerance with a positive predicted decrease, which the
+// failure-step offer (on by default) would otherwise judge and could accept.
+TEST(SqpBoxTrialsSeam, ARefusedProjectedZeroStepIsNotOfferedAsAFailureStep) {
+    const SeamReset guard;
+    SqpOptions o = box_options();
+    ASSERT_TRUE(o.advanced.qp_failure_step) << "premise: the offer is on";
+    QpAsNlpModel model = box_corner_model();
+    Seam::replace_optimal_walk_steps = 1;
+    Seam::replacement_step = {1.0e-10, -1.0e-7};
+    const SqpResult sol = SqpSolver(o).solve(hven::detail::problem_ref(model), model.start_point());
+    ASSERT_EQ(Seam::replaced_optimal_walk_steps, 1) << "the seam must have fired";
+    EXPECT_EQ(exp_get(sol, "sqp.box_projection_refused_steps"), 1);
+    EXPECT_EQ(sol.counters.diagnostics.qp_failure_steps_judged, 0);
+    EXPECT_EQ(sol.counters.qp_failures_routed, 1);
+    EXPECT_EQ(sol.status, SolveStatus::kOptimal);
+    EXPECT_NEAR(sol.x(0), 0.5, 1e-8);
+}
+
+// THE ELASTIC TIER AT A FEASIBLE POINT: a row refusal sends the main subproblem to the elastic
+// tier at h = 0 (RF-1 design 3.3), whose answer's step is replaced by one pointing only out of
+// x1's bound. x = (0, 0) is not stationary (grad f = (-1, 2), x0 free), so the answer is refused:
+// counted, the ladder exhausted (an elastic row, not accepted), and the retry ladder routes the
+// failure; the next subproblem solves the problem.
+TEST(SqpBoxTrialsSeam, AnElasticProjectedZeroStepAtAFeasiblePointIsAnExhaustedLadder) {
+    const SeamReset guard;
+    Seam::fail_walk_qps = 1;
+    Seam::as_e2_termination = false;
+    Seam::as_row_refusal = true;
+    Seam::replace_elastic_answers = 1;
+    Seam::replacement_step = {0.0, -1.0e-7};
+    QpAsNlpModel model = box_corner_model();
+    const SqpResult sol =
+        SqpSolver(box_options()).solve(hven::detail::problem_ref(model), model.start_point());
+    ASSERT_EQ(Seam::forced, 1);
+    ASSERT_EQ(Seam::replaced_elastic_answers, 1) << "the seam must have fired";
+    EXPECT_EQ(exp_get(sol, "sqp.box_projection_refused_steps"), 1);
+    EXPECT_EQ(sol.counters.elastic_activations, 1);
+    ASSERT_GE(sol.history.size(), 2u);
+    ASSERT_TRUE(sol.history[1].sqp.has_value());
+    EXPECT_TRUE(sol.history[1].sqp->elastic.value_or(false));
+    ASSERT_TRUE(sol.history[1].sqp->verdict.has_value());
+    EXPECT_EQ(*sol.history[1].sqp->verdict, StepVerdict::kReject) << "exhausted, then routed";
+    EXPECT_EQ(sol.counters.qp_failures_routed, 1);
+    EXPECT_EQ(sol.counters.restoration_entries, 0);
+    EXPECT_EQ(sol.status, SolveStatus::kOptimal);
+    EXPECT_EQ(sol.x(1), 0.0);
+    EXPECT_NEAR(sol.x(0), 0.5, 1e-8);
+}
+
+// THE ROUTED-FAILURE FLOOR EXIT PRICES THE PROJECTED STEP. Three forced walk failures at the
+// stationary-but-unpriced start of the second fixture, each stopping at a step (0, -5e-7) that
+// leaves x1's bound within the retry tolerance: the first two take the retry rungs, the third
+// has none left. Its raw step predicts a decrease of about 1e-6 (x1's gradient 2 times 5e-7), far
+// above the floor; the projected step (0, 0) predicts nothing, so at this feasible point the
+// solve ends at the trust-region floor (kStalled) rather than as a subproblem failure.
+TEST(SqpBoxTrialsSeam, TheFloorExitPricesTheProjectedStep) {
+    const SeamReset guard;
+    Seam::fail_walk_qps = 3;
+    Seam::as_e2_termination = false;
+    Seam::forced_point = {0.5, -5.0e-7};
+    QpAsNlpModel model = box_edge_model();
+    const SqpResult sol =
+        SqpSolver(box_options()).solve(hven::detail::problem_ref(model), model.start_point());
+    ASSERT_EQ(Seam::forced, 3);
+    EXPECT_EQ(sol.counters.diagnostics.qp_failure_steps_judged, 0);
+    EXPECT_EQ(sol.counters.diagnostics.trust_region_floor_exits, 1);
+    EXPECT_EQ(sol.stop_reason, StopReason::kTrustRegionFloor);
+    EXPECT_EQ(sol.status, SolveStatus::kStalled);
+    EXPECT_EQ(sol.counters.qp_failures_routed, 3);
+    EXPECT_EQ(sol.x(0), 0.5);
+    EXPECT_EQ(sol.x(1), 0.0);
+}
+
 } // namespace hven

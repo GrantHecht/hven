@@ -34,15 +34,19 @@ reads the first level-2 heading as the release's version. At the release it beco
   point under `project_start_point` (it was evaluated where it stood), and the restoration
   phase's second-order check evaluates its probe points, its escape point and its
   finite-difference Jacobians inside the bounds. Every point the model is evaluated at, every
-  accepted point and the returned point lie inside the bounds exactly, with one exception: a
-  start point or warm-start point outside its bounds with `project_start_point = false`, which is
-  evaluated where the caller put it. The predicted decrease, the step length and the other
-  quantities read from the step are those of the projected step; the multipliers are the
-  subproblem's. A step that was already a zero step and is one after the projection is taken as
-  no step (the point itself); a step above the zero-step tolerance that the projection turns into
-  a zero step (its outward components sat at variables already on their bounds) is refused and
-  handled as a failed subproblem, instead of being accepted without judgement as a stationary
-  point. A solve in which no step needs projecting is unchanged bit for bit. Three new
+  accepted point and the returned point lie inside the bounds exactly, with one exception: with
+  `project_start_point = false`, a start point or warm-start point outside its bounds is evaluated
+  where the caller put it, and so are the column-scaling probes taken near it, which can lie
+  outside the bounds too. The predicted decrease, the step length and the other quantities read
+  from the step are those of the projected step; the multipliers are the subproblem's. A step that
+  was already a zero step and that the projection changed is taken as no step (the point itself);
+  a zero step the projection did not change is taken as before. A step above the zero-step
+  tolerance that the projection turns into a zero step (its outward components sat at variables
+  already on their bounds) is no longer accepted without judgement as a stationary point: when
+  the convergence test passes at the current point with the subproblem's multipliers it is taken
+  as no step and the solve ends there as converged; otherwise it is refused and handled as a
+  failed subproblem whose step is the projected one. A solve in which no step needs projecting is
+  unchanged bit for bit. Three new
   experimental counters report it: `sqp.box_projected_steps` (trial points that were moved),
   `sqp.box_projection_peak_change_eps` (the largest relative change to a step, in machine
   epsilons) and `sqp.box_projection_refused_steps` (subproblem answers refused as above).

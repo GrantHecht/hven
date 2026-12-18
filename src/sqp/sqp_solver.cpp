@@ -10174,10 +10174,8 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
     // grad L unsigned, so a wrong-signed lambda_i can cancel the objective gradient at an active
     // row and pass the three conjuncts above at a point that is not a KKT point. It is read in the
     // stationarity measure's units (SqpKkt::dual_sign) against the same optimality_tol.
-    mj.converged = mj.kkt.stationarity <= opts_.common.optimality_tol &&
-                   feasibility_gates.engine_within(opts_.common.feasibility_tol) &&
-                   mj.kkt.complementarity <= opts_.common.optimality_tol &&
-                   detail::dual_sign_within(mj.kkt, opts_.common.optimality_tol);
+    // (convergence_conjuncts: the four, shared with converges_with_answer.)
+    mj.converged = convergence_conjuncts(mj.kkt, feasibility_gates);
     // THE CALLER-UNIT FEASIBILITY GUARD (M7 W2 SCL). On a scaled solve the test
     // above reads the ENGINE's residuals: a row shrunk by its factor s_j < 1 passes
     // at |c_j| <= feas_tol / s_j, and a box violation is read in units of d_j. A
@@ -11061,19 +11059,40 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
     // and its multipliers are committed. A missized or non-finite one is a failed subproblem and
     // takes the failure routing below, never the zero-step accept.
     (void)demote_unusable_optimal_answer(st.qp, mj.qs);
-    // THE PROJECTED ZERO STEP, REFUSED (v0.2.2; projection_zeroes_step). A kOptimal step above the
-    // no-motion tolerance whose projection onto the variable box is a zero step would otherwise be
-    // committed unjudged by the zero-step short-circuit below, as a stationary point it is not.
-    // It is refused here, by the guard above's own route (refuse_broken_qp_answer: status
-    // kNumericalError, multipliers cleared, the raw iterate kept), so it takes the failure routing
-    // below exactly as an unusable answer does. Counted in sqp.box_projection_refused_steps.
+    // THE PROJECTED ZERO STEP (v0.2.2; projection_zeroes_step). A kOptimal step above the
+    // no-motion tolerance whose projection onto the variable box is a zero step would be committed
+    // unjudged by the zero-step short-circuit below, as x itself. The convergence test decides
+    // first (converges_with_answer): when x passes it with this answer's multipliers -- exactly
+    // what the committed zero step presents to the next major's test -- the answer is committed
+    // as that zero step (the trial is x; THE TRIAL'S BOX below), and the next major ends the solve
+    // through the ordinary converged exit. Otherwise x is not shown to be stationary and the
+    // answer is refused by the guard above's own route (refuse_broken_qp_answer: status
+    // kNumericalError, multipliers cleared), its step replaced by the projected one, so every
+    // later reader (qp_failure_is_retryable, the rungs, the floor exit) sees a step inside the box;
+    // that step is a zero step, so the failure-step offer below does not offer it. It takes the
+    // failure routing below as an unusable answer does. Counted in
+    // sqp.box_projection_refused_steps. NOT ON THE CERTIFIED FALLBACK'S ANSWER ABOVE feas_tol: an
+    // elastic answer, whose zero step there is the zero-elastic restoration request below, as for
+    // the elastic tier's own answer.
+    bool projected_zero_commit = false;
+    bool projected_zero_refused = false;
     if (mj.qs.status == QpStatus::kOptimal &&
+        !(mj.fallback_report && mj.row.violation_l1 > opts_.common.feasibility_tol) &&
         projection_zeroes_step(st.x, seam.lower(), seam.upper(), mj.qs,
                                region_limited_after_pins(mj.qs, st.step_limit_sides),
                                opts_.qp.feasibility_tol)) {
-        refuse_broken_qp_answer(mj.qs, st.qp.n(), st.qp.me(), st.qp.mi());
-        ++detail::exp_slot(st.out.counters.diagnostics.experimental,
-                           detail::kExpSlotSqpBoxProjectionRefusedSteps);
+        if (converges_with_answer(st, mj, seam, mj.qs)) {
+            projected_zero_commit = true;
+        } else {
+            Vec p_box = mj.qs.x;
+            Vec x_box;
+            (void)detail::project_step_onto_box(st.x, seam.lower(), seam.upper(), p_box, x_box);
+            refuse_broken_qp_answer(mj.qs, st.qp.n(), st.qp.me(), st.qp.mi());
+            mj.qs.x = std::move(p_box);
+            projected_zero_refused = true;
+            ++detail::exp_slot(st.out.counters.diagnostics.experimental,
+                               detail::kExpSlotSqpBoxProjectionRefusedSteps);
+        }
     }
     // THE STAGNATION ITERATE, PROJECTED ONTO ITS BOX (RF-1 design 3.2). A walk the stagnation
     // reading ended can stop mid-step off its box, and qp_failure_is_retryable would then end
@@ -11307,20 +11326,47 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         // restoration request with no candidate), so nothing is committed unjudged there and that
         // route is left as it is. At h <= feas_tol a zero elastic step is the ordinary unjudged
         // zero-step commit, so an elastic step above the no-motion tolerance that the box
-        // projection turns into a zero step is refused there by this tier's own route for an
-        // answer it cannot use: the exhausted ladder below. Counted in
+        // projection turns into a zero step takes the main subproblem's two rules: committed as
+        // that zero step when x passes the convergence test with the elastic answer's
+        // multipliers (converges_with_answer), else refused by this tier's own route for an
+        // answer it cannot use, the exhausted ladder below, with its step replaced by the
+        // projected one and no elastic candidate offered (that step is a zero step). Counted in
         // sqp.box_projection_refused_steps.
         std::optional<QpSolution> elastic_answer;
+        bool elastic_projected_zero_refused = false;
+        double elastic_projected_norm = 0.0;
         if (ladder_usable && !(mj.row.violation_l1 > opts_.common.feasibility_tol)) {
             elastic_answer = elastic_project(report.elastic, st.qp, report.qs_e,
                                              /*carry_multipliers=*/report.closed);
+#ifdef HVEN_TESTING
+            // THE TRIAL'S BOX, ELASTIC (v0.2.2): a chosen step in place of the elastic answer's.
+            if (detail::testing::SqpLadderSeam::replace_elastic_answers > 0 &&
+                !is_restoration_sub_driver_ &&
+                static_cast<Index>(detail::testing::SqpLadderSeam::replacement_step.size()) ==
+                    elastic_answer->x.size()) {
+                --detail::testing::SqpLadderSeam::replace_elastic_answers;
+                ++detail::testing::SqpLadderSeam::replaced_elastic_answers;
+                elastic_answer->x = Eigen::Map<const Vec>(
+                    detail::testing::SqpLadderSeam::replacement_step.data(),
+                    static_cast<Index>(detail::testing::SqpLadderSeam::replacement_step.size()));
+            }
+#endif
             if (projection_zeroes_step(
                     st.x, seam.lower(), seam.upper(), *elastic_answer,
                     region_limited_after_pins(*elastic_answer, st.step_limit_sides),
                     opts_.qp.feasibility_tol)) {
-                ladder_usable = false;
-                ++detail::exp_slot(st.out.counters.diagnostics.experimental,
-                                   detail::kExpSlotSqpBoxProjectionRefusedSteps);
+                if (converges_with_answer(st, mj, seam, *elastic_answer)) {
+                    projected_zero_commit = true;
+                } else {
+                    Vec x_box;
+                    (void)detail::project_step_onto_box(st.x, seam.lower(), seam.upper(),
+                                                        elastic_answer->x, x_box);
+                    elastic_projected_norm = elastic_answer->x.lpNorm<Eigen::Infinity>();
+                    ladder_usable = false;
+                    elastic_projected_zero_refused = true;
+                    ++detail::exp_slot(st.out.counters.diagnostics.experimental,
+                                       detail::kExpSlotSqpBoxProjectionRefusedSteps);
+                }
             }
         }
 
@@ -11350,14 +11396,17 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
             mj.row.qp_minor_iters = report.qp_minor_iters;
             mj.row.qp_factorizations = report.qp_factorizations;
             // DIAGNOSTIC ONLY, exactly as on a routed-failure row: no
-            // step was taken from here.
-            mj.row.step_norm = report.step_norm;
+            // step was taken from here. A refused projected zero step reports its projected step.
+            mj.row.step_norm =
+                elastic_projected_zero_refused ? elastic_projected_norm : report.step_norm;
             mj.row.verdict = StepVerdict::kRestore;
             // THE ELASTIC CANDIDATE (amendment F): `p_elastic` is a STEP,
             // so the offer is x + p clamped into the wrapper's own box; a
-            // ZERO step is no offer -- it IS x, and "taken" would be a lie.
-            const bool have_p =
-                report.p_elastic.size() == st.n && report.p_elastic.lpNorm<Eigen::Infinity>() > 0.0;
+            // ZERO step is no offer -- it IS x, and "taken" would be a lie. Nor is a refused
+            // projected zero step (above): clamped, it is a zero step too.
+            const bool have_p = !elastic_projected_zero_refused &&
+                                report.p_elastic.size() == st.n &&
+                                report.p_elastic.lpNorm<Eigen::Infinity>() > 0.0;
             const Vec x_elastic =
                 have_p
                     ? Vec((st.x + report.p_elastic).cwiseMax(seam.lower()).cwiseMin(seam.upper()))
@@ -11495,10 +11544,12 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         std::any_of(mj.qs.tr_active.begin(), mj.qs.tr_active.end(), [](bool b) { return b; });
     mj.row.cap_binding = release_step_limit_pins(mj.qs, st.step_limit_sides);
     // Both region flags read the SUBPROBLEM's trust-region and cap pins, deliberately, also when
-    // the step is later projected onto the variable box (THE TRIAL'S BOX below). The clamp moves a
-    // component only by what it crossed its own variable bound (the QP engine's tolerance), so
-    // which pins limited the subproblem's step is the subproblem's fact, and a step the radius held
-    // is not read as a zero step (nor its radius as free) because the clamp shortened it.
+    // the step is later projected onto the variable box (THE TRIAL'S BOX below). For x inside its
+    // box the clamp moves a component only by what it crossed its own variable bound (the QP
+    // engine's tolerance), so which pins limited the subproblem's step is the subproblem's fact,
+    // and a step the radius held is not read as a zero step (nor its radius as free) because the
+    // clamp shortened it. (From a start point left outside its bounds, project_start_point =
+    // false, the clamp also moves the point onto the box, by as much as it stood outside.)
     mj.row.region_limited =
         std::any_of(mj.qs.tr_active.begin(), mj.qs.tr_active.end(), [](bool b) { return b; });
 
@@ -11580,9 +11631,11 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         // A bound refusal (certificate_bound_refusals > 0) is never offered: its step is known
         // past the trust-region window, and a trial would not enforce it. A row refusal
         // (certificate_row_refusals > 0) is not a point of the subproblem's feasible set.
+        // A refused projected zero step (THE PROJECTED ZERO STEP above) is not offered: its step,
+        // already the projected one, is a zero step, which is no step to judge.
         // Nothing is certified here: the loop's KKT test is the only certificate.
         bool failure_step_rejected = false;
-        if (opts_.advanced.qp_failure_step && mj.walk_owns_this_qp &&
+        if (opts_.advanced.qp_failure_step && mj.walk_owns_this_qp && !projected_zero_refused &&
             st.full_step_funnel == nullptr &&
             mj.qs.counters.diagnostics.certificate_bound_refusals == 0 &&
             mj.qs.counters.diagnostics.certificate_row_refusals == 0 &&
@@ -11798,11 +11851,14 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
     // A PROJECTED ZERO STEP IS x ITSELF. When the projection changed a step that was already a
     // zero step by the test below (not region-limited, within qp_no_motion_tol) and is one still,
     // what is left of it is the subproblem's rounding residue less the coordinates the clamp
-    // removed, not a step the subproblem chose: the trial is x (p' := 0), KLV's d = 0. A step
-    // above the tolerance that the projection turns into a zero step never reaches here on the
-    // main subproblem or below feas_tol on the elastic tier (projection_zeroes_step refuses it
-    // above); an elastic one above feas_tol keeps its projected remainder and is routed as
-    // exhaustion by zero_elastic_exhaustion below.
+    // removed, not a step the subproblem chose: the trial is x (p' := 0), KLV's d = 0. So is a
+    // step above the tolerance that the projection turns into a zero step at a point the
+    // convergence test passes with the answer's multipliers (projected_zero_commit, THE
+    // PROJECTED ZERO STEP above); where that test fails such a step never reaches here on the
+    // main subproblem or below feas_tol on the elastic tier (it is refused above). An elastic one
+    // above feas_tol keeps its projected remainder and is routed as exhaustion by
+    // zero_elastic_exhaustion below. A zero step the projection did not change is committed as
+    // it stands (x + p, p within the tolerance).
     {
         const double raw_norm = mj.row.step_norm;
         const detail::BoxProjectedStep b =
@@ -11811,7 +11867,8 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         if (b.step_changed) {
             mj.row.step_norm = mj.qs.x.size() > 0 ? mj.qs.x.lpNorm<Eigen::Infinity>() : 0.0;
             if (!mj.row.region_limited &&
-                raw_norm <= qp_no_motion_tol(opts_.qp.feasibility_tol, raw_norm) &&
+                (projected_zero_commit ||
+                 raw_norm <= qp_no_motion_tol(opts_.qp.feasibility_tol, raw_norm)) &&
                 mj.row.step_norm <= qp_no_motion_tol(opts_.qp.feasibility_tol, mj.row.step_norm)) {
                 mj.qs.x.setZero();
                 mj.x_trial = st.x;
@@ -13724,6 +13781,46 @@ bool SqpSolverImpl::hessian_free_certificate(SolveState &st, const MajorState &m
     lambda_e = std::move(cand->first);
     lambda_i = std::move(cand->second);
     kkt = std::move(k);
+    return true;
+}
+
+bool SqpSolverImpl::convergence_conjuncts(const SqpKkt &k,
+                                          const detail::FeasibilityGates &gates) const {
+    return k.stationarity <= opts_.common.optimality_tol &&
+           gates.engine_within(opts_.common.feasibility_tol) &&
+           k.complementarity <= opts_.common.optimality_tol &&
+           detail::dual_sign_within(k, opts_.common.optimality_tol);
+}
+
+bool SqpSolverImpl::converges_with_answer(const SolveState &st, const MajorState &mj,
+                                          const AssemblyEvalSeam &seam,
+                                          const QpSolution &qs) const {
+    // The prices a commit of this answer would carry: lambda_e lifted as the commit lifts it (a
+    // refused lift is the zero-scatter one, which the commit carries too), lambda_i as given.
+    Vec lambda_e;
+    (void)st.eqb.basis.lift(qs.lambda_e, lambda_e);
+    if (lambda_e.size() != seam.me() || qs.lambda_i.size() != seam.mi()) {
+        return false;
+    }
+    // Measured as the next major would measure it: the same x and evaluation (a zero-step commit
+    // re-evaluates x itself), these prices; the caller-unit feasibility is the major's own (x).
+    const SqpKkt k = measure_kkt(seam, st.ev, st.x, lambda_e, qs.lambda_i);
+    const detail::FeasibilityGates gates{k.feasibility, mj.caller_row.feasibility, mj.caller_guard};
+    if (!convergence_conjuncts(k, gates)) {
+        return false;
+    }
+    if ((st.solve_scaling.active || column_units_ != nullptr) &&
+        !gates.caller_within(opts_.common.feasibility_tol)) {
+        return false;
+    }
+    if (column_units_ != nullptr) {
+        const double objf = st.solve_scaling.active ? st.solve_scaling.obj : 1.0;
+        return detail::caller_stationarity_guard(k, st.ev, lambda_e, qs.lambda_i, st.x,
+                                                 seam.lower(), seam.upper(),
+                                                 opts_.common.feasibility_tol, kkt_bound_tol_, objf,
+                                                 *column_units_, opts_.common.optimality_tol)
+            .accepted;
+    }
     return true;
 }
 

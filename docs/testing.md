@@ -1429,7 +1429,12 @@ engines produce only through their own rounding (so on one platform or build and
 on macOS/Accelerate Debug the SSN mode never crossed on `SqpBoxTrials`' regression fixture). It
 is faithful for one question: what the driver does with a given step at the trial (the
 projection, its counters, the projected-zero-step rules); the replaced step is not a solution
-of the subproblem, so it says nothing about the engines. Fixtures: `SqpBoxTrialsSeam.*` in
+of the subproblem, so it says nothing about the engines. Its elastic twin,
+`replace_elastic_answers` (same `replacement_step`, counted in `replaced_elastic_answers`),
+replaces the step of the next usable elastic answers of the top-level driver at a violation
+within the feasibility tolerance, the one place the driver tests an elastic answer's projection,
+multipliers kept; it is faithful for the same question on that tier (the elastic refusal and its
+exhausted ladder). Fixtures: `SqpBoxTrialsSeam.*` in
 `tests/sqp/seam/test_sqp_ladder_seams.cpp`.
 
 It is an INJECTED result, and faithful for the one question it serves: how the

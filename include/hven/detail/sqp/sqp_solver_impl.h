@@ -2631,6 +2631,17 @@ class SqpSolverImpl {
     ///        prices and their measurement written, when they pass it.
     bool hessian_free_certificate(SolveState &st, const MajorState &mj, AssemblyEvalSeam &seam,
                                   Vec &lambda_e, Vec &lambda_i, SqpKkt &kkt);
+    /// @brief The convergence test's four conjuncts on measurement @p k: stationarity, the
+    ///        engine-unit feasibility gate of @p gates, NLP complementarity and the dual sign.
+    bool convergence_conjuncts(const SqpKkt &k, const detail::FeasibilityGates &gates) const;
+    /// @brief THE PROJECTED ZERO STEP'S TEST (v0.2.2): does the convergence test pass at the
+    ///        major's x with the multipliers of the subproblem answer @p qs, as a committed zero
+    ///        step would present them at the next major (the conjuncts, the caller-unit
+    ///        feasibility guard of a scaled solve, the caller-unit stationarity guard of a
+    ///        column-scaled one)? No model call, no factorization, nothing written: the
+    ///        multiplier polish, which factorizes, is not tried.
+    bool converges_with_answer(const SolveState &st, const MajorState &mj,
+                               const AssemblyEvalSeam &seam, const QpSolution &qs) const;
     // The exact-Hessian subproblem at the iterate. An EvaluationError from the
     // Hessian propagates at the start point of a top-level solve and otherwise
     // hands back a subproblem with a NaN Hessian, which the subproblem guard

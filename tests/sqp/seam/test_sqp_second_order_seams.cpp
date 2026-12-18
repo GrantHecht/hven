@@ -8,8 +8,10 @@
 // decomposition. Every one must leave the outcome kLimited -- never kPassed, never kRefuted --
 // except the evidence-free factorization, which a residual-verified solve may accept.
 
+#include <algorithm>
 #include <cmath>
 #include <limits>
+#include <vector>
 
 #include <gtest/gtest.h>
 
@@ -158,6 +160,192 @@ TEST(SqpSecondOrderSeam, AFailingOrNonFiniteDenseDecompositionIsLimited) {
             }
         }
     }
+}
+
+// ---------------------------------------------------------------------------
+// THE LARGE TIER'S DIFFERENCE INSIDE THE BOX (v0.2.2). A fixed variable (l = u) is a held
+// coordinate with no room either way; the Lanczos vectors carry roundoff on it, which must not
+// shorten the difference step to 0 (that left the differenced check kLimited on every model with
+// a fixed variable). The Fixture above with a fourth, fixed variable x3 = 0.3 entering both rows
+// linearly (fixed, it is held whatever its price; coupled to x0 through the kink row, so the
+// projector's solve mixes it with a free coordinate).
+// ---------------------------------------------------------------------------
+class FixedVariableFixture final : public NlpModel {
+  public:
+    Index n() const override { return 4; }
+    Index me() const override { return 2; }
+    Index mi() const override { return 0; }
+    const Vec &lower() const override { return lo_; }
+    const Vec &upper() const override { return up_; }
+    Vec start_point() const override { return Vec{{0.0, 0.0, 0.0, 0.3}}; }
+    double eval_f(const Vec &) const override { return 0.0; }
+    Vec eval_grad(const Vec &) const override { return Vec::Zero(4); }
+    Vec eval_ce(const Vec &x) const override {
+        return Vec{{x(0) + 0.37 * (x(3) - 0.3),
+                    1 - 0.5 * x(0) - 0.5 * x(1) * x(1) + 0.5 * x(2) * x(2) + 0.1 * (x(3) - 0.3)}};
+    }
+    Vec eval_ci(const Vec &) const override { return Vec(0); }
+    SpMatRM eval_jac_e(const Vec &x) const override {
+        SpMatRM J(2, 4);
+        J.insert(0, 0) = 1.0;
+        J.insert(0, 3) = 0.37;
+        J.insert(1, 0) = -0.5;
+        J.insert(1, 1) = -x(1);
+        J.insert(1, 2) = x(2);
+        J.insert(1, 3) = 0.1;
+        J.makeCompressed();
+        return J;
+    }
+    SpMatRM eval_jac_i(const Vec &) const override { return SpMatRM(0, 4); }
+    SpMatRM eval_hess(const Vec &, double, const Vec &le, const Vec &) const override {
+        Mat H = Mat::Zero(4, 4);
+        H(1, 1) = -le(1);
+        H(2, 2) = le(1);
+        return sp(H);
+    }
+
+  private:
+    Vec lo_ = Vec{{-kInf, -kInf, -kInf, 0.3}}, up_ = Vec{{kInf, kInf, kInf, 0.3}};
+};
+
+TEST(SqpSecondOrderSeam, TheDifferencedLargeTierRefutesASaddleBesideAFixedVariable) {
+    const SeamReset reset;
+    const FixedVariableFixture m;
+    for (const bool large : {false, true}) {
+        Seam::force_large_tier = large;
+        SecondOrderCheckInput in;
+        in.model = &m;
+        in.x = m.start_point();
+        in.lambda_e = Vec{{0.5, 1.0}};
+        in.lambda_i = Vec(0);
+        in.feas_tol = 1e-6;
+        in.stationarity_tol = 1e-8;
+        in.exact_hessian = false;
+        const SecondOrderCheckResult r = check_restoration_second_order(in);
+        EXPECT_EQ(r.outcome, SecondOrderOutcome::kRefuted)
+            << "large " << large << ", limited reason " << static_cast<int>(r.limited_reason);
+        ASSERT_EQ(r.x_escape.size(), 4);
+        EXPECT_EQ(r.x_escape(3), 0.3) << "the fixed variable stays where it is";
+    }
+}
+
+// box_differenced_hv against a known Hessian: g = grad phi, phi(y) = y0^3 + y0 y1^2 + 2 y2^2 +
+// y1 y3, H(y) = [6y0 2y1 0 0; 2y1 2y0 0 1; 0 0 4 0; 0 1 0 0]. The error of a first-order
+// difference with step t is at most t ||v||^2 max|third derivative| (6 here) for the truncation
+// plus 2 eps max|g| / t for the cancellation; the tolerance is ten times their sum. Every point
+// the gradient is read at must lie in the box.
+namespace {
+
+Vec phi_grad(const Vec &y) {
+    return Vec{{3.0 * y(0) * y(0) + y(1) * y(1), 2.0 * y(0) * y(1) + y(3), 4.0 * y(2), y(1)}};
+}
+
+Mat phi_hess(const Vec &y) {
+    Mat H = Mat::Zero(4, 4);
+    H(0, 0) = 6.0 * y(0);
+    H(0, 1) = H(1, 0) = 2.0 * y(1);
+    H(1, 1) = 2.0 * y(0);
+    H(1, 3) = H(3, 1) = 1.0;
+    H(2, 2) = 4.0;
+    return H;
+}
+
+struct HvCase {
+    detail::BoxDifferencedProduct d;
+    Vec expected;
+    double tol = 0.0;
+    int outside = 0;
+};
+
+constexpr double kEps = std::numeric_limits<double>::epsilon();
+
+HvCase hv_case(const Vec &x, const Vec &lo, const Vec &up, const std::vector<char> &held,
+               const Vec &v) {
+    HvCase c;
+    const Vec g0 = phi_grad(x);
+    double gmax = g0.lpNorm<Eigen::Infinity>();
+    c.d = detail::box_differenced_hv(x, lo, up, held, v, std::sqrt(kEps), g0, [&](const Vec &y) {
+        for (Index i = 0; i < y.size(); ++i) {
+            c.outside += (y(i) < lo(i) || y(i) > up(i)) ? 1 : 0;
+        }
+        const Vec g = phi_grad(y);
+        gmax = std::max(gmax, g.lpNorm<Eigen::Infinity>());
+        return g;
+    });
+    Vec vz = v;
+    for (Index i = 0; i < v.size(); ++i) {
+        if (held[static_cast<std::size_t>(i)] != 0) {
+            vz(i) = 0.0;
+        }
+    }
+    c.expected = phi_hess(x) * vz;
+    if (c.d.t > 0.0) {
+        c.tol = 10.0 * (c.d.t * vz.squaredNorm() * 6.0 + 2.0 * kEps * gmax / c.d.t);
+    }
+    return c;
+}
+
+} // namespace
+
+TEST(SqpSecondOrderSeam, TheBoxDifferenceSplitsAtABoundAndMatchesTheHessian) {
+    const Vec x{{1.0, 0.5, -0.25, 0.75}};
+    const Vec lo = Vec::Constant(4, -2.0);
+    const Vec up{{1.0, 2.0, 2.0, 2.0}}; // x0 on its upper bound
+    const std::vector<char> none(4, 0);
+    // v0 > 0 points out of x0's bound: differenced backward, the rest forward.
+    const Vec v{{0.6, -0.8, 0.3, 1.0}};
+    const HvCase c = hv_case(x, lo, up, none, v);
+    ASSERT_EQ(c.d.hv.size(), 4);
+    EXPECT_TRUE(c.d.split);
+    EXPECT_EQ(c.d.gradient_evals, 2);
+    EXPECT_EQ(c.d.t, std::sqrt(kEps) / 1.0) << "both parts fit at the nominal step";
+    EXPECT_EQ(c.outside, 0);
+    EXPECT_LE((c.d.hv - c.expected).lpNorm<Eigen::Infinity>(), c.tol)
+        << c.d.hv.transpose() << " vs " << c.expected.transpose();
+    // Every coordinate pointing inward or free: the plain forward difference, one evaluation.
+    const Vec v_in{{-0.6, -0.8, 0.3, 1.0}};
+    const HvCase f = hv_case(x, lo, up, none, v_in);
+    ASSERT_EQ(f.d.hv.size(), 4);
+    EXPECT_FALSE(f.d.split);
+    EXPECT_EQ(f.d.gradient_evals, 1);
+    EXPECT_EQ(f.outside, 0);
+    EXPECT_LE((f.d.hv - f.expected).lpNorm<Eigen::Infinity>(), f.tol);
+}
+
+TEST(SqpSecondOrderSeam, TheBoxDifferenceShortensItsStepToANarrowBox) {
+    const Vec x{{0.5, 0.5, -0.25, 0.75}};
+    // x1 sits in a box of half-width 1e-9: neither side holds the nominal step (about 1.5e-8).
+    Vec lo = Vec::Constant(4, -2.0), up = Vec::Constant(4, 2.0);
+    lo(1) = 0.5 - 1e-9;
+    up(1) = 0.5 + 1e-9;
+    const std::vector<char> none(4, 0);
+    const Vec v{{0.6, -0.8, 0.3, 1.0}};
+    const HvCase c = hv_case(x, lo, up, none, v);
+    ASSERT_EQ(c.d.hv.size(), 4);
+    const double room = std::max(up(1) - x(1), x(1) - lo(1));
+    EXPECT_EQ(c.d.t, 0.5 * room / 0.8) << "half the larger room over |v_1|";
+    EXPECT_FALSE(c.d.split) << "at the shortened step every coordinate fits forward";
+    EXPECT_EQ(c.outside, 0);
+    EXPECT_LE((c.d.hv - c.expected).lpNorm<Eigen::Infinity>(), c.tol)
+        << c.d.hv.transpose() << " vs " << c.expected.transpose();
+}
+
+TEST(SqpSecondOrderSeam, TheBoxDifferenceIgnoresRoundoffOnAHeldFixedVariable) {
+    const Vec x{{0.5, 0.5, -0.25, 0.3}};
+    Vec lo = Vec::Constant(4, -2.0), up = Vec::Constant(4, 2.0);
+    lo(3) = up(3) = 0.3; // x3 fixed: no room either way
+    const std::vector<char> held{0, 0, 0, 1};
+    const Vec v{{0.6, -0.8, 0.3, 1e-17}}; // a projected vector's roundoff on x3
+    const HvCase c = hv_case(x, lo, up, held, v);
+    ASSERT_EQ(c.d.hv.size(), 4) << "a step must exist";
+    EXPECT_GT(c.d.t, 0.0);
+    EXPECT_FALSE(c.d.split);
+    EXPECT_EQ(c.d.gradient_evals, 1);
+    EXPECT_EQ(c.outside, 0);
+    EXPECT_LE((c.d.hv - c.expected).lpNorm<Eigen::Infinity>(), c.tol);
+    // Not held, the same roundoff leaves no step: the failure the zeroing removes.
+    const HvCase u = hv_case(x, lo, up, std::vector<char>(4, 0), v);
+    EXPECT_EQ(u.d.hv.size(), 0);
 }
 
 } // namespace

@@ -108,6 +108,12 @@ struct SqpLadderSeam {
     static inline std::vector<double> replacement_step;
     /// How many steps were replaced (read by the test).
     static inline int replaced_optimal_walk_steps = 0;
+    /// The same for the elastic tier: the step of the next `replace_elastic_answers` usable
+    /// elastic answers of the TOP-LEVEL driver at a violation within feas_tol (where the driver
+    /// tests the answer's projection) is replaced by `replacement_step`, multipliers kept. 0 = off.
+    static inline int replace_elastic_answers = 0;
+    /// How many elastic answers were replaced (read by the test).
+    static inline int replaced_elastic_answers = 0;
 
     /// THE SLACK RESET'S REFUSALS (2026-12 restoration speed): one record per reset trial the
     /// phase funnel judged acceptable but the parent-violation test refused, taken by the
@@ -309,6 +315,8 @@ struct SqpLadderSeam {
         replace_optimal_walk_steps = 0;
         replacement_step.clear();
         replaced_optimal_walk_steps = 0;
+        replace_elastic_answers = 0;
+        replaced_elastic_answers = 0;
     }
 };
 

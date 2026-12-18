@@ -1140,61 +1140,24 @@ void Checker::run_large() {
             poll();
             return Hu.selfadjointView<Eigen::Upper>() * v;
         }
-        const double vn = v.lpNorm<Eigen::Infinity>();
-        if (!(vn > 0.0)) {
-            return Vec::Zero(n_);
-        }
-        // THE DIFFERENCE INSIDE THE BOX (v0.2.2). H v is differenced along v from x, and x + t v
-        // can leave the bounds where x is at or near one. By linearity H v = H v_F + H v_B, with
-        // v_F the coordinates i at which x_i + t v_i is inside [l_i, u_i] and v_B the others
-        // (zero elsewhere), each differenced toward the interior:
-        //     H v ~ [g(x + t v_F) - g(x)] / t + [g(x) - g(x - t v_B)] / t,  g = J' m,
-        // one Jacobian evaluation when v_B = 0 (then exactly the forward difference this was) and
-        // two otherwise. t is the nominal sqrt(eps) * max(1, ||x||) / ||v|| unless a coordinate
-        // fits neither way (its two-sided room is under t |v_i|), when t is shortened to half the
-        // larger room over |v_i| for the narrowest such coordinate; the quotient divides by the t
-        // the points were actually formed with. Each point is clamped onto the box exactly, a
-        // change of at most one rounding of x_i + t v_i, inside the difference's own error.
-        double t = std::sqrt(kEpsD) * std::max(1.0, xinf_) / vn;
-        for (Index i = 0; i < n_; ++i) {
-            const double vi = v(i);
-            if (vi == 0.0) {
-                continue;
-            }
-            const double room_up = up_(i) - x_(i), room_lo = x_(i) - lo_(i);
-            const double fwd = vi > 0.0 ? room_up : room_lo;
-            const double bwd = vi > 0.0 ? room_lo : room_up;
-            if (t * std::abs(vi) > std::max(fwd, bwd)) {
-                t = 0.5 * std::max(fwd, bwd) / std::abs(vi);
-            }
-        }
-        if (!(t > 0.0)) {
+        // THE DIFFERENCE INSIDE THE BOX (v0.2.2; box_differenced_hv). v is zeroed on the held
+        // coordinates first, as clean_direction and the dense tier hold them: the Lanczos
+        // vectors are projected numerically and carry roundoff there, and a fixed variable
+        // (l = u) has no room either way, so a nonzero v_i on it would leave no step at all.
+        const BoxDifferencedProduct d =
+            box_differenced_hv(x_, lo_, up_, strong_bound_, v,
+                               std::sqrt(kEpsD) * std::max(1.0, xinf_), g0, [&](const Vec &y) {
+                                   SpMatRM Je1, Ji1;
+                                   jac_at(y, Je1, Ji1);
+                                   return Vec(jt_m(Je1, Ji1));
+                               });
+        if (d.hv.size() != n_) {
             throw NumericalFailure{};
         }
-        Vec v_fwd = Vec::Zero(n_), v_bwd = Vec::Zero(n_);
-        for (Index i = 0; i < n_; ++i) {
-            const double xi = x_(i) + t * v(i);
-            if (xi >= lo_(i) && xi <= up_(i)) {
-                v_fwd(i) = v(i);
-            } else {
-                v_bwd(i) = v(i);
-            }
+        if (d.t > 0.0) {
+            qn_scale = std::max(qn_scale, d.hv.norm() / v.norm());
         }
-        Vec y = Vec::Zero(n_);
-        SpMatRM Je1, Ji1;
-        if (v_bwd.lpNorm<Eigen::Infinity>() == 0.0) {
-            jac_at(on_box(x_ + t * v), Je1, Ji1);
-            y = (jt_m(Je1, Ji1) - g0) / t;
-        } else {
-            if (v_fwd.lpNorm<Eigen::Infinity>() > 0.0) {
-                jac_at(on_box(x_ + t * v_fwd), Je1, Ji1);
-                y += (jt_m(Je1, Ji1) - g0) / t;
-            }
-            jac_at(on_box(x_ - t * v_bwd), Je1, Ji1);
-            y += (g0 - jt_m(Je1, Ji1)) / t;
-        }
-        qn_scale = std::max(qn_scale, y.norm() / v.norm());
-        return y;
+        return d.hv;
     };
     // Faces: the held rows plus a set of weak rows (the two branches a direction leaving the
     // cone opens), at most kSecondOrderLargeMaxFaces.
@@ -1448,6 +1411,78 @@ void Checker::run() {
 }
 
 } // namespace
+
+BoxDifferencedProduct box_differenced_hv(const Vec &x, const Vec &lo, const Vec &up,
+                                         const std::vector<char> &held, const Vec &v_in,
+                                         double t_scale, const Vec &g0,
+                                         const std::function<Vec(const Vec &)> &grad) {
+    // THE DIFFERENCE INSIDE THE BOX (header note). By linearity H v = H v_F + H v_B, each part
+    // differenced toward the interior; one evaluation when v_B = 0, which is then exactly the
+    // forward difference along v.
+    const Index n = x.size();
+    BoxDifferencedProduct out;
+    Vec v = v_in;
+    for (Index i = 0; i < n; ++i) {
+        if (held[static_cast<std::size_t>(i)] != 0) {
+            v(i) = 0.0;
+        }
+    }
+    const double vn = n > 0 ? v.lpNorm<Eigen::Infinity>() : 0.0;
+    if (!(vn > 0.0)) {
+        out.hv = Vec::Zero(n);
+        return out;
+    }
+    // The nominal step, shortened for a coordinate that fits neither way to half the larger of
+    // its two rooms: after the loop every nonzero coordinate fits forward or backward.
+    double t = t_scale / vn;
+    for (Index i = 0; i < n; ++i) {
+        const double vi = v(i);
+        if (vi == 0.0) {
+            continue;
+        }
+        const double room_up = up(i) - x(i), room_lo = x(i) - lo(i);
+        const double fwd = vi > 0.0 ? room_up : room_lo;
+        const double bwd = vi > 0.0 ? room_lo : room_up;
+        if (t * std::abs(vi) > std::max(fwd, bwd)) {
+            t = 0.5 * std::max(fwd, bwd) / std::abs(vi);
+        }
+    }
+    if (!(t > 0.0)) {
+        return out;
+    }
+    out.t = t;
+    // FORWARD iff t |v_i| is within the forward room: the same test as the shortening above, so a
+    // coordinate goes backward only when its forward room is short, and then its backward room
+    // holds t |v_i|. The clamp below absorbs only the rounding of x_i +- t v_i.
+    Vec v_fwd = Vec::Zero(n), v_bwd = Vec::Zero(n);
+    for (Index i = 0; i < n; ++i) {
+        const double vi = v(i);
+        if (vi == 0.0) {
+            continue;
+        }
+        const double fwd = vi > 0.0 ? up(i) - x(i) : x(i) - lo(i);
+        if (t * std::abs(vi) <= fwd) {
+            v_fwd(i) = vi;
+        } else {
+            v_bwd(i) = vi;
+        }
+    }
+    const auto on_box = [&](const Vec &y) -> Vec { return y.cwiseMax(lo).cwiseMin(up); };
+    if (v_bwd.lpNorm<Eigen::Infinity>() == 0.0) {
+        out.hv = (grad(on_box(x + t * v)) - g0) / t;
+        out.gradient_evals = 1;
+        return out;
+    }
+    out.split = true;
+    out.hv = Vec::Zero(n);
+    if (v_fwd.lpNorm<Eigen::Infinity>() > 0.0) {
+        out.hv += (grad(on_box(x + t * v_fwd)) - g0) / t;
+        ++out.gradient_evals;
+    }
+    out.hv += (g0 - grad(on_box(x - t * v_bwd))) / t;
+    ++out.gradient_evals;
+    return out;
+}
 
 double restoration_violation_l1(const NlpModel &model, const Vec &x) {
     try {
