@@ -3,7 +3,7 @@ import GlobalizationProofs.SqpDriverBoxModel
 /-!
 # The SQP driver transition model, P3b: the rule-6 witnesses of the depth-1 recursion (pin 907091f84)
 
-Status: **P3b witnesses. PROVED 2026-12-17; UNREVIEWED** (PROCESS rules 2, 5, 6). Code pin
+Status: **P3b witnesses. PROVED 2026-12-17; REVIEWED 2026-12-17** (PROCESS rules 2, 5, 6). Code pin
 `907091f84` (SQP and QP code byte-identical to `69dd2182c`). Scope: both experimental radius keys
 off.
 

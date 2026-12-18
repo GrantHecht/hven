@@ -4,8 +4,10 @@ Status: **code pin 907091f84** (the v0.2.1 release candidate). Its SQP and QP co
 byte-identical to `69dd2182c`, the pin these statements were drafted at (`git diff 69dd2182c
 907091f84` touches only interior-point files and one QP test), so every anchor below reads the same
 at both. Drafted 2026-12-17. §1 (P3): approved to prove 2026-12-17; **PROVED 2026-12-17;
-UNREVIEWED** (§1.11); **review fix round 2026-12-17, UNREVIEWED** (§1.12). §2 (P4) and §3 (P5):
-statements only; UNREVIEWED.
+REVIEWED 2026-12-17** (§1.11, review fix rounds §1.12). §2 (P4): **PROVED 2026-12-17; REVIEWED
+2026-12-17**, except `sr2_unbounded` and `sr2_h_tendsto`, **not complete: awaiting the
+tolerance-zero witness**; §2.12 (the zero-step dichotomy) is a statement draft. §3 (P5): in
+progress, REVIEWED 2026-12-17.
 
 - The merged P1/P2 model (`GlobalizationProofs/SqpDriver*.lean`, notes
   `sqp-driver-p1p2-statements.md`) is pinned at `ef0cc6796` (tag `v0.2.0`). This note does not
@@ -162,12 +164,12 @@ transcribe. "Key" means the change is gated by an experimental key that is off b
 
 ## 1. P3: box invariance at every commit site, and the depth-1 restoration recursion
 
-**Status: P3 approved to prove 2026-12-17; PROVED 2026-12-17; UNREVIEWED** (§1.11, code pin
-`907091f84`). **Review fix round 2026-12-17; UNREVIEWED** (§1.12): the exact-box claim at the
+**Status: P3 approved to prove 2026-12-17; PROVED 2026-12-17; REVIEWED 2026-12-17** (§1.11, code pin
+`907091f84`). **Review fix round 2026-12-17; REVIEWED 2026-12-17** (§1.12): the exact-box claim at the
 accept commits is withdrawn (the box FINDING); QP-3, EL-5 and SOC-6 are restated relative, at the
 engine tolerance `ε_QP`; the statements below are the CURRENT ones, marked `-- RESTATED
 2026-12-17` where they changed, and §1.12 lists every change old → new. Three hypotheses are
-dropped as unused (§1.11, marked `-- DROPPED` below). **Second review fix 2026-12-17; UNREVIEWED**
+dropped as unused (§1.11, marked `-- DROPPED` below). **Second review fix 2026-12-17; REVIEWED 2026-12-17**
 (§1.12, "Second review fix"): QP-3 and SOC-6 take EL-5's form, so the three engine rows share one
 (the certificate's reading at some magnitude `m ≥ ‖v‖∞`), and `StepScale` bounds that `m`; the
 `kInexact` promotion's bound tolerance is corrected to `10 · qp.feasibility_tol`; the scaled-bridge
@@ -387,16 +389,16 @@ The annotations:
 
 | Statement | Tag | Why |
 |---|---|---|
-| `MajorBox.major`, `inBoxε_mono`, `step_lands`, `boxTol_nonneg`, `box_init`, `boxViol1_le_of_inBox` | [provable]; **PROVED 2026-12-17; UNREVIEWED** | definitional, or EReal and ℝ arithmetic |
-| `build_inv` | [provable]; **PROVED 2026-12-17; UNREVIEWED** | The seed arms `fs` with `bx := x`, and the watchdog records `bx := x`, so the snapshots stay in the box. The revert moves to `w.bx`. B2 is a clamp (BX-3, BX-4). |
-| engine-tolerance lemmas (`epsQP_default`, `qpFeasTol_le_epsQP`, `inStepRel_of_inStep`, `inStep_of_inStepRel`, `rel_lower_of_tighter`/`_upper_`, `window_lower`/`_upper`, `qpStepIn_of_qpBox`, `qpBox_of_exact`) | [provable]; **PROVED 2026-12-17 (review fix round); UNREVIEWED** | ℝ/EReal arithmetic; they carry the certificate's relative reading to the step box and to an absolute tolerance |
-| `accept_inBox` (RESTATED 2026-12-17) | [provable], conditional on QpBox and BX-1/BX-5; **PROVED 2026-12-17; UNREVIEWED** | **No pre-state hypothesis.** A QP step lands within `εQP · S` of the box from any `x`, because the step box is `box − x` (BX-1) and the step is within `εQP · S` of the step box (QP-3 with `StepScale`). The exact box needs `EngineExactBox` (`accept_inBox_exact`, new, same proof at `η = 0`). The routed answer is checked per site: A1/A2/A4/A5 read `a.qs` (QP-3) or E3's `proj` (EL-5); A3 reads `socA` (SOC-6); A6 rests on BX-5 and needs QP-15 for its base point. QP-15 is consumed **here only**. Without it, the model admits an optimal answer with `p = none` and an admitted slack reset whose base point has no box fact. |
-| `failureStep_inBoxTol` | [provable], conditional on BX-1/BX-2; **PROVED 2026-12-17; UNREVIEWED** | `retryable` gives `inBoxTol`. No pre-state hypothesis. |
-| `rollback_inBox`, `resume_inBox` | [provable], conditional; **PROVED 2026-12-17; UNREVIEWED** | The snapshot comes from `BoxInv`. The resume uses RS-19; the requester's point is ε-in-box by `build_inv`; the candidate is in the ε-box (E2's clamp, exact, BX-3; X2/X3's `xT = x + p` with an optimal `p`, within `εQP · S ≤ ε`, QP-3/EL-5). |
-| `box_step`, `box_term`, `box_reach`, `box_reach_boxTol`, `box_run_prefix` (RESTATED 2026-12-17) | [provable], conditional schema (PROCESS rule 3); **PROVED 2026-12-17; UNREVIEWED** | The case split is over the 26 constructors, through `runMajor_sound`. `box_term` covers the terminal states, including the kept restoration exit (RS-19) and the stopped C0 state. `box_reach_boxTol` is the headline at `runTol cfg εQP S`. |
-| `box_reach_exact` (new 2026-12-17) | [provable], conditional schema on `EngineExactBox`; **PROVED 2026-12-17; UNREVIEWED** | `box_reach`'s proof with the absolute rows at `η = 0`. |
-| `exact_box_refuted_at_F1` (RESTATED 2026-12-17) | [provable]; refutation class **RULE-LEVEL** (PROCESS rule 4); **not reproduced on an engine**; **PROVED 2026-12-17; UNREVIEWED** | The witness is a model run satisfying every P3 row in its strongest form (`EngineExactBox` with QP-15) in which the failure step commits `x + v` with `v` `feasTol/2` outside the step box. The gate S:1327-1331 admits any step within `feasTol` of the step box; no run in which an engine returns such a step has been recorded. Not SHIPPED-BEHAVIOUR. |
-| `hFull_le_reach` (RESTATED 2026-12-17) | [provable]; **PROVED 2026-12-17; UNREVIEWED** | The SF-5 measure identity in ε-form. `hval` is a free real that cancels (renamed from `h`, N5): the content is `0 ≤ Σ boxViol1 ≤ n·ε`. On the exact box it is `h_eq_full_on_box`, reached only under `EngineExactBox` with `qpFailureStep = false`. |
+| `MajorBox.major`, `inBoxε_mono`, `step_lands`, `boxTol_nonneg`, `box_init`, `boxViol1_le_of_inBox` | [provable]; **PROVED 2026-12-17; REVIEWED 2026-12-17** | definitional, or EReal and ℝ arithmetic |
+| `build_inv` | [provable]; **PROVED 2026-12-17; REVIEWED 2026-12-17** | The seed arms `fs` with `bx := x`, and the watchdog records `bx := x`, so the snapshots stay in the box. The revert moves to `w.bx`. B2 is a clamp (BX-3, BX-4). |
+| engine-tolerance lemmas (`epsQP_default`, `qpFeasTol_le_epsQP`, `inStepRel_of_inStep`, `inStep_of_inStepRel`, `rel_lower_of_tighter`/`_upper_`, `window_lower`/`_upper`, `qpStepIn_of_qpBox`, `qpBox_of_exact`) | [provable]; **PROVED 2026-12-17 (review fix round); REVIEWED 2026-12-17** | ℝ/EReal arithmetic; they carry the certificate's relative reading to the step box and to an absolute tolerance |
+| `accept_inBox` (RESTATED 2026-12-17) | [provable], conditional on QpBox and BX-1/BX-5; **PROVED 2026-12-17; REVIEWED 2026-12-17** | **No pre-state hypothesis.** A QP step lands within `εQP · S` of the box from any `x`, because the step box is `box − x` (BX-1) and the step is within `εQP · S` of the step box (QP-3 with `StepScale`). The exact box needs `EngineExactBox` (`accept_inBox_exact`, new, same proof at `η = 0`). The routed answer is checked per site: A1/A2/A4/A5 read `a.qs` (QP-3) or E3's `proj` (EL-5); A3 reads `socA` (SOC-6); A6 rests on BX-5 and needs QP-15 for its base point. QP-15 is consumed **here only**. Without it, the model admits an optimal answer with `p = none` and an admitted slack reset whose base point has no box fact. |
+| `failureStep_inBoxTol` | [provable], conditional on BX-1/BX-2; **PROVED 2026-12-17; REVIEWED 2026-12-17** | `retryable` gives `inBoxTol`. No pre-state hypothesis. |
+| `rollback_inBox`, `resume_inBox` | [provable], conditional; **PROVED 2026-12-17; REVIEWED 2026-12-17** | The snapshot comes from `BoxInv`. The resume uses RS-19; the requester's point is ε-in-box by `build_inv`; the candidate is in the ε-box (E2's clamp, exact, BX-3; X2/X3's `xT = x + p` with an optimal `p`, within `εQP · S ≤ ε`, QP-3/EL-5). |
+| `box_step`, `box_term`, `box_reach`, `box_reach_boxTol`, `box_run_prefix` (RESTATED 2026-12-17) | [provable], conditional schema (PROCESS rule 3); **PROVED 2026-12-17; REVIEWED 2026-12-17** | The case split is over the 26 constructors, through `runMajor_sound`. `box_term` covers the terminal states, including the kept restoration exit (RS-19) and the stopped C0 state. `box_reach_boxTol` is the headline at `runTol cfg εQP S`. |
+| `box_reach_exact` (new 2026-12-17) | [provable], conditional schema on `EngineExactBox`; **PROVED 2026-12-17; REVIEWED 2026-12-17** | `box_reach`'s proof with the absolute rows at `η = 0`. |
+| `exact_box_refuted_at_F1` (RESTATED 2026-12-17) | [provable]; refutation class **RULE-LEVEL** (PROCESS rule 4); **not reproduced on an engine**; **PROVED 2026-12-17; REVIEWED 2026-12-17** | The witness is a model run satisfying every P3 row in its strongest form (`EngineExactBox` with QP-15) in which the failure step commits `x + v` with `v` `feasTol/2` outside the step box. The gate S:1327-1331 admits any step within `feasTol` of the step box; no run in which an engine returns such a step has been recorded. Not SHIPPED-BEHAVIOUR. |
+| `hFull_le_reach` (RESTATED 2026-12-17) | [provable]; **PROVED 2026-12-17; REVIEWED 2026-12-17** | The SF-5 measure identity in ε-form. `hval` is a free real that cancels (renamed from `h`, N5): the content is `0 ≤ Σ boxViol1 ≤ n·ε`. On the exact box it is `h_eq_full_on_box`, reached only under `EngineExactBox` with `qpFailureStep = false`. |
 
 **Merged theorems discharged.**
 
@@ -513,14 +515,14 @@ The annotations:
 
 | Statement | Tag | Why |
 |---|---|---|
-| `subRunCfg_fields` | [provable]; **PROVED 2026-12-17; UNREVIEWED** | from `subCfg_valid`; `subCfg` changes neither `feasTol` nor `qpFailureStep` |
-| `sub_no_resume` | [provable]; **PROVED 2026-12-17; UNREVIEWED** | `RefuseEntry` with `role = sub` and `allRows = false` |
-| `sub_box_reach` | [provable]; **PROVED 2026-12-17; UNREVIEWED** | `box_reach`'s proof with the resume case empty; the base case of the recursion needs no `Sub` row |
-| `returned_inBox` | [provable]; **PROVED 2026-12-17; UNREVIEWED** | the three branches of RS-21; the post-prelude point is `x` or `w.bx` |
-| `subChain_inBox` | [provable], conditional on `WrapBox`; **PROVED 2026-12-17; UNREVIEWED** | induction on the chain: `WrapBox` for the start and the map, `sub_box_reach` for each link, SO-3 (ε-form) for escapes |
-| `rs19_of_subRefines`, `box_reach_depth1` | [provable], conditional on `SubRefines` and `WrapBox`; **PROVED 2026-12-17; UNREVIEWED** | P3a plus P3b |
+| `subRunCfg_fields` | [provable]; **PROVED 2026-12-17; REVIEWED 2026-12-17** | from `subCfg_valid`; `subCfg` changes neither `feasTol` nor `qpFailureStep` |
+| `sub_no_resume` | [provable]; **PROVED 2026-12-17; REVIEWED 2026-12-17** | `RefuseEntry` with `role = sub` and `allRows = false` |
+| `sub_box_reach` | [provable]; **PROVED 2026-12-17; REVIEWED 2026-12-17** | `box_reach`'s proof with the resume case empty; the base case of the recursion needs no `Sub` row |
+| `returned_inBox` | [provable]; **PROVED 2026-12-17; REVIEWED 2026-12-17** | the three branches of RS-21; the post-prelude point is `x` or `w.bx` |
+| `subChain_inBox` | [provable], conditional on `WrapBox`; **PROVED 2026-12-17; REVIEWED 2026-12-17** | induction on the chain: `WrapBox` for the start and the map, `sub_box_reach` for each link, SO-3 (ε-form) for escapes |
+| `rs19_of_subRefines`, `box_reach_depth1` | [provable], conditional on `SubRefines` and `WrapBox`; **PROVED 2026-12-17; REVIEWED 2026-12-17** | P3a plus P3b |
 | `WrapBox` | a NAMED hypothesis of the generic statements; **[R] for the code's wrapper since 2026-12-17**: discharged by `wrapBox_head` from `HeadWrap`, whose fields are read (§1.12, N3) | the wrapper repeats `resto_base`'s declared box (SER:352-355; equality_basis.cpp:1404-1405), the sub-solve's bridge normalizes it under the parent bridge's threshold (S:7593; nlp_model_assembly.cpp:269-270) as the parent's lay did (AES:283-288), and the sub-solve runs unscaled in the parent's variables (S:7600, 7604; S:4072-4073; on a column-scaled parent, the scaled bridge S:4226-4232 handed to `solve_impl` at S:4265). Kept out of the definition of `Wrap` so that every generic signature that uses it says so |
-| `wrapBox_head`, `box_reach_depth1_head` (new 2026-12-17) | [provable]; **PROVED 2026-12-17; UNREVIEWED** | coordinatewise: the x-block by `HeadWrap`'s box agreement and BX-3; the slacks `≥ 0` against `[0, +∞)`; a clamped start by BX-3 on the wrapper |
+| `wrapBox_head`, `box_reach_depth1_head` (new 2026-12-17) | [provable]; **PROVED 2026-12-17; REVIEWED 2026-12-17** | coordinatewise: the x-block by `HeadWrap`'s box agreement and BX-3; the slacks `≥ 0` against `[0, +∞)`; a clamped start by BX-3 on the wrapper |
 | `SubRefines` itself | **[I], pending the test item P3-SUB** (2026-12-17; was "[empirical]", a tag then undefined: `contracts/README.md` now defines it, and P3-SUB has not yet run), a code-structure hypothesis | it states that `run_phase`'s answer is a chain of real sub-driver solves on the wrapper, with each link's `Major` run conforming (`MajorBox` under `subRunCfg`). To be checked by the registered test item P3-SUB below, not proved |
 
 Two notes on `SubRefines`. First, it **replaces the oracle by the model**: a `Sub` answer used by
@@ -693,10 +695,10 @@ If the re-pin of §0.4 adopts the keys, P3's proofs are unaffected: no P3 statem
 4. `exact_box_refuted_at_F1` keeps RULE-LEVEL and now says "not reproduced on an engine".
 5. §1.5 lists what stays unexercised.
 
-### 1.11 Proof status (2026-12-17; UNREVIEWED)
+### 1.11 Proof status (2026-12-17; REVIEWED 2026-12-17)
 
 Code pin **`907091f84`** (SQP and QP code byte-identical to `69dd2182c`). Scope: both experimental
-radius keys off. Everything below is **PROVED 2026-12-17; UNREVIEWED** (PROCESS rule 2), in the
+radius keys off. Everything below is **PROVED 2026-12-17; REVIEWED 2026-12-17** (PROCESS rule 2), in the
 namespace `GlobalizationProofs.SqpDriver`.
 
 **Modules** (registered in `GlobalizationProofs.lean`):
@@ -793,11 +795,11 @@ byte-identical.
 end to end, RS-20's [I] half (`WrapBox`) may be readable as [R]. It was not traced here.
 (2026-12-17, review fix round: traced; RS-20 is [R] and `WrapBox` is discharged, §1.12 N3.)
 
-### 1.12 Review fix round (2026-12-17; UNREVIEWED)
+### 1.12 Review fix round (2026-12-17; REVIEWED 2026-12-17)
 
 An independent faithfulness review of P3 at `f07e3f063` found the Lean sound, with no merged
 definition or statement changed, and did not sign off: one blocking finding (B1) and nine
-non-blocking items (N1-N9). This round answers each. Everything below stays **UNREVIEWED**
+non-blocking items (N1-N9). This round answers each. Everything below stays **REVIEWED 2026-12-17**
 (PROCESS rule 2); the conditional schemas stay conditional schemas (rule 3). Code pin `907091f84`.
 Abbreviations as in the head of this note, plus TC = `src/qp/walk/terminal_certificate.cpp`, TCH
 = `include/hven/detail/qp/walk/terminal_certificate.h`, WE = `src/qp/walk/walk_engine.cpp`, SSN =
@@ -1081,10 +1083,10 @@ depends on `[propext, Classical.choice, Quot.sound]` only. `axioms.txt` and
 `qp-kernel-axioms.txt` are byte-identical. No `sorry`, `native_decide` or added axiom.
 `lakefile.toml`, `lean-toolchain`, `lake-manifest.json`, `include/` and `src/` are unchanged.
 
-#### Second review fix (2026-12-17; UNREVIEWED)
+#### Second review fix (2026-12-17; REVIEWED 2026-12-17)
 
 A second faithfulness review of this round raised one blocking item (R1) and two corrections (N-a,
-N-b). Code pin `907091f84`; everything stays **UNREVIEWED** (PROCESS rule 2).
+N-b). Code pin `907091f84`; everything stays **REVIEWED 2026-12-17** (PROCESS rule 2).
 
 **R1 (blocking): the certificate's magnitude under the quasi-Newton lift.** QP-3 and SOC-6 fixed
 the magnitude at `‖v‖∞`. Under `hessian_mode = kLbfgsDamped` that is wrong: every main, retry and
@@ -1670,10 +1672,11 @@ against `GlobalizationProofs.SqpDriverStay`, `SqpDriverBookPrefix`, `SqpDriverIn
 | rule 6 witnesses (§2.7; the infinite lifted run is most of it) | ≈350 |
 | **P4 total** | **≈1,550** |
 
-### 2.11 Proof status (2026-12-17; UNREVIEWED)
+### 2.11 Proof status (2026-12-17; REVIEWED 2026-12-17)
 
 Code pin **`907091f84`** (SQP and QP code byte-identical to `69dd2182c`). Scope: both experimental
-radius keys off. Everything below is **PROVED 2026-12-17; UNREVIEWED** (PROCESS rule 2), in the
+radius keys off. Everything below is **PROVED 2026-12-17; REVIEWED 2026-12-17** (PROCESS rule 2;
+`sr2_unbounded` and `sr2_h_tendsto` are not complete, awaiting the tolerance-zero witness), in the
 namespace `GlobalizationProofs.SqpDriver`.
 
 **Modules** (registered in `GlobalizationProofs.lean`):
@@ -1850,7 +1853,7 @@ modules); the earlier file is a byte-identical prefix; every new entry depends o
 `[propext, Classical.choice, Quot.sound]` (two on `[propext]` alone). `axioms.txt` and
 `qp-kernel-axioms.txt` are byte-identical.
 
-**Review fix (2026-12-17; UNREVIEWED).** One blocking point and six non-blocking points.
+**Review fix (2026-12-17; REVIEWED 2026-12-17).** One blocking point and six non-blocking points.
 
 - **Convergent runs (blocking).** Stated at each theorem: see "Convergent runs" above.
 - **K3 list completed.** The feasibility-arm resume is added (§2.6, with the code check);

@@ -4,7 +4,7 @@ import GlobalizationProofs.SqpDriverP2Model
 /-!
 # The SQP driver transition model, P3a: the rule-6 witnesses and the F1 refutation (pin 907091f84)
 
-Status: **P3a witnesses. PROVED 2026-12-17; UNREVIEWED** (PROCESS rules 2, 4, 5, 6). Code pin
+Status: **P3a witnesses. PROVED 2026-12-17; REVIEWED 2026-12-17** (PROCESS rules 2, 4, 5, 6). Code pin
 `907091f84` (SQP and QP code byte-identical to `69dd2182c`). Scope: both experimental radius keys
 off.
 

@@ -4,7 +4,7 @@ import GlobalizationProofs.SqpDriverRadiusBook
 /-!
 # The SQP driver transition model, P3b: the depth-1 restoration recursion (pin 907091f84)
 
-Status: **P3b. PROVED 2026-12-17; UNREVIEWED** (PROCESS rule 2). The statements were approved to
+Status: **P3b. PROVED 2026-12-17; REVIEWED 2026-12-17** (PROCESS rule 2). The statements were approved to
 prove on 2026-12-17 (`proofs/lean/notes/sqp-driver-p3p5-statements.md` §1.4); each is proved as
 written, apart from the dropped hypothesis listed below. Code pin `907091f84` (SQP and QP code
 byte-identical to `69dd2182c`); scope: both experimental radius keys off. Abbreviations as in

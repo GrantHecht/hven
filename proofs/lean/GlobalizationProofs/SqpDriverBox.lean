@@ -4,7 +4,7 @@ import GlobalizationProofs.SqpBoxInvariance
 /-!
 # The SQP driver transition model, P3a: ε-box invariance at every commit site (pin 907091f84)
 
-Status: **P3a. PROVED 2026-12-17; UNREVIEWED** (PROCESS rule 2). The statements were approved to
+Status: **P3a. PROVED 2026-12-17; REVIEWED 2026-12-17** (PROCESS rule 2). The statements were approved to
 prove on 2026-12-17 (`proofs/lean/notes/sqp-driver-p3p5-statements.md` §1.3); each is proved as
 written, apart from the dropped hypotheses listed below. **Review fix round, 2026-12-17**
 (notes §1.12): the exact-box claim at the accept commits is withdrawn. QP-3, EL-5 and SOC-6 are

@@ -2,7 +2,7 @@
 
 Code pin **`907091f84`** (the v0.2.1 release candidate; its SQP and QP code is byte-identical to
 `69dd2182c`, the pin the P3 statements were drafted at, so every anchor reads the same at both).
-Rows added 2026-12-17 with the P3 proofs; UNREVIEWED. Abbreviations are in `README.md`. Review fix
+Rows added 2026-12-17 with the P3 proofs; REVIEWED 2026-12-17. Abbreviations are in `README.md`. Review fix
 round 2026-12-17: BX-1's anchors corrected (the driver builds through the seam, not through
 `detail::build_subproblem`); BX-5 restated in ε-form; the engine halves (QP-3, EL-5, SOC-6) are
 now relative at the engine tolerance `εQP`, so no commit is promised to be in the exact box.

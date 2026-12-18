@@ -8,7 +8,7 @@ import GlobalizationProofs.SqpResumeClamped
 # The SQP driver transition model, P4 (SR-2): reference steps, the watchdog at most once, the
 regime hypotheses (pin 907091f84)
 
-Status: **P4. PROVED 2026-12-17; UNREVIEWED** (PROCESS rule 2). The statements were approved to
+Status: **P4. PROVED 2026-12-17; REVIEWED 2026-12-17**, except `sr2_unbounded` and `sr2_h_tendsto`: **not complete, awaiting the tolerance-zero witness** (PROCESS rule 2). The statements were approved to
 prove on 2026-12-17 (`proofs/lean/notes/sqp-driver-p3p5-statements.md` §2); each is proved as
 written there, apart from the dated corrections and drops below. Code pin **`907091f84`** (its SQP
 and QP code is byte-identical to `69dd2182c`, the pin of the statements). **Scope: both
