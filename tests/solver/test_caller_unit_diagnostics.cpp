@@ -134,13 +134,14 @@ Expected shared_diagnostics(const VectorXd &x, const VectorXd &lambda, const Vec
 // THE SQP'S OWN CONVERGENCE MEASURES (the history record's `*_caller` members), from the
 // engine's KKT reading: stationarity is the projected Lagrangian gradient (bound activity at
 // `activity_tol`, the caller's units), feasibility the row and box violation, complementarity
-// the inequality rows' products alone (no bound term). Measured at the prices the record's
-// event exports (the unswept ones).
+// the inequality rows' products alone (no bound term), each price against its row's slack on the
+// FEASIBLE side only (one-sided: a violated row is charged to feasibility, not here). Measured at
+// the prices the record's event exports (the unswept ones).
 Expected sqp_record_measures(const VectorXd &x, const VectorXd &lambda, double activity_tol) {
     const CallerData d = caller_data(x, lambda);
     Expected e;
     e.feasibility = std::max(std::abs(d.g[1] - d.gl[1]), std::max(0.0, d.gl[0] - d.g[0]));
-    e.complementarity = std::abs(lambda[0] * (d.gl[0] - d.g[0]));
+    e.complementarity = std::abs(lambda[0]) * std::max(0.0, d.g[0] - d.gl[0]);
     for (int j = 0; j < 4; ++j) {
         e.feasibility = std::max({e.feasibility, d.xl[j] - x[j], x[j] - d.xu[j]});
         const bool at_l = x[j] - d.xl[j] <= activity_tol;

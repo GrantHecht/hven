@@ -200,34 +200,38 @@ class ScaledUnevenModel : public NlpModel {
 };
 
 // TR-S1: an objective out of scale (factor 1e-4 at the start) with a NONLINEAR inequality that
-// binds, so that the iterates carry a nonzero NLP complementarity |lambda_i * cI| in both unit
-// systems.
+// binds, so that the iterates carry a nonzero NLP complementarity in both unit systems. The
+// measure is one-sided (a price is charged against its row's slack on the FEASIBLE side only), so
+// the row is CONCAVE: its linearization over-estimates it, every QP step that lands on the
+// linearized boundary lands strictly inside the true one, and a QP-priced iterate carries
+// |lambda| * slack > 0. (A convex row -- the inside of a circle -- puts every such iterate
+// outside, where the one-sided measure reads zero and this pin would prove nothing.)
 //
-//     min  1e6*(0.5*(x0-1)^2 + 0.5*x1^2)   s.t.  x0^2 + x1^2 - 0.25 <= 0,  -10 <= x <= 10,  x_start
-//     = 0
+//     min  1e6*(0.5*(x0-0.2)^2 + 0.5*x1^2)   s.t.  0.25 - x0^2 - x1^2 <= 0,  -10 <= x <= 10,
+//     x_start = (0.6, 0.1)
 //
-// The solution is on the circle at x = (0.5, 0).
+// The solution is on the circle at x = (0.5, 0), with price 3e5 in the caller's units.
 class ScaledCircleModel : public NlpModel {
   public:
     Index n() const override { return 2; }
     Index me() const override { return 0; }
     Index mi() const override { return 1; }
     double eval_f(const Vec &x) const override {
-        return 1.0e6 * (0.5 * (x(0) - 1.0) * (x(0) - 1.0) + 0.5 * x(1) * x(1));
+        return 1.0e6 * (0.5 * (x(0) - 0.2) * (x(0) - 0.2) + 0.5 * x(1) * x(1));
     }
     Vec eval_grad(const Vec &x) const override {
         Vec g(2);
-        g << 1.0e6 * (x(0) - 1.0), 1.0e6 * x(1);
+        g << 1.0e6 * (x(0) - 0.2), 1.0e6 * x(1);
         return g;
     }
     Vec eval_ce(const Vec &) const override { return Vec(0); }
     Vec eval_ci(const Vec &x) const override {
-        return Vec::Constant(1, x(0) * x(0) + x(1) * x(1) - 0.25);
+        return Vec::Constant(1, 0.25 - x(0) * x(0) - x(1) * x(1));
     }
     SpMatRM eval_hess(const Vec &, double obj_scale, const Vec &,
                       const Vec &lambda_i) const override {
         SpMatRM h(2, 2);
-        const double d = 1.0e6 * obj_scale + 2.0 * (lambda_i.size() > 0 ? lambda_i(0) : 0.0);
+        const double d = 1.0e6 * obj_scale - 2.0 * (lambda_i.size() > 0 ? lambda_i(0) : 0.0);
         h.insert(0, 0) = d;
         h.insert(1, 1) = d;
         h.makeCompressed();
@@ -236,14 +240,18 @@ class ScaledCircleModel : public NlpModel {
     SpMatRM eval_jac_e(const Vec &) const override { return SpMatRM(0, 2); }
     SpMatRM eval_jac_i(const Vec &x) const override {
         SpMatRM j(1, 2);
-        j.insert(0, 0) = 2.0 * x(0);
-        j.insert(0, 1) = 2.0 * x(1);
+        j.insert(0, 0) = -2.0 * x(0);
+        j.insert(0, 1) = -2.0 * x(1);
         j.makeCompressed();
         return j;
     }
     const Vec &lower() const override { return lower_; }
     const Vec &upper() const override { return upper_; }
-    Vec start_point() const override { return Vec::Zero(2); }
+    Vec start_point() const override {
+        Vec x0(2);
+        x0 << 0.6, 0.1;
+        return x0;
+    }
 
   private:
     Vec lower_ = Vec::Constant(2, -10.0);
