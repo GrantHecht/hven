@@ -5,7 +5,7 @@ import GlobalizationProofs.FunnelConvergence
 # The SQP driver transition model, P5'd: the infinite extraction and the tail trichotomy
 (pin 907091f84)
 
-Status: **P5'd. PROVED 2026-12-18; UNREVIEWED** (PROCESS rule 2). Statements:
+Status: **P5'd. PROVED 2026-12-18; REVIEWED 2026-12-18; content witness pending: the two-variable run** (PROCESS rule 2). Statements:
 `proofs/lean/notes/sqp-driver-p3p5-statements.md` §3.3 as restated in §3.10, with the dated
 corrections in §3.13. Code pin `907091f84`; scope: both experimental radius keys off.
 

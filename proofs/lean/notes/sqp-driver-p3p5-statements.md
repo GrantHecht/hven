@@ -1677,8 +1677,8 @@ against `GlobalizationProofs.SqpDriverStay`, `SqpDriverBookPrefix`, `SqpDriverIn
 Code pin **`907091f84`** (SQP and QP code byte-identical to `69dd2182c`). Scope: both experimental
 radius keys off. Everything below is **PROVED 2026-12-17; REVIEWED 2026-12-17** (PROCESS rule 2;
 `sr2_unbounded` and `sr2_h_tendsto` are COMPLETE since 2026-12-18: the convergent witness at
-tolerance zero exists and applies them, witness 5 below; the witness itself is added 2026-12-18,
-UNREVIEWED), in the namespace `GlobalizationProofs.SqpDriver`.
+tolerance zero exists and applies them, witness 5 below; the witness itself is added and REVIEWED
+2026-12-18 by check), in the namespace `GlobalizationProofs.SqpDriver`.
 
 **Modules** (registered in `GlobalizationProofs.lean`):
 
@@ -1686,7 +1686,7 @@ UNREVIEWED), in the namespace `GlobalizationProofs.SqpDriver`.
 |---|---|
 | `GlobalizationProofs/SqpDriverSr2.lean` | the §2.2-§2.5 definitions (verbatim) and `RegimeU` (correction 4); the 16 theorems; the helper lemmas |
 | `GlobalizationProofs/SqpDriverSr2Model.lean` | the rule-5/6 witnesses, every P4 theorem applied |
-| `GlobalizationProofs/SqpDriverZeroTolWitness.lean` | witness 5 (added 2026-12-18, UNREVIEWED): the convergent run at tolerance zero |
+| `GlobalizationProofs/SqpDriverZeroTolWitness.lean` | witness 5 (added and REVIEWED 2026-12-18 by check): the convergent run at tolerance zero |
 
 **The statements and their Lean names.** P4a: `sr2_major`, `sr2_major_post`, `prelude_proj`,
 `hnn_step`, `resumeStep_reductionArm`, `MajorAns.major`. P4b: `started_after_first`,
@@ -1788,7 +1788,7 @@ entry count (`book_step`). Helper lemmas are public and audited.
    `converged = false` rests on the QP's multipliers (the stationarity residual stays above `2/5`,
    `lf_stationarity`); a multiplier re-estimate or a polish proposal would zero it and the
    convergence test would then fire once `h ≤ feasTol`. Disclosed in the docstring.
-5. **Convergent witness at tolerance zero: BUILT (added 2026-12-18, UNREVIEWED;
+5. **Convergent witness at tolerance zero: BUILT (added and REVIEWED 2026-12-18 by check;
    `SqpDriverZeroTolWitness.p4_zero_tol`).** `f = x`, one equality row `c(x) = x + x²`, on `zCfg`
    (`cmCfg` with `qpFeasTol = optTol = feasTol = 0`, `Δinit = 1`), start `x₀ = 1/4`. Every QP
    reading is the QP's own in exact arithmetic: the linearised row has the one solution
@@ -1836,7 +1836,7 @@ in the docstrings of `sr2_unbounded`, `sr2_h_tendsto`, `sr2_last_resume`, the mo
   exactly `p = 0` (`‖v‖ ≤ 0·max(1, ‖v‖)`). Convergent runs are then not excluded, and the theorems
   describe the idealized algorithm: the zero-step test reads an exact zero step and the
   convergence test an exact KKT point; floating-point arithmetic is outside the model.
-  Convergent witness at tolerance zero: BUILT (witness 5 above; added 2026-12-18, UNREVIEWED);
+  Convergent witness at tolerance zero: BUILT (witness 5 above; added and REVIEWED 2026-12-18 by check);
   it applies the infinite-run theorems, which are therefore COMPLETE.
 
 **What stays unexercised** (rule 5): a B2 move inside a run; an SOC, slack-reset or failure-step
@@ -1895,9 +1895,9 @@ new theorems of section 10 of `SqpDriverSr2`); the earlier file is a byte-identi
 new entry depends on a subset of `[propext, Classical.choice, Quot.sound]`. `axioms.txt` and
 `qp-kernel-axioms.txt` are byte-identical.
 
-### 2.12 The convergent-tail follow-up: the zero-step dichotomy (drafted 2026-12-17; PROVED 2026-12-18, UNREVIEWED)
+### 2.12 The convergent-tail follow-up: the zero-step dichotomy (drafted 2026-12-17; PROVED 2026-12-18; REVIEWED 2026-12-18)
 
-**Status: approved to prove 2026-12-17 (as P5'c of §3.10); PROVED 2026-12-18, UNREVIEWED**
+**Status: approved to prove 2026-12-17 (as P5'c of §3.10); PROVED 2026-12-18; REVIEWED 2026-12-18**
 (`GlobalizationProofs/SqpDriverP5Zero.lean`; §3.13). First type-checked with `sorry` bodies against
 `GlobalizationProofs.SqpDriverSr2` in a scratch file outside the repository (`lake env lean`,
 2026-12-17, no error). Code pin `907091f84`; every S anchor in this section is at `907091f84`.
@@ -1956,8 +1956,9 @@ theorem finish_of_converged (h : MajorAns cfg O c s r a) (hkf : a.kf = true)
 
 /-- (D3) The step floor at a plain commit. No `hΔinit` (§3.13: added 2026-12-17, dropped
 2026-12-18); the validity, the initial state and the reachability are kept, no longer read. -/
-theorem plain_commit_step_floor (_hv : cfg.Valid) (_h0 : Init cfg s₀) (_hreach : Reach cfg O s₀ s)
-    (hqf : cfg.qpFeasTol < 1)
+-- Dropped 2026-12-18 (a statement carries only what it needs): hv, h0, hreach, none read.
+-- Its region-limited case is exactly the HonestRL assumption; only the other case is derived.
+theorem plain_commit_step_floor (hqf : cfg.qpFeasTol < 1)
     (h : MajorAns cfg O (.accept k .commit) s (.cont s') a) (hk : k = .f ∨ k = .h)
     (hon : HonestRL cfg s a) :
     min cfg.Δmin cfg.qpFeasTol ≤ ‖s'.x - (optS cfg s a).x‖
@@ -2341,9 +2342,9 @@ Before any P5 proof, §3.5's witness plan was checked first: can an HONEST infin
    eventually vacuous and B2 moves are admitted; a B2 commit is not `trial(x, Δ)`. This is P4's
    correction 4 again. Old: `Regime5 := Regime cfg c s a ∧ …`. New: `Regime5 := RegimeU cfg c s a ∧ …`.
 
-### 3.10 The restated P5 (drafted 2026-12-17, approved to prove 2026-12-17; PROVED 2026-12-18, UNREVIEWED)
+### 3.10 The restated P5 (drafted 2026-12-17, approved to prove 2026-12-17; PROVED 2026-12-18; REVIEWED 2026-12-18)
 
-**Status:** approved to prove on 2026-12-17 and PROVED on 2026-12-18, UNREVIEWED, with the dated
+**Status:** approved to prove on 2026-12-17 and PROVED on 2026-12-18, REVIEWED 2026-12-18, with the dated
 corrections and the review riders of §3.13; §3.13 is the status of record. The text below is the
 draft as approved, with pointers where §3.13 corrects it.
 
@@ -2605,7 +2606,7 @@ two-variable signature. Data: `f(x, y) = x + y²/2 + y⁴/4`, ONE row `c(x, y) =
 **The divergent witness** (non-vacuity of the extraction at the shipped tolerances) is P4's lifted
 run (§3.9 item 1). It needs no new construction.
 
-### 3.13 Proof status (2026-12-18; UNREVIEWED)
+### 3.13 Proof status (2026-12-18; REVIEWED 2026-12-18)
 
 `GlobalizationProofs/SqpDriverP5.lean`. Code pin `907091f84`.
 
@@ -2638,7 +2639,7 @@ Acceptable"), `p5_stay`. Run level: `p5_run_inv` (the mirror, `HNN` and the new 
 number (`Δ_pos`) and the carry-forward hold (`grow` never lowers a radius `≤ Δmax`). CONDITIONAL
 SCHEMA on `PK`, QP-14, QP-15, RS-22, `RefConform` and `Regime5`.
 
-**P5'b proved (2026-12-18; UNREVIEWED).** `GlobalizationProofs/SqpDriverP5Count.lean`:
+**P5'b proved (2026-12-18; REVIEWED 2026-12-18).** `GlobalizationProofs/SqpDriverP5Count.lean`:
 `sq1_fStretch_count`, `hStretch_width`, `hStretch_count`, `regime5_fStretch_count` (items 1-4,
 as in §3.10 with `h15` and `hKN` on item 4), and the further statement below. The per-major
 content of the merged `sq1_accept_radius` and of the trichotomy's ladder floor is restated at one
@@ -2701,7 +2702,7 @@ full step passes membership, switching and Armijo, so no rung is rejected; a che
 not found. A rejected rung needs a first trial that fails Armijo or membership (for example a
 start where the clipped step's model is inaccurate), on a different problem or start.
 
-**P5'c (D1-D4) proved (2026-12-18; UNREVIEWED).** `GlobalizationProofs/SqpDriverP5Zero.lean`:
+**P5'c (D1-D4) proved (2026-12-18; REVIEWED 2026-12-18).** `GlobalizationProofs/SqpDriverP5Zero.lean`:
 `zero_step_leaf` (D1), `finish_of_converged` (D2), `plain_commit_step_floor` (D3, with the core
 `plain_commit_step_floor_core`), `sr2_zero_dichotomy` (D4). Signatures as in §2.12, with:
 - **Correction of 2026-12-17 (approved; SUPERSEDED 2026-12-18, see "Review riders" below): D3
@@ -2727,7 +2728,7 @@ start where the clipped step's model is inaccurate), on a different problem or s
 `region_limited` can be true with the step at the column-scaled limit (S:7148-7160). A later
 model extension: it needs a `Cfg` step-limit field and the column-factor scaling.
 
-**P5'd proved (2026-12-18; UNREVIEWED).** `GlobalizationProofs/SqpDriverP5Inf.lean`:
+**P5'd proved (2026-12-18; REVIEWED 2026-12-18).** `GlobalizationProofs/SqpDriverP5Inf.lean`:
 `extract_hvenCritRun`, `HvenCritRun.tail`, `HvenCritRun.tail_seq`, `sq1_trichotomy_tail`, and the
 shared core `prefix_core` (the run's own conforming map `confMap`; the explicit data `erasedSt`,
 `kindOf ∘ endLeaf`, `radR`). Every P5'd docstring carried the label of §3.10 ("Stated for the
@@ -2778,7 +2779,7 @@ statement was weakened. The reasons:
   It exercises `h_coh` once. It does not exercise the h-type arm on a tail.
 - A witness with a genuine rejected rung (above).
 
-#### Review riders (2026-12-18; UNREVIEWED)
+#### Review riders (2026-12-18; REVIEWED 2026-12-18)
 
 The independent review of P5 at `4cfe84bb3` signed off with no blocking finding. These are its
 riders, applied in one commit.
@@ -2897,7 +2898,7 @@ earlier file is a byte-identical prefix; every entry depends on a subset of
 `[propext, Classical.choice, Quot.sound]`. `axioms.txt` and `qp-kernel-axioms.txt` are
 byte-identical. No `sorry`, `native_decide`, `sorryAx` or new axiom.
 
-**The 1-D witness BUILT (added 2026-12-18, UNREVIEWED).** `GlobalizationProofs/SqpDriverZeroTolWitness.lean`
+**The 1-D witness BUILT (added and REVIEWED 2026-12-18 by check).** `GlobalizationProofs/SqpDriverZeroTolWitness.lean`
 (registered in `GlobalizationProofs.lean`). The run of §3.12 (`f = x`, `c = x + x²`, `x₀ = ¼`,
 `Δ = 1`, tolerances 0; P4 witness 5 in §2.11). Iterates, multipliers and `pred` by invariants
 (`zX_bd`, `zX_succ_le`, `zLam_bd`, `zLam_mem`, `zPred_bd`), not closed forms. Applied:

@@ -3,7 +3,7 @@ import GlobalizationProofs.SqpDriverP5
 /-!
 # The SQP driver transition model, P5'c: the zero-step dichotomy (pin 907091f84)
 
-Status: **P5'c. PROVED 2026-12-18; UNREVIEWED** (PROCESS rule 2). Statements D1-D4 of
+Status: **P5'c. PROVED 2026-12-18; REVIEWED 2026-12-18** (PROCESS rule 2). Statements D1-D4 of
 `proofs/lean/notes/sqp-driver-p3p5-statements.md` §2.12 (P5'c of §3.10), with the dated
 corrections below (recorded in §3.13). Code pin `907091f84`; scope: both experimental radius keys
 off; **caller step limit off** (`caller_step_limit ≤ 0`; `limit_subproblem_step`, S:7148-7152).
@@ -302,14 +302,13 @@ by the QP's step, and with an honest `regionLimited` that step is at least `min(
 (`1e-10` at the shipped defaults). Scope: caller step limit off (`caller_step_limit ≤ 0`;
 `limit_subproblem_step`, S:7148-7152). Correction of 2026-12-18 (supersedes that of 2026-12-17):
 `hΔinit` is dropped; `HonestRL` reads the floor and no radius, so the legal option value
-`trust_region_initial = +inf` (`sqp_options_fields.h:514`) is in scope. The validity, the initial
-state and the reachability are no longer read; they are kept, unnamed (`_hv`, `_h0`, `_hreach`),
-because the statement changes only where the correction requires. MODEL statement; `HonestRL` is
-[I], pending `P4-ZS-READ`. -/
-theorem plain_commit_step_floor {cfg : Cfg} {O : Oracles σ} {s₀ s s' : DState σ} {a : Ans σ}
-    {k : AcceptKind} (_hv : cfg.Valid) (_h0 : Init cfg s₀)
-    (_hreach : Reach cfg O s₀ s)
-    (hqf : cfg.qpFeasTol < 1)
+`trust_region_initial = +inf` (`sqp_options_fields.h:514`) is in scope. Dropped 2026-12-18
+(a statement carries only what it needs): the validity, the initial state and the reachability
+(`hv`, `h0`, `hreach`), which no step of the proof reads. Its region-limited case is exactly the
+`HonestRL` assumption, so only the not-region-limited case is derived (from the failed zero-step
+test). MODEL statement; `HonestRL` is [I], pending `P4-ZS-READ`. -/
+theorem plain_commit_step_floor {cfg : Cfg} {O : Oracles σ} {s s' : DState σ} {a : Ans σ}
+    {k : AcceptKind} (hqf : cfg.qpFeasTol < 1)
     (h : MajorAns cfg O (.accept k .commit) s (.cont s') a) (hk : k = .f ∨ k = .h)
     (hon : HonestRL cfg s a) :
     min cfg.Δmin cfg.qpFeasTol ≤ ‖s'.x - (optS cfg s a).x‖ :=
