@@ -91,6 +91,15 @@ Linux implementations.
 | `VecNorm.lean`, `RankRepair.lean` | T-LU r4 §1, §2.1–2.3, §5 | Theorem INV, `σ_min ≥ 1/‖B⁻¹‖_F` and its `√m` looseness, FROB-TRACK exact identity, WEYL-S, REP-DET, REP-LU, REPAIR-TERM-r4 |
 | `Transitions.lean`, `ModeB.lean` | T-R2 r4 §3, §5, §6, §7 | APP, CONG + MS78 (22) swap bound, ADD-K, RM, I5, PD-R core, TERM-ND core and counterexample, Theorem MB |
 | `FpModel.lean`, `FpBulk.lean`, `FpKernels.lean`, `FpNecessity.lean` | code `fp_outward` @ `a4a67e874` | Binary64 model with unbounded exponent (no-overflow executions), outward primitives, `Γ(k)`, BK-DOT/NRM/ABS, `N·η` necessity witnesses, R-FP `c_hi` wrong-sign term |
+| `FpSigma.lean` | code `rank_certificate` @ `a4a67e874` | S-FP as implemented: serial dot error bounds, the components of `η_hi` and `ξ_hi`, `columnNorms_sound`, `certify_sigma_min_sound` (group 9c) |
+| `FpRank.lean` | rev8 §5.2; code `rank_certificate` @ `61aad73a5` | Theorems R, G in coordinates; `certify_rank_sound` for the shipped `c_hi`, `grow_sigma_sound` (group 10a) |
+| `TermNd.lean` | T-R2 r5 §§3–4 | the r5 machine without SWAP: measure decrease, no infinite run, the departure window, reaching a terminal state (group 10b) |
+| `Bridge.lean` | T-R2 r5 §7 | BRIDGE-1, BRIDGE-2 and its monotonicity in `σ` (group 10c) |
+| `Label.lean` | T-R2 r5 §1.3 | Theorem LABEL for the r5 design labeller: per-status and per-second-order-label claims under verifier soundness, `declared_counterexample` (group 10e) |
+| `LabelR6.lean` | r6 spec §1 | the 0.2.0 release labeller `QpSecondOrder` (`labelR6`): per-label claims, `kStructural` positive semidefiniteness, the `kIndicated` counterexamples, irrelevance of the declaration (group 10f) |
+| `ExactAcc.lean` | §11 T6(b), code `exact_sum` @ `8b9280332` | binary64 decoding and the integer `ExactAccumulator`: exact placement, no integer overflow, exact sign (groups 11a–11b) |
+| `FarkasExact.lean` | §5.4.3, §11 T6(b), code `walk_engine` @ `8b9280332` | `farkas_exact_exceeds` decides the exact certificate; composition with Theorem F(i) (group 11c) |
+| `Obligations.lean` | r5 PO B1, T-R2 r5 §1.2 | PO-RANK-NEED counterexamples and the Frobenius-norm perturbation bound (group 12) |
 | `FpEta.lean` | code `rank_certificate` @ `61aad73a5` | The five dropped-`η` mutants: gap lemma, `nrm2_hi` floor, per-entry `θ` errors, each reading sound without its term (group 13a) |
 | `PoR5.lean` | PO (r5), T-LU r5 §5.1, T-R2 r5 | REP-EXIST, PO-3, PO-1(b) (group 13b) |
 | `PoScale.lean` | PO-SCALE, T-R2 r5 §7 rule SCALE | power-of-two scaling exactness, scale invariance of local minimality (group 13c) |

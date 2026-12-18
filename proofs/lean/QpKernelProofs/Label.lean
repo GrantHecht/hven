@@ -12,7 +12,8 @@ ASSUMES a sound first-order verifier (`TerminalData.Sound.f1`); the SHIPPED `kOp
 verifier, so `Status.claim .optimal` must not be presented as the meaning of the shipped status.
 `QP(r)` here is the QP perturbed by the COMPUTED residuals (`QProb.perturbed`); the release's
 "perturbed by the reported tolerances" is a different object until the two are defined identically.
-A separate labeller matching r6 exactly is to be added once the r6 spec is in hand.
+The r6 release labeller is modelled separately: `labelR6` in `LabelR6.lean` (group 10f), with its
+per-label claims in `labelR6_sound`.
 
 Exact-real form. The floating-point verifiers are not formalized: their soundness is the hypothesis
 `Sound` (one field per verifier, each a statement about the terminal data only). Following the round-5

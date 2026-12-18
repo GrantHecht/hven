@@ -599,8 +599,9 @@ theorem grow_sigma_sound {n' m' : Type*} [Fintype n'] [Fintype m'] (A : Matrix n
         _ ≤ σ * s / √(σ ^ 2 + s ^ 2) := pencil_mono hσ.le h.le hsl
   exact (mul_le_mul_of_nonneg_right hnew (Real.sqrt_nonneg _)).trans hG
 
-/-- **R-FP ∘ G-FP**: the grown certificate computed from `certify_rank`'s outputs (intended `c_hi`)
-is a true lower bound on `σ_min([A a])`. Proved (statement under review). -/
+/-- **R-FP ∘ G-FP**: the grown certificate computed from `certify_rank`'s outputs (`cHi`, the
+`c_hi` formula shipped at `61aad73a5`) is a true lower bound on `σ_min([A a])`.
+Proved (statement under review). -/
 theorem certify_rank_grow_sound (A : Matrix (Fin n) (Fin m) ℝ) (a : Fin n → ℝ) (ch : Fin m → ℝ)
     (ha : ∀ i, M.rep (a i)) (hch : ∀ k, M.rep (ch k))
     (hn : n ≤ 2 ^ 26) (hm : m + 1 ≤ 2 ^ 26) {σ κ αF : ℝ} (hσ : 0 < σ)

@@ -1,8 +1,8 @@
 # SQP driver conformance labels (draft of condition 1's LABEL table)
 
 Code pin `907091f84` (re-pinned from `ef0cc6796` on 2026-12-17, README correction 35). **FINAL for P1.** The 22 labels and their guards, as the `Major`
-constructors use them, are REVIEWED 2026-12-16 (independent review @ d1741ec25 and dc1f9c46c; checked
-check @ 0c1ffb925); the rest of this sheet is UNREVIEWED and goes into the P2 review. Abbreviations are in `README.md`. The Lean side is
+constructors use them, are REVIEWED 2026-12-16 (independent review @ d1741ec25 and dc1f9c46c;
+checked @ 0c1ffb925); the rest of this sheet is UNREVIEWED and goes into the P2 review. Abbreviations are in `README.md`. The Lean side is
 `GlobalizationProofs/SqpDriver.lean`: `Label` (the 22), `Leaf` (a label with its sub-labels, the
 replay's natural key), and `Major` (one constructor per leaf row below; see "Lean mapping"). Every
 instrumentation point this table needs is a line of `LINUX-WORKLIST.md` (`LBL-*`, `REC-*`).
