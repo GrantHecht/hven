@@ -152,10 +152,11 @@ struct SolverContext {
     /// written only while a nested restoration phase is active. nullptr in isolation.
     NestedLineSearchState *nested_ls_ = nullptr;
 
-    /// The experimental key `ipm.line_search_alpha_min` (default false): the generic ladder runs
-    /// down to the acceptance strategy's minimum step and an exhausted ladder is never committed
-    /// (see generic_line_search and the solver's recovery dispatch). False keeps the v0.2.0
-    /// fixed-count ladder; defaulted so bare braced-init constructions keep compiling.
+    /// The experimental key `ipm.line_search_alpha_min` (on by default since 0.2.1; an unset key
+    /// is off under kClassicMerit): the generic ladder runs down to the acceptance strategy's
+    /// minimum step and an exhausted ladder is never committed (see generic_line_search and the
+    /// solver's recovery dispatch). False keeps the v0.2.0 fixed-count ladder. The member is
+    /// false until the solver sets it, so bare braced-init constructions keep compiling.
     bool alpha_min_ladder_ = false;
 
     /// Out-parameter of the generic ladder, rewritten by every generic_line_search call (the
@@ -211,9 +212,10 @@ struct SolverContext {
     double *early_soc_alphap_ = nullptr;
     double *early_soc_alphad_ = nullptr;
 
-    /// The experimental key `ipm.barrier_model_slope` (default false): the generic ladder's model
-    /// slope (the switching condition's and the Armijo test's m_f, the filter's minimum step) is
-    /// the directional derivative of the barrier objective the ladder tests (W&B 2006 Eqs. (19),
+    /// The experimental key `ipm.barrier_model_slope` (on by default since 0.2.1; an unset key is
+    /// off under kClassicMerit; the member is false until the solver sets it): the generic ladder's
+    /// model slope (the switching condition's and the Armijo test's m_f, the filter's minimum step)
+    /// is the directional derivative of the barrier objective the ladder tests (W&B 2006 Eqs. (19),
     /// (20), (23)), not the Lagrangian's -- see barrier_model_slope() in
     /// ipm_solver_globalization.cpp. False keeps the v0.2.0 slope token for token.
     bool barrier_model_slope_ = false;
@@ -245,8 +247,10 @@ struct SolverContext {
                         0.5 * std::min(opts_.common.optimality_tol, mu_floor_compl_tol_));
     }
 
-    /// The experimental `ipm.slack_reset_rule` (default kReset, the v0.2.0 rule): how every trial
-    /// evaluator completes the inequality residual g + s, as the solver's iteration top does.
+    /// The experimental `ipm.slack_reset_rule` (2 = kNone by default since 0.2.1; an unset key is
+    /// kReset, the v0.2.0 rule, under kClassicMerit; the member is kReset until the solver sets
+    /// it): how every trial evaluator completes the inequality residual g + s, as the solver's
+    /// iteration top does.
     SlackResetRule slack_reset_rule_ = SlackResetRule::kReset;
 
     /// The fraction to the boundary tau of the current step: opts_.fraction_to_boundary, or under
@@ -259,6 +263,11 @@ struct SolverContext {
     /// relaxations (IpmSolverImpl::slack_relaxation_), read by every kNone completion; null until
     /// a slack is first relaxed.
     const double *slack_relaxation_ = nullptr;
+
+    /// The relaxation vector itself (IpmSolverImpl::slack_relaxation_), for the watchdog's revert
+    /// and cancel, which put back the copy RecoveryChain::note_slack_relaxation kept and re-point
+    /// slack_relaxation_ at it. Null in isolation (no relaxation is ever noted there).
+    Eigen::VectorXd *slack_relaxation_store_ = nullptr;
 };
 
 } // namespace hven::detail

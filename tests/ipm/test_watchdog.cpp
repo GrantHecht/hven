@@ -874,6 +874,61 @@ TEST(WatchdogRestoration, CancelRevertsAnArmedWindowToItsReferencePoint) {
     EXPECT_EQ(v[0], 7.0);
 }
 
+// The slack-bound relaxations (experimental `ipm.slack_reset_rule` 2) revert with the reference
+// point on a cancel, as on the window's own revert (test_slack_reset_rule.cpp drives that one
+// through a solve): the first relaxation noted inside the window keeps the vector as the window
+// found it -- here empty, the solve having relaxed nothing before -- and a later one in the same
+// window keeps nothing more; the cancel puts it back and re-points the context at it. A note
+// outside a window keeps nothing.
+TEST(WatchdogRestoration, CancelTakesTheWindowsSlackRelaxationsBack) {
+    InertSolverContext inert;
+    SolverContext ctx = inert.ctx();
+    Eigen::VectorXd relax; // the solver's vector: nothing relaxed yet
+    ctx.slack_relaxation_store_ = &relax;
+    WatchdogUnusedAcceptance acceptance;
+    WatchdogUnusedMechanism mechanism;
+    WatchdogRecovery watchdog(std::make_unique<WatchdogSpyRecovery>(Action::kAcceptAsIs));
+    Index watchdog_activations = 0;
+    Eigen::VectorXd v = Eigen::VectorXd::Constant(1, 5.0);
+    watchdog.note_slack_relaxation(relax); // not armed: kept nothing
+    for (int i = 0; i < kWatchdogShortenedIterTrigger; ++i) {
+        IpmIterate citer;
+        double alpha = 1.0;
+        int resolved_depth = kRecoveryDepthUnresolved;
+        drive_watchdog(watchdog, ctx, acceptance, mechanism, v, citer, /*mu=*/1.0,
+                       /*prim_obj=*/10.0, alpha, resolved_depth, watchdog_activations);
+    }
+    ASSERT_EQ(watchdog_activations, 1);
+    // Two commits inside the window relax a bound.
+    watchdog.note_slack_relaxation(relax);
+    relax = Eigen::VectorXd::Constant(2, 1e-20);
+    ctx.slack_relaxation_ = relax.data();
+    watchdog.note_slack_relaxation(relax);
+    relax[1] = 3e-20;
+    v[0] = 7.0;
+    ASSERT_TRUE(watchdog.cancel_watchdog(v, ctx));
+    EXPECT_EQ(v[0], 5.0);
+    EXPECT_EQ(relax.size(), 0) << "the vector the window found";
+    EXPECT_EQ(ctx.slack_relaxation_, nullptr);
+
+    // A second window over a solve that has relaxed a bound: the vector it found comes back.
+    relax = Eigen::VectorXd::Constant(2, 1e-20);
+    ctx.slack_relaxation_ = relax.data();
+    for (int i = 0; i < kWatchdogShortenedIterTrigger; ++i) {
+        IpmIterate citer;
+        double alpha = 1.0;
+        int resolved_depth = kRecoveryDepthUnresolved;
+        drive_watchdog(watchdog, ctx, acceptance, mechanism, v, citer, /*mu=*/1.0,
+                       /*prim_obj=*/10.0, alpha, resolved_depth, watchdog_activations);
+    }
+    ASSERT_EQ(watchdog_activations, 2);
+    watchdog.note_slack_relaxation(relax);
+    relax[0] = 2e-20;
+    ASSERT_TRUE(watchdog.cancel_watchdog(v, ctx));
+    EXPECT_EQ(relax, Eigen::VectorXd::Constant(2, 1e-20));
+    EXPECT_EQ(ctx.slack_relaxation_, relax.data());
+}
+
 // The chain's own entry door: a window the current rejection closed on its progress reading hands
 // the rejection on unresolved, and the feasibility switch would enter restoration from the relaxed
 // trial point. It cancels instead -- kRetry at alpha = 0 on the reference point -- and the next

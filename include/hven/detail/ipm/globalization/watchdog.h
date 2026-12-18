@@ -183,8 +183,8 @@ class WatchdogState {
 /// from — an always-available stand-in since no generic current-merit accessor
 /// exists on the acceptance surface.
 ///
-/// Holds real per-solve state (the state machine plus the XSL/bound-duals
-/// snapshots) behind reset(), which also propagates to the wrapped inner chain.
+/// Holds real per-solve state (the state machine plus the XSL/bound-duals/
+/// slack-relaxation snapshots) behind reset(), which also propagates to the wrapped inner chain.
 class WatchdogRecovery : public RecoveryChain {
   public:
     /// @param inner Must be non-null — every construction site supplies a real
@@ -219,6 +219,8 @@ class WatchdogRecovery : public RecoveryChain {
         progress_unresolved_ = false;
         snapshot_xsl_.resize(0);
         snapshot_bound_duals_ = BoundDualState{};
+        snapshot_slack_relaxation_.resize(0);
+        slack_relaxation_saved_ = false;
         inner_->reset();
     }
 
@@ -229,7 +231,20 @@ class WatchdogRecovery : public RecoveryChain {
 
     bool in_watchdog() const override { return state_.armed(); }
 
+    /// Keeps the relaxation vector as the window found it, the first time a commit inside the
+    /// window relaxes a bound (see RecoveryChain::note_slack_relaxation).
+    void note_slack_relaxation(const Eigen::VectorXd &relax) override {
+        if (state_.armed() && !slack_relaxation_saved_) {
+            snapshot_slack_relaxation_ = relax;
+            slack_relaxation_saved_ = true;
+        }
+    }
+
   private:
+    /// Puts back the relaxation vector the window found, if a commit inside it relaxed a bound,
+    /// and re-points ctx.slack_relaxation_ at it (null when it is empty again).
+    void restore_slack_relaxation(SolverContext &ctx);
+
     std::unique_ptr<RecoveryChain> inner_;
     WatchdogState state_;
     Eigen::VectorXd snapshot_xsl_;
@@ -241,6 +256,14 @@ class WatchdogRecovery : public RecoveryChain {
     /// iterate that no longer exists. Empty (stash/restore skipped) on a
     /// problem with no variable bounds.
     BoundDualState snapshot_bound_duals_;
+
+    /// The slack-bound relaxations (experimental `ipm.slack_reset_rule` 2) belonging to
+    /// snapshot_xsl_, kept only once a commit inside the window relaxes a bound
+    /// (slack_relaxation_saved_): a revert that left the window's relaxations in place would give
+    /// the reference point another completed residual g + s - relax, and another theta, than the
+    /// one it was saved with. Empty when the solve had relaxed nothing before the window.
+    Eigen::VectorXd snapshot_slack_relaxation_;
+    bool slack_relaxation_saved_ = false;
 
     /// The current rejection closed the window on the progress reading (kTrialProgress) and was
     /// handed to the wrapped chain unresolved: the iterate is still the last relaxed trial point,
