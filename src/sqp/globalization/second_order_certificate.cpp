@@ -1133,6 +1133,15 @@ void Checker::run_large() {
         }
     }
     const Vec g0 = exact ? Vec() : jt_m(Je_, Ji_);
+    // Every coordinate this tier holds under differences: the strong-bound ones and the weak-bound
+    // ones added to `base` above. The projected Lanczos vector carries only roundoff on each, so
+    // the difference zeroes it there and roundoff outward does not force the split difference.
+    std::vector<char> held_all = strong_bound_;
+    for (std::size_t i = 0; i < held_all.size(); ++i) {
+        if (held_bound[i] != 0) {
+            held_all[i] = 1;
+        }
+    }
     double qn_scale = 0.0;
     const auto apply_h = [&](const Vec &v) -> Vec {
         ++res_.hv_products;
@@ -1141,12 +1150,12 @@ void Checker::run_large() {
             return Hu.selfadjointView<Eigen::Upper>() * v;
         }
         // THE DIFFERENCE INSIDE THE BOX (v0.2.2; box_differenced_hv). v is zeroed on the held
-        // coordinates first, as clean_direction and the dense tier hold them: the Lanczos
+        // coordinates first, as clean_direction holds the strong-bound ones: the Lanczos
         // vectors are projected numerically and carry roundoff there, and a fixed variable
         // (l = u) has no room either way, so a nonzero v_i on it would leave no step at all.
         const BoxDifferencedProduct d =
-            box_differenced_hv(x_, lo_, up_, strong_bound_, v,
-                               std::sqrt(kEpsD) * std::max(1.0, xinf_), g0, [&](const Vec &y) {
+            box_differenced_hv(x_, lo_, up_, held_all, v, std::sqrt(kEpsD) * std::max(1.0, xinf_),
+                               g0, [&](const Vec &y) {
                                    SpMatRM Je1, Ji1;
                                    jac_at(y, Je1, Ji1);
                                    return Vec(jt_m(Je1, Ji1));
@@ -1420,6 +1429,13 @@ BoxDifferencedProduct box_differenced_hv(const Vec &x, const Vec &lo, const Vec 
     // differenced toward the interior; one evaluation when v_B = 0, which is then exactly the
     // forward difference along v.
     const Index n = x.size();
+    if (lo.size() != n || up.size() != n || v_in.size() != n || g0.size() != n ||
+        static_cast<Index>(held.size()) != n) {
+        throw std::invalid_argument(fmt::format(
+            "box_differenced_hv: x, lower, upper, v, g0 and held must all have the same length "
+            "(x {}, lower {}, upper {}, v {}, g0 {}, held {})",
+            n, lo.size(), up.size(), v_in.size(), g0.size(), held.size()));
+    }
     BoxDifferencedProduct out;
     Vec v = v_in;
     for (Index i = 0; i < n; ++i) {

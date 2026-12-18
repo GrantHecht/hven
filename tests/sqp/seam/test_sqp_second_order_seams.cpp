@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <stdexcept>
 #include <vector>
 
 #include <gtest/gtest.h>
@@ -307,6 +308,44 @@ HvCase hv_case(const Vec &x, const Vec &lo, const Vec &up, const std::vector<cha
 }
 
 } // namespace
+
+// A held coordinate on its bound carrying roundoff pointing outward (1e-17) is zeroed before the
+// difference, so the product is the single forward difference of the rest: one evaluation, no
+// split.
+TEST(SqpSecondOrderSeam, ARoundoffOutwardOnAHeldCoordinateDoesNotForceTheSplit) {
+    const Vec x{{1.0, 0.5, -0.25, 0.75}};
+    const Vec lo = Vec::Constant(4, -2.0);
+    const Vec up{{1.0, 2.0, 2.0, 2.0}}; // x0 on its upper bound
+    const Vec v{{1.0e-17, -0.8, 0.3, 1.0}};
+    const std::vector<char> held{1, 0, 0, 0};
+    const HvCase c = hv_case(x, lo, up, held, v);
+    EXPECT_FALSE(c.d.split);
+    EXPECT_EQ(c.d.gradient_evals, 1);
+    EXPECT_EQ(c.outside, 0);
+    EXPECT_LE((c.d.hv - c.expected).lpNorm<Eigen::Infinity>(), c.tol);
+    const std::vector<char> none(4, 0);
+    EXPECT_TRUE(hv_case(x, lo, up, none, v).d.split) << "premise: unheld, the same v splits";
+}
+
+TEST(SqpSecondOrderSeam, TheBoxDifferenceRefusesArgumentsOfDifferentLengths) {
+    const Vec x{{1.0, 0.5}};
+    const Vec lo = Vec::Constant(2, -2.0);
+    const Vec up = Vec::Constant(2, 2.0);
+    const Vec g0 = Vec::Zero(2);
+    const auto grad = [](const Vec &y) { return y; };
+    const std::vector<char> held(2, 0);
+    EXPECT_NO_THROW(detail::box_differenced_hv(x, lo, up, held, x, 1e-8, g0, grad));
+    EXPECT_THROW(detail::box_differenced_hv(x, lo, up, std::vector<char>(3, 0), x, 1e-8, g0, grad),
+                 std::invalid_argument);
+    EXPECT_THROW(detail::box_differenced_hv(x, Vec::Zero(3), up, held, x, 1e-8, g0, grad),
+                 std::invalid_argument);
+    EXPECT_THROW(detail::box_differenced_hv(x, lo, Vec::Zero(1), held, x, 1e-8, g0, grad),
+                 std::invalid_argument);
+    EXPECT_THROW(detail::box_differenced_hv(x, lo, up, held, Vec::Zero(3), 1e-8, g0, grad),
+                 std::invalid_argument);
+    EXPECT_THROW(detail::box_differenced_hv(x, lo, up, held, x, 1e-8, Vec::Zero(3), grad),
+                 std::invalid_argument);
+}
 
 TEST(SqpSecondOrderSeam, TheBoxDifferenceSplitsAtABoundAndMatchesTheHessian) {
     const Vec x{{1.0, 0.5, -0.25, 0.75}};

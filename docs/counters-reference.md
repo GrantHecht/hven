@@ -6331,3 +6331,9 @@ Tier: experimental | Since: 0.2.2
 
 SQP subproblem answers refused because the projection onto the variable box turned a step above the no-motion tolerance into a zero step (its outward components sat at coordinates already on their bounds) and the convergence test failed at the iterate with the answer's multipliers: a main subproblem's answer is taken as a failed subproblem with its projected step and routed as one; an elastic answer at a violation within the feasibility tolerance as an exhausted elastic ladder. An answer whose multipliers pass that test is not refused and not counted: it is committed as a zero step (the iterate itself), and the next iteration ordinarily ends the solve converged (exceptions: an equality-basis hand-off, a warm-start watchdog restore, an interrupt). Summed over restoration's sub-solves. Unowned: written by every SQP solve.
 
+### `diagnostics.experimental.sqp.box_projection_converged_steps`
+
+Tier: experimental | Since: 0.2.2
+
+Steps the box projection reduced to a zero step whose multipliers passed the convergence test at the iterate; committed as a zero step at the iterate itself. Summed over restoration's sub-solves. Unowned: written by every SQP solve.
+

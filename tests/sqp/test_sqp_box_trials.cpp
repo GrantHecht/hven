@@ -440,6 +440,8 @@ TEST(SqpBoxTrialsCounters, AnInteriorSolveWritesZero) {
     EXPECT_EQ(xc.get("sqp.box_projection_peak_change_eps"), 0);
     EXPECT_TRUE(xc.written("sqp.box_projection_refused_steps"));
     EXPECT_EQ(xc.get("sqp.box_projection_refused_steps"), 0);
+    EXPECT_TRUE(xc.written("sqp.box_projection_converged_steps"));
+    EXPECT_EQ(xc.get("sqp.box_projection_converged_steps"), 0);
 }
 
 // A WARM START'S x OUTSIDE THE BOX (0.2.2): under project_start_point (the default) a seeded

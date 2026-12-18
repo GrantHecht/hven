@@ -2742,6 +2742,7 @@ TEST(SqpBoxTrialsSeam, ACrossingStepIsProjectedAndCounted) {
         exp_get(sol, "sqp.box_projection_peak_change_eps"),
         static_cast<Index>(std::ceil((1.0e-7 / 0.5) / std::numeric_limits<double>::epsilon())));
     EXPECT_EQ(exp_get(sol, "sqp.box_projection_refused_steps"), 0);
+    EXPECT_EQ(exp_get(sol, "sqp.box_projection_converged_steps"), 0);
 }
 
 // THE PROJECTED ZERO STEP, REFUSED: a step of norm 1e-7 (above the no-motion tolerance) whose
@@ -2753,6 +2754,7 @@ TEST(SqpBoxTrialsSeam, AStepTheProjectionZeroesIsARefusedSubproblem) {
     const SqpResult sol = solve_box_corner({0.0, -1.0e-7});
     ASSERT_EQ(Seam::replaced_optimal_walk_steps, 1) << "the seam must have fired";
     EXPECT_EQ(exp_get(sol, "sqp.box_projection_refused_steps"), 1);
+    EXPECT_EQ(exp_get(sol, "sqp.box_projection_converged_steps"), 0);
     EXPECT_EQ(sol.counters.diagnostics.qp_numerical_exits, 1);
     EXPECT_EQ(sol.counters.qp_failures_routed, 1);
     EXPECT_EQ(sol.status, SolveStatus::kOptimal);
@@ -2768,6 +2770,7 @@ TEST(SqpBoxTrialsSeam, AZeroStepTheProjectionChangedCommitsXItself) {
     const SqpResult sol = solve_box_corner({1.0e-10, -1.0e-10});
     ASSERT_EQ(Seam::replaced_optimal_walk_steps, 1) << "the seam must have fired";
     EXPECT_EQ(exp_get(sol, "sqp.box_projection_refused_steps"), 0);
+    EXPECT_EQ(exp_get(sol, "sqp.box_projection_converged_steps"), 0);
     EXPECT_GE(exp_get(sol, "sqp.box_projected_steps"), 1);
     ASSERT_GE(sol.history.size(), 2u);
     ASSERT_TRUE(sol.history[1].step_norm.has_value());
@@ -2825,6 +2828,7 @@ TEST(SqpBoxTrialsSeam, AProjectedZeroStepAtAStationaryPointEndsTheSolveConverged
     ASSERT_EQ(Seam::replaced_optimal_walk_steps, 1) << "the seam must have fired";
     EXPECT_EQ(sol.status, SolveStatus::kOptimal);
     EXPECT_EQ(exp_get(sol, "sqp.box_projection_refused_steps"), 0);
+    EXPECT_EQ(exp_get(sol, "sqp.box_projection_converged_steps"), 1);
     EXPECT_EQ(sol.counters.qp_failures_routed, 0);
     EXPECT_EQ(sol.counters.diagnostics.qp_numerical_exits, 0);
     EXPECT_EQ(sol.counters.steps_accepted, 1) << "the zero step, committed";
@@ -2847,6 +2851,7 @@ TEST(SqpBoxTrialsSeam, ARefusedAnswerFarOffItsBoxIsRoutedOnItsProjectedStep) {
     const SqpResult sol = solve_box_corner({0.0, -1.0e-3});
     ASSERT_EQ(Seam::replaced_optimal_walk_steps, 1) << "the seam must have fired";
     EXPECT_EQ(exp_get(sol, "sqp.box_projection_refused_steps"), 1);
+    EXPECT_EQ(exp_get(sol, "sqp.box_projection_converged_steps"), 0);
     EXPECT_EQ(sol.counters.qp_failures_routed, 1);
     EXPECT_EQ(sol.status, SolveStatus::kOptimal);
     EXPECT_EQ(sol.x(1), 0.0);
@@ -2866,6 +2871,7 @@ TEST(SqpBoxTrialsSeam, ARefusedProjectedZeroStepIsNotOfferedAsAFailureStep) {
     const SqpResult sol = SqpSolver(o).solve(hven::detail::problem_ref(model), model.start_point());
     ASSERT_EQ(Seam::replaced_optimal_walk_steps, 1) << "the seam must have fired";
     EXPECT_EQ(exp_get(sol, "sqp.box_projection_refused_steps"), 1);
+    EXPECT_EQ(exp_get(sol, "sqp.box_projection_converged_steps"), 0);
     EXPECT_EQ(sol.counters.diagnostics.qp_failure_steps_judged, 0);
     EXPECT_EQ(sol.counters.qp_failures_routed, 1);
     EXPECT_EQ(sol.status, SolveStatus::kOptimal);
@@ -2890,6 +2896,7 @@ TEST(SqpBoxTrialsSeam, AnElasticProjectedZeroStepAtAFeasiblePointIsAnExhaustedLa
     ASSERT_EQ(Seam::forced, 1);
     ASSERT_EQ(Seam::replaced_elastic_answers, 1) << "the seam must have fired";
     EXPECT_EQ(exp_get(sol, "sqp.box_projection_refused_steps"), 1);
+    EXPECT_EQ(exp_get(sol, "sqp.box_projection_converged_steps"), 0);
     EXPECT_EQ(sol.counters.elastic_activations, 1);
     ASSERT_GE(sol.history.size(), 2u);
     ASSERT_TRUE(sol.history[1].sqp.has_value());

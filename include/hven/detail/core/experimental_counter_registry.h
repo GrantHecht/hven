@@ -290,7 +290,11 @@ inline constexpr std::uint8_t kCounterLayerTest = 8;
       "multipliers pass that test is not refused and not counted: it is committed as a zero " \
       "step (the iterate itself), and the next iteration ordinarily ends the solve converged (exceptions: an " \
       "equality-basis hand-off, a warm-start watchdog restore, an interrupt). Summed over " \
-      "restoration's sub-solves. Unowned: written by every SQP solve.")
+      "restoration's sub-solves. Unowned: written by every SQP solve.") \
+    X(51u, 50, 0u, ::hven::detail::kCounterLayerSqp, "0.2.2", \
+      "Steps the box projection reduced to a zero step whose multipliers passed the " \
+      "convergence test at the iterate; committed as a zero step at the iterate itself. Summed " \
+      "over restoration's sub-solves. Unowned: written by every SQP solve.")
 #define HVEN_EXPERIMENTAL_REMOVED_COUNTERS(X) /* empty at v0.2.0 */
 
 #if defined(HVEN_TESTING)

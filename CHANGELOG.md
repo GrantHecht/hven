@@ -37,7 +37,7 @@ reads the first level-2 heading as the release's version. At the release it beco
   accepted point and the returned point lie inside the bounds exactly, with one exception: with
   `project_start_point = false`, a start point or warm-start point outside its bounds is evaluated
   where the caller put it, and so are the column-scaling probes taken near it, which can lie
-  outside the bounds too. The predicted decrease, the step length and the other quantities read
+  outside the bounds too. With that option off, a start point outside its bounds stays where it is until a step moves it, and a zero step there commits that point as it is. The predicted decrease, the step length and the other quantities read
   from the step are those of the projected step; the multipliers are the subproblem's. A step that
   was already a zero step and that the projection changed is taken as no step (the point itself);
   a zero step the projection did not change is taken as before. A step above the zero-step

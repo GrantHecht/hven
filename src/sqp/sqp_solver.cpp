@@ -11088,6 +11088,8 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
                                opts_.qp.feasibility_tol)) {
         if (converges_with_answer(st, mj, seam, mj.qs)) {
             projected_zero_commit = true;
+            ++detail::exp_slot(st.out.counters.diagnostics.experimental,
+                               detail::kExpSlotSqpBoxProjectionConvergedSteps);
         } else {
             Vec p_box = mj.qs.x;
             Vec x_box;
@@ -11282,7 +11284,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
     std::optional<SqpElasticLadderRow> ladder_row;
     if (mj.fallback_report && mj.qs.status != QpStatus::kInfeasible) {
         ladder_row = make_ladder_row(*mj.fallback_report, SqpElasticEntry::kIpqpFallback,
-                                     mj.fallback_main_status, true);
+                                     mj.fallback_main_status, !projected_zero_refused);
     }
     if (mj.qs.status == QpStatus::kInfeasible || e2_termination_to_elastic ||
         bound_refusal_to_elastic || rungs_exhausted_to_elastic) {
@@ -11362,6 +11364,8 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
                     opts_.qp.feasibility_tol)) {
                 if (converges_with_answer(st, mj, seam, *elastic_answer)) {
                     projected_zero_commit = true;
+                    ++detail::exp_slot(st.out.counters.diagnostics.experimental,
+                                       detail::kExpSlotSqpBoxProjectionConvergedSteps);
                 } else {
                     Vec x_box;
                     (void)detail::project_step_onto_box(st.x, seam.lower(), seam.upper(),
