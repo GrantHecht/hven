@@ -24,11 +24,15 @@ point `x` (BX-1 holds at every build point, `bx_conform`).
 1. **The P2 run in the box** (`bxSeq5`, the five majors of `p2_accept_between`: an X1 reject, an
    f-accept, a resume, an h-accept, a resume; `x = 0, 0, ½, ¾, 17/20, 19/20`). Every major is a
    box-conforming major (`MajorBox`) for the oracle family `bxO` (the weakest relations satisfying
-   QP-1, QP-14 and the P3 rows QP-3, EL-5, SOC-6, QP-15), with the `Sub` answers in the box
-   (`bxSubOk`, so RS-19 holds at `ε = 0`). NON-DEGENERATE in its box readings: every QP step is
-   inside its radius (`cm_step_fit`) and its step box. `box_reach_boxTol`, `box_run_prefix`,
-   `box_step`, `accept_inBox` (A1, A2), `resume_inBox` (both resumes), `build_inv`, `box_init`,
-   `hFull_le_reach` and `MajorBox.major` are applied to it.
+   QP-1, QP-14 and the P3 rows QP-3, EL-5, SOC-6, QP-15, with the certificate's scale at most
+   `S = 1`, at the magnitude `m = ‖v‖∞`), with the `Sub` answers in the box (`bxSubOk`). NON-DEGENERATE in its box readings:
+   every QP step is inside its radius (`cm_step_fit`) and its step box. **The run tolerance is
+   positive** (2026-12-17, review fix round): the relative rows are instantiated at `εQP = εW =
+   epsQP cmCfg.qpFeasTol cmCfg.feasTol = 10⁻⁴`, RS-19 at `ε = εW`, and `box_reach_boxTol`,
+   `box_run_prefix`, `box_step`, `accept_inBox` (A1, A2), `resume_inBox` (both resumes),
+   `build_inv`, `box_init`, `hFull_le_reach`, `box_term` and `MajorBox.major` are applied at that
+   tolerance. The family's engines are also exact (`bx_exact`), so `box_reach_exact`,
+   `accept_inBox_exact` (`p3_exact`) and `rollback_inBox` (at `ε = 0`) are applied too.
 2. **A rollback and a terminal major** from states of the run: `ROLLBACK/MEASURE` from `bxS2`
    (DEGENERATE in its recorded `kf = false`, as `cm_majorRb`) for `rollback_inBox`, and
    `FINISH_TEST/LIMIT/TIME` at the end of the run (a time limit is an environment reading, GENUINE)
@@ -49,6 +53,23 @@ The P3b witnesses (the recursion, the escape) are `SqpDriverDepth1Model`.
 * a B2 move (`BoxConform.b2`, BX-3/BX-4): `b2 = none` in every answer;
 * an E3 (elastic) commit and an SOC commit: EL-5 and SOC-6 hold of the oracle family but are
   consumed by no witness;
+* the off-box tolerance itself is unexercised (witnesses run at ε > 0 on exact-engine oracles):
+  no engine answer sits OFF the step box within `εQP`, since the family's steps are exact and the
+  relative rows hold by `inStepRel_of_inStep`, not by a step the exact rows would refuse; and no
+  scale `S > 1`;
+* a certificate magnitude `m > ‖v‖∞` (second review fix, 2026-12-17): every witness reads QP-3,
+  EL-5 and SOC-6 at `m = ‖v‖∞`; the quasi-Newton lift's auxiliaries and the elastic slacks, which
+  make the magnitude larger on the code, are not modelled;
+* the X2/X3/F3 restoration requesters (both resumes are E2), and RS-19's second installer, the kept
+  restoration exit (both sub-solves resume);
+* the N2 rollback (the rollback witness is N1, `ROLLBACK/MEASURE` before the build);
+* a step box strictly tighter than `box − x` (the caller step limit, S:7101-7120): every build
+  here has `lo = lb − x`, `up = ub − x` exactly;
+* `hessian_mode = kLbfgsDamped`: its builder (`build_subproblem_without_hessian`, AES:886-887 via
+  S:7212) and its lift (`QnLiftBridge::solve`, the engine solving the lifted problem): the model
+  does not distinguish the builders or the modes, and no witness names one;
+* `qp_mode = kSsn` and `kIpqp`: the oracle family is mode-agnostic, and no witness reads a face
+  refinement or the SSN tier's own answer;
 * the slack reset (BX-5), a sub-driver-only path;
 * an F1 commit that stays INSIDE the exact box, and a failure step on the main run (witness 3 is a
   one-major refutation, not a run);
@@ -56,8 +77,9 @@ The P3b witnesses (the recursion, the escape) are `SqpDriverDepth1Model`.
   `common.infinite_bound`);
 * everything `SqpDriverModel` and `SqpDriverP2Model` list for the P2 run.
 
-MODEL statements. Tolerance gaps (PROCESS rule 7): FP-6 (the ℝ model is exact; `fl(x + v)` may sit
-ulps outside the box, not bounded by the model); ℝ width (FP-11), ℝ `h` (FP-9), NaN fails every
+MODEL statements. Tolerance gaps (PROCESS rule 7): the engine tolerance `εQP` (QP-3, carried by
+the model); FP-6 (the ℝ model is exact; `fl(x + v)` may sit ulps beyond, not bounded by the
+model); ℝ width (FP-11), ℝ `h` (FP-9), NaN fails every
 comparison (FP-15); `FunnelStrategy` only; production build only.
 -/
 
@@ -190,7 +212,7 @@ def bxSig : Sig where
   clamp := fun x i => min (max (x i) 0) 1
 
 /-- The box `[0, 1]`, with the step box `[-c, 1 - c]` of a subproblem built at `x = c`
-(`qp.lower = l - x`, `qp.upper = u - x`, S:1228-1229). -/
+(`qp.lower = lower_ - x`, `qp.upper = upper_ - x`, AES:837-838, 886-887). -/
 def bxB : BoxSig bxSig where
   lb := fun _ => ((0 : ℝ) : EReal)
   ub := fun _ => ((1 : ℝ) : EReal)
@@ -244,29 +266,48 @@ def bxEval (x : Vec bxSig.n) : Vals bxSig := bxVals (cmF (bco x)) |cmC (bco x)|
 theorem bxEval_pt (r : ℝ) : bxEval (bpt r) = bxVals (cmF r) |cmC r| := rfl
 
 /-- The oracle family: `Ev` is the evaluation `E`, `Sub` is `S`; `Qp`, `Lad`, `Soc` are the
-weakest relations satisfying their rows of `Oracles.Contract` and the P3 rows (QP-3, EL-5,
-SOC-6, QP-15); `build` and `eqb` admit everything. -/
+weakest relations satisfying their rows of `Oracles.Contract` and the P3 rows (the steps in the
+exact step box, so QP-3, EL-5 and SOC-6 hold at every `εQP ≥ 0`, and `EngineExactBox`; QP-15; the
+certificate's scale at most `1`, `StepScale` with `S = 1`, added 2026-12-17); `build` and `eqb`
+admit everything. -/
 def bxO (E : Vec bxSig.n → Vals bxSig) (S : SubIn bxSig → SubOut bxSig → Prop) :
     Oracles bxSig where
   qp i q := q.status ≠ .inexact ∧ (q.p = none → q.pred.fin = none) ∧
     (q.status = .optimal → q.p.isSome) ∧
-    ∀ v, q.status = .optimal → q.p = some v → InStep bxB i.ctx 0 v
+    ∀ v, q.status = .optimal → q.p = some v → InStep bxB i.ctx 0 v ∧ ScaleLe bxB i.ctx ‖v‖ 1
   lad i _ r := (r.usable = true → r.proj.status = .optimal) ∧
     (r.weightExh = true → r.proj.status = .optimal) ∧ (r.proj.p = none → r.proj.pred.fin = none) ∧
     (r.usable = true → r.proj.p.isSome) ∧
-    ∀ v, r.usable = true → r.proj.p = some v → InStep bxB i.ctx 0 v
-  soc i a := a.status ≠ .inexact ∧ ∀ v, a.status = .optimal → a.p = some v → InStep bxB i.ctx 0 v
+    ∀ v, r.usable = true → r.proj.p = some v → InStep bxB i.ctx 0 v ∧ ScaleLe bxB i.ctx ‖v‖ 1
+  soc i a := a.status ≠ .inexact ∧
+    ∀ v, a.status = .optimal → a.p = some v → InStep bxB i.ctx 0 v ∧ ScaleLe bxB i.ctx ‖v‖ 1
   sub := S
   ev _ x v := v = E x
   build _ _ _ := True
   eqb _ _ _ := True
 
-/-- The P3 rows hold of the family. -/
-theorem bx_qpBox (E : Vec bxSig.n → Vals bxSig) (S : SubIn bxSig → SubOut bxSig → Prop) :
-    QpBox bxB (bxO E S) :=
-  ⟨fun _ _ _ h hst hp => h.2.2.2 _ hst hp, fun _ _ _ _ h hu hp => h.2.2.2.2 _ hu hp,
-    fun _ _ _ h hst hp => h.2 _ hst hp, fun _ _ h hst => h.2.2.1 hst,
-    fun _ _ _ h hu => h.2.2.2.1 hu⟩
+/-- The family's engines are exact (`EngineExactBox`, the named hypothesis; 2026-12-17). -/
+theorem bx_exact (E : Vec bxSig.n → Vals bxSig) (S : SubIn bxSig → SubOut bxSig → Prop) :
+    EngineExactBox bxB (bxO E S) :=
+  ⟨fun _ _ _ h hst hp => (h.2.2.2 _ hst hp).1, fun _ _ _ _ h hu hp => (h.2.2.2.2 _ hu hp).1,
+    fun _ _ _ h hst hp => (h.2 _ hst hp).1⟩
+
+/-- QP-15 holds of the family. -/
+theorem bx_qp15 (E : Vec bxSig.n → Vals bxSig) (S : SubIn bxSig → SubOut bxSig → Prop) :
+    QP_15 (bxO E S) :=
+  ⟨fun _ _ h hst => h.2.2.1 hst, fun _ _ _ h hu => h.2.2.2.1 hu⟩
+
+/-- **The P3 rows hold of the family at every `εQP ≥ 0`, with the scale bound `S = 1`**
+(RESTATED 2026-12-17: the relative rows; instantiated by the witnesses at `εQP = εW > 0`). -/
+theorem bx_qpBox (E : Vec bxSig.n → Vals bxSig) (S : SubIn bxSig → SubOut bxSig → Prop)
+    {εQP : ℝ} (hε : 0 ≤ εQP) : QpBox bxB εQP 1 (bxO E S) :=
+  qpBox_of_exact (bx_exact E S) (bx_qp15 E S)
+    ⟨le_rfl, fun _ _ _ h hst hp => ⟨_, le_rfl, inStepRel_of_inStep le_rfl hε (h.2.2.2 _ hst hp).1,
+        (h.2.2.2 _ hst hp).2⟩,
+      fun _ _ _ _ h hu hp => ⟨_, le_rfl, inStepRel_of_inStep le_rfl hε (h.2.2.2.2 _ hu hp).1,
+        (h.2.2.2.2 _ hu hp).2⟩,
+      fun _ _ _ h hst hp => ⟨_, le_rfl, inStepRel_of_inStep le_rfl hε (h.2 _ hst hp).1,
+        (h.2 _ hst hp).2⟩⟩ hε
 
 /-- QP-14 holds of the family. -/
 theorem bx_qp14 (E : Vec bxSig.n → Vals bxSig) (S : SubIn bxSig → SubOut bxSig → Prop) :
@@ -279,7 +320,7 @@ theorem bx_conform (cfg : Cfg) (s : DState bxSig) (a : Ans bxSig)
     (hx : (preludeState cfg s a).x = bpt a.qctx) (hin : a.inBoxTol = false) (hb2 : a.b2 = none)
     (hsr : InBoxε bxB 0 a.srX) : BoxConform bxB cfg s a := by
   refine ⟨?_, fun h => (by rw [hin] at h; cases h), fun x ev h => (by rw [hb2] at h; cases h),
-    fun _ _ _ => hsr⟩
+    fun _ _ hε _ _ => inBoxε_mono hε hsr⟩
   have : (buildState (preludeState cfg s a) a).x = (preludeState cfg s a).x := by
     simp only [buildState, hb2]; split_ifs <;> rfl
   rw [this, hx]
@@ -395,7 +436,7 @@ theorem f1_major : MajorBox bxB cfgF f1O (.failureStep (f1J cfgF f1S0 f1A).1 .co
     (restoAnsOk_of_none (by simp only [restoReq, hb])) hb ?_ ?_
   · simp only [finish, hC0, ↓reduceIte]
     rfl
-  · refine ⟨?_, fun _ v hv => ?_, fun x ev h => (by cases h), fun _ _ _ => bpt_inBox le_rfl le_rfl
+  · refine ⟨?_, fun _ v hv => ?_, fun x ev h => (by cases h), fun _ _ hε _ _ => bpt_inBox hε le_rfl
       zero_le_one⟩
     · rw [show (buildState (preludeState cfgF f1S0 f1A) f1A).x = bpt 1 from f1_disp.1]
       exact bx_build 1
@@ -403,21 +444,25 @@ theorem f1_major : MajorBox bxB cfgF f1O (.failureStep (f1J cfgF f1S0 f1A).1 .co
       subst hv
       refine bx_inStep.mpr fun _ => ⟨?_, ?_⟩ <;> simp only [bpt, f1A, cfgF, cmCfg] <;> norm_num
 
-/-- **`exact_box_refuted_at_F1`: the exact box is NOT invariant at the failure-step commit.**
-A model run satisfying every P3 row (`ClampSpec`, `QpBox`, RS-19 at `ε = 0`, `BoxInv` at
-`ε = 0` before the major) in which the failure step commits `x + v` with `v` outside the step box
-by `feasTol/2`: the gate S:1327-1331 (`retryable`'s box conjunct with `common.feasibility_tol`,
-S:11378) admits it. Refutation class **RULE-LEVEL** (PROCESS rule 4): about the failure-step rule
-and the acceptance relation. **Not reproduced on an engine**: whether an engine returns such a
-step is not established (the design's finding 1; a reproduction is pending). Not
+/-- **`exact_box_refuted_at_F1`: the exact box is NOT invariant at the failure-step commit,
+even with exact engines.** A model run satisfying every P3 row in its strongest form
+(`ClampSpec`, `EngineExactBox` with QP-15, RS-19 at `ε = 0`, `BoxInv` at `ε = 0` before the major)
+in which the failure step commits `x + v` with `v` outside the step box by `feasTol/2`: the gate
+S:1327-1331 (`retryable`'s box conjunct with `common.feasibility_tol`, S:11378) admits it.
+Refutation class **RULE-LEVEL** (PROCESS rule 4): about the failure-step rule and the acceptance
+relation. **Not reproduced on an engine**: the gate admits any step within `feasTol` of the step
+box, and no run in which an engine returns such a step has been recorded. Not
 SHIPPED-BEHAVIOUR. DEGENERATE in its QP reading (the answer is admitted, not produced). The
-`feasTol` form holds (`failureStep_inBoxTol`). Gaps: `feasTol` absolute per coordinate; FP-6. -/
+`feasTol` form holds (`failureStep_inBoxTol`). RESTATED 2026-12-17: `EngineExactBox B O ∧ QP_15 O`
+replaces `QpBox B O`, whose old content it is. Gaps: `feasTol` absolute per coordinate; FP-6. -/
 theorem exact_box_refuted_at_F1 :
     ∃ (σ : Sig) (B : BoxSig σ) (cfg : Cfg) (O : Oracles σ) (v : Verdict) (s s' : DState σ),
-      0 ≤ cfg.feasTol ∧ ClampSpec B ∧ QpBox B O ∧ RS_19 B 0 O ∧ BoxInv B 0 s ∧
-      MajorBox B cfg O (.failureStep v .commit) s (.cont s') ∧ ¬ InBoxε B 0 s'.x := by
+      0 ≤ cfg.feasTol ∧ ClampSpec B ∧ (EngineExactBox B O ∧ QP_15 O) ∧ RS_19 B 0 O ∧
+      BoxInv B 0 s ∧ MajorBox B cfg O (.failureStep v .commit) s (.cont s') ∧
+      ¬ InBoxε B 0 s'.x := by
   refine ⟨bxSig, bxB, cfgF, f1O, _, f1S0, f1S1, by norm_num [cfgF, cmCfg], bx_clamp,
-    bx_qpBox f1Eval (fun _ _ => False), fun _ _ _ h => h.elim, ⟨bpt_inBox le_rfl zero_le_one le_rfl,
+    ⟨bx_exact f1Eval (fun _ _ => False), bx_qp15 f1Eval (fun _ _ => False)⟩,
+    fun _ _ _ h => h.elim, ⟨bpt_inBox le_rfl zero_le_one le_rfl,
       fun _ h => (by cases h), fun _ h => (by cases h)⟩, f1_major, fun h => ?_⟩
   have hx : f1S1.x = bpt (1 + 1 / 2000) := by
     show (dispS cfgF f1S0 f1A).x + bpt (1 / 2000) = _
@@ -487,24 +532,67 @@ def bxSubOk (_i : SubIn bxSig) (o : SubOut bxSig) : Prop :=
 /-- The run's oracles. -/
 def bxOm : Oracles bxSig := bxO bxEval bxSubOk
 
-theorem bx_rs19 : RS_19 bxB 0 bxOm := fun _ _ xr h _ hx _ _ => (h xr hx).2.2
+/-- The witnesses' engine tolerance (2026-12-17): `εW = epsQP cmCfg.qpFeasTol cmCfg.feasTol =
+max(10 · 10⁻⁹, 10⁻¹ · 10⁻³) = 10⁻⁴ > 0`, so the run witnesses instantiate the relative rows at a
+positive tolerance. -/
+def εW : ℝ := epsQP cmCfg.qpFeasTol cmCfg.feasTol
+
+theorem εW_eq : εW = 1 / 10000 := by
+  simp only [εW, epsQP, kCertificateRowFactor, kInexactAcceptanceFraction, cmCfg]
+  norm_num
+
+theorem εW_pos : 0 < εW := by
+  rw [εW_eq]
+  norm_num
+
+/-- RS-19 at `ε = εW` (RESTATED 2026-12-17; the form at `ε = 0` is `bx_rs19_exact`). -/
+theorem bx_rs19 : RS_19 bxB εW bxOm := fun _ _ xr h _ hx _ _ =>
+  inBoxε_mono εW_pos.le (h xr hx).2.2
+
+/-- RS-19 at `ε = 0`, for the exact-engine witnesses (2026-12-17). -/
+theorem bx_rs19_exact : RS_19 bxB 0 bxOm := fun _ _ xr h _ hx _ _ => (h xr hx).2.2
 
 theorem bx_boxTol : boxTol cmCfg = 0 := by simp [boxTol, cmCfg]
+
+theorem bx_boxTol_le : boxTol cmCfg ≤ εW := by
+  rw [bx_boxTol]
+  exact εW_pos.le
+
+theorem bx_runTol : runTol cmCfg εW 1 = εW := by
+  rw [runTol, bx_boxTol, mul_one]
+  exact max_eq_right εW_pos.le
 
 theorem bx_notZero (a : Ans bxSig) (h : (qsE a).regionLimited = true) :
     ¬ ZeroStep cmCfg (qsE a) :=
   fun hz => by rw [hz.1] at h; cases h
 
-/-- The dispatch admits an optimal answer whose step lies in the step box at the build point. -/
+/-- The certificate's scale of a step `r` built at `c ∈ [0, 1]` inside its step box is at most
+`1` (2026-12-17). -/
+theorem bx_scale {r c : ℝ} (hc0 : 0 ≤ c) (hc1 : c ≤ 1) (h1 : -c ≤ r) (h2 : r ≤ 1 - c) :
+    ScaleLe bxB c ‖bpt r‖ 1 := by
+  have : Nonempty (Fin bxSig.n) := ⟨⟨0, Nat.one_pos⟩⟩
+  rw [show ‖bpt r‖ = |r| from (pi_norm_const (ι := Fin bxSig.n) r).trans (Real.norm_eq_abs _)]
+  refine ⟨abs_le.mpr ⟨by linarith, by linarith⟩, fun _ => ⟨?_, ?_⟩⟩
+  · show |(((-c : ℝ)) : EReal).toReal| ≤ 1
+    rw [EReal.toReal_coe]
+    exact abs_le.mpr ⟨by linarith, by linarith⟩
+  · show |(((1 - c : ℝ)) : EReal).toReal| ≤ 1
+    rw [EReal.toReal_coe]
+    exact abs_le.mpr ⟨by linarith, by linarith⟩
+
+/-- The dispatch admits an optimal answer whose step lies in the step box at a build point in the
+box (RESTATED 2026-12-17: `0 ≤ c ≤ 1`, for the scale). -/
 theorem bx_qp_ok (S : SubIn bxSig → SubOut bxSig → Prop) (s : DState bxSig) (a : Ans bxSig)
     (r c : ℝ) (hst : a.qs.status = .optimal) (hp : a.qs.p = some (bpt r)) (hc : a.qctx = c)
-    (h1 : -c ≤ r) (h2 : r ≤ 1 - c) : (bxO bxEval S).qp (qpIn (preDispS cmCfg s a)) a.qs := by
+    (hc0 : 0 ≤ c) (hc1 : c ≤ 1) (h1 : -c ≤ r) (h2 : r ≤ 1 - c) :
+    (bxO bxEval S).qp (qpIn (preDispS cmCfg s a)) a.qs := by
   refine ⟨(by rw [hst]; decide), fun h => (by rw [hp] at h; cases h), fun _ => (by rw [hp]; rfl),
     fun v _ hv => ?_⟩
   rw [hp, Option.some.injEq] at hv
   subst hv
   rw [show (qpIn (preDispS cmCfg s a)).ctx = c from (buildState_qp _).trans hc]
-  exact bx_inStep.mpr fun _ => ⟨by simp only [bpt]; linarith, by simp only [bpt]; linarith⟩
+  exact ⟨bx_inStep.mpr fun _ => ⟨by simp only [bpt]; linarith, by simp only [bpt]; linarith⟩,
+    bx_scale hc0 hc1 h1 h2⟩
 
 /-- The trial evaluation on the optimal branch is the evaluation at the trial point. -/
 theorem bx_evT (S : SubIn bxSig → SubOut bxSig → Prop) (q : DState bxSig) (a : Ans bxSig)
@@ -572,7 +660,8 @@ theorem bx_vOut0 : (vOut cmCfg bxS0 bxA0).v = .reject ∧ (vOut cmCfg bxS0 bxA0)
   exact ⟨rfl, rfl, rfl⟩
 
 theorem bx_ansOk0 (S : SubIn bxSig → SubOut bxSig → Prop) : AnsOk cmCfg (bxO bxEval S) bxS0 bxA0 := by
-  refine ⟨fun _ => trivial, fun _ => bx_qp_ok S _ _ 1 0 rfl rfl rfl (by norm_num) (by norm_num),
+  refine ⟨fun _ => trivial, fun _ => bx_qp_ok S _ _ 1 0 rfl rfl rfl le_rfl zero_le_one (by norm_num)
+      (by norm_num),
     fun h => absurd h.2.1 (by simp [bxA0]), fun h => absurd h.2.1 (by simp [cmCfg]),
     fun _ => bx_evT S bxS0 bxA0 0 1 ?_ rfl ?_, fun h => absurd h.2.2.1 (by simp [cmCfg])⟩
   · show (optS cmCfg bxS0 bxA0).x = bpt 0
@@ -629,7 +718,8 @@ theorem bx_judge1 :
   norm_num
 
 theorem bx_ansOk1 (S : SubIn bxSig → SubOut bxSig → Prop) : AnsOk cmCfg (bxO bxEval S) bxS1 bxA1 := by
-  refine ⟨fun _ => trivial, fun _ => bx_qp_ok S _ _ (1 / 2) 0 rfl rfl rfl (by norm_num) (by norm_num),
+  refine ⟨fun _ => trivial, fun _ => bx_qp_ok S _ _ (1 / 2) 0 rfl rfl rfl le_rfl zero_le_one (by norm_num)
+      (by norm_num),
     fun h => absurd h.2.1 (by simp [bxA1, bxA0]), fun h => absurd h.2.1 (by simp [cmCfg]),
     fun _ => bx_evT S bxS1 bxA1 0 (1 / 2) ?_ rfl ?_, fun h => absurd h.2.2.1 (by simp [cmCfg])⟩
   · rw [(optS_fields_gen (cfg := cmCfg) bxS1 bxA1 bx_prelude1 rfl).2.2.2.2.2.2.2.2.2.2.2.1]
@@ -845,7 +935,7 @@ theorem bx_major3 (S : SubIn bxSig → SubOut bxSig → Prop) :
   obtain ⟨hst, hfs3, hi, hsp, hl, -, hx3, -⟩ := bx_S3
   have hok : AnsOk cmCfg (bxO bxEval S) bxS3 bxA3 := by
     refine ⟨fun _ => trivial, fun _ => bx_qp_ok S _ _ (1 / 10) (3 / 4) rfl rfl rfl (by norm_num)
-        (by norm_num),
+        (by norm_num) (by norm_num) (by norm_num),
       fun h => absurd h.2.1 (by simp [bxA3, bxA0]), fun h => absurd h.2.1 (by simp [cmCfg]),
       fun _ => bx_evT S bxS3 bxA3 (3 / 4) (1 / 10) ?_ rfl ?_,
       fun h => absurd h.2.2.1 (by simp [cmCfg])⟩
@@ -988,43 +1078,76 @@ theorem bx_reach_k : ∀ k ≤ 5, ReachBox bxB cmCfg bxOm bxS0 (bxSeq5 k) := by
 
 theorem bx_reach : ReachBox bxB cmCfg bxOm bxS0 bxS5 := bx_reach_k 5 le_rfl
 
-/-- **Non-vacuity of `box_reach_boxTol`, `box_init` and `box_run_prefix`** on the five-major run:
-every state of the run is in the exact box (`boxTol cmCfg = 0`). -/
-theorem p3_box_run : BoxInv bxB (boxTol cmCfg) bxS5 ∧ BoxInv bxB 0 bxS0 ∧
-    ∀ k ≤ 5, BoxInv bxB 0 (bxSeq5 k) := by
-  have hx : InBoxε bxB 0 bxS0.x := bpt_inBox le_rfl le_rfl zero_le_one
-  refine ⟨box_reach_boxTol (by norm_num [cmCfg]) bx_clamp (bx_qpBox bxEval bxSubOk) (bx_boxTol ▸ bx_rs19)
-      bx_init (bx_boxTol ▸ hx) bx_reach, box_init bx_init hx, ?_⟩
-  exact box_run_prefix le_rfl (le_of_eq bx_boxTol) bx_clamp (bx_qpBox bxEval bxSubOk) bx_rs19 bxSeq5 5
-    (fun k hk => ⟨_, bx_run5 k hk⟩) (box_init bx_init hx)
+/-- **Non-vacuity of `box_reach_boxTol`, `box_init` and `box_run_prefix`** on the five-major run,
+at the relative rows' positive tolerance (RESTATED 2026-12-17): every state of the run is in the
+`εW`-box, and `runTol cmCfg εW 1 = εW` (`boxTol cmCfg = 0`, the scale bound `S = 1`). -/
+theorem p3_box_run : BoxInv bxB (runTol cmCfg εW 1) bxS5 ∧ BoxInv bxB εW bxS0 ∧
+    ∀ k ≤ 5, BoxInv bxB εW (bxSeq5 k) := by
+  have hx : InBoxε bxB εW bxS0.x := bpt_inBox εW_pos.le le_rfl zero_le_one
+  refine ⟨box_reach_boxTol (by norm_num [cmCfg]) bx_clamp (bx_qpBox bxEval bxSubOk εW_pos.le)
+      (by rw [bx_runTol]; exact bx_rs19) bx_init (by rw [bx_runTol]; exact hx) bx_reach,
+    box_init bx_init hx, ?_⟩
+  exact box_run_prefix εW_pos.le bx_boxTol_le bx_clamp (bx_qpBox bxEval bxSubOk εW_pos.le)
+    (mul_one εW).le bx_rs19 bxSeq5 5 (fun k hk => ⟨_, bx_run5 k hk⟩) (box_init bx_init hx)
 
-theorem bx_inv (k : ℕ) (hk : k ≤ 5) : BoxInv bxB 0 (bxSeq5 k) := p3_box_run.2.2 k hk
+theorem bx_inv (k : ℕ) (hk : k ≤ 5) : BoxInv bxB εW (bxSeq5 k) := p3_box_run.2.2 k hk
 
-/-- **Non-vacuity of the commit-site theorems**: `accept_inBox` at the f-accept (major 1) and the
-h-accept (major 3), `resume_inBox` at both resumes (majors 2 and 4), `box_step` at the X1
-(major 0), `build_inv` at major 0's build, `MajorBox.major` (QP-14). -/
+/-- **Non-vacuity of the commit-site theorems** (RESTATED 2026-12-17, at `εW`): `accept_inBox` at
+the f-accept (major 1) and the h-accept (major 3), within `εW · 1` of the box; `resume_inBox` at
+both resumes (majors 2 and 4), `box_step` at the X1 (major 0), `build_inv` at major 0's build,
+`MajorBox.major` (QP-14). -/
 theorem p3_commit_sites :
-    InBoxε bxB 0 bxS2.x ∧ InBoxε bxB 0 bxS4.x ∧ InBoxε bxB 0 bxS3.x ∧ InBoxε bxB 0 bxS5.x ∧
-      BoxInv bxB 0 bxS1 ∧ BoxInv bxB 0 (buildState (preludeState cmCfg bxS0 bxA0) bxA0) ∧
+    InBoxε bxB (εW * 1) bxS2.x ∧ InBoxε bxB (εW * 1) bxS4.x ∧ InBoxε bxB εW bxS3.x ∧
+      InBoxε bxB εW bxS5.x ∧ BoxInv bxB εW bxS1 ∧
+      BoxInv bxB εW (buildState (preludeState cmCfg bxS0 bxA0) bxA0) ∧
       Major cmCfg bxOm (.rejectShrink .armijo false) bxS0 (.cont bxS1) :=
-  ⟨accept_inBox (bx_qpBox bxEval bxSubOk) (bx_major1 _), accept_inBox (bx_qpBox bxEval bxSubOk) (bx_major3 _),
-    resume_inBox le_rfl bx_clamp (bx_qpBox bxEval bxSubOk) bx_rs19 (bx_inv 2 (by norm_num)) bx_major2 rfl,
-    resume_inBox le_rfl bx_clamp (bx_qpBox bxEval bxSubOk) bx_rs19 (bx_inv 4 (by norm_num)) bx_major4 rfl,
-    box_step le_rfl (le_of_eq bx_boxTol) bx_clamp (bx_qpBox bxEval bxSubOk) bx_rs19 (bx_inv 0 (by norm_num))
-      (bx_major0 _),
-    build_inv le_rfl bx_clamp (bx_conform cmCfg bxS0 bxA0 (by rw [bx_prelude0]; rfl) rfl rfl
+  ⟨accept_inBox (bx_qpBox bxEval bxSubOk εW_pos.le) (bx_major1 _),
+    accept_inBox (bx_qpBox bxEval bxSubOk εW_pos.le) (bx_major3 _),
+    resume_inBox εW_pos.le bx_clamp (bx_qpBox bxEval bxSubOk εW_pos.le) (mul_one εW).le bx_rs19
+      (bx_inv 2 (by norm_num)) bx_major2 rfl,
+    resume_inBox εW_pos.le bx_clamp (bx_qpBox bxEval bxSubOk εW_pos.le) (mul_one εW).le bx_rs19
+      (bx_inv 4 (by norm_num)) bx_major4 rfl,
+    box_step εW_pos.le bx_boxTol_le bx_clamp (bx_qpBox bxEval bxSubOk εW_pos.le) (mul_one εW).le
+      bx_rs19 (bx_inv 0 (by norm_num)) (bx_major0 _),
+    build_inv εW_pos.le bx_clamp (bx_conform cmCfg bxS0 bxA0 (by rw [bx_prelude0]; rfl) rfl rfl
       (bpt_inBox le_rfl le_rfl zero_le_one)) (bx_inv 0 (by norm_num)),
     MajorBox.major (bx_qp14 _ _) (bx_major0 _)⟩
 
-/-- **Non-vacuity of `hFull_le_reach`** at the end of the run (the box `[0, 1]`, `ε = 0`): the
-bound-free and the bound-including measures agree. -/
-theorem p3_hFull (h : ℝ) :
-    h ≤ h + ∑ j, SqpBoxInvariance.boxViol1 ((fun _ => 0) j) ((fun _ => 1) j) (bxS5.x j) ∧
-      h + ∑ j, SqpBoxInvariance.boxViol1 ((fun _ => 0) j) ((fun _ => 1) j) (bxS5.x j) ≤
-        h + bxSig.n * 0 :=
-  hFull_le_reach (O := bxOm) le_rfl (le_of_eq bx_boxTol) bx_clamp (bx_qpBox bxEval bxSubOk) bx_rs19 bx_init
-    (bpt_inBox le_rfl le_rfl zero_le_one) bx_reach (fun _ => 0) (fun _ => 1) (fun _ => rfl)
-    (fun _ => rfl) h
+/-- **Non-vacuity of `hFull_le_reach`** at the end of the run (the box `[0, 1]`, `ε = εW`;
+RESTATED 2026-12-17). `hval` is the free real that cancels. -/
+theorem p3_hFull (hval : ℝ) :
+    hval ≤ hval + ∑ j, SqpBoxInvariance.boxViol1 ((fun _ => 0) j) ((fun _ => 1) j) (bxS5.x j) ∧
+      hval + ∑ j, SqpBoxInvariance.boxViol1 ((fun _ => 0) j) ((fun _ => 1) j) (bxS5.x j) ≤
+        hval + bxSig.n * εW :=
+  hFull_le_reach (O := bxOm) εW_pos.le bx_boxTol_le bx_clamp (bx_qpBox bxEval bxSubOk εW_pos.le)
+    (mul_one εW).le bx_rs19 bx_init (bpt_inBox εW_pos.le le_rfl zero_le_one) bx_reach (fun _ => 0)
+    (fun _ => 1) (fun _ => rfl) (fun _ => rfl) hval
+
+/-- **Non-vacuity of `box_reach_exact` and `accept_inBox_exact`** (new, 2026-12-17): the family's
+engines are exact (`bx_exact`, the named hypothesis `EngineExactBox` holds of it by construction),
+so with the failure step off every state of the run is in the EXACT box, and so are the two accept
+commits. -/
+theorem p3_exact : (∀ k ≤ 5, BoxInv bxB 0 (bxSeq5 k)) ∧ InBoxε bxB 0 bxS2.x ∧
+    InBoxε bxB 0 bxS4.x :=
+  ⟨fun k hk => box_reach_exact le_rfl (le_of_eq bx_boxTol) bx_clamp (bx_exact bxEval bxSubOk)
+      (bx_qp15 bxEval bxSubOk) bx_rs19_exact bx_init (bpt_inBox le_rfl le_rfl zero_le_one)
+      (bx_reach_k k hk),
+    accept_inBox_exact (bx_exact bxEval bxSubOk) (bx_qp15 bxEval bxSubOk) (bx_major1 _),
+    accept_inBox_exact (bx_exact bxEval bxSubOk) (bx_qp15 bxEval bxSubOk) (bx_major3 _)⟩
+
+/-- **Non-vacuity of the engine-tolerance arithmetic** (new, 2026-12-17): `epsQP` at the shipped
+defaults is `10⁻⁷`; the face refinement's absolute gate is within it; the walk's window and the
+effective box's reading imply the step box's (a step `v = -1.0000001` against the effective lower
+end `-1`, the step-box lower end `-2`). -/
+theorem p3_tol : epsQP (1 / 10 ^ 9) (1 / 10 ^ 6) = 1 / 10 ^ 7 ∧
+    (1 / 10 ^ 9 : ℝ) ≤ epsQP (1 / 10 ^ 9) (1 / 10 ^ 6) ∧
+    (max (-2 : ℝ) (min (max 0 (-2)) 3 - 1) = -2 ∨ max (-2 : ℝ) (min (max 0 (-2)) 3 - 1) ≤ 0) ∧
+    (-2 : ℝ) - 1 / 10 ^ 7 * max 1 (max |(-2 : ℝ)| 1) ≤ -1 - 1 / 10 ^ 7 :=
+  ⟨epsQP_default, qpFeasTol_le_epsQP (by norm_num), window_lower (lo := -2) (up := 3) (w := 1) (by norm_num) zero_le_one,
+    rel_lower_of_tighter (le := -1) (by norm_num) (by norm_num) (Or.inr (by norm_num))
+      (by norm_num [abs_of_neg])⟩
+
+theorem bx_inv0 (k : ℕ) (hk : k ≤ 5) : BoxInv bxB 0 (bxSeq5 k) := p3_exact.1 k hk
 
 /-- **Non-vacuity of the box arithmetic**: `step_lands` (major 1's step from its build point),
 `inBoxε_mono`, `boxTol_nonneg`, `boxViol1_le_of_inBox`. -/
@@ -1064,7 +1187,7 @@ theorem p3_rollback : ∃ s', MajorBox bxB cmCfg bxOm (.rollback .measure) bxS2 
   have hb := majorBox_n1 (O := bxOm) (a := bxArb) rfl hr bx_S2.2.2.2.2.2.2.1 hfl
     (bx_conform cmCfg bxS2 bxArb (by rw [bx_prelude2 _ rfl]; exact bx_S2.2.2.2.2.2.2.2.2) rfl rfl
       (bpt_inBox le_rfl le_rfl zero_le_one))
-  exact ⟨_, hb, rollback_inBox (bx_inv 2 (by norm_num)) hb⟩
+  exact ⟨_, hb, rollback_inBox (bx_inv0 2 (by norm_num)) hb⟩
 
 theorem bx_S5 : bxS5.started = true ∧ bxS5.fs = none ∧ bxS5.latch.intr = false ∧
     bxS5.x = bpt (19 / 20) := ⟨rfl, rfl, rfl, rfl⟩
@@ -1073,14 +1196,15 @@ theorem bx_S5 : bxS5.started = true ∧ bxS5.fs = none ∧ bxS5.latch.intr = fal
 def bxAT : Ans bxSig := { bxA0 with limit := some .time, qctx := (19 / 20 : ℝ) }
 
 /-- **Non-vacuity of `box_term`**: `FINISH_TEST/LIMIT/TIME` at the end of the run; the state the
-arm reads is in the box. -/
+arm reads is in the `εW`-box (RESTATED 2026-12-17, at `εW`). -/
 theorem p3_term : ∃ s', MajorBox bxB cmCfg bxOm (.finishTest (.limit .time false)) bxS5
-    (.term .current s') ∧ InBoxε bxB 0 s'.x := by
+    (.term .current s') ∧ InBoxε bxB εW s'.x := by
   have hpre : preludeState cmCfg bxS5 bxAT = bxS5 := prelude_id_gen _ _ rfl rfl rfl rfl
   have hb := majorBox_t24 (B := bxB) (O := bxOm) (a := bxAT) (s := bxS5) (cfg := cmCfg) rfl rfl
     rfl rfl (by rw [hpre]; rintro ⟨-, h | h⟩ <;> cases h)
     (bx_conform cmCfg bxS5 bxAT (by rw [hpre]; rfl) rfl rfl (bpt_inBox le_rfl le_rfl zero_le_one))
-  exact ⟨_, hb, box_term le_rfl bx_clamp (bx_qpBox bxEval bxSubOk) bx_rs19 (bx_inv 5 le_rfl) hb⟩
+  exact ⟨_, hb, box_term εW_pos.le bx_clamp (bx_qpBox bxEval bxSubOk εW_pos.le) (mul_one εW).le
+    bx_rs19 (bx_inv 5 le_rfl) hb⟩
 
 end
 
