@@ -6,8 +6,8 @@ Status: **STATEMENTS ONLY; code pin 69dd2182c.** Drafted 2026-12-17. §1 (P3): a
 - The merged P1/P2 model (`GlobalizationProofs/SqpDriver*.lean`, notes
   `sqp-driver-p1p2-statements.md`) is pinned at `ef0cc6796` (tag `v0.2.0`). This note does not
   edit it, and it does not edit any contract sheet. §0 lists what a re-pin of that model to
-  `69dd2182c` must change. §1 states P3 and §2 states P4 against `69dd2182c`.
-- Every P3 and P4 signature below was type-checked against the merged modules with `sorry` bodies, in a
+  `69dd2182c` must change. §1 states P3, §2 P4 and §3 P5 against `69dd2182c`.
+- Every P3, P4 and P5 signature below was type-checked against the merged modules with `sorry` bodies, in a
   scratch file outside the repository (never committed). Nothing here is proved.
 - Abbreviations as in `contracts/README.md`: S = `src/sqp/sqp_solver.cpp`, SI =
   `include/hven/detail/sqp/sqp_solver_impl.h`, FH/FC = `funnel.h`/`funnel.cpp`, TRH =
@@ -1042,4 +1042,273 @@ against `GlobalizationProofs.SqpDriverStay`, `SqpDriverBookPrefix`, `SqpDriverIn
 | rule 6 witnesses (§2.7; the infinite lifted run is most of it) | ≈350 |
 | **P4 total** | **≈1,550** |
 
-## §3 P5 — to follow
+## 3. P5: the extraction to `CriticalityRun`, and the resume clause redesigned
+
+**Scope (decided 2026-12-17).** The statements below are for the shipped defaults: both
+experimental radius keys OFF. The keys are NOT modelled in Lean. §3.6 says, per hypothesis, what
+each key makes FALSE, leaves UNCHANGED, or makes DISCHARGEABLE.
+
+### 3.1 What P5 must supply, and what P4 does not
+
+The targets are the hypotheses of `SqpCriticality.sq1_trichotomy` (:713), `sq1_fTail_liminf`
+(:895), `sq1_trichotomy_with_hb` (:972), `sq1_carry_forward_floor` (:1049) and
+`SqpNoSubPropagation.sq1_noSub_of_start_floor` (:268), all over a `CriticalityRun` (:162):
+`kind`, `Δ`, `Δ_pos`, `f_coh`, `h_coh`, `r_coh`, and the rows `h0` (`FunnelInit`), `hL5`,
+`hL6`, `hcf`, `hcap`. The rows L1, L3, L7 and `HBranchCriticality` are analysis hypotheses about
+the oracle; P5 does not touch them.
+
+P4's erased run is almost a `CriticalityRun`. Three things separate them.
+
+1. **The trial is indexed by the radius.** `f_coh` reads `D.trial x (Δ k)`, and L3, L6 and L7
+   quantify over radii the run never tried. P4's trial-family reading (`runLS`, `α` an index)
+   cannot supply that. P5 needs a radius-indexed trial map per erased point. The model's QP is a
+   relation and Q4 (determinism) is unverified and unused (C3), so P5 takes the map as a given
+   object `T : TrialMap σ` with a Q4-shaped CONFORMANCE: at every radius the run tried at that
+   point, `T` returns the trial the run judged. At untried radii `T` is the analysis object the
+   L-rows speak of. It is indexed by the erased index, not by the point, so the seed and
+   pending-rung dependence of the QP (which differ between two visits of one point) do not make
+   it ill-defined.
+2. **`r_coh` cannot be met.** It asks a restore to satisfy the KLV restoration postcondition
+   (`member`, `hProgress`); the shipped resume's gate reads neither (`SqpResume` header; design
+   §3e). P5 replaces it by the resume's actual shape (`HvenCritRun.r_coh'`) and uses the entry
+   cap to reach a restore-free tail, which IS a `CriticalityRun` with `r_coh` vacuous.
+3. **`FunnelInit` holds only at a cold start.** A warm re-base (S:9722-9727) or any resume makes
+   `τ ≠ max(τ̄, κ̄h₀)`. The merged theorems read `FunnelInit` only for `h → 0`
+   (`sqp_KLV_theorem1`) and for width positivity (`crit_run_width_pos`). P5 restates the
+   trichotomy with `0 < τ₀` and membership at the tail start (`sq1_trichotomy_tail`).
+
+### 3.2 Type extensions
+
+```lean
+/-- The criticality run's point: the erased-run index with the evaluated iterate. -/
+abbrev CX (σ : Sig) := ℕ × Pt σ
+/-- The radius-indexed trial map at each erased index (Q4 replaced by a selection), and `χ`. -/
+structure TrialMap (σ : Sig) where
+  trial : ℕ → ℝ → Pt σ
+  pred : ℕ → ℝ → ℝ
+  crit : ℕ → ℝ
+  crit_nonneg : ∀ j, 0 ≤ crit j
+def TrialMap.toCrit (T : TrialMap σ) : CritData (CX σ) where
+  meas e := measV e.2.2
+  trial e Δ := (e.1 + 1, T.trial e.1 Δ)
+  pred e Δ := T.pred e.1 Δ
+  crit e := T.crit e.1
+  crit_nonneg e := T.crit_nonneg e.1
+
+/-- `CriticalityRun` with `r_coh` replaced by the shipped resume's shape (RS-8 re-base, RS-22),
+and the start radius recorded. -/
+structure HvenCritRun (P : FunnelParams) (η κr : ℝ) (D : CritData (CX σ)) where
+  seq : ℕ → St (CX σ) ℝ
+  kind : ℕ → StepKind
+  Δ : ℕ → ℝ
+  Δstart : ℕ → ℝ
+  Δ_pos : ∀ k, 0 < Δ k
+  f_coh : ∀ k, kind k = .fStep →
+    FStep (P.strategy P.klvUpdate) η D.toLS (seq k) (Δ k) ∧
+      seq (k + 1) = ⟨D.toLS.trial (seq k).x (Δ k), (seq k).s⟩
+  h_coh : ∀ k, kind k = .hStep →
+    HStep (P.strategy P.klvUpdate) D.toLS (seq k) (Δ k) ∧
+      seq (k + 1) = ⟨D.toLS.trial (seq k).x (Δ k),
+        P.klvUpdate (seq k).s (curM D.toLS (seq k)) (trialM D.toLS (seq k) (Δ k))⟩
+  r_coh' : ∀ k, kind k = .restore → ∃ y : Pt σ,
+    seq (k + 1) = ⟨((seq k).x.1 + 1, y), P.rebase (seq k).s (measV y.2).θ⟩
+
+/-- The P5 regime on a major, beyond P4's `Regime` (criticality notes §5 item 5, made formal). -/
+def Regime5 (cfg : Cfg) (c : Leaf) (s : DState σ) (a : Ans σ) : Prop :=
+  Regime cfg c s a ∧ c.label ≠ .ROLLBACK ∧ c.label ≠ .FAILURE_STEP ∧
+    elasticApplied a = false ∧ (vOut cfg s a).socApplied = false ∧
+    (vOut cfg s a).srAdmitted = false ∧
+    (∀ r, c ≠ .ladderRung .shrink ∧ c ≠ .routedRung .shrink r) ∧
+    (c.label = .REJECT_SHRINK → a.evT.finite = true)
+
+/-- Q4-shaped conformance: at every major of the stretch of erased point `j`, the map's value at
+that major's radius is the trial the major judged (the committed point at the commit). -/
+def TrialConform (cfg : Cfg) (seq : ℕ → DState σ) (leaf : ℕ → Leaf) (ans : ℕ → Ans σ)
+    (ι : ℕ → ℕ) (T : TrialMap σ) : Prop :=
+  ∀ j k, ι j ≤ k → k < ι (j + 1) → ∀ r : ℝ, (seq k).Δ = (r : Radius) →
+    ((leaf k).label = .REJECT_SHRINK → ∃ v, (qsE (ans k)).p = some v ∧
+        T.trial j r = ((seq k).x + v, (ans k).evT) ∧ T.pred j r = (qsE (ans k)).pred.toR) ∧
+    ((leaf k).commits = true → T.trial j r = (proj (seq (k + 1))).x ∧
+        T.pred j r = (vOut cfg (seq k) (ans k)).ctx.pred.toR)
+```
+
+Each clause of `Regime5`, and why it is there:
+
+| Clause | Excludes | Because |
+|---|---|---|
+| no rollback | undone commits | the undone commit's trial was ACCEPTED at its radius, so `hL6`'s "first acceptable compatible rung" is false at the rung below it |
+| no failure-step commit | F1 | its trial is a failed QP's step, not the radius-`Δ` QP solution the L-rows read |
+| no elastic-applied major | E3, the fallback | the judged step solves the elastic subproblem, not the radius-`Δ` QP |
+| no SOC or slack-reset commit | A3, A6 | the committed point is not `trial(x, Δ)` (`f_coh`'s equation) |
+| no shrink rung | a radius halved after a failed QP | no trial was judged at the abandoned radius, so `hL6`'s `¬Acceptable` there is about an untried radius |
+| a rejected trial is finite | a NaN trial | `measV` reads NaN as 0, so `Acceptable` could hold in Lean at a trial the judge rejected as non-finite (FC:51-52) |
+
+Non-shrink rungs and Z0 stay allowed: they keep the radius, and the trial judged after them at
+that radius is the map's value there.
+
+### 3.3 Statements
+
+```lean
+/-- The tail past the last restore is a `CriticalityRun` (`r_coh` is vacuous on it). -/
+def HvenCritRun.tail (R : HvenCritRun P η κr D) (Kr : ℕ)
+    (hcap : ∀ k, Kr ≤ k → R.kind k ≠ .restore) : CriticalityRun (P.strategy P.klvUpdate) η D
+theorem HvenCritRun.tail_seq (R) (Kr) (hcap) :
+    ∀ k, (R.tail Kr hcap).seq k = R.seq (Kr + k) ∧ (R.tail Kr hcap).kind k = R.kind (Kr + k) ∧
+      (R.tail Kr hcap).Δ k = R.Δ (Kr + k)
+
+/-- **The extraction (keys off).** An idealized run (P4's `UMajorRef`) in the P5 regime from
+`K₀`, read on P4's erased indices `ι` past `J₀`, is an `HvenCritRun` for every conforming trial
+map, and a conforming map exists. Its radius rows are discharged: `hL5` at `Δfl = Δmin`, `hL6`
+with `γ = ½` at the tried radii, `hcf` on non-restore steps, `hcap` by the entry cap. -/
+theorem extract_hvenCritRun (hv : cfg.Valid) (hΔmax : cfg.Δmax < ⊤) (hΔinit : cfg.Δinit < ⊤)
+    (hPK : PK P cfg.K) (hq : QP_14 O) (hr : RS_22 O) (on : σ.Eqb → Bool)
+    (h0 : Init cfg (seq 0)) (hnn0 : HNN (seq 0))
+    (hrun : ∀ k, UMajorRef cfg O (leaf k) (seq k) (.cont (seq (k + 1))) (ans k))
+    (heqb : ∀ k, EqbConform on cfg (seq k) (ans k))
+    (hreg : ∀ k, K₀ ≤ k → Regime5 cfg (leaf k) (seq k) (ans k)) :
+    ∃ (ι : ℕ → ℕ) (J₀ : ℕ), StrictMono ι ∧ (∃ T, TrialConform cfg seq leaf ans ι T) ∧
+    ∀ T : TrialMap σ, TrialConform cfg seq leaf ans ι T →
+    ∃ R : HvenCritRun P cfg.K.σA cfg.rrr T.toCrit,
+      (∀ j, R.seq j = ⟨(J₀ + j, (proj (seq (ι (J₀ + j)))).x), (proj (seq (ι (J₀ + j)))).s⟩) ∧
+      (∀ j, cfg.Δmin ≤ R.Δstart j) ∧                                               -- hL5
+      (∀ j, ∃ m, R.Δ j = R.Δstart j * (1 / 2) ^ m ∧ ∀ i < m,                       -- hL6
+        ¬ Acceptable (P.strategy P.klvUpdate) cfg.K.σA T.toCrit.toLS (R.seq j)
+          (R.Δstart j * (1 / 2) ^ i)) ∧
+      (∀ j, R.kind j ≠ .restore → R.Δ j ≤ R.Δstart (j + 1)) ∧                     -- hcf
+      (∃ Kr, ∀ j, Kr ≤ j → R.kind j ≠ .restore)                                    -- hcap
+
+/-- The trichotomy on a tail: `sq1_trichotomy` with `h0 : FunnelInit` replaced by
+`hτ0 : 0 < (R.seq 0).s` and `hmem0 : (curM D.toLS (R.seq 0)).θ ≤ (R.seq 0).s`; every other
+hypothesis and the conclusion verbatim. -/
+theorem sq1_trichotomy_tail {X : Type} (P : FunnelParams) (D : CritData X) {η : ℝ}
+    (R : CriticalityRun (P.strategy P.klvUpdate) η D) (hη0 : 0 < η) (hη1 : η < 1)
+    (hτ0 : 0 < (R.seq 0).s) (hmem0 : (curM D.toLS (R.seq 0)).θ ≤ (R.seq 0).s)
+    … -- hL1, hκH, hL3, hΔfl, hγ0, hγ1, hL5, hμ₆, hL6, hL7f, hL7h exactly as in `sq1_trichotomy`
+    : Tendsto (hSeq D.toLS R.seq) atTop (𝓝 0) ∧
+      ((∃ᶠ k in atTop, R.kind k ≠ .fStep) ∨
+        ∀ ε, 0 < ε → ∃ᶠ k in atTop, R.kind k = .fStep ∧ D.crit (R.seq k).x < ε)
+```
+
+How they compose: `extract_hvenCritRun` gives `R` and `Kr`; `R.tail (Kr + 1) _` is a
+`CriticalityRun` whose first step follows a reference step, so `hmem0` holds
+(`klv_refStep_member`) and `hτ0` holds (the width stays positive on every reachable state: `τ₀ ≥
+τ̄ > 0` and every write is a convex blend with a nonnegative `h`). `hL5` and `hL6` transfer to
+the tail with `Δstart` shifted; `hL6`'s compatibility gate `μ₆·h ≤ Δstart·γ^i` only weakens the
+extracted clause. Then `sq1_trichotomy_tail` applies, and `sq1_trichotomy_with_hb`,
+`sq1_fTail_liminf` and `sq1_carry_forward_floor` restate the same way (their `h0` replaced as
+above; `hcap` of `_with_hb` is vacuous on the tail).
+
+### 3.4 Annotations, and the hypothesis-by-hypothesis discharge
+
+| Hypothesis of the merged theorems | P5 status (keys off) | Basis |
+|---|---|---|
+| `kind` | **[provable]** a definition: `.fStep`/`.hStep` by the committing major's verdict (`acceptF`/`acceptH`), `.restore` for a resume | P4 `sr2_major`; `acceptKind` |
+| `Δ`, `Δ_pos` | **[provable]** `Δ j` = the committing major's radius; `≥ Δmin > 0`; finite under `Δinit < ⊤` | P2 `radius_ge_min_reach`; `grow`, `shrunk`, `restartRadius` keep a finite radius finite |
+| `Δstart` | **[provable]** a definition: the radius at the first major of the stretch of erased point `j` (after the previous commit's growth, S:12313-12319) | — |
+| `f_coh`, `h_coh` | **[provable]**, conditional on `TrialConform` | P4 `sr2_major`'s tests at the radius-indexed data; `fStep_iff_code`, `hStep_iff_code` |
+| `TrialConform` | its existence at the tried radii: **[provable]** under `Regime5` (the radii of the judged trials at one point are strictly decreasing, so the map is well defined there). That the analysis object at UNTRIED radii is the QP map: **[empirical]**, Q4-shaped, NOT assertable beyond the tried radii | X1 shrinks before the next judged trial; commits end the stretch |
+| `r_coh` | **replaced** by `r_coh'`, **[provable]** | P4 `ResumeStep`; RS-8, RS-22 |
+| `h0` (`FunnelInit`) | **replaced** by `hτ0`, `hmem0` on the tail, **[provable]**; `sq1_trichotomy_tail` itself **[provable]** if the merged proof reads `FunnelInit` only through `sqp_KLV_theorem1` and `crit_run_width_pos` (checked by reading :409-430, :746, :816: it does) | `resume_finite_theorem1` replaces `sqp_KLV_theorem1` |
+| `hL5` | **[provable]** at `Δfl = trust_region_min` | P2 radius invariant; criticality notes §10 FINDING, re-checked at `69dd2182c` (§0.4: every write keeps `Δ ≥ Δmin` at defaults) |
+| `hL6` ladder equation, `γ = ½` | **[provable]** under `Regime5` | only X1 halves (S:12035 with `rejected = shrunk` off the key); non-shrink rungs and Z0 keep `Δ` |
+| `hL6` `¬Acceptable` at the rungs below | **[provable]** at the tried radii under `TrialConform` and `Regime5` | each rung below was a judged, finite, rejected trial |
+| `hcf` | **[provable]** on non-restore steps | the accept site keeps or grows (S:12313-12319) |
+| `hcap` | **[provable]** | `entries_le_max_reach` (P2), P4 |
+| `hNoSub` (T6), `hsm` (P-1) | **[Hyp]**, unchanged | analysis-scale, not code-checkable (criticality notes §10) |
+| L1, L3, L7, `HBranchCriticality` | **[Hyp]**, unchanged | analysis |
+| `Regime5` beyond `Regime` | **[empirical]** | code facts: whether SOC, elastic, failure-step, rollback and shrink-rung majors stop recurring |
+
+### 3.5 Witnesses, gaps, vacuity, what P5 does not cover
+
+**Witness plan.** P4's infinite lifted run (§2.7 item 5), prefixed by the P2 run's first two
+majors: X1 at `x = 0`, radius 1 (the judged trial `x = 1` is rejected on Armijo), then the
+h-type accept at radius ½. So the first erased stretch has a ladder with `m = 1` and a judged
+rejected rung (`hL6` non-degenerate), and the tail is all h-type with no rejection (`m = 0`).
+`TrialMap` from the 1-D linearized QP: `p(Δ) = clip(1 - x, ±Δ)`, which at the tried radii is the
+run's step. A resume witness for `r_coh'`: `p2_accept_between`'s reduction resume, followed by the
+tail. `sq1_trichotomy_tail` applied to the tail: its L-rows are the criticality notes' own
+consistency models (`CriticalityModels`), not re-witnessed here.
+
+**Unexercised:** warm start (`FunnelInit` false at the start), a rollback, any `Regime5`
+exclusion, a feasibility-arm resume, an f-type commit on the tail of the infinite run, `TrialMap`
+values at untried radii beyond the 1-D QP.
+
+**Rule 7 gaps** (in addition to P4's): the radius is in engine units under column scaling; the
+floor test and the shrink are one product in IEEE (FP-1), so `hL5` and the ladder are exact;
+the trichotomy's floor `min(Δfl, γ·Δacc)` at `Δfl = trust_region_min` sits at the `1e-10` scale
+(criticality notes §10, review R4); `measV`'s NaN-as-0 is why `Regime5` needs finite rejected
+trials.
+
+**Vacuity check.**
+
+- `extract_hvenCritRun` takes P4's infinite lifted run: satisfiable only with P4's witness 5
+  (NOT WITNESSED until it is built).
+- `TrialConform` is stated for the extraction's own `ι`, and the theorem asserts that a
+  conforming map exists. An earlier draft quantified it over every `ι`; that hypothesis is
+  unsatisfiable for unrelated index sequences (two stretches forced to one value), which would
+  have made the theorem vacuous. Corrected before this draft.
+- `Regime5` with `Regime`: satisfiable on the witness.
+- `hΔinit : Δinit < ⊤`: satisfiable (`cmCfg`).
+
+**What P5 does not cover.** Majors outside `Regime5` (SOC, elastic, failure-step, slack-reset,
+rolled-back commits, shrink rungs); the radius-indexed QP map at untried radii (Q4); the f/h
+criticality rows; finite solves; warm starts at the run's own start (only through the tail);
+the filter strategy.
+
+### 3.6 The experimental keys, per hypothesis (not modelled in Lean)
+
+| Hypothesis | `trust_region_shrink_to_step` on | `trust_region_reset` on |
+|---|---|---|
+| `kind`, `f_coh`, `h_coh`, `r_coh'`, `TrialConform` | UNCHANGED in form; the tried radii differ | UNCHANGED in form |
+| `Δ`, `Δ_pos` | UNCHANGED (the floor pair is still one product, FP-1, so `Δ ≥ Δmin`) | UNCHANGED |
+| `Δstart` | UNCHANGED as a definition | CHANGED as a value: `Δstart (j+1) = max(grown Δ j, restart)` (S:12322); the first `Δstart` is `max(·, restart)` (S:6194) |
+| `hL5` | UNCHANGED: DISCHARGEABLE at `Δmin` | DISCHARGEABLE at the user-scale `Δfl = restart = max(Δmin, 0.1·Δbase)` for `j ≥ 1` (S:12646-12659). It was already dischargeable at `Δmin` with the key off: the key raises the scale, not the validity |
+| `hL6` ladder equation `Δ = Δstart·γ^m` | **FALSE**: a rejection writes `min(Δ, ‖d‖∞)·½` (S:12631-12640, used at S:12035), not `Δ·½`. A restated ladder ("each rung at most half the one before, and every skipped radius `¬Acceptable`") is DISCHARGEABLE only under a QP-monotonicity hypothesis (the radius-`Δ'` solution equals the rejected step for every `Δ' ≥ ‖d‖∞`; the global-optimality ingredient `HBranchCriticality` already names) | UNCHANGED |
+| `hL6` `¬Acceptable` at tried radii | UNCHANGED | UNCHANGED |
+| `hcf` | UNCHANGED: the key changes rejections only | UNCHANGED and still TRUE (`max` only raises `Δstart`); across a resume still FALSE (the resume writes `restart` directly, S:8616), which the tail avoids |
+| `hcap` | UNCHANGED | UNCHANGED |
+| `h0` → `hτ0`, `hmem0` | UNCHANGED | UNCHANGED |
+| `hNoSub`, `hsm` | UNCHANGED | validity UNCHANGED; the threshold at which they become automatic moves from `Δmin/μ` to `restart/μ` |
+| L1, L3, L7, `HBranchCriticality` | UNCHANGED | UNCHANGED |
+| `Regime5` | the no-shrink-rung clause UNCHANGED (the rung keeps `shrunk_radius`, S:10971) | UNCHANGED |
+
+**No P5 hypothesis is dischargeable only with `trust_region_reset` on.** The code comment at
+S:12647-12651 says FLT02 Theorem 7 "needs it: in the f-type case it bounds the accepted radius
+below by min(rho_bar/2, rho0), which a carried radius cannot". In this model the carried radius
+is floored at `trust_region_min > 0` (every shrink is guarded, P2-R; unchanged at `69dd2182c`
+off the keys), so the accepted radius is bounded below by `trust_region_min`, and `hL5` holds at
+`Δfl = trust_region_min`. The reset buys the bound at user scale (`0.1·Δbase` instead of
+`1e-10`), which is what makes Theorem 7's per-step decrease meaningful in practice, but not its
+validity. The comment's "cannot" is right only for a carried radius without a floor. This is a
+wording item for the comment, not a candidate default change.
+
+### 3.7 What P5 takes from P4
+
+- `sr2_major`: the classification of every committing leaf, which defines `kind`, and the tests
+  that give `f_coh`/`h_coh` once the trial map conforms.
+- `erase_run` and `sr2_unbounded`: the erased indices `ι`, which are P5's commit-and-resume
+  index. Under `Regime5` there is no undo, so the erasure removes stays only.
+- `ResumeStep` and RS-22: `r_coh'`.
+- `wd_restore_le_one`, `started_after_first`, `fs_disarm_absorbing`: the `K₀` past which the
+  seed, the revert and (warm) the mode are gone.
+- `Regime`, which `Regime5` extends; `RefConform`, `HNN`, `PK`, `UMajorRef`.
+- `capped_outcome_eventual_gen` is not needed: `h → 0` on the tail comes from
+  `resume_finite_theorem1` inside `sq1_trichotomy_tail`.
+
+If P4's statements change, `extract_hvenCritRun` changes with them; P5 adds no transition fact of
+its own beyond the ladder (X1 is the only halving under `Regime5`).
+
+### 3.8 Type-check status and estimate
+
+All 10 P5 declarations type-check with `sorry` bodies, together with the P4 definitions they
+use, against the merged modules plus `GlobalizationProofs.SqpNoSubPropagation` (scratch file
+outside the repository; `lake env lean`, 2026-12-17), with no error. `sq1_trichotomy_tail` was
+checked with every hypothesis written out.
+
+| Item | Lines |
+|---|---|
+| `TrialMap`, `HvenCritRun`, `tail`, `Regime5`, `TrialConform` | ≈150 |
+| `extract_hvenCritRun` (the five discharged rows; existence of a conforming map) | ≈450 |
+| `sq1_trichotomy_tail` and the three companion restatements | ≈200 |
+| witnesses (§3.5; on top of P4's infinite run) | ≈200 |
+| **P5 total** | **≈1,000** |
