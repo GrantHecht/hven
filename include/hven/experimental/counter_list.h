@@ -65,5 +65,6 @@
     X(IpmStepRefinementSolves, 46, "ipm.step_refinement_solves") \
     X(IpmStepReanalyses, 47, "ipm.step_reanalyses") \
     X(SqpBoxProjectedSteps, 48, "sqp.box_projected_steps") \
-    X(SqpBoxProjectionPeakChangeEps, 49, "sqp.box_projection_peak_change_eps")
+    X(SqpBoxProjectionPeakChangeEps, 49, "sqp.box_projection_peak_change_eps") \
+    X(SqpBoxProjectionRefusedSteps, 50, "sqp.box_projection_refused_steps")
 // clang-format on

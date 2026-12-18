@@ -2687,4 +2687,93 @@ TEST(SqpLadderSeam, ARefusedSlackResetRestoresThePriorFunnelWidth) {
         << "premise: at least one judgement moved the width, so the check bites";
 }
 
+// ---------------------------------------------------------------------------
+// THE TRIAL'S BOX (v0.2.2), on a step constructed to cross a bound (replace_optimal_walk_steps):
+// the projection, its counters and the projected-zero-step rules, independent of any engine's
+// rounding. min x0^2 - x0 + x1^2 + 2 x1 on [-10, 10] x [0, 10] from (0, 0): the optimum (0.5, 0)
+// has x1 on its bound, where it starts; the first subproblem's step is (0.5, 0), inside the
+// initial trust region (a radius-limited step is never a zero step, so it would test nothing).
+// ---------------------------------------------------------------------------
+namespace {
+
+QpAsNlpModel box_corner_model() {
+    QpProblem qp;
+    qp.H = SpMatRM(2, 2);
+    qp.H.insert(0, 0) = 2.0;
+    qp.H.insert(1, 1) = 2.0;
+    qp.g = Vec(2);
+    qp.g << -1.0, 2.0;
+    qp.Ae = SpMatRM(0, 2);
+    qp.be = Vec(0);
+    qp.Ai = SpMatRM(0, 2);
+    qp.bi = Vec(0);
+    qp.lower = vec2(-10.0, 0.0);
+    qp.upper = vec2(10.0, 10.0);
+    return QpAsNlpModel(std::move(qp), vec2(0.0, 0.0));
+}
+
+SqpResult solve_box_corner(const std::vector<double> &replacement) {
+    QpAsNlpModel model = box_corner_model();
+    Seam::replace_optimal_walk_steps = 1;
+    Seam::replacement_step = replacement;
+    SqpOptions o;
+    o.common.verbosity = hven::Verbosity::kSilent;
+    o.trust_region_initial = 10.0; // the first step (0.5, 0) is not radius-limited
+    return SqpSolver(o).solve(hven::detail::problem_ref(model), model.start_point());
+}
+
+Index exp_get(const SqpResult &r, const char *name) {
+    return r.counters.diagnostics.experimental.get(name);
+}
+
+} // namespace
+
+// A step crossing x1's bound by 1e-7 alongside a real move: projected, counted (one trial, the
+// relative change 1e-7 / 0.5 in epsilons), judged as usual; the solve reaches the optimum.
+TEST(SqpBoxTrialsSeam, ACrossingStepIsProjectedAndCounted) {
+    const SeamReset guard;
+    const SqpResult sol = solve_box_corner({0.5, -1.0e-7});
+    ASSERT_EQ(Seam::replaced_optimal_walk_steps, 1) << "the seam must have fired";
+    EXPECT_EQ(sol.status, SolveStatus::kOptimal);
+    EXPECT_EQ(sol.x(1), 0.0) << "on its bound exactly";
+    EXPECT_NEAR(sol.x(0), 0.5, 1e-8);
+    EXPECT_EQ(exp_get(sol, "sqp.box_projected_steps"), 1);
+    EXPECT_EQ(
+        exp_get(sol, "sqp.box_projection_peak_change_eps"),
+        static_cast<Index>(std::ceil((1.0e-7 / 0.5) / std::numeric_limits<double>::epsilon())));
+    EXPECT_EQ(exp_get(sol, "sqp.box_projection_refused_steps"), 0);
+}
+
+// THE PROJECTED ZERO STEP, REFUSED: a step of norm 1e-7 (above the no-motion tolerance) whose
+// only component points out of x1's bound projects to 0. It is not committed as a zero step: the
+// answer is refused (a failed subproblem, routed), the next subproblem is solved, and the solve
+// reaches the optimum.
+TEST(SqpBoxTrialsSeam, AStepTheProjectionZeroesIsARefusedSubproblem) {
+    const SeamReset guard;
+    const SqpResult sol = solve_box_corner({0.0, -1.0e-7});
+    ASSERT_EQ(Seam::replaced_optimal_walk_steps, 1) << "the seam must have fired";
+    EXPECT_EQ(exp_get(sol, "sqp.box_projection_refused_steps"), 1);
+    EXPECT_EQ(sol.counters.diagnostics.qp_numerical_exits, 1);
+    EXPECT_EQ(sol.counters.qp_failures_routed, 1);
+    EXPECT_EQ(sol.status, SolveStatus::kOptimal);
+    EXPECT_EQ(sol.x(1), 0.0);
+    EXPECT_NEAR(sol.x(0), 0.5, 1e-8);
+}
+
+// A PROJECTED ZERO STEP IS x ITSELF: a step already within the no-motion tolerance (1e-10) with
+// one component out of x1's bound is a zero step before and after the projection; the trial is
+// x, not x + (1e-10, 0), so the point does not move on that major.
+TEST(SqpBoxTrialsSeam, AZeroStepTheProjectionChangedCommitsXItself) {
+    const SeamReset guard;
+    const SqpResult sol = solve_box_corner({1.0e-10, -1.0e-10});
+    ASSERT_EQ(Seam::replaced_optimal_walk_steps, 1) << "the seam must have fired";
+    EXPECT_EQ(exp_get(sol, "sqp.box_projection_refused_steps"), 0);
+    EXPECT_GE(exp_get(sol, "sqp.box_projected_steps"), 1);
+    ASSERT_GE(sol.history.size(), 2u);
+    ASSERT_TRUE(sol.history[1].step_norm.has_value());
+    EXPECT_EQ(*sol.history[1].step_norm, 0.0) << "the zero step committed x itself";
+    EXPECT_EQ(sol.status, SolveStatus::kOptimal);
+    EXPECT_NEAR(sol.x(0), 0.5, 1e-8);
+}
+
 } // namespace hven

@@ -4150,9 +4150,8 @@ SqpResult SqpSolverImpl::solve_column_scaled(AssemblyEvalSeam &seam, NlpModelAss
     // THE POINT THE RULE READS: where the ingest gate admits the solve to stand
     // (sqp_solver.h: a seeded ingest the dual clamp later degrades stands on x0).
     // warm.x when solve_impl's ingest gate would take it (a ceiling above kCold,
-    // plausible dimensions, finite vectors -- `ingest_allowed` there), verbatim as the
-    // ingest takes it; else x0, projected onto the box iff project_start_point, as
-    // solve_impl projects it.
+    // plausible dimensions, finite vectors -- `ingest_allowed` there); else x0. Either is
+    // projected onto the box iff project_start_point, as solve_impl projects it.
     const bool warm_point = opts_.common.start_level != StartLevel::kCold && warm.valid &&
                             warm.x.size() == n && warm.lambda_e.size() == seam.me() &&
                             warm.lambda_i.size() == seam.mi() && warm.qp_working_set.n() == n &&
@@ -4188,7 +4187,8 @@ SqpResult SqpSolverImpl::solve_column_scaled(AssemblyEvalSeam &seam, NlpModelAss
         cs = carried_column_scaling(warm.column_factors);
     } else {
         Vec x_rule = warm_point ? warm.x : x0;
-        if (!warm_point && opts_.project_start_point) {
+        // Projected as solve_impl projects the point it stands on: x0, and since 0.2.2 warm.x.
+        if (opts_.project_start_point) {
             x_rule = x_rule.cwiseMax(seam.lower()).cwiseMin(seam.upper());
         }
         // THE JACOBIANS ALONE -- the rule reads nothing else -- through the moment the
@@ -6158,6 +6158,15 @@ void SqpSolverImpl::prepare_solve(SolveState &st, AssemblyEvalSeam &seam, const 
     out.counters.diagnostics.n_seeded = resolved_level == StartLevel::kSeeded ? 1 : 0;
 
     x = warm_ingest ? warm.x : x0;
+    // THE WARM POINT'S BOX (v0.2.2): under `project_start_point` the warm x is projected onto the
+    // box exactly as x0 is (min(max(x, l), u), componentwise), before the first evaluation, so a
+    // warm solve too evaluates nothing outside the bounds. Not counted in start_point_clamps,
+    // which is stated against the x0 argument. A point inside its box is untouched.
+    if (warm_ingest && opts_.project_start_point && x.size() == seam.lower().size() &&
+        x.size() == seam.upper().size() &&
+        ((x - seam.lower()).minCoeff() < 0.0 || (seam.upper() - x).minCoeff() < 0.0)) {
+        x = x.cwiseMax(seam.lower()).cwiseMin(seam.upper());
+    }
     lambda_e = warm_ingest ? warm.lambda_e : Vec::Zero(seam.me());
     lambda_i = warm_ingest ? warm.lambda_i : Vec::Zero(seam.mi());
     // THE W0.2 INGEST BOUNDARY, and it is exactly these two vectors. Every
@@ -7214,6 +7223,52 @@ static bool release_step_limit_pins(QpSolution &qs, const std::vector<std::uint8
         }
     }
     return released;
+}
+
+// The merged region flag release_step_limit_pins leaves on `qs` (any tr_active after the fold),
+// read without changing `qs`: `row.region_limited` before the fold has run.
+static bool region_limited_after_pins(const QpSolution &qs,
+                                      const std::vector<std::uint8_t> &sides) {
+    const bool any_tr =
+        std::any_of(qs.tr_active.begin(), qs.tr_active.end(), [](bool b) { return b; });
+    const std::size_t n = sides.size();
+    if (n == 0 || qs.bound_state.size() != n || static_cast<std::size_t>(qs.z.size()) != n) {
+        return any_tr;
+    }
+    if (qs.tr_active.size() == n && any_tr) {
+        return true;
+    }
+    for (std::size_t j = 0; j < n; ++j) {
+        const BoundState b = qs.bound_state[j];
+        if ((b == BoundState::kAtLower && (sides[j] & 1) != 0) ||
+            (b == BoundState::kAtUpper && (sides[j] & 2) != 0)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// THE PROJECTED ZERO STEP (v0.2.2). True when the step of `qs` is NOT a zero step by the driver's
+// test (KLV's ||d|| = 0 short-circuit in run_major: not region-limited, inf-norm within
+// qp_no_motion_tol) and its projection onto the box around x IS one. Such a step's outward
+// components sit at coordinates already on their bounds; what is left of it is not a stationary
+// point of the subproblem with exact bounds, so it must not take the unjudged zero-step commit.
+static bool projection_zeroes_step(const Vec &x, const Vec &lo, const Vec &up, const QpSolution &qs,
+                                   bool region_limited, double qp_feasibility_tol) {
+    if (region_limited || qs.x.size() != x.size() || !qs.x.allFinite()) {
+        return false;
+    }
+    const double raw = qs.x.size() > 0 ? qs.x.lpNorm<Eigen::Infinity>() : 0.0;
+    if (raw <= qp_no_motion_tol(qp_feasibility_tol, raw)) {
+        return false;
+    }
+    Vec p = qs.x;
+    Vec x_trial;
+    if (!detail::project_step_onto_box(x, lo, up, p, x_trial).step_changed) {
+        return false;
+    }
+    const double projected = p.lpNorm<Eigen::Infinity>();
+    return projected <= qp_no_motion_tol(qp_feasibility_tol, projected);
 }
 
 // The caller step limit on this driver's subproblem: the primary driver's whole x in its own
@@ -8699,6 +8754,13 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
         // definitive evidence against the mode's premise, and the
         // solve comes back out fully globalized.
         st.strategy->resume_from_restoration(h_r);
+        // THE RESUME'S FLOOR (v0.2.2; FunnelStrategy::admit_restored_point): the resumed point
+        // lies inside its funnel. Binds only when h_r is above the re-based width (a sufficient-
+        // reduction resume can hand back h_r above feas_tol); here only, not at the warm ingest or
+        // the watchdog's re-base, which keep the plain update.
+        if (auto *funnel = dynamic_cast<FunnelStrategy *>(st.strategy.get())) {
+            funnel->admit_restored_point(h_r);
+        }
         // THE ENTRY RULE'S MARK (M7 W2 RST): a later request needs a step accepted
         // after this point.
         st.resto.accepted_at_resume = st.out.counters.steps_accepted;
@@ -9793,7 +9855,8 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         // width rather than leaving it at Eq. (9)'s absolute floor,
         // reusing the SAME Eq.-13-style blend resume_from_restoration
         // already implements for the restoration-resume case
-        // (funnel.h) -- warm. funnel_width stands in for "the
+        // (funnel.h; the restoration resume's floor, admit_restored_point,
+        // is not applied here) -- warm. funnel_width stands in for "the
         // funnel's own remembered width" and this row's own h0
         // (violation_l1) stands in for "the point being re-entered at",
         // both being simultaneously the FIRST reading this solve ever
@@ -9896,10 +9959,17 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
             // exactly what KLV Thm. 1 case 1 sums. The other two
             // callers of this hook are each protected already and
             // neither protection is available here: the restoration
-            // resume only calls it when h_restored <= feas_tol (so
-            // h < tau with room to spare), and the kWarm ingest
+            // resume floors the width at h_restored afterwards
+            // (admit_restored_point; its feasible resume hands back
+            // h_restored <= (rows) * feas_tol, its sufficient-reduction
+            // resume a point above feas_tol), and the kWarm ingest
             // clamps its argument from BELOW because there the
-            // argument is a remembered WIDTH rather than an h. The
+            // argument is a remembered WIDTH rather than an h.
+            // THE CLAMP KEEPS THE WIDTH, NOT MEMBERSHIP: a restored
+            // point with h above the width re-bases to the width
+            // exactly and stays OUTSIDE the funnel; the next judged
+            // step must bring h under it (no floor here: it would
+            // widen, which is what this clamp refuses). The
             // watchdog's argument is a genuine h at a point chosen by
             // ||KKT||inf ALONE, and nothing about that choice bounds
             // its l1 violation -- residual() is an inf-norm measure,
@@ -10933,6 +11003,16 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
                 mj.qs.counters.factorizations = 0;
             }
         }
+        // THE TRIAL'S BOX (v0.2.2): a chosen step in place of a solved one.
+        if (SqpLadderSeam::replace_optimal_walk_steps > 0 && !is_restoration_sub_driver_ &&
+            mj.walk_owns_this_qp && mj.qs.status == QpStatus::kOptimal &&
+            static_cast<Index>(SqpLadderSeam::replacement_step.size()) == mj.qs.x.size()) {
+            --SqpLadderSeam::replace_optimal_walk_steps;
+            ++SqpLadderSeam::replaced_optimal_walk_steps;
+            mj.qs.x =
+                Eigen::Map<const Vec>(SqpLadderSeam::replacement_step.data(),
+                                      static_cast<Index>(SqpLadderSeam::replacement_step.size()));
+        }
         // ZERO-STEP AGREEMENT: a no-motion walk step of the restoration sub-driver carries
         // rounding noise below the walk's own tolerance (see SqpLadderSeam).
         if (SqpLadderSeam::perturb_restoration_walk_step > 0.0 && is_restoration_sub_driver_ &&
@@ -10981,6 +11061,20 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
     // and its multipliers are committed. A missized or non-finite one is a failed subproblem and
     // takes the failure routing below, never the zero-step accept.
     (void)demote_unusable_optimal_answer(st.qp, mj.qs);
+    // THE PROJECTED ZERO STEP, REFUSED (v0.2.2; projection_zeroes_step). A kOptimal step above the
+    // no-motion tolerance whose projection onto the variable box is a zero step would otherwise be
+    // committed unjudged by the zero-step short-circuit below, as a stationary point it is not.
+    // It is refused here, by the guard above's own route (refuse_broken_qp_answer: status
+    // kNumericalError, multipliers cleared, the raw iterate kept), so it takes the failure routing
+    // below exactly as an unusable answer does. Counted in sqp.box_projection_refused_steps.
+    if (mj.qs.status == QpStatus::kOptimal &&
+        projection_zeroes_step(st.x, seam.lower(), seam.upper(), mj.qs,
+                               region_limited_after_pins(mj.qs, st.step_limit_sides),
+                               opts_.qp.feasibility_tol)) {
+        refuse_broken_qp_answer(mj.qs, st.qp.n(), st.qp.me(), st.qp.mi());
+        ++detail::exp_slot(st.out.counters.diagnostics.experimental,
+                           detail::kExpSlotSqpBoxProjectionRefusedSteps);
+    }
     // THE STAGNATION ITERATE, PROJECTED ONTO ITS BOX (RF-1 design 3.2). A walk the stagnation
     // reading ended can stop mid-step off its box, and qp_failure_is_retryable would then end
     // the solve on its first failure (YORKNET). Such an iterate is projected onto the
@@ -11208,6 +11302,27 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
             ladder_usable = false;
         }
 #endif
+        // THE PROJECTED ZERO STEP ON THE ELASTIC TIER (v0.2.2; projection_zeroes_step). Above
+        // feas_tol a zero elastic step is already exhaustion (zero_elastic_exhaustion below: a
+        // restoration request with no candidate), so nothing is committed unjudged there and that
+        // route is left as it is. At h <= feas_tol a zero elastic step is the ordinary unjudged
+        // zero-step commit, so an elastic step above the no-motion tolerance that the box
+        // projection turns into a zero step is refused there by this tier's own route for an
+        // answer it cannot use: the exhausted ladder below. Counted in
+        // sqp.box_projection_refused_steps.
+        std::optional<QpSolution> elastic_answer;
+        if (ladder_usable && !(mj.row.violation_l1 > opts_.common.feasibility_tol)) {
+            elastic_answer = elastic_project(report.elastic, st.qp, report.qs_e,
+                                             /*carry_multipliers=*/report.closed);
+            if (projection_zeroes_step(
+                    st.x, seam.lower(), seam.upper(), *elastic_answer,
+                    region_limited_after_pins(*elastic_answer, st.step_limit_sides),
+                    opts_.qp.feasibility_tol)) {
+                ladder_usable = false;
+                ++detail::exp_slot(st.out.counters.diagnostics.experimental,
+                                   detail::kExpSlotSqpBoxProjectionRefusedSteps);
+            }
+        }
 
         const SqpElasticLadderRow lr =
             make_ladder_row(report, entry, main_qp_status, ladder_usable);
@@ -11352,8 +11467,9 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
             return end_with_attempt(MajorOutcome::kFinishRestorationSeed);
         }
 
-        mj.qs = elastic_project(report.elastic, st.qp, report.qs_e,
-                                /*carry_multipliers=*/report.closed);
+        mj.qs = elastic_answer ? std::move(*elastic_answer)
+                               : elastic_project(report.elastic, st.qp, report.qs_e,
+                                                 /*carry_multipliers=*/report.closed);
         elastic_applied = true;
         elastic_weight_exhausted = report.weight_exhausted;
     }
@@ -11378,6 +11494,11 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
     mj.row.radius_binding =
         std::any_of(mj.qs.tr_active.begin(), mj.qs.tr_active.end(), [](bool b) { return b; });
     mj.row.cap_binding = release_step_limit_pins(mj.qs, st.step_limit_sides);
+    // Both region flags read the SUBPROBLEM's trust-region and cap pins, deliberately, also when
+    // the step is later projected onto the variable box (THE TRIAL'S BOX below). The clamp moves a
+    // component only by what it crossed its own variable bound (the QP engine's tolerance), so
+    // which pins limited the subproblem's step is the subproblem's fact, and a step the radius held
+    // is not read as a zero step (nor its radius as free) because the clamp shortened it.
     mj.row.region_limited =
         std::any_of(mj.qs.tr_active.begin(), mj.qs.tr_active.end(), [](bool b) { return b; });
 
@@ -11571,11 +11692,18 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
                 // THE TRUST-REGION FLOOR EXIT (RF-1 design 3.4): at a feasible point
                 // whose failed QP promised nothing above the rounding floor, restoration
                 // is a no-op that resets the radius only to collapse it again.
+                // Priced on the step projected onto the box around x (THE TRIAL'S BOX), as the
+                // failure-step offer above prices it.
                 const bool usable_x = mj.qs.x.size() == st.qp.n() && mj.qs.x.allFinite();
-                const double pred = !usable_x ? std::numeric_limits<double>::quiet_NaN()
-                                    : st.qn_bridge
-                                        ? st.qn_bridge->predicted_decrease(st.qp, mj.qs.x)
-                                        : predicted_decrease(st.qp, mj.qs.x);
+                double pred = std::numeric_limits<double>::quiet_NaN();
+                if (usable_x) {
+                    Vec p_floor = mj.qs.x;
+                    Vec x_floor;
+                    (void)detail::project_step_onto_box(st.x, seam.lower(), seam.upper(), p_floor,
+                                                        x_floor);
+                    pred = st.qn_bridge ? st.qn_bridge->predicted_decrease(st.qp, p_floor)
+                                        : predicted_decrease(st.qp, p_floor);
+                }
                 if (trust_region_floor_exit(mj, st.ev.f, pred)) {
                     ++st.out.counters.diagnostics.trust_region_floor_exits;
                     st.exit_reason = StopReason::kTrustRegionFloor;
@@ -11666,12 +11794,29 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
     // linearized violation and the second-order correction's right-hand side. The multipliers
     // stay the subproblem's. When nothing is clamped `qs.x` and the trial are bitwise what they
     // were, so a solve in which no projection fires is unchanged.
+    //
+    // A PROJECTED ZERO STEP IS x ITSELF. When the projection changed a step that was already a
+    // zero step by the test below (not region-limited, within qp_no_motion_tol) and is one still,
+    // what is left of it is the subproblem's rounding residue less the coordinates the clamp
+    // removed, not a step the subproblem chose: the trial is x (p' := 0), KLV's d = 0. A step
+    // above the tolerance that the projection turns into a zero step never reaches here on the
+    // main subproblem or below feas_tol on the elastic tier (projection_zeroes_step refuses it
+    // above); an elastic one above feas_tol keeps its projected remainder and is routed as
+    // exhaustion by zero_elastic_exhaustion below.
     {
+        const double raw_norm = mj.row.step_norm;
         const detail::BoxProjectedStep b =
             detail::project_step_onto_box(st.x, seam.lower(), seam.upper(), mj.qs.x, mj.x_trial);
         count_box_projection(st.out.counters.diagnostics.experimental, b);
         if (b.step_changed) {
             mj.row.step_norm = mj.qs.x.size() > 0 ? mj.qs.x.lpNorm<Eigen::Infinity>() : 0.0;
+            if (!mj.row.region_limited &&
+                raw_norm <= qp_no_motion_tol(opts_.qp.feasibility_tol, raw_norm) &&
+                mj.row.step_norm <= qp_no_motion_tol(opts_.qp.feasibility_tol, mj.row.step_norm)) {
+                mj.qs.x.setZero();
+                mj.x_trial = st.x;
+                mj.row.step_norm = 0.0;
+            }
         }
     }
     mj.ev_trial = trial_values(seam, mj.x_trial, st.out.evaluation_errors);

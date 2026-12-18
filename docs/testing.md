@@ -1421,6 +1421,17 @@ nothing about how the walk produces such a step). Fixture:
 by both dense arms; it fails with the driver's pre-fix 1e-12 threshold
 (`docs/notes/data/2026-11-m8-zero-step/`).
 
+A fifth knob, `replace_optimal_walk_steps` with `replacement_step` (v0.2.2, the trial's box),
+is read in the same block, before the fourth: it replaces the step of the next kOptimal walk
+answers of the TOP-LEVEL driver's main subproblem by a chosen vector, status and multipliers
+kept. It stands in for a step that crosses a variable bound by a chosen amount, which the
+engines produce only through their own rounding (so on one platform or build and not another:
+on macOS/Accelerate Debug the SSN mode never crossed on `SqpBoxTrials`' regression fixture). It
+is faithful for one question: what the driver does with a given step at the trial (the
+projection, its counters, the projected-zero-step rules); the replaced step is not a solution
+of the subproblem, so it says nothing about the engines. Fixtures: `SqpBoxTrialsSeam.*` in
+`tests/sqp/seam/test_sqp_ladder_seams.cpp`.
+
 It is an INJECTED result, and faithful for the one question it serves: how the
 driver routes a failed QP (L1's refused-request spelling, L3's E2-termination
 routing and its `h > feas_tol` guard). The QPs it stands in for are the ones E2-D3

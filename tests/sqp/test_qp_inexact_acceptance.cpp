@@ -676,9 +676,11 @@ TEST(QpInexactDisposition, TheRowIdentitiesOverEveryCombination) {
 // meet such an answer is path-dependent (support/route_reference.h): an accepted row is pinned on
 // the reference build (the run that chose the fixture saw 2 accepted rows and 1 refused; the Debug
 // build's path refuses none). RE-DERIVED at 0.2.2 (declared): the trials are formed on the box,
-// which snaps 12 of this solve's 13 trials by a rounding (largest relative step change 469 eps);
-// the Release path now meets 7 accepted rows and no refused one, so its refused-row pin is
-// dropped and the refused route is covered by the row-identity tests above only.
+// which moves 12 of this solve's 13 trial points onto a bound: the step clamped where it crossed
+// one (the largest relative change to a step 469 eps, i.e. a clamp of the QP's crossing, not a
+// rounding of x + p); the Release path now meets 7 accepted rows and no refused one, so its
+// refused-row pin is dropped and the refused route is covered by the row-identity tests above
+// only (end-to-end coverage of a refused row through the iteration callback is lost).
 TEST(QpInexactDisposition, TheIterationCallbackCarriesTheRowsReasonAndDisposition) {
     const test_support::QpDump d =
         test_support::load_qp_dump(std::string(HVEN_QP_E2D4_FIXTURES) + "/Cs_STEENBRB_qp5.txt");

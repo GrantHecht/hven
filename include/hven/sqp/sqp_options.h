@@ -876,10 +876,10 @@ struct SqpOptions {
     /// returns `kNumericalError` in zero majors.
     ///
     /// It does not weaken the finiteness refusal (a NaN has no projection) or the
-    /// non-finite-iterate exit, and it projects the `x0` argument only: a warm
-    /// solve starts at `warm.x`, so on the warm route (including the
-    /// multipliers-only seed) the raw point is used. Not a curvature source
-    /// (docs/counters.md).
+    /// non-finite-iterate exit. A warm solve starts at `warm.x` (including the
+    /// multipliers-only seed), which since 0.2.2 is projected the same way at true
+    /// and taken verbatim at false; `start_point_clamps` counts the `x0` argument
+    /// only. Not a curvature source (docs/counters.md).
     bool project_start_point = true;
 
     /// The curvature source of the subproblems.

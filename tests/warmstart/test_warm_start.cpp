@@ -1879,6 +1879,49 @@ TEST(WarmStart, WatchdogRebaseNeverWidensTheFunnel) {
         << "and with the clamp binding, Eq. (13) degenerates to tau_+ = tau exactly";
 }
 
+// THE kWarm INGEST KEEPS THE PLAIN RE-BASE (0.2.2). The ingest re-bases the funnel from the
+// remembered width through resume_from_restoration, whose update is Eq. (13) without the
+// restoration resume's floor (admit_restored_point, applied at a restoration resume only). With
+// a remembered width ABOVE the reset width the floor would leave the remembered width itself;
+// the ingest must give the blend. Same fixture as above (the full-step mode freezes the width
+// from the ingest on), stopped after one major so the exported width is the ingested one.
+TEST(WarmStart, IngestOfAWidthAboveTheResetWidthIsThePlainBlend) {
+    SqpOptions seed_opts;
+    seed_opts.trust_region_initial = 5.0;
+    const auto p7 = make_hs(7);
+    SqpSolver seed_driver(seed_opts);
+    const SqpResult seed =
+        seed_driver.solve(hven::detail::problem_ref(*p7.model), (*p7.model).start_point());
+    ASSERT_EQ(seed.status, SolveStatus::kOptimal);
+
+    hven::detail::SqpWarmState w = SqpWarmAccess::state(seed.sqp_warm_start);
+    w.lambda_e *= -500.0;
+    w.x = p7.model->start_point();
+    w.tr_radius = 5.0;
+    w.funnel_width = 500.0;
+
+    SqpOptions opts;
+    opts.trust_region_initial = 5.0;
+    opts.common.max_iterations = 1;
+    const auto p_run = make_hs(7);
+    SqpSolver driver(opts);
+    const SqpResult sol = driver.solve(hven::detail::problem_ref(*p_run.model),
+                                       p_run.model->start_point(), SqpWarmAccess::wrap(w));
+    ASSERT_EQ(sol.counters.start_level_used, StartLevel::kWarm);
+    ASSERT_EQ(sol.counters.diagnostics.full_step_majors, 1) << "the width is frozen in the mode";
+    ASSERT_EQ(sol.counters.watchdog_restores, 0);
+    ASSERT_FALSE(sol.history.empty());
+    const double h0 = sol.history[0].sqp->violation_l1;
+    const double tau_reset = std::max(kFunnelTauBar, kFunnelKappaBar * h0);
+    ASSERT_LT(tau_reset, w.funnel_width) << "the fixture's premise: remembered above reset";
+    const double remembered = std::max(w.funnel_width, kFunnelKappaBar * h0);
+    const double tau_ingest =
+        (1.0 - detail::kFunnelKappa) * remembered + detail::kFunnelKappa * tau_reset;
+    EXPECT_DOUBLE_EQ(SqpWarmAccess::state(sol.sqp_warm_start).funnel_width, tau_ingest);
+    EXPECT_LT(SqpWarmAccess::state(sol.sqp_warm_start).funnel_width, remembered)
+        << "the restoration resume's floor is not applied at the ingest";
+}
+
 // FIX ROUND 1 (F2): THE DOWNSTREAM MACHINERY, EXECUTED RATHER THAN ARGUED.
 // sqp_solver.h's FULL-STEP-FIRST WARM RULE note claims the elastic tier, the
 // restoration phase and the failure routing are INHERITED by the mode rather

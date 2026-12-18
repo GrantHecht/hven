@@ -481,11 +481,15 @@ TEST(QpCertificateSign, DallasmQnSubproblemIsNotCertifiedWithAWrongSign) {
 // SDL-4's natural path: BRITGAS's QN-label subproblem (solve 5 of the cell; feasible -- HiGHS phase
 // 1 at zero violation -- and convex, Clarabel f* = 46659152.05). At e9cb2472 the walk ended with
 // free column 326 at 1.0176 against its upper bound 1 (a pass-over leak), the polish was rejected,
-// and the bound half read kInfeasible. Since the box rule for face re-solves (walk_engine.h) the
-// verdict-site refinement that carried column 326 past its bound is refused, the walk ends inside
-// the box (x326 = 0.98385) and the incumbent fallback's kNumericalError stands without a polish
-// rejection or a bound refusal; the guarded verdict (never kInfeasible) is unchanged.
-TEST(QpCertificateSign, BritgasQnSubproblemOffBoxLeakIsNotInfeasible) {
+// and the bound half read kInfeasible. Since the box rule for face re-solves (0.2.2, walk_engine.h)
+// the verdict-site refinement that carried column 326 past its bound is refused, the walk ends
+// inside the box (x326 = 0.98385) and the incumbent fallback's kNumericalError stands without a
+// polish rejection or a bound refusal; the guarded verdict (never kInfeasible) is unchanged.
+// COVERAGE LOST WITH THE LEAK: this was the one fixture reaching the certificate's bound half on
+// a leak the walk produced itself (leak -> rejected polish -> bound refusal -> never kInfeasible);
+// the bound half stays covered on presented points (BoundHalf*, *OffItsBox* above). What it tests
+// now is that this subproblem ends inside its box and is not read kInfeasible.
+TEST(QpCertificateSign, BritgasQnSubproblemEndsInsideItsBoxAndIsNotInfeasible) {
     SignSeamGuard guard;
     const hven::test_support::QpDump d = hven::test_support::load_qp_dump(
         std::string(HVEN_QP_E2D4_FIXTURES) + "/SDL4_BRITGAS_QN_qp5.txt");

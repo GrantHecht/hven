@@ -215,6 +215,11 @@ class Checker {
             }
         }
     }
+    // Every point the checker evaluates lies inside the variable bounds exactly (as every point
+    // the SQP driver evaluates does): each probe point x + t d is formed with t inside the box's
+    // room, but the sum can round past a bound, so it is clamped onto the box, which moves no
+    // coordinate of a point already inside it.
+    Vec on_box(const Vec &y) const { return y.cwiseMax(lo_).cwiseMin(up_); }
     double h_at(const Vec &xp) {
         poll();
         ++res_.value_evals;
@@ -582,7 +587,8 @@ bool Checker::clean_direction(Vec &d) const {
 // derivatives -- the violated rows' sigma-weighted sum from one Hessian evaluation, each kink row's
 // q_k from its own (ensure_curvatures) -- so h''(x; d) < 0 on a critical d is a proof of a local
 // decrease. DIFFERENCED mode: one forward difference of the Jacobian along d (x + eps d stays in
-// the box; a centred difference would leave it on the weak-bound coordinates), whose truncation
+// the box, clamped onto it against rounding; a centred difference would leave it on the
+// weak-bound coordinates), whose truncation
 // error has no a-priori bound: a reading, never a proof.
 Composite Checker::composite(const Vec &d, double t_box) {
     const bool exact = in_.exact_hessian;
@@ -599,7 +605,7 @@ Composite Checker::composite(const Vec &d, double t_box) {
         if (!(eps > 0.0)) {
             throw NumericalFailure{};
         }
-        jac_at(x_ + eps * d, Je1, Ji1);
+        jac_at(on_box(x_ + eps * d), Je1, Ji1);
     }
     const double qform_err = 2.0 * static_cast<double>(n_) * kEpsD; // a quadratic form's rounding
     const Vec dabs = d.cwiseAbs();
@@ -702,7 +708,7 @@ bool Checker::confirm_and_escape(const Vec &d, const Composite &cr, double t_box
     }
     double h_far = kInf;
     for (const double t : {4.0 * t1, 2.0 * t1, t1}) {
-        const double ht = h_at(x_ + t * d);
+        const double ht = h_at(on_box(x_ + t * d));
         if (in_.exact_hessian) {
             if (!(res_.h0 - ht > cr.e0 + t * cr.eps1)) {
                 return false;
@@ -718,7 +724,7 @@ bool Checker::confirm_and_escape(const Vec &d, const Composite &cr, double t_box
         }
     }
     res_.probe_step = t1;
-    Vec best = x_ + 4.0 * t1 * d;
+    Vec best = on_box(x_ + 4.0 * t1 * d);
     double h_best = h_far;
     const double cap = kEscapeCapRel * (1.0 + xinf_);
     double t = 4.0 * t1;
@@ -727,7 +733,7 @@ bool Checker::confirm_and_escape(const Vec &d, const Composite &cr, double t_box
         if (t > cap) {
             break;
         }
-        const Vec y = (x_ + t * d).cwiseMax(lo_).cwiseMin(up_);
+        const Vec y = on_box(x_ + t * d);
         const double hy = h_at(y);
         if (!(hy < h_best) || !(res_.h0 - hy >= kEscapeArmijo * 0.5 * kappa * t * t)) {
             break;
@@ -869,6 +875,7 @@ void Checker::run_dense() {
             }
             Vec xp = x_;
             xp(i) += sign * step;
+            xp = on_box(xp); // the room test above is in floating point; the sum can round past
             SpMatRM Je1, Ji1;
             jac_at(xp, Je1, Ji1);
             ++res_.hv_products;
@@ -1137,10 +1144,55 @@ void Checker::run_large() {
         if (!(vn > 0.0)) {
             return Vec::Zero(n_);
         }
-        const double eps = std::sqrt(kEpsD) * std::max(1.0, xinf_) / vn;
+        // THE DIFFERENCE INSIDE THE BOX (v0.2.2). H v is differenced along v from x, and x + t v
+        // can leave the bounds where x is at or near one. By linearity H v = H v_F + H v_B, with
+        // v_F the coordinates i at which x_i + t v_i is inside [l_i, u_i] and v_B the others
+        // (zero elsewhere), each differenced toward the interior:
+        //     H v ~ [g(x + t v_F) - g(x)] / t + [g(x) - g(x - t v_B)] / t,  g = J' m,
+        // one Jacobian evaluation when v_B = 0 (then exactly the forward difference this was) and
+        // two otherwise. t is the nominal sqrt(eps) * max(1, ||x||) / ||v|| unless a coordinate
+        // fits neither way (its two-sided room is under t |v_i|), when t is shortened to half the
+        // larger room over |v_i| for the narrowest such coordinate; the quotient divides by the t
+        // the points were actually formed with. Each point is clamped onto the box exactly, a
+        // change of at most one rounding of x_i + t v_i, inside the difference's own error.
+        double t = std::sqrt(kEpsD) * std::max(1.0, xinf_) / vn;
+        for (Index i = 0; i < n_; ++i) {
+            const double vi = v(i);
+            if (vi == 0.0) {
+                continue;
+            }
+            const double room_up = up_(i) - x_(i), room_lo = x_(i) - lo_(i);
+            const double fwd = vi > 0.0 ? room_up : room_lo;
+            const double bwd = vi > 0.0 ? room_lo : room_up;
+            if (t * std::abs(vi) > std::max(fwd, bwd)) {
+                t = 0.5 * std::max(fwd, bwd) / std::abs(vi);
+            }
+        }
+        if (!(t > 0.0)) {
+            throw NumericalFailure{};
+        }
+        Vec v_fwd = Vec::Zero(n_), v_bwd = Vec::Zero(n_);
+        for (Index i = 0; i < n_; ++i) {
+            const double xi = x_(i) + t * v(i);
+            if (xi >= lo_(i) && xi <= up_(i)) {
+                v_fwd(i) = v(i);
+            } else {
+                v_bwd(i) = v(i);
+            }
+        }
+        Vec y = Vec::Zero(n_);
         SpMatRM Je1, Ji1;
-        jac_at(x_ + eps * v, Je1, Ji1);
-        Vec y = (jt_m(Je1, Ji1) - g0) / eps;
+        if (v_bwd.lpNorm<Eigen::Infinity>() == 0.0) {
+            jac_at(on_box(x_ + t * v), Je1, Ji1);
+            y = (jt_m(Je1, Ji1) - g0) / t;
+        } else {
+            if (v_fwd.lpNorm<Eigen::Infinity>() > 0.0) {
+                jac_at(on_box(x_ + t * v_fwd), Je1, Ji1);
+                y += (jt_m(Je1, Ji1) - g0) / t;
+            }
+            jac_at(on_box(x_ - t * v_bwd), Je1, Ji1);
+            y += (g0 - jt_m(Je1, Ji1)) / t;
+        }
         qn_scale = std::max(qn_scale, y.norm() / v.norm());
         return y;
     };

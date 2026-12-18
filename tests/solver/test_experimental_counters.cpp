@@ -52,9 +52,9 @@ TEST(ExperimentalCounters, TheLiveCountersAreTheWitnessAndExactStepSetsAndNoneIs
     // owned by qp.converged_refinement (id 2); both owners default off. Then 0.2.1's eight
     // interior-point line-search counters (ids 33-40), the free-mode reset counter (41) and the
     // three curvature-test counters (42-44), the accepted second-order corrections (45) and the
-    // step residual test's refinement solves and fresh analyses (46-47), and 0.2.2's two SQP
-    // box-projection counters (48-49), below.
-    EXPECT_EQ(hven::detail::kExperimentalCounterCount, 49U);
+    // step residual test's refinement solves and fresh analyses (46-47), and 0.2.2's three SQP
+    // box-projection counters (48-50), below.
+    EXPECT_EQ(hven::detail::kExperimentalCounterCount, 50U);
     const std::vector<std::string> exact_step = {"qp.dead_end_farkas_certificates",
                                                  "qp.dead_end_uncertified_violations",
                                                  "qp.probe_unverified_restores",
@@ -101,8 +101,9 @@ TEST(ExperimentalCounters, TheLiveCountersAreTheWitnessAndExactStepSetsAndNoneIs
     }
     // 0.2.2: the SQP trial's box projection, unowned (written by every SQP solve).
     const std::vector<std::string> sqp = {"sqp.box_projected_steps",
-                                          "sqp.box_projection_peak_change_eps"};
-    for (std::uint32_t id = 48; id <= 49; ++id) {
+                                          "sqp.box_projection_peak_change_eps",
+                                          "sqp.box_projection_refused_steps"};
+    for (std::uint32_t id = 48; id <= 50; ++id) {
         const auto *r = hven::detail::find_experimental_counter(id);
         ASSERT_NE(r, nullptr) << id;
         EXPECT_EQ(r->name, sqp[id - 48]);

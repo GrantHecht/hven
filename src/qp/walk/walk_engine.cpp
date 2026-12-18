@@ -6066,8 +6066,11 @@ bool QpEngine::refine_terminal_mu_free(const QpProblem &qp, const WorkingSet &ws
         (void)polish_eqp_unregularized(qp, ws, local, o, detail::kTerminalMuRefineSteps, r);
     }
 
-    // ADOPTION: every row of `qp` within feas_tol * row_scale, every free variable
-    // inside its bounds (below), and nothing non-finite.
+    // ADOPTION: every row of `qp` within feas_tol * row_scale, nothing non-finite, and the
+    // box rule (below): no free variable ends further outside [lower, upper] than at the walk's
+    // own point. A free variable inside its bounds must stay inside; one the walk left outside
+    // by more than feas_tol may be adopted where it moves no further out (until 0.2.2 every
+    // variable was tested against feas_tol * row_scale instead).
     if (!r.x.allFinite() || !r.lambda_e.allFinite() || !r.lambda_w.allFinite()) {
         return false;
     }
@@ -6093,7 +6096,16 @@ bool QpEngine::refine_terminal_mu_free(const QpProblem &qp, const WorkingSet &ws
         }
     }
     // The bounds are exact, not toleranced: the box rule (walk_engine.h). Pinned coordinates
-    // carry their bound exactly; a free one may not leave [lower, upper].
+    // carry their bound exactly (the face EQP substitutes it), which is what lets the rule skip
+    // them; asserted in Debug. A free one may not leave [lower, upper].
+#ifndef NDEBUG
+    for (Index i = 0; i < qp.n(); ++i) {
+        const BoundState b = ws.bound_state()[static_cast<std::size_t>(i)];
+        assert(b == BoundState::kFree || (b == BoundState::kAtLower && r.x(i) == qp.lower(i)) ||
+               (b == BoundState::kAtUpper && r.x(i) == qp.upper(i)) ||
+               (b == BoundState::kFixed && (r.x(i) == qp.lower(i) || r.x(i) == qp.upper(i))));
+    }
+#endif
     if (detail::moves_free_variable_out(qp, ws, x, r.x)) {
         return false;
     }

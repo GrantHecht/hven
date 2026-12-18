@@ -130,12 +130,27 @@ void FunnelStrategy::resume_from_restoration(double h_restored) {
                         "point)",
                         h_restored));
     }
-    // Floored at h_restored (v0.2.2): a hand-back point is always inside its re-based funnel.
-    width_ = std::max((1.0 - detail::kFunnelKappa) * h_restored + detail::kFunnelKappa * width_,
-                      h_restored);
+    width_ = (1.0 - detail::kFunnelKappa) * h_restored + detail::kFunnelKappa * width_;
     width_at_last_judge_ = width_;
     judged_since_ = false;
     full_step_ = false;
+}
+
+void FunnelStrategy::admit_restored_point(double h_restored) {
+    if (!initialized_) {
+        throw std::logic_error("FunnelStrategy::admit_restored_point: called before reset(h0); "
+                               "there is no funnel width to floor");
+    }
+    if (!(h_restored >= 0.0) || !std::isfinite(h_restored)) { // the !(>=) form catches NaN
+        throw std::invalid_argument(
+            fmt::format("FunnelStrategy::admit_restored_point: h_restored ({}) must be finite "
+                        "and >= 0 (it is the constraint violation at the restored point)",
+                        h_restored));
+    }
+    // The floor binds only when the plain re-base left the point outside: max() is exact, so
+    // below it the width is resume_from_restoration's bit for bit.
+    width_ = std::max(width_, h_restored);
+    width_at_last_judge_ = width_;
 }
 
 } // namespace hven

@@ -100,6 +100,14 @@ struct SqpLadderSeam {
     static inline double perturb_restoration_walk_step = 0.0;
     /// How many restoration walk steps were perturbed (read by the test).
     static inline int perturbed_restoration_steps = 0;
+    /// THE TRIAL'S BOX (v0.2.2): the next `replace_optimal_walk_steps` kOptimal walk steps of the
+    /// TOP-LEVEL driver's main subproblem are replaced by `replacement_step` (engine variables),
+    /// status and multipliers kept: a step that crosses a bound by a chosen amount, which no
+    /// engine produces on demand (its crossings are its rounding's). 0 = off.
+    static inline int replace_optimal_walk_steps = 0;
+    static inline std::vector<double> replacement_step;
+    /// How many steps were replaced (read by the test).
+    static inline int replaced_optimal_walk_steps = 0;
 
     /// THE SLACK RESET'S REFUSALS (2026-12 restoration speed): one record per reset trial the
     /// phase funnel judged acceptable but the parent-violation test refused, taken by the
@@ -298,6 +306,9 @@ struct SqpLadderSeam {
         off_rows_forced = 0;
         perturb_restoration_walk_step = 0.0;
         perturbed_restoration_steps = 0;
+        replace_optimal_walk_steps = 0;
+        replacement_step.clear();
+        replaced_optimal_walk_steps = 0;
     }
 };
 

@@ -6325,3 +6325,9 @@ Tier: experimental | Since: 0.2.2
 
 The largest relative change the projection of sqp.box_projected_steps made to a step, ||p - p'||_inf / ||p||_inf, in units of machine epsilon (2^-52), rounded up: 0 when no step was clamped (a rounding-only move onto a bound changes no step), at most 2^52 (about 4.5e15, the whole step) from an iterate inside its bounds. The maximum over the solve and its restoration sub-solves. Unowned: written by every SQP solve.
 
+### `diagnostics.experimental.sqp.box_projection_refused_steps`
+
+Tier: experimental | Since: 0.2.2
+
+SQP subproblem answers refused because the projection onto the variable box turned a step above the no-motion tolerance into a zero step (its outward components sat at coordinates already on their bounds): a main subproblem's answer is taken as a failed subproblem and routed as one; an elastic answer at a violation within the feasibility tolerance as an exhausted elastic ladder. Without the refusal it would have been committed unjudged as a zero step. Summed over restoration's sub-solves. Unowned: written by every SQP solve.
+

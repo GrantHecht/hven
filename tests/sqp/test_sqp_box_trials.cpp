@@ -16,10 +16,15 @@
 //     behind an evaluation guard that records every point the model is asked to evaluate. The
 //     first (the regression: 30 variables moving about 6e8 to bounds at 0, half of them ending
 //     on the bound with a zero multiplier) returned x_27 = -5.87e-8 with status optimal at
-//     0.2.1, and evaluated four points outside the box under the default, SSN and interior-point
-//     modes. The second adds sqrt(x_i)^5 on the variables that end on their bound, so its model
-//     is NaN outside the box: at 0.2.1 the default mode evaluated it outside at one size (18
-//     variables, scale 1e7) and the SSN mode at another (30, 3e8).
+//     0.2.1. The second adds sqrt(x_i)^5 on the variables that end on their bound, so its model
+//     is NaN outside the box. Whether an engine's step crosses a bound here is its rounding's
+//     doing (at 0.2.1 on Linux/MKL Release, Regression/Default, /Ssn, /Ipqp and Root/Ssn
+//     evaluated outside the box; other builds and platforms differ), so these assert only the
+//     guarantees: nothing evaluated outside the box, the returned point inside it, and the
+//     status.
+//   - SqpBoxTrialsSeam.* (tests/sqp/seam/test_sqp_ladder_seams.cpp): the projection, its
+//     counters and the projected-zero-step rules on a step constructed to cross a bound.
+//   - SqpBoxTrialsWarm.*: a warm start's x outside the box is projected like x0.
 
 #include <algorithm>
 #include <bit>
@@ -273,6 +278,7 @@ class BoxRegressionNlp final : public Nlp {
     long evaluations() const { return evaluations_; }
     long outside() const { return outside_; }
     double worst() const { return worst_; }
+    Vec solution() const { return Eigen::Map<const Vec>(t_.data(), n_); }
 
   private:
     bool rooted(int i) const { return root_ && i % 2 == 1; }
@@ -341,6 +347,24 @@ void expect_inside_the_box(const BoxRun &run) {
     EXPECT_GE(run.result.x.minCoeff(), 0.0) << "the returned point is inside its box exactly";
 }
 
+// THE STATUS. The exact-Hessian modes reach kOptimal on both fixtures (Linux/MKL and
+// macOS/Accelerate, Release and Debug). The quasi-Newton mode does not converge on them in its
+// 300 majors (Linux/MKL Release: kIterationLimit, or kNumericalError on the rooted 18-variable
+// size), and which it ends with is its path's doing, so its instances assert what holds whatever
+// the path: no false claim -- not kInfeasible, and a success status only at the fixture's solution.
+void expect_status(const BoxRun &run, Mode mode) {
+    if (mode != Mode::kQuasiNewton) {
+        EXPECT_EQ(run.result.status, SolveStatus::kOptimal);
+        return;
+    }
+    EXPECT_NE(run.result.status, SolveStatus::kInfeasible);
+    if (run.result.status == SolveStatus::kOptimal ||
+        run.result.status == SolveStatus::kAcceptable) {
+        EXPECT_LE((run.result.x - run.nlp->solution()).lpNorm<Eigen::Infinity>(),
+                  1e-6 * std::max(1.0, run.nlp->solution().lpNorm<Eigen::Infinity>()));
+    }
+}
+
 class SqpBoxTrials : public ::testing::TestWithParam<Mode> {};
 
 TEST_P(SqpBoxTrials, TheRegressionStaysInsideItsBox) {
@@ -349,11 +373,8 @@ TEST_P(SqpBoxTrials, TheRegressionStaysInsideItsBox) {
     const auto &xc = run.result.counters.diagnostics.experimental;
     EXPECT_TRUE(xc.written("sqp.box_projected_steps"));
     EXPECT_TRUE(xc.written("sqp.box_projection_peak_change_eps"));
-    if (GetParam() != Mode::kQuasiNewton) {
-        EXPECT_EQ(run.result.status, SolveStatus::kOptimal);
-        // At 0.2.1 these three modes evaluated points outside the box here: the projection fired.
-        EXPECT_GT(xc.get("sqp.box_projected_steps"), 0);
-    }
+    EXPECT_TRUE(xc.written("sqp.box_projection_refused_steps"));
+    expect_status(run, GetParam());
 }
 
 TEST_P(SqpBoxTrials, ARootAtTheBoundIsNeverEvaluatedOutsideIt) {
@@ -363,9 +384,7 @@ TEST_P(SqpBoxTrials, ARootAtTheBoundIsNeverEvaluatedOutsideIt) {
         expect_inside_the_box(run);
         EXPECT_EQ(run.result.evaluation_errors.count, 0)
             << run.result.evaluation_errors.last_message;
-        if (GetParam() != Mode::kQuasiNewton) {
-            EXPECT_EQ(run.result.status, SolveStatus::kOptimal);
-        }
+        expect_status(run, GetParam());
     }
 }
 
@@ -419,6 +438,76 @@ TEST(SqpBoxTrialsCounters, AnInteriorSolveWritesZero) {
     EXPECT_TRUE(xc.written("sqp.box_projected_steps"));
     EXPECT_EQ(xc.get("sqp.box_projected_steps"), 0);
     EXPECT_EQ(xc.get("sqp.box_projection_peak_change_eps"), 0);
+    EXPECT_TRUE(xc.written("sqp.box_projection_refused_steps"));
+    EXPECT_EQ(xc.get("sqp.box_projection_refused_steps"), 0);
+}
+
+// A WARM START'S x OUTSIDE THE BOX (0.2.2): under project_start_point (the default) a seeded
+// warm x is projected onto the box as x0 is, before the first evaluation, and the column-scaling
+// rule reads the projected point; at false it is evaluated where it stands (the one documented
+// exception). min (x0 - 1)^2 + (x1 - 2)^2 on [0, 10]^2, warm x = (-3, 15).
+class GuardedBoxQuadratic final : public Nlp {
+  public:
+    NlpDimensions dimensions() const override {
+        return {.n = 2, .m = 0, .jacobian_nonzeros = 0, .hessian_nonzeros = 2};
+    }
+    void bounds(VecRef xl, VecRef xu, VecRef, VecRef) const override {
+        xl << 0.0, 0.0;
+        xu << 10.0, 10.0;
+    }
+    double eval_f(ConstVecRef x) const override {
+        guard(x);
+        return (x[0] - 1.0) * (x[0] - 1.0) + (x[1] - 2.0) * (x[1] - 2.0);
+    }
+    void eval_grad_f(ConstVecRef x, VecRef g) const override {
+        guard(x);
+        g << 2.0 * (x[0] - 1.0), 2.0 * (x[1] - 2.0);
+    }
+    void hessian_structure(IndexVecRef r, IndexVecRef c) const override {
+        r << 0, 1;
+        c << 0, 1;
+    }
+    void eval_hessian(ConstVecRef x, double of, ConstVecRef, VecRef v) const override {
+        guard(x);
+        v << 2.0 * of, 2.0 * of;
+    }
+    long evaluations() const { return evaluations_; }
+    long outside() const { return outside_; }
+
+  private:
+    void guard(ConstVecRef x) const {
+        ++evaluations_;
+        if (x[0] < 0.0 || x[1] < 0.0 || x[0] > 10.0 || x[1] > 10.0) {
+            ++outside_;
+        }
+    }
+    mutable long evaluations_ = 0;
+    mutable long outside_ = 0;
+};
+
+TEST(SqpBoxTrialsWarm, ASeededWarmPointOutsideTheBoxIsProjected) {
+    for (const bool project : {true, false}) {
+        SCOPED_TRACE(::testing::Message() << "project_start_point = " << project);
+        auto nlp = std::make_shared<GuardedBoxQuadratic>();
+        Problem problem(nlp);
+        SqpOptions o;
+        o.project_start_point = project;
+        Vec xs(2);
+        xs << -3.0, 15.0;
+        const WarmStart w = WarmStart::seed(problem, xs, Vec(0), Vec::Zero(2));
+        Vec x0(2);
+        x0 << 0.5, 0.5;
+        const SqpResult r = SqpSolver(o).solve(problem, x0, w);
+        ASSERT_NE(r.counters.start_level_used, StartLevel::kCold) << "the warm x is taken";
+        EXPECT_GT(nlp->evaluations(), 0);
+        if (project) {
+            EXPECT_EQ(nlp->outside(), 0);
+            EXPECT_EQ(r.status, SolveStatus::kOptimal);
+            EXPECT_EQ(r.counters.diagnostics.start_point_clamps, 0) << "x0 was inside its box";
+        } else {
+            EXPECT_GT(nlp->outside(), 0) << "evaluated where the caller put it";
+        }
+    }
 }
 
 } // namespace

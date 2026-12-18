@@ -13,8 +13,7 @@ reads the first level-2 heading as the release's version. At the release it beco
   point without a ratio test. The first and the last did not look at the variable bounds at all, and
   the terminal refinement accepted a point up to the feasibility tolerance past a bound. Each now
   keeps its point only if no free variable ends further outside its bounds than before; otherwise
-  the point is left where the walk put it. A refinement that moved two variables to about 330
-  against bounds of 10 is now refused.
+  the point is left where the walk put it.
 
 #### SQP
 
@@ -31,19 +30,28 @@ reads the first level-2 heading as the release's version. At the release it beco
   component is clamped so that the point stays between its bounds, and a component that lands on
   a bound is set to the bound itself), in every QP mode and Hessian mode: the ordinary step, the
   second-order correction, the step of a failed subproblem, zero steps and the steps of the
-  restoration phase. Every point the model is evaluated at, every accepted point and the returned
-  point lie inside the bounds exactly (the one exception is a starting point outside its bounds
-  with `project_start_point = false`, which is evaluated where the caller put it). The predicted decrease, the step length and the other
+  restoration phase. A warm start's point outside its bounds is now projected like the start
+  point under `project_start_point` (it was evaluated where it stood), and the restoration
+  phase's second-order check evaluates its probe points, its escape point and its
+  finite-difference Jacobians inside the bounds. Every point the model is evaluated at, every
+  accepted point and the returned point lie inside the bounds exactly, with one exception: a
+  start point or warm-start point outside its bounds with `project_start_point = false`, which is
+  evaluated where the caller put it. The predicted decrease, the step length and the other
   quantities read from the step are those of the projected step; the multipliers are the
-  subproblem's. A solve in which no step needs projecting is unchanged bit for bit. Two new
-  experimental counters report it: `sqp.box_projected_steps` (trial points that were moved) and
+  subproblem's. A step that was already a zero step and is one after the projection is taken as
+  no step (the point itself); a step above the zero-step tolerance that the projection turns into
+  a zero step (its outward components sat at variables already on their bounds) is refused and
+  handled as a failed subproblem, instead of being accepted without judgement as a stationary
+  point. A solve in which no step needs projecting is unchanged bit for bit. Three new
+  experimental counters report it: `sqp.box_projected_steps` (trial points that were moved),
   `sqp.box_projection_peak_change_eps` (the largest relative change to a step, in machine
-  epsilons).
+  epsilons) and `sqp.box_projection_refused_steps` (subproblem answers refused as above).
 - **Changed: after a restoration phase the funnel width is at least the violation of the point
   handed back.** The width was re-based to `(1 - kappa) h + kappa width` from the restored point's
-  violation `h`, which leaves the point outside its funnel when `h` exceeds the width. It is now
-  `max((1 - kappa) h + kappa width, h)`. This did not occur on any benchmark problem measured (0
-  of 174 restoration resumes).
+  violation `h`, which leaves the point outside its funnel when `h` exceeds the width. At a
+  restoration resume it is now `max((1 - kappa) h + kappa width, h)`, so the resumed point lies
+  inside its funnel. The warm-start ingest of a remembered funnel width and the full-step mode's
+  watchdog keep the previous update. This was never observed in the benchmark runs.
 
 ## 0.2.1 — the published interior-point line search
 

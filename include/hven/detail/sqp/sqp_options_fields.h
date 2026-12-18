@@ -719,10 +719,10 @@
       "returns `kNumericalError` in zero majors.\n"                                                \
       "\n"                                                                                         \
       "It does not weaken the finiteness refusal (a NaN has no projection) or the\n"               \
-      "non-finite-iterate exit, and it projects the `x0` argument only: a warm\n"                  \
-      "solve starts at `warm.x`, so on the warm route (including the\n"                            \
-      "multipliers-only seed) the raw point is used. Not a curvature source\n"                     \
-      "(docs/counters.md).")                                                                       \
+      "non-finite-iterate exit. A warm solve starts at `warm.x` (including the\n"                  \
+      "multipliers-only seed), which since 0.2.2 is projected the same way at true\n"              \
+      "and taken verbatim at false; `start_point_clamps` counts the `x0` argument\n"               \
+      "only. Not a curvature source (docs/counters.md).")                                                                       \
     X(hessian_mode, r_any(),                                                                       \
       "The curvature source of the subproblems.\n"                                                 \
       "\n"                                                                                         \
