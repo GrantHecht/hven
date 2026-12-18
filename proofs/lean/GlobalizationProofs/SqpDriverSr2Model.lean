@@ -4,7 +4,7 @@ import GlobalizationProofs.SqpDriverP2Model
 /-!
 # The SQP driver transition model, P4 (SR-2): the rule-5/6 witnesses (pin 907091f84)
 
-Status: **P4. PROVED 2026-12-17; UNREVIEWED** (PROCESS rule 2). Code pin `907091f84`; scope: both
+Status: **P4. PROVED 2026-12-17; REVIEWED 2026-12-17** (PROCESS rule 2). Code pin `907091f84`; scope: both
 experimental radius keys off. PROCESS rules 5 and 6: every P4 theorem of `SqpDriverSr2` is
 applied below to a model on which its hypotheses hold BY CONSTRUCTION (non-vacuity by
 application). As in `SqpDriverModel`, the QP and restoration answers of witnesses 1-3 satisfy the
