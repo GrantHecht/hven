@@ -5,8 +5,8 @@ Status: **STATEMENTS ONLY, UNREVIEWED; code pin 69dd2182c.** Drafted 2026-12-17.
 - The merged P1/P2 model (`GlobalizationProofs/SqpDriver*.lean`, notes
   `sqp-driver-p1p2-statements.md`) is pinned at `ef0cc6796` (tag `v0.2.0`). This note does not
   edit it, and it does not edit any contract sheet. §0 lists what a re-pin of that model to
-  `69dd2182c` must change. §1 states P3 against `69dd2182c`.
-- Every P3 signature below was type-checked against the merged modules with `sorry` bodies, in a
+  `69dd2182c` must change. §1 states P3 and §2 states P4 against `69dd2182c`.
+- Every P3 and P4 signature below was type-checked against the merged modules with `sorry` bodies, in a
   scratch file outside the repository (never committed). Nothing here is proved.
 - Abbreviations as in `contracts/README.md`: S = `src/sqp/sqp_solver.cpp`, SI =
   `include/hven/detail/sqp/sqp_solver_impl.h`, FH/FC = `funnel.h`/`funnel.cpp`, TRH =
@@ -15,7 +15,7 @@ Status: **STATEMENTS ONLY, UNREVIEWED; code pin 69dd2182c.** Drafted 2026-12-17.
   `src/sqp/assembly_eval_seam.cpp`, QIA/QIAC = `qp_inexact_acceptance.h`/`.cpp`. Unless a line
   says "old", every anchor is at `69dd2182c`; an `ef0cc6796` anchor is written `S@old:N`.
 - Design reference: the approved transition design (`sqp-driver-transition-design.md`, not in the
-  repository), §3a, §5, §6. The 2026-12-14 review decision held P3-P5 for re-opening against the
+  repository), §3a, §3b, §5, §6. The 2026-12-14 review decision held P3-P5 for re-opening against the
   v0.2.1 driver, naming three paths: the failure-step commit, the restoration hand-back gates,
   and the radius handling. §0 says what actually changed on each.
 
@@ -499,6 +499,494 @@ draft:
 
 If the re-pin of §0.4 adopts the keys, P3's proofs are unaffected: no P3 statement reads `Δ`.
 
-## §2 P4 — to follow
+## 2. P4 (SR-2): reference steps, the watchdog at most once, the regime hypotheses
+
+**Scope (decided 2026-12-17).** P4 covers the shipped defaults: both experimental radius keys,
+`sqp.trust_region_shrink_to_step` and `sqp.trust_region_reset`, are OFF. The statements are
+read against the P1 model as merged, which transcribes the keys off (§0.4). Every place where
+turning a key on would change a P4 statement, its truth or its proof is marked **KEY**, and
+§2.8 collects them.
+
+### 2.1 What SR-2 asks, and why the merged form cannot be discharged as written
+
+The target is the `hstep` hypothesis of
+
+- `SqpResume.sqp_capped_resume_outcome_of_reference_steps` (:351), `RefStep ∨ (R k ∧ HvenResume)`
+  at every `k`;
+- `SqpResume.sqp_capped_resume_outcome_of_eventual_reference_steps` (:370), the same from `K₀`;
+- `SqpResume.reduction_theorem1` (:282) and `SqpResumeClamped.reduction_run_never_widens`
+  (:196), `RefStep ∨ ReductionArm`;
+- `FunnelConvergence.resume_finite_theorem1` (:354), `RefStep` from `K`;
+- the code hypotheses K2/K3 of `SqpResumeClamped` and README model–code item 16 (the enumeration
+  of accepted transitions outside `RefStep`/`HvenResume`).
+
+Four facts about the model decide the shape of P4.
+
+1. **The unconditional form is false.** The model has continuing majors whose projection is
+   neither a reference step nor a resume: the watchdog revert, the first-major seed, the B2 box
+   projection, full-step commits, unjudged zero-step commits and the non-finite rollback (design
+   §3b). P4 classifies every continuing leaf (§2.3) and replaces `hstep` by `hstep'`:
+   reference step, resume, or stay, outside an enumerated exceptional set.
+2. **Rejections are stays.** X1, F2, E1 and Z0 keep the point, its evaluation and the width, so
+   the merged theorems' run (which has no stay constructor) is the run with stays erased. The
+   merged docstring already reads it so ("rejected trials ... collapsed").
+3. **An infinite run of one solve does not exist in the model** (`isLeafRun_impossible`,
+   `cont_run_length_le`: at most `maxIter + 1` continuing majors). The merged theorems are
+   asymptotic. Discharging their `∀ k` hypothesis over `Major cfg` for a fixed `cfg` would be
+   VACUOUS (P1/P2 notes §7 items 17, 19). P4 therefore states the run-level discharge twice: in
+   prefix form for one solve (`sr2_prefix`), and over the **budget-lifted relation**
+   `UMajorRef` (every major may carry its own `maxIter`), which is the unbounded-budget
+   idealization the asymptotic theorems are about (`sr2_unbounded`). The lift is stated as an
+   idealization, not as shipped behaviour (§2.7).
+4. **`RefStep` needs a line-search datum `D` whose `trial` is a function of the point.** The
+   model has no such function: the QP answer depends on the whole pre-state (seed, pending rung,
+   equality basis), the model's evaluation is a relation (EV-9), and QP determinism (Q4) is
+   unverified and unused (C3). P4 uses the **trial-family reading** the README (:284, :551-553)
+   and design §3b name: `α` indexes the trials of one run, `D.trial · (k+1)` is the `k`-th
+   step's committed point and `D.model · (k+1)` is minus its judged `pred_df` (`runLS`). The
+   KLV switching test (10) does not read `α` (`FunnelParams.switching`), so nothing in the
+   acceptance tests depends on the reading. SOC commits, slack-reset commits and failure-step
+   commits are reference steps under it (each is judged with one `pred_df` read by switching and
+   Armijo, H1). This reading is enough for SR-2. It is NOT enough for P5, whose `trial` is
+   indexed by the radius (§3).
+
+### 2.2 Type extensions (and only these)
+
+`Sig`, `DState`, `Ans`, `Major` and `Oracles` are unchanged. P4 adds:
+
+```lean
+/-- An evaluated iterate, as the acceptance core sees it. -/
+abbrev Pt (σ : Sig) := Vec σ.n × Vals σ
+/-- `θ = h` (EV-4; `max 0` only carries `θ ≥ 0`), `φ = f`. NaN reads as 0 (`Rd.toR`); no
+judged path reads a NaN (FC:51-52). -/
+def measV (v : Vals σ) : Meas := ⟨max 0 v.h.toR, v.f.toR, le_max_left _ _⟩
+/-- The projection: the point with its evaluation, and the width. `Δ`, `λ`, the counters and the
+book are dropped. -/
+def proj (s : DState σ) : St (Pt σ) ℝ := ⟨(s.x, s.ev), s.funnel.τ⟩
+/-- The funnel constants of `FunnelParams` are the driver's (FH:90-113). -/
+def PK (P : FunnelParams) (K : FunnelK) : Prop :=
+  P.τbar = K.τbar ∧ P.κbar = K.κbar ∧ P.β = K.β ∧ P.κ = K.κ ∧ P.δ = K.δ
+/-- One-step data: every trial is `e'`, the model value is `-pred`. -/
+def stepLS (e' : Pt σ) (pred : ℝ) : LSData (Pt σ) :=
+  ⟨fun e => measV e.2, fun _ _ => e', fun _ _ => -pred⟩
+/-- Run-built data (the trial-family reading): the trial at `α = k + 1` is `E (k + 1)`. -/
+def runLS (E : ℕ → Pt σ) (pr : ℕ → ℝ) : LSData (Pt σ) :=
+  ⟨fun e => measV e.2, fun _ α => E ⌈α⌉₊, fun _ α => -(pr (⌈α⌉₊ - 1))⟩
+
+/-- The resume as the projection sees it: the Eq. (13) re-base at the returned point (FC:121-136
+via S:8611), through either arm of RS-7. The feasibility arm's test reads the sub-solve's KKT
+feasibility, which `proj` does not carry; the reduction arm's test is on the projection. -/
+inductive ResumeStep (P : FunnelParams) (κr : ℝ) : St (Pt σ) ℝ → St (Pt σ) ℝ → Prop
+  | feasibility (st) (y : Pt σ) : ResumeStep P κr st ⟨y, P.rebase st.s (measV y.2).θ⟩
+  | reduction (st) (y : Pt σ) (hκ : 0 < κr)
+      (hred : (measV y.2).θ ≤ κr * (measV st.x.2).θ) :
+      ResumeStep P κr st ⟨y, P.rebase st.s (measV y.2).θ⟩
+
+/-- The exceptional classes (design §3b, completed). -/
+inductive Exc | seed | wdRestore | boxProject | fullStep | zeroStep | rollback
+def WdRev (cfg : Cfg) (s : DState σ) (a : Ans σ) : Prop :=
+  a.kf = true ∧ (seedState cfg s).fs.isSome = true ∧
+    (watchState cfg a.resid (seedState cfg s)).fs = none
+def ExcAt (cfg : Cfg) (c : Leaf) (s : DState σ) (a : Ans σ) : Exc → Prop
+  | .seed => a.kf = true ∧ s.started = false                              -- S:9700-9746
+  | .wdRestore => WdRev cfg s a                                            -- S:9783-9874
+  | .boxProject => a.kf = true ∧ Ptest cfg (preludeState cfg s a) a ∧ a.b2.isSome = true
+                                                                           -- S:10314-10330
+  | .fullStep => a.kf = true ∧ (preludeState cfg s a).fs.isSome = true ∧ c.commits = true
+                                                                           -- FC:62-64
+  | .zeroStep => c = .accept .zero .commit                                 -- S:11590-11592
+  | .rollback => c.label = .ROLLBACK                                       -- S:9565-9605
+```
+
+`fullStep` is "a commit while the mode is armed", not the leaf kind `.fullStep`. The two differ
+on the model's edge where an armed major's first judge rejects a non-finite context and an SOC
+or slack-reset trial is then accepted by the bypass (FC:62-64): its leaf kind is `.soc` or
+`.slackReset`, its acceptance tested nothing. Keying the class on `fs` covers that edge. (In the
+code the edge needs a non-finite `pred_df` with finite trial values; the model admits it because
+it does not encode EV-3.)
+
+The conformance of a major's answers follows `BoxConform`/`MajorBox` (§1.1):
+
+```lean
+/-- EV-8 and EV-4, opened for the readings the projection needs. -/
+structure RefConform (cfg : Cfg) (s : DState σ) (a : Ans σ) : Prop where
+  commitEv : Popt cfg s a →                                                 -- EV-8, S:12338-12364
+    a.evC.f = (vOut cfg s a).ctx.fNew ∧ a.evC.h = (vOut cfg s a).ctx.hNew
+  failEv : Pfail cfg s a → F1g cfg s a → a.evC.f = a.evF1.f ∧ a.evC.h = a.evF1.h
+                                                                           -- EV-8, S:11383 → S:12359-12364
+  hnn : ∀ v : Vals σ, (v = a.evT ∨ v = a.evF1 ∨ v = a.socA.ev ∨ v = a.srEv ∨ v = a.evC ∨
+      ∃ x, a.b2 = some (x, v)) → ∀ h, v.h.fin = some h → 0 ≤ h            -- EV-4
+def MajorAns cfg O c s r a := ∃ ra, AnsOk cfg O s a ∧ RestoAnsOk cfg O s a ra ∧
+  runMajor cfg a ra s = (c, r)
+def MajorRef cfg O c s r a := MajorAns cfg O c s r a ∧ RefConform cfg s a
+theorem MajorAns.major (hq : QP_14 O) (h : MajorAns cfg O c s r a) : Major cfg O c s r
+/-- New row RS-22: the read-back `h_r` is `h` of the returned evaluation, and nonnegative. -/
+def RS_22 (O : Oracles σ) : Prop :=
+  ∀ i o, O.sub i o → o.evr.h = o.hR ∧ ∀ h, o.hR.fin = some h → 0 ≤ h
+/-- The state invariant the projection needs: every stored `h` is nonnegative. -/
+def HNN (s : DState σ) : Prop :=
+  (∀ h, s.ev.h.fin = some h → 0 ≤ h) ∧
+    (∀ r, s.rollback = some r → ∀ h, r.ev.h.fin = some h → 0 ≤ h) ∧
+    (∀ w, s.fs = some w → ∀ h, w.bev.h.fin = some h → 0 ≤ h)
+```
+
+Unlike P3, the major's answers `a` are exposed (`MajorAns … a`), because the exceptional classes
+are properties of the answers (`a.b2`, `a.resid`), not of the leaf.
+
+New contract rows (draft; the sheets are not edited here):
+
+| id | Lean | Anchors at `69dd2182c` | Tag / assert |
+|---|---|---|---|
+| EV-8 (opened) | `RefConform.commitEv`, `.failEv` | direct accept S:12359-12364 (`refresh_derivatives_at` does not re-evaluate values, AES:769-770); SOC S:12338; failure step: `mj.ev_trial` set at S:11383 and committed at S:12364 | [R]. ASSERT (the sheet's, re-anchored) after S:12364: `constraint_violation_l1(st.ev) == mj.ctx.h_new` and `st.ev.f == mj.ctx.f_new`, bitwise |
+| EV-4 (opened) | `RefConform.hnn` | S:655-669 (a sum of absolute values and positive parts, NaN propagating) | [R]. No assert needed: nonnegativity is by construction |
+| **RS-22** (new) | `RS_22` | `h_r = constraint_violation_l1(ev_r)` S:8516, `st.ev = ev_r` S:8597, `resume_from_restoration(h_r)` S:8611 | [R]. ASSERT @ S:8611: `h_r == constraint_violation_l1(st.ev)` |
+
+### 2.3 P4a: the classification of every continuing leaf
+
+| Leaf (label) | Projection `proj s → proj s'` when no exceptional class fires | Why |
+|---|---|---|
+| `ACCEPT/f·COMMIT` (A1), `ACCEPT/h·COMMIT` (A2) | `RefStep.f` / `RefStep.h` at `stepLS (proj s').x pred` | the judge's tests (FC:51-110) are `FStep`/`HStep` of `P.strategy P.klvUpdate` with `η = σA` (`fStep_iff_code`, `hStep_iff_code` shape); the commit's evaluation is the judged one (EV-8); the h-type width is `klvUpdate` (FC:113) |
+| `ACCEPT/soc·COMMIT` (A3) | `RefStep` (trial-family reading) | judged on `socCtx`: the SOC point's values with the ORIGINAL `pred_df` (S:11729-11816; the merged `SqpTrustRegion` T1) |
+| `ACCEPT/slackReset·COMMIT` (A6, sub-driver only) | `RefStep` (trial-family reading) | judged on `srCtx` (S:11716-11773) |
+| `FAILURE_STEP/<v>·COMMIT` (F1) | `RefStep` (trial-family reading) | judged on `f1Ctx` (S:11373-11410); `fs = none` is in its gate (S:11375), so the bypass never applies |
+| `*_RESTORATION/resumed/…` (E2, F3, X2, X3) | `ResumeStep` from the requester | RS-8 re-base, RS-22; the requester's projection is the major's own when clean (the reject bookkeeping, `failFunnel` and `vOut.F` keep `τ` on every non-accepting verdict, `judge_tau_of_ne`) |
+| `REJECT_SHRINK` (X1), `ROUTED_RUNG` (F2), `LADDER_RUNG` (E1), `EQB_HANDOFF_ZERO` (Z0) | stay: `proj s' = proj s` | they move neither `x`, `ev` nor `τ` (`rejectShrink_frame`, `takeRung`, `eqbHandoffZero_frame`) |
+| `ACCEPT/zero·COMMIT` (A4) | **exceptional** `zeroStep` | unjudged (S:11590-11592, FH:451) |
+| any commit with the mode armed (A5, and the edge above) | **exceptional** `fullStep` | the bypass (FC:62-64) tests nothing |
+| `ROLLBACK/*` (N1, N2) | **exceptional** `rollback`, an undo (`rollback_undo`) | it returns to the previous commit's pre-commit projection |
+| the first measured major | **exceptional** `seed` (prelude) | `reset(h₀)` and the warm re-base write `τ` (S:9700-9727) |
+| a major whose prelude reverts | **exceptional** `wdRestore` (prelude) | `x, ev := best`, `τ := clampRebase(τ, h_best)` (S:9789-9840) |
+| a major whose build projects | **exceptional** `boxProject` | `x, ev` move (S:10314-10330), and the judge then reads `f_old` after B2 but `h_old` before it (P1 correction 4), so the commit is not a reference step from either point |
+
+```lean
+theorem sr2_major (hPK : PK P cfg.K) (hq : QP_14 O) (hr : RS_22 O) (hs : HNN s)
+    (h : MajorRef cfg O c s (.cont s') a) (hclean : ∀ e, ¬ ExcAt cfg c s a e) :
+    (c.commits = true → ∃ pr : ℝ,
+        RefStep (P.strategy P.klvUpdate) cfg.K.σA (stepLS (proj s').x pr) (proj s) (proj s')) ∧
+      (c.resumes = true → ResumeStep P cfg.rrr (proj s) (proj s')) ∧
+      (c.commits = false → c.resumes = false → proj s' = proj s)
+/-- The same from the post-prelude state: the seed and the watchdog revert are pre-moves. -/
+theorem sr2_major_post (hPK) (hq) (hr) (hs) (h : MajorRef cfg O c s (.cont s') a)
+    (hkf : a.kf = true)
+    (hmain : ¬ ExcAt cfg c s a .boxProject ∧ ¬ ExcAt cfg c s a .fullStep ∧
+      ¬ ExcAt cfg c s a .zeroStep) :
+    let m := preludeState cfg s a
+    (c.commits = true → ∃ pr, RefStep (P.strategy P.klvUpdate) cfg.K.σA
+        (stepLS (proj s').x pr) (proj m) (proj s')) ∧
+      (c.resumes = true → ResumeStep P cfg.rrr (proj m) (proj s')) ∧
+      (c.commits = false → c.resumes = false → proj s' = proj m)
+/-- The two pre-moves on the projection. The revert's re-base is exactly the clamped form of
+`SqpResumeClamped` (S:9838-9839). -/
+theorem prelude_proj (hPK : PK P cfg.K) (hs : HNN s) :
+    (s.started = true → ¬ WdRev cfg s a → proj (preludeState cfg s a) = proj s) ∧
+      (WdRev cfg s a → ∃ w, (seedState cfg s).fs = some w ∧
+        proj (preludeState cfg s a) =
+          ⟨(w.bx, w.bev), P.clampRebase (seedState cfg s).funnel.τ (measV w.bev).θ⟩)
+theorem hnn_step (hr : RS_22 O) (hs : HNN s) (h : MajorRef cfg O c s (.cont s') a) : HNN s'
+theorem resumeStep_reductionArm (h : ResumeStep P κr st st')
+    (hred : ∃ y, st'.x = y ∧ (measV y.2).θ ≤ κr * (measV st.x.2).θ) :
+    ReductionArm P κr (stepLS st'.x 0) st st'
+```
+
+The F1 entry deserves a sentence. The failure step is judged on its own trial with the same
+judge, and the commit installs the judged values. What is unusual about it is outside the
+projection: `λ` is kept and the radius does not grow. So it is a reference step. Its box excursion
+(P3, `exact_box_refuted_at_F1`) does not touch SR-2.
+
+### 2.4 P4b: the counts
+
+```lean
+/-- The seed happens on the first major only. -/
+theorem started_after_first (h0 : Init cfg (seq 0))
+    (hrun : ∀ k < N, MajorAns cfg O (leaf k) (seq k) (.cont (seq (k + 1))) (ans k)) :
+    ∀ k, 1 ≤ k → k ≤ N → (seq k).started = true
+/-- **At most one watchdog restore per solve** (design `wd_restore_le_one`). The count includes
+the run's last major, which may be terminal. -/
+theorem wd_restore_le_one (h0 : Init cfg (seq 0))
+    (hrun : ∀ k < N, MajorAns cfg O (leaf k) (seq k) (.cont (seq (k + 1))) (ans k))
+    (hlast : ∃ c r, MajorAns cfg O c (seq N) r (ans N)) :
+    ((Finset.range (N + 1)).filter (fun k => WdRev cfg (seq k) (ans k))).card ≤ 1
+/-- No restore without the warm full-step regime. -/
+theorem wd_needs_arming (h0 : Init cfg s₀) (hr : Reach cfg O s₀ s) (hw : WdRev cfg s a) :
+    cfg.warmIngest = true ∧ cfg.warmFullStep = true
+/-- Once started and disarmed, the mode never comes back. -/
+theorem fs_disarm_absorbing (hst : s.started = true) (hfs : s.fs = none)
+    (h : Major cfg O c s (.cont s')) : s'.started = true ∧ s'.fs = none
+/-- **The rollback is an undo**: it follows a commit and returns the projection to that
+commit's pre-commit (post-prelude, post-build) projection. -/
+theorem rollback_undo (h0 : Init cfg (seq 0))
+    (hrun : ∀ k < N, MajorAns cfg O (leaf k) (seq k) (.cont (seq (k + 1))) (ans k))
+    (hk : k < N) (hl : (leaf k).label = .ROLLBACK) :
+    ∃ j, k = j + 1 ∧ (leaf j).commits = true ∧
+      proj (seq (k + 1)) = proj (buildState (preludeState cfg (seq j) (ans j)) (ans j))
+```
+
+**The watchdog bound, checked at `69dd2182c`.** The proof reads three code facts:
+
+1. The mode is armed at ONE site, `st.full_step_funnel = funnel` (S:9742), inside
+   `if (!st.funnel_started)` (S:9700). `funnel_started` is written only there, to `true`
+   (S:9745; the declaration S:5443 is its only other occurrence).
+2. Both disarming sites clear the pointer: the revert (S:9840) and the resume (S:8615). Nothing
+   re-arms.
+3. The revert runs only with the pointer set (S:9756).
+
+So `fs` goes from `some` to `none` at most once along a run, and the revert is the only
+transition that does so in the prelude. `wd_needs_arming` adds that the arming needs
+`warm_state_ingest ∧ warm_full_step` (S:9739). The sub-driver never arms: its solve has no warm
+state (`sub.solve(wrapper, wrapper.start_point(), budget)`, S:8122), so the bound there is 0. The
+counter `watchdog_restores` (S:9873) is the assert channel.
+
+**The `FunnelStrategy::reset` change (`5b7da3e57`, FC:33) does not strengthen this bound. It is
+neutral to it, and it strengthens something else.** The bound reads `fs` and `started` only;
+`reset` writes neither, and it runs only at S:9701, under `¬funnel_started`. What the change
+closes is the case the bound does not see: the judge's bypass (`full_step_`) armed with NO watch
+(`fs = none`). Before the change, a `FunnelStrategy` object reused across two solves (a
+caller-supplied `make_strategy` returning the same object) entered the second solve with
+`full_step_` still true from the first. The whole second solve would then have run with the
+bypass on and no watchdog: unbounded untested commits, and no revert to count. The model excluded
+this by `Init`'s conjunct `funnel.full = false`, scoped to a fresh strategy (P1/P2 notes §7 item
+8). With the change, the first seed clears `full_step_`, so the mirror `fs.isSome ↔ funnel.full`
+holds on every state after the first seed whatever the strategy object's history. `Init`'s
+conjunct is then needed only for `s₀` itself, and the scope restriction on a reused strategy
+object can be dropped at the re-pin. P4's `fullStep` class (bypass ⇔ armed watch) relies on the
+mirror, so the change widens the scope in which P4's classification is faithful. It does not
+change any P4 statement.
+
+### 2.5 P4c: the regime hypotheses and the run-level discharge
+
+**The exceptional classes, per solve.**
+
+| Class | Bound per solve | Status |
+|---|---|---|
+| `seed` | exactly the first major | **[provable]** `started_after_first` |
+| `wdRestore` | ≤ 1, and 0 unless `warmIngest ∧ warmFullStep` | **[provable]** `wd_restore_le_one`, `wd_needs_arming` |
+| `rollback` | not bounded by itself; each one undoes the commit before it | **[provable]** `rollback_undo`; erased pairwise (`erase_run`) |
+| `fullStep` | 0 unless `warmIngest ∧ warmFullStep`; otherwise no bound independent of the budget, because each new best resets the window (S:9764-9771) | **Rg-FS**: eventually `fs = none`. [provable] that it is absorbing once reached (`fs_disarm_absorbing`) and free in the cold regime; **[Hyp]** in the warm full-step regime |
+| `zeroStep` | none found | **Rg-Z**: eventually no zero-step commit. **[Hyp]**, a code fact (the zero-step test FP-7 reads the QP's step) |
+| `boxProject` | none found | **Rg-B2**: eventually no B2. **[Hyp]**, a code fact (B2 needs a non-finite subproblem at a point outside the box by rounding, S:10314-10315) |
+
+```lean
+def Regime (cfg : Cfg) (c : Leaf) (s : DState σ) (a : Ans σ) : Prop :=
+  ¬ ExcAt cfg c s a .boxProject ∧ ¬ ExcAt cfg c s a .zeroStep ∧ ¬ ExcAt cfg c s a .fullStep
+inductive StepCls | ref | stay | undo
+
+/-- **SR-2 on one solve (prefix form).** From `K₀` on (past the seed and the one revert, in the
+regime), every major is a reference step, a resume, a stay, or an undo of the step before it. -/
+theorem sr2_prefix (hPK : PK P cfg.K) (hq : QP_14 O) (hr : RS_22 O) (h0 : Init cfg (seq 0))
+    (hnn0 : HNN (seq 0))
+    (hrun : ∀ k < N, MajorRef cfg O (leaf k) (seq k) (.cont (seq (k + 1))) (ans k))
+    (hK : 1 ≤ K₀) (hwd : ∀ k, K₀ ≤ k → k < N → ¬ WdRev cfg (seq k) (ans k))
+    (hreg : ∀ k, K₀ ≤ k → k < N → Regime cfg (leaf k) (seq k) (ans k))
+    (hK0 : K₀ < N → (leaf K₀).label ≠ .ROLLBACK) :
+    ∃ (cls : ℕ → StepCls) (pr : ℕ → ℝ), ∀ k, K₀ ≤ k → k < N →
+      (cls k = .ref →
+        RefStep (P.strategy P.klvUpdate) cfg.K.σA (stepLS (proj (seq (k + 1))).x (pr k))
+          (proj (seq k)) (proj (seq (k + 1))) ∨
+        ((leaf k).resumes = true ∧ ResumeStep P cfg.rrr (proj (seq k)) (proj (seq (k + 1))))) ∧
+      (cls k = .stay → proj (seq (k + 1)) = proj (seq k)) ∧
+      (cls k = .undo → K₀ < k ∧ cls (k - 1) = .ref ∧ proj (seq (k + 1)) = proj (seq (k - 1)))
+
+/-- Erasing stays and undone pairs from a classified sequence leaves a run of `R`. -/
+theorem erase_run {T : Type} (R : T → T → Prop) (E : ℕ → T) (cls : ℕ → StepCls) (N : ℕ)
+    (href : ∀ k < N, cls k = .ref → R (E k) (E (k + 1)))
+    (hstay : ∀ k < N, cls k = .stay → E (k + 1) = E k)
+    (hundo : ∀ k < N, cls k = .undo → ∃ j, k = j + 1 ∧ cls j = .ref ∧ E (k + 1) = E j) :
+    ∃ (M : ℕ) (ι : ℕ → ℕ), ι 0 = 0 ∧ ι M ≤ N ∧ E (ι M) = E N ∧
+      (∀ j < M, ι j < ι (j + 1)) ∧ ∀ j < M, R (E (ι j)) (E (ι (j + 1)))
+
+/-- The unbounded-budget idealization: each major may carry its own `maxIter`. -/
+def UMajorRef (cfg : Cfg) (O : Oracles σ) (c : Leaf) (s : DState σ) (r : Outcome σ)
+    (a : Ans σ) : Prop :=
+  ∃ M : ℕ, MajorRef { cfg with maxIter := M } O c s r a
+
+/-- **SR-2, the `hstep` of the merged capped theorems, on the idealized infinite run.** After
+erasing stays and undone pairs, infinitely many steps remain, each from `K₁` on a reference step
+of the published funnel at the run-built data or a capped resume. -/
+theorem sr2_unbounded (hv : cfg.Valid) (hΔmax : cfg.Δmax < ⊤) (hPK : PK P cfg.K)
+    (hq : QP_14 O) (hr : RS_22 O) (on : σ.Eqb → Bool) (h0 : Init cfg (seq 0)) (hnn0 : HNN (seq 0))
+    (hrun : ∀ k, UMajorRef cfg O (leaf k) (seq k) (.cont (seq (k + 1))) (ans k))
+    (heqb : ∀ k, EqbConform on cfg (seq k) (ans k))
+    (hreg : ∀ k, K₀ ≤ k → Regime cfg (leaf k) (seq k) (ans k)) :
+    ∃ (ι : ℕ → ℕ) (pr : ℕ → ℝ) (Rs : ℕ → Prop) (K₁ : ℕ), StrictMono ι ∧
+      (∀ j ≥ K₁,
+        RefStep (P.strategy P.klvUpdate) cfg.K.σA
+            (runLS (fun i => (proj (seq (ι i))).x) pr) (proj (seq (ι j))) (proj (seq (ι (j + 1)))) ∨
+          (Rs j ∧ ResumeStep P cfg.rrr (proj (seq (ι j))) (proj (seq (ι (j + 1)))))) ∧
+      (∀ n, ((Finset.range n).filter Rs).card ≤ cfg.maxEntries) ∧
+      (∀ k, ∃ j, k ≤ ι j)
+
+/-- The merged capped theorem with the resume relation generalized. Its proof
+(`eventually_of_count_le` then `resume_finite_theorem1`) never reads the `HvenResume` clause,
+so any relation `Q` works. -/
+theorem capped_outcome_eventual_gen (P : FunnelParams) (η : ℝ) (D : LSData X) (hη : 0 < η)
+    {Q : St X ℝ → St X ℝ → Prop} {R : ℕ → Prop} [DecidablePred R] (Mcap : ℕ)
+    {seq : ℕ → St X ℝ} {K₀ : ℕ}
+    (hstep : ∀ k ≥ K₀, RefStep (P.strategy P.klvUpdate) η D (seq k) (seq (k + 1)) ∨
+      (R k ∧ Q (seq k) (seq (k + 1))))
+    (hcap : ∀ n, ((Finset.range n).filter R).card ≤ Mcap)
+    (hbdd : ∃ L, ∀ k, L ≤ (curM D (seq k)).φ) : Tendsto (hSeq D seq) atTop (𝓝 0)
+
+/-- The composition: on the idealized run, in the regime, with `f` bounded below, `h → 0` along
+the erased run. -/
+theorem sr2_h_tendsto (hv : cfg.Valid) (hΔmax : cfg.Δmax < ⊤) (hPK : PK P cfg.K)
+    (hσA : 0 < cfg.K.σA) (hq : QP_14 O) (hr : RS_22 O) (on : σ.Eqb → Bool)
+    (h0 : Init cfg (seq 0)) (hnn0 : HNN (seq 0))
+    (hrun : ∀ k, UMajorRef cfg O (leaf k) (seq k) (.cont (seq (k + 1))) (ans k))
+    (heqb : ∀ k, EqbConform on cfg (seq k) (ans k))
+    (hreg : ∀ k, K₀ ≤ k → Regime cfg (leaf k) (seq k) (ans k))
+    (hL1 : ∃ L, ∀ k, L ≤ (measV (seq k).ev).φ) :
+    ∃ ι : ℕ → ℕ, StrictMono ι ∧
+      Tendsto (fun j => (measV (seq (ι j)).ev).θ) atTop (𝓝 0)
+```
+
+Why `sr2_unbounded` needs `Δmax < ⊤` and `EqbConform`: infinitely many erased-kept steps need
+the stays and the undone pairs to be finite between two kept steps. Stays are bounded by
+`stay_run_bounded` (which takes both). Undone pairs at one point halve the snapshot's radius
+each time (the snapshot is taken BEFORE the growth, S:12292, and the rollback writes
+`shrunk(r.Δ)`, S:9584), so after finitely many the rollback is refused (`RB`), which is terminal.
+
+### 2.6 Annotations and discharges
+
+| Statement | Tag | Why |
+|---|---|---|
+| `sr2_major`, `sr2_major_post` | [provable], conditional on `PK`, QP-14, RS-22, EV-4/EV-8 (`RefConform`), `HNN` | a 26-way split through `runMajor_sound`. The ref case is `fStep_iff_code`/`hStep_iff_code` in the driver's terms; the width uses `commit_width`; the stays use the P2 frames |
+| `prelude_proj`, `hnn_step` | [provable] | `watchState` transcription; `hnn_step` by the write census of `ev` (commit, resume, B2, rollback, revert) |
+| `resumeStep_reductionArm` | [provable] | definitional |
+| `started_after_first`, `wd_restore_le_one`, `wd_needs_arming`, `fs_disarm_absorbing` | [provable], unconditional on the model | the three code facts above; `Init` gives `fs = none`, `started = false` |
+| `rollback_undo` | [provable] | `rollback_armed_only_by_commit`, the snapshot written by `commitState`, and `retract` of the committed funnel restores the pre-judge `τ` (every judge call in a major starts from the post-prelude `τ`: rejects keep it, `judge_tau_of_ne`) |
+| `sr2_prefix`, `erase_run` | [provable], conditional on `Regime` | `erase_run` is combinatorics on a stack |
+| `sr2_unbounded`, `sr2_h_tendsto` | [provable], CONDITIONAL SCHEMA over the idealization; Rg-B2, Rg-Z and (warm) Rg-FS are **[Hyp]** | erasure is infinite by the stay and undo budgets; the cap by `entries_le_max`; `capped_outcome_eventual_gen` closes |
+| `capped_outcome_eventual_gen` | [provable] | the merged proof, verbatim |
+| Rg-B2, Rg-Z, Rg-FS (warm regime) | **[empirical]** | code facts, not provable from the model; see the assert plan below |
+
+**Merged theorems discharged or restated.**
+
+- `SqpResume.sqp_capped_resume_outcome_of_eventual_reference_steps` (:370): its `hstep` is
+  discharged on the erased idealized run by `sr2_unbounded`, with `D := runLS …`,
+  `η := σA`, `R := Rs`, `Mcap := maxEntries`, provided the resume clause is read through
+  `capped_outcome_eventual_gen` (the merged statement names `HvenResume P O εf κr D`, whose
+  `ResumeObs` must be a function of the point; the sub-solve's `noClaim`/`unstopped` are not, so
+  the merged form is not instantiated directly). Its `hcap` is discharged by
+  `entries_le_max_reach`.
+- `SqpResume.sqp_capped_resume_outcome_of_reference_steps` (:351): discharged only for runs with
+  no exceptional class at all, i.e. `K₀ = 0`; with the seed always present that is the run
+  started after the first major. In practice the eventual form above is the one that applies.
+- `FunnelConvergence.resume_finite_theorem1` (:354): its `hstep` holds on the erased run past
+  the last resume (which exists by the cap).
+- `SqpResume.reduction_theorem1` (:282), `SqpResumeClamped.reduction_run_never_widens` (:196):
+  discharged on the erased run from `K₁` under ONE more hypothesis, **Rg-RA**: every resume on
+  the tail is a reduction-arm resume (`resumeStep_reductionArm`). Which arm fires is the
+  sub-solve's answer, so Rg-RA is **[empirical]** (TRACE: RS-7's `feasible_resume`,
+  `reduction_resume` at S:8611). Their `h0` (membership at the tail start) holds when the tail
+  starts after a reference step (`klv_refStep_member`).
+- `SqpResumeClamped` code hypotheses: **K3** (a widening resume needs a transition outside the
+  reference set) is discharged by the classification: the outside transitions are exactly
+  `{seed, wdRestore, boxProject, fullStep, zeroStep}` plus undone commits. The watchdog's member
+  of that set re-bases CLAMPED (`prelude_proj`), so it never widens; the others leave `τ`
+  untouched. **K2** is about the conform candidate (`ClampedResume`), which is not shipped code;
+  it is not discharged.
+- README model–code item 16: the enumeration it asks for is `sr2_major` plus the class table
+  (§2.5). Item 16's "watchdog restore at most once per solve" is `wd_restore_le_one`.
+
+### 2.7 Rule 6 (witnesses), rule 7 (gaps), vacuity, and what P4 does not cover
+
+**Witness plan** (extending `SqpDriverP2Model`):
+
+1. `sr2_major` on the P2 run's majors: the X1 at `x = 0` (stay), the accepts `0 → ½ → ¾`
+   (h-type reference steps; non-degenerate: every QP step is inside its radius), the reduction
+   resume of `p2_accept_between` (`ResumeStep.reduction`). Conformance: `evC` equal to the judged
+   values, which the P2 answers already choose.
+2. `wd_restore_le_one`, attained: a new two-major warm witness on `cmCfg` with
+   `warmIngest ∧ warmFullStep`, residual growing twice, so the revert fires once (count = 1). Also
+   a cold run (count = 0, `wd_needs_arming`).
+3. `rollback_undo`: `cm_majorRb` (exists; DEGENERATE in its `kf` reading).
+4. `erase_run`: a five-step sequence with one stay and one undo.
+5. `sr2_unbounded`, `sr2_h_tendsto`: an INFINITE lifted run on the P2 problem
+   (`f = (1-2x)²`, `c = 1-x`), `x_{k+1} = (1 + x_k)/2` from `x = ½`, every major an h-type accept
+   (`f` rises, so `pred < 0` and switching fails; `h` halves, so `h ≤ β τ` holds after the update),
+   major `k` carrying `maxIter := k + 1`. Rg-B2, Rg-Z and Rg-FS hold on it. NON-DEGENERATE if each
+   QP step fits its radius; to check when written.
+6. `capped_outcome_eventual_gen`: through 5.
+
+**Regimes not exercised** (rule 5): a warm full-step run whose mode stays armed (Rg-FS failing);
+B2 inside a run; an SOC, slack-reset or failure-step commit as a reference step; a
+feasibility-arm resume; the all-rows continuation.
+
+**Rule 7 gaps**, repeated in every docstring that claims code behaviour:
+
+- ℝ width (FP-11) and ℝ `h` (FP-9); `measV` reads `Rd.toR`, so a NaN reads 0. No judged path
+  reads a NaN (FC:51-52); a resume's `h_r` is finite under `kktFin` (KM-2 [I]).
+- **The trial-family reading.** `α` is an index, not a step size. The KLV switching test does not
+  read `α`, so the reading is sound for the funnel. It would NOT be for a W&B05 (9) switching test
+  (`α^{1-s_f}`); the filter strategy (IF-2) does not inherit SR-2.
+- `σA` is the Armijo constant `η` (H1; `kFunnelSigma`, FH:98).
+- The run is in engine units (column scaling); `h` and `f` are the engine's.
+- QP-15 (now enforced, §0.3) is what makes "an optimal answer has a step" hold, through
+  QP-14 in `runMajor_sound`.
+- **The idealization.** `UMajorRef` lets every major carry its own iteration budget. No shipped
+  solve is an infinite run; the restoration sub-solve's budget input (`subIn`) differs between a
+  solve and its lift, so the lift is not "the same solve, longer". The asymptotic conclusions are
+  about the idealized driver.
+- Scope: `strategy = FunnelStrategy`, the production build, exception unwinding out of scope.
+
+**Vacuity check.**
+
+- `sr2_major`'s `hclean` and `RefConform` are satisfiable (item 1). `PK` is satisfiable at the
+  shipped constants (`cmK` satisfies `FunnelParams`' positivity fields).
+- `sr2_prefix`: prefix-only, `K₀ = 1` on the P2 run.
+- **`sr2_unbounded`, `sr2_h_tendsto`: an infinite hypothesis.** Over `Major cfg` for one `cfg`
+  it would be unsatisfiable (`cont_run_length_le`), which is why the lift is there. The lift is
+  satisfiable only if item 5 is built; until then the two theorems are NOT WITNESSED and must
+  say so.
+- `wd_restore_le_one`: non-vacuous only with a witness attaining 1 (item 2).
+- Rg-RA (for `reduction_theorem1`) and the warm Rg-FS are satisfiable on item 5 trivially (no
+  resume, no mode). A run that satisfies Rg-RA with a resume is item 1's.
+
+**What P4 does not cover.**
+
+- Finite solves' convergence: a shipped solve is finite; P4 gives the prefix classification and
+  the idealized limit, not a rate or a stopping guarantee.
+- The radius, `λ`, the book beyond the cap, and the returned point.
+- Whether B2, zero-step commits or (warm) full-step commits recur: Rg-B2, Rg-Z, Rg-FS stay
+  hypotheses.
+- Which resume arm fires (Rg-RA).
+- The commit-indexed, radius-indexed run of `CriticalityRun` (P5).
+- The undone commits' own points: `h → 0` is along the erased run, which skips them.
+- The filter strategy.
+
+### 2.8 Where the experimental keys matter for P4
+
+| Statement | `trust_region_shrink_to_step` on | `trust_region_reset` on |
+|---|---|---|
+| `sr2_major`, `sr2_major_post`, `prelude_proj`, `hnn_step` | UNCHANGED: `proj` has no radius; the reject and rollback write only `Δ` | UNCHANGED: S:12322 and S:6194 write only `Δ` |
+| `wd_restore_le_one`, `wd_needs_arming`, `fs_disarm_absorbing`, `started_after_first` | UNCHANGED | UNCHANGED: the watchdog keeps `Δ` (S:9855-9871) and neither key writes `fs` |
+| `rollback_undo` | UNCHANGED in form. The rollback's ADMISSION changes (S:9566-9567 reads `rejection_hits_floor(r.Δ, r.step_inf)`), so which majors roll back changes | UNCHANGED |
+| `sr2_prefix`, `erase_run` | UNCHANGED | UNCHANGED |
+| `sr2_unbounded`, `sr2_h_tendsto` | statement UNCHANGED and TRUE; **proof changes (KEY)**: the undo budget reads `rejected(r.Δ, r.stepInf) ≤ shrunk(r.Δ)` and the stay budget reads `rejected ≤ shrunk` (§0.4's `halvingBudget` variant) | statement UNCHANGED and TRUE; **proof changes (KEY)**: the undo budget needs the order "snapshot (S:12292) before growth and reset (S:12313-12322)", so a commit-rollback pair still halves the snapshot radius even though the commit lifts `Δ` to `restart` |
+| Rg-Z, Rg-B2 | form UNCHANGED | form UNCHANGED; **KEY**: plausibility moves, since a start radius `≥ restart` makes radius-limited steps rarer, and the zero-step test needs `¬regionLimited` |
+
+No P4 statement is false under either key.
+
+### 2.9 Type-check status
+
+All 34 declarations of §2.2-§2.5 (18 definitions and types, 16 theorems) type-check with `sorry` bodies
+against `GlobalizationProofs.SqpDriverStay`, `SqpDriverBookPrefix`, `SqpDriverInvariants`,
+`SqpDriverRollback` and `SqpResumeClamped` (scratch file outside the repository; `lake env lean`,
+2026-12-17), with no error. Corrections made before this draft:
+
+1. `sr2_prefix` gained `hK0`: without it, a rollback at `K₀` undoes a commit before the regime
+   starts, and no class fits it.
+2. `fullStep` is keyed on the armed watch, not on the leaf kind (§2.2).
+
+### 2.10 Estimate
+
+| Item | Lines |
+|---|---|
+| definitions, `sr2_major` (26-way split), `prelude_proj`, `hnn_step` | ≈450 |
+| counts (`wd_restore_le_one` and companions, `rollback_undo`) | ≈200 |
+| `erase_run`, `sr2_prefix` | ≈200 |
+| `sr2_unbounded` (erasure infinite: stay and undo budgets), `capped_outcome_eventual_gen`, `sr2_h_tendsto` | ≈350 |
+| rule 6 witnesses (§2.7; the infinite lifted run is most of it) | ≈350 |
+| **P4 total** | **≈1,550** |
 
 ## §3 P5 — to follow
