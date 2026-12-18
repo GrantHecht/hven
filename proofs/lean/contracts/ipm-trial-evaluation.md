@@ -1,12 +1,12 @@
 # Contract sheet: `TrialEv`, the IPM trial-point evaluation (O-1 at trial points)
 
-Code pin `f6d11276a` (re-anchored 2026-12-17 from `d1b883faf`, itself re-pinned from `f651ed1f8`; per-row triage below; the re-anchor is recorded in `README.md`, IPM section). Status: P0,
+Code pin `907091f84` (re-anchored 2026-12-17 from `d1b883faf`, itself re-pinned from `f651ed1f8`; per-row triage below; the re-anchor is recorded in `README.md`, IPM section). Status: P0,
 REVIEWED 2026-12-17 (with P1). Abbreviations are in `README.md` (IPM section); the paths are
-unchanged at `f6d11276a`. Also used here: BM = `include/hven/detail/barrier/barrier_math.h`,
+unchanged at `907091f84`. Also used here: BM = `include/hven/detail/barrier/barrier_math.h`,
 CTX = `include/hven/detail/ipm/solver_context.h`, EEL = `include/hven/detail/ipm/eval_error_log.h`,
 REG = `include/hven/detail/core/experimental_registry.h`.
 
-**Covered settings at `f6d11276a`.** `acceptance_mode ∈ {kFilter, kFunnel}` with every experimental
+**Covered settings at `907091f84`.** `acceptance_mode ∈ {kFilter, kFunnel}` with every experimental
 key at its resolved 0.2.1 default (`ipm.line_search_alpha_min`, `ipm.barrier_model_slope`,
 `ipm.monotone_barrier`, `ipm.slack_reset_rule = 2` and the other keys on, REG:136-299; resolution
 OCI:134-183). `restoration_mode`, `watchdog`, `max_second_order_corrections`,
@@ -60,7 +60,7 @@ def softTrial  (i : SoftIn) (reduced : Bool) : Prop := TE_10 i reduced
 The ladder consumes `ans : ℕ → Rung` with `∀ j < (rungs tested), trialEv (in j) (ans j)`; the
 model then quantifies over every such sequence.
 
-## C++ anchors (verified at `d1b883faf`, re-anchored to `f6d11276a`)
+## C++ anchors (verified at `d1b883faf`, re-anchored to `907091f84`)
 
 - Trial evaluator: IG:813-891 (point IG:823; assemble IG:826-832; screen IG:833; elastic α
   IG:844-845; restoration seam IG:846-851; slack completion IG:853-867, kernel BM:73-97; barrier

@@ -5,7 +5,7 @@ import GlobalizationProofs.IpmDriverModelProofs
 # IPM driver model, P1: the ladder, cap, chain, dispatch and commit-census theorems
 
 **Status: PROVED; REVIEWED 2026-12-17.** The §4 items of `notes/ipm-driver-p1-statements.md` (pin
-`f6d11276a`) that live on the definitions of `IpmDriverStep`: items (13)–(18), (20), (21),
+`907091f84`) that live on the definitions of `IpmDriverStep`: items (13)–(18), (20), (21),
 (24)–(28), (30), (31), (35)–(38) and the consistency model (40), twenty theorems. With the
 seventeen of `IpmDriverModelProofs` they are the 37 of §4. Each carries its §4 signature verbatim,
 except for hypotheses dropped (all dated 2026-12-17). Five are dropped because the proofs do not read
@@ -19,7 +19,7 @@ strengthened (the SOC clause's watchdog and cap guards, no ladder event without 
 one θ outside a nested phase): of the §4 proofs only (40)'s changed for it (re-witnessed); the drops
 changed the proofs of (14)–(16), (27), (30) and one call in (31). One witness is added:
 `consistency_ls_failure_refused`. File abbreviations (IS, IG, ISOC, IRS, FSR, OPT) are in
-`contracts/README.md` (IPM section); every anchor is at `f6d11276a` (re-anchored 2026-12-17 from `d1b883faf`; `contracts/README.md`, IPM section, records the re-anchor). Kind (A) where a theorem
+`contracts/README.md` (IPM section); every anchor is at `907091f84` (re-anchored 2026-12-17 from `d1b883faf`; `contracts/README.md`, IPM section, records the re-anchor). Kind (A) where a theorem
 reads a transcribed code expression (`ladder`, `chainRun`, `dispatch`, the cap operations), kind
 (B) otherwise: theorems about the transcription, not claims that a solver run does anything.
 
@@ -1008,7 +1008,7 @@ theorem armed_after_commit (z : StepIn) (hz : z.wf)
 
 /-! ## The commit census and the failure exit (§4 (31), (35)–(38)) -/
 
-/-- **(31)** Commit-α census (the IC-1 successor at `f6d11276a`): no arm commits an untested rung.
+/-- **(31)** Commit-α census (the IC-1 successor at `907091f84`): no arm commits an untested rung.
 Every commit with α > 0 is a tested and accepted rung (`j = 0` or admitted), the `kNone` step, the
 tiny step (untested by design, WB06 §3.9), the soft step (WB06 §3.3.2), a tested and accepted
 correction `k < max_soc`, or the watchdog's relaxed commit of the first trial; there is no

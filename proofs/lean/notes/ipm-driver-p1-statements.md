@@ -3,17 +3,17 @@
 Status: **STATEMENTS PROVED. REVIEWED 2026-12-17.** All 37 live items of §4 were proved on 2026-12-17:
 (1)–(12) and (39) in `GlobalizationProofs/IpmDriverModelProofs.lean`, the other twenty in
 `GlobalizationProofs/IpmDriverStepProofs.lean` (§4A).
-Code pin `f6d11276a`, the 0.2.1 release candidate (re-anchored 2026-12-17 from `d1b883faf`, itself
+Code pin `907091f84`, the 0.2.1 release candidate (re-anchored 2026-12-17 from `d1b883faf`, itself
 re-pinned from `f651ed1f8`; per-item triage in §1A). Every anchor was read with
-`git show d1b883faf:<path>` and moved to `f6d11276a` through the diff; the changed ranges were
-re-read there (`../contracts/README.md`, IPM section, "Re-anchor to `f6d11276a`": no P1 statement
+`git show d1b883faf:<path>` and moved to `907091f84` through the diff; the changed ranges were
+re-read there (`../contracts/README.md`, IPM section, "Re-anchor to `907091f84`": no P1 statement
 changes). File abbreviations are in `../contracts/README.md` (IPM
 section): IS = `src/ipm/ipm_solver.cpp`, IG = `src/ipm/ipm_solver_globalization.cpp`; the paths are
 unchanged from `f651ed1f8`. Tags: **[R]** read at the anchor, **[I]** inferred from read code, with
 the reasoning given. Papers are cited by equation or section number only: WB06 = Wächter and
 Biegler 2006; KLV 2026 = Kiessling, Leyffer and Vanaret 2026.
 
-**Scope at `f6d11276a`.** As in the six re-pinned contract sheets (commit `9a87bd27a`):
+**Scope at `907091f84`.** As in the six re-pinned contract sheets (commit `9a87bd27a`):
 `acceptance_mode ∈ {kFilter, kFunnel}`, every experimental key at its resolved 0.2.1 default, so
 `ipm.line_search_alpha_min` and `ipm.monotone_barrier` are on (REG:136, 299). `restoration_mode`,
 `watchdog`, `max_second_order_corrections`, `max_extended_backtracks` and the line-search mode stay
@@ -137,7 +137,7 @@ theorems (items 9 and 11 give three each); with the 11 unchanged, the live set i
 
 ## 1B. What bounds the quantities that depended on the number of entries
 
-Stated plainly, at `f6d11276a` (as at `d1b883faf`), in scope:
+Stated plainly, at `907091f84` (as at `d1b883faf`), in scope:
 
 - **Restoration entries per phase.** For the **nested** strategy the entry guard counts
   `entries − returned` against `max_restoration_entries` (IRS:119-123; `note_returned` at the
@@ -890,7 +890,7 @@ theorem funnel_no_clears (A0 : AccS) (τ τs τr : WithTop ℝ) (c : Core)
 
 -- (5) RESTATED.
 -- PROVED 2026-12-17 (IpmDriverModelProofs; REVIEWED 2026-12-17).
-/-- F-2 at `f6d11276a`: a resume that finds `init = false` is followed, at the next test, by the
+/-- F-2 at `907091f84`: a resume that finds `init = false` is followed, at the next test, by the
 lazy initialization. The filter's LIST, success counter and attribution flag are emptied but its
 clear budget is KEPT (IG:2571-2576: `θinit` was set just before, IG:2283-2288, SA:213-215); the
 funnel's re-based width is replaced by `max(100, 1.25·θ₀)` (IG:2376-2378) unless a μ-event of the
@@ -905,7 +905,7 @@ theorem lazy_wipe_after_testless_episode (A B : AccS) (x : Meas) (θ0 : ℝ)
 
 -- (6) RESTATED; amended 2026-12-17 (an episode trace `es` added; second conjunct added; see §2A).
 -- PROVED 2026-12-17 (IpmDriverModelProofs; REVIEWED 2026-12-17).
-/-- F-3 at `f6d11276a`. The μ-event route is closed: a μ-event keeps a finite width
+/-- F-3 at `907091f84`. The μ-event route is closed: a μ-event keeps a finite width
 (IG:2391-2394). The route left: an entry before the phase's first test stashes `⊤` (the phase
 reset set it, IG:2398), the episode keeps the stash, and the exit re-base keeps `⊤`
 (IG:2535-2536). The `⊤` is read after the exit when the episode left `init` set (it made a test)
@@ -940,7 +940,7 @@ theorem enters_P0_form_fails (N : ℕ) :
 
 -- (10) RESTATED.
 -- PROVED 2026-12-17 (IpmDriverModelProofs; REVIEWED 2026-12-17).
-/-- **IF-1 at `f6d11276a`, trace form.** Clears in one phase ≤ 5·(1 + E_f) + R. μ-events no
+/-- **IF-1 at `907091f84`, trace form.** Clears in one phase ≤ 5·(1 + E_f) + R. μ-events no
 longer open an epoch (the budget is the phase's: IG:2573-2575, 2584-2593; SA:213-215; `θinit`
 survives a μ-event, IG:2193-2194); each entry opens one fresh budget (SA:186-191 → IG:2592-2593);
 a resume puts the stashed one back (IG:2877); a retraction gives back at most one (IG:2744-2749). -/
@@ -1098,7 +1098,7 @@ theorem armed_after_commit (z : StepIn) (hz : z.wf)
     z.finalA.core.armed = true ↔
       ((∃ j, z.res.cls = .strategyAccept j) ∨ ∃ k, z.res.cls = .socAccept k)
 
--- ── The commit census and the failure exit (IC-1/F3 at f6d11276a) ──
+-- ── The commit census and the failure exit (IC-1/F3 at 907091f84) ──
 
 -- (31) RESTATED.
 -- PROVED 2026-12-17 (IpmDriverStepProofs; REVIEWED 2026-12-17).
@@ -1403,7 +1403,7 @@ the SOC correction loop an oracle (`socGo` returns a `LadderRes` constrained by 
 −110; (b) move the cap to P2 beside the rollback trigger: about −70; (c) drop the RULE-LEVEL
 `enters_P0_form_fails` and keep the falsity in prose: about −20.
 
-## 8. Findings and design corrections from the `f651ed1f8` text, at `d1b883faf` (anchors at `f6d11276a`)
+## 8. Findings and design corrections from the `f651ed1f8` text, at `d1b883faf` (anchors at `907091f84`)
 
 1. IpmConformed's F-1 wording: **obsolete** (no exhaustion commit, IS:5926-5968).
 2. **Phantom registration**: **still applies**, re-anchored (IS:5574-5609, 5642-5643; KD-6); now also
@@ -1426,9 +1426,9 @@ the SOC correction loop an oracle (`socGo` returns a `LadderRes` constrained by 
 ## 9. Disclosures recorded at this re-pin (2026-12-17)
 
 Already known and recorded elsewhere, not re-reported: the rollback does not restore
-`slack_relaxation_` (fixed at `62980eda2`, in `f6d11276a`); the soft test reads `eval_mu` (fixed at
-`59a035b63`, in `f6d11276a`: it reads `step_mu` under the key, TE-10); stale "default off" comments
-at IS:3733-3735, 3742-3743, 3745-3746 (fixed at `c0c9f163f`, in `f6d11276a`); the cap floor's units (`rollback_admitted_after_accept`); returned nested phases are uncounted
+`slack_relaxation_` (fixed at `62980eda2`, in `907091f84`); the soft test reads `eval_mu` (fixed at
+`59a035b63`, in `907091f84`: it reads `step_mu` under the key, TE-10); stale "default off" comments
+at IS:3733-3735, 3742-3743, 3745-3746 (fixed at `c0c9f163f`, in `907091f84`); the cap floor's units (`rollback_admitted_after_accept`); returned nested phases are uncounted
 (§1B).
 
 New, none outcome-changing as far as P1 can see:
@@ -1460,7 +1460,8 @@ New, none outcome-changing as far as P1 can see:
    flag set, which preserves the exit re-base (`lazy_wipe_after_testless_episode`).
 8. **More stale "default off" comments** beyond the known ones: IG:1181-1183 and SA:105-112 still
    describe `ipm.line_search_alpha_min` as off by default; it resolves on (REG:136). At
-   `f6d11276a` IG:1181-1183 is fixed (`c0c9f163f`); SA:105-112 is unchanged and still stale.
+   `907091f84` both are fixed: IG:1181-1183 by `c0c9f163f`, SA:105-112 by the comment-only
+   commit that makes `907091f84` (the same eight lines reworded; no line moves).
 9. **Retraction after a soft step on an all-un-evaluable ladder** retracts an earlier iteration's
    accept (`armed_after_commit`'s `htest`; unchanged from `f651ed1f8`).
 

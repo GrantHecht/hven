@@ -1,10 +1,10 @@
 # Contract sheet: floating-point evaluation of the IPM ladder, cap and acceptance arithmetic
 
-Code pin `f6d11276a` (re-anchored 2026-12-17 from `d1b883faf`, itself re-pinned from `f651ed1f8`; per-row triage below; the re-anchor is recorded in `README.md`, IPM section). Status: P0,
+Code pin `907091f84` (re-anchored 2026-12-17 from `d1b883faf`, itself re-pinned from `f651ed1f8`; per-row triage below; the re-anchor is recorded in `README.md`, IPM section). Status: P0,
 REVIEWED 2026-12-17 (with P1). Abbreviations are in `README.md` (IPM section); the paths are
-unchanged at `f6d11276a`. Also used here: AM as in the README, SA likewise.
+unchanged at `907091f84`. Also used here: AM as in the README, SA likewise.
 
-**Covered settings at `f6d11276a`.** As in `ipm-trial-evaluation.md`; in particular
+**Covered settings at `907091f84`.** As in `ipm-trial-evaluation.md`; in particular
 `ipm.line_search_alpha_min` is on, which turns on the round-off relaxation of the acceptance
 comparisons, the funnel's published width update and switching condition, and the filter's A-7
 augmentation (IS:1271-1284). Row ids carry their class; OBSOLETE and SUPERSEDED rows are one line
@@ -20,7 +20,7 @@ gap** that every theorem docstring citing the row must repeat (PROCESS rule 7).
 
 **The build regime is part of the contract.** Release builds default to
 `HVEN_FP_MODE=SAFER_FAST`: `-ffast-math -fno-finite-math-only` (CML:120-134; CMK:280-303, where
-`FP_FLAGS` are appended to `RELEASE_FLAGS` only; both unchanged at `f6d11276a`). So Release allows
+`FP_FLAGS` are appended to `RELEASE_FLAGS` only; both unchanged at `907091f84`). So Release allows
 reassociation, reciprocal-for-division and FMA contraction, while still honouring NaN and ∞; Debug
 builds carry no FP flags. Rows that depend on codegen say so and are tagged [I].
 
@@ -34,7 +34,7 @@ def wconv (κ : ℝ) : WithTop ℝ → ℝ → WithTop ℝ | ⊤, _ => ⊤ | (a 
 -- θ, φ and the filter entries are ℝ; the code's NaN/±∞ cases are disclosed (IFP-5, IFP-6).
 ```
 
-## C++ anchors (verified at `d1b883faf`, re-anchored to `f6d11276a`)
+## C++ anchors (verified at `d1b883faf`, re-anchored to `907091f84`)
 
 Ladder α: IG:1218, 1253, 1294; α_min and trial bound IG:1227-1236. Floor and rollback:
 IS:3699-3702, 3940-3942. Commit: IS:6401. Screen: IG:98-105, 833. Trial θ: IG:890. Switching:

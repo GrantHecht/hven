@@ -1,6 +1,6 @@
 # Contract sheet: the [EMPIRICAL] hypotheses of the v0.2.1 IPM driver statements
 
-Code pin `f6d11276a` (re-anchored 2026-12-17 from `d1b883faf`; the IPM code differs only as the README's IPM section records). Status: added 2026-12-17 (review fix round of the v0.2.1 statements (a)–(c));
+Code pin `907091f84` (re-anchored 2026-12-17 from `d1b883faf`; the IPM code differs only as the README's IPM section records). Status: added 2026-12-17 (review fix round of the v0.2.1 statements (a)–(c));
 REVIEWED 2026-12-17. Abbreviations are those of `../notes/ipm-driver-v021-statements.md` (IS, IG, BM, MG,
 REG, OCC, IMPL, CTX) and of `README.md` (IPM section).
 
@@ -39,6 +39,6 @@ finite check decides it; the counters named are evidence, not a check.
   statements are applied on the tail after the last relaxation only.
 - **That tested and committed measures are equal on a relaxed commit.** Only θ is equal; φ_μ is
   at most the tested value (`commit_conform`).
-- **That a commit from a restored point keeps `r`.** At `f6d11276a` it restores `r` (finding
+- **That a commit from a restored point keeps `r`.** At `907091f84` it restores `r` (finding
   F3: a defect at `d1b883faf`, fixed at `62980eda2` for the rollback and `15df022b0` for the
   watchdog revert and cancel), and so ends a stretch when a relaxation fired since the snapshot.

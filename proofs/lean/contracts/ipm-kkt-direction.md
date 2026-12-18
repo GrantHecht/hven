@@ -1,12 +1,12 @@
 # Contract sheet: `Dir`, the KKT factorization, the step solve and the SOC back-solve (O-2/O-3)
 
-Code pin `f6d11276a` (re-anchored 2026-12-17 from `d1b883faf`, itself re-pinned from `f651ed1f8`; per-row triage below; the re-anchor is recorded in `README.md`, IPM section). Status: P0,
+Code pin `907091f84` (re-anchored 2026-12-17 from `d1b883faf`, itself re-pinned from `f651ed1f8`; per-row triage below; the re-anchor is recorded in `README.md`, IPM section). Status: P0,
 REVIEWED 2026-12-17 (with P1). Abbreviations are in `README.md` (IPM section); the paths are
-unchanged at `f6d11276a`. Also used here: BLS =
+unchanged at `907091f84`. Also used here: BLS =
 `include/hven/detail/ipm/globalization/backtracking_line_search.h`, IMPL =
 `include/hven/detail/ipm/ipm_solver_impl.h`, REG = `include/hven/detail/core/experimental_registry.h`.
 
-**Covered settings at `f6d11276a`.** As in `ipm-trial-evaluation.md`: `acceptance_mode ∈ {kFilter,
+**Covered settings at `907091f84`.** As in `ipm-trial-evaluation.md`: `acceptance_mode ∈ {kFilter,
 kFunnel}`, every experimental key at its resolved 0.2.1 default (REG:136-299; here in particular
 `ipm.published_inertia_correction`, `ipm.step_residual_test`, `ipm.perturbed_pivot_curvature_test`,
 `ipm.monotone_barrier`, `ipm.line_search_alpha_min`, `ipm.barrier_model_slope`); the other options
@@ -50,7 +50,7 @@ structure DirOut where
 def dirOracle (i : DirIn) (o : DirOut) : Prop := KD_1 i o ∧ … ∧ KD_12 i o
 ```
 
-## C++ anchors (verified at `d1b883faf`, re-anchored to `f6d11276a`)
+## C++ anchors (verified at `d1b883faf`, re-anchored to `907091f84`)
 
 - Factorization + ladder outcome: IS:5004-5021. Stop between attempts: IS:5013-5019.
 - No numerics: IS:5028-5032; step-residual guard IS:5344-5364; dense guard IS:5368-5392;

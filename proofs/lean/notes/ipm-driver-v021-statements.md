@@ -1,6 +1,6 @@
 # IPM driver for v0.2.1: statements (a) barrier reductions, (b) slack positivity without the reset, (c) tested point = committed point
 
-Status: **PROVED, REVIEWED 2026-12-17.** Code pin `f6d11276a`, the 0.2.1 release candidate (re-anchored 2026-12-17 from `d1b883faf`). (a) is proved in
+Status: **PROVED, REVIEWED 2026-12-17.** Code pin `907091f84`, the 0.2.1 release candidate (re-anchored 2026-12-17 from `d1b883faf`). (a) is proved in
 `GlobalizationProofs/IpmV021Barrier.lean`, (b) in `GlobalizationProofs/IpmV021Positivity.lean`,
 (c) in `GlobalizationProofs/IpmV021Conform.lean`; the Lean names are listed at the head of each
 statements block. One review fix round was applied on 2026-12-17; its statement changes are
@@ -8,8 +8,8 @@ listed in "Review fix round (2026-12-17): statement changes" below. The [EMPIRIC
 are the rows of `contracts/ipm-driver-v021-hypotheses.md`.
 
 Every anchor was read in the working tree at `d1b883faf` (`include/` and `src/` byte-identical to
-that commit on this branch) and moved to `f6d11276a` through the diff, the changed ranges re-read
-there (`../contracts/README.md`, IPM section, "Re-anchor to `f6d11276a`": no statement changes;
+that commit on this branch) and moved to `907091f84` through the diff, the changed ranges re-read
+there (`../contracts/README.md`, IPM section, "Re-anchor to `907091f84`": no statement changes;
 F3 and F4 are fixed at the pin). File abbreviations:
 - IS = `src/ipm/ipm_solver.cpp`
 - IG = `src/ipm/ipm_solver_globalization.cpp`
@@ -35,7 +35,7 @@ The comparisons with Ipopt under (c)'s F5 decision (`IpIpoptAlg.cpp` `AcceptTria
 made from its source; files and functions are cited, no text is copied. Other Ipopt behaviour quoted in code comments (the floor `tol/11`, the
 restoration-phase first-iteration rule) is cited **as the code comments state it**.
 
-**The default search these statements are about.** At `f6d11276a` (as at `d1b883faf`), `IpmOptions{}` resolves to:
+**The default search these statements are about.** At `907091f84` (as at `d1b883faf`), `IpmOptions{}` resolves to:
 
 | Setting | Value | Anchor |
 |---|---|---|
@@ -869,14 +869,14 @@ v0.2.0 untested-step commit, IS:5932-5935) and the classic merit path.
   `NamedExc.soft` predicate stays free.
   - **Finding F4** (defect at `d1b883faf`, fixed in `59a035b63`; confirmed against Ipopt's
     `TrySoftRestoStep`, which reads the updated μ): at `d1b883faf` R-3 was called with `eval_mu`,
-    the pre-update μ, while the step and the ladder use `step_mu`. At the pin `f6d11276a` it is
+    the pre-update μ, while the step and the ladder use `step_mu`. At the pin `907091f84` it is
     called with `soft_mu` (IS:6055-6064): `step_mu` under `ipm.line_search_alpha_min` with the
     monotone governor (the default search), 0 in a free mode, `eval_mu` off the key.
 - **Commits from a restored point (finding F3; widened 2026-12-17).** The non-finite rollback
   (IS:3953-3957), the watchdog revert (IG:1997-2004) and the watchdog cancel (IG:2024-2026)
   restore `XSL`, `z` from a snapshot but not `r`. The restored point's θ is then measured against
   the advanced `r`. A defect at `d1b883faf` on all three paths, fixed in `62980eda2` (rollback)
-  and `15df022b0` (watchdog revert/cancel); fixed at the pin `f6d11276a` (IS:3958-3962,
+  and `15df022b0` (watchdog revert/cancel); fixed at the pin `907091f84` (IS:3958-3962,
   IG:2006, 2027). **The Lean model is of the FIXED code, the pinned one:** each of these
   commits restores `r`, so when a relaxation fired since the snapshot it changes `r` without
   `RelaxFires`, and it ENDS a stretch. `stretch_clamp_only`,
@@ -965,7 +965,7 @@ as old → new, with the reason. Names are kept; nothing listed here is reviewed
 Follow-ups after the scoped re-review (2026-12-17; no existing statement changed):
 - The F3 fixes are cited by commit: `62980eda2` (the rollback restores `slack_relaxation_`) and
   `15df022b0` (the watchdog revert and cancel restore it), both merged at `1d86e8968`. Every
-  other anchor stayed at `d1b883faf` until the re-anchor to `f6d11276a` (2026-12-17, below).
+  other anchor stayed at `d1b883faf` until the re-anchor to `907091f84` (2026-12-17, below).
 - Docstrings and sheet only: `stepped` (the reason the measure statements survive the undamped
   key off is that `post_theta` and `post_phi_le` do not depend on `λ`, although the relaxation's
   target `μ/λ` does; the tail schemas assume the key on), `CodeLadder`, `CodeLadderK`, (c)'s
@@ -975,8 +975,8 @@ Follow-ups after the scoped re-review (2026-12-17; no existing statement changed
   `tailWitnessExp` (REVIEWED 2026-12-17). Why: `tailWitness` is degenerate (a zero step, h-type only) and
   does not instantiate `tail_no_cycle*`.
 
-Re-anchor to `f6d11276a` (2026-12-17; no statement changed): every IS/IG/BM/CTX/REG/MG anchor
-was moved from `d1b883faf` to the release candidate `f6d11276a` through the diff
+Re-anchor to `907091f84` (2026-12-17; no statement changed): every IS/IG/BM/CTX/REG/MG anchor
+was moved from `d1b883faf` to the release candidate `907091f84` through the diff
 (`../contracts/README.md`, IPM section, records the classification). What changed in the cited
 ranges: the F3 fixes (the rollback, IS:3958-3962; the watchdog revert and cancel, IG:2006, 2027),
 the F4 fix (the soft test's `soft_mu`, IS:6055-6064), comments (the stale "default off" ones,
@@ -997,10 +997,10 @@ only, which is the F3 fix the Lean model already assumed.
   `snapshot_xsl_` (IG:1959).
   Decided 2026-12-17: a defect at `d1b883faf` on all three paths, fixed in `62980eda2`
   (rollback) and `15df022b0` (watchdog revert/cancel), both merged at `1d86e8968` on
-  `v0.2.1-dev`; FIXED at the pin `f6d11276a`. The Lean statements model the fixed code (the stretch and tail hypotheses are
+  `v0.2.1-dev`; FIXED at the pin `907091f84`. The Lean statements model the fixed code (the stretch and tail hypotheses are
   restricted to the window; see "Commits from a restored point" under (c)).
 - **F4** (at `d1b883faf`; fixed at the pin). The soft test reads `eval_mu`.
-  Decided 2026-12-17: a defect at `d1b883faf`, fixed in `59a035b63`; FIXED at the pin `f6d11276a` (the soft test reads the step's
+  Decided 2026-12-17: a defect at `d1b883faf`, fixed in `59a035b63`; FIXED at the pin `907091f84` (the soft test reads the step's
   barrier parameter under `ipm.line_search_alpha_min`).
 - **F5.** Filter entries stored before a relaxation over-state φ in the relaxed problem; the merged
   filter invariants do not hold across a relaxation. `relax_stales_filter`'s point has

@@ -4,10 +4,10 @@ import GlobalizationProofs.IpmDriverModel
 # IPM driver model, P1: the ladder, the cap, the recovery chain and the dispatch (definitions)
 
 **Status: DEFINITIONS ONLY. REVIEWED 2026-12-17. No theorem is stated or proved here.** The definitions of
-`notes/ipm-driver-p1-statements.md` §2.4–§2.7 (statements note pinned to code `f6d11276a`),
+`notes/ipm-driver-p1-statements.md` §2.4–§2.7 (statements note pinned to code `907091f84`),
 type-checked, over the acceptance state of `IpmDriverModel`. The watchdog machine (`W`, `step`,
 `reset0`, `Out`) is `IpmWatchdog`'s, reused verbatim. File abbreviations are in
-`contracts/README.md` (IPM section); every anchor is at `f6d11276a` (re-anchored 2026-12-17 from `d1b883faf`; `contracts/README.md`, IPM section, records the re-anchor).
+`contracts/README.md` (IPM section); every anchor is at `907091f84` (re-anchored 2026-12-17 from `d1b883faf`; `contracts/README.md`, IPM section, records the re-anchor).
 
 **Tolerance gaps (PROCESS rule 7).** Exact arithmetic over ℝ. The rung α is `(1/d)^j` here and a
 repeated division in the code (IFP-1); α_min's floor and powers are FP (IFP-1, IFP-8); the cap

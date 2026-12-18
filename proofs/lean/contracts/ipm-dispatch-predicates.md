@@ -1,10 +1,10 @@
 # Contract sheet: the dispatch's reads and the restoration interface (P1 view)
 
-Code pin `f6d11276a` (re-anchored 2026-12-17 from `d1b883faf`, itself re-pinned from `f651ed1f8`; per-row triage below; the re-anchor is recorded in `README.md`, IPM section). Status: P0,
+Code pin `907091f84` (re-anchored 2026-12-17 from `d1b883faf`, itself re-pinned from `f651ed1f8`; per-row triage below; the re-anchor is recorded in `README.md`, IPM section). Status: P0,
 REVIEWED 2026-12-17 (with P1). Abbreviations are in `README.md` (IPM section); the paths are
-unchanged at `f6d11276a`.
+unchanged at `907091f84`.
 
-**Covered settings at `f6d11276a`.** As in `ipm-trial-evaluation.md`. `restoration_mode`'s
+**Covered settings at `907091f84`.** As in `ipm-trial-evaluation.md`. `restoration_mode`'s
 default is now `kL1Nested` (OPT:231) and `max_second_order_corrections`' is 4 (OPT:243). Several
 rows below differ between the nested strategy and the proximal switch under
 `ipm.line_search_alpha_min`; each says so. Row ids carry their class; OBSOLETE and SUPERSEDED rows
@@ -42,7 +42,7 @@ def GatedEntersC (nested : Bool) (Mr : ℕ) (es : List AccEv) : Prop := …   --
   -- Re-stated 2026-12-17 as `GatedEntersC` (IpmDriverModel; P1 statements §2.3).
 ```
 
-## C++ anchors (verified at `d1b883faf`, re-anchored to `f6d11276a`)
+## C++ anchors (verified at `d1b883faf`, re-anchored to `907091f84`)
 
 - `entry_permitted` / `near_feasible`: IRS:91-126; constants IRS:25 (`kNearFeasibleGuardFactor`),
   IRS:33 (`kAlmostFeasibleEntryFactor`); `note_returned` IRS:130; `returned_` IRS:467.

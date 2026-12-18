@@ -7,7 +7,7 @@ import GlobalizationProofs.IpmV021Gated
 
 **Status: PROVED; REVIEWED 2026-12-17.** Statements (c) of `notes/ipm-driver-v021-statements.md`, approved
 2026-12-17 as drafted; `relax_stales_filter` stays a PROVED countermodel (decided 2026-12-17),
-labelled RULE-LEVEL. Code anchors are pinned at `f6d11276a` (re-anchored 2026-12-17 from `d1b883faf`; `contracts/README.md`, IPM section, records the re-anchor); the file abbreviations (IS, IG, BM,
+labelled RULE-LEVEL. Code anchors are pinned at `907091f84` (re-anchored 2026-12-17 from `d1b883faf`; `contracts/README.md`, IPM section, records the re-anchor); the file abbreviations (IS, IG, BM,
 …) are the statements note's. Kind (A) where a definition transcribes a code expression (each one
 names its anchor), kind (B) otherwise: theorems about the transcription, not claims that a solver
 run does anything.
@@ -89,7 +89,7 @@ after R-3 moves the tested multipliers; `NamedExc.soft` stays free; finding F4 w
 rollback (IS:3953-3957, snapshot IS:6377), the watchdog revert (IG:1997-2004) and the watchdog
 cancel (IG:2024-2026) restore `XSL` and `z` from a snapshot (the watchdog's taken at
 IG:1959-1961) but not `slack_relaxation_` (`r`) at `d1b883faf`, a defect on all three paths (fixed in
-`62980eda2` (rollback) and `15df022b0` (watchdog revert/cancel); at the pin `f6d11276a` each
+`62980eda2` (rollback) and `15df022b0` (watchdog revert/cancel); at the pin `907091f84` each
 restores `r`, IS:3958-3962, IG:2006, 2027); the model is of the FIXED code, the pinned one, in which each of them restores `r` and so ENDS a stretch (`stretch_clamp_only`); the
 watchdog relaxed step (`NamedExc.relax`, untested by design); the tiny step (untested by design,
 WB06 §3.9; `tiny_conform` identifies its point only).
@@ -104,7 +104,7 @@ relaxation's target `μ/λ` does; see `stepped`. The tail schemas assume the und
 `CodeLadder` and `CodeLadderK` require `pre = stepped …`). NOT covered:
 `ipm.line_search_alpha_min` off and the classic merit path. [EMPIRICAL] H-C-PATHS: the
 statements note's C4 table is every path to the commit, and C1 is every read of the measures (a
-row of `contracts/ipm-driver-v021-hypotheses.md`, checked by grep at `d1b883faf` and re-checked over the diff to `f6d11276a`).
+row of `contracts/ipm-driver-v021-hypotheses.md`, checked by grep at `d1b883faf` and re-checked over the diff to `907091f84`).
 
 **Rule 7 gaps (exact reals throughout).** IFP-3: the trial's and the commit's
 `x + fl(alpha·DXSL)` are the same expression, but under `-ffast-math` contraction their bits are
@@ -333,7 +333,7 @@ theorem stepped_eq_tested_xs : (stepped αmax αz alpha P d).x = (tested αmax �
 /-- **(c)** The committed point is `post` of the tested step. Its θ equals the tested θ, and its
 φ_μ is at most the tested φ_μ: the tested side at the old relaxation `r`, the committed side at
 the committed `r' ≥ r` (C6). Code: the test IG:811-891, the commit IS:6401-6412, `post`
-IS:6450-6496, all @ `f6d11276a`. Exact reals (rule 7: IFP-3, the absolute α, relax's θ identity,
+IS:6450-6496, all @ `907091f84`. Exact reals (rule 7: IFP-3, the absolute α, relax's θ identity,
 `std::log`, the FP filter margins). -/
 theorem commit_conform (hμ : 0 ≤ μ) (hs : Positivity.PosV (tested αmax αz alpha P d).s)
     (hmv : 0 < mv) :
@@ -573,7 +573,7 @@ at commit `k` in exactly two ways, and the window excludes both:
   restore `XSL` and `z` from a snapshot (the watchdog's is taken at IG:1959-1961). At `d1b883faf`
   none of them restored `slack_relaxation_` (finding F3, a defect there), so `hpre` held at
   those commits, but the restored point's θ was measured against the advanced `r`. In the fixed
-  code, the pin `f6d11276a` (fixed in `62980eda2` (rollback) and `15df022b0` (watchdog
+  code, the pin `907091f84` (fixed in `62980eda2` (rollback) and `15df022b0` (watchdog
   revert/cancel); IS:3958-3962, IG:2006, 2027), each of them restores `r` with `XSL`, so `hpre` fails at such a commit when a
   relaxation fired since the snapshot, and the stretch ENDS there.
   A restoring commit with no relaxation since its snapshot keeps `r` and stays inside the

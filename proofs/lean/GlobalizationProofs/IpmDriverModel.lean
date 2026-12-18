@@ -5,10 +5,10 @@ import GlobalizationProofs.IpmWatchdog
 
 **Status: DEFINITIONS ONLY. REVIEWED 2026-12-17. No theorem is stated or proved here** (the §4 theorems
 on these definitions are in `IpmDriverModelProofs`). The definitions of
-`notes/ipm-driver-p1-statements.md` §2.0–§2.3 (statements note pinned to code `f6d11276a`),
+`notes/ipm-driver-p1-statements.md` §2.0–§2.3 (statements note pinned to code `907091f84`),
 type-checked. The ladder, the cap, the recovery chain and the dispatch (§2.4–§2.7) are in
 `IpmDriverStep`. File abbreviations (IS, IG, SA, FA, FU, AM, ISOC, WD, FSR, IRS, OPT) are in
-`contracts/README.md` (IPM section); every anchor is at `f6d11276a` (re-anchored 2026-12-17 from `d1b883faf`; `contracts/README.md`, IPM section, records the re-anchor).
+`contracts/README.md` (IPM section); every anchor is at `907091f84` (re-anchored 2026-12-17 from `d1b883faf`; `contracts/README.md`, IPM section, records the re-anchor).
 
 **Scope.** `acceptance_mode ∈ {kFilter, kFunnel}`, every experimental key at its resolved 0.2.1
 default (`ipm.line_search_alpha_min` and `ipm.monotone_barrier` on). The objects are total
@@ -29,7 +29,7 @@ open scoped Classical
 
 noncomputable section
 
-/-! ## §2.0 Constants (values unchanged from the `f651ed1f8` text; anchors at `f6d11276a`) -/
+/-! ## §2.0 Constants (values unchanged from the `f651ed1f8` text; anchors at `907091f84`) -/
 
 def kThetaMinFact : ℝ := 1e-4      -- SA:27
 def kThetaMaxFact : ℝ := 1e4       -- SA:31

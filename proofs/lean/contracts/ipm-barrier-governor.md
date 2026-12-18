@@ -1,11 +1,11 @@
 # Contract sheet: `Gov`, the barrier governor's μ and μ-event bit (O-4)
 
-Code pin `f6d11276a` (re-anchored 2026-12-17 from `d1b883faf`, itself re-pinned from `f651ed1f8`; per-row triage below; the re-anchor is recorded in `README.md`, IPM section). Status: P0,
+Code pin `907091f84` (re-anchored 2026-12-17 from `d1b883faf`, itself re-pinned from `f651ed1f8`; per-row triage below; the re-anchor is recorded in `README.md`, IPM section). Status: P0,
 REVIEWED 2026-12-17 (with P1). Abbreviations are in `README.md` (IPM section); the paths are
-unchanged at `f6d11276a`. Also used here: CTX = `include/hven/detail/ipm/solver_context.h`,
+unchanged at `907091f84`. Also used here: CTX = `include/hven/detail/ipm/solver_context.h`,
 REG = `include/hven/detail/core/experimental_registry.h`, SA as in the README.
 
-**Covered settings at `f6d11276a`.** As in `ipm-trial-evaluation.md`, with `ipm.monotone_barrier`
+**Covered settings at `907091f84`.** As in `ipm-trial-evaluation.md`, with `ipm.monotone_barrier`
 resolving true (REG:299; it resolves false under `kClassicAdaptive` or a `kProbe` barrier mode
 unless set, OCI:164-175). The solver then builds `MonotoneBarrierGovernor` whatever
 `barrier_governor_mode` says (IS:1315-1316): there is no free mode. The monitored and classic
@@ -39,7 +39,7 @@ def govOracle (i : GovIn) (o : GovOut) : Prop := BG_1 i o ∧ … ∧ BG_10 i o 
 -- every AccEv.test of the iteration it lands in;  and  ChainIn.μ := step_mu.
 ```
 
-## C++ anchors (verified at `d1b883faf`, re-anchored to `f6d11276a`)
+## C++ anchors (verified at `d1b883faf`, re-anchored to `907091f84`)
 
 - Call site and guards: IS:5081 (`mu_event := false`), 5102-5118, 5136-5207; bound barrier
   IS:5221-5222; `step_mu` IS:5224; τ IS:5228; nested current measures IS:5238-5262; resets

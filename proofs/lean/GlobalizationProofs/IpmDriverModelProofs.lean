@@ -4,10 +4,10 @@ import GlobalizationProofs.IpmDriverModel
 # IPM driver model, P1: the acceptance, epoch and IF-1 theorems
 
 **Status: PROVED; REVIEWED 2026-12-17.** The §4 items of `notes/ipm-driver-p1-statements.md` (pin
-`f6d11276a`) that live on the acceptance sub-machines of `IpmDriverModel`: items (1)–(12) and the
+`907091f84`) that live on the acceptance sub-machines of `IpmDriverModel`: items (1)–(12) and the
 witness (39), seventeen theorems, each with its §4 signature verbatim. The ladder, cap, chain and
 dispatch items are not here. File abbreviations (IS, IG, SA, FA, FU, IRS) are in
-`contracts/README.md` (IPM section); every anchor is at `f6d11276a` (re-anchored 2026-12-17 from `d1b883faf`; `contracts/README.md`, IPM section, records the re-anchor). Kind (A) where a theorem
+`contracts/README.md` (IPM section); every anchor is at `907091f84` (re-anchored 2026-12-17 from `d1b883faf`; `contracts/README.md`, IPM section, records the re-anchor). Kind (A) where a theorem
 reads a transcribed code expression (`accTest`, the epoch operations), kind (B) otherwise:
 theorems about the transcription, not claims that a solver run does anything.
 
@@ -451,7 +451,7 @@ theorem funnel_no_clears (A0 : AccS) (τ τs τr : WithTop ℝ) (c : Core)
       exact ⟨⟨_, _, _, _, rfl⟩, le_refl _⟩) es A0 A n ⟨c, τ, τs, τr, h0⟩ hr
   simpa using key.2
 
-/-- **(5)** F-2 at `f6d11276a`: a resume that finds `init = false` is followed, at the next test,
+/-- **(5)** F-2 at `907091f84`: a resume that finds `init = false` is followed, at the next test,
 by the lazy initialization. The filter's LIST, success counter and attribution flag are emptied
 but its clear budget is KEPT (IG:2571-2576: `θinit` was set just before, IG:2283-2288,
 SA:213-215); the funnel's re-based width is replaced by `max(100, 1.25·θ₀)` (IG:2376-2378) unless
@@ -508,7 +508,7 @@ theorem phaseFresh_funnel (c : Core) (τ τs τr : WithTop ℝ) (h0 : PhaseFresh
     obtain ⟨rfl, rfl, rfl, -⟩ := hA
     simp
 
-/-- **(6)** F-3 at `f6d11276a`. The μ-event route is closed: a μ-event keeps a finite width
+/-- **(6)** F-3 at `907091f84`. The μ-event route is closed: a μ-event keeps a finite width
 (IG:2391-2394). The route left: an entry before the phase's first test stashes `⊤` (the phase
 reset set it, IG:2398), the episode keeps the stash, and the exit re-base keeps `⊤`
 (IG:2535-2536). The `⊤` is read after the exit when the episode left `init` set (it made a test)
@@ -662,7 +662,7 @@ theorem enters_P0_form_fails (N : ℕ) :
 
 /-! ## IF-1 (§4 (10)–(12)) -/
 
-/-- **IF-1 at `f6d11276a`, trace form (10).** Clears in one phase ≤ 5·(1 + E_f) + R. μ-events
+/-- **IF-1 at `907091f84`, trace form (10).** Clears in one phase ≤ 5·(1 + E_f) + R. μ-events
 no longer open an epoch (the budget is the phase's: IG:2573-2575, 2584-2593; SA:213-215; `θinit`
 survives a μ-event, IG:2193-2194); each entry opens one fresh budget (SA:186-191 → IG:2592-2593);
 a resume puts the stashed one back (IG:2877); a retraction gives back at most one (IG:2744-2749).

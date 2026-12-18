@@ -1,10 +1,10 @@
 # Contract sheet: `Soc`, the IPM second-order-correction procedure
 
-Code pin `f6d11276a` (re-anchored 2026-12-17 from `d1b883faf`, itself re-pinned from `f651ed1f8`; per-row triage below; the re-anchor is recorded in `README.md`, IPM section). Status: P0,
+Code pin `907091f84` (re-anchored 2026-12-17 from `d1b883faf`, itself re-pinned from `f651ed1f8`; per-row triage below; the re-anchor is recorded in `README.md`, IPM section). Status: P0,
 REVIEWED 2026-12-17 (with P1). Abbreviations are in `README.md` (IPM section); the paths are
-unchanged at `f6d11276a`.
+unchanged at `907091f84`.
 
-**Covered settings at `f6d11276a`.** As in `ipm-trial-evaluation.md`, with
+**Covered settings at `907091f84`.** As in `ipm-trial-evaluation.md`, with
 `max_second_order_corrections > 0` (its default is now 4, OPT:243). Row ids carry their class;
 OBSOLETE and SUPERSEDED rows are one line each, after the table.
 
@@ -40,7 +40,7 @@ def socGo   (cfg : Cfg) (cur : Meas) (ans : ℕ → SocCorr) : ℕ → ℕ → �
 def socOracle (i : SocIn) (a : SocCorr) : Prop := SC_3 i a ∧ SC_4 i a ∧ SC_6 i a
 ```
 
-## C++ anchors (verified at `d1b883faf`, re-anchored to `f6d11276a`)
+## C++ anchors (verified at `d1b883faf`, re-anchored to `907091f84`)
 
 - Construction: IS:1339-1350 (built iff `max_second_order_corrections > 0`, IS:1342;
   `soc_link_` IS:1344); early wiring IS:3754-3757; the ladder's call IG:1313-1330; the chain link

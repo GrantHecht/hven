@@ -4,7 +4,7 @@ import GlobalizationProofs.IpmLineSearchTermination
 # IPM driver for v0.2.1, (a): finitely many barrier reductions per solve under the monotone schedule
 
 **Status: PROVED; REVIEWED 2026-12-17.** Statements (a) of `notes/ipm-driver-v021-statements.md`,
-approved 2026-12-17 as drafted. Code anchors are pinned at `f6d11276a` (re-anchored 2026-12-17 from `d1b883faf`; `contracts/README.md`, IPM section, records the re-anchor); the file abbreviations
+approved 2026-12-17 as drafted. Code anchors are pinned at `907091f84` (re-anchored 2026-12-17 from `d1b883faf`; `contracts/README.md`, IPM section, records the re-anchor); the file abbreviations
 (IS, IG, MG, OPT, OCC, CTX, REG) are the statements note's. Kind (A) where a definition
 transcribes a code expression (each one names its anchor), kind (B) otherwise: theorems about the
 transcription, not claims that a solver run does anything.
@@ -58,7 +58,7 @@ design, named in the theorem's docstring, not a vacuity.
 IS:3704, IS:8506-8507), a nested entry (`μ := max(μ, ‖h‖∞, ‖g+s‖∞)`, IS:1761-1762,
 IG:3368-3376), a nested return restoring the stash exactly (IS:1904-1906; exits IS:2042, :4423,
 :6523), or the terminal stop-return (IS:4887)." Checked by grep of `mu =` over IS, IMPL and the
-globalization headers at `d1b883faf` (the note's A6); re-checked over the diff to `f6d11276a`, whose one new match, the local `soft_mu` (IS:6061-6063), is not a write of μ. It is a row of
+globalization headers at `d1b883faf` (the note's A6); re-checked over the diff to `907091f84`, whose one new match, the local `soft_mu` (IS:6061-6063), is not a write of μ. It is a row of
 `contracts/ipm-driver-v021-hypotheses.md`, not a theorem.
 **Test suggestion:** an assert or a counter at EVERY write of μ: at IS:5162 assert `new == mu`
 or (`new < mu` and `new == fiacco_mccormick_mu(mu, …)`), and count the strict decreases; at

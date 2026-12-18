@@ -5,7 +5,7 @@ import GlobalizationProofs.IpmStepRules
 
 **Status: PROVED; REVIEWED 2026-12-17.** Statements (b) of `notes/ipm-driver-v021-statements.md`, approved
 2026-12-17 as drafted, with one decision on the τ rounding gap (disclosed below as gap (ii)). Code
-anchors are pinned at `f6d11276a` (re-anchored 2026-12-17 from `d1b883faf`; `contracts/README.md`, IPM section, records the re-anchor); the file abbreviations (IS, IG, BM, OCC, REG, IMPL, …) are the
+anchors are pinned at `907091f84` (re-anchored 2026-12-17 from `d1b883faf`; `contracts/README.md`, IPM section, records the re-anchor); the file abbreviations (IS, IG, BM, OCC, REG, IMPL, …) are the
 statements note's. Kind (A) where a definition transcribes a code expression (each one names its
 anchor), kind (B) otherwise: theorems about the transcription, not claims that a solver run does
 anything.
@@ -73,7 +73,7 @@ committed state, `prun_inv_revert` (the revert's zero-step commit, the clamp at 
 `step` or `stepNC` from that state with `a = az = 0`). [EMPIRICAL] H-B-WRITES:
 B1–B3 list every write of `s`, `λ_I`, `z`, `d` under the covered settings, and each is an
 instance of a `PStep` constructor, or a return to an earlier committed state (checked by grep
-of IS and IG at `d1b883faf`, re-checked over the diff to `f6d11276a`, which adds no write of these; the row H-B-WRITES of `contracts/ipm-driver-v021-hypotheses.md`
+of IS and IG at `d1b883faf`, re-checked over the diff to `907091f84`, which adds no write of these; the row H-B-WRITES of `contracts/ipm-driver-v021-hypotheses.md`
 asserts `Inv` at IS:6497 in the test build).
 
 **Rule 7 gaps (exact reals throughout; these apply to every theorem below that is read against
@@ -239,7 +239,7 @@ inductive PStep {m q : ℕ} (τ κ ρ smin mv : ℝ) : PSt m q → PSt m q → P
 `ipm.slack_reset_rule = 2` preserves the positivity of `s`, `λ_I`, `z` and `d`. The
 fraction-to-boundary rule keeps `s` and `d` positive (`block_min_safe`); the κ_Σ clamp keeps the
 multipliers positive whatever their pre-clamp sign (`kSigmaClamp_pos`); the relaxation keeps `s`
-positive from any input (`relaxSlack_ge`). Code: B1–B3 of the note @ `f6d11276a`. Exact reals
+positive from any input (`relaxSlack_ge`). Code: B1–B3 of the note @ `907091f84`. Exact reals
 (rule 7: gaps (i)-(iv); under gap (ii) the `step` case is NOT implied in IEEE, and inside a
 nested phase nothing restores it). -/
 theorem pstep_inv {m q : ℕ} {τ κ ρ smin mv : ℝ} (hτ0 : 0 < τ) (hτ1 : τ < 1) (hκ : 0 < κ)
@@ -327,7 +327,7 @@ theorem prun_inv_revert {m q : ℕ} {τ smin : ℕ → ℝ} {κ ρ mv : ℝ} (h�
 /-- **(b), a run.** A run of committed transitions, with `τ` per iteration (`τ k ∈ (0,1)`, B4;
 the note's final signature), keeps the invariant at every index: the stored slacks, the slack
 multipliers, the bound multipliers and the bound distances stay positive without the per-trial
-reset. Code: B1–B5 of the note @ `f6d11276a`. Exact reals (rule 7: gaps (i)-(iv); the run's
+reset. Code: B1–B5 of the note @ `907091f84`. Exact reals (rule 7: gaps (i)-(iv); the run's
 `smin` varies with `step_mu` in the code, see `prun_inv_upto`). -/
 theorem prun_inv {m q : ℕ} {τ : ℕ → ℝ} {κ ρ smin mv : ℝ} (hτ0 : ∀ k, 0 < τ k)
     (hτ1 : ∀ k, τ k < 1) (hκ : 0 < κ) (hρ : 0 < ρ) (hsmin : 0 < smin) (hmv : 0 < mv)

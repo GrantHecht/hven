@@ -1,12 +1,12 @@
 # IPM driver conformance labels: P1 constructors (condition 1's LABEL/guard table)
 
-Code pin `f6d11276a` (re-anchored 2026-12-17 from `d1b883faf`, itself re-pinned from `f651ed1f8`; per-label triage below; the re-anchor is recorded in `README.md`, IPM section). Status:
+Code pin `907091f84` (re-anchored 2026-12-17 from `d1b883faf`, itself re-pinned from `f651ed1f8`; per-label triage below; the re-anchor is recorded in `README.md`, IPM section). Status:
 REVIEWED 2026-12-17 (with P1). Abbreviations are in `README.md` (IPM section);
-the paths are unchanged at `f6d11276a`. The model definitions named here are in
+the paths are unchanged at `907091f84`. The model definitions named here are in
 `../notes/ipm-driver-p1-statements.md` (re-pinned in the same commit). Papers are cited by equation or section number only: WB06 =
 Wächter and Biegler 2006; KLV 2026 = Kiessling, Leyffer and Vanaret 2026.
 
-**Covered settings at `f6d11276a`.** As in `ipm-trial-evaluation.md`: `acceptance_mode ∈ {kFilter,
+**Covered settings at `907091f84`.** As in `ipm-trial-evaluation.md`: `acceptance_mode ∈ {kFilter,
 kFunnel}`, every experimental key at its resolved 0.2.1 default (in particular
 `ipm.line_search_alpha_min` and `ipm.monotone_barrier` on). The keys-off v0.2.0 search is the
 `f651ed1f8` table's subject (`git show 9a87bd27a:proofs/lean/contracts/ipm-driver-conformance-labels.md`);
@@ -46,7 +46,7 @@ decided after the emission point.
   one leaf **by construction**. That is a statement about the **model only**; the restated
   definitions are NOT type-checked at this re-pin (the `f651ed1f8` set was).
 - **Model↔code completeness is not a Lean theorem.** It rests on:
-  1. **This census** at `d1b883faf`, re-anchored to `f6d11276a` [R, by reading the pinned ranges]:
+  1. **This census** at `d1b883faf`, re-anchored to `907091f84` [R, by reading the pinned ranges]:
      - the rung loop IG:1219-1332 has, before a rung `j ≥ 1`, three exits (single trial IG:1226,
        α_min IG:1231, trial bound IG:1235), and per rung four outcomes (un-evaluable `continue`
        IG:1256, tiny-step `break` IG:1269, accept `break` IG:1291, reject fall-through
