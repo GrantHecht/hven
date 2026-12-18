@@ -37,7 +37,9 @@ reads are `theta` (`‖·‖₁` of the constraint block, IG:890) and `phi` (`φ
   iterate passes the entry stored for it. The filter is NOT re-measured at a relaxation (C6).
 * **The framing of the F5 decision** (option (C) for v0.2.1, 2026-12-17). *Between relaxations*
   (`RelaxFires`, `post_eq_clamp_of_no_relax`, `clampLS_rung_eq`, `stretch_clamp_only`,
-  `stretch_r_const`): on a stretch of commits on which no relaxation fires, every commit is the
+  `stretch_r_const`): on a stretch of commits on which `r` does not change (no relaxation fires,
+  and no commit starts from a restored point carrying a different `r`; the hypotheses are
+  required on the window only), every commit is the
   CLAMP-ONLY post (`on = false`), `r` is constant, and the clamp-only `ipmLS` reads, at EVERY
   rung (accepted or rejected), exactly the measures the code's test read; so the merged T1,
   no-cycle and A-7 statements, which read the data only through `LSData`, apply verbatim to the
@@ -67,11 +69,17 @@ verbatim the same definitions.)
 
 **Disclosed exceptions (no conformance claimed).** The soft step (finding F1: the κ_Σ clamp
 after R-3 moves the tested multipliers; `NamedExc.soft` stays free; finding F4 is a defect at
-`d1b883faf`); the non-finite rollback (finding F3: `r` is not restored; a defect at
-`d1b883faf`); the watchdog relaxed step (`NamedExc.relax`, untested by design); the tiny step
-(untested by design, WB06 §3.9; `tiny_conform` identifies its point only).
+`d1b883faf`); the commits from a RESTORED point (finding F3, widened 2026-12-17): the non-finite
+rollback (IS:3939-3943, snapshot IS:6346), the watchdog revert (IG:1993-2000) and the watchdog
+cancel (IG:2018-2020) restore `XSL` and `z` from a snapshot (the watchdog's taken at
+IG:1958-1960) but not `slack_relaxation_` (`r`), a defect at `d1b883faf` on all three paths (the
+rollback fixed at <sha pending>; the watchdog fix in progress, <sha pending>); the model is of the
+FIXED code, in which each of them restores `r` and so ENDS a stretch (`stretch_clamp_only`); the
+watchdog relaxed step (`NamedExc.relax`, untested by design); the tiny step (untested by design,
+WB06 §3.9; `tiny_conform` identifies its point only).
 
-**Covered settings, hypotheses not proved here.** The default search, plus `watchdog` on,
+**Covered settings, hypotheses not proved here.** The default search, plus `watchdog` on (its
+relaxed step, revert and cancel are the disclosed exceptions above),
 `restoration_mode` `kOff`, and `ipm.slack_multiplier_clamp` / `ipm.undamped_bound_multiplier_step`
 off (multiplier blocks only). NOT covered: `ipm.line_search_alpha_min` off and the classic merit
 path. [EMPIRICAL] H-C-PATHS: the statements note's C4 table is every path to the commit, and C1
@@ -510,16 +518,32 @@ theorem clampLS_rung_eq {ceq : (Fin n → ℝ) → Fin p' → ℝ} {g : (Fin n �
   ipmLS_rung_conform_eq (κ := κ) (μc := μc) (mv := mv) (dist := dist) α (Or.inl rfl)
 
 /-- **A stretch between relaxations.** A run `pts` whose commit `k` is `post` of a pre-`post`
-vector `pre k` (`stepped …` on a ladder or SOC accept, the re-anchored point on a nested return;
-each keeps `r`, `hpre`). On a window `[a, b)` on which no relaxation fires, every commit is the
-clamp-only post and `r` is constant. -/
-theorem stretch_clamp_only {pts pre : ℕ → Pt n m p q}
-    (hcommit : ∀ k, pts (k + 1) = post κ μc μ smin mv on dist (pre k))
-    (hpre : ∀ k, (pre k).r = (pts k).r) {a b : ℕ}
+vector `pre k` (`stepped …` on a ladder or SOC accept, the re-anchored point on a nested return),
+on a window `[a, b)` (`hcommit`, `hpre`, `hno` are required on the window only; restated
+2026-12-17, they were required at every `k`). On the window, every commit is the clamp-only post
+and `r` is constant.
+
+**What ends a stretch** (the stretch event is "`r` changes at a commit"; 2026-12-17). `r` changes
+at commit `k` in exactly two ways, and the window excludes both:
+* a relaxation fires (`post` moves `r`): excluded by `hno`;
+* the pre-`post` vector carries a different `r` from the current point's: excluded by `hpre`.
+  In the code this is a commit from a RESTORED point. A non-finite rollback (IS:3939-3943,
+  snapshot IS:6346), a watchdog revert (IG:1993-2000) and a watchdog cancel (IG:2018-2020)
+  restore `XSL` and `z` from a snapshot (the watchdog's is taken at IG:1958-1960). At `d1b883faf`
+  none of them restores `slack_relaxation_` (finding F3, a defect at `d1b883faf`), so `hpre`
+  holds there at those commits, but the restored point's θ is then measured against the advanced
+  `r`. In the fixed code (fixed at <sha pending>) each of them restores `r` with `XSL`, so `hpre`
+  fails at such a commit when a relaxation fired since the snapshot, and the stretch ENDS there.
+  A restoring commit with no relaxation since its snapshot keeps `r` and stays inside the
+  stretch. Exact reals (rule 7). -/
+theorem stretch_clamp_only {pts pre : ℕ → Pt n m p q} {a b : ℕ}
+    (hcommit : ∀ k, a ≤ k → k < b → pts (k + 1) = post κ μc μ smin mv on dist (pre k))
+    (hpre : ∀ k, a ≤ k → k < b → (pre k).r = (pts k).r)
     (hno : ∀ k, a ≤ k → k < b → ¬ RelaxFires on smin (pre k)) :
     (∀ k, a ≤ k → k < b → pts (k + 1) = post κ μc μ smin mv false dist (pre k)) ∧
     ∀ k, a ≤ k → k ≤ b → (pts k).r = (pts a).r := by
-  refine ⟨fun k hak hkb => (hcommit k).trans (post_eq_clamp_of_no_relax (hno k hak hkb)), ?_⟩
+  refine ⟨fun k hak hkb =>
+    (hcommit k hak hkb).trans (post_eq_clamp_of_no_relax (hno k hak hkb)), ?_⟩
   intro k hak hkb
   induction k with
   | zero => rw [Nat.le_zero.mp hak]
@@ -527,16 +551,18 @@ theorem stretch_clamp_only {pts pre : ℕ → Pt n m p q}
     rcases Nat.eq_or_lt_of_le hak with h | h
     · rw [h]
     · have hk : a ≤ k := Nat.lt_succ_iff.mp h
-      rw [hcommit k, post_eq_clamp_of_no_relax (hno k hk (by omega))]
+      rw [hcommit k hk (by omega), post_eq_clamp_of_no_relax (hno k hk (by omega))]
       have := (post_xsr_of_no_relax (κ := κ) (μc := μc) (μ := μ) (smin := smin) (mv := mv)
         (dist := dist) (P := pre k) (on := false) (Or.inl rfl)).2.2
-      rw [this, hpre k]
+      rw [this, hpre k hk (by omega)]
       exact ih hk (by omega)
 
-/-- `r` is constant on a stretch between relaxations (`stretch_clamp_only`'s second part). -/
-theorem stretch_r_const {pts pre : ℕ → Pt n m p q}
-    (hcommit : ∀ k, pts (k + 1) = post κ μc μ smin mv on dist (pre k))
-    (hpre : ∀ k, (pre k).r = (pts k).r) {a b : ℕ}
+/-- `r` is constant on a stretch between relaxations (`stretch_clamp_only`'s second part; the
+hypotheses on the window only, restated 2026-12-17; what ends a stretch is in
+`stretch_clamp_only`). -/
+theorem stretch_r_const {pts pre : ℕ → Pt n m p q} {a b : ℕ}
+    (hcommit : ∀ k, a ≤ k → k < b → pts (k + 1) = post κ μc μ smin mv on dist (pre k))
+    (hpre : ∀ k, a ≤ k → k < b → (pre k).r = (pts k).r)
     (hno : ∀ k, a ≤ k → k < b → ¬ RelaxFires on smin (pre k)) {k : ℕ} (hak : a ≤ k)
     (hkb : k ≤ b) : (pts k).r = (pts a).r :=
   (stretch_clamp_only hcommit hpre hno).2 k hak hkb
@@ -562,35 +588,39 @@ constant, so the tail is a run in ONE fixed measure. The merged conditional sche
 (`v021_no_cycle`, `v021_theta_tendsto`, `v021S_*`, the A-7 and gated forms) apply to that tail
 through the clamp-only `ipmLS` (`clampLS_rung_eq`, `tail_ladder_is_trial`) and
 `WB_theorem1_from`'s admissible-start form; each is then conditional on H-RELAX-FIN as well as
-on its own hypotheses. H-RELAX-FIN is [EMPIRICAL]: the code does not enforce it. Exact reals
-(rule 7). -/
-theorem tail_clamp_only {pts pre : ℕ → Pt n m p q}
-    (hcommit : ∀ k, pts (k + 1) = post κ μc μ smin mv on dist (pre k))
-    (hpre : ∀ k, (pre k).r = (pts k).r) {K : ℕ}
+on its own hypotheses. H-RELAX-FIN is [EMPIRICAL]: the code does not enforce it. `hcommit` and
+`hpre` are required from `K` on only (restated 2026-12-17; they were required at every `k`, which
+excluded SOC accepts, nested returns and exception commits anywhere in the run). In the fixed
+code (finding F3, fixed at <sha pending>) a commit after `K` from a point restored with a
+different `r` violates `hpre`, so the tail hypotheses also exclude it. Exact reals (rule 7). -/
+theorem tail_clamp_only {pts pre : ℕ → Pt n m p q} {K : ℕ}
+    (hcommit : ∀ k, K ≤ k → pts (k + 1) = post κ μc μ smin mv on dist (pre k))
+    (hpre : ∀ k, K ≤ k → (pre k).r = (pts k).r)
     (hlast : ∀ k, K ≤ k → ¬ RelaxFires on smin (pre k)) :
     (∀ k, K ≤ k → pts (k + 1) = post κ μc μ smin mv false dist (pre k)) ∧
     ∀ k, K ≤ k → (pts k).r = (pts K).r := by
-  refine ⟨fun k hk => (hcommit k).trans (post_eq_clamp_of_no_relax (hlast k hk)), ?_⟩
+  refine ⟨fun k hk => (hcommit k hk).trans (post_eq_clamp_of_no_relax (hlast k hk)), ?_⟩
   intro k hk
-  exact (stretch_clamp_only (b := k) hcommit hpre (fun j hj _ => hlast j hj)).2 k hk le_rfl
+  exact (stretch_clamp_only (a := K) (b := k) (fun j hj _ => hcommit j hj)
+    (fun j hj _ => hpre j hj) (fun j hj _ => hlast j hj)).2 k hk le_rfl
 
 /-- **Conditional schema (conditional on H-RELAX-FIN for the final phase, `hlast`).** On the
 tail after the last relaxation, a ladder commit at relative `alpha k` (C3) IS the clamp-only
-`ipmLS`'s trial at the absolute step `alpha k · αmax`, the merged `Commit`'s rung. Exact reals
-(rule 7). -/
+`ipmLS`'s trial at the absolute step `alpha k · αmax`, the merged `Commit`'s rung. `hcommit` is
+required from `K` on only (restated 2026-12-17). Exact reals (rule 7). -/
 theorem tail_ladder_is_trial {meas : Pt n m p q → Meas} {model : Pt n m p q → ℝ → ℝ}
     {dir : Pt n m p q → Dir n m p q} {αmax αz : Pt n m p q → ℝ} {pts : ℕ → Pt n m p q}
-    {alpha : ℕ → ℝ}
-    (hcommit : ∀ k, pts (k + 1) =
+    {alpha : ℕ → ℝ} {K : ℕ}
+    (hcommit : ∀ k, K ≤ k → pts (k + 1) =
       post κ μc μ smin mv on dist (stepped (αmax (pts k)) (αz (pts k)) (alpha k) (pts k)
         (dir (pts k))))
-    (hαmax : ∀ k, 0 < αmax (pts k)) {K : ℕ}
+    (hαmax : ∀ k, 0 < αmax (pts k))
     (hlast : ∀ k, K ≤ k →
       ¬ RelaxFires on smin (stepped (αmax (pts k)) (αz (pts k)) (alpha k) (pts k) (dir (pts k))))
     (k : ℕ) (hk : K ≤ k) :
     pts (k + 1) = (ipmLS meas model dir αmax αz (post κ μc μ smin mv false dist)).trial (pts k)
       (alpha k * αmax (pts k)) := by
-  rw [hcommit k, post_eq_clamp_of_no_relax (hlast k hk)]
+  rw [hcommit k hk, post_eq_clamp_of_no_relax (hlast k hk)]
   show _ = post κ μc μ smin mv false dist
     (stepped (αmax (pts k)) (αz (pts k)) (alpha k * αmax (pts k) / αmax (pts k)) (pts k)
       (dir (pts k)))
@@ -599,35 +629,38 @@ theorem tail_ladder_is_trial {meas : Pt n m p q → Meas} {model : Pt n m p q �
 /-- **Conditional schema (conditional on H-RELAX-FIN, `RelaxFin`, for the phase from `a`).**
 `tail_clamp_only` from `RelaxFin` itself, with `relaxAt k := RelaxFires on smin (pre k)`: some
 `K ≥ a` starts a tail on which every commit is the clamp-only post and `r` is constant.
-H-RELAX-FIN is [EMPIRICAL]: the code does not enforce it. Exact reals (rule 7). -/
-theorem tail_clamp_only_of_relaxFin {pts pre : ℕ → Pt n m p q}
-    (hcommit : ∀ k, pts (k + 1) = post κ μc μ smin mv on dist (pre k))
-    (hpre : ∀ k, (pre k).r = (pts k).r) {a : ℕ}
+`hcommit`, `hpre` are required from `a` on only (restated 2026-12-17). H-RELAX-FIN is
+[EMPIRICAL]: the code does not enforce it. Exact reals (rule 7). -/
+theorem tail_clamp_only_of_relaxFin {pts pre : ℕ → Pt n m p q} {a : ℕ}
+    (hcommit : ∀ k, a ≤ k → pts (k + 1) = post κ μc μ smin mv on dist (pre k))
+    (hpre : ∀ k, a ≤ k → (pre k).r = (pts k).r)
     (hfin : RelaxFin (fun k => RelaxFires on smin (pre k)) a) :
     ∃ K, a ≤ K ∧ (∀ k, K ≤ k → pts (k + 1) = post κ μc μ smin mv false dist (pre k)) ∧
       ∀ k, K ≤ k → (pts k).r = (pts K).r := by
   obtain ⟨K, haK, hlast⟩ := relaxFin_hlast hfin
-  exact ⟨K, haK, tail_clamp_only hcommit hpre hlast⟩
+  exact ⟨K, haK, tail_clamp_only (fun k hk => hcommit k (haK.trans hk))
+    (fun k hk => hpre k (haK.trans hk)) hlast⟩
 
 /-- **Conditional schema (conditional on H-RELAX-FIN, `RelaxFin`, for the phase from `a`).**
 `tail_ladder_is_trial` from `RelaxFin` itself, with `relaxAt k` the relaxation firing at the
 ladder commit `k`: some `K ≥ a` starts a tail on which each commit IS the clamp-only `ipmLS`'s
-trial at the absolute step `alpha k · αmax`. H-RELAX-FIN is [EMPIRICAL]. Exact reals
-(rule 7). -/
+trial at the absolute step `alpha k · αmax`. `hcommit` is required from `a` on only (restated
+2026-12-17). H-RELAX-FIN is [EMPIRICAL]. Exact reals (rule 7). -/
 theorem tail_ladder_is_trial_of_relaxFin {meas : Pt n m p q → Meas}
     {model : Pt n m p q → ℝ → ℝ} {dir : Pt n m p q → Dir n m p q} {αmax αz : Pt n m p q → ℝ}
-    {pts : ℕ → Pt n m p q} {alpha : ℕ → ℝ}
-    (hcommit : ∀ k, pts (k + 1) =
+    {pts : ℕ → Pt n m p q} {alpha : ℕ → ℝ} {a : ℕ}
+    (hcommit : ∀ k, a ≤ k → pts (k + 1) =
       post κ μc μ smin mv on dist (stepped (αmax (pts k)) (αz (pts k)) (alpha k) (pts k)
         (dir (pts k))))
-    (hαmax : ∀ k, 0 < αmax (pts k)) {a : ℕ}
+    (hαmax : ∀ k, 0 < αmax (pts k))
     (hfin : RelaxFin (fun k => RelaxFires on smin
       (stepped (αmax (pts k)) (αz (pts k)) (alpha k) (pts k) (dir (pts k)))) a) :
     ∃ K, a ≤ K ∧ ∀ k, K ≤ k →
       pts (k + 1) = (ipmLS meas model dir αmax αz (post κ μc μ smin mv false dist)).trial (pts k)
         (alpha k * αmax (pts k)) := by
   obtain ⟨K, haK, hlast⟩ := relaxFin_hlast hfin
-  exact ⟨K, haK, fun k hk => tail_ladder_is_trial hcommit hαmax hlast k hk⟩
+  exact ⟨K, haK, fun k hk =>
+    tail_ladder_is_trial (fun j hj => hcommit j (haK.trans hj)) hαmax hlast k hk⟩
 
 end Framing
 

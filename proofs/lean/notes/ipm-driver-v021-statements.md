@@ -536,7 +536,9 @@ The measures the filter reads are equal in θ; in φ_μ the committed value is a
 | watchdog relaxed step | none (off by default) | `trial(1)`, the merged `NamedExc.relax` | IS:5950-5960 |
 | nested return | outer return test on `(x_R, s_R)` at the stashed μ (filter + acceptable-to-entry) | `(x_R, s_R)` with multipliers re-anchored (B2.5/B3.5), the merged `Commit.restore` with `y = reanchor(x_R, s_R)` | IS:4236-4275, 2136-2150, 1926-2043; IG:2737-2775 |
 | restoration entry, re-centre, never-commit exits, eval-error fallback | — | `alpha = 0`: point unchanged, multipliers clamped (`post` with a zero step) | IS:5720-5923, 5988, 6000, 6049-6086 |
-| non-finite rollback | — | an earlier committed `XSL`, `z`; `slack_relaxation_` NOT restored (finding F3: defect at `d1b883faf`, fix pending) | IS:3939-3943, 6344-6352 |
+| non-finite rollback | — | an earlier committed `XSL`, `z`; `slack_relaxation_` NOT restored (finding F3: defect at `d1b883faf`, fixed at <sha pending>) | IS:3939-3943, 6344-6352 |
+| watchdog revert | — | the snapshot `XSL`, `z` (taken at IG:1958-1960), then `alpha = 0`: `post` with a zero step; `slack_relaxation_` NOT restored (finding F3, widened 2026-12-17: defect at `d1b883faf`, fix in progress, <sha pending>) | IG:1993-2000 |
+| watchdog cancel | — | the snapshot `XSL`, `z`, before a restoration entry; `slack_relaxation_` NOT restored (finding F3, widened 2026-12-17; as the revert) | IG:2018-2020; IS:4709, 5762, 5870 |
 | return-best, stop stash | — | terminal, not a commit | B1.6 |
 
 - **C5. What `post` does.** [R; I for the consequences]
@@ -700,8 +702,9 @@ The filter argument needs exactly `commit_conform`:
 What it does NOT give is a single fixed measure for the whole μ-phase (C6, F5).
 
 **Decision on F5, 2026-12-17 (option (C) for v0.2.1; no code change).**
-- **The filter theorems are stated BETWEEN relaxations.** On a stretch of commits with no relaxation,
-  `r` is constant, so `D.meas` is one fixed measure. The merged T1, no-cycle and A-7 statements apply
+- **The filter theorems are stated BETWEEN relaxations.** On a stretch of commits with no relaxation
+  and no commit from a restored point carrying a different `r` (F3, fixed code), `r` is constant,
+  so `D.meas` is one fixed measure. The merged T1, no-cycle and A-7 statements apply
   verbatim to the run restricted to that stretch, through `ipmLS`.
 - **The convergence schemas are stated on the TAIL after the last relaxation**, under an explicit
   hypothesis:
@@ -757,9 +760,19 @@ v0.2.0 untested-step commit, IS:5913-5916) and the classic merit path.
     `TrySoftRestoStep`, which reads the updated μ): R-3 is called with `eval_mu`, the pre-update μ
     (IS:6035), while the step and the ladder use `step_mu` (IS:5205). The fix will use `step_mu`
     under `ipm.line_search_alpha_min`.
-- **Non-finite rollback (finding F3; defect at `d1b883faf`, fix pending).** The
-  rollback restores `XSL`, `z` but not `r`. The restored point's θ is then measured against the
-  advanced `r`.
+- **Commits from a restored point (finding F3; widened 2026-12-17).** The non-finite rollback
+  (IS:3939-3943), the watchdog revert (IG:1993-2000) and the watchdog cancel (IG:2018-2020)
+  restore `XSL`, `z` from a snapshot but not `r`. The restored point's θ is then measured against
+  the advanced `r`. A defect at `d1b883faf` on all three paths: the rollback is fixed at
+  <sha pending>, the watchdog fix is in progress (<sha pending>). **The Lean model is of the FIXED
+  code:** each of these commits restores `r`, so when a relaxation fired since the snapshot it
+  changes `r` without `RelaxFires`, and it ENDS a stretch. `stretch_clamp_only`,
+  `stretch_r_const`, `tail_clamp_only` and their `_of_relaxFin` forms take `hcommit` and `hpre`
+  on the window (or the tail) only, and `hpre` (`(pre k).r = (pts k).r`) fails at such a commit.
+  Design choice (2026-12-17): the stretch event is "`r` changes at a commit", carried by `hpre`
+  restricted to the window, rather than a second event predicate beside `RelaxFires`; `post`
+  itself moves `r` only through `RelaxFires`, so `hno` and `hpre` together are exactly "`r` does
+  not change".
 
 **Rule 6 witness plan** (`conformWitness`, `n = m = 1`, `p = p' = q = 0`):
 - `g(x) = x − 1`, `f(x) = x²`, `B = 0`, `μ = 1`, `κ = 10`, `μc = 1`, `smin = 1`, `mv = 1/4`.
@@ -799,14 +812,36 @@ unchanged.
 
 ---
 
+## Review fix round (2026-12-17): statement changes
+
+Every change to a statement of this note's Lean modules in the review fix round of 2026-12-17,
+as old → new, with the reason. Names are kept; nothing listed here is reviewed.
+
+- `stretch_clamp_only`, `stretch_r_const`: `hcommit : ∀ k, pts (k+1) = post … (pre k)` and
+  `hpre : ∀ k, (pre k).r = (pts k).r` → both required on the window only
+  (`∀ k, a ≤ k → k < b → …`); `{a b}` moved before them. Why: the all-`k` form excluded SOC
+  accepts, nested returns and exception commits outside the window, and in the fixed code
+  (finding F3) a commit from a restored point changes `r`; restricted to the window, `hpre`
+  makes such a commit end the stretch. Conclusions unchanged; the theorems are stronger.
+- `tail_clamp_only`: `hcommit`, `hpre` at every `k` → from `K` on (`∀ k, K ≤ k → …`); `{K}`
+  moved before them. Same reasons.
+- `tail_ladder_is_trial`: `hcommit` at every `k` → from `K` on; `{K}` moved before it.
+- `tail_clamp_only_of_relaxFin`: `hcommit`, `hpre` at every `k` → from `a` on; `{a}` moved.
+- `tail_ladder_is_trial_of_relaxFin`: `hcommit` at every `k` → from `a` on; `{a}` moved.
+
 ## Findings (2026-12-17)
 
 - **F1.** Soft step: the κ_Σ clamp after R-3 moves the tested multipliers.
   Decided 2026-12-17: a DISCLOSED FACT, in the published order.
 - **F2.** `relax_tiny_slacks` writes `s` after the test.
   Decided 2026-12-17: reformulate (c) as `post(trial)`; done above.
-- **F3.** The rollback does not restore `slack_relaxation_`.
-  Decided 2026-12-17: a defect at `d1b883faf`, fix pending.
+- **F3.** The rollback does not restore `slack_relaxation_`. Widened 2026-12-17: neither do the
+  watchdog revert (IG:1993) and the watchdog cancel (IG:2018), which restore `XSL` and `z` from
+  `snapshot_xsl_` (IG:1958).
+  Decided 2026-12-17: a defect at `d1b883faf` on all three paths; the rollback is fixed at
+  <sha pending>, the watchdog fix is in progress (<sha pending>). The Lean statements model the
+  fixed code (the stretch and tail hypotheses are restricted to the window; see "Commits from a
+  restored point" under (c)).
 - **F4.** The soft test reads `eval_mu`.
   Decided 2026-12-17: a defect at `d1b883faf`, fix pending.
 - **F5.** Filter entries stored before a relaxation over-state φ in the relaxed problem; the merged
