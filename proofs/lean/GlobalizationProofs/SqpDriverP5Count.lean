@@ -8,6 +8,14 @@ Status: **P5'b. PROVED 2026-12-18; UNREVIEWED** (PROCESS rule 2). Statements:
 count, a further statement approved to prove on 2026-12-17). Code pin `907091f84`; scope: both
 experimental radius keys off.
 
+Witnesses: non-vacuity `SqpDriverZeroTolWitness` (criticality measure identically zero, counts
+vacuous); content witness: `SqpDriverP5Witness2DApply` (`p5_w2_shipped_combined`,
+`p5_w2_shipped_fStretch`, `p5_w2_regime5_combined`, `p5_w2_regime5_fStretch`: the counts on a
+shipped-tolerance prefix with `χ ≥ 1/200`), added 2026-12-18, UNREVIEWED. Observed there (no
+statement changed): `regime5_fStretch_count` and `regime5_combined_count` do not export
+`extract_prefix`'s coverage `proj (seq (ι M)) = proj (seq N)`, so their `M` is bounded only from
+above.
+
 ## What is proved
 
 * The analysis layer, on any finite classified run `CritPrefix`:

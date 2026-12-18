@@ -10,6 +10,10 @@ dated corrections below. Code pin `907091f84` (SQP and QP code byte-identical to
 scope: both experimental radius keys off. Abbreviations as in `proofs/lean/contracts/README.md`:
 S = `src/sqp/sqp_solver.cpp`, FC = `src/sqp/globalization/funnel.cpp`.
 
+Witnesses of `extract_prefix`: `SqpDriverZeroTolWitness` (non-vacuity, criticality measure
+identically zero); content witness: `SqpDriverP5Witness2DApply` (`d2Sh_extract`, a
+shipped-tolerance prefix, `M = 3`), added 2026-12-18, UNREVIEWED. Neither has a rejected trial.
+
 ## What is proved
 
 * **P5'a, the finite-run extraction.** `extract_prefix`: on one solve, from `K₀` on, in the regime

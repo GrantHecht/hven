@@ -2586,8 +2586,9 @@ So the trichotomy holds by its f-arm TRIVIALLY (`χ_k = 0 < ε`), and the witnes
 for the extraction only. It is NOT evidence that the criticality conclusion has content on a
 convergent run.
 
-**A variant whose criticality conclusion has content.** It is PROPOSED, not decided. It needs a
-two-variable signature. Data: `f(x, y) = x + y²/2 + y⁴/4`, ONE row `c(x, y) = x + x²`, start
+**A variant whose criticality conclusion has content.** PROPOSED here; BUILT 2026-12-18,
+UNREVIEWED (§3.13, "The two-variable witness BUILT"); every value below re-derived against the
+definitions. It needs a two-variable signature. Data: `f(x, y) = x + y²/2 + y⁴/4`, ONE row `c(x, y) = x + x²`, start
 `(1/4, 1)`, `Δ = 1`.
 - The `y`-step is Newton's: `y_{k+1} = 2y_k³/(1 + 3y_k²)`. It is quadratic and never `0`, and SOSC
   holds.
@@ -2765,7 +2766,7 @@ statement was weakened. The reasons:
   - L3 (`c₁ = ½`, `κH = 4`, `μc = ν = 1`, both clauses), L7f (`nM = 9/4`) and L7h
     (`½nmM = 1`) checked on all compatible radii;
   - the driver run itself.
-  Estimate: about 1,500-2,500 lines.
+  Estimate: about 1,500-2,500 lines. (BUILT 2026-12-18, about 1,650 lines: below.)
 
 **LATER items (not built).**
 - **A cheap convergent run with h-type accepts.** The same 1-D problem started OUTSIDE the
@@ -2918,9 +2919,74 @@ byte-identical. No `sorry`, `native_decide`, `sorryAx` or new axiom.
   extraction only.
 - **Unexercised:** the h-type arm (`h_coh`); a rejected rung (`JudgedFin` and `p5_reject` only
   vacuously, the ladder only with `m = 0`); a resume, a stay, an undo; the restoration cap; the
-  radius floor and growth; the criticality content. The two-variable run of §3.12 stays NOT
-  BUILT.
+  radius floor and growth; the criticality content. The two-variable run of §3.12 was NOT
+  BUILT at that point; it is built below.
 - **Audit:** `globalization-axioms.txt` 1414 → 1470 entries (56 appended: every theorem of the
   new module); the earlier file is a byte-identical prefix; every new entry depends on
+  `[propext, Classical.choice, Quot.sound]`. `axioms.txt` and `qp-kernel-axioms.txt` are
+  byte-identical.
+
+**The two-variable witness BUILT (added 2026-12-18, UNREVIEWED).**
+`GlobalizationProofs/SqpDriverP5Witness2D.lean` (the run, the trial map, the rows) and
+`GlobalizationProofs/SqpDriverP5Witness2DApply.lean` (the applications), both registered in
+`GlobalizationProofs.lean`. No statement changed. The problem of §3.12: `f = x + y²/2 + y⁴/4`, ONE
+row `c = x + x²`, start `(1/4, 1)`, `Δ = 1`; a new signature `d2Sig` (`n = 2`, `me = 1`, `mi = 0`).
+The `x`-iteration, the multipliers and `pred_x` are the 1-D witness's (`zX`, `zLam`, `zPred`); the
+`y`-step is Newton's, `y_{k+1} = 2y³/(1 + 3y²)`: `(1/4, 1) → (1/24, 1/2) → (1/624, 1/7) →
+(1/390624, 1/182) → …`. The run is parametric in the three tolerances (`d2B ft ot qt`, `cmCfg`
+otherwise); its invariant holds up to every `N` before which the zero-step test does not fire.
+- **Honesty of the readings.** Each QP answer is the QP's own in exact arithmetic: the Hessian is
+  the exact Lagrangian Hessian at the state's multiplier, `diag(2λ_k, 1 + 3y_k²)`; the row fixes
+  `p_x`; the `y`-part's minimizer over `|p_y| ≤ Δ` is `max(-g/H, -Δ)`. At the tried radius `Δ = 1`
+  the step is strictly inside (`d2_step_inside`), so `regionLimited = false`, `converged = false`
+  (`h_k > 0`, and at the shipped tolerances `h_k > feasTol` on the states used), `pred` from the
+  QP model at the state's multiplier. Every accept is f-type (switching holds at every radius,
+  `d2_switch_all`); the radius stays `1`; no reject, no restore.
+- **The trial map** `d2T o`: the QP's own answer at every radius where the QP is feasible
+  (`|p_x| ≤ Δ`); below that the QP is infeasible and the value is not a QP answer, and no row reads
+  it (every row is gated by `μc·h ≤ Δ`, `μc = 1`, and `|p_x| ≤ h`). Criticality `χ = y + y³`.
+- **The rows, re-derived** (at every state, no tail index): L3 with `c₁ = ½`, `κH = 4`, `μc = 1`,
+  `ν = 1` (band and above-`ν`); L7f with `n = 1`, `M = 9/4` (`ared - pred = λp_x² - q³(y + q/4) ≥
+  -(5/4)Δ²`, slack against `9/4`); L7h with `m = 8/9` (`½nmM = 1`; `h(trial) = p_x² ≤ Δ²`). The
+  values of §3.12 are confirmed.
+- **Each stretch is one major** (`d2_iota_succ`): the P5 theorems export the erased indices only
+  existentially; on this run a conforming map forces `ι (j + 1) = ι j + 1` (one radius, pairwise
+  distinct iterates).
+- **(A) shipped tolerances** (`feasTol = optTol = 1e-6`, `qpFeasTol = 1e-9`; the radius bounds
+  are `cmCfg`'s), the prefix of majors `0..3` (`N = 4`, `K₀ = 1`): the zero-step test does not fire
+  (`|p_y| ≥ 1/728`), the convergence test does not pass (`h_k > 2.5·10⁻⁶`; at state `4`,
+  `h < 10⁻¹¹`, the prefix ends), `χ ≥ ε = 1/200`. Applied with every hypothesis met (`hU` with
+  `U = 1`, `hmem`, the L-rows, `JudgedFin` vacuous, `h15`, `hKN`): `extract_prefix`
+  (`d2Sh_extract`, `M = 3`, `ι j = 1 + j`); `sq1_combined_count` and `sq1_combined_bound` on
+  `[0, 3)` (`p5_w2_shipped_combined`); `sq1_fStretch_count` on `[2, 3)` (`p5_w2_shipped_fStretch`;
+  the gate `hsmall` holds only at erased point `2`, `d2Sh_gate`); the driver forms
+  `regime5_combined_count` (`p5_w2_regime5_combined`) and `regime5_fStretch_count`
+  (`p5_w2_regime5_fStretch`, stretches with `2 ≤ a`).
+- **Observed (no statement changed):** `regime5_fStretch_count` and `regime5_combined_count` do not
+  export `extract_prefix`'s coverage `proj (seq (ι M)) = proj (seq N)`. Their `M` is therefore
+  bounded only from above (`M ≤ 3` here), and the driver-form bound alone could be about an empty
+  range; the content on this prefix is shown through `extract_prefix` and the analysis layer
+  (`M = 3`).
+- **(B) tolerance zero**, the infinite budget-lifted run, converging to the KKT point `(0, 0)` with
+  `λ → -1` (`d2Z_honest`): `extract_hvenCritRun` (`K₀ = 0`), `HvenCritRun.tail`,
+  `HvenCritRun.tail_seq`, `sq1_trichotomy_tail` (`p5_w2_zero_tol`). `TrialConform` holds for the
+  QP's own map `d2T (ι 0)`; every extracted step is f-type (`d2Z_kind`), so the trichotomy's first
+  arm is false and its conclusion is the f-arm. The ε-packages are given at `K = 0`, where the
+  premise `ε ≤ χ` holds for every `0 < ε ≤ χ_k` (`χ_k > 0` at every point). Content: `h → 0`, and
+  for every `ε > 0` f-type steps with `χ < ε` recur, with `χ → 0`.
+- **The rejected-first-trial check (done first).** Not available cheaply: on the planned start the
+  first trial is accepted at every initial radius down to `|p_x| = 5/24`; on another start Armijo
+  cannot fail at major `0` (multiplier `0`, so `ared ≥ pred`), a `decrease` reject needs
+  `h(trial) > 99`, and a ceiling reject needs `p_x² > max(100, 1.25·h₀)`, only near the singular
+  point `x = -1/2` of the row, where the shrunk rung's QP is infeasible (the elastic route). Also,
+  major `0` lies outside every extraction (`1 ≤ K₀`), so a rejected first trial would not be an
+  extracted rung. The rejected-rung witness stays a LATER item, on a different problem.
+- **Unexercised:** a rejected rung (`JudgedFin`, `p5_reject` only vacuously; the ladder only with
+  `m = 0`); the h-type arm on a convergent tail (`h_coh` never used); a resume (the restoration
+  cap only with zero resumes), a stay, an undo; the radius floor and growth; the warm keys, B2,
+  SOC, slack reset, failure steps, the elastic ladder; at the shipped tolerances, any major past
+  `3`.
+- **Audit:** `globalization-axioms.txt` 1477 → 1587 entries (110 appended: every theorem of the
+  two modules); the earlier file is a byte-identical prefix; every new entry depends on
   `[propext, Classical.choice, Quot.sound]`. `axioms.txt` and `qp-kernel-axioms.txt` are
   byte-identical.
