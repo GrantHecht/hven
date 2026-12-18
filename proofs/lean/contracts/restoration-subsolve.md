@@ -3,11 +3,11 @@
 Code pin `ef0cc6796`. P0 APPROVED (2026-12-14); P1 revisions UNREVIEWED; the P1 model correction
 (corrections 31-33, `contracts/README.md`) UNREVIEWED. Abbreviations are in `README.md`.
 Rows RS-19..RS-21 were added 2026-12-17 with the P3 proofs, at pin `907091f84` (the v0.2.1 release
-candidate; its SQP and QP code is byte-identical to `69dd2182c`); UNREVIEWED. 2026-12-17 (P3
-review fix round): the depth-1 recursion that the scope below calls HELD is now proved as P3b
-(`SqpDriverDepth1`, UNREVIEWED); P1/P2 still treat restoration as an oracle; RS-20 and RS-21 are
-[R]; RS-17 is consumed by P3b. Row RS-22 was added 2026-12-18 at pin `907091f84`: P4 and P5
-consume it (`RS_22`, notes §2.2); UNREVIEWED (Package A).
+candidate; its SQP and QP code is byte-identical to `69dd2182c`); REVIEWED with P3, 2026-12-17.
+2026-12-17 (P3 review fix round): the depth-1 recursion that the scope below calls HELD is now
+proved as P3b (`SqpDriverDepth1`, REVIEWED 2026-12-17); P1/P2 still treat restoration as an
+oracle; RS-20 and RS-21 are [R]; RS-17 is consumed by P3b. Row RS-22 was added 2026-12-18 at pin
+`907091f84`: P4 and P5 consume it (`RS_22`, notes §2.2); UNREVIEWED (Package A).
 
 ## Scope and ruling
 

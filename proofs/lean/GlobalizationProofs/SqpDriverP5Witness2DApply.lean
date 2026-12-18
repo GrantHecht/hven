@@ -5,13 +5,14 @@ import GlobalizationProofs.SqpDriverP5Witness2D
 
 Status: **witness added 2026-12-18; REVIEWED 2026-12-18** (PROCESS rule 2; an independent review
 at `d10467ea2`, no blocking finding, every recorded answer re-derived by hand with exact
-fractions; its riders are applied in this header, dated 2026-12-18). The theorems it applies keep
+fractions; its riders are applied in this header, dated 2026-12-18; riders text: in Package A
+review). The theorems it applies keep
 their own status (`extract_prefix`, `regime5_fStretch_count`, `regime5_combined_count`,
 `sq1_fStretch_count`, `sq1_combined_count`, `sq1_combined_bound`, `extract_hvenCritRun`,
 `HvenCritRun.tail`, `sq1_trichotomy_tail`: REVIEWED 2026-12-18; the first strengthening of
 `regime5_fStretch_count` and `regime5_combined_count` (2026-12-18, at `d10467ea2`) REVIEWED
 2026-12-18; the second strengthening of these two and of `extract_prefix` (the exported stays and
-stretch ends, 2026-12-18) UNREVIEWED, rider of the 2026-12-18 witness review). No statement is
+stretch ends, 2026-12-18) REVIEWED 2026-12-18 by check, rider of the 2026-12-18 witness review). No statement is
 changed here. Code pin `907091f84`; scope: both experimental radius keys off. The run, the trial
 map and the rows: `SqpDriverP5Witness2D` (problem `f = x + y²/2 + y⁴/4`, `c = x + x²`, start `(1/4, 1)`, `Δ = 1`).
 Notes: `proofs/lean/notes/sqp-driver-p3p5-statements.md` §3.12, §3.13.
@@ -100,7 +101,7 @@ NOT `proj (seq (ι M)) = proj (seq N)` (`extract_prefix` does). So on any run th
 only from above (`M ≤ 3` here), and the per-stretch bound read from the driver form alone could
 be about an empty range. Both now export it (strengthenings, names kept), and `M = 3` is read from
 their statements (`p5_w2_regime5_combined_reach`, `p5_w2_regime5_fStretch_reach`). Since the
-second strengthening (2026-12-18, UNREVIEWED, rider of the 2026-12-18 witness review) they also
+second strengthening (2026-12-18, REVIEWED 2026-12-18 by check, rider of the 2026-12-18 witness review) they also
 export that every major of `[K₀, N)` other than the stretch ends is a stay and that each stretch
 end commits or resumes, so the 3 erased steps are, from the statements alone, the run's commits
 in `[1, 4)`; the theorems here read only the endpoint equation and are unchanged.

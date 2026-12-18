@@ -16,8 +16,8 @@ CLOSED (first correction of 2026-12-18, REVIEWED 2026-12-18): `regime5_fStretch_
 `regime5_combined_count` did not export `extract_prefix`'s `proj (seq (ι M)) = proj (seq N)`, so
 their `M` was bounded only from above; both now export it (strengthenings, names kept), and the
 witness reads `M = 3` from the driver forms alone (`p5_w2_regime5_combined_reach`,
-`p5_w2_regime5_fStretch_reach`). Second correction of 2026-12-18 (UNREVIEWED, rider of the
-2026-12-18 witness review): both, and `extract_prefix`, also export that every major of `[K₀, N)`
+`p5_w2_regime5_fStretch_reach`). Second correction of 2026-12-18 (REVIEWED 2026-12-18 by check; rider of
+the 2026-12-18 witness review): both, and `extract_prefix`, also export that every major of `[K₀, N)`
 other than the stretch ends is a stay that keeps the point and the width, and that each stretch
 end commits or resumes; so the `M` erased steps are the run's commits and resumes in `[K₀, N)`.
 
@@ -951,8 +951,9 @@ empty range of commits; on the witness's prefix the old form pinned only `M ≤ 
 `M = 3` (`p5_w2_regime5_fStretch_reach`). The proof passes `extract_prefix`'s conjunct through.
 REVIEWED 2026-12-18.
 
-**Second correction of 2026-12-18** (a strengthening; UNREVIEWED, rider of the 2026-12-18
-witness review). Old conclusion: as the new form of the first correction. New: the same with,
+**Second correction of 2026-12-18** (a strengthening; REVIEWED 2026-12-18 by check; rider of the
+2026-12-18 witness review). Old conclusion: as the new form of the first correction. New: the same
+with,
 after `proj (seq (ι M)) = proj (seq N)`, `extract_prefix`'s conjunct
 `(∀ j < M, (endLeaf leaf ι j).commits = true ∨ (endLeaf leaf ι j).resumes = true) ∧
 (∀ j < M, ∀ k, ι j ≤ k → k + 1 < ι (j + 1) → (leaf k).commits = false ∧ (leaf k).resumes = false ∧
@@ -966,7 +967,7 @@ CONDITIONAL SCHEMA (PROCESS rule 3) on `extract_prefix`'s hypotheses ([I], pendi
 tried radii (the module header): equivalent to the rows there, read at the recorded values,
 checkable on a trace given the constants (`P5-LROWS`). Corrections of 2026-12-17: `h15`, `hKN`;
 of 2026-12-18: the exported `proj (seq (ι M)) = proj (seq N)` (REVIEWED 2026-12-18), and the
-exported stays and stretch ends (UNREVIEWED, rider of the 2026-12-18 witness review). Tolerance
+exported stays and stretch ends (REVIEWED 2026-12-18 by check; rider of the 2026-12-18 witness review). Tolerance
 gaps as `extract_prefix`. -/
 theorem regime5_fStretch_count {P : FunnelParams} {cfg : Cfg} {O : Oracles σ}
     {seq : ℕ → DState σ} {leaf : ℕ → Leaf} {ans : ℕ → Ans σ} {N K₀ : ℕ} (hv : cfg.Valid)
@@ -1082,16 +1083,16 @@ could be about an empty range of commits; on the witness's prefix the old form p
 `M ≤ 3`, the new one pins `M = 3`. The proof passes `extract_prefix`'s conjunct through.
 REVIEWED 2026-12-18.
 
-**Second correction of 2026-12-18** (a strengthening; UNREVIEWED, rider of the 2026-12-18
-witness review). Old conclusion: as the new form of the first correction. New: the same with
-`extract_prefix`'s stays-and-ends conjunct (as in `regime5_fStretch_count`'s second correction)
+**Second correction of 2026-12-18** (a strengthening; REVIEWED 2026-12-18 by check; rider of the
+2026-12-18 witness review). Old conclusion: as the new form of the first correction. New: the same
+with `extract_prefix`'s stays-and-ends conjunct (as in `regime5_fStretch_count`'s second correction)
 after `proj (seq (ι M)) = proj (seq N)`. Reason: as there. The proof passes the conjunct through.
 
 CONDITIONAL SCHEMA (PROCESS rule 3) on `extract_prefix`'s hypotheses ([I], pending
 `P5-RG5-CENSUS` for `Regime5`), the L-rows of `T`, `hU` and `hmem`. The rows are read only at the
 tried radii (the module header): equivalent to the rows there, read at the recorded values,
 checkable on a trace given the constants (`P5-LROWS`). Corrections of 2026-12-18 (above): the
-first REVIEWED 2026-12-18; the second UNREVIEWED (rider of the 2026-12-18 witness review).
+first REVIEWED 2026-12-18; the second REVIEWED 2026-12-18 by check (rider of the 2026-12-18 witness review).
 Tolerance gaps as `extract_prefix`. -/
 theorem regime5_combined_count {P : FunnelParams} {cfg : Cfg} {O : Oracles σ}
     {seq : ℕ → DState σ} {leaf : ℕ → Leaf} {ans : ℕ → Ans σ} {N K₀ : ℕ} (hv : cfg.Valid)

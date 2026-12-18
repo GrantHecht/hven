@@ -1676,7 +1676,9 @@ regime). Correction 4 of 2026-12-17 (`RegimeU`).
 configuration) NO RUN WHOSE ITERATES CONVERGE TO A POINT SATISFIES THESE HYPOTHESES: the zero-step
 test is absolute below step norm 1 (`‖p‖ ≤ qpFeasTol·max(1, ‖p‖)`, S:11590-11592) and the radius
 never falls below its floor `Δmin`, so once the steps vanish they lie strictly inside the radius
-and the test eventually fires, which `RegimeU` excludes (argued, not a Lean theorem). The
+and the test eventually fires, which `RegimeU` excludes (argued, not a Lean theorem; related and
+PROVED since 2026-12-18, under `RegimeNZ` or `Regime5` with `HonestRL` on the tail:
+`SqpDriverP5Zero.zero_dichotomy_not_converge` and `SqpDriverP5Zero.regime5_not_converge`). The
 conclusion is then informative only on tails whose steps do not vanish, as in the divergent
 witness (`x → ∞`). At tolerance zero (`qpFeasTol = optTol = feasTol = 0`, the mathematical
 algorithm) the model admits the configuration: no hypothesis or definition needs those tolerances

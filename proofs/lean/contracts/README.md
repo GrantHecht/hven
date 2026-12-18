@@ -154,13 +154,13 @@ File abbreviations, all at `ef0cc6796`:
 
 - **Restoration stays a SUB-SOLVE ORACLE** for P1/P2. `restoration-subsolve.md` is the contract
   of that oracle. The depth-1 recursion (`Sub := Major(role=sub)`) is proved as P3b
-  (2026-12-17, `SqpDriverDepth1`, UNREVIEWED), and no P1/P2 row assumes it.
-- P4 (SR-2) and P5 (criticality extraction) are HELD; P3 (box) is proved (next item). Rows that
-  only P4 or P5 would consume say so in "consumed by", and no P1/P2 statement may cite them or
-  P3's rows.
-- 2026-12-17: P3 (box) was proved at pin `907091f84` (UNREVIEWED; `notes/sqp-driver-p3p5-statements.md`
-  §1.11). Its new rows are the sheet [box.md](box.md) (BX-1..BX-5) and RS-19..RS-21 in
-  `restoration-subsolve.md`; the sheets' other rows keep their pin `ef0cc6796`, except the rows P3
+  (2026-12-17, `SqpDriverDepth1`, REVIEWED 2026-12-17), and no P1/P2 row assumes it.
+- P3 (box), P4 (SR-2) and P5 (criticality extraction) are proved and reviewed (next two items).
+  Rows that only P3, P4 or P5 consume say so in "consumed by", and no P1/P2 statement may cite
+  them.
+- 2026-12-17: P3 (box) was proved at pin `907091f84` (REVIEWED 2026-12-17;
+  `notes/sqp-driver-p3p5-statements.md` §1.11). Its new rows are the sheet [box.md](box.md)
+  (BX-1..BX-5) and RS-19..RS-21 in `restoration-subsolve.md`; the sheets' other rows keep their pin `ef0cc6796`, except the rows P3
   re-pins. Review fix round, 2026-12-17 (notes §1.12): QP-3, EL-5 and SOC-6 are re-pinned to
   `907091f84` and RESTATED relative, at the engine tolerance `epsQP`; their exact-box form was not
   supported (the box FINDING). SO-3 and RS-17 name their P3 consumers; RS-20 and RS-21 are [R];
@@ -169,6 +169,16 @@ File abbreviations, all at `ef0cc6796`:
   certificate's reading at some magnitude `m ≥ ‖v‖∞`, which covers the quasi-Newton lift), the
   `kInexact` promotion's bound tolerance is corrected to `10 · qp.feasibility_tol`, and RS-20's
   scaled-bridge anchors are corrected. Counts unchanged.
+- 2026-12-18: P4 (SR-2; `SqpDriverSr2`, REVIEWED 2026-12-17) and P5 (`SqpDriverP5`,
+  `SqpDriverP5Count`, `SqpDriverP5Zero`, `SqpDriverP5Inf`, REVIEWED 2026-12-18) are proved at pin
+  `907091f84` (`notes/sqp-driver-p3p5-statements.md` §2, §3). The rows they consume that no sheet
+  carried are added: RS-22 in `restoration-subsolve.md`, and the opened forms of EV-4 and EV-8 in
+  `model-evaluation.md` (notes §2.2); UNREVIEWED (Package A). The RS count rises to 22; the opened
+  EV rows are the same rows read in a stronger form, so the EV count stands. The regime hypotheses
+  (`RegimeU`'s Rg-B2 and Rg-Z, Rg-RA, `Regime5`, `JudgedFin`, `HonestRL`) are not rows: they are
+  named hypotheses of the theorems, [I], pending the trace items P4-RG-B2, P4-RG-Z, P4-RG-RA,
+  P5-RG5-CENSUS and P4-ZS-READ in [LINUX-WORKLIST.md](LINUX-WORKLIST.md) (condition 4: no row
+  promises progress). P5 consumes neither Q4 nor QP-4 (the `qp-subproblem.md` header).
 - The reduced SOC build (`build_reduced_soc_subproblem`, S:4813-4835) is outside the SOC sheet.
 - **Exception unwinding is out of scope** (P1 review fix round 2026-12-16, finding 3). The model
   covers normal returns only. Where a sheet's "consumed by" column names "the exception leaf" or

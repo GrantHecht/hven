@@ -47,7 +47,7 @@ given the constants (`P5-LROWS`). None of these is "proved for the solver".
 3. `extract_prefix` gains `hKN : K₀ ≤ N`. Countermodel without it: `N = 0`, `K₀ = 1`, every run
    hypothesis vacuous, while the conclusion `ι 0 = K₀ ∧ ι M ≤ N` forces `K₀ ≤ N`.
 
-## Correction of 2026-12-18 (UNREVIEWED, rider of the 2026-12-18 witness review)
+## Correction of 2026-12-18 (REVIEWED 2026-12-18 by check; rider of the 2026-12-18 witness review)
 
 4. `extract_prefix` exports what its erased points are (a strengthening, name kept). Old:
    `∃ M ι, ι 0 = K₀ ∧ ι M ≤ N ∧ (∀ j < M, ι j < ι (j + 1)) ∧ proj (seq (ι M)) = proj (seq N) ∧
@@ -763,7 +763,7 @@ CONDITIONAL SCHEMA (PROCESS rule 3) on `PK`, QP-14, QP-15, RS-22, `RefConform` a
 ([I], pending `P5-RG5-CENSUS`). The theorem fixes the trial map only at the tried radii; a
 consumer's L-rows are read only there (`SqpDriverP5Count`). Corrections 1-3 of 2026-12-17
 (`JudgedFin` in `Regime5`, `h15`, `hKN`); correction 4 of 2026-12-18 (the exported stays and
-stretch ends; UNREVIEWED, rider of the 2026-12-18 witness review). Tolerance gaps: ℝ width
+stretch ends; REVIEWED 2026-12-18 by check; rider of the 2026-12-18 witness review). Tolerance gaps: ℝ width
 (FP-11), ℝ `h` (FP-9), `measV` reads `Rd.toR`, exact ℝ halving (FP-1); the trial-family reading of the radius; `σA = η` (H1); `FunnelStrategy` only;
 production build only. -/
 theorem extract_prefix {P : FunnelParams} {cfg : Cfg} {O : Oracles σ} {seq : ℕ → DState σ}

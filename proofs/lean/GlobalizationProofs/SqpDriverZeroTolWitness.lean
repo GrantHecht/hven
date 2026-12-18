@@ -8,8 +8,10 @@ Status: **witness added 2026-12-18; REVIEWED 2026-12-18 (by check)** (PROCESS ru
 their own status: `sr2_unbounded` and `sr2_h_tendsto` are REVIEWED 2026-12-17 for their
 statements; `extract_prefix`, `regime5_fStretch_count` and `regime5_combined_count` are
 REVIEWED 2026-12-18 (the latter two strengthened 2026-12-18 at `d10467ea2`, REVIEWED 2026-12-18;
-the three strengthened again 2026-12-18, the exported stays and stretch ends, UNREVIEWED, rider of
-the 2026-12-18 witness review). No statement is changed here. Code pin `907091f84`; scope: both
+the three strengthened again 2026-12-18, the exported stays and stretch ends, REVIEWED 2026-12-18 by check,
+rider of the 2026-12-18 witness review). The riders of the two-variable witness review applied
+here (the equality-basis paragraph and the unexercised items dated 2026-12-18): riders text: in
+Package A review. No statement is changed here. Code pin `907091f84`; scope: both
 experimental radius keys off. Notes: `proofs/lean/notes/sqp-driver-p3p5-statements.md` §2.11 (P4
 witness 5), §3.12, §3.13.
 

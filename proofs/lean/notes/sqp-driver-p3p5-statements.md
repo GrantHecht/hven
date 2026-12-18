@@ -5,17 +5,20 @@ byte-identical to `69dd2182c`, the pin these statements were drafted at (`git di
 907091f84` touches only interior-point files and one QP test), so every anchor below reads the same
 at both. Drafted 2026-12-17. §1 (P3): approved to prove 2026-12-17; **PROVED 2026-12-17;
 REVIEWED 2026-12-17** (§1.11, review fix rounds §1.12). §2 (P4): **PROVED 2026-12-17; REVIEWED
-2026-12-17**, except `sr2_unbounded` and `sr2_h_tendsto`, **not complete: awaiting the
-tolerance-zero witness**; §2.12 (the zero-step dichotomy) is a statement draft. §3 (P5): in
-progress, REVIEWED 2026-12-17.
+2026-12-17** (§2.11); `sr2_unbounded` and `sr2_h_tendsto` are COMPLETE since 2026-12-18 (the
+convergent witness at tolerance zero, §2.11 witness 5, REVIEWED 2026-12-18 by check). §2.12 (the
+zero-step dichotomy, P5'c): **PROVED 2026-12-18; REVIEWED 2026-12-18**. §3 (P5): **PROVED
+2026-12-18; REVIEWED 2026-12-18** (§3.13); its content witnesses (§3.12) REVIEWED 2026-12-18; the
+second correction of 2026-12-18 (§3.13, end) REVIEWED 2026-12-18 by check; riders 1-8 of the
+two-variable witness review (§3.13): riders text: in Package A review.
 
 - The merged P1/P2 model (`GlobalizationProofs/SqpDriver*.lean`, notes
   `sqp-driver-p1p2-statements.md`) is pinned at `ef0cc6796` (tag `v0.2.0`). This note does not
   edit it, and it does not edit any contract sheet. §0 lists what a re-pin of that model to
   `69dd2182c` must change. §1 states P3, §2 P4 and §3 P5 against `69dd2182c`.
 - Every P3, P4 and P5 signature below was type-checked against the merged modules with `sorry` bodies, in a
-  scratch file outside the repository (never committed). §1 is proved (2026-12-17, §1.11); §2
-  and §3 are not.
+  scratch file outside the repository (never committed). §1 is proved (2026-12-17, §1.11), §2
+  (2026-12-17, §2.11; §2.12 on 2026-12-18) and §3 (2026-12-18, §3.13).
 - Abbreviations as in `contracts/README.md`: S = `src/sqp/sqp_solver.cpp`, SI =
   `include/hven/detail/sqp/sqp_solver_impl.h`, FH/FC = `funnel.h`/`funnel.cpp`, TRH =
   `trust_region.h`, RH = `restoration.h`, SER = `src/sqp/globalization/soc_elastic_restoration.cpp`,
@@ -1830,6 +1833,11 @@ in the docstrings of `sr2_unbounded`, `sr2_h_tendsto`, `sr2_last_resume`, the mo
   floor (`radius_ge_min_reach`), so once the steps vanish they lie strictly inside the radius and
   the test eventually fires, which `RegimeU` excludes. The conclusion is informative only on tails
   whose steps do not vanish, as in the divergent witness (`x → ∞`). ARGUED, not a Lean theorem.
+  Related and PROVED since 2026-12-18 (§3.13, rider 3; `SqpDriverP5Zero`):
+  `zero_dichotomy_not_converge` (under `RegimeNZ` with `HonestRL` on the tail, at
+  `0 < qpFeasTol < 1`, recurring plain commits give a non-convergent run) and
+  `regime5_not_converge` (a run in `Regime5` with `HonestRL` on its tail does not converge). The
+  `RegimeU` claim above stays ARGUED.
 - (b) **At tolerance zero** (`qpFeasTol = optTol = feasTol = 0`, the mathematical algorithm), the
   model admits the configuration. No hypothesis or definition of P4 needs those tolerances
   positive: `Cfg.Valid` reads only `Δmin > 0` and the radius order, and `ZeroStep` becomes
@@ -1960,7 +1968,8 @@ theorem finish_of_converged (h : MajorAns cfg O c s r a) (hkf : a.kf = true)
     c = .finishTest .converged ∧ r = .term .current (contState (preludeState cfg s a) a)
 
 /-- (D3) The step floor at a plain commit. No `hΔinit` (§3.13: added 2026-12-17, dropped
-2026-12-18); the validity, the initial state and the reachability are kept, no longer read. -/
+2026-12-18); the validity, the initial state and the reachability are dropped too (none is read;
+2026-12-18, `9b9a85626`). -/
 -- Dropped 2026-12-18 (a statement carries only what it needs): hv, h0, hreach, none read.
 -- Its region-limited case is exactly the HonestRL assumption; only the other case is derived.
 theorem plain_commit_step_floor (hqf : cfg.qpFeasTol < 1)
@@ -2211,7 +2220,7 @@ above; `hcap` of `_with_hb` is vacuous on the tail).
 | `Δ`, `Δ_pos` | **[provable]** `Δ j` = the committing major's radius; `≥ Δmin > 0`; finite under `Δinit < ⊤` | P2 `radius_ge_min_reach`; `grow`, `shrunk`, `restartRadius` keep a finite radius finite |
 | `Δstart` | **[provable]** a definition: the radius at the first major of the stretch of erased point `j` (after the previous commit's growth, S:12313-12319) | — |
 | `f_coh`, `h_coh` | **[provable]**, conditional on `TrialConform` | P4 `sr2_major`'s tests at the radius-indexed data; `fStep_iff_code`, `hStep_iff_code` |
-| `TrialConform` | its existence at the tried radii: **[provable]** under `Regime5` (the radii of the judged trials at one point are strictly decreasing, so the map is well defined there). That the analysis object at UNTRIED radii is the QP map: **[empirical]**, Q4-shaped, NOT assertable beyond the tried radii | X1 shrinks before the next judged trial; commits end the stretch |
+| `TrialConform` | its existence at the tried radii: **[provable]** under `Regime5` (the radii of the judged trials at one point are strictly decreasing, so the map is well defined there). That the analysis object at UNTRIED radii is the QP map: **[I], pending `P5-LROWS`** (was [empirical], Q4-shaped, NOT assertable beyond the tried radii; superseded 2026-12-18: [empirical] needs a recorded replay, `contracts/README.md`, and none exists; and rider 2 of §3.13 shows the proofs read the L-rows only at the tried radii, so the untried-radius reading is not used: `TrialConformN` fixes the map only there, and `vals_realize` makes the rest free; what remains is the tried-radius check `P5-LROWS`) | X1 shrinks before the next judged trial; commits end the stretch |
 | `r_coh` | **replaced** by `r_coh'`, **[provable]** | P4 `ResumeStep`; RS-8, RS-22 |
 | `h0` (`FunnelInit`) | **replaced** by `hτ0`, `hmem0` on the tail, **[provable]**; `sq1_trichotomy_tail` itself **[provable]** if the merged proof reads `FunnelInit` only through `sqp_KLV_theorem1` and `crit_run_width_pos` (checked by reading :409-430, :746, :816: it does) | `resume_finite_theorem1` replaces `sqp_KLV_theorem1` |
 | `hL5` | **[provable]** at `Δfl = trust_region_min` | P2 radius invariant; criticality notes §10 FINDING, re-checked at `69dd2182c` (§0.4: every write keeps `Δ ≥ Δmin` at defaults) |
@@ -2221,7 +2230,7 @@ above; `hcap` of `_with_hb` is vacuous on the tail).
 | `hcap` | **[provable]** | `entries_le_max_reach` (P2), P4 |
 | `hNoSub` (T6), `hsm` (P-1) | **[Hyp]**, unchanged | analysis-scale, not code-checkable (criticality notes §10) |
 | L1, L3, L7, `HBranchCriticality` | **[Hyp]**, unchanged | analysis |
-| `Regime5` beyond `Regime` | **[empirical]** | code facts: whether SOC, elastic, failure-step, rollback and shrink-rung majors stop recurring |
+| `Regime5` beyond `Regime` | **[I], pending `P5-RG5-CENSUS`** (was [empirical]; superseded 2026-12-18 by §3.10: [empirical] needs a recorded replay, and none exists) | code facts: whether SOC, elastic, failure-step, rollback and shrink-rung majors stop recurring |
 
 ### 3.5 Witnesses, gaps, vacuity, what P5 does not cover
 
@@ -2551,7 +2560,7 @@ only at tried radii.
   order `‖p‖`, while `δ·h²` is of order `‖p‖²`, so the switching test holds and every accept is
   f-type (§3.12). No convergent run in the plan exercises `h_coh` on a tail.
 
-### 3.12 Witness plan (PLANNED; built after the statements are approved)
+### 3.12 Witness plan (PLANNED; BUILT 2026-12-18: `SqpDriverZeroTolWitness`, REVIEWED 2026-12-18 by check; `SqpDriverP5Witness2D` and `SqpDriverP5Witness2DApply`, REVIEWED 2026-12-18)
 
 **The convergent witness** (P5'd, and P4's `sr2_unbounded`/`sr2_h_tendsto` at tolerance zero),
 non-degenerate:
@@ -2873,8 +2882,10 @@ riders, applied in one commit.
    `Δ = +inf`, the IPQP and walk engines pin at the QP option's radius, and `HonestRL` is then the
    trace check. So the legal configuration `trust_region_initial = +inf` is back in scope of D3
    and D4. Statement changes: `plain_commit_step_floor_core` drops `(hΔ : RadOK cfg s.Δ)`;
-   `plain_commit_step_floor` drops `(hΔinit : cfg.Δinit < ⊤)` and its now-unread `hv`, `h0`,
-   `hreach` are renamed `_hv`, `_h0`, `_hreach` (kept, not dropped: no rider requires it);
+   `plain_commit_step_floor` drops `(hΔinit : cfg.Δinit < ⊤)`; its now-unread `hv`, `h0`,
+   `hreach` were at first renamed `_hv`, `_h0`, `_hreach` and kept, and were then DROPPED in the
+   P5 tag commit `9b9a85626` (2026-12-18; a strengthening, fewer hypotheses; the §2.12 signature
+   shows the final form);
    `sr2_zero_dichotomy` drops `(hΔinit : cfg.Δinit < ⊤)`.
 6. **`P5-RG5-CENSUS` fixed** (`contracts/LINUX-WORKLIST.md`): `K₀ = max(K₀(P4), 1 + e)` with `e`
    the last exclusion and `K₀(P4)` the index P4's rule fixes before the replay (it gives `K₀ ≥ 1`
@@ -3063,7 +3074,7 @@ earlier file is a byte-identical prefix; every entry depends on a subset of
 `[propext, Classical.choice, Quot.sound]`. `axioms.txt` and `qp-kernel-axioms.txt` are
 byte-identical. No `sorry`, `native_decide`, `sorryAx` or new axiom.
 
-#### Riders of the two-variable witness review (2026-12-18; the second correction below UNREVIEWED)
+#### Riders of the two-variable witness review (2026-12-18; riders text: in Package A review; the second correction below REVIEWED 2026-12-18 by check)
 
 The independent review of the two-variable witness at `d10467ea2` signed off with no blocking
 finding. It re-derived every recorded answer by hand with exact fractions. Its riders, applied in
@@ -3127,7 +3138,7 @@ and `regime5_combined_count`, with `p5b_zero_tol_reach`) are REVIEWED 2026-12-18
 status line of `SqpDriverP5Witness2DApply` (it listed the applied P5 theorems as UNREVIEWED; they
 are REVIEWED 2026-12-18, above) is corrected.
 
-**Second correction of 2026-12-18 (UNREVIEWED, rider of the 2026-12-18 witness review): the
+**Second correction of 2026-12-18 (REVIEWED 2026-12-18 by check; rider of the 2026-12-18 witness review): the
 driver counts and the extraction export what the erased points are.** Three strengthenings,
 names kept. `extract_prefix` did not export it either (it was proved inside its proof, from
 `stretch_split` and `p5_stay`), so it is strengthened the same way. The new conjunct, placed after

@@ -19,10 +19,12 @@ itself, under named hypotheses.
   `allow_restoration_ = false`, S:3317-3323, RS-14), so its majors never resume
   (`sub_no_resume`) and its box invariant needs no RS-19 (`sub_box_reach`): the recursion never
   reads the sub-driver's own `Sub` oracle.
-* `Returned` (RS-21): the point a sub-solve returns is the final state's `x`, a terminal state's
-  `x`, or the best snapshot taken after the watchdog (`finish` S:13108 with its callers S:12208,
-  12277, 12578; the snapshot S:9949). [R] for the three sites read; **[I]** that no other `finish`
-  caller passes another point.
+* `Returned` (RS-21 [R]): the point a sub-solve returns is the final state's `x`, a terminal
+  state's `x`, or the best snapshot taken after the watchdog (`finish` S:13108; the snapshot
+  S:9949). The census of `finish(` callers was completed on 2026-12-17 (RS-21,
+  `contracts/restoration-subsolve.md`): every caller passes `st.mb.x` (S:12208) or `st.x`
+  (S:12277, 12432, 12495, 12534, 12578), and the non-finite exit, which bypasses `finish`, sets
+  `st.out.x = st.x` (S:9636-9637). RS-21 is [R] throughout.
 * `Wrap` (RS-20 [R]): the wrapper's map `original_x = y.head(nx)` (SER:430-432) and its start
   (SER:345-432). `WrapBox` is a named hypothesis of the generic statements, and it is
   **discharged for the code's wrapper shape** (`HeadWrap`, `wrapBox_head`; 2026-12-17, review fix
@@ -149,9 +151,11 @@ structure Wrap {σ' : Sig} (B : BoxSig σ) (B' : BoxSig σ') where
   orig : Vec σ'.n → Vec σ.n
   start : Vec σ.n → Vec σ'.n → Prop
 
-/-- RS-20 [I]: the column-scaling coordinate identity, a NAMED hypothesis. The parent's iterate
-and the wrapper's x-block share coordinates and effective box (the sub-solve reads its box under
-the parent bridge's threshold, S:7593; the identity is not traced). -/
+/-- RS-20: the column-scaling coordinate identity, a NAMED hypothesis of the generic statements.
+The parent's iterate and the wrapper's x-block share coordinates and effective box (the sub-solve
+reads its box under the parent bridge's threshold, S:7593). The identity was traced on
+2026-12-17 and RS-20 is [R] (module header; `contracts/restoration-subsolve.md`): `HeadWrap`
+records these facts, and `wrapBox_head` discharges `WrapBox` for the code's wrapper shape. -/
 def WrapBox {σ' : Sig} {B : BoxSig σ} {B' : BoxSig σ'} (W : Wrap B B') : Prop :=
   (∀ ε y, InBoxε B' ε y → InBoxε B ε (W.orig y)) ∧
     (∀ ε xe y, 0 ≤ ε → W.start xe y → InBoxε B ε xe → InBoxε B' ε y)
