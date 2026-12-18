@@ -1408,3 +1408,8 @@ import GlobalizationProofs
 #print axioms GlobalizationProofs.SqpDriver.plain_commit_step_floor_core
 #print axioms GlobalizationProofs.SqpDriver.plain_commit_step_floor
 #print axioms GlobalizationProofs.SqpDriver.sr2_zero_dichotomy
+#print axioms GlobalizationProofs.SqpDriver.HvenCritRun.tail_seq
+#print axioms GlobalizationProofs.SqpDriver.prefix_core
+#print axioms GlobalizationProofs.SqpDriver.extract_hvenCritRun
+#print axioms GlobalizationProofs.SqpDriver.tail_width_pos
+#print axioms GlobalizationProofs.SqpDriver.sq1_trichotomy_tail

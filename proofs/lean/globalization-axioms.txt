@@ -1665,3 +1665,8 @@
 'GlobalizationProofs.SqpDriver.plain_commit_step_floor_core' depends on axioms: [propext, Classical.choice, Quot.sound]
 'GlobalizationProofs.SqpDriver.plain_commit_step_floor' depends on axioms: [propext, Classical.choice, Quot.sound]
 'GlobalizationProofs.SqpDriver.sr2_zero_dichotomy' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpDriver.HvenCritRun.tail_seq' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpDriver.prefix_core' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpDriver.extract_hvenCritRun' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpDriver.tail_width_pos' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpDriver.sq1_trichotomy_tail' depends on axioms: [propext, Classical.choice, Quot.sound]

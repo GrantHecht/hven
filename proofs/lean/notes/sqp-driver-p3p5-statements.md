@@ -2674,3 +2674,20 @@ start where the clipped step's model is inaccurate), on a different problem or s
 `region_limited` can be true with the step at the column-scaled limit (S:7148-7160). A later
 model extension: it needs a `Cfg` step-limit field and the column-factor scaling.
 
+**P5'd proved (2026-12-18; UNREVIEWED).** `GlobalizationProofs/SqpDriverP5Inf.lean`:
+`extract_hvenCritRun`, `HvenCritRun.tail`, `HvenCritRun.tail_seq`, `sq1_trichotomy_tail`, and the
+shared core `prefix_core` (the run's own conforming map `confMap`; the explicit data `erasedSt`,
+`kindOf ∘ endLeaf`, `radR`). Every P5'd docstring carries the label of §3.10 ("Stated for the
+tolerance-zero algorithm …"). Every stretch of the lifted run ends because the stays lower P4's
+potential (`phi_stay_lt`: EQ-9 and `Δmax < ⊤`); the construction takes `J₀ = 0`.
+- `extract_hvenCritRun` gains `h15 : QP_15 O` (correction 2 above).
+- Drop (2026-12-18): `sq1_trichotomy_tail` drops `hmem0`. Part (a) is the merged
+  `resume_finite_theorem1` at `K = 0`, which reads no initial membership; the f-branch reads only
+  the width's positivity (`tail_width_pos`, from `hτ0`).
+- The composition of §3.3 (extraction, `tail` past the last restore, then
+  `sq1_trichotomy_tail`) is not stated as one theorem here; its three parts are.
+
+**Merge-time item.** P4's two infinite-run docstrings (`sr2_unbounded`, `sr2_h_tendsto`,
+`SqpDriverSr2.lean`) carry the tolerance-zero wording since the P4 review fix; no edit to
+`SqpDriverSr2.lean` was made on this branch.
+
