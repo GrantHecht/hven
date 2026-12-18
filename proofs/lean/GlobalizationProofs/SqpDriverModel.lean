@@ -1,10 +1,10 @@
 import GlobalizationProofs.SqpDriverInvariants
 
 /-!
-# The SQP driver transition model, P1 long push: the rule-5 consistency model (pin ef0cc6796)
+# The SQP driver transition model, P1 long push: the rule-5 consistency model (pin f6d11276a)
 
 Status: **P1 long push. REVIEWED 2026-12-16 (independent review @ d1741ec25 and dc1f9c46c;
-lead check @ 0c1ffb925)** (PROCESS rule 2). Code pin `ef0cc6796` (tag `v0.2.0`).
+lead check @ 0c1ffb925)** (PROCESS rule 2). Code pin `f6d11276a` (v0.2.1 release candidate; re-pinned from `ef0cc6796` (tag `v0.2.0`) on 2026-12-17, `contracts/README.md` correction 35).
 Lead condition 4 / PROCESS rule 5. Rebuilt in the P1 review fix round 2026-12-16 (finding 4).
 P2 review fix round edit (reviewed 2026-12-16, `contracts/README.md` correction 27): `cmSig.Eqb := Bool`
 (was `Unit`), every basis of the run `false`; no P1 statement or proof changes.

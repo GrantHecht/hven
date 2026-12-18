@@ -1,9 +1,9 @@
 import GlobalizationProofs.SqpDriverModel
 
 /-!
-# The SQP driver transition model, P2: shared frame lemmas (pin ef0cc6796)
+# The SQP driver transition model, P2: shared frame lemmas (pin f6d11276a)
 
-Status: **P2. REVIEWED 2026-12-16 (GlobalizationProofs/README.md, SQP driver P2 sign-off)**. Code pin `ef0cc6796` (tag `v0.2.0`).
+Status: **P2. REVIEWED 2026-12-16 (GlobalizationProofs/README.md, SQP driver P2 sign-off)**. Code pin `f6d11276a` (v0.2.1 release candidate; re-pinned from `ef0cc6796` (tag `v0.2.0`) on 2026-12-17, `contracts/README.md` correction 35).
 
 The micro-steps of one major (`seedState`, `watchState`, `preludeState`, `buildState`,
 `qpState`, `dispatchState`, `optState`, `takeRung`, `rollbackState`, `commitState`,
@@ -61,7 +61,7 @@ theorem watchState_started (r : Rd) : (watchState cfg r s).started = s.started :
   · rfl
   · dsimp only; split_ifs <;> rfl
 
-/-- The watchdog revert disarms the rollback; otherwise the snapshot is kept (S:9657-9710). -/
+/-- The watchdog revert disarms the rollback; otherwise the snapshot is kept (S:9789-9842). -/
 theorem watchState_rollback (r : Rd) :
     (watchState cfg r s).rollback = s.rollback ∨ (watchState cfg r s).rollback = none := by
   unfold watchState; split
@@ -77,7 +77,7 @@ theorem preludeState_frame : PFrame (preludeState cfg s a) s := by
   unfold preludeState; dsimp only
   split <;> exact ⟨h.Δ, h.resto, h.steps, h.spent⟩
 
-/-- Every post-prelude state has the funnel started (the first-major seed, S:9566-9614). -/
+/-- Every post-prelude state has the funnel started (the first-major seed, S:9698-9746). -/
 theorem preludeState_started : (preludeState cfg s a).started = true := by
   have h : (watchState cfg a.resid (seedState cfg s)).started = true := by
     rw [watchState_started]; exact seedState_started
@@ -119,7 +119,7 @@ theorem dispS_frame : PFrame (dispS cfg s a) s :=
   (show PFrame (dispS cfg s a) (buildState (preludeState cfg s a) a) from
     ⟨rfl, rfl, rfl, rfl⟩).trans ((buildState_frame _).trans preludeState_frame)
 
-/-- The S:10280 disarm: past the build no snapshot is armed. -/
+/-- The S:10412 disarm: past the build no snapshot is armed. -/
 @[simp] theorem dispS_rollback : (dispS cfg s a).rollback = none := rfl
 
 theorem dispS_started : (dispS cfg s a).started = true := by
@@ -130,7 +130,7 @@ theorem optS_frame : PFrame (optS cfg s a) s :=
   (show PFrame (optS cfg s a) (dispS cfg s a) from ⟨rfl, rfl, rfl, rfl⟩).trans dispS_frame
 
 /-- The rung set: the prelude, the build and the dispatch keep it; the optimal answer clears it
-(S:11380-11383). -/
+(S:11531-11534). -/
 theorem preludeState_rungs : (preludeState cfg s a).rungs = s.rungs := by
   have hs : (seedState cfg s).rungs = s.rungs := by
     unfold seedState; split_ifs <;> (try split) <;> rfl
@@ -174,7 +174,7 @@ theorem x3State_frame : PFrame (x3State cfg s a) s :=
 
 /-! ## 4. The leaf writes -/
 
-/-- `take_rung` (S:10815-10856): records the rung; only R1 moves the radius. -/
+/-- `take_rung` (S:10966-11007): records the rung; only R1 moves the radius. -/
 theorem takeRung_fields (r : Rung) (q : QpOut σ) (e : Option σ.Eqb) (x : DState σ) :
     (takeRung cfg r q e x).rungs = insert r x.rungs ∧
       (takeRung cfg r q e x).Δ = (if r = .shrink then shrunk cfg.Δmax x.Δ else x.Δ) ∧

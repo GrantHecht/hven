@@ -1,9 +1,9 @@
 import GlobalizationProofs.SqpDriverFrames
 
 /-!
-# The SQP driver transition model, P2-R and P2-B (pin ef0cc6796)
+# The SQP driver transition model, P2-R and P2-B (pin f6d11276a)
 
-Status: **P2. REVIEWED 2026-12-16 (GlobalizationProofs/README.md, SQP driver P2 sign-off)**. Code pin `ef0cc6796` (tag `v0.2.0`). The
+Status: **P2. REVIEWED 2026-12-16 (GlobalizationProofs/README.md, SQP driver P2 sign-off)**. Code pin `f6d11276a` (v0.2.1 release candidate; re-pinned from `ef0cc6796` (tag `v0.2.0`) on 2026-12-17, `contracts/README.md` correction 35). The
 statements are those of `proofs/lean/notes/sqp-driver-p1p2-statements.md` §4, as approved.
 
 ## P2-R. The radius stays at or above `trust_region_min` (design §3f)
@@ -32,8 +32,8 @@ the HELD depth-1 recursion.
 are RETIRED). Unconditional on the model. They discharge the hypotheses `hrun`/`h0` of
 `SqpRestorationGuards.entries_le_max`, `hR` of `resume_count_le_max` and
 `hres₁`/`hnores`/`hadm₂` of `accept_between_resumes` on a run of `n` continuing majors; those
-theorems stay as they are. Finding 5: `entries` counts ADMISSIONS (S:7264), not resumes
-(S:8482). On a continuing major the two coincide (`book_step`: refusals and exits are terminal,
+theorems stay as they are. Finding 5: `entries` counts ADMISSIONS (S:7389), not resumes
+(S:8614). On a continuing major the two coincide (`book_step`: refusals and exits are terminal,
 RS-16); on a terminal major they need not (`entries_counts_admissions`: an exited restoration
 counts an entry and resumes nothing).
 
@@ -71,7 +71,7 @@ theorem restoOutcome_st {arm : FinishArm} {res : RestoResult σ} :
 @[simp] theorem grow_coe (Δmax : Radius) (r : ℝ) :
     grow Δmax (r : Radius) = min ((2 * r : ℝ) : Radius) Δmax := rfl
 
-/-- **P2-R, the shrink** (S:12448-12454; FP-1): a shrink that does not hit the floor lands at or
+/-- **P2-R, the shrink** (S:12623-12629; FP-1): a shrink that does not hit the floor lands at or
 above `Δmin`; the shrink of `+inf` is `Δmax ≥ Δmin`. Exact in IEEE (FP-1: the floor test and the
 shrink evaluate the same product `Δ·0.5`). -/
 theorem shrunk_ge_of_not_floor {cfg : Cfg} (hv : cfg.Valid) {Δ : Radius}
@@ -82,7 +82,7 @@ theorem shrunk_ge_of_not_floor {cfg : Cfg} (hv : cfg.Valid) {Δ : Radius}
     rw [shrunk_coe]
     exact WithTop.coe_le_coe.mpr (not_lt.mp (fun hl => h ⟨r, rfl, hl⟩))
 
-/-- The restart radius `max(Δmin, 0.1·base)` (S:12456-12460; FP-3) is at least `Δmin`. -/
+/-- The restart radius `max(Δmin, 0.1·base)` (S:12655-12659; FP-3) is at least `Δmin`. -/
 theorem restartRadius_ge (cfg : Cfg) : ((cfg.Δmin : ℝ) : Radius) ≤ restartRadius cfg := by
   unfold restartRadius
   generalize (if cfg.Δinit < ⊤ then cfg.Δinit else cfg.Δmax) = b
@@ -90,7 +90,7 @@ theorem restartRadius_ge (cfg : Cfg) : ((cfg.Δmin : ℝ) : Radius) ≤ restartR
   | top => exact le_top
   | coe b => exact WithTop.coe_le_coe.mpr (le_max_left _ _)
 
-/-- The commit growth `min(2Δ, Δmax)` (S:12146; TRH:40) of a radius at or above `Δmin` is at
+/-- The commit growth `min(2Δ, Δmax)` (S:12318; TRH:40) of a radius at or above `Δmin` is at
 least `Δmin`. -/
 theorem grow_ge {cfg : Cfg} (hv : cfg.Valid) {Δ : Radius} (hΔ : ((cfg.Δmin : ℝ) : Radius) ≤ Δ) :
     ((cfg.Δmin : ℝ) : Radius) ≤ grow cfg.Δmax Δ := by
@@ -205,7 +205,7 @@ theorem major_radius {c : Leaf} {r : Outcome σ} (h : Major cfg O c s r) :
 
 /-! ## 2. P2-R -/
 
-/-- **P2-R, the initial radius** (W1/W2, S:6089-6092): `Δinit ≥ Δmin` by validation
+/-- **P2-R, the initial radius** (W1/W2, S:6190-6193): `Δinit ≥ Δmin` by validation
 (OC:164-215), and the warm clamp `max(Δmin, min(w, Δinit)) ≥ Δmin`. -/
 theorem radius_ge_min_init {cfg : Cfg} {s : DState σ} (hv : cfg.Valid) (h0 : Init cfg s) :
     ((cfg.Δmin : ℝ) : Radius) ≤ s.Δ := by
@@ -242,7 +242,7 @@ theorem radius_ge_min_reach {cfg : Cfg} {O : Oracles σ} {s₀ s : DState σ} (h
     obtain ⟨c, hc⟩ := hst
     exact radius_ge_min_step hv ih hc
 
-/-- **P2-R, the sub-driver's configuration** (RS-17 [R], radius part; S:7542-7545): the
+/-- **P2-R, the sub-driver's configuration** (RS-17 [R], radius part; S:7667-7670): the
 sub-driver's radius options validate and inherit `Δmin`. Covers the sub-driver as far as the
 oracle model reaches; running `radius_ge_min_reach` on the sub-run is the HELD depth-1
 recursion. The RS-17 [I] "default strategy" clause is not consumed. -/
@@ -406,7 +406,7 @@ theorem resto_exited_entries {q s' : DState σ} {cand : Option (Vec σ.n)} {res 
     exact (restoStep_exited hres).1
 
 /-- **P2-B, finding 5: `entries` counts admissions, not resumes.** A terminal major whose
-restoration EXITED still raised the entry counter by one (S:7264), and resumed nothing.
+restoration EXITED still raised the entry counter by one (S:7389), and resumed nothing.
 MODEL statement. -/
 theorem entries_counts_admissions {cfg : Cfg} {O : Oracles σ} {c : Leaf} {s s' : DState σ}
     {arm : FinishArm} (h : Major cfg O c s (.term arm s'))

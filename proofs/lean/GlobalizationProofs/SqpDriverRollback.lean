@@ -1,9 +1,9 @@
 import GlobalizationProofs.SqpDriverStay
 
 /-!
-# The SQP driver transition model, P2-R2, P2-S3 and P2-hs (pin ef0cc6796)
+# The SQP driver transition model, P2-R2, P2-S3 and P2-hs (pin f6d11276a)
 
-Status: **P2. REVIEWED 2026-12-16 (GlobalizationProofs/README.md, SQP driver P2 sign-off)**. Code pin `ef0cc6796` (tag `v0.2.0`). The
+Status: **P2. REVIEWED 2026-12-16 (GlobalizationProofs/README.md, SQP driver P2 sign-off)**. Code pin `f6d11276a` (v0.2.1 release candidate; re-pinned from `ef0cc6796` (tag `v0.2.0`) on 2026-12-17, `contracts/README.md` correction 35). The
 statements are those of `proofs/lean/notes/sqp-driver-p1p2-statements.md` §4, as approved.
 
 ## P2-R2 (`SqpRetraction` code hypothesis R2: the driver retracts before any `judge()` of the
@@ -11,25 +11,25 @@ new major)
 
 `cont_rollback`, `rollback_armed_only_by_commit`, `rollback_some_started`,
 `toF_retract`, `preludeState_funnel_or_disarmed`, `rollback_retracts_first`. The rollback is armed
-only by a commit (C1, S:12121-12158); every other continuing leaf leaves it disarmed (S:10280,
-the rollback itself S:9456, the watchdog revert S:9662), so the snapshot always belongs to the
+only by a commit (C1, S:12292-12333); every other continuing leaf leaves it disarmed (S:10412,
+the rollback itself S:9588, the watchdog revert S:9794), so the snapshot always belongs to the
 immediately preceding commit. At a rollback leaf the funnel written is `retract` of the
 major-start funnel: no `judge` ran before it in that major. That is the `retract ∘ judge` shape
 `SqpRetraction.judge_after_retract` consumes. Consumes QP-9 [R] (census: `rollback.valid` is
-written only at S:9436, 9456, 9662, 10280 and 12158) and the FH:441-446 transcription.
+written only at S:9568, 9588, 9794, 10412 and 12333) and the FH:444-449 transcription.
 
 ## P2-S3 (`SqpSignature` code hypothesis S3, the `Ctx.rej` reset)
 
-`rej_reset_commit_resume` (S:12217; RS-8 S:8485) and `rollback_rej` (S:9453), the refinement
+`rej_reset_commit_resume` (S:12392; RS-8 S:8617) and `rollback_rej` (S:9585), the refinement
 design §5 records: a rollback sets `rej := r.rej + 1`, not `0`, so "reset whenever `x` moves" is
 false (and B2 moves `x` with no reset, finding 4). Consumes RS-8 [R] and QP-9 [R] (census:
-`rejections_at_iterate` is written only at S:8485, 9453, 9709, 11052, 11305, 11800 and 12217).
+`rejections_at_iterate` is written only at S:8617, 9585, 9841, 11203, 11456, 11964 and 12392).
 
 ## P2-hs (`SqpZeroStep.unjudged_zero_commit_preserves`'s `hs : st'.s = st.s`)
 
 `pipe_zero`, `zero_commit_width_untouched`. A zero-step commit leaves the width untouched and
-clears the judgement: the zero step bypasses `judge` (S:11465-11467), `note_unjudged_commit` runs
-(S:11513-11517), and neither the SOC nor the slack reset can run, because both need a reject.
+clears the judgement: the zero step bypasses `judge` (S:11616-11618), `note_unjudged_commit` runs
+(S:11664-11668), and neither the SOC nor the slack reset can run, because both need a reject.
 `hst` and `hfs` exclude the prelude's own width writes (the first-major seed, the watchdog
 revert). `hx` (Z2, the exact-zero idealization) stays a hypothesis of `SqpZeroStep`: the code
 commits `x + p`. Consumes FP-7 [R] and the FC/FH transcription.
@@ -63,7 +63,7 @@ theorem resto_cont {q s' : DState σ} {cand : Option (Vec σ.n)} {res : RestoRes
 /-! ## 2. P2-R2 -/
 
 /-- **The rollback snapshot after a continuing major** (QP-9 [R] census of `rollback.valid`:
-S:9436, 9456, 9662, 10280, 12158): it is disarmed, unless the leaf commits, and then the funnel
+S:9568, 9588, 9794, 10412, 12333): it is disarmed, unless the leaf commits, and then the funnel
 has started. MODEL statement; tolerance gaps as in the module header. -/
 theorem cont_rollback {c : Leaf} {s' : DState σ} (h : Major cfg O c s (.cont s')) :
     s'.rollback = none ∨ (c.commits = true ∧ s'.started = true) := by
@@ -112,7 +112,7 @@ theorem cont_rollback {c : Leaf} {s' : DState σ} (h : Major cfg O c s (.cont s'
       exact Or.inr ⟨rfl, optS_started⟩
   | _ => cases ho
 
-/-- **P2-R2: only a commit arms the rollback** (C1, S:12121-12158; QP-9 [R] census). A continuing
+/-- **P2-R2: only a commit arms the rollback** (C1, S:12292-12333; QP-9 [R] census). A continuing
 major that leaves a snapshot armed ended in a committing leaf. MODEL statement; tolerance gaps as
 in the module header. -/
 theorem rollback_armed_only_by_commit {cfg : Cfg} {O : Oracles σ} {c : Leaf} {s s' : DState σ}
@@ -135,13 +135,13 @@ theorem rollback_some_started {cfg : Cfg} {O : Oracles σ} {s₀ s : DState σ}
     · rw [e] at hrb; cases hrb
     · exact hs
 
-/-- The model's `retract` is `SqpRetraction.retract` on the projection (FH:441-446). -/
+/-- The model's `retract` is `SqpRetraction.retract` on the projection (FH:444-449). -/
 theorem toF_retract (F : FunnelSt) : (FunnelSt.retract F).toF = SqpRetraction.retract F.toF := by
   obtain ⟨τ, τl, j, i, f⟩ := F
   cases j <;> rfl
 
 /-- At a started state, the prelude keeps the funnel unless the watchdog revert ran, and the
-revert disarms the rollback (S:9657-9710). -/
+revert disarms the rollback (S:9789-9842). -/
 theorem preludeState_funnel_or_disarmed (hst : s.started = true) :
     (preludeState cfg s a).funnel = s.funnel ∨ (preludeState cfg s a).rollback = none := by
   have hs : seedState cfg s = s := by unfold seedState; rw [ite_eq_left hst]
@@ -153,8 +153,8 @@ theorem preludeState_funnel_or_disarmed (hst : s.started = true) :
   unfold preludeState; dsimp only; rw [hs]
   split <;> exact hw
 
-/-- **P2-R2: a rollback retracts the major-start funnel, before any `judge`** (S:9447-9472,
-FH:441-446). At a started state, a rollback major continues, and the funnel it writes is
+/-- **P2-R2: a rollback retracts the major-start funnel, before any `judge`** (S:9579-9604,
+FH:444-449). At a started state, a rollback major continues, and the funnel it writes is
 `retract` of the major-start funnel, projected to `SqpRetraction.FState`: the shape
 `SqpRetraction.judge_after_retract` consumes. At `/SUBPROBLEM` the prelude ran first; it could
 change the funnel only through the watchdog revert, which disarms the rollback, and then no
@@ -177,8 +177,8 @@ theorem rollback_retracts_first {cfg : Cfg} {O : Oracles σ} {site : RollbackSit
 
 /-! ## 3. P2-S3 -/
 
-/-- **P2-S3: `rej` and `counted` are reset on every commit and every resume** (S:12217; RS-8
-S:8485-8486). Discharges `SqpSignature`'s S3 "reset on every commit and resume". MODEL
+/-- **P2-S3: `rej` and `counted` are reset on every commit and every resume** (S:12392; RS-8
+S:8617-8618). Discharges `SqpSignature`'s S3 "reset on every commit and resume". MODEL
 statement; tolerance gaps as in the module header. -/
 theorem rej_reset_commit_resume {cfg : Cfg} {O : Oracles σ} {c : Leaf} {s s' : DState σ}
     (h : Major cfg O c s (.cont s')) (hc : c.commits = true ∨ c.resumes = true) :
@@ -204,7 +204,7 @@ theorem rej_reset_commit_resume {cfg : Cfg} {O : Oracles σ} {c : Leaf} {s s' : 
     · cases ho; exact ⟨rfl, rfl⟩
   | _ => simp [Leaf.commits, Leaf.resumes] at hc
 
-/-- **P2-S3, the rollback refinement** (S:9453-9454; design §5): a rollback restores the
+/-- **P2-S3, the rollback refinement** (S:9585-9586; design §5): a rollback restores the
 snapshot's counters with `rej := r.rej + 1`, not `0`. At `/SUBPROBLEM` the snapshot is the
 major-start one (the prelude can only disarm it). MODEL statement; tolerance gaps as in the module
 header. -/
@@ -227,7 +227,7 @@ theorem rollback_rej {cfg : Cfg} {O : Oracles σ} {site : RollbackSite} {s s' : 
 
 /-! ## 4. P2-hs -/
 
-/-- **The verdict pipeline at a zero-step acceptance** (S:11465-11517, FP-7): an accepted verdict
+/-- **The verdict pipeline at a zero-step acceptance** (S:11616-11668, FP-7): an accepted verdict
 whose accept kind is `zero` leaves the funnel `note_unjudged_commit` of the post-optimal funnel:
 no `judge` ran (the zero step bypasses it), and neither the SOC nor the slack reset ran (both
 need a reject). MODEL statement; tolerance gaps as in the module header. -/
@@ -265,7 +265,7 @@ theorem pipe_zero {s₁ sO : DState σ}
     rw [pipe_F, ite_eq_right hD, ite_eq_right hAc, ite_eq_right hG, F2Of, ite_eq_right hRan, hF1]
 
 /-- **P2-hs: a zero-step commit leaves the width untouched and clears the judgement**
-(S:11465-11467, 11513-11517; FP-7 [R]). Discharges `SqpZeroStep.unjudged_zero_commit_preserves`'s
+(S:11616-11618, 11664-11668; FP-7 [R]). Discharges `SqpZeroStep.unjudged_zero_commit_preserves`'s
 `hs : st'.s = st.s` on the model, at a started state with no watch armed (`hst`, `hfs` exclude
 the prelude's own width writes: the first-major seed and the watchdog revert; the general form,
 relative to the post-prelude funnel, has the same proof). `hx` (Z2, the exact-zero idealization)
