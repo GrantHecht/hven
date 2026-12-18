@@ -1959,6 +1959,9 @@ RecoveryChain::Action WatchdogRecovery::on_step_rejected(
         if (ctx.bounds_)
             snapshot_bound_duals_ = *ctx.bound_duals_;
         ++watchdog_activations;
+        // The slack-bound relaxations are kept lazily, by the first commit in the window that
+        // relaxes a bound (note_slack_relaxation).
+        slack_relaxation_saved_ = false;
         [[fallthrough]];
     case WatchdogState::Outcome::kTrialRelax:
         Citer.accepted = true;
@@ -1999,6 +2002,8 @@ RecoveryChain::Action WatchdogRecovery::on_step_rejected(
         if (ctx.bounds_)
             *ctx.bound_duals_ = snapshot_bound_duals_;
         alpha = 0.0;
+        // And the slack-bound relaxations the window's commits made.
+        restore_slack_relaxation(ctx);
         Citer.accepted = true;
         resolved_depth = kRecoveryDepthWatchdog;
         return Action::kRetry;
@@ -2019,11 +2024,24 @@ bool WatchdogRecovery::cancel_watchdog(Eigen::VectorXd &XSL, SolverContext &ctx)
     if (ctx.bounds_)
         *ctx.bound_duals_ = snapshot_bound_duals_;
     state_.reset();
+    restore_slack_relaxation(ctx);
     progress_unresolved_ = false;
     return true;
 }
 
 // ChainedRecovery — tries SOC then extended backtracking (see watchdog.h's
+void WatchdogRecovery::restore_slack_relaxation(SolverContext &ctx) {
+    if (!slack_relaxation_saved_)
+        return;
+    slack_relaxation_saved_ = false;
+    if (ctx.slack_relaxation_store_ == nullptr)
+        throw std::logic_error("WatchdogRecovery: a slack relaxation was noted but the context "
+                               "carries no relaxation vector to restore it into");
+    Eigen::VectorXd &relax = *ctx.slack_relaxation_store_;
+    relax.swap(snapshot_slack_relaxation_);
+    ctx.slack_relaxation_ = relax.size() > 0 ? relax.data() : nullptr;
+}
+
 // class doc for the ordering rationale), stamping resolved_depth with
 // whichever link's index actually resolved the rejection.
 RecoveryChain::Action ChainedRecovery::on_step_rejected(

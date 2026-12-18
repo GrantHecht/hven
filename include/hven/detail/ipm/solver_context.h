@@ -262,3 +262,8 @@ struct SolverContext {
 };
 
 } // namespace hven::detail
+
+    /// The relaxation vector itself (IpmSolverImpl::slack_relaxation_), for the watchdog's revert
+    /// and cancel, which put back the copy RecoveryChain::note_slack_relaxation kept and re-point
+    /// slack_relaxation_ at it. Null in isolation (no relaxation is ever noted there).
+    Eigen::VectorXd *slack_relaxation_store_ = nullptr;

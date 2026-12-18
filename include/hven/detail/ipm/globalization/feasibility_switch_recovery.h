@@ -156,6 +156,10 @@ class FeasibilitySwitchRecovery : public RecoveryChain {
 
     bool in_watchdog() const override { return inner_->in_watchdog(); }
 
+    void note_slack_relaxation(const Eigen::VectorXd &relax) override {
+        inner_->note_slack_relaxation(relax);
+    }
+
   private:
     std::unique_ptr<RecoveryChain> inner_;
 

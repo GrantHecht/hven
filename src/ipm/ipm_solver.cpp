@@ -3748,6 +3748,7 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
     // Under the minimum-step ladder a second-order correction runs inside the main ladder, right
     // after its first trial (W&B 2006 A-5.4 to A-5.10), not after the whole ladder.
     if (this->experimental_.line_search_alpha_min && this->soc_link_ != nullptr) {
+    ctx.slack_relaxation_store_ = &this->slack_relaxation_;
         ctx.early_soc_ = this->soc_link_;
         ctx.early_soc_steps_ = &this->result_.counters.soc_steps;
     }
@@ -6415,10 +6416,10 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
         // above: an accepted first trial, a second-order correction, an extended
         // backtrack, a restoration dispatch or a re-center (both alpha = 0), and
         // the watchdog revert (which restores its snapshot into XSL -- and, so
-        // the pair stays consistent, its snapshot of the bound multipliers too --
-        // and leaves alpha = 0). The dual fraction is alpha*alphad, matching the
-        // damping the KKT dual blocks took inside compute_step and the elastic
-        // commit below (alphad itself under the experimental
+        // the pair stays consistent, its snapshot of the bound multipliers and
+        // the slack-bound relaxations too -- and leaves alpha = 0). The dual fraction is
+        // alpha*alphad, matching the damping the KKT dual blocks took inside compute_step and the
+        // elastic commit below (alphad itself under the experimental
         // `ipm.undamped_bound_multiplier_step`); on the alpha = 0 paths the multipliers do not
         // move, and the kappa_sigma clamp simply re-projects whatever x and z now are.
         //
@@ -6486,6 +6487,8 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
                 if (this->slack_relaxation_.size() != this->slack_vars_)
                     this->slack_relaxation_.setZero(this->slack_vars_);
                 detail::relax_tiny_slacks(s, v_xsl.iq_lmults(), step_mu, this->slack_relaxation_);
+                // And the watchdog's, the first time a commit inside its window relaxes a bound.
+                this->recovery_->note_slack_relaxation(this->slack_relaxation_);
                 ctx.slack_relaxation_ = this->slack_relaxation();
             }
         }
