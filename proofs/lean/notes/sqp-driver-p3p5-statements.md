@@ -2585,3 +2585,65 @@ Acceptable"), `p5_stay`. Run level: `p5_run_inv` (the mirror, `HNN` and the new 
 number (`Δ_pos`) and the carry-forward hold (`grow` never lowers a radius `≤ Δmax`). CONDITIONAL
 SCHEMA on `PK`, QP-14, QP-15, RS-22, `RefConform` and `Regime5`.
 
+**P5'b proved (2026-12-18; UNREVIEWED).** `GlobalizationProofs/SqpDriverP5Count.lean`:
+`sq1_fStretch_count`, `hStretch_width`, `hStretch_count`, `regime5_fStretch_count` (items 1-4,
+as in §3.10 with `h15` and `hKN` on item 4), and the further statement below. The per-major
+content of the merged `sq1_accept_radius` and of the trichotomy's ladder floor is restated at one
+point (`accept_pt`, `ladder_pt`), with the ceiling given by its properties; the merged statements
+are unchanged. Drops (2026-12-18): `sq1_fStretch_count` drops `hμc : 0 < μc` and
+`hμ₆ : 0 < μ₆`; `regime5_fStretch_count` drops the premise `0 < μc`. None is read.
+
+**The combined count (further statement, drafted 2026-12-17, approved to prove the same day).**
+The f-stretch count alone does not rule out unboundedly many commits with `χ ≥ ε`: stretches can
+alternate with h-type commits. The intended line (an h-type commit only above the f-gate,
+`h_old ≤ τ`, so `τ` is bounded below and `#h` is bounded) BREAKS on the merged constants: the
+acceptance ceiling `accCeil` contains the LINEAR membership term `2τ/(nmM)`, so the f-gate is
+`c(ε)·τ` for small `τ`, and with `c < 1` the h-type commits are consistent at every scale. L7h
+itself gives the SQUARE-ROOT term (`½nmMΔ² ≤ τ ⇔ Δ ≤ √(2τ/(nmM))`). With the ceiling
+`accCeilS = min(accK, √(2τ/(nmM)))` and the width-free slope `slopeS`, the f-gate is of order
+`√τ` and the line goes through:
+- `gate_width`: at a width `τ ≤ hGate` the f-gate is at least `τ`; so every h-type commit with
+  `χ ≥ ε` has width `> hGate`. NO floor on `h` is assumed.
+- `sq1_combined_count`: on a restore-free stretch with `χ ≥ ε`, `H = 0 ∨ hGate < ρ^(H-1)·τ_a`,
+  the width stays at least `τlo = min(τ_a, κ·hGate)`, and `#f·fDecC ≤ (H + 1)·(U − L)`. Every
+  f-type commit pays `fDecC`: below the gate through the certificate, above it through the
+  switching test (`pred ≥ δh²`), so no f-type commit is uncovered.
+- `sq1_combined_bound`: at most `N(ε) = H̄ + (H̄ + 1)·(U − L)/fDecC` commits,
+  `H̄ = ⌊log_ρ(hGate/τ_a)⌋₊ + 1`.
+- `regime5_combined_count` (the HEADLINE): on the driver, in `Regime5`, for every conforming
+  trial map, every restore-free stretch of erased points with `χ ≥ ε` has at most `N(ε)`
+  commits, and the erased run has at most `maxEntries` resumes. Within `N(ε)` regime commits
+  after a stretch start the run reaches `χ < ε`, resumes, or leaves the regime by a named exit.
+  Assumed: `L`, `U` (L1 and L1⁺), `c₁`, `μc`, `ν` (L3), `n`, `m`, `M'` (L7), `κH` (L2), `hmem`,
+  `0 < τ_a`. Derived: `Δfl = Δmin`, `γ = ½`, `ρ`, `hGate`, `fDecC`, the classification, the
+  width, the entry cap. No gate `hsmall`.
+
+Two named hypotheses the single-stretch count did not need:
+- **`hU` (L1⁺):** f bounded ABOVE along the stretch. An h-type commit may raise `f`, so the
+  decrease of one f-run cannot be carried across it without an upper bound. Supplied, for
+  example, by bounded iterates with `f` continuous (KLV26 Assumption 1's compactness).
+- **`hmem`:** the stretch starts inside its funnel, `h_a ≤ τ_a`. It holds after every accept and
+  after a reduction-arm resume. It FAILS after a feasibility-arm resume that lands outside its
+  funnel (`h_r > τ`): the re-base gives `τ < τ' < h_r` (`SqpDriverSr2.resumeStep_widens`).
+
+A code change that clamps the re-based width at the returned violation (width `≥ h_r`) is the
+leading candidate for removing `hmem`: it would make `hmem` a fact after every resume. It is not
+assumed anywhere.
+
+**Added to the NOT-covered list (§3.11), 2026-12-17/18:**
+- a rejected trial with a non-finite judged reading (excluded by `Regime5`'s `JudgedFin`);
+- a stretch that starts at a feasibility-arm resume landing outside its funnel (`hmem` fails;
+  `resumeStep_widens`).
+
+**Unexercised by any witness (2026-12-18):**
+- the h-type arm on a convergent run (§3.11);
+- a rejected trial: NEITHER planned witness has any rejected trial, so the ungated ladder is
+  exercised only with `m = 0`, and `JudgedFin` and `p5_reject` only vacuously;
+- a rejected trial with a non-finite judged reading (outside the regime by construction).
+
+**LATER item (not built).** A witness with one genuine rejected rung. On the two-variable problem
+of §3.12 the radius never binds (`|p_y| = ½ < Δ = 1` at the start, Newton steps after) and every
+full step passes membership, switching and Armijo, so no rung is rejected; a cheap variant was
+not found. A rejected rung needs a first trial that fails Armijo or membership (for example a
+start where the clipped step's model is inaccurate), on a different problem or start.
+
