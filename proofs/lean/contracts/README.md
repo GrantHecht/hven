@@ -553,7 +553,7 @@ Counts at `d1b883faf` (the six sheets re-pinned 2026-12-17): live rows; the othe
 OBSOLETE and 3 SUPERSEDED one-liners (each sheet's triage).
 
 Also here: [ipm-driver-conformance-labels.md](ipm-driver-conformance-labels.md), condition 1's
-LABEL/guard table for the P1 constructors (50 labels).
+LABEL/guard table for the P1 constructors (69 ids, 64 live).
 
 ## Conventions (IPM)
 
@@ -579,7 +579,7 @@ writes `S`/`G` for IS/IG; the sheets use IS/IG so they cannot be confused with t
 | CML / CMK | `CMakeLists.txt` / `cmake/hven_compile_options.cmake` |
 
 - The model fixes `acceptance_mode ∈ {kFilter, kFunnel}` (generic path). The classic/merit fused
-  ladder (IG:1013-1015) is out of P1, as the design scopes it.
+  ladder (IG:1135-1137 at `d1b883faf`) is out of P1, as the design scopes it.
 - Restoration is a set of **reads** in P1 (active, nested, entries, entry_permitted) and an
   `enter`/`resume` event on the acceptance state. The restoration iterations themselves are P2.
 - `accTest`, `ladder`, `chainRun` and `dispatch` are **transcribed** (not oracles); their state

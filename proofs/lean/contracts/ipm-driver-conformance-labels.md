@@ -251,6 +251,26 @@ Every guard also reads oracle answers (the trial values, the factorization outco
 **through the values the code stored**. A replay checks the guard against the recorded values; it
 cannot re-derive them, which is inherent in condition 1.
 
+## Known open points and disclosures (decided 2026-12-17)
+
+- **Known open point: the funnel width's `+∞` stash at an early entry** (labels 44, 45, 46; IFP-7).
+  An entry before the phase's first acceptance test (the stall door at a phase start, IS:4730, or
+  a no-numerics inertia entry at the first iteration, IS:5774) stashes the funnel width `+∞` (the
+  phase reset set it, IG:2379), and the exit re-base keeps `+∞` (IG:2516-2517). If the episode
+  made a test, the funnel then admits every θ ≤ θ_max until the next μ-event re-derives the
+  width. A test-less episode is harmless: the entry's reset clears `init` and `keep`, so the first
+  test after the exit re-derives the width. **Registered for the funnel work (v0.2.4); not a
+  release item.** Model statement: `funnel_inf_stash_persists` (statements note §4, item 6).
+- **Disclosure: the tiny-floor arm discards a ladder that ran** (labels 57, 58). With
+  `tiny_step_floor` the tiny test is skipped (IS:5547), the ladder runs and may register an
+  accept, and IS:5713-5738 then stop the phase with α = 0. Harmless: the phase ends there, and the
+  acceptance state it leaves is not used again.
+- **Confirmed intended: a failed line search inside an active restoration phase ends the phase**
+  (labels 61, 62; IS:5907-5948): restoration has failed, as in Ipopt. For the nested strategy this
+  happens once the one-shot re-centre is spent; for the proximal switch, at once.
+- **Already noted, no further action:** the asymmetric F-2 wipe for the funnel and the retraction
+  after a soft step on an all-un-evaluable ladder (statements note §9, items 7 and 9).
+
 ## Contract rows ↔ labels (cross-reference)
 
 | labels | rows the guard or sub-label reads |

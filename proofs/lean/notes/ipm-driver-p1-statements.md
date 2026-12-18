@@ -26,7 +26,11 @@ switching condition (10) and width update (13); a nested phase that returned is 
 its IC-1/F3 exposure are what move (§1B, §4.1).
 
 The `f651ed1f8` signatures and definitions were type-checked, sorry-bodied, in a scratch file
-outside the repository. **The restated set below is NOT type-checked** (no Lean at this re-pin).
+outside the repository. **The restated set below was not type-checked at this re-pin; it was
+type-checked on 2026-12-17** (§2A): the §2 definitions compile as
+`GlobalizationProofs/IpmDriverModel.lean` and `GlobalizationProofs/IpmDriverStep.lean`
+(definitions only, no theorem, no `sorry`), and all 37 §4 signatures type-check with `sorry` bodies
+in a scratch file outside the repository. Nothing is proved.
 
 ## 0. What P1 models, and how the conditions apply
 
@@ -158,7 +162,7 @@ No hypothesis bounding the number of entries is introduced: every bound above re
 count, through `PerIter` (§2.5), whose clauses are the code facts "at most one μ-reset, one entry
 and one retraction per loop pass".
 
-## 2. Definitions (restated; NOT type-checked)
+## 2. Definitions (restated; type-checked 2026-12-17, §2A)
 
 ### 2.0 Kept verbatim from the `f651ed1f8` text
 
@@ -478,7 +482,8 @@ def ladderGo (cfg : Cfg) (L : LadderIn) (ans : ℕ → Rung) : ℕ → ℕ → �
                  clears := r.clears + (if o.2.2 then 1 else 0),
                  tested := r.tested ++ [(.main, α, o.1)], events := r.events ++ [.test t] }
       else
-        let r' := { r with A := o.2.1, α := α / cfg.d,                         -- IG:1291-1300
+        let r' := { r with                                                     -- IG:1291-1300
+                    A := o.2.1, α := α / cfg.d,
                     θFirstRej := if r.firstRej.isNone then some tr.θ else r.θFirstRej,
                     firstRej := r.firstRej.orElse (fun _ => some j),
                     tested := r.tested ++ [(.main, α, o.1)], events := r.events ++ [.test t] }
@@ -592,9 +597,9 @@ inductive StepClass
 
 structure DispIn where
   tinyFloor : Bool       -- tiny_step_floor (IS:5101-5175, 5713)
-  noNum numeric finiteDir exhausted : Bool   -- `Dir` (KD rows)
+  (noNum numeric finiteDir exhausted : Bool)   -- `Dir` (KD rows)
   lad : LadderRes        -- the main ladder
-  active nestedActive recentered : Bool      -- DP-8, DP-9
+  (active nestedActive recentered : Bool)      -- DP-8, DP-9
   acceptable : Bool      -- iterate_acceptable(Citer) (DP-6)
   resto : RestoMode
   permitted : Bool       -- entry_permitted at the door (DP-1, DP-2)
@@ -700,6 +705,53 @@ end
 end IpmDriverP1
 ```
 
+## 2A. Type-check record (2026-12-17)
+
+The §2 text compiles as two modules, namespace `GlobalizationProofs.IpmDriver`:
+`IpmDriverModel.lean` (§2.0–§2.3: constants, `Cfg`, the acceptance state and test, the epoch
+operations, `AccEv`, `accRun`, the trace hypotheses) and `IpmDriverStep.lean` (§2.4–§2.7: the
+ladder, the cap, the chain, the dispatch, `StepIn`). The only merged definitions reused are
+`IpmWatchdog`'s `W`, `Out`, `step` and `reset0` (the text's `WdStub`); every other module §0 names
+is needed only by the §5 discharges and is not imported yet. Typo-level fixes, none changing a
+meaning:
+
+1. The namespace `IpmDriverP1` of the text is `GlobalizationProofs.IpmDriver` (§0's plan), and
+   `WdStub.W`/`WdStub.Out`/`WdStub.step`/`WdStub.reset0` are `IpmWatchdog.*`.
+2. The "as at `f651ed1f8`" items (§2.0; `accRun`, `nMu`/`nEnter`/`nRetract` with their `AccEv.is*`
+   tests; `CapS`, `capCommit`, `capClean`, `capRollback`) are copied verbatim from the `f651ed1f8`
+   text (`git show 9a87bd27a:proofs/lean/notes/ipm-driver-p1-statements.md`). Its `kTauBar`,
+   `kKappaBar` (not read in scope), `funnelRegister` and `GatedEnters` (superseded by the §2.2
+   width update and `GatedEntersC`) are not carried. The §2.0 constants' values were re-read at
+   `d1b883faf` and are unchanged.
+3. `DispIn`: a structure field line names one field unless it is parenthesized, so
+   `noNum numeric finiteDir exhausted : Bool` and `active nestedActive recentered : Bool` are
+   written `(… : Bool)` (corrected above).
+4. `ladderGo`, the judged-reject record `r'`: the continuation fields sat left of the first
+   field's column, which Lean's structure-instance layout rejects; the fields are re-laid
+   (corrected above).
+
+Statement-level review of the 37 signatures (same date): one statement change, to (6)
+`funnel_inf_stash_persists`, accepted and applied in §4 (decided 2026-12-17). As first written,
+the hypotheses fixed a test-less episode (enter, then resume at once). The entry's reset clears
+`init` and `keep`, and the resume leaves them cleared, so the first test after the exit runs the
+lazy init and re-derives the width: the `⊤` the old conclusion gave was never read by a test.
+The exposure §9 (2) describes needs a test inside the episode. The amended form takes an episode
+trace `es` with no entry (a resume inside `es` would make `hC` impossible) and adds the conjunct
+that, with `init` or `keep` set at the exit, the next lazy init keeps `⊤`. The old statement is
+the case `es = []` of the first conjunct. The amended signature type-checks with a `sorry` body.
+
+**Plan for the proof phase (decided 2026-12-17).**
+
+- (6) `funnel_inf_stash_persists` comes with (a) a witness that reaches `init = true` through one
+  test inside the episode, so the second conjunct is not vacuous; (b) a second witness, or a
+  docstring sentence, for the `keep = true` route (a μ-event inside the episode after a test);
+  (c) a docstring line saying that this is the open funnel point registered for the follow-up
+  funnel release (v0.2.4), and not a defect of the default search.
+- (37) `ls_failure_needs_refusal`: the hypothesis `hsnap` looks unused (in the inactive case the
+  second disjunct does not read `nestedActive`; in the active case the dispatch's re-centre guard
+  gives the first). It is dropped if the proof confirms that it is unused. **Pending proof
+  confirmation**; the signature in §4 keeps it until then.
+
 ## 3. Constructor list: labels, anchors, guards, reads/writes, invalidation
 
 Label numbers refer to `../contracts/ipm-driver-conformance-labels.md` (re-pinned with this note).
@@ -788,7 +840,7 @@ in absolute units, or a different `next_cap`.
 | `softStep` / `softAcceptableStop` / `softRefusedStop` / `softEscalate` | 29 / 65 / 66 / 30 | IS:6003-6089 | soft (after `prep`); reduced / acceptable / refused / otherwise | α := 1, accepted / α := 0 stop / α := 0 stop / α := 0 entry |
 | `giveUp` | 42 | IS:6090-6093 | giveUp | throws (unreachable, `chain_never_gives_up`) |
 
-## 4. Theorem signatures (the live set: 37; NOT type-checked)
+## 4. Theorem signatures (the live set: 37; type-checked 2026-12-17 with `sorry` bodies, outside the repository)
 
 ```lean
 -- ── IF-1: the acceptance sub-machines and the per-phase clear bound ──
@@ -825,14 +877,19 @@ theorem lazy_wipe_after_testless_episode (A B : AccS) (x : Meas) (θ0 : ℝ)
     (∀ c τ ts tr, B = .funnel c τ ts tr → ∀ c' τ' ts' tr', lazyInit B θ0 = .funnel c' τ' ts' tr' →
       τ' = if c.keep then τ else ((max kTauBarPub (kKappaBarPub * θ0) : ℝ) : WithTop ℝ))
 
--- (6) RESTATED.
+-- (6) RESTATED; amended 2026-12-17 (an episode trace `es` added; second conjunct added; see §2A).
 /-- F-3 at `d1b883faf`. The μ-event route is closed: a μ-event keeps a finite width
 (IG:2372-2375). The route left: an entry before the phase's first test stashes `⊤` (the phase
-reset set it, IG:2379) and the exit re-base keeps `⊤` (IG:2516-2517). -/
+reset set it, IG:2379), the episode keeps the stash, and the exit re-base keeps `⊤`
+(IG:2516-2517). The `⊤` is read after the exit when the episode left `init` set (it made a test)
+or `keep` set (a μ-event inside the episode kept a finite width). -/
 theorem funnel_inf_stash_persists (A0 : AccS) (h0 : PhaseFresh A0) (c : Core) (τ τs τr : WithTop ℝ)
-    (hA : A0 = .funnel c τ τs τr) (e x : Meas) (B C : AccS) (hB : enterOp A0 e = some B)
-    (hC : resumeOp B x = some C) :
-    ∃ c' τr', C = .funnel c' ⊤ ⊤ τr'
+    (hA : A0 = .funnel c τ τs τr) (e x : Meas) (B : AccS) (hB : enterOp A0 e = some B)
+    (es : List AccEv) (hes : nEnter es = 0) (B' : AccS) (k : ℕ) (hrun : accRun B es = some (B', k))
+    (C : AccS) (hC : resumeOp B' x = some C) :
+    (∃ c' τr', C = .funnel c' ⊤ ⊤ τr') ∧
+    ((B'.core.init = true ∨ B'.core.keep = true) →
+      ∀ θ0, ∃ c'' τr'', lazyInit C θ0 = .funnel c'' ⊤ ⊤ τr'')
 
 -- (7), (8) UNCHANGED.
 theorem enter_logic_error_iff (A : AccS) (e : Meas) : enterOp A e = none ↔ A.core.inFeas = true
@@ -1016,7 +1073,8 @@ theorem fallback_commit_no_uneval (z : StepIn)
     (h : z.res.cls = .wdArmCommit ∨ z.res.cls = .wdRelaxCommit) :
     (z.disp z.lad).lad.uneval = 0
 
--- (37) RESTATED, renamed (was exhaust_needs_refusal).
+-- (37) RESTATED, renamed (was exhaust_needs_refusal). `hsnap`: dropped if the proof confirms it
+-- unused (pending proof confirmation; §2A).
 /-- Under the key an exhausted ladder nothing resolved is not committed: the phase stops there
 (IS:5907-5949). With restoration configured that needs a refusal: restoration active (nested with
 the one-shot re-centre spent, or proximal), or, inactive, the entry refused — for the nested
@@ -1218,3 +1276,18 @@ New, none outcome-changing as far as P1 can see:
    describe `ipm.line_search_alpha_min` as off by default; it resolves on (REG:136).
 9. **Retraction after a soft step on an all-un-evaluable ladder** retracts an earlier iteration's
    accept (`armed_after_commit`'s `htest`; unchanged from `f651ed1f8`).
+
+**Dispositions (decided 2026-12-17).**
+
+- **(2) is a KNOWN OPEN POINT: registered for the funnel work (v0.2.4); not a release item.** The
+  funnel width's `+∞` stashed at an entry before the phase's first test survives the exit re-base.
+  It is read only if the episode made a test (a test-less episode is harmless: the entry's reset
+  clears `init` and `keep`, so the first test after the exit re-derives the width). Recorded in
+  `../contracts/ipm-driver-conformance-labels.md` (labels 44–46) and against IFP-7 in
+  `../contracts/ipm-floating-point.md`.
+- **(1) is recorded:** the tiny-floor arm discards a ladder that ran. It is harmless, because the
+  phase ends there and the acceptance state it leaves is not used again.
+- **(4) is confirmed intended:** a failed line search inside an active restoration phase ends the
+  phase (restoration failed), as in Ipopt.
+- **(7) and (9) are already noted** (above, and in `lazy_wipe_after_testless_episode` and
+  `armed_after_commit`'s `htest`); no further action.

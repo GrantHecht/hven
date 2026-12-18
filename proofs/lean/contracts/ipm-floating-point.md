@@ -68,6 +68,12 @@ Build: CML:120-134; CMK:280-303.
 **Counts: 14 ids. Live rows 13 (9 assertable, 4 not assertable). By class: 2 unchanged,
 2 re-anchored, 9 changed, 1 obsolete, 0 superseded.**
 
+**Known open point at IFP-7 (decided 2026-12-17).** The `+∞` width stashed at an entry before
+the phase's first test survives the exit re-base. If the episode made a test, the funnel then
+admits every θ ≤ θ_max until the next μ-event. **Registered for the funnel work (v0.2.4); not a
+release item.** Details: `ipm-driver-conformance-labels.md` (known open points) and
+`funnel_inf_stash_persists`.
+
 ## NOT promised (condition 4)
 
 - **That Release and Debug produce the same iterates.** The fast-math regime is a deliberate
