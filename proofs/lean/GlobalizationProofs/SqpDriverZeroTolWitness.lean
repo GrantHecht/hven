@@ -7,7 +7,8 @@ import GlobalizationProofs.SqpDriverP5Count
 Status: **witness added 2026-12-18; REVIEWED 2026-12-18 (by check)** (PROCESS rule 2). The theorems it applies keep
 their own status: `sr2_unbounded` and `sr2_h_tendsto` are REVIEWED 2026-12-17 for their
 statements; `extract_prefix`, `regime5_fStretch_count` and `regime5_combined_count` are
-REVIEWED 2026-12-18. No statement is changed here. Code pin `907091f84`; scope: both experimental radius
+REVIEWED 2026-12-18 (the latter two strengthened 2026-12-18, UNREVIEWED). No statement is changed
+here. Code pin `907091f84`; scope: both experimental radius
 keys off. Notes: `proofs/lean/notes/sqp-driver-p3p5-statements.md` §2.11 (P4 witness 5), §3.12,
 §3.13.
 
@@ -61,7 +62,9 @@ iterate is an exact KKT point. `within = false` for the same reason (`h_k > feas
   `z_trialConform`: the explicit map `zT` conforms with `ι j = j + 1`; at the one tried radius
   (`Δ = 1`) its trial and `pred` are the QP's own answers.
 * P5'b (`p5b_zero_tol`): `regime5_fStretch_count` and `regime5_combined_count` instantiate on the
-  same prefix; their per-stretch counts are VACUOUS here.
+  same prefix; their per-stretch counts are VACUOUS here. Since their correction of 2026-12-18
+  they export `proj (seq (ι M)) = proj (seq N)`; `p5b_zero_tol_reach` (added 2026-12-18,
+  UNREVIEWED) reads `ι M = N` and `1 ≤ M` (`N ≥ 2`) from their statements alone.
 
 **LABEL (P5's criticality conclusions).** Criticality measure identically zero here
 (`n = m = 1`, `c' ≠ 0`): the tangent space of the one row is `{0}`, so `χ ≡ 0`, and `zT.crit = 0`.
@@ -736,15 +739,53 @@ theorem p5b_zero_tol (N : ℕ) (hN : 1 ≤ N) :
         (zCM N).maxEntries) := by
   have hσ0 : 0 < (zCM N).K.σA := by norm_num [zCM, zCfg, cmCfg, cmK]
   have hσ1 : (zCM N).K.σA < 1 := by norm_num [zCM, zCfg, cmCfg, cmK]
-  obtain ⟨M, ι, h1, h2, h3, h4, -⟩ :=
+  obtain ⟨M, ι, h1, h2, h3, -, h4, -⟩ :=
     regime5_fStretch_count (P := cmP) (z_valid N) (WithTop.coe_lt_top _) cm_PK hσ0 hσ1 z_qp14
       z_rs22 z_qp15 (z_init N) z_hnn0 (z_runN N) le_rfl hN (fun k hk _ => z_wd N k hk)
       (fun k _ _ => z_reg5 N k)
-  obtain ⟨M', ι', g1, g2, g3, g4, g5, -⟩ :=
+  obtain ⟨M', ι', g1, g2, g3, -, g4, g5, -⟩ :=
     regime5_combined_count (P := cmP) (z_valid N) (WithTop.coe_lt_top _) cm_PK hσ0 hσ1 z_qp14
       z_rs22 z_qp15 (z_init N) z_hnn0 (z_runN N) le_rfl hN (fun k hk _ => z_wd N k hk)
       (fun k _ _ => z_reg5 N k)
   exact ⟨⟨M, ι, h1, h2, h3, h4⟩, ⟨M', ι', g1, g2, g3, g4, g5⟩⟩
+
+/-- **P5'b instantiated, the erased range read from the driver forms** (added 2026-12-18,
+UNREVIEWED; it applies the forms strengthened on 2026-12-18). For `N ≥ 2`, the
+`proj (seq (ι M)) = proj (seq N)` that `regime5_fStretch_count` and `regime5_combined_count` now
+export gives, from their statements alone, `ι M = N` and `1 ≤ M`: the erased range reaches the
+last state and is not empty (the iterates are pairwise distinct). The per-stretch counts stay
+VACUOUS: criticality measure identically zero here (`n = m = 1`, `c' ≠ 0`). -/
+theorem p5b_zero_tol_reach (N : ℕ) (hN : 2 ≤ N) :
+    (∃ (M : ℕ) (ι : ℕ → ℕ), 1 ≤ M ∧ ι 0 = 1 ∧ ι M = N ∧
+      ∃ T, TrialConformN (zCM N) zS zLeaf zA ι M T) ∧
+    (∃ (M : ℕ) (ι : ℕ → ℕ), 1 ≤ M ∧ ι 0 = 1 ∧ ι M = N ∧
+      (∃ T, TrialConformN (zCM N) zS zLeaf zA ι M T) ∧
+      ((Finset.range M).filter (fun j => (endLeaf zLeaf ι j).resumes = true)).card ≤
+        (zCM N).maxEntries) := by
+  have hσ0 : 0 < (zCM N).K.σA := by norm_num [zCM, zCfg, cmCfg, cmK]
+  have hσ1 : (zCM N).K.σA < 1 := by norm_num [zCM, zCfg, cmCfg, cmK]
+  have reach : ∀ (M : ℕ) (ι : ℕ → ℕ), ι 0 = 1 → proj (zS (ι M)) = proj (zS N) →
+      ι M = N ∧ 1 ≤ M := by
+    intro M ι hι0 hproj
+    have hx := congrArg (fun p => p.x.1) hproj
+    simp only [proj] at hx
+    rw [(z_inv (ι M)).1, (z_inv N).1] at hx
+    have hιM : ι M = N := zX_strictAnti.injective (congrFun hx ⟨0, Nat.one_pos⟩)
+    refine ⟨hιM, ?_⟩
+    rcases Nat.eq_zero_or_pos M with h | h
+    · subst h; omega
+    · exact h
+  obtain ⟨M, ι, h1, -, -, h4, h5, -⟩ :=
+    regime5_fStretch_count (P := cmP) (z_valid N) (WithTop.coe_lt_top _) cm_PK hσ0 hσ1 z_qp14
+      z_rs22 z_qp15 (z_init N) z_hnn0 (z_runN N) le_rfl (by omega) (fun k hk _ => z_wd N k hk)
+      (fun k _ _ => z_reg5 N k)
+  obtain ⟨M', ι', g1, -, -, g4, g5, g6, -⟩ :=
+    regime5_combined_count (P := cmP) (z_valid N) (WithTop.coe_lt_top _) cm_PK hσ0 hσ1 z_qp14
+      z_rs22 z_qp15 (z_init N) z_hnn0 (z_runN N) le_rfl (by omega) (fun k hk _ => z_wd N k hk)
+      (fun k _ _ => z_reg5 N k)
+  obtain ⟨e1, m1⟩ := reach M ι h1 h4
+  obtain ⟨e2, m2⟩ := reach M' ι' g1 g4
+  exact ⟨⟨M, ι, m1, h1, e1, h5⟩, ⟨M', ι', m2, g1, e2, g5, g6⟩⟩
 
 end ZeroTol
 

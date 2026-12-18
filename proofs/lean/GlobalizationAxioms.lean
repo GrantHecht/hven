@@ -1586,3 +1586,7 @@ import GlobalizationProofs
 #print axioms GlobalizationProofs.SqpDriver.d2G_tendsto_shift
 #print axioms GlobalizationProofs.SqpDriver.d2Z_honest
 #print axioms GlobalizationProofs.SqpDriver.p5_w2_zero_tol
+#print axioms GlobalizationProofs.SqpDriver.p5b_zero_tol_reach
+#print axioms GlobalizationProofs.SqpDriver.d2Sh_iota_reach
+#print axioms GlobalizationProofs.SqpDriver.p5_w2_regime5_combined_reach
+#print axioms GlobalizationProofs.SqpDriver.p5_w2_regime5_fStretch_reach

@@ -1843,3 +1843,7 @@
 'GlobalizationProofs.SqpDriver.d2G_tendsto_shift' depends on axioms: [propext, Classical.choice, Quot.sound]
 'GlobalizationProofs.SqpDriver.d2Z_honest' depends on axioms: [propext, Classical.choice, Quot.sound]
 'GlobalizationProofs.SqpDriver.p5_w2_zero_tol' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpDriver.p5b_zero_tol_reach' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpDriver.d2Sh_iota_reach' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpDriver.p5_w2_regime5_combined_reach' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpDriver.p5_w2_regime5_fStretch_reach' depends on axioms: [propext, Classical.choice, Quot.sound]

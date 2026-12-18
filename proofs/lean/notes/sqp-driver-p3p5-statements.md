@@ -2963,11 +2963,11 @@ otherwise); its invariant holds up to every `N` before which the zero-step test 
   the gate `hsmall` holds only at erased point `2`, `d2Sh_gate`); the driver forms
   `regime5_combined_count` (`p5_w2_regime5_combined`) and `regime5_fStretch_count`
   (`p5_w2_regime5_fStretch`, stretches with `2 ≤ a`).
-- **Observed (no statement changed):** `regime5_fStretch_count` and `regime5_combined_count` do not
-  export `extract_prefix`'s coverage `proj (seq (ι M)) = proj (seq N)`. Their `M` is therefore
-  bounded only from above (`M ≤ 3` here), and the driver-form bound alone could be about an empty
-  range; the content on this prefix is shown through `extract_prefix` and the analysis layer
-  (`M = 3`).
+- **Observed (no statement changed at the time; CLOSED by the correction of 2026-12-18 below):**
+  `regime5_fStretch_count` and `regime5_combined_count` do not export `extract_prefix`'s coverage
+  `proj (seq (ι M)) = proj (seq N)`. Their `M` is therefore bounded only from above (`M ≤ 3`
+  here), and the driver-form bound alone could be about an empty range; the content on this
+  prefix is shown through `extract_prefix` and the analysis layer (`M = 3`).
 - **(B) tolerance zero**, the infinite budget-lifted run, converging to the KKT point `(0, 0)` with
   `λ → -1` (`d2Z_honest`): `extract_hvenCritRun` (`K₀ = 0`), `HvenCritRun.tail`,
   `HvenCritRun.tail_seq`, `sq1_trichotomy_tail` (`p5_w2_zero_tol`). `TrialConform` holds for the
@@ -2991,3 +2991,51 @@ otherwise); its invariant holds up to every `N` before which the zero-step test 
   two modules); the earlier file is a byte-identical prefix; every new entry depends on
   `[propext, Classical.choice, Quot.sound]`. `axioms.txt` and `qp-kernel-axioms.txt` are
   byte-identical.
+
+**Correction of 2026-12-18 (UNREVIEWED): the driver counts export that the erased range reaches
+`N`.** Two strengthenings, names kept; the two-variable witness exposed the gap (the bullet
+"Observed" above). In both statements the conclusion gains `extract_prefix`'s
+`proj (seq (ι M)) = proj (seq N)`, placed after the monotonicity; the proofs pass that conjunct
+through.
+1. `regime5_fStretch_count`. Old: `∃ M ι, ι 0 = K₀ ∧ ι M ≤ N ∧ (∀ j < M, ι j < ι (j + 1)) ∧
+   (∃ T, TrialConformN cfg seq leaf ans ι M T) ∧ ∀ T, …`. New: `∃ M ι, ι 0 = K₀ ∧ ι M ≤ N ∧
+   (∀ j < M, ι j < ι (j + 1)) ∧ proj (seq (ι M)) = proj (seq N) ∧ (∃ T, …) ∧ ∀ T, …` (the rest
+   unchanged).
+2. `regime5_combined_count`. Old: `∃ M ι, ι 0 = K₀ ∧ ι M ≤ N ∧ (∀ j < M, ι j < ι (j + 1)) ∧
+   (∃ T, …) ∧ (resumes ≤ maxEntries) ∧ ∀ T, …`. New: the same with
+   `proj (seq (ι M)) = proj (seq N)` after the monotonicity.
+
+Reason: without the relation `M` is bounded only from above (`ι M ≤ N`), the statements do not
+exclude `M = 0`, and a bound read from the statement alone could be about an empty range of
+commits. With it the erased points `K₀ = ι 0 < … < ι M ≤ N` reach `N` (the majors of `[ι M, N)`
+move neither the point nor the width), so the `M` erased steps are the run's commits and resumes in
+`[K₀, N)` and the bounds are bounds on those commits.
+
+**Single-stretch versus combined (recorded in both docstrings).** On the witness's shipped-
+tolerance prefix (the three f-type commits of majors `1..3`, erased points `0..2`, `χ ≥ 1/200`),
+the single-stretch count applies only on `[2, 3)`: its gate `hsmall` fails earlier, at erased
+points `0` and `1` (`h ≈ 0.043` and `0.0016` against `1/2000`, `d2Sh_gate`). The combined count
+covers `[0, 3)` with no gate. This is the practical argument for the combined form: the gate asks
+`h` to be small against the acceptance ceiling at every point of the stretch, which the early
+majors of a run need not meet.
+
+**The witnesses apply the strengthened forms.**
+- Two-variable witness (`SqpDriverP5Witness2DApply`): `d2Sh_iota_reach` (from the exported
+  relation and pairwise distinct `y`-iterates, `M = 3`); `p5_w2_regime5_combined_reach` (the
+  driver combined count with `M = 3` read from its statement, so `[0, 3)` is covered: three
+  commits `≤ N(ε)`); `p5_w2_regime5_fStretch_reach` (the driver single-stretch count with `M = 3`,
+  non-vacuous on `[2, 3)`). `p5_w2_regime5_combined` and `p5_w2_regime5_fStretch` keep their
+  statements (`M ≤ 3`) and are now proved as weakenings of the two `_reach` forms; their caveat is
+  closed.
+- 1-D witness (`SqpDriverZeroTolWitness`): `p5b_zero_tol` keeps its statement (the proof discards
+  the new conjunct); `p5b_zero_tol_reach` (`N ≥ 2`) reads `ι M = N` and `1 ≤ M` from both driver
+  statements alone. The per-stretch counts stay vacuous there (`χ ≡ 0`).
+
+**Statement changes, complete list:** `regime5_fStretch_count`, `regime5_combined_count` (both
+strengthenings). **New, appended:** `p5b_zero_tol_reach`, `d2Sh_iota_reach`,
+`p5_w2_regime5_combined_reach`, `p5_w2_regime5_fStretch_reach`.
+
+**Audit:** `globalization-axioms.txt` 1587 → 1591 entries (the four new theorems appended); the
+earlier file is a byte-identical prefix; every entry depends on a subset of
+`[propext, Classical.choice, Quot.sound]`. `axioms.txt` and `qp-kernel-axioms.txt` are
+byte-identical. No `sorry`, `native_decide`, `sorryAx` or new axiom.

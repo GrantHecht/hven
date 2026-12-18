@@ -11,10 +11,12 @@ experimental radius keys off.
 Witnesses: non-vacuity `SqpDriverZeroTolWitness` (criticality measure identically zero, counts
 vacuous); content witness: `SqpDriverP5Witness2DApply` (`p5_w2_shipped_combined`,
 `p5_w2_shipped_fStretch`, `p5_w2_regime5_combined`, `p5_w2_regime5_fStretch`: the counts on a
-shipped-tolerance prefix with `χ ≥ 1/200`), added 2026-12-18, UNREVIEWED. Observed there (no
-statement changed): `regime5_fStretch_count` and `regime5_combined_count` do not export
-`extract_prefix`'s coverage `proj (seq (ι M)) = proj (seq N)`, so their `M` is bounded only from
-above.
+shipped-tolerance prefix with `χ ≥ 1/200`), added 2026-12-18, UNREVIEWED. The gap it exposed is
+CLOSED (correction of 2026-12-18, UNREVIEWED): `regime5_fStretch_count` and
+`regime5_combined_count` did not export `extract_prefix`'s `proj (seq (ι M)) = proj (seq N)`, so
+their `M` was bounded only from above; both now export it (strengthenings, names kept), and the
+witness reads `M = 3` from the driver forms alone (`p5_w2_regime5_combined_reach`,
+`p5_w2_regime5_fStretch_reach`).
 
 ## What is proved
 
@@ -28,6 +30,8 @@ above.
     with `χ ≥ ε`, the h-type commits are at most `H̄ = ⌊log_ρ(hGate/τ_a)⌋₊ + 1` with NO floor on
     `h`, and all commits at most `N(ε) = H̄ + (H̄ + 1)·(U − L)/fDecC`.
 * On the driver: `regime5_fStretch_count` (item 4) and the HEADLINE **`regime5_combined_count`**.
+  Both export that the erased range reaches `N` (`proj (seq (ι M)) = proj (seq N)`, correction of
+  2026-12-18), so their bounds are bounds on the run's actual commits in `[K₀, N)`.
 
 **Why a second ceiling.** The merged `sq1_accept_radius` builds its acceptance ceiling with the
 LINEAR membership term `2τ/(nmM)`. Then the f-gate is linear in the width, `c(ε)·τ`, and an h-type
@@ -916,11 +920,35 @@ variable {σ : Sig}
 points and the gate (`γ = ½`, `Δfl = Δmin`, `μ₆ = μc`), has `(b − a)·fDec ≤ f_a − L`: the driver
 reaches `χ < ε`, or the stretch ends, within `N_f(ε) = (f_a − L)/fDec` f-type commits. **What it
 does not rule out:** stretches alternating with h-type commits; see `regime5_combined_count`.
+
+**What `M` counts.** The erased points `K₀ = ι 0 < ι 1 < … < ι M ≤ N` are `extract_prefix`'s: the
+majors of `[ι j, ι (j + 1))` are stays except the last, which commits or resumes, and
+`proj (seq (ι M)) = proj (seq N)`: the erased range reaches `N` (the majors of `[ι M, N)` move
+neither the point nor the width). So the `M` erased steps are the run's commits and resumes in
+`[K₀, N)`, and the bound is a bound on those commits, not on a possibly empty range.
+
+**Single-stretch versus combined** (2026-12-18, from the two-variable witness
+`SqpDriverP5Witness2DApply`, shipped tolerances, the three f-type commits of majors `1..3`,
+erased points `0..2`, `χ ≥ 1/200`): this count applied only on `[2, 3)`, because its gate
+`hsmall` fails earlier, at erased points `0` and `1` (`h ≈ 0.043` and `0.0016` against the gate
+`1/2000`, `d2Sh_gate`); the combined count `regime5_combined_count` covers `[0, 3)`, with no gate.
+The gate asks `h` to be small against the acceptance ceiling at every point of the stretch, which
+the early majors of a run need not meet; that is the practical argument for the combined form.
+
+**Correction of 2026-12-18** (a strengthening; the two-variable witness exposed it). Old
+conclusion: `∃ M ι, ι 0 = K₀ ∧ ι M ≤ N ∧ (∀ j < M, ι j < ι (j + 1)) ∧ (∃ T, TrialConformN …) ∧
+∀ T, …`. New: the same with `proj (seq (ι M)) = proj (seq N)` after the monotonicity, as
+`extract_prefix` gives it. Reason: without it `M` was bounded only from above (`ι M ≤ N`), the
+statement did not exclude `M = 0`, and a bound read from the statement alone could be about an
+empty range of commits; on the witness's prefix the old form pinned only `M ≤ 3`, the new one pins
+`M = 3` (`p5_w2_regime5_fStretch_reach`). The proof passes `extract_prefix`'s conjunct through.
+
 CONDITIONAL SCHEMA (PROCESS rule 3) on `extract_prefix`'s hypotheses ([I], pending
 `P5-RG5-CENSUS` for `Regime5`), the L-rows of `T` and the gate. The rows are read only at the
 tried radii (the module header): equivalent to the rows there, read at the recorded values,
-checkable on a trace given the constants (`P5-LROWS`). Corrections of 2026-12-17: `h15`, `hKN`.
-Tolerance gaps as `extract_prefix`. -/
+checkable on a trace given the constants (`P5-LROWS`). Corrections of 2026-12-17: `h15`, `hKN`;
+of 2026-12-18: the exported `proj (seq (ι M)) = proj (seq N)` (UNREVIEWED). Tolerance gaps as
+`extract_prefix`. -/
 theorem regime5_fStretch_count {P : FunnelParams} {cfg : Cfg} {O : Oracles σ}
     {seq : ℕ → DState σ} {leaf : ℕ → Leaf} {ans : ℕ → Ans σ} {N K₀ : ℕ} (hv : cfg.Valid)
     (hΔinit : cfg.Δinit < ⊤) (hPK : PK P cfg.K) (hσA0 : 0 < cfg.K.σA) (hσA1 : cfg.K.σA < 1)
@@ -929,7 +957,7 @@ theorem regime5_fStretch_count {P : FunnelParams} {cfg : Cfg} {O : Oracles σ}
     (hK : 1 ≤ K₀) (hKN : K₀ ≤ N) (hwd : ∀ k, K₀ ≤ k → k < N → ¬ WdRev cfg (seq k) (ans k))
     (hreg : ∀ k, K₀ ≤ k → k < N → Regime5 cfg (leaf k) (seq k) (ans k)) :
     ∃ (M : ℕ) (ι : ℕ → ℕ), ι 0 = K₀ ∧ ι M ≤ N ∧ (∀ j < M, ι j < ι (j + 1)) ∧
-      (∃ T, TrialConformN cfg seq leaf ans ι M T) ∧
+      proj (seq (ι M)) = proj (seq N) ∧ (∃ T, TrialConformN cfg seq leaf ans ι M T) ∧
       ∀ T : TrialMap σ, TrialConformN cfg seq leaf ans ι M T →
       ∀ (a b : ℕ) (ε L κH c₁ μc ν n m M' : ℝ), a ≤ b → b ≤ M →
         (∀ j, a ≤ j → j < b → endLeaf leaf ι j = .accept .f .commit) →
@@ -953,9 +981,9 @@ theorem regime5_fStretch_count {P : FunnelParams} {cfg : Cfg} {O : Oracles σ}
             fDec cfg.K.σA ε c₁ κH cfg.Δmin (1 / 2)
               (accCeil cfg.K.σA ε c₁ κH n m M' ν (seq (ι a)).funnel.τ) ≤
           (measV (seq (ι a)).ev).φ - L := by
-  obtain ⟨M, ι, hι0, hιM, hmono, -, hex, hall⟩ :=
+  obtain ⟨M, ι, hι0, hιM, hmono, hproj, hex, hall⟩ :=
     extract_prefix hv hΔinit hPK hq hr h15 h0 hnn0 hrun hK hKN hwd hreg
-  refine ⟨M, ι, hι0, hιM, hmono, hex, fun T hT a b ε L κH c₁ μc ν n m M' hab hbM hfa hε hχ hL
+  refine ⟨M, ι, hι0, hιM, hmono, hproj, hex, fun T hT a b ε L κH c₁ μc ν n m M' hab hbM hfa hε hχ hL
     hκH hc₁ hν hn hm hM' h3 h3hi h7f h7h hτ hsm => ?_⟩
   obtain ⟨R, hseq, hcls, hL5, hL6, -, -⟩ := hall T hT
   have hs : ∀ j ≤ M, R.seq j = ⟨(j, (proj (seq (ι j))).x), (proj (seq (ι j))).s⟩ := hseq
@@ -1002,10 +1030,32 @@ The constants:
 (`SqpDriverSr2.resumeStep_widens`). A stretch that starts at an accept or at a reduction-arm
 resume has `hmem`. (A code change that clamps the re-based width at the returned violation would
 make `hmem` a fact after every resume; it is a candidate, not assumed here.)
+
+**What `M` counts.** As in `regime5_fStretch_count`: the erased points
+`K₀ = ι 0 < … < ι M ≤ N` are `extract_prefix`'s, and `proj (seq (ι M)) = proj (seq N)` says the
+erased range reaches `N`; the `M` erased steps are the run's commits and resumes in `[K₀, N)`, so
+the bound is a bound on those commits.
+
+**Why the combined form** (2026-12-18, the two-variable witness `SqpDriverP5Witness2DApply`,
+shipped tolerances): on the three f-type commits of majors `1..3` (erased points `0..2`) this
+count covers `[0, 3)` (`p5_w2_regime5_combined_reach`, `M = 3` read from this statement), while
+the single-stretch count `regime5_fStretch_count` applied only on `[2, 3)`: its gate `hsmall`
+fails at erased points `0` and `1` (`h ≈ 0.043` and `0.0016`, `d2Sh_gate`). This count needs no
+gate.
+
+**Correction of 2026-12-18** (a strengthening; the two-variable witness exposed it). Old
+conclusion: `∃ M ι, ι 0 = K₀ ∧ ι M ≤ N ∧ (∀ j < M, ι j < ι (j + 1)) ∧ (∃ T, TrialConformN …) ∧
+(resumes ≤ maxEntries) ∧ ∀ T, …`. New: the same with `proj (seq (ι M)) = proj (seq N)` after the
+monotonicity, as `extract_prefix` gives it. Reason: without it `M` was bounded only from above
+(`ι M ≤ N`), the statement did not exclude `M = 0`, and a bound read from the statement alone
+could be about an empty range of commits; on the witness's prefix the old form pinned only
+`M ≤ 3`, the new one pins `M = 3`. The proof passes `extract_prefix`'s conjunct through.
+
 CONDITIONAL SCHEMA (PROCESS rule 3) on `extract_prefix`'s hypotheses ([I], pending
 `P5-RG5-CENSUS` for `Regime5`), the L-rows of `T`, `hU` and `hmem`. The rows are read only at the
 tried radii (the module header): equivalent to the rows there, read at the recorded values,
-checkable on a trace given the constants (`P5-LROWS`). Tolerance gaps as `extract_prefix`. -/
+checkable on a trace given the constants (`P5-LROWS`). Correction of 2026-12-18 (above):
+UNREVIEWED. Tolerance gaps as `extract_prefix`. -/
 theorem regime5_combined_count {P : FunnelParams} {cfg : Cfg} {O : Oracles σ}
     {seq : ℕ → DState σ} {leaf : ℕ → Leaf} {ans : ℕ → Ans σ} {N K₀ : ℕ} (hv : cfg.Valid)
     (hΔinit : cfg.Δinit < ⊤) (hPK : PK P cfg.K) (hσA0 : 0 < cfg.K.σA) (hσA1 : cfg.K.σA < 1)
@@ -1014,7 +1064,7 @@ theorem regime5_combined_count {P : FunnelParams} {cfg : Cfg} {O : Oracles σ}
     (hK : 1 ≤ K₀) (hKN : K₀ ≤ N) (hwd : ∀ k, K₀ ≤ k → k < N → ¬ WdRev cfg (seq k) (ans k))
     (hreg : ∀ k, K₀ ≤ k → k < N → Regime5 cfg (leaf k) (seq k) (ans k)) :
     ∃ (M : ℕ) (ι : ℕ → ℕ), ι 0 = K₀ ∧ ι M ≤ N ∧ (∀ j < M, ι j < ι (j + 1)) ∧
-      (∃ T, TrialConformN cfg seq leaf ans ι M T) ∧
+      proj (seq (ι M)) = proj (seq N) ∧ (∃ T, TrialConformN cfg seq leaf ans ι M T) ∧
       ((Finset.range M).filter (fun j => (endLeaf leaf ι j).resumes = true)).card ≤
         cfg.maxEntries ∧
       ∀ T : TrialMap σ, TrialConformN cfg seq leaf ans ι M T →
@@ -1039,7 +1089,7 @@ theorem regime5_combined_count {P : FunnelParams} {cfg : Cfg} {O : Oracles σ}
             (fDecC P μc cfg.K.σA ε c₁ κH n m M' ν cfg.Δmin (1 / 2)
               (min (seq (ι a)).funnel.τ
                 (P.κ * hGate P μc cfg.K.σA ε c₁ κH n m M' ν cfg.Δmin (1 / 2)))) := by
-  obtain ⟨M, ι, hι0, hιM, hmono, -, hex, hall⟩ :=
+  obtain ⟨M, ι, hι0, hιM, hmono, hproj, hex, hall⟩ :=
     extract_prefix hv hΔinit hPK hq hr h15 h0 hnn0 hrun hK hKN hwd hreg
   have hcap : ((Finset.range M).filter (fun j => (endLeaf leaf ι j).resumes = true)).card ≤
       cfg.maxEntries := by
@@ -1049,8 +1099,8 @@ theorem regime5_combined_count {P : FunnelParams} {cfg : Cfg} {O : Oracles σ}
     congr 1
     refine Finset.filter_congr fun j hj => ?_
     exact ((hcls₀ j (Finset.mem_range.mp hj)).2.2).symm
-  refine ⟨M, ι, hι0, hιM, hmono, hex, hcap, fun T hT a b ε L U κH c₁ μc ν n m M' hab hbM hnres
-    hε hχ hL hU hκH hc₁ hν hn hm hM' h3 h3hi h7f h7h hτ hmem => ?_⟩
+  refine ⟨M, ι, hι0, hιM, hmono, hproj, hex, hcap, fun T hT a b ε L U κH c₁ μc ν n m M' hab hbM
+    hnres hε hχ hL hU hκH hc₁ hν hn hm hM' h3 h3hi h7f h7h hτ hmem => ?_⟩
   obtain ⟨R, hseq, hcls, hL5, hL6, -, -⟩ := hall T hT
   have hs : ∀ j ≤ M, R.seq j = ⟨(j, (proj (seq (ι j))).x), (proj (seq (ι j))).s⟩ := hseq
   have key := sq1_combined_bound P T.toCrit R hσA0 hσA1 hab hbM

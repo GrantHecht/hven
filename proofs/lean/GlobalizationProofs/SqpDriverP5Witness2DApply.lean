@@ -6,8 +6,9 @@ import GlobalizationProofs.SqpDriverP5Witness2D
 Status: **witness added 2026-12-18, UNREVIEWED** (PROCESS rule 2). The theorems it applies keep
 their own status (`extract_prefix`, `regime5_fStretch_count`, `regime5_combined_count`,
 `sq1_fStretch_count`, `sq1_combined_count`, `sq1_combined_bound`, `extract_hvenCritRun`,
-`HvenCritRun.tail`, `sq1_trichotomy_tail`: UNREVIEWED). No statement is changed here. Code pin
-`907091f84`; scope: both experimental radius keys off. The run, the trial map and the rows:
+`HvenCritRun.tail`, `sq1_trichotomy_tail`: UNREVIEWED; `regime5_fStretch_count` and
+`regime5_combined_count` strengthened 2026-12-18, UNREVIEWED). No statement is changed here. Code
+pin `907091f84`; scope: both experimental radius keys off. The run, the trial map and the rows:
 `SqpDriverP5Witness2D` (problem `f = x + y²/2 + y⁴/4`, `c = x + x²`, start `(1/4, 1)`, `Δ = 1`).
 Notes: `proofs/lean/notes/sqp-driver-p3p5-statements.md` §3.12, §3.13.
 
@@ -39,15 +40,25 @@ Applied, with EVERY hypothesis met:
   and L6 (`γ = ½`, `μ₆ = 1`, from the extraction). The f-stretch gate `hsmall` holds at erased
   point `2` only (`d2Sh_gate`: it fails at `h ≈ 0.043`, `0.0016`), so the f-stretch count is
   applied on `[2, 3)`; the combined count needs no gate.
-* `regime5_combined_count` (`p5_w2_regime5_combined`) and `regime5_fStretch_count`
-  (`p5_w2_regime5_fStretch`), the driver forms, with every hypothesis met for the map `d2T 1`.
+* `regime5_combined_count` (`p5_w2_regime5_combined_reach`) and `regime5_fStretch_count`
+  (`p5_w2_regime5_fStretch_reach`), the driver forms in their strengthened statements (correction
+  of 2026-12-18), with every hypothesis met for the map `d2T 1`. Their exported
+  `proj (seq (ι M)) = proj (seq N)` pins `M = 3` from the driver forms alone (`d2Sh_iota_reach`),
+  so the combined count on `[0, 3)` (three commits `≤ N(ε)`) and the single-stretch count on
+  `[2, 3)` are non-vacuous readings of the driver statements. `p5_w2_regime5_combined` and
+  `p5_w2_regime5_fStretch` (first stated with `M ≤ 3`) are kept as their weakenings.
 
-**CAVEAT (statement shape, not a hypothesis failure).** `regime5_fStretch_count` and
-`regime5_combined_count` export `ι 0 = K₀`, `ι M ≤ N`, the monotonicity and a conforming map, but
-NOT `proj (seq (ι M)) = proj (seq N)` (`extract_prefix` does). So on any run their `M` is pinned
+**The caveat of the first version, CLOSED 2026-12-18.** `regime5_fStretch_count` and
+`regime5_combined_count` exported `ι 0 = K₀`, `ι M ≤ N`, the monotonicity and a conforming map, but
+NOT `proj (seq (ι M)) = proj (seq N)` (`extract_prefix` does). So on any run their `M` was pinned
 only from above (`M ≤ 3` here), and the per-stretch bound read from the driver form alone could
-be about an empty range. The content of the counts on this prefix is shown through
-`extract_prefix` and the analysis layer (`p5_w2_shipped_combined`, `M = 3`).
+be about an empty range. Both now export it (strengthenings, names kept), and `M = 3` is read from
+their statements (`p5_w2_regime5_combined_reach`, `p5_w2_regime5_fStretch_reach`).
+
+**Single-stretch versus combined.** On the three f-type commits of this prefix the single-stretch
+count applies only on `[2, 3)`: its gate `hsmall` fails at erased points `0` and `1`
+(`h ≈ 0.043` and `0.0016` against `1/2000`, `d2Sh_gate`). The combined count covers `[0, 3)`
+with no gate: the practical argument for the combined form.
 
 ## (B) Tolerance zero, the infinite run: the extraction and the tail trichotomy
 
@@ -401,16 +412,36 @@ theorem d2Sh_iota {M : ℕ} {ι : ℕ → ℕ} (hι0 : ι 0 = 1) (hιM : ι M �
   exact ⟨hM, hιj, fun j hj => d2_conformAt _ _ _ 4 d2Sh_notZero 4 1 j (hιj j hj.le)
     (by rw [hιj (j + 1) hj]; ring) (by omega)⟩
 
-/-- **(A) `regime5_combined_count` on the shipped-tolerance prefix** (the HEADLINE on the driver,
-instantiated; added 2026-12-18, UNREVIEWED). Every hypothesis is met: the run hypotheses of
-`extract_prefix` (`N = 4`, `K₀ = 1`, `hKN : 1 ≤ 4`, QP-15, `Regime5` with `JudgedFin` vacuous: no
-rejected trial), and, for the map `d2T 1` (the QP's own map at the tried radius `Δ = 1`), at every
-stretch `[a, b)`: `χ ≥ ε = 1/200`, `L = 0 ≤ f ≤ 1 = U` (`hU`), the L-rows at `c₁ = ½`, `κH = 4`,
-`μc = 1`, `ν = 1`, `n = 1`, `m = 8/9`, `M' = 9/4`, `τ_a = 100 > 0` and `hmem`. CAVEAT: the theorem
-does not export `proj (seq (ι M)) = proj (seq N)`, so its `M` is pinned only to `M ≤ 3` here (the
-analysis-layer instance `p5_w2_shipped_combined` has `M = 3`, through `extract_prefix`). -/
-theorem p5_w2_regime5_combined :
-    ∃ (M : ℕ) (ι : ℕ → ℕ), ι 0 = 1 ∧ M ≤ 3 ∧ (∀ j ≤ M, ι j = 1 + j) ∧
+/-- The driver-form erased indices with the exported relation (added 2026-12-18, UNREVIEWED): with
+`proj (seq (ι M)) = proj (seq 4)` (exported by `regime5_combined_count` and
+`regime5_fStretch_count` since their correction of 2026-12-18), `M = 3` exactly: the `y`-iterates
+are pairwise distinct, so `ι M = 4`, and `ι M = 1 + M`. -/
+theorem d2Sh_iota_reach {M : ℕ} {ι : ℕ → ℕ} (hι0 : ι 0 = 1) (hιM : ι M ≤ 4)
+    (hmono : ∀ j < M, ι j < ι (j + 1)) (hproj : proj (d2S d2Sh (ι M)) = proj (d2S d2Sh 4))
+    (hex : ∃ T, TrialConformN (d2ShM 4) (d2S d2Sh) d2Leaf d2A ι M T) :
+    M = 3 ∧ (∀ j ≤ M, ι j = 1 + j) ∧ TrialConformN (d2ShM 4) (d2S d2Sh) d2Leaf d2A ι M (d2T 1) := by
+  obtain ⟨-, hιj, hT⟩ := d2Sh_iota hι0 hιM hmono hex
+  refine ⟨?_, hιj, hT⟩
+  have hx := congrArg (fun p : St (Pt d2Sig) ℝ => d2Py p.x.1) hproj
+  simp only [proj] at hx
+  rw [(d2Sh_seq (ι M) hιM).1, (d2Sh_seq 4 le_rfl).1, d2Py_pt, d2Py_pt] at hx
+  have := d2Y_strictAnti.injective hx
+  rw [hιj M le_rfl] at this
+  omega
+
+/-- **(A) `regime5_combined_count` on the shipped-tolerance prefix, with `M = 3` read from its
+statement** (added 2026-12-18, UNREVIEWED; it applies the form strengthened on 2026-12-18). Every
+hypothesis is met: the run hypotheses of `extract_prefix` (`N = 4`, `K₀ = 1`, `hKN : 1 ≤ 4`,
+QP-15, `Regime5` with `JudgedFin` vacuous: no rejected trial), and, for the map `d2T 1` (the QP's
+own map at the tried radius `Δ = 1`), at every stretch `[a, b)`: `χ ≥ ε = 1/200`,
+`L = 0 ≤ f ≤ 1 = U` (`hU`), the L-rows at `c₁ = ½`, `κH = 4`, `μc = 1`, `ν = 1`, `n = 1`,
+`m = 8/9`, `M' = 9/4`, `τ_a = 100 > 0` and `hmem`. The exported
+`proj (seq (ι M)) = proj (seq N)` pins `M = 3` (`d2Sh_iota_reach`), so the instance `a = 0`,
+`b = M` is the NON-VACUOUS count: the three commits of majors `1..3` are at most `N(ε)`, with no
+gate (the single-stretch count covers only `[2, 3)`, `p5_w2_regime5_fStretch_reach`). -/
+theorem p5_w2_regime5_combined_reach :
+    ∃ (M : ℕ) (ι : ℕ → ℕ), M = 3 ∧ ι 0 = 1 ∧ (∀ j ≤ M, ι j = 1 + j) ∧
+      proj (d2S d2Sh (ι M)) = proj (d2S d2Sh 4) ∧
       TrialConformN (d2ShM 4) (d2S d2Sh) d2Leaf d2A ι M (d2T 1) ∧
       ((Finset.range M).filter (fun j => (endLeaf d2Leaf ι j).resumes = true)).card ≤
         (d2ShM 4).maxEntries ∧
@@ -424,12 +455,12 @@ theorem p5_w2_regime5_combined :
                   (d2ShM 4).Δmin (1 / 2)))) := by
   have hσ0 : 0 < (d2ShM 4).K.σA := by rw [d2Sh_consts.1]; norm_num
   have hσ1 : (d2ShM 4).K.σA < 1 := by rw [d2Sh_consts.1]; norm_num
-  obtain ⟨M, ι, hι0, hιM, hmono, hex, hcap, hall⟩ :=
+  obtain ⟨M, ι, hι0, hιM, hmono, hproj, hex, hcap, hall⟩ :=
     regime5_combined_count (P := cmP) (d2_valid _ _ _ 4) (WithTop.coe_lt_top _) cm_PK hσ0 hσ1
       d2_qp14 d2_rs22 d2_qp15 (d2_init (d2ShM 4) rfl d2Sh) (d2_hnn0 d2Sh) d2Sh_run le_rfl (by norm_num)
       d2Sh_wd d2Sh_reg
-  obtain ⟨hM, hιj, hT⟩ := d2Sh_iota hι0 hιM hmono hex
-  refine ⟨M, ι, hι0, hM, hιj, hT, hcap, fun a b hab hbM => ?_⟩
+  obtain ⟨hM, hιj, hT⟩ := d2Sh_iota_reach hι0 hιM hmono hproj hex
+  refine ⟨M, ι, hM, hι0, hιj, hproj, hT, hcap, fun a b hab hbM => ?_⟩
   have hs : ∀ j ≤ M, d2S d2Sh (ι j) = d2S d2Sh (1 + j) := fun j hj => by rw [hιj j hj]
   refine hall (d2T 1) hT a b (1 / 200) 0 1 4 (1 / 2) 1 1 1 (8 / 9) (9 / 4) hab hbM
     (fun j _ _ => rfl) (by norm_num)
@@ -455,13 +486,16 @@ theorem p5_w2_regime5_combined :
       rw [hs a (by omega), d2Sh_tau (1 + a) (by omega) (by omega), (d2Sh_meas (1 + a) (by omega)).1]
       have := zX_bd (1 + a); nlinarith)
 
-/-- **(A) `regime5_fStretch_count` on the shipped-tolerance prefix** (instantiated; added
-2026-12-18, UNREVIEWED). Every hypothesis is met on the stretches `[a, b)` with `2 ≤ a` (erased
-point `2`, major `3`), the gate `hsmall` included; at `a < 2` the gate fails (`d2Sh_gate`), so the
-f-stretch count does not apply there and the combined count is the bound. Same caveat as
-`p5_w2_regime5_combined` on `M`. -/
-theorem p5_w2_regime5_fStretch :
-    ∃ (M : ℕ) (ι : ℕ → ℕ), ι 0 = 1 ∧ M ≤ 3 ∧ (∀ j ≤ M, ι j = 1 + j) ∧
+/-- **(A) `regime5_fStretch_count` on the shipped-tolerance prefix, with `M = 3` read from its
+statement** (added 2026-12-18, UNREVIEWED; it applies the form strengthened on 2026-12-18). Every
+hypothesis is met on the stretches `[a, b)` with `2 ≤ a` (erased point `2`, major `3`), the gate
+`hsmall` included; at `a < 2` the gate fails (`d2Sh_gate`: `h ≈ 0.043`, `0.0016`), so the
+single-stretch count does not apply there and the combined count is the bound
+(`p5_w2_regime5_combined_reach`, on `[0, 3)`). The exported `proj (seq (ι M)) = proj (seq N)` pins
+`M = 3`, so the instance `a = 2`, `b = M` is non-vacuous: one commit. -/
+theorem p5_w2_regime5_fStretch_reach :
+    ∃ (M : ℕ) (ι : ℕ → ℕ), M = 3 ∧ ι 0 = 1 ∧ (∀ j ≤ M, ι j = 1 + j) ∧
+      proj (d2S d2Sh (ι M)) = proj (d2S d2Sh 4) ∧
       TrialConformN (d2ShM 4) (d2S d2Sh) d2Leaf d2A ι M (d2T 1) ∧
       ∀ a b : ℕ, 2 ≤ a → a ≤ b → b ≤ M →
         ((b - a : ℕ) : ℝ) *
@@ -471,12 +505,12 @@ theorem p5_w2_regime5_fStretch :
           (measV (d2S d2Sh (ι a)).ev).φ - 0 := by
   have hσ0 : 0 < (d2ShM 4).K.σA := by rw [d2Sh_consts.1]; norm_num
   have hσ1 : (d2ShM 4).K.σA < 1 := by rw [d2Sh_consts.1]; norm_num
-  obtain ⟨M, ι, hι0, hιM, hmono, hex, hall⟩ :=
+  obtain ⟨M, ι, hι0, hιM, hmono, hproj, hex, hall⟩ :=
     regime5_fStretch_count (P := cmP) (d2_valid _ _ _ 4) (WithTop.coe_lt_top _) cm_PK hσ0 hσ1
       d2_qp14 d2_rs22 d2_qp15 (d2_init (d2ShM 4) rfl d2Sh) (d2_hnn0 d2Sh) d2Sh_run le_rfl (by norm_num)
       d2Sh_wd d2Sh_reg
-  obtain ⟨hM, hιj, hT⟩ := d2Sh_iota hι0 hιM hmono hex
-  refine ⟨M, ι, hι0, hM, hιj, hT, fun a b ha hab hbM => ?_⟩
+  obtain ⟨hM, hιj, hT⟩ := d2Sh_iota_reach hι0 hιM hmono hproj hex
+  refine ⟨M, ι, hM, hι0, hιj, hproj, hT, fun a b ha hab hbM => ?_⟩
   have hs : ∀ j ≤ M, d2S d2Sh (ι j) = d2S d2Sh (1 + j) := fun j hj => by rw [hιj j hj]
   have hτa : (d2S d2Sh (ι a)).funnel.τ = 100 := by
     rw [hs a (by omega), d2Sh_tau (1 + a) (by omega) (by omega)]
@@ -505,6 +539,46 @@ theorem p5_w2_regime5_fStretch :
   rw [d2Sh_accCeil.1, zX_vals.2.2]
   unfold accSlope
   norm_num [cmP]
+
+/-- **(A) `regime5_combined_count` on the shipped-tolerance prefix** (the HEADLINE on the driver,
+instantiated; added 2026-12-18, UNREVIEWED). Every hypothesis is met, as in
+`p5_w2_regime5_combined_reach`, of which this is the weakening `M ≤ 3`, kept as first stated. The
+caveat of the first version (the driver form did not export `proj (seq (ι M)) = proj (seq N)`, so
+`M` was pinned only to `M ≤ 3`) is CLOSED by the correction of 2026-12-18:
+`p5_w2_regime5_combined_reach` reads `M = 3` from the strengthened statement. -/
+theorem p5_w2_regime5_combined :
+    ∃ (M : ℕ) (ι : ℕ → ℕ), ι 0 = 1 ∧ M ≤ 3 ∧ (∀ j ≤ M, ι j = 1 + j) ∧
+      TrialConformN (d2ShM 4) (d2S d2Sh) d2Leaf d2A ι M (d2T 1) ∧
+      ((Finset.range M).filter (fun j => (endLeaf d2Leaf ι j).resumes = true)).card ≤
+        (d2ShM 4).maxEntries ∧
+      ∀ a b : ℕ, a ≤ b → b ≤ M →
+        ((b - a : ℕ) : ℝ) ≤
+          nEps cmP (hGate cmP 1 (d2ShM 4).K.σA (1 / 200) (1 / 2) 4 1 (8 / 9) (9 / 4) 1
+              (d2ShM 4).Δmin (1 / 2)) (d2S d2Sh (ι a)).funnel.τ 1 0
+            (fDecC cmP 1 (d2ShM 4).K.σA (1 / 200) (1 / 2) 4 1 (8 / 9) (9 / 4) 1 (d2ShM 4).Δmin
+              (1 / 2) (min (d2S d2Sh (ι a)).funnel.τ
+                (cmP.κ * hGate cmP 1 (d2ShM 4).K.σA (1 / 200) (1 / 2) 4 1 (8 / 9) (9 / 4) 1
+                  (d2ShM 4).Δmin (1 / 2)))) := by
+  obtain ⟨M, ι, hM, hι0, hιj, -, hT, hcap, hall⟩ := p5_w2_regime5_combined_reach
+  exact ⟨M, ι, hι0, hM.le, hιj, hT, hcap, hall⟩
+
+/-- **(A) `regime5_fStretch_count` on the shipped-tolerance prefix** (instantiated; added
+2026-12-18, UNREVIEWED). Every hypothesis is met on the stretches `[a, b)` with `2 ≤ a` (erased
+point `2`, major `3`), the gate `hsmall` included; at `a < 2` the gate fails (`d2Sh_gate`), so the
+f-stretch count does not apply there and the combined count is the bound. This is the weakening
+`M ≤ 3` of `p5_w2_regime5_fStretch_reach`, kept as first stated; the caveat on `M` of the first
+version is CLOSED by the correction of 2026-12-18 (`M = 3` there). -/
+theorem p5_w2_regime5_fStretch :
+    ∃ (M : ℕ) (ι : ℕ → ℕ), ι 0 = 1 ∧ M ≤ 3 ∧ (∀ j ≤ M, ι j = 1 + j) ∧
+      TrialConformN (d2ShM 4) (d2S d2Sh) d2Leaf d2A ι M (d2T 1) ∧
+      ∀ a b : ℕ, 2 ≤ a → a ≤ b → b ≤ M →
+        ((b - a : ℕ) : ℝ) *
+            fDec (d2ShM 4).K.σA (1 / 200) (1 / 2) 4 (d2ShM 4).Δmin (1 / 2)
+              (accCeil (d2ShM 4).K.σA (1 / 200) (1 / 2) 4 1 (8 / 9) (9 / 4) 1
+                (d2S d2Sh (ι a)).funnel.τ) ≤
+          (measV (d2S d2Sh (ι a)).ev).φ - 0 := by
+  obtain ⟨M, ι, hM, hι0, hιj, -, hT, hall⟩ := p5_w2_regime5_fStretch_reach
+  exact ⟨M, ι, hι0, hM.le, hιj, hT, hall⟩
 
 /-! ## (B) tolerance zero -/
 
