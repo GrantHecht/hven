@@ -91,7 +91,8 @@ struct SqpMajorRow {
     double stationarity = 0.0;
     /// @brief max(||cE||inf, max(cI)+, bound violation).
     double feasibility = 0.0;
-    /// max_j |lambda_i(j) * cI_j(x)|. GATED at kkt_tol by the convergence test
+    /// max_j |lambda_i(j)| * max(0, -cI_j(x)): each price against its row's feasible-side slack
+    /// (a violated row is charged to feasibility only). GATED at kkt_tol by the convergence test
     /// on every major, beside stationarity and feasibility.
     double complementarity = 0.0;
     /// The same three measures in the ENGINE's (scaled) units: the quantities the convergence

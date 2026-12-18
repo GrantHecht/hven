@@ -50,6 +50,23 @@ reads the first level-2 heading as the release's version. At the release it beco
   experimental counters report it: `sqp.box_projected_steps` (trial points that were moved),
   `sqp.box_projection_peak_change_eps` (the largest relative change to a step, in machine
   epsilons) and `sqp.box_projection_refused_steps` (subproblem answers refused as above).
+- **Changed: the SQP convergence test's complementarity measure is one-sided.** The test charged
+  each inequality multiplier against the row's value, `max_j |lambda_j c_j|`, on either side of the
+  bound. A row violated by less than the feasibility tolerance therefore failed the complementarity
+  test when its multiplier was large, although the violation already passed the feasibility test:
+  on HS88 and HS89 the single row was violated by about 5e-9 with a multiplier of about 1e3, so
+  complementarity read 2e-6 to 8e-6 against the 1e-6 tolerance, stationarity and feasibility passed,
+  and the solve ran to its iteration limit at a point that is a KKT point. Each multiplier is now
+  charged against its row's slack on the feasible side only, `max_j |lambda_j| max(0, -c_j)` for rows
+  `c_j(x) <= 0`, which is zero for a row at or beyond its bound; a violation counts once, in the
+  feasibility measure. This is the standard measure: SNOPT's `c_i pi_i <= tol` with `c_i >= -tol`,
+  Knitro's `min(lambda g, lambda, g)`, and the slack products of interior-point methods, hven's own
+  included. A range row is measured as its two one-sided rows; equality rows have no complementarity
+  term, as before. The convergence test, the acceptable tier, the restoration phase's own test and
+  the `complementarity` reported in `SqpResult::convergence` and in each iteration record all use the
+  new measure. The engine-neutral `SolveResult::complementarity`, which both engines report, is
+  unchanged. A solve can now end optimal at a point where a row is violated by less than the
+  feasibility tolerance while its multiplier is large; at any other point the test is unchanged.
 - **Changed: after a restoration phase the funnel width is at least the violation of the point
   handed back.** The width was re-based to `(1 - kappa) h + kappa width` from the restored point's
   violation `h`, which leaves the point outside its funnel when `h` exceeds the width. At a

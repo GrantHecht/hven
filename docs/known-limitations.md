@@ -204,8 +204,8 @@ Option names are as in [options-reference.md](options-reference.md), counter nam
 *Planned theme: termination and reporting.*
 
 16. **SQP convergence test and bound complementarity.** The SQP's convergence test reads
-    stationarity, feasibility, row complementarity (`max |lambda_i c_i|`) and the signs of the
-    inequality multipliers. It has no bound-complementarity term. Bounds enter only through
+    stationarity, feasibility, row complementarity (`max |lambda_i| max(0, -c_i)`, each multiplier
+    against its row's feasible-side slack, since 0.2.2) and the signs of the inequality multipliers. It has no bound-complementarity term. Bounds enter only through
     stationarity, whose bound multipliers are implied by the gradient: a variable within the
     activity tolerance of a bound counts as on it, but it is not moved onto it.
     - The reported `SolveResult::complementarity` does include bound products. Each bound price is

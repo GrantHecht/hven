@@ -262,8 +262,11 @@ struct SqpConvergence {
     double stationarity = std::numeric_limits<double>::quiet_NaN();
     /// max(||cE||inf, max(cI)+, bound violation) at the returned point.
     double feasibility = std::numeric_limits<double>::quiet_NaN();
-    /// max_j |lambda_i(j) * cI_j(x)| at the returned point. Gated at common.optimality_tol on
-    /// a kOptimal exit -- see IterationRecord::complementarity.
+    /// max_j |lambda_i(j)| * max(0, -cI_j(x)) at the returned point: each inequality price
+    /// against its row's slack on the feasible side, zero for a row at or beyond its bound (a
+    /// violation is in `feasibility`, not here; one-sided since v0.2.2). A range row is two
+    /// inequality rows, each against its own bound; equality rows carry no term. Gated at
+    /// common.optimality_tol on a kOptimal exit -- see IterationRecord::complementarity.
     double complementarity = std::numeric_limits<double>::quiet_NaN();
     /// max(stationarity, feasibility). Not the whole convergence test:
     /// complementarity is gated separately.

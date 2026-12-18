@@ -782,7 +782,16 @@ SqpKkt evaluate_kkt_over_impl(Index n, Index me, Index mi, const Vec &lo, const 
     }
     for (Index j = 0; j < mi; ++j) {
         out.feasibility = std::max(out.feasibility, std::max(0.0, ev.ci(j)));
-        out.complementarity = std::max(out.complementarity, std::abs(lambda_i(j) * ev.ci(j)));
+        // THE COMPLEMENTARITY MEASURE IS ONE-SIDED (v0.2.2): a price is charged against its row's
+        // slack on the FEASIBLE side only, |lambda_j| * max(0, -cI_j(x)), zero at or beyond the
+        // row's bound. A violation is charged once, to feasibility (the line above), never again
+        // multiplied by the price: the standard slack-product measure (SNOPT's c_i pi_i with
+        // c_i >= -tol; Knitro's min(lambda g, lambda, g); the interior-point engines' s * lambda).
+        // A two-sided (range) row is two of these rows, each measured against its own bound; an
+        // equality row has no complementarity condition; a bound's price is the model-implied z,
+        // charged through the stationarity measure's activity test above.
+        const double feasible_slack = ev.ci(j) < 0.0 ? -ev.ci(j) : 0.0;
+        out.complementarity = std::max(out.complementarity, std::abs(lambda_i(j)) * feasible_slack);
         // THE DUAL-SIGN READING (qp-cert-contract review, R3): a wrong-signed inequality price in
         // the stationarity measure's own units -- the most it can move grad L, |lambda_j^-| x
         // ||grad cI_j||inf, never read below the price itself.
@@ -10155,7 +10164,8 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
     // SqpOptions note): max_iter bounds subproblems solved across
     // BOTH, so majors already spent restoring are not available here.
     //
-    // THE THIRD CONJUNCT, NLP COMPLEMENTARITY max_j |lambda_i(j) cI_j(x)|, IS
+    // THE THIRD CONJUNCT, NLP COMPLEMENTARITY max_j |lambda_i(j)| max(0, -cI_j(x)) (one-sided
+    // since v0.2.2: a violated row's price is not charged; the violation is feasibility's), IS
     // ARMED ON EVERY MAJOR (WX-R1). It used to be armed only while the
     // multipliers were the ingested ones or carried across a failed
     // subproblem's own step, on the argument that a QP-priced lambda_i makes
@@ -13773,10 +13783,12 @@ bool SqpSolverImpl::hessian_free_certificate(SolveState &st, const MajorState &m
         return false;
     }
     SqpKkt k = measure(cand->first, cand->second);
-    // THE CONVERGENCE TEST'S STATIONARITY AND COMPLEMENTARITY CONJUNCTS, at the candidate; the
-    // caller-unit stationarity guard of a column-scaled solve as well.
-    if (!k.finite || !(k.stationarity <= opts_.common.optimality_tol) ||
-        !(k.complementarity <= opts_.common.optimality_tol)) {
+    // THE CONVERGENCE TEST ITSELF at the candidate (convergence_conjuncts, the one function every
+    // reader of the four conjuncts calls), with the major's own feasibility gates (already within
+    // feas_tol above; the candidate moves no primal quantity). Its dual-sign conjunct reads 0 by
+    // construction (hessian_free_multipliers returns only sign-feasible prices). The caller-unit
+    // stationarity guard of a column-scaled solve as well.
+    if (!k.finite || !convergence_conjuncts(k, gates)) {
         return false;
     }
     if (column_units_ != nullptr && !detail::caller_stationarity_guard(
