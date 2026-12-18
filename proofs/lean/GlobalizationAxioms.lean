@@ -1365,3 +1365,10 @@ import GlobalizationProofs
 #print axioms GlobalizationProofs.SqpDriver.kindOf_h
 #print axioms GlobalizationProofs.SqpDriver.kindOf_r
 #print axioms GlobalizationProofs.SqpDriver.extract_prefix
+#print axioms GlobalizationProofs.SqpDriver.regimeU_regime
+#print axioms GlobalizationProofs.SqpDriver.resumeStep_widens
+#print axioms GlobalizationProofs.SqpDriver.resumeStep_reductionArm_runLS
+#print axioms GlobalizationProofs.SqpDriver.sr2_tail_never_widens
+#print axioms GlobalizationProofs.SqpDriver.sr2_tail_never_widens_of_ref
+#print axioms GlobalizationProofs.SqpDriver.sr2_tail_theorem1
+#print axioms GlobalizationProofs.SqpDriver.sr2_last_resume

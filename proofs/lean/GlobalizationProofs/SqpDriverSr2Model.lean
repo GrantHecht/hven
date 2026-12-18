@@ -10,7 +10,8 @@ applied below to a model on which its hypotheses hold BY CONSTRUCTION (non-vacui
 application). As in `SqpDriverModel`, the QP and restoration answers of witnesses 1-3 satisfy the
 oracle contract and are NOT claimed to be what the real QP engine or sub-solve returns, except
 where a reading is called GENUINE. Witness 4 is held to a stricter standard: every recorded QP
-reading is the one the QP on its problem returns.
+reading is the one the QP on its problem returns, in exact arithmetic (in IEEE double its
+multiplier `λ_k` overflows near `k = 709` and `h_k = e^{-k}` underflows near `k = 745`).
 
 **The oracle family `rfO`**: `cmO` with RS-22 added to `Sub` (`h_r = h(ev_r) ≥ 0`). Every `Sub`
 answer of the P2 runs satisfies it (`rf_subOk`); `RS_22 rfO` and `QP_14 rfO` are proved.
@@ -42,11 +43,16 @@ own step `p = 1` (A5, `.fullStep`); major 1 at `x = 1` commits the GENUINE zero 
 (`wd_count_eq_one`), which ATTAINS `wd_restore_le_one`. Also applied: `wd_needs_arming` (on
 `Reach cmS0 wdS2`) and `prelude_proj`'s second conjunct (the revert's clamped re-base). The cold
 corollary `p4_cold_no_revert`: on `cmCfg` no reachable state reverts. DEGENERATE in the residual
-readings `1, 2, 3`: RECORDED and chosen to grow.
+readings `1, 2, 3`: RECORDED and chosen to grow; and DEGENERATE in major 2's `converged = true`
+(`wdA2`): at the restored point `x = 0`, where `h = 1`, that reading is false, and it is recorded
+only to end the run.
 
 **Witness 4 (an INFINITE budget-lifted run, `p4_lifted`)**: see section 7. Every hypothesis of
 `sr2_unbounded` and `sr2_h_tendsto` holds (`K₀ = 0`, `on = id`), the run is infinite
-(`lf_infinite`) and `h_k = e^{-k} → 0` along it (`lf_h_tendsto`).
+(`lf_infinite`) and `h_k = e^{-k} → 0` along it (`lf_h_tendsto`). Honest in exact arithmetic
+only (IEEE double: `λ_k` overflows near `k = 709`, `h_k` underflows near `k = 745`). A DIVERGENT
+tail (`x → ∞`): it does not witness a convergent run, which at positive tolerances cannot satisfy
+the regime; the convergent witness at tolerance zero is planned.
 
 **NOT exercised** (rule 5):
 * The classes and leaves: a B2 move inside a run; an SOC, slack-reset or failure-step commit as a
@@ -637,7 +643,9 @@ def wdA0 : Ans cmSig := { cmA0 with resid := rv 1 }
 /-- Major 1's answers: the zero step of `cmAZ` with the residual reading `2`. -/
 def wdA1 : Ans cmSig := { cmAZ with resid := rv 2 }
 
-/-- Major 2's answers: the residual reading `3`, and the exit test's convergence reading. -/
+/-- Major 2's answers: the residual reading `3`, and the exit test's convergence reading.
+DEGENERATE: `converged = true` is FALSE at the restored point `x = 0`, where `h = 1`; it is
+recorded only to end the run (the exit test then finishes it). -/
 def wdA2 : Ans cmSig := { cmAZ with resid := rv 3, converged := true }
 
 theorem rdLt_rv (x y : ℝ) : rdLt (rv x) (rv y) ↔ x < y := by
@@ -920,7 +928,9 @@ grows twice (`1 → 2 → 3`), and major 2's prelude reverts to the best point. 
 `wd_restore_le_one` (`N = 2`, count EXACTLY 1, `wd_count_eq_one`), `wd_needs_arming` (on
 `Reach cmS0 wdS2`), `prelude_proj` (second conjunct: the revert's projection is the clamped
 re-base at the best point). DEGENERATE in the residual readings `1, 2, 3`: RECORDED, chosen to
-grow; the KKT residual of this problem at `x = 0, 1, 1` (with `λ = 0`) is not that sequence. -/
+grow; the KKT residual of this problem at `x = 0, 1, 1` (with `λ = 0`) is not that sequence. Also
+DEGENERATE in major 2's `converged = true` (`wdA2`): false at the restored point `x = 0`, where
+`h = 1`, and recorded only to end the run. -/
 theorem p4_watchdog :
     ((Finset.range 3).filter (fun k => WdRev wdCfg (wdSeq k) (wdAns k))).card ≤ 1 ∧
     ((Finset.range 3).filter (fun k => WdRev wdCfg (wdSeq k) (wdAns k))).card = 1 ∧
@@ -940,7 +950,14 @@ theorem p4_cold_no_revert {O : Oracles cmSig} {s : DState cmSig} (hr : Reach cmC
   have := (wd_needs_arming cm_init hr h).1
   simp [cmCfg] at this
 
-/-! ## 7. Witness 4: an INFINITE budget-lifted run with honest QP readings
+/-! ## 7. Witness 4: an INFINITE budget-lifted run with QP readings honest in exact arithmetic
+
+**Exact arithmetic only.** The readings below are the QP's own over ℝ. In IEEE double the run is
+not followed for long: the multiplier `λ_k` (below) overflows near `k = 709` and `h_k = e^{-k}`
+underflows near `k = 745`. The witness shows the hypotheses satisfiable in the exact model, not
+on a floating-point solve. It is a DIVERGENT tail (`x_k = k → ∞`): at positive tolerances no
+convergent tail can satisfy the regime (`SqpDriverSr2.sr2_unbounded`); the convergent witness at
+tolerance zero is planned, not built.
 
 **The problem.** One variable, ONE equality row: `f(x) = x`, `c(x) = e^{-x}`, `h = e^{-x}`
 (EV-4), every evaluation at its own point (`lfO.ev`). Configuration `lfCfg`: `cmCfg` with
@@ -1356,7 +1373,9 @@ theorem lf_h_tendsto :
 
 /-- **The infinite budget-lifted witness, applied** (rule 6, witness 4): every hypothesis of
 `sr2_unbounded` and `sr2_h_tendsto` holds on the lifted run (`K₀ = 0`, `on = id`), and their
-conclusions follow. -/
+conclusions follow. The QP readings are honest in exact arithmetic (in IEEE double `λ_k` overflows
+near `k = 709` and `h_k` underflows near `k = 745`). The tail diverges (`x_k = k`); it does not
+witness a convergent run. -/
 theorem p4_lifted :
     (∃ (ι : ℕ → ℕ) (pr : ℕ → ℝ) (Rs : ℕ → Prop) (K₁ : ℕ), StrictMono ι ∧
       (∀ j ≥ K₁,
