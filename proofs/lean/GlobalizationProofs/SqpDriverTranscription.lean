@@ -219,8 +219,8 @@ theorem major_curvatureSwitch_iff :
 
 /-- **F1, `FAILURE_STEP/<v>·<sfx>`** (push S:11408; S:11373-11410 → commit S:12243-12401). Guard
 `P_fail ∧ ¬cs ∧ F1g`: no floor conjunct (the failure step is legal at the floor). On `·COMMIT`: C1
-with `failureStep` (λ kept, no growth, TRH:41). On `·STOPPED`: C0. INVALIDATED BY: any change to
-the v0.2.1 failure-step commit (the gate S:11374-11388 or the commit's failure-step branches
+with `failureStep` (λ kept, no growth, TRH:41), at the clamp `σ.clamp (x + w)` (S:11656-11658 at
+`af040ad00`). On `·STOPPED`: C0. INVALIDATED BY: any change to the failure-step commit (the gate S:11374-11388 or the commit's failure-step branches
 S:12313, 12367). -/
 theorem major_failureStep_iff {v : Verdict} {sfx : Suffix} :
     Major cfg O (.failureStep v sfx) s o ↔ ∃ a w, AnsOk cfg O s a ∧ Pfail cfg s a ∧
@@ -228,7 +228,7 @@ theorem major_failureStep_iff {v : Verdict} {sfx : Suffix} :
       sfx = (if C0 (dispS cfg s a) a then .stopped else .commit) ∧ v = (f1J cfg s a).1 ∧
       o = (let sF := { dispS cfg s a with qpFail := 0, rungs := ∅, pending := none, fp := none }
            if sfx = .stopped then .term .commitStopped (stoppedState sF a (f1J cfg s a).2.2)
-           else .cont (commitState cfg sF a ((dispS cfg s a).x + w) a.qs.seed true
+           else .cont (commitState cfg sF a (σ.clamp ((dispS cfg s a).x + w)) a.qs.seed true
                         a.qs.regionLimited (f1Ctx (dispS cfg s a) (preludeState cfg s a).ev.h a)
                         (decide ((f1J cfg s a).1 = .acceptH)) (f1J cfg s a).2.2)) := by
   constructor
@@ -244,7 +244,7 @@ Guard `P_route ∧ RO ∧ NF ∧ fe(πr)`. INVALIDATED BY: a change to the floor
 theorem major_floorExitRouted_iff {nr : NoRung} :
     Major cfg O (.floorExitRouted nr) s o ↔ ∃ a, AnsOk cfg O s a ∧ RouteP cfg s a ∧ RO cfg s a ∧
       NFat cfg s a nr ∧
-      FloorExit cfg a.within (dispS cfg s a).ev.f (if a.qs.p.isSome then a.qs.pred else .nan) ∧
+      FloorExit cfg a.within (dispS cfg s a).ev.f (if a.qs.p.isSome then a.predFl else .nan) ∧
       o = .term .qpFailure (contState (routedState cfg s a) a) := by
   constructor
   · intro h; cases h with
@@ -256,7 +256,7 @@ theorem major_floorExitRouted_iff {nr : NoRung} :
 theorem major_feasibleFailureExit_iff {nr : NoRung} :
     Major cfg O (.feasibleFailureExit nr) s o ↔ ∃ a, AnsOk cfg O s a ∧ RouteP cfg s a ∧
       RO cfg s a ∧ NFat cfg s a nr ∧
-      ¬ FloorExit cfg a.within (dispS cfg s a).ev.f (if a.qs.p.isSome then a.qs.pred else .nan) ∧
+      ¬ FloorExit cfg a.within (dispS cfg s a).ev.f (if a.qs.p.isSome then a.predFl else .nan) ∧
       FF cfg a.qs a.within ∧ o = .term .qpFailure (contState (routedState cfg s a) a) := by
   constructor
   · intro h; cases h with
@@ -271,7 +271,7 @@ theorem major_feasibleFailureExit_iff {nr : NoRung} :
 theorem major_routedRestoration_iff {k : RestoKind} {nr : NoRung} :
     Major cfg O (.routedRestoration k nr) s o ↔ ∃ a res, AnsOk cfg O s a ∧ RouteP cfg s a ∧
       RO cfg s a ∧ NFat cfg s a nr ∧
-      ¬ FloorExit cfg a.within (dispS cfg s a).ev.f (if a.qs.p.isSome then a.qs.pred else .nan) ∧
+      ¬ FloorExit cfg a.within (dispS cfg s a).ev.f (if a.qs.p.isSome then a.predFl else .nan) ∧
       ¬ FF cfg a.qs a.within ∧ Resto cfg O (routedState cfg s a) none res ∧ k = res.kind ∧
       o = restoOutcome a .restorationQp res := by
   constructor

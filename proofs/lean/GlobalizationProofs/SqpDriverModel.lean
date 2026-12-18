@@ -200,7 +200,8 @@ def cmA0 : Ans cmSig :=
     qctx := (), qf := true, b2 := none, eqbB := false, dropB := false, hf := none, s1 := false,
     s2 := false, s3 := false, qs := cmQsOpt 1, inBoxTol := false, eg := false,
     lad := ⟨false, false, none, cmQsInf⟩, warmNonempty := false, regDiffers := false,
-    evF1 := cmVals 1 0, evT := cmVals 1 0, eqbOn := false, eqbSuspect := false, eqbZ := false,
+    evF1 := cmVals 1 0, evT := cmVals 1 0, zeroed := false, predT := rv 1, predF1 := rv 1,
+    predFl := rv 1, eqbOn := false, eqbSuspect := false, eqbZ := false,
     ovr := false, socA := ⟨.optimal, none, cmVals 1 1, (), 0, 0⟩, srX := pt 0,
     srEv := cmVals 1 1, srParentOk := false, eqbRung := none, tokC := false, evC := cmVals 1 0,
     lamC := (0, 0), cb := false }
@@ -281,8 +282,8 @@ theorem pipe_sr {s₁ sO : DState σ} :
 
 theorem pipe_xT {s₁ sO : DState σ} : (verdictPipe cfg s₁ sO a).xT =
     if srAdmP cfg s₁ sO a then some a.srX
-    else if socAppP cfg s₁ sO a then a.socA.p.map (fun v => sO.x + v)
-    else (qsE a).p.map (fun v => sO.x + v) := rfl
+    else if socAppP cfg s₁ sO a then a.socA.p.map (fun v => σ.clamp (sO.x + v))
+    else (qsE a).p.map (xTrialB σ a.zeroed sO.x) := rfl
 
 /-- With the SOC off, the main driver (no slack reset), no zero step and no override, the
 pipeline is one `judge` call. -/
@@ -295,7 +296,7 @@ theorem vOut_plain (hsoc : cfg.soc = false) (hrole : cfg.role = .main)
       (vOut cfg s a).F =
         (judge cfg.K (optS cfg s a).funnel (mainCtx (preludeState cfg s a) (optS cfg s a) a)).2.2 ∧
       (vOut cfg s a).socApplied = false ∧ (vOut cfg s a).srAdmitted = false ∧
-      (vOut cfg s a).xT = (qsE a).p.map (fun v => (optS cfg s a).x + v) ∧
+      (vOut cfg s a).xT = (qsE a).p.map (xTrialB σ a.zeroed (optS cfg s a).x) ∧
       (vOut cfg s a).ctx = mainCtx (preludeState cfg s a) (optS cfg s a) a := by
   have hR : ¬ socRanP cfg (preludeState cfg s a) (optS cfg s a) a := fun h => by
     have := h.1.2.1; rw [hsoc] at this; cases this
@@ -349,7 +350,7 @@ theorem cm_judge0 :
         (mainCtx (preludeState cmCfg cmS0 cmA0) (optS cmCfg cmS0 cmA0) cmA0) =
       (.reject, .armijo, ⟨100, 100, true, true, false⟩) := by
   rw [cm_optS0, cm_prelude0]
-  simp [judge, mainCtx, cmS0, cmA0, cmVals, qsE, cmQsOpt, cmCfg, cmK]
+  simp [judge, mainCtx, cmS0, cmA0, cmVals, cmQsOpt, cmCfg, cmK]
   norm_num
 
 theorem cm_vOut0 : (vOut cmCfg cmS0 cmA0).v = .reject ∧ (vOut cmCfg cmS0 cmA0).rc = .armijo ∧
@@ -386,7 +387,8 @@ theorem cm_evT (q : DState cmSig) (a : Ans cmSig) (r r' : ℝ) (hx : (dispS cmCf
 theorem cm_ansOk0 : AnsOk cmCfg cmO cmS0 cmA0 := by
   refine ⟨fun _ => trivial, fun _ => ⟨by simp [cmA0, cmQsOpt], by simp [cmA0, cmQsOpt]⟩,
     fun h => absurd h.2.1 (by simp [cmA0]), fun h => absurd h.2.1 (by simp [cmCfg]),
-    fun _ => cm_evT cmS0 cmA0 0 1 ?_ rfl ?_, fun h => absurd h.2.2.1 (by simp [cmCfg])⟩
+    fun _ => cm_evT cmS0 cmA0 0 1 ?_ rfl ?_, fun h => absurd h.2.2.1 (by simp [cmCfg]),
+    fun _ h => by simp [qsV, qsE, cmA0, cmQsOpt] at h⟩
   · show (optS cmCfg cmS0 cmA0).x = pt 0
     rw [cm_optS0]; rfl
   · rw [cmEval_pt]; norm_num [cmA0, cmF, cmC]
@@ -451,13 +453,14 @@ theorem cm_judge1 :
   obtain ⟨hF, hE, -⟩ := cm_optS_fields cmS1 cmA1 cm_prelude1 rfl
   obtain ⟨-, -, hfun, -, -, -, hev, -⟩ := cm_S1
   simp only [mainCtx, hF, hE, cm_prelude1, hfun, hev]
-  simp [judge, cmA1, cmA0, cmVals, qsE, cmQsOpt, cmCfg, cmK]
+  simp [judge, cmA1, cmA0, cmVals, cmQsOpt, cmCfg, cmK]
   norm_num
 
 theorem cm_ansOk1 : AnsOk cmCfg cmO cmS1 cmA1 := by
   refine ⟨fun _ => trivial, fun _ => ⟨by simp [cmA1, cmQsOpt], by simp [cmA1, cmQsOpt]⟩,
     fun h => absurd h.2.1 (by simp [cmA1, cmA0]), fun h => absurd h.2.1 (by simp [cmCfg]),
-    fun _ => cm_evT cmS1 cmA1 0 (1 / 2) ?_ rfl ?_, fun h => absurd h.2.2.1 (by simp [cmCfg])⟩
+    fun _ => cm_evT cmS1 cmA1 0 (1 / 2) ?_ rfl ?_, fun h => absurd h.2.2.1 (by simp [cmCfg]),
+    fun _ h => by simp [qsV, qsE, cmA1, cmA0, cmQsOpt] at h⟩
   · show (optS cmCfg cmS1 cmA1).x = pt 0
     rw [(cm_optS_fields cmS1 cmA1 cm_prelude1 rfl).2.2.2.2.1]; exact cm_S1.2.2.2.2.2.2.2.2.2.1
   · rw [cmEval_pt]; norm_num [cmA1, cmF, cmC]
@@ -515,7 +518,8 @@ theorem cm_ansOk2 : AnsOk cmCfg cmO cmS2 cmA2 := by
     fun _ => ⟨by simp [cmA2, cmA0], by simp [cmA2, cmA0], fun _ => rfl⟩,
     fun h => absurd h.1.2.1 (by rintro (h | ⟨-, h⟩) <;> simp [cmA2, cmA0] at h),
     fun h => absurd h.2.1 (by rintro (h | ⟨-, h⟩) <;> simp [cmA2, cmA0] at h),
-    fun h => absurd h.1.1.2.1 (by rintro (h | ⟨-, h⟩) <;> simp [cmA2, cmA0] at h)⟩
+    fun h => absurd h.1.1.2.1 (by rintro (h | ⟨-, h⟩) <;> simp [cmA2, cmA0] at h),
+    fun h => absurd h.2.1 (by rintro (h | ⟨-, h⟩) <;> simp [cmA2, cmA0] at h)⟩
 
 theorem cm_pqp2 : Pqp cmCfg (preludeState cmCfg cmS2 cmA2) cmA2 := by
   obtain ⟨hi, hl, hsp, -⟩ := cm_S2

@@ -15,7 +15,13 @@ opened, QP-3, EL-5, SOC-6, SO-3 and RS-17 as restated, and the P3, P4 and P5 ite
 `kkt-measurement.md`, `second-order-probe.md`, `soc-subproblem.md`, `elastic-ladder.md`,
 `multiplier-proposals.md` and `environment.md` are REVIEWED 2026-12-18 by an independent review
 of their base text (0 blocking findings), with its riders applied ("Independent review of the
-base sheets" below; correction 37).
+base sheets" below; correction 37). **Bounds re-pin to code pin `af040ad00` (the bounds change `d172481b1` and its follow-ups): statements under
+review, UNREVIEWED (bounds re-pin statements, 2026-12-18)** (correction 40; `notes/sqp-bounds-repin-statements.md`): the rows it adds or
+re-pins carry that tag and take precedence over the sheet headers for those rows. Status
+(2026-12-18): the statements of Parts A and B are REVIEWED (statements); Part A is PROVED and its
+proofs reviewed; Part B is PROVED at its landing (2026-12-18), proofs pending spot review, and its
+rows carry "REVIEWED (statements) 2026-12-18; Part B PROVED 2026-12-18"; Part C is held, and the
+Lean model's Part C content still describes `907091f84`.
 
 Conditions of the P0 approval:
 - **C1.** An [I] row a P2 theorem consumes is either upgraded to [R] by reading the code (and the
@@ -114,23 +120,25 @@ contract.
 
 | Sheet | Oracle (design §1.4 / §4) | Rows | Assertable | Not assertable |
 |---|---|---|---|---|
-| [qp-subproblem.md](qp-subproblem.md) | `Qp`: the whole QP dispatch | 15 | 14 | 1 |
-| [model-evaluation.md](model-evaluation.md) | `Ev`: model evaluation | 9 | 8 | 1 |
+| [qp-subproblem.md](qp-subproblem.md) | `Qp`: the whole QP dispatch | 18 | 17 | 1 |
+| [model-evaluation.md](model-evaluation.md) | `Ev`: model evaluation | 10 | 9 | 1 |
 | [linear-algebra.md](linear-algebra.md) | factorization outcomes the driver branches on | 7 | 4 | 3 |
-| [kkt-measurement.md](kkt-measurement.md) | `measure_kkt` and the feasibility gates | 6 | 6 | 0 |
+| [kkt-measurement.md](kkt-measurement.md) | `measure_kkt` and the feasibility gates | 7 | 7 | 0 |
 | [second-order-probe.md](second-order-probe.md) | `SO`: the restoration second-order check | 9 | 7 | 2 |
 | [soc-subproblem.md](soc-subproblem.md) | `Soc`: build (non-reduced) and re-solve | 9 | 8 | 1 |
-| [elastic-ladder.md](elastic-ladder.md) | `Lad`: the elastic ladder's QP outcomes | 10 | 9 | 1 |
-| [restoration-subsolve.md](restoration-subsolve.md) | `Resto` with the `Sub` sub-solve oracle | 22 | 21 | 1 |
+| [elastic-ladder.md](elastic-ladder.md) | `Lad`: the elastic ladder's QP outcomes | 11 | 10 | 1 |
+| [restoration-subsolve.md](restoration-subsolve.md) | `Resto` with the `Sub` sub-solve oracle | 23 | 22 | 1 |
 | [equality-basis.md](equality-basis.md) | `EqbSt`: the opaque equality basis | 9 | 8 | 1 |
 | [multiplier-proposals.md](multiplier-proposals.md) | `Pol`: polish and Hessian-free multipliers | 5 | 5 | 0 |
 | [environment.md](environment.md) | `Env`: callback, stop token, QP stop flag, clock | 9 | 8 | 1 |
 | [floating-point.md](floating-point.md) | the driver's own arithmetic | 18 | 15 | 3 |
-| [box.md](box.md) | none: the box readings and the clamp (P3; pin `907091f84`) | 5 | 5 | 0 |
-| **Total** | | **133** | **118** | **15** |
+| [box.md](box.md) | none: the box readings and the clamp (P3; pin `907091f84`; BX-3′, BX-4′, BX-6, BX-7, BX-8 at `af040ad00`) | 10 | 10 | 0 |
+| **Total** | | **145** | **130** | **15** |
 
 Counts revised 2026-12-18 at the review of the base sheets: LA-4 and SO-1 are NOT ASSERTABLE
-(they were 120 and 13); no row was added or struck.
+(they were 120 and 13); no row was added or struck. Counts revised again at the bounds re-pin
+(UNREVIEWED (bounds re-pin statements, 2026-12-18), correction 40): twelve rows added, all assertable (QP-10b, QP-16, QP-17, EV-10, KM-7,
+EL-11, RS-23, BX-3′, BX-4′, BX-6, BX-7, and BX-8 from the fix round after the statement review); none struck. They were 133, 118 and 15.
 
 Also here: [sqp-driver-conformance-labels.md](sqp-driver-conformance-labels.md), the condition 1
 LABEL table (FINAL for P1, with its Lean mapping). It holds the 22 path-ending push sites, a
@@ -206,7 +214,12 @@ File abbreviations, all at `907091f84`:
     assertable as a universal; the QP-3 TRACE records the largest scale per run;
   - `EngineExactBox` (P3: the engines return steps in the exact step box): NOT a code fact (the
     box FINDING); read only by the theorems that name it (`accept_inBox_exact`,
-    `box_reach_exact`); the BOX-COMMIT trace is its evidence channel;
+    `box_reach_exact`); the BOX-COMMIT trace is its evidence channel. (UNREVIEWED (bounds re-pin statements, 2026-12-18): at `af040ad00`
+    every trial is projected onto the box, and the restated `accept_inBox_exact` and
+    `box_reach_exact` do not read it, correction 40);
+  - `EvRep` (EV-10; the bounds re-pin's Part C, UNREVIEWED (bounds re-pin statements, 2026-12-18)): a re-evaluation at the same point is read
+    alike by the convergence test; NOT a code fact (EV-9); read only by
+    `passZero_next_converged`, a conditional schema;
   - `SubRefines` (P3b: the sub-solve is a chain of conforming sub-majors): [I], pending P3-SUB;
   - `RegimeU`'s Rg-B2 and Rg-Z, and Rg-RA (P4): [I], pending P4-RG-B2, P4-RG-Z and P4-RG-RA;
   - `HonestRL` (P5'c): [I], pending P4-ZS-READ;
@@ -865,6 +878,77 @@ the worklist lines were sampled, about one third. Its eleven riders are applied 
 - a full audit of condition C1 against every P2 theorem;
 - the meaning of the re-pinned anchors outside S, beyond spot reads;
 - the two thirds of the worklist's P1 lines that were not sampled.
+
+## Bounds re-pin to `af040ad00`: statements under review (2026-12-18)
+
+40. **Re-pin `907091f84` → `af040ad00` (the bounds change `d172481b1` and its two follow-ups), statements first; UNREVIEWED (bounds re-pin statements, 2026-12-18).** Four code commits project
+    every trial point onto the variable box, refuse a QP answer whose step projects to zero
+    unless the convergence test passes with its prices (the probe), floor the funnel at the
+    restoration resume (`admit_restored_point`), project the warm start, and put the
+    second-order check's points on the box. The statements are
+    `notes/sqp-bounds-repin-statements.md`, in three parts: A, the funnel floor; B, the exact box;
+    C, the refusal, the probe and the zero step. **Part C is expected to change within v0.2.2**: the
+    refusal's terminal routing and the failure-step offer's raw gate are deferred to a later v0.2.2
+    termination item. Parts A and B name no Part C definition (the note's §D.1).
+    - **Proof state (2026-12-18).** The statements of Parts A and B are REVIEWED (statements).
+      Part A is PROVED (its proofs reviewed). Part B is PROVED at its landing, proofs pending spot
+      review: the projected step, the exact box at every commit and along every run from an
+      in-box start, Rg-B2, the restated commit and evaluation points; `exact_box_refuted_at_F1` is
+      retired (restated as the historical `exact_box_refuted_at_F1_v021`), `failureStep_inBoxTol`
+      renamed `failureStep_inBox_exact`, and `hq : QP_14 O` dropped as unused from every statement
+      that threaded it (the note's Appendix E.B). Part C is held. (This bullet first read "No
+      `.lean` file changes; nothing here is proved", the state of the statements-first rounds.)
+    - **Rows added** (each tagged UNREVIEWED (bounds re-pin statements, 2026-12-18)): QP-10b, QP-16, QP-17 (`qp-subproblem.md`); EV-10, a named
+      hypothesis that is not a code fact (`model-evaluation.md`); KM-7 (`kkt-measurement.md`);
+      EL-11 (`elastic-ladder.md`; the name EL-7 was taken); RS-23 (`restoration-subsolve.md`);
+      BX-3′, BX-4′, BX-6, BX-7, BX-8 (`box.md`; BX-8 from the fix round); with their lines in
+      `LINUX-WORKLIST.md`.
+    - **Rows re-pinned with a dated note** (the earlier text kept as the `907091f84` reading):
+      QP-3, QP-5, QP-10, QP-14, EL-1, EL-5, SOC-5, SOC-6, RS-8, RS-19, EV-8, EQ-5, SO-3, BX-1..BX-5;
+      the worklist item P4-RG-B2; FP-6 (`floating-point.md`, and its worklist line), whose stale
+      trace bound "`≤ feasibility_tol` after F1" is resolved at the final pin: every committed
+      point lies in the box exactly, so the trace asserts `box_violation_inf(x) = 0` from an in-box
+      start (an off-box start under `project_start_point = false` stays where it is until a step
+      moves it).
+    - **Every other row keeps pin `907091f84`.**
+    - **The final pin is `af040ad00`; the final anchor pass is done** (fix round, 2026-12-18).
+      `c643734d2` (comments, counter text, a one-ulp test check) and `af040ad00` (the probe-pass
+      counter `sqp.box_projection_converged_steps`, id 51; the large tier of the second-order
+      check holds the strong and held-weak coordinates, and `box_differenced_hv` validates its
+      argument sizes; the refused certified fallback's ladder row built unusable, a field no code
+      decides on; the CHANGELOG's off-box-start sentence) follow `d172481b1`; no model fact moves.
+      Line map, verified line by line over both files (every line equal to its image except the
+      four changed lines): an `sqp_solver.cpp` anchor `n` of `d172481b1` is `n` up to 11076,
+      `n + 5` for 11077-11085, `n + 7` for 11086-11359 and `n + 9` from 11360; a
+      `second_order_certificate.cpp` anchor is `n` up to 1135, `n + 9` for 1136-1422 and `n + 16`
+      after; `experimental_counter_registry.h` gains five lines after its line 290. Every anchor
+      of the note and every row and worklist line marked for this re-pin is at `af040ad00`
+      (the contract sheets were converted by this map in a follow-up of the fix round: 37 rows and
+      lines, 148 anchors moved, only anchors attributed to the re-pin, each checked against the
+      line it cites at `af040ad00`; BX-1's and BX-5's notes, which deferred their `S:` anchors to
+      this pass, now give them; on a line that also quotes
+      the `907091f84` reading, the re-pin note says its anchors are at `af040ad00` and the rest is
+      the `907091f84` reading). SO-3's re-pin note also states the held-weak coordinates and the
+      size check, and QP-16 the new counter.
+    - **Fix round 2026-12-18 after statement review** (the statement review returned SIGNOFF no):
+      blockers A1 (`resumeStep_reductionArm` and `_runLS` retired, the floored forms and
+      `reduction_theorem1_floor` added, the `sr2_tail_*` theorems re-routed), A2
+      (`HvenCritRun.r_coh'` floored, `extract_hvenCritRun` changed in meaning), B1
+      (`stepP_inStep` gains `hne`), B2 (the `.f1` arm of `finish`), B3 (BX-8; the Cases lemmas,
+      `p5_reject`, `prefix_core`, `trialVal`, `predVal` on the projected `pred`), B4 (`ConformAt`
+      on the recorded trial point; the zero-step lemmas restated in Part B), B5 (the F1 witness
+      rebuilt on a partially clamped step) and the Part C quarantine note applied; riders 1-8
+      applied (the trimmed `hκ`, the `hmem` docstrings, the Eq. (13)-only relabels and the
+      re-anchored `HvenResume`, BX-6 on every committed point, `rgB2_reach`, the walk anchor
+      closed, QP-10 in the note's counts, the counts redone); a witness of an ACTIVE floor
+      planned; the edit list of the Lean tree derived by grep and closed under consumers (the
+      note's §E: 481 declarations, 55 changed, 49 changed in meaning, 112 proof-only, 3 retired);
+      the code pin moved to `af040ad00` with the final anchor pass. Still UNREVIEWED; a scoped
+      re-review of the added and restated items follows.
+    - **Open decisions recorded, not resolved**: a refusal at a feasible, non-stationary point
+      ends the solve (C1); the two elastic refusal routes disagree below `feasibility_tol`, and a
+      refused answer can enter the elastic route at any `h` through a certificate row refusal
+      (C2); the failure-step offer gates on the raw step (C3).
 
 ---
 
