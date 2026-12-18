@@ -129,7 +129,7 @@ contract.
 | [multiplier-proposals.md](multiplier-proposals.md) | `Pol`: polish and Hessian-free multipliers | 5 | 5 | 0 |
 | [environment.md](environment.md) | `Env`: callback, stop token, QP stop flag, clock | 9 | 8 | 1 |
 | [floating-point.md](floating-point.md) | the driver's own arithmetic | 18 | 15 | 3 |
-| [box.md](box.md) | none: the box readings and the clamp (P3; pin `907091f84`; BX-3′, BX-4′, BX-7 at `d172481b1`, BX-6 and BX-8 at `af040ad00`) | 10 | 10 | 0 |
+| [box.md](box.md) | none: the box readings and the clamp (P3; pin `907091f84`; BX-3′, BX-4′, BX-6, BX-7, BX-8 at `af040ad00`) | 10 | 10 | 0 |
 | **Total** | | **145** | **130** | **15** |
 
 Counts revised 2026-12-18 at the review of the base sheets: LA-4 and SO-1 are NOT ASSERTABLE
@@ -211,7 +211,7 @@ File abbreviations, all at `907091f84`:
     assertable as a universal; the QP-3 TRACE records the largest scale per run;
   - `EngineExactBox` (P3: the engines return steps in the exact step box): NOT a code fact (the
     box FINDING); read only by the theorems that name it (`accept_inBox_exact`,
-    `box_reach_exact`); the BOX-COMMIT trace is its evidence channel. (UNREVIEWED (bounds re-pin statements, 2026-12-18): at `d172481b1`
+    `box_reach_exact`); the BOX-COMMIT trace is its evidence channel. (UNREVIEWED (bounds re-pin statements, 2026-12-18): at `af040ad00`
     every trial is projected onto the box, and the restated `accept_inBox_exact` and
     `box_reach_exact` do not read it, correction 40);
   - `EvRep` (EV-10; the bounds re-pin's Part C, UNREVIEWED (bounds re-pin statements, 2026-12-18)): a re-evaluation at the same point is read
@@ -876,7 +876,7 @@ the worklist lines were sampled, about one third. Its eleven riders are applied 
 - the meaning of the re-pinned anchors outside S, beyond spot reads;
 - the two thirds of the worklist's P1 lines that were not sampled.
 
-## Bounds re-pin to `d172481b1`: statements under review (2026-12-18)
+## Bounds re-pin to `af040ad00`: statements under review (2026-12-18)
 
 40. **Re-pin `907091f84` → `af040ad00` (the bounds change `d172481b1` and its two follow-ups), statements first; UNREVIEWED (bounds re-pin statements, 2026-12-18).** Four code commits project
     every trial point onto the variable box, refuse a QP answer whose step projects to zero
@@ -913,11 +913,14 @@ the worklist lines were sampled, about one third. Its eleven riders are applied 
       `n + 5` for 11077-11085, `n + 7` for 11086-11359 and `n + 9` from 11360; a
       `second_order_certificate.cpp` anchor is `n` up to 1135, `n + 9` for 1136-1422 and `n + 16`
       after; `experimental_counter_registry.h` gains five lines after its line 290. Every anchor
-      of the note is at `af040ad00`, as are the rows the fix round wrote (BX-6, BX-8, FP-6 and
-      their worklist lines, SO-3's re-pin note, which now states the held-weak coordinates and
-      the size check, and QP-16's counter anchor). The other rows and lines marked for this re-pin
-      keep their `d172481b1` anchors as written and read at `af040ad00` through this map (31
-      lines of the contract sheets carry an anchor the map moves; none of their facts moved).
+      of the note and every row and worklist line marked for this re-pin is at `af040ad00`
+      (the contract sheets were converted by this map in a follow-up of the fix round: 37 rows and
+      lines, 148 anchors moved, only anchors attributed to the re-pin, each checked against the
+      line it cites at `af040ad00`; BX-1's and BX-5's notes, which deferred their `S:` anchors to
+      this pass, now give them; on a line that also quotes
+      the `907091f84` reading, the re-pin note says its anchors are at `af040ad00` and the rest is
+      the `907091f84` reading). SO-3's re-pin note also states the held-weak coordinates and the
+      size check, and QP-16 the new counter.
     - **Fix round 2026-12-18 after statement review** (the statement review returned SIGNOFF no):
       blockers A1 (`resumeStep_reductionArm` and `_runLS` retired, the floored forms and
       `reduction_theorem1_floor` added, the `sr2_tail_*` theorems re-routed), A2

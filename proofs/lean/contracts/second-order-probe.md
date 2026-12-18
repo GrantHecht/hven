@@ -2,7 +2,7 @@
 
 Code pin `907091f84` (re-pinned from `ef0cc6796` on 2026-12-17, README correction 35). REVIEWED 2026-12-18 (independent review of the eight base sheets; riders applied, README "Independent review of the base sheets"). Abbreviations are in `README.md`.
 
-**Bounds re-pin to `d172481b1` (UNREVIEWED (bounds re-pin statements, 2026-12-18)).** The rows marked so below are re-pinned to code pin `d172481b1` or new there (statements for review, `notes/sqp-bounds-repin-statements.md`); every other row keeps pin `907091f84` until the final anchor pass at the code commit that follows `d172481b1` (README correction 40).
+**Bounds re-pin to `af040ad00` (UNREVIEWED (bounds re-pin statements, 2026-12-18)).** The rows marked so below are re-pinned to the final code pin `af040ad00` or new there (statements for review, `notes/sqp-bounds-repin-statements.md`; final anchor pass done, README correction 40); every other row keeps pin `907091f84`.
 
 ## Scope
 

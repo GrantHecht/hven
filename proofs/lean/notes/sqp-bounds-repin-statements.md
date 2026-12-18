@@ -2344,7 +2344,7 @@ declaration's hits in its file at `54f1caf19`.
 | SqpDriverSr2 | `sr2_major` | 1063 | `ResumeStep` | M | A | conclude or read `ResumeStep` (floored) |
 | SqpDriverSr2 | `hnn_step` | 1107,1110 | `commitState` | U | - | generic in `pred`/`xT`/`commitState`, or `AnsOk` carried |
 | SqpDriverSr2 | `resumeStep_reductionArm (doc)` | 1112c | `ReductionArm` | U | A | docstrings naming the retired or floored forms |
-| SqpDriverSr2 | `resumeStep_reductionArm` | 1115,1116 | `ReductionArm`, `ResumeStep` | R | A | A1: false at d172481b1; replaced by the `F` forms |
+| SqpDriverSr2 | `resumeStep_reductionArm` | 1115,1116 | `ReductionArm`, `ResumeStep` | R | A | A1: false at af040ad00; replaced by the `F` forms |
 | SqpDriverSr2 | `rollback_undo` | 1260 | `commitState` | U | - | generic in `pred`/`xT`/`commitState`, or `AnsOk` carried |
 | SqpDriverSr2 | `undo_pair` | 1311,1313,1314 | `commitState` | U | - | generic in `pred`/`xT`/`commitState`, or `AnsOk` carried |
 | SqpDriverSr2 | `sr2_prefix` | 1407,1433 | `ResumeStep` | M | A | conclude or read `ResumeStep` (floored) |
@@ -2353,7 +2353,7 @@ declaration's hits in its file at `54f1caf19`.
 | SqpDriverSr2 | `resumeStep_widens (doc)` | 2004c | `rebase` | U | A | docstrings naming the retired or floored forms |
 | SqpDriverSr2 | `resumeStep_widens` | 2010,2014,2017 | `ResumeStep`, `rebase` | C | A | sheet A.4 |
 | SqpDriverSr2 | `resumeStep_reductionArm_runLS (doc)` | 2020c,2022c | `ReductionArm` | U | A | docstrings naming the retired or floored forms |
-| SqpDriverSr2 | `resumeStep_reductionArm_runLS` | 2025,2027 | `ReductionArm`, `ResumeStep` | R | A | A1: false at d172481b1; replaced by the `F` forms |
+| SqpDriverSr2 | `resumeStep_reductionArm_runLS` | 2025,2027 | `ReductionArm`, `ResumeStep` | R | A | A1: false at af040ad00; replaced by the `F` forms |
 | SqpDriverSr2 | `sr2_tail_never_widens` | 2041 | `ResumeStep` | M | A | A1: `ResumeStep` floored; re-routed through `resumeStep_reductionArmF_runLS`, `reduction_run_never_widens_floor`, `reduction_theorem1_floor` |
 | SqpDriverSr2 | `sr2_tail_never_widens_of_ref` | 2062 | `ResumeStep` | M | A | A1: `ResumeStep` floored; re-routed through `resumeStep_reductionArmF_runLS`, `reduction_run_never_widens_floor`, `reduction_theorem1_floor` |
 | SqpDriverSr2 | `sr2_tail_theorem1` | 2076 | `ResumeStep` | M | A | A1: `ResumeStep` floored; re-routed through `resumeStep_reductionArmF_runLS`, `reduction_run_never_widens_floor`, `reduction_theorem1_floor` |
