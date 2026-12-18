@@ -651,7 +651,9 @@ Found in the P1 long push (2026-12-16):
    **Code item CLOSED (2026-12-17, re-pin to `f6d11276a`).** Since `5b7da3e57`
    `FunnelStrategy::reset()` clears `full_step_` and the last reject cause (FC:31-34). `Init`'s
    docstring says so. The `Init` conjunct and `mirror_reach` are unchanged; the conjunct still
-   rests on construction (S:4473-4477, FH:472).
+   rests on construction (S:4473-4477, FH:472). The model's `FunnelSt.reset` now sets
+   `full := false` as well, a definition change with no statement change (`contracts/README.md`
+   correction 36).
 9. **`runMajor` needed one more answer.** The two rollback leaves take a free best `b` (the
    `mb_before` swap, S:9593-9596). For `runMajor` to be a function of its answers, `Ans` gains
    `rbBest`; the `Major` constructors are unchanged (they keep `b` free), and

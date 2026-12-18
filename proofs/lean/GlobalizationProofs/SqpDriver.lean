@@ -280,13 +280,12 @@ namespace FunnelSt
 /-- The retraction-relevant projection, the state of `SqpRetraction`. -/
 def toF (F : FunnelSt) : SqpRetraction.FState := ⟨F.τ, F.τLast, F.judged⟩
 
-/-- `reset(h0)` (FC:20-35). Since `5b7da3e57` the code's `reset` also clears `full_step_` and the
-last reject cause (FC:31-34); this definition does not clear `full`. No reachable state differs:
-`reset` runs only in `seedState` on a not-yet-started funnel, and every reachable state with
-`started = false` already has `funnel.full = false` (`Init`). -/
+/-- `reset(h0)` (FC:20-35). It clears the full-step mode, as the code does since `5b7da3e57`
+(`full_step_ = false`, FC:33). The code also clears the last reject cause (FC:34), which
+`FunnelSt` does not carry (`judge` returns it). -/
 def reset (K : FunnelK) (h0 : ℝ) (F : FunnelSt) : FunnelSt :=
   { F with τ := max K.τbar (K.κbar * h0), τLast := max K.τbar (K.κbar * h0), judged := false,
-           init := true }
+           init := true, full := false }
 
 /-- `resume_from_restoration(h)` (FC:121-137): unclamped re-base, clears the judgement and the
 full-step mode. -/
@@ -708,30 +707,33 @@ def Label.all : List Label :=
 instance : Fintype Label :=
   Fintype.ofList Label.all (by intro x; cases x <;> simp [Label.all])
 
-/-- The push site (line of S at ef0cc6796) of each label: the census of design §2.1. -/
+/-- The push site (line of S at f6d11276a) of each label: the census of design §2.1. Re-pinned on
+2026-12-17 from the `ef0cc6796` lines (9447, 9503, 10033, 10047, 10238, 10276, 11058, 11073,
+11102, 11192, 11257, 11331, 11339, 11353, 11365, 11372, 11455, 11836, 11853, 11863, 11894,
+11903); every site moved with its line byte-identical, and the order is unchanged. -/
 def Label.pushSite : Label → ℕ
-  | .ROLLBACK => 9447
-  | .NONFINITE_ITERATE => 9503
-  | .STOP => 10033
-  | .FINISH_TEST => 10047
-  | .HF_CERT => 10238
-  | .NONFINITE_SUBPROBLEM => 10276
-  | .LADDER_RUNG => 11058
-  | .LADDER_FEASIBLE_EXIT => 11073
-  | .LADDER_RESTORATION => 11102
-  | .CURVATURE_SWITCH => 11192
-  | .FAILURE_STEP => 11257
-  | .FLOOR_EXIT_ROUTED => 11331
-  | .FEASIBLE_FAILURE_EXIT => 11339
-  | .ROUTED_RESTORATION => 11353
-  | .ROUTED_RUNG => 11365
-  | .FAILURE_EXIT => 11372
-  | .EQB_HANDOFF_ZERO => 11455
-  | .FLOOR_EXIT_REJECT => 11836
-  | .FLOOR_RESTORATION => 11853
-  | .REJECT_SHRINK => 11863
-  | .RESTORE_VERDICT => 11894
-  | .ACCEPT => 11903
+  | .ROLLBACK => 9579
+  | .NONFINITE_ITERATE => 9635
+  | .STOP => 10165
+  | .FINISH_TEST => 10179
+  | .HF_CERT => 10370
+  | .NONFINITE_SUBPROBLEM => 10408
+  | .LADDER_RUNG => 11209
+  | .LADDER_FEASIBLE_EXIT => 11224
+  | .LADDER_RESTORATION => 11253
+  | .CURVATURE_SWITCH => 11343
+  | .FAILURE_STEP => 11408
+  | .FLOOR_EXIT_ROUTED => 11482
+  | .FEASIBLE_FAILURE_EXIT => 11490
+  | .ROUTED_RESTORATION => 11504
+  | .ROUTED_RUNG => 11516
+  | .FAILURE_EXIT => 11523
+  | .EQB_HANDOFF_ZERO => 11606
+  | .FLOOR_EXIT_REJECT => 12003
+  | .FLOOR_RESTORATION => 12020
+  | .REJECT_SHRINK => 12030
+  | .RESTORE_VERDICT => 12065
+  | .ACCEPT => 12074
 
 /-- Sub-label `/MEASURE` (N1, S:9626) or `/SUBPROBLEM` (N2, S:10374). -/
 inductive RollbackSite

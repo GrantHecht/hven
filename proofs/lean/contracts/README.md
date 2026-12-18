@@ -534,7 +534,7 @@ verified against the code at `ef0cc6796`, in one commit so the re-review can sco
     - **Not re-anchored.** The dated records 1-34 above and the 2026-12-16 re-pin note in
       `qp-subproblem.md`. `Label.pushSite` (`SqpDriver.lean`) is a definition, not a docstring:
       its 22 values are re-pinned in a separate change that touches only definitions, with no
-      statement change. The push-site census itself is unchanged: `push_history(` still occurs
+      statement change (correction 36). The push-site census itself is unchanged: `push_history(` still occurs
       at exactly 23 lines of S (S:9543 and the 22 sites S:9579 … 12074).
     - **Byte-identity with the delta analysis's pin.**
       `git diff --stat 69dd2182c f6d11276a -- src/sqp include/hven/detail/sqp include/hven/sqp src/qp include/hven/detail/qp`
@@ -592,3 +592,17 @@ verified against the code at `ef0cc6796`, in one commit so the re-review can sco
       `.lean` file is identical to its parent once comments and docstrings are removed.
       `axioms.txt`, `qp-kernel-axioms.txt` and `globalization-axioms.txt` are byte-identical
       after the build.
+36. **Two definition changes at the `f6d11276a` re-pin; no statement text changed.**
+    - **`Label.pushSite`** (`SqpDriver.lean` §7) holds the 22 push-site lines of S at
+      `f6d11276a`: 9579, 9635, 10165, 10179, 10370, 10408, 11209, 11224, 11253, 11343, 11408,
+      11482, 11490, 11504, 11516, 11523, 11606, 12003, 12020, 12030, 12065, 12074. Each site
+      moved with its line byte-identical (correction 35), and the order is unchanged.
+      `Label.pushSite_sorted` and `Label.pushSite_injective` (`SqpDriverInvariants`) re-check.
+    - **`FunnelSt.reset`** now sets `full := false`, as `FunnelStrategy::reset()` does since
+      `5b7da3e57` (FC:33). The last reject cause the code also clears (FC:34) is not a
+      `FunnelSt` field. No reachable state changes: `reset` runs only in `seedState` on a
+      not-yet-started funnel, where `Init` and the mirror companion `fs.isSome → started`
+      already give `funnel.full = false`. Every proof that unfolds `reset` re-checks
+      (`mirror_step` and `mirror_reach` in `SqpDriverInvariants`, the `SqpDriverModel` and
+      `SqpDriverP2Model` witnesses).
+    - The audit files are byte-identical after the change.
