@@ -1,6 +1,7 @@
 # SQP driver model: P3-P5 statements (statements-first)
 
-Status: **STATEMENTS ONLY, UNREVIEWED; code pin 69dd2182c.** Drafted 2026-12-17.
+Status: **STATEMENTS ONLY; code pin 69dd2182c.** Drafted 2026-12-17. §1 (P3): approved to prove
+2026-12-17. §2 (P4) and §3 (P5): UNREVIEWED.
 
 - The merged P1/P2 model (`GlobalizationProofs/SqpDriver*.lean`, notes
   `sqp-driver-p1p2-statements.md`) is pinned at `ef0cc6796` (tag `v0.2.0`). This note does not
@@ -153,6 +154,13 @@ transcribe. "Key" means the change is gated by an experimental key that is off b
 
 ## 1. P3: box invariance at every commit site, and the depth-1 restoration recursion
 
+**Status: P3 approved to prove 2026-12-17.** The statements below are the approved ones; the
+2026-12-17 edits (§1.10) changed no statement's content.
+
+**Scope (decided 2026-12-17).** P3 covers the shipped defaults: both experimental radius keys,
+`sqp.trust_region_shrink_to_step` and `sqp.trust_region_reset`, are OFF. No P3 statement reads
+the radius, so neither key changes a P3 statement (§1.7, last item).
+
 ### 1.1 Type extensions (and only these)
 
 `Sig`, `DState`, `Ans`, `Major` and `Oracles` are **unchanged**. P3 adds one structure beside
@@ -303,7 +311,7 @@ The annotations:
 | `failureStep_inBoxTol` | [provable], conditional on BX-1/BX-2 | `retryable` gives `inBoxTol`. No pre-state hypothesis. |
 | `rollback_inBox`, `resume_inBox` | [provable], conditional | The snapshot comes from `BoxInv`. The resume uses RS-19; the requester's point is ε-in-box by `build_inv`; the candidate is exact (E2's clamp, BX-3; X2/X3's `xT = x + p` with an optimal `p`, QP-3/EL-5). |
 | `box_step`, `box_term`, `box_reach`, `box_reach_boxTol`, `box_run_prefix` | [provable], conditional schema (PROCESS rule 3) | The case split is over the 26 constructors, through `runMajor_sound`. `box_term` covers the terminal states, including the kept restoration exit (RS-19) and the stopped C0 state. |
-| `exact_box_refuted_at_F1` | [provable]; refutation class **RULE-LEVEL** (PROCESS rule 4) | The witness is a model run satisfying every P3 row in which the failure step commits `x + v` with `v` `feasTol/2` outside the step box. The gate S:1327-1331 admits it. Whether an engine returns such a step is **not** established: the design records it as finding 1, and a reproduction is pending. Not SHIPPED-BEHAVIOUR. |
+| `exact_box_refuted_at_F1` | [provable]; refutation class **RULE-LEVEL** (PROCESS rule 4); **not reproduced on an engine** | The witness is a model run satisfying every P3 row in which the failure step commits `x + v` with `v` `feasTol/2` outside the step box. The gate S:1327-1331 admits it. Whether an engine returns such a step is **not** established: the design records it as finding 1, and a reproduction is pending. Not SHIPPED-BEHAVIOUR. |
 | `hFull_le_reach` | [provable] | The SF-5 measure identity in ε-form. On the exact box (`qpFailureStep = false`) it is `h_eq_full_on_box`. |
 
 **Merged theorems discharged.**
@@ -353,11 +361,14 @@ theorem returned_inBox (hrole : cfg.role = .sub) (hε : 0 ≤ ε) (hεt : boxTol
     (hcl : ClampSpec B) (hq : QpBox B O) (hs : BoxInv B ε s) (hy : Returned B cfg O s y) :
     InBoxε B ε y
 
-structure Wrap {σ' : Sig} (B : BoxSig σ) (B' : BoxSig σ') where               -- RS-20
+structure Wrap {σ' : Sig} (B : BoxSig σ) (B' : BoxSig σ') where               -- RS-20 [R]
   orig : Vec σ'.n → Vec σ.n
   start : Vec σ.n → Vec σ'.n → Prop
-  orig_inBox : ∀ ε y, InBoxε B' ε y → InBoxε B ε (orig y)
-  start_inBox : ∀ ε xe y, 0 ≤ ε → start xe y → InBoxε B ε xe → InBoxε B' ε y
+/-- RS-20 [I]: the column-scaling coordinate identity, a NAMED hypothesis. The parent's iterate
+and the wrapper's x-block share coordinates and effective box. -/
+def WrapBox (W : Wrap B B') : Prop :=
+  (∀ ε y, InBoxε B' ε y → InBoxε B ε (W.orig y)) ∧
+    (∀ ε xe y, 0 ≤ ε → W.start xe y → InBoxε B ε xe → InBoxε B' ε y)
 
 def SubSolve (W : Wrap B B') (cfg' : Cfg) (O' : Oracles σ') (xe xr : Vec σ.n) : Prop :=
   ∃ s₀ s y, Init cfg' s₀ ∧ W.start xe s₀.x ∧ ReachBox B' cfg' O' s₀ s ∧
@@ -372,8 +383,8 @@ inductive SubChain (W : Wrap B B') (ε : ℝ) (Esc : Vec σ.n → Vec σ.n → P
   | escape  (h₁ : SubChain … xe x₁) (he : Esc x₁ x₂) (cfg' O') (hok : SubOk B' ε cfg' O')
       (h₂ : SubSolve W cfg' O' x₂ xr) : SubChain … xe xr            -- escape, S:8434-8442
 
-theorem subChain_inBox (hε : 0 ≤ ε) (hso : SO_3 B ε Esc) (h : SubChain W ε Esc xe xr)
-    (hx : InBoxε B ε xe) : InBoxε B ε xr
+theorem subChain_inBox (hε : 0 ≤ ε) (hwb : WrapBox W) (hso : SO_3 B ε Esc)
+    (h : SubChain W ε Esc xe xr) (hx : InBoxε B ε xe) : InBoxε B ε xr
 
 /-- The depth-1 recursion as a refinement of the `Sub` oracle: every non-stopped answer with a
 point ends a sub-solve chain entered at the requester's point or its candidate. -/
@@ -381,10 +392,10 @@ def SubRefines (W : Wrap B B') (ε : ℝ) (Esc : Vec σ.n → Vec σ.n → Prop)
     Prop :=
   ∀ i o xr, O.sub i o → o.stopped = false → o.xr = some xr →
     ∃ xe, (xe = i.x ∨ i.cand = some xe) ∧ SubChain W ε Esc xe xr
-theorem rs19_of_subRefines (hε : 0 ≤ ε) (hso : SO_3 B ε Esc) (h : SubRefines W ε Esc O) :
-    RS_19 B ε O
+theorem rs19_of_subRefines (hε : 0 ≤ ε) (hwb : WrapBox W) (hso : SO_3 B ε Esc)
+    (h : SubRefines W ε Esc O) : RS_19 B ε O
 theorem box_reach_depth1 (hft : 0 ≤ cfg.feasTol) (hcl : ClampSpec B) (hq : QpBox B O)
-    (hso : SO_3 B (boxTol cfg) Esc) (href : SubRefines W (boxTol cfg) Esc O)
+    (hwb : WrapBox W) (hso : SO_3 B (boxTol cfg) Esc) (href : SubRefines W (boxTol cfg) Esc O)
     (h0 : Init cfg s₀) (hx : InBoxε B (boxTol cfg) s₀.x) (hreach : ReachBox B cfg O s₀ s) :
     BoxInv B (boxTol cfg) s
 ```
@@ -397,16 +408,28 @@ The annotations:
 | `sub_no_resume` | [provable] | `RefuseEntry` with `role = sub` and `allRows = false` |
 | `sub_box_reach` | [provable] | `box_reach`'s proof with the resume case empty; the base case of the recursion needs no `Sub` row |
 | `returned_inBox` | [provable] | the three branches of RS-21; the post-prelude point is `x` or `w.bx` |
-| `subChain_inBox` | [provable] | induction on the chain: RS-20 for the start and the map, `sub_box_reach` for each link, SO-3 (ε-form) for escapes |
-| `rs19_of_subRefines`, `box_reach_depth1` | [provable], conditional on `SubRefines` | P3a plus P3b |
-| `SubRefines` itself | **[empirical]**, a code-structure hypothesis | it states that `run_phase`'s answer is a chain of real sub-driver solves on the wrapper, with each link's `Major` run conforming (`MajorBox` under `subRunCfg`) |
+| `subChain_inBox` | [provable], conditional on `WrapBox` | induction on the chain: `WrapBox` for the start and the map, `sub_box_reach` for each link, SO-3 (ε-form) for escapes |
+| `rs19_of_subRefines`, `box_reach_depth1` | [provable], conditional on `SubRefines` and `WrapBox` | P3a plus P3b |
+| `WrapBox` | **[I]**, a NAMED hypothesis | RS-20's column-scaling coordinate identity: the sub-solve reads its box under the parent bridge's threshold (S:7593), and the column-scaling identity between the parent's coordinates and the wrapper's x-block is not traced. Kept out of the definition of `Wrap` so that every signature that uses it says so |
+| `SubRefines` itself | **[empirical]**, a code-structure hypothesis | it states that `run_phase`'s answer is a chain of real sub-driver solves on the wrapper, with each link's `Major` run conforming (`MajorBox` under `subRunCfg`). Checked by the registered test item P3-SUB below, not proved |
 
 Two notes on `SubRefines`. First, it **replaces the oracle by the model**, the design's "phase
 3": a `Sub` answer used by a resume or a kept exit is the end of `Major(role = sub)` runs. The
 model then shows RS-19, which before was a `Sub` contract the sheet listed as NOT promised.
-Second, the hypothesis is **assertable**: per entry, TRACE the chain's starts and returned
-points (S:8122, 8173, 8440) and the sub-run's per-major labels; the conformance replay then
-checks every link.
+Second, the hypothesis is **assertable**, and the assertion is a registered test item (to be
+entered in `contracts/LINUX-WORKLIST.md` under `restoration-subsolve.md` when the sheets are next
+edited), in the worklist's line format:
+
+- **P3-SUB** | TRACE @ S:8122 (first solve), S:8173 (regularized restart), S:8440 (escape
+  restart), and LBL-0 on the sub-driver's own push sites | per restoration entry, emit the chain:
+  for each link, its start point (the wrapper start's x-block), its returned point (`run_phase`'s
+  `x_r` before S:8516) and the sub-run's per-major leaves. The replay asserts: (i) the first
+  link's start is `clamp(x_entry)` or `x_entry` or the accepted candidate (RS-20, EV-7); (ii) each
+  later link starts at the previous link's returned point (restart) or at the probe's escape
+  point (escape, SO-3); (iii) every sub-major matches its `Major` constructor under
+  `subRunCfg` with the guard true on the recorded readings (LBL-0); (iv) the entry's `x_r` is the
+  last link's returned point mapped by `original_x` (SER:430-432). A failure of (i)-(iv) is a
+  counterexample to `SubRefines` on that entry.
 
 Depth 1 is by construction. `allow_restoration_ = false` on the sub-driver (S:3317-3323, RS-14)
 makes `sub_no_resume` hold, so the recursion never reads `O'.sub`. The all-rows continuation is
@@ -435,8 +458,20 @@ consistency model `SqpDriverP2Model` (one equality row, `f(x) = (1-2x)²`, `c(x)
 4. Applied: every theorem of §1.3-§1.4 except `exact_box_refuted_at_F1`, which is itself the
    witness.
 
-**Regimes not exercised** (rule 5): `fs` armed (the warm full-step mode); a B2 move; E3 and
-SOC commits; the slack reset; a regularized restart; a column-scaled solve.
+**What stays unexercised** (rule 5). No witness above exercises:
+
+- `fs` armed (the warm full-step mode), so `BoxInv`'s third conjunct (the watch snapshot) and the
+  watchdog revert's move to `w.bx` are exercised by no run;
+- a B2 move (`BoxConform.b2`, BX-3/BX-4);
+- an E3 (elastic) commit and an SOC commit, so EL-5 and SOC-6 are consumed by no witness;
+- the slack reset (BX-5), a sub-driver-only path;
+- a regularized restart and an all-rows continuation (`SubChain.restart`, RS-13);
+- a non-trivial `WrapBox`: the witness's wrapper has no column scaling, so the [I] identity holds
+  by construction there and the witness says nothing about a scaled solve;
+- an F1 commit that stays INSIDE the exact box, and a failure step at all on the main run (item 2
+  is a one-major refutation, not a run);
+- a box with an infinite bound (`EReal` `±⊤`);
+- the effective-box rule (a declared bound beyond `common.infinite_bound`).
 
 ### 1.6 PROCESS rule 7: tolerance gaps, repeated in every docstring that claims code behaviour
 
@@ -487,6 +522,8 @@ draft:
 2. `box_step`/`box_reach` take a general `ε ≥ boxTol cfg`. The sub-run starts in the parent's
    ε-box, not its own.
 
+Third correction, 2026-12-17 (§1.10): `WrapBox` split out of `Wrap`.
+
 ### 1.9 Estimate
 
 | Item | Lines |
@@ -498,6 +535,22 @@ draft:
 | **P3 total** | **≈1,160** |
 
 If the re-pin of §0.4 adopts the keys, P3's proofs are unaffected: no P3 statement reads `Δ`.
+
+### 1.10 Edits of 2026-12-17 (no statement's content changed)
+
+1. Scope line and status line at the head of §1.
+2. **The column-scaling coordinate identity is a named hypothesis.** It was folded into the
+   definition of `Wrap` (fields `orig_inBox`, `start_inBox`). Those fields moved into a separate
+   `WrapBox W : Prop`, and the three signatures that used them now take `(hwb : WrapBox W)`:
+   `subChain_inBox`, `rs19_of_subRefines`, `box_reach_depth1`. A `Wrap` with the old fields is
+   exactly a `Wrap` with `WrapBox` true, so the content of each statement is the same; only where
+   the hypothesis is visible changed. `SubSolve`, `SubChain` and `SubRefines` are unchanged.
+   Re-type-checked (scratch file, `lake env lean`, 2026-12-17): all 26 declarations (the 25 of
+   §1.8 plus `WrapBox`), no error.
+3. `SubRefines` stays [empirical]; its trace assertion is written out as the registered test
+   item P3-SUB (§1.4).
+4. `exact_box_refuted_at_F1` keeps RULE-LEVEL and now says "not reproduced on an engine".
+5. §1.5 lists what stays unexercised.
 
 ## 2. P4 (SR-2): reference steps, the watchdog at most once, the regime hypotheses
 
