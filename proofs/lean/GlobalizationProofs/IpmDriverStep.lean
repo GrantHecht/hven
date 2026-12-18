@@ -3,7 +3,7 @@ import GlobalizationProofs.IpmDriverModel
 /-!
 # IPM driver model, P1: the ladder, the cap, the recovery chain and the dispatch (definitions)
 
-**Status: DEFINITIONS ONLY. UNREVIEWED. No theorem is stated or proved here.** The definitions of
+**Status: DEFINITIONS ONLY. REVIEWED 2026-12-17. No theorem is stated or proved here.** The definitions of
 `notes/ipm-driver-p1-statements.md` §2.4–§2.7 (statements note pinned to code `f6d11276a`),
 type-checked, over the acceptance state of `IpmDriverModel`. The watchdog machine (`W`, `step`,
 `reset0`, `Out`) is `IpmWatchdog`'s, reused verbatim. File abbreviations are in

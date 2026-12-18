@@ -3,7 +3,7 @@ import GlobalizationProofs.IpmWatchdog
 /-!
 # IPM driver model, P1: the acceptance sub-machines (definitions)
 
-**Status: DEFINITIONS ONLY. UNREVIEWED. No theorem is stated or proved here** (the §4 theorems
+**Status: DEFINITIONS ONLY. REVIEWED 2026-12-17. No theorem is stated or proved here** (the §4 theorems
 on these definitions are in `IpmDriverModelProofs`). The definitions of
 `notes/ipm-driver-p1-statements.md` §2.0–§2.3 (statements note pinned to code `f6d11276a`),
 type-checked. The ladder, the cap, the recovery chain and the dispatch (§2.4–§2.7) are in

@@ -5,7 +5,7 @@ import GlobalizationProofs.IpmV021Gated
 /-!
 # IPM driver for v0.2.1, (c): the committed point is `post` of the tested point
 
-**Status: PROVED; UNREVIEWED.** Statements (c) of `notes/ipm-driver-v021-statements.md`, approved
+**Status: PROVED; REVIEWED 2026-12-17.** Statements (c) of `notes/ipm-driver-v021-statements.md`, approved
 2026-12-17 as drafted; `relax_stales_filter` stays a PROVED countermodel (decided 2026-12-17),
 labelled RULE-LEVEL. Code anchors are pinned at `f6d11276a` (re-anchored 2026-12-17 from `d1b883faf`; `contracts/README.md`, IPM section, records the re-anchor); the file abbreviations (IS, IG, BM,
 …) are the statements note's. Kind (A) where a definition transcribes a code expression (each one
@@ -1729,7 +1729,7 @@ The run is `x_k = k` from `K = 0`, with the filter `F_0` throughout. At every it
 three rows. The pairs `(0, e^{−k})` are pairwise distinct; IL4 holds (`m < 0` at θ = 0); φ_μ ≥ 0
 (IL1, `L = 0`); `|s| ≤ 1` (IL3, `M = 1`). All nine tail schemas are instantiated
 (`tailWitnessExp`): `tail_no_cycle`, `tail_theta_tendsto`, `tail_theorem1` and their `_A7`,
-`_gated` forms. Class: RULE-LEVEL consistency witness. UNREVIEWED.
+`_gated` forms. Class: RULE-LEVEL consistency witness. REVIEWED 2026-12-17.
 
 **Non-degenerate in:** the step (nonzero), the f-type branch, the A-7 and Case-I keep tests,
 IL4 (so the no-cycling schemas apply, to a run that is genuinely not periodic), a nonzero slope in
@@ -1852,7 +1852,7 @@ private theorem tx_gsw (θmin : ℝ) (hθ : 0 ≤ θmin) :
 applied in `tailWitnessExp`, as each states it, at the witness data from `K = 0`: `hpath` for the
 plain, A-7 and stricter rows (each an f-type accept at rung 0 with the filter kept), `hcommit`,
 `hlast`, `hev`, `hL4`, `hlin`, `hbdd` (`L = 0`), `hslope` (`M = 1`), and `h0` (whose first part
-also gives `hF0`). UNREVIEWED (added 2026-12-17). -/
+also gives `hF0`). added and REVIEWED 2026-12-17. -/
 theorem tailWitnessExp_hyps :
     (∀ k, 0 ≤ k → CodeLadder twFP (1 / 2) (1 / 2) (txDt 1) (fun _ => 1) (fun _ => 1)
       (fun _ => 0) txDir (txRun k) twFP.F0 twFP.F0 (txPre k)) ∧
@@ -1893,7 +1893,7 @@ theorem tailWitnessExp_hyps :
 /-- **The non-degenerate tail witness: what makes it non-degenerate.** The step is nonzero
 (`x_{k+1} = x_k + 1`), the measure pairs `(0, e^{−k})` are pairwise distinct (so the run is not
 eventually periodic), rung 0 is an f-type accept of the plain rule, and both keep tests (A-7 and
-Case I) hold on the accepted trial. UNREVIEWED (added 2026-12-17). -/
+Case I) hold on the accepted trial. added and REVIEWED 2026-12-17. -/
 theorem tailWitnessExp_nondeg :
     (∀ k, (txRun (k + 1)).x 0 = (txRun k).x 0 + 1) ∧
     (∀ k l, (ipmMeas cwCeq cwCeq txF (fun _ => 0) 1 (txRun k)).pair =
@@ -1927,7 +1927,7 @@ conclusions of, in order, `tail_no_cycle`, `tail_no_cycle_A7`, `tail_no_cycle_ga
 `tailWitnessExp_hyps` (the runs `tail_lrun`, `tail_lrunA7`, `tail_lrunGated` are built inside
 them). The three no-cycling conclusions are identical statements, as are the six `θ → 0` ones;
 what differs is the schema, and so the relation, each is obtained through. RULE-LEVEL consistency
-witness (rule 5); UNREVIEWED (added 2026-12-17). -/
+witness (rule 5); added and REVIEWED 2026-12-17. -/
 theorem tailWitnessExp :
     (¬ ∃ K' per, 0 < per ∧ ∀ k ≥ K', (ipmMeas cwCeq cwCeq txF (fun _ => 0) 1
       (txRun (k + per))).pair = (ipmMeas cwCeq cwCeq txF (fun _ => 0) 1 (txRun k)).pair) ∧

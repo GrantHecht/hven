@@ -1,7 +1,7 @@
 # Contract sheet: `Dir`, the KKT factorization, the step solve and the SOC back-solve (O-2/O-3)
 
 Code pin `f6d11276a` (re-anchored 2026-12-17 from `d1b883faf`, itself re-pinned from `f651ed1f8`; per-row triage below; the re-anchor is recorded in `README.md`, IPM section). Status: P0,
-statements only, UNREVIEWED. Abbreviations are in `README.md` (IPM section); the paths are
+REVIEWED 2026-12-17 (with P1). Abbreviations are in `README.md` (IPM section); the paths are
 unchanged at `f6d11276a`. Also used here: BLS =
 `include/hven/detail/ipm/globalization/backtracking_line_search.h`, IMPL =
 `include/hven/detail/ipm/ipm_solver_impl.h`, REG = `include/hven/detail/core/experimental_registry.h`.

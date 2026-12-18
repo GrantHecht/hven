@@ -1,7 +1,7 @@
 # Contract sheet: `Gov`, the barrier governor's μ and μ-event bit (O-4)
 
 Code pin `f6d11276a` (re-anchored 2026-12-17 from `d1b883faf`, itself re-pinned from `f651ed1f8`; per-row triage below; the re-anchor is recorded in `README.md`, IPM section). Status: P0,
-statements only, UNREVIEWED. Abbreviations are in `README.md` (IPM section); the paths are
+REVIEWED 2026-12-17 (with P1). Abbreviations are in `README.md` (IPM section); the paths are
 unchanged at `f6d11276a`. Also used here: CTX = `include/hven/detail/ipm/solver_context.h`,
 REG = `include/hven/detail/core/experimental_registry.h`, SA as in the README.
 
@@ -21,7 +21,7 @@ per-iteration governor call (IS:5081-5224), the monotone governor's `update_barr
 (IG:3109-3194), the acceptance resets that follow (IS:5264-5320), and the governor resets. The μ
 values themselves are oracle outputs; only their **event discipline** and **placement** are
 contract. The count of μ reductions per solve is `notes/ipm-driver-v021-statements.md` (a)
-(proved, UNREVIEWED).
+(proved, REVIEWED 2026-12-17).
 
 ## Lean signature (text)
 

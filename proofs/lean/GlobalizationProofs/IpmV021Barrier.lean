@@ -3,7 +3,7 @@ import GlobalizationProofs.IpmLineSearchTermination
 /-!
 # IPM driver for v0.2.1, (a): finitely many barrier reductions per solve under the monotone schedule
 
-**Status: PROVED; UNREVIEWED.** Statements (a) of `notes/ipm-driver-v021-statements.md`,
+**Status: PROVED; REVIEWED 2026-12-17.** Statements (a) of `notes/ipm-driver-v021-statements.md`,
 approved 2026-12-17 as drafted. Code anchors are pinned at `f6d11276a` (re-anchored 2026-12-17 from `d1b883faf`; `contracts/README.md`, IPM section, records the re-anchor); the file abbreviations
 (IS, IG, MG, OPT, OCC, CTX, REG) are the statements note's. Kind (A) where a definition
 transcribes a code expression (each one names its anchor), kind (B) otherwise: theorems about the

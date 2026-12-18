@@ -1,7 +1,7 @@
 # Contract sheet: `TrialEv`, the IPM trial-point evaluation (O-1 at trial points)
 
 Code pin `f6d11276a` (re-anchored 2026-12-17 from `d1b883faf`, itself re-pinned from `f651ed1f8`; per-row triage below; the re-anchor is recorded in `README.md`, IPM section). Status: P0,
-statements only, UNREVIEWED. Abbreviations are in `README.md` (IPM section); the paths are
+REVIEWED 2026-12-17 (with P1). Abbreviations are in `README.md` (IPM section); the paths are
 unchanged at `f6d11276a`. Also used here: BM = `include/hven/detail/barrier/barrier_math.h`,
 CTX = `include/hven/detail/ipm/solver_context.h`, EEL = `include/hven/detail/ipm/eval_error_log.h`,
 REG = `include/hven/detail/core/experimental_registry.h`.
@@ -95,7 +95,7 @@ model then quantifies over every such sequence.
 - **TE-5 · OBSOLETE.** Under `ipm.slack_reset_rule = 2` there is no trial slack reset: the
   completion writes only the residual (BM:89-95) and the trial slack is `s + α·ds` (IG:823,
   866-867). Replacement: TE-4; the tested-vs-committed relation is `commit_conform` in
-  `notes/ipm-driver-v021-statements.md` (c) (proved, UNREVIEWED), with the commit at IS:6401 and the
+  `notes/ipm-driver-v021-statements.md` (c) (proved, REVIEWED 2026-12-17), with the commit at IS:6401 and the
   post-commit relaxation at IS:6480-6496.
 
 **Counts: 12 ids. Live rows 11 (10 assertable, 1 not assertable). By class: 0 unchanged,
@@ -118,6 +118,6 @@ These are deliberately absent. A theorem that needs one carries it as a named hy
   direction (TE-10), in general not rung 0's point; no row links them.
 - **That the committed φ equals the tested φ.** After the commit, the κ_Σ clamp and the tiny-slack
   relaxation run (IS:6444-6496); θ is unchanged and φ does not increase over ℝ
-  (`notes/ipm-driver-v021-statements.md` (c), UNREVIEWED), but no row here promises it.
+  (`notes/ipm-driver-v021-statements.md` (c), REVIEWED 2026-12-17), but no row here promises it.
 - Dropped at this re-pin: "comparability of nested trial and current θ" (design F-5). At
   `d1b883faf` both are `‖c + n − p‖₁` (TE-6, TE-7).

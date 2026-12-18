@@ -1,7 +1,7 @@
 # Contract sheet: the [EMPIRICAL] hypotheses of the v0.2.1 IPM driver statements
 
 Code pin `f6d11276a` (re-anchored 2026-12-17 from `d1b883faf`; the IPM code differs only as the README's IPM section records). Status: added 2026-12-17 (review fix round of the v0.2.1 statements (a)–(c));
-UNREVIEWED. Abbreviations are those of `../notes/ipm-driver-v021-statements.md` (IS, IG, BM, MG,
+REVIEWED 2026-12-17. Abbreviations are those of `../notes/ipm-driver-v021-statements.md` (IS, IG, BM, MG,
 REG, OCC, IMPL, CTX) and of `README.md` (IPM section).
 
 ## Scope

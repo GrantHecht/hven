@@ -519,7 +519,7 @@ verified against the code at `ef0cc6796`, in one commit so the re-review can sco
 
 # Oracle contract sheets: IPM driver model
 
-Status: **P0, statements only. UNREVIEWED.** Code pin `f6d11276a` (re-anchored 2026-12-17 from `d1b883faf`, itself re-pinned from `f651ed1f8`: the six sheets, the P1 statements and the labels file; the re-anchor is recorded below), same column meanings, same
+Status: **REVIEWED 2026-12-17** (with the P1 proofs). Code pin `f6d11276a` (re-anchored 2026-12-17 from `d1b883faf`, itself re-pinned from `f651ed1f8`: the six sheets, the P1 statements and the labels file; the re-anchor is recorded below), same column meanings, same
 assertability shapes and the same no-convergence rule as the SQP sheets above. The IPM model's
 P1 (approved) covers the acceptance sub-machines (filter and funnel), the line-search ladder and
 the recovery chain with the driver's post-ladder dispatch. P2–P5 (outer graph, Layer T,

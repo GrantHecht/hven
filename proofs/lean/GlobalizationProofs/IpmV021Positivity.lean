@@ -3,7 +3,7 @@ import GlobalizationProofs.IpmStepRules
 /-!
 # IPM driver for v0.2.1, (b): slack and multiplier positivity without the per-trial reset
 
-**Status: PROVED; UNREVIEWED.** Statements (b) of `notes/ipm-driver-v021-statements.md`, approved
+**Status: PROVED; REVIEWED 2026-12-17.** Statements (b) of `notes/ipm-driver-v021-statements.md`, approved
 2026-12-17 as drafted, with one decision on the τ rounding gap (disclosed below as gap (ii)). Code
 anchors are pinned at `f6d11276a` (re-anchored 2026-12-17 from `d1b883faf`; `contracts/README.md`, IPM section, records the re-anchor); the file abbreviations (IS, IG, BM, OCC, REG, IMPL, …) are the
 statements note's. Kind (A) where a definition transcribes a code expression (each one names its

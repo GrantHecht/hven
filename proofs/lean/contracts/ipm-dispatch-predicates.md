@@ -1,7 +1,7 @@
 # Contract sheet: the dispatch's reads and the restoration interface (P1 view)
 
 Code pin `f6d11276a` (re-anchored 2026-12-17 from `d1b883faf`, itself re-pinned from `f651ed1f8`; per-row triage below; the re-anchor is recorded in `README.md`, IPM section). Status: P0,
-statements only, UNREVIEWED. Abbreviations are in `README.md` (IPM section); the paths are
+REVIEWED 2026-12-17 (with P1). Abbreviations are in `README.md` (IPM section); the paths are
 unchanged at `f6d11276a`.
 
 **Covered settings at `f6d11276a`.** As in `ipm-trial-evaluation.md`. `restoration_mode`'s

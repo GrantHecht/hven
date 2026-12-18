@@ -4,7 +4,7 @@ import GlobalizationProofs.IpmDriverModelProofs
 /-!
 # IPM driver model, P1: the ladder, cap, chain, dispatch and commit-census theorems
 
-**Status: PROVED; UNREVIEWED.** The §4 items of `notes/ipm-driver-p1-statements.md` (pin
+**Status: PROVED; REVIEWED 2026-12-17.** The §4 items of `notes/ipm-driver-p1-statements.md` (pin
 `f6d11276a`) that live on the definitions of `IpmDriverStep`: items (13)–(18), (20), (21),
 (24)–(28), (30), (31), (35)–(38) and the consistency model (40), twenty theorems. With the
 seventeen of `IpmDriverModelProofs` they are the 37 of §4. Each carries its §4 signature verbatim,
@@ -1465,7 +1465,7 @@ back-solve non-finite): the chain's nested feasibility switch passes the unresol
 (the soft budget spent, the entry refused at the door, IG:2135, 2139-2140) and the dispatch stalls
 (IS:5926-5968). Every conjunct of `ls_failure_needs_refusal`'s second disjunct holds, its
 `kMaxSoft < soft` included; no flag is set by hand (restoration is inactive). RULE-LEVEL
-consistency witness; UNREVIEWED (added 2026-12-17). Exact arithmetic; θ at the door is compared in
+consistency witness; added and REVIEWED 2026-12-17. Exact arithmetic; θ at the door is compared in
 exact reals (the code's comparison is FP, IFP-12), at a margin of a factor 10 from the guard. -/
 theorem consistency_ls_failure_refused (tol : ℝ) (htol : 0 < tol) :
     ∃ z : StepIn, z.wf ∧ z.cfg = defaultCfg tol ∧ z.res.cls = .lsFailStall ∧

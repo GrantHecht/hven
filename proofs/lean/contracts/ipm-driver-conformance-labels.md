@@ -1,7 +1,7 @@
 # IPM driver conformance labels: P1 constructors (condition 1's LABEL/guard table)
 
 Code pin `f6d11276a` (re-anchored 2026-12-17 from `d1b883faf`, itself re-pinned from `f651ed1f8`; per-label triage below; the re-anchor is recorded in `README.md`, IPM section). Status:
-STATEMENTS ONLY, UNREVIEWED (due formally with P1). Abbreviations are in `README.md` (IPM section);
+REVIEWED 2026-12-17 (with P1). Abbreviations are in `README.md` (IPM section);
 the paths are unchanged at `f6d11276a`. The model definitions named here are in
 `../notes/ipm-driver-p1-statements.md` (re-pinned in the same commit). Papers are cited by equation or section number only: WB06 =
 Wächter and Biegler 2006; KLV 2026 = Kiessling, Leyffer and Vanaret 2026.

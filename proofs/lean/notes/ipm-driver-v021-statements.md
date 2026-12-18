@@ -1,6 +1,6 @@
 # IPM driver for v0.2.1: statements (a) barrier reductions, (b) slack positivity without the reset, (c) tested point = committed point
 
-Status: **PROVED, UNREVIEWED.** Code pin `f6d11276a`, the 0.2.1 release candidate (re-anchored 2026-12-17 from `d1b883faf`). (a) is proved in
+Status: **PROVED, REVIEWED 2026-12-17.** Code pin `f6d11276a`, the 0.2.1 release candidate (re-anchored 2026-12-17 from `d1b883faf`). (a) is proved in
 `GlobalizationProofs/IpmV021Barrier.lean`, (b) in `GlobalizationProofs/IpmV021Positivity.lean`,
 (c) in `GlobalizationProofs/IpmV021Conform.lean`; the Lean names are listed at the head of each
 statements block. One review fix round was applied on 2026-12-17; its statement changes are
@@ -140,7 +140,7 @@ and to these experimental keys (REG; resolution OCC:143-183; none is unset under
 
 ### Statements (proposed module `GlobalizationProofs/IpmV021Barrier.lean`, namespace `GlobalizationProofs.IpmDriverV021.Barrier`)
 
-**PROVED, UNREVIEWED** (module `GlobalizationProofs/IpmV021Barrier.lean`, namespace
+**PROVED, REVIEWED 2026-12-17** (module `GlobalizationProofs/IpmV021Barrier.lean`, namespace
 `GlobalizationProofs.IpmDriverV021.Barrier`):
 - definitions: `fm`, `muFlo`, `SchedStep`, `decCount`;
 - the map: `fm_ge_flo`, `fm_le`, `fm_no_decrease`; `sched_antitone`;
@@ -344,7 +344,7 @@ forced decrease, and is not restated.
 
 ### Statements (proposed module `GlobalizationProofs/IpmV021Positivity.lean`, namespace `GlobalizationProofs.IpmDriverV021.Positivity`)
 
-**PROVED, UNREVIEWED** (module `GlobalizationProofs/IpmV021Positivity.lean`, namespace
+**PROVED, REVIEWED 2026-12-17** (module `GlobalizationProofs/IpmV021Positivity.lean`, namespace
 `GlobalizationProofs.IpmDriverV021.Positivity`; `IpmV021Conform` now reads `PosV`, `kSigmaClamp`,
 `relaxSlack` from it):
 - definitions: `PosV`, `kSigmaClamp`, `relaxSlack`, `PSt`, `Inv`, `PStep` (constructors `step`,
@@ -579,7 +579,7 @@ The measures the filter reads are equal in θ; in φ_μ the committed value is a
 
 ### Statements (proposed module `GlobalizationProofs/IpmV021Conform.lean`, namespace `GlobalizationProofs.IpmDriverV021.Conform`)
 
-**PROVED, UNREVIEWED** (module `GlobalizationProofs/IpmV021Conform.lean`, namespace
+**PROVED, REVIEWED 2026-12-17** (module `GlobalizationProofs/IpmV021Conform.lean`, namespace
 `GlobalizationProofs.IpmDriverV021.Conform`):
 - post lemmas: `post_x`, `post_theta`, `post_phi_le`, `post_z_mem`, `post_lam_mem_pre`,
   `post_s_pos` (with `post_xsr_of_no_relax`);
@@ -600,7 +600,7 @@ The measures the filter reads are equal in θ; in φ_μ the committed value is a
   `tail_theta_tendsto`, `tail_no_cycle_A7`, `tail_theorem1_A7`, `tail_theta_tendsto_A7`,
   `tail_no_cycle_gated`, `tail_theorem1_gated`, `tail_theta_tendsto_gated` (conditional schemas;
   see the F5 decision below); rule-6 witnesses `tailWitness` (degenerate) and `tailWitnessExp`
-  (non-degenerate, added 2026-12-17 after the scoped re-review, UNREVIEWED).
+  (non-degenerate, added 2026-12-17 after the scoped re-review, REVIEWED 2026-12-17).
 
 ```lean
 /-- The iterate: primal `x`, slacks `s`, equality multipliers `y`, slack multipliers `lam`, bound
@@ -752,7 +752,7 @@ What it does NOT give is a single fixed measure for the whole μ-phase (C6, F5).
     plain rule, `CodeLadderK` for the A-7 and stricter rules).
 
   The verdicts transfer from the tested point to the committed one by `clampLS_rung_eq`
-  (`test_trialM`, `test_reads`). Proved (all conditional schemas, UNREVIEWED):
+  (`test_trialM`, `test_reads`). Proved (all conditional schemas, REVIEWED 2026-12-17):
   - the runs: `tail_lrun` (an `LRun` of `IpmV021.Commit`), `tail_lrunA7` (an `LRunA7`, the code's
     default A-7 update), `tail_lrunGated` (an `LRunGated`, the update under
     `ipm.filter_augment_above_theta_min`), each over the clamp-only `ipmLS` at `μ`, all labels
@@ -813,7 +813,7 @@ What it does NOT give is a single fixed measure for the whole μ-phase (C6, F5).
   `tail_no_cycle*` are not instantiated by it (consistently: the constant run is periodic).
 
   Rule-6 witness `tailWitnessExp` (non-degenerate; added 2026-12-17 after the scoped re-review,
-  UNREVIEWED): `n = 1`, `m = p = q = 0` (no relaxation can fire), `f(x) = e^{−x}`, `B = 0`,
+  REVIEWED 2026-12-17): `n = 1`, `m = p = q = 0` (no relaxation can fire), `f(x) = e^{−x}`, `B = 0`,
   `dx = 1`, `α^max = α^z = 1`, the linear model `α·s(x)` with `s(x) = −e^{−x}`, `η = r = 1/2`,
   `θ_min = 1`; the run `x_k = k` from `K = 0`, the filter `F_0` throughout. Rung 0 is an f-type
   accept at every iterate ((20): `e^{−1} ≤ 1 − η`), both keep tests hold, θ = 0, IL4 holds, and
@@ -972,7 +972,7 @@ Follow-ups after the scoped re-review (2026-12-17; no existing statement changed
   covered settings, and the H-C-PATHS row (the plain row's evaluability restriction, which was
   only in `CodeLadder`'s docstring, and the undamped key).
 - Added: the non-degenerate tail witness `tailWitnessExp_hyps`, `tailWitnessExp_nondeg`,
-  `tailWitnessExp` (UNREVIEWED). Why: `tailWitness` is degenerate (a zero step, h-type only) and
+  `tailWitnessExp` (REVIEWED 2026-12-17). Why: `tailWitness` is degenerate (a zero step, h-type only) and
   does not instantiate `tail_no_cycle*`.
 
 Re-anchor to `f6d11276a` (2026-12-17; no statement changed): every IS/IG/BM/CTX/REG/MG anchor

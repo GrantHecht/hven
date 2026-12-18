@@ -3,7 +3,7 @@ import GlobalizationProofs.IpmDriverModel
 /-!
 # IPM driver model, P1: the acceptance, epoch and IF-1 theorems
 
-**Status: PROVED; UNREVIEWED.** The §4 items of `notes/ipm-driver-p1-statements.md` (pin
+**Status: PROVED; REVIEWED 2026-12-17.** The §4 items of `notes/ipm-driver-p1-statements.md` (pin
 `f6d11276a`) that live on the acceptance sub-machines of `IpmDriverModel`: items (1)–(12) and the
 witness (39), seventeen theorems, each with its §4 signature verbatim. The ladder, cap, chain and
 dispatch items are not here. File abbreviations (IS, IG, SA, FA, FU, IRS) are in

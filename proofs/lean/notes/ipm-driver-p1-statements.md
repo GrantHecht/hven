@@ -1,6 +1,6 @@
 # IPM driver model — P1 statements (statements-first, for review)
 
-Status: **STATEMENTS PROVED. UNREVIEWED.** All 37 live items of §4 were proved on 2026-12-17:
+Status: **STATEMENTS PROVED. REVIEWED 2026-12-17.** All 37 live items of §4 were proved on 2026-12-17:
 (1)–(12) and (39) in `GlobalizationProofs/IpmDriverModelProofs.lean`, the other twenty in
 `GlobalizationProofs/IpmDriverStepProofs.lean` (§4A).
 Code pin `f6d11276a`, the 0.2.1 release candidate (re-anchored 2026-12-17 from `d1b883faf`, itself
@@ -867,29 +867,29 @@ in absolute units, or a different `next_cap`.
 -- ── IF-1: the acceptance sub-machines and the per-phase clear bound ──
 
 -- (1) UNCHANGED. nres ≤ 5 per context (IG:2703-2710; copies at IG:2824-2827, 2875-2878).
--- PROVED 2026-12-17 (IpmDriverModelProofs; UNREVIEWED).
+-- PROVED 2026-12-17 (IpmDriverModelProofs; REVIEWED 2026-12-17).
 theorem nres_le_max (A0 : AccS) (h0 : PhaseFresh A0) (es : List AccEv) (A : AccS) (n : ℕ)
     (hr : accRun A0 es = some (A, n)) :
     ∀ c l s r, A = .filter c l s r → l.nres ≤ kMaxResets ∧ s.nres ≤ kMaxResets
 
 -- (2) UNCHANGED.
--- PROVED 2026-12-17 (IpmDriverModelProofs; UNREVIEWED).
+-- PROVED 2026-12-17 (IpmDriverModelProofs; REVIEWED 2026-12-17).
 theorem clear_only_on_filter_accept (A : AccS) (t : TestIn) (h : (accTest A t).2.2 = true) :
     (accTest A t).1.isAcc = true ∧ ∃ c l s r, (accTest A t).2.1 = .filter c l s r
 
 -- (3) UNCHANGED.
--- PROVED 2026-12-17 (IpmDriverModelProofs; UNREVIEWED).
+-- PROVED 2026-12-17 (IpmDriverModelProofs; REVIEWED 2026-12-17).
 theorem retract_restores_saved (A : AccS) (ha : A.core.armed = true) (c : Core) (l s r : FBook)
     (hA : A = .filter c l s r) : retractOp A = .filter { c with armed := false } r s r
 
 -- (4) UNCHANGED.
--- PROVED 2026-12-17 (IpmDriverModelProofs; UNREVIEWED).
+-- PROVED 2026-12-17 (IpmDriverModelProofs; REVIEWED 2026-12-17).
 theorem funnel_no_clears (A0 : AccS) (τ τs τr : WithTop ℝ) (c : Core)
     (h0 : A0 = .funnel c τ τs τr) (es : List AccEv) (A : AccS) (n : ℕ)
     (hr : accRun A0 es = some (A, n)) : n = 0
 
 -- (5) RESTATED.
--- PROVED 2026-12-17 (IpmDriverModelProofs; UNREVIEWED).
+-- PROVED 2026-12-17 (IpmDriverModelProofs; REVIEWED 2026-12-17).
 /-- F-2 at `f6d11276a`: a resume that finds `init = false` is followed, at the next test, by the
 lazy initialization. The filter's LIST, success counter and attribution flag are emptied but its
 clear budget is KEPT (IG:2571-2576: `θinit` was set just before, IG:2283-2288, SA:213-215); the
@@ -904,7 +904,7 @@ theorem lazy_wipe_after_testless_episode (A B : AccS) (x : Meas) (θ0 : ℝ)
       τ' = if c.keep then τ else ((max kTauBarPub (kKappaBarPub * θ0) : ℝ) : WithTop ℝ))
 
 -- (6) RESTATED; amended 2026-12-17 (an episode trace `es` added; second conjunct added; see §2A).
--- PROVED 2026-12-17 (IpmDriverModelProofs; UNREVIEWED).
+-- PROVED 2026-12-17 (IpmDriverModelProofs; REVIEWED 2026-12-17).
 /-- F-3 at `f6d11276a`. The μ-event route is closed: a μ-event keeps a finite width
 (IG:2391-2394). The route left: an entry before the phase's first test stashes `⊤` (the phase
 reset set it, IG:2398), the episode keeps the stash, and the exit re-base keeps `⊤`
@@ -919,13 +919,13 @@ theorem funnel_inf_stash_persists (A0 : AccS) (h0 : PhaseFresh A0) (c : Core) (�
       ∀ θ0, ∃ c'' τr'', lazyInit C θ0 = .funnel c'' ⊤ ⊤ τr'')
 
 -- (7), (8) UNCHANGED.
--- PROVED 2026-12-17 (IpmDriverModelProofs; UNREVIEWED).
+-- PROVED 2026-12-17 (IpmDriverModelProofs; REVIEWED 2026-12-17).
 theorem enter_logic_error_iff (A : AccS) (e : Meas) : enterOp A e = none ↔ A.core.inFeas = true
 theorem resume_logic_error_iff (A : AccS) (x : Meas) :
     resumeOp A x = none ↔ A.core.inFeas = false
 
 -- (9) RESTATED (three theorems). The P0 form `nEnter es ≤ Mr` is FALSE for the nested strategy.
--- PROVED 2026-12-17 (IpmDriverModelProofs; UNREVIEWED).
+-- PROVED 2026-12-17 (IpmDriverModelProofs; REVIEWED 2026-12-17).
 /-- (a) The counted bound: entries that did not return ≤ `Mr` (nested); all entries ≤ `Mr`
 (proximal). IRS:119-123; IS:2041. -/
 theorem enters_le_budget (nested : Bool) (Mr : ℕ) (es : List AccEv)
@@ -939,7 +939,7 @@ theorem enters_P0_form_fails (N : ℕ) :
     ∃ es : List AccEv, GatedEntersC true 1 es ∧ N ≤ nEnter es
 
 -- (10) RESTATED.
--- PROVED 2026-12-17 (IpmDriverModelProofs; UNREVIEWED).
+-- PROVED 2026-12-17 (IpmDriverModelProofs; REVIEWED 2026-12-17).
 /-- **IF-1 at `f6d11276a`, trace form.** Clears in one phase ≤ 5·(1 + E_f) + R. μ-events no
 longer open an epoch (the budget is the phase's: IG:2573-2575, 2584-2593; SA:213-215; `θinit`
 survives a μ-event, IG:2193-2194); each entry opens one fresh budget (SA:186-191 → IG:2592-2593);
@@ -951,7 +951,7 @@ theorem if1_clears_le (A0 : AccS) (h0 : PhaseFresh A0) (es : List AccEv) (A : Ac
 -- (11) RESTATED (three theorems). The P0 form `5·(1 + E_μ + Mr) + R` is FALSE for the nested
 -- strategy: returned phases are uncounted (IRS:119-123, IS:2041) and each episode has a fresh
 -- budget (enter_fresh_budget).
--- PROVED 2026-12-17 (IpmDriverModelProofs; UNREVIEWED).
+-- PROVED 2026-12-17 (IpmDriverModelProofs; REVIEWED 2026-12-17).
 /-- (a) The iteration-budget form: `T` iterations, each with at most one entry and one
 retraction, give at most `5·(1 + T) + T` clears. -/
 theorem if1_sharpened (A0 : AccS) (h0 : PhaseFresh A0) (segs : List (List AccEv))
@@ -967,7 +967,7 @@ theorem enter_fresh_budget (A B : AccS) (e : Meas) (h : enterOp A e = some B) :
     ∀ c l s r, B = .filter c l s r → l.nres = 0
 
 -- (12) RESTATED.
--- PROVED 2026-12-17 (IpmDriverModelProofs; UNREVIEWED).
+-- PROVED 2026-12-17 (IpmDriverModelProofs; REVIEWED 2026-12-17).
 /-- `IpmFilterBudget`'s shape with `m := E_f + R`; hepoch/hcap are not hypotheses. -/
 theorem if1_implies_budget_form (A0 : AccS) (h0 : PhaseFresh A0) (es : List AccEv) (A : AccS)
     (n : ℕ) (hr : accRun A0 es = some (A, n)) :
@@ -976,7 +976,7 @@ theorem if1_implies_budget_form (A0 : AccS) (h0 : PhaseFresh A0) (es : List AccE
 -- ── The ladder ──
 
 -- (13) RESTATED.
--- PROVED 2026-12-17 (IpmDriverStepProofs; UNREVIEWED).
+-- PROVED 2026-12-17 (IpmDriverStepProofs; REVIEWED 2026-12-17).
 theorem ladder_trace (cfg : Cfg) (L : LadderIn) (ans : ℕ → Rung) (A : AccS) :
     accRun A (ladder cfg L ans A).events =
       some ((ladder cfg L ans A).A, (ladder cfg L ans A).clears)
@@ -984,7 +984,7 @@ theorem ladder_trace (cfg : Cfg) (L : LadderIn) (ans : ℕ → Rung) (A : AccS) 
 -- (14) RESTATED; amended 2026-12-17: `hv` dropped (the proof does not read it). Amended again
 -- 2026-12-17 (review fix round): `hls` dropped; it is not implied by `h`, but the statement also
 -- holds under `kNone` (rung 0 accepted untested, α = 1 = (1/d)^0).
--- PROVED 2026-12-17 (IpmDriverStepProofs; UNREVIEWED).
+-- PROVED 2026-12-17 (IpmDriverStepProofs; REVIEWED 2026-12-17).
 /-- An accepted main rung: the first rung, or an admitted rung (below the trial bound, the
 absolute rung at or above α_min, IG:1223-1237); every earlier rung un-evaluable or tested and
 rejected. Bridges the merged `Commit.ladderF/H` `hmin`, `hfirst`. -/
@@ -998,7 +998,7 @@ theorem ladder_accept_rung (cfg : Cfg) (L : LadderIn)
         (ladder cfg L ans A).tested
 
 -- (15) RESTATED.
--- PROVED 2026-12-17 (IpmDriverStepProofs; UNREVIEWED). Amended 2026-12-17: `hv` dropped (unused).
+-- PROVED 2026-12-17 (IpmDriverStepProofs; REVIEWED 2026-12-17). Amended 2026-12-17: `hv` dropped (unused).
 -- Amended again 2026-12-17 (review fix round): `hls` dropped (implied by `h`).
 /-- An exhausted ladder: every test rejected, and the exit is the α_min test or the trial bound. -/
 theorem ladder_exhaust_alpha (cfg : Cfg) (L : LadderIn)
@@ -1011,7 +1011,7 @@ theorem ladder_exhaust_alpha (cfg : Cfg) (L : LadderIn)
     ∀ p ∈ (ladder cfg L ans A).tested, p.2.2.isAcc = false
 
 -- (16) RESTATED.
--- PROVED 2026-12-17 (IpmDriverStepProofs; UNREVIEWED). Amended 2026-12-17: `hv` dropped (unused).
+-- PROVED 2026-12-17 (IpmDriverStepProofs; REVIEWED 2026-12-17). Amended 2026-12-17: `hv` dropped (unused).
 -- Amended again 2026-12-17 (review fix round): `hls` dropped (implied by `hp`).
 theorem ladder_tested_alphas (cfg : Cfg) (L : LadderIn)
     (ans : ℕ → Rung) (A : AccS) (p : DirTag × ℝ × Verdict)
@@ -1021,13 +1021,13 @@ theorem ladder_tested_alphas (cfg : Cfg) (L : LadderIn)
     (∃ k < cfg.soc, p.1 = .soc k ∧ p.2.1 = 1)
 
 -- (17) UNCHANGED (argument bundle only).
--- PROVED 2026-12-17 (IpmDriverStepProofs; UNREVIEWED).
+-- PROVED 2026-12-17 (IpmDriverStepProofs; REVIEWED 2026-12-17).
 theorem ladder_exhaust_disarmed (cfg : Cfg) (L : LadderIn) (ans : ℕ → Rung) (A : AccS)
     (h : (ladder cfg L ans A).acc = none) (hj : (ladder cfg L ans A).tested ≠ []) :
     (ladder cfg L ans A).A.core.armed = false
 
 -- (18) RESTATED.
--- PROVED 2026-12-17 (IpmDriverStepProofs; UNREVIEWED).
+-- PROVED 2026-12-17 (IpmDriverStepProofs; REVIEWED 2026-12-17).
 theorem ladder_all_uneval_frame (cfg : Cfg) (hls : cfg.lsNone = false) (L : LadderIn)
     (ans : ℕ → Rung) (A : AccS) (h : ∀ i, ans i = .uneval) :
     (ladder cfg L ans A).A = A ∧ (ladder cfg L ans A).acc = none ∧
@@ -1037,13 +1037,13 @@ theorem ladder_all_uneval_frame (cfg : Cfg) (hls : cfg.lsNone = false) (L : Ladd
 -- ── The cap ──
 
 -- (20) UNCHANGED (capFloor := 10⁻¹²).
--- PROVED 2026-12-17 (IpmDriverStepProofs; UNREVIEWED).
+-- PROVED 2026-12-17 (IpmDriverStepProofs; REVIEWED 2026-12-17).
 theorem cap_bounds_inv (cfg : Cfg) (hv : cfg.valid) (s : CapS)
     (hrb : s.rbValid = true → s.rbCap ≤ 1 ∧ 0 < s.rbα ∧ s.rbα ≤ 1) (s' : CapS)
     (h : capRollback cfg s = some s') : capFloor cfg ≤ s'.cap ∧ s'.cap ≤ 1
 
 -- (21) RESTATED.
--- PROVED 2026-12-17 (IpmDriverStepProofs; UNREVIEWED).
+-- PROVED 2026-12-17 (IpmDriverStepProofs; REVIEWED 2026-12-17).
 /-- The floor is the constant `10⁻¹²` (IS:3699-3702), compared with the RELATIVE `rbCap·rbα/d`
 (IS:3940-3942): a rollback of an accepted rung `j` of an uncapped iteration is admitted iff
 `(1/d)^(j+1) ≥ 10⁻¹²` (for `d = 2`: `j ≤ 38`). The ladder's α_min (≥ 10⁻¹², IG:2563) bounds the
@@ -1055,31 +1055,31 @@ theorem rollback_admitted_after_accept (cfg : Cfg) (hv : cfg.valid) (s : CapS) (
 -- ── The chain and the dispatch ──
 
 -- (24) UNCHANGED (argument bundle only).
--- PROVED 2026-12-17 (IpmDriverStepProofs; UNREVIEWED).
+-- PROVED 2026-12-17 (IpmDriverStepProofs; REVIEWED 2026-12-17).
 theorem chain_never_gives_up (cfg : Cfg) (c : Chain) (i : ChainIn) (s : ChainSt) :
     (chainRun cfg c i s).act ≠ .giveUp
 
 -- (25) RESTATED. The chain contributes no event. Amended 2026-12-17: `hz` dropped (the proof
 -- does not read it).
--- PROVED 2026-12-17 (IpmDriverStepProofs; UNREVIEWED).
+-- PROVED 2026-12-17 (IpmDriverStepProofs; REVIEWED 2026-12-17).
 theorem step_trace (z : StepIn) :
     ∃ n, accRun z.A z.events = some (z.finalA, n)
 
 -- (26) UNCHANGED.
--- PROVED 2026-12-17 (IpmDriverStepProofs; UNREVIEWED).
+-- PROVED 2026-12-17 (IpmDriverStepProofs; REVIEWED 2026-12-17).
 theorem inertia_dispatch_alpha_zero (cfg : Cfg) (x : DispIn) (o : ChainOut)
     (h : ((x.exhausted && x.good) || (x.noNum && x.numeric)) = true) :
     (dispatch cfg x o).α = 0
 
 -- (27) RESTATED. Amended 2026-12-17 (review fix round): `hn` dropped (implied by `hg`).
--- PROVED 2026-12-17 (IpmDriverStepProofs; UNREVIEWED).
+-- PROVED 2026-12-17 (IpmDriverStepProofs; REVIEWED 2026-12-17).
 theorem lsNone_never_dispatches (z : StepIn) (hz : z.wf) (hls : z.cfg.lsNone = true)
     (htf : (z.disp z.lad).tinyFloor = false) (hg : (z.disp z.lad).good = true)
     (hk : (z.disp z.lad).exhausted = false) :
     z.res.cls = .lsNoneAccept ∧ z.res.α = 1 ∧ z.res.notify = true
 
 -- (28) RESTATED.
--- PROVED 2026-12-17 (IpmDriverStepProofs; UNREVIEWED).
+-- PROVED 2026-12-17 (IpmDriverStepProofs; REVIEWED 2026-12-17).
 /-- `notify_step_accepted` fires exactly on a ladder accept (IS:6127-6135): a rung, `kNone`, the
 in-ladder SOC accept (SC-7) or the tiny step; never on a chain or dispatch arm. -/
 theorem notify_iff_plain_accept (cfg : Cfg) (x : DispIn) (o : ChainOut) :
@@ -1088,7 +1088,7 @@ theorem notify_iff_plain_accept (cfg : Cfg) (x : DispIn) (o : ChainOut) :
        (∃ k, (dispatch cfg x o).cls = .socAccept k) ∨ (dispatch cfg x o).cls = .tinyAccept)
 
 -- (30) RESTATED. Amended 2026-12-17 (review fix round): `hls` dropped (implied by `htest`).
--- PROVED 2026-12-17 (IpmDriverStepProofs; UNREVIEWED).
+-- PROVED 2026-12-17 (IpmDriverStepProofs; REVIEWED 2026-12-17).
 /-- Retraction alignment: after a commit that moved the point, the retraction is armed exactly
 when the commit was strategy-judged, provided the main ladder made a judged test this iteration
 (without it, a soft step after an all-un-evaluable ladder leaves an earlier arming in place). -/
@@ -1101,7 +1101,7 @@ theorem armed_after_commit (z : StepIn) (hz : z.wf)
 -- ── The commit census and the failure exit (IC-1/F3 at f6d11276a) ──
 
 -- (31) RESTATED.
--- PROVED 2026-12-17 (IpmDriverStepProofs; UNREVIEWED).
+-- PROVED 2026-12-17 (IpmDriverStepProofs; REVIEWED 2026-12-17).
 /-- Commit-α census: no arm commits an untested rung. -/
 theorem commit_alpha_cases (z : StepIn) (hz : z.wf) (hα : 0 < z.res.α) :
     (∃ j, z.res.cls = .strategyAccept j ∧ z.res.α = (1 / z.cfg.d) ^ j ∧ z.res.dir = .main ∧
@@ -1112,7 +1112,7 @@ theorem commit_alpha_cases (z : StepIn) (hz : z.wf) (hα : 0 < z.res.α) :
     ((z.res.cls = .wdArmCommit ∨ z.res.cls = .wdRelaxCommit) ∧ z.res.α = 1 ∧ z.res.dir = .main)
 
 -- (35) RESTATED, renamed (was wd_commit_untested).
--- PROVED 2026-12-17 (IpmDriverStepProofs; UNREVIEWED).
+-- PROVED 2026-12-17 (IpmDriverStepProofs; REVIEWED 2026-12-17).
 /-- The watchdog's relaxed commit takes the FIRST trial (α = 1 on the main direction,
 IS:5969-5980), which was evaluated and rejected; the inner chain was not consulted. -/
 theorem wd_commit_first_trial (z : StepIn) (hz : z.wf)
@@ -1121,14 +1121,14 @@ theorem wd_commit_first_trial (z : StepIn) (hz : z.wf)
     ∃ c, (DirTag.main, (1 : ℝ), Verdict.rej c) ∈ z.lad.tested
 
 -- (36) RESTATED.
--- PROVED 2026-12-17 (IpmDriverStepProofs; UNREVIEWED).
+-- PROVED 2026-12-17 (IpmDriverStepProofs; REVIEWED 2026-12-17).
 theorem fallback_commit_no_uneval (z : StepIn)
     (h : z.res.cls = .wdArmCommit ∨ z.res.cls = .wdRelaxCommit) :
     (z.disp z.lad).lad.uneval = 0
 
 -- (37) RESTATED, renamed (was exhaust_needs_refusal). Amended 2026-12-17: `hsnap` dropped (the
 -- proof does not read it; §2A).
--- PROVED 2026-12-17 (IpmDriverStepProofs; UNREVIEWED).
+-- PROVED 2026-12-17 (IpmDriverStepProofs; REVIEWED 2026-12-17).
 /-- Under the key an exhausted ladder nothing resolved is not committed: the phase stops there
 (IS:5926-5968). With restoration configured that needs a refusal: restoration active (nested with
 the one-shot re-centre spent, or proximal), or, inactive, the entry refused — for the nested
@@ -1142,7 +1142,7 @@ theorem ls_failure_needs_refusal (z : StepIn) (hz : z.wf) (hres : z.cfg.resto �
       (z.cfg.resto = .nested → kMaxSoft < z.out.st.soft))
 
 -- (38) RESTATED.
--- PROVED 2026-12-17 (IpmDriverStepProofs; UNREVIEWED).
+-- PROVED 2026-12-17 (IpmDriverStepProofs; REVIEWED 2026-12-17).
 /-- The restore trigger is still ladder exhaustion (the α_min exit or the trial bound). The
 switch and the escalation are gated by `entry_permitted`; the soft step is NOT (IG:2135-2137). -/
 theorem chain_entry_needs_exhaustion (z : StepIn) (hz : z.wf)
@@ -1157,7 +1157,7 @@ theorem chain_entry_needs_exhaustion (z : StepIn) (hz : z.wf)
 -- ── Witnesses (RULE-LEVEL) and rule-5 consistency ──
 
 -- (39) UNCHANGED (witness data change: §6).
--- PROVED 2026-12-17 (IpmDriverModelProofs; UNREVIEWED).
+-- PROVED 2026-12-17 (IpmDriverModelProofs; REVIEWED 2026-12-17).
 theorem phantom_register_breaks_membership :
     ∃ (c : Core) (τ τs τr : WithTop ℝ) (t : TestIn),
       (accTest (.funnel c τ τs τr) t).1 = .accH ∧ ((t.cur.θ : ℝ) : WithTop ℝ) ≤ τ ∧
@@ -1165,7 +1165,7 @@ theorem phantom_register_breaks_membership :
         τ' < ((t.cur.θ : ℝ) : WithTop ℝ)
 
 -- (40) RESTATED, renamed (was consistency_default_exhaust).
--- PROVED 2026-12-17 (IpmDriverStepProofs; UNREVIEWED).
+-- PROVED 2026-12-17 (IpmDriverStepProofs; REVIEWED 2026-12-17).
 theorem consistency_default_v021 (tol : ℝ) (htol : 0 < tol) :
     (∃ z : StepIn, z.wf ∧ z.cfg = defaultCfg tol ∧ ∃ j, z.res.cls = .strategyAccept j) ∧
     (∃ z : StepIn, z.wf ∧ z.cfg = defaultCfg tol ∧ ∃ k, z.res.cls = .socAccept k) ∧
@@ -1174,7 +1174,7 @@ theorem consistency_default_v021 (tol : ℝ) (htol : 0 < tol) :
 
 -- (40) companion, ADDED 2026-12-17 (review fix round; not one of the 37). The non-degenerate
 -- failure stall outside restoration: (37)'s second disjunct, `kMaxSoft < soft` included.
--- PROVED 2026-12-17 (IpmDriverStepProofs; UNREVIEWED).
+-- PROVED 2026-12-17 (IpmDriverStepProofs; REVIEWED 2026-12-17).
 theorem consistency_ls_failure_refused (tol : ℝ) (htol : 0 < tol) :
     ∃ z : StepIn, z.wf ∧ z.cfg = defaultCfg tol ∧ z.res.cls = .lsFailStall ∧
       (z.disp z.lad).active = false ∧ (z.disp z.lad).nestedActive = false ∧ z.L.socOn = true ∧
@@ -1213,7 +1213,7 @@ theorem consistency_ls_failure_refused (tol : ℝ) (htol : 0 < tol) :
   relaxed (the first trial, tested and rejected) — or the `kNone` step. There is no exhaustion
   commit; `ls_failure_needs_refusal` says what ends the phase instead and when.
 
-### 4A. Proof record (2026-12-17; UNREVIEWED)
+### 4A. Proof record (2026-12-17; REVIEWED 2026-12-17)
 
 Items (1)–(12) and (39) are proved in `GlobalizationProofs/IpmDriverModelProofs.lean`, namespace
 `GlobalizationProofs.IpmDriver`, each with its §4 signature verbatim (checked textually): (1)
@@ -1242,7 +1242,7 @@ Items (1)–(12) and (39) are proved in `GlobalizationProofs/IpmDriverModelProof
   `GatedEntersC`); `enters_le_iters`, `if1_sharpened` (on `PerIter`).
 
 Items (13)–(18), (20), (21), (24)–(28), (30), (31), (35)–(38) and (40) are proved in
-`GlobalizationProofs/IpmDriverStepProofs.lean` (2026-12-17; UNREVIEWED), same namespace, each with
+`GlobalizationProofs/IpmDriverStepProofs.lean` (2026-12-17; REVIEWED 2026-12-17), same namespace, each with
 its §4 signature verbatim (checked textually; the hypothesis drops below are dated in §4): (13)
 `ladder_trace`, (14) `ladder_accept_rung`, (15) `ladder_exhaust_alpha`, (16)
 `ladder_tested_alphas`, (17) `ladder_exhaust_disarmed`, (18) `ladder_all_uneval_frame`, (20)
@@ -1330,7 +1330,7 @@ round (2026-12-17): `consistency_ls_failure_refused`, (40)'s companion (below).
 | `ladder_all_uneval_frame` | `no_soc_after_eval_error`, N1 | an all-un-evaluable ladder leaves the acceptance state as it was |
 | the SOC arm (`socGo`) | `SocReached`, `CommitS.socF/socH`, `commitS_eval_error`, `ls_terminates_flooredRule` (IpmV021Soc, IpmLineSearchTermination) | the rule is covered there; P1 transcribes it to connect the code |
 | `commit_alpha_cases`, `wd_commit_first_trial`, `fallback_commit_no_uneval` | `Commit` (no `commitFb`), `NamedExc.tiny/relax/soft` (IpmV021Commit); `committed_not_tested`, `committed_rung_tested_iff` (IpmConformed) | the code side of "no constructor commits an untested trial"; IpmConformed's X1 exposure has no instance in scope |
-| `commit_alpha_cases`'s commit arms | `commit_conform` (IpmV021Conform, UNREVIEWED) | the committed point is `post` of the tested one on each tested arm |
+| `commit_alpha_cases`'s commit arms | `commit_conform` (IpmV021Conform, REVIEWED 2026-12-17) | the committed point is `post` of the tested one on each tested arm |
 | `notify_iff_plain_accept` | IpmWatchdog **W2** and its F-7 refinement | under the key the SOC accept is a ladder accept and is notified; W2's "fed = dispatched rejections" holds with no rescue left |
 | `ls_failure_needs_refusal`, `chain_entry_needs_exhaustion` | FilterCriticality **IL6R**; finding **F3** | the trigger is still exhaustion; F3(ii)'s untested commit is gone, replaced by the failure exit |
 | `lsNone_never_dispatches` | `kNone_dispatch_never` (IpmStepRules), **Y3** | Y3 derived, with `tinyFloor = false` |
