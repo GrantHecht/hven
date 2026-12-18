@@ -51,7 +51,10 @@ They are theorems about models and rules. They are not claims that a solver run 
       retires a theorem, and declares the retirement in its statement sheet, removes that
       theorem's entry from the list. The diff of the audit file is then exactly the declared
       retired entries removed and the new entries appended; every other line is unchanged and in
-      order. A retired theorem's statement lives in the history.
+      order. A retired theorem's statement lives in the history. A retired declaration no longer
+      exists in the tree (a grep of the `.lean` files finds no declaration of the name), so a
+      surviving theorem cannot silently drop out of the audit; a rename retires the old name and
+      appends the new one.
     - The only axioms allowed are `propext`, `Classical.choice` and `Quot.sound`.
     - Pin every code anchor to a commit.
     - Cite a paper by page or equation from the copy held. Otherwise mark the citation

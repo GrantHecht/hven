@@ -327,7 +327,9 @@ def d2A (k : ℕ) : Ans d2Sig :=
     budgetBest := false, token := false, qctx := (), qf := true, b2 := none, eqbB := false,
     dropB := false, hf := none, s1 := false, s2 := false, s3 := false, qs := d2Qs k,
     inBoxTol := false, eg := false, lad := ⟨false, false, none, d2QsInf⟩, warmNonempty := false,
-    regDiffers := false, evF1 := d2EvN k, evT := d2EvN k, eqbOn := false, eqbSuspect := false,
+    regDiffers := false, evF1 := d2EvN k, evT := d2EvN k, zeroed := false,
+    predT := rv (d2Pred k), predF1 := rv (d2Pred k), predFl := rv (d2Pred k), eqbOn := false,
+    eqbSuspect := false,
     eqbZ := false, ovr := false, socA := ⟨.optimal, none, d2Eval (d2Pt 0 0), (), 0, 0⟩,
     srX := d2Pt 0 0, srEv := d2Eval (d2Pt 0 0), srParentOk := false, eqbRung := none, tokC := false,
     evC := d2EvN k, lamC := (fun _ => zLam (k + 1), 0), cb := false }
@@ -528,7 +530,7 @@ theorem d2_judge (cfg c : Cfg) (hK : cfg.K = cmK) (k : ℕ)
   · exact rv_fin _
   · show (preludeState cfg (d2S c k) (d2A k)).ev.h.fin = _; rw [hev, d2Eval_h _ _ x0]; exact rv_fin _
   · show (d2EvN k).h.fin = _; rw [d2EvN, d2Eval_h _ _ x0']; exact rv_fin _
-  · show (qsE (d2A k)).pred.fin = _; rw [d2_qsE]; exact rv_fin _
+  · exact rv_fin _
   · rw [hF]; exact hfull
   · rw [hF, hτ]; nlinarith
   · -- switching: `0.999·h_k² ≤ |p_x| ≤ zPred ≤ pred`
@@ -637,8 +639,9 @@ theorem d2_major (ft ot qt : ℝ) (N M k : ℕ) (hZ : ∀ k < N, ¬ ZeroStep (d2
     refine ⟨fun _ => trivial,
       fun _ => ⟨by simp [d2A, d2Qs], by simp [d2A, d2Qs], by simp [d2A, d2Qs]⟩,
       fun h => absurd h.2.1 (by simp [d2A]), fun h => absurd h.2.1 (by simp [hC, d2BM, d2B, cmCfg]),
-      fun _ v hv => ?_, fun h => absurd h.2.2.1 (by simp [hC, d2BM, d2B, cmCfg])⟩
-    rw [d2_qsE] at hv
+      fun _ v hv => ?_, fun h => absurd h.2.2.1 (by simp [hC, d2BM, d2B, cmCfg]),
+      bx8_of_isSome (by rw [d2_qsE]; rfl)⟩
+    rw [show (qsV C (d2S c k) (d2A k)).p = (qsE (d2A k)).p from rfl, d2_qsE] at hv
     simp only [d2Qs, Option.some.injEq] at hv
     subst hv
     show (d2A k).evT = d2Eval ((dispS C (d2S c k) (d2A k)).x + d2Step k)
@@ -863,8 +866,8 @@ theorem d2_conformAt (ft ot qt : ℝ) (N : ℕ) (hZ : ∀ k < N, ¬ ZeroStep (d2
   · obtain ⟨-, -, -, -, -, -, hctx⟩ := vOut_plain (cfg := d2BM ft ot qt M)
       (s := d2S (d2B ft ot qt) (o + j)) (a := d2A (o + j)) rfl rfl (hZ (o + j) hN) rfl
     rw [hctx]
-    show zPred (o + j) + d2My (d2Y (o + j)) (d2Qy (d2Y (o + j)) 1) = (qsE (d2A (o + j))).pred.toR
-    rw [d2_qsE, d2Qy_one y0 y1]
+    show zPred (o + j) + d2My (d2Y (o + j)) (d2Qy (d2Y (o + j)) 1) = (d2A (o + j)).predT.toR
+    rw [d2Qy_one y0 y1]
     show _ = (rv (d2Pred (o + j))).toR
     rw [rv_toR]; rfl
 

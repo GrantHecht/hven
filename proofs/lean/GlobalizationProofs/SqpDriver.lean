@@ -20,6 +20,15 @@ shipped defaults no definition or statement of this module changed meaning: the 
 inside the QP oracle (QP-15 is now [R]), and the two new radius rules are experimental keys that
 are off by default and modelled at their defaults only. Earlier re-pin: `f651ed1f8` → `ef0cc6796`
 on 2026-12-16 (correction 15).
+
+**Bounds re-pin, Part B (the exact box), at `af040ad00` (2026-12-18;
+`proofs/lean/notes/sqp-bounds-repin-statements.md` §B).** Every trial is formed on the variable
+box: the main trial is `xTrialB` (the clamp of `x + v`, or `x` itself when the projection block
+zeroed the step; the RECORDED bit `Ans.zeroed`), the SOC trial and the failure-step commit are
+clamps (S:11871-11885, 12147-12148, 11657-11658), and the judges read the RECORDED predicted
+decreases of the projected step (`Ans.predT`, `predF1`, `predFl`; BX-7, S:11894-11895,
+11660-11661, 11766-11767). `qsV` is the interface name of the routed answer (`qsE a` in Part B).
+Anchors elsewhere in this module stay those of `907091f84` unless marked `af040ad00`.
 Abbreviations as in `proofs/lean/contracts/README.md`:
 S = `src/sqp/sqp_solver.cpp`, SI = `include/hven/detail/sqp/sqp_solver_impl.h`,
 FH/FC = `funnel.h`/`funnel.cpp`, TRH = `trust_region.h`, RH = `restoration.h`.
@@ -537,7 +546,8 @@ structure LadReport (σ : Sig) where
   pE : Option (Vec σ.n)
   proj : QpOut σ
 
-/-- The SOC re-solve's answer (`soc-subproblem.md`), and the trial values at `x + p_soc`. -/
+/-- The SOC re-solve's answer (`soc-subproblem.md`), and the trial values at `σ.clamp (x + p_soc)`
+(SOC-5; S:12147-12152 at `af040ad00`). -/
 structure SocAns (σ : Sig) where
   status : QpStatus
   p : Option (Vec σ.n)
@@ -969,10 +979,19 @@ structure Ans (σ : Sig) where
   warmNonempty : Bool
   /-- RECORDED `retry_regularization(ρ) ≠ ρ` (S:1360) -/
   regDiffers : Bool
-  /-- the failure-step trial values at `x + p` (S:11383) -/
+  /-- the failure-step trial values at `σ.clamp (x + p)` (S:11662 at `af040ad00`) -/
   evF1 : Vals σ
-  /-- the main trial values at `x + p` (S:11560) -/
+  /-- the main trial values at `xTrialB σ zeroed x p` (S:11888 at `af040ad00`) -/
   evT : Vals σ
+  /-- RECORDED: the projection block zeroed the main step (S:11878-11885 at `af040ad00`; QP-17 in
+  Part C of the bounds re-pin ties it to the code's guard) -/
+  zeroed : Bool
+  /-- RECORDED predicted decreases (BX-7, at `af040ad00`): the main or E3 trial (S:11894-11895),
+  the failure-step offer (S:11660-11661), the routed floor exit (S:11766-11767), each of the
+  PROJECTED (or zeroed) step -/
+  predT : Rd
+  predF1 : Rd
+  predFl : Rd
   /-- the equality-basis view at Z0 (S:11602) and the basis after the hand-off -/
   eqbOn : Bool
   eqbSuspect : Bool
@@ -1188,6 +1207,26 @@ def E1g (cfg : Cfg) (s : DState σ) (a : Ans σ) (r : Rung) : Prop :=
 entered and the ladder was usable (E3, S:11265-11268), else the dispatch answer. -/
 def qsE (a : Ans σ) : QpOut σ := if a.eg = true ∧ a.lad.usable = true then a.lad.proj else a.qs
 
+/-- INTERFACE (bounds re-pin, Part B; Part C instantiates it). The answer the verdict pipeline
+routes on. In Part B it is `qsE a`, the 0.2.1 routed answer; Part C re-points it. Part B reads only
+its `p`, `regionLimited` and `seed`. -/
+def qsV (_cfg : Cfg) (_s : DState σ) (a : Ans σ) : QpOut σ := qsE a
+
+/-- NEW (BX-6, F1 of the bounds re-pin). The step the driver judges: the clamp of the trial, minus
+`x`. Over ℝ, `x + stepP σ x v = σ.clamp (x + v)`. In IEEE the code's `p'_i = fl(bound − x_i)` on a
+clamped coordinate, so `x_trial − x = p'` holds only up to half an ulp of `bound − x_i` (gap
+B-G1). -/
+def stepP (σ : Sig) (x v : Vec σ.n) : Vec σ.n := σ.clamp (x + v) - x
+
+/-- NEW. `step_changed` (S:1436-1437 at `af040ad00`) over ℝ: the clamp moved the trial. In IEEE a
+snap of an unclamped coordinate sets `point_changed`, not `step_changed` (gap B-G2). -/
+def Chg (σ : Sig) (x v : Vec σ.n) : Prop := σ.clamp (x + v) ≠ x + v
+
+/-- NEW. The main trial point: `x` itself when the projection block zeroed the step, else the
+clamp (S:11871-11885 at `af040ad00`). `z` is the RECORDED bit `Ans.zeroed`; Part C ties it to the
+code's guard (QP-17). -/
+def xTrialB (σ : Sig) (z : Bool) (x v : Vec σ.n) : Vec σ.n := if z then x else σ.clamp (x + v)
+
 /-- `elastic_applied` (S:10790, 11267): a fallback report, or E3. -/
 def elasticApplied (a : Ans σ) : Bool := a.qs.fallback || (a.eg && a.lad.usable)
 
@@ -1200,14 +1239,15 @@ def F1pre (cfg : Cfg) (s : DState σ) (a : Ans σ) : Prop :=
     retryable a.qs a.inBoxTol ∧ ∃ v, a.qs.p = some v ∧ 0 < ‖v‖
 
 /-- The failure-step gate `pred > 0 ∨ (h_old > feasTol ∧ h_trial ≤ 0.5·h_old)` (S:11387-11388;
-FP-13), with `h_old = row.violation_l1`. -/
+FP-13), with `h_old = row.violation_l1`. `pred` is the RECORDED `predF1`, the predicted decrease
+of the PROJECTED step (BX-7; S:11660-11667 at `af040ad00`). -/
 def F1gate (cfg : Cfg) (hOld : Rd) (a : Ans σ) : Prop :=
-  a.qs.pred.gtR 0 ∨
+  a.predF1.gtR 0 ∨
     (hOld.gtR cfg.feasTol ∧ ∃ x y : ℝ, hOld.fin = some x ∧ a.evF1.h.fin = some y ∧ y ≤ x / 2)
 
-/-- The failure-step judge context (S:11390-11396). -/
+/-- The failure-step judge context (S:11390-11396); `pred` is the RECORDED `predF1` (BX-7). -/
 def f1Ctx (s₂ : DState σ) (hOld : Rd) (a : Ans σ) : JCtx :=
-  ⟨s₂.ev.f, a.evF1.f, hOld, a.evF1.h, a.qs.pred, s₂.rej⟩
+  ⟨s₂.ev.f, a.evF1.f, hOld, a.evF1.h, a.predF1, s₂.rej⟩
 
 /-- The zero-step test (S:11590-11592; FP-7). It needs `p = some v`, so the model never
 zero-accepts a non-finite step. The code's test reads `step_norm = lpNorm<Infinity>` (S:11285),
@@ -1219,9 +1259,11 @@ def ZeroStep (cfg : Cfg) (q : QpOut σ) : Prop :=
   q.regionLimited = false ∧ ∃ v, q.p = some v ∧ ‖v‖ ≤ cfg.qpFeasTol * max 1 ‖v‖
 
 /-- The main judge context (S:11562-11569): `f_old` is `st.ev.f` after any B2 move, `h_old` is
-the measured `row.violation_l1` (before B2: design §2.2's B2 hazard, kept as the code has it). -/
+the measured `row.violation_l1` (before B2: design §2.2's B2 hazard, kept as the code has it).
+`pred` is the RECORDED `predT`, the predicted decrease of the projected (or zeroed) step (BX-7;
+S:11894-11895 at `af040ad00`). -/
 def mainCtx (s₁ s₂ : DState σ) (a : Ans σ) : JCtx :=
-  ⟨s₂.ev.f, a.evT.f, s₁.ev.h, a.evT.h, (qsE a).pred, s₂.rej⟩
+  ⟨s₂.ev.f, a.evT.f, s₁.ev.h, a.evT.h, a.predT, s₂.rej⟩
 
 /-- The verdict micro-steps of S:11616-11937, as one function of the post-optimal state. Output:
 the final verdict, the first verdict's reject cause, the funnel state after every judge call,
@@ -1286,8 +1328,8 @@ def verdictPipe (cfg : Cfg) (s₁ sO : DState σ) (a : Ans σ) : VOut σ :=
          else if srGate then jr.2.2 else F₂
     socApplied := decide socApplied
     srAdmitted := decide srAdm
-    xT := if srAdm then some a.srX else if socApplied then a.socA.p.map (fun v => sO.x + v)
-          else (qsE a).p.map (fun v => sO.x + v)
+    xT := if srAdm then some a.srX else if socApplied then a.socA.p.map (fun v => σ.clamp (sO.x + v))
+          else (qsE a).p.map (xTrialB σ a.zeroed sO.x)
     evT := if srAdm then a.srEv else if socApplied then a.socA.ev else a.evT
     ctx := if srAdm then srCtx else if socApplied then socCtx else ctx }
 
@@ -1620,7 +1662,9 @@ step trial values under its pre-gate; the main trial values on the optimal branc
 its gate. The dispatch and the ladder take the PRE-dispatch input `qpIn (preDispS …)`, which
 carries the pending rung (S:10424-10427, S:7059; the clear is S:10537); the SOC takes the
 post-dispatch input (S:11706-11722 runs after the clear). Recorded readings carry no constraint
-here; the replay checks them. -/
+here, except BX-8, a recording convention for `predT` when the routed answer has no step; the
+replay checks them. The evaluation points are those of `af040ad00` (bounds re-pin, Part B): the
+failure-step trial at `σ.clamp (x + v)` (S:11662), the main trial at `xTrialB` (S:11888). -/
 def AnsOk (cfg : Cfg) (O : Oracles σ) (s : DState σ) (a : Ans σ) : Prop :=
   let s₁ := preludeState cfg s a
   let sP := preDispS cfg s a
@@ -1628,9 +1672,12 @@ def AnsOk (cfg : Cfg) (O : Oracles σ) (s : DState σ) (a : Ans σ) : Prop :=
   (Ptest cfg s₁ a → O.build s₁ a.qctx a.qf) ∧
   (Pqp cfg s₁ a → O.qp (qpIn sP) a.qs) ∧
   (Pqp cfg s₁ a ∧ a.eg = true ∧ a.s3 = false → O.lad (qpIn sP) a.qs a.lad) ∧
-  (Pfail cfg s a ∧ F1pre cfg sD a → ∀ v, a.qs.p = some v → O.ev .values (sD.x + v) a.evF1) ∧
-  (Popt0 cfg s a → ∀ v, (qsE a).p = some v → O.ev .values (sD.x + v) a.evT) ∧
-  (Popt cfg s a ∧ SocGate cfg s₁ (optS cfg s a) a → O.soc (qpIn sD) a.socA)
+  (Pfail cfg s a ∧ F1pre cfg sD a → ∀ v, a.qs.p = some v →
+    O.ev .values (σ.clamp (sD.x + v)) a.evF1) ∧
+  (Popt0 cfg s a → ∀ v, (qsV cfg s a).p = some v →
+    O.ev .values (xTrialB σ a.zeroed sD.x v) a.evT) ∧
+  (Popt cfg s a ∧ SocGate cfg s₁ (optS cfg s a) a → O.soc (qpIn sD) a.socA) ∧
+  (Popt0 cfg s a → (qsV cfg s a).p = none → a.predT.fin = none)
 
 end AnsOk
 
@@ -1778,7 +1825,8 @@ inductive Major (cfg : Cfg) (O : Oracles σ) : Leaf → DState σ → Outcome σ
           (contState (dispS cfg s a) a))
   /-- **F1, label `FAILURE_STEP/<v>·<sfx>`** (push S:11408; S:11373-11410 → commit S:12243-12401).
   Guard `P_fail ∧ ¬cs ∧ F1g`. On `·COMMIT`: C1 with `failureStep` (λ kept, no growth, TRH:41).
-  On `·STOPPED`: C0. INVALIDATED BY: any change to the v0.2.1 failure-step commit (the gate
+  On `·STOPPED`: C0. The committed point is the clamp `σ.clamp (x + v)` (S:11656-11658 at
+  `af040ad00`). INVALIDATED BY: any change to the failure-step commit (the gate
   S:11374-11388 or the commit's failure-step branches S:12313, 12367). -/
   | failureStep (s : DState σ) (a : Ans σ) (v : Vec σ.n) (sfx : Suffix)
       (hok : AnsOk cfg O s a) (hP : Pfail cfg s a)
@@ -1788,7 +1836,7 @@ inductive Major (cfg : Cfg) (O : Oracles σ) : Leaf → DState σ → Outcome σ
       Major cfg O (.failureStep (f1J cfg s a).1 sfx) s
         (let sF := { dispS cfg s a with qpFail := 0, rungs := ∅, pending := none, fp := none }
          if sfx = .stopped then .term .commitStopped (stoppedState sF a (f1J cfg s a).2.2)
-         else .cont (commitState cfg sF a ((dispS cfg s a).x + v) a.qs.seed true
+         else .cont (commitState cfg sF a (σ.clamp ((dispS cfg s a).x + v)) a.qs.seed true
                       a.qs.regionLimited (f1Ctx (dispS cfg s a) (preludeState cfg s a).ev.h a)
                       (decide ((f1J cfg s a).1 = .acceptH)) (f1J cfg s a).2.2))
   /-- **T10, label `FLOOR_EXIT_ROUTED/<nr>`** (push S:11482; S:11469-11484 → kStalled
@@ -1798,7 +1846,7 @@ inductive Major (cfg : Cfg) (O : Oracles σ) : Leaf → DState σ → Outcome σ
       (hP : RouteP cfg s a) (hRO : RO cfg s a)
       (hNF : NFat cfg s a nr)
       (hfe : FloorExit cfg a.within (dispS cfg s a).ev.f
-               (if a.qs.p.isSome then a.qs.pred else .nan)) :
+               (if a.qs.p.isSome then a.predFl else .nan)) :
       Major cfg O (.floorExitRouted nr) s (.term .qpFailure (contState (routedState cfg s a) a))
   /-- **T11, label `FEASIBLE_FAILURE_EXIT/<nr>`** (push S:11490; S:11488-11492). Guard
   `P_route ∧ RO ∧ NF ∧ ¬fe ∧ ff`. INVALIDATED BY: as T10, or the feasible-point rule. -/
@@ -1806,7 +1854,7 @@ inductive Major (cfg : Cfg) (O : Oracles σ) : Leaf → DState σ → Outcome σ
       (hP : RouteP cfg s a) (hRO : RO cfg s a) (hNF : NFat cfg s a nr)
       (hfe : ¬ FloorExit cfg a.within
                (dispS cfg s a).ev.f
-               (if a.qs.p.isSome then a.qs.pred else .nan))
+               (if a.qs.p.isSome then a.predFl else .nan))
       (hff : FF cfg a.qs a.within) :
       Major cfg O (.feasibleFailureExit nr) s
         (.term .qpFailure (contState (routedState cfg s a) a))
@@ -1817,7 +1865,7 @@ inductive Major (cfg : Cfg) (O : Oracles σ) : Leaf → DState σ → Outcome σ
       (hok : AnsOk cfg O s a) (hP : RouteP cfg s a) (hRO : RO cfg s a) (hNF : NFat cfg s a nr)
       (hfe : ¬ FloorExit cfg a.within
                (dispS cfg s a).ev.f
-               (if a.qs.p.isSome then a.qs.pred else .nan))
+               (if a.qs.p.isSome then a.predFl else .nan))
       (hff : ¬ FF cfg a.qs a.within)
       (hR : Resto cfg O (routedState cfg s a) none res) :
       Major cfg O (.routedRestoration res.kind nr) s

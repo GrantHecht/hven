@@ -17,8 +17,11 @@ opened, QP-3, EL-5, SOC-6, SO-3 and RS-17 as restated, and the P3, P4 and P5 ite
 of their base text (0 blocking findings), with its riders applied ("Independent review of the
 base sheets" below; correction 37). **Bounds re-pin to code pin `af040ad00` (the bounds change `d172481b1` and its follow-ups): statements under
 review, UNREVIEWED (bounds re-pin statements, 2026-12-18)** (correction 40; `notes/sqp-bounds-repin-statements.md`): the rows it adds or
-re-pins carry that tag and take precedence over the sheet headers for those rows; no `.lean` file
-has changed, and the Lean model still describes `907091f84`.
+re-pins carry that tag and take precedence over the sheet headers for those rows. Status
+(2026-12-18): the statements of Parts A and B are REVIEWED (statements); Part A is PROVED and its
+proofs reviewed; Part B is PROVED at its landing (2026-12-18), proofs pending spot review, and its
+rows carry "REVIEWED (statements) 2026-12-18; Part B PROVED 2026-12-18"; Part C is held, and the
+Lean model's Part C content still describes `907091f84`.
 
 Conditions of the P0 approval:
 - **C1.** An [I] row a P2 theorem consumes is either upgraded to [R] by reading the code (and the
@@ -887,8 +890,14 @@ the worklist lines were sampled, about one third. Its eleven riders are applied 
     C, the refusal, the probe and the zero step. **Part C is expected to change within v0.2.2**: the
     refusal's terminal routing and the failure-step offer's raw gate are deferred to a later v0.2.2
     termination item. Parts A and B name no Part C definition (the note's §D.1).
-    - **No `.lean` file changes**; the audit files are unchanged. Nothing here is proved, and
-      PROCESS rules 1-3 apply until an independent review signs the statements off.
+    - **Proof state (2026-12-18).** The statements of Parts A and B are REVIEWED (statements).
+      Part A is PROVED (its proofs reviewed). Part B is PROVED at its landing, proofs pending spot
+      review: the projected step, the exact box at every commit and along every run from an
+      in-box start, Rg-B2, the restated commit and evaluation points; `exact_box_refuted_at_F1` is
+      retired (restated as the historical `exact_box_refuted_at_F1_v021`), `failureStep_inBoxTol`
+      renamed `failureStep_inBox_exact`, and `hq : QP_14 O` dropped as unused from every statement
+      that threaded it (the note's Appendix E.B). Part C is held. (This bullet first read "No
+      `.lean` file changes; nothing here is proved", the state of the statements-first rounds.)
     - **Rows added** (each tagged UNREVIEWED (bounds re-pin statements, 2026-12-18)): QP-10b, QP-16, QP-17 (`qp-subproblem.md`); EV-10, a named
       hypothesis that is not a code fact (`model-evaluation.md`); KM-7 (`kkt-measurement.md`);
       EL-11 (`elastic-ladder.md`; the name EL-7 was taken); RS-23 (`restoration-subsolve.md`);

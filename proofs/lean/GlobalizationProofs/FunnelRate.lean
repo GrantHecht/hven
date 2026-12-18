@@ -97,7 +97,7 @@ theorem gt_contract {κ1 κ2 τ : ℝ} {cur t : Meas} (h2 : κ2 ≤ 1) (h2' : 0 
 /-! ### The restoration re-base (SQP audit F1/F2; IPM audit C.11) -/
 
 /-- The Eq. (13) re-base at a restoration resume, as a function of the resumed point's violation
-`h_r` alone: `τ⁺ = (1−κ)h_r + κτ` (KLV24 Algorithm 2's exit; hven SQP `funnel.cpp:129`; hven IPM's
+`h_r` alone: `τ⁺ = (1−κ)h_r + κτ` (KLV24 Algorithm 2's exit; hven SQP `funnel.cpp:133` at `af040ad00`; hven IPM's
 exit hook with `τ = τ_stash`). -/
 def rebase (τ hr : ℝ) : ℝ := (1 - P.κ) * hr + P.κ * τ
 

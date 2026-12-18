@@ -944,13 +944,64 @@ end P4bH
 
 /-! ## 10. The P4 statements (§2.2-§2.5) -/
 
-/-- A major on exposed answers is a `Major` instance (`runMajor_sound`, QP-14). MODEL statement. -/
+/-- A major on exposed answers is a `Major` instance (`runMajor_sound`). MODEL statement.
+`hq : QP_14 O` dropped as unused (2026-12-18, bounds re-pin Part B). -/
 theorem MajorAns.major {cfg : Cfg} {O : Oracles σ} {c : Leaf} {s : DState σ} {r : Outcome σ}
-    {a : Ans σ} (hq : QP_14 O) (h : MajorAns cfg O c s r a) : Major cfg O c s r := by
+    {a : Ans σ} (h : MajorAns cfg O c s r a) : Major cfg O c s r := by
   obtain ⟨ra, hok, hra, he⟩ := h
-  have := runMajor_sound hq hok hra
+  have := runMajor_sound hok hra
   rw [he] at this
   exact this
+
+/-- **Every continuing commit installs one of four points** (bounds re-pin, Part B; a transcription
+lemma, the only fact about the commit arm the Part B proofs read): the main or E3 trial
+`xTrialB` (A1, A2, A4, A5), the SOC point, a clamp (A3), the slack reset (A6), the failure step, a
+clamp (F1). Anchors at `af040ad00`: S:11871-11888, 12147-12148, 12218-12252, 11656-11658, the
+commit S:12663-12712. PROVED (transcription). -/
+theorem commitPoint_shape {cfg : Cfg} {O : Oracles σ} {c : Leaf} {s s' : DState σ} {a : Ans σ}
+    (h : MajorAns cfg O c s (.cont s') a) (hc : c.commits = true) :
+    (∃ v, (qsV cfg s a).p = some v ∧ s'.x = xTrialB σ a.zeroed (dispS cfg s a).x v) ∨
+      (∃ v, a.socA.p = some v ∧ s'.x = σ.clamp ((dispS cfg s a).x + v)) ∨
+      s'.x = a.srX ∨
+      (∃ v, a.qs.p = some v ∧ s'.x = σ.clamp ((dispS cfg s a).x + v)) := by
+  obtain ⟨ra, -, -, hrun⟩ := h
+  have hpath := branch_path (cfg := cfg) (s := s) (a := a)
+  unfold runMajor at hrun
+  generalize hbr : branch cfg a s = br at hrun hpath
+  cases br <;> simp only [finish, Prod.mk.injEq] at hrun <;> obtain ⟨rfl, ho⟩ := hrun
+  case f1 v =>
+    obtain ⟨-, hp⟩ := hpath
+    by_cases hC : C0 (dispS cfg s a) a
+    · simp [hC, Leaf.commits] at hc
+    · simp only [hC, ↓reduceIte, reduceCtorEq, Outcome.cont.injEq] at ho
+      subst ho
+      exact Or.inr (Or.inr (Or.inr ⟨v, hp, rfl⟩))
+  case acc xC =>
+    obtain ⟨-, hx⟩ := hpath
+    by_cases hC : C0 (optS cfg s a) a
+    · simp [hC, Leaf.commits] at hc
+    · simp only [hC, ↓reduceIte, reduceCtorEq, Outcome.cont.injEq] at ho
+      subst ho
+      show (∃ v, (qsV cfg s a).p = some v ∧ xC = xTrialB σ a.zeroed (dispS cfg s a).x v) ∨
+        (∃ v, a.socA.p = some v ∧ xC = σ.clamp ((dispS cfg s a).x + v)) ∨ xC = a.srX ∨
+        (∃ v, a.qs.p = some v ∧ xC = σ.clamp ((dispS cfg s a).x + v))
+      rw [vOut, pipe_xT] at hx
+      split_ifs at hx with hA hS
+      · cases hx
+        exact Or.inr (Or.inr (Or.inl rfl))
+      · cases hp : a.socA.p with
+        | none => rw [hp] at hx; cases hx
+        | some w =>
+          rw [hp, Option.map_some] at hx
+          cases hx
+          exact Or.inr (Or.inl ⟨w, rfl, rfl⟩)
+      · cases hp : (qsE a).p with
+        | none => rw [hp] at hx; cases hx
+        | some w =>
+          rw [hp, Option.map_some] at hx
+          cases hx
+          exact Or.inl ⟨w, hp, rfl⟩
+  all_goals simp [Leaf.commits] at hc
 
 /-- **The two pre-moves on the projection** (S:9700-9874). On a measured major (`hkf`; the code
 runs the prelude only past the non-finite KKT exit S:9625-9693): at a started state with no revert
@@ -1431,11 +1482,11 @@ end P4cH
 
 /-- **SR-2 on one solve (prefix form).** From `K₀` on (past the seed and the one revert, in the
 regime), every major is a reference step, a resume, a stay, or an undo of the step before it.
-CONDITIONAL SCHEMA on `PK`, QP-14, RS-22, `RefConform` and the regime (Rg-B2, Rg-Z [I], pending
+CONDITIONAL SCHEMA on `PK`, RS-22, `RefConform` and the regime (Rg-B2, Rg-Z [I], pending
 P4-RG-B2 / P4-RG-Z; Rg-FS [Hyp] in the warm regime). Tolerance gaps: ℝ width (FP-11), ℝ `h`
 (FP-9), `measV` reads `Rd.toR`; the trial-family reading of `α`; `FunnelStrategy` only; production build only. -/
 theorem sr2_prefix {P : FunnelParams} {cfg : Cfg} {O : Oracles σ} {seq : ℕ → DState σ}
-    {leaf : ℕ → Leaf} {ans : ℕ → Ans σ} {N K₀ : ℕ} (hPK : PK P cfg.K) (hq : QP_14 O)
+    {leaf : ℕ → Leaf} {ans : ℕ → Ans σ} {N K₀ : ℕ} (hPK : PK P cfg.K)
     (hr : RS_22 O) (h0 : Init cfg (seq 0)) (hnn0 : HNN (seq 0))
     (hrun : ∀ k < N, MajorRef cfg O (leaf k) (seq k) (.cont (seq (k + 1))) (ans k))
     (hK : 1 ≤ K₀) (hwd : ∀ k, K₀ ≤ k → k < N → ¬ WdRev cfg (seq k) (ans k))
@@ -1459,7 +1510,7 @@ theorem sr2_prefix {P : FunnelParams} {cfg : Cfg} {O : Oracles σ} {seq : ℕ �
       simp [Mirror, hfs, hfull]
     | succ k ih =>
       obtain ⟨hm, hn⟩ := ih (by omega)
-      exact ⟨mirror_step hm ((hrun k (by omega)).1.major hq), hnn_step hr hn (hrun k (by omega))⟩
+      exact ⟨mirror_step hm ((hrun k (by omega)).1.major), hnn_step hr hn (hrun k (by omega))⟩
   have hstart : ∀ k, 1 ≤ k → k ≤ N → (seq k).started = true :=
     started_after_first h0 (fun k hk => (hrun k hk).1)
   -- the classification
@@ -1650,10 +1701,10 @@ def phi (cfg : Cfg) (on : σ.Eqb → Bool) (s : DState σ) : ℕ :=
 
 /-- A stay lowers the potential (X1, F2, E1 through `stay_step`; Z0 through EQ-9). -/
 theorem phi_stay_lt {cfg : Cfg} {on : σ.Eqb → Bool} (hv : cfg.Valid) (hΔmax : cfg.Δmax < ⊤)
-    (hq : QP_14 O) {c : Leaf} {s s' : DState σ} {a : Ans σ}
+    {c : Leaf} {s s' : DState σ} {a : Ans σ}
     (h : MajorAns cfg O c s (.cont s') a) (hc : EqbConform on cfg s a) (hst : StayL c) :
     phi cfg on s' < phi cfg on s := by
-  have hM := h.major hq
+  have hM := h.major
   obtain ⟨ra, -, -, hrun⟩ := h
   obtain ⟨hon, hz⟩ := eqb_on_step hc hrun
   have hc0 := card_erase_shrink_le s.rungs
@@ -1741,7 +1792,7 @@ WITNESSED by two infinite runs whose QP readings are honest in exact arithmetic:
 halving (FP-1); the trial-family reading of `α`; `FunnelStrategy` only; production build only. -/
 theorem sr2_unbounded {P : FunnelParams} {cfg : Cfg} {O : Oracles σ} {seq : ℕ → DState σ}
     {leaf : ℕ → Leaf} {ans : ℕ → Ans σ} {K₀ : ℕ} (hv : cfg.Valid) (hΔmax : cfg.Δmax < ⊤)
-    (hPK : PK P cfg.K) (hq : QP_14 O) (hr : RS_22 O) (on : σ.Eqb → Bool)
+    (hPK : PK P cfg.K) (hr : RS_22 O) (on : σ.Eqb → Bool)
     (h0 : Init cfg (seq 0)) (hnn0 : HNN (seq 0))
     (hrun : ∀ k, UMajorRef cfg O (leaf k) (seq k) (.cont (seq (k + 1))) (ans k))
     (heqb : ∀ k, EqbConform on cfg (seq k) (ans k))
@@ -1766,7 +1817,7 @@ theorem sr2_unbounded {P : FunnelParams} {cfg : Cfg} {O : Oracles σ} {seq : ℕ
       have hfs := h0.2.2.2.2.2.2.2.2.1
       have hfull := h0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
       simp [Mirror, hfs, hfull]
-    | succ k ih => exact ⟨mirror_step ih.1 ((hMA k).major hq), hnn_step hr ih.2 (hM k)⟩
+    | succ k ih => exact ⟨mirror_step ih.1 ((hMA k).major), hnn_step hr ih.2 (hM k)⟩
   have hstart : ∀ k, 1 ≤ k → (seq k).started = true := by
     intro k hk
     induction k with
@@ -1906,7 +1957,7 @@ theorem sr2_unbounded {P : FunnelParams} {cfg : Cfg} {O : Oracles σ} {seq : ℕ
         · exact hs
         · rw [hc2] at hres; cases hres
         · rw [hc1] at hcom; cases hcom
-      exact phi_stay_lt (cfg := C k) hv hΔmax hq (hMA k) (heqbC k) hst)
+      exact phi_stay_lt (cfg := C k) hv hΔmax (hMA k) (heqbC k) hst)
     (fun k hk hc hu => by
       have hl := (cls_undo (k + 1)).mp hu
       obtain ⟨-, hkf, hPt, hp, hΔ, hfl, hR⟩ := hundo (k + 1) (by omega) hl
@@ -1946,7 +1997,7 @@ theorem sr2_unbounded {P : FunnelParams} {cfg : Cfg} {O : Oracles σ} {seq : ℕ
     | zero => simp [h0.2.2.1]
     | succ n ih =>
       rw [Finset.card_filter, Finset.sum_range_succ, ← Finset.card_filter, ih.1]
-      rcases book_step ((hMA n).major hq) with ⟨e, hadm, hc⟩ | ⟨e, hc⟩ | ⟨e, hc, -⟩
+      rcases book_step ((hMA n).major) with ⟨e, hadm, hc⟩ | ⟨e, hc⟩ | ⟨e, hc, -⟩
       · have := congrArg SqpRestorationGuards.Book.entries e
         simp only [DState.book] at this
         rw [this, ite_eq_left hc]
@@ -2015,7 +2066,7 @@ convergent tail at tolerance zero (`SqpDriverZeroTolWitness.p4_zero_tol`). Toler
 `FunnelStrategy` only; production build only. -/
 theorem sr2_h_tendsto {P : FunnelParams} {cfg : Cfg} {O : Oracles σ} {seq : ℕ → DState σ}
     {leaf : ℕ → Leaf} {ans : ℕ → Ans σ} {K₀ : ℕ} (hv : cfg.Valid) (hΔmax : cfg.Δmax < ⊤)
-    (hPK : PK P cfg.K) (hσA : 0 < cfg.K.σA) (hq : QP_14 O) (hr : RS_22 O)
+    (hPK : PK P cfg.K) (hσA : 0 < cfg.K.σA) (hr : RS_22 O)
     (on : σ.Eqb → Bool) (h0 : Init cfg (seq 0)) (hnn0 : HNN (seq 0))
     (hrun : ∀ k, UMajorRef cfg O (leaf k) (seq k) (.cont (seq (k + 1))) (ans k))
     (heqb : ∀ k, EqbConform on cfg (seq k) (ans k))
@@ -2024,7 +2075,7 @@ theorem sr2_h_tendsto {P : FunnelParams} {cfg : Cfg} {O : Oracles σ} {seq : ℕ
     ∃ ι : ℕ → ℕ, StrictMono ι ∧
       Filter.Tendsto (fun j => (measV (seq (ι j)).ev).θ) Filter.atTop (nhds 0) := by
   obtain ⟨ι, pr, Rs, K₁, hmono, hstep, hcap, -⟩ :=
-    sr2_unbounded hv hΔmax hPK hq hr on h0 hnn0 hrun heqb hreg
+    sr2_unbounded hv hΔmax hPK hr on h0 hnn0 hrun heqb hreg
   obtain ⟨L, hL⟩ := hL1
   exact ⟨ι, hmono, capped_outcome_eventual_gen P cfg.K.σA
     (runLS (fun i => (proj (seq (ι i))).x) pr) hσA (Q := ResumeStep P cfg.rrr) (R := Rs)
@@ -2141,7 +2192,7 @@ capped resume count). Same CONDITIONAL SCHEMA and the same reading as `sr2_unbou
 positive tolerances no run whose iterates converge to a point satisfies the hypotheses. -/
 theorem sr2_last_resume {P : FunnelParams} {cfg : Cfg} {O : Oracles σ} {seq : ℕ → DState σ}
     {leaf : ℕ → Leaf} {ans : ℕ → Ans σ} {K₀ : ℕ} (hv : cfg.Valid) (hΔmax : cfg.Δmax < ⊤)
-    (hPK : PK P cfg.K) (hq : QP_14 O) (hr : RS_22 O) (on : σ.Eqb → Bool)
+    (hPK : PK P cfg.K) (hr : RS_22 O) (on : σ.Eqb → Bool)
     (h0 : Init cfg (seq 0)) (hnn0 : HNN (seq 0))
     (hrun : ∀ k, UMajorRef cfg O (leaf k) (seq k) (.cont (seq (k + 1))) (ans k))
     (heqb : ∀ k, EqbConform on cfg (seq k) (ans k))
@@ -2150,7 +2201,7 @@ theorem sr2_last_resume {P : FunnelParams} {cfg : Cfg} {O : Oracles σ} {seq : �
       ∀ j ≥ K, RefStep (P.strategy P.klvUpdate) cfg.K.σA
         (runLS (fun i => (proj (seq (ι i))).x) pr) (proj (seq (ι j))) (proj (seq (ι (j + 1)))) := by
   obtain ⟨ι, pr, Rs, K₁, hmono, hstep, hcap, hcof⟩ :=
-    sr2_unbounded hv hΔmax hPK hq hr on h0 hnn0 hrun heqb hreg
+    sr2_unbounded hv hΔmax hPK hr on h0 hnn0 hrun heqb hreg
   obtain ⟨K, hK⟩ := eventually_of_count_le cfg.maxEntries hcap
   exact ⟨ι, pr, max K K₁, hmono, hcof, fun j hj =>
     (hstep j (le_trans (le_max_right K K₁) hj)).resolve_right

@@ -1,14 +1,15 @@
 # SQP driver model: the bounds re-pin statements (statements-first)
 
-Status: **UNREVIEWED (statements for review), dated 2026-12-18.** Code pin **`af040ad00`** (final;
-the bounds change is `d172481b1`, followed by `c643734d2` and `af040ad00`, §0); previous pin **`907091f84`** (the v0.2.1 tree). PROCESS rules 1-3 apply to everything below:
-these are statements and hypothesis lists for review, nothing here is proved, and no statement
-may be called proved, closed or a code fact until an independent faithfulness review signs it
-off. **No `.lean` file changed with the first two rounds of this note** (Part A's landing changes
-them; see the Part A paragraph below). The Lean files at `54f1caf19` still describe
-`907091f84`, and every OLD statement below is quoted verbatim from them. Unlike the P3-P5 batch,
-the NEW signatures below have **not** been type-checked against the modules with `sorry` bodies;
-that is the first step after review (§D.4).
+Status (current, 2026-12-18): **Part A PROVED, its statements REVIEWED (statements) and its proofs
+reviewed; Part B PROVED at the commit that adds the Part B paragraph below, its statements REVIEWED
+(statements) 2026-12-18, proofs pending spot review; Part C HELD (statements drafted, UNREVIEWED as
+a Part C batch, expected to change within v0.2.2).** Code pin **`af040ad00`** (final; the bounds
+change is `d172481b1`, followed by `c643734d2` and `af040ad00`, §0); previous pin **`907091f84`**
+(the v0.2.1 tree). PROCESS rules 1-3 apply to everything below; no statement is a code fact. The
+history of this note: its first two rounds were statements for review, with no `.lean` file
+changed and nothing proved; the Lean files at `54f1caf19` described `907091f84`, and every OLD
+statement below is quoted verbatim from them. The NEW signatures of Parts A and B were type-checked
+by their landings (they are the proved statements, with the dated departures listed below).
 
 **Fix round 2026-12-18 after statement review.** The statement review (2026-12-18) returned
 SIGNOFF no with five blockers on Parts A and B (A1, A2, B1-B5), a quarantine note on Part C and
@@ -26,12 +27,13 @@ F1 witness rebuilt on a partially clamped step; §B.7); the **Part C quarantine*
 (§A.3); a witness of an ACTIVE floor (§A.5); the independence re-check (§D.1); and the code pin
 moved to the final commit `af040ad00` with the final anchor pass (§0, §0.1). Items the grep
 found that the review did not list are marked "NOT in the review" in §E and collected in §D.3.
-Everything below remains **UNREVIEWED**; a scoped re-review of the added and restated items
-follows (PROCESS rule 2).
+At the time of that round everything below was **UNREVIEWED**; the scoped re-review (2026-12-18)
+then signed off the statements of Parts A and B (the status line above gives the current state).
 
 **Part A: PROVED (Lean) at the commit that adds this paragraph (2026-12-18); statements REVIEWED
-(statements) 2026-12-18 by the scoped re-review; proofs pending spot review.** Parts B and C stay
-as above (Part B's statements REVIEWED 2026-12-18, not yet proved; Part C held, see §D.1). Part A
+(statements) 2026-12-18 by the scoped re-review; proofs pending spot review** (since reviewed).
+At the Part A landing Part B's statements were REVIEWED and not yet proved (Part B's paragraph
+below gives its landing); Part C is held, see §D.1. Part A
 lands with these dated departures from the approved text, each stated in place:
 1. `member_of_commit_or_resume` gains `hm : Mirror s` (§A.4): **changed after statement review
    (2026-12-18), re-read pending.** Without it the statement is false (counterexample in §A.4).
@@ -56,6 +58,64 @@ lands with these dated departures from the approved text, each stated in place:
    applications, §A.5).
 6. The full-step gap of item 1 was checked against every other Part A and Part B statement whose
    argument could rely on "`Regime5` excludes full-step commits" (§A.4, "The full-step check").
+
+**Part B: PROVED (Lean) at the commit that adds this paragraph (2026-12-18); statements REVIEWED
+(statements) 2026-12-18 by the scoped re-review; proofs pending spot review.** Every Part B item of
+§B and of the edit list (§E, Appendix E.A) is in the tree: `stepP`, `Chg`, `xTrialB`, `qsV` and the
+four `Ans` fields (`zeroed`, `predT`, `predF1`, `predFl`) in `SqpDriver`; the changed `mainCtx`,
+`F1gate`, `f1Ctx`, `verdictPipe` (signature kept), `AnsOk` (the restated F1 and main clauses, BX-8
+last), `Major`, `finish`, `brNF`, the four `major_*_iff`; `ClampExact`, `RS_23`, `BoxConform`
+(`b2out`, `sr` on `xTrialB`) and the box chain in `SqpDriverBox`; `ConformAt`, `trialVal`,
+`predVal`, `HonestRL`, the interim [Hyp] `PlainProj` (in `SqpDriverP5Zero`) and every restated
+lemma; the witnesses (W-B1 on `bxSig`, `ClampExact` on `bxSig` and `wSig`, RS-23 on the P2 run).
+Part C is held: no Part C definition or theorem is in the tree. Part B lands with these dated
+departures from the approved text, each stated in place:
+1. **`hq : QP_14 O` dropped as unused (2026-12-18)** from `accept_has_step` (the note had it
+   renamed `_hq`) and, since each in turn then carries it unused, from every statement that
+   threaded it: 28 statements, including the Part A statement `regime5_combined_count` (hq dropped
+   in Part B; its Part A proof review covered the version with hq) and the P2 statements
+   `stay_run_bounded(_sharp)`. Appendix E.B lists them, each with its line at `e9b0c1f05` and at
+   this commit; each differs from its `e9b0c1f05` text by exactly that binder (a mechanical check,
+   whitespace-normalized), except `qsE_pred_none`, `p5_reject`, `sr2_zero_dichotomy` and
+   `regime5_not_converge`, whose other changes are the §B.4 restatements.
+2. **`runMajor_box` drops `hq : QpStepIn B η O` and `hηε : η ≤ ε` as unused (2026-12-18).** The
+   commits are clamps or the post-dispatch point, so the engine rows no longer carry the box. The
+   same two binders (and the implicit `η`) become unused in `box_step_of`, `box_term_of`,
+   `box_reach_of` and are dropped there, and `hεq : εQP * S ≤ ε` becomes unused and is dropped in
+   the ε-statements `box_step`, `box_term`, `box_reach`, `box_run_prefix`, `resume_inBox`,
+   `hFull_le_reach` (`SqpDriverBox`) and `sub_box_reach`, `returned_inBox` (`SqpDriverDepth1`).
+   §B.4 had kept these statements' text ("they stay as hypotheses so that the statements read as
+   reviewed"); the drop follows the unused-hypothesis rule. Appendix E.B lists them. Still read but
+   no longer NEEDED (disclosed, not changed): `QpBox` is read by the ε-statements only for its
+   QP-15 component, and `hεt : boxTol cfg ≤ ε` only to discharge `ContBox`'s failure-step
+   disjunct, which no major produces after the re-pin (`runMajor_boxInv`).
+3. **`stepP_inStep` drops `hδ : 0 ≤ δ` as unused (2026-12-18).** For `δ < 0` the hypotheses force
+   `stepP σ x v = v` (the step lies strictly inside the step box, so BX-1 keeps `x + v` strictly
+   inside the box and nothing is clamped); the per-coordinate argument (`coord_step`) covers both
+   signs without it.
+4. **New helper (approved): `runMajor_boxInv`**, `runMajor_box` without the engine rows,
+   concluding `BoxInv` for the continuing state (through the new definition `OutInv` and the
+   helper `resto_inv`); `runMajor_box` is DERIVED from it, so the box step has one proof, and
+   `box_reach_exact` is proved from it. Other helpers, each with an audit entry:
+   `ereal_max_coe`, `ereal_min_coe`, `coord_step`, `coord_perturb` (the coordinate arithmetic of
+   `stepP_inStep` and `stepP_perturb`), `resto_cont_inBox` (of `resume_inBox_exact`),
+   `boxViol_sum_le` (the common core of `hFull_le_reach` and `h_eq_full_reach`), `bx8_of_isSome`
+   (the witnesses' route to BX-8); the witness lemmas `bx_clampExact`, `bx_evTB`, `bx_xT_eq`,
+   `bx_rs23`, `p3_exact_repin`, `f1_clamp`, `f1_branch`, `f1_C0`, `f1_majorAns`, `f1_projection`,
+   `w_clampExact`, `w_clamp_trial`.
+5. **Placement.** `stepP`, `Chg`, `xTrialB`, `qsV` in `SqpDriver`; `ClampExact`, `RS_23` and the
+   §B.3/§B.4/§B.5 theorems in `SqpDriverBox`, except `commitPoint_shape`, which reads `MajorAns`
+   and sits after it in `SqpDriverSr2`; `PlainProj` beside `HonestRL` in `SqpDriverP5Zero`.
+   `SqpDriverBoxModel` now imports `SqpDriverSr2` to apply `commitPoint_shape` to W-B1.
+6. **Witness statements.** `f1_judge` states the width with the verdict
+   (`(f1J …).1 = .acceptH ∧ (f1J …).2.2.τ = 101/2`); `f1_inBoxTol_witness` keeps its name and is
+   restated as the non-vacuity of `failureStep_inBox_exact` on W-B1 (`f1S1.x = bpt 1 ∧
+   InBoxε bxB 0 f1S1.x`); `f1_projection` gathers W-B1's readings. `qsV`'s binders are written
+   `_cfg`, `_s` (its Part B value reads neither; the convention of `RS_10`'s `_O`).
+7. **Retired and renamed** (audit entries removed under PROCESS rule 10): `exact_box_refuted_at_F1`
+   (DELETED; restated as the historical `exact_box_refuted_at_F1_v021`, RULE-LEVEL, on the old
+   numbers) and `failureStep_inBoxTol` (renamed `failureStep_inBox_exact`, its entry appended).
+   No declaration of either old name remains in the tree.
 
 Abbreviations (anchors at `af040ad00` unless marked otherwise; final anchor pass done in the fix
 round, §0.1):
@@ -599,7 +659,8 @@ Why: `ResumeStep` re-bases by `floorRebase`; for `τ < h_r`, `floorRebase τ h_r
 (`floorRebase_of_gt`). The old second conjunct (the resumed point lies outside) is FALSE at
 `af040ad00`. RULE-LEVEL, as before.
 
-**Changed: `SqpDriverP5Count.regime5_combined_count`** (P5Count:1097-…). The hypothesis at
+**Changed: `SqpDriverP5Count.regime5_combined_count`** (P5Count:1097-…). (**hq dropped in Part B; its Part A proof review covered the version
+with hq**: `hq : QP_14 O` dropped as unused at the Part B landing, 2026-12-18, Appendix E.B.) The hypothesis at
 P5Count:1130, OLD (verbatim):
 
 ```lean
@@ -719,16 +780,26 @@ every resume" says "after every restoration resume".
   `gate_floor_inactive` or `reductionArm_of_memberF` (the requester is outside, `h_e = ½ > τ`):
   those are exercised on the P2 run's own resumes (`p4_prefix_run`, inactive branch).
 - `regime5_combined_count` (changed): re-applied on the 1-D tolerance-zero witness
-  (`SqpDriverZeroTolWitness`) and the 2-D content witness (`SqpDriverP5Witness2DApply`), which
-  supply `hmem` at every stretch start today; they supply it at `a = 0` only after the change.
-  Neither run has a resume, so the `c.resumes` half of `member_of_commit_or_resume` is exercised
-  only through the P2 run.
+  (`SqpDriverZeroTolWitness`) and the 2-D content witness (`SqpDriverP5Witness2DApply`).
+  **Corrected 2026-12-18 (Part A proof review, rider R3):** this bullet said both witnesses supply
+  `hmem`; the 1-D witness does not exercise the count: `p5b_zero_tol` and `p5b_zero_tol_reach`
+  (`SqpDriverZeroTolWitness.lean:771-773`, `807-809` at the Part A landing) discard its count
+  conjunct. Only the 2-D witness (`p5_w2_regime5_combined_reach`, stretches `a ≤ b ≤ 3`) exercises
+  the count, and it also exercises the derived branch of `member_of_commit_or_resume` for
+  `a = 1..3`. Neither run has a resume, so the `c.resumes` half of `member_of_commit_or_resume` is
+  exercised only through the P2 run. (`hq : QP_14 O` was dropped from `regime5_combined_count` in
+  Part B, Appendix E.B; its Part A proof review covered the version with `hq`.)
 - New hypothesis `hκ : 0 ≤ κ` (trimmed, rider 1): the shipped `κ = 0.5` (FH) satisfies it;
   `cmK` does (`κ = ½`).
 
 ---
 
 ## B. Part B: the exact box
+
+**Status: PROVED (Lean), 2026-12-18; statements REVIEWED (statements) 2026-12-18; proofs pending
+spot review.** The statements below are the reviewed text; the landing's dated departures (the
+unused hypotheses dropped, the helpers, the placement) are listed in the Part B paragraph at the
+head of this note and in Appendix E.B.
 
 Part B reads the P1 model, `BoxSig`, `BoxConform`, `MajorBox`, `ClampSpec` and two **interface
 names** that Part C instantiates (§D.1): `qsV cfg s a`, the answer the verdict pipeline routes on,
@@ -1014,7 +1085,10 @@ theorem commitPoint_shape (h : MajorAns cfg O c s (.cont s') a) (hc : c.commits 
 | `stepP_inStep`, `stepP_perturb` | PROVED-later (ℝ/EReal arithmetic, reads BX-1, BX-3′) |
 | `commitPoint_shape` | PROVED-later (transcription) |
 
-**`stepP_inStep` (review B1).** As drafted (without `hne`) it is FALSE at `δ > 0`. The statement
+**`stepP_inStep` (review B1).** (At the Part B landing, 2026-12-18, `hδ : 0 ≤ δ` is **dropped as
+unused**: for `δ < 0` the hypotheses force `stepP σ x v = v`, since `v` lies strictly inside the step
+box, BX-1 keeps `x + v` strictly inside the box and nothing is clamped; Appendix E.B.) As drafted
+(without `hne`) it is FALSE at `δ > 0`. The statement
 review's counterexample: one coordinate, `lb = −10`, `ub = 0`, `x = 0`, step box `lo = 1.5δ`,
 `up = 0` (the model admits an empty step box; BX-1 holds since `lb ≤ x + lo` and `x + up ≤ ub`);
 `v = 0.75δ` lies in `[lo − δ, up + δ]`, `x + v > ub`, so the clamp gives `stepP = 0 < lo − δ =
@@ -1063,7 +1137,9 @@ theorem accept_inBox_of {ε : ℝ} {k : AcceptKind} {s s' : DState σ} (hε : 0 
 main point `xTrialB` (a clamp, or `hD`); QP-15 and `hok` give the routed step `v` that BX-5 reads.
 The engine rows (`QpStepIn`, `η`) leave it. `accept_inBox_of` gets `hD` from `hs` through the
 prelude and the build (`prelude_box`, `build_inv`, which read `hcl` and BX-4). `runMajor_box`
-keeps its statement (its `hq`, `hηε` stay, unused after the re-pin) and passes `hD := hD.1`; its
+keeps its statement (its `hq`, `hηε` stay, unused after the re-pin; **dropped as unused
+(2026-12-18)** at the Part B landing instead, and `runMajor_box` is derived from the approved helper
+`runMajor_boxInv`; Appendix E.B) and passes `hD := hD.1`; its
 `.f1` case uses the clamp (`ClampSpec` and `inBoxε_mono hε`) in place of `f1_inBoxTol`, which
 stays true of `x + v` and is no longer consumed.
 **Changed: `accept_inBox`** (SqpDriverBox:1053-1055). OLD:
@@ -1157,7 +1233,10 @@ theorem h_eq_full_reach {s₀ s : DState σ} (hcl : ClampSpec B) (h15 : QP_15 O)
 
 **Unchanged in text, still true, proofs re-routed** (the commits are clamps, so the engine rows
 are no longer what carries the box; they stay as hypotheses so that the statements read as
-reviewed): `resume_inBox`, `rollback_inBox`, `box_step`, `box_term`, `box_reach`,
+reviewed; at the Part B landing `hεq : εQP * S ≤ ε`, unused once `runMajor_box` dropped its engine
+rows, is **dropped as unused (2026-12-18)** from `resume_inBox`, `box_step`, `box_term`,
+`box_reach`, `box_run_prefix`, `hFull_le_reach`, `sub_box_reach` and `returned_inBox`, Appendix
+E.B; the rest of their text is kept): `resume_inBox`, `rollback_inBox`, `box_step`, `box_term`, `box_reach`,
 `box_reach_boxTol`, `box_run_prefix`, `hFull_le_reach` (SqpDriverBox), and in P3b `sub_box_reach`,
 `returned_inBox`, `subChain_inBox`, `rs19_of_subRefines`, `box_reach_depth1`,
 `box_reach_depth1_head` (SqpDriverDepth1). The internal helpers `runMajor_box`, `box_step_of`,
@@ -1229,10 +1308,12 @@ theorem qsE_pred_none (hok : AnsOk cfg O s a) (hP : Popt0 cfg s a) :
 
 `v1_accepts_step` and `verdictPipe_xT` are generic in the pipeline's two states, so they read
 `qsE a` (= `qsV cfg s a` in Part B; `verdictPipe` keeps its signature, B.1). `qsE_pred_none` is
-BX-8 read off `AnsOk` and drops `hq : QP_14 O`. `accept_has_step` (Cases:109-111) keeps its
-statement text; its `hq : QP_14 O` becomes unused (renamed `_hq`; QP-14 is then read by no
-theorem, Part C's QP-14 row), so `runMajor_sound`, `MajorAns.major` and every statement that
-threads `QP_14 O` keep their text.
+BX-8 read off `AnsOk` and drops `hq : QP_14 O`. `accept_has_step` (Cases:109-111): its
+`hq : QP_14 O` becomes unused (QP-14 is then read by no theorem, Part C's QP-14 row). This note
+first renamed it `_hq` so that no consumer's statement changed; **dropped as unused (2026-12-18)**
+instead, at the Part B landing, and with it `hq : QP_14 O` from every statement that threaded it
+(`runMajor_sound`, `MajorAns.major`, `MajorBox.major`, `MajorEqb.major` and their consumers; the
+full list, with the mechanical binder-only check, is Appendix E.B).
 
 `SqpDriverP5.p5_reject` (P5:418-430), OLD (conclusion):
 
@@ -2104,8 +2185,9 @@ Each is stated in full where it is applied. The list has **14 items** (count cor
     would have changed the text of 52 lines; the pipeline keeps its signature and reads `qsE a`
     (= `qsV` in Part B) (§B.1).
 11. **`trialVal`** gains `cfg` to read `qsV` (§B.1).
-12. **`accept_has_step`**'s `hq : QP_14 O` becomes unused once BX-8 replaces QP-14; it is kept
-    (renamed `_hq`) so that no consumer's statement changes (§B.4).
+12. **`accept_has_step`**'s `hq : QP_14 O` becomes unused once BX-8 replaces QP-14; this round
+    kept it (renamed `_hq`) so that no consumer's statement changed (§B.4); **dropped as unused
+    (2026-12-18)** at the Part B landing, with the chain of Appendix E.B.
 13. **Attribution**: Witness2DApply:786-793 are in `p5_w2_zero_tol`'s proof, not `d2Z_kind`'s.
 14. **The SOC step is guarded** (S:12066 at `af040ad00`, the optimal-answer guard before its status
     check), so BX-6's finiteness premise holds for every step the projection receives (§B.2).
@@ -2114,12 +2196,12 @@ Each is stated in full where it is applied. The list has **14 items** (count cor
 
 | | Part A | Part B | Part C | Total |
 |---|---|---|---|---|
-| New theorems | 20 (the 15 of the first draft; `reductionArm_of_memberF`, `reduction_theorem1_floor`, `resumeStep_reductionArmF`, `resumeStep_reductionArmF_runLS`; the witness `p4_floor_active`); landed 2026-12-18 with 15 witness lemmas more (`p4_floor_active_apply` and the 14 helpers of W-A1, §A.5): 35 new audit entries | 11 | 9 (the 8 of the first draft; `plainProj_of_qp17`) | 40 (55 with Part A's witness lemmas) |
-| Changed theorems (statement text) | 4 (`resumeStep_widens`, `regime5_combined_count`, `hvenResume_cases`, `resto_shape`) | 32 (`accept_inBox`, `accept_inBox_exact`, `failureStep_inBoxTol` → `failureStep_inBox_exact`, `box_reach_exact`, `xT_inBox`, `accept_inBox_of`, `pipe_xT`, `vOut_plain`, `vOut_plainS`, `vOut_zero`, `v1_accepts_step`, `verdictPipe_xT`, `qsE_pred_none`, `p5_reject`, `prefix_core`, `vOut_zeroStep`, `plain_commit_step`, `zero_step_leaf`, `plain_commit_step_floor_core`, `plain_commit_step_floor`, `plain_commit_move`, `sr2_zero_dichotomy`, `zero_dichotomy_not_converge`, `regime5_not_converge`, the four `major_*_iff`; the B5 witness lemmas `f1_g`, `f1_judge`, `f1_major`, `f1_inBoxTol_witness`) | 16 re-changed: 7 interim forms (`zero_step_leaf`, `plain_commit_step_floor_core`, `plain_commit_step_floor`, `plain_commit_move`, `sr2_zero_dichotomy`, `zero_dichotomy_not_converge`, `regime5_not_converge`: Part B's interim forms restated again) and 9 **restated by Part C** (rider R1, 2026-12-18; no new interface name): `pipe_xT`, `vOut_plain`, `vOut_plainS`, `vOut_zero`, `v1_accepts_step`, `verdictPipe_xT`, `vOut_zeroStep`, `plain_commit_step` (all in Part B's list) and `major_eqbHandoffZero_iff` (not changed by Part B) | 37 distinct (36 before rider R1) |
+| New theorems | 20 (the 15 of the first draft; `reductionArm_of_memberF`, `reduction_theorem1_floor`, `resumeStep_reductionArmF`, `resumeStep_reductionArmF_runLS`; the witness `p4_floor_active`); landed 2026-12-18 with 15 witness lemmas more (`p4_floor_active_apply` and the 14 helpers of W-A1, §A.5): 35 new audit entries | 11; landed 2026-12-18 (PROVED) with 23 more: `failureStep_inBox_exact` (the rename), `exact_box_refuted_at_F1_v021`, and 21 helpers and witness lemmas (the Part B paragraph, item 4): 34 new audit entries | 9 (the 8 of the first draft; `plainProj_of_qp17`) | 40 (55 with Part A's witness lemmas; 78 with Part B's landing entries) |
+| Changed theorems (statement text) | 4 (`resumeStep_widens`, `regime5_combined_count`, `hvenResume_cases`, `resto_shape`) | 32 (`accept_inBox`, `accept_inBox_exact`, `failureStep_inBoxTol` → `failureStep_inBox_exact`, `box_reach_exact`, `xT_inBox`, `accept_inBox_of`, `pipe_xT`, `vOut_plain`, `vOut_plainS`, `vOut_zero`, `v1_accepts_step`, `verdictPipe_xT`, `qsE_pred_none`, `p5_reject`, `prefix_core`, `vOut_zeroStep`, `plain_commit_step`, `zero_step_leaf`, `plain_commit_step_floor_core`, `plain_commit_step_floor`, `plain_commit_move`, `sr2_zero_dichotomy`, `zero_dichotomy_not_converge`, `regime5_not_converge`, the four `major_*_iff`; the B5 witness lemmas `f1_g`, `f1_judge`, `f1_major`, `f1_inBoxTol_witness`); at the landing (2026-12-18) 36 more statements lose an unused hypothesis (Appendix E.B: 24 `hq : QP_14 O` beyond the 4 above that also drop it, among them `accept_has_step` and Part A's `regime5_combined_count`; the 4 internal `runMajor_box` family; 8 `hεq`), and the new `stepP_inStep` drops `hδ` | 16 re-changed: 7 interim forms (`zero_step_leaf`, `plain_commit_step_floor_core`, `plain_commit_step_floor`, `plain_commit_move`, `sr2_zero_dichotomy`, `zero_dichotomy_not_converge`, `regime5_not_converge`: Part B's interim forms restated again) and 9 **restated by Part C** (rider R1, 2026-12-18; no new interface name): `pipe_xT`, `vOut_plain`, `vOut_plainS`, `vOut_zero`, `v1_accepts_step`, `verdictPipe_xT`, `vOut_zeroStep`, `plain_commit_step` (all in Part B's list) and `major_eqbHandoffZero_iff` (not changed by Part B) | 37 distinct (36 before rider R1) |
 | Changed in meaning only, named in §A/§B | 8 (`sq1_combined_count`, `sq1_combined_bound`, the three `sr2_tail_*`, `extract_hvenCritRun`, the two `sqp_capped_resume_outcome_*`) | 0 | 0 | 8 (all 49 in §E) |
-| Retired (restated or replaced) | 2 (`resumeStep_reductionArm`, `resumeStep_reductionArm_runLS`; DELETED at the Part A landing, audit entries removed) | 1 (`exact_box_refuted_at_F1` → `exact_box_refuted_at_F1_v021`) | 0 | 3 |
+| Retired (restated or replaced) | 2 (`resumeStep_reductionArm`, `resumeStep_reductionArm_runLS`; DELETED at the Part A landing, audit entries removed) | 1 (`exact_box_refuted_at_F1` → `exact_box_refuted_at_F1_v021`; DELETED at the Part B landing, audit entry removed), and the rename `failureStep_inBoxTol` → `failureStep_inBox_exact` (old entry removed, new appended) | 0 | 3 |
 | Relabelled theorems | 10 (`gate_rebase_bound`, `gate_contract`, `gate_widen_iff`, `gate_uniform_iff`, `clamp_gate`, `flCut_gate`, `flCut_gate_eq`, `gate_implies_klvExit` as facts of Eq. (13) alone; `reduction_run_never_widens`, `reduction_theorem1` as the 0.2.1 resume) | 2 (`box_reach_boxTol`, `hFull_le_reach`, superseded) | 0 | 12 |
-| New definitions | 4 (`admit`, `floorRebase`, `ReductionArmF`, `Member`) | 7 (`stepP`, `Chg`, `ClampExact`, `xTrialB`, `qsV`, `RS_23`, the interim `PlainProj`) and 4 `Ans` fields | as C.6 | — |
+| New definitions | 4 (`admit`, `floorRebase`, `ReductionArmF`, `Member`) | 7 (`stepP`, `Chg`, `ClampExact`, `xTrialB`, `qsV`, `RS_23`, the interim `PlainProj`) and 4 `Ans` fields; at the landing the helper definition `OutInv` | as C.6 | — |
 | Changed definitions | 6 (`resumeState`, `ResumeStep`, `HvenResume`, `CritPrefix`, `HvenCritRun`, `ResW`) | 13 (`mainCtx`, `F1gate`, `f1Ctx`, `verdictPipe`, `Major`, `finish`, `brNF`, `AnsOk`, `BoxConform`, `ConformAt`, `trialVal`, `predVal`, `HonestRL`) and the witness state `f1S1` | as C.6 | — |
 | Relabelled definitions | 1 (`ReductionArm`, the 0.2.1 arm) | 3 (`EngineExactBox`, `boxTol`, `runTol`) | 0 | 4 |
 
@@ -2351,7 +2433,7 @@ declaration's hits in its file at `54f1caf19`.
 | SqpDriverCases | `verdictPipe_xT` | 65,66,67,68,69,70,72,73,74,75,78,79 | `.pred`, `.xT`, `verdictPipe` | C | B | hypothesis on `predT` (B3) |
 | SqpDriverCases | `qsE_pred_none` | 87 | `.pred` | C | B | restated on BX-8; drops `hq` (B3) |
 | SqpDriverCases | `accept_has_step (doc)` | 100c | `.xT` | P | B | docstring: the obligation is now BX-8, not QP-14 |
-| SqpDriverCases | `accept_has_step` | 110,111 | `.xT`, `verdictPipe` | P | B | statement text kept; `hq` becomes unused (renamed `_hq`); reads BX-8 through `qsE_pred_none` |
+| SqpDriverCases | `accept_has_step` | 110,111 | `.xT`, `verdictPipe` | P | B | `hq` becomes unused (this round: renamed `_hq`, statement text kept); **dropped as unused (2026-12-18)** at the Part B landing, with the chain of Appendix E.B; reads BX-8 through `qsE_pred_none` |
 | SqpDriverCases | `sound_nf` | 169 | `.pred` | P | B | proof text `a.qs.pred` → `a.predFl` |
 | SqpDriverCases | `sound_verdict` | 225,231,239 | `.pred`, `.xT` | M | B | reads `ctx.pred` (`predT`) and the X2/X3 candidate `xT` |
 | SqpDriverDepth1 | `SO_3 (doc)` | 60c | `+ v)`, `x + v` | U | B | FP-6/`BoxConform` docstrings; the `fl(x + v)` note relabelled "at `907091f84`" |
@@ -2835,3 +2917,65 @@ declaration's hits in its file at `54f1caf19`.
 | SqpDriverZeroTolWitness | `z_reg5` | 671 | `vOut_plain` | P | B | unfold `mainCtx`/`ConformAt`; prove the restated `AnsOk`; read the restated `vOut_plain` |
 | SqpDriverZeroTolWitness | `p5b_zero_tol` | 771 | `regime5_combined_count` | M | A,B | `ResumeStep`/`CritPrefix`/`TrialConformN` changed; re-run |
 | SqpDriverZeroTolWitness | `p5b_zero_tol_reach` | 807 | `regime5_combined_count` | M | A,B | `ResumeStep`/`CritPrefix`/`TrialConformN` changed; re-run |
+
+## Appendix E.B Hypotheses dropped as unused at the Part B landing (2026-12-18)
+
+Each statement below loses the named binder, **dropped as unused (2026-12-18)**. The rule: a
+statement carries only what it needs. `accept_has_step`'s `hq : QP_14 O` became unused once BX-8
+replaced QP-14 (§B.4); each statement that threaded it then carried it unused in turn. `runMajor_box`'s
+engine rows became unused once every commit is a clamp or the post-dispatch point; its three
+internal callers then carried them unused, and the ε-statements carried `hεq` unused.
+`stepP_inStep` (new) drops the reviewed statement's `hδ`.
+
+**The mechanical check.** For each statement, its text at `e9b0c1f05` (from `theorem` to `:=`),
+whitespace-normalized and with the binder removed (and, for the `runMajor_box` family, the implicit
+`η`), equals its text at this commit, except the four marked, whose other changes are the §B.4
+restatements (BX-8 on `qsV`/`predT`; the interim `hpp : PlainProj`). Each call site differs by exactly
+the dropped argument (`hq`, a witness's `*_qp14`, `(qpStepIn_of_qpBox hq)`, `hηε`, `(mul_one εW).le`).
+Docstrings that named the dropped hypothesis say so in place. The witnesses `cm_qp14`, `rf_qp14`,
+`lf_qp14`, `z_qp14`, `d2_qp14`, `w_qp14` and `bx_qp14` (QP-14 holds of each family) are kept; no
+theorem consumes them now.
+
+| Statement | Dropped | At `e9b0c1f05` | At this commit | Check |
+|---|---|---|---|---|
+| `MajorBox.major` | `hq : QP_14 O` | SqpDriverBox.lean:367 | SqpDriverBox.lean:413 | dropped as unused (2026-12-18); binder-only |
+| `qsE_pred_none` | `hq : QP_14 O` | SqpDriverCases.lean:86 | SqpDriverCases.lean:90 | dropped as unused (2026-12-18); binder + also restated on BX-8 (sheet B.4: drops hq; conclusion on qsV/predT) |
+| `accept_has_step` | `hq : QP_14 O` | SqpDriverCases.lean:109 | SqpDriverCases.lean:112 | dropped as unused (2026-12-18); binder-only |
+| `sound_verdict` | `hq : QP_14 O` | SqpDriverCases.lean:219 | SqpDriverCases.lean:222 | dropped as unused (2026-12-18); binder-only |
+| `sound_past` | `hq : QP_14 O` | SqpDriverCases.lean:248 | SqpDriverCases.lean:251 | dropped as unused (2026-12-18); binder-only |
+| `sound_qp` | `hq : QP_14 O` | SqpDriverCases.lean:279 | SqpDriverCases.lean:282 | dropped as unused (2026-12-18); binder-only |
+| `runMajor_sound` | `hq : QP_14 O` | SqpDriverCases.lean:329 | SqpDriverCases.lean:332 | dropped as unused (2026-12-18); binder-only |
+| `runMajor_cases` | `hq : QP_14 O` | SqpDriverCases.lean:585 | SqpDriverCases.lean:588 | dropped as unused (2026-12-18); binder-only |
+| `p5_reject` | `hq : QP_14 O` | SqpDriverP5.lean:426 | SqpDriverP5.lean:433 | dropped as unused (2026-12-18); binder + also restated on predT/qsV (sheet B.4, review B3) |
+| `radInv_step` | `hq : QP_14 O` | SqpDriverP5.lean:610 | SqpDriverP5.lean:617 | dropped as unused (2026-12-18); binder-only |
+| `p5_stay` | `hq : QP_14 O` | SqpDriverP5.lean:638 | SqpDriverP5.lean:645 | dropped as unused (2026-12-18); binder-only |
+| `p5_run_inv` | `hq : QP_14 O` | SqpDriverP5.lean:707 | SqpDriverP5.lean:714 | dropped as unused (2026-12-18); binder-only |
+| `extract_prefix` | `hq : QP_14 O` | SqpDriverP5.lean:778 | SqpDriverP5.lean:785 | dropped as unused (2026-12-18); binder-only |
+| `regime5_fStretch_count` | `hq : QP_14 O` | SqpDriverP5Count.lean:1036 | SqpDriverP5Count.lean:1036 | dropped as unused (2026-12-18); binder-only |
+| `regime5_combined_count` | `hq : QP_14 O` | SqpDriverP5Count.lean:1167 | SqpDriverP5Count.lean:1167 | dropped as unused (2026-12-18); binder-only (Part A statement; hq dropped in Part B; its Part A proof review covered the version with hq) |
+| `extract_hvenCritRun` | `hq : QP_14 O` | SqpDriverP5Inf.lean:547 | SqpDriverP5Inf.lean:552 | dropped as unused (2026-12-18); binder-only |
+| `sr2_zero_dichotomy` | `hq : QP_14 O` | SqpDriverP5Zero.lean:331 | SqpDriverP5Zero.lean:382 | dropped as unused (2026-12-18); binder + also gains the interim [Hyp] hpp (PlainProj) (sheet B.4) |
+| `regime5_plain_recur` | `hq : QP_14 O` | SqpDriverP5Zero.lean:495 | SqpDriverP5Zero.lean:558 | dropped as unused (2026-12-18); binder-only |
+| `regime5_not_converge` | `hq : QP_14 O` | SqpDriverP5Zero.lean:594 | SqpDriverP5Zero.lean:659 | dropped as unused (2026-12-18); binder + also gains the interim [Hyp] hpp (PlainProj) (sheet B.4) |
+| `MajorAns.major` | `hq : QP_14 O` | SqpDriverSr2.lean:948 | SqpDriverSr2.lean:949 | dropped as unused (2026-12-18); binder-only |
+| `sr2_prefix` | `hq : QP_14 O` | SqpDriverSr2.lean:1437 | SqpDriverSr2.lean:1488 | dropped as unused (2026-12-18); binder-only |
+| `phi_stay_lt` | `hq : QP_14 O` | SqpDriverSr2.lean:1652 | SqpDriverSr2.lean:1703 | dropped as unused (2026-12-18); binder-only |
+| `sr2_unbounded` | `hq : QP_14 O` | SqpDriverSr2.lean:1742 | SqpDriverSr2.lean:1793 | dropped as unused (2026-12-18); binder-only |
+| `sr2_h_tendsto` | `hq : QP_14 O` | SqpDriverSr2.lean:2016 | SqpDriverSr2.lean:2067 | dropped as unused (2026-12-18); binder-only |
+| `sr2_last_resume` | `hq : QP_14 O` | SqpDriverSr2.lean:2142 | SqpDriverSr2.lean:2193 | dropped as unused (2026-12-18); binder-only |
+| `MajorEqb.major` | `hq : QP_14 O` | SqpDriverStay.lean:405 | SqpDriverStay.lean:406 | dropped as unused (2026-12-18); binder-only |
+| `stay_run_bounded_sharp` | `hq : QP_14 O` | SqpDriverStay.lean:674 | SqpDriverStay.lean:675 | dropped as unused (2026-12-18); binder-only |
+| `stay_run_bounded` | `hq : QP_14 O` | SqpDriverStay.lean:706 | SqpDriverStay.lean:707 | dropped as unused (2026-12-18); binder-only |
+| `runMajor_box` | `hq : QpStepIn B η O; hηε : η ≤ ε (and the implicit η)` | SqpDriverBox.lean:924 | SqpDriverBox.lean:1209 | dropped as unused (2026-12-18); binder-only |
+| `box_step_of` | `hq : QpStepIn B η O; hηε : η ≤ ε (and the implicit η)` | SqpDriverBox.lean:1128 | SqpDriverBox.lean:1376 | dropped as unused (2026-12-18); binder-only |
+| `box_term_of` | `hq : QpStepIn B η O; hηε : η ≤ ε (and the implicit η)` | SqpDriverBox.lean:1152 | SqpDriverBox.lean:1401 | dropped as unused (2026-12-18); binder-only |
+| `box_reach_of` | `hq : QpStepIn B η O; hηε : η ≤ ε (and the implicit η)` | SqpDriverBox.lean:1170 | SqpDriverBox.lean:1421 | dropped as unused (2026-12-18); binder-only |
+| `box_step` | `hεq : εQP * S ≤ ε` | SqpDriverBox.lean:1146 | SqpDriverBox.lean:1394 | dropped as unused (2026-12-18); binder-only |
+| `box_term` | `hεq : εQP * S ≤ ε` | SqpDriverBox.lean:1164 | SqpDriverBox.lean:1414 | dropped as unused (2026-12-18); binder-only |
+| `box_reach` | `hεq : εQP * S ≤ ε` | SqpDriverBox.lean:1186 | SqpDriverBox.lean:1437 | dropped as unused (2026-12-18); binder-only |
+| `box_run_prefix` | `hεq : εQP * S ≤ ε` | SqpDriverBox.lean:1207 | SqpDriverBox.lean:1458 | dropped as unused (2026-12-18); binder-only |
+| `resume_inBox` | `hεq : εQP * S ≤ ε` | SqpDriverBox.lean:1116 | SqpDriverBox.lean:1319 | dropped as unused (2026-12-18); binder-only |
+| `hFull_le_reach` | `hεq : εQP * S ≤ ε` | SqpDriverBox.lean:1248 | SqpDriverBox.lean:1540 | dropped as unused (2026-12-18); binder-only |
+| `sub_box_reach` | `hεq : εQP * S ≤ ε` | SqpDriverDepth1.lean:125 | SqpDriverDepth1.lean:126 | dropped as unused (2026-12-18); binder-only |
+| `returned_inBox` | `hεq : εQP * S ≤ ε` | SqpDriverDepth1.lean:143 | SqpDriverDepth1.lean:145 | dropped as unused (2026-12-18); binder-only |
+| `stepP_inStep` | `hδ : 0 ≤ δ` | (new in Part B; reviewed statement) | SqpDriverBox.lean:534 | dropped as unused (2026-12-18) from the reviewed statement |

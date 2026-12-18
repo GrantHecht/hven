@@ -56,7 +56,8 @@ Exact real arithmetic throughout, as in the rest of the development.
 changed).** Every `sqp_solver.cpp` citation in this module drifted between the two pins
 (+95 to +215 lines), as did `sqp_options.h:541-555` (now `:530-544`) and
 `sqp_options_fields.h:388-398` (now `:362-372`); `restoration.h:129-132`, `funnel.cpp:58-60`,
-`funnel.cpp:129`, `funnel.h:110` and `funnel.h:113` did not move. Each citation was located by
+`funnel.cpp:129` (the re-base; `funnel.cpp:133` at `af040ad00`, re-anchored 2026-12-18),
+`funnel.h:110` and `funnel.h:113` did not move. Each citation was located by
 content, and the cited lines are byte-identical at their new anchors, so every statement
 here still describes the code at f651ed1f8. Read at f651ed1f8, the OLD numbers land on
 different code, so an old-number reading would mislead: e.g. the entry rule's old `:7116-7122`

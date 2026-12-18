@@ -368,7 +368,8 @@ theorem rf_ans3 : MajorAns cmCfg rfO (.accept .h .commit) cmS3 (.cont cmS4) cmA3
   have hok : AnsOk cmCfg rfO cmS3 cmA3 := by
     refine ⟨fun _ => trivial, fun _ => ⟨by simp [cmA3, cmQsOpt], by simp [cmA3, cmQsOpt]⟩,
       fun h => absurd h.2.1 (by simp [cmA3, cmA0]), fun h => absurd h.2.1 (by simp [cmCfg]),
-      fun _ => cm_evT cmS3 cmA3 (3 / 4) (1 / 10) ?_ rfl ?_, fun h => absurd h.2.2.1 (by simp [cmCfg])⟩
+      fun _ => cm_evT cmS3 cmA3 (3 / 4) (1 / 10) ?_ rfl ?_, fun h => absurd h.2.2.1 (by simp [cmCfg]),
+      bx8_of_isSome rfl⟩
     · show (optS cmCfg cmS3 cmA3).x = _
       rw [hdx, hx3]
     · rw [cmEval_pt]; norm_num [cmA3, cmF, cmC]
@@ -398,7 +399,8 @@ theorem rf_ans4 :
       fun _ => ⟨by simp [cmA2, cmA0], by simp [cmA2, cmA0], fun _ => rfl⟩,
       fun h => absurd h.1.2.1 (by rintro (h | ⟨-, h⟩) <;> simp [cmA2, cmA0] at h),
       fun h => absurd h.2.1 (by rintro (h | ⟨-, h⟩) <;> simp [cmA2, cmA0] at h),
-      fun h => absurd h.1.1.2.1 (by rintro (h | ⟨-, h⟩) <;> simp [cmA2, cmA0] at h)⟩
+      fun h => absurd h.1.1.2.1 (by rintro (h | ⟨-, h⟩) <;> simp [cmA2, cmA0] at h),
+      fun h => absurd h.2.1 (by rintro (h | ⟨-, h⟩) <;> simp [cmA2, cmA0] at h)⟩
   have hP : Pqp cmCfg (preludeState cmCfg cmS4 cmA2) cmA2 := by
     refine ⟨cm_ptest _ _ rfl rfl ?_ rfl rfl ?_, rfl, rfl, rfl⟩
     · rw [cm_prelude4]; exact hl
@@ -514,9 +516,9 @@ theorem p4_prefix_run :
     Major cmCfg rfO (.accept .f .commit) cmS1 (.cont cmS2) ∧
     proj (preludeState cmCfg cmS1 cmA1) = proj cmS1 ∧
     SqpResume.ReductionArm cmP cmCfg.rrr (stepLS (proj cmS3).x 0) (proj cmS2) (proj cmS3) := by
-  refine ⟨started_after_first cm_init (fun k hk => (rf_run5 k hk).1), ?_, rf_ans1.major rf_qp14,
+  refine ⟨started_after_first cm_init (fun k hk => (rf_run5 k hk).1), ?_, rf_ans1.major,
     (prelude_proj cm_PK (rf_hnn 1 (by omega)) rfl).1 cm_S1.1 (noWd_of cm_S1.1 cm_S1.2.1), ?_⟩
-  · refine sr2_prefix cm_PK rf_qp14 rf_rs22 cm_init (rf_hnn 0 (by omega)) rf_run5 le_rfl
+  · refine sr2_prefix cm_PK rf_rs22 cm_init (rf_hnn 0 (by omega)) rf_run5 le_rfl
       (fun k h1 h5 => noWd_of (cm_state5 k h1 h5).1 (cm_state5 k h1 h5).2.1)
       (fun k h1 h5 => ⟨cm_clean5 k h1 h5 .boxProject, cm_clean5 k h1 h5 .zeroStep,
         cm_clean5 k h1 h5 .fullStep⟩)
@@ -555,7 +557,7 @@ theorem p4_stay : proj cmT2 = proj cmT1 := by
     refine ⟨fun _ => trivial, fun _ => ⟨by simp [cmAR, cmQsR], by simp [cmAR, cmQsR, cmQsOpt]⟩,
       fun h => absurd h.2.1 (by simp [cmAR, cmA0]),
       fun h => absurd h.2.1 (by simp [cmCfgT, cmCfg]),
-      fun h => absurd h.2.2 hnot, fun h => absurd h.1.1.2.2 hnot⟩
+      fun h => absurd h.2.2 hnot, fun h => absurd h.1.1.2.2 hnot, fun h => absurd h.2.2 hnot⟩
   have hF1 : ¬ F1g cmCfgT cmT1 cmAR := fun h => by
     have := h.1.1.1; simp [cmCfgT, cmCfg] at this
   have hRO : RO cmCfgT cmT1 cmAR := by
@@ -628,7 +630,8 @@ theorem cmF_ansOk2 : AnsOk cmCfg cmO cmS2F cmA2 := by
     fun _ => ⟨by simp [cmA2, cmA0], by simp [cmA2, cmA0], fun _ => rfl⟩,
     fun h => absurd h.1.2.1 (by rintro (h | ⟨-, h⟩) <;> simp [cmA2, cmA0] at h),
     fun h => absurd h.2.1 (by rintro (h | ⟨-, h⟩) <;> simp [cmA2, cmA0] at h),
-    fun h => absurd h.1.1.2.1 (by rintro (h | ⟨-, h⟩) <;> simp [cmA2, cmA0] at h)⟩
+    fun h => absurd h.1.1.2.1 (by rintro (h | ⟨-, h⟩) <;> simp [cmA2, cmA0] at h),
+      fun h => absurd h.2.1 (by rintro (h | ⟨-, h⟩) <;> simp [cmA2, cmA0] at h)⟩
 
 theorem cmF_pqp2 : Pqp cmCfg (preludeState cmCfg cmS2F cmA2) cmA2 := by
   obtain ⟨hi, hl, hsp, -⟩ := cm_S2
@@ -944,7 +947,7 @@ theorem wd_judge0 :
       (.acceptF, .none, ⟨100, 100, true, true, true⟩) := by
   obtain ⟨hF, hE, -⟩ := wd_optS0_fields
   simp only [mainCtx, hF, hE, wd_prelude0]
-  simp [judge, wdA0, cmA0, cmVals, qsE, cmQsOpt, cmS0]
+  simp [judge, wdA0, cmA0, cmVals, cmQsOpt, cmS0]
 
 /-- The committed point of major 0, `x = 0 + 1`. -/
 def wdX1 : Vec cmSig.n := (optS wdCfg cmS0 wdA0).x + pt 1
@@ -958,7 +961,8 @@ def wdS1 : DState cmSig :=
 theorem wd_ansOk0 : AnsOk wdCfg rfO cmS0 wdA0 := by
   refine ⟨fun _ => trivial, fun _ => ⟨by simp [wdA0, cmA0, cmQsOpt], by simp [wdA0, cmA0, cmQsOpt]⟩,
     fun h => absurd h.2.1 (by simp [wdA0, cmA0]), fun h => absurd h.2.1 (by simp [wdCfg, cmCfg]),
-    fun _ => evT_of wdCfg cmS0 wdA0 0 1 ?_ rfl ?_, fun h => absurd h.2.2.1 (by simp [wdCfg, cmCfg])⟩
+    fun _ => evT_of wdCfg cmS0 wdA0 0 1 ?_ rfl ?_, fun h => absurd h.2.2.1 (by simp [wdCfg, cmCfg]),
+      bx8_of_isSome rfl⟩
   · exact wd_optS0_fields.2.2.2.1
   · rw [cmEval_pt]; norm_num [wdA0, cmA0, cmF, cmC]
 
@@ -1001,7 +1005,8 @@ theorem ansOk_of_exit {σ : Sig} {cfg : Cfg} {O : Oracles σ} {s : DState σ} {a
     (hT : ExitT cfg (preludeState cfg s a) a) : AnsOk cfg O s a := by
   have hP : ¬ Ptest cfg (preludeState cfg s a) a := fun h => h.2 hT
   exact ⟨fun h => absurd h hP, fun h => absurd h.1 hP, fun h => absurd h.1.1 hP,
-    fun h => absurd h.1.1.1 hP, fun h => absurd h.1.1 hP, fun h => absurd h.1.1.1.1 hP⟩
+    fun h => absurd h.1.1.1 hP, fun h => absurd h.1.1 hP, fun h => absurd h.1.1.1.1 hP,
+    fun h => absurd h.1.1 hP⟩
 
 theorem wd_watch1 : watchState wdCfg wdA1.resid wdS1 = { wdS1 with fs := some wdW2 } := by
   unfold watchState
@@ -1061,7 +1066,8 @@ theorem wd_ans1 : MajorAns wdCfg rfO (.accept .zero .commit) wdS1 (.cont wdS2) w
       simp [wdA1, cmAZ, cmQsZero, cmQsOpt]⟩,
       fun h => absurd h.2.1 (by simp [wdA1, cmAZ, cmA0]),
       fun h => absurd h.2.1 (by simp [wdCfg, cmCfg]),
-      fun _ => evT_of wdCfg wdS1 wdA1 1 0 hdx rfl ?_, fun h => absurd h.2.2.1 (by simp [wdCfg, cmCfg])⟩
+      fun _ => evT_of wdCfg wdS1 wdA1 1 0 hdx rfl ?_, fun h => absurd h.2.2.1 (by simp [wdCfg, cmCfg]),
+      bx8_of_isSome rfl⟩
     rw [cmEval_pt]; norm_num [wdA1, cmAZ, cmF, cmC]
   have hC0 : ¬ C0 (optS wdCfg wdS1 wdA1) wdA1 := by
     rw [C0, hlat]
@@ -1179,7 +1185,7 @@ theorem p4_watchdog :
       proj (preludeState wdCfg wdS2 wdA2) =
         ⟨(w.bx, w.bev), cmP.clampRebase (seedState wdCfg wdS2).funnel.τ (measV w.bev).θ⟩ := by
   have hreach : Reach wdCfg rfO cmS0 wdS2 :=
-    (Relation.ReflTransGen.single ⟨_, wd_ans0.major rf_qp14⟩).tail ⟨_, wd_ans1.major rf_qp14⟩
+    (Relation.ReflTransGen.single ⟨_, wd_ans0.major⟩).tail ⟨_, wd_ans1.major⟩
   exact ⟨wd_restore_le_one wd_run, wd_count_eq_one, wd_needs_arming wd_init hreach wd_rev2,
     (prelude_proj cm_PK wd_hnn rfl).2 wd_rev2⟩
 
@@ -1282,7 +1288,9 @@ def lfA (k : ℕ) : Ans cmSig :=
   { cmA0 with resid := rv (max (1 - lfMu k) (Real.exp (-(k : ℝ)))),
               within := decide (Real.exp (-(k : ℝ)) ≤ 1 / 1000), qs := lfQs k,
               evF1 := lfEval (pt ((k : ℝ) + 1)), evT := lfEval (pt ((k : ℝ) + 1)),
-              evC := lfEval (pt ((k : ℝ) + 1)), lamC := (fun _ => lfLam (k + 1), 0) }
+              evC := lfEval (pt ((k : ℝ) + 1)), lamC := (fun _ => lfLam (k + 1), 0),
+              predT := rv (-(1 + lfMu k / 2)), predF1 := rv (-(1 + lfMu k / 2)),
+              predFl := rv (-(1 + lfMu k / 2)) }
 
 /-- The initial state: `x = 0`, `f = 0`, `h = 1`, `Δ = 2`. -/
 def lfS0 : DState cmSig := { cmS0 with ev := lfEval (pt 0), Δ := ((2 : ℝ) : Radius) }
@@ -1437,7 +1445,7 @@ theorem lf_judge (cfg : Cfg) (hK : cfg.K = cmK) (k : ℕ)
   · exact rv_fin _
   · show (preludeState cfg (lfS k) (lfA k)).ev.h.fin = _; rw [hev]; exact rv_fin _
   · exact rv_fin _
-  · show (qsE (lfA k)).pred.fin = _; rw [lf_qsE]; exact rv_fin _
+  · exact rv_fin _
   · rw [hF]; exact hfull
   · rw [hτ']; have := lf_hn_le k; have := lfTau_ge k
     have : 0 ≤ lfTau k := le_trans (Real.exp_pos _).le (lfTau_ge k)
@@ -1505,8 +1513,9 @@ theorem lf_major (k : ℕ) :
   have hok : AnsOk (lfC k) lfO (lfS k) (lfA k) := by
     refine ⟨fun _ => trivial, fun _ => ⟨by simp [lfA, lfQs, cmQsOpt], by simp [lfA, lfQs, cmQsOpt]⟩,
       fun h => absurd h.2.1 (by simp [lfA, cmA0]), fun h => absurd h.2.1 (by simp [lfC, lfCfg, cmCfg]),
-      fun _ v hv => ?_, fun h => absurd h.2.2.1 (by simp [lfC, lfCfg, cmCfg])⟩
-    rw [lf_qsE] at hv
+      fun _ v hv => ?_, fun h => absurd h.2.2.1 (by simp [lfC, lfCfg, cmCfg]),
+      bx8_of_isSome (by rw [lf_qsE]; rfl)⟩
+    rw [show (qsV (lfC k) (lfS k) (lfA k)).p = (qsE (lfA k)).p from rfl, lf_qsE] at hv
     simp only [lfQs, cmQsOpt, Option.some.injEq] at hv
     subst hv
     show (lfA k).evT = lfEval ((dispS (lfC k) (lfS k) (lfA k)).x + pt 1)
@@ -1596,7 +1605,7 @@ theorem lf_fbdd : ∃ L, ∀ k, L ≤ (measV (lfS k).ev).φ := by
 
 /-- **The run is infinite**: every major continues (honesty check, not a hypothesis). -/
 theorem lf_infinite : ∀ k, Major (lfC k) lfO (.accept .h .commit) (lfS k) (.cont (lfS (k + 1))) :=
-  fun k => (lf_major k).major lf_qp14
+  fun k => (lf_major k).major
 
 /-- **`h_k = e^{-k} → 0` along the whole run** (honesty check, computed directly). -/
 theorem lf_h_tendsto :
@@ -1626,9 +1635,9 @@ theorem p4_lifted :
       (∀ k, ∃ j, k ≤ ι j)) ∧
     (∃ ι : ℕ → ℕ, StrictMono ι ∧
       Filter.Tendsto (fun j => (measV (lfS (ι j)).ev).θ) Filter.atTop (nhds 0)) :=
-  ⟨sr2_unbounded (K₀ := 0) lf_valid lf_Δmax cm_PK lf_qp14 lf_rs22 id lf_init lf_hnn0 lf_run lf_eqb
+  ⟨sr2_unbounded (K₀ := 0) lf_valid lf_Δmax cm_PK lf_rs22 id lf_init lf_hnn0 lf_run lf_eqb
       (fun k _ => lf_reg k),
-    sr2_h_tendsto (K₀ := 0) lf_valid lf_Δmax cm_PK (by norm_num [lfCfg, cmCfg, cmK]) lf_qp14
+    sr2_h_tendsto (K₀ := 0) lf_valid lf_Δmax cm_PK (by norm_num [lfCfg, cmCfg, cmK])
       lf_rs22 id lf_init lf_hnn0 lf_run lf_eqb (fun k _ => lf_reg k) lf_fbdd⟩
 
 /-- `μ_k < 3/5` at every major, so the stationarity residual `1 - μ_k` with the QP's own

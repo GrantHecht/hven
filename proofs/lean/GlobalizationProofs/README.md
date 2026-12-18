@@ -2123,7 +2123,14 @@ final review of the P3-P5 package, riders applied: `notes/sqp-driver-p3p5-statem
 (BX-1..BX-5), RS-19..RS-22 (`restoration-subsolve.md`), EV-4 and EV-8 opened
 (`model-evaluation.md`), QP-3, EL-5, SOC-6 and SO-3 re-pinned, and the items P3-SUB, BOX-COMMIT,
 P4-* and P5-* of `contracts/LINUX-WORKLIST.md`. Code pin `907091f84` (the v0.2.1 release
-candidate; its SQP and QP code is byte-identical to `69dd2182c`). The P1/P2 model these modules
+candidate; its SQP and QP code is byte-identical to `69dd2182c`). **Re-pin note (2026-12-18): the
+bounds re-pin to `af040ad00`** (`notes/sqp-bounds-repin-statements.md`): Part A (the funnel floor at
+the restoration resume) and Part B (the exact box: every trial formed on the box) are PROVED in
+these modules at that pin; Part C is held. Where an item below names a theorem the re-pin retired,
+renamed or restated, the note's §A, §B and Appendix E.B give its current form: in particular
+`resumeStep_reductionArm` is deleted (its floored form is `resumeStep_reductionArmF`), `hmem` is
+derived along the run for `a ≥ 1` (`member_of_commit_or_resume`), and `hq : QP_14 O` is dropped
+from every statement that threaded it. The P1/P2 model these modules
 extend is pinned at `ef0cc6796`; at shipped defaults its transitions are the v0.2.1 driver's
 (notes §0). Every item is a statement about the MODEL, and every run-level theorem is a
 CONDITIONAL SCHEMA on its named hypotheses (PROCESS rule 3): none is "proved for the solver".
@@ -2191,7 +2198,8 @@ reading `Rd.toR`, exact ℝ halving (FP-1), the trial-family reading of the radi
   `sr2_h_tendsto` COMPLETE since 2026-12-18, when the tolerance-zero witness applied them). P4a:
   `sr2_major`, `sr2_major_post` (outside the six exceptional classes `Exc`, a continuing major's
   projection is a reference step of the published funnel, a `ResumeStep` or a stay),
-  `prelude_proj`, `hnn_step`, `resumeStep_reductionArm`. P4b: `started_after_first`,
+  `prelude_proj`, `hnn_step`, `resumeStep_reductionArmF` (re-pin 2026-12-18; it replaces the deleted
+  `resumeStep_reductionArm`). P4b: `started_after_first`,
   `wd_restore_le_one` (at most one watchdog restore per solve), `wd_needs_arming`,
   `fs_disarm_absorbing`, `rollback_undo`. P4c: `sr2_prefix`, `erase_run`, `sr2_unbounded`,
   `sr2_h_tendsto` (`h → 0` along the erased budget-lifted run), `capped_outcome_eventual_gen`;
@@ -2229,8 +2237,10 @@ reading `Rd.toR`, exact ℝ halving (FP-1), the trial-family reading of the radi
   stays and stretch ends, so their bounds are bounds on the run's commits in `[K₀, N)`: worst-case
   termination guarantees, not rate estimates. Named hypotheses: the L-rows L3, L7f and L7h (read
   only at the tried radii, so equivalent to the rows there: [Argued], the realizability step
-  `vals_realize` PROVED; trace P5-LROWS), the gate `hsmall`, `hU` (L1⁺, [Hyp]), `hmem` (named; it
-  fails after a feasibility-arm resume outside the funnel), and `extract_prefix`'s.
+  `vals_realize` PROVED; trace P5-LROWS), the gate `hsmall`, `hU` (L1⁺, [Hyp]), `hmem` (named at
+  `907091f84`, where it failed after a feasibility-arm resume outside the funnel; at `af040ad00`
+  the resume is floored and `regime5_combined_count` derives it for `a ≥ 1`, re-pin note above), and
+  `extract_prefix`'s.
 - **P5'c, the zero-step dichotomy** (`SqpDriverP5Zero`; PROVED 2026-12-18, REVIEWED 2026-12-18;
   caller step limit off). `zero_step_leaf` (D1, the three zero-step leaves), `finish_of_converged`
   (D2), `plain_commit_step_floor` with its core (D3: a plain commit moves by at least

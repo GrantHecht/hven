@@ -1036,7 +1036,7 @@ gaps as `extract_prefix`. -/
 theorem regime5_fStretch_count {P : FunnelParams} {cfg : Cfg} {O : Oracles σ}
     {seq : ℕ → DState σ} {leaf : ℕ → Leaf} {ans : ℕ → Ans σ} {N K₀ : ℕ} (hv : cfg.Valid)
     (hΔinit : cfg.Δinit < ⊤) (hPK : PK P cfg.K) (hσA0 : 0 < cfg.K.σA) (hσA1 : cfg.K.σA < 1)
-    (hq : QP_14 O) (hr : RS_22 O) (h15 : QP_15 O) (h0 : Init cfg (seq 0)) (hnn0 : HNN (seq 0))
+    (hr : RS_22 O) (h15 : QP_15 O) (h0 : Init cfg (seq 0)) (hnn0 : HNN (seq 0))
     (hrun : ∀ k < N, MajorRef cfg O (leaf k) (seq k) (.cont (seq (k + 1))) (ans k))
     (hK : 1 ≤ K₀) (hKN : K₀ ≤ N) (hwd : ∀ k, K₀ ≤ k → k < N → ¬ WdRev cfg (seq k) (ans k))
     (hreg : ∀ k, K₀ ≤ k → k < N → Regime5 cfg (leaf k) (seq k) (ans k)) :
@@ -1072,7 +1072,7 @@ theorem regime5_fStretch_count {P : FunnelParams} {cfg : Cfg} {O : Oracles σ}
               (accCeil cfg.K.σA ε c₁ κH n m M' ν (seq (ι a)).funnel.τ) ≤
           (measV (seq (ι a)).ev).φ - L := by
   obtain ⟨M, ι, hι0, hιM, hmono, hproj, hstays, hex, hall⟩ :=
-    extract_prefix hv hΔinit hPK hq hr h15 h0 hnn0 hrun hK hKN hwd hreg
+    extract_prefix hv hΔinit hPK hr h15 h0 hnn0 hrun hK hKN hwd hreg
   refine ⟨M, ι, hι0, hιM, hmono, hproj, hstays, hex, fun T hT a b ε L κH c₁ μc ν n m M' hab hbM
     hfa hε hχ hL hκH hc₁ hν hn hm hM' h3 h3hi h7f h7h hτ hsm => ?_⟩
   obtain ⟨R, hseq, hcls, hL5, hL6, -, -⟩ := hall T hT
@@ -1167,7 +1167,7 @@ Tolerance gaps as `extract_prefix`. -/
 theorem regime5_combined_count {P : FunnelParams} {cfg : Cfg} {O : Oracles σ}
     {seq : ℕ → DState σ} {leaf : ℕ → Leaf} {ans : ℕ → Ans σ} {N K₀ : ℕ} (hv : cfg.Valid)
     (hΔinit : cfg.Δinit < ⊤) (hPK : PK P cfg.K) (hσA0 : 0 < cfg.K.σA) (hσA1 : cfg.K.σA < 1)
-    (hq : QP_14 O) (hr : RS_22 O) (h15 : QP_15 O) (h0 : Init cfg (seq 0)) (hnn0 : HNN (seq 0))
+    (hr : RS_22 O) (h15 : QP_15 O) (h0 : Init cfg (seq 0)) (hnn0 : HNN (seq 0))
     (hrun : ∀ k < N, MajorRef cfg O (leaf k) (seq k) (.cont (seq (k + 1))) (ans k))
     (hK : 1 ≤ K₀) (hKN : K₀ ≤ N) (hwd : ∀ k, K₀ ≤ k → k < N → ¬ WdRev cfg (seq k) (ans k))
     (hreg : ∀ k, K₀ ≤ k → k < N → Regime5 cfg (leaf k) (seq k) (ans k)) :
@@ -1204,8 +1204,8 @@ theorem regime5_combined_count {P : FunnelParams} {cfg : Cfg} {O : Oracles σ}
               (min (seq (ι a)).funnel.τ
                 (P.κ * hGate P μc cfg.K.σA ε c₁ κH n m M' ν cfg.Δmin (1 / 2)))) := by
   obtain ⟨M, ι, hι0, hιM, hmono, hproj, hstays, hex, hall⟩ :=
-    extract_prefix hv hΔinit hPK hq hr h15 h0 hnn0 hrun hK hKN hwd hreg
-  have hinv := p5_run_inv hv hΔinit hq hr h0 hnn0 hrun
+    extract_prefix hv hΔinit hPK hr h15 h0 hnn0 hrun hK hKN hwd hreg
+  have hinv := p5_run_inv hv hΔinit hr h0 hnn0 hrun
   -- the erased points lie in `[K₀, N]` and the stretches are increasing
   have hιmono : ∀ i j, i ≤ j → j ≤ M → ι i ≤ ι j := by
     intro i j hij hjM

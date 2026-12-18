@@ -121,12 +121,13 @@ theorem sub_no_resume {cfg : Cfg} {O : Oracles σ} {c : Leaf} {s : DState σ} {r
 /-- **The base case of the recursion**: a sub-driver's run keeps the box invariant with no RS-19
 hypothesis (its every restoration request is refused). MODEL statement, conditional on `QpBox`,
 `ClampSpec` and `BoxConform` (P3a); FP-6. RESTATED 2026-12-17: `QpBox B εQP S O` and
-`εQP · S ≤ ε` replace the exact `QpBox B O`. -/
+`εQP · S ≤ ε` replace the exact `QpBox B O`. Bounds re-pin, Part B (2026-12-18): `hεq : εQP · S ≤
+ε` DROPPED as unused (the commits are clamps, `box_reach_of`); `QpBox` is read for its QP-15. -/
 theorem sub_box_reach {B : BoxSig σ} {cfg : Cfg} {O : Oracles σ} {ε εQP S : ℝ} {s₀ s : DState σ}
     (hrole : cfg.role = .sub) (hε : 0 ≤ ε) (hεt : boxTol cfg ≤ ε) (hcl : ClampSpec B)
-    (hq : QpBox B εQP S O) (hεq : εQP * S ≤ ε) (h0 : Init cfg s₀) (hx : InBoxε B ε s₀.x)
+    (hq : QpBox B εQP S O) (h0 : Init cfg s₀) (hx : InBoxε B ε s₀.x)
     (hreach : ReachBox B cfg O s₀ s) : BoxInv B ε s :=
-  box_reach_of hε hεt hcl (qpStepIn_of_qpBox hq) hq.2.2.2.1 hεq (Or.inr hrole) h0 hx hreach
+  box_reach_of hε hεt hcl hq.2.2.2.1 (Or.inr hrole) h0 hx hreach
 
 /-! ## 2. The returned point (RS-21) -/
 
@@ -139,14 +140,15 @@ def Returned (B : BoxSig σ) (cfg : Cfg) (O : Oracles σ) (s : DState σ) (y : V
 /-- **The returned point is in the ε-box** at a sub-driver state that keeps the invariant: the
 three branches of RS-21 (the post-prelude point is `x` or the watch's best point). MODEL
 statement, conditional as `sub_box_reach`. The hypothesis `hεt` of the approved signature is
-DROPPED (2026-12-17): the proof does not use it. RESTATED 2026-12-17 as `sub_box_reach`. -/
+DROPPED (2026-12-17): the proof does not use it. RESTATED 2026-12-17 as `sub_box_reach`; `hεq`
+DROPPED as unused at the bounds re-pin, Part B (2026-12-18), as in `sub_box_reach`. -/
 theorem returned_inBox {B : BoxSig σ} {cfg : Cfg} {O : Oracles σ} {ε εQP S : ℝ} {s : DState σ}
     {y : Vec σ.n} (hrole : cfg.role = .sub) (hε : 0 ≤ ε) (hcl : ClampSpec B)
-    (hq : QpBox B εQP S O) (hεq : εQP * S ≤ ε)
+    (hq : QpBox B εQP S O)
     (hs : BoxInv B ε s) (hy : Returned B cfg O s y) : InBoxε B ε y := by
   rcases hy with rfl | ⟨c, arm, s', hb, rfl⟩ | ⟨a, rfl⟩
   · exact hs.1
-  · exact box_term_of hε hcl (qpStepIn_of_qpBox hq) hq.2.2.2.1 hεq (Or.inr hrole) hs hb
+  · exact box_term_of hε hcl hq.2.2.2.1 (Or.inr hrole) hs hb
   · exact (prelude_box hs).1
 
 /-! ## 3. The wrapper and the sub-solve chain -/
@@ -200,9 +202,9 @@ theorem subSolve_inBox {σ' : Sig} {B : BoxSig σ} {B' : BoxSig σ'} {W : Wrap B
     (hok : SubOk B' ε cfg' O') (h : SubSolve W cfg' O' xe xr) (hx : InBoxε B ε xe) :
     InBoxε B ε xr := by
   obtain ⟨s₀, s, y, h0, hst, hreach, hret, rfl⟩ := h
-  obtain ⟨hrole, -, hεt, ⟨εQP, S, hq, hεq⟩, hcl⟩ := hok
-  have hs := sub_box_reach hrole hε hεt hcl hq hεq h0 (hwb.2 ε xe s₀.x hε hst hx) hreach
-  exact hwb.1 ε y (returned_inBox hrole hε hcl hq hεq hs hret)
+  obtain ⟨hrole, -, hεt, ⟨εQP, S, hq, -⟩, hcl⟩ := hok
+  have hs := sub_box_reach hrole hε hεt hcl hq h0 (hwb.2 ε xe s₀.x hε hst hx) hreach
+  exact hwb.1 ε y (returned_inBox hrole hε hcl hq hs hret)
 
 /-- **The chain returns an ε-boxed point** from an ε-boxed entry: induction on the chain,
 `WrapBox` for each link's start and map, `sub_box_reach` for each link, SO-3 (ε-form) for the

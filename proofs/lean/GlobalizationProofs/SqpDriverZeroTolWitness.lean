@@ -289,7 +289,8 @@ def zQs (k : ℕ) : QpOut cmSig :=
 def zA (k : ℕ) : Ans cmSig :=
   { cmA0 with resid := rv (max |1 + zLam k * (1 + 2 * zX k)| (zX k + zX k ^ 2)),
               qs := zQs k, evF1 := zEval (pt (zX (k + 1))), evT := zEval (pt (zX (k + 1))),
-              evC := zEval (pt (zX (k + 1))), lamC := (fun _ => zLam (k + 1), 0) }
+              evC := zEval (pt (zX (k + 1))), lamC := (fun _ => zLam (k + 1), 0),
+              predT := rv (zPred k), predF1 := rv (zPred k), predFl := rv (zPred k) }
 
 /-- The initial state: `x = 1/4`, `f = 1/4`, `h = 5/16`, `Δ = 1`, `λ = 0`. -/
 def zS0 : DState cmSig := { cmS0 with x := pt (1 / 4), ev := zEval (pt (1 / 4)) }
@@ -418,7 +419,7 @@ theorem z_judge (cfg : Cfg) (hK : cfg.K = cmK) (k : ℕ)
   · exact rv_fin _
   · show (preludeState cfg (zS k) (zA k)).ev.h.fin = _; rw [hev, zEval_h _ x0]; exact rv_fin _
   · show (zEval (pt (zX (k + 1)))).h.fin = _; rw [zEval_h _ y0]; exact rv_fin _
-  · show (qsE (zA k)).pred.fin = _; rw [z_qsE]; exact rv_fin _
+  · exact rv_fin _
   · rw [hF]; exact hfull
   · rw [hF, hτ]; nlinarith
   · -- switching: `0.999·h_k² ≤ |p_k| ≤ pred_k`
@@ -508,8 +509,9 @@ theorem z_major (M k : ℕ) (hk : k < M) :
       fun _ => ⟨⟨by simp [zA, zQs, cmQsOpt], by simp [zA, zQs, cmQsOpt]⟩,
         by simp [zA, zQs, cmQsOpt]⟩,
       fun h => absurd h.2.1 (by simp [zA, cmA0]), fun h => absurd h.2.1 (by simp [zCM, zCfg, cmCfg]),
-      fun _ v hv => ?_, fun h => absurd h.2.2.1 (by simp [zCM, zCfg, cmCfg])⟩
-    rw [z_qsE] at hv
+      fun _ v hv => ?_, fun h => absurd h.2.2.1 (by simp [zCM, zCfg, cmCfg]),
+      bx8_of_isSome (by rw [z_qsE]; rfl)⟩
+    rw [show (qsV (zCM M) (zS k) (zA k)).p = (qsE (zA k)).p from rfl, z_qsE] at hv
     simp only [zQs, cmQsOpt, Option.some.injEq] at hv
     subst hv
     show (zA k).evT = zEval ((dispS (zCM M) (zS k) (zA k)).x + pt (zStep (zX k)))
@@ -622,7 +624,7 @@ theorem z_run : ∀ k, UMajorRef zCfg zO (.accept .f .commit) (zS k) (.cont (zS 
 
 /-- **The run is infinite**: every major continues (honesty check, not a hypothesis). -/
 theorem z_infinite : ∀ k, Major (zCM (k + 1)) zO (.accept .f .commit) (zS k) (.cont (zS (k + 1))) :=
-  fun k => (z_major (k + 1) k (Nat.lt_succ_self k)).major z_qp14
+  fun k => (z_major (k + 1) k (Nat.lt_succ_self k)).major
 
 /-- **`h_k → 0` along the whole run** (honesty check, computed directly). -/
 theorem z_h_tendsto : Tendsto (fun k => (measV (zS k).ev).θ) atTop (𝓝 0) := by
@@ -646,10 +648,10 @@ theorem p4_zero_tol :
       (∀ k, ∃ j, k ≤ ι j)) ∧
     (∃ ι : ℕ → ℕ, StrictMono ι ∧
       Tendsto (fun j => (measV (zS (ι j)).ev).θ) atTop (𝓝 0)) :=
-  ⟨sr2_unbounded (K₀ := 0) z_valid0 (WithTop.coe_lt_top _) cm_PK z_qp14 z_rs22 id z_init0 z_hnn0
+  ⟨sr2_unbounded (K₀ := 0) z_valid0 (WithTop.coe_lt_top _) cm_PK z_rs22 id z_init0 z_hnn0
       z_run (z_eqb zCfg rfl) (fun k _ => z_reg zCfg rfl rfl k),
     sr2_h_tendsto (K₀ := 0) z_valid0 (WithTop.coe_lt_top _) cm_PK (by norm_num [zCfg, cmCfg, cmK])
-      z_qp14 z_rs22 id z_init0 z_hnn0 z_run (z_eqb zCfg rfl) (fun k _ => z_reg zCfg rfl rfl k)
+      z_rs22 id z_init0 z_hnn0 z_run (z_eqb zCfg rfl) (fun k _ => z_reg zCfg rfl rfl k)
       z_fbdd⟩
 
 /-! ## 6. P5'a: `extract_prefix` on a finite prefix (fixed budget `maxIter = N`) -/
@@ -694,7 +696,7 @@ theorem p5_zero_tol_prefix (N : ℕ) (hN : 1 ≤ N) :
         (∀ j, j + 1 < M → R.kind j ≠ .restore → R.Δ j ≤ R.Δstart (j + 1)) ∧
         ((Finset.range M).filter (fun j => R.kind j = .restore)).card ≤ (zCM N).maxEntries := by
   obtain ⟨M, ι, h1, h2, h3, h4, -, h5, h6⟩ :=
-    extract_prefix (z_valid N) (WithTop.coe_lt_top _) cm_PK z_qp14 z_rs22 z_qp15 (z_init N) z_hnn0
+    extract_prefix (z_valid N) (WithTop.coe_lt_top _) cm_PK z_rs22 z_qp15 (z_init N) z_hnn0
       (z_runN N) le_rfl hN (fun k hk _ => z_wd N k hk) (fun k _ _ => z_reg5 N k)
   exact ⟨M, ι, h1, h2, h3, h4, h5, h6⟩
 
@@ -743,8 +745,8 @@ theorem z_trialConform (N : ℕ) :
   · obtain ⟨-, -, -, -, -, -, hctx⟩ := vOut_plain (cfg := zCM N) (s := zS (j + 1))
       (a := zA (j + 1)) rfl rfl (z_notZero _ rfl (j + 1)) rfl
     rw [hctx]
-    show zPred (j + 1) = (qsE (zA (j + 1))).pred.toR
-    rw [z_qsE]; exact (rv_toR _).symm
+    show zPred (j + 1) = (zA (j + 1)).predT.toR
+    exact (rv_toR _).symm
 
 /-! ## 7. P5'b: the two counts instantiate (their per-stretch content is vacuous here) -/
 
@@ -764,11 +766,11 @@ theorem p5b_zero_tol (N : ℕ) (hN : 1 ≤ N) :
   have hσ0 : 0 < (zCM N).K.σA := by norm_num [zCM, zCfg, cmCfg, cmK]
   have hσ1 : (zCM N).K.σA < 1 := by norm_num [zCM, zCfg, cmCfg, cmK]
   obtain ⟨M, ι, h1, h2, h3, -, -, h4, -⟩ :=
-    regime5_fStretch_count (P := cmP) (z_valid N) (WithTop.coe_lt_top _) cm_PK hσ0 hσ1 z_qp14
+    regime5_fStretch_count (P := cmP) (z_valid N) (WithTop.coe_lt_top _) cm_PK hσ0 hσ1
       z_rs22 z_qp15 (z_init N) z_hnn0 (z_runN N) le_rfl hN (fun k hk _ => z_wd N k hk)
       (fun k _ _ => z_reg5 N k)
   obtain ⟨M', ι', g1, g2, g3, -, -, g4, g5, -⟩ :=
-    regime5_combined_count (P := cmP) (z_valid N) (WithTop.coe_lt_top _) cm_PK hσ0 hσ1 z_qp14
+    regime5_combined_count (P := cmP) (z_valid N) (WithTop.coe_lt_top _) cm_PK hσ0 hσ1
       z_rs22 z_qp15 (z_init N) z_hnn0 (z_runN N) le_rfl hN (fun k hk _ => z_wd N k hk)
       (fun k _ _ => z_reg5 N k)
   exact ⟨⟨M, ι, h1, h2, h3, h4⟩, ⟨M', ι', g1, g2, g3, g4, g5⟩⟩
@@ -800,11 +802,11 @@ theorem p5b_zero_tol_reach (N : ℕ) (hN : 2 ≤ N) :
     · subst h; omega
     · exact h
   obtain ⟨M, ι, h1, -, -, h4, -, h5, -⟩ :=
-    regime5_fStretch_count (P := cmP) (z_valid N) (WithTop.coe_lt_top _) cm_PK hσ0 hσ1 z_qp14
+    regime5_fStretch_count (P := cmP) (z_valid N) (WithTop.coe_lt_top _) cm_PK hσ0 hσ1
       z_rs22 z_qp15 (z_init N) z_hnn0 (z_runN N) le_rfl (by omega) (fun k hk _ => z_wd N k hk)
       (fun k _ _ => z_reg5 N k)
   obtain ⟨M', ι', g1, -, -, g4, -, g5, g6, -⟩ :=
-    regime5_combined_count (P := cmP) (z_valid N) (WithTop.coe_lt_top _) cm_PK hσ0 hσ1 z_qp14
+    regime5_combined_count (P := cmP) (z_valid N) (WithTop.coe_lt_top _) cm_PK hσ0 hσ1
       z_rs22 z_qp15 (z_init N) z_hnn0 (z_runN N) le_rfl (by omega) (fun k hk _ => z_wd N k hk)
       (fun k _ _ => z_reg5 N k)
   obtain ⟨e1, m1⟩ := reach M ι h1 h4
