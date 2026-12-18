@@ -695,7 +695,7 @@ verbatim from `src/CMakeLists.txt`. The current value and the tripwire's purpose
 # factor computation. It stays OUT on the same footing as the eight above --
 # no measurement exists for it, and out is the unmeasured default. It is also
 # the cheapest TU in the target to compile: two standard headers and one
-# self-contained project header (detail/sqp/problem_scaling.h, which pulls
+# self-contained project header (detail/model/problem_scaling.h, which pulls
 # only core/types.h), so it shares none of src/hven_pch.h's prefix and has
 # almost nothing for a PCH to save.
 #

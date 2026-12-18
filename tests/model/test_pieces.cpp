@@ -1147,8 +1147,18 @@ Problem faulty_chain(int steps, int partitions, PieceFault fault,
 // one partition and on several (the fault then surfaces on a worker thread).
 TEST(PiecesEvaluationFailure, ARejectedTrialOnAPiece) {
     constexpr int kSteps = 500;
+    // Both solves to 1e-9: at the default 1e-6 two converged solves need not agree to 1e-6 (the
+    // 0.2.1 default stops at its tolerance; they differed by 1.1e-6), and the comparison is
+    // between answers, not between two stops.
+    const auto tight_ipm = [] {
+        IpmSolver ipm = quiet_ipm();
+        IpmOptions o = ipm.options();
+        o.common.optimality_tol = 1e-9;
+        ipm.set_options(o);
+        return ipm;
+    };
     Problem reference = local_chain(kSteps, 1);
-    IpmSolver ref_ipm = quiet_ipm();
+    IpmSolver ref_ipm = tight_ipm();
     const IpmResult clean = ref_ipm.solve(reference, chain_start(kSteps));
     ASSERT_EQ(clean.status, SolveStatus::kOptimal);
     for (const PieceFault fault : {PieceFault::kEvaluationError, PieceFault::kNaN}) {
@@ -1156,7 +1166,7 @@ TEST(PiecesEvaluationFailure, ARejectedTrialOnAPiece) {
             SCOPED_TRACE(::testing::Message() << static_cast<int>(fault) << "/" << partitions);
             const auto fired = std::make_shared<std::atomic<int>>(0);
             Problem problem = faulty_chain(kSteps, partitions, fault, fired);
-            IpmSolver ipm = quiet_ipm();
+            IpmSolver ipm = tight_ipm();
             const IpmResult r = ipm.solve(problem, chain_start(kSteps));
             EXPECT_EQ(fired->load(), 1);
             ASSERT_EQ(r.status, SolveStatus::kOptimal);

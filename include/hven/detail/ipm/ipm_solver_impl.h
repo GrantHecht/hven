@@ -25,14 +25,18 @@
 #include <fmt/color.h>
 #include <fmt/core.h>
 
+#include <hven/detail/barrier/barrier_math.h>
 #include <hven/detail/barrier/bound_set.h>
 #include <hven/detail/core/eigen_types.h>
 #include <hven/detail/core/stop_poll.h>
 #include <hven/detail/ipm/eval_error_log.h>
+#include <hven/detail/ipm/ipm_experimental_resolved.h>
 #include <hven/detail/ipm/ipm_phase_status.h>
 #include <hven/detail/ipm/kkt_vector.h>
+#include <hven/detail/ipm/nested_line_search_state.h>
 #include <hven/detail/kkt/kkt_factorization.h>
 #include <hven/detail/model/non_linear_program.h>
+#include <hven/detail/model/problem_scaling.h>
 #include <hven/detail/solver/declared_diagnostics.h>
 #include <hven/detail/solver/experimental_resolved.h>
 #include <hven/detail/solver/result_access.h>
@@ -56,6 +60,7 @@ class RecoveryDispatchGate_FilterSelectionConstructsFilterAcceptance_Test;
 class RecoveryDispatchGate_MonitoredSelectionConstructsMonitoredGovernor_Test;
 class RecoveryDispatchGate_ClassicAdaptiveSelectionConstructsClassicAdaptiveGovernor_Test;
 class RecoveryDispatchGate_MeritPenaltyRuleSelectionReachesTheStrategy_Test;
+struct NestedRestorationProbe;
 
 namespace hven {
 struct IpmPolishData;
@@ -96,6 +101,11 @@ enum class LiveRecord { kReached, kTerminal };
 /// @see docs/notes/2026-09-header-prose-archive.md §ipm_solver.h
 inline constexpr int kDivergencePersistIters = 3;
 
+/// The primal divergence threshold of the experimental `ipm.primal_divergence_test`: Ipopt's
+/// diverging_iterates_tol default (IpOptErrorConvCheck: max|x_i| > 1e20 ends the solve
+/// DIVERGING_ITERATES).
+inline constexpr double kDivergingIteratesTol = 1.0e20;
+
 // The five globalization components below are held through unique_ptr members
 // whose concrete types are complete only in ipm_solver.cpp, which is
 // why the constructors and the destructor are defined out-of-line there. The
@@ -106,6 +116,7 @@ class AcceptanceStrategy;
 class GlobalizationMechanism;
 class BarrierGovernor;
 class RecoveryChain;
+class SocRecovery;
 class RestorationStrategy;
 struct ProgressMeasures;
 struct FeasibilityStallDetector;
@@ -910,11 +921,20 @@ class IpmSolverImpl {
     friend class ::
         RecoveryDispatchGate_ClassicAdaptiveSelectionConstructsClassicAdaptiveGovernor_Test;
     friend class ::RecoveryDispatchGate_MeritPenaltyRuleSelectionReachesTheStrategy_Test;
+    // tests/ipm/test_nested_restoration_solver.cpp: reads the acceptance strategy, the
+    // restoration phase's state and the governor's mode while a solve runs.
+    friend struct ::NestedRestorationProbe;
 
     IpmOptions opts_;
     // The resolved experimental configuration (resolved at construction and set_options(),
     // right after validate()).
     IpmExperimental experimental_;
+    /// The inequality multipliers before the commit (experimental
+    /// `ipm.undamped_bound_multiplier_step` only).
+    Eigen::VectorXd undamped_iq_scratch_;
+    /// max|x_i| of the iterate converge_check() reads, written beside its residuals (only under
+    /// the experimental `ipm.primal_divergence_test`, the one reader).
+    double primal_amax_ = 0.0;
     // The result under construction for the call in flight; MOVED OUT at the
     // exit seam and returned by value. Not a cross-call accumulator any more:
     // solve() default-constructs it at entry, which is what retired
@@ -953,6 +973,9 @@ class IpmSolverImpl {
     // NoopRecovery, which always returns kAcceptAsIs and is stateless; opt in to
     // any subset through the corresponding Settings fields.
     std::unique_ptr<RecoveryChain> recovery_;
+    // Non-owning: the SocRecovery link inside recovery_ (null when corrections are off). Under
+    // the experimental ipm.line_search_alpha_min the main ladder runs it after its first trial.
+    SocRecovery *soc_link_ = nullptr;
 
     // Optional feasibility-restoration mode-switch. NOT always constructed:
     // rebuild_globalization_components() leaves it null unless restoration_mode_
@@ -968,8 +991,24 @@ class IpmSolverImpl {
     // phase init. See inertia_regularization.h for the δ_c reference.
     bool dc_latched_ = false;
 
+    // The experimental `ipm.published_inertia_correction`: delta_w^last of Waechter-Biegler 2006
+    // Algorithm IC, the total primal shift the last shifted step of this phase used (0 = none yet,
+    // and again after a failed correction, as Ipopt resets it). Reset at each alg_impl phase init.
+    double ic_delta_last_ = 0.0;
+    // The original problem's ic_delta_last_ and dc_latched_ while a nested l1 phase runs on its
+    // own (kept at the entry, put back on the return).
+    double resto_stashed_ic_delta_last_ = 0.0;
+    bool resto_stashed_dc_latched_ = false;
+    bool published_ic() const {
+        return this->experimental_.published_inertia_correction &&
+               opts_.advanced.inertia_mode != IpmInertiaMode::kProximalRegularization;
+    }
+
     // dense_residual_ratio's residual; sized at its first use.
     Eigen::VectorXd dense_residual_scratch_;
+    /// curvature_test_holds' direction (multiplier block zeroed) and its product with the KKT.
+    Eigen::VectorXd curvature_dir_scratch_;
+    Eigen::VectorXd curvature_kd_scratch_;
 
     // (Re)builds acceptance_/mechanism_/governor_/recovery_ from the current
     // Settings, once per run_phase_sequence() -- after the variable-treatment
@@ -1003,6 +1042,23 @@ class IpmSolverImpl {
     /// What leaves this class is the CALLER's problem: nlp_model.h's stationarity
     /// convention is stated at a unit scale. A unit scale returns untouched.
     void unscale_reported_outputs();
+    /// The experimental `ipm.gradient_scaling` (W&B 2006 Sec. 3.8, Ipopt's gradient-based
+    /// scaling): from the gradient and Jacobian at the caller's start point @p x (reduced space,
+    /// before the push into the bounds), the objective factor folds into solve_obj_scale_ and the
+    /// row factors are installed on the model (NonLinearProgram::set_row_scaling). Off, the model
+    /// carries no row scaling. Once per solve.
+    void install_gradient_scaling(const Eigen::VectorXd &x);
+    /// The experimental `ipm.relax_inequality_rows` (W&B 2006 (35) on the rows; Ipopt's
+    /// OrigIpoptNLP::relax_bounds on d_L/d_U): row j is relaxed by
+    /// min(1e-4, bound_relax_factor * max(1, |b_j|)), b_j the declared bound it was formed against
+    /// (0 for rows stated as c_I(x) <= 0) and 1e-4 Ipopt's constr_viol_tol cap, in the caller's
+    /// units (before the gradient-scaling row factor). Off, or a zero factor, installs nothing.
+    void install_inequality_relaxation();
+    /// Engine rows -> the caller's: lambda_caller = s o lambda_engine (the objective scale is
+    /// divided out by the callers), c_caller = c_engine / s. No-op without row scaling. @p
+    /// eq_offset: the first equality row @p lambda_e / @p ce hold.
+    void unscale_row_blocks(Eigen::VectorXd *lambda_e, Eigen::VectorXd *lambda_i,
+                            Eigen::VectorXd *ce, Eigen::VectorXd *ci) const;
 
     /// @brief Lays the KKT sparsity pattern into the assembly buffer, records
     ///        the structure epoch it was laid against, and schedules the
@@ -1062,6 +1118,8 @@ class IpmSolverImpl {
     // a non-converged return_best_ exit would report bound_lmults_ from the LAST
     // iterate beside the rest from the BEST one.
     BoundDualState best_bound_duals_scratch_; ///< @internal return_best_ bound_duals_ snapshot.
+    BoundDualState
+        soft_trial_bound_duals_; ///< @internal the soft step trial's bound multipliers (key).
 
     // Nested feasibility-restoration eval-seam scratch, all dead unless a nested
     // restoration strategy is active, following the *_scratch_
@@ -1074,17 +1132,48 @@ class IpmSolverImpl {
     Eigen::VectorXd resto_ipiv_scratch_;
     Eigen::VectorXd resto_ec_scratch_;
     Eigen::VectorXd resto_ic_scratch_;
+    // The raw inequality values g(x) of the same evaluation (resto_ic_scratch_ is g(x) + s), for
+    // the slack-reset completion nested_completed_residuals applies.
+    Eigen::VectorXd resto_ig_scratch_;
+    // nested_completed_residuals' outputs: the completed constraint residual and slacks.
+    Eigen::VectorXd resto_completed_cons_scratch_;
+    Eigen::VectorXd resto_completed_slacks_scratch_;
+    // nested_grow_slacks' elastic shift n - p (experimental `ipm.slack_reset_rule` 1 only).
+    Eigen::VectorXd resto_grow_shift_scratch_;
+    // Under the experimental `ipm.slack_reset_rule` 2: each inequality row's accumulated bound
+    // relaxation (detail::relax_tiny_slacks); empty until a slack is first relaxed in a solve.
+    Eigen::VectorXd slack_relaxation_;
+    const double *slack_relaxation() const {
+        return this->slack_relaxation_.size() > 0 ? this->slack_relaxation_.data() : nullptr;
+    }
+    // The nested phase's line-search state, reached by the globalization components through
+    // SolverContext::nested_ls_.
+    NestedLineSearchState nested_ls_;
 
     // Nested feasibility-restoration lifecycle state, all dead unless a nested
     // strategy is active. stashed_mu_ holds the outer barrier parameter captured
     // at entry; resto_first_iter_ guards the first phase iteration;
-    // resto_theta_orig_prev_ carries the previous iteration's original-problem
-    // infeasibility for the kappa_resto ratchet, seeded at entry and ratcheted
-    // each iteration. A mu-event reset() mid-phase does NOT touch this state --
-    // only the phase-boundary reset clears it.
+    // resto_theta_orig_prev_ carries the ENTRY iterate's original-problem
+    // infeasibility (max-norm) for the kappa_resto test, seeded at entry (Ipopt
+    // RestoConvCheck: the original problem's current iterate is frozen at the
+    // entry point during the phase). A mu-event reset() mid-phase does NOT touch
+    // this state -- only the phase-boundary reset clears it.
     double stashed_mu_ = 0.0;
+    // Nested l1 phase only: the mu the phase's acceptance history was built at (its line search
+    // runs at the evaluation mu); a line search at another mu resets the strategy first. Forgotten
+    // (valid false) at every phase entry and exit.
+    double resto_history_mu_ = 0.0;
+    bool resto_history_mu_valid_ = false;
+    // Nested l1 phase only: the mu this iteration's phase line search tests its trials at
+    // (step_mu). Written, never read, by the solver: test observation.
+    double nested_step_mu_ = 0.0;
     bool resto_first_iter_ = false;
     double resto_theta_orig_prev_ = 0.0;
+    // The phase's convergence tolerances as a factor of the solve's (Ipopt RestoConvergenceCheck:
+    // a converged phase whose point the return test refuses at a violation within 1e2 * tol
+    // tightens the phase tolerance once by 1e-2 and continues). 1 outside a tightened phase;
+    // re-armed at every entry. converge_check multiplies its three tolerances by it (exact at 1).
+    double resto_tol_factor_ = 1.0;
     Eigen::VectorXd resto_dz_scratch_;
     // The bound families' re-centring steps at that same return, the two sides
     // separate because they index different lists. Deliberately NOT
@@ -1092,6 +1181,15 @@ class IpmSolverImpl {
     // nested restoration phase returns on a problem with variable bounds.
     Eigen::VectorXd resto_bound_dz_lower_scratch_;
     Eigen::VectorXd resto_bound_dz_upper_scratch_;
+    // The ENTRY iterate's slacks, primals and slack/bound multipliers (before the entry init
+    // clamps them): the return's multiplier step is taken from them (W&B 2006 Sec. 3.3.1: the
+    // whole phase counts as one step from the entry point; Ipopt ComputeBoundMultiplierStep on
+    // the original problem's current iterate, frozen at the entry). Set at every nested entry.
+    Eigen::VectorXd resto_entry_slacks_;
+    Eigen::VectorXd resto_entry_iq_mults_;
+    Eigen::VectorXd resto_entry_primals_;
+    Eigen::VectorXd resto_entry_z_lower_;
+    Eigen::VectorXd resto_entry_z_upper_;
 
     // --- Native primal variable bounds (all inert on a problem without any) ---
     //
@@ -1304,6 +1402,39 @@ class IpmSolverImpl {
     // written while a solve is in flight therefore takes effect on the NEXT
     // call rather than splitting one call between two scales.
     double solve_obj_scale_ = 1.0;
+    /// This solve's `ipm.gradient_scaling` factors (inactive: the identity). obj is folded into
+    /// solve_obj_scale_; the row factors are the model's (NonLinearProgram::set_row_scaling).
+    detail::ProblemScaling grad_scaling_;
+    /// Under `ipm.gradient_scaling`: one iterate's measures in the caller's units, which no
+    /// IpmIterate field holds (it is public). Written by fill_residual_info for the iteration it
+    /// fills, keyed by IpmIterate::iteration and fingerprinted by the scaled econ_inf/icon_inf it
+    /// was taken with, so a reader matches a row only to the fill that produced it. Empty off.
+    struct CallerUnitMeasures {
+        Index iteration = -1;
+        double econ_inf = 0.0; ///< fingerprint: the row's scaled equality measure
+        double icon_inf = 0.0; ///< fingerprint: the row's scaled inequality measure
+        /// max(||r_E / s_E||_inf, ||r_I / s_I||_inf) of the rows the scaled `feasibility` reads
+        /// (the phase's elastic rows inside a nested restoration phase): the record's
+        /// feasibility_caller.
+        double feasibility = 0.0;
+        /// Ipopt's unscaled_curr_nlp_constraint_violation (max-norm): |c_E / s_E| and the
+        /// violation max(0, c_I / s_I) of the (relaxed) inequality rows at x.
+        double constr_viol = 0.0;
+        /// false inside a nested restoration phase: the phase converges on its own problem.
+        bool tested = false;
+    };
+    mutable std::vector<CallerUnitMeasures> caller_measures_;
+    /// The caller-unit measures recorded for @p it, or nullptr (off, or no matching fill).
+    const CallerUnitMeasures *caller_measures_of(const IpmIterate &it) const;
+    /// Ipopt's unscaled termination tests (OptimalityErrorConvergenceCheck: dual_inf_tol 1,
+    /// constr_viol_tol 1e-4, compl_inf_tol 1e-4; acceptable: 1e10, 1e-2, 1e-2), in the caller's
+    /// units, beside the scaled ones. True when `ipm.gradient_scaling` is off (the scaled measures
+    /// are then the caller's but for objective_scale, which the default leaves untested) and
+    /// inside a nested restoration phase; false for a row with no recorded measures.
+    bool caller_unit_tests_pass(const IpmIterate &it, bool acceptable) const;
+    /// The acceptable tier of one iterate: the scaled tolerances and, under
+    /// `ipm.gradient_scaling`, caller_unit_tests_pass(it, true).
+    bool iterate_acceptable(const IpmIterate &it) const;
 
     // The barrier parameter the last phase of this solve ended at, on the CALLER's
     // objective scale. Written once per phase beside the rest of result_'s
@@ -1616,11 +1747,11 @@ class IpmSolverImpl {
         double mu = 0.0;
     };
     RestorationStash resto_stash_;
-    /// The point the last phase returned was the restoration-entry stash (a
-    /// token stop inside restoration). Written beside solve_exit_restoration_active_;
-    /// it keeps the declared diagnostics of a point that is outside restoration
-    /// from being emptied by that flag (the warm-start capture still treats the
-    /// exit conservatively).
+    /// The point the last phase returned lies outside restoration: the restoration-entry stash (a
+    /// token stop inside restoration) or a substituted best iterate. Written beside
+    /// solve_exit_restoration_active_; it keeps the declared diagnostics of a point that is outside
+    /// restoration from being emptied by that flag (the warm-start capture still treats the exit
+    /// conservatively).
     bool solve_exit_stash_point_ = false;
 
     // KktVector — the compound-KKT segment view — lives in
@@ -1787,6 +1918,47 @@ class IpmSolverImpl {
     // re-solved. Returns the re-run ladder's factorizations (0: no trigger);
     // finalpert/cumpert/exhausted describe the last re-run; `dc_applied` enters as
     // the step factorization's and leaves as the last re-run's.
+    // The experimental `ipm.perturbed_pivot_curvature_test`'s guard, entered after the step solve
+    // on a factorization the inertia count accepted. When the backend reports perturbed pivots
+    // (> 0), or reports no count at all (Accelerate: unknown is not zero), the count is that of
+    // a perturbed matrix and the solved direction is tested with Chiang & Zavala's inertia-free
+    // curvature condition (curvature_test_holds). On failure the ladder's perturbations are
+    // removed and factor_impl re-runs at max(ipurt, init, incpurt * cumpert) (then
+    // incpurt * cumpert), and `x` is re-solved -- at most
+    // advanced.max_inertia_correction_attempts times; past that `exhausted` is set (the step is
+    // then refused, as after an exhausted ladder). Returns the re-run factorizations (0: no
+    // failure). Arguments as dense_step_singularity_guard's.
+    int perturbed_pivot_curvature_guard(const Eigen::VectorXd &rhs, Eigen::VectorXd &x,
+                                        const Eigen::VectorXd &xsl, double ipurt, double incpurt,
+                                        double &finalpert, double &cumpert, double base_prox,
+                                        double dual_shift, bool &exhausted, bool &dc_applied);
+
+    // The experimental `ipm.step_residual_test` (Waechter-Biegler 2006 Sec. 3.10), entered after
+    // the step solve on a sparse factorization: `x` is refined against the factorized matrix
+    // (step_refine), and a ratio still above kStepResidualRatioSingular sends the matrix to a
+    // fresh analysis -- the ladder's shifts are removed, factor_impl re-runs with docompute at
+    // `ipurt` -- after which `x` is re-solved and refined. Returns the re-run's factorizations;
+    // the other arguments are dense_step_singularity_guard's.
+    int step_residual_test(const Eigen::VectorXd &rhs, Eigen::VectorXd &x, double ipurt,
+                           double incpurt, double &finalpert, double &cumpert, double base_prox,
+                           double dual_shift, bool &exhausted, bool &dc_applied);
+    // |K x - rhs|_inf / (|x|_inf + |rhs|_inf) on the factorized matrix (Ipopt's residual ratio
+    // without its max_cond cap); a non-finite `x` reads +inf.
+    double step_residual_ratio(const Eigen::VectorXd &rhs, const Eigen::VectorXd &x);
+    // Iterative refinement of `x` (at least one step, at most kStepRefinementMax, while the ratio
+    // exceeds kStepResidualRatioMax and each step lowers it; a step that does not is undone).
+    // Returns the final ratio.
+    double step_refine(const Eigen::VectorXd &rhs, Eigen::VectorXd &x);
+
+    // Chiang & Zavala 2016 (Comput. Optim. Appl. 64(2), Eq. (28)) on the raw solution `x` of
+    // K x = rhs (the direction is -x), with the constraint term read as J d rather than c:
+    //   d'(W + Sigma + delta_w I) d + max((lambda+)'(J d), 0) >= kCurvatureTestKappa * d'd
+    // (detail/kkt/curvature_condition.h: the published c = -J d fails under delta_c > 0). The
+    // quadratic form and J d are read from the factored KKT buffer (so they carry every shift the
+    // factorization did). A non-finite left side passes: `GoodStep` screens a non-finite
+    // direction downstream.
+    bool curvature_test_holds(const Eigen::VectorXd &x, const Eigen::VectorXd &xsl);
+
     int dense_step_singularity_guard(const Eigen::VectorXd &rhs, Eigen::VectorXd &x, double ipurt,
                                      double incpurt, double &finalpert, double &cumpert,
                                      double base_prox, double dual_shift, bool &exhausted,
@@ -1797,7 +1969,19 @@ class IpmSolverImpl {
     void ensure_solver_initialized();
 
     // --- Barrier math helpers (defined in ipm_solver.cpp) ---
+    // Completes g into g + s under the experimental `ipm.slack_reset_rule` (kReset: the v0.2.0
+    // reset; see detail::complete_slack_residuals).
     void apply_reset_slacks(Eigen::Ref<Eigen::VectorXd> S, Eigen::Ref<Eigen::VectorXd> FXI) const;
+    SlackResetRule slack_reset_rule() const {
+        return static_cast<SlackResetRule>(this->experimental_.slack_reset_rule);
+    }
+    // The fraction to the boundary at barrier parameter mu: WB06 (8), max(fraction_to_boundary,
+    // 1 - mu), under the experimental `ipm.monotone_barrier`; otherwise fraction_to_boundary.
+    double fraction_to_boundary(double mu) const {
+        if (this->experimental_.monotone_barrier) [[unlikely]]
+            return std::max(this->opts_.fraction_to_boundary, 1.0 - mu);
+        return this->opts_.fraction_to_boundary;
+    }
     // max_step_to_boundary is now a private helper of BacktrackingLineSearch.
     // The complementarity account mu is driven by and barr_inf_ reports: the
     // inequality slack/multiplier pairs, plus -- when the problem declares
@@ -1851,7 +2035,11 @@ class IpmSolverImpl {
     // complementarity at the new point capped at kFreeModeClipMuCap -- a free-mode
     // parameter is a proposal for the NEXT step, and the safeguard needs a
     // description of where the iterate sits.
-    void apply_bound_dual_step(double alphad, KktVector &xsl_new, double mu, bool monotone_mu);
+    //
+    // `nested_step`: the iteration began inside a nested phase (read only under the experimental
+    // `ipm.slack_multiplier_clamp`, which then clamps the elastic multipliers too).
+    void apply_bound_dual_step(double alphad, KktVector &xsl_new, double mu, bool monotone_mu,
+                               bool nested_step);
 
     // Accumulates the condensed bound curvature onto a primal-diagonal base
     // vector. The two callers that already have a base vector in hand call this
@@ -2027,14 +2215,14 @@ class IpmSolverImpl {
     // inequality (slack) multipliers and, when the problem declares variable
     // bounds, both sides of those -- under ONE shared dual fraction-to-boundary
     // damping and one reset-threshold max over all of them.
-    void exit_feasibility_restoration_nested(Eigen::VectorXd &XSL, double obj_scale,
-                                             double theta_orig, double barr_obj, double &mu);
+    void exit_feasibility_restoration_nested(Eigen::VectorXd &XSL,
+                                             const ProgressMeasures &exit_measures, double &mu);
 
-    // Per-iteration κ_resto ratchet test for the nested phase: the current
-    // original-problem infeasibility must fall to at most max(kKappaResto ·
-    // previous-iteration infeasibility, econ_tol_) (Ipopt RestoConvCheck's
-    // orig_inf_pr_max, single-tolerance floor). Reads resto_theta_orig_prev_
-    // (seeded at entry, ratcheted each phase iteration). Defined in ipm_solver.cpp so
+    // The κ_resto test for the nested phase: the current original-problem
+    // infeasibility (max-norm) must fall to at most max(kKappaResto · the entry
+    // iterate's, econ_tol_) (Ipopt RestoConvCheck's orig_inf_pr_max against the
+    // frozen original current iterate, single-tolerance floor). Reads
+    // resto_theta_orig_prev_ (seeded at entry). Defined in ipm_solver.cpp so
     // the kKappaResto constant (detail/ipm/globalization/acceptance_mode.h) stays out of
     // this header's include set.
     bool resto_ratchet_passes(double theta_orig) const;
@@ -2052,6 +2240,34 @@ class IpmSolverImpl {
     // deliberately not fused. Meaningless off the nested path — every caller is
     // inside a nested-active branch.
     double original_infeasibility_inf() const;
+
+    // Whether this iteration's problem carries a barrier term: an inequality slack, a variable
+    // bound, or -- inside a nested l1 restoration phase -- the elastic pairs (p, n), whose log
+    // terms are part of the phase's barrier problem (Waechter & Biegler 2006 Eq. (31a)). The
+    // complementarity account, the barrier-parameter update and the phase's barrier-history reset
+    // run exactly when it holds, so the phase of a problem with no slack and no bound drives its
+    // own mu-bar to zero as the regular algorithm does (WB06 Sec. 3.3.1, A-3).
+    bool has_barrier_terms() const;
+
+    // The current iterate's original constraint residual as the trial evaluator forms it
+    // (modern_eval_trial_point): equality rows raw, inequality rows completed by the slack reset
+    // (g < 0 -> 0 with s = max(|g|, negative_slack_reset); else g + max(s, negative_slack_reset)),
+    // from the raw values the nested eval seam saved this iteration. Writes the residual (eq then
+    // iq) into resto_completed_cons_scratch_ and the reset slacks into
+    // resto_completed_slacks_scratch_; XSL is not modified. Nested-active callers only.
+    // phase_row (experimental `ipm.slack_reset_rule` 1 or 2 only): the phase's own rows, g + s
+    // as committed, in place of the original problem's completion.
+    void nested_completed_residuals(ConstEigenRef<Eigen::VectorXd> XSL, bool phase_row = false);
+    // The experimental grow-only slack rule at a nested phase's iteration top (see the body).
+    void nested_grow_slacks(Eigen::VectorXd &XSL, Eigen::VectorXd &RHS, double mu);
+
+    // The original problem's progress measures at the current in-phase iterate, in the units of
+    // the outer line search and of the restoration reference (Ipopt TestOrigProgress reads the
+    // original problem's theta and barrier objective): infeasibility = the l1 norm of the
+    // completed residual, objective = the scaled objective (one evaluation), auxiliary = the
+    // slack and variable-bound log-barrier at the stashed outer barrier parameter. Calls
+    // nested_completed_residuals.
+    ProgressMeasures nested_original_measures(double obj_scale, ConstEigenRef<Eigen::VectorXd> XSL);
 
     // Second-level elastic re-centering fallback for the nested l1 phase. Invoked
     // from alg_impl's kAcceptAsIs case when an in-phase line search exhausts the
@@ -2076,16 +2292,29 @@ class IpmSolverImpl {
     double primal_dual_error(KktVector &xsl, KktVector &rhs,
                              ConstEigenRef<Eigen::VectorXd> prim_base, double mu) const;
 
+    // Under the experimental `ipm.line_search_alpha_min`: WB06 Sec. 3.3.2 R-3's ||F_mu||_1, the
+    // 1-norm of the primal-dual equations (4) -- z-form stationarity with the variable-bound
+    // multipliers @p z, equality and slack-completed inequality residuals, and every
+    // complementarity pair's deviation from mu (slack and variable bound).
+    double primal_dual_error_l1(KktVector &xsl, KktVector &rhs,
+                                ConstEigenRef<Eigen::VectorXd> prim_base, const BoundDualState *z,
+                                double mu) const;
+
     // Nested soft feasibility pre-stage trial. Forms the full
     // fraction-to-boundary trial point XSL + DXSL, evaluates the original problem
     // there into the caller-supplied scratch, and returns whether its primal-dual
     // error is at most kSoftRestoPdErrorReductionFactor times the current point's.
     // True means the soft step is accepted and alg_impl stays in the pre-stage;
     // false means it escalates to the full restoration switch.
+    // Under the experimental `ipm.line_search_alpha_min` (WB06 R-2, R-3): one step length
+    // beta = min(alphap, alphad) for every block -- DXSL is rescaled and alphap, alphad set to it
+    // -- the trial's variable-bound multipliers are z + beta dz, and the test is on
+    // primal_dual_error_l1.
     bool try_soft_feasibility_step(AlgorithmMode algmode, double obj_scale, double mu,
                                    Eigen::VectorXd &XSL, Eigen::VectorXd &DXSL,
                                    Eigen::VectorXd &XSL2, Eigen::VectorXd &RHS,
-                                   Eigen::VectorXd &RHS2, Eigen::VectorXd &GX);
+                                   Eigen::VectorXd &RHS2, Eigen::VectorXd &GX, double &alphap,
+                                   double &alphad);
 
     // --- Convergence and stepping ---
     // The residual formulas shared by the pre-factorization early convergence

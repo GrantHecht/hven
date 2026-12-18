@@ -252,6 +252,154 @@ TEST(QpTerminalCertificate, StationarityScaleLeavesMultipliersOut) {
     EXPECT_NEAR(c.stationarity, 1e-6, 1e-12);
 }
 
+// v0.2.1 K1 (MSS1, quasi-Newton majors 16-30): the rounding floor is excused only up to the data
+// scale. The rows x0 + x1 = 0 and (1 + 2^-52) x0 + x1 = 0 priced +L and -L nearly cancel: x = 0 is
+// feasible, and the computed residual on column 0 is g0 - L 2^-52 = -2.2e9 at L = 1e25 -- far
+// beyond the data scale 1 -- while the floor c u sum|terms| is 8.9e9. Before the cap that floor
+// excused the residual and the certificate held.
+TEST(QpTerminalCertificate, HugeMultipliersDoNotExcuseAResidual) {
+    const double big = 1e25;
+    Eigen::MatrixXd Ae(2, 2);
+    Ae << 1.0, 1.0, 1.0 + std::ldexp(1.0, -52), 1.0;
+    const QpProblem qp = make_qp(Eigen::MatrixXd::Identity(2, 2), v({1.0, -1.0}), Ae, v({0.0, 0.0}),
+                                 none(2), Vec(0), v({-10.0, -10.0}), v({10.0, 10.0}));
+    const WorkingSet ws(2, 0);
+    const auto c = read(qp, ws, v({0.0, 0.0}), v({big, -big}), Vec(0), v({0.0, 0.0}));
+    EXPECT_FALSE(c.holds);
+    EXPECT_EQ(c.reason, R::kStationarity);
+    // |r_0| = 2.2e9 less the capped floor (the data scale, 1), over the data scale.
+    EXPECT_GT(c.stationarity, 1e9);
+    // Cancelling multipliers whose floor stays below the data scale are still excused: the same
+    // rows priced +-1e8 leave a rounding-level residual on column 0 and hold.
+    Eigen::MatrixXd Ae1(2, 2);
+    Ae1 << 1.0, 1.0, 1.0, 1.0;
+    const QpProblem qp1 =
+        make_qp(Eigen::MatrixXd::Identity(2, 2), v({-1.0, -1.0}), Ae1, v({1.0, 1.0}), none(2),
+                Vec(0), v({-10.0, -10.0}), v({10.0, 10.0}));
+    const auto c1 = read(qp1, ws, v({0.5, 0.5}), v({1e8 + 0.5, -1e8}), Vec(0), v({0.0, 0.0}));
+    EXPECT_TRUE(c1.holds) << certificate_refusal_name(c1.reason) << " " << c1.stationarity;
+}
+
+// THE ROUNDING EXCUSE IS BOUNDED AT TOLERANCE LEVEL (v0.2.1). Multipliers of 2^56 on two
+// identical rows cancel exactly and leave column 0 half the data scale off stationarity; their
+// double floor (~80) exceeds the data scale, so the f31f55844 rule -- |r| <= tau_S s + min(fl, s)
+// -- excused it and certified the point. The column is now read exactly (the floor exceeds the
+// tolerance) and refused; least-squares multipliers on the same rows cannot remove the residual
+// either (it is not in the rows' span), so the point stays refused with them.
+TEST(QpTerminalCertificate, HugeMultipliersHideHalfTheDataScale) {
+    const double big = std::ldexp(1.0, 56);
+    Eigen::MatrixXd Ae(2, 2);
+    Ae << 1.0, 1.0, 1.0, 1.0;
+    const QpProblem qp = make_qp(Eigen::MatrixXd::Identity(2, 2), v({0.5, 0.0}), Ae, v({0.0, 0.0}),
+                                 none(2), Vec(0), v({-10.0, -10.0}), v({10.0, 10.0}));
+    const WorkingSet ws(2, 0);
+    const auto c = read(qp, ws, v({0.0, 0.0}), v({big, -big}), Vec(0), v({0.0, 0.0}));
+    EXPECT_FALSE(c.holds);
+    EXPECT_EQ(c.reason, R::kStationarity);
+    EXPECT_GT(c.floor_ratio, 1e6); // the double floor says nothing at tolerance level
+    EXPECT_EQ(c.exact_columns, 2);
+    EXPECT_NEAR(c.stationarity, 0.5, 1e-6); // |r_0| = 0.5 exactly, over s = 1
+    // The least-squares fit: moderate multipliers, and still the residual.
+    Vec le = v({big, -big});
+    Vec li(0);
+    Index facts = 0;
+    QpCounters k;
+    ASSERT_TRUE(certificate_multiplier_fit(qp, ws, v({0.0, 0.0}), 1,
+                                           hven::linear::DensePolicy::kNever, QpOptions{}, le, li,
+                                           facts, k));
+    EXPECT_GE(facts, 1);
+    EXPECT_EQ(k.diagnostics.terminal_certificate.resolves, facts);
+    EXPECT_LT(le.lpNorm<Eigen::Infinity>(), 1.0);
+    const auto c2 = read(qp, ws, v({0.0, 0.0}), le, li, v({0.0, 0.0}));
+    EXPECT_FALSE(c2.holds);
+    EXPECT_EQ(c2.reason, R::kStationarity);
+    EXPECT_NEAR(c2.stationarity, 0.25, 1e-6); // the best any multipliers can do
+}
+
+// A NECESSARY LARGE MULTIPLIER IS READ EXACTLY, NOT REFUSED (ALLINITC, exact Hessian, major 27,
+// replayed). The only row touching the free column 0 has coefficient -1.26e-8 there, so
+// lambda = 28 / 1.26e-8 = 2.2e9 is the unique multiplier, and column 1 (at its lower bound)
+// carries z = 2 lambda = 4.4e9. Column 1's double floor (4e-6) exceeds the tolerance (4.3e-7) --
+// the point used to pass on that floor -- and its exact residual is the last rounding of z alone
+// (0.56 of the tolerance): certified, with the multipliers it came with.
+TEST(QpTerminalCertificate, ANecessaryLargeMultiplierIsReadExactly) {
+    Eigen::MatrixXd H(4, 4);
+    H << 2707302431.8970032, 0.90099543675386085, -9.4920780516710437, 47.387390169242479,
+        0.90099543675386085, 2707302388.7458334, 10.337558219051457, -0.68187561384685325,
+        -9.4920780516710437, 10.337558219051457, 13.042569041381634, -4.1569367619090585,
+        47.387390169242479, -0.68187561384685325, -4.1569367619090585, 60.737788825794752;
+    Eigen::MatrixXd Ae(1, 4);
+    Ae << -1.2586160061957213e-08, 2.0, 0.0, 0.0;
+    // The effective box (trust region 1 about 0 folded in).
+    const QpProblem qp = make_qp(
+        H, v({27.90613193018271, 3.3439290512487791, -1.7763568394002505e-15, 43.063301736383998}),
+        Ae, v({-0.0}), none(4), Vec(0), v({-1.0, 0.0, -1.0, 0.0}), v({1.0, 1.0, 1.0, 0.0}));
+    WorkingSet ws(4, 0);
+    ws.bound_state()[1] = BoundState::kAtLower;
+    ws.bound_state()[3] = BoundState::kFixed;
+    const Vec x = v({1.4024306712081204e-51, 0.0, 1.3619685153777619e-16, 0.0});
+    QpOptions opts;
+    opts.optimality_tol = 1e-9;
+    opts.feasibility_tol = 1e-9;
+    Vec zr;
+    const auto c =
+        read(qp, ws, x, v({2217207773.6824174}), Vec(0),
+             v({0.0, 4434415550.7087641, 0.0, 43.063301736383998}), true, kInf, opts, &zr);
+    EXPECT_TRUE(c.holds) << certificate_refusal_name(c.reason) << " " << c.stationarity;
+    EXPECT_GT(c.floor_ratio, 1.0);
+    EXPECT_GE(c.exact_columns, 1);
+    EXPECT_LE(c.stationarity, 1e-8);
+    EXPECT_GT(zr(1), 4.4e9); // the right side (lower bound), correctly rounded
+}
+
+// A CORRECT OPTIMUM ON DEPENDENT ROWS KEEPS ITS CERTIFICATE THROUGH LEAST-SQUARES MULTIPLIERS (the
+// SAWPATH-like case). min 1/2 ||x - c||^2 on x0 + x1 = 1, x1 + x2 = 1 and their sum
+// x0 + 2 x1 + x2 = 2: every multiplier vector lambda* + t (1, 1, -1) is valid. Multipliers inflated
+// by t = 2^60 -- what an unregularized solve of a singular face returns -- lose the low digits of
+// lambda* to rounding (their exact residual is ~1e2), so the certificate refuses them; the fit
+// returns multipliers of the size of lambda* on which it holds.
+TEST(QpTerminalCertificate, LeastSquaresMultipliersCertifyAnOptimumOnDependentRows) {
+    Eigen::MatrixXd Ae(3, 3);
+    Ae << 1.0, 1.0, 0.0, 0.0, 1.0, 1.0, 1.0, 2.0, 1.0;
+    const Vec c = v({1.0, 2.0, 3.0});
+    const QpProblem qp = make_qp(Eigen::MatrixXd::Identity(3, 3), -c, Ae, v({1.0, 1.0, 2.0}),
+                                 none(3), Vec(0), v({-10.0, -10.0, -10.0}), v({10.0, 10.0, 10.0}));
+    // x* and lambda* from the two independent rows: [I, A2'; A2, 0] [x; mu] = [c; b2].
+    Eigen::MatrixXd K = Eigen::MatrixXd::Zero(5, 5);
+    K.topLeftCorner(3, 3) = Eigen::MatrixXd::Identity(3, 3);
+    K.block(0, 3, 3, 2) = Ae.topRows(2).transpose();
+    K.block(3, 0, 2, 3) = Ae.topRows(2);
+    Vec rhs(5);
+    rhs << c, 1.0, 1.0;
+    const Vec sol = K.fullPivLu().solve(rhs);
+    const Vec x = sol.head(3);
+    const double t = std::ldexp(1.0, 60);
+    const Vec inflated = v({sol(3) + t, sol(4) + t, -t});
+    const WorkingSet ws(3, 0);
+    const auto c0 = read(qp, ws, x, inflated, Vec(0), v({0.0, 0.0, 0.0}));
+    EXPECT_FALSE(c0.holds);
+    EXPECT_EQ(c0.reason, R::kStationarity);
+    EXPECT_GT(c0.floor_ratio, 1.0);
+    Vec le = inflated;
+    Vec li(0);
+    Index facts = 0;
+    QpCounters k;
+    ASSERT_TRUE(certificate_multiplier_fit(qp, ws, x, 1, hven::linear::DensePolicy::kNever,
+                                           QpOptions{}, le, li, facts, k));
+    EXPECT_LT(le.lpNorm<Eigen::Infinity>(), 10.0);
+    const auto c1 = read(qp, ws, x, le, li, v({0.0, 0.0, 0.0}));
+    EXPECT_TRUE(c1.holds) << certificate_refusal_name(c1.reason) << " " << c1.stationarity;
+    EXPECT_EQ(c1.exact_columns, 0);
+    // End to end: the walk on the same QP returns a certified optimum with moderate multipliers.
+    const QpEngine engine(QpOptions{}, 1, hven::linear::DensePolicy::kNever,
+                          hven::detail::QpExperimental{});
+    const QpSolution s = engine.solve(qp);
+    ASSERT_EQ(s.status, QpStatus::kOptimal);
+    EXPECT_TRUE(s.certificate.holds);
+    EXPECT_LT(s.lambda_e.lpNorm<Eigen::Infinity>(), 1e3);
+    EXPECT_LT((s.x - x).lpNorm<Eigen::Infinity>(), 1e-8);
+}
+
 // MECHANISM 3 (HS84 bands): a positive multiplier on a working inequality the point sits
 // strictly inside. The row reads one-sided (primal feasible) and stationarity is exact; only the
 // complementarity gap sees it.
@@ -469,4 +617,84 @@ TEST(QpTerminalCertificate, DumpCarriesTheReasonOfAFailedReadingOnly) {
     failed.reason = R::kComplementarity;
     EXPECT_EQ(result_line(&failed), none + " tcr=7");
     fs::remove_all(dir);
+}
+
+// UNDERFLOW IN THE ROUNDING FLOOR (v0.2.1 review). Column 0 of 1000 equality rows
+// 2^-537 x0 + x_j = 0 at x = 0, lambda_j = 2^-538: every product 2^-537 * 2^-538 = 2^-1075 is half
+// of denorm_min and rounds to zero (ties to even), so the double residual, the term magnitudes and
+// the floor c u m all read 0 while the true residual is 1000 * 2^-1075 = 500 denorm_min. With the
+// tolerance at denorm_min (tau_S = 10 denorm_min) that is 50 tau_S. The floor carries the standard
+// model's underflow term (c + 4) denorm_min, which exceeds tau_S s, so the column is read exactly
+// and refused; without the term the certificate held.
+TEST(QpTerminalCertificate, UnderflowingProductsDoNotHideAResidual) {
+    constexpr Index kRows = 1000;
+    const Index n = kRows + 1;
+    const double d = std::numeric_limits<double>::denorm_min();
+    Eigen::MatrixXd Ae = Eigen::MatrixXd::Zero(kRows, n);
+    Vec g = Vec::Zero(n);
+    Vec le(kRows);
+    for (Index j = 0; j < kRows; ++j) {
+        Ae(j, 0) = std::ldexp(1.0, -537);
+        Ae(j, j + 1) = 1.0;
+        g(j + 1) = -std::ldexp(1.0, -538);
+        le(j) = std::ldexp(1.0, -538);
+    }
+    const Eigen::MatrixXd H = Eigen::MatrixXd::Zero(n, n);
+    const QpProblem qp = make_qp(H, g, Ae, Vec::Zero(kRows), none(n), Vec(0),
+                                 Vec::Constant(n, -10.0), Vec::Constant(n, 10.0));
+    const WorkingSet ws(n, 0);
+    QpOptions opts;
+    opts.optimality_tol = d;
+    const auto c = read(qp, ws, Vec::Zero(n), le, Vec(0), Vec::Zero(n), true, kInf, opts);
+    EXPECT_FALSE(c.holds);
+    EXPECT_EQ(c.reason, R::kStationarity);
+    EXPECT_GE(c.exact_columns, 1);
+    // Nothing underflows for ordinary data: the same rows at ordinary magnitudes hold as before.
+    Vec g2 = Vec::Zero(n);
+    Vec le2(kRows);
+    for (Index j = 0; j < kRows; ++j) {
+        g2(j + 1) = -std::ldexp(1.0, -30);
+        le2(j) = std::ldexp(1.0, -30);
+    }
+    Eigen::MatrixXd Ae2 = Ae;
+    for (Index j = 0; j < kRows; ++j) {
+        Ae2(j, 0) = 0.0;
+    }
+    const QpProblem qp2 = make_qp(H, g2, Ae2, Vec::Zero(kRows), none(n), Vec(0),
+                                  Vec::Constant(n, -10.0), Vec::Constant(n, 10.0));
+    const auto c2 = read(qp2, ws, Vec::Zero(n), le2, Vec(0), Vec::Zero(n));
+    EXPECT_TRUE(c2.holds) << certificate_refusal_name(c2.reason) << " " << c2.stationarity;
+    EXPECT_EQ(c2.exact_columns, 0);
+}
+
+// WHAT IS CERTIFIED ABOUT z ON A TRUST-REGION-HELD COLUMN (v0.2.1 review; QpSolution::tr_active).
+// min -x0 + 1/2 (x1 - 0.5)^2 with the box unbounded and the trust radius 1 about the start 0: the
+// answer is x0 = 1, held by the upper trust-region bound. The walk certifies the effective problem
+// (the bound priced) and exports without that price, by design: z(0) = 0, bound_state kFree,
+// tr_active(0). So the RETURNED residual at column 0 is the bound's multiplier, -1 -- right-signed
+// for an upper bound (z <= 0) -- and stationarity holds on column 1, which no trust-region bound
+// holds. The returned multipliers do NOT satisfy stationarity at column 0, and nothing claims they
+// do.
+TEST(QpTerminalCertificate, ATrustRegionHeldColumnReturnsItsBoundMultiplierAsTheResidual) {
+    Eigen::MatrixXd H = Eigen::MatrixXd::Zero(2, 2);
+    H(1, 1) = 1.0;
+    const QpProblem qp = make_qp(H, v({-1.0, -0.5}), none(2), Vec(0), none(2), Vec(0),
+                                 v({-kInf, -kInf}), v({kInf, kInf}));
+    QpOptions opts;
+    opts.trust_region_radius = 1.0;
+    const QpEngine engine(opts, 1, hven::linear::DensePolicy::kNever,
+                          hven::detail::QpExperimental{});
+    const QpSolution s = engine.solve(qp);
+    ASSERT_EQ(s.status, QpStatus::kOptimal);
+    EXPECT_TRUE(s.certificate.holds);
+    ASSERT_EQ(s.tr_active.size(), 2u);
+    EXPECT_TRUE(s.tr_active[0]);
+    EXPECT_FALSE(s.tr_active[1]);
+    EXPECT_EQ(s.x(0), 1.0);
+    EXPECT_EQ(s.z(0), 0.0);
+    EXPECT_EQ(s.bound_state[0], BoundState::kFree);
+    const Vec res = Vec(qp.H.selfadjointView<Eigen::Upper>() * s.x) + qp.g;
+    EXPECT_NEAR(res(0), -1.0, 1e-12); // the trust-region bound's multiplier, SIGN certified (<= 0)
+    EXPECT_LE(res(0), 0.0);
+    EXPECT_NEAR(res(1) - s.z(1), 0.0, 1e-9); // stationarity off the trust-region-held column
 }

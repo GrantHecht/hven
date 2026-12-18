@@ -1,4 +1,4 @@
-hven 0.2.0 -- interior-point engine
+hven 0.2.1 -- interior-point engine
 problem    variables 2 (free 2) · constraints 1 (equality 1) · absent bounds 0
 engine     KKT dim 3, nnz 5 · inertia classic · restoration l1_nested · phases 1
 tolerances optimality 1e-06 · feasibility 1e-06 · max iterations 1000
@@ -8,27 +8,31 @@ tolerances optimality 1e-06 · feasibility 1e-06 · max iterations 1000
     2 B -1.7500000e+00 4.11e+01 2.53e+00 0.00e+00 1.12e+00  -3.0 1.00e+00 1.00e+00  0      -
       - restoration entered at iter 3: theta 1.0e+00
  iter t      objective stat_scl feas_scl comp_scl     step  lgmu alpha_pr alpha_du ls lg(rg) codes
-    3 B -3.0357143e-01 5.21e+00 1.05e+00 0.00e+00 7.23e-01  -3.0 1.00e+00 1.00e+00  0      -
-    4 R  1.0471244e+03 0.00e+00 1.05e+03 0.00e+00 0.00e+00   0.0 0.00e+00 0.00e+00  2      - km
-    5 R  1.3968315e+01 1.96e+01 5.89e+00 0.00e+00 1.71e+00   0.0 6.75e-03 1.00e+00  0      -
-    6 R  3.1383032e+00 1.66e+01 4.92e+00 0.00e+00 1.54e-01   0.0 1.63e-01 1.00e+00  0      -
-    7 R  2.5561563e+00 3.93e+00 1.54e+00 0.00e+00 8.79e-01   0.0 1.00e+00 1.00e+00  0      -
-    8 R  2.0967259e+00 2.02e+00 1.10e+00 0.00e+00 7.40e-01   0.0 1.00e+00 1.00e+00  0      -
-    9 R  1.0964066e+03 2.02e+00 1.14e+03 0.00e+00 0.00e+00   0.0 0.00e+00 0.00e+00  2      - km
-   10 R  1.2895842e+01 6.81e+01 3.37e+00 0.00e+00 1.24e+00   0.0 2.93e-02 1.00e+00  0      -
-   11 R  1.9831333e+00 6.56e+01 2.97e+00 0.00e+00 3.08e-02   0.0 3.74e-02 1.00e+00  0      -
-   12 R  2.2551702e+00 1.23e+01 1.12e+00 0.00e+00 7.48e-01   0.0 1.00e+00 1.00e+00  0      -
-   13 R  2.1300315e+00 4.57e+01 1.21e+00 0.00e+00 5.72e-01   0.0 5.00e-01 5.00e-01  1      - k
-   14 R  2.2045404e+00 3.69e+01 1.04e+00 0.00e+00 4.64e-01   0.0 5.00e-01 5.00e-01  1      - k
-   15 R  1.0384971e+03 3.69e+01 8.91e+02 0.00e+00 0.00e+00   0.0 0.00e+00 0.00e+00  2      - km
-   16 R  7.6070724e+02 4.21e+02 2.58e+02 0.00e+00 5.08e-01   0.0 5.00e-01 5.00e-01  1      - k
-   17 R  3.0555019e+02 5.65e+02 6.72e-01 0.00e+00 6.54e-01   0.0 1.00e+00 1.00e+00  0      -
-   18 R  8.4034946e+02 1.40e+00 6.15e+01 0.00e+00 2.83e-01   0.0 1.00e+00 8.59e-01  0      -
-   19 R  1.0010693e+03 2.19e-03 1.58e-01 0.00e+00 6.98e-04   0.0 1.00e+00 1.00e+00  0      -
-   20 R  1.0010702e+03 4.35e-07 1.73e-07 0.00e+00 1.11e-06   0.0 1.00e+00 1.00e+00  0      -
-      ! restoration exited at iter 20: locally_infeasible, theta 1.0e+00, threshold 1.0e-04
+    3 B -3.0357143e-01 9.99e+02 0.00e+00 1.05e+00 7.23e-01  -3.0 1.00e+00 1.00e+00  0      -
+    4 R  1.0471244e+03 9.99e+02 0.00e+00 1.05e+00 0.00e+00   0.0 0.00e+00 0.00e+00  2      - km
+    5 R  1.0989573e+01 8.47e+02 5.82e+00 1.55e+00 1.71e+00 -12.0 6.75e-03 1.00e+00  0      -
+    6 R  5.8818017e-01 1.53e+01 5.01e+00 4.84e-01 1.39e-01  -6.4 1.47e-01 1.00e+00  0      -
+    7 R  8.2295929e-03 3.68e+00 1.58e+00 4.95e-03 8.76e-01  -4.7 9.90e-01 1.00e+00  0      -
+    8 R  8.0375338e-05 9.95e+02 0.00e+00 2.46e-07 7.28e-01  -6.6 9.93e-01 1.00e+00  0      -
+    9 R  1.0704605e+03 9.95e+02 0.00e+00 2.46e-07 0.00e+00 -10.8 0.00e+00 0.00e+00  2      - km
+   10 R  1.0705444e+01 9.61e+02 3.98e+00 2.37e-07 1.41e+00  -6.7 3.47e-02 1.00e+00  0      -
+   11 R  1.0788240e-01 9.61e+02 3.98e+00 9.76e-06 2.22e-03  -6.7 7.11e-05 1.00e+00  0      -
+   12 R  1.9066843e-03 9.58e+01 3.98e+00 1.03e-03 9.79e-05  -6.7 9.34e-05 1.00e+00  0      -
+   13 R  6.6679925e-03 2.22e+01 1.35e+00 1.04e-05 8.01e-01  -3.4 9.83e-01 1.00e+00  0      -
+   14 R  8.8800997e-04 3.89e+01 1.30e+00 4.24e-04 8.05e-01  -5.9 1.00e+00 1.00e+00  0      -
+   15 R  5.6803826e-05 8.69e+01 1.33e+00 4.67e-05 7.91e-01 -12.0 9.39e-01 1.00e+00  0      -
+   16 R  1.6760532e-05 1.37e+02 1.22e+00 8.33e-06 7.40e-01  -7.5 9.04e-01 1.00e+00  0      -
+   17 R  1.4585372e-04 6.16e+02 0.00e+00 3.35e-06 4.57e-01  -5.5 5.00e-01 5.00e-01  1      - k
+   18 R  1.0302029e+03 6.16e+02 0.00e+00 3.35e-06 0.00e+00  -5.7 0.00e+00 0.00e+00  2      - km
+   19 R  8.7278997e+02 3.95e+02 2.05e-01 2.04e-06 3.20e-01  -5.6 1.00e+00 1.00e+00  0      -
+   20 R  9.2210673e+02 2.39e-07 7.79e-02 2.71e-06 1.97e-01  -5.6 1.00e+00 1.00e+00  0      -
+   21 R  1.0000000e+03 2.48e-04 0.00e+00 2.68e-06 1.20e-10 -12.0 1.00e+00 1.00e+00  0      -
+   22 R  1.0000000e+03 2.48e-06 2.98e-14 2.68e-08 1.23e-07 -12.0 9.90e-01 9.90e-01  0      -
+ iter t      objective stat_scl feas_scl comp_scl     step  lgmu alpha_pr alpha_du ls lg(rg) codes
+   23 R  1.0000000e+03 2.48e-08 6.66e-16 2.68e-10 1.23e-09 -12.0 9.90e-01 9.90e-01  0      -
+      ! restoration exited at iter 23: locally_infeasible, theta 1.0e+00, threshold 1.0e-04
 exit        Infeasible (restoration_locally_infeasible) -- locally infeasible (uncertified: restoration reached a locally infeasible point)
-iterations  21 · restoration entries 1 · factorizations 26
-objective   -1.55325840e-04
+iterations  24 · restoration entries 1 · factorizations 29
+objective   -1.76536603e-10
 diagnostics stationarity nan · feasibility nan · complementarity nan   (declared)
 counters    soc 0 · watchdog 0 · inertia corrections 5

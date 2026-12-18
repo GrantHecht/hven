@@ -28,6 +28,10 @@ void FunnelStrategy::reset(double h0) {
     width_at_last_judge_ = width_;
     judged_since_ = false;
     initialized_ = true;
+    // A new solve starts mode-less: a full-step mode armed in an earlier solve of this object
+    // would otherwise bypass Algorithm 2 from this solve's first judge().
+    full_step_ = false;
+    last_cause_ = RejectCause::kNone;
 }
 
 StepVerdict FunnelStrategy::judge(const StepContext &ctx) {

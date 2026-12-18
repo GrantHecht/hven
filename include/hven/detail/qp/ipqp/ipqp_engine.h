@@ -388,6 +388,13 @@ struct IpqpResult {
     /// carries `zero_width_index`. No iterate, no face, no residual: the tier never ran.
     bool declined_pinned = false;
 
+    /// True iff the SQP driver's answer guard REFUSED this exit (qp_inexact_acceptance.h,
+    /// admit_ipqp_answer): a converged-looking exit whose blocks were missized or not finite. Never
+    /// set by the engine. A refused clean exit is also re-filed as the tier's numerical escape; a
+    /// refused budget exit keeps the budget escape it was (census and `ipqp.escape` line), and this
+    /// flag is what makes it read unusable, as a budget exit whose final read was not refused does.
+    bool answer_refused = false;
+
     /// True iff the certificate was DOWNGRADED (spec 2.2 item 4). A downgraded
     /// solve never reports `kOptimal`.
     ///
@@ -600,6 +607,12 @@ class IpqpEngine {
     /// Drop the carry. The driver calls this at SQP-solve entry and after a
     /// genuine escape, whose iterate spec 2.3 item 5 discards.
     void reset_warm_carry();
+
+    /// The SQP driver's answer guard refused this engine's last exit and re-filed it as the
+    /// tier's numerical escape (admit_ipqp_answer): writes the `ipqp.escape` line (reason
+    /// `numerical`) the engine's own numerical escape writes, so the stream's escape lines and the
+    /// escape census agree. No-op when no trace sink is attached.
+    void trace_refused_exit(const IpqpResult &res) const;
 
     /// The SQP driver's stop flag for this engine's minor-loop poll (M8 AP-5 G4;
     /// detail/core/stop_poll.h), or nullptr: no poll. Not owned; the driver clears

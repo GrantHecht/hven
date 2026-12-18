@@ -183,8 +183,8 @@ class WatchdogState {
 /// from — an always-available stand-in since no generic current-merit accessor
 /// exists on the acceptance surface.
 ///
-/// Holds real per-solve state (the state machine plus the XSL/bound-duals
-/// snapshots) behind reset(), which also propagates to the wrapped inner chain.
+/// Holds real per-solve state (the state machine plus the XSL/bound-duals/
+/// slack-relaxation snapshots) behind reset(), which also propagates to the wrapped inner chain.
 class WatchdogRecovery : public RecoveryChain {
   public:
     /// @param inner Must be non-null — every construction site supplies a real
@@ -208,17 +208,43 @@ class WatchdogRecovery : public RecoveryChain {
     /// the notification through to the wrapped chain.
     void notify_step_accepted() override {
         state_.record_accepted_iteration();
+        progress_unresolved_ = false;
         inner_->notify_step_accepted();
     }
 
+    /// Restoration entry and exit (the solver resets the chain at both): whatever window was
+    /// open is gone without a revert -- an entry door calls cancel_watchdog first.
     void reset() override {
         state_.reset();
+        progress_unresolved_ = false;
         snapshot_xsl_.resize(0);
         snapshot_bound_duals_ = BoundDualState{};
+        snapshot_slack_relaxation_.resize(0);
+        slack_relaxation_saved_ = false;
         inner_->reset();
     }
 
+    /// An open window at a restoration entry reverts to the reference point (see
+    /// RecoveryChain::cancel_watchdog): restoration never starts from a relaxed trial point, and
+    /// the snapshot never spans an entry.
+    bool cancel_watchdog(Eigen::VectorXd &XSL, SolverContext &ctx) override;
+
+    bool in_watchdog() const override { return state_.armed(); }
+
+    /// Keeps the relaxation vector as the window found it, the first time a commit inside the
+    /// window relaxes a bound (see RecoveryChain::note_slack_relaxation).
+    void note_slack_relaxation(const Eigen::VectorXd &relax) override {
+        if (state_.armed() && !slack_relaxation_saved_) {
+            snapshot_slack_relaxation_ = relax;
+            slack_relaxation_saved_ = true;
+        }
+    }
+
   private:
+    /// Puts back the relaxation vector the window found, if a commit inside it relaxed a bound,
+    /// and re-points ctx.slack_relaxation_ at it (null when it is empty again).
+    void restore_slack_relaxation(SolverContext &ctx);
+
     std::unique_ptr<RecoveryChain> inner_;
     WatchdogState state_;
     Eigen::VectorXd snapshot_xsl_;
@@ -230,6 +256,20 @@ class WatchdogRecovery : public RecoveryChain {
     /// iterate that no longer exists. Empty (stash/restore skipped) on a
     /// problem with no variable bounds.
     BoundDualState snapshot_bound_duals_;
+
+    /// The slack-bound relaxations (experimental `ipm.slack_reset_rule` 2) belonging to
+    /// snapshot_xsl_, kept only once a commit inside the window relaxes a bound
+    /// (slack_relaxation_saved_): a revert that left the window's relaxations in place would give
+    /// the reference point another completed residual g + s - relax, and another theta, than the
+    /// one it was saved with. Empty when the solve had relaxed nothing before the window.
+    Eigen::VectorXd snapshot_slack_relaxation_;
+    bool slack_relaxation_saved_ = false;
+
+    /// The current rejection closed the window on the progress reading (kTrialProgress) and was
+    /// handed to the wrapped chain unresolved: the iterate is still the last relaxed trial point,
+    /// so a restoration entry this iteration cancels to the snapshot as an armed window does.
+    /// Cleared by the next rejection, an accepted step, a revert and reset().
+    bool progress_unresolved_ = false;
 };
 
 /// @brief Composes SOC and extended backtracking in a fixed order: SOC first.

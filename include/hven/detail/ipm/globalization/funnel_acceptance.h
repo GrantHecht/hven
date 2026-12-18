@@ -21,6 +21,13 @@ inline constexpr double kFunnelBeta = 0.9999;
 /// Convex-combination coefficient kappa in (0,1) in the width update
 /// (KLV Eq. (13) / update strategy 1; option "funnel_kappa" = 0.5).
 inline constexpr double kFunnelKappa = 0.5;
+/// (init) tau-bar and kappa-bar under the experimental `ipm.line_search_alpha_min`: KLV 2026
+/// Table 1 (tau-bar = 100, kappa-bar = 1.25), the values of the paper's experiments and of the
+/// SQP engine's funnel (kFunnelTauBar, kFunnelKappaBar). Uno's option defaults (1.0, 1.5, above)
+/// belong to its trust-region preset; at a feasible start (theta_0 = 0) a width of 1 in the
+/// problem's own units held the line-search funnel to steps of alpha ~ 1e-5 on HS84 and HS85.
+inline constexpr double kFunnelPublishedInitialUpperBound = 100.0;
+inline constexpr double kFunnelPublishedInfeasibilityFactor = 1.25;
 
 /// @brief Concrete scalar-funnel strategy on the switching skeleton: replaces
 /// the filter's SET of (theta, f) pairs with ONE scalar — an upper bound on the
@@ -42,7 +49,9 @@ inline constexpr double kFunnelKappa = 0.5;
 ///
 /// Formulation:
 ///  (1) Width init from theta_0 (first current infeasibility after a reset(),
-///      captured lazily by the base): tau = max(tau_bar, kappa_bar * theta_0).
+///      captured lazily by the base): tau = max(tau_bar, kappa_bar * theta_0); tau_bar = 1,
+///      kappa_bar = 1.5, or KLV 2026 Table 1's 100 and 1.25 under the experimental
+///      `ipm.line_search_alpha_min`.
 ///  (2) Verdicts:
 ///      (2a) MEMBERSHIP, every trial: theta_trial <= tau.
 ///      (2b) H-type sufficient reduction: theta_trial <= beta*tau. Since
@@ -58,6 +67,13 @@ inline constexpr double kFunnelKappa = 0.5;
 ///      membership gate every accepted iterate satisfies theta_current <= tau,
 ///      so tau+ < tau unconditionally at strategy level — monotonically
 ///      non-increasing width.
+///
+///      Under the experimental `ipm.line_search_alpha_min` the update is KLV 2026 Eq. (13)
+///      instead: tau+ = (1-kappa)*theta_trial + kappa*tau. Strategy 1 is Gould-Toint's (14)
+///      ([22] in KLV) with kappa on theta_cur; with theta flat it moves tau by beta = 0.9999
+///      only, so h-type steps that barely move theta keep passing (12) for thousands of
+///      iterations. (13) halves the gap tau - theta_trial at each h-type step (kappa = 0.5);
+///      theta_trial <= beta*tau < tau keeps it decreasing.
 ///
 ///      ONE residual edge, disclosed: when the backtracking ladder exhausts,
 ///      the solver's recovery fallback may accept a strategy-REJECTED trial;
@@ -106,10 +122,33 @@ class FunnelAcceptance final : public SwitchingAcceptance {
     /// (+inf); it is derived from theta_0 on the first call.
     double funnel_width() const { return width_; }
 
+    /// KLV 2026 Eq. (13) for the h-type width update (experimental `ipm.line_search_alpha_min`):
+    /// tau+ = (1 - kappa) theta_trial + kappa tau. Off: Uno's update strategy 1, (3) above.
+    void set_published_width_update(bool on) override {
+        published_width_update_ = on;
+        // And the switching condition KLV 2026 Eq. (10) (SwitchingAcceptance::klv_switching_).
+        klv_switching_ = on;
+    }
+
     /// Reports the current width into IpmPhaseReport::funnel_width, or the
     /// -1.0 sentinel if uninitialized (the pathological case of a phase that
     /// never calls is_iterate_acceptable, e.g. converges at the initial iterate).
     void append_diagnostics(IpmPhaseReport &report) const override;
+
+    /// The minimum trial step (experimental `ipm.line_search_alpha_min`): the constant
+    /// kLineSearchAlphaMinFloor. KLV 2026 Algorithm 4 takes alpha_min as a parameter and states
+    /// no rule; a rule derived from the funnel's own tests is <= 0 inside the inner funnel (the
+    /// h-type test is relative to the width, not to the current iterate), so a positive constant
+    /// is what ends a failing funnel ladder. A labeled choice: Uno's default. Compared with the
+    /// trial's absolute step a_max·rung: KLV 2026 Sec. 2.3.2 writes the trial as x + α d with α
+    /// the multiplier of the whole direction, Algorithm 4 ends the ladder when α < α_min, and
+    /// Theorem 1's line-search case uses Δf ≥ α σ m_f(d) > α_min σ m_f(d), which holds for α the
+    /// multiplier of the model's own d.
+    double minimum_step_length(const ProgressMeasures &current, double slope) const override {
+        (void)current;
+        (void)slope;
+        return kLineSearchAlphaMinFloor;
+    }
 
     /// Restoration-exit test: membership (against the stashed width while in
     /// the feasibility phase) AND theta_trial <= beta*theta_ref.
@@ -157,6 +196,10 @@ class FunnelAcceptance final : public SwitchingAcceptance {
     void save_acceptance_state() override;
     void restore_acceptance_state() override;
 
+  public:
+    /// A phase boundary re-derives the width from the next theta_0 under either update.
+    void reset_phase() override;
+
   private:
     /// Reference convex_combination(a, b, coeff) = coeff*a + (1-coeff)*b.
     static double convex_combination(double a, double b, double coefficient) {
@@ -176,6 +219,15 @@ class FunnelAcceptance final : public SwitchingAcceptance {
 
     /// Set at entry, cleared at exit; makes reset_bounds() phase-aware.
     bool in_feasibility_phase_ = false;
+
+    /// set_published_width_update's flag.
+    bool published_width_update_ = false;
+    /// Set while a reset is a phase boundary (reset_phase, the restoration entry), not a
+    /// barrier-parameter event.
+    bool phase_reset_ = false;
+    /// A barrier-parameter event under the published update kept the width: the next lazy
+    /// initialization leaves it.
+    bool keep_width_ = false;
 };
 
 } // namespace hven::detail

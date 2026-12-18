@@ -54,6 +54,7 @@ _SWITCHES = frozenset({'rk', 'db', 'rb', 'eb', 'pt', 'cr'})
 # BEGIN QP_EXPERIMENTAL_KEYS
 QP_EXPERIMENTAL_KEYS = {
     'qp.converged_refinement': ('bool', 'false'),
+    'qp.restore_face_before_pricing': ('bool', 'false'),
     'qp.stationarity_witness_reading': ('bool', 'false'),
     'qp.strict_row_certificate': ('bool', 'false'),
 }

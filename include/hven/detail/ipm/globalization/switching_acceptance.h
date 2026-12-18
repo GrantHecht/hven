@@ -3,6 +3,10 @@
 
 #pragma once
 
+#include <algorithm>
+#include <cmath>
+#include <limits>
+
 #include <hven/detail/ipm/globalization/acceptance_mode.h>
 #include <hven/detail/ipm/globalization/progress_measures.h>
 
@@ -21,6 +25,9 @@ inline constexpr double kArmijoEtaPhi = 1.0e-8;
 /// theta_min / theta_max factors (Eq. (21) and the paragraph preceding
 /// Eq. (19)); Ipopt defaults theta_min_fact_ = 1e-4, theta_max_fact_ = 1e4.
 inline constexpr double kThetaMinFact = 1.0e-4;
+/// delta in Kiessling-Leyffer-Vanaret 2026 Eq. (10), m_f(d) >= delta h^2 (the paper: any delta in
+/// (0, 1); Uno's switching_delta default, with its switching exponents 1 and 2).
+inline constexpr double kKlvSwitchingDelta = 0.999;
 inline constexpr double kThetaMaxFact = 1.0e4;
 
 /// Why the template method rejected a trial, handed to the subclass's
@@ -48,11 +55,20 @@ enum class RejectionCause {
 ///   predicted_reduction.objective = m_f = −α·∇φ_kᵀd_k   (α-scaled model
 ///     reduction, positive for descent; raw directional derivative recovers
 ///     as m_f / step_length)
-///   step_length = α_k ∈ (0, 1]
+///   step_length = α_k ∈ (0, 1]: the ladder's rung on the fraction-to-boundary-
+///     scaled direction (v0.2.0), or, under the experimental key
+///     `ipm.line_search_alpha_min`, the absolute step a_max·rung along the
+///     unscaled Newton direction, so m_f / step_length is ∇φᵀd_k as Eq. (19)
+///     states it
 ///
 /// Bounds: θ_min = kThetaMinFact·max(1,θ₀) and θ_max = kThetaMaxFact·max(1,θ₀),
 /// fixed once per phase from θ₀ — the infeasibility of the first current
 /// iterate seen after reset() — via a lazy initialization, not an argument.
+/// Under the experimental key `ipm.line_search_alpha_min` (set_fixed_switching_bounds) θ₀ is
+/// the first current iterate of the phase of the solve (reset_phase()), and a mu event's
+/// reset() keeps the pair, as W&B 2006 (from x_0) and Ipopt (once per acceptor) do. Across a
+/// restoration phase the original problem's pair is stashed at the entry, the phase derives
+/// its own, and the return puts the original pair back (set_restore_switching_bounds_on_return).
 ///
 /// ACCEPTANCE ORDER (every trial passes through it in order):
 ///   1. θ_max ceiling (Eq. 21): θ(trial) > θ_max ⇒ reject (kCeiling).
@@ -69,17 +85,31 @@ enum class RejectionCause {
 ///      φ(trial) ≤ φ(current) − η_φ·m_f); else reject (kArmijo).
 ///      H-TYPE (fails): accept iff is_h_type_progress_acceptable(); else
 ///      reject (kHTypeProgress).
-///   4. On any accept: register_accepted_step(current, trial, h_type).
+///   4. On any accept: register_accepted_step(current, trial, h_type). h_type names the
+///      acceptance branch (the test that accepted). Whether the accepted step satisfies (19),
+///      read WITHOUT the θ_min gate, and (20) at the accepted step -- W&B 2006 step A-7's
+///      question, which decides the filter's augmentation -- is a separate fact, read through
+///      accepted_step_satisfies_switching_and_armijo(): an F-type accept always does; an H-type
+///      accept does only under set_published_filter_augmentation (the experimental
+///      `ipm.line_search_alpha_min`, unless `ipm.filter_augment_above_theta_min` selects the
+///      stricter rule) and only when θ_k > θ_min, (19) and (20) all hold (Ipopt
+///      UpdateForNextIteration: `!IsFtype || !ArmijoHolds`, IsFtype without θ_min). A-7 reads
+///      the step the acceptance test read: α_{k,l} and the search direction's model, and for an
+///      accepted second-order correction the original α_{k,0} and the original direction's model
+///      with the corrected point's φ (W&B 2006 §2.4 after Eq. (28); Ipopt calls
+///      UpdateForNextIteration(alpha_primal_test) with the original step size). W&B 2006 A-6's
+///      "α_k := α_k^soc" is not used there: it would pair the correction's step length with the
+///      original direction's slope.
 ///   5. On any rejection: notify_trial_rejected(cause, t1_result).
 ///
-/// Deliberate deviation callout: the minimal-step / restoration trigger
-/// (WB Eq. (23), α_min) is deliberately NOT implemented here — recovery
-/// dispatch already owns "the line search cannot make progress" through
-/// FeasibilitySwitchRecovery, which converts a ladder-exhausted kAcceptAsIs
-/// into the restoration switch. A second α_min-based trigger would be
-/// redundant with that dispatch, not a missing prerequisite. Until one is
-/// added (if ever), a persistently failing trial simply keeps backtracking to
-/// the generic ladder's floor and the recovery dispatch above.
+/// The minimal-step trigger (WB Eq. (23), α_min): applied under the experimental key
+/// `ipm.line_search_alpha_min`, which is on by default since 0.2.1 -- the ladder runs down to
+/// the strategy's minimum_step_length() (FilterAcceptance: Eq. (23); the funnel: a constant)
+/// and an exhausted ladder is never committed. With the key off (0.2.0) it is NOT applied:
+/// the generic ladder stops after max_line_search_backtracks trials and the recovery dispatch
+/// (FeasibilitySwitchRecovery when restoration is configured) owns the exhausted ladder; with
+/// restoration off the solver then commits the untested next rung
+/// (docs/known-limitations.md, item 1).
 ///
 /// Ownership: no SolverContext, no NLP evaluation — pure function of its
 /// ProgressMeasures arguments plus its own θ_min/θ_max state (and whatever
@@ -103,6 +133,17 @@ class SwitchingAcceptance : public AcceptanceStrategy {
     /// and defer to the subclass's own bound-tracking reset.
     void reset() override;
 
+    /// Phase-boundary reset: re-arms θ_min/θ_max even when they are fixed, then reset().
+    void reset_phase() override;
+
+    /// See AcceptanceStrategy::set_fixed_switching_bounds.
+    void set_fixed_switching_bounds(bool on) override { fixed_switching_bounds_ = on; }
+
+    /// See AcceptanceStrategy::set_restore_switching_bounds_on_return.
+    void set_restore_switching_bounds_on_return(bool on) override {
+        restore_switching_bounds_on_return_ = on;
+    }
+
     /// Selects the GENERIC driving path in compute_step.
     bool drives_classic_path() const override { return false; }
 
@@ -111,13 +152,67 @@ class SwitchingAcceptance : public AcceptanceStrategy {
     /// reset() or a phase switch.
     void retract_last_acceptance() override;
 
+    /// A step the solver committed unasked (the tiny step) disarms the retraction.
+    void notify_unchecked_step() override { disarm_retraction(); }
+
+    /// The round-off relaxation of (20) here and of the filter's (18) (W&B 2006 §3.10).
+    void set_roundoff_relaxation(bool on) override { roundoff_relaxation_ = on; }
+
+    /// See AcceptanceStrategy::set_published_filter_augmentation (W&B 2006 A-7).
+    void set_published_filter_augmentation(bool on) override {
+        published_filter_augmentation_ = on;
+    }
+
+    /// Which augmentation rule set_published_filter_augmentation selected (unit tests).
+    bool published_filter_augmentation() const { return published_filter_augmentation_; }
+
     /// Bound accessors (diagnostics + unit tests).
     double theta_min() const { return theta_min_; }
     double theta_max() const { return theta_max_; }
 
   protected:
+    /// θ_min as the switching test reads it at @p current: the phase's value once the lazy
+    /// initialization has run, else the value that initialization would set from @p current
+    /// (the first current iterate of a phase IS θ₀). For a reader outside the template method
+    /// (minimum_step_length), which may run before any trial reached it.
+    double switching_theta_min(const ProgressMeasures &current) const {
+        return theta_bounds_initialized_ ? theta_min_
+                                         : kThetaMinFact * std::max(1.0, current.infeasibility);
+    }
+
+    /// The restoration entry's half of the θ_min/θ_max hand-over: keeps the original problem's
+    /// pair aside and re-arms the derivation, so the phase derives its own from its first
+    /// iterate. Called by a subclass's notify_switch_to_feasibility.
+    void stash_switching_bounds() {
+        stashed_theta_min_ = theta_min_;
+        stashed_theta_max_ = theta_max_;
+        stashed_theta_bounds_initialized_ = theta_bounds_initialized_;
+        theta_bounds_initialized_ = false;
+    }
+
+    /// The return's half: puts the original problem's pair back when
+    /// set_restore_switching_bounds_on_return(true) was called; otherwise the phase's pair stays
+    /// in force (v0.2.0) until the next reset() re-derives it. Called by a subclass's
+    /// notify_switch_to_optimality.
+    void restore_switching_bounds() {
+        if (!restore_switching_bounds_on_return_)
+            return;
+        theta_min_ = stashed_theta_min_;
+        theta_max_ = stashed_theta_max_;
+        theta_bounds_initialized_ = stashed_theta_bounds_initialized_;
+    }
+
     /// Abstract base: only a concrete filter/funnel subclass may construct.
     SwitchingAcceptance() = default;
+
+    /// True when a reset() is a barrier-parameter event inside a phase whose θ_min/θ_max stay
+    /// fixed (set_fixed_switching_bounds; experimental `ipm.line_search_alpha_min`), and false
+    /// at a phase begin (reset_phase()), at a restoration entry (stash_switching_bounds()) and
+    /// off the key. Read by a subclass's reset_bounds()/initialize_bounds() for state whose
+    /// lifetime is the phase's, like the switching bounds'.
+    bool reset_keeps_phase_state() const {
+        return fixed_switching_bounds_ && theta_bounds_initialized_;
+    }
 
     /// Called once, lazily, at the first post-reset() acceptance test (i.e.
     /// phase start); lets the filter clear its list / the funnel set its
@@ -136,9 +231,20 @@ class SwitchingAcceptance : public AcceptanceStrategy {
     virtual bool is_h_type_progress_acceptable(const ProgressMeasures &current,
                                                const ProgressMeasures &trial) = 0;
 
-    /// Bookkeeping on any accept; h_type is false for an F-type accept.
+    /// Bookkeeping on any accept; h_type is false for an F-type accept (the acceptance branch).
+    /// The A-7 verdict for the same accept is accepted_step_satisfies_switching_and_armijo().
     virtual void register_accepted_step(const ProgressMeasures &current,
                                         const ProgressMeasures &trial, bool h_type) = 0;
+
+    /// W&B 2006 step A-7's verdict on the accept being registered (valid inside
+    /// register_accepted_step): true when (19), without the θ_min gate, and (20) both hold at the
+    /// accepted step, so the published rule leaves the filter unchanged. Always true for an
+    /// F-type accept; for an H-type accept false unless set_published_filter_augmentation is on
+    /// (then it is the published test), so off the key every H-type accept augments, as in
+    /// v0.2.0.
+    bool accepted_step_satisfies_switching_and_armijo() const {
+        return accepted_step_satisfies_switching_and_armijo_;
+    }
 
     /// @brief Bookkeeping on any rejection; default no-op. The second
     /// argument carries the SPECULATIVE T1 result evaluated in the membership-
@@ -164,21 +270,56 @@ class SwitchingAcceptance : public AcceptanceStrategy {
     /// hooks, after which the saved state no longer describes the live phase.
     void disarm_retraction() { retraction_armed_ = false; }
 
+    /// Whether set_roundoff_relaxation(true) was called. Every relaxed comparison branches on it
+    /// and keeps its plain form, token for token, when it is off.
+    bool roundoff_relaxation() const { return roundoff_relaxation_; }
+    /// Kiessling-Leyffer-Vanaret 2026 Eq. (10) in place of W&B 2006 Eq. (19) (the funnel under
+    /// the experimental `ipm.line_search_alpha_min`): see compute_switching_holds.
+    bool klv_switching_ = false;
+
+    /// The relaxed comparison lhs <= rhs of W&B 2006 §3.10 (Ipopt's Compare_le(lhs, rhs, base)):
+    /// lhs - rhs <= 10 eps_mach |base|.
+    static bool roundoff_le(double lhs, double rhs, double base) {
+        return lhs - rhs <= 10.0 * std::numeric_limits<double>::epsilon() * std::abs(base);
+    }
+
   private:
     /// Eq. (19), factored out so the membership-reject branch can evaluate it
     /// speculatively without duplicating the arithmetic the template method
     /// also runs at step 3.
+    /// @p theta_min_gate: the acceptance test's form (tested only when θ_k ≤ θ_min, W&B 2006
+    /// A-5.4); false for A-7's (19), which has no gate. KLV's Eq. (10) has no gate either way.
     bool compute_switching_holds(const ProgressMeasures &current,
-                                 const ProgressMeasures &predicted_reduction,
-                                 double step_length) const;
+                                 const ProgressMeasures &predicted_reduction, double step_length,
+                                 bool theta_min_gate = true) const;
 
     /// Eq. (20), factored out for the same reason (used at step 3 AND,
     /// speculatively, in the membership-reject branch's T1 evaluation).
     bool armijo_holds(const ProgressMeasures &current, const ProgressMeasures &trial,
                       const ProgressMeasures &predicted_reduction) const;
 
-    /// Lazy-init flag; re-armed by reset().
+    /// set_roundoff_relaxation's flag (experimental key `ipm.line_search_alpha_min`).
+    bool roundoff_relaxation_ = false;
+    /// set_published_filter_augmentation's flag (experimental key `ipm.line_search_alpha_min`,
+    /// unless `ipm.filter_augment_above_theta_min` is set).
+    bool published_filter_augmentation_ = false;
+    /// The A-7 verdict of the accept being registered (accepted_step_satisfies_switching_and_
+    /// armijo); written immediately before every register_accepted_step call.
+    bool accepted_step_satisfies_switching_and_armijo_ = false;
+    /// Lazy-init flag of the subclass's own state (initialize_bounds); re-armed by reset().
     bool bounds_initialized_ = false;
+    /// Lazy-init flag of θ_min/θ_max; re-armed by reset() unless fixed_switching_bounds_, by
+    /// reset_phase(), and by a restoration entry (stash_switching_bounds()).
+    bool theta_bounds_initialized_ = false;
+    /// set_fixed_switching_bounds's flag (experimental key `ipm.line_search_alpha_min`).
+    bool fixed_switching_bounds_ = false;
+    /// set_restore_switching_bounds_on_return's flag.
+    bool restore_switching_bounds_on_return_ = false;
+    /// The original problem's θ_min/θ_max (and whether they had been derived) across a
+    /// restoration phase.
+    double stashed_theta_min_ = 0.0;
+    double stashed_theta_max_ = 0.0;
+    bool stashed_theta_bounds_initialized_ = false;
     /// True from an accept until the next acceptance test, reset() or switch.
     bool retraction_armed_ = false;
     double theta_min_ = 0.0;

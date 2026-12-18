@@ -73,16 +73,18 @@ def refusal(body, **kw):
 R = 'result status=0 minors=1 facts=1 hkc=0 maxiter=10'
 EXT = 'result status=-1 minors=0 facts=0 hkc=0 maxiter=0 src=external mm=QSCFXM2'
 
-# ---- every checked-in fixture: version 1, nothing refused ----
+# ---- every checked-in fixture: version 1 (kernel-fix/: the writer's version 2, recorded before
+# qp.restore_face_before_pricing), nothing refused ----
 root = sys.argv[1]
 files = sorted(os.path.join(d, f) for d, _, fs in os.walk(root) for f in fs
                if f.endswith('.txt') and f != 'FORMAT.txt')
-check(len(files) == 88, f'{len(files)} fixtures, expected 88')
+check(len(files) == 91, f'{len(files)} fixtures, expected 91')
 ABSENT = {n: v[1] for n, v in qpio.QP_EXPERIMENTAL_KEYS.items()}
 for f in files:
     try:
         q = qpio.parse_dump(f)
-        check(q.version == 1, f'{f}: version {q.version}')
+        check(q.version == (2 if os.sep + 'kernel-fix' + os.sep in f else 1),
+              f'{f}: version {q.version}')
         # a version-1 dump predates every key: each live key takes its absent value (an external
         # dump, which no hven solve wrote, takes the defaults and records none)
         want = {} if q.external else ABSENT

@@ -1033,6 +1033,7 @@
 #include <hven/detail/qp/walk/bordered_eqp.h>
 #include <hven/detail/qp/walk/degeneracy_band.h>
 #include <hven/detail/qp/walk/eqp_solve.h>
+#include <hven/detail/qp/walk/terminal_certificate.h>
 // The walk's READ-ONLY test seam (docs/testing.md; CLAUDE.md §8). It compiles
 // to NOTHING without HVEN_TESTING, and it is included HERE rather than in
 // src/qp/walk/walk_engine.cpp so that that TU gains no line and its one `assert`'s
@@ -2434,6 +2435,7 @@ enum class TerminalCertAction { kCertified, kReturnGray, kRelease, kInexact, kRe
 struct TerminalCertBudget {
     Index resolves_left = kCertificateResolveBudget;
     Index releases_left = kCertificateReturnBudget;
+    Index multiplier_repairs_left = kCertificateMultiplierRepairBudget;
     bool reread_spent = false;
 };
 struct TerminalCertOutcome {
@@ -2638,6 +2640,12 @@ class QpEngine {
     // foreign-mutated state, so a later adopter's condition (e) would pass on
     // an object this engine never certified.
     std::shared_ptr<const HotState> hot_state() const;
+
+    // The last solve's answer was REFUSED by its caller (the SQP driver's answer guard,
+    // qp_inexact_acceptance.h): this engine's border-mode cache is left as a failed exit leaves
+    // it -- not trustworthy (border_valid_ false), so hot_state() is null and the next solve()
+    // reuses no factorization from it, exactly as after its own kNumericalError exit.
+    void invalidate_hot_state() const noexcept { border_valid_ = false; }
 
     // Tier 3: exact refinement on an externally identified face.
     //
@@ -3324,12 +3332,17 @@ class QpEngine {
     // on (x, lambda, z) and, on a failure, takes the bounded repairs in this order: (1) a face
     // re-solve WITHOUT regularization (certificate_face_resolve), adopted iff the certificate's
     // first-order conditions hold on it, for any first-order failure while
-    // budget.resolves_left > 0; (2) for a second-order failure, one fresh inertia read of the
-    // terminal face per solve (certificate_inertia_reread); (3) a gray row returns to the walk
-    // when `gray_return_allowed`; a sign or complementarity failure releases the member it names
-    // when budget.releases_left > 0 and `release_allowed`; (4) otherwise kRefuse. On kCertified
-    // x/lambda/z are the certified point and z is the re-priced z the certificate read (ruling 4).
-    // `trusted`: the deciding inertia verdict was a clean agreeing kOk (or the convex overrule).
+    // budget.resolves_left > 0; (1b) for a stationarity failure with a column whose rounding
+    // floor exceeds the tolerance (TerminalCertificate::floor_ratio > 1), on the incumbent and
+    // then on the re-solve's candidate, least-squares multipliers at the same point
+    // (detail::certificate_multiplier_fit), adopted iff the first-order conditions hold on them,
+    // while budget.multiplier_repairs_left > 0; (2) for a second-order failure, one fresh inertia
+    // read of the terminal face per solve (certificate_inertia_reread); (3) a gray row returns to
+    // the walk when `gray_return_allowed`; a sign or complementarity failure releases the member it
+    // names when budget.releases_left > 0 and `release_allowed`; (4) otherwise kRefuse. On
+    // kCertified x/lambda/z are the certified point and z is the re-priced z the certificate read
+    // (ruling 4). `trusted`: the deciding inertia verdict was a clean agreeing kOk (or the convex
+    // overrule).
     detail::TerminalCertOutcome
     enforce_terminal_certificate(const QpProblem &qp, const WorkingSet &ws, Vec &x, Vec &lambda_e,
                                  Vec &lambda_i, Vec &z, const QpOptions &opts, double cap,

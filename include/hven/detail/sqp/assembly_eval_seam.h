@@ -50,9 +50,9 @@
 #include <Eigen/SparseCore>
 
 #include <hven/core/types.h>
+#include <hven/detail/model/problem_scaling.h>
 #include <hven/detail/qp/qp_problem.h>
 #include <hven/detail/sqp/nlp_eval.h>
-#include <hven/detail/sqp/problem_scaling.h>
 #include <hven/model/claim_space.h>
 #include <hven/model/claim_stream_source.h>
 #include <hven/model/structure_identity.h>
@@ -209,7 +209,7 @@ class AssemblyEvalSeam {
     ///
     /// ONCE PER SOLVE, before the first evaluation moment, and never again --
     /// the factors are fixed for a solve by design
-    /// (detail/sqp/problem_scaling.h). Installing the default-constructed
+    /// (detail/model/problem_scaling.h). Installing the default-constructed
     /// (inactive) value is legal and is exactly the state a seam is born in.
     ///
     /// THE INVARIANT, held by this seam rather than assumed of its caller: while

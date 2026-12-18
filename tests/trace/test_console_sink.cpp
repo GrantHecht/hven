@@ -42,6 +42,7 @@
 #include <hven/trace/trace.h>
 
 #include "model/support/hs071_problem.h"
+#include "support/ipm_v020_search.h"
 
 namespace hven {
 namespace {
@@ -211,7 +212,8 @@ std::string ipm_transcript(const ConsoleTraceSink::Format &format, Index *iterat
     Capture capture;
     ConsoleTraceSink sink(format, capture.file());
     Problem problem(std::make_shared<Hs071Problem>());
-    IpmSolver solver{IpmOptions{}};
+    // The goldens pin the format on the v0.2.0 search's transcript (0.2.1 moved the default).
+    IpmSolver solver{hven::test_support::ipm_v020_search()};
     solver.attach_trace(&sink);
     const IpmResult result = solver.solve(problem, hs071_start());
     EXPECT_EQ(result.status, SolveStatus::kOptimal);
@@ -327,7 +329,7 @@ TEST(ConsoleGolden, AnInteriorPointSolveOfHs071AtTheIterationsRung) {
     // reached; every step column describes the step that REACHED its row); the footer's five lines.
     EXPECT_EQ(
         ipm_transcript(fmt_of(Verbosity::kIterations)),
-        "hven 0.2.0 -- interior-point engine\nproblem    variables 4 (boxed 4) · constraints 2"
+        "hven 0.2.1 -- interior-point engine\nproblem    variables 4 (boxed 4) · constraints 2"
         " (equality 1, lower 1) · absent bounds 0\nengine     KKT dim 7, nnz 22 · inertia cla"
         "ssic · restoration off · phases 1\ntolerances optimality 1e-06 · feasibility 1e-06 "
         "· max iterations 1000\n iter t      objective stat_scl feas_scl comp_scl     step  lg"
@@ -352,7 +354,7 @@ TEST(ConsoleGolden, AnInteriorPointSolveOfHs071AtTheIterationsRung) {
 TEST(ConsoleGolden, AnInteriorPointSolveOfHs071AtTheSummaryRung) {
     EXPECT_EQ(
         ipm_transcript(fmt_of(Verbosity::kSummary)),
-        "hven 0.2.0 -- interior-point engine\nproblem    variables 4 (boxed 4) · constraints 2 "
+        "hven 0.2.1 -- interior-point engine\nproblem    variables 4 (boxed 4) · constraints 2 "
         "(equality 1, lower 1) · absent bounds 0\nengine     KKT dim 7, nnz 22 · inertia classic · "
         "restoration off · phases 1\ntolerances optimality 1e-06 · feasibility 1e-06 · max "
         "iterations 1000\nexit        Optimal (none) -- converged: optimality and feasibility "
@@ -364,7 +366,7 @@ TEST(ConsoleGolden, AnInteriorPointSolveOfHs071AtTheSummaryRung) {
 TEST(ConsoleGolden, AnSqpSolveOfHs071AtTheIterationsRung) {
     EXPECT_EQ(
         sqp_transcript(fmt_of(Verbosity::kIterations)),
-        "hven 0.2.0 -- SQP engine\nproblem    variables 4 (boxed 4) · constraints 2 (equality 1"
+        "hven 0.2.1 -- SQP engine\nproblem    variables 4 (boxed 4) · constraints 2 (equality 1"
         ", lower 1) · absent bounds 0\nengine     QP mode walk (schur_border) · Hessian exact ·"
         " row scaling off · column scaling auto\ntolerances optimality 1e-06 · feasibility 1e-0"
         "6 · max iterations 100\n iter t      objective stat_scl feas_scl comp_scl     step   r"
@@ -383,7 +385,7 @@ TEST(ConsoleGolden, AnSqpSolveOfHs071AtTheIterationsRung) {
 
 TEST(ConsoleGolden, AnSqpSolveOfHs071AtTheSummaryRung) {
     EXPECT_EQ(sqp_transcript(fmt_of(Verbosity::kSummary)),
-              "hven 0.2.0 -- SQP engine\nproblem    variables 4 (boxed 4) · constraints 2 "
+              "hven 0.2.1 -- SQP engine\nproblem    variables 4 (boxed 4) · constraints 2 "
               "(equality 1, lower 1) · absent bounds 0\nengine     QP mode walk (schur_border) · "
               "Hessian exact · row scaling off · column scaling auto\ntolerances optimality 1e-06 "
               "· feasibility 1e-06 · max iterations 100\nexit        Optimal (none) -- converged: "

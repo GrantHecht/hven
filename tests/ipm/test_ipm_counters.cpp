@@ -9,6 +9,7 @@
 #include <cmath>
 #include <limits>
 #include <memory>
+#include <vector>
 
 #include <gtest/gtest.h>
 
@@ -21,6 +22,7 @@
 #include <hven/model/nlp.h>
 
 #include "model/support/hs071_problem.h"
+#include "support/ipm_v020_search.h"
 
 namespace {
 
@@ -87,8 +89,10 @@ IpmResult ipm_counters_solve_maratos(hven::IpmOptions o, double radius, double a
 
 } // namespace
 
+// On the v0.2.0 search, where the correction is a recovery link (the default's in-ladder
+// correction: TraceV1Contract.V3TheDefaultSearchsSocRowsAreItsAcceptedCorrections).
 TEST(IpmCounters, SecondOrderCorrectionsAreCountedAsSocStepsAndNotAsWatchdogArms) {
-    hven::IpmOptions o;
+    hven::IpmOptions o = hven::test_support::ipm_v020_search();
     o.advanced.max_second_order_corrections = 4;
     const IpmResult on = ipm_counters_solve_maratos(o, 1.0, 0.5);
     ASSERT_EQ(on.status, hven::SolveStatus::kOptimal);
@@ -102,8 +106,9 @@ TEST(IpmCounters, SecondOrderCorrectionsAreCountedAsSocStepsAndNotAsWatchdogArms
     EXPECT_EQ(off.counters.soc_steps, 0);
 }
 
+// On the v0.2.0 search: this start arms the watchdog there, not under the 0.2.1 default.
 TEST(IpmCounters, TheWatchdogArmsAreCountedAsWatchdogActivationsAndNotAsSocSteps) {
-    hven::IpmOptions o;
+    hven::IpmOptions o = hven::test_support::ipm_v020_search();
     o.advanced.acceptance_mode = hven::IpmAcceptanceMode::kFunnel;
     o.advanced.max_second_order_corrections = 0;
     o.advanced.watchdog = true;
@@ -114,6 +119,43 @@ TEST(IpmCounters, TheWatchdogArmsAreCountedAsWatchdogActivationsAndNotAsSocSteps
     o.advanced.watchdog = false;
     const IpmResult off = ipm_counters_solve_maratos(o, 2.0, 1.6);
     EXPECT_EQ(off.counters.watchdog_activations, 0);
+}
+
+// The monotone barrier (on by default since 0.2.1) keeps the barrier problem of an open watchdog
+// window: the solver hands the governor the window's state at the update (ctx.in_watchdog_,
+// MonoBarWiring pins the governor's side). A row reached by a step that armed the watchdog opens
+// the window, so the next row carries the same mu. Run on the v0.2.0 search with the monotone key
+// on: under the default's alpha_min line search an accepted shortened step resets the watchdog's
+// count, so these starts never arm it there. A property check, not a revert proof: the line
+// search sets the same flag each iteration, and no start found (720 tried) has a barrier
+// subproblem converge on the one update where the two differ.
+TEST(IpmCounters, UnderTheMonotoneBarrierAnOpenWatchdogWindowKeepsTheBarrierParameter) {
+    int armed_rows = 0;
+    for (const double angle : {0.5, 1.0, 1.6, 2.5}) {
+        for (const double radius : {1.0, 2.0, 4.0}) {
+            SCOPED_TRACE(::testing::Message() << "radius " << radius << " angle " << angle);
+            hven::IpmOptions o = hven::test_support::ipm_v020_search();
+            o.experimental.set("ipm.monotone_barrier", "true");
+            o.common.verbosity = hven::Verbosity::kSilent;
+            o.advanced.acceptance_mode = hven::IpmAcceptanceMode::kFunnel;
+            o.advanced.watchdog = true;
+            hven::IpmSolver solver(o);
+            const auto model =
+                hven::detail::make_nlp_program(std::make_shared<IpmCountersMaratos>());
+            hven::Vec x0(2);
+            x0 << radius * std::cos(angle), radius * std::sin(angle);
+            const IpmResult r = solver.solve(hven::detail::problem_ref(*model), x0);
+            const std::vector<hven::IterationRecord> &h = r.history;
+            for (std::size_t k = 0; k + 1 < h.size(); ++k) {
+                if (!h[k].watchdog.value_or(false))
+                    continue;
+                ++armed_rows;
+                ASSERT_TRUE(h[k].ipm && h[k + 1].ipm);
+                EXPECT_EQ(h[k + 1].ipm->mu, h[k].ipm->mu) << "row " << k;
+            }
+        }
+    }
+    EXPECT_GT(armed_rows, 0) << "non-vacuous: some step armed the watchdog";
 }
 
 TEST(IpmCounters, TheTableNamesEveryFieldOfTheGroup) {
@@ -202,14 +244,30 @@ TEST(IpmPhaseDiagnostics, TheFilterDefaultReportsTheFilterAndTheMonitoredGoverno
     ASSERT_TRUE(p->filter_size.has_value());
     EXPECT_GT(*p->filter_size, 0);
     EXPECT_TRUE(p->filter_resets.has_value());
-    EXPECT_TRUE(p->monotone_switches.has_value());
-    EXPECT_TRUE(p->monotone_iterations.has_value());
-    // Restoration is off by default: no strategy, nothing reported.
-    EXPECT_FALSE(p->restoration_entries.has_value());
-    EXPECT_FALSE(p->restoration_iters.has_value());
+    // RE-DERIVED at the 0.2.1 default change (declared): the monotone barrier schedule replaces
+    // the monitored governor, whose switch counts are therefore absent, and the nested l1
+    // restoration is configured, so its counts are reported (zero on HS071).
+    EXPECT_FALSE(p->monotone_switches.has_value());
+    EXPECT_FALSE(p->monotone_iterations.has_value());
+    ASSERT_TRUE(p->restoration_entries.has_value());
+    EXPECT_EQ(*p->restoration_entries, 0);
+    ASSERT_TRUE(p->restoration_iters.has_value());
+    EXPECT_EQ(*p->restoration_iters, 0);
     EXPECT_FALSE(p->proximal_regularization_primal.has_value());
     EXPECT_FALSE(p->proximal_regularization_dual.has_value());
     EXPECT_EQ(p->kkt_factor_status, hven::IpmKktFactorStatus::kSuccess);
+}
+
+// The v0.2.0 search runs the monitored governor and no restoration: its switch counts are
+// reported and the restoration counts are not.
+TEST(IpmPhaseDiagnostics, TheV020SearchReportsTheMonitoredGovernorAndNoRestoration) {
+    const IpmResult r = ipm_counters_solve_hs071(hven::test_support::ipm_v020_search());
+    const IpmPhaseReport *p = hven::last_ran_phase(r);
+    ASSERT_NE(p, nullptr);
+    EXPECT_TRUE(p->monotone_switches.has_value());
+    EXPECT_TRUE(p->monotone_iterations.has_value());
+    EXPECT_FALSE(p->restoration_entries.has_value());
+    EXPECT_FALSE(p->restoration_iters.has_value());
 }
 
 TEST(IpmPhaseDiagnostics, TheFunnelReportsItsWidthAndNotTheFilter) {

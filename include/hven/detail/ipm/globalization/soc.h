@@ -59,6 +59,16 @@ inline bool soc_should_trigger(const IpmIterate &citer, double current_infeasibi
 /// rejected correction, keep correcting only while the cap has not been
 /// reached AND the corrected trial's violation is still dropping by at least
 /// kSocViolationDecrease versus the previous violation.
+///
+/// The cause of the rejection is not read: a corrected point the FILTER (or the funnel, or the
+/// theta_max ceiling) refused continues exactly like one the Armijo or h-type test refused. This
+/// is Ipopt's rule (FilterLSAcceptor::TrySecondOrderCorrection loops on
+/// `count_soc < max_soc && !accept && theta_trial <= kappa_soc * theta_soc_old`, whatever
+/// CheckAcceptabilityOfTrialPoint rejected on), and a deliberate departure from the paper's
+/// Algorithm A, whose Step A-5.7 abandons the correction loop (to A-5.10) as soon as a corrected
+/// point lies in the filter. Both stop on the A-5.9 violation test; the difference is only
+/// further corrections after a filter refusal, each one back-substitution, none accepted
+/// unless it then passes every test.
 inline bool soc_should_continue(double trial_violation, double prev_violation, int corrections_done,
                                 int max_soc) {
     if (corrections_done >= max_soc)
@@ -87,6 +97,14 @@ struct SocCorrectionOutcome {
 /// back-substitution each). Templated on the primitive so unit tests drive it
 /// with a scripted lambda. The first correction always runs once triggered;
 /// subsequent ones are gated by soc_should_continue.
+///
+/// THE FIRST kappa_soc TEST compares the first correction's violation with
+/// @p first_trial_violation, the violation of the rejected FIRST TRIAL x_k(alpha_{k,0}).
+/// This is Ipopt's rule (TrySecondOrderCorrection sets theta_soc_old from the trial's
+/// violation before the first correction), and hven keeps it. W&B 2006 Algorithm A step
+/// A-5.5 initializes theta_old^soc <- theta(x_k), the CURRENT iterate's violation, instead.
+/// The trigger requires theta(x_k(alpha_{k,0})) >= theta(x_k), so Ipopt's reference is the
+/// larger one and its test lets a second correction run at least as often as the paper's.
 template <class CorrectionFn>
 RecoveryChain::Action soc_run_loop(double first_trial_violation, int max_soc, Index &soc_steps,
                                    CorrectionFn &&do_correction) {
@@ -114,7 +132,10 @@ RecoveryChain::Action soc_run_loop(double first_trial_violation, int max_soc, In
 /// fraction-to-boundary scaled and the FULL acceptance backtrack re-runs on it
 /// THROUGH THE MECHANISM (run_acceptance_backtrack), so the corrected trial
 /// faces the same criteria as the ordinary step — this is what lets SOC compose
-/// with every acceptance strategy rather than only classic merit. An accepted
+/// with every acceptance strategy rather than only classic merit. Under the
+/// experimental `ipm.line_search_alpha_min` the corrected point is instead tested
+/// once, at its own fraction-to-boundary step, and the seed and accumulation use
+/// the tested points' primal steps (W&B 2006 A-5.5 to A-5.9). An accepted
 /// corrected step replaces the rejected one (kRetry); once the violation
 /// stagnates or the Settings::max_soc_ cap is hit, the originally-rejected step
 /// is taken (kAcceptAsIs — bit-identical to the no-SOC path).
@@ -128,14 +149,11 @@ RecoveryChain::Action soc_run_loop(double first_trial_violation, int max_soc, In
 ///      rungs advance the filter's last-rejection reset heuristic like any
 ///      other line-search invocation — a corrected re-test IS just another
 ///      line search.
-///  (b) During an active nested l1 restoration phase the chain runs in-phase;
-///      the acceptance re-test measures the elastic subproblem's objective and
-///      infeasibility via the restoration trial seam, while the c_soc
-///      accumulation and CURRENT-side trigger measure stay in raw-slack-reset
-///      space (the TRIAL-side trigger is elastic-shifted in-phase) — a mixed-
-///      space trigger comparison that is a pre-existing property shared with
-///      the classic link: it affects only heuristic sensitivity, never the
-///      rigor of the phase-aware acceptance decision.
+///  (b) No correction is attempted while a nested l1 restoration phase is active
+///      (kAcceptAsIs; Waechter & Biegler 2006 Sec. 3.3.1 uses none there): a
+///      correction on the live factorization does not recover the elastic
+///      steps of its corrected direction, so it would test and commit corrected
+///      x, y with the rejected direction's n, p, z step.
 ///  (c) Watchdog composition is unchanged: the watchdog wraps the chain and
 ///      delegates rejections to the inner chain, using the strategy-agnostic
 ///      merit proxy for its own arm/revert logic.
@@ -154,6 +172,20 @@ class SocRecovery : public RecoveryChain {
 
     /// Stateless (per RecoveryChain's ownership rule): nothing to clear.
     void reset() override {}
+
+    /// @brief The correction procedure on the rejected first trial (the trigger, then the
+    /// correction loop), shared by the recovery link (after the whole ladder, the v0.2.0 order)
+    /// and, under the experimental `ipm.line_search_alpha_min`, by the main ladder right after its
+    /// first trial is rejected (SolverContext::early_soc_). kRetry: a correction was accepted and
+    /// DXSL/alpha/alphap/alphad (and the bound multipliers' direction) are the corrected step's;
+    /// kAcceptAsIs: none was, and all of them are as they came in.
+    Action correct_first_trial(IpmIterate &Citer, const std::vector<IpmIterate> &iters,
+                               SolverContext &ctx, AcceptanceStrategy &acceptance,
+                               GlobalizationMechanism &mechanism, IpmLineSearchMode lsmode,
+                               double obj_scale, double mu, double prim_obj, double barr_obj,
+                               Eigen::VectorXd &XSL, Eigen::VectorXd &DXSL, Eigen::VectorXd &XSL2,
+                               Eigen::VectorXd &RHS, Eigen::VectorXd &RHS2, double &alpha,
+                               double &alphap, double &alphad, Index &soc_steps);
 
   private:
     /// @brief Evaluates the constraint block c(x_k + alpha*dir) into cons_out

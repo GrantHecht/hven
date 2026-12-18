@@ -2816,8 +2816,89 @@ const char *refused_shape_name(hven::EvalRequest request) {
 
 } // namespace
 
+void hven::detail::NonLinearProgram::set_row_scaling(const VectorXd &eq_rows,
+                                                     const VectorXd &iq_rows) {
+    if ((eq_rows.size() != 0 && eq_rows.size() != this->equal_cons_) ||
+        (iq_rows.size() != 0 && iq_rows.size() != this->inequal_cons_))
+        throw std::invalid_argument(
+            fmt::format("set_row_scaling: {} equality and {} inequality factors for {} and {} rows",
+                        eq_rows.size(), iq_rows.size(), this->equal_cons_, this->inequal_cons_));
+    this->eq_row_scaling_ = eq_rows.size() != 0 ? eq_rows : VectorXd::Ones(this->equal_cons_);
+    this->iq_row_scaling_ = iq_rows.size() != 0 ? iq_rows : VectorXd::Ones(this->inequal_cons_);
+    this->row_scaling_active_ = eq_rows.size() != 0 || iq_rows.size() != 0;
+}
+
+void hven::detail::NonLinearProgram::set_inequality_relaxation(const VectorXd &eps) {
+    if (eps.size() != 0 && eps.size() != this->inequal_cons_)
+        throw std::invalid_argument(
+            fmt::format("set_inequality_relaxation: {} entries for {} inequality rows", eps.size(),
+                        this->inequal_cons_));
+    if (eps.size() != 0 && !(eps.allFinite() && (eps.array() >= 0.0).all()))
+        throw std::invalid_argument(
+            "set_inequality_relaxation: every entry must be finite and >= 0");
+    this->iq_relaxation_ = eps;
+}
+
 void hven::detail::NonLinearProgram::assemble_impl(const CandidatePoint &point, EvalRequest request,
                                                    KktScatterView kkt, RhsScatterView rhs) {
+    if (!this->row_scaling_active_) [[likely]] {
+        this->assemble_unscaled(point, request, kkt, rhs);
+        if (this->iq_relaxation_.size() != 0 &&
+            has_request(request, EvalRequest::kConstraintValues) &&
+            rhs.inequality_residuals.size == this->inequal_cons_)
+            arena_vector(rhs.inequality_residuals).array() -= this->iq_relaxation_.array();
+        return;
+    }
+    // The provider evaluates at the multipliers in its own units, s o lambda~ (the adjoint
+    // gradient J' (s o lambda~) and the constraint Hessian sum (s_j lambda~_j) hess c_j are the
+    // scaled rows'), then the residuals and the Jacobian's KKT entries take the factor.
+    const auto scaled = [](const Eigen::Ref<const VectorXd> &m, const VectorXd &f, VectorXd &out) {
+        if (m.size() == f.size())
+            out = m.cwiseProduct(f);
+        else
+            out = m;
+    };
+    scaled(point.equality_multipliers, this->eq_row_scaling_, this->scaled_eq_mults_scratch_);
+    scaled(point.inequality_multipliers, this->iq_row_scaling_, this->scaled_iq_mults_scratch_);
+    const CandidatePoint provider_point{point.x, this->scaled_eq_mults_scratch_,
+                                        this->scaled_iq_mults_scratch_, point.objective_scale};
+    this->assemble_unscaled(provider_point, request, kkt, rhs);
+    if (has_request(request, EvalRequest::kConstraintValues)) {
+        if (rhs.equality_residuals.size == this->equal_cons_)
+            arena_vector(rhs.equality_residuals).array() *= this->eq_row_scaling_.array();
+        if (rhs.inequality_residuals.size == this->inequal_cons_) {
+            if (this->iq_relaxation_.size() != 0)
+                arena_vector(rhs.inequality_residuals).array() -= this->iq_relaxation_.array();
+            arena_vector(rhs.inequality_residuals).array() *= this->iq_row_scaling_.array();
+        }
+    }
+    if (has_request(request, EvalRequest::kConstraintJacobian)) {
+        // The Jacobian's entries are the KKT entries pairing a primal column with a constraint
+        // row, in either triangle; the solver's own coefficients (the slack Jacobian, the row
+        // pivots) are scattered after assemble() and never pass through here.
+        Eigen::SparseMatrix<double, Eigen::RowMajor> &m = *this->analyzed_kkt_matrix_;
+        const Eigen::Index rows0 =
+            m.rows() - static_cast<Eigen::Index>(this->equal_cons_) - this->inequal_cons_;
+        const Eigen::Index pv = rows0 - this->slack_vars_;
+        const auto factor = [&](Eigen::Index k) {
+            const Eigen::Index j = k - rows0;
+            return j < this->equal_cons_ ? this->eq_row_scaling_[j]
+                                         : this->iq_row_scaling_[j - this->equal_cons_];
+        };
+        for (Eigen::Index r = 0; r < m.outerSize(); ++r)
+            for (Eigen::SparseMatrix<double, Eigen::RowMajor>::InnerIterator it(m, r); it; ++it) {
+                const Eigen::Index c = it.col();
+                if (r < pv && c >= rows0)
+                    it.valueRef() *= factor(c);
+                else if (c < pv && r >= rows0)
+                    it.valueRef() *= factor(r);
+            }
+    }
+}
+
+void hven::detail::NonLinearProgram::assemble_unscaled(const CandidatePoint &point,
+                                                       EvalRequest request, KktScatterView kkt,
+                                                       RhsScatterView rhs) {
     // The laid-width half of the destination checks, which is this provider's
     // to make: the entry established that a named gradient arena HAS storage
     // and a table, and could establish no more than that, because the width

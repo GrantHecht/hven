@@ -7,8 +7,14 @@
 #include <cmath>
 #include <cstddef>
 #include <limits>
+#include <stdexcept>
+#include <vector>
+
+#include <fmt/format.h>
 
 #include <hven/detail/core/inf_norm.h>
+#include <hven/detail/kkt/kkt_factor.h>
+#include <hven/detail/qp/walk/exact_sum.h>
 #include <hven/detail/qp/walk/terminal_certificate.h>
 #include <hven/detail/qp/walk/walk_engine.h>
 
@@ -38,6 +44,37 @@ const char *certificate_refusal_name(QpCertificateRefusal r) noexcept {
     return "unknown";
 }
 
+namespace {
+
+// The stationarity terms by column, for exact residuals: full symmetric H and the constraint
+// matrices column-major, built once (O(nnz)).
+struct ColumnTerms {
+    using SpMatCM = Eigen::SparseMatrix<double, Eigen::ColMajor, SpMatRM::StorageIndex>;
+    SpMatCM h;
+    SpMatCM ae;
+    SpMatCM ai;
+    explicit ColumnTerms(const QpProblem &qp) : ae(qp.Ae), ai(qp.Ai) {
+        h = qp.H.selfadjointView<Eigen::Upper>();
+    }
+    // Loads (Hx + g + Ae'le + Ai'li)_i into @p acc EXACTLY (cleared first).
+    void load(const QpProblem &qp, const Vec &x, const Vec &le, const Vec &li, Index i,
+              ExactAccumulator &acc) const {
+        acc.clear();
+        acc.add_product({qp.g(i)});
+        for (SpMatCM::InnerIterator it(h, i); it; ++it) {
+            acc.add_product({it.value(), x(it.row())});
+        }
+        for (SpMatCM::InnerIterator it(ae, i); it; ++it) {
+            acc.add_product({it.value(), le(it.row())});
+        }
+        for (SpMatCM::InnerIterator it(ai, i); it; ++it) {
+            acc.add_product({it.value(), li(it.row())});
+        }
+    }
+};
+
+} // namespace
+
 TerminalCertificate terminal_certificate(const QpProblem &qp, const WorkingSet &ws, const Vec &x,
                                          const Vec &lambda_e, const Vec &lambda_i, const Vec &z,
                                          const QpOptions &opts, double row_accuracy_cap,
@@ -53,6 +90,13 @@ TerminalCertificate terminal_certificate(const QpProblem &qp, const WorkingSet &
     const double tau_s = kCertificateStationarityFactor * opts.optimality_tol;
     const double tau_c = kCertificateComplementarityFactor * opts.feasibility_tol;
 
+    // WHAT IS CERTIFIED. qp is the EFFECTIVE problem: a variable the trust region holds is a pinned
+    // column of it, priced by z here like any bound. The walk then exports without that price
+    // (QpSolution::tr_active: z(i) = 0, bound_state kFree, by design), so for the RETURNED
+    // (x, lambda, z) the certificate speaks as follows. Stationarity holds on every column not held
+    // by a trust-region bound. On a TR-held column the returned residual
+    // (Hx + g + Ae'le + Ai'li)_i is the trust-region bound's multiplier, and its SIGN (D) is
+    // certified; its magnitude is not an error, it is the price of the radius.
     TerminalCertificate out;
     out.read = true;
     out.cap = row_accuracy_cap;
@@ -113,6 +157,62 @@ TerminalCertificate terminal_certificate(const QpProblem &qp, const WorkingSet &
             if (!(std::abs(zr(i) - z(i)) <= floor_i)) {
                 ++out.repriced;
             }
+        }
+    }
+
+    // --- The exact reading of a column the double one cannot resolve (v0.2.1) ----------------
+    // S's double reading is honest only within its rounding floor fl_i = c_i u (m_i + |z_i|): the
+    // true residual of the returned (x, lambda, z) is within fl_i of the computed one. Where fl_i
+    // exceeds the tolerance itself (tau_S s) the computed residual says nothing at tolerance level
+    // -- multipliers of 1e70 on near-dependent rows (MSS1), a necessary 2e9 multiplier on a row of
+    // norm 1e-8 (ALLINITC), terms of 1e7 cancelling in Hx (CRESC) -- so that column is read
+    // EXACTLY instead: r_i = (Hx)_i + g_i + (Ae'lambda_e)_i + (Ai'lambda_i)_i summed in an integer
+    // long accumulator (ExactAccumulator: no rounding, no FP mode dependence) and rounded once,
+    // correctly (to nearest, ties to even: |err| <= u |r_i|, and the 3 u allowed below is slack).
+    // An active column is re-priced on that exact value, so its z is the correctly rounded
+    // multiplier and its residual is that last rounding alone.
+    Vec fl = Vec::Zero(n);
+    for (Index i = 0; i < n; ++i) {
+        // The standard model with underflow (Higham Sec. 2.1): each product also carries an
+        // absolute error of up to eta/2 = denorm_min/2, and the sums of subnormals are exact, so
+        // c_i products cost (c_i + 4) denorm_min in total (the 4 absorbs the final subtraction
+        // and the re-price). Without it a column whose products all underflow reads fl_i = 0 and
+        // is trusted at a rounded-to-zero residual. It is ~1e-321 and moves no realistic floor.
+        fl(i) = c(i) * kUnit * (m(i) + std::abs(zr(i))) +
+                (c(i) + 4.0) * std::numeric_limits<double>::denorm_min();
+    }
+    const double tol_level = tau_s * s_data;
+    std::vector<Index> exact_cols;
+    std::vector<char> is_exact(static_cast<std::size_t>(n), 0);
+    for (Index i = 0; i < n; ++i) {
+        out.floor_ratio = smax(out.floor_ratio, fl(i) / tol_level);
+        if (!(fl(i) <= tol_level)) {
+            exact_cols.push_back(i);
+            is_exact[static_cast<std::size_t>(i)] = 1;
+        }
+    }
+    // r_exact(k): the exact residual of column exact_cols[k] WITH its re-priced z subtracted,
+    // rounded; NaN when a term is not finite.
+    Vec r_exact;
+    if (!exact_cols.empty()) {
+        out.exact_columns = static_cast<Index>(exact_cols.size());
+        const ColumnTerms terms(qp);
+        r_exact.resize(static_cast<Index>(exact_cols.size()));
+        ExactAccumulator acc;
+        for (std::size_t k = 0; k < exact_cols.size(); ++k) {
+            const Index i = exact_cols[k];
+            terms.load(qp, x, lambda_e, lambda_i, i, acc);
+            const double r_ex = acc.value();
+            // The re-price on the exact value (step 0's rule, read exactly).
+            const bool pinned = bs[static_cast<std::size_t>(i)] != BoundState::kFree;
+            const bool on_bound = x(i) == lo_of(i) || x(i) == up_of(i);
+            if (pinned || (on_bound && !(std::abs(r_ex) <= negligible))) {
+                zr(i) = r_ex;
+            } else {
+                zr(i) = 0.0;
+            }
+            acc.add_product({zr(i)}, /*negate=*/true);
+            r_exact(static_cast<Index>(k)) = acc.value();
         }
     }
 
@@ -260,11 +360,26 @@ TerminalCertificate terminal_certificate(const QpProblem &qp, const WorkingSet &
     out.complementarity = gap / std::max(1.0, std::abs(f));
 
     // --- S: stationarity on every column, beyond rounding, over the data scale ---------------
+    // A column holds iff R_i <= tau_S s + min(fl_i, tau_S s): the rounding excuse is at most the
+    // tolerance itself (v0.2.1). R_i is the double residual |r_i| where fl_i <= tau_S s, so the
+    // true residual of the returned point is at most |r_i| + fl_i <= 3 tau_S s; and the exact one
+    // (above, plus its last rounding, allowed 3 u |r_i|) where fl_i > tau_S s, so it is at most
+    // 2 tau_S s. Every certified column's true residual is thus within 3 tau_S s, whatever the
+    // multipliers' size. (The cap was the data scale s at f31f55844, which still let a residual as
+    // large as the gradient through; multipliers of 1e70 on MSS1's rows of norm 1e-35 made the
+    // uncapped floor excuse 1.8e19 against s = 7.)
     double stat = 0.0;
     for (Index i = 0; i < n; ++i) {
+        if (is_exact[static_cast<std::size_t>(i)] != 0) {
+            continue;
+        }
         const double res = r0(i) - zr(i);
-        const double floor_i = c(i) * kUnit * (m(i) + std::abs(zr(i)));
-        stat = smax(stat, std::isnan(res) ? res : std::max(0.0, std::abs(res) - floor_i));
+        stat = smax(stat, std::isnan(res) ? res : std::max(0.0, std::abs(res) - fl(i)));
+    }
+    for (std::size_t k = 0; k < exact_cols.size(); ++k) {
+        const double re = r_exact(static_cast<Index>(k));
+        const double bound = std::abs(re) * (1.0 + 3.0 * kUnit);
+        stat = smax(stat, std::isnan(re) ? re : std::max(0.0, bound - tol_level));
     }
     out.stationarity = stat / s_data;
 
@@ -336,6 +451,278 @@ TerminalCertificate terminal_certificate(const QpProblem &qp, const WorkingSet &
         *z_repriced = std::move(zr);
     }
     return out;
+}
+
+bool certificate_multiplier_fit(const QpProblem &qp, const WorkingSet &ws, const Vec &x,
+                                int threads, hven::linear::DensePolicy dense, const QpOptions &opts,
+                                Vec &lambda_e, Vec &lambda_i, Index &factorizations,
+                                QpCounters &counters) {
+    const Index n = qp.n();
+    const Index me = qp.me();
+    const Index mi = qp.mi();
+    const auto &bs = ws.bound_state();
+    const double ib = qp.infinite_bound;
+    if (lambda_e.size() != me || lambda_i.size() != mi) {
+        throw std::invalid_argument(
+            fmt::format("certificate_multiplier_fit: multipliers sized ({}, {}), expected ({}, {})",
+                        lambda_e.size(), lambda_i.size(), me, mi));
+    }
+    const Vec lambda_e_in = lambda_e;
+    const Vec lambda_i_in = lambda_i;
+    const Vec v = qp.H.selfadjointView<Eigen::Upper>() * x + qp.g;
+    if (!v.allFinite() || !x.allFinite()) {
+        return false;
+    }
+    double s_data = 1.0;
+    for (Index i = 0; i < n; ++i) {
+        s_data = std::max(s_data, std::abs(v(i) - qp.g(i)));
+        s_data = std::max(s_data, std::abs(qp.g(i)));
+    }
+    const double sign_tol = kCertificateStationarityFactor * opts.optimality_tol * s_data;
+    const double tol_level = sign_tol; // tau_S s: tau_S = tau_D
+    const ColumnTerms terms(qp);
+    // ACTIVE columns (pinned, or exactly on a bound of the effective box) carry a free bound
+    // multiplier, so they are left out of the fit and priced from its answer, as the certificate's
+    // step 0 prices them; a sign drop below moves one into the fit (its z then 0).
+    std::vector<char> in_fit(static_cast<std::size_t>(n), 0);
+    std::vector<char> lower_side(static_cast<std::size_t>(n), 0);
+    std::vector<char> fixed(static_cast<std::size_t>(n), 0);
+    for (Index i = 0; i < n; ++i) {
+        const auto si = static_cast<std::size_t>(i);
+        const double lo = normalize_bound(qp.lower(i), ib);
+        const double up = normalize_bound(qp.upper(i), ib);
+        const bool on_lo = x(i) == lo;
+        const bool on_up = x(i) == up;
+        in_fit[si] = (bs[si] == BoundState::kFree && !on_lo && !on_up) ? 1 : 0;
+        lower_side[si] =
+            (bs[si] == BoundState::kAtLower || (bs[si] == BoundState::kFree && on_lo)) ? 1 : 0;
+        fixed[si] = (bs[si] == BoundState::kFixed || (on_lo && on_up)) ? 1 : 0;
+    }
+    std::vector<char> ineq_out(static_cast<std::size_t>(mi), 0);
+    const std::vector<Index> &working = ws.active_ineq();
+
+    for (Index attempt = 0; attempt <= kCertificateSignDrops; ++attempt) {
+        // The fit's columns F and its unknowns: every equality row and every working inequality
+        // row not dropped, each scaled to unit norm on F (so the regularization reads every row
+        // alike and the fit minimizes the TERMS' size, scale-invariantly: a row of norm 1e-8 whose
+        // multiplier is necessary keeps it, one of norm 1e-35 carrying 1e70 loses it).
+        std::vector<Index> fpos(static_cast<std::size_t>(n), -1);
+        Index nf = 0;
+        for (Index i = 0; i < n; ++i) {
+            if (in_fit[static_cast<std::size_t>(i)] != 0) {
+                fpos[static_cast<std::size_t>(i)] = nf++;
+            }
+        }
+        struct Unknown {
+            bool eq;
+            Index row;
+            double scale;
+        };
+        std::vector<Unknown> unknowns;
+        const auto add_unknown = [&](const SpMatRM &A, Index j, bool eq) {
+            double sq = 0.0;
+            for (SpMatRM::InnerIterator it(A, j); it; ++it) {
+                if (fpos[static_cast<std::size_t>(it.col())] >= 0) {
+                    sq += it.value() * it.value();
+                }
+            }
+            const double nrm = std::sqrt(sq);
+            if (nrm > 0.0 && std::isfinite(nrm)) {
+                unknowns.push_back(Unknown{eq, j, 1.0 / nrm});
+            }
+        };
+        for (Index j = 0; j < me; ++j) {
+            add_unknown(qp.Ae, j, true);
+        }
+        for (const Index j : working) {
+            if (ineq_out[static_cast<std::size_t>(j)] == 0) {
+                add_unknown(qp.Ai, j, false);
+            }
+        }
+        const auto nu = static_cast<Index>(unknowns.size());
+        const Index dim = nf + nu;
+        // K = [I, M; M', -rho I] (upper triangle), M(f, k) = a_{row_k, f} scale_k; the system
+        // [I, M; M', 0][r; y] = [-v_F; 0] is the least-squares stationarity fit
+        // min ||v_F + M y||, r its residual. Factorized once with the -rho block (Tikhonov): a
+        // direction of singular value below sqrt(rho) stays near zero -- that is what bounds the
+        // multipliers -- and refined on the same factor against EXACT residuals (below).
+        std::vector<Eigen::Triplet<double, SpMatRM::StorageIndex>> trip;
+        trip.reserve(static_cast<std::size_t>(dim));
+        for (Index f = 0; f < nf; ++f) {
+            trip.emplace_back(static_cast<SpMatRM::StorageIndex>(f),
+                              static_cast<SpMatRM::StorageIndex>(f), 1.0);
+        }
+        for (Index k = 0; k < nu; ++k) {
+            const Unknown &u = unknowns[static_cast<std::size_t>(k)];
+            const SpMatRM &A = u.eq ? qp.Ae : qp.Ai;
+            for (SpMatRM::InnerIterator it(A, u.row); it; ++it) {
+                const Index f = fpos[static_cast<std::size_t>(it.col())];
+                if (f >= 0 && it.value() != 0.0) {
+                    trip.emplace_back(static_cast<SpMatRM::StorageIndex>(f),
+                                      static_cast<SpMatRM::StorageIndex>(nf + k),
+                                      it.value() * u.scale);
+                }
+            }
+            trip.emplace_back(static_cast<SpMatRM::StorageIndex>(nf + k),
+                              static_cast<SpMatRM::StorageIndex>(nf + k),
+                              -kCertificateMultiplierFitRegularization);
+        }
+        SpMatRM K(dim, dim);
+        K.setFromTriplets(trip.begin(), trip.end());
+        K.makeCompressed();
+        Vec rhs = Vec::Zero(dim);
+        for (Index i = 0; i < n; ++i) {
+            const Index f = fpos[static_cast<std::size_t>(i)];
+            if (f >= 0) {
+                rhs(f) = -v(i);
+            }
+        }
+        // THE EXACT-RESIDUAL REFINEMENT (mixed-precision iterative refinement, Higham ch. 12):
+        // the fit's own solve is accurate only to the system's conditioning times u, and the
+        // multipliers' terms can be far larger than the gradient they balance (SAWPATH: rows of
+        // norm 6e10), so each step reads the stationarity residual of the CURRENT multipliers
+        // EXACTLY on F, solves the fit for its correction on the same factor, and keeps the best
+        // vector by that exact residual. Measured on SAWPATH qp1: the walk's multipliers read 137x
+        // the tolerance exactly; refined so, the same rows reach 1e-2 of it.
+        const auto lambda_of = [&](const Vec &y, Vec &le, Vec &li) {
+            le.setZero(me);
+            li.setZero(mi);
+            for (Index k = 0; k < nu; ++k) {
+                const Unknown &u = unknowns[static_cast<std::size_t>(k)];
+                (u.eq ? le : li)(u.row) = y(k) * u.scale;
+            }
+        };
+        Vec le = Vec::Zero(me);
+        Vec li = Vec::Zero(mi);
+        Vec rf(nf);
+        ExactAccumulator acc;
+        const auto exact_residual = [&](const Vec &lev, const Vec &liv) {
+            double worst = 0.0;
+            for (Index i = 0; i < n; ++i) {
+                const Index f = fpos[static_cast<std::size_t>(i)];
+                if (f < 0) {
+                    continue;
+                }
+                terms.load(qp, x, lev, liv, i, acc);
+                rf(f) = acc.value();
+                worst = nan_sticky_max(worst, std::abs(rf(f)));
+            }
+            return worst;
+        };
+        Vec y;
+        {
+            KktFactor local(threads, dense);
+            try {
+                const DenseTallyScope tally(local, counters.dense_factorizations,
+                                            counters.diagnostics.dense_flagged_factorizations,
+                                            counters.diagnostics.dense_singular_refactors,
+                                            counters.diagnostics.dense_platform_retakes);
+                ++factorizations;
+                ++counters.diagnostics.terminal_certificate.resolves;
+                (void)factorize_checked(local, K);
+                Vec sol = solve_vec(local, rhs);
+                if (!sol.allFinite()) {
+                    return false;
+                }
+                // Refines y in place on the factor; returns the best exact residual reached.
+                const auto refine = [&](Vec &yv) {
+                    lambda_of(yv, le, li);
+                    double best = exact_residual(le, li);
+                    Vec best_y = yv;
+                    for (Index step = 0; step < kCertificateMultiplierFitRefinements; ++step) {
+                        if (!(best > kCertificateMultiplierFitTarget * tol_level)) {
+                            break;
+                        }
+                        Vec r2 = Vec::Zero(dim);
+                        r2.head(nf) = -rf;
+                        const Vec d = solve_vec(local, r2);
+                        if (!d.allFinite()) {
+                            break;
+                        }
+                        yv += d.tail(nu);
+                        lambda_of(yv, le, li);
+                        const double w = exact_residual(le, li);
+                        if (w < best) {
+                            best = w;
+                            best_y = yv;
+                        } else if (!(w < 2.0 * best)) {
+                            break; // diverging (or NaN): keep the best
+                        }
+                    }
+                    yv = best_y;
+                    return best;
+                };
+                // From zero first (the small multipliers); then, if that does not reach the
+                // target, from the multipliers the caller holds: Tikhonov leaves a necessary
+                // component on a direction of singular value below sqrt(rho) at zero, and a
+                // correction from multipliers that already carry it keeps it. The smaller exact
+                // residual wins.
+                y = sol.tail(nu);
+                const double from_zero = refine(y);
+                if (from_zero > kCertificateMultiplierFitTarget * tol_level &&
+                    lambda_e_in.allFinite() && lambda_i_in.allFinite()) {
+                    Vec yw(nu);
+                    for (Index k = 0; k < nu; ++k) {
+                        const Unknown &u = unknowns[static_cast<std::size_t>(k)];
+                        yw(k) = (u.eq ? lambda_e_in : lambda_i_in)(u.row) / u.scale;
+                    }
+                    if (yw.allFinite() && refine(yw) < from_zero) {
+                        y = yw;
+                    }
+                }
+            } catch (const std::runtime_error &) {
+                return false;
+            }
+        }
+        Vec sol = Vec::Zero(dim);
+        sol.tail(nu) = y;
+        if (!sol.allFinite()) {
+            return false;
+        }
+        lambda_of(sol.tail(nu), le, li);
+        lambda_e = le;
+        lambda_i = li;
+        // THE SIGNS (a degenerate face's fit may spread a multiplier across members so one turns
+        // wrong-signed while a right-signed vector exists): the worst wrong-signed member leaves
+        // the fit -- a working row at lambda = 0, an active column into F at z = 0 -- and the fit
+        // is taken again, at most kCertificateSignDrops times. Soundness never rests on this: the
+        // caller re-reads the whole certificate, signs included, on what comes back.
+        const Vec zfull = v + qp.Ae.transpose() * le + qp.Ai.transpose() * li;
+        double worst = sign_tol;
+        Index worst_idx = -1;
+        bool worst_is_ineq = false;
+        for (const Index j : working) {
+            if (ineq_out[static_cast<std::size_t>(j)] == 0 && -li(j) > worst) {
+                worst = -li(j);
+                worst_idx = j;
+                worst_is_ineq = true;
+            }
+        }
+        for (Index i = 0; i < n; ++i) {
+            const auto si = static_cast<std::size_t>(i);
+            if (in_fit[si] != 0 || fixed[si] != 0) {
+                continue;
+            }
+            const double wrong = lower_side[si] != 0 ? -zfull(i) : zfull(i);
+            if (wrong > worst) {
+                worst = wrong;
+                worst_idx = i;
+                worst_is_ineq = false;
+            }
+        }
+        if (worst_idx < 0) {
+            return true;
+        }
+        if (attempt == kCertificateSignDrops) {
+            return true; // the caller's certificate reads the sign that remains
+        }
+        if (worst_is_ineq) {
+            ineq_out[static_cast<std::size_t>(worst_idx)] = 1;
+        } else {
+            in_fit[static_cast<std::size_t>(worst_idx)] = 1;
+        }
+    }
+    return true;
 }
 
 Index certified_bound_export(const QpProblem &qp, const Vec &x, Vec &z,

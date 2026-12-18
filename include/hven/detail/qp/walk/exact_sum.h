@@ -79,6 +79,12 @@ class ExactAccumulator {
     void clear();
     /// The exact sign of the sum; kRefused after a non-finite factor.
     [[nodiscard]] ExactSign sign();
+    /// The exact sum correctly rounded to binary64: to nearest, ties to even, rounded ONCE from the
+    /// integer digits with a sticky bit, subnormal results included (the quantum is then 2^-1074);
+    /// a sum past the largest double reads +-inf; NaN after a refusal. Used where a certificate
+    /// needs the SIZE of a residual whose terms cancel past double precision (the terminal
+    /// certificate's exact stationarity reading).
+    [[nodiscard]] double value();
 
   private:
     static constexpr int kMinExp = -3232; ///< weight of digit 0 (a multiple of 32, <= -3222)

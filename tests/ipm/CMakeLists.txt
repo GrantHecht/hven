@@ -8,10 +8,18 @@
 set(_hven_ipm_sources
     test_acceptance_diagnostics.cpp
     test_acceptance_retraction.cpp
+    test_barrier_model_slope.cpp
     test_classic_merit_restoration.cpp
+    test_curvature_condition.cpp
     test_filter_acceptance.cpp
+    test_free_mode_start.cpp
+    test_slack_multiplier_clamp.cpp
+    test_slack_reset_rule.cpp
+    test_published_inertia_correction.cpp
+    test_free_mu_acceptance_reset.cpp
     test_funnel_acceptance.cpp
     test_ipm_counters.cpp
+    test_ipm_default_search.cpp
     test_ipm_phase_status.cpp
     test_ipm_solver_entry.cpp
     test_ipm_solver_presets.cpp
@@ -19,10 +27,21 @@ set(_hven_ipm_sources
     test_ipm_trace.cpp
     test_ipm_warm_start.cpp
     test_l1_restoration.cpp
+    test_line_search_alpha_min.cpp
     test_merit_rules.cpp
     test_monitored_governor.cpp
+    test_nested_restoration_solver.cpp
     test_nlp_multiplier_seeding.cpp
+    test_primal_divergence_test.cpp
+    test_undamped_bound_multiplier_step.cpp
     test_objective_scale_reporting.cpp
+    test_gradient_scaling.cpp
+    test_unscaled_termination.cpp
+    test_funnel_klv.cpp
+    test_published_multiplier_estimate.cpp
+    test_step_residual_test.cpp
+    test_duplicated_equality_rows.cpp
+    test_relax_inequality_rows.cpp
     test_proximal_restoration.cpp
     test_recovery_dispatch_gate.cpp
     test_soc.cpp
@@ -45,4 +64,5 @@ hven_add_test_executable(hven_ipm_tests
 
 hven_add_seam_executable(hven_ipm_seam_tests
     WHOLE_LIBRARY
-    SOURCES seam/test_ipm_dense_guard_seams.cpp)
+    SOURCES seam/test_ipm_dense_guard_seams.cpp seam/test_ipm_curvature_test_seams.cpp
+            seam/test_ipm_step_residual_seams.cpp)

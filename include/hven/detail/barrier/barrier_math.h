@@ -24,6 +24,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 #include <Eigen/Core>
 
@@ -52,6 +53,83 @@ inline void apply_reset_slacks(Eigen::Ref<Eigen::VectorXd> S, Eigen::Ref<Eigen::
             FXI[i] += si;
         }
     }
+}
+
+/// @brief The slack completion rules of the experimental `ipm.slack_reset_rule` (its integer
+/// values). kReset is apply_reset_slacks above, the v0.2.0 rule.
+enum class SlackResetRule : int { kReset = 0, kGrowOnly = 1, kNone = 2 };
+
+/// @brief Completes the raw inequality residual g(x) into g(x) + s under @p rule.
+///
+/// kReset: apply_reset_slacks (offset not read; the caller adds any elastic shift after).
+/// kGrowOnly (Waltz-Morales-Nocedal-Orban 2006 Sec. 3.3): S[i] = -c where -c > S[i], with c =
+/// g + offset[i] (offset: the nested phase's n - p, else absent and c = g); every other slack is
+/// left as it is. Then FXI[i] = g + S[i]. A slack only grows, so -mu ln s falls and the row's
+/// violation |c + s| falls to 0 on a reset row (up to the rounding of the offset's addition).
+/// kNone: FXI[i] = g + S[i], S untouched (Waechter-Biegler 2006: s moves by alpha ds only);
+/// with @p relax (relax_tiny_slacks' accumulated bound relaxations), FXI[i] = g + S[i] - relax[i].
+/// Under kGrowOnly and kNone the slack keeps the positivity the fraction-to-the-boundary rule
+/// gave it; neg_slack_reset is read only by kReset.
+inline void complete_slack_residuals(Eigen::Ref<Eigen::VectorXd> S, Eigen::Ref<Eigen::VectorXd> FXI,
+                                     int slack_vars, double neg_slack_reset, SlackResetRule rule,
+                                     const double *offset = nullptr,
+                                     const double *relax = nullptr) {
+    switch (rule) {
+    case SlackResetRule::kReset:
+        apply_reset_slacks(S, FXI, slack_vars, neg_slack_reset);
+        return;
+    case SlackResetRule::kGrowOnly:
+        for (int i = 0; i < slack_vars; i++) {
+            const double c = offset != nullptr ? FXI[i] + offset[i] : FXI[i];
+            if (-c > S[i])
+                S[i] = -c;
+            FXI[i] += S[i];
+        }
+        return;
+    case SlackResetRule::kNone:
+        for (int i = 0; i < slack_vars; i++)
+            FXI[i] += S[i];
+        if (relax != nullptr)
+            for (int i = 0; i < slack_vars; i++)
+                FXI[i] -= relax[i];
+        return;
+    }
+}
+
+/// @brief Ipopt's slack_move (eps_mach^(3/4)), the most a tiny slack's bound is relaxed by at once.
+/// eps_mach = 2^-52, so the value is 2^-39 exactly. A constant expression, not a std::pow call:
+/// a dynamically initialized inline variable emits a guarded initializer into every TU that sees
+/// it, which, through the precompiled header, includes TUs that never include this header (the
+/// PCH byte-identity check, scripts/check_pch_neutrality.sh).
+inline constexpr double kSlackMove = 0x1p-39;
+static_assert(kSlackMove * kSlackMove * kSlackMove * kSlackMove ==
+                  std::numeric_limits<double>::epsilon() * std::numeric_limits<double>::epsilon() *
+                      std::numeric_limits<double>::epsilon(),
+              "kSlackMove is eps_mach^(3/4)");
+
+/// @brief Waechter-Biegler 2006 Sec. 3.5 (end) for the inequality slacks under
+/// `ipm.slack_reset_rule` 2 (kNone, where only the fraction to the boundary keeps s > 0): a slack
+/// below s_min = eps_mach min(1, mu) has its bound 0 relaxed, its distance S[i] raised to
+/// min(max(mu / LI[i], s_min), max(S[i], 0) + kSlackMove) (Ipopt
+/// IpoptCalculatedQuantities::CalculateSafeSlack, slack_move = eps_mach^(3/4) max(1, |0|)), and
+/// the raise added to relax[i], so the row's residual g + S - relax and the point are unchanged:
+/// the problem's row becomes g(x) <= relax[i]. Returns the number of slacks relaxed.
+inline int relax_tiny_slacks(Eigen::Ref<Eigen::VectorXd> S, ConstEigenRef<Eigen::VectorXd> LI,
+                             double mu, Eigen::Ref<Eigen::VectorXd> relax) {
+    double s_min = std::numeric_limits<double>::epsilon() * std::min(1.0, mu);
+    if (s_min == 0.0)
+        s_min = std::numeric_limits<double>::min();
+    int count = 0;
+    for (Eigen::Index i = 0; i < S.size(); i++) {
+        if (!(S[i] < s_min))
+            continue;
+        const double s_old = std::max(S[i], 0.0);
+        const double target = std::min(std::max(mu / LI[i], s_min), s_old + kSlackMove);
+        relax[i] += target - S[i];
+        S[i] = target;
+        ++count;
+    }
+    return count;
 }
 
 /// @brief Fraction-to-boundary step for one block of strictly-positive
@@ -169,6 +247,31 @@ inline void accumulate_bound_barrier_gradient(ConstEigenRef<Eigen::VectorXd> x, 
     for (int k = 0; k < nu; k++) {
         const int i = b.upper_idx_[k];
         gx[i] += mu / (b.upper_val_[k] - x[i]) - kKappaD * mu * b.upper_damp_[k];
+    }
+}
+
+/// @brief The bound multipliers' Newton step recovered from a primal step dx at x:
+/// dz_l = mu/(x - l) - z_l - (z_l/(x - l)) dx and dz_u = mu/(u - x) - z_u + (z_u/(u - x)) dx,
+/// the linearized complementarity the condensed system's Sigma was eliminated with. dx is the
+/// UNSCALED solution (before any fraction-to-boundary scaling). Writes z.dz_lower_/dz_upper_.
+inline void bound_dual_direction(ConstEigenRef<Eigen::VectorXd> x,
+                                 ConstEigenRef<Eigen::VectorXd> dx, const BoundSet &b,
+                                 BoundDualState &z, double mu) {
+    const int nl = static_cast<int>(b.lower_idx_.size());
+    const int nu = static_cast<int>(b.upper_idx_.size());
+    for (int k = 0; k < nl; k++) {
+        const int i = b.lower_idx_[k];
+        const double d = x[i] - b.lower_val_[k];
+        const double zk = z.z_lower_[k];
+        z.dz_lower_[k] = mu / d - zk - (zk / d) * dx[i];
+    }
+    // Upper-bound distance shrinks as x grows, so the curvature term enters with
+    // the opposite sign to the lower-bound one.
+    for (int k = 0; k < nu; k++) {
+        const int i = b.upper_idx_[k];
+        const double d = b.upper_val_[k] - x[i];
+        const double zk = z.z_upper_[k];
+        z.dz_upper_[k] = mu / d - zk + (zk / d) * dx[i];
     }
 }
 

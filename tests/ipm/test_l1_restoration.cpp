@@ -25,12 +25,18 @@
 // tests/cpp/ (grep-confirmed no other "L1Resto" symbol exists).
 ///////////////////////////////////////////////////////////////////////////////
 
+#include <algorithm>
 #include <cmath>
+#include <limits>
+#include <vector>
 
 #include <Eigen/Dense>
 #include <gtest/gtest.h>
 
+#include <hven/detail/ipm/globalization/feasibility_switch_recovery.h>
 #include <hven/detail/ipm/globalization/l1_restoration.h>
+#include <hven/detail/ipm/globalization/proximal_restoration.h>
+#include <hven/detail/ipm/kkt_vector.h>
 
 #include "ipm/support/solver_test_utils.h"
 
@@ -96,6 +102,259 @@ TEST(L1RestoSlackInit, ZeroResidualEdgeExactValues) {
     EXPECT_DOUBLE_EQ(s.p, 1.0e-4);
     EXPECT_DOUBLE_EQ(s.zn, 1.0e3);
     EXPECT_DOUBLE_EQ(s.zp, 1.0e3);
+}
+
+// =============================================================================
+// The closed form without cancellation, against a double-double reference.
+//
+// n and p are the positive roots of n p = k (n + p), p - n = c (k = mu / (2 rho)):
+// n = (k - c/2) + h, p = (k + c/2) + h, h = hypot(k, c/2). The direct a + sqrt(a^2 + b) cancels
+// for c >> k (and p = c + n for -c >> k): at mu = 1e-12, rho = 1e3, c = 100 it returns n = 0 and
+// z_n = mu / n = inf. The reference evaluates the same exact roots in double-double arithmetic
+// (about 106 bits) on k and c scaled by a power of two, so no intermediate under- or overflows.
+// =============================================================================
+
+// Error-free transformations need strict IEEE arithmetic; the build's -ffast-math would
+// reassociate them away, so this block is compiled precise.
+#if defined(__clang__)
+#pragma float_control(precise, on, push)
+#endif
+namespace {
+
+struct DD {
+    double hi = 0.0, lo = 0.0;
+};
+DD quick_two_sum(double a, double b) {
+    const double s = a + b;
+    return {s, b - (s - a)};
+}
+DD two_sum(double a, double b) {
+    const double s = a + b;
+    const double bb = s - a;
+    return {s, (a - (s - bb)) + (b - bb)};
+}
+DD dd_add(DD x, DD y) {
+    const DD s = two_sum(x.hi, y.hi);
+    return quick_two_sum(s.hi, s.lo + x.lo + y.lo);
+}
+DD dd_neg(DD x) { return {-x.hi, -x.lo}; }
+DD dd_mul(DD x, DD y) {
+    const double p = x.hi * y.hi;
+    const double e = std::fma(x.hi, y.hi, -p) + (x.hi * y.lo + x.lo * y.hi);
+    return quick_two_sum(p, e);
+}
+DD dd_div(DD x, DD y) {
+    const double q1 = x.hi / y.hi;
+    DD r = dd_add(x, dd_neg(dd_mul({q1, 0.0}, y)));
+    const double q2 = r.hi / y.hi;
+    r = dd_add(r, dd_neg(dd_mul({q2, 0.0}, y)));
+    const double q3 = r.hi / y.hi;
+    return dd_add(quick_two_sum(q1, q2), {q3, 0.0});
+}
+DD dd_sqrt(DD a) {
+    const double q = std::sqrt(a.hi);
+    const DD r = dd_add(a, dd_neg(dd_mul({q, 0.0}, {q, 0.0})));
+    return quick_two_sum(q, r.hi / (2.0 * q));
+}
+
+// The exact roots (n, p) at (k, c), in double-double. h and the leading terms are formed on k
+// and c scaled by 2^-e (no square under- or overflows); a root whose leading term is negative is
+// k R, R = |c| / (h - leading) in [1, 2] a scale-free ratio, so no unscaled intermediate leaves
+// the normal range either.
+void reference_roots(double k, double c, DD &n, DD &p) {
+    const int e = std::ilogb(std::max(k, 0.5 * std::abs(c)));
+    const DD ks{std::ldexp(k, -e), 0.0};
+    const DD hc{std::ldexp(0.5 * c, -e), 0.0};
+    const DD h = dd_sqrt(dd_add(dd_mul(ks, ks), dd_mul(hc, hc)));
+    const auto root = [&](DD lead, DD twice_hc) {
+        if (lead.hi >= 0.0) {
+            const DD r = dd_add(lead, h);
+            return DD{std::ldexp(r.hi, e), std::ldexp(r.lo, e)};
+        }
+        return dd_mul({k, 0.0}, dd_div(twice_hc, dd_add(h, dd_neg(lead))));
+    };
+    n = root(dd_add(ks, dd_neg(hc)), dd_add(hc, hc));
+    p = root(dd_add(ks, hc), dd_neg(dd_add(hc, hc)));
+}
+
+double relative_error(double x, DD ref) {
+    return std::abs(dd_add({x, 0.0}, dd_neg(ref)).hi) / ref.hi;
+}
+
+} // namespace
+#if defined(__clang__)
+#pragma float_control(pop)
+#endif
+
+TEST(L1RestoSlackInit, TheRootsAreAccurateAndPositiveOverAWideGrid) {
+    constexpr double kEps = std::numeric_limits<double>::epsilon();
+    // A few units in the last place: hypot (< 1 ulp), then one add, or one divide and one
+    // multiply, on operands of one sign. Measured maximum: see the hand-back of the change.
+    constexpr double kRelBound = 4.0 * kEps;
+    const std::vector<double> mus = {1e-300, 1e-200, 1e-100, 1e-30, 1e-12, 1e-8, 1e-2,
+                                     1.0,    1e2,    1e8,    1e100, 1e200, 1e300};
+    const std::vector<double> rhos = {1e-8, 1.0, 1e3, 1e8, 1e100};
+    std::vector<double> magnitudes = {1e-300, 1e-200, 1e-100, 1e-30, 1e-12, 1e-6,  1e-3,
+                                      1.0,    100.0,  1e8,    1e20,  1e100, 1e200, 1e300};
+    double worst_n = 0.0, worst_p = 0.0;
+    int cases = 0;
+    for (const double mu : mus)
+        for (const double rho : rhos) {
+            const double k = mu / (2.0 * rho);
+            if (!(k >= std::numeric_limits<double>::min()) || !std::isfinite(k))
+                continue; // the floor below; tested on its own
+            // c = 0, both signs of every magnitude, and both sides of the branch point c = 2k.
+            std::vector<double> cs = {0.0,
+                                      2.0 * k,
+                                      -2.0 * k,
+                                      2.0 * k * (1.0 + 4.0 * kEps),
+                                      -2.0 * k * (1.0 + 4.0 * kEps),
+                                      2.0 * k * (1.0 - 4.0 * kEps)};
+            for (const double m : magnitudes) {
+                cs.push_back(m);
+                cs.push_back(-m);
+            }
+            for (const double c : cs) {
+                if (!std::isfinite(std::abs(c) + 2.0 * k))
+                    continue;
+                SCOPED_TRACE(testing::Message() << "mu " << mu << " rho " << rho << " c " << c);
+                ++cases;
+                const ElasticSlackInit s = l1_elastic_slack_init(c, mu, rho);
+                // Both elastics positive and finite; the multipliers finite and non-negative,
+                // positive wherever mu / slack is a normal double (below it the quotient
+                // underflows: mu = 1e-300 over a slack 1e20).
+                ASSERT_GT(s.n, 0.0);
+                ASSERT_GT(s.p, 0.0);
+                ASSERT_TRUE(std::isfinite(s.n) && std::isfinite(s.p));
+                ASSERT_TRUE(std::isfinite(s.zn) && std::isfinite(s.zp));
+                ASSERT_GE(s.zn, 0.0);
+                ASSERT_GE(s.zp, 0.0);
+                constexpr double kNormal = 4.0 * std::numeric_limits<double>::min();
+                const bool zn_normal = mu / s.n >= kNormal;
+                const bool zp_normal = mu / s.p >= kNormal;
+                // Against the exact roots (k at least 1e-290: the reference's low word stays
+                // normal).
+                if (k >= 1e-290) {
+                    DD rn, rp;
+                    reference_roots(k, c, rn, rp);
+                    const double en = relative_error(s.n, rn);
+                    const double ep = relative_error(s.p, rp);
+                    EXPECT_LE(en, kRelBound);
+                    EXPECT_LE(ep, kRelBound);
+                    worst_n = std::max(worst_n, en);
+                    worst_p = std::max(worst_p, ep);
+                }
+                // The relations, in double-double on the returned doubles: p - n = c and
+                // k / n + k / p = 1 (n p = k (n + p)) to the roots' accuracy; z slack = mu and
+                // z_n + z_p = 2 rho.
+                const DD gap = dd_add(dd_add({s.p, 0.0}, {-s.n, 0.0}), {-c, 0.0});
+                EXPECT_LE(std::abs(gap.hi), 2.0 * kRelBound * std::max(s.n, s.p));
+                const DD inv =
+                    dd_add(dd_add(dd_div({k, 0.0}, {s.n, 0.0}), dd_div({k, 0.0}, {s.p, 0.0})),
+                           {-1.0, 0.0});
+                EXPECT_LE(std::abs(inv.hi), 2.0 * kRelBound);
+                if (zn_normal) {
+                    EXPECT_GT(s.zn, 0.0);
+                    EXPECT_NEAR(s.zn * s.n / mu, 1.0, 2.0 * kEps);
+                }
+                if (zp_normal) {
+                    EXPECT_GT(s.zp, 0.0);
+                    EXPECT_NEAR(s.zp * s.p / mu, 1.0, 2.0 * kEps);
+                }
+                EXPECT_NEAR((s.zn + s.zp) / (2.0 * rho), 1.0, 3.0 * kRelBound);
+            }
+        }
+    EXPECT_GT(cases, 1000);
+    RecordProperty("worst_relative_error_n_in_eps", std::to_string(worst_n / kEps));
+    RecordProperty("worst_relative_error_p_in_eps", std::to_string(worst_p / kEps));
+}
+
+// The reviewer's case, and its mirror for p: the direct form returns n = 0 (p = 0), z = inf.
+TEST(L1RestoSlackInit, NoCancellationAtASmallBarrierAndALargeResidual) {
+    for (const double c : {100.0, -100.0}) {
+        SCOPED_TRACE(c);
+        const ElasticSlackInit s = l1_elastic_slack_init(c, 1e-12, kRestoPenaltyParameter);
+        const double k = 1e-12 / (2.0 * kRestoPenaltyParameter);
+        EXPECT_NEAR((c > 0 ? s.n : s.p) / k, 1.0, 1e-9);
+        EXPECT_NEAR((c > 0 ? s.p : s.n), std::abs(c), 1e-12);
+        EXPECT_TRUE(std::isfinite(s.zn) && std::isfinite(s.zp));
+        EXPECT_NEAR(s.zn + s.zp, 2.0 * kRestoPenaltyParameter, 1e-9);
+    }
+}
+
+// k = mu / (2 rho) below the smallest normal double is floored there: both elastics stay positive
+// and finite, z slack = mu still holds.
+TEST(L1RestoSlackInit, AnUnderflowingBarrierRatioIsFlooredAtTheSmallestNormal) {
+    for (const double mu : {1e-310, 1e-305})
+        for (const double c : {0.0, 1.0, -1.0, 1e-300, -1e300}) {
+            SCOPED_TRACE(testing::Message() << mu << " " << c);
+            const ElasticSlackInit s = l1_elastic_slack_init(c, mu, 1e3);
+            EXPECT_GT(s.n, 0.0);
+            EXPECT_GT(s.p, 0.0);
+            EXPECT_TRUE(std::isfinite(s.n) && std::isfinite(s.p));
+            EXPECT_TRUE(std::isfinite(s.zn) && std::isfinite(s.zp));
+            EXPECT_GE(s.zn, 0.0);
+            EXPECT_GE(s.zp, 0.0);
+        }
+}
+
+// The second-level re-centre reads the same closed form at the live mu: at mu = 1e-12 with
+// residuals +-100 every elastic and multiplier is positive and finite.
+TEST(L1RestoSlackInit, TheRecentreAtASmallBarrierKeepsEveryElasticPositive) {
+    NestedL1Restoration r;
+    const Eigen::VectorXd x = Eigen::VectorXd::Zero(2);
+    Eigen::VectorXd eq(2), iq(1);
+    eq << 100.0, -100.0;
+    iq << 100.0;
+    r.enter_nested(ProgressMeasures{}, x, eq, iq, 1.0);
+    r.recenter_elastics(1e-12, eq, iq);
+    for (const Eigen::VectorXd *v : {&r.ec_n(), &r.ec_p(), &r.ec_zn(), &r.ec_zp(), &r.ic_n(),
+                                     &r.ic_p(), &r.ic_zn(), &r.ic_zp()}) {
+        EXPECT_TRUE(v->allFinite());
+        EXPECT_GT(v->minCoeff(), 0.0);
+    }
+}
+
+// =============================================================================
+// The soft restoration step's one step length (WB06 Sec. 3.3.2 R-2), applied once.
+//
+// max_primal_dual_step scales DXSL by its rule and returns the two limits. Under kAllMinimum
+// every block already carries beta = min(alphap, alphad); before the repair the soft step scaled
+// the side with the larger limit a second time (limits 1 and 0.5: primal blocks at 0.25, dual at
+// 0.5). Under kEqualityMultipliersPrimal each block is rescaled to beta.
+// =============================================================================
+
+TEST(SoftRestorationStep, OneStepLengthOnEveryBlockUnderEitherRule) {
+    // 2 primals, 1 slack, 1 equality and 1 inequality row: [x x | s | y_e | y_i].
+    const Eigen::VectorXd d = (Eigen::VectorXd(5) << 1.0, -2.0, 3.0, 4.0, -5.0).finished();
+    for (const double alphap : {1.0, 0.5})
+        for (const double alphad : {1.0, 0.5}) {
+            const double beta = std::min(alphap, alphad);
+            {
+                SCOPED_TRACE(testing::Message() << "kAllMinimum " << alphap << " " << alphad);
+                // max_primal_dual_step under kAllMinimum: every block at min(alphap, alphad).
+                Eigen::VectorXd dxsl = beta * d;
+                hven::detail::KktVector v(dxsl, 2, 1, 1, 1);
+                EXPECT_EQ(hven::detail::apply_soft_step_length(
+                              v, hven::IpmStepLengthRule::kAllMinimum, alphap, alphad),
+                          beta);
+                EXPECT_EQ(dxsl, beta * d);
+            }
+            {
+                SCOPED_TRACE(testing::Message()
+                             << "kEqualityMultipliersPrimal " << alphap << " " << alphad);
+                // max_primal_dual_step under kEqualityMultipliersPrimal: alphap on x, s, y_e;
+                // alphad on y_i.
+                Eigen::VectorXd dxsl = alphap * d;
+                dxsl[4] = alphad * d[4];
+                hven::detail::KktVector v(dxsl, 2, 1, 1, 1);
+                EXPECT_EQ(
+                    hven::detail::apply_soft_step_length(
+                        v, hven::IpmStepLengthRule::kEqualityMultipliersPrimal, alphap, alphad),
+                    beta);
+                EXPECT_EQ(dxsl, beta * d);
+            }
+        }
 }
 
 // =============================================================================
@@ -649,6 +908,31 @@ TEST(L1RestoEntryPermitted, NearFeasibleGuardBoundary) {
     EXPECT_TRUE(r.entry_permitted(1.0, ctx));
 }
 
+// Under `ipm.line_search_alpha_min` (ctx.alpha_min_ladder_) the nested strategy's guard is Ipopt's
+// almost-feasible test, theta_l1 <= 1e-2 * feasibility_tol: a violation in (1e-8, 1e-7] that the
+// off-key guard refuses is permitted (TAX53322 stalled at theta_l1 1.5e-8 on the old guard).
+TEST(L1RestoEntryPermitted, AlmostFeasibleGuardUnderTheMinimumStepLadder) {
+    InertSolverContext inert;
+    inert.opts_.common.feasibility_tol = 1e-6;
+    inert.opts_.advanced.max_restoration_entries = 2;
+    SolverContext on = inert.ctx();
+    on.alpha_min_ladder_ = true;
+    const SolverContext off = inert.ctx();
+
+    NestedL1Restoration r;
+    const double threshold = hven::detail::kAlmostFeasibleEntryFactor * 1e-6; // 1e-8
+    EXPECT_FALSE(r.entry_permitted(threshold, on));        // "<=" refuses at the boundary
+    EXPECT_FALSE(r.entry_permitted(threshold * 0.5, on));  // below -> refused
+    EXPECT_TRUE(r.entry_permitted(threshold * 1.5, on));   // 1.5e-8 -> permitted on the key
+    EXPECT_FALSE(r.entry_permitted(threshold * 1.5, off)); // ... refused off it (<= 1e-7)
+    EXPECT_TRUE(r.entry_permitted(threshold * 11.0, on));
+    EXPECT_TRUE(r.entry_permitted(threshold * 11.0, off));
+
+    // The proximal switch keeps kNearFeasibleGuardFactor on the key too.
+    hven::detail::ProximalSwitchRestoration prox;
+    EXPECT_FALSE(prox.entry_permitted(threshold * 1.5, on));
+}
+
 TEST(L1RestoEntryPermitted, BudgetExhaustionCountsNestedEntries) {
     InertSolverContext inert;
     inert.opts_.common.feasibility_tol = 1e-6;
@@ -671,6 +955,57 @@ TEST(L1RestoEntryPermitted, BudgetExhaustionCountsNestedEntries) {
     r.enter_nested(ref, xr, eq, empty, 0.1);
     EXPECT_EQ(r.entries(), 2);
     EXPECT_FALSE(r.entry_permitted(violation, ctx)); // 2 >= max_feas_rest_
+}
+
+// Under `ipm.line_search_alpha_min` (ctx.alpha_min_ladder_) a nested phase that returned to the
+// original problem does not use up the budget: only phases that did not return count. Off the
+// key every entry counts, as before.
+TEST(L1RestoEntryPermitted, ReturnedPhasesDoNotCountUnderTheMinimumStepLadder) {
+    InertSolverContext inert;
+    inert.opts_.common.feasibility_tol = 1e-6;
+    inert.opts_.advanced.max_restoration_entries = 2;
+    SolverContext on = inert.ctx();
+    on.alpha_min_ladder_ = true;
+    const SolverContext off = inert.ctx();
+
+    NestedL1Restoration r;
+    Eigen::VectorXd xr(1);
+    xr << 1.0;
+    Eigen::VectorXd eq(1);
+    eq << 0.5;
+    const Eigen::VectorXd empty(0);
+    const ProgressMeasures ref{0.5, 0.0, 0.0};
+    const double violation = 1.0;
+
+    for (int k = 0; k < 5; ++k) { // five phases that all returned
+        ASSERT_TRUE(r.entry_permitted(violation, on)) << "phase " << k;
+        r.enter_nested(ref, xr, eq, empty, 0.1);
+        r.exit_restoration();
+        r.note_returned();
+    }
+    EXPECT_EQ(r.entries(), 5);
+    EXPECT_FALSE(r.entry_permitted(violation, off)); // off the key every entry counts
+    // Two phases that did not return use the budget up.
+    r.enter_nested(ref, xr, eq, empty, 0.1);
+    r.exit_restoration();
+    EXPECT_TRUE(r.entry_permitted(violation, on));
+    r.enter_nested(ref, xr, eq, empty, 0.1);
+    r.exit_restoration();
+    EXPECT_FALSE(r.entry_permitted(violation, on));
+    // reset() clears the returned count with the entries.
+    r.reset();
+    EXPECT_TRUE(r.entry_permitted(violation, off));
+}
+
+// 0 refuses restoration under the minimum-step ladder too.
+TEST(L1RestoEntryPermitted, ZeroBudgetRefusesUnderTheMinimumStepLadder) {
+    InertSolverContext inert;
+    inert.opts_.common.feasibility_tol = 1e-6;
+    inert.opts_.advanced.max_restoration_entries = 0;
+    SolverContext ctx = inert.ctx();
+    ctx.alpha_min_ladder_ = true;
+    NestedL1Restoration r;
+    EXPECT_FALSE(r.entry_permitted(1e6, ctx));
 }
 
 TEST(L1RestoEntryPermitted, ZeroBudgetAlwaysRefuses) {

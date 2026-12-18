@@ -4169,7 +4169,11 @@ TEST(CallbackPayload, IpmBlockDescribesTheStepThatReachedThePoint) {
     const auto program =
         hven::detail::make_nlp_program(std::make_shared<hven_model_tests::Hs071Problem>());
     hven::IpmSolver solver;
-    solver.set_options(quiet_ipm(solver));
+    hven::IpmOptions o = quiet_ipm(solver);
+    // The v0.2.0 multiplier start: from it HS071 takes a step the fraction-to-the-boundary rule
+    // cuts (the non-vacuity check below); from the default unit start every step is full.
+    o.experimental.set("ipm.unit_multiplier_start", "false");
+    solver.set_options(o);
     IpmRowSink sink;
     solver.attach_trace(&sink);
     Recorder rec;

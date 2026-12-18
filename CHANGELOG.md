@@ -1,5 +1,388 @@
 # Changelog
 
+## 0.2.1 — the published interior-point line search
+
+### Interior point
+
+- **Changed: the interior-point default search is Waechter-Biegler 2006 / Ipopt's.** `IpmOptions{}`
+  keeps the filter and runs it with `advanced.restoration_mode = kL1Nested` (was kOff),
+  `advanced.max_second_order_corrections = 4` (was 0), `barrier_initial = 0.1` (was 1e-3), the
+  experimental keys `ipm.line_search_alpha_min`, `ipm.barrier_model_slope`,
+  `ipm.perturbed_pivot_curvature_test`, `ipm.primal_divergence_test`,
+  `ipm.undamped_bound_multiplier_step`, `ipm.slack_multiplier_clamp`, `ipm.monotone_barrier`,
+  `ipm.published_inertia_correction`, `ipm.step_residual_test` and `ipm.unit_multiplier_start`
+  on, and `ipm.slack_reset_rule = 2`. `ipm.unit_multiplier_start` starts the multipliers of the
+  inequality slacks and of the variable bounds at 1 (Waechter-Biegler 2006 Sec. 3.6, Ipopt's
+  constant start) instead of `barrier_initial` divided by the slack or bound distance. A warm
+  start's inequality-row multipliers still replace the slacks' starting multipliers; the bound
+  multipliers' starting values are replaced only by an interior-point warm start's
+  bound-multiplier extension, not by the `z` given to `WarmStart::seed`.
+  This change adds, removes and renames no option: it changes default values and turns on
+  experimental keys that 0.2.1 adds (`docs/stability.md` lists them). Measured against v0.2.0 on
+  142 problems, cold starts (MSS3 and TAX213322 end on the 300 s wall under both; those two were
+  run alone):
+  - solved (optimal or acceptable) 131 against 130, optimal alone 128 against 127; wrong answers
+    0 against 1 (hs025: v0.2.0 stopped "optimal" at objective 32.8; the minimum is 0);
+  - newly solved ACOPR57, MSS1, MSS2, NET3; no longer solved BRITGAS and CRESC100 (iteration
+    limit) and STEENBRD (stalls at objective 9487.5; v0.2.0 reached 9030.1); BT8 and NET1 end
+    acceptable where v0.2.0 ended optimal, ACOPR118 and STEENBRC optimal where it ended acceptable;
+    BURKEHAN ends infeasible where it ended diverging, MESH diverging where it ended in a numerical
+    error;
+  - typical iterations (geometric mean of the per-problem ratio, problems both solve): 52 % fewer
+    on the CUTEst set (15 problems; 42 % fewer without ACOPR118, the largest mover; median 77 to
+    26), 3 % fewer on the small dense set (90; 2 % more without LEWISPOL; median 15.5 to 14), 18 %
+    more on the 22 small Hock-Schittkowski problems (6 % more without hs025, where v0.2.0 stopped
+    at a wrong point; median 9.5 to 9);
+  - typical factorizations, the same way: 53 % fewer on the CUTEst set (42 % without ACOPR118),
+    5 % fewer on the small dense set (0.4 % without LEWISPOL), 15 % more on the Hock-Schittkowski
+    set (2 % more without hs025);
+  - total iterations and factorizations over the problems both solve: on the CUTEst set 2764 to
+    898 and 4645 to 1715 (1787 to 868 and 3000 to 1670 without ACOPR118); on the
+    Hock-Schittkowski set 215 to 297 and 268 to 389 (211 to 258 and 263 to 316 without hs025). On
+    the small dense set both totals went up, 2584 to 2772 iterations and 3721 to 5169
+    factorizations, because of one problem: SPANHYD alone went from 189 to 2463 factorizations,
+    and without it the totals fell (2474 to 1794, 3532 to 2706). Without LEWISPOL, the largest
+    mover the other way (762 to 14 iterations), they rose 51 % and 101 %; without both, 4 % and
+    13 %;
+  - the largest slowdowns: SPANHYD 110 to 978 iterations, DECONVC 29 to 138, HS93 10 to 60 and
+    HS27 18 to 58 on the small dense set; hs027, the same problem in the Hock-Schittkowski set's
+    own model, 18 to 61;
+  - 8 problems end at another local minimum (objective differs by more than 1e-4 relative): lower
+    on 6 (BT7, LOOTSMA, READING8, STEENBRC, STEENBRG, hs025), higher on 2 (HS108, STEENBRE);
+  - against the same search with the v0.2.0 multiplier start, the unit start solves the same
+    number (131: YORKNET solved, STEENBRD no longer) and takes 4 % fewer typical iterations on
+    the Hock-Schittkowski set, 3 % fewer on the small dense set and 10 % fewer on the CUTEst set
+    (3 %, 6 % and 7 % without each set's largest mover); single problems move both ways (SPANHYD
+    189 to 978 iterations, HS93 8 to 60, CRESC4 190 to 37);
+  - a far real bound costs a few iterations at the unit start: its multiplier starts at 1, so its
+    complementarity product starts at its distance, and the monotone schedule waits for that
+    product to come down. On the test problem one inactive row bound at 1e2 costs 1 more
+    iteration, at 1e4 2, and from 1e8 up to the largest double 4 (the multiplier clamps cap the
+    cost). Give a bound meant as "none" as an infinity, or at or beyond `common.infinite_bound`
+    (1e20);
+  - a converged solve ends at the monotone schedule's barrier floor, min(tolerances) / 11, where
+    v0.2.0 went to about 1e-12; on the examples the answers agree with v0.2.0's to about 1e-7.
+  Configurations that select another strategy keep it: under `acceptance_mode = kClassicMerit`
+  (presets `classic`, `soc_recovery_l1`, `soc_proximal`) every key above reads its v0.2.0 value
+  when unset, except that an explicit `ipm.monotone_barrier = true` there turns an unset
+  `ipm.unit_multiplier_start` on; under `barrier_governor_mode = kClassicAdaptive` or a `kProbe`
+  barrier mode an unset `ipm.monotone_barrier` is off. An unset `ipm.unit_multiplier_start` is on exactly where the
+  monotone schedule runs (where `ipm.monotone_barrier` resolves on) and off elsewhere, an explicit
+  `ipm.monotone_barrier = false` included: the start was measured only with that schedule, and
+  under the probe rule and the `merit_l1` preset it turned a huge real bound into a divergence or
+  a stall. An explicit value is honoured everywhere. Under `ipm.primal_divergence_test`
+  `termination.divergence_stationarity_tol` and `divergence_complementarity_tol` end a solve only
+  when set below their default. The options reference marks every option the new search does not
+  read. A warm start begins at `barrier_initial` too; set it smaller for a warm start near a
+  solution.
+  To run the v0.2.0 search: `barrier_initial = 1e-3`, `advanced.restoration_mode = kOff`,
+  `advanced.max_second_order_corrections = 0`, the ten keys `false` and
+  `ipm.slack_reset_rule = 0`. That reproduces v0.2.0 bit for bit.
+  The three changed option defaults are member initializers in `include/hven/ipm/ipm_options.h`:
+  recompile your program against the 0.2.1 headers, or an object built against older headers keeps
+  the old values of those three while the library's experimental keys use the new ones.
+- **Changed (default search, filter): the filter is augmented by Waechter-Biegler 2006's rule.**
+  After an accepted step the filter is augmented unless the switching condition (19), read without
+  the theta_min gate, and the Armijo condition (20) both hold at that step (Algorithm A step A-7;
+  W&B 2005 Remark 4; Ipopt). hven augmented it after every step its sufficient-reduction test (18)
+  accepted, so also when theta(x_k) > theta_min while (19) and (20) both held (the next entry's
+  key keeps that rule selectable). Which steps are accepted is unchanged. After an accepted
+  second-order correction the test reads the original step size and search direction with the
+  corrected point's barrier objective, as Ipopt does.
+  This is part of the experimental `ipm.line_search_alpha_min` (on by default); with the key false
+  (the v0.2.0 search) the old rule stays, and v0.2.0 is still reproduced bit for bit. No counter
+  changes meaning; `IpmPhaseReport::filter_size` can be smaller. This entry does not change the
+  funnel (its own changes under the key are listed below): the funnel's switching condition (KLV
+  Eq. (10)) has no theta_min gate, so it already updates the width only on steps where the
+  switching condition fails.
+- **Added: experimental `ipm.filter_augment_above_theta_min` (id 27; off by default).** Selects
+  a stricter augmentation rule than the published one: under `ipm.line_search_alpha_min`, every
+  step the acceptance test accepts from a point whose violation exceeds theta_min augments the
+  filter, also when (19) and (20) both hold at it, where the published rule leaves the filter
+  unchanged. At or below theta_min the two rules agree, and which steps are accepted from a given
+  iterate and filter is the same under both. The machine-checked proofs in
+  `proofs/lean/GlobalizationProofs/` (`IpmV021A7.lean` for the published rule, `IpmV021Gated.lean`
+  for this one) prove the same results for both rules under the same hypotheses: the line search
+  terminates, the filter admits no cycle, and the conclusion of Waechter-Biegler 2005 Theorem 2
+  holds (the constraint violation tends to zero, and so does the criticality measure along a
+  subsequence). They are conditional: they model exact arithmetic and a single barrier
+  subproblem, and assume the theorems' stated hypotheses on the problem data; they are not a
+  guarantee about the floating-point code. The published rule is Ipopt's. Measured on 140
+  problems, 1274 starts per rule (the Hock-Schittkowski and small dense sets at 10 starts each,
+  the CUTEst set at 4; the unperturbed start and starts perturbed by 1e-3 relative): solved 1154
+  (published) and 1156 (stricter); typical iterations (geometric mean of the per-problem ratio,
+  problems both solve) 1.3 % fewer with the stricter rule, 0.7 % without the problem that gains
+  most (HS100LNP). That is not a significant difference (sign test on the starts only one rule
+  solves: p = 0.63), and the default stays the published rule. No effect under
+  `acceptance_mode = kFunnel` or `kMerit` (no filter); refused when set true while
+  `ipm.line_search_alpha_min` is false (an unset key under `kClassicMerit` included), where every
+  such step already augments the filter.
+- **Fixed: a provider exception left solver coefficients on the program.** The interior-point
+  solver installs the nested restoration's elastic pivots and restoration diagonal, the bound
+  curvature and the multiplier initializer's unit diagonal on the program for one evaluation;
+  an exception from a provider callback inside that evaluation left them installed, and the next
+  solve on the program -- by any solver, restoration on or off -- assembled its KKT systems on top
+  of them. They are now removed on every exit of the evaluation.
+- **Fixed (`advanced.restoration_mode = kL1Nested`): the elastic initialization lost its small
+  root.** The closed form n = a + sqrt(a^2 + b) cancelled to 0 for a residual much larger than
+  mu / rho (mu = 1e-12, rho = 1e3, residual 100: n = 0 and an infinite bound multiplier), at the
+  entry and at the second-level re-centre; p = c + n cancelled the same way for a large negative
+  residual. Both roots are now formed without cancellation, to a few units in the last place.
+- **Fixed (`advanced.restoration_mode = kL1Nested`, `ipm.line_search_alpha_min`,
+  `advanced.step_length_rule = kAllMinimum`): the soft restoration step applied its step length
+  twice.** The direction already carried min(alpha_primal, alpha_dual) on every block, and the
+  side with the larger limit was scaled by it again. Under the default step rule nothing changes.
+- **Fixed (`ipm.monotone_barrier` inside a nested restoration phase): the barrier test's
+  multiplier scaling omitted the elastic multipliers.** Waechter-Biegler 2006 (5) scales the
+  stationarity and complementarity of the phase's problem by its multipliers' averages s_d, s_c;
+  the elastic pairs' bound multipliers (two per row, near 2 rho in sum) now enter both averages
+  and their counts.
+- **Fixed (experimental `ipm.gradient_scaling`, `ipm.relax_inequality_rows`): the row scaling and
+  the relaxation stayed on the program after the solve.** Both are removed when the solve ends,
+  an exception included; before, anything else evaluating the program until the next
+  interior-point solve read the scaled, relaxed rows.
+- **Fixed (`advanced.restoration_mode = kL1Nested`): `return_best` before the first recorded
+  best iterate.** A phase that entered restoration before its best-iterate tracker recorded a row
+  substituted an empty best iterate and crashed; now nothing is substituted and the result
+  describes the last row.
+- **Fixed (`advanced.restoration_mode = kL1Nested`): a restoration phase's tightened tolerances
+  outlived an exception.** A solve an exception ended inside a nested phase that had tightened its
+  tolerances left them tightened for the next solve on the same solver when that solve had no
+  restoration.
+- **Fixed (`advanced.restoration_mode = kL1Nested`): a `return_best` exit inside restoration
+  reports the best iterate's constraint values and diagnostics.** The substituted best iterate
+  lies outside restoration, but the result emptied its declared constraint values and
+  stationarity diagnostics as if it were a restoration point.
+- **Changed (`advanced.restoration_mode = kL1Nested` only): the nested restoration's return adds
+  no filter entry.** Waechter-Biegler 2006 Algorithm A step A-9 augments the filter with the
+  entry iterate only, and Ipopt adds nothing on the return; hven also added the returned point
+  (Uno's practice). The proximal mode is unchanged.
+- **Changed (`kL1Nested` only): the nested phase keeps its own inertia-correction memory.** The
+  phase starts with no delta_w^last (experimental `ipm.published_inertia_correction`) and no
+  degeneracy latch, and the return puts the original problem's back, as Ipopt's restoration
+  algorithm has its own perturbation handler.
+- **Added: experimental `ipm.gradient_scaling` (id 21; off by default).** Waechter-Biegler 2006
+  Sec. 3.8 / Ipopt's gradient-based scaling: at the caller's start point the objective is scaled
+  by min(1, 100 / ||grad f||_inf) and each constraint row by min(1, 100 / ||grad c_j||_inf) (floor
+  1e-8; the rule is the SQP scaler's, `compute_problem_scaling_from_norms`). The objective factor
+  multiplies `objective_scale`. The convergence tests compare the scaled problem's stationarity,
+  feasibility and complementarity with the tolerances and, as Ipopt's
+  OptimalityErrorConvergenceCheck does, the caller-unit stationarity, constraint violation and
+  complementarity with 1, 1e-4 and 1e-4 (acceptable exits: 1e10, 1e-2, 1e-2; not inside the
+  nested restoration phase, which converges on its own problem); for the last, the barrier
+  parameter's floor is min(tolerances, 1e-4 times the objective factor) / 11 and its smallest
+  value min(barrier_min, half that term), as in Ipopt's IpMonotoneMuUpdate and its default
+  mu_min; the result (x, f, multipliers, constraint values, diagnostics) and the iteration
+  events are in the caller's units; a warm start's multipliers are taken in the caller's units.
+  The iteration records' `*_caller` keys are in the caller's units (the feasibility is each row's
+  residual over its row factor, the nested phase's elastic rows included), and `ipm.solve.begin`
+  reports the objective factor the solve runs at (objective_scale times the gradient factor,
+  which is computed before the event).
+- **Added: experimental `ipm.relax_inequality_rows` (id 20; off by default).** Waechter-Biegler
+  2006 (35) applied to the rows, as Ipopt relaxes d_L/d_U: the engine's inequality rows
+  c_I(x) <= 0 become c_I(x) <= eps_j, eps_j = min(1e-4, bound_relax_factor * max(1, |b_j|)) with
+  b_j the bound the row was declared with (Ipopt's relax_bounds on d_L/d_U, its constr_viol_tol
+  cap; applied in the caller's units before the `ipm.gradient_scaling` row factor), giving
+  opposed row pairs (NET3) a strict interior. The tolerances read the relaxed rows; the result's
+  constraint values and the iteration events are measured against the original rows. Inert at
+  bound_relax_factor 0.
+- **Changed (experimental `ipm.line_search_alpha_min` with `acceptance_mode = kFunnel` only): the
+  funnel's switching condition is Kiessling-Leyffer-Vanaret 2026 Eq. (10),** m_f(d) >= 0.999 h^2
+  on the full direction (no step length, no theta_min gate; delta 0.999 is Uno's default), in
+  place of Waechter-Biegler 2006 (19). The filter is unchanged. On a problem whose violation is
+  bounded away from 0 (h >= 1 everywhere), f-type steps are now possible where (19) never allowed
+  them.
+- **Changed (same configuration): the funnel width is kept across barrier-parameter events.**
+  KLV's width is non-increasing over the whole run (Theorem 1; Uno's FunnelMethod::reset keeps
+  it), and h does not depend on mu, so a new barrier subproblem keeps tau; it is derived anew,
+  max(1, 1.5 h), only at a phase boundary and at a restoration entry. Before, every mu event
+  re-derived it.
+- **Changed (same configuration): the restoration exit test is KLV Algorithm 2's**,
+  h <= beta min(tau, h(x_resto)), where the funnel required h <= tau and h <= beta h(x_resto).
+- **Changed (same configuration): the funnel's initial width is KLV 2026 Table 1's**,
+  tau_0 = max(100, 1.25 h_0) (the SQP engine's funnel uses the same values), where it was
+  max(1, 1.5 h_0) (Uno's option defaults). At a feasible start the width of 1 held every iterate
+  on the funnel's edge with steps of about 1e-5: HS84 and HS85 reached the iteration limit, and
+  now solve in 69 and 30 iterations. On the 142 problems with `acceptance_mode = kFunnel`: solved
+  131 against 127 (HS84, HS85, NET3, YORKNET newly solved, none lost), no wrong answer; BT7 and
+  DECONVC end at another local minimum (360.38 for 306.5; 2.57e-3, the filter's, for 8.1e-8).
+- **Added: experimental `ipm.published_multiplier_estimate` (id 23; off by default).**
+  Waechter-Biegler 2006 Sec. 3.6 / Ipopt's least-squares starting multipliers: the right-hand side
+  of (36) carries the bound multipliers (grad f - z_L + z_U on the variables, the slacks' bound
+  multipliers on the slacks), and the estimate is discarded (equality multipliers start at 0)
+  when the max-norm of its multipliers exceeds 1e3 (Ipopt's constr_mult_init_max) or the problem
+  is square.
+- **Added: experimental `ipm.step_residual_test` (id 25; on by default, above).** Waechter-Biegler
+  2006 Sec. 3.10 / Ipopt's PDFullSpaceSolver: every step solve on the sparse KKT factorization is
+  refined against the factorized matrix (at least one step, at most 10, ratio target 1e-10), and a
+  solve whose residual ratio stays above 1e-5 is redone on a fresh analysis of the matrix (new
+  ordering, weighted matching and pivot order; the inertia correction re-runs on it), once per
+  iteration -- Ipopt's Pardiso interface redoes its symbolic factorization whenever pivots were
+  perturbed. Measured on YORKNET: refactorizations into the start's analysis returned steps with
+  residual ratio 1 (multipliers to 8e12) that refinement could not repair. New counters
+  `ipm.step_refinement_solves`, `ipm.step_reanalyses`; new test-only fault injector
+  `SparseSolveFaultInjector`.
+
+### SQP and the QP subproblem
+
+The SQP figures below are measured on hven's 119 development problems, each run with the exact
+Hessian and with the quasi-Newton approximation. An experimental key became a default in 0.2.1
+only if, in both Hessian modes, it solved no fewer problems (a problem whose status changes counts
+as solved if it solves from most of four starts: the published one and three perturbed ones), gave
+no more wrong answers, and cost at most 5 % more iterations and subproblem work (geometric mean
+over the problems both settings solve). The SQP keys below did not pass it and stay off.
+
+- **Fixed: an "optimal" subproblem answer that is missized or not finite is a failed subproblem
+  (SQP).** The driver read a kOptimal QP answer on trust: a NaN in the step could be measured as a
+  zero step and accepted without a judgement, the model was evaluated at a non-finite trial point,
+  and a missized step or multiplier block was added to the iterate unchecked or thrown out of the
+  solve as `std::invalid_argument` (`evaluate_kkt: multipliers sized ...`). Every place a QP answer
+  enters the driver now checks the step and both multiplier blocks for size and finiteness: the
+  major's answer (whichever kernel or tier produced it) is demoted to `kNumericalError` with its
+  multipliers cleared and takes the existing failure routing (a non-finite or missized step is not
+  retried: the elastic tier at a violated linearization, else the subproblem-failure exit; broken
+  multipliers with a usable step take the retry ladder); a second-order correction counts as a
+  failed re-solve (`soc_qp_infeasible`) and the original rejection stands; an elastic rung ends the
+  ladder as a non-optimal rung does. No kernel is known to return such an answer, and no default
+  solve changes (no counter or reference trace moved). Tests: `SqpOptimalAnswerSeam.*`, through a
+  new test-only fault injector at the subproblem retry ladder (`docs/testing.md`).
+  The check runs at the SOURCE, once per kernel answer, where it enters the driver and in the
+  kernel's own dimensions: before the quasi-Newton lift's un-lift drops the auxiliary entries
+  (a NaN there was invisible), before the `qp.mode` trace line, the tier counters, the SSN
+  proximal centre and the stored warm data read it. A broken walk answer leaves the state of the
+  walk's own failed exit (its certified bound exports are taken back, as for a refused inexact
+  answer, so they no longer seed a retry or the warm start); a broken SSN exit is an escape
+  (`ssn_escape_singular`), a broken interior-point exit the tier's numerical escape
+  (`ipqp_escape_numerical`; it threw `std::logic_error` before), a broken face refinement a
+  refused one. The check also reads the bound multipliers for finiteness. Tests:
+  `SqpAnswerSourceSeam.*`, one per route (walk, SSN, interior-point tier, face refinement, cap
+  retry, mixed lift, fallback rung B, elastic rung, second-order correction, restoration).
+  A refused answer now leaves the state a failed solve leaves, everywhere. The check reads the
+  size of every returned block -- the bound prices and the activity (bound states, active rows,
+  trust-region pins) too, not only the step and the multipliers -- and, for the interior-point
+  tier, its slacks and bound duals. A refused walk answer invalidates the walk's factorization
+  cache (no hot handle built on it is exported or reused, as after the walk's own
+  `kNumericalError`), and its second-order report is cleared to a failed exit's; a refused SSN
+  exit drops a deferred certificate it carried; a refused interior-point exit is traced as it is
+  counted (one `ipqp.escape` line, reason `numerical`, per re-filed escape; a refused budget exit
+  stays the budget escape it was and reads unusable). The dual-sign reading refuses a bound-price
+  vector that does not match its activity. Sound answers take the path they took: every recorded
+  subproblem answer, and every counter on the development problems, is unchanged. Tests:
+  `SqpAnswerSourceSeam.*` adds the lifted face, SSN and interior-point guards, the tier-solved
+  elastic rung, missized and non-finite bound prices and activity, the absent hot handle, the
+  escape line, and a refused answer against the test's stand-in for the walk's own failed exit (same
+  later rows, answer, counters and warm data). A refused interior-point answer DROPS the tier's warm
+  carry (deliberate and conservative): the main route drops it after every escape, and on the
+  elastic rungs, where a native escape of the tier keeps its carry, a refused answer does not,
+  because a refused answer's iterate is not reused.
+  (`QpAnswerGuard.ARefusedInteriorPointAnswerDropsTheWarmCarry`.)
+
+- **Fixed: the walk certified a non-stationary point as an optimal QP answer (quasi-Newton MSS1),
+  and the stationarity reading could excuse a residual as large as the gradient.** The terminal
+  certificate's stationarity reading subtracts each column's rounding floor fl_i = c_i u m_i, the
+  error bound of evaluating the residual in double, and m_i sums the magnitudes of the terms,
+  multiplier terms included. On a face whose equality rows are numerically dependent (MSS1, majors
+  16-30: 73 rows of norms 1e-35 to 2) the certificate's own unregularized face re-solve, and the
+  terminal mu-free rescue, return multipliers of 1e70 and more on MKL Pardiso: the floor (8e20)
+  then excused any residual (1.8e19), and the walk returned kOptimal at q = 1.33 where the optimum
+  is -0.14 (best-multiplier stationarity 0.96 of the data scale). The rounding excuse is now bounded
+  at the tolerance itself: a column holds iff R_i <= tau_S s + min(fl_i, tau_S s), where R_i is the
+  residual computed in double where fl_i <= tau_S s and the EXACT residual of the returned point
+  and multipliers (an integer long accumulator, rounded once) where fl_i > tau_S s, so every
+  certified column's true residual for the RETURNED multipliers is within 3 tau_S s, whatever their
+  size. When a stationarity failure comes from such a column, the certificate is read once more on
+  least-squares multipliers fitted at the same point and working set (unit-norm rows, Tikhonov
+  regularized, refined against exact residuals, sign-violating members dropped up to twice; at most
+  two fits per solve, one factorization each, counted in
+  `diagnostics.terminal_certificate.resolves`, an adoption in `resolve_adoptions`), which are
+  exported iff the whole certificate then holds. On MKL Pardiso the MSS1 answers leave kInexact
+  (the walk's own gray-row point). On Apple Accelerate, whose LDL^T solves the same face as a
+  nonsingular KKT system, majors 16 and 30 end kOptimal at the exact KKT point of the stored data --
+  the QP's unique solution, H being positive definite with equality rows only -- certified on its
+  returned multipliers (1e13 to 1e23 on rows of norm 1e-14 to 1e-23; exact residual 1.5e-11 of the
+  data scale at major 16). An audit of every kOptimal main-QP answer on the development problems
+  (experimental keys off; 2172 with the exact Hessian, 3104 quasi-Newton) against the
+  original QP data with the best sign-admissible multipliers found these 15 MSS1 answers and no
+  other failing one; replayed under the final rule, 10 answers read some column exactly (ALLINITC,
+  CRESC100, CRESC50), all certified with an exact residual at most 0.56 of the tolerance, and every
+  replayed answer is identical to the previous rule's. SAWPATH's first QP (a correct optimum whose
+  matrix terms reach 7e12) is certified on refined multipliers (stationarity 4e-14 of the data
+  scale; the walk's own multipliers read 137x the tolerance exactly). On the development problems
+  (both Hessian modes, keys off) against the previous rule, one run's counters move and no status,
+  objective, major or factorization count of the solve: quasi-Newton MSS1, where four
+  subproblem answers (two main, two second-order) whose stationarity the data-scale cap had excused
+  now leave kInexact and are accepted as such (+2 QP minor iterations, +46 certificate
+  factorizations in `resolves`, 127 -> 173 over the 119 quasi-Newton runs; 0 with the exact
+  Hessian).
+  What the certificate speaks for, exactly: stationarity of the RETURNED x, lambda_e, lambda_i, z on
+  every column not held by a trust-region bound. The certificate reads the walk's effective problem,
+  where a trust-region-held variable is a pinned column priced by the bound's multiplier; the walk
+  then exports without that price (`QpSolution::tr_active`, `z(i) = 0`, by design), so on a
+  trust-region-held column the returned residual is that bound's multiplier and its SIGN is what is
+  certified, not its smallness. (`QpTerminalCertificate.
+  ATrustRegionHeldColumnReturnsItsBoundMultiplierAsTheResidual`.) The rounding floor also carries
+  the standard model's underflow term, (c_i + 4) denorm_min: a column whose products all underflow
+  to zero no longer reads a zero floor and a rounded-to-zero residual (`QpTerminalCertificate.
+  UnderflowingProductsDoNotHideAResidual`: a true residual of 500 denorm_min, previously certified
+  at a tolerance of denorm_min). `ExactAccumulator::value()` is now the exact sum correctly rounded
+  once (nearest, ties to even, from the integer digits with a sticky bit; subnormal results,
+  overflow to infinity and negative sums included), where it dropped all but the three leading
+  32-bit digits (1 + 2^-53 + 2^-107 read 1, not 1 + 2^-52); the certificate's bound on it is
+  unchanged and now conservative. Tests: `ExactAccumulator.Value*`.
+  Tests: `QpTerminalCertificate.HugeMultipliersDoNotExcuseAResidual`,
+  `QpTerminalCertificate.HugeMultipliersHideHalfTheDataScale`,
+  `QpTerminalCertificate.ANecessaryLargeMultiplierIsReadExactly`,
+  `QpTerminalCertificate.LeastSquaresMultipliersCertifyAnOptimumOnDependentRows`,
+  `ExactAccumulator.ValueIsTheExactSumRounded`, `WalkKernelFix.MSS1*`,
+  `QpRdvRankRepair.SawpathQp1*`.
+
+- **Added: experimental key `qp.restore_face_before_pricing` (id 26, bool, default false).** Set,
+  the walk removes the dual-regularization bias from its working rows before it prices a release:
+  at a KKT point of the working set whose working rows miss feasibility_tol x their row scale (the
+  bias mu*lambda), the face is re-solved mu-free (the stagnation reading's re-solve, adopted only if
+  every row and bound holds) and the multipliers priced are that point's. Off, the walk prices at
+  the regularized point: on HS92 under `sqp.trust_region_shrink_to_step` (majors 105-108) a row of
+  norm 2.2e-3 missed by 3e-6 made the post-release direction a residual correction that ascended
+  and re-entered the released bound at alpha = 0 (kNumericalError, four majors, then the solve).
+  Established active-set solvers refine onto the working set before such a decision
+  (Bartlett-Biegler's qpSchur: iterative refinement for "a constraint in the current working set
+  violated by more than the allowed tolerance"; SQIC). Why it stays off: on the development
+  problems it changes the counters of 30 problems with the exact Hessian and 31 quasi-Newton; with
+  the exact Hessian SPANHYD is solved at the published start (to the SIF optimum 239.738, from a
+  numerical error) but from only 1 of 4 starts, and CRESC100 drops to 2 of 4 starts;
+  quasi-Newton factorizations rise 6.7 % (geometric mean). Together with
+  `sqp.trust_region_shrink_to_step` it removes that key's HS92 loss (solved from 0 of 4 starts ->
+  4 of 4), but CRESC100 then solves from 2 of 4 starts (3 of 4 with
+  `sqp.trust_region_shrink_to_step` alone, 4 of 4 with neither key), so the pair does not pass the
+  rule above either. Test: `WalkKernelFix.HS92FaceRestoredBeforePricing`.
+
+- **Added: experimental key `sqp.trust_region_reset` (id 19, bool, default false).** Set, every
+  SQP major iteration starts with a trust-region radius of at least Delta0 = max(trust_region_min,
+  0.1 * trust_region_initial), the radius a restoration already resumes at: after an accepted step
+  the radius is max(Delta, Delta0) (after the growth rule), and a warm-started radius is raised to
+  Delta0. This is the start-of-iteration reset of Fletcher-Leyffer-Toint 2002 (Fig. 2) and
+  Kiessling-Leyffer-Vanaret (Algorithm 3), which their convergence proofs use (FLT02 Theorem 7);
+  without it an accepted step carries its radius on, however small. Off, nothing changes. Tests:
+  `RadiusReset.*` (funnel and a filter) and `RadiusResetWarm.*`
+  (`tests/sqp/test_sqp_radius_reset.cpp`).
+
+- **Added: experimental key `sqp.trust_region_shrink_to_step` (id 22, bool, default false).** Set,
+  a rejected SQP trial shrinks the trust-region radius to half of min(Delta, ||d||inf), d the
+  subproblem step the trial was built from (the original step when a second-order correction was
+  tried), and the non-finite step rollback shrinks the radius of the step it undoes the same way;
+  the radius floor reads that value. This is Kiessling-Leyffer-Vanaret's rejection rule (Sec.
+  2.3.1): without it a rejection halves Delta whether or not the step was bound by it, and every
+  halving that stays above ||d|| re-solves the same subproblem to the same step. The QP-failure
+  retry's shrink rung is unchanged. Off, nothing changes. On the development problems (exact
+  Hessian and quasi-Newton): rejections -17 % and -32 %, QP minor iterations -14 % and -38 % on the
+  problems both settings solve. With the exact Hessian HS92 is lost to a QP numerical failure on
+  the changed path: the active-set walk priced a bound release at a point its dual regularization
+  had moved off a working row, and the step after the release ascended
+  (`qp.restore_face_before_pricing`, above, removes that failure, but the two keys together lose
+  CRESC100), so the default stays off. Tests:
+  `Strategies/RadiusShrinkToStep.*` (funnel and a filter) and
+  `SqpSolverNonfiniteRollback.UnderShrinkToStepTheRollbackRadiusIsBelowTheUndoneStep`.
+
 ## 0.2.0 — M8: the interface break and the final API round
 
 This release carries the M8 interface break (groups B1-B8), the AP-5 interface groups, the final

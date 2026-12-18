@@ -1,6 +1,6 @@
 # Known limitations
 
-These are the known gaps in hven 0.2.0: places where the code does less than a reader might
+These are the known gaps in hven 0.2.1: places where the code does less than a reader might
 assume, or less than the method's theory asks for. Each entry says what is true today and, where
 an option, status or counter helps, what you can do about it. Each group is tagged with the theme
 of the planned work that addresses it; no dates are promised.
@@ -12,28 +12,79 @@ Option names are as in [options-reference.md](options-reference.md), counter nam
 
 *Planned theme: globalization soundness.*
 
-1. **Interior-point line search.** When every backtracking trial of an iteration is rejected and
-   restoration is off (`advanced.restoration_mode` `kOff`, the default), a step is committed
-   without passing the acceptance test, unless a trial evaluation failed in that iteration. The
-   ladder tries `advanced.max_line_search_backtracks` steps (default 2: the full step and half of
+1. **Interior-point line search.** Since 0.2.1 the default search runs
+   `experimental.ipm.line_search_alpha_min` and `kL1Nested` restoration, which close this gap; the
+   rest of this item describes a configuration with the key off. When every backtracking trial of
+   an iteration is rejected and restoration is off (`advanced.restoration_mode` `kOff`), a step is
+   committed without passing the acceptance test, unless a trial evaluation failed in that
+   iteration. The ladder tries `advanced.max_line_search_backtracks` steps (default 2: the full step and half of
    it) and the step committed is the ladder's next one (by default a quarter of the full step).
    - With extended backtracking off (`advanced.max_extended_backtracks` 0, the default), that step
-     was never tested. This happens at the default settings.
+     was never tested. This happened at the v0.2.0 default settings.
    - With extended backtracking on and every extended trial rejected, the committed step is one
      that was tested and rejected: the first extended trial is that same step.
 
    Under `advanced.acceptance_mode` `kFunnel` (not the default) the committed point can lie
    outside the funnel. *Today:* `advanced.restoration_mode` `kL1Nested` or `kProximalSwitch` (both
-   experimental) route that case to restoration instead.
-2. **Interior-point barrier parameter in free mode.** Under the default barrier governor
-   (`advanced.barrier_governor_mode` `kMonitored`), free mode may change the barrier parameter at
+   experimental) route that case to restoration instead, while their entry is permitted. The
+   experimental key `experimental.ipm.line_search_alpha_min` (0.2.1, on by default) closes the
+   gap under `kFilter`, `kFunnel` and `kMerit`: the ladder runs down to a minimum step (it does not
+   read `max_line_search_backtracks`, and tests at most 100 trials) and a ladder that finds no
+   acceptable trial is never committed -- restoration when configured, else the phase stops, as
+   `kAcceptable` at an acceptable iterate or as `kStalled` (stop reason `kStageStalled`). In a
+   multi-phase configuration the next phase may then run from that point. Under the key the
+   filter's and funnel's acceptance comparisons carry Waechter-Biegler 2006's round-off relaxation
+   (section 3.10), and three published exceptions still commit a step the acceptance test did not
+   accept, each counted: the tiny step (section 3.9, `ipm.line_search_tiny_steps`; after two in a
+   row the barrier parameter is reduced, and at its floor the phase stops as above), the
+   watchdog's relaxed step (section 3.2, `ipm.line_search_watchdog_steps`), and the soft
+   feasibility pre-stage of `kL1Nested` restoration (section 3.3.2, `ipm.line_search_soft_steps`,
+   after the filter is augmented with the iterate). The merit test (`kMerit`) has no published
+   round-off relaxation and is not relaxed. The experimental counter `ipm.untested_step_commits`
+   counts the untested commits of a solve.
+
+   Under `kFilter`, `kFunnel` and `kMerit` the line search's model slope -- the switching
+   condition's and the Armijo test's predicted decrease, and the filter's minimum step -- is the
+   Lagrangian's directional derivative, `(grad f + J'lambda + bound terms)'dx + (lambda_I -
+   mu/s)'ds`, while the function the ladder tests is the barrier objective. The two differ by
+   `lambda'(J dx + ds)`, which on a step that satisfies the linearized constraints is `-lambda'c`:
+   away from feasibility, with large multipliers, the model can predict a decrease where the tested
+   function increases (HS99EXP: -1957 against +5.2e7), so the Armijo test is unsatisfiable and the
+   ladder runs out. *Today:* the experimental key `experimental.ipm.barrier_model_slope` (0.2.1,
+   on by default) uses the barrier objective's own directional derivative `grad phi_mu(x)'d`
+   (Waechter-Biegler 2006 Eqs. (19), (20), (23)): the objective term's gradient (objective scaling
+   included; inside a restoration phase the restoration objective's, the nested phase's elastic
+   term included), `-mu/s` on the slacks and the variable bounds' barrier gradient (one-sided
+   damping included), on the fraction-to-boundary scaled step. Not part of the slope: the trial
+   evaluation's slack reset (a row whose constraint is strictly satisfied at the trial takes the
+   slack that closes it; on a row whose current residual is zero its derivative equals the slack
+   term to the accuracy of the linear solve). Lean: `corrected_27b`
+   (`proofs/lean/GlobalizationProofs/IpmConformed.lean`, IC-2) proves the one-dimensional Taylor
+   bound `|phi(alpha) - phi(0) - alpha phi'(0)| <= L alpha^2` on `(0, 1]` for a function whose
+   derivative is `L t`-Lipschitz at 0 -- the shape of Waechter-Biegler 2005 Lemma 3's (27b) for the
+   model `alpha phi'(0)` -- and `T4_27b_fails` (`ModelConsistency.lean`) that (27b) cannot hold for
+   the Lagrangian slope at an infeasible iterate with `lambda'c != 0`. It does not prove that the
+   C++ expression computes `phi'(0)` (the finite-difference tests in
+   `tests/ipm/test_barrier_model_slope.cpp` check that) or that `L` is uniform over a run. A
+   second-order correction's trial is judged on the slope of its own corrected direction (as
+   without the key), not on the original direction's as Waechter-Biegler 2006 A-5.7 states.
+2. **Interior-point barrier parameter in free mode.** Since 0.2.1 the default search has no free
+   mode (`experimental.ipm.monotone_barrier`, on by default); this item describes the key off.
+   Under the barrier governor `kMonitored`, free mode may change the barrier parameter at
    every iteration. The acceptance state (the filter, or the funnel under `kFunnel`) is reset only
    when a monotone barrier subproblem begins: at the switch to monotone mode and at each decrease
    of the parameter there. A change of the parameter in free mode, and the return to free mode, do
    not reset it, so trials are judged against entries recorded under earlier values of the
-   parameter.
-3. **Interior-point restoration exits (only where restoration is on).** Restoration is off by
-   default. The presets `filter_l1`, `soc_recovery_l1` and `merit_l1` select the nested l1 mode
+   parameter. The experimental key `experimental.ipm.acceptance_reset_on_free_mu` (0.2.1, off by
+   default) empties the filter at every free-mode iteration instead -- Nocedal, Waechter and Waltz
+   2009, section 5: in the free mode the line search enforces progress in "a filter (without
+   history)" for the current barrier problem, and global convergence there is the governor's own
+   progress test (their Algorithm A). The filter's clear budget, its theta bounds and a
+   restoration stash are kept, and a nested restoration phase is not affected. The funnel's width
+   bounds the constraint violation only, which does not depend on the barrier parameter, and is
+   not reset. Counted by `ipm.acceptance_free_mu_resets`.
+3. **Interior-point restoration exits (only where restoration is on).** Since 0.2.1 the default
+   is the nested l1 mode (`kL1Nested`). The presets `filter_l1`, `soc_recovery_l1` and `merit_l1` select the nested l1 mode
    (`kL1Nested`) and `soc_proximal` the proximal mode (`kProximalSwitch`); setting
    `advanced.restoration_mode` selects them too.
    - In both modes, when the restoration subproblem converges at a point within
@@ -89,7 +140,9 @@ Option names are as in [options-reference.md](options-reference.md), counter nam
    schemas: they establish the feasibility half of convergence (`h → 0`) on an abstract model of
    the acceptance core, under stated hypotheses, and are not guarantees about any solver run. No
    stationarity (optimality) result is proved for either engine. For a line-search funnel, the
-   interior-point engine's `kFunnel` mode, such a result is open in the literature.
+   interior-point engine's `kFunnel` mode, such a result is open in the literature. The SQP
+   engine's step does not yet guarantee a sufficient decrease of the model, which the convergence
+   theory of its trust-region funnel method assumes of every step; that is planned work.
 10. **Non-finite Hessian after a restoration resume (SQP).** The resume does not re-evaluate the
     model. If the Hessian at the resumed point is not finite and the Hessian-free certificate does
     not apply, the solve ends `kNumericalError` with stop reason `kNonFiniteIterate` on a
@@ -105,15 +158,52 @@ Option names are as in [options-reference.md](options-reference.md), counter nam
     - the restoration phase funnel's absolute width floor;
     - the switch to regularized curvature (`advanced.restoration_curvature`
       `kModelThenRegularized`, the default; `kModel` turns the switch off).
-12. **Interior-point funnel update.** Under `kFunnel` the funnel width update uses a different form
-    from the one in the published method (`detail/ipm/globalization/funnel_acceptance.h`). The
-    default `kFilter` is not affected.
+12. **Interior-point funnel update.** Under `kFunnel` with `experimental.ipm.line_search_alpha_min`
+    false, the funnel width update uses a different form from the one in the published method
+    (`detail/ipm/globalization/funnel_acceptance.h`). With the key on (the default since 0.2.1) the
+    update is the published one, Kiessling-Leyffer-Vanaret Eq. (13). The default `kFilter` is not
+    affected.
+13. **Interior-point filter across a slack-bound relaxation.** Under
+    `experimental.ipm.slack_reset_rule` 2 (the default since 0.2.1) a committed inequality slack
+    that falls below `eps_mach * min(1, mu)` has its bound relaxed (Waechter-Biegler 2006
+    section 3.5): the slack rises, by at most `eps_mach^(3/4)`, and the row's residual is kept.
+    The filter is neither reset nor re-measured when this happens. Its entries made before a
+    relaxation were measured in the earlier barrier problem, whose barrier term at the same point
+    is larger, so their barrier objective is overstated afterwards, and the published convergence
+    argument applies between relaxations, not across them. Ipopt does not reset its filter
+    either, but it applies its safe slack at the trial point, before the acceptance test; hven
+    applies the relaxation at the committed point, after acceptance. *Today:* the relaxation fires
+    only when a slack falls below `eps_mach * min(1, mu)` (about 2.2e-16 times the barrier
+    parameter, below 1); `experimental.ipm.slack_reset_rule` 0 or 1 relaxes nothing.
+14. **A relaxed slack's multiplier for one iterate.** Under `experimental.ipm.slack_multiplier_clamp`
+    (on by default since 0.2.1) every commit holds each inequality slack's multiplier within
+    `[mu/(kappa_sigma s), kappa_sigma mu/s]` (Waechter-Biegler 2006 Eq. (16)). The relaxation of
+    item 13 runs after that clamp in the same commit, so the clamp is measured against the slack
+    before it was raised: for one iterate the relaxed row's multiplier can lie outside the interval
+    measured at its relaxed slack. The next commit's clamp measures the relaxed slack. *Today:*
+    only an iteration that relaxes a bound (item 13) is affected.
+15. **Interior-point soft restoration step.** Under `kL1Nested` restoration with
+    `experimental.ipm.line_search_alpha_min` (both the default since 0.2.1), a line search that
+    finds no acceptable step first tries soft restoration steps (Waechter-Biegler 2006 section
+    3.3.2): the full fraction-to-the-boundary step, taken when it reduces the 1-norm of the
+    primal-dual equations, at most 10 in a row before restoration proper. It departs from the
+    paper and from Ipopt (`BacktrackingLineSearch::TrySoftRestoStep`) in four ways:
+    - No filter-membership test at the soft trial point. The paper (step R-4) and Ipopt return to
+      the ordinary method when the soft trial is acceptable to the filter; in hven the soft steps
+      end when a later ordinary line search accepts a step.
+    - A full backtracking line search precedes each later soft step. The paper and Ipopt, once in
+      the soft steps, try the next one directly.
+    - The error must fall by the factor `1 - 1e-4`, as in Ipopt; the paper's `kappa_F` is 0.999.
+    - The error is the plain 1-norm, as in the paper; Ipopt divides each part by its number of
+      entries.
+
+    *Today:* the soft steps are counted by `ipm.line_search_soft_steps`.
 
 ## Termination and reporting
 
 *Planned theme: termination and reporting.*
 
-13. **SQP convergence test and bound complementarity.** The SQP's convergence test reads
+16. **SQP convergence test and bound complementarity.** The SQP's convergence test reads
     stationarity, feasibility, row complementarity (`max |lambda_i c_i|`) and the signs of the
     inequality multipliers. It has no bound-complementarity term. Bounds enter only through
     stationarity, whose bound multipliers are implied by the gradient: a variable within the
@@ -125,23 +215,23 @@ Option names are as in [options-reference.md](options-reference.md), counter nam
       reported `complementarity` can exceed `common.optimality_tol` at an `optimal` solve.
 
     *Today:* `SqpResult::convergence` holds the values the test actually compared.
-14. **Absolute tolerances.** `common.optimality_tol` and `common.feasibility_tol` (both 1e-6) are
+17. **Absolute tolerances.** `common.optimality_tol` and `common.feasibility_tol` (both 1e-6) are
     absolute. Neither engine scales them by the size of the multipliers, so a badly scaled problem
     can sit at a rounding floor above them. *Today:* the SQP's `column_scaling` (default `kAuto`)
     and `row_scaling` (experimental), and the interior-point engine's `objective_scale`, change the
     problem the tolerances are compared against ([options-reference.md](options-reference.md),
     "What `optimality_tol` and `feasibility_tol` test").
-15. **SQP zero steps at a non-KKT point.** A QP step shorter than the no-motion tolerance is taken
+18. **SQP zero steps at a non-KKT point.** A QP step shorter than the no-motion tolerance is taken
     without being judged. Nothing counts consecutive zero steps or stops on them, so such a run
     ends at the iteration cap (`kIterationLimit`). The SQP's stall exit for a point that has stopped
     moving, `kCallerStationarityStalled`, applies only to column-scaled solves. *Today:* bound the solve with
     `common.max_iterations` or `common.max_factorizations`.
-16. **QP `kOptimal` is certified only from the active-set walk.** An SSN answer without the walk's
+19. **QP `kOptimal` is certified only from the active-set walk.** An SSN answer without the walk's
     refinement, an answer from an IPQP elastic rung, and an accepted `kInexact` answer are reported
     `kOptimal` without the walk's terminal certificate. On an IPQP elastic rung, `kIterationLimit`
     is stamped on any refused exit. *Today:* `qp_mode` `kWalk` and `elastic_rung_engine` `kWalk`
     are the defaults. Details are in [statuses.md](statuses.md).
-17. **QP infeasibility is verified only on the walk.** On the walk every `kInfeasible` is proved:
+20. **QP infeasibility is verified only on the walk.** On the walk every `kInfeasible` is proved:
     either a variable's bounds cross by more than `feasibility_tol`, or a Farkas certificate's
     value has been verified in exact integer arithmetic. Under a caller-enabled flush-to-zero /
     denormals-are-zero mode the engines' floating-point arithmetic treats subnormal data as zero,
@@ -149,17 +239,17 @@ Option names are as in [options-reference.md](options-reference.md), counter nam
     engine's infeasibility verdict is a diagnosis from the solver's behaviour, not a certificate,
     and the IPQP engine never reports `kInfeasible` ([qp-subproblems.md](qp-subproblems.md),
     `kInfeasible`).
-18. **QP multipliers differ by engine.**
+21. **QP multipliers differ by engine.**
     - At a trust-region-held variable, the walk and IPQP report `z = 0`; SSN can still report a real
       bound's multiplier there.
     - On `kInfeasible` and `kNumericalError`, the walk zeroes every multiplier, while SSN and IPQP
       keep the final iterate's.
 
     See [statuses.md](statuses.md).
-19. **`QpInexactReason::kComplementarity` is reached rarely.** The walk produces it only when its
+22. **`QpInexactReason::kComplementarity` is reached rarely.** The walk produces it only when its
     face re-solves are spent and the release step is not allowed or is out of budget.
 
-20. **An `optimal` solve is first-order only.** `kOptimal` means the engine's convergence test
+23. **An `optimal` solve is first-order only.** `kOptimal` means the engine's convergence test
     passed: the first-order (KKT) conditions hold to `common.optimality_tol` and
     `common.feasibility_tol`. Neither engine checks that the returned point is a local minimizer,
     so `kOptimal` can be reported at a saddle point, or at a point where the gradient is only
@@ -171,11 +261,13 @@ Option names are as in [options-reference.md](options-reference.md), counter nam
       direction in the critical cone) the Hessian of the Lagrangian has negative curvature. The
       feasible points (0, t, √(4 − t²)) have a lower objective for every small t > 0. The published
       minimum is √2 − 6 ≈ −4.586, which the interior-point engine reaches from the same start.
-    - *HS25, both engines:* at the standard starting point (100, 12.5, 3), with x1 at its upper
+    - *HS25, SQP engine:* at the standard starting point (100, 12.5, 3), with x1 at its upper
       bound, the gradient is of order 1e-8 and smaller, so the start already passes the
-      stationarity test. The SQP stops there without an iteration and the interior-point engine
-      stops next to it, both with f ≈ 32.835. The published minimum is 0, and the objective still
-      decreases as x3 moves down from 3 inside its bounds, so the point is not a local minimizer.
+      stationarity test. The SQP stops there without an iteration, with f ≈ 32.835. The
+      published minimum is 0, and the objective still decreases as x3 moves down from 3 inside
+      its bounds, so the point is not a local minimizer. The interior-point engine at its
+      0.2.1 default leaves that start and reaches the minimum (39 iterations, f ≈ 1e-12); with
+      the v0.2.0 search it stopped next to the start, also at f ≈ 32.835.
 
     *Today:* read `kOptimal` as a KKT point. Where a minimizer matters, compare against a known
     value or solve from other starting points.
@@ -185,12 +277,12 @@ Option names are as in [options-reference.md](options-reference.md), counter nam
 *Planned theme: the active-set walk's degeneracy handling (work in progress, partly behind
 experimental options).*
 
-21. **Working-set independence is a numerical test.** When the walk adds a row to its working set,
+24. **Working-set independence is a numerical test.** When the walk adds a row to its working set,
     it decides whether the row is independent of the rows already there from a solve with its
     regularized KKT factor, against a fixed threshold. A test whose refinement stalls can admit
     the row as independent; these admissions are counted in `diagnostics.dep_stall_admits`
     (`include/hven/detail/qp/walk/ws_independence.h`).
-22. **The walk's cycle handling guarantees that it stops, not that it reaches an optimum.**
+25. **The walk's cycle handling guarantees that it stops, not that it reaches an optimum.**
     With `qp.independent_working_set` on (the default), the walk keeps a memory of the working sets
     it has left and counts the "cycle events" when it returns to one without progress.
     - A termination argument for this memory is written out in
@@ -198,7 +290,7 @@ experimental options).*
     - A run of cycle events without progress ends the walk `kIterationLimit` at its best iterate.
       That exit certifies nothing.
 
-23. **The QP second-order label is evidence, not a certificate.** Every QP answer carries
+26. **The QP second-order label is evidence, not a certificate.** Every QP answer carries
     `QpSecondOrder` ([qp-subproblems.md](qp-subproblems.md#second-order-evidence)). No 0.2.0 QP
     kernel returns `certified`. `convex` rests on a structural test of `H` alone (finite, zero off
     the diagonal, nonnegative on it); a positive semidefinite `H` with off-diagonal entries reads
@@ -206,7 +298,7 @@ experimental options).*
     `indicated` carries no mathematical guarantee: it is one factorization's inertia, read on a
     regularized matrix in floating point. *Today:* read `qp_second_order` together with
     `qp_status`; the label is reporting only and changes no solver decision.
-24. **The walk releases weak members one at a time.** At a would-be `kOptimal` exit the walk
+27. **The walk releases weak members one at a time.** At a would-be `kOptimal` exit the walk
     probes each working member whose multiplier is (near) zero by releasing it alone. That cannot
     see a direction of negative curvature that needs two members released together. Lean proves
     (statement reviewed) that at these two points the KKT conditions hold with both multipliers
@@ -230,7 +322,7 @@ experimental options).*
 
     *Today:* a `kOptimal` walk answer with `weak_working_members > 0` and label `indicated` is not
     known to be a local minimizer of the QP.
-25. **The walk's near-tie band has no floating-point resolution floor.** Once the cycle-proof
+28. **The walk's near-tie band has no floating-point resolution floor.** Once the cycle-proof
     memory has armed the degeneracy perturbation, each ratio test collects the near-tied blockers:
     every candidate whose remaining slack after the step, `rho = max(0, slack - alpha_min * rate)`,
     is at most a band width `delta`. `delta` is a fixed multiple of the QP's `feasibility_tol`
@@ -244,27 +336,39 @@ experimental options).*
 
 *Planned theme: the next API window (a breaking release; [stability.md](stability.md)).*
 
-26. **`advanced.optimize_line_search_mode` (interior-point)** names a merit function that the
+29. **`advanced.optimize_line_search_mode` (interior-point)** names a merit function that the
     default acceptance path (`acceptance_mode` `kFilter`) does not read. Only whether it is `kNone`
     matters there; its other values matter under `kClassicMerit`.
-27. **Experimental and work-in-progress options.**
-    - The options reference labels 37 option rows EXPERIMENTAL or WORK IN PROGRESS, five of them
+30. **Experimental and work-in-progress options.**
+    - The options reference labels 55 option rows EXPERIMENTAL or WORK IN PROGRESS, five of them
       WORK IN PROGRESS.
-    - The experimental registry holds six SQP-scope keys, all off by default.
+    - The experimental registry holds 26 keys: nine SQP-scope keys, all off by default, and 17
+      interior-point keys, eleven of which are on by default since 0.2.1 (the ten boolean keys of
+      the default search and `ipm.slack_reset_rule = 2`; CHANGELOG.md).
     - `advanced.max_extended_backtracks` (interior-point, default 0) is labeled a retire candidate,
       to be decided together with item 1.
     - What may change, and when, is in [stability.md](stability.md).
-28. **Removed enumerator values are refused holes.** `IpmSolvePhaseMode` 1 and
+31. **Removed enumerator values are refused holes.** `IpmSolvePhaseMode` 1 and
     `SqpRestorationCurvature` 1 are refused by name. The enums keep their integers
     ([stability.md](stability.md)).
+32. **A far real bound costs the interior-point default search a few iterations.** The default
+    starts every variable-bound and inequality-slack multiplier at 1
+    (`experimental.ipm.unit_multiplier_start`, on wherever the monotone barrier schedule runs), so a
+    real bound's complementarity product starts at its distance, and the monotone schedule waits
+    for it to come down. On the test problem of `HugeRealBound.*`
+    (`tests/solver/test_infinite_bound.cpp`) one inactive bound at 1e2 costs 1 more iteration, at
+    1e4 2, at 1e6 3, and from 1e8 up to the largest double 4: the multiplier clamps cap the cost.
+    *Today:* give a bound meant as "none" as an infinity, or at or beyond `common.infinite_bound`
+    (1e20), where it is absent; setting the key false restores the v0.2.0 start, under which a far
+    bound costs nothing.
 
 ## Tooling and interfaces
 
-29. **The QP replay programs run dense-off.** The test-side replay programs build the QP engine with
+33. **The QP replay programs run dense-off.** The test-side replay programs build the QP engine with
     `DensePolicy::kNever`, while the SQP's default `linear.dense_policy` is `kAuto`. A replayed QP
     can therefore take a different linear-algebra path from the production solve. *Today:* set
     `linear.dense_policy = kNever` on the solve you want to compare.
-30. **No modelling-language interfaces.** There is no AMPL `.nl` driver, JuMP or Pyomo interface,
+34. **No modelling-language interfaces.** There is no AMPL `.nl` driver, JuMP or Pyomo interface,
     and no Python bindings (`bindings/` is empty). Without second derivatives, the only mode is
     the SQP's `SqpHessianMode::kLbfgsDamped`, which switches to full-memory damped BFGS at or below
     `advanced.max_lbfgs_full_memory_dimension` (default 400).

@@ -4,3 +4,6 @@ experimental.qp.strict_row_certificate = true
 experimental.sqp.restoration_slack_reset = true
 experimental.sqp.restoration_proximity = 0.5
 experimental.sqp.row_scaling_power_of_two = true
+experimental.sqp.trust_region_reset = true
+experimental.sqp.trust_region_shrink_to_step = true
+experimental.qp.restore_face_before_pricing = true

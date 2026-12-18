@@ -3,7 +3,9 @@
 
 #pragma once
 
+#include <algorithm>
 #include <cmath>
+#include <limits>
 
 #include <Eigen/Core>
 
@@ -18,6 +20,12 @@ namespace hven::detail {
 /// "resto_penalty_parameter" default 1e3.
 inline constexpr double kRestoPenaltyParameter = 1.0e3;
 
+/// The one tightening of a nested phase's convergence tolerances when its converged point is
+/// refused by the return test within 1e2 times the tolerance (Ipopt RestoConvergenceCheck:
+/// `IpData().Set_tol(1e-2 * IpData().tol())`, once, while the phase tolerance exceeds
+/// 1e-1 times the solve's).
+inline constexpr double kRestoToleranceTightening = 1.0e-2;
+
 /// Threshold above which the re-entry bound-multiplier update resets all slack
 /// multipliers to 1 (Ipopt option "bound_mult_reset_threshold" default 1e3).
 /// Exposed here so the solver's exit step and the constant live at the same
@@ -31,24 +39,48 @@ inline constexpr double kBoundMultResetThreshold = 1.0e3;
 /// Result aggregate of the closed-form elastic slack initialization for one
 /// constraint row.
 struct ElasticSlackInit {
-    double n;  ///< Positive slack, root of n² − 2 a n − b = 0.
-    double p;  ///< Paired slack, p = c + n.
+    double n;  ///< Positive slack, root of n² − 2 a n − b = 0 (a = k − c/2, b = c k).
+    double p;  ///< Paired slack, p = c + n (formed as its own root, not by the subtraction).
     double zn; ///< Bound multiplier resto_mu / n.
     double zp; ///< Bound multiplier resto_mu / p.
 };
 
 /// @brief Closed-form elastic slack initialization for one constraint row;
 /// exposed as a free function so it is directly unit-testable at a chosen
-/// resto_mu independent of the entry max-rule. Positive root:
-/// k = resto_mu/(2rho), a = k - c/2, b = c*k, n = a + sqrt(a^2 + b),
-/// p = c + n. The c = 0 edge gives a > 0, b = 0, n = p = 2a (no division by
-/// zero); n,p > 0 for mixed-sign c.
+/// resto_mu independent of the entry max-rule. With k = resto_mu/(2 rho), the
+/// pair solves n p = k (n + p), p - n = c (equivalently z_n + z_p = 2 rho at
+/// z = resto_mu/slack): n and p are the positive roots
+/// n = (k - c/2) + h, p = (k + c/2) + h, h = sqrt(k^2 + c^2/4) = hypot(k, c/2)
+/// (Ipopt's a + sqrt(a^2 + b) with a = k - c/2, b = c k, since a^2 + b = h^2).
+///
+/// Each root is formed without cancellation: when its leading term is negative
+/// it is taken as k * (|c| / (h - leading)), from (h + a)(h - a) = h^2 - a^2 = +-c k.
+/// The direct form a + sqrt(a^2 + b) cancels to 0 for c >> k (mu = 1e-12,
+/// rho = 1e3, c = 100: n = 0 and z_n = mu/n = inf), and the subtraction p = c + n
+/// cancels for -c >> k in the same way. Both roots lie in [k, |c| + 2k], so they
+/// are positive and finite whenever k is a positive normal number and c is
+/// finite; k is floored at the smallest positive normal double (reached only for
+/// resto_mu / rho below about 4.5e-308), where n z_n = p z_p = resto_mu still
+/// hold and z_n + z_p = 2 rho holds no more. Achieved accuracy: n and p within a
+/// few units in the last place (hypot, one add or one divide and one multiply on
+/// operands of one sign); the unit test bounds it against a double-double
+/// reference over mu, rho, c spanning 1e-300 to 1e300. The multipliers resto_mu / n and
+/// resto_mu / p are finite and non-negative; one whose quotient falls below the smallest normal
+/// double (resto_mu = 1e-300 over a slack 1e20) underflows, to 0 under a flush-to-zero
+/// floating-point mode (-ffast-math's startup), which also reads a subnormal resto_mu as 0.
 inline ElasticSlackInit l1_elastic_slack_init(double c, double resto_mu, double rho) {
-    const double k = resto_mu / (2.0 * rho);
-    const double a = k - 0.5 * c;
-    const double b = c * k;
-    const double n = a + std::sqrt(a * a + b);
-    const double p = c + n;
+#if defined(__clang__)
+    // Strict IEEE in this body whatever the build's FP flags: under -ffast-math the compiler
+    // reassociates k * (c / d) into (k * c) / d, whose product underflows to 0 for tiny k.
+#pragma float_control(precise, on)
+#endif
+    const double k = std::max(resto_mu / (2.0 * rho), std::numeric_limits<double>::min());
+    const double half_c = 0.5 * c;
+    const double h = std::hypot(k, half_c);
+    const double a_n = k - half_c;
+    const double a_p = k + half_c;
+    const double n = a_n >= 0.0 ? a_n + h : k * (c / (h - a_n));
+    const double p = a_p >= 0.0 ? a_p + h : k * (-c / (h - a_p));
     return ElasticSlackInit{n, p, resto_mu / n, resto_mu / p};
 }
 
@@ -167,6 +199,7 @@ class NestedL1Restoration final : public RestorationStrategy {
 
     void nested_complementarity(double &sum, double &min_comp, double &max_comp,
                                 int &count) const override;
+    void nested_multiplier_l1(double &l1, int &count) const override;
 
     void condensed_residuals(double mu, const Eigen::Ref<const Eigen::VectorXd> &eq_residuals,
                              const Eigen::Ref<const Eigen::VectorXd> &iq_residuals,
@@ -174,6 +207,18 @@ class NestedL1Restoration final : public RestorationStrategy {
                              const Eigen::Ref<const Eigen::VectorXd> &iq_lmults,
                              Eigen::Ref<Eigen::VectorXd> eq_rtilde_out,
                              Eigen::Ref<Eigen::VectorXd> iq_rtilde_out) const override;
+
+    void elastic_kkt_residuals(const Eigen::Ref<const Eigen::VectorXd> &eq_residuals,
+                               const Eigen::Ref<const Eigen::VectorXd> &iq_residuals,
+                               const Eigen::Ref<const Eigen::VectorXd> &eq_lmults,
+                               const Eigen::Ref<const Eigen::VectorXd> &iq_lmults,
+                               double &eq_primal_inf, double &iq_primal_inf,
+                               double &dual_inf) const override;
+
+    void elastic_primal_inf_divided(const Eigen::Ref<const Eigen::VectorXd> &eq_residuals,
+                                    const Eigen::Ref<const Eigen::VectorXd> &iq_residuals,
+                                    const Eigen::VectorXd &eq_div, const Eigen::VectorXd &iq_div,
+                                    double &eq_primal_inf, double &iq_primal_inf) const override;
 
     double nested_objective(double mu,
                             const Eigen::Ref<const Eigen::VectorXd> &primals) const override;
@@ -192,11 +237,15 @@ class NestedL1Restoration final : public RestorationStrategy {
     double primal_boundary_alpha(double tau) const override;
     double dual_boundary_alpha(double tau) const override;
     void apply_elastic_step(double alpha_primal, double alpha_dual) override;
+    void clamp_elastic_multipliers(double mu_clip, double kappa_sigma) override;
 
     double trial_objective(double mu, double alpha,
                            const Eigen::Ref<const Eigen::VectorXd> &trial_primals) const override;
     void trial_residual_shift(double alpha, Eigen::Ref<Eigen::VectorXd> eq_shift_out,
                               Eigen::Ref<Eigen::VectorXd> iq_shift_out) const override;
+    double trial_objective_elastic_slope() const override;
+    double elastic_barrier(double mu, double alpha) const override;
+    double elastic_barrier_slope(double mu) const override;
 
     /// Test/diagnostic observers.
     const Eigen::VectorXd &dr2() const { return dr2_; }

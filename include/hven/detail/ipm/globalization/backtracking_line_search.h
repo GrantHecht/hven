@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include <algorithm>
 #include <cassert>
 #include <utility>
 #include <vector>
@@ -17,6 +18,15 @@
 #include <hven/ipm/ipm_solver.h>
 
 namespace hven::detail {
+
+/// The factor max_primal_dual_step scales DXSL's primal block by, from the step lengths it
+/// returns: alphap, or min(alphap, alphad) under kAllMinimum (alphap = alphad = 1 when the
+/// fraction-to-boundary rule did not run).
+inline double primal_step_fraction(const SolverContext &ctx, double alphap, double alphad) {
+    return ctx.opts_.advanced.step_length_rule == IpmStepLengthRule::kAllMinimum
+               ? std::min(alphap, alphad)
+               : alphap;
+}
 
 /// @brief The classic globalization mechanism: fraction-to-boundary primal/dual
 /// step-length scaling followed by an AcceptanceStrategy backtrack on the
@@ -108,6 +118,11 @@ class BacktrackingLineSearch : public GlobalizationMechanism {
     /// heap allocation.
     Eigen::VectorXd bound_dist_scratch_;
     Eigen::VectorXd bound_dir_scratch_;
+
+    /// Primal-gradient scratch for the barrier model slope (experimental
+    /// `ipm.barrier_model_slope` only): the variable-bound barrier gradient, or the restoration
+    /// objective's x gradient, formed once per ladder.
+    Eigen::VectorXd slope_grad_scratch_;
 };
 
 } // namespace hven::detail

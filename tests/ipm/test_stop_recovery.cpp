@@ -40,6 +40,8 @@
 #include <hven/model/problem.h>
 #include <hven/solver/solve_result.h>
 
+#include "support/ipm_v020_search.h"
+
 namespace {
 
 using hven::CallbackAction;
@@ -104,8 +106,11 @@ Eigen::VectorXd start() {
     return x0;
 }
 
+// On the v0.2.0 keys: the cases below pick their events on its trajectories (the 0.2.1 default
+// ends the proximal cases with a terminal record, which no stop can follow).
+// T14TheDefaultSearchDeliversRestorationRowsAsRecords runs the default.
 IpmOptions options(IpmRestorationMode mode) {
-    IpmOptions o;
+    IpmOptions o = hven::test_support::ipm_v020_keys(IpmOptions{});
     o.common.verbosity = Verbosity::kSilent;
     o.advanced.restoration_mode = mode;
     o.advanced.max_restoration_entries = 1;
@@ -162,10 +167,17 @@ struct Reference {
     bool any_recovering = false;
 };
 
-Reference run_reference(const RestoCase &m, CallbackScope scope) {
+Reference run_reference(const RestoCase &m, CallbackScope scope, bool v020 = true) {
     Reference ref;
     Problem problem(std::make_shared<InfeasibleDisc>(m.boxed));
-    IpmSolver solver(options(m.mode));
+    IpmOptions o = options(m.mode);
+    if (!v020) {
+        o = IpmOptions{};
+        o.common.verbosity = Verbosity::kSilent;
+        o.advanced.restoration_mode = m.mode;
+        o.advanced.max_restoration_entries = 1;
+    }
+    IpmSolver solver(o);
     solver.set_iteration_callback(
         [&](const IterationEvent &e) {
             if (e.recovering && !ref.any_recovering) {
@@ -222,6 +234,21 @@ TEST(StopRecovery, T14IpmRestorationRowsAreDeliveredWithRecoveringSetUnderEither
 // T12 (M8 AP-5 G5): a recovering interior-point event carries no caller-space
 // rows and no bound sides under kAll (no declared evaluation of a restoration
 // point exists); the ordinary rows around it carry both.
+// The 0.2.1 default, each restoration mode: every record is delivered once, restoration rows
+// flagged. An attempt that ends the phase adds its terminal record (an event, not an iteration).
+TEST(StopRecovery, T14TheDefaultSearchDeliversRestorationRowsAsRecords) {
+    for (const RestoCase &m : kRestoCases) {
+        SCOPED_TRACE(m.label);
+        const Reference ref = run_reference(m, CallbackScope::kIncludeRestoration, false);
+        ASSERT_TRUE(ref.any_recovering) << "premise: the solve enters restoration";
+        ASSERT_GE(ref.first_recovering, 1u);
+        EXPECT_EQ(ref.seen.size(), ref.result.history.size()) << "one event per record";
+        EXPECT_GE(static_cast<Index>(ref.result.history.size()), ref.result.iterations);
+        EXPECT_LE(static_cast<Index>(ref.result.history.size()), ref.result.iterations + 1)
+            << "at most one terminal record";
+    }
+}
+
 TEST(StopRecovery, T12IpmRecoveringEventsCarryNoRowsAndNoBoundSides) {
     for (const RestoCase &m : kRestoCases) {
         SCOPED_TRACE(m.label);

@@ -46,6 +46,8 @@ using hven::detail::FunnelAcceptance;
 using hven::detail::kFunnelBeta;
 using hven::detail::kFunnelInitialUpperBound;
 using hven::detail::kFunnelKappa;
+using hven::detail::kThetaMaxFact;
+using hven::detail::kThetaMinFact;
 using HvenTest::pm;
 
 // Priming: run the FIRST is_iterate_acceptable() so the width is derived from
@@ -150,6 +152,29 @@ TEST(FunnelAcceptance, WidthUpdateFloorDominates) {
     FunnelPrimeRejecting(a, 4.0, 10.0); // τ = 6.0
     ASSERT_TRUE(FunnelHType(a, /*theta_current=*/4.0, /*theta_trial=*/2.0));
     EXPECT_DOUBLE_EQ(a.funnel_width(), kFunnelBeta * 6.0); // 5.9994
+}
+
+// KLV 2026 Eq. (13) under the experimental `ipm.line_search_alpha_min`
+// (set_published_width_update): τ⁺ = (1−κ)·θ_trial + κ·τ. θ₀ = 96 ⇒ τ = max(100, 1.25·96) = 120
+// (Table 1's τ̄, κ̄ under the key); current θ = 96, trial θ = 48 ⇒ τ⁺ = 0.5·48 + 0.5·120 = 84. With θ
+// flat (current = trial = 48, inside β·τ) (13) halves the gap τ − θ at each h-type step: 84 → 66
+// → 57. Off the key (strategy 1, τ̄ = 1, κ̄ = 1.5): τ = 6 from θ₀ = 4, and a flat step moves τ by β.
+TEST(FunnelAcceptance, PublishedWidthUpdateIsKlvEquation13) {
+    FunnelAcceptance a;
+    a.set_published_width_update(true);
+    FunnelPrimeRejecting(a, 96.0, 200.0); // τ = 120
+    ASSERT_DOUBLE_EQ(a.funnel_width(), 120.0);
+    ASSERT_TRUE(FunnelHType(a, 96.0, 48.0));
+    EXPECT_DOUBLE_EQ(a.funnel_width(), 84.0);
+    ASSERT_TRUE(FunnelHType(a, 48.0, 48.0));
+    EXPECT_DOUBLE_EQ(a.funnel_width(), 66.0);
+    ASSERT_TRUE(FunnelHType(a, 48.0, 48.0));
+    EXPECT_DOUBLE_EQ(a.funnel_width(), 57.0);
+
+    FunnelAcceptance b; // off: strategy 1
+    FunnelPrimeRejecting(b, 4.0, 10.0);
+    ASSERT_TRUE(FunnelHType(b, 2.0, 2.0));
+    EXPECT_DOUBLE_EQ(b.funnel_width(), kFunnelBeta * 6.0);
 }
 
 // Convex-combination branch dominates. τ = 150.0, β·τ = 0.9999·150 = 149.985.
@@ -441,6 +466,35 @@ TEST(FunnelAcceptance, EntryBeforeFirstCallStashesInfinityExitStaysWide) {
     EXPECT_TRUE(std::isinf(a.stashed_funnel_width()));
     a.notify_switch_to_optimality(pm(2.0, 0.0, 0.0));
     EXPECT_TRUE(std::isinf(a.funnel_width()));
+}
+
+// θ_min/θ_max across a restoration phase (v0.2.1 E1), as for the filter: the original problem's
+// θ₀ = 5e4 (width 7.5e4, θ_max = 5e8), the nested phase's θ₀ = 0 (width τ̄ = 1, θ_max = 1e4). With
+// set_restore_switching_bounds_on_return the return restores the pair beside the width, and the
+// original problem's h-type trial 2e4 -> 1.5e4 (inside β times the re-based width) is accepted.
+TEST(FunnelAcceptance, ReturnPutsTheOriginalThetaBoundsBack) {
+    FunnelAcceptance a;
+    a.set_restore_switching_bounds_on_return(true);
+    FunnelPrimeRejecting(a, 5.0e4, 8.0e4);
+    a.notify_switch_to_feasibility(pm(5.0e4, 0.0, 0.0));
+    FunnelPrimeRejecting(a, 0.0, 2.0);
+    EXPECT_EQ(a.theta_max(), kThetaMaxFact) << "the phase derives its own pair";
+    a.notify_switch_to_optimality(pm(2.0e4, 0.0, 0.0));
+    EXPECT_EQ(a.funnel_width(), kFunnelKappa * 7.5e4 + (1.0 - kFunnelKappa) * 2.0e4);
+    EXPECT_EQ(a.theta_min(), kThetaMinFact * 5.0e4);
+    EXPECT_EQ(a.theta_max(), kThetaMaxFact * 5.0e4);
+    EXPECT_TRUE(FunnelHType(a, 2.0e4, 1.5e4));
+}
+
+// Not asked (the proximal switch off the experimental key): v0.2.0, the phase's pair stays.
+TEST(FunnelAcceptance, ReturnKeepsThePhasesThetaBoundsWhenNotAsked) {
+    FunnelAcceptance a;
+    FunnelPrimeRejecting(a, 5.0e4, 8.0e4);
+    a.notify_switch_to_feasibility(pm(5.0e4, 0.0, 0.0));
+    FunnelPrimeRejecting(a, 0.0, 2.0);
+    a.notify_switch_to_optimality(pm(2.0e4, 0.0, 0.0));
+    EXPECT_EQ(a.theta_max(), kThetaMaxFact);
+    EXPECT_FALSE(FunnelHType(a, 2.0e4, 1.5e4));
 }
 
 // Throw guards on mis-ordered transitions (T6): a second entry without an

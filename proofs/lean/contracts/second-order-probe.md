@@ -1,0 +1,62 @@
+# Contract sheet: `SO`, the restoration second-order certificate probe
+
+Code pin `ef0cc6796`. UNREVIEWED (P0). Abbreviations are in `README.md`.
+
+## Scope
+
+`check_restoration_second_order` (SO2H:180-185; body in SO2C) as the restoration escape loop calls
+it (S:8140-8312). In P1 the escape loop sits **inside** the restoration sub-solve oracle
+(`restoration-subsolve.md`), because restoration stays a SUB-SOLVE ORACLE. So P1/P2 consume these
+rows only through RS rows. The sheet exists so that RS-12/RS-13 have a stated basis, and so that a
+later phase that opens the loop (HELD) has its contract ready.
+
+## Lean signature (text, not compiled)
+
+```lean
+inductive SoLimit | none | work | time | stop
+inductive SoOutcome
+  | passed
+  | refuted (xEsc : Vec n) (hEsc : ℝ)
+  | limited (why : SoLimitedReason)
+  | stopped (by : SoLimit)
+
+structure SoIn where
+  model : RestoBase        -- resto_base: the parent model, row-restricted when resto_rows is set
+  x : Vec n; lamE lamI : …; feasTol statTol : ℝ; exact : Bool; facLeft : Option ℕ
+
+def soOracle : SoIn → SoOutcome × (work : ℕ × ℕ × ℕ) → Prop
+```
+
+## C++ anchors (verified at `ef0cc6796`)
+
+SO2H:112-137 (enums), SO2H:139-155 (input), SO2H:157-178 (result), SO2H:180-185 (no-throw
+contract). SO2C:538-548 (`box_room`), SO2C:693-744 (`confirm_and_escape`), SO2C:747-771
+(`try_candidate`). Driver use: S:8140-8312.
+
+## Contract rows
+
+| id | statement | code anchor | assertable? | consumed by |
+|---|---|---|---|---|
+| SO-1 | **Outcome enum.** Exactly one of `passed`, `refuted`, `limited`, `stopped`. [R] | SO2H:112 | yes: `-Wswitch` already covers the driver's switch (S:8245-8269) | RS-12 |
+| SO-2 | **A refutation carries a strictly lower point.** `refuted xEsc hEsc → hEsc < h0`, where both are `h` **of `resto_base`** (row-restricted when `resto_rows` is set, S:7439-7446, 8147) evaluated by the probe (SO2C:737-742, 769). [R] | SO2C:737-742, 769; S:8147 | yes: **ASSERT @ S:8201**: `refuted → so.h_escape < so.h0 ∧ so.x_escape.size() == n` | RS-13 (escape restart point) |
+| SO-3 | **A refutation's point is in the box (over ℝ).** `xEsc` is either `x + 4·t1·d` with `4·t1 ≤ t_box = box_room(d)` (SO2C:538-548, 698-701), or a point clamped to `[lo, up]` (SO2C:730). The bounds `lo, up` are `resto_base`'s, which are the parent's x-bounds. [R over ℝ; I that `x` itself is in the box, which `box_room` needs to be non-negative; the FP rounding of `x + t·d` is a gap, FP-6] | SO2C:538-548, 698-741 | yes: **ASSERT @ S:8201**: `refuted → lo ≤ x_escape ≤ up` exactly. A failure by ulps is FP-6 evidence. | design (a) `SO.x_escape ∈ box` (**P3, HELD**); design §4 SO row ("to confirm [I]" is now [R] over ℝ) |
+| SO-4 | **An evaluation failure is never a refutation.** A model evaluation that throws or is not finite gives `limited kEvaluationFailed`, never `refuted`. A decomposition failure gives `limited kNumerical` (LA-3). [R] | SO2H:121, 124, 180-183 | yes: **UNIT** via `second_order_certificate_testing.h` | RS-12; LA-3 |
+| SO-5 | **A limit in force at entry does no work.** If `poll() ≠ none` or `facLeft = some 0` at entry, the outcome is `limited kLimitInForce` with no callback or decomposition. [R] | SO2H:125-126, 180-183 | yes: **UNIT**: `factorizations_left = 0` returns `kLimited/kLimitInForce` and `res.factorizations == 0` | RS-12 (the loop cannot spin on an exhausted budget) |
+| SO-6 | **Stopped maps to a phase status and ends the loop.** `stopped stop → rs.status := kInterrupted`, `stopped work → kWorkLimit`, `stopped time → kTimeLimit`, and the escape loop breaks (S:8281-8295). [R] | S:8281-8295 | yes: **TRACE @ S:8294**: the restoration message `verdict_s = "stopped"` plus `rs.status` | RS-9 (exit status set); ENV-2 |
+| SO-7 | **Escape admission is driver-side.** An escape restart happens iff `refuted ∧ escapes_this_entry < max_restoration_escapes ∧ left > 0 ∧ xEsc evaluates finite with a finite Jacobian` (S:8200-8214, 8299-8311). Otherwise a refutation sets `second_order_refuted` and ends the loop. [R] | S:8200-8214, 8296-8311 | yes: **TRACE @ S:8303**: `escapes_this_entry` per entry, which the replay bounds by `max_restoration_escapes` | RS-13 |
+| SO-8 | **Work is non-negative and folded.** `factorizations`, `full_evals`, `value_evals`, `hessian_evals` and `jacobian_evals` are added to the parent counters (S:8193-8199). [I: non-negativity] | S:8193-8199 | yes: **ASSERT @ S:8199**: each addend `>= 0` | LA-5 (work clock monotone) |
+| SO-9 | **Throws only on a malformed call.** The probe throws `std::invalid_argument` only on a null model or mis-sized input (SO2H:184). The driver passes sized inputs (S:8146-8188), so in shipped runs this is the exception terminal only through a driver bug. [R for the documented throw; I that the driver never mis-sizes] | SO2H:184; S:8146-8188 | **NOT ASSERTABLE** as a postcondition: the absence of a throw over every reachable input. The exception leaf covers it. | exception leaf |
+
+**Counts: 9 rows. 8 assertable, 1 not assertable.**
+
+## NOT promised (condition 4)
+
+- **The probe finds a lower point when one exists.** It is not complete: candidate and face
+  budgets (SO2H:90-91), `kNotExhaustive`, `kUnconfirmed`, `kDifferencedNoProof`. No row says
+  "not a local minimizer of h → refuted".
+- **`passed` means a local minimizer of `h`.** It means "passed to the stated tolerance" (SO2H:54),
+  and in differenced mode only for a cone of dimension 0.
+- **`xEsc` lowers the parent's full-row `h`.** SO-2 is about `resto_base`'s `h`, which is the
+  retained-row restriction when the equality basis reduces (S:7439-7446).
+- **An escape leads to a resume**, or improves the next sub-solve's outcome.
+- **`limited` is rare.** The model must allow `limited` at every call.

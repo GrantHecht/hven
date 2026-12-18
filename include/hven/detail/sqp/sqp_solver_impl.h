@@ -2163,6 +2163,22 @@ class SqpSolverImpl {
     // own starting radius, +inf resolved to trust_region_max, never below the floor.
     double restoration_restart_radius() const;
 
+    // The radius a major iteration starts at, from the one carried into it: under
+    // sqp.trust_region_reset at least restoration_restart_radius() (the Delta0 of
+    // FLT02/KLV), otherwise `delta` unchanged.
+    double start_of_iteration_radius(double delta) const;
+
+    // The radius a rejection leaves, from the radius `delta` the rejected step was taken under
+    // and that step's ||d||inf: under sqp.trust_region_shrink_to_step min(delta, step_inf)
+    // shrunk (KLV Sec. 2.3.1), otherwise shrunk_radius(delta). A non-finite `delta` or
+    // `step_inf` takes shrunk_radius(delta).
+    double rejected_radius(double delta, double step_inf) const;
+
+    // The radius floor, read on the radius a rejection would leave: true iff `delta` is finite
+    // and rejected_radius(delta, step_inf) < trust_region_min. Off the key it is
+    // shrink_hits_floor(delta).
+    bool rejection_hits_floor(double delta, double step_inf) const;
+
     // The SSN engine, constructed on first use. `opts_.qp` is the SAME QpOptions
     // the walk was constructed with, so the two kernels are regularized
     // identically by construction.

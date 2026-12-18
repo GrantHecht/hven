@@ -63,7 +63,7 @@ means no claim is made about the model.
 | `kNonFiniteStart` | both | `kNumericalError` | The model was not finite at the start point. The start point is returned with its multipliers cleared. |
 | `kNonFiniteIterate` | both | `kNumericalError` | The model was not finite (or threw `EvaluationError`) at an iterate, and the step could not be rolled back. That iterate is returned with its multipliers cleared. |
 | `kEvaluationFailure` | interior-point | `kNumericalError` | Every trial evaluation of an iteration failed, and restoration could not take over. |
-| `kStageStalled` | interior-point | `kStalled` | A stage of the iteration stopped making progress. |
+| `kStageStalled` | interior-point | `kStalled` | A stage of the iteration stopped making progress; under the experimental `ipm.line_search_alpha_min`, also the phase stopping after a line search that found no acceptable trial step with restoration unavailable, or after two consecutive tiny steps with the barrier parameter at its floor (the message says which). |
 | `kRestorationLocallyInfeasible` | interior-point | `kInfeasible` (uncertified) | Restoration converged to a point that is still infeasible. |
 | `kSubproblemFailure` | SQP | `kNumericalError`, `kAcceptable`, or `kInfeasible` (uncertified) | The QP subproblem failed and its retries were spent. An infeasible subproblem gives `kInfeasible`. |
 | `kRestorationRefused` | SQP | `kNumericalError` or `kAcceptable` | Restoration was requested but could not run: the request came from inside restoration, or the entry cap was spent. |
@@ -223,7 +223,9 @@ member appears are in [qp-subproblems.md](qp-subproblems.md#second-order-evidenc
 - **Global convergence.** The machine-checked proofs establish the feasibility half (`h → 0`) on
   an abstract model of the acceptance core, as conditional results under stated hypotheses; they
   are not guarantees about a solver run. No stationarity result is established for either engine
-  as shipped ([known-limitations.md](known-limitations.md)).
+  as shipped ([known-limitations.md](known-limitations.md)). The SQP engine's step does not yet
+  guarantee a sufficient decrease of the model, which the convergence theory of its trust-region
+  funnel method assumes of every step; that is planned work.
 - **QP `kInfeasible`** is proved only on the active-set walk, where it is verified in exact
   integer arithmetic, so it stays sound under a caller-enabled flush-to-zero /
   denormals-are-zero mode ([qp-subproblems.md](qp-subproblems.md), `kInfeasible`). The SSN

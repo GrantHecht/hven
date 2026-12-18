@@ -24,6 +24,14 @@ namespace hven::detail {
 /// the feasibility-stage stall seam, through near_feasible() below.
 inline constexpr double kNearFeasibleGuardFactor = 0.1;
 
+/// Almost-feasible entry-guard factor of a nested strategy under the experimental
+/// `ipm.line_search_alpha_min`: Ipopt BacktrackingLineSearch's restoration call refuses at
+/// curr_constraint_violation() <= 1e-2 * tol (the line search's theta, a 1-norm by default, like
+/// this engine's) AND unscaled max-norm violation <= 1e-1 * constr_viol_tol. Here tol is the
+/// tolerance the convergence test applies to the same residuals (common.feasibility_tol); the
+/// max-norm member is then implied (max-norm <= 1-norm <= 1e-2 tol), so one test remains.
+inline constexpr double kAlmostFeasibleEntryFactor = 1e-2;
+
 /// @brief Feasibility-restoration mode-switch interface.
 ///
 /// A RestorationStrategy caches NO live solver state beyond what defines its
@@ -91,14 +99,35 @@ class RestorationStrategy {
     /// this guard + budget test and do not override it; test doubles override
     /// it directly for controllability.
     virtual bool entry_permitted(double constraint_violation, const SolverContext &ctx) const {
-        if (near_feasible(constraint_violation, ctx)) {
+        // Under the experimental `ipm.line_search_alpha_min` a nested strategy refuses only at
+        // Ipopt's almost-feasible point (kAlmostFeasibleEntryFactor; W&B 2006 Sec. 3.3: the
+        // restoration phase is not called at theta < tol). Every entry then starts at theta above
+        // a fixed positive floor, which is what keeps entry-return cycles finite: a return is
+        // acceptable to the filter holding the entry pair (or, for the funnel, below beta times
+        // the entry theta). Off the key, and for the proximal switch, kNearFeasibleGuardFactor.
+        const bool almost_feasible =
+            ctx.alpha_min_ladder_ && is_nested()
+                ? constraint_violation <=
+                      kAlmostFeasibleEntryFactor * ctx.opts_.common.feasibility_tol
+                : near_feasible(constraint_violation, ctx);
+        if (almost_feasible) {
             return false;
         }
-        if (entries_ >= ctx.opts_.advanced.max_restoration_entries) {
+        // Under the experimental `ipm.line_search_alpha_min` a nested phase that returned to the
+        // original problem does not use up the budget: only phases that did not return count
+        // (W&B 2006 and Ipopt bound restoration by the iteration limit alone, not by a count of
+        // phases). 0 still refuses every entry. Off the key, and for the proximal switch, every
+        // entry counts.
+        const int counted = ctx.alpha_min_ladder_ && is_nested() ? entries_ - returned_ : entries_;
+        if (counted >= ctx.opts_.advanced.max_restoration_entries) {
             return false;
         }
         return true;
     }
+
+    /// Records that the active phase returned to the original problem (the nested phase's
+    /// successful exit). Read only by entry_permitted() under `ipm.line_search_alpha_min`.
+    void note_returned() { ++returned_; }
 
     /// The (theta, f) pair restoration was entered from.
     virtual const ProgressMeasures &reference() const = 0;
@@ -196,6 +225,18 @@ class RestorationStrategy {
             "does not implement the nested restoration surface");
     }
 
+    /// @brief The 1-norm of the elastic bound multipliers (z_n and z_p over every equality- and
+    /// inequality-channel row) and their count, the restoration problem's share of the
+    /// multiplier averages of Waechter & Biegler 2006 (5)-(6) (s_d, s_c). Both outputs are
+    /// reinitialized by the call (0 and 0 when no elastic rows exist).
+    virtual void nested_multiplier_l1(double &l1, int &count) const {
+        (void)l1;
+        (void)count;
+        throw std::logic_error(
+            "RestorationStrategy::nested_multiplier_l1 called on a strategy that "
+            "does not implement the nested restoration surface");
+    }
+
     /// Condensed constraint-row right-hand sides (r-tilde), given the live
     /// barrier parameter and the CURRENT residual values and multipliers.
     virtual void condensed_residuals(double mu,
@@ -214,6 +255,50 @@ class RestorationStrategy {
         (void)iq_rtilde_out;
         throw std::logic_error(
             "RestorationStrategy::condensed_residuals called on a strategy that does "
+            "not implement the nested restoration surface");
+    }
+
+    /// The restoration problem's own KKT residual parts that the condensation hides, at the
+    /// CURRENT point (Waechter & Biegler 2006 Sec. 3.3: the phase is an ordinary barrier problem
+    /// and converges on its own optimality error). Writes, over every elastic row of both
+    /// channels, the infinity norms of the elastic row residual c + n - p (per channel) and of
+    /// the elastic stationarity residuals rho + y - z_n and rho - y - z_p. The condensed r-tilde
+    /// is NOT such a part: it also carries (mu - n z_n)/z_n, which at a locally infeasible point
+    /// (n bounded away from 0, z_n ~ mu/n) stays n (1 - n z_n/mu), the relative centrality error
+    /// times the row violation, however small mu and the complementarity become.
+    virtual void elastic_kkt_residuals(const Eigen::Ref<const Eigen::VectorXd> &eq_residuals,
+                                       const Eigen::Ref<const Eigen::VectorXd> &iq_residuals,
+                                       const Eigen::Ref<const Eigen::VectorXd> &eq_lmults,
+                                       const Eigen::Ref<const Eigen::VectorXd> &iq_lmults,
+                                       double &eq_primal_inf, double &iq_primal_inf,
+                                       double &dual_inf) const {
+        (void)eq_residuals;
+        (void)iq_residuals;
+        (void)eq_lmults;
+        (void)iq_lmults;
+        (void)eq_primal_inf;
+        (void)iq_primal_inf;
+        (void)dual_inf;
+        throw std::logic_error(
+            "RestorationStrategy::elastic_kkt_residuals called on a strategy that does "
+            "not implement the nested restoration surface");
+    }
+
+    /// The elastic row residuals c + n - p divided row-wise by @p eq_div / @p iq_div (the
+    /// `ipm.gradient_scaling` row factors: the caller's units), max-norm per channel, NaN-sticky.
+    virtual void elastic_primal_inf_divided(const Eigen::Ref<const Eigen::VectorXd> &eq_residuals,
+                                            const Eigen::Ref<const Eigen::VectorXd> &iq_residuals,
+                                            const Eigen::VectorXd &eq_div,
+                                            const Eigen::VectorXd &iq_div, double &eq_primal_inf,
+                                            double &iq_primal_inf) const {
+        (void)eq_residuals;
+        (void)iq_residuals;
+        (void)eq_div;
+        (void)iq_div;
+        (void)eq_primal_inf;
+        (void)iq_primal_inf;
+        throw std::logic_error(
+            "RestorationStrategy::elastic_primal_inf_divided called on a strategy that does "
             "not implement the nested restoration surface");
     }
 
@@ -307,6 +392,18 @@ class RestorationStrategy {
             "implement the nested restoration surface");
     }
 
+    /// The kappa_sigma safeguard (Waechter & Biegler 2006 Eq. (16)) on the elastic pairs: each
+    /// multiplier z of an elastic variable v (n or p, both channels) into
+    /// [mu_clip / (kappa_sigma v), kappa_sigma mu_clip / v], at the committed elastic point.
+    /// Called after apply_elastic_step, only under the experimental `ipm.slack_multiplier_clamp`.
+    virtual void clamp_elastic_multipliers(double mu_clip, double kappa_sigma) {
+        (void)mu_clip;
+        (void)kappa_sigma;
+        throw std::logic_error(
+            "RestorationStrategy::clamp_elastic_multipliers called on a strategy that does not "
+            "implement the nested restoration surface");
+    }
+
     /// Trial-path measures at step fraction alpha, for acceptance during the phase.
     virtual double trial_objective(double mu, double alpha,
                                    const Eigen::Ref<const Eigen::VectorXd> &trial_primals) const {
@@ -330,6 +427,35 @@ class RestorationStrategy {
             "implement the nested restoration surface");
     }
 
+    /// d/dalpha at alpha = 0 of trial_objective's elastic term, rho * sum(dn + dp) over both
+    /// channels (the term's x part is add_nested_gradient's). Read only by the generic ladder
+    /// under the experimental `ipm.barrier_model_slope`.
+    virtual double trial_objective_elastic_slope() const {
+        throw std::logic_error(
+            "RestorationStrategy::trial_objective_elastic_slope called on a strategy that does "
+            "not implement the nested restoration surface");
+    }
+
+    /// The elastic pairs' log-barrier, -mu * sum(ln(n + alpha*dn) + ln(p + alpha*dp)) over both
+    /// channels: part of the restoration subproblem's barrier objective (the condensed step is
+    /// its Newton step), so the phase's line search measures it at the current point
+    /// (alpha = 0) and at every trial.
+    virtual double elastic_barrier(double mu, double alpha) const {
+        (void)mu;
+        (void)alpha;
+        throw std::logic_error(
+            "RestorationStrategy::elastic_barrier called on a strategy that does not implement "
+            "the nested restoration surface");
+    }
+
+    /// d/dalpha at alpha = 0 of elastic_barrier: -mu * sum(dn / n + dp / p).
+    virtual double elastic_barrier_slope(double mu) const {
+        (void)mu;
+        throw std::logic_error(
+            "RestorationStrategy::elastic_barrier_slope called on a strategy that does not "
+            "implement the nested restoration surface");
+    }
+
   protected:
     /// Per-phase diagnostics (write-only via append_diagnostics()) and the
     /// entry-permission budget counter entry_permitted() reads. Both concrete
@@ -337,6 +463,8 @@ class RestorationStrategy {
     /// reset().
     int entries_ = 0;
     int iterations_in_mode_ = 0;
+    /// Phases that returned to the original problem (note_returned()); cleared in reset().
+    int returned_ = 0;
 };
 
 } // namespace hven::detail

@@ -11,6 +11,8 @@
 
 #include <fmt/format.h>
 
+#include <hven/detail/sqp/ladder_testing.h>
+#include <hven/detail/sqp/qp_inexact_acceptance.h>
 #include <hven/detail/sqp/quasi_newton/qn_lift_bridge.h>
 
 namespace hven::detail {
@@ -201,6 +203,17 @@ QpSolution lift_walk_seed(const MixedLift &L, const QpSolution &seed) {
     return L.lift_seed(s);
 }
 
+// A lifted walk answer as it enters the driver: THE ANSWER GUARD AT THE SOURCE, in the kernel's
+// lifted dimensions, before the un-lift truncates the auxiliary entries (qp_inexact_acceptance.h).
+QpSolution admitted(const QpEngine &engine, const QpProblem &lp, [[maybe_unused]] Index n,
+                    QpSolution l) {
+#ifdef HVEN_TESTING
+    testing::SqpLadderSeam::corrupt_at_source(l, true, n);
+#endif
+    (void)admit_qp_answer(engine, lp, l);
+    return l;
+}
+
 // A lifted walk answer, un-lifted field by field (a field the engine left empty stays empty).
 QpSolution unlift_walk(const MixedLift &L, QpSolution l) {
     const Index n = L.n_orig();
@@ -229,7 +242,7 @@ QpSolution QnLiftBridge::solve(const QpEngine &engine, const QpProblem &qp,
                                const QpSolveOverrides &o) {
     const MixedLift *L = nullptr;
     const QpProblem &lp = lifted(qp, &L);
-    QpSolution out = unlift_walk(*L, engine.solve(lp, o));
+    QpSolution out = unlift_walk(*L, admitted(engine, lp, qp.n(), engine.solve(lp, o)));
     out.second_order.diagnostics.formulation = QpFormulation::kQuasiNewtonMixedLift; // S0
     tally_.kwrong_seen += walk_read_wrong_inertia(out.counters) ? 1 : 0;
     return out;
@@ -239,7 +252,8 @@ QpSolution QnLiftBridge::solve(const QpEngine &engine, const QpProblem &qp, cons
                                const QpSolveOverrides &o) {
     const MixedLift *L = nullptr;
     const QpProblem &lp = lifted(qp, &L);
-    QpSolution out = unlift_walk(*L, engine.solve(lp, lift_walk_seed(*L, seed), o));
+    QpSolution out = unlift_walk(
+        *L, admitted(engine, lp, qp.n(), engine.solve(lp, lift_walk_seed(*L, seed), o)));
     out.second_order.diagnostics.formulation = QpFormulation::kQuasiNewtonMixedLift; // S0
     tally_.kwrong_seen += walk_read_wrong_inertia(out.counters) ? 1 : 0;
     return out;
@@ -250,7 +264,8 @@ QpSolution QnLiftBridge::solve(const QpEngine &engine, const QpProblem &qp, cons
                                const std::shared_ptr<const HotState> &hot) {
     const MixedLift *L = nullptr;
     const QpProblem &lp = lifted(qp, &L);
-    QpSolution out = unlift_walk(*L, engine.solve(lp, lift_walk_seed(*L, seed), o, hot));
+    QpSolution out = unlift_walk(
+        *L, admitted(engine, lp, qp.n(), engine.solve(lp, lift_walk_seed(*L, seed), o, hot)));
     out.second_order.diagnostics.formulation = QpFormulation::kQuasiNewtonMixedLift; // S0
     tally_.kwrong_seen += walk_read_wrong_inertia(out.counters) ? 1 : 0;
     return out;
@@ -266,7 +281,14 @@ QpStatus QnLiftBridge::refine_on_face(const QpEngine &engine, const QpProblem &q
         lface.x = lift_point(*L, qn_->mixed_lift(), n_struct_, face.x);
     }
     QpSolution lout;
-    const QpStatus outcome = engine.refine_on_face(lp, lface, o, lout);
+    QpStatus outcome = engine.refine_on_face(lp, lface, o, lout);
+#ifdef HVEN_TESTING
+    if (outcome == QpStatus::kOptimal || outcome == QpStatus::kInexact) { // lout.status == outcome
+        testing::SqpLadderSeam::corrupt_at_source(lout, true, qp.n());
+    }
+#endif
+    // THE ANSWER GUARD AT THE SOURCE, in the lifted dimensions (qp_inexact_acceptance.h).
+    outcome = admit_face_answer(lp, outcome, lout);
     out = unlift_walk(*L, std::move(lout));
     out.second_order.diagnostics.formulation = QpFormulation::kQuasiNewtonMixedLift; // S0
     tally_.kwrong_seen += walk_read_wrong_inertia(out.counters) ? 1 : 0;
@@ -310,6 +332,11 @@ void QnLiftBridge::solve(SsnEngine &engine, const QpProblem &qp, const SsnStart 
         ls.activity_hint.bounds.resize(static_cast<std::size_t>(nl), BoundState::kFree);
     }
     engine.solve(lp, ls, sopts, o, out);
+#ifdef HVEN_TESTING
+    testing::SqpLadderSeam::corrupt_at_source(*out, true, n);
+#endif
+    // THE ANSWER GUARD AT THE SOURCE, in the lifted dimensions (qp_inexact_acceptance.h).
+    (void)admit_ssn_answer(engine, lp.n(), lp.me(), lp.mi(), *out);
     out->second_order.diagnostics.formulation = QpFormulation::kQuasiNewtonMixedLift; // S0
     head_if(out->x, nl, n);
     head_if(out->lambda_e, mel, me);
@@ -366,6 +393,11 @@ IpqpResult QnLiftBridge::solve(IpqpEngine &engine, const QpProblem &qp, const Ip
         sp = &ls;
     }
     IpqpResult res = engine.solve(lp, sp, iopts, o);
+#ifdef HVEN_TESTING
+    testing::SqpLadderSeam::corrupt_at_source(res, true, n);
+#endif
+    // THE ANSWER GUARD AT THE SOURCE, in the lifted dimensions (qp_inexact_acceptance.h).
+    (void)admit_ipqp_answer(engine, lp.n(), lp.me(), lp.mi(), res);
     res.second_order.diagnostics.formulation = QpFormulation::kQuasiNewtonMixedLift; // S0
     // The tier's own carry now has this lift's sizes (ipqp_seed_usable).
     ipqp_n_ = n;

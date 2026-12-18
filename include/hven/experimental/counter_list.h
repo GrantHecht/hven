@@ -48,5 +48,20 @@
     X(QpProbeUnverifiedRestores, 29, "qp.probe_unverified_restores") \
     X(QpAscentSaddleRides, 30, "qp.ascent_saddle_rides") \
     X(QpAscentRefusals, 31, "qp.ascent_refusals") \
-    X(QpRowAccuracyPolishOpens, 32, "qp.row_accuracy_polish_opens")
+    X(QpRowAccuracyPolishOpens, 32, "qp.row_accuracy_polish_opens") \
+    X(IpmUntestedStepCommits, 33, "ipm.untested_step_commits") \
+    X(IpmLineSearchExhaustedLadders, 34, "ipm.line_search_exhausted_ladders") \
+    X(IpmLineSearchRungsTested, 35, "ipm.line_search_rungs_tested") \
+    X(IpmLineSearchAlphaMinExits, 36, "ipm.line_search_alpha_min_exits") \
+    X(IpmLineSearchFailureExits, 37, "ipm.line_search_failure_exits") \
+    X(IpmLineSearchTinySteps, 38, "ipm.line_search_tiny_steps") \
+    X(IpmLineSearchWatchdogSteps, 39, "ipm.line_search_watchdog_steps") \
+    X(IpmLineSearchSoftSteps, 40, "ipm.line_search_soft_steps") \
+    X(IpmAcceptanceFreeMuResets, 41, "ipm.acceptance_free_mu_resets") \
+    X(IpmCurvatureTests, 42, "ipm.curvature_tests") \
+    X(IpmCurvatureTestFailures, 43, "ipm.curvature_test_failures") \
+    X(IpmCurvatureTestsUnknownPivots, 44, "ipm.curvature_tests_unknown_pivots") \
+    X(IpmSecondOrderCorrectionsAccepted, 45, "ipm.second_order_corrections_accepted") \
+    X(IpmStepRefinementSolves, 46, "ipm.step_refinement_solves") \
+    X(IpmStepReanalyses, 47, "ipm.step_reanalyses")
 // clang-format on

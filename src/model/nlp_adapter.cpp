@@ -365,6 +365,10 @@ detail::make_nlp_program(const std::shared_ptr<NlpAdapterCore> &core, int num_pa
     // carried beside it for the census and the ipm.solve.begin event. A Problem
     // re-sets it at each solve entry; a pre-laid program has it from here.
     nlp->source_absent_bounds_ = core->model_->absent_bounds();
+    // The declared row bounds behind the inequality rows (`ipm.relax_inequality_rows`), when the
+    // model is an Nlp's; any other model states its rows as c_I(x) <= 0.
+    if (const auto *pm = dynamic_cast<const NlpProblemModel *>(core->model_.get()))
+        nlp->source_iq_bounds_ = pm->inequality_row_bounds();
 
     // make_nlp lays the problem out and CLAMPS num_partitions_ to what the
     // element count supports, so the program a caller gets back already

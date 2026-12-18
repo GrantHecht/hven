@@ -24,6 +24,7 @@
 
 #include "ipm/support/declared_route.h" // NOLINT(build/include_subdir)
 #include "ipm/support/ipm_row_view.h"
+#include "support/ipm_v020_search.h"
 
 namespace {
 constexpr double kSolverInf = std::numeric_limits<double>::infinity();
@@ -1772,7 +1773,8 @@ TEST(IpmSolverEntry, AMultiPhaseCapIsLabelledByThePhaseThatHitIt) {
     hven::IpmSolver solver;
     hven::IpmResult result;
     {
-        auto o = solver.options();
+        // The v0.2.0 search, whose trajectory the cap is tuned to (0.2.1 moved the default).
+        auto o = hven::test_support::ipm_v020_search(solver.options());
         o.common.verbosity = hven::Verbosity::kSilent;
         o.common.max_iterations = kCap;
         o.phases = {IpmPhase::kSolve, IpmPhase::kOptimize}; // what solve_optimize() ran
@@ -2019,6 +2021,7 @@ void expect_reaches_the_known_optimum(const VariantRun &run, const char *what) {
 // BOTH arms deliberately: pinning only the variant would make the test compare
 // two different acceptance strategies and pass for the wrong reason.
 void pin_pre_d1_globalization(hven::IpmOptions &o) {
+    o = hven::test_support::ipm_v020_search(o); // the pre-D1 search was on the v0.2.0 keys too
     o.advanced.acceptance_mode = hven::IpmAcceptanceMode::kClassicMerit;
     o.advanced.barrier_governor_mode = hven::IpmBarrierGovernorMode::kClassicAdaptive;
 }

@@ -2,7 +2,7 @@
 // (see LICENSE).
 
 // problem_scaling.cpp -- the factor computation declared in
-// detail/sqp/problem_scaling.h.
+// detail/model/problem_scaling.h.
 //
 // CLAUDE.md section 5 homes orchestration and options-shaped code in .cpp
 // translation units regardless of how hot the surrounding loop is. This code
@@ -27,8 +27,8 @@
 
 #include <fmt/format.h>
 
+#include <hven/detail/model/problem_scaling.h>
 #include <hven/detail/sqp/column_scaling.h>
-#include <hven/detail/sqp/problem_scaling.h>
 
 namespace hven::detail {
 namespace {
@@ -106,35 +106,34 @@ double ProblemScaling::row_max() const noexcept { return extreme_row_factor(*thi
 
 double ProblemScaling::row_min() const noexcept { return extreme_row_factor(*this, false); }
 
-ProblemScaling compute_problem_scaling(const Vec &grad, const SpMatRM &Je, const SpMatRM &Ji,
-                                       const ScalingRule &rule) {
+ProblemScaling compute_problem_scaling_from_norms(double grad_norm, const Vec &eq_row_norms,
+                                                  const Vec &iq_row_norms,
+                                                  const ScalingRule &rule) {
     ProblemScaling s;
     s.active = true;
-    // An empty gradient folds to 0.0, which factor_for maps to the identity --
-    // the right answer for a model with no variables to speak of. THE OBJECTIVE
-    // IS TWO-SIDED only when rule.amplify_objective; the rows never are. The
-    // header's declaration carries why.
-    s.obj = factor_for(grad.size() > 0 ? grad.cwiseAbs().maxCoeff() : 0.0, rule,
-                       /*two_sided=*/rule.amplify_objective);
-
-    const Vec e_norms = row_inf_norms(Je);
-    s.eq_rows.resize(e_norms.size());
-    for (Index i = 0; i < e_norms.size(); ++i) {
-        s.eq_rows(i) = factor_for(e_norms(i), rule, /*two_sided=*/false);
-        if (rule.power_of_two_rows) {
-            s.eq_rows(i) = power_of_two_factor(s.eq_rows(i), rule.factor_limit);
+    // THE OBJECTIVE IS TWO-SIDED only when rule.amplify_objective; the rows never are. The
+    // header's declaration of compute_problem_scaling carries why.
+    s.obj = factor_for(grad_norm, rule, /*two_sided=*/rule.amplify_objective);
+    const auto rows = [&rule](const Vec &norms, Vec &out) {
+        out.resize(norms.size());
+        for (Index i = 0; i < norms.size(); ++i) {
+            out(i) = factor_for(norms(i), rule, /*two_sided=*/false);
+            if (rule.power_of_two_rows) {
+                out(i) = power_of_two_factor(out(i), rule.factor_limit);
+            }
         }
-    }
-
-    const Vec i_norms = row_inf_norms(Ji);
-    s.ineq_rows.resize(i_norms.size());
-    for (Index i = 0; i < i_norms.size(); ++i) {
-        s.ineq_rows(i) = factor_for(i_norms(i), rule, /*two_sided=*/false);
-        if (rule.power_of_two_rows) {
-            s.ineq_rows(i) = power_of_two_factor(s.ineq_rows(i), rule.factor_limit);
-        }
-    }
+    };
+    rows(eq_row_norms, s.eq_rows);
+    rows(iq_row_norms, s.ineq_rows);
     return s;
+}
+
+ProblemScaling compute_problem_scaling(const Vec &grad, const SpMatRM &Je, const SpMatRM &Ji,
+                                       const ScalingRule &rule) {
+    // An empty gradient folds to 0.0, which factor_for maps to the identity -- the right answer
+    // for a model with no variables to speak of.
+    return compute_problem_scaling_from_norms(grad.size() > 0 ? grad.cwiseAbs().maxCoeff() : 0.0,
+                                              row_inf_norms(Je), row_inf_norms(Ji), rule);
 }
 
 // ===========================================================================
