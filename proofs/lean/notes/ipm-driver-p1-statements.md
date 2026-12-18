@@ -981,9 +981,9 @@ theorem ladder_accept_rung (cfg : Cfg) (hls : cfg.lsNone = false) (L : LadderIn)
         (ladder cfg L ans A).tested
 
 -- (15) RESTATED.
--- PROVED 2026-12-17 (IpmDriverStepProofs; UNREVIEWED).
+-- PROVED 2026-12-17 (IpmDriverStepProofs; UNREVIEWED). Amended 2026-12-17: `hv` dropped (unused).
 /-- An exhausted ladder: every test rejected, and the exit is the α_min test or the trial bound. -/
-theorem ladder_exhaust_alpha (cfg : Cfg) (hv : cfg.valid) (hls : cfg.lsNone = false) (L : LadderIn)
+theorem ladder_exhaust_alpha (cfg : Cfg) (hls : cfg.lsNone = false) (L : LadderIn)
     (ans : ℕ → Rung) (A : AccS) (h : (ladder cfg L ans A).acc = none) :
     1 ≤ (ladder cfg L ans A).rungs ∧
     (ladder cfg L ans A).α = (1 / cfg.d) ^ (ladder cfg L ans A).rungs ∧
@@ -993,8 +993,8 @@ theorem ladder_exhaust_alpha (cfg : Cfg) (hv : cfg.valid) (hls : cfg.lsNone = fa
     ∀ p ∈ (ladder cfg L ans A).tested, p.2.2.isAcc = false
 
 -- (16) RESTATED.
--- PROVED 2026-12-17 (IpmDriverStepProofs; UNREVIEWED).
-theorem ladder_tested_alphas (cfg : Cfg) (hv : cfg.valid) (hls : cfg.lsNone = false) (L : LadderIn)
+-- PROVED 2026-12-17 (IpmDriverStepProofs; UNREVIEWED). Amended 2026-12-17: `hv` dropped (unused).
+theorem ladder_tested_alphas (cfg : Cfg) (hls : cfg.lsNone = false) (L : LadderIn)
     (ans : ℕ → Rung) (A : AccS) (p : DirTag × ℝ × Verdict)
     (hp : p ∈ (ladder cfg L ans A).tested) :
     (p.1 = .main ∧ ∃ i < kMaxTrials, p.2.1 = (1 / cfg.d) ^ i ∧ (∃ tr, ans i = .judged tr) ∧
@@ -1228,9 +1228,9 @@ live items are all proved. No side condition is added to any signature.
   unused by its proof and removed from the §4 signature (dated there). (14) reads no property of
   `d`: the rung α is `(1/d)^j` for any `d`. (25) is the ladder's trace plus the pre-stage's event,
   whatever the dispatch's input. (37): §2A's reading is confirmed.
-- **Carried, not dropped.** `hv` in (15) and (16) is not read either; it stays, since only the three
-  drops above were decided (the unused-variables linter is switched off for those two declarations
-  only, and their docstrings say so). Read by the proofs but implied by the other hypotheses: `hls`
+- **Also dropped (2026-12-17).** `hv` in (15) and (16) is not read either and is dropped, by the
+  same rule (a statement carries only what it needs); no linter switch remains. Read by the proofs
+  but implied by the other hypotheses (kept; a later drop is possible): `hls`
   in (14)–(16) (under `kNone` the ladder accepts rung 0 untested, so (14) holds there too and (15),
   (16) hold vacuously) and `hn` in (27) (a good direction has `noNum = false`). Recorded for the
   review; the statements are unchanged.

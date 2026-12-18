@@ -586,14 +586,14 @@ theorem ladder_accept_rung (cfg : Cfg) (hls : cfg.lsNone = false) (L : LadderIn)
   obtain ⟨h1, h2, h3, h4, -⟩ := (ladder_spec cfg hls L ans A).2.2.2.2.1 j v h
   exact ⟨h1, h2, h3, h4⟩
 
-set_option linter.unusedVariables false in
 /-- **(15)** An exhausted ladder: every test rejected, and the exit is the α_min test
 (IG:1226-1231) or the trial bound (IG:1232-1235), with `α = (1/d)^rungs`. The α_min exit is the
 merged restore precondition (`LSOut.restore`, `lsOut_restore_hrej`); the 100-trial exit is not
 covered by the merged `CommitA7.restore` and is stated here. Exact arithmetic: α and α_min are FP
-in the code (IFP-1, IFP-8), the comparisons carry a round-off relaxation (IFP-12). The hypotheses
-`hv` (not read) and `hls` (implied: under `kNone` the ladder accepts) are carried as approved. -/
-theorem ladder_exhaust_alpha (cfg : Cfg) (hv : cfg.valid) (hls : cfg.lsNone = false) (L : LadderIn)
+in the code (IFP-1, IFP-8), the comparisons carry a round-off relaxation (IFP-12). The drafted
+hypothesis `hv` was not read and is dropped (2026-12-17); `hls` is read by the proof (under `kNone`
+the ladder accepts, so the statement would also hold without it). -/
+theorem ladder_exhaust_alpha (cfg : Cfg) (hls : cfg.lsNone = false) (L : LadderIn)
     (ans : ℕ → Rung) (A : AccS) (h : (ladder cfg L ans A).acc = none) :
     1 ≤ (ladder cfg L ans A).rungs ∧
     (ladder cfg L ans A).α = (1 / cfg.d) ^ (ladder cfg L ans A).rungs ∧
@@ -604,14 +604,13 @@ theorem ladder_exhaust_alpha (cfg : Cfg) (hv : cfg.valid) (hls : cfg.lsNone = fa
   obtain ⟨h1, h2, h3, h4, -⟩ := (ladder_spec cfg hls L ans A).2.2.2.2.2.2.2 h
   exact ⟨h1, h2, h3, h4⟩
 
-set_option linter.unusedVariables false in
 /-- **(16)** Every test the ladder records: a main rung `i < 100` that was judged, at
 `α = (1/d)^i`, the first rung or one at or above α_min (IG:1222-1236, 1278-1290); or a correction
 `k < max_soc` at the reference step (relative α = 1, IG:1722-1735, 1791-1800). The code side of
 `Commit.ladderF/H`'s `hmin` (IpmV021Commit). Exact arithmetic (IFP-1, IFP-8, IFP-12). The
-hypotheses `hv` (not read) and `hls` (implied: under `kNone` nothing is tested) are carried as
-approved. -/
-theorem ladder_tested_alphas (cfg : Cfg) (hv : cfg.valid) (hls : cfg.lsNone = false) (L : LadderIn)
+drafted hypothesis `hv` was not read and is dropped (2026-12-17); `hls` is read by the proof
+(under `kNone` nothing is tested, so the statement would also hold without it). -/
+theorem ladder_tested_alphas (cfg : Cfg) (hls : cfg.lsNone = false) (L : LadderIn)
     (ans : ℕ → Rung) (A : AccS) (p : DirTag × ℝ × Verdict)
     (hp : p ∈ (ladder cfg L ans A).tested) :
     (p.1 = .main ∧ ∃ i < kMaxTrials, p.2.1 = (1 / cfg.d) ^ i ∧ (∃ tr, ans i = .judged tr) ∧
