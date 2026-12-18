@@ -129,7 +129,7 @@ names the review commit of its group (the Lean docstrings carry no review status
   and commits faithfully. Its eight blocking riders (B1–B8: the `fl64` transfer wording, the
   SUMABS-gamma and `nrm2_lo`-clamp table rows, the `FPModelR` coverage and platform assumptions, the
   TERM-ND, REPAIR-TERM-r4 and `run_sound` wording, the introduction) and eleven non-blocking riders
-  (N1–N11) are applied 2026-12-18, all of them wording; a scoped check of those fixes is pending.
+  (N1–N11) are applied 2026-12-18, all of them wording; blocker fixes checked 2026-12-18.
   NOT covered by this review: no builds were run; the proofs of unchanged theorems were not re-read;
   README sections beyond the cited lines were not swept; whether the recorded audit file matches a
   fresh build was not checked.
@@ -157,8 +157,10 @@ names the review commit of its group (the Lean docstrings carry no review status
 
 ## Contract sheets
 
-*Added 2026-12-14 (UNREVIEWED as documents; each sheet's status line states the review state of
-the claims it cites).* One sheet per standalone module, written from the reviewed wording and the
+*Added 2026-12-14. Review state as documents, per sheet: `rank-certificate.md`: its groups 9–10
+claims reviewed 2026-12-18; `descent-certificate.md`: its `FPModelR` isolation note reviewed
+2026-12-18; the rest of those two sheets, and the other sheets, not independently reviewed as
+documents. Each sheet's status line states the review state of the claims it cites.* One sheet per standalone module, written from the reviewed wording and the
 theorem tables: what is proved, under which hypotheses, and what the code must guarantee for the
 hypotheses to hold. They are the C++ header-comment contracts and test-oracle checklists for the
 Linux implementations.
