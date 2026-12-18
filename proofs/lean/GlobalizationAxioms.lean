@@ -1398,3 +1398,13 @@ import GlobalizationProofs
 #print axioms GlobalizationProofs.SqpDriver.sq1_combined_bound
 #print axioms GlobalizationProofs.SqpDriver.regime5_fStretch_count
 #print axioms GlobalizationProofs.SqpDriver.regime5_combined_count
+#print axioms GlobalizationProofs.SqpDriver.radInv_major
+#print axioms GlobalizationProofs.SqpDriver.radInv_reach
+#print axioms GlobalizationProofs.SqpDriver.branch_opt
+#print axioms GlobalizationProofs.SqpDriver.vOut_zeroStep
+#print axioms GlobalizationProofs.SqpDriver.zero_step_leaf
+#print axioms GlobalizationProofs.SqpDriver.finish_of_converged
+#print axioms GlobalizationProofs.SqpDriver.plain_commit_step
+#print axioms GlobalizationProofs.SqpDriver.plain_commit_step_floor_core
+#print axioms GlobalizationProofs.SqpDriver.plain_commit_step_floor
+#print axioms GlobalizationProofs.SqpDriver.sr2_zero_dichotomy

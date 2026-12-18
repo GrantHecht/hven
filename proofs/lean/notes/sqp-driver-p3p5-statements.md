@@ -2650,3 +2650,27 @@ full step passes membership, switching and Armijo, so no rung is rejected; a che
 not found. A rejected rung needs a first trial that fails Armijo or membership (for example a
 start where the clipped step's model is inaccurate), on a different problem or start.
 
+**P5'c (D1-D4) proved (2026-12-18; UNREVIEWED).** `GlobalizationProofs/SqpDriverP5Zero.lean`:
+`zero_step_leaf` (D1), `finish_of_converged` (D2), `plain_commit_step_floor` (D3, with the core
+`plain_commit_step_floor_core`), `sr2_zero_dichotomy` (D4). Signatures as in §2.12, with:
+- **Correction of 2026-12-17 (approved): D3 and D4 gain `hΔinit : cfg.Δinit < ⊤`.**
+  Counterexample to the first form: `Cfg.Valid` admits `Δinit = ⊤`; `Init` then gives `Δ = ⊤`
+  on a reachable state, and `Δ` stays `⊤` until the first shrink (`grow ⊤ = ⊤`, also under
+  `Δmax < ⊤`). `HonestRL` reads only a finite radius, so it holds vacuously there, and a
+  region-limited commit with `0 < ‖v‖ < min(Δmin, qpFeasTol)` violates the floor. With `hΔinit`
+  the radius stays finite (`radInv_reach`). At the shipped defaults the hypothesis holds:
+  `trust_region_initial = 1.0` (`include/hven/sqp/sqp_options.h:687`); its validation
+  `r_gt(0.0, false)` (`include/hven/detail/sqp/sqp_options_fields.h:514`) admits `+inf`, which is
+  outside D3/D4.
+- `HonestRL` is unchanged: a reading about the TRUST REGION only. **Scope of `HonestRL`, D3 and
+  D4: caller step limit off** (`caller_step_limit ≤ 0`; `limit_subproblem_step`, S:7148-7152).
+- D4's zero-step leaves' terminal readings stay **[I], pending `P4-ZS-READ`**.
+- **Observed by code reading, [I], pending `P4-ZS-READ`; registered as a solver item:** after a
+  zero step that does not pass the convergence test, the driver keeps committing in place until a
+  limit leaf (`FINISH_TEST/LIMIT`): a zero step that neither terminates nor makes progress.
+
+**Added to the NOT-covered list (2026-12-17):** the caller step-limit pin case. With the limit on,
+`release_step_limit_pins` (S:7128-7146) folds the step-limit pins into `tr_active`, so
+`region_limited` can be true with the step at the column-scaled limit (S:7148-7160). A later
+model extension: it needs a `Cfg` step-limit field and the column-factor scaling.
+

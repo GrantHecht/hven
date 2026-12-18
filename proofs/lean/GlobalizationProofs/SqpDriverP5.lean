@@ -529,10 +529,9 @@ theorem resume_radius {c : Leaf} {s' : DState σ} (hM : Major cfg O c s (.cont s
 /-- **The radius invariant is preserved by every continuing major** (the FP-18 [R] write census
 with the snapshot tracked): the radius and the armed snapshot's radius stay finite and in
 `[Δmin, Δmax]` when `Δinit` is finite. MODEL statement. -/
-theorem radInv_step (hv : cfg.Valid) (hΔinit : cfg.Δinit < ⊤) (hq : QP_14 O) {c : Leaf}
-    {s' : DState σ} (hs : RadInv cfg s) (h : MajorAns cfg O c s (.cont s') a) : RadInv cfg s' := by
-  have hM := h.major hq
-  obtain ⟨ra, -, hra, hrun⟩ := h
+theorem radInv_major (hv : cfg.Valid) (hΔinit : cfg.Δinit < ⊤) {c : Leaf}
+    {s' : DState σ} (hs : RadInv cfg s) (hM : Major cfg O c s (.cont s')) : RadInv cfg s' := by
+  obtain ⟨a, ra, -, hra, hrun⟩ := runMajor_complete hM
   rcases cont_shape hra hrun with ⟨-, -, r, hr, hRB, rfl⟩ |
       ⟨-, -, ⟨-, r, hr, hRB, rfl⟩ | ⟨hst, hw⟩ | ⟨hres, -, -, -, -, -, -, -, -, -, -, -, -, -, h5, -⟩ |
         ⟨-, hw⟩⟩
@@ -576,6 +575,20 @@ theorem radInv_step (hv : cfg.Valid) (hΔinit : cfg.Δinit < ⊤) (hq : QP_14 O)
       · rw [hΔs]; exact hs.1
     · simp only [commitState, Option.some.injEq] at h
       rw [← h]; show RadOK cfg sPre.Δ; rw [hΔs]; exact hs.1
+
+/-- The radius invariant through a continuing major given by its answers. -/
+theorem radInv_step (hv : cfg.Valid) (hΔinit : cfg.Δinit < ⊤) (hq : QP_14 O) {c : Leaf}
+    {s' : DState σ} (hs : RadInv cfg s) (h : MajorAns cfg O c s (.cont s') a) : RadInv cfg s' :=
+  radInv_major hv hΔinit hs (h.major hq)
+
+/-- **The radius invariant on every reachable state** when `Δinit` is finite. MODEL statement. -/
+theorem radInv_reach {s₀ s : DState σ} (hv : cfg.Valid) (hΔinit : cfg.Δinit < ⊤)
+    (h0 : Init cfg s₀) (hr : Reach cfg O s₀ s) : RadInv cfg s := by
+  induction hr with
+  | refl => exact radInv_init hv hΔinit h0
+  | tail _ hst ih =>
+    obtain ⟨c, hc⟩ := hst
+    exact radInv_major hv hΔinit ih hc
 
 /-- In the P5 regime, at a started major with no revert, no exceptional class fires. -/
 theorem regime5_clean {c : Leaf} (hreg : Regime5 cfg c s a) (hst : s.started = true)
