@@ -32,7 +32,7 @@ assignment is a strict decrease by `fm`; every other update only holds μ (A4, A
 * (a2) `sched_count_resets`: the per-solve bound, with resets (phase starts, nested entries,
   nested returns): at most `N · (resets + 1)` reductions.
 
-**Additions (each listed in the report).**
+**Additions (each listed here).**
 * Binders: `autoImplicit` is off in this project, so the statements' auto-bound names are
   declared as implicit binders (`variable`). No hypothesis changes.
 * `decCount_succ`, `cnt_succ`, `sched_step_dec`, `fm_le_core`, `fm_lt_of_flo_lt`, `kappa_step`,
@@ -58,7 +58,8 @@ design, named in the theorem's docstring, not a vacuity.
 IS:3695, IS:8468-8469), a nested entry (`μ := max(μ, ‖h‖∞, ‖g+s‖∞)`, IS:1761-1762,
 IG:3349-3357), a nested return restoring the stash exactly (IS:1904-1906; exits IS:2042, :4423,
 :6523), or the terminal stop-return (IS:4868)." Checked by grep of `mu =` over IS, IMPL and the
-globalization headers at `d1b883faf` (the note's A6). It is a contract row, not a theorem.
+globalization headers at `d1b883faf` (the note's A6). It is a row of
+`contracts/ipm-driver-v021-hypotheses.md`, not a theorem.
 **Test suggestion:** an assert or a counter at EVERY write of μ: at IS:5143 assert `new == mu`
 or (`new < mu` and `new == fiacco_mccormick_mu(mu, …)`), and count the strict decreases; at
 IS:1762 and IS:3695 count a reset and record the entry value; at IS:1905 assert the restored

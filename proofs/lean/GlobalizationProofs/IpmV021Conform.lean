@@ -97,9 +97,12 @@ WB06 §3.9; `tiny_conform` identifies its point only).
 **Covered settings, hypotheses not proved here.** The default search, plus `watchdog` on (its
 relaxed step, revert and cancel are the disclosed exceptions above),
 `restoration_mode` `kOff`, and `ipm.slack_multiplier_clamp` / `ipm.undamped_bound_multiplier_step`
-off (multiplier blocks only). NOT covered: `ipm.line_search_alpha_min` off and the classic merit
+off (multiplier blocks only: with the undamped key off the commit is not `post (stepped …)`,
+since `stepped` hard-codes the key, but it differs only in `lam` and `z`, which no measure reads;
+see `stepped`). NOT covered: `ipm.line_search_alpha_min` off and the classic merit
 path. [EMPIRICAL] H-C-PATHS: the statements note's C4 table is every path to the commit, and C1
-is every read of the measures (a contract row, checked by grep at `d1b883faf`).
+is every read of the measures (a row of `contracts/ipm-driver-v021-hypotheses.md`, checked by
+grep at `d1b883faf`).
 
 **Rule 7 gaps (exact reals throughout).** IFP-3: the trial's and the commit's
 `x + fl(alpha·DXSL)` are the same expression, but under `-ffast-math` contraction their bits are
@@ -155,7 +158,11 @@ def tested (αmax αz alpha : ℝ) (P : Pt n m p q) (d : Dir n m p q) : Pt n m p
    P.lam + (alpha * αz) • d.dlam, P.z, P.r⟩
 
 /-- The code's vector BEFORE `post` (IS:6370-6381): `lam`, `z` undamped at `αz` when
-`alpha > 0`. Exact reals (rule 7; IFP-3). -/
+`alpha > 0`. This hard-codes `ipm.undamped_bound_multiplier_step` ON (the default): with the key
+off the code commits the damped multipliers `lam + alpha·αz·dlam`, `z + alpha·αz·dz`
+(IS:6367-6379, 6421), so the commit is NOT `post (stepped …)`. It differs only in `lam` and `z`,
+which no measure reads (θ and φ_μ read `x`, `s`, `r`; C1), so every measure statement below holds
+with `stepped` replaced by the damped vector. Exact reals (rule 7; IFP-3). -/
 noncomputable def stepped (αmax αz alpha : ℝ) (P : Pt n m p q) (d : Dir n m p q) : Pt n m p q :=
   ⟨P.x + (alpha * αmax) • d.dx, P.s + (alpha * αmax) • d.ds, P.y + (alpha * αmax) • d.dy,
    P.lam + (if 0 < alpha then αz else 0) • d.dlam, P.z + (if 0 < alpha then αz else 0) • d.dz,
@@ -451,7 +458,15 @@ makes a point's own stored filter entry over-state its φ_μ by more than the ma
 open region `{θ' > (1−γ_θ)θ, φ' > φ − γ_φθ}` stored for it, so it passes its own entry. The
 filter is not re-measured at a relaxation (C6; no acceptance call after IS:6456). Class:
 RULE-LEVEL (about the measures and the acceptance rule only; the shipped-scale numbers are in
-finding F5). Exact reals (rule 7). -/
+finding F5).
+
+**What the point stands for** (2026-12-17). The witness point `P` has `s = 1/2 < smin = 1`,
+which no committed point has (outside a nested phase every commit relaxes a slack below `smin`).
+`relaxOp` applied at `P` stands in for "some `Δ > 0` coming from a LATER point's relaxation":
+the entry stored for an earlier iterate is over-stated by whatever a later relaxation moves `r`,
+and re-measuring that iterate in the relaxed problem is what `relaxOp` at `P` models. It is not
+an observed solve failure; whether a solve can cycle through it is open. Exact reals
+(rule 7). -/
 theorem relax_stales_filter (γφ : ℝ) :
     ∃ (ceq : (Fin 1 → ℝ) → Fin 0 → ℝ) (g : (Fin 1 → ℝ) → Fin 1 → ℝ) (f B : (Fin 1 → ℝ) → ℝ)
       (μ smin mv : ℝ) (P : Pt 1 1 0 0),
@@ -793,7 +808,9 @@ private theorem test_ev {meas : Pt n m p q → Meas} {μ κ μc smin mv : ℝ}
 `α^max·r^j`), the first rung or at or above `α_min`, every earlier rung rejected, accepted
 f-type (filter kept) or h-type (filter augmented by the open region of `x`); every verdict is
 read on `Dt` (the TESTED point, `testLS`); `pre` is the vector before `post` (IS:6370-6381).
-Code: the ladder IG:1185-1290, the commit IS:6370. Exact reals (rule 7). -/
+The plain `Commit` has no evaluability: a rung the code rejects as un-evaluable but the merged
+test would accept violates this premise (the gated rows read evaluability, `AccG`). Code: the
+ladder IG:1185-1290, the commit IS:6370. Exact reals (rule 7). -/
 def CodeLadder (P : FilterParams) (η r : ℝ) (Dt : LSData (Pt n m p q))
     (αmax αz αmin : Pt n m p q → ℝ) (dir : Pt n m p q → Dir n m p q) (x : Pt n m p q)
     (F F' : Set (ℝ × ℝ)) (pre : Pt n m p q) : Prop :=

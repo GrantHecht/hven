@@ -1077,3 +1077,6 @@ import GlobalizationProofs
 #print axioms GlobalizationProofs.IpmDriverV021.Conform.tail_theorem1_gated
 #print axioms GlobalizationProofs.IpmDriverV021.Conform.tail_theta_tendsto_gated
 #print axioms GlobalizationProofs.IpmDriverV021.Conform.tailWitness
+#print axioms GlobalizationProofs.IpmDriverV021.Positivity.prun_inv_revert
+#print axioms GlobalizationProofs.IpmDriverV021.Positivity.stepNCWitness
+#print axioms GlobalizationProofs.IpmDriverV021.Positivity.revertWitness

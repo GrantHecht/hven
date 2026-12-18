@@ -1,16 +1,11 @@
 # IPM driver for v0.2.1: statements (a) barrier reductions, (b) slack positivity without the reset, (c) tested point = committed point
 
-Status: **STATEMENTS, UNREVIEWED.** Code pin `d1b883faf`. Nothing here is proved, and no Lean code
-was compiled. The signatures below are proposals for review (PROCESS rule 1).
-
-**Update: (c) is PROVED, UNREVIEWED,** in `GlobalizationProofs/IpmV021Conform.lean`; the Lean
-names are listed at the head of the (c) statements block. (a) and (b) are unchanged.
-
-**Update: (b) is PROVED, UNREVIEWED,** in `GlobalizationProofs/IpmV021Positivity.lean`; the Lean
-names are listed at the head of the (b) statements block. (a) is unchanged.
-
-**Update: (a) is PROVED, UNREVIEWED,** in `GlobalizationProofs/IpmV021Barrier.lean`; the Lean
-names are listed at the head of the (a) statements block.
+Status: **PROVED, UNREVIEWED.** Code pin `d1b883faf`. (a) is proved in
+`GlobalizationProofs/IpmV021Barrier.lean`, (b) in `GlobalizationProofs/IpmV021Positivity.lean`,
+(c) in `GlobalizationProofs/IpmV021Conform.lean`; the Lean names are listed at the head of each
+statements block. One review fix round was applied on 2026-12-17; its statement changes are
+listed in "Review fix round (2026-12-17): statement changes" below. The [EMPIRICAL] hypotheses
+are the rows of `contracts/ipm-driver-v021-hypotheses.md`.
 
 Every anchor was read in the working tree at `d1b883faf`; `include/` and `src/` are byte-identical
 to that commit on this branch. File abbreviations:
@@ -33,9 +28,11 @@ below were checked against the held copies:
   §3.5 (the bound relaxation) and §3.9.
 - WB05 = Wächter & Biegler 2005, held, not cited for a new fact.
 
-Ipopt behaviour quoted in code comments (the floor `tol/11`, the restoration-phase first-iteration
-rule, `TrySoftRestoStep`) is **as the code comments state it**: Ipopt source was not read for this
-note.
+The comparison with Ipopt under (c)'s F5 decision (`IpIpoptAlg.cpp` `AcceptTrialPoint`,
+`IpIpoptCalculatedQuantities.cpp` `CalculateSafeSlack`) was made from its source; files and
+functions are cited, no text is copied. F4's comparison with Ipopt's `TrySoftRestoStep` is as
+recorded under F4. Other Ipopt behaviour quoted in code comments (the floor `tol/11`, the
+restoration-phase first-iteration rule) is cited **as the code comments state it**.
 
 **The default search these statements are about.** At `d1b883faf`, `IpmOptions{}` resolves to:
 
@@ -211,7 +208,7 @@ with `κ_μ^N · m ≤ μ_flo` (0 when `m ≤ μ_flo`). Under the covered settin
 **Annotation.** [provable] for `fm_*`, `sched_*` (pure real analysis). [empirical] for the code
 transcription H-A-SCHED: "every μ write under the covered settings is a `SchedStep`, a phase start,
 a nested entry or a nested return (restoring the stash exactly), or the terminal stop-return" (A6).
-H-A-SCHED is a contract row, not a theorem. It is checked by grep (done here) plus a TRACE of `mu`
+H-A-SCHED is a row of `contracts/ipm-driver-v021-hypotheses.md`, not a theorem. It is checked by grep (done here) plus a TRACE of `mu`
 at IS:5143, :1762, :1905.
 
 **H-A-SCHED [EMPIRICAL], test suggestion.** An assert or a counter at EVERY write of μ:
@@ -335,9 +332,12 @@ forced decrease, and is not restated.
 - **B4. τ.** `τ = max(fraction_to_boundary, 1 − μ)` under the monotone key (IMPL:1980-1984), at
   `step_mu` (IS:5209) and at the stashed μ on the return (IS:1953).
   - `fraction_to_boundary ∈ (0,1)` (OCC:261), and `μ > 0` (A3), so `τ ∈ (0,1)` in ℝ.
-  - **In IEEE, `fl(1 − μ) = 1` once `μ < 2^{-54}`.** This happens only if `μ_flo` is that small,
-    i.e. tolerances or `barrier_min` below about 5e-17. Then `τ = 1` and the margin `(1 − τ)s` is 0.
-    [R; I for the rounding]
+  - **In IEEE, `fl(1 − μ) = 1` once `μ < 2^{-54} ≈ 5.6e-17`.** μ never falls below `μ_flo` (A3),
+    so this happens only if `μ_flo < 2^{-54}`, which needs BOTH tolerances below about `6.1e-16`
+    (`11·2^{-54}`) AND `barrier_min < 2^{-54}` (default `1e-12`, the clamp at IG:2913; lowered
+    under `ipm.gradient_scaling`, CTX:241-246). At the defaults it cannot happen. Then `τ = 1` and
+    the margin `(1 − τ)s` is 0. [R; I for the rounding] (Corrected 2026-12-17: the earlier text
+    read "tolerances or `barrier_min`".)
 - **B5. Positivity of the trial itself.** `btest` takes `log(S)` of the trial slack (IG:870-871).
   The trial's slack block is the same `s + α ds` (IG:823).
 
@@ -347,11 +347,14 @@ forced decrease, and is not restated.
 `GlobalizationProofs.IpmDriverV021.Positivity`; `IpmV021Conform` now reads `PosV`, `kSigmaClamp`,
 `relaxSlack` from it):
 - definitions: `PosV`, `kSigmaClamp`, `relaxSlack`, `PSt`, `Inv`, `PStep` (constructors `step`,
-  `relax`, `entry`, `exit`, `revert`);
+  `stepNC` (added 2026-12-17), `relax`, `entry`, `exit`, `revert`);
 - helpers: `kSigmaClamp_pos`, `kSigmaClamp_mem`, `relaxSlack_ge`, `relaxSlack_raises`;
 - `pstep_inv`; `prun_inv` (with `τ : ℕ → ℝ`); `trial_slack_pos`;
 - addition: `prun_inv_upto` (the prefix form, `τ` and `smin` per iteration);
-- rule-6 witness: `posWitness` (with `pw_hrun`).
+- added 2026-12-17: `prun_inv_revert` (returns to an earlier index; discharges `revert`'s `Inv`
+  premise from the run);
+- rule-6 witnesses: `posWitness` (with `pw_hrun`); added 2026-12-17: `stepNCWitness`,
+  `revertWitness`.
 
 ```lean
 open GlobalizationProofs.IpmStepRules (ftbAlpha ftb_keeps_positive block_min_safe)
@@ -427,16 +430,23 @@ state's multipliers.
 the clamp runs at every non-terminal iteration under the default keys, `λ_I > 0` and `z > 0` hold
 after every commit, from `μ_c > 0` and the distance's positivity alone. The fraction-to-boundary rule
 is what keeps `s` and `d` positive. Without `ipm.slack_multiplier_clamp`, `λ_I` relies on (15b)
-alone, and `pstep_inv` still covers it through `hl`.
+alone, and `pstep_inv` covers it through `stepNC`'s `hl` (2026-12-17; the commit is then a
+`stepNC`, not a `step`).
 
 **Annotation.** [provable] for every theorem above. [empirical] for the code transcription
 H-B-WRITES: "B1–B3 list every write of `s`, `λ_I`, `z`, `d` under the covered settings, and each is
-an instance of a `PStep` constructor". It is done by grep here; a contract row asserts `Inv` at
+an instance of a `PStep` constructor, or a return to an earlier committed state". It is done by
+grep here; the row H-B-WRITES of `contracts/ipm-driver-v021-hypotheses.md` asserts `Inv` at
 IS:6459 (test build).
 
 **Covered option settings.** `ipm.slack_reset_rule = 2` (the default), with
-`ipm.undamped_bound_multiplier_step` and `ipm.slack_multiplier_clamp` either way (both are
-`PStep.step` instances with `az = alpha·Lmax` or `Lmax`, and with or without the clamp). Also covered:
+`ipm.undamped_bound_multiplier_step` either way (`az = Lmax` or `alpha·Lmax`) and
+`ipm.slack_multiplier_clamp` either way: on, `PStep.step`; off, `PStep.stepNC` (`λ_I` is not
+clamped, IS:646-647, and with no bounds `apply_bound_dual_step` does not run, IS:6416-6417;
+corrected 2026-12-17: the key-off commit is not a `step` instance). Also covered:
+- `watchdog` on: its revert (IG:1993-2000) and cancel (IG:2018-2020) return to the snapshot
+  (IG:1958-1960) of an earlier committed state; `prun_inv_revert` discharges their `Inv` from the
+  run, as it does for the non-finite rollback (IS:3939-3943);
 - the monotone key either way (`μ_c > 0` is needed; in a free mode `μ_c` is the average
   complementarity at the new point, which is positive under `Inv`, IS:681-707);
 - `ipm.unit_multiplier_start` either way;
@@ -458,7 +468,8 @@ IS:6459 (test build).
 - **(i) The cap is rounded.** `an = fl(−τ s/ds)` can exceed the exact cap by one ulp, so
   `fl(s + an·ds)` can fall below `(1−τ)s` by `O(u·s)`. It stays positive while
   `1 − τ ≫ u`, i.e. `μ ≫ 2^{-53}` (B4).
-- **(ii) τ rounds to 1** when `μ < 2^{-54}` (B4). Then IEEE positivity of `s + α ds` is NOT
+- **(ii) τ rounds to 1** when `μ < 2^{-54}` (B4: needs tolerances below about `6.1e-16` AND
+  `barrier_min < 2^{-54}`). Then IEEE positivity of `s + α ds` is NOT
   implied. Outside a nested phase, `relax` restores it at the commit: `relaxSlack_ge` gives
   `s ≥ min(s_min, eps^{3/4}) > 0` from ANY input, including `s ≤ 0`. The min/max are exact, and
   `s_min ≥ DBL_MIN` (BM:104-106). **Inside a nested phase no relax runs, and the gap is open**, as
@@ -533,7 +544,7 @@ The measures the filter reads are equal in θ; in φ_μ the committed value is a
 | capped step after a rollback | ladder on `step_cap·DXSL` | `post(trial)` on the same direction | IS:5555-5579 |
 | tiny step (WB06 §3.9) | NONE (evaluated, not tested) | `post(trial(1))`, the merged `NamedExc.tiny` | IG:1262-1270 |
 | soft step (WB06 §3.3.2) | R-3 on `XSL + DXSL` with `z + β dz`; reads `λ_I`, `z` | `post(trial(1))`; the clamp moves `λ_I`, `z` after R-3 (finding F1) | IS:6029-6043, 2229-2235, 2264, 2302-2316 |
-| watchdog relaxed step | none (off by default) | `trial(1)`, the merged `NamedExc.relax` | IS:5950-5960 |
+| watchdog relaxed step | none (off by default) | `post(trial(1))`, the merged `NamedExc.relax` | IS:5950-5960 |
 | nested return | outer return test on `(x_R, s_R)` at the stashed μ (filter + acceptable-to-entry) | `(x_R, s_R)` with multipliers re-anchored (B2.5/B3.5), the merged `Commit.restore` with `y = reanchor(x_R, s_R)` | IS:4236-4275, 2136-2150, 1926-2043; IG:2737-2775 |
 | restoration entry, re-centre, never-commit exits, eval-error fallback | — | `alpha = 0`: point unchanged, multipliers clamped (`post` with a zero step) | IS:5720-5923, 5988, 6000, 6049-6086 |
 | non-finite rollback | — | an earlier committed `XSL`, `z`; `slack_relaxation_` NOT restored (finding F3: defect at `d1b883faf`, fixed at <sha pending>) | IS:3939-3943, 6344-6352 |
@@ -560,7 +571,7 @@ The measures the filter reads are equal in θ; in φ_μ the committed value is a
     clear resets the filter). An entry stored before a relaxation over-states its point's φ in the
     new problem. The stored filter is MORE permissive than the re-measured one, and the merged
     filter invariants, which assume one measure per μ-phase, do not hold across a relaxation.
-    **Finding F5** (sent): a RULE-LEVEL scenario at the shipped constants
+    **Finding F5** (recorded under "Findings" below): a RULE-LEVEL scenario at the shipped constants
     (`γ_φ = 1e-8`, `γ_θ = 1e-5`, filter_acceptance.h:17-20) lets a re-measured earlier iterate pass
     its own stored entry.
   - Only the θ coordinate of a stored entry stays exact.
@@ -798,8 +809,9 @@ What it does NOT give is a single fixed measure for the whole μ-phase (C6, F5).
   A-7 and stricter runs exist, and `tail_theorem1` applies with all its hypotheses. Not
   exercised: an f-type accept, a rejected rung, an A-7 keep, a nonzero step; IL4 fails there, so
   `tail_no_cycle*` are not instantiated by it (consistently: the constant run is periodic).
-- **Ipopt comparison** (from a reading of `IpIpoptAlg.cpp`, `AcceptTrialPoint`, and
-  `IpIpoptCalculatedQuantities.cpp`, `CalculateSafeSlack`; source files cited only, no text copied).
+- **Ipopt comparison.** The comparison with Ipopt (`IpIpoptAlg.cpp` `AcceptTrialPoint`,
+  `IpIpoptCalculatedQuantities.cpp` `CalculateSafeSlack`) was made from its source; files and
+  functions are cited, no text is copied.
   - Ipopt adjusts the bounds when it accepts a trial, and it does NOT reset or re-measure its filter.
     Not resetting is therefore the published practice.
   - The difference is where the safe slack is computed. Ipopt computes it inside the trial slack
@@ -823,7 +835,9 @@ read H-MU-FIN and H-TAIL-LADDER, [empirical], rows of the same sheet.
 - `watchdog` on, which adds the `relax`/`revert` exceptions already in `NamedExc`;
 - `restoration_mode` `kOff`: no nested return and no soft step;
 - `ipm.slack_multiplier_clamp` or `ipm.undamped_bound_multiplier_step` off, which changes only the
-  multiplier blocks and not the conformance.
+  multiplier blocks and not the conformance. `stepped` hard-codes the undamped key: with it off the
+  commit is not `post (stepped …)` (the damped multipliers, IS:6367-6379, 6421), but it differs
+  only in `λ_I` and `z`, which no measure reads (C1), so the measure statements are unchanged.
 
 The relax branch exists only under rule 2. NOT covered: `ipm.line_search_alpha_min` off (the
 v0.2.0 untested-step commit, IS:5913-5916) and the classic merit path.
@@ -912,6 +926,15 @@ as old → new, with the reason. Names are kept; nothing listed here is reviewed
 - `tail_ladder_is_trial`: `hcommit` at every `k` → from `K` on; `{K}` moved before it.
 - `tail_clamp_only_of_relaxFin`: `hcommit`, `hpre` at every `k` → from `a` on; `{a}` moved.
 - `tail_ladder_is_trial_of_relaxFin`: `hcommit` at every `k` → from `a` on; `{a}` moved.
+- `PStep` (b): a constructor `stepNC` is added (`ipm.slack_multiplier_clamp` off). `pstep_inv`,
+  `prun_inv`, `prun_inv_upto` keep their names and their statement text, and now cover it (they
+  are stronger). Why: with the key off (and no bounds) the commit is not a `step` instance.
+- Added (b): `prun_inv_revert` and the witnesses `stepNCWitness`, `revertWitness`. Why:
+  `PStep.revert` took its target's `Inv` as an unlinked premise.
+- Docstrings only (no statement changed): `relax_stales_filter` (what its point stands for; not
+  an observed failure; cycling open), `stepped` (it hard-codes the undamped key), (b)'s τ rounding
+  gap (ii) (tolerances below about `6.1e-16` AND `barrier_min < 2^-54`), (b)'s and (c)'s covered
+  settings, the process wording in the module headers.
 - Added (no existing statement changed): the tail schemas `tail_lrun`, `tail_lrunA7`,
   `tail_lrunGated`, `tail_no_cycle`, `tail_theorem1`, `tail_theta_tendsto` and their `_A7`,
   `_gated` forms, with `testLS`, `test_trialM`, `test_reads`, `CodeLadder`, `CodeLadderK` and the
@@ -935,10 +958,13 @@ as old → new, with the reason. Names are kept; nothing listed here is reviewed
 - **F4.** The soft test reads `eval_mu`.
   Decided 2026-12-17: a defect at `d1b883faf`, fix pending.
 - **F5.** Filter entries stored before a relaxation over-state φ in the relaxed problem; the merged
-  filter invariants do not hold across a relaxation.
+  filter invariants do not hold across a relaxation. `relax_stales_filter`'s point has
+  `s = 1/2 < smin = 1`, which no committed point has: `relaxOp` there stands in for some `Δ > 0`
+  coming from a later point's relaxation. It is not an observed solve failure; whether a solve can
+  cycle through it is open.
   Decided 2026-12-17: option (C), recorded under (c): the filter theorems are stated between relaxations, the
   schemas on the tail under the [EMPIRICAL] H-RELAX-FIN, and the fix is registered for v0.2.4.
-  (F2's message gave the φ drop in its scenario as about `8.3e-7`; the correct value is
+  (The first record of F2 gave the φ drop in its scenario as about `8.3e-7`; the correct value is
   `μ·ln(1.8e-12/1e-24) ≈ 2.8e-7`.)
 - **F6.** The slack multiplier is clamped against the pre-relax slack, so after relax it can lie
   outside `[μ/(κ_Σ s'), κ_Σ μ/s']`.
@@ -948,5 +974,7 @@ as old → new, with the reason. Names are kept; nothing listed here is reviewed
 
 ## Papers
 
-No paper beyond the held copies (WB06, WB05, CZ16) was needed. The Ipopt facts above are from code
-comments, not from Ipopt source.
+No paper beyond the held copies (WB06, WB05, CZ16) was needed. The comparison with Ipopt under
+(c)'s F5 decision (`IpIpoptAlg.cpp` `AcceptTrialPoint`, `IpIpoptCalculatedQuantities.cpp`
+`CalculateSafeSlack`) was made from its source; F4's comparison is as recorded there; the other
+Ipopt facts are cited as the code comments state them.

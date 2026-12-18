@@ -23,11 +23,17 @@ committed write of the default search (the statements note's B1–B3):
 * `step`: the fraction-to-boundary commit (B1.2, B2.2-3, B3.2-3; IS:6370-6381, the caps
   IG:972-1055; WB06 (14c), (15a)-(15b)), followed by the κ_Σ clamps at `μc` against the NEW `s`
   and `d` (IS:6419-6422 → IS:711-743; WB06 (16));
+* `stepNC` (added 2026-12-17): the same commit with `ipm.slack_multiplier_clamp` OFF: `λ_I` is
+  not clamped (`clamp_slack_mults` false, IS:646-647), `z` is stepped and clamped when bounds
+  exist; with no bounds as well, `apply_bound_dual_step` does not run at all (IS:6416-6417),
+  which is `stepNC` at `q = 0` (the `z` and `d` blocks are empty);
 * `relax`: the tiny-slack relaxation (B1.3; IS:6449-6458, BM:100-117; WB06 §3.5);
 * `entry`: the nested entry `min(·, ρ)` (B2.4, B3.4; IS:1802-1811);
 * `exit`: the nested return (B2.5, B3.5; IS:1926-2043), from entry values `le`, `ze`;
 * `revert`: a rollback or a phase re-init to a state the invariant holds at (B1.4, B1.5;
-  IS:3939-3943, IS:8624).
+  IS:3939-3943, IS:8624). Its premise `Inv` of the target is discharged from the run for a return
+  to an earlier index by `prun_inv_revert` (the non-finite rollback, the watchdog revert
+  IG:1993-2000 and the watchdog cancel IG:2018-2020).
 
 **What is proved.**
 * The helpers: `kSigmaClamp_pos` (the clamp is positive for ANY input `z`), `kSigmaClamp_mem`
@@ -39,7 +45,7 @@ committed write of the default search (the statements note's B1–B3):
 * `trial_slack_pos` (B5): every rung's trial slack `s + a·ds` is positive, so the trial's
   `log(S)` (IG:870-871) is defined.
 
-**Additions (each listed in the report).**
+**Additions (each listed here).**
 * Binders: `autoImplicit` is off in this project, so the statements' auto-bound names
   (`κ μ d`, `smin mv`, `s`, `m q`, …) are declared as implicit binders. No hypothesis changes.
 * `prun_inv_upto` (the PREFIX form, with `τ` and `smin` per iteration). Two reasons. (1) The
@@ -49,15 +55,25 @@ committed write of the default search (the statements note's B1–B3):
   (IS:6449-6458) varies with the barrier parameter, so the code's run is a run of
   `PStep (τ k) κ ρ (smin k) mv`, not of one fixed `smin`. `prun_inv` (fixed `smin`, as approved)
   is the special case.
+* Added 2026-12-17 (review fix round): the constructor `stepNC` (`ipm.slack_multiplier_clamp`
+  off); `pstep_inv`, `prun_inv`, `prun_inv_upto` keep their names and statements and now cover
+  it. `prun_inv_revert`: returns to an earlier index, discharging `revert`'s premise from the run.
+  Witnesses `stepNCWitness` and `revertWitness`.
 
 **Covered option settings** (the note's list). `ipm.slack_reset_rule = 2`, with
-`ipm.undamped_bound_multiplier_step` and `ipm.slack_multiplier_clamp` either way (both are `step`
-instances: `az = alpha·Lmax` or `Lmax`; without the clamp take the clamp interval wide, or read
-`lam`'s positivity off `hl` through (15b)); the monotone key either way (`μc > 0` is all that is
+`ipm.undamped_bound_multiplier_step` either way (`az = Lmax` or `alpha·Lmax`) and
+`ipm.slack_multiplier_clamp` either way (on: `step`; off: `stepNC`, `λ_I` unclamped and its
+positivity read off `hl` through (15b); restated 2026-12-17: the earlier text read the key-off
+commit as a `step` instance, which it is not, since the clamp does not run on `λ_I`, IS:646-647,
+nor at all without bounds, IS:6416-6417); the monotone key either way (`μc > 0` is all that is
 used); `ipm.unit_multiplier_start` either way; `restoration_mode` `kL1Nested` or `kOff`; the step
-rule `kEqualityMultipliersPrimal` or `kAllMinimum` (`block_min_safe`). [EMPIRICAL] H-B-WRITES:
+rule `kEqualityMultipliersPrimal` or `kAllMinimum` (`block_min_safe`); `watchdog` on, whose revert
+(IG:1993-2000) and cancel (IG:2018-2020) return to the snapshot (IG:1958-1960) of an earlier
+committed state, `prun_inv_revert` (the revert's zero-step commit, the clamp at `alpha = 0`, is a
+`step` or `stepNC` from that state with `a = az = 0`). [EMPIRICAL] H-B-WRITES:
 B1–B3 list every write of `s`, `λ_I`, `z`, `d` under the covered settings, and each is an
-instance of a `PStep` constructor (checked by grep of IS and IG at `d1b883faf`; a contract row
+instance of a `PStep` constructor, or a return to an earlier committed state (checked by grep
+of IS and IG at `d1b883faf`; the row H-B-WRITES of `contracts/ipm-driver-v021-hypotheses.md`
 asserts `Inv` at IS:6459 in the test build).
 
 **Rule 7 gaps (exact reals throughout; these apply to every theorem below that is read against
@@ -66,8 +82,12 @@ the code).**
   `fl(s + an·ds)` can fall below `(1−τ)s` by `O(u·s)`. It stays positive while `1 − τ ≫ u`,
   i.e. `μ ≫ 2^-53` (B4).
 * **(ii) τ rounds to 1.** `τ = max(fraction_to_boundary, 1 − μ)` (IMPL:1980-1984) is in `(0,1)`
-  in ℝ, but in IEEE `fl(1 − μ) = 1` once `μ < 2^-54`. That needs tolerances below about
-  `1.2e-15`, which no double-precision solve can meet. Then the margin `(1 − τ)s` is 0 and
+  in ℝ, but in IEEE `fl(1 − μ) = 1` once `μ < 2^-54 ≈ 5.6e-17` (round to nearest). μ never falls
+  below `μ_flo = min(max(min(tolerances)/11, barrier_min), barrier_max)` (A3 of the note), so this
+  needs BOTH tolerances below about `6.1e-16` (`11·2^-54`) AND `barrier_min < 2^-54` (default
+  `1e-12`, the clamp at IG:2913; lowered under `ipm.gradient_scaling`, CTX:241-246). At the
+  defaults it cannot happen (corrected 2026-12-17: the earlier text gave `1.2e-15` and omitted
+  `barrier_min`). Then the margin `(1 − τ)s` is 0 and
   IEEE positivity of `s + α ds` is NOT implied. Outside a nested phase `relax` restores it at the
   commit (`relaxSlack_ge` works from ANY input; the min/max are exact and `s_min ≥ DBL_MIN`,
   BM:104-106). **Registered v0.2.4 item** (not a release item): cap `τ` at `1 − eps`, or refuse
@@ -173,8 +193,8 @@ is positive. -/
 def Inv {m q : ℕ} (st : PSt m q) : Prop :=
   PosV st.s ∧ PosV st.lam ∧ PosV st.z ∧ PosV st.d
 
-/-- The committed transitions of the default search (B1–B3), each a constructor. Exact reals
-(rule 7: gaps (i)-(iv)). -/
+/-- The committed transitions of the default search (B1–B3), each a constructor, plus `stepNC`
+for `ipm.slack_multiplier_clamp` off (added 2026-12-17). Exact reals (rule 7: gaps (i)-(iv)). -/
 inductive PStep {m q : ℕ} (τ κ ρ smin mv : ℝ) : PSt m q → PSt m q → Prop
   /-- B1.2/B2.2-3/B3.2-3: the fraction-to-boundary step, primal fraction `a` (the absolute rung
   `alpha·Smax`, or `alpha·cap·Smax` after a rollback), multiplier fraction `az` (`α^z`, or 0),
@@ -185,6 +205,17 @@ inductive PStep {m q : ℕ} (τ κ ρ smin mv : ℝ) : PSt m q → PSt m q → P
       (hl : ∀ i, az ≤ ftbAlpha τ (st.lam i) (dlam i)) (hz : ∀ k, az ≤ ftbAlpha τ (st.z k) (dz k)) :
       PStep τ κ ρ smin mv st
         ⟨st.s + a • ds, fun i => kSigmaClamp κ μc (st.s i + a * ds i) (st.lam i + az * dlam i),
+         fun k => kSigmaClamp κ μc (st.d k + a * dd k) (st.z k + az * dz k), st.d + a • dd⟩
+  /-- B1.2/B2.2/B3.2-3 with `ipm.slack_multiplier_clamp` OFF (added 2026-12-17): `λ_I` keeps
+  its fraction-to-boundary step unclamped (`clamp_slack_mults` false, IS:646-647); `z` is stepped
+  and clamped at `μc` against the NEW `d` when bounds exist (IS:660-729); with no bounds,
+  `apply_bound_dual_step` does not run (IS:6416-6417), which is this constructor at `q = 0`. -/
+  | stepNC (st : PSt m q) (ds dlam : Fin m → ℝ) (dz dd : Fin q → ℝ) (a az μc : ℝ)
+      (ha0 : 0 ≤ a) (ha1 : a ≤ 1) (haz0 : 0 ≤ az) (haz1 : az ≤ 1) (hμc : 0 < μc)
+      (hs : ∀ i, a ≤ ftbAlpha τ (st.s i) (ds i)) (hd : ∀ k, a ≤ ftbAlpha τ (st.d k) (dd k))
+      (hl : ∀ i, az ≤ ftbAlpha τ (st.lam i) (dlam i)) (hz : ∀ k, az ≤ ftbAlpha τ (st.z k) (dz k)) :
+      PStep τ κ ρ smin mv st
+        ⟨st.s + a • ds, st.lam + az • dlam,
          fun k => kSigmaClamp κ μc (st.d k + a * dd k) (st.z k + az * dz k), st.d + a • dd⟩
   /-- B1.3: the tiny-slack relaxation (after `step`, same iteration). -/
   | relax (st : PSt m q) (μ : ℝ) :
@@ -223,6 +254,15 @@ theorem pstep_inv {m q : ℕ} {τ κ ρ smin mv : ℝ} (hτ0 : 0 < τ) (hτ1 : �
       fun k => kSigmaClamp_pos hκ hμc (hd2 k) _, fun k => ?_⟩
     · simpa only [Pi.add_apply, Pi.smul_apply, smul_eq_mul] using hs2 i
     · simpa only [Pi.add_apply, Pi.smul_apply, smul_eq_mul] using hd2 k
+  | stepNC ds dlam dz dd a az μc ha0 ha1 haz0 haz1 hμc hcs hcd hcl _ =>
+    have hs2 : ∀ i, 0 < st.s i + a * ds i := block_min_safe hτ0 hτ1 st.s ds hs ha0 ha1 hcs
+    have hd2 : ∀ k, 0 < st.d k + a * dd k := block_min_safe hτ0 hτ1 st.d dd hd ha0 ha1 hcd
+    have hl2 : ∀ i, 0 < st.lam i + az * dlam i :=
+      block_min_safe hτ0 hτ1 st.lam dlam hl haz0 haz1 hcl
+    refine ⟨fun i => ?_, fun i => ?_, fun k => kSigmaClamp_pos hκ hμc (hd2 k) _, fun k => ?_⟩
+    · simpa only [Pi.add_apply, Pi.smul_apply, smul_eq_mul] using hs2 i
+    · simpa only [Pi.add_apply, Pi.smul_apply, smul_eq_mul] using hl2 i
+    · simpa only [Pi.add_apply, Pi.smul_apply, smul_eq_mul] using hd2 k
   | relax μ => exact ⟨fun i => (relaxSlack_ge hsmin hmv μ _ _).2, hl, hz, hd⟩
   | entry => exact ⟨hs, fun i => lt_min (hl i) hρ, fun k => lt_min (hz k) hρ, hd⟩
   | exit le dl ze dz' a reset hle hze ha0 ha1 hcl hcz =>
@@ -253,6 +293,36 @@ theorem prun_inv_upto {m q : ℕ} {τ smin : ℕ → ℝ} {κ ρ mv : ℝ} (hτ0
   | succ k ih =>
     intro hk
     exact pstep_inv (hτ0 k) (hτ1 k) hκ hρ (hsmin k) hmv (hrun k (by omega)) (ih (by omega))
+
+/-- **Addition (2026-12-17): returns to an earlier index.** A run whose transition `k` is a
+committed transition FROM an earlier index `j ≤ k` (the ordinary step is `j = k`), or a return to
+the state at an earlier index `j ≤ k`, keeps the invariant at every index. This discharges from
+the run what `PStep.revert` takes as a premise (`Inv` of its target), as `prun_inv_upto`
+discharges `exit`'s `hle`/`hze`: the non-finite rollback (IS:3939-3943) returns to the vector
+snapshotted at IS:6346 and steps from it with a capped direction (IS:5562-5565); the watchdog
+revert (IG:1993-2000) and the watchdog cancel (IG:2018-2020) return to the snapshot taken at
+IG:1958-1960, the revert then committing a zero step (a `step` or `stepNC` from it with
+`a = az = 0`). Each target is an earlier committed state, whose `Inv` the run gives (strong
+induction). Exact reals (rule 7: gaps (i)-(iv)). -/
+theorem prun_inv_revert {m q : ℕ} {τ smin : ℕ → ℝ} {κ ρ mv : ℝ} (hτ0 : ∀ k, 0 < τ k)
+    (hτ1 : ∀ k, τ k < 1) (hκ : 0 < κ) (hρ : 0 < ρ) (hsmin : ∀ k, 0 < smin k) (hmv : 0 < mv)
+    {seq : ℕ → PSt m q}
+    (hrun : ∀ k, ∃ j ≤ k,
+      seq (k + 1) = seq j ∨ PStep (τ k) κ ρ (smin k) mv (seq j) (seq (k + 1)))
+    (h0 : Inv (seq 0)) : ∀ k, Inv (seq k) := by
+  have h : ∀ N, ∀ k ≤ N, Inv (seq k) := by
+    intro N
+    induction N with
+    | zero => intro k hk; rw [Nat.le_zero.mp hk]; exact h0
+    | succ N ih =>
+      intro k hk
+      rcases Nat.lt_or_ge k (N + 1) with hlt | hge
+      · exact ih k (by omega)
+      · obtain rfl : k = N + 1 := le_antisymm hk hge
+        obtain ⟨j, hj, he | hs⟩ := hrun N
+        · rw [he]; exact ih j hj
+        · exact pstep_inv (hτ0 N) (hτ1 N) hκ hρ (hsmin N) hmv hs (ih j hj)
+  exact fun k => h k k le_rfl
 
 /-- **(b), a run.** A run of committed transitions, with `τ` per iteration (`τ k ∈ (0,1)`, B4;
 the note's final signature), keeps the invariant at every index: the stored slacks, the slack
@@ -413,6 +483,57 @@ theorem posWitness :
     by rw [hs1]; norm_num, hs2, hl3, rfl, hinv, ?_⟩
   exact trial_slack_pos (τ := 1 / 2) (by norm_num) (by norm_num) pw0_inv.1 (by norm_num)
     (by norm_num) (fun i => by simp [pw0, ftbAlpha]; norm_num)
+
+/-- After `stepNC` from the start (`ipm.slack_multiplier_clamp` off): as `pw1`, with `λ`
+unclamped. -/
+noncomputable def pwNC : PSt 1 1 :=
+  ⟨pw0.s + (1 / 8 : ℝ) • (fun _ => -4 : Fin 1 → ℝ), pw0.lam + (1 / 2 : ℝ) • (fun _ => -1),
+   fun k => kSigmaClamp 10 1 (pw0.d k + 1 / 8 * pwZero k) (pw0.z k + 1 / 2 * pwZero k),
+   pw0.d + (1 / 8 : ℝ) • pwZero⟩
+
+/-- **The `stepNC` witness** (added 2026-12-17): the constructor fires from the start with the
+`step` witness's data (`ds = −4`, `dlam = −1`, `a = 1/8`, `az = 1/2`, `μc = 1`), `λ` lands at
+`1/2` unclamped, and `pstep_inv` gives `Inv`. -/
+theorem stepNCWitness :
+    PStep (1 / 2) 10 1000 1 (1 / 4) pw0 pwNC ∧ pwNC.lam 0 = 1 / 2 ∧ Inv pwNC := by
+  have hs : PStep (1 / 2) 10 1000 1 (1 / 4) pw0 pwNC := by
+    refine PStep.stepNC pw0 (fun _ => -4) (fun _ => -1) pwZero pwZero (1 / 8) (1 / 2) 1
+      (by norm_num) (by norm_num) (by norm_num) (by norm_num) one_pos ?_ ?_ ?_ ?_
+    · intro i; simp [pw0, ftbAlpha]; norm_num
+    · intro k; show (1 / 8 : ℝ) ≤ ftbAlpha (1 / 2) 1 0; rw [pw_ftb_one one_pos]; norm_num
+    · intro i; simp [pw0, ftbAlpha]; norm_num
+    · intro k; show (1 / 2 : ℝ) ≤ ftbAlpha (1 / 2) 1 0; rw [pw_ftb_one one_pos]; norm_num
+  refine ⟨hs, ?_, pstep_inv (by norm_num) (by norm_num) (by norm_num) (by norm_num) one_pos
+    (by norm_num) hs pw0_inv⟩
+  simp [pwNC, pw0]; norm_num
+
+/-- The revert witness run: `pw0`, `pw1`, `pw0`, `pw1`, … (a `step`, then a return to index
+`k − 1`). -/
+noncomputable def pwRev (k : ℕ) : PSt 1 1 := if k % 2 = 0 then pw0 else pw1
+
+/-- **The revert witness** (added 2026-12-17): every odd transition returns to the state two
+indices back (`j = k − 1`), every even one is the `step` witness from `j = k`; every hypothesis
+of `prun_inv_revert` holds, and it gives `Inv` along the run with no `Inv` premise on the
+targets. -/
+theorem revertWitness :
+    (∀ k, ∃ j ≤ k, pwRev (k + 1) = pwRev j ∨
+      PStep (1 / 2) 10 1000 1 (1 / 4) (pwRev j) (pwRev (k + 1))) ∧
+    pwRev 2 = pwRev 0 ∧ (∀ k, Inv (pwRev k)) := by
+  have hrun : ∀ k, ∃ j ≤ k, pwRev (k + 1) = pwRev j ∨
+      PStep (1 / 2) 10 1000 1 (1 / 4) (pwRev j) (pwRev (k + 1)) := by
+    intro k
+    rcases Nat.mod_two_eq_zero_or_one k with hk | hk
+    · refine ⟨k, le_rfl, Or.inr ?_⟩
+      have h1 : (k + 1) % 2 = 1 := by omega
+      simp only [pwRev, hk, h1, ↓reduceIte, one_ne_zero]
+      exact pw_step
+    · refine ⟨k - 1, Nat.sub_le k 1, Or.inl ?_⟩
+      have h1 : (k + 1) % 2 = 0 := by omega
+      have h2 : (k - 1) % 2 = 0 := by omega
+      simp only [pwRev, h1, h2, ↓reduceIte]
+  refine ⟨hrun, rfl, prun_inv_revert (τ := fun _ => 1 / 2) (smin := fun _ => 1)
+    (fun _ => by norm_num) (fun _ => by norm_num) (by norm_num) (by norm_num) (fun _ => one_pos)
+    (by norm_num) hrun (by simpa [pwRev] using pw0_inv)⟩
 
 end Witness
 
