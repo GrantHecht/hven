@@ -1178,8 +1178,9 @@ double BacktrackingLineSearch::generic_line_search(
                                 ? barrier_model_slope(ctx, mu, XSL, DXSL, slope_grad_scratch_)
                                 : v_rhs.prim_dual_grad().dot(v_dxsl.primals_slacks());
 
-    // THE MINIMUM-STEP LADDER (experimental `ipm.line_search_alpha_min`; off by default, and then
-    // the loop below is the v0.2.0 fixed-count ladder, token for token in its arithmetic). On:
+    // THE MINIMUM-STEP LADDER (experimental `ipm.line_search_alpha_min`; on by default since 0.2.1,
+    // an unset key is off under kClassicMerit; off, the loop below is the v0.2.0 fixed-count
+    // ladder, token for token in its arithmetic). On:
     // the first trial (α = 1) is always tested (Ipopt's `n_steps == 0`); every later trial is
     // tested only while α ≥ α_min, the strategy's minimum step (W&B 2006 A-5.10; KLV 2026
     // Algorithm 4), computed once, after the first trial, so a lazily-initialized strategy state
@@ -1958,10 +1959,10 @@ RecoveryChain::Action WatchdogRecovery::on_step_rejected(
         snapshot_xsl_ = XSL;
         if (ctx.bounds_)
             snapshot_bound_duals_ = *ctx.bound_duals_;
-        ++watchdog_activations;
         // The slack-bound relaxations are kept lazily, by the first commit in the window that
         // relaxes a bound (note_slack_relaxation).
         slack_relaxation_saved_ = false;
+        ++watchdog_activations;
         [[fallthrough]];
     case WatchdogState::Outcome::kTrialRelax:
         Citer.accepted = true;
@@ -2001,9 +2002,9 @@ RecoveryChain::Action WatchdogRecovery::on_step_rejected(
         // alpha * alphad = 0 of them, so they never reach the reverted state.
         if (ctx.bounds_)
             *ctx.bound_duals_ = snapshot_bound_duals_;
-        alpha = 0.0;
         // And the slack-bound relaxations the window's commits made.
         restore_slack_relaxation(ctx);
+        alpha = 0.0;
         Citer.accepted = true;
         resolved_depth = kRecoveryDepthWatchdog;
         return Action::kRetry;
@@ -2023,13 +2024,12 @@ bool WatchdogRecovery::cancel_watchdog(Eigen::VectorXd &XSL, SolverContext &ctx)
     XSL = snapshot_xsl_;
     if (ctx.bounds_)
         *ctx.bound_duals_ = snapshot_bound_duals_;
-    state_.reset();
     restore_slack_relaxation(ctx);
+    state_.reset();
     progress_unresolved_ = false;
     return true;
 }
 
-// ChainedRecovery — tries SOC then extended backtracking (see watchdog.h's
 void WatchdogRecovery::restore_slack_relaxation(SolverContext &ctx) {
     if (!slack_relaxation_saved_)
         return;
@@ -2042,6 +2042,7 @@ void WatchdogRecovery::restore_slack_relaxation(SolverContext &ctx) {
     ctx.slack_relaxation_ = relax.size() > 0 ? relax.data() : nullptr;
 }
 
+// ChainedRecovery — tries SOC then extended backtracking (see watchdog.h's
 // class doc for the ordering rationale), stamping resolved_depth with
 // whichever link's index actually resolved the rejection.
 RecoveryChain::Action ChainedRecovery::on_step_rejected(

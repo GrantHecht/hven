@@ -102,7 +102,8 @@ class AcceptanceStrategy {
     /// anew only by reset_phase() and, for the restoration phase's own pair, at its entry. W&B
     /// 2006 derive both from x_0; Ipopt sets them once per FilterLSAcceptor (once per solve, once
     /// per restoration call). Set once at construction under the experimental key
-    /// `ipm.line_search_alpha_min`; off, every reset() re-derives them (v0.2.0). Default no-op:
+    /// `ipm.line_search_alpha_min` (on by default since 0.2.1; an unset key is off under
+    /// kClassicMerit); with the key false, every reset() re-derives them (v0.2.0). Default no-op:
     /// only the switching strategies have the pair.
     virtual void set_fixed_switching_bounds(bool on) { (void)on; }
 
