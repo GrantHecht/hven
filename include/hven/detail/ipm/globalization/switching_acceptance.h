@@ -102,14 +102,14 @@ enum class RejectionCause {
 ///      original direction's slope.
 ///   5. On any rejection: notify_trial_rejected(cause, t1_result).
 ///
-/// The minimal-step trigger (WB Eq. (23), α_min): by default NOT applied -- the
-/// generic ladder stops after max_line_search_backtracks trials and the
-/// recovery dispatch (FeasibilitySwitchRecovery when restoration is configured)
-/// owns the exhausted ladder; with restoration off the solver then commits the
-/// untested next rung (docs/known-limitations.md, item 1). Under the
-/// experimental key `ipm.line_search_alpha_min` the ladder runs down to the
-/// strategy's minimum_step_length() (FilterAcceptance: Eq. (23); the funnel: a
-/// constant) and an exhausted ladder is never committed.
+/// The minimal-step trigger (WB Eq. (23), α_min): applied under the experimental key
+/// `ipm.line_search_alpha_min`, which is on by default since 0.2.1 -- the ladder runs down to
+/// the strategy's minimum_step_length() (FilterAcceptance: Eq. (23); the funnel: a constant)
+/// and an exhausted ladder is never committed. With the key off (0.2.0) it is NOT applied:
+/// the generic ladder stops after max_line_search_backtracks trials and the recovery dispatch
+/// (FeasibilitySwitchRecovery when restoration is configured) owns the exhausted ladder; with
+/// restoration off the solver then commits the untested next rung
+/// (docs/known-limitations.md, item 1).
 ///
 /// Ownership: no SolverContext, no NLP evaluation — pure function of its
 /// ProgressMeasures arguments plus its own θ_min/θ_max state (and whatever
