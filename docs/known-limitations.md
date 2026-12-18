@@ -238,7 +238,10 @@ Option names are as in [options-reference.md](options-reference.md), counter nam
 19. **QP `kOptimal` is certified only from the active-set walk.** An SSN answer without the walk's
     refinement, an answer from an IPQP elastic rung, and an accepted `kInexact` answer are reported
     `kOptimal` without the walk's terminal certificate. On an IPQP elastic rung, `kIterationLimit`
-    is stamped on any refused exit. *Today:* `qp_mode` `kWalk` and `elastic_rung_engine` `kWalk`
+    is stamped on any refused exit. An SSN answer kept without the refinement (`qp_mode` `kSsn`,
+    and the SSN stage of `kIpqp`, both experimental) is first-order accurate to the SSN engine's
+    own tolerance, `min(common.optimality_tol, common.feasibility_tol)` absolute (1e-6 at the
+    defaults), not to the walk's `qp.optimality_tol` and `qp.feasibility_tol`. *Today:* `qp_mode` `kWalk` and `elastic_rung_engine` `kWalk`
     are the defaults. Details are in [statuses.md](statuses.md).
 20. **QP infeasibility is verified only on the walk.** On the walk every `kInfeasible` is proved:
     either a variable's bounds cross by more than `feasibility_tol`, or a Farkas certificate's
@@ -252,7 +255,7 @@ Option names are as in [options-reference.md](options-reference.md), counter nam
     - At a trust-region-held variable, the walk and IPQP report `z = 0`; SSN can still report a real
       bound's multiplier there.
     - On `kInfeasible` and `kNumericalError`, the walk zeroes every multiplier, while SSN and IPQP
-      keep the final iterate's.
+      keep the final iterate's. The SQP solver never uses those as a step's multipliers.
 
     See [statuses.md](statuses.md).
 22. **`QpInexactReason::kComplementarity` is reached rarely.** The walk produces it only when its

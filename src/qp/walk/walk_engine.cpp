@@ -405,12 +405,34 @@ QpStatus QpEngine::refine_on_face(const QpProblem &qp_in, const QpSolution &face
     Vec lambda_i = Vec::Zero(mi);
     Vec z = Vec::Zero(n);
     price(qp, ws, eqp, lambda_e, lambda_i, z);
+    // THE CERTIFICATE READS THE QP AS POSED. The solve held each trust-region-pinned column fixed
+    // at the caller's value; read so, the column is unsigned and at distance zero, and a
+    // wrong-signed price or an offset from the trust-region bound would pass unseen. For the
+    // reading each such column carries its effective bounds (box intersected with the gate's
+    // window) and is held at the nearer one, as run() holds a trust-region bound: its sign and its
+    // price times distance are read. No trust-region pin, no change.
+    if (any_tr_pin) {
+        for (Index i = 0; i < n; ++i) {
+            const auto si = static_cast<std::size_t>(i);
+            if (!face.tr_active[si]) {
+                continue;
+            }
+            const double c = std::min(std::max(0.0, qp_in.lower(i)), qp_in.upper(i));
+            const double lo_eff = std::max(qp_in.lower(i), c - eff_opts.trust_region_radius);
+            const double up_eff = std::min(qp_in.upper(i), c + eff_opts.trust_region_radius);
+            tr_problem.lower(i) = lo_eff;
+            tr_problem.upper(i) = up_eff;
+            ws.bound_state()[si] = lo_eff == up_eff                         ? BoundState::kFixed
+                                   : eqp.x(i) - lo_eff <= up_eff - eqp.x(i) ? BoundState::kAtLower
+                                                                            : BoundState::kAtUpper;
+        }
+    }
     // THE TERMINAL CERTIFICATE, ENFORCED (stage B; terminal_certificate.h): this face's answer is
     // returned as an optimal one, so it passes the walk's certificate or is not returned -- read
-    // on the face's QP (TR pins fixed in place), z before the trust-region clearing, under the
-    // clean agreeing kOk verdict checked above. The face solve above IS the unregularized re-solve
-    // (solve_eqp's polish), so no repair is taken: a failed reading returns kInexact or
-    // kNumericalError (below) and the caller decides.
+    // on the QP as posed (above: trust-region-pinned columns at their effective bound), z before
+    // the trust-region clearing, under the clean agreeing kOk verdict checked above. The face solve
+    // above IS the unregularized re-solve (solve_eqp's polish), so no repair is taken: a failed
+    // reading returns kInexact or kNumericalError (below) and the caller decides.
     Vec z_cert;
     {
         const double cap = experimental_.converged_refinement
@@ -493,9 +515,10 @@ QpStatus QpEngine::refine_on_face(const QpProblem &qp_in, const QpSolution &face
         // Section 6's reporting exclusion, applied here for the same
         // reason `run()` applies it: a trust-region pin is not a bound of
         // the caller's problem, so it may not leave a price behind.
-        // The certificate read this face's effective problem (TR pins as bounds): stationarity of
-        // the returned point is certified off the TR-held columns, and on them the residual is the
-        // bound's multiplier, sign certified (see run()).
+        // The certificate read the posed problem (TR pins as bounds of the effective box, above):
+        // stationarity of the returned point is certified off the TR-held columns, and on them the
+        // residual is the bound's multiplier, its sign and its price times distance certified (see
+        // run()).
         for (Index i = 0; i < n; ++i) {
             if (face.tr_active[static_cast<std::size_t>(i)]) {
                 z(i) = 0.0;

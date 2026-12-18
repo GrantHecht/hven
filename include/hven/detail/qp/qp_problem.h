@@ -39,7 +39,10 @@
 //   - SSN (SsnResult, and a QpSolution mapped from one): the trust-region
 //     row's multiplier is left out of both z(i) and bound_state, which read
 //     only the real bound rows; z(i) still carries the multiplier of a real
-//     bound row on the other side of i, when there is one.
+//     bound row on the other side of i, when there is one. That multiplier is
+//     at rounding level in practice (a bound on the other side of a variable
+//     the radius holds is rarely active), so the conventions are not
+//     normalised.
 
 #include <algorithm>
 #include <optional>
@@ -215,7 +218,11 @@ struct QpFarkasCertificate {
 ///     ipqp_result_to_qp_solution stamp kOptimal whatever the engine's own status, and run no
 ///     certificate; the elastic rung solved on the IPQP engine stamps kOptimal on an exit
 ///     ipqp_exit_is_a_usable_step accepts and kIterationLimit otherwise, its multipliers carried
-///     as they are.
+///     as they are. The multipliers of an exit the driver does not use as a step are read only
+///     as what they are: an IPQP escape's iterate is the evidence the feasibility fallback
+///     reads, an IPQP saddle-suspect exit's seeds the SSN warm grade, and an unusable SSN exit's
+///     are read by nothing (the walk re-solves the subproblem). None is read as an answer's
+///     prices, so none is zeroed.
 struct QpSolution {
     QpStatus status = QpStatus::kOptimal;
     Vec x, lambda_e, lambda_i, z;        ///< z: bound multipliers (>=0 at lower, <=0 at upper).

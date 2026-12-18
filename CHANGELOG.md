@@ -15,6 +15,22 @@ reads the first level-2 heading as the release's version. At the release it beco
   keeps its point only if no free variable ends further outside its bounds than before; otherwise
   the point is left where the walk put it.
 
+- **Fixed: the refinement of an SSN or interior-point QP answer checks variables held by the trust
+  region.** In the experimental QP modes (`qp_mode` `kSsn` and `kIpqp`) the active-set solver
+  re-solves the answer on the active set the other engine found and certifies the result before it
+  is used. A variable that engine reported at the trust-region bound was held at its value during
+  that re-solve and the check treated it as fixed, so it did not look at how far the variable was
+  from the bound or whether its multiplier had the right sign. A refined answer could be reported
+  optimal with the variable up to the other engine's tolerance inside the bound, or with a
+  multiplier of the wrong sign there (the objective was pulling the variable away from the bound, so
+  the bound was not active). On the benchmark problem sets this happened to 14 refined answers in 8
+  problems. The check now reads such a variable at its trust-region bound like any other active
+  bound: its multiplier sign and its multiplier times its distance from the bound are checked. A
+  refined answer that fails is not used and the solver proceeds as for any other rejected refinement
+  (it keeps the SSN answer, or, in the interior-point mode, passes the subproblem to the SSN stage).
+  The default QP mode is unchanged. The SSN answers kept in that case are accurate to the SSN
+  engine's own tolerance; see [known-limitations.md](docs/known-limitations.md), item 19.
+
 #### SQP
 
 - **Fixed: the SQP solver no longer evaluates, accepts or returns a point outside the variable

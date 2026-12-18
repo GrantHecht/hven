@@ -2668,8 +2668,13 @@ class QpEngine {
     //   every inequality row NOT on the face to the row-scaled feasibility
     //   tolerance. On failure this function REFUSES and the caller keeps the
     //   certificate it already had.
-    // NOT GATED: the sign of the refined multipliers. The face is the CALLER's;
-    //   this function re-solves it exactly and does not re-judge it.
+    // NOT GATED HERE: the sign of the refined multipliers. The face is the
+    //   CALLER's; this function re-solves it exactly and does not re-judge it.
+    //   The terminal certificate below reads the signs, on the QP as posed: a
+    //   column the caller reports trust-region-pinned is held fixed for the
+    //   solve but read at its effective bound (box intersected with the
+    //   window), so its distance from that bound and the sign of its price
+    //   are certified like any other active bound's.
     //
     // The rank pre-screen runs before anything is factorized: a face with more
     // equality rows than free variables cannot be a regular face and is refused
