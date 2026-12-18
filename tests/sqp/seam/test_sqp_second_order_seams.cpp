@@ -208,6 +208,9 @@ class FixedVariableFixture final : public NlpModel {
     Vec lo_ = Vec{{-kInf, -kInf, -kInf, 0.3}}, up_ = Vec{{kInf, kInf, kInf, 0.3}};
 };
 
+// A behavioural check, not a pin: whether the old defect trips it depends on the projector's
+// roundoff on the fixed variable. TheBoxDifferenceIgnoresRoundoffOnAHeldFixedVariable is the
+// regression guard for the fixed-variable defect.
 TEST(SqpSecondOrderSeam, TheDifferencedLargeTierRefutesASaddleBesideAFixedVariable) {
     const SeamReset reset;
     const FixedVariableFixture m;
@@ -254,7 +257,8 @@ struct HvCase {
     detail::BoxDifferencedProduct d;
     Vec expected;
     double tol = 0.0;
-    int outside = 0;
+    int outside = 0; // evaluated points outside the box (the library hands in clamped points)
+    int off_ulp = 0; // evaluated coordinates more than one ulp from every unclamped candidate
 };
 
 constexpr double kEps = std::numeric_limits<double>::epsilon();
@@ -264,7 +268,15 @@ HvCase hv_case(const Vec &x, const Vec &lo, const Vec &up, const std::vector<cha
     HvCase c;
     const Vec g0 = phi_grad(x);
     double gmax = g0.lpNorm<Eigen::Infinity>();
+    Vec vz = v;
+    for (Index i = 0; i < v.size(); ++i) {
+        if (held[static_cast<std::size_t>(i)] != 0) {
+            vz(i) = 0.0;
+        }
+    }
+    std::vector<Vec> points;
     c.d = detail::box_differenced_hv(x, lo, up, held, v, std::sqrt(kEps), g0, [&](const Vec &y) {
+        points.push_back(y);
         for (Index i = 0; i < y.size(); ++i) {
             c.outside += (y(i) < lo(i) || y(i) > up(i)) ? 1 : 0;
         }
@@ -272,10 +284,19 @@ HvCase hv_case(const Vec &x, const Vec &lo, const Vec &up, const std::vector<cha
         gmax = std::max(gmax, g.lpNorm<Eigen::Infinity>());
         return g;
     });
-    Vec vz = v;
-    for (Index i = 0; i < v.size(); ++i) {
-        if (held[static_cast<std::size_t>(i)] != 0) {
-            vz(i) = 0.0;
+    // The outside count cannot fail (the points are already clamped); this is the check that the
+    // clamp only absorbed rounding: each coordinate of each evaluated point is within one ulp of
+    // the unclamped x + t vz_i (forward part), x - t vz_i (backward part) or x_i (not in the part).
+    const auto within_ulp = [](double y, double e) {
+        return y >= std::nextafter(e, -kInf) && y <= std::nextafter(e, kInf);
+    };
+    for (const Vec &y : points) {
+        for (Index i = 0; i < y.size(); ++i) {
+            const double t = c.d.t, xi = x(i);
+            if (!within_ulp(y(i), xi + t * vz(i)) && !within_ulp(y(i), xi - t * vz(i)) &&
+                !within_ulp(y(i), xi)) {
+                ++c.off_ulp;
+            }
         }
     }
     c.expected = phi_hess(x) * vz;
@@ -300,6 +321,7 @@ TEST(SqpSecondOrderSeam, TheBoxDifferenceSplitsAtABoundAndMatchesTheHessian) {
     EXPECT_EQ(c.d.gradient_evals, 2);
     EXPECT_EQ(c.d.t, std::sqrt(kEps) / 1.0) << "both parts fit at the nominal step";
     EXPECT_EQ(c.outside, 0);
+    EXPECT_EQ(c.off_ulp, 0);
     EXPECT_LE((c.d.hv - c.expected).lpNorm<Eigen::Infinity>(), c.tol)
         << c.d.hv.transpose() << " vs " << c.expected.transpose();
     // Every coordinate pointing inward or free: the plain forward difference, one evaluation.
@@ -309,6 +331,7 @@ TEST(SqpSecondOrderSeam, TheBoxDifferenceSplitsAtABoundAndMatchesTheHessian) {
     EXPECT_FALSE(f.d.split);
     EXPECT_EQ(f.d.gradient_evals, 1);
     EXPECT_EQ(f.outside, 0);
+    EXPECT_EQ(f.off_ulp, 0);
     EXPECT_LE((f.d.hv - f.expected).lpNorm<Eigen::Infinity>(), f.tol);
 }
 
@@ -326,6 +349,7 @@ TEST(SqpSecondOrderSeam, TheBoxDifferenceShortensItsStepToANarrowBox) {
     EXPECT_EQ(c.d.t, 0.5 * room / 0.8) << "half the larger room over |v_1|";
     EXPECT_FALSE(c.d.split) << "at the shortened step every coordinate fits forward";
     EXPECT_EQ(c.outside, 0);
+    EXPECT_EQ(c.off_ulp, 0);
     EXPECT_LE((c.d.hv - c.expected).lpNorm<Eigen::Infinity>(), c.tol)
         << c.d.hv.transpose() << " vs " << c.expected.transpose();
 }
@@ -342,6 +366,7 @@ TEST(SqpSecondOrderSeam, TheBoxDifferenceIgnoresRoundoffOnAHeldFixedVariable) {
     EXPECT_FALSE(c.d.split);
     EXPECT_EQ(c.d.gradient_evals, 1);
     EXPECT_EQ(c.outside, 0);
+    EXPECT_EQ(c.off_ulp, 0);
     EXPECT_LE((c.d.hv - c.expected).lpNorm<Eigen::Infinity>(), c.tol);
     // Not held, the same roundoff leaves no step: the failure the zeroing removes.
     const HvCase u = hv_case(x, lo, up, std::vector<char>(4, 0), v);

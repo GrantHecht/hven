@@ -288,7 +288,8 @@ inline constexpr std::uint8_t kCounterLayerTest = 8;
       "subproblem with its projected step and routed as one; an elastic answer at a violation " \
       "within the feasibility tolerance as an exhausted elastic ladder. An answer whose " \
       "multipliers pass that test is not refused and not counted: it is committed as a zero " \
-      "step (the iterate itself), and the next iteration ends the solve converged. Summed over " \
+      "step (the iterate itself), and the next iteration ordinarily ends the solve converged (exceptions: an " \
+      "equality-basis hand-off, a warm-start watchdog restore, an interrupt). Summed over " \
       "restoration's sub-solves. Unowned: written by every SQP solve.")
 #define HVEN_EXPERIMENTAL_REMOVED_COUNTERS(X) /* empty at v0.2.0 */
 

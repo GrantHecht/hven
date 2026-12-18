@@ -11074,6 +11074,11 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
     // sqp.box_projection_refused_steps. NOT ON THE CERTIFIED FALLBACK'S ANSWER ABOVE feas_tol: an
     // elastic answer, whose zero step there is the zero-elastic restoration request below, as for
     // the elastic tier's own answer.
+    // AFTER A REFUSAL THE RETRY LADDER READS THE PROJECTED STEP (mj.qs.x above), not the raw one.
+    // So next_rung never offers the shrink rung for such an answer: the answer is not
+    // region-limited after its pins, and its projected step is within the zero-step tolerance.
+    // That is right, not a gap: a shrunk region could only return an answer whose projected step
+    // is still zero, so the rung would spend a solve and change nothing.
     bool projected_zero_commit = false;
     bool projected_zero_refused = false;
     if (mj.qs.status == QpStatus::kOptimal &&
