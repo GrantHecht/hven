@@ -519,7 +519,7 @@ verified against the code at `ef0cc6796`, in one commit so the re-review can sco
 
 # Oracle contract sheets: IPM driver model
 
-Status: **P0, statements only. UNREVIEWED.** Same pin (`f651ed1f8`), same column meanings, same
+Status: **P0, statements only. UNREVIEWED.** Code pin `d1b883faf` (re-pinned 2026-12-17 from `f651ed1f8`: the six sheets, the P1 statements and the labels file), same column meanings, same
 assertability shapes and the same no-convergence rule as the SQP sheets above. The IPM model's
 P1 (approved) covers the acceptance sub-machines (filter and funnel), the line-search ladder and
 the recovery chain with the driver's post-ladder dispatch. P2–P5 (outer graph, Layer T,
@@ -557,7 +557,7 @@ LABEL/guard table for the P1 constructors (50 labels).
 
 ## Conventions (IPM)
 
-File abbreviations, all at `f651ed1f8`. The approved design (`ipm-driver-transition-design.md`)
+File abbreviations, all at `d1b883faf` (paths unchanged from `f651ed1f8`). The approved design (`ipm-driver-transition-design.md`)
 writes `S`/`G` for IS/IG; the sheets use IS/IG so they cannot be confused with the SQP sheets' `S`.
 
 | Abbrev. | Path |
