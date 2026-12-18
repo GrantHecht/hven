@@ -130,7 +130,9 @@ void FunnelStrategy::resume_from_restoration(double h_restored) {
                         "point)",
                         h_restored));
     }
-    width_ = (1.0 - detail::kFunnelKappa) * h_restored + detail::kFunnelKappa * width_;
+    // Floored at h_restored (v0.2.2): a hand-back point is always inside its re-based funnel.
+    width_ = std::max((1.0 - detail::kFunnelKappa) * h_restored + detail::kFunnelKappa * width_,
+                      h_restored);
     width_at_last_judge_ = width_;
     judged_since_ = false;
     full_step_ = false;

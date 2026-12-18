@@ -264,7 +264,22 @@ inline constexpr std::uint8_t kCounterLayerTest = 8;
     X(47u, 46, 25u, ::hven::detail::kCounterLayerIpm, "0.2.1", \
       "Interior-point KKT: step solves whose residual ratio stayed above 1e-5 after refinement, " \
       "each answered by a fresh analysis of the KKT matrix, the inertia correction on it and a " \
-      "re-solve. Owned by ipm.step_residual_test: written only when it is set.")
+      "re-solve. Owned by ipm.step_residual_test: written only when it is set.") \
+    X(48u, 47, 0u, ::hven::detail::kCounterLayerSqp, "0.2.2", \
+      "SQP trial points that are not the bitwise sum x + p of the iterate and the subproblem's " \
+      "step: the step was projected onto the variable box around x (each coordinate clamped to " \
+      "[l - x, u - x]), or a coordinate of x + p rounded outside its bound and was set to the " \
+      "bound. Every trial the driver evaluates and commits (the main step, the second-order " \
+      "correction, a failed subproblem's step, zero steps, restoration's own trials) lies " \
+      "inside the bounds exactly; 0 means every trial was x + p unchanged. Also counts a " \
+      "restoration hand-back point that had to be moved onto the bounds (none is expected). " \
+      "Summed over restoration's sub-solves. Unowned: written by every SQP solve.") \
+    X(49u, 48, 0u, ::hven::detail::kCounterLayerSqp, "0.2.2", \
+      "The largest relative change the projection of sqp.box_projected_steps made to a step, " \
+      "||p - p'||_inf / ||p||_inf, in units of machine epsilon (2^-52), rounded up: 0 when no " \
+      "step was clamped (a rounding-only move onto a bound changes no step), at most 2^52 " \
+      "(about 4.5e15, the whole step) from an iterate inside its bounds. The maximum over the " \
+      "solve and its restoration sub-solves. Unowned: written by every SQP solve.")
 #define HVEN_EXPERIMENTAL_REMOVED_COUNTERS(X) /* empty at v0.2.0 */
 
 #if defined(HVEN_TESTING)

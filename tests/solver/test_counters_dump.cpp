@@ -202,9 +202,12 @@ TEST(DumpCounters, SqpDumpIsTheTraceCountersTablesOnARealSolve) {
     std::ostringstream os;
     dump_counters(r, os);
     const Dump d = parse(os.str());
+    // The tables, then the experimental counters a default SQP solve writes. RE-DERIVED at 0.2.2
+    // (declared): 0 -> 2, the two unowned sqp.box_* counters.
+    constexpr std::size_t kDefaultSqpExperimental = 2;
     EXPECT_EQ(d.keys.size(), kSqpCountersFieldCount + kSqpDiagnosticCountersFieldCount +
                                  kSsnCountersFieldCount + kIpqpCountersFieldCount +
-                                 kTerminalCertificateCountersFieldCount);
+                                 kTerminalCertificateCountersFieldCount + kDefaultSqpExperimental);
     EXPECT_EQ(d.keys.front(), "major_iters");
     expect_matches_trace(d, trace_counters(json.str()), {});
     EXPECT_EQ(d.values.at("factorizations"), std::to_string(r.counters.factorizations));

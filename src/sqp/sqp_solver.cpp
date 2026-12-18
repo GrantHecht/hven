@@ -1397,6 +1397,75 @@ bool detail::project_onto_subproblem_box(const QpProblem &qp, double window, Vec
     return moved;
 }
 
+detail::BoxProjectedStep detail::project_step_onto_box(const Vec &x, const Vec &lo, const Vec &up,
+                                                       Vec &p, Vec &x_trial) {
+    const Index n = x.size();
+    if (lo.size() != n || up.size() != n || p.size() != n) {
+        throw std::invalid_argument(
+            fmt::format("project_step_onto_box: x has size {}, lo {}, up {}, p {}; all must match",
+                        n, lo.size(), up.size(), p.size()));
+    }
+    BoxProjectedStep out;
+    double p_inf = 0.0;
+    double change_inf = 0.0;
+    x_trial.resize(n);
+    for (Index i = 0; i < n; ++i) {
+        const double pi = p(i);
+        p_inf = std::max(p_inf, std::abs(pi));
+        // Comparisons, not std::clamp: an infinite bound gives an infinite room and clamps
+        // nothing, and a NaN step compares false both ways and is left for the caller's guard.
+        const double room_lo = lo(i) - x(i);
+        const double room_up = up(i) - x(i);
+        double q = pi;
+        int clamped = 0;
+        if (q < room_lo) {
+            q = room_lo;
+            clamped = -1;
+        }
+        if (q > room_up) {
+            q = room_up;
+            clamped = 1;
+        }
+        double xt = x(i) + q;
+        if (clamped < 0 || xt < lo(i)) {
+            xt = lo(i);
+        }
+        if (clamped > 0 || xt > up(i)) {
+            xt = up(i);
+        }
+        if (clamped != 0) {
+            out.step_changed = true;
+            change_inf = std::max(change_inf, std::abs(pi - q));
+            p(i) = q;
+        }
+        if (xt != x(i) + q && !std::isnan(q)) {
+            out.point_changed = true;
+        }
+        x_trial(i) = xt;
+    }
+    out.point_changed = out.point_changed || out.step_changed;
+    out.relative_change = out.step_changed && p_inf > 0.0 ? change_inf / p_inf : 0.0;
+    return out;
+}
+
+namespace {
+
+// THE TRIAL'S BOX, COUNTED (sqp.box_projected_steps, sqp.box_projection_peak_change_eps).
+void count_box_projection(ExperimentalCounters &xc, const detail::BoxProjectedStep &b) {
+    if (!b.point_changed) {
+        return;
+    }
+    ++detail::exp_slot(xc, detail::kExpSlotSqpBoxProjectedSteps);
+    // In machine epsilons, rounded up; capped so the conversion cannot overflow (the change is
+    // at most 1 from an iterate inside its box).
+    const double units =
+        std::ceil(std::min(b.relative_change, 1024.0) / std::numeric_limits<double>::epsilon());
+    Index &peak = detail::exp_slot(xc, detail::kExpSlotSqpBoxProjectionPeakChangeEps);
+    peak = std::max(peak, static_cast<Index>(units));
+}
+
+} // namespace
+
 bool detail::sqp_exit_is_labelable(SolveStatus status, StopReason reason) {
     if (status == SolveStatus::kNumericalError) {
         return reason == StopReason::kSubproblemFailure ||
@@ -7727,7 +7796,18 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
         detail::fold_qp_second_order_counters(st.out.counters, phase.counters);
         detail::accumulate_cycle_proof_counters(st.out.counters.diagnostics,
                                                 phase.counters.diagnostics);
-        st.out.counters.diagnostics.experimental += phase.counters.diagnostics.experimental;
+        {
+            // The peak is a maximum, not a sum: the store's fold adds slots.
+            const Index peak =
+                std::max(detail::exp_slot(st.out.counters.diagnostics.experimental,
+                                          detail::kExpSlotSqpBoxProjectionPeakChangeEps),
+                         detail::ExperimentalCounterAccess::slot(
+                             phase.counters.diagnostics.experimental,
+                             detail::kExpSlotSqpBoxProjectionPeakChangeEps));
+            st.out.counters.diagnostics.experimental += phase.counters.diagnostics.experimental;
+            detail::exp_slot(st.out.counters.diagnostics.experimental,
+                             detail::kExpSlotSqpBoxProjectionPeakChangeEps) = peak;
+        }
         detail::accumulate_terminal_certificate_counters(
             st.out.counters.diagnostics.terminal_certificate,
             phase.counters.diagnostics.terminal_certificate);
@@ -8196,6 +8276,16 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
             }
         }
         r.x = phase_wrapper->original_x(rs.x);
+        // THE HAND-BACK'S BOX (v0.2.2): the phase's x-block box is this solve's box, and every
+        // point the sub-solve commits is inside it exactly (THE TRIAL'S BOX in run_major), so
+        // this moves nothing; it is the guarantee at the point the solve resumes from, counted
+        // in sqp.box_projected_steps if it ever does move a coordinate.
+        if (r.x.size() == seam.n() && r.x.allFinite() &&
+            box_violation_l1(r.x, seam.lower(), seam.upper()) > 0.0) {
+            r.x = r.x.cwiseMax(seam.lower()).cwiseMin(seam.upper());
+            ++detail::exp_slot(st.out.counters.diagnostics.experimental,
+                               detail::kExpSlotSqpBoxProjectedSteps);
+        }
         r.ev = r.x.allFinite() ? trial_full(seam, r.x, r.lambda_e, detail::engine_rows(rs).lambda_i,
                                             st.out.evaluation_errors)
                                : NlpEval{};
@@ -11377,9 +11467,15 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
             mj.qs.counters.diagnostics.certificate_row_refusals == 0 &&
             qp_failure_is_retryable(st.qp, mj.qs, opts_.common.feasibility_tol) &&
             mj.qs.x.lpNorm<Eigen::Infinity>() > 0.0) {
-            const double pred = st.qn_bridge ? st.qn_bridge->predicted_decrease(st.qp, mj.qs.x)
-                                             : predicted_decrease(st.qp, mj.qs.x);
-            mj.x_trial = st.x + mj.qs.x;
+            // THE TRIAL'S BOX (v0.2.2), as at the ordinary trial below: the step offered is the
+            // projected one, priced as such. It replaces `qs.x` only if it is taken; a rejected
+            // offer leaves the failed subproblem's own answer to the routing below.
+            Vec p_failure = mj.qs.x;
+            const detail::BoxProjectedStep b = detail::project_step_onto_box(
+                st.x, seam.lower(), seam.upper(), p_failure, mj.x_trial);
+            count_box_projection(st.out.counters.diagnostics.experimental, b);
+            const double pred = st.qn_bridge ? st.qn_bridge->predicted_decrease(st.qp, p_failure)
+                                             : predicted_decrease(st.qp, p_failure);
             mj.ev_trial = trial_values(seam, mj.x_trial, st.out.evaluation_errors);
             const double h_trial = constraint_violation_l1(mj.ev_trial);
             // The violation arm needs a violation to reduce: at h <= feas_tol it
@@ -11398,6 +11494,10 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
                 if (verdict == StepVerdict::kAcceptObjectiveStep ||
                     verdict == StepVerdict::kAcceptFeasibilityStep) {
                     ++st.out.counters.diagnostics.qp_failure_steps_accepted;
+                    if (b.step_changed) {
+                        mj.qs.x = std::move(p_failure);
+                        mj.row.step_norm = mj.qs.x.lpNorm<Eigen::Infinity>();
+                    }
                     mj.row.verdict = verdict;
                     mj.failure_step = true;
                     st.qp_failures_in_a_row = 0;
@@ -11556,7 +11656,24 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
     // promotion is decided -- `ev_trial` in that case is never
     // upgraded at all, because nothing downstream ever reads it
     // again.
-    mj.x_trial = st.x + mj.qs.x;
+    //
+    // THE TRIAL'S BOX (v0.2.2; project_step_onto_box). The subproblem's step is off its box by
+    // the QP engine's own tolerance, so x + p can leave the variable bounds, and a model that is
+    // undefined outside them (sqrt or log at a bound) would be evaluated there. The step is
+    // projected onto the box around x and the trial formed from it, so the trial is inside the
+    // bounds exactly; `qs.x` holds the projected step from here on, and everything below reads
+    // it: the step norm (the zero-step test, the radius updates), the predicted decrease, the
+    // linearized violation and the second-order correction's right-hand side. The multipliers
+    // stay the subproblem's. When nothing is clamped `qs.x` and the trial are bitwise what they
+    // were, so a solve in which no projection fires is unchanged.
+    {
+        const detail::BoxProjectedStep b =
+            detail::project_step_onto_box(st.x, seam.lower(), seam.upper(), mj.qs.x, mj.x_trial);
+        count_box_projection(st.out.counters.diagnostics.experimental, b);
+        if (b.step_changed) {
+            mj.row.step_norm = mj.qs.x.size() > 0 ? mj.qs.x.lpNorm<Eigen::Infinity>() : 0.0;
+        }
+    }
     mj.ev_trial = trial_values(seam, mj.x_trial, st.out.evaluation_errors);
 
     mj.ctx.f_old = st.ev.f;
@@ -11813,7 +11930,11 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         st.out.counters.symbolic_analyses += mj.qs_soc.counters.symbolic_analyses;
 
         if (mj.qs_soc.status == QpStatus::kOptimal) {
-            mj.x_soc = st.x + mj.qs_soc.x; // NOT x_trial + qs_soc.x; see the note
+            // NOT x_trial + qs_soc.x; see the note. The correction's step is projected onto the
+            // box around x exactly as the ordinary step is (THE TRIAL'S BOX above).
+            count_box_projection(st.out.counters.diagnostics.experimental,
+                                 detail::project_step_onto_box(st.x, seam.lower(), seam.upper(),
+                                                               mj.qs_soc.x, mj.x_soc));
             // VALUES ONLY FIRST, same reasoning as x_trial above:
             // soc_ctx below reads only f/h, so judge() never needs a
             // derivative at x_soc either.

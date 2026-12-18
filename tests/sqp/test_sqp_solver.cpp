@@ -4076,9 +4076,11 @@ TEST(SqpSolverQpFailure, AKktPointWithANonFiniteHessianIsCertifiedWithoutSecondD
 
 // THE BOX-ROUNDING PROJECTION (M7 W2 W1). f = |x0|^1.5 + (x1 - 1)^4 with x0 >= 1e-16, from
 // (3, 0). The first subproblem pins x0's step at its bound, lo - x = 1e-16 - 3, which ROUNDS to
-// -3, so the accepted iterate has x0 = 0 -- one rounding below lo, where the Hessian entry
-// 0.75 |x0|^-0.5 is +inf. The iterate is projected onto lo and re-evaluated (the entry is then
-// 7.5e7), and the solve goes on to the minimizer instead of ending on the non-finite guard.
+// -3, so x + p is x0 = 0 -- one rounding below lo, where the Hessian entry 0.75 |x0|^-0.5 is
+// +inf. Up to 0.2.1 that point was accepted and then projected onto lo and re-evaluated by the
+// non-finite guard. RE-DERIVED at 0.2.2 (declared): the trial itself is formed on the box (its
+// x0 is lo exactly), so x0 = 0 is never evaluated, the guard's projection is never needed
+// (nonfinite_box_projections 1 -> 0) and sqp.box_projected_steps counts the snapped trial.
 namespace {
 class BoundRoundingModel : public NlpModel {
   public:
@@ -4136,7 +4138,8 @@ TEST(SqpSolverQpFailure, AnIterateOutsideItsBoxByRoundingIsProjectedNotEnded) {
                 static_cast<int>(sol.status), sol.history.size(), sol.x(0), sol.x(1),
                 static_cast<long>(sol.counters.diagnostics.nonfinite_box_projections),
                 static_cast<long>(sol.counters.diagnostics.nonfinite_subproblems));
-    EXPECT_EQ(sol.counters.diagnostics.nonfinite_box_projections, 1);
+    EXPECT_EQ(sol.counters.diagnostics.nonfinite_box_projections, 0);
+    EXPECT_GE(sol.counters.diagnostics.experimental.get("sqp.box_projected_steps"), 1);
     EXPECT_EQ(sol.counters.diagnostics.nonfinite_subproblems, 0);
     EXPECT_EQ(sol.status, SolveStatus::kOptimal);
     EXPECT_EQ(sol.x(0), 1e-16) << "on its bound, not below it";

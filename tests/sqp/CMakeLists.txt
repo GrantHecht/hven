@@ -38,6 +38,7 @@ list(APPEND _hven_sqp_sources
     test_restoration_speed.cpp
     test_resume_nonfinite_hessian.cpp
     test_scale_smoke.cpp
+    test_sqp_box_trials.cpp
     test_sqp_qn_mode.cpp
     test_sqp_radius_reset.cpp
     test_sqp_restoration.cpp

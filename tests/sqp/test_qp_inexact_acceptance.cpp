@@ -674,8 +674,11 @@ TEST(QpInexactDisposition, TheRowIdentitiesOverEveryCombination) {
 // curvature along the step is not negative) and refuses others (refused_curvature). Every event
 // must equal its row on both fields, and every row satisfies the row identities. Which majors
 // meet such an answer is path-dependent (support/route_reference.h): an accepted row is pinned on
-// the reference build, a refused one on its Release build only (the run that chose the fixture
-// saw 2 accepted rows and 1 refused; the Debug build's path refuses none).
+// the reference build (the run that chose the fixture saw 2 accepted rows and 1 refused; the Debug
+// build's path refuses none). RE-DERIVED at 0.2.2 (declared): the trials are formed on the box,
+// which snaps 12 of this solve's 13 trials by a rounding (largest relative step change 469 eps);
+// the Release path now meets 7 accepted rows and no refused one, so its refused-row pin is
+// dropped and the refused route is covered by the row-identity tests above only.
 TEST(QpInexactDisposition, TheIterationCallbackCarriesTheRowsReasonAndDisposition) {
     const test_support::QpDump d =
         test_support::load_qp_dump(std::string(HVEN_QP_E2D4_FIXTURES) + "/Cs_STEENBRB_qp5.txt");
@@ -731,11 +734,7 @@ TEST(QpInexactDisposition, TheIterationCallbackCarriesTheRowsReasonAndDispositio
 #if HVEN_TEST_ROUTE_REFERENCE
     EXPECT_GE(accepted, 1) << "non-vacuous: an accepted kInexact row";
     EXPECT_GE(sol.counters.diagnostics.qp_inexact_accepted_second_order_unverified, 1);
-#if HVEN_TEST_RELEASE_BUILD
-    // Release's rounding only: the Debug build's path meets no refused answer (measured).
-    EXPECT_GE(refused, 1) << "non-vacuous: a refused kInexact row";
-    EXPECT_GE(sol.counters.diagnostics.qp_inexact_refused_curvature, 1);
-#endif
+    static_cast<void>(refused); // recorded off the reference route only
 #else
     test_support::record_off_reference_route(
         "QpInexactDisposition.TheIterationCallbackCarriesTheRowsReasonAndDisposition",

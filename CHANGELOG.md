@@ -1,5 +1,39 @@
 # Changelog
 
+### Unreleased (0.2.2)
+
+Kept under a level-3 heading until the version moves: `Version.ProjectLibraryPackageAndChangelogAgree`
+reads the first level-2 heading as the release's version. At the release it becomes `## 0.2.2`.
+
+#### SQP
+
+- **Fixed: the SQP solver no longer evaluates, accepts or returns a point outside the variable
+  bounds.** Each trial point was the current point plus the step the QP subproblem returned, and
+  the QP solvers accept a step that crosses a bound by their own tolerance. A variable moving a
+  long way to a bound could therefore land just outside it: the model was evaluated there and the
+  point could be returned with status optimal. On the CUTEst and small dense benchmark sets the
+  largest such crossing was 9e-10 at the default options, 1e-3 with the quasi-Newton Hessian, 8e-7
+  with the SSN QP mode and 4e-8 with the interior-point QP mode; a 30-variable test problem
+  returned a variable at -5.9e-8 against a lower bound of 0, with status optimal. A model that is
+  undefined outside its bounds (a square root or a logarithm at a bound) would have returned NaN
+  there. Now every step is projected onto the bounds before the trial point is formed (each
+  component is clamped so that the point stays between its bounds, and a component that lands on
+  a bound is set to the bound itself), in every QP mode and Hessian mode: the ordinary step, the
+  second-order correction, the step of a failed subproblem, zero steps and the steps of the
+  restoration phase. Every point the model is evaluated at, every accepted point and the returned
+  point lie inside the bounds exactly (the one exception is a starting point outside its bounds
+  with `project_start_point = false`, which is evaluated where the caller put it). The predicted decrease, the step length and the other
+  quantities read from the step are those of the projected step; the multipliers are the
+  subproblem's. A solve in which no step needs projecting is unchanged bit for bit. Two new
+  experimental counters report it: `sqp.box_projected_steps` (trial points that were moved) and
+  `sqp.box_projection_peak_change_eps` (the largest relative change to a step, in machine
+  epsilons).
+- **Changed: after a restoration phase the funnel width is at least the violation of the point
+  handed back.** The width was re-based to `(1 - kappa) h + kappa width` from the restored point's
+  violation `h`, which leaves the point outside its funnel when `h` exceeds the width. It is now
+  `max((1 - kappa) h + kappa width, h)`. This did not occur on any benchmark problem measured (0
+  of 174 restoration resumes).
+
 ## 0.2.1 — the published interior-point line search
 
 ### Interior point

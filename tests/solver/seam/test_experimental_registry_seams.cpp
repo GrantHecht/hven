@@ -346,12 +346,19 @@ std::vector<std::string> written_names(const hven::ExperimentalCounters &c) {
 
 TEST(ExperimentalCountersSeam, ActivationSetsExactlyTheUnownedAndEffectivelyOwnedBitsPerLayer) {
     using V = std::vector<std::string>;
+    // The SQP layer's unowned production counters (0.2.2, declared): every SQP solve writes them.
+    const V sqp_unowned{"sqp.box_projected_steps", "sqp.box_projection_peak_change_eps"};
+    const auto with_sqp_unowned = [&](V tail) {
+        V all = sqp_unowned;
+        all.insert(all.end(), tail.begin(), tail.end());
+        return all;
+    };
     { // SQP layer, defaults: qp.test_probe_counting (default false) owns the QP counter;
         // test.probe (default false) owns ProbeCounterOwned; ProbeCounterLive is on the test
-        // layer only. A default solve of the testing build writes no counter.
+        // layer only. A default solve of the testing build writes only the unowned counters.
         hven::ExperimentalCounters c;
         hven::detail::activate_experimental_counters(c, hven::detail::SqpExperimental{});
-        EXPECT_TRUE(c.written().empty());
+        EXPECT_EQ(written_names(c), sqp_unowned);
     }
     { // SQP layer, both owners on.
         hven::detail::SqpExperimental r;
@@ -359,14 +366,15 @@ TEST(ExperimentalCountersSeam, ActivationSetsExactlyTheUnownedAndEffectivelyOwne
         r.qp.test_probe_counting = true;
         hven::ExperimentalCounters c;
         hven::detail::activate_experimental_counters(c, r);
-        EXPECT_EQ(written_names(c), (V{"test.probe_counter_owned", "qp.test_probe_counter"}));
+        EXPECT_EQ(written_names(c),
+                  with_sqp_unowned({"test.probe_counter_owned", "qp.test_probe_counter"}));
     }
     { // SQP layer, test.probe on and qp.test_probe_counting off.
         hven::detail::SqpExperimental r;
         r.probe = true;
         hven::ExperimentalCounters c;
         hven::detail::activate_experimental_counters(c, r);
-        EXPECT_EQ(written_names(c), V{"test.probe_counter_owned"});
+        EXPECT_EQ(written_names(c), with_sqp_unowned({"test.probe_counter_owned"}));
     }
     { // QP layer: only the QP counter, and only while its owner is effectively true.
         hven::detail::QpExperimental r;
@@ -501,12 +509,14 @@ TEST(ExperimentalCountersSeam, ARemovedCounterRefusesByIdAndByName) {
 }
 
 TEST(ExperimentalCountersSeam, TheProbeRowsTakeTheTopSlots) {
-    // The three probe rows after the 47 production counters (qp.witness_*, slots 0-25; the six
+    // The three probe rows after the 49 production counters (qp.witness_*, slots 0-25; the six
     // qp.converged_refinement counters, slots 26-31; the eight ipm.* line-search counters, slots
     // 32-39; ipm.acceptance_free_mu_resets, slot 40; the three ipm.curvature_* counters, slots
     // 41-43; ipm.second_order_corrections_accepted, slot 44; the two ipm.step_* counters, slots
-    // 45-46).
-    EXPECT_EQ(hven::detail::kExperimentalCounterCount, 47U + 3U);
+    // 45-46; the two sqp.box_* counters, slots 47-48).
+    EXPECT_EQ(hven::detail::kExperimentalCounterCount, 49U + 3U);
+    EXPECT_EQ(hven::detail::experimental_counter_slot(48u), 47U);
+    EXPECT_EQ(hven::detail::experimental_counter_slot(49u), 48U);
     EXPECT_EQ(hven::detail::experimental_counter_slot(26u), 25U);
     EXPECT_EQ(hven::detail::experimental_counter_slot(32u), 31U);
     EXPECT_EQ(hven::detail::experimental_counter_slot(37u), 36U);
@@ -604,24 +614,33 @@ TEST(ExperimentalCountersSeam, TheOwnerOnMakesTheWalkWriteTheProbeCounter) {
         << "QpEngine::refine_on_face";
 }
 
-TEST(ExperimentalCountersSeam, ADefaultSqpSolveWritesNoExperimentalCounter) {
+// RE-DERIVED at 0.2.2 (declared): a default SQP solve writes the two unowned sqp.box_* counters
+// (read 0 on this interior solve) and no probe or owned counter.
+TEST(ExperimentalCountersSeam, ADefaultSqpSolveWritesOnlyTheUnownedSqpCounters) {
     const ProbeSqpRun run = probe_sqp_solve(false);
     EXPECT_EQ(run.result.status, hven::SolveStatus::kOptimal);
-    EXPECT_TRUE(run.result.counters.diagnostics.experimental.written().empty());
-    EXPECT_EQ(run.dump.find("diagnostics.experimental."), std::string::npos) << run.dump;
+    const hven::ExperimentalCounters &c = run.result.counters.diagnostics.experimental;
+    ASSERT_EQ(c.written().size(), 2U);
+    EXPECT_EQ(c.written()[0], (std::pair<std::string, hven::Index>{"sqp.box_projected_steps", 0}));
+    EXPECT_EQ(c.written()[1],
+              (std::pair<std::string, hven::Index>{"sqp.box_projection_peak_change_eps", 0}));
+    EXPECT_EQ(run.dump.find("diagnostics.experimental.qp."), std::string::npos) << run.dump;
+    EXPECT_EQ(run.dump.find("diagnostics.experimental.test."), std::string::npos) << run.dump;
     EXPECT_EQ(run.trace.find("qp.test_probe_counter"), std::string::npos);
-    EXPECT_NE(run.trace.find("\"experimental\":{}"), std::string::npos);
+    EXPECT_NE(run.trace.find("\"experimental\":{\"sqp.box_projected_steps\":0,"
+                             "\"sqp.box_projection_peak_change_eps\":0}"),
+              std::string::npos);
 }
 
 TEST(ExperimentalCountersSeam, TheOwnerOnMakesTheSqpSolveWriteTheProbeCounter) {
     const ProbeSqpRun run = probe_sqp_solve(true);
     EXPECT_EQ(run.result.status, hven::SolveStatus::kOptimal);
     const hven::ExperimentalCounters &c = run.result.counters.diagnostics.experimental;
-    ASSERT_EQ(c.written().size(), 1U);
-    EXPECT_EQ(c.written()[0], (std::pair<std::string, hven::Index>{"qp.test_probe_counter", 0}));
+    ASSERT_EQ(c.written().size(), 3U) << "the two unowned sqp.box_* counters and the probe";
+    EXPECT_EQ(c.written()[2], (std::pair<std::string, hven::Index>{"qp.test_probe_counter", 0}));
     EXPECT_NE(run.dump.find("diagnostics.experimental.qp.test_probe_counter"), std::string::npos)
         << run.dump;
-    EXPECT_NE(run.trace.find("\"experimental\":{\"qp.test_probe_counter\":0}"), std::string::npos);
+    EXPECT_NE(run.trace.find("\"qp.test_probe_counter\":0}"), std::string::npos);
 }
 
 // The SQP layer's own probe counter (test.probe_counter_owned, owner test.probe, SQP layer only):
@@ -631,10 +650,9 @@ TEST(ExperimentalCountersSeam, TheSqpOnlyProbeCounterIsWrittenAndCountedBySqpAct
     const ProbeSqpRun run = probe_sqp_solve(false, true);
     EXPECT_EQ(run.result.status, hven::SolveStatus::kOptimal);
     const hven::ExperimentalCounters &c = run.result.counters.diagnostics.experimental;
-    ASSERT_EQ(c.written().size(), 1U);
-    EXPECT_EQ(c.written()[0], (std::pair<std::string, hven::Index>{"test.probe_counter_owned", 1}));
-    EXPECT_NE(run.trace.find("\"experimental\":{\"test.probe_counter_owned\":1}"),
-              std::string::npos);
+    ASSERT_EQ(c.written().size(), 3U) << "the two unowned sqp.box_* counters and the probe";
+    EXPECT_EQ(c.written()[2], (std::pair<std::string, hven::Index>{"test.probe_counter_owned", 1}));
+    EXPECT_NE(run.trace.find("\"test.probe_counter_owned\":1}"), std::string::npos);
     const ProbeSqpRun off = probe_sqp_solve(false, false);
     EXPECT_FALSE(off.result.counters.diagnostics.experimental.written("test.probe_counter_owned"));
     EXPECT_EQ(off.result.counters.diagnostics.experimental.get("test.probe_counter_owned"), 0);

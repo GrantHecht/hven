@@ -386,22 +386,25 @@ class FunnelStrategy final : public GlobalizationStrategy {
     RejectCause last_reject_cause() const override { return last_cause_; }
 
     /// @brief KLV Algorithm 2's switch back from restoration: the width is
-    /// RE-BASED at the restored point by the ordinary Eq. (13) update
-    ///     tau_+ = (1 - kappa)*h_restored + kappa*tau —
-    /// exactly what an accepted h-type step does, which is what the restored
-    /// point IS from the funnel's view (a point reached by a mechanism that
-    /// reduced h). Emphatically NOT Eq. (9) — see the base class note.
+    /// RE-BASED at the restored point by the ordinary Eq. (13) update, floored at
+    /// the restored violation:
+    ///     tau_+ = max((1 - kappa)*h_restored + kappa*tau, h_restored) —
+    /// below the floor exactly what an accepted h-type step does, which is what
+    /// the restored point IS from the funnel's view (a point reached by a
+    /// mechanism that reduced h). Emphatically NOT Eq. (9) — see the base class
+    /// note.
     ///
-    /// MONOTONICITY: tau_+ <= tau iff h_restored <= tau. The driver resumes when
-    /// the restored point's inf-norm violation is <= feas_tol, so h_restored (the
-    /// l1 sum) is at most (rows) * feas_tol; a funnel not tightened to that level
-    /// keeps the inequality, and one that was is widened to exactly what the
-    /// restored point implies -- at most once per restoration entry, and
-    /// `SqpOptions::max_restoration_entries` bounds those. Transcribed UNCONDITIONALLY
-    /// rather than clamped to
-    /// min(tau, .) because Eq. (13) is not a clamped rule — a clamp would hide
-    /// a caller resuming from outside its own funnel instead of reporting the
-    /// width that behaviour implies.
+    /// MONOTONICITY: tau_+ <= tau iff h_restored <= tau, and then the floor is
+    /// inactive (Eq. (13) gives at least h_restored). The driver resumes when the
+    /// restored point's inf-norm violation is <= feas_tol, so h_restored (the l1
+    /// sum) is at most (rows) * feas_tol; a funnel not tightened to that level
+    /// keeps the inequality, and one that was is widened -- at most once per
+    /// restoration entry, and `SqpOptions::max_restoration_entries` bounds those.
+    /// THE FLOOR (v0.2.2): with h_restored > tau, Eq. (13) alone would leave the
+    /// hand-back point outside its own re-based funnel (h_restored > tau_+); the
+    /// floor makes tau_+ >= h_restored always, so the resumed point is a member of
+    /// its funnel, which the convergence argument needs. Not clamped to min(tau, .):
+    /// that would hide a caller resuming from outside its own funnel.
     ///
     /// Also the only way out of the full-step mode within a solve: both callers
     /// (restoration resume, full-step watchdog) are the same event to this

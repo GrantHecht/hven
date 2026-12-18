@@ -672,6 +672,36 @@ bool trust_region_floor_exit_applies(bool feasible, double f, double pred);
 /// @return True when any coordinate moved.
 bool project_onto_subproblem_box(const QpProblem &qp, double window, Vec &x);
 
+/// @brief What project_step_onto_box did to one trial.
+struct BoxProjectedStep {
+    /// Some coordinate of the step was clamped: p' != p.
+    bool step_changed = false;
+    /// The trial point is not the bitwise sum x + p: the step was clamped, or a coordinate of
+    /// x + p' rounded outside its bound and was set to the bound.
+    bool point_changed = false;
+    /// ||p - p'||_inf / ||p||_inf (0 when nothing was clamped or p = 0). At most 1 when x is
+    /// inside its box, because the clamp moves each coordinate toward 0 and never past it.
+    double relative_change = 0.0;
+};
+
+/// @brief THE TRIAL'S BOX (v0.2.2): projects a step onto the variable box around @p x and forms
+///        the trial point, which lies inside the box exactly in floating point.
+///
+/// p'_i = min(max(p_i, lo_i - x_i), up_i - x_i), then x_trial = x + p'; wherever the clamp moved
+/// p_i, x_trial_i is set to the bound it was clamped to, and wherever x_i + p'_i rounds outside
+/// [lo_i, up_i] it is set to the bound it crossed. So lo <= x_trial <= up holds exactly. An
+/// infinite bound clamps nothing, and a fixed variable (lo_i = up_i) lands on its value. When
+/// nothing is clamped and nothing rounds outside, @p p is untouched and @p x_trial is the bitwise
+/// sum x + p. A non-finite p_i is left as it is (the driver refuses such a step before this).
+///
+/// @param x       the iterate.
+/// @param lo,up   the box, the size of @p x.
+/// @param p       the step, replaced by p'.
+/// @param x_trial the trial point, written whole.
+/// @throws std::invalid_argument if the sizes differ.
+BoxProjectedStep project_step_onto_box(const Vec &x, const Vec &lo, const Vec &up, Vec &p,
+                                       Vec &x_trial);
+
 /// @brief May a top-level exit with @p status and @p reason be labelled kAcceptable (RF-1)?
 /// @return True for the failure exits the label is defined over: kNumericalError beside
 ///         kSubproblemFailure, kRestorationRefused, kRestorationFailed or kRestorationNoClaim, and

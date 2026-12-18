@@ -775,10 +775,27 @@ TEST(FunnelResume, WideningIsOnlyPossibleAboveTheCurrentWidth) {
         EXPECT_LT(s.width(), 1000.0);
     }
     {
+        // h > tau: Eq. (13) alone gives 0.5 * 4000 + 0.5 * 1000 = 2500 < 4000, which would leave
+        // the restored point outside its re-based funnel; the floor (v0.2.2) widens to h.
         FunnelStrategy s = funnel_at_1000();
-        s.resume_from_restoration(4000.0); // h > tau: the caller broke its side
-        EXPECT_DOUBLE_EQ(s.width(), 0.5 * 4000.0 + 0.5 * 1000.0);
+        s.resume_from_restoration(4000.0);
+        EXPECT_DOUBLE_EQ(s.width(), 4000.0);
         EXPECT_GT(s.width(), 1000.0);
+    }
+}
+
+TEST(FunnelResume, RestoredPointIsAlwaysInsideItsReBasedFunnel) {
+    // tau_+ = max((1 - kappa) h + kappa tau, h): the floor binds exactly when h > tau, and below
+    // it the update is Eq. (13) bit for bit.
+    for (const double h : {0.0, 1.0e-9, 1.0, 999.0, 1000.0, 1000.5, 4000.0, 1.0e12}) {
+        FunnelStrategy s = funnel_at_1000();
+        s.resume_from_restoration(h);
+        EXPECT_GE(s.width(), h) << "h = " << h;
+        if (h <= 1000.0) {
+            EXPECT_EQ(s.width(), 0.5 * h + 0.5 * 1000.0) << "h = " << h;
+        } else {
+            EXPECT_EQ(s.width(), h) << "h = " << h;
+        }
     }
 }
 
