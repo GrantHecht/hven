@@ -53,7 +53,7 @@ only to end the run.
 only (IEEE double: `λ_k` overflows near `k = 709`, `h_k` underflows near `k = 745`). A DIVERGENT
 tail (`x → ∞`): it does not witness a convergent run, which at positive tolerances cannot satisfy
 the regime; the convergent witness at tolerance zero is `SqpDriverZeroTolWitness.p4_zero_tol`
-(added 2026-12-18, UNREVIEWED).
+(added and REVIEWED 2026-12-18 by check).
 
 **NOT exercised** (rule 5):
 * The classes and leaves: a B2 move inside a run; an SOC, slack-reset or failure-step commit as a
@@ -958,7 +958,7 @@ not followed for long: the multiplier `λ_k` (below) overflows near `k = 709` an
 underflows near `k = 745`. The witness shows the hypotheses satisfiable in the exact model, not
 on a floating-point solve. It is a DIVERGENT tail (`x_k = k → ∞`): at positive tolerances no
 convergent tail can satisfy the regime (`SqpDriverSr2.sr2_unbounded`); the convergent witness at
-tolerance zero is `SqpDriverZeroTolWitness.p4_zero_tol` (added 2026-12-18, UNREVIEWED).
+tolerance zero is `SqpDriverZeroTolWitness.p4_zero_tol` (added and REVIEWED 2026-12-18 by check).
 
 **The problem.** One variable, ONE equality row: `f(x) = x`, `c(x) = e^{-x}`, `h = e^{-x}`
 (EV-4), every evaluation at its own point (`lfO.ev`). Configuration `lfCfg`: `cmCfg` with

@@ -4,10 +4,10 @@ import GlobalizationProofs.SqpDriverP5Count
 /-!
 # The SQP driver transition model: the 1-D tolerance-zero convergent witness (pin 907091f84)
 
-Status: **witness added 2026-12-18, UNREVIEWED** (PROCESS rule 2). The theorems it applies keep
+Status: **witness added 2026-12-18; REVIEWED 2026-12-18 (by check)** (PROCESS rule 2). The theorems it applies keep
 their own status: `sr2_unbounded` and `sr2_h_tendsto` are REVIEWED 2026-12-17 for their
 statements; `extract_prefix`, `regime5_fStretch_count` and `regime5_combined_count` are
-UNREVIEWED. No statement is changed here. Code pin `907091f84`; scope: both experimental radius
+REVIEWED 2026-12-18. No statement is changed here. Code pin `907091f84`; scope: both experimental radius
 keys off. Notes: `proofs/lean/notes/sqp-driver-p3p5-statements.md` §2.11 (P4 witness 5), §3.12,
 §3.13.
 
@@ -606,7 +606,7 @@ theorem z_h_tendsto : Tendsto (fun k => (measV (zS k).ev).θ) atTop (𝓝 0) := 
   simpa using this
 
 /-- **The tolerance-zero convergent witness, applied to P4** (rule 6, P4 witness 5; added
-2026-12-18, UNREVIEWED): every hypothesis of `sr2_unbounded` and `sr2_h_tendsto` holds on the
+2026-12-18; REVIEWED 2026-12-18 by check): every hypothesis of `sr2_unbounded` and `sr2_h_tendsto` holds on the
 budget-lifted run (`K₀ = 0`, `on = id`), and their conclusions follow. A GENUINE CONVERGENT
 instance at tolerance zero: `x_k → 0` (`zX_tendsto`), LICQ at the limit, `λ_k → -1`
 (`zLam_tendsto`), every QP reading the QP's own in exact arithmetic, every major
@@ -649,8 +649,8 @@ theorem z_reg5 (M k : ℕ) : Regime5 (zCM M) (zLeaf k) (zS k) (zA k) := by
     by simp [elasticApplied, zA, zQs, cmQsOpt, cmA0], hsoc, hsr,
     fun r => ⟨by simp [zLeaf], by simp [zLeaf]⟩, fun h => absurd h (by simp [zLeaf, Leaf.label])⟩
 
-/-- **P5'a applied to the prefix of length `N`** (`K₀ = 1`, `1 ≤ N`; added 2026-12-18,
-UNREVIEWED): every hypothesis of `extract_prefix` holds, including QP-15 (`z_qp15`) and
+/-- **P5'a applied to the prefix of length `N`** (`K₀ = 1`, `1 ≤ N`; added and REVIEWED
+2026-12-18 by check): every hypothesis of `extract_prefix` holds, including QP-15 (`z_qp15`) and
 `hKN`, and its conclusion follows. Criticality measure identically zero here (`n = m = 1`,
 `c' ≠ 0`). -/
 theorem p5_zero_tol_prefix (N : ℕ) (hN : 1 ≤ N) :
@@ -721,7 +721,7 @@ theorem z_trialConform (N : ℕ) :
 
 /-! ## 7. P5'b: the two counts instantiate (their per-stretch content is vacuous here) -/
 
-/-- **P5'b instantiated on the prefix** (added 2026-12-18, UNREVIEWED): `regime5_fStretch_count`
+/-- **P5'b instantiated on the prefix** (added and REVIEWED 2026-12-18 by check): `regime5_fStretch_count`
 and `regime5_combined_count` take the same run hypotheses as `extract_prefix` plus
 `0 < σA < 1`, and both apply. VACUOUS in their per-stretch counts: criticality measure
 identically zero here (`n = m = 1`, `c' ≠ 0`), so the premise `0 < ε ≤ χ` never holds on a

@@ -8,7 +8,7 @@ import GlobalizationProofs.SqpResumeClamped
 # The SQP driver transition model, P4 (SR-2): reference steps, the watchdog at most once, the
 regime hypotheses (pin 907091f84)
 
-Status: **P4. PROVED 2026-12-17; REVIEWED 2026-12-17** (PROCESS rule 2). `sr2_unbounded` and `sr2_h_tendsto` are COMPLETE since 2026-12-18: the convergent witness at tolerance zero exists and applies them (`SqpDriverZeroTolWitness.p4_zero_tol`; the witness added 2026-12-18, UNREVIEWED; the statements stay REVIEWED 2026-12-17). The statements were approved to
+Status: **P4. PROVED 2026-12-17; REVIEWED 2026-12-17** (PROCESS rule 2). `sr2_unbounded` and `sr2_h_tendsto` are COMPLETE since 2026-12-18: the convergent witness at tolerance zero exists and applies them (`SqpDriverZeroTolWitness.p4_zero_tol`; the witness added and REVIEWED 2026-12-18 by check; the statements stay REVIEWED 2026-12-17). The statements were approved to
 prove on 2026-12-17 (`proofs/lean/notes/sqp-driver-p3p5-statements.md` §2); each is proved as
 written there, apart from the dated corrections and drops below. Code pin **`907091f84`** (its SQP
 and QP code is byte-identical to `69dd2182c`, the pin of the statements). **Scope: both
@@ -43,7 +43,7 @@ S = `src/sqp/sqp_solver.cpp`, FC = `src/sqp/globalization/funnel.cpp`.
   algorithm: the zero-step test reads an exact zero step and the convergence test an exact KKT
   point; floating-point arithmetic is outside the model. Convergent witness at tolerance zero:
   EXISTS and applies them (`SqpDriverZeroTolWitness.p4_zero_tol`: `f = x`, `c = x + x²`,
-  `x₀ = 1/4`, every accept f-type; added 2026-12-18, UNREVIEWED), so the infinite-run theorems are
+  `x₀ = 1/4`, every accept f-type; added and REVIEWED 2026-12-18 by check), so the infinite-run theorems are
   COMPLETE.
 * **Review fix (2026-12-17), section 10.** `regimeU_regime` (`RegimeU` implies `Regime` at every
   budget), `resumeStep_widens` (the K3 list completed), `resumeStep_reductionArm_runLS`,
@@ -64,7 +64,7 @@ solve is an infinite run. At positive tolerances no run whose iterates converge 
 satisfies their hypotheses (Rg-Z fails on every such tail), so they say nothing about convergent
 runs of the shipped configuration; at tolerance zero they describe the idealized algorithm, and
 they are complete: the convergent witness at tolerance zero exists and applies them
-(`SqpDriverZeroTolWitness.p4_zero_tol`; added 2026-12-18, UNREVIEWED). None of
+(`SqpDriverZeroTolWitness.p4_zero_tol`; added and REVIEWED 2026-12-18 by check). None of
 these is "proved for the solver".
 
 ## Corrections of 2026-12-17 (each statement false or unprovable as first written; approved)
@@ -1685,7 +1685,7 @@ positive (`Cfg.Valid` reads only `Δmin > 0` and the radius order), and `ZeroSte
 the zero-step test reads an exact zero step and the convergence test an exact KKT point;
 floating-point arithmetic is outside the model. Convergent witness at tolerance zero: EXISTS and
 applies this theorem (`SqpDriverZeroTolWitness.p4_zero_tol`; `f = x`, `c(x) = x + x²`,
-`x_{k+1} = x_k²/(1 + 2x_k)`, LICQ at the limit, `λ* = −1`; added 2026-12-18, UNREVIEWED), so the
+`x_{k+1} = x_k²/(1 + 2x_k)`, LICQ at the limit, `λ* = −1`; added and REVIEWED 2026-12-18 by check), so the
 theorem is COMPLETE.
 
 WITNESSED by two infinite runs whose QP readings are honest in exact arithmetic: a divergent tail
@@ -1961,8 +1961,8 @@ vanish, as in the divergent witness (`x → ∞`). At tolerance zero the model a
 configuration and the theorem describes the idealized algorithm (the zero-step test reads an exact
 zero step and the convergence test an exact KKT point; floating-point arithmetic is outside the
 model). Convergent witness at tolerance zero: EXISTS and applies this theorem, so it is COMPLETE
-(`SqpDriverZeroTolWitness.p4_zero_tol`, where `h_k → 0` along a run with `x_k → 0`; added
-2026-12-18, UNREVIEWED). WITNESSED by a divergent tail (`SqpDriverSr2Model.p4_lifted`) and a
+(`SqpDriverZeroTolWitness.p4_zero_tol`, where `h_k → 0` along a run with `x_k → 0`; added and
+REVIEWED 2026-12-18 by check). WITNESSED by a divergent tail (`SqpDriverSr2Model.p4_lifted`) and a
 convergent tail at tolerance zero (`SqpDriverZeroTolWitness.p4_zero_tol`). Tolerance gaps:
 ℝ width (FP-11), ℝ `h` (FP-9), exact ℝ halving (FP-1); the trial-family reading of `α`;
 `FunnelStrategy` only; production build only. -/

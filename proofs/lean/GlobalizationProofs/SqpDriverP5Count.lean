@@ -3,7 +3,7 @@ import GlobalizationProofs.SqpDriverP5
 /-!
 # The SQP driver transition model, P5'b: finite-horizon counting (pin 907091f84)
 
-Status: **P5'b. PROVED 2026-12-18; UNREVIEWED** (PROCESS rule 2). Statements:
+Status: **P5'b. PROVED 2026-12-18; REVIEWED 2026-12-18** (PROCESS rule 2). Statements:
 `proofs/lean/notes/sqp-driver-p3p5-statements.md` §3.10 (P5'b items 1-4) and §3.13 (the combined
 count, a further statement approved to prove on 2026-12-17). Code pin `907091f84`; scope: both
 experimental radius keys off.

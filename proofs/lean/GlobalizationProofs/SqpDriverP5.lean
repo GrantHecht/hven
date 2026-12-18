@@ -4,7 +4,7 @@ import GlobalizationProofs.SqpCriticality
 /-!
 # The SQP driver transition model, P5: the extraction to the criticality run (pin 907091f84)
 
-Status: **P5. PROVED 2026-12-18; UNREVIEWED** (PROCESS rule 2). The statements are those of
+Status: **P5. PROVED 2026-12-18; REVIEWED 2026-12-18** (PROCESS rule 2). The statements are those of
 `proofs/lean/notes/sqp-driver-p3p5-statements.md` §3.10 (approved to prove 2026-12-17), with the
 dated corrections below. Code pin `907091f84` (SQP and QP code byte-identical to `69dd2182c`);
 scope: both experimental radius keys off. Abbreviations as in `proofs/lean/contracts/README.md`:
