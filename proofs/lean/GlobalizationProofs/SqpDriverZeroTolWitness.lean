@@ -7,10 +7,11 @@ import GlobalizationProofs.SqpDriverP5Count
 Status: **witness added 2026-12-18; REVIEWED 2026-12-18 (by check)** (PROCESS rule 2). The theorems it applies keep
 their own status: `sr2_unbounded` and `sr2_h_tendsto` are REVIEWED 2026-12-17 for their
 statements; `extract_prefix`, `regime5_fStretch_count` and `regime5_combined_count` are
-REVIEWED 2026-12-18 (the latter two strengthened 2026-12-18, UNREVIEWED). No statement is changed
-here. Code pin `907091f84`; scope: both experimental radius
-keys off. Notes: `proofs/lean/notes/sqp-driver-p3p5-statements.md` §2.11 (P4 witness 5), §3.12,
-§3.13.
+REVIEWED 2026-12-18 (the latter two strengthened 2026-12-18 at `d10467ea2`, REVIEWED 2026-12-18;
+the three strengthened again 2026-12-18, the exported stays and stretch ends, UNREVIEWED, rider of
+the 2026-12-18 witness review). No statement is changed here. Code pin `907091f84`; scope: both
+experimental radius keys off. Notes: `proofs/lean/notes/sqp-driver-p3p5-statements.md` §2.11 (P4
+witness 5), §3.12, §3.13.
 
 **The problem.** One variable, ONE equality row: `f(x) = x`, `c(x) = x + x²`,
 `h = |c(x)|` (EV-4), every evaluation at its own point (`zO.ev`). At the limit `x* = 0`: `c'(0) = 1`
@@ -48,6 +49,19 @@ tolerance zero the convergence test needs `h ≤ 0`, and `h_k = x_k + x_k² > 0`
 iterate is an exact KKT point. `within = false` for the same reason (`h_k > feasTol = 0`).
 `resid` (read by no branch: no watch is armed) records `max(|1 + λ_k(1 + 2x_k)|, h_k)`.
 
+**The equality basis is recorded OFF (2026-12-18, rider of the two-variable witness review).**
+The run records `eqb = false` in every state and `eqbB = false`, `eqbRung = none`,
+`eqbOn = false`, `eqbZ = false` in every answer (`cmA0`), and EQ-9 is read with `on = id`
+(`z_eqb`). At the release the default is ON: `equality_basis = true`
+(`include/hven/sqp/sqp_options.h:398`) and the solve start sets
+`st.eqb.on = opts_.advanced.equality_basis && seam.me() > 0` (S:6302), so with `me = 1` the shipped
+solve starts with the basis on. All four `EqbConform` clauses therefore hold vacuously here:
+`rebuild` and `rung` through the recorded `false`/`none`, `view` and `handOff` through the zero
+step not firing (and `eqbOn = false`). The effect on this run is nil: the one row is independent
+(`c'(x) = 1 + 2x ≠ 0` on the run), so the basis drops nothing and every QP is the one the
+basis-off solve builds (a split that drops nothing leaves every QP byte-identical to off,
+`sqp_options.h:394`).
+
 **What is applied.**
 * P4 (`p4_zero_tol`): `sr2_unbounded` and `sr2_h_tendsto` on the budget-lifted run (`K₀ = 0`,
   `on = id`; major `k` carries `maxIter = k + 1`, the idealization `UMajorRef`). Every hypothesis
@@ -63,8 +77,9 @@ iterate is an exact KKT point. `within = false` for the same reason (`h_k > feas
   (`Δ = 1`) its trial and `pred` are the QP's own answers.
 * P5'b (`p5b_zero_tol`): `regime5_fStretch_count` and `regime5_combined_count` instantiate on the
   same prefix; their per-stretch counts are VACUOUS here. Since their correction of 2026-12-18
-  they export `proj (seq (ι M)) = proj (seq N)`; `p5b_zero_tol_reach` (added 2026-12-18,
-  UNREVIEWED) reads `ι M = N` and `1 ≤ M` (`N ≥ 2`) from their statements alone.
+  they export `proj (seq (ι M)) = proj (seq N)`; `p5b_zero_tol_reach` (added and REVIEWED
+  2026-12-18, with that correction) reads `ι M = N` and `1 ≤ M` (`N ≥ 2`) from their statements
+  alone.
 
 **LABEL (P5's criticality conclusions).** Criticality measure identically zero here
 (`n = m = 1`, `c' ≠ 0`): the tangent space of the one row is `{0}`, so `χ ≡ 0`, and `zT.crit = 0`.
@@ -80,6 +95,9 @@ untried radius except the vacuous counts.
 a rejected rung (so `JudgedFin` and the ungated ladder are exercised only with `m = 0`, and
 `p5_reject` only vacuously); a resume, a stay, an undo, the restoration cap, the radius floor and
 growth; the warm keys, B2, SOC, slack reset, failure steps; the criticality content (`χ ≡ 0`).
+Added 2026-12-18 (rider of the two-variable witness review): inequality rows and bounds
+(`mi = 0`, no box, so complementarity and the dual sign are never non-trivial); the equality basis
+ON, and the Z0 hand-off (the basis is recorded off, above); the watchdog; scaling.
 
 MODEL statements. Tolerance gaps (PROCESS rule 7): ℝ width (FP-11), ℝ `h` (FP-9), exact ℝ
 arithmetic (the readings are the QP's own in exact arithmetic only); `FunnelStrategy` only;
@@ -670,9 +688,11 @@ theorem p5_zero_tol_prefix (N : ℕ) (hN : 1 ≤ N) :
           ¬ Acceptable (cmP.strategy cmP.klvUpdate) (zCM N).K.σA T.toCrit.toLS (R.seq j)
             (R.Δstart j * (1 / 2) ^ i)) ∧
         (∀ j, j + 1 < M → R.kind j ≠ .restore → R.Δ j ≤ R.Δstart (j + 1)) ∧
-        ((Finset.range M).filter (fun j => R.kind j = .restore)).card ≤ (zCM N).maxEntries :=
-  extract_prefix (z_valid N) (WithTop.coe_lt_top _) cm_PK z_qp14 z_rs22 z_qp15 (z_init N) z_hnn0
-    (z_runN N) le_rfl hN (fun k hk _ => z_wd N k hk) (fun k _ _ => z_reg5 N k)
+        ((Finset.range M).filter (fun j => R.kind j = .restore)).card ≤ (zCM N).maxEntries := by
+  obtain ⟨M, ι, h1, h2, h3, h4, -, h5, h6⟩ :=
+    extract_prefix (z_valid N) (WithTop.coe_lt_top _) cm_PK z_qp14 z_rs22 z_qp15 (z_init N) z_hnn0
+      (z_runN N) le_rfl hN (fun k hk _ => z_wd N k hk) (fun k _ _ => z_reg5 N k)
+  exact ⟨M, ι, h1, h2, h3, h4, h5, h6⟩
 
 /-- **Non-vacuity of `extract_prefix`** (`N ≥ 2`): the extraction reaches the last state
 (`ι M = N`), has at least one step (`1 ≤ M`), and for the conforming map it supplies there is a
@@ -739,18 +759,18 @@ theorem p5b_zero_tol (N : ℕ) (hN : 1 ≤ N) :
         (zCM N).maxEntries) := by
   have hσ0 : 0 < (zCM N).K.σA := by norm_num [zCM, zCfg, cmCfg, cmK]
   have hσ1 : (zCM N).K.σA < 1 := by norm_num [zCM, zCfg, cmCfg, cmK]
-  obtain ⟨M, ι, h1, h2, h3, -, h4, -⟩ :=
+  obtain ⟨M, ι, h1, h2, h3, -, -, h4, -⟩ :=
     regime5_fStretch_count (P := cmP) (z_valid N) (WithTop.coe_lt_top _) cm_PK hσ0 hσ1 z_qp14
       z_rs22 z_qp15 (z_init N) z_hnn0 (z_runN N) le_rfl hN (fun k hk _ => z_wd N k hk)
       (fun k _ _ => z_reg5 N k)
-  obtain ⟨M', ι', g1, g2, g3, -, g4, g5, -⟩ :=
+  obtain ⟨M', ι', g1, g2, g3, -, -, g4, g5, -⟩ :=
     regime5_combined_count (P := cmP) (z_valid N) (WithTop.coe_lt_top _) cm_PK hσ0 hσ1 z_qp14
       z_rs22 z_qp15 (z_init N) z_hnn0 (z_runN N) le_rfl hN (fun k hk _ => z_wd N k hk)
       (fun k _ _ => z_reg5 N k)
   exact ⟨⟨M, ι, h1, h2, h3, h4⟩, ⟨M', ι', g1, g2, g3, g4, g5⟩⟩
 
-/-- **P5'b instantiated, the erased range read from the driver forms** (added 2026-12-18,
-UNREVIEWED; it applies the forms strengthened on 2026-12-18). For `N ≥ 2`, the
+/-- **P5'b instantiated, the erased range read from the driver forms** (added and REVIEWED
+2026-12-18; it applies the forms strengthened on 2026-12-18). For `N ≥ 2`, the
 `proj (seq (ι M)) = proj (seq N)` that `regime5_fStretch_count` and `regime5_combined_count` now
 export gives, from their statements alone, `ι M = N` and `1 ≤ M`: the erased range reaches the
 last state and is not empty (the iterates are pairwise distinct). The per-stretch counts stay
@@ -775,11 +795,11 @@ theorem p5b_zero_tol_reach (N : ℕ) (hN : 2 ≤ N) :
     rcases Nat.eq_zero_or_pos M with h | h
     · subst h; omega
     · exact h
-  obtain ⟨M, ι, h1, -, -, h4, h5, -⟩ :=
+  obtain ⟨M, ι, h1, -, -, h4, -, h5, -⟩ :=
     regime5_fStretch_count (P := cmP) (z_valid N) (WithTop.coe_lt_top _) cm_PK hσ0 hσ1 z_qp14
       z_rs22 z_qp15 (z_init N) z_hnn0 (z_runN N) le_rfl (by omega) (fun k hk _ => z_wd N k hk)
       (fun k _ _ => z_reg5 N k)
-  obtain ⟨M', ι', g1, -, -, g4, g5, g6, -⟩ :=
+  obtain ⟨M', ι', g1, -, -, g4, -, g5, g6, -⟩ :=
     regime5_combined_count (P := cmP) (z_valid N) (WithTop.coe_lt_top _) cm_PK hσ0 hσ1 z_qp14
       z_rs22 z_qp15 (z_init N) z_hnn0 (z_runN N) le_rfl (by omega) (fun k hk _ => z_wd N k hk)
       (fun k _ _ => z_reg5 N k)

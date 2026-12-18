@@ -2587,8 +2587,8 @@ So the trichotomy holds by its f-arm TRIVIALLY (`χ_k = 0 < ε`), and the witnes
 for the extraction only. It is NOT evidence that the criticality conclusion has content on a
 convergent run.
 
-**A variant whose criticality conclusion has content.** PROPOSED here; BUILT 2026-12-18,
-UNREVIEWED (§3.13, "The two-variable witness BUILT"); every value below re-derived against the
+**A variant whose criticality conclusion has content.** PROPOSED here; BUILT and REVIEWED
+2026-12-18 (§3.13, "The two-variable witness BUILT"); every value below re-derived against the
 definitions. It needs a two-variable signature. Data: `f(x, y) = x + y²/2 + y⁴/4`, ONE row `c(x, y) = x + x²`, start
 `(1/4, 1)`, `Δ = 1`.
 - The `y`-step is Newton's: `y_{k+1} = 2y_k³/(1 + 3y_k²)`. It is quadratic and never `0`, and SOSC
@@ -2602,12 +2602,21 @@ definitions. It needs a two-variable signature. Data: `f(x, y) = x + y²/2 + y�
   - **L7f:** `n·M = 9/4`, since `ared − pred = −|λ|p_x² − (y·p_y³ + p_y⁴/4) ≥ −(9/4)Δ²`.
   - **L7h:** `½·n·m·M = 1`, since `θ(trial) = p_x² ≤ Δ²`.
 - Every accept is f-type (switching from `pred ≥ |p_x|`), so the trichotomy's conclusion is its
-  f-arm with `χ_k → 0`: genuine content.
+  f-arm. That arm follows from `χ_k → 0`, which the witness proves directly (corrected
+  2026-12-18, rider of the witness review; it said "genuine content"). What the witness adds is
+  that the premise `ε ≤ χ_k` is satisfiable on a convergent run and that the trichotomy's first
+  arm is refuted there.
+- The counts against the run (2026-12-18, the independent review's evaluation, re-computed from
+  the definitions): on the shipped-tolerance prefix (`ε = 1/200`, `U = 1`, `L = 0`, `τ_a = 100`)
+  the combined bound `N(ε)` is about `9.8·10¹³` commits with the witness's radius floor
+  `Δmin = 1/100`, and about `5.5·10²⁷` with the shipped floor `1e-10`, against 3 actual commits;
+  the f-stretch decrease constant `fDec` is `1.25·10⁻¹⁰`, against an actual decrease of about
+  `1.77·10⁻⁵`. The counts are worst-case termination guarantees, not rate estimates.
 
 **The divergent witness** (non-vacuity of the extraction at the shipped tolerances) is P4's lifted
 run (§3.9 item 1). It needs no new construction.
 
-### 3.13 Proof status (2026-12-18; REVIEWED 2026-12-18)
+### 3.13 Proof status (2026-12-18; REVIEWED 2026-12-18, except the dated additions marked otherwise)
 
 `GlobalizationProofs/SqpDriverP5.lean`. Code pin `907091f84`.
 
@@ -2921,13 +2930,16 @@ byte-identical. No `sorry`, `native_decide`, `sorryAx` or new axiom.
 - **Unexercised:** the h-type arm (`h_coh`); a rejected rung (`JudgedFin` and `p5_reject` only
   vacuously, the ladder only with `m = 0`); a resume, a stay, an undo; the restoration cap; the
   radius floor and growth; the criticality content. The two-variable run of §3.12 was NOT
-  BUILT at that point; it is built below.
+  BUILT at that point; it is built below. Added 2026-12-18 (rider of the two-variable witness
+  review): inequality rows and bounds (`mi = 0`, no box); the equality basis ON, and the Z0
+  hand-off (the basis is recorded off: below, "Riders of the two-variable witness review",
+  item 1); the watchdog; scaling.
 - **Audit:** `globalization-axioms.txt` 1414 → 1470 entries (56 appended: every theorem of the
   new module); the earlier file is a byte-identical prefix; every new entry depends on
   `[propext, Classical.choice, Quot.sound]`. `axioms.txt` and `qp-kernel-axioms.txt` are
   byte-identical.
 
-**The two-variable witness BUILT (added 2026-12-18, UNREVIEWED).**
+**The two-variable witness BUILT (added 2026-12-18; REVIEWED 2026-12-18, with the riders below).**
 `GlobalizationProofs/SqpDriverP5Witness2D.lean` (the run, the trial map, the rows) and
 `GlobalizationProofs/SqpDriverP5Witness2DApply.lean` (the applications), both registered in
 `GlobalizationProofs.lean`. No statement changed. The problem of §3.12: `f = x + y²/2 + y⁴/4`, ONE
@@ -2936,7 +2948,8 @@ The `x`-iteration, the multipliers and `pred_x` are the 1-D witness's (`zX`, `zL
 `y`-step is Newton's, `y_{k+1} = 2y³/(1 + 3y²)`: `(1/4, 1) → (1/24, 1/2) → (1/624, 1/7) →
 (1/390624, 1/182) → …`. The run is parametric in the three tolerances (`d2B ft ot qt`, `cmCfg`
 otherwise); its invariant holds up to every `N` before which the zero-step test does not fire.
-- **Honesty of the readings.** Each QP answer is the QP's own in exact arithmetic: the Hessian is
+- **Honesty of the readings.** Each QP answer is the QP's own in exact arithmetic (ARGUED, not
+  proved: rider 5 below): the Hessian is
   the exact Lagrangian Hessian at the state's multiplier, `diag(2λ_k, 1 + 3y_k²)`; the row fixes
   `p_x`; the `y`-part's minimizer over `|p_y| ≤ Δ` is `max(-g/H, -Δ)`. At the tried radius `Δ = 1`
   the step is strictly inside (`d2_step_inside`), so `regionLimited = false`, `converged = false`
@@ -2986,14 +2999,16 @@ otherwise); its invariant holds up to every `N` before which the zero-step test 
   `m = 0`); the h-type arm on a convergent tail (`h_coh` never used); a resume (the restoration
   cap only with zero resumes), a stay, an undo; the radius floor and growth; the warm keys, B2,
   SOC, slack reset, failure steps, the elastic ladder; at the shipped tolerances, any major past
-  `3`.
+  `3`. Added 2026-12-18 (rider 4 below): inequality rows and bounds (`mi = 0`, no box, so
+  complementarity and the dual sign are never non-trivial); the equality basis ON, and the Z0
+  hand-off; the watchdog; scaling.
 - **Audit:** `globalization-axioms.txt` 1477 → 1587 entries (110 appended: every theorem of the
   two modules); the earlier file is a byte-identical prefix; every new entry depends on
   `[propext, Classical.choice, Quot.sound]`. `axioms.txt` and `qp-kernel-axioms.txt` are
   byte-identical.
 
-**Correction of 2026-12-18 (UNREVIEWED): the driver counts export that the erased range reaches
-`N`.** Two strengthenings, names kept; the two-variable witness exposed the gap (the bullet
+**Correction of 2026-12-18 (REVIEWED 2026-12-18): the driver counts export that the erased range
+reaches `N`.** Two strengthenings, names kept; the two-variable witness exposed the gap (the bullet
 "Observed" above). In both statements the conclusion gains `extract_prefix`'s
 `proj (seq (ι M)) = proj (seq N)`, placed after the monotonicity; the proofs pass that conjunct
 through.
@@ -3007,9 +3022,12 @@ through.
 
 Reason: without the relation `M` is bounded only from above (`ι M ≤ N`), the statements do not
 exclude `M = 0`, and a bound read from the statement alone could be about an empty range of
-commits. With it the erased points `K₀ = ι 0 < … < ι M ≤ N` reach `N` (the majors of `[ι M, N)`
-move neither the point nor the width), so the `M` erased steps are the run's commits and resumes in
-`[K₀, N)` and the bounds are bounds on those commits.
+commits. With it the erased points `K₀ = ι 0 < … < ι M ≤ N` reach `N`. (Corrected 2026-12-18,
+rider 3 of the witness review: this paragraph first also said that the majors of `[ι M, N)` move
+neither the point nor the width and that the `M` erased steps are the run's commits and resumes in
+`[K₀, N)`. Neither was exported by this correction: only the endpoint equation was; the rest was
+a property of `extract_prefix`'s construction. Both are exported since the second correction
+below.)
 
 **Single-stretch versus combined (recorded in both docstrings).** On the witness's shipped-
 tolerance prefix (the three f-type commits of majors `1..3`, erased points `0..2`, `χ ≥ 1/200`),
@@ -3039,3 +3057,114 @@ strengthenings). **New, appended:** `p5b_zero_tol_reach`, `d2Sh_iota_reach`,
 earlier file is a byte-identical prefix; every entry depends on a subset of
 `[propext, Classical.choice, Quot.sound]`. `axioms.txt` and `qp-kernel-axioms.txt` are
 byte-identical. No `sorry`, `native_decide`, `sorryAx` or new axiom.
+
+#### Riders of the two-variable witness review (2026-12-18; the second correction below UNREVIEWED)
+
+The independent review of the two-variable witness at `d10467ea2` signed off with no blocking
+finding. It re-derived every recorded answer by hand with exact fractions. Its riders, applied in
+one commit:
+
+1. **The equality basis is recorded OFF.** Both witnesses record `eqb = false` with `on = id`, and
+   every answer has `eqbB = false`, `eqbRung = none`, `eqbOn = false`, `eqbZ = false`. At the
+   release the default is ON. Anchors verified at `907091f84`: `equality_basis = true`
+   (`include/hven/sqp/sqp_options.h:398`); `st.eqb.on = opts_.advanced.equality_basis &&
+   seam.me() > 0` (S:6302). So all four `EqbConform` clauses hold vacuously on the witnesses:
+   `rebuild` and `rung` through the recorded `false`/`none`, `view` and `handOff` through the zero
+   step not firing (and `eqbOn = false`). The effect on these runs is nil: each has one row, which
+   is independent (`c' ≠ 0` on the run), so the basis drops nothing (a split that drops nothing
+   leaves every QP byte-identical to off, `sqp_options.h:394`). Disclosed in the headers of
+   `SqpDriverP5Witness2D`, `SqpDriverP5Witness2DApply` and `SqpDriverZeroTolWitness`, and in their
+   unexercised lists.
+2. **The configuration differs from shipped in more than the radius.** Anchors verified at
+   `907091f84`: `second_order_correction = true` (`sqp_options.h:133`), `qp_failure_step = true`
+   (`:387`); `cmCfg` has `soc = false`, `qpFailureStep = false`, and the prefix runs at
+   `maxIter = 4` (shipped `max_iterations = 100`, `include/hven/solver/common_options.h:97`). Also
+   different, found when checking: `maxFail = 5` (`max_consecutive_qp_failures = 3`, `:354`),
+   `maxEsc = 1` (`max_restoration_escapes = 3`, `:566`), `rrr = 1/2`
+   (`restoration_resume_reduction = 0.1`, `:452`), `elasticSeed = false`
+   (`restoration_elastic_seed = true`, `:588`), `warmFullStep = false` (`warm_full_step = true`,
+   `:183`), and `machEps = 1e-6` (the noise floor's double epsilon). Each is inert on the run, with
+   the reason, in `SqpDriverP5Witness2DApply`'s header: SOC needs a rejected trial (none); the
+   failure step needs a failed subproblem (every answer is optimal); major `k` is the same at every
+   budget `M > k` (`d2_major`); the restoration fields need a restoration or a failed QP (none); the
+   warm full step cannot affect a cold solve; `machEps` is read only by the floor exit, which needs
+   `within = true` (false at every state). The radius floor `Δmin = 1/100` (shipped `1e-10`) is inert
+   on the run but enters the bounds' constants (`Δfl = Δmin`).
+3. **"What `M` counts".** The docstrings of `regime5_fStretch_count` and `regime5_combined_count`,
+   and this note's Reason paragraph of the first correction, claimed more than was exported: only
+   the endpoint equation `proj (seq (ι M)) = proj (seq N)` was. Path taken: EXPORT (the second
+   correction, below). The Reason paragraph is corrected in place (dated).
+4. **Unexercised lists**, both witnesses: inequality rows and bounds (`mi = 0`, no box, so
+   complementarity and the dual sign are never non-trivial); the equality basis ON, and the Z0
+   hand-off; the watchdog; scaling.
+5. **The QP answers are ARGUED.** The Lean proves the pieces, but the oracle relation `d2O.qp` is
+   the weakest one the contract rows allow and the multiplier `zLam` is a definition, not a proved
+   KKT row. An independent hand check with exact fractions confirmed them: at each major the step
+   is the unique KKT point of the QP, with the Hessian at the state's multiplier as the code builds
+   it, and the KKT residuals are exactly `0` at `k = 0..4`. Said in both 2-D headers.
+6. **§3.13's heading** now reads "REVIEWED 2026-12-18, except the dated additions marked
+   otherwise".
+7. **§3.12's last bullet** no longer says "genuine content": the f-arm follows from `χ → 0`, which
+   the witness proves directly; what the witness adds is that the premise `ε ≤ χ_k` is satisfiable
+   and that the first arm is refuted. The same sentence is in `SqpDriverP5Witness2DApply`, (B).
+8. **The review's numbers**, re-computed from the definitions (`nEps`, `hGate`, `fDecC`, `fDec`) at
+   `ε = 1/200`, `U = 1`, `L = 0`, `τ_a = 100`, `c₁ = ½`, `κH = 4`, `μc = ν = 1`, `n = 1`, `m = 8/9`,
+   `M = 9/4`, `γ = ½`, `cmK`: the combined bound is about `9.8·10¹³` commits at `Δmin = 1/100`
+   (`H̄ = 2436`, `fDecC ≈ 2.5·10⁻¹¹`) and about `5.5·10²⁷` at the shipped `1e-10`, against 3 actual
+   commits; the f-stretch decrease constant is `1.25·10⁻¹⁰`, against an actual decrease of about
+   `1.77·10⁻⁵`. Recorded in `SqpDriverP5Witness2DApply`'s header and in §3.12;
+   `regime5_combined_count`'s docstring gains one sentence: a worst-case termination guarantee,
+   not a rate estimate.
+
+**Status tags.** `SqpDriverP5Witness2D` and `SqpDriverP5Witness2DApply`, every theorem in them,
+and the first correction of 2026-12-18 (`d10467ea2`: the strengthened `regime5_fStretch_count`
+and `regime5_combined_count`, with `p5b_zero_tol_reach`) are REVIEWED 2026-12-18. The stale
+status line of `SqpDriverP5Witness2DApply` (it listed the applied P5 theorems as UNREVIEWED; they
+are REVIEWED 2026-12-18, above) is corrected.
+
+**Second correction of 2026-12-18 (UNREVIEWED, rider of the 2026-12-18 witness review): the
+driver counts and the extraction export what the erased points are.** Three strengthenings,
+names kept. `extract_prefix` did not export it either (it was proved inside its proof, from
+`stretch_split` and `p5_stay`), so it is strengthened the same way. The new conjunct, placed after
+`proj (seq (ι M)) = proj (seq N)` in all three:
+
+```lean
+((∀ j < M, (endLeaf leaf ι j).commits = true ∨ (endLeaf leaf ι j).resumes = true) ∧
+  (∀ j < M, ∀ k, ι j ≤ k → k + 1 < ι (j + 1) → (leaf k).commits = false ∧
+    (leaf k).resumes = false ∧ proj (seq (k + 1)) = proj (seq k)) ∧
+  (∀ k, ι M ≤ k → k < N → (leaf k).commits = false ∧ (leaf k).resumes = false ∧
+    proj (seq (k + 1)) = proj (seq k)))
+```
+
+1. `extract_prefix`. Old: `∃ M ι, ι 0 = K₀ ∧ ι M ≤ N ∧ (∀ j < M, ι j < ι (j + 1)) ∧
+   proj (seq (ι M)) = proj (seq N) ∧ (∃ T, TrialConformN cfg seq leaf ans ι M T) ∧ ∀ T, …`. New:
+   the same with the conjunct above after `proj (seq (ι M)) = proj (seq N)`.
+2. `regime5_fStretch_count`. Old: the new form of the first correction,
+   `∃ M ι, ι 0 = K₀ ∧ ι M ≤ N ∧ (∀ j < M, ι j < ι (j + 1)) ∧ proj (seq (ι M)) = proj (seq N) ∧
+   (∃ T, …) ∧ ∀ T, …`. New: the same with the conjunct above after the endpoint equation.
+3. `regime5_combined_count`. Old: `∃ M ι, ι 0 = K₀ ∧ ι M ≤ N ∧ (∀ j < M, ι j < ι (j + 1)) ∧
+   proj (seq (ι M)) = proj (seq N) ∧ (∃ T, …) ∧ (resumes ≤ maxEntries) ∧ ∀ T, …`. New: the same
+   with the conjunct above after the endpoint equation.
+
+Reason: the endpoint equation alone does not say what the `M` erased steps are. With the
+conjunct, the last major of each stretch commits or resumes and every other major of `[K₀, N)`
+(the non-final majors of each stretch and the majors of `[ι M, N)`) is a stay that moves neither
+the point nor the width; so the majors of `[K₀, N)` that commit or resume are exactly the `M`
+stretch ends, and the bounds read as bounds on the run's commits. The proofs pass the conjunct
+through (`extract_prefix` assembles it from `stretch_split`'s `hend`, `hmid`, `htail` and
+`p5_stay`). The statement in §3.10 is shown before the corrections; the corrections in this
+section apply to it.
+
+**The witnesses still apply.** No witness statement changes. The proofs that destructure the
+three conclusions skip the new conjunct: `d2Sh_extract`, `p5_w2_regime5_combined_reach`,
+`p5_w2_regime5_fStretch_reach` (`SqpDriverP5Witness2DApply`); `p5_zero_tol_prefix` (its statement
+restates `extract_prefix`'s old conclusion; the proof now drops the conjunct), `p5b_zero_tol`,
+`p5b_zero_tol_reach` (`SqpDriverZeroTolWitness`).
+
+**Statement changes, complete list:** `extract_prefix`, `regime5_fStretch_count`,
+`regime5_combined_count` (strengthenings). No new theorem.
+
+**Audit:** `globalization-axioms.txt` 1591 entries, unchanged (no theorem added; the regenerated
+file is byte-identical); every entry depends on a subset of `[propext, Classical.choice,
+Quot.sound]`. `axioms.txt` and `qp-kernel-axioms.txt` are byte-identical. No `sorry`,
+`native_decide`, `sorryAx` or new axiom.

@@ -3,23 +3,69 @@ import GlobalizationProofs.SqpDriverP5Witness2D
 /-!
 # The SQP driver transition model: the two-variable content witness, applied (pin 907091f84)
 
-Status: **witness added 2026-12-18, UNREVIEWED** (PROCESS rule 2). The theorems it applies keep
+Status: **witness added 2026-12-18; REVIEWED 2026-12-18** (PROCESS rule 2; an independent review
+at `d10467ea2`, no blocking finding, every recorded answer re-derived by hand with exact
+fractions; its riders are applied in this header, dated 2026-12-18). The theorems it applies keep
 their own status (`extract_prefix`, `regime5_fStretch_count`, `regime5_combined_count`,
 `sq1_fStretch_count`, `sq1_combined_count`, `sq1_combined_bound`, `extract_hvenCritRun`,
-`HvenCritRun.tail`, `sq1_trichotomy_tail`: UNREVIEWED; `regime5_fStretch_count` and
-`regime5_combined_count` strengthened 2026-12-18, UNREVIEWED). No statement is changed here. Code
-pin `907091f84`; scope: both experimental radius keys off. The run, the trial map and the rows:
-`SqpDriverP5Witness2D` (problem `f = x + y²/2 + y⁴/4`, `c = x + x²`, start `(1/4, 1)`, `Δ = 1`).
+`HvenCritRun.tail`, `sq1_trichotomy_tail`: REVIEWED 2026-12-18; the first strengthening of
+`regime5_fStretch_count` and `regime5_combined_count` (2026-12-18, at `d10467ea2`) REVIEWED
+2026-12-18; the second strengthening of these two and of `extract_prefix` (the exported stays and
+stretch ends, 2026-12-18) UNREVIEWED, rider of the 2026-12-18 witness review). No statement is
+changed here. Code pin `907091f84`; scope: both experimental radius keys off. The run, the trial
+map and the rows: `SqpDriverP5Witness2D` (problem `f = x + y²/2 + y⁴/4`, `c = x + x²`, start `(1/4, 1)`, `Δ = 1`).
 Notes: `proofs/lean/notes/sqp-driver-p3p5-statements.md` §3.12, §3.13.
 
 ## (A) The shipped tolerances, a finite prefix: the counts
 
 `d2Sh`: `common.feasibility_tol = common.optimality_tol = 1e-6`
 (`include/hven/solver/common_options.h:79, :87`), `qp.feasibility_tol = 1e-9`
-(`include/hven/qp/qp_types.h:136`); the other fields are `cmCfg`'s valid values (`Δmin = 1/100`,
-`Δmax = 10`, `Δinit = 1`; shipped `1e-10`, `1e10`, `1.0`). The prefix is majors `0..3` at the
-budget `maxIter = 4` (`N = 4`, `K₀ = 1`, `hKN : 1 ≤ 4`), erased points `j = 0, 1, 2` = states
-`1, 2, 3`:
+(`include/hven/qp/qp_types.h:136`); the other fields are `cmCfg`'s valid values. The prefix is
+majors `0..3` at the budget `maxIter = 4` (`N = 4`, `K₀ = 1`, `hKN : 1 ≤ 4`), erased points
+`j = 0, 1, 2` = states `1, 2, 3`.
+
+**Where the configuration differs from shipped (2026-12-18, review rider), and why each
+difference is inert on this run.** Not only the radius fields differ. Anchors at `907091f84`,
+`include/hven/sqp/sqp_options.h` unless named:
+* the radius: `Δmin = 1/100`, `Δmax = 10` (shipped `trust_region_min = 1e-10`, `:709`;
+  `trust_region_max = 1e10`, `:696`); `Δinit = 1` is shipped (`:687`). Inert: the radius stays `1`,
+  no shrink reaches the floor and no growth fires; but the floor enters the bounds' constants
+  (`Δfl = Δmin`), so the evaluated bounds below depend on it;
+* `soc = false` (shipped `second_order_correction = true`, `:133`). Inert: SOC is tried only on a
+  rejected trial whose violation increased, and no trial is rejected;
+* `qpFailureStep = false` (shipped `qp_failure_step = true`, `:387`). Inert: it is consulted only
+  on a failed subproblem, and every QP answer is `optimal`;
+* `maxIter = 4` (shipped `max_iterations = 100`, `include/hven/solver/common_options.h:97`). Inert
+  on majors `0..3`: major `k` is the same at every budget `M > k` (`d2_major`); the budget only
+  fixes where the prefix ends (state `4`). The run's answers past major `3` are not asserted;
+* `cmCfg`'s restoration and failure fields: `maxFail = 5` (shipped
+  `max_consecutive_qp_failures = 3`, `:354`), `maxEsc = 1` (`max_restoration_escapes = 3`,
+  `:566`), `rrr = 1/2` (`restoration_resume_reduction = 0.1`, `:452`), `elasticSeed = false`
+  (`restoration_elastic_seed = true`, `:588`); `maxEntries = 10` and `growth = ratio` are shipped
+  (`:545`, `:571`). Inert: no QP fails, no restoration is entered, no elastic route is taken;
+* `warmFullStep = false` (shipped `warm_full_step = true`, `:183`). Inert: the solve is cold
+  (`warmIngest = false`), and the mode cannot affect a cold solve;
+* `machEps = 1e-6` (the double epsilon in the shipped noise floor). Inert: it is read only by the
+  trust-region floor exit, which needs `within = true`, and `within = false` at every state;
+* the equality basis: recorded OFF, shipped ON (`equality_basis = true`, `:398`; S:6302). Inert:
+  the one row is independent, so the basis drops nothing (`SqpDriverP5Witness2D`, header).
+
+**The QP answers are ARGUED** (2026-12-18, review rider). The Lean proves the pieces, but the
+oracle relation `d2O.qp` is the weakest one the contract rows allow and the multiplier `zLam` is a
+definition, not a proved KKT row (`SqpDriverP5Witness2D`, header). An independent hand check with
+exact fractions confirmed them: at each major the step is the unique KKT point of the QP, with
+the Hessian at the state's multiplier as the code builds it, and the KKT residuals are exactly `0`
+at `k = 0..4`.
+
+**The bounds against the run** (2026-12-18, the independent review's evaluation, re-computed
+from the definitions). At `ε = 1/200`, `U = 1`, `L = 0`, `τ_a = 100` and the constants below, the
+combined bound `N(ε)` of `p5_w2_regime5_combined_reach` evaluates to about `9.8·10¹³` commits
+with the witness's radius floor `Δmin = 1/100`, and about `5.5·10²⁷` with the shipped floor
+`1e-10`, against 3 actual commits. The f-stretch decrease constant `fDec` of
+`p5_w2_regime5_fStretch_reach` is `1.25·10⁻¹⁰`, against an actual decrease of about `1.77·10⁻⁵` on
+`[2, 3)`. The counts are worst-case termination guarantees, not rate estimates.
+
+The prefix's facts:
 * the zero-step test does not fire on majors `0..3` (`d2Sh_notZero`: `|p_y| ≥ y/4 ≥ 1/728 > 1e-9`);
 * the convergence test does not pass on states `0..3` (`d2Sh_h`: `h_k ≥ h_3 > 2.5·10⁻⁶ > 1e-6`; the
   shipped test needs `h ≤ feasTol`, S:10017-10018), so `converged = within = false` are the honest
@@ -53,7 +99,11 @@ Applied, with EVERY hypothesis met:
 NOT `proj (seq (ι M)) = proj (seq N)` (`extract_prefix` does). So on any run their `M` was pinned
 only from above (`M ≤ 3` here), and the per-stretch bound read from the driver form alone could
 be about an empty range. Both now export it (strengthenings, names kept), and `M = 3` is read from
-their statements (`p5_w2_regime5_combined_reach`, `p5_w2_regime5_fStretch_reach`).
+their statements (`p5_w2_regime5_combined_reach`, `p5_w2_regime5_fStretch_reach`). Since the
+second strengthening (2026-12-18, UNREVIEWED, rider of the 2026-12-18 witness review) they also
+export that every major of `[K₀, N)` other than the stretch ends is a stay and that each stretch
+end commits or resumes, so the 3 erased steps are, from the statements alone, the run's commits
+in `[1, 4)`; the theorems here read only the endpoint equation and are unchanged.
 
 **Single-stretch versus combined.** On the three f-type commits of this prefix the single-stretch
 count applies only on `[2, 3)`: its gate `hsmall` fails at erased points `0` and `1`
@@ -67,7 +117,8 @@ validation rejects zero tolerances). The run is infinite (`d2Z_run`: every major
 budget-lifted idealization `UMajorRef`), converges to the KKT point `(0, 0)` with `λ → -1`
 (`d2Z_honest`), and no iterate is feasible (`h_k > 0`), so `converged = false` is the honest
 reading of the exact test.
-* `extract_hvenCritRun` (`K₀ = 0`): every hypothesis met (`UMajorRef`, EQ-9 with `on = id`,
+* `extract_hvenCritRun` (`K₀ = 0`): every hypothesis met (`UMajorRef`, EQ-9 with `on = id`, held
+  vacuously: the basis is recorded off, `SqpDriverP5Witness2D` header,
   `Δmax < ⊤`, `Δinit < ⊤`, QP-15, `Regime5`). Its erased indices are `ι j = ι 0 + j`
   (`d2Z_iota`); the QP's own map `d2T (ι 0)` conforms at every erased point (`d2Z_conform`), and is
   the QP's own map at every radius where the QP is feasible.
@@ -78,7 +129,10 @@ reading of the exact test.
   index: the rows hold at every point, and at every point the premise `ε ≤ χ` holds for
   `0 < ε ≤ χ_k`, since `χ_k > 0`), L5 (`Δfl = Δmin`), L6 (`γ = ½`, `μ₆ = 1`). The trichotomy's
   first arm (frequently non-f) is FALSE on this run, so its conclusion is the f-arm: `h → 0` and,
-  for every `ε > 0`, f-type steps with `χ < ε` recur, while `χ > 0` everywhere and `χ → 0`.
+  for every `ε > 0`, f-type steps with `χ < ε` recur, while `χ > 0` everywhere and `χ → 0`. The
+  f-arm itself follows from `χ → 0`, which the witness proves directly (2026-12-18, review
+  rider); what the application adds is that the premise `ε ≤ χ_k` is satisfiable on a convergent
+  run and that the first arm is refuted.
 
 ## The rejected-first-trial check (done first; outcome: not available cheaply)
 
@@ -103,7 +157,11 @@ Recorded as a LATER item (a different problem).
 ladder only with `m = 0`); the h-type arm on a convergent tail (switching holds at every radius;
 `h_coh` is never used); a resume (`r_coh'`, the restoration cap only with zero resumes), a stay, an
 undo; the radius floor and growth (the radius stays `1`); the warm keys, B2, SOC, slack reset,
-failure steps, the elastic ladder; at the shipped tolerances, any major past `3`.
+failure steps, the elastic ladder; at the shipped tolerances, any major past `3`. Added
+2026-12-18 (review rider): inequality rows and bounds (`mi = 0`, no box, so complementarity and
+the dual sign are never non-trivial); the equality basis ON, and the Z0 hand-off (the basis is
+recorded off; EQ-9's four clauses hold vacuously, `SqpDriverP5Witness2D`, header); the watchdog;
+scaling.
 
 MODEL statements. Tolerance gaps (PROCESS rule 7): ℝ width (FP-11), ℝ `h` (FP-9), `measV` reads
 `Rd.toR`, exact ℝ arithmetic (the readings are the QP's own in exact arithmetic only), exact ℝ
@@ -232,7 +290,7 @@ theorem d2Sh_extract :
         ¬ Acceptable (cmP.strategy cmP.klvUpdate) (d2ShM 4).K.σA (d2T 1).toCrit.toLS (R.seq j)
           (R.Δstart j * (1 / 2) ^ i)) ∧
       TrialConformN (d2ShM 4) (d2S d2Sh) d2Leaf d2A (fun j => 1 + j) 3 (d2T 1) := by
-  obtain ⟨M, ι, hι0, hιM, hmono, hproj, ⟨T₀, hT₀⟩, hall⟩ :=
+  obtain ⟨M, ι, hι0, hιM, hmono, hproj, -, ⟨T₀, hT₀⟩, hall⟩ :=
     extract_prefix (P := cmP) (d2_valid _ _ _ 4) (WithTop.coe_lt_top _) cm_PK d2_qp14 d2_rs22
       d2_qp15 (d2_init (d2ShM 4) rfl d2Sh) (d2_hnn0 d2Sh) d2Sh_run le_rfl (by norm_num) d2Sh_wd d2Sh_reg
   have hι := d2_iota _ _ _ 4 d2Sh_notZero 4 M hmono hιM hT₀
@@ -412,7 +470,7 @@ theorem d2Sh_iota {M : ℕ} {ι : ℕ → ℕ} (hι0 : ι 0 = 1) (hιM : ι M �
   exact ⟨hM, hιj, fun j hj => d2_conformAt _ _ _ 4 d2Sh_notZero 4 1 j (hιj j hj.le)
     (by rw [hιj (j + 1) hj]; ring) (by omega)⟩
 
-/-- The driver-form erased indices with the exported relation (added 2026-12-18, UNREVIEWED): with
+/-- The driver-form erased indices with the exported relation (added and REVIEWED 2026-12-18): with
 `proj (seq (ι M)) = proj (seq 4)` (exported by `regime5_combined_count` and
 `regime5_fStretch_count` since their correction of 2026-12-18), `M = 3` exactly: the `y`-iterates
 are pairwise distinct, so `ι M = 4`, and `ι M = 1 + M`. -/
@@ -430,7 +488,7 @@ theorem d2Sh_iota_reach {M : ℕ} {ι : ℕ → ℕ} (hι0 : ι 0 = 1) (hιM : �
   omega
 
 /-- **(A) `regime5_combined_count` on the shipped-tolerance prefix, with `M = 3` read from its
-statement** (added 2026-12-18, UNREVIEWED; it applies the form strengthened on 2026-12-18). Every
+statement** (added and REVIEWED 2026-12-18; it applies the form strengthened on 2026-12-18). Every
 hypothesis is met: the run hypotheses of `extract_prefix` (`N = 4`, `K₀ = 1`, `hKN : 1 ≤ 4`,
 QP-15, `Regime5` with `JudgedFin` vacuous: no rejected trial), and, for the map `d2T 1` (the QP's
 own map at the tried radius `Δ = 1`), at every stretch `[a, b)`: `χ ≥ ε = 1/200`,
@@ -455,7 +513,7 @@ theorem p5_w2_regime5_combined_reach :
                   (d2ShM 4).Δmin (1 / 2)))) := by
   have hσ0 : 0 < (d2ShM 4).K.σA := by rw [d2Sh_consts.1]; norm_num
   have hσ1 : (d2ShM 4).K.σA < 1 := by rw [d2Sh_consts.1]; norm_num
-  obtain ⟨M, ι, hι0, hιM, hmono, hproj, hex, hcap, hall⟩ :=
+  obtain ⟨M, ι, hι0, hιM, hmono, hproj, -, hex, hcap, hall⟩ :=
     regime5_combined_count (P := cmP) (d2_valid _ _ _ 4) (WithTop.coe_lt_top _) cm_PK hσ0 hσ1
       d2_qp14 d2_rs22 d2_qp15 (d2_init (d2ShM 4) rfl d2Sh) (d2_hnn0 d2Sh) d2Sh_run le_rfl (by norm_num)
       d2Sh_wd d2Sh_reg
@@ -487,7 +545,7 @@ theorem p5_w2_regime5_combined_reach :
       have := zX_bd (1 + a); nlinarith)
 
 /-- **(A) `regime5_fStretch_count` on the shipped-tolerance prefix, with `M = 3` read from its
-statement** (added 2026-12-18, UNREVIEWED; it applies the form strengthened on 2026-12-18). Every
+statement** (added and REVIEWED 2026-12-18; it applies the form strengthened on 2026-12-18). Every
 hypothesis is met on the stretches `[a, b)` with `2 ≤ a` (erased point `2`, major `3`), the gate
 `hsmall` included; at `a < 2` the gate fails (`d2Sh_gate`: `h ≈ 0.043`, `0.0016`), so the
 single-stretch count does not apply there and the combined count is the bound
@@ -505,7 +563,7 @@ theorem p5_w2_regime5_fStretch_reach :
           (measV (d2S d2Sh (ι a)).ev).φ - 0 := by
   have hσ0 : 0 < (d2ShM 4).K.σA := by rw [d2Sh_consts.1]; norm_num
   have hσ1 : (d2ShM 4).K.σA < 1 := by rw [d2Sh_consts.1]; norm_num
-  obtain ⟨M, ι, hι0, hιM, hmono, hproj, hex, hall⟩ :=
+  obtain ⟨M, ι, hι0, hιM, hmono, hproj, -, hex, hall⟩ :=
     regime5_fStretch_count (P := cmP) (d2_valid _ _ _ 4) (WithTop.coe_lt_top _) cm_PK hσ0 hσ1
       d2_qp14 d2_rs22 d2_qp15 (d2_init (d2ShM 4) rfl d2Sh) (d2_hnn0 d2Sh) d2Sh_run le_rfl (by norm_num)
       d2Sh_wd d2Sh_reg
@@ -541,7 +599,7 @@ theorem p5_w2_regime5_fStretch_reach :
   norm_num [cmP]
 
 /-- **(A) `regime5_combined_count` on the shipped-tolerance prefix** (the HEADLINE on the driver,
-instantiated; added 2026-12-18, UNREVIEWED). Every hypothesis is met, as in
+instantiated; added and REVIEWED 2026-12-18). Every hypothesis is met, as in
 `p5_w2_regime5_combined_reach`, of which this is the weakening `M ≤ 3`, kept as first stated. The
 caveat of the first version (the driver form did not export `proj (seq (ι M)) = proj (seq N)`, so
 `M` was pinned only to `M ≤ 3`) is CLOSED by the correction of 2026-12-18:
@@ -563,7 +621,7 @@ theorem p5_w2_regime5_combined :
   exact ⟨M, ι, hι0, hM.le, hιj, hT, hcap, hall⟩
 
 /-- **(A) `regime5_fStretch_count` on the shipped-tolerance prefix** (instantiated; added
-2026-12-18, UNREVIEWED). Every hypothesis is met on the stretches `[a, b)` with `2 ≤ a` (erased
+and REVIEWED 2026-12-18). Every hypothesis is met on the stretches `[a, b)` with `2 ≤ a` (erased
 point `2`, major `3`), the gate `hsmall` included; at `a < 2` the gate fails (`d2Sh_gate`), so the
 f-stretch count does not apply there and the combined count is the bound. This is the weakening
 `M ≤ 3` of `p5_w2_regime5_fStretch_reach`, kept as first stated; the caveat on `M` of the first
@@ -668,8 +726,8 @@ theorem d2Z_honest :
   refine ⟨zX_tendsto, d2Y_tendsto, zLam_tendsto, z_h_pos, fun k => ?_, d2_step_inside⟩
   have := (d2Y_bd k).1; unfold d2G; positivity
 
-/-- **(B) The tolerance-zero run, extracted and judged by the tail trichotomy** (added 2026-12-18,
-UNREVIEWED). On the infinite budget-lifted run at `qpFeasTol = optTol = feasTol = 0`, every
+/-- **(B) The tolerance-zero run, extracted and judged by the tail trichotomy** (added and REVIEWED
+2026-12-18). On the infinite budget-lifted run at `qpFeasTol = optTol = feasTol = 0`, every
 hypothesis of `extract_hvenCritRun` holds (`K₀ = 0`); the erased indices are `ι j = ι 0 + j`; the
 QP's own map `d2T (ι 0)` conforms; the tail past the last restore is a `CriticalityRun` `C` whose
 points are the erased points `d2Erased (ι 0) (K + k)`; every hypothesis of `sq1_trichotomy_tail`

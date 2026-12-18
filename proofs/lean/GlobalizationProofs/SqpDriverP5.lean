@@ -12,7 +12,7 @@ S = `src/sqp/sqp_solver.cpp`, FC = `src/sqp/globalization/funnel.cpp`.
 
 Witnesses of `extract_prefix`: `SqpDriverZeroTolWitness` (non-vacuity, criticality measure
 identically zero); content witness: `SqpDriverP5Witness2DApply` (`d2Sh_extract`, a
-shipped-tolerance prefix, `M = 3`), added 2026-12-18, UNREVIEWED. Neither has a rejected trial.
+shipped-tolerance prefix, `M = 3`), added and REVIEWED 2026-12-18. Neither has a rejected trial.
 
 ## What is proved
 
@@ -46,6 +46,22 @@ given the constants (`P5-LROWS`). None of these is "proved for the solver".
    by code at S:10893) is a hypothesis of `extract_prefix` (`h15`).
 3. `extract_prefix` gains `hKN : K₀ ≤ N`. Countermodel without it: `N = 0`, `K₀ = 1`, every run
    hypothesis vacuous, while the conclusion `ι 0 = K₀ ∧ ι M ≤ N` forces `K₀ ≤ N`.
+
+## Correction of 2026-12-18 (UNREVIEWED, rider of the 2026-12-18 witness review)
+
+4. `extract_prefix` exports what its erased points are (a strengthening, name kept). Old:
+   `∃ M ι, ι 0 = K₀ ∧ ι M ≤ N ∧ (∀ j < M, ι j < ι (j + 1)) ∧ proj (seq (ι M)) = proj (seq N) ∧
+   (∃ T, …) ∧ ∀ T, …`. New: the same with, after `proj (seq (ι M)) = proj (seq N)`, the conjunct
+   `(∀ j < M, (endLeaf leaf ι j).commits = true ∨ (endLeaf leaf ι j).resumes = true) ∧
+   (∀ j < M, ∀ k, ι j ≤ k → k + 1 < ι (j + 1) → (leaf k).commits = false ∧ (leaf k).resumes = false ∧
+   proj (seq (k + 1)) = proj (seq k)) ∧ (∀ k, ι M ≤ k → k < N → (leaf k).commits = false ∧
+   (leaf k).resumes = false ∧ proj (seq (k + 1)) = proj (seq k))`. Reason: the endpoint equation
+   alone does not say that the erased steps are the run's commits and resumes. With the new
+   conjunct, the last major of each stretch commits or resumes, and every other major of
+   `[K₀, N)` (the non-final majors of each stretch and the majors of `[ι M, N)`) is a stay that
+   moves neither the point nor the width; so the majors of `[K₀, N)` that commit or resume are
+   exactly the `M` majors `ι (j + 1) - 1`. These facts were already proved inside the proof
+   (`stretch_split`, `p5_stay`); the proof now passes them through.
 
 ## Tolerance gaps (PROCESS rule 7)
 
@@ -737,11 +753,18 @@ was judged and rejected; it implies the gated L6 at every `μ₆ > 0`), the carr
 This is `sr2_prefix` (one solve, a fixed budget) with the ladder bookkeeping; under `Regime5`
 there is no undo, so the erasure removes stays only.
 
+**What the erased points are** (exported since correction 4 of 2026-12-18): the last major
+`ι (j + 1) - 1` of each stretch commits or resumes; every other major of `[K₀, N)` (the non-final
+majors of each stretch, and the majors of `[ι M, N)`) is a stay, commits and resumes neither, and
+keeps `proj` (the point and the width); and `proj (seq (ι M)) = proj (seq N)`. So the majors of
+`[K₀, N)` that commit or resume are exactly the `M` end majors.
+
 CONDITIONAL SCHEMA (PROCESS rule 3) on `PK`, QP-14, QP-15, RS-22, `RefConform` and `Regime5`
 ([I], pending `P5-RG5-CENSUS`). The theorem fixes the trial map only at the tried radii; a
-consumer's L-rows are read only there (`SqpDriverP5Count`). Corrections 1-3 of 2026-12-17 (`JudgedFin` in `Regime5`, `h15`,
-`hKN`). Tolerance gaps: ℝ width (FP-11), ℝ `h` (FP-9), `measV` reads `Rd.toR`, exact ℝ halving
-(FP-1); the trial-family reading of the radius; `σA = η` (H1); `FunnelStrategy` only;
+consumer's L-rows are read only there (`SqpDriverP5Count`). Corrections 1-3 of 2026-12-17
+(`JudgedFin` in `Regime5`, `h15`, `hKN`); correction 4 of 2026-12-18 (the exported stays and
+stretch ends; UNREVIEWED, rider of the 2026-12-18 witness review). Tolerance gaps: ℝ width
+(FP-11), ℝ `h` (FP-9), `measV` reads `Rd.toR`, exact ℝ halving (FP-1); the trial-family reading of the radius; `σA = η` (H1); `FunnelStrategy` only;
 production build only. -/
 theorem extract_prefix {P : FunnelParams} {cfg : Cfg} {O : Oracles σ} {seq : ℕ → DState σ}
     {leaf : ℕ → Leaf} {ans : ℕ → Ans σ} {N K₀ : ℕ} (hv : cfg.Valid) (hΔinit : cfg.Δinit < ⊤)
@@ -751,7 +774,13 @@ theorem extract_prefix {P : FunnelParams} {cfg : Cfg} {O : Oracles σ} {seq : �
     (hK : 1 ≤ K₀) (hKN : K₀ ≤ N) (hwd : ∀ k, K₀ ≤ k → k < N → ¬ WdRev cfg (seq k) (ans k))
     (hreg : ∀ k, K₀ ≤ k → k < N → Regime5 cfg (leaf k) (seq k) (ans k)) :
     ∃ (M : ℕ) (ι : ℕ → ℕ), ι 0 = K₀ ∧ ι M ≤ N ∧ (∀ j < M, ι j < ι (j + 1)) ∧
-      proj (seq (ι M)) = proj (seq N) ∧ (∃ T, TrialConformN cfg seq leaf ans ι M T) ∧
+      proj (seq (ι M)) = proj (seq N) ∧
+      ((∀ j < M, (endLeaf leaf ι j).commits = true ∨ (endLeaf leaf ι j).resumes = true) ∧
+        (∀ j < M, ∀ k, ι j ≤ k → k + 1 < ι (j + 1) → (leaf k).commits = false ∧
+          (leaf k).resumes = false ∧ proj (seq (k + 1)) = proj (seq k)) ∧
+        (∀ k, ι M ≤ k → k < N → (leaf k).commits = false ∧ (leaf k).resumes = false ∧
+          proj (seq (k + 1)) = proj (seq k))) ∧
+      (∃ T, TrialConformN cfg seq leaf ans ι M T) ∧
       ∀ T : TrialMap σ, TrialConformN cfg seq leaf ans ι M T →
       ∃ R : CritPrefix P cfg.K.σA T.toCrit M,
         (∀ j ≤ M, R.seq j = ⟨(j, (proj (seq (ι j))).x), (proj (seq (ι j))).s⟩) ∧
@@ -930,7 +959,19 @@ theorem extract_prefix {P : FunnelParams} {cfg : Cfg} {O : Oracles σ} {seq : �
       · show (pick j (rad k)).elim 0 predVal = _
         rw [hpick j hj k h1 h2 (Or.inr hc)]
         simp only [Option.elim, predVal, hl, ↓reduceIte]
-  refine ⟨M, ι, hι0, hιM, hmono, (htailc N hιM le_rfl).symm, ⟨T₀, hconf₀⟩, fun T hT => ?_⟩
+  have hstays : (∀ j < M, (endLeaf leaf ι j).commits = true ∨ (endLeaf leaf ι j).resumes = true) ∧
+      (∀ j < M, ∀ k, ι j ≤ k → k + 1 < ι (j + 1) → (leaf k).commits = false ∧
+        (leaf k).resumes = false ∧ proj (seq (k + 1)) = proj (seq k)) ∧
+      (∀ k, ι M ≤ k → k < N → (leaf k).commits = false ∧ (leaf k).resumes = false ∧
+        proj (seq (k + 1)) = proj (seq k)) := by
+    refine ⟨fun j hj => hend j hj, fun j hj k h1 h2 => ?_, fun k h1 h2 => ?_⟩
+    · obtain ⟨hc, hs⟩ := hst_in j hj k h1 h2
+      exact ⟨hc, hs, (hsty k (le_trans (hιK j hj.le) h1) (hkN j hj k (by omega)) hc hs).1⟩
+    · have hne := htail k h1 h2
+      simp only [isEnd, not_or, Bool.not_eq_true] at hne
+      exact ⟨hne.1, hne.2, (hsty k (le_trans (hιK M le_rfl) h1) h2 hne.1 hne.2).1⟩
+  refine ⟨M, ι, hι0, hιM, hmono, (htailc N hιM le_rfl).symm, hstays, ⟨T₀, hconf₀⟩,
+    fun T hT => ?_⟩
   -- the end major of each stretch
   have hE : ∀ j < M, K₀ ≤ ι (j + 1) - 1 ∧ ι (j + 1) - 1 < N ∧ ι (j + 1) - 1 + 1 = ι (j + 1) ∧
       proj (seq (ι (j + 1) - 1)) = proj (seq (ι j)) ∧

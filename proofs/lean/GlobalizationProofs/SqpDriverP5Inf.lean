@@ -5,13 +5,13 @@ import GlobalizationProofs.FunnelConvergence
 # The SQP driver transition model, P5'd: the infinite extraction and the tail trichotomy
 (pin 907091f84)
 
-Status: **P5'd. PROVED 2026-12-18; REVIEWED 2026-12-18; content witness: the two-variable run (below; the witness itself UNREVIEWED)** (PROCESS rule 2). Statements:
+Status: **P5'd. PROVED 2026-12-18; REVIEWED 2026-12-18; content witness: the two-variable run (below; the witness itself REVIEWED 2026-12-18)** (PROCESS rule 2). Statements:
 `proofs/lean/notes/sqp-driver-p3p5-statements.md` §3.3 as restated in §3.10, with the dated
 corrections in §3.13. Code pin `907091f84`; scope: both experimental radius keys off.
 
 Content witness: `SqpDriverP5Witness2DApply` (`p5_w2_zero_tol`: `extract_hvenCritRun`,
 `HvenCritRun.tail`, `HvenCritRun.tail_seq` and `sq1_trichotomy_tail` on a tolerance-zero
-convergent run with `χ > 0`, `χ → 0`, the rows at `K = 0`), added 2026-12-18, UNREVIEWED.
+convergent run with `χ > 0`, `χ → 0`, the rows at `K = 0`), added and REVIEWED 2026-12-18.
 
 > Stated for the tolerance-zero algorithm (`qpFeasTol = optTol = feasTol = 0`): the zero-step
 > test reads an exact zero step and the convergence test an exact KKT point; floating-point

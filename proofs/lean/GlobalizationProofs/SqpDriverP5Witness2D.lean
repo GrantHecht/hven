@@ -4,10 +4,12 @@ import GlobalizationProofs.SqpDriverP5Inf
 /-!
 # The SQP driver transition model: the two-variable content witness, the run (pin 907091f84)
 
-Status: **witness added 2026-12-18, UNREVIEWED** (PROCESS rule 2). This module builds the run and
-proves the facts the P5 theorems read; `SqpDriverP5Witness2DApply` applies them. No statement is
-changed here. Code pin `907091f84`; scope: both experimental radius keys off. Notes:
-`proofs/lean/notes/sqp-driver-p3p5-statements.md` §3.12, §3.13. Model to follow: the 1-D witness
+Status: **witness added 2026-12-18; REVIEWED 2026-12-18** (PROCESS rule 2; an independent review
+at `d10467ea2`, no blocking finding; its riders are applied in this header, dated 2026-12-18).
+This module builds the run and proves the facts the P5 theorems read;
+`SqpDriverP5Witness2DApply` applies them. No statement is changed here. Code pin `907091f84`;
+scope: both experimental radius keys off. Notes: `proofs/lean/notes/sqp-driver-p3p5-statements.md`
+§3.12, §3.13. Model to follow: the 1-D witness
 `SqpDriverZeroTolWitness`, whose `x`-iteration, multipliers and `pred_x` are reused verbatim
 (`zX`, `zStep`, `zLam`, `zPred`).
 
@@ -23,7 +25,7 @@ in which the L-rows' premise `ε ≤ χ` is met and the counts and the trichotom
 `c'(0, 0) = (1, 0)` (LICQ), `λ* = -1` with `L = f + λc`, and `∇²L = diag(2λ*, 1)` is positive on
 the tangent space `{d_x = 0}` (SOSC).
 
-**The QP readings are the QP's own (exact arithmetic).** The QP of major `k` minimizes
+**The QP readings are the QP's own (exact arithmetic; ARGUED).** The QP of major `k` minimizes
 `g·p + ½ pᵀHp` over `c + c'·p = 0`, `‖p‖∞ ≤ Δ`, with the exact Lagrangian Hessian at the multiplier
 the state holds, `H = diag(2λ_k, 1 + 3y_k²)` (`‖H‖ ≤ 4`). The row fixes
 `p_x = -(x + x²)/(1 + 2x)` (`zStep`); the `y`-part is separate, convex, and its minimizer over
@@ -31,10 +33,18 @@ the state holds, `H = diag(2λ_k, 1 + 3y_k²)` (`‖H‖ ≤ 4`). The row fixes
 tried radius `Δ = 1` the step is unclipped (`|p_y| ≤ y ≤ 1`, `d2Qy_one`), strictly inside the
 radius (`d2_step_inside`), so the answer is `optimal`, `regionLimited = false`. The recorded
 `pred = -(g·p + ½ pᵀHp) = pred_x + m_y` (`d2Pred`; `pred_x = zPred`). The multiplier is the QP's
-own: its `x`-row gives the 1-D recursion `λ_{k+1} = -(1 + 2λ_k p_x)/(1 + 2x_k)` (`zLam`). Iterates:
+own (argued, below): its `x`-row gives the 1-D recursion `λ_{k+1} = -(1 + 2λ_k p_x)/(1 + 2x_k)` (`zLam`). Iterates:
 `x_{k+1} = x_k²/(1 + 2x_k)` and `y_{k+1} = 2y_k³/(1 + 3y_k²)` (Newton, `add_d2Ys`):
 `(1/4, 1) → (1/24, 1/2) → (1/624, 1/7) → (1/390624, 1/182) → …`, positive, halving at least
 (`zX_succ_le`, `d2Y_succ_le`), pairwise distinct (`d2Y_strictAnti`), `→ (0, 0)`.
+
+**Status of the QP answers (2026-12-18, review rider): ARGUED, not proved.** The Lean proves the
+pieces (the row fixes `p_x`, the `y`-step and its bounds, the recorded `pred`, the multiplier
+recursion), but the oracle relation `d2O.qp` is the weakest one the contract rows allow (it does
+not say the answer solves the QP), and the multiplier `zLam` is a DEFINITION, not a proved KKT
+row. An independent hand check with exact fractions confirmed the answers: at each major the step
+is the unique KKT point of the QP, with the Hessian at the state's multiplier as the code builds
+it, and the KKT residuals are exactly `0` at `k = 0..4`.
 
 **The acceptances are f-type** (`d2_judge`): ceiling `h_{k+1} ≤ 5/16 ≤ τ = 100`; switching
 `0.999·h_k² ≤ |p_x| ≤ pred` (as in 1-D, `m_y ≥ 0`); Armijo, since the actual `y`-decrease at the
@@ -47,6 +57,18 @@ polish, SOC off. `converged = within = false`: the shipped test needs `h ≤ fea
 (S:10017-10018) and `h_k > 0` at every state (`z_h_pos`); at a positive `feasTol` this is checked
 per state where it is used (`SqpDriverP5Witness2DApply`, `d2Sh_h`). `resid` (read by no branch: no
 watch is armed) records `max(|1 + λ_k(1 + 2x_k)|, y_k + y_k³, h_k)`.
+
+**The equality basis is recorded OFF (2026-12-18, review rider).** The run records `eqb = false`
+in every state and `eqbB = false`, `eqbRung = none`, `eqbOn = false`, `eqbZ = false` in every
+answer, and EQ-9 is read with `on = id` (`d2_eqb`). At the release the default is ON:
+`equality_basis = true` (`include/hven/sqp/sqp_options.h:398`) and the solve start sets
+`st.eqb.on = opts_.advanced.equality_basis && seam.me() > 0` (S:6302), so with `me = 1` the shipped
+solve starts with the basis on. All four `EqbConform` clauses therefore hold vacuously here:
+`rebuild` and `rung` through the recorded `false`/`none`, `view` and `handOff` through the zero
+step not firing (and `eqbOn = false`). The effect on this run is nil: the one row is independent
+(`c'(x, y) = (1 + 2x, 0) ≠ 0` on the run), so the basis drops nothing and every QP is the one the
+basis-off solve builds (a split that drops nothing leaves every QP byte-identical to off,
+`sqp_options.h:394`).
 
 **The run is parametric in the tolerances** (`d2B ft ot qt`, `cmCfg` with the three tolerances
 replaced; `d2BM … M` with the budget `M`). Its writes read only the zero-step test's
@@ -77,7 +99,9 @@ pins the erased indices the P5 theorems export only existentially.
 ladder only with `m = 0`; a rejected first trial is not available on this problem: see
 `SqpDriverP5Witness2DApply`); the h-type arm (switching holds at every radius); a resume, a stay,
 an undo, the restoration cap, the radius floor and growth; the warm keys, B2, SOC, slack reset,
-failure steps.
+failure steps. Added 2026-12-18 (review rider): inequality rows and bounds (`mi = 0`, no box, so
+complementarity and the dual sign are never non-trivial); the equality basis ON, and the Z0
+hand-off (the basis is recorded off, above); the watchdog; scaling.
 
 MODEL statements. Tolerance gaps (PROCESS rule 7): ℝ width (FP-11), ℝ `h` (FP-9), exact ℝ
 arithmetic (the readings are the QP's own in exact arithmetic only; in IEEE double the iterates
