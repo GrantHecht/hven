@@ -122,7 +122,9 @@ theorem sub_no_resume {cfg : Cfg} {O : Oracles σ} {c : Leaf} {s : DState σ} {r
 hypothesis (its every restoration request is refused). MODEL statement, conditional on `QpBox`,
 `ClampSpec` and `BoxConform` (P3a); FP-6. RESTATED 2026-12-17: `QpBox B εQP S O` and
 `εQP · S ≤ ε` replace the exact `QpBox B O`. Bounds re-pin, Part B (2026-12-18): `hεq : εQP · S ≤
-ε` DROPPED as unused (the commits are clamps, `box_reach_of`); `QpBox` is read for its QP-15. -/
+ε` DROPPED as unused (the commits are clamps, `box_reach_of`); `QpBox` is read for its QP-15.
+`hεt : boxTol cfg ≤ ε` is read only for `ContBox`'s failure-step disjunct, which no major produces
+any more (`runMajor_boxInv`); kept, not needed (disclosed 2026-12-18). -/
 theorem sub_box_reach {B : BoxSig σ} {cfg : Cfg} {O : Oracles σ} {ε εQP S : ℝ} {s₀ s : DState σ}
     (hrole : cfg.role = .sub) (hε : 0 ≤ ε) (hεt : boxTol cfg ≤ ε) (hcl : ClampSpec B)
     (hq : QpBox B εQP S O) (h0 : Init cfg s₀) (hx : InBoxε B ε s₀.x)

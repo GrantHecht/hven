@@ -23,8 +23,10 @@ accepts: the shipped option validation rejects every zero tolerance (`common.opt
 :34`; `qp.feasibility_tol` and `qp.optimality_tol` likewise,
 `include/hven/detail/qp/qp_options_fields.h:57, :64`). The statements here read no tolerance and
 hold at every configuration. At a positive `qpFeasTol` they hold too, but a run in `Regime5` with
-`HonestRL` on its tail does not converge to a point (`regime5_not_converge`, PROVED in
-`SqpDriverP5Zero`, 2026-12-18), so there they speak only of non-convergent runs.
+`HonestRL` on its tail, and the interim [Hyp] `PlainProj` on its tail's plain commits (the Part B
+tree of the bounds re-pin; Part C replaces it by QP-17), does not converge to a point
+(`regime5_not_converge`, PROVED in `SqpDriverP5Zero`, 2026-12-18), so there they speak only of
+non-convergent runs.
 
 ## What is proved
 
@@ -538,9 +540,10 @@ Stated for the tolerance-zero algorithm (`qpFeasTol = optTol = feasTol = 0`): th
 reads an exact zero step and the convergence test an exact KKT point; floating-point arithmetic is
 outside the model. The idealization is mathematical: the shipped option validation rejects zero
 tolerances (`common_options_fields.h:22, :34`; `qp_options_fields.h:57, :64`). At a positive
-`qpFeasTol` it holds too, but a run in its regime with `HonestRL` on its tail does not converge to
-a point (`regime5_not_converge`, PROVED 2026-12-18), so there it speaks only of non-convergent
-runs.
+`qpFeasTol` it holds too, but a run in its regime with `HonestRL` on its tail, and the interim
+[Hyp] `PlainProj` on its tail's plain commits (the Part B tree of the bounds re-pin; Part C
+replaces it by QP-17), does not converge to a point (`regime5_not_converge`, PROVED 2026-12-18),
+so there it speaks only of non-convergent runs.
 
 CONDITIONAL SCHEMA (PROCESS rule 3) on the IDEALIZATION `UMajorRef` (no shipped solve is an
 infinite run), `PK`, QP-15, RS-22, `RefConform`, EQ-9 (`EqbConform`) and `Regime5`

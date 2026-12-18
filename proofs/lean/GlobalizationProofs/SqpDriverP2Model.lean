@@ -954,7 +954,8 @@ theorem p2_z0_once :
 
 /-- **P2-ST2 with Z0 on a one-major stay run** (the Z0 at `cmZE`, `Δ₀ = ½`):
 `stay_run_bounded_count` (`Z = 1`), the restated `stay_run_bounded_sharp` and
-`stay_run_bounded` (conforming majors, QP-14 from `cm_contract`). -/
+`stay_run_bounded` (conforming majors; their `hq : QP_14 O` was dropped as unused at the bounds
+re-pin, 2026-12-18, so QP-14 is not read here). -/
 theorem p2_stay_z0 :
     1 ≤ 4 * (⌊Real.logb 2 (effRadius cmCfg (cmZSeq 0).Δ / cmCfg.Δmin)⌋₊ +
         (if (cmZSeq 0).Δ = ⊤ then 1 else 0) +

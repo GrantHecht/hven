@@ -43,7 +43,7 @@ point `x` (BX-1 holds at every build point, `bx_conform`).
    the 0.2.1 F1 refutation major): one failure-step commit from the interior point `x = ½` with
    the step `1001/2000`, outside its step box `[-½, ½]` by `1/2000 ≤ feasTol`, projected to `½`
    (`predF1 = ½ > 0` passes the gate), judged as an h-accept (`τ⁺ = 101/2`), committed at the clamp
-   `1`, in the box exactly (`f1_projection`, `f1_inBoxTol_witness`). Its own problem: `f(x) = -x`,
+   `1`, in the box exactly (`f1_projection`, `f1_inBox_exact_witness`). Its own problem: `f(x) = -x`,
    `c(x) = 2 - x` (the row's root `x = 2` lies outside the box). NON-DEGENERATE in its projection
    reading and its gate; DEGENERATE in its QP reading: the `iterLimit` answer with that step is
    admitted by the relation, not produced by an engine. The 0.2.1 refutation's numbers (`x = 1`,
@@ -496,8 +496,9 @@ theorem f1_majorAns : MajorAns cfgF f1O (.failureStep (f1J cfgF f1S0 f1A).1 .com
 
 /-- **Non-vacuity of `failureStep_inBox_exact`** on W-B1 (CHANGED at the bounds re-pin, Part B,
 2026-12-18: it was the non-vacuity of the retired `failureStep_inBoxTol` on the 0.2.1 numbers): the
-failure-step commit lands at `σ.clamp (½ + 1001/2000) = 1`, in `[0, 1]` EXACTLY. -/
-theorem f1_inBoxTol_witness : f1S1.x = bpt 1 ∧ InBoxε bxB 0 f1S1.x := by
+failure-step commit lands at `σ.clamp (½ + 1001/2000) = 1`, in `[0, 1]` EXACTLY. RENAMED
+2026-12-18 from `f1_inBoxTol_witness`, whose name had become historical. -/
+theorem f1_inBox_exact_witness : f1S1.x = bpt 1 ∧ InBoxε bxB 0 f1S1.x := by
   have hx : f1S1.x = bpt 1 := by
     show bxSig.clamp ((dispS cfgF f1S0 f1A).x + bpt (1001 / 2000)) = _
     rw [f1_disp.1, f1_clamp]
@@ -509,7 +510,7 @@ by `1/2000 ≤ feasTol` (so `retryable` admits it, BX-2), the projection changes
 projected step is `stepP = ½`, its predicted decrease `predF1 = ½ > 0` passes the gate, the judge
 returns `ACCEPT_H` with `τ⁺ = 101/2`, and the commit lands at `1`. Applied: `stepP_inStep` at
 `δ = feasTol` (non-vacuous: `v` is off its step box; `hne` holds, `-½ ≤ 0 ≤ ½`), `add_stepP`,
-`commitPoint_shape` (its fourth disjunct), `failureStep_inBox_exact` (`f1_inBoxTol_witness`).
+`commitPoint_shape` (its fourth disjunct), `failureStep_inBox_exact` (`f1_inBox_exact_witness`).
 NON-DEGENERATE in its projection reading and its gate; DEGENERATE in its QP reading (the
 `iterLimit` answer with that step is admitted by the relation, not produced by an engine). -/
 theorem f1_projection :
@@ -550,6 +551,11 @@ theorem f1_projection :
   · show ((0 : ℝ) : EReal) ≤ ((1 - 1 / 2 : ℝ) : EReal)
     exact EReal.coe_le_coe_iff.mpr (by norm_num)
   · rw [add_stepP, f1_clamp]
+
+/-- **Non-vacuity of `xTrialB_inBox`** on W-B1 (added 2026-12-18): the unzeroed trial from the
+in-box `x = ½` with the raw step `1001/2000` is in the box exactly. -/
+theorem f1_xTrialB_inBox : InBoxε bxB 0 (xTrialB bxSig false (bpt (1 / 2)) (bpt (1001 / 2000))) :=
+  xTrialB_inBox bx_clamp (bpt_inBox le_rfl (by norm_num) (by norm_num)) false _
 
 /-- **`exact_box_refuted_at_F1_v021`: the 0.2.1 failure-step rule leaves the exact box.**
 HISTORICAL: refutes the v0.2.1 failure-step rule (pin `907091f84`); the rule changed at
@@ -678,6 +684,14 @@ theorem bx_scale {r c : ℝ} (hc0 : 0 ≤ c) (hc1 : c ≤ 1) (h1 : -c ≤ r) (h2
   · show |(((1 - c : ℝ)) : EReal).toReal| ≤ 1
     rw [EReal.toReal_coe]
     exact abs_le.mpr ⟨by linarith, by linarith⟩
+
+/-- **Non-vacuity of `stepP_perturb`** on W-B1 (added 2026-12-18): the projection moves the raw
+step `1001/2000`, off its step box, by at most `feasTol · 1` (here by `1/2000`). -/
+theorem f1_stepP_perturb :
+    ‖bpt (1001 / 2000) - stepP bxSig (bpt (1 / 2)) (bpt (1001 / 2000))‖ ≤ cfgF.feasTol * 1 :=
+  stepP_perturb bx_clampExact (bx_build (1 / 2)) (by norm_num [cfgF, cmCfg]) le_rfl
+    (bx_scale (r := 0) (by norm_num) (by norm_num) (by norm_num) (by norm_num))
+    (inStepRel_of_inStep (by norm_num [cfgF, cmCfg]) le_rfl f1_projection.2.1)
 
 /-- The dispatch admits an optimal answer whose step lies in the step box at a build point in the
 box (RESTATED 2026-12-17: `0 ≤ c ≤ 1`, for the scale). -/

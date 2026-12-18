@@ -1773,7 +1773,8 @@ configuration) NO RUN WHOSE ITERATES CONVERGE TO A POINT SATISFIES THESE HYPOTHE
 test is absolute below step norm 1 (`‖p‖ ≤ qpFeasTol·max(1, ‖p‖)`, S:11590-11592) and the radius
 never falls below its floor `Δmin`, so once the steps vanish they lie strictly inside the radius
 and the test eventually fires, which `RegimeU` excludes (argued, not a Lean theorem; related and
-PROVED since 2026-12-18, under `RegimeNZ` or `Regime5` with `HonestRL` on the tail:
+PROVED since 2026-12-18, under `RegimeNZ` or `Regime5` with `HonestRL` on the tail and, in the
+Part B tree of the bounds re-pin, the interim [Hyp] `PlainProj` on the tail's plain commits:
 `SqpDriverP5Zero.zero_dichotomy_not_converge` and `SqpDriverP5Zero.regime5_not_converge`). The
 conclusion is then informative only on tails whose steps do not vanish, as in the divergent
 witness (`x → ∞`). At tolerance zero (`qpFeasTol = optTol = feasTol = 0`, the mathematical

@@ -70,9 +70,11 @@ basis-off solve builds (a split that drops nothing leaves every QP byte-identica
 * P4 (`p4_zero_tol`): `sr2_unbounded` and `sr2_h_tendsto` on the budget-lifted run (`K₀ = 0`,
   `on = id`; major `k` carries `maxIter = k + 1`, the idealization `UMajorRef`). Every hypothesis
   is proved: `UMajorRef` (`z_run`), `RegimeU` (`z_reg`: no B2 answer, no zero-step commit, no
-  armed commit), EQ-9 (`z_eqb`), `Init`, `HNN`, `PK`, QP-14, RS-22, `0 < σA`, `f` bounded below
-  (`z_fbdd`). The run is a GENUINE CONVERGENT instance: infinite (`z_infinite`), `x_k → 0`
-  (`zX_tendsto`), `h_k → 0` along the whole run (`z_h_tendsto`).
+  armed commit), EQ-9 (`z_eqb`), `Init`, `HNN`, `PK`, RS-22, `0 < σA`, `f` bounded below
+  (`z_fbdd`). QP-14 is no longer a hypothesis (dropped as unused at the bounds re-pin,
+  2026-12-18); `z_qp14` still proves it of the oracles. The run is a GENUINE CONVERGENT
+  instance: infinite (`z_infinite`), `x_k → 0` (`zX_tendsto`), `h_k → 0` along the whole run
+  (`z_h_tendsto`).
 * P5'a (`p5_zero_tol_prefix`, `p5_zero_tol_nonvacuous`): `extract_prefix` on the first `N`
   majors at the fixed budget `maxIter = N` (`K₀ = 1`, `N ≥ 1`, so `hKN` holds), with QP-15
   (`z_qp15`: an optimal answer carries its step) and `Regime5` (`z_reg5`). For `N ≥ 2` the

@@ -1268,7 +1268,6 @@ import GlobalizationProofs
 #print axioms GlobalizationProofs.SqpDriver.f1_g
 #print axioms GlobalizationProofs.SqpDriver.f1_ansOk
 #print axioms GlobalizationProofs.SqpDriver.f1_major
-#print axioms GlobalizationProofs.SqpDriver.f1_inBoxTol_witness
 #print axioms GlobalizationProofs.SqpDriver.bx_rs19
 #print axioms GlobalizationProofs.SqpDriver.bx_boxTol
 #print axioms GlobalizationProofs.SqpDriver.bx_notZero
@@ -1859,3 +1858,6 @@ import GlobalizationProofs
 #print axioms GlobalizationProofs.SqpDriver.p3_exact_repin
 #print axioms GlobalizationProofs.SqpDriver.w_clampExact
 #print axioms GlobalizationProofs.SqpDriver.w_clamp_trial
+#print axioms GlobalizationProofs.SqpDriver.f1_inBox_exact_witness
+#print axioms GlobalizationProofs.SqpDriver.f1_stepP_perturb
+#print axioms GlobalizationProofs.SqpDriver.f1_xTrialB_inBox

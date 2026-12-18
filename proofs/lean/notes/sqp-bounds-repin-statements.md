@@ -108,14 +108,18 @@ departures from the approved text, each stated in place:
    and sits after it in `SqpDriverSr2`; `PlainProj` beside `HonestRL` in `SqpDriverP5Zero`.
    `SqpDriverBoxModel` now imports `SqpDriverSr2` to apply `commitPoint_shape` to W-B1.
 6. **Witness statements.** `f1_judge` states the width with the verdict
-   (`(f1J …).1 = .acceptH ∧ (f1J …).2.2.τ = 101/2`); `f1_inBoxTol_witness` keeps its name and is
-   restated as the non-vacuity of `failureStep_inBox_exact` on W-B1 (`f1S1.x = bpt 1 ∧
-   InBoxε bxB 0 f1S1.x`); `f1_projection` gathers W-B1's readings. `qsV`'s binders are written
-   `_cfg`, `_s` (its Part B value reads neither; the convention of `RS_10`'s `_O`).
+   (`(f1J …).1 = .acceptH ∧ (f1J …).2.2.τ = 101/2`); `f1_inBoxTol_witness` kept its name at the
+   landing and is restated as the non-vacuity of `failureStep_inBox_exact` on W-B1
+   (`f1S1.x = bpt 1 ∧ InBoxε bxB 0 f1S1.x`); it is renamed `f1_inBox_exact_witness` 2026-12-18
+   (item 7). `f1_projection` gathers W-B1's readings. `qsV`'s binders are written `_cfg`, `_s`
+   (its Part B value reads neither; the convention of `RS_10`'s `_O`).
 7. **Retired and renamed** (audit entries removed under PROCESS rule 10): `exact_box_refuted_at_F1`
    (DELETED; restated as the historical `exact_box_refuted_at_F1_v021`, RULE-LEVEL, on the old
    numbers) and `failureStep_inBoxTol` (renamed `failureStep_inBox_exact`, its entry appended).
-   No declaration of either old name remains in the tree.
+   No declaration of either old name remains in the tree. **Renamed 2026-12-18, after the Part B
+   proof review (rider R5):** the witness `f1_inBoxTol_witness` → `f1_inBox_exact_witness` (its
+   old name had become historical; statement unchanged), old entry removed and new entry appended
+   under PROCESS rule 10; no declaration of the old name remains in the tree.
 
 Abbreviations (anchors at `af040ad00` unless marked otherwise; final anchor pass done in the fix
 round, §0.1):
@@ -791,6 +795,13 @@ every resume" says "after every restoration resume".
   Part B, Appendix E.B; its Part A proof review covered the version with `hq`.)
 - New hypothesis `hκ : 0 ≤ κ` (trimmed, rider 1): the shipped `κ = 0.5` (FH) satisfies it;
   `cmK` does (`κ = ½`).
+- **Part A proof review, rider R6 (a Lean witness of the `Mirror` counterexample): DECLINED
+  (2026-12-18).** The counterexample to `member_of_commit_or_resume` without `hm` (§A.4) has a
+  pre-state that is unreachable from `Init` (`Mirror` holds on every reachable state,
+  `mirror_step`), so it is rule-level only. A Lean witness would need a hand-built state with
+  `funnel.full = true` and `fs = none` threaded through `runMajor`'s whole prelude, for a statement
+  that no reachable run can exhibit. The prose counterexample, with its numbers (`τ = 1/100`, the
+  committed `h = ½`), is in §A.4 and in the theorem's docstring.
 
 ---
 
@@ -1480,6 +1491,8 @@ then fire (rider 5: the draft's "major 0 only" is not established for an off-box
 - **`boxTol`, `runTol`**: kept, relabelled "the 0.2.1 tolerances": at `af040ad00` the exact box
   holds, and they are upper bounds read only by the unchanged ε-statements.
 - **`failureStep_inBoxTol`**: renamed (B.4).
+- **`f1_inBoxTol_witness`**: renamed `f1_inBox_exact_witness` (2026-12-18, Part B proof review
+  rider R5; statement unchanged, B.7), audit entry moved under PROCESS rule 10.
 - **The P3 "box FINDING"** (notes `sqp-driver-p3p5-statements.md` §1.12) stays true of the
   engines and is now irrelevant to the commits.
 
@@ -1520,9 +1533,13 @@ then fire (rider 5: the draft's "major 0 only" is not established for an off-box
 
   Applied: `failureStep_inBox_exact`, `stepP_inStep` at `δ = feasTol` (non-vacuous: `v` is off
   its step box, `Chg` holds; `hne` holds, `−½ ≤ 0 ≤ ½`), `add_stepP`, `commitPoint_shape` (its
-  fourth disjunct). The witness lemmas `f1S0`, `f1Qs`, `f1A`, `f1S1`, `f1_prelude`, `f1_disp`,
-  `f1_judge`, `f1_pfail`, `f1_g`, `f1_ansOk`, `f1_major`, `f1_inBoxTol_witness` (renamed to the
-  non-vacuity of `failureStep_inBox_exact`) are rebuilt on these numbers (§E). Non-degenerate in
+  fourth disjunct); added 2026-12-18 (Part B proof review, rider R7), `stepP_perturb` at
+  `ε = feasTol`, `S = 1` (`f1_stepP_perturb`: the projection moves the off-box step by
+  `1/2000 ≤ feasTol`) and `xTrialB_inBox` on its clamp branch (`f1_xTrialB_inBox`). The witness
+  lemmas `f1S0`, `f1Qs`, `f1A`, `f1S1`, `f1_prelude`, `f1_disp`, `f1_judge`, `f1_pfail`, `f1_g`,
+  `f1_ansOk`, `f1_major`, `f1_inBoxTol_witness` (restated as the non-vacuity of
+  `failureStep_inBox_exact`; renamed `f1_inBox_exact_witness` 2026-12-18) are rebuilt on these
+  numbers (§E). Non-degenerate in
   its projection reading and its gate; DEGENERATE in its QP reading (the `iterLimit` answer with
   that step is admitted by the relation, not produced by an engine).
 - **`SqpDriverDepth1Model` (`wSig`, `[0, 1] × [0, +∞)`).** The sub-major's step lies inside the
@@ -2196,19 +2213,20 @@ Each is stated in full where it is applied. The list has **14 items** (count cor
 
 | | Part A | Part B | Part C | Total |
 |---|---|---|---|---|
-| New theorems | 20 (the 15 of the first draft; `reductionArm_of_memberF`, `reduction_theorem1_floor`, `resumeStep_reductionArmF`, `resumeStep_reductionArmF_runLS`; the witness `p4_floor_active`); landed 2026-12-18 with 15 witness lemmas more (`p4_floor_active_apply` and the 14 helpers of W-A1, §A.5): 35 new audit entries | 11; landed 2026-12-18 (PROVED) with 23 more: `failureStep_inBox_exact` (the rename), `exact_box_refuted_at_F1_v021`, and 21 helpers and witness lemmas (the Part B paragraph, item 4): 34 new audit entries | 9 (the 8 of the first draft; `plainProj_of_qp17`) | 40 (55 with Part A's witness lemmas; 78 with Part B's landing entries) |
-| Changed theorems (statement text) | 4 (`resumeStep_widens`, `regime5_combined_count`, `hvenResume_cases`, `resto_shape`) | 32 (`accept_inBox`, `accept_inBox_exact`, `failureStep_inBoxTol` → `failureStep_inBox_exact`, `box_reach_exact`, `xT_inBox`, `accept_inBox_of`, `pipe_xT`, `vOut_plain`, `vOut_plainS`, `vOut_zero`, `v1_accepts_step`, `verdictPipe_xT`, `qsE_pred_none`, `p5_reject`, `prefix_core`, `vOut_zeroStep`, `plain_commit_step`, `zero_step_leaf`, `plain_commit_step_floor_core`, `plain_commit_step_floor`, `plain_commit_move`, `sr2_zero_dichotomy`, `zero_dichotomy_not_converge`, `regime5_not_converge`, the four `major_*_iff`; the B5 witness lemmas `f1_g`, `f1_judge`, `f1_major`, `f1_inBoxTol_witness`); at the landing (2026-12-18) 36 more statements lose an unused hypothesis (Appendix E.B: 24 `hq : QP_14 O` beyond the 4 above that also drop it, among them `accept_has_step` and Part A's `regime5_combined_count`; the 4 internal `runMajor_box` family; 8 `hεq`), and the new `stepP_inStep` drops `hδ` | 16 re-changed: 7 interim forms (`zero_step_leaf`, `plain_commit_step_floor_core`, `plain_commit_step_floor`, `plain_commit_move`, `sr2_zero_dichotomy`, `zero_dichotomy_not_converge`, `regime5_not_converge`: Part B's interim forms restated again) and 9 **restated by Part C** (rider R1, 2026-12-18; no new interface name): `pipe_xT`, `vOut_plain`, `vOut_plainS`, `vOut_zero`, `v1_accepts_step`, `verdictPipe_xT`, `vOut_zeroStep`, `plain_commit_step` (all in Part B's list) and `major_eqbHandoffZero_iff` (not changed by Part B) | 37 distinct (36 before rider R1) |
-| Changed in meaning only, named in §A/§B | 8 (`sq1_combined_count`, `sq1_combined_bound`, the three `sr2_tail_*`, `extract_hvenCritRun`, the two `sqp_capped_resume_outcome_*`) | 0 | 0 | 8 (all 49 in §E) |
-| Retired (restated or replaced) | 2 (`resumeStep_reductionArm`, `resumeStep_reductionArm_runLS`; DELETED at the Part A landing, audit entries removed) | 1 (`exact_box_refuted_at_F1` → `exact_box_refuted_at_F1_v021`; DELETED at the Part B landing, audit entry removed), and the rename `failureStep_inBoxTol` → `failureStep_inBox_exact` (old entry removed, new appended) | 0 | 3 |
+| New theorems | 20 (the 15 of the first draft; `reductionArm_of_memberF`, `reduction_theorem1_floor`, `resumeStep_reductionArmF`, `resumeStep_reductionArmF_runLS`; the witness `p4_floor_active`); landed 2026-12-18 with 15 witness lemmas more (`p4_floor_active_apply` and the 14 helpers of W-A1, §A.5): 35 new audit entries | 11; landed 2026-12-18 (PROVED) with 23 more: `failureStep_inBox_exact` (the rename), `exact_box_refuted_at_F1_v021`, and 21 helpers and witness lemmas (the Part B paragraph, item 4): 34 new audit entries; 2026-12-18, after the Part B proof review, 3 more audit entries: the renamed `f1_inBox_exact_witness` (rider R5) and the witnesses `f1_stepP_perturb`, `f1_xTrialB_inBox` (rider R7) | 9 (the 8 of the first draft; `plainProj_of_qp17`) | 40 (55 with Part A's witness lemmas; 78 with Part B's landing entries; 80 with the two rider R7 witnesses of 2026-12-18) |
+| Changed theorems (statement text) | 4 (`resumeStep_widens`, `regime5_combined_count`, `hvenResume_cases`, `resto_shape`) | 31 (`accept_inBox`, `accept_inBox_exact`, `failureStep_inBoxTol` → `failureStep_inBox_exact`, `box_reach_exact`, `xT_inBox`, `accept_inBox_of`, `pipe_xT`, `vOut_plain`, `vOut_plainS`, `vOut_zero`, `v1_accepts_step`, `verdictPipe_xT`, `qsE_pred_none`, `p5_reject`, `prefix_core`, `vOut_zeroStep`, `plain_commit_step`, `zero_step_leaf`, `plain_commit_step_floor_core`, `plain_commit_step_floor`, `plain_commit_move`, `sr2_zero_dichotomy`, `zero_dichotomy_not_converge`, `regime5_not_converge`, the four `major_*_iff`; the B5 witness lemmas `f1_disp`, `f1_judge`, `f1_inBoxTol_witness`; corrected 2026-12-18 after the Part B proof review, rider R5: 32 → 31, `f1_disp` added (its text changed and was not declared) and `f1_g`, `f1_major` moved to the meaning-only row (their text is unchanged)); at the landing (2026-12-18) 36 more statements lose an unused hypothesis (Appendix E.B: 24 `hq : QP_14 O` beyond the 4 above that also drop it, among them `accept_has_step` and Part A's `regime5_combined_count`; the 4 internal `runMajor_box` family; 8 `hεq`), and the new `stepP_inStep` drops `hδ` | 16 re-changed: 7 interim forms (`zero_step_leaf`, `plain_commit_step_floor_core`, `plain_commit_step_floor`, `plain_commit_move`, `sr2_zero_dichotomy`, `zero_dichotomy_not_converge`, `regime5_not_converge`: Part B's interim forms restated again) and 9 **restated by Part C** (rider R1, 2026-12-18; no new interface name): `pipe_xT`, `vOut_plain`, `vOut_plainS`, `vOut_zero`, `v1_accepts_step`, `verdictPipe_xT`, `vOut_zeroStep`, `plain_commit_step` (all in Part B's list) and `major_eqbHandoffZero_iff` (not changed by Part B) | 36 distinct (37 before the R5 correction of 2026-12-18; 36 before rider R1) |
+| Changed in meaning only, named in §A/§B | 8 (`sq1_combined_count`, `sq1_combined_bound`, the three `sr2_tail_*`, `extract_hvenCritRun`, the two `sqp_capped_resume_outcome_*`) | 2 (the B5 witness lemmas `f1_g`, `f1_major`: text unchanged, they now read the B5 numbers; reclassified from changed 2026-12-18, rider R5) | 0 | 10 (all 51 in §E) |
+| Retired (restated or replaced) | 2 (`resumeStep_reductionArm`, `resumeStep_reductionArm_runLS`; DELETED at the Part A landing, audit entries removed) | 1 (`exact_box_refuted_at_F1` → `exact_box_refuted_at_F1_v021`; DELETED at the Part B landing, audit entry removed), and the renames `failureStep_inBoxTol` → `failureStep_inBox_exact` (old entry removed, new appended) and, 2026-12-18 after the Part B proof review (rider R5), `f1_inBoxTol_witness` → `f1_inBox_exact_witness` (statement unchanged; old entry removed, new appended) | 0 | 3 |
 | Relabelled theorems | 10 (`gate_rebase_bound`, `gate_contract`, `gate_widen_iff`, `gate_uniform_iff`, `clamp_gate`, `flCut_gate`, `flCut_gate_eq`, `gate_implies_klvExit` as facts of Eq. (13) alone; `reduction_run_never_widens`, `reduction_theorem1` as the 0.2.1 resume) | 2 (`box_reach_boxTol`, `hFull_le_reach`, superseded) | 0 | 12 |
 | New definitions | 4 (`admit`, `floorRebase`, `ReductionArmF`, `Member`) | 7 (`stepP`, `Chg`, `ClampExact`, `xTrialB`, `qsV`, `RS_23`, the interim `PlainProj`) and 4 `Ans` fields; at the landing the helper definition `OutInv` | as C.6 | — |
 | Changed definitions | 6 (`resumeState`, `ResumeStep`, `HvenResume`, `CritPrefix`, `HvenCritRun`, `ResW`) | 13 (`mainCtx`, `F1gate`, `f1Ctx`, `verdictPipe`, `Major`, `finish`, `brNF`, `AnsOk`, `BoxConform`, `ConformAt`, `trialVal`, `predVal`, `HonestRL`) and the witness state `f1S1` | as C.6 | — |
 | Relabelled definitions | 1 (`ReductionArm`, the 0.2.1 arm) | 3 (`EngineExactBox`, `boxTol`, `runTol`) | 0 | 4 |
 
-By class, the 77 distinct new and changed theorems (76 before rider R1 added
-`major_eqbHandoffZero_iff`): **PROVED-later 64**; **conditional for the interim 3**
-(`plain_commit_step_floor_core`, `plain_commit_step_floor`, `plain_commit_move`: unconditional
-statements that, in the Part B tree, carry the undischarged interim [Hyp] `PlainProj` until Part
+By class, the 76 distinct new and changed theorems (77 before the R5 correction of 2026-12-18,
+which added `f1_disp` and moved `f1_g`, `f1_major` to meaning-only; 76 before rider R1 added
+`major_eqbHandoffZero_iff`): **PROVED-later 63** (64 before the R5 correction); **conditional for
+the interim 3** (`plain_commit_step_floor_core`, `plain_commit_step_floor`, `plain_commit_move`:
+unconditional statements that, in the Part B tree, carry the undischarged interim [Hyp] `PlainProj` until Part
 C replaces it by QP-17; counted separately, rider R2, 2026-12-18; they were among the 66
 PROVED-later before); **[C] 10**
 (`regime5_combined_count`, `box_reach_exact`, `h_eq_full_reach`, `rgB2_reach`,
@@ -2284,11 +2302,16 @@ under U and named in the note column. Every row is in Appendix E.A.
 | **All** | **935** | **524 groups = 481 declarations + 6 module docstrings (37 docstring groups merged into their declarations)** |
 
 The 481 declarations by class: **unchanged 262** (of which 33 carry a docstring edit or relabel),
-**changed 55** (20 definitions, 35 theorems), **meaning-only 49**, **proof-only 112**, **retired 3**
+**changed 53** (20 definitions, 33 theorems), **meaning-only 51**, **proof-only 112**, **retired 3**
 (`resumeStep_reductionArm`, `resumeStep_reductionArm_runLS`, `exact_box_refuted_at_F1`). Restated
 statements that no definition change forces (the sheet's own choices, e.g. `box_reach_exact`
 dropping `EngineExactBox`, `accept_inBox_exact`) are in §B and counted in D.4; the grep reaches
-`accept_inBox_exact` through `accept_inBox_of`.
+`accept_inBox_exact` through `accept_inBox_of`. **Corrected 2026-12-18 (Part B proof review, rider
+R5):** `f1_g` and `f1_major` were classified changed; their text is unchanged at the landing and
+they read the B5 numbers only through `f1S1`, `f1A` and `f1_disp`, so they are meaning-only (the
+totals above and their rows in Appendix E.A are reclassified). `f1_disp`, which no pass of E.0
+matched, changed in text (its point `bpt 1` became `bpt (1 / 2)`); it is declared in E.2 and
+counted in D.4, outside the 481.
 
 ### E.2 Every changed or retired declaration, and where its OLD and NEW text is
 
@@ -2325,7 +2348,8 @@ dropping `EngineExactBox`, `accept_inBox_exact`) are in §B and counted in D.4; 
 | `vOut_zeroStep`, `plain_commit_step` | P5Zero:144-147, 238-240 | B | §B.4 | B4 |
 | `zero_step_leaf` (interim B form) | P5Zero:176-183 | B, then C | §B.4, §C.3 | **no** (as a Part B item) |
 | `plain_commit_step_floor_core`, `plain_commit_step_floor`, `plain_commit_move`, `sr2_zero_dichotomy`, `zero_dichotomy_not_converge`, `regime5_not_converge` | P5Zero:280-315, 331-341, 380-384, 453-462, 594-603 | B, then C | §B.4 (`PlainProj`), §C.3 (`h17`) | D3, D4: quarantine note; the other four **no** |
-| `f1S1`, `f1_g`, `f1_judge`, `f1_major`, `f1_inBoxTol_witness` (the B5 witness) | BoxModel:333-477 | B | §B.7 | B5 |
+| `f1S1`, `f1_judge`, `f1_inBoxTol_witness` (the B5 witness; the last renamed `f1_inBox_exact_witness` 2026-12-18) | BoxModel:333-477 | B | §B.7 | B5 |
+| `f1_disp` (the B5 witness's dispatch point `bpt 1` → `bpt (1 / 2)`; added 2026-12-18, rider R5: its text changed and was not declared) | BoxModel:376-379 | B | §B.7 | **no** |
 | `exact_box_refuted_at_F1` (retired) | BoxModel:458-473 | B | §B.6 | sheet |
 
 The review's examples, each found by the passes: `resumeStep_reductionArm` (Sr2:1114) and `_runLS`
@@ -2341,9 +2365,10 @@ the `let` copy in `extract_prefix` (P5:918-924) proof text; `vOut_zeroStep` (P5Z
 
 ### E.3 What the meaning-only and proof-only classes contain
 
-- **Meaning-only (49).** The relations and statements that read a changed definition without
-  restating it: the pipeline's readers (`firstV`, `vOut`, `commitState`, `f1J`, `F1judged`,
-  `brVerdict`, `restoReq`, `runMajor`, `JudgedFin`, `p5_commit`, `F1v_tau`, `socCtxOf`,
+- **Meaning-only (51).** The relations and statements that read a changed definition without
+  restating it (and, reclassified 2026-12-18, rider R5, the B5 witness lemmas `f1_g` and
+  `f1_major`, whose text is unchanged): the pipeline's readers (`firstV`, `vOut`, `commitState`,
+  `f1J`, `F1judged`, `brVerdict`, `restoReq`, `runMajor`, `JudgedFin`, `p5_commit`, `F1v_tau`, `socCtxOf`,
   `srCtxOf`, the four `major_*_iff` of the verdict leaves, `sound_verdict`, `cont_shape`), the
   resume's readers (`restoStep`, `sr2_major_post`, `sr2_major`, `sr2_prefix`, `sr2_unbounded`,
   `sr2_h_tendsto`, the three `sr2_tail_*`, `p4_sr2_major_run`, `p4_lifted`, `p4_prefix_run`,
@@ -2667,7 +2692,7 @@ declaration's hits in its file at `54f1caf19`.
 | SqpDriverBoxModel | `bx_conform` | 321 | `BoxConform` | P | B | prove the restated `AnsOk`/`BoxConform` (7th conjunct BX-8; `b2out`; `sr` on `xTrialB`) |
 | SqpDriverBoxModel | `f1_judge` | 388 | `f1Ctx` | C | B | the F1 witness major on the B5 numbers (acceptH at `x = 1/2`) |
 | SqpDriverBoxModel | `f1_ansOk` | 407 | `AnsOk` | P | B | prove the restated `AnsOk`/`BoxConform` (7th conjunct BX-8; `b2out`; `sr` on `xTrialB`) |
-| SqpDriverBoxModel | `f1_major` | 436 | `AnsOk` | C | B | the F1 witness major on the B5 numbers (acceptH at `x = 1/2`) |
+| SqpDriverBoxModel | `f1_major` | 436 | `AnsOk` | M | B | the F1 witness major on the B5 numbers (acceptH at `x = 1/2`); reclassified C → M 2026-12-18 (rider R5): text unchanged |
 | SqpDriverBoxModel | `bx_e2` | 610,616 | `AnsOk`, `BoxConform` | P | B | prove the restated `AnsOk`/`BoxConform` (7th conjunct BX-8; `b2out`; `sr` on `xTrialB`) |
 | SqpDriverBoxModel | `bx_ansOk0` | 662 | `AnsOk` | P | B | prove the restated `AnsOk`/`BoxConform` (7th conjunct BX-8; `b2out`; `sr` on `xTrialB`) |
 | SqpDriverBoxModel | `bx_ansOk1` | 720 | `AnsOk` | P | B | prove the restated `AnsOk`/`BoxConform` (7th conjunct BX-8; `b2out`; `sr` on `xTrialB`) |
@@ -2856,9 +2881,9 @@ declaration's hits in its file at `54f1caf19`.
 | SqpDriverBox | `accept_inBox_exact` | 1062 | `accept_inBox_of` | C | B | sheet B.4 |
 | SqpDriverBox | `failureStep_inBoxTol` | 1076 | `finish` | C | B | renamed `failureStep_inBox_exact` (sheet B.4) |
 | SqpDriverBox | `rollback_inBox` | 1096 | `finish` | U | - | carry `Major`; `rollback_inBox` re-runs the `finish` case split on rollback leaves only |
-| SqpDriverBoxModel | `f1_g` | 405 | `f1_judge` | C | B | the F1 witness gate on the B5 numbers (`predF1 = 1/2 > 0`) |
+| SqpDriverBoxModel | `f1_g` | 405 | `f1_judge` | M | B | the F1 witness gate on the B5 numbers (`predF1 = 1/2 > 0`); reclassified C → M 2026-12-18 (rider R5): text unchanged |
 | SqpDriverBoxModel | `exact_box_refuted_at_F1` | 463,466,467 | `f1S1`, `f1_major` | R | B | restated as `exact_box_refuted_at_F1_v021` (sheet B.6) |
-| SqpDriverBoxModel | `f1_inBoxTol_witness` | 476,477 | `f1S1`, `f1_major`, `failureStep_inBoxTol` | C | B | becomes the non-vacuity of `failureStep_inBox_exact` on the B5 witness |
+| SqpDriverBoxModel | `f1_inBoxTol_witness` | 476,477 | `f1S1`, `f1_major`, `failureStep_inBoxTol` | C | B | becomes the non-vacuity of `failureStep_inBox_exact` on the B5 witness; renamed `f1_inBox_exact_witness` 2026-12-18 (rider R5) |
 | SqpDriverBoxModel | `bx_vOut0` | 657 | `vOut_plain` | P | B | read the restated `vOut_plain` |
 | SqpDriverBoxModel | `bx_major1` | 748 | `vOut_plain` | P | B | read the restated `vOut_plain` |
 | SqpDriverBoxModel | `p3_commit_sites` | 1103,1104,1105 | `Major`, `accept_inBox` | P | B | apply the restated `accept_inBox`/`accept_inBox_exact`/`box_reach_exact` |

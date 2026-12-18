@@ -2161,15 +2161,22 @@ reading `Rd.toR`, exact ℝ halving (FP-1), the trial-family reading of the radi
   `BoxInv` (the iterate and both snapshots in the ε-box), the engine tolerance
   `epsQP = max(10·qpFeasTol, 0.1·sqpFeasTol)` (`1e-7` at the defaults, `epsQP_default`). One
   theorem per commit site: `accept_inBox` (within `εQP·S` after A1-A6), `failureStep_inBoxTol`
-  (`feasTol` after F1), `rollback_inBox`, `resume_inBox`. The invariant over the 26 constructors:
+  (`feasTol` after F1; renamed `failureStep_inBox_exact` at the bounds re-pin, 2026-12-18, where
+  it states the exact box), `rollback_inBox`, `resume_inBox`. The invariant over the 26 constructors:
   `box_step`, `box_term`, `box_reach`, `box_reach_boxTol`, `box_run_prefix`, at the run tolerance
-  `runTol cfg εQP S = max(boxTol cfg, εQP·S)`; `hFull_le_reach`. The exact box only under
-  `EngineExactBox` (`accept_inBox_exact`, `box_reach_exact`). Named hypotheses: `QpBox` (QP-3,
+  `runTol cfg εQP S = max(boxTol cfg, εQP·S)`; `hFull_le_reach`. At `907091f84` the exact box
+  held only under `EngineExactBox` (`accept_inBox_exact`, `box_reach_exact`). **Current state
+  (bounds re-pin, Part B, PROVED 2026-12-18, pin `af040ad00`):** every commit is a clamp (BX-6),
+  so `accept_inBox_exact`, `failureStep_inBox_exact` and `box_reach_exact` state the exact box
+  without `EngineExactBox` (`box_reach_exact` along every run from an in-box start); the
+  ε-statements above are kept as the 0.2.1 statements (`box_reach_boxTol` and `hFull_le_reach`
+  relabelled SUPERSEDED). Named hypotheses: `QpBox` (QP-3,
   EL-5, SOC-6 relative at `εQP`, QP-15 [R]), `StepScale` (the scale bound `S`; not assertable as a
   universal, read by the QP-3 TRACE), RS-19 (discharged by P3b), `BoxConform` (BX-1..BX-5, [R]),
   `ClampSpec` (BX-3, [R]); QP-3 on the SSN tier's own answer is [I], at `max(εQP, fb_tol)`. All
   three `qp_mode` values and both `hessian_mode` values are in scope, at
-  `elastic_rung_engine = kWalk` (scope above). FINDING: the driver commits
+  `elastic_rung_engine = kWalk` (scope above). FINDING (at `907091f84`; resolved at `af040ad00`,
+  where every trial is projected onto the box, BX-6): the driver commits
   `x + v` without projecting onto the box, and an optimal step may sit off the step box by
   `εQP·max(1, |bound|, ‖x_QP‖∞)`; the exact box at a commit is not a code fact (trace
   BOX-COMMIT; a code clamp is registered for a later release).
@@ -2177,7 +2184,11 @@ reading `Rd.toR`, exact ℝ halving (FP-1), the trial-family reading of the radi
   box `[0, 1]` with the componentwise clamp: the five-major P2 run in the box at the positive run
   tolerance `εQP = 10⁻⁴`, a rollback and a terminal major; every P3a theorem above is applied.
   `exact_box_refuted_at_F1`: the exact box fails after a failure-step commit even with exact
-  engines (RULE-LEVEL, not reproduced on an engine; DEGENERATE in its QP reading). Not exercised
+  engines (RULE-LEVEL, not reproduced on an engine; DEGENERATE in its QP reading). At the bounds
+  re-pin (2026-12-18) it is DELETED, its conclusion false of the re-pinned model, and restated as
+  the historical `exact_box_refuted_at_F1_v021` (a refutation of the 0.2.1 failure-step rule,
+  RULE-LEVEL); the F1 witness is rebuilt on a partially clamped step and lands in the box
+  exactly (`f1_inBox_exact_witness`). Not exercised
   (header list): the warm full-step mode, a B2 move, E3 and SOC commits, a step off the step box
   within `εQP`, a magnitude `m > ‖v‖∞`, `kLbfgsDamped`, `kSsn`/`kIpqp`, the slack reset, an
   infinite bound.
@@ -2287,8 +2298,9 @@ reading `Rd.toR`, exact ℝ halving (FP-1), the trial-family reading of the radi
   Rg-B2, Rg-Z, Rg-RA, Rg-FS, `Regime5`, `JudgedFin`, `HonestRL`, the zero-step terminal readings,
   `StepScale`, `EngineExactBox` (only where named), QP-3 on the SSN tier's own answer, the L-rows'
   tried-radius equivalence, `hU`, `hmem`, `UMajorRef`; Q4 and QP-4 are used by nothing; K2 is not
-  discharged by design. Disclosed gaps: FP-6, the off-box commit FINDING,
-  `exact_box_refuted_at_F1` (rule level), the radius keys off, the caller step limit off, the
+  discharged by design. Disclosed gaps: FP-6, the off-box commit FINDING (of `907091f84`;
+  resolved at `af040ad00`), `exact_box_refuted_at_F1` (rule level; at `af040ad00` the historical
+  `exact_box_refuted_at_F1_v021`), the radius keys off, the caller step limit off, the
   tolerance-zero idealization.
 - Audit: `globalization-axioms.txt` 985 → 1591 entries across P3-P5, the 985 earlier entries a
   byte-identical prefix; `axioms.txt` and `qp-kernel-axioms.txt` unchanged; axioms

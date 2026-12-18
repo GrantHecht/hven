@@ -687,9 +687,11 @@ transcribed `restoStep`, listed here for completeness; no oracle constraint. -/
 def RS_10 {σ : Sig} (_O : Oracles σ) : Prop := True
 
 /-- The contract: the conjunction of the rows the P1 model encodes (QP-14 added in the P1 long
-push; `runMajor_sound` assumes QP-14 alone, nothing else of it). Rows of the sheets that only
-HELD phases consume (QP-3, QP-4, EL-5, SOC-6, SO-*, RS-17 for the depth-1 recursion) are not
-encoded here; they are added when P3/P5 re-open. Permission rows (QP-11, EV-9, EQ-8, ENV-9,
+push; `runMajor_sound` assumed QP-14 alone of it until the bounds re-pin, Part B, 2026-12-18,
+where BX-8 replaced it and `hq : QP_14 O` was dropped as unused: no theorem assumes QP-14 now, and
+it stays a conjunct as a row of the sheet). Rows of the sheets that only HELD phases consume
+(QP-3, QP-4, EL-5, SOC-6, SO-*, RS-17 for the depth-1 recursion) are not encoded here; they are
+added when P3/P5 re-open. Permission rows (QP-11, EV-9, EQ-8, ENV-9,
 RS-18) are the absence of constraints. -/
 def Oracles.Contract {σ : Sig} (O : Oracles σ) : Prop :=
   QP_1 O ∧ EL_4 O ∧ EL_6 O ∧ SOC_4 O ∧ EV_2 O ∧ QP_14 O

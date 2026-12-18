@@ -1372,7 +1372,9 @@ theorem resume_inBox_exact {c : Leaf} {s s' : DState σ} (hr : RS_23 B O)
 /-! ## 11. The invariant -/
 
 /-- The one-major invariant under RS-19 or the sub-driver role. (Bounds re-pin, Part B,
-2026-12-18: `hq : QpStepIn B η O` and `hηε : η ≤ ε` DROPPED as unused, with `runMajor_box`'s.) -/
+2026-12-18: `hq : QpStepIn B η O` and `hηε : η ≤ ε` DROPPED as unused, with `runMajor_box`'s.)
+`hεt : boxTol cfg ≤ ε` is read only for `ContBox`'s failure-step disjunct, which no major produces
+any more (`runMajor_boxInv`); kept, not needed (disclosed 2026-12-18). -/
 theorem box_step_of {ε : ℝ} {c : Leaf} {s s' : DState σ} (hε : 0 ≤ ε) (hεt : boxTol cfg ≤ ε)
     (hcl : ClampSpec B) (h15 : QP_15 O)
     (hr : RS_19 B ε O ∨ cfg.role = .sub)
@@ -1386,11 +1388,13 @@ theorem box_step_of {ε : ℝ} {c : Leaf} {s s' : DState σ} (hε : 0 ≤ ε) (h
     exact inBoxε_mono (this ▸ hεt) h
 
 /-- **`box_step`: every continuing major keeps the invariant** (the 26 constructors) at every
-`ε ≥ boxTol cfg` (the failure step). MODEL statement, CONDITIONAL SCHEMA (PROCESS rule 3) on
+`ε ≥ boxTol cfg`. MODEL statement, CONDITIONAL SCHEMA (PROCESS rule 3) on
 `QpBox` (read for its QP-15 at the bounds re-pin), RS-19 (P3b), `ClampSpec` and `BoxConform`
 ([R]). RESTATED 2026-12-17: `QpBox B εQP S O` and `εQP · S ≤ ε` replaced the exact `QpBox B O`.
 Bounds re-pin, Part B (2026-12-18): `hεq : εQP · S ≤ ε` DROPPED as unused (every commit is a clamp
-or the post-dispatch point). Gaps: B-G1, B-G3, `feasTol` absolute, the effective box. -/
+or the post-dispatch point). `hεt : boxTol cfg ≤ ε` is read only for `ContBox`'s failure-step
+disjunct, which no major produces any more (`runMajor_boxInv`); kept, not needed (disclosed
+2026-12-18). Gaps: B-G1, B-G3, `feasTol` absolute, the effective box. -/
 theorem box_step {ε εQP S : ℝ} {c : Leaf} {s s' : DState σ} (hε : 0 ≤ ε) (hεt : boxTol cfg ≤ ε)
     (hcl : ClampSpec B) (hq : QpBox B εQP S O) (hr : RS_19 B ε O)
     (hs : BoxInv B ε s) (hb : MajorBox B cfg O c s (.cont s')) : BoxInv B ε s' :=
@@ -1417,7 +1421,9 @@ theorem box_term {ε εQP S : ℝ} {c : Leaf} {arm : FinishArm} {s s' : DState �
   box_term_of hε hcl hq.2.2.2.1 (Or.inl hr) hs hb
 
 /-- Reachability under RS-19 or the sub-driver role. (Bounds re-pin, Part B, 2026-12-18:
-`hq : QpStepIn B η O` and `hηε : η ≤ ε` DROPPED as unused, with `runMajor_box`'s.) -/
+`hq : QpStepIn B η O` and `hηε : η ≤ ε` DROPPED as unused, with `runMajor_box`'s.)
+`hεt : boxTol cfg ≤ ε` is read only for `ContBox`'s failure-step disjunct, which no major produces
+any more (`runMajor_boxInv`); kept, not needed (disclosed 2026-12-18). -/
 theorem box_reach_of {ε : ℝ} {s₀ s : DState σ} (hε : 0 ≤ ε) (hεt : boxTol cfg ≤ ε)
     (hcl : ClampSpec B) (h15 : QP_15 O)
     (hr : RS_19 B ε O ∨ cfg.role = .sub)
@@ -1433,7 +1439,9 @@ theorem box_reach_of {ε : ℝ} {s₀ s : DState σ} (hε : 0 ≤ ε) (hεt : bo
 ε-box, at every `ε ≥ boxTol cfg`. Discharges `SqpBoxInvariance.box_run_invariant`'s `hpres` with
 `inBox := BoxInv B ε` and `sites := StepBox B cfg O`; its `h0` stays the hypothesis `hx` (B5).
 MODEL statement, conditional schema as `box_step` (RESTATED 2026-12-17 as `box_step`; `hεq`
-DROPPED as unused at the bounds re-pin, Part B, 2026-12-18). -/
+DROPPED as unused at the bounds re-pin, Part B, 2026-12-18). `hεt : boxTol cfg ≤ ε` is read
+only for `ContBox`'s failure-step disjunct, which no major produces any more (`runMajor_boxInv`);
+kept, not needed (disclosed 2026-12-18). -/
 theorem box_reach {ε εQP S : ℝ} {s₀ s : DState σ} (hε : 0 ≤ ε) (hεt : boxTol cfg ≤ ε)
     (hcl : ClampSpec B) (hq : QpBox B εQP S O) (hr : RS_19 B ε O)
     (h0 : Init cfg s₀) (hx : InBoxε B ε s₀.x) (hreach : ReachBox B cfg O s₀ s) : BoxInv B ε s :=
@@ -1454,7 +1462,8 @@ theorem box_reach_boxTol {εQP S : ℝ} {s₀ s : DState σ} (hft : 0 ≤ cfg.fe
 majors, every state keeps the invariant. The `∀ k` form over an infinite continuing run is vacuous
 in this model (`isLeafRun_impossible`), so it is not restated. Conditional schema as `box_step`
 (RESTATED 2026-12-17 as `box_step`; `hεq` DROPPED as unused at the bounds re-pin, Part B,
-2026-12-18). -/
+2026-12-18). `hεt : boxTol cfg ≤ ε` is read only for `ContBox`'s failure-step disjunct, which no
+major produces any more (`runMajor_boxInv`); kept, not needed (disclosed 2026-12-18). -/
 theorem box_run_prefix {ε εQP S : ℝ} (hε : 0 ≤ ε) (hεt : boxTol cfg ≤ ε) (hcl : ClampSpec B)
     (hq : QpBox B εQP S O) (hr : RS_19 B ε O) (seq : ℕ → DState σ) (N : ℕ)
     (hstep : ∀ k < N, StepBox B cfg O (seq k) (seq (k + 1))) (h0 : BoxInv B ε (seq 0)) :
@@ -1536,7 +1545,9 @@ the content is `0 ≤ Σ boxViol1 ≤ n·ε`; it is kept so the statement reads 
 `h` 2026-12-17). MODEL statement, conditional schema as `box_step` (RESTATED 2026-12-17 as
 `box_step`; `hεq` DROPPED as unused at the bounds re-pin, Part B, 2026-12-18). RELABELLED at the
 bounds re-pin, Part B: SUPERSEDED by `h_eq_full_reach` (the exact identity `hFull = h` along every
-run from an in-box start). Gaps: FP-9 (`h` is an FP sum; the identity is over ℝ). -/
+run from an in-box start). `hεt : boxTol cfg ≤ ε` is read only for `ContBox`'s failure-step
+disjunct, which no major produces any more (`runMajor_boxInv`); kept, not needed (disclosed
+2026-12-18). Gaps: FP-9 (`h` is an FP sum; the identity is over ℝ). -/
 theorem hFull_le_reach {ε εQP S : ℝ} {s₀ s : DState σ} (hε : 0 ≤ ε) (hεt : boxTol cfg ≤ ε)
     (hcl : ClampSpec B) (hq : QpBox B εQP S O) (hr : RS_19 B ε O)
     (h0 : Init cfg s₀) (hx : InBoxε B ε s₀.x) (hreach : ReachBox B cfg O s₀ s)
