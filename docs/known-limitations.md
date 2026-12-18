@@ -239,8 +239,8 @@ Option names are as in [options-reference.md](options-reference.md), counter nam
     refinement, an answer from an IPQP elastic rung, and an accepted `kInexact` answer are reported
     `kOptimal` without the walk's terminal certificate. On an IPQP elastic rung, `kIterationLimit`
     is stamped on any refused exit. An SSN answer kept without the refinement (`qp_mode` `kSsn`,
-    and the SSN stage of `kIpqp`, both experimental) is first-order accurate to the SSN engine's
-    own tolerance, `min(common.optimality_tol, common.feasibility_tol)` absolute (1e-6 at the
+    and the SSN stage of `kIpqp`, both experimental) is first-order accurate to within a small constant factor of the SSN engine's
+    own tolerance (per-row complementarity within about 1.7 times it, and the trust-region violation the SQP admits within about twice that), `min(common.optimality_tol, common.feasibility_tol)` absolute (1e-6 at the
     defaults), not to the walk's `qp.optimality_tol` and `qp.feasibility_tol`. *Today:* `qp_mode` `kWalk` and `elastic_rung_engine` `kWalk`
     are the defaults. Details are in [statuses.md](statuses.md).
 20. **QP infeasibility is verified only on the walk.** On the walk every `kInfeasible` is proved:

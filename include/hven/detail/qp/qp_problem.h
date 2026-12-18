@@ -40,9 +40,9 @@
 //     row's multiplier is left out of both z(i) and bound_state, which read
 //     only the real bound rows; z(i) still carries the multiplier of a real
 //     bound row on the other side of i, when there is one. That multiplier is
-//     at rounding level in practice (a bound on the other side of a variable
-//     the radius holds is rarely active), so the conventions are not
-//     normalised.
+//     bounded by the semismooth-Newton engine's tolerance (the other bound is
+//     at least the radius away) and was observed at rounding level on the
+//     benchmark sets, so the conventions are not normalised.
 
 #include <algorithm>
 #include <optional>

@@ -471,10 +471,23 @@ TEST(QpTerminalEnforce, RefineOnFaceIsEnforced) {
 //    budget -> kOptimal, the pin's price cleared from z as before.
 //  * g1 = -2, off = 1e-3: admissible, but price x distance 1e-3 is past the budget -> kInexact on
 //    kComplementarity, refused by the driver's rule (past its complementarity bound).
+// The pin on the LOWER side (x1 = -1 + off, the window's lower bound -1, where the admissible
+// sign is r1 >= 0; r1 = x1 + g1 again):
+//  * g1 = +0.5, off = 1e-12: r1 = -1 + 1e-12 + 0.5 = -0.5 + 1e-12 <= 0 is wrong-signed at a lower
+//    bound -> kInexact on kSign, sign measure |r1| = 0.5 (to 1e-9).
+//  * g1 = +2, off = 1e-12: r1 = +1 + 1e-12 admissible, price x distance ~1e-12 -> kOptimal.
+// A pin where the REAL box clamps the window (upper bound of column 1 = 0.5, window upper = 1, so
+// the effective upper bound is 0.5): pin x1 = 0.5 - 1e-12, g1 = -2: r1 = x1 + g1 = -1.5 + ... =
+// -1.5 (admissible at an upper bound), distance to the effective bound 1e-12, price x distance
+// ~1.5e-12 within the budget -> kOptimal. Read against the window's upper bound 1 instead, the
+// pin would sit 0.5 from its nearest bound with price 1.5, product 0.75, far past the budget ->
+// kInexact; so kOptimal here proves the real bound is the one read.
+// On every refused exit the exports are the documented convention for a walk answer
+// (qp_problem.h): z(1) = 0 exactly and bound_state(1) is what the caller passed (kFree here).
 namespace {
-QpProblem tr_pinned_qp(double g1) {
+QpProblem tr_pinned_qp(double g1, double upper1 = 10.0) {
     return make_qp(Eigen::MatrixXd::Identity(2, 2), v({-0.25, g1}), none(2), Vec(0), none(2),
-                   Vec(0), v({-10.0, -10.0}), v({10.0, 10.0}));
+                   Vec(0), v({-10.0, -10.0}), v({10.0, upper1}));
 }
 QpSolution tr_pinned_face(double x1) {
     QpSolution face;
@@ -511,7 +524,43 @@ TEST(QpTerminalEnforce, RefineOnFaceReadsATrustRegionPinOnThePosedProblem) {
         EXPECT_TRUE(out.certificate.fails(R::kSign));
         EXPECT_NEAR(out.certificate.sign, 0.5, 1e-9); // |r1| over the data scale max(1, ...) = 1
         EXPECT_EQ(out.x(1), 1.0 - 1e-12);             // the pin held
+        EXPECT_EQ(out.z(1), 0.0);
+        EXPECT_EQ(out.bound_state[1], BoundState::kFree);
         EXPECT_FALSE(driver_takes(st, out));
+    }
+    {
+        SCOPED_TRACE("lower-side pin, wrong-signed price");
+        QpSolution out;
+        const QpStatus st =
+            engine.refine_on_face(tr_pinned_qp(0.5), tr_pinned_face(-1.0 + 1e-12), ov, out);
+        ASSERT_EQ(st, QpStatus::kInexact);
+        EXPECT_EQ(out.certificate.reason, R::kSign);
+        EXPECT_NEAR(out.certificate.sign, 0.5, 1e-9);
+        EXPECT_EQ(out.z(1), 0.0);
+        EXPECT_EQ(out.bound_state[1], BoundState::kFree);
+        EXPECT_FALSE(driver_takes(st, out));
+    }
+    {
+        SCOPED_TRACE("lower-side pin, admissible price");
+        QpSolution out;
+        const QpStatus st =
+            engine.refine_on_face(tr_pinned_qp(2.0), tr_pinned_face(-1.0 + 1e-12), ov, out);
+        ASSERT_EQ(st, QpStatus::kOptimal);
+        EXPECT_TRUE(out.certificate.holds);
+        EXPECT_EQ(out.z(1), 0.0);
+        EXPECT_LE(out.certificate.complementarity, 1e-11);
+        EXPECT_TRUE(driver_takes(st, out));
+    }
+    {
+        SCOPED_TRACE("real box clamps the window: the effective upper bound is the real 0.5");
+        QpSolution out;
+        const QpStatus st =
+            engine.refine_on_face(tr_pinned_qp(-2.0, 0.5), tr_pinned_face(0.5 - 1e-12), ov, out);
+        ASSERT_EQ(st, QpStatus::kOptimal);
+        EXPECT_TRUE(out.certificate.holds);
+        EXPECT_EQ(out.z(1), 0.0);
+        EXPECT_LE(out.certificate.complementarity, 1e-11);
+        EXPECT_TRUE(driver_takes(st, out));
     }
     {
         SCOPED_TRACE("admissible price inside the complementarity budget");
@@ -535,6 +584,8 @@ TEST(QpTerminalEnforce, RefineOnFaceReadsATrustRegionPinOnThePosedProblem) {
         EXPECT_EQ(out.certificate.reason, R::kComplementarity);
         EXPECT_FALSE(out.certificate.fails(R::kSign));
         EXPECT_GT(out.certificate.complementarity, 1e-4);
+        EXPECT_EQ(out.z(1), 0.0);
+        EXPECT_EQ(out.bound_state[1], BoundState::kFree);
         EXPECT_FALSE(driver_takes(st, out));
     }
 }

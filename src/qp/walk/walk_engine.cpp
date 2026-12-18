@@ -372,16 +372,20 @@ QpStatus QpEngine::refine_on_face(const QpProblem &qp_in, const QpSolution &face
     // subproblem: centred on the clamped origin and intersected with the
     // real box. Compared to `feas_tol`, so no new tolerance is
     // introduced.
-    for (Index i = 0; i < n; ++i) {
+    // One definition of the effective window, shared by this gate and by the certificate's
+    // reading of trust-region-pinned columns below, so the two cannot drift apart.
+    const auto effective_window = [&](Index i) {
         const double lo = qp_in.lower(i);
         const double up = qp_in.upper(i);
-        double lo_eff = lo;
-        double up_eff = up;
-        if (tr_enabled) {
-            const double c = std::min(std::max(0.0, lo), up);
-            lo_eff = std::max(lo, c - eff_opts.trust_region_radius);
-            up_eff = std::min(up, c + eff_opts.trust_region_radius);
+        if (!tr_enabled) {
+            return std::pair<double, double>{lo, up};
         }
+        const double c = std::min(std::max(0.0, lo), up);
+        return std::pair<double, double>{std::max(lo, c - eff_opts.trust_region_radius),
+                                         std::min(up, c + eff_opts.trust_region_radius)};
+    };
+    for (Index i = 0; i < n; ++i) {
+        const auto [lo_eff, up_eff] = effective_window(i);
         if (eqp.x(i) < lo_eff - eff_opts.feasibility_tol ||
             eqp.x(i) > up_eff + eff_opts.feasibility_tol) {
             return QpStatus::kNumericalError;
@@ -417,9 +421,7 @@ QpStatus QpEngine::refine_on_face(const QpProblem &qp_in, const QpSolution &face
             if (!face.tr_active[si]) {
                 continue;
             }
-            const double c = std::min(std::max(0.0, qp_in.lower(i)), qp_in.upper(i));
-            const double lo_eff = std::max(qp_in.lower(i), c - eff_opts.trust_region_radius);
-            const double up_eff = std::min(qp_in.upper(i), c + eff_opts.trust_region_radius);
+            const auto [lo_eff, up_eff] = effective_window(i);
             tr_problem.lower(i) = lo_eff;
             tr_problem.upper(i) = up_eff;
             ws.bound_state()[si] = lo_eff == up_eff                         ? BoundState::kFixed
@@ -499,7 +501,8 @@ QpStatus QpEngine::refine_on_face(const QpProblem &qp_in, const QpSolution &face
     z = std::move(z_cert);
     std::vector<BoundState> refined_bound_state = face.bound_state;
     {
-        // The local face's states (TR pins fixed) decide which columns are free; the caller's
+        // The local face's states (TR pins held at their effective bound, so not free) decide which
+        // columns are free; the caller's
         // view is updated only where the helper reported a column at its bound.
         std::vector<BoundState> local = ws.bound_state();
         out.counters.diagnostics.terminal_certificate.bound_exports +=

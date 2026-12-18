@@ -26,10 +26,11 @@ reads the first level-2 heading as the release's version. At the release it beco
   the bound was not active). On the benchmark problem sets this happened to 14 refined answers in 8
   problems. The check now reads such a variable at its trust-region bound like any other active
   bound: its multiplier sign and its multiplier times its distance from the bound are checked. A
-  refined answer that fails is not used and the solver proceeds as for any other rejected refinement
+  refined answer whose multiplier has the wrong sign is not used, and neither is one whose
+  complementarity is past the SQP's acceptance budget; the solver proceeds as for any other rejected refinement
   (it keeps the SSN answer, or, in the interior-point mode, passes the subproblem to the SSN stage).
-  The default QP mode is unchanged. The SSN answers kept in that case are accurate to the SSN
-  engine's own tolerance; see [known-limitations.md](docs/known-limitations.md), item 19.
+  The default QP mode is unchanged. The SSN answers kept in that case are within a small constant
+  factor of the SSN engine's own tolerance; see [known-limitations.md](docs/known-limitations.md), item 19.
 
 #### SQP
 
