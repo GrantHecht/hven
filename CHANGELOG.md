@@ -5,6 +5,17 @@
 Kept under a level-3 heading until the version moves: `Version.ProjectLibraryPackageAndChangelogAgree`
 reads the first level-2 heading as the release's version. At the release it becomes `## 0.2.2`.
 
+#### QP
+
+- **Fixed: the active-set QP solver's face re-solves no longer move a variable out of its bounds.**
+  The re-solves on the final working set (the refinement before an inertia verdict, the terminal
+  refinement without regularization, and the re-solve the optimality certificate runs) moved the
+  point without a ratio test. The first and the last did not look at the variable bounds at all, and
+  the terminal refinement accepted a point up to the feasibility tolerance past a bound. Each now
+  keeps its point only if no free variable ends further outside its bounds than before; otherwise
+  the point is left where the walk put it. A refinement that moved two variables to about 330
+  against bounds of 10 is now refused.
+
 #### SQP
 
 - **Fixed: the SQP solver no longer evaluates, accepts or returns a point outside the variable

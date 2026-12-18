@@ -1084,6 +1084,13 @@ inline Index effective_qp_max_iter(const QpProblem &qp, std::optional<Index> req
 }
 // Direction components below this are not considered to move a constraint.
 constexpr double kEngineDenomTol = 1e-12;
+// The box rule for a face re-solve, which moves x without a ratio test (the verdict-site face
+// refinements, the mu-free terminal refinement, the certificate's face re-solve): its point is
+// taken only if it carries no FREE variable further outside [lower, upper] than x does. A
+// variable inside its bounds stays inside; one already outside does not move further out.
+// Pinned coordinates are not examined: every face re-solve substitutes their bound exactly.
+bool moves_free_variable_out(const QpProblem &qp, const WorkingSet &ws, const Vec &from,
+                             const Vec &to);
 // A ratio within this of 1 counts as blocking at the full step; see step 3.
 constexpr double kEngineStepTieTol = 1e-9;
 // Relative window inside which two drop candidates' violations are a tie.

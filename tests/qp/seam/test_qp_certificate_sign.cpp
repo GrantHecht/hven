@@ -481,7 +481,10 @@ TEST(QpCertificateSign, DallasmQnSubproblemIsNotCertifiedWithAWrongSign) {
 // SDL-4's natural path: BRITGAS's QN-label subproblem (solve 5 of the cell; feasible -- HiGHS phase
 // 1 at zero violation -- and convex, Clarabel f* = 46659152.05). At e9cb2472 the walk ended with
 // free column 326 at 1.0176 against its upper bound 1 (a pass-over leak), the polish was rejected,
-// and the bound half read kInfeasible.
+// and the bound half read kInfeasible. Since the box rule for face re-solves (walk_engine.h) the
+// verdict-site refinement that carried column 326 past its bound is refused, the walk ends inside
+// the box (x326 = 0.98385) and the incumbent fallback's kNumericalError stands without a polish
+// rejection or a bound refusal; the guarded verdict (never kInfeasible) is unchanged.
 TEST(QpCertificateSign, BritgasQnSubproblemOffBoxLeakIsNotInfeasible) {
     SignSeamGuard guard;
     const hven::test_support::QpDump d = hven::test_support::load_qp_dump(
@@ -499,13 +502,13 @@ TEST(QpCertificateSign, BritgasQnSubproblemOffBoxLeakIsNotInfeasible) {
                     static_cast<long>(s.counters.diagnostics.terminal_polish_rejected), s.x(326));
         EXPECT_NE(static_cast<int>(s.status), static_cast<int>(QpStatus::kInfeasible));
 #if HVEN_TEST_ROUTE_REFERENCE
-        // The premise, live: the walk's point is off its box by the leak, the polish refused.
-        EXPECT_GT(s.x(326) - d.qp.upper(326), 1e-2);
-        EXPECT_EQ(s.counters.diagnostics.terminal_polish_rejected, 1);
+        // The walk's point is inside its box; no polish rejection, no bound refusal.
+        EXPECT_LE(s.x(326), d.qp.upper(326));
+        EXPECT_EQ(s.counters.diagnostics.terminal_polish_rejected, 0);
         EXPECT_EQ(static_cast<int>(s.status), static_cast<int>(QpStatus::kNumericalError));
-        EXPECT_EQ(s.counters.diagnostics.certificate_bound_refusals, 1);
+        EXPECT_EQ(s.counters.diagnostics.certificate_bound_refusals, 0);
 #else
-        // The leak, the polish refusal and the bound refusal are the reference build's route.
+        // The route above is the reference build's.
         // Portable: a kOptimal read holds its certificate and its point is inside the box (a
         // leaked point certified optimal would be exactly the false verdict this test guards).
         if (hven::test_support::expect_portable_feasible_status(

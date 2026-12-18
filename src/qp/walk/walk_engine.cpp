@@ -4740,7 +4740,8 @@ detail::TerminalCertOutcome QpEngine::enforce_terminal_certificate(
         --budget.resolves_left;
         resolve_tried = true;
         EqpResult r;
-        if (certificate_face_resolve(qp, ws, x, r, counters, opts)) {
+        if (certificate_face_resolve(qp, ws, x, r, counters, opts) &&
+            !detail::moves_free_variable_out(qp, ws, x, r.x)) {
             resolve_solved = true;
             resolve_x = r.x;
             Vec le = Vec::Zero(qp.me());
@@ -5141,6 +5142,9 @@ bool QpEngine::refine_face_for_verdict(const QpProblem &qp, const WorkingSet &ws
     if (!(best_measure < before)) {
         return false; // strict decrease against the WALK's own point, or nothing
     }
+    if (detail::moves_free_variable_out(qp, ws, x, best_x)) {
+        return false; // the box rule (walk_engine.h): a refinement leaves free variables in bounds
+    }
     x = std::move(best_x);
     counters.diagnostics.verdict_refine_steps += steps;
     return true;
@@ -5289,6 +5293,9 @@ bool QpEngine::refine_eliminated_face_for_verdict(const QpProblem &qp, const Wor
         working_face_measure(qp, ws, x, Aix, ai_row_norm1, lambda_i, ae_row_norm1, lambda_e, opts);
     if (!(best_measure < before)) {
         return false; // strict decrease against the WALK's own point, or nothing
+    }
+    if (detail::moves_free_variable_out(qp, ws, x, best_x)) {
+        return false; // the box rule (walk_engine.h): a refinement leaves free variables in bounds
     }
     x = std::move(best_x);
     counters.diagnostics.verdict_refine_steps += steps;
@@ -6029,7 +6036,6 @@ bool QpEngine::refine_terminal_mu_free(const QpProblem &qp, const WorkingSet &ws
                                        Vec &lambda_e, Vec &lambda_i, Vec &z, QpCounters &counters,
                                        const QpOptions &opts) const {
     ++counters.diagnostics.terminal_mu_refines;
-    const Index n = qp.n();
     const Index me = qp.me();
     QpOptions o = opts;
     o.dual_regularization = 0.0;
@@ -6060,8 +6066,8 @@ bool QpEngine::refine_terminal_mu_free(const QpProblem &qp, const WorkingSet &ws
         (void)polish_eqp_unregularized(qp, ws, local, o, detail::kTerminalMuRefineSteps, r);
     }
 
-    // ADOPTION: every row and every bound of `qp` within feas_tol * row_scale,
-    // and nothing non-finite.
+    // ADOPTION: every row of `qp` within feas_tol * row_scale, every free variable
+    // inside its bounds (below), and nothing non-finite.
     if (!r.x.allFinite() || !r.lambda_e.allFinite() || !r.lambda_w.allFinite()) {
         return false;
     }
@@ -6086,14 +6092,10 @@ bool QpEngine::refine_terminal_mu_free(const QpProblem &qp, const WorkingSet &ws
             }
         }
     }
-    for (Index i = 0; i < n; ++i) {
-        const double below = qp.lower(i) - r.x(i);
-        const double above = r.x(i) - qp.upper(i);
-        const double bound = below >= above ? qp.lower(i) : qp.upper(i);
-        const double row_scale = std::max({1.0, std::abs(bound), xmag});
-        if (std::max(below, above) > opts.feasibility_tol * row_scale) {
-            return false;
-        }
+    // The bounds are exact, not toleranced: the box rule (walk_engine.h). Pinned coordinates
+    // carry their bound exactly; a free one may not leave [lower, upper].
+    if (detail::moves_free_variable_out(qp, ws, x, r.x)) {
+        return false;
     }
     x = r.x;
     price(qp, ws, r, lambda_e, lambda_i, z);
@@ -8747,6 +8749,21 @@ double QpEngine::ratio_test(const QpProblem &qp, const WorkingSet &ws, const Vec
         kind = BlockKind::kNone; // the full step is interior: nothing joins
     }
     return std::min(1.0, best);
+}
+
+bool detail::moves_free_variable_out(const QpProblem &qp, const WorkingSet &ws, const Vec &from,
+                                     const Vec &to) {
+    for (Index i = 0; i < qp.n(); ++i) {
+        if (ws.bound_state()[static_cast<std::size_t>(i)] != BoundState::kFree) {
+            continue;
+        }
+        const double was = std::max({0.0, qp.lower(i) - from(i), from(i) - qp.upper(i)});
+        const double now = std::max({0.0, qp.lower(i) - to(i), to(i) - qp.upper(i)});
+        if (now > was) {
+            return true;
+        }
+    }
+    return false;
 }
 
 std::vector<double> detail::band_column_caps(const QpProblem &qp) {

@@ -1153,6 +1153,12 @@ TEST(QpDenseArm, TheBorderVerdictGatePassesALiveBorderReplayWithASmallBackwardEr
     qp.g(0) = 1e8;
     qp.g(1) = 1e8;
     qp.upper(2) = 0.25;
+    // The verdict step carries x0, x1 to about -332, 333; the box rule for face re-solves
+    // (walk_engine.h) refuses a step past a free variable's bound, so their bounds are opened.
+    for (Index i = 0; i < 2; ++i) {
+        qp.lower(i) = -1e3;
+        qp.upper(i) = 1e3;
+    }
     QpOptions o = mu_free_opts();
     o.schur_condition_max = 1e16;
     o.feasibility_tol = 1e-15; // the face rows' target stays tight enough to leave the face open
@@ -1185,6 +1191,18 @@ TEST(QpDenseArm, TheBorderVerdictGatePassesALiveBorderReplayWithASmallBackwardEr
     EXPECT_TRUE(QpEngineTestAccess::border_verdict_refine(engine, qp, ws, x, border, counters, o));
     EXPECT_NEAR(x(2), 0.25, 1e-12);
     EXPECT_EQ(counters.diagnostics.verdict_refine_steps, 1);
+    {
+        // With the fixture's bounds of +-10 the same step is refused and x does not move.
+        QpProblem boxed = qp;
+        boxed.lower.head(2).setConstant(-10.0);
+        boxed.upper.head(2).setConstant(10.0);
+        Vec xb = Vec::Zero(3);
+        QpCounters cb;
+        EXPECT_FALSE(
+            QpEngineTestAccess::border_verdict_refine(engine, boxed, ws, xb, border, cb, o));
+        EXPECT_EQ(xb, Vec::Zero(3));
+        EXPECT_EQ(cb.diagnostics.verdict_refine_steps, 0);
+    }
 }
 
 // THE TERMINAL POLISH WHERE ITS ADOPTION TEST SUCCEEDS: the incumbent carries multipliers large
