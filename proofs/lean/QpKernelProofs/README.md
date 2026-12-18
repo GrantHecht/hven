@@ -64,6 +64,69 @@ formed, which can only turn a certified outcome into a non-certified one, never 
 that commit; the Lean theorems are unchanged (the hypothesis is discharged by construction at
 `3834e933e`). The sentence stays true of the formalized pin `8b9280332`.
 
+## Independent review records
+
+*Added 2026-12-18.* One entry per reviewed group set: the commit the independent review read, its
+date, its verdict in its own words, and a one-line digest of its per-theorem classification. A
+record that carries no date is dated by the commits it falls between (the reviewed commit and the
+first commit that answers it). A review covers only what existed at its commit; the status marks in
+the group headings below are not changed by these entries.
+
+- **Groups 1–4** — independent review of `95f1d02bc`, 2026-12-13. Verdict: "CONDITIONAL PASS for
+  the abstract exact-real cores; FAIL as evidence that the full rev8 design is formalized."
+  Classification (27 rows): 11 FAITHFUL, 9 FAITHFUL WITH STATED CAVEAT; WEAKER THAN NEEDED (not
+  proved): T6(b) for the actual evaluator, full T2 (stored-step descent), REP preserved by every
+  concrete §5.5 rule, the full GMSW "delete at a minimizer", S-FP/R-FP/G-FP/B-FP/SCALE; VACUOUS OR
+  MIS-STATED (rev8 statements refuted in Lean): rev8 F(ii) without ordered sides, rev8's Lemma B
+  consequence. The per-theorem table below carries these classifications.
+- **Groups 5–8** — independent review of `ec6cf803f`, 2026-12-13. Verdict: "CONDITIONAL PASS for
+  the abstract exact-real cores; FAIL for any claim that groups 5–8 fully formalize the
+  corresponding design theorems." Classification (56 rows): 30 FAITHFUL, 19 FAITHFUL WITH STATED
+  CAVEAT; WEAKER THAN NEEDED (not proved as the design states it): general non-strict T0
+  sufficiency, `O1_strictLocalMin` as design O1, `repair_schedule` as REPAIR-TERM(b),
+  `term_nd_core`, `term_nd_swap_counterexample` (arithmetic skeleton only), `mode_b_step`; VACUOUS
+  OR MIS-STATED: the design's TERM-ND (false under unrestricted SWAP). Its permitted wording, for
+  groups 1–8, is the source of the first paragraph of the Permitted summary above (restated by the
+  groups 9–10 review); two of its clauses for groups 5–8 are not carried there in these words: "It
+  proves only conditional/counting fragments of repair termination and TERM-ND" and "General T0
+  sufficiency, KKT necessity, GMSW Lemma 4.5, actual guarded-machine reachability, executable
+  repair completion, and all floating-point/certificate-production forms remain unformalized." Not
+  seen by this review: the answering commit `2979d21ca` (`O1_strictLocalMin_design`,
+  `all_slack_certificate`, and reworded docstrings of six theorems).
+- **Groups 9–10** — independent review of `f67159034`, code pin `a4a67e874`, 2026-12-13. Verdict:
+  "Groups 9-10 are usable, with three blockers on the wording and one on the code."
+  Classification (19 rows): 5 FAITHFUL (`chi_term_wrong_sign` "understated",
+  `label_run_independent` "trivial by construction"), 12 FAITHFUL WITH STATED CAVEAT (for `FPModel`
+  the caveat as then worded was MIS-STATED; for `certify_rank_sound` only `d_lo`, `d_hi`, its `c_hi`
+  conjunct then being about an unshipped formula); WEAKER THAN NEEDED: `reaches_terminal`,
+  `progress`, `terminal_no_step` (against the design statement); VACUOUS OR MIS-STATED against r6:
+  the r5 labeller's `declared` label and its precedence read as 0.2.0 semantics; blockers B1–B3
+  (model scope wording, the `c_hi` defect of `a4a67e874`, the r5 labeller's `declared`). Its permitted
+  wording is paragraphs 1–4 of the Permitted summary above. Not seen by this review: `ecd88e380`
+  (the B1–B3 answers, including `fl64`, `fl64_eq_of_finite` and `trivialModel`) and `d87478813`
+  (`FpRank` re-pinned to `61aad73a5`, covered by the `9b02b23b6` review).
+- **Groups 11–13 and LabelR6** — independent review of `9b02b23b6`, 2026-12-14. Verdict: "No
+  blocker." Classification (16 rows): 6 FAITHFUL, 10 FAITHFUL WITH STATED CAVEAT, none WEAKER THAN
+  NEEDED, MIS-STATED or VACUOUS; caveats N1–N8; not formalized: the rounded filter, the
+  floating-point margin, V0 validation; the dense/sparse equivalence and input finiteness argued,
+  not formalized. Its permitted wording is the three paragraphs for group 11, the 0.2.0 label and
+  groups 12–13 above.
+- **Groups 14–15** — independent review of `79475b9bb`, 2026-12-14. Verdict: "Conditional pass."
+  Classification by area (11 rows): 2 Faithful (COL, the APP half, SLACK-RED, PO-6; the clamped
+  `α_s` and the step facts), 6 faithful with stated caveats or conditions (the two added model
+  laws; the corrected FROB-TRACK step, r1, WEYL; the BAND bounds and window; `band_untied_refuted`
+  as an abstract counterexample; COP test S and B-FP; AXPY through CERT/D-FP), PO-L2a weaker than
+  needed (final conversion only), CONG faithful as scalar components but weaker than the full
+  executable obligation, the axiom audit clean; four blocking claim corrections. Its permitted
+  wording is the groups 14–15 paragraph above.
+- **Group 16** — independent review of `cfaa2e490`, 2026-12-14. Verdict: "SIGNOFF BLOCKED."
+  Classification (14 theorem rows): 12 FAITHFUL, 1 FAITHFUL-WITH-WORDING (`cong_fp_constructed`),
+  1 OVERCLAIM (`po_l2a_sound` as "complete executable PO-L2a"); four blocking items. Scoped
+  re-review of `cfaa2e490..a8b752efa`, 2026-12-14. Verdict: "SIGNOFF: yes" — the four items
+  RESOLVED, "No new blocking problem was introduced."; 11 new-item rows: 9 FAITHFUL,
+  2 FAITHFUL-WITH-WORDING (`congZhi`/`congZhi_ge`, `cong_fp_constructed_stored`). Its permitted
+  wording is the group 16 paragraph below.
+
 ## Contract sheets
 
 *Added 2026-12-14 (UNREVIEWED as documents; each sheet's status line states the review state of
@@ -147,6 +210,7 @@ counterexample.
 | `stepRule_descent` | §5.5 + Lemma D | FAITHFUL WITH STATED CAVEAT | ideal real step `x + αd`, true slope/curvature bounds assumed |
 | `atMostOneNonpos_of_posDef_hyperplane`, `AtMostOneNonpos.mono`, `Rep.invH` | §5.5 INV-H proof (a), (b); §11 T8(a), (b) | FAITHFUL | — |
 | `Rep.delete`, `Rep.add`, `Rep.reimpose`, `Rep.append`, `invH_after_delete_then_add` | §5.5 IC2–IC4; §11 T8(c) | FAITHFUL WITH STATED CAVEAT | abstract subspace transitions only; no reachability theorem |
+| `posDefOn_sup_conj` | §5.5 IC4 case 2 (append) | not named in the review's table; covered through `Rep.append` | the lemma behind `Rep.append`: `H` symmetric, positive definite on `R`, `d` `H`-conjugate to `R`, `dᵀHd > 0` ⇒ positive definite on `R + span{d}`. Stated thus at the reviewed commit `95f1d02bc` and unchanged since; the review states exactly this content for `Rep.append` (FAITHFUL WITH STATED CAVEAT) but does not list the lemma by name |
 | `card_nonpos_eigenvalues_le_one_iff`, `reducedHessian_isSymmetric`, `atMostOneNonpos_reduced_iff`, `invH_iff_reducedHessian`, `Rep.reducedHessian_nonpos_le_one` | §5.5 INV-H (eigenvalue wording) | FAITHFUL | reduced Hessian = compression `P_N H|_N` (`ZᵀHZ` for orthonormal `Z`) |
 | `delete_while_carried_breaks_invH` | §5.5 deletion guard | FAITHFUL | shows the guard is necessary |
 
