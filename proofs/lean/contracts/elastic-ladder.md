@@ -1,6 +1,6 @@
 # Contract sheet: `Lad`, the elastic ladder's QP outcomes
 
-Code pin `f6d11276a` (re-pinned from `ef0cc6796` on 2026-12-17, README correction 35). UNREVIEWED (P0). Abbreviations are in `README.md`.
+Code pin `907091f84` (re-pinned from `ef0cc6796` on 2026-12-17, README correction 35). UNREVIEWED (P0). Abbreviations are in `README.md`.
 
 ## Scope
 
@@ -24,7 +24,7 @@ structure LadReport (n : ℕ) where
 def ladOracle : QpIn n → (window : ℝ∞) → Option (LadReport n) → LadReport n → Prop
 ```
 
-## C++ anchors (verified at `f6d11276a`)
+## C++ anchors (verified at `907091f84`)
 
 Entry predicates: S:10916-10945, 11012-11018, 11079-11080. Ladder call: S:11092-11105. Stop
 poll: S:11106-11108. Seams: S:11111-11120. Not usable: S:11126-11263. Usable: S:11265-11268.

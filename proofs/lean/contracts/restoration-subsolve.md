@@ -1,6 +1,6 @@
 # Contract sheet: `Resto`, restoration as a SUB-SOLVE ORACLE
 
-Code pin `f6d11276a` (re-pinned from `ef0cc6796` on 2026-12-17, README correction 35). P0 APPROVED (2026-12-14); P1 revisions UNREVIEWED; the P1 model correction
+Code pin `907091f84` (re-pinned from `ef0cc6796` on 2026-12-17, README correction 35). P0 APPROVED (2026-12-14); P1 revisions UNREVIEWED; the P1 model correction
 (corrections 31-33, `contracts/README.md`) UNREVIEWED. Abbreviations are in `README.md`.
 
 ## Scope and ruling
@@ -91,7 +91,7 @@ def Resto (cfg : Cfg) (O : Oracles) (s : DState n) (cand : Option (Vec n))
     (o₁.r3 = true → O.sub (subIn cfg (admitState s false o₁) none true) o₂)
 ```
 
-## C++ anchors (verified at `f6d11276a`)
+## C++ anchors (verified at `907091f84`)
 
 Entry: S:7318-7402. Sub-driver construction: S:3317-3323, 7587-7675, 7925-7960. Phase run:
 S:8140-8178. Read-back: S:8188-8210. Escape loop: S:8266-8444. Stop handling: S:8460-8482.

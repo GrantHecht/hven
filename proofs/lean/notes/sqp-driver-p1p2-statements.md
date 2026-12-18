@@ -1,7 +1,7 @@
 # SQP driver model: P1 definitions and P2 statements (statements-first)
 
 Status: **APPROVED by the lead at `12ca39b20` (with conditions); P1 REVIEWED 2026-12-16 (independent review @ d1741ec25 and dc1f9c46c; lead check @ 0c1ffb925); P2
-UNREVIEWED.** Code pin `f6d11276a` (the v0.2.1 release candidate), re-pinned from `ef0cc6796`
+UNREVIEWED.** Code pin `907091f84` (the v0.2.1 release candidate), re-pinned from `ef0cc6796`
 (tag `v0.2.0`) on 2026-12-17 by a scripted comparison of every cited range
 (`contracts/README.md` correction 35); no statement changed. Earlier re-pin: `f651ed1f8` →
 `ef0cc6796` on 2026-12-16 (correction 15).
@@ -165,13 +165,13 @@ The four instrumentation points are worklist LBL-1 … LBL-4:
   (S:11590-11592) reads `step_norm = lpNorm<Infinity>` (S:11285), a `PropagateFast` `maxCoeff`
   with undefined NaN semantics, so an optimal answer holding a NaN could take the unjudged ZERO
   accept (S:11615-11617). At `ef0cc6796` the model excluded that case BY ASSUMPTION, QP-15 (then
-  an open code defect; corrected in review fix 3, correction 30). At `f6d11276a` QP-15 is
+  an open code defect; corrected in review fix 3, correction 30). At `907091f84` QP-15 is
   ENFORCED BY CODE [R]: the answer guard `demote_unusable_optimal_answer` (S:10893) demotes a
   mis-sized or non-finite optimal answer to `numError` before `step_norm` is read, so no such
   answer reaches the zero-step test (correction 35). The model records `pred`
   with the QP answer, so `runMajor_cases`
   needs a row tying `pred` to `p`: "`p` not a finite size-`n` vector → `pred` not finite". That
-  row is [R] arithmetic (S:1241-1249), with QP-2 for the size ([I] at `ef0cc6796`, [R] at `f6d11276a`). Added as QP-14 at the re-pin
+  row is [R] arithmetic (S:1241-1249), with QP-2 for the size ([I] at `ef0cc6796`, [R] at `907091f84`). Added as QP-14 at the re-pin
   (`contracts/qp-subproblem.md`, status [R]).
 
 ## 4. P2 signatures
@@ -564,8 +564,8 @@ major").
 | Row | Where it enters |
 |---|---|
 | QP-1 (SSN/IPQP tier mappings) | `Oracles.Contract`, which no P2 theorem assumes |
-| QP-2 | the `accept_has_step` obligation, §3; [R] at `f6d11276a`, enforced by the answer guard (S:10893) |
-| QP-15 | the model's `p = none` reading of an optimal answer (`QpOut.p`, `ZeroStep`): not a conjunct of `Oracles.Contract`; an open code defect at `ef0cc6796` (review fix 3), ENFORCED BY CODE [R] at `f6d11276a` (S:10893; correction 35) |
+| QP-2 | the `accept_has_step` obligation, §3; [R] at `907091f84`, enforced by the answer guard (S:10893) |
+| QP-15 | the model's `p = none` reading of an optimal answer (`QpOut.p`, `ZeroStep`): not a conjunct of `Oracles.Contract`; an open code defect at `ef0cc6796` (review fix 3), ENFORCED BY CODE [R] at `907091f84` (S:10893; correction 35) |
 | QP-3, QP-4, EL-5, SOC-6, SO-3 | HELD P3 |
 | QP-6, QP-8, LA-4, LA-5, POL-5, SO-8, RS-6 non-negativity | absorbed by ℕ in the model |
 | KM-1 | measurement as a recorded reading |
@@ -648,7 +648,7 @@ Found in the P1 long push (2026-12-16):
    `FunnelStrategy::reset()` (FC:20-31 at `ef0cc6796`) did NOT clear `full_step_` (a code item the lead
    records). Scope, stated in `Init`'s docstring: the default strategy, and a caller-supplied
    `make_strategy` only if it returns a fresh `FunnelStrategy`. Lines verified at `ef0cc6796`.
-   **Code item CLOSED (2026-12-17, re-pin to `f6d11276a`).** Since `5b7da3e57`
+   **Code item CLOSED (2026-12-17, re-pin to `907091f84`).** Since `5b7da3e57`
    `FunnelStrategy::reset()` clears `full_step_` and the last reject cause (FC:31-34). `Init`'s
    docstring says so. The `Init` conjunct and `mirror_reach` are unchanged; the conjunct still
    rests on construction (S:4473-4477, FH:472). The model's `FunnelSt.reset` now sets

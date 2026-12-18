@@ -2,7 +2,7 @@ import GlobalizationProofs.SqpElastic
 import GlobalizationProofs.SqpRetraction
 
 /-!
-# The SQP driver transition model, P1 top-level definitions (pin f6d11276a, v0.2.1 release candidate)
+# The SQP driver transition model, P1 top-level definitions (pin 907091f84, v0.2.1 release candidate)
 
 Status: **P1. REVIEWED 2026-12-16 (independent review @ d1741ec25 and dc1f9c46c; lead check @
 0c1ffb925).** This module holds the top-level DEFINITIONS of the
@@ -13,7 +13,7 @@ It proves nothing. The transcription lemmas, the exhaustiveness lemma `runMajor_
 P2 discharges come after the lead's review of these definitions and of the P2 signatures in
 `proofs/lean/notes/sqp-driver-p1p2-statements.md`.
 
-Code pin: `f6d11276a` (the v0.2.1 release candidate). Re-pinned from `ef0cc6796` (tag `v0.2.0`)
+Code pin: `907091f84` (the v0.2.1 release candidate). Re-pinned from `ef0cc6796` (tag `v0.2.0`)
 on 2026-12-17 by a scripted comparison of every cited range (`contracts/README.md` correction 35):
 most anchors shifted with byte-identical content; the ranges that changed are listed there. At the
 shipped defaults no definition or statement of this module changed meaning: the answer guard sits
@@ -482,7 +482,7 @@ inductive QpStatus
 /-- One answer of the QP dispatch (`qp-subproblem.md`), after the cap retry and the stagnation
 projection (QP-7). `p = none` collapses "mis-sized" and "not finite" (QP-2, QP-5). On a failure answer
 the code treats both alike (not retryable, `allFinite` fails, S:1324). On an `optimal` answer
-`p = none` does not occur in the code: QP-15 is enforced by code at f6d11276a (the answer guard
+`p = none` does not occur in the code: QP-15 is enforced by code at 907091f84 (the answer guard
 `demote_unusable_optimal_answer`, S:10893, demotes a mis-sized or non-finite optimal answer to
 `numError` before `step_norm` S:11285 and the zero-step test S:11590-11592 read it; [R]). At
 ef0cc6796 this was an assumption with an open code defect (review fix 3, 2026-12-16). `pred` is the driver's
@@ -647,11 +647,11 @@ def EV_2 {σ : Sig} (O : Oracles σ) : Prop :=
 `pred = predicted_decrease(qp, p)` is not finite when `p` is not a finite vector. It holds for
 the dispatch answer and for the ladder's projected answer, since the driver computes `pred` from
 whichever answer it routes on (S:11566-11567). [R] arithmetic (the dense linear term `g·p` is
-already non-finite); the size half rests on QP-2 ([R] at f6d11276a). On `optimal`, `p = none`
-is excluded by QP-15, enforced by code at f6d11276a (the answer guard S:10893 demotes such an
+already non-finite); the size half rests on QP-2 ([R] at 907091f84). On `optimal`, `p = none`
+is excluded by QP-15, enforced by code at 907091f84 (the answer guard S:10893 demotes such an
 answer to `numError`, so it never reaches the zero-step test S:11590-11592 or the unjudged ZERO
 accept S:11615-11617). The row holds with or without QP-15. [reviewed 2026-12-16: review fix 3;
-QP-15 status updated at the f6d11276a re-pin] -/
+QP-15 status updated at the 907091f84 re-pin] -/
 def QP_14 {σ : Sig} (O : Oracles σ) : Prop :=
   (∀ i q, O.qp i q → q.p = none → q.pred.fin = none) ∧
     (∀ i q r, O.lad i q r → r.proj.p = none → r.proj.pred.fin = none)
@@ -670,7 +670,7 @@ def Oracles.Contract {σ : Sig} (O : Oracles σ) : Prop :=
 
 /-! ## 7. Conformance labels (condition 1; `contracts/sqp-driver-conformance-labels.md`) -/
 
-/-- The 22 path-ending push sites of `run_major` at f6d11276a, one label each. -/
+/-- The 22 path-ending push sites of `run_major` at 907091f84, one label each. -/
 inductive Label
   | ROLLBACK
   | NONFINITE_ITERATE
@@ -707,7 +707,7 @@ def Label.all : List Label :=
 instance : Fintype Label :=
   Fintype.ofList Label.all (by intro x; cases x <;> simp [Label.all])
 
-/-- The push site (line of S at f6d11276a) of each label: the census of design §2.1. Re-pinned on
+/-- The push site (line of S at 907091f84) of each label: the census of design §2.1. Re-pinned on
 2026-12-17 from the `ef0cc6796` lines (9447, 9503, 10033, 10047, 10238, 10276, 11058, 11073,
 11102, 11192, 11257, 11331, 11339, 11353, 11365, 11372, 11455, 11836, 11853, 11863, 11894,
 11903); every site moved with its line byte-identical, and the order is unchanged. -/
@@ -1196,9 +1196,9 @@ def f1Ctx (s₂ : DState σ) (hOld : Rd) (a : Ans σ) : JCtx :=
 /-- The zero-step test (S:11590-11592; FP-7). It needs `p = some v`, so the model never
 zero-accepts a non-finite step. The code's test reads `step_norm = lpNorm<Infinity>` (S:11285),
 whose `PropagateFast` `maxCoeff` has undefined NaN semantics. That read is safe on `optimal`
-because QP-15 is enforced by code at f6d11276a: the answer guard (S:10893) demotes a mis-sized or
+because QP-15 is enforced by code at 907091f84: the answer guard (S:10893) demotes a mis-sized or
 non-finite optimal answer to `numError` before S:11285, so the model's reading is faithful.
-[reviewed 2026-12-16: review fix 3; QP-15 status updated at the f6d11276a re-pin] -/
+[reviewed 2026-12-16: review fix 3; QP-15 status updated at the 907091f84 re-pin] -/
 def ZeroStep (cfg : Cfg) (q : QpOut σ) : Prop :=
   q.regionLimited = false ∧ ∃ v, q.p = some v ∧ ‖v‖ ≤ cfg.qpFeasTol * max 1 ‖v‖
 

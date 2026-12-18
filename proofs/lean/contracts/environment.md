@@ -1,6 +1,6 @@
 # Contract sheet: `Env`, the callback, the stop token, the QP stop flag and the clock
 
-Code pin `f6d11276a` (re-pinned from `ef0cc6796` on 2026-12-17, README correction 35). UNREVIEWED (P0). Abbreviations are in `README.md`.
+Code pin `907091f84` (re-pinned from `ef0cc6796` on 2026-12-17, README correction 35). UNREVIEWED (P0). Abbreviations are in `README.md`.
 
 ## Scope
 
@@ -20,7 +20,7 @@ def envPoll  : PollSite → Bool → Prop := fun _ _ => True              -- any
 def envPush  : CbAction ⊕ Exception → Prop := fun _ => True           -- any action, or a throw
 ```
 
-## C++ anchors (verified at `f6d11276a`)
+## C++ anchors (verified at `907091f84`)
 
 Callback at push: S:9484-9486 → `fire_iteration_event` S:8950-9016 (latch S:9011-9015) →
 `invoke_iteration_callback` S:9034-9044 (rethrows). Exactly-once identity: S:9526-9531. Terminal

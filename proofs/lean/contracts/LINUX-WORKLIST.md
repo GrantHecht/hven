@@ -1,6 +1,6 @@
 # LINUX-WORKLIST: the v0.2.1 work order for the SQP conformance replay
 
-Code pin `f6d11276a` (re-pinned from `ef0cc6796` on 2026-12-17, README correction 35). Status: **P1, UNREVIEWED.** This file is condition C2 of the P0 approval.
+Code pin `907091f84` (re-pinned from `ef0cc6796` on 2026-12-17, README correction 35). Status: **P1, UNREVIEWED.** This file is condition C2 of the P0 approval.
 It lists, one line each, every ASSERT, UNIT, TRACE and static check that the contract sheets in
 this directory call for, the four label-instrumentation points, the label emission itself, and
 the readings the P1 model RECORDS rather than transcribes (`GlobalizationProofs/SqpDriver.lean`,
@@ -46,7 +46,7 @@ listed at the end so that the count is complete.
 ## qp-subproblem.md
 
 - QP-1 | ASSERT @ S:10782 | `mj.qs.status != QpStatus::kInexact`
-- QP-2 | ASSERT @ S:11558 | `mj.qs.x.size() == st.n` (enforced by the answer guard S:10893 since `f6d11276a`; a cross-check, expected never to fire)
+- QP-2 | ASSERT @ S:11558 | `mj.qs.x.size() == st.n` (enforced by the answer guard S:10893 since `907091f84`; a cross-check, expected never to fire)
 - QP-3 | ASSERT @ S:10908 | on `kOptimal`: `qp.lower(i) <= qs.x(i) <= qp.upper(i)` for all `i`, exact (a ulp failure is FP-6 evidence)
 - QP-4 | TRACE @ S:10908 | `max_i |qs.x(i) - c_i|` (NaN-propagating max) and `w = min(Δ, qp.trust_region_radius)`, `c_i = clamp(0, lower_i, upper_i)`; replay asserts `max_i |qs.x(i) - c_i| <= w*(1 + tol)` (stated relative tolerance `tol`; no ratio: `w = 0` is legal, OC:164, and the assert is then exact; `w` may be `+inf`, then vacuous for non-NaN `qs.x`)
 - QP-5 | UNIT @ S:1314-1333 | `qp_failure_is_retryable`: boundary at exactly `lower - tol`/`upper + tol`, NaN entry, mis-sized `x`, each status
@@ -62,7 +62,7 @@ listed at the end so that the count is complete.
 - QP-13 | UNIT @ S:1339-1364 | `choose_retry_rung`: the returned rung is never in `in.used`; each rung's own precondition (shrink: cuts; cold: warm non-empty; algebra/reg: walk-owned; reg: dependent-or-zero and a changed value)
 - QP-14 | UNIT @ S:1241-1249 and `qn_lift_bridge.cpp:135-145` | `predicted_decrease` (both forms) returns a non-finite value for a `p` holding `inf`, `-inf` or NaN, including at an entry with `g_i = 0`
 - QP-14 | ASSERT @ S:11568 | `!mj.qs.x.allFinite() → !std::isfinite(mj.ctx.pred_df)`
-- QP-15 | ASSERT @ S:11558 | `mj.qs.x.size() == st.n && mj.qs.x.allFinite()` (follows E3, so it also checks the projected answer). ENFORCED BY CODE since `f6d11276a`: the answer guard `demote_unusable_optimal_answer` (S:10893; rungs S:2200, 2218; SOC S:11738) demotes such an answer to `numError` first, so this assert is a cross-check of the guard and is expected never to fire
+- QP-15 | ASSERT @ S:11558 | `mj.qs.x.size() == st.n && mj.qs.x.allFinite()` (follows E3, so it also checks the projected answer). ENFORCED BY CODE since `907091f84`: the answer guard `demote_unusable_optimal_answer` (S:10893; rungs S:2200, 2218; SOC S:11738) demotes such an answer to `numError` first, so this assert is a cross-check of the guard and is expected never to fire
 
 ## model-evaluation.md
 

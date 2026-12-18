@@ -1,6 +1,6 @@
 # Contract sheet: `SO`, the restoration second-order certificate probe
 
-Code pin `f6d11276a` (re-pinned from `ef0cc6796` on 2026-12-17, README correction 35). UNREVIEWED (P0). Abbreviations are in `README.md`.
+Code pin `907091f84` (re-pinned from `ef0cc6796` on 2026-12-17, README correction 35). UNREVIEWED (P0). Abbreviations are in `README.md`.
 
 ## Scope
 
@@ -27,7 +27,7 @@ structure SoIn where
 def soOracle : SoIn → SoOutcome × (work : ℕ × ℕ × ℕ) → Prop
 ```
 
-## C++ anchors (verified at `f6d11276a`)
+## C++ anchors (verified at `907091f84`)
 
 SO2H:112-137 (enums), SO2H:139-155 (input), SO2H:157-178 (result), SO2H:180-185 (no-throw
 contract). SO2C:538-548 (`box_room`), SO2C:693-744 (`confirm_and_escape`), SO2C:747-771

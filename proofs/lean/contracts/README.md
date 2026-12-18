@@ -16,10 +16,10 @@ Conditions of the P0 approval:
 - **C3.** QP determinism (design Q4) is UNVERIFIED and unused until P5 re-opens; the
   `qp-subproblem.md` header says so.
 
-**Code pin: `f6d11276a`** (`f6d11276a535e60f0ae9a374870a013d3b4a3f7a`, the v0.2.1 release
+**Code pin: `907091f84`** (`907091f84535e60f0ae9a374870a013d3b4a3f7a`, the v0.2.1 release
 candidate). The anchors were first read at `f651ed1f8` with `git show f651ed1f8:<path>`, re-pinned
 to `ef0cc6796` (tag `v0.2.0`) on 2026-12-16 by a scripted byte-identity check of every cited
-range (correction 15), and re-pinned to `f6d11276a` on 2026-12-17 by a scripted
+range (correction 15), and re-pinned to `907091f84` on 2026-12-17 by a scripted
 line map and byte comparison of every cited range (correction 35). Nothing was read from a
 working tree.
 When the driver moves (v0.2.1 changes the failure-step commit, the restoration hand-back gates
@@ -41,7 +41,7 @@ assumption is a **row**. For each row, the sheet states:
 |---|---|
 | id | A stable row id, for example `QP-2`. Theorem docstrings cite rows by id. |
 | statement | The postcondition, over the oracle's inputs and outputs. It carries a tag: **[R]** read directly at the cited lines, or **[I]** inferred from code that was read but not traced end-to-end. |
-| code anchor | File and lines at `f6d11276a`. |
+| code anchor | File and lines at `907091f84`. |
 | assertable? | **yes**: the shape of the assert or test, and where it would sit. **NOT ASSERTABLE**: why not. |
 | consumed by | The design constructor (N1, T1 … A6, R0 … R6, W1 … W7) or discharge target ((a) … (f), the P2 items) that uses the row. "none in P1/P2" is a legal entry. It means the row is recorded for a HELD phase. |
 
@@ -99,7 +99,7 @@ over quantities the code has in hand at the push.
 
 ## Conventions
 
-File abbreviations, all at `f6d11276a`:
+File abbreviations, all at `907091f84`:
 
 | Abbrev. | Path |
 |---|---|
@@ -149,7 +149,7 @@ File abbreviations, all at `f6d11276a`:
 
 The dated records 1-34 below keep the anchors of the pin they were written at: `f651ed1f8` for
 1-14 (identical at those lines to `ef0cc6796`) and `ef0cc6796` for 15-34. Correction 35 says how
-those lines map to `f6d11276a`.
+those lines map to `907091f84`.
 
 These are places where re-reading the code at `f651ed1f8` showed the approved design
 (`sqp-driver-transition-design.md`) to be wrong or incomplete. Each needs a one-line fix in
@@ -522,22 +522,24 @@ verified against the code at `ef0cc6796`, in one commit so the re-review can sco
 
 ## Re-pin to the v0.2.1 release candidate (2026-12-17)
 
-35. **Re-pin `ef0cc6796` → `f6d11276a` (the v0.2.1 release candidate); no statement changed.**
+Pin note (2026-12-17): the anchors were computed at `f6d11276a`; `907091f84` is `f6d11276a` plus one comment-only commit (`switching_acceptance.h`:105-112, the same eight lines reworded, line count unchanged), so every anchor holds unchanged at `907091f84`.
+
+35. **Re-pin `ef0cc6796` → `907091f84` (the v0.2.1 release candidate); no statement changed.**
     - **Method.** Every cited `file:line` range was classified by a script kept outside the
       repository. Scope: the docstrings of `GlobalizationProofs/SqpDriver*.lean`, the P1/P2 note,
       and the 15 sheets pinned at `ef0cc6796` (with `LINUX-WORKLIST.md` and the labels table's
-      push-site and caller columns). From `git diff -U0 ef0cc6796 f6d11276a -- <file>` each old
+      push-site and caller columns). From `git diff -U0 ef0cc6796 907091f84 -- <file>` each old
       line maps to its new line or into a changed hunk. Each range's text at `ef0cc6796` was then
       compared byte for byte with the text at the mapped lines.
     - **Result.** 849 distinct ranges: 102 unchanged (same lines, same bytes), 700 shifted (same
-      bytes at new lines) and 47 changed. Every anchor now names its `f6d11276a` lines.
+      bytes at new lines) and 47 changed. Every anchor now names its `907091f84` lines.
     - **Not re-anchored.** The dated records 1-34 above and the 2026-12-16 re-pin note in
       `qp-subproblem.md`. `Label.pushSite` (`SqpDriver.lean`) is a definition, not a docstring:
       its 22 values are re-pinned in a separate change that touches only definitions, with no
       statement change (correction 36). The push-site census itself is unchanged: `push_history(` still occurs
       at exactly 23 lines of S (S:9543 and the 22 sites S:9579 … 12074).
     - **Byte-identity with the delta analysis's pin.**
-      `git diff --stat 69dd2182c f6d11276a -- src/sqp include/hven/detail/sqp include/hven/sqp src/qp include/hven/detail/qp`
+      `git diff --stat 69dd2182c 907091f84 -- src/sqp include/hven/detail/sqp include/hven/sqp src/qp include/hven/detail/qp`
       is empty.
     - **Abbreviated files.** Between the two pins, S, SI (the declarations of the three key-gated
       radius helpers), FH (comments only), FC (`reset`), QIA, QIAC, QPP (a comment), SOPT
@@ -592,9 +594,9 @@ verified against the code at `ef0cc6796`, in one commit so the re-review can sco
       `.lean` file is identical to its parent once comments and docstrings are removed.
       `axioms.txt`, `qp-kernel-axioms.txt` and `globalization-axioms.txt` are byte-identical
       after the build.
-36. **Two definition changes at the `f6d11276a` re-pin; no statement text changed.**
+36. **Two definition changes at the `907091f84` re-pin; no statement text changed.**
     - **`Label.pushSite`** (`SqpDriver.lean` §7) holds the 22 push-site lines of S at
-      `f6d11276a`: 9579, 9635, 10165, 10179, 10370, 10408, 11209, 11224, 11253, 11343, 11408,
+      `907091f84`: 9579, 9635, 10165, 10179, 10370, 10408, 11209, 11224, 11253, 11343, 11408,
       11482, 11490, 11504, 11516, 11523, 11606, 12003, 12020, 12030, 12065, 12074. Each site
       moved with its line byte-identical (correction 35), and the order is unchanged.
       `Label.pushSite_sorted` and `Label.pushSite_injective` (`SqpDriverInvariants`) re-check.

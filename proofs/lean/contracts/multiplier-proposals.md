@@ -1,6 +1,6 @@
 # Contract sheet: `Pol`, multiplier proposals (stationarity polish, Hessian-free multipliers)
 
-Code pin `f6d11276a` (re-pinned from `ef0cc6796` on 2026-12-17, README correction 35). UNREVIEWED (P0). Abbreviations are in `README.md`.
+Code pin `907091f84` (re-pinned from `ef0cc6796` on 2026-12-17, README correction 35). UNREVIEWED (P0). Abbreviations are in `README.md`.
 
 ## Scope
 
@@ -16,7 +16,7 @@ def polOracle : PolIn → Option (Vec me × Vec mi) × (factorizations : ℕ) �
 def hfOracle  : HfIn  → Option (Vec me × Vec mi) × (factorizations : ℕ) → Prop  -- any output
 ```
 
-## C++ anchors (verified at `f6d11276a`)
+## C++ anchors (verified at `907091f84`)
 
 Polish: S:10057-10118 (trigger S:10057-10072, budget S:10073-10075, adoption S:10086-10100, refusal
 S:10102-10116). Hessian-free: S:13406-13462. T5 use: S:10352-10372.

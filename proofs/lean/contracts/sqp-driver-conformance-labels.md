@@ -1,6 +1,6 @@
 # SQP driver conformance labels (draft of condition 1's LABEL table)
 
-Code pin `f6d11276a` (re-pinned from `ef0cc6796` on 2026-12-17, README correction 35). **FINAL for P1.** The 22 labels and their guards, as the `Major`
+Code pin `907091f84` (re-pinned from `ef0cc6796` on 2026-12-17, README correction 35). **FINAL for P1.** The 22 labels and their guards, as the `Major`
 constructors use them, are REVIEWED 2026-12-16 (independent review @ d1741ec25 and dc1f9c46c; lead
 check @ 0c1ffb925); the rest of this sheet is UNREVIEWED and goes into the P2 review. Abbreviations are in `README.md`. The Lean side is
 `GlobalizationProofs/SqpDriver.lean`: `Label` (the 22), `Leaf` (a label with its sub-labels, the
@@ -31,7 +31,7 @@ A **suffix** after `·` is decided after the push, in the caller arm (the commit
   to its leaf. That is a statement about the **model only**.
 - **Model↔code completeness, for normal returns, is not a Lean theorem.** It rests on two things
   outside Lean:
-  1. **This 22-site census.** At `f6d11276a` (as at `ef0cc6796`), `push_history(` occurs at exactly 23 lines of S:
+  1. **This 22-site census.** At `907091f84` (as at `ef0cc6796`), `push_history(` occurs at exactly 23 lines of S:
      S:9543 (inside `end_with_attempt`, the terminal second row; not path-ending) and the 22
      path-ending sites below. [R: a grep of the whole file] Every NORMAL-RETURN path through a
      major pushes exactly one path-ending row (exception unwinding pushes none and is out of the

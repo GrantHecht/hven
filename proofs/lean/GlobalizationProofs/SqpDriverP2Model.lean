@@ -1,9 +1,9 @@
 import GlobalizationProofs.SqpDriverBookPrefix
 
 /-!
-# The SQP driver transition model, P2: the rule-5 witnesses (pin f6d11276a)
+# The SQP driver transition model, P2: the rule-5 witnesses (pin 907091f84)
 
-Status: **P2. REVIEWED 2026-12-16 (GlobalizationProofs/README.md, SQP driver P2 sign-off)**. Code pin `f6d11276a` (v0.2.1 release candidate; re-pinned from `ef0cc6796` (tag `v0.2.0`) on 2026-12-17, `contracts/README.md` correction 35). PROCESS rule 5.
+Status: **P2. REVIEWED 2026-12-16 (GlobalizationProofs/README.md, SQP driver P2 sign-off)**. Code pin `907091f84` (v0.2.1 release candidate; re-pinned from `ef0cc6796` (tag `v0.2.0`) on 2026-12-17, `contracts/README.md` correction 35). PROCESS rule 5.
 Sections 6-8 and the restated `p2_stay`, `p2_se1` were added in the P2 review fix round
 (`contracts/README.md` corrections 27-29), covered by the same sign-off.
 

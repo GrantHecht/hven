@@ -1,6 +1,6 @@
 # Contract sheet: `Soc`, the second-order-correction build and re-solve (non-reduced branch)
 
-Code pin `f6d11276a` (re-pinned from `ef0cc6796` on 2026-12-17, README correction 35). UNREVIEWED (P0). Abbreviations are in `README.md`.
+Code pin `907091f84` (re-pinned from `ef0cc6796` on 2026-12-17, README correction 35). UNREVIEWED (P0). Abbreviations are in `README.md`.
 
 ## Scope
 
@@ -32,11 +32,11 @@ structure SocOut (n : ℕ) where
 def socOracle : QpIn n → SocOut n → Prop     -- QpIn with lo/up = qp's, Δ := st.delta
 ```
 
-## C++ anchors (verified at `f6d11276a`)
+## C++ anchors (verified at `907091f84`)
 
 Gate: S:11680-11681. Build: S:11690-11700; SER:25-50; SOCH:25-46. Solve: S:11704-11728. Use:
 S:11815-11865. Commit: S:12336-12346. The answer guard on the re-solve's answer (since
-`f6d11276a`): the source check `admit_qp_answer` at S:11724 and `demote_unusable_optimal_answer`
+`907091f84`): the source check `admit_qp_answer` at S:11724 and `demote_unusable_optimal_answer`
 at S:11738, so a mis-sized or non-finite optimal SOC answer becomes `numError` before S:11815
 reads it (as QP-15 for the main answer; the model's SOC use already requires `socA.p.isSome`).
 
