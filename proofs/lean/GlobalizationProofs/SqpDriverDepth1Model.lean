@@ -14,8 +14,9 @@ off.
   model box on the x-block, `[0, kRestorationSlackBound = +∞)` on the slacks), the step box
   `[lb - c, ub - c]` at the build point `c`. The wrapper problem: minimize `f'(x, t) = t` subject to
   the row `c'(x, t) = (1 - x) - t = 0`, so `h' = |1 - x - t|`. The map is `orig = head`
-  (SER:430-432); the start is the clamped `x` and the slack `max(0, c(x))` (SER:357-408, `σ = 1`).
-  `WrapBox` holds by construction: the wrapper has no column scaling.
+  (SER:430-432); the start relation is `HeadWrap`'s (2026-12-17): the x-block clamped or not, the
+  slack `≥ 0`, possibly clamped again; the solves start at the clamped `x` with the slack
+  `max(0, c(x))` (SER:357-408, `σ = 1`). `WrapBox` is `wrapBox_head wH`.
 * **One sub-major** (`wMajor`, `ACCEPT/F·COMMIT` on `subRunCfg cmCfg 1 false 97`, a sub-driver):
   from `(½, ½)` (feasible for the wrapper, `f' = ½`) the linearised LP's OWN step `(½, -½)` (the
   minimizer of `t` over the box and the row, inside the radius 1; `pred = -g·p = ½`) to `(1, 0)`
@@ -27,16 +28,20 @@ off.
 * **The parent run** with the `Sub` oracle that admits exactly that answer at that request
   (`subD`): majors 0 and 1 of the P2 run in the box, then major 2 as a FEASIBLE resume (RS-7's
   first disjunct, `feasR = 0`) at `x_r = 1`: the resume the P2 model notes a real sub-solve would
-  give. `SubRefines` holds for it BY CONSTRUCTION (`d_subRefines`); in the code it is
-  [empirical] (P3-SUB).
+  give. `SubRefines` holds for it BY CONSTRUCTION (`d_subRefines`); in the code it is [I],
+  pending the test item P3-SUB.
+* **The tolerance** (2026-12-17): the chains, `SubRefines`, SO-3 and the sub-run are at
+  `ε = εW = 10⁻⁴ > 0`, the sub-driver's rows relative at `εQP = εW`, scale `S = 1`.
 * Applied: `subRunCfg_fields`, `sub_no_resume`, `sub_box_reach`, `returned_inBox`,
-  `subChain_inBox` (both chains), `rs19_of_subRefines`, `box_reach_depth1`.
+  `subChain_inBox` (both chains), `rs19_of_subRefines`, `box_reach_depth1`, `wrapBox_head`,
+  `box_reach_depth1_head`.
 
 ## NOT exercised (PROCESS rule 5)
 
 * a regularized restart (`SubChain.restart`) and an all-rows continuation (RS-13);
-* a non-trivial `WrapBox`: the wrapper has no column scaling, so the [I] identity holds by
-  construction and the witness says nothing about a scaled solve;
+* a scaled parent: the wrapper's box agreement (`HeadWrap`) is exercised on an unscaled solve
+  only (on a column-scaled parent it is read at the scaled model, S:4211-4218);
+* a sub-driver step off its step box within `εQP` (its steps are exact);
 * a sub-run longer than one major, a sub-run's terminal or best-snapshot return (RS-21's second and
   third branches): both sub-solves return the final state's point;
 * a candidate start (`cand = some`): the parent's request is E2 with `restoration_elastic_seed`
@@ -156,41 +161,57 @@ theorem w_clamp : ClampSpec wB := fun y => by
 def wEval (y : Vec wSig.n) : Vals wSig := ⟨rv (y 1), rv |cmC (y 0) - y 1|, true, ()⟩
 
 /-- The wrapper's oracles: `Ev` the evaluation; `Qp`, `Lad`, `Soc` the weakest relations
-satisfying QP-1, QP-14 and the P3 rows on the wrapper box; the sub-driver's own `Sub` admits
-nothing (its requests are refused, RS-1). -/
+satisfying QP-1, QP-14 and the P3 rows on the wrapper box (steps in the exact step box, the
+certificate's scale at most `1`, 2026-12-17); the sub-driver's own `Sub` admits nothing (its
+requests are refused, RS-1). -/
 def wO : Oracles wSig where
   qp i q := q.status ≠ .inexact ∧ (q.p = none → q.pred.fin = none) ∧
     (q.status = .optimal → q.p.isSome) ∧
-    ∀ v, q.status = .optimal → q.p = some v → InStep wB i.ctx 0 v
+    ∀ v, q.status = .optimal → q.p = some v → InStep wB i.ctx 0 v ∧ ScaleLe wB i.ctx ‖v‖ 1
   lad i _ r := (r.usable = true → r.proj.status = .optimal) ∧
     (r.weightExh = true → r.proj.status = .optimal) ∧ (r.proj.p = none → r.proj.pred.fin = none) ∧
     (r.usable = true → r.proj.p.isSome) ∧
-    ∀ v, r.usable = true → r.proj.p = some v → InStep wB i.ctx 0 v
-  soc i a := a.status ≠ .inexact ∧ ∀ v, a.status = .optimal → a.p = some v → InStep wB i.ctx 0 v
+    ∀ v, r.usable = true → r.proj.p = some v → InStep wB i.ctx 0 v ∧ ScaleLe wB i.ctx ‖v‖ 1
+  soc i a := a.status ≠ .inexact ∧
+    ∀ v, a.status = .optimal → a.p = some v → InStep wB i.ctx 0 v ∧ ScaleLe wB i.ctx ‖v‖ 1
   sub _ _ := False
   ev _ y v := v = wEval y
   build _ _ _ := True
   eqb _ _ _ := True
 
-theorem w_qpBox : QpBox wB wO :=
-  ⟨fun _ _ _ h hst hp => h.2.2.2 _ hst hp, fun _ _ _ _ h hu hp => h.2.2.2.2 _ hu hp,
-    fun _ _ _ h hst hp => h.2 _ hst hp, fun _ _ h hst => h.2.2.1 hst,
-    fun _ _ _ h hu => h.2.2.2.1 hu⟩
+/-- The P3 rows of the wrapper's oracles at every `εQP ≥ 0`, scale bound `S = 1` (RESTATED
+2026-12-17: the relative rows). -/
+theorem w_qpBox {εQP : ℝ} (hε : 0 ≤ εQP) : QpBox wB εQP 1 wO :=
+  qpBox_of_exact
+    ⟨fun _ _ _ h hst hp => (h.2.2.2 _ hst hp).1, fun _ _ _ _ h hu hp => (h.2.2.2.2 _ hu hp).1,
+      fun _ _ _ h hst hp => (h.2 _ hst hp).1⟩
+    ⟨fun _ _ h hst => h.2.2.1 hst, fun _ _ _ h hu => h.2.2.2.1 hu⟩
+    ⟨le_rfl, fun _ _ _ h hst hp => (h.2.2.2 _ hst hp).2,
+      fun _ _ _ _ h hu hp => ⟨_, le_rfl, inStepRel_of_inStep le_rfl hε (h.2.2.2.2 _ hu hp).1,
+        (h.2.2.2.2 _ hu hp).2⟩,
+      fun _ _ _ h hst hp => (h.2 _ hst hp).2⟩ hε
 
 theorem w_qp14 : QP_14 wO := ⟨fun _ _ h => h.2.1, fun _ _ _ h => h.2.2.1⟩
 
-/-- The wrapper (RS-20): `orig = head`, the start's x-block clamped and its slack `max(0, c(x))`. -/
-def wW : Wrap bxB wB where
-  orig := fun y _ => y 0
-  start := fun xe y => y 0 = min (max (bco xe) 0) 1 ∧ y 1 = max 0 (cmC (y 0))
+/-- The wrapper's shape (RS-20, `HeadWrap`, 2026-12-17): the x-block is coordinate `0`, the slack
+coordinate `1`; the box agrees on the x-block (`[0, 1]`), the slack's is `[0, +∞)`. -/
+def wH : HeadWrap bxB wB where
+  emb := fun _ => 0
+  lb_x := fun _ => rfl
+  ub_x := fun _ => rfl
+  lb_s := fun _ _ => rfl
+  ub_s := fun j hj => by
+    fin_cases j
+    · exact absurd rfl (hj ⟨0, Nat.one_pos⟩)
+    · rfl
 
-/-- **`WrapBox` holds for this wrapper** (no column scaling: the identity is by construction). -/
-theorem w_wrapBox : WrapBox wW := by
-  refine ⟨fun ε y h => bx_inBox.mpr fun _ => (w_inBox.mp h).1, fun ε xe y hε ⟨h0, h1⟩ _ => ?_⟩
-  refine w_inBox.mpr ⟨⟨?_, ?_⟩, ?_⟩
-  · rw [h0]; exact le_trans (by linarith) (le_min (le_max_right _ _) zero_le_one)
-  · rw [h0]; exact le_trans (min_le_right _ _) (by linarith)
-  · rw [h1]; exact le_trans (by linarith) (le_max_left _ _)
+/-- The wrapper (RS-20): the `HeadWrap` wrapper, `orig = head`, the start's x-block clamped or not,
+its slack `≥ 0`, possibly clamped again (RESTATED 2026-12-17: was a hand-built `Wrap` whose start
+was the clamped `x` and the slack `max(0, c(x))`, one instance of this start relation). -/
+def wW : Wrap bxB wB := wH.wrap
+
+/-- **`WrapBox` holds for this wrapper**, now by `wrapBox_head` (2026-12-17). -/
+theorem w_wrapBox : WrapBox wW := wrapBox_head wH bx_clamp w_clamp
 
 /-! ## 3. One sub-major -/
 
@@ -275,6 +296,22 @@ theorem w_add : (![1 / 2, 1 / 2] : Vec wSig.n) + ![1 / 2, -1 / 2] = ![1, 0] := b
   ext i
   fin_cases i <;> simp <;> norm_num
 
+/-- The certificate's scale of the sub-major's step is at most `1` (2026-12-17). -/
+theorem w_scale : ScaleLe wB ![1 / 2, 1 / 2] ‖(![1 / 2, -1 / 2] : Vec wSig.n)‖ 1 := by
+  refine ⟨(pi_norm_le_iff_of_nonneg zero_le_one).mpr fun i => ?_, fun j => ?_⟩
+  · fin_cases i <;> simp <;> norm_num
+  · fin_cases j
+    · refine ⟨?_, ?_⟩
+      · show |(((-((![1 / 2, 1 / 2] : Fin 2 → ℝ) 0)) : ℝ) : EReal).toReal| ≤ 1
+        rw [EReal.toReal_coe]; norm_num
+      · show |(((1 - (![1 / 2, 1 / 2] : Fin 2 → ℝ) 0 : ℝ)) : EReal).toReal| ≤ 1
+        rw [EReal.toReal_coe]; norm_num
+    · refine ⟨?_, ?_⟩
+      · show |(((-((![1 / 2, 1 / 2] : Fin 2 → ℝ) 1)) : ℝ) : EReal).toReal| ≤ 1
+        rw [EReal.toReal_coe]; norm_num
+      · show |(⊤ : EReal).toReal| ≤ 1
+        rw [EReal.toReal_top]; norm_num
+
 theorem w_ansOk : AnsOk wCfg wO w0 wA := by
   refine ⟨fun _ => trivial, fun _ => ⟨by simp [wA, wQs], by simp [wA, wQs], by simp [wA, wQs],
       fun v _ hv => ?_⟩, fun h => absurd h.2.1 (by simp [wA]),
@@ -283,7 +320,7 @@ theorem w_ansOk : AnsOk wCfg wO w0 wA := by
   · simp only [wA, wQs, Option.some.injEq] at hv
     subst hv
     rw [show (qpIn (preDispS wCfg w0 wA)).ctx = ![1 / 2, 1 / 2] from buildState_qp _]
-    refine w_inStep.mpr ⟨⟨?_, ?_⟩, ?_⟩ <;> simp <;> norm_num
+    refine ⟨w_inStep.mpr ⟨⟨?_, ?_⟩, ?_⟩, w_scale⟩ <;> simp <;> norm_num
   · simp only [qsE, wA, wQs, Bool.false_eq_true, false_and, ↓reduceIte, Option.some.injEq] at hv
     subst hv
     show wA.evT = wEval ((dispS wCfg w0 wA).x + ![1 / 2, -1 / 2])
@@ -320,8 +357,8 @@ theorem wMajor : MajorBox wB wCfg wO (.accept .f .commit) w0 (.cont w1) := by
     ⟨by
       rw [show (buildState (preludeState wCfg w0 wA) wA).x = ![1 / 2, 1 / 2] from w_optS.2.2.2.2.2]
       exact w_build _,
-     fun h => (by cases h), fun x ev h => (by cases h), fun _ _ _ => by
-      refine w_inBox.mpr ⟨⟨?_, ?_⟩, ?_⟩ <;> simp [wA]⟩
+     fun h => (by cases h), fun x ev h => (by cases h), fun ε _ hε _ _ => by
+      refine w_inBox.mpr ⟨⟨?_, ?_⟩, ?_⟩ <;> simp [wA] <;> linarith⟩
   rw [hk] at h
   exact h
 
@@ -329,19 +366,25 @@ theorem w1_x : w1.x = ![1, 0] := w_X1
 
 /-! ## 4. The sub-solve chain -/
 
-theorem w_subOk : SubOk wB 0 wCfg wO :=
-  ⟨rfl, by norm_num [wCfg, subRunCfg, subCfg, cmCfg], by simp [boxTol, wCfg, subRunCfg, subCfg, cmCfg],
-    w_qpBox, w_clamp⟩
+/-- The sub-solve's rows at `ε = εW` (RESTATED 2026-12-17; was at `ε = 0`). -/
+theorem w_subOk : SubOk wB εW wCfg wO :=
+  ⟨rfl, by norm_num [wCfg, subRunCfg, subCfg, cmCfg],
+    by simp only [boxTol, wCfg, subRunCfg, subCfg, cmCfg]; exact εW_pos.le,
+    ⟨εW, 1, w_qpBox εW_pos.le, (mul_one εW).le⟩, w_clamp⟩
 
 theorem w_reach : ReachBox wB wCfg wO w0 w1 := Relation.ReflTransGen.single ⟨_, wMajor⟩
 
 /-- **One sub-solve** from the parent's point `x = ½`, returning `x_r = 1`. -/
 theorem w_solve : SubSolve wW wCfg wO (bpt (1 / 2)) (bpt 1) := by
-  refine ⟨w0, w1, w1.x, w_init, ⟨?_, ?_⟩, w_reach, Or.inl rfl, ?_⟩
-  · show (1 / 2 : ℝ) = min (max (1 / 2) 0) 1
+  refine ⟨w0, w1, w1.x, w_init, ⟨w0.x, Or.inl ?_, fun j hj => ?_, Or.inl rfl⟩, w_reach,
+    Or.inl rfl, ?_⟩
+  · funext i
+    show (1 / 2 : ℝ) = min (max (1 / 2) 0) 1
     norm_num
-  · show (1 / 2 : ℝ) = max 0 (cmC (1 / 2))
-    norm_num [cmC]
+  · fin_cases j
+    · exact absurd rfl (hj ⟨0, Nat.one_pos⟩)
+    · show (0 : ℝ) ≤ 1 / 2
+      norm_num
   · funext _
     show (1 : ℝ) = w1.x 0
     rw [w1_x]; rfl
@@ -349,26 +392,30 @@ theorem w_solve : SubSolve wW wCfg wO (bpt (1 / 2)) (bpt 1) := by
 /-- The escape relation: the probe's escape point is `x = 1`. -/
 def escD (_x xe : Vec bxSig.n) : Prop := xe = bpt 1
 
-theorem escD_so3 : SO_3 bxB 0 escD := fun _ _ h _ => h ▸ bpt_inBox le_rfl zero_le_one le_rfl
+theorem escD_so3 : SO_3 bxB εW escD := fun _ _ h _ => h ▸ bpt_inBox εW_pos.le zero_le_one le_rfl
 
-/-- The first chain: one sub-solve. -/
-theorem wChain : SubChain wW 0 escD (bpt (1 / 2)) (bpt 1) := .solve wCfg wO w_subOk w_solve
+/-- The first chain: one sub-solve (at `ε = εW`, RESTATED 2026-12-17). -/
+theorem wChain : SubChain wW εW escD (bpt (1 / 2)) (bpt 1) := .solve wCfg wO w_subOk w_solve
 
 /-- The re-solve after the escape: a zero-major sub-solve at the start `(1, 0)`. -/
 def wE0 : DState wSig := { w0 with x := ![1, 0], ev := wEval ![1, 0], qp := ![1, 0] }
 
 theorem w_solveE : SubSolve wW wCfg wO (bpt 1) (bpt 1) := by
   refine ⟨wE0, wE0, wE0.x, ⟨rfl, Or.inl rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-    rfl, rfl, rfl, rfl, rfl⟩, ⟨?_, ?_⟩, Relation.ReflTransGen.refl, Or.inl rfl, ?_⟩
-  · show (1 : ℝ) = min (max 1 0) 1
+    rfl, rfl, rfl, rfl, rfl⟩, ⟨wE0.x, Or.inl ?_, fun j hj => ?_, Or.inl rfl⟩,
+    Relation.ReflTransGen.refl, Or.inl rfl, ?_⟩
+  · funext i
+    show (1 : ℝ) = min (max 1 0) 1
     norm_num
-  · show (0 : ℝ) = max 0 (cmC 1)
-    norm_num [cmC]
+  · fin_cases j
+    · exact absurd rfl (hj ⟨0, Nat.one_pos⟩)
+    · show (0 : ℝ) ≤ 0
+      exact le_rfl
   · funext _
     rfl
 
 /-- The escape chain: the first solve, the escape to `x = 1`, the re-solve. -/
-theorem wEscChain : SubChain wW 0 escD (bpt (1 / 2)) (bpt 1) :=
+theorem wEscChain : SubChain wW εW escD (bpt (1 / 2)) (bpt 1) :=
   .escape wChain rfl wCfg wO w_subOk w_solveE
 
 /-! ## 5. The parent run with the recursion -/
@@ -390,7 +437,7 @@ def dO : Oracles bxSig := bxO bxEval subD
 
 /-- **`SubRefines` holds for the parent's oracle** (by construction: its one answer ends the chain
 `wChain`). -/
-theorem d_subRefines : SubRefines wW 0 escD dO := by
+theorem d_subRefines : SubRefines wW εW escD dO := by
   rintro i o xr ⟨hix, -, rfl⟩ - hxr
   simp only [dSub, Option.some.injEq] at hxr
   subst hxr
@@ -424,28 +471,39 @@ theorem d_reach : ReachBox bxB cmCfg dO bxS0 dS3 :=
 /-! ## 6. The P3b theorems applied -/
 
 /-- **Non-vacuity of `subRunCfg_fields`, `sub_no_resume`, `sub_box_reach` and `returned_inBox`**
-on the sub-run. -/
+on the sub-run (RESTATED 2026-12-17, at `ε = εW`). -/
 theorem p3b_sub : wCfg.Valid ∧ wCfg.role = .sub ∧ (Leaf.accept .f .commit).resumes = false ∧
-    BoxInv wB 0 w1 ∧ InBoxε wB 0 w1.x := by
+    BoxInv wB εW w1 ∧ InBoxε wB εW w1.x := by
   obtain ⟨hv, hrole, -, -⟩ := subRunCfg_fields cm_valid ((1 : ℝ) : Radius) false 97
-  have hx0 : InBoxε wB 0 w0.x := w_inBox.mpr ⟨⟨by norm_num [w0], by norm_num [w0]⟩, by norm_num [w0]⟩
-  have hs := sub_box_reach hrole le_rfl w_subOk.2.2.1 w_clamp w_qpBox w_init hx0 w_reach
+  have hx0 : InBoxε wB εW w0.x := w_inBox.mpr ⟨⟨by norm_num [w0]; linarith [εW_pos],
+    by norm_num [w0]; linarith [εW_pos]⟩, by norm_num [w0]; linarith [εW_pos]⟩
+  have hs := sub_box_reach hrole εW_pos.le w_subOk.2.2.1 w_clamp (w_qpBox εW_pos.le)
+    (mul_one εW).le w_init hx0 w_reach
   exact ⟨hv, hrole, sub_no_resume hrole (MajorBox.major w_qp14 wMajor), hs,
-    returned_inBox hrole le_rfl w_clamp w_qpBox hs (Or.inl rfl)⟩
+    returned_inBox hrole εW_pos.le w_clamp (w_qpBox εW_pos.le) (mul_one εW).le hs (Or.inl rfl)⟩
 
-/-- **Non-vacuity of `subChain_inBox`** on both chains, and of `rs19_of_subRefines`. -/
-theorem p3b_chain : InBoxε bxB 0 (bpt 1) ∧ InBoxε bxB 0 (bpt 1) ∧ RS_19 bxB 0 dO := by
-  have hx : InBoxε bxB 0 (bpt (1 / 2)) := bpt_inBox le_rfl (by norm_num) (by norm_num)
-  exact ⟨subChain_inBox le_rfl w_wrapBox escD_so3 wChain hx,
-    subChain_inBox le_rfl w_wrapBox escD_so3 wEscChain hx,
-    rs19_of_subRefines le_rfl w_wrapBox escD_so3 d_subRefines⟩
+/-- **Non-vacuity of `subChain_inBox`** on both chains, and of `rs19_of_subRefines` (RESTATED
+2026-12-17, at `ε = εW`). -/
+theorem p3b_chain : InBoxε bxB εW (bpt 1) ∧ InBoxε bxB εW (bpt 1) ∧ RS_19 bxB εW dO := by
+  have hx : InBoxε bxB εW (bpt (1 / 2)) := bpt_inBox εW_pos.le (by norm_num) (by norm_num)
+  exact ⟨subChain_inBox εW_pos.le w_wrapBox escD_so3 wChain hx,
+    subChain_inBox εW_pos.le w_wrapBox escD_so3 wEscChain hx,
+    rs19_of_subRefines εW_pos.le w_wrapBox escD_so3 d_subRefines⟩
 
 /-- **Non-vacuity of `box_reach_depth1`**: the parent run with the `Sub` oracle replaced by the
-sub-solve chain keeps the invariant at `ε = boxTol cmCfg = 0`. -/
-theorem p3b_depth1 : BoxInv bxB (boxTol cmCfg) dS3 :=
-  box_reach_depth1 (by norm_num [cmCfg]) bx_clamp (bx_qpBox bxEval subD) w_wrapBox
-    (bx_boxTol ▸ escD_so3) (bx_boxTol ▸ d_subRefines) bx_init
-    (bx_boxTol ▸ bpt_inBox le_rfl le_rfl zero_le_one) d_reach
+sub-solve chain keeps the invariant at `ε = runTol cmCfg εW 1 = εW` (RESTATED 2026-12-17). -/
+theorem p3b_depth1 : BoxInv bxB (runTol cmCfg εW 1) dS3 :=
+  box_reach_depth1 (by norm_num [cmCfg]) bx_clamp (bx_qpBox bxEval subD εW_pos.le) w_wrapBox
+    (by rw [bx_runTol]; exact escD_so3) (by rw [bx_runTol]; exact d_subRefines) bx_init
+    (by rw [bx_runTol]; exact bpt_inBox εW_pos.le le_rfl zero_le_one) d_reach
+
+/-- **Non-vacuity of `wrapBox_head` and `box_reach_depth1_head`** (new, 2026-12-17): the same run
+with `WrapBox` discharged from the wrapper's shape `wH`. -/
+theorem p3b_depth1_head : WrapBox wH.wrap ∧ BoxInv bxB (runTol cmCfg εW 1) dS3 :=
+  ⟨wrapBox_head wH bx_clamp w_clamp,
+    box_reach_depth1_head wH (by norm_num [cmCfg]) bx_clamp w_clamp (bx_qpBox bxEval subD εW_pos.le)
+      (by rw [bx_runTol]; exact escD_so3) (by rw [bx_runTol]; exact d_subRefines) bx_init
+      (by rw [bx_runTol]; exact bpt_inBox εW_pos.le le_rfl zero_le_one) d_reach⟩
 
 end
 

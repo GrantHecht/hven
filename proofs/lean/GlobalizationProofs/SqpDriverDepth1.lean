@@ -11,7 +11,7 @@ byte-identical to `69dd2182c`); scope: both experimental radius keys off. Abbrev
 `proofs/lean/contracts/README.md` (S, SER).
 
 `Sub := Major(role = sub)`: the restoration sub-solve oracle is replaced by runs of the model
-itself (design "phase 3"), under two named hypotheses.
+itself, under named hypotheses.
 
 * `subRunCfg` refines `subCfg` with what the sub-solve also fixes: no warm start
   (`sub.solve(wrapper, wrapper.start_point(), budget)`, S:8122) and its own budget (S:7675).
@@ -24,29 +24,37 @@ itself (design "phase 3"), under two named hypotheses.
   12277, 12578; the snapshot S:9949). [R] for the three sites read; **[I]** that no other `finish`
   caller passes another point.
 * `Wrap` (RS-20 [R]): the wrapper's map `original_x = y.head(nx)` (SER:430-432) and its start
-  (SER:345-432). **`WrapBox` is RS-20's [I] half, a NAMED hypothesis**: the parent's iterate and
-  the wrapper's x-block share coordinates and effective box (the sub-solve reads its box under the
-  parent bridge's threshold, S:7593; the column-scaling identity is not traced).
+  (SER:345-432). `WrapBox` is a named hypothesis of the generic statements, and it is
+  **discharged for the code's wrapper shape** (`HeadWrap`, `wrapBox_head`; 2026-12-17, review fix
+  round): the parent's iterate and the wrapper's x-block share coordinates and effective box. The
+  sub-solve's bridge normalizes the wrapper's declared box under the parent bridge's threshold
+  (S:7593; `src/model/nlp_model_assembly.cpp:269-270`), as the parent's lay did (AES:283-288),
+  and runs unscaled in the parent's variables (S:7600, 7604; S:4072-4073). RS-20 is now [R]
+  throughout.
 * `SubChain`: the first solve (S:8122), the regularized restart (S:8152-8178) and the escape
   restarts (S:8434-8442), the escape point given by the probe relation `Esc` (SO-3 in ε-form).
-* **`SubRefines` is [empirical]**, a code-structure hypothesis: every non-stopped `Sub` answer
-  with a point ends a sub-solve chain entered at the requester's point or its candidate. It is
-  checked by the registered test item P3-SUB (`contracts/LINUX-WORKLIST.md`), not proved.
+* **`SubRefines` is [I], pending the test item P3-SUB**, a code-structure hypothesis: every
+  non-stopped `Sub` answer with a point ends a sub-solve chain entered at the requester's point or
+  its candidate. It is to be checked by the registered test item P3-SUB
+  (`contracts/LINUX-WORKLIST.md`), not proved; it becomes [empirical] (`contracts/README.md`) only
+  when that replay has run and its artifact is recorded.
 
 `rs19_of_subRefines` discharges RS-19 from `WrapBox`, SO-3 and `SubRefines`, and
-`box_reach_depth1` is P3a's invariant with RS-19 so discharged: a **CONDITIONAL SCHEMA**
-(PROCESS rule 3) on those three hypotheses and P3a's rows, never "proved for the solver".
+`box_reach_depth1` is P3a's invariant with RS-19 so discharged, at the run tolerance `runTol cfg
+εQP S` (RESTATED 2026-12-17 with P3a's relative engine rows); `box_reach_depth1_head` is the same
+with `WrapBox` discharged by `wrapBox_head`. A **CONDITIONAL SCHEMA** (PROCESS rule 3) on those
+hypotheses and P3a's rows, never "proved for the solver".
 
 **Dropped hypothesis** (dated 2026-12-17): `returned_inBox` drops `hεt` (no terminal leaf commits a
 failure step, as for `box_term`).
 
 ## Tolerance gaps (PROCESS rule 7)
 
-FP-6 (the box exactness gap: the ℝ model is exact, `fl(x + v)` may sit ulps outside, not bounded
-by the model); SO-3's ε-form is over ℝ (`x + t·d` rounds, FP-6 again); `feasTol` absolute per
-coordinate; the effective box (AES:28-30); ℝ width (FP-11), ℝ `h` (FP-9), NaN fails every
-comparison (FP-15); `FunnelStrategy` only; production build only. The column-scaling identity is
-`WrapBox`, not a gap of the arithmetic.
+The engine tolerance `εQP` (P3a's QP-3, carried, not a gap of the model); FP-6 (the rounding
+gap: the ℝ model is exact, `fl(x + v)` may sit ulps beyond, not bounded by the model); SO-3's
+ε-form is over ℝ (`x + t·d` rounds, FP-6 again); `feasTol` absolute per coordinate; the effective
+box (AES:28-30); ℝ width (FP-11), ℝ `h` (FP-9), NaN fails every comparison (FP-15);
+`FunnelStrategy` only; production build only.
 -/
 
 namespace GlobalizationProofs
@@ -103,12 +111,13 @@ theorem sub_no_resume {cfg : Cfg} {O : Oracles σ} {c : Leaf} {s : DState σ} {r
 
 /-- **The base case of the recursion**: a sub-driver's run keeps the box invariant with no RS-19
 hypothesis (its every restoration request is refused). MODEL statement, conditional on `QpBox`,
-`ClampSpec` and `BoxConform` (P3a); FP-6. -/
-theorem sub_box_reach {B : BoxSig σ} {cfg : Cfg} {O : Oracles σ} {ε : ℝ} {s₀ s : DState σ}
+`ClampSpec` and `BoxConform` (P3a); FP-6. RESTATED 2026-12-17: `QpBox B εQP S O` and
+`εQP · S ≤ ε` replace the exact `QpBox B O`. -/
+theorem sub_box_reach {B : BoxSig σ} {cfg : Cfg} {O : Oracles σ} {ε εQP S : ℝ} {s₀ s : DState σ}
     (hrole : cfg.role = .sub) (hε : 0 ≤ ε) (hεt : boxTol cfg ≤ ε) (hcl : ClampSpec B)
-    (hq : QpBox B O) (h0 : Init cfg s₀) (hx : InBoxε B ε s₀.x)
+    (hq : QpBox B εQP S O) (hεq : εQP * S ≤ ε) (h0 : Init cfg s₀) (hx : InBoxε B ε s₀.x)
     (hreach : ReachBox B cfg O s₀ s) : BoxInv B ε s :=
-  box_reach_of hε hεt hcl hq (Or.inr hrole) h0 hx hreach
+  box_reach_of hε hεt hcl (qpStepIn_of_qpBox hq) hq.2.2.2.1 hεq (Or.inr hrole) h0 hx hreach
 
 /-! ## 2. The returned point (RS-21) -/
 
@@ -121,13 +130,14 @@ def Returned (B : BoxSig σ) (cfg : Cfg) (O : Oracles σ) (s : DState σ) (y : V
 /-- **The returned point is in the ε-box** at a sub-driver state that keeps the invariant: the
 three branches of RS-21 (the post-prelude point is `x` or the watch's best point). MODEL
 statement, conditional as `sub_box_reach`. The hypothesis `hεt` of the approved signature is
-DROPPED (2026-12-17): the proof does not use it. -/
-theorem returned_inBox {B : BoxSig σ} {cfg : Cfg} {O : Oracles σ} {ε : ℝ} {s : DState σ}
-    {y : Vec σ.n} (hrole : cfg.role = .sub) (hε : 0 ≤ ε) (hcl : ClampSpec B) (hq : QpBox B O)
+DROPPED (2026-12-17): the proof does not use it. RESTATED 2026-12-17 as `sub_box_reach`. -/
+theorem returned_inBox {B : BoxSig σ} {cfg : Cfg} {O : Oracles σ} {ε εQP S : ℝ} {s : DState σ}
+    {y : Vec σ.n} (hrole : cfg.role = .sub) (hε : 0 ≤ ε) (hcl : ClampSpec B)
+    (hq : QpBox B εQP S O) (hεq : εQP * S ≤ ε)
     (hs : BoxInv B ε s) (hy : Returned B cfg O s y) : InBoxε B ε y := by
   rcases hy with rfl | ⟨c, arm, s', hb, rfl⟩ | ⟨a, rfl⟩
   · exact hs.1
-  · exact box_term_of hε hcl hq (Or.inr hrole) hs hb
+  · exact box_term_of hε hcl (qpStepIn_of_qpBox hq) hq.2.2.2.1 hεq (Or.inr hrole) hs hb
   · exact (prelude_box hs).1
 
 /-! ## 3. The wrapper and the sub-solve chain -/
@@ -154,9 +164,11 @@ def SubSolve {σ' : Sig} {B : BoxSig σ} {B' : BoxSig σ'} (W : Wrap B B') (cfg'
     xr = W.orig y
 
 /-- The sub-solve's configuration and oracle rows: a sub-driver whose box tolerance is within
-`ε`, with P3a's rows on the wrapper's box. -/
+`ε`, with P3a's rows on the wrapper's box at some engine tolerance `εQP` and scale `S` with
+`εQP · S ≤ ε` (RESTATED 2026-12-17). -/
 def SubOk {σ' : Sig} (B' : BoxSig σ') (ε : ℝ) (cfg' : Cfg) (O' : Oracles σ') : Prop :=
-  cfg'.role = .sub ∧ 0 ≤ cfg'.feasTol ∧ boxTol cfg' ≤ ε ∧ QpBox B' O' ∧ ClampSpec B'
+  cfg'.role = .sub ∧ 0 ≤ cfg'.feasTol ∧ boxTol cfg' ≤ ε ∧
+    (∃ εQP S, QpBox B' εQP S O' ∧ εQP * S ≤ ε) ∧ ClampSpec B'
 
 /-- The sub-solve chain of one `run_phase`: the first solve (S:8122), then regularized restarts
 (S:8152-8178) and escape restarts from the probe's escape point (S:8434-8442). -/
@@ -177,9 +189,9 @@ theorem subSolve_inBox {σ' : Sig} {B : BoxSig σ} {B' : BoxSig σ'} {W : Wrap B
     (hok : SubOk B' ε cfg' O') (h : SubSolve W cfg' O' xe xr) (hx : InBoxε B ε xe) :
     InBoxε B ε xr := by
   obtain ⟨s₀, s, y, h0, hst, hreach, hret, rfl⟩ := h
-  obtain ⟨hrole, -, hεt, hq, hcl⟩ := hok
-  have hs := sub_box_reach hrole hε hεt hcl hq h0 (hwb.2 ε xe s₀.x hε hst hx) hreach
-  exact hwb.1 ε y (returned_inBox hrole hε hcl hq hs hret)
+  obtain ⟨hrole, -, hεt, ⟨εQP, S, hq, hεq⟩, hcl⟩ := hok
+  have hs := sub_box_reach hrole hε hεt hcl hq hεq h0 (hwb.2 ε xe s₀.x hε hst hx) hreach
+  exact hwb.1 ε y (returned_inBox hrole hε hcl hq hεq hs hret)
 
 /-- **The chain returns an ε-boxed point** from an ε-boxed entry: induction on the chain,
 `WrapBox` for each link's start and map, `sub_box_reach` for each link, SO-3 (ε-form) for the
@@ -196,15 +208,15 @@ theorem subChain_inBox {σ' : Sig} {B : BoxSig σ} {B' : BoxSig σ'} {W : Wrap B
 /-! ## 4. The recursion as a refinement of the `Sub` oracle -/
 
 /-- The depth-1 recursion as a refinement of the `Sub` oracle: every non-stopped answer with a
-point ends a sub-solve chain entered at the requester's point or its candidate. **[empirical]**,
-a code-structure hypothesis, checked by the test item P3-SUB, not proved. -/
+point ends a sub-solve chain entered at the requester's point or its candidate. **[I], pending
+the test item P3-SUB**, a code-structure hypothesis, not proved. -/
 def SubRefines {σ' : Sig} {B : BoxSig σ} {B' : BoxSig σ'} (W : Wrap B B') (ε : ℝ)
     (Esc : Vec σ.n → Vec σ.n → Prop) (O : Oracles σ) : Prop :=
   ∀ i o xr, O.sub i o → o.stopped = false → o.xr = some xr →
     ∃ xe, (xe = i.x ∨ i.cand = some xe) ∧ SubChain W ε Esc xe xr
 
 /-- **RS-19 from the recursion**: under `WrapBox` ([I], named), SO-3 and `SubRefines`
-([empirical]), the `Sub` oracle keeps the ε-box. MODEL statement, CONDITIONAL SCHEMA; FP-6. -/
+([I], pending P3-SUB), the `Sub` oracle keeps the ε-box. MODEL statement, CONDITIONAL SCHEMA; FP-6. -/
 theorem rs19_of_subRefines {σ' : Sig} {B : BoxSig σ} {B' : BoxSig σ'} {W : Wrap B B'} {ε : ℝ}
     {Esc : Vec σ.n → Vec σ.n → Prop} {O : Oracles σ} (hε : 0 ≤ ε) (hwb : WrapBox W)
     (hso : SO_3 B ε Esc) (h : SubRefines W ε Esc O) : RS_19 B ε O := by
@@ -216,18 +228,90 @@ theorem rs19_of_subRefines {σ' : Sig} {B : BoxSig σ} {B' : BoxSig σ'} {W : Wr
     · exact hic xe hc'
   exact subChain_inBox hε hwb hso hc hxe'
 
-/-- **P3 with the depth-1 recursion**: the box invariant at `ε = boxTol cfg` along every run of
-conforming majors, with RS-19 discharged by `rs19_of_subRefines`. MODEL statement, CONDITIONAL
-SCHEMA (PROCESS rule 3) on `QpBox` (QP-3/EL-5/SOC-6 engine halves [empirical]), `ClampSpec` and
-`BoxConform` ([R]), `WrapBox` ([I], named), SO-3 ([R] over ℝ) and `SubRefines` ([empirical],
-P3-SUB). Gaps: FP-6, SO-3 over ℝ, `feasTol` absolute, the effective box. -/
+/-- **P3 with the depth-1 recursion**: the box invariant at `ε = runTol cfg εQP S =
+max(boxTol cfg, εQP · S)` along every run of conforming majors, with RS-19 discharged by
+`rs19_of_subRefines`. MODEL statement, CONDITIONAL SCHEMA (PROCESS rule 3) on `QpBox` (QP-3/EL-5/
+SOC-6 relative at `εQP`, scale bound `S`), `ClampSpec` and `BoxConform` ([R]), `WrapBox`
+(discharged for the code's wrapper shape by `wrapBox_head`), SO-3 ([R] over ℝ) and `SubRefines`
+([I], pending the test item P3-SUB). RESTATED 2026-12-17 (review fix round): `QpBox B εQP S O` and
+`runTol cfg εQP S` replace the exact `QpBox B O` and `boxTol cfg`. Gaps: FP-6, SO-3 over ℝ,
+`feasTol` absolute, the effective box. -/
 theorem box_reach_depth1 {σ' : Sig} {B : BoxSig σ} {B' : BoxSig σ'} {W : Wrap B B'}
-    {Esc : Vec σ.n → Vec σ.n → Prop} {cfg : Cfg} {O : Oracles σ} {s₀ s : DState σ}
-    (hft : 0 ≤ cfg.feasTol) (hcl : ClampSpec B) (hq : QpBox B O) (hwb : WrapBox W)
-    (hso : SO_3 B (boxTol cfg) Esc) (href : SubRefines W (boxTol cfg) Esc O)
-    (h0 : Init cfg s₀) (hx : InBoxε B (boxTol cfg) s₀.x) (hreach : ReachBox B cfg O s₀ s) :
-    BoxInv B (boxTol cfg) s :=
-  box_reach_boxTol hft hcl hq (rs19_of_subRefines (boxTol_nonneg hft) hwb hso href) h0 hx hreach
+    {Esc : Vec σ.n → Vec σ.n → Prop} {cfg : Cfg} {O : Oracles σ} {εQP S : ℝ} {s₀ s : DState σ}
+    (hft : 0 ≤ cfg.feasTol) (hcl : ClampSpec B) (hq : QpBox B εQP S O) (hwb : WrapBox W)
+    (hso : SO_3 B (runTol cfg εQP S) Esc) (href : SubRefines W (runTol cfg εQP S) Esc O)
+    (h0 : Init cfg s₀) (hx : InBoxε B (runTol cfg εQP S) s₀.x)
+    (hreach : ReachBox B cfg O s₀ s) : BoxInv B (runTol cfg εQP S) s :=
+  box_reach_boxTol hft hcl hq
+    (rs19_of_subRefines ((boxTol_nonneg hft).trans runTol_ge.1) hwb hso href) h0 hx hreach
+
+/-! ## 5. `WrapBox` discharged for the code's wrapper shape (2026-12-17, review fix round) -/
+
+/-- **RS-20, the code's wrapper shape** (every field [R]). The wrapper's coordinates are the
+parent's x-block, embedded by `emb`, and the slacks. On the x-block the wrapper's effective box IS
+the parent's: the wrapper repeats `resto_base.lower()/upper()` as declared (SER:352-355;
+`resto_base` is `bridge.model()` or the equality-row-subset view, whose box is the model's,
+equality_basis.cpp:1404-1405), and the sub-solve's bridge reads it under the parent bridge's
+threshold (`ropts.common.infinite_bound = bridge.infinite_bound()`, S:7593, carried into the
+sub-driver's options, S:7927, 7942; its bridge lay, S:3453, normalizes every record,
+`src/model/nlp_model_assembly.cpp:269-270`, as the parent's lay did, AES:283-288). It is in the
+parent's variables: the sub-solve runs with `row_scaling = false` and `column_scaling = kOff`
+(S:7600, 7604), so `solve_column_scaled` runs `solve_impl` directly (S:4072-4073), and on a
+column-scaled parent `bridge.model()` is already the scaled model, read under `+∞` (S:4211-4218).
+The slacks' box is `[0, kRestorationSlackBound = +∞)` (SER:352-353). -/
+structure HeadWrap {σ' : Sig} (B : BoxSig σ) (B' : BoxSig σ') where
+  emb : Fin σ.n → Fin σ'.n
+  lb_x : ∀ i, B'.lb (emb i) = B.lb i
+  ub_x : ∀ i, B'.ub (emb i) = B.ub i
+  lb_s : ∀ j, (∀ i, emb i ≠ j) → B'.lb j = ((0 : ℝ) : EReal)
+  ub_s : ∀ j, (∀ i, emb i ≠ j) → B'.ub j = ⊤
+
+/-- The wrapper of a `HeadWrap`: `orig = y.head(nx)` (SER:430-432); the start's x-block is
+`clamp(x_entry)`, or `x_entry` when the rows are not finite at the clamp (SER:357-392); its slacks
+are `max(0,·)/σ ≥ 0` (SER:401-408); and the sub-driver may clamp the whole start onto its box
+(`project_start_point` is inherited, S:4444-4470). -/
+def HeadWrap.wrap {σ' : Sig} {B : BoxSig σ} {B' : BoxSig σ'} (H : HeadWrap B B') :
+    Wrap B B' where
+  orig y := fun i => y (H.emb i)
+  start xe y := ∃ y₀ : Vec σ'.n,
+    ((fun i => y₀ (H.emb i)) = σ.clamp xe ∨ (fun i => y₀ (H.emb i)) = xe) ∧
+      (∀ j, (∀ i, H.emb i ≠ j) → 0 ≤ y₀ j) ∧ (y = y₀ ∨ y = σ'.clamp y₀)
+
+/-- **`WrapBox` is a fact for the code's wrapper shape**: under the [R] fields of `HeadWrap` and
+the clamps (BX-3 on both boxes), the map and the start keep the ε-box. MODEL statement. -/
+theorem wrapBox_head {σ' : Sig} {B : BoxSig σ} {B' : BoxSig σ'} (H : HeadWrap B B')
+    (hcl : ClampSpec B) (hcl' : ClampSpec B') : WrapBox H.wrap := by
+  refine ⟨fun ε y hy i => ?_, fun ε xe y hε hst hxe => ?_⟩
+  · have := hy (H.emb i)
+    rw [H.lb_x, H.ub_x] at this
+    exact this
+  · obtain ⟨y₀, hx, hs, hy⟩ := hst
+    rcases hy with rfl | rfl
+    · intro j
+      by_cases hj : ∃ i, H.emb i = j
+      · obtain ⟨i, rfl⟩ := hj
+        rw [H.lb_x, H.ub_x]
+        rcases hx with h | h
+        · rw [congrFun h i]
+          exact inBoxε_mono hε (hcl xe) i
+        · rw [congrFun h i]
+          exact hxe i
+      · simp only [not_exists] at hj
+        rw [H.lb_s j hj, H.ub_s j hj, EReal.top_add_coe, ← EReal.coe_sub,
+          EReal.coe_le_coe_iff]
+        exact ⟨by linarith [hs j hj], le_top⟩
+    · exact inBoxε_mono hε (hcl' y₀)
+
+/-- **`box_reach_depth1` with `WrapBox` discharged** (`wrapBox_head`): the depth-1 recursion on
+the code's wrapper shape. MODEL statement, CONDITIONAL SCHEMA on `QpBox`, `ClampSpec` (both
+boxes), `BoxConform`, SO-3 and `SubRefines` ([I], pending P3-SUB). (New, 2026-12-17.) -/
+theorem box_reach_depth1_head {σ' : Sig} {B : BoxSig σ} {B' : BoxSig σ'} (H : HeadWrap B B')
+    {Esc : Vec σ.n → Vec σ.n → Prop} {cfg : Cfg} {O : Oracles σ} {εQP S : ℝ} {s₀ s : DState σ}
+    (hft : 0 ≤ cfg.feasTol) (hcl : ClampSpec B) (hcl' : ClampSpec B') (hq : QpBox B εQP S O)
+    (hso : SO_3 B (runTol cfg εQP S) Esc) (href : SubRefines H.wrap (runTol cfg εQP S) Esc O)
+    (h0 : Init cfg s₀) (hx : InBoxε B (runTol cfg εQP S) s₀.x)
+    (hreach : ReachBox B cfg O s₀ s) : BoxInv B (runTol cfg εQP S) s :=
+  box_reach_depth1 hft hcl hq (wrapBox_head H hcl hcl') hso href h0 hx hreach
 
 end
 

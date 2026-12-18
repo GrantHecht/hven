@@ -47,7 +47,8 @@ listed at the end so that the count is complete.
 
 - QP-1 | ASSERT @ S:10647 | `mj.qs.status != QpStatus::kInexact`
 - QP-2 | ASSERT @ S:11407 | `mj.qs.x.size() == st.n`
-- QP-3 | ASSERT @ S:10757 | on `kOptimal`: `qp.lower(i) <= qs.x(i) <= qp.upper(i)` for all `i`, exact (a ulp failure is FP-6 evidence)
+- QP-3 | ASSERT @ S:10908 (pin `907091f84`; re-pinned and restated 2026-12-17: S:10757 was the `ef0cc6796` line) | on `kOptimal`, after the answer guard (S:10893) and the stagnation projection (S:10900-10907): for every `i` with `qs.x(i) < qp.lower(i)`, `(qp.lower(i) - qs.x(i)) / max(1, |qp.lower(i)|, ‖qs.x‖∞) <= epsQP`, and symmetrically above `qp.upper(i)`; `epsQP = max(10 * qp.feasibility_tol, 0.1 * common.feasibility_tol)` (the relative reading the certificate gives; NOT the exact box)
+- QP-3 | TRACE @ S:10908 (pin `907091f84`) | per routed answer, the certificate's scale `max(1, |bound|, ‖qs.x‖∞)` at each violated bound and `qp_mode`; the replay records the largest scale per run (`StepScale`'s `S`) and the routes the answer took (walk certificate, `kInexact` promotion, face refinement, the SSN tier's own answer)
 - QP-4 | TRACE @ S:10757 | `max_i |qs.x(i) - c_i|` (NaN-propagating max) and `w = min(Δ, qp.trust_region_radius)`, `c_i = clamp(0, lower_i, upper_i)`; replay asserts `max_i |qs.x(i) - c_i| <= w*(1 + tol)` (stated relative tolerance `tol`; no ratio: `w = 0` is legal, OC:164, and the assert is then exact; `w` may be `+inf`, then vacuous for non-NaN `qs.x`)
 - QP-5 | UNIT @ S:1291-1310 | `qp_failure_is_retryable`: boundary at exactly `lower - tol`/`upper + tol`, NaN entry, mis-sized `x`, each status
 - QP-6 | ASSERT @ S:10647 | each `qs.counters.diagnostics` field read by routing is `>= 0`
@@ -97,7 +98,7 @@ listed at the end so that the count is complete.
 ## second-order-probe.md
 
 - SO-2 | ASSERT @ S:8201 | `refuted → so.h_escape < so.h0 ∧ so.x_escape.size() == n`
-- SO-3 | ASSERT @ S:8201 | `refuted → lo <= x_escape <= up`, exact
+- SO-3 | ASSERT @ S:8333 (pin `907091f84`; re-pinned 2026-12-17: S:8201 was the `ef0cc6796` line) | `refuted → lb - ε <= x_escape <= ub + ε` componentwise at the run's tolerance `ε` (the ε-form of P3: the probe's base point may itself be only `ε`-close)
 - SO-4 | UNIT @ SO2H:121-124 | an evaluation throw or non-finite value yields `kLimited/kEvaluationFailed`
 - SO-5 | UNIT @ SO2H:125-126 | `factorizations_left = 0` returns `kLimited/kLimitInForce` with `res.factorizations == 0`
 - SO-6 | TRACE @ S:8294 | restoration message `verdict_s == "stopped"` with `rs.status`
@@ -111,7 +112,7 @@ listed at the end so that the count is complete.
 - SOC-3 | ASSERT @ S:11572 | the engine stop flag equals `qp_stop_` after the scope (needs a test-only accessor)
 - SOC-4 | ASSERT @ S:11575 | `qs_soc.status != kInexact`
 - SOC-5 | TRACE @ S:11671 | `soc_f`, `soc_h`, and `soc_ctx.pred_df == mj.ctx.pred_df`
-- SOC-6 | ASSERT @ S:11652 | on `kOptimal`: `qp.lower <= qs_soc.x <= qp.upper`, exact
+- SOC-6 | ASSERT @ S:11816 (pin `907091f84`; re-pinned and restated 2026-12-17: S:11652 was the `ef0cc6796` line) | on `kOptimal`: the relative reading of QP-3 for `qs_soc.x` against `soc_qp.lower/upper` (the major's step box), at `epsQP`
 - SOC-7 | TRACE @ S:11903 | label `ACCEPT/SOC` iff `mj.soc_applied`
 - SOC-8 | UNIT @ FC:38-40, 63-114 | `judge(reject ctx)` then `retract_last_judgement()` leaves `width()` unchanged
 
@@ -121,7 +122,7 @@ listed at the end so that the count is complete.
 - EL-2 | TRACE @ S:10958 | `ladder.entry == kIpqpFallback` iff `mj.fallback_report` engaged
 - EL-3 | ASSERT @ S:10959 | `report.usable == (report.qp_status == kOptimal && (closed || reduced || promises_f))`
 - EL-4 | ASSERT @ S:11117 | `mj.qs.status == kOptimal`
-- EL-5 | ASSERT @ S:10959 | on `kOptimal`: `lo <= p_elastic <= up`, exact
+- EL-5 | ASSERT @ S:11110 (pin `907091f84`; re-pinned and restated 2026-12-17: S:10959 was the `ef0cc6796` line) | on a usable ladder: the relative reading of QP-3 for `p_elastic` against the step box, at `epsQP`, with the elastic QP's own `‖x‖∞` (slacks included) as the magnitude
 - EL-6 | ASSERT @ S:11117 | `weight_exhausted → qp_status == kOptimal`
 - EL-7 | UNIT @ SER:232-258 | `elastic_project(…, carry_multipliers = false)`: `lambda_e`, `lambda_i`, `z` all zero
 - EL-8 | TRACE @ S:11058, 11073, 11102 | labels `LADDER_RUNG`, `LADDER_FEASIBLE_EXIT`, `LADDER_RESTORATION/*`
@@ -149,8 +150,8 @@ listed at the end so that the count is complete.
 - RS-17 | ASSERT @ S:7546 | `ropts` passes `validated` and `ropts.trust_region_min == opts_.trust_region_min`
 - RS-19 | TRACE @ S:8633 and S:8902 (pin `907091f84`) | `box_violation_inf` of the entry point, the candidate and `x_r`; the replay asserts: entry and candidate within `boxTol` → `x_r` within `boxTol`
 - RS-20 | UNIT @ SER:345-432 (pin `907091f84`) | `RestorationModel`: `original_x(y) == y.head(nx)`, the bounds `[lower, upper]` on the x-block and `[0, +inf)` on the slacks, the start's slacks `>= 0`
-- RS-20 | TRACE @ S:8122 (pin `907091f84`) | the wrapper's x-block bounds against the parent's `seam.lower()/upper()` (the `WrapBox` [I] half)
-- RS-21 | static check @ S (whole file; pin `907091f84`) | `finish(` is called only at S:12208 (`finish_best`), 12277, 12578, with `st.mb.x`, `st.x` or a terminal state's `x`
+- RS-20 | TRACE @ S:8122 (pin `907091f84`) | the sub-driver's `seam.lower()/upper()` on the x-block equal the parent's `seam.lower()/upper()` bitwise, and on the slacks equal `[0, +inf)` (the `HeadWrap` fields, [R] by reading since 2026-12-17; this trace confirms them per entry)
+- RS-21 | static check @ S (whole file; pin `907091f84`; census completed 2026-12-17) | `finish(` is called only at S:12208 (`finish_best`, `st.mb.x`), 12277, 12432, 12495, 12534, 12578 (each `st.x`); the one exit that bypasses `finish`, the non-finite exit, sets `st.out.x = st.x` (S:9636-9637) and returns through `kFinishManual` (S:9693 → 12402-12412); `record_interrupted_solve` (S:13491, exception unwinding, out of scope) also returns `st.x`
 - RS-21 | TRACE @ S:13108 (pin `907091f84`) | the returned point equals `st.x`, the terminal state's `x` or `st.mb.x`
 - **P3-SUB** | TRACE @ S:8122 (first solve), S:8173 (regularized restart), S:8440 (escape restart), and LBL-0 on the sub-driver's own push sites (pin `907091f84`) | per restoration entry, emit the chain: for each link, its start point (the wrapper start's x-block), its returned point (`run_phase`'s `x_r` before S:8516) and the sub-run's per-major leaves. The replay asserts: (i) the first link's start is `clamp(x_entry)` or `x_entry` or the accepted candidate (RS-20, EV-7); (ii) each later link starts at the previous link's returned point (restart) or at the probe's escape point (escape, SO-3); (iii) every sub-major matches its `Major` constructor under `subRunCfg` with the guard true on the recorded readings (LBL-0); (iv) the entry's `x_r` is the last link's returned point mapped by `original_x` (SER:430-432). A failure of (i)-(iv) is a counterexample to `SubRefines` on that entry.
 
@@ -160,7 +161,8 @@ listed at the end so that the count is complete.
 - BX-2 | UNIT @ S:1327-1331 | `qp_failure_is_retryable`'s box conjunct at exactly `± feasibility_tol` (the QP-5 unit test)
 - BX-3 | ASSERT @ S:10318, 11160 | the clamped vector lies in `[seam.lower(), seam.upper()]` componentwise
 - BX-4 | TRACE @ S:10325 | the pre-B2 and post-B2 points; the replay recomputes the clamp
-- BX-5 | ASSERT after S:11888 | `x_trial` in the box → `x_reset` in the box (sub-driver, `restoration_slack_reset` on)
+- BX-5 | ASSERT after S:11888 | `x_trial` in the ε-box → `x_reset` in the ε-box, at the run's tolerance `ε` (sub-driver, `restoration_slack_reset` on)
+- BOX-COMMIT | TRACE @ S:12337, 12359 (pin `907091f84`, added 2026-12-17) | `box_violation_inf` of the committed point in caller units, per accept commit, with `qp_mode` and the routing of the answer; the evidence channel of the box FINDING (`notes/sqp-driver-p3p5-statements.md` §1.12): a commit off the box beyond `common.feasibility_tol` reproduces it. The code side (reproduce on an engine, then clamp at commit) is registered for a later release
 
 ## equality-basis.md
 

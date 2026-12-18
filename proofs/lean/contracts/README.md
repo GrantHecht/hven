@@ -44,6 +44,24 @@ assumption is a **row**. For each row, the sheet states:
 | assertable? | **yes**: the shape of the assert or test, and where it would sit. **NOT ASSERTABLE**: why not. |
 | consumed by | The design constructor (N1, T1 … A6, R0 … R6, W1 … W7) or discharge target ((a) … (f), the P2 items) that uses the row. "none in P1/P2" is a legal entry. It means the row is recorded for a HELD phase. |
 
+**[empirical]** (tag defined 2026-12-17). A hypothesis about how the code behaves on runs, which
+neither reading the code nor a proof settles: which branches recur along a run (the regime
+hypotheses of P4 and P5), or whether a sub-solve or an engine behaves as the model says. The tag
+requires evidence of a fixed shape, all three of:
+
+1. a registered test item in [LINUX-WORKLIST.md](LINUX-WORKLIST.md) that decides the hypothesis on
+   one run: an ASSERT, or a TRACE with an exact replay predicate, whose failure is a
+   counterexample;
+2. a named corpus and configuration (the options, `qp_mode`, the build) that the replay runs over;
+3. a recorded artifact of that replay, with a provenance stamp (commit, toolchain, machine, date),
+   in which the predicate held on every run.
+
+Until all three exist the hypothesis is tagged [I] with the item named, for example **[I],
+pending P3-SUB**, never [empirical]. A
+failing replay refutes it on that run and is recorded as such. An [empirical] hypothesis never
+becomes [R]: it is evidence over a corpus, not a reading of the code, and every theorem that uses
+it names it as a hypothesis (PROCESS rule 3).
+
 Rule 9 needs a mapping from each hypothesis to the shape of an assert or test, or a mark that it
 is not code-assertable. The "assertable?" column is that mapping. It uses these shapes:
 
@@ -134,13 +152,20 @@ File abbreviations, all at `ef0cc6796`:
 
 ## Scope limits from the lead's ruling
 
-- **Restoration stays a SUB-SOLVE ORACLE.** `restoration-subsolve.md` is the contract of that
-  oracle. The depth-1 recursion (`Sub := Major(role=sub)`) is HELD, and no row here assumes it.
-- P3 (box), P4 (SR-2) and P5 (criticality extraction) are HELD. Rows that only those phases
-  would consume say so in "consumed by", and no P1/P2 statement may cite them.
+- **Restoration stays a SUB-SOLVE ORACLE** for P1/P2. `restoration-subsolve.md` is the contract
+  of that oracle. The depth-1 recursion (`Sub := Major(role=sub)`) is proved as P3b
+  (2026-12-17, `SqpDriverDepth1`, UNREVIEWED), and no P1/P2 row assumes it.
+- P4 (SR-2) and P5 (criticality extraction) are HELD; P3 (box) is proved (next item). Rows that
+  only P4 or P5 would consume say so in "consumed by", and no P1/P2 statement may cite them or
+  P3's rows.
 - 2026-12-17: P3 (box) was proved at pin `907091f84` (UNREVIEWED; `notes/sqp-driver-p3p5-statements.md`
   §1.11). Its new rows are the sheet [box.md](box.md) (BX-1..BX-5) and RS-19..RS-21 in
-  `restoration-subsolve.md`; the sheets' other rows keep their pin `ef0cc6796`.
+  `restoration-subsolve.md`; the sheets' other rows keep their pin `ef0cc6796`, except the rows P3
+  re-pins. Review fix round, 2026-12-17 (notes §1.12): QP-3, EL-5 and SOC-6 are re-pinned to
+  `907091f84` and RESTATED relative, at the engine tolerance `epsQP`; their exact-box form was not
+  supported (the box FINDING). SO-3 and RS-17 name their P3 consumers; RS-20 and RS-21 are [R];
+  BX-1 is re-anchored and BX-5 restated in ε-form. No row was added or struck, so the counts
+  stand.
 - The reduced SOC build (`build_reduced_soc_subproblem`, S:4813-4835) is outside the SOC sheet.
 - **Exception unwinding is out of scope** (P1 review fix round 2026-12-16, finding 3). The model
   covers normal returns only. Where a sheet's "consumed by" column names "the exception leaf" or

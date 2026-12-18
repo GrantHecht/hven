@@ -6,33 +6,50 @@ import GlobalizationProofs.SqpBoxInvariance
 
 Status: **P3a. PROVED 2026-12-17; UNREVIEWED** (PROCESS rule 2). The statements were approved to
 prove on 2026-12-17 (`proofs/lean/notes/sqp-driver-p3p5-statements.md` §1.3); each is proved as
-written, apart from the dropped hypotheses listed below.
+written, apart from the dropped hypotheses listed below. **Review fix round, 2026-12-17**
+(notes §1.12): the exact-box claim at the accept commits is withdrawn. QP-3, EL-5 and SOC-6 are
+restated in the relative form the engines' certificate gives, at the engine tolerance `epsQP`;
+the headline is now "within `εQP · S` of the box at the accept commits, within `feasTol` at the
+failure step", and the exact box holds only under the named hypothesis `EngineExactBox`.
 
 Code pin **`907091f84`** (the v0.2.1 release candidate). Its SQP and QP code is byte-identical to
 `69dd2182c`, the pin the statements were drafted at (`git diff 69dd2182c 907091f84` touches only
 interior-point files and one QP test), so every anchor here reads the same at both. The P1/P2
 model is pinned at `ef0cc6796`; at shipped defaults (both experimental radius keys off) its
 transitions are the v0.2.1 driver's (notes §0.1, §0.4). **Scope: both radius keys off.** No P3
-statement reads the radius.
+statement reads the radius. **All three `qp_mode` values (`kWalk`, the default; `kSsn`; `kIpqp`)
+are in scope**: the statements take the engine tolerance `εQP` as a parameter; QP-3's reading is
+[R] at `εQP = epsQP …` for the walk and for the face refinements of `kSsn`/`kIpqp`, and [I] at
+`max(epsQP …, fb_tol)` for the SSN tier's own answer kept when its refinement is refused (QP-3).
 
 Abbreviations as in `proofs/lean/contracts/README.md`: S = `src/sqp/sqp_solver.cpp`,
-AES = `src/sqp/assembly_eval_seam.cpp`, SER = `src/sqp/globalization/soc_elastic_restoration.cpp`.
+AES = `src/sqp/assembly_eval_seam.cpp`, SER = `src/sqp/globalization/soc_elastic_restoration.cpp`,
+QIAC = `src/sqp/qp_inexact_acceptance.cpp`, TC = `src/qp/walk/terminal_certificate.cpp`.
 
 ## What is proved
 
 * `BoxSig` (a structure beside `Sig`; `Sig`, `DState`, `Ans`, `Major` and `Oracles` are
   unchanged): the variable box `[lb, ub]` the engine reads (`seam.lower()/upper()`, the missing-
   bound rule applied once at assembly, AES:28-30), and the step box `[lo ctx, up ctx]` of a built
-  subproblem (`qp.lower`, `qp.upper`, S:1224-1229, AES:837-838).
+  subproblem (`qp.lower`, `qp.upper`: `seam.build_subproblem`, AES:837-838, and
+  `build_subproblem_without_hessian`, AES:886-887).
 * `BoxInv B ε s`: the iterate and both snapshots the driver can move `x` back to (the rollback,
   N1/N2, and the watchdog's best point, P4/P5) lie in the box widened by `ε`.
-* The commit sites, one theorem each: `accept_inBox` (the exact box after A1-A6, from ANY
-  pre-state), `failureStep_inBoxTol` (the `feasTol` box after F1, from any pre-state),
-  `rollback_inBox`, `resume_inBox`.
+* The engine tolerance: `epsQP qpFeasTol sqpFeasTol = max(10 · qpFeasTol, 0.1 · sqpFeasTol)`
+  (`1e-7` at the defaults, `epsQP_default`); the relative reading `InStepRel` and its absolute
+  form at a scale bound `S` (`inStep_of_inStepRel`, `qpStepIn_of_qpBox`); an absolute gate within
+  `epsQP` gives the relative reading (`inStepRel_of_inStep`, `qpFeasTol_le_epsQP`); the
+  effective box's reading gives the step box's (`rel_lower_of_tighter`, `window_lower`).
+* The commit sites, one theorem each: `accept_inBox` (within `εQP · S` of the box after A1-A6,
+  from ANY pre-state), `accept_inBox_exact` (the exact box, under `EngineExactBox`),
+  `failureStep_inBoxTol` (the `feasTol` box after F1, from any pre-state), `rollback_inBox`,
+  `resume_inBox`.
 * The invariant over the 26 constructors: `box_step`, `box_term`, `box_reach`,
-  `box_reach_boxTol`, `box_run_prefix`, with `ε = boxTol cfg` (the exact box when
-  `qpFailureStep = false`, the `feasTol` box otherwise).
-* `exact_box_refuted_at_F1` (in `SqpDriverBoxModel`): the exact-box form is refuted at F1.
+  `box_reach_boxTol`, `box_run_prefix`, at every `ε ≥ boxTol cfg`, `ε ≥ εQP · S`; the headline
+  run tolerance is `runTol cfg εQP S = max(boxTol cfg, εQP · S)`. `box_reach_exact`: the exact box
+  with the failure step off, under `EngineExactBox`.
+* `exact_box_refuted_at_F1` (in `SqpDriverBoxModel`): the exact-box form is refuted at F1, even
+  with exact engines.
 * `hFull_le_reach`: the SF-5 measure identity in ε-form along runs.
 
 The case split follows the cascade `branch` (the eqb pattern of `SqpDriverStay.eqb_on_step`):
@@ -40,10 +57,19 @@ The case split follows the cascade `branch` (the eqb pattern of `SqpDriverStay.e
 cascade knows when it selects each leaf.
 
 **CONDITIONAL SCHEMAS** (PROCESS rule 3). Every invariant theorem rests on the oracle rows
-`QpBox` (QP-3, EL-5, SOC-6: [R] construction, **[empirical]** engines; QP-15 [R], enforced by code
-since `69dd2182c`), on RS-19 (discharged by P3b, `SqpDriverDepth1`, under the further hypotheses
-`WrapBox` [I] and `SubRefines` [empirical]), on BX-1..BX-5 (`BoxConform`, [R]) and on BX-3
-(`ClampSpec`, [R]). None is "proved for the solver".
+`QpBox` (QP-3, EL-5, SOC-6 relative at `εQP`: [R] construction, [R] engines on the routes read,
+[I] on the unrefined SSN answer; `StepScale`, a named hypothesis; QP-15 [R], enforced by code
+since `69dd2182c`), on RS-19 (discharged by P3b, `SqpDriverDepth1`, under `WrapBox`, itself
+discharged for the code's wrapper shape, and `SubRefines` [I], pending the test item P3-SUB), on
+BX-1..BX-5 (`BoxConform`, [R]) and on BX-3 (`ClampSpec`, [R]). None is "proved for the solver".
+
+**FINDING (2026-12-17; notes §1.12).** The driver commits `x + v` (S:11559 → 12359; the SOC point
+S:11816 → 12337) without projecting onto the box, and no driver guard reads the step against the
+box (S:10893 and QIAC:322-331 check size and finiteness only). An optimal step may sit off the step
+box by the engine tolerance, relative: `εQP · max(1, |bound|, ‖x_QP‖∞)`. In caller units this can
+exceed `common.feasibility_tol` by orders of magnitude on large variables. The exact box at a
+commit is therefore NOT a code fact; it is `EngineExactBox`, which no proof here assumes except
+where named.
 
 **Dropped hypotheses** (a statement carries only what its proof uses; dated 2026-12-17):
 `rollback_inBox` drops `hε` and `hcl` (the snapshot is in the box by `BoxInv` alone);
@@ -51,11 +77,14 @@ since `69dd2182c`), on RS-19 (discharged by P3b, `SqpDriverDepth1`, under the fu
 
 ## Tolerance gaps (PROCESS rule 7)
 
-* **FP-6, the box exactness gap.** The step box is `fl(l − x)`, `fl(u − x)` (AES:837-838,
-  S:1228-1229), so `fl(x + v)` for a `v` at its bound can sit ulps outside `[l, u]`. The ℝ model
-  has no such gap: `step_lands` is exact over ℝ. No commit projects (S:12359); B2 (S:10314)
-  repairs only a non-finite subproblem's point. In IEEE arithmetic the invariant holds up to that
-  rounding, **not bounded by the model**; the ε-box TRACE of FP-6 is the evidence channel.
+* **The engine tolerance** `εQP` (QP-3): relative, per bound, at the certificate's scale; turned
+  absolute only through the named scale bound `S` (`StepScale`). It is a disclosed tolerance of
+  the CODE, not a gap of the model: the model carries it.
+* **FP-6, the rounding gap.** The step box is `fl(l − x)`, `fl(u − x)` (AES:837-838,
+  AES:886-887), so `fl(x + v)` can sit ulps beyond what the ℝ model says. `step_lands` is exact
+  over ℝ. No commit projects (S:12359); B2 (S:10314) repairs only a non-finite subproblem's point.
+  In IEEE arithmetic the invariant holds up to that rounding, **not bounded by the model**; the
+  ε-box TRACE of FP-6 is the evidence channel.
 * **The F1 tolerance** `feasTol` is `common.feasibility_tol` (S:11378), absolute per coordinate.
 * **The effective box**: a declared bound beyond `common.infinite_bound` is not enforced
   (AES:28-30); the statements are about the effective box.
@@ -116,21 +145,112 @@ def BoxInv (B : BoxSig σ) (ε : ℝ) (s : DState σ) : Prop :=
 
 /-! ## 2. The contract rows P3 consumes (re-pinned at `907091f84`) -/
 
-/-- QP-3 (re-pin): an optimal dispatch answer's step is in the exact step box. [R] construction
-(S:1218-1233, AES:837-838, 886-887; the caller step limit only tightens, S:7101-7120);
-**[empirical]** engines. ASSERT @ S:10908. FP-6: exact over ℝ only. -/
-def QP_3 (B : BoxSig σ) (O : Oracles σ) : Prop :=
-  ∀ i q v, O.qp i q → q.status = .optimal → q.p = some v → InStep B i.ctx 0 v
+/-! ### 2a. The engine tolerance (review fix round, 2026-12-17)
 
-/-- EL-5 (re-pin): a usable ladder's projected step is in the exact step box. [R] build and
-projection (SER:63-76, 221-262); **[empirical]** engine. ASSERT @ S:11110. FP-6. -/
-def EL_5 (B : BoxSig σ) (O : Oracles σ) : Prop :=
-  ∀ i q r v, O.lad i q r → r.usable = true → r.proj.p = some v → InStep B i.ctx 0 v
+An optimal answer is NOT in the exact step box: the engines certify it to a relative tolerance.
+The walk's terminal certificate (`src/qp/walk/terminal_certificate.cpp`, TC below) reads each bound
+violation over `max(1, |bound|, xmag)` (TC:265-282) with `xmag = ‖x‖∞` of the QP's OWN primal
+(TC:106), which in a driver subproblem is the step (`qp.lower = l - x`, AES:837-838), and passes
+it at `tau_P = kCertificateRowFactor · qp.feasibility_tol` (TC:89, 409, 430). An answer the walk
+ends `kInexact` is promoted to `optimal` by `resolve_qp_inexact` (QIAC:151-163) when its reading
+is within `max(kCertificateRowFactor · qp.feasibility_tol, kInexactAcceptanceFraction ·
+sqp.feasibility_tol)` (QIAC:65-66, 92). Hence `epsQP` below. -/
 
-/-- SOC-6 (re-pin): an optimal SOC step is in the major's exact step box (the reduced branch
-copies the box too, S:4906-4916). [R] build; **[empirical]** engine. ASSERT @ S:11816. FP-6. -/
-def SOC_6 (B : BoxSig σ) (O : Oracles σ) : Prop :=
-  ∀ i a v, O.soc i a → a.status = .optimal → a.p = some v → InStep B i.ctx 0 v
+/-- `kCertificateRowFactor` (`include/hven/detail/qp/walk/terminal_certificate.h:97`). -/
+def kCertificateRowFactor : ℝ := 10
+
+/-- `kInexactAcceptanceFraction` (`include/hven/detail/sqp/qp_inexact_acceptance.h:64`). -/
+def kInexactAcceptanceFraction : ℝ := 1 / 10
+
+/-- **ε_QP**, the engine's relative box tolerance as a function of the two tolerances it is read
+against (QIAC:65-66): `max(kCertificateRowFactor · qp.feasibility_tol, kInexactAcceptanceFraction ·
+sqp.feasibility_tol)`. The walk's own certificate passes at the first term alone (TC:89); the
+`kInexact` promotion at the maximum. At the defaults (`qp.feasibility_tol = 1e-9`,
+`common.feasibility_tol = 1e-6`) it is `1e-7` (`epsQP_default`). -/
+def epsQP (qpFeasTol sqpFeasTol : ℝ) : ℝ :=
+  max (kCertificateRowFactor * qpFeasTol) (kInexactAcceptanceFraction * sqpFeasTol)
+
+/-- The certificate's scale of one bound, `max(1, |bound|, m)` (TC:280), with `m` the
+certificate's magnitude, the `‖x‖∞` of the QP's own primal (TC:106). An absent side (`±∞`) reads
+`|bound| = 0` here; that side constrains nothing. -/
+def certScale (b : EReal) (m : ℝ) : ℝ := max 1 (max |b.toReal| m)
+
+/-- The certificate's reading of a step: every coordinate off the step box by at most
+`ε · max(1, |bound|, m)` on the side it violates (TC:265-282), `m` the certificate's magnitude. -/
+def InStepRel (B : BoxSig σ) (ctx : σ.QpCtx) (ε m : ℝ) (v : Vec σ.n) : Prop :=
+  ∀ i, B.lo ctx i - ((ε * certScale (B.lo ctx i) m : ℝ) : EReal) ≤ (v i : EReal) ∧
+    (v i : EReal) ≤ B.up ctx i + ((ε * certScale (B.up ctx i) m : ℝ) : EReal)
+
+/-- QP-3 (re-pin; RESTATED 2026-12-17, review fix round): an optimal dispatch answer's step is
+within the engine tolerance `εQP` of the step box, RELATIVE, in the form the certificate gives:
+`InStepRel` at the magnitude `‖v‖∞` (the QP's primal IS the step). Read at `εQP = epsQP
+qp.feasibility_tol common.feasibility_tol`. [R] construction (`seam.build_subproblem`,
+AES:837-838 via S:13466; `build_subproblem_without_hessian`, AES:886-887 via S:7212, 13475; the
+caller step limit only tightens, S:7101-7120). [R] engine, `qp_mode = kWalk` (the default): the
+enforced certificate (TC:89, 265-284, 409, 430; an adopted terminal polish is gated by it,
+walk_engine.cpp:2413-2477) and the `kInexact` promotion (QIAC:92, 151-163); the certificate reads
+the EFFECTIVE box, which only tightens the step box toward the origin, so its reading implies
+this one (`rel_lower_of_tighter`). [R] engine, `kSsn`/`kIpqp` through the face refinement
+(`QpEngine::refine_on_face`, walk_engine.cpp:375-388, absolute at `qp.feasibility_tol`, which
+implies the relative form, `inStepRel_of_inStep` with `qpFeasTol_le_epsQP`). [I] the SSN tier's
+own `optimal` answer kept when its refinement is refused (S:6487 → 6565, 12920 → 12966): its box
+reading is the SSN's Fischer-Burmeister test at `fb_tol` (ssn_engine.cpp:250), absolute, so
+QP-3 holds there at `max(epsQP …, fb_tol)` and not at `epsQP` alone. NOT exact: no route
+projects (the driver commits `x + v`, S:11559 → 12359); exactness is the named hypothesis
+`EngineExactBox`. ASSERT @ S:10908 on the relative reading. FP-6. -/
+def QP_3 (B : BoxSig σ) (εQP : ℝ) (O : Oracles σ) : Prop :=
+  ∀ i q v, O.qp i q → q.status = .optimal → q.p = some v → InStepRel B i.ctx εQP ‖v‖ v
+
+/-- EL-5 (re-pin; RESTATED 2026-12-17): a usable ladder's projected step is within `εQP` of the
+step box, relative, at the certificate's magnitude `m`: the elastic QP's own `‖x‖∞`, its slacks
+included, so `‖v‖∞ ≤ m` (the slacks are not modelled). The rung box only tightens the step box
+toward the clamped origin (SER:63-76). [R] build and projection (SER:63-76, 221-262); [R] engine
+on the walk (the certificate and the `kInexact` promotion, as QP-3). ASSERT @ S:11110. FP-6. -/
+def EL_5 (B : BoxSig σ) (εQP : ℝ) (O : Oracles σ) : Prop :=
+  ∀ i q r v, O.lad i q r → r.usable = true → r.proj.p = some v →
+    ∃ m, ‖v‖ ≤ m ∧ InStepRel B i.ctx εQP m v
+
+/-- SOC-6 (re-pin; RESTATED 2026-12-17): an optimal SOC step is within `εQP` of the major's step
+box, relative, at the magnitude `‖v‖∞` (the reduced branch copies the box too, S:4906-4916). [R]
+build; [R] engine on the walk (the certificate and the `kInexact` promotion, as QP-3). ASSERT @
+S:11816. FP-6. -/
+def SOC_6 (B : BoxSig σ) (εQP : ℝ) (O : Oracles σ) : Prop :=
+  ∀ i a v, O.soc i a → a.status = .optimal → a.p = some v → InStepRel B i.ctx εQP ‖v‖ v
+
+/-- The certificate's scales are at most `S`: the magnitude `m` and every finite step-box bound. -/
+def ScaleLe (B : BoxSig σ) (ctx : σ.QpCtx) (m S : ℝ) : Prop :=
+  m ≤ S ∧ ∀ j, |(B.lo ctx j).toReal| ≤ S ∧ |(B.up ctx j).toReal| ≤ S
+
+/-- **StepScale** (new, 2026-12-17; a NAMED hypothesis): every routed answer's certificate scale
+`max(1, |bound|, m)` is at most `S`. For QP-3 and SOC-6 the magnitude is `‖v‖∞`; for the ladder
+it is the elastic QP's `‖x‖∞`, which the model does not carry, so this names one at which EL-5's
+reading holds. It turns the relative rows into an absolute tolerance `εQP · S` (`qpStepIn_of_qpBox`).
+Not code-assertable as a universal over the oracle; along a run it is a TRACE of each routed
+answer's scale (the certificate's `xmag` and the bound it reads). -/
+def StepScale (B : BoxSig σ) (εQP S : ℝ) (O : Oracles σ) : Prop :=
+  1 ≤ S ∧
+    (∀ i q v, O.qp i q → q.status = .optimal → q.p = some v → ScaleLe B i.ctx ‖v‖ S) ∧
+    (∀ i q r v, O.lad i q r → r.usable = true → r.proj.p = some v →
+      ∃ m, ‖v‖ ≤ m ∧ InStepRel B i.ctx εQP m v ∧ ScaleLe B i.ctx m S) ∧
+    (∀ i a v, O.soc i a → a.status = .optimal → a.p = some v → ScaleLe B i.ctx ‖v‖ S)
+
+/-- The routed answers' steps lie in the step box widened by the ABSOLUTE `η` (the three engine
+rows in the form the invariant consumes). -/
+def QpStepIn (B : BoxSig σ) (η : ℝ) (O : Oracles σ) : Prop :=
+  (∀ i q v, O.qp i q → q.status = .optimal → q.p = some v → InStep B i.ctx η v) ∧
+    (∀ i q r v, O.lad i q r → r.usable = true → r.proj.p = some v → InStep B i.ctx η v) ∧
+    (∀ i a v, O.soc i a → a.status = .optimal → a.p = some v → InStep B i.ctx η v)
+
+/-- **EngineExactBox** (new, 2026-12-17; a NAMED hypothesis, NOT a code fact): the engines return
+every optimal step, every usable ladder projection and every optimal SOC step INSIDE the step box.
+The code does not promise it (QP-3: a certified answer may sit off the box by `εQP` relative, and
+no commit projects, S:12337, 12359). The exact box at accept commits holds only under it
+(`accept_inBox_exact`, `box_reach_exact`). -/
+def EngineExactBox (B : BoxSig σ) (O : Oracles σ) : Prop := QpStepIn B 0 O
+
+/-- The run tolerance: the failure step's `boxTol` or the engines' `εQP · S`, whichever is
+larger. -/
+def runTol (cfg : Cfg) (εQP S : ℝ) : ℝ := max (boxTol cfg) (εQP * S)
 
 /-- RS-19: a non-stopped sub-solve answer with a point, requested from an ε-boxed point and
 candidate, returns an ε-boxed point. Discharged by P3b (`rs19_of_subRefines`). -/
@@ -145,22 +265,27 @@ def QP_15 (O : Oracles σ) : Prop :=
   (∀ i q, O.qp i q → q.status = .optimal → q.p.isSome) ∧
     (∀ i q r, O.lad i q r → r.usable = true → r.proj.p.isSome)
 
-/-- The oracle rows every P3a statement takes. -/
-def QpBox (B : BoxSig σ) (O : Oracles σ) : Prop := QP_3 B O ∧ EL_5 B O ∧ SOC_6 B O ∧ QP_15 O
+/-- The oracle rows every P3a statement takes (RESTATED 2026-12-17): the relative engine rows at
+`εQP ≥ 0`, QP-15, and the scale bound `S`. -/
+def QpBox (B : BoxSig σ) (εQP S : ℝ) (O : Oracles σ) : Prop :=
+  QP_3 B εQP O ∧ EL_5 B εQP O ∧ SOC_6 B εQP O ∧ QP_15 O ∧ StepScale B εQP S O ∧ 0 ≤ εQP
 
 /-! ## 3. The per-major box conformance of the answers -/
 
 /-- The P3 conformance of a major's answers (the pattern of `EqbConform`): it gives the RECORDED
-readings their meaning. BX-1 the build's step box (S:1224-1229, AES:837-838; the context is built
+readings their meaning. BX-1 the build's step box (AES:837-838 via S:13466, AES:886-887 via S:7212,
+13475; the context is built
 at the post-build point, B2 rebuilding after its clamp, S:10325-10330); BX-2 the recorded
 `inBoxTol` bit (S:1327-1331 with `common.feasibility_tol`, S:11378); BX-4 B2's point is the clamp
-(S:10314-10325); BX-5 the sub-driver slack reset lands in the box when its base point does
-(S:11883-11888, SER:453-476). All [R]. -/
+(S:10314-10325); BX-5 the sub-driver slack reset lands in the ε-box when its base point does, for
+every `ε ≥ 0` (S:11883-11888, SER:453-476; ε-form RESTATED 2026-12-17: the base point is only
+`εQP`-close once QP-3 is relative). All [R]. -/
 structure BoxConform (B : BoxSig σ) (cfg : Cfg) (s : DState σ) (a : Ans σ) : Prop where
   build : BuildBox B a.qctx (buildState (preludeState cfg s a) a).x
   inBoxTol : a.inBoxTol = true → ∀ v, a.qs.p = some v → InStep B a.qctx cfg.feasTol v
   b2 : ∀ x ev, a.b2 = some (x, ev) → x = σ.clamp (preludeState cfg s a).x
-  sr : ∀ v, (qsE a).p = some v → InBoxε B 0 ((dispS cfg s a).x + v) → InBoxε B 0 a.srX
+  sr : ∀ ε v, 0 ≤ ε → (qsE a).p = some v → InBoxε B ε ((dispS cfg s a).x + v) →
+    InBoxε B ε a.srX
 
 /-- **A box-conforming major**: some answers admitted by `AnsOk`, with restoration answers
 admitted at the path's request, realize it through `runMajor`, and conform (`BoxConform`). Under
@@ -222,6 +347,130 @@ theorem boxTol_nonneg {cfg : Cfg} (hε : 0 ≤ cfg.feasTol) : 0 ≤ boxTol cfg :
   unfold boxTol
   split_ifs
   exacts [hε, le_rfl]
+
+/-! ### 4a. The engine tolerance (2026-12-17, review fix round) -/
+
+/-- `epsQP` at the defaults, `qp.feasibility_tol = 1e-9` (`include/hven/qp/qp_types.h:136`) and
+`common.feasibility_tol = 1e-6` (`include/hven/solver/common_options.h:87`): `1e-7`. -/
+theorem epsQP_default : epsQP (1 / 10 ^ 9) (1 / 10 ^ 6) = 1 / 10 ^ 7 := by
+  unfold epsQP kCertificateRowFactor kInexactAcceptanceFraction
+  norm_num
+
+/-- The absolute gate at `qp.feasibility_tol` is within `epsQP`: `kCertificateRowFactor = 10 ≥ 1`.
+This is the inequality by which the face refinement's absolute gate gives QP-3. -/
+theorem qpFeasTol_le_epsQP {qf sf : ℝ} (hq : 0 ≤ qf) : qf ≤ epsQP qf sf :=
+  le_max_of_le_left (by unfold kCertificateRowFactor; linarith)
+
+theorem epsQP_nonneg {qf sf : ℝ} (hq : 0 ≤ qf) : 0 ≤ epsQP qf sf :=
+  hq.trans (qpFeasTol_le_epsQP hq)
+
+theorem certScale_one_le (b : EReal) (m : ℝ) : 1 ≤ certScale b m := le_max_left _ _
+
+/-- **An absolute reading implies the relative one**: a step within `δ` of the step box is within
+`ε` relative for every `ε ≥ δ ≥ 0` and every magnitude (the certificate's scale is at least `1`).
+With `δ = qp.feasibility_tol ≤ epsQP` (`qpFeasTol_le_epsQP`) this is how the face refinement's
+absolute gate (walk_engine.cpp:375-388) gives QP-3; with `δ = 0`, how `EngineExactBox` does. -/
+theorem inStepRel_of_inStep {ctx : σ.QpCtx} {δ ε m : ℝ} {v : Vec σ.n} (hδ : 0 ≤ δ)
+    (hδε : δ ≤ ε) (h : InStep B ctx δ v) : InStepRel B ctx ε m v := by
+  have hle : ∀ b : EReal, ((δ : ℝ) : EReal) ≤ ((ε * certScale b m : ℝ) : EReal) := fun b =>
+    EReal.coe_le_coe_iff.mpr (by
+      have := certScale_one_le b m
+      nlinarith)
+  intro i
+  exact ⟨(EReal.sub_le_sub le_rfl (hle _)).trans (h i).1,
+    (h i).2.trans (add_le_add le_rfl (hle _))⟩
+
+/-- **The relative reading at scale `≤ S` is the absolute one at `ε · S`.** -/
+theorem inStep_of_inStepRel {ctx : σ.QpCtx} {ε m S : ℝ} {v : Vec σ.n} (hε : 0 ≤ ε) (h1 : 1 ≤ S)
+    (hs : ScaleLe B ctx m S) (h : InStepRel B ctx ε m v) : InStep B ctx (ε * S) v := by
+  have hle : ∀ b : EReal, |b.toReal| ≤ S →
+      ((ε * certScale b m : ℝ) : EReal) ≤ ((ε * S : ℝ) : EReal) := fun b hb =>
+    EReal.coe_le_coe_iff.mpr (mul_le_mul_of_nonneg_left (max_le h1 (max_le hb hs.1)) hε)
+  intro i
+  exact ⟨(EReal.sub_le_sub le_rfl (hle _ (hs.2 i).1)).trans (h i).1,
+    (h i).2.trans (add_le_add le_rfl (hle _ (hs.2 i).2))⟩
+
+/-- **The effective box's reading implies the step box's (lower side), over ℝ.** The certificate
+reads the EFFECTIVE box (the trust region folded in, TC banner), whose lower end `le` rises above
+the step box's `lo` only to a value `≤ 0` (`window_lower`; the caller step limit `max(lower,
+-lim)`, S:7101-7120; the rung window, SER:63-76). Then `|le| ≤ |lo|`, so the relative tolerance at
+`lo` is at least the one at `le`. -/
+theorem rel_lower_of_tighter {lo le v m ε : ℝ} (hε : 0 ≤ ε) (hle : lo ≤ le)
+    (hz : le = lo ∨ le ≤ 0) (h : le - ε * max 1 (max |le| m) ≤ v) :
+    lo - ε * max 1 (max |lo| m) ≤ v := by
+  have habs : |le| ≤ |lo| := by
+    rcases hz with rfl | hz
+    · exact le_rfl
+    · rw [abs_of_nonpos hz, abs_of_nonpos (hle.trans hz)]
+      linarith
+  have : ε * max 1 (max |le| m) ≤ ε * max 1 (max |lo| m) :=
+    mul_le_mul_of_nonneg_left (max_le_max le_rfl (max_le_max habs le_rfl)) hε
+  linarith
+
+/-- The upper side of `rel_lower_of_tighter`: the effective upper end falls below the step box's
+only to a value `≥ 0`. -/
+theorem rel_upper_of_tighter {up ue v m ε : ℝ} (hε : 0 ≤ ε) (hue : ue ≤ up)
+    (hz : ue = up ∨ 0 ≤ ue) (h : v ≤ ue + ε * max 1 (max |ue| m)) :
+    v ≤ up + ε * max 1 (max |up| m) := by
+  have habs : |ue| ≤ |up| := by
+    rcases hz with rfl | hz
+    · exact le_rfl
+    · rw [abs_of_nonneg hz, abs_of_nonneg (hz.trans hue)]
+      exact hue
+  have : ε * max 1 (max |ue| m) ≤ ε * max 1 (max |up| m) :=
+    mul_le_mul_of_nonneg_left (max_le_max le_rfl (max_le_max habs le_rfl)) hε
+  linarith
+
+/-- The walk's window (walk_engine.cpp:377-381): centred at `c = min(max(0, lo), up)`, its lower
+end `max(lo, c - w)` is `lo` or `≤ 0`. -/
+theorem window_lower {lo up w : ℝ} (hlu : lo ≤ up) (hw : 0 ≤ w) :
+    max lo (min (max 0 lo) up - w) = lo ∨ max lo (min (max 0 lo) up - w) ≤ 0 := by
+  rcases le_total lo 0 with h | h
+  · right
+    have : min (max 0 lo) up ≤ 0 := by
+      rw [max_eq_left h]
+      exact min_le_left _ _
+    exact max_le h (by linarith)
+  · left
+    rw [max_eq_right h, min_eq_left hlu]
+    exact max_eq_left (by linarith)
+
+/-- The walk's window, upper end: `min(up, c + w)` is `up` or `≥ 0` (no `lo ≤ up` needed). -/
+theorem window_upper {lo up w : ℝ} (hw : 0 ≤ w) :
+    min up (min (max 0 lo) up + w) = up ∨ 0 ≤ min up (min (max 0 lo) up + w) := by
+  rcases le_total 0 up with h | h
+  · right
+    have : 0 ≤ min (max 0 lo) up := le_min (le_max_left _ _) h
+    exact le_min h (by linarith)
+  · left
+    have : min (max 0 lo) up = up := min_eq_right (h.trans (le_max_left _ _))
+    rw [this]
+    exact min_eq_left (by linarith)
+
+/-- The scale `S ≥ 1` makes the absolute tolerance `εQP · S` non-negative. -/
+theorem qpBox_nonneg {εQP S : ℝ} (hq : QpBox B εQP S O) : 0 ≤ εQP * S :=
+  mul_nonneg hq.2.2.2.2.2 (zero_le_one.trans hq.2.2.2.2.1.1)
+
+/-- **The relative rows at scale `≤ S` give the absolute ones at `εQP · S`.** -/
+theorem qpStepIn_of_qpBox {εQP S : ℝ} (hq : QpBox B εQP S O) : QpStepIn B (εQP * S) O := by
+  obtain ⟨h3, -, h6, -, ⟨h1, hsq, hsl, hss⟩, hε⟩ := hq
+  refine ⟨fun i q v hi hst hp => inStep_of_inStepRel hε h1 (hsq i q v hi hst hp)
+      (h3 i q v hi hst hp), fun i q r v hi hu hp => ?_,
+    fun i a v hi hst hp => inStep_of_inStepRel hε h1 (hss i a v hi hst hp) (h6 i a v hi hst hp)⟩
+  obtain ⟨m, -, hrel, hs⟩ := hsl i q r v hi hu hp
+  exact inStep_of_inStepRel hε h1 hs hrel
+
+/-- An oracle family whose steps are in the exact step box satisfies the relative rows at every
+`εQP ≥ 0` (the witnesses' route). -/
+theorem qpBox_of_exact {εQP S : ℝ} (he : EngineExactBox B O) (h15 : QP_15 O)
+    (hS : StepScale B εQP S O) (hε : 0 ≤ εQP) : QpBox B εQP S O :=
+  ⟨fun i q v hi hst hp => inStepRel_of_inStep le_rfl hε (he.1 i q v hi hst hp),
+    fun i q r v hi hu hp => ⟨‖v‖, le_rfl, inStepRel_of_inStep le_rfl hε (he.2.1 i q r v hi hu hp)⟩,
+    fun i a v hi hst hp => inStepRel_of_inStep le_rfl hε (he.2.2 i a v hi hst hp), h15, hS, hε⟩
+
+/-- `boxTol cfg ≤ runTol` and `εQP · S ≤ runTol`. -/
+theorem runTol_ge {cfg : Cfg} {εQP S : ℝ} : boxTol cfg ≤ runTol cfg εQP S ∧ εQP * S ≤ runTol cfg εQP S :=
+  ⟨le_max_left _ _, le_max_right _ _⟩
 
 /-- **The invariant at the start**: `prepare_solve` arms neither snapshot (`Init`). The start
 point's box membership is the hypothesis `hx` (B5: a warm point is not projected, S:4122, and
@@ -404,11 +653,12 @@ theorem branch_path : BrPath cfg s a (branch cfg a s) := by
 
 /-! ## 7. The routed steps land in the box -/
 
-/-- The optimal branch's routed answer has a step in the exact step box: QP-15 gives the step,
-QP-3 (the dispatch answer) or EL-5 (E3's projected answer) puts it in the box. -/
-theorem qsE_step (hq : QpBox B O) (hok : AnsOk cfg O s a) (hP : Popt0 cfg s a) :
-    ∃ v, (qsE a).p = some v ∧ InStep B a.qctx 0 v := by
-  obtain ⟨h3, h5, -, h15⟩ := hq
+/-- The optimal branch's routed answer has a step in the step box widened by `η`: QP-15 gives the
+step, QP-3 (the dispatch answer) or EL-5 (E3's projected answer), in absolute form, puts it in
+the box. (RESTATED 2026-12-17: `η` and the absolute rows `QpStepIn` replace the exact `QpBox`.) -/
+theorem qsE_step {η : ℝ} (hq : QpStepIn B η O) (h15 : QP_15 O) (hok : AnsOk cfg O s a)
+    (hP : Popt0 cfg s a) : ∃ v, (qsE a).p = some v ∧ InStep B a.qctx η v := by
+  obtain ⟨h3, h5, -⟩ := hq
   obtain ⟨hPqp, hE, hst⟩ := hP
   obtain ⟨-, hqp, hlad, -⟩ := hok
   have hctx : (qpIn (preDispS cfg s a)).ctx = a.qctx := buildState_qp _
@@ -429,17 +679,21 @@ theorem qsE_step (hq : QpBox B O) (hok : AnsOk cfg O s a) (hP : Popt0 cfg s a) :
     rw [← hctx]
     exact h3 _ _ _ hl hst hv
 
-/-- **The trial point of the verdict branch is in the exact box**, whatever the pre-state: the
-routed step (QP-3/EL-5 with QP-15), the SOC step (SOC-6), or the slack reset (BX-5 on the routed
-step's base point). MODEL statement conditional on `QpBox` and `BoxConform`; FP-6. -/
-theorem xT_inBox (hq : QpBox B O) (hok : AnsOk cfg O s a) (hbc : BoxConform B cfg s a)
-    (hP : Popt cfg s a) {xC : Vec σ.n} (hx : (vOut cfg s a).xT = some xC) : InBoxε B 0 xC := by
-  obtain ⟨v, hv, hstep⟩ := qsE_step hq hok hP.1
-  have hland : InBoxε B 0 ((dispS cfg s a).x + v) := step_lands hbc.build hstep
+/-- **The trial point of the verdict branch is in the ε-box** for every `ε ≥ η`, `ε ≥ 0`, whatever
+the pre-state: the routed step (QP-3/EL-5 with QP-15), the SOC step (SOC-6), or the slack reset
+(BX-5 on the routed step's base point). MODEL statement conditional on the absolute rows
+`QpStepIn B η O` and `BoxConform`; FP-6. (RESTATED 2026-12-17: the exact box was the case
+`η = ε = 0`.) -/
+theorem xT_inBox {η ε : ℝ} (hq : QpStepIn B η O) (h15 : QP_15 O) (hε : 0 ≤ ε) (hηε : η ≤ ε)
+    (hok : AnsOk cfg O s a) (hbc : BoxConform B cfg s a)
+    (hP : Popt cfg s a) {xC : Vec σ.n} (hx : (vOut cfg s a).xT = some xC) : InBoxε B ε xC := by
+  obtain ⟨v, hv, hstep⟩ := qsE_step hq h15 hok hP.1
+  have hland : InBoxε B ε ((dispS cfg s a).x + v) :=
+    inBoxε_mono hηε (step_lands hbc.build hstep)
   rw [vOut, pipe_xT] at hx
   split_ifs at hx with hA hS
   · cases hx
-    exact hbc.sr v hv hland
+    exact hbc.sr ε v hε hv hland
   · obtain ⟨⟨hG, hst, -⟩, -⟩ := hS
     cases hp : a.socA.p with
     | none =>
@@ -449,10 +703,10 @@ theorem xT_inBox (hq : QpBox B O) (hok : AnsOk cfg O s a) (hbc : BoxConform B cf
       rw [hp, Option.map_some] at hx
       cases hx
       have hsoc := hok.2.2.2.2.2 ⟨hP, hG⟩
-      have hw := hq.2.2.1 _ _ _ hsoc hst hp
+      have hw := hq.2.2 _ _ _ hsoc hst hp
       have hctx : (qpIn (dispS cfg s a)).ctx = a.qctx := buildState_qp _
       rw [hctx] at hw
-      exact step_lands hbc.build hw
+      exact inBoxε_mono hηε (step_lands hbc.build hw)
   · rw [hv, Option.map_some] at hx
     cases hx
     exact hland
@@ -604,11 +858,14 @@ theorem resto_out {ε : ℝ} {q : DState σ} {cand : Option (Vec σ.n)} {ra : Re
 
 /-- **One major, every leaf** (the 26 constructors through the cascade, S:8965-11909 and the
 caller arm S:12069-12226): from an ε-boxed state, a box-conforming major lands in `OutBox`.
-`ε ≥ 0`, `ClampSpec` (B2, E2), `QpBox` (the routed, SOC and slack-reset trial points and the
-X2/X3 candidates), RS-19 or the sub-driver role (the restoration answers). MODEL statement,
-conditional on those rows; FP-6 and the model's gaps (module docstring). -/
-theorem runMajor_box {ε : ℝ} {ra : RestoAns σ} (hε : 0 ≤ ε) (hcl : ClampSpec B)
-    (hq : QpBox B O) (hr : RS_19 B ε O ∨ cfg.role = .sub) (hs : BoxInv B ε s)
+`ε ≥ 0`, `ClampSpec` (B2, E2), the absolute rows `QpStepIn B η O` with `η ≤ ε` and QP-15 (the
+routed, SOC and slack-reset trial points and the X2/X3 candidates), RS-19 or the sub-driver role
+(the restoration answers). MODEL statement, conditional on those rows; FP-6 and the model's gaps
+(module docstring). (RESTATED 2026-12-17: `QpStepIn B η O`, `QP_15 O`, `η ≤ ε` replace the exact
+`QpBox B O`.) -/
+theorem runMajor_box {ε η : ℝ} {ra : RestoAns σ} (hε : 0 ≤ ε) (hcl : ClampSpec B)
+    (hq : QpStepIn B η O) (h15 : QP_15 O) (hηε : η ≤ ε)
+    (hr : RS_19 B ε O ∨ cfg.role = .sub) (hs : BoxInv B ε s)
     (hok : AnsOk cfg O s a) (hra : RestoAnsOk cfg O s a ra) (hbc : BoxConform B cfg s a)
     {c : Leaf} {o : Outcome σ} (hrun : runMajor cfg a ra s = (c, o)) : OutBox B ε cfg c o := by
   have hP := prelude_box (cfg := cfg) (a := a) hs
@@ -680,7 +937,7 @@ theorem runMajor_box {ε : ℝ} {ra : RestoAns σ} (hε : 0 ≤ ε) (hcl : Clamp
     have hq' : BoxInv B ε (rejS cfg s a) := by
       simp only [BoxInv, rejS, optS, optState]; exact hD
     exact resto_out (q := rejS cfg s a) hr hq'
-      (fun y hy => inBoxε_mono hε (xT_inBox hq hok hbc hpath hy))
+      (fun y hy => xT_inBox hq h15 hε hηε hok hbc hpath hy)
       (hra (rejS cfg s a) (vOut cfg s a).xT (by simp only [restoReq, hbr])) _ _
   case x3 =>
     have hq' : BoxInv B ε (x3State cfg s a) := by
@@ -689,7 +946,7 @@ theorem runMajor_box {ε : ℝ} {ra : RestoAns σ} (hε : 0 ≤ ε) (hcl : Clamp
       (hra (x3State cfg s a) (if whyOf cfg s a = .zeroElastic then none else (vOut cfg s a).xT)
         (by simp only [restoReq, hbr])) _ _
     split_ifs at hy
-    exact inBoxε_mono hε (xT_inBox hq hok hbc hpath hy)
+    exact xT_inBox hq h15 hε hηε hok hbc hpath hy
   case acc xC =>
     obtain ⟨hPv, hx⟩ := hpath
     by_cases hC : C0 (optS cfg s a) a
@@ -698,21 +955,18 @@ theorem runMajor_box {ε : ℝ} {ra : RestoAns σ} (hε : 0 ≤ ε) (hcl : Clamp
       exact hD.1
     · simp only [hC, ↓reduceIte, reduceCtorEq]
       simp only [OutBox, ContBox, commitState, optS, optState, Option.some.injEq]
-      refine ⟨Or.inl (inBoxε_mono hε (xT_inBox hq hok hbc hPv hx)), fun r h => ?_, hD.2.2⟩
+      refine ⟨Or.inl (xT_inBox hq h15 hε hηε hok hbc hPv hx), fun r h => ?_, hD.2.2⟩
       rw [← h]
       exact hD.1
   case junk => simp only [OutBox, contState]; exact hs.1
 
 /-! ## 10. The commit sites -/
 
-/-- **The accept commits land in the exact box** (A1-A6, `ACCEPT/<k>·COMMIT`, S:12074 → commit
-S:12292-12400), from ANY pre-state: the step box is `box − x` (BX-1). A1/A2/A4/A5 read the routed
-answer (QP-3, or EL-5 for E3's projection), A3 the SOC answer (SOC-6), A6 the slack reset (BX-5 on
-the routed step's base point, which QP-15 supplies). QP-15 is consumed here only. MODEL statement,
-CONDITIONAL on `QpBox` and `BoxConform` (QP-3/EL-5/SOC-6 engine halves [empirical]). FP-6: exact
-over ℝ; in IEEE arithmetic ulps outside, not bounded by the model. -/
-theorem accept_inBox {k : AcceptKind} {s s' : DState σ} (hq : QpBox B O)
-    (hb : MajorBox B cfg O (.accept k .commit) s (.cont s')) : InBoxε B 0 s'.x := by
+/-- The accept commits land in the `η`-box under the absolute rows (the common core of
+`accept_inBox` and `accept_inBox_exact`; 2026-12-17). -/
+theorem accept_inBox_of {η : ℝ} {k : AcceptKind} {s s' : DState σ} (hq : QpStepIn B η O)
+    (h15 : QP_15 O) (hη : 0 ≤ η)
+    (hb : MajorBox B cfg O (.accept k .commit) s (.cont s')) : InBoxε B η s'.x := by
   obtain ⟨a, ra, hok, -, hrun, hbc⟩ := hb
   have hpath := branch_path (cfg := cfg) (s := s) (a := a)
   unfold runMajor at hrun
@@ -726,7 +980,28 @@ theorem accept_inBox {k : AcceptKind} {s s' : DState σ} (hq : QpBox B O)
       simp only [hC, ↓reduceIte, Leaf.accept.injEq, reduceCtorEq, and_false] at hl
     simp only [hC, ↓reduceIte, reduceCtorEq, Outcome.cont.injEq] at ho
     subst ho
-    exact xT_inBox hq hok hbc hPv hx
+    exact xT_inBox hq h15 hη le_rfl hok hbc hPv hx
+
+/-- **The accept commits land within the engine tolerance of the box** (A1-A6,
+`ACCEPT/<k>·COMMIT`, S:12074 → commit S:12292-12400; the committed point is `x + v`, S:11559 →
+12359, or the SOC point, S:11816 → 12337, NOT projected), from ANY pre-state: within `εQP · S` of
+the box, `εQP` the engines' relative tolerance (`epsQP`, QP-3) and `S` the bound on the
+certificate's scale (`StepScale`). The step box is `box − x` (BX-1). A1/A2/A4/A5 read the routed
+answer (QP-3, or EL-5 for E3's projection), A3 the SOC answer (SOC-6), A6 the slack reset (BX-5 on
+the routed step's base point, which QP-15 supplies). QP-15 is consumed here only. MODEL statement,
+CONDITIONAL on `QpBox` and `BoxConform`. RESTATED 2026-12-17 (review fix round): the exact box
+was claimed before; it holds only under `EngineExactBox` (`accept_inBox_exact`). Gaps: FP-6 (over
+ℝ; in IEEE arithmetic ulps more, not bounded by the model). -/
+theorem accept_inBox {εQP S : ℝ} {k : AcceptKind} {s s' : DState σ} (hq : QpBox B εQP S O)
+    (hb : MajorBox B cfg O (.accept k .commit) s (.cont s')) : InBoxε B (εQP * S) s'.x :=
+  accept_inBox_of (qpStepIn_of_qpBox hq) hq.2.2.2.1 (qpBox_nonneg hq) hb
+
+/-- **The exact box at the accept commits, under the named hypothesis `EngineExactBox`** (the
+engines return steps inside the step box; NOT a code fact, see QP-3) and QP-15. MODEL statement,
+CONDITIONAL on `EngineExactBox`; FP-6. (New, 2026-12-17.) -/
+theorem accept_inBox_exact {k : AcceptKind} {s s' : DState σ} (he : EngineExactBox B O)
+    (h15 : QP_15 O) (hb : MajorBox B cfg O (.accept k .commit) s (.cont s')) : InBoxε B 0 s'.x :=
+  accept_inBox_of he h15 le_rfl hb
 
 /-- **The failure-step commit lands in the `feasTol` box** (F1, `FAILURE_STEP/<v>·COMMIT`,
 S:11408, gate S:11373-11410), from ANY pre-state: `retryable` requires `inBoxTol` (BX-2,
@@ -777,89 +1052,102 @@ theorem rollback_inBox {ε : ℝ} {site : RollbackSite} {s s' : DState σ} (hs :
 
 /-- **A resumed restoration lands in the ε-box** (E2/F3/X2/X3 `/RESUMED`, the resume writes
 S:8596-8633): RS-19 on the sub-solve's answer, from the requester's ε-boxed point (`build_inv`)
-and candidate (E2's clamp, BX-3; X2/X3's trial point, `xT_inBox`). MODEL statement, CONDITIONAL on
-RS-19 (P3b), `QpBox`, `ClampSpec`, `BoxConform`; FP-6. -/
-theorem resume_inBox {ε : ℝ} {c : Leaf} {s s' : DState σ} (hε : 0 ≤ ε) (hcl : ClampSpec B)
-    (hq : QpBox B O) (hr : RS_19 B ε O) (hs : BoxInv B ε s)
+and candidate (E2's clamp, BX-3; X2/X3's trial point, `xT_inBox`, within `εQP · S ≤ ε`). MODEL
+statement, CONDITIONAL on RS-19 (P3b), `QpBox`, `ClampSpec`, `BoxConform`; FP-6. RESTATED
+2026-12-17: `QpBox B εQP S O` and `εQP · S ≤ ε` replace the exact `QpBox B O`. -/
+theorem resume_inBox {ε εQP S : ℝ} {c : Leaf} {s s' : DState σ} (hε : 0 ≤ ε) (hcl : ClampSpec B)
+    (hq : QpBox B εQP S O) (hεq : εQP * S ≤ ε) (hr : RS_19 B ε O) (hs : BoxInv B ε s)
     (hb : MajorBox B cfg O c s (.cont s')) (hres : c.resumes = true) : InBoxε B ε s'.x := by
   obtain ⟨a, ra, hok, hra, hrun, hbc⟩ := hb
-  obtain ⟨h | ⟨⟨v, rfl⟩, -⟩, -⟩ := runMajor_box hε hcl hq (Or.inl hr) hs hok hra hbc hrun
+  obtain ⟨h | ⟨⟨v, rfl⟩, -⟩, -⟩ := runMajor_box hε hcl (qpStepIn_of_qpBox hq) hq.2.2.2.1 hεq
+    (Or.inl hr) hs hok hra hbc hrun
   · exact h
   · cases hres
 
 /-! ## 11. The invariant -/
 
-/-- The one-major invariant under RS-19 or the sub-driver role. -/
-theorem box_step_of {ε : ℝ} {c : Leaf} {s s' : DState σ} (hε : 0 ≤ ε) (hεt : boxTol cfg ≤ ε)
-    (hcl : ClampSpec B) (hq : QpBox B O) (hr : RS_19 B ε O ∨ cfg.role = .sub)
+/-- The one-major invariant under RS-19 or the sub-driver role, with the absolute rows. -/
+theorem box_step_of {ε η : ℝ} {c : Leaf} {s s' : DState σ} (hε : 0 ≤ ε) (hεt : boxTol cfg ≤ ε)
+    (hcl : ClampSpec B) (hq : QpStepIn B η O) (h15 : QP_15 O) (hηε : η ≤ ε)
+    (hr : RS_19 B ε O ∨ cfg.role = .sub)
     (hs : BoxInv B ε s) (hb : MajorBox B cfg O c s (.cont s')) : BoxInv B ε s' := by
   obtain ⟨a, ra, hok, hra, hrun, hbc⟩ := hb
-  obtain ⟨hx, hr', hf⟩ := runMajor_box hε hcl hq hr hs hok hra hbc hrun
+  obtain ⟨hx, hr', hf⟩ := runMajor_box hε hcl hq h15 hηε hr hs hok hra hbc hrun
   refine ⟨?_, ⟨hr', hf⟩⟩
   rcases hx with h | ⟨-, hfs, h⟩
   · exact h
   · have : boxTol cfg = cfg.feasTol := by rw [boxTol, ite_eq_left hfs]
     exact inBoxε_mono (this ▸ hεt) h
 
-/-- **`box_step`: every continuing major keeps the invariant** (the 26 constructors). MODEL
-statement, CONDITIONAL SCHEMA (PROCESS rule 3) on `QpBox` (QP-3/EL-5/SOC-6 engine halves
-[empirical]), RS-19 (P3b), `ClampSpec` and `BoxConform` ([R]). `boxTol cfg ≤ ε` absorbs the
-failure step. Gaps: FP-6 (exact over ℝ only), `feasTol` absolute, the effective box. -/
-theorem box_step {ε : ℝ} {c : Leaf} {s s' : DState σ} (hε : 0 ≤ ε) (hεt : boxTol cfg ≤ ε)
-    (hcl : ClampSpec B) (hq : QpBox B O) (hr : RS_19 B ε O) (hs : BoxInv B ε s)
-    (hb : MajorBox B cfg O c s (.cont s')) : BoxInv B ε s' :=
-  box_step_of hε hεt hcl hq (Or.inl hr) hs hb
+/-- **`box_step`: every continuing major keeps the invariant** (the 26 constructors) at every
+`ε ≥ boxTol cfg` (the failure step) with `ε ≥ εQP · S` (the engines). MODEL statement,
+CONDITIONAL SCHEMA (PROCESS rule 3) on `QpBox` (QP-3/EL-5/SOC-6 relative at `εQP`, the scale
+bound `S`), RS-19 (P3b), `ClampSpec` and `BoxConform` ([R]). RESTATED 2026-12-17: `QpBox B εQP S
+O` and `εQP · S ≤ ε` replace the exact `QpBox B O`. Gaps: FP-6 (over ℝ only), `feasTol` absolute,
+the effective box. -/
+theorem box_step {ε εQP S : ℝ} {c : Leaf} {s s' : DState σ} (hε : 0 ≤ ε) (hεt : boxTol cfg ≤ ε)
+    (hcl : ClampSpec B) (hq : QpBox B εQP S O) (hεq : εQP * S ≤ ε) (hr : RS_19 B ε O)
+    (hs : BoxInv B ε s) (hb : MajorBox B cfg O c s (.cont s')) : BoxInv B ε s' :=
+  box_step_of hε hεt hcl (qpStepIn_of_qpBox hq) hq.2.2.2.1 hεq (Or.inl hr) hs hb
 
-/-- The terminal form under RS-19 or the sub-driver role. -/
-theorem box_term_of {ε : ℝ} {c : Leaf} {arm : FinishArm} {s s' : DState σ} (hε : 0 ≤ ε)
-    (hcl : ClampSpec B) (hq : QpBox B O) (hr : RS_19 B ε O ∨ cfg.role = .sub)
+/-- The terminal form under RS-19 or the sub-driver role, with the absolute rows. -/
+theorem box_term_of {ε η : ℝ} {c : Leaf} {arm : FinishArm} {s s' : DState σ} (hε : 0 ≤ ε)
+    (hcl : ClampSpec B) (hq : QpStepIn B η O) (h15 : QP_15 O) (hηε : η ≤ ε)
+    (hr : RS_19 B ε O ∨ cfg.role = .sub)
     (hs : BoxInv B ε s) (hb : MajorBox B cfg O c s (.term arm s')) : InBoxε B ε s'.x := by
   obtain ⟨a, ra, hok, hra, hrun, hbc⟩ := hb
-  exact runMajor_box hε hcl hq hr hs hok hra hbc hrun
+  exact runMajor_box hε hcl hq h15 hηε hr hs hok hra hbc hrun
 
 /-- **`box_term`: a terminal state's point is in the ε-box**, including the kept restoration exit
 (RS-19) and the stopped C0 state. It is the state the arm reads, not the solve's returned point
 (notes §1.7). MODEL statement, conditional schema as `box_step`. The hypothesis `hεt` of the
 approved signature is DROPPED (2026-12-17): no terminal leaf commits a failure step (F1's stopped
-arm keeps `x`, S:12255-12286). -/
-theorem box_term {ε : ℝ} {c : Leaf} {arm : FinishArm} {s s' : DState σ} (hε : 0 ≤ ε)
-    (hcl : ClampSpec B) (hq : QpBox B O) (hr : RS_19 B ε O) (hs : BoxInv B ε s)
-    (hb : MajorBox B cfg O c s (.term arm s')) : InBoxε B ε s'.x :=
-  box_term_of hε hcl hq (Or.inl hr) hs hb
+arm keeps `x`, S:12255-12286). RESTATED 2026-12-17 as `box_step`. -/
+theorem box_term {ε εQP S : ℝ} {c : Leaf} {arm : FinishArm} {s s' : DState σ} (hε : 0 ≤ ε)
+    (hcl : ClampSpec B) (hq : QpBox B εQP S O) (hεq : εQP * S ≤ ε) (hr : RS_19 B ε O)
+    (hs : BoxInv B ε s) (hb : MajorBox B cfg O c s (.term arm s')) : InBoxε B ε s'.x :=
+  box_term_of hε hcl (qpStepIn_of_qpBox hq) hq.2.2.2.1 hεq (Or.inl hr) hs hb
 
-/-- Reachability under RS-19 or the sub-driver role. -/
-theorem box_reach_of {ε : ℝ} {s₀ s : DState σ} (hε : 0 ≤ ε) (hεt : boxTol cfg ≤ ε)
-    (hcl : ClampSpec B) (hq : QpBox B O) (hr : RS_19 B ε O ∨ cfg.role = .sub)
+/-- Reachability under RS-19 or the sub-driver role, with the absolute rows. -/
+theorem box_reach_of {ε η : ℝ} {s₀ s : DState σ} (hε : 0 ≤ ε) (hεt : boxTol cfg ≤ ε)
+    (hcl : ClampSpec B) (hq : QpStepIn B η O) (h15 : QP_15 O) (hηε : η ≤ ε)
+    (hr : RS_19 B ε O ∨ cfg.role = .sub)
     (h0 : Init cfg s₀) (hx : InBoxε B ε s₀.x) (hreach : ReachBox B cfg O s₀ s) :
     BoxInv B ε s := by
   induction hreach with
   | refl => exact box_init h0 hx
   | tail _ hst ih =>
     obtain ⟨c, hc⟩ := hst
-    exact box_step_of hε hεt hcl hq hr ih hc
+    exact box_step_of hε hεt hcl hq h15 hηε hr ih hc
 
 /-- **`box_reach`: the invariant along every run of box-conforming majors** from a start in the
-ε-box. Discharges `SqpBoxInvariance.box_run_invariant`'s `hpres` with `inBox := BoxInv B ε` and
+ε-box, at every `ε ≥ boxTol cfg`, `ε ≥ εQP · S`. Discharges
+`SqpBoxInvariance.box_run_invariant`'s `hpres` with `inBox := BoxInv B ε` and
 `sites := StepBox B cfg O`; its `h0` stays the hypothesis `hx` (B5). MODEL statement, conditional
-schema as `box_step`. -/
-theorem box_reach {ε : ℝ} {s₀ s : DState σ} (hε : 0 ≤ ε) (hεt : boxTol cfg ≤ ε)
-    (hcl : ClampSpec B) (hq : QpBox B O) (hr : RS_19 B ε O) (h0 : Init cfg s₀)
-    (hx : InBoxε B ε s₀.x) (hreach : ReachBox B cfg O s₀ s) : BoxInv B ε s :=
-  box_reach_of hε hεt hcl hq (Or.inl hr) h0 hx hreach
+schema as `box_step` (RESTATED 2026-12-17 as `box_step`). -/
+theorem box_reach {ε εQP S : ℝ} {s₀ s : DState σ} (hε : 0 ≤ ε) (hεt : boxTol cfg ≤ ε)
+    (hcl : ClampSpec B) (hq : QpBox B εQP S O) (hεq : εQP * S ≤ ε) (hr : RS_19 B ε O)
+    (h0 : Init cfg s₀) (hx : InBoxε B ε s₀.x) (hreach : ReachBox B cfg O s₀ s) : BoxInv B ε s :=
+  box_reach_of hε hεt hcl (qpStepIn_of_qpBox hq) hq.2.2.2.1 hεq (Or.inl hr) h0 hx hreach
 
-/-- `box_reach` at `ε = boxTol cfg`: the exact box with the failure step off, the `feasTol` box
-with it on. -/
-theorem box_reach_boxTol {s₀ s : DState σ} (hft : 0 ≤ cfg.feasTol) (hcl : ClampSpec B)
-    (hq : QpBox B O) (hr : RS_19 B (boxTol cfg) O) (h0 : Init cfg s₀)
-    (hx : InBoxε B (boxTol cfg) s₀.x) (hreach : ReachBox B cfg O s₀ s) :
-    BoxInv B (boxTol cfg) s :=
-  box_reach (boxTol_nonneg hft) le_rfl hcl hq hr h0 hx hreach
+/-- **The headline along runs**: `box_reach` at `ε = runTol cfg εQP S = max(boxTol cfg, εQP · S)`.
+Every reachable state is within `εQP · S` of the box (the engines; `εQP = epsQP …`, QP-3), widened
+to `feasTol` when the failure step is on (F1). RESTATED 2026-12-17 (review fix round): the run
+tolerance was `boxTol cfg`, which claimed the exact box with the failure step off; that holds
+only under `EngineExactBox` (`box_reach_exact`). -/
+theorem box_reach_boxTol {εQP S : ℝ} {s₀ s : DState σ} (hft : 0 ≤ cfg.feasTol)
+    (hcl : ClampSpec B) (hq : QpBox B εQP S O) (hr : RS_19 B (runTol cfg εQP S) O)
+    (h0 : Init cfg s₀) (hx : InBoxε B (runTol cfg εQP S) s₀.x)
+    (hreach : ReachBox B cfg O s₀ s) : BoxInv B (runTol cfg εQP S) s :=
+  box_reach ((boxTol_nonneg hft).trans runTol_ge.1) runTol_ge.1 hcl hq runTol_ge.2 hr h0 hx
+    hreach
 
 /-- **`box_run_invariant` in prefix form**: along a prefix of `N` continuing box-conforming
 majors, every state keeps the invariant. The `∀ k` form over an infinite continuing run is vacuous
-in this model (`isLeafRun_impossible`), so it is not restated. Conditional schema as `box_step`. -/
-theorem box_run_prefix {ε : ℝ} (hε : 0 ≤ ε) (hεt : boxTol cfg ≤ ε) (hcl : ClampSpec B)
-    (hq : QpBox B O) (hr : RS_19 B ε O) (seq : ℕ → DState σ) (N : ℕ)
+in this model (`isLeafRun_impossible`), so it is not restated. Conditional schema as `box_step`
+(RESTATED 2026-12-17 as `box_step`). -/
+theorem box_run_prefix {ε εQP S : ℝ} (hε : 0 ≤ ε) (hεt : boxTol cfg ≤ ε) (hcl : ClampSpec B)
+    (hq : QpBox B εQP S O) (hεq : εQP * S ≤ ε) (hr : RS_19 B ε O) (seq : ℕ → DState σ) (N : ℕ)
     (hstep : ∀ k < N, StepBox B cfg O (seq k) (seq (k + 1))) (h0 : BoxInv B ε (seq 0)) :
     ∀ k ≤ N, BoxInv B ε (seq k) := by
   intro k hk
@@ -867,7 +1155,16 @@ theorem box_run_prefix {ε : ℝ} (hε : 0 ≤ ε) (hεt : boxTol cfg ≤ ε) (h
   | zero => exact h0
   | succ n ih =>
     obtain ⟨c, hc⟩ := hstep n (by omega)
-    exact box_step hε hεt hcl hq hr (ih (by omega)) hc
+    exact box_step hε hεt hcl hq hεq hr (ih (by omega)) hc
+
+/-- **The exact-engine form of `box_reach`**: under the named hypothesis `EngineExactBox` (NOT a
+code fact, see QP-3) and QP-15, the invariant holds at every `ε ≥ boxTol cfg`; with the failure
+step off, at `ε = 0`, the exact box. MODEL statement, CONDITIONAL SCHEMA on `EngineExactBox`.
+(New, 2026-12-17.) -/
+theorem box_reach_exact {ε : ℝ} {s₀ s : DState σ} (hε : 0 ≤ ε) (hεt : boxTol cfg ≤ ε)
+    (hcl : ClampSpec B) (he : EngineExactBox B O) (h15 : QP_15 O) (hr : RS_19 B ε O)
+    (h0 : Init cfg s₀) (hx : InBoxε B ε s₀.x) (hreach : ReachBox B cfg O s₀ s) : BoxInv B ε s :=
+  box_reach_of hε hεt hcl he h15 hε (Or.inl hr) h0 hx hreach
 
 /-! ## 12. The measure identity in ε-form -/
 
@@ -884,16 +1181,20 @@ theorem boxViol1_le_of_inBox {l u x ε : ℝ} (hlu : l ≤ u) (hε : 0 ≤ ε)
     linarith
 
 /-- **SF-5 in ε-form along runs**: with a finite box, `h ≤ hFull ≤ h + n·ε` at every reachable
-state, `hFull = h + Σ boxViol1` (`SqpBoxInvariance.h_eq_full_on_box` is the exact case, `ε = 0`,
-reached with `qpFailureStep = false`). MODEL statement, conditional schema as `box_step`.
-Gaps: FP-9 (`h` is an FP sum; the identity is over ℝ), FP-6. -/
-theorem hFull_le_reach {ε : ℝ} {s₀ s : DState σ} (hε : 0 ≤ ε) (hεt : boxTol cfg ≤ ε)
-    (hcl : ClampSpec B) (hq : QpBox B O) (hr : RS_19 B ε O) (h0 : Init cfg s₀)
-    (hx : InBoxε B ε s₀.x) (hreach : ReachBox B cfg O s₀ s) (l u : Fin σ.n → ℝ)
-    (hl : ∀ j, B.lb j = (l j : EReal)) (hu : ∀ j, B.ub j = (u j : EReal)) (h : ℝ) :
-    h ≤ h + ∑ j, boxViol1 (l j) (u j) (s.x j) ∧
-      h + ∑ j, boxViol1 (l j) (u j) (s.x j) ≤ h + σ.n * ε := by
-  have hin := (box_reach hε hεt hcl hq hr h0 hx hreach).1
+state, `hFull = h + Σ boxViol1` (`SqpBoxInvariance.h_eq_full_on_box` is the exact case `ε = 0`,
+reached only under `EngineExactBox` with `qpFailureStep = false`). `hval` is a free real, SF-5's
+row measure `h`, and it CANCELS: the content is `0 ≤ Σ boxViol1 ≤ n·ε`; it is kept so the
+statement reads as SF-5's (renamed from `h` 2026-12-17). MODEL statement, conditional schema as
+`box_step` (RESTATED 2026-12-17 as `box_step`). Gaps: FP-9 (`h` is an FP sum; the identity is over
+ℝ), FP-6. -/
+theorem hFull_le_reach {ε εQP S : ℝ} {s₀ s : DState σ} (hε : 0 ≤ ε) (hεt : boxTol cfg ≤ ε)
+    (hcl : ClampSpec B) (hq : QpBox B εQP S O) (hεq : εQP * S ≤ ε) (hr : RS_19 B ε O)
+    (h0 : Init cfg s₀) (hx : InBoxε B ε s₀.x) (hreach : ReachBox B cfg O s₀ s)
+    (l u : Fin σ.n → ℝ) (hl : ∀ j, B.lb j = (l j : EReal)) (hu : ∀ j, B.ub j = (u j : EReal))
+    (hval : ℝ) :
+    hval ≤ hval + ∑ j, boxViol1 (l j) (u j) (s.x j) ∧
+      hval + ∑ j, boxViol1 (l j) (u j) (s.x j) ≤ hval + σ.n * ε := by
+  have hin := (box_reach hε hεt hcl hq hεq hr h0 hx hreach).1
   have hnn : ∀ j, 0 ≤ boxViol1 (l j) (u j) (s.x j) := fun j =>
     add_nonneg (le_max_left _ _) (le_max_left _ _)
   have hle : ∀ j, boxViol1 (l j) (u j) (s.x j) ≤ ε := by
