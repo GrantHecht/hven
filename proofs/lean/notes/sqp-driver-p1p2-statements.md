@@ -1,8 +1,10 @@
 # SQP driver model: P1 definitions and P2 statements (statements-first)
 
 Status: **APPROVED by the lead at `12ca39b20` (with conditions); P1 REVIEWED 2026-12-16 (independent review @ d1741ec25 and dc1f9c46c; lead check @ 0c1ffb925); P2
-UNREVIEWED.** Code pin `ef0cc6796` (tag `v0.2.0`), re-pinned from `f651ed1f8` on 2026-12-16 by a
-byte-identity check of every cited range (`contracts/README.md` correction 15).
+UNREVIEWED.** Code pin `907091f84` (the v0.2.1 release candidate), re-pinned from `ef0cc6796`
+(tag `v0.2.0`) on 2026-12-17 by a scripted comparison of every cited range
+(`contracts/README.md` correction 35); no statement changed. Earlier re-pin: `f651ed1f8` →
+`ef0cc6796` on 2026-12-16 (correction 15).
 Approved design: `sqp-driver-transition-design.md` (scratchpad), ruling of 2026-12-14, P0
 approval with conditions C1-C3.
 
@@ -22,16 +24,16 @@ What this note is:
 | 0 | `Radius := WithTop ℝ`; `Rd` (`EReal` or `nan`), with `leR`, `gtR`, `fin`, `toR`, `sub` | the radius (condition 5) and NaN-capable readings (FP-15). Every comparison on NaN is false. |
 | 0 | `Sig` | the dimensions `n me mi`, the opaque carriers (`Bundle QpCtx Eqb Seed FP Best`), and the box `clamp` |
 | 1 | `FunnelK`, `Role`, `Cfg`, `Cfg.Valid` | the funnel constants, kept symbolic (shipped values in the docstring); the configuration of design §1.1; the validation OC:164-215 |
-| 2 | `shrinkHitsFloor`, `shrunk`, `grow`, `restartRadius`, `GrowsP` | S:12448-12460 and TRH:37-53, exactly as FP-1, FP-3 and FP-17 state them |
-| 3 | `FunnelSt` (+`toF` into `SqpRetraction.FState`), `reset`, `resume`, `beginFull`, `retract`, `noteUnjudged`, `JCtx`, `judge` | `FunnelStrategy` transcribed with its state (FC:20-133). `judge` returns the verdict, `last_reject_cause()` and the new state. |
-| 4 | `Rung`, `RungIn`, `chooseRung` | `choose_retry_rung` (S:1316-1341), new row QP-13 |
+| 2 | `shrinkHitsFloor`, `shrunk`, `grow`, `restartRadius`, `GrowsP` | S:12623-12629, 12655-12659 and TRH:37-53, exactly as FP-1, FP-3 and FP-17 state them |
+| 3 | `FunnelSt` (+`toF` into `SqpRetraction.FState`), `reset`, `resume`, `beginFull`, `retract`, `noteUnjudged`, `JCtx`, `judge` | `FunnelStrategy` transcribed with its state (FC:20-137). `judge` returns the verdict, `last_reject_cause()` and the new state. |
+| 4 | `Rung`, `RungIn`, `chooseRung` | `choose_retry_rung` (S:1339-1364), new row QP-13 |
 | 5 | `Vals`, `Snap`, `FsWatch`, `Latch`, `RestoBook`, `DState`, `DState.book`, `admissible` | the state (below) |
 | 6 | `QpStatus`, `QpOut`, `QpIn`, `retryable`, `LadReport`, `SocAns`, `SolveStatus`, `SubOut`, `SubIn`, `EvKind`, `Oracles`, the rows `QP_1 EL_4 EL_6 SOC_4 EV_2`, `Oracles.Contract` | the oracle relations and the contract rows P1 encodes |
 | 7 | `Label` (22, `pushSite`, `Label.all`), the sub-label types, `Leaf`, `Leaf.label`, `Leaf.resumes`, `Leaf.commits` | the conformance labels (condition 1) |
 | 8 | `FinishArm`, `Outcome` | the 6 finishing `MajorOutcome` tags plus `commitStopped` (C0); `cont`/`term` |
 | 9 | `Ans` | everything the oracles and the environment answered in one major |
 | 10 | `pushLatch`, `seedState`, `watchState`, `preludeState`, `buildState`, `qpState`, `dispatchState`, `optState`, `qpIn`, `takeRung`, `rollbackState` | the micro-steps, as total functions |
-| 11 | `RB`, `StopT`, `ExitT`, `noiseOK`, `FloorExit`, `FF`, `nextRung`, `NF`, `LT`, `E1g`, `qsE`, `elasticApplied`, `weightExh`, `F1pre`, `F1gate`, `f1Ctx`, `ZeroStep`, `mainCtx`, `firstV`, `v1`, `F1v`, `SocGate`, `VOut`, `verdictPipe`, `acceptKind`, `commitState`, `C0`, `stoppedState`, `contState` | the label table's named quantities, the verdict pipeline (S:11465-11773) and the commit (C0/C1) |
+| 11 | `RB`, `StopT`, `ExitT`, `noiseOK`, `FloorExit`, `FF`, `nextRung`, `NF`, `LT`, `E1g`, `qsE`, `elasticApplied`, `weightExh`, `F1pre`, `F1gate`, `f1Ctx`, `ZeroStep`, `mainCtx`, `firstV`, `v1`, `F1v`, `SocGate`, `VOut`, `verdictPipe`, `acceptKind`, `commitState`, `C0`, `stoppedState`, `contState` | the label table's named quantities, the verdict pipeline (S:11616-11937) and the commit (C0/C1) |
 | 12 | `RestoResult`, `RefuseEntry`, `RefuseBudget`, `admitState`, `ResumeGate`, `resumeState`, `exitState`, `subCfg`, `restoStep`, `subIn`, `Resto`, `restoOutcome` | restoration as a SUB-SOLVE ORACLE: the transcribed shell around `Sub`, with depth ≤ 1 by construction |
 | 13 | `preDispS`, `dispS`, `Ptest`, `Pqp`, `PastElastic`, `Pfail`, `Popt0`, `Popt`, `f1J`, `F1judged`, `F1g`, `failFunnel`, `RouteP`, `RO`, `NFat`, `routedState`, `failState`, `optS`, `vOut`, `rejS`, `shrinkState` | the path prefixes and the per-branch states |
 | 14 | `AnsOk` | path-aware admissibility: an answer is constrained only if the path reads it |
@@ -43,7 +45,7 @@ What this note is:
 `qp`, `resto`, `stepsAccepted`, `spentResto`, `rollback`, `fs`, `eqb`, `latch`, `best`. That is
 27 fields. Two differ from the design:
 
-- `iter` is added. It is the budget clock `iter + restoration_iters` (S:10041, 7206).
+- `iter` is added. It is the budget clock `iter + restoration_iters` (S:10173, 7331).
 - `qp` (the built subproblem, opaque) is added, so that `qpIn` reads it from the state.
 
 `fs` fuses the watch struct with `full_step_funnel`, as the design proposed.
@@ -132,10 +134,10 @@ The four instrumentation points are worklist LBL-1 … LBL-4:
 
 | Point | Worklist line |
 |---|---|
-| the rollback-refusal reason, captured before S:9436 | LBL-1 |
+| the rollback-refusal reason, captured before S:9568 | LBL-1 |
 | the `stop_exit` caller label | LBL-2 |
 | the `/SLACK_RESET` `admitted` flag | LBL-3 |
-| the commit/stop suffix inside each branch at S:12084 | LBL-4 |
+| the commit/stop suffix inside each branch at S:12255 | LBL-4 |
 
 ## 3. Exhaustiveness
 
@@ -148,26 +150,28 @@ The four instrumentation points are worklist LBL-1 … LBL-4:
   returns (exception unwinding is out of scope: `SqpDriver.lean` "Exclusions", §7 item 13) it
   rests on two things:
   1. **The push-site census.** There are 22 path-ending `push_history` sites (`Label.pushSite`),
-     plus S:9411 inside `end_with_attempt`, which pushes the terminal second row and is not a
+     plus S:9543 inside `end_with_attempt`, which pushes the terminal second row and is not a
      leaf: 23 `push_history(` lines in S at the pin. The code enforces exactly-once push
-     accounting itself (S:11980-11986, 11997-12005).
+     accounting itself (S:12151-12157, 12168-12176).
   2. **The Linux conformance replay** (worklist LBL-0): every observed major's leaf must match a
      `Major` constructor whose guard holds on the recorded readings.
 - **The header comment's "ten push sites" is wrong.** SI:1999 says `run_major` "Holds all ten
-  push sites". There are 22. The same stale "ten" is at SI:2055, S:5580, S:8790, S:9131 and
-  S:12009.
+  push sites". There are 22. The same stale "ten" is at SI:2055, S:5676, S:8922, S:9263 and
+  S:12180.
 - **One model-completeness obligation for the long push.** The `accept` constructor needs the
   committed point `xT = some xC`. A non-finite `p` gives a non-finite `pred_df`, which the
-  judge's finite guard rejects (FC:47-51), so the JUDGE never accepts a non-finite step. The code
+  judge's finite guard rejects (FC:51-55), so the JUDGE never accepts a non-finite step. The code
   does not route every such step to the judge, though: on `optimal`, the zero-step test
-  (S:11439-11441) reads `step_norm = lpNorm<Infinity>` (S:11134), a `PropagateFast` `maxCoeff`
+  (S:11590-11592) reads `step_norm = lpNorm<Infinity>` (S:11285), a `PropagateFast` `maxCoeff`
   with undefined NaN semantics, so an optimal answer holding a NaN could take the unjudged ZERO
-  accept (S:11464-11466). The model excludes that case BY ASSUMPTION, QP-15 (an open code defect;
-  planned v0.2.1 guard), and does not route it; no QP path has been shown to return `optimal`
-  with a NaN. (Corrected in review fix 3, correction 30; UNREVIEWED.) The model records `pred`
+  accept (S:11615-11617). At `ef0cc6796` the model excluded that case BY ASSUMPTION, QP-15 (then
+  an open code defect; corrected in review fix 3, correction 30). At `907091f84` QP-15 is
+  ENFORCED BY CODE [R]: the answer guard `demote_unusable_optimal_answer` (S:10893) demotes a
+  mis-sized or non-finite optimal answer to `numError` before `step_norm` is read, so no such
+  answer reaches the zero-step test (correction 35). The model records `pred`
   with the QP answer, so `runMajor_cases`
   needs a row tying `pred` to `p`: "`p` not a finite size-`n` vector → `pred` not finite". That
-  row is [R] arithmetic (S:1218-1226), with QP-2 [I] for the size. Added as QP-14 at the re-pin
+  row is [R] arithmetic (S:1241-1249), with QP-2 for the size ([I] at `ef0cc6796`, [R] at `907091f84`). Added as QP-14 at the re-pin
   (`contracts/qp-subproblem.md`, status [R]).
 
 ## 4. P2 signatures
@@ -294,7 +298,7 @@ theorem entries_counts_admissions {cfg : Cfg} {O : Oracles σ} {c : Leaf} {s s' 
 
   The existing theorems stay as they are; the model versions sit beside them.
 - **Finding 5 stated formally.**
-  - `entries` counts ADMISSIONS (S:7264), not resumes (S:8482).
+  - `entries` counts ADMISSIONS (S:7389), not resumes (S:8614).
   - On a continuing major, admission and resume coincide (`book_step`): R5 and the refusals are
     terminal (RS-16).
   - On a terminal major they need not: `entries_counts_admissions` shows an `exited` restoration
@@ -312,7 +316,7 @@ theorem entries_counts_admissions {cfg : Cfg} {O : Oracles σ} {c : Leaf} {s s' 
   | RS-8 | [R] | |
   | RS-13 | [R] | the continuation does not count |
   | RS-16 | [R] | |
-  | QP-9 | [R] | census: `entries`, `accepted_at_resume` and `steps_accepted` are written only at S:7264, 8482 and 12206 |
+  | QP-9 | [R] | census: `entries`, `accepted_at_resume` and `steps_accepted` are written only at S:7389, 8614 and 12381 |
 
 - **Lines:** ≈220.
 
@@ -360,7 +364,7 @@ theorem se1_request_or_floorExit {cfg : Cfg} {O : Oracles σ} (hv : cfg.Valid)
   | RS-3 | [R] |
   | QP-9 | [R] |
 
-  It also uses the transcription of the reject branch S:11790-11870 (labels 18-20).
+  It also uses the transcription of the reject branch S:11954-12041 (labels 18-20).
 - **Lines:** ≈200.
 
 ### P2-ST2. Corrected floor routing with bounded rungs (design §3d, finding 2)
@@ -410,11 +414,11 @@ theorem stay_run_bounded {cfg : Cfg} {O : Oracles σ} (hv : cfg.Valid) (hΔmax :
   | FP-8 | [R] | |
   | EQ-4 | [R] | a rung's eqb recompute only marks the subproblem stale |
   | EQ-7 | [R] | |
-  | QP-9 | [R] | census: `retry_rungs_used` is written only at S:8488, 10816, 11253 and 11381 |
+  | QP-9 | [R] | census: `retry_rungs_used` is written only at S:8620, 10967, 11404 and 11532 |
 
 - **Lines:** ≈280 (most of it the measure).
 - **Restated in the P2 review fix round (§7 item 20; UNREVIEWED).** Z0 (`EQB_HANDOFF_ZERO`) is in
-  the stay set; it keeps `x` and `Δ` and CLEARS the rung set (S:11381 runs before S:11451). The
+  the stay set; it keeps `x` and `Δ` and CLEARS the rung set (S:11532 runs before S:11602). The
   count without any conformance, and the Z0 bound under EQ-9 (`equality-basis.md`):
 
   ```lean
@@ -498,19 +502,19 @@ theorem zero_commit_width_untouched {cfg : Cfg} {O : Oracles σ} {s s' : DState 
 major").
 
 - The rollback is armed only by a commit (`rollback_armed_only_by_commit`), and every other leaf
-  disarms it: S:10280, the rollback itself, and the P5 revert. So the snapshot always belongs to
+  disarms it: S:10412, the rollback itself, and the P5 revert. So the snapshot always belongs to
   the immediately preceding commit.
 - At a rollback leaf the funnel written is `retract` of the major-start funnel: no `judge` ran
   before it (`rollback_retracts_first`). That is exactly the `retract ∘ judge` shape
   `SqpRetraction.judge_after_retract` consumes.
 - `rollback_some_started` supplies `hst` on reachable states.
-- **Consumes:** QP-9 [R] (census: `rollback.valid` is written only at S:9436, 9456, 9662, 10280
-  and 12158), and the FH:441-446 transcription.
+- **Consumes:** QP-9 [R] (census: `rollback.valid` is written only at S:9568, 9588, 9794, 10412
+  and 12333), and the FH:444-449 transcription.
 - **Lines:** ≈90.
 
 **S3** (`SqpSignature` code hypothesis S3, the `Ctx.rej` reset).
 
-- `rej_reset_commit_resume` discharges "reset on every commit and resume": S:12217 and RS-8.
+- `rej_reset_commit_resume` discharges "reset on every commit and resume": S:12392 and RS-8.
 - `rollback_rej` is the refinement design §5 records. A rollback sets `rej := r.rej + 1`, not 0,
   so "reset whenever `x` moves" would be false. B2 also moves `x` without a reset (finding 4).
 - **Consumes:**
@@ -518,14 +522,14 @@ major").
   | Row | Tag | Note |
   |---|---|---|
   | RS-8 | [R] | |
-  | QP-9 | [R] | census: `rejections_at_iterate` is written only at S:8485, 9453, 9709, 11052, 11305, 11800 and 12217 |
+  | QP-9 | [R] | census: `rejections_at_iterate` is written only at S:8617, 9585, 9841, 11203, 11456, 11964 and 12392 |
 
 - **Lines:** ≈50.
 
 **hs** (`SqpZeroStep.unjudged_zero_commit_preserves`'s `hs : st'.s = st.s`).
 
 - A zero-step commit leaves the width untouched and clears the judgement. The zero step bypasses
-  `judge` (S:11465-11467), `note_unjudged_commit` runs (S:11513-11517), and no SOC or slack reset
+  `judge` (S:11616-11618), `note_unjudged_commit` runs (S:11664-11668), and no SOC or slack reset
   can run, because both need a reject.
 - `hst` and `hfs` exclude the prelude's own width writes (the first-major seed, the P5 revert).
   The general form, relative to the post-prelude funnel, has the same proof.
@@ -560,8 +564,8 @@ major").
 | Row | Where it enters |
 |---|---|
 | QP-1 (SSN/IPQP tier mappings) | `Oracles.Contract`, which no P2 theorem assumes |
-| QP-2 | the `accept_has_step` obligation, §3 |
-| QP-15 | the model's `p = none` reading of an optimal answer (`QpOut.p`, `ZeroStep`): a premise of faithfulness, not a conjunct of `Oracles.Contract`; an open code defect (UNREVIEWED: review fix 3) |
+| QP-2 | the `accept_has_step` obligation, §3; [R] at `907091f84`, enforced by the answer guard (S:10893) |
+| QP-15 | the model's `p = none` reading of an optimal answer (`QpOut.p`, `ZeroStep`): not a conjunct of `Oracles.Contract`; an open code defect at `ef0cc6796` (review fix 3), ENFORCED BY CODE [R] at `907091f84` (S:10893; correction 35) |
 | QP-3, QP-4, EL-5, SOC-6, SO-3 | HELD P3 |
 | QP-6, QP-8, LA-4, LA-5, POL-5, SO-8, RS-6 non-negativity | absorbed by ℕ in the model |
 | KM-1 | measurement as a recorded reading |
@@ -606,7 +610,7 @@ dc1f9c46c; lead check @ 0c1ffb925).**
 
 These are recorded in `contracts/README.md`, corrections 9-14:
 
-1. **Labels `kf`.** The S:9493 `kf` is the S:9474 measurement. The P5 re-measure runs after it.
+1. **Labels `kf`.** The S:9625 `kf` is the S:9606 measurement. The P5 re-measure runs after it.
 2. **RS-3 scope.** A refusal of the all-rows continuation follows an admission. The model's
    `refused` carries a state. (Superseded by correction 33, UNREVIEWED: that refusal is
    unreachable in the code, and `restoStep` no longer has it.)
@@ -616,10 +620,10 @@ These are recorded in `contracts/README.md`, corrections 9-14:
    `h_old` pre-B2.
 5. **Design §1.5.g C1.** The commit also sets `have_seed := true`.
 6. **Design §1.5.d E1 vs F2.** E1 increments `qpFail` with no replay check and does not update
-   `fp`; F2 does both (S:11043 vs S:11287-11296). The design rows are right; this note pins the
+   `fp`; F2 does both (S:11194 vs S:11438-11447). The design rows are right; this note pins the
    difference so the transcription lemmas do not merge them.
 7. **Design §1.5.h.** `excursion_h_in` (RS-7's `h_in`) is `h(st.ev)` at entry, after any B2
-   move (S:7364), not the measured `row.violation_l1`.
+   move (S:7489), not the measured `row.violation_l1`.
 
 No correction changes a P2 statement's truth relative to the design's verdicts. Each one only
 fixes how the model transcribes the code.
@@ -631,21 +635,27 @@ Found in the P1 long push (2026-12-16):
    LOGICAL COUNTERMODEL: any `s₀` with `Init cfg s₀` and `s₀.funnel.full = true` (Init constrains
    `fs = none` but not the funnel's mode); `s₀` is reachable from itself, and there
    `fs.isSome = false` while `funnel.full = true`. It cannot happen in shipped code: a fresh
-   `FunnelStrategy` has `full_step_ = false` (FH:469). The statement was NOT changed:
+   `FunnelStrategy` has `full_step_ = false` (FH:472). The statement was NOT changed:
    `mirror_reach` (`SqpDriverInvariants`) carries `hfull : s₀.funnel.full = false` as a named
    hypothesis, and `mirror_step` proves the step preservation (with the companion
    `fs.isSome → started`, needed because the first-major seed's warm re-base clears `full`).
-   For the lead: either add `s.funnel.full = false` to `Init` (it is [R] at FH:469) or keep the
+   For the lead: either add `s.funnel.full = false` to `Init` (it is [R] at FH:472) or keep the
    hypothesis.
    **RESOLVED by (A), lead ruling 2026-12-16.** `Init` now has the conjunct
    `s.funnel.full = false`, and `mirror_reach` no longer takes `hfull`. The anchor is construction,
-   not `reset`: S:4380-4384 builds one fresh strategy per `solve()` (default
-   `std::make_unique<FunnelStrategy>()`), and FH:469 initialises `full_step_ = false`;
-   `FunnelStrategy::reset()` (FC:20-31) does NOT clear `full_step_` (a code item the lead
+   not `reset`: S:4473-4477 builds one fresh strategy per `solve()` (default
+   `std::make_unique<FunnelStrategy>()`), and FH:472 initialises `full_step_ = false`;
+   `FunnelStrategy::reset()` (FC:20-31 at `ef0cc6796`) did NOT clear `full_step_` (a code item the lead
    records). Scope, stated in `Init`'s docstring: the default strategy, and a caller-supplied
    `make_strategy` only if it returns a fresh `FunnelStrategy`. Lines verified at `ef0cc6796`.
+   **Code item CLOSED (2026-12-17, re-pin to `907091f84`).** Since `5b7da3e57`
+   `FunnelStrategy::reset()` clears `full_step_` and the last reject cause (FC:31-34). `Init`'s
+   docstring says so. The `Init` conjunct and `mirror_reach` are unchanged; the conjunct still
+   rests on construction (S:4473-4477, FH:472). The model's `FunnelSt.reset` now sets
+   `full := false` as well, a definition change with no statement change (`contracts/README.md`
+   correction 36).
 9. **`runMajor` needed one more answer.** The two rollback leaves take a free best `b` (the
-   `mb_before` swap, S:9461-9464). For `runMajor` to be a function of its answers, `Ans` gains
+   `mb_before` swap, S:9593-9596). For `runMajor` to be a function of its answers, `Ans` gains
    `rbBest`; the `Major` constructors are unchanged (they keep `b` free), and
    `runMajor_complete` instantiates `rbBest := b`. Definition change only; no statement moves.
 10. **`runMajor_cases` assumes QP-14, as §3 foresaw**, and the restoration answers are admitted
@@ -657,29 +667,29 @@ P1 review fix round, 2026-12-16 (lead rulings on the review of `d1741ec25`; reco
 now REVIEWED 2026-12-16 (independent review @ d1741ec25 and dc1f9c46c; lead check @ 0c1ffb925)):
 
 11. **P1 review fix round 2026-12-16, finding 1.** The QP oracle now takes the post-build,
-    PRE-dispatch state (`preDispS`), so it sees the pending rung the dispatch reads (S:10292-10295,
-    S:6942) before the S:10405 clear. `O.lad` takes the same input (the IPQP fallback's report is
-    produced inside the dispatch); `O.soc` keeps `dispS` (S:11555-11570 runs after the clear).
+    PRE-dispatch state (`preDispS`), so it sees the pending rung the dispatch reads (S:10424-10427,
+    S:7059) before the S:10537 clear. `O.lad` takes the same input (the IPQP fallback's report is
+    produced inside the dispatch); `O.soc` keeps `dispS` (S:11706-11722 runs after the clear).
     Lemmas `qpIn_pending`, `ansOk_qp_pending`.
 12. **P1 review fix round 2026-12-16, finding 2.** `exitState` writes `atStart := false` on a kept
-    restored point (S:8531); the no-worse revert restores the entry value (S:8754), which the
+    restored point (S:8663); the no-worse revert restores the entry value (S:8886), which the
     model writes as "unchanged". Stop case: a stopped phase returns the entry point through
-    `return_entry_point` (S:8336-8349, stash S:7321-7327) on both exits (S:8376-8377,
-    S:8762-8763), so `keep`'s `stopped = false` was right; the non-finite exit's `λ := 0` is now
+    `return_entry_point` (S:8468-8481, stash S:7446-7452) on both exits (S:8508-8509,
+    S:8894-8895), so `keep`'s `stopped = false` was right; the non-finite exit's `λ := 0` is now
     skipped when stopped (the stash restore undoes it).
 13. **P1 review fix round 2026-12-16, finding 3.** Exceptions are OUT OF SCOPE. The claim is now
     "every normal-return behaviour of the code is a model behaviour"; `FinishArm` has no exception
     arm and `Major` no exception constructor (none is added). Exclusions, listed in the
-    `SqpDriver.lean` header: callback throws (S:8906-8909, ENV-9), uncaught evaluation throws
+    `SqpDriver.lean` header: callback throws (S:9038-9041, ENV-9), uncaught evaluation throws
     (EV-5, EV-6), the sub-solve's rethrow (RS-14), QP throws (QP-11, QP-14's size case), the
     probe's malformed call (SO-9), all unwinding through `record_interrupted_solve`
-    (S:11942-11952).
+    (S:12113-12123).
 14. **P1 review fix round 2026-12-16, finding 5.** `commit_width` ties its answers to the leaf:
     `∃ a, AnsOk ∧ (guard ∧ leaf equation from a ∧ installed funnel ∧ (τ' = τ ∨ (acceptH ∧
     τ' = upd ctx τ)))`, with `ctx = f1Ctx …` for `FAILURE_STEP` and `(vOut …).ctx` for `ACCEPT`.
 15. **P1 review fix round 2026-12-16, finding 6.** The `/START` sub-label of T1 and T6 reads the
-    state's `atStart` (`at_start_point(st)` is `st.at_start`, S:13184): `s.atStart` at S:9500,
-    the post-build state's at S:10246. `Ans.atStartPt` is removed.
+    state's `atStart` (`at_start_point(st)` is `st.at_start`, S:13389): `s.atStart` at S:9632,
+    the post-build state's at S:10378. `Ans.atStartPt` is removed.
 16. **P1 review fix round 2026-12-16, finding 4.** The rule-5 consistency model is rebuilt as a
     CONTRACT-LEVEL witness on a realizable problem: one equality row, `f(x) = (1 - 2x)²`,
     `c(x) = 1 - x`, run `x = 0, 0, ½, ¾` with `h = 1, 1, ½, ¼`, every evaluation at its own point
@@ -741,13 +751,13 @@ correction 26):
 P2 review fix round (review of `90726562e`; 2026-12-16; UNREVIEWED; recorded in
 `contracts/README.md` corrections 27-29):
 
-20. **Finding 1: the stay set omitted Z0.** `EQB_HANDOFF_ZERO` (S:11447-11457) continues without
+20. **Finding 1: the stay set omitted Z0.** `EQB_HANDOFF_ZERO` (S:11598-11608) continues without
     moving `x`, `Δ`, the funnel or `rej`/`counted`, so it is a stay leaf, and the model let it
     repeat: its reading `a.eqbOn` and its written basis `a.eqbZ` were answers tied to nothing
     (`O.eqb` is declared but `AnsOk` never consults it). Z0 also CLEARS the rung set: `optState`
-    (S:11380-11383) runs before the Z0 test (S:11451), so after a Z0 the rung budget restarts. Code
-    facts at the pin: the only write of `eqb.on := true` is the solve start S:6200; the in-loop
-    writes (S:4688, 4698, 4709, via S:10131-10169, 10851-10855, 11452) write `false`. New contract
+    (S:11531-11534) runs before the Z0 test (S:11602), so after a Z0 the rung budget restarts. Code
+    facts at the pin: the only write of `eqb.on := true` is the solve start S:6302; the in-loop
+    writes (S:4781, 4791, 4802, via S:10263-10301, 11002-11006, 11603) write `false`. New contract
     row EQ-9 (`equality-basis.md`), entered as the conformance `EqbConform` of a major's answers
     through a projection `on : σ.Eqb → Bool`, and `MajorEqb` (a major realized by conforming
     admitted answers through `runMajor`). Proved: `eqb_on_step`, `z0_at_most_once` (at most one

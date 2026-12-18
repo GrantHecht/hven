@@ -1,10 +1,10 @@
 import GlobalizationProofs.SqpDriverTranscription
 
 /-!
-# The SQP driver transition model, P1 long push: exhaustiveness and invariants (pin ef0cc6796)
+# The SQP driver transition model, P1 long push: exhaustiveness and invariants (pin 907091f84)
 
 Status: **P1 long push. REVIEWED 2026-12-16 (independent review @ d1741ec25 and dc1f9c46c;
-lead check @ 0c1ffb925)** (PROCESS rule 2). Code pin `ef0cc6796` (tag `v0.2.0`).
+lead check @ 0c1ffb925)** (PROCESS rule 2). Code pin `907091f84` (v0.2.1 release candidate; re-pinned from `ef0cc6796` (tag `v0.2.0`) on 2026-12-17, `contracts/README.md` correction 35).
 
 * **Exhaustiveness (model level).** `Label.mem_all`, `Label.all_nodup`, `Label.all_length` (the
   22 labels); `Label.pushSite_sorted` and `Label.pushSite_injective` (the census: 22 distinct push
@@ -14,14 +14,14 @@ lead check @ 0c1ffb925)** (PROCESS rule 2). Code pin `ef0cc6796` (tag `v0.2.0`).
   `accept_has_step` (QP-14) in `SqpDriverCases`, this is MODEL match-completeness. Model↔code
   completeness, for normal returns (exception unwinding is out of scope, `SqpDriver.lean`
   "Exclusions"), is the push-site census plus the Linux replay (worklist LBL-0), not a theorem.
-* **The mirror invariant** `fs.isSome ↔ funnel.full` (design §1.2, S:5414-5421), carried with
+* **The mirror invariant** `fs.isSome ↔ funnel.full` (design §1.2, S:5510-5517), carried with
   its companion `fs.isSome → started`: `mirror_step` (every continuing major preserves it) and
   `mirror_reach` (it holds on every state reachable from an initial state; `Init` states
   `funnel.full = false` since the lead's ruling on notes §7 correction 8, option (A)).
 * **At most one mutating verdict commits** (FH:227-235): `judge_tau`, `vOut_width`,
   `f1J_width`: across the up to four `judge` calls of a major, the width the major leaves is the
   major-start width or ONE h-type update of it, by the committed context with an `acceptH`
-  verdict. The slack-reset retraction (S:11765) is what keeps it on the refused-parent path.
+  verdict. The slack-reset retraction (S:11929) is what keeps it on the refused-parent path.
 
 MODEL statements. Tolerance gaps (PROCESS rule 7): ℝ width (FP-11), ℝ `h` (FP-9), NaN fails every
 comparison (FP-15); `FunnelStrategy` only; production build only.
@@ -67,7 +67,7 @@ theorem Leaf.label_surjective : Function.Surjective Leaf.label := by
     ⟨.floorExitReject, rfl⟩, ⟨.floorRestoration .refused, rfl⟩, ⟨.rejectShrink .none false, rfl⟩,
     ⟨.restoreVerdict .signature .refused, rfl⟩, ⟨.accept .f .commit, rfl⟩]
 
-/-! ## 2. Outcome-arm coverage (the caller's switch, S:12067-12420) -/
+/-! ## 2. Outcome-arm coverage (the caller's switch, S:12238-12595) -/
 
 /-- The finishing arm a terminal leaf takes (labels table, "arm" column). -/
 def Leaf.ArmOk : Leaf → FinishArm → Prop
@@ -207,12 +207,12 @@ theorem arm_coverage (arm : FinishArm) : ∃ c : Leaf, c.ArmOk arm := by
 
 @[simp] theorem noteUnjudged_full (F : FunnelSt) : (FunnelSt.noteUnjudged F).full = F.full := rfl
 
-/-- `judge` stores the pre-judge width and raises `judged` (FC:38-40). -/
+/-- `judge` stores the pre-judge width and raises `judged` (FC:42-44). -/
 theorem judge_tauLast (K : FunnelK) (F : FunnelSt) (c : JCtx) :
     (judge K F c).2.2.τLast = F.τ ∧ (judge K F c).2.2.judged = true := by
   unfold judge; split <;> (try split_ifs) <;> exact ⟨rfl, rfl⟩
 
-/-- **Only `acceptH` mutates the width** (FC:98-110): one `judge` call leaves the width, or
+/-- **Only `acceptH` mutates the width** (FC:102-114): one `judge` call leaves the width, or
 returns `acceptH` with the h-type update by its own context's `h_new`. -/
 theorem judge_tau (K : FunnelK) (F : FunnelSt) (c : JCtx) :
     (judge K F c).2.2.τ = F.τ ∨
@@ -273,11 +273,11 @@ theorem firstV_of_v1_reject (h : v1 cfg s₁ sO a = .reject) : (firstV cfg s₁ 
   simp only [v1] at h; split_ifs at h with h1
   exact h
 
-/-- The SOC context (S:11667: the original `pred_df`). -/
+/-- The SOC context (S:11831: the original `pred_df`). -/
 abbrev socCtxOf (s₁ sO : DState σ) (a : Ans σ) : JCtx :=
   { mainCtx s₁ sO a with fNew := a.socA.ev.f, hNew := a.socA.ev.h }
 
-/-- The slack-reset context (S:11737). -/
+/-- The slack-reset context (S:11901). -/
 abbrev srCtxOf (s₁ sO : DState σ) (a : Ans σ) : JCtx :=
   { mainCtx s₁ sO a with fNew := a.srEv.f, hNew := a.srEv.h }
 
@@ -339,8 +339,8 @@ theorem F2_tau_of_reject (h : v2Of cfg s₁ sO a = .reject) :
     exact F1v_tau_of_ne (by rw [firstV_of_v1_reject h]; decide)
 
 /-- **At most one mutating verdict commits (FH:227-235), the pipeline form.** Across the main
-`judge` (S:11467), the SOC `judge` (S:11671) and the slack-reset `judge` with its retraction
-(S:11737, 11765), the width the pipeline leaves is the major-start width `sO.funnel.τ`, or ONE
+`judge` (S:11618), the SOC `judge` (S:11835) and the slack-reset `judge` with its retraction
+(S:11901, 11929), the width the pipeline leaves is the major-start width `sO.funnel.τ`, or ONE
 h-type update of it by the context the pipeline hands to the commit, with an `acceptH` verdict.
 The SOC runs only after a reject, which leaves the width; the slack reset runs only after a reject
 and, when its parent test refuses, retracts its own judgement. MODEL statement (ℝ width, FP-11). -/
@@ -379,7 +379,7 @@ theorem vOut_width :
             · exact Or.inl h
             · exact Or.inr ⟨v1_of_acceptH h.1, h.2⟩
 
-/-- The failure-step form: its single `judge` call (S:11246) leaves the width or makes one
+/-- The failure-step form: its single `judge` call (S:11397) leaves the width or makes one
 h-type update by the failure-step context. -/
 theorem f1J_width :
     (f1J cfg s a).2.2.τ = (dispS cfg s a).funnel.τ ∨
@@ -397,8 +397,8 @@ or an accept with `·COMMIT`) is reached on answers `a` admitted by `AnsOk` (the
 commit installs; and the width it leaves is the major-start width as the commit reads it
 (`(dispS cfg s a).funnel.τ`, the post-prelude width), or ONE h-type update of it AT THAT LEAF'S
 CONTEXT with an `acceptH` verdict: the failure-step context `f1Ctx …` and `f1J`'s verdict for
-`FAILURE_STEP` (S:11239-11246), the context the verdict pipeline hands to the commit
-`(vOut …).ctx` and its verdict for `ACCEPT` (S:11465-11773). Never two updates in one major, and
+`FAILURE_STEP` (S:11390-11397), the context the verdict pipeline hands to the commit
+`(vOut …).ctx` and its verdict for `ACCEPT` (S:11616-11937). Never two updates in one major, and
 never an update by a context other than the committed one. The answers are tied to the leaf, not
 chosen freely: the leaf equation and `s'.funnel` both read the same `a`. P1 review fix round
 2026-12-16, finding 5 (the earlier form had `a` and `ctx` as free existentials). MODEL statement
@@ -509,8 +509,8 @@ theorem f1J_full : (f1J cfg s a).2.2.full = (preludeState cfg s a).funnel.full :
   unfold f1J; rw [judge_full]; exact congrArg FunnelSt.full dispS_mir.2.1
 
 /-- **The mirror is preserved by every continuing major** (design §1.2: `fs` fuses the watch
-with `full_step_funnel`, S:5414-5421; the only arming site is the first-major seed, S:9566-9614,
-and both disarming sites, the watchdog revert S:9657-9710 and the resume S:8464-8501, clear
+with `full_step_funnel`, S:5510-5517; the only arming site is the first-major seed, S:9698-9746,
+and both disarming sites, the watchdog revert S:9789-9842 and the resume S:8596-8633, clear
 both). MODEL statement. -/
 theorem mirror_step {c : Leaf} {s' : DState σ} (hm : Mirror s)
     (h : Major cfg O c s (.cont s')) : Mirror s' := by

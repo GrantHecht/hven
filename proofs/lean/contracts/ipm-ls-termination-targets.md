@@ -1,7 +1,7 @@
 # CONTRACT SHEET — filter line-search termination (absolute units, first-trial SOC)
 
-STATUS: every result named below is proved in Lean; statements APPROVED by the lead with rulings
-(a)–(g); **reviewed 2026-12-17** (PROCESS rule 2). There is NO code pin: no file, line or constant of hven
+STATUS: every result named below is proved in Lean; statements APPROVED 2026-12-16 with decisions
+(a)–(g) (decided 2026-12-16; the statements note's (a)–(g)); **reviewed 2026-12-17** (PROCESS rule 2). There is NO code pin: no file, line or constant of hven
 is cited, and this sheet claims nothing about any code. It maps each hypothesis or conclusion to
 the shape of the assert or test an implementation would carry, or marks it not code-assertable.
 Statements: `proofs/lean/notes/ipm-ls-termination-statements.md`. Modules:
@@ -18,15 +18,15 @@ rule for the boundary rung (compute the bound with the same loop, or allow one r
 | `LSOut.restore`: restore only after the α_min test | a restoration request from the line search is preceded by: the first trial rejected, every SOC trial rejected (or SOC skipped by the gate), every evaluated rung rejected, and the next rung STRICTLY below `α_min`, which is NOT evaluated; the first trial `α_max` is never compared with `α_min` | yes (trace of the line search) |
 | `lsOut_restore_hrej` (bridge to `Commit.restore` `hrej`) | same trace check: every rung `≥ α_min`, and the first trial, were rejected | yes |
 | `lsOut_restore_theta_pos` (UN-FLOORED (18)/(23) only) vs `floored_restore_at_feasible` | for the FLOORED rule, `θ > 0` at a restoration request is NOT implied: no assert `θ > 0` may be placed on a floored restore request; consumers of the request must handle `θ = 0` (or the floor must be bypassed at `θ = 0`). A regression test: smooth data with `θ = 0`, a descent slope, and an Armijo window below the floor reaches restoration | test (the countermodel is RULE-LEVEL, not a code path) |
-| SOC rule (`SocReached`, ruling (a), and the lead's SOC-vocabulary ruling) | SOC only at the first trial (`l = 0`), only when `θ(x(α_max)) ≥ θ(x)`, at most `p_max` corrections, none at `p_max = 0`; each continuation needs the previous corrected point rejected (for ANY reason, the filter test included — the lead's report of hven's behaviour) and `θ ≤ κ_soc·θ_old` | yes |
+| SOC rule (`SocReached`, decision (a), and the SOC-vocabulary decision, both 2026-12-16) | SOC only at the first trial (`l = 0`), only when `θ(x(α_max)) ≥ θ(x)`, at most `p_max` corrections, none at `p_max = 0`; each continuation needs the previous corrected point rejected (for ANY reason, the filter test included — hven's behaviour as stated on 2026-12-16, not read from code for this sheet) and `θ ≤ κ_soc·θ_old` | yes |
 | `soc_one_trial_htype_A57` | ONLY under the stricter A-5.7 rule (a filter rejection of a corrected point aborts SOC): when the switching condition fails at `α_max` and `κ_soc ≤ 1 − γ_θ`, at most one SOC trial. Under the main rule this does NOT hold (`soc_two_trials_htype_main`), so no such assert for a loop that continues after a filter rejection | yes, A-5.7 rule only |
-| eval error (ruling (c)) | an un-evaluable trial is counted as a rejected rung and the search continues with the next rung | yes (trace) |
+| eval error (decision (c), 2026-12-16) | an un-evaluable trial is counted as a rejected rung and the search continues with the next rung | yes (trace) |
 | `hαtop` (`0 < α_max`) | the first trial is positive | yes |
 | `hfl`, `hfloor` (`0 < floor ≤ α_min`) | the floor is positive and `α_min ≥ floor` at every test | yes |
 | rule 8: `α_min` on the absolute slope | `α_min` is computed from the same absolute slope `gᵀd` the switching test and the Armijo model read, and compared with the ABSOLUTE rung `α_max·r^j` | yes (recompute and compare) |
 | `hwin` (the window), `window_at_feasible`'s IL7 rows and margin | every step in `(0, ᾱ]` is acceptable | NOT assertable (a property of the problem near the iterate); conditional schemas only |
 | `lsOut_ladder_commit` | a first-trial or rung accept is a `Commit.ladderF/H` step (the reviewed sheet `ipm-v021-targets.md` rows apply); an SOC accept is NOT covered here; it is a `CommitS.socF/socH` commit (`SocCommit.lsOut_commitS`; rows in `ipm-v021-targets.md` (c)) | as in `ipm-v021-targets.md` |
-| cap modelling (`LSOutCap`, rung semantics, lead's correction 2026-12-16) | when the cap fires at rung `N ≥ 1`, exactly `N` rungs (`0..N−1`) were evaluated, plus the SOC points at rung `0`; at the same rung the `α_min` test runs BEFORE the cap test, so a rung below `α_min` at index `N` ends in restoration, not in the cap | yes (counter / trace) |
+| cap modelling (`LSOutCap`, rung semantics, corrected 2026-12-16) | when the cap fires at rung `N ≥ 1`, exactly `N` rungs (`0..N−1`) were evaluated, plus the SOC points at rung `0`; at the same rung the `α_min` test runs BEFORE the cap test, so a rung below `α_min` at index `N` ends in restoration, not in the cap | yes (counter / trace) |
 
 Not covered (from the statements note): the watchdog, the tiny step, soft restoration, μ updates
 and the filter reset, the `α_max` computation, filter augmentation after the search, which α A-7

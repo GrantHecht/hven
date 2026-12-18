@@ -1,13 +1,13 @@
 import GlobalizationProofs.SqpDriverRollback
 
 /-!
-# The SQP driver transition model, P2-B on finite prefixes (pin ef0cc6796)
+# The SQP driver transition model, P2-B on finite prefixes (pin 907091f84)
 
-Status: **P2. REVIEWED 2026-12-16 (GlobalizationProofs/README.md, SQP driver P2 sign-off)**. Code pin `ef0cc6796` (tag `v0.2.0`).
+Status: **P2. REVIEWED 2026-12-16 (GlobalizationProofs/README.md, SQP driver P2 sign-off)**. Code pin `907091f84` (v0.2.1 release candidate; re-pinned from `ef0cc6796` (tag `v0.2.0`) on 2026-12-17, `contracts/README.md` correction 35).
 
 **Correction 24 (notes §7 item 17; `contracts/README.md` correction 24): `IsLeafRun` is
 unsatisfiable in the model.** An infinite run of continuing majors cannot exist: `iter` (the
-budget clock, S:10041) rises by one at every continuing major (`cont_iter`); every continuing leaf
+budget clock, S:10173) rises by one at every continuing major (`cont_iter`); every continuing leaf
 except `ROLLBACK/MEASURE` passed the exit test, so `iter < maxIter` held at its start
 (`cont_budget`); and a `ROLLBACK/MEASURE` disarms the snapshot it needs, so two never follow each
 other. `cont_run_length_le` gives the explicit bound (a run of continuing majors from a state with
@@ -83,8 +83,8 @@ theorem resto_iter {q s' : DState σ} {cand : Option (Vec σ.n)} {res : RestoRes
   show q'.iter + 1 = _
   rw [← this]; rfl
 
-/-- **The budget clock rises at every continuing major** (S:11979, the loop increment; the
-commit's increment S:12069-12226). MODEL statement. -/
+/-- **The budget clock rises at every continuing major** (S:12150, the loop increment; the
+commit's increment S:12240-12401). MODEL statement. -/
 theorem cont_iter {c : Leaf} {s' : DState σ} (h : Major cfg O c s (.cont s')) :
     s'.iter = s.iter + 1 := by
   generalize ho : Outcome.cont s' = o at h
@@ -141,7 +141,7 @@ theorem iter_lt_of_ptest (h : Ptest cfg (preludeState cfg s a) a) : s.iter < cfg
     rw [preludeState_iter, hp]; omega))))
 
 /-- **Every continuing major but `ROLLBACK/MEASURE` started under the budget** (the exit test,
-S:10039-10041); a `ROLLBACK/MEASURE` consumes an armed snapshot and disarms it (S:9456). MODEL
+S:10171-10173); a `ROLLBACK/MEASURE` consumes an armed snapshot and disarms it (S:9588). MODEL
 statement. -/
 theorem cont_budget {c : Leaf} {s' : DState σ} (h : Major cfg O c s (.cont s')) :
     (s.rollback.isSome = true ∧ s'.rollback = none) ∨ s.iter < cfg.maxIter := by
@@ -166,11 +166,11 @@ theorem cont_budget {c : Leaf} {s' : DState σ} (h : Major cfg O c s (.cont s'))
 majors from `seq 0` has `n ≤ maxIter - (seq 0).iter + 1` (truncated subtraction); from an initial
 state (`Init`: `iter = 0`) that is at most `maxIter + 1` continuing majors. The count: `iter`
 rises by one at EVERY continuing major, `ROLLBACK/MEASURE` included (`cont_iter`; the model writes
-the loop increment on it too, S:11979); every continuing leaf but `ROLLBACK/MEASURE` needs
-`iter < maxIter` at its start (`cont_budget`, the exit test S:10039-10041); a `ROLLBACK/MEASURE`
-skips the exit test but needs an armed snapshot and disarms it (S:9456), so once the clock reaches
+the loop increment on it too, S:12150); every continuing leaf but `ROLLBACK/MEASURE` needs
+`iter < maxIter` at its start (`cont_budget`, the exit test S:10171-10173); a `ROLLBACK/MEASURE`
+skips the exit test but needs an armed snapshot and disarms it (S:9588), so once the clock reaches
 `maxIter` at most one more continuing major runs, and it is a `ROLLBACK/MEASURE`. The bound reads
-only `iter`; the exit test also counts `spentResto` (S:10041), so it is not sharp when
+only `iter`; the exit test also counts `spentResto` (S:10173), so it is not sharp when
 restoration has spent budget. MODEL statement. -/
 theorem cont_run_length_le {cfg : Cfg} {O : Oracles σ} {seq : ℕ → DState σ}
     {leaf : ℕ → Leaf} {n : ℕ}
