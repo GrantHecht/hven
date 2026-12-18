@@ -1359,3 +1359,28 @@
 'GlobalizationProofs.IpmDriverV021.Barrier.ship_succ' depends on axioms: [propext, Classical.choice, Quot.sound]
 'GlobalizationProofs.IpmDriverV021.Barrier.ship_count_eq' depends on axioms: [propext, Classical.choice, Quot.sound]
 'GlobalizationProofs.IpmDriverV021.Barrier.shippedWitness' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriverV021.Conform.test_trialM' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriverV021.Conform.test_reads' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriverV021.Conform.tail_lrun' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriverV021.Conform.tail_no_cycle' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriverV021.Conform.tail_theorem1' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriverV021.Conform.tail_theta_tendsto' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.IpmDriverV021.Conform.tail_lrunA7' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriverV021.Conform.tail_lrunGated' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriverV021.Conform.tail_no_cycle_A7' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriverV021.Conform.tail_theorem1_A7' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriverV021.Conform.tail_theta_tendsto_A7' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.IpmDriverV021.Conform.tail_no_cycle_gated' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.IpmDriverV021.Conform.tail_theorem1_gated' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.IpmDriverV021.Conform.tail_theta_tendsto_gated' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.IpmDriverV021.Conform.tailWitness' depends on axioms: [propext, Classical.choice, Quot.sound]

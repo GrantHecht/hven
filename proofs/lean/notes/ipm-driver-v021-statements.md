@@ -581,7 +581,13 @@ The measures the filter reads are equal in θ; in φ_μ the committed value is a
   `tail_clamp_only`, `tail_ladder_is_trial`, `tail_clamp_only_of_relaxFin`,
   `tail_ladder_is_trial_of_relaxFin` (conditional on H-RELAX-FIN); `relaxFin_bounded_trivial` and
   `relaxFin_window` are retired with the bounded form;
-- rule-6 witness: `cw_eq`, `cw_strict`, `cw_run` (with `cwRun_commit`, `cwRun_pre_r`).
+- rule-6 witness: `cw_eq`, `cw_strict`, `cw_run` (with `cwRun_commit`, `cwRun_pre_r`);
+- added 2026-12-17 (review fix round): the tail as a run of the merged relations, `testLS`,
+  `test_trialM`, `test_reads`, `CodeLadder`, `CodeLadderK`, `tail_lrun`, `tail_lrunA7`,
+  `tail_lrunGated`, and the schemas applied to them, `tail_no_cycle`, `tail_theorem1`,
+  `tail_theta_tendsto`, `tail_no_cycle_A7`, `tail_theorem1_A7`, `tail_theta_tendsto_A7`,
+  `tail_no_cycle_gated`, `tail_theorem1_gated`, `tail_theta_tendsto_gated` (conditional schemas;
+  see the F5 decision below); rule-6 witness `tailWitness`.
 
 ```lean
 /-- The iterate: primal `x`, slacks `s`, equality multipliers `y`, slack multipliers `lam`, bound
@@ -717,10 +723,81 @@ What it does NOT give is a single fixed measure for the whole μ-phase (C6, F5).
 
   Amended 2026-12-17: the bounded form was vacuous.
 
-  Given `RelaxFin`, the tail from `K` is a run in one fixed measure. The merged conditional schemas
-  (`v021_no_cycle`, `v021_theta_tendsto`, `v021S_*`, the A-7 and gated forms) apply to that tail
-  through `WB_theorem1_from`'s admissible-start form. Their docstring titles say "conditional" for
-  this hypothesis too.
+  Given `RelaxFin`, every commit of the tail from `K` is the clamp-only post and `r` is constant
+  (`tail_clamp_only`). That alone applies no merged schema. **The tail schemas (added 2026-12-17,
+  in the review fix round)** make the tail a run of a merged relation and APPLY the schemas to it,
+  under three further premises, each an explicit hypothesis:
+  - (i) **H-MU-FIN** (`hμfix : ∀ k, K ≤ k → μs k = μ`): one μ from `K` on. In the code this needs
+    finitely many μ-events and finitely many nested entries and returns. (a) does not give it: it
+    bounds the reductions per phase and per episode, not the number of returning episodes (A7).
+    `RelaxFin` presupposes a final phase; H-MU-FIN states that one exists.
+  - (ii) **H-TAIL-LADDER**: every commit from `K` on is a ladder accept (no SOC accept, tiny step,
+    watchdog relax/revert/cancel, soft step, rollback, nested entry or return from `K` on). It is
+    the shape of `hpath`; commits before `K` are unconstrained.
+  - (iii) **H-C-PATHS**: the code's verdicts at each rung are the merged acceptance tests READ AT
+    THE TESTED POINT (`testLS`), and the filter moves as the relation says (`CodeLadder` for the
+    plain rule, `CodeLadderK` for the A-7 and stricter rules).
+
+  The verdicts transfer from the tested point to the committed one by `clampLS_rung_eq`
+  (`test_trialM`, `test_reads`). Proved (all conditional schemas, UNREVIEWED):
+  - the runs: `tail_lrun` (an `LRun` of `IpmV021.Commit`), `tail_lrunA7` (an `LRunA7`, the code's
+    default A-7 update), `tail_lrunGated` (an `LRunGated`, the update under
+    `ipm.filter_augment_above_theta_min`), each over the clamp-only `ipmLS` at `μ`, all labels
+    `none`, the shifted tail `⟨pts (i + K), F (i + K)⟩`;
+  - the schemas applied: `tail_no_cycle` (`v021_no_cycle`), `tail_theorem1`
+    (`WB_theorem1_from`, from `K + 1`; needs only `F_0 ⊆ F K`), `tail_theta_tendsto`
+    (`v021_theta_tendsto`; needs `F K = F_0`, i.e. `K` right after a filter reset);
+    `tail_no_cycle_A7` (`v021A_no_cycle`), `tail_theorem1_A7` (`ptRun_theta_tendsto` through
+    `commitA7_none_ptStep`), `tail_theta_tendsto_A7` (`v021A_theta_tendsto`);
+    `tail_no_cycle_gated` (`v021G_no_cycle`), `tail_theorem1_gated` (`ptRun_theta_tendsto` through
+    `commitK_none_ptStep`), `tail_theta_tendsto_gated` (`v021G_theta_tendsto`).
+  - NOT instantiated: `v021S_*` with SOC accepts on the tail (a ladder-only tail is an `LRunS` by
+    `lrun_toS`, with the conclusions above; SOC accepts additionally need an SOC row of H-C-PATHS,
+    the corrected point's verdict read at its tested measures with no relaxation, and SOC
+    constructors in the builders); the Theorem 2 forms (`v021A_theorem2`, `v021G_theorem2`,
+    `v021S_theorem2`), which are stated at `αtop ≡ 1` on a `CritData`: applying them additionally
+    needs the tail data in `α/α_max` units (where W&B05 (9) carries `δ·α_max^{1−s_φ}`), a
+    `CritData` over it, `FilterInit` at `K`, and their IL rows on the tail.
+
+  Signatures (shared hypotheses; `D := ipmLS (ipmMeas ceq g f B μ) model dir αmax αz
+  (post κ μ μ (sminOf μ) mv false dist)`, `Dt k := testLS (ipmMeas ceq g f B (μs k)) model dir
+  αmax αz`):
+
+  ```lean
+  theorem tail_lrun (hαmax : ∀ x, 0 < αmax x) (hμfix : ∀ k, K ≤ k → μs k = μ)
+      (hpath : ∀ k, K ≤ k → CodeLadder P η r (Dt k) αmax αz αmin dir (pts k) (F k) (F (k + 1))
+        (pre k))
+      (hcommit : ∀ k, K ≤ k →
+        pts (k + 1) = post κ (μs k) (μs k) (sminOf (μs k)) mv on dist (pre k))
+      (hlast : ∀ k, K ≤ k → ¬ RelaxFires on (sminOf (μs k)) (pre k))
+      (ExcOK : Exc → FSt (Pt n m p q) → FSt (Pt n m p q) → Prop) :
+      LRun P η D r αmax αmin ExcOK (fun _ => none) (fun i => ⟨pts (i + K), F (i + K)⟩)
+  theorem tail_no_cycle (hη : 0 < η) (hr0 : 0 < r) (hαmax) (hμfix) (hpath) (hcommit) (hlast)
+      (hL4 : ∀ k, K ≤ k → theta ceq g (pts k) = 0 → ∀ α, 0 < α → model (pts k) α < 0) :
+      ¬ ∃ K' per, 0 < per ∧ ∀ k ≥ K',
+        (ipmMeas ceq g f B μ (pts (k + per))).pair = (ipmMeas ceq g f B μ (pts k)).pair
+  theorem tail_theorem1 (hη) (hr0) (hαmax) (hμfix) (hpath) (hcommit) (hlast)
+      (hF0 : P.F0 ⊆ F K) (hM : 0 < M) (hlin : ∀ x α, model x α = α * s x)
+      (hbdd : ∃ L, ∀ k, K ≤ k → L ≤ phi f B μ (pts k)) (hslope : ∀ k, K ≤ k → |s (pts k)| ≤ M) :
+      Tendsto (fun k => theta ceq g (pts k)) atTop (𝓝 0)
+  theorem tail_theta_tendsto … (h0 : F K = P.F0 ∧ theta ceq g (pts K) < P.θmax) … :
+      Tendsto (fun k => theta ceq g (pts k)) atTop (𝓝 0)
+  -- A-7 and stricter forms: `hpath` with `CodeLadderK P η θmin r S (Dt k) (A7Keep P η (Dt k))`
+  -- (resp. `CaseIKeep P η (Dt k) θmin`), plus
+  -- `hev : ∀ P Q, P.x = Q.x → P.s = Q.s → P.r = Q.r → (S.ev P ↔ S.ev Q)` and, for the schemas,
+  -- `hθmin : 0 ≤ θmin`:
+  theorem tail_lrunA7 … : LRunA7 P η D θmin r αmax αmin S ExcOK (fun _ => none) (fun i => …)
+  theorem tail_lrunGated … : LRunGated P η D θmin r αmax αmin S ExcOK (fun _ => none) (fun i => …)
+  theorem tail_no_cycle_A7, tail_no_cycle_gated     -- conclusion as tail_no_cycle
+  theorem tail_theorem1_A7, tail_theorem1_gated     -- conclusion as tail_theorem1
+  theorem tail_theta_tendsto_A7, tail_theta_tendsto_gated -- conclusion as tail_theta_tendsto
+  ```
+
+  Rule-6 witness `tailWitness` (DEGENERATE in the direction: a stationary feasible point, every
+  tail commit an h-type accept at the first rung): every new hypothesis holds from `K = 1`, the
+  A-7 and stricter runs exist, and `tail_theorem1` applies with all its hypotheses. Not
+  exercised: an f-type accept, a rejected rung, an A-7 keep, a nonzero step; IL4 fails there, so
+  `tail_no_cycle*` are not instantiated by it (consistently: the constant run is periodic).
 - **Ipopt comparison** (from a reading of `IpIpoptAlg.cpp`, `AcceptTrialPoint`, and
   `IpIpoptCalculatedQuantities.cpp`, `CalculateSafeSlack`; source files cited only, no text copied).
   - Ipopt adjusts the bounds when it accepts a trial, and it does NOT reset or re-measure its filter.
@@ -737,8 +814,10 @@ What it does NOT give is a single fixed measure for the whole μ-phase (C6, F5).
 **Annotation.** [provable] for every theorem above (`post_*`, `commit_conform*`, `ipmLS_*`,
 `tiny_conform`, `soc_conform`, `restore_conform`, and `relax_stales_filter`, which is RULE-LEVEL).
 [empirical] for the code transcription H-C-PATHS: "C4's table is every path to the commit under the
-covered settings, and C1 is every read of the measures". It is a contract row, checked by grep here.
-A test-build TRACE hashes `(x, s, r)` at IG:823 for the accepted rung and at IS:6458.
+covered settings, and C1 is every read of the measures". It is a row of
+`contracts/ipm-driver-v021-hypotheses.md` (added 2026-12-17), checked by grep here. A test-build
+TRACE hashes `(x, s, r)` at IG:823 for the accepted rung and at IS:6458. The tail schemas also
+read H-MU-FIN and H-TAIL-LADDER, [empirical], rows of the same sheet.
 
 **Covered option settings.** The default search (header table), plus:
 - `watchdog` on, which adds the `relax`/`revert` exceptions already in `NamedExc`;
@@ -798,10 +877,15 @@ countermodel, with the shipped-scale numbers in finding F5.
 - **φ's `log`** is `std::log`.
 - **The filter test's margins are FP** (IFP-12).
 
-**Reused merged results.** `LSData`, `Commit`, `LRun`, `NamedExc` (IpmV021Commit); `CommitS`,
-`SocRule` (IpmV021Soc, IpmLineSearchTermination); the A-7 and gated relations (IpmV021A7,
-IpmV021Gated), which read `D.meas (D.trial …)` only through `LSData`, so `ipmLS` instantiates them
-unchanged.
+**Reused merged results.** `LSData`, `Commit`, `LRun`, `NamedExc`, `v021_no_cycle`,
+`v021_theta_tendsto`, `WB_theorem1_from`, `commit_none_ref`, `filterRef_mono`,
+`filterRef_lands_admissible` (IpmV021Commit); `CommitS`, `SocRule`, `PtStep`,
+`ptRun_theta_tendsto`, `ptStep_lands_admissible` (IpmV021Soc, IpmLineSearchTermination); the A-7
+and stricter relations with `AccG`, `A7Keep`, `CaseIKeep`, `commitA7_iff_commitK`,
+`commitA7_none_ptStep`, `commitK_none_ptStep`, `keepBetween_caseI`, `v021A_no_cycle`,
+`v021A_theta_tendsto`, `v021G_no_cycle`, `v021G_theta_tendsto` (IpmV021A7, IpmV021Gated). They
+are instantiated with `ipmLS` on the tail only, under the tail premises above (`tail_lrun`,
+`tail_lrunA7`, `tail_lrunGated`).
 
 **Not covered.**
 - The `current` measures recomputed at the next iteration top, beyond C6.
@@ -828,6 +912,12 @@ as old → new, with the reason. Names are kept; nothing listed here is reviewed
 - `tail_ladder_is_trial`: `hcommit` at every `k` → from `K` on; `{K}` moved before it.
 - `tail_clamp_only_of_relaxFin`: `hcommit`, `hpre` at every `k` → from `a` on; `{a}` moved.
 - `tail_ladder_is_trial_of_relaxFin`: `hcommit` at every `k` → from `a` on; `{a}` moved.
+- Added (no existing statement changed): the tail schemas `tail_lrun`, `tail_lrunA7`,
+  `tail_lrunGated`, `tail_no_cycle`, `tail_theorem1`, `tail_theta_tendsto` and their `_A7`,
+  `_gated` forms, with `testLS`, `test_trialM`, `test_reads`, `CodeLadder`, `CodeLadderK` and the
+  witness `tailWitness`. Why: the claim that the merged results apply on the tail was prose
+  only; it is now a set of instances, under the explicit premises H-MU-FIN, H-TAIL-LADDER and
+  H-C-PATHS (`contracts/ipm-driver-v021-hypotheses.md`, added).
 
 ## Findings (2026-12-17)
 

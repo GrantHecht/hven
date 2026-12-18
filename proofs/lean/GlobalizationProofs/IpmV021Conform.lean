@@ -1,5 +1,6 @@
 import GlobalizationProofs.IpmV021Soc
 import GlobalizationProofs.IpmV021Positivity
+import GlobalizationProofs.IpmV021Gated
 
 /-!
 # IPM driver for v0.2.1, (c): the committed point is `post` of the tested point
@@ -41,13 +42,23 @@ reads are `theta` (`‖·‖₁` of the constraint block, IG:890) and `phi` (`φ
   and no commit starts from a restored point carrying a different `r`; the hypotheses are
   required on the window only), every commit is the
   CLAMP-ONLY post (`on = false`), `r` is constant, and the clamp-only `ipmLS` reads, at EVERY
-  rung (accepted or rejected), exactly the measures the code's test read; so the merged T1,
-  no-cycle and A-7 statements, which read the data only through `LSData`, apply verbatim to the
-  stretch through the clamp-only `ipmLS`. *Tail after the last relaxation* (`RelaxFin`,
-  `relaxFin_hlast`, `tail_clamp_only`, `tail_ladder_is_trial`, and their `_of_relaxFin` forms):
-  the conditional schemas
-  (`v021_no_cycle`, `v021_theta_tendsto`, `v021S_*`, the A-7 and gated forms) apply to that tail
-  through `WB_theorem1_from`'s admissible-start form.
+  rung (accepted or rejected), exactly the measures the code's test read (`test_reads`: every
+  f-type, h-type and acceptability verdict read at the tested point is the clamp-only `ipmLS`'s).
+  *Tail after the last relaxation* (`RelaxFin`, `relaxFin_hlast`, `tail_clamp_only`,
+  `tail_ladder_is_trial`, and their `_of_relaxFin` forms): from `K` on every commit is the
+  clamp-only post and `r` is constant.
+* **The tail as a run of the merged relations, and the merged schemas APPLIED to it**
+  (2026-12-17; section "The tail as a run of the merged relations"). Under three explicit tail
+  premises, (i) H-MU-FIN (`hμfix`: one μ from `K` on), (ii) H-TAIL-LADDER (every commit from `K`
+  on is a ladder accept) and (iii) H-C-PATHS (the code's verdicts are the merged tests read at
+  the TESTED point, `testLS`; `CodeLadder`, `CodeLadderK`), plus H-RELAX-FIN's tail form, the
+  shifted tail is an all-`none` run of the plain `Commit` (`tail_lrun`), of the A-7 relation
+  (`tail_lrunA7`, the code's default update) and of the stricter relation (`tail_lrunGated`)
+  over the clamp-only `ipmLS`; and `v021_no_cycle`, `WB_theorem1_from`, `v021_theta_tendsto`,
+  `v021A_no_cycle`, `v021A_theta_tendsto`, `v021G_no_cycle`, `v021G_theta_tendsto` and
+  `SocCommit.ptRun_theta_tendsto` are applied to it (`tail_no_cycle`, `tail_theorem1`,
+  `tail_theta_tendsto` and their `_A7`, `_gated` forms). Not instantiated, with what each needs:
+  `v021S_*` with SOC accepts on the tail, and the Theorem 2 forms (see that section).
 
 **Conditional schemas** (PROCESS rule 3). `tail_clamp_only` and `tail_ladder_is_trial` are
 CONDITIONAL on the [EMPIRICAL] hypothesis H-RELAX-FIN (finitely many relaxations in each barrier
@@ -58,8 +69,13 @@ with `b : ℕ` the bounded form held trivially with `K = b`, so its only content
 unbounded phase, which is what the amended form states. `relaxFin_hlast` derives from it the tail
 form `hlast : ∀ k ≥ K, ¬ relaxAt k` ("`K` is after the last relaxation"), which
 `tail_clamp_only` and `tail_ladder_is_trial` take as before; `tail_clamp_only_of_relaxFin` and
-`tail_ladder_is_trial_of_relaxFin` take `RelaxFin` itself. Every schema that applies to the tail
-stays conditional on this hypothesis too, in addition to its own.
+`tail_ladder_is_trial_of_relaxFin` take `RelaxFin` itself. `RelaxFin` PRESUPPOSES a final phase
+(one μ from `a` on, finitely many nested entries and returns) without stating that one exists;
+the tail schemas state it as the explicit premise H-MU-FIN (`hμfix`), which (a) does not give.
+Every tail schema (`tail_lrun`, `tail_no_cycle`, `tail_theorem1`, `tail_theta_tendsto`, the
+`_A7` and `_gated` forms) is a conditional schema: conditional on H-RELAX-FIN, H-MU-FIN,
+H-TAIL-LADDER and H-C-PATHS (all [EMPIRICAL]; `contracts/ipm-driver-v021-hypotheses.md`), in
+addition to the applied schema's own hypotheses.
 
 **The (b) definitions.** The three definitions this module's statements read (`PosV`,
 `kSigmaClamp`, `relaxSlack`) are owned by the (b) module `IpmV021Positivity`, namespace
@@ -505,9 +521,10 @@ theorem post_eq_clamp_of_no_relax {S : Pt n m p q} (h : ¬ RelaxFires on smin S)
 
 /-- **Between relaxations, every rung.** For the CLAMP-ONLY `ipmLS`, what the merged relations
 read at ANY rung `α` (accepted or rejected) is exactly what the code's test read there. So on a
-stretch with no relaxation the code's verdicts are the model's verdicts, and the merged T1,
-no-cycle and A-7 statements (which read the data only through `LSData`) apply verbatim to the
-stretch through this `ipmLS`. Exact reals (rule 7, as `commit_conform`). -/
+stretch with no relaxation a verdict read at the tested point is the same verdict read on this
+`ipmLS` (`test_reads`). The merged run statements are applied on the tail only, under explicit
+premises (`tail_lrun`, `tail_lrunA7`, `tail_lrunGated` and the schemas applied to them). Exact
+reals (rule 7, as `commit_conform`). -/
 theorem clampLS_rung_eq {ceq : (Fin n → ℝ) → Fin p' → ℝ} {g : (Fin n → ℝ) → Fin m → ℝ}
     {f B : (Fin n → ℝ) → ℝ} {model : Pt n m p q → ℝ → ℝ} {dir : Pt n m p q → Dir n m p q}
     {αmax αz : Pt n m p q → ℝ} (P : Pt n m p q) (α : ℝ) :
@@ -571,7 +588,9 @@ theorem stretch_r_const {pts pre : ℕ → Pt n m p q} {a b : ℕ}
 (the final, unbounded phase): only finitely many commits `k ≥ a` relax. The code does NOT enforce
 it: no counter, no cap. Unbounded form, amended 2026-12-17: a bounded window was vacuous,
 because on any window `[a, b)` with `b : ℕ` the hypothesis holds trivially with `K = b`, so its
-only content is on the final, unbounded phase. -/
+only content is on the final, unbounded phase. It PRESUPPOSES that the phase from `a` is final
+(one μ from `a` on); that a final phase exists is the separate premise H-MU-FIN, stated
+explicitly in the tail schemas (`hμfix`, section "The tail as a run of the merged relations"). -/
 def RelaxFin (relaxAt : ℕ → Prop) (a : ℕ) : Prop :=
   ∃ K, ∀ k, a ≤ k → relaxAt k → k < K
 
@@ -584,11 +603,11 @@ theorem relaxFin_hlast {relaxAt : ℕ → Prop} {a : ℕ} (h : RelaxFin relaxAt 
 
 /-- **Conditional schema (conditional on H-RELAX-FIN for the final phase, `hlast`): the tail
 after the last relaxation.** From `K` on, every commit is the clamp-only post and `r` is
-constant, so the tail is a run in ONE fixed measure. The merged conditional schemas
-(`v021_no_cycle`, `v021_theta_tendsto`, `v021S_*`, the A-7 and gated forms) apply to that tail
-through the clamp-only `ipmLS` (`clampLS_rung_eq`, `tail_ladder_is_trial`) and
-`WB_theorem1_from`'s admissible-start form; each is then conditional on H-RELAX-FIN as well as
-on its own hypotheses. H-RELAX-FIN is [EMPIRICAL]: the code does not enforce it. `hcommit` and
+constant, so the tail is a run in ONE fixed measure. This alone does not apply a merged schema:
+the tail becomes a run of a merged relation only under the further premises H-MU-FIN,
+H-TAIL-LADDER and H-C-PATHS, and the schemas are applied there (`tail_lrun`, `tail_no_cycle`,
+`tail_theorem1`, …), each conditional on H-RELAX-FIN as well as on those premises and its own
+hypotheses. H-RELAX-FIN is [EMPIRICAL]: the code does not enforce it. `hcommit` and
 `hpre` are required from `K` on only (restated 2026-12-17; they were required at every `k`, which
 excluded SOC accepts, nested returns and exception commits anywhere in the run). In the fixed
 code (finding F3, fixed at <sha pending>) a commit after `K` from a point restored with a
@@ -664,6 +683,616 @@ theorem tail_ladder_is_trial_of_relaxFin {meas : Pt n m p q → Meas}
 
 end Framing
 
+/-! ## The tail as a run of the merged relations (conditional schemas; 2026-12-17)
+
+`tail_clamp_only` makes the tail after the last relaxation a run in ONE fixed measure. This
+section turns that into REAL instances of the merged relations and APPLIES the merged schemas to
+them. Three premises, each an explicit hypothesis:
+* **(i) H-MU-FIN** (`hμfix`): the barrier parameter `μs k` the code tests and commits at is one
+  value `μ` from `K` on. In the code that needs finitely many μ-events and finitely many nested
+  entries and returns in the solve; (a) bounds the μ-events per phase and per episode but NOT the
+  number of returning episodes (A7 of the statements note), so (a) does not give it. `RelaxFin`
+  presupposes such a final phase; `hμfix` states that it exists.
+* **(ii) H-TAIL-LADDER** (`hpath`'s shape): every commit from `K` on is a ladder accept. This
+  excludes from `K` on the SOC accepts, the tiny step, the watchdog's relaxed step, revert and
+  cancel, the soft step, the rollback and every nested entry and return; it packs H-TINY,
+  H-WD-FIN, H-SOFT-FIN and their SOC/nested analogues for the tail. Commits before `K` are
+  unconstrained.
+* **(iii) H-C-PATHS** (`hpath`'s verdicts): the code's verdicts at each rung are the merged
+  acceptance tests READ AT THE TESTED POINT (`testLS`, the code's `XSL2`, IG:811-891), and the
+  filter moves exactly as the relation says.
+Under these and H-RELAX-FIN (`hlast`), the tail from `K` is a run of the merged relation over the
+clamp-only `ipmLS` at `μ` (`tail_lrun`, `tail_lrunA7`, `tail_lrunGated`): the verdicts transfer
+from the tested point to the committed one by `clampLS_rung_eq` (`test_reads`). Every theorem
+here is a **conditional schema**: conditional on H-MU-FIN, H-TAIL-LADDER, H-C-PATHS and
+H-RELAX-FIN (all [EMPIRICAL]; `contracts/ipm-driver-v021-hypotheses.md`), and on the applied
+schema's own hypotheses. Not a claim that a solver run converges. Exact reals (rule 7: IFP-3,
+the absolute α, `std::log`, the FP filter margins).
+
+**Which rule is the code's.** Under the default keys the code's filter update is WB06 A-7
+(`IpmV021A7.CommitA7`, the relation of `tail_lrunA7`); under `ipm.filter_augment_above_theta_min`
+it is `IpmV021Gated.CommitGated` (`tail_lrunGated`). The plain `IpmV021.Commit` (`tail_lrun`) is
+the abstract rule of `IpmV021Commit`; its premise (iii) holds for the code only where the two
+updates agree.
+
+**Not instantiated.** `v021S_*` (`IpmV021Soc`): a ladder-only tail is an `LRunS` by `lrun_toS`,
+with the same conclusions as `tail_no_cycle`/`tail_theorem1`; a tail WITH SOC accepts
+additionally needs an SOC row of H-C-PATHS (the corrected point's verdict read at its tested
+measures, `soc_conform` with no relaxation) and `CommitS.soc`/`CommitA7.socKeep`/`socAug`
+constructors in the builders. The Theorem 2 forms (`v021A_theorem2`, `v021G_theorem2`,
+`v021S_theorem2`): they are stated at `αtop ≡ 1` (`α/α_max` units) on a `CritData`, while
+`ipmLS` is in absolute units with `αtop = α^max`; applying them additionally needs the tail
+data restated in relative units (where W&B05 (9) carries `δ·α_max^{1−s_φ}`, see `Commit`), a
+`CritData` over it, `FilterInit` at `K`, and their IL rows on the tail. -/
+
+section TailRuns
+
+open Filter Topology IpmV021.A7 IpmV021.Gated IpmV021.SocCommit
+
+variable {ceq : (Fin n → ℝ) → Fin p' → ℝ} {g : (Fin n → ℝ) → Fin m → ℝ} {f B : (Fin n → ℝ) → ℝ}
+  {model : Pt n m p q → ℝ → ℝ} {dir : Pt n m p q → Dir n m p q} {αmax αz : Pt n m p q → ℝ}
+
+/-- The code's TESTED-point data: the same measure and model as `ipmLS`, with the trial at
+absolute `α` the TESTED vector `XSL2` at relative `α / αmax` (IG:823), the point the code's
+acceptance test reads (IG:811-891). Exact reals (rule 7). -/
+noncomputable def testLS (meas : Pt n m p q → Meas) (model : Pt n m p q → ℝ → ℝ)
+    (dir : Pt n m p q → Dir n m p q) (αmax αz : Pt n m p q → ℝ) : LSData (Pt n m p q) where
+  meas := meas
+  trial P α := tested (αmax P) (αz P) (α / αmax P) P (dir P)
+  model := model
+
+private theorem meas_ext' {a b : Meas} (h1 : a.θ = b.θ) (h2 : a.φ = b.φ) : a = b := by
+  obtain ⟨_, _, _⟩ := a
+  obtain ⟨_, _, _⟩ := b
+  simp only at h1 h2
+  subst h1 h2
+  rfl
+
+/-- The tested and the clamp-only committed trial have the same measures at every rung
+(`clampLS_rung_eq`). Exact reals (rule 7). -/
+theorem test_trialM {μ κ μc smin mv : ℝ} {dist : Pt n m p q → Fin q → ℝ}
+    (st : FSt (Pt n m p q)) (α : ℝ) :
+    trialM (testLS (ipmMeas ceq g f B μ) model dir αmax αz) st α =
+      trialM (ipmLS (ipmMeas ceq g f B μ) model dir αmax αz
+        (post κ μc μ smin mv false dist)) st α := by
+  have h := clampLS_rung_eq (κ := κ) (μc := μc) (μ := μ) (smin := smin) (mv := mv)
+    (dist := dist) (ceq := ceq) (g := g) (f := f) (B := B) (model := model) (dir := dir)
+    (αmax := αmax) (αz := αz) st.x α
+  exact meas_ext' h.1.symm h.2.symm
+
+/-- **The verdicts transfer.** Every f-type, h-type and acceptability test of the merged model
+(any strategy `σ`) reads the same at the tested data and at the clamp-only `ipmLS`. Exact reals
+(rule 7). -/
+theorem test_reads {μ κ μc smin mv : ℝ} {dist : Pt n m p q → Fin q → ℝ} {η : ℝ}
+    (σ : Strategy (Set (ℝ × ℝ))) (st : FSt (Pt n m p q)) (α : ℝ) :
+    let Dt := testLS (ipmMeas ceq g f B μ) model dir αmax αz
+    let D := ipmLS (ipmMeas ceq g f B μ) model dir αmax αz (post κ μc μ smin mv false dist)
+    (FStep σ η Dt st α ↔ FStep σ η D st α) ∧ (HStep σ Dt st α ↔ HStep σ D st α) ∧
+      (Acceptable σ η Dt st α ↔ Acceptable σ η D st α) := by
+  intro Dt D
+  have h : trialM Dt st α = trialM D st α := test_trialM st α
+  unfold Acceptable FStep HStep
+  rw [h]
+  exact ⟨Iff.rfl, Iff.rfl, Iff.rfl⟩
+
+/-- Evaluability transfers when it reads only `x`, `s`, `r` (the code's check evaluates `f`, `c`
+at `x` and `log` of the stored slack, IG:811-891). -/
+private theorem test_ev {meas : Pt n m p q → Meas} {μ κ μc smin mv : ℝ}
+    {dist : Pt n m p q → Fin q → ℝ} {S : SocRule (Pt n m p q)}
+    (hev : ∀ P Q : Pt n m p q, P.x = Q.x → P.s = Q.s → P.r = Q.r → (S.ev P ↔ S.ev Q))
+    (x : Pt n m p q) (α : ℝ) :
+    S.ev ((testLS meas model dir αmax αz).trial x α) ↔
+      S.ev ((ipmLS meas model dir αmax αz (post κ μc μ smin mv false dist)).trial x α) := by
+  have h := post_xsr_of_no_relax (κ := κ) (μc := μc) (μ := μ) (smin := smin) (mv := mv)
+    (dist := dist) (P := stepped (αmax x) (αz x) (α / αmax x) x (dir x)) (on := false)
+    (Or.inl rfl)
+  exact hev _ _ h.1.symm h.2.1.symm h.2.2.symm
+
+/-- **H-C-PATHS (iii) with H-TAIL-LADDER (ii), the plain rule's ladder row.** The commit from
+`x` (filter `F`) to filter `F'` is a ladder accept at the relative rung `r^j` (C3: absolute
+`α^max·r^j`), the first rung or at or above `α_min`, every earlier rung rejected, accepted
+f-type (filter kept) or h-type (filter augmented by the open region of `x`); every verdict is
+read on `Dt` (the TESTED point, `testLS`); `pre` is the vector before `post` (IS:6370-6381).
+Code: the ladder IG:1185-1290, the commit IS:6370. Exact reals (rule 7). -/
+def CodeLadder (P : FilterParams) (η r : ℝ) (Dt : LSData (Pt n m p q))
+    (αmax αz αmin : Pt n m p q → ℝ) (dir : Pt n m p q → Dir n m p q) (x : Pt n m p q)
+    (F F' : Set (ℝ × ℝ)) (pre : Pt n m p q) : Prop :=
+  ∃ j : ℕ, (j = 0 ∨ αmin x ≤ αmax x * r ^ j) ∧
+    (∀ i < j, ¬ Acceptable (P.strategy P.openRegion) η Dt ⟨x, F⟩ (αmax x * r ^ i)) ∧
+    ((FStep (P.strategy P.openRegion) η Dt ⟨x, F⟩ (αmax x * r ^ j) ∧ F' = F) ∨
+      (HStep (P.strategy P.openRegion) Dt ⟨x, F⟩ (αmax x * r ^ j) ∧
+        F' = F ∪ P.openRegion (Dt.meas x))) ∧
+    pre = stepped (αmax x) (αz x) (r ^ j) x (dir x)
+
+/-- **H-C-PATHS (iii) with H-TAIL-LADDER (ii), the ladder row of the gated relations**
+(`CommitA7` with `Kt = A7Keep`, `CommitGated` with `Kt = CaseIKeep`): a ladder accept at the
+relative rung `r^j` by the gated, evaluable test `AccG` (WB06 A-5.4), the first rung or at or
+above `α_min`, every earlier rung rejected by it; the filter is kept iff the keep test `Kt` holds
+on the accepted trial; every verdict is read on `Dt` (the TESTED point). Code: the ladder
+IG:1185-1290, the A-7 verdict and the augmentation `filter_acceptance.h` (C1 of the statements
+note), the commit IS:6370. Exact reals (rule 7). -/
+def CodeLadderK (P : FilterParams) (η θmin r : ℝ) (S : SocRule (Pt n m p q))
+    (Dt : LSData (Pt n m p q)) (Kt : FSt (Pt n m p q) → ℝ → Pt n m p q → Prop)
+    (αmax αz αmin : Pt n m p q → ℝ) (dir : Pt n m p q → Dir n m p q) (x : Pt n m p q)
+    (F F' : Set (ℝ × ℝ)) (pre : Pt n m p q) : Prop :=
+  ∃ j : ℕ, (j = 0 ∨ αmin x ≤ αmax x * r ^ j) ∧
+    (∀ i < j, ¬ AccG P η Dt θmin S ⟨x, F⟩ (αmax x * r ^ i)) ∧
+    AccG P η Dt θmin S ⟨x, F⟩ (αmax x * r ^ j) ∧
+    ((Kt ⟨x, F⟩ (αmax x * r ^ j) (Dt.trial x (αmax x * r ^ j)) ∧ F' = F) ∨
+      (¬ Kt ⟨x, F⟩ (αmax x * r ^ j) (Dt.trial x (αmax x * r ^ j)) ∧
+        F' = F ∪ P.openRegion (Dt.meas x))) ∧
+    pre = stepped (αmax x) (αz x) (r ^ j) x (dir x)
+
+variable {κ mv : ℝ} {sminOf : ℝ → ℝ} {on : Bool} {dist : Pt n m p q → Fin q → ℝ}
+  {αmin : Pt n m p q → ℝ} {μs : ℕ → ℝ} {μ : ℝ} {pts pre : ℕ → Pt n m p q}
+  {F : ℕ → Set (ℝ × ℝ)} {K : ℕ}
+
+/-- The commit at the rung `r^j`, read on the clamp-only `ipmLS` at the absolute step
+`α^max·r^j` (proof-internal; `tail_ladder_is_trial`'s identity). -/
+private theorem tail_commit_eq (hαmax : ∀ x, 0 < αmax x) {r : ℝ} {k j : ℕ}
+    (hc : pts (k + 1) = post κ μ μ (sminOf μ) mv on dist (pre k))
+    (hl : ¬ RelaxFires on (sminOf μ) (pre k))
+    (hpre : pre k = stepped (αmax (pts k)) (αz (pts k)) (r ^ j) (pts k) (dir (pts k))) :
+    pts (k + 1) = (ipmLS (ipmMeas ceq g f B μ) model dir αmax αz
+      (post κ μ μ (sminOf μ) mv false dist)).trial (pts k) (αmax (pts k) * r ^ j) := by
+  rw [hc, post_eq_clamp_of_no_relax hl, hpre]
+  show _ = post κ μ μ (sminOf μ) mv false dist
+    (stepped (αmax (pts k)) (αz (pts k)) (αmax (pts k) * r ^ j / αmax (pts k)) (pts k)
+      (dir (pts k)))
+  rw [mul_div_cancel_left₀ _ (hαmax _).ne']
+
+/-- **Conditional schema (conditional on H-MU-FIN, H-TAIL-LADDER, H-C-PATHS and H-RELAX-FIN):
+the tail is a run of the merged `Commit`.** From `K` on, under `hμfix` (i), `hpath` (ii, iii),
+the code's commit `hcommit` and `hlast` (H-RELAX-FIN's tail form), the shifted tail
+`⟨pts (i + K), F (i + K)⟩` is an all-`none` `LRun` of the merged `IpmV021.Commit` over the
+clamp-only `ipmLS` at `μ`, rungs `α^max·r^j` (`αtop = α^max`), for any exception relation. Every
+hypothesis is required from `K` on only. Exact reals (rule 7). -/
+theorem tail_lrun {P : FilterParams} {η r : ℝ} (hαmax : ∀ x, 0 < αmax x)
+    (hμfix : ∀ k, K ≤ k → μs k = μ)
+    (hpath : ∀ k, K ≤ k → CodeLadder P η r (testLS (ipmMeas ceq g f B (μs k)) model dir αmax αz)
+      αmax αz αmin dir (pts k) (F k) (F (k + 1)) (pre k))
+    (hcommit : ∀ k, K ≤ k →
+      pts (k + 1) = post κ (μs k) (μs k) (sminOf (μs k)) mv on dist (pre k))
+    (hlast : ∀ k, K ≤ k → ¬ RelaxFires on (sminOf (μs k)) (pre k))
+    (ExcOK : Exc → FSt (Pt n m p q) → FSt (Pt n m p q) → Prop) :
+    LRun P η (ipmLS (ipmMeas ceq g f B μ) model dir αmax αz (post κ μ μ (sminOf μ) mv false dist))
+      r αmax αmin ExcOK (fun _ => none) (fun i => ⟨pts (i + K), F (i + K)⟩) := by
+  intro i
+  have hk : K ≤ i + K := Nat.le_add_left K i
+  have hp := hpath _ hk
+  have hc := hcommit _ hk
+  have hl := hlast _ hk
+  rw [hμfix _ hk] at hp hc hl
+  obtain ⟨j, hmin, hfirst, hFH, hpre⟩ := hp
+  have he := tail_commit_eq (ceq := ceq) (g := g) (f := f) (B := B) (model := model) hαmax hc hl
+    hpre
+  show IpmV021.Commit P η _ r αmax αmin ExcOK none ⟨pts (i + K), F (i + K)⟩
+    ⟨pts (i + 1 + K), F (i + 1 + K)⟩
+  rw [show i + 1 + K = i + K + 1 by omega, he]
+  have hfirst' : ∀ i' < j, ¬ Acceptable (P.strategy P.openRegion) η
+      (ipmLS (ipmMeas ceq g f B μ) model dir αmax αz (post κ μ μ (sminOf μ) mv false dist))
+      ⟨pts (i + K), F (i + K)⟩ (αmax (pts (i + K)) * r ^ i') := fun i' hi' hacc =>
+    hfirst i' hi' ((test_reads (κ := κ) (μc := μ) (smin := sminOf μ) (mv := mv) (dist := dist)
+      (P.strategy P.openRegion) _ _).2.2.mpr hacc)
+  rcases hFH with ⟨hf, hF⟩ | ⟨hh, hF⟩
+  · rw [hF]
+    exact IpmV021.Commit.ladderF ⟨pts (i + K), F (i + K)⟩ j hmin hfirst'
+      ((test_reads (κ := κ) (μc := μ) (smin := sminOf μ) (mv := mv) (dist := dist)
+        (P.strategy P.openRegion) _ _).1.mp hf)
+  · rw [hF]
+    exact IpmV021.Commit.ladderH ⟨pts (i + K), F (i + K)⟩ j hmin hfirst'
+      ((test_reads (κ := κ) (μc := μ) (smin := sminOf μ) (mv := mv) (dist := dist)
+        (η := η) (P.strategy P.openRegion) _ _).2.1.mp hh)
+
+/-- The filter of a `CodeLadder` commit only grows (proof-internal). -/
+private theorem codeLadder_mono {P : FilterParams} {η r : ℝ} {Dt : LSData (Pt n m p q)}
+    {x : Pt n m p q} {F F' : Set (ℝ × ℝ)} {S : Pt n m p q}
+    (h : CodeLadder P η r Dt αmax αz αmin dir x F F' S) : F ⊆ F' := by
+  obtain ⟨_, _, _, ⟨_, hF⟩ | ⟨_, hF⟩, _⟩ := h
+  · rw [hF]
+  · rw [hF]; exact Set.subset_union_left
+
+/-- The filter of a `CodeLadderK` commit only grows (proof-internal). -/
+private theorem codeLadderK_mono {P : FilterParams} {η θmin r : ℝ} {S : SocRule (Pt n m p q)}
+    {Dt : LSData (Pt n m p q)} {Kt : FSt (Pt n m p q) → ℝ → Pt n m p q → Prop}
+    {x : Pt n m p q} {F F' : Set (ℝ × ℝ)} {pre' : Pt n m p q}
+    (h : CodeLadderK P η θmin r S Dt Kt αmax αz αmin dir x F F' pre') : F ⊆ F' := by
+  obtain ⟨_, _, _, _, ⟨_, hF⟩ | ⟨_, hF⟩, _⟩ := h
+  · rw [hF]
+  · rw [hF]; exact Set.subset_union_left
+
+/-- **Conditional schema (conditional on H-MU-FIN, H-TAIL-LADDER, H-C-PATHS, H-RELAX-FIN; and
+on `v021_no_cycle`'s IL4): no cycling on the tail.** `tail_lrun`, then `IpmV021.v021_no_cycle`
+applied to the shifted tail (its `hfin` holds with `K = 0`: every tail label is `none`). The
+code's iterates are not eventually periodic in `(θ, φ_μ)` read at the tail's `μ`. `hL4` is
+W&B05 Lemma 4's (28) (IL4) on the tail. One μ-phase (H-MU-FIN); exact reals (rule 7). -/
+theorem tail_no_cycle {P : FilterParams} {η r : ℝ} (hη : 0 < η) (hr0 : 0 < r)
+    (hαmax : ∀ x, 0 < αmax x) (hμfix : ∀ k, K ≤ k → μs k = μ)
+    (hpath : ∀ k, K ≤ k → CodeLadder P η r (testLS (ipmMeas ceq g f B (μs k)) model dir αmax αz)
+      αmax αz αmin dir (pts k) (F k) (F (k + 1)) (pre k))
+    (hcommit : ∀ k, K ≤ k →
+      pts (k + 1) = post κ (μs k) (μs k) (sminOf (μs k)) mv on dist (pre k))
+    (hlast : ∀ k, K ≤ k → ¬ RelaxFires on (sminOf (μs k)) (pre k))
+    (hL4 : ∀ k, K ≤ k → theta ceq g (pts k) = 0 → ∀ α, 0 < α → model (pts k) α < 0) :
+    ¬ ∃ K' per, 0 < per ∧ ∀ k ≥ K',
+      (ipmMeas ceq g f B μ (pts (k + per))).pair = (ipmMeas ceq g f B μ (pts k)).pair := by
+  rintro ⟨K', per, hper, hcyc⟩
+  refine IpmV021.v021_no_cycle P η _ hη hr0 hαmax
+    (tail_lrun (κ := κ) hαmax hμfix hpath hcommit hlast (fun _ _ _ => False)) ⟨0, fun _ _ => rfl⟩
+    (fun k h0 α hα => hL4 (k + K) (Nat.le_add_left K k) h0 α hα) ⟨K', per, hper, fun k hk => ?_⟩
+  show (ipmMeas ceq g f B μ (pts (k + per + K))).pair = (ipmMeas ceq g f B μ (pts (k + K))).pair
+  rw [show k + per + K = k + K + per by omega]
+  exact hcyc _ (by omega)
+
+/-- **Conditional schema (conditional on H-MU-FIN, H-TAIL-LADDER, H-C-PATHS, H-RELAX-FIN; and
+on W&B05 Theorem 1's IL1, IL3): θ → 0 on the tail, from an admissible start.** `tail_lrun`, then
+`IpmV021.WB_theorem1_from` applied from `K + 1` (the iterate after the first tail commit is
+admissible, `filterRef_lands_admissible`; the filter still contains `F_0`). Needs only
+`F_0 ⊆ F K` of the start filter (T1 (iii) of the merged run; in the code the filter contains the
+θ_max entry at every reset). `hbdd` (IL1), `hlin`, `hslope` (IL3) on the tail. One μ-phase
+(H-MU-FIN); exact reals (rule 7). -/
+theorem tail_theorem1 {P : FilterParams} {η r : ℝ} (hη : 0 < η) (hr0 : 0 < r)
+    (hαmax : ∀ x, 0 < αmax x) (hμfix : ∀ k, K ≤ k → μs k = μ)
+    (hpath : ∀ k, K ≤ k → CodeLadder P η r (testLS (ipmMeas ceq g f B (μs k)) model dir αmax αz)
+      αmax αz αmin dir (pts k) (F k) (F (k + 1)) (pre k))
+    (hcommit : ∀ k, K ≤ k →
+      pts (k + 1) = post κ (μs k) (μs k) (sminOf (μs k)) mv on dist (pre k))
+    (hlast : ∀ k, K ≤ k → ¬ RelaxFires on (sminOf (μs k)) (pre k))
+    (hF0 : P.F0 ⊆ F K) {M : ℝ} (hM : 0 < M) {s : Pt n m p q → ℝ}
+    (hlin : ∀ x α, model x α = α * s x) (hbdd : ∃ L, ∀ k, K ≤ k → L ≤ phi f B μ (pts k))
+    (hslope : ∀ k, K ≤ k → |s (pts k)| ≤ M) :
+    Tendsto (fun k => theta ceq g (pts k)) atTop (𝓝 0) := by
+  obtain ⟨L, hL⟩ := hbdd
+  set D := ipmLS (ipmMeas ceq g f B μ) model dir αmax αz (post κ μ μ (sminOf μ) mv false dist)
+  set tseq : ℕ → FSt (Pt n m p q) := fun i => ⟨pts (i + K), F (i + K)⟩ with htseq
+  have hrun := tail_lrun (κ := κ) hαmax hμfix hpath hcommit hlast (fun _ _ _ => False)
+  have hstep : ∀ i, FilterRef P η D (tseq i) (tseq (i + 1)) := fun i =>
+    IpmV021.commit_none_ref P η D hr0 hαmax (hrun i)
+  have hrun' : IsRun (FilterRef P η D) (fun i => tseq (i + 1)) := fun i => hstep (i + 1)
+  have hF0' : P.F0 ⊆ (tseq (0 + 1)).s :=
+    (show P.F0 ⊆ (tseq 0).s by simpa [htseq] using hF0).trans
+      (IpmV021.filterRef_mono P η D (hstep 0))
+  have hm0 := IpmV021.filterRef_lands_admissible P η D (hstep 0)
+  have h := IpmV021.WB_theorem1_from P η D hη hM (s := s) hlin hrun' hF0' hm0
+    ⟨L, fun i => hL _ (by omega)⟩ (fun i => hslope _ (by omega))
+  have e : hSeq D (fun i => tseq (i + 1)) = fun i => theta ceq g (pts (i + (K + 1))) := by
+    funext i
+    show theta ceq g (pts (i + 1 + K)) = _
+    rw [show i + 1 + K = i + (K + 1) by omega]
+  rw [e] at h
+  exact (tendsto_add_atTop_iff_nat (K + 1)).mp h
+
+/-- **Conditional schema (conditional on H-MU-FIN, H-TAIL-LADDER, H-C-PATHS, H-RELAX-FIN; and on
+`v021_theta_tendsto`'s hypotheses): θ → 0 on the tail, from `F_0`.** `tail_lrun`, then
+`IpmV021.v021_theta_tendsto` applied to the shifted tail. Its `FilterInit` premise holds at `K`
+only when the filter at `K` is exactly `F_0` (`h0`): in the code, when `K` is the iterate right
+after a filter reset (a μ-event, A-3.2) with nothing added since. `tail_theorem1` is the general
+form (`F_0 ⊆ F K`). One μ-phase (H-MU-FIN); exact reals (rule 7). -/
+theorem tail_theta_tendsto {P : FilterParams} {η r : ℝ} (hη : 0 < η) (hr0 : 0 < r)
+    (hαmax : ∀ x, 0 < αmax x) (hμfix : ∀ k, K ≤ k → μs k = μ)
+    (hpath : ∀ k, K ≤ k → CodeLadder P η r (testLS (ipmMeas ceq g f B (μs k)) model dir αmax αz)
+      αmax αz αmin dir (pts k) (F k) (F (k + 1)) (pre k))
+    (hcommit : ∀ k, K ≤ k →
+      pts (k + 1) = post κ (μs k) (μs k) (sminOf (μs k)) mv on dist (pre k))
+    (hlast : ∀ k, K ≤ k → ¬ RelaxFires on (sminOf (μs k)) (pre k))
+    (h0 : F K = P.F0 ∧ theta ceq g (pts K) < P.θmax) {M : ℝ} (hM : 0 < M)
+    {s : Pt n m p q → ℝ} (hlin : ∀ x α, model x α = α * s x)
+    (hbdd : ∃ L, ∀ k, K ≤ k → L ≤ phi f B μ (pts k)) (hslope : ∀ k, K ≤ k → |s (pts k)| ≤ M) :
+    Tendsto (fun k => theta ceq g (pts k)) atTop (𝓝 0) := by
+  obtain ⟨L, hL⟩ := hbdd
+  have h := IpmV021.v021_theta_tendsto P η
+    (ipmLS (ipmMeas ceq g f B μ) model dir αmax αz (post κ μ μ (sminOf μ) mv false dist)) hη hM
+    (s := s) hlin hr0 hαmax (ExcOK := fun _ _ _ => False) (fun _ _ _ h => h.elim)
+    (tail_lrun (κ := κ) hαmax hμfix hpath hcommit hlast (fun _ _ _ => False))
+    (by show F (0 + K) = P.F0 ∧ theta ceq g (pts (0 + K)) < P.θmax; rw [Nat.zero_add]; exact h0)
+    ⟨0, fun _ _ => rfl⟩ ⟨L, fun i => hL _ (by omega)⟩
+    (fun i => hslope _ (by omega))
+  exact (tendsto_add_atTop_iff_nat K).mp h
+
+/-- The keep tests of the two gated relations transfer from the tested data to the clamp-only
+`ipmLS` (proof-internal). -/
+private theorem test_keep {μ κ smin mv : ℝ} {dist : Pt n m p q → Fin q → ℝ} {P : FilterParams}
+    {η θmin : ℝ} (st : FSt (Pt n m p q)) (α : ℝ) :
+    let Dt := testLS (ipmMeas ceq g f B μ) model dir αmax αz
+    let D := ipmLS (ipmMeas ceq g f B μ) model dir αmax αz (post κ μ μ smin mv false dist)
+    (A7Keep P η Dt st α (Dt.trial st.x α) ↔ A7Keep P η D st α (D.trial st.x α)) ∧
+      (CaseIKeep P η Dt θmin st α (Dt.trial st.x α) ↔
+        CaseIKeep P η D θmin st α (D.trial st.x α)) := by
+  intro Dt D
+  have h : trialM Dt st α = trialM D st α := test_trialM st α
+  unfold A7Keep CaseIKeep
+  rw [show Dt.meas (Dt.trial st.x α) = D.meas (D.trial st.x α) from h]
+  exact ⟨Iff.rfl, Iff.rfl⟩
+
+/-- `AccG` transfers (proof-internal). -/
+private theorem test_accG {μ κ smin mv : ℝ} {dist : Pt n m p q → Fin q → ℝ} {P : FilterParams}
+    {η θmin : ℝ} {S : SocRule (Pt n m p q)}
+    (hev : ∀ P Q : Pt n m p q, P.x = Q.x → P.s = Q.s → P.r = Q.r → (S.ev P ↔ S.ev Q))
+    (st : FSt (Pt n m p q)) (α : ℝ) :
+    AccG P η (testLS (ipmMeas ceq g f B μ) model dir αmax αz) θmin S st α ↔
+      AccG P η (ipmLS (ipmMeas ceq g f B μ) model dir αmax αz (post κ μ μ smin mv false dist))
+        θmin S st α :=
+  and_congr (test_ev hev st.x α)
+    (test_reads (κ := κ) (μc := μ) (smin := smin) (mv := mv) (dist := dist)
+      (P.gstrategy (some θmin) P.openRegion) st α).2.2
+
+/-- The builder behind `tail_lrunA7` and `tail_lrunGated` (proof-internal): a keep predicate
+given on both sides, transferring. -/
+private theorem tail_lrunK {P : FilterParams} {η θmin r : ℝ} {S : SocRule (Pt n m p q)}
+    (Kf : LSData (Pt n m p q) → FSt (Pt n m p q) → ℝ → Pt n m p q → Prop)
+    (hKf : ∀ st α, Kf (testLS (ipmMeas ceq g f B μ) model dir αmax αz) st α
+        ((testLS (ipmMeas ceq g f B μ) model dir αmax αz).trial st.x α) ↔
+      Kf (ipmLS (ipmMeas ceq g f B μ) model dir αmax αz (post κ μ μ (sminOf μ) mv false dist))
+        st α ((ipmLS (ipmMeas ceq g f B μ) model dir αmax αz
+          (post κ μ μ (sminOf μ) mv false dist)).trial st.x α))
+    (hev : ∀ P Q : Pt n m p q, P.x = Q.x → P.s = Q.s → P.r = Q.r → (S.ev P ↔ S.ev Q))
+    (hαmax : ∀ x, 0 < αmax x) (hμfix : ∀ k, K ≤ k → μs k = μ)
+    (hpath : ∀ k, K ≤ k → CodeLadderK P η θmin r S
+      (testLS (ipmMeas ceq g f B (μs k)) model dir αmax αz)
+      (Kf (testLS (ipmMeas ceq g f B (μs k)) model dir αmax αz))
+      αmax αz αmin dir (pts k) (F k) (F (k + 1)) (pre k))
+    (hcommit : ∀ k, K ≤ k →
+      pts (k + 1) = post κ (μs k) (μs k) (sminOf (μs k)) mv on dist (pre k))
+    (hlast : ∀ k, K ≤ k → ¬ RelaxFires on (sminOf (μs k)) (pre k))
+    (ExcOK : Exc → FSt (Pt n m p q) → FSt (Pt n m p q) → Prop) :
+    LRunK P η (ipmLS (ipmMeas ceq g f B μ) model dir αmax αz (post κ μ μ (sminOf μ) mv false dist))
+      (Kf (ipmLS (ipmMeas ceq g f B μ) model dir αmax αz (post κ μ μ (sminOf μ) mv false dist)))
+      θmin r αmax αmin S ExcOK (fun _ => none) (fun i => ⟨pts (i + K), F (i + K)⟩) := by
+  intro i
+  have hk : K ≤ i + K := Nat.le_add_left K i
+  have hp := hpath _ hk
+  have hc := hcommit _ hk
+  have hl := hlast _ hk
+  rw [hμfix _ hk] at hp hc hl
+  obtain ⟨j, hmin, hfirst, hacc, hFK, hpre⟩ := hp
+  have he := tail_commit_eq (ceq := ceq) (g := g) (f := f) (B := B) (model := model) hαmax hc hl
+    hpre
+  show CommitK P η _ _ θmin r αmax αmin S ExcOK none ⟨pts (i + K), F (i + K)⟩
+    ⟨pts (i + 1 + K), F (i + 1 + K)⟩
+  rw [show i + 1 + K = i + K + 1 by omega, he]
+  have hfirst' : ∀ i' < j, ¬ AccG P η
+      (ipmLS (ipmMeas ceq g f B μ) model dir αmax αz (post κ μ μ (sminOf μ) mv false dist)) θmin S
+      ⟨pts (i + K), F (i + K)⟩ (αmax (pts (i + K)) * r ^ i') := fun i' hi' ha =>
+    hfirst i' hi' ((test_accG (κ := κ) (smin := sminOf μ) (mv := mv) (dist := dist) hev _ _).mpr ha)
+  have hacc' := (test_accG (κ := κ) (smin := sminOf μ) (mv := mv) (dist := dist) hev _ _).mp hacc
+  rcases hFK with ⟨hkeep, hF⟩ | ⟨hkeep, hF⟩
+  · rw [hF]
+    exact CommitK.ladderKeep ⟨pts (i + K), F (i + K)⟩ j hmin hfirst' hacc'
+      ((hKf ⟨pts (i + K), F (i + K)⟩ _).mp hkeep)
+  · rw [hF]
+    exact CommitK.ladderAug ⟨pts (i + K), F (i + K)⟩ j hmin hfirst' hacc'
+      (fun h => hkeep ((hKf ⟨pts (i + K), F (i + K)⟩ _).mpr h))
+
+/-- **Conditional schema (conditional on H-MU-FIN, H-TAIL-LADDER, H-C-PATHS and H-RELAX-FIN):
+the tail is a run of the A-7 relation** (`IpmV021A7.CommitA7`, the code's default update).
+As `tail_lrun`, with `hpath` the gated ladder row at the A-7 keep test, read on the tested data.
+`hev`: the SOC rule's evaluability reads only `x`, `s`, `r` (the code evaluates `f`, `c` at `x`
+and `log` of the stored slack). Every hypothesis is required from `K` on only. Exact reals
+(rule 7). -/
+theorem tail_lrunA7 {P : FilterParams} {η θmin r : ℝ} {S : SocRule (Pt n m p q)}
+    (hev : ∀ P Q : Pt n m p q, P.x = Q.x → P.s = Q.s → P.r = Q.r → (S.ev P ↔ S.ev Q))
+    (hαmax : ∀ x, 0 < αmax x) (hμfix : ∀ k, K ≤ k → μs k = μ)
+    (hpath : ∀ k, K ≤ k → CodeLadderK P η θmin r S
+      (testLS (ipmMeas ceq g f B (μs k)) model dir αmax αz)
+      (A7Keep P η (testLS (ipmMeas ceq g f B (μs k)) model dir αmax αz))
+      αmax αz αmin dir (pts k) (F k) (F (k + 1)) (pre k))
+    (hcommit : ∀ k, K ≤ k →
+      pts (k + 1) = post κ (μs k) (μs k) (sminOf (μs k)) mv on dist (pre k))
+    (hlast : ∀ k, K ≤ k → ¬ RelaxFires on (sminOf (μs k)) (pre k))
+    (ExcOK : Exc → FSt (Pt n m p q) → FSt (Pt n m p q) → Prop) :
+    LRunA7 P η (ipmLS (ipmMeas ceq g f B μ) model dir αmax αz
+      (post κ μ μ (sminOf μ) mv false dist)) θmin r αmax αmin S ExcOK (fun _ => none)
+      (fun i => ⟨pts (i + K), F (i + K)⟩) := fun i =>
+  commitA7_iff_commitK.mpr (tail_lrunK (fun D => A7Keep P η D)
+    (fun st α => (test_keep (κ := κ) (smin := sminOf μ) (mv := mv) (dist := dist) (θmin := θmin)
+      st α).1) hev hαmax hμfix hpath hcommit hlast ExcOK i)
+
+/-- **Conditional schema (conditional on H-MU-FIN, H-TAIL-LADDER, H-C-PATHS and H-RELAX-FIN):
+the tail is a run of the stricter relation** (`IpmV021Gated.CommitGated`, the update under
+`ipm.filter_augment_above_theta_min`). As `tail_lrunA7`, with the Case-I keep test. Exact reals
+(rule 7). -/
+theorem tail_lrunGated {P : FilterParams} {η θmin r : ℝ} {S : SocRule (Pt n m p q)}
+    (hev : ∀ P Q : Pt n m p q, P.x = Q.x → P.s = Q.s → P.r = Q.r → (S.ev P ↔ S.ev Q))
+    (hαmax : ∀ x, 0 < αmax x) (hμfix : ∀ k, K ≤ k → μs k = μ)
+    (hpath : ∀ k, K ≤ k → CodeLadderK P η θmin r S
+      (testLS (ipmMeas ceq g f B (μs k)) model dir αmax αz)
+      (CaseIKeep P η (testLS (ipmMeas ceq g f B (μs k)) model dir αmax αz) θmin)
+      αmax αz αmin dir (pts k) (F k) (F (k + 1)) (pre k))
+    (hcommit : ∀ k, K ≤ k →
+      pts (k + 1) = post κ (μs k) (μs k) (sminOf (μs k)) mv on dist (pre k))
+    (hlast : ∀ k, K ≤ k → ¬ RelaxFires on (sminOf (μs k)) (pre k))
+    (ExcOK : Exc → FSt (Pt n m p q) → FSt (Pt n m p q) → Prop) :
+    LRunGated P η (ipmLS (ipmMeas ceq g f B μ) model dir αmax αz
+      (post κ μ μ (sminOf μ) mv false dist)) θmin r αmax αmin S ExcOK (fun _ => none)
+      (fun i => ⟨pts (i + K), F (i + K)⟩) :=
+  tail_lrunK (fun D => CaseIKeep P η D θmin)
+    (fun st α => (test_keep (κ := κ) (smin := sminOf μ) (mv := mv) (dist := dist) (θmin := θmin)
+      st α).2) hev hαmax hμfix hpath hcommit hlast ExcOK
+
+/-- **Conditional schema (conditional on H-MU-FIN, H-TAIL-LADDER, H-C-PATHS, H-RELAX-FIN; and
+on `v021A_no_cycle`'s `0 ≤ θ_min`, IL4): no cycling on the tail, A-7 rule.** `tail_lrunA7`,
+then `IpmV021A7.v021A_no_cycle`. One μ-phase (H-MU-FIN); exact reals (rule 7). -/
+theorem tail_no_cycle_A7 {P : FilterParams} {η θmin r : ℝ} {S : SocRule (Pt n m p q)}
+    (hθmin : 0 ≤ θmin) (hη : 0 < η) (hr0 : 0 < r)
+    (hev : ∀ P Q : Pt n m p q, P.x = Q.x → P.s = Q.s → P.r = Q.r → (S.ev P ↔ S.ev Q))
+    (hαmax : ∀ x, 0 < αmax x) (hμfix : ∀ k, K ≤ k → μs k = μ)
+    (hpath : ∀ k, K ≤ k → CodeLadderK P η θmin r S
+      (testLS (ipmMeas ceq g f B (μs k)) model dir αmax αz)
+      (A7Keep P η (testLS (ipmMeas ceq g f B (μs k)) model dir αmax αz))
+      αmax αz αmin dir (pts k) (F k) (F (k + 1)) (pre k))
+    (hcommit : ∀ k, K ≤ k →
+      pts (k + 1) = post κ (μs k) (μs k) (sminOf (μs k)) mv on dist (pre k))
+    (hlast : ∀ k, K ≤ k → ¬ RelaxFires on (sminOf (μs k)) (pre k))
+    (hL4 : ∀ k, K ≤ k → theta ceq g (pts k) = 0 → ∀ α, 0 < α → model (pts k) α < 0) :
+    ¬ ∃ K' per, 0 < per ∧ ∀ k ≥ K',
+      (ipmMeas ceq g f B μ (pts (k + per))).pair = (ipmMeas ceq g f B μ (pts k)).pair := by
+  rintro ⟨K', per, hper, hcyc⟩
+  refine v021A_no_cycle hθmin hη hr0 hαmax
+    (tail_lrunA7 (κ := κ) hev hαmax hμfix hpath hcommit hlast (fun _ _ _ => False))
+    ⟨0, fun _ _ => rfl⟩ (fun k h0 α hα => hL4 (k + K) (Nat.le_add_left K k) h0 α hα)
+    ⟨K', per, hper, fun k hk => ?_⟩
+  show (ipmMeas ceq g f B μ (pts (k + per + K))).pair = (ipmMeas ceq g f B μ (pts (k + K))).pair
+  rw [show k + per + K = k + K + per by omega]
+  exact hcyc _ (by omega)
+
+/-- **Conditional schema (conditional on H-MU-FIN, H-TAIL-LADDER, H-C-PATHS, H-RELAX-FIN; and
+on `0 ≤ θ_min`, IL1, IL3): θ → 0 on the tail, A-7 rule, from an admissible start.**
+`tail_lrunA7`; every tail commit is a point step (`commitA7_none_ptStep`), and
+`SocCommit.ptRun_theta_tendsto` applies from `K + 1` (admissible after the first tail commit,
+`ptStep_lands_admissible`; `F_0` kept, the filter only grows). Needs only `F_0 ⊆ F K`. One
+μ-phase (H-MU-FIN); exact reals (rule 7). -/
+theorem tail_theorem1_A7 {P : FilterParams} {η θmin r : ℝ} {S : SocRule (Pt n m p q)}
+    (hθmin : 0 ≤ θmin) (hη : 0 < η) (hr0 : 0 < r)
+    (hev : ∀ P Q : Pt n m p q, P.x = Q.x → P.s = Q.s → P.r = Q.r → (S.ev P ↔ S.ev Q))
+    (hαmax : ∀ x, 0 < αmax x) (hμfix : ∀ k, K ≤ k → μs k = μ)
+    (hpath : ∀ k, K ≤ k → CodeLadderK P η θmin r S
+      (testLS (ipmMeas ceq g f B (μs k)) model dir αmax αz)
+      (A7Keep P η (testLS (ipmMeas ceq g f B (μs k)) model dir αmax αz))
+      αmax αz αmin dir (pts k) (F k) (F (k + 1)) (pre k))
+    (hcommit : ∀ k, K ≤ k →
+      pts (k + 1) = post κ (μs k) (μs k) (sminOf (μs k)) mv on dist (pre k))
+    (hlast : ∀ k, K ≤ k → ¬ RelaxFires on (sminOf (μs k)) (pre k))
+    (hF0 : P.F0 ⊆ F K) {M : ℝ} (hM : 0 < M) {s : Pt n m p q → ℝ}
+    (hlin : ∀ x α, model x α = α * s x) (hbdd : ∃ L, ∀ k, K ≤ k → L ≤ phi f B μ (pts k))
+    (hslope : ∀ k, K ≤ k → |s (pts k)| ≤ M) :
+    Tendsto (fun k => theta ceq g (pts k)) atTop (𝓝 0) := by
+  obtain ⟨L, hL⟩ := hbdd
+  set D := ipmLS (ipmMeas ceq g f B μ) model dir αmax αz (post κ μ μ (sminOf μ) mv false dist)
+  set tseq : ℕ → FSt (Pt n m p q) := fun i => ⟨pts (i + K), F (i + K)⟩ with htseq
+  have hrun := tail_lrunA7 (κ := κ) hev hαmax hμfix hpath hcommit hlast (fun _ _ _ => False)
+  have hstep : ∀ i, PtStep P η D αmax (tseq i) (tseq (i + 1)) := fun i =>
+    commitA7_none_ptStep hθmin hr0 hαmax (hrun i)
+  have hF1 : P.F0 ⊆ (tseq 1).s := by
+    show P.F0 ⊆ F (1 + K)
+    rw [show 1 + K = K + 1 by omega]
+    exact hF0.trans (codeLadderK_mono (hpath K le_rfl))
+  have h := ptRun_theta_tendsto P η D hη hM (s := s) hlin hαmax (K := 1)
+    (fun k _ => hstep k) hF1 (ptStep_lands_admissible P η D (hstep 0))
+    ⟨L, fun i => hL _ (by omega)⟩ (fun i => hslope _ (by omega))
+  exact (tendsto_add_atTop_iff_nat K).mp h
+
+/-- **Conditional schema (conditional on H-MU-FIN, H-TAIL-LADDER, H-C-PATHS, H-RELAX-FIN; and
+on `v021A_theta_tendsto`'s hypotheses): θ → 0 on the tail, A-7 rule, from `F_0`.**
+`tail_lrunA7`, then `IpmV021A7.v021A_theta_tendsto`. Its `FilterInit` premise (`h0`) holds at
+`K` only right after a filter reset; `tail_theorem1_A7` is the general form. One μ-phase
+(H-MU-FIN); exact reals (rule 7). -/
+theorem tail_theta_tendsto_A7 {P : FilterParams} {η θmin r : ℝ} {S : SocRule (Pt n m p q)}
+    (hθmin : 0 ≤ θmin) (hη : 0 < η) (hr0 : 0 < r)
+    (hev : ∀ P Q : Pt n m p q, P.x = Q.x → P.s = Q.s → P.r = Q.r → (S.ev P ↔ S.ev Q))
+    (hαmax : ∀ x, 0 < αmax x) (hμfix : ∀ k, K ≤ k → μs k = μ)
+    (hpath : ∀ k, K ≤ k → CodeLadderK P η θmin r S
+      (testLS (ipmMeas ceq g f B (μs k)) model dir αmax αz)
+      (A7Keep P η (testLS (ipmMeas ceq g f B (μs k)) model dir αmax αz))
+      αmax αz αmin dir (pts k) (F k) (F (k + 1)) (pre k))
+    (hcommit : ∀ k, K ≤ k →
+      pts (k + 1) = post κ (μs k) (μs k) (sminOf (μs k)) mv on dist (pre k))
+    (hlast : ∀ k, K ≤ k → ¬ RelaxFires on (sminOf (μs k)) (pre k))
+    (h0 : F K = P.F0 ∧ theta ceq g (pts K) < P.θmax) {M : ℝ} (hM : 0 < M)
+    {s : Pt n m p q → ℝ} (hlin : ∀ x α, model x α = α * s x)
+    (hbdd : ∃ L, ∀ k, K ≤ k → L ≤ phi f B μ (pts k)) (hslope : ∀ k, K ≤ k → |s (pts k)| ≤ M) :
+    Tendsto (fun k => theta ceq g (pts k)) atTop (𝓝 0) := by
+  obtain ⟨L, hL⟩ := hbdd
+  have h := v021A_theta_tendsto (P := P) (η := η)
+    (D := ipmLS (ipmMeas ceq g f B μ) model dir αmax αz (post κ μ μ (sminOf μ) mv false dist))
+    hθmin hη hM (s := s) hlin hr0 hαmax (ExcOK := fun _ _ _ => False) (fun _ _ _ h => h.elim)
+    (tail_lrunA7 (κ := κ) hev hαmax hμfix hpath hcommit hlast (fun _ _ _ => False))
+    (by show F (0 + K) = P.F0 ∧ theta ceq g (pts (0 + K)) < P.θmax; rw [Nat.zero_add]; exact h0)
+    ⟨0, fun _ _ => rfl⟩ ⟨L, fun i => hL _ (by omega)⟩ (fun i => hslope _ (by omega))
+  exact (tendsto_add_atTop_iff_nat K).mp h
+
+/-- **Conditional schema (conditional on H-MU-FIN, H-TAIL-LADDER, H-C-PATHS, H-RELAX-FIN; and
+on `v021G_no_cycle`'s `0 ≤ θ_min`, IL4): no cycling on the tail, stricter rule.**
+`tail_lrunGated`, then `IpmV021Gated.v021G_no_cycle`. One μ-phase (H-MU-FIN); exact reals
+(rule 7). -/
+theorem tail_no_cycle_gated {P : FilterParams} {η θmin r : ℝ} {S : SocRule (Pt n m p q)}
+    (hθmin : 0 ≤ θmin) (hη : 0 < η) (hr0 : 0 < r)
+    (hev : ∀ P Q : Pt n m p q, P.x = Q.x → P.s = Q.s → P.r = Q.r → (S.ev P ↔ S.ev Q))
+    (hαmax : ∀ x, 0 < αmax x) (hμfix : ∀ k, K ≤ k → μs k = μ)
+    (hpath : ∀ k, K ≤ k → CodeLadderK P η θmin r S
+      (testLS (ipmMeas ceq g f B (μs k)) model dir αmax αz)
+      (CaseIKeep P η (testLS (ipmMeas ceq g f B (μs k)) model dir αmax αz) θmin)
+      αmax αz αmin dir (pts k) (F k) (F (k + 1)) (pre k))
+    (hcommit : ∀ k, K ≤ k →
+      pts (k + 1) = post κ (μs k) (μs k) (sminOf (μs k)) mv on dist (pre k))
+    (hlast : ∀ k, K ≤ k → ¬ RelaxFires on (sminOf (μs k)) (pre k))
+    (hL4 : ∀ k, K ≤ k → theta ceq g (pts k) = 0 → ∀ α, 0 < α → model (pts k) α < 0) :
+    ¬ ∃ K' per, 0 < per ∧ ∀ k ≥ K',
+      (ipmMeas ceq g f B μ (pts (k + per))).pair = (ipmMeas ceq g f B μ (pts k)).pair := by
+  rintro ⟨K', per, hper, hcyc⟩
+  refine v021G_no_cycle hθmin hη hr0 hαmax
+    (tail_lrunGated (κ := κ) hev hαmax hμfix hpath hcommit hlast (fun _ _ _ => False))
+    ⟨0, fun _ _ => rfl⟩ (fun k h0 α hα => hL4 (k + K) (Nat.le_add_left K k) h0 α hα)
+    ⟨K', per, hper, fun k hk => ?_⟩
+  show (ipmMeas ceq g f B μ (pts (k + per + K))).pair = (ipmMeas ceq g f B μ (pts (k + K))).pair
+  rw [show k + per + K = k + K + per by omega]
+  exact hcyc _ (by omega)
+
+/-- **Conditional schema (conditional on H-MU-FIN, H-TAIL-LADDER, H-C-PATHS, H-RELAX-FIN; and
+on `0 ≤ θ_min`, IL1, IL3): θ → 0 on the tail, stricter rule, from an admissible start.**
+`tail_lrunGated`; every tail commit is a point step (`commitK_none_ptStep` at
+`keepBetween_caseI`), and `SocCommit.ptRun_theta_tendsto` applies from `K + 1`. Needs only
+`F_0 ⊆ F K`. One μ-phase (H-MU-FIN); exact reals (rule 7). -/
+theorem tail_theorem1_gated {P : FilterParams} {η θmin r : ℝ} {S : SocRule (Pt n m p q)}
+    (hθmin : 0 ≤ θmin) (hη : 0 < η) (hr0 : 0 < r)
+    (hev : ∀ P Q : Pt n m p q, P.x = Q.x → P.s = Q.s → P.r = Q.r → (S.ev P ↔ S.ev Q))
+    (hαmax : ∀ x, 0 < αmax x) (hμfix : ∀ k, K ≤ k → μs k = μ)
+    (hpath : ∀ k, K ≤ k → CodeLadderK P η θmin r S
+      (testLS (ipmMeas ceq g f B (μs k)) model dir αmax αz)
+      (CaseIKeep P η (testLS (ipmMeas ceq g f B (μs k)) model dir αmax αz) θmin)
+      αmax αz αmin dir (pts k) (F k) (F (k + 1)) (pre k))
+    (hcommit : ∀ k, K ≤ k →
+      pts (k + 1) = post κ (μs k) (μs k) (sminOf (μs k)) mv on dist (pre k))
+    (hlast : ∀ k, K ≤ k → ¬ RelaxFires on (sminOf (μs k)) (pre k))
+    (hF0 : P.F0 ⊆ F K) {M : ℝ} (hM : 0 < M) {s : Pt n m p q → ℝ}
+    (hlin : ∀ x α, model x α = α * s x) (hbdd : ∃ L, ∀ k, K ≤ k → L ≤ phi f B μ (pts k))
+    (hslope : ∀ k, K ≤ k → |s (pts k)| ≤ M) :
+    Tendsto (fun k => theta ceq g (pts k)) atTop (𝓝 0) := by
+  obtain ⟨L, hL⟩ := hbdd
+  set D := ipmLS (ipmMeas ceq g f B μ) model dir αmax αz (post κ μ μ (sminOf μ) mv false dist)
+  set tseq : ℕ → FSt (Pt n m p q) := fun i => ⟨pts (i + K), F (i + K)⟩ with htseq
+  have hrun := tail_lrunGated (κ := κ) hev hαmax hμfix hpath hcommit hlast (fun _ _ _ => False)
+  have hstep : ∀ i, PtStep P η D αmax (tseq i) (tseq (i + 1)) := fun i =>
+    commitK_none_ptStep (keepBetween_caseI P η D θmin) hθmin hr0 hαmax (hrun i)
+  have hF1 : P.F0 ⊆ (tseq 1).s := by
+    show P.F0 ⊆ F (1 + K)
+    rw [show 1 + K = K + 1 by omega]
+    exact hF0.trans (codeLadderK_mono (hpath K le_rfl))
+  have h := ptRun_theta_tendsto P η D hη hM (s := s) hlin hαmax (K := 1)
+    (fun k _ => hstep k) hF1 (ptStep_lands_admissible P η D (hstep 0))
+    ⟨L, fun i => hL _ (by omega)⟩ (fun i => hslope _ (by omega))
+  exact (tendsto_add_atTop_iff_nat K).mp h
+
+/-- **Conditional schema (conditional on H-MU-FIN, H-TAIL-LADDER, H-C-PATHS, H-RELAX-FIN; and
+on `v021G_theta_tendsto`'s hypotheses): θ → 0 on the tail, stricter rule, from `F_0`.**
+`tail_lrunGated`, then `IpmV021Gated.v021G_theta_tendsto`; `h0` holds at `K` only right after a
+filter reset; `tail_theorem1_gated` is the general form. One μ-phase (H-MU-FIN); exact reals
+(rule 7). -/
+theorem tail_theta_tendsto_gated {P : FilterParams} {η θmin r : ℝ} {S : SocRule (Pt n m p q)}
+    (hθmin : 0 ≤ θmin) (hη : 0 < η) (hr0 : 0 < r)
+    (hev : ∀ P Q : Pt n m p q, P.x = Q.x → P.s = Q.s → P.r = Q.r → (S.ev P ↔ S.ev Q))
+    (hαmax : ∀ x, 0 < αmax x) (hμfix : ∀ k, K ≤ k → μs k = μ)
+    (hpath : ∀ k, K ≤ k → CodeLadderK P η θmin r S
+      (testLS (ipmMeas ceq g f B (μs k)) model dir αmax αz)
+      (CaseIKeep P η (testLS (ipmMeas ceq g f B (μs k)) model dir αmax αz) θmin)
+      αmax αz αmin dir (pts k) (F k) (F (k + 1)) (pre k))
+    (hcommit : ∀ k, K ≤ k →
+      pts (k + 1) = post κ (μs k) (μs k) (sminOf (μs k)) mv on dist (pre k))
+    (hlast : ∀ k, K ≤ k → ¬ RelaxFires on (sminOf (μs k)) (pre k))
+    (h0 : F K = P.F0 ∧ theta ceq g (pts K) < P.θmax) {M : ℝ} (hM : 0 < M)
+    {s : Pt n m p q → ℝ} (hlin : ∀ x α, model x α = α * s x)
+    (hbdd : ∃ L, ∀ k, K ≤ k → L ≤ phi f B μ (pts k)) (hslope : ∀ k, K ≤ k → |s (pts k)| ≤ M) :
+    Tendsto (fun k => theta ceq g (pts k)) atTop (𝓝 0) := by
+  obtain ⟨L, hL⟩ := hbdd
+  have h := v021G_theta_tendsto (P := P) (η := η)
+    (D := ipmLS (ipmMeas ceq g f B μ) model dir αmax αz (post κ μ μ (sminOf μ) mv false dist))
+    hθmin hη hM (s := s) hlin hr0 hαmax (ExcOK := fun _ _ _ => False) (fun _ _ _ h => h.elim)
+    (tail_lrunGated (κ := κ) hev hαmax hμfix hpath hcommit hlast (fun _ _ _ => False))
+    (by show F (0 + K) = P.F0 ∧ theta ceq g (pts (0 + K)) < P.θmax; rw [Nat.zero_add]; exact h0)
+    ⟨0, fun _ _ => rfl⟩ ⟨L, fun i => hL _ (by omega)⟩ (fun i => hslope _ (by omega))
+  exact (tendsto_add_atTop_iff_nat K).mp h
+
+end TailRuns
+
 /-! ## Consistency witness (PROCESS rules 5-6) -/
 
 /-!
@@ -687,6 +1316,8 @@ countermodel); a nested return (`restore_conform`); the run's commits from 1 on 
 -/
 
 section Witness
+
+open Filter Topology
 
 /-- `g(x) = x − 1`. -/
 noncomputable def cwG : (Fin 1 → ℝ) → Fin 1 → ℝ := fun x _ => x 0 - 1
@@ -834,6 +1465,224 @@ theorem cw_run :
   · intro k _ hr
     by_contra hc
     exact htail k (by omega) hr
+
+/-! ### The tail witness (rule 6 for the tail schemas; 2026-12-17)
+
+**The witness `tailWitness`** (`n = m = 1`, `p = p' = q = 0`; `cwG`, `cwF`, `B = 0`, `κ = 10`,
+`mv = 1/4`, `s_min(μ) = min(1, μ)`, `on = true`; filter constants `γ_θ = γ_φ = 1/2`, `δ = 1`,
+`s_θ = 2`, `s_φ = 1`, `θ_max = 10`; `η = r = 1/2`, `θ_min = 1`). The run starts at `cwP`
+(commit 0 is unconstrained: no tail hypothesis reads it), then stays at the feasible stationary
+point `twP = ⟨x = 0, s = 1, lam = 1, r = 0⟩` (θ = 0, φ_μ = 0 at `μ = 1`), the direction zero,
+`α^max = α^z = 1`, the model 0. From `K = 1` on, every commit is an h-type ladder accept at the
+first rung (`j = 0`): the trial is admissible, (19) fails (`m = 0`), (8a) holds (`θ = 0`); the
+filter is augmented by the open region of `(0, 0)`; no relaxation fires (`s = 1 = s_min`); the
+clamp keeps `lam = 1` (inside `[1/10, 10]`). Every new hypothesis of the tail schemas holds:
+`hμfix`, `hpath` for the plain, A-7 and stricter rows, `hcommit`, `hlast`, `hev`, `hF0`, and
+`h0` at `K = 1` (the filter there is `F_0`); `tail_lrunA7` and `tail_lrunGated` give their runs,
+and every hypothesis of `tail_theorem1` holds, so it applies (`θ → 0`, trivially here). Class:
+RULE-LEVEL consistency witness.
+
+**DEGENERATE in the direction** (zero step: a stationary feasible point; every tail commit is the
+first rung, h-type). **NOT exercised:** an f-type accept, a rejected rung (`j > 0`), the `α_min`
+test, an A-7 keep, a nonzero step, a clamp that binds, `p ≥ 1` or `q ≥ 1`; IL4 (`hL4`) FAILS here
+(the model is 0 at a feasible point), so `tail_no_cycle*` are not instantiated by this witness,
+consistently: the constant run IS periodic.
+-/
+
+/-- The filter constants of the tail witness. -/
+noncomputable def twFP : FilterParams where
+  γθ := 1 / 2
+  γφ := 1 / 2
+  δ := 1
+  sθ := 2
+  sφ := 1
+  θmax := 10
+  hγθ0 := by norm_num
+  hγθ1 := by norm_num
+  hγφ0 := by norm_num
+  hγφ1 := by norm_num
+  hδ := by norm_num
+  hsθ := by norm_num
+  hsφ := by norm_num
+
+/-- The stationary point. -/
+noncomputable def twP : Pt 1 1 0 0 :=
+  ⟨fun _ => 0, fun _ => 1, fun j => j.elim0, fun _ => 1, fun k => k.elim0, fun _ => 0⟩
+/-- The zero direction. -/
+noncomputable def twDir : Pt 1 1 0 0 → Dir 1 1 0 0 :=
+  fun _ => ⟨fun _ => 0, fun _ => 0, fun j => j.elim0, fun _ => 0, fun k => k.elim0⟩
+/-- The witness run: `cwP`, then `twP`. -/
+noncomputable def twRun : ℕ → Pt 1 1 0 0
+  | 0 => cwP
+  | _ + 1 => twP
+/-- The pre-`post` vectors: the first-rung step from the current point. -/
+noncomputable def twPre (k : ℕ) : Pt 1 1 0 0 :=
+  stepped 1 1 ((1 / 2 : ℝ) ^ 0) (twRun k) (twDir (twRun k))
+/-- The measure pair at `twP`. -/
+noncomputable def twM : Meas := ipmMeas cwCeq cwG cwF (fun _ => 0) 1 twP
+/-- The filters: `F_0` up to commit 1, then `F_0` and the open region of `twP`. -/
+noncomputable def twF (k : ℕ) : Set (ℝ × ℝ) :=
+  if k ≤ 1 then twFP.F0 else twFP.F0 ∪ twFP.openRegion twM
+/-- The SOC rule's evaluability: every point evaluable (the tail tests no SOC). -/
+noncomputable def twS : SocRule (Pt 1 1 0 0) := ⟨0, 1, fun x _ => x, fun _ => True⟩
+/-- The tested data at `μ`. -/
+noncomputable def twDt (μ : ℝ) : LSData (Pt 1 1 0 0) :=
+  testLS (ipmMeas cwCeq cwG cwF (fun _ => 0) μ) (fun _ _ => 0) twDir (fun _ => 1) (fun _ => 1)
+
+private theorem tw_theta : theta cwCeq cwG twP = 0 := by
+  simp [theta, cwG, twP]
+
+private theorem tw_phi : phi cwF (fun _ => 0) 1 twP = 0 := by
+  simp [phi, cwF, twP]
+
+private theorem twM_eq : twM = ⟨0, 0, le_rfl⟩ := by
+  unfold twM ipmMeas
+  congr 1
+  · exact tw_theta
+  · exact tw_phi
+
+private theorem tw_tested (k : ℕ) (hk : 1 ≤ k) (α : ℝ) :
+    (twDt 1).meas ((twDt 1).trial (twRun k) α) = twM := by
+  obtain ⟨j, rfl⟩ : ∃ j, k = j + 1 := ⟨k - 1, by omega⟩
+  have he : tested 1 1 (α / 1) twP (twDir twP) = twP := by
+    unfold tested twDir
+    congr 1 <;> funext i <;> first | exact i.elim0 | simp [twP]
+  show ipmMeas cwCeq cwG cwF (fun _ => 0) 1
+    (tested 1 1 (α / 1) twP (twDir twP)) = ipmMeas cwCeq cwG cwF (fun _ => 0) 1 twP
+  rw [he]
+
+private theorem tw_cur (k : ℕ) (hk : 1 ≤ k) : (twDt 1).meas (twRun k) = twM := by
+  obtain ⟨j, rfl⟩ : ∃ j, k = j + 1 := ⟨k - 1, by omega⟩
+  rfl
+
+private theorem tw_F_sub (k : ℕ) : twF k ⊆ twFP.F0 ∪ twFP.openRegion twM := by
+  unfold twF
+  split_ifs
+  · exact Set.subset_union_left
+  · exact subset_rfl
+
+private theorem tw_notin (k : ℕ) : twM.pair ∉ twF k := by
+  intro h
+  rcases tw_F_sub k h with h | h
+  · rw [twM_eq] at h
+    change (10 : ℝ) ≤ 0 at h
+    norm_num at h
+  · rw [twM_eq] at h
+    obtain ⟨h1, -⟩ := h
+    change (1 - 1 / 2 : ℝ) * 0 < 0 at h1
+    norm_num at h1
+
+private theorem tw_F_succ (k : ℕ) (hk : 1 ≤ k) :
+    twF (k + 1) = twF k ∪ twFP.openRegion ((twDt 1).meas (twRun k)) := by
+  rw [tw_cur k hk]
+  have h1 : ¬ (k + 1 ≤ 1) := by omega
+  unfold twF
+  simp only [h1, ↓reduceIte]
+  split_ifs
+  · rfl
+  · rw [Set.union_assoc, Set.union_self]
+
+private theorem tw_noswitch (st : FSt (Pt 1 1 0 0)) (α : ℝ) :
+    ¬ twFP.switching ((twDt 1).meas st.x) ((twDt 1).model st.x α) α :=
+  fun h => lt_irrefl _ h.1
+
+private theorem tw_hstep (σ : Strategy (Set (ℝ × ℝ))) (hσm : σ.member = fun F m => m.pair ∉ F)
+    (hσs : ∀ cur m α, σ.switching cur m α → twFP.switching cur m α)
+    (hσp : σ.hProgress = fun _ cur t => twFP.suffRed cur t) (k : ℕ) (hk : 1 ≤ k) (α : ℝ) :
+    HStep σ (twDt 1) ⟨twRun k, twF k⟩ α := by
+  refine ⟨?_, fun h => tw_noswitch ⟨twRun k, twF k⟩ α (hσs _ _ _ h), ?_⟩
+  · rw [hσm]
+    show ((twDt 1).meas ((twDt 1).trial (twRun k) α)).pair ∉ twF k
+    rw [tw_tested k hk]; exact tw_notin k
+  · rw [hσp]
+    show twFP.suffRed ((twDt 1).meas (twRun k)) ((twDt 1).meas ((twDt 1).trial (twRun k) α))
+    rw [tw_tested k hk, tw_cur k hk, twM_eq]
+    left; norm_num
+
+private theorem tw_pre_s (k : ℕ) (hk : 1 ≤ k) : (twPre k).s = fun _ => 1 := by
+  obtain ⟨j, rfl⟩ : ∃ j, k = j + 1 := ⟨k - 1, by omega⟩
+  funext i; simp [twPre, stepped, twRun, twDir, twP]
+
+private theorem tw_commit (k : ℕ) (hk : 1 ≤ k) :
+    twRun (k + 1) = post 10 1 1 (min 1 1) (1 / 4) true cwDist (twPre k) := by
+  obtain ⟨j, rfl⟩ : ∃ j, k = j + 1 := ⟨k - 1, by omega⟩
+  have hno : ¬ RelaxFires true (min 1 1) (twPre (j + 1)) := by
+    rintro ⟨-, i, hi⟩
+    rw [tw_pre_s _ hk] at hi
+    norm_num at hi
+  rw [post_eq_clamp_of_no_relax hno]
+  show twP = clampOp 10 1 cwDist (twPre (j + 1))
+  simp only [twPre, twRun, clampOp, stepped, twDir, twP, Positivity.kSigmaClamp]
+  congr 1 <;> funext i <;> first | exact i.elim0 | norm_num
+
+/-- **The tail witness.** Every new hypothesis of the tail schemas holds from `K = 1` on, the
+three runs exist, and `tail_theorem1` applies with all its hypotheses. -/
+theorem tailWitness :
+    (∀ k, 1 ≤ k → (fun _ => (1 : ℝ)) k = 1) ∧
+    (∀ k, 1 ≤ k → CodeLadder twFP (1 / 2) (1 / 2) (twDt 1) (fun _ => 1) (fun _ => 1)
+      (fun _ => 0) twDir (twRun k) (twF k) (twF (k + 1)) (twPre k)) ∧
+    (∀ k, 1 ≤ k → CodeLadderK twFP (1 / 2) 1 (1 / 2) twS (twDt 1)
+      (IpmV021.A7.A7Keep twFP (1 / 2) (twDt 1)) (fun _ => 1) (fun _ => 1) (fun _ => 0) twDir
+      (twRun k) (twF k) (twF (k + 1)) (twPre k)) ∧
+    (∀ k, 1 ≤ k → CodeLadderK twFP (1 / 2) 1 (1 / 2) twS (twDt 1)
+      (IpmV021.Gated.CaseIKeep twFP (1 / 2) (twDt 1) 1) (fun _ => 1) (fun _ => 1) (fun _ => 0)
+      twDir (twRun k) (twF k) (twF (k + 1)) (twPre k)) ∧
+    (∀ k, 1 ≤ k → twRun (k + 1) = post 10 1 1 (min 1 1) (1 / 4) true cwDist (twPre k)) ∧
+    (∀ k, 1 ≤ k → ¬ RelaxFires true (min 1 1) (twPre k)) ∧
+    (∀ P Q : Pt 1 1 0 0, P.x = Q.x → P.s = Q.s → P.r = Q.r → (twS.ev P ↔ twS.ev Q)) ∧
+    twFP.F0 ⊆ twF 1 ∧ (twF 1 = twFP.F0 ∧ theta cwCeq cwG (twRun 1) < twFP.θmax) ∧
+    IpmV021.A7.LRunA7 twFP (1 / 2) (ipmLS (ipmMeas cwCeq cwG cwF (fun _ => 0) 1)
+      (fun _ _ => 0) twDir (fun _ => 1) (fun _ => 1) (post 10 1 1 (min 1 1) (1 / 4) false cwDist))
+      1 (1 / 2) (fun _ => 1) (fun _ => 0) twS (fun _ _ _ => False) (fun _ => none)
+      (fun i => ⟨twRun (i + 1), twF (i + 1)⟩) ∧
+    IpmV021.Gated.LRunGated twFP (1 / 2) (ipmLS (ipmMeas cwCeq cwG cwF (fun _ => 0) 1)
+      (fun _ _ => 0) twDir (fun _ => 1) (fun _ => 1) (post 10 1 1 (min 1 1) (1 / 4) false cwDist))
+      1 (1 / 2) (fun _ => 1) (fun _ => 0) twS (fun _ _ _ => False) (fun _ => none)
+      (fun i => ⟨twRun (i + 1), twF (i + 1)⟩) ∧
+    Tendsto (fun k => theta cwCeq cwG (twRun k)) atTop (𝓝 0) := by
+  have hpre : ∀ k, twPre k = stepped ((fun _ => (1 : ℝ)) (twRun k)) ((fun _ => (1 : ℝ)) (twRun k))
+      ((1 / 2 : ℝ) ^ 0) (twRun k) (twDir (twRun k)) := fun _ => rfl
+  have hacc : ∀ θmin : ℝ, ∀ k, 1 ≤ k → IpmV021.A7.AccG twFP (1 / 2) (twDt 1) θmin twS
+      ⟨twRun k, twF k⟩ (1 * (1 / 2 : ℝ) ^ 0) := fun θmin k hk =>
+    ⟨trivial, Or.inr (tw_hstep (twFP.gstrategy (some θmin) twFP.openRegion) rfl
+      (fun _ _ _ h => h.2) rfl k hk _)⟩
+  have hlad : ∀ k, 1 ≤ k → CodeLadder twFP (1 / 2) (1 / 2) (twDt 1) (fun _ => 1) (fun _ => 1)
+      (fun _ => 0) twDir (twRun k) (twF k) (twF (k + 1)) (twPre k) := fun k hk =>
+    ⟨0, Or.inl rfl, fun _ h => absurd h (Nat.not_lt_zero _),
+      Or.inr ⟨tw_hstep (twFP.strategy twFP.openRegion) rfl (fun _ _ _ h => h) rfl k hk _,
+        tw_F_succ k hk⟩, hpre k⟩
+  have hladA : ∀ k, 1 ≤ k → CodeLadderK twFP (1 / 2) 1 (1 / 2) twS (twDt 1)
+      (IpmV021.A7.A7Keep twFP (1 / 2) (twDt 1)) (fun _ => 1) (fun _ => 1) (fun _ => 0) twDir
+      (twRun k) (twF k) (twF (k + 1)) (twPre k) := fun k hk =>
+    ⟨0, Or.inl rfl, fun _ h => absurd h (Nat.not_lt_zero _), hacc 1 k hk,
+      Or.inr ⟨fun h => tw_noswitch ⟨twRun k, twF k⟩ _ h.1, tw_F_succ k hk⟩, hpre k⟩
+  have hladG : ∀ k, 1 ≤ k → CodeLadderK twFP (1 / 2) 1 (1 / 2) twS (twDt 1)
+      (IpmV021.Gated.CaseIKeep twFP (1 / 2) (twDt 1) 1) (fun _ => 1) (fun _ => 1) (fun _ => 0)
+      twDir (twRun k) (twF k) (twF (k + 1)) (twPre k) := fun k hk =>
+    ⟨0, Or.inl rfl, fun _ h => absurd h (Nat.not_lt_zero _), hacc 1 k hk,
+      Or.inr ⟨fun h => tw_noswitch ⟨twRun k, twF k⟩ _ h.1.2, tw_F_succ k hk⟩, hpre k⟩
+  have hlast : ∀ k, 1 ≤ k → ¬ RelaxFires true (min 1 1) (twPre k) := by
+    rintro k hk ⟨-, i, hi⟩
+    rw [tw_pre_s k hk] at hi
+    norm_num at hi
+  have hev : ∀ P Q : Pt 1 1 0 0, P.x = Q.x → P.s = Q.s → P.r = Q.r → (twS.ev P ↔ twS.ev Q) :=
+    fun _ _ _ _ _ => Iff.rfl
+  have hμ : ∀ k, 1 ≤ k → (fun _ => (1 : ℝ)) k = 1 := fun _ _ => rfl
+  have hF1 : twF 1 = twFP.F0 := by simp [twF]
+  refine ⟨hμ, hlad, hladA, hladG, tw_commit, hlast, hev, hF1.symm.le, ⟨hF1, ?_⟩,
+    tail_lrunA7 (μs := fun _ => 1) (κ := 10) (mv := 1 / 4) (sminOf := fun μ => min 1 μ)
+      (on := true) (dist := cwDist) hev (fun _ => one_pos) hμ hladA tw_commit hlast _,
+    tail_lrunGated (μs := fun _ => 1) (κ := 10) (mv := 1 / 4) (sminOf := fun μ => min 1 μ)
+      (on := true) (dist := cwDist) hev (fun _ => one_pos) hμ hladG tw_commit hlast _, ?_⟩
+  · show theta cwCeq cwG twP < 10
+    rw [tw_theta]; norm_num
+  · refine tail_theorem1 (μs := fun _ => 1) (κ := 10) (mv := 1 / 4)
+      (sminOf := fun μ => min 1 μ) (on := true) (dist := cwDist) (by norm_num) (by norm_num)
+      (fun _ => one_pos) hμ hlad tw_commit hlast hF1.symm.le one_pos (s := fun _ => 0)
+      (fun _ _ => by simp) ⟨0, fun k hk => ?_⟩ (fun _ _ => by simp)
+    obtain ⟨j, rfl⟩ : ∃ j, k = j + 1 := ⟨k - 1, by omega⟩
+    show (0 : ℝ) ≤ phi cwF (fun _ => 0) 1 twP
+    rw [tw_phi]
 
 end Witness
 
