@@ -167,7 +167,11 @@ transcribe. "Key" means the change is gated by an experimental key that is off b
 accept commits is withdrawn (the box FINDING); QP-3, EL-5 and SOC-6 are restated relative, at the
 engine tolerance `ε_QP`; the statements below are the CURRENT ones, marked `-- RESTATED
 2026-12-17` where they changed, and §1.12 lists every change old → new. Three hypotheses are
-dropped as unused (§1.11, marked `-- DROPPED` below).
+dropped as unused (§1.11, marked `-- DROPPED` below). **Second review fix 2026-12-17; UNREVIEWED**
+(§1.12, "Second review fix"): QP-3 and SOC-6 take EL-5's form, so the three engine rows share one
+(the certificate's reading at some magnitude `m ≥ ‖v‖∞`), and `StepScale` bounds that `m`; the
+`kInexact` promotion's bound tolerance is corrected to `10 · qp.feasibility_tol`; the scaled-bridge
+anchors of RS-20 are corrected.
 
 **Scope (decided 2026-12-17).** P3 covers the shipped defaults: both experimental radius keys,
 `sqp.trust_region_shrink_to_step` and `sqp.trust_region_reset`, are OFF. No P3 statement reads
@@ -176,7 +180,11 @@ are covered** (`kWalk`, the default; `kSsn`; `kIpqp`; added 2026-12-17): the sta
 engine tolerance `εQP` as a parameter, and QP-3's reading holds at `εQP = ε_QP(qp.feasibility_tol,
 common.feasibility_tol)` on every route of the walk and on the face refinements of `kSsn`/`kIpqp`
 ([R]), and at `max(ε_QP, fb_tol)` on the SSN tier's own answer kept when its refinement is
-refused ([I]; §1.12).
+refused ([I]; §1.12). **`hessian_mode`: both modes are covered** (`kExact`; `kLbfgsDamped`, added
+2026-12-17 with the second review fix): under `kLbfgsDamped` every main, retry, SOC and rung solve
+goes through `QnLiftBridge::solve`, the engine solves the LIFTED problem, and the certificate's
+magnitude is the lifted primal's norm, `≥ ‖v‖∞`; QP-3, EL-5 and SOC-6 read the certificate at some
+magnitude `m ≥ ‖v‖∞`, which covers it.
 
 ### 1.1 Type extensions (and only these)
 
@@ -227,10 +235,13 @@ def InStepRel (B : BoxSig σ) (ctx : σ.QpCtx) (ε m : ℝ) (v : Vec σ.n) : Pro
 def ScaleLe (B : BoxSig σ) (ctx : σ.QpCtx) (m S : ℝ) : Prop :=
   m ≤ S ∧ ∀ j, |(B.lo ctx j).toReal| ≤ S ∧ |(B.up ctx j).toReal| ≤ S
 def StepScale (B : BoxSig σ) (εQP S : ℝ) (O : Oracles σ) : Prop :=   -- named hypothesis
-  1 ≤ S ∧ (∀ i q v, O.qp i q → q.status = .optimal → q.p = some v → ScaleLe B i.ctx ‖v‖ S) ∧
+  1 ≤ S ∧                                       -- RESTATED 2026-12-17 (second review fix)
+    (∀ i q v, O.qp i q → q.status = .optimal → q.p = some v →
+      ∃ m, ‖v‖ ≤ m ∧ InStepRel B i.ctx εQP m v ∧ ScaleLe B i.ctx m S) ∧
     (∀ i q r v, O.lad i q r → r.usable = true → r.proj.p = some v →
       ∃ m, ‖v‖ ≤ m ∧ InStepRel B i.ctx εQP m v ∧ ScaleLe B i.ctx m S) ∧
-    (∀ i a v, O.soc i a → a.status = .optimal → a.p = some v → ScaleLe B i.ctx ‖v‖ S)
+    (∀ i a v, O.soc i a → a.status = .optimal → a.p = some v →
+      ∃ m, ‖v‖ ≤ m ∧ InStepRel B i.ctx εQP m v ∧ ScaleLe B i.ctx m S)
 def QpStepIn (B : BoxSig σ) (η : ℝ) (O : Oracles σ) : Prop :=        -- the absolute form
   (∀ i q v, O.qp i q → q.status = .optimal → q.p = some v → InStep B i.ctx η v) ∧
     (∀ i q r v, O.lad i q r → r.usable = true → r.proj.p = some v → InStep B i.ctx η v) ∧
@@ -273,10 +284,10 @@ These are draft rows. The sheets are not edited here.
 
 | id | P3 form (Lean) | Anchors at `69dd2182c` | Tag / assert |
 |---|---|---|---|
-| **QP-3** (re-pin; RESTATED 2026-12-17) | `QP_3 B εQP O := ∀ i q v, O.qp i q → q.status = .optimal → q.p = some v → InStepRel B i.ctx εQP ‖v‖ v`: off the step box by at most `εQP · max(1, |bound|, ‖v‖∞)` per violated bound; read at `εQP = epsQP qp.feasibility_tol common.feasibility_tol` | construction `seam.build_subproblem` (AES:837-838, via S:13466) and `build_subproblem_without_hessian` (AES:886-887, via S:7212, 13475); `detail::build_subproblem` (S:1203-1233) is not called by the driver; caller step limit only tightens (S:7101-7120: `max(lower, -lim)`, `min(upper, lim)`); engines: terminal_certificate.cpp:89, 106, 265-284, 409, 430; walk_engine.cpp:2413-2477 (polish), 375-388, 505 (face refinement); QIAC:65-66, 92, 151-163 (`kInexact` promotion); the guard S:10893 / QIAC:322-331 checks size and finiteness only. The premise `p = some v` on `optimal` is [R] (QP-15). | [R] construction; [R] engine on the walk and the face refinements; [I] the SSN tier's own answer (at `max(ε_QP, fb_tol)`). ASSERT @ S:10908 on the relative reading. |
+| **QP-3** (re-pin; RESTATED 2026-12-17, again in the second review fix) | `QP_3 B εQP O := ∀ i q v, O.qp i q → q.status = .optimal → q.p = some v → ∃ m, ‖v‖ ≤ m ∧ InStepRel B i.ctx εQP m v`: off the step box by at most `εQP · max(1, |bound|, m)` per violated bound, `m` the certificate's `xmag` (the step's norm under `kExact`; the lifted primal's norm, `≥ ‖v‖∞`, under `kLbfgsDamped`); read at `εQP = epsQP qp.feasibility_tol common.feasibility_tol` | construction `seam.build_subproblem` (AES:837-838, via S:13466) and `build_subproblem_without_hessian` (AES:886-887, via S:7212, 13475); `detail::build_subproblem` (S:1203-1233) is not called by the driver; caller step limit only tightens (S:7101-7120: `max(lower, -lim)`, `min(upper, lim)`); engines: terminal_certificate.cpp:89, 106, 265-284, 409, 430; walk_engine.cpp:2413-2477 (polish), 375-388, 505 (face refinement); QIAC:65-66, 92, 151-163 (`kInexact` promotion); the guard S:10893 / QIAC:322-331 checks size and finiteness only. The premise `p = some v` on `optimal` is [R] (QP-15). | [R] construction; [R] engine on the walk and the face refinements; [I] the SSN tier's own answer (at `max(ε_QP, fb_tol)`). ASSERT @ S:10908 on the relative reading. |
 | **QP-4** (re-pin) | unchanged (window). **Not consumed by P3**: the box needs no window. Carried to P5. | S:1377-1397, 10903; SER:73-75 (unchanged) | [I]; TRACE @ S:10908 as in the sheet |
-| **EL-5** (re-pin; RESTATED 2026-12-17) | `EL_5 B εQP O := ∀ i q r v, O.lad i q r → r.usable = true → r.proj.p = some v → ∃ m, ‖v‖ ≤ m ∧ InStepRel B i.ctx εQP m v`, `m` the elastic QP's own `‖x‖∞` (slacks included, not modelled). Stated on `proj`, the answer E3 routes on: `elastic_project` sets `proj.x = qs_e.x.head(n)` (SER:230), which is `p_elastic` on a usable (optimal) rung. | SER:63-76 (rung x-block bounds `max(lower, c-w)`, `min(upper, c+w)`, a tightening toward the clamped origin), SER:221-262; S:11265-11268; the engine anchors of QP-3 | [R] build and projection; [R] engine on the walk. ASSERT @ S:11110 |
-| **SOC-6** (re-pin; RESTATED 2026-12-17) | `SOC_6 B εQP O := ∀ i a v, O.soc i a → a.status = .optimal → a.p = some v → InStepRel B i.ctx εQP ‖v‖ v`. `i.ctx` is the major's context: `qpIn (dispS …)` carries `dispS.qp = a.qctx`. | SER:25-28, SOCH:28-31 (box copied); the **reduced branch** also copies it (`build_reduced_soc_subproblem` calls `build_soc_subproblem`, S:4906-4916), so P3 needs no `¬eqb.reduces` hypothesis; re-solve S:11706-11739 with the guard at S:11738 (size and finiteness only); the engine anchors of QP-3 | [R] build; [R] engine on the walk. ASSERT @ S:11816 |
+| **EL-5** (re-pin; RESTATED 2026-12-17) | `EL_5 B εQP O := ∀ i q r v, O.lad i q r → r.usable = true → r.proj.p = some v → ∃ m, ‖v‖ ≤ m ∧ InStepRel B i.ctx εQP m v`, `m` the elastic QP's own `‖x‖∞` (slacks included, and the lift's auxiliaries under `kLbfgsDamped`; not modelled); the form QP-3 and SOC-6 share. Stated on `proj`, the answer E3 routes on: `elastic_project` sets `proj.x = qs_e.x.head(n)` (SER:230), which is `p_elastic` on a usable (optimal) rung. | SER:63-76 (rung x-block bounds `max(lower, c-w)`, `min(upper, c+w)`, a tightening toward the clamped origin), SER:221-262; S:11265-11268; the engine anchors of QP-3 | [R] build and projection; [R] engine on the walk. ASSERT @ S:11110 |
+| **SOC-6** (re-pin; RESTATED 2026-12-17, again in the second review fix) | `SOC_6 B εQP O := ∀ i a v, O.soc i a → a.status = .optimal → a.p = some v → ∃ m, ‖v‖ ≤ m ∧ InStepRel B i.ctx εQP m v` (`m` as QP-3; the SOC solve goes through the lift under `kLbfgsDamped`, S:11720-11721). `i.ctx` is the major's context: `qpIn (dispS …)` carries `dispS.qp = a.qctx`. | SER:25-28, SOCH:28-31 (box copied); the **reduced branch** also copies it (`build_reduced_soc_subproblem` calls `build_soc_subproblem`, S:4906-4916), so P3 needs no `¬eqb.reduces` hypothesis; re-solve S:11706-11739 with the guard at S:11738 (size and finiteness only); the engine anchors of QP-3 | [R] build; [R] engine on the walk. ASSERT @ S:11816 |
 | **SO-3** (re-pin, ε-form) | `SO_3 B ε Esc := ∀ x xe, Esc x xe → InBoxε B ε x → InBoxε B ε xe`. This is **stronger than the sheet**: it allows an `x` that is only ε-close. | SO2C:538-548 (`box_room`), 698-744, 751-753 (`t_box > 0` required), 769; driver S:8272-8444, escape restart S:8436-8441 | **[R] over ℝ**, by a coordinate check. With `0 < 4·t₁ ≤ t_box`, a coordinate with `d_j > 0` moves up but stays ≤ `up_j` (and ≥ `x_j ≥ lo_j - ε`); `d_j < 0` is symmetric; `d_j = 0` does not move. The clamp branch (SO2C:730) is exact. ASSERT @ S:8333 on the ε-box. |
 | **QP-15** (new P3 form) | `QP_15 O := (∀ i q, O.qp i q → q.status = .optimal → q.p.isSome) ∧ (∀ i q r, O.lad i q r → r.usable = true → r.proj.p.isSome)` | §0.3 | **[R]**, enforced by code. ASSERT @ S:11558 |
 | BX-1 | `BoxConform.build` | AES:837-838 (via S:13466) and AES:886-887 (via S:7212, 13475) (step box = box − x; re-anchored 2026-12-17: `detail::build_subproblem`, S:1203-1233, is not called by the driver); S:7109-7116 (tightening). `a.qctx` is built at the post-build point: B2 rebuilds after its clamp (S:10325-10330), and every other move of `x` marks the subproblem stale (`buildState` docstring census). | [R]. ASSERT @ S:10412: `lower + x ≥ lb`, `upper + x ≤ ub` componentwise, exact over ℝ (FP-6) |
@@ -508,7 +519,7 @@ The annotations:
 | `returned_inBox` | [provable]; **PROVED 2026-12-17; UNREVIEWED** | the three branches of RS-21; the post-prelude point is `x` or `w.bx` |
 | `subChain_inBox` | [provable], conditional on `WrapBox`; **PROVED 2026-12-17; UNREVIEWED** | induction on the chain: `WrapBox` for the start and the map, `sub_box_reach` for each link, SO-3 (ε-form) for escapes |
 | `rs19_of_subRefines`, `box_reach_depth1` | [provable], conditional on `SubRefines` and `WrapBox`; **PROVED 2026-12-17; UNREVIEWED** | P3a plus P3b |
-| `WrapBox` | a NAMED hypothesis of the generic statements; **[R] for the code's wrapper since 2026-12-17**: discharged by `wrapBox_head` from `HeadWrap`, whose fields are read (§1.12, N3) | the wrapper repeats `resto_base`'s declared box (SER:352-355; equality_basis.cpp:1404-1405), the sub-solve's bridge normalizes it under the parent bridge's threshold (S:7593; nlp_model_assembly.cpp:269-270) as the parent's lay did (AES:283-288), and the sub-solve runs unscaled in the parent's variables (S:7600, 7604; S:4072-4073; S:4211-4218). Kept out of the definition of `Wrap` so that every generic signature that uses it says so |
+| `WrapBox` | a NAMED hypothesis of the generic statements; **[R] for the code's wrapper since 2026-12-17**: discharged by `wrapBox_head` from `HeadWrap`, whose fields are read (§1.12, N3) | the wrapper repeats `resto_base`'s declared box (SER:352-355; equality_basis.cpp:1404-1405), the sub-solve's bridge normalizes it under the parent bridge's threshold (S:7593; nlp_model_assembly.cpp:269-270) as the parent's lay did (AES:283-288), and the sub-solve runs unscaled in the parent's variables (S:7600, 7604; S:4072-4073; on a column-scaled parent, the scaled bridge S:4226-4232 handed to `solve_impl` at S:4265). Kept out of the definition of `Wrap` so that every generic signature that uses it says so |
 | `wrapBox_head`, `box_reach_depth1_head` (new 2026-12-17) | [provable]; **PROVED 2026-12-17; UNREVIEWED** | coordinatewise: the x-block by `HeadWrap`'s box agreement and BX-3; the slacks `≥ 0` against `[0, +∞)`; a clamped start by BX-3 on the wrapper |
 | `SubRefines` itself | **[I], pending the test item P3-SUB** (2026-12-17; was "[empirical]", a tag then undefined: `contracts/README.md` now defines it, and P3-SUB has not yet run), a code-structure hypothesis | it states that `run_phase`'s answer is a chain of real sub-driver solves on the wrapper, with each link's `Major` run conforming (`MajorBox` under `subRunCfg`). To be checked by the registered test item P3-SUB below, not proved |
 
@@ -583,18 +594,24 @@ rebuilt on it. Item 3 runs on `cmCfg` (the parent's majors 0-2 of that run), not
 - the X2, X3 and F3 restoration requesters (both witness resumes are E2);
 - a step box strictly tighter than `box − x` (the caller step limit, S:7101-7120; every witness
   build has `lo = lb − x`, `up = ub − x`);
-- the quasi-Newton builder (`build_subproblem_without_hessian`, AES:886-887 via S:7212; the model
-  does not distinguish the builders);
+- `hessian_mode = kLbfgsDamped`: its builder (`build_subproblem_without_hessian`, AES:886-887 via
+  S:7212) and its lift (`QnLiftBridge::solve`; the model distinguishes neither the builders nor
+  the modes);
 - `qp_mode = kSsn` and `kIpqp` (the witness oracle families are mode-agnostic; no witness reads a
   face refinement or the SSN tier's own answer);
-- an engine answer OFF the step box within `εQP`, and a scale `S > 1`: the witness steps are
+- the off-box tolerance itself is unexercised (witnesses run at ε > 0 on exact-engine oracles):
+  no engine answer sits OFF the step box within `εQP`, and no scale `S > 1`; the witness steps are
   exact, so the relative rows hold at `εQP = εW > 0` through `inStepRel_of_inStep`, not by a step
-  the exact rows would refuse.
+  the exact rows would refuse;
+- (added with the second review fix, 2026-12-17) a certificate magnitude `m > ‖v‖∞`: every witness
+  reads QP-3, EL-5 and SOC-6 at `m = ‖v‖∞` (the lift's auxiliaries and the elastic slacks are not
+  modelled).
 
 ### 1.6 PROCESS rule 7: tolerance gaps, repeated in every docstring that claims code behaviour
 
 - **The engine tolerance** (added 2026-12-17). An optimal step is certified off the step box by
-  up to `εQP · max(1, |bound|, ‖x_QP‖∞)` (QP-3, EL-5, SOC-6). This is a tolerance of the CODE,
+  up to `εQP · max(1, |bound|, ‖x_QP‖∞)` (QP-3, EL-5, SOC-6), `x_QP` the primal the engine solves
+  for (the step; the lifted primal under `kLbfgsDamped`; with the slacks on the ladder). This is a tolerance of the CODE,
   carried by the model through `εQP` and the scale bound `S`; it is not a gap between model and
   code. Every docstring that claims commit-site behaviour states it.
 - **FP-6, the rounding gap.** The step box is `fl(l − x)`, `fl(u − x)` (AES:837-838, 886-887),
@@ -796,11 +813,21 @@ and the driver neither projects nor checks. The routes, read at `907091f84`:
    kCertificateRowFactor · qp.feasibility_tol`. TC:265-284 measure each bound violation `v`
    relative to `max(1, |bound|, xmag)`; TC:409 and TC:430 pass the reading when `bound_worst ≤
    tau_p`. An adopted terminal polish moves `x` and is gated only by that reading (WE:2413-2477).
-2. **`kInexact` promoted to `kOptimal`.** `resolve_qp_inexact` (QIAC:151-163) promotes when
-   `cert.bound ≤ b.row` (QIAC:92), `b.row = max(kCertificateRowFactor · qp.feasibility_tol,
-   kInexactAcceptanceFraction · sqp_feasibility_tol)` (QIAC:65-66), the SQP tolerance being
-   `common.feasibility_tol` (S:2062). It applies to the main QP, the retry (S:10693-10700), the SOC
-   and the rungs.
+2. **`kInexact` promoted to `kOptimal`** (corrected in the second review fix, 2026-12-17).
+   `resolve_qp_inexact` (QIAC:151-163) promotes when `cert.bound ≤ b.row` (QIAC:92), `b.row =
+   max(kCertificateRowFactor · qp.feasibility_tol, kInexactAcceptanceFraction ·
+   sqp_feasibility_tol)` (QIAC:65-66), the SQP tolerance being `common.feasibility_tol` (S:2062).
+   It applies to the main QP, the retry (S:10693-10700), the SOC and the rungs. **But a promoted
+   `kInexact` answer always has its BOUND reading `≤ tau_p = kCertificateRowFactor ·
+   qp.feasibility_tol`.** Whenever `bound_worst > tau_p` the certificate's reason is
+   `kRowStructural` or `kBound` (TC:428-431; `kRowStructural` outranks `kBound`), and
+   `certificate_reason_is_inexact` excludes both (TCH:186-191), so the walk returns
+   `kNumericalError`, not `kInexact` (WE:454-458; its other two `kInexact` exits are a held
+   certificate, WE:2587-2590, and the same reason gate, WE:2634-2638 through WE:4913). The IPQP
+   tier never returns `kInexact` (`src/qp/ipqp/ipqp_engine.cpp:852`; no other occurrence in the
+   tier), nor does the SSN tier (no `kInexact` in SSN). So the `0.1 · sqp.feasibility_tol` term
+   of `b.row` is unreachable for the bound reading: on every traced route the bound tolerance is
+   `tau_p = 10 · qp.feasibility_tol`, `1e-8` relative at the defaults.
 3. **`QpEngine::refine_on_face`** (WE:375-388), reached under `qp_mode = kSsn`/`kIpqp` (S:6415,
    6521, 6887, 12930): it gates `eqp.x` against `lo_eff − feasibility_tol` (absolute) and
    returns it unclamped (WE:505). (It also reads the certificate, WE:421.)
@@ -819,11 +846,25 @@ The driver guards check size and finiteness only (S:10893, QIAC:322-331); the tr
 `x_trial = st.x + mj.qs.x` (S:11382 for F1, S:11559) and the SOC point `st.x + qs_soc.x`
 (S:11816), committed with no projection (S:12337, S:12359).
 
-**The scale vector (pinned).** TC:106 is `const double xmag = x.lpNorm<Eigen::Infinity>();`,
-where `x` is the certificate's own argument: the QP's primal. In a driver subproblem the QP's
-variable is the STEP (`qp.lower = lower_ - x`, AES:837-838; the trial adds `qs.x` to `st.x`,
-S:11559). So `xmag = ‖d‖∞`, the norm of the step, **not** of the NLP iterate. For the elastic QP
-the primal is the step and the elastic slacks, so its `xmag ≥ ‖p_elastic‖∞`. The `|bound|` in the
+**The scale vector (pinned; corrected in the second review fix).** TC:106 is `const double xmag
+= x.lpNorm<Eigen::Infinity>();`, where `x` is the certificate's own argument: the primal of the QP
+the ENGINE solves, never the NLP iterate. Which QP that is depends on `hessian_mode`:
+
+- **`kExact`**: the engine solves the driver's subproblem, whose variable is the STEP (`qp.lower =
+  lower_ - x`, AES:837-838; the trial adds `qs.x` to `st.x`, S:11559). So `xmag = ‖d‖∞`, the norm
+  of the step.
+- **`kLbfgsDamped`**: every main, retry and SOC solve (and every rung) goes through
+  `QnLiftBridge::solve` (S:7067-7070, 10693-10694, 11720-11721; the rungs S:2011, 2190), which
+  hands the engine the LIFTED problem: `engine.solve(lp, …)`,
+  `src/sqp/quasi_newton/qn_lift_bridge.cpp:244-245, 254-256, 266-268`, its auxiliary variables
+  boxed `±∞` (`src/sqp/quasi_newton/mixed_lift.cpp:216-219`). The certificate's `xmag` is then the
+  lifted primal's norm, which is `≥ ‖d‖∞` (the step is its head, `unlift_walk`,
+  qn_lift_bridge.cpp:218-226) and can exceed it. On that route the QP's variable is not the step
+  alone.
+- **The elastic QP**: the primal includes the elastic slacks (and, under `kLbfgsDamped`, the
+  lift's auxiliaries), so its `xmag ≥ ‖p_elastic‖∞`.
+
+Hence one form for all three rows: the reading holds at SOME magnitude `m ≥ ‖v‖∞`. The `|bound|` in the
 scale (TC:279-280) is the EFFECTIVE QP's bound (TCH:21, "trust region folded into the box"),
 normalized (TC:107-109). The effective lower end rises above the step box's only to a value `≤ 0`
 (the window is centred at `clamp(0, lo, up)`, WE:377-381; the caller step limit is `max(lower,
@@ -841,8 +882,12 @@ def epsQP (qpFeasTol sqpFeasTol : ℝ) : ℝ :=   -- QIAC:65-66
 
 At the defaults (`qp.feasibility_tol = 1e-9`, `include/hven/qp/qp_types.h:136`;
 `common.feasibility_tol = 1e-6`, `include/hven/solver/common_options.h:87`) it is
-`max(1e-8, 1e-7) = 1e-7` (`epsQP_default`). The walk's own certificate passes at the first term
-alone (`1e-8`).
+`max(1e-8, 1e-7) = 1e-7` (`epsQP_default`). On every traced route the BOUND reading passes at the
+first term alone, `tau_p = 10 · qp.feasibility_tol` (`1e-8`): the walk's certificate, and the
+`kInexact` promotion too (route 2, corrected in the second review fix). `ε_QP = max(10 · qf,
+sf/10)` remains a sound upper bound, `10×` loose at the defaults; it is kept as the parameter, so
+the Lean does not change for this correction. Route 4 (the SSN tier at `fb_tol`, absolute) is a
+separate bound.
 
 **One relative row covers all three `qp_mode` values.** For the face refinement of
 `kSsn`/`kIpqp`, the absolute bound `feasibility_tol` implies the relative one: the scale is
@@ -854,14 +899,16 @@ there with that value. The scope line of §1 says so.
 **The restated rows** (compiled in `SqpDriverBox`; sheets `qp-subproblem.md`,
 `elastic-ladder.md`, `soc-subproblem.md` updated):
 
-- QP-3: `QP_3 B εQP O := ∀ i q v, O.qp i q → q.status = .optimal → q.p = some v → InStepRel B
-  i.ctx εQP ‖v‖ v`, i.e. each coordinate off the STEP box by at most `εQP · max(1, |bound|,
-  ‖v‖∞)` on the side it violates.
+- QP-3: `QP_3 B εQP O := ∀ i q v, O.qp i q → q.status = .optimal → q.p = some v → ∃ m, ‖v‖ ≤ m
+  ∧ InStepRel B i.ctx εQP m v`, i.e. each coordinate off the STEP box by at most `εQP · max(1,
+  |bound|, m)` on the side it violates, `m` the certificate's magnitude (the second review fix's
+  form; this round first stated it at `m = ‖v‖∞`).
 - EL-5: `∃ m, ‖v‖ ≤ m ∧ InStepRel B i.ctx εQP m v` on a usable ladder's projection (`m` the elastic
   QP's `‖x‖∞`).
-- SOC-6: as QP-3 for an optimal SOC step, against the major's step box.
-- New named hypotheses: `StepScale B εQP S O` (every routed answer's certificate scale is at most
-  `S`, with `1 ≤ S`), and `EngineExactBox B O` (the engines are exact; NOT a code fact).
+- SOC-6: as QP-3 for an optimal SOC step, against the major's step box (the same form).
+- New named hypotheses: `StepScale B εQP S O` (every routed answer's certificate scale, at the
+  magnitude the certificate used, is at most `S`, with `1 ≤ S`), and `EngineExactBox B O` (the
+  engines are exact; NOT a code fact).
 
 **The restated headline.** At the accept commits the point is within `εQP · S` of the box
 (`accept_inBox`); at the failure step it is within `feasTol` (`failureStep_inBoxTol`, unchanged);
@@ -873,9 +920,9 @@ along runs the invariant holds at `runTol cfg εQP S = max(boxTol cfg, εQP · S
 
 | Declaration | Old | New |
 |---|---|---|
-| `QP_3` (def) | `QP_3 B O`: `… → InStep B i.ctx 0 v` | `QP_3 B εQP O`: `… → InStepRel B i.ctx εQP ‖v‖ v` |
+| `QP_3` (def) | `QP_3 B O`: `… → InStep B i.ctx 0 v` | `QP_3 B εQP O`: `… → InStepRel B i.ctx εQP ‖v‖ v` (superseded by the second review fix, below: `∃ m, ‖v‖ ≤ m ∧ InStepRel B i.ctx εQP m v`) |
 | `EL_5` (def) | `EL_5 B O`: `… → InStep B i.ctx 0 v` | `EL_5 B εQP O`: `… → ∃ m, ‖v‖ ≤ m ∧ InStepRel B i.ctx εQP m v` |
-| `SOC_6` (def) | `SOC_6 B O`: `… → InStep B i.ctx 0 v` | `SOC_6 B εQP O`: `… → InStepRel B i.ctx εQP ‖v‖ v` |
+| `SOC_6` (def) | `SOC_6 B O`: `… → InStep B i.ctx 0 v` | `SOC_6 B εQP O`: `… → InStepRel B i.ctx εQP ‖v‖ v` (superseded by the second review fix, below: `∃ m, ‖v‖ ≤ m ∧ InStepRel B i.ctx εQP m v`) |
 | `QpBox` (def) | `QpBox B O := QP_3 B O ∧ EL_5 B O ∧ SOC_6 B O ∧ QP_15 O` | `QpBox B εQP S O := QP_3 B εQP O ∧ EL_5 B εQP O ∧ SOC_6 B εQP O ∧ QP_15 O ∧ StepScale B εQP S O ∧ 0 ≤ εQP` |
 | `BoxConform.sr` (field) | `∀ v, (qsE a).p = some v → InBoxε B 0 (x + v) → InBoxε B 0 a.srX` | `∀ ε v, 0 ≤ ε → (qsE a).p = some v → InBoxε B ε (x + v) → InBoxε B ε a.srX` |
 | `accept_inBox` | `(hq : QpBox B O) … : InBoxε B 0 s'.x` | `(hq : QpBox B εQP S O) … : InBoxε B (εQP * S) s'.x` |
@@ -909,25 +956,32 @@ New declarations (appended to the audit): `epsQP_default`, `qpFeasTol_le_epsQP`,
 **FINDING.** The SQP driver commits `x + d` without projecting onto the variable bounds (S:11559 →
 S:12359; the SOC point S:11816 → S:12337), and no driver guard reads the step against the box
 (S:10893 and QIAC:322-331 check size and finiteness only). An `optimal` step is certified off the
-step box by up to `ε_QP · max(1, |bound|, ‖d‖∞)` relative (routes 1-3 above; up to `fb_tol`
+step box by up to `ε_QP · max(1, |bound|, m)` relative (routes 1-3 above; up to `fb_tol`
 absolute on route 4), where `|bound|` is the effective step-box bound on the violated side and
-`‖d‖∞` is the whole STEP's norm. So a committed iterate can violate a bound by that amount.
+`m ≥ ‖d‖∞` is the certificate's magnitude: the whole STEP's norm under `kExact`, the lifted
+primal's under `kLbfgsDamped`. On every traced route the bound reading actually passes at
+`tau_p = 10 · qp.feasibility_tol` (route 2, corrected), so `ε_QP` is a sound upper bound. So a
+committed iterate can violate a bound by that amount.
 
 What that means in caller units, for a variable of size `1e6`, at `qp.feasibility_tol = 1e-9` and
-`common.feasibility_tol` at its default `1e-6` (so `ε_QP = 1e-7`; the walk certificate alone reads
-`1e-8`), with no column scaling (column factor 1):
+`common.feasibility_tol` at its default `1e-6` (so the bound reading passes at `tau_p = 1e-8` on
+every traced route; `ε_QP = 1e-7` bounds it, `10×` loose), with no column scaling (column factor
+1), under `kExact` (under `kLbfgsDamped` the magnitude can only be larger):
 
 - Take `x_i = 1e6` with lower bound `l_i = 0` and a step that drives it to its bound, `d_i ≈ -1e6`.
   Then `‖d‖∞ ≈ 1e6`, the step-box bound is `lo_i = -1e6`, and the scale is `max(1, 1e6, 1e6) =
-  1e6`. The committed `x_i + d_i` may be as low as `-ε_QP · 1e6 = -0.1` (a promoted `kInexact`
-  answer), or `-1e-8 · 1e6 = -0.01` (a certified walk answer).
-- The absolute feasibility tolerance is `1e-6`. The bound on the committed violation, `0.1`, exceeds
-  it by a factor of `1e5` (`1e4` on the walk's certificate alone).
+  1e6`. The committed `x_i + d_i` may be as low as `-tau_p · 1e6 = -1e-8 · 1e6 = -0.01`, a
+  certified walk answer and a promoted `kInexact` answer alike (corrected in the second review
+  fix: this example read `-ε_QP · 1e6 = -0.1` for a promoted answer, which route 2 cannot reach).
+- The absolute feasibility tolerance is `1e-6`. The bound on the committed violation, `0.01`,
+  exceeds it by a factor of `1e4`.
 - The scale's `‖d‖∞` is shared by all coordinates: one coordinate moving by `1e6` lets EVERY
-  coordinate's bound be violated by up to `0.1`, including a variable of size 1 sitting at its
+  coordinate's bound be violated by up to `0.01`, including a variable of size 1 sitting at its
   bound. Conversely, a variable of size `1e6` that sits near its bound with a small step (scale
-  `1`) is off by at most `1e-7`, within the tolerance: the magnitude that matters is the step's
+  `1`) is off by at most `1e-8`, within the tolerance: the magnitude that matters is the step's
   and the bound distance's, not the iterate's.
+- Route 4 is separate: the SSN tier's own answer is off by at most `fb_tol = 1e-6` absolute at
+  the defaults, whatever the scale.
 - On a column-scaled solve (`column_scaling = kAuto`, the default, when it fires) the statements
   are in the engine's variables `x / c`; a caller-unit violation is the column factor `c_i` (a
   power of two) times the engine-unit one.
@@ -959,7 +1013,9 @@ hypothesis `EngineExactBox`. The evidence channel is the worklist item BOX-COMMI
   the model's, equality_basis.cpp:1404-1405), so the sub-driver's effective x-block box is the
   parent's effective box (AES:283-288). The sub-solve runs unscaled in the parent's variables
   (S:7600, 7604; `solve_column_scaled` runs `solve_impl` directly, S:4072-4073; on a column-scaled
-  parent `bridge.model()` is already the scaled model read under `+∞`, S:4211-4218). **WrapBox is
+  parent `bridge.model()` is already the scaled model read under `+∞`: the scaled bridge is built
+  at S:4226-4232 and handed to `solve_impl` at S:4265; corrected in the second review fix, the
+  citation was S:4211-4218, the NOT-scaled branch). **WrapBox is
   [R]**, and is **discharged** where the Lean shape allows: `HeadWrap` carries these facts as
   fields and `wrapBox_head` proves `WrapBox` from them and the two clamps;
   `box_reach_depth1_head` is the recursion with `WrapBox` so discharged. The generic statements
@@ -1022,6 +1078,73 @@ conjunct) and `wW` (`wH.wrap`) changed. Unchanged: `p3_rollback`, `p3_arith`, `f
 `globalization-axioms.txt`: 1159 → 1191 entries (32 appended: every new theorem of the four
 modules); the earlier file is a byte-identical prefix; no entry is retired; every new entry
 depends on `[propext, Classical.choice, Quot.sound]` only. `axioms.txt` and
+`qp-kernel-axioms.txt` are byte-identical. No `sorry`, `native_decide` or added axiom.
+`lakefile.toml`, `lean-toolchain`, `lake-manifest.json`, `include/` and `src/` are unchanged.
+
+#### Second review fix (2026-12-17; UNREVIEWED)
+
+A second faithfulness review of this round raised one blocking item (R1) and two corrections (N-a,
+N-b). Code pin `907091f84`; everything stays **UNREVIEWED** (PROCESS rule 2).
+
+**R1 (blocking): the certificate's magnitude under the quasi-Newton lift.** QP-3 and SOC-6 fixed
+the magnitude at `‖v‖∞`. Under `hessian_mode = kLbfgsDamped` that is wrong: every main, retry and
+SOC solve goes through `QnLiftBridge::solve`, which hands the engine the LIFTED problem
+(`engine.solve(lp, …)`, qn_lift_bridge.cpp:244-245, 254-256, 266-268; the driver's call sites
+S:7067-7070, 10693-10694, 11720-11721, and the rungs S:2011, 2190), whose auxiliary variables are
+boxed `±∞` (mixed_lift.cpp:216-219). The certificate's `xmag` is the lifted primal's norm, which
+can exceed `‖v‖∞`, so `InStepRel … ‖v‖ v` can fail; and on that route the QP's variable is not
+the step alone (the scale vector paragraph above is corrected). Anchors verified at `907091f84`.
+The fix gives QP-3 and SOC-6 EL-5's form, so all three rows share ONE form, `∃ m ≥ ‖v‖∞,
+InStepRel B ctx εQP m v`, and `StepScale` bounds whatever `m` the certificate used by `S`. The
+proofs carry: `qpStepIn_of_qpBox` now reads all three rows' magnitudes from `StepScale`, as it
+already did for EL-5. Both `hessian_mode` values are in the scope line (§1).
+
+Statement changes, old → new (names kept; nothing added, nothing retired):
+
+| Declaration | Old | New |
+|---|---|---|
+| `QP_3` (def) | `∀ i q v, O.qp i q → q.status = .optimal → q.p = some v → InStepRel B i.ctx εQP ‖v‖ v` | `∀ i q v, O.qp i q → q.status = .optimal → q.p = some v → ∃ m, ‖v‖ ≤ m ∧ InStepRel B i.ctx εQP m v` |
+| `SOC_6` (def) | `∀ i a v, O.soc i a → a.status = .optimal → a.p = some v → InStepRel B i.ctx εQP ‖v‖ v` | `∀ i a v, O.soc i a → a.status = .optimal → a.p = some v → ∃ m, ‖v‖ ≤ m ∧ InStepRel B i.ctx εQP m v` |
+| `StepScale` (def), QP conjunct | `∀ i q v, O.qp i q → q.status = .optimal → q.p = some v → ScaleLe B i.ctx ‖v‖ S` | `∀ i q v, O.qp i q → q.status = .optimal → q.p = some v → ∃ m, ‖v‖ ≤ m ∧ InStepRel B i.ctx εQP m v ∧ ScaleLe B i.ctx m S` |
+| `StepScale` (def), SOC conjunct | `∀ i a v, O.soc i a → a.status = .optimal → a.p = some v → ScaleLe B i.ctx ‖v‖ S` | `∀ i a v, O.soc i a → a.status = .optimal → a.p = some v → ∃ m, ‖v‖ ≤ m ∧ InStepRel B i.ctx εQP m v ∧ ScaleLe B i.ctx m S` |
+
+`EL_5` and `StepScale`'s ladder conjunct are unchanged (they were already in this form). No theorem's
+statement text changed. Proofs changed, statements not: `qpStepIn_of_qpBox`, `qpBox_of_exact`
+(`SqpDriverBox`); `bx_qpBox` (`SqpDriverBoxModel`); `w_qpBox` (`SqpDriverDepth1Model`); each witness
+names `m = ‖v‖∞`. Statements whose MEANING moves with the changed definitions: `QpBox` and every
+statement that takes it (`accept_inBox`, `resume_inBox`, `box_step`, `box_term`, `box_reach`,
+`box_reach_boxTol`, `box_run_prefix`, `hFull_le_reach`, `qpBox_nonneg`, `qpStepIn_of_qpBox`,
+`qpBox_of_exact`, `sub_box_reach`, `returned_inBox`, `box_reach_depth1`, `box_reach_depth1_head`,
+`SubOk` and its consumers), and the witnesses that instantiate it (`bx_qpBox`, `w_qpBox` and every
+witness applying them). The rows' new reading is weaker than the old one (`m = ‖v‖∞` is one
+admissible magnitude), so every oracle that satisfied the old rows satisfies the new ones;
+`StepScale`'s new QP and SOC conjuncts are implied by the old ones together with the old rows.
+
+**N-a: route 2 and the FINDING's numbers.** Verified at `907091f84`: a promoted `kInexact` answer
+always has its BOUND reading `≤ tau_p = kCertificateRowFactor · qp.feasibility_tol` (route 2
+above: TC:428-431, TCH:186-191, WE:454-458, and the walk's other `kInexact` exits; the IPQP tier
+never returns `kInexact`, ipqp_engine.cpp:852). The `0.1 · sqp.feasibility_tol` term of `b.row`
+(QIAC:65-66, 92) is unreachable for the bound reading; on every traced route the bound tolerance is
+`tau_p = 10 · qf`, `1e-8` relative at the defaults. The FINDING's example becomes `-0.01`, not
+`-0.1`: `1e4×` the absolute feasibility tolerance. `ε_QP = max(10 · qf, sf/10)` remains a sound
+upper bound, `10×` loose at the defaults, and stays the parameter, so the Lean does not change for
+N-a. The fourth route, the SSN tier at `fb_tol = 1e-6` absolute, stands as stated: a separate
+absolute bound. Rewritten here (route 2, the `ε_QP` paragraph, the FINDING), in `SqpDriverBox`
+(§2a, `epsQP`) and in `contracts/qp-subproblem.md` (QP-3).
+
+**N-b: the scaled-bridge anchors.** `HeadWrap`'s docstring and N3 cited S:4211-4218, which is the
+NOT-scaled branch of `solve_column_scaled`. The scaled bridge is built at S:4226-4232 and its
+`solve_impl` call is at S:4265 (verified: S:4266 is the closing brace of that block). Corrected in
+`SqpDriverDepth1` (`HeadWrap`), `SqpDriverDepth1Model` (the unexercised list), N3 and §1.4's
+`WrapBox` row of this note, and RS-20 in `contracts/restoration-subsolve.md`.
+
+**Unexercised.** §1.5's list keeps "the off-box tolerance itself is unexercised (witnesses run at
+ε > 0 on exact-engine oracles)", and gains a certificate magnitude `m > ‖v‖∞` (every witness reads
+the rows at `m = ‖v‖∞`) and `hessian_mode = kLbfgsDamped` (its builder and its lift).
+
+**Audit.** No declaration is added or removed, so `globalization-axioms.txt`, regenerated, is
+byte-identical to the previous file (1191 entries; trivially a prefix); every entry depends on
+`propext`, `Classical.choice` and `Quot.sound` only, or a subset. `axioms.txt` and
 `qp-kernel-axioms.txt` are byte-identical. No `sorry`, `native_decide` or added axiom.
 `lakefile.toml`, `lean-toolchain`, `lake-manifest.json`, `include/` and `src/` are unchanged.
 

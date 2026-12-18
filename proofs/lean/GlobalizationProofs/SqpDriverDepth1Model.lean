@@ -40,7 +40,8 @@ off.
 
 * a regularized restart (`SubChain.restart`) and an all-rows continuation (RS-13);
 * a scaled parent: the wrapper's box agreement (`HeadWrap`) is exercised on an unscaled solve
-  only (on a column-scaled parent it is read at the scaled model, S:4211-4218);
+  only (on a column-scaled parent it is read at the scaled model: the scaled bridge, S:4226-4232,
+  handed to `solve_impl` at S:4265);
 * a sub-driver step off its step box within `εQP` (its steps are exact);
 * a sub-run longer than one major, a sub-run's terminal or best-snapshot return (RS-21's second and
   third branches): both sub-solves return the final state's point;
@@ -186,10 +187,12 @@ theorem w_qpBox {εQP : ℝ} (hε : 0 ≤ εQP) : QpBox wB εQP 1 wO :=
     ⟨fun _ _ _ h hst hp => (h.2.2.2 _ hst hp).1, fun _ _ _ _ h hu hp => (h.2.2.2.2 _ hu hp).1,
       fun _ _ _ h hst hp => (h.2 _ hst hp).1⟩
     ⟨fun _ _ h hst => h.2.2.1 hst, fun _ _ _ h hu => h.2.2.2.1 hu⟩
-    ⟨le_rfl, fun _ _ _ h hst hp => (h.2.2.2 _ hst hp).2,
+    ⟨le_rfl, fun _ _ _ h hst hp => ⟨_, le_rfl, inStepRel_of_inStep le_rfl hε (h.2.2.2 _ hst hp).1,
+        (h.2.2.2 _ hst hp).2⟩,
       fun _ _ _ _ h hu hp => ⟨_, le_rfl, inStepRel_of_inStep le_rfl hε (h.2.2.2.2 _ hu hp).1,
         (h.2.2.2.2 _ hu hp).2⟩,
-      fun _ _ _ h hst hp => (h.2 _ hst hp).2⟩ hε
+      fun _ _ _ h hst hp => ⟨_, le_rfl, inStepRel_of_inStep le_rfl hε (h.2 _ hst hp).1,
+        (h.2 _ hst hp).2⟩⟩ hε
 
 theorem w_qp14 : QP_14 wO := ⟨fun _ _ h => h.2.1, fun _ _ _ h => h.2.2.1⟩
 

@@ -25,7 +25,7 @@ point `x` (BX-1 holds at every build point, `bx_conform`).
    f-accept, a resume, an h-accept, a resume; `x = 0, 0, ½, ¾, 17/20, 19/20`). Every major is a
    box-conforming major (`MajorBox`) for the oracle family `bxO` (the weakest relations satisfying
    QP-1, QP-14 and the P3 rows QP-3, EL-5, SOC-6, QP-15, with the certificate's scale at most
-   `S = 1`), with the `Sub` answers in the box (`bxSubOk`). NON-DEGENERATE in its box readings:
+   `S = 1`, at the magnitude `m = ‖v‖∞`), with the `Sub` answers in the box (`bxSubOk`). NON-DEGENERATE in its box readings:
    every QP step is inside its radius (`cm_step_fit`) and its step box. **The run tolerance is
    positive** (2026-12-17, review fix round): the relative rows are instantiated at `εQP = εW =
    epsQP cmCfg.qpFeasTol cmCfg.feasTol = 10⁻⁴`, RS-19 at `ε = εW`, and `box_reach_boxTol`,
@@ -53,16 +53,21 @@ The P3b witnesses (the recursion, the escape) are `SqpDriverDepth1Model`.
 * a B2 move (`BoxConform.b2`, BX-3/BX-4): `b2 = none` in every answer;
 * an E3 (elastic) commit and an SOC commit: EL-5 and SOC-6 hold of the oracle family but are
   consumed by no witness;
-* an engine answer OFF the step box within `εQP`: the family's steps are exact, so the relative
-  rows hold by `inStepRel_of_inStep`, not by a step the exact rows would refuse; and a scale
-  `S > 1`;
+* the off-box tolerance itself is unexercised (witnesses run at ε > 0 on exact-engine oracles):
+  no engine answer sits OFF the step box within `εQP`, since the family's steps are exact and the
+  relative rows hold by `inStepRel_of_inStep`, not by a step the exact rows would refuse; and no
+  scale `S > 1`;
+* a certificate magnitude `m > ‖v‖∞` (second review fix, 2026-12-17): every witness reads QP-3,
+  EL-5 and SOC-6 at `m = ‖v‖∞`; the quasi-Newton lift's auxiliaries and the elastic slacks, which
+  make the magnitude larger on the code, are not modelled;
 * the X2/X3/F3 restoration requesters (both resumes are E2), and RS-19's second installer, the kept
   restoration exit (both sub-solves resume);
 * the N2 rollback (the rollback witness is N1, `ROLLBACK/MEASURE` before the build);
 * a step box strictly tighter than `box − x` (the caller step limit, S:7101-7120): every build
   here has `lo = lb − x`, `up = ub − x` exactly;
-* the quasi-Newton builder (`build_subproblem_without_hessian`, AES:886-887 via S:7212): the
-  model does not distinguish the builders, and no witness names one;
+* `hessian_mode = kLbfgsDamped`: its builder (`build_subproblem_without_hessian`, AES:886-887 via
+  S:7212) and its lift (`QnLiftBridge::solve`, the engine solving the lifted problem): the model
+  does not distinguish the builders or the modes, and no witness names one;
 * `qp_mode = kSsn` and `kIpqp`: the oracle family is mode-agnostic, and no witness reads a face
   refinement or the SSN tier's own answer;
 * the slack reset (BX-5), a sub-driver-only path;
@@ -297,10 +302,12 @@ theorem bx_qp15 (E : Vec bxSig.n → Vals bxSig) (S : SubIn bxSig → SubOut bxS
 theorem bx_qpBox (E : Vec bxSig.n → Vals bxSig) (S : SubIn bxSig → SubOut bxSig → Prop)
     {εQP : ℝ} (hε : 0 ≤ εQP) : QpBox bxB εQP 1 (bxO E S) :=
   qpBox_of_exact (bx_exact E S) (bx_qp15 E S)
-    ⟨le_rfl, fun _ _ _ h hst hp => (h.2.2.2 _ hst hp).2,
+    ⟨le_rfl, fun _ _ _ h hst hp => ⟨_, le_rfl, inStepRel_of_inStep le_rfl hε (h.2.2.2 _ hst hp).1,
+        (h.2.2.2 _ hst hp).2⟩,
       fun _ _ _ _ h hu hp => ⟨_, le_rfl, inStepRel_of_inStep le_rfl hε (h.2.2.2.2 _ hu hp).1,
         (h.2.2.2.2 _ hu hp).2⟩,
-      fun _ _ _ h hst hp => (h.2 _ hst hp).2⟩ hε
+      fun _ _ _ h hst hp => ⟨_, le_rfl, inStepRel_of_inStep le_rfl hε (h.2 _ hst hp).1,
+        (h.2 _ hst hp).2⟩⟩ hε
 
 /-- QP-14 holds of the family. -/
 theorem bx_qp14 (E : Vec bxSig.n → Vals bxSig) (S : SubIn bxSig → SubOut bxSig → Prop) :

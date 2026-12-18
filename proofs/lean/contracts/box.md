@@ -6,6 +6,10 @@ Rows added 2026-12-17 with the P3 proofs; UNREVIEWED. Abbreviations are in `READ
 round 2026-12-17: BX-1's anchors corrected (the driver builds through the seam, not through
 `detail::build_subproblem`); BX-5 restated in ε-form; the engine halves (QP-3, EL-5, SOC-6) are
 now relative at the engine tolerance `εQP`, so no commit is promised to be in the exact box.
+Second review fix, 2026-12-17: the three engine halves share one form, the certificate's reading
+at some magnitude `m ≥ ‖v‖∞` (under `hessian_mode = kLbfgsDamped` the engine solves the lifted
+problem and its magnitude is the lifted primal's norm; both `hessian_mode` values are covered),
+and `StepScale` bounds that magnitude by `S`.
 
 ## Scope
 
@@ -15,7 +19,7 @@ through `BoxSig` (a structure beside `Sig`; `Sig`, `DState`, `Ans`, `Major` and 
 unchanged) and the per-major conformance `BoxConform` (`GlobalizationProofs/SqpDriverBox.lean`).
 They are consumed by P3 only (`notes/sqp-driver-p3p5-statements.md` §1). The engine halves of
 the box (QP-3, EL-5, SOC-6, relative at `εQP`) stay on their own sheets; the named hypotheses
-`StepScale` (the certificate's scale is at most `S`) and `EngineExactBox` (the engines are exact,
+`StepScale` (the certificate's scale, at the magnitude it used, is at most `S`) and `EngineExactBox` (the engines are exact,
 NOT a code fact) are in `SqpDriverBox.lean`.
 
 ## Lean signature (text; the compiled forms are in `SqpDriverBox.lean`)

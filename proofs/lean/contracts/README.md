@@ -165,7 +165,10 @@ File abbreviations, all at `ef0cc6796`:
   `907091f84` and RESTATED relative, at the engine tolerance `epsQP`; their exact-box form was not
   supported (the box FINDING). SO-3 and RS-17 name their P3 consumers; RS-20 and RS-21 are [R];
   BX-1 is re-anchored and BX-5 restated in ε-form. No row was added or struck, so the counts
-  stand.
+  stand. Second review fix, 2026-12-17 (notes §1.12): QP-3 and SOC-6 take EL-5's form (the
+  certificate's reading at some magnitude `m ≥ ‖v‖∞`, which covers the quasi-Newton lift), the
+  `kInexact` promotion's bound tolerance is corrected to `10 · qp.feasibility_tol`, and RS-20's
+  scaled-bridge anchors are corrected. Counts unchanged.
 - The reduced SOC build (`build_reduced_soc_subproblem`, S:4813-4835) is outside the SOC sheet.
 - **Exception unwinding is out of scope** (P1 review fix round 2026-12-16, finding 3). The model
   covers normal returns only. Where a sheet's "consumed by" column names "the exception leaf" or

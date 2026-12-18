@@ -257,7 +257,9 @@ sub-driver's options, S:7927, 7942; its bridge lay, S:3453, normalizes every rec
 `src/model/nlp_model_assembly.cpp:269-270`, as the parent's lay did, AES:283-288). It is in the
 parent's variables: the sub-solve runs with `row_scaling = false` and `column_scaling = kOff`
 (S:7600, 7604), so `solve_column_scaled` runs `solve_impl` directly (S:4072-4073), and on a
-column-scaled parent `bridge.model()` is already the scaled model, read under `+∞` (S:4211-4218).
+column-scaled parent `bridge.model()` is already the scaled model, read under `+∞` (the scaled
+bridge is built at S:4226-4232 and handed to `solve_impl` at S:4265; S:4211-4218 is the NOT-scaled
+branch).
 The slacks' box is `[0, kRestorationSlackBound = +∞)` (SER:352-353). -/
 structure HeadWrap {σ' : Sig} (B : BoxSig σ) (B' : BoxSig σ') where
   emb : Fin σ.n → Fin σ'.n
