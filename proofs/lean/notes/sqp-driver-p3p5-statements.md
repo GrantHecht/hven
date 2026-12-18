@@ -2691,3 +2691,35 @@ potential (`phi_stay_lt`: EQ-9 and `Δmax < ⊤`); the construction takes `J₀ 
 `SqpDriverSr2.lean`) carry the tolerance-zero wording since the P4 review fix; no edit to
 `SqpDriverSr2.lean` was made on this branch.
 
+**Witnesses (§3.12): NOT BUILT on this branch (2026-12-18).** Both were stopped on cost; no
+statement was weakened. The reasons:
+- **The 1-D run** (`f = x`, `c = x + x²`, `x₀ = ¼`, `Δ = 1`, tolerances 0; criticality measure
+  identically zero here) is the non-vacuity witness for P5'a and for P4's two infinite-run
+  theorems. P4's lifted witness (`SqpDriverSr2Model`, section 7) is about 400 lines for iterates
+  in closed form (`x_k = k`). This run needs, in addition:
+  - recursive iterates `x_{k+1} = x_k²/(1 + 2x_k)` with an inductive positivity and smallness
+    invariant;
+  - the prices `λ_k ∈ [-1, 0)` by induction;
+  - the readings `pred_k`, `h`, `f` as exact reals;
+  - the tolerance-zero configuration;
+  - the P5 obligations: `Regime5`, QP-15, `JudgedFin` (vacuous: no rejects), and `hKN`.
+- **The two-variable run** (`f = x + y²/2 + y⁴/4`, `c = x + x²`, start `(¼, 1)`) needs:
+  - a new two-variable signature (the model witnesses use the one-variable `cmSig`);
+  - the radius-`Δ` QP map at EVERY radius, as the trial map at untried radii (clipped Newton in
+    `y`, exact in `x`);
+  - L3 (`c₁ = ½`, `κH = 4`, `μc = ν = 1`, both clauses), L7f (`nM = 9/4`) and L7h
+    (`½nmM = 1`) checked on all compatible radii;
+  - the driver run itself.
+  Estimate: about 1,500-2,500 lines.
+
+**LATER items (not built).**
+- **A cheap convergent run with h-type accepts.** The same 1-D problem started OUTSIDE the
+  switching region, at `x₀ = 1`:
+  - `c = 2`, `p = -⅔` (unclipped at `Δ = 1`), trial `x = ⅓`, `h' = 4/9`, `pred = ⅔`;
+  - switching fails, since `0.999·h₀² ≈ 4 > ⅔`, and the trial passes membership and the
+    h-progress test at `τ = 100`;
+  - so the first accept is h-type, and every later one is f-type (`0.999·x(1+x)(1+2x) ≤ 1` at
+    `x = ⅓`).
+  It exercises `h_coh` once. It does not exercise the h-type arm on a tail.
+- A witness with a genuine rejected rung (above).
+
