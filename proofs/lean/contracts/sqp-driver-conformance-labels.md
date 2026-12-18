@@ -2,7 +2,10 @@
 
 Code pin `907091f84` (re-pinned from `ef0cc6796` on 2026-12-17, README correction 35). **FINAL for P1.** The 22 labels and their guards, as the `Major`
 constructors use them, are REVIEWED 2026-12-16 (independent review @ d1741ec25 and dc1f9c46c;
-checked @ 0c1ffb925); the rest of this sheet is UNREVIEWED and goes into the P2 review. Abbreviations are in `README.md`. The Lean side is
+checked @ 0c1ffb925); the rest of this sheet, from "Exhaustiveness" through the "Finding" section,
+is REVIEWED 2026-12-18 (second independent review, at `3e9570a1b` against `907091f84`; README
+"Second independent review: the P1 revisions"). The "Purpose" and the "Contract rows ↔ labels"
+cross-reference are prose that review did not cover. Abbreviations are in `README.md`. The Lean side is
 `GlobalizationProofs/SqpDriver.lean`: `Label` (the 22), `Leaf` (a label with its sub-labels, the
 replay's natural key), and `Major` (one constructor per leaf row below; see "Lean mapping"). Every
 instrumentation point this table needs is a line of `LINUX-WORKLIST.md` (`LBL-*`, `REC-*`).
@@ -111,7 +114,7 @@ Path prefixes:
 | 19 | `FLOOR_RESTORATION` | 12020 | — | X2 | `P_v ∧ v == kReject ∧ fl ∧ ¬fe(mj.ctx.pred_df)` | `/REFUSED`, `/RESUMED`, `/EXITED` | **yes** |
 | 20 | `REJECT_SHRINK` | 12030 | — | X1 | `P_v ∧ v == kReject ∧ ¬fl` | `/NONFINITE`, `/CEILING`, `/ARMIJO`, `/DECREASE` by `rc`; `/ELASTIC` iff `elastic_applied` (with `elastic_weight_exhausted`) | **yes** |
 | 21 | `RESTORE_VERDICT` | 12065 | — | X3 | `P_v ∧ v == kRestore` | `/ZERO_ELASTIC` iff `ze`; `/OVERRIDE` iff `rc == kFunnelDecrease` (elastic override, S:11647-11661); else `/SIGNATURE` (the judge's own `kRestore`, FC:70-78). Then `/REFUSED`, `/RESUMED` or `/EXITED` | **yes** |
-| 22 | `ACCEPT` | 12074 | — | A1–A6 | `P_v ∧ v ∈ {kAcceptObjectiveStep, kAcceptFeasibilityStep}` | `/SOC` iff `mj.soc_applied` (A3). `/SLACK_RESET` iff `rc ≠ kNone ∧ ¬soc_applied` (A6). `/ZERO` iff `Z ∧ ¬ze` (A4). `/FULL_STEP` iff `st.full_step_funnel ≠ nullptr ∧ ¬Z ∧ rc == kNone` (A5). Else `/F` (A1) or `/H` (A2) by `v`. Suffix `·COMMIT` or `·STOPPED` | **yes, except `/SLACK_RESET`**: the code's `admitted` (S:11912) is block-scoped and gone at S:12074. The derived predicate `rc ≠ kNone ∧ ¬soc_applied` is in hand, and identifies A6 only because the verdict-rewrite census of S:11616-11937 allows no other Reject→Accept path [I]. **FLAG** |
+| 22 | `ACCEPT` | 12074 | — | A1–A6 | `P_v ∧ v ∈ {kAcceptObjectiveStep, kAcceptFeasibilityStep}` | `/SOC` iff `mj.soc_applied` (A3). `/SLACK_RESET` iff `rc ≠ kNone ∧ ¬soc_applied` (A6). `/ZERO` iff `Z ∧ ¬ze` (A4). `/FULL_STEP` iff `st.full_step_funnel ≠ nullptr ∧ ¬Z ∧ rc == kNone` (A5). Else `/F` (A1) or `/H` (A2) by `v`. Suffix `·COMMIT` or `·STOPPED` | **yes, except `/SLACK_RESET`**: the code's `admitted` (S:11912) is block-scoped and gone at S:12074. The derived predicate `rc ≠ kNone ∧ ¬soc_applied` is in hand, and identifies A6 only because the verdict-rewrite census of S:11616-11937 allows no other Reject→Accept path [R] (read 2026-12-18 at the second review, was [I]: `verdict` is initialized at S:11616 and written at exactly three places, S:11658 (to `kRestore`, the elastic override), S:11839 (the SOC verdict, inside the SOC branch) and S:11919 (the slack-reset verdict, inside `if (admitted)`)). **FLAG** |
 
 ### The caller-arm suffix (C0/C1)
 
@@ -200,7 +203,9 @@ line:
 2. **Label 3, the caller identity** (T3 versus T7, and which of the three T7 polls). It is not
    visible inside `stop_exit`, so it must be passed in.
 3. **Label 22 `/SLACK_RESET`.** It is observable only through a derived predicate that rests on
-   an [I] census of verdict rewrites. An explicit flag set at S:11918 would make it [R].
+   a census of verdict rewrites, [R] since 2026-12-18 (the three writes S:11658, 11839, 11919
+   after the initialization S:11616). An explicit flag set at S:11918 (LBL-3) makes the label
+   itself observable.
 4. **The C0/C1 suffix.** It reads a token inline, so emit it inside the branch.
 
 Every guard also depends on environment reads (the stop token, the clock, the callback latch)
@@ -239,8 +244,13 @@ the option values and the path to be named. Both are named here, from code read 
 **Consequence (RULE-LEVEL until reproduced).** ST-1/ST-2's floor-based termination measure
 `⌈log2(Δ/Δmin)⌉` has no finite value. A rejection run then ends only by an accept, by the judge's
 `kRestore` signature (FC:70-78: needs `rejections_at_iterate ≥ 4` and conjuncts (b)-(d), so never
-while `h_old ≤ kFunnelFeasEps`), by the elastic override, or by `FINISH_TEST/LIMIT/ITER` at the
-iteration cap.
+while `h_old ≤ kFunnelFeasEps`), by the elastic override, by `FINISH_TEST/LIMIT/ITER` at the
+iteration cap, or by the exit test's other exits (S:10171-10173): an interrupt (a callback stop
+or the stop token, also through the QP stop polls) and the time, work, probe, stall and
+guard-stall limits. At the default options, with no callback and no stop token, the time, work
+and probe limits are empty (S:10126-10142) and no interrupt arrives; the stall limit is the
+restoration sub-driver's own (S:10138), and the guard stall follows a refused convergence
+(S:10102-10116, 10170) (added 2026-12-18 at the second review).
 
 A witness candidate, **not executed** [I]: `n = 1`, unconstrained, `f(x) = sqrt(1 + x²)`,
 `x0 = 2`, exact Hessian, the walk, defaults otherwise. No QP window applies, because

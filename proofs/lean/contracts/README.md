@@ -3,8 +3,10 @@
 Status: **P0 APPROVED** 2026-12-14, with conditions C1-C3. **P1 REVIEWED 2026-12-16 (independent review @ d1741ec25 and dc1f9c46c; checked @ 0c1ffb925):** the P1 top-level definitions are `GlobalizationProofs/SqpDriver.lean`; the P1/P2
 statements are `proofs/lean/notes/sqp-driver-p1p2-statements.md`. That review's scope was the six
 P1 modules, notes §7 and corrections 15-17. The P1 revisions to these sheets (C1 upgrades
-[I] → [R], the C3 header, QP-13, the RS-3 scope, the labels table made final) are UNREVIEWED; they
-go into the P2 review. The P2 proofs and corrections 24-34 are REVIEWED
+[I] → [R], the C3 header, QP-13, the RS-3 scope, the labels table made final) are REVIEWED
+2026-12-18 by an independent review of the P1 sheet revisions, the labels sheet and the
+worklist's P1 lines at `3e9570a1b` against `907091f84` (0 blocking findings; its riders are
+applied, "Second independent review: the P1 revisions" below). The P2 proofs and corrections 24-34 are REVIEWED
 2026-12-16 (`GlobalizationProofs/README.md`, "SQP driver P2 sign-off"). The P3-P5 additions (the
 scope paragraphs and the [empirical] definition below, `box.md`, RS-19..RS-22, EV-4 and EV-8
 opened, QP-3, EL-5, SOC-6, SO-3 and RS-17 as restated, and the P3, P4 and P5 items of
@@ -24,7 +26,7 @@ Conditions of the P0 approval:
 - **C3.** QP determinism (design Q4) is UNVERIFIED and unused until P5 re-opens; the
   `qp-subproblem.md` header says so.
 
-**Code pin: `907091f84`** (`907091f84535e60f0ae9a374870a013d3b4a3f7a`, the v0.2.1 release
+**Code pin: `907091f84`** (`907091f846ec2e705a6e96b8f3b2799c239db94a`, the v0.2.1 release
 candidate). The anchors were first read at `f651ed1f8` with `git show f651ed1f8:<path>`, re-pinned
 to `ef0cc6796` (tag `v0.2.0`) on 2026-12-16 by a scripted byte-identity check of every cited
 range (correction 15), and re-pinned to `907091f84` on 2026-12-17 by a scripted
@@ -131,10 +133,10 @@ Counts revised 2026-12-18 at the review of the base sheets: LA-4 and SO-1 are NO
 (they were 120 and 13); no row was added or struck.
 
 Also here: [sqp-driver-conformance-labels.md](sqp-driver-conformance-labels.md), the condition 1
-LABEL table (FINAL for P1, with its Lean mapping), and
-[LINUX-WORKLIST.md](LINUX-WORKLIST.md), the v0.2.1 Linux work order (C2). It holds the 22
-path-ending push sites, a stable label for each, the code anchor, and the guard as a predicate
-over quantities the code has in hand at the push.
+LABEL table (FINAL for P1, with its Lean mapping). It holds the 22 path-ending push sites, a
+stable label for each, the code anchor, and the guard as a predicate over quantities the code
+has in hand at the push. And [LINUX-WORKLIST.md](LINUX-WORKLIST.md), the v0.2.1 Linux work order
+(C2).
 
 ## Conventions
 
@@ -280,12 +282,16 @@ the design before P1 transcribes the affected constructor.
     Superseded by correction 33: that refusal is unreachable in the code (R3's guard implies the
     budget), and the model no longer has it.
 11. **Design §1.5.f, slack-reset gate.** The gate also needs `ev_trial.all_finite` and
-    `restoration_wrapper_ != nullptr` (S:11716-11718), and the reset judge runs only when
-    `ev_reset.all_finite` (S:11723). The design row omitted them.
+    `restoration_wrapper_ != nullptr` (S:11719-11721), and the reset judge runs only when
+    `ev_reset.all_finite` (S:11726). The design row omitted them. *(Anchors corrected
+    2026-12-18 at the second review, at this record's own pin `f651ed1f8`, where the file is
+    byte-identical to `ef0cc6796`: they read S:11716-11718 and S:11723.)*
 12. **Design §1.5.e F1 and §2.2 (B2 hazard).** The failure-step judge context has the same split
-    as the main one: `f_old = st.ev.f` after any B2 move, `h_old = row.violation_l1` before it
-    (S:11239-11240). Design §2.2 listed only the main context.
-13. **Design §1.5.g C1.** The commit also sets `have_seed := true` (S:12220).
+    as the main one: `f_old = st.ev.f` after any B2 move (S:11238), `h_old = row.violation_l1`
+    before it (S:11240). Design §2.2 listed only the main context. *(Anchors corrected
+    2026-12-18 at the same pin: they read S:11239-11240.)*
+13. **Design §1.5.g C1.** The commit also sets `have_seed := true` (S:12224). *(Anchor corrected
+    2026-12-18 at the same pin: it read S:12220.)*
 14. **C1 upgrades.** QP-9 and EQ-7 (frames) and FP-5 (radius never NaN) are now [R], by a
     per-field write census of S. QP-13 (the retry rung is fresh) is new, [R].
 
@@ -612,6 +618,8 @@ verified against the code at `ef0cc6796`, in one commit so the re-review can sco
 Pin note (2026-12-17): the anchors were computed at `f6d11276a`; `907091f84` is `f6d11276a` plus one comment-only commit (`switching_acceptance.h`:105-112, the same eight lines reworded, line count unchanged), so every anchor holds unchanged at `907091f84`.
 
 35. **Re-pin `ef0cc6796` → `907091f84` (the v0.2.1 release candidate); no statement changed.**
+    *REVIEWED 2026-12-18 (second independent review), with correction 36: re-checked
+    mechanically, 2,610 old/new line pairs, consistent with the line map.*
     - **Method.** Every cited `file:line` range was classified by a script kept outside the
       repository. Scope: the docstrings of `GlobalizationProofs/SqpDriver*.lean`, the P1/P2 note,
       and the 15 sheets pinned at `ef0cc6796` (with `LINUX-WORKLIST.md` and the labels table's
@@ -798,6 +806,65 @@ The eight sheet headers now read "REVIEWED 2026-12-18".
   caught, not every path into them);
 - SO-2: whether `h0` (the base-point reading, SO2C `read_point`) and `h_escape` (the probe's
   `restoration_violation_l1`) are the same measure.
+
+## Second independent review: the P1 revisions (2026-12-18)
+
+A second independent review, of the P1 sheet revisions, the labels sheet and the worklist's P1
+lines, at `3e9570a1b` against `907091f84`, signed off with 0 blocking findings. It was partial:
+the worklist lines were sampled, about one third. Its eleven riders are applied (text only; no
+`.lean` file changes); every anchor was re-read at `907091f84`, and the corrections of records
+11-13 at their own pin `f651ed1f8`.
+
+39. **The riders.**
+    - **Full SHA.** The pin's full id in this file's header was not an object; it is
+      `907091f846ec2e705a6e96b8f3b2799c239db94a`. A search of `proofs/lean` for every
+      40-hex id found one other, the mathlib revision in `lakefile.toml`, which is a commit of the
+      mathlib repository (left unchanged).
+    - **QP-9's census** (`qp-subproblem.md`). The row's "census sites" were not the census; they
+      now list every write site of the listed fields (S:5770, 5789-5796, 6190-6194, 7326-7404,
+      9105, 9568, 9588, 9742-9745, 9766-9781, 10412, 10967-11000, 11194, 11203-11204,
+      11403-11404, 11446, 11456-11457, 11531-11532, 11964-11965, 12035-12038, 12398-12399,
+      12491-12492 added). The other `SolveState&` holder, `InterruptedSolveRecorder::state`
+      (S:12115), is used only during exception unwinding and is out of scope. The worklist's
+      static check also scans the tier bodies and `solve_with_walk` (S:6330-7027, 7037-7082), its
+      field list is the row's (all of `rollback`, all of `st.resto`, `fs`), and the runtime
+      snapshot is also compared on the dispatch's stop exit (S:10628), which `Major.stopDispatch`
+      reads.
+    - **EQ-7** (`equality-basis.md`) names `refuse_equality_basis` (S:4801; calls S:10264, 10299,
+      10337) and the hand-off at S:11603; the worklist ASSERT covers S:10337.
+    - **Status text.** The P1 revisions no longer "go into the P2 review" (this file's status
+      line, the labels sheet's header); the P1/P2 note's §5 table no longer lists LA-4 as a
+      non-negativity row; the Q4 hidden-state anchor is S:7059, where the engine is chosen (S:7058
+      is a comment).
+    - **Records 11-13** had wrong anchors at their own pin `f651ed1f8` (identical to `ef0cc6796`
+      in S): 11 is S:11719-11721 and S:11726; 12 is S:11238 and S:11240; 13 is S:12224. Fixed in
+      place with a dated note.
+    - **The "Also here" paragraph** above: the sentence on the 22 push sites describes the labels
+      sheet and now follows it.
+    - **Labels sheet.** The rejection-run consequence of the `+∞/+∞` finding lists the exit
+      test's other exits (S:10171-10173). The verdict-rewrite census behind `/SLACK_RESET` is [R]:
+      `verdict` is initialized at S:11616 and written only at S:11658, 11839 and 11919.
+    - **Worklist REC placement.** REC-eg moves to S:11079 (before the `Eg` test); REC-rung-in to
+      S:10961, inside the `next_rung` lambda; REC-inbox covers the reads at S:10945, 11017
+      (`Eg`) and S:11378 (`F1g`) as well as S:11434.
+    - **Worklist checks.** LA-1 has an exact regex (a literal `Factor` matched
+      `kFailureStepViolationFactor`, S:11388, and `kTrGrowFactor`, S:12318); ENV-2's S:8111-8112
+      is named a token pass, not a read; LA-4's trace was already withdrawn (correction 38).
+    - **The NOT ASSERTABLE list** in the worklist now has FP-11 (its sheet marks it so) and SO-1
+      (NOT ASSERTABLE on its sheet since correction 38): 15 rows, this file's total; the earlier
+      13 matched only by coincidence. The counts are unchanged by this review.
+    - **Tags.** The P1 sheet revisions (`qp-subproblem.md`, `restoration-subsolve.md`,
+      `equality-basis.md`, `floating-point.md` headers) and the labels sheet's sections from
+      "Exhaustiveness" through the "Finding" are REVIEWED 2026-12-18. The worklist's P1 lines
+      are "sampled 2026-12-18 (about one third)". Corrections 35 and 36 are REVIEWED 2026-12-18:
+      the review re-checked them mechanically, 2,610 old/new line pairs, consistent with the line
+      map.
+
+**Not covered by the second review** (recorded here; no claim is made about them):
+- the labels sheet's "Purpose" and its "Contract rows ↔ labels" cross-reference (prose);
+- a full audit of condition C1 against every P2 theorem;
+- the meaning of the re-pinned anchors outside S, beyond spot reads;
+- the two thirds of the worklist's P1 lines that were not sampled.
 
 ---
 

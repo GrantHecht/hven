@@ -1,8 +1,10 @@
 # LINUX-WORKLIST: the v0.2.1 work order for the SQP conformance replay
 
 Code pin `907091f84` (re-pinned from `ef0cc6796` on 2026-12-17, README correction 35). Status,
-per phase (updated 2026-12-18): P1 items: as the P1 sheet revisions (see the `README.md`
-status line); the P2 items
+per phase (updated 2026-12-18): P1 items: the P1 sheet revisions are REVIEWED 2026-12-18 (second
+independent review, `README.md` "Second independent review: the P1 revisions"), and the P1 lines
+of this file were **sampled 2026-12-18 (about one third)** by that review, the rest not checked;
+the P2 items
 REVIEWED 2026-12-16 with the P2 sign-off (the P1 revisions of the sheets that `README.md`'s status
 line lists, the labels table made final among them, keep the status given there); the P3 items
 (QP-3, EL-5, SOC-6 and SO-3 re-pinned, RS-19..RS-21, P3-SUB, the `box.md` items and BOX-COMMIT)
@@ -32,7 +34,7 @@ listed at the end so that the count is complete.
 - LBL-0b | TRACE @ S:9543 (`end_with_attempt`) | key the terminal second row `TERMINAL_ATTEMPT`; assert `terminal_rows` advances by exactly 1 and the latch is restored (ENV-5)
 - LBL-1 | TRACE @ S:9566 (before S:9568 clears `rollback.valid`) | the rollback-refusal reason ∈ {`no_snapshot` = `!rollback.valid`, `full_step` = `full_step_funnel != nullptr`, `floor` = `rejection_hits_floor(rollback.delta, rollback.step_inf)` (S:9567; `shrink_hits_floor(rollback.delta)` with `sqp.trust_region_shrink_to_step` off, the default)}, for labels `NONFINITE_ITERATE` and `NONFINITE_SUBPROBLEM`
 - LBL-2 | TRACE @ S:10162 (`stop_exit`) and S:10244 (`abandon_stopped_qp`), passed in by the callers S:10175, 10415, 10628, 11107 | the caller label `STOP/{EXIT_TEST, BUILD, DISPATCH, LADDER}`
-- LBL-3 | TRACE @ S:11918 (inside `if (admitted)`), read at S:12074 | an explicit `slack_reset_admitted` flag; label `ACCEPT/SLACK_RESET` iff it is set (replaces the [I] verdict-rewrite census)
+- LBL-3 | TRACE @ S:11918 (inside `if (admitted)`), read at S:12074 | an explicit `slack_reset_admitted` flag; label `ACCEPT/SLACK_RESET` iff it is set (makes the label observable directly; the verdict-rewrite census it was introduced to replace is [R] since 2026-12-18: writes S:11658, 11839, 11919)
 - LBL-4 | TRACE @ S:12255, inside each branch | the suffix `·STOPPED` inside the C0 branch (S:12256-12286) and `·COMMIT` after S:12291; never re-read the token after the branch
 
 ## Readings the P1 model records (`Ans` fields marked RECORDED)
@@ -46,9 +48,9 @@ listed at the end so that the count is complete.
 - REC-qf | TRACE @ S:10352 | `subproblem_data_finite(st.qp)` after B1 and any B2
 - REC-b2 | TRACE @ S:10340 | B2 fired (`nonfinite_box_projections` delta)
 - REC-s123 | TRACE @ S:10414, 10627, 11106 | `stop_flag_set(qp_stop_)` at each poll
-- REC-eg | TRACE @ S:11081 | `Eg` with its three predicates `e2_termination_to_elastic`, `bound_refusal_to_elastic`, `rungs_exhausted_to_elastic`
-- REC-inbox | TRACE @ S:11434 | `qp_failure_is_retryable`'s box-with-`feasTol` conjunct (S:1327-1331)
-- REC-rung-in | TRACE @ S:10963 | the `RetryRungInputs` fields (`used`, `window_active`, `step_inf`, `shrunk_radius`, `warm_nonempty`, `walk_owned`, `dependent_or_zero_motion`, `retry_regularization(ρ) != ρ`)
+- REC-eg | TRACE @ S:11079, before the test (moved 2026-12-18 from S:11081, inside the `Eg`-true branch, where the false case was never emitted) | `Eg` with its three predicates `e2_termination_to_elastic`, `bound_refusal_to_elastic`, `rungs_exhausted_to_elastic`
+- REC-inbox | TRACE @ S:10945, 11017, 11378 and 11434 (the first three added 2026-12-18: the conjunct is also read by `Eg`, S:10945 and 11017, and by `F1g`, S:11378, not only on the routed-failure path S:11434) | `qp_failure_is_retryable`'s box-with-`feasTol` conjunct (S:1327-1331) at each read
+- REC-rung-in | TRACE @ S:10961, inside the `next_rung` lambda before its return (moved 2026-12-18 from S:10963, outside the lambda, which ends at S:10962), at every call | the `RetryRungInputs` fields (`used`, `window_active`, `step_inf`, `shrunk_radius`, `warm_nonempty`, `walk_owned`, `dependent_or_zero_motion`, `retry_regularization(ρ) != ρ`)
 - REC-ovr | TRACE @ S:11657 | `elastic_step_requests_restoration(…)`
 - REC-eqb | TRACE @ S:11602 | `st.eqb.on`, `st.eqb.suspect`
 - REC-sr | TRACE @ S:11912 | `slack_reset_admits`'s parent-violation test, and `ev_reset.all_finite`
@@ -68,8 +70,8 @@ listed at the end so that the count is complete.
 - QP-7 | ASSERT @ S:10907 | after the stagnation projection: `lower <= qs.x <= upper`
 - QP-8 | ASSERT @ S:10573 | the added `minor_iters` and `factorizations` are `>= 0`
 - QP-8 | ASSERT @ S:10721 | the cap retry's added counters are `>= 0`
-- QP-9 | static check @ S (whole file) | per-field write census: `x`, `lambda_e/i`, `ev`, `delta`, the strategy mutators, `rejections_at_iterate`, `counted_run_at_iterate`, `qp_failures_in_a_row`, `retry_rungs_used`, `rollback.valid`, `full_step_funnel`, `resto.entries`, `resto.accepted_at_resume`, `steps_accepted`, `seed`/`have_seed` have no write site in S:10418-10907
-- QP-9 | ASSERT @ S:10417 → S:10908 | snapshot of the QP-9 fields at S:10417 equals the fields at S:10908 (runtime cross-check of the census)
+- QP-9 | static check @ S (whole file; aligned with the row 2026-12-18) | per-field write census: `x`, `lambda_e/i`, `ev`, `delta`, the strategy mutators (the funnel state), `rejections_at_iterate`, `counted_run_at_iterate`, `qp_failures_in_a_row`, `retry_rungs_used`, every field of `rollback`, `fs` and `full_step_funnel`, every field of `st.resto`, `steps_accepted`, `seed`/`have_seed` have no write site in the dispatch S:10418-10907, the tier bodies S:6330-7027 or `solve_with_walk` S:7037-7082 (the last two added 2026-12-18: the aliases live there); the census sites are the row's anchors
+- QP-9 | ASSERT @ S:10417 → S:10908, and S:10417 → S:10628 (the second added 2026-12-18: the dispatch's stop exit, before `abandon_stopped_qp`, never reaches S:10908) | snapshot of the QP-9 fields at S:10417 equals the fields at the compare site (runtime cross-check of the census)
 - QP-10 | TRACE @ S:11292 | `row.region_limited`, `row.radius_binding`, `row.cap_binding`
 - QP-12 | replay configuration @ S:10848-10858 | any replay asserting QP-3 or QP-4 runs with `perturb_restoration_walk_step == 0`
 - QP-13 | UNIT @ S:1339-1364 | `choose_retry_rung`: the returned rung is never in `in.used`; each rung's own precondition (shrink: cuts; cold: warm non-empty; algebra/reg: walk-owned; reg: dependent-or-zero and a changed value)
@@ -92,7 +94,7 @@ listed at the end so that the count is complete.
 
 ## linear-algebra.md
 
-- LA-1 | static check @ S:9097-12596 | no `Factor`/`inertia`/`LinearStatus` identifier outside `counters.` accumulation
+- LA-1 | static check @ S:9097-12596, comments stripped (exact regex since 2026-12-18; a literal `Factor` also matched `kFailureStepViolationFactor`, S:11388, and `kTrGrowFactor`, S:12318) | no match of the extended regex `\b(Dense)?(SymmetricFactor|FactorizeOutcome|Factorization|FactorEvidence|FactorSession|FactorArm)\b|\bInertia[A-Za-z]*\b|\bLinearStatus\b` (the `hven/linear` type names; it matches 0 code lines in the range and 4 elsewhere in S at the pin)
 - LA-2 | UNIT @ S:10086-10116, 13435-13455 | a `dense_policy` forcing factorization failure: no adoption, `stationarity_polish_adoptions` unchanged
 - LA-3 | UNIT @ SO2C:1213-1291, 1389-1395 (re-cited 2026-12-18; was SO2H:121, 180-183) | an injected decomposition failure yields `kLimited/kNumerical`, never `kRefuted`
 - LA-5 | ASSERT @ S:1571, 1583, 1815, 2220, 6946, 7713, 8326, 10084, 10573, 10721, 11757, 13439 (S:1571, 1583, 1815, 2220, 6946 added 2026-12-18 at the review: the complete census of the solve's `factorizations` addends; QP-8's and POL-5's sites are subsets) | each `factorizations` addend `>= 0`
@@ -197,7 +199,7 @@ listed at the end so that the count is complete.
 - EQ-6 | TRACE @ S:11692 | `st.eqb.basis.reduces()` at the SOC build
 - EQ-6 | TRACE @ S:7565 | `st.eqb.basis.reduces()` at the restoration rows
 - EQ-7 | static check @ S (whole file) | the QP-9 per-field census also shows no write of the EQ-7 fields inside an eqb call (`refresh/hand_off_equality_basis`, `recompute_after_qp_failure` take `st.eqb`, not `st`; `drop_row_coordinate_carries` writes only `have_seed`)
-- EQ-7 | ASSERT @ S:10263-10301, 11002-11006, 11602-11606 | snapshot compare of the EQ-7 fields around each eqb call (runtime cross-check)
+- EQ-7 | ASSERT @ S:10263-10301, 10337, 11002-11006, 11602-11606 (S:10337, the B2 `refuse_equality_basis`, added 2026-12-18) | snapshot compare of the EQ-7 fields around each eqb call (runtime cross-check)
 - EQ-9 | TRACE @ major start, S:10304, S:11006, S:11602 | `eqb.on` at each point; the replay asserts `on` never rises after S:6302 and is `false` after S:11606
 - EQ-9 | static check @ S (whole file) | census of `eb.on =` / `eqb.on =` writes: S:4781, 4791, 4802 write `false`; S:6302 is the only other
 
@@ -246,4 +248,7 @@ listed at the end so that the count is complete.
 
 QP-11, EV-9, LA-4 (since 2026-12-18: a finite in-box garbage step is undetectable, and the counters
 record only handled failures), LA-6, LA-7, SO-1 (a type fact; the compiler's `-Wswitch` covers the
-driver's switch), SO-9, SOC-9, EL-10, RS-18, EQ-8, ENV-9, FP-9, FP-12.
+driver's switch), SO-9, SOC-9, EL-10, RS-18, EQ-8, ENV-9, FP-9, FP-11 (added 2026-12-18: its sheet
+marks it NOT ASSERTABLE; its TRACE above is a witness on runs, not a check of the row), FP-12.
+That is 15 rows, the `README.md` total (reconciled 2026-12-18; the earlier list of 13 matched the
+count only by coincidence, listing SO-1 and omitting FP-11).
