@@ -639,9 +639,19 @@ def EL_6 {σ : Sig} (O : Oracles σ) : Prop :=
 /-- SOC-4 (S:11727-11728): the SOC status is never `inexact`. [R] -/
 def SOC_4 {σ : Sig} (O : Oracles σ) : Prop := ∀ i a, O.soc i a → a.status ≠ .inexact
 
-/-- EV-2 (S:2967-2977): a non-finite evaluation has NaN `f`. [R] -/
+/-- EV-2 (S:2968-2977; the catch S:2980-2982): a non-finite VALUES evaluation has NaN `f`. [R]
+
+Corrected 2026-12-18 (independent review of the base sheets; README correction 37): the row is
+restricted to `k = .values`. Only `trial_values` forces `f := NaN` (S:2968-2977, and
+`unevaluable_bundle` on a throw, S:2980-2982). A refresh with a non-finite gradient leaves a
+finite `f` (AES:772); a refresh that throws sets `grad := NaN` and `all_finite := false` and
+leaves `f` (S:3008-3009); `trial_full` (S:2988-2996) forces nothing. The earlier form quantified
+over every `EvKind` and was false for `.refresh` and `.full`. This weakens an assumption. No
+theorem is affected: `AnsOk` invokes `O.ev` only at `.values` (§14), and the one instance
+(`cm_contract`) re-checks unchanged. The hypothesis `k = .values` follows `v.finite = false` so
+that the binder order of the earlier form is kept. -/
 def EV_2 {σ : Sig} (O : Oracles σ) : Prop :=
-  ∀ k x v, O.ev k x v → v.finite = false → v.f = .nan
+  ∀ k x v, O.ev k x v → v.finite = false → k = .values → v.f = .nan
 
 /-- QP-14 (S:1241-1249; `qn_lift_bridge.cpp:135-145`; added at the re-pin): the driver's
 `pred = predicted_decrease(qp, p)` is not finite when `p` is not a finite vector. It holds for
