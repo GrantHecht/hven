@@ -28,10 +28,9 @@ below were checked against the held copies:
   §3.5 (the bound relaxation) and §3.9.
 - WB05 = Wächter & Biegler 2005, held, not cited for a new fact.
 
-The comparison with Ipopt under (c)'s F5 decision (`IpIpoptAlg.cpp` `AcceptTrialPoint`,
-`IpIpoptCalculatedQuantities.cpp` `CalculateSafeSlack`) was made from its source; files and
-functions are cited, no text is copied. F4's comparison with Ipopt's `TrySoftRestoStep` is as
-recorded under F4. Other Ipopt behaviour quoted in code comments (the floor `tol/11`, the
+The comparisons with Ipopt under (c)'s F5 decision (`IpIpoptAlg.cpp` `AcceptTrialPoint`,
+`IpIpoptCalculatedQuantities.cpp` `CalculateSafeSlack`) and under F4 (`TrySoftRestoStep`) were
+made from its source; files and functions are cited, no text is copied. Other Ipopt behaviour quoted in code comments (the floor `tol/11`, the
 restoration-phase first-iteration rule) is cited **as the code comments state it**.
 
 **The default search these statements are about.** At `d1b883faf`, `IpmOptions{}` resolves to:
@@ -976,5 +975,5 @@ as old → new, with the reason. Names are kept; nothing listed here is reviewed
 
 No paper beyond the held copies (WB06, WB05, CZ16) was needed. The comparison with Ipopt under
 (c)'s F5 decision (`IpIpoptAlg.cpp` `AcceptTrialPoint`, `IpIpoptCalculatedQuantities.cpp`
-`CalculateSafeSlack`) was made from its source; F4's comparison is as recorded there; the other
+`CalculateSafeSlack`) and F4's (`TrySoftRestoStep`) were made from its source; the other
 Ipopt facts are cited as the code comments state them.
