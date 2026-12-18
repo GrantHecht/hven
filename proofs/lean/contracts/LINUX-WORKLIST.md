@@ -13,7 +13,7 @@ the P3-P5 package, whose riders also restated the QP-3, SO-3, RS-19, RS-21 and B
 items of the eight base sheets (`model-evaluation.md`, `linear-algebra.md`, `kkt-measurement.md`,
 `second-order-probe.md`, `soc-subproblem.md`, `elastic-ladder.md`, `multiplier-proposals.md`,
 `environment.md`) REVIEWED 2026-12-18, with that review's riders applied (`README.md`, "Independent
-review of the base sheets"; KM-2b added, LA-4 moved to the NOT ASSERTABLE list). The bounds re-pin to `d172481b1` (UNREVIEWED (bounds re-pin statements, 2026-12-18)) adds the lines marked so (QP-10b, QP-16, QP-17, EV-10, KM-7, EL-11, RS-23, BX-3′, BX-4′, BX-6, BX-7) and annotates P4-RG-B2; every other line keeps pin `907091f84` until the final anchor pass (`README.md` correction 40). This
+review of the base sheets"; KM-2b added, LA-4 moved to the NOT ASSERTABLE list). The bounds re-pin to `d172481b1` (UNREVIEWED (bounds re-pin statements, 2026-12-18)) adds the lines marked so (QP-10b, QP-16, QP-17, EV-10, KM-7, EL-11, RS-23, BX-3′, BX-4′, BX-6, BX-7, and BX-8 from its fix round) and annotates P4-RG-B2 and FP-6; every other line keeps pin `907091f84`. The note's final pin is `af040ad00`: the BX-6, BX-8 and FP-6 lines carry its anchors, and the other marked lines' `d172481b1` anchors map to it by the verified line map of `README.md` correction 40. This
 file is condition C2 of the P0 approval.
 It lists, one line each, every ASSERT, UNIT, TRACE and static check that the contract sheets in
 this directory call for, the four label-instrumentation points, the label emission itself, and
@@ -196,8 +196,9 @@ listed at the end so that the count is complete.
 - BOX-COMMIT | TRACE @ S:12337, 12359 (pin `907091f84`, added 2026-12-17) | `box_violation_inf` of the committed point in caller units, per accept commit, with `qp_mode` and the routing of the answer; the evidence channel of the box FINDING (`notes/sqp-driver-p3p5-statements.md` §1.12): a commit off the box beyond `common.feasibility_tol` reproduces it. The code side (reproduce on an engine, then clamp at commit) is registered for a later release
 - BX-3′ | UNIT @ S:1400-1449 (pin `d172481b1`; UNREVIEWED (bounds re-pin statements, 2026-12-18)) | `project_step_onto_box`: each output coordinate of `x_trial` is the clamp of `x_i + p_i` onto `[lo_i, up_i]`, over a grid with bounds at `±inf`, `lo = up`, and points on and off the box; `step_changed` iff some coordinate was clamped
 - BX-4′ | ASSERT @ S:10474 (pin `d172481b1`; UNREVIEWED (bounds re-pin statements, 2026-12-18)) | when B2 fires, some coordinate of `st.x` lies strictly outside `[seam.lower(), seam.upper()]`
-- BX-6 | ASSERT @ S:11879, S:11653, S:12143 (pin `d172481b1`; UNREVIEWED (bounds re-pin statements, 2026-12-18)) | the main, failure-step and SOC trial points lie in `[seam.lower(), seam.upper()]` exactly (bitwise comparisons)
+- BX-6 | ASSERT @ S:11888, S:11662, S:12152 and at the commit S:12669, S:12691 (pin `af040ad00`; UNREVIEWED (bounds re-pin statements, 2026-12-18), restated in its fix round) | the main, failure-step and SOC trial points formed from finite inputs, and every committed point, lie in `[seam.lower(), seam.upper()]` exactly (bitwise comparisons)
 - BX-7 | TRACE @ S:11886, S:11652, S:11758 (pin `d172481b1`; UNREVIEWED (bounds re-pin statements, 2026-12-18)) | the recorded `pred` and the step it was computed from; the replay recomputes `predicted_decrease` on the projected (or zeroed) step
+- BX-8 | ASSERT @ S:11894 (pin `af040ad00`; UNREVIEWED (bounds re-pin statements, 2026-12-18), added in its fix round) | where `pred_df` is computed, `mj.qs.x` has size `n` and every entry is finite (the optimal-answer guard's postcondition), so the recorded `predT` is never computed without a step
 
 ## equality-basis.md
 
@@ -243,7 +244,7 @@ listed at the end so that the count is complete.
 - FP-3 | ASSERT @ S:8616 | `st.delta >= trust_region_min`
 - FP-4 | ASSERT @ S:6193 | `trust_region_min <= delta <= trust_region_initial` (before S:6194, the `sqp.trust_region_reset` write; the identity off the key)
 - FP-5 | ASSERT @ S:6194, 8616, 9584, 10971, 12035, 12322 | `!std::isnan(st.delta)`
-- FP-6 | TRACE @ every push | `box_violation_inf(x)`; replay asserts `<= 16·ε·scale` outside F1 commits and `<= feasibility_tol` after F1
+- FP-6 | TRACE @ every push | `box_violation_inf(x)`; replay asserts `<= 16·ε·scale` outside F1 commits and `<= feasibility_tol` after F1 *(UNREVIEWED (bounds re-pin statements, 2026-12-18), pin `af040ad00`, the trace bound that correction 40 flagged as stale, resolved: every committed, resumed and B2 point is a clamp or the point itself (BX-6, RS-23, BX-4), so the replay asserts `box_violation_inf(x) = 0` exactly at every push of a run from an in-box start, F1 commits included; from a start left off its bounds under `project_start_point = false` the start's own violation persists until a step moves it (CHANGELOG at `af040ad00`), and the replay asserts `= 0` from the first commit or resume that moves `x`)*
 - FP-7 | TRACE @ S:11592 | `step_norm`, `region_limited`, `zero_step`; the replay recomputes `zero_step`
 - FP-8 | UNIT @ S:1371-1375 | `trust_region_floor_exit_applies`: NaN pred, NaN f, `±inf` f, boundary
 - FP-10 | UNIT @ FC:51-55 | `FunnelStrategy::judge` with each context field NaN or `±inf`: `kReject/kNonFinite`
