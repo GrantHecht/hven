@@ -1389,3 +1389,10 @@
  Quot.sound]
 'GlobalizationProofs.IpmDriverV021.Positivity.stepNCWitness' depends on axioms: [propext, Classical.choice, Quot.sound]
 'GlobalizationProofs.IpmDriverV021.Positivity.revertWitness' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriverV021.Conform.tailWitnessExp_hyps' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.IpmDriverV021.Conform.tailWitnessExp_nondeg' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.IpmDriverV021.Conform.tailWitnessExp' depends on axioms: [propext, Classical.choice, Quot.sound]

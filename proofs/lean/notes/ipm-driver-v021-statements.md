@@ -546,9 +546,9 @@ The measures the filter reads are equal in θ; in φ_μ the committed value is a
 | watchdog relaxed step | none (off by default) | `post(trial(1))`, the merged `NamedExc.relax` | IS:5950-5960 |
 | nested return | outer return test on `(x_R, s_R)` at the stashed μ (filter + acceptable-to-entry) | `(x_R, s_R)` with multipliers re-anchored (B2.5/B3.5), the merged `Commit.restore` with `y = reanchor(x_R, s_R)` | IS:4236-4275, 2136-2150, 1926-2043; IG:2737-2775 |
 | restoration entry, re-centre, never-commit exits, eval-error fallback | — | `alpha = 0`: point unchanged, multipliers clamped (`post` with a zero step) | IS:5720-5923, 5988, 6000, 6049-6086 |
-| non-finite rollback | — | an earlier committed `XSL`, `z`; `slack_relaxation_` NOT restored (finding F3: defect at `d1b883faf`, fixed at <sha pending>) | IS:3939-3943, 6344-6352 |
-| watchdog revert | — | the snapshot `XSL`, `z` (taken at IG:1958-1960), then `alpha = 0`: `post` with a zero step; `slack_relaxation_` NOT restored (finding F3, widened 2026-12-17: defect at `d1b883faf`, fix in progress, <sha pending>) | IG:1993-2000 |
-| watchdog cancel | — | the snapshot `XSL`, `z`, before a restoration entry; `slack_relaxation_` NOT restored (finding F3, widened 2026-12-17; as the revert) | IG:2018-2020; IS:4709, 5762, 5870 |
+| non-finite rollback | — | an earlier committed `XSL`, `z`; `slack_relaxation_` NOT restored (finding F3: defect at `d1b883faf`, fixed in `62980eda2`) | IS:3939-3943, 6344-6352 |
+| watchdog revert | — | the snapshot `XSL`, `z` (taken at IG:1958-1960), then `alpha = 0`: `post` with a zero step; `slack_relaxation_` NOT restored (finding F3, widened 2026-12-17: defect at `d1b883faf`, fixed in `15df022b0`) | IG:1993-2000 |
+| watchdog cancel | — | the snapshot `XSL`, `z`, before a restoration entry; `slack_relaxation_` NOT restored (finding F3, widened 2026-12-17: as the revert, fixed in `15df022b0`) | IG:2018-2020; IS:4709, 5762, 5870 |
 | return-best, stop stash | — | terminal, not a commit | B1.6 |
 
 - **C5. What `post` does.** [R; I for the consequences]
@@ -597,7 +597,8 @@ The measures the filter reads are equal in θ; in φ_μ the committed value is a
   `tail_lrunGated`, and the schemas applied to them, `tail_no_cycle`, `tail_theorem1`,
   `tail_theta_tendsto`, `tail_no_cycle_A7`, `tail_theorem1_A7`, `tail_theta_tendsto_A7`,
   `tail_no_cycle_gated`, `tail_theorem1_gated`, `tail_theta_tendsto_gated` (conditional schemas;
-  see the F5 decision below); rule-6 witness `tailWitness`.
+  see the F5 decision below); rule-6 witnesses `tailWitness` (degenerate) and `tailWitnessExp`
+  (non-degenerate, added 2026-12-17 after the scoped re-review, UNREVIEWED).
 
 ```lean
 /-- The iterate: primal `x`, slacks `s`, equality multipliers `y`, slack multipliers `lam`, bound
@@ -808,6 +809,18 @@ What it does NOT give is a single fixed measure for the whole μ-phase (C6, F5).
   A-7 and stricter runs exist, and `tail_theorem1` applies with all its hypotheses. Not
   exercised: an f-type accept, a rejected rung, an A-7 keep, a nonzero step; IL4 fails there, so
   `tail_no_cycle*` are not instantiated by it (consistently: the constant run is periodic).
+
+  Rule-6 witness `tailWitnessExp` (non-degenerate; added 2026-12-17 after the scoped re-review,
+  UNREVIEWED): `n = 1`, `m = p = q = 0` (no relaxation can fire), `f(x) = e^{−x}`, `B = 0`,
+  `dx = 1`, `α^max = α^z = 1`, the linear model `α·s(x)` with `s(x) = −e^{−x}`, `η = r = 1/2`,
+  `θ_min = 1`; the run `x_k = k` from `K = 0`, the filter `F_0` throughout. Rung 0 is an f-type
+  accept at every iterate ((20): `e^{−1} ≤ 1 − η`), both keep tests hold, θ = 0, IL4 holds, and
+  the pairs `(0, e^{−k})` are pairwise distinct. All nine schemas are instantiated:
+  `tail_no_cycle`, `tail_theta_tendsto`, `tail_theorem1` and their `_A7`, `_gated` forms
+  (`tailWitnessExp_hyps`, `tailWitnessExp_nondeg`, `tailWitnessExp`). Not exercised: an h-type
+  accept and a filter augmentation, a rejected rung and the `α_min` test, a relaxation, a nonzero
+  θ (the `θ → 0` conclusions are trivial on this run), the SOC and an evaluability rejection,
+  multipliers, the barrier term, a commit before the tail, exception commits.
 - **Ipopt comparison.** The comparison with Ipopt (`IpIpoptAlg.cpp` `AcceptTrialPoint`,
   `IpIpoptCalculatedQuantities.cpp` `CalculateSafeSlack`) was made from its source; files and
   functions are cited, no text is copied.
@@ -835,8 +848,12 @@ read H-MU-FIN and H-TAIL-LADDER, [empirical], rows of the same sheet.
 - `restoration_mode` `kOff`: no nested return and no soft step;
 - `ipm.slack_multiplier_clamp` or `ipm.undamped_bound_multiplier_step` off, which changes only the
   multiplier blocks and not the conformance. `stepped` hard-codes the undamped key: with it off the
-  commit is not `post (stepped …)` (the damped multipliers, IS:6367-6379, 6421), but it differs
-  only in `λ_I` and `z`, which no measure reads (C1), so the measure statements are unchanged.
+  commit is not `post (stepped …)` (the damped multipliers, IS:6367-6379, 6421). It differs only
+  in `λ_I` and `z`. The relaxation does read `λ_I` (its target is `μ/λ`), so a relaxed commit's
+  `s` and `r` can differ; the measure statements are unchanged because `post_theta` and
+  `post_phi_le` do not depend on `λ` (corrected 2026-12-17: the earlier text said no measure
+  reads `λ_I`, which overlooked the relaxation). The tail schemas assume the undamped key ON:
+  `CodeLadder` and `CodeLadderK` require `pre = stepped …`.
 
 The relax branch exists only under rule 2. NOT covered: `ipm.line_search_alpha_min` off (the
 v0.2.0 untested-step commit, IS:5913-5916) and the classic merit path.
@@ -855,10 +872,10 @@ v0.2.0 untested-step commit, IS:5913-5916) and the classic merit path.
 - **Commits from a restored point (finding F3; widened 2026-12-17).** The non-finite rollback
   (IS:3939-3943), the watchdog revert (IG:1993-2000) and the watchdog cancel (IG:2018-2020)
   restore `XSL`, `z` from a snapshot but not `r`. The restored point's θ is then measured against
-  the advanced `r`. A defect at `d1b883faf` on all three paths: the rollback is fixed at
-  <sha pending>, the watchdog fix is in progress (<sha pending>). **The Lean model is of the FIXED
-  code:** each of these commits restores `r`, so when a relaxation fired since the snapshot it
-  changes `r` without `RelaxFires`, and it ENDS a stretch. `stretch_clamp_only`,
+  the advanced `r`. A defect at `d1b883faf` on all three paths, fixed in `62980eda2` (rollback)
+  and `15df022b0` (watchdog revert/cancel). **The Lean model is of the FIXED code:** each of these
+  commits restores `r`, so when a relaxation fired since the snapshot it changes `r` without
+  `RelaxFires`, and it ENDS a stretch. `stretch_clamp_only`,
   `stretch_r_const`, `tail_clamp_only` and their `_of_relaxFin` forms take `hcommit` and `hpre`
   on the window (or the tail) only, and `hpre` (`(pre k).r = (pts k).r`) fails at such a commit.
   Design choice (2026-12-17): the stretch event is "`r` changes at a commit", carried by `hpre`
@@ -941,6 +958,19 @@ as old → new, with the reason. Names are kept; nothing listed here is reviewed
   only; it is now a set of instances, under the explicit premises H-MU-FIN, H-TAIL-LADDER and
   H-C-PATHS (`contracts/ipm-driver-v021-hypotheses.md`, added).
 
+Follow-ups after the scoped re-review (2026-12-17; no existing statement changed):
+- The F3 fixes are cited by commit: `62980eda2` (the rollback restores `slack_relaxation_`) and
+  `15df022b0` (the watchdog revert and cancel restore it), both merged at `1d86e8968`. Every
+  other anchor stays at `d1b883faf`.
+- Docstrings and sheet only: `stepped` (the reason the measure statements survive the undamped
+  key off is that `post_theta` and `post_phi_le` do not depend on `λ`, although the relaxation's
+  target `μ/λ` does; the tail schemas assume the key on), `CodeLadder`, `CodeLadderK`, (c)'s
+  covered settings, and the H-C-PATHS row (the plain row's evaluability restriction, which was
+  only in `CodeLadder`'s docstring, and the undamped key).
+- Added: the non-degenerate tail witness `tailWitnessExp_hyps`, `tailWitnessExp_nondeg`,
+  `tailWitnessExp` (UNREVIEWED). Why: `tailWitness` is degenerate (a zero step, h-type only) and
+  does not instantiate `tail_no_cycle*`.
+
 ## Findings (2026-12-17)
 
 - **F1.** Soft step: the κ_Σ clamp after R-3 moves the tested multipliers.
@@ -950,10 +980,10 @@ as old → new, with the reason. Names are kept; nothing listed here is reviewed
 - **F3.** The rollback does not restore `slack_relaxation_`. Widened 2026-12-17: neither do the
   watchdog revert (IG:1993) and the watchdog cancel (IG:2018), which restore `XSL` and `z` from
   `snapshot_xsl_` (IG:1958).
-  Decided 2026-12-17: a defect at `d1b883faf` on all three paths; the rollback is fixed at
-  <sha pending>, the watchdog fix is in progress (<sha pending>). The Lean statements model the
-  fixed code (the stretch and tail hypotheses are restricted to the window; see "Commits from a
-  restored point" under (c)).
+  Decided 2026-12-17: a defect at `d1b883faf` on all three paths, fixed in `62980eda2`
+  (rollback) and `15df022b0` (watchdog revert/cancel), both merged at `1d86e8968` on
+  `v0.2.1-dev`. The Lean statements model the fixed code (the stretch and tail hypotheses are
+  restricted to the window; see "Commits from a restored point" under (c)).
 - **F4.** The soft test reads `eval_mu`.
   Decided 2026-12-17: a defect at `d1b883faf`, fix pending.
 - **F5.** Filter entries stored before a relaxation over-state φ in the relaxed problem; the merged

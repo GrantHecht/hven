@@ -1080,3 +1080,6 @@ import GlobalizationProofs
 #print axioms GlobalizationProofs.IpmDriverV021.Positivity.prun_inv_revert
 #print axioms GlobalizationProofs.IpmDriverV021.Positivity.stepNCWitness
 #print axioms GlobalizationProofs.IpmDriverV021.Positivity.revertWitness
+#print axioms GlobalizationProofs.IpmDriverV021.Conform.tailWitnessExp_hyps
+#print axioms GlobalizationProofs.IpmDriverV021.Conform.tailWitnessExp_nondeg
+#print axioms GlobalizationProofs.IpmDriverV021.Conform.tailWitnessExp
