@@ -69,6 +69,7 @@ import GlobalizationProofs.SqpDriverP5
 import GlobalizationProofs.SqpDriverP5Count
 import GlobalizationProofs.SqpDriverP5Zero
 import GlobalizationProofs.SqpDriverP5Inf
+import GlobalizationProofs.SqpDriverZeroTolWitness
 import GlobalizationProofs.IpmLineSearchTermination
 import GlobalizationProofs.IpmLineSearchConsistency
 import GlobalizationProofs.IpmV021Soc

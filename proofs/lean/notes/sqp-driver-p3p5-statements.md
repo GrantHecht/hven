@@ -1676,8 +1676,9 @@ against `GlobalizationProofs.SqpDriverStay`, `SqpDriverBookPrefix`, `SqpDriverIn
 
 Code pin **`907091f84`** (SQP and QP code byte-identical to `69dd2182c`). Scope: both experimental
 radius keys off. Everything below is **PROVED 2026-12-17; REVIEWED 2026-12-17** (PROCESS rule 2;
-`sr2_unbounded` and `sr2_h_tendsto` are not complete, awaiting the tolerance-zero witness), in the
-namespace `GlobalizationProofs.SqpDriver`.
+`sr2_unbounded` and `sr2_h_tendsto` are COMPLETE since 2026-12-18: the convergent witness at
+tolerance zero exists and applies them, witness 5 below; the witness itself is added 2026-12-18,
+UNREVIEWED), in the namespace `GlobalizationProofs.SqpDriver`.
 
 **Modules** (registered in `GlobalizationProofs.lean`):
 
@@ -1685,6 +1686,7 @@ namespace `GlobalizationProofs.SqpDriver`.
 |---|---|
 | `GlobalizationProofs/SqpDriverSr2.lean` | the §2.2-§2.5 definitions (verbatim) and `RegimeU` (correction 4); the 16 theorems; the helper lemmas |
 | `GlobalizationProofs/SqpDriverSr2Model.lean` | the rule-5/6 witnesses, every P4 theorem applied |
+| `GlobalizationProofs/SqpDriverZeroTolWitness.lean` | witness 5 (added 2026-12-18, UNREVIEWED): the convergent run at tolerance zero |
 
 **The statements and their Lean names.** P4a: `sr2_major`, `sr2_major_post`, `prelude_proj`,
 `hnn_step`, `resumeStep_reductionArm`, `MajorAns.major`. P4b: `started_after_first`,
@@ -1694,8 +1696,8 @@ namespace `GlobalizationProofs.SqpDriver`.
 exist and apply them (below). `sr2_unbounded` and `sr2_h_tendsto` are CONDITIONAL SCHEMAS over the
 idealization `UMajorRef` and the regime (Rg-B2, Rg-Z [I], pending P4-RG-B2 / P4-RG-Z; Rg-FS
 [Hyp] in the warm full-step regime). At positive tolerances no run whose iterates converge to a
-point satisfies their hypotheses ("Convergent runs", below); they are NOT COMPLETE until the
-convergent witness at tolerance zero (planned) exists and applies them.
+point satisfies their hypotheses ("Convergent runs", below); the convergent witness at tolerance
+zero (witness 5) exists and applies them, so they are COMPLETE (2026-12-18).
 
 **Corrections of 2026-12-17** (each statement false or unprovable as first written; old → new
 approved on 2026-12-17):
@@ -1786,10 +1788,23 @@ entry count (`book_step`). Helper lemmas are public and audited.
    `converged = false` rests on the QP's multipliers (the stationarity residual stays above `2/5`,
    `lf_stationarity`); a multiplier re-estimate or a polish proposal would zero it and the
    convergence test would then fire once `h ≤ feasTol`. Disclosed in the docstring.
-5. **Convergent witness at tolerance zero: planned, to be built.** `f = x`, one equality row
-   `c(x) = x + x²`, `x_{k+1} = x_k²/(1 + 2x_k)` (the linearised row's own step), LICQ at the limit
-   `x* = 0`, `λ* = −1`, on a configuration with `qpFeasTol = optTol = feasTol = 0`. Until it
-   exists and applies them, `sr2_unbounded` and `sr2_h_tendsto` are NOT COMPLETE.
+5. **Convergent witness at tolerance zero: BUILT (added 2026-12-18, UNREVIEWED;
+   `SqpDriverZeroTolWitness.p4_zero_tol`).** `f = x`, one equality row `c(x) = x + x²`, on `zCfg`
+   (`cmCfg` with `qpFeasTol = optTol = feasTol = 0`, `Δinit = 1`), start `x₀ = 1/4`. Every QP
+   reading is the QP's own in exact arithmetic: the linearised row has the one solution
+   `p_k = -(x_k + x_k²)/(1 + 2x_k)`, so `x_{k+1} = x_k²/(1 + 2x_k)` with `0 < x_{k+1} ≤ x_k/2`
+   (by an invariant, not a closed form); `|p_k| < 1 = Δ` (`regionLimited = false`); `p_k ≠ 0`
+   at tolerance zero (`ZeroStep` false); `converged = false` (`h_k > 0`, no exact KKT point);
+   the multipliers are the QP's own, `λ_{k+1} = -(1 + 2λ_k p_k)/(1 + 2x_k) ∈ [-1, 0)`,
+   `λ_k → -1 = λ*` (LICQ at `x* = 0`); `pred_k = -p_k - λ_k p_k²` from the QP's model at those
+   multipliers. Every accept is the judge's f-type verdict under `cmK` (ceiling, switching
+   `0.999·h_k² ≤ |p_k| ≤ pred_k`, Armijo); `τ = 100` throughout; no growth, floor, reject,
+   restore or zero step. Applied: `sr2_unbounded` and `sr2_h_tendsto` on the budget-lifted run
+   (`K₀ = 0`, `on = id`), every hypothesis proved (`z_run`: `UMajorRef`; `z_reg`: `RegimeU`,
+   including Rg-Z; `z_eqb`, `z_init0`, `z_hnn0`, `z_fbdd`, `cm_PK`, `z_qp14`, `z_rs22`). A
+   GENUINE convergent instance: infinite (`z_infinite`), `x_k → 0` (`zX_tendsto`), `h_k → 0`
+   along the whole run (`z_h_tendsto`). The same run applies P5'a (§3.13). Unexercised: the
+   h-type arm, a reject, a resume, a stay, an undo, the cap, the floor and growth.
 
 **Finding (the P2 problem cannot host the lifted witness honestly).** On `f = (1 - 2x)²`,
 `c = 1 - x`, the linearised row's own step reaches the feasible optimum `x = 1` in one major
@@ -1821,8 +1836,8 @@ in the docstrings of `sr2_unbounded`, `sr2_h_tendsto`, `sr2_last_resume`, the mo
   exactly `p = 0` (`‖v‖ ≤ 0·max(1, ‖v‖)`). Convergent runs are then not excluded, and the theorems
   describe the idealized algorithm: the zero-step test reads an exact zero step and the
   convergence test an exact KKT point; floating-point arithmetic is outside the model.
-  Convergent witness at tolerance zero: planned (witness 5 above). The infinite-run theorems are
-  not complete until that witness exists and applies them.
+  Convergent witness at tolerance zero: BUILT (witness 5 above; added 2026-12-18, UNREVIEWED);
+  it applies the infinite-run theorems, which are therefore COMPLETE.
 
 **What stays unexercised** (rule 5): a B2 move inside a run; an SOC, slack-reset or failure-step
 commit as a reference step; a feasibility-arm resume (both resumes take RS-7's reduction
@@ -2723,3 +2738,30 @@ statement was weakened. The reasons:
   It exercises `h_coh` once. It does not exercise the h-type arm on a tail.
 - A witness with a genuine rejected rung (above).
 
+**The 1-D witness BUILT (added 2026-12-18, UNREVIEWED).** `GlobalizationProofs/SqpDriverZeroTolWitness.lean`
+(registered in `GlobalizationProofs.lean`). The run of §3.12 (`f = x`, `c = x + x²`, `x₀ = ¼`,
+`Δ = 1`, tolerances 0; P4 witness 5 in §2.11). Iterates, multipliers and `pred` by invariants
+(`zX_bd`, `zX_succ_le`, `zLam_bd`, `zLam_mem`, `zPred_bd`), not closed forms. Applied:
+- P4: `sr2_unbounded`, `sr2_h_tendsto` (`p4_zero_tol`); they are now COMPLETE (§2.11). The
+  docstrings of the two theorems and the `SqpDriverSr2` module header record it; no statement
+  changed. This closes the merge-time item above.
+- P5'a: `extract_prefix` on the first `N ≥ 1` majors at the fixed budget `maxIter = N`, `K₀ = 1`
+  (`hKN`: `1 ≤ N`), with QP-15 (`z_qp15`, the step is sized and finite) and `Regime5`
+  (`z_reg5`) (`p5_zero_tol_prefix`). Non-vacuity (`p5_zero_tol_nonvacuous`, `N ≥ 2`): the
+  extraction reaches the last state (`ι M = N`), `M ≥ 1`, every extracted step f-type.
+  `TrialConformN` with the explicit map `zT` and `ι j = j + 1` (`z_trialConform`): at the one
+  tried radius `Δ = 1` its trial and `pred` are the QP's own answers. `zT` is constant in the
+  radius, which is NOT the QP map at a radius `< |p_k|`; `TrialConformN` does not read it there.
+- P5'b: `regime5_fStretch_count` and `regime5_combined_count` instantiate on the same prefix
+  (`p5b_zero_tol`); their per-stretch counts are vacuous.
+- **Label:** criticality measure identically zero here (`n = m = 1`, `c′ ≠ 0`); every P5
+  criticality conclusion holds on this run vacuously. The witness is non-vacuity for the
+  extraction only.
+- **Unexercised:** the h-type arm (`h_coh`); a rejected rung (`JudgedFin` and `p5_reject` only
+  vacuously, the ladder only with `m = 0`); a resume, a stay, an undo; the restoration cap; the
+  radius floor and growth; the criticality content. The two-variable run of §3.12 stays NOT
+  BUILT.
+- **Audit:** `globalization-axioms.txt` 1414 → 1470 entries (56 appended: every theorem of the
+  new module); the earlier file is a byte-identical prefix; every new entry depends on
+  `[propext, Classical.choice, Quot.sound]`. `axioms.txt` and `qp-kernel-axioms.txt` are
+  byte-identical.
