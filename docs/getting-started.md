@@ -362,11 +362,11 @@ engine     QP mode walk (schur_border) · Hessian exact · row scaling off · co
 tolerances optimality 1e-06 · feasibility 1e-06 · max iterations 100
  iter t      objective stat_scl feas_scl comp_scl     step   radius    h(l1) qp_it qp_fa v codes
     0 W  1.6000000e+01 2.00e+00 1.20e+01 0.00e+00        - 1.00e+00 1.20e+01     -    - -
-    1 W  1.6500000e+01 2.80e+00 1.25e+00 5.73e-01 1.00e+00 1.00e+00 2.38e+00     6   15 H b
-    2 W  1.6179839e+01 4.10e-01 1.46e+00 7.67e-01 2.94e-01 1.00e+00 1.68e+00     5    1 H
-    3 W  1.7003778e+01 1.79e-02 2.18e-02 6.75e-03 9.98e-02 1.00e+00 3.41e-02     2    1 H
-    4 W  1.7013955e+01 5.85e-05 9.21e-05 5.09e-05 7.55e-03 1.00e+00 1.65e-04     2    1 H
-    5 W  1.7014017e+01 9.71e-10 3.83e-09 1.41e-09 4.39e-05 1.00e+00 6.39e-09     2    1 H
+    1 W  1.6500000e+01 2.80e+00 1.25e+00 0.00e+00 1.00e+00 1.00e+00 2.38e+00     6   15 H b
+    2 W  1.6179839e+01 4.10e-01 1.46e+00 0.00e+00 2.94e-01 1.00e+00 1.68e+00     5    1 H
+    3 W  1.7003778e+01 1.79e-02 2.18e-02 0.00e+00 9.98e-02 1.00e+00 3.41e-02     2    1 H
+    4 W  1.7013955e+01 5.85e-05 9.21e-05 0.00e+00 7.55e-03 1.00e+00 1.65e-04     2    1 H
+    5 W  1.7014017e+01 9.71e-10 3.83e-09 0.00e+00 4.39e-05 1.00e+00 6.39e-09     2    1 H
 exit        Optimal (none) -- converged: optimality and feasibility tolerances met
 iterations  5 · restoration entries 0 · factorizations 19
 objective   1.70140173e+01

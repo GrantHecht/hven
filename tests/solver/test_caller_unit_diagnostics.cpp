@@ -223,6 +223,9 @@ void expect_scaling_premise(const SqpResult &r, const Mode &m) {
 } // namespace
 
 // The events, the history records (= the trace `iter` lines) and the primary of a full solve.
+// On this fixture the SQP's one-sided record measure reads 0 on every record (the inequality row is
+// approached from its violated side), so the record comparison below does not exercise the unit
+// mapping of a non-zero value; that mapping is asserted in the ProblemScalingRoundTrip circle test.
 TEST(CallerUnitDiagnostics, SqpEventsRecordsAndResultUnderEveryScaling) {
     for (const Mode &m : kModes) {
         SCOPED_TRACE(m.name);

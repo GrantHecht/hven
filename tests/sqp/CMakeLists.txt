@@ -12,7 +12,6 @@ list(APPEND _hven_sqp_sources
     test_backend_analysis_tally.cpp
     test_caller_step_limit_and_qp_dump.cpp
     test_column_scaling.cpp
-    test_sqp_complementarity_measure.cpp
     test_continuation.cpp
     test_disproved_entry.cpp
     test_elastic_rung_vehicle.cpp
@@ -40,6 +39,7 @@ list(APPEND _hven_sqp_sources
     test_resume_nonfinite_hessian.cpp
     test_scale_smoke.cpp
     test_sqp_box_trials.cpp
+    test_sqp_complementarity_measure.cpp
     test_sqp_qn_mode.cpp
     test_sqp_radius_reset.cpp
     test_sqp_restoration.cpp

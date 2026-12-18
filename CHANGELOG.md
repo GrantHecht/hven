@@ -59,14 +59,21 @@ reads the first level-2 heading as the release's version. At the release it beco
   and the solve ran to its iteration limit at a point that is a KKT point. Each multiplier is now
   charged against its row's slack on the feasible side only, `max_j |lambda_j| max(0, -c_j)` for rows
   `c_j(x) <= 0`, which is zero for a row at or beyond its bound; a violation counts once, in the
-  feasibility measure. This is the standard measure: SNOPT's `c_i pi_i <= tol` with `c_i >= -tol`,
-  Knitro's `min(lambda g, lambda, g)`, and the slack products of interior-point methods, hven's own
-  included. A range row is measured as its two one-sided rows; equality rows have no complementarity
-  term, as before. The convergence test, the acceptable tier, the restoration phase's own test and
-  the `complementarity` reported in `SqpResult::convergence` and in each iteration record all use the
-  new measure. The engine-neutral `SolveResult::complementarity`, which both engines report, is
-  unchanged. A solve can now end optimal at a point where a row is violated by less than the
-  feasibility tolerance while its multiplier is large; at any other point the test is unchanged.
+  feasibility measure. This is consistent with the one-sided tests of SNOPT (`c_i pi_i <= tol` with
+  `c_i >= -tol`), Knitro (`min(lambda g, lambda, g)`) and the slack products of interior-point
+  methods, hven's own included; it is not identical to them (Knitro's test is more lenient on a
+  slack row with a tiny multiplier). A range row is measured as its two one-sided rows; equality
+  rows have no complementarity term, as before. The measure is read by the convergence test, the
+  acceptable tier, the restoration phase's own test, the full-step mode's watchdog (which ranks
+  iterates by it, so a user may see a different best iterate restored in that mode), the
+  multiplier-adoption gates (polish and Hessian-free), the zero-step convergence probe, and the
+  `complementarity` reported in `SqpResult::convergence` and in each iteration record. The
+  engine-neutral `SolveResult::complementarity`, which both engines report, is unchanged. A solve
+  can now end optimal at a point where a row is violated by less than the feasibility tolerance
+  while its multiplier is large; at any other point the test is unchanged. Because
+  `SolveResult::complementarity` and `IterationEvent::complementarity` are two-sided, they can
+  then read above `optimality_tol` at an optimal solve; `SqpResult::convergence.complementarity`
+  is the value the test compared.
 - **Changed: after a restoration phase the funnel width is at least the violation of the point
   handed back.** The width was re-based to `(1 - kappa) h + kappa width` from the restored point's
   violation `h`, which leaves the point outside its funnel when `h` exceeds the width. At a

@@ -205,14 +205,18 @@ Option names are as in [options-reference.md](options-reference.md), counter nam
 
 16. **SQP convergence test and bound complementarity.** The SQP's convergence test reads
     stationarity, feasibility, row complementarity (`max |lambda_i| max(0, -c_i)`, each multiplier
-    against its row's feasible-side slack, since 0.2.2) and the signs of the inequality multipliers. It has no bound-complementarity term. Bounds enter only through
-    stationarity, whose bound multipliers are implied by the gradient: a variable within the
-    activity tolerance of a bound counts as on it, but it is not moved onto it.
+    against its row's feasible-side slack, since 0.2.2) and the signs of the inequality
+    multipliers. It has no bound-complementarity term. Bounds enter only through stationarity,
+    whose bound multipliers are implied by the gradient: a variable within the activity tolerance
+    of a bound counts as on it, but it is not moved onto it.
     - The reported `SolveResult::complementarity` does include bound products. Each bound price is
       charged against the bound it prices, and a wrong-signed price at an active bound is charged to
-      `stationarity` instead (`include/hven/solver/solve_result.h`, "BOUNDS").
-    - So the test and the reported value are not one function. On a problem with bounds the
-      reported `complementarity` can exceed `common.optimality_tol` at an `optimal` solve.
+      `stationarity` instead (`include/hven/solver/solve_result.h`, "BOUNDS"). It is also two-sided
+      on the inequality rows: `|lambda_j c_j|` on either side of the row's bound.
+    - So the test and the reported value are not one function. At an `optimal` solve the reported
+      `complementarity` can exceed `common.optimality_tol`, on a problem with bounds, and also where
+      an inequality row is violated within `feasibility_tol` while its multiplier is large (the
+      SQP's own test charges that row nothing).
 
     *Today:* `SqpResult::convergence` holds the values the test actually compared.
 17. **Absolute tolerances.** `common.optimality_tol` and `common.feasibility_tol` (both 1e-6) are
@@ -223,7 +227,12 @@ Option names are as in [options-reference.md](options-reference.md), counter nam
     "What `optimality_tol` and `feasibility_tol` test").
 18. **SQP zero steps at a non-KKT point.** A QP step shorter than the no-motion tolerance is taken
     without being judged. Nothing counts consecutive zero steps or stops on them, so such a run
-    ends at the iteration cap (`kIterationLimit`). The SQP's stall exit for a point that has stopped
+    ends at the iteration cap (`kIterationLimit`). What you see: status `iteration_limit` and a step
+    norm of zero in the trace's `step` column for the repeated rows. The QP subproblem returning a zero
+    step at a point that does not pass the convergence test is committed and the solve continues;
+    in the non-default QP modes this can repeat until the iteration limit. The default mode was
+    not observed to do this on the benchmark sets. It is being addressed with the QP engine work.
+    The SQP's stall exit for a point that has stopped
     moving, `kCallerStationarityStalled`, applies only to column-scaled solves. *Today:* bound the solve with
     `common.max_iterations` or `common.max_factorizations`.
 19. **QP `kOptimal` is certified only from the active-set walk.** An SSN answer without the walk's

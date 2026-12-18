@@ -740,7 +740,10 @@ SqpKkt evaluate_kkt_over_impl(Index n, Index me, Index mi, const Vec &lo, const 
     }
     out.z = Vec::Zero(n);
 
-    out.finite = ev.all_finite && x.allFinite() && out.grad_lag.allFinite();
+    // The multipliers are folded in directly: a non-finite price on a row that is feasible or
+    // has a zero Jacobian row would otherwise vanish in std::max or inf * 0 and read as converged.
+    out.finite = ev.all_finite && x.allFinite() && out.grad_lag.allFinite() &&
+                 lambda_e.allFinite() && lambda_i.allFinite();
     if (!out.finite) {
         const double nan = std::numeric_limits<double>::quiet_NaN();
         out.stationarity = nan;
@@ -10253,10 +10256,12 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
             }
             if (polished) {
                 const SqpKkt k = measure_kkt(seam, st.ev, st.x, polished->first, polished->second);
-                if (k.stationarity <= opts_.common.optimality_tol &&
-                    k.feasibility <= opts_.common.feasibility_tol &&
-                    k.complementarity <= opts_.common.optimality_tol &&
-                    detail::dual_sign_within(k, opts_.common.optimality_tol) &&
+                // The shared convergence test at the polished prices; the gates object is built
+                // from the re-measured engine feasibility and the major's own caller-unit gate,
+                // so engine_within is the comparison k.feasibility <= feasibility_tol.
+                const detail::FeasibilityGates polished_gates{
+                    k.feasibility, mj.caller_row.feasibility, mj.caller_guard};
+                if (convergence_conjuncts(k, polished_gates) &&
                     guard(k, polished->first, polished->second, opts_.common.optimality_tol)
                         .accepted) {
                     st.lambda_e = polished->first;

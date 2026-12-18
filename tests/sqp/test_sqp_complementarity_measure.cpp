@@ -5,6 +5,7 @@
 // has no complementarity term. Hand-built evaluations, no model and no solve.
 
 #include <cmath>
+#include <limits>
 #include <vector>
 
 #include <gtest/gtest.h>
@@ -33,7 +34,8 @@ SpMatRM column(const std::vector<double> &v) {
 // rows ci with Jacobian column ji.
 detail::SqpKkt measure(double g, const std::vector<double> &ce, const std::vector<double> &je,
                        const std::vector<double> &le, const std::vector<double> &ci,
-                       const std::vector<double> &ji, const std::vector<double> &li) {
+                       const std::vector<double> &ji, const std::vector<double> &li,
+                       bool drop_zero_jacobian_entries = false) {
     detail::NlpEval ev;
     ev.f = 0.0;
     ev.grad = Vec::Constant(1, g);
@@ -41,6 +43,12 @@ detail::SqpKkt measure(double g, const std::vector<double> &ce, const std::vecto
     ev.ci = Eigen::Map<const Vec>(ci.data(), static_cast<Index>(ci.size()));
     ev.Je = column(je);
     ev.Ji = column(ji);
+    if (drop_zero_jacobian_entries) {
+        // No stored entries: a non-finite price then reaches grad L only through 0 * inf terms
+        // the sparse product never forms, so only the multiplier check itself can see it.
+        ev.Je.prune([](Index, Index, double v) { return v != 0.0; });
+        ev.Ji.prune([](Index, Index, double v) { return v != 0.0; });
+    }
     ev.all_finite = true;
     const Vec lam_e = Eigen::Map<const Vec>(le.data(), static_cast<Index>(le.size()));
     const Vec lam_i = Eigen::Map<const Vec>(li.data(), static_cast<Index>(li.size()));
@@ -102,6 +110,27 @@ TEST(SqpComplementarityMeasure, TheMeasureIsTheLargestRowCharge) {
     const detail::SqpKkt k =
         measure(0.0, {}, {}, {}, {-0.5, 1e-7, -2.0}, {0.0, 0.0, 0.0}, {1.0, 1e6, 0.25});
     EXPECT_EQ(0.5, k.complementarity);
+}
+
+TEST(SqpComplementarityMeasure, AnInfinitePriceOnAViolatedRowIsNotFinite) {
+    // The violated row's price is charged nothing by the measure and a Jacobian row with no
+    // entries adds nothing to grad L, so without the multiplier check the point would read
+    // converged at an infinite price.
+    const detail::SqpKkt k =
+        measure(0.0, {}, {}, {}, {5e-9}, {0.0}, {std::numeric_limits<double>::infinity()}, true);
+    EXPECT_FALSE(k.finite);
+    EXPECT_TRUE(std::isnan(k.complementarity));
+}
+
+TEST(SqpComplementarityMeasure, ANanPriceIsNotFinite) {
+    const detail::SqpKkt on_row =
+        measure(0.0, {}, {}, {}, {-0.5}, {0.0}, {std::numeric_limits<double>::quiet_NaN()}, true);
+    EXPECT_FALSE(on_row.finite);
+    EXPECT_TRUE(std::isnan(on_row.complementarity));
+    const detail::SqpKkt on_equality =
+        measure(0.0, {0.0}, {0.0}, {std::numeric_limits<double>::quiet_NaN()}, {}, {}, {}, true);
+    EXPECT_FALSE(on_equality.finite);
+    EXPECT_TRUE(std::isnan(on_equality.stationarity));
 }
 
 } // namespace

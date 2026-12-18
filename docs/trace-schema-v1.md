@@ -492,7 +492,7 @@ Common to both engines:
 | `objective` | the objective in the caller's units; on a restoration row, the restoration objective | |
 | `stat_scl` | stationarity: the inf-norm of the Lagrangian gradient (IPM: z-form dual infeasibility incl. bound multipliers), scaled units | `optimality_tol` |
 | `feas_scl` | feasibility: IPM `max(equality, inequality residual)`; SQP `max(\|cE\|, max(cI)+, bound violation)`, scaled units. A scaled SQP solve also requires the caller-unit feasibility (`feasibility_caller`) at or under `feasibility_tol` before it ends Optimal; a refusal is a `scaled_convergence_refused` notice | `feasibility_tol` |
-| `comp_scl` | complementarity: IPM `max(s_i * lambda_i)` over slack and bound pairs; SQP `max_j \|lambda_j * cI_j(x)\|`, scaled units | IPM: `complementarity_tol` (default `optimality_tol`); SQP: `optimality_tol` |
+| `comp_scl` | complementarity: IPM `max(s_i * lambda_i)` over slack and bound pairs; SQP `max_j \|lambda_j\| * max(0, -cI_j(x))` (one-sided: each multiplier against its row's feasible-side slack), scaled units | IPM: `complementarity_tol` (default `optimality_tol`); SQP: `optimality_tol` |
 | `step` | IPM: inf-norm of the primal step that REACHED this point (`\|x_k - x_(k-1)\|`; `-` on a phase's first row, where IPOPT prints 0: a printed 0 would read as a real zero-length step). SQP: of the step leaving it (`\|p\|`) | |
 | `codes` | per-row flags; engine-specific, below | |
 
