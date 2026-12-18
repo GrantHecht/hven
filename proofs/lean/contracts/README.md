@@ -519,7 +519,7 @@ verified against the code at `ef0cc6796`, in one commit so the re-review can sco
 
 # Oracle contract sheets: IPM driver model
 
-Status: **P0, statements only. UNREVIEWED.** Code pin `d1b883faf` (re-pinned 2026-12-17 from `f651ed1f8`: the six sheets, the P1 statements and the labels file), same column meanings, same
+Status: **P0, statements only. UNREVIEWED.** Code pin `f6d11276a` (re-anchored 2026-12-17 from `d1b883faf`, itself re-pinned from `f651ed1f8`: the six sheets, the P1 statements and the labels file; the re-anchor is recorded below), same column meanings, same
 assertability shapes and the same no-convergence rule as the SQP sheets above. The IPM model's
 P1 (approved) covers the acceptance sub-machines (filter and funnel), the line-search ladder and
 the recovery chain with the driver's post-ladder dispatch. P2–P5 (outer graph, Layer T,
@@ -550,7 +550,7 @@ The P1 statements themselves are in `../notes/ipm-driver-p1-statements.md`.
 | [ipm-driver-v021-hypotheses.md](ipm-driver-v021-hypotheses.md) | not an oracle: the [EMPIRICAL] hypotheses of the v0.2.1 statements (a)–(c) and their tail schemas (added 2026-12-17; not in the total) | 6 | 3 | 3 |
 | **Total** | | **66 (of 72 ids)** | **59** | **7** |
 
-Counts at `d1b883faf` (the six sheets re-pinned 2026-12-17): live rows; the other 6 ids are 3
+Counts at `f6d11276a` (unchanged from `d1b883faf`; the six sheets re-pinned 2026-12-17): live rows; the other 6 ids are 3
 OBSOLETE and 3 SUPERSEDED one-liners (each sheet's triage).
 
 Also here: [ipm-driver-conformance-labels.md](ipm-driver-conformance-labels.md), condition 1's
@@ -558,7 +558,7 @@ LABEL/guard table for the P1 constructors (69 ids, 64 live).
 
 ## Conventions (IPM)
 
-File abbreviations, all at `d1b883faf` (paths unchanged from `f651ed1f8`). The approved design (`ipm-driver-transition-design.md`)
+File abbreviations, all at `f6d11276a` (paths unchanged from `f651ed1f8`). The approved design (`ipm-driver-transition-design.md`)
 writes `S`/`G` for IS/IG; the sheets use IS/IG so they cannot be confused with the SQP sheets' `S`.
 
 | Abbrev. | Path |
@@ -580,12 +580,55 @@ writes `S`/`G` for IS/IG; the sheets use IS/IG so they cannot be confused with t
 | CML / CMK | `CMakeLists.txt` / `cmake/hven_compile_options.cmake` |
 
 - The model fixes `acceptance_mode ∈ {kFilter, kFunnel}` (generic path). The classic/merit fused
-  ladder (IG:1135-1137 at `d1b883faf`) is out of P1, as the design scopes it.
+  ladder (IG:1135-1137 at `f6d11276a`) is out of P1, as the design scopes it.
 - Restoration is a set of **reads** in P1 (active, nested, entries, entry_permitted) and an
   `enter`/`resume` event on the acceptance state. The restoration iterations themselves are P2.
 - `accTest`, `ladder`, `chainRun` and `dispatch` are **transcribed** (not oracles); their state
   is threaded. Nondeterminism lives only in the oracle answers (`Rung`, `SocCorr`, the `Dir`
   outcome bits, the μ-event bit, the dispatch's restoration reads).
+
+## Re-anchor to `f6d11276a` (2026-12-17)
+
+Every IPM code anchor of the sheets, the labels file, the P1 statements, the v0.2.1 statements,
+their hypotheses sheet and the Lean modules `IpmDriverModel`, `IpmDriverStep`,
+`IpmDriverModelProofs`, `IpmDriverStepProofs`, `IpmV021Barrier`, `IpmV021Positivity` and
+`IpmV021Conform` was moved from `d1b883faf` to `f6d11276a`, the 0.2.1 release candidate. The
+IPM code differs by `git diff d1b883faf f6d11276a -- src/ipm include/hven/detail/ipm
+include/hven/detail/barrier` (CI fixes; `62980eda2` the rollback restores `slack_relaxation_`;
+`59a035b63` the soft test runs at the step's barrier parameter under `ipm.line_search_alpha_min`;
+`15df022b0` the watchdog revert and cancel restore the relaxation vector; `c0c9f163f` comments,
+the stale "default off" ones included), plus `include/hven/detail/core/experimental_registry.h`
+(the key's description) and `CHANGELOG.md`. Line numbers were mapped through the diff's hunks;
+every line outside a hunk maps to an identical line (checked for all 16,545 such lines of the ten
+cited files that changed). Each cited range was classified: **unchanged** (same lines, same
+text), **shifted** (same text, new numbers), **changed** (a hunk inside the range; re-read).
+Counts, over 2,186 citations (842 distinct ranges; a list continued onto the next line or past
+a parenthesis counted with its file): 378 unchanged (151 ranges), 1,713 shifted (654), 95 changed
+(37). Files cited that did not change (SA, FA, FU, ISOC, IRS, OPT, OCI, MG, …)
+keep their numbers. The changed ranges, by what changed:
+
+- **Comments only** (meaning unchanged): BM:100-125 (`kSlackMove` a `constexpr`, the same value
+  `2^-39`); IG:1121-1336, 1157-1216, 1177-1216, 1181-1183 and IS:3733-3735, 3742-3743 (the stale
+  "default off" comments, now fixed; also IS:3745-3746); IS:2188-2322, 2218-2322, 2229-2318 (a comment in
+  `try_soft_feasibility_step`); REG:136-299 (the key's description).
+- **The rollback restores the relaxation vector** (F3, `62980eda2`): IS:3904-3963, 3905-3967,
+  3940-3963, 3950-3963 (the restore, IS:3958-3962), IS:6374-6388, 6374-6383 (the commit clears the
+  copy's flag, IS:6375), IS:6444-6496, 6450-6496, 6480-6496 (the commit's relaxation run saves the
+  copy before it relaxes, IS:6485-6491). `capCommit`, `capRollback` and the relaxation run's
+  arithmetic are unchanged: no P1 or (b)/(c) statement reads the relaxation vector's copies.
+- **The watchdog revert and cancel restore it** (F3 widened, `15df022b0`): IG:1623-2183,
+  1623-2182 (the chain), IG:1952-1966, 1952-1970 (arming clears the saved flag, IG:1964),
+  IG:1951-2026 (the watchdog, H-C-PATHS), IG:1985-2010 (the revert restores, IG:2006), IG:2016-2031 (the cancel restores, IG:2027;
+  `restore_slack_relaxation` IG:2033-2043), WD:209-225, 217-225 (`reset()` drops the copy).
+  `chainRun`'s arms and the watchdog machine are unchanged.
+- **The soft test's barrier parameter** (F4, `59a035b63`): IS:5619-6401, 5732-6135, 6003-6118,
+  6022-6118, 6048-6072, 6049-6072, 6055-6064. Under the key the soft step's two primal-dual errors
+  are taken at `soft_mu` = `step_mu` while the governor is in monotone mode (always in scope),
+  where `d1b883faf` read `eval_mu` (TE-10 updated). The dispatch's arms are unchanged;
+  `DispIn.softReduced` is an oracle bit, so no statement changes.
+
+No theorem statement changed. Findings F3 and F4 (`../notes/ipm-driver-v021-statements.md`) are
+recorded as fixed at the pin.
 
 ## IPM design corrections found while writing P0
 
@@ -598,46 +641,46 @@ before P1 transcribes the affected constructor. Details are in the sheets and th
    un-evaluable dispatch (IS:4811) and α := 0. So with extended backtracking on, the committed
    point was evaluated and **rejected**, not "rejected, or un-evaluable" (IpmConformed.lean:35, 173,
    195, 214). The design (§3.4, §8 F-1) already says "tested and rejected".
-   **At `d1b883faf`: obsolete.** Under `ipm.line_search_alpha_min` an exhausted ladder commits nothing (α := 0, IS:5907-5949) and extended backtracking is inert (IG:1866-1867), so no exhaustion commit exists; the merged `Commit` (no `commitFb`) covers the rule.
+   **At `f6d11276a` (re-anchored from `d1b883faf`): obsolete.** Under `ipm.line_search_alpha_min` an exhausted ladder commits nothing (α := 0, IS:5926-5968) and extended backtracking is inert (IG:1867-1868), so no exhaustion commit exists; the merged `Commit` (no `commitFb`) covers the rule.
 2. **Phantom registration (design §1.6.B, §3.1).** On `kkt_exhausted ∧ GoodStep` the ladder runs
    (IS:4616-4643) and may register an accept in the acceptance state before IS:4657-4658 forces
    the verdict false; `inertiaRecenter`/`inertiaEntry` do not undo it. The design's breaker list
    for IU-3 (§3.1, "proved complete") misses it. RULE-LEVEL witness stated in P1.
-   **At `d1b883faf`: still applies, re-anchored.** The ladder on `exhausted ∧ GoodStep` (IS:5555-5590, now with its first-trial corrections, IG:1312-1329) can register an accept before IS:5623-5624 forces the verdict false (KD-6).
+   **At `f6d11276a` (re-anchored from `d1b883faf`): still applies, re-anchored.** The ladder on `exhausted ∧ GoodStep` (IS:5574-5609, now with its first-trial corrections, IG:1313-1330) can register an accept before IS:5642-5643 forces the verdict false (KD-6).
 3. **IF-1 epoch accounting (design §3.2).** A resume that finds `init = false` (F-2) restores the
    stashed reset counter and the next test zeroes it again: an epoch opening the design's list
    (phase, μ-event, Enter) does not contain. The bound `5·(1 + E_μ + Mr) + R` survives because the
    wipe can be charged to the episode's last reset, which made no test (the P1 credit invariant).
-   **At `d1b883faf`: obsolete.** Under the key the filter's clear budget is the phase's and survives μ-events (IG:2554-2556, 2573-2574; SA:213-215), and a resume restores θ_min/θ_max with their flag (SA:197-203); the epoch list and the bound must be re-derived, with returning nested phases outside `Mr` (DP-1).
+   **At `f6d11276a` (re-anchored from `d1b883faf`): obsolete.** Under the key the filter's clear budget is the phase's and survives μ-events (IG:2573-2575, 2592-2593; SA:213-215), and a resume restores θ_min/θ_max with their flag (SA:197-203); the epoch list and the bound must be re-derived, with returning nested phases outside `Mr` (DP-1).
 4. **Un-evaluable rungs (design §1.4).** `L.rungUneval` also sets `first_rejection_iter` (IG:1062)
    but never `theta_at_first_rejection`; an un-evaluable rung 0 therefore disables SOC
    (ISOC:49-56).
-   **At `d1b883faf`: still applies, re-anchored.** IG:1253-1254 set `first_rejection_iter` and never `theta_at_first_rejection`; ISOC:49-56. Now also the merged `no_soc_after_eval_error`.
+   **At `f6d11276a` (re-anchored from `d1b883faf`): still applies, re-anchored.** IG:1254-1255 set `first_rejection_iter` and never `theta_at_first_rejection`; ISOC:49-56. Now also the merged `no_soc_after_eval_error`.
 5. **Entry-counter anchors (design §3.2).** `entries_` also increments at IG:2551 (the nested
    strategy's base `enter_restoration`, not called by the driver: IS:1542-1591) and is zeroed at
    IG:2511 and IG:2578.
-   **At `d1b883faf`: still applies, re-anchored.** Increments IG:3198, 3249, 3378; zeroed IG:3208, 3276; a `returned_` count (IG:3209, 3277; IS:2041) is subtracted by the budget under the key (DP-3).
+   **At `f6d11276a` (re-anchored from `d1b883faf`): still applies, re-anchored.** Increments IG:3217, 3268, 3397; zeroed IG:3227, 3295; a `returned_` count (IG:3228, 3296; IS:2041) is subtracted by the budget under the key (DP-3).
 6. **SOC ignores the post-rollback cap (design §1.6.B).** SOC corrections are FTB-scaled only
    (IG:1475-1478); the step cap of IS:4616-4632 is not re-applied, so a SOC commit can be longer
    than the cap a rollback imposed. Candidate finding, reproduce first.
-   **At `d1b883faf`: obsolete.** Under the key no correction runs on a capped iteration: the capped path bypasses `compute_step` (IS:5555-5576; IG:1106-1112, 1312-1313) and the chain's SOC link is inert (IG:1631-1632) (KD-8).
+   **At `f6d11276a` (re-anchored from `d1b883faf`): obsolete.** Under the key no correction runs on a capped iteration: the capped path bypasses `compute_step` (IS:5574-5595; IG:1106-1112, 1313-1314) and the chain's SOC link is inert (IG:1632-1633) (KD-8).
 7. **F-9, new: the filter's restoration exit reads a restoration-phase φ.** `cur.objective` is
    `φ_l1` (nested) or `φ_prox` (proximal) while active (IS:3545-3547, 3628-3629; IS:1410), and the
    filter's `is_infeasibility_sufficiently_reduced` compares `φ = objective + auxiliary` against
    the true-objective stash and reference (IG:2196-2218). The IS:3546 comment "the exit test
    reads only infeasibility" holds for the funnel (IG:1977-1979) only. HELD-phase consumer.
-   **At `d1b883faf`: still applies to the proximal switch only, re-anchored.** `cur.objective = φ_prox` (IS:4299-4302) meets the filter's exit test (IS:4366-4367; IG:2737-2776); the nested return now reads the original problem's measures (IS:4239-4242).
+   **At `f6d11276a` (re-anchored from `d1b883faf`): still applies to the proximal switch only, re-anchored.** `cur.objective = φ_prox` (IS:4318-4321) meets the filter's exit test (IS:4385-4386; IG:2756-2795); the nested return now reads the original problem's measures (IS:4258-4261).
 8. **Soft step without evaluation.** `try_soft_feasibility_step` returns true without evaluating
    the trial when the current primal-dual error is exactly 0 (IS:1884-1885), so `softStep` can
    commit an unevaluated point. Minor.
-   **At `d1b883faf`: obsolete.** Under the key `curr_pd = 0` no longer short-circuits: the trial is evaluated and tested (IS:2262; TE-10).
+   **At `f6d11276a` (re-anchored from `d1b883faf`): obsolete.** Under the key `curr_pd = 0` no longer short-circuits: the trial is evaluated and tested (IS:2264; TE-10).
 9. **FP regime (design §7.3).** Release builds default to `HVEN_FP_MODE=SAFER_FAST`
    (`-ffast-math -fno-finite-math-only`, CML:125, CMK:286-293, 303); "identical
    `XSL + α·DXSL` arithmetic on the trial and commit sides" is codegen-dependent (contraction).
    See `ipm-floating-point.md`.
-   **At `d1b883faf`: still applies.** CML:125, CMK:286-293, 303 are unchanged.
+   **At `f6d11276a` (re-anchored from `d1b883faf`): still applies.** CML:125, CMK:286-293, 303 are unchanged.
 10. **No numerics after the governor (design §1.6.D `muUpdate.noNumerics`).** When the dense step
    guard's re-run is what leaves no numerics (IS:4501-4504), the governor has already run
    (IS:4395-4415): μ may have moved and a μ-event reset may have fired, unlike the design's
    "kkt_no_numerics → μ unchanged" (KD-4).
-   **At `d1b883faf`: still applies, re-anchored.** A re-run of any of the three guards (IS:5325-5401) can leave no numerics after the governor ran (IS:5117-5171) and after a μ-event reset (IS:5268-5271) (KD-4).
+   **At `f6d11276a` (re-anchored from `d1b883faf`): still applies, re-anchored.** A re-run of any of the three guards (IS:5344-5420) can leave no numerics after the governor ran (IS:5136-5190) and after a μ-event reset (IS:5287-5290) (KD-4).

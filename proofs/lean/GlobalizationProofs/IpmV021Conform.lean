@@ -7,7 +7,7 @@ import GlobalizationProofs.IpmV021Gated
 
 **Status: PROVED; UNREVIEWED.** Statements (c) of `notes/ipm-driver-v021-statements.md`, approved
 2026-12-17 as drafted; `relax_stales_filter` stays a PROVED countermodel (decided 2026-12-17),
-labelled RULE-LEVEL. Code anchors are pinned at `d1b883faf`; the file abbreviations (IS, IG, BM,
+labelled RULE-LEVEL. Code anchors are pinned at `f6d11276a` (re-anchored 2026-12-17 from `d1b883faf`; `contracts/README.md`, IPM section, records the re-anchor); the file abbreviations (IS, IG, BM,
 …) are the statements note's. Kind (A) where a definition transcribes a code expression (each one
 names its anchor), kind (B) otherwise: theorems about the transcription, not claims that a solver
 run does anything.
@@ -16,9 +16,9 @@ run does anything.
 multipliers `y`, the slack multipliers `lam`, the bound multipliers `z`, and the relaxation vector
 `r` (problem data that the measures read, moved only by the tiny-slack relaxation). The code's
 TESTED vector `XSL2` (IG:823) is `tested`; the vector `XSL += alpha*DXSL` before the
-post-processing (IS:6370-6381) is `stepped`; the post-processing is `post = relaxOp ∘ clampOp`:
-the κ_Σ clamps of `apply_bound_dual_step` (IS:6419-6422; WB06 (16)), then `relax_tiny_slacks`
-under `ipm.slack_reset_rule = 2` (IS:6449-6458; BM:100-117; WB06 §3.5). The measures the filter
+post-processing (IS:6401-6412) is `stepped`; the post-processing is `post = relaxOp ∘ clampOp`:
+the κ_Σ clamps of `apply_bound_dual_step` (IS:6450-6453; WB06 (16)), then `relax_tiny_slacks`
+under `ipm.slack_reset_rule = 2` (IS:6480-6496; BM:100-125; WB06 §3.5). The measures the filter
 reads are `theta` (`‖·‖₁` of the constraint block, IG:890) and `phi` (`φ_μ`, IG:870-879).
 
 **What is proved.**
@@ -84,13 +84,13 @@ unchanged. (They were placeholders in a `Conform.Positivity` sub-namespace until
 verbatim the same definitions.)
 
 **Disclosed exceptions (no conformance claimed).** The soft step (finding F1: the κ_Σ clamp
-after R-3 moves the tested multipliers; `NamedExc.soft` stays free; finding F4 is a defect at
-`d1b883faf`); the commits from a RESTORED point (finding F3, widened 2026-12-17): the non-finite
-rollback (IS:3939-3943, snapshot IS:6346), the watchdog revert (IG:1993-2000) and the watchdog
-cancel (IG:2018-2020) restore `XSL` and `z` from a snapshot (the watchdog's taken at
-IG:1958-1960) but not `slack_relaxation_` (`r`), a defect at `d1b883faf` on all three paths
-(fixed in `62980eda2` (rollback) and `15df022b0` (watchdog revert/cancel)); the model is of the
-FIXED code, in which each of them restores `r` and so ENDS a stretch (`stretch_clamp_only`); the
+after R-3 moves the tested multipliers; `NamedExc.soft` stays free; finding F4 was a defect at
+`d1b883faf`, fixed at `59a035b63`); the commits from a RESTORED point (finding F3, widened 2026-12-17): the non-finite
+rollback (IS:3953-3957, snapshot IS:6377), the watchdog revert (IG:1997-2004) and the watchdog
+cancel (IG:2024-2026) restore `XSL` and `z` from a snapshot (the watchdog's taken at
+IG:1959-1961) but not `slack_relaxation_` (`r`) at `d1b883faf`, a defect on all three paths (fixed in
+`62980eda2` (rollback) and `15df022b0` (watchdog revert/cancel); at the pin `f6d11276a` each
+restores `r`, IS:3958-3962, IG:2006, 2027); the model is of the FIXED code, the pinned one, in which each of them restores `r` and so ENDS a stretch (`stretch_clamp_only`); the
 watchdog relaxed step (`NamedExc.relax`, untested by design); the tiny step (untested by design,
 WB06 §3.9; `tiny_conform` identifies its point only).
 
@@ -104,11 +104,11 @@ relaxation's target `μ/λ` does; see `stepped`. The tail schemas assume the und
 `CodeLadder` and `CodeLadderK` require `pre = stepped …`). NOT covered:
 `ipm.line_search_alpha_min` off and the classic merit path. [EMPIRICAL] H-C-PATHS: the
 statements note's C4 table is every path to the commit, and C1 is every read of the measures (a
-row of `contracts/ipm-driver-v021-hypotheses.md`, checked by grep at `d1b883faf`).
+row of `contracts/ipm-driver-v021-hypotheses.md`, checked by grep at `d1b883faf` and re-checked over the diff to `f6d11276a`).
 
 **Rule 7 gaps (exact reals throughout).** IFP-3: the trial's and the commit's
 `x + fl(alpha·DXSL)` are the same expression, but under `-ffast-math` contraction their bits are
-not guaranteed equal in Release (IG:823 / IS:6370). The model's `α·d` is the code's
+not guaranteed equal in Release (IG:823 / IS:6401). The model's `α·d` is the code's
 `fl(alpha·fl(α^max·d))`. Relax's θ identity holds in ℝ only: in IEEE, `r += target − S` then
 `g + S − r` round differently. φ's `log` is `std::log`. The filter test's margins are FP
 (IFP-12). These gaps apply to every theorem below that is read against the code.
@@ -122,7 +122,7 @@ namespace Conform
 
 open IpmV021 IpmV021.LSTerm
 
-/-- The relaxation leaves a slack at or above `smin` unchanged (BM:100-117). -/
+/-- The relaxation leaves a slack at or above `smin` unchanged (BM:100-125). -/
 private theorem relaxSlack_of_ge {μ lam smin mv s : ℝ} (h : smin ≤ s) :
     Positivity.relaxSlack μ lam smin mv s = s := by
   unfold Positivity.relaxSlack
@@ -159,10 +159,10 @@ def tested (αmax αz alpha : ℝ) (P : Pt n m p q) (d : Dir n m p q) : Pt n m p
   ⟨P.x + (alpha * αmax) • d.dx, P.s + (alpha * αmax) • d.ds, P.y + (alpha * αmax) • d.dy,
    P.lam + (alpha * αz) • d.dlam, P.z, P.r⟩
 
-/-- The code's vector BEFORE `post` (IS:6370-6381): `lam`, `z` undamped at `αz` when
+/-- The code's vector BEFORE `post` (IS:6401-6412): `lam`, `z` undamped at `αz` when
 `alpha > 0`. This hard-codes `ipm.undamped_bound_multiplier_step` ON (the default): with the key
 off the code commits the damped multipliers `lam + alpha·αz·dlam`, `z + alpha·αz·dz`
-(IS:6367-6379, 6421), so the commit is NOT `post (stepped …)`. The damped vector differs from
+(IS:6398-6410, 6452), so the commit is NOT `post (stepped …)`. The damped vector differs from
 `stepped` only in `lam` and `z`. Something downstream does read `λ`: the relaxation's target is
 `μ/λ` (`Positivity.relaxSlack`, at the clamped `λ`), so with the key off a relaxed commit's `s`
 and `r` can differ from those of `post (stepped …)`. The measure statements (`commit_conform`,
@@ -177,15 +177,15 @@ noncomputable def stepped (αmax αz alpha : ℝ) (P : Pt n m p q) (d : Dir n m 
    P.lam + (if 0 < alpha then αz else 0) • d.dlam, P.z + (if 0 < alpha then αz else 0) • d.dz,
    P.r⟩
 
-/-- The κ_Σ clamps (IS:6419-6422, IS:720-724; WB06 (16)): `lam` against the slack `s` of the
+/-- The κ_Σ clamps (IS:6450-6453, IS:720-724; WB06 (16)): `lam` against the slack `s` of the
 point, `z` against the bound distances `dist` at the point (the new `x`). Exact reals (rule 7). -/
 noncomputable def clampOp (κ μc : ℝ) (dist : Pt n m p q → Fin q → ℝ) (P : Pt n m p q) :
     Pt n m p q :=
   { P with lam := fun i => Positivity.kSigmaClamp κ μc (P.s i) (P.lam i),
            z := fun k => Positivity.kSigmaClamp κ μc (dist P k) (P.z k) }
 
-/-- The tiny-slack relaxation (IS:6449-6458; BM:100-117; WB06 §3.5), when `on`: each slack is
-raised by `relaxSlack` and the relaxation vector moves by the same amount (BM:112-113). Exact
+/-- The tiny-slack relaxation (IS:6480-6496; BM:100-125; WB06 §3.5), when `on`: each slack is
+raised by `relaxSlack` and the relaxation vector moves by the same amount (BM:120-121). Exact
 reals (rule 7). -/
 noncomputable def relaxOp (on : Bool) (μ smin mv : ℝ) (P : Pt n m p q) : Pt n m p q :=
   if on then
@@ -193,7 +193,7 @@ noncomputable def relaxOp (on : Bool) (μ smin mv : ℝ) (P : Pt n m p q) : Pt n
     { P with s := s', r := fun i => P.r i + (s' i - P.s i) }
   else P
 
-/-- `post = relax ∘ clamp` (C5: the clamp at IS:6421 runs before relax at IS:6449). -/
+/-- `post = relax ∘ clamp` (C5: the clamp at IS:6452 runs before relax at IS:6480). -/
 noncomputable def post (κ μc μ smin mv : ℝ) (on : Bool) (dist : Pt n m p q → Fin q → ℝ) :
     Pt n m p q → Pt n m p q :=
   relaxOp on μ smin mv ∘ clampOp κ μc dist
@@ -245,7 +245,7 @@ private theorem post_fields (κ μc μ smin mv : ℝ) (on : Bool) (dist : Pt n m
 theorem post_x : (post κ μc μ smin mv on dist P).x = P.x :=
   (post_fields κ μc μ smin mv on dist P).1
 
-/-- `post` keeps θ exactly: relax moves `s` and `r` by the same amount per row (C5, BM:112-113),
+/-- `post` keeps θ exactly: relax moves `s` and `r` by the same amount per row (C5, BM:120-121),
 so `g + s − r` is unchanged. Exact reals: in IEEE the two roundings differ (rule 7). -/
 theorem post_theta {ceq : (Fin n → ℝ) → Fin p' → ℝ} {g : (Fin n → ℝ) → Fin m → ℝ} :
     theta ceq g (post κ μc μ smin mv on dist P) = theta ceq g P := by
@@ -332,8 +332,8 @@ theorem stepped_eq_tested_xs : (stepped αmax αz alpha P d).x = (tested αmax �
 
 /-- **(c)** The committed point is `post` of the tested step. Its θ equals the tested θ, and its
 φ_μ is at most the tested φ_μ: the tested side at the old relaxation `r`, the committed side at
-the committed `r' ≥ r` (C6). Code: the test IG:811-891, the commit IS:6370-6381, `post`
-IS:6419-6458, all @ `d1b883faf`. Exact reals (rule 7: IFP-3, the absolute α, relax's θ identity,
+the committed `r' ≥ r` (C6). Code: the test IG:811-891, the commit IS:6401-6412, `post`
+IS:6450-6496, all @ `f6d11276a`. Exact reals (rule 7: IFP-3, the absolute α, relax's θ identity,
 `std::log`, the FP filter margins). -/
 theorem commit_conform (hμ : 0 ≤ μ) (hs : Positivity.PosV (tested αmax αz alpha P d).s)
     (hmv : 0 < mv) :
@@ -364,7 +364,7 @@ end Proper
 
 /-- The concrete `D.trial` of the merged model (`LSData`, Core.lean:69). Absolute α,
 `αtop = αmax`, relative `α / αmax P` (C3: the code's ladder `alpha` is relative, the absolute
-step is `alpha·α^max`, IG:1185-1213). Exact reals (rule 7: the model's `α·d` is the code's
+step is `alpha·α^max`, IG:1186-1214). Exact reals (rule 7: the model's `α·d` is the code's
 `fl(alpha·fl(α^max·d))`). -/
 noncomputable def ipmLS (meas : Pt n m p q → Meas) (model : Pt n m p q → ℝ → ℝ)
     (dir : Pt n m p q → Dir n m p q) (αmax αz : Pt n m p q → ℝ)
@@ -410,7 +410,7 @@ theorem ipmLS_rung_conform_eq (α : ℝ)
   commit_conform_eq (κ := κ) (μc := μc) (mv := mv) (dist := dist) hno
 
 /-- Tiny step: `NamedExc.tiny`'s target `D.trial x (αtop x)` is the code's `alpha = 1` commit
-(IG:1262-1270). Untested by design (WB06 §3.9); no conformance claimed. Exact reals (rule 7). -/
+(IG:1263-1271). Untested by design (WB06 §3.9); no conformance claimed. Exact reals (rule 7). -/
 theorem tiny_conform {meas : Pt n m p q → Meas} {postP : Pt n m p q → Pt n m p q}
     (hαmax : 0 < αmax P) :
     (ipmLS meas model dir αmax αz postP).trial P (αmax P) =
@@ -420,7 +420,7 @@ theorem tiny_conform {meas : Pt n m p q → Meas} {postP : Pt n m p q → Pt n m
 
 /-- The SOC instance of the merged `SocRule`: the corrected point `l` is
 `postP (stepped (αsoc P l) (αzsoc P l) 1 P (dsoc P l))` (the early SOC accept commits
-`DXSL := dxsl_soc`, `alpha := 1`, then `post`; IG:1317-1328, 1757-1763, 1792-1804, 1571-1579). -/
+`DXSL := dxsl_soc`, `alpha := 1`, then `post`; IG:1318-1329, 1758-1764, 1793-1805, 1572-1580). -/
 noncomputable def ipmSoc (pmax : ℕ) (κsoc : ℝ) (αsoc αzsoc : Pt n m p q → ℕ → ℝ)
     (dsoc : Pt n m p q → ℕ → Dir n m p q) (postP : Pt n m p q → Pt n m p q)
     (ev : Pt n m p q → Prop) : SocRule (Pt n m p q) :=
@@ -439,7 +439,7 @@ theorem soc_conform {pmax : ℕ} {κsoc : ℝ} {αsoc αzsoc : Pt n m p q → �
 
 /-- Nested return: re-anchoring changes only `y`, `lam`, `z`, so the outer test's measures at
 `(x_R, s_R)` are the committed point's (`Commit.restore`'s `hm`, `hp` read the tested values;
-IS:4236-4275, 2136-2150, 1926-2043; IG:2737-2775). Exact reals (rule 7). -/
+IS:4255-4294, 2136-2150, 1926-2043; IG:2756-2794). Exact reals (rule 7). -/
 theorem restore_conform {reanchor : Pt n m p q → Pt n m p q} {Q : Pt n m p q}
     (hre : ∀ Q, (reanchor Q).x = Q.x ∧ (reanchor Q).s = Q.s ∧ (reanchor Q).r = Q.r) :
     theta ceq g (reanchor Q) = theta ceq g Q ∧ phi f B μ (reanchor Q) = phi f B μ Q := by
@@ -465,7 +465,7 @@ private theorem relaxOp_theta {on : Bool} {μ smin mv : ℝ} {ceq : (Fin n → �
 makes a point's own stored filter entry over-state its φ_μ by more than the margin `γ_φ θ`, with
 θ unchanged and positive: the re-measured point `relaxOp true …` lies below the φ-side of the
 open region `{θ' > (1−γ_θ)θ, φ' > φ − γ_φθ}` stored for it, so it passes its own entry. The
-filter is not re-measured at a relaxation (C6; no acceptance call after IS:6456). Class:
+filter is not re-measured at a relaxation (C6; no acceptance call after IS:6494). Class:
 RULE-LEVEL (about the measures and the acceptance rule only; the shipped-scale numbers are in
 finding F5).
 
@@ -520,7 +520,7 @@ section Framing
 variable {κ μc μ smin mv : ℝ} {on : Bool} {dist : Pt n m p q → Fin q → ℝ}
 
 /-- The relaxation fires at a commit whose pre-`post` vector is `S`: the branch is on (rule 2,
-outside a nested phase, `alpha > 0`, IS:6449-6458) and some slack is below `smin`. -/
+outside a nested phase, `alpha > 0`, IS:6480-6496) and some slack is below `smin`. -/
 def RelaxFires (on : Bool) (smin : ℝ) (S : Pt n m p q) : Prop :=
   on = true ∧ ∃ i, S.s i < smin
 
@@ -568,13 +568,13 @@ and `r` is constant.
 at commit `k` in exactly two ways, and the window excludes both:
 * a relaxation fires (`post` moves `r`): excluded by `hno`;
 * the pre-`post` vector carries a different `r` from the current point's: excluded by `hpre`.
-  In the code this is a commit from a RESTORED point. A non-finite rollback (IS:3939-3943,
-  snapshot IS:6346), a watchdog revert (IG:1993-2000) and a watchdog cancel (IG:2018-2020)
-  restore `XSL` and `z` from a snapshot (the watchdog's is taken at IG:1958-1960). At `d1b883faf`
-  none of them restores `slack_relaxation_` (finding F3, a defect at `d1b883faf`), so `hpre`
-  holds there at those commits, but the restored point's θ is then measured against the advanced
-  `r`. In the fixed code (fixed in `62980eda2` (rollback) and `15df022b0` (watchdog
-  revert/cancel)) each of them restores `r` with `XSL`, so `hpre` fails at such a commit when a
+  In the code this is a commit from a RESTORED point. A non-finite rollback (IS:3953-3957,
+  snapshot IS:6377), a watchdog revert (IG:1997-2004) and a watchdog cancel (IG:2024-2026)
+  restore `XSL` and `z` from a snapshot (the watchdog's is taken at IG:1959-1961). At `d1b883faf`
+  none of them restored `slack_relaxation_` (finding F3, a defect there), so `hpre` held at
+  those commits, but the restored point's θ was measured against the advanced `r`. In the fixed
+  code, the pin `f6d11276a` (fixed in `62980eda2` (rollback) and `15df022b0` (watchdog
+  revert/cancel); IS:3958-3962, IG:2006, 2027), each of them restores `r` with `XSL`, so `hpre` fails at such a commit when a
   relaxation fired since the snapshot, and the stretch ENDS there.
   A restoring commit with no relaxation since its snapshot keeps `r` and stays inside the
   stretch. Exact reals (rule 7). -/
@@ -818,11 +818,11 @@ private theorem test_ev {meas : Pt n m p q → Meas} {μ κ μc smin mv : ℝ}
 `x` (filter `F`) to filter `F'` is a ladder accept at the relative rung `r^j` (C3: absolute
 `α^max·r^j`), the first rung or at or above `α_min`, every earlier rung rejected, accepted
 f-type (filter kept) or h-type (filter augmented by the open region of `x`); every verdict is
-read on `Dt` (the TESTED point, `testLS`); `pre` is the vector before `post` (IS:6370-6381).
+read on `Dt` (the TESTED point, `testLS`); `pre` is the vector before `post` (IS:6401-6412).
 The plain `Commit` has no evaluability: a rung the code rejects as un-evaluable but the merged
 test would accept violates this premise (the gated rows read evaluability, `AccG`).
 `pre = stepped …` hard-codes `ipm.undamped_bound_multiplier_step` ON (see `stepped`). Code: the
-ladder IG:1185-1290, the commit IS:6370. Exact reals (rule 7). -/
+ladder IG:1186-1291, the commit IS:6401. Exact reals (rule 7). -/
 def CodeLadder (P : FilterParams) (η r : ℝ) (Dt : LSData (Pt n m p q))
     (αmax αz αmin : Pt n m p q → ℝ) (dir : Pt n m p q → Dir n m p q) (x : Pt n m p q)
     (F F' : Set (ℝ × ℝ)) (pre : Pt n m p q) : Prop :=
@@ -839,8 +839,8 @@ relative rung `r^j` by the gated, evaluable test `AccG` (WB06 A-5.4), the first 
 above `α_min`, every earlier rung rejected by it; the filter is kept iff the keep test `Kt` holds
 on the accepted trial; every verdict is read on `Dt` (the TESTED point). `pre = stepped …`
 hard-codes `ipm.undamped_bound_multiplier_step` ON (see `stepped`). Code: the ladder
-IG:1185-1290, the A-7 verdict and the augmentation `filter_acceptance.h` (C1 of the statements
-note), the commit IS:6370. Exact reals (rule 7). -/
+IG:1186-1291, the A-7 verdict and the augmentation `filter_acceptance.h` (C1 of the statements
+note), the commit IS:6401. Exact reals (rule 7). -/
 def CodeLadderK (P : FilterParams) (η θmin r : ℝ) (S : SocRule (Pt n m p q))
     (Dt : LSData (Pt n m p q)) (Kt : FSt (Pt n m p q) → ℝ → Pt n m p q → Prop)
     (αmax αz αmin : Pt n m p q → ℝ) (dir : Pt n m p q → Dir n m p q) (x : Pt n m p q)

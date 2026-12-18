@@ -5,12 +5,12 @@ import GlobalizationProofs.IpmStepRules
 
 **Status: PROVED; UNREVIEWED.** Statements (b) of `notes/ipm-driver-v021-statements.md`, approved
 2026-12-17 as drafted, with one decision on the τ rounding gap (disclosed below as gap (ii)). Code
-anchors are pinned at `d1b883faf`; the file abbreviations (IS, IG, BM, OCC, REG, IMPL, …) are the
+anchors are pinned at `f6d11276a` (re-anchored 2026-12-17 from `d1b883faf`; `contracts/README.md`, IPM section, records the re-anchor); the file abbreviations (IS, IG, BM, OCC, REG, IMPL, …) are the
 statements note's. Kind (A) where a definition transcribes a code expression (each one names its
 anchor), kind (B) otherwise: theorems about the transcription, not claims that a solver run does
 anything.
 
-**Setting.** `ipm.slack_reset_rule = 2` (the default, REG:280; resolved to 0 only under
+**Setting.** `ipm.slack_reset_rule = 2` (the default, REG:281; resolved to 0 only under
 `kClassicMerit` with the key unset, OCC:143, :156-157). Under rule 2 the residual completion
 writes only `g + S − relax` and never `S` (BM:84-90), so the rule-0 results of `IpmSlackReset`
 (the per-trial reset) do not apply: positivity of the stored slack must come from the
@@ -20,20 +20,20 @@ fraction-to-boundary rule and the tiny-slack relaxation alone.
 slack multipliers `lam` (`λ_I`), the bound multipliers `z`, and the bound distances `d` (one per
 bound multiplier). `Inv` is componentwise positivity of all four. `PStep` has one constructor per
 committed write of the default search (the statements note's B1–B3):
-* `step`: the fraction-to-boundary commit (B1.2, B2.2-3, B3.2-3; IS:6370-6381, the caps
+* `step`: the fraction-to-boundary commit (B1.2, B2.2-3, B3.2-3; IS:6401-6412, the caps
   IG:972-1055; WB06 (14c), (15a)-(15b)), followed by the κ_Σ clamps at `μc` against the NEW `s`
-  and `d` (IS:6419-6422 → IS:711-743; WB06 (16));
+  and `d` (IS:6450-6453 → IS:711-743; WB06 (16));
 * `stepNC` (added 2026-12-17): the same commit with `ipm.slack_multiplier_clamp` OFF: `λ_I` is
   not clamped (`clamp_slack_mults` false, IS:646-647), `z` is stepped and clamped when bounds
-  exist; with no bounds as well, `apply_bound_dual_step` does not run at all (IS:6416-6417),
+  exist; with no bounds as well, `apply_bound_dual_step` does not run at all (IS:6447-6448),
   which is `stepNC` at `q = 0` (the `z` and `d` blocks are empty);
-* `relax`: the tiny-slack relaxation (B1.3; IS:6449-6458, BM:100-117; WB06 §3.5);
+* `relax`: the tiny-slack relaxation (B1.3; IS:6480-6496, BM:100-125; WB06 §3.5);
 * `entry`: the nested entry `min(·, ρ)` (B2.4, B3.4; IS:1802-1811);
 * `exit`: the nested return (B2.5, B3.5; IS:1926-2043), from entry values `le`, `ze`;
 * `revert`: a rollback or a phase re-init to a state the invariant holds at (B1.4, B1.5;
-  IS:3939-3943, IS:8624). Its premise `Inv` of the target is discharged from the run for a return
+  IS:3953-3957, IS:8662). Its premise `Inv` of the target is discharged from the run for a return
   to an earlier index by `prun_inv_revert` (the non-finite rollback, the watchdog revert
-  IG:1993-2000 and the watchdog cancel IG:2018-2020).
+  IG:1997-2004 and the watchdog cancel IG:2024-2026).
 
 **What is proved.**
 * The helpers: `kSigmaClamp_pos` (the clamp is positive for ANY input `z`), `kSigmaClamp_mem`
@@ -52,7 +52,7 @@ committed write of the default search (the statements note's B1–B3):
   note says `exit`'s `hle`/`hze` are discharged "by `prun_inv` at the entry index (strong
   induction)": to build the `exit` step at index `N` one needs `Inv` at the entry index `j ≤ N`
   from the steps BEFORE `N` alone, which is the prefix form. (2) `s_min = eps·min(1, step_mu)`
-  (IS:6449-6458) varies with the barrier parameter, so the code's run is a run of
+  (IS:6480-6496) varies with the barrier parameter, so the code's run is a run of
   `PStep (τ k) κ ρ (smin k) mv`, not of one fixed `smin`. `prun_inv` (fixed `smin`, as approved)
   is the special case.
 * Added 2026-12-17 (review fix round): the constructor `stepNC` (`ipm.slack_multiplier_clamp`
@@ -65,16 +65,16 @@ committed write of the default search (the statements note's B1–B3):
 `ipm.slack_multiplier_clamp` either way (on: `step`; off: `stepNC`, `λ_I` unclamped and its
 positivity read off `hl` through (15b); restated 2026-12-17: the earlier text read the key-off
 commit as a `step` instance, which it is not, since the clamp does not run on `λ_I`, IS:646-647,
-nor at all without bounds, IS:6416-6417); the monotone key either way (`μc > 0` is all that is
+nor at all without bounds, IS:6447-6448); the monotone key either way (`μc > 0` is all that is
 used); `ipm.unit_multiplier_start` either way; `restoration_mode` `kL1Nested` or `kOff`; the step
 rule `kEqualityMultipliersPrimal` or `kAllMinimum` (`block_min_safe`); `watchdog` on, whose revert
-(IG:1993-2000) and cancel (IG:2018-2020) return to the snapshot (IG:1958-1960) of an earlier
+(IG:1997-2004) and cancel (IG:2024-2026) return to the snapshot (IG:1959-1961) of an earlier
 committed state, `prun_inv_revert` (the revert's zero-step commit, the clamp at `alpha = 0`, is a
 `step` or `stepNC` from that state with `a = az = 0`). [EMPIRICAL] H-B-WRITES:
 B1–B3 list every write of `s`, `λ_I`, `z`, `d` under the covered settings, and each is an
 instance of a `PStep` constructor, or a return to an earlier committed state (checked by grep
-of IS and IG at `d1b883faf`; the row H-B-WRITES of `contracts/ipm-driver-v021-hypotheses.md`
-asserts `Inv` at IS:6459 in the test build).
+of IS and IG at `d1b883faf`, re-checked over the diff to `f6d11276a`, which adds no write of these; the row H-B-WRITES of `contracts/ipm-driver-v021-hypotheses.md`
+asserts `Inv` at IS:6497 in the test build).
 
 **Rule 7 gaps (exact reals throughout; these apply to every theorem below that is read against
 the code).**
@@ -85,12 +85,12 @@ the code).**
   in ℝ, but in IEEE `fl(1 − μ) = 1` once `μ < 2^-54 ≈ 5.6e-17` (round to nearest). μ never falls
   below `μ_flo = min(max(min(tolerances)/11, barrier_min), barrier_max)` (A3 of the note), so this
   needs BOTH tolerances below about `6.1e-16` (`11·2^-54`) AND `barrier_min < 2^-54` (default
-  `1e-12`, the clamp at IG:2913; lowered under `ipm.gradient_scaling`, CTX:241-246). At the
+  `1e-12`, the clamp at IG:2932; lowered under `ipm.gradient_scaling`, CTX:243-248). At the
   defaults it cannot happen (corrected 2026-12-17: the earlier text gave `1.2e-15` and omitted
   `barrier_min`). Then the margin `(1 − τ)s` is 0 and
   IEEE positivity of `s + α ds` is NOT implied. Outside a nested phase `relax` restores it at the
   commit (`relaxSlack_ge` works from ANY input; the min/max are exact and `s_min ≥ DBL_MIN`,
-  BM:104-106). **Registered v0.2.4 item** (not a release item): cap `τ` at `1 − eps`, or refuse
+  BM:112-114). **Registered v0.2.4 item** (not a release item): cap `τ` at `1 − eps`, or refuse
   such tolerances.
 * **The nested-phase gap.** Inside a nested phase no relaxation runs, so under (ii) nothing
   restores `s`: the gap is OPEN there, as it is for the trial's `log(S)` at every rung before
@@ -101,12 +101,12 @@ the code).**
   the multipliers.
 * **(iv) Same bits at trial and commit.** The trial's `s + α ds` and the commit's are the same
   expression; their bitwise equality under contraction is `contracts/ipm-floating-point.md`
-  IFP-3 (re-anchored: IG:823, IS:6370).
+  IFP-3 (re-anchored: IG:823, IS:6401).
 
 **Not covered.** The elastic pairs `(n, p, z_n, z_p)` of a nested phase (their caps join
 `Smax`/`Lmax`, IG:1031-1034, but their own commit and re-centre are not modelled); the bound
 distance `d` under the proximal restoration's prox term; the far-slack multiplier recovery
-(BM:145-154; it changes `dλ` BEFORE the caps, IS:5441 then :5584, so it is covered implicitly);
+(BM:153-162; it changes `dλ` BEFORE the caps, IS:5460 then :5584, so it is covered implicitly);
 rules 0 and 1; the equality multipliers (free sign, `IpmStepRules.eqmult_sign_unprotected`).
 
 **Reused merged results.** `IpmStepRules.ftbAlpha`, `ftb_keeps_positive`, `block_min_safe`,
@@ -131,7 +131,7 @@ def PosV {n : ℕ} (v : Fin n → ℝ) : Prop := ∀ i, 0 < v i
 reals (rule 7: gap (iii)). -/
 noncomputable def kSigmaClamp (κ μ d z : ℝ) : ℝ := max (min z (κ * μ / d)) (μ / (κ * d))
 
-/-- BM:100-117 (WB06 §3.5): the tiny-slack raise, one component. Exact reals (rule 7: gaps (ii),
+/-- BM:100-125 (WB06 §3.5): the tiny-slack raise, one component. Exact reals (rule 7: gaps (ii),
 (iii)). -/
 noncomputable def relaxSlack (μ lam smin mv s : ℝ) : ℝ :=
   if s < smin then min (max (μ / lam) smin) (max s 0 + mv) else s
@@ -154,7 +154,7 @@ theorem kSigmaClamp_mem {κ μ d : ℝ} (hκ : 1 ≤ κ) (hμ : 0 < μ) (hd : 0 
   exact ⟨le_max_right _ _, max_le (min_le_right _ _) hb⟩
 
 /-- The relaxed slack is at least `min(smin, mv) > 0` from ANY input `s`, including `s ≤ 0`
-(BM:100-117; WB06 §3.5). This is what restores positivity at a commit outside a nested phase
+(BM:100-125; WB06 §3.5). This is what restores positivity at a commit outside a nested phase
 under gap (ii). Exact reals (rule 7: the min/max are exact in IEEE; `μ/λ` is gap (iii)). -/
 theorem relaxSlack_ge {smin mv : ℝ} (hsmin : 0 < smin) (hmv : 0 < mv) (μ lam s : ℝ) :
     min smin mv ≤ relaxSlack μ lam smin mv s ∧ 0 < relaxSlack μ lam smin mv s := by
@@ -209,7 +209,7 @@ inductive PStep {m q : ℕ} (τ κ ρ smin mv : ℝ) : PSt m q → PSt m q → P
   /-- B1.2/B2.2/B3.2-3 with `ipm.slack_multiplier_clamp` OFF (added 2026-12-17): `λ_I` keeps
   its fraction-to-boundary step unclamped (`clamp_slack_mults` false, IS:646-647); `z` is stepped
   and clamped at `μc` against the NEW `d` when bounds exist (IS:660-729); with no bounds,
-  `apply_bound_dual_step` does not run (IS:6416-6417), which is this constructor at `q = 0`. -/
+  `apply_bound_dual_step` does not run (IS:6447-6448), which is this constructor at `q = 0`. -/
   | stepNC (st : PSt m q) (ds dlam : Fin m → ℝ) (dz dd : Fin q → ℝ) (a az μc : ℝ)
       (ha0 : 0 ≤ a) (ha1 : a ≤ 1) (haz0 : 0 ≤ az) (haz1 : az ≤ 1) (hμc : 0 < μc)
       (hs : ∀ i, a ≤ ftbAlpha τ (st.s i) (ds i)) (hd : ∀ k, a ≤ ftbAlpha τ (st.d k) (dd k))
@@ -239,7 +239,7 @@ inductive PStep {m q : ℕ} (τ κ ρ smin mv : ℝ) : PSt m q → PSt m q → P
 `ipm.slack_reset_rule = 2` preserves the positivity of `s`, `λ_I`, `z` and `d`. The
 fraction-to-boundary rule keeps `s` and `d` positive (`block_min_safe`); the κ_Σ clamp keeps the
 multipliers positive whatever their pre-clamp sign (`kSigmaClamp_pos`); the relaxation keeps `s`
-positive from any input (`relaxSlack_ge`). Code: B1–B3 of the note @ `d1b883faf`. Exact reals
+positive from any input (`relaxSlack_ge`). Code: B1–B3 of the note @ `f6d11276a`. Exact reals
 (rule 7: gaps (i)-(iv); under gap (ii) the `step` case is NOT implied in IEEE, and inside a
 nested phase nothing restores it). -/
 theorem pstep_inv {m q : ℕ} {τ κ ρ smin mv : ℝ} (hτ0 : 0 < τ) (hτ1 : τ < 1) (hκ : 0 < κ)
@@ -277,7 +277,7 @@ theorem pstep_inv {m q : ℕ} {τ κ ρ smin mv : ℝ} (hτ0 : 0 < τ) (hτ1 : �
 
 /-- **Addition: the prefix form, with `τ` and `smin` per iteration.** If the first `N`
 transitions of a run are committed transitions (at the iteration's own `τ k ∈ (0,1)` and
-`s_min k = eps·min(1, step_mu) > 0`, IS:6449-6458), the invariant holds at every index `≤ N`.
+`s_min k = eps·min(1, step_mu) > 0`, IS:6480-6496), the invariant holds at every index `≤ N`.
 This is the form that discharges `exit`'s `hle`/`hze` (the entry values are a committed state's
 multipliers, copied BEFORE the entry clamp, IS:1786-1792 before :1800): at the exit index `N`
 the entry index `j ≤ N` is covered by the steps before `N` alone (strong induction). Exact reals
@@ -298,10 +298,10 @@ theorem prun_inv_upto {m q : ℕ} {τ smin : ℕ → ℝ} {κ ρ mv : ℝ} (hτ0
 committed transition FROM an earlier index `j ≤ k` (the ordinary step is `j = k`), or a return to
 the state at an earlier index `j ≤ k`, keeps the invariant at every index. This discharges from
 the run what `PStep.revert` takes as a premise (`Inv` of its target), as `prun_inv_upto`
-discharges `exit`'s `hle`/`hze`: the non-finite rollback (IS:3939-3943) returns to the vector
-snapshotted at IS:6346 and steps from it with a capped direction (IS:5562-5565); the watchdog
-revert (IG:1993-2000) and the watchdog cancel (IG:2018-2020) return to the snapshot taken at
-IG:1958-1960, the revert then committing a zero step (a `step` or `stepNC` from it with
+discharges `exit`'s `hle`/`hze`: the non-finite rollback (IS:3953-3957) returns to the vector
+snapshotted at IS:6377 and steps from it with a capped direction (IS:5581-5584); the watchdog
+revert (IG:1997-2004) and the watchdog cancel (IG:2024-2026) return to the snapshot taken at
+IG:1959-1961, the revert then committing a zero step (a `step` or `stepNC` from it with
 `a = az = 0`). Each target is an earlier committed state, whose `Inv` the run gives (strong
 induction). Exact reals (rule 7: gaps (i)-(iv)). -/
 theorem prun_inv_revert {m q : ℕ} {τ smin : ℕ → ℝ} {κ ρ mv : ℝ} (hτ0 : ∀ k, 0 < τ k)
@@ -327,7 +327,7 @@ theorem prun_inv_revert {m q : ℕ} {τ smin : ℕ → ℝ} {κ ρ mv : ℝ} (h�
 /-- **(b), a run.** A run of committed transitions, with `τ` per iteration (`τ k ∈ (0,1)`, B4;
 the note's final signature), keeps the invariant at every index: the stored slacks, the slack
 multipliers, the bound multipliers and the bound distances stay positive without the per-trial
-reset. Code: B1–B5 of the note @ `d1b883faf`. Exact reals (rule 7: gaps (i)-(iv); the run's
+reset. Code: B1–B5 of the note @ `f6d11276a`. Exact reals (rule 7: gaps (i)-(iv); the run's
 `smin` varies with `step_mu` in the code, see `prun_inv_upto`). -/
 theorem prun_inv {m q : ℕ} {τ : ℕ → ℝ} {κ ρ smin mv : ℝ} (hτ0 : ∀ k, 0 < τ k)
     (hτ1 : ∀ k, τ k < 1) (hκ : 0 < κ) (hρ : 0 < ρ) (hsmin : 0 < smin) (hmv : 0 < mv)

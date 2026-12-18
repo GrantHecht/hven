@@ -5,7 +5,7 @@ import GlobalizationProofs.IpmDriverModelProofs
 # IPM driver model, P1: the ladder, cap, chain, dispatch and commit-census theorems
 
 **Status: PROVED; UNREVIEWED.** The §4 items of `notes/ipm-driver-p1-statements.md` (pin
-`d1b883faf`) that live on the definitions of `IpmDriverStep`: items (13)–(18), (20), (21),
+`f6d11276a`) that live on the definitions of `IpmDriverStep`: items (13)–(18), (20), (21),
 (24)–(28), (30), (31), (35)–(38) and the consistency model (40), twenty theorems. With the
 seventeen of `IpmDriverModelProofs` they are the 37 of §4. Each carries its §4 signature verbatim,
 except for hypotheses dropped (all dated 2026-12-17). Five are dropped because the proofs do not read
@@ -19,7 +19,7 @@ strengthened (the SOC clause's watchdog and cap guards, no ladder event without 
 one θ outside a nested phase): of the §4 proofs only (40)'s changed for it (re-witnessed); the drops
 changed the proofs of (14)–(16), (27), (30) and one call in (31). One witness is added:
 `consistency_ls_failure_refused`. File abbreviations (IS, IG, ISOC, IRS, FSR, OPT) are in
-`contracts/README.md` (IPM section); every anchor is at `d1b883faf`. Kind (A) where a theorem
+`contracts/README.md` (IPM section); every anchor is at `f6d11276a` (re-anchored 2026-12-17 from `d1b883faf`; `contracts/README.md`, IPM section, records the re-anchor). Kind (A) where a theorem
 reads a transcribed code expression (`ladder`, `chainRun`, `dispatch`, the cap operations), kind
 (B) otherwise: theorems about the transcription, not claims that a solver run does anything.
 
@@ -137,7 +137,7 @@ theorem registerArm_armed (A : AccS) (t : TestIn) (h aug : Bool) :
     (registerArm A t h aug).1.core.armed = true := by
   cases A <;> rfl
 
-/-- A rejection clears nothing and leaves the state disarmed (IG:2256). -/
+/-- A rejection clears nothing and leaves the state disarmed (IG:2275). -/
 theorem accTest_rej (A : AccS) (t : TestIn) (h : (accTest A t).1.isAcc = false) :
     (accTest A t).2.2 = false ∧ (accTest A t).2.1.core.armed = false := by
   rcases accTest_cases A t with ⟨hk, -, hres⟩ | ⟨hacc, -⟩
@@ -158,7 +158,7 @@ theorem accTest_acc_armed (A : AccS) (t : TestIn) (h : (accTest A t).1.isAcc = t
 theorem verdict_rej (v : Verdict) (h : v.isAcc = false) : ∃ c, v = .rej c := by
   cases v <;> simp_all [Verdict.isAcc]
 
-/-- α_min is positive: at least the floor `10⁻¹²` (IG:2544; FU:147-151). -/
+/-- α_min is positive: at least the floor `10⁻¹²` (IG:2563; FU:147-151). -/
 theorem alphaMin_pos (A : AccS) (cur : Meas) (sl : ℝ) : 0 < alphaMin A cur sl := by
   have : (0 : ℝ) < kAlphaMinFloor := by norm_num [kAlphaMinFloor]
   cases A <;> simp only [alphaMin] <;> first | exact this | exact lt_max_of_lt_right this
@@ -567,8 +567,8 @@ theorem ladder_lsNone (cfg : Cfg) (hls : cfg.lsNone = true) (L : LadderIn) (ans 
 /-! ## The ladder (§4 (13)–(18)) -/
 
 /-- **(13)** The ladder's acceptance events replay, from the incoming state, to the state and the
-clear count the ladder returns: every test is an `is_iterate_acceptable` call (IG:1278-1290,
-IG:1791-1804), the tiny step its `notify_unchecked_step` (IG:1267), and nothing else touches the
+clear count the ladder returns: every test is an `is_iterate_acceptable` call (IG:1279-1291,
+IG:1792-1805), the tiny step its `notify_unchecked_step` (IG:1268), and nothing else touches the
 acceptance state. Exact arithmetic; the round-off relaxation of the acceptance comparisons is not
 modelled (IFP-12) and changes verdicts, not the trace's shape. -/
 theorem ladder_trace (cfg : Cfg) (L : LadderIn) (ans : ℕ → Rung) (A : AccS) :
@@ -579,7 +579,7 @@ theorem ladder_trace (cfg : Cfg) (L : LadderIn) (ans : ℕ → Rung) (A : AccS) 
   · rw [ladder_lsNone cfg hls]; rfl
 
 /-- **(14)** An accepted main rung: the first rung, or an admitted rung (below the trial bound,
-the absolute rung at or above α_min, IG:1222-1236); every earlier rung un-evaluable or tested and
+the absolute rung at or above α_min, IG:1223-1237); every earlier rung un-evaluable or tested and
 rejected. Bridges the merged `Commit.ladderF/H` `hmin`, `hfirst` (IpmV021Commit) and
 `lsOut_ladder_commit` (IpmLineSearchTermination): the code side, for the transcribed ladder. The
 rung `α` is `(1/d)^j` in exact reals; the code divides repeatedly (IFP-1), and its acceptance
@@ -605,7 +605,7 @@ theorem ladder_accept_rung (cfg : Cfg) (L : LadderIn)
     exact ⟨rfl, by simp [LadderRes.start], Or.inl rfl, fun i hi => absurd hi (Nat.not_lt_zero i)⟩
 
 /-- **(15)** An exhausted ladder: every test rejected, and the exit is the α_min test
-(IG:1226-1231) or the trial bound (IG:1232-1235), with `α = (1/d)^rungs`. The α_min exit is the
+(IG:1227-1232) or the trial bound (IG:1233-1236), with `α = (1/d)^rungs`. The α_min exit is the
 merged restore precondition (`LSOut.restore`, `lsOut_restore_hrej`); the 100-trial exit is not
 covered by the merged `CommitA7.restore` and is stated here. Exact arithmetic: α and α_min are FP
 in the code (IFP-1, IFP-8), the comparisons carry a round-off relaxation (IFP-12). The drafted
@@ -627,8 +627,8 @@ theorem ladder_exhaust_alpha (cfg : Cfg) (L : LadderIn)
   exact ⟨h1, h2, h3, h4⟩
 
 /-- **(16)** Every test the ladder records: a main rung `i < 100` that was judged, at
-`α = (1/d)^i`, the first rung or one at or above α_min (IG:1222-1236, 1278-1290); or a correction
-`k < max_soc` at the reference step (relative α = 1, IG:1722-1735, 1791-1800). The code side of
+`α = (1/d)^i`, the first rung or one at or above α_min (IG:1223-1237, 1279-1291); or a correction
+`k < max_soc` at the reference step (relative α = 1, IG:1723-1736, 1792-1801). The code side of
 `Commit.ladderF/H`'s `hmin` (IpmV021Commit). Exact arithmetic (IFP-1, IFP-8, IFP-12). The
 drafted hypothesis `hv` was not read and is dropped (2026-12-17); `hls` (`cfg.lsNone = false`) is
 dropped too (2026-12-17): it is implied by `hp` (under `kNone` nothing is tested). -/
@@ -647,7 +647,7 @@ theorem ladder_tested_alphas (cfg : Cfg) (L : LadderIn)
   · exact Or.inr h'
 
 /-- **(17)** An exhausted ladder that made a test leaves the acceptance state disarmed: every
-rejection runs the test's disarm (IG:2256) and arms nothing. No arithmetic tolerance enters (a
+rejection runs the test's disarm (IG:2275) and arms nothing. No arithmetic tolerance enters (a
 flag; IFP-12 changes which verdict, not that a rejection disarms). -/
 theorem ladder_exhaust_disarmed (cfg : Cfg) (L : LadderIn) (ans : ℕ → Rung) (A : AccS)
     (h : (ladder cfg L ans A).acc = none) (hj : (ladder cfg L ans A).tested ≠ []) :
@@ -688,7 +688,7 @@ theorem ladderGo_all_uneval (cfg : Cfg) (L : LadderIn) (ans : ℕ → Rung)
     exact ⟨h1, h2, h3, h4, fun hu => h5 (by show r.uneval + 1 = r.rungs + 1; omega)⟩
 
 /-- **(18)** A ladder whose every rung is un-evaluable leaves the acceptance state as it was, with
-no acceptance and no event, one un-evaluable entry per rung counted (IG:1249-1256), and no
+no acceptance and no event, one un-evaluable entry per rung counted (IG:1250-1257), and no
 first-rejection θ. Restates `no_soc_after_eval_error` (IpmLineSearchTermination) and N1 at the
 ladder. No arithmetic tolerance enters (no comparison is read). -/
 theorem ladder_all_uneval_frame (cfg : Cfg) (hls : cfg.lsNone = false) (L : LadderIn)
@@ -705,7 +705,7 @@ theorem ladder_all_uneval_frame (cfg : Cfg) (hls : cfg.lsNone = false) (L : Ladd
 /-! ## The cap (§4 (20), (21)) -/
 
 /-- **(20)** A rollback that is admitted leaves a cap in `[10⁻¹², 1]`, given the snapshot it
-reads was taken from a cap `≤ 1` and an accepted relative step in `(0, 1]` (IS:3926-3944).
+reads was taken from a cap `≤ 1` and an accepted relative step in `(0, 1]` (IS:3940-3963).
 Exact reals; `next_cap` is a rounded product and quotient in the code (IFP-2). -/
 theorem cap_bounds_inv (cfg : Cfg) (hv : cfg.valid) (s : CapS)
     (hrb : s.rbValid = true → s.rbCap ≤ 1 ∧ 0 < s.rbα ∧ s.rbα ≤ 1) (s' : CapS)
@@ -726,10 +726,10 @@ theorem cap_bounds_inv (cfg : Cfg) (hv : cfg.valid) (s : CapS)
   · push Not at hc0
     nlinarith
 
-/-- **(21)** The floor is the constant `10⁻¹²` (IS:3690-3693), compared with the RELATIVE
-`rbCap·rbα/d` (IS:3926-3928): a rollback of an accepted rung `j` of an uncapped iteration is
+/-- **(21)** The floor is the constant `10⁻¹²` (IS:3699-3702), compared with the RELATIVE
+`rbCap·rbα/d` (IS:3940-3942): a rollback of an accepted rung `j` of an uncapped iteration is
 admitted iff `(1/d)^(j+1) ≥ 10⁻¹²` (for `d = 2`: `j ≤ 38`). The ladder's α_min (≥ 10⁻¹²,
-IG:2544) bounds the ABSOLUTE rung `aMax·(1/d)^j ≤ (1/d)^j`, so an accepted rung can be refused a
+IG:2563) bounds the ABSOLUTE rung `aMax·(1/d)^j ≤ (1/d)^j`, so an accepted rung can be refused a
 rollback. Exact reals; the code's `next_cap` is rounded (IFP-2). -/
 theorem rollback_admitted_after_accept (cfg : Cfg) (hv : cfg.valid) (s : CapS) (hc : s.cap = 1)
     (j : ℕ) : capRollback cfg (capCommit s ((1 / cfg.d) ^ j) false) ≠ none ↔
@@ -801,7 +801,7 @@ theorem feasSwitch_entry (cfg : Cfg) (w : Chain) (hw : w.noFS) (i : ChainIn) (s 
   rcases hw' with hw' | hw' <;> split_ifs at h ⊢ <;> simp_all
 
 /-- The feasibility switch passes an unresolved as-is answer outside restoration only when the
-entry is refused, and, for the nested strategy, once the soft budget is spent (IG:2109-2129). -/
+entry is refused, and, for the nested strategy, once the soft budget is spent (IG:2128-2148). -/
 theorem feasSwitch_fail (cfg : Cfg) (w : Chain) (i : ChainIn) (s : ChainSt)
     (hi : i.active = false)
     (ha : (chainRun cfg (.feasSwitch w) i s).act = .asIs)
@@ -834,7 +834,7 @@ theorem dispatch_pos (cfg : Cfg) (x : DispIn) (o : ChainOut) (h : 0 < (dispatch 
   repeat' split at hd
   all_goals (subst hd; simp_all [DispIn.good])
 
-/-- The dispatch's watchdog-commit leaves (IS:5950-5961). -/
+/-- The dispatch's watchdog-commit leaves (IS:5969-5980). -/
 theorem dispatch_wd (cfg : Cfg) (x : DispIn) (o : ChainOut)
     (h : (dispatch cfg x o).cls = .wdArmCommit ∨ (dispatch cfg x o).cls = .wdRelaxCommit) :
     x.tinyFloor = false ∧ x.lad.acc = none ∧ x.lad.uneval = 0 ∧
@@ -844,7 +844,7 @@ theorem dispatch_wd (cfg : Cfg) (x : DispIn) (o : ChainOut)
   repeat' split at hd
   all_goals (subst hd; simp_all [DispIn.good])
 
-/-- The dispatch's failure-exit leaves (IS:5907-5949). -/
+/-- The dispatch's failure-exit leaves (IS:5926-5968). -/
 theorem dispatch_lsFail (cfg : Cfg) (x : DispIn) (o : ChainOut)
     (h : (dispatch cfg x o).cls = .lsFailAcceptableStop ∨ (dispatch cfg x o).cls = .lsFailStall) :
     o.act = .asIs ∧ o.depth = .unresolved ∧ (x.nestedActive = false ∨ x.recentered = true) := by
@@ -854,7 +854,7 @@ theorem dispatch_lsFail (cfg : Cfg) (x : DispIn) (o : ChainOut)
   all_goals (subst hd; simp_all [DispIn.good])
   all_goals (cases hn : x.nestedActive <;> simp_all)
 
-/-- The dispatch's switch and soft leaves (IS:5984-6089). -/
+/-- The dispatch's switch and soft leaves (IS:6003-6118). -/
 theorem dispatch_entry (cfg : Cfg) (x : DispIn) (o : ChainOut)
     (h : (dispatch cfg x o).cls = .switchEntry ∨ (dispatch cfg x o).cls = .softStep ∨
       (dispatch cfg x o).cls = .softEscalate) :
@@ -876,7 +876,7 @@ theorem prepOp_armed (A : AccS) (x : Meas) : (prepOp A x).core.armed = A.core.ar
 
 /-! ## The chain and the dispatch (§4 (24)–(30)) -/
 
-/-- **(24)** No chain link gives up (IS:6090-6093 is unreachable in scope): every arm of
+/-- **(24)** No chain link gives up (IS:6119-6122 is unreachable in scope): every arm of
 `chainRun` answers as-is, retry, switch or soft. Structural; no arithmetic tolerance enters. -/
 theorem chain_never_gives_up (cfg : Cfg) (c : Chain) (i : ChainIn) (s : ChainSt) :
     (chainRun cfg c i s).act ≠ .giveUp := by
@@ -898,7 +898,7 @@ theorem chain_never_gives_up (cfg : Cfg) (c : Chain) (i : ChainIn) (s : ChainSt)
 
 /-- **(25)** One iteration's acceptance events (the ladder's, then the pre-stage's if the soft arm
 ran it) replay, from the incoming state, to the state the iteration leaves; the chain contributes
-no event (no link tests a trial under the key, IG:1631-1632, 1866-1867). The hypothesis `hz`
+no event (no link tests a trial under the key, IG:1632-1633, 1867-1868). The hypothesis `hz`
 (`z.wf`) of the approved text is dropped (2026-12-17): the proof does not read it. Exact
 arithmetic (IFP-12). -/
 theorem step_trace (z : StepIn) :
@@ -912,7 +912,7 @@ theorem step_trace (z : StepIn) :
   · rw [ite_eq_right hp, ite_eq_right hp, List.append_nil]
     exact ⟨_, h⟩
 
-/-- **(26)** The inertia arm (IS:5739-5790) never moves the point: every leaf has `α = 0`.
+/-- **(26)** The inertia arm (IS:5758-5809) never moves the point: every leaf has `α = 0`.
 Structural; no arithmetic tolerance enters. -/
 theorem inertia_dispatch_alpha_zero (cfg : Cfg) (x : DispIn) (o : ChainOut)
     (h : ((x.exhausted && x.good) || (x.noNum && x.numeric)) = true) :
@@ -924,7 +924,7 @@ theorem inertia_dispatch_alpha_zero (cfg : Cfg) (x : DispIn) (o : ChainOut)
 
 /-- **(27)** Under `kNone` the ladder accepts at once (IG:1129-1134), so off the tiny floor and the
 inertia arm, with a good direction, the dispatch takes the `kNone` accept with α = 1 and notifies
-(IS:6098-6106); no chain arm is reached. Derives Y3 (`kNone_dispatch_never`, IpmStepRules) with
+(IS:6127-6135); no chain arm is reached. Derives Y3 (`kNone_dispatch_never`, IpmStepRules) with
 `tinyFloor = false`. The approved text's `hn` (`(noNum && numeric) = false`) is dropped
 (2026-12-17): it is implied by `hg` (a good direction has `noNum = false`). Structural; no
 arithmetic tolerance enters. -/
@@ -945,7 +945,7 @@ theorem lsNone_never_dispatches (z : StepIn) (hz : z.wf) (hls : z.cfg.lsNone = t
   unfold dispatch
   simp [htf, hk, hn, hg, hacc, hls]
 
-/-- **(28)** `notify_step_accepted` fires exactly on a ladder accept (IS:6098-6106): a rung, `kNone`,
+/-- **(28)** `notify_step_accepted` fires exactly on a ladder accept (IS:6127-6135): a rung, `kNone`,
 the in-ladder SOC accept (SC-7) or the tiny step; never on a chain or dispatch arm. The W2 reading
 of IpmWatchdog and its F-7 refinement: with no chain rescue left, the fed rejections are the
 dispatched ones. Structural; no arithmetic tolerance enters. -/
@@ -1008,7 +1008,7 @@ theorem armed_after_commit (z : StepIn) (hz : z.wf)
 
 /-! ## The commit census and the failure exit (§4 (31), (35)–(38)) -/
 
-/-- **(31)** Commit-α census (the IC-1 successor at `d1b883faf`): no arm commits an untested rung.
+/-- **(31)** Commit-α census (the IC-1 successor at `f6d11276a`): no arm commits an untested rung.
 Every commit with α > 0 is a tested and accepted rung (`j = 0` or admitted), the `kNone` step, the
 tiny step (untested by design, WB06 §3.9), the soft step (WB06 §3.3.2), a tested and accepted
 correction `k < max_soc`, or the watchdog's relaxed commit of the first trial; there is no
@@ -1057,7 +1057,7 @@ theorem lsNone_false_of_none (z : StepIn) (h : z.lad.acc = none) : z.cfg.lsNone 
     rw [this] at h; simp at h
 
 /-- **(35)** The watchdog's relaxed commit takes the FIRST trial (α = 1 on the main direction,
-IS:5950-5961), which was evaluated and rejected; the inner chain was not consulted. Exact
+IS:5969-5980), which was evaluated and rejected; the inner chain was not consulted. Exact
 arithmetic; the rejection's comparisons carry a round-off relaxation in the code (IFP-12). -/
 theorem wd_commit_first_trial (z : StepIn) (hz : z.wf)
     (h : z.res.cls = .wdArmCommit ∨ z.res.cls = .wdRelaxCommit) :
@@ -1073,17 +1073,17 @@ theorem wd_commit_first_trial (z : StepIn) (hz : z.wf)
   change (dispatch z.cfg (z.disp z.lad) z.out).α = 1
   rw [hα, ite_eq_left h1']
 
-/-- **(36)** The watchdog's relaxed commit is reached only with no un-evaluable entry (IS:5825
-precedes IS:5950). Structural; no arithmetic tolerance enters. -/
+/-- **(36)** The watchdog's relaxed commit is reached only with no un-evaluable entry (IS:5844
+precedes IS:5969). Structural; no arithmetic tolerance enters. -/
 theorem fallback_commit_no_uneval (z : StepIn)
     (h : z.res.cls = .wdArmCommit ∨ z.res.cls = .wdRelaxCommit) :
     (z.disp z.lad).lad.uneval = 0 :=
   (dispatch_wd _ _ _ h).2.2.1
 
 /-- **(37)** Under the key an exhausted ladder nothing resolved is not committed: the phase stops
-there (IS:5907-5949). With restoration configured that needs a refusal: restoration active (nested
+there (IS:5926-5968). With restoration configured that needs a refusal: restoration active (nested
 with the one-shot re-centre spent, or proximal), or, inactive, the entry refused — for the nested
-strategy only once the soft pre-stage's budget is spent (IG:2116-2121). The successor of F3: the
+strategy only once the soft pre-stage's budget is spent (IG:2135-2140). The successor of F3: the
 trigger is still exhaustion (FilterCriticality IL6R), and F3(ii)'s untested commit is gone. The
 hypothesis `hsnap` of the approved text is dropped (2026-12-17): the proof does not read it (in the
 active case the dispatch's re-centre guard gives the first disjunct; in the inactive case the
@@ -1110,7 +1110,7 @@ theorem ls_failure_needs_refusal (z : StepIn) (hz : z.wf) (hres : z.cfg.resto �
 
 /-- **(38)** The restore trigger is still ladder exhaustion (the α_min exit or the trial bound;
 `LSOut.restore`, `Commit.restore`'s `hrej`, FilterCriticality IL6R). The switch and the escalation
-are gated by `entry_permitted`; the soft step is NOT (IG:2116-2118), and it exists only for the
+are gated by `entry_permitted`; the soft step is NOT (IG:2135-2137), and it exists only for the
 nested strategy. Structural; θ at the door is compared in exact reals (IFP-12). -/
 theorem chain_entry_needs_exhaustion (z : StepIn) (hz : z.wf)
     (h : z.res.cls = .switchEntry ∨ z.res.cls = .softStep ∨ z.res.cls = .softEscalate) :
@@ -1156,7 +1156,7 @@ theorem ladder_first_accept (cfg : Cfg) (hls : cfg.lsNone = false) (L : LadderIn
   simp only [LadderRes.start, lt_self_iff_false, false_and, ↓reduceIte, h0, hL, Bool.false_eq_true,
     hacc]
 
-/-- The ladder's first rung judged and rejected, then correction 0 accepted (IG:1312-1329). -/
+/-- The ladder's first rung judged and rejected, then correction 0 accepted (IG:1313-1330). -/
 theorem ladder_first_soc_accept (cfg : Cfg) (hls : cfg.lsNone = false) (L : LadderIn)
     (ans : ℕ → Rung) (A : AccS) (tr tr1 : Meas) (b : Bool) (hL : L.tiny = false)
     (h0 : ans 0 = .judged tr)
@@ -1175,13 +1175,13 @@ theorem ladder_first_soc_accept (cfg : Cfg) (hls : cfg.lsNone = false) (L : Ladd
   exact ⟨_, rfl⟩
 
 /-- A filter state past its lazy init rejects a trial above the ceiling, disarmed, and keeps
-everything else (IG:2256, 2278-2281). Exact comparison (IFP-12). -/
+everything else (IG:2275, 2297-2300). Exact comparison (IFP-12). -/
 theorem accTest_ceiling (c : Core) (l s r : FBook) (t : TestIn) (hi : c.init = true)
     (hθ : c.θinit = true) (hmax : c.θmax < t.trial.θ) :
     accTest (.filter c l s r) t = (.rej .ceiling, .filter { c with armed := false } l s r, false) := by
   simp [accTest, lazyInit, AccS.core, AccS.withCore, hi, hθ, hmax]
 
-/-- The correction loop when every correction's back-solve is non-finite (IG:1747-1748): nothing
+/-- The correction loop when every correction's back-solve is non-finite (IG:1748-1749): nothing
 changes. -/
 theorem socGo_nonfinite (L : LadderIn) (sl : ℝ) (h : ∀ k, L.socCorr k = .nonfiniteDir) :
     ∀ n k prev r, socGo L sl n k prev r = r := by
@@ -1302,20 +1302,20 @@ theorem witShape (tol : ℝ) : chainShape (defaultCfg tol) = .feasSwitch (.chain
   simp [chainShape, defaultCfg]
 
 /-- The chain at the defaults, restoration inactive, no soft step yet: the nested soft step
-(IG:2116-2118). -/
+(IG:2135-2137). -/
 theorem witOut_inactive (tol θ : ℝ) :
     chainRun (defaultCfg tol) (chainShape (defaultCfg tol)) (witChainIn false θ) (witSt 0) =
       ⟨.soft, .resto, witSt 1, false, none, false⟩ := by
   simp [chainShape, defaultCfg, chainRun, witChainIn, witSt, cancels, IpmWatchdog.reset0, kMaxSoft]
 
-/-- The chain at the defaults, restoration active: the unresolved as-is answer (IG:2086-2094). -/
+/-- The chain at the defaults, restoration active: the unresolved as-is answer (IG:2105-2113). -/
 theorem witOut_active (tol θ : ℝ) (s : ℕ) :
     chainRun (defaultCfg tol) (chainShape (defaultCfg tol)) (witChainIn true θ) (witSt s) =
       ⟨.asIs, .unresolved, witSt s, false, none, false⟩ := by
   simp [chainShape, defaultCfg, chainRun, witChainIn, witSt]
 
 /-- The chain at the defaults, restoration inactive, the soft budget spent (`soft = 10`) and the
-entry refused: the unresolved as-is answer passes, the soft count at 11 (IG:2116, 2120-2121). Added
+entry refused: the unresolved as-is answer passes, the soft count at 11 (IG:2135, 2139-2140). Added
 2026-12-17. -/
 theorem witOut_spent (tol θ : ℝ) (h : ¬ entryPermitted (defaultCfg tol) θ 0 0) :
     chainRun (defaultCfg tol) (chainShape (defaultCfg tol)) (witChainIn false θ) (witSt kMaxSoft) =
@@ -1462,8 +1462,8 @@ restoration inactive, an almost-feasible current point (`θ = tol/1000`, so `θ 
 door, one θ as `StepIn.wf` asks), the soft budget spent (`soft = kMaxSoft = 10` on entry), every
 rung above the ceiling (the ladder exhausts, the first-trial SOC running with every correction's
 back-solve non-finite): the chain's nested feasibility switch passes the unresolved as-is answer
-(the soft budget spent, the entry refused at the door, IG:2116, 2120-2121) and the dispatch stalls
-(IS:5907-5949). Every conjunct of `ls_failure_needs_refusal`'s second disjunct holds, its
+(the soft budget spent, the entry refused at the door, IG:2135, 2139-2140) and the dispatch stalls
+(IS:5926-5968). Every conjunct of `ls_failure_needs_refusal`'s second disjunct holds, its
 `kMaxSoft < soft` included; no flag is set by hand (restoration is inactive). RULE-LEVEL
 consistency witness; UNREVIEWED (added 2026-12-17). Exact arithmetic; θ at the door is compared in
 exact reals (the code's comparison is FP, IFP-12), at a margin of a factor 10 from the guard. -/

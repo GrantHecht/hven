@@ -4,21 +4,21 @@ import GlobalizationProofs.IpmLineSearchTermination
 # IPM driver for v0.2.1, (a): finitely many barrier reductions per solve under the monotone schedule
 
 **Status: PROVED; UNREVIEWED.** Statements (a) of `notes/ipm-driver-v021-statements.md`,
-approved 2026-12-17 as drafted. Code anchors are pinned at `d1b883faf`; the file abbreviations
+approved 2026-12-17 as drafted. Code anchors are pinned at `f6d11276a` (re-anchored 2026-12-17 from `d1b883faf`; `contracts/README.md`, IPM section, records the re-anchor); the file abbreviations
 (IS, IG, MG, OPT, OCC, CTX, REG) are the statements note's. Kind (A) where a definition
 transcribes a code expression (each one names its anchor), kind (B) otherwise: theorems about the
 transcription, not claims that a solver run does anything.
 
-**Setting.** `ipm.monotone_barrier` resolves true (REG:298; OCC:143-183), so the solver builds
+**Setting.** `ipm.monotone_barrier` resolves true (REG:299; OCC:143-183), so the solver builds
 `MonotoneBarrierGovernor` (IS:1315-1316) and the only μ update is `fiacco_mccormick_mu`
-(IG:2905-2916): WB06 (7) with Ipopt's floor `min(tolerances)/11` in place of WB06's `tol/10`
-(MG:235-239). The update is applied only after `!(new_mu < mu)` fails (IG:3106), so every
+(IG:2924-2935): WB06 (7) with Ipopt's floor `min(tolerances)/11` in place of WB06's `tol/10`
+(MG:235-239). The update is applied only after `!(new_mu < mu)` fails (IG:3125), so every
 assignment is a strict decrease by `fm`; every other update only holds μ (A4, A5).
 
 **What is modelled.**
-* `fm κ θ fl lo hi μ`: the clamped Fiacco–McCormick map, transcribed from IG:2908-2914, with
+* `fm κ θ fl lo hi μ`: the clamped Fiacco–McCormick map, transcribed from IG:2927-2933, with
   `κ = kBarrierKappaMu = 0.2`, `θ = kBarrierThetaMu = 1.5` (MG:29-30), `fl` the floor
-  (IG:2909), `lo = ctx.barrier_min()`, `hi = barrier_max` (IG:3164-3166).
+  (IG:2928), `lo = ctx.barrier_min()`, `hi = barrier_max` (IG:3183-3185).
 * `muFlo fl lo hi = min(max(fl, lo), hi)`: the effective floor (A3).
 * `SchedStep`: one update of the schedule: held, or lowered by `fm` with a strict decrease (A4).
 * `decCount μ T`: the number of strict decreases among the first `T` steps.
@@ -54,15 +54,15 @@ is informative when resets are few, and no `T`-independent per-solve bound follo
 design, named in the theorem's docstring, not a vacuity.
 
 **Contract row H-A-SCHED. [EMPIRICAL]** "Under the covered settings, every write of the solver's
-μ is a `SchedStep` (the governor update, IS:5143), a phase start (`μ := barrier_initial`,
-IS:3695, IS:8468-8469), a nested entry (`μ := max(μ, ‖h‖∞, ‖g+s‖∞)`, IS:1761-1762,
-IG:3349-3357), a nested return restoring the stash exactly (IS:1904-1906; exits IS:2042, :4423,
-:6523), or the terminal stop-return (IS:4868)." Checked by grep of `mu =` over IS, IMPL and the
-globalization headers at `d1b883faf` (the note's A6). It is a row of
+μ is a `SchedStep` (the governor update, IS:5162), a phase start (`μ := barrier_initial`,
+IS:3704, IS:8506-8507), a nested entry (`μ := max(μ, ‖h‖∞, ‖g+s‖∞)`, IS:1761-1762,
+IG:3368-3376), a nested return restoring the stash exactly (IS:1904-1906; exits IS:2042, :4423,
+:6523), or the terminal stop-return (IS:4887)." Checked by grep of `mu =` over IS, IMPL and the
+globalization headers at `d1b883faf` (the note's A6); re-checked over the diff to `f6d11276a`, whose one new match, the local `soft_mu` (IS:6061-6063), is not a write of μ. It is a row of
 `contracts/ipm-driver-v021-hypotheses.md`, not a theorem.
-**Test suggestion:** an assert or a counter at EVERY write of μ: at IS:5143 assert `new == mu`
+**Test suggestion:** an assert or a counter at EVERY write of μ: at IS:5162 assert `new == mu`
 or (`new < mu` and `new == fiacco_mccormick_mu(mu, …)`), and count the strict decreases; at
-IS:1762 and IS:3695 count a reset and record the entry value; at IS:1905 assert the restored
+IS:1762 and IS:3704 count a reset and record the entry value; at IS:1905 assert the restored
 value equals the stash bit for bit and count a reset. A per-solve test then asserts
 `reductions ≤ N(M) · (resets + 1)`, with `M` the largest recorded reset value.
 
@@ -109,14 +109,14 @@ open GlobalizationProofs.IpmV021.LSTerm (Jwin rung_le_window window_le_iff)
 
 /-! ## The definitions -/
 
-/-- The clamped Fiacco–McCormick map, transcribed from IG:2908-2914 (WB06 (7), Ipopt's floor).
+/-- The clamped Fiacco–McCormick map, transcribed from IG:2927-2933 (WB06 (7), Ipopt's floor).
 Exact reals (rule 7: `fl(0.2·μ)`, `std::pow` and the floor division are IEEE in the code). -/
 noncomputable def fm (κ θ fl lo hi μ : ℝ) : ℝ := min (max (max (min (κ * μ) (μ ^ θ)) fl) lo) hi
 
 /-- The effective floor `μ_flo` (A3): `min(max(fl, lo), hi)`. Exact reals (rule 7). -/
 noncomputable def muFlo (fl lo hi : ℝ) : ℝ := min (max fl lo) hi
 
-/-- One update of the schedule (A4; IG:3090-3115): μ is held, or lowered by `fm` and strictly
+/-- One update of the schedule (A4; IG:3109-3134): μ is held, or lowered by `fm` and strictly
 decreases. Exact reals (rule 7: the code's test `new < mu` is on doubles, and is exact). -/
 def SchedStep (κ θ fl lo hi μ μ' : ℝ) : Prop := μ' = μ ∨ (μ' = fm κ θ fl lo hi μ ∧ μ' < μ)
 
@@ -302,7 +302,7 @@ inputs of this bound are unbounded by design:**
 * **the number of phases** (any `phases` list is accepted; the default runs one, OPT:400);
 * **the number of returning nested episodes**: under `ipm.line_search_alpha_min` a returning
   episode is not counted against `max_restoration_entries` (restoration.h:120-123;
-  OPT:261-267), so it is limited only by the iteration budget (the loop at IS:3819).
+  OPT:261-267), so it is limited only by the iteration budget (the loop at IS:3832).
 
 So `resets` can grow with `T`, and this theorem gives no `T`-independent per-solve bound; it is a
 count in terms of the observed resets. `M` itself depends on the data (`‖h‖∞`, `‖g+s‖∞` at each
@@ -365,7 +365,7 @@ Three instances, all with NON-ZERO counts.
 * `bw2*`: the (a2) instance: the same constants with one reset to `M = 1` at `k = 2`
   (`R = {1}`): four reductions, bound `4 · (1 + 1) = 8`.
 * `ship*`: the SHIPPED-constant check, PROVED (not only computed): `μ₀ = barrier_initial = 0.1`
-  (OPT:410), `κ = 0.2`, `θ = 1.5` (MG:29-30), `fl = min(1e-6, 1e-6)/(10 + 1)` (IG:2909, the
+  (OPT:410), `κ = 0.2`, `θ = 1.5` (MG:29-30), `fl = min(1e-6, 1e-6)/(10 + 1)` (IG:2928, the
   default tolerances), `lo = barrier_min = 1e-12`, `hi = barrier_max = 100` (OPT:414-418). The
   floor is `μ_flo = 1e-6/11`. The run `shipRun` is the schedule itself (reduce while `fm`
   lowers μ). The least κ-bound is 9 (`ship_kappa_least`), the least θ-bound is 5
@@ -375,7 +375,7 @@ Three instances, all with NON-ZERO counts.
 
 NOT exercised: `lo > fl` (the `barrier_min` clamp binding), `hi < μ` (the clamp from above,
 reached at a nested entry with `μ̄ > barrier_max`), the tiny-step trigger, a run with several
-nested episodes, a varying `lo` (under `ipm.gradient_scaling`, CTX:241-246), and IEEE
+nested episodes, a varying `lo` (under `ipm.gradient_scaling`, CTX:243-248), and IEEE
 arithmetic. -/
 
 /-! ### The toy run -/
@@ -462,7 +462,7 @@ noncomputable def κS : ℝ := 1 / 5
 /-- `θ_μ = kBarrierThetaMu = 1.5` (MG:30). -/
 noncomputable def θS : ℝ := 3 / 2
 /-- The floor `min(bar_tol, kkt_tol)/(kBarrierTolFactor + 1)` at the default tolerances `1e-6`
-(IG:2909, MG:31). -/
+(IG:2928, MG:31). -/
 noncomputable def flS : ℝ := min (1 / 10 ^ 6) (1 / 10 ^ 6) / (10 + 1)
 /-- `barrier_min = 1e-12` (OPT:418). -/
 noncomputable def loS : ℝ := 1 / 10 ^ 12

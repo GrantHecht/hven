@@ -5,10 +5,10 @@ import GlobalizationProofs.IpmWatchdog
 
 **Status: DEFINITIONS ONLY. UNREVIEWED. No theorem is stated or proved here** (the §4 theorems
 on these definitions are in `IpmDriverModelProofs`). The definitions of
-`notes/ipm-driver-p1-statements.md` §2.0–§2.3 (statements note re-pinned to code `d1b883faf`),
+`notes/ipm-driver-p1-statements.md` §2.0–§2.3 (statements note pinned to code `f6d11276a`),
 type-checked. The ladder, the cap, the recovery chain and the dispatch (§2.4–§2.7) are in
 `IpmDriverStep`. File abbreviations (IS, IG, SA, FA, FU, AM, ISOC, WD, FSR, IRS, OPT) are in
-`contracts/README.md` (IPM section); every anchor is at `d1b883faf`.
+`contracts/README.md` (IPM section); every anchor is at `f6d11276a` (re-anchored 2026-12-17 from `d1b883faf`; `contracts/README.md`, IPM section, records the re-anchor).
 
 **Scope.** `acceptance_mode ∈ {kFilter, kFunnel}`, every experimental key at its resolved 0.2.1
 default (`ipm.line_search_alpha_min` and `ipm.monotone_barrier` on). The objects are total
@@ -29,7 +29,7 @@ open scoped Classical
 
 noncomputable section
 
-/-! ## §2.0 Constants (values unchanged from the `f651ed1f8` text; anchors at `d1b883faf`) -/
+/-! ## §2.0 Constants (values unchanged from the `f651ed1f8` text; anchors at `f6d11276a`) -/
 
 def kThetaMinFact : ℝ := 1e-4      -- SA:27
 def kThetaMaxFact : ℝ := 1e4       -- SA:31
@@ -66,8 +66,8 @@ inductive AccMode | filter | funnel
 inductive RestoMode | off | prox | nested
   deriving DecidableEq
 
-/-- `m` (max_line_search_backtracks, OPT:272) is not read in scope (IG:1188-1189, 1219-1221):
-dropped. `ext` (OPT:252) is read only by `chainShape` (the link exists, inert, IG:1866-1867). -/
+/-- `m` (max_line_search_backtracks, OPT:272) is not read in scope (IG:1189-1190, 1220-1222):
+dropped. `ext` (OPT:252) is read only by `chainShape` (the link exists, inert, IG:1867-1868). -/
 structure Cfg where
   acc : AccMode
   d : ℝ              -- backtrack_divisor (OPT:275; finite, > 1)
@@ -113,14 +113,14 @@ def FBook.empty : FBook := ⟨[], 0, 0, false⟩
 (IS:1284, 1286-1290) and are not fields. -/
 structure Core where
   init : Bool        -- bounds_initialized_ (SA:310): the subclass's lazy state
-  θinit : Bool       -- theta_bounds_initialized_ (SA:313); a μ-event keeps it (IG:2174-2175)
+  θinit : Bool       -- theta_bounds_initialized_ (SA:313); a μ-event keeps it (IG:2193-2194)
   armed : Bool       -- retraction_armed_ (SA:324)
   θmin : ℝ
   θmax : ℝ
   inFeas : Bool
   θs : Bool × ℝ × ℝ  -- the stashed (θinit, θmin, θmax) (SA:186-191, 320-322)
-  keep : Bool        -- funnel keep_width_ (IG:2352-2355, 2372-2375); false for the filter
-  prep : Bool        -- filter restoration_start_prepared_ (IG:2796-2801, 2819-2825); false for the funnel
+  keep : Bool        -- funnel keep_width_ (IG:2371-2374, 2391-2394); false for the filter
+  prep : Bool        -- filter restoration_start_prepared_ (IG:2815-2820, 2838-2844); false for the funnel
   nr : Bool          -- filter nested_return_test_ (IS:1257-1258): configuration, never written
 
 inductive AccS
@@ -146,13 +146,13 @@ def wconv (κ : ℝ) : WithTop ℝ → ℝ → WithTop ℝ
   | ⊤, _ => ⊤
   | (a : ℝ), b => ((κ * a + (1 - κ) * b : ℝ) : WithTop ℝ)
 
-/-! ## §2.2 The acceptance test `is_iterate_acceptable` (IG:2247-2342) -/
+/-! ## §2.2 The acceptance test `is_iterate_acceptable` (IG:2266-2361) -/
 
 structure TestIn where
   cur : Meas
   trial : Meas
   predF : ℝ   -- m_f
-  α : ℝ       -- the ABSOLUTE step `aMax·α` (IG:1287)
+  α : ℝ       -- the ABSOLUTE step `aMax·α` (IG:1288)
 
 inductive Cause | ceiling | membership | armijo | hprog
   deriving DecidableEq
@@ -166,23 +166,23 @@ def Verdict.isAcc : Verdict → Bool
 /-- (20). The round-off relaxation is not modelled (IFP-12). -/
 def armijo (t : TestIn) : Prop := t.trial.φ ≤ t.cur.φ - kEtaPhi * t.predF
 
-/-- Filter acceptable-to-current (IG:2606-2652). The round-off relaxation is not modelled
+/-- Filter acceptable-to-current (IG:2625-2671). The round-off relaxation is not modelled
 (IFP-12). -/
 def accToCurrent (φt θt φc θc : ℝ) : Prop :=
   ¬ (φc < φt ∧ kObjMaxInc + (if 10 < |φc| then Real.logb 10 |φc| else 1) < Real.logb 10 (φt - φc))
   ∧ (θt ≤ (1 - kGammaTheta) * θc ∨ φt - φc ≤ -kGammaPhi * θc)
 
-/-- Membership (FA:46-52 filter; IG:2390-2396 funnel). -/
+/-- Membership (FA:46-52 filter; IG:2409-2415 funnel). -/
 def member : AccS → TestIn → Prop
   | .filter _ l _ _, t => filterAcceptable l.F t.trial.φ t.trial.θ
   | .funnel _ τ _ _, t => ((t.trial.θ : ℝ) : WithTop ℝ) ≤ τ
 
-/-- H-type progress (IG:2606-2652 filter; IG:2403 funnel, `θ_t ≤ β·τ`). -/
+/-- H-type progress (IG:2625-2671 filter; IG:2422 funnel, `θ_t ≤ β·τ`). -/
 def hprog : AccS → TestIn → Prop
   | .filter _ _ _ _, t => accToCurrent t.trial.φ t.trial.θ t.cur.φ t.cur.θ
   | .funnel _ τ _ _, t => ((t.trial.θ : ℝ) : WithTop ℝ) ≤ wscale kBeta τ
 
-/-- `notify_trial_rejected` (IG:2654-2674); the funnel's is the default no-op. -/
+/-- `notify_trial_rejected` (IG:2673-2693); the funnel's is the default no-op. -/
 def noteRej (A : AccS) (cause : Cause) (spec : Bool) : AccS :=
   match A, cause with
   | .filter c l s r, .membership => .filter c { l with lastF := spec } s r
@@ -190,13 +190,13 @@ def noteRej (A : AccS) (cause : Cause) (spec : Bool) : AccS :=
   | .filter c l s r, .hprog => .filter c { l with lastF := false } s r
   | A, _ => A
 
-/-- `save_acceptance_state` (IG:2718-2730). -/
+/-- `save_acceptance_state` (IG:2737-2749). -/
 def save : AccS → AccS
   | .filter c l s _ => .filter c l s l
   | .funnel c τ ts _ => .funnel c τ ts τ
 
-/-- Filter reset heuristic + augmentation (IG:2684-2711). Returns the book and `cleared`. The
-`h` argument is the augmentation bit (the A-7 verdict, IG:2707-2711). -/
+/-- Filter reset heuristic + augmentation (IG:2703-2730). Returns the book and `cleared`. The
+`h` argument is the augmentation bit (the A-7 verdict, IG:2726-2730). -/
 def filterRegister (b : FBook) (cur : Meas) (h : Bool) : FBook × Bool :=
   let p : FBook × Bool :=
     if b.nres < kMaxResets then
@@ -208,7 +208,7 @@ def filterRegister (b : FBook) (cur : Meas) (h : Bool) : FBook × Bool :=
   let b2 : FBook := { p.1 with lastF := false }
   ((if h then { b2 with F := filterAugment b2.F cur.φ cur.θ } else b2), p.2)
 
-/-- `retract_last_acceptance` (IG:2185-2190, 2725-2730). `prep` sits in `Core` and is not
+/-- `retract_last_acceptance` (IG:2204-2209, 2744-2749). `prep` sits in `Core` and is not
 restored. -/
 def retractOp (A : AccS) : AccS :=
   if ¬ A.core.armed then A else
@@ -216,18 +216,18 @@ def retractOp (A : AccS) : AccS :=
   | .filter c _ s r => .filter { c with armed := false } r s r
   | .funnel c _ ts tr => .funnel { c with armed := false } tr ts tr
 
-/-- (19), gated (the acceptance test) or ungated (A-7), IG:2202-2230; the funnel's switching is
+/-- (19), gated (the acceptance test) or ungated (A-7), IG:2221-2249; the funnel's switching is
 KLV 2026 (10), no gate (SA:205-217; set with the published width update, FU:127-131). `t.α` is the
-ABSOLUTE step `aMax·α` (IG:1287). The round-off relaxation is not modelled (IFP-12). -/
+ABSOLUTE step `aMax·α` (IG:1288). The round-off relaxation is not modelled (IFP-12). -/
 def switching (A : AccS) (t : TestIn) (gate : Bool) : Prop :=
   match A with
   | .filter c _ _ _ => (gate = false ∨ t.cur.θ ≤ c.θmin) ∧ 0 < t.predF ∧
       kSwDelta * t.cur.θ ^ kSTheta < t.α * (t.predF / t.α) ^ kSPhi
   | .funnel _ _ _ _ => 0 < t.predF ∧ kKlvDelta * (t.cur.θ * t.cur.θ) ≤ t.predF / t.α
 
-/-- Lazy init (IG:2264-2273): θ bounds first, then the subclass state. The filter's
-`initialize_bounds` (IG:2547-2558) empties the list and keeps the clear budget, because `θinit`
-was set just before (SA:213-215); the funnel's (IG:2350-2363) keeps its width once if `keep`. -/
+/-- Lazy init (IG:2283-2292): θ bounds first, then the subclass state. The filter's
+`initialize_bounds` (IG:2566-2577) empties the list and keeps the clear budget, because `θinit`
+was set just before (SA:213-215); the funnel's (IG:2369-2382) keeps its width once if `keep`. -/
 def lazyInit (A : AccS) (θ0 : ℝ) : AccS :=
   let c1 : Core := if A.core.θinit then A.core else
     { A.core with θinit := true, θmin := kThetaMinFact * max 1 θ0, θmax := kThetaMaxFact * max 1 θ0 }
@@ -239,8 +239,8 @@ def lazyInit (A : AccS) (θ0 : ℝ) : AccS :=
       .funnel c (if oc.keep then τ else ((max kTauBarPub (kKappaBarPub * θ0) : ℝ) : WithTop ℝ)) ts tr
 
 /-- `register_accepted_step`, then `retraction_armed_ := true`. `h` = the H branch (the funnel's
-width moves only there, IG:2411-2418, KLV 2026 (13)); `aug` = augment (the filter: H and not A-7,
-IG:2707-2711). The filter's register also ends a pre-stage (`prep := false`, IG:2698). -/
+width moves only there, IG:2430-2437, KLV 2026 (13)); `aug` = augment (the filter: H and not A-7,
+IG:2726-2730). The filter's register also ends a pre-stage (`prep := false`, IG:2717). -/
 def registerArm (A : AccS) (t : TestIn) (h aug : Bool) : AccS × Bool :=
   match A with
   | .filter c l s r =>
@@ -249,27 +249,27 @@ def registerArm (A : AccS) (t : TestIn) (h aug : Bool) : AccS × Bool :=
   | .funnel c τ ts tr =>
       (.funnel { c with armed := true } (if h then wconv kKappa τ t.trial.θ else τ) ts tr, false)
 
-/-- **The acceptance test**, transcribed (IG:2247-2342). Returns the verdict, the new state and
+/-- **The acceptance test**, transcribed (IG:2266-2361). Returns the verdict, the new state and
 whether the filter reset heuristic cleared the filter. Exact arithmetic; the round-off relaxation
 is not modelled (IFP-12). -/
 def accTest (A : AccS) (t : TestIn) : Verdict × AccS × Bool :=
-  let A0 := A.withCore { A.core with armed := false }                       -- IG:2256
-  let A1 := lazyInit A0 t.cur.θ                                             -- IG:2264-2273
-  if A1.core.θmax < t.trial.θ then (.rej .ceiling, A1, false)               -- IG:2278-2281
-  else if ¬ member A1 t then                                                -- IG:2285-2299
+  let A0 := A.withCore { A.core with armed := false }                       -- IG:2275
+  let A1 := lazyInit A0 t.cur.θ                                             -- IG:2283-2292
+  if A1.core.θmax < t.trial.θ then (.rej .ceiling, A1, false)               -- IG:2297-2300
+  else if ¬ member A1 t then                                                -- IG:2304-2318
     let spec : Bool := decide (if switching A1 t true then armijo t else hprog A1 t)
     (.rej .membership, noteRej A1 .membership spec, false)
-  else if switching A1 t true then                                          -- IG:2302-2317
+  else if switching A1 t true then                                          -- IG:2321-2336
     if armijo t then let p := registerArm (save A1) t false false; (.accF, p.1, p.2)
     else (.rej .armijo, noteRej A1 .armijo false, false)
-  else if hprog A1 t then                                                   -- IG:2321-2341
-    let aug : Bool := decide (¬ (switching A1 t false ∧ armijo t))          -- A-7, IG:2333-2337
+  else if hprog A1 t then                                                   -- IG:2340-2360
+    let aug : Bool := decide (¬ (switching A1 t false ∧ armijo t))          -- A-7, IG:2352-2356
     let p := registerArm (save A1) t true aug; (.accH, p.1, p.2)
   else (.rej .hprog, noteRej A1 .hprog false, false)
 
 /-! ## §2.3 Epoch operations, the event alphabet, and the trace hypotheses -/
 
-/-- `reset()` (IG:2172-2178) + `reset_bounds` (IG:2560-2590 filter; IG:2365-2388 funnel). `ph` is
+/-- `reset()` (IG:2191-2197) + `reset_bounds` (IG:2579-2609 filter; IG:2384-2407 funnel). `ph` is
 the funnel's `phase_reset_` (a phase start or an entry). `θinit` is kept (fixed bounds), so the
 filter keeps its clear budget iff `θinit`. -/
 def resetCore (ph : Bool) (A : AccS) : AccS :=
@@ -282,15 +282,15 @@ def resetCore (ph : Bool) (A : AccS) : AccS :=
       if ¬ ph ∧ τ ≠ ⊤ then .funnel { c with keep := true } τ ts tr
       else .funnel { c with keep := false } ⊤ (if oc.inFeas then ts else ⊤) tr
 
-/-- A μ-event (IS:5263, 5271). -/
+/-- A μ-event (IS:5282, 5290). -/
 def resetOp (A : AccS) : AccS := resetCore false A
 
-/-- `reset_phase` (IS:8416; IG:2180-2183, 2463-2467). -/
+/-- `reset_phase` (IS:8454; IG:2199-2202, 2482-2486). -/
 def resetPhaseOp (A : AccS) : AccS :=
   resetCore true (A.withCore { A.core with θinit := false })
 
-/-- `notify_switch_to_feasibility` (IG:2778-2817 filter; IG:2469-2495 funnel); `none` = the
-`logic_error`. The filter skips the entry augmentation after a pre-stage (IG:2796-2801). -/
+/-- `notify_switch_to_feasibility` (IG:2797-2836 filter; IG:2488-2514 funnel); `none` = the
+`logic_error`. The filter skips the entry augmentation after a pre-stage (IG:2815-2820). -/
 def enterOp (A : AccS) (e : Meas) : Option AccS :=
   if A.core.inFeas then none else
   let st (c : Core) : Core :=
@@ -301,9 +301,9 @@ def enterOp (A : AccS) (e : Meas) : Option AccS :=
       some (resetCore true (.filter (st { c with prep := false }) l' l' r))
   | .funnel c τ _ tr => some (resetCore true (.funnel (st c) τ τ tr))
 
-/-- `notify_switch_to_optimality` (IG:2827-2870 filter; IG:2497-2523 funnel). `init` is NOT
+/-- `notify_switch_to_optimality` (IG:2846-2889 filter; IG:2516-2542 funnel). `init` is NOT
 touched; θ bounds come back from the stash (SA:197-203). The nested strategy's filter adds no exit
-pair, on any route (IG:2865-2866). -/
+pair, on any route (IG:2884-2885). -/
 def resumeOp (A : AccS) (x : Meas) : Option AccS :=
   if ¬ A.core.inFeas then none else
   let c : Core := { A.core with inFeas := false, armed := false, θinit := A.core.θs.1,
@@ -313,24 +313,24 @@ def resumeOp (A : AccS) (x : Meas) : Option AccS :=
       some (.filter c (if oc.nr then s else { s with F := filterAugment s.F x.φ x.θ }) s r)
   | .funnel _ _ ts tr => some (.funnel c (wconv kKappa ts x.θ) ts tr)
 
-/-- `prepare_restoration_start` (IS:6033 → IG:2819-2825); the funnel's is the no-op (AM:188). -/
+/-- `prepare_restoration_start` (IS:6053 → IG:2838-2844); the funnel's is the no-op (AM:189). -/
 def prepOp (A : AccS) (x : Meas) : AccS :=
   match A with
   | .filter c l s r =>
       if c.prep then A else .filter { c with prep := true } { l with F := filterAugment l.F x.φ x.θ } s r
   | A => A
 
-/-- `notify_unchecked_step` (the tiny step, IG:1267 → SA:156). -/
+/-- `notify_unchecked_step` (the tiny step, IG:1268 → SA:156). -/
 def uncheckedOp (A : AccS) : AccS := A.withCore { A.core with armed := false }
 
 inductive AccEv
   | test (t : TestIn)          -- one is_iterate_acceptable call (main rung or corrected trial)
-  | muReset                    -- IS:5263 (nested, deferred) / IS:5271
+  | muReset                    -- IS:5282 (nested, deferred) / IS:5290
   | enter (e : Meas)           -- IS:1817 (five doors)
   | resume (x : Meas) (ret : Bool)   -- IS:1918; `ret` = the nested return (IS:2041-2042)
-  | retract                    -- IS:3944
-  | prep (x : Meas)            -- IS:6033
-  | unchecked                  -- IG:1267
+  | retract                    -- IS:3963
+  | prep (x : Meas)            -- IS:6053
+  | unchecked                  -- IG:1268
 
 def AccEv.isMu : AccEv → Bool | .muReset => true | _ => false
 def AccEv.isEnter : AccEv → Bool | .enter _ => true | _ => false
@@ -354,8 +354,8 @@ def accRun : AccS → List AccEv → Option (AccS × ℕ)
     | none => none
     | some (B, k) => (accRun B es).map (fun p => (p.1, p.2 + k))
 
-/-- A phase starts from `reset_phase()` outside the feasibility phase (IS:8416; the teardown
-IS:6523 guarantees `¬inFeas`). -/
+/-- A phase starts from `reset_phase()` outside the feasibility phase (IS:8454; the teardown
+IS:6561 guarantees `¬inFeas`). -/
 def PhaseFresh (A : AccS) : Prop := ∃ B, B.core.inFeas = false ∧ A = resetPhaseOp B
 
 def nMu (es : List AccEv) : ℕ := (es.filter AccEv.isMu).length
@@ -369,10 +369,10 @@ def GatedEntersC (nested : Bool) (Mr : ℕ) (es : List AccEv) : Prop :=
   ∀ k (hk : k < es.length), (es.get ⟨k, hk⟩).isEnter = true →
     (if nested then nEnter (es.take k) - nRet (es.take k) else nEnter (es.take k)) < Mr
 
-/-- The phase's trace cut into its iterations (loop passes, IS:3819). At most one entry (DP-4:
+/-- The phase's trace cut into its iterations (loop passes, IS:3832). At most one entry (DP-4:
 each door ends the dispatch, the stall door `continue`s), one retraction (DP-12: the rollback runs
-once, `rollback_valid := false`, IS:3936-3944). A named hypothesis until P2 composes iterations.
-Amended 2026-12-17: the clause `nMu s ≤ 1` (BG-10: IS:5263 and IS:5271 are exclusive) is dropped;
+once, `rollback_valid := false`, IS:3950-3963). A named hypothesis until P2 composes iterations.
+Amended 2026-12-17: the clause `nMu s ≤ 1` (BG-10: IS:5282 and IS:5290 are exclusive) is dropped;
 no theorem reads it. -/
 def PerIter (segs : List (List AccEv)) : Prop :=
   ∀ s ∈ segs, nEnter s ≤ 1 ∧ nRetract s ≤ 1

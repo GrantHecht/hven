@@ -4,10 +4,10 @@ import GlobalizationProofs.IpmDriverModel
 # IPM driver model, P1: the acceptance, epoch and IF-1 theorems
 
 **Status: PROVED; UNREVIEWED.** The §4 items of `notes/ipm-driver-p1-statements.md` (pin
-`d1b883faf`) that live on the acceptance sub-machines of `IpmDriverModel`: items (1)–(12) and the
+`f6d11276a`) that live on the acceptance sub-machines of `IpmDriverModel`: items (1)–(12) and the
 witness (39), seventeen theorems, each with its §4 signature verbatim. The ladder, cap, chain and
 dispatch items are not here. File abbreviations (IS, IG, SA, FA, FU, IRS) are in
-`contracts/README.md` (IPM section); every anchor is at `d1b883faf`. Kind (A) where a theorem
+`contracts/README.md` (IPM section); every anchor is at `f6d11276a` (re-anchored 2026-12-17 from `d1b883faf`; `contracts/README.md`, IPM section, records the re-anchor). Kind (A) where a theorem
 reads a transcribed code expression (`accTest`, the epoch operations), kind (B) otherwise:
 theorems about the transcription, not claims that a solver run does anything.
 
@@ -406,7 +406,7 @@ theorem accRun_inv (Q : AccEv → Prop) (P : AccS → Prop)
 /-! ## The acceptance sub-machines (§4 (1)–(8)) -/
 
 /-- **(1)** Every clear counter stays at most `kMaxResets = 5` on every acceptance trace of a phase:
-the live book's and the stashed book's (IG:2684-2691; the copies at IG:2805-2808, 2856-2859). Exact
+the live book's and the stashed book's (IG:2703-2710; the copies at IG:2824-2827, 2875-2878). Exact
 arithmetic; the round-off relaxation of the acceptance comparisons is not modelled (IFP-12) and
 does not touch a counter. -/
 theorem nres_le_max (A0 : AccS) (h0 : PhaseFresh A0) (es : List AccEv) (A : AccS) (n : ℕ)
@@ -417,7 +417,7 @@ theorem nres_le_max (A0 : AccS) (h0 : PhaseFresh A0) (es : List AccEv) (A : AccS
   rintro c l s r rfl
   exact ⟨hA.1, hA.2.1⟩
 
-/-- **(2)** The heuristic clear happens only in `register_accepted_step` (IG:2687-2691): a test
+/-- **(2)** The heuristic clear happens only in `register_accepted_step` (IG:2706-2710): a test
 that clears accepted the trial, and the state is a filter. Exact arithmetic; the round-off
 relaxation (IFP-12) changes verdicts, and this reads only where the clear sits. -/
 theorem clear_only_on_filter_accept (A : AccS) (t : TestIn) (h : (accTest A t).2.2 = true) :
@@ -431,7 +431,7 @@ theorem clear_only_on_filter_accept (A : AccS) (t : TestIn) (h : (accTest A t).2
     | funnel c τ ts tr => rw [hres] at h; exact absurd h (by simp [save, registerArm])
 
 /-- **(3)** A retraction of an armed filter puts the saved book back as the live one and disarms
-(IG:2185-2190, 2718-2730); `prep` sits in `Core` and is not restored, as in the code. No
+(IG:2204-2209, 2737-2749); `prep` sits in `Core` and is not restored, as in the code. No
 arithmetic tolerance enters (state copies only). -/
 theorem retract_restores_saved (A : AccS) (ha : A.core.armed = true) (c : Core) (l s r : FBook)
     (hA : A = .filter c l s r) : retractOp A = .filter { c with armed := false } r s r := by
@@ -451,11 +451,11 @@ theorem funnel_no_clears (A0 : AccS) (τ τs τr : WithTop ℝ) (c : Core)
       exact ⟨⟨_, _, _, _, rfl⟩, le_refl _⟩) es A0 A n ⟨c, τ, τs, τr, h0⟩ hr
   simpa using key.2
 
-/-- **(5)** F-2 at `d1b883faf`: a resume that finds `init = false` is followed, at the next test,
+/-- **(5)** F-2 at `f6d11276a`: a resume that finds `init = false` is followed, at the next test,
 by the lazy initialization. The filter's LIST, success counter and attribution flag are emptied
-but its clear budget is KEPT (IG:2552-2557: `θinit` was set just before, IG:2264-2269,
-SA:213-215); the funnel's re-based width is replaced by `max(100, 1.25·θ₀)` (IG:2357-2359) unless
-a μ-event of the episode left the keep flag set (IG:2352-2355). Relation to IpmWipe W2: F-2 wipes
+but its clear budget is KEPT (IG:2571-2576: `θinit` was set just before, IG:2283-2288,
+SA:213-215); the funnel's re-based width is replaced by `max(100, 1.25·θ₀)` (IG:2376-2378) unless
+a μ-event of the episode left the keep flag set (IG:2371-2374). Relation to IpmWipe W2: F-2 wipes
 the filter's list, not its budget, and the funnel's width unless kept. Exact arithmetic (IFP-12). -/
 theorem lazy_wipe_after_testless_episode (A B : AccS) (x : Meas) (θ0 : ℝ)
     (hr : resumeOp A x = some B) (hinit : A.core.init = false) :
@@ -508,10 +508,10 @@ theorem phaseFresh_funnel (c : Core) (τ τs τr : WithTop ℝ) (h0 : PhaseFresh
     obtain ⟨rfl, rfl, rfl, -⟩ := hA
     simp
 
-/-- **(6)** F-3 at `d1b883faf`. The μ-event route is closed: a μ-event keeps a finite width
-(IG:2372-2375). The route left: an entry before the phase's first test stashes `⊤` (the phase
-reset set it, IG:2379), the episode keeps the stash, and the exit re-base keeps `⊤`
-(IG:2516-2517). The `⊤` is read after the exit when the episode left `init` set (it made a test)
+/-- **(6)** F-3 at `f6d11276a`. The μ-event route is closed: a μ-event keeps a finite width
+(IG:2391-2394). The route left: an entry before the phase's first test stashes `⊤` (the phase
+reset set it, IG:2398), the episode keeps the stash, and the exit re-base keeps `⊤`
+(IG:2535-2536). The `⊤` is read after the exit when the episode left `init` set (it made a test)
 or `keep` set (a μ-event inside the episode kept a finite width). This is the open funnel point
 registered for the follow-up funnel release (v0.2.4), not a defect of the default search (the
 default acceptance mode is the filter). Both routes of the second conjunct are reached:
@@ -557,12 +557,12 @@ theorem funnel_inf_stash_persists (A0 : AccS) (h0 : PhaseFresh A0) (c : Core) (�
   · simp [resumeOp, AccS.core, hi] at hC
 
 /-- **(7)** `notify_switch_to_feasibility` throws (`logic_error`) exactly inside a feasibility
-episode (IG:2474-2478, 2784-2788). No arithmetic tolerance enters (a flag). -/
+episode (IG:2493-2497, 2803-2807). No arithmetic tolerance enters (a flag). -/
 theorem enter_logic_error_iff (A : AccS) (e : Meas) : enterOp A e = none ↔ A.core.inFeas = true := by
   cases A <;> rename_i c _ _ _ <;> by_cases h : c.inFeas = true <;> simp [enterOp, AccS.core, h]
 
 /-- **(8)** `notify_switch_to_optimality` throws (`logic_error`) exactly outside a feasibility
-episode (IG:2502-2506, 2832-2836). No arithmetic tolerance enters (a flag). -/
+episode (IG:2521-2525, 2851-2855). No arithmetic tolerance enters (a flag). -/
 theorem resume_logic_error_iff (A : AccS) (x : Meas) :
     resumeOp A x = none ↔ A.core.inFeas = false := by
   cases A <;> rename_i c _ _ _ <;> by_cases h : c.inFeas = true <;> simp [resumeOp, AccS.core, h]
@@ -662,10 +662,10 @@ theorem enters_P0_form_fails (N : ℕ) :
 
 /-! ## IF-1 (§4 (10)–(12)) -/
 
-/-- **IF-1 at `d1b883faf`, trace form (10).** Clears in one phase ≤ 5·(1 + E_f) + R. μ-events
-no longer open an epoch (the budget is the phase's: IG:2554-2556, 2565-2574; SA:213-215; `θinit`
-survives a μ-event, IG:2174-2175); each entry opens one fresh budget (SA:186-191 → IG:2573-2574);
-a resume puts the stashed one back (IG:2858); a retraction gives back at most one (IG:2725-2730).
+/-- **IF-1 at `f6d11276a`, trace form (10).** Clears in one phase ≤ 5·(1 + E_f) + R. μ-events
+no longer open an epoch (the budget is the phase's: IG:2573-2575, 2584-2593; SA:213-215; `θinit`
+survives a μ-event, IG:2193-2194); each entry opens one fresh budget (SA:186-191 → IG:2592-2593);
+a resume puts the stashed one back (IG:2877); a retraction gives back at most one (IG:2744-2749).
 Proved by the credit invariant of §4.1 (`FInv`, `credit`, `finv_step`); `IpmFilterBudget`'s
 `hepoch`/`hcap` are not hypotheses here. Exact arithmetic; the round-off relaxation of the
 acceptance comparisons is not modelled (IFP-12) and moves no counter. -/
@@ -703,7 +703,7 @@ theorem if1_sharpened_prox (Mr : ℕ) (A0 : AccS) (h0 : PhaseFresh A0) (es : Lis
 
 /-- **(11c)** The mechanism that breaks the P0 form: every entry leaves a filter whose live clear
 budget is zero, whatever was spent before (the stash clears `θinit`, SA:186-191, so the entry's
-reset zeroes the count, IG:2573-2574). No arithmetic tolerance enters (a counter). -/
+reset zeroes the count, IG:2592-2593). No arithmetic tolerance enters (a counter). -/
 theorem enter_fresh_budget (A B : AccS) (e : Meas) (h : enterOp A e = some B) :
     ∀ c l s r, B = .filter c l s r → l.nres = 0 := by
   rintro c l s r rfl
@@ -802,7 +802,7 @@ theorem funnel_inf_stash_persists_init_witness :
 
 /-- **Witness for (6), the `keep` route.** As `funnel_inf_stash_persists_init_witness`, then a
 μ-event inside the episode: the test left a finite width (the lazy init's `max(100, 1.25·θ₀)`, then
-at most the H-type update), so the μ-event keeps it, sets `keep` (IG:2372-2375) and clears
+at most the H-type update), so the μ-event keeps it, sets `keep` (IG:2391-2394) and clears
 `init`; the exit keeps the stashed `⊤`, and the next lazy init keeps it once. **RULE-LEVEL**, as
 above. -/
 theorem funnel_inf_stash_persists_keep_witness :

@@ -3,16 +3,19 @@
 Status: **STATEMENTS PROVED. UNREVIEWED.** All 37 live items of §4 were proved on 2026-12-17:
 (1)–(12) and (39) in `GlobalizationProofs/IpmDriverModelProofs.lean`, the other twenty in
 `GlobalizationProofs/IpmDriverStepProofs.lean` (§4A).
-Code pin `d1b883faf` (re-pinned 2026-12-17 from `f651ed1f8`; per-item triage in §1A). Every anchor
-was read with `git show d1b883faf:<path>`. File abbreviations are in `../contracts/README.md` (IPM
+Code pin `f6d11276a`, the 0.2.1 release candidate (re-anchored 2026-12-17 from `d1b883faf`, itself
+re-pinned from `f651ed1f8`; per-item triage in §1A). Every anchor was read with
+`git show d1b883faf:<path>` and moved to `f6d11276a` through the diff; the changed ranges were
+re-read there (`../contracts/README.md`, IPM section, "Re-anchor to `f6d11276a`": no P1 statement
+changes). File abbreviations are in `../contracts/README.md` (IPM
 section): IS = `src/ipm/ipm_solver.cpp`, IG = `src/ipm/ipm_solver_globalization.cpp`; the paths are
 unchanged from `f651ed1f8`. Tags: **[R]** read at the anchor, **[I]** inferred from read code, with
 the reasoning given. Papers are cited by equation or section number only: WB06 = Wächter and
 Biegler 2006; KLV 2026 = Kiessling, Leyffer and Vanaret 2026.
 
-**Scope at `d1b883faf`.** As in the six re-pinned contract sheets (commit `9a87bd27a`):
+**Scope at `f6d11276a`.** As in the six re-pinned contract sheets (commit `9a87bd27a`):
 `acceptance_mode ∈ {kFilter, kFunnel}`, every experimental key at its resolved 0.2.1 default, so
-`ipm.line_search_alpha_min` and `ipm.monotone_barrier` are on (REG:136, 298). `restoration_mode`,
+`ipm.line_search_alpha_min` and `ipm.monotone_barrier` are on (REG:136, 299). `restoration_mode`,
 `watchdog`, `max_second_order_corrections`, `max_extended_backtracks` and the line-search mode stay
 free. The keys-off v0.2.0 search is left to the `f651ed1f8` text of this note
 (`git show 9a87bd27a:proofs/lean/notes/ipm-driver-p1-statements.md`); there is no second column.
@@ -67,17 +70,17 @@ the proofs since).
 ## 1. Scope cuts inside P1 (HELD-phase items, not gaps in P1's statements)
 
 - The restoration **iterations** (return tests, the nested return IS:1926-2042, the stall door
-  IS:4700-4735) are P2. P1 sees restoration only as reads (`DispIn.active/nestedActive/recentered/
+  IS:4719-4754) are P2. P1 sees restoration only as reads (`DispIn.active/nestedActive/recentered/
   permitted/cw`, `ChainIn.active/entries/returned`) and as the `AccEv.enter`/`AccEv.resume` events.
-- The rollback **trigger** (a failed screen of the committed point, IS:3890-3944) is P2; P1 has the
+- The rollback **trigger** (a failed screen of the committed point, IS:3904-3963) is P2; P1 has the
   cap arithmetic and the `AccEv.retract` event.
-- The **stall entry door** (IS:4723-4730) does not pass through the P1 dispatch; `GatedEntersC` is a
+- The **stall entry door** (IS:4742-4749) does not pass through the P1 dispatch; `GatedEntersC` is a
   named hypothesis for it until P2 (DP-4).
 - **Composition of iterations into a phase trace** is P2. P1's IF-1 is stated over any acceptance
   trace; its iteration-budget form takes the trace cut into iterations (`PerIter`, a named
   hypothesis whose three clauses are the census rows BG-10, DP-4, DP-12). Amended 2026-12-17:
   the BG-10 clause is dropped (no theorem reads it); the two left are DP-4 and DP-12.
-- The tiny-step rule's run and the governor's tiny floor (IS:5101-5175, 5626-5638) are P2; P1 reads
+- The tiny-step rule's run and the governor's tiny floor (IS:5120-5194, 5645-5657) are P2; P1 reads
   `tinyFloor` and `L.tiny`.
 
 ## 1A. Triage of the 41 `f651ed1f8` signatures
@@ -87,14 +90,14 @@ the only textual change is the ladder's or the chain's new argument bundle, the 
 
 | # | `f651ed1f8` name | class | note |
 |---|---|---|---|
-| 1 | `nres_le_max` | UNCHANGED | `nres` moves only in `filterRegister` (IG:2684-2695), copies, and the zeroing resets; ≤ 5 per context |
-| 2 | `clear_only_on_filter_accept` | UNCHANGED | the clear is in `register_accepted_step` only (IG:2687-2691) |
-| 3 | `retract_restores_saved` | UNCHANGED | IG:2185-2190, 2718-2730; `prep` sits in `Core` and is not restored, as in the code |
+| 1 | `nres_le_max` | UNCHANGED | `nres` moves only in `filterRegister` (IG:2703-2714), copies, and the zeroing resets; ≤ 5 per context |
+| 2 | `clear_only_on_filter_accept` | UNCHANGED | the clear is in `register_accepted_step` only (IG:2706-2710) |
+| 3 | `retract_restores_saved` | UNCHANGED | IG:2204-2209, 2737-2749; `prep` sits in `Core` and is not restored, as in the code |
 | 4 | `funnel_no_clears` | UNCHANGED | the funnel has no clear |
 | 5 | `lazy_wipe_after_testless_episode` | RESTATED | F-2 still wipes the filter's LIST but keeps its clear budget; the funnel re-derives `max(100, 1.25θ₀)` unless its keep flag is set |
-| 6 | `funnel_inf_stash_persists` | RESTATED | F-3's μ-event route is closed (a μ-event keeps a finite width, IG:2372-2375); the route left is an entry before the phase's first test |
-| 7 | `enter_logic_error_iff` | UNCHANGED | IG:2474-2478, 2784-2788 |
-| 8 | `resume_logic_error_iff` | UNCHANGED | IG:2502-2506, 2832-2836 |
+| 6 | `funnel_inf_stash_persists` | RESTATED | F-3's μ-event route is closed (a μ-event keeps a finite width, IG:2391-2394); the route left is an entry before the phase's first test |
+| 7 | `enter_logic_error_iff` | UNCHANGED | IG:2493-2497, 2803-2807 |
+| 8 | `resume_logic_error_iff` | UNCHANGED | IG:2521-2525, 2851-2855 |
 | 9 | `enters_le_budget` | RESTATED | **`nEnter ≤ Mr` is FALSE for the nested strategy** (IRS:119-123; IS:2041); restated on the counted entries, with the iteration-budget bound and the falsity witness |
 | 10 | `if1_clears_le` | RESTATED | `≤ 5·(1 + E_f) + R`: μ-events no longer open a clear epoch |
 | 11 | `if1_sharpened` | RESTATED | **`5·(1 + E_μ + Mr) + R` is FALSE for the nested strategy**; restated as `5·(1 + T) + T` over the phase's `T` iterations, and `5·(1 + Mr) + R` for the proximal switch |
@@ -105,51 +108,51 @@ the only textual change is the ladder's or the chain's new argument bundle, the 
 | 16 | `ladder_tested_alphas` | RESTATED | main rungs `(1/d)^i`, `i < 100`, admitted; corrected points at `α = 1` on `soc k` |
 | 17 | `ladder_exhaust_disarmed` | UNCHANGED | argument bundle only |
 | 18 | `ladder_all_uneval_frame` | RESTATED | the un-evaluable count is the number of rungs tested, not `m` |
-| 19 | `soc_needs_judged_rung0` | SUPERSEDED | by `no_soc_after_eval_error` (IpmLineSearchTermination); the SOC arm sits in the judged-reject branch at rung 0 (IG:1312), so the P1 lemma is by construction |
-| 20 | `cap_bounds_inv` | UNCHANGED | `capFloor` is now the constant `10⁻¹²` (IS:3690-3693; IFP-2) |
+| 19 | `soc_needs_judged_rung0` | SUPERSEDED | by `no_soc_after_eval_error` (IpmLineSearchTermination); the SOC arm sits in the judged-reject branch at rung 0 (IG:1313), so the P1 lemma is by construction |
+| 20 | `cap_bounds_inv` | UNCHANGED | `capFloor` is now the constant `10⁻¹²` (IS:3699-3702; IFP-2) |
 | 21 | `rollback_admitted_after_accept` | RESTATED | admitted iff `(1/d)^(j+1) ≥ 10⁻¹²`; no longer for every accepted rung |
-| 22 | `rollback_refused_after_exhaust` | OBSOLETE | no exhaustion commit under the key (IS:5907-5949); merged `Commit` has no `commitFb` |
-| 23 | `chain_trace` | OBSOLETE | no chain link makes an acceptance test (IG:1631-1632, 1866-1867); the restated `step_trace` covers the iteration |
+| 22 | `rollback_refused_after_exhaust` | OBSOLETE | no exhaustion commit under the key (IS:5926-5968); merged `Commit` has no `commitFb` |
+| 23 | `chain_trace` | OBSOLETE | no chain link makes an acceptance test (IG:1632-1633, 1867-1868); the restated `step_trace` covers the iteration |
 | 24 | `chain_never_gives_up` | UNCHANGED | DP-13; argument bundle only |
 | 25 | `step_trace` | RESTATED | the iteration's events are the ladder's plus the soft pre-stage's `prep` |
-| 26 | `inertia_dispatch_alpha_zero` | UNCHANGED | IS:5739-5790; the new watchdog-cancel leaf has α = 0 too |
-| 27 | `lsNone_never_dispatches` | RESTATED | needs `tinyFloor = false` (the tiny-step ending precedes every arm, IS:5713) |
-| 28 | `notify_iff_plain_accept` | RESTATED | the in-ladder SOC accept and the tiny step are plain, notified accepts (IS:6098-6106) |
-| 29 | `rescue_fed_not_notified` | OBSOLETE | no chain rescue in scope (SOC link inert IG:1631-1632, extended inert IG:1866-1867); the SOC accept is a ladder accept (SC-7), and merged `CommitS.socF/socH` are unlabelled commits |
+| 26 | `inertia_dispatch_alpha_zero` | UNCHANGED | IS:5758-5809; the new watchdog-cancel leaf has α = 0 too |
+| 27 | `lsNone_never_dispatches` | RESTATED | needs `tinyFloor = false` (the tiny-step ending precedes every arm, IS:5732) |
+| 28 | `notify_iff_plain_accept` | RESTATED | the in-ladder SOC accept and the tiny step are plain, notified accepts (IS:6127-6135) |
+| 29 | `rescue_fed_not_notified` | OBSOLETE | no chain rescue in scope (SOC link inert IG:1632-1633, extended inert IG:1867-1868); the SOC accept is a ladder accept (SC-7), and merged `CommitS.socF/socH` are unlabelled commits |
 | 30 | `armed_after_commit` | RESTATED | armed ⇔ a strategy accept or an in-ladder SOC accept; `extAccept` is gone |
 | 31 | `commit_alpha_cases` | RESTATED | no exhaustion arm; new tiny arm; the watchdog's relaxed commits take α = 1 |
-| 32 | `exhaust_commit_untested_ext0` | OBSOLETE | no exhaustion commit (IS:5907-5949); merged `Commit` (no `commitFb`), `commit_none_ref` |
-| 33 | `exhaust_commit_tested_rejected` | OBSOLETE | same; extended backtracking is inert (IG:1866-1867) |
-| 34 | `exhaust_commit_m0` | OBSOLETE | no `m` and no exhaustion commit under the key (IG:1188-1189, 1219-1221) |
-| 35 | `wd_commit_untested` | RESTATED | renamed `wd_commit_first_trial`: the relaxed commit now takes the first trial, which was tested and rejected (IS:5950-5961) |
+| 32 | `exhaust_commit_untested_ext0` | OBSOLETE | no exhaustion commit (IS:5926-5968); merged `Commit` (no `commitFb`), `commit_none_ref` |
+| 33 | `exhaust_commit_tested_rejected` | OBSOLETE | same; extended backtracking is inert (IG:1867-1868) |
+| 34 | `exhaust_commit_m0` | OBSOLETE | no `m` and no exhaustion commit under the key (IG:1189-1190, 1220-1222) |
+| 35 | `wd_commit_untested` | RESTATED | renamed `wd_commit_first_trial`: the relaxed commit now takes the first trial, which was tested and rejected (IS:5969-5980) |
 | 36 | `fallback_commit_no_uneval` | RESTATED | the watchdog's commits only |
 | 37 | `exhaust_needs_refusal` | RESTATED | renamed `ls_failure_needs_refusal`: what needs a refusal is now the line-search failure exit (no commit), and for the nested strategy only after the soft budget |
-| 38 | `chain_entry_needs_exhaustion` | RESTATED | the soft step is no longer gated by `entry_permitted` (IG:2116-2118); the switch and the escalation are |
+| 38 | `chain_entry_needs_exhaustion` | RESTATED | the soft step is no longer gated by `entry_permitted` (IG:2135-2137); the switch and the escalation are |
 | 39 | `phantom_register_breaks_membership` | UNCHANGED | the statement holds over the published width update; the witness data change (§6) |
 | 40 | `consistency_default_exhaust` | RESTATED | renamed `consistency_default_v021`: witnesses at the 0.2.1 defaults |
-| 41 | `consistency_ext_exhaust` | OBSOLETE | extended backtracking is inert under the key (IG:1866-1867) |
+| 41 | `consistency_ext_exhaust` | OBSOLETE | extended backtracking is inert under the key (IG:1867-1868) |
 
 **Totals: 11 UNCHANGED, 22 RESTATED, 7 OBSOLETE, 1 SUPERSEDED.** The 22 restated items give 26
 theorems (items 9 and 11 give three each); with the 11 unchanged, the live set is **37 theorems**.
 
 ## 1B. What bounds the quantities that depended on the number of entries
 
-Stated plainly, at `d1b883faf`, in scope:
+Stated plainly, at `f6d11276a` (as at `d1b883faf`), in scope:
 
 - **Restoration entries per phase.** For the **nested** strategy the entry guard counts
   `entries − returned` against `max_restoration_entries` (IRS:119-123; `note_returned` at the
-  nested return, IS:2041; both counters zeroed only at the phase boundary, IG:3276-3277). A phase
+  nested return, IS:2041; both counters zeroed only at the phase boundary, IG:3295-3296). A phase
   that returned is free. So **the number of nested entries per phase is bounded only by the
-  iteration budget** (one entry per loop pass at most, DP-4; the loop is IS:3819,
+  iteration budget** (one entry per loop pass at most, DP-4; the loop is IS:3832,
   `effective_max_iters_`). Only the entries that did not return are bounded by `Mr`. For the
   **proximal** switch every entry counts and `nEnter ≤ Mr` still holds. The P0 statement
   `enters_le_budget : nEnter ≤ Mr` is **false** for the nested strategy.
 - **Nested returns per phase.** `nRet ≤ nEnter ≤ T` (iteration budget); nothing tighter.
 - **Filter clears per phase (IF-1).** The clear budget `n_filter_resets_` is the phase's: a μ-event
-  keeps it (`reset_keeps_phase_state()`, SA:213-215; IG:2554-2556, 2573-2574; `θinit` survives the
-  μ-event's `reset()`, IG:2174-2175, because the bounds are fixed under the key, IS:1284). Each entry
+  keeps it (`reset_keeps_phase_state()`, SA:213-215; IG:2573-2575, 2592-2593; `θinit` survives the
+  μ-event's `reset()`, IG:2193-2194, because the bounds are fixed under the key, IS:1284). Each entry
   starts a fresh budget for the feasibility episode (the stash clears `θinit`, SA:186-191, so the
-  entry's `reset()` zeroes the count), and the resume puts the outer count back (IG:2858). So clears
+  entry's `reset()` zeroes the count), and the resume puts the outer count back (IG:2877). So clears
   per phase are at most `5·(1 + E_f) + R` — and since `E_f` (entries) and `R` (retractions) are each
   at most one per iteration, **at most `5·(1 + T) + T` with `T` the phase's iterations**. The P0
   bound `5·(1 + E_μ + Mr) + R` is **false** for the nested strategy (unboundedly many returned
@@ -157,7 +160,7 @@ Stated plainly, at `d1b883faf`, in scope:
 - **`IpmFilterBudget`'s `m`** (epochs) is `E_f + R`, bounded by `2T`; `clears_eventually_stop`
   needs a finite phase, which the iteration budget gives.
 - **Soft pre-stages per phase.** At most `kMaxSoftRestoIters = 10` soft steps in a row (FSR:27,
-  IG:2116), but the counter is zeroed by every notified accept (FSR:141-144) and at every entry and
+  IG:2135), but the counter is zeroed by every notified accept (FSR:141-144) and at every entry and
   exit (IS:1830, 1919): the number of pre-stages per phase is bounded only by the iteration budget.
 - **μ-reductions per solve** (`notes/ipm-driver-v021-statements.md` (a), A7): the resets include
   every nested entry and return, so the count is bounded only through the iteration budget.
@@ -176,10 +179,10 @@ and one retraction per loop pass". (Amended 2026-12-17: the μ-reset clause is d
 `AccS.core`, `AccS.withCore`, `wscale`, `wconv`, `TestIn`, `Cause`, `Verdict`, `Verdict.isAcc`,
 `armijo`, `accToCurrent`, `member`, `hprog`, `noteRej`, `save`, `filterRegister`, `retractOp`,
 `CapS`, `capCommit`, `capClean`, `capRollback`, `Action`, `Depth`, `Chain`, `chainShape`. Their
-anchors move: FA:46-63 (membership, margins), IG:2606-2652 (acceptable-to-current, membership,
-H-progress), IG:2654-2674 (`noteRej`), IG:2684-2711 (`filterRegister`; its `h` argument is now the
-A-7 verdict, below), IG:2718-2730 (`save`/restore), IG:2185-2190 (`retractOp`), IS:6344-6357
-(`capCommit`), IS:3918-3925 (`capClean`), IS:3926-3944 (`capRollback`), IS:1339-1370 (`chainShape`).
+anchors move: FA:46-63 (membership, margins), IG:2625-2671 (acceptable-to-current, membership,
+H-progress), IG:2673-2693 (`noteRej`), IG:2703-2730 (`filterRegister`; its `h` argument is now the
+A-7 verdict, below), IG:2737-2749 (`save`/restore), IG:2204-2209 (`retractOp`), IS:6374-6388
+(`capCommit`), IS:3932-3939 (`capClean`), IS:3940-3963 (`capRollback`), IS:1339-1370 (`chainShape`).
 The constants `kThetaMinFact` (SA:27), `kThetaMaxFact` (SA:31), `kSwDelta`/`kSPhi`/`kSTheta`
 (SA:17-19), `kEtaPhi` (SA:23), `kGammaTheta`/`kGammaPhi` (FA:17, 20), `kObjMaxInc` (FA:29),
 `kResetTrigger`/`kMaxResets` (FA:32, 35), `kBeta`/`kKappa` (FU:20, 23), `kSocDecrease` (ISOC:21),
@@ -201,8 +204,8 @@ def kAlphaMinFloor : ℝ := 1e-12    -- AM:39
 def kMaxTrials : ℕ := 100          -- AM:48
 def kAlmostFeas : ℝ := 1e-2        -- IRS:33  (nested strategy, key)
 
-/-- `m` (max_line_search_backtracks, OPT:272) is not read in scope (IG:1188-1189, 1219-1221):
-dropped. `ext` (OPT:252) is read only by `chainShape` (the link exists, inert, IG:1866-1867). -/
+/-- `m` (max_line_search_backtracks, OPT:272) is not read in scope (IG:1189-1190, 1220-1222):
+dropped. `ext` (OPT:252) is read only by `chainShape` (the link exists, inert, IG:1867-1868). -/
 structure Cfg where
   acc : AccMode
   d : ℝ              -- backtrack_divisor (OPT:275; finite, > 1)
@@ -220,32 +223,32 @@ def Cfg.valid (c : Cfg) : Prop := 1 < c.d ∧ 0 < c.feasTol
 (IS:1284, 1286-1290) and are not fields. -/
 structure Core where
   init : Bool        -- bounds_initialized_ (SA:310): the subclass's lazy state
-  θinit : Bool       -- theta_bounds_initialized_ (SA:313); a μ-event keeps it (IG:2174-2175)
+  θinit : Bool       -- theta_bounds_initialized_ (SA:313); a μ-event keeps it (IG:2193-2194)
   armed : Bool       -- retraction_armed_ (SA:324)
   θmin : ℝ
   θmax : ℝ
   inFeas : Bool
   θs : Bool × ℝ × ℝ  -- the stashed (θinit, θmin, θmax) (SA:186-191, 320-322)
-  keep : Bool        -- funnel keep_width_ (IG:2352-2355, 2372-2375); false for the filter
-  prep : Bool        -- filter restoration_start_prepared_ (IG:2796-2801, 2819-2825); false for the funnel
+  keep : Bool        -- funnel keep_width_ (IG:2371-2374, 2391-2394); false for the filter
+  prep : Bool        -- filter restoration_start_prepared_ (IG:2815-2820, 2838-2844); false for the funnel
   nr : Bool          -- filter nested_return_test_ (IS:1257-1258): configuration, never written
 ```
 
-### 2.2 The acceptance test `is_iterate_acceptable` (IG:2247-2342)
+### 2.2 The acceptance test `is_iterate_acceptable` (IG:2266-2361)
 
 ```lean
-/-- (19), gated (the acceptance test) or ungated (A-7), IG:2202-2230; the funnel's switching is
+/-- (19), gated (the acceptance test) or ungated (A-7), IG:2221-2249; the funnel's switching is
 KLV 2026 (10), no gate (SA:205-217; set with the published width update, FU:127-131). `t.α` is the
-ABSOLUTE step `aMax·α` (IG:1287). The round-off relaxation is not modelled (IFP-12). -/
+ABSOLUTE step `aMax·α` (IG:1288). The round-off relaxation is not modelled (IFP-12). -/
 def switching (A : AccS) (t : TestIn) (gate : Bool) : Prop :=
   match A with
   | .filter c _ _ _ => (gate = false ∨ t.cur.θ ≤ c.θmin) ∧ 0 < t.predF ∧
       kSwDelta * t.cur.θ ^ kSTheta < t.α * (t.predF / t.α) ^ kSPhi
   | .funnel _ _ _ _ => 0 < t.predF ∧ kKlvDelta * (t.cur.θ * t.cur.θ) ≤ t.predF / t.α
 
-/-- Lazy init (IG:2264-2273): θ bounds first, then the subclass state. The filter's
-`initialize_bounds` (IG:2547-2558) empties the list and keeps the clear budget, because `θinit`
-was set just before (SA:213-215); the funnel's (IG:2350-2363) keeps its width once if `keep`. -/
+/-- Lazy init (IG:2283-2292): θ bounds first, then the subclass state. The filter's
+`initialize_bounds` (IG:2566-2577) empties the list and keeps the clear budget, because `θinit`
+was set just before (SA:213-215); the funnel's (IG:2369-2382) keeps its width once if `keep`. -/
 def lazyInit (A : AccS) (θ0 : ℝ) : AccS :=
   let c1 : Core := if A.core.θinit then A.core else
     { A.core with θinit := true, θmin := kThetaMinFact * max 1 θ0, θmax := kThetaMaxFact * max 1 θ0 }
@@ -257,8 +260,8 @@ def lazyInit (A : AccS) (θ0 : ℝ) : AccS :=
       .funnel c (if oc.keep then τ else ((max kTauBarPub (kKappaBarPub * θ0) : ℝ) : WithTop ℝ)) ts tr
 
 /-- `register_accepted_step`, then `retraction_armed_ := true`. `h` = the H branch (the funnel's
-width moves only there, IG:2411-2418, KLV 2026 (13)); `aug` = augment (the filter: H and not A-7,
-IG:2707-2711). The filter's register also ends a pre-stage (`prep := false`, IG:2698). -/
+width moves only there, IG:2430-2437, KLV 2026 (13)); `aug` = augment (the filter: H and not A-7,
+IG:2726-2730). The filter's register also ends a pre-stage (`prep := false`, IG:2717). -/
 def registerArm (A : AccS) (t : TestIn) (h aug : Bool) : AccS × Bool :=
   match A with
   | .filter c l s r =>
@@ -267,19 +270,19 @@ def registerArm (A : AccS) (t : TestIn) (h aug : Bool) : AccS × Bool :=
   | .funnel c τ ts tr =>
       (.funnel { c with armed := true } (if h then wconv kKappa τ t.trial.θ else τ) ts tr, false)
 
-/-- **The acceptance test**, transcribed (IG:2247-2342). -/
+/-- **The acceptance test**, transcribed (IG:2266-2361). -/
 def accTest (A : AccS) (t : TestIn) : Verdict × AccS × Bool :=
-  let A0 := A.withCore { A.core with armed := false }                       -- IG:2256
-  let A1 := lazyInit A0 t.cur.θ                                             -- IG:2264-2273
-  if A1.core.θmax < t.trial.θ then (.rej .ceiling, A1, false)               -- IG:2278-2281
-  else if ¬ member A1 t then                                                -- IG:2285-2299
+  let A0 := A.withCore { A.core with armed := false }                       -- IG:2275
+  let A1 := lazyInit A0 t.cur.θ                                             -- IG:2283-2292
+  if A1.core.θmax < t.trial.θ then (.rej .ceiling, A1, false)               -- IG:2297-2300
+  else if ¬ member A1 t then                                                -- IG:2304-2318
     let spec : Bool := decide (if switching A1 t true then armijo t else hprog A1 t)
     (.rej .membership, noteRej A1 .membership spec, false)
-  else if switching A1 t true then                                          -- IG:2302-2317
+  else if switching A1 t true then                                          -- IG:2321-2336
     if armijo t then let p := registerArm (save A1) t false false; (.accF, p.1, p.2)
     else (.rej .armijo, noteRej A1 .armijo false, false)
-  else if hprog A1 t then                                                   -- IG:2321-2341
-    let aug : Bool := decide (¬ (switching A1 t false ∧ armijo t))          -- A-7, IG:2333-2337
+  else if hprog A1 t then                                                   -- IG:2340-2360
+    let aug : Bool := decide (¬ (switching A1 t false ∧ armijo t))          -- A-7, IG:2352-2356
     let p := registerArm (save A1) t true aug; (.accH, p.1, p.2)
   else (.rej .hprog, noteRej A1 .hprog false, false)
 ```
@@ -287,7 +290,7 @@ def accTest (A : AccS) (t : TestIn) : Verdict × AccS × Bool :=
 ### 2.3 Epoch operations, the event alphabet, and the trace hypotheses
 
 ```lean
-/-- `reset()` (IG:2172-2178) + `reset_bounds` (IG:2560-2590 filter; IG:2365-2388 funnel). `ph` is
+/-- `reset()` (IG:2191-2197) + `reset_bounds` (IG:2579-2609 filter; IG:2384-2407 funnel). `ph` is
 the funnel's `phase_reset_` (a phase start or an entry). `θinit` is kept (fixed bounds), so the
 filter keeps its clear budget iff `θinit`. -/
 def resetCore (ph : Bool) (A : AccS) : AccS :=
@@ -300,12 +303,12 @@ def resetCore (ph : Bool) (A : AccS) : AccS :=
       if ¬ ph ∧ τ ≠ ⊤ then .funnel { c with keep := true } τ ts tr
       else .funnel { c with keep := false } ⊤ (if oc.inFeas then ts else ⊤) tr
 
-def resetOp (A : AccS) : AccS := resetCore false A                -- a μ-event (IS:5263, 5271)
-def resetPhaseOp (A : AccS) : AccS :=                              -- reset_phase (IS:8416; IG:2180-2183, 2463-2467)
+def resetOp (A : AccS) : AccS := resetCore false A                -- a μ-event (IS:5282, 5290)
+def resetPhaseOp (A : AccS) : AccS :=                              -- reset_phase (IS:8454; IG:2199-2202, 2482-2486)
   resetCore true (A.withCore { A.core with θinit := false })
 
-/-- `notify_switch_to_feasibility` (IG:2778-2817 filter; IG:2469-2495 funnel); `none` = the
-`logic_error`. The filter skips the entry augmentation after a pre-stage (IG:2796-2801). -/
+/-- `notify_switch_to_feasibility` (IG:2797-2836 filter; IG:2488-2514 funnel); `none` = the
+`logic_error`. The filter skips the entry augmentation after a pre-stage (IG:2815-2820). -/
 def enterOp (A : AccS) (e : Meas) : Option AccS :=
   if A.core.inFeas then none else
   let st (c : Core) : Core :=
@@ -316,9 +319,9 @@ def enterOp (A : AccS) (e : Meas) : Option AccS :=
       some (resetCore true (.filter (st { c with prep := false }) l' l' r))
   | .funnel c τ _ tr => some (resetCore true (.funnel (st c) τ τ tr))
 
-/-- `notify_switch_to_optimality` (IG:2827-2870 filter; IG:2497-2523 funnel). `init` is NOT
+/-- `notify_switch_to_optimality` (IG:2846-2889 filter; IG:2516-2542 funnel). `init` is NOT
 touched; θ bounds come back from the stash (SA:197-203). The nested strategy's filter adds no exit
-pair, on any route (IG:2865-2866). -/
+pair, on any route (IG:2884-2885). -/
 def resumeOp (A : AccS) (x : Meas) : Option AccS :=
   if ¬ A.core.inFeas then none else
   let c : Core := { A.core with inFeas := false, armed := false, θinit := A.core.θs.1,
@@ -328,24 +331,24 @@ def resumeOp (A : AccS) (x : Meas) : Option AccS :=
       some (.filter c (if oc.nr then s else { s with F := filterAugment s.F x.φ x.θ }) s r)
   | .funnel _ _ ts tr => some (.funnel c (wconv kKappa ts x.θ) ts tr)
 
-/-- `prepare_restoration_start` (IS:6033 → IG:2819-2825); the funnel's is the no-op (AM:188). -/
+/-- `prepare_restoration_start` (IS:6053 → IG:2838-2844); the funnel's is the no-op (AM:189). -/
 def prepOp (A : AccS) (x : Meas) : AccS :=
   match A with
   | .filter c l s r =>
       if c.prep then A else .filter { c with prep := true } { l with F := filterAugment l.F x.φ x.θ } s r
   | A => A
 
-/-- `notify_unchecked_step` (the tiny step, IG:1267 → SA:156). -/
+/-- `notify_unchecked_step` (the tiny step, IG:1268 → SA:156). -/
 def uncheckedOp (A : AccS) : AccS := A.withCore { A.core with armed := false }
 
 inductive AccEv
   | test (t : TestIn)          -- one is_iterate_acceptable call (main rung or corrected trial)
-  | muReset                    -- IS:5263 (nested, deferred) / IS:5271
+  | muReset                    -- IS:5282 (nested, deferred) / IS:5290
   | enter (e : Meas)           -- IS:1817 (five doors)
   | resume (x : Meas) (ret : Bool)   -- IS:1918; `ret` = the nested return (IS:2041-2042)
-  | retract                    -- IS:3944
-  | prep (x : Meas)            -- IS:6033
-  | unchecked                  -- IG:1267
+  | retract                    -- IS:3963
+  | prep (x : Meas)            -- IS:6053
+  | unchecked                  -- IG:1268
 
 def accStep (A : AccS) : AccEv → Option (AccS × ℕ)
   | .test t => let r := accTest A t; some (r.2.1, if r.2.2 then 1 else 0)
@@ -358,8 +361,8 @@ def accStep (A : AccS) : AccEv → Option (AccS × ℕ)
 
 -- `accRun` as at f651ed1f8 (fold of `accStep`, summing the clears).
 
-/-- A phase starts from `reset_phase()` outside the feasibility phase (IS:8416; the teardown
-IS:6523 guarantees `¬inFeas`). -/
+/-- A phase starts from `reset_phase()` outside the feasibility phase (IS:8454; the teardown
+IS:6561 guarantees `¬inFeas`). -/
 def PhaseFresh (A : AccS) : Prop := ∃ B, B.core.inFeas = false ∧ A = resetPhaseOp B
 
 -- nMu, nEnter, nRetract as at f651ed1f8; and
@@ -372,32 +375,32 @@ def GatedEntersC (nested : Bool) (Mr : ℕ) (es : List AccEv) : Prop :=
   ∀ k (hk : k < es.length), (es.get ⟨k, hk⟩).isEnter = true →
     (if nested then nEnter (es.take k) - nRet (es.take k) else nEnter (es.take k)) < Mr
 
-/-- The phase's trace cut into its iterations (loop passes, IS:3819). At most one entry (DP-4:
+/-- The phase's trace cut into its iterations (loop passes, IS:3832). At most one entry (DP-4:
 each door ends the dispatch, the stall door `continue`s), one retraction (DP-12: the rollback runs
-once, `rollback_valid := false`, IS:3936-3944). A named hypothesis until P2 composes iterations.
-Amended 2026-12-17: the clause `nMu s ≤ 1` (BG-10: IS:5263 and IS:5271 are exclusive) is dropped;
+once, `rollback_valid := false`, IS:3950-3963). A named hypothesis until P2 composes iterations.
+Amended 2026-12-17: the clause `nMu s ≤ 1` (BG-10: IS:5282 and IS:5290 are exclusive) is dropped;
 no theorem reads it. -/
 def PerIter (segs : List (List AccEv)) : Prop :=
   ∀ s ∈ segs, nEnter s ≤ 1 ∧ nRetract s ≤ 1
 ```
 
-### 2.4 The ladder (IG:1121-1335) with its first-trial SOC (IG:1312-1329, 1638-1847)
+### 2.4 The ladder (IG:1121-1336) with its first-trial SOC (IG:1313-1330, 1639-1848)
 
 ```lean
 inductive Rung | uneval | judged (trial : Meas)
 
 /-- One correction's oracle answer (KD-9, TE-9, SC-4, SC-6). -/
 inductive SocCorr
-  | nonfiniteDir                          -- IG:1747-1748
-  | dir (trial : Rung) (accumOk : Bool)   -- the ONE corrected trial; the accumulation (IG:1819-1825)
+  | nonfiniteDir                          -- IG:1748-1749
+  | dir (trial : Rung) (accumOk : Bool)   -- the ONE corrected trial; the accumulation (IG:1820-1826)
 
 inductive DirTag | main | soc (k : ℕ)
   deriving DecidableEq
 
 inductive Acc                             -- what the ladder accepted
-  | main (j : ℕ) (v : Verdict)            -- rung j (IG:1286-1290)
-  | soc (k : ℕ) (v : Verdict)             -- correction k (IG:1323-1327)
-  | tiny                                  -- the tiny step (IG:1262-1269)
+  | main (j : ℕ) (v : Verdict)            -- rung j (IG:1287-1291)
+  | soc (k : ℕ) (v : Verdict)             -- correction k (IG:1324-1328)
+  | tiny                                  -- the tiny step (IG:1263-1270)
 
 inductive Exit | accepted | alphaMin | bound
   deriving DecidableEq
@@ -405,13 +408,13 @@ inductive Exit | accepted | alphaMin | bound
 structure LadderIn where
   cur : Meas       -- IG:1157-1166
   dd : ℝ           -- the slope on the FTB-scaled (capped) direction (IG:1177-1179)
-  aMax : ℝ         -- ladder_primal_fraction_ (IG:1093; IS:5569); also SOC's α_{k,0} (IG:1725)
-  tiny : Bool      -- ctx.tiny_step_ (IS:5544-5554)
-  socOn : Bool     -- the first-trial SOC is wired and may act (IG:1312-1313, 1653-1654; SC-1)
-  θc : ℝ           -- SOC's trigger θ, ‖RHS.tail(ncons)‖₁ (IG:1667-1671)
-  socSeedOk : Bool -- IG:1695-1704
+  aMax : ℝ         -- ladder_primal_fraction_ (IG:1093; IS:5588); also SOC's α_{k,0} (IG:1726)
+  tiny : Bool      -- ctx.tiny_step_ (IS:5563-5573)
+  socOn : Bool     -- the first-trial SOC is wired and may act (IG:1313-1314, 1654-1655; SC-1)
+  θc : ℝ           -- SOC's trigger θ, ‖RHS.tail(ncons)‖₁ (IG:1668-1672)
+  socSeedOk : Bool -- IG:1696-1705
   socCorr : ℕ → SocCorr
-  capped : Bool    -- step_cap < 1: the capped path (IS:5555-5576), outside compute_step, so no
+  capped : Bool    -- step_cap < 1: the capped path (IS:5574-5595), outside compute_step, so no
                    -- first-trial SOC is wired (IG:1106-1111; SC-1, KD-8). Added 2026-12-17 (review
                    -- fix round); read only by `StepIn.wf`.
 
@@ -419,8 +422,8 @@ structure LadderRes where
   acc : Option Acc
   A : AccS
   α : ℝ                                 -- the returned alpha (relative)
-  rungs : ℕ                             -- rungs_tested (IG:1237)
-  αmin : ℝ                              -- report.alpha_min (0 until computed, IG:1226-1227)
+  rungs : ℕ                             -- rungs_tested (IG:1238)
+  αmin : ℝ                              -- report.alpha_min (0 until computed, IG:1227-1228)
   exit : Option Exit                    -- none only if the fuel ran out (unreachable, §4)
   firstRej : Option ℕ
   θFirstRej : Option ℝ
@@ -431,7 +434,7 @@ structure LadderRes where
 
 def LadderRes.start (A : AccS) : LadderRes := ⟨none, A, 1, 0, 0, none, none, none, 0, 0, [], []⟩
 
-/-- `minimum_step_length` (IG:2531-2545 filter, WB06 (23); FU:147-151 funnel), read after rung 0. -/
+/-- `minimum_step_length` (IG:2550-2564 filter, WB06 (23); FU:147-151 funnel), read after rung 0. -/
 def alphaMin (A : AccS) (cur : Meas) (sl : ℝ) : ℝ :=
   match A with
   | .funnel _ _ _ _ => kAlphaMinFloor
@@ -444,65 +447,65 @@ def alphaMin (A : AccS) (cur : Meas) (sl : ℝ) : ℝ :=
       else kGammaTheta
     max (kAlphaMinFrac * a0) kAlphaMinFloor
 
-/-- The correction loop (IG:1737-1834; ISOC:72-77, 108-123). Correction `k` tests ONE point at the
-reference step `aMax` and slope `sl` (IG:1203-1209, 1722-1735, 1791-1800). Fuel = `max_soc`. -/
+/-- The correction loop (IG:1738-1835; ISOC:72-77, 108-123). Correction `k` tests ONE point at the
+reference step `aMax` and slope `sl` (IG:1204-1210, 1723-1736, 1792-1801). Fuel = `max_soc`. -/
 def socGo (L : LadderIn) (sl : ℝ) : ℕ → ℕ → ℝ → LadderRes → LadderRes
   | 0, _, _, r => r
   | n + 1, k, prev, r =>
     match L.socCorr k with
     | .nonfiniteDir => r
-    | .dir .uneval _ => { r with uneval := r.uneval + 1 }                  -- IG:1809-1811
+    | .dir .uneval _ => { r with uneval := r.uneval + 1 }                  -- IG:1810-1812
     | .dir (.judged tr) accumOk =>
-      let t : TestIn := ⟨L.cur, tr, L.aMax * (-sl), L.aMax⟩                 -- IG:1279, 1287
+      let t : TestIn := ⟨L.cur, tr, L.aMax * (-sl), L.aMax⟩                 -- IG:1280, 1288
       let o := accTest r.A t
       let r' := { r with A := o.2.1, tested := r.tested ++ [(.soc k, 1, o.1)],
                          events := r.events ++ [.test t] }
       if o.1.isAcc then
         { r' with acc := some (.soc k o.1), α := 1, exit := some .accepted,
-                  clears := r.clears + (if o.2.2 then 1 else 0) }           -- IG:1802-1804
-      else if ¬ accumOk then { r' with uneval := r'.uneval + 1 }            -- IG:1819-1825
+                  clears := r.clears + (if o.2.2 then 1 else 0) }           -- IG:1803-1805
+      else if ¬ accumOk then { r' with uneval := r'.uneval + 1 }            -- IG:1820-1826
       else if tr.θ ≤ kSocDecrease * prev then socGo L sl n (k + 1) tr.θ r'  -- ISOC:72-77
       else r'
 
-/-- The rung loop (IG:1217-1331). Fuel `kMaxTrials + 1` suffices: the bound exit fires at j = 100. -/
+/-- The rung loop (IG:1218-1332). Fuel `kMaxTrials + 1` suffices: the bound exit fires at j = 100. -/
 def ladderGo (cfg : Cfg) (L : LadderIn) (ans : ℕ → Rung) : ℕ → ℕ → ℝ → LadderRes → LadderRes
   | 0, _, _, r => r
   | n + 1, j, α, r =>
-    let sl := if 0 < L.aMax then L.dd / L.aMax else L.dd                     -- IG:1210-1213
-    let am := if 0 < j ∧ r.αmin = 0 then alphaMin r.A L.cur sl else r.αmin    -- IG:1226-1227
-    if 0 < j ∧ L.aMax * α < am then { r with αmin := am, α := α, exit := some .alphaMin }   -- IG:1228-1231
-    else if 0 < j ∧ kMaxTrials ≤ j then { r with αmin := am, α := α, exit := some .bound }  -- IG:1232-1235
+    let sl := if 0 < L.aMax then L.dd / L.aMax else L.dd                     -- IG:1211-1214
+    let am := if 0 < j ∧ r.αmin = 0 then alphaMin r.A L.cur sl else r.αmin    -- IG:1227-1228
+    if 0 < j ∧ L.aMax * α < am then { r with αmin := am, α := α, exit := some .alphaMin }   -- IG:1229-1232
+    else if 0 < j ∧ kMaxTrials ≤ j then { r with αmin := am, α := α, exit := some .bound }  -- IG:1233-1236
     else
-    let r := { r with αmin := am, rungs := r.rungs + 1 }                       -- IG:1237
+    let r := { r with αmin := am, rungs := r.rungs + 1 }                       -- IG:1238
     match ans j with
-    | .uneval =>                                                               -- IG:1249-1256
+    | .uneval =>                                                               -- IG:1250-1257
         ladderGo cfg L ans n (j + 1) (α / cfg.d)
           { r with α := α / cfg.d, uneval := r.uneval + 1,
                    firstRej := r.firstRej.orElse (fun _ => some j) }
     | .judged tr =>
-      if L.tiny ∧ j = 0 then                                                   -- IG:1262-1269
+      if L.tiny ∧ j = 0 then                                                   -- IG:1263-1270
         { r with acc := some .tiny, A := uncheckedOp r.A, α := α, exit := some .accepted,
                  events := r.events ++ [.unchecked] }
       else
-      let t : TestIn := ⟨L.cur, tr, -α * L.dd, L.aMax * α⟩                     -- IG:1278-1287
+      let t : TestIn := ⟨L.cur, tr, -α * L.dd, L.aMax * α⟩                     -- IG:1279-1288
       let o := accTest r.A t
-      if o.1.isAcc then                                                        -- IG:1288-1290
+      if o.1.isAcc then                                                        -- IG:1289-1291
         { r with acc := some (.main j o.1), A := o.2.1, α := α, exit := some .accepted,
                  clears := r.clears + (if o.2.2 then 1 else 0),
                  tested := r.tested ++ [(.main, α, o.1)], events := r.events ++ [.test t] }
       else
-        let r' := { r with                                                     -- IG:1291-1300
+        let r' := { r with                                                     -- IG:1292-1301
                     A := o.2.1, α := α / cfg.d,
                     θFirstRej := if r.firstRej.isNone then some tr.θ else r.θFirstRej,
                     firstRej := r.firstRej.orElse (fun _ => some j),
                     tested := r.tested ++ [(.main, α, o.1)], events := r.events ++ [.test t] }
-        if j = 0 ∧ L.socOn ∧ 0 ≤ tr.θ ∧ L.θc ≤ tr.θ then                     -- IG:1312; ISOC:49-56
+        if j = 0 ∧ L.socOn ∧ 0 ≤ tr.θ ∧ L.θc ≤ tr.θ then                     -- IG:1313; ISOC:49-56
           if ¬ L.socSeedOk then
-            ladderGo cfg L ans n 1 (α / cfg.d) { r' with uneval := r'.uneval + 1 }   -- IG:1695-1704
+            ladderGo cfg L ans n 1 (α / cfg.d) { r' with uneval := r'.uneval + 1 }   -- IG:1696-1705
           else
             let s := socGo L sl cfg.soc 0 tr.θ r'                              -- N3: θ_old = θ(trial 0)
             match s.acc with
-            | some _ => s                                                      -- IG:1323-1327
+            | some _ => s                                                      -- IG:1324-1328
             | none => ladderGo cfg L ans n 1 (α / cfg.d) { s with α := α / cfg.d }   -- SC-10
         else ladderGo cfg L ans n (j + 1) (α / cfg.d) r'
 
@@ -512,35 +515,35 @@ def ladder (cfg : Cfg) (L : LadderIn) (ans : ℕ → Rung) (A : AccS) : LadderRe
   else ladderGo cfg L ans (kMaxTrials + 1) 0 1 (LadderRes.start A)
 ```
 
-[I] The reference step and slope of a correction (IG:1722-1735) are `primal_step_fraction` of the
+[I] The reference step and slope of a correction (IG:1723-1736) are `primal_step_fraction` of the
 original lengths and the main slope over it: the same expressions on the same data as `aMax` and
 `sl` (no correction runs on a capped iteration, KD-8), so the model reuses them (IFP-13's reading).
 
 ### 2.5 The cap
 
 ```lean
-/-- The floor under the key: the constant `kLineSearchAlphaMinFloor` (IS:3690-3693; IFP-2).
+/-- The floor under the key: the constant `kLineSearchAlphaMinFloor` (IS:3699-3702; IFP-2).
 `cfg` is kept as an argument so the cap statements keep their text. -/
 def capFloor (_cfg : Cfg) : ℝ := kAlphaMinFloor
--- capCommit (IS:6344-6357), capClean (IS:3918-3925), capRollback (IS:3926-3944): as at f651ed1f8.
+-- capCommit (IS:6374-6388), capClean (IS:3932-3939), capRollback (IS:3940-3963): as at f651ed1f8.
 ```
 
-### 2.6 The recovery chain (IS:1339-1370; IG:1622-2163) in scope
+### 2.6 The recovery chain (IS:1339-1370; IG:1623-2182) in scope
 
 ```lean
 structure ChainIn where
-  μ : ℝ                 -- step_mu (IS:5796)
-  merit : ℝ             -- prim_obj + barr_obj (IG:1938)
+  μ : ℝ                 -- step_mu (IS:5815)
+  merit : ℝ             -- prim_obj + barr_obj (IG:1939)
   active : Bool         -- restoration_->is_active()
-  nestedActive : Bool   -- IG:1928-1930 (live; equals the IS:5083 snapshot, DP-9)
-  θc : ℝ                -- ‖RHS.tail(ncons)‖₁ (IG:2100; DP-2)
+  nestedActive : Bool   -- IG:1929-1931 (live; equals the IS:5102 snapshot, DP-9)
+  θc : ℝ                -- ‖RHS.tail(ncons)‖₁ (IG:2119; DP-2)
   entries : ℕ
   returned : ℕ
 
 structure ChainSt where
   w : WdStub.W
   soft : ℕ
-  prog : Bool           -- progress_unresolved_ (IG:1924, 1975)
+  prog : Bool           -- progress_unresolved_ (IG:1925, 1979)
 
 structure ChainOut where
   act : Action
@@ -548,47 +551,47 @@ structure ChainOut where
   st : ChainSt
   accepted : Bool       -- Citer.accepted after the chain
   wdOut : Option WdStub.Out
-  cancelled : Bool      -- the feasibility switch cancelled the watchdog (IG:2110-2114, 2136-2140)
+  cancelled : Bool      -- the feasibility switch cancelled the watchdog (IG:2129-2133, 2155-2159)
 
 /-- `entry_permitted` (IRS:101-126), in scope. -/
 def entryPermitted (cfg : Cfg) (θ : ℝ) (entries returned : ℕ) : Prop :=
   if cfg.resto = .nested then ¬ (θ ≤ kAlmostFeas * cfg.feasTol) ∧ entries - returned < cfg.Mr
   else ¬ (θ ≤ kNearFeas * cfg.feasTol) ∧ entries < cfg.Mr
 
-def cancels (s : ChainSt) : Bool := s.w.armed || s.prog          -- IG:2010-2012
+def cancels (s : ChainSt) : Bool := s.w.armed || s.prog          -- IG:2016-2018
 
 def chainRun (cfg : Cfg) : Chain → ChainIn → ChainSt → ChainOut
   | .noop, _, s => ⟨.asIs, .unresolved, s, false, none, false⟩                          -- NR:39
-  | .chained _ _, _, s => ⟨.asIs, .unresolved, s, false, none, false⟩                   -- IG:1631-1632, 1866-1867, 2054
+  | .chained _ _, _, s => ⟨.asIs, .unresolved, s, false, none, false⟩                   -- IG:1632-1633, 1867-1868, 2073
   | .watchdog inner, i, s =>
-    if i.nestedActive then chainRun cfg inner i { s with prog := false }                -- IG:1924-1934
+    if i.nestedActive then chainRun cfg inner i { s with prog := false }                -- IG:1925-1935
     else
-    let p := WdStub.step kWdT kWdM s.w i.μ i.merit                                       -- IG:1939
+    let p := WdStub.step kWdT kWdM s.w i.μ i.merit                                       -- IG:1940
     match p.2 with
     | .accumulate => { chainRun cfg inner i { s with w := p.1, prog := false } with wdOut := some .accumulate }
     | .progress => { chainRun cfg inner i { s with w := p.1, prog := true } with wdOut := some .progress }
-    | .armedO => ⟨.asIs, .wd, { s with w := p.1, prog := false }, true, some .armedO, false⟩   -- IG:1951-1966
+    | .armedO => ⟨.asIs, .wd, { s with w := p.1, prog := false }, true, some .armedO, false⟩   -- IG:1952-1970
     | .relax => ⟨.asIs, .wd, { s with w := p.1, prog := false }, true, some .relax, false⟩
-    | .revert => ⟨.retry, .wd, { s with w := p.1, prog := false }, true, some .revert, false⟩  -- IG:1981-2004
+    | .revert => ⟨.retry, .wd, { s with w := p.1, prog := false }, true, some .revert, false⟩  -- IG:1985-2010
   | .feasSwitch inner, i, s =>
     let o := chainRun cfg inner i s
     let cancel : ChainOut := { o with act := .retry, depth := .wd, accepted := true, cancelled := true,
                                       st := { o.st with w := WdStub.reset0, prog := false } }
-    if o.act ≠ .asIs ∨ o.depth ≠ .unresolved ∨ i.active then o                          -- IG:2086-2094
-    else if cfg.resto = .nested then                                                     -- IG:2109-2123 (key)
+    if o.act ≠ .asIs ∨ o.depth ≠ .unresolved ∨ i.active then o                          -- IG:2105-2113
+    else if cfg.resto = .nested then                                                     -- IG:2128-2142 (key)
       if cancels o.st then cancel
       else if o.st.soft + 1 ≤ kMaxSoft then
         { o with act := .soft, depth := .resto, st := { o.st with soft := o.st.soft + 1 } }
       else if ¬ entryPermitted cfg i.θc i.entries i.returned then
         { o with st := { o.st with soft := o.st.soft + 1 } }
       else { o with act := .switchFeas, depth := .resto, st := { o.st with soft := o.st.soft + 1 } }
-    else                                                                                 -- IG:2127-2163 (proximal)
+    else                                                                                 -- IG:2146-2182 (proximal)
       if ¬ entryPermitted cfg i.θc i.entries i.returned then o
       else if cancels o.st then cancel
       else { o with act := .switchFeas, depth := .resto }
 ```
 
-### 2.7 The dispatch (IS:5713-6106) and one iteration's step selection
+### 2.7 The dispatch (IS:5732-6135) and one iteration's step selection
 
 ```lean
 inductive StepClass
@@ -605,14 +608,14 @@ inductive StepClass
   deriving DecidableEq
 
 structure DispIn where
-  tinyFloor : Bool       -- tiny_step_floor (IS:5101-5175, 5713)
+  tinyFloor : Bool       -- tiny_step_floor (IS:5120-5194, 5732)
   (noNum numeric finiteDir exhausted : Bool)   -- `Dir` (KD rows)
   lad : LadderRes        -- the main ladder
   (active nestedActive recentered : Bool)      -- DP-8, DP-9
   acceptable : Bool      -- iterate_acceptable(Citer) (DP-6)
   resto : RestoMode
   permitted : Bool       -- entry_permitted at the door (DP-1, DP-2)
-  cw : Bool              -- cancel_watchdog's answer at the door (IG:2010-2024)
+  cw : Bool              -- cancel_watchdog's answer at the door (IG:2016-2031)
   softReduced : Bool     -- try_soft_feasibility_step (TE-10)
 
 def DispIn.good (x : DispIn) : Bool := !x.noNum && x.finiteDir
@@ -622,15 +625,15 @@ structure DispOut where
   α : ℝ
   dir : DirTag
   accepted : Bool        -- Citer.accepted after the dispatch
-  notify : Bool          -- recovery_->notify_step_accepted() (IS:6098-6106)
+  notify : Bool          -- recovery_->notify_step_accepted() (IS:6127-6135)
   enter : Bool           -- dispatch_restoration_entry ran
-  prep : Bool            -- prepare_restoration_start ran (IS:6028-6034)
+  prep : Bool            -- prepare_restoration_start ran (IS:6048-6054)
 
 def dispatch (cfg : Cfg) (x : DispIn) (o : ChainOut) : DispOut :=
   let z0 (c : StepClass) (acc en pr : Bool) : DispOut := ⟨c, 0, .main, acc, false, en, pr⟩
-  if x.tinyFloor then                                                                   -- IS:5713-5738
+  if x.tinyFloor then                                                                   -- IS:5732-5757
     if x.acceptable then z0 .tinyFloorAcceptableStop false false false else z0 .tinyFloorStall false false false
-  else if (x.exhausted && x.good) || (x.noNum && x.numeric) then                         -- IS:5739-5790
+  else if (x.exhausted && x.good) || (x.noNum && x.numeric) then                         -- IS:5758-5809
     if x.noNum && x.numeric && !x.active && x.acceptable then z0 .inertiaAcceptableStop false false false
     else if x.nestedActive && !x.recentered then z0 .inertiaRecenter false false false
     else if x.resto ≠ .off && !x.active && x.permitted && x.cw then z0 .inertiaWdCancel false false false
@@ -640,7 +643,7 @@ def dispatch (cfg : Cfg) (x : DispIn) (o : ChainOut) : DispOut :=
   else if !x.good then
     (if x.noNum then z0 .noDirHard false false false else z0 .noDirNonfinite false false false)
   else match x.lad.acc with
-    | some (.main j _) =>                                                                -- IS:6098-6106
+    | some (.main j _) =>                                                                -- IS:6127-6135
       if cfg.lsNone then ⟨.lsNoneAccept, 1, .main, true, true, false, false⟩
       else ⟨.strategyAccept j, x.lad.α, .main, true, true, false, false⟩
     | some (.soc k _) => ⟨.socAccept k, 1, .soc k, true, true, false, false⟩
@@ -649,29 +652,29 @@ def dispatch (cfg : Cfg) (x : DispIn) (o : ChainOut) : DispOut :=
       match o.act with
       | .asIs =>
         if x.nestedActive && o.depth = .unresolved && !x.recentered then
-          z0 .asIsRecenter false false false                                             -- IS:5821-5824
-        else if 0 < x.lad.uneval then                                                    -- IS:5825-5906
+          z0 .asIsRecenter false false false                                             -- IS:5840-5843
+        else if 0 < x.lad.uneval then                                                    -- IS:5844-5925
           if !x.active && x.acceptable then z0 .unevalAcceptableStop false false false
           else if x.resto ≠ .off && !x.active && x.permitted && x.cw then z0 .unevalWdCancel false false false
           else if x.resto ≠ .off && !x.active && x.permitted then z0 .unevalEntry false true false
           else z0 .unevalAbort false false false
-        else if o.depth = .unresolved then                                               -- IS:5907-5949
+        else if o.depth = .unresolved then                                               -- IS:5926-5968
           (if !x.active && x.acceptable then z0 .lsFailAcceptableStop false false false
            else z0 .lsFailStall false false false)
-        else                                                                             -- IS:5950-5961
+        else                                                                             -- IS:5969-5980
           ⟨if o.wdOut = some .armedO then .wdArmCommit else .wdRelaxCommit,
            if 0 < x.lad.rungs then 1 else 0, .main, true, false, false, false⟩
-      | .retry =>                                                                        -- IS:5963-5966
+      | .retry =>                                                                        -- IS:5982-5985
         if o.cancelled then z0 .wdCancel true false false else z0 .wdRevert true false false
       | .switchFeas =>
-        if cfg.resto = .nested ∧ x.acceptable then z0 .switchAcceptableStop false false false   -- IS:5984-5996
-        else z0 .switchEntry false true false                                            -- IS:5997-6001
-      | .soft =>                                                                         -- IS:6003-6089
+        if cfg.resto = .nested ∧ x.acceptable then z0 .switchAcceptableStop false false false   -- IS:6003-6015
+        else z0 .switchEntry false true false                                            -- IS:6016-6020
+      | .soft =>                                                                         -- IS:6022-6118
         if x.softReduced then ⟨.softStep, 1, .main, true, false, false, true⟩
         else if x.acceptable then z0 .softAcceptableStop false false true
         else if ¬ x.permitted then z0 .softRefusedStop false false true
         else z0 .softEscalate false true true
-      | .giveUp => z0 .giveUp false false false                                          -- IS:6090-6093
+      | .giveUp => z0 .giveUp false false false                                          -- IS:6119-6122
 
 structure StepIn where
   cfg : Cfg
@@ -685,7 +688,7 @@ structure StepIn where
 def StepIn.lad (z : StepIn) : LadderRes := ladder z.cfg z.L z.ans z.A
 def StepIn.out (z : StepIn) : ChainOut := chainRun z.cfg (chainShape z.cfg) z.chainIn z.st
 def StepIn.res (z : StepIn) : DispOut := dispatch z.cfg (z.disp z.lad) z.out
-/-- The pre-stage's measures: (θ at the door, prim_obj, barr_obj) (IS:6029-6032; DP-2). -/
+/-- The pre-stage's measures: (θ at the door, prim_obj, barr_obj) (IS:6049-6052; DP-2). -/
 def StepIn.prepMeas (z : StepIn) : Meas := ⟨z.chainIn.θc, z.L.cur.f, z.L.cur.aux⟩
 /-- The acceptance state the iteration leaves (before any entry notification). -/
 def StepIn.finalA (z : StepIn) : AccS := if z.res.prep then prepOp z.lad.A z.prepMeas else z.lad.A
@@ -694,13 +697,13 @@ def StepIn.events (z : StepIn) : List AccEv :=
 
 /-- Well-formedness: the dispatch reads the iteration's ladder; the chain and the dispatch read
 the same restoration state and the same θ at every door (DP-2, DP-9); the SOC arm is wired only
-with corrections on, outside a nested phase (IG:1653-1654), with no watchdog window open
-(IG:1312-1313; `in_watchdog()` is the watchdog's `armed`, read at IS:5545 from the incoming state)
-and off the capped path (IS:5555-5576; IG:1106-1111) (SC-1); `cw` is `cancels` of the watchdog
+with corrections on, outside a nested phase (IG:1654-1655), with no watchdog window open
+(IG:1313-1314; `in_watchdog()` is the watchdog's `armed`, read at IS:5564 from the incoming state)
+and off the capped path (IS:5574-5595; IG:1106-1111) (SC-1); `cw` is `cancels` of the watchdog
 state the door sees (the incoming one on the inertia arm, the chain's after it otherwise); without a
-good direction no ladder runs, so the ladder records no event (IS:5577-5590); outside a nested
+good direction no ladder runs, so the ladder records no event (IS:5596-5609); outside a nested
 phase the ladder's current θ, SOC's trigger θ and the θ at the door are one quantity (IS:2056;
-IG:1157-1166, 1667-1671, 2100). Amended 2026-12-17 (review fix round): the last two clauses and
+IG:1157-1166, 1668-1672, 2119). Amended 2026-12-17 (review fix round): the last two clauses and
 the SOC clause's watchdog and cap guards are added. -/
 def StepIn.wf (z : StepIn) : Prop :=
   z.cfg.valid ∧ (z.disp z.lad).lad = z.lad ∧
@@ -778,92 +781,92 @@ Label numbers refer to `../contracts/ipm-driver-conformance-labels.md` (re-pinne
 
 | arm | label | anchor | guard | reads → writes | invalidated by |
 |---|---|---|---|---|---|
-| disarm | — | IG:2256 | every call | → `armed := false` | a test that does not disarm |
-| `lazyInit` | 6 | IG:2264-2273; IG:2547-2558 (filter), IG:2350-2363 (funnel) | `¬θinit` / `¬init` | θ bounds from `cur.θ`; filter: list, `succ`, `lastF` emptied, **`nres` kept**; funnel: `τ := max(100, 1.25θ₀)` unless `keep` | a second init trigger; zeroing `nres` in `initialize_bounds` |
-| ceiling | 3 `/CEILING` | IG:2278-2281 | `θmax < trial.θ` | → `rej ceiling`; `lastF` untouched | reordering ceiling after membership |
-| membership | 3 `/MEMBERSHIP` | IG:2285-2299; FA:46-52; IG:2390-2396 | `¬member` | `spec := switching(gated) ? armijo : hprog` → filter `lastF := spec` | changing the speculative-T1 attribution |
-| F-type accept | 4 `/F` | IG:2302-2312 | `member ∧ switching(gated) ∧ armijo` | → `save`; `register(h = false, aug = false)`; `armed` | a change to (19)/(20)/KLV (10) or to the save/register order |
-| F-type reject | 3 `/ARMIJO` | IG:2314-2316 | `member ∧ switching ∧ ¬armijo` | → filter `lastF := false` | as above |
-| H-type accept | 4 `/H`, `·AUG` | IG:2321-2341 | `member ∧ ¬switching ∧ hprog` | → `save`; `register(h = true, aug = ¬(switching(ungated) ∧ armijo))`; `armed` | a change to A-7's verdict (IG:2333-2337) |
-| H-type reject | 3 `/HPROG` | IG:2321-2324 | `member ∧ ¬switching ∧ ¬hprog` | → filter `lastF := false` | as above |
-| `filterRegister` | 4 `·CLEAR`, 7 | IG:2684-2711 | any filter accept | as at `f651ed1f8`; augments with the **current** pair iff `aug`; `prep := false` | the trigger/cap constants (FA:32, 35) or clear → augment order |
-| funnel width | 4 | IG:2406-2418 | H accept | `τ := κτ + (1−κ)θ_t` (KLV 2026 (13)) | a change to the published update |
+| disarm | — | IG:2275 | every call | → `armed := false` | a test that does not disarm |
+| `lazyInit` | 6 | IG:2283-2292; IG:2566-2577 (filter), IG:2369-2382 (funnel) | `¬θinit` / `¬init` | θ bounds from `cur.θ`; filter: list, `succ`, `lastF` emptied, **`nres` kept**; funnel: `τ := max(100, 1.25θ₀)` unless `keep` | a second init trigger; zeroing `nres` in `initialize_bounds` |
+| ceiling | 3 `/CEILING` | IG:2297-2300 | `θmax < trial.θ` | → `rej ceiling`; `lastF` untouched | reordering ceiling after membership |
+| membership | 3 `/MEMBERSHIP` | IG:2304-2318; FA:46-52; IG:2409-2415 | `¬member` | `spec := switching(gated) ? armijo : hprog` → filter `lastF := spec` | changing the speculative-T1 attribution |
+| F-type accept | 4 `/F` | IG:2321-2331 | `member ∧ switching(gated) ∧ armijo` | → `save`; `register(h = false, aug = false)`; `armed` | a change to (19)/(20)/KLV (10) or to the save/register order |
+| F-type reject | 3 `/ARMIJO` | IG:2333-2335 | `member ∧ switching ∧ ¬armijo` | → filter `lastF := false` | as above |
+| H-type accept | 4 `/H`, `·AUG` | IG:2340-2360 | `member ∧ ¬switching ∧ hprog` | → `save`; `register(h = true, aug = ¬(switching(ungated) ∧ armijo))`; `armed` | a change to A-7's verdict (IG:2352-2356) |
+| H-type reject | 3 `/HPROG` | IG:2340-2343 | `member ∧ ¬switching ∧ ¬hprog` | → filter `lastF := false` | as above |
+| `filterRegister` | 4 `·CLEAR`, 7 | IG:2703-2730 | any filter accept | as at `f651ed1f8`; augments with the **current** pair iff `aug`; `prep := false` | the trigger/cap constants (FA:32, 35) or clear → augment order |
+| funnel width | 4 | IG:2425-2437 | H accept | `τ := κτ + (1−κ)θ_t` (KLV 2026 (13)) | a change to the published update |
 
 ### 3.2 Epoch operations and the `AccEv` alphabet
 
 | constructor | label | anchor | guard | writes | invalidated by |
 |---|---|---|---|---|---|
-| `AccEv.test` | 2–4 | IG:2247-2342 | each judged rung (not the tiny rung), each judged corrected trial | §3.1 | a new caller of `is_iterate_acceptable` |
-| `AccEv.muReset` / `resetOp` | 43 | IS:5262-5263, 5270-5271 | the nested remembered-μ change, or `mu_event` (BG-2, BG-3) | `init, armed := false`; filter: list emptied, **`nres` kept iff `θinit`**, stash dropped iff `¬inFeas`, `prep := false`; funnel: finite width **kept** (`keep := true`), else `⊤` | a new `acceptance_->reset()` site (BG-7); re-arming `θinit` at a μ-event |
-| `PhaseFresh` / `resetPhaseOp` | 44 | IS:8416 | phase start, `¬inFeas` | `θinit := false`, then a reset with `ph`: `nres := 0`, width `⊤` | carrying state across phases |
-| `AccEv.enter` / `enterOp` | 45 | IS:1817 → IG:2778-2817 / 2469-2495 | an entry (DP-4); `none` iff `inFeas` | θ bounds stashed, `θinit := false`; filter: augment(entry) unless `prep`, stash := live; funnel: stash := τ; reset (budget 0, width `⊤`) | augmenting after stashing; not re-arming `θinit` |
-| `AccEv.resume` / `resumeOp` | 46, 69 | IS:1918 → IG:2827-2870 / 2497-2523 | an exit (DP-5); `none` iff `¬inFeas` | live := stash (+ exit pair unless `nr`); funnel `τ := κ·τs + (1−κ)θ`; θ bounds from the stash; **`init` untouched** | re-arming lazy init at the exit |
-| `AccEv.retract` / `retractOp` | 47 | IS:3944 → IG:2185-2190, 2725-2730 | `armed` | live := `ret`; `armed := false` (`prep` not restored) | a second retraction caller (DP-12) |
-| `AccEv.prep` / `prepOp` | 68 | IS:6028-6034 → IG:2819-2825 | the soft arm under the key | filter: augment(current) once per pre-stage, `prep := true`; funnel: nothing | augmenting per soft step |
-| `AccEv.unchecked` / `uncheckedOp` | 67 | IG:1267 → SA:156 | the tiny step | `armed := false` | registering the tiny step |
+| `AccEv.test` | 2–4 | IG:2266-2361 | each judged rung (not the tiny rung), each judged corrected trial | §3.1 | a new caller of `is_iterate_acceptable` |
+| `AccEv.muReset` / `resetOp` | 43 | IS:5281-5282, 5289-5290 | the nested remembered-μ change, or `mu_event` (BG-2, BG-3) | `init, armed := false`; filter: list emptied, **`nres` kept iff `θinit`**, stash dropped iff `¬inFeas`, `prep := false`; funnel: finite width **kept** (`keep := true`), else `⊤` | a new `acceptance_->reset()` site (BG-7); re-arming `θinit` at a μ-event |
+| `PhaseFresh` / `resetPhaseOp` | 44 | IS:8454 | phase start, `¬inFeas` | `θinit := false`, then a reset with `ph`: `nres := 0`, width `⊤` | carrying state across phases |
+| `AccEv.enter` / `enterOp` | 45 | IS:1817 → IG:2797-2836 / 2488-2514 | an entry (DP-4); `none` iff `inFeas` | θ bounds stashed, `θinit := false`; filter: augment(entry) unless `prep`, stash := live; funnel: stash := τ; reset (budget 0, width `⊤`) | augmenting after stashing; not re-arming `θinit` |
+| `AccEv.resume` / `resumeOp` | 46, 69 | IS:1918 → IG:2846-2889 / 2516-2542 | an exit (DP-5); `none` iff `¬inFeas` | live := stash (+ exit pair unless `nr`); funnel `τ := κ·τs + (1−κ)θ`; θ bounds from the stash; **`init` untouched** | re-arming lazy init at the exit |
+| `AccEv.retract` / `retractOp` | 47 | IS:3963 → IG:2204-2209, 2744-2749 | `armed` | live := `ret`; `armed := false` (`prep` not restored) | a second retraction caller (DP-12) |
+| `AccEv.prep` / `prepOp` | 68 | IS:6048-6054 → IG:2838-2844 | the soft arm under the key | filter: augment(current) once per pre-stage, `prep := true`; funnel: nothing | augmenting per soft step |
+| `AccEv.unchecked` / `uncheckedOp` | 67 | IG:1268 → SA:156 | the tiny step | `armed := false` | registering the tiny step |
 
 ### 3.3 The ladder (`ladderGo`, `socGo`, `ladder`)
 
 | arm | label | anchor | guard | reads → writes | invalidated by |
 |---|---|---|---|---|---|
 | `lsNone` | 1 | IG:1129-1134 | `lsmode = kNone` | accepted, α = 1, no test | a line search under `kNone` |
-| α_min exit | 51 | IG:1226-1231 | `0 < j ∧ aMax·α < α_min` | `αmin` computed once, after rung 0; `exit := alphaMin`; α = `(1/d)^j` | comparing rung 0 with α_min; a relative-unit α_min |
-| trial bound | 52 | IG:1232-1235 | `0 < j ∧ j ≥ 100` | `exit := bound` | a different bound (AM:48) |
-| `.uneval` | 2 | IG:1249-1256 | admitted, threw | `α := α/d`, `uneval+1`, `firstRej`; no test; `θFirstRej` unset | catching more than `EvaluationError` |
-| tiny | 53, 67 | IG:1262-1269 | `L.tiny ∧ j = 0`, judged | accepted, α = 1, `unchecked` | testing the tiny step |
-| judged accept | 4 | IG:1286-1290 | `accTest` accepts | `acc := main j`, α kept | dividing before the break |
-| judged reject | 3 | IG:1291-1300 | `accTest` rejects | `α := α/d`, `θFirstRej` iff first | the first-rejection selects |
-| SOC arm | 8–10, 54 | IG:1312-1329; IG:1638-1847 | `j = 0 ∧ socOn ∧` trigger (ISOC:49-56) | seed (`uneval+1` if it throws), then `socGo`; accept ends the ladder with `acc := soc k`, α = 1; else rung 1 | running SOC at a later rung, or on the capped path |
-| `socGo` | 9, 10, 54 | IG:1737-1834 | per correction | one test at `(aMax, sl)`; stop on non-finite, un-evaluable, accumulation failure, stagnation, cap | testing more than one point per correction |
+| α_min exit | 51 | IG:1227-1232 | `0 < j ∧ aMax·α < α_min` | `αmin` computed once, after rung 0; `exit := alphaMin`; α = `(1/d)^j` | comparing rung 0 with α_min; a relative-unit α_min |
+| trial bound | 52 | IG:1233-1236 | `0 < j ∧ j ≥ 100` | `exit := bound` | a different bound (AM:48) |
+| `.uneval` | 2 | IG:1250-1257 | admitted, threw | `α := α/d`, `uneval+1`, `firstRej`; no test; `θFirstRej` unset | catching more than `EvaluationError` |
+| tiny | 53, 67 | IG:1263-1270 | `L.tiny ∧ j = 0`, judged | accepted, α = 1, `unchecked` | testing the tiny step |
+| judged accept | 4 | IG:1287-1291 | `accTest` accepts | `acc := main j`, α kept | dividing before the break |
+| judged reject | 3 | IG:1292-1301 | `accTest` rejects | `α := α/d`, `θFirstRej` iff first | the first-rejection selects |
+| SOC arm | 8–10, 54 | IG:1313-1330; IG:1639-1848 | `j = 0 ∧ socOn ∧` trigger (ISOC:49-56) | seed (`uneval+1` if it throws), then `socGo`; accept ends the ladder with `acc := soc k`, α = 1; else rung 1 | running SOC at a later rung, or on the capped path |
+| `socGo` | 9, 10, 54 | IG:1738-1835 | per correction | one test at `(aMax, sl)`; stop on non-finite, un-evaluable, accumulation failure, stagnation, cap | testing more than one point per correction |
 
 ### 3.4 The cap
 
-As at `f651ed1f8` (labels 48–50), with `capFloor := 10⁻¹²` (IS:3690-3693). Invalidated by: a floor
+As at `f651ed1f8` (labels 48–50), with `capFloor := 10⁻¹²` (IS:3699-3702). Invalidated by: a floor
 in absolute units, or a different `next_cap`.
 
 ### 3.5 The recovery chain (`chainRun`)
 
 | arm | label | anchor | guard | writes | invalidated by |
 |---|---|---|---|---|---|
-| `.noop` / `.chained` | — | NR:39; IG:1631-1632, 1866-1867, 2054 | shape | asIs, unresolved, nothing | a chained link that acts under the key |
-| `.watchdog` nested bypass | 13 `/NESTED_BYPASS` | IG:1924-1934 | `nestedActive` | inner chain; `W` untouched | a watchdog inside a nested phase |
-| `.watchdog` forward | 13 | IG:1939-1949, 1968-1979 | `accumulate` / `progress` | `W`; `prog` on progress; inner chain | feeding after delegating |
-| `.watchdog` armed / relax | 14, 15 | IG:1951-1966 | `armedO` / `relax` | `W`; asIs, depth wd, accepted | consulting the inner chain while armed |
-| `.watchdog` revert | 16 | IG:1981-2004 | `revert` | `W`; retry, α = 0 | restoring A or μ at revert |
-| `.feasSwitch` pass | 17 | IG:2086-2094, 2120-2121, 2128-2129 | resolved, active, or refused (nested: after the soft budget) | inner answer (nested: `soft+1`) | a different discriminator |
-| `.feasSwitch` cancel | 55 | IG:2110-2114, 2136-2140 | `cancels` (proximal: after `pm`) | retry, depth wd, `W := reset0` | entering from a relaxed trial point |
-| `.feasSwitch` soft | 18 | IG:2116-2118 | nested, `soft+1 ≤ 10` — **no `pm`** | `soft+1`; soft, resto | gating the soft step by `entry_permitted` |
-| `.feasSwitch` switch | 19 | IG:2122-2123, 2163 | `pm ∧` (nested `∧ soft+1 > 10`, or proximal) | switch, resto | as above |
+| `.noop` / `.chained` | — | NR:39; IG:1632-1633, 1867-1868, 2073 | shape | asIs, unresolved, nothing | a chained link that acts under the key |
+| `.watchdog` nested bypass | 13 `/NESTED_BYPASS` | IG:1925-1935 | `nestedActive` | inner chain; `W` untouched | a watchdog inside a nested phase |
+| `.watchdog` forward | 13 | IG:1940-1950, 1972-1983 | `accumulate` / `progress` | `W`; `prog` on progress; inner chain | feeding after delegating |
+| `.watchdog` armed / relax | 14, 15 | IG:1952-1970 | `armedO` / `relax` | `W`; asIs, depth wd, accepted | consulting the inner chain while armed |
+| `.watchdog` revert | 16 | IG:1985-2010 | `revert` | `W`; retry, α = 0 | restoring A or μ at revert |
+| `.feasSwitch` pass | 17 | IG:2105-2113, 2139-2140, 2147-2148 | resolved, active, or refused (nested: after the soft budget) | inner answer (nested: `soft+1`) | a different discriminator |
+| `.feasSwitch` cancel | 55 | IG:2129-2133, 2155-2159 | `cancels` (proximal: after `pm`) | retry, depth wd, `W := reset0` | entering from a relaxed trial point |
+| `.feasSwitch` soft | 18 | IG:2135-2137 | nested, `soft+1 ≤ 10` — **no `pm`** | `soft+1`; soft, resto | gating the soft step by `entry_permitted` |
+| `.feasSwitch` switch | 19 | IG:2141-2142, 2182 | `pm ∧` (nested `∧ soft+1 > 10`, or proximal) | switch, resto | as above |
 
 ### 3.6 The dispatch leaves (`StepClass`; 32)
 
 | constructor | label | anchor | guard (model) | α / writes |
 |---|---|---|---|---|
-| `tinyFloorAcceptableStop` / `tinyFloorStall` | 57 / 58 | IS:5713-5738 | `tinyFloor`; acceptable / not | α := 0; stop |
-| `inertiaAcceptableStop` | 35 | IS:5741-5747 | numeric no-numerics `∧ ¬active ∧ acceptable` | α := 0 |
-| `inertiaRecenter` | 36 | IS:5748-5757 | nested-active snapshot `∧ ¬recentered` | α := 0 (A keeps any phantom registration) |
-| `inertiaWdCancel` | 59 | IS:5758-5767 | restoration inactive, permitted, `cw` | α := 0; XSL := the watchdog's reference |
-| `inertiaEntry` | 37 | IS:5768-5777 | as 59 with `¬cw` | α := 0; entry |
-| `noNumericsAbort` / `singularAbort` | 38 / 39 | IS:5778-5788 | none of the above; numeric / exhausted | α := 0; halt (P2) |
-| `noDirNonfinite` / `noDirHard` | 40 / 41 | IS:5588-5590 → 6191; IS:5423-5425 → 6201-6240 | `¬good` outside the inertia arm | α := 0 |
-| `strategyAccept j` / `lsNoneAccept` | 20 / 21 | IS:6098-6106 | the ladder accepted at rung `j` / `lsNone` | `α = (1/d)^j` / 1; notify |
-| `socAccept k` | 25 | IG:1323-1327 → IS:6098-6106 | the ladder accepted correction `k` | α = 1 on `soc k`; notify |
-| `tinyAccept` | 56 | IG:1262-1269 → IS:6098-6106 | the tiny step | α = 1; notify |
-| `asIsRecenter` | 31 | IS:5821-5824 | asIs, nested-active, unresolved, `¬recentered` | α := 0 |
-| `unevalAcceptableStop` / `unevalWdCancel` / `unevalEntry` / `unevalAbort` | 32 / 60 / 33 / 34 | IS:5825-5906 | asIs, `ue > 0`; then acceptable outside restoration / permitted with `cw` / permitted / neither | α := 0 |
-| `lsFailAcceptableStop` / `lsFailStall` | 61 / 62 | IS:5907-5949 | asIs, `ue = 0`, unresolved; acceptable outside restoration / not | α := 0; stop |
-| `wdArmCommit` / `wdRelaxCommit` | 23 / 24 | IS:5950-5961 | asIs, `ue = 0`, depth wd | α := 1 (rungs > 0); accepted |
-| `wdRevert` / `wdCancel` | 27 / 63 | IS:5963-5966 | retry; revert / the switch's cancel | α := 0; accepted |
-| `switchAcceptableStop` / `switchEntry` | 64 / 28 | IS:5984-6001 | switch; nested `∧` acceptable / otherwise | α := 0; stop / entry |
-| `softStep` / `softAcceptableStop` / `softRefusedStop` / `softEscalate` | 29 / 65 / 66 / 30 | IS:6003-6089 | soft (after `prep`); reduced / acceptable / refused / otherwise | α := 1, accepted / α := 0 stop / α := 0 stop / α := 0 entry |
-| `giveUp` | 42 | IS:6090-6093 | giveUp | throws (unreachable, `chain_never_gives_up`) |
+| `tinyFloorAcceptableStop` / `tinyFloorStall` | 57 / 58 | IS:5732-5757 | `tinyFloor`; acceptable / not | α := 0; stop |
+| `inertiaAcceptableStop` | 35 | IS:5760-5766 | numeric no-numerics `∧ ¬active ∧ acceptable` | α := 0 |
+| `inertiaRecenter` | 36 | IS:5767-5776 | nested-active snapshot `∧ ¬recentered` | α := 0 (A keeps any phantom registration) |
+| `inertiaWdCancel` | 59 | IS:5777-5786 | restoration inactive, permitted, `cw` | α := 0; XSL := the watchdog's reference |
+| `inertiaEntry` | 37 | IS:5787-5796 | as 59 with `¬cw` | α := 0; entry |
+| `noNumericsAbort` / `singularAbort` | 38 / 39 | IS:5797-5807 | none of the above; numeric / exhausted | α := 0; halt (P2) |
+| `noDirNonfinite` / `noDirHard` | 40 / 41 | IS:5607-5609 → 6191; IS:5442-5444 → 6201-6240 | `¬good` outside the inertia arm | α := 0 |
+| `strategyAccept j` / `lsNoneAccept` | 20 / 21 | IS:6127-6135 | the ladder accepted at rung `j` / `lsNone` | `α = (1/d)^j` / 1; notify |
+| `socAccept k` | 25 | IG:1324-1328 → IS:6127-6135 | the ladder accepted correction `k` | α = 1 on `soc k`; notify |
+| `tinyAccept` | 56 | IG:1263-1270 → IS:6127-6135 | the tiny step | α = 1; notify |
+| `asIsRecenter` | 31 | IS:5840-5843 | asIs, nested-active, unresolved, `¬recentered` | α := 0 |
+| `unevalAcceptableStop` / `unevalWdCancel` / `unevalEntry` / `unevalAbort` | 32 / 60 / 33 / 34 | IS:5844-5925 | asIs, `ue > 0`; then acceptable outside restoration / permitted with `cw` / permitted / neither | α := 0 |
+| `lsFailAcceptableStop` / `lsFailStall` | 61 / 62 | IS:5926-5968 | asIs, `ue = 0`, unresolved; acceptable outside restoration / not | α := 0; stop |
+| `wdArmCommit` / `wdRelaxCommit` | 23 / 24 | IS:5969-5980 | asIs, `ue = 0`, depth wd | α := 1 (rungs > 0); accepted |
+| `wdRevert` / `wdCancel` | 27 / 63 | IS:5982-5985 | retry; revert / the switch's cancel | α := 0; accepted |
+| `switchAcceptableStop` / `switchEntry` | 64 / 28 | IS:6003-6020 | switch; nested `∧` acceptable / otherwise | α := 0; stop / entry |
+| `softStep` / `softAcceptableStop` / `softRefusedStop` / `softEscalate` | 29 / 65 / 66 / 30 | IS:6022-6118 | soft (after `prep`); reduced / acceptable / refused / otherwise | α := 1, accepted / α := 0 stop / α := 0 stop / α := 0 entry |
+| `giveUp` | 42 | IS:6119-6122 | giveUp | throws (unreachable, `chain_never_gives_up`) |
 
 ## 4. Theorem signatures (the live set: 37; type-checked 2026-12-17 with `sorry` bodies, outside the repository)
 
 ```lean
 -- ── IF-1: the acceptance sub-machines and the per-phase clear bound ──
 
--- (1) UNCHANGED. nres ≤ 5 per context (IG:2684-2691; copies at IG:2805-2808, 2856-2859).
+-- (1) UNCHANGED. nres ≤ 5 per context (IG:2703-2710; copies at IG:2824-2827, 2875-2878).
 -- PROVED 2026-12-17 (IpmDriverModelProofs; UNREVIEWED).
 theorem nres_le_max (A0 : AccS) (h0 : PhaseFresh A0) (es : List AccEv) (A : AccS) (n : ℕ)
     (hr : accRun A0 es = some (A, n)) :
@@ -887,11 +890,11 @@ theorem funnel_no_clears (A0 : AccS) (τ τs τr : WithTop ℝ) (c : Core)
 
 -- (5) RESTATED.
 -- PROVED 2026-12-17 (IpmDriverModelProofs; UNREVIEWED).
-/-- F-2 at `d1b883faf`: a resume that finds `init = false` is followed, at the next test, by the
+/-- F-2 at `f6d11276a`: a resume that finds `init = false` is followed, at the next test, by the
 lazy initialization. The filter's LIST, success counter and attribution flag are emptied but its
-clear budget is KEPT (IG:2552-2557: `θinit` was set just before, IG:2264-2269, SA:213-215); the
-funnel's re-based width is replaced by `max(100, 1.25·θ₀)` (IG:2357-2359) unless a μ-event of the
-episode left the keep flag set (IG:2352-2355). -/
+clear budget is KEPT (IG:2571-2576: `θinit` was set just before, IG:2283-2288, SA:213-215); the
+funnel's re-based width is replaced by `max(100, 1.25·θ₀)` (IG:2376-2378) unless a μ-event of the
+episode left the keep flag set (IG:2371-2374). -/
 theorem lazy_wipe_after_testless_episode (A B : AccS) (x : Meas) (θ0 : ℝ)
     (hr : resumeOp A x = some B) (hinit : A.core.init = false) :
     (lazyInit B θ0).core.init = true ∧
@@ -902,10 +905,10 @@ theorem lazy_wipe_after_testless_episode (A B : AccS) (x : Meas) (θ0 : ℝ)
 
 -- (6) RESTATED; amended 2026-12-17 (an episode trace `es` added; second conjunct added; see §2A).
 -- PROVED 2026-12-17 (IpmDriverModelProofs; UNREVIEWED).
-/-- F-3 at `d1b883faf`. The μ-event route is closed: a μ-event keeps a finite width
-(IG:2372-2375). The route left: an entry before the phase's first test stashes `⊤` (the phase
-reset set it, IG:2379), the episode keeps the stash, and the exit re-base keeps `⊤`
-(IG:2516-2517). The `⊤` is read after the exit when the episode left `init` set (it made a test)
+/-- F-3 at `f6d11276a`. The μ-event route is closed: a μ-event keeps a finite width
+(IG:2391-2394). The route left: an entry before the phase's first test stashes `⊤` (the phase
+reset set it, IG:2398), the episode keeps the stash, and the exit re-base keeps `⊤`
+(IG:2535-2536). The `⊤` is read after the exit when the episode left `init` set (it made a test)
 or `keep` set (a μ-event inside the episode kept a finite width). -/
 theorem funnel_inf_stash_persists (A0 : AccS) (h0 : PhaseFresh A0) (c : Core) (τ τs τr : WithTop ℝ)
     (hA : A0 = .funnel c τ τs τr) (e x : Meas) (B : AccS) (hB : enterOp A0 e = some B)
@@ -937,10 +940,10 @@ theorem enters_P0_form_fails (N : ℕ) :
 
 -- (10) RESTATED.
 -- PROVED 2026-12-17 (IpmDriverModelProofs; UNREVIEWED).
-/-- **IF-1 at `d1b883faf`, trace form.** Clears in one phase ≤ 5·(1 + E_f) + R. μ-events no
-longer open an epoch (the budget is the phase's: IG:2554-2556, 2565-2574; SA:213-215; `θinit`
-survives a μ-event, IG:2174-2175); each entry opens one fresh budget (SA:186-191 → IG:2573-2574);
-a resume puts the stashed one back (IG:2858); a retraction gives back at most one (IG:2725-2730). -/
+/-- **IF-1 at `f6d11276a`, trace form.** Clears in one phase ≤ 5·(1 + E_f) + R. μ-events no
+longer open an epoch (the budget is the phase's: IG:2573-2575, 2584-2593; SA:213-215; `θinit`
+survives a μ-event, IG:2193-2194); each entry opens one fresh budget (SA:186-191 → IG:2592-2593);
+a resume puts the stashed one back (IG:2877); a retraction gives back at most one (IG:2744-2749). -/
 theorem if1_clears_le (A0 : AccS) (h0 : PhaseFresh A0) (es : List AccEv) (A : AccS) (n : ℕ)
     (hr : accRun A0 es = some (A, n)) :
     n ≤ 5 * (1 + nEnter es) + nRetract es
@@ -983,7 +986,7 @@ theorem ladder_trace (cfg : Cfg) (L : LadderIn) (ans : ℕ → Rung) (A : AccS) 
 -- holds under `kNone` (rung 0 accepted untested, α = 1 = (1/d)^0).
 -- PROVED 2026-12-17 (IpmDriverStepProofs; UNREVIEWED).
 /-- An accepted main rung: the first rung, or an admitted rung (below the trial bound, the
-absolute rung at or above α_min, IG:1222-1236); every earlier rung un-evaluable or tested and
+absolute rung at or above α_min, IG:1223-1237); every earlier rung un-evaluable or tested and
 rejected. Bridges the merged `Commit.ladderF/H` `hmin`, `hfirst`. -/
 theorem ladder_accept_rung (cfg : Cfg) (L : LadderIn)
     (ans : ℕ → Rung) (A : AccS) (j : ℕ) (v : Verdict)
@@ -1041,9 +1044,9 @@ theorem cap_bounds_inv (cfg : Cfg) (hv : cfg.valid) (s : CapS)
 
 -- (21) RESTATED.
 -- PROVED 2026-12-17 (IpmDriverStepProofs; UNREVIEWED).
-/-- The floor is the constant `10⁻¹²` (IS:3690-3693), compared with the RELATIVE `rbCap·rbα/d`
-(IS:3926-3928): a rollback of an accepted rung `j` of an uncapped iteration is admitted iff
-`(1/d)^(j+1) ≥ 10⁻¹²` (for `d = 2`: `j ≤ 38`). The ladder's α_min (≥ 10⁻¹², IG:2544) bounds the
+/-- The floor is the constant `10⁻¹²` (IS:3699-3702), compared with the RELATIVE `rbCap·rbα/d`
+(IS:3940-3942): a rollback of an accepted rung `j` of an uncapped iteration is admitted iff
+`(1/d)^(j+1) ≥ 10⁻¹²` (for `d = 2`: `j ≤ 38`). The ladder's α_min (≥ 10⁻¹², IG:2563) bounds the
 ABSOLUTE rung `aMax·(1/d)^j ≤ (1/d)^j`, so an accepted rung can be refused a rollback. -/
 theorem rollback_admitted_after_accept (cfg : Cfg) (hv : cfg.valid) (s : CapS) (hc : s.cap = 1)
     (j : ℕ) : capRollback cfg (capCommit s ((1 / cfg.d) ^ j) false) ≠ none ↔
@@ -1077,7 +1080,7 @@ theorem lsNone_never_dispatches (z : StepIn) (hz : z.wf) (hls : z.cfg.lsNone = t
 
 -- (28) RESTATED.
 -- PROVED 2026-12-17 (IpmDriverStepProofs; UNREVIEWED).
-/-- `notify_step_accepted` fires exactly on a ladder accept (IS:6098-6106): a rung, `kNone`, the
+/-- `notify_step_accepted` fires exactly on a ladder accept (IS:6127-6135): a rung, `kNone`, the
 in-ladder SOC accept (SC-7) or the tiny step; never on a chain or dispatch arm. -/
 theorem notify_iff_plain_accept (cfg : Cfg) (x : DispIn) (o : ChainOut) :
     (dispatch cfg x o).notify = true ↔
@@ -1095,7 +1098,7 @@ theorem armed_after_commit (z : StepIn) (hz : z.wf)
     z.finalA.core.armed = true ↔
       ((∃ j, z.res.cls = .strategyAccept j) ∨ ∃ k, z.res.cls = .socAccept k)
 
--- ── The commit census and the failure exit (IC-1/F3 at d1b883faf) ──
+-- ── The commit census and the failure exit (IC-1/F3 at f6d11276a) ──
 
 -- (31) RESTATED.
 -- PROVED 2026-12-17 (IpmDriverStepProofs; UNREVIEWED).
@@ -1111,7 +1114,7 @@ theorem commit_alpha_cases (z : StepIn) (hz : z.wf) (hα : 0 < z.res.α) :
 -- (35) RESTATED, renamed (was wd_commit_untested).
 -- PROVED 2026-12-17 (IpmDriverStepProofs; UNREVIEWED).
 /-- The watchdog's relaxed commit takes the FIRST trial (α = 1 on the main direction,
-IS:5950-5961), which was evaluated and rejected; the inner chain was not consulted. -/
+IS:5969-5980), which was evaluated and rejected; the inner chain was not consulted. -/
 theorem wd_commit_first_trial (z : StepIn) (hz : z.wf)
     (h : z.res.cls = .wdArmCommit ∨ z.res.cls = .wdRelaxCommit) :
     z.res.α = 1 ∧ z.res.dir = .main ∧ z.lad.uneval = 0 ∧
@@ -1127,9 +1130,9 @@ theorem fallback_commit_no_uneval (z : StepIn)
 -- proof does not read it; §2A).
 -- PROVED 2026-12-17 (IpmDriverStepProofs; UNREVIEWED).
 /-- Under the key an exhausted ladder nothing resolved is not committed: the phase stops there
-(IS:5907-5949). With restoration configured that needs a refusal: restoration active (nested with
+(IS:5926-5968). With restoration configured that needs a refusal: restoration active (nested with
 the one-shot re-centre spent, or proximal), or, inactive, the entry refused — for the nested
-strategy only once the soft pre-stage's budget is spent (IG:2116-2121). -/
+strategy only once the soft pre-stage's budget is spent (IG:2135-2140). -/
 theorem ls_failure_needs_refusal (z : StepIn) (hz : z.wf) (hres : z.cfg.resto ≠ .off)
     (h : z.res.cls = .lsFailAcceptableStop ∨ z.res.cls = .lsFailStall) :
     ((z.disp z.lad).active = true ∧
@@ -1141,7 +1144,7 @@ theorem ls_failure_needs_refusal (z : StepIn) (hz : z.wf) (hres : z.cfg.resto �
 -- (38) RESTATED.
 -- PROVED 2026-12-17 (IpmDriverStepProofs; UNREVIEWED).
 /-- The restore trigger is still ladder exhaustion (the α_min exit or the trial bound). The
-switch and the escalation are gated by `entry_permitted`; the soft step is NOT (IG:2116-2118). -/
+switch and the escalation are gated by `entry_permitted`; the soft step is NOT (IG:2135-2137). -/
 theorem chain_entry_needs_exhaustion (z : StepIn) (hz : z.wf)
     (h : z.res.cls = .switchEntry ∨ z.res.cls = .softStep ∨ z.res.cls = .softEscalate) :
     (z.disp z.lad).tinyFloor = false ∧ (z.disp z.lad).good = true ∧
@@ -1184,13 +1187,13 @@ theorem consistency_ls_failure_refused (tol : ℝ) (htol : 0 < tol) :
 **OBSOLETE and SUPERSEDED (one line each).**
 
 - (19) `soc_needs_judged_rung0` — SUPERSEDED by `no_soc_after_eval_error` (IpmLineSearchTermination).
-- (22) `rollback_refused_after_exhaust` — OBSOLETE: no exhaustion commit under the key (IS:5907-5949); merged `Commit` has no `commitFb`.
-- (23) `chain_trace` — OBSOLETE: no chain link tests a trial under the key (IG:1631-1632, 1866-1867); the restated `step_trace` covers the iteration.
+- (22) `rollback_refused_after_exhaust` — OBSOLETE: no exhaustion commit under the key (IS:5926-5968); merged `Commit` has no `commitFb`.
+- (23) `chain_trace` — OBSOLETE: no chain link tests a trial under the key (IG:1632-1633, 1867-1868); the restated `step_trace` covers the iteration.
 - (29) `rescue_fed_not_notified` — OBSOLETE: no chain rescue exists (SOC link and extended link inert); the SOC accept is a notified ladder accept, an unlabelled `CommitS.socF/socH` commit (IpmV021Soc).
-- (32) `exhaust_commit_untested_ext0` — OBSOLETE: no exhaustion commit (IS:5907-5949); merged `Commit`, `commit_none_ref` (IpmV021Commit).
-- (33) `exhaust_commit_tested_rejected` — OBSOLETE: same, and extended backtracking is inert (IG:1866-1867).
-- (34) `exhaust_commit_m0` — OBSOLETE: no `m` (IG:1188-1189, 1219-1221) and no exhaustion commit.
-- (41) `consistency_ext_exhaust` — OBSOLETE: extended backtracking is inert (IG:1866-1867).
+- (32) `exhaust_commit_untested_ext0` — OBSOLETE: no exhaustion commit (IS:5926-5968); merged `Commit`, `commit_none_ref` (IpmV021Commit).
+- (33) `exhaust_commit_tested_rejected` — OBSOLETE: same, and extended backtracking is inert (IG:1867-1868).
+- (34) `exhaust_commit_m0` — OBSOLETE: no `m` (IG:1189-1190, 1220-1222) and no exhaustion commit.
+- (41) `consistency_ext_exhaust` — OBSOLETE: extended backtracking is inert (IG:1867-1868).
 
 ### 4.1 What the IF-1 and commit statements say, in words
 
@@ -1347,14 +1350,14 @@ Nothing in IpmWatchdog is restated.
 - `StepIn.wf` (§2.7): one ladder, one restoration state and one θ at every door (DP-2, DP-9); the
   SOC arm wired only with corrections on, outside a nested phase, with no watchdog window open and
   off the capped path (SC-1); `cw` read off the watchdog state the door sees; no ladder event
-  without a good direction (IS:5577-5590); outside a nested phase, one θ for the ladder's current
-  point, SOC's trigger and the door (IS:2056; IG:1157-1166, 1667-1671, 2100). The last two clauses
+  without a good direction (IS:5596-5609); outside a nested phase, one θ for the ladder's current
+  point, SOC's trigger and the door (IS:2056; IG:1157-1166, 1668-1672, 2119). The last two clauses
   and the SOC clause's watchdog and cap guards were added on 2026-12-17 at the review's fix round.
 - `PhaseFresh A0`: the phase starts from `reset_phase()` outside the feasibility phase.
 - `GatedEntersC nested Mr es`: every `enter` was permitted on the counted entries. Each door the
-  dispatch owns (IS:5769/5774, 5877/5878, IG:2120/IS:5997, IS:6056-6058/6083) is gated by
+  dispatch owns (IS:5788/5793, 5896/5897, IG:2139/IS:5997, IS:6085-6087/6112) is gated by
   `entryPermitted` (via `StepIn.wf`); no theorem derives `GatedEntersC` from that (P2 composes the
-  trace). The stall door (IS:4723/4730) is P2. (Corrected 2026-12-17 at the review's fix round: the
+  trace). The stall door (IS:4742/4749) is P2. (Corrected 2026-12-17 at the review's fix round: the
   text said the dispatch discharges `GatedEntersC`, which no theorem does.)
 - `PerIter segs`: at most one entry, one retraction per iteration (DP-4, DP-12); the μ-reset
   clause (BG-10) was dropped on 2026-12-17, unused. P2 composes iterations. It bounds nothing
@@ -1400,62 +1403,64 @@ the SOC correction loop an oracle (`socGo` returns a `LadderRes` constrained by 
 −110; (b) move the cap to P2 beside the rollback trigger: about −70; (c) drop the RULE-LEVEL
 `enters_P0_form_fails` and keep the falsity in prose: about −20.
 
-## 8. Findings and design corrections from the `f651ed1f8` text, at `d1b883faf`
+## 8. Findings and design corrections from the `f651ed1f8` text, at `d1b883faf` (anchors at `f6d11276a`)
 
-1. IpmConformed's F-1 wording: **obsolete** (no exhaustion commit, IS:5907-5949).
-2. **Phantom registration**: **still applies**, re-anchored (IS:5555-5590, 5623-5624; KD-6); now also
+1. IpmConformed's F-1 wording: **obsolete** (no exhaustion commit, IS:5926-5968).
+2. **Phantom registration**: **still applies**, re-anchored (IS:5574-5609, 5642-5643; KD-6); now also
    through the in-ladder SOC on an exhausted factorization, and on the tiny-floor arm (§9).
 3. IF-1's epoch openings and the post-resume lazy wipe: **obsolete** as stated; replaced by §1B and
    the restated `if1_clears_le`.
-4. An un-evaluable rung 0 disables SOC: **still applies** (IG:1249-1256; the SOC arm is in the
+4. An un-evaluable rung 0 disables SOC: **still applies** (IG:1250-1257; the SOC arm is in the
    judged-reject branch); superseded by `no_soc_after_eval_error`.
-5. Entry-counter anchors: **re-anchored**: increments IG:3198, 3249, 3378; zeroed IG:3208, 3276;
-   `returned_` IG:3209, 3277, IS:2041.
+5. Entry-counter anchors: **re-anchored**: increments IG:3217, 3268, 3397; zeroed IG:3227, 3295;
+   `returned_` IG:3228, 3296, IS:2041.
 6. SOC ignores the post-rollback cap: **obsolete** (no correction on a capped iteration, KD-8).
 7. F-9 (the filter's restoration exit reads a restoration-phase φ): **still applies to the proximal
-   switch only** (IS:4299-4302, 4366-4367; IG:2737-2776).
-8. Soft step without evaluation: **obsolete** (IS:2262).
+   switch only** (IS:4318-4321, 4385-4386; IG:2756-2795).
+8. Soft step without evaluation: **obsolete** (IS:2264).
 9. Release builds are fast-math: **still applies** (CML:125, CMK:286-293, 303).
-10. Integer narrowing: **only `max_second_order_corrections`** remains read in scope (IG:1644; IFP-10).
-11. No numerics after the governor: **still applies**, re-anchored (IS:5117-5171, 5268-5271,
-    5325-5401; KD-4).
+10. Integer narrowing: **only `max_second_order_corrections`** remains read in scope (IG:1645; IFP-10).
+11. No numerics after the governor: **still applies**, re-anchored (IS:5136-5190, 5287-5290,
+    5344-5420; KD-4).
 
 ## 9. Disclosures recorded at this re-pin (2026-12-17)
 
 Already known and recorded elsewhere, not re-reported: the rollback does not restore
-`slack_relaxation_`; the soft test reads `eval_mu`; stale "default off" comments at IS:3724, 3732,
-3734; the cap floor's units (`rollback_admitted_after_accept`); returned nested phases are uncounted
+`slack_relaxation_` (fixed at `62980eda2`, in `f6d11276a`); the soft test reads `eval_mu` (fixed at
+`59a035b63`, in `f6d11276a`: it reads `step_mu` under the key, TE-10); stale "default off" comments
+at IS:3733-3735, 3742-3743, 3745-3746 (fixed at `c0c9f163f`, in `f6d11276a`); the cap floor's units (`rollback_admitted_after_accept`); returned nested phases are uncounted
 (§1B).
 
 New, none outcome-changing as far as P1 can see:
 
 1. **The tiny-floor arm discards a ladder that ran.** With `tiny_step_floor` the tiny test is
-   skipped (IS:5547), the ladder runs and may register an accept, and IS:5713-5738 then stop the
+   skipped (IS:5566), the ladder runs and may register an accept, and IS:5732-5757 then stop the
    phase with α = 0: a phantom registration whose state the phase does not use again. The same arm
    also shadows the `!GoodStep` leaves inside the dispatch; the loop tail still reads `!GoodStep`
-   (IS:6191, 6303), and which status wins is P2.
+   (IS:6220, 6332), and which status wins is P2.
 2. **F-3 is still reachable**, by a different route: an entry before the phase's first acceptance
    test (the stall door at a phase start, or a no-numerics inertia entry at the first iteration)
    stashes the funnel width `+∞`, the exit keeps `+∞`, and if the episode made a test the funnel
    then admits every θ ≤ θ_max until the next μ-event re-derives the width. This is the design's
    F-3 with the μ-event route closed (`funnel_inf_stash_persists`).
-3. **Dead branch.** IS:6067-6072 (an acceptable iterate after a failed soft step and a refused
-   entry) cannot be reached: IS:6044 takes an acceptable iterate first, with the same `Citer`.
+3. **Dead branch.** IS:6096-6101 (an acceptable iterate after a failed soft step and a refused
+   entry) cannot be reached: IS:6073 takes an acceptable iterate first, with the same `Citer`.
 4. **Inside an active restoration phase a failed ladder now ends the phase kStalled**
-   (IS:5907-5948: nested once the one-shot re-centre is spent, proximal at once), where `f651ed1f8`
+   (IS:5926-5967: nested once the one-shot re-centre is spent, proximal at once), where `f651ed1f8`
    committed the untested step. A behaviour change under the key, recorded for P2.
 5. **`Citer.accepted` after a watchdog cancel differs by site**: the feasibility switch's cancel sets
-   it true with α = 0 (IG:2110-2114, 2136-2140), the dispatch's inertia cancel leaves it as the force
-   at IS:5624 left it (false), the un-evaluable cancel sets it false (IS:5874). No P1 reader depends
+   it true with α = 0 (IG:2129-2133, 2155-2159), the dispatch's inertia cancel leaves it as the force
+   at IS:5643 left it (false), the un-evaluable cancel sets it false (IS:5893). No P1 reader depends
    on it; the iteration record does.
 6. **`Citer.soc` can be true on an iteration that committed nothing**: an exhausted factorization
-   whose ladder SOC-accepted keeps `Citer.soc = true` (IG:1325) through the inertia arm, which does
-   not reset it (only the chain arm does, IS:6095). Diagnostic only.
+   whose ladder SOC-accepted keeps `Citer.soc = true` (IG:1326) through the inertia arm, which does
+   not reset it (only the chain arm does, IS:6124). Diagnostic only.
 7. **The F-2 wipe is asymmetric for the funnel**: after a test-less episode the width is re-derived
    as `max(100, 1.25θ₀)` (possibly an increase), unless a μ-event inside the episode left the keep
    flag set, which preserves the exit re-base (`lazy_wipe_after_testless_episode`).
-8. **More stale "default off" comments** beyond the known ones: IG:1181-1182 and SA:105-112 still
-   describe `ipm.line_search_alpha_min` as off by default; it resolves on (REG:136).
+8. **More stale "default off" comments** beyond the known ones: IG:1181-1183 and SA:105-112 still
+   describe `ipm.line_search_alpha_min` as off by default; it resolves on (REG:136). At
+   `f6d11276a` IG:1181-1183 is fixed (`c0c9f163f`); SA:105-112 is unchanged and still stale.
 9. **Retraction after a soft step on an all-un-evaluable ladder** retracts an earlier iteration's
    accept (`armed_after_commit`'s `htest`; unchanged from `f651ed1f8`).
 
