@@ -1,7 +1,9 @@
 # CONTRACT SHEET — DESCENT CERTIFICATE MODULE (dense design §5.5, group 15; C++ module not yet written)
 
 STATUS: every result below is proved in Lean, statement REVIEWED (the groups 14–15 faithfulness
-review at `79475b9bb`, which explicitly covers the `FPModelR` isolation at `5303d13ea`); the
+review at `79475b9bb`; the `FPModelR` isolation at `5303d13ea`, which that review predates, is
+REVIEWED 2026-12-18 by the groups 5–10 re-scoped review at `ff233ad5b`: the two laws live only in
+`FPModelR`, are used only in `axpy_coord_sound`, and no groups 9–14 file mentions `FPModelR`); the
 reviewed wording is the groups 14–15 PERMITTED WORDING paragraph — cite it with that paragraph's
 scope: descent is proved under full symmetric-matrix and `h_max` hypotheses, and NO C++ DESCENT
 IMPLEMENTATION IS COVERED YET. There is no code pin: the theorems are formalized against the
@@ -57,7 +59,10 @@ directions are proved.
   result-relative laws `fl_err_res` (`|fl(x) − x| ≤ u|fl(x)| + η/2`) and `fl_add_err_res`
   (`|fl(a+b) − (a+b)| ≤ u|fl(a+b)|`, doubles `a`, `b`). Their scope, in the approved wording: true of
   binary64 round-to-nearest-even with gradual underflow; FALSE under flush-to-zero /
-  denormals-are-zero. (All other model laws also assume FTZ/DAZ cleared.)
+  denormals-are-zero. (All other model laws also assume FTZ/DAZ cleared.) Platform assumptions, as
+  stated with `FPModelR`: round-to-nearest-even with FTZ/DAZ cleared (`FpEnvGuard`; the guard's
+  AArch64 half has never been compiled); no x87 extended-precision evaluation; no FMA contraction
+  or reassociation (a requirement on this module, not yet written); no overflow.
 - Finiteness / storedness: `x_j` stored doubles (Claim AX and `dense_descent_fp`); `g_j` stored
   doubles (`rowGHat_err`, `dense_descent_fp`).
 - Dimension caps: `n + 1 ≤ 2²⁶` (dense end-to-end; `r_j + 1 ≤ 2²⁶` for `ε_g`, `r_j ≤ 2²⁶` for

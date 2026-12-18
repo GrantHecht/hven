@@ -104,7 +104,7 @@ divisor guard `1 −dn ρ_hi > 0` (2026-12-14): on valid readings — every abso
 nonsingular and every component of `y := A⁻¹1` satisfies
 `y_i ≥ ŷ_i −dn (r /up (1 −dn ρ_hi))`, so the set is cleared (`y_i ≥ 0`) whenever the computed
 `ŷ_i −dn δ_hi` is `≥ 0`. `ρ_hi < 1` is not assumed: the guard implies it. No accuracy of `X̂` or
-`ŷ` is assumed. Proved (statement under review). -/
+`ŷ` is assumed. Proved. -/
 theorem cop_sign_enclosure {J : Type*} [Fintype J] [DecidableEq J] [Nonempty J]
     (A Xh : Matrix J J ℝ) (yh : J → ℝ) {ρ r : ℝ}
     (hρ : ∀ i, ∑ k, |(Xh * A - 1) i k| ≤ ρ)
@@ -161,8 +161,7 @@ theorem cop_sign_enclosure {J : Type*} [Fintype J] [DecidableEq J] [Nonempty J]
   linarith
 
 /-- The clearing verdict of test S: a nonnegative computed `ŷ_i −dn δ_hi` certifies `A`
-nonsingular with `(A⁻¹1)_i ≥ 0` (Lemma COP's clearing condition for the set). Proved (statement
-under review). -/
+nonsingular with `(A⁻¹1)_i ≥ 0` (Lemma COP's clearing condition for the set). Proved. -/
 theorem cop_test_s_clears {J : Type*} [Fintype J] [DecidableEq J] [Nonempty J]
     (A Xh : Matrix J J ℝ) (yh : J → ℝ) {ρ r : ℝ}
     (hρ : ∀ i, ∑ k, |(Xh * A - 1) i k| ≤ ρ)

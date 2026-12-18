@@ -183,8 +183,7 @@ theorem kkt_of_f1 {v : Verdicts} (hS : τ.Sound v) (h : v.f1 = true) : τ.QPr.KK
 
 end TerminalData
 
-/-- **Theorem LABEL (ii), statuses.** Each status implies its exact claim. Proved (statement under
-review). -/
+/-- **Theorem LABEL (ii), statuses.** Each status implies its exact claim. Proved. -/
 theorem status_sound (τ : TerminalData V ι α κE κI) (v : Verdicts) (hS : τ.Sound v) :
     (statusOf v τ.stop).claim τ := by
   unfold statusOf
@@ -197,8 +196,7 @@ theorem status_sound (τ : TerminalData V ι α κE κI) (v : Verdicts) (hS : τ
     · simp only [hf, h1, Bool.false_eq_true, ↓reduceIte]
       cases τ.stop <;> trivial
 
-/-- **Theorem LABEL (ii), reports.** Each report implies its exact claim. Proved (statement under
-review). -/
+/-- **Theorem LABEL (ii), reports.** Each report implies its exact claim. Proved. -/
 theorem report_sound (τ : TerminalData V ι α κE κI) (v : Verdicts) (hS : τ.Sound v) :
     (reportOf v τ.declared).claim τ v := by
   have hsym : τ.QPr.H.IsSymmetric := hS.sym
@@ -233,8 +231,7 @@ theorem report_sound (τ : TerminalData V ι α κE κI) (v : Verdicts) (hS : τ
   simp only [hE, Bool.false_eq_true, ↓reduceIte, Report.claim]
 
 /-- **Theorem LABEL (i): run independence.** For ANY type of runs and ANY map from runs to their
-terminal data, two runs with the same terminal data get the same labels. Proved (statement under
-review). -/
+terminal data, two runs with the same terminal data get the same labels. Proved. -/
 theorem label_run_independent {Run : Type*} (terminal : Run → TerminalData V ι α κE κI)
     (verify : TerminalData V ι α κE κI → Verdicts) {r₁ r₂ : Run}
     (h : terminal r₁ = terminal r₂) : label verify (terminal r₁) = label verify (terminal r₂) := by
@@ -242,8 +239,7 @@ theorem label_run_independent {Run : Type*} (terminal : Run → TerminalData V �
 
 /-- **Theorem LABEL, every run** (T-R2 r5 §1.3 "Statement", corrected per review A.1): for every run —
 the transitions may be chosen by an adversary — whose terminal data the verifiers judge soundly, the
-status claim and the report claim hold. No hypothesis mentions the run. Proved (statement under
-review). -/
+status claim and the report claim hold. No hypothesis mentions the run. Proved. -/
 theorem label_sound_every_run {Run : Type*} (terminal : Run → TerminalData V ι α κE κI)
     (verify : TerminalData V ι α κE κI → Verdicts) (r : Run)
     (hS : (terminal r).Sound (verify (terminal r))) :

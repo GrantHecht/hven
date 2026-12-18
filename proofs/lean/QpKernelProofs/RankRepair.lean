@@ -13,8 +13,9 @@ repair, which LU" (cited **T-LU §n**), round 4. Exact real arithmetic only; the
 * §2.2 Theorem FROB-TRACK: the nonsingularity criterion and the EXACT identity for `‖B′⁻¹‖_F²` after
   one column exchange: `frob_track_nonsingular_iff`, `frob_track_identity`.
 * §2.3 Theorem WEYL-S: `weyl_s`.
-* §5.1 Lemma REP-DET (`rep_det`) and its two sign examples, Lemma REP-LU (`rep_lu`); §5.3 Theorem
-  REPAIR-TERM-r4 (`repair_potential`, `repair_schedule`).
+* §5.1 Lemma REP-DET (`rep_det`) and its two sign examples, Lemma REP-LU (`rep_lu`); §5.3
+  conditional/counting fragments of REPAIR-TERM-r4: the potential (a) and the reading-schedule
+  fragment of (b) (`repair_potential`, `repair_schedule`).
 
 ## Encoding
 
@@ -36,7 +37,7 @@ variable {n : Type*} [Fintype n] [DecidableEq n]
 /-- **Theorem INV** (T-LU §2.1), parts (a), (b) and (c): for ARBITRARY `X̂` with
 `ρ ≥ ‖X̂B − I‖_F`, `ρ < 1`: (a) `B` is nonsingular; (b) `‖B⁻¹‖_F ≤ ‖X̂‖_F/(1 − ρ)` and
 `σ_min(B) ≥ σ^F := (1 − ρ)/‖X̂‖_F`; (c) for every `σ ≤ σ_min(B)` (in particular `σ_min(B)` itself),
-`σ^F ≥ σ(1 − ρ)/((1 + ρ)√m)`. Proved (statement under review). -/
+`σ^F ≥ σ(1 − ρ)/((1 + ρ)√m)`. Proved. -/
 theorem theoremINV (B Xh : Matrix n n ℝ) {ρ : ℝ} (hρ : frob (Xh * B - 1) ≤ ρ) (hρ1 : ρ < 1) :
     IsUnit B.det ∧ frob B⁻¹ ≤ frob Xh / (1 - ρ) ∧
     (∀ v, (1 - ρ) / frob Xh * vn v ≤ vn (B *ᵥ v)) ∧
@@ -143,7 +144,7 @@ theorem theoremINV (B Xh : Matrix n n ℝ) {ρ : ℝ} (hρ : frob (Xh * B - 1) �
 
 /-- **Theorem INV, the `ρ < ½` clause** (T-LU §2.1(c)): `σ_min(B)/(3√m) < σ^F ≤ σ_min(B)`, i.e. for
 every `0 < σ ≤ σ_min(B)` (and `m > 0`), `σ/(3√m) < σ^F`, and `σ^F` is a lower bound on `σ_min(B)`.
-Proved (statement under review). -/
+Proved. -/
 theorem theoremINV_band [Nonempty n] (B Xh : Matrix n n ℝ) {ρ : ℝ} (hρ : frob (Xh * B - 1) ≤ ρ)
     (hρ2 : ρ < 1 / 2) {σ : ℝ} (hσ : 0 < σ) (hlb : ∀ v, σ * vn v ≤ vn (B *ᵥ v)) :
     σ / (3 * √(Fintype.card n)) < (1 - ρ) / frob Xh ∧
@@ -159,7 +160,7 @@ theorem theoremINV_band [Nonempty n] (B Xh : Matrix n n ℝ) {ρ : ℝ} (hρ : f
 /-- **Corollary COL** (T-LU r4/r5 §3.1): for ANY vector `ẑ ≠ 0`, any `j`, with
 `r := Bᵀẑ − e_j` (any accuracy — nothing is assumed of `r`), every lower bound `σ` on the singular
 values of `B` satisfies `σ ≤ (1 + ‖r‖)/‖ẑ‖`; in particular `σ_min(B) ≤ (1 + ‖r‖)/‖ẑ‖`. `B` need not
-be assumed nonsingular (for `σ > 0` the hypothesis forces it). Proved (statement under review). -/
+be assumed nonsingular (for `σ > 0` the hypothesis forces it). Proved. -/
 theorem corollary_col {B : Matrix n n ℝ} (j : n) {zh : n → ℝ} (hz : zh ≠ 0) {σ : ℝ}
     (hσ : ∀ v, σ * vn v ≤ vn (B *ᵥ v)) :
     σ ≤ (1 + vn (Bᵀ *ᵥ zh - Pi.single j 1)) / vn zh := by
@@ -251,8 +252,7 @@ theorem frobSq_mul_le {N : Matrix n₂ n ℝ} {ν : ℝ} (hν0 : 0 ≤ ν)
 /-- **SLACK-RED** (T-LU r5 §3.1, used by §3.6's nucleus conversion): for the slack-reduced basis
 `B = [[B₁₁, 0], [B₂₁, I]]` with nonsingular nucleus `B₁₁` and `ν ≥ ‖B₂₁‖₂`,
 `B` is nonsingular and `‖B⁻¹‖_F² ≤ (1 + ν²)‖B₁₁⁻¹‖_F² + (m − m_s)` — the slack block contributes
-its count, the coupling block at most `ν²` times the nucleus bound. Proved (statement under
-review). -/
+its count, the coupling block at most `ν²` times the nucleus bound. Proved. -/
 theorem slack_red (B11 : Matrix n n ℝ) (B21 : Matrix n₂ n ℝ) (hB : IsUnit B11.det)
     {ν : ℝ} (hν0 : 0 ≤ ν) (hν : ∀ v, vn (B21 *ᵥ v) ≤ ν * vn v) :
     IsUnit (Matrix.fromBlocks B11 0 B21 (1 : Matrix n₂ n₂ ℝ)).det ∧
@@ -304,8 +304,7 @@ theorem frob_track_det {B : Matrix n n ℝ} (hB : IsUnit B.det) (j : n) (a : n �
   rw [updateCol_eq_mul hB, det_mul, ← cramer_apply, cramer_one]
   rfl
 
-/-- **FROB-TRACK** (T-LU §2.2): `B′` is nonsingular iff `α_j ≠ 0`. Proved (statement under
-review). -/
+/-- **FROB-TRACK** (T-LU §2.2): `B′` is nonsingular iff `α_j ≠ 0`. Proved. -/
 theorem frob_track_nonsingular_iff {B : Matrix n n ℝ} (hB : IsUnit B.det) (j : n) (a : n → ℝ) :
     IsUnit (B.updateCol j a).det ↔ (B⁻¹ *ᵥ a) j ≠ 0 := by
   rw [frob_track_det hB, isUnit_iff_ne_zero]
@@ -315,7 +314,7 @@ theorem frob_track_nonsingular_iff {B : Matrix n n ℝ} (hB : IsUnit B.det) (j :
 /-- **FROB-TRACK, the exact identity** (T-LU §2.2): with `α := B⁻¹a`, `z := B⁻ᵀe_j`, `u := B⁻¹z`,
 `α₋`, `u₋` these vectors without component `j`, and `α_j ≠ 0`:
 `‖B′⁻¹‖_F² = ‖B⁻¹‖_F² − ‖z‖² + [(1 + ‖α₋‖²)‖z‖² − 2α_j(α₋ᵀu₋)]/α_j²`. TRUE as written.
-Proved (statement under review). -/
+Proved. -/
 theorem frob_track_identity {B : Matrix n n ℝ} (hB : IsUnit B.det) (j : n) (a : n → ℝ)
     (hα : (B⁻¹ *ᵥ a) j ≠ 0) :
     let α := B⁻¹ *ᵥ a
@@ -396,7 +395,7 @@ theorem frob_track_identity {B : Matrix n n ℝ} (hB : IsUnit B.det) (j : n) (a 
 same labels; `ρ_s ≤ min R_new/R_old`, `γ_s ≤ min C_new/C_old` (any positive lower bounds, in
 particular the minima), `Φ̃ := Φ_old/(ρ_sγ_s)²`, `E := R_new(Ā_new − Ā_old)C_new`, `ε ≥ ‖E‖₂`. If
 `√Φ̃·ε < 1` then `B_new` is nonsingular and `‖B_new⁻¹‖_F² ≤ Φ̃/(1 − √Φ̃·ε)²`. TRUE as written.
-Proved (statement under review). -/
+Proved. -/
 theorem weyl_s (rO rN cO cN : n → ℝ) (hrO : ∀ i, 0 < rO i) (hrN : ∀ i, 0 < rN i)
     (hcO : ∀ i, 0 < cO i) (hcN : ∀ i, 0 < cN i) (AO AN : Matrix n n ℝ)
     (hBO : IsUnit (diagonal rO * AO * diagonal cO).det) {Φold : ℝ}
@@ -509,7 +508,7 @@ theorem weyl_s (rO rN cO cN : n → ℝ) (hrO : ∀ i, 0 < rO i) (hrN : ∀ i, 0
 
 /-- **Lemma REP-DET** (T-LU §5.1): replacing the columns `J` of a nonsingular `B` by `C_sel` gives
 `det B′ = det B · det G`, `G := Z_JᵀC_sel`, `G_{ab} = z_aᵀc_b` with `z_a = B⁻ᵀe_a` (signed entries).
-Proved (statement under review). -/
+Proved. -/
 theorem rep_det {B : Matrix n n ℝ} (hB : IsUnit B.det) (J : Finset n) (Csel : Matrix n J ℝ) :
     let B' : Matrix n n ℝ := fun i k => if h : k ∈ J then Csel i ⟨k, h⟩ else B i k
     let G : Matrix J J ℝ := fun a b => (B⁻¹ᵀ *ᵥ Pi.single (a : n) 1) ⬝ᵥ (fun i => Csel i b)
@@ -569,7 +568,7 @@ theorem rep_det_abs_example_2 :
 (the pairing `piv : P̄ → J̄`), the basis that keeps the pivoted columns and inserts the slacks
 `−e_p`, `p ∉ P̄`, has `det B′ = ± det B[P̄, J̄]`: it is nonsingular iff the pivoted nucleus is.
 (The step "an LU factorization with nonzero pivots ⇒ nonsingular nucleus" is taken as the
-hypothesis `IsUnit (det nucleus)`.) Proved (statement under review). -/
+hypothesis `IsUnit (det nucleus)`.) Proved. -/
 theorem rep_lu (B : Matrix n n ℝ) (Pbar : Finset n) (piv : Pbar → n) :
     let B' : Matrix n n ℝ := Matrix.of fun i p => if h : p ∈ Pbar then B i (piv ⟨p, h⟩)
       else -(if i = p then 1 else 0)
@@ -593,7 +592,7 @@ theorem rep_lu (B : Matrix n n ℝ) (Pbar : Finset n) (piv : Pbar → n) :
 INDEPENDENT removes a nonempty set `J_t` of structural columns and inserts none (`S_{t+1} = S_t ∖ J_t`,
 `∅ ≠ J_t ⊆ S_t`), then `Ψ = |S|` strictly decreases, and after `T` such rounds `T ≤ Ψ₀`.
 (The hypothesis `J_t ≠ ∅` presupposes `Ψ_t ≥ 1`: a round on the all-slack basis must read
-INDEPENDENT.) Proved (statement under review). -/
+INDEPENDENT.) Proved. -/
 theorem repair_potential (S : ℕ → Finset n) (J : ℕ → Finset n) (T : ℕ)
     (hstep : ∀ t < T, J t ⊆ S t ∧ (J t).Nonempty ∧ S (t + 1) = S t \ J t) :
     (∀ t < T, (S (t + 1)).card < (S t).card) ∧ T ≤ (S 0).card := by
@@ -625,7 +624,7 @@ def repairRun (reading : ℕ → Bool) : ℕ × Bool :=
 /-- **The reading-schedule fragment of REPAIR-TERM-r4 (b)** (T-LU §5.3): at most 3 readings, and the
 outcome is either a round whose reading returned INDEPENDENT or "all three failed". It does NOT prove
 the design statement (b) itself — no round 4, no all-slack basis, no link to the removal rule, no
-re-entry bound (`D` exchange attempts). Proved (statement under review). -/
+re-entry bound (`D` exchange attempts). Proved. -/
 theorem repair_schedule (reading : ℕ → Bool) :
     (repairRun reading).1 ≤ 3 ∧
       ((repairRun reading).2 = true → reading (repairRun reading).1 = true) ∧
@@ -634,7 +633,9 @@ theorem repair_schedule (reading : ℕ → Bool) :
   by_cases h1 : reading 1 <;> by_cases h2 : reading 2 <;> by_cases h3 : reading 3 <;> simp [h1, h2, h3]
 
 /-- Round 4's exact certificate (T-LU §3 rung "exact", §5.2 round 4): the all-slack basis `B = −I`
-has `‖B⁻¹‖_F² = m` exactly, so `Φ = m` and `σ_lo = 1/√m ≤ σ_min(B) = 1` with no arithmetic. -/
+has `‖B⁻¹‖_F² = m` exactly — the Frobenius identity is what this theorem states. The consequences
+`Φ = m` and `σ_lo = 1/√m ≤ σ_min(B) = 1` (no arithmetic) are prose here; `σ_min(−I) = 1`, in the
+form `1·‖v‖ ≤ ‖(−I)v‖`, is a conjunct of `RepairRule.run_sound`, not of this theorem. -/
 theorem all_slack_certificate : frobSq ((-1 : Matrix n n ℝ)⁻¹) = Fintype.card n := by
   rw [show ((-1 : Matrix n n ℝ))⁻¹ = -1 by
     rw [Matrix.inv_eq_left_inv]; simp]
@@ -679,12 +680,15 @@ noncomputable def run (S₀ : Finset n) : Finset n × ℕ :=
   let S₃ := R.round S₂
   if R.accepted S₃ then (S₃, 3) else (∅, 4)
 
-/-- **REPAIR-TERM, full statement against T-LU r5 §5.2/5.3** (with H-SLACK): REPAIR ends after at most
-four rounds and at most three certification readings, with an ACCEPTED basis whose structural set is
-a subset of the original one; if round 4 is reached the basis is all-slack, accepted by H-SLACK and
-certified exactly (`‖(−I)⁻¹‖_F² = m`, `σ_min(−I) = 1`); the number of removed columns `D` satisfies
-`D ≤ m_s = |S₀|`, so the re-entry pass makes at most `D ≤ m_s` exchange attempts. Proved (statement
-under review). -/
+/-- **REPAIR-TERM against T-LU r5 §5.2/5.3: the REPAIR-r5 schedule (at most four rounds, ending at an
+accepted basis; three readings by the shape of `run`) under H-SLACK with abstract acceptance and
+removal rules.** The conjuncts: at most four rounds; the final basis is ACCEPTED and its structural
+set is a subset of the original one; `|S₀ ∖ res.1| ≤ |S₀|` (the number of removed columns `D` is at
+most `m_s = |S₀|` — the trivial cardinality bound); if round 4 is reached the basis is all-slack,
+accepted by H-SLACK and certified exactly (`‖(−I)⁻¹‖_F² = m`, and `σ_min(−I) = 1` in the form
+`1·‖v‖ ≤ ‖(−I)v‖`). "At most three readings" is not a conjunct: it follows from the shape of `run`
+(three `accepted` tests). `accepted` and `remove` are abstract fields of `RepairRule`, not the
+executable rule; the re-entry pass is not modelled. Proved. -/
 theorem run_sound [Fintype n] (S₀ : Finset n) :
     let res := R.run S₀
     res.2 ≤ 4 ∧ R.accepted res.1 ∧ res.1 ⊆ S₀ ∧ (S₀ \ res.1).card ≤ S₀.card ∧

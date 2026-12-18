@@ -15,9 +15,14 @@ stub), so the arithmetic is abstracted to the facts these proofs use, as structu
 fields model is binary64 round-to-nearest-even with gradual underflow and an UNBOUNDED exponent
 range** (Higham's model (2.8) with an absolute underflow term): every field holds there, but four of
 them (`fl_err`, `fl_add_err`, `out_up`, `out_dn`) are FALSE for real binary64 once overflow exists.
-The theorems therefore apply to the code **only for executions in which no floating-point operation
-overflows**; on such an execution every binary64 operation equals the unbounded-exponent one
-(`fl64`, `fl64_eq_of_finite`). The model is inhabited (`trivialModel`), so no theorem is vacuous.
+The model is inhabited (`trivialModel`), so no theorem is vacuous.
+
+**Scope.** No theorem over `FPModel` (or its extension `FPModelR`) takes a no-overflow argument.
+That a finite binary64 result equals the unbounded-exponent one is a modelling premise (IEEE 754's
+definition of overflow), not a Lean theorem; the theorems therefore apply to the code **only for
+executions in which no floating-point operation overflows**, under that premise. `FPModel.fl64`
+reads an overflow-aware result off the model's own `fl`, and `fl64_eq_of_finite` holds by unfolding
+it; neither connects `FPModel` to IEEE binary64.
 
 * `rep` — the finite doubles; `fl` — rounding of an exact real result; `succ`/`pred` — the
   neighbouring doubles (`FO.cpp:89-102`).
@@ -192,12 +197,15 @@ theorem gammaUp_bounds {k : ℕ} (hk : k ≤ 2 ^ 26) :
 
 /-! ### Non-vacuity and the overflow boundary -/
 
-/-- The binary64 result WITH overflow, read from the model: `none` (an infinity) when the
-unbounded-exponent result exceeds `Ω = DBL_MAX` in magnitude, else that result. -/
+/-- An overflow-aware result read off the model's OWN `fl`: `none` (standing for an infinity) when
+`|fl x|` exceeds `Ω` (meant as `DBL_MAX`), else `fl x`. A definition over the model only: `Ω` is a
+free real, and nothing links `fl` to IEEE binary64 rounding. -/
 noncomputable def fl64 (Ω x : ℝ) : Option ℝ := if |M.fl x| ≤ Ω then some (M.fl x) else none
 
-/-- On an execution in which an operation does not overflow, the binary64 operation equals the
-unbounded-exponent one: the assumption under which every code-soundness theorem applies. -/
+/-- `fl64` returns `fl x` when `|fl x| ≤ Ω`: true by unfolding `fl64`. It does NOT connect
+`FPModel` to IEEE binary64 — that a finite binary64 result equals the unbounded-exponent one is a
+modelling premise (IEEE 754's definition of overflow), not this lemma — and no code-soundness
+theorem takes a no-overflow argument (module docstring, Scope). -/
 theorem fl64_eq_of_finite {Ω x : ℝ} (h : |M.fl x| ≤ Ω) : M.fl64 Ω x = some (M.fl x) := by
   simp [fl64, h]
 

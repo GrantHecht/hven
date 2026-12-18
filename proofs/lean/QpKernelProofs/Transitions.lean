@@ -16,8 +16,9 @@ Remark 2, Corollary 2.4.
 * §3 Lemma RM (release-move with an independent blocker): `release_move`.
 * §3 invariant I5 (temporaries leave only by THAW/THAW-APPEND): `temporaries_only_leave_by_thaw`.
 * §5.1 PD-R, the exact core of the derivation from Rump06 Theorem 2.3: `pd_r_core`.
-* §6 Theorem TERM-ND: the counting core (`term_nd_core`) and a COUNTEREXAMPLE to the theorem as
-  stated, through unrestricted SWAP transitions (`term_nd_swap_counterexample`).
+* §6 Theorem TERM-ND: the counting core (`term_nd_core`) and the arithmetic skeleton of the SWAP
+  counterexample to TERM-ND as stated (the counterexample itself is independently checked, not a
+  formal run) (`term_nd_swap_counterexample`).
 
 Theorem MB (§7) is in `ModeB.lean`.
 -/
@@ -37,7 +38,7 @@ variable {k : Type*} [Fintype k]
 /-- **Theorem APP** (T-R2 §5.2, coordinate form): if `yᵀM_Ry ≥ λ‖y‖²` and a vector is appended with
 conjugacy defect `c` and curvature `κ`, then for all `(y, β)`:
 `yᵀM_Ry + 2β yᵀc + β²κ ≥ λ′(‖y‖² + β²)`, `λ′ = ½(λ + κ − √((λ − κ)² + 4‖c‖²))`. TRUE.
-Proved (statement under review). -/
+Proved. -/
 theorem theoremAPP (M : Matrix k k ℝ) {lam κ : ℝ} (hM : ∀ y, lam * (y ⬝ᵥ y) ≤ y ⬝ᵥ (M *ᵥ y))
     (c : k → ℝ) (y : k → ℝ) (β : ℝ) :
     (lam + κ - √((lam - κ) ^ 2 + 4 * (c ⬝ᵥ c))) / 2 * (y ⬝ᵥ y + β ^ 2) ≤
@@ -161,7 +162,7 @@ def msGinv (y : k → ℝ) (q : k) : Matrix k k ℝ :=
   Matrix.of fun i j => (if i = j then 1 else 0) - if i = q then y j + (if j = q then 1 else 0) else 0
 
 /-- **MS78 (22) inverse** (T-R2 §5.2): for `y_q ≠ 0`, `G·G⁻¹ = G⁻¹·G = I` with the stated
-`G⁻¹`. Proved (statement under review). -/
+`G⁻¹`. Proved. -/
 theorem ms22_inverse (y : k → ℝ) (q : k) (hq : y q ≠ 0) :
     msG y q * msGinv y q = 1 ∧ msGinv y q * msG y q = 1 := by
   constructor
@@ -235,7 +236,7 @@ theorem swap_sigma_min (y : k → ℝ) (q : k) (hq : y q ≠ 0) (x : k → ℝ) 
 
 /-- **The mode-A swap bound, `λ′ = λ/(1 + ‖y + e_q‖)²`** (T-R2 §5.2): if `M ≥ λ ≥ 0` in the old
 superbasic coordinates, then `M′ = GᵀMG ≥ λ/(1 + ‖y + e_q‖)²` in the new ones. TRUE as written.
-Proved (statement under review). -/
+Proved. -/
 theorem swap_lambda (M : Matrix k k ℝ) {lam : ℝ} (hlam : 0 ≤ lam)
     (hM : ∀ v, lam * (v ⬝ᵥ v) ≤ v ⬝ᵥ (M *ᵥ v)) (y : k → ℝ) (q : k) (hq : y q ≠ 0) (x : k → ℝ) :
     lam / (1 + vn (y + Pi.single q 1)) ^ 2 * (x ⬝ᵥ x) ≤
@@ -264,7 +265,7 @@ theorem mem_perp {a v : V} : v ∈ perp a ↔ ⟪a, v⟫ = 0 := by
 
 /-- **Lemma ADD-K, first case** (T-R2 §3): in state K with `F = R ⊕ span(d)`, adding a row `a` that
 is independent of the rows defining `F` (`a` does not vanish on `F`) but vanishes on `R` gives
-`F′ = F ∩ a^⊥ = R` (state P, `λ` kept). Proved (statement under review). -/
+`F′ = F ∩ a^⊥ = R` (state P, `λ` kept). Proved. -/
 theorem add_k_vanish {R : Submodule ℝ V} {d a : V}
     (hR : ∀ r ∈ R, ⟪a, r⟫ = 0) (hindep : ∃ f ∈ R ⊔ Submodule.span ℝ {d}, ⟪a, f⟫ ≠ 0) :
     (R ⊔ Submodule.span ℝ {d}) ⊓ perp a = R := by
@@ -286,7 +287,7 @@ theorem add_k_vanish {R : Submodule ℝ V} {d a : V}
 
 /-- **Lemma ADD-K, second case** (T-R2 §3): if `aᵀr ≠ 0` for some `r ∈ R`, then with
 `d′ = d − (aᵀd/aᵀr) r`: `d′ ∈ F′`, `d′ ∉ R′` (indeed `d′ ∉ R`), `F′ = R′ ⊕ span(d′)`,
-`dim R′ = dim R − 1`, and `R′ ⊆ R` (so `H ≥ λ` on `R′`). Proved (statement under review). -/
+`dim R′ = dim R − 1`, and `R′ ⊆ R` (so `H ≥ λ` on `R′`). Proved. -/
 theorem add_k_general {R : Submodule ℝ V} {d a r : V} (hd : d ∉ R) (hr : r ∈ R)
     (har : ⟪a, r⟫ ≠ 0) :
     let d' := d - (⟪a, d⟫ / ⟪a, r⟫) • r
@@ -359,11 +360,12 @@ variable {ι : Type*} [DecidableEq ι]
 open scoped RealInnerProductSpace
 
 /-- **Lemma RM, held-row form** (T-R2 §3, release-move with an independent blocker): the document's
-`A_W` is read as the full held row set `W ∪ T` (confirmed by T-R2 r5). Rows `W ∪ T` hold at `x`; the
+`A_W` is read as the full held row set `W ∪ T` (confirmed by T-R2 r5: the design note's section 0,
+kept outside the repository). Rows `W ∪ T` hold at `x`; the
 step `p` vanishes on every row of `(W ∪ T) ∖ J`, `J ⊆ W` the released set
 (`A_{W∪T}p = Σ_{j∈J} v_j e_j`, FGM (3.2)); `x⁺ = x + αp`. Moving `J` from `W` to `T` with right-hand sides `a_jᵀx⁺` leaves the row set
 `W ∪ T`, hence `F = null(A_{W∪T})` (and `R`, `σ_lo`, `λ`), unchanged, and `x⁺` satisfies every row of
-the new `W ∪ T` with equality. Proved (statement under review). -/
+the new `W ∪ T` with equality. Proved. -/
 theorem release_move (a : ι → V) (b : ι → ℝ) (W T J : Finset ι) (hJ : J ⊆ W) (x p : V) (α : ℝ)
     (hx : ∀ i ∈ W ∪ T, ⟪a i, x⟫ = b i) (hp : ∀ i ∈ W ∪ T, i ∉ J → ⟪a i, p⟫ = 0) :
     let W' := W \ J
@@ -410,7 +412,7 @@ def Trans.effect : Trans ι → Labels ι → Labels ι
   | .reset, s => s
 
 /-- **Invariant I5** (T-R2 §3, §10 item 4 `temporaries_only_leave_by_thaw`): a temporary row leaves
-`T` only by THAW or THAW-APPEND. Proved (statement under review). -/
+`T` only by THAW or THAW-APPEND. Proved. -/
 theorem temporaries_only_leave_by_thaw (t : Trans ι) (s : Labels ι) {τ : ι} (hin : τ ∈ s.T)
     (hout : τ ∉ (t.effect s).T) : t = .thaw τ ∨ t = .thawAppend τ := by
   cases t with
@@ -449,7 +451,7 @@ Rump06 Theorem 2.3 for `Ã`, `λ_min(Ã) > −‖Δ(Ã)‖₂` (taken as a hypot
 prescribes); Rump06 Remark 2 / the proof of Corollary 2.4, `‖Δ(Ã)‖₂ ≤ c` (from `0 ≤ ã_ii ≤ m̂_ii`);
 and `|xᵀ(M − M̂_s)x| ≤ e_M‖x‖²`. Conclusion: `λ_min(M̂_s) > λ_t` and `xᵀMx > (λ_t − e_M)‖x‖²` for
 `x ≠ 0`; so `λ_lo := λ_t − e_M > 0` certifies `M ≻ 0`. TRUE.
-Proved (statement under review). -/
+Proved. -/
 theorem pd_r_core (M Mh : Matrix n n ℝ) (dd : n → ℝ) {lt c ΔA eM : ℝ}
     (hdd : ∀ i, lt + c ≤ dd i)
     (hRump : ∀ x : n → ℝ, x ≠ 0 → -ΔA * (x ⬝ᵥ x) < x ⬝ᵥ ((Mh - diagonal dd) *ᵥ x))
@@ -481,7 +483,7 @@ and departure steps `D` (DELETE/THAW at a point of `Σ`). If (b) departures happ
 FINITE set `Sv` (the stationary points `x(W, T)` of the finitely many configurations), (c) `q`
 strictly decreases between consecutive departures (T3 + `C_desc`), and (d) every window of `B + 1`
 consecutive steps contains a departure (the proof's "between two visits at most `n` MOVE+ADD groups,
-or a MOVE to `Σ`"), then no such infinite run exists. Proved (statement under review). -/
+or a MOVE to `Σ`"), then no such infinite run exists. Proved. -/
 theorem term_nd_core (f : ℕ → ℝ) (D : Set ℕ) (Sv : Finset ℝ) (B : ℕ)
     (hS : ∀ k ∈ D, f k ∈ Sv) (hdec : ∀ k ∈ D, ∀ k' ∈ D, k < k' → f k' < f k)
     (hwin : ∀ k, ∃ k' ∈ D, k ≤ k' ∧ k' ≤ k + B) : False := by
@@ -517,9 +519,11 @@ restrict it, and the proof never counts SWAPs. Instance (mode A): two variables,
 `x₁ + x₂ = 1`, `H = I`, `c = (1, 0)`, `x = (1, 0)` feasible, so `g = c + Hx = (2, 0)`. Basis `{x₁}`
 (`Z = (−1, 1)`) and basis `{x₂}` (`Z = (1, −1)`) are both `B = [1]` (`σ_min = 1`, `C_rank` holds with
 `σ_lo = 1`); the reduced Hessian is `λ = ZᵀHZ = 2`; the swap pivot is `y = Sᵀπ_p = 1 ≠ 0`; CONG gives
-`λ′ = λ/(1 + ‖y + e_q‖)² = 2/9 > 0`. So the alternating run `{x₁} → {x₂} → {x₁} → …` takes a guarded
-SWAP at every step, never moves, and its reduced gradient `Zᵀg = ∓2` is never zero: the claimed
-terminal point is never reached. Repair (not applied): count SWAPs, e.g. allow a SWAP only as part of
+`λ′ = λ/(1 + ‖y + e_q‖)² = 2/9 > 0`. These numbers, with the reduced gradient
+`Zᵀg = ∓2 ≠ 0` at every step, are what this lemma checks. That the alternating run
+`{x₁} → {x₂} → {x₁} → …` is a run of the round-4 machine that takes a guarded SWAP at every step and
+never moves, so that the claimed terminal point is never reached, is the conclusion of the
+independent check, not of this lemma. Repair (not applied): count SWAPs, e.g. allow a SWAP only as part of
 the classical basis change that precedes an ADD (MS78 §3.3.2), or bound SWAPs between MOVEs. -/
 theorem term_nd_swap_counterexample :
     let Z : ℕ → Fin 2 → ℝ := fun k => if k % 2 = 0 then ![-1, 1] else ![1, -1]

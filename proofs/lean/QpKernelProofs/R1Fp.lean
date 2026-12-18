@@ -53,8 +53,7 @@ noncomputable def r1Convert (m : ℕ) (σ : ℝ) : Option ℝ :=
 of `B` (positivity is the conversion's own guard) and the conversion does not refuse, then `B` is
 nonsingular and the returned `Φ_hi ≥ ‖B⁻¹‖_F²` — through `σ²‖B⁻¹‖_F² ≤ m`
 (`sq_mul_frobSq_inv_le`, the `√m` looseness bound), then two sequential up-rounded divisions by
-the positive `σ` (Claim OUT twice; the quotient is an upper bound of `m/σ²`). Proved (statement
-under review). -/
+the positive `σ` (Claim OUT twice; the quotient is an upper bound of `m/σ²`). Proved. -/
 theorem r1Convert_sound {n : Type*} [Fintype n] [DecidableEq n] (B : Matrix n n ℝ) {σ Φ : ℝ}
     (hσ : ∀ v, σ * vn v ≤ vn (B *ᵥ v))
     (hconv : M.r1Convert (Fintype.card n) σ = some Φ) :
