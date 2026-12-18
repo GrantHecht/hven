@@ -1,6 +1,10 @@
 # IF-2 — the filter / WB05 instantiation of the CriticalityRun skeleton: theorem statements
 
-Status: **STATEMENTS FOR REVIEW — no substantive proof has been attempted** (released
+Status (updated 2026-12-18): **statements APPROVED TO PROVE at `9c7dd8293`; PROVED (§8; the
+§9 pair, §9 addendum); REVIEWED 2026-12-14** with the IF-2 entries of
+`GlobalizationProofs/README.md` ("Criticality sign-off"; §11 carries its own review record).
+§1, §7 and the opening of §9 record the state at the time they were written. Status at
+release, as written then: **STATEMENTS FOR REVIEW — no substantive proof has been attempted** (released
 2026-12-14, on the SQ-1 hand-back review: "IF-2 is RELEASED, statements-first"). Every
 signature below type-checks against the tree at this commit via the sorry-scratch method
 (the scratch is never committed). The only committed Lean content is the green structural

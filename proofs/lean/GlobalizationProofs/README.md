@@ -1474,7 +1474,8 @@ addendum records the decision and the margin arithmetic.
 
 **2026-12-14 (append, reviewed 2026-12-14 — faithfulness-review fix round on the criticality entries):** the
 tranche review of these entries came back SIGNOFF NO on three SQ-1 items (IF-2 judged well
-calibrated); one fix round landed, scoped re-review pending.
+calibrated); one fix round landed, and its scoped re-review is recorded at `748e45a17`
+(the Criticality sign-off above).
 
 - **A (blocker)**: the SQ-1 certificate/accuracy rows hL3/hL7f/hL7h were strictly stronger
   than KLV26 Lemma 4 / FLT02 Lemma 5 and unsatisfiable on ordinary runs; they are RE-GATED to

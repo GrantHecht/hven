@@ -480,8 +480,8 @@ one commit:
 3. **Rung units.** At `c5193ac90` this rider was met by a caveat (the generalization was
    estimated at ≈70–75 changed lines, over the then ≈60-line budget). The cap was then lifted
    and asked for the generalization, which is done in the commit on top of `c5193ac90`
-   (**rider-3 generalization @ the commit on top of c5193ac90: changed statements pending the
-   scoped check**):
+   (**rider-3 generalization @ the commit on top of c5193ac90: changed statements accepted by a
+   scoped check @ `eecce0761`, 2026-12-16** (the status line above)):
    - `Commit`'s rungs are `αtop x · r^j` with `αtop : X → ℝ`, in ABSOLUTE `α`
      (`trial x α = x + α d`), and `αmin` is compared in absolute `α`. So `alphaMin_le_IL2`,
      `alphaMin_pos` and the switching statements (W&B05 (9), its descent form (16), and (18))
