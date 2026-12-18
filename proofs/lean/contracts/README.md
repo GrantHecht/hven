@@ -101,13 +101,13 @@ contract.
 | [second-order-probe.md](second-order-probe.md) | `SO`: the restoration second-order check | 9 | 8 | 1 |
 | [soc-subproblem.md](soc-subproblem.md) | `Soc`: build (non-reduced) and re-solve | 9 | 8 | 1 |
 | [elastic-ladder.md](elastic-ladder.md) | `Lad`: the elastic ladder's QP outcomes | 10 | 9 | 1 |
-| [restoration-subsolve.md](restoration-subsolve.md) | `Resto` with the `Sub` sub-solve oracle | 21 | 20 | 1 |
+| [restoration-subsolve.md](restoration-subsolve.md) | `Resto` with the `Sub` sub-solve oracle | 22 | 21 | 1 |
 | [equality-basis.md](equality-basis.md) | `EqbSt`: the opaque equality basis | 9 | 8 | 1 |
 | [multiplier-proposals.md](multiplier-proposals.md) | `Pol`: polish and Hessian-free multipliers | 5 | 5 | 0 |
 | [environment.md](environment.md) | `Env`: callback, stop token, QP stop flag, clock | 9 | 8 | 1 |
 | [floating-point.md](floating-point.md) | the driver's own arithmetic | 18 | 15 | 3 |
 | [box.md](box.md) | none: the box readings and the clamp (P3; pin `907091f84`) | 5 | 5 | 0 |
-| **Total** | | **132** | **119** | **13** |
+| **Total** | | **133** | **120** | **13** |
 
 Also here: [sqp-driver-conformance-labels.md](sqp-driver-conformance-labels.md), the condition 1
 LABEL table (FINAL for P1, with its Lean mapping), and

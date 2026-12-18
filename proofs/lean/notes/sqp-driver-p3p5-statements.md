@@ -1855,7 +1855,12 @@ Rg-B2, Rg-Z and Rg-RA are **[I], pending** their trace checks; Rg-FS stays **[Hy
 full-step regime. The regime index `K₀` of the three checks is fixed BEFORE the checked span is
 read, by a rule stated in the worklist (review fix, 2026-12-17), so a check can fail.
 The rows RS-22 and the opened EV-4/EV-8 forms (§2.2) are drafted here and in the worklist; the
-sheets `restoration-subsolve.md` and `model-evaluation.md` are not edited in this round.
+sheets `restoration-subsolve.md` and `model-evaluation.md` are not edited in this round. [Updated
+2026-12-18: the sheets now carry them, RS-22 in `restoration-subsolve.md` and EV-4 (opened),
+EV-8 (opened) in `model-evaluation.md`, at pin `907091f84`, UNREVIEWED (Package A); the anchors
+were re-read there. EV-4's body is at S:678-692 at this pin (S:655-669 is its `ef0cc6796` line),
+and the EV-8 ASSERT sits at S:12381, after the commit's branch closes, so that it also sees the
+SOC commit (S:12338); the worklist's P4-EV-8 line is placed accordingly.]
 
 **K2 and K3.** K3 is RESTATED (review fix, 2026-12-17; §2.6): the transitions outside
 {reference steps, reduction-arm resumes} include the feasibility-arm resume, and with it added the

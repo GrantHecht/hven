@@ -1786,7 +1786,11 @@ Scope: normal returns only. Exception unwinding (callback and evaluation throws,
 impossible disjunct of `restoStep_admitted` removed; `2c0eab01f`: two docstrings) was checked by
 the lead. Reviewed means the statements and prose are faithful as scoped, nothing more. The
 per-entry and per-file "UNREVIEWED" tags for P2 and for corrections 24-34 are replaced by
-"reviewed 2026-12-16". QP-15 stays an ASSUMED row: the code does not enforce it yet.
+"reviewed 2026-12-16". QP-15 stays an ASSUMED row: the code does not enforce it yet [true at the
+P1/P2 pin `ef0cc6796`. Updated 2026-12-18: the code enforces QP-15 since `69dd2182c`, by the
+answer guard `demote_unusable_optimal_answer` (S:10893 at `907091f84`; the SOC answer at
+S:11738), which turns a mis-sized or non-finite optimal answer into a failed subproblem; QP-15 is
+[R] at `907091f84` (`SqpDriverBox.QP_15`; the P3-P5 entry below)].
 
 **2026-12-16 — SQP driver model, P2 (`SqpDriverFrames`, `SqpDriverRadiusBook`, `SqpDriverStay`,
 `SqpDriverRollback`, `SqpDriverBookPrefix`, `SqpDriverP2Model`).** Status: **reviewed 2026-12-16** (sign-off above;
@@ -2106,3 +2110,167 @@ the option's name" is renamed "Places that name the option"; (W4) the per-entry 
 faithful as scoped, nothing more. Audit: `globalization-axioms.txt` 980 → 985 entries (the five
 new theorems appended, the 980 earlier entries byte-identical); `axioms.txt` and
 `qp-kernel-axioms.txt` unchanged.
+
+**2026-12-17/18 — SQP driver model, P3-P5 (`SqpDriverBox`, `SqpDriverBoxModel`,
+`SqpDriverDepth1`, `SqpDriverDepth1Model`, `SqpDriverSr2`, `SqpDriverSr2Model`, `SqpDriverP5`,
+`SqpDriverP5Count`, `SqpDriverP5Zero`, `SqpDriverP5Inf`, `SqpDriverZeroTolWitness`,
+`SqpDriverP5Witness2D`, `SqpDriverP5Witness2DApply`).** README entry UNREVIEWED (Package B); the
+status of each module, from its header, is given in its item below. Statements:
+`notes/sqp-driver-p3p5-statements.md` (§1 P3, §2 P4, §3 P5). Contract rows: `contracts/box.md`
+(BX-1..BX-5), RS-19..RS-22 (`restoration-subsolve.md`), EV-4 and EV-8 opened
+(`model-evaluation.md`), QP-3, EL-5, SOC-6 and SO-3 re-pinned, and the items P3-SUB, BOX-COMMIT,
+P4-* and P5-* of `contracts/LINUX-WORKLIST.md`. Code pin `907091f84` (the v0.2.1 release
+candidate; its SQP and QP code is byte-identical to `69dd2182c`). The P1/P2 model these modules
+extend is pinned at `ef0cc6796`; at shipped defaults its transitions are the v0.2.1 driver's
+(notes §0). Every item is a statement about the MODEL, and every run-level theorem is a
+CONDITIONAL SCHEMA on its named hypotheses (PROCESS rule 3): none is "proved for the solver".
+Scope, for all thirteen modules:
+- both experimental radius keys off (`sqp.trust_region_shrink_to_step`,
+  `sqp.trust_region_reset`); the model transcribes them off;
+- the caller step limit off (`caller_step_limit ≤ 0`) wherever `HonestRL` is read (P5'c and its
+  users);
+- the IDEALIZATION `UMajorRef` for every infinite-run theorem: each major may carry its own
+  iteration budget, and no shipped solve is an infinite run;
+- the tolerance-zero algorithm (`qpFeasTol = optTol = feasTol = 0`) is a mathematical
+  idealization, not a configuration the solver accepts (the option validation is `r_gt(0.0)` for
+  all four tolerances). The P5'd statements read no tolerance; at a positive `qpFeasTol` a run in
+  `Regime5` with `HonestRL` on its tail does not converge (`regime5_not_converge`), so their
+  convergent reading is the tolerance-zero one;
+- normal returns only; `FunnelStrategy` only; production build only.
+Tolerance gaps (PROCESS rule 7): ℝ width (FP-11), ℝ `h` (FP-9), NaN fails every comparison
+(FP-15); P3 adds the engine tolerance `εQP` (a tolerance of the code, carried by the model) and
+FP-6 (`fl(x + v)` may sit ulps beyond the ℝ model, not bounded by it); P4 and P5 add `measV`
+reading `Rd.toR`, exact ℝ halving (FP-1), the trial-family reading of the radius and `σA = η`
+(H1).
+- **P3a, ε-box invariance** (`SqpDriverBox`; PROVED 2026-12-17, REVIEWED 2026-12-17, with the
+  two review fix rounds of 2026-12-17, notes §1.12). `BoxSig` (the variable box and the step box),
+  `BoxInv` (the iterate and both snapshots in the ε-box), the engine tolerance
+  `epsQP = max(10·qpFeasTol, 0.1·sqpFeasTol)` (`1e-7` at the defaults, `epsQP_default`). One
+  theorem per commit site: `accept_inBox` (within `εQP·S` after A1-A6), `failureStep_inBoxTol`
+  (`feasTol` after F1), `rollback_inBox`, `resume_inBox`. The invariant over the 26 constructors:
+  `box_step`, `box_term`, `box_reach`, `box_reach_boxTol`, `box_run_prefix`, at the run tolerance
+  `runTol cfg εQP S = max(boxTol cfg, εQP·S)`; `hFull_le_reach`. The exact box only under
+  `EngineExactBox` (`accept_inBox_exact`, `box_reach_exact`). Named hypotheses: `QpBox` (QP-3,
+  EL-5, SOC-6 relative at `εQP`, QP-15 [R]), `StepScale` (the scale bound `S`; not assertable as a
+  universal, read by the QP-3 TRACE), RS-19 (discharged by P3b), `BoxConform` (BX-1..BX-5, [R]),
+  `ClampSpec` (BX-3, [R]); QP-3 on the SSN tier's own answer is [I], at `max(εQP, fb_tol)`. All
+  three `qp_mode` values and both `hessian_mode` values are in scope. FINDING: the driver commits
+  `x + v` without projecting onto the box, and an optimal step may sit off the step box by
+  `εQP·max(1, |bound|, ‖x_QP‖∞)`; the exact box at a commit is not a code fact (trace
+  BOX-COMMIT; a code clamp is registered for a later release).
+- **P3a witnesses** (`SqpDriverBoxModel`; PROVED 2026-12-17, REVIEWED 2026-12-17). `bxSig`, the
+  box `[0, 1]` with the componentwise clamp: the five-major P2 run in the box at the positive run
+  tolerance `εQP = 10⁻⁴`, a rollback and a terminal major; every P3a theorem above is applied.
+  `exact_box_refuted_at_F1`: the exact box fails after a failure-step commit even with exact
+  engines (RULE-LEVEL, not reproduced on an engine; DEGENERATE in its QP reading). Not exercised
+  (header list): the warm full-step mode, a B2 move, E3 and SOC commits, a step off the step box
+  within `εQP`, a magnitude `m > ‖v‖∞`, `kLbfgsDamped`, `kSsn`/`kIpqp`, the slack reset, an
+  infinite bound.
+- **P3b, the depth-1 recursion** (`SqpDriverDepth1`; PROVED 2026-12-17, REVIEWED 2026-12-17).
+  `Sub := Major(role = sub)`. `subRunCfg_fields`; depth 1 by construction (`sub_no_resume`: a
+  sub-driver never resumes; `sub_box_reach`: its invariant needs no RS-19); `returned_inBox`
+  (RS-21 [R], the `finish(` census completed 2026-12-17); `subChain_inBox`;
+  `rs19_of_subRefines` (RS-19 from `WrapBox`, SO-3 in ε-form and `SubRefines`);
+  `box_reach_depth1`, and `box_reach_depth1_head` with `WrapBox` discharged by `wrapBox_head` for
+  the code's wrapper shape (RS-20 [R]). Named hypothesis that stays: `SubRefines`, [I], pending
+  P3-SUB.
+- **P3b witnesses** (`SqpDriverDepth1Model`; PROVED 2026-12-17, REVIEWED 2026-12-17). A wrapper
+  with one slack, one NON-DEGENERATE sub-major, a sub-solve chain and an escape chain (DEGENERATE:
+  the escape starts at an optimal point), and a parent run whose major 2 is a feasible resume;
+  `SubRefines` holds by construction (`d_subRefines`). Not exercised: a regularized restart, the
+  all-rows continuation, a scaled parent, a candidate start, a sub-run longer than one major.
+- **P4 (SR-2)** (`SqpDriverSr2`; PROVED 2026-12-17, REVIEWED 2026-12-17; `sr2_unbounded` and
+  `sr2_h_tendsto` COMPLETE since 2026-12-18, when the tolerance-zero witness applied them). P4a:
+  `sr2_major`, `sr2_major_post` (outside the six exceptional classes `Exc`, a continuing major's
+  projection is a reference step of the published funnel, a `ResumeStep` or a stay),
+  `prelude_proj`, `hnn_step`, `resumeStep_reductionArm`. P4b: `started_after_first`,
+  `wd_restore_le_one` (at most one watchdog restore per solve), `wd_needs_arming`,
+  `fs_disarm_absorbing`, `rollback_undo`. P4c: `sr2_prefix`, `erase_run`, `sr2_unbounded`,
+  `sr2_h_tendsto` (`h → 0` along the erased budget-lifted run), `capped_outcome_eventual_gen`;
+  from the review fix, `regimeU_regime`, `resumeStep_widens`, `sr2_tail_never_widens`,
+  `sr2_tail_theorem1`, `sr2_last_resume`. Named hypotheses: `PK`, RS-22, `RefConform` (EV-4 and
+  EV-8 opened), `HNN`; `RegimeU`, that is Rg-B2 and Rg-Z ([I], pending P4-RG-B2 and P4-RG-Z), Rg-FS
+  ([Hyp], warm full-step regime only), and Rg-RA for the tail theorems ([I], pending P4-RG-RA; its
+  transfer to the erased run is ARGUED, not composed). The converse `Regime ⇒ RegimeU` on a
+  measured major is ARGUED. At positive tolerances no convergent run satisfies `RegimeU` (ARGUED;
+  P5'c proves the related non-convergence forms). K2, about the clamped-resume candidate (not
+  shipped), is not discharged.
+- **P4 witnesses** (`SqpDriverSr2Model`; PROVED 2026-12-17, REVIEWED 2026-12-17). The oracle
+  family `rfO` (`cmO` with RS-22). The five-major P2 run as conforming majors
+  (`p4_sr2_major_run`, `p4_prefix_run`, `p4_stay`, `p4_rollback_undo`); `erase_run` on a toy
+  sequence (`p4_erase`); a watchdog run whose restore count is exactly one (`p4_watchdog`,
+  `wd_count_eq_one`, which attains `wd_restore_le_one`), and the cold corollary
+  `p4_cold_no_revert`; an infinite DIVERGENT budget-lifted run (`p4_lifted`, `h_k = e^{-k}`,
+  honest in exact arithmetic only). The DEGENERATE readings are named in the header.
+- **P5'a, the finite-run extraction** (`SqpDriverP5`; PROVED 2026-12-18, REVIEWED 2026-12-18; its
+  correction 4 of 2026-12-18 REVIEWED 2026-12-18 by check). `extract_prefix`: on one solve, from
+  `K₀` in `Regime5`, the erased points (one per stretch of stays ended by a commit or a resume)
+  form a finite classified run `CritPrefix` of the published funnel at every conforming trial
+  map, with the start-radius floor (L5), the ungated first-accepted-rung ladder (L6), the
+  carry-forward and the entry cap; a conforming map exists; each stretch end commits or resumes,
+  and every other major of `[K₀, N)` is a stay. Per major: `p5_commit`, `p5_reject`, `p5_stay`;
+  `p5_run_inv`; `stretch_split`. Named hypotheses: `PK`, QP-14, QP-15 ([R], enforced by code),
+  RS-22, `RefConform`, `Regime5` with `JudgedFin` ([I], pending P5-RG5-CENSUS), `hKN`, and no
+  watchdog revert from `K₀` on.
+- **P5'b, finite-horizon counting** (`SqpDriverP5Count`; PROVED 2026-12-18, REVIEWED 2026-12-18;
+  its first correction of 2026-12-18 REVIEWED 2026-12-18, its second REVIEWED 2026-12-18 by check).
+  On any `CritPrefix`: `sq1_fStretch_count`, `hStretch_width`, `hStretch_count`,
+  `sq1_combined_count` and its closed form `sq1_combined_bound` (the h-type commits are at most
+  `H̄` with no floor on `h`; all commits at most `N(ε)`). On the driver: `regime5_fStretch_count`
+  and the headline `regime5_combined_count`. Both export `proj (seq (ι M)) = proj (seq N)` and the
+  stays and stretch ends, so their bounds are bounds on the run's commits in `[K₀, N)`: worst-case
+  termination guarantees, not rate estimates. Named hypotheses: the L-rows L3, L7f and L7h (read
+  only at the tried radii, so equivalent to the rows there: [Argued], the realizability step
+  `vals_realize` PROVED; trace P5-LROWS), the gate `hsmall`, `hU` (L1⁺, [Hyp]), `hmem` (named; it
+  fails after a feasibility-arm resume outside the funnel), and `extract_prefix`'s.
+- **P5'c, the zero-step dichotomy** (`SqpDriverP5Zero`; PROVED 2026-12-18, REVIEWED 2026-12-18;
+  caller step limit off). `zero_step_leaf` (D1, the three zero-step leaves), `finish_of_converged`
+  (D2), `plain_commit_step_floor` with its core (D3: a plain commit moves by at least
+  `min(Δmin, qpFeasTol)`), `sr2_zero_dichotomy` (D4). Non-convergence: `optS_x_eq`,
+  `plain_commit_move`, `lifted_run_facts`, `zero_dichotomy_not_converge`, `regime5_plain_recur`
+  and `regime5_not_converge` (a run in `Regime5` with `HonestRL` on its tail does not converge at
+  `0 < qpFeasTol < 1`). Named hypotheses: `HonestRL` and the zero-step leaves' terminal readings
+  ([I], pending P4-ZS-READ), `RegimeNZ` or `Regime5`, and P4's. Observed by code reading, [I],
+  registered as a solver item: after a zero step that fails the convergence test, the driver
+  keeps committing in place until a limit leaf.
+- **P5'd, the infinite extraction and the tail trichotomy** (`SqpDriverP5Inf`; PROVED 2026-12-18,
+  REVIEWED 2026-12-18). Stated for the tolerance-zero algorithm. `prefix_core`;
+  `extract_hvenCritRun` (the budget-lifted run in `Regime5` is an `HvenCritRun` for every
+  conforming map, with L5, the ungated L6, `hcf` and the restore cap discharged); the tail past
+  the last restore is a `CriticalityRun` (`HvenCritRun.tail`, `HvenCritRun.tail_seq`);
+  `sq1_trichotomy_tail`. Named hypotheses: `UMajorRef`, `Regime5`, `PK`, QP-14, QP-15, RS-22,
+  `RefConform`, EQ-9, `Δmax < ⊤`, `Δinit < ⊤`, and, for `sq1_trichotomy_tail`, the merged L-rows
+  (read only at the tried radii; P5-LROWS).
+- **The tolerance-zero 1-D witness** (`SqpDriverZeroTolWitness`; added 2026-12-18, REVIEWED
+  2026-12-18 by check). One variable, one equality row, `f = x`, `c = x + x²`, `x₀ = 1/4`; the QP
+  readings are the QP's own (GENUINE, exact arithmetic); every major an f-type commit; `x_k → 0`,
+  LICQ at the limit, `λ* = -1`. Applies `sr2_unbounded` and `sr2_h_tendsto` on a GENUINE
+  CONVERGENT run (`p4_zero_tol`), `extract_prefix` (`p5_zero_tol_prefix`,
+  `p5_zero_tol_nonvacuous`) and the driver counts (`p5b_zero_tol`, `p5b_zero_tol_reach`). The
+  criticality measure is identically zero: non-vacuity of the extraction only; the counts are
+  VACUOUS here.
+- **The two-variable content witness** (`SqpDriverP5Witness2D`, `SqpDriverP5Witness2DApply`;
+  added 2026-12-18, REVIEWED 2026-12-18 by an independent review at `d10467ea2`, no blocking
+  finding; riders text: in Package A review). `f = x + y²/2 + y⁴/4`, `c = x + x²`, start
+  `(1/4, 1)`; `χ = y + y³ > 0` and `χ → 0`, so the L-rows' premise `ε ≤ χ` is met. (A) At the
+  shipped tolerances, a four-major prefix: `extract_prefix` (`d2Sh_extract`), the analysis counts
+  (`p5_w2_shipped_combined`, `p5_w2_shipped_fStretch`) and the driver counts with `M = 3` read
+  from their statements (`p5_w2_regime5_combined_reach`, `p5_w2_regime5_fStretch_reach`); the
+  configuration's departures from shipped are listed with why each is inert. (B) At tolerance
+  zero, the infinite run: `extract_hvenCritRun`, the tail, `sq1_trichotomy_tail`
+  (`p5_w2_zero_tol`). The QP answers are ARGUED, not proved: an exact-fraction hand check
+  confirmed them, and the oracle relation is the weakest the contract rows allow.
+- **Unexercised by any P4-P5 witness:** a rejected rung (so `JudgedFin` and `p5_reject` only
+  vacuously), the h-type arm on a convergent tail, a resume, stay or undo on the P5 runs, the
+  equality basis ON and Z0 (the basis is recorded off; inert, since the one row is independent),
+  the watchdog on a P5 run, inequality rows and bounds, scaling.
+- **Assumptions that stay in this entry** (each named in the theorems that read it): `SubRefines`,
+  Rg-B2, Rg-Z, Rg-RA, Rg-FS, `Regime5`, `JudgedFin`, `HonestRL`, the zero-step terminal readings,
+  `StepScale`, `EngineExactBox` (only where named), QP-3 on the SSN tier's own answer, the L-rows'
+  tried-radius equivalence, `hU`, `hmem`, `UMajorRef`; Q4 and QP-4 are used by nothing; K2 is not
+  discharged by design. Disclosed gaps: FP-6, the off-box commit FINDING,
+  `exact_box_refuted_at_F1` (rule level), the radius keys off, the caller step limit off, the
+  tolerance-zero idealization.
+- Audit: `globalization-axioms.txt` 985 → 1591 entries across P3-P5, the 985 earlier entries a
+  byte-identical prefix; `axioms.txt` and `qp-kernel-axioms.txt` unchanged; axioms
+  `propext`/`Classical.choice`/`Quot.sound` only, no `sorry`, no `native_decide`, no `axiom`.
