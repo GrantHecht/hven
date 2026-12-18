@@ -2247,6 +2247,8 @@ bool hven::detail::IpmSolverImpl::try_soft_feasibility_step(
     ConstEigenRef<Eigen::VectorXd> curr_base =
         this->bounds_ ? ConstEigenRef<Eigen::VectorXd>(this->bound_grad_scratch_)
                       : ConstEigenRef<Eigen::VectorXd>(v_rhs.prim_grad());
+    // Both errors, the current point's and the trial's, are taken at the one @p mu the caller
+    // chose (alg_impl's soft_mu); off the nested path nothing else here reads a barrier parameter.
     const double curr_pd =
         paper ? this->primal_dual_error_l1(v_xsl, v_rhs, curr_base, &this->bound_duals_, mu)
               : this->primal_dual_error(v_xsl, v_rhs, curr_base, mu);
@@ -3663,15 +3665,22 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
 
     // THE NON-FINITE STEP ROLLBACK'S STATE (M8 B5; see the committed point's
     // evaluation at the top of the loop). The snapshot is the iterate a step
-    // was committed from -- the point, its bound multipliers, the step fraction
-    // and the cap it was taken under -- valid only for the step just committed
-    // and only off restoration: anything else that moves the iterate (a
-    // restoration entry or return) invalidates it. step_cap scales every step
-    // after a rollback until a step that MOVED the point is followed by a
-    // screened evaluation of that point (cap_reset_pending); it is 1 otherwise.
+    // was committed from -- the point, its bound multipliers, the slack-bound
+    // relaxations, the step fraction and the cap it was taken under -- valid
+    // only for the step just committed and only off restoration: anything
+    // else that moves the iterate (a restoration entry or return) invalidates
+    // it. step_cap scales every step after a rollback until a step that MOVED
+    // the point is followed by a screened evaluation of that point
+    // (cap_reset_pending); it is 1 otherwise.
     Eigen::VectorXd rollback_xsl;
     Eigen::VectorXd rollback_z_lower;
     Eigen::VectorXd rollback_z_upper;
+    // The slack-bound relaxations as the step found them (experimental `ipm.slack_reset_rule` 2),
+    // saved by the commit only when it relaxes a bound (rollback_relaxation_saved): the completed
+    // residual g + s - relax of the restored point is then the one it was accepted with. Empty
+    // when the solve had relaxed nothing yet; restored by swap.
+    Eigen::VectorXd rollback_slack_relaxation;
+    bool rollback_relaxation_saved = false;
     double rollback_alpha = 0.0;
     double rollback_cap = 1.0;
     bool rollback_valid = false;
@@ -3847,8 +3856,9 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
         // constraints, Jacobian or Hessian -- or an EvaluationError thrown by the
         // model, makes the point un-evaluable, and the step that reached it is
         // REJECTED AFTER THE FACT, as the SQP engine's non-finite step rollback
-        // does: the previous iterate and its bound multipliers are restored, the
-        // acceptance strategy gives back what accepting the step registered, the
+        // does: the previous iterate, its bound multipliers and the slack-bound
+        // relaxations it was accepted with are restored, the acceptance
+        // strategy gives back what accepting the step registered, the
         // next step is capped below the rejected one (step_cap), and the
         // iteration runs again from the restored point.
         //
@@ -3940,6 +3950,11 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
             if (this->bounds_) {
                 this->bound_duals_.z_lower_ = rollback_z_lower;
                 this->bound_duals_.z_upper_ = rollback_z_upper;
+            }
+            if (rollback_relaxation_saved) [[unlikely]] {
+                this->slack_relaxation_.swap(rollback_slack_relaxation);
+                ctx.slack_relaxation_ = this->slack_relaxation();
+                rollback_relaxation_saved = false;
             }
             this->acceptance_->retract_last_acceptance();
             ++this->result_.counters.nonfinite_step_rollbacks;
@@ -6016,7 +6031,8 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
                 // feasibility notification is issued exactly once, at that entry,
                 // and never during the pre-stage. The soft step is an ordinary
                 // optimality-phase step (restoration is not active yet), so it is
-                // evaluated under the current algmode/obj_scale/eval-time μ. Only
+                // evaluated under the current algmode/obj_scale (the barrier
+                // parameter of its error measure: soft_mu below). Only
                 // FeasibilitySwitchRecovery produces this Action, and only for a
                 // nested strategy that is inactive and entry-permitted.
                 // Under the experimental `ipm.line_search_alpha_min` the pre-stage is W&B 2006
@@ -6032,7 +6048,16 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
                     pre_stage.auxiliary = barr_obj;
                     this->acceptance_->prepare_restoration_start(pre_stage);
                 }
-                if (this->try_soft_feasibility_step(algmode, obj_scale, eval_mu, XSL, DXSL, Temp,
+                // The barrier parameter both primal-dual errors are measured at. Under the key, the
+                // one the step was computed for (W&B 2006 R-3: F_mu at the barrier problem the
+                // regular step solves, mu_j after this iteration's update A-3), or 0 while a free
+                // mode sets mu (Nocedal, Waechter & Waltz 2009 Sec. 5: the free mode's progress is
+                // the original problem's KKT error; Ipopt TrySoftRestoStep likewise). Off the key,
+                // eval_mu, the parameter before the update (v0.2.0).
+                double soft_mu = eval_mu;
+                if (this->experimental_.line_search_alpha_min)
+                    soft_mu = this->governor_->in_monotone_mode() ? step_mu : 0.0;
+                if (this->try_soft_feasibility_step(algmode, obj_scale, soft_mu, XSL, DXSL, Temp,
                                                     RHS, RHS2, PGX, alphap, alphad)) {
                     // Take the full fraction-to-boundary step; the outer loop's
                     // XSL += alpha*DXSL commit applies it.
@@ -6340,8 +6365,10 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
         // fraction and the cap in force. Valid for the next iteration's
         // evaluation only, and only for a step that moved the point outside
         // restoration (a nested phase also moves the elastic variables, which
-        // the snapshot does not carry). The cap is spent by this step.
+        // the snapshot does not carry). The cap is spent by this step. The slack-bound
+        // relaxations are saved below, by the commit, only if it relaxes one.
         rollback_valid = alpha > 0.0 && !(this->restoration_ && this->restoration_->is_active());
+        rollback_relaxation_saved = false;
         if (rollback_valid) {
             rollback_xsl = XSL;
             if (this->bounds_) {
@@ -6451,6 +6478,11 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
             auto s = v_xsl.slacks();
             const double s_min = std::numeric_limits<double>::epsilon() * std::min(1.0, step_mu);
             if (!(s.minCoeff() >= s_min)) {
+                // The rollback's copy, taken before the vector is first sized or moved.
+                if (rollback_valid) {
+                    rollback_slack_relaxation = this->slack_relaxation_;
+                    rollback_relaxation_saved = true;
+                }
                 if (this->slack_relaxation_.size() != this->slack_vars_)
                     this->slack_relaxation_.setZero(this->slack_vars_);
                 detail::relax_tiny_slacks(s, v_xsl.iq_lmults(), step_mu, this->slack_relaxation_);
