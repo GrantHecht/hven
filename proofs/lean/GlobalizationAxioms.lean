@@ -1469,3 +1469,10 @@ import GlobalizationProofs
 #print axioms GlobalizationProofs.SqpDriver.p5_zero_tol_nonvacuous
 #print axioms GlobalizationProofs.SqpDriver.z_trialConform
 #print axioms GlobalizationProofs.SqpDriver.p5b_zero_tol
+#print axioms GlobalizationProofs.SqpDriver.vals_realize
+#print axioms GlobalizationProofs.SqpDriver.optS_x_eq
+#print axioms GlobalizationProofs.SqpDriver.plain_commit_move
+#print axioms GlobalizationProofs.SqpDriver.lifted_run_facts
+#print axioms GlobalizationProofs.SqpDriver.zero_dichotomy_not_converge
+#print axioms GlobalizationProofs.SqpDriver.regime5_plain_recur
+#print axioms GlobalizationProofs.SqpDriver.regime5_not_converge

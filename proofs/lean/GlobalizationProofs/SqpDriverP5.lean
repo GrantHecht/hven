@@ -4,7 +4,7 @@ import GlobalizationProofs.SqpCriticality
 /-!
 # The SQP driver transition model, P5: the extraction to the criticality run (pin 907091f84)
 
-Status: **P5. IN PROGRESS 2026-12-18; UNREVIEWED** (PROCESS rule 2). The statements are those of
+Status: **P5. PROVED 2026-12-18; UNREVIEWED** (PROCESS rule 2). The statements are those of
 `proofs/lean/notes/sqp-driver-p3p5-statements.md` §3.10 (approved to prove 2026-12-17), with the
 dated corrections below. Code pin `907091f84` (SQP and QP code byte-identical to `69dd2182c`);
 scope: both experimental radius keys off. Abbreviations as in `proofs/lean/contracts/README.md`:
@@ -24,9 +24,10 @@ S = `src/sqp/sqp_solver.cpp`, FC = `src/sqp/globalization/funnel.cpp`.
 **CONDITIONAL SCHEMAS** (PROCESS rule 3). Every run-level theorem here rests on `PK`, QP-14,
 QP-15, RS-22, `RefConform` (EV-4/EV-8), and on the regime hypothesis `Regime5`, which is
 **[I], pending `P5-RG5-CENSUS`** (`contracts/LINUX-WORKLIST.md`): whether its exclusions stop
-recurring on a run is a trace question. The trial map at a radius the run did not try is an
-UNASSERTABLE assumption: `TrialConformN` fixes it only at tried radii. None of these is "proved
-for the solver".
+recurring on a run is a trace question. `TrialConformN` fixes the trial map only at the tried
+radii; the map at an untried radius is free, and the L-rows a consumer adds are read only at the
+tried radii (`SqpDriverP5Count`, module header, 2026-12-18), so they are checkable on a trace
+given the constants (`P5-LROWS`). None of these is "proved for the solver".
 
 ## Corrections of 2026-12-17 (approved; each statement unprovable as first written)
 
@@ -733,8 +734,8 @@ This is `sr2_prefix` (one solve, a fixed budget) with the ladder bookkeeping; un
 there is no undo, so the erasure removes stays only.
 
 CONDITIONAL SCHEMA (PROCESS rule 3) on `PK`, QP-14, QP-15, RS-22, `RefConform` and `Regime5`
-([I], pending `P5-RG5-CENSUS`). The trial map at untried radii is unassertable; the theorem fixes
-it only at the tried ones. Corrections 1-3 of 2026-12-17 (`JudgedFin` in `Regime5`, `h15`,
+([I], pending `P5-RG5-CENSUS`). The theorem fixes the trial map only at the tried radii; a
+consumer's L-rows are read only there (`SqpDriverP5Count`). Corrections 1-3 of 2026-12-17 (`JudgedFin` in `Regime5`, `h15`,
 `hKN`). Tolerance gaps: ℝ width (FP-11), ℝ `h` (FP-9), `measV` reads `Rd.toR`, exact ℝ halving
 (FP-1); the trial-family reading of the radius; `σA = η` (H1); `FunnelStrategy` only;
 production build only. -/
