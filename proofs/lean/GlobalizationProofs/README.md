@@ -2148,8 +2148,9 @@ Scope, for all thirteen modules:
 - the tolerance-zero algorithm (`qpFeasTol = optTol = feasTol = 0`) is a mathematical
   idealization, not a configuration the solver accepts (the option validation is `r_gt(0.0)` for
   all four tolerances). The P5'd statements read no tolerance; at a positive `qpFeasTol` a run in
-  `Regime5` with `HonestRL` on its tail does not converge (`regime5_not_converge`), so their
-  convergent reading is the tolerance-zero one;
+  `Regime5` with `HonestRL` on its tail (and, since the bounds re-pin, the interim [Hyp]
+  `PlainProj` on its tail's plain commits, which Part C replaces by QP-17) does not converge
+  (`regime5_not_converge`), so their convergent reading is the tolerance-zero one;
 - normal returns only; `FunnelStrategy` only; production build only.
 Tolerance gaps (PROCESS rule 7): ℝ width (FP-11), ℝ `h` (FP-9), NaN fails every comparison
 (FP-15); P3 adds the engine tolerance `εQP` (a tolerance of the code, carried by the model) and
@@ -2257,7 +2258,8 @@ reading `Rd.toR`, exact ℝ halving (FP-1), the trial-family reading of the radi
   (D2), `plain_commit_step_floor` with its core (D3: a plain commit moves by at least
   `min(Δmin, qpFeasTol)`), `sr2_zero_dichotomy` (D4). Non-convergence: `optS_x_eq`,
   `plain_commit_move`, `lifted_run_facts`, `zero_dichotomy_not_converge`, `regime5_plain_recur`
-  and `regime5_not_converge` (a run in `Regime5` with `HonestRL` on its tail does not converge at
+  and `regime5_not_converge` (a run in `Regime5` with `HonestRL` on its tail, and since the bounds
+  re-pin the interim [Hyp] `PlainProj` on its tail's plain commits, does not converge at
   `0 < qpFeasTol < 1`). Named hypotheses: `HonestRL` and the zero-step leaves' terminal readings
   ([I], pending P4-ZS-READ), `RegimeNZ` or `Regime5`, and P4's. Observed by code reading, [I],
   registered as a solver item: after a zero step that fails the convergence test, the driver

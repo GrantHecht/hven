@@ -26,7 +26,8 @@ off; **caller step limit off** (`caller_step_limit ≤ 0`; `limit_subproblem_ste
   minus Rg-Z with `HonestRL` on the tail, at `0 < qpFeasTol`, if plain commits recur the iterates
   do not converge), `regime5_plain_recur` (in `Regime5`, plain commits recur) and
   `regime5_not_converge` (so a run in `Regime5` with `HonestRL` on its tail does not converge at
-  `0 < qpFeasTol`).
+  `0 < qpFeasTol`). Both non-convergence theorems also carry, in the Part B tree of the bounds
+  re-pin, the interim [Hyp] `PlainProj` on the tail's plain commits (Part C replaces it by QP-17).
 
 **The readings.** `HonestRL` (the floor reading of `region_limited`) and the residual
 readings at an `ACCEPT/ZERO·COMMIT` (what the next major's convergence test sees) are

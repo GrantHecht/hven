@@ -13,7 +13,7 @@ and `StepScale` bounds that magnitude by `S`.
 Final review of the P3-P5 package: this sheet is REVIEWED 2026-12-18, with its riders applied
 (BX-1's ASSERT made a tolerance check; the warm-start anchor of the NOT-promised list corrected).
 
-**Bounds re-pin to `af040ad00` (UNREVIEWED (bounds re-pin statements, 2026-12-18)).** The rows marked so below are re-pinned to the final code pin `af040ad00` or new there (statements for review, `notes/sqp-bounds-repin-statements.md`; final anchor pass done, README correction 40); every other row keeps pin `907091f84`. At `af040ad00` every driver-formed trial point is projected onto the box (BX-6), so every commit lands in the box EXACTLY and the engines' tolerance no longer carries the box; the NOT-promised list below is annotated accordingly.
+**Bounds re-pin to `af040ad00` (REVIEWED (statements) 2026-12-18; Parts A and B PROVED and their proofs reviewed 2026-12-18).** The rows marked so below are re-pinned to the final code pin `af040ad00` or new there (statements for review, `notes/sqp-bounds-repin-statements.md`; final anchor pass done, README correction 40); every other row keeps pin `907091f84`. At `af040ad00` every driver-formed trial point is projected onto the box (BX-6), so every commit lands in the box EXACTLY and the engines' tolerance no longer carries the box; the NOT-promised list below is annotated accordingly.
 
 ## Scope
 

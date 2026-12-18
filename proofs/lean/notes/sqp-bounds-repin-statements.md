@@ -1,8 +1,9 @@
 # SQP driver model: the bounds re-pin statements (statements-first)
 
-Status (current, 2026-12-18): **Part A PROVED, its statements REVIEWED (statements) and its proofs
-reviewed; Part B PROVED at the commit that adds the Part B paragraph below, its statements REVIEWED
-(statements) 2026-12-18, proofs pending spot review; Part C HELD (statements drafted, UNREVIEWED as
+Status (current, 2026-12-18): **Part A PROVED, its statements REVIEWED (statements) 2026-12-18 and
+its proofs reviewed 2026-12-18; Part B PROVED at the commit that adds the Part B paragraph below,
+its statements REVIEWED (statements) 2026-12-18 and its proofs reviewed 2026-12-18 (Linux build
+green, proof review signed off, riders applied); Part C HELD (statements drafted, UNREVIEWED as
 a Part C batch, expected to change within v0.2.2).** Code pin **`af040ad00`** (final; the bounds
 change is `d172481b1`, followed by `c643734d2` and `af040ad00`, §0); previous pin **`907091f84`**
 (the v0.2.1 tree). PROCESS rules 1-3 apply to everything below; no statement is a code fact. The
@@ -60,7 +61,8 @@ lands with these dated departures from the approved text, each stated in place:
    argument could rely on "`Regime5` excludes full-step commits" (§A.4, "The full-step check").
 
 **Part B: PROVED (Lean) at the commit that adds this paragraph (2026-12-18); statements REVIEWED
-(statements) 2026-12-18 by the scoped re-review; proofs pending spot review.** Every Part B item of
+(statements) 2026-12-18 by the scoped re-review; proofs pending spot review** (since reviewed,
+2026-12-18). Every Part B item of
 §B and of the edit list (§E, Appendix E.A) is in the tree: `stepP`, `Chg`, `xTrialB`, `qsV` and the
 four `Ans` fields (`zeroed`, `predT`, `predF1`, `predFl`) in `SqpDriver`; the changed `mainCtx`,
 `F1gate`, `f1Ctx`, `verdictPipe` (signature kept), `AnsOk` (the restated F1 and main clauses, BX-8
