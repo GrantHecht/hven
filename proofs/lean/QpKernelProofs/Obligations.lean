@@ -1,7 +1,7 @@
 import QpKernelProofs.FpSigma
 
 /-!
-# Round-5 proof obligations (r5-proof-obligations.md, B1–B3): the lead's picks
+# Round-5 proof obligations (r5-proof-obligations.md, B1–B3): the selected obligations
 
 * **PO-RANK-NEED** (r5 PO B1; T-R2 r5 §1.2): `rank_need_counterexample_vacuous`,
   `rank_need_counterexample` (rank-deficient `A_P`: positive curvature on admissible null vectors

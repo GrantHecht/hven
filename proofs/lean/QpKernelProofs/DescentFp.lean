@@ -6,9 +6,9 @@ import QpKernelProofs.Descent
 # T2, floating-point part: AXPY (Claim AX), the line-model bounds, CERT / Theorem D-FP, and the
 # computed step-rule inputs
 
-Formalized against the LEAD'S TRANSCRIPTION of the dense design §5.5 (errata G5, G6 applied; ruling
+Formalized against the APPROVED TRANSCRIPTION of the dense design §5.5 (errata G5, G6 applied; decided
 2026-12-14). The kernel module these theorems gate does not exist yet, so there are no file:line
-citations; each definition transcribes the lead's formula verbatim. Same no-overflow scope as
+citations; each definition transcribes the approved formula verbatim. Same no-overflow scope as
 groups 9–14 (`FpModel.lean`) — binary64 round-to-nearest with gradual underflow and an UNBOUNDED
 exponent; every theorem applies to a real execution only when no operation overflows, and the
 design's non-finiteness refusals have no counterpart here (they only narrow the defined cases) —
@@ -24,12 +24,12 @@ The only operation that moves `x`; two separate operations, no fma. Per coordina
 `δ_hi,j := (u ×up (|s_j| +up |t_j|)) +up η +up c_j` with `c_j := 0` if `x⁺_j = s_j`, else
 `succ(|fl(x⁺_j − s_j)|)`; `δ_hi,j := 0` for a copied coordinate.
 
-* `axpyC_ge` answers the lead's first check item: `c_j` as defined bounds `|x⁺_j − s_j|` for EVERY
+* `axpyC_ge` answers the first review check item: `c_j` as defined bounds `|x⁺_j − s_j|` for EVERY
   real `x⁺_j` — the snap value `b` included, with nothing assumed of `b` — by Claim OUT and the
   symmetry `pred(v) = −succ(−v)`, `fl(−x) = −fl(x)`.
 * `axpy_coord_sound` is Claim AX. The proof needs the rounding error measured against the ROUNDED
   RESULT: `|t − αd| ≤ u|t| + η/2` (`fl_err_res`) and `|s − (x + t)| ≤ u|s|` (`fl_add_err_res`, the
-  lead's second check item — "addition is exact when subnormal" is used exactly in the form "the sum
+  second review check item — "addition is exact when subnormal" is used exactly in the form "the sum
   of two doubles has no absolute error term relative to its rounded value"). Both laws live in the
   extension `FPModelR` below, added for this group; they hold for binary64 round-to-nearest (half an
   ulp of the result) and are NOT derivable from the exact-relative `fl_err`/`fl_add_err`, whose
@@ -55,7 +55,7 @@ most half an ulp of the ROUNDED RESULT:
   term — a double sum whose rounded value is subnormal is exact ("addition is exact when
   subnormal", Hauser's lemma), and a normal sum's error is ≤ half an ulp of the result.
 
-Scope (the ruled wording, verbatim): both laws are
+Scope (the approved wording, verbatim): both laws are
 true of binary64 round-to-nearest-even with gradual underflow; FALSE under flush-to-zero / denormals-are-zero.
 Neither is derivable from
 `fl_err`/`fl_add_err` (relative-to-exact leaves a `u²|fl x|/(1−u)` second-order deficit that `η`
@@ -99,7 +99,7 @@ variable (M : FPModelR)
 noncomputable def axpyC (xp s : ℝ) : ℝ := if xp = s then 0 else M.succ |M.fl (xp - s)|
 
 /-- `c_j ≥ |x⁺_j − s_j|` for EVERY real `x⁺_j` — in particular for a snap value `b`, with nothing
-assumed of `b` (the lead's first check item: PROVED). Claim OUT plus `pred(v) = −succ(−v)` and
+assumed of `b` (the first review check item: PROVED). Claim OUT plus `pred(v) = −succ(−v)` and
 `fl(−x) = −fl(x)`; no representability is needed. -/
 theorem axpyC_ge (xp s : ℝ) : |xp - s| ≤ M.axpyC xp s := by
   unfold axpyC
@@ -254,12 +254,12 @@ noncomputable def rowGHat (g : ℝ) (L : List (ℝ × ℝ)) : ℝ :=
 
 /-- `ε_g,j := (Γ(r_j + 1) ×up (|g_j| +up a_j)) +up r_j·η` (design §5.5). The product `r_j·η` is
 `eta_times(r_j)`: EXACT for `r_j < 2⁵³` (`fl_nat_eta`), so it needs no rounding direction — the
-lead's check item on "is `r_j·η` itself rounded up" is answered by exactness. -/
+review check item on "is `r_j·η` itself rounded up" is answered by exactness. -/
 noncomputable def epsG (g : ℝ) (r : ℕ) (a : ℝ) : ℝ :=
   M.addUp (M.mulUp (M.gammaUp (r + 1)) (M.addUp |g| a)) (M.fl (r * M.η))
 
 /-- **The `ε_g` claim** (design §5.5): `|ĝ_j − (g_j + Σ_k h_k·x_k)| ≤ ε_g,j` with
-`a_j ≥ Σ_k |h_k·x_k|` (the computed `dot_hi(|H_j·|, |x|)` qualifies, `dotHi_ge`). The lead's check
+`a_j ≥ Σ_k |h_k·x_k|` (the computed `dot_hi(|H_j·|, |x|)` qualifies, `dotHi_ge`). The review check
 item on `r_j·η` against the `N·η` necessity results: `r_j·η` IS enough for the `r_j + 1` summands,
 because the extra summand `g_j` enters the loop exactly and additions carry no absolute error
 (`fl_add_err`, the subnormal-exact-addition family) — the absolute floor comes from the `r_j`
@@ -511,7 +511,7 @@ theorem kappaLoF_le_dotFl {n : ℕ} (ĥ d : Fin n → ℝ) {Pκ Dh : ℝ} (hn : 
 with `P` the upper endpoint of `α²·κ_hi` over `α² ∈ [α ×dn α, α ×up α]`:
 `P = (α ×up α) ×up κ_hi` if `κ_hi ≥ 0`, else `P = (α ×dn α) ×up κ_hi`.
 
-**The `α ×dn α` decision (the lead's flagged shape): SOUND, no guard needed.** `α ×dn α` can be
+**The `α ×dn α` decision (the shape flagged at review): SOUND, no guard needed.** `α ×dn α` can be
 `pred(0) = −η` when `α²` underflows — the shape that refuted FROB-TRACK-FP (`ft_T2_wrong_sign`) and
 the `a4a67e874` `c_hi` (`chi_term_wrong_sign`). Those two were DIVISIONS by the rounded product: a
 sign flip in the divisor flips the bound's side. Here the rounded product MULTIPLIES `κ_hi < 0`:
@@ -566,7 +566,7 @@ noncomputable def certThi {n : ℕ} (α γhi κhi hmax : ℝ) (ĝ εg ĥ εh δ 
 `γ ≤ γ_hi` and `κ ≤ κ_hi` (`gammaHi_sound`, `kappaHi_sound`), the per-coordinate gradient and
 curvature-product error bounds (`rowGHat_err`, `rowHHat_err`), the AXPY deviation bounds
 (`axpy_coord_sound` — `x⁺` is otherwise arbitrary, so snap and clamp are covered), and
-`h_max ≥ |H_jk|` with `h_max ≥ 0` (it is a max of absolute values). Proof: the lead's sketch —
+`h_max ≥ |H_jk|` with `h_max ≥ 0` (it is a max of absolute values). Proof: the sketch given at review —
 `q(x⁺) − q(x) = [αγ + ½α²κ] + [∇q(y)ᵀδ + ½δᵀHδ]` with `y = x + αd`, `δ = x⁺ − y`
 (`lemmaD_identity` twice), `|∇q(y)_j| ≤ |ĝ_j| + ε_g,j + α(|ĥ_j| + ε_h,j)` and
 `|δᵀHδ| ≤ h_max·(Σ|δ_j|)²`. Proved (statement under review). -/
@@ -929,7 +929,7 @@ non-negative quotient is non-negative; no `pred` is taken). `κ̂ > 0` comes fro
 theorem alphaC_nonneg {γh κh : ℝ} (hγ : γh ≤ 0) (hκ : 0 < κh) : 0 ≤ M.alphaC γh κh :=
   M.fl_nonneg_of_nonneg _ (div_nonneg (neg_nonneg.mpr hγ) hκ.le)
 
-/-- The step rule's inputs built from the computed forms (errata G6, with the ruled `α_s`
+/-- The step rule's inputs built from the computed forms (errata G6, with the adopted `α_s`
 clamp). `γh`, `κh` are the computed `γ̂ = fl(ĝᵀd)`, `κ̂ = fl(dᵀĥ)`. -/
 noncomputable def computedInputs (γhi κhi κlo γh κh : ℝ) (αmax : Option ℝ) : StepInputs where
   γhi := γhi

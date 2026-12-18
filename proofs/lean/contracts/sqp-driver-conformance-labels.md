@@ -1,7 +1,7 @@
 # SQP driver conformance labels (draft of condition 1's LABEL table)
 
 Code pin `907091f84` (re-pinned from `ef0cc6796` on 2026-12-17, README correction 35). **FINAL for P1.** The 22 labels and their guards, as the `Major`
-constructors use them, are REVIEWED 2026-12-16 (independent review @ d1741ec25 and dc1f9c46c; lead
+constructors use them, are REVIEWED 2026-12-16 (independent review @ d1741ec25 and dc1f9c46c; checked
 check @ 0c1ffb925); the rest of this sheet is UNREVIEWED and goes into the P2 review. Abbreviations are in `README.md`. The Lean side is
 `GlobalizationProofs/SqpDriver.lean`: `Label` (the 22), `Leaf` (a label with its sub-labels, the
 replay's natural key), and `Major` (one constructor per leaf row below; see "Lean mapping"). Every
@@ -249,7 +249,7 @@ is then the Newton step `p ≈ -10`, with `pred > 0` and `h = 0`, so the step is
 `f(-8) ≈ 8.06 > f(2) ≈ 2.24`, the Armijo test rejects it, cause `kArmijo`. No SOC is attempted
 (`h_new = h_old`), no override applies, and no signature fires ((b) fails). X1 does not mark the
 subproblem stale, so the next major sees the same QP. The expectation is `REJECT_SHRINK/ARMIJO`
-at every major until `FINISH_TEST/LIMIT/ITER`. Per the lead's rule this must be **reproduced on
+at every major until `FINISH_TEST/LIMIT/ITER`. Per the standing rule this must be **reproduced on
 Linux before it is called a defect**.
 
 **Model consequence.** Every termination theorem carries `Δmax < ⊤`. That is the FP-sound form.

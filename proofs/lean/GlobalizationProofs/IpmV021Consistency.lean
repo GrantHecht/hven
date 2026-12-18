@@ -3,8 +3,8 @@ import GlobalizationProofs.IpmV021Commit
 /-!
 # Consistency model (PROCESS rule 5) for the v0.2.1 commit rule
 
-**Status: PROVED; REVIEWED 2026-12-16 (lead check @ `4a72eea70`)** (lead review @ `eaedfd930`, riders 1–4 applied at `c5193ac90`; the rider-3 `cmαtop`
-model at `eecce0761` was accepted by the scoped check). **First-rung change @ `4a72eea70`: REVIEWED 2026-12-16 (lead check @ `4a72eea70`)** — `cmαtop` is now `1/8` at the point `1/2`, so
+**Status: PROVED; REVIEWED 2026-12-16 (checked @ `4a72eea70`)** (review @ `eaedfd930`, riders 1–4 applied at `c5193ac90`; the rider-3 `cmαtop`
+model at `eecce0761` was accepted by the scoped check). **First-rung change @ `4a72eea70`: REVIEWED 2026-12-16 (checked @ `4a72eea70`)** — `cmαtop` is now `1/8` at the point `1/2`, so
 `cm_alphaMin_le` gains `x ≠ 1/2`, the ladder commits use `hmin`'s right disjunct, and
 `v021_consistent` gains the conjunct `cmαtop (cmSeq 4).x < cmαmin (cmSeq 4).x`. Reviewed means
 the statements and prose are faithful as scoped, nothing more. Class: a RULE-LEVEL consistency

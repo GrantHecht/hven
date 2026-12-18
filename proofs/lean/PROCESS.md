@@ -12,7 +12,7 @@ They are theorems about models and rules. They are not claims that a solver run 
 
 ## Rules
 
-1. **Statements first.** Before any long proof, send the lead the signatures, the hypothesis
+1. **Statements first.** Before any long proof, submit the signatures, the hypothesis
    list, the code anchors and the shape of each assert, for review.
 2. **Review before trust.** Every batch is UNREVIEWED until an independent faithfulness review
    signs it off. That review checks each statement against its paper and each model against the
@@ -50,6 +50,6 @@ They are theorems about models and rules. They are not claims that a solver run 
     - Cite a paper by page or equation from the copy held. Otherwise mark the citation
       UNVERIFIED-AGAINST-SOURCE.
 11. **Sources.**
-    - Papers live in `/home/ghecht/hvb-data/papers/` and never go in git.
+    - Papers live outside the repository and never go in git.
     - GPL/LGPL solver source may be read but never copied.
     - SNOPT and LUSOL source is never read.

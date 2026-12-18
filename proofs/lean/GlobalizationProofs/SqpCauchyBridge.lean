@@ -3,9 +3,9 @@ import GlobalizationProofs.SqpCriticality
 /-!
 # P-3(a) (2026-12-14, reviewed 2026-12-14): the tangential → gated-total-pred bridge
 
-**Reviewed 2026-12-14** (P-1/P-2/P-3 and their R1–R9 fix round): review by Opus at `50bb2c149`;
-fix round verified by the lead's diff check at `418fcb6e7`; the R6 witness
-`sq1_noSub_propagates_consistent` and the ungated-ladder lemma were checked by the lead at
+**Reviewed 2026-12-14** (P-1/P-2/P-3 and their R1–R9 fix round): independent review at `50bb2c149`;
+fix round verified by a diff check at `418fcb6e7`; the R6 witness
+`sq1_noSub_propagates_consistent` and the ungated-ladder lemma were checked at
 statement level only. Reviewed means the statements and prose are faithful as scoped, nothing
 more: not a solver-run convergence claim; a conditional schema stays conditional.
 
@@ -150,7 +150,7 @@ TOTAL-pred row** (2026-12-14, reviewed 2026-12-14). Hypotheses, every constant n
 
 Conclusion: for every `ε > 0` there is a tail index `K` such that on `k ≥ K` with `ε ≤ χ_k`,
 every radius `Δ ≥ μc·h_k` carries `Sq1Cert (c₁/2) κH χ_k Δ (pred_k Δ)`. Here
-`μc = max(max μt (2C/(c₁ε))) 1` and `C = κn·(G + ½·κH·κn·hb)`: the lead's
+`μc = max(max μt (2C/(c₁ε))) 1` and `C = κn·(G + ½·κH·κn·hb)`: the stated
 `μc ≥ 2C/(c₁ε)`. The tail is where `h_k ≤ min(hb, c₁ε²/(2(C+1)(1+κH)))` — "h small on the
 tail".
 

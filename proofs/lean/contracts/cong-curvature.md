@@ -3,7 +3,7 @@
 *Added 2026-12-14, G16 review fix round.* STATUS: `cong_err`, `congLam_le`, `cong_fp_sound`
 (group 14k) — proved (statement reviewed at `79475b9bb`, as a CONDITIONAL COMPONENT); group 16b
 (`congEy_ge`, `cong_fp_constructed`) and group 16c (`cong_fp_constructed_stored`, `congZhi_ge`,
-consistency models) — REVIEWED 2026-12-14 (Codex review @ `cfaa2e490`; Codex scoped re-review @ `a8b752efa`). The re-review's updated permitted
+consistency models) — REVIEWED 2026-12-14 (independent review @ `cfaa2e490`; scoped re-review @ `a8b752efa`). The re-review's updated permitted
 wording is installed in the README's group-16 section. There is no code pin: no C++ CONG
 procedure exists at `61aad73a5`, and these rows GATE the module to be written. Every headline
 theorem here is a CONDITIONAL SCHEMA (PROCESS rule 3): it covers no C++ procedure and proves no
@@ -51,7 +51,7 @@ implementation requirements (the C++ work order).
 | C18 | Refuse non-finite inputs and intermediates (`ν_S`, `β`, `ρ_π`, `P_i`, `ê_i`, `e_y`, `z_hi`) | outside the model (no-overflow scope) | code-checkable guard | assertable | `if (!std::isfinite(x)) return UNDEFINED;` at each |
 | C19 | `z_hi` encloses the exact `ŷ + e_q`, INCLUDING the rounding of `ŷ_q + 1` | `cong_fp_constructed_stored`, `congZhi_ge` (errata G20 formula) | operation shape (G20 adopted 2026-12-14) | not assertable | `z_hi = add_up(nrm2_hi(w), add_up(mul_up(2u, \|w_q\|), η))` with `2u = 2⁻⁵²`, `η = 2⁻¹⁰⁷⁴`; test: `ŷ_q` with `fl(ŷ_q + 1) ≠ ŷ_q + 1` |
 | C20 | `D = 1 +up (z_hi +up e_y)` finite and `> 0` | `congLam` (positivity is derived in `congLam_le`) | code-checkable guard | assertable | `if (!(std::isfinite(D) && D > 0.0)) return UNDEFINED;` |
-| C21 | Two SEQUENTIAL `div_dn`: `λ′_lo = div_dn(div_dn(λ_lo, D), D)` — never a division by a rounded square | `congLam` (lead's rule (i)) | operation shape | not assertable | code review; test: a case where `D ×dn D` would underflow / mis-round |
+| C21 | Two SEQUENTIAL `div_dn`: `λ′_lo = div_dn(div_dn(λ_lo, D), D)` — never a division by a rounded square | `congLam` (general transcription rule (i)) | operation shape | not assertable | code review; test: a case where `D ×dn D` would underflow / mis-round |
 | C22 | If `λ′_lo` is to remain a positive-definiteness certificate, refuse a non-positive or non-finite result | not in the theorems (they prove the lower bound for any sign) | code-checkable guard | assertable | `if (!(std::isfinite(lam_new) && lam_new > 0.0)) return UNDEFINED;` (a down-rounded underflowing quotient is `pred(0) = −η`) |
 | C23 | Certified sources for `B` nonsingularity, `β`, `ν_S`, `ρ_π`, `λ_lo ≤ λ`, and the exact pivot fact | C3, C6–C8, C10–C12 | analytic assumptions | not assertable | the caller documents each source; integration test: CONG only after a defined rank certificate |
 

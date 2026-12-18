@@ -4,13 +4,13 @@ import GlobalizationProofs.SqpRetraction
 /-!
 # The SQP driver transition model, P1 top-level definitions (pin 907091f84, v0.2.1 release candidate)
 
-Status: **P1. REVIEWED 2026-12-16 (independent review @ d1741ec25 and dc1f9c46c; lead check @
+Status: **P1. REVIEWED 2026-12-16 (independent review @ d1741ec25 and dc1f9c46c; checked @
 0c1ffb925).** This module holds the top-level DEFINITIONS of the
 formal model of hven's SQP driver: the state record, the configuration, the oracle relations
 (named after the contract sheets in `proofs/lean/contracts/`), the conformance label inductive,
 and the per-major transition relation `Major` with one constructor per path-ending push site.
 It proves nothing. The transcription lemmas, the exhaustiveness lemma `runMajor_cases` and the
-P2 discharges come after the lead's review of these definitions and of the P2 signatures in
+P2 discharges come after a review of these definitions and of the P2 signatures in
 `proofs/lean/notes/sqp-driver-p1p2-statements.md`.
 
 Code pin: `907091f84` (the v0.2.1 release candidate). Re-pinned from `ef0cc6796` (tag `v0.2.0`)
@@ -64,7 +64,7 @@ caller's arm (S:12240-12595). Exception unwinding is excluded (below).
 
 ## Exclusions
 
-* **Exception unwinding is OUT OF SCOPE** (lead ruling, P1 review fix round 2026-12-16,
+* **Exception unwinding is OUT OF SCOPE** (decided in the P1 review fix round 2026-12-16,
   finding 3): a throwing iteration callback (rethrown at S:9038-9041, ENV-9); a model-evaluation
   throw the driver does not catch (EV-5 at the start point, EV-6); the restoration sub-solve's
   fold-and-rethrow (S:8121-8133, RS-14); a QP engine or tier throw (QP-11); a mis-sized step's
@@ -1909,7 +1909,7 @@ def InitRadius (cfg : Cfg) (Δ : Radius) : Prop :=
 /-- The state `prepare_solve` hands the first major (S:5122-5577 defaults; W1/W2): no major run,
 no restoration, nothing accepted, no snapshot, no full-step mode, the funnel not started.
 
-The last conjunct, `funnel.full = false`, was added by the lead's ruling on notes §7 correction 8,
+The last conjunct, `funnel.full = false`, was added by the decision on notes §7 correction 8,
 option (A), 2026-12-16. It rests on CONSTRUCTION, not on `reset`: S:4473-4477 builds one fresh
 strategy per `solve()` call (`make_strategy()` if supplied, else `std::make_unique<FunnelStrategy>()`),
 and FH:472 initialises `full_step_ = false`. Since `5b7da3e57` `FunnelStrategy::reset()` also

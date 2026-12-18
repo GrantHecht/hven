@@ -1,11 +1,11 @@
 # SQP driver model: P1 definitions and P2 statements (statements-first)
 
-Status: **APPROVED by the lead at `12ca39b20` (with conditions); P1 REVIEWED 2026-12-16 (independent review @ d1741ec25 and dc1f9c46c; lead check @ 0c1ffb925); P2
+Status: **APPROVED at `12ca39b20` (with conditions); P1 REVIEWED 2026-12-16 (independent review @ d1741ec25 and dc1f9c46c; checked @ 0c1ffb925); P2
 UNREVIEWED.** Code pin `907091f84` (the v0.2.1 release candidate), re-pinned from `ef0cc6796`
 (tag `v0.2.0`) on 2026-12-17 by a scripted comparison of every cited range
 (`contracts/README.md` correction 35); no statement changed. Earlier re-pin: `f651ed1f8` →
 `ef0cc6796` on 2026-12-16 (correction 15).
-Approved design: `sqp-driver-transition-design.md` (scratchpad), ruling of 2026-12-14, P0
+Approved design: `sqp-driver-transition-design.md` (a working copy outside the repository), decided 2026-12-14, P0
 approval with conditions C1-C3.
 
 What this note is:
@@ -595,7 +595,7 @@ No P2 theorem needs a "conditional on contract row X ([I], assert pending)" clau
 
 The 1,768 lines already written are about half docstrings.
 
-### P1 long-push status (2026-12-16, REVIEWED 2026-12-16 (independent review @ d1741ec25 and dc1f9c46c; lead check @ 0c1ffb925))
+### P1 long-push status (2026-12-16, REVIEWED 2026-12-16 (independent review @ d1741ec25 and dc1f9c46c; checked @ 0c1ffb925))
 
 Done, each stage green with its audits: `runMajor` (`SqpDriverRun.lean`); `runMajor_cases`,
 `runMajor_sound`, `runMajor_complete`, `accept_has_step` (`SqpDriverCases.lean`); the 26
@@ -606,7 +606,7 @@ the rule-5 consistency model (`SqpDriverModel.lean`). Corrections 8-10 below. P2
 ## 7. Corrections found while writing P1
 
 Status of the P1 items below: **REVIEWED 2026-12-16 (independent review @ d1741ec25 and
-dc1f9c46c; lead check @ 0c1ffb925).**
+dc1f9c46c; checked @ 0c1ffb925).**
 
 These are recorded in `contracts/README.md`, corrections 9-14:
 
@@ -639,13 +639,13 @@ Found in the P1 long push (2026-12-16):
    `mirror_reach` (`SqpDriverInvariants`) carries `hfull : s₀.funnel.full = false` as a named
    hypothesis, and `mirror_step` proves the step preservation (with the companion
    `fs.isSome → started`, needed because the first-major seed's warm re-base clears `full`).
-   For the lead: either add `s.funnel.full = false` to `Init` (it is [R] at FH:472) or keep the
+   Open choice: either add `s.funnel.full = false` to `Init` (it is [R] at FH:472) or keep the
    hypothesis.
-   **RESOLVED by (A), lead ruling 2026-12-16.** `Init` now has the conjunct
+   **RESOLVED by (A), decided 2026-12-16.** `Init` now has the conjunct
    `s.funnel.full = false`, and `mirror_reach` no longer takes `hfull`. The anchor is construction,
    not `reset`: S:4473-4477 builds one fresh strategy per `solve()` (default
    `std::make_unique<FunnelStrategy>()`), and FH:472 initialises `full_step_ = false`;
-   `FunnelStrategy::reset()` (FC:20-31 at `ef0cc6796`) did NOT clear `full_step_` (a code item the lead
+   `FunnelStrategy::reset()` (FC:20-31 at `ef0cc6796`) did NOT clear `full_step_` (recorded as a code item
    records). Scope, stated in `Init`'s docstring: the default strategy, and a caller-supplied
    `make_strategy` only if it returns a fresh `FunnelStrategy`. Lines verified at `ef0cc6796`.
    **Code item CLOSED (2026-12-17, re-pin to `907091f84`).** Since `5b7da3e57`
@@ -662,9 +662,9 @@ Found in the P1 long push (2026-12-16):
     path-aware (`RestoAnsOk`: the `Sub` oracle at the path's request only, exactly as `Resto`).
     The converse direction (`runMajor_complete`) needs no contract row.
 
-P1 review fix round, 2026-12-16 (lead rulings on the review of `d1741ec25`; recorded in
+P1 review fix round, 2026-12-16 (decisions on the review of `d1741ec25`; recorded in
 `contracts/README.md` corrections 18-23; P1 stayed UNREVIEWED until the scoped re-review; it is
-now REVIEWED 2026-12-16 (independent review @ d1741ec25 and dc1f9c46c; lead check @ 0c1ffb925)):
+now REVIEWED 2026-12-16 (independent review @ d1741ec25 and dc1f9c46c; checked @ 0c1ffb925)):
 
 11. **P1 review fix round 2026-12-16, finding 1.** The QP oracle now takes the post-build,
     PRE-dispatch state (`preDispS`), so it sees the pending rung the dispatch reads (S:10424-10427,
@@ -705,13 +705,13 @@ Found in the P2 push (2026-12-16; UNREVIEWED; recorded in `contracts/README.md` 
     The nearest non-vacuous forms are the prefix forms `book_isSolveRun_prefix`,
     `resume_count_le_max_prefix`, `accept_between_resumes_prefix` (`SqpDriverBookPrefix`).
     Superseded in part by item 19: the three vacuous statements are retired.
-18. **`stay_run_bounded` (lead ruling).** The bound is in the statement,
+18. **`stay_run_bounded` (decided 2026-12-16).** The bound is in the statement,
     `N ≤ 5·(⌈log₂(Δeff/Δmin)⌉₊ + 2)` with `Δeff = effRadius cfg (seq 0).Δ`, derived from
     `stay_run_bounded_sharp`, `N ≤ 4·(⌊log₂(Δeff/Δmin)⌋₊ + [Δ₀ = ⊤]) + 3`. The proof does not use
     the lexicographic measure of §4 but the potential `k + 4·budget(Δ_k) ≤ 4·budget(Δ_0) +
     |rungs_k ∖ {shrink}|` (`halvingBudget`, `stay_step`). No statement is false.
 
-Lead ruling on correction 24 (2026-12-16; UNREVIEWED; recorded in `contracts/README.md`
+Decision on correction 24 (2026-12-16; UNREVIEWED; recorded in `contracts/README.md`
 correction 26):
 
 19. **The vacuous `IsLeafRun` statements are RETIRED; the prefix forms are approved.** A true but

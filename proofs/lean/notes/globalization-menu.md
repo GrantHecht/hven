@@ -30,7 +30,7 @@ effort estimate, formalizability status, and a disposition recommendation.
   `pred_df` is KLV's quadratic model (6b) verbatim — the gap is the Lean
   model's, not hven's.
 
-## 0. Framing — the owner's rules (binding on this menu)
+## 0. Framing — the maintainer's rules (binding on this menu)
 
 1. **Every in-house, non-published, formalizable design decision gets
    formalized.** Faithful published-method implementations carry model↔code
@@ -48,11 +48,11 @@ effort estimate, formalizability status, and a disposition recommendation.
 
 ## 0.1 Conventions
 
-**Citations.** Papers marked **[held]** are present in the session papers
-store and the named theorem numbers were verified against the PDF (by this
+**Citations.** Papers marked **[held]** are present in the papers store, a working copy outside the
+repository, and the named theorem numbers were verified against the PDF (by this
 pass or by the audits' verbatim reads); papers marked
 **[not verified against the paper — not held locally]** are cited from the
-audits' or this agent's memory and listed in §14. Key held papers:
+audits' or from recollection and listed in §14. Key held papers:
 
 - **KLV26** — Kiessling, Leyffer, Vanaret, "A unified funnel restoration SQP
   algorithm", Math. Program. B 217:323–367 (2026) [held; Theorem 1, Theorem 2,
@@ -249,7 +249,7 @@ labeled with a guard; prove the guarded form).
   carry negative predicted reduction (F12's witness: q(d) = −d − d²/2 on
   |d| ≤ Δ, 1 < Δ < 2, at d = −Δ) and is accepted as an h-type step — exactly
   the event FLT02 Theorem 7 rules out. v0.2.0 docs deliberately claim h → 0
-  only (lead's disposition, 2026-12-13).
+  only (disposition of 2026-12-13).
 - **Abstract statements (the v0.2.1 package, three layers):**
   1. *Safeguard contract* (NOW, 150): a Cauchy-decrease postcondition
      pred(d) ≥ c₁‖g_Δ‖·min(Δ, ‖g_Δ‖/‖H‖) (Gould–Toint-style (2.24) form
@@ -269,7 +269,7 @@ labeled with a guard; prove the guarded form).
      upgrade is its prerequisite).
 - **Effort:** 150 + 150 + 500+. **Formalizability:** layers 1–2 NOW, layer 3
   NEEDS A MODEL FIRST (TR-funnel stationarity model over SF-1's quadratic
-  interface). **Disposition:** LABEL+SAFEGUARD — exactly the lead's recorded
+  interface). **Disposition:** LABEL+SAFEGUARD — exactly the recorded
   v0.2.1 plan: ship the Cauchy safeguard + Δ° reset + bounded-multiplier
   assumption WITH the Lean statements; h → 0-only remains the claim until
   layer 3 lands.
@@ -296,11 +296,11 @@ labeled with a guard; prove the guarded form).
   while the stationarity hypotheses fail on exactly the failure-step majors.
   NOTE: SQ-1's safeguard contract subsumes the open gate question — a
   failure step passing the Cauchy postcondition re-enters the theory, which
-  turns the audit's "left for a ruling" G1 gate into a theory-derived gate.
+  turns the audit's open G1 gate into a theory-derived gate.
 - **Effort:** 150 (on top of SF-1's model). **Formalizability:** NOW.
   **Disposition:** LABEL+SAFEGUARD — prove F3 now; adopt SQ-1's Cauchy
   postcondition as the step gate (the theory-aligned form of the pending
-  empirical ruling), with removal-on-failure = flip the default (one line).
+  empirical decision), with removal-on-failure = flip the default (one line).
 
 ---
 
@@ -334,7 +334,7 @@ labeled with a guard; prove the guarded form).
   ≤ 10 resumes, so the abstract infinite-resume counterexamples say nothing
   about a shipped solve.
 - **Effort:** 150–300. **Formalizability:** NOW (fixes an existing model).
-- **Disposition:** two sound endpoints, per the owner's per-strategy-repair
+- **Disposition:** two sound endpoints, per the maintainer's per-strategy-repair
   license — (a) PROVE the corrected statement (i)–(iii) and ship as-is with
   SF-3's envelope guarding the membership hypothesis, or (b) CONFORM: the
   one-line width clamp (exactly what the watchdog caller already does at
@@ -383,7 +383,7 @@ labeled with a guard; prove the guarded form).
 - **Where:** `include/hven/detail/sqp/globalization/second_order_certificate.h:19–38`
   (REFUTE: composite h″(x; d) = Σ_viol σ_k q_k + Σ_kink |q_k| < 0 on a
   critical d ⇒ not a local minimizer of h; PASS: dᵀHd ≥ −tol on the critical
-  cone with dᵀHd ≤ h″ ⇒ second-order necessary condition; dim C = 0 ruling);
+  cone with dᵀHd ≤ h″ ⇒ second-order necessary condition; dim C = 0 decision);
   escape budget `sqp_options.h:565` (`max_restoration_escapes = 3`).
 - **Published reference:** none — the class certifies local infeasibility on
   first-order restoration stationarity alone (IPOPT, filterSQP, Uno; KLV26
@@ -398,7 +398,7 @@ labeled with a guard; prove the guarded form).
   second directional derivatives of piecewise-C² composites (ℓ1 of C²
   functions plus max(0,·)); mathlib has the C² pieces but not the composite
   calculus; build a small nonsmooth-composite module first.
-- **Disposition:** PROVE (it is the owner's exemplar of a provable design
+- **Disposition:** PROVE (it is the maintainer's exemplar of a provable design
   choice; the certificate is conservative and beyond-class, so CONFORM has
   no target).
 
@@ -686,7 +686,7 @@ labeled with a guard; prove the guarded form).
 
 ---
 
-## 9. IPM funnel (the hybrid, opt-in — first-class per owner rule)
+## 9. IPM funnel (the hybrid, opt-in — first-class per maintainer rule)
 
 ### IU-1. μ-event width wipe (ipm-rep #33(b) / C.9b — rule-level ANSWERED; code decision open)
 - **Where:** `ipm_solver_globalization.cpp:1900–1921`
@@ -799,13 +799,13 @@ labeled with a guard; prove the guarded form).
 - **Disposition:** CONFORM with IC-1 (same fix, same proof — C.1's scope note
   already covers it). No separate Lean work.
 
-### IR-3. Extended backtracks (strat Q1; owner ruling 2026-12-13: KEEP+LABEL in 0.2.0)
+### IR-3. Extended backtracks (strat Q1; decided 2026-12-13: KEEP+LABEL in 0.2.0)
 - **Where:** `watchdog.h:33–49` (external trials continue the geometric
   ladder).
 - **Abstract statement:** Q1 — tested set vs committed exponent; the
   invariant violation is cap-independent. **Effort:** 50.
-  **Formalizability:** NOW. **Disposition:** LABEL+SAFEGUARD per the owner
-  ruling — its fate is decided WITH IC-1's fallback work; Q1's proof is the
+  **Formalizability:** NOW. **Disposition:** LABEL+SAFEGUARD per the maintainer
+  decision — its fate is decided WITH IC-1's fallback work; Q1's proof is the
   decision's theory input.
 
 ### IR-4. Watchdog revert (strat Q8; ipm-rep #35)
@@ -882,7 +882,7 @@ labeled with a guard; prove the guarded form).
    against one specification is the single largest dedup on this menu.
 3. **One α_min/terminal-action theory per strategy** (PROVED): filter —
    model-derived (18) positive at θ > 0; funnel — bare positive floor (IPM)
-   or the radius floor (SQP, ST-2). This is the owner's per-strategy-repair
+   or the radius floor (SQP, ST-2). This is the maintainer's per-strategy-repair
    rule made formal; every CONFORM in §7–§10 cites it.
 4. **The stationarity program** (SQ-1 layer 3 + IF-2): both engines' second
    milestone needs the same new infrastructure — a criticality measure, a
@@ -892,7 +892,7 @@ labeled with a guard; prove the guarded form).
    derivatives of ℓ1/max composites — self-contained, reusable for any
    future h-analysis.
 
-### 12.2 The owner's optimality rule as this menu's frame
+### 12.2 The maintainer's optimality rule as this menu's frame
 
 Filter entries are judged against WB05/WB06 only; funnel entries against
 KLV26 (and GT for the update's lineage) only. No entry above asks the funnel
@@ -952,7 +952,7 @@ IR-3, and SQ-1's phased stationarity plan).
 
 Rough total of NOW-formalizable new work: ~2,500–3,500 Lean lines; the two
 MODEL-first programs (stationarity; nonsmooth composites) are 500+ each and
-are v0.2.1-plus-one candidates unless the owner pulls them forward.
+are v0.2.1-plus-one candidates unless the maintainer pulls them forward.
 
 ---
 
@@ -997,7 +997,7 @@ IU 3, IR 5, IM 2, cross-cutting 3 programs). Survey only; no proofs here.
 
 ---
 
-**2026-12-14 append (IF-2 proof push, F-dispositions ruled by the lead — labels, no proofs):**
+**2026-12-14 append (IF-2 proof push, F-dispositions decided 2026-12-14 — labels, no proofs):**
 
 - **IF-2/F2 label — θ_min switching gate: conforms to the published variant.** hven's
   `compute_switching_holds` (ipm_solver_globalization.cpp:1795-1807) tests WB05 (9) only when
@@ -1008,7 +1008,7 @@ IU 3, IR 5, IM 2, cross-cutting 3 programs). Survey only; no proofs here.
   shipped; the Lean filter statements model the ungated (9) and are tail statements (θ → 0
   makes the gate eventually inactive) — see filter-criticality-statements.md F2.
 - **IF-2/F5 label — filter reset heuristic: a VARIANT of the published IPOPT heuristic**
-  [label corrected same day per the faithfulness review; the lead's label is updated
+  [label corrected same day per the faithfulness review; the earlier label is updated
   accordingly]. hven's `register_accepted_step` counter (ipm_solver_globalization.cpp:
   2136-2153; ≤ 5 resets/phase, filter_acceptance.h:28-31) counts successive ACCEPTED
   iterations whose LAST rejection was filter-caused; WB06 §3.2 ("Two Accelerating

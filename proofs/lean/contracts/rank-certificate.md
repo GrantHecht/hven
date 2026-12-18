@@ -53,7 +53,7 @@ formalized witness; a term the proof merely consumes is "used by the proof (nece
   `α_F ≥ ‖A‖_F` (`certify_sigma_min_sound`, `dLoB_sound`).
 - A least-squares solution `c*` with `Aᵀ(a − Ac*) = 0` exists (supplied normal-equations
   hypothesis; `certify_rank_sound` and `dLoB_sound`).
-- `ν_p > 0` (`dLoB_sound`; the ruled hypothesis — true by construction since
+- `ν_p > 0` (`dLoB_sound`; the adopted hypothesis — true by construction since
   `ν_p = nrm2_hi(p) > 0`, `fp_outward.cpp:140`; `p = 0` reaches the division but then the
   numerator is nonpositive and `d_lo_B` is trivially valid).
 - `grow_sigma_sound` needs only: `d_lo ≤ d*`, `‖c*‖ ≤ c_hi`, `0 < σ ≤ σ_min(A)`.
@@ -90,7 +90,7 @@ formalized witness; a term the proof merely consumes is "used by the proof (nece
 
 ## PO-L2a — rF's streamed `σ_lo` (group 16; NO C++ rF AT THE PIN)
 
-*Added 2026-12-14, G16 review fix round.* STATUS: REVIEWED 2026-12-14 (group 16a–16c; Codex review @ `cfaa2e490`; Codex scoped re-review @ `a8b752efa`); the re-review's permitted wording is installed in the README's group-16 section.
+*Added 2026-12-14, G16 review fix round.* STATUS: REVIEWED 2026-12-14 (group 16a–16c; independent review @ `cfaa2e490`; scoped re-review @ `a8b752efa`); the re-review's permitted wording is installed in the README's group-16 section.
 `rank_certificate.cpp` @ `61aad73a5` contains S-FP, R-FP, G-FP and B-FP but NO rF stream: these
 rows GATE the rF code to be written, like the descent sheet. The theorems are CONDITIONAL SCHEMAS
 (PROCESS rule 3) — `po_l2a_guarded_sound` / `po_l2a_guarded_concrete` (`BandFp.lean`); the

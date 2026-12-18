@@ -695,14 +695,14 @@ minor ones. Resolutions:
 - **N-R2-3, "fallback must be restoration or a stop".** Reworded everywhere to the exact
   condition `FallbackSound`: a reference step (restoration is one) or an unchanged modelled state.
 
-A third review (Codex, at `b1a40ae22`) covered the 2026-12-14 additions below: thirty groups,
+A third, independent review (@ `b1a40ae22`) covered the 2026-12-14 additions below: thirty groups,
 of which seven were WRONG, fifteen OVERCLAIM, six FAITHFUL-WITH-WORDING and two FAITHFUL. The fix
 round (`d16b312c9`, `0778f879a`, `3a6f7d536`) withdrew or relabelled every WRONG item, applied the
 review's smallest fixes to the OVERCLAIM and WITH-WORDING items, and classified every refutation
-as SHIPPED-BEHAVIOUR, RULE-LEVEL or LOGICAL COUNTERMODEL. A scoped re-review (Opus, at
+as SHIPPED-BEHAVIOUR, RULE-LEVEL or LOGICAL COUNTERMODEL. A scoped re-review (at
 `3a6f7d536`) resolved twenty-five groups and asked for three wording fixes (SR-6 hand-back exits,
 IU-3 contract scope and open exposures, SE-1 routing hypothesis), applied at `2293add6e` and
-checked by the lead. Signed off 2026-12-14.
+checked. Signed off 2026-12-14.
 
 ## Prior mechanizations (web search, 2026-12-12)
 
@@ -761,13 +761,13 @@ postconditions of Lemma 4.
 
 ## Additions after the 2026-12-12 faithfulness review
 
-Each entry or lane block below carries its own review status (lanes integrated on
+Each entry or work block below carries its own review status (blocks integrated on
 `mac/lean-glob-integrated`, 2026-12-14).
 
 Nothing above this section is modified by the entries below; every wording covered by the
 2026-12-12 review and the scoped re-review stands as written. Each tranche-1 entry here (SF-1
-through IC-1, up to the build-time note) is dated and REVIEWED: review by Codex at
-`b1a40ae22`, scoped re-review by Opus at `3a6f7d536`, final wording checked by the lead at
+through IC-1, up to the build-time note) is dated and REVIEWED: independent review @
+`b1a40ae22`, scoped re-review at `3a6f7d536`, final wording checked at
 `2293add6e`; signed off 2026-12-14. "Reviewed" means the statements and
 prose are faithful as scoped, nothing more: it is not a solver-run convergence claim, and a
 conditional schema stays conditional. Code citations in this section are pinned at
@@ -1216,13 +1216,13 @@ wall time (mathlib from the cache, `nice -n 19`, 3 threads).
 
 **2026-12-14 — SR-5 foundation: the nonsmooth-composite module
 (`Nonsmooth/OneSided`, `Nonsmooth/MaxRule`, `Nonsmooth/L1Rule`). Reviewed 2026-12-14.**
-Review provenance: review by Opus at 6ec655de9; re-review plus first review of SocArmijo by
-Opus at 1cc23f4a2; signed off 2026-12-14. Reviewed means the statements and prose are
+Review provenance: independent review at 6ec655de9; re-review plus first review of SocArmijo
+at 1cc23f4a2; signed off 2026-12-14. Reviewed means the statements and prose are
 faithful as scoped, nothing more: it is not a solver-run convergence claim, and a conditional
 schema stays conditional. The review @ 6ec655de9 found files 1–3 mathematics faithful, with
 one wrong header sentence in file 1 (OneSided, since fixed). (Per PROCESS rule 2, README
-wording changes only after sign-off: this entry's earlier label "Files 1–3 FAITHFUL (lead's
-faithfulness review @ 6ec655de9)" had been written before the re-review.) Status: files 1–3 proved; file 4 (the shipped-constant
+wording changes only after sign-off: this entry's earlier label "Files 1–3 FAITHFUL
+(faithfulness review @ 6ec655de9)" had been written before the re-review.) Status: files 1–3 proved; file 4 (the shipped-constant
 statements) is committed as `Nonsmooth/CompositeArmijo` — see the next entry. One-sided second-order
 expansions `ψ(t) = ψ(0) + p·t + (q/2)·t² + o(t²)` at `0⁺`, defined along PARABOLIC ARCS
 `t ↦ x + t·d + (t²/2)·w` from the start (ray = `w = 0`); the arc-vs-ray decision and its SOC
@@ -1251,8 +1251,8 @@ anywhere; file-4 statements that would need one introduce it as a named hypothes
 +50 theorems (262 → 312), axioms propext/Classical.choice/Quot.sound only, no sorry.
 
 **2026-12-14 — SR-5 file 4 (`Nonsmooth/CompositeArmijo`): the shipped-constant statements,
-PROVED after statement review. Reviewed 2026-12-14.** Review provenance: review by Opus at
-6ec655de9; re-review plus first review of SocArmijo by Opus at 1cc23f4a2; signed off
+PROVED after statement review. Reviewed 2026-12-14.** Review provenance: independent review at
+6ec655de9; re-review plus first review of SocArmijo at 1cc23f4a2; signed off
 2026-12-14. Reviewed means the statements and prose are faithful as scoped, nothing more: it
 is not a solver-run convergence claim, and a conditional schema stays conditional. The
 same-day statement review approved
@@ -1297,9 +1297,9 @@ smaller items); item 3 replaced by `Nonsmooth/SocArmijo`. Audit: +27 theorems (3
 axioms propext/Classical.choice/Quot.sound only, no sorry; the fix round adds none (three
 renames).
 
-**2026-12-14 — SR-5 S8 replacement (`Nonsmooth/SocArmijo`), statements approved by the lead
-(note §S8-R), PROVED. Reviewed 2026-12-14.** Review provenance: review by Opus at
-6ec655de9; re-review plus first review of SocArmijo by Opus at 1cc23f4a2; signed off
+**2026-12-14 — SR-5 S8 replacement (`Nonsmooth/SocArmijo`), statements approved 2026-12-14
+(note §S8-R), PROVED. Reviewed 2026-12-14.** Review provenance: independent review at
+6ec655de9; re-review plus first review of SocArmijo at 1cc23f4a2; signed off
 2026-12-14. Reviewed means the statements and prose are faithful as scoped, nothing more: it
 is not a solver-run convergence claim, and a conditional schema stays conditional. *(i)* `arc_expansion_of_lipschitz_hessian`: along
 the arc `(x, d, w)`, `q = φ''(x)(d,d) + φ'(x)(w)` (Euclidean `dᵀ∇²φ d + ∇φ·w`) is DERIVED and
@@ -1330,11 +1330,11 @@ problem — with the exact remainder the gap condition holds at every θ tested,
 `width ≥ sin⁴θ/4`, `powell_soc_width_iff`) and the full funnel verdict are not stated. Audit:
 +35 theorems (339 → 374), axioms propext/Classical.choice/Quot.sound only, no sorry.
 
-**Crit-lane sign-off (2026-12-14).** Every entry from here to the end of this section (SQ-1
+**Criticality sign-off (2026-12-14).** Every entry from here to the end of this section (SQ-1
 layer 3, SQ1-T6, IF-2, the N4 consistency models, the F2/F5 labels, the F3 cap-cost pair and
 the fix rounds; NOT the P-1/P-2/P-3 appends, which carry their own provenance below) is
-REVIEWED: review by Opus at `61935b2de`, scoped re-review by Opus at `748e45a17`, final
-wording checked by the lead at `26d49fdcd`; signed off 2026-12-14.
+REVIEWED: independent review at `61935b2de`, scoped re-review at `748e45a17`, final
+wording checked at `26d49fdcd`; signed off 2026-12-14.
 "Reviewed" means the statements and prose are faithful as scoped, nothing more: it is not a
 solver-run convergence claim, and a conditional schema stays conditional. The per-entry
 "UNREVIEWED" tags below are replaced by "reviewed 2026-12-14". The entries are dated appends:
@@ -1344,7 +1344,7 @@ append (and in the module docstrings), and the later text governs.
 **2026-12-14 — SQ-1 layer 3 part 1 (`SqpCriticality`), the criticality/trichotomy skeleton
 (APPROVED-WITH-CONDITIONS implementation, statements-first).** Status: proved (statement reviewed
 2026-12-14) for the green core; SIGNATURES ONLY for the trichotomy itself — the long-proof
-statements live in `proofs/lean/notes/criticality-statements.md` and are the lead's review
+statements live in `proofs/lean/notes/criticality-statements.md` and are the object of the statement review
 object; no proof of them is in this tree. The shared `CriticalityRun` skeleton (classified
 reference runs — kind ∈ {fStep, hStep, restore} with per-kind coherence, committed radius,
 criticality oracle `CritData.crit` read as KLV26's optimality measure / GT10's π_k) is
@@ -1364,13 +1364,13 @@ per-accept-type L5 audit — f-accepts and h-accepts carry NO Δ° floor at f651
 site), the restoration re-entry does (`:8484`, `max(trust_region_min, 0.1·Δ_base)`,
 `:12456-12461`, `restoration.h:38`) — and the FLT02 discipline (structure follows FLT02 Thm 7
 as reported by KLV26; UNVERIFIED-AGAINST-SOURCE, with a disclosure: an FLT02 PDF was found in
-the session scratchpad after that condition was set, consulted for branch structure only,
-label retained pending the lead's ruling) are all in `criticality-statements.md`. Kind: (A)
+a working copy outside the repository after that condition was set, consulted for branch structure only,
+label retained pending a decision on that copy's standing) are all in `criticality-statements.md`. Kind: (A)
 for the green core over the classified run model; (B) for everything touching L3/L5 (the
 v0.2.1 safeguard + Δ° reset contracts, not shipped behaviour).
 
 **2026-12-14 (later the same day) — SQ-1 layer 3 part 2: review changes and the approved proof
-push.** The lead's statement review returned APPROVED TO PROVE with required change R1 (the
+push.** The statement review (2026-12-14) returned APPROVED TO PROVE with required change R1 (the
 per-trial hypotheses hL3/hL7f/hL7h are gated at a named compatibility scale `μc·h_k ≤ Δ` —
 below it the radius-Δ QP can be infeasible and the oracle's trial is a fiction; T2's `μ` comes
 out `≥ μc` in the signature; L6 asserts rejection only at compatible rungs, an incompatible
@@ -1382,16 +1382,16 @@ push landed, same signatures, all green and audited: `sq1_ladder_floor` (T2b),
 `sq1_accept_radius` (T2), `sq1_trichotomy` (T3), `sq1_fTail_liminf` (T4),
 `sq1_trichotomy_with_hb` (T5), helper `CriticalityRun.fTail_width_const`. SQ1-T6 (the no-reset
 alternative under a named `hNoSub`) is signature-only in the statements doc, awaiting the
-lead's ruling — not proved. FLT02 standing per the lead: the scratchpad copy may be consulted
+decision — not proved. FLT02 standing (decided 2026-12-14): the working copy outside the repository may be consulted
 for structure; UNVERIFIED-AGAINST-SOURCE stays until the faithfulness reviewer lifts it. Kind:
 (A) over the classified run model for the theorems as stated; (B) in force for L3/L5's contract
 reading (safeguard + Δ° reset, not shipped at f651ed1f8 — §5 findings unchanged).
 
-**2026-12-14 (third entry, same day) — SQ1-T6 ruled PROVE AS STATED; proved, with corollary.
-Reviewed 2026-12-14.** The lead's ruling on the proof-push hand-back: T6 signatures accepted, T6 to be
+**2026-12-14 (third entry, same day) — SQ1-T6 decided PROVE AS STATED; proved, with corollary.
+Reviewed 2026-12-14.** The decision on the proof-push hand-back: T6 signatures accepted, T6 to be
 proved as stated. `sq1_carry_forward_floor` is green: induction with invariant
 `min(Δ_{K₀}, γ·Δacc) ≤ Δ_k`; at major k+1 the ladder's `hstart` comes from `hNoSub` at k+1 plus
-the rung bound `Δ_{k+1} = Δstart(k+1)·γ^j ≤ Δstart(k+1)` (γ < 1) — the route the lead flagged,
+the rung bound `Δ_{k+1} = Δstart(k+1)·γ^j ≤ Δstart(k+1)` (γ < 1) — the route flagged at review,
 not from `hcf`, and no monotonicity of `h` is used; `hcf` only carries the invariant into the
 next start radius. Docstring states plainly that `hNoSub` is NOT assertable in code (`μ` is an
 analysis constant); its role is to identify what the v0.2.1 Δ° reset buys
@@ -1402,7 +1402,7 @@ committed-radius floor hypothesis, so the f-branch conclusion holds under carry-
 over the classified run model; `hNoSub` itself is explicitly non-assertable — analysis-only.
 
 **2026-12-14 (fourth entry, same day) — IF-2 released statements-first: the filter/WB05
-instantiation's statements document and green structural core. Reviewed 2026-12-14.** The lead
+instantiation's statements document and green structural core. Reviewed 2026-12-14.** IF-2 was
 released IF-2 (held since SQ-1's condition 1) as statements-first, judged against WB05 only
 (Wächter & Biegler, SIAM J. Optim. 16(1):1–31 (2005); source held and read — no
 UNVERIFIED-AGAINST-SOURCE label needed for it). New module `FilterCriticality.lean` holds
@@ -1410,7 +1410,7 @@ only the cheap green core: `Wb05Cert` (the certificate slot at WB05 Lemma 2's sl
 instantiating SQ-1's skeleton, nothing duplicated), `wb_crit_run_theta_tendsto` ((51a) for
 classified runs, a one-line wrapper over `WB_theorem1`), `mem_of_pair_le` (the
 (19)/(42)/(43) membership mechanism). Everything substantive is a type-checked SIGNATURE in
-`notes/filter-criticality-statements.md`, awaiting the lead's statement review: IF2-PM
+`notes/filter-criticality-statements.md`, awaiting statement review: IF2-PM
 (Lemma 4 (29) margin), T2 (Lemmas 7+9 acceptance window), T2b (ladder floor from α=1), T3
 (Lemma 8 contradiction core, last-rejected-rung route), T3c (Lemma 8's FULL limit), T10
 (Lemma 10, restores and h-steps excluded at criticality), T5 (Theorem 2, (51a) ∧ (51b)
@@ -1441,28 +1441,28 @@ docstring's F9 scope note). Helpers: `toLS_model`, `cert_rpow_bound`,
 the N3 field-consumption table: `notes/filter-criticality-statements.md` §8.
 
 **2026-12-14 (append, reviewed 2026-12-14 — N4 consistency models):** `CriticalityModels.lean` proves the
-headline hypothesis sets CONSISTENT (lead's N4 standing requirement): `sq1_trichotomy` and
+headline hypothesis sets CONSISTENT (the N4 standing requirement): `sq1_trichotomy` and
 `sq1_trichotomy_with_hb` hold on the stationary feasible-critical `Unit` run `sqRun`
 (funnel switching is non-strict, so a zero-progress f-step is acceptable); `wb_theorem2`
 holds on the halving run `ifRun` on ℝ (WB05's strict (9) + the gated hL4 exclude stationary
-models — the structural observation the file records). Classification per the lead's
+models — the structural observation the file records). Classification per the
 standing rule: RULE-LEVEL, both — toy oracle data, no solver-run claim.
 
-**2026-12-14 (append, reviewed 2026-12-14 — labels, F3 signature, flag closures):** F2/F5 ruled LABEL,
+**2026-12-14 (append, reviewed 2026-12-14 — labels, F3 signature, flag closures):** F2/F5 decided LABEL,
 keep — recorded in `notes/globalization-menu.md` (dated append): F2 conforms to the published
 θ_min variant (WB05 Remark 4; WB06 §2.3, gated (19)); F5 is WB06 §3.2 Case I's filter
 re-initialization heuristic (hven bounds it by a per-phase cap instead of the θ_max decrease;
 tail fact: `IpmFilterBudget.clears_eventually_stop`). The F3 "what the cap costs" NEGATIVE
 signature is type-checked and recorded in `notes/filter-criticality-statements.md` §9 —
-SIGNATURE AWAITING RULING, DO NOT PROVE; classified RULE-LEVEL (shipped facts: the N = 2
+SIGNATURE AWAITING DECISION, DO NOT PROVE; classified RULE-LEVEL (shipped facts: the N = 2
 cap, divisor 2, commit-untested fallback; everything else oracle abstraction). Flag closures
 (dated appends in the module headers, reviewed wording untouched): SS-1's SLIQUE note now
 cites BGNW 2004 §7 (7.1)/(7.2) pp. 36–37 with the residual pred-denominator ambiguity named
 (BGNW 2005 has no SOC treatment); IR-4's watchdog note now cites CPLP82 §2 Steps 3–5,
-pp. 4–5. Review-lens pass (lead's tranche-1 addendum): T5's docstring and the statements doc
+pp. 4–5. Review-lens pass (the tranche-1 review addendum): T5's docstring and the statements doc
 §8 now state the conditional-schema reading explicitly.
 
-**2026-12-14 (append, reviewed 2026-12-14 — F3 proved with paired positive):** the lead ruled PROVE on
+**2026-12-14 (append, reviewed 2026-12-14 — F3 proved with paired positive):** PROVE was decided on
 the F3 negative signature. `wb_cap_cost_theta_stall_exists` (FilterCriticality.lean): under
 the shipped ladder structure (N = 2 cap, divisor 2, commit-untested fallback — the shipped
 defaults) an oracle run satisfying IL1–IL5, IL7 and the IL2 package stalls at θ ≡ 1 forever —
@@ -1471,10 +1471,10 @@ SAME data the uncapped factor-1/2 ladder accepts at α = 1/8 (shipped (8a) margi
 15/16 ≤ 1 − 1e-5; rung 1/4 fails both (8a) and (8b)) and θ strictly decreases — the cap is
 the sole cause. Witness runs the SHIPPED filter constants. Classified RULE-LEVEL; the
 ε₁ < θlo disclosure and the feasibility-half scoping are in the docstring. Statements doc §9
-addendum records the ruling and the margin arithmetic.
+addendum records the decision and the margin arithmetic.
 
-**2026-12-14 (append, reviewed 2026-12-14 — faithfulness-review fix round on the crit lane):** the
-tranche review of this lane came back SIGNOFF NO on three SQ-1 items (IF-2 ruled well
+**2026-12-14 (append, reviewed 2026-12-14 — faithfulness-review fix round on the criticality entries):** the
+tranche review of these entries came back SIGNOFF NO on three SQ-1 items (IF-2 judged well
 calibrated); one fix round landed, scoped re-review pending.
 
 - **A (blocker)**: the SQ-1 certificate/accuracy rows hL3/hL7f/hL7h were strictly stronger
@@ -1513,9 +1513,9 @@ calibrated); one fix round landed, scoped re-review pending.
   gains the IL7θ-vs-δ_c regularization disclosure (WB06 (13)).
 
 **P-1/P-2/P-3 sign-off (2026-12-14).** The three appends below and their R1–R9 fix round are
-REVIEWED 2026-12-14: review by Opus at `50bb2c149`; fix round verified by the lead's diff check at
+REVIEWED 2026-12-14: independent review at `50bb2c149`; fix round verified by a diff check at
 `418fcb6e7`; the R6 witness `sq1_noSub_propagates_consistent` and the ungated-ladder lemma were
-checked by the lead at statement level only. Reviewed means the statements and prose are faithful
+checked at statement level only. Reviewed means the statements and prose are faithful
 as scoped, nothing more: not a solver-run convergence claim; a conditional schema stays
 conditional.
 
@@ -1541,9 +1541,9 @@ reviewer's sketch.
   `χ ≡ 1`, `h_k > 0`, `φ` unbounded below, one Armijo backtrack per major and strict
   carry-forward satisfies every hypothesis of `sq1_noSub_propagates`, `hsmall` included. Its
   not-exercised list is in statements doc §10.
-- **FINDING for the lead (code @ f651ed1f8).** The shipped radius never drops below
-  `trust_region_min` (validated `> 0`). Every shrink is `shrink_hits_floor`-guarded. Lead's
-  ruling: hL5 holds with Δfl = trust_region_min on every major the run model represents.
+- **FINDING (code @ f651ed1f8).** The shipped radius never drops below
+  `trust_region_min` (validated `> 0`). Every shrink is `shrink_hits_floor`-guarded. Decision
+  (2026-12-14): hL5 holds with Δfl = trust_region_min on every major the run model represents.
   [CHANGED 2026-12-14, flag 3; replaces: "A radius collapse is not prevented; it becomes a
   restoration request or one of the finite stops below, all outside the infinite-run model."] A
   radius collapse is not prevented. A floor-triggered restoration that RESUMES at h > 0 is a
@@ -1593,27 +1593,27 @@ module `CriticalityFiringModels.lean` (statements docs §11, both). RULE-LEVEL.
   - Reviewed text touched by the change is marked `[CHANGED 2026-12-14, P-3]`.
 
 **v0.2.1 IPM sign-off (2026-12-16).** The entry below ((a), the consistency model, (b)) is
-REVIEWED 2026-12-16 (lead check @ `4a72eea70`): lead review
+REVIEWED 2026-12-16 (checked @ `4a72eea70`): review
 @ `eaedfd930`, signed off subject to riders 1–4, applied and recorded in the statements note
 ("Review riders"); the scoped check accepted the rider-3 generalization at `eecce0761`; rows
-marked "first-rung change @ `4a72eea70`: REVIEWED 2026-12-16 (lead check @ `4a72eea70`)" changed
+marked "first-rung change @ `4a72eea70`: REVIEWED 2026-12-16 (checked @ `4a72eea70`)" changed
 after it. Reviewed means the statements and
 prose are faithful as scoped, nothing more: not a solver-run convergence claim; a conditional
 schema stays conditional. The per-entry "UNREVIEWED" tags below are replaced by "reviewed
 2026-12-16".
 
 **2026-12-16 (append, reviewed 2026-12-16 — v0.2.1 IPM targets (a) and (b), statements approved
-by the lead, proved).** Statements, rulings and resolutions: `notes/ipm-v021-statements.md`. Contract
+2026-12-16, proved).** Statements, decisions and resolutions: `notes/ipm-v021-statements.md`. Contract
 sheet: `contracts/ipm-v021-targets.md`. Kind (B) throughout: theorems about an ABSTRACT rule and
 about linear algebra. **No claim about v0.2.1 code** (that branch is not merged); v0.2.0 anchors
 are at `ef0cc6796`. Exact reals (rule 7). Papers: CZ16 = Chiang & Zavala 2016 (preprint), WB06 =
 Wächter & Biegler 2006, cited by section and equation number only.
 - **(a) `IpmV021Commit`: never-commit soundness for an abstract commit rule.** Reviewed
-  2026-12-16 (lead check @ `4a72eea70`). The relation
+  2026-12-16 (checked @ `4a72eea70`). The relation
   `Commit` admits ladder accepts at the first acceptable rung `αtop x · r^j` that is the first
   rung or `≥ α_min` (absolute step `α`; `αtop x` is the ladder's top rung, the
   fraction-to-boundary step), a restoration exit after the first rung and every rung `≥ α_min`
-  are rejected (**first-rung change @ `4a72eea70`: REVIEWED 2026-12-16 (lead check @ `4a72eea70`)** — the first rung is exempt from `α_min` in `Commit.ladderF`/`ladderH` `hmin`,
+  are rejected (**first-rung change @ `4a72eea70`: REVIEWED 2026-12-16 (checked @ `4a72eea70`)** — the first rung is exempt from `α_min` in `Commit.ladderF`/`ladderH` `hmin`,
   `Commit.restore` `hrej`, `commit_none_cases`, and `v021_criticality_run`'s IL6R conjunct, which
   now includes `j = 0`; the proofs of `v021_T1`, `v021_no_cycle`, `v021_theta_tendsto` and
   `v021_criticality_run` are unchanged), and four LABELLED exceptions (`tiny`,
@@ -1626,13 +1626,13 @@ Wächter & Biegler 2006, cited by section and equation number only.
   dropped the unused up-closure hypothesis `hup`, a stronger statement),
   `v021_criticality_run` (IL6 and IL6R of `wb_theorem2` by construction, for ladders from 1:
   stated at `αtop ≡ 1`; one conjunct added: restorations reject finitely many rungs, accepted by
-  the lead, rider 1), `alphaMin_le_IL2`.
+  rider 1), `alphaMin_le_IL2`.
   **Conditional schemas** `v021_no_cycle` and `v021_theta_tendsto`: conditional on `hfin`
   (finitely many exceptions per μ-phase = H-TINY, H-WD-FIN, H-SOFT-FIN), which is established for
   no code. **H-WD-FIN: no bound on watchdog activations per phase is known for hven; this is an
   open item on the code side**, and H-WD-FIN stays an unproved hypothesis. Soft restoration is
-  cited as WB06 §3.3.2 (confirmed by the lead, rider 4). **Rung units (rider 3, generalized at
-  `eecce0761`, accepted by the lead's scoped check):** `Commit`'s rungs are `αtop x · r^j` in absolute `α`, `αmin` is compared in
+  cited as WB06 §3.3.2 (confirmed 2026-12-16, rider 4). **Rung units (rider 3, generalized at
+  `eecce0761`, accepted by a scoped check, 2026-12-16):** `Commit`'s rungs are `αtop x · r^j` in absolute `α`, `αmin` is compared in
   absolute `α`, and the pre-generalization form is the instance `αtop = fun _ => 1`. Changed
   statements: `Commit`, `LRun`, `NamedExc`, `namedExc_shape`, `commit_none_ref`,
   `commit_none_cases`, `commit_shape_step`, `commit_mono_step`, `v021_T1`, `v021_T1_mono`,
@@ -1640,16 +1640,16 @@ Wächter & Biegler 2006, cited by section and equation number only.
   `v021_criticality_run`, whose `hrun` is pinned to `αtop ≡ 1` (NOT carried over: `wb_theorem2`'s
   IL6 is on rungs `r^j` from 1, and its `j = 0` case needs `Δ = 1`). Absolute units are used
   because the `α/α_max` reading is not neutral: (9) carries `δ·α_max^{1−s_φ}`, and (18) keeps only
-  its second term (the first picks up `α_max`, the third `α_max^{1−s_φ}`). The lead reports a
+  its second term (the first picks up `α_max`, the third `α_max^{1−s_φ}`). A
   code defect found by this units note: under the new line search hven evaluates WB06 (19) and (23)
   (W&B05 (9) and (18)) in
-  `α/α_max` units, making the left side of (19) too small by `α_max^{s_φ−1}`; per the lead it is
+  `α/α_max` units, making the left side of (19) too small by `α_max^{s_φ−1}`; it was stated (2026-12-16) to be
   being fixed to absolute `α`, so the absolute-units model is the target and the code will not
   match it until that fix lands. The WB06 §3.9 rule row `TinyRowWB06` (two consecutive tiny labels end the
   μ-phase; a rule row, not a code fact) gives `tiny_isolated_in_phase`,
   `tiny_isolated_final_phase`, `tiny_count_le`, and the RULE-LEVEL `tinyRow_not_hTiny`: the row
   does not discharge H-TINY.
-- **Consistency model (rule 5) `IpmV021Consistency`.** Reviewed 2026-12-16 (lead check @ `4a72eea70`; **first-rung change @ `4a72eea70`: REVIEWED 2026-12-16 (lead check @ `4a72eea70`)**), RULE-LEVEL. `v021_consistent`: a concrete run
+- **Consistency model (rule 5) `IpmV021Consistency`.** Reviewed 2026-12-16 (checked @ `4a72eea70`; **first-rung change @ `4a72eea70`: REVIEWED 2026-12-16 (checked @ `4a72eea70`)**), RULE-LEVEL. `v021_consistent`: a concrete run
   (`θ = |x|`, `φ ≡ 0`, trial `x/2`, slope 0, top rung `αtop = 1/8` at `x = 1/2` and `1/2`
   elsewhere; `1 →tiny 1/2 →relax 1/4 →soft 1/8 →revert 1/2 →restore 1/16 →` ladder h-steps at
   rung `αtop·r^0 = 1/2`) satisfies every hypothesis at once, with `hfin` at `K = 4` and
@@ -1676,7 +1676,7 @@ Wächter & Biegler 2006, cited by section and equation number only.
   `axioms.txt` and `qp-kernel-axioms.txt` unchanged; standard axioms only, no `sorryAx`.
 
 **2026-12-16 — SQP driver model, P1 long push (`SqpDriverRun`, `SqpDriverCases`).** Status:
-**REVIEWED 2026-12-16 (independent review @ d1741ec25 and dc1f9c46c; lead check @ 0c1ffb925)** (PROCESS rule 2; statements approved by the lead at `12ca39b20`). Code pin `ef0cc6796` (tag `v0.2.0`). Every row is a statement about the MODEL of
+**REVIEWED 2026-12-16 (independent review @ d1741ec25 and dc1f9c46c; checked @ 0c1ffb925)** (PROCESS rule 2; statements approved at `12ca39b20`). Code pin `ef0cc6796` (tag `v0.2.0`). Every row is a statement about the MODEL of
 `SqpDriver.lean`; model↔code completeness, for normal returns, is not a Lean theorem (push-site
 census plus the Linux replay, `contracts/LINUX-WORKLIST.md` LBL-0). Tolerance gaps in every row: ℝ width (FP-11),
 ℝ `h` (FP-9), NaN fails every comparison (FP-15), `FunnelStrategy` only, production build only.
@@ -1726,7 +1726,7 @@ Scope: normal returns only. Exception unwinding (callback and evaluation throws,
   `arm_coverage`. With `runMajor_cases` and `accept_has_step` this is model match-completeness.
 - **Mirror invariant** (`SqpDriverInvariants`): `mirror_step` (every continuing major preserves
   `fs.isSome ↔ funnel.full`, with the companion `fs.isSome → started`) and `mirror_reach` (on
-  reachable states from `Init`; `Init` states `funnel.full = false` since the lead's ruling on
+  reachable states from `Init`; `Init` states `funnel.full = false` since the decision on
   notes §7 correction 8, option (A), 2026-12-16: [R] by construction, S:4380-4384 and FH:469;
   `reset()` FC:20-31 does not clear the flag).
 - **At most one mutating verdict commits** (FH:227-235; `SqpDriverInvariants`): `judge_tau`
@@ -1738,7 +1738,7 @@ Scope: normal returns only. Exception unwinding (callback and evaluation throws,
   a failure step and `(vOut …).ctx` for an accept, with verdict `acceptH`; restated in the P1
   review fix round 2026-12-16, finding 5). The FH:227-235 contract is a lemma of the model, not
   an assumption.
-- **Rule-5 consistency model** (`SqpDriverModel`, lead condition 4; rebuilt in the P1 review
+- **Rule-5 consistency model** (`SqpDriverModel`, approval condition 4; rebuilt in the P1 review
   fix round 2026-12-16, finding 4): a CONTRACT-LEVEL consistency witness. One variable, ONE
   equality row (`me = 1`, `mi = 0`, no bounds), `f(x) = (1 - 2x)²`, `c(x) = 1 - x`, every opaque
   carrier `Unit` (the equality basis is `Bool` since the P2 review fix round,
@@ -1764,14 +1764,14 @@ Scope: normal returns only. Exception unwinding (callback and evaluation throws,
   watchdog residual and the infeasible QP's prediction), the limits. It does not witness the P2 statements; the
   conditional P2 theorem `se1_request_or_floorExit` takes `hroute`, which is EMPIRICAL and
   ORACLE-DEPENDENT, as a hypothesis, and this model neither witnesses nor uses it.
-- **P1 review fix round (2026-12-16).** The lead's rulings on the review of `d1741ec25`, findings
+- **P1 review fix round (2026-12-16).** The decisions on the review of `d1741ec25`, findings
   1-6, are applied (`contracts/README.md` corrections 18-23): the QP oracle sees the pending rung
   (`preDispS`, `qpIn_pending`, `ansOk_qp_pending`); `exitState` writes `atStart` and keeps `λ`
   on a stopped non-finite exit; exceptions are out of scope (normal returns only); the
   consistency model above; `commit_width` tied to the leaf; the `/START` sub-label reads the
-  state's `atStart`. P1 stayed UNREVIEWED until the scoped re-review; it is now REVIEWED 2026-12-16 (independent review @ d1741ec25 and dc1f9c46c; lead check @ 0c1ffb925).
+  state's `atStart`. P1 stayed UNREVIEWED until the scoped re-review; it is now REVIEWED 2026-12-16 (independent review @ d1741ec25 and dc1f9c46c; checked @ 0c1ffb925).
 - **P1 model correction (2026-12-16; reviewed 2026-12-16; `contracts/README.md` corrections 31-34).** By
-  the lead's ruling, after the P1 sign-off at `0c1ffb925`: `resumeState` writes the sub's latch
+  decision, after the P1 sign-off at `0c1ffb925`: `resumeState` writes the sub's latch
   (`latch := o.latch`, as both exits do; the code resumes with the stop set and stops at the next
   C0 poll); the all-rows continuation gets no candidate (`Resto`, `RestoOk`: `none`, S:8414); the
   continuation's budget refusal is removed from `restoStep` (unreachable in the code: R3's guard
@@ -1786,7 +1786,7 @@ Scope: normal returns only. Exception unwinding (callback and evaluation throws,
 (`contracts/README.md` corrections 24-34) are REVIEWED 2026-12-16: independent review
 @ `90726562e`, scoped re-review @ `3d9b14d79`, signed off. The clean-up after it (`3f5d4cdeb`: the
 impossible disjunct of `restoStep_admitted` removed; `2c0eab01f`: two docstrings) was checked by
-the lead. Reviewed means the statements and prose are faithful as scoped, nothing more. The
+at sign-off. Reviewed means the statements and prose are faithful as scoped, nothing more. The
 per-entry and per-file "UNREVIEWED" tags for P2 and for corrections 24-34 are replaced by
 "reviewed 2026-12-16". QP-15 stays an ASSUMED row: the code does not enforce it yet [true at the
 P1/P2 pin `ef0cc6796`. Updated 2026-12-18: the code enforces QP-15 since `69dd2182c`, by the
@@ -1796,7 +1796,7 @@ S:11738), which turns a mis-sized or non-finite optimal answer into a failed sub
 
 **2026-12-16 — SQP driver model, P2 (`SqpDriverFrames`, `SqpDriverRadiusBook`, `SqpDriverStay`,
 `SqpDriverRollback`, `SqpDriverBookPrefix`, `SqpDriverP2Model`).** Status: **reviewed 2026-12-16** (sign-off above;
-PROCESS rule 2; statements approved by the lead at `12ca39b20`, with the rulings of 2026-12-16).
+PROCESS rule 2; statements approved at `12ca39b20`, with the decisions of 2026-12-16).
 Code pin `ef0cc6796` (tag `v0.2.0`). Every row is a statement about the MODEL of `SqpDriver.lean`
 (P1, reviewed). Tolerance gaps in every row: ℝ width (FP-11), ℝ `h` (FP-9), NaN fails every
 comparison (FP-15), `FunnelStrategy` only, production build only; the radius rows add exact ℝ
@@ -1810,8 +1810,8 @@ halving (FP-1). Map of the notes' §4 items to theorems: `notes/sqp-driver-p1p2-
 - **P2-B** (`SqpDriverRadiusBook`, `SqpDriverBookPrefix`, reviewed 2026-12-16): `book_step`,
   `entries_le_max_reach`, `entries_counts_admissions` (finding 5: `entries` counts admissions),
   and the run statements `book_isSolveRun_prefix`, `resume_count_le_max_prefix`,
-  `accept_between_resumes_prefix` over a run of `n` continuing majors (APPROVED by the lead's
-  ruling, `contracts/README.md` correction 26). The `IsLeafRun` forms `book_isSolveRun`,
+  `accept_between_resumes_prefix` over a run of `n` continuing majors (APPROVED by the
+  decision of 2026-12-16, `contracts/README.md` correction 26). The `IsLeafRun` forms `book_isSolveRun`,
   `resume_count_le_max_model`, `accept_between_resumes_model` were true but vacuous and are
   RETIRED (deleted): `isLeafRun_impossible` (correction 24) shows no solve has infinitely many
   continuing majors, and `cont_run_length_le` bounds a run of continuing majors by
@@ -1875,8 +1875,8 @@ halving (FP-1). Map of the notes' §4 items to theorems: `notes/sqp-driver-p1p2-
   non-degenerate. Audit: `globalization-axioms.txt` grows 646 → 697 entries (51 appended, none
   retired), axioms `propext`/`Classical.choice`/`Quot.sound` only, no `sorry`.
 **2026-12-16 (append, reviewed 2026-12-17 — filter line-search termination, absolute units, first-trial
-SOC; statements approved by the lead with rulings (a)–(g) and the SOC-vocabulary ruling,
-proved).** Statements, rulings, the WB05 check and the corrections:
+SOC; statements approved 2026-12-16 with decisions (a)–(g) and the SOC-vocabulary decision,
+proved).** Statements, decisions, the WB05 check and the corrections:
 `notes/ipm-ls-termination-statements.md`. Contract sheet: `contracts/ipm-ls-termination-targets.md`.
 Kind (B): theorems about an ABSTRACT line-search rule (WB06 A-5.1–A-5.10, A-9; rungs `αtop x·r^j`
 in absolute `α`); **no hven code is cited or claimed** [corrected in repair round 2,
@@ -1884,7 +1884,7 @@ in absolute `α`); **no hven code is cited or claimed** [corrected in repair rou
 `f17626a06`]. Exact reals (rule 7).
 - **`IpmLineSearchTermination`.** Reviewed 2026-12-17. `LSOut` (the terminating traces: `first`, `soc p`,
   `rung j`, `restore j`; the restore rung is strictly below `α_min` and not evaluated), `AccPt`,
-  `SocRule`, `SocReached` (the MAIN SOC rule: no A-5.7 filter clause — the lead reports that the
+  `SocRule`, `SocReached` (the MAIN SOC rule: no A-5.7 filter clause — as stated on 2026-12-16, the
   loop continues after any rejection of a corrected point while `p < p_max` and the `κ_soc`
   decrease holds) and the stricter `SocReachedA57`. `lsOut_unique` (at most one trace);
   `ls_terminates_alphaMin` (**UNCONDITIONAL**: `α_min > 0` ⟹ termination within
@@ -1893,7 +1893,7 @@ in absolute `α`); **no hven code is cited or claimed** [corrected in repair rou
   IL7-type rows and a filter margin); the floored corollary `ls_terminates_floored`,
   `ls_terminates_flooredRule` (a positive `α_min` floor: no window needed, bound
   `1 + p_max + Jmin(floor)`), the hard cap on LADDER RUNGS `LSOutCap` (the first trial included,
-  SOC points uncounted, the `α_min` test before the cap test; lead's correction 2026-12-16,
+  SOC points uncounted, the `α_min` test before the cap test; corrected 2026-12-16,
   replacing the earlier cap on all trials), `ls_capped_terminates`, `ls_capped_floored` (rungs
   `≤ min(1 + Jmin(floor), N)`, points `≤ p_max + min(1 + Jmin(floor), N)`), `ls_cap_dead`
   (`1 + Jmin(floor) ≤ N` ⟹ the cap never fires), `ls_cap_dead_default` (`r = 1/2`, `αtop ≤ 1`,
@@ -1918,7 +1918,7 @@ in absolute `α`); **no hven code is cited or claimed** [corrected in repair rou
   `axioms.txt` and `qp-kernel-axioms.txt` unchanged; standard axioms only, no `sorryAx`.
 
 **2026-12-16 (append, reviewed 2026-12-17 — SOC accepts in the v0.2.1 commit rule; statements approved by
-the lead, R1–R8 with changes and conditions, proved).** Statements, rulings, proofs, the filter-reset
+2026-12-16, R1–R8 with changes and conditions, proved).** Statements, decisions, proofs, the filter-reset
 verdict: `notes/ipm-v021-soc-statements.md`. Contract rows: `contracts/ipm-v021-targets.md` (c).
 Kind (B): theorems about an ABSTRACT commit rule; **no hven code is cited or claimed** [corrected in
 repair round 2: single code facts are now cited, pinned to commits]. Exact reals
@@ -1926,7 +1926,7 @@ repair round 2: single code facts are now cited, pinned to commits]. Exact reals
 `α_{k,0}` are exact here and toleranced in the code.
 - **`IpmV021Soc`.** Reviewed 2026-12-17. `CommitS` beside the reviewed `Commit` (its four constructors
   verbatim, plus `socF`/`socH`: SOC accepts at the first trial, gated by the MAIN `SocReached`,
-  classified once at `α_{k,0}` — A-7 read there, the lead's report of hven's behaviour), `LRunS`.
+  classified once at `α_{k,0}` — A-7 read there, hven's behaviour as stated on 2026-12-16), `LRunS`.
   `commit_toS`, `commitS_pmax_zero` (`p_max = 0` ⟹ the reviewed rule), `commitS_none_cases`,
   `commitS_none_ref_or_socF` (replaces `commit_none_ref`; `socH` is `RefStep.restore` under IL4),
   `lsOut_commitS` (bridge from the line-search module), the proof device `tagD`/`tagSeq` with

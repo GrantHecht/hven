@@ -2,7 +2,7 @@
 
 **Decision: the expansion predicate is defined along PARABOLIC ARCS
 `t ↦ x + t·d + (t²/2)·w` from the start; a ray is the `w = 0` case.**
-This is the lead's condition 1; the investigation below is the written
+This is approval condition 1; the investigation below is the written
 justification, from the SOC code as it actually ships at `f651ed1f8`
 (the anchored files are byte-identical at this branch's HEAD; verified by
 `git diff f651ed1f8 HEAD` on every file cited).

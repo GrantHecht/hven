@@ -9,9 +9,9 @@ proved as P3b (`SqpDriverDepth1`, REVIEWED 2026-12-17); P1/P2 still treat restor
 oracle; RS-20 and RS-21 are [R]; RS-17 is consumed by P3b. Row RS-22 was added 2026-12-18 at pin
 `907091f84`: P4 and P5 consume it (`RS_22`, notes §2.2); UNREVIEWED (Package A).
 
-## Scope and ruling
+## Scope and decision
 
-The lead's ruling approves P1/P2 with **restoration as a sub-solve oracle**. The depth-1
+The scope decision approves P1/P2 with **restoration as a sub-solve oracle**. The depth-1
 recursion (`Sub := Major(role = sub)`) is **HELD**, because v0.2.1 changes the restoration
 hand-back gates. So this sheet treats `enter_restoration` (S:7318-8903) in two layers:
 

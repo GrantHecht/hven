@@ -4,7 +4,7 @@ import GlobalizationProofs.FilterFeasibility
 /-!
 # IF-2: the filter / WB05 instantiation of the CriticalityRun skeleton
 
-IF-2 was RELEASED statements-first by the lead (2026-12-14, ruling on the SQ-1 hand-back);
+IF-2 was RELEASED statements-first on 2026-12-14 (decided on the SQ-1 hand-back review);
 the statement review (same day) then APPROVED THE PROOFS in the order PM → T2b → T2 → T3 →
 T3c → T10 → T5, and this file now holds them all, green (status and the per-theorem
 FilterParams field table: `proofs/lean/notes/filter-criticality-statements.md` §8). Every
@@ -87,7 +87,7 @@ theorem cert_rpow_bound {c α p q : ℝ} (hc : 0 < c) (hα : 0 < α) (hq : 0 ≤
     _ = (c * α) ^ q * α ^ (1 - q) := by rw [h2]; ring
     _ ≤ p ^ q * α ^ (1 - q) := mul_le_mul_of_nonneg_right h1 (Real.rpow_nonneg hα.le _)
 
-/-- WB05 (9) under the LINEAR model (N1, the lead's route): for `α > 0` and slope `s < 0`,
+/-- WB05 (9) under the LINEAR model (N1, the route set at statement review, 2026-12-14): for `α > 0` and slope `s < 0`,
 `(−(α·s))^{s_φ}·α^{1−s_φ} = (−s)^{s_φ}·α` — the switching threshold is a strictly increasing
 linear function of α, so (9) at an accepted rung implies (9) at every larger rung. -/
 theorem switch_rpow_linear {α s q : ℝ} (hα : 0 < α) (hs : s < 0) :
@@ -424,7 +424,7 @@ theorem wb_fTail_false_of
     have h2 : ρ * (2 * Cθ) < τ := (lt_div_iff₀ (by positivity)).mp hρτ
     nlinarith [h7, hθτ, h2, mul_nonneg (mul_nonneg hCθ.le hρpos.le) (sub_nonneg.mpr hρ1),
       mul_nonneg hρpos.le hθnn]
-  -- (9) holds at the rejected rung: the lead's hlin route (N1)
+  -- (9) holds at the rejected rung: the hlin route (N1)
   obtain ⟨hFk, -⟩ := R.f_coh k (hf k hkK)
   obtain ⟨hmneg, hswk⟩ := hFk.2.1
   have hlin_k : D.toLS.model (R.seq k).x (R.Δ k) = R.Δ k * s (R.seq k).x := hlin _ _
@@ -940,7 +940,7 @@ theorem wb_theorem2
       rw [heq]
       exact pow_le_one₀ hr0.le hr1.le)) hL1 hlin hIL2 hCθ hCφ hIL7θ hIL7φ hr0 hr1 hIL6 hIL6R
 
-/-! ## F3: what the N = 2 cap costs (ruled PROVE, lead 2026-12-14, with a paired positive) -/
+/-! ## F3: what the N = 2 cap costs (decided PROVE 2026-12-14, with a paired positive) -/
 
 /-- The F3 witness's filter constants — the SHIPPED values @ f651ed1f8:
 `γθ = 1e-5`, `γφ = 1e-8` (filter_acceptance.h:18-21), `δ = 1`, `sθ = 1.1`, `sφ = 2.3`
@@ -1009,7 +1009,7 @@ theorem cap_rung_rejected {α : ℝ} (hα : α = 1 ∨ α = 1/2 ∨ α = 1/4) :
         rw [abs_one] at h'
         norm_num at h'
 
-/-- **F3, both halves (ruled PROVE, lead 2026-12-14). Classification: RULE-LEVEL.**
+/-- **F3, both halves (decided PROVE 2026-12-14). Classification: RULE-LEVEL.**
 
 **Negative half (this theorem): what the N = 2 cap costs.** There is an oracle run under the
 SHIPPED ladder structure — `CapStep` with N = 2, divisor 2 (the shipped DEFAULTS,
@@ -1030,7 +1030,7 @@ the UNCAPPED factor-1/2 ladder accepts
 at its FOURTH rung: α = 1/8 clears the shipped (8a) margin — trial θ = 7/8 + 4/64 = 15/16 =
 0.9375 ≤ 0.99999 = (1 − 10⁻⁵)·1 — while α = 1/4 does NOT (trial θ = 3/4 + 4/16 = 1 >
 0.99999, and (8b) needs 0 ≤ −10⁻⁸): the first accepted rung is j = 3, an h-type accept, and
-θ STRICTLY decreases there (15/16 < 1). So the lead's candidate α = 1/8 checks out against
+θ STRICTLY decreases there (15/16 < 1). So the candidate α = 1/8 (proposed at statement review, 2026-12-14) checks out against
 the shipped margins, and the rung the fallback commits UNTESTED (1/4) is one the test would
 have rejected.
 

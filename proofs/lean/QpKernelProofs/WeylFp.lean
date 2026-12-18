@@ -4,7 +4,7 @@ import QpKernelProofs.RankRepair
 /-!
 # Group 14f. PO-WEYL-FP: the executable WEYL-S bound
 
-The lead's ruled transcription (2026-12-14) of Theorem WEYL-S (T-LU r5 §2.3, exact form `weyl_s`
+The adopted transcription (2026-12-14) of Theorem WEYL-S (T-LU r5 §2.3, exact form `weyl_s`
 in `RankRepair.lean`) into directed floating point, per the general transcription rules (never
 divide by a rounded product of bounds — divide sequentially; test every computed divisor `> 0`;
 refuse a reported bound that is non-finite or `≤ 0`):
@@ -33,7 +33,7 @@ namespace FPModel
 
 variable (M : FPModel)
 
-/-- The ruled executable WEYL-S bound; `none` is "no bound" (liveness only). -/
+/-- The adopted executable WEYL-S bound; `none` is "no bound" (liveness only). -/
 noncomputable def weylBound (Φold ρs γs ε : ℝ) : Option ℝ :=
   if M.mulDn ρs γs ≤ 0 then none
   else if 1 ≤ M.mulUp (M.sqrtUp (M.divUp (M.divUp Φold (M.mulDn ρs γs)) (M.mulDn ρs γs))) ε then

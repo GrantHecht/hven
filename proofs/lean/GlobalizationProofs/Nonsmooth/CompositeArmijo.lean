@@ -9,10 +9,10 @@ objective `f` ALONE, `funnel.cpp:90` — not an Armijo test on a composite merit
 Statement review 2026-12-14: S0/S1/S2/S3/S5/S7 approved as written; R1–R4 applied here
 exactly (see `notes/nonsmooth-file4-statements.md` for the statement-level record and the
 R1 H-NOISE finding). Faithfulness review @ 6ec655de9: fix round applied (items 1, 2, 4 and
-the smaller items); item 3 (S8): the lead approved the replacement statements (note §S8-R),
+the smaller items); item 3 (S8): the replacement statements were approved 2026-12-14 (note §S8-R),
 now PROVED in `Nonsmooth/SocArmijo` (reviewed 2026-12-14); this file's S8 theorems stay as
-labelled bookkeeping. Reviewed 2026-12-14: review by Opus at 6ec655de9; re-review plus first
-review of SocArmijo by Opus at 1cc23f4a2; signed off 2026-12-14. Reviewed means the statements
+labelled bookkeeping. Reviewed 2026-12-14: independent review at 6ec655de9; re-review plus first
+review of SocArmijo at 1cc23f4a2; signed off 2026-12-14. Reviewed means the statements
 and prose are faithful as scoped, nothing more: it is not a solver-run convergence claim, and a
 conditional schema stays conditional. Code pinned at
 `m8-api-round` @ f651ed1f8.
@@ -214,7 +214,7 @@ exact-mode code verifies is a lower `h` at three probe points within the probe r
 (`cpp:693-719`), not this theorem's conclusion; the header's "PROVES x is not a local
 minimizer" wording (`.h:26-28`) and the exact-mode diagnostic "the violation decreases
 locally along a critical direction" (`sqp_solver.cpp:8230-8233`) are stronger than the code
-verifies (lead-registered code finding). -/
+verifies (registered code finding, 2026-12-14). -/
 theorem refute_sound {h : ℝ → ℝ} {q : ℝ}
     (hexp : HasRightExpansionAt h 0 q) (hq : q < 0) :
     ∀ᶠ t in 𝓝[>] (0 : ℝ), h t < h 0 := by
@@ -629,7 +629,7 @@ theorem arc_coefficient_example_bound_gap :
 
 /-! ### First-order consistency lemmas (labelled; NO second-order content)
 
-R4's ruling: the eventual forms say only that a strict first-order model decrease is
+R4's resolution: the eventual forms say only that a strict first-order model decrease is
 eventually accepted — true along the PLAIN RAY too, for ANY second coefficient (`q` does not
 appear in the hypotheses). They are kept as consistency checks, nothing more; they carry no
 Maratos content (and, per review item 3, neither do the finite-scale statements above as

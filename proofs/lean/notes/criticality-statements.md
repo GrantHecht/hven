@@ -1,6 +1,6 @@
 # SQ-1 criticality / trichotomy — theorem statements for review
 
-Date: 2026-12-14. Status: **APPROVED TO PROVE** (lead's statement review, 2026-12-14) with the
+Date: 2026-12-14. Status: **APPROVED TO PROVE** (statement review, 2026-12-14) with the
 required change R1 and small changes S1–S3 applied in this revision (same day). The shared
 `CriticalityRun` skeleton and the cheap green core are in the tree
 (`GlobalizationProofs/SqpCriticality.lean`, built and audited); §2's signatures are the approved
@@ -8,7 +8,7 @@ proof obligations. Every code anchor is pinned at `m8-api-round` @ f651ed1f8. Ev
 signature below was type-checked against this tree (elaborated with a `sorry` body in a scratch
 file, not committed); they are copy-paste-ready.
 
-Review changes applied (lead, 2026-12-14):
+Review changes applied (2026-12-14):
 - **R1 (required)**: the per-trial hypotheses hL3/hL7h — and, by the choice recorded under
   SQ1-T2, hL7f too — are restricted to COMPATIBLE trial radii `μc·h_k ≤ Δ`, with `μc > 0` a
   named compatibility constant: for `Δ` below that scale the radius-Δ QP can be infeasible (no
@@ -31,14 +31,14 @@ Review changes applied (lead, 2026-12-14):
 - **S1**: `HBranchCriticality` vacuity/mixed-case notes (§3 and the Lean docstring).
 - **S2**: hL5 is consumed on a tail only and is now stated `∀ k ≥ K₀` with `K₀` a binder.
 - **S3**: T4 carries the liminf well-definedness (`IsBoundedUnder`) facts explicitly.
-- FLT02 standing (lead's ruling): the Mac scratchpad copy has standing and may be consulted for
+- FLT02 standing (decided 2026-12-14): the working copy outside the repository has standing and may be consulted for
   structure; the UNVERIFIED-AGAINST-SOURCE label is LIFTED (faithfulness review, 2026-12-14):
   the reviewer verified Theorem 7's branch structure against the SIAM PDF (case 1 pp. 55–56,
   case 2 pp. 56–57), noting KLV26 cites "[16, Lemma 4]" for what is Lemma 5 in the SIAM
   version. IF-2 was later RELEASED (statements-first) and is proved in
   `FilterCriticality.lean`.
 
-**Re-gating (faithfulness review SIGNOFF, 2026-12-14 — finding A, lead co-owned):** the
+**Re-gating (faithfulness review SIGNOFF, 2026-12-14 — finding A, jointly owned):** the
 previous global, χ-ungated hL3/hL7f/hL7h rows were STRICTLY STRONGER than the sources and
 unsatisfiable on ordinary runs: KLV26 Lemma 4 (p. 340) / FLT02 Lemma 5 (p. 52) supply the
 certificate only in a NEIGHBOURHOOD of a feasible non-KKT MFCQ point, with point-dependent
@@ -52,7 +52,7 @@ T3/T4/T5 consume the packages at their contradiction's ε. Also recorded under L
 certificate applies GT 2010 (2.24) — a TANGENTIAL decrease bound measured from x_k + n_k — to
 the TOTAL pred_df, a strictly stronger reading (see the L3 row and `Sq1Cert`'s docstring).
 
-Conditions compliance map (lead, 2026-12-14):
+Conditions compliance map (approval conditions of 2026-12-14):
 1. Skeleton first, abstract certificate, SQ-1 instantiation only — §1; the IF-2 (filter/WB05)
    instantiation is HELD: nothing filter-specific exists in `SqpCriticality.lean`.
 2. Branch coverage and named subsequences — §2 (every `∃ᶠ`/`liminf` names its index set in the
@@ -62,7 +62,7 @@ Conditions compliance map (lead, 2026-12-14):
 4. L2 is a hypothesis, full stop — §4 (L2). No quasi-Newton claim appears anywhere in this
    work; remark only: exact-Hessian mode relies on KLV26 Assumption 1's compactness.
 5. L5 anchored per accept type, findings not weakened hypotheses — §5 (two findings).
-6. FLT02 citation discipline — §7 (including a disclosure the lead must rule on).
+6. FLT02 citation discipline — §7 (including a disclosure awaiting a decision).
 7. This document is deliverable (b); deliverable (a) is the green module of §1.
 
 ## 1. Already green in the tree (module `SqpCriticality`, audited, three allowed axioms only)
@@ -109,12 +109,12 @@ The only thing separating the green `sq1_fTail_*` pair from the headline trichot
 committed-radius floor `Δ⋆ ≤ Δ_k`, taken there as a hypothesis. Discharging it from L5+L6+L7 is
 exactly SQ1-T2/T2b/T3 below.
 
-**Proof-push status (2026-12-14, same day, after the APPROVED-TO-PROVE ruling):** SQ1-T2
+**Proof-push status (2026-12-14, same day, after the APPROVED-TO-PROVE decision):** SQ1-T2
 (`sq1_accept_radius`), T2b (`sq1_ladder_floor`), T3 (`sq1_trichotomy`), T4
 (`sq1_fTail_liminf`), T5 (`sq1_trichotomy_with_hb`) and the helper
 `CriticalityRun.fTail_width_const` are all PROVED GREEN in `SqpCriticality.lean` and audited
-(three standard axioms only), with the signatures exactly as revised in §2. SQ1-T6 was ruled
-PROVE AS STATED on the hand-back review (lead, same day) and is now PROVED GREEN too, with its
+(three standard axioms only), with the signatures exactly as revised in §2. SQ1-T6 was decided
+PROVE AS STATED on the hand-back review (same day) and is now PROVED GREEN too, with its
 one-line corollary SQ1-T6c (`sq1_carry_forward_fTail_false`) — see its §2 subsection.
 
 ## 2. Theorem statements (signatures; one subsection per theorem)
@@ -248,7 +248,7 @@ theorem sq1_trichotomy
           ∃ᶠ k in Filter.atTop, R.kind k = .fStep ∧ D.crit (R.seq k).x < ε)
 ```
 
-Subsequence clarification (lead condition 2), read directly off the statement:
+Subsequence clarification (approval condition 2), read directly off the statement:
 - the `Tendsto` conclusion ranges over ALL majors (plain `atTop`);
 - the first disjunct's `∃ᶠ` ranges over all majors and asserts kind ≠ fStep frequently — the
   NON-f branch, handed to §3, never absorbed;
@@ -367,18 +367,18 @@ theorem sq1_trichotomy_with_hb
         (R.kind k = .hStep ∧ (D.crit (R.seq k).x < ε ∨ degenerate (R.seq k).x))
 ```
 
-`hHB` is the LABELLED HYPOTHESIS of §3 — it appears by name in the binder, exactly as the lead
+`hHB` is the LABELLED HYPOTHESIS of §3 — it appears by name in the binder, exactly as the approval
 required: any consumer sees that branch 2 is assumed, not proved. `hcap` (an eventual
 restore-free tail) is the oracle-level reading of SR-3's shipped entry cap
 (`SqpRestorationGuards.entries_le_max`, default 10, `sqp_options.h:544`): in one shipped solve,
 kind = restore occurs at most `max_restoration_entries` times, so the hypothesis is a code
 fact for shipped runs and a genuine restriction only for rule-level budget-free runs.
 
-### SQ1-T6 — the no-reset alternative. RULED PROVE AS STATED (lead, 2026-12-14) — PROVED GREEN
+### SQ1-T6 — the no-reset alternative. DECIDED PROVE AS STATED (2026-12-14) — PROVED GREEN
 
-Added at the lead's request, strictly after T2–T5, signature first; the lead's ruling on the
+Added on request at review, strictly after T2–T5, signature first; the decision on the
 hand-back review was PROVE AS STATED, and the proof is now green in `SqpCriticality.lean`. The
-lead's flagged step was the one needed: `hstart` at major k+1 comes from `hNoSub` at k+1 PLUS
+step flagged at review was the one needed: `hstart` at major k+1 comes from `hNoSub` at k+1 PLUS
 the rung bound `R.Δ(k+1) = Δstart(k+1)·γ^j ≤ Δstart(k+1)` (γ < 1) — NOT from `hcf`, which
 enters only to carry the invariant into the next start radius — and the proof uses no
 monotonicity of `h`. The theorem's docstring states plainly that `hNoSub` is NOT assertable in
@@ -423,7 +423,7 @@ uniform `hAcc`, `hgap` and gated `hL6` whose committed radii vanish while `hNoSu
 every major, so the remaining rows cannot replace it. Necessity of the reset itself (vs some
 other guard) is OPEN. Also note `hcf` itself fails at restoration resumes in shipped code (the
 restart radius `sqp_solver.cpp:8484` can be below Δ_k), so the shipped keep-or-grow reading
-holds only on restore-free tails. PROVED GREEN per the ruling, together with the one-line
+holds only on restore-free tails. PROVED GREEN per the decision, together with the one-line
 corollary:
 
 **SQ1-T6c (`sq1_carry_forward_fTail_false`)**: T6's floor discharges the committed-radius floor
@@ -466,7 +466,7 @@ def HBranchCriticality {σ : Strategy S} {η : ℝ} {D : CritData X}
   solve (`entries_le_max`; a refused entry ends the solve). T5 takes the eventual restore-free
   tail as the explicit hypothesis `hcap`.
 
-## 4. The hypothesis list L1–L7 (anchors @ f651ed1f8; assert/test shapes for the Linux lane)
+## 4. The hypothesis list L1–L7 (anchors @ f651ed1f8; assert/test shapes for the Linux replay)
 
 Every constant is a named binder; no hypothesis hides a Lipschitz or dimension constant.
 
@@ -604,7 +604,7 @@ weakens the rows.]
   `|actual_df − pred_df| ≤ n·M·Δ²` may be logged, but only the (18)-direction is asserted (it
   is what the theorem consumes).
 
-## 5. L5 FINDINGS — per accept type at f651ed1f8 (lead condition 5)
+## 5. L5 FINDINGS — per accept type at f651ed1f8 (approval condition 5)
 
 Verified by reading the pinned code this pass:
 
@@ -623,7 +623,7 @@ Verified by reading the pinned code this pass:
    `verdict == kAcceptFeasibilityStep` at `:12145` only to widen the GROW condition under
    `kRatioOrFeasibilityStep`); no floor on either verdict.
 
-   **Restatement of items 1–2 (2026-12-14, lead's final L5 ruling).** hL5 holds with
+   **Restatement of items 1–2 (2026-12-14, final L5 decision).** hL5 holds with
    Δfl = trust_region_min on every major the run model represents. A radius collapse is not
    prevented; it becomes a restoration request or one of the finite stops below, all outside the
    infinite-run model. (The stops are listed in §10, FINDING.) What items 1–2 correctly record is
@@ -662,11 +662,11 @@ Verified by reading the pinned code this pass:
    A shipped solve containing any of these majors is not a `CriticalityRun`, and T3/T4/T5 say
    nothing about it.
 
-Per the lead's instruction these are findings, not weakened hypotheses: T3/T4/T5 keep L5 as
+As decided 2026-12-14, these are findings, not weakened hypotheses: T3/T4/T5 keep L5 as
 stated (the repair's contract), and at f651ed1f8 the trichotomy's conclusions are NOT claimed
 for shipped accept paths 1–2.
 
-## 6. L7 — the form matched from KLV26 (lead condition 3)
+## 6. L7 — the form matched from KLV26 (approval condition 3)
 
 KLV26 Lemma 2 (held journal PDF, re-read this pass), for `d` feasible in the radius-`Δ_TR` QP:
 
@@ -681,7 +681,7 @@ Constants: `n` (variable dimension), `m` (constraint rows), `M` (KLV26 Assumptio
 uniform Hessian bound — the same letter serves objective and constraints there). All three are
 named binders in every signature; none is folded into the others.
 
-## 7. FLT02 correspondence (lead condition 6) — and a disclosure
+## 7. FLT02 correspondence (approval condition 6) — and a disclosure
 
 Citation discipline as ordered: the trichotomy's structure follows **FLT02 Theorem 7 as
 reported by KLV26** (KLV26 Theorem 2's proof defers to [16, Theorem 7] with a notation map;
@@ -692,17 +692,17 @@ cites "[16, Lemma 4]" for what is Lemma 5 in the SIAM version. The Lean developm
 self-contained: every statement stands on the L1–L7 hypotheses above, none imports an FLT02
 fact.
 
-**Disclosure for the lead (2026-12-14):** condition 6's premise was that FLT02 is held on
-neither machine. A PDF of FLT02 (SIAM J. Optim. 13(1):44-59) was found in this session's
-scratchpad (`papers-batch4/fletcher-leyffer-toint-2002-filter-sqp-global-convergence.pdf`),
-i.e. it appears to be held on the Mac after all. It was consulted for the branch structure of
+**Disclosure (2026-12-14):** condition 6's premise was that FLT02 is not
+held. A PDF of FLT02 (SIAM J. Optim. 13(1):44-59) was found in a working copy outside the
+repository (`papers-batch4/fletcher-leyffer-toint-2002-filter-sqp-global-convergence.pdf`),
+i.e. it appears to be held after all. It was consulted for the branch structure of
 Theorem 7 only (which branch uses which lemma; the all-f-tail summability argument). The
-UNVERIFIED-AGAINST-SOURCE label is RETAINED pending the lead's ruling on that copy's standing;
+UNVERIFIED-AGAINST-SOURCE label is RETAINED pending a decision on that copy's standing;
 no FLT02 text is copied into the repository.
 
-**Lead's ruling (2026-12-14, statement review):** the Mac copy HAS standing and may be
+**Decision (2026-12-14, statement review):** the local copy HAS standing and may be
 consulted for structure. The UNVERIFIED-AGAINST-SOURCE label STAYS regardless — it is lifted
-only by the faithfulness reviewer, never by this lane.
+only by the faithfulness reviewer, never by the author of these statements.
 
 **Lifted (2026-12-14):** the faithfulness reviewer verified Theorem 7's branch structure
 against the SIAM PDF (case 1 pp. 55–56, case 2 pp. 56–57); the label is lifted on that
@@ -714,12 +714,12 @@ version.
 - Proofs of SQ1-T2, T2b, T3, T4, T5: **APPROVED TO PROVE — and LANDED GREEN the same day**
   (see the status note in §1; the T3 plan went through unchanged, with
   `CriticalityRun.fTail_width_const` the one helper added).
-- SQ1-T6: ruled PROVE AS STATED (lead, 2026-12-14, hand-back review) — **PROVED GREEN**, with
+- SQ1-T6: decided PROVE AS STATED (2026-12-14, hand-back review) — **PROVED GREEN**, with
   the one-line corollary SQ1-T6c (`sq1_carry_forward_fTail_false`): f-branch conclusion under
   carry-forward + `hNoSub` with NO L5.
 - The liminf bridge lemmas around `fFilter` (T4's `NeBot`/boundedness bookkeeping — S3).
-- The IF-2 (filter/WB05) instantiation of the skeleton — RELEASED, statements-first (lead,
-  2026-12-14, hand-back review); its statements document is separate
+- The IF-2 (filter/WB05) instantiation of the skeleton — RELEASED, statements-first
+  (2026-12-14, hand-back review); its statements document is separate
   (`filter-criticality-statements.md`), judged against WB05 only — no KLV26/funnel material.
 - [SUPERSEDED by §10, 2026-12-14] C++-side: the v0.2.1 safeguard (L3) and Δ° reset (L5)
   themselves, with the §4 assert shapes; findings §5 items 1-2 are the shipping gap they close;
@@ -734,7 +734,7 @@ version.
 One fix round on `mac/lean-glob-crit`, per the review's three findings; every correction above
 is marked inline with [CORRECTED 2026-12-14] or a re-gating note. Summary:
 
-- **A (blocker, lead co-owned)**: hL3/hL7f/hL7h re-gated to per-ε packages (hIL2 style); T2
+- **A (blocker, jointly owned)**: hL3/hL7f/hL7h re-gated to per-ε packages (hIL2 style); T2
   gained the `K₀`/ε gates; T3/T4/T5 re-proved under the packaged rows; hL6's gate constant μ₆
   split out; "exactly Lemma 3/4 content" reworded to the compactness-covering consequence of
   KLV26 Lemma 4 at the run's feasible non-KKT MFCQ accumulation points; the total-vs-tangential
@@ -757,12 +757,12 @@ is marked inline with [CORRECTED 2026-12-14] or a re-gating note. Summary:
 ## 10. P-1 — does `hNoSub` propagate from one tail index? (2026-12-14, reviewed 2026-12-14)
 
 **Reviewed 2026-12-14** (§10–§12, P-1/P-2/P-3, and the R1–R9 fix-round marks in them): review by
-Opus at `50bb2c149`; fix round verified by the lead's diff check at `418fcb6e7`; the R6 witness
-`sq1_noSub_propagates_consistent` and the ungated-ladder lemma were checked by the lead at
+`50bb2c149`; fix round verified by a diff check at `418fcb6e7`; the R6 witness
+`sq1_noSub_propagates_consistent` and the ungated-ladder lemma were checked at
 statement level only. Reviewed means the statements and prose are faithful as scoped, nothing
 more: not a solver-run convergence claim; a conditional schema stays conditional.
 
-Lead's new proof work P-1 (statements-first not required; signatures sent with the result).
+New proof work P-1 (statements-first not required; signatures given with the result).
 Module: `GlobalizationProofs/SqpNoSubPropagation.lean`, built and audited (three standard
 axioms). Everything in this section is reviewed 2026-12-14 (provenance above).
 
@@ -862,7 +862,7 @@ Reading. `sq1_noSub_step` is the sketch with the quantifier repaired. `hNoSub` a
 `μc ≤ μ`, puts the committed `Δ_k` inside L7h's gate. `noSub_arith` then gives
 `μ·h_{k+1} ≤ Δ_k`, and `hcf` gives `≤ Δstart(k+1)`. That is T2b's `hstart` at `k+1`. T2b with
 `hgap` then commits `Δ_{k+1} ≥ min(Δstart(k+1), γ·Δacc) ≥ μ·h_{k+1}`. No L5 and no
-monotonicity of `h` are used. `sq1_noSub_propagates` is the corollary the lead asked for:
+monotonicity of `h` are used. `sq1_noSub_propagates` is the corollary asked for at review:
 carry-forward + `hNoSub` at ONE index `K₁ ≥ K⋆` + L7h gives the f-branch committed-radius
 floor `min(Δ_{K₁}, γ·Δacc)` with no reset. `sq1_noSub_once_fTail_false` is SQ1-T6c with
 `hNoSub` assumed once. Its certificate is T6c's, so the comparison with T6c is exact. The
@@ -953,7 +953,7 @@ The pinned radius never goes below `trust_region_min`:
   guarded sites are: the judged-rejection path (`:11830`, guard before the shrink at `:11864`);
   the routed QP-failure shrink rung (`:11042`, `:11319`, executed at `:10820`); and the
   non-finite rollback (`:9435`, executed at `:9452`).
-- Lead's ruling (2026-12-14, verbatim): hL5 holds with Δfl = trust_region_min on every major
+- Decision (2026-12-14, verbatim): hL5 holds with Δfl = trust_region_min on every major
   the run model represents. [CHANGED 2026-12-14, flag 3; replaces: "A radius collapse is not
   prevented; it becomes a restoration request or one of the finite stops below, all outside the
   infinite-run model."] A
@@ -990,7 +990,7 @@ the radius the next major starts from can be arbitrarily small". As a statement 
 row `hL5 : Δfl ≤ Δstart k` with ANY `Δfl > 0`, that is incorrect at the pin. What those items
 correctly record is that there is no reset to a `Δ°` LARGER than `trust_region_min`: a would-be
 collapse is converted into a restoration request or a finite stop instead of being prevented.
-[UPDATED 2026-12-14, review R3: the lead ruled. §5 items 1–2 and §8 now carry
+[UPDATED 2026-12-14, review R3: decided. §5 items 1–2 and §8 now carry
 "[SUPERSEDED by §10, 2026-12-14]", with their original text kept and a restatement added.]
 
 Model caveats on this finding:
@@ -1038,7 +1038,7 @@ at which `μ·h_k ≤ min(Δfl, γ·Δacc)`. Code instances, both already in the
 Instance (a) holds at EVERY major. It therefore meets the index condition automatically, past
 the index where `μ·h_k ≤ min(trust_region_min, γ·Δacc)`, which `h → 0` supplies.
 
-### What this decides for v0.2.1 (the lead's question: reset, or only a guard at re-entry?)
+### What this decides for v0.2.1 (the open question: reset, or only a guard at re-entry?)
 
 1. **The f-branch conclusion of T3 needs NEITHER a Δ° reset NOR a new re-entry guard.** The
    shipped `trust_region_min > 0` floor already satisfies `hL5` (finding above). With the
@@ -1135,7 +1135,7 @@ NOT exercised (PROCESS rule 5):
 
 ### P-3(a) — the tangential → gated-total-pred bridge (`SqpCauchyBridge.lean`)
 
-These are the lead's named constants, all binders:
+These are the named constants, all binders:
 - `κn` — the normal-step bound `‖n_k‖ ≤ κn·h_k`;
 - `G` — the bound on `∇f`, `‖g_k‖ ≤ G`;
 - `κH` — L2;
@@ -1211,7 +1211,7 @@ finite `κn` with `‖n_k‖ ≤ κn·h_k` on the tail. It is assumed, never der
 Source:
 - KLV26 Lemma 4 holds on `ξ·h(x) ≤ Δ_TR ≤ ν`.
 - In FLT02 Lemma 5 this range is (3.7), printed `µ·h(c(x)) ≤ ρ ≤ κ` in the SIAM version.
-  The lead's `ξ·h ≤ Δ ≤ ν` is the KLV26 notation.
+  The form `ξ·h ≤ Δ ≤ ν` used at review is the KLV26 notation.
 - FLT02 defines the ceiling as the least of several analysis constants, so it is analysis-small
   and not choosable.
 
