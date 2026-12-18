@@ -1,11 +1,11 @@
 import GlobalizationProofs.SqpDriverInvariants
 
 /-!
-# The SQP driver transition model, P1 long push: the rule-5 consistency model (pin ef0cc6796)
+# The SQP driver transition model, P1 long push: the rule-5 consistency model (pin 907091f84)
 
 Status: **P1 long push. REVIEWED 2026-12-16 (independent review @ d1741ec25 and dc1f9c46c;
-lead check @ 0c1ffb925)** (PROCESS rule 2). Code pin `ef0cc6796` (tag `v0.2.0`).
-Lead condition 4 / PROCESS rule 5. Rebuilt in the P1 review fix round 2026-12-16 (finding 4).
+checked @ 0c1ffb925)** (PROCESS rule 2). Code pin `907091f84` (v0.2.1 release candidate; re-pinned from `ef0cc6796` (tag `v0.2.0`) on 2026-12-17, `contracts/README.md` correction 35).
+Approval condition 4 / PROCESS rule 5. Rebuilt in the P1 review fix round 2026-12-16 (finding 4).
 P2 review fix round edit (reviewed 2026-12-16, `contracts/README.md` correction 27): `cmSig.Eqb := Bool`
 (was `Unit`), every basis of the run `false`; no P1 statement or proof changes.
 
@@ -588,7 +588,7 @@ theorem cm_h_pos : cmS0.ev.h.gtR 0 ∧ cmS1.ev.h.gtR 0 ∧ cmS2.ev.h.gtR 0 ∧ c
   · rw [h2]; exact ⟨((1 / 2 : ℝ) : EReal), rfl, by exact_mod_cast (by norm_num : (0 : ℝ) < 1 / 2)⟩
   · exact ⟨((1 / 4 : ℝ) : EReal), rfl, by exact_mod_cast (by norm_num : (0 : ℝ) < 1 / 4)⟩
 
-/-- **Every evaluation is the evaluation at its own point** (lead ruling, P1 review fix round
+/-- **Every evaluation is the evaluation at its own point** (decided in the P1 review fix round
 2026-12-16, finding 4): the states' `ev` at their `x` (`0, 0, ½, ¾`), the two judged trials at
 `x + p` (`0 + 1`, `0 + ½`), the refreshed commit bundle `evC` at the committed point, and the
 restoration read-back `evr` (with `hR = h(evr)`) at `x_r = ¾`; `h = |c(x)|` throughout. -/
@@ -624,7 +624,7 @@ theorem cm_at_points :
     show rv (1 / 4) = rv _
     norm_num [cmF, cmC]
 
-/-- **Each QP step fits inside its major's radius** (lead ruling, finding 4): `‖p‖ = 1 ≤ Δ = 1`
+/-- **Each QP step fits inside its major's radius** (decided 2026-12-16, finding 4): `‖p‖ = 1 ≤ Δ = 1`
 at major 0 and `‖p‖ = ½ ≤ Δ = ½` at major 1 (both binding, `regionLimited = true`); the radius
 the dispatch reads is the major-start state's (the prelude and the build do not write it). -/
 theorem cm_step_fit :

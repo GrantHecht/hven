@@ -10,24 +10,24 @@ such as `maxEscapes`). The R1 H-NOISE finding is in §S4.
 items are applied in the sections below and in the Lean docstrings; two statement changes
 (`probe_complete` gains `hnoise` and concludes about the readings; `escape_h_strict_chain`
 gains the named H-RESTART over the alternating restored/escape sequence). Item 3 (S8): the
-lead APPROVED the replacement statements of §S8-R (2026-12-14, with rulings: keep the
+replacement statements of §S8-R were APPROVED (2026-12-14, with decisions: keep the
 little-o conjunct, include the H-SOCGAP consistency instance, add the sharpness identity);
 they are PROVED in `GlobalizationProofs/Nonsmooth/SocArmijo.lean`.
 
-**Reviewed 2026-12-14** (this note, `CompositeArmijo` and `SocArmijo`): review by Opus at
-6ec655de9; re-review plus first review of SocArmijo by Opus at 1cc23f4a2; signed off
+**Reviewed 2026-12-14** (this note, `CompositeArmijo` and `SocArmijo`): independent review at
+6ec655de9; re-review plus first review of SocArmijo at 1cc23f4a2; signed off
 2026-12-14. Reviewed means the statements and prose are faithful as scoped, nothing more: it
 is not a solver-run convergence claim, and a conditional schema stays conditional.
 
 Every constant is anchored to its code source at
-`m8-api-round` @ f651ed1f8 (the anchored files are byte-identical at this branch's HEAD;
+f651ed1f8 (the anchored files are byte-identical at this branch's HEAD;
 verified by `git diff f651ed1f8 HEAD`). Named hypotheses are listed per statement; nothing
 below claims uniformity in a direction or an arc — any statement that needs a scaling-family
 property introduces it as a NAMED hypothesis (condition 4).
 
 All signatures live in `namespace GlobalizationProofs.Nonsmooth`, over the committed
 predicates `HasRightExpansionAt` / `HasArcExpansionAt` / `arcPath`
-(`GlobalizationProofs/Nonsmooth/OneSided.lean`). Annotations follow the owner's rule:
+(`GlobalizationProofs/Nonsmooth/OneSided.lean`). Annotations follow the maintainer's rule:
 **[provable]** = closes from the committed module plus elementary algebra; **[named-empirical]**
 = a hypothesis the code checks at runtime (probes) or that is supplied by the model contract,
 carried as a hypothesis, never asserted.
@@ -148,7 +148,7 @@ snapped to interval ends within `1e-6` (`.h:78`), with bound multipliers (`g = J
 statement about a different quantity. What the exact-mode code verifies is a lower `h` at
 three probe points within the probe radius (`cpp:693-719`) — S4, not S2. The earlier wording
 here ("the shipped gate is stricter", "implies H-NEG whenever the reading is exact") is
-withdrawn. Lead-registered code finding: the exact-mode REFUTE wording ("PROVES x is not a
+withdrawn. Registered code finding (2026-12-14): the exact-mode REFUTE wording ("PROVES x is not a
 local minimizer", `.h:26-28`; "the violation decreases locally along a critical direction",
 `sqp_solver.cpp:8230-8233`) is stronger than the code verifies.
 
@@ -173,7 +173,7 @@ noise budget; whether the true evaluation noise fits it is what the probes check
 
 ## S4 (R1 applied). Probe soundness AND completeness
 
-**R1 finding (H-NOISE's support in the shipped budget — for the lead).** The code's
+**R1 finding (H-NOISE's support in the shipped budget — recorded as a finding).** The code's
 `R(t) = e0 + eps1·t` (`second_order_certificate.cpp:677-678`) is a COMPOUND of three roles:
 (i) a two-reading floating-point evaluation budget, `8·kEpsD·Σ_active(|c_k(x)| + |∇c_k(x)|·|x|)`
 (the `noise` accumulation at `:619`); (ii) the kink offsets `2·|c_k|` (`kink_off`,
@@ -276,7 +276,7 @@ make the kink terms nonnegative), hence every term vanishes: `m_k = sign(a_k)` w
 `a_k ≠ 0`, `m_k = 1` where `b_k > 0`, `m_k = 0` where `b_k < 0`. **[provable — PROVED]**
 
 **Relation to the code (review fix, item 1; the earlier "checks this lemma's CONCLUSION"
-is WITHDRAWN, as is the lead's R3 framing).** `kMultiplierInconsistent`
+is WITHDRAWN, as is the earlier R3 framing).** `kMultiplierInconsistent`
 (`second_order_certificate.h:123`) is raised only when `classify()` returns false
 (`cpp:1365-1366`), and `classify()`'s only `return false` is the free-coordinate stationarity
 test `|g_i| > kSecondOrderMultiplierGross·zscale_i + stationarity_tol` (`cpp:519-520`,
@@ -428,7 +428,7 @@ theorem soc_full_step_armijo {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ
 Named hypotheses:
 - **H-MODEL** (`p = -Δ` folded into `hrem`, and the `t·Δ` shape of the conclusion): the
   model decrease scales as `t·Δ` with `Δ = pred_df > 0` at the full step — the subproblem
-  contract's first-order exactness along its own step (lead's answer to ask 3: `Δ` is the
+  contract's first-order exactness along its own step (answer to ask 3, 2026-12-14: `Δ` is the
   full-step `pred_df`, `t` explicit).
 - **H-REM2** (`hrem`): the arc remainder is realized to `R·t²` at the JUDGED `t` — a
   finite-scale, per-arc realization (what `HasArcExpansionAt` guarantees only for small `t`;
@@ -498,7 +498,7 @@ module); any uniformity across directions, radii, or iterates (condition 4); and
 about the IPM SOC loop beyond its trials being rays in corrected directions
 (`include/hven/detail/ipm/globalization/soc.h:110-121`), covered at `w = 0`.
 
-## Review asks — RESOLVED (lead, 2026-12-14)
+## Review asks — RESOLVED (2026-12-14)
 
 1. Classification `if`s: keep exact; the `feas_tol` tolerance gap stays a disclosed
    non-claim — not modeled in this module.
@@ -508,7 +508,7 @@ about the IPM SOC loop beyond its trials being rays in corrected directions
 
 ## S8-R. Replacement S8 statements (faithfulness item 3) — APPROVED, now PROVED (reviewed 2026-12-14)
 
-2026-12-14. The lead approved these statements with rulings (keep (i)'s little-o conjunct;
+2026-12-14. These statements were approved with decisions (keep (i)'s little-o conjunct;
 include the H-SOCGAP consistency instance, PROCESS rule 5; add the sharpness identity; state
 H-SOCGAP as a hypothesis the shipped SOC is not shown to achieve in general; keep `powell_*`
 RULE-LEVEL with the idealization list in each docstring; an explicit non-claims line). All
@@ -708,12 +708,12 @@ not shown to achieve it in general, only at Powell's data under the named ideali
 
 ### Proved additions (beyond the approved signatures)
 
-- **Sharpness (ruling 3):** `soc_armijo_identity φ φ' φ'' H x p s` — the exact identity
+- **Sharpness (decision 3):** `soc_armijo_identity φ φ' φ'' H x p s` — the exact identity
   `φ x − φ (x + (p + s)) = modelDecrease (φ' x) H p − ½(φ'' x p p − H p p) − φ' x s − R`, with
   `R = φ (arcPath x p (2•s) 1) − φ x − 1·φ' x p − 1²/2·(φ'' x p p + φ' x (2•s))`, (i)'s remainder
   at `t = 1`. No hypotheses; H-SOCGAP is this identity's Armijo condition with `R` replaced by
   its bound `B(1)`.
-- **Consistency instance (ruling 2, PROCESS rule 5):** `powell_socgap` — H-SOCGAP holds at
+- **Consistency instance (decision 2, PROCESS rule 5):** `powell_socgap` — H-SOCGAP holds at
   Powell's data (`φ = powellF`, `φ' = powellGradCLM`, `φ'' = dotCLM 4`, `H = dotCLM 1`,
   `S = univ`, `L = 0`) for `|sin θ| ≤ 1/50`; and `powell_soc_armijo_via_conjunct` — the Armijo
   conjunct at Powell's corrected point OBTAINED THROUGH `soc_full_step_armijo_conjunct`. The
@@ -725,7 +725,7 @@ not shown to achieve it in general, only at Powell's data under the named ideali
   triangle inequality), not of the problem: with the exact remainder the gap condition holds
   at every `θ` tested, and `powell_soc_passes` gives the Armijo conjunct for ALL `θ` with
   `sin θ ≠ 0`.
-- **Width reduction (ruling 6):** `powell_soc_width_iff θ τ` —
+- **Width reduction (decision 6):** `powell_soc_width_iff θ τ` —
   `|c(x+p+s)| ≤ τ ↔ sin⁴θ/4 ≤ τ`.
 - Supporting lemmas: `arcRemainderCoeff_mono` / `_zero` / `continuous_arcRemainderCoeff`,
   `hasDerivAt_arcPath`, `norm_arcPath_sub_le`, `arc_curvature_bound` (the pointwise

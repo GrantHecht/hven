@@ -1,6 +1,10 @@
 # IF-2 — the filter / WB05 instantiation of the CriticalityRun skeleton: theorem statements
 
-Status: **STATEMENTS FOR REVIEW — no substantive proof has been attempted** (lead's release,
+Status (updated 2026-12-18): **statements APPROVED TO PROVE at `9c7dd8293`; PROVED (§8; the
+§9 pair, §9 addendum); REVIEWED 2026-12-14** with the IF-2 entries of
+`GlobalizationProofs/README.md` ("Criticality sign-off"; §11 carries its own review record).
+§1, §7 and the opening of §9 record the state at the time they were written. Status at
+release, as written then: **STATEMENTS FOR REVIEW — no substantive proof has been attempted** (released
 2026-12-14, on the SQ-1 hand-back review: "IF-2 is RELEASED, statements-first"). Every
 signature below type-checks against the tree at this commit via the sorry-scratch method
 (the scratch is never committed). The only committed Lean content is the green structural
@@ -14,7 +18,7 @@ methods for nonlinear programming: motivation and global convergence", SIAM J. O
 The local-convergence companion (WB05b, SIAM J. Optim. 16(1):32–48) is held in the paper
 store but NOT consumed here. No KLV26/funnel material appears in this document; the funnel
 instantiation is SQ-1 (`criticality-statements.md`). Code anchors are pinned at
-`m8-api-round` @ f651ed1f8; the IPM tree in this worktree is diff-identical to that pin.
+commit f651ed1f8; the IPM tree these statements were written against is diff-identical to that pin.
 
 ## 0. What is instantiated, what is reused (the "instantiate, don't duplicate" ledger)
 
@@ -306,7 +310,7 @@ the frequent small values — same `Filter.isBoundedUnder_of` / `liminf_le_of_fr
   An augmenting major is `.hStep` or `.restore` (`kind_dichotomy` + step 6's "otherwise
   leave the filter unchanged"); both are excluded at criticality for large k.
 
-## 4. The hypothesis list IL1–IL7 (anchors @ f651ed1f8; assert shapes for the Linux lane)
+## 4. The hypothesis list IL1–IL7 (anchors @ f651ed1f8; assert shapes for the Linux replay)
 
 Every constant is a named binder (or a named existential with positivity, where that is
 WB05's own statement shape — IL2). File = `src/ipm/ipm_solver_globalization.cpp` unless
@@ -357,7 +361,7 @@ including trials where the oracle's (9) holds — such a code h-accept is NOT an
 `HStep` (its `¬switching` clause fails), so the run-model transcription of `kind` is
 faithful only on the `θ_k ≤ θ_min` tail. θ → 0 ((51a)) makes the gate eventually inactive,
 and every §2 asymptotic statement is a tail statement — but a mid-run classified replay must
-classify by the CODE's verdict. FINDING for the lead (model-faithfulness, early majors
+classify by the CODE's verdict. FINDING (model-faithfulness, early majors
 only); not a weakened hypothesis.
 
 **F3 — the ladder cap and the commit-as-is fallback (f/h accepts and the restore trigger).**
@@ -379,7 +383,7 @@ defaults), the acceptance window lies BELOW every tested rung — the shipped de
 can neither f-accept in the window (never reaches it) nor restore per (18) (the trigger is
 exhaustion, and near-feasible entry is refused): it commits untested steps. The
 acceptance-governed asymptotics (IF2-T3/T10/T5) describe runs whose ladder is deep enough;
-at the shipped default N = 2 they stop binding once θ_k < r^N/c₆. FINDING for the lead,
+at the shipped default N = 2 they stop binding once θ_k < r^N/c₆. FINDING,
 quantified; the candidate remediations (raise N for the filter mode; or implement (18) as
 the restore trigger) are solver-side decisions, not statement weakenings.
 
@@ -442,7 +446,7 @@ bind the final/frozen-μ phase or rule-level fixed-μ runs. Cross-μ composition
 ## 6. References and labels
 
 - WB05 (global): Wächter & Biegler, SIAM J. Optim. 16(1):1–31 (2005). Held in the paper
-  store (scratchpad `papers-stage3` / `audit/papers`, text in `audit/txt2`). Displays used:
+  store (a working copy outside the repository: `papers-stage3` / `audit/papers`, text in `audit/txt2`). Displays used:
   (8), (9), (11), (12), (13), (18), (19) [up-closedness], (24), (27a)/(27b), (28), (29),
   (30), (31), (36)–(40), (42)/(43), (45)–(47), (51a)/(51b); Lemmas 1–10, Theorems 1–2,
   Remarks 1–4, 7. Consulted directly for this document; the statements transcribe its
@@ -452,14 +456,14 @@ bind the final/frozen-μ phase or rule-level fixed-μ runs. Cross-μ composition
   NOT consumed.
 - WB06 (Ipopt implementation paper, Math. Program. 106(1):25–57): the CODE's constant/display
   numbering (`sa.h`, `fa.h` cite it); used here only for the §4 constant map.
-- Code anchors pinned @ f651ed1f8; worktree `src/ipm` verified diff-identical to the pin.
+- Code anchors pinned @ f651ed1f8; the `src/ipm` tree read was verified diff-identical to the pin.
 
 ## 7. Status
 
 - Green and committed: `Wb05Cert`, `wb_crit_run_theta_tendsto` (IF2-T1), `mem_of_pair_le`.
-- Signatures type-checked, AWAITING THE LEAD'S STATEMENT REVIEW — no proof attempted:
+- Signatures type-checked, AWAITING STATEMENT REVIEW — no proof attempted:
   IF2-PM, T2, T2b, T3, T3c, T10, T5.
-- Findings F1–F9 (§5) go to the lead with the statements; F3 (ladder cap + commit-as-is +
+- Findings F1–F9 (§5) go to review with the statements; F3 (ladder cap + commit-as-is +
   exhaustion-triggered restoration) is the headline gap, the IPM analogue of SQ-1 §5's
   Δ°-floor findings.
 - After approval, the expected proof order is PM → T2b → T2 → T3 → T3c → T10 → T5, with the
@@ -467,16 +471,16 @@ bind the final/frozen-μ phase or rule-level fixed-μ runs. Cross-μ composition
 
 ---
 
-## 8. Proof push — 2026-12-14 (lead's statement review @ 9c7dd8293: APPROVED TO PROVE)
+## 8. Proof push — 2026-12-14 (statement review @ 9c7dd8293: APPROVED TO PROVE)
 
-All seven are PROVED GREEN in `GlobalizationProofs/FilterCriticality.lean`, in the ruled
+All seven are PROVED GREEN in `GlobalizationProofs/FilterCriticality.lean`, in the decided
 order PM → T2b → T2 → T3 → T3c → T10 → T5, plus three helpers (`toLS_model`,
 `cert_rpow_bound`, `switch_rpow_linear`). Audit: every one lists exactly
 `[propext, Classical.choice, Quot.sound]` (or a subset), zero `sorryAx`.
 
 ### N1 verdict (T3's switching at the last rejected rung)
 
-The lead's hlin route SUFFICED, exactly as ruled. Under `hlin`, (9)'s right side at a
+The hlin route SUFFICED, exactly as decided. Under `hlin`, (9)'s right side at a
 linear model is `(-(α·s))^{s_φ}·α^{1−s_φ} = (−s)^{s_φ}·α` (`switch_rpow_linear`, proved via
 `Real.mul_rpow` + `Real.rpow_add`), i.e. strictly increasing linear in α. The committed
 rung is an accepted f-step, so (9) holds there; `ρ = α_k/r > α_k` then inherits it by
@@ -516,10 +520,10 @@ claims nothing across μ updates.
 
 ---
 
-## 9. F3 "what the cap costs" — NEGATIVE SIGNATURE (lead's F3 confirmation, 2026-12-14)
+## 9. F3 "what the cap costs" — NEGATIVE SIGNATURE (F3 confirmed 2026-12-14)
 
-**SIGNATURE AWAITING RULING — DO NOT PROVE.** Type-checked (sorry-scratch, exit clean);
-nothing of it is committed to the Lean tree. Ruled order: written AFTER T5; the lead rules
+**SIGNATURE AWAITING DECISION — DO NOT PROVE.** Type-checked (sorry-scratch, exit clean);
+nothing of it is committed to the Lean tree. Decided order: written AFTER T5; a decision is taken
 on the statement before any proof attempt.
 
 ```lean
@@ -553,7 +557,7 @@ the remaining clauses are IL1 (`L`), IL3 (`Linear` + slope bound `M`), IL4 (gate
 the brief (stronger than ¬Tendsto); the "χ ≥ ε forever" horn is not needed when θ itself
 stalls.
 
-**Classification (lead's standing rule): RULE-LEVEL, conditional on the oracle abstraction.**
+**Classification (standing rule of 2026-12-14): RULE-LEVEL, conditional on the oracle abstraction.**
 - SHIPPED FACTS in the statement: the cap N = 2 and divisor 2 (= r = 1/2) are the shipped
   DEFAULTS (`ipm_options_fields.h:211-215`), and `commitFb` is the shipped fallback
   (ladder returns α = r^N, `NoopRecovery` answers `kAcceptAsIs`, `XSL += alpha*DXSL`
@@ -572,29 +576,29 @@ stalls.
   restoration interceptor and the θ_max machinery outside this rule), and it does not
   license any code change — it bounds what the cap costs in the oracle model.
 
-Planned witness (for the eventual proof, recorded for the ruling): constant run at
+Planned witness (for the eventual proof, recorded for the decision): constant run at
 `x = 1`, `meas x = ⟨|x|, 0⟩`-shaped θ-recursion with `trial x α = (1−α)x + 4α²` (Cθ = 4),
 `s ≡ 0` (`pred ≡ 0`, so the strict (9) never holds and (8a)/(8b) fail at rungs 1 and 1/2),
 `θmax = 6`, fallback moves to `trial(1, 1/4) = 1` — a fixed point; `ε₁ := 1/2 < θlo = 1`.
 
 ### §8 addendum (same day): review-lens clarifier
 
-Lens (a) of the lead's tranche-1 addendum, applied to this doc's own prose: "PROVED GREEN"
+Lens (a) of the tranche-1 review addendum, applied to this doc's own prose: "PROVED GREEN"
 above means proved AS STATED — every IF-2 theorem is a CONDITIONAL SCHEMA whose IL rows are
 hypotheses about the oracle run (several not code-assertable, §4); none of them is a
 solver-run or whole-system claim, and none licenses a code change. T5's docstring now
 carries this clarifier verbatim.
 
-### §9 addendum (same day): ruled PROVE — proved, with the paired positive
+### §9 addendum (same day): decided PROVE — proved, with the paired positive
 
-The lead ruled PROVE on the §9 signature, plus a paired positive showing the cap is the sole
+PROVE was decided on the §9 signature, plus a paired positive showing the cap is the sole
 cause. Both are green in `FilterCriticality.lean`: `wb_cap_cost_theta_stall_exists` (the §9
 signature verbatim) and `wb_uncapped_first_accept_on_cap_witness` (same oracle data, same
 state, same η: the uncapped factor-1/2 ladder rejects rungs 0–2 and accepts rung 3, where θ
 strictly decreases), with the shared helper `cap_rung_rejected`. Witness upgraded from §9's
 sketch to FULL SHIPPED constants (`capP`: γθ = 1e-5, γφ = 1e-8, δ = 1, sθ = 1.1, sφ = 2.3,
 θmax = 1e4 — fa.h:18-21, sa.h:13-20, :1830-1836 at θ₀ = 1; `capD`: θ = |x|, φ ≡ 0,
-trial(x,α) = (1−α)x + 4α², pred ≡ 0). Margin check the lead ordered: α = 1/8 CLEARS the
+trial(x,α) = (1−α)x + 4α², pred ≡ 0). Margin check requested at review: α = 1/8 CLEARS the
 shipped (8a) — trial θ = 7/8 + 4/64 = 15/16 = 0.9375 ≤ 0.99999 = (1 − 1e-5)·1 — while
 α = 1/4 does NOT (trial θ = 3/4 + 4/16 = 1 > 0.99999; (8b) needs 0 ≤ −1e-8). So the first
 accepting rung of the uncapped ladder is j = 3 (α = 1/8, h-type), one rung past the one the
@@ -604,7 +608,7 @@ half (Theorem 1), not the optimality half.
 
 ## 10. Fix round (faithfulness review, 2026-12-14) — IF-2 side corrections
 
-The review ruled IF-2 well calibrated; three touch-ups land here, all same-day:
+The review judged IF-2 well calibrated; three touch-ups land here, all same-day:
 
 - **Cap-cost pair, honest η**: the three cap theorems now run the SHIPPED Armijo constant
   `η = ηφ = 1e-8` (`switching_acceptance.h:13-25`) in place of the previous η = 1/2, which was
@@ -633,9 +637,9 @@ The review ruled IF-2 well calibrated; three touch-ups land here, all same-day:
 
 ## 11. P-2 — `wb_theorem2` with the IL2 certificate NON-VACUOUS (2026-12-14, reviewed 2026-12-14)
 
-**Reviewed 2026-12-14**: review by Opus at `50bb2c149`; fix round verified by the lead's diff
+**Reviewed 2026-12-14**: independent review at `50bb2c149`; fix round verified by a diff
 check at `418fcb6e7`; the R6 witness `sq1_noSub_propagates_consistent` and the ungated-ladder
-lemma were checked by the lead at statement level only. Reviewed means the statements and prose
+lemma were checked at statement level only. Reviewed means the statements and prose
 are faithful as scoped, nothing more: not a solver-run convergence claim; a conditional schema
 stays conditional. [CHANGED 2026-12-14, flag 4: the heading said "USED". On `if2Run` (all f-steps)
 `wb_theorem2` consumes the IL2 rows only inside branches the run does not realize:

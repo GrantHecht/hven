@@ -3,7 +3,7 @@ import Mathlib
 /-!
 # SF-4: non-finite rollback and width retraction — retraction soundness (sqp-rep #22)
 
-Menu entry SF-4, code pinned at `m8-api-round` @ f651ed1f8:
+Menu entry SF-4, code pinned at f651ed1f8:
 `FunnelStrategy::retract_last_judgement` (`include/hven/detail/sqp/globalization/funnel.h:441-447`),
 `note_unjudged_commit` (`:451`), the bookkeeping written by `judge`
 (`src/sqp/globalization/funnel.cpp:38-39`: `width_at_last_judge_ = width_; judged_since_ = true`

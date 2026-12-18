@@ -3,14 +3,31 @@ import QpKernelProofs.FpKernels
 /-!
 # 9c. S-FP as implemented: `certify_sigma_min` returns a true lower bound on `σ_min(A)`
 
-Code: `origin/qp-kernel` @ `a4a67e874`, `src/qp/kernel/rank_certificate.cpp` (cited `RC.cpp:L`),
-`sigma_body` (`RC.cpp:181-253`). Every computed quantity below transcribes the code's formula.
+Code: formalized against `origin/qp-kernel` @ `a4a67e874`, `src/qp/kernel/rank_certificate.cpp`
+(cited `RC.cpp:L`; every `RC.cpp` line in this file is at `a4a67e874`), `sigma_body`
+(`RC.cpp:181-253`) and `column_norms` (`RC.cpp:152-175`). Every computed quantity below transcribes
+the code's formula.
+
+**Transfer to `61aad73a5`** (there `sigma_body` is `RC.cpp:191-269` and `column_norms_body`
+`RC.cpp:162-185`). `git diff a4a67e874 61aad73a5` leaves `column_norms` unchanged and changes
+`sigma_body` only in comments and in its refusal: `!(isfinite(eta_hi) && eta_hi < 1 &&
+isfinite(xi_hi))` (`RC.cpp:245` at `a4a67e874`) becomes `!positive_finite_all({e_b, e_g, beta_f,
+g_f, eta_hi, xi_hi}) || !(eta_hi < 1)` (`RC.cpp:258` at `61aad73a5`). The new acceptance condition
+implies the old one, and every computed value, the `sigma_lo` formula and its final
+`isfinite && > 0` guard (`RC.cpp:264-266` at `61aad73a5`) are unchanged. So every certificate defined
+at `61aad73a5` is defined at `a4a67e874` with the same value, and `certify_sigma_min_sound` holds of
+the code at `61aad73a5` as well.
 
 Preconditions (as in `FpModel`): `FpEnvGuard` is active (`RC.cpp:418`: round-to-nearest, FTZ/DAZ
 clear), no overflow, every entry of `A` and `X̂` is a finite double (`finite_view`, `RC.cpp:187`),
 and the term counts passed to `Γ` are `≤ 2²⁶` — otherwise `gamma_up` returns NaN (`FO.cpp:116-118`)
 and the certificate is undefined (`RC.cpp:245`), so this hypothesis is implied by "defined" in the
 code. `α_F ≥ ‖A‖_F` is `column_norms`' contract (proved in `columnNorms_sound`).
+
+Scope: the theorems here take no no-overflow argument. They apply to the code only for executions
+in which no floating-point operation overflows, under the modelling premise stated in `FpModel`
+(that a finite binary64 result equals the unbounded-exponent one); `fl64_eq_of_finite` holds by
+unfolding and does not discharge that premise.
 -/
 
 namespace QpKernelProofs
@@ -585,7 +602,7 @@ theorem foldl_addUp_ge (L : List ℝ) : ∀ acc : ℝ,
     linarith
 
 /-- **`column_norms` is sound** (`RC.cpp:152-175`): `‖a_k‖ ≤ ν_k` and `‖A‖_F ≤ α_F` for
-`n ≤ 2²⁶` (the code requires `n < 2²⁶`). Proved (statement under review). -/
+`n ≤ 2²⁶` (the code requires `n < 2²⁶`). Proved. -/
 theorem columnNorms_sound {n m : ℕ} (A : Matrix (Fin n) (Fin m) ℝ) (hA : ∀ i k, M.rep (A i k))
     (hn : n ≤ 2 ^ 26) :
     (∀ k, √(∑ i, A i k * A i k) ≤ M.nuCol A k) ∧ frob A ≤ M.alphaF A := by
@@ -729,17 +746,22 @@ theorem sigma_core {n m : ℕ} (A : Matrix (Fin n) (Fin m) ℝ)
     _ = √(1 - ηv) * vn y := by field_simp
     _ ≤ vn (A *ᵥ w) := hAy
 
-/-- **9c. S-FP as implemented is sound** (`certify_sigma_min`, `RC.cpp:181-253`): under the
-`FpEnvGuard` preconditions and the no-overflow model, with finite double entries, term counts within
-`Γ`'s range (`m·m, n·m, n + 1 ≤ 2²⁶`, else the code is undefined by `gamma_up` = NaN), `m ≥ 1`, and
-`α_F ≥ ‖A‖_F`: if the certificate is DEFINED (`eta_hi < 1` and `sigma_lo > 0`, `RC.cpp:245-251`)
-then `σ_lo·‖w‖ ≤ ‖Aw‖` for every `w`, i.e. `σ_lo ≤ σ_min(A)`. Applies to executions with no
-floating-point overflow (`FpModel`). **Caveat — two overflow paths of the code still return a DEFINED
-certificate and are NOT covered by this theorem**: (1) the second arm of `xi_hi = min(xi_F,
+/-- **9c. S-FP as implemented is sound** (`certify_sigma_min`; `sigma_body` at `RC.cpp:181-253` @
+`a4a67e874`, and at `RC.cpp:191-269` @ `61aad73a5`, to which it transfers: module docstring): under
+the `FpEnvGuard` preconditions and the no-overflow model, with finite double entries of `X̂` (no
+hypothesis on `A`'s entries), term counts within `Γ`'s range (`m·m, n·m, n + 1 ≤ 2²⁶`, else the
+code is undefined by `gamma_up` = NaN), and `α_F ≥ ‖A‖_F`: if the certificate is DEFINED
+(`eta_hi < 1` and `sigma_lo > 0`, `RC.cpp:245-251` @ `a4a67e874`) then `σ_lo·‖w‖ ≤ ‖Aw‖` for every
+`w`, i.e. `σ_lo ≤ σ_min(A)`. `m ≥ 1` is not a hypothesis (at `m = 0` the bound is trivial). Applies
+only to executions with no floating-point overflow (`FpModel`, Scope); the theorem takes no
+no-overflow argument. **Caveat — two overflow paths of the code still return a DEFINED certificate
+and are NOT covered by this theorem**: (1) the second arm of `xi_hi = min(xi_F,
 sqrt_up(‖X‖₁-bound ×up ‖X‖_∞-bound))` overflows to `+∞` while `xi_F` stays finite, so
-`xi_hi = xi_F`; (2) the final `div_dn` overflows and returns `pred(+∞) = DBL_MAX`. Both are sound by
-monotonicity (in (1) `xi_F` alone is a valid bound, `frob_le_xiF`; in (2) the true quotient exceeds
-`DBL_MAX`), but that argument is not formalized. Proved (statement under review). -/
+`xi_hi = xi_F` — sound by monotonicity (`xi_F` alone is a valid bound, `frob_le_xiF`); (2) the final
+`div_dn` overflows and returns `pred(+∞) = DBL_MAX` — sound by monotonicity (the true quotient
+exceeds `DBL_MAX`), and the code at `61aad73a5` argues it cannot arise, since
+`xi_hi ≥ sqrt_up(η) ≈ 2⁻⁵³⁷` (`RC.cpp:261-263` @ `61aad73a5`). Both are argued, not formalized.
+Proved. -/
 theorem certify_sigma_min_sound {n m : ℕ} (A : Matrix (Fin n) (Fin m) ℝ)
     (X : Matrix (Fin m) (Fin m) ℝ) (αF : ℝ) (hX : ∀ k l, M.rep (X k l)) (hmm : m * m ≤ 2 ^ 26) (hnm : n * m ≤ 2 ^ 26)
     (hn1 : n + 1 ≤ 2 ^ 26) (hαF : frob A ≤ αF)

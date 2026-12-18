@@ -96,7 +96,7 @@ classification, what is not modelled, and the only sanctioned summary wording ar
   down-rounded `a_lo ×dn a_lo` is `−η` when `a_lo²` underflows, `T₂ < 0`, and a valid run returns
   `Φ′_hi < 0`.
 * `QpKernelProofs.Obligations` — round-5 proof obligations (PO-RANK-NEED, …).
-* `QpKernelProofs.DescentFp` — T2, floating-point part (design §5.5, the lead's 2026-12-14
+* `QpKernelProofs.DescentFp` — T2, floating-point part (design §5.5, the approved 2026-12-14
   transcription; gates the next C++ module): AXPY and Claim AX (group 15a); the line-model bounds
   `ε_g`, `ε_h`, `γ_hi`, `κ_hi`, `κ_lo` (group 15b); CERT and Theorem D-FP, modular and dense
   end-to-end, with the `α ×dn α` endpoint proved sound (group 15c); the computed step-rule inputs

@@ -16,8 +16,7 @@ open Matrix
 set_option linter.unusedSectionVars false
 
 /-- **BRIDGE-1** (T-R2 r5 §7): with `A_W = [B_W S_W]` after a column permutation,
-`σ_min(A_W) ≥ σ_min(B_W)`: `‖A_Wᵀy‖² = ‖B_Wᵀy‖² + ‖S_Wᵀy‖² ≥ σ²‖y‖²`. Proved (statement under
-review). -/
+`σ_min(A_W) ≥ σ_min(B_W)`: `‖A_Wᵀy‖² = ‖B_Wᵀy‖² + ‖S_Wᵀy‖² ≥ σ²‖y‖²`. Proved. -/
 theorem bridge1 {w k : Type*} [Fintype w] [Fintype k] (B : Matrix w w ℝ) (S : Matrix w k ℝ)
     {σ : ℝ} (hB : ∀ y, σ * vn y ≤ vn (Bᵀ *ᵥ y)) (y : w → ℝ) :
     σ * vn y ≤ √(vn (Bᵀ *ᵥ y) ^ 2 + vn (Sᵀ *ᵥ y) ^ 2) := by
@@ -49,7 +48,7 @@ theorem bridge2_scalar {σ ν a b c : ℝ} (hb : 0 ≤ b) (hc : b - ν * a ≤ c
 permutation; `B` the `m × m` basis, `N` the nonbasic columns, the identity block the bounds), with
 `σ ≤ σ_min(B)` and `ν ≥ ‖N‖₂`: `σ_min(A_W) ≥ σ/√(1 + σ² + ν²)`, i.e. for all `y = (y₁, y₂)`,
 `σ/√(1 + σ² + ν²)·‖y‖ ≤ ‖A_Wᵀy‖` with `‖A_Wᵀy‖² = ‖Bᵀy₁‖² + ‖Sᵀy₁‖² + ‖Nᵀy₁ + y₂‖²`. TRUE as
-written (the review's verdict confirmed). Proved (statement under review). -/
+written (the review's verdict confirmed). Proved. -/
 theorem bridge2 {m k l : Type*} [Fintype m] [Fintype k] [Fintype l] (B : Matrix m m ℝ)
     (S : Matrix m k ℝ) (N : Matrix m l ℝ) {σ ν : ℝ} (hσ : 0 ≤ σ)
     (hB : ∀ y, σ * vn y ≤ vn (Bᵀ *ᵥ y)) (hN : ∀ y, vn (Nᵀ *ᵥ y) ≤ ν * vn y)

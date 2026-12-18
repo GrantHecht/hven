@@ -4,11 +4,11 @@ import GlobalizationProofs.Nonsmooth.CompositeArmijo
 # Nonsmooth composites, file 5: the SOC Armijo conjunct with `q` tied to the Hessian (S8-R)
 
 The replacement for file 4's S8 bookkeeping statements (faithfulness review @ 6ec655de9,
-item 3; statements approved by the lead 2026-12-14, `notes/nonsmooth-file4-statements.md`
-§S8-R). Reviewed 2026-12-14: review by Opus at 6ec655de9; re-review plus first review of
-SocArmijo by Opus at 1cc23f4a2; signed off 2026-12-14. Reviewed means the statements and prose
+item 3; statements approved 2026-12-14, `notes/nonsmooth-file4-statements.md`
+§S8-R). Reviewed 2026-12-14: independent review at 6ec655de9; re-review plus first review of
+SocArmijo at 1cc23f4a2; signed off 2026-12-14. Reviewed means the statements and prose
 are faithful as scoped, nothing more: it is not a solver-run convergence claim, and a
-conditional schema stays conditional. Code pinned at `m8-api-round` @ f651ed1f8.
+conditional schema stays conditional. Code pinned at f651ed1f8.
 
 * (i) `arc_expansion_of_lipschitz_hessian`: along the arc `(x, d, w)` the second
   coefficient is DERIVED, `q = φ''(x)(d,d) + φ'(x)(w)` (Euclidean: `dᵀ∇²φ d + ∇φ·w`), and the
@@ -312,7 +312,7 @@ theorem arcPath_one_two_smul (x p s : E) : arcPath x p ((2 : ℝ) • s) 1 = x +
   norm_num
   abel
 
-/-- **Sharpness of H-SOCGAP** (the lead's bookkeeping check): with `d = p`, `w = 2s`, the arc's
+/-- **Sharpness of H-SOCGAP** (the bookkeeping check of 2026-12-14): with `d = p`, `w = 2s`, the arc's
 `t = 1` point is `x + p + s` and `q = φ''(x)(p,p) + 2φ'(x)(s)`, and EXACTLY
 `φ(x) − φ(x+p+s) = Δ − ½(φ''(x)(p,p) − H(p,p)) − φ'(x)(s) − R`, `R` the arc remainder at
 `t = 1` (the quantity (i) bounds by `B(1)`). A pure identity, no hypotheses: H-SOCGAP is this

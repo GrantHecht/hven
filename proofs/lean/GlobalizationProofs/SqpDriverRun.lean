@@ -1,10 +1,10 @@
 import GlobalizationProofs.SqpDriver
 
 /-!
-# The SQP driver transition model, P1 long push: `runMajor` and its graph (pin ef0cc6796)
+# The SQP driver transition model, P1 long push: `runMajor` and its graph (pin 907091f84)
 
 Status: **P1 long push. REVIEWED 2026-12-16 (independent review @ d1741ec25 and dc1f9c46c;
-lead check @ 0c1ffb925)** (PROCESS rule 2). Code pin `ef0cc6796` (tag `v0.2.0`).
+checked @ 0c1ffb925)** (PROCESS rule 2). Code pin `907091f84` (v0.2.1 release candidate; re-pinned from `ef0cc6796` (tag `v0.2.0`) on 2026-12-17, `contracts/README.md` correction 35).
 Abbreviations as in `proofs/lean/contracts/README.md`.
 
 This module gives the body of `runMajor : RunMajorSig σ` (declared in `SqpDriver.lean`, design
@@ -16,11 +16,11 @@ on a Lean theorem (`notes/sqp-driver-p1p2-statements.md` §3).
 
 ## Shape
 
-* `branch cfg a s : Br σ` is the routing if-cascade of S:8965-11909: every test is an `if` or a
+* `branch cfg a s : Br σ` is the routing if-cascade of S:9097-12080: every test is an `if` or a
   `match` on a predicate of the state and the answers, in code order. It writes nothing. A `Br`
   constructor is one leaf (one `Major` constructor) with the data the cascade selected.
 * `finish cfg a ra s : Br σ → Leaf × Outcome σ` performs the leaf's writes: the intermediate
-  states of `SqpDriver.lean` §10-§13, the caller arm S:12069-12226 (`commitState`,
+  states of `SqpDriver.lean` §10-§13, the caller arm S:12240-12401 (`commitState`,
   `stoppedState`) and, at the four restoration requesters, `restoStep` on the two sub-solve
   answers of `ra : RestoAns σ` (the restoration shell is REUSED, not re-transcribed).
 * `runMajor cfg a ra s := finish cfg a ra s (branch cfg a s)`.
@@ -88,7 +88,7 @@ theorem F1g_isSome {cfg : Cfg} {s : DState σ} {a : Ans σ} (h : F1g cfg s a) :
   obtain ⟨⟨⟨-, -, -, -, -, v, hv, -⟩, -⟩, -⟩ := h
   simp [hv]
 
-/-- `NF`'s three leaves (S:11318-11363): the floor exit T10, the feasible-point exit T11, the
+/-- `NF`'s three leaves (S:11469-11514): the floor exit T10, the feasible-point exit T11, the
 routed restoration F3. -/
 def brNF (cfg : Cfg) (s : DState σ) (a : Ans σ) (nr : NoRung) : Br σ :=
   if FloorExit cfg a.within (dispS cfg s a).ev.f (if a.qs.p.isSome then a.qs.pred else .nan) then
@@ -96,7 +96,7 @@ def brNF (cfg : Cfg) (s : DState σ) (a : Ans σ) (nr : NoRung) : Br σ :=
   else if FF cfg a.qs a.within then .t11 nr
   else .f3 nr
 
-/-- `P_route` (S:11283-11378): `RO`, then `next_rung()`; no rung or a shrink rung at the floor is
+/-- `P_route` (S:11434-11529): `RO`, then `next_rung()`; no rung or a shrink rung at the floor is
 `NF` with its sub-label, any other rung is F2, `¬RO` is T12. -/
 def brRoute (cfg : Cfg) (s : DState σ) (a : Ans σ) : Br σ :=
   if RO cfg s a then
@@ -107,13 +107,13 @@ def brRoute (cfg : Cfg) (s : DState σ) (a : Ans σ) : Br σ :=
       else .f2 r
   else .t12
 
-/-- `P_fail` (S:11158-11378): the curvature switch T9, the failure step F1, else `P_route`. -/
+/-- `P_fail` (S:11309-11529): the curvature switch T9, the failure step F1, else `P_route`. -/
 def brFail (cfg : Cfg) (s : DState σ) (a : Ans σ) : Br σ :=
   if cfg.stopPhase = true ∧ a.qs.walkOwns = true then .t9
   else if h : F1g cfg s a then .f1 (a.qs.p.get (F1g_isSome h))
   else brRoute cfg s a
 
-/-- `P_v` (S:11790-11909): the reject branch (X1, T13, X2), the restore verdict X3, the accept. -/
+/-- `P_v` (S:11954-12080): the reject branch (X1, T13, X2), the restore verdict X3, the accept. -/
 def brVerdict (cfg : Cfg) (s : DState σ) (a : Ans σ) : Br σ :=
   if (vOut cfg s a).v = .reject then
     if shrinkHitsFloor cfg.Δmin (optS cfg s a).Δ then
@@ -125,22 +125,22 @@ def brVerdict (cfg : Cfg) (s : DState σ) (a : Ans σ) : Br σ :=
     | some xC => .acc xC
     | none => .junk
 
-/-- `P_opt` (S:11380-11457): the equality-basis hand-off Z0, else `P_v`. -/
+/-- `P_opt` (S:11531-11608): the equality-basis hand-off Z0, else `P_v`. -/
 def brOpt (cfg : Cfg) (s : DState σ) (a : Ans σ) : Br σ :=
   if ZeroStep cfg (qsE a) ∧ a.eqbOn = true ∧ a.eqbSuspect = true then .z0 else brVerdict cfg s a
 
-/-- Past the elastic route: the optimal branch or the failed-QP branch (S:11158, 11380). -/
+/-- Past the elastic route: the optimal branch or the failed-QP branch (S:11309, 11531). -/
 def brPast (cfg : Cfg) (s : DState σ) (a : Ans σ) : Br σ :=
   if (qsE a).status = .optimal then brOpt cfg s a else brFail cfg s a
 
-/-- The unusable ladder (S:11031-11111): the rung E1, the feasible exit T8, the restoration E2.
+/-- The unusable ladder (S:11182-11262): the rung E1, the feasible exit T8, the restoration E2.
 `E1g` names its rung (`next_rung() = some r`), so `choose` picks the one rung there is. -/
 def brLad (cfg : Cfg) (s : DState σ) (a : Ans σ) : Br σ :=
   if h : ∃ r, E1g cfg (dispS cfg s a) a r then .e1 (Classical.choose h)
   else if FF cfg a.qs a.within ∧ a.qs.fallback = false then .t8
   else .e2
 
-/-- `P_qp` (S:10920-11117): the elastic test `Eg`; the ladder's stop poll T7, then `brLad` when
+/-- `P_qp` (S:11071-11268): the elastic test `Eg`; the ladder's stop poll T7, then `brLad` when
 the ladder is not usable; else past the route. -/
 def brQp (cfg : Cfg) (s : DState σ) (a : Ans σ) : Br σ :=
   if a.eg = true then
@@ -149,7 +149,7 @@ def brQp (cfg : Cfg) (s : DState σ) (a : Ans σ) : Br σ :=
     else brLad cfg s a
   else brPast cfg s a
 
-/-- A non-finite subproblem (S:10220-10277): the certificate T5, the rollback N2, else T6. -/
+/-- A non-finite subproblem (S:10352-10409): the certificate T5, the rollback N2, else T6. -/
 def brSub (cfg : Cfg) (s : DState σ) (a : Ans σ) : Br σ :=
   match a.hf with
   | some lam => .t5 lam
@@ -161,7 +161,7 @@ def brSub (cfg : Cfg) (s : DState σ) (a : Ans σ) : Br σ :=
       else .t6
     | none => .t6
 
-/-- The routing cascade of one major (S:8965-11909), in code order: the measurement (N1, T1), the
+/-- The routing cascade of one major (S:9097-12080), in code order: the measurement (N1, T1), the
 exit test (T3, T2/T4), the build (T5, N2, T6, T7), the dispatch (T7), then `brQp`. -/
 def branch (cfg : Cfg) (a : Ans σ) (s : DState σ) : Br σ :=
   if a.kf = true then
@@ -180,7 +180,7 @@ def branch (cfg : Cfg) (a : Ans σ) (s : DState σ) : Br σ :=
 /-! ## 2. The leaf writes and `runMajor` -/
 
 /-- E2's candidate `clamp(x + p_elastic)` when `restoration_elastic_seed` and `p_elastic ≠ 0`
-(S:10997-11012). -/
+(S:11148-11163). -/
 def candE (cfg : Cfg) (s : DState σ) (a : Ans σ) : Option (Vec σ.n) :=
   if cfg.elasticSeed = true then
     a.lad.pE.bind (fun v => if ‖v‖ = 0 then none else some (σ.clamp ((dispS cfg s a).x + v)))
@@ -276,8 +276,8 @@ def finish (cfg : Cfg) (a : Ans σ) (ra : RestoAns σ) (s : DState σ) : Br σ �
 
 /-- **`runMajor`** (design §2.1): one major as a total function of the configuration, the major's
 answers, the restoration sub-solve answers and the major-start state. The body is the routing
-cascade `branch` (S:8965-11909) followed by the leaf's writes `finish` (including the caller arm
-S:12069-12226 and, at a requester, `restoStep`). Model only: see the module docstring for what
+cascade `branch` (S:9097-12080) followed by the leaf's writes `finish` (including the caller arm
+S:12240-12401 and, at a requester, `restoStep`). Model only: see the module docstring for what
 it does not claim about the code. -/
 def runMajor : RunMajorSig σ := fun cfg a ra s => finish cfg a ra s (branch cfg a s)
 

@@ -5,9 +5,9 @@ import GlobalizationProofs.SqpCauchy
 # SQ-1 layer 3, part 1: the shared CriticalityRun skeleton and its cheap green core
 
 Menu entry SQ-1 layer 3 (`proofs/lean/notes/globalization-menu.md` §2), the criticality /
-trichotomy program, APPROVED-WITH-CONDITIONS (lead, 2026-12-14); the statement review came back
+trichotomy program, APPROVED-WITH-CONDITIONS (2026-12-14); the statement review came back
 APPROVED TO PROVE the same day with changes R1 + S1–S3, applied here and in the statements
-document. Code pinned at `m8-api-round` @ f651ed1f8. This file holds the SKELETON, the cheap
+document. Code pinned at f651ed1f8. This file holds the SKELETON, the cheap
 green core, and — as the approved proof push lands — the SQ-1 trichotomy theorems themselves;
 the reviewed signatures with hypothesis anchors live in
 `proofs/lean/notes/criticality-statements.md` (the repo stays sorry-free throughout).
@@ -18,7 +18,7 @@ decrease in place of the global QP solution), §2.3.1 (the on-acceptance radius 
 `Δ̄_TR > 0`). GT 2010 (2.24) [held] is the certificate's form (see `SqpCauchy`). The trichotomy's
 structure follows FLT02 Thm 7 (Fletcher, Leyffer & Toint, SIAM J. Optim. 13(1):44–59) as
 reported by KLV26 (KLV26 Theorem 2's proof: "follows directly from the proof of [16, Theorem 7]"
-with a notation map). The UNVERIFIED-AGAINST-SOURCE label (lead's condition 6) is LIFTED
+with a notation map). The UNVERIFIED-AGAINST-SOURCE label (approval condition 6) is LIFTED
 (2026-12-14): the faithfulness review verified the branch structure against the SIAM FLT02 PDF
 — Theorem 7 case 1 pp. 55–56, case 2 pp. 56–57 — noting that KLV26 cites "[16, Lemma 4]" for
 what is Lemma 5 in the SIAM version.
@@ -42,11 +42,11 @@ The skeleton is parameterized by an ABSTRACT per-step decrease certificate
 (`CriticalityRun.Certified`, any `C : ℝ → ℝ → ℝ → Prop` over (χ, Δ, pred)); only the SQ-1
 instantiation `Sq1Cert c₁ κH` — the `SqpCauchy.CauchyContract` in GT 2010 (2.24) form — is
 given here. The IF-2 (filter / W&B05) instantiation was HELD until the skeleton review
-(lead condition 1) and RELEASED statements-first on 2026-12-14; it lives in
+(approval condition 1) and RELEASED statements-first on 2026-12-14; it lives in
 `FilterCriticality.lean` + `notes/filter-criticality-statements.md` — nothing
 filter-specific appears below.
 
-**Branches (lead condition 2).** The FLT02-Thm-7-style argument this program proves at the
+**Branches (approval condition 2).** The FLT02-Thm-7-style argument this program proves at the
 oracle covers the branch "χ ≥ ε along an all-f tail": its cheap core is green below
 (`sq1_fTail_false`, `sq1_fTail_crit_frequently_small` — with the per-f-accept radius floor as an
 explicit hypothesis; discharging that floor from L5+L6+L7 is the long proof,
@@ -151,7 +151,7 @@ variable {X S : Type}
 /-- The induced line-search data (SF-1's `PredData.toLS` through the parent). -/
 def CritData.toLS (D : CritData X) : LSData X := D.toPredData.toLS
 
-/-- **The shared CriticalityRun skeleton** over any acceptance strategy `σ` (lead condition 1:
+/-- **The shared CriticalityRun skeleton** over any acceptance strategy `σ` (approval condition 1:
 the skeleton is strategy-generic; SQ-1 instantiates it at the funnel, IF-2's filter
 instantiation is HELD). A classified run: `seq` is the state sequence, `kind k` the
 classification of the commit from state `k`, `Δ k` the committed trial radius, and the three
@@ -205,7 +205,7 @@ def fIdx (R : CriticalityRun σ η D) : Set ℕ := {k | R.kind k = .fStep}
 def hIdx (R : CriticalityRun σ η D) : Set ℕ := {k | R.kind k = .hStep}
 
 /-- The filter of large accepted-f indices, `atTop ⊓ 𝓟 fIdx`: every liminf/limsup claim
-"along accepted f-steps" ranges over THIS filter, named in the binder (lead condition 2 — the
+"along accepted f-steps" ranges over THIS filter, named in the binder (approval condition 2 — the
 subsequence is part of the statement, never implicit). -/
 def fFilter (R : CriticalityRun σ η D) : Filter ℕ := Filter.atTop ⊓ Filter.principal R.fIdx
 
@@ -221,7 +221,7 @@ theorem fFilter_neBot_iff (R : CriticalityRun σ η D) :
     R.fFilter.NeBot ↔ ∃ᶠ k in Filter.atTop, R.kind k = .fStep :=
   Filter.frequently_iff_neBot.symm
 
-/-- **The abstract per-step decrease certificate** (lead condition 1): `C χ Δ pred` is whatever
+/-- **The abstract per-step decrease certificate** (approval condition 1): `C χ Δ pred` is whatever
 the instantiation asserts of an accepted f-step's predicted decrease, as a function of the
 criticality oracle's value, the committed radius and the committed `pred_df`. `Certified R C`:
 every accepted f-step of the classified run carries it. SQ-1's instantiation is `Sq1Cert`;
@@ -229,7 +229,7 @@ IF-2's is HELD. -/
 def Certified (R : CriticalityRun σ η D) (C : ℝ → ℝ → ℝ → Prop) : Prop :=
   ∀ k, R.kind k = .fStep → C (D.crit (R.seq k).x) (R.Δ k) (D.pred (R.seq k).x (R.Δ k))
 
-/-- **The run-level dichotomy behind the trichotomy's case split** (lead condition 2): every
+/-- **The run-level dichotomy behind the trichotomy's case split** (approval condition 2): every
 classified run has frequently-non-f majors, or an all-f tail. Nothing analytic — the formal
 fork at which the FLT02-style all-f-tail argument (`sq1_fTail_false` and the statements
 document's SQ1-T3) separates from the h-branch (`HBranchCriticality`). -/
@@ -368,7 +368,7 @@ theorem sq1_fTail_false (R : CriticalityRun σ η D) (hη : 0 < η)
 /-- **The f-branch, positive form** (green; the floor still hypothesized): along a certified
 all-f tail with committed radii bounded below and the objective bounded below, the criticality
 oracle is frequently below every `ε > 0` — and the conclusion names its subsequence in the
-binder: the frequent indices are accepted f-steps (lead condition 2). The liminf reading over
+binder: the frequent indices are accepted f-steps (approval condition 2). The liminf reading over
 the named filter `R.fFilter` is corollary SQ1-T4 of `criticality-statements.md`. -/
 theorem sq1_fTail_crit_frequently_small (R : CriticalityRun σ η D) (hη : 0 < η)
     {c₁ κH : ℝ} (hc : 0 < c₁) (hκ : 0 ≤ κH)
@@ -453,7 +453,7 @@ theorem crit_run_width_pos (R : CriticalityRun (P.strategy P.klvUpdate) η D)
 
 end FunnelRun
 
-/-- **SQ1-HB — LABELLED HYPOTHESIS, not a theorem of this tree** (lead condition 2: the h-branch
+/-- **SQ1-HB — LABELLED HYPOTHESIS, not a theorem of this tree** (approval condition 2: the h-branch
 is stated, not absorbed). The criticality content of the OTHER branch — infinitely many accepted
 h-type steps (with, in its intended use, only finitely many accepted f-steps): along the
 accepted-h subsequence (named in the binder) the criticality oracle frequently falls below every
@@ -477,10 +477,10 @@ def HBranchCriticality {σ : Strategy S} {η : ℝ} {D : CritData X}
     ∀ ε, 0 < ε → ∃ᶠ k in Filter.atTop,
       R.kind k = .hStep ∧ (D.crit (R.seq k).x < ε ∨ degenerate (R.seq k).x)
 
-/-! ## The approved proof push (lead's statement review, 2026-12-14): SQ1-T2b, T2, T3, T4, T5
+/-! ## The approved proof push (statement review, 2026-12-14): SQ1-T2b, T2, T3, T4, T5
 
-Signatures as reviewed (`criticality-statements.md` §2, post-R1/S1–S3). SQ1-T6 was ruled
-PROVE AS STATED on the hand-back review (lead, 2026-12-14) and is proved at the end of this
+Signatures as reviewed (`criticality-statements.md` §2, post-R1/S1–S3). SQ1-T6 was decided
+PROVE AS STATED on the hand-back review (2026-12-14) and is proved at the end of this
 file with its corollary SQ1-T6c. -/
 
 namespace CriticalityRun
@@ -1021,8 +1021,8 @@ theorem sq1_trichotomy_with_hb
     exact (hHB hh ε hε).mono fun k hk => Or.inr hk
   · exact (hfs ε hε).mono fun k hk => Or.inl hk
 
-/-- **SQ1-T6: the carry-forward floor — the no-reset alternative** (ruled PROVE AS STATED,
-lead 2026-12-14). Without any start-radius floor (NO L5), carry-forward alone (`hcf`: each
+/-- **SQ1-T6: the carry-forward floor — the no-reset alternative** (decided PROVE AS STATED
+2026-12-14). Without any start-radius floor (NO L5), carry-forward alone (`hcf`: each
 major's start radius is at least the previous committed radius) keeps every committed radius
 above `min(Δ_{K₀}, γ·Δacc)`, PROVIDED the run never commits below its own compatibility scale
 (`hNoSub`: `μ·h_k ≤ Δ_k`). Induction with that min as the invariant; at major `k+1` the ladder
@@ -1071,7 +1071,7 @@ theorem sq1_carry_forward_floor
     -- a committed rung never exceeds its own start: Δstart·γ^j ≤ Δstart (γ < 1)
     have hrung : Δstart (n + 1) * γ ^ j ≤ Δstart (n + 1) :=
       mul_le_of_le_one_right hΔsn.le (pow_le_one₀ hγ0.le hγ1.le)
-    -- hstart from hNoSub at k+1 + the rung bound (the lead's route; hcf NOT used here)
+    -- hstart from hNoSub at k+1 + the rung bound (the route flagged at review; hcf NOT used here)
     have hstart : μ * (curM D.toLS (R.seq (n + 1))).θ ≤ Δstart (n + 1) := by
       have h1 := hNoSub (n + 1) hn1
       rw [hΔeq] at h1

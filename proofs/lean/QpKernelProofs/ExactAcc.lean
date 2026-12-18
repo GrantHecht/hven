@@ -3,7 +3,7 @@ import Mathlib
 /-!
 # 11a–11b. Binary64 decoding and the integer `ExactAccumulator` (T6(b))
 
-Code: `origin/m8-integration` @ `8b9280332` (read in the docs worktree at the same code state),
+Code: commit `8b9280332` (read at that code state),
 `include/hven/detail/qp/walk/exact_sum.h` (`ES.h:L`) and `src/qp/walk/exact_sum.cpp` (`ES.cpp:L`).
 Everything here is integer arithmetic on `ℕ`/`ℤ`; each lemma that models a C++ integer operation
 also proves that the operation's operands stay inside the C++ type's range (`uint32_t`, `uint64_t`,

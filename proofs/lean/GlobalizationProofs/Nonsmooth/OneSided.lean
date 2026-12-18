@@ -5,7 +5,7 @@ import Mathlib
 
 The nonsmooth-composite module for SR-5 (menu entry
 `proofs/lean/notes/globalization-menu.md` §10, "NEEDS A MODEL FIRST"). Code pinned at
-`m8-api-round` @ f651ed1f8. The arc-vs-ray decision and its code evidence are
+f651ed1f8. The arc-vs-ray decision and its code evidence are
 `proofs/lean/notes/nonsmooth-arc-decision.md`: the predicate is defined along PARABOLIC ARCS
 `t ↦ x + t·d + (t²/2)·w` from the start, because the SQP SOC trial is `x + p + s` with `s`
 second order in `p` (`src/sqp/sqp_solver.cpp:11652`, `soc.h:41-48`). The judged point itself

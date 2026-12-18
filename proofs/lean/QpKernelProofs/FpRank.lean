@@ -21,8 +21,11 @@ C++: `c_hi = −0x1.bb67ae8584caap+537` before the fix, `+0x1.b6fb671752a8cp+540
 review's input) and is FIXED at `61aad73a5`. `d_lo`, `d_hi`, `s_lo`, `σ_new` are unchanged from
 `a4a67e874`.
 
-Arithmetic: `FPModel` is binary64 with UNBOUNDED exponent; these theorems apply to the code only for
-executions in which no floating-point operation overflows (`FpModel`, `FPModel.fl64`).
+Arithmetic: `FPModel` is binary64 with UNBOUNDED exponent. Scope: these theorems take no
+no-overflow argument; they apply to the code only for executions in which no floating-point
+operation overflows, under the modelling premise stated in `FpModel` (that a finite binary64 result
+equals the unbounded-exponent one — IEEE 754's definition of overflow, not a Lean theorem).
+`FPModel.fl64_eq_of_finite` holds by unfolding `fl64` and does not discharge that premise.
 
 Exact cores in coordinates (`Matrix`, `vn`), with `c*` any least-squares solution — the normal
 equations `Aᵀ(a − Ac*) = 0` (equivalently `Ac* = Pa`) — and `d* = ‖a − Ac*‖ = min_c ‖a − Ac‖`
@@ -431,7 +434,7 @@ any real), `m + 1, n ≤ 2²⁶` (`dims_ok`), `0 < σ ≤ σ_min(A)`, `κ ≥ 0`
 (`d* = ‖a − Ac*‖ = dist(a, range A)`):
 * `d_lo ≤ ‖a − Ac‖` for EVERY `c` (so `d_lo ≤ d*`), and `d* ≤ d_hi`;
 * `‖c*‖ ≤ c_hi`.
-Proved (statement under review). -/
+Proved. -/
 theorem certify_rank_sound (A : Matrix (Fin n) (Fin m) ℝ) (a : Fin n → ℝ) (ch : Fin m → ℝ)
     (ha : ∀ i, M.rep (a i)) (hch : ∀ k, M.rep (ch k))
     (hn : n ≤ 2 ^ 26) (hm : m + 1 ≤ 2 ^ 26) {σ κ αF : ℝ} (hσ : 0 < σ)
@@ -547,7 +550,7 @@ checks `d_lo > 0`, `c_hi ≥ 0` and `σ_new > 0` are not needed for this inequal
 `s_lo` or `σ_new` is trivially a lower bound): liveness filters and defence in depth. Under the
 `a4a67e874` formula, whose value could be negative, the `c_hi ≥ 0` check was LOAD-BEARING. For
 executions with no floating-point overflow.
-Proved (statement under review). -/
+Proved. -/
 theorem grow_sigma_sound {n' m' : Type*} [Fintype n'] [Fintype m'] (A : Matrix n' m' ℝ) (a : n' → ℝ)
     {σ : ℝ} (hσ : 0 < σ) (hσA : ∀ v, σ * vn v ≤ vn (A *ᵥ v)) (cs : m' → ℝ)
     (hcs : Aᵀ *ᵥ (a - A *ᵥ cs) = 0) {dlo chi : ℝ} (hd : dlo ≤ vn (a - A *ᵥ cs))
@@ -599,8 +602,9 @@ theorem grow_sigma_sound {n' m' : Type*} [Fintype n'] [Fintype m'] (A : Matrix n
         _ ≤ σ * s / √(σ ^ 2 + s ^ 2) := pencil_mono hσ.le h.le hsl
   exact (mul_le_mul_of_nonneg_right hnew (Real.sqrt_nonneg _)).trans hG
 
-/-- **R-FP ∘ G-FP**: the grown certificate computed from `certify_rank`'s outputs (intended `c_hi`)
-is a true lower bound on `σ_min([A a])`. Proved (statement under review). -/
+/-- **R-FP ∘ G-FP**: the grown certificate computed from `certify_rank`'s outputs (`cHi`, the
+`c_hi` formula shipped at `61aad73a5`) is a true lower bound on `σ_min([A a])`.
+Proved. -/
 theorem certify_rank_grow_sound (A : Matrix (Fin n) (Fin m) ℝ) (a : Fin n → ℝ) (ch : Fin m → ℝ)
     (ha : ∀ i, M.rep (a i)) (hch : ∀ k, M.rep (ch k))
     (hn : n ≤ 2 ^ 26) (hm : m + 1 ≤ 2 ^ 26) {σ κ αF : ℝ} (hσ : 0 < σ)

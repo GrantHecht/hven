@@ -1,7 +1,7 @@
 # CONTRACT SHEET — EXACT FARKAS RECHECK (`exact_sum.{h,cpp}`, `walk_engine.cpp` `farkas_exact_exceeds` / `farkas_certifies`)
 
-STATUS: group 11 — proved, STATEMENT REVIEWED (the lead's reviewed wording, faithfulness review at
-`9b02b23b6`, NO BLOCKER). Formalized against `origin/m8-integration` @ `8b9280332`
+STATUS: group 11 — proved, STATEMENT REVIEWED (the reviewed wording, faithfulness review at
+`9b02b23b6`, NO BLOCKER). Formalized against `8b9280332`
 (`exact_sum.{h,cpp}`, `walk_engine.cpp`); the shipped `ExactAccumulator` at `786a41b95` is
 identical to the formalized one. Argued from the code, NOT formalized: the dense-model/sparse-walk
 equivalence, input finiteness on a true result, the rounded filter, the floating-point `margin`,

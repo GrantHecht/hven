@@ -1,18 +1,18 @@
 # v0.2.1 IPM statements: never-commit soundness (a), inertia-free descent (b)
 
-Status: **statements APPROVED by the lead; all PROVED on branch `mac/lean-v021-ipm-targets`;
-REVIEWED 2026-12-16 (lead check @ `4a72eea70`). Lead
+Status: **statements APPROVED 2026-12-16; all PROVED on branch `mac/lean-v021-ipm-targets`;
+REVIEWED 2026-12-16 (checked @ `4a72eea70`). The
 review @ `eaedfd930` signed off subject to riders 1–4, applied as recorded in "Review riders
-(lead review @ eaedfd930)" at the end; the lead's scoped check accepted the rider-3
-generalization at `eecce0761` (statements marked `-- CHANGED, rider 3` below); first-rung change @ `4a72eea70`: REVIEWED 2026-12-16 (lead check @ `4a72eea70`) (statements
+(review @ eaedfd930)" at the end; a scoped check accepted the rider-3
+generalization at `eecce0761` (statements marked `-- CHANGED, rider 3` below); first-rung change @ `4a72eea70`: REVIEWED 2026-12-16 (checked @ `4a72eea70`) (statements
 marked `-- CHANGED, first rung` below; see "First-rung change" at the end).** Reviewed means the statements
 and prose are faithful as scoped, nothing more: not a solver-run convergence claim; a conditional
 schema stays conditional. The approved statements are proved as stated, in
 `GlobalizationProofs/IpmInertiaFree.lean` (b), `GlobalizationProofs/IpmV021Commit.lean` (a) and
-`GlobalizationProofs/IpmV021Consistency.lean` (the rule-5 consistency model). The lead's rulings
-and the source-check resolutions are recorded in "Rulings and resolutions" at the end; the map
+`GlobalizationProofs/IpmV021Consistency.lean` (the rule-5 consistency model). The decisions
+and the source-check resolutions are recorded in "Decisions and resolutions" at the end; the map
 from each statement to its `module:theorem` is in "Proved: statement → theorem". One statement
-gained a conjunct (`v021_criticality_run`, recorded there; the lead accepted it, rider 1), one
+gained a conjunct (`v021_criticality_run`, recorded there; accepted under rider 1), one
 lost an unused hypothesis (`WB_theorem1_from`'s `hup`, rider 2), and the ladder was generalized
 to rungs `αtop x · r^j` in absolute `α` (rider 3; the approved forms are the instance
 `αtop = fun _ => 1`); no statement proved false. The blocks
@@ -20,9 +20,9 @@ below abbreviate the signatures: implicit binders and repeated hypotheses are el
 `…same…`). Code anchors are at `ef0cc6796`. The v0.2.1 branch `v021-ipm-fallback` is not merged,
 so the v0.2.1 rule is modelled ABSTRACTLY and no v0.2.1 code fact is cited or claimed. Papers are
 cited by author-year and section or equation number only. WB05 = Wächter & Biegler 2005 (held).
-WB06 = Wächter & Biegler 2006, the IPOPT implementation paper (§3.9 read by the lead; the copy
+WB06 = Wächter & Biegler 2006, the IPOPT implementation paper (§3.9 read for the review; the copy
 used is outside the repo). CPLP82 = the watchdog paper (held). CZ16 = Chiang & Zavala 2016
-(preprint; read by the lead; the copy used is outside the repo).
+(preprint; read for the review; the copy used is outside the repo).
 
 ## (a) Never-commit soundness for the v0.2.1 IPM rule
 
@@ -173,9 +173,9 @@ projection, which has the same points. The approved signature also carried
 carried `hr1 : r < 1` and `hαpos`, which its three approved conclusions do not use. The proof
 adds a fourth conjunct that uses them: every restoration rejects only finitely many rungs (there
 is `N` with `α_min ≤ r^j ⇒ j < N`; `backtracking_finite`). The three approved conjuncts are
-unchanged. **The lead accepted the fourth conjunct** (rider 1, lead review @ `eaedfd930`).
+unchanged. **The fourth conjunct was accepted** (rider 1, review @ `eaedfd930`).
 
-**The WB06 §3.9 rule row (ADDED by the lead's ruling; PROVED, REVIEWED 2026-12-16).** A hypothesis on the
+**The WB06 §3.9 rule row (ADDED by decision of 2026-12-16; PROVED, REVIEWED 2026-12-16).** A hypothesis on the
 abstract rule set, named after WB06 §3.9, not a code fact. `ev k` marks commit `k` as the last of
 its μ-phase (μ is reduced after it, or the run terminates):
 
@@ -206,8 +206,8 @@ row does not discharge H-TINY.
 - `hfin` (finitely many exceptions) is THE hard hypothesis. It is gated per μ-phase, as F9 scopes
   `wb_theorem2`. It is not established for any v0.2.1 code; see the cost table. It packs H-TINY,
   H-WD-FIN and H-SOFT-FIN, so `v021_no_cycle` and `v021_theta_tendsto` are CONDITIONAL SCHEMAS
-  (the word is in their docstring titles). **H-WD-FIN stays an unproved hypothesis** (lead's
-  ruling; the lead records it as a gap on their side).
+  (the word is in their docstring titles). **H-WD-FIN stays an unproved hypothesis** (decided
+  2026-12-16; recorded as a gap on the code side).
 - `hbdd`, `hslope`, `hlin`, `hL4`: IL1, IL3, IL4, with their existing satisfiability notes
   (`notes/filter-criticality-statements.md` §4).
 - Consistency model (rule 5): DONE, `IpmV021Consistency:v021_consistent`, and
@@ -233,7 +233,7 @@ row does not discharge H-TINY.
 
 | Exception | Breaks | Survives | Replaces it |
 |---|---|---|---|
-| tiny (WB06 §3.9) | the target is not filter-tested: T1 (i), (iv) fail there, and the step is not a `RefStep`, so `wb_theorem2`'s classification fails | T1 (ii), (iii), `F0 ⊆` (filter unchanged or augmented) | H-TINY: finitely many tiny steps per phase (`v021_no_cycle`, `v021_theta_tendsto`). RESOLVED (WB06 §3.9, lead's reading): the full step `α_max` is taken when the scaled step is below `10·ε_mach`; the section says nothing about a filter test or augmentation, so both stay open in `NamedExc.tiny`; TWO CONSECUTIVE tiny steps reduce μ (or terminate with a warning when μ ≤ tol/10). So an isolated tiny step is NOT a phase boundary and H-TINY stays a hypothesis. The rule row is `IpmV021Commit:TinyRowWB06`: tiny labels are isolated within a phase (`tiny_isolated_in_phase`, `tiny_isolated_final_phase`, `tiny_count_le`), and the row does NOT imply H-TINY (`tinyRow_not_hTiny`, RULE-LEVEL) |
+| tiny (WB06 §3.9) | the target is not filter-tested: T1 (i), (iv) fail there, and the step is not a `RefStep`, so `wb_theorem2`'s classification fails | T1 (ii), (iii), `F0 ⊆` (filter unchanged or augmented) | H-TINY: finitely many tiny steps per phase (`v021_no_cycle`, `v021_theta_tendsto`). RESOLVED (WB06 §3.9, reading of 2026-12-16): the full step `α_max` is taken when the scaled step is below `10·ε_mach`; the section says nothing about a filter test or augmentation, so both stay open in `NamedExc.tiny`; TWO CONSECUTIVE tiny steps reduce μ (or terminate with a warning when μ ≤ tol/10). So an isolated tiny step is NOT a phase boundary and H-TINY stays a hypothesis. The rule row is `IpmV021Commit:TinyRowWB06`: tiny labels are isolated within a phase (`tiny_isolated_in_phase`, `tiny_isolated_final_phase`, `tiny_count_le`), and the row does NOT imply H-TINY (`tinyRow_not_hTiny`, RULE-LEVEL) |
 | watchdog relax | T1 (i), (iv) at the target | (ii), (iii) (filter unchanged) | H-WD-FIN: finitely many activations per phase. v0.2.0's machine bounds relaxed commits per activation by `M − 1` (`IpmWatchdog.window_closes`, `relax_characterized`), but activations only by the budget (`arming_consec_lb`). A macro-step lemma collapsing one episode is NOT stated |
 | watchdog revert | T1 (ii) under rollback (`shrink_not_monotone`); it repeats one earlier pair | (i) if the snapshot was a `none`-target and nothing added since arming excludes it (`filterRef_lands_admissible`); (iii) (`shrink_keeps`) | H-WD-FIN. Under v0.2.1 never-commit, IR-4's W1 caveat (the snapshot as an unaccepted drift point) disappears whenever the arming iterate is a ladder target |
 | soft restoration (filter augmented at entry) | T1 (i), (iv) at targets (a primal-dual-error test, not a filter test); `filter_aug_finite` needs membership at later augmenting sources | (ii), (iii), `F0 ⊆`. Entry augmentation forbids the entry pair afterwards when θ > 0 (`self_mem_openRegion`) | H-SOFT-FIN: finitely many soft steps per phase. Soft restoration is WB06 §3.3.2 (section number checked against a copy held outside the repo; no content of that section is relied on) |
@@ -356,7 +356,7 @@ derived bounds, with `g = ∇φ_μ` and `λ⁺ = λ + Δλ`:
 With `c = 0` and `δ_c = 0`, the shipped `dirderiv` (`ipm_solver_globalization.cpp:1043`) equals
 `∇φ_μᵀd` (`shipped_slope_identity`). Otherwise it differs by `λᵀJd`, which is IC-2's misfit.
 
-**Checked against CZ16 (RESOLVED, lead's reading of Chiang & Zavala 2016 (preprint),
+**Checked against CZ16 (RESOLVED, reading of Chiang & Zavala 2016 (preprint),
 2026-12-16).** Cited by section and equation number only:
 1. `σ = +1`: the Lagrangian is `φ_μ + λᵀc`; the stationarity is CZ16 (3a), and the system is
    CZ16 (4), `[W Jᵀ; J 0][d; λ⁺] = −[g; c]`. hven's convention agrees.
@@ -366,13 +366,13 @@ With `c = 0` and `δ_c = 0`, the shipped `dirderiv` (`ipm_solver_globalization.c
 4. CZ16 has NO `−δ_c` block, and CZ16 (28) reads `c_k`. hven's reading of the test on `J d` is
    therefore hven's DOCUMENTED DEPARTURE from CZ16, forced by `δ_c`; the docstrings of
    `inertiaFree_descent_Jd` and `deltaC_test_admits_ascent` say exactly that. The countermodel is
-   classified RULE-LEVEL. The lead confirmed it found a real defect in the PLANNED guard, whose
+   classified RULE-LEVEL. It was confirmed (2026-12-16) to have found a real defect in the PLANNED guard, whose
    plan is now repaired to read `J d` (no v0.2.1 code is cited or claimed).
 5. `dᵀd` is Euclidean over the full primal, which in hven's terms is `(x, s)`.
 6. CZ16's conclusion is on the barrier slope `g_kᵀd_k` (CZ16 (32)), with a constant from bounded
    `λ⁺`. Added as corollaries, below.
 
-**The CZ16 (32)-form corollaries (ADDED by the lead's ruling; PROVED, REVIEWED 2026-12-16).** `θ := ‖c‖₁`
+**The CZ16 (32)-form corollaries (ADDED by decision of 2026-12-16; PROVED, REVIEWED 2026-12-16).** `θ := ‖c‖₁`
 (`IpmInertiaFree:l1`), the measure the shipped line search reads
 (`src/ipm/ipm_solver_globalization.cpp:1036` @ ef0cc6796, `lpNorm<1>()` of the RHS constraint
 block). The multiplier bound is in the Hölder-dual norm, `‖λ⁺‖∞ ≤ Λ` (Mathlib's sup norm on
@@ -404,10 +404,10 @@ assumptions; nothing here does).
 - How often the test passes, and any inertia statement.
 - Floating point beyond the residuals `e₁`, `e₂`.
 
-## Proved: statement → theorem (all PROVED, 2026-12-16; REVIEWED 2026-12-16, lead check @ `4a72eea70`)
+## Proved: statement → theorem (all PROVED, 2026-12-16; REVIEWED 2026-12-16, checked @ `4a72eea70`)
 
-The rider-3 generalization (listed under rider 3 below) was accepted by the lead's scoped check
-@ `eecce0761`. First-rung change @ `4a72eea70`: REVIEWED 2026-12-16 (lead check @ `4a72eea70`)
+The rider-3 generalization (listed under rider 3 below) was accepted by a scoped check
+@ `eecce0761`. First-rung change @ `4a72eea70`: REVIEWED 2026-12-16 (checked @ `4a72eea70`)
 (listed under "First-rung change" below).
 
 (a), `GlobalizationProofs/IpmV021Commit.lean`, namespace `GlobalizationProofs.IpmV021`:
@@ -438,13 +438,13 @@ Audit: `globalization-axioms.txt` 475 → 530 entries; the 475 earlier entries a
 `axioms.txt` and `qp-kernel-axioms.txt` are cmp-identical; every entry is `propext`,
 `Classical.choice`, `Quot.sound` or a subset; no `sorryAx`.
 
-## Rulings and resolutions (lead, 2026-12-16)
+## Decisions and resolutions (2026-12-16)
 
 - Prove (a) and (b) as stated, with the additions below. Done; the one added conjunct is recorded
   above.
 - Conditional schemas carry "conditional" in their docstring titles (`v021_no_cycle`,
   `v021_theta_tendsto`, conditional on `hfin` = H-TINY, H-WD-FIN, H-SOFT-FIN). H-WD-FIN stays an
-  unproved hypothesis; the lead notes it as a gap.
+  unproved hypothesis; it is recorded as a gap.
 - No claim about v0.2.1 code; the commit rule stays abstract.
 - The rule-5 consistency model goes in, with a concrete witness: `v021_consistent`.
 - (b) CZ16 check: resolutions 1–6 under "Checked against CZ16" in (b), and the (32)-form
@@ -455,22 +455,22 @@ Audit: `globalization-axioms.txt` 475 → 530 entries; the 475 earlier entries a
   hypothesis. The rule row `TinyRowWB06` and its consequences are above.
 - Papers: author-year plus section or equation number only; no paper text and no paper file in
   the repo.
-- **θ_max is a constant of the run (lead's report, 2026-12-16; no statement change).**
+- **θ_max is a constant of the run (stated 2026-12-16; no statement change).**
   - The model takes `θ_max` (in `F_0`) as one constant along a run.
   - hven's v0.2.1 code was found not to save `θ_min`/`θ_max` in the restoration stash. After a
     return from restoration, the outer filter keeps the values derived from the nested phase's
     first θ, and that defect is being fixed.
   - hven also re-derives them at every μ event, where the 2006 IPOPT paper sets them once per
-    solve; the lead is having that settled.
+    solve; settling that was in progress on 2026-12-16.
   - So within one μ-phase, the model's constant `θ_max` matches the code only after the fix.
 
-## Review riders (lead review @ eaedfd930, 2026-12-16)
+## Review riders (review @ eaedfd930, 2026-12-16)
 
-The lead signed off `mac/lean-v021-ipm-targets` @ `eaedfd930` subject to four riders, applied in
+The review signed off `mac/lean-v021-ipm-targets` @ `eaedfd930` subject to four riders, applied in
 one commit:
 
 1. **`v021_criticality_run`'s fourth conjunct is KEPT** (restorations reject only finitely many
-   rungs). The lead accepted it; the statement is unchanged.
+   rungs). It was accepted; the statement is unchanged.
 2. **`WB_theorem1_from` drops `hup`.** Change from the approved form: the hypothesis
    `(hup : FilterParams.UpClosed (seq 0).s)` is removed, and nothing else changes. The proof never
    used it, so the theorem is now stronger (it holds from any admissible start containing `F_0`,
@@ -478,10 +478,10 @@ one commit:
    statement is unchanged. The consistency model calls only `v021_theta_tendsto` and
    `v021_no_cycle`, whose statements are unchanged, so it needs no edit.
 3. **Rung units.** At `c5193ac90` this rider was met by a caveat (the generalization was
-   estimated at ≈70–75 changed lines, over the then ≈60-line budget). The lead then lifted the cap
+   estimated at ≈70–75 changed lines, over the then ≈60-line budget). The cap was then lifted
    and asked for the generalization, which is done in the commit on top of `c5193ac90`
-   (**rider-3 generalization @ the commit on top of c5193ac90: changed statements pending the
-   lead's scoped check**):
+   (**rider-3 generalization @ the commit on top of c5193ac90: changed statements accepted by a
+   scoped check @ `eecce0761`, 2026-12-16** (the status line above)):
    - `Commit`'s rungs are `αtop x · r^j` with `αtop : X → ℝ`, in ABSOLUTE `α`
      (`trial x α = x + α d`), and `αmin` is compared in absolute `α`. So `alphaMin_le_IL2`,
      `alphaMin_pos` and the switching statements (W&B05 (9), its descent form (16), and (18))
@@ -507,7 +507,7 @@ one commit:
      (data with direction `α_max·d`, slope `α_max·gᵀd`) is not neutral. (9) read there is
      absolute (9) with `δ` replaced by `δ·α_max^{1−s_φ}`. (18) evaluated on the rescaled slope and
      converted back to absolute `α` keeps only its second term: the first, `γ_θ`, picks up
-     `α_max`, and the third, `δθ^{s_θ}/(−s)^{s_φ}`, picks up `α_max^{1−s_φ}` (the lead confirmed
+     `α_max`, and the third, `δθ^{s_θ}/(−s)^{s_φ}`, picks up `α_max^{1−s_φ}` (confirmed 2026-12-16
      that only the second term is invariant). This is also why `v021_criticality_run`, at
      `αtop ≡ 1`, applies to a ladder from `α_max < 1` only with that (9) factor.
    - Consistency model (as at `eecce0761`; the first-rung change below sets `cmαtop (1/2) = 1/8`):
@@ -516,16 +516,16 @@ one commit:
      commit 0 takes the full step at `αtop = 1/2`. `v021_consistent` gains the conjunct
      `∀ x, 0 < cmαtop x ∧ cmαtop x < 1`, and every earlier obligation still holds. Degenerate in
      that the trial `x/2` does not depend on `α`.
-4. **Soft restoration keeps the WB06 §3.3.2 citation** (the lead confirmed it). The README row for
+4. **Soft restoration keeps the WB06 §3.3.2 citation** (confirmed 2026-12-16). The README row for
    H-WD-FIN now says plainly that no bound on watchdog activations per phase is known for hven;
    that is an open item on the code side.
 
 Review status: (a), (b), the consistency model, this note and the README rows are REVIEWED
-2026-12-16 (lead check @ `4a72eea70`). Rider 2's one changed
-statement is recorded above. The lead's scoped check accepted the rider-3 generalization, the
+2026-12-16 (checked @ `4a72eea70`). Rider 2's one changed
+statement is recorded above. A scoped check accepted the rider-3 generalization, the
 `0 < αtop` hypothesis, `v021_criticality_run` pinned to `αtop ≡ 1`, and the `cmαtop` model.
 
-## First-rung change (lead's scoped check @ eecce0761; first-rung change @ `4a72eea70`: REVIEWED 2026-12-16 (lead check @ `4a72eea70`))
+## First-rung change (scoped check @ eecce0761; first-rung change @ `4a72eea70`: REVIEWED 2026-12-16 (checked @ `4a72eea70`))
 
 **The change.** The first rung is exempt from `α_min`. The published ladder tests the first
 trial `α = αtop x` and compares with `α_min` only after a rejection. With `αtop < 1`,
@@ -539,7 +539,7 @@ committing an accepted first trial, and `restore`'s `hrej` was vacuous. Now:
   restoration's `hrej` is passed through unchanged), and it implies `wb_theorem2`'s IL6R form
   by `Or.inr`. The fourth conjunct (finitely many rejected rungs above `α_min`) is unchanged.
 
-**The lead's expectations, checked by building.** Both held. `v021_T1`, `v021_no_cycle` and
+**The expectations stated at review, checked by building.** Both held. `v021_T1`, `v021_no_cycle` and
 `v021_theta_tendsto` (and `commit_none_ref`, `commit_shape_step`, `commit_mono_step`) build
 unchanged: they discard `hmin`. `v021_criticality_run` builds with its proof unchanged: the new
 `hrej` implies the old one, and in fact it is passed through to the strengthened IL6R as is.
@@ -551,10 +551,10 @@ gains the conjunct `cmαtop (cmSeq 4).x < cmαmin (cmSeq 4).x`. The ladder commi
 points `x ≤ 1/16`) keep `αtop = 1/2 ≥ α_min = 1/4` and use `hmin`'s right disjunct;
 `cm_alphaMin_le` gains `x ≠ 1/2`. NOT exercised: a first-rung ACCEPT with `α_min > αtop`.
 
-**A code defect, as the lead reports it** (not a claim about code read here). The lead reports
+**A code defect, as stated on 2026-12-16** (not a claim about code read here). It was stated
 that the units note found a defect: under the new line search, hven evaluates WB06 (19) and (23)
 (the switching condition and α_min; W&B05 (9) and (18)) in `α/α_max` units, which makes the left
-side of (19) too small by `α_max^{s_φ−1}`. The lead
-reports it is being fixed to absolute `α`. So the absolute-units model here is the right target,
+side of (19) too small by `α_max^{s_φ−1}`. A fix to
+absolute `α` was stated to be in progress. So the absolute-units model here is the right target,
 and the code will not match it until that fix lands.
 

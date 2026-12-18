@@ -3,7 +3,7 @@ import Mathlib
 /-!
 # SR-3, SR-4, SR-6: the restoration subsystem's guards — entry rule, stall window, hand-back
 
-Code pinned at `m8-api-round` @ f651ed1f8.
+Code pinned at f651ed1f8.
 
 ## SR-3 — the entry rule (`restoration_entry_admissible`, `restoration.h:129-132`)
 

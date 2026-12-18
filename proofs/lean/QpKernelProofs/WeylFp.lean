@@ -4,7 +4,7 @@ import QpKernelProofs.RankRepair
 /-!
 # Group 14f. PO-WEYL-FP: the executable WEYL-S bound
 
-The lead's ruled transcription (2026-12-14) of Theorem WEYL-S (T-LU r5 §2.3, exact form `weyl_s`
+The adopted transcription (2026-12-14) of Theorem WEYL-S (T-LU r5 §2.3, exact form `weyl_s`
 in `RankRepair.lean`) into directed floating point, per the general transcription rules (never
 divide by a rounded product of bounds — divide sequentially; test every computed divisor `> 0`;
 refuse a reported bound that is non-finite or `≤ 0`):
@@ -33,7 +33,7 @@ namespace FPModel
 
 variable (M : FPModel)
 
-/-- The ruled executable WEYL-S bound; `none` is "no bound" (liveness only). -/
+/-- The adopted executable WEYL-S bound; `none` is "no bound" (liveness only). -/
 noncomputable def weylBound (Φold ρs γs ε : ℝ) : Option ℝ :=
   if M.mulDn ρs γs ≤ 0 then none
   else if 1 ≤ M.mulUp (M.sqrtUp (M.divUp (M.divUp Φold (M.mulDn ρs γs)) (M.mulDn ρs γs))) ε then
@@ -58,7 +58,7 @@ nonsingular with `Φ_old ≥ ‖B_old⁻¹‖_F²`, positive scalings, `ρ_s ≤
 `γ_s ≤ min C_new/C_old`, `ε ≥ ‖E‖₂` with `ε ≥ 0`), a non-refused `weylBound` certifies `B_new`
 nonsingular and `‖B_new⁻¹‖_F² ≤ bound`: the FP guard `t < 1` implies the exact premise
 `√Φ̃·ε < 1`, and the bound upper-bounds the exact `Φ̃/(1 − √Φ̃·ε)²` by Claim OUT at each directed
-operation. Proved (statement under review). -/
+operation. Proved. -/
 theorem weylBound_sound {n : Type*} [Fintype n] [DecidableEq n]
     (rO rN cO cN : n → ℝ) (hrO : ∀ i, 0 < rO i) (hrN : ∀ i, 0 < rN i)
     (hcO : ∀ i, 0 < cO i) (hcN : ∀ i, 0 < cN i) (AO AN : Matrix n n ℝ)

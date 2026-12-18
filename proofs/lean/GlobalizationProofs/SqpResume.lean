@@ -4,7 +4,7 @@ import GlobalizationProofs.FunnelConvergence
 # hven SQP's restoration resume, as the code does it
 
 This module models hven SQP's restoration resume clause by clause; every clause cites the code it
-transcribes. Citations are to the hven tree at `m8-api-round` @ f651ed1f8 (re-anchored
+transcribes. Citations are to the hven tree at f651ed1f8 (re-anchored
 2026-12-14 from the earlier pin a1bcf9a30; see the ANCHOR-DRIFT note below), read from the commit
 itself (`git show f651ed1f8:<path>`; `src/sqp/sqp_solver.cpp` unless another file is named). It
 replaces, as the model of hven, the candidate-relative relation

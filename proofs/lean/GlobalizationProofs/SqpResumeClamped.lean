@@ -3,8 +3,7 @@ import GlobalizationProofs.SqpResume
 /-!
 # SR-1: the CLAMPED resume re-base (the conform candidate), and what the shipped form lacks
 
-Menu entry SR-1 (`proofs/lean/notes/globalization-menu.md` §3), code pinned at `m8-api-round`
-@ f651ed1f8. The menu's recommendation is CONFORM (clamp) + PROVE the clamped form: hven's
+Menu entry SR-1 (`proofs/lean/notes/globalization-menu.md` §3), code pinned at f651ed1f8. The menu's recommendation is CONFORM (clamp) + PROVE the clamped form: hven's
 watchdog exit already clamps its re-base argument —
 `resume_from_restoration(std::min(violation_l1, width))`, `src/sqp/sqp_solver.cpp:9706-9708` —
 while the restoration resume re-bases UNCLAMPED (`src/sqp/globalization/funnel.cpp:129`, called
@@ -31,7 +30,7 @@ requesting iterate with `h_e > τ/κ_r` (`= 10τ` at default): pointwise
 from inside the funnel, membership is invariant and no transition widens — so a widening resume
 is reachable ONLY through a transition outside that set (code: warm full-step accepts,
 `funnel.cpp:58-60` — SF-3's armed mode — the watchdog restore, or unjudged zero-step commits;
-README model–code item 16). (iii) resumes are capped per solve (`max_restoration_entries = 10`,
+README model–code item 16; this list is incomplete, corrected 2026-12-18 in K3 below). (iii) resumes are capped per solve (`max_restoration_entries = 10`,
 `include/hven/sqp/sqp_options.h:544`; entry rule `restoration.h:129-132`, applied
 `sqp_solver.cpp:7214-7222`): the capped run-level outcomes are
 `SqpResume.sqp_capped_resume_outcome_of_reference_steps` /
@@ -73,10 +72,19 @@ K2. For `clamped_capped_theorem1`: every accepted transition of the modelled run
     step or a (clamped) resume, resumes counted against `max_restoration_entries = 10`; warm
     full-step accepts, the watchdog restore and unjudged zero-step commits are outside this run
     relation (model–code item 16) — as for the shipped-form conditional theorems.
-K3. For `reduction_run_never_widens` read against the driver: a widening resume therefore
-    requires the requesting iterate to have left the funnel through one of the transitions in
-    K2 — the reachability identification "h_e > 10τ only via SF-3's armed mode" is this lemma
-    plus item 16's enumeration of the non-reference commit routes.
+K3. For `reduction_run_never_widens` read against the driver: a widening resume needs a
+    transition outside {reference steps, reduction-arm resumes}, this lemma's run relation; in
+    the driver these are exactly the classes {seed, wdRestore, boxProject, fullStep, zeroStep},
+    undone commits, AND feasibility-arm resumes that fail the reduction inequality. The
+    reachability identification of a widening resume is this lemma plus that enumeration
+    (`SqpDriverSr2`'s class table and `sr2_major`; item 16).
+    CONTENT CORRECTION, 2026-12-18 (reviewed in P4; `sqp-driver-p3p5-statements.md` §2.6): this
+    item read "requires the requesting iterate to have left the funnel through one of the
+    transitions in K2" (warm full-step accepts, the watchdog restore, unjudged zero-step
+    commits), with the identification "h_e > 10τ only via SF-3's armed mode". That list omitted
+    the feasibility-arm resume: its gate reads the inf-norm feasibility, its re-base the l1 `h_r`,
+    so `h_r > τ` is possible, and such a resume widens and leaves the resumed point outside
+    (`resumeStep_widens`, `SqpDriverSr2`). Text only; no statement changed.
 
 SR-2 status under these results: CONDITIONALLY closed — `clamped_capped_theorem1` and the
 existing capped theorems cover both arms UNDER K2 (every accepted transition a reference step
@@ -190,9 +198,12 @@ theorem clamped_capped_theorem1 (η : ℝ) (D : LSData X) (hη : 0 < η) {O : Re
 reference steps and gated reduction resumes (`h_r ≤ κr·h_e`, `0 ≤ κr < 1`) started inside the
 funnel: every iterate keeps membership AND no transition ever widens the width. Hence a widening
 resume (`gate_widen_iff`: possible only at `h_e > τ/κr`, `= 10τ` at the default `κr = 0.1`) is
-reachable only through a transition OUTSIDE this set — in the driver, a warm full-step accept
-(SF-3's armed mode), the watchdog restore, or an unjudged zero-step commit (code hypothesis
-K3). -/
+reachable only through a transition OUTSIDE this set — in the driver, the classes {seed,
+wdRestore, boxProject, fullStep, zeroStep}, an undone commit, or a feasibility-arm resume that
+fails the reduction inequality (code hypothesis K3). Content correction, 2026-12-18: this list
+read "a warm full-step accept (SF-3's armed mode), the watchdog restore, or an unjudged zero-step
+commit" and omitted the feasibility-arm resume, which widens when `h_r > τ` (`resumeStep_widens`,
+`SqpDriverSr2`). -/
 theorem reduction_run_never_widens (η : ℝ) (D : LSData X) {κr : ℝ} (hκr0 : 0 ≤ κr)
     (hκr1 : κr < 1) {seq : ℕ → St X ℝ}
     (hstep : ∀ k, RefStep (P.strategy P.klvUpdate) η D (seq k) (seq (k + 1)) ∨

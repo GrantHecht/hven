@@ -10,7 +10,7 @@ PO-1(a) (r5 proof obligations): given computed `π̂_p`, `ŷ = fl(Sᵀπ̂_p)`, 
 `λ′_lo` from `λ_lo` and the readings is a lower bound of Theorem CONG/MS78(22)'s
 `λ′ = λ/(1 + ‖y + e_q‖)²` (exact core `swap_lambda`, `Transitions.lean`).
 
-The transcription follows the lead's general rules (2026-12-14), which are binding on every FP
+The transcription follows the general transcription rules (2026-12-14), which are binding on every FP
 procedure: the design text's single division by the up-rounded square `(·)²up` is replaced by
 SEQUENTIAL down-rounded division by the up-rounded denominator `D := 1 +up (‖ŷ + e_q‖_hi +up e_y)`
 (rule (i): no bound is ever divided by a rounded product of bounds), so
@@ -33,7 +33,7 @@ open Matrix
 set_option linter.unusedSectionVars false
 
 /-- The `ν_S·β·ρ_π` propagation piece of `e_y`: with `π_p := B⁻ᵀe_p` the true dual direction and
-`π̂_p` any computed one, `‖Sᵀπ_p − Sᵀπ̂_p‖ ≤ ν_S·(β·ρ_π)`. Proved (statement under review). -/
+`π̂_p` any computed one, `‖Sᵀπ_p − Sᵀπ̂_p‖ ≤ ν_S·(β·ρ_π)`. Proved. -/
 theorem cong_err {m' k : Type*} [Fintype m'] [Fintype k] [DecidableEq m']
     (S : Matrix m' k ℝ) (B : Matrix m' m' ℝ) (hB : IsUnit B.det) (p : m') (πh : m' → ℝ)
     {νS β ρπ : ℝ} (hνS0 : 0 ≤ νS) (hβ0 : 0 ≤ β)
@@ -68,7 +68,7 @@ namespace FPModel
 
 variable (M : FPModel)
 
-/-- The ruled CONG-FP denominator `D := 1 +up (‖ŷ + e_q‖_hi +up e_y)` and value
+/-- The adopted CONG-FP denominator `D := 1 +up (‖ŷ + e_q‖_hi +up e_y)` and value
 `λ′_lo := (λ_lo /dn D) /dn D` (sequential division, rule (i)). [CHANGED 2026-12-14, G16 review:
 docstring only] `congLam` is TOTAL: it does not model the binding `λ_lo < 0 ⇒ UNDEFINED`
 refusal (errata G17). The refusal is the CALLER's guard — every theorem consuming `congLam`
@@ -79,7 +79,7 @@ noncomputable def congLam (lamlo zhi ey : ℝ) : ℝ :=
 
 /-- **CONG-FP, the scalar bound**: on valid readings (`λ_lo ≤ λ` with the ADDED `0 ≤ λ_lo`,
 `‖y − ŷ‖ ≤ e_y`, `‖ŷ + e_q‖ ≤ z_hi`), the computed `λ′_lo` is a lower bound of the exact
-`λ/(1 + ‖y + e_q‖)²`. Proved (statement under review). -/
+`λ/(1 + ‖y + e_q‖)²`. Proved. -/
 theorem congLam_le {k : Type*} [Fintype k] [DecidableEq k] {lam lamlo : ℝ}
     (hlam0 : 0 ≤ lamlo) (hlamle : lamlo ≤ lam) (y yh : k → ℝ) (q : k)
     {ey zhi : ℝ} (hey : vn (y - yh) ≤ ey) (hz : vn (yh + Pi.single q 1) ≤ zhi) :
@@ -115,7 +115,7 @@ theorem congLam_le {k : Type*} [Fintype k] [DecidableEq k] {lam lamlo : ℝ}
 /-- **CONG-FP against the exact core** (`swap_lambda`, MS78 (22)): under Theorem CONG's exact
 hypotheses (`λ ≥ 0` a valid curvature bound for `M_s`, pivot `y_q ≠ 0`) and the FP readings, the
 computed `λ′_lo` is a valid curvature bound for the swapped reduced Hessian
-`(G⁻¹)ᵀM_sG⁻¹`-form `GᵀM_sG` with `G = msG y q`. Proved (statement under review). -/
+`(G⁻¹)ᵀM_sG⁻¹`-form `GᵀM_sG` with `G = msG y q`. Proved. -/
 theorem cong_fp_sound {k : Type*} [Fintype k] [DecidableEq k] (Ms : Matrix k k ℝ)
     {lam lamlo : ℝ} (hlam0 : 0 ≤ lamlo) (hlamle : lamlo ≤ lam)
     (hM : ∀ v, lam * (v ⬝ᵥ v) ≤ v ⬝ᵥ (Ms *ᵥ v)) (y yh : k → ℝ) (q : k) (hq : y q ≠ 0)
@@ -133,7 +133,7 @@ theorem cong_fp_sound {k : Type*} [Fintype k] [DecidableEq k] (Ms : Matrix k k �
 PO-1(a)'s "Given computed `π̂_p`, `ŷ = fl(Sᵀπ̂_p)`, residual bound `ρ_π ≥ ‖Bᵀπ̂_p − e_p‖`,
 `β ≥ ‖B⁻¹‖₂`, `ν_S ≥ ‖S‖₂: with `e_y := ν_S·β·ρ_π + E_dot` …". Group 14k took the TOTAL error
 `‖y − ŷ‖ ≤ e_y` as one hypothesis; here `e_y` is CONSTRUCTED from the design's two stated
-pieces, in outward arithmetic per the lead's transcription rules (only up-rounded multiplies and
+pieces, in outward arithmetic per the general transcription rules (only up-rounded multiplies and
 adds of non-negative readings — no division, no down-rounding, so none of the refuted shapes can
 arise):
 
@@ -198,8 +198,7 @@ theorem sumUpList_ge (L : List ℝ) : L.sum ≤ M.sumUpList L := by
 
 /-- BK-DOT packaged over `FPModel`: a plain serial `K`-term dot (`dotFl`) errs by at most
 `E_dot(K, P)` for any `P ≥ Σ|a_k·b_k|`, `K ≤ 2²⁶` (`dotFl_err` + the `eDot` formula; the
-`FPModelR` packaging of group 15b is the same statement over the extended model). Proved
-(statement under review). -/
+`FPModelR` packaging of group 15b is the same statement over the extended model). Proved. -/
 theorem dotFl_err_le_eDot {K : ℕ} (hK : K ≤ 2 ^ 26) (a b : Fin K → ℝ) {P : ℝ}
     (hP : ∑ k, |a k * b k| ≤ P) :
     |M.dotFl a b - ∑ k, a k * b k| ≤ M.eDot K P := by
@@ -228,7 +227,7 @@ noncomputable def congEy {kN : ℕ} (νS β ρπ : ℝ) (eh : Fin kN → ℝ) : 
 /-- **The constructed `e_y` is a valid total error bound**: `‖y − ŷ‖ ≤ e_y` for the true
 `y = Sᵀπ_p` (`π_p = B⁻ᵀe_p`) and ANY computed `ŷ` whose componentwise distance to `Sᵀπ̂_p` is
 bounded by `ê` — the design's two pieces, propagation (`cong_err`) plus `E_dot`, composed.
-Proved (statement under review). -/
+Proved. -/
 theorem congEy_ge {mN kN : ℕ} (S : Matrix (Fin mN) (Fin kN) ℝ) (B : Matrix (Fin mN) (Fin mN) ℝ)
     (hB : IsUnit B.det) (p : Fin mN) (πh : Fin mN → ℝ) (yh eh : Fin kN → ℝ)
     {νS β ρπ : ℝ} (hνS0 : 0 ≤ νS) (hβ0 : 0 ≤ β)
@@ -267,7 +266,7 @@ theorem congEy_ge {mN kN : ℕ} (S : Matrix (Fin mN) (Fin kN) ℝ) (B : Matrix (
 
 /-- **CONG-FP, the constructed executable obligation** (PO-1(a) with `e_y` built, group 16b):
 with `ŷ_i := fl((Sᵀπ̂_p)_i)` the plain serial dots and
-`e_y := (ν_S ×up β) ×up ρ_π +up Σup_i E_dot(m, P_i)`, the computed `λ′_lo` (group 14k's ruled
+`e_y := (ν_S ×up β) ×up ρ_π +up Σup_i E_dot(m, P_i)`, the computed `λ′_lo` (group 14k's adopted
 sequential form) is a valid curvature bound for the swapped `GᵀM_sG`, `G = msG y q`,
 `y = Sᵀ(B⁻ᵀe_p)`. No residual `e_y` hypothesis remains.
 
@@ -294,8 +293,7 @@ remaining hypothesis (the review's table):
   concrete implementation stores `fl(ŷ_q + 1)` — `cong_fp_constructed_stored` (group 16c)
   replaces `hz` by a reading of the STORED vector with the proposed enclosure `congZhi`.
 * `x` — the universal test vector, not a premise.
-Consistency model: `cong_fp_constructed_consistent` (`G16Models.lean`). Proved (statement under
-review). -/
+Consistency model: `cong_fp_constructed_consistent` (`G16Models.lean`). Proved. -/
 theorem cong_fp_constructed {mN kN : ℕ} (hm : mN ≤ 2 ^ 26)
     (S : Matrix (Fin mN) (Fin kN) ℝ) (B : Matrix (Fin mN) (Fin mN) ℝ) (hB : IsUnit B.det)
     (p : Fin mN) (πh : Fin mN → ℝ) (P : Fin kN → ℝ)
@@ -335,7 +333,7 @@ enclosure, from the model's `fl_err` alone (no representability needed),
 `η = 2⁻¹⁰⁷⁴` are exact binary64 constants. -/
 
 /-- One rounding, enclosed relative to the COMPUTED value: `|fl(x) − x| ≤ 2u·|fl(x)| + η`, from
-`fl_err` (`u ≤ ½`). Proved (statement under review). -/
+`fl_err` (`u ≤ ½`). Proved. -/
 theorem fl_err_computed (x : ℝ) : |M.fl x - x| ≤ 2 * M.u * |M.fl x| + M.η := by
   have h1 := M.fl_err x
   have hx : |x| ≤ |M.fl x| + |M.fl x - x| := by
@@ -350,7 +348,7 @@ theorem fl_err_computed (x : ℝ) : |M.fl x - x| ≤ 2 * M.u * |M.fl x| + M.η :
   nlinarith
 
 /-- The stored vector `w` (`ŷ` with entry `q` replaced by `fl(ŷ_q + 1)`) differs from the exact
-`ŷ + e_q` only at `q`: `‖ŷ + e_q‖ ≤ ‖w‖ + 2u·|w_q| + η`. Proved (statement under review). -/
+`ŷ + e_q` only at `q`: `‖ŷ + e_q‖ ≤ ‖w‖ + 2u·|w_q| + η`. Proved. -/
 theorem vn_add_single_le_stored {k : Type*} [Fintype k] [DecidableEq k] (yh : k → ℝ) (q : k) :
     vn (yh + Pi.single q 1) ≤
       vn (Function.update yh q (M.fl (yh q + 1))) + (2 * M.u * |M.fl (yh q + 1)| + M.η) := by
@@ -380,7 +378,7 @@ theorem vn_add_single_le_stored {k : Type*} [Fintype k] [DecidableEq k] (yh : k 
 `z_hi := z_w +up ((2u ×up |w_q|) +up η)`. -/
 noncomputable def congZhi (zw wq : ℝ) : ℝ := M.addUp zw (M.addUp (M.mulUp (2 * M.u) |wq|) M.η)
 
-/-- `congZhi` encloses the exact `‖ŷ + e_q‖`. Proved (statement under review). -/
+/-- `congZhi` encloses the exact `‖ŷ + e_q‖`. Proved. -/
 theorem congZhi_ge {k : Type*} [Fintype k] [DecidableEq k] (yh : k → ℝ) (q : k) {zw : ℝ}
     (hzw : vn (Function.update yh q (M.fl (yh q + 1))) ≤ zw) :
     vn (yh + Pi.single q 1) ≤ M.congZhi zw (M.fl (yh q + 1)) := by
@@ -397,7 +395,7 @@ STORED vector `w` (`ŷ_q` replaced by `fl(ŷ_q + 1)`), and `z_hi := congZhi z_w 
 `nrm2_hi(w)` qualifies as `z_w` by `nrm2_sound`. Hypotheses otherwise exactly
 `cong_fp_constructed`'s (see the table there; `hzw` is an ANALYTIC READING INVARIANT). CONDITIONAL
 SCHEMA: no C++ procedure is covered. Consistency model: `cong_fp_constructed_stored_consistent`
-(`G16Models.lean`). Proved (statement under review). -/
+(`G16Models.lean`). Proved. -/
 theorem cong_fp_constructed_stored {mN kN : ℕ} (hm : mN ≤ 2 ^ 26)
     (S : Matrix (Fin mN) (Fin kN) ℝ) (B : Matrix (Fin mN) (Fin mN) ℝ) (hB : IsUnit B.det)
     (p : Fin mN) (πh : Fin mN → ℝ) (P : Fin kN → ℝ)

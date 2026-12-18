@@ -3,7 +3,7 @@ import Mathlib
 /-!
 # IR-5: condensed l1 restoration — the block-elimination step identity (ipm-rep #37 / C.8)
 
-Code pinned at `m8-api-round` @ f651ed1f8:
+Code pinned at f651ed1f8:
 `include/hven/detail/ipm/globalization/l1_restoration.h:60-125` (the reformulation and the
 disclosed deviations (a)–(f)); `src/ipm/ipm_solver_globalization.cpp:2628-2633`
 (`update_pivots`: pivot = `n/z_n + p/z_p`), `:2708-2726` (`condensed_residuals`:
@@ -44,7 +44,7 @@ scalar per-row identity IS the block identity. Proved, in exact arithmetic:
   trajectories also differ through initialization, barrier schedules, regularization, line
   search and the documented restoration deviations, on top of floating-point (the conditioning
   asymmetry in deviation (a), the pivot growing like 1/μ). STEENBRD stays empirical and gates
-  the M8 decision.
+  the 0.2.0 decision.
 
 ## Code hypotheses
 

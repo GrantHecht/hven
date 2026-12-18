@@ -3,10 +3,10 @@ import QpKernelProofs.FpModel
 /-!
 # Group 14c. Rung r1's corrected FP conversion `Φ_hi := (m /up σ) /up σ`
 
-T-LU r4 §3 rung r1 converts a certified `σ_lo^{r1} ≤ σ_min(B)` into `Φ_hi ≥ ‖B⁻¹‖_F²`. The lead's
-design sweep (ruling 2026-12-14) found the original shape `m /up (σ_lo^{r1})²` SUSPECT — a divisor
+T-LU r4 §3 rung r1 converts a certified `σ_lo^{r1} ≤ σ_min(B)` into `Φ_hi ≥ ‖B⁻¹‖_F²`. The
+design sweep (2026-12-14) found the original shape `m /up (σ_lo^{r1})²` SUSPECT — a divisor
 that is a rounded square of a lower bound, the FROB-TRACK-FP/`c_hi` defect pattern — and PO-L1's
-`σ_lo^{r1} := 1/up(ℓ·υ) −dn ε_E` can be `≤ 0` on an overflow path with no guard. The ruling:
+`σ_lo^{r1} := 1/up(ℓ·υ) −dn ε_E` can be `≤ 0` on an overflow path with no guard. The decision:
 `σ_lo^{r1}` is DEFINED only if finite and `> 0` (an overflowing `ℓ·υ`, or `σ_lo^{r1} ≤ 0` after
 the `−dn ε_E`, FAILs the rung to UNRESOLVED, liveness only), and the conversion is
 `Φ_hi := (m /up σ) /up σ`, refused if non-finite or `≤ 0` — sequential up-rounded division by the
@@ -14,7 +14,7 @@ positive lower bound, per the general transcription rule (never divide by a roun
 bounds; test every computed-lower-bound divisor `> 0` before use).
 
 Only the conversion is formalized here; the exact part of PO-L1 (the factor bound itself) stays
-open by ruling. The finiteness refusals have no counterpart in the no-overflow model
+open by decision. The finiteness refusals have no counterpart in the no-overflow model
 (`FpModel.lean` module docstring); the `≤ 0` refusals are the `if` guards of `r1Convert`. As
 everywhere in groups 9–14, the theorems cover executions in which no floating-point operation
 overflows.
@@ -41,8 +41,8 @@ namespace FPModel
 
 variable (M : FPModel)
 
-/-- Rung r1's corrected conversion (lead ruling 2026-12-14): `Φ_hi := (m /up σ) /up σ`, refused
-(`none`, liveness only) when `σ ≤ 0` or when the result is `≤ 0`; the ruling's non-finiteness
+/-- Rung r1's corrected conversion (decided 2026-12-14): `Φ_hi := (m /up σ) /up σ`, refused
+(`none`, liveness only) when `σ ≤ 0` or when the result is `≤ 0`; the decision's non-finiteness
 refusals are outside the no-overflow model. -/
 noncomputable def r1Convert (m : ℕ) (σ : ℝ) : Option ℝ :=
   if σ ≤ 0 then none
@@ -53,8 +53,7 @@ noncomputable def r1Convert (m : ℕ) (σ : ℝ) : Option ℝ :=
 of `B` (positivity is the conversion's own guard) and the conversion does not refuse, then `B` is
 nonsingular and the returned `Φ_hi ≥ ‖B⁻¹‖_F²` — through `σ²‖B⁻¹‖_F² ≤ m`
 (`sq_mul_frobSq_inv_le`, the `√m` looseness bound), then two sequential up-rounded divisions by
-the positive `σ` (Claim OUT twice; the quotient is an upper bound of `m/σ²`). Proved (statement
-under review). -/
+the positive `σ` (Claim OUT twice; the quotient is an upper bound of `m/σ²`). Proved. -/
 theorem r1Convert_sound {n : Type*} [Fintype n] [DecidableEq n] (B : Matrix n n ℝ) {σ Φ : ℝ}
     (hσ : ∀ v, σ * vn v ≤ vn (B *ᵥ v))
     (hconv : M.r1Convert (Fintype.card n) σ = some Φ) :

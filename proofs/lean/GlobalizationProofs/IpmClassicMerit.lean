@@ -3,8 +3,7 @@ import Mathlib
 /-!
 # IM-1: the classic-merit acceptance admits a 2-cycle (strat Q11)
 
-Menu entry IM-1 (`proofs/lean/notes/globalization-menu.md` §11). Code pinned at `m8-api-round`
-@ f651ed1f8: `ClassicMeritAcceptance`, `src/ipm/ipm_solver_globalization.cpp:255-506`. The
+Menu entry IM-1 (`proofs/lean/notes/globalization-menu.md` §11). Code pinned at f651ed1f8: `ClassicMeritAcceptance`, `src/ipm/ipm_solver_globalization.cpp:255-506`. The
 shipped l1 variant (`ls_l1`, `:350-410`) accepts a trial iff
 
     LangTest < LangInit  OR  secondary_accept(...)                        (:391)

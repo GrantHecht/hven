@@ -1,7 +1,7 @@
 import QpKernelProofs.FpSigma
 
 /-!
-# Round-5 proof obligations (r5-proof-obligations.md, B1–B3): the lead's picks
+# Round-5 proof obligations (r5-proof-obligations.md, B1–B3): the selected obligations
 
 * **PO-RANK-NEED** (r5 PO B1; T-R2 r5 §1.2): `rank_need_counterexample_vacuous`,
   `rank_need_counterexample` (rank-deficient `A_P`: positive curvature on admissible null vectors
@@ -42,7 +42,7 @@ theorem rank_need_counterexample_vacuous :
 
 /-- **PO-RANK-NEED, a non-vacuous instance**: `n = 3`, `A_P` = two equal rows `e₁ᵀ` (rank 1 < 2), so
 `n − |P| = 1`; the null vector `z = e₂` has `zᵀHz = 1 > 0`, yet `H = diag(0, 1, −1)` is not positive
-definite on `null(A_P) = span(e₂, e₃)`: the implication fails. Proved (statement under review). -/
+definite on `null(A_P) = span(e₂, e₃)`: the implication fails. Proved. -/
 theorem rank_need_counterexample :
     let A : Matrix (Fin 2) (Fin 3) ℝ := !![1, 0, 0; 1, 0, 0]
     let H : Matrix (Fin 3) (Fin 3) ℝ := !![0, 0, 0; 0, 1, 0; 0, 0, -1]
@@ -73,7 +73,7 @@ theorem frob_mul_le {n k m : Type*} [Fintype n] [Fintype k] [Fintype m] (A : Mat
 
 /-- **PO-RANK-NEED, the perturbation bound** (T-R2 r5 §1.2 (ii)), Frobenius norm: for any `Z`,
 `Ẑ` with `‖Ẑ − Z‖_F ≤ e`, `‖ẐᵀHẐ − ZᵀHZ‖_F ≤ ‖H‖_F·e·(2‖Z‖_F + e)`. No rank hypothesis is used.
-Proved (statement under review). -/
+Proved. -/
 theorem rank_need_perturbation {n m : Type*} [Fintype n] [Fintype m] (H : Matrix n n ℝ)
     (Z Zh : Matrix n m ℝ) {e : ℝ} (he : frob (Zh - Z) ≤ e) :
     frob (Zhᵀ * H * Zh - Zᵀ * H * Z) ≤ frob H * e * (2 * frob Z + e) := by

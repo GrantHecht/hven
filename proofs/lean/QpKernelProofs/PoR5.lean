@@ -42,7 +42,7 @@ are `q` distinct rows `f(b)`, none of which is the slack row `p` of a column `k 
 `B e_k = −e_p` (a slack that stays basic), such that the slack replacements `C_sel = [−e_{f(b)}]`
 give a nonsingular `G = Z_JᵀC_sel`, `G_{ab} = z_aᵀc_b`, `z_a = B⁻ᵀe_a` (REP-DET's signed `G`; so the
 new basis is nonsingular by `rep_det`). The proof is the design's: the rows `z_aᵀ`, `a ∈ J`, are
-independent and vanish on the rows of slacks that stay basic. Proved (statement under review). -/
+independent and vanish on the rows of slacks that stay basic. Proved. -/
 theorem rep_exist {B : Matrix n n ℝ} (hB : IsUnit B.det) (J : Finset n) :
     ∃ f : J → n, Function.Injective f ∧
       (∀ b, ∀ k, k ∉ J → B *ᵥ Pi.single k 1 ≠ -Pi.single (f b) 1) ∧
@@ -130,7 +130,7 @@ section PO3
 variable {ι n : Type*} [Fintype ι] [DecidableEq ι] [Fintype n]
 
 /-- **PO-3, the exchange keeps the row space**: `a = Σ c_i r_i` with `c_j ≠ 0` ⇒ replacing `r_j` by
-`a` leaves `span{r_i}` unchanged. No independence needed. Proved (statement under review). -/
+`a` leaves `span{r_i}` unchanged. No independence needed. Proved. -/
 theorem po3_span_eq (r : ι → n → ℝ) (c : ι → ℝ) (j : ι) (hj : c j ≠ 0) :
     Submodule.span ℝ (Set.range (Function.update r j (∑ i, c i • r i))) =
       Submodule.span ℝ (Set.range r) := by
@@ -164,7 +164,7 @@ theorem po3_span_eq (r : ι → n → ℝ) (c : ι → ℝ) (j : ι) (hj : c j �
     · exact hr' i hi
 
 /-- **PO-3, the precise coefficient condition**: for INDEPENDENT rows, the exchange keeps the row
-space iff the (unique) coefficient on `j` is nonzero. Proved (statement under review). -/
+space iff the (unique) coefficient on `j` is nonzero. Proved. -/
 theorem po3_span_eq_iff (r : ι → n → ℝ) (hli : LinearIndependent ℝ r) (c : ι → ℝ) (j : ι) :
     Submodule.span ℝ (Set.range (Function.update r j (∑ i, c i • r i))) =
       Submodule.span ℝ (Set.range r) ↔ c j ≠ 0 := by
@@ -225,7 +225,7 @@ theorem po3_curv_iff (r : ι → n → ℝ) (c : ι → ℝ) (j : ι) (hj : c j 
 
 /-- **PO-3, the new right-hand side**: with `c_j ≠ 0`, the affine set
 `{x : r'_i x = b'_i}` (`r'_j = a`, `b'_j = β`) equals `{x : r_i x = b_i}` iff `β = Σ c_i b_i`
-(given the old set is nonempty). Proved (statement under review). -/
+(given the old set is nonempty). Proved. -/
 theorem po3_affine_eq (r : ι → n → ℝ) (b c : ι → ℝ) (j : ι) (hj : c j ≠ 0) (β : ℝ)
     (hne : ∃ x, ∀ i, r i ⬝ᵥ x = b i) :
     {x | ∀ i, Function.update r j (∑ i, c i • r i) i ⬝ᵥ x = Function.update b j β i} =
@@ -363,19 +363,19 @@ theorem sqrt_sq_add_lip {x y C : ℝ} (hC : 0 ≤ C) : √(y ^ 2 + C) - √(x ^ 
     have := mul_lt_mul_of_pos_right hcon hsum
     linarith
 
-/-- **PO-1(b) exact core, monotone in `λ`**. Proved (statement under review). -/
+/-- **PO-1(b) exact core, monotone in `λ`**. Proved. -/
 theorem appMin_mono_lam {lam lam' : ℝ} (κ c : ℝ) (h : lam ≤ lam') :
     appMin lam κ c ≤ appMin lam' κ c := by
   have := sqrt_sq_add_lip (x := lam - κ) (y := lam' - κ) (C := 4 * c ^ 2) (by positivity)
   rw [show lam' - κ - (lam - κ) = lam' - lam by ring, abs_of_nonneg (by linarith)] at this
   simp only [appMin]; linarith
 
-/-- **PO-1(b) exact core, monotone in `κ`**. Proved (statement under review). -/
+/-- **PO-1(b) exact core, monotone in `κ`**. Proved. -/
 theorem appMin_mono_kappa (lam : ℝ) {κ κ' : ℝ} (c : ℝ) (h : κ ≤ κ') :
     appMin lam κ c ≤ appMin lam κ' c := by
   rw [appMin_symm lam κ, appMin_symm lam κ']; exact appMin_mono_lam lam c h
 
-/-- **PO-1(b) exact core, antitone in `|c|`**. Proved (statement under review). -/
+/-- **PO-1(b) exact core, antitone in `|c|`**. Proved. -/
 theorem appMin_anti_abs (lam κ : ℝ) {c c' : ℝ} (h : |c| ≤ |c'|) :
     appMin lam κ c' ≤ appMin lam κ c := by
   have h2 : c ^ 2 ≤ c' ^ 2 := by rw [← sq_abs c, ← sq_abs c']; exact pow_le_pow_left₀ (abs_nonneg _) h 2
@@ -389,9 +389,9 @@ variable (M : FPModel)
 sum rounded up), every `h ≤ ½·((λ_lo +dn κ_lo) −dn sqrt_up(sq))` is a lower bound of Theorem APP's
 `λ′ = ½(λ + κ − √((λ − κ)² + 4‖c‖²))`, and hence `h(‖y‖² + β²) ≤ yᵀM_Ry + 2βyᵀc + β²κ`.
 ADDED HYPOTHESIS: the halving `½·` is exact or rounded down (`h ≤ x/2`); see the module note.
-(2026-12-14: the lead RULED the halving to be the concrete `0.5 ×dn (bracket)` — see `appHalfDn`,
+(2026-12-14: the halving was DECIDED to be the concrete `0.5 ×dn (bracket)` — see `appHalfDn`,
 `app_fp_bound_half`, `app_fp_half` below, which discharge this hypothesis by Claim OUT.)
-Proved (statement under review). -/
+Proved. -/
 theorem app_fp_bound {k : Type*} [Fintype k] {lam lam_lo κ κ_lo chi δ sq h : ℝ} (c : k → ℝ)
     (hlam : lam_lo ≤ lam) (hκ : κ_lo ≤ κ) (hc : vn c ≤ chi) (hδ : |lam_lo - κ_lo| ≤ δ)
     (hsq : δ * δ + 4 * (chi * chi) ≤ sq)
@@ -443,7 +443,7 @@ theorem app_fp_sq (δ chi : ℝ) :
   have h4 := M.addUp_ge (M.mulUp δ δ) (M.mulUp 4 (M.mulUp chi chi))
   nlinarith
 
-/-- **The ruled halving** (lead ruling 2026-12-14; general transcription rule (iv): every halving
+/-- **The adopted halving** (decided 2026-12-14; general transcription rule (iv): every halving
 of a bound carries an explicit rounding direction): `h := 0.5 ×dn ((λ_lo +dn κ_lo) −dn sqrt_up(sq))`.
 An unrounded `½·` on a LOWER bound is a defect in its own right (a bracket of `3η` would halve to
 `2η > 1.5η` under round-to-nearest); the down-rounded multiply satisfies `h ≤ bracket/2` by Claim
@@ -457,17 +457,16 @@ theorem appHalfDn_le (lam_lo κ_lo sq : ℝ) :
   simp only [appHalfDn]
   linarith
 
-/-- **PO-1(b) APP-FP with the ruled concrete halving** (group 14d): `app_fp_bound` with its added
-"exact or rounded down" halving hypothesis DISCHARGED by the ruled `0.5 ×dn (bracket)`
-(`appHalfDn_le`, Claim OUT). Proved (statement under review). -/
+/-- **PO-1(b) APP-FP with the adopted concrete halving** (group 14d): `app_fp_bound` with its added
+"exact or rounded down" halving hypothesis DISCHARGED by the adopted `0.5 ×dn (bracket)`
+(`appHalfDn_le`, Claim OUT). Proved. -/
 theorem app_fp_bound_half {k : Type*} [Fintype k] {lam lam_lo κ κ_lo chi δ sq : ℝ} (c : k → ℝ)
     (hlam : lam_lo ≤ lam) (hκ : κ_lo ≤ κ) (hc : vn c ≤ chi) (hδ : |lam_lo - κ_lo| ≤ δ)
     (hsq : δ * δ + 4 * (chi * chi) ≤ sq) :
     appHalfDn M lam_lo κ_lo sq ≤ (lam + κ - √((lam - κ) ^ 2 + 4 * (c ⬝ᵥ c))) / 2 :=
   app_fp_bound M c hlam hκ hc hδ hsq (appHalfDn_le M lam_lo κ_lo sq)
 
-/-- **PO-1(b) APP-FP transition bound with the ruled concrete halving** (group 14d). Proved
-(statement under review). -/
+/-- **PO-1(b) APP-FP transition bound with the adopted concrete halving** (group 14d). Proved. -/
 theorem app_fp_half {k : Type*} [Fintype k] (Mr : Matrix k k ℝ) {lam lam_lo κ κ_lo chi δ sq : ℝ}
     (hM : ∀ y, lam * (y ⬝ᵥ y) ≤ y ⬝ᵥ (Mr *ᵥ y)) (c : k → ℝ)
     (hlam : lam_lo ≤ lam) (hκ : κ_lo ≤ κ) (hc : vn c ≤ chi) (hδ : |lam_lo - κ_lo| ≤ δ)

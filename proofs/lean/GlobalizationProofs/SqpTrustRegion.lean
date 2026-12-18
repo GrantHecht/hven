@@ -4,7 +4,7 @@ import GlobalizationProofs.SqpSignature
 /-!
 # SS-1, ST-1, ST-2: SOC conservativity, growth-rule dominance, radius well-ordering
 
-Code pinned at `m8-api-round` @ f651ed1f8.
+Code pinned at f651ed1f8.
 
 ## SS-1 — one-shot SOC on h-increasing rejects (sqp-rep #19)
 

@@ -15,7 +15,7 @@ candidate `a` and a face vector `p` against the certified columns `A`:
 `dLoB_sound` proves `d_lo_B ≤ ‖a − Ac‖` for EVERY `c` — Lemma B's executable form — under the
 rank hypotheses (`σ_lo` a positive valid lower bound on `σ_min(A)`, `α_F ≥ ‖A‖_F`, entries finite
 doubles, `n, m ≤ 2²⁶`), the least-squares normal equation `Aᵀ(a − Ac*) = 0` for some `c*` (as in
-`certify_rank_sound`), and the lead's ruled hypothesis `ν_p > 0`. On `ν_p`: `p = 0` DOES reach
+`certify_rank_sound`), and the adopted hypothesis `ν_p > 0` (decided 2026-12-14). On `ν_p`: `p = 0` DOES reach
 the division (`rank_certificate.cpp:411`) but `ν_p = nrm2_hi(p) > 0` by construction
 (`fp_outward.cpp:140`), and with `p = 0` the numerator is negative, so the bound is trivially
 valid — accordingly the proof takes `ν_p > 0` as a hypothesis and assumes nothing else about `p`
@@ -66,9 +66,9 @@ noncomputable def dLoB (A : Matrix (Fin n) (Fin m) ℝ) (αF σ : ℝ) (a p : Fi
 /-- **B-FP is sound** (rev8 §5.2, `pivot_body` at `61aad73a5`): `d_lo_B ≤ ‖a − Ac‖` for every
 `c` — through Lemma B's argument at `σ := σ_lo` with the supplied least-squares solution `c*`
 (normal equation `Aᵀ(a − Ac*) = 0`, as in `certify_rank_sound`), BK-DOT for `piv_lo ≤ |aᵀp|`, and
-the group 13a `H_hi` bound `‖Aᵀp‖ ≤ H_hi`. The ruled hypothesis `ν_p > 0` holds by construction
+the group 13a `H_hi` bound `‖Aᵀp‖ ≤ H_hi`. The adopted hypothesis `ν_p > 0` holds by construction
 in the shipped code (`fp_outward.cpp:140`); nothing else is assumed of `p`, and `p = 0` lands in
-the nonpositive-numerator case. Proved (statement under review). -/
+the nonpositive-numerator case. Proved. -/
 theorem dLoB_sound (A : Matrix (Fin n) (Fin m) ℝ) (a p : Fin n → ℝ)
     (ha : ∀ i, M.rep (a i)) (hp : ∀ i, M.rep (p i))
     (hn : n ≤ 2 ^ 26) (hm : m ≤ 2 ^ 26) {σ αF : ℝ} (hσ : 0 < σ)

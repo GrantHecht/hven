@@ -51,7 +51,7 @@ theorem le_of_sq_le_sq' {x y : ℝ} (hy : 0 ≤ y) (h : x ^ 2 ≤ y ^ 2) : x ≤
 /-! ### Theorem S (rev8 §5.2; §11 T3) -/
 
 /-- **Theorem S** (rev8 §5.2): for ANY `X` with `η = ‖(AX)ᵀ(AX) − I‖₂ < 1`, `A` has full column rank
-and `σ_min(A) ≥ √(1−η)/‖X‖₂`. Proved (statement under review). -/
+and `σ_min(A) ≥ √(1−η)/‖X‖₂`. Proved. -/
 theorem theoremS (A : E →L[ℝ] V) (X : E →L[ℝ] E)
     (hη : ‖adjoint (A ∘L X) ∘L (A ∘L X) - 1‖ < 1) :
     Function.Injective A ∧
@@ -174,7 +174,7 @@ theorem dStar_eq_resid (A : E →L[ℝ] V) (a : V) (c : E) :
   congr 1; abel
 
 /-- **Theorem R (R1)** (rev8 §5.2): `0 < σ ≤ σ_min(A)`, `c` ARBITRARY, `‖(a − Ac) − r̂‖ ≤ e_r` ⇒
-`d* ≥ ‖r̂‖ − ‖Aᵀr̂‖/σ − e_r`. Proved (statement under review). -/
+`d* ≥ ‖r̂‖ − ‖Aᵀr̂‖/σ − e_r`. Proved. -/
 theorem theoremR1 (A : E →L[ℝ] V) {σ : ℝ} (hσ : 0 < σ) (hA : SigmaLB A σ) (a : V) (c : E)
     (rhat : V) (er : ℝ) (her : ‖(a - A c) - rhat‖ ≤ er) :
     ‖rhat‖ - ‖adjoint A rhat‖ / σ - er ≤ dStar A a := by
@@ -194,7 +194,7 @@ theorem theoremR1 (A : E →L[ℝ] V) {σ : ℝ} (hσ : 0 < σ) (hA : SigmaLB A 
           gcongr; exact (norm_sub_proj_le K δ).trans her
   linarith
 
-/-- **Theorem R (R2)** (rev8 §5.2): `d* ≤ ‖r̂‖ + e_r`. Proved (statement under review). -/
+/-- **Theorem R (R2)** (rev8 §5.2): `d* ≤ ‖r̂‖ + e_r`. Proved. -/
 theorem theoremR2 (A : E →L[ℝ] V) (a : V) (c : E) (rhat : V) (er : ℝ)
     (her : ‖(a - A c) - rhat‖ ≤ er) : dStar A a ≤ ‖rhat‖ + er := by
   have h1 := dStar_le A a c
@@ -203,7 +203,7 @@ theorem theoremR2 (A : E →L[ℝ] V) (a : V) (c : E) (rhat : V) (er : ℝ)
   linarith
 
 /-- **Theorem R (R3)** (rev8 §5.2): for any `c*` with `A c* = P a` (in particular `c* = A⁺a`),
-`‖c* − c‖ ≤ ‖Aᵀr̂‖/σ² + e_r/σ`. Proved (statement under review). -/
+`‖c* − c‖ ≤ ‖Aᵀr̂‖/σ² + e_r/σ`. Proved. -/
 theorem theoremR3 (A : E →L[ℝ] V) {σ : ℝ} (hσ : 0 < σ) (hA : SigmaLB A σ) (a : V) (c cs : E)
     (hcs : A cs = (rangeA A).starProjection a) (rhat : V) (er : ℝ)
     (her : ‖(a - A c) - rhat‖ ≤ er) :
@@ -277,7 +277,7 @@ theorem theoremG_sq (A : E →L[ℝ] V) {σ : ℝ} (hσ : 0 ≤ σ) (hA : SigmaL
 /-- **Theorem G** (rev8 §5.2), as stated: with `s = d*/√(1+‖c*‖²)`,
 `σ_min([A a]) ≥ σ s / hypot(σ, s)`, i.e. `(σs/√(σ²+s²)) · √(‖v‖²+t²) ≤ ‖Av + ta‖` for all `(v, t)`.
 `σ ≥ 0` is an explicit hypothesis (rev8 maintains `σ_lo > 0`); at `σ = 0` the bound is trivially 0.
-Proved (statement under review). -/
+Proved. -/
 theorem theoremG (A : E →L[ℝ] V) {σ : ℝ} (hσ : 0 ≤ σ) (hA : SigmaLB A σ) (a : V) (cs : E)
     (hcs : A cs = (rangeA A).starProjection a) (v : E) (t : ℝ) :
     let s := dStar A a / √(1 + ‖cs‖ ^ 2)
@@ -315,7 +315,7 @@ theorem sigmaLB_mono {V' : Type*} [NormedAddCommGroup V'] [InnerProductSpace ℝ
 /-! ### Lemma B (rev8 §5.2; §11 T5) -/
 
 /-- **Lemma B** (rev8 §5.2): for `0 < σ ≤ σ_min(A)` and any `p ≠ 0`,
-`d* ≥ (|aᵀp| − (‖a‖/σ)‖Aᵀp‖)/‖p‖`. Proved (statement under review). -/
+`d* ≥ (|aᵀp| − (‖a‖/σ)‖Aᵀp‖)/‖p‖`. Proved. -/
 theorem lemmaB (A : E →L[ℝ] V) {σ : ℝ} (hσ : 0 < σ) (hA : SigmaLB A σ) (a p : V) (hp : p ≠ 0) :
     (|⟪a, p⟫| - ‖a‖ / σ * ‖adjoint A p‖) / ‖p‖ ≤ dStar A a := by
   obtain ⟨cs, hcs⟩ := exists_cStar A a

@@ -79,8 +79,7 @@ theorem norm_sum_le' (S : Finset ι) (u : ι → ℝ) (Y : ι → V) :
   simp [norm_smul]
 
 /-- **FGM Theorem 3.6, the direction T-CC O4 uses: copositive ⇒ local minimizer** (FGM Lemmas
-3.2–3.5 and the second half of the proof of Theorem 3.6; T-CC §3.4: no A2). Proved (statement under
-review). -/
+3.2–3.5 and the second half of the proof of Theorem 3.6; T-CC §3.4: no A2). Proved. -/
 theorem fgm_3_6_sufficient (hH : P.H.IsSymmetric) {x : V} {μ : ι → ℝ} (hK : P.KKT x μ)
     (W : Finset ι) (hsupp : ∀ i, μ i ≠ 0 → i ∈ W) (hWact : ∀ i ∈ W, P.Active x i)
     {Y : ι → V} (hY : P.IsFgmY W Y)
@@ -247,7 +246,7 @@ theorem Y0_crit {x : V} {μ : ι → ℝ} (hK : P.KKT x μ)
 
 /-- **FGM Theorem 3.6, necessity**: under FGM A2 (every active constraint is in the working set), a
 local minimizer has a copositive `Θ` (FGM first half of the proof of Theorem 3.6 / Lemma 3.2: `Y₀v`
-with `v ≥ 0` is a critical direction). Proved (statement under review). -/
+with `v ≥ 0` is a critical direction). Proved. -/
 theorem fgm_3_6_necessary (hH : P.H.IsSymmetric) {x : V} {μ : ι → ℝ} (hK : P.KKT x μ)
     (W : Finset ι) (hA2 : ∀ i, P.Active x i → i ∈ W) {Y : ι → V} (hY : P.IsFgmY W Y)
     (hmin : P.IsLocalMin x) : P.ThetaCopositive W μ Y := by
@@ -258,7 +257,7 @@ theorem fgm_3_6_necessary (hH : P.H.IsSymmetric) {x : V} {μ : ι → ℝ} (hK :
 /-- **FGM Theorem 3.6 (Contesse)** as an equivalence (T-CC §1 "the exact reduction"; §6 item 7
 `fgm_3_6`): under A2 (every active constraint in `W`), KKT with multipliers supported on `W`, the
 defining equations FGM (3.1)/(3.2) of `Y`, and `H` positive semidefinite on `null(A_W)` (implied by
-FGM A5), `x` is a local minimizer iff `Θ = Y₀ᵀHY₀` is copositive. Proved (statement under review). -/
+FGM A5), `x` is a local minimizer iff `Θ = Y₀ᵀHY₀` is copositive. Proved. -/
 theorem fgm_3_6 (hH : P.H.IsSymmetric) {x : V} {μ : ι → ℝ} (hK : P.KKT x μ)
     (W : Finset ι) (hsupp : ∀ i, μ i ≠ 0 → i ∈ W) (hWact : ∀ i ∈ W, P.Active x i)
     (hA2 : ∀ i, P.Active x i → i ∈ W) {Y : ι → V} (hY : P.IsFgmY W Y)
@@ -278,7 +277,7 @@ def workNull (P : QProb V ι) (W : Finset ι) : Submodule ℝ V where
 /-- **Existence of `Y`** (FGM (3.1)/(3.2) "the unique vector satisfying"): under FGM A3 (the working
 rows are linearly independent) and A5 (`H` positive definite on `null(A_W)`), there are vectors
 `Y j` satisfying the defining equations. So the hypotheses of `fgm_3_6` are satisfiable whenever
-FGM's are. Proved (statement under review). -/
+FGM's are. Proved. -/
 theorem exists_Y (P : QProb V ι) (W : Finset ι)
     (hA3 : LinearIndependent ℝ (fun i : W => P.a i))
     (hA5 : ∀ k : V, (∀ i ∈ W, ⟪P.a i, k⟫ = 0) → k ≠ 0 → 0 < ⟪k, P.H k⟫) :
@@ -355,7 +354,7 @@ contains every active constraint (A2), has linearly independent rows (A3) and a 
 reduced Hessian (A5), and whose multipliers are supported on `W`, `pᵀHp ≥ 0` on the critical cone
 implies local minimality. (Route: the cone condition makes `Θ` copositive via `Y0_crit`, then
 `fgm_3_6_sufficient`.) The general T0 sufficiency WITHOUT A3/A5 is not proved here (see the README).
-Proved (statement under review). -/
+Proved. -/
 theorem localMin_of_curv_nonneg_fgm (hH : P.H.IsSymmetric) {x : V} {μ : ι → ℝ} (hK : P.KKT x μ)
     (W : Finset ι) (hsupp : ∀ i, μ i ≠ 0 → i ∈ W) (hWact : ∀ i ∈ W, P.Active x i)
     (hA2 : ∀ i, P.Active x i → i ∈ W) (hA3 : LinearIndependent ℝ (fun i : W => P.a i))

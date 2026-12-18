@@ -1,10 +1,10 @@
 import GlobalizationProofs.SqpDriverRun
 
 /-!
-# The SQP driver transition model, P1 long push: `runMajor_cases` (pin ef0cc6796)
+# The SQP driver transition model, P1 long push: `runMajor_cases` (pin 907091f84)
 
 Status: **P1 long push. REVIEWED 2026-12-16 (independent review @ d1741ec25 and dc1f9c46c;
-lead check @ 0c1ffb925)** (PROCESS rule 2). Code pin `ef0cc6796` (tag `v0.2.0`).
+checked @ 0c1ffb925)** (PROCESS rule 2). Code pin `907091f84` (v0.2.1 release candidate; re-pinned from `ef0cc6796` (tag `v0.2.0`) on 2026-12-17, `contracts/README.md` correction 35).
 
 `Major` is the graph of `runMajor` on admitted answers (`runMajor_cases`), in both directions:
 
@@ -34,7 +34,7 @@ variable {σ : Sig} {cfg : Cfg} {O : Oracles σ} {s : DState σ} {a : Ans σ} {r
 
 /-! ## 1. The accepted trial point (QP-14) -/
 
-/-- `judge` accepts only a context whose `pred` is finite (FC:47-51: the finite guard comes
+/-- `judge` accepts only a context whose `pred` is finite (FC:51-55: the finite guard comes
 first). -/
 theorem judge_accepts_fin {K : FunnelK} {F : FunnelSt} {c : JCtx}
     (h : accepts (judge K F c).1 = true) : c.pred.fin.isSome = true := by
@@ -100,9 +100,11 @@ theorem qsE_pred_none (hq : QP_14 O) (hok : AnsOk cfg O s a) (hP : Popt0 cfg s a
 verdict on the optimal branch has a trial point: `(vOut cfg s a).xT = some xC`. The SOC and the
 slack reset carry their own point; the first verdict's acceptance is a zero step (which has a
 step) or a judged one (finite `pred`, hence a step by QP-14). Model statement; QP-14 is [R]
-arithmetic with the size half on QP-2 [I]. It says nothing about a non-finite optimal step in the
-code: the model's `p = none` reading excludes one by assumption (QP-15, an open code defect),
-and the code's zero-step test may accept one unjudged. [reviewed 2026-12-16: review fix 3] Tolerance gaps: FP-11, FP-9, FP-15 as in the module
+arithmetic with the size half on QP-2 ([R] at 907091f84). The code never takes a non-finite
+optimal step to an accept: QP-15 is enforced by code since 69dd2182c (the answer guard S:10893
+demotes such an answer to `numError` before the zero-step test), so the model's `p = none`
+reading of it is never exercised. [reviewed 2026-12-16: review fix 3; QP-15 status updated at the
+907091f84 re-pin] Tolerance gaps: FP-11, FP-9, FP-15 as in the module
 docstring. -/
 theorem accept_has_step (hq : QP_14 O) (hok : AnsOk cfg O s a) (hP : Popt0 cfg s a)
     (hv : accepts (vOut cfg s a).v = true) : ∃ xC, (vOut cfg s a).xT = some xC :=
@@ -578,7 +580,7 @@ constructors agree and that every model path ends in exactly one leaf (match-com
 total function). It does NOT prove model↔code completeness; that, for normal returns
 (exception unwinding is out of scope, `SqpDriver.lean` "Exclusions"), rests on the push-site
 census (`Label.pushSite`) and the Linux conformance replay (worklist LBL-0). QP-14 is [R] arithmetic
-(S:1218-1226) with its size half on QP-2 [I]. Tolerance gaps: FP-11, FP-9, FP-15; `FunnelStrategy`
+(S:1241-1249) with its size half on QP-2 ([R] at 907091f84). Tolerance gaps: FP-11, FP-9, FP-15; `FunnelStrategy`
 only; production build only. -/
 theorem runMajor_cases (hq : QP_14 O) {c : Leaf} {r : Outcome σ} :
     Major cfg O c s r ↔

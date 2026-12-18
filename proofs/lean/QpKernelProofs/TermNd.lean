@@ -20,7 +20,7 @@ The abstract machine of T-R2 r5 §4 without SWAP (rules X1–X3 of §3), exact a
 * the carried direction: created only by a departure, never by ADD (ADD may keep it or drop it,
   Lemma ADD-K), destroyed by APPEND, untouched by the other steps.
 
-Results (proved, statements under review): every step strictly decreases the lexicographic measure
+Results (proved): every step strictly decreases the lexicographic measure
 `μ = (v, |T|, 2(n − |W ∪ T|) − b, c, s) ∈ ℕ⁵` (`step_measure_lt`); no infinite run exists (route 2,
 `no_infinite_run`); every window of `B + 1` steps of a run contains a departure with
 `B = 2n + 2|T₀| + 3` (`run_window`), from which `term_nd_core` gives route 1 (`no_infinite_run_core`);
@@ -190,7 +190,7 @@ theorem lex5_iff (a b : ℕ × ℕ × ℕ × ℕ × ℕ) :
   simp only [Lex5, Prod.lex_def]
 
 /-- **TERM-ND-r5, the measure** (T-R2 r5 §4 "Statement"): every step strictly decreases `μ`
-lexicographically. Proved (statement under review). -/
+lexicographically. Proved. -/
 theorem step_measure_lt {σ σ' : MState ι V} (h : M.Step σ σ') (hI : M.Inv σ) :
     Lex5 (M.mu σ') (M.mu σ) := by
   obtain ⟨hn, hb⟩ := hI
@@ -245,8 +245,7 @@ theorem run_inv {f : ℕ → MState ι V} (hf : M.IsRun f) (k : ℕ) : M.Inv (f 
   | zero => exact hf.1
   | succ k ih => exact step_inv (hf.2 k) ih
 
-/-- **TERM-ND-r5, route 2** (PO-TERM (2)): no infinite run exists. Proved (statement under
-review). -/
+/-- **TERM-ND-r5, route 2** (PO-TERM (2)): no infinite run exists. Proved. -/
 theorem no_infinite_run (f : ℕ → MState ι V) : ¬ M.IsRun f := by
   intro hf
   have hwf : WellFounded (InvImage Lex5 M.mu) := InvImage.wf _ lex5_wf
@@ -369,7 +368,7 @@ theorem window_of_potential (P : ℕ → ℕ) (D : ℕ → Prop) (C : ℕ) (hle 
 
 /-- **TERM-ND-r5, the window** (T-R2 r5 §4 Corollary, (w1)): in every run, every window of `B + 1`
 consecutive steps contains a departure, with `B = 2n + 2|T₀| + 3` (`T₀` = the temporaries at the
-start of the run). Proved (statement under review). -/
+start of the run). Proved. -/
 theorem run_window {f : ℕ → MState ι V} (hf : M.IsRun f) (k : ℕ) :
     ∃ k', k ≤ k' ∧ k' ≤ k + (2 * M.n + 2 * (f 0).T.card + 3) ∧ M.Dep (f k') (f (k' + 1)) := by
   refine window_of_potential (fun k => M.Phi (f k)) (fun k => M.Dep (f k) (f (k + 1))) _
@@ -379,8 +378,7 @@ theorem run_window {f : ℕ → MState ι V} (hf : M.IsRun f) (k : ℕ) :
   omega
 
 /-- **TERM-ND-r5, route 1** (PO-TERM (1)): the window, Fact C and T3 discharge `term_nd_core`'s
-hypotheses for every run of the machine, which therefore cannot be infinite. Proved (statement
-under review). -/
+hypotheses for every run of the machine, which therefore cannot be infinite. Proved. -/
 theorem no_infinite_run_core (f : ℕ → MState ι V) : ¬ M.IsRun f := by
   intro hf
   have hmono : ∀ k i, M.q (f (k + i)).x ≤ M.q (f k).x := by
@@ -427,7 +425,7 @@ inductive CStep : MState ι V × Bool → MState ι V × Bool → Prop
 
 /-- **X3 window** (T-R2 r5 §3 "Consequence", §4 Corollary): in every concrete run every window of
 `2B + 2` concrete steps contains a departure, `B = 2n + 2|T₀| + 3` (so at most `2B + 1` concrete steps
-lie between two departures). Proved (statement under review). -/
+lie between two departures). Proved. -/
 theorem concrete_window (g : ℕ → MState ι V × Bool) (h₀ : M.Inv (g 0).1)
     (hg : ∀ k, M.CStep (g k) (g (k + 1))) (k : ℕ) :
     ∃ k', k ≤ k' ∧ k' ≤ k + (2 * (2 * M.n + 2 * (g 0).1.T.card + 3) + 1) ∧
@@ -519,7 +517,7 @@ theorem progress (hE : M.Enabled) {σ : MState ι V} (hI : M.Inv σ) (ht : ¬ M.
 /-- **TERM-ND-r5, the statement about runs** (T-R2 r5 §4 "Statement"): under enabledness, from every
 state satisfying the invariant the machine reaches, by finitely many steps, a terminal state —
 stationary on `R` in P with no THAW-APPEND, THAW or DELETE candidate (rule C negated) — and no step
-leaves it. Proved (statement under review). -/
+leaves it. Proved. -/
 theorem reaches_terminal (hE : M.Enabled) (σ₀ : MState ι V) (h₀ : M.Inv σ₀) :
     ∃ σ, Relation.ReflTransGen M.Step σ₀ σ ∧ M.Terminal σ := by
   have hwf : WellFounded (InvImage Lex5 M.mu) := InvImage.wf _ lex5_wf

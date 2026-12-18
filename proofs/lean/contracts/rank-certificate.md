@@ -2,8 +2,12 @@
 
 STATUS: `certify_rank_sound`, `grow_sigma_sound`, `certify_sigma_min_sound` — proved; the summary
 wording is REVIEWED (the groups 9–10 PERMITTED WORDING paragraphs, with the 2026-12-13 note
-re-pinning `c_hi` to `61aad73a5`); the per-theorem groups 9–10 faithfulness review is still pending
-("proved, statement under review"). The five η-mutant results (group 13a) — proved (statement
+re-pinning `c_hi` to `61aad73a5`); the per-theorem groups 9–10 faithfulness review is on record
+(independent review at `f67159034`, a 19-row per-theorem classification) and was re-scoped on
+2026-12-18 (independent review at `ff233ad5b`, which read this sheet: SIGNOFF no, all blockers
+wording, applied 2026-12-18; a scoped check of the fixes pending) — both listed under the QP-kernel
+README's Independent review records, which with the README's group tables are the only place review
+state is recorded (the Lean docstrings carry none). The five η-mutant results (group 13a) — proved (statement
 reviewed). `dLoB_sound` (group 14i) — proved (statement reviewed; the groups 14–15 review at
 `79475b9bb`). Two `certify_sigma_min` overflow paths and the module's sparse/driver plumbing —
 argued, NOT formalized. Term labels follow the `79475b9bb` relabel: NECESSARY only with a named
@@ -15,11 +19,18 @@ formalized witness; a term the proof merely consumes is "used by the proof (nece
   bounds, and `column_norms` returns `ν_k ≥ ‖a_k‖`, `α_F ≥ ‖A‖_F` (`addUp_ge`…`sqrtDn_le`,
   `gammaUp_bounds`, `eDot_ge`, `nrm2_sound`, `sumAbsHi_ge`, `columnNorms_sound`).
 - `certify_sigma_min` (S-FP): a DEFINED returned certificate satisfies `σ_lo‖w‖ ≤ ‖Aw‖` for every
-  `w` — a true lower bound on `σ_min` (`certify_sigma_min_sound`).
+  `w` — a true lower bound on `σ_min` (`certify_sigma_min_sound`). Formalized at `a4a67e874`
+  (`sigma_body`, `rank_certificate.cpp:181-253` there); it transfers to `61aad73a5` (`:191-269`):
+  `git diff a4a67e874 61aad73a5` changes `sigma_body` only in comments and in its refusal (`:245` →
+  `:258`, now `!positive_finite_all({e_b, e_g, beta_f, g_f, eta_hi, xi_hi}) || !(eta_hi < 1)`). The
+  new acceptance condition implies the old one and every computed value (the `sigma_lo` formula and
+  its final `isfinite && > 0` guard included) is unchanged, so every certificate defined at
+  `61aad73a5` is defined at `a4a67e874` with the same value. `column_norms` is unchanged.
 - `certify_rank` (`rank_body` at `61aad73a5`): `d_lo ≤ ‖a − Ac‖` for EVERY `c`; `d* ≤ d_hi`; and
   `‖c*‖ ≤ c_hi` for the `61aad73a5` formula `c₂ +up ((G_hi /up σ) /up σ) +up (e_r /up σ)`
-  (`certify_rank_sound`). The predecessor `a4a67e874` formula (divisor `σ ×dn σ`) is REFUTED:
-  it can go negative on a valid reading when `σ_lo²` underflows (`chi_term_wrong_sign`).
+  (`certify_rank_sound`). For the predecessor `a4a67e874` formula (divisor `σ ×dn σ`),
+  `chi_term_wrong_sign` proves the term negative; a valid reading with `c_hi < 0` was exhibited
+  numerically and reproduced on the C++.
 - `grow_sigma` (finite-σ branch): the σ update returns a true lower bound given true inputs
   (`grow_sigma_sound`, `certify_rank_grow_sound`); with the corrected `c_hi`, the checks
   `d_lo > 0`, `c_hi ≥ 0`, `σ_new > 0` are liveness filters only (not load-bearing for soundness).
@@ -38,14 +49,19 @@ formalized witness; a term the proof merely consumes is "used by the proof (nece
 
 - MODEL SCOPE: binary64 round-to-nearest-even with gradual underflow and an UNBOUNDED exponent
   (no overflow). Every theorem applies to a real execution ONLY when no floating-point operation
-  overflows (`fl64_eq_of_finite`); the laws assume the `FpEnvGuard` preconditions —
+  overflows. FPModel.fl64 reads an overflow-aware result off the model's own fl, and
+  fl64_eq_of_finite holds by unfolding it. Neither connects FPModel to IEEE binary64: that a finite
+  binary64 result equals the unbounded-exponent one is a modelling premise (IEEE 754's definition of
+  overflow), not a Lean theorem. The theorems take no no-overflow argument; the FpModel, FpSigma and
+  FpRank docstrings state the scope. The laws assume the `FpEnvGuard` preconditions —
   round-to-nearest, FTZ/DAZ CLEARED, no traps — and are false under flush-to-zero /
   denormals-are-zero.
 - Dimension caps: `certify_rank_sound` needs `n ≤ 2²⁶`, `m + 1 ≤ 2²⁶`; `certify_sigma_min_sound`
   needs `m·m, n·m, n + 1 ≤ 2²⁶`; `dLoB_sound` needs `n, m ≤ 2²⁶`. Beyond the caps `Γ` is NaN and
   the code's behaviour is UNDEFINED — not covered by any theorem.
 - Finiteness: `a`, `ĉ` finite doubles (`certify_rank_sound`); entries of `X̂` finite doubles
-  (`certify_sigma_min_sound`; `A`'s entries need NOT be finite in either); `a`, `p` finite doubles
+  (`certify_sigma_min_sound`; neither theorem has a hypothesis on `A`'s entries — they hold for any
+  real `A`, and the code refuses non-finite entries anyway, `finite_view`); `a`, `p` finite doubles
   (`dLoB_sound`).
 - σ input: finite `0 < σ ≤ σ_min(A)` (the `m = 0`, `σ = +∞` branch is NOT modelled); `dLoB_sound`
   takes `σ ≤ σ_min(A)` in the form `∀ v, σ‖v‖ ≤ ‖Av‖`.
@@ -53,7 +69,7 @@ formalized witness; a term the proof merely consumes is "used by the proof (nece
   `α_F ≥ ‖A‖_F` (`certify_sigma_min_sound`, `dLoB_sound`).
 - A least-squares solution `c*` with `Aᵀ(a − Ac*) = 0` exists (supplied normal-equations
   hypothesis; `certify_rank_sound` and `dLoB_sound`).
-- `ν_p > 0` (`dLoB_sound`; the ruled hypothesis — true by construction since
+- `ν_p > 0` (`dLoB_sound`; the adopted hypothesis — true by construction since
   `ν_p = nrm2_hi(p) > 0`, `fp_outward.cpp:140`; `p = 0` reaches the division but then the
   numerator is nonpositive and `d_lo_B` is trivially valid).
 - `grow_sigma_sound` needs only: `d_lo ≤ d*`, `‖c*‖ ≤ c_hi`, `0 < σ ≤ σ_min(A)`.
@@ -61,7 +77,8 @@ formalized witness; a term the proof merely consumes is "used by the proof (nece
   reassociated or vectorized accumulation is outside every proof.
 - CAVEAT (argued, not proved): two `certify_sigma_min` overflow paths still return a defined
   certificate — a `+∞` second arm of `xi_hi`'s `min`, and the final `div_dn` returning
-  `pred(+∞) = DBL_MAX`. Both are argued sound by monotonicity only.
+  `pred(+∞) = DBL_MAX`. Both are argued sound by monotonicity only; the code at `61aad73a5` also
+  argues the second cannot arise (`xi_hi ≥ sqrt_up(η)`, `rank_certificate.cpp:261-263`).
 
 ## WHAT THE CODE MUST GUARANTEE
 
@@ -84,13 +101,14 @@ formalized witness; a term the proof merely consumes is "used by the proof (nece
   removable stay in the shipped formulas; removal would be sound only under each mutant theorem's
   own conditions (B-H-eta: the `H_hi` bound only; S-eB-eta: defined certificates only) and is not
   licensed by this sheet.
-- `nrm2_lo`'s two clamps are removable for soundness but prevent NaN — keep for definedness.
+- `nrm2_lo`'s two clamps: removable for soundness — argued (the `nrm2Lo_le` docstring,
+  `FpKernels.lean`); `nrm2Lo_le` covers the clamped form only — and they prevent NaN: keep them.
 - σ certification chain: callers must supply `σ` only from a certified source
   (`0 < σ ≤ σ_min(A)`); `grow_sigma`'s own checks are liveness, not a safety net.
 
 ## PO-L2a — rF's streamed `σ_lo` (group 16; NO C++ rF AT THE PIN)
 
-*Added 2026-12-14, G16 review fix round.* STATUS: REVIEWED 2026-12-14 (group 16a–16c; Codex review @ `cfaa2e490`; Codex scoped re-review @ `a8b752efa`); the re-review's permitted wording is installed in the README's group-16 section.
+*Added 2026-12-14, G16 review fix round.* STATUS: REVIEWED 2026-12-14 (group 16a–16c; independent review @ `cfaa2e490`; scoped re-review @ `a8b752efa`); the re-review's permitted wording is installed in the README's group-16 section.
 `rank_certificate.cpp` @ `61aad73a5` contains S-FP, R-FP, G-FP and B-FP but NO rF stream: these
 rows GATE the rF code to be written, like the descent sheet. The theorems are CONDITIONAL SCHEMAS
 (PROCESS rule 3) — `po_l2a_guarded_sound` / `po_l2a_guarded_concrete` (`BandFp.lean`); the

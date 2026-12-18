@@ -3,12 +3,12 @@ import QpKernelProofs.FrobTrackFp
 /-!
 # Group 14b. The corrected FROB-TRACK-FP step is SOUND
 
-The lead's corrected step (ruling 2026-12-14; the shape of the `c_hi` fix at `61aad73a5`): `T₂`
+The corrected step (decided 2026-12-14; the shape of the `c_hi` fix at `61aad73a5`): `T₂`
 divides SEQUENTIALLY by the positive lower bound `a_lo` —
 `T₂ := (((1 +up A_hi) ×up (ζ_hi ×up ζ_hi)) /up a_lo) /up a_lo` — never by the down-rounded square
 `a_lo ×dn a_lo`, whose underflow to `pred(0) = −η` refuted the design step (`ft_T2_wrong_sign`,
 `ft_counterexample`). The corrected step FAILS (liveness only) when `a_lo ≤ 0` or when any reported
-upper bound (`Φ_hi`, `ρ_α`, `ρ_z`, `ρ_u`) is `≤ 0`. The ruling's "or non-finite" refusals have no
+upper bound (`Φ_hi`, `ρ_α`, `ρ_z`, `ρ_u`) is `≤ 0`. The decision's "or non-finite" refusals have no
 counterpart in the no-overflow model (`FpModel.lean` module docstring): they further narrow the
 defined cases of the real code and cannot make a defined case unsound, so the theorem covers, as
 everywhere in groups 9–13, executions in which no floating-point operation overflows.
@@ -115,12 +115,12 @@ namespace FT
 
 variable {m : ℕ} (I : FT m)
 
-/-- The corrected `T₂` (lead ruling 2026-12-14; the `c_hi` fix shape): sequential up-rounded
+/-- The corrected `T₂` (decided 2026-12-14; the `c_hi` fix shape): sequential up-rounded
 division by the positive lower bound `a_lo`, never by the down-rounded `a_lo ×dn a_lo`. -/
 noncomputable def T2fix (M : FPModel) : ℝ := M.divUp (M.divUp (I.N2 M) (I.alo M)) (I.alo M)
 
 /-- The corrected step: FAIL (`none`, liveness only) when `a_lo ≤ 0` or when any reported upper
-bound is `≤ 0`; the ruling's non-finiteness refusals are outside the no-overflow model. Otherwise
+bound is `≤ 0`; the decision's non-finiteness refusals are outside the no-overflow model. Otherwise
 `Φ′_hi := (T₁ +up T₂fix) +up T₃` with the design's `T₁`, `T₃`. -/
 noncomputable def stepFix (M : FPModel) : Option ℝ :=
   if I.alo M ≤ 0 ∨ I.Φ ≤ 0 ∨ I.ρα ≤ 0 ∨ I.ρz ≤ 0 ∨ I.ρu ≤ 0 then none
@@ -130,11 +130,11 @@ end FT
 
 variable (M : FPModel)
 
-/-- **The corrected FROB-TRACK-FP step is sound** (T-LU r5 §3.3 with the lead's corrected `T₂` and
-FAIL set, ruling 2026-12-14): on valid inputs — `B` nonsingular, `Φ_hi ≥ ‖B⁻¹‖_F²`, true residual
+/-- **The corrected FROB-TRACK-FP step is sound** (T-LU r5 §3.3 with the corrected `T₂` and
+FAIL set, decided 2026-12-14): on valid inputs — `B` nonsingular, `Φ_hi ≥ ‖B⁻¹‖_F²`, true residual
 bounds, entries of `α̂, ẑ, û` finite doubles, `m ≤ 2²⁶` — a non-FAIL step certifies `B′`
 nonsingular and returns `Φ′_hi ≥ ‖B′⁻¹‖_F²`. No-overflow executions only (module docstring).
-Proved (statement under review). -/
+Proved. -/
 theorem stepFix_sound {m : ℕ} (I : FT m) {B : Matrix (Fin m) (Fin m) ℝ} (hB : IsUnit B.det)
     (a : Fin m → ℝ) (hm : m ≤ 2 ^ 26)
     (hrepα : ∀ i, M.rep (I.αh i)) (hrepz : ∀ i, M.rep (I.zh i)) (hrepu : ∀ i, M.rep (I.uh i))

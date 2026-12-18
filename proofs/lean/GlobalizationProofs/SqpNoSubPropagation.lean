@@ -3,13 +3,13 @@ import GlobalizationProofs.SqpCriticality
 /-!
 # P-1 (2026-12-14, reviewed 2026-12-14): `hNoSub` PROPAGATES from one index past the analysis tail
 
-**Reviewed 2026-12-14** (P-1/P-2/P-3 and their R1–R9 fix round): review by Opus at `50bb2c149`;
-fix round verified by the lead's diff check at `418fcb6e7`; the R6 witness
-`sq1_noSub_propagates_consistent` and the ungated-ladder lemma were checked by the lead at
+**Reviewed 2026-12-14** (P-1/P-2/P-3 and their R1–R9 fix round): independent review at `50bb2c149`;
+fix round verified by a diff check at `418fcb6e7`; the R6 witness
+`sq1_noSub_propagates_consistent` and the ungated-ladder lemma were checked at
 statement level only. Reviewed means the statements and prose are faithful as scoped, nothing
 more: not a solver-run convergence claim; a conditional schema stays conditional.
 
-The lead's P-1 question (scoped re-review of the crit lane, 2026-12-14): on an all-f tail with
+The P-1 question (raised at the scoped re-review of the criticality entries, 2026-12-14): on an all-f tail with
 `χ ≥ ε`, under the L7h accuracy row and `h → 0`, with carry-forward `hcf`, does SQ1-T6's
 `hNoSub` (`μ·h_k ≤ Δ_k`) need to be assumed at EVERY tail major, or does it propagate from a
 single index? The reviewer's sketch: the ladder floor + `hgap` give `Δ_k ≥ μ·h_k`; L7h gives
@@ -29,7 +29,7 @@ per-ε package tails. That index is NOT code-known.
 * `sq1_noSub_step` — one step: `hNoSub` at an accepted f-step `k` (whose radius then sits in
   L7h's compatible range) + L7h at `k` + smallness of `h_{k+1}` + `hcf` + T2b's rows at `k+1`
   ⇒ `hNoSub` at `k+1` and `Δ_{k+1} ≥ min(Δ_k, γ·Δacc)`.
-* `sq1_noSub_propagates` — the corollary the lead asked for: carry-forward + `hNoSub` at ONE
+* `sq1_noSub_propagates` — the corollary asked for at review: carry-forward + `hNoSub` at ONE
   index `K₁` (past `K⋆`) + L7h ⇒ `hNoSub` on the whole `K₁`-tail AND the committed-radius
   floor `min(Δ_{K₁}, γ·Δacc)` — no Δ° reset.
 * `sq1_noSub_once_fTail_false` — SQ1-T6c with `hNoSub` assumed once instead of everywhere.
@@ -44,7 +44,7 @@ every shrink is guarded by `shrink_hits_floor` (`src/sqp/sqp_solver.cpp:12448-12
 path `:11830` then `:11864`; routed-failure shrink `:11042`, `:11319`; rollback `:9435`), the
 restoration restart is `max(trust_region_min, 0.1·Δ_base)` (`:8484`, `:12456-12460`), the
 initial radius is `trust_region_initial ≥ trust_region_min` and a warm radius is clamped
-(`:6089-6091`), and accepts keep or grow (`:12146`). Lead's ruling (2026-12-14): hL5 holds with
+(`:6089-6091`), and accepts keep or grow (`:12146`). Decision (2026-12-14): hL5 holds with
 Δfl = trust_region_min on every major the run model represents. [CHANGED 2026-12-14, flag 3;
 replaces: "A radius collapse is not prevented; it becomes a restoration request or one of the
 finite stops below, all outside the infinite-run model."] A radius collapse is not prevented. A

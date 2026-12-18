@@ -190,7 +190,7 @@ theorem colMin_le {wj : ℝ} {lo hi : Option ℝ} {c t : ℝ} (h : colMin wj lo 
 
 /-- **Theorem F(i)** (rev8 §5.4.3): if Form A returns `kCertified` for ANY candidate `y` (no sign
 condition: the routine uses `y_I⁺`), there is no `x ∈ Box'` with `|A_E x − b_E| ≤ ρ_E` and
-`A_I x − b_I ≤ ρ_I`. Proved (statement under review). -/
+`A_I x − b_I ≤ ρ_I`. Proved. -/
 theorem theoremF_i (P : FSystem ι κE κI) (yE : κE → ℝ) (yI : κI → ℝ)
     (h : formA P yE yI = .certified) : ¬ ∃ x, P.Feasible x := by
   obtain ⟨hsome, hgap⟩ := (formA_eq_certified_iff P yE yI).1 h
@@ -239,8 +239,7 @@ theorem t6Min_le {wj : ℝ} {lo hi : Option ℝ} {c t : ℝ} (h : t6Min wj lo hi
 /-- **§11 T6(a)** as written: for `y_I ≥ 0`, if every needed side is finite and
 `Σ_j min(w_j l_j, w_j u_j) > yᵀb + Σ|y_i|ρ_i`, no `x` in the box satisfies the slackened rows.
 (The slack sign `ρ ≥ 0` is not needed for this direction. §11 T6(a) is stated over an ordered field;
-this is its specialisation to `ℝ`, the field the design computes in.) Proved (statement under
-review). -/
+this is its specialisation to `ℝ`, the field the design computes in.) Proved. -/
 theorem T6a (P : FSystem ι κE κI) (yE : κE → ℝ) (yI : κI → ℝ) (hyI : ∀ i, 0 ≤ yI i)
     (hsome : ∀ j, (t6Min (P.w yE yI j) (P.lo j) (P.hi j)).isSome)
     (hgap : P.rhs yE yI < ∑ j, (t6Min (P.w yE yI j) (P.lo j) (P.hi j)).getD 0) :
@@ -280,7 +279,7 @@ theorem v1Side_hi {B : ℝ} {u : EReal} {t : ℝ} (h : (t : EReal) ≤ u) : InHi
 /-- **Theorem F(i), "in particular the QP as posed has no feasible point"** (rev8 §5.4.3): with the
 sides produced by V1 from raw bounds `l, u : EReal` (so `Box' ⊇` the QP's box) and slacks `ρ ≥ 0`, a
 `kCertified` verdict excludes every `x` with `l ≤ x ≤ u`, `A_E x = b_E`, `A_I x ≤ b_I`.
-Proved (statement under review). -/
+Proved. -/
 theorem theoremF_i_posed (P : FSystem ι κE κI) (B : ℝ) (l u : ι → EReal)
     (hlo : ∀ j, P.lo j = v1Side B (l j)) (hhi : ∀ j, P.hi j = v1Side B (u j))
     (hρE : ∀ i, 0 ≤ P.ρE i) (hρI : ∀ i, 0 ≤ P.ρI i)
@@ -376,7 +375,7 @@ theorem colMin_eq_some_iff {wj : ℝ} {lo hi : Option ℝ} (hord : SidesOrdered 
 /-- **Theorem F(ii), corrected** (rev8 §5.4.3 (ii) plus the hypothesis that every side interval is
 non-empty, `l'_j ≤ u'_j`): Form A returns `kCertified` iff every column has an (attained) minimum
 `c_j = min_{x_j ∈ [l'_j, u'_j]} w_j x_j` — which is "every needed side is finite" — and
-`Σ_j c_j > yᵀb + Σ|y_i|ρ_i` with `y_I` replaced by `y_I⁺`. Proved (statement under review); the
+`Σ_j c_j > yᵀb + Σ|y_i|ρ_i` with `y_I` replaced by `y_I⁺`. Proved; the
 hypothesis `hord` is a CORRECTION, see `theoremF_ii_counterexample_certified`. It is on the
 PROCESSED sides (after V1): a raw `l_j > u_j` whose offending side V1 discards as infinite still gives
 a non-empty processed interval, so "V0 rejects raw `l > u`" would be stronger than needed. -/

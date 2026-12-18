@@ -4,7 +4,7 @@ import GlobalizationProofs.SqpTrustRegion
 /-!
 # SE-1, SE-2, SE-3: the elastic tier — trigger conservativity, signed slack, prices
 
-Code pinned at `m8-api-round` @ f651ed1f8.
+Code pinned at f651ed1f8.
 
 ## SE-1 — elastic funnel-restoration trigger (sqp-rep #28)
 

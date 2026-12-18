@@ -4,7 +4,7 @@ import GlobalizationProofs.IpmV021Consistency
 /-!
 # Second-order-correction accepts in the v0.2.1 commit rule
 
-**Status: PROVED; REVIEWED 2026-12-17 (independent review, signed off, no blocking finding; six wording points fixed in the repair commit; PROCESS rule 2; `GlobalizationProofs/README.md`, review record 2026-12-17).** Statements approved by the lead (R1–R8, with
+**Status: PROVED; REVIEWED 2026-12-17 (independent review, signed off, no blocking finding; six wording points fixed in the repair commit; PROCESS rule 2; `GlobalizationProofs/README.md`, review record 2026-12-17).** Statements approved 2026-12-16 (R1–R8, with
 changes and conditions; `notes/ipm-v021-soc-statements.md`). Kind (B): theorems about an
 ABSTRACT commit rule: the one the statements note fixes, not a transcription of any code as a
 whole. Single code facts are cited where used, pinned to commits (evaluability @ `a0a8f9b14`);
@@ -22,7 +22,7 @@ the shared vocabulary lives there and is imported, not copied). With `pmax = 0` 
 relations coincide (`commitS_pmax_zero`). An SOC accept is a TESTED commit, labelled `none`: it
 does not count against `hfin`.
 
-**A-7 is read at `α_{k,0}`.** The lead reports that this is what hven does: an SOC accept is
+**A-7 is read at `α_{k,0}`.** As stated on 2026-12-16, this is what hven does: an SOC accept is
 classified once, with the original first step and the original slope, and the filter is augmented
 exactly when that test took the h-type branch. The literal reading of A-7 after A-6
 (`α_k := α_k^soc`) would break T1 (i) (`a7_literal_breaks_T1`, RULE-LEVEL).
@@ -42,8 +42,8 @@ device `commitS_none_tag`.
 **The tag device (proof-internal).** `tagD` re-indexes the data by time so that the trial at the
 top rung of commit `k` IS the committed point; every unlabelled `CommitS` commit is then a
 reference step of the tagged data (`commitS_none_tag`), and the reference-run theorems apply to
-the tagged run. `commitS_none_tag` is the ONLY public theorem that mentions tagged data (lead's
-tagD condition 1). Every other lemma about tagged data is `private` to this file: Lean then
+the tagged run. `commitS_none_tag` is the ONLY public theorem that mentions tagged data
+(tagD condition 1). Every other lemma about tagged data is `private` to this file: Lean then
 enforces that no public statement exposes it, which a naming convention alone would not. Every
 hypothesis re-established on tagged data is its own named (private) lemma (`tag_*`).
 
@@ -80,7 +80,7 @@ constructors verbatim (`ladderF`, `ladderH`, `restore`, `exc`; see `Commit`), pl
 * `socH`: as above, with ¬(19) at `αtop x` (`hns`) and (18) on the corrected point (`hp`); the
   filter is augmented by the open region of the current point.
 There is no `hmin`: SOC runs only at the first trial, which is never compared with `α_min`. A-7
-is read at `α_{k,0}` (the lead's report of hven's behaviour; module header). The A-5.5 gate, the
+is read at `α_{k,0}` (hven's behaviour as stated on 2026-12-16; module header). The A-5.5 gate, the
 `κ_soc` test, the filter test on the corrected point and (19)/(20) at `α_{k,0}` are exact here and
 toleranced in the code (rule 7). -/
 inductive CommitS (r : ℝ) (αtop αmin : X → ℝ) (S : SocRule X)
@@ -343,14 +343,14 @@ theorem commitS_none_lands_admissible {r : ℝ} {αtop αmin : X → ℝ} {S : S
 /-! ## The tag device: SOC accepts as reference steps of time-tagged data
 
 `tagD`, `tagSeq` and `commitS_none_tag` are public; every other lemma about tagged data below is
-`private` (module header; lead's tagD conditions 1 and 3). -/
+`private` (module header; tagD conditions 1 and 3). -/
 
 open Classical in
 /-- **PROOF DEVICE (like `projF`), not a model of anything.** Time-tagged data over `ℕ × X`: the
 measures and the model are `D`'s (read on the `X` component), and the trial of the tagged point
 `(k, x)` at the top rung `α = αtop x` is `(k + 1, (seq (k + 1)).x)`, the point the run commits
 next; every other trial is `D`'s, tagged `k + 1`. So the trial at the top rung of commit `k` IS
-the committed point, which makes an SOC accept a reference step "at `αtop`" (lead's R7: an SOC
+the committed point, which makes an SOC accept a reference step "at `αtop`" (R7: an SOC
 accept is charged to the first rung `j = 0`). -/
 noncomputable def tagD (αtop : X → ℝ) (seq : ℕ → FSt X) : LSData (ℕ × X) where
   meas z := D.meas z.2
@@ -561,7 +561,7 @@ private theorem tag_hSeq (αtop : X → ℝ) (seq : ℕ → FSt X) :
 A committed step to an arbitrary point (a corrected point, or a trial) judged at the top rung, on
 the ORIGINAL data. The conformed commit relation `A7.CommitA7` (WB06 A-7) has commits of this
 shape that are not `CommitS` commits; the run theorems here are stated on `D` only, so the tag
-device stays private (lead's tagD condition 1). -/
+device stays private (tagD condition 1). -/
 
 /-- **A point step at the top rung.** A reference filter step of `D` (`ref`); or a step to any
 point `y` that passes the filter test, with (19) and (20) read on the model at `α = αtop x` and the
@@ -756,7 +756,7 @@ theorem v021S_theta_tendsto (hη : 0 < η) {M : ℝ} (hM : 0 < M) {s : X → ℝ
 
 /-! ## WB05 Theorem 2 end to end for SOC-enabled runs
 
-`v021S_theorem2` is stated on the ORIGINAL run only (lead's tagD condition 2). Its proof builds a
+`v021S_theorem2` is stated on the ORIGINAL run only (tagD condition 2). Its proof builds a
 `CriticalityRun` on SELECTIVELY time-tagged criticality data (`tagC`, private): only the indices
 `k` at which the committed point passes the filter test, (19) and (20) at `α = 1` with the filter
 unchanged (`RepS`, private; every f-type SOC accept is one) have their trial at `α = 1` replaced by
@@ -1171,8 +1171,8 @@ accept ((19) and (20) "for `α_k`", with `α_k := α_k^soc` from A-6), a Case-I 
 and Armijo at `α_{k,0} = α0`) can be followed by a filter augmentation, because (19) can fail at
 the smaller `α_k^soc = αs`; and Armijo does not imply (18), so the accepted point `t` can lie in
 the added open region. Then T1 (i) fails at `x_{k+1}`. Arithmetic only: `t` is abstract, not
-derived from WB06 (24)–(28). The constructors encode the reading at `α_{k,0}` (lead's ruling;
-the lead reports it is what hven does). Exact reals (rule 7). -/
+derived from WB06 (24)–(28). The constructors encode the reading at `α_{k,0}` (decided 2026-12-16;
+stated to be what hven does). Exact reals (rule 7). -/
 theorem a7_literal_breaks_T1 :
     ∃ (P : FilterParams) (η : ℝ) (cur t : Meas) (g α0 αs : ℝ),
       0 < η ∧ η < 1 / 2 ∧ 0 < αs ∧ αs < α0 ∧ α0 ≤ 1 ∧

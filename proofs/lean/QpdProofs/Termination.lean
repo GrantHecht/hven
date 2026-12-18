@@ -20,7 +20,7 @@ them all). The theorems assume nothing else.
 NO R1 REMEDY. The walk carries no remedy for a free re-pick's re-entry of a member the repair
 released, and the model has no free-re-pick constructor: a free re-pick of a released member is a
 `reentry` (one point event), a free re-pick of any other member a `firstEntry`. The no-remedy
-ruling rests on a decision-level proxy (design section 4.4), not on a fixture; the R1 fixture
+verdict rests on a decision-level proxy (design section 4.4), not on a fixture; the R1 fixture
 (QpdWalkSeam.R1RepairLoopCharacterization) characterizes the repair loop and the L1 failure below.
 
 THE FALSE L1 PREMISE. Design v3.1 / A2-draft L1 said "each member is released at most once per

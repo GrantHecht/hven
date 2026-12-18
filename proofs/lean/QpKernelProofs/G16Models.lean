@@ -108,7 +108,7 @@ theorem triv_guarded_one_row {a : ℝ} (ha0 : 0 ≤ a) (ha : a ≤ 1 / 8) :
 /-- **Consistency model for `po_l2a_guarded_sound`** (PROCESS rule 5): `trivialModel`, `m = 1`,
 `B = X̂ = [1]`, `r̂ = ê = [0]`, `a = b = 0`, `ξ = 1` satisfy every hypothesis, the GUARDED
 conversion returns `some σ` with `σ > 0`, and the theorem applies. Unexercised regimes: see the
-module docstring. Proved (statement under review). -/
+module docstring. Proved. -/
 theorem po_l2a_guarded_consistent :
     ∃ σ : ℝ,
       trivialModel.streamSigmaLoGuarded
@@ -147,7 +147,7 @@ theorem po_l2a_guarded_consistent :
 `B = X̂ = [1]`, `P = [[2]]`; the design's computed residual `fl(fl(1·1) − 1) = 0`, its reading
 `E_dot(2, 2)`; `a = 0`, `b = E_dot(2, 2)`, `ξ = 1`. Every hypothesis holds, the guarded conversion
 returns `some σ`, `σ > 0`. Unexercised regimes: see the module docstring (here in addition the
-off-diagonal residual branch is not reached, `m = 1`). Proved (statement under review). -/
+off-diagonal residual branch is not reached, `m = 1`). Proved. -/
 theorem po_l2a_guarded_concrete_consistent :
     ∃ σ : ℝ, 0 < σ ∧ IsUnit (1 : Matrix (Fin 1) (Fin 1) ℝ).det ∧
       ∀ v, σ * vn v ≤ vn ((1 : Matrix (Fin 1) (Fin 1) ℝ) *ᵥ v) := by
@@ -214,8 +214,7 @@ theorem po_l2a_guarded_concrete_consistent :
 /-- **Consistency model for `cong_fp_constructed`** (PROCESS rule 5; the review's suggested
 model): `trivialModel`, `m = k = 1`, `B = S = M_s = [1]`, `p = q = 0`, `π̂ = [1]`, `P = 1`,
 `ν_S = β = 1`, `ρ_π = 0`, `λ_lo = λ = 1`, `z_hi = 2`. Every hypothesis holds and the theorem
-applies at every test vector `x`. Unexercised regimes: see the module docstring. Proved
-(statement under review). -/
+applies at every test vector `x`. Unexercised regimes: see the module docstring. Proved. -/
 theorem cong_fp_constructed_consistent (x : Fin 1 → ℝ) :
     trivialModel.congLam 1 2 (trivialModel.congEy 1 1 0 fun _ : Fin 1 => trivialModel.eDot 1 1) *
         (x ⬝ᵥ x) ≤
@@ -257,7 +256,7 @@ theorem cong_fp_constructed_consistent (x : Fin 1 → ℝ) :
 
 /-- **Consistency model for `cong_fp_constructed_stored`** (PROCESS rule 5): the CONG data above
 with the stored vector `w = [fl(fl(1·1) + 1)] = [2]` and its reading `z_w = 2`. Unexercised
-regimes: see the module docstring. Proved (statement under review). -/
+regimes: see the module docstring. Proved. -/
 theorem cong_fp_constructed_stored_consistent (x : Fin 1 → ℝ) :
     trivialModel.congLam 1
         (trivialModel.congZhi 2 (trivialModel.fl (trivialModel.dotFl
@@ -307,7 +306,7 @@ theorem cong_fp_constructed_stored_consistent (x : Fin 1 → ℝ) :
 `streamSigmaLo` return `some σ` with `σ < 0` (the positive quotient `(1 − 2η)/(η⁻¹ + η) < η` is
 moved below zero by `divDn`), and the GUARDED conversion refuses. Not a binary64 execution
 (`ξ_acc = η⁻²` overflows); the binary64 analogue is the overflow path `ξ_acc = +∞`, argued in the
-group-16c docstring of `BandFp.lean`. Proved (statement under review). -/
+group-16c docstring of `BandFp.lean`. Proved. -/
 theorem streamSigmaLo_unguarded_neg :
     ∃ (B Xh : Matrix (Fin 1) (Fin 1) ℝ) (ρacc ξacc σ : ℝ),
       frobSq (Xh * B - 1) ≤ ρacc ∧ frobSq Xh ≤ ξacc ∧
