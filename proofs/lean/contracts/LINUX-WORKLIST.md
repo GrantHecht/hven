@@ -147,6 +147,20 @@ listed at the end so that the count is complete.
 - RS-15 | TRACE @ S:8770 | `interrupted`, `stopped_in_recovery`, `moved_x`
 - RS-16 | TRACE @ S:11102, 11353, 11853, 11894 | one row per requester, `restoration_entered == (outcome != kRefused)`
 - RS-17 | ASSERT @ S:7546 | `ropts` passes `validated` and `ropts.trust_region_min == opts_.trust_region_min`
+- RS-19 | TRACE @ S:8633 and S:8902 (pin `907091f84`) | `box_violation_inf` of the entry point, the candidate and `x_r`; the replay asserts: entry and candidate within `boxTol` → `x_r` within `boxTol`
+- RS-20 | UNIT @ SER:345-432 (pin `907091f84`) | `RestorationModel`: `original_x(y) == y.head(nx)`, the bounds `[lower, upper]` on the x-block and `[0, +inf)` on the slacks, the start's slacks `>= 0`
+- RS-20 | TRACE @ S:8122 (pin `907091f84`) | the wrapper's x-block bounds against the parent's `seam.lower()/upper()` (the `WrapBox` [I] half)
+- RS-21 | static check @ S (whole file; pin `907091f84`) | `finish(` is called only at S:12208 (`finish_best`), 12277, 12578, with `st.mb.x`, `st.x` or a terminal state's `x`
+- RS-21 | TRACE @ S:13108 (pin `907091f84`) | the returned point equals `st.x`, the terminal state's `x` or `st.mb.x`
+- **P3-SUB** | TRACE @ S:8122 (first solve), S:8173 (regularized restart), S:8440 (escape restart), and LBL-0 on the sub-driver's own push sites (pin `907091f84`) | per restoration entry, emit the chain: for each link, its start point (the wrapper start's x-block), its returned point (`run_phase`'s `x_r` before S:8516) and the sub-run's per-major leaves. The replay asserts: (i) the first link's start is `clamp(x_entry)` or `x_entry` or the accepted candidate (RS-20, EV-7); (ii) each later link starts at the previous link's returned point (restart) or at the probe's escape point (escape, SO-3); (iii) every sub-major matches its `Major` constructor under `subRunCfg` with the guard true on the recorded readings (LBL-0); (iv) the entry's `x_r` is the last link's returned point mapped by `original_x` (SER:430-432). A failure of (i)-(iv) is a counterexample to `SubRefines` on that entry.
+
+## box.md (pin `907091f84`, added 2026-12-17)
+
+- BX-1 | ASSERT @ S:10412 | `qp.lower + x >= seam.lower()` and `qp.upper + x <= seam.upper()` componentwise (exact over ℝ; an ulp failure is FP-6 evidence)
+- BX-2 | UNIT @ S:1327-1331 | `qp_failure_is_retryable`'s box conjunct at exactly `± feasibility_tol` (the QP-5 unit test)
+- BX-3 | ASSERT @ S:10318, 11160 | the clamped vector lies in `[seam.lower(), seam.upper()]` componentwise
+- BX-4 | TRACE @ S:10325 | the pre-B2 and post-B2 points; the replay recomputes the clamp
+- BX-5 | ASSERT after S:11888 | `x_trial` in the box → `x_reset` in the box (sub-driver, `restoration_slack_reset` on)
 
 ## equality-basis.md
 

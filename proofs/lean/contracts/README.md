@@ -83,12 +83,13 @@ contract.
 | [second-order-probe.md](second-order-probe.md) | `SO`: the restoration second-order check | 9 | 8 | 1 |
 | [soc-subproblem.md](soc-subproblem.md) | `Soc`: build (non-reduced) and re-solve | 9 | 8 | 1 |
 | [elastic-ladder.md](elastic-ladder.md) | `Lad`: the elastic ladder's QP outcomes | 10 | 9 | 1 |
-| [restoration-subsolve.md](restoration-subsolve.md) | `Resto` with the `Sub` sub-solve oracle | 18 | 17 | 1 |
+| [restoration-subsolve.md](restoration-subsolve.md) | `Resto` with the `Sub` sub-solve oracle | 21 | 20 | 1 |
 | [equality-basis.md](equality-basis.md) | `EqbSt`: the opaque equality basis | 9 | 8 | 1 |
 | [multiplier-proposals.md](multiplier-proposals.md) | `Pol`: polish and Hessian-free multipliers | 5 | 5 | 0 |
 | [environment.md](environment.md) | `Env`: callback, stop token, QP stop flag, clock | 9 | 8 | 1 |
 | [floating-point.md](floating-point.md) | the driver's own arithmetic | 18 | 15 | 3 |
-| **Total** | | **124** | **111** | **13** |
+| [box.md](box.md) | none: the box readings and the clamp (P3; pin `907091f84`) | 5 | 5 | 0 |
+| **Total** | | **132** | **119** | **13** |
 
 Also here: [sqp-driver-conformance-labels.md](sqp-driver-conformance-labels.md), the condition 1
 LABEL table (FINAL for P1, with its Lean mapping), and
@@ -137,6 +138,9 @@ File abbreviations, all at `ef0cc6796`:
   oracle. The depth-1 recursion (`Sub := Major(role=sub)`) is HELD, and no row here assumes it.
 - P3 (box), P4 (SR-2) and P5 (criticality extraction) are HELD. Rows that only those phases
   would consume say so in "consumed by", and no P1/P2 statement may cite them.
+- 2026-12-17: P3 (box) was proved at pin `907091f84` (UNREVIEWED; `notes/sqp-driver-p3p5-statements.md`
+  §1.11). Its new rows are the sheet [box.md](box.md) (BX-1..BX-5) and RS-19..RS-21 in
+  `restoration-subsolve.md`; the sheets' other rows keep their pin `ef0cc6796`.
 - The reduced SOC build (`build_reduced_soc_subproblem`, S:4813-4835) is outside the SOC sheet.
 - **Exception unwinding is out of scope** (P1 review fix round 2026-12-16, finding 3). The model
   covers normal returns only. Where a sheet's "consumed by" column names "the exception leaf" or

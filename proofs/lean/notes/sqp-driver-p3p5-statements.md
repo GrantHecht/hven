@@ -1,20 +1,25 @@
 # SQP driver model: P3-P5 statements (statements-first)
 
-Status: **STATEMENTS ONLY; code pin 69dd2182c.** Drafted 2026-12-17. §1 (P3): approved to prove
-2026-12-17. §2 (P4) and §3 (P5): UNREVIEWED.
+Status: **code pin 907091f84** (the v0.2.1 release candidate). Its SQP and QP code is
+byte-identical to `69dd2182c`, the pin these statements were drafted at (`git diff 69dd2182c
+907091f84` touches only interior-point files and one QP test), so every anchor below reads the same
+at both. Drafted 2026-12-17. §1 (P3): approved to prove 2026-12-17; **PROVED 2026-12-17;
+UNREVIEWED** (§1.11). §2 (P4) and §3 (P5): statements only; UNREVIEWED.
 
 - The merged P1/P2 model (`GlobalizationProofs/SqpDriver*.lean`, notes
   `sqp-driver-p1p2-statements.md`) is pinned at `ef0cc6796` (tag `v0.2.0`). This note does not
   edit it, and it does not edit any contract sheet. §0 lists what a re-pin of that model to
   `69dd2182c` must change. §1 states P3, §2 P4 and §3 P5 against `69dd2182c`.
 - Every P3, P4 and P5 signature below was type-checked against the merged modules with `sorry` bodies, in a
-  scratch file outside the repository (never committed). Nothing here is proved.
+  scratch file outside the repository (never committed). §1 is proved (2026-12-17, §1.11); §2
+  and §3 are not.
 - Abbreviations as in `contracts/README.md`: S = `src/sqp/sqp_solver.cpp`, SI =
   `include/hven/detail/sqp/sqp_solver_impl.h`, FH/FC = `funnel.h`/`funnel.cpp`, TRH =
   `trust_region.h`, RH = `restoration.h`, SER = `src/sqp/globalization/soc_elastic_restoration.cpp`,
   SO2C = `src/sqp/globalization/second_order_certificate.cpp`, AES =
   `src/sqp/assembly_eval_seam.cpp`, QIA/QIAC = `qp_inexact_acceptance.h`/`.cpp`. Unless a line
-  says "old", every anchor is at `69dd2182c`; an `ef0cc6796` anchor is written `S@old:N`.
+  says "old", every anchor is at `69dd2182c` (and so at `907091f84`); an `ef0cc6796` anchor is
+  written `S@old:N`.
 - Design reference: the approved transition design (`sqp-driver-transition-design.md`, not in the
   repository), §3a, §3b, §5, §6. The 2026-12-14 review decision held P3-P5 for re-opening against the
   v0.2.1 driver, naming three paths: the failure-step commit, the restoration hand-back gates,
@@ -154,8 +159,9 @@ transcribe. "Key" means the change is gated by an experimental key that is off b
 
 ## 1. P3: box invariance at every commit site, and the depth-1 restoration recursion
 
-**Status: P3 approved to prove 2026-12-17.** The statements below are the approved ones; the
-2026-12-17 edits (§1.10) changed no statement's content.
+**Status: P3 approved to prove 2026-12-17; PROVED 2026-12-17; UNREVIEWED** (§1.11, code pin
+`907091f84`). The statements below are the approved ones; the 2026-12-17 edits (§1.10) changed no
+statement's content. Three hypotheses are dropped as unused (§1.11, marked `-- DROPPED` below).
 
 **Scope (decided 2026-12-17).** P3 covers the shipped defaults: both experimental radius keys,
 `sqp.trust_region_shrink_to_step` and `sqp.trust_region_reset`, are OFF. No P3 statement reads
@@ -264,6 +270,7 @@ theorem failureStep_inBoxTol
     (hb : MajorBox B cfg O (.failureStep v .commit) s (.cont s')) : InBoxε B cfg.feasTol s'.x
 theorem rollback_inBox (hε : 0 ≤ ε) (hcl : ClampSpec B) (hs : BoxInv B ε s)
     (hb : MajorBox B cfg O (.rollback site) s (.cont s')) : InBoxε B ε s'.x
+    -- DROPPED 2026-12-17: hε, hcl (unused; §1.11)
 theorem resume_inBox (hε : 0 ≤ ε) (hcl : ClampSpec B) (hq : QpBox B O) (hr : RS_19 B ε O)
     (hs : BoxInv B ε s) (hb : MajorBox B cfg O c s (.cont s')) (hres : c.resumes = true) :
     InBoxε B ε s'.x
@@ -274,7 +281,7 @@ theorem box_step (hε : 0 ≤ ε) (hεt : boxTol cfg ≤ ε) (hcl : ClampSpec B)
     BoxInv B ε s'
 theorem box_term (hε : 0 ≤ ε) (hεt : boxTol cfg ≤ ε) (hcl : ClampSpec B) (hq : QpBox B O)
     (hr : RS_19 B ε O) (hs : BoxInv B ε s) (hb : MajorBox B cfg O c s (.term arm s')) :
-    InBoxε B ε s'.x
+    InBoxε B ε s'.x                                   -- DROPPED 2026-12-17: hεt (unused; §1.11)
 theorem box_reach (hε : 0 ≤ ε) (hεt : boxTol cfg ≤ ε) (hcl : ClampSpec B) (hq : QpBox B O)
     (hr : RS_19 B ε O) (h0 : Init cfg s₀) (hx : InBoxε B ε s₀.x)
     (hreach : ReachBox B cfg O s₀ s) : BoxInv B ε s
@@ -305,14 +312,14 @@ The annotations:
 
 | Statement | Tag | Why |
 |---|---|---|
-| `MajorBox.major`, `inBoxε_mono`, `step_lands`, `boxTol_nonneg`, `box_init`, `boxViol1_le_of_inBox` | [provable] | definitional, or EReal and ℝ arithmetic |
-| `build_inv` | [provable] | The seed arms `fs` with `bx := x`, and the watchdog records `bx := x`, so the snapshots stay in the box. The revert moves to `w.bx`. B2 is a clamp (BX-3, BX-4). |
-| `accept_inBox` | [provable], conditional on QpBox and BX-1/BX-5 | **No pre-state hypothesis.** A QP step lands in the exact box from any `x`, because the step box is `box − x` (BX-1). The routed answer is checked per site: A1/A2/A4/A5 read `a.qs` (QP-3) or E3's `proj` (EL-5); A3 reads `socA` (SOC-6); A6 rests on BX-5 and needs QP-15 for its base point. QP-15 is consumed **here only**. Without it, the model admits an optimal answer with `p = none` and an admitted slack reset whose base point has no box fact. |
-| `failureStep_inBoxTol` | [provable], conditional on BX-1/BX-2 | `retryable` gives `inBoxTol`. No pre-state hypothesis. |
-| `rollback_inBox`, `resume_inBox` | [provable], conditional | The snapshot comes from `BoxInv`. The resume uses RS-19; the requester's point is ε-in-box by `build_inv`; the candidate is exact (E2's clamp, BX-3; X2/X3's `xT = x + p` with an optimal `p`, QP-3/EL-5). |
-| `box_step`, `box_term`, `box_reach`, `box_reach_boxTol`, `box_run_prefix` | [provable], conditional schema (PROCESS rule 3) | The case split is over the 26 constructors, through `runMajor_sound`. `box_term` covers the terminal states, including the kept restoration exit (RS-19) and the stopped C0 state. |
-| `exact_box_refuted_at_F1` | [provable]; refutation class **RULE-LEVEL** (PROCESS rule 4); **not reproduced on an engine** | The witness is a model run satisfying every P3 row in which the failure step commits `x + v` with `v` `feasTol/2` outside the step box. The gate S:1327-1331 admits it. Whether an engine returns such a step is **not** established: the design records it as finding 1, and a reproduction is pending. Not SHIPPED-BEHAVIOUR. |
-| `hFull_le_reach` | [provable] | The SF-5 measure identity in ε-form. On the exact box (`qpFailureStep = false`) it is `h_eq_full_on_box`. |
+| `MajorBox.major`, `inBoxε_mono`, `step_lands`, `boxTol_nonneg`, `box_init`, `boxViol1_le_of_inBox` | [provable]; **PROVED 2026-12-17; UNREVIEWED** | definitional, or EReal and ℝ arithmetic |
+| `build_inv` | [provable]; **PROVED 2026-12-17; UNREVIEWED** | The seed arms `fs` with `bx := x`, and the watchdog records `bx := x`, so the snapshots stay in the box. The revert moves to `w.bx`. B2 is a clamp (BX-3, BX-4). |
+| `accept_inBox` | [provable], conditional on QpBox and BX-1/BX-5; **PROVED 2026-12-17; UNREVIEWED** | **No pre-state hypothesis.** A QP step lands in the exact box from any `x`, because the step box is `box − x` (BX-1). The routed answer is checked per site: A1/A2/A4/A5 read `a.qs` (QP-3) or E3's `proj` (EL-5); A3 reads `socA` (SOC-6); A6 rests on BX-5 and needs QP-15 for its base point. QP-15 is consumed **here only**. Without it, the model admits an optimal answer with `p = none` and an admitted slack reset whose base point has no box fact. |
+| `failureStep_inBoxTol` | [provable], conditional on BX-1/BX-2; **PROVED 2026-12-17; UNREVIEWED** | `retryable` gives `inBoxTol`. No pre-state hypothesis. |
+| `rollback_inBox`, `resume_inBox` | [provable], conditional; **PROVED 2026-12-17; UNREVIEWED** | The snapshot comes from `BoxInv`. The resume uses RS-19; the requester's point is ε-in-box by `build_inv`; the candidate is exact (E2's clamp, BX-3; X2/X3's `xT = x + p` with an optimal `p`, QP-3/EL-5). |
+| `box_step`, `box_term`, `box_reach`, `box_reach_boxTol`, `box_run_prefix` | [provable], conditional schema (PROCESS rule 3); **PROVED 2026-12-17; UNREVIEWED** | The case split is over the 26 constructors, through `runMajor_sound`. `box_term` covers the terminal states, including the kept restoration exit (RS-19) and the stopped C0 state. |
+| `exact_box_refuted_at_F1` | [provable]; refutation class **RULE-LEVEL** (PROCESS rule 4); **not reproduced on an engine**; **PROVED 2026-12-17; UNREVIEWED** | The witness is a model run satisfying every P3 row in which the failure step commits `x + v` with `v` `feasTol/2` outside the step box. The gate S:1327-1331 admits it. Whether an engine returns such a step is **not** established: the design records it as finding 1, and a reproduction is pending. Not SHIPPED-BEHAVIOUR. |
+| `hFull_le_reach` | [provable]; **PROVED 2026-12-17; UNREVIEWED** | The SF-5 measure identity in ε-form. On the exact box (`qpFailureStep = false`) it is `h_eq_full_on_box`. |
 
 **Merged theorems discharged.**
 
@@ -359,7 +366,7 @@ def Returned (B : BoxSig σ) (cfg : Cfg) (O : Oracles σ) (s : DState σ) (y : V
     (∃ a, y = (preludeState cfg s a).x)                                         -- RS-21
 theorem returned_inBox (hrole : cfg.role = .sub) (hε : 0 ≤ ε) (hεt : boxTol cfg ≤ ε)
     (hcl : ClampSpec B) (hq : QpBox B O) (hs : BoxInv B ε s) (hy : Returned B cfg O s y) :
-    InBoxε B ε y
+    InBoxε B ε y                                      -- DROPPED 2026-12-17: hεt (unused; §1.11)
 
 structure Wrap {σ' : Sig} (B : BoxSig σ) (B' : BoxSig σ') where               -- RS-20 [R]
   orig : Vec σ'.n → Vec σ.n
@@ -404,12 +411,12 @@ The annotations:
 
 | Statement | Tag | Why |
 |---|---|---|
-| `subRunCfg_fields` | [provable] | from `subCfg_valid`; `subCfg` changes neither `feasTol` nor `qpFailureStep` |
-| `sub_no_resume` | [provable] | `RefuseEntry` with `role = sub` and `allRows = false` |
-| `sub_box_reach` | [provable] | `box_reach`'s proof with the resume case empty; the base case of the recursion needs no `Sub` row |
-| `returned_inBox` | [provable] | the three branches of RS-21; the post-prelude point is `x` or `w.bx` |
-| `subChain_inBox` | [provable], conditional on `WrapBox` | induction on the chain: `WrapBox` for the start and the map, `sub_box_reach` for each link, SO-3 (ε-form) for escapes |
-| `rs19_of_subRefines`, `box_reach_depth1` | [provable], conditional on `SubRefines` and `WrapBox` | P3a plus P3b |
+| `subRunCfg_fields` | [provable]; **PROVED 2026-12-17; UNREVIEWED** | from `subCfg_valid`; `subCfg` changes neither `feasTol` nor `qpFailureStep` |
+| `sub_no_resume` | [provable]; **PROVED 2026-12-17; UNREVIEWED** | `RefuseEntry` with `role = sub` and `allRows = false` |
+| `sub_box_reach` | [provable]; **PROVED 2026-12-17; UNREVIEWED** | `box_reach`'s proof with the resume case empty; the base case of the recursion needs no `Sub` row |
+| `returned_inBox` | [provable]; **PROVED 2026-12-17; UNREVIEWED** | the three branches of RS-21; the post-prelude point is `x` or `w.bx` |
+| `subChain_inBox` | [provable], conditional on `WrapBox`; **PROVED 2026-12-17; UNREVIEWED** | induction on the chain: `WrapBox` for the start and the map, `sub_box_reach` for each link, SO-3 (ε-form) for escapes |
+| `rs19_of_subRefines`, `box_reach_depth1` | [provable], conditional on `SubRefines` and `WrapBox`; **PROVED 2026-12-17; UNREVIEWED** | P3a plus P3b |
 | `WrapBox` | **[I]**, a NAMED hypothesis | RS-20's column-scaling coordinate identity: the sub-solve reads its box under the parent bridge's threshold (S:7593), and the column-scaling identity between the parent's coordinates and the wrapper's x-block is not traced. Kept out of the definition of `Wrap` so that every signature that uses it says so |
 | `SubRefines` itself | **[empirical]**, a code-structure hypothesis | it states that `run_phase`'s answer is a chain of real sub-driver solves on the wrapper, with each link's `Major` run conforming (`MajorBox` under `subRunCfg`). Checked by the registered test item P3-SUB below, not proved |
 
@@ -440,6 +447,12 @@ a second `O.sub` call at the parent level (RS-13), and RS-19 covers it with `can
 Each hypothesis set must be shown satisfiable on a realizable problem. The plan extends the P2
 consistency model `SqpDriverP2Model` (one equality row, `f(x) = (1-2x)²`, `c(x) = 1-x`, run
 `x = 0, 0, ½, ¾`).
+
+*2026-12-17, as carried out (§1.11):* item 1 cannot sit on `cmSig` itself. `cmSig.QpCtx = Unit`,
+so the step box cannot depend on the build point, and `cmSig.clamp = id`, so `ClampSpec` fails for
+the box `[0, 1]`. The witnesses use `bxSig`: `cmSig` with `QpCtx := ℝ` (the build point) and the
+clamp onto `[0, 1]`, with the same problem, configuration and answers; the five-major P2 run is
+rebuilt on it. Item 3 runs on `cmCfg` (the parent's majors 0-2 of that run), not `cmCfgS`.
 
 1. **Box.** `BoxSig` on `cmSig` with `lb = 0`, `ub = 1`, and the step box `lo = -x`,
    `up = 1 - x`, which is the context's x-dependence. `ClampSpec` holds by construction. The run
@@ -551,6 +564,105 @@ If the re-pin of §0.4 adopts the keys, P3's proofs are unaffected: no P3 statem
    item P3-SUB (§1.4).
 4. `exact_box_refuted_at_F1` keeps RULE-LEVEL and now says "not reproduced on an engine".
 5. §1.5 lists what stays unexercised.
+
+### 1.11 Proof status (2026-12-17; UNREVIEWED)
+
+Code pin **`907091f84`** (SQP and QP code byte-identical to `69dd2182c`). Scope: both experimental
+radius keys off. Everything below is **PROVED 2026-12-17; UNREVIEWED** (PROCESS rule 2), in the
+namespace `GlobalizationProofs.SqpDriver`.
+
+**Modules** (registered in `GlobalizationProofs.lean`):
+
+| Module | Content |
+|---|---|
+| `GlobalizationProofs/SqpDriverBox.lean` | P3a: §1.1-§1.2 definitions (verbatim), the §1.3 theorems except `exact_box_refuted_at_F1` |
+| `GlobalizationProofs/SqpDriverDepth1.lean` | P3b: `SO_3` and the §1.4 definitions (verbatim), the §1.4 theorems |
+| `GlobalizationProofs/SqpDriverBoxModel.lean` | `exact_box_refuted_at_F1`; the rule-6 witnesses of P3a |
+| `GlobalizationProofs/SqpDriverDepth1Model.lean` | the rule-6 witnesses of P3b |
+
+**The §1.3-§1.4 statements and their Lean names.** Every statement is proved as written, under its
+§1 name, apart from the three drops below. P3a (`SqpDriverBox`): `MajorBox.major`, `inBoxε_mono`,
+`step_lands`, `boxTol_nonneg`, `box_init`, `build_inv`, `accept_inBox`, `failureStep_inBoxTol`,
+`rollback_inBox`, `resume_inBox`, `box_step`, `box_term`, `box_reach`, `box_reach_boxTol`,
+`box_run_prefix`, `boxViol1_le_of_inBox`, `hFull_le_reach`; `exact_box_refuted_at_F1`
+(`SqpDriverBoxModel`). P3b (`SqpDriverDepth1`): `subRunCfg_fields`, `sub_no_resume`,
+`sub_box_reach`, `returned_inBox`, `subChain_inBox`, `rs19_of_subRefines`, `box_reach_depth1`.
+
+**Dropped hypotheses** (a statement carries only what its proof uses):
+
+- 2026-12-17: `rollback_inBox` drops `hε` and `hcl`. The restored point is a snapshot, which
+  `BoxInv` covers; no clamp and no widening is involved.
+- 2026-12-17: `box_term` drops `hεt`. No terminal leaf commits a failure step: F1's `·STOPPED` arm
+  keeps `x` (C0, S:12255-12286).
+- 2026-12-17: `returned_inBox` drops `hεt`, for the same reason (its terminal branch is `box_term`'s).
+
+**Side conditions added: none.** No statement is false or unprovable as written, and no merged
+definition or statement was changed.
+
+**Proof route.** `MajorBox` is stated over `runMajor` with the answers in hand, so the case split
+follows the cascade `branch` (the pattern of `eqb_on_step`), not the `Major` constructors:
+`branch_path` records what the cascade knows at each leaf (`BrPath`), and `runMajor_box` covers the
+26 leaves and the unreachable `junk` branch in one lemma (`OutBox`: the invariant on a continuing
+state, with the failure-step commit in the `feasTol` box; the ε-box on a terminal state's point).
+The restoration shell goes through `restoStep_box`, which takes "RS-19 or `role = sub`" so that the
+sub-driver's base case (`sub_box_reach`) needs no RS-19. `restoStep_cases` restates the merged
+`restoStep_admitted` with the continuation's guard `o₁.r3` kept, which the `Sub` admission of `o₂`
+needs. The helper lemmas are public and audited (`box_step_of`, `box_term_of`, `box_reach_of`,
+`xT_inBox`, `qsE_step`, `f1_inBoxTol`, `restoStep_box`, `resto_out`, `subSolve_inBox`,
+`resto_sub_refused` and the frame lemmas of `SqpDriverBox`).
+
+**Witnesses** (PROCESS rules 5 and 6; details in the module docstrings):
+
+1. **The box on the P2 run.** On `bxSig` (§1.5, the 2026-12-17 line: `cmSig` with `QpCtx := ℝ` and
+   the clamp onto `[0, 1]`), the five majors of `p2_accept_between` are box-conforming majors
+   (`bx_run5`) for the oracle family `bxO`, with `Sub` answers in the box. NON-DEGENERATE in its box
+   readings (BX-1 holds at every build point, `bx_conform`). Applied: `box_reach_boxTol`,
+   `box_init`, `box_run_prefix` (`p3_box_run`); `accept_inBox` (A1, A2), `resume_inBox` (both
+   resumes), `box_step`, `build_inv`, `MajorBox.major` (`p3_commit_sites`); `hFull_le_reach`
+   (`p3_hFull`); `step_lands`, `inBoxε_mono`, `boxTol_nonneg`, `boxViol1_le_of_inBox`
+   (`p3_arith`); `rollback_inBox` on a `ROLLBACK/MEASURE` from `bxS2` (`p3_rollback`, DEGENERATE in
+   its recorded `kf = false`, as `cm_majorRb`); `box_term` on a `FINISH_TEST/LIMIT/TIME` at the end
+   of the run (`p3_term`; a time limit is an environment reading).
+2. **The F1 refutation** (`exact_box_refuted_at_F1`): one failure-step commit from `x = 1` with the
+   step `feasTol/2 = 1/2000` outside the step box `[-1, 0]`, judged an h-accept (`f1_judge`). Its
+   problem is its own, `f(x) = -x`, `c(x) = 2 - x` (the row's root lies outside the box, so the
+   linearised QP is infeasible in the box): with the P2 problem an outward step at either bound
+   raises both `f` and `h`, so the gate would need a recorded `pred > 0` that the problem's own
+   linear model contradicts, whereas here `pred = -g·p = 1/2000` is the linear model's. DEGENERATE
+   in its QP reading (the `iterLimit` answer is admitted, not produced). RULE-LEVEL; not reproduced
+   on an engine. `failureStep_inBoxTol` is applied to it (`f1_inBoxTol_witness`).
+3. **The recursion** (`SqpDriverDepth1Model`): a wrapper signature `wSig` (`x` and one slack, box
+   `[0, 1] × [0, +∞)`, `orig = head`); one NON-DEGENERATE sub-major on `subRunCfg cmCfg 1 false 97`
+   (the LP's own step from `(½, ½)` to `(1, 0)`, an f-accept); the chain `SubChain.solve` from
+   `x = ½` to `x_r = 1`; a parent run (majors 0, 1 of witness 1, then an E2 FEASIBLE resume at
+   `x_r = 1`) whose `Sub` admits exactly that answer at that request, so `SubRefines` holds by
+   construction (`d_subRefines`). Applied: `subRunCfg_fields`, `sub_no_resume`, `sub_box_reach`,
+   `returned_inBox` (`p3b_sub`); `subChain_inBox`, `rs19_of_subRefines` (`p3b_chain`);
+   `box_reach_depth1` (`p3b_depth1`).
+4. **An escape** (`wEscChain`, `SubChain.escape`): `Esc` admits one in-box point, `x = 1`, re-solved
+   by a zero-major sub-solve (DEGENERATE: the escape starts at an optimal point). `subChain_inBox` is
+   applied to it, so SO-3 is exercised.
+
+**What stays unexercised** is §1.5's list, unchanged, with these readings: the B2 move, the watch
+(`fs` armed), the E3 and SOC commits, the slack reset, the regularized restart and the all-rows
+continuation, a scaled wrapper, an F1 commit inside the exact box or on a run, an infinite bound and
+the effective-box rule. Also: a sub-run longer than one major, and RS-21's terminal and
+best-snapshot branches (both sub-solves return the final state's point).
+
+**Rows and test items.** New sheet `contracts/box.md` (BX-1..BX-5); RS-19..RS-21 appended to
+`contracts/restoration-subsolve.md`; `contracts/README.md` counts 124 → 132 rows (111 → 119
+assertable, 13 not); `contracts/LINUX-WORKLIST.md` gains BX-1..BX-5, RS-19..RS-21 and the test item
+P3-SUB. The re-pinned forms of QP-3, EL-5, SOC-6, SO-3 and QP-15 (§1.2) are compiled in
+`SqpDriverBox`/`SqpDriverDepth1`; their sheet rows are not edited here.
+
+**Audit.** `globalization-axioms.txt`: 985 → 1159 entries (174 appended, every theorem of the four
+modules); the earlier file is a byte-identical prefix; every new entry depends on
+`[propext, Classical.choice, Quot.sound]` only. `axioms.txt` and `qp-kernel-axioms.txt` are
+byte-identical.
+
+**A pointer for the review** (no statement depends on it): S:7593-7594 sets the sub-solve's
+`infinite_bound` from the parent bridge and states that the sub-solve runs unscaled. If that holds
+end to end, RS-20's [I] half (`WrapBox`) may be readable as [R]. It was not traced here.
 
 ## 2. P4 (SR-2): reference steps, the watchdog at most once, the regime hypotheses
 

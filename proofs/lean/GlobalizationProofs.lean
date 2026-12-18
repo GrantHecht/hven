@@ -59,6 +59,10 @@ import GlobalizationProofs.SqpDriverStay
 import GlobalizationProofs.SqpDriverRollback
 import GlobalizationProofs.SqpDriverBookPrefix
 import GlobalizationProofs.SqpDriverP2Model
+import GlobalizationProofs.SqpDriverBox
+import GlobalizationProofs.SqpDriverDepth1
+import GlobalizationProofs.SqpDriverBoxModel
+import GlobalizationProofs.SqpDriverDepth1Model
 import GlobalizationProofs.IpmLineSearchTermination
 import GlobalizationProofs.IpmLineSearchConsistency
 import GlobalizationProofs.IpmV021Soc
