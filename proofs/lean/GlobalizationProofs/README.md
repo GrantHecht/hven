@@ -459,7 +459,7 @@ Audits (branch `mac/design-departures-audit` @ def47e84a):
 ## The model–code gap (each item is a candidate test or assert)
 
 The proofs assume the following facts about hven's code. None is checked by the proofs. Citations
-are to the hven tree at `m8-api-round` @ a1bcf9a30 (items 1–8 were taken at origin/m8). The
+are to the hven tree at a1bcf9a30 (items 1–8 were taken at origin/m8). The
 `sqp_solver.cpp` citations were re-read from the commit itself (`git show a1bcf9a30:<path>`), not
 from a working tree. [ANCHOR-DRIFT 2026-12-14: every numbered citation in this section is now
 re-anchored to f651ed1f8 — the SQP items by the first paragraph below, the IPM items by the
@@ -467,7 +467,7 @@ second; this pin sentence is kept as the record of where the items were first re
 
 **[ANCHOR-DRIFT 2026-12-14] The SQP items (10, 11, 12, 16), the `SqpResume` rows above (the
 "What is proved" table row, the `SqpResume` block, the G3 (d)-resume and watchdog rows) and the
-`SqpResume*` modules are RE-ANCHORED to `m8-api-round` @ f651ed1f8** (prose only; no statement
+`SqpResume*` modules are RE-ANCHORED to f651ed1f8** (prose only; no statement
 changed). Each citation was located by content (`git show a1bcf9a30:<path>` against
 `git show f651ed1f8:<path>`), and the cited lines are byte-identical at their new anchors, so
 every re-anchored statement still describes the code. The IPM items (1–9, 13–15) were NOT
@@ -490,8 +490,7 @@ tagged `[ANCHOR-DRIFT 2026-12-14]`.
 **[ANCHOR-DRIFT 2026-12-14] The IPM items (1–9, 13–15), the IPM rows above that carry the same
 anchors (the "What is proved" `RefStep` and `FunnelParams.strategy` rows, the
 `clear_cycle_counterexample` note, the C.9b entry of "Stated, not proved") and the same
-citations in `Core`, `FilterEvents` and `FunnelVariants` are RE-ANCHORED to `m8-api-round` @
-f651ed1f8** (prose only; no statement changed). Each citation was located by content as above,
+citations in `Core`, `FilterEvents` and `FunnelVariants` are RE-ANCHORED to f651ed1f8** (prose only; no statement changed). Each citation was located by content as above,
 and every cited range is byte-identical at its new anchor, so every re-anchored statement still
 describes the code. `IpmWipe`'s handoff citation `:2407-2413` (an a1bcf9a30 number in an
 f651ed1f8-pinned header) is re-anchored to `:2403-2409`. Items 2, 5, 6, 7, 9 and 15 cite no line
@@ -594,7 +593,7 @@ not the stashed-count restore. The other old ranges overlap their code shifted b
 15. **Exact arithmetic.** Lean does not model floating-point finiteness checks, overflow or
     comparison tolerances (see "The model").
 16. **hven SQP accepted transitions outside `RefStep` and `HvenResume`** (all at
-    `m8-api-round` @ f651ed1f8 [ANCHOR-DRIFT 2026-12-14: re-anchored from a1bcf9a30 by content;
+    f651ed1f8 [ANCHOR-DRIFT 2026-12-14: re-anchored from a1bcf9a30 by content;
     cited lines unchanged; see the section intro]). These are why the SQP resume theorems are conditional (kind B):
     - *Warm full-step accepts.* While full-step mode is armed, `FunnelStrategy::judge` returns
       `kAcceptObjectiveStep` after the non-finite guard and before every Algorithm 2 test
@@ -771,7 +770,7 @@ through IC-1, up to the build-time note) is dated and REVIEWED: independent revi
 `2293add6e`; signed off 2026-12-14. "Reviewed" means the statements and
 prose are faithful as scoped, nothing more: it is not a solver-run convergence claim, and a
 conditional schema stays conditional. Code citations in this section are pinned at
-`m8-api-round` @ f651ed1f8 (the v0.2.1 globalization-menu pin), not a1bcf9a30.
+f651ed1f8 (the v0.2.1 globalization-menu pin), not a1bcf9a30.
 
 **2026-12-14 — SF-1 (`SqpQuadratic`), menu entry SF-1: KLV Theorem 1 at hven SQP's quadratic
 `pred_df`.** Status: proved (statement reviewed 2026-12-14). The module makes the SQP instantiation of

@@ -3,8 +3,7 @@ import GlobalizationProofs.SqpResume
 /-!
 # SR-1: the CLAMPED resume re-base (the conform candidate), and what the shipped form lacks
 
-Menu entry SR-1 (`proofs/lean/notes/globalization-menu.md` §3), code pinned at `m8-api-round`
-@ f651ed1f8. The menu's recommendation is CONFORM (clamp) + PROVE the clamped form: hven's
+Menu entry SR-1 (`proofs/lean/notes/globalization-menu.md` §3), code pinned at f651ed1f8. The menu's recommendation is CONFORM (clamp) + PROVE the clamped form: hven's
 watchdog exit already clamps its re-base argument —
 `resume_from_restoration(std::min(violation_l1, width))`, `src/sqp/sqp_solver.cpp:9706-9708` —
 while the restoration resume re-bases UNCLAMPED (`src/sqp/globalization/funnel.cpp:129`, called

@@ -20,7 +20,7 @@ they are PROVED in `GlobalizationProofs/Nonsmooth/SocArmijo.lean`.
 is not a solver-run convergence claim, and a conditional schema stays conditional.
 
 Every constant is anchored to its code source at
-`m8-api-round` @ f651ed1f8 (the anchored files are byte-identical at this branch's HEAD;
+f651ed1f8 (the anchored files are byte-identical at this branch's HEAD;
 verified by `git diff f651ed1f8 HEAD`). Named hypotheses are listed per statement; nothing
 below claims uniformity in a direction or an arc — any statement that needs a scaling-family
 property introduces it as a NAMED hypothesis (condition 4).

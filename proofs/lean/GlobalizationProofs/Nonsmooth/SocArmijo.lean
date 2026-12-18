@@ -8,7 +8,7 @@ item 3; statements approved 2026-12-14, `notes/nonsmooth-file4-statements.md`
 §S8-R). Reviewed 2026-12-14: independent review at 6ec655de9; re-review plus first review of
 SocArmijo at 1cc23f4a2; signed off 2026-12-14. Reviewed means the statements and prose
 are faithful as scoped, nothing more: it is not a solver-run convergence claim, and a
-conditional schema stays conditional. Code pinned at `m8-api-round` @ f651ed1f8.
+conditional schema stays conditional. Code pinned at f651ed1f8.
 
 * (i) `arc_expansion_of_lipschitz_hessian`: along the arc `(x, d, w)` the second
   coefficient is DERIVED, `q = φ''(x)(d,d) + φ'(x)(w)` (Euclidean: `dᵀ∇²φ d + ∇φ·w`), and the

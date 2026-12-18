@@ -4,7 +4,7 @@ Date: 2026-12-14. Status: **APPROVED TO PROVE** (statement review, 2026-12-14) w
 required change R1 and small changes S1–S3 applied in this revision (same day). The shared
 `CriticalityRun` skeleton and the cheap green core are in the tree
 (`GlobalizationProofs/SqpCriticality.lean`, built and audited); §2's signatures are the approved
-proof obligations. Every code anchor is pinned at `m8-api-round` @ f651ed1f8. Every Lean
+proof obligations. Every code anchor is pinned at f651ed1f8. Every Lean
 signature below was type-checked against this tree (elaborated with a `sorry` body in a scratch
 file, not committed); they are copy-paste-ready.
 

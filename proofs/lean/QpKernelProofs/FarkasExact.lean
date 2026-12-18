@@ -4,7 +4,7 @@ import QpKernelProofs.Farkas
 /-!
 # 11c. `farkas_exact_exceeds` decides the exact real certificate; composition with Theorem F(i)
 
-Code: `origin/m8-integration` @ `8b9280332`, `src/qp/walk/walk_engine.cpp` (`WE.cpp:L`):
+Code: `8b9280332`, `src/qp/walk/walk_engine.cpp` (`WE.cpp:L`):
 `farkas_exact_exceeds` (`WE.cpp:77-121`), called as the last step of `farkas_certifies`
 (`WE.cpp:6929-7084`, the call at `WE.cpp:7083`) with `threshold = kInfeasibilityMarginFactor·margin`
 (`WE.cpp:7072`) and the multiplier `y_i = max(y_i_raw, 0)` (`WE.cpp:6937`). The QP's rows are

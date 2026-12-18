@@ -7,7 +7,7 @@ import GlobalizationProofs.SqpCauchy
 Menu entry SQ-1 layer 3 (`proofs/lean/notes/globalization-menu.md` §2), the criticality /
 trichotomy program, APPROVED-WITH-CONDITIONS (2026-12-14); the statement review came back
 APPROVED TO PROVE the same day with changes R1 + S1–S3, applied here and in the statements
-document. Code pinned at `m8-api-round` @ f651ed1f8. This file holds the SKELETON, the cheap
+document. Code pinned at f651ed1f8. This file holds the SKELETON, the cheap
 green core, and — as the approved proof push lands — the SQ-1 trichotomy theorems themselves;
 the reviewed signatures with hypothesis anchors live in
 `proofs/lean/notes/criticality-statements.md` (the repo stays sorry-free throughout).

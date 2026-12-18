@@ -3,7 +3,7 @@ import GlobalizationProofs.Funnel
 /-!
 # SF-2: the restoration signature — hven's five-conjunct trigger (sqp-rep #15 / F4)
 
-Menu entry SF-2, code pinned at `m8-api-round` @ f651ed1f8: the judge's rejection branch
+Menu entry SF-2, code pinned at f651ed1f8: the judge's rejection branch
 (`src/sqp/globalization/funnel.cpp:63-77`). When a trial fails Eq. (8) (`h_new > τ`), the five
 conjuncts decide between `kReject` and `kRestore`:
 (a) Eq. (8) already failed (the branch's guard, `:63`);

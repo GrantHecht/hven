@@ -4,7 +4,7 @@ import GlobalizationProofs.IpmWipe
 /-!
 # SF-7: two funnels under one citation — per-engine contraction constants (strat F10)
 
-Menu entry SF-7, code pinned at `m8-api-round` @ f651ed1f8. The two engines ship DIFFERENT
+Menu entry SF-7, code pinned at f651ed1f8. The two engines ship DIFFERENT
 funnel constants under the same KLV citation:
 * SQP: `β = 0.99`, `κ = 0.5`, `τ̄ = 100`, `κ̄ = 1.25`
   (`include/hven/detail/sqp/globalization/funnel.h:90-113` — KLV Table 1 verbatim);

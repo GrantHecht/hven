@@ -15,7 +15,7 @@ labelled bookkeeping. Reviewed 2026-12-14: independent review at 6ec655de9; re-r
 review of SocArmijo at 1cc23f4a2; signed off 2026-12-14. Reviewed means the statements
 and prose are faithful as scoped, nothing more: it is not a solver-run convergence claim, and a
 conditional schema stays conditional. Code pinned at
-`m8-api-round` @ f651ed1f8.
+f651ed1f8.
 
 TOLERANCE GAPS (PROCESS rule 7; repeated in every code-facing docstring below): the Lean
 model classifies rows by EXACT values (the code: `feas_tol`, `second_order_certificate.cpp:431`

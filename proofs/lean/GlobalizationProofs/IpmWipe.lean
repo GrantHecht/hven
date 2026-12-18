@@ -4,7 +4,7 @@ import GlobalizationProofs.FunnelVariants
 # IU-1: the μ-event width wipe — the shipped fixed floor breaks, the μ-tied floor repairs
 
 Menu entry IU-1 (`proofs/lean/notes/globalization-menu.md` §9; ipm-rep #33(b) / C.9b). Code
-pinned at `m8-api-round` @ f651ed1f8:
+pinned at f651ed1f8:
 
 * The wipe: `FunnelAcceptance::reset_bounds` restores the `∞` sentinel and the next capture
   re-derives `τ = max(τ̄, κ̄·θ)` (`src/ipm/ipm_solver_globalization.cpp:1900-1921`) with

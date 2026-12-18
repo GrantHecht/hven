@@ -1,7 +1,8 @@
 # LINUX-WORKLIST: the v0.2.1 work order for the SQP conformance replay
 
 Code pin `907091f84` (re-pinned from `ef0cc6796` on 2026-12-17, README correction 35). Status,
-per phase (updated 2026-12-18): the P1 items REVIEWED 2026-12-16 with P1, and the P2 items
+per phase (updated 2026-12-18): P1 items: as the P1 sheet revisions (see the `README.md`
+status line); the P2 items
 REVIEWED 2026-12-16 with the P2 sign-off (the P1 revisions of the sheets that `README.md`'s status
 line lists, the labels table made final among them, keep the status given there); the P3 items
 (QP-3, EL-5, SOC-6 and SO-3 re-pinned, RS-19..RS-21, P3-SUB, the `box.md` items and BOX-COMMIT)

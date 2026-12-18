@@ -880,7 +880,7 @@ Every remaining hypothesis of `po_l2a_guarded_sound` (and, after `rowResidFl_err
 
 ### Group 11 (T6(b), code `ExactAccumulator` and `farkas_exact_exceeds`) — proved (statement reviewed)
 
-Formalized against `origin/m8-integration` @ `8b9280332` (`exact_sum.{h,cpp}`, `walk_engine.cpp`).
+Formalized against `8b9280332` (`exact_sum.{h,cpp}`, `walk_engine.cpp`).
 Integer arithmetic on `ℕ`/`ℤ`, with every C++ integer operation shown to stay inside its type
 (`uint32_t`, `uint64_t`, `int64_t`, array bounds), so the unbounded semantics is the machine's.
 

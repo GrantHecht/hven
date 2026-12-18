@@ -8,7 +8,7 @@ code, the published theorem it should inherit, which hypothesis the code does
 or does not meet, the abstract statement worth formalizing in Lean, a rough
 effort estimate, formalizability status, and a disposition recommendation.
 
-- **Surveyed at:** `origin/m8-api-round` @ `f651ed1f8` (this branch's base);
+- **Surveyed at:** `f651ed1f8`;
   every `file:line` below was re-verified in this tree by this pass unless
   marked otherwise.
 - **Inputs:** the design-departures audit (branch `mac/design-departures-audit`
