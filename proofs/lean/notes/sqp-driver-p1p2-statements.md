@@ -73,7 +73,9 @@ Three further sheets have no relation of their own:
 
 `linear-algebra.md` has no relation by LA-1.
 
-`Oracles.Contract` encodes QP-1, EL-4, EL-6, SOC-4 and EV-2. The rows only HELD phases consume
+`Oracles.Contract` encodes QP-1, EL-4, EL-6, SOC-4 and EV-2 (EV-2 restricted to values
+evaluations since 2026-12-18, `contracts/README.md` correction 37: `k = .values` is a hypothesis;
+no statement changed). The rows only HELD phases consume
 are not encoded: QP-3, QP-4, EL-5, SOC-6 and SO-*. Permission rows are the absence of
 constraints.
 

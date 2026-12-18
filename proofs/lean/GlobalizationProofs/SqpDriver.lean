@@ -1371,8 +1371,11 @@ def ResumeGate (cfg : Cfg) (hIn : Rd) (o : SubOut σ) : Prop :=
         (o.status = .numError ∨ o.status = .stalled ∨ (o.status = .workLimit ∧ o.stalled = true) ∨
           (o.status = .optimal ∧ ¬ o.pricedFeas.gtR (2 * cfg.feasTol)))))
 
-/-- RS-8: the resume writes (S:8596-8633). The restored point's `h` is finite here (KM-2 [I]:
-a finite read-back KKT implies a finite bundle), so `toR` reads the real value.
+/-- RS-8: the resume writes (S:8596-8633). The restored point's `h` is finite here, so `toR`
+reads the real value. That is not KM-2 (corrected 2026-12-18, `contracts/README.md` correction
+38): a finite bundle does not give a finite `h`, since an l1 sum of finite entries can overflow
+(S:678-692). It is the resume gate: the feasible arm bounds every `|cE_i|` and every positive
+`cI_j` by `feasTol` (S:8567), and the reduction arm bounds `h_r` by `rrr · h_in` (S:8576).
 
 The latch is the sub's, as on both exits (RS-15; P1 model correction, correction 31,
 reviewed 2026-12-16). The phase writes the requester's own `st` in place: a nested callback stop sets

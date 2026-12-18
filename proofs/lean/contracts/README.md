@@ -9,7 +9,11 @@ go into the P2 review. The P2 proofs and corrections 24-34 are REVIEWED
 scope paragraphs and the [empirical] definition below, `box.md`, RS-19..RS-22, EV-4 and EV-8
 opened, QP-3, EL-5, SOC-6, SO-3 and RS-17 as restated, and the P3, P4 and P5 items of
 `LINUX-WORKLIST.md`) are REVIEWED 2026-12-18 (`notes/sqp-driver-p3p5-statements.md` §3.13,
-"Final review").
+"Final review"). The eight base sheets `model-evaluation.md`, `linear-algebra.md`,
+`kkt-measurement.md`, `second-order-probe.md`, `soc-subproblem.md`, `elastic-ladder.md`,
+`multiplier-proposals.md` and `environment.md` are REVIEWED 2026-12-18 by an independent review
+of their base text (0 blocking findings), with its riders applied ("Independent review of the
+base sheets" below; correction 37).
 
 Conditions of the P0 approval:
 - **C1.** An [I] row a P2 theorem consumes is either upgraded to [R] by reading the code (and the
@@ -51,8 +55,12 @@ assumption is a **row**. For each row, the sheet states:
 
 **Sheet status tags.** A sheet header that reads "UNREVIEWED (P0)" means that the sheet's base text
 is the P0 text: APPROVED 2026-12-14 to build on (with conditions C1-C3 above), and not
-independently reviewed as a document. Rows and revisions added later carry their own dated tags,
-which take precedence over the header for those rows.
+independently reviewed as a document. Eight sheets no longer carry it: `model-evaluation.md`,
+`linear-algebra.md`, `kkt-measurement.md`, `second-order-probe.md`, `soc-subproblem.md`,
+`elastic-ladder.md`, `multiplier-proposals.md` and `environment.md` read "REVIEWED 2026-12-18":
+their base text was independently reviewed on that date and the review's riders are applied
+("Independent review of the base sheets" below). Rows and revisions added later carry their own
+dated tags, which take precedence over the header for those rows.
 
 **[empirical]** (tag defined 2026-12-17; REVIEWED 2026-12-18). A hypothesis about how the code behaves on runs, which
 neither reading the code nor a proof settles: which branches recur along a run (the regime
@@ -106,9 +114,9 @@ contract.
 |---|---|---|---|---|
 | [qp-subproblem.md](qp-subproblem.md) | `Qp`: the whole QP dispatch | 15 | 14 | 1 |
 | [model-evaluation.md](model-evaluation.md) | `Ev`: model evaluation | 9 | 8 | 1 |
-| [linear-algebra.md](linear-algebra.md) | factorization outcomes the driver branches on | 7 | 5 | 2 |
+| [linear-algebra.md](linear-algebra.md) | factorization outcomes the driver branches on | 7 | 4 | 3 |
 | [kkt-measurement.md](kkt-measurement.md) | `measure_kkt` and the feasibility gates | 6 | 6 | 0 |
-| [second-order-probe.md](second-order-probe.md) | `SO`: the restoration second-order check | 9 | 8 | 1 |
+| [second-order-probe.md](second-order-probe.md) | `SO`: the restoration second-order check | 9 | 7 | 2 |
 | [soc-subproblem.md](soc-subproblem.md) | `Soc`: build (non-reduced) and re-solve | 9 | 8 | 1 |
 | [elastic-ladder.md](elastic-ladder.md) | `Lad`: the elastic ladder's QP outcomes | 10 | 9 | 1 |
 | [restoration-subsolve.md](restoration-subsolve.md) | `Resto` with the `Sub` sub-solve oracle | 22 | 21 | 1 |
@@ -117,7 +125,10 @@ contract.
 | [environment.md](environment.md) | `Env`: callback, stop token, QP stop flag, clock | 9 | 8 | 1 |
 | [floating-point.md](floating-point.md) | the driver's own arithmetic | 18 | 15 | 3 |
 | [box.md](box.md) | none: the box readings and the clamp (P3; pin `907091f84`) | 5 | 5 | 0 |
-| **Total** | | **133** | **120** | **13** |
+| **Total** | | **133** | **118** | **15** |
+
+Counts revised 2026-12-18 at the review of the base sheets: LA-4 and SO-1 are NOT ASSERTABLE
+(they were 120 and 13); no row was added or struck.
 
 Also here: [sqp-driver-conformance-labels.md](sqp-driver-conformance-labels.md), the condition 1
 LABEL table (FINAL for P1, with its Lean mapping), and
@@ -684,6 +695,109 @@ Pin note (2026-12-17): the anchors were computed at `f6d11276a`; `907091f84` is 
       (`mirror_step` and `mirror_reach` in `SqpDriverInvariants`, the `SqpDriverModel` and
       `SqpDriverP2Model` witnesses).
     - The audit files are byte-identical after the change.
+
+## Independent review of the base sheets (2026-12-18)
+
+An independent review of the base text of eight sheets (`model-evaluation.md`,
+`linear-algebra.md`, `kkt-measurement.md`, `second-order-probe.md`, `soc-subproblem.md`,
+`elastic-ladder.md`, `multiplier-proposals.md`, `environment.md`) signed off with 0 blocking
+findings and thirteen riders. All are applied. Every anchor a rider cited was re-read at
+`907091f84` before use; the corrections are listed below. One rider weakens one Lean definition
+(correction 37); the others change sheet text, the worklist and two docstrings (comments only).
+The eight sheet headers now read "REVIEWED 2026-12-18".
+
+37. **EV-2 is restricted to values evaluations (the one Lean change; an assumption weakened).**
+    - Old (`SqpDriver.lean` §6):
+      `def EV_2 {σ : Sig} (O : Oracles σ) : Prop := ∀ k x v, O.ev k x v → v.finite = false → v.f = .nan`
+    - New:
+      `def EV_2 {σ : Sig} (O : Oracles σ) : Prop := ∀ k x v, O.ev k x v → v.finite = false → k = .values → v.f = .nan`
+    - Why. The old form quantified over every `EvKind`, but the code forces `f := NaN` only in
+      `trial_values` (S:2968-2977; on a caught `EvaluationError`, `unevaluable_bundle`,
+      S:2980-2982). A refresh with a non-finite gradient leaves a finite `f` (AES:772); a refresh
+      that throws sets `grad := NaN` and `all_finite := false` and leaves `f` (S:3008-3009);
+      `trial_full` (S:2988-2996) forces nothing. So the old row was false for `.refresh` and
+      `.full`.
+    - Effect. None on any theorem: `AnsOk` invokes `O.ev` only at `.values` (`SqpDriver.lean`
+      §14). The hypothesis `k = .values` is placed after `v.finite = false` so that the binder
+      order is unchanged, and the one instance, `cm_contract` (`SqpDriverModel`), re-checks with
+      its proof text unchanged. The definition's name is unchanged. Every proof re-checks;
+      stripped of comments, `SqpDriver.lean` differs from its parent only in `EV_2`, and no other
+      `.lean` file differs in code. `axioms.txt`, `qp-kernel-axioms.txt` and
+      `globalization-axioms.txt` are byte-identical after the build.
+    - Text: the `EV_2` docstring, row EV-2 of `model-evaluation.md`, and the P1/P2 and P3-P5
+      notes where they state EV-2.
+38. **The text riders, by sheet** (anchors at `907091f84`).
+    - `model-evaluation.md`: the scope gains the slack-reset `trial_values` (S:11888 →
+      S:13577); the signature is aligned with Lean (`Vals` has the opaque `bundle`, no `jacFin`;
+      `EvKind` has no `hessianBuild`); EV-2 states the values-only form (correction 37) and its
+      anchor is S:2968-2977 (was S:2967-2977); the old-form EV-8 ASSERT @ S:12365 misses the SOC
+      commit and now points to P4-EV-8 @ S:12381.
+    - `kkt-measurement.md`: KM-1 is [R] (the body S:720-803 and S:1289-1312 read: no model
+      call); KM-2's bundle half is [R] (both measure paths reach S:743; S:744-750 sets the four
+      readings to NaN; S:1302 re-takes `dual_sign` only when finite; the restoration read-back
+      uses the same function, S:8205-8206). "A finite bundle gives a finite `h`" is NOT KM-2 (an
+      l1 sum of finite entries can overflow, S:678-692); a resume's finite `h_r` follows from the
+      resume gate (the feasible arm bounds every `\|cE_i\|` and positive `cI_j` by `feasTol`,
+      S:8567; the reduction arm bounds `h_r` by `rrr · h_in`, S:8576), and the docstrings of `resumeState`
+      (`SqpDriver.lean` §12) and `SqpDriverSr2` ("Tolerance gaps") now cite that. KM-2b (ASSERT
+      after S:8486, the read-back) is added to the worklist. KM-5 states that after the B2
+      projection (S:10324-10325, no re-measure) the judged `h_old` is the pre-projection one.
+      The KM-4, KM-6 and REC-converged traces move from S:10179 (inside the exit branch
+      S:10171-10179) to S:10171, before the exit test.
+    - `environment.md`: the engine stop flag is the stop token's flag (S:12129,
+      S:12661-12675), so ENV-2's "nowhere else on the major's path" was false. The token is also
+      read through the flag at S:10414, 10627, 11106 (`abandon_stopped_qp` ends the solve as a token
+      stop, S:10251), in the tier bodies (S:6456, 6791, 6857, 6862), the SSN warm grade (S:12877) and
+      the IPQP certified fallback (S:2493). ENV-2, ENV-3, the scope and the `PollSite` text are
+      restated; Lean is unaffected (`token`, `tokC`, `s1`..`s3` are independent Bools, an
+      over-approximation). ENV-1: the `stop_return_best` write has no Lean counterpart
+      (`pushLatch` updates only `intr`; `Latch.retBest` is never read or written). ENV-6: C0 ends
+      at `x_k` except under `stopReturnBest` with a valid snapshot (S:12274-12275). ENV-8's trace
+      moves to the four `enter_restoration` call sites (S:11228, 11498, 12014, 12052).
+    - `elastic-ladder.md`: EL-1 lists `next_rung` (S:10948-10962), `st.qp` and the options among
+      its inputs, and its trace recomputes each predicate before the test; EL-2's trace, which was
+      near-tautological, now reads the `elastic_activations` delta; EL-3 names the quasi-Newton
+      `predicted_decrease` (S:2402); EL-6 cites S:2417 and SER:225 (SI:922-933 is a doc comment)
+      and its ASSERT moves from S:11268 (the usable branch, where it could never fail) to
+      S:11110; EL-10 names the seams S:2209-2213, 2359-2364, 2388-2390; the signature is aligned
+      with Lean's `LadReport` (`usable`, `weightExh`, `pE`, `proj`; no `status`, window or
+      fallback input).
+    - `linear-algebra.md`: the channel table names the QP diagnostic counters routing branches on
+      (S:10921-10923, 10938-10945); LA-3 cites SO2C:1213-1291 and SO2C:1389-1395; LA-4 is NOT
+      ASSERTABLE (a finite, in-box garbage step is undetectable, and the counters record only
+      handled failures); LA-5's census gains S:2220, 1571, 1583, 1815 and 6946 (QP-8's and
+      POL-5's ASSERT sites are subsets of it); LA-7 is recorded as not discharged by any model
+      run.
+    - `second-order-probe.md`: SO-1 is NOT ASSERTABLE, as the worklist already had it; SO-4 is
+      restated: a base-point, Jacobian or Hessian evaluation failure gives `kEvaluationFailed`,
+      while a probe value evaluation maps a throw or non-finite value to `+inf` (SO2C:218-221,
+      1412-1414), which only drops the candidate; its UNIT is split accordingly.
+    - `soc-subproblem.md`: SOC-8 cites the non-finite reject FC:51-55; the scope's demand that
+      SOC-consuming theorems carry `¬ eqb.reduces` is withdrawn (no Lean file carries it; SOC-1,
+      SOC-4 and SOC-5 hold on the reduced branch too; only SOC-2 is branch-specific); the
+      signature notes that `SocAns` carries `ev`, so EV-2 is not available for the SOC trial.
+    - `multiplier-proposals.md`: POL-5 points to LA-5's complete census.
+    - Counts: `linear-algebra.md` 7 rows, 4 assertable, 3 not (was 5 and 2);
+      `second-order-probe.md` 9 rows, 7 assertable, 2 not (was 8 and 1); total 133 rows, 118
+      assertable, 15 not (was 120 and 13). No row was added or struck.
+    - **Anchor corrections** found while applying the riders: EV-2's `f := NaN` block is
+      S:2968-2977 (the sheet and the `EV_2` docstring had S:2967-2977); the stop read at S:2493 is
+      in `certified_feasibility_fallback`, after its ladder run, not inside `run_elastic_ladder`;
+      the catch for `NumericalFailure` and `std::exception` in SO2C is S:1389-1395 (not
+      1389-1393); SO-4's `kEvaluationFailed` also covers the Hessian evaluations (SO2C:290-298,
+      841-842, 880-881, 1112-1118), not only the base point and the Jacobians; the failed-QP
+      line of the P1 consistency model's NOT-exercised list is `SqpDriverModel.lean`:60 (the list
+      is lines 49-75), and the P2 and P3 models do exercise single failed QPs, though no run has
+      every channel failing (LA-7).
+
+**Not covered in depth by the review** (recorded here; the review makes no claim about them):
+- EV-3's sentence on the NlpModel-level twins (S:616-642, S:559-614) and their use by the
+  restoration's `resto_base` evaluations (S:8162, 8341);
+- EV-5 beyond the catch at S:13467-13476;
+- LA-3's call sites beyond the handlers (the review read where `kNumerical` is produced and
+  caught, not every path into them);
+- SO-2: whether `h0` (the base-point reading, SO2C `read_point`) and `h_escape` (the probe's
+  `restoration_violation_l1`) are the same measure.
 
 ---
 
