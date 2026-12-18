@@ -136,7 +136,8 @@ transcribe. "Key" means the change is gated by an experimental key that is off b
 - **At shipped defaults (both experimental keys `false`): none.** No statement changes in form or
   truth. The re-pin is anchors plus docstrings:
   - `QpOut`, `ZeroStep`, `QP_14` and `accept_has_step` say QP-15 is an open defect; they should
-    say it is enforced at `69dd2182c`.
+    say it is enforced at `69dd2182c`. (Done in the P1/P2 re-pin, `contracts/README.md`
+    correction 35, merged here 2026-12-18.)
   - `Init`'s docstring says that `reset` does not clear the mode.
   - FP-18's census gains two sites.
 - **To cover the keys** (recommended, so that the model is faithful for every validated option

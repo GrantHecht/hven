@@ -482,7 +482,7 @@ inductive QpStatus
 /-- One answer of the QP dispatch (`qp-subproblem.md`), after the cap retry and the stagnation
 projection (QP-7). `p = none` collapses "mis-sized" and "not finite" (QP-2, QP-5). On a failure answer
 the code treats both alike (not retryable, `allFinite` fails, S:1324). On an `optimal` answer
-`p = none` does not occur in the code: QP-15 is enforced by code at 907091f84 (the answer guard
+`p = none` does not occur in the code: QP-15 is enforced by code since 69dd2182c (the answer guard
 `demote_unusable_optimal_answer`, S:10893, demotes a mis-sized or non-finite optimal answer to
 `numError` before `step_norm` S:11285 and the zero-step test S:11590-11592 read it; [R]). At
 ef0cc6796 this was an assumption with an open code defect (review fix 3, 2026-12-16). `pred` is the driver's
@@ -648,7 +648,7 @@ def EV_2 {σ : Sig} (O : Oracles σ) : Prop :=
 the dispatch answer and for the ladder's projected answer, since the driver computes `pred` from
 whichever answer it routes on (S:11566-11567). [R] arithmetic (the dense linear term `g·p` is
 already non-finite); the size half rests on QP-2 ([R] at 907091f84). On `optimal`, `p = none`
-is excluded by QP-15, enforced by code at 907091f84 (the answer guard S:10893 demotes such an
+is excluded by QP-15, enforced by code since 69dd2182c (the answer guard S:10893 demotes such an
 answer to `numError`, so it never reaches the zero-step test S:11590-11592 or the unjudged ZERO
 accept S:11615-11617). The row holds with or without QP-15. [reviewed 2026-12-16: review fix 3;
 QP-15 status updated at the 907091f84 re-pin] -/
@@ -1196,7 +1196,7 @@ def f1Ctx (s₂ : DState σ) (hOld : Rd) (a : Ans σ) : JCtx :=
 /-- The zero-step test (S:11590-11592; FP-7). It needs `p = some v`, so the model never
 zero-accepts a non-finite step. The code's test reads `step_norm = lpNorm<Infinity>` (S:11285),
 whose `PropagateFast` `maxCoeff` has undefined NaN semantics. That read is safe on `optimal`
-because QP-15 is enforced by code at 907091f84: the answer guard (S:10893) demotes a mis-sized or
+because QP-15 is enforced by code since 69dd2182c: the answer guard (S:10893) demotes a mis-sized or
 non-finite optimal answer to `numError` before S:11285, so the model's reading is faithful.
 [reviewed 2026-12-16: review fix 3; QP-15 status updated at the 907091f84 re-pin] -/
 def ZeroStep (cfg : Cfg) (q : QpOut σ) : Prop :=

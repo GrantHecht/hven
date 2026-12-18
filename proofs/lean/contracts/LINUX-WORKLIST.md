@@ -46,7 +46,7 @@ listed at the end so that the count is complete.
 ## qp-subproblem.md
 
 - QP-1 | ASSERT @ S:10782 | `mj.qs.status != QpStatus::kInexact`
-- QP-2 | ASSERT @ S:11558 | `mj.qs.x.size() == st.n` (enforced by the answer guard S:10893 since `907091f84`; a cross-check, expected never to fire)
+- QP-2 | ASSERT @ S:11558 | `mj.qs.x.size() == st.n` (enforced by the answer guard S:10893 since `69dd2182c`; a cross-check, expected never to fire)
 - QP-3 | ASSERT @ S:10908 (pin `907091f84`; re-pinned and restated 2026-12-17: S:10757 was the `ef0cc6796` line) | on `kOptimal`, after the answer guard (S:10893) and the stagnation projection (S:10900-10907): for every `i` with `qs.x(i) < qp.lower(i)`, `(qp.lower(i) - qs.x(i)) / max(1, |qp.lower(i)|, m) <= epsQP`, and symmetrically above `qp.upper(i)`, with `m` the certificate's own `xmag` (`‖qs.x‖∞` under `hessian_mode = kExact`; under `kLbfgsDamped` the lifted primal's norm, read in `QnLiftBridge::solve` before the un-lift, qn_lift_bridge.cpp:244-268); `epsQP = max(10 * qp.feasibility_tol, 0.1 * common.feasibility_tol)` (the relative reading the certificate gives; NOT the exact box)
 - QP-3 | TRACE @ S:10908 (pin `907091f84`) | per routed answer, the certificate's scale `max(1, |bound|, m)` at each violated bound (`m` as in the ASSERT above), `qp_mode` and `hessian_mode`; the replay records the largest scale per run (`StepScale`'s `S`) and the routes the answer took (walk certificate, `kInexact` promotion, face refinement, the SSN tier's own answer)
 - QP-4 | TRACE @ S:10908 | `max_i |qs.x(i) - c_i|` (NaN-propagating max) and `w = min(Δ, qp.trust_region_radius)`, `c_i = clamp(0, lower_i, upper_i)`; replay asserts `max_i |qs.x(i) - c_i| <= w*(1 + tol)` (stated relative tolerance `tol`; no ratio: `w = 0` is legal, OC:164, and the assert is then exact; `w` may be `+inf`, then vacuous for non-NaN `qs.x`)
@@ -63,7 +63,7 @@ listed at the end so that the count is complete.
 - QP-13 | UNIT @ S:1339-1364 | `choose_retry_rung`: the returned rung is never in `in.used`; each rung's own precondition (shrink: cuts; cold: warm non-empty; algebra/reg: walk-owned; reg: dependent-or-zero and a changed value)
 - QP-14 | UNIT @ S:1241-1249 and `qn_lift_bridge.cpp:135-145` | `predicted_decrease` (both forms) returns a non-finite value for a `p` holding `inf`, `-inf` or NaN, including at an entry with `g_i = 0`
 - QP-14 | ASSERT @ S:11568 | `!mj.qs.x.allFinite() → !std::isfinite(mj.ctx.pred_df)`
-- QP-15 | ASSERT @ S:11558 | `mj.qs.x.size() == st.n && mj.qs.x.allFinite()` (follows E3, so it also checks the projected answer). ENFORCED BY CODE since `907091f84`: the answer guard `demote_unusable_optimal_answer` (S:10893; rungs S:2200, 2218; SOC S:11738) demotes such an answer to `numError` first, so this assert is a cross-check of the guard and is expected never to fire
+- QP-15 | ASSERT @ S:11558 | `mj.qs.x.size() == st.n && mj.qs.x.allFinite()` (follows E3, so it also checks the projected answer). ENFORCED BY CODE since `69dd2182c` ([R]): the answer guard `demote_unusable_optimal_answer` (S:10893; rungs S:2200, 2218; SOC S:11738) demotes such an answer to `numError` first, so this assert is a cross-check of the guard and is expected never to fire
 
 ## model-evaluation.md
 

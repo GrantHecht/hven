@@ -211,7 +211,8 @@ the design before P1 transcribes the affected constructor.
    basis reduces. It is not the parent's full-row `h` (SO-2).
 3. **§4 `Qp` Q4 (determinism).** The dispatch reads engine hidden state outside the listed
    inputs: the retry engines, the IPQP warm carry and staged seed, and the iteration-0 hot start.
-   Q4 is unverified as stated. Only P5 (HELD) consumes it (QP NOT-promised list).
+   Q4 is unverified as stated. No statement consumes it: P5 closed on 2026-12-18 without Q4 or
+   QP-4 (QP NOT-promised list).
 4. **§1.5.d E3.** `Maj.elastic` is also set, without `Eg`, whenever the IPQP certified fallback
    produced a report (S:10655). E3 is not its only source (EL NOT-promised list).
 5. **§1.5.b T5 guard.** It is under-specified. The Hessian-free certificate runs only in the main
@@ -496,7 +497,8 @@ P1 stayed UNREVIEWED until the scoped re-review; it is now REVIEWED 2026-12-16 (
     guard. So the code may take an optimal answer holding a NaN to the unjudged ZERO accept
     (S:11464-11466). The model reads such an answer as `p = none` (so `ZeroStep` is false); that
     reading is faithful only under QP-15, an [I] assumption and an OPEN CODE DEFECT (planned
-    v0.2.1 guard), not a checked fact. No QP path has been shown to return `optimal` with a NaN.
+    v0.2.1 guard), not a checked fact. [History, at `ef0cc6796`: QP-15 is enforced by code since
+    `69dd2182c` ([R]; `demote_unusable_optimal_answer` at S:10893), correction 35.] No QP path has been shown to return `optimal` with a NaN.
     Fixed, prose only (no statement, definition or proof changes): the `QpOut`, `QP_14` and
     `ZeroStep` docstrings (`SqpDriver.lean`), the `accept_has_step` docstring
     (`SqpDriverCases.lean`), the `GlobalizationProofs/README.md` P1 long-push row (QP-15 beside
@@ -622,7 +624,7 @@ Pin note (2026-12-17): the anchors were computed at `f6d11276a`; `907091f84` is 
       docstrings of N1, N2, T1, T6, X1, T13, X2, `commitState`, `InitRadius`, `RB` and `Snap`
       say so. FP-1, FP-4, FP-5 and FP-18 state the key-gated forms, and FP-18's census gains
       S:6194 and S:12322.
-    - **QP-15 and QP-2 are [R], enforced by code.** `demote_unusable_optimal_answer` (S:10893)
+    - **QP-15 and QP-2 are [R], enforced by code since `69dd2182c`.** `demote_unusable_optimal_answer` (S:10893)
       checks the major's answer after every producer. Every elastic rung is checked (S:2200,
       2202, 2218), `elastic_project` copies the checked rung's `head(n)` (SER:230), and the SOC
       answer is checked at S:11738. Both rows are rewritten: the "open code defect" status and

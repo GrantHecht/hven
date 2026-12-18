@@ -1691,10 +1691,11 @@ Scope: normal returns only. Exception unwinding (callback and evaluation throws,
 - **`accept_has_step`** (`SqpDriverCases`): on admitted answers an accepted verdict on the
   optimal branch has a trial point. Consumes QP-14 [R] (new at the re-pin; size half on QP-2, [I] at `ef0cc6796`, [R] at `907091f84`:
   enforced by the answer guard, QP-15).
-  The model's `p = none` reading of an optimal answer is faithful only under QP-15 (ASSUMED; an
-  open code defect, planned v0.2.1 guard): a non-finite optimal step is excluded by assumption,
-  not routed, and the code's zero-step test may take it to the unjudged ZERO accept
-  (reviewed 2026-12-16: review fix 3, correction 30).
+  The model's `p = none` reading of an optimal answer rests on QP-15, enforced by code since
+  `69dd2182c` ([R]; `demote_unusable_optimal_answer` at S:10893 demotes a mis-sized or
+  non-finite optimal answer to `numError`), so the reading is never exercised. History, at
+  `ef0cc6796`: QP-15 was ASSUMED, an open code defect, and the code's zero-step test could take
+  such a step to the unjudged ZERO accept (reviewed 2026-12-16: review fix 3, correction 30).
 - **`runMajor_sound` / `runMajor_complete` / `runMajor_cases`**: `Major` is the graph of
   `runMajor` on answers admitted by `AnsOk` and restoration answers admitted at the path's
   request (`RestoAnsOk`). Soundness assumes QP-14 only; completeness assumes nothing (the 26

@@ -165,7 +165,7 @@ The four instrumentation points are worklist LBL-1 … LBL-4:
   (S:11590-11592) reads `step_norm = lpNorm<Infinity>` (S:11285), a `PropagateFast` `maxCoeff`
   with undefined NaN semantics, so an optimal answer holding a NaN could take the unjudged ZERO
   accept (S:11615-11617). At `ef0cc6796` the model excluded that case BY ASSUMPTION, QP-15 (then
-  an open code defect; corrected in review fix 3, correction 30). At `907091f84` QP-15 is
+  an open code defect; corrected in review fix 3, correction 30). Since `69dd2182c` QP-15 is
   ENFORCED BY CODE [R]: the answer guard `demote_unusable_optimal_answer` (S:10893) demotes a
   mis-sized or non-finite optimal answer to `numError` before `step_norm` is read, so no such
   answer reaches the zero-step test (correction 35). The model records `pred`
@@ -565,7 +565,7 @@ major").
 |---|---|
 | QP-1 (SSN/IPQP tier mappings) | `Oracles.Contract`, which no P2 theorem assumes |
 | QP-2 | the `accept_has_step` obligation, §3; [R] at `907091f84`, enforced by the answer guard (S:10893) |
-| QP-15 | the model's `p = none` reading of an optimal answer (`QpOut.p`, `ZeroStep`): not a conjunct of `Oracles.Contract`; an open code defect at `ef0cc6796` (review fix 3), ENFORCED BY CODE [R] at `907091f84` (S:10893; correction 35) |
+| QP-15 | the model's `p = none` reading of an optimal answer (`QpOut.p`, `ZeroStep`): not a conjunct of `Oracles.Contract`; an open code defect at `ef0cc6796` (review fix 3), ENFORCED BY CODE [R] since `69dd2182c` (S:10893 at `907091f84`; correction 35) |
 | QP-3, QP-4, EL-5, SOC-6, SO-3 | HELD P3 |
 | QP-6, QP-8, LA-4, LA-5, POL-5, SO-8, RS-6 non-negativity | absorbed by ℕ in the model |
 | KM-1 | measurement as a recorded reading |

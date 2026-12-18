@@ -101,7 +101,7 @@ verdict on the optimal branch has a trial point: `(vOut cfg s a).xT = some xC`. 
 slack reset carry their own point; the first verdict's acceptance is a zero step (which has a
 step) or a judged one (finite `pred`, hence a step by QP-14). Model statement; QP-14 is [R]
 arithmetic with the size half on QP-2 ([R] at 907091f84). The code never takes a non-finite
-optimal step to an accept: QP-15 is enforced by code at 907091f84 (the answer guard S:10893
+optimal step to an accept: QP-15 is enforced by code since 69dd2182c (the answer guard S:10893
 demotes such an answer to `numError` before the zero-step test), so the model's `p = none`
 reading of it is never exercised. [reviewed 2026-12-16: review fix 3; QP-15 status updated at the
 907091f84 re-pin] Tolerance gaps: FP-11, FP-9, FP-15 as in the module
