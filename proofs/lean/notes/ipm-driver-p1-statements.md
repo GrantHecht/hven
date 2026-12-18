@@ -1,6 +1,8 @@
 # IPM driver model — P1 statements (statements-first, for review)
 
-Status: **STATEMENTS ONLY. UNREVIEWED. Nothing here is proved.**
+Status: **STATEMENTS, PARTLY PROVED. UNREVIEWED.** Items (1)–(12) and (39) of §4 were proved on
+2026-12-17 in `GlobalizationProofs/IpmDriverModelProofs.lean` (§4A); every other item is a
+statement only.
 Code pin `d1b883faf` (re-pinned 2026-12-17 from `f651ed1f8`; per-item triage in §1A). Every anchor
 was read with `git show d1b883faf:<path>`. File abbreviations are in `../contracts/README.md` (IPM
 section): IS = `src/ipm/ipm_solver.cpp`, IG = `src/ipm/ipm_solver_globalization.cpp`; the paths are
@@ -30,7 +32,8 @@ outside the repository. **The restated set below was not type-checked at this re
 type-checked on 2026-12-17** (§2A): the §2 definitions compile as
 `GlobalizationProofs/IpmDriverModel.lean` and `GlobalizationProofs/IpmDriverStep.lean`
 (definitions only, no theorem, no `sorry`), and all 37 §4 signatures type-check with `sorry` bodies
-in a scratch file outside the repository. Nothing is proved.
+in a scratch file outside the repository. Nothing was proved at that type-check (§4A records
+the proofs since).
 
 ## 0. What P1 models, and how the conditions apply
 
@@ -72,7 +75,8 @@ in a scratch file outside the repository. Nothing is proved.
   named hypothesis for it until P2 (DP-4).
 - **Composition of iterations into a phase trace** is P2. P1's IF-1 is stated over any acceptance
   trace; its iteration-budget form takes the trace cut into iterations (`PerIter`, a named
-  hypothesis whose three clauses are the census rows BG-10, DP-4, DP-12).
+  hypothesis whose three clauses are the census rows BG-10, DP-4, DP-12). Amended 2026-12-17:
+  the BG-10 clause is dropped (no theorem reads it); the two left are DP-4 and DP-12.
 - The tiny-step rule's run and the governor's tiny floor (IS:5101-5175, 5626-5638) are P2; P1 reads
   `tinyFloor` and `L.tiny`.
 
@@ -160,7 +164,8 @@ Stated plainly, at `d1b883faf`, in scope:
 
 No hypothesis bounding the number of entries is introduced: every bound above reads the iteration
 count, through `PerIter` (§2.5), whose clauses are the code facts "at most one μ-reset, one entry
-and one retraction per loop pass".
+and one retraction per loop pass". (Amended 2026-12-17: the μ-reset clause is dropped from
+`PerIter`; no theorem reads it.)
 
 ## 2. Definitions (restated; type-checked 2026-12-17, §2A)
 
@@ -367,12 +372,13 @@ def GatedEntersC (nested : Bool) (Mr : ℕ) (es : List AccEv) : Prop :=
   ∀ k (hk : k < es.length), (es.get ⟨k, hk⟩).isEnter = true →
     (if nested then nEnter (es.take k) - nRet (es.take k) else nEnter (es.take k)) < Mr
 
-/-- The phase's trace cut into its iterations (loop passes, IS:3819). At most one μ-reset
-(BG-10: IS:5263 and IS:5271 are exclusive), one entry (DP-4: each door ends the dispatch, the stall
-door `continue`s), one retraction (DP-12: the rollback runs once, `rollback_valid := false`,
-IS:3936-3944). A named hypothesis until P2 composes iterations. -/
+/-- The phase's trace cut into its iterations (loop passes, IS:3819). At most one entry (DP-4:
+each door ends the dispatch, the stall door `continue`s), one retraction (DP-12: the rollback runs
+once, `rollback_valid := false`, IS:3936-3944). A named hypothesis until P2 composes iterations.
+Amended 2026-12-17: the clause `nMu s ≤ 1` (BG-10: IS:5263 and IS:5271 are exclusive) is dropped;
+no theorem reads it. -/
 def PerIter (segs : List (List AccEv)) : Prop :=
-  ∀ s ∈ segs, nMu s ≤ 1 ∧ nEnter s ≤ 1 ∧ nRetract s ≤ 1
+  ∀ s ∈ segs, nEnter s ≤ 1 ∧ nRetract s ≤ 1
 ```
 
 ### 2.4 The ladder (IG:1121-1335) with its first-trial SOC (IG:1312-1329, 1638-1847)
@@ -846,24 +852,29 @@ in absolute units, or a different `next_cap`.
 -- ── IF-1: the acceptance sub-machines and the per-phase clear bound ──
 
 -- (1) UNCHANGED. nres ≤ 5 per context (IG:2684-2691; copies at IG:2805-2808, 2856-2859).
+-- PROVED 2026-12-17 (IpmDriverModelProofs; UNREVIEWED).
 theorem nres_le_max (A0 : AccS) (h0 : PhaseFresh A0) (es : List AccEv) (A : AccS) (n : ℕ)
     (hr : accRun A0 es = some (A, n)) :
     ∀ c l s r, A = .filter c l s r → l.nres ≤ kMaxResets ∧ s.nres ≤ kMaxResets
 
 -- (2) UNCHANGED.
+-- PROVED 2026-12-17 (IpmDriverModelProofs; UNREVIEWED).
 theorem clear_only_on_filter_accept (A : AccS) (t : TestIn) (h : (accTest A t).2.2 = true) :
     (accTest A t).1.isAcc = true ∧ ∃ c l s r, (accTest A t).2.1 = .filter c l s r
 
 -- (3) UNCHANGED.
+-- PROVED 2026-12-17 (IpmDriverModelProofs; UNREVIEWED).
 theorem retract_restores_saved (A : AccS) (ha : A.core.armed = true) (c : Core) (l s r : FBook)
     (hA : A = .filter c l s r) : retractOp A = .filter { c with armed := false } r s r
 
 -- (4) UNCHANGED.
+-- PROVED 2026-12-17 (IpmDriverModelProofs; UNREVIEWED).
 theorem funnel_no_clears (A0 : AccS) (τ τs τr : WithTop ℝ) (c : Core)
     (h0 : A0 = .funnel c τ τs τr) (es : List AccEv) (A : AccS) (n : ℕ)
     (hr : accRun A0 es = some (A, n)) : n = 0
 
 -- (5) RESTATED.
+-- PROVED 2026-12-17 (IpmDriverModelProofs; UNREVIEWED).
 /-- F-2 at `d1b883faf`: a resume that finds `init = false` is followed, at the next test, by the
 lazy initialization. The filter's LIST, success counter and attribution flag are emptied but its
 clear budget is KEPT (IG:2552-2557: `θinit` was set just before, IG:2264-2269, SA:213-215); the
@@ -878,6 +889,7 @@ theorem lazy_wipe_after_testless_episode (A B : AccS) (x : Meas) (θ0 : ℝ)
       τ' = if c.keep then τ else ((max kTauBarPub (kKappaBarPub * θ0) : ℝ) : WithTop ℝ))
 
 -- (6) RESTATED; amended 2026-12-17 (an episode trace `es` added; second conjunct added; see §2A).
+-- PROVED 2026-12-17 (IpmDriverModelProofs; UNREVIEWED).
 /-- F-3 at `d1b883faf`. The μ-event route is closed: a μ-event keeps a finite width
 (IG:2372-2375). The route left: an entry before the phase's first test stashes `⊤` (the phase
 reset set it, IG:2379), the episode keeps the stash, and the exit re-base keeps `⊤`
@@ -892,11 +904,13 @@ theorem funnel_inf_stash_persists (A0 : AccS) (h0 : PhaseFresh A0) (c : Core) (�
       ∀ θ0, ∃ c'' τr'', lazyInit C θ0 = .funnel c'' ⊤ ⊤ τr'')
 
 -- (7), (8) UNCHANGED.
+-- PROVED 2026-12-17 (IpmDriverModelProofs; UNREVIEWED).
 theorem enter_logic_error_iff (A : AccS) (e : Meas) : enterOp A e = none ↔ A.core.inFeas = true
 theorem resume_logic_error_iff (A : AccS) (x : Meas) :
     resumeOp A x = none ↔ A.core.inFeas = false
 
 -- (9) RESTATED (three theorems). The P0 form `nEnter es ≤ Mr` is FALSE for the nested strategy.
+-- PROVED 2026-12-17 (IpmDriverModelProofs; UNREVIEWED).
 /-- (a) The counted bound: entries that did not return ≤ `Mr` (nested); all entries ≤ `Mr`
 (proximal). IRS:119-123; IS:2041. -/
 theorem enters_le_budget (nested : Bool) (Mr : ℕ) (es : List AccEv)
@@ -910,6 +924,7 @@ theorem enters_P0_form_fails (N : ℕ) :
     ∃ es : List AccEv, GatedEntersC true 1 es ∧ N ≤ nEnter es
 
 -- (10) RESTATED.
+-- PROVED 2026-12-17 (IpmDriverModelProofs; UNREVIEWED).
 /-- **IF-1 at `d1b883faf`, trace form.** Clears in one phase ≤ 5·(1 + E_f) + R. μ-events no
 longer open an epoch (the budget is the phase's: IG:2554-2556, 2565-2574; SA:213-215; `θinit`
 survives a μ-event, IG:2174-2175); each entry opens one fresh budget (SA:186-191 → IG:2573-2574);
@@ -921,6 +936,7 @@ theorem if1_clears_le (A0 : AccS) (h0 : PhaseFresh A0) (es : List AccEv) (A : Ac
 -- (11) RESTATED (three theorems). The P0 form `5·(1 + E_μ + Mr) + R` is FALSE for the nested
 -- strategy: returned phases are uncounted (IRS:119-123, IS:2041) and each episode has a fresh
 -- budget (enter_fresh_budget).
+-- PROVED 2026-12-17 (IpmDriverModelProofs; UNREVIEWED).
 /-- (a) The iteration-budget form: `T` iterations, each with at most one entry and one
 retraction, give at most `5·(1 + T) + T` clears. -/
 theorem if1_sharpened (A0 : AccS) (h0 : PhaseFresh A0) (segs : List (List AccEv))
@@ -936,6 +952,7 @@ theorem enter_fresh_budget (A B : AccS) (e : Meas) (h : enterOp A e = some B) :
     ∀ c l s r, B = .filter c l s r → l.nres = 0
 
 -- (12) RESTATED.
+-- PROVED 2026-12-17 (IpmDriverModelProofs; UNREVIEWED).
 /-- `IpmFilterBudget`'s shape with `m := E_f + R`; hepoch/hcap are not hypotheses. -/
 theorem if1_implies_budget_form (A0 : AccS) (h0 : PhaseFresh A0) (es : List AccEv) (A : AccS)
     (n : ℕ) (hr : accRun A0 es = some (A, n)) :
@@ -1103,6 +1120,7 @@ theorem chain_entry_needs_exhaustion (z : StepIn) (hz : z.wf)
 -- ── Witnesses (RULE-LEVEL) and rule-5 consistency ──
 
 -- (39) UNCHANGED (witness data change: §6).
+-- PROVED 2026-12-17 (IpmDriverModelProofs; UNREVIEWED).
 theorem phantom_register_breaks_membership :
     ∃ (c : Core) (τ τs τr : WithTop ℝ) (t : TestIn),
       (accTest (.funnel c τ τs τr) t).1 = .accH ∧ ((t.cur.θ : ℝ) : WithTop ℝ) ≤ τ ∧
@@ -1146,6 +1164,34 @@ theorem consistency_default_v021 (tol : ℝ) (htol : 0 < tol) :
   relaxed (the first trial, tested and rejected) — or the `kNone` step. There is no exhaustion
   commit; `ls_failure_needs_refusal` says what ends the phase instead and when.
 
+### 4A. Proof record (2026-12-17; UNREVIEWED)
+
+Items (1)–(12) and (39) are proved in `GlobalizationProofs/IpmDriverModelProofs.lean`, namespace
+`GlobalizationProofs.IpmDriver`, each with its §4 signature verbatim (checked textually): (1)
+`nres_le_max`, (2) `clear_only_on_filter_accept`, (3) `retract_restores_saved`, (4)
+`funnel_no_clears`, (5) `lazy_wipe_after_testless_episode`, (6) `funnel_inf_stash_persists`
+(amended form), (7) `enter_logic_error_iff`, (8) `resume_logic_error_iff`, (9)
+`enters_le_budget`, `enters_le_iters`, `enters_P0_form_fails`, (10) `if1_clears_le`, (11)
+`if1_sharpened`, `if1_sharpened_prox`, `enter_fresh_budget`, (12) `if1_implies_budget_form`,
+(39) `phantom_register_breaks_membership`. No side condition is added to any signature.
+
+- **Hypothesis drop (2026-12-17).** `PerIter`'s clause `nMu s ≤ 1` (BG-10) is unused by every
+  theorem and is dropped from the definition (§2.3, `IpmDriverModel.lean`). No other hypothesis
+  is unused.
+- **IF-1** is the credit invariant of §4.1, as planned (`FInv`, `credit`, `finv_step`): the
+  potential is `(5 − live.nres) + [inFeas]·(5 − stash.nres)`, each entry adds 5, each retraction
+  1. The side invariant needs, beyond §4.1's two `θinit` clauses, that an armed state's saved
+  book is within one clear of the live one and has `θinit` set (what makes a retraction cost at
+  most one). `IpmFilterBudget` is not used as a lemma: its `hepoch`/`hcap` are not hypotheses.
+- **Witnesses for (6)** (RULE-LEVEL): `funnel_inf_stash_persists_init_witness` (a funnel phase
+  start, an entry, one test, the exit: `B'.core.init = true`, and the next test admits every
+  trial θ) and `funnel_inf_stash_persists_keep_witness` (a test, then a μ-event: `init = false`,
+  `keep = true`, same conclusion). Data: the §6 phantom data's test point. The docstring records
+  that this is the open funnel point registered for v0.2.4, not a defect of the default search.
+- **(9c)** is a RULE-LEVEL counter-family: `N` episodes `enter, resume (returned)` with `Mr = 1`.
+- **Conditional schemas** (PROCESS rule 3): `enters_le_budget`, `if1_sharpened_prox` (on
+  `GatedEntersC`); `enters_le_iters`, `if1_sharpened` (on `PerIter`).
+
 ## 5. Existing theorems each P1 theorem discharges or restates
 
 | P1 theorem(s) | existing theorem (module) | effect |
@@ -1181,8 +1227,9 @@ Nothing in IpmWatchdog is restated.
 - `GatedEntersC nested Mr es`: every `enter` was permitted on the counted entries. The dispatch
   discharges it for the doors it owns (IS:5769/5774, 5877/5878, IG:2120/IS:5997, IS:6056-6058/6083);
   the stall door (IS:4723/4730) is P2.
-- `PerIter segs`: at most one μ-reset, one entry, one retraction per iteration (BG-10, DP-4,
-  DP-12); P2 composes iterations. It bounds nothing beyond the iteration count.
+- `PerIter segs`: at most one entry, one retraction per iteration (DP-4, DP-12); the μ-reset
+  clause (BG-10) was dropped on 2026-12-17, unused. P2 composes iterations. It bounds nothing
+  beyond the iteration count.
 - `htest` (`armed_after_commit`), `htf` (`lsNone_never_dispatches`).
 - The integer reading of IFP-10 for `soc` (`≤ INT_MAX`); the exact-arithmetic reading of every IFP
   row, and the round-off relaxation omitted (IFP-12), repeated in the docstrings.

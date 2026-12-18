@@ -3,7 +3,8 @@ import GlobalizationProofs.IpmWatchdog
 /-!
 # IPM driver model, P1: the acceptance sub-machines (definitions)
 
-**Status: DEFINITIONS ONLY. UNREVIEWED. No theorem is stated or proved here.** The definitions of
+**Status: DEFINITIONS ONLY. UNREVIEWED. No theorem is stated or proved here** (the §4 theorems
+on these definitions are in `IpmDriverModelProofs`). The definitions of
 `notes/ipm-driver-p1-statements.md` §2.0–§2.3 (statements note re-pinned to code `d1b883faf`),
 type-checked. The ladder, the cap, the recovery chain and the dispatch (§2.4–§2.7) are in
 `IpmDriverStep`. File abbreviations (IS, IG, SA, FA, FU, AM, ISOC, WD, FSR, IRS, OPT) are in
@@ -368,12 +369,13 @@ def GatedEntersC (nested : Bool) (Mr : ℕ) (es : List AccEv) : Prop :=
   ∀ k (hk : k < es.length), (es.get ⟨k, hk⟩).isEnter = true →
     (if nested then nEnter (es.take k) - nRet (es.take k) else nEnter (es.take k)) < Mr
 
-/-- The phase's trace cut into its iterations (loop passes, IS:3819). At most one μ-reset
-(BG-10: IS:5263 and IS:5271 are exclusive), one entry (DP-4: each door ends the dispatch, the stall
-door `continue`s), one retraction (DP-12: the rollback runs once, `rollback_valid := false`,
-IS:3936-3944). A named hypothesis until P2 composes iterations. -/
+/-- The phase's trace cut into its iterations (loop passes, IS:3819). At most one entry (DP-4:
+each door ends the dispatch, the stall door `continue`s), one retraction (DP-12: the rollback runs
+once, `rollback_valid := false`, IS:3936-3944). A named hypothesis until P2 composes iterations.
+Amended 2026-12-17: the clause `nMu s ≤ 1` (BG-10: IS:5263 and IS:5271 are exclusive) is dropped;
+no theorem reads it. -/
 def PerIter (segs : List (List AccEv)) : Prop :=
-  ∀ s ∈ segs, nMu s ≤ 1 ∧ nEnter s ≤ 1 ∧ nRetract s ≤ 1
+  ∀ s ∈ segs, nEnter s ≤ 1 ∧ nRetract s ≤ 1
 
 end
 
