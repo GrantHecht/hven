@@ -53,6 +53,9 @@ structure LadderIn where
   θc : ℝ           -- SOC's trigger θ, ‖RHS.tail(ncons)‖₁ (IG:1667-1671)
   socSeedOk : Bool -- IG:1695-1704
   socCorr : ℕ → SocCorr
+  capped : Bool    -- step_cap < 1: the capped path (IS:5555-5576), whose run_acceptance_backtrack
+                   -- runs outside compute_step, so no first-trial SOC is wired (IG:1106-1111; SC-1,
+                   -- KD-8). Added 2026-12-17; read only by `StepIn.wf`.
 
 structure LadderRes where
   acc : Option Acc
@@ -384,19 +387,30 @@ def StepIn.events (z : StepIn) : List AccEv :=
 
 /-- Well-formedness: the dispatch reads the iteration's ladder; the chain and the dispatch read
 the same restoration state and the same θ at every door (DP-2, DP-9); the SOC arm is wired only
-with corrections on and outside a nested phase (SC-1); `cw` is `cancels` of the watchdog state the
-door sees (the incoming one on the inertia arm, the chain's after it otherwise). -/
+with corrections on, outside a nested phase (IG:1653-1654), with no watchdog window open
+(IG:1312-1313: `in_watchdog()` is the watchdog's `armed`, read at IS:5545 from the incoming state)
+and off the capped path (IS:5555-5576; IG:1106-1111) (SC-1); `cw` is `cancels` of the watchdog
+state the door sees (the incoming one on the inertia arm, the chain's after it otherwise); without a
+good direction no ladder runs, so the ladder records no event (IS:5577-5590: `!GoodStep` runs
+neither the ladder nor the chain, the no-numerics inertia leaves that do not end the phase
+included); outside a nested phase the ladder's current θ, SOC's trigger θ and the θ at the door are
+one quantity, `‖c‖₁` of the current point's constraint block (IS:2056; IG:1157-1166, 1667-1671,
+2100). Amended 2026-12-17: the last two clauses and the SOC clause's watchdog and cap guards are
+added (review riders). -/
 def StepIn.wf (z : StepIn) : Prop :=
   z.cfg.valid ∧ (z.disp z.lad).lad = z.lad ∧
   z.chainIn.active = (z.disp z.lad).active ∧ z.chainIn.nestedActive = (z.disp z.lad).nestedActive ∧
   (z.cfg.resto = .off → (z.disp z.lad).active = false) ∧ (z.disp z.lad).resto = z.cfg.resto ∧
   ((z.disp z.lad).permitted = true ↔
     entryPermitted z.cfg z.chainIn.θc z.chainIn.entries z.chainIn.returned) ∧
-  (z.L.socOn = true → 0 < z.cfg.soc ∧ z.chainIn.nestedActive = false) ∧
+  (z.L.socOn = true → 0 < z.cfg.soc ∧ z.chainIn.nestedActive = false ∧
+    (z.cfg.wd = true → z.st.w.armed = false) ∧ z.L.capped = false) ∧
   (z.disp z.lad).cw = cancels
     (if ((z.disp z.lad).exhausted && (z.disp z.lad).good) ||
         ((z.disp z.lad).noNum && (z.disp z.lad).numeric)
-     then z.st else z.out.st)
+     then z.st else z.out.st) ∧
+  ((z.disp z.lad).good = false → z.lad.events = []) ∧
+  (z.chainIn.nestedActive = false → z.L.θc = z.L.cur.θ ∧ z.chainIn.θc = z.L.cur.θ)
 
 /-- The 0.2.1 defaults relevant to P1 (OPT:193, 231, 243, 252, 256, 267, 275). -/
 def defaultCfg (tol : ℝ) : Cfg := ⟨.filter, 2, 4, 0, false, .nested, 2, false, tol⟩

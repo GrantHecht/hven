@@ -8,10 +8,18 @@ import GlobalizationProofs.IpmDriverModelProofs
 `d1b883faf`) that live on the definitions of `IpmDriverStep`: items (13)–(18), (20), (21),
 (24)–(28), (30), (31), (35)–(38) and the consistency model (40), twenty theorems. With the
 seventeen of `IpmDriverModelProofs` they are the 37 of §4. Each carries its §4 signature verbatim,
-except three hypotheses dropped because the proofs do not read them (2026-12-17): `hv` in
-`ladder_accept_rung` (14), `hz` in `step_trace` (25), `hsnap` in `ls_failure_needs_refusal` (37).
-No side condition is added to any signature. File abbreviations (IS, IG, ISOC, IRS, FSR, OPT) are
-in `contracts/README.md` (IPM section); every anchor is at `d1b883faf`. Kind (A) where a theorem
+except for hypotheses dropped (all dated 2026-12-17). Five are dropped because the proofs do not read
+them: `hv` in `ladder_accept_rung` (14), `ladder_exhaust_alpha` (15) and `ladder_tested_alphas` (16),
+`hz` in `step_trace` (25), `hsnap` in `ls_failure_needs_refusal` (37). Five more are dropped at the
+review's fix round: `hls` in (15) and (16) (implied by `h`, `hp`), `hn` in
+`lsNone_never_dispatches` (27) (implied by `hg`), `hls` in `armed_after_commit` (30) (implied by
+`htest`), and `hls` in (14), which is not implied but not needed (the statement also holds under
+`kNone`). No side condition is added to any signature. At the same fix round `StepIn.wf` was
+strengthened (the SOC clause's watchdog and cap guards, no ladder event without a good direction,
+one θ outside a nested phase): of the §4 proofs only (40)'s changed for it (re-witnessed); the drops
+changed the proofs of (14)–(16), (27), (30) and one call in (31). One witness is added:
+`consistency_ls_failure_refused`. File abbreviations (IS, IG, ISOC, IRS, FSR, OPT) are in
+`contracts/README.md` (IPM section); every anchor is at `d1b883faf`. Kind (A) where a theorem
 reads a transcribed code expression (`ladder`, `chainRun`, `dispatch`, the cap operations), kind
 (B) otherwise: theorems about the transcription, not claims that a solver run does anything.
 
@@ -25,7 +33,8 @@ reads a transcribed code expression (`ladder`, `chainRun`, `dispatch`, the cap o
 * The commit census and the failure exit, (31), (35)–(38): `commit_alpha_cases`,
   `wd_commit_first_trial`, `fallback_commit_no_uneval`, `ls_failure_needs_refusal`,
   `chain_entry_needs_exhaustion`.
-* (40) `consistency_default_v021`, the PROCESS rule-5 model, four witnesses (below).
+* (40) `consistency_default_v021`, the PROCESS rule-5 model, four witnesses (below), and the
+  non-degenerate failure stall `consistency_ls_failure_refused`.
 
 **How.** One invariant of the rung loop: `LEntry` holds at every entry of `ladderGo` and gives
 `LRes` at its return (`ladderGo_spec`), with the correction loop's own (`socGo_spec`); the six
@@ -46,26 +55,27 @@ is a lemma here; the watchdog machine (`IpmWatchdog.step`, `reset0`) is reused t
 definitions, and nothing in IpmWatchdog is restated.
 
 **Named hypotheses.** `Cfg.valid`; `StepIn.wf`, the model's wiring (§6: one ladder, one
-restoration state and one θ at every door, the SOC arm wired only outside a nested phase, `cw`
-read off the watchdog state the door sees), which the consistency witnesses satisfy; `htest`
+restoration state and one θ at every door, and one θ for the ladder, SOC's trigger and the door
+outside a nested phase; the SOC arm wired only with corrections on, outside a nested phase, with no
+watchdog window open and off the capped path; `cw` read off the watchdog state the door sees; no
+ladder event without a good direction), which the consistency witnesses satisfy; `htest`
 (`armed_after_commit`) and `htf` (`lsNone_never_dispatches`), scope conditions checkable on the
 iteration itself. None of them is the hard part of its theorem, so no theorem here is a
-conditional schema in PROCESS rule 3's sense. Carried and not read: `hv` in (15) and (16), kept
-because the approved text carries it and only the three drops above were decided; the
-unused-variables linter is switched off for those two declarations only. Implied by the other
-hypotheses, though read: `hls` in (14)–(16) (under `kNone` the ladder accepts rung 0 untested, so
-(14) holds there too and (15), (16) hold vacuously) and `hn` in (27) (implied by `hg`).
+conditional schema in PROCESS rule 3's sense. No hypothesis is carried unread, and the implied
+ones found at the review are dropped (above); no linter switch is used.
 
-**Consistency (PROCESS rule 5).** `consistency_default_v021` reaches, at the 0.2.1 defaults,
+**Consistency (PROCESS rules 5 and 6).** `consistency_default_v021` reaches, at the 0.2.1 defaults,
 through the transcribed ladder, chain and dispatch: (i) a plain strategy accept; (ii) the
 in-ladder SOC accept; (iii) the soft step; (iv) the failure stall (DEGENERATE: restoration flags
-set by hand). Data and the regimes not exercised are in its docstring.
+set by hand). `consistency_ls_failure_refused` reaches the failure stall outside restoration with
+no flag set by hand: an almost-feasible door, the soft budget spent, `ls_failure_needs_refusal`'s
+second disjunct. Data and the regimes not exercised are in their docstrings.
 
 **Tolerance gaps (PROCESS rule 7).** Exact arithmetic over ℝ. The rung α is `(1/d)^j` here and a
 repeated division in the code (IFP-1); α_min's floor and powers are FP (IFP-1, IFP-8); the cap's
 `next_cap` is a rounded product and quotient against the constant floor `10⁻¹²` (IFP-2); the
 code's acceptance comparisons carry the round-off relaxation `lhs − rhs ≤ 10ε|base|` (WB06 §3.10),
-which this model does not (IFP-12). Every statement here except (40) holds for every verdict the
+which this model does not (IFP-12). Every statement here except the witnesses holds for every verdict the
 acceptance test returns, so relaxed acceptance comparisons would leave it unchanged (an argument,
 not a Lean theorem); the α_min test and the cap's floor test are read in exact reals (IFP-1, IFP-2,
 IFP-8). Papers: WB06 = Wächter and Biegler 2006 (cited by section number).
@@ -574,8 +584,11 @@ rejected. Bridges the merged `Commit.ladderF/H` `hmin`, `hfirst` (IpmV021Commit)
 `lsOut_ladder_commit` (IpmLineSearchTermination): the code side, for the transcribed ladder. The
 rung `α` is `(1/d)^j` in exact reals; the code divides repeatedly (IFP-1), and its acceptance
 comparisons carry a round-off relaxation this model does not (IFP-12). The hypothesis `hv`
-(`cfg.valid`) of the approved text is dropped (2026-12-17): the proof does not read it. -/
-theorem ladder_accept_rung (cfg : Cfg) (hls : cfg.lsNone = false) (L : LadderIn)
+(`cfg.valid`) of the approved text is dropped (2026-12-17): the proof does not read it. The
+hypothesis `hls` (`cfg.lsNone = false`) is dropped too (2026-12-17): it is NOT implied by the other
+hypotheses, but the statement also holds without it (under `kNone` the ladder accepts rung 0
+untested with `α = 1 = (1/d)^0`, and the other conjuncts hold at `j = 0`). -/
+theorem ladder_accept_rung (cfg : Cfg) (L : LadderIn)
     (ans : ℕ → Rung) (A : AccS) (j : ℕ) (v : Verdict)
     (h : (ladder cfg L ans A).acc = some (.main j v)) :
     v.isAcc = true ∧ (ladder cfg L ans A).α = (1 / cfg.d) ^ j ∧
@@ -583,17 +596,22 @@ theorem ladder_accept_rung (cfg : Cfg) (hls : cfg.lsNone = false) (L : LadderIn)
     ∀ i < j, ans i = .uneval ∨
       ∃ tr c, ans i = .judged tr ∧ (DirTag.main, (1 / cfg.d) ^ i, Verdict.rej c) ∈
         (ladder cfg L ans A).tested := by
-  obtain ⟨h1, h2, h3, h4, -⟩ := (ladder_spec cfg hls L ans A).2.2.2.2.1 j v h
-  exact ⟨h1, h2, h3, h4⟩
+  cases hls : cfg.lsNone
+  · obtain ⟨h1, h2, h3, h4, -⟩ := (ladder_spec cfg hls L ans A).2.2.2.2.1 j v h
+    exact ⟨h1, h2, h3, h4⟩
+  · rw [ladder_lsNone cfg hls] at h ⊢
+    simp only [Option.some.injEq, Acc.main.injEq] at h
+    obtain ⟨rfl, rfl⟩ := h
+    exact ⟨rfl, by simp [LadderRes.start], Or.inl rfl, fun i hi => absurd hi (Nat.not_lt_zero i)⟩
 
 /-- **(15)** An exhausted ladder: every test rejected, and the exit is the α_min test
 (IG:1226-1231) or the trial bound (IG:1232-1235), with `α = (1/d)^rungs`. The α_min exit is the
 merged restore precondition (`LSOut.restore`, `lsOut_restore_hrej`); the 100-trial exit is not
 covered by the merged `CommitA7.restore` and is stated here. Exact arithmetic: α and α_min are FP
 in the code (IFP-1, IFP-8), the comparisons carry a round-off relaxation (IFP-12). The drafted
-hypothesis `hv` was not read and is dropped (2026-12-17); `hls` is read by the proof (under `kNone`
-the ladder accepts, so the statement would also hold without it). -/
-theorem ladder_exhaust_alpha (cfg : Cfg) (hls : cfg.lsNone = false) (L : LadderIn)
+hypothesis `hv` was not read and is dropped (2026-12-17); `hls` (`cfg.lsNone = false`) is dropped
+too (2026-12-17): it is implied by `h` (under `kNone` the ladder accepts). -/
+theorem ladder_exhaust_alpha (cfg : Cfg) (L : LadderIn)
     (ans : ℕ → Rung) (A : AccS) (h : (ladder cfg L ans A).acc = none) :
     1 ≤ (ladder cfg L ans A).rungs ∧
     (ladder cfg L ans A).α = (1 / cfg.d) ^ (ladder cfg L ans A).rungs ∧
@@ -601,6 +619,10 @@ theorem ladder_exhaust_alpha (cfg : Cfg) (hls : cfg.lsNone = false) (L : LadderI
         L.aMax * (1 / cfg.d) ^ (ladder cfg L ans A).rungs < (ladder cfg L ans A).αmin) ∨
      ((ladder cfg L ans A).exit = some .bound ∧ (ladder cfg L ans A).rungs = kMaxTrials)) ∧
     ∀ p ∈ (ladder cfg L ans A).tested, p.2.2.isAcc = false := by
+  have hls : cfg.lsNone = false := by
+    cases hls : cfg.lsNone
+    · rfl
+    · rw [ladder_lsNone cfg hls] at h; simp at h
   obtain ⟨h1, h2, h3, h4, -⟩ := (ladder_spec cfg hls L ans A).2.2.2.2.2.2.2 h
   exact ⟨h1, h2, h3, h4⟩
 
@@ -608,14 +630,18 @@ theorem ladder_exhaust_alpha (cfg : Cfg) (hls : cfg.lsNone = false) (L : LadderI
 `α = (1/d)^i`, the first rung or one at or above α_min (IG:1222-1236, 1278-1290); or a correction
 `k < max_soc` at the reference step (relative α = 1, IG:1722-1735, 1791-1800). The code side of
 `Commit.ladderF/H`'s `hmin` (IpmV021Commit). Exact arithmetic (IFP-1, IFP-8, IFP-12). The
-drafted hypothesis `hv` was not read and is dropped (2026-12-17); `hls` is read by the proof
-(under `kNone` nothing is tested, so the statement would also hold without it). -/
-theorem ladder_tested_alphas (cfg : Cfg) (hls : cfg.lsNone = false) (L : LadderIn)
+drafted hypothesis `hv` was not read and is dropped (2026-12-17); `hls` (`cfg.lsNone = false`) is
+dropped too (2026-12-17): it is implied by `hp` (under `kNone` nothing is tested). -/
+theorem ladder_tested_alphas (cfg : Cfg) (L : LadderIn)
     (ans : ℕ → Rung) (A : AccS) (p : DirTag × ℝ × Verdict)
     (hp : p ∈ (ladder cfg L ans A).tested) :
     (p.1 = .main ∧ ∃ i < kMaxTrials, p.2.1 = (1 / cfg.d) ^ i ∧ (∃ tr, ans i = .judged tr) ∧
        (i = 0 ∨ (ladder cfg L ans A).αmin ≤ L.aMax * (1 / cfg.d) ^ i)) ∨
     (∃ k < cfg.soc, p.1 = .soc k ∧ p.2.1 = 1) := by
+  have hls : cfg.lsNone = false := by
+    cases hls : cfg.lsNone
+    · rfl
+    · rw [ladder_lsNone cfg hls] at hp; simp [LadderRes.start] at hp
   rcases (ladder_spec cfg hls L ans A).2.1 p hp with ⟨h1, i, hi, h2, h3, h4⟩ | h'
   · exact Or.inl ⟨h1, i, hi, h2, h3, h4.imp_right (fun h => h.2)⟩
   · exact Or.inr h'
@@ -899,13 +925,18 @@ theorem inertia_dispatch_alpha_zero (cfg : Cfg) (x : DispIn) (o : ChainOut)
 /-- **(27)** Under `kNone` the ladder accepts at once (IG:1129-1134), so off the tiny floor and the
 inertia arm, with a good direction, the dispatch takes the `kNone` accept with α = 1 and notifies
 (IS:6098-6106); no chain arm is reached. Derives Y3 (`kNone_dispatch_never`, IpmStepRules) with
-`tinyFloor = false`. `hn` is implied by `hg` (a good direction has `noNum = false`) and is carried
-as approved. Structural; no arithmetic tolerance enters. -/
+`tinyFloor = false`. The approved text's `hn` (`(noNum && numeric) = false`) is dropped
+(2026-12-17): it is implied by `hg` (a good direction has `noNum = false`). Structural; no
+arithmetic tolerance enters. -/
 theorem lsNone_never_dispatches (z : StepIn) (hz : z.wf) (hls : z.cfg.lsNone = true)
     (htf : (z.disp z.lad).tinyFloor = false) (hg : (z.disp z.lad).good = true)
-    (hk : (z.disp z.lad).exhausted = false)
-    (hn : ((z.disp z.lad).noNum && (z.disp z.lad).numeric) = false) :
+    (hk : (z.disp z.lad).exhausted = false) :
     z.res.cls = .lsNoneAccept ∧ z.res.α = 1 ∧ z.res.notify = true := by
+  have hn : ((z.disp z.lad).noNum && (z.disp z.lad).numeric) = false := by
+    unfold DispIn.good at hg
+    cases h1 : (z.disp z.lad).noNum
+    · rfl
+    · rw [h1] at hg; simp at hg
   have hl : (z.disp z.lad).lad = z.lad := hz.2.1
   have hacc : (z.disp z.lad).lad.acc = some (.main 0 .accF) := by
     rw [hl]; show (ladder z.cfg z.L z.ans z.A).acc = _; rw [ladder_lsNone _ hls]
@@ -931,13 +962,21 @@ theorem notify_iff_plain_accept (cfg : Cfg) (x : DispIn) (o : ChainOut) :
 moved the point, the retraction is armed exactly when the commit was strategy-judged (a rung or the
 in-ladder SOC accept), provided the main ladder made a judged test this iteration (`htest`; without
 it, a soft step after an all-un-evaluable ladder leaves an earlier arming in place, §9 (9)).
-`htest` restricts the scope and is checkable on the iteration's own trace. No arithmetic
-tolerance enters (a flag). -/
-theorem armed_after_commit (z : StepIn) (hz : z.wf) (hls : z.cfg.lsNone = false)
+`htest` restricts the scope and is checkable on the iteration's own trace. The approved text's
+`hls` (`z.cfg.lsNone = false`) is dropped (2026-12-17): it is implied by `htest` (under `kNone` the
+ladder records no event). No arithmetic tolerance enters (a flag). -/
+theorem armed_after_commit (z : StepIn) (hz : z.wf)
     (htest : z.lad.events.any (fun e => match e with | .test _ => true | _ => false) = true)
     (hα : 0 < z.res.α) :
     z.finalA.core.armed = true ↔
       ((∃ j, z.res.cls = .strategyAccept j) ∨ ∃ k, z.res.cls = .socAccept k) := by
+  have hls : z.cfg.lsNone = false := by
+    cases hls : z.cfg.lsNone
+    · rfl
+    · have he : z.lad.events = [] := by
+        show (ladder z.cfg z.L z.ans z.A).events = []
+        rw [ladder_lsNone _ hls]; rfl
+      rw [he] at htest; simp at htest
   have hl : (z.disp z.lad).lad = z.lad := hz.2.1
   have spec : LRes z.cfg z.L z.ans z.A z.lad := ladder_spec z.cfg hls z.L z.ans z.A
   have hT : z.lad.tested ≠ [] := by
@@ -992,8 +1031,8 @@ theorem commit_alpha_cases (z : StepIn) (hz : z.wf) (hα : 0 < z.res.α) :
     ⟨k, v, hacc, hcls, h1, hdir, -⟩ | ⟨-, hcls, h1, hdir, -⟩ | ⟨-, hcls, h1, hdir, -⟩ |
     ⟨-, hcls, h1, hdir, -⟩
   · rw [hl] at hacc
-    rcases hcase with ⟨hls, hcls, h1⟩ | ⟨-, hcls, h1⟩
-    · obtain ⟨-, h2, h3, -⟩ := ladder_accept_rung z.cfg hls z.L z.ans z.A j v hacc
+    rcases hcase with ⟨-, hcls, h1⟩ | ⟨-, hcls, h1⟩
+    · obtain ⟨-, h2, h3, -⟩ := ladder_accept_rung z.cfg z.L z.ans z.A j v hacc
       refine Or.inl ⟨j, hcls, ?_, hdir, h3⟩
       rw [h1, hl]; exact h2
     · exact Or.inr (Or.inl ⟨Or.inl hcls, h1, hdir⟩)
@@ -1142,10 +1181,22 @@ theorem accTest_ceiling (c : Core) (l s r : FBook) (t : TestIn) (hi : c.init = t
     accTest (.filter c l s r) t = (.rej .ceiling, .filter { c with armed := false } l s r, false) := by
   simp [accTest, lazyInit, AccS.core, AccS.withCore, hi, hθ, hmax]
 
-/-- The rung loop on a ladder whose every trial is above a filter state's ceiling: nothing is
-accepted and no un-evaluable entry is counted. -/
+/-- The correction loop when every correction's back-solve is non-finite (IG:1747-1748): nothing
+changes. -/
+theorem socGo_nonfinite (L : LadderIn) (sl : ℝ) (h : ∀ k, L.socCorr k = .nonfiniteDir) :
+    ∀ n k prev r, socGo L sl n k prev r = r := by
+  intro n k prev r
+  cases n with
+  | zero => rfl
+  | succ n => rw [socGo.eq_2, h k]
+
+/-- The rung loop on a ladder whose every trial is above a filter state's ceiling, with the
+first-trial SOC off or every correction's back-solve non-finite: nothing is accepted and no
+un-evaluable entry is counted. Restated 2026-12-17 (the SOC case added; the old statement is the
+first disjunct of `hsoc`). -/
 theorem ladderGo_ceiling (cfg : Cfg) (L : LadderIn) (ans : ℕ → Rung) (hL : L.tiny = false)
-    (hsoc : L.socOn = false) (M : ℝ) (hans : ∀ j, ∃ tr, ans j = .judged tr ∧ M < tr.θ) :
+    (hsoc : L.socOn = false ∨ (L.socSeedOk = true ∧ ∀ k, L.socCorr k = .nonfiniteDir)) (M : ℝ)
+    (hans : ∀ j, ∃ tr, ans j = .judged tr ∧ M < tr.θ) :
     ∀ n j α r, (∃ c l s rr, r.A = .filter c l s rr ∧ c.init = true ∧ c.θinit = true ∧ c.θmax = M) →
       r.acc = none →
       (ladderGo cfg L ans n j α r).acc = none ∧ (ladderGo cfg L ans n j α r).uneval = r.uneval := by
@@ -1173,8 +1224,18 @@ theorem ladderGo_ceiling (cfg : Cfg) (L : LadderIn) (ans : ℕ → Rung) (hL : L
       (by rw [hm]; exact hθ)
     rw [hAe, hT]
     dsimp only
-    rw [ite_eq_right (by simp [Verdict.isAcc]), ite_eq_right (by simp [hsoc])]
-    exact ih (j + 1) (α / cfg.d) _ ⟨{ c with armed := false }, l, s, rr, rfl, hi, hθi, hm⟩ h
+    rw [ite_eq_right (by simp [Verdict.isAcc])]
+    by_cases hS : j = 0 ∧ L.socOn = true ∧ 0 ≤ tr.θ ∧ L.θc ≤ tr.θ
+    · rw [ite_eq_left hS]
+      rcases hsoc with hsoc | ⟨hseed, hnf⟩
+      · have hon := hS.2.1
+        rw [hsoc] at hon; exact absurd hon (by simp)
+      rw [ite_eq_right (by simp [hseed]), socGo_nonfinite L _ hnf]
+      dsimp only
+      simp only [h]
+      exact ih 1 (α / cfg.d) _ ⟨{ c with armed := false }, l, s, rr, rfl, hi, hθi, hm⟩ rfl
+    · rw [ite_eq_right hS]
+      exact ih (j + 1) (α / cfg.d) _ ⟨{ c with armed := false }, l, s, rr, rfl, hi, hθi, hm⟩ h
 
 /-- Consistency data: a filter state in mid-phase, lazily initialized at `θ = 1` (θ bounds
 `10⁻⁴`, `10⁴`), the filter list empty, nothing armed, outside the feasibility phase. -/
@@ -1187,6 +1248,10 @@ noncomputable def witAD : AccS := .filter witCoreD FBook.empty FBook.empty FBook
 /-- Consistency data: the current point (`θ = 1`, `φ = 0`). -/
 noncomputable def witCur : Meas := ⟨1, 0, 0⟩
 
+/-- Consistency data: an almost-feasible current point, `θ = tol/1000 ≤ 10⁻²·tol`, `φ = 0`
+(added 2026-12-17). -/
+noncomputable def witCurF (tol : ℝ) : Meas := ⟨tol / 1000, 0, 0⟩
+
 /-- Consistency data: a trial that removes the infeasibility at the same `φ`. -/
 noncomputable def witGood : Meas := ⟨0, 0, 0⟩
 
@@ -1196,59 +1261,99 @@ noncomputable def witBad : Meas := ⟨2, 0, 0⟩
 /-- Consistency data: a trial above the ceiling `θ_max = 10⁴`. -/
 noncomputable def witHuge : Meas := ⟨2e4, 0, 0⟩
 
-/-- Consistency data: the ladder input. A descent slope (`dd = −1`), the full step to the
-boundary (`aMax = 1`), no tiny step, SOC's trigger θ the current θ, the seed and every correction
-evaluable, each correction's trial `witGood`. -/
-noncomputable def witL (socOn : Bool) : LadderIn :=
-  ⟨witCur, -1, 1, false, socOn, 1, true, fun _ => .dir (.judged witGood) true⟩
+/-- Consistency data: every correction's trial is `witGood`, evaluable, its accumulation too. -/
+noncomputable def witCorrGood : ℕ → SocCorr := fun _ => .dir (.judged witGood) true
 
-/-- Consistency data: the chain's input; restoration active (and nested) iff `act`. -/
-noncomputable def witChainIn (act : Bool) : ChainIn := ⟨0, 0, act, act, 0, 0, 0⟩
+/-- Consistency data: every correction's back-solve is non-finite (KD-9; added 2026-12-17). -/
+def witCorrNF : ℕ → SocCorr := fun _ => .nonfiniteDir
 
-/-- Consistency data: the chain's state: the watchdog reset, no soft step yet. -/
-noncomputable def witSt : ChainSt := ⟨IpmWatchdog.reset0, 0, false⟩
+/-- Consistency data: the ladder input at the current point `cur`. A descent slope (`dd = −1`),
+the full step to the boundary (`aMax = 1`), no tiny step, the uncapped path, SOC's trigger θ the
+current θ (`StepIn.wf`: one θ outside a nested phase), the seed evaluable, the corrections `corr`.
+Amended 2026-12-17: `cur`, `corr` and the uncapped path are arguments or fields; SOC's trigger θ is
+the current θ. -/
+noncomputable def witL (cur : Meas) (socOn : Bool) (corr : ℕ → SocCorr) : LadderIn :=
+  ⟨cur, -1, 1, false, socOn, cur.θ, true, corr, false⟩
+
+/-- Consistency data: the chain's input; restoration active (and nested) iff `act`; `θ` at the
+door; no entry yet. Amended 2026-12-17: the door's θ is an argument. -/
+noncomputable def witChainIn (act : Bool) (θ : ℝ) : ChainIn := ⟨0, 0, act, act, θ, 0, 0⟩
+
+/-- Consistency data: the chain's state: the watchdog reset, `soft` soft steps in a row. Amended
+2026-12-17: the soft count is an argument. -/
+noncomputable def witSt (soft : ℕ) : ChainSt := ⟨IpmWatchdog.reset0, soft, false⟩
 
 /-- Consistency data: the dispatch's input: no tiny floor, a good direction with numerics, the
-factorization not exhausted, not acceptable, the entry refused (θ at the door is 0), the soft step
-reduced iff `soft`; with `act`, restoration active, nested and the re-centre spent. -/
-noncomputable def witDisp (act soft : Bool) (r : LadderRes) : DispIn :=
-  ⟨false, false, false, true, false, r, act, act, act, false, .nested, false, false, soft⟩
+factorization not exhausted, not acceptable, `entry_permitted` read at the door's θ (no entry yet),
+the soft step reduced iff `soft`; with `act`, restoration active, nested and the re-centre spent.
+Amended 2026-12-17: the permission is read off the door (it was `false`). -/
+noncomputable def witDisp (tol θ : ℝ) (act soft : Bool) (r : LadderRes) : DispIn :=
+  ⟨false, false, false, true, false, r, act, act, act, false, .nested,
+    decide (entryPermitted (defaultCfg tol) θ 0 0), false, soft⟩
 
 /-- Consistency data: one iteration at the 0.2.1 defaults. -/
-noncomputable def witStep (tol : ℝ) (L : LadderIn) (ans : ℕ → Rung) (act soft : Bool) : StepIn :=
-  ⟨defaultCfg tol, L, ans, witAD, witChainIn act, witSt, witDisp act soft⟩
+noncomputable def witStep (tol : ℝ) (L : LadderIn) (ans : ℕ → Rung) (act soft : Bool) (θ : ℝ)
+    (s : ℕ) : StepIn :=
+  ⟨defaultCfg tol, L, ans, witAD, witChainIn act θ, witSt s, witDisp tol θ act soft⟩
 
-/-- The chain at the defaults, restoration inactive: the nested soft step (IG:2116-2118). -/
-theorem witOut_inactive (tol : ℝ) :
-    chainRun (defaultCfg tol) (chainShape (defaultCfg tol)) (witChainIn false) witSt =
-      ⟨.soft, .resto, ⟨IpmWatchdog.reset0, 1, false⟩, false, none, false⟩ := by
+/-- The chain's shape at the defaults: the feasibility switch over the chained SOC link (no
+watchdog, no extended link). -/
+theorem witShape (tol : ℝ) : chainShape (defaultCfg tol) = .feasSwitch (.chained true false) := by
+  simp [chainShape, defaultCfg]
+
+/-- The chain at the defaults, restoration inactive, no soft step yet: the nested soft step
+(IG:2116-2118). -/
+theorem witOut_inactive (tol θ : ℝ) :
+    chainRun (defaultCfg tol) (chainShape (defaultCfg tol)) (witChainIn false θ) (witSt 0) =
+      ⟨.soft, .resto, witSt 1, false, none, false⟩ := by
   simp [chainShape, defaultCfg, chainRun, witChainIn, witSt, cancels, IpmWatchdog.reset0, kMaxSoft]
 
 /-- The chain at the defaults, restoration active: the unresolved as-is answer (IG:2086-2094). -/
-theorem witOut_active (tol : ℝ) :
-    chainRun (defaultCfg tol) (chainShape (defaultCfg tol)) (witChainIn true) witSt =
-      ⟨.asIs, .unresolved, witSt, false, none, false⟩ := by
+theorem witOut_active (tol θ : ℝ) (s : ℕ) :
+    chainRun (defaultCfg tol) (chainShape (defaultCfg tol)) (witChainIn true θ) (witSt s) =
+      ⟨.asIs, .unresolved, witSt s, false, none, false⟩ := by
   simp [chainShape, defaultCfg, chainRun, witChainIn, witSt]
 
-/-- The consistency steps are well formed. -/
+/-- The chain at the defaults, restoration inactive, the soft budget spent (`soft = 10`) and the
+entry refused: the unresolved as-is answer passes, the soft count at 11 (IG:2116, 2120-2121). Added
+2026-12-17. -/
+theorem witOut_spent (tol θ : ℝ) (h : ¬ entryPermitted (defaultCfg tol) θ 0 0) :
+    chainRun (defaultCfg tol) (chainShape (defaultCfg tol)) (witChainIn false θ) (witSt kMaxSoft) =
+      ⟨.asIs, .unresolved, witSt (kMaxSoft + 1), false, none, false⟩ := by
+  rw [witShape]
+  simp only [chainRun]
+  have hn : (defaultCfg tol).resto = .nested := rfl
+  simp [hn, witChainIn, witSt, cancels, IpmWatchdog.reset0, kMaxSoft, h]
+
+/-- The chain at the defaults never answers with a cancelling watchdog state (the watchdog is off).
+Added 2026-12-17. -/
+theorem witOut_cancels (tol θ : ℝ) (act : Bool) (s : ℕ) :
+    cancels (chainRun (defaultCfg tol) (chainShape (defaultCfg tol)) (witChainIn act θ)
+      (witSt s)).st = false := by
+  cases act
+  · rw [witShape]
+    simp only [chainRun]
+    have hn : (defaultCfg tol).resto = .nested := rfl
+    simp only [hn, witChainIn, witSt, cancels, IpmWatchdog.reset0]
+    by_cases h1 : s + 1 ≤ kMaxSoft
+    · simp [h1]
+    · by_cases h2 : entryPermitted (defaultCfg tol) θ 0 0 <;> simp [h1, h2]
+  · rw [witOut_active]; rfl
+
+/-- The consistency steps are well formed. Amended 2026-12-17 for the strengthened `StepIn.wf`:
+SOC wired only off a nested phase and off the capped path (the watchdog is off at the defaults),
+one θ outside a nested phase, the permission read off the door. -/
 theorem witStep_wf (tol : ℝ) (htol : 0 < tol) (L : LadderIn) (ans : ℕ → Rung) (act soft : Bool)
-    (hsoc : L.socOn = true → act = false) : (witStep tol L ans act soft).wf := by
+    (θ : ℝ) (s : ℕ) (hsoc : L.socOn = true → act = false) (hcap : L.capped = false)
+    (hθ : act = false → L.θc = L.cur.θ ∧ θ = L.cur.θ) : (witStep tol L ans act soft θ s).wf := by
   refine ⟨⟨show (1 : ℝ) < 2 by norm_num, htol⟩, rfl, rfl, rfl,
-    fun h => by simp [witStep, defaultCfg] at h, rfl, ?_, fun h => ⟨show 0 < 4 by norm_num, hsoc h⟩, ?_⟩
-  · show false = true ↔ entryPermitted (defaultCfg tol) 0 0 0
-    simp only [entryPermitted, defaultCfg, Bool.false_eq_true, false_iff, ite_true]
-    intro h
-    exact h.1 (mul_nonneg (by norm_num [kAlmostFeas]) htol.le)
-  · show false = cancels (if ((false && true) || (false && false)) = true then witSt
-      else (witStep tol L ans act soft).out.st)
-    simp only [Bool.false_and, Bool.or_self, Bool.false_eq_true, ite_false]
-    cases act
-    · show false = cancels (chainRun (defaultCfg tol) (chainShape (defaultCfg tol))
-        (witChainIn false) witSt).st
-      rw [witOut_inactive]; rfl
-    · show false = cancels (chainRun (defaultCfg tol) (chainShape (defaultCfg tol))
-        (witChainIn true) witSt).st
-      rw [witOut_active]; rfl
+    fun h => by simp [witStep, defaultCfg] at h, rfl, decide_eq_true_iff,
+    fun h => ⟨show 0 < 4 by norm_num, hsoc h, fun h' => by simp [witStep, defaultCfg] at h', hcap⟩,
+    ?_, fun h => by simp [witStep, witDisp, DispIn.good] at h, hθ⟩
+  show false = cancels (if ((false && true) || (false && false)) = true then witSt s
+    else (witStep tol L ans act soft θ s).out.st)
+  simp only [Bool.false_and, Bool.or_self, Bool.false_eq_true, ite_false]
+  exact (witOut_cancels tol θ act s).symm
 
 /-- The witnesses' acceptance tests, evaluated: `witGood` from `witAD` is an H-type accept;
 `witBad` is rejected (H-progress fails); after that rejection, the correction's `witGood` is an
@@ -1263,20 +1368,40 @@ theorem wit_tests :
       member, filterAcceptable, FBook.empty, switching, hprog, accToCurrent, Meas.φ, noteRej,
       Verdict.isAcc, kGammaTheta, kGammaPhi]
 
-/-- **(40) The rule-5 consistency model** (PROCESS rule 5), at the 0.2.1 defaults (filter, nested
-restoration, `soc = 4`, no extended backtracking, watchdog off, `Mr = 2`, `d = 2`): well-formed
-iterations reaching (i) a plain strategy accept (rung 0, H-type: `θ` 1 → 0 at the same `φ`);
-(ii) the in-ladder SOC accept (rung 0 rejected, `θ` 1 → 2 ≥ SOC's trigger θ 1; correction 0
-accepted, H-type); (iii) the soft step (every rung above the ceiling `θ_max = 10⁴`, so the ladder
-exhausts; restoration inactive, the soft budget unspent, the soft step reducing); (iv) the failure
-stall (the same exhausted ladder; restoration active and nested with the one-shot re-centre spent;
-**DEGENERATE**: the restoration flags are set by hand, as the `f651ed1f8` witness's were). Each
-witness is reached through the transcribed ladder, chain and dispatch, none vacuously. Regimes
-**not** exercised: the funnel at a step level; the watchdog; the proximal switch; the capped path;
-the tiny step and the tiny floor; the inertia arm; an F-type accept and a membership or Armijo
-rejection; an un-evaluable rung; an entry permitted at the door; a nested-active phase beyond (iv);
-every FP edge (IFP). Exact arithmetic; the data's margins (θ 0, 1, 2 against `θ_min = 10⁻⁴`, the
-`10⁻⁵` H-progress margin, `θ_max = 10⁴` against `2·10⁴`) are far from round-off (IFP-12). -/
+/-- The ladder on `witHuge` from `witAD`: nothing accepted, no un-evaluable entry. -/
+theorem wit_ceiling_ladder (tol : ℝ) (cur : Meas) (socOn : Bool) (corr : ℕ → SocCorr)
+    (hsoc : socOn = false ∨ ∀ k, corr k = .nonfiniteDir) :
+    (ladder (defaultCfg tol) (witL cur socOn corr) (fun _ => .judged witHuge) witAD).acc = none ∧
+    (ladder (defaultCfg tol) (witL cur socOn corr) (fun _ => .judged witHuge) witAD).uneval = 0 := by
+  have hls : (defaultCfg tol).lsNone = false := rfl
+  have hlad := ladderGo_ceiling (defaultCfg tol) (witL cur socOn corr) (fun _ => .judged witHuge)
+    rfl (hsoc.imp id (fun h => ⟨rfl, h⟩)) 1e4 (fun _ => ⟨witHuge, rfl, by norm_num [witHuge]⟩)
+    (kMaxTrials + 1) 0 1 (LadderRes.start witAD) ⟨witCoreD, _, _, _, rfl, rfl, rfl, rfl⟩ rfl
+  unfold ladder
+  rw [ite_eq_right (by simp [hls])]
+  exact hlad
+
+/-- **(40) The rule-5 consistency model** (PROCESS rule 5; rule 6: `StepIn.wf` is satisfiable at
+the shipped defaults), at the 0.2.1 defaults (filter, nested restoration, `soc = 4`, no extended
+backtracking, watchdog off, `Mr = 2`, `d = 2`): well-formed iterations reaching (i) a plain strategy
+accept (rung 0, H-type: `θ` 1 → 0 at the same `φ`); (ii) the in-ladder SOC accept (rung 0 rejected,
+`θ` 1 → 2 ≥ SOC's trigger θ 1; correction 0 accepted, H-type); (iii) the soft step (every rung above
+the ceiling `θ_max = 10⁴`, so the ladder exhausts, the first-trial SOC running and every correction's
+back-solve non-finite; restoration inactive, the soft budget unspent, the soft step reducing); (iv)
+the failure stall (the same exhausted ladder with the SOC off; restoration active and nested with the
+one-shot re-centre spent; **DEGENERATE**: the restoration flags are set by hand, as the `f651ed1f8`
+witness's were). Each witness is reached through the transcribed ladder, chain and dispatch, none
+vacuously. Re-witnessed 2026-12-17 for the strengthened `StepIn.wf`: in (i)–(iii) the ladder's θ,
+SOC's trigger θ and the door's θ are one quantity (1), the SOC is wired wherever the code wires it
+((i)–(iii); not inside the nested phase of (iv)), and the door's permission is read off
+`entry_permitted` (no leaf reached reads it). The non-degenerate failure stall outside restoration
+is `consistency_ls_failure_refused`. Regimes **not** exercised: the funnel at a step level; the
+watchdog; the proximal switch; the capped path; the tiny step and the tiny floor; the inertia arm; an
+F-type accept and a membership or Armijo rejection; an un-evaluable rung; an un-evaluable SOC seed or
+correction, an accumulation failure, SOC stagnation; an entry permitted at the door and read by the
+dispatch; a nested-active phase beyond (iv); every FP edge (IFP). Exact arithmetic; the data's
+margins (θ 0, 1, 2 against `θ_min = 10⁻⁴`, the `10⁻⁵` H-progress margin, `θ_max = 10⁴` against
+`2·10⁴`) are far from round-off (IFP-12). -/
 theorem consistency_default_v021 (tol : ℝ) (htol : 0 < tol) :
     (∃ z : StepIn, z.wf ∧ z.cfg = defaultCfg tol ∧ ∃ j, z.res.cls = .strategyAccept j) ∧
     (∃ z : StepIn, z.wf ∧ z.cfg = defaultCfg tol ∧ ∃ k, z.res.cls = .socAccept k) ∧
@@ -1284,47 +1409,93 @@ theorem consistency_default_v021 (tol : ℝ) (htol : 0 < tol) :
     (∃ z : StepIn, z.wf ∧ z.cfg = defaultCfg tol ∧ z.res.cls = .lsFailStall) := by
   obtain ⟨t1, t2, t3⟩ := wit_tests
   have hls : (defaultCfg tol).lsNone = false := rfl
-  refine ⟨⟨witStep tol (witL false) (fun _ => .judged witGood) false false,
-      witStep_wf tol htol _ _ _ _ (fun h => by simp [witL] at h), rfl, 0, ?_⟩,
-    ⟨witStep tol (witL true) (fun _ => .judged witBad) false false,
-      witStep_wf tol htol _ _ _ _ (fun _ => rfl), rfl, 0, ?_⟩,
-    ⟨witStep tol (witL false) (fun _ => .judged witHuge) false true,
-      witStep_wf tol htol _ _ _ _ (fun h => by simp [witL] at h), rfl, ?_⟩,
-    ⟨witStep tol (witL false) (fun _ => .judged witHuge) true false,
-      witStep_wf tol htol _ _ _ _ (fun h => by simp [witL] at h), rfl, ?_⟩⟩
-  · have hacc := ladder_first_accept (defaultCfg tol) hls (witL false) (fun _ => .judged witGood)
-      witAD witGood rfl rfl t1
-    show (dispatch (defaultCfg tol) (witDisp false false
-      (ladder (defaultCfg tol) (witL false) (fun _ => .judged witGood) witAD)) _).cls = _
+  refine ⟨⟨witStep tol (witL witCur true witCorrGood) (fun _ => .judged witGood) false false 1 0,
+      witStep_wf tol htol _ _ _ _ _ _ (fun _ => rfl) rfl (fun _ => ⟨rfl, rfl⟩), rfl, 0, ?_⟩,
+    ⟨witStep tol (witL witCur true witCorrGood) (fun _ => .judged witBad) false false 1 0,
+      witStep_wf tol htol _ _ _ _ _ _ (fun _ => rfl) rfl (fun _ => ⟨rfl, rfl⟩), rfl, 0, ?_⟩,
+    ⟨witStep tol (witL witCur true witCorrNF) (fun _ => .judged witHuge) false true 1 0,
+      witStep_wf tol htol _ _ _ _ _ _ (fun _ => rfl) rfl (fun _ => ⟨rfl, rfl⟩), rfl, ?_⟩,
+    ⟨witStep tol (witL witCur false witCorrGood) (fun _ => .judged witHuge) true false 1 0,
+      witStep_wf tol htol _ _ _ _ _ _ (fun h => by simp [witL] at h) rfl
+        (fun h => absurd h (by simp)), rfl, ?_⟩⟩
+  · have hacc := ladder_first_accept (defaultCfg tol) hls (witL witCur true witCorrGood)
+      (fun _ => .judged witGood) witAD witGood rfl rfl t1
+    show (dispatch (defaultCfg tol) (witDisp tol 1 false false
+      (ladder (defaultCfg tol) (witL witCur true witCorrGood) (fun _ => .judged witGood) witAD))
+      _).cls = _
     simp [dispatch, witDisp, DispIn.good, hacc, hls]
-  · obtain ⟨v, hacc⟩ := ladder_first_soc_accept (defaultCfg tol) hls (witL true)
+  · obtain ⟨v, hacc⟩ := ladder_first_soc_accept (defaultCfg tol) hls (witL witCur true witCorrGood)
       (fun _ => .judged witBad) witAD witBad witGood true rfl rfl t2 rfl
-      (by norm_num [witBad]) (by norm_num [witL, witBad]) rfl (by norm_num [defaultCfg]) rfl t3
-    show (dispatch (defaultCfg tol) (witDisp false false
-      (ladder (defaultCfg tol) (witL true) (fun _ => .judged witBad) witAD)) _).cls = _
+      (by norm_num [witBad]) (by norm_num [witL, witCur, witBad]) rfl (by norm_num [defaultCfg])
+      rfl t3
+    show (dispatch (defaultCfg tol) (witDisp tol 1 false false
+      (ladder (defaultCfg tol) (witL witCur true witCorrGood) (fun _ => .judged witBad) witAD))
+      _).cls = _
     simp [dispatch, witDisp, DispIn.good, hacc]
-  · have hlad := ladderGo_ceiling (defaultCfg tol) (witL false) (fun _ => .judged witHuge) rfl rfl
-      1e4 (fun _ => ⟨witHuge, rfl, by norm_num [witHuge]⟩) (kMaxTrials + 1) 0 1 (LadderRes.start witAD)
-      ⟨witCoreD, _, _, _, rfl, rfl, rfl, rfl⟩ rfl
-    have hacc : (ladder (defaultCfg tol) (witL false) (fun _ => .judged witHuge) witAD).acc = none := by
-      unfold ladder; rw [ite_eq_right (by simp [hls])]; exact hlad.1
-    show (dispatch (defaultCfg tol) (witDisp false true
-      (ladder (defaultCfg tol) (witL false) (fun _ => .judged witHuge) witAD))
-      (chainRun (defaultCfg tol) (chainShape (defaultCfg tol)) (witChainIn false) witSt)).cls = _
+  · obtain ⟨hacc, -⟩ := wit_ceiling_ladder tol witCur true witCorrNF (Or.inr fun _ => rfl)
+    show (dispatch (defaultCfg tol) (witDisp tol 1 false true
+      (ladder (defaultCfg tol) (witL witCur true witCorrNF) (fun _ => .judged witHuge) witAD))
+      (chainRun (defaultCfg tol) (chainShape (defaultCfg tol)) (witChainIn false 1)
+        (witSt 0))).cls = _
     rw [witOut_inactive]
     simp [dispatch, witDisp, DispIn.good, hacc]
-  · have hlad := ladderGo_ceiling (defaultCfg tol) (witL false) (fun _ => .judged witHuge) rfl rfl
-      1e4 (fun _ => ⟨witHuge, rfl, by norm_num [witHuge]⟩) (kMaxTrials + 1) 0 1 (LadderRes.start witAD)
-      ⟨witCoreD, _, _, _, rfl, rfl, rfl, rfl⟩ rfl
-    have hacc : (ladder (defaultCfg tol) (witL false) (fun _ => .judged witHuge) witAD).acc = none := by
-      unfold ladder; rw [ite_eq_right (by simp [hls])]; exact hlad.1
-    have hun : (ladder (defaultCfg tol) (witL false) (fun _ => .judged witHuge) witAD).uneval = 0 := by
-      unfold ladder; rw [ite_eq_right (by simp [hls])]; exact hlad.2
-    show (dispatch (defaultCfg tol) (witDisp true false
-      (ladder (defaultCfg tol) (witL false) (fun _ => .judged witHuge) witAD))
-      (chainRun (defaultCfg tol) (chainShape (defaultCfg tol)) (witChainIn true) witSt)).cls = _
+  · obtain ⟨hacc, hun⟩ := wit_ceiling_ladder tol witCur false witCorrGood (Or.inl rfl)
+    show (dispatch (defaultCfg tol) (witDisp tol 1 true false
+      (ladder (defaultCfg tol) (witL witCur false witCorrGood) (fun _ => .judged witHuge) witAD))
+      (chainRun (defaultCfg tol) (chainShape (defaultCfg tol)) (witChainIn true 1)
+        (witSt 0))).cls = _
     rw [witOut_active]
     simp [dispatch, witDisp, DispIn.good, hacc, hun]
+
+/-- The almost-feasible door refuses the entry: `tol/1000 ≤ 10⁻²·tol`. Added 2026-12-17. -/
+theorem witCurF_refused (tol : ℝ) (htol : 0 < tol) :
+    ¬ entryPermitted (defaultCfg tol) (tol / 1000) 0 0 := by
+  have h : tol / 1000 ≤ kAlmostFeas * tol := by
+    rw [show kAlmostFeas = 1 / 100 by norm_num [kAlmostFeas]]; linarith
+  simp only [entryPermitted, defaultCfg, ite_true, not_and, not_lt]
+  intro h'
+  exact absurd h h'
+
+/-- **The failure stall outside restoration, non-degenerate** (PROCESS rule 5 for (37)'s second
+disjunct; rule 6: `StepIn.wf` is satisfiable there at the shipped defaults). At the 0.2.1 defaults,
+restoration inactive, an almost-feasible current point (`θ = tol/1000`, so `θ ≤ 10⁻²·tol` at the
+door, one θ as `StepIn.wf` asks), the soft budget spent (`soft = kMaxSoft = 10` on entry), every
+rung above the ceiling (the ladder exhausts, the first-trial SOC running with every correction's
+back-solve non-finite): the chain's nested feasibility switch passes the unresolved as-is answer
+(the soft budget spent, the entry refused at the door, IG:2116, 2120-2121) and the dispatch stalls
+(IS:5907-5949). Every conjunct of `ls_failure_needs_refusal`'s second disjunct holds, its
+`kMaxSoft < soft` included; no flag is set by hand (restoration is inactive). RULE-LEVEL
+consistency witness; UNREVIEWED (added 2026-12-17). Exact arithmetic; θ at the door is compared in
+exact reals (the code's comparison is FP, IFP-12), at a margin of a factor 10 from the guard. -/
+theorem consistency_ls_failure_refused (tol : ℝ) (htol : 0 < tol) :
+    ∃ z : StepIn, z.wf ∧ z.cfg = defaultCfg tol ∧ z.res.cls = .lsFailStall ∧
+      (z.disp z.lad).active = false ∧ (z.disp z.lad).nestedActive = false ∧ z.L.socOn = true ∧
+      z.lad.acc = none ∧ z.lad.uneval = 0 ∧
+      0 < z.chainIn.θc ∧ z.chainIn.θc ≤ kAlmostFeas * z.cfg.feasTol ∧ z.st.soft = kMaxSoft ∧
+      ¬ entryPermitted z.cfg z.chainIn.θc z.chainIn.entries z.chainIn.returned ∧
+      kMaxSoft < z.out.st.soft := by
+  have hnp := witCurF_refused tol htol
+  obtain ⟨hacc, hun⟩ := wit_ceiling_ladder tol (witCurF tol) true witCorrNF (Or.inr fun _ => rfl)
+  refine ⟨witStep tol (witL (witCurF tol) true witCorrNF) (fun _ => .judged witHuge) false false
+      (tol / 1000) kMaxSoft,
+    witStep_wf tol htol _ _ _ _ _ _ (fun _ => rfl) rfl (fun _ => ⟨rfl, rfl⟩), rfl, ?_, rfl, rfl,
+    rfl, hacc, hun, ?_, ?_, rfl, hnp, ?_⟩
+  · show (dispatch (defaultCfg tol) (witDisp tol (tol / 1000) false false
+      (ladder (defaultCfg tol) (witL (witCurF tol) true witCorrNF) (fun _ => .judged witHuge)
+        witAD))
+      (chainRun (defaultCfg tol) (chainShape (defaultCfg tol)) (witChainIn false (tol / 1000))
+        (witSt kMaxSoft))).cls = _
+    rw [witOut_spent tol _ hnp]
+    simp [dispatch, witDisp, DispIn.good, hacc, hun]
+  · show (0 : ℝ) < tol / 1000
+    positivity
+  · show tol / 1000 ≤ kAlmostFeas * tol
+    rw [show kAlmostFeas = 1 / 100 by norm_num [kAlmostFeas]]; linarith
+  · show kMaxSoft < (chainRun (defaultCfg tol) (chainShape (defaultCfg tol))
+      (witChainIn false (tol / 1000)) (witSt kMaxSoft)).st.soft
+    rw [witOut_spent tol _ hnp]
+    show kMaxSoft < kMaxSoft + 1
+    omega
 
 end IpmDriver
 

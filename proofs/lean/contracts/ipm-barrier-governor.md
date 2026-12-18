@@ -14,7 +14,9 @@ OBSOLETE and SUPERSEDED rows are one line each, after the table.
 
 ## Scope
 
-As far as μ-events feed the filter-reset epochs and μ feeds the ladder and the watchdog: the
+As far as μ-events reset the acceptance state and μ feeds the ladder and the watchdog (under the
+key a μ-event no longer opens a filter clear epoch: the clear budget is the phase's and survives it,
+P1 statements §1B; corrected 2026-12-17): the
 per-iteration governor call (IS:5062-5205), the monotone governor's `update_barrier` and `schedule`
 (IG:3090-3175), the acceptance resets that follow (IS:5245-5301), and the governor resets. The μ
 values themselves are oracle outputs; only their **event discipline** and **placement** are

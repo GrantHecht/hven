@@ -1180,3 +1180,10 @@ import GlobalizationProofs
 #print axioms GlobalizationProofs.IpmDriverV021.Conform.tailWitnessExp_hyps
 #print axioms GlobalizationProofs.IpmDriverV021.Conform.tailWitnessExp_nondeg
 #print axioms GlobalizationProofs.IpmDriverV021.Conform.tailWitnessExp
+#print axioms GlobalizationProofs.IpmDriver.socGo_nonfinite
+#print axioms GlobalizationProofs.IpmDriver.witShape
+#print axioms GlobalizationProofs.IpmDriver.witOut_spent
+#print axioms GlobalizationProofs.IpmDriver.witOut_cancels
+#print axioms GlobalizationProofs.IpmDriver.wit_ceiling_ladder
+#print axioms GlobalizationProofs.IpmDriver.witCurF_refused
+#print axioms GlobalizationProofs.IpmDriver.consistency_ls_failure_refused

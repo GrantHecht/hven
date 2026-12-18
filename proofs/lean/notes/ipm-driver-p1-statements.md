@@ -163,7 +163,7 @@ Stated plainly, at `d1b883faf`, in scope:
   every nested entry and return, so the count is bounded only through the iteration budget.
 
 No hypothesis bounding the number of entries is introduced: every bound above reads the iteration
-count, through `PerIter` (§2.5), whose clauses are the code facts "at most one μ-reset, one entry
+count, through `PerIter` (§2.3), whose clauses are the code facts "at most one μ-reset, one entry
 and one retraction per loop pass". (Amended 2026-12-17: the μ-reset clause is dropped from
 `PerIter`; no theorem reads it.)
 
@@ -411,6 +411,9 @@ structure LadderIn where
   θc : ℝ           -- SOC's trigger θ, ‖RHS.tail(ncons)‖₁ (IG:1667-1671)
   socSeedOk : Bool -- IG:1695-1704
   socCorr : ℕ → SocCorr
+  capped : Bool    -- step_cap < 1: the capped path (IS:5555-5576), outside compute_step, so no
+                   -- first-trial SOC is wired (IG:1106-1111; SC-1, KD-8). Added 2026-12-17 (review
+                   -- fix round); read only by `StepIn.wf`.
 
 structure LadderRes where
   acc : Option Acc
@@ -691,18 +694,27 @@ def StepIn.events (z : StepIn) : List AccEv :=
 
 /-- Well-formedness: the dispatch reads the iteration's ladder; the chain and the dispatch read
 the same restoration state and the same θ at every door (DP-2, DP-9); the SOC arm is wired only
-with corrections on and outside a nested phase (SC-1); `cw` is `cancels` of the watchdog state the
-door sees (the incoming one on the inertia arm, the chain's after it otherwise). -/
+with corrections on, outside a nested phase (IG:1653-1654), with no watchdog window open
+(IG:1312-1313; `in_watchdog()` is the watchdog's `armed`, read at IS:5545 from the incoming state)
+and off the capped path (IS:5555-5576; IG:1106-1111) (SC-1); `cw` is `cancels` of the watchdog
+state the door sees (the incoming one on the inertia arm, the chain's after it otherwise); without a
+good direction no ladder runs, so the ladder records no event (IS:5577-5590); outside a nested
+phase the ladder's current θ, SOC's trigger θ and the θ at the door are one quantity (IS:2056;
+IG:1157-1166, 1667-1671, 2100). Amended 2026-12-17 (review fix round): the last two clauses and
+the SOC clause's watchdog and cap guards are added. -/
 def StepIn.wf (z : StepIn) : Prop :=
   z.cfg.valid ∧ (z.disp z.lad).lad = z.lad ∧
   z.chainIn.active = (z.disp z.lad).active ∧ z.chainIn.nestedActive = (z.disp z.lad).nestedActive ∧
   (z.cfg.resto = .off → (z.disp z.lad).active = false) ∧ (z.disp z.lad).resto = z.cfg.resto ∧
   ((z.disp z.lad).permitted = true ↔
     entryPermitted z.cfg z.chainIn.θc z.chainIn.entries z.chainIn.returned) ∧
-  (z.L.socOn = true → 0 < z.cfg.soc ∧ z.chainIn.nestedActive = false) ∧
+  (z.L.socOn = true → 0 < z.cfg.soc ∧ z.chainIn.nestedActive = false ∧
+    (z.cfg.wd = true → z.st.w.armed = false) ∧ z.L.capped = false) ∧
   (z.disp z.lad).cw = cancels
     (if ((z.disp z.lad).exhausted && (z.disp z.lad).good) || ((z.disp z.lad).noNum && (z.disp z.lad).numeric)
-     then z.st else z.out.st)
+     then z.st else z.out.st) ∧
+  ((z.disp z.lad).good = false → z.lad.events = []) ∧
+  (z.chainIn.nestedActive = false → z.L.θc = z.L.cur.θ ∧ z.chainIn.θc = z.L.cur.θ)
 
 /-- The 0.2.1 defaults relevant to P1 (OPT:193, 231, 243, 252, 256, 267, 275). -/
 def defaultCfg (tol : ℝ) : Cfg := ⟨.filter, 2, 4, 0, false, .nested, 2, false, tol⟩
@@ -966,12 +978,14 @@ theorem ladder_trace (cfg : Cfg) (L : LadderIn) (ans : ℕ → Rung) (A : AccS) 
     accRun A (ladder cfg L ans A).events =
       some ((ladder cfg L ans A).A, (ladder cfg L ans A).clears)
 
--- (14) RESTATED; amended 2026-12-17: `hv` dropped (the proof does not read it).
+-- (14) RESTATED; amended 2026-12-17: `hv` dropped (the proof does not read it). Amended again
+-- 2026-12-17 (review fix round): `hls` dropped; it is not implied by `h`, but the statement also
+-- holds under `kNone` (rung 0 accepted untested, α = 1 = (1/d)^0).
 -- PROVED 2026-12-17 (IpmDriverStepProofs; UNREVIEWED).
 /-- An accepted main rung: the first rung, or an admitted rung (below the trial bound, the
 absolute rung at or above α_min, IG:1222-1236); every earlier rung un-evaluable or tested and
 rejected. Bridges the merged `Commit.ladderF/H` `hmin`, `hfirst`. -/
-theorem ladder_accept_rung (cfg : Cfg) (hls : cfg.lsNone = false) (L : LadderIn)
+theorem ladder_accept_rung (cfg : Cfg) (L : LadderIn)
     (ans : ℕ → Rung) (A : AccS) (j : ℕ) (v : Verdict)
     (h : (ladder cfg L ans A).acc = some (.main j v)) :
     v.isAcc = true ∧ (ladder cfg L ans A).α = (1 / cfg.d) ^ j ∧
@@ -982,8 +996,9 @@ theorem ladder_accept_rung (cfg : Cfg) (hls : cfg.lsNone = false) (L : LadderIn)
 
 -- (15) RESTATED.
 -- PROVED 2026-12-17 (IpmDriverStepProofs; UNREVIEWED). Amended 2026-12-17: `hv` dropped (unused).
+-- Amended again 2026-12-17 (review fix round): `hls` dropped (implied by `h`).
 /-- An exhausted ladder: every test rejected, and the exit is the α_min test or the trial bound. -/
-theorem ladder_exhaust_alpha (cfg : Cfg) (hls : cfg.lsNone = false) (L : LadderIn)
+theorem ladder_exhaust_alpha (cfg : Cfg) (L : LadderIn)
     (ans : ℕ → Rung) (A : AccS) (h : (ladder cfg L ans A).acc = none) :
     1 ≤ (ladder cfg L ans A).rungs ∧
     (ladder cfg L ans A).α = (1 / cfg.d) ^ (ladder cfg L ans A).rungs ∧
@@ -994,7 +1009,8 @@ theorem ladder_exhaust_alpha (cfg : Cfg) (hls : cfg.lsNone = false) (L : LadderI
 
 -- (16) RESTATED.
 -- PROVED 2026-12-17 (IpmDriverStepProofs; UNREVIEWED). Amended 2026-12-17: `hv` dropped (unused).
-theorem ladder_tested_alphas (cfg : Cfg) (hls : cfg.lsNone = false) (L : LadderIn)
+-- Amended again 2026-12-17 (review fix round): `hls` dropped (implied by `hp`).
+theorem ladder_tested_alphas (cfg : Cfg) (L : LadderIn)
     (ans : ℕ → Rung) (A : AccS) (p : DirTag × ℝ × Verdict)
     (hp : p ∈ (ladder cfg L ans A).tested) :
     (p.1 = .main ∧ ∃ i < kMaxTrials, p.2.1 = (1 / cfg.d) ^ i ∧ (∃ tr, ans i = .judged tr) ∧
@@ -1052,12 +1068,11 @@ theorem inertia_dispatch_alpha_zero (cfg : Cfg) (x : DispIn) (o : ChainOut)
     (h : ((x.exhausted && x.good) || (x.noNum && x.numeric)) = true) :
     (dispatch cfg x o).α = 0
 
--- (27) RESTATED.
+-- (27) RESTATED. Amended 2026-12-17 (review fix round): `hn` dropped (implied by `hg`).
 -- PROVED 2026-12-17 (IpmDriverStepProofs; UNREVIEWED).
 theorem lsNone_never_dispatches (z : StepIn) (hz : z.wf) (hls : z.cfg.lsNone = true)
     (htf : (z.disp z.lad).tinyFloor = false) (hg : (z.disp z.lad).good = true)
-    (hk : (z.disp z.lad).exhausted = false)
-    (hn : ((z.disp z.lad).noNum && (z.disp z.lad).numeric) = false) :
+    (hk : (z.disp z.lad).exhausted = false) :
     z.res.cls = .lsNoneAccept ∧ z.res.α = 1 ∧ z.res.notify = true
 
 -- (28) RESTATED.
@@ -1069,12 +1084,12 @@ theorem notify_iff_plain_accept (cfg : Cfg) (x : DispIn) (o : ChainOut) :
       ((∃ j, (dispatch cfg x o).cls = .strategyAccept j) ∨ (dispatch cfg x o).cls = .lsNoneAccept ∨
        (∃ k, (dispatch cfg x o).cls = .socAccept k) ∨ (dispatch cfg x o).cls = .tinyAccept)
 
--- (30) RESTATED.
+-- (30) RESTATED. Amended 2026-12-17 (review fix round): `hls` dropped (implied by `htest`).
 -- PROVED 2026-12-17 (IpmDriverStepProofs; UNREVIEWED).
 /-- Retraction alignment: after a commit that moved the point, the retraction is armed exactly
 when the commit was strategy-judged, provided the main ladder made a judged test this iteration
 (without it, a soft step after an all-un-evaluable ladder leaves an earlier arming in place). -/
-theorem armed_after_commit (z : StepIn) (hz : z.wf) (hls : z.cfg.lsNone = false)
+theorem armed_after_commit (z : StepIn) (hz : z.wf)
     (htest : z.lad.events.any (fun e => match e with | .test _ => true | _ => false) = true)
     (hα : 0 < z.res.α) :
     z.finalA.core.armed = true ↔
@@ -1153,6 +1168,17 @@ theorem consistency_default_v021 (tol : ℝ) (htol : 0 < tol) :
     (∃ z : StepIn, z.wf ∧ z.cfg = defaultCfg tol ∧ ∃ k, z.res.cls = .socAccept k) ∧
     (∃ z : StepIn, z.wf ∧ z.cfg = defaultCfg tol ∧ z.res.cls = .softStep) ∧
     (∃ z : StepIn, z.wf ∧ z.cfg = defaultCfg tol ∧ z.res.cls = .lsFailStall)
+
+-- (40) companion, ADDED 2026-12-17 (review fix round; not one of the 37). The non-degenerate
+-- failure stall outside restoration: (37)'s second disjunct, `kMaxSoft < soft` included.
+-- PROVED 2026-12-17 (IpmDriverStepProofs; UNREVIEWED).
+theorem consistency_ls_failure_refused (tol : ℝ) (htol : 0 < tol) :
+    ∃ z : StepIn, z.wf ∧ z.cfg = defaultCfg tol ∧ z.res.cls = .lsFailStall ∧
+      (z.disp z.lad).active = false ∧ (z.disp z.lad).nestedActive = false ∧ z.L.socOn = true ∧
+      z.lad.acc = none ∧ z.lad.uneval = 0 ∧
+      0 < z.chainIn.θc ∧ z.chainIn.θc ≤ kAlmostFeas * z.cfg.feasTol ∧ z.st.soft = kMaxSoft ∧
+      ¬ entryPermitted z.cfg z.chainIn.θc z.chainIn.entries z.chainIn.returned ∧
+      kMaxSoft < z.out.st.soft
 ```
 
 **OBSOLETE and SUPERSEDED (one line each).**
@@ -1214,7 +1240,7 @@ Items (1)–(12) and (39) are proved in `GlobalizationProofs/IpmDriverModelProof
 
 Items (13)–(18), (20), (21), (24)–(28), (30), (31), (35)–(38) and (40) are proved in
 `GlobalizationProofs/IpmDriverStepProofs.lean` (2026-12-17; UNREVIEWED), same namespace, each with
-its §4 signature verbatim except the three hypothesis drops below (checked textually): (13)
+its §4 signature verbatim (checked textually; the hypothesis drops below are dated in §4): (13)
 `ladder_trace`, (14) `ladder_accept_rung`, (15) `ladder_exhaust_alpha`, (16)
 `ladder_tested_alphas`, (17) `ladder_exhaust_disarmed`, (18) `ladder_all_uneval_frame`, (20)
 `cap_bounds_inv`, (21) `rollback_admitted_after_accept`, (24) `chain_never_gives_up`, (25)
@@ -1222,18 +1248,34 @@ its §4 signature verbatim except the three hypothesis drops below (checked text
 `notify_iff_plain_accept`, (30) `armed_after_commit`, (31) `commit_alpha_cases`, (35)
 `wd_commit_first_trial`, (36) `fallback_commit_no_uneval`, (37) `ls_failure_needs_refusal`, (38)
 `chain_entry_needs_exhaustion`, (40) `consistency_default_v021`. With the seventeen above, the 37
-live items are all proved. No side condition is added to any signature.
+live items are all proved. No side condition is added to any signature. Added at the review's fix
+round (2026-12-17): `consistency_ls_failure_refused`, (40)'s companion (below).
 
 - **Hypothesis drops (2026-12-17).** `hv` in (14), `hz` in (25) and `hsnap` in (37): each confirmed
   unused by its proof and removed from the §4 signature (dated there). (14) reads no property of
   `d`: the rung α is `(1/d)^j` for any `d`. (25) is the ladder's trace plus the pre-stage's event,
   whatever the dispatch's input. (37): §2A's reading is confirmed.
 - **Also dropped (2026-12-17).** `hv` in (15) and (16) is not read either and is dropped, by the
-  same rule (a statement carries only what it needs); no linter switch remains. Read by the proofs
-  but implied by the other hypotheses (kept; a later drop is possible): `hls`
-  in (14)–(16) (under `kNone` the ladder accepts rung 0 untested, so (14) holds there too and (15),
-  (16) hold vacuously) and `hn` in (27) (a good direction has `noNum = false`). Recorded for the
-  review; the statements are unchanged.
+  same rule (a statement carries only what it needs); no linter switch remains.
+- **Dropped at the review's fix round (2026-12-17).** `hls` in (15) and (16): implied by `h` and
+  `hp` (under `kNone` the ladder accepts and tests nothing). `hn` in (27): implied by `hg` (a good
+  direction has `noNum = false`). `hls` in (30): implied by `htest` (under `kNone` the ladder
+  records no event). `hls` in (14): NOT implied by `h` (`kNone` accepts rung 0 with `.accF`), but
+  the theorem also holds without it, since under `kNone` the conclusion holds at `j = 0` (α = 1 =
+  `(1/d)^0`, no earlier rung). The proofs now derive `lsNone = false` where they read it, or split
+  on it (14); `commit_alpha_cases` (31) calls (14) without it.
+- **`StepIn.wf` strengthened (2026-12-17, review fix round).** Three changes (§2.7): the SOC
+  clause also requires no open watchdog window and the uncapped path (`LadderIn.capped` is a new
+  field, read only here); `good = false → lad.events = []`; and, outside a nested phase,
+  `L.θc = L.cur.θ ∧ chainIn.θc = L.cur.θ`. Every theorem with an `hz : z.wf` hypothesis now assumes
+  more: (27), (30), (31), (35), (37), (38). None of their statement texts changed and none of their
+  proofs changed for it (each reads only the clauses it read before); (40) was re-witnessed.
+  Helpers restated under their names: `ladderGo_ceiling` (the SOC case with non-finite
+  corrections added), `witL`, `witChainIn`, `witSt`, `witDisp`, `witStep`, `witOut_inactive`,
+  `witOut_active`, `witStep_wf` (new arguments). New: `socGo_nonfinite`, `witShape`,
+  `witOut_spent`, `witOut_cancels`, `wit_ceiling_ladder`, `witCurF_refused`,
+  `consistency_ls_failure_refused` (audit 1181 → 1188 entries, the old file a byte-identical
+  prefix; no entry removed).
 - **Method.** One invariant of the rung loop (`LEntry`, preserved by `ladderGo`, giving `LRes` at
   the return: `ladderGo_spec`), with the correction loop's (`socGo_spec`); the fuel `kMaxTrials + 1`
   is shown to suffice inside the invariant, so the fuel-out branch is unreachable. The six ladder
@@ -1246,19 +1288,33 @@ live items are all proved. No side condition is added to any signature.
   the scope and are checkable on the iteration itself.
 - **Consistency witnesses (40)**, at `defaultCfg tol` (`tol > 0`), each through the transcribed
   ladder, chain and dispatch. Common data: a filter state lazily initialized at `θ = 1` (`θ_min =
-  10⁻⁴`, `θ_max = 10⁴`, empty list, unarmed), the current point `θ = 1`, `φ = 0`, slope `dd = −1`,
-  `aMax = 1`, the watchdog reset, the entry refused at the door (θ at the door 0). (i) rung 0's
-  trial `θ = 0` (same `φ`) is an H-type accept → `strategyAccept 0`. (ii) rung 0's trial `θ = 2` is
-  rejected (H-progress fails); SOC fires (`θ_trial = 2 ≥ θc = 1`), correction 0's trial `θ = 0` is
-  an H-type accept → `socAccept 0`. (iii) every rung's trial `θ = 2·10⁴` is above the ceiling, so
-  the ladder exhausts; restoration inactive, the nested feasibility switch gives the soft step
-  (`soft` 0 → 1), the soft step reduces → `softStep`. (iv) the same exhausted ladder; restoration
-  active and nested with the re-centre spent, the switch passes the unresolved as-is answer, not
-  acceptable → `lsFailStall` (DEGENERATE: the restoration flags are set by hand). Not exercised:
-  the funnel at a step level; the watchdog; the proximal switch; the capped path; the tiny step and
-  the tiny floor; the inertia arm; an F-type accept, a membership or Armijo rejection; an
-  un-evaluable rung; an entry permitted at the door; a nested-active phase beyond (iv); every FP
-  edge (IFP).
+  10⁻⁴`, `θ_max = 10⁴`, empty list, unarmed), slope `dd = −1`, `aMax = 1`, the uncapped path, the
+  watchdog reset, no entry yet, the door's permission read off `entry_permitted`. In (i)–(iv) the
+  current point is `θ = 1`, `φ = 0`, and SOC's trigger θ and the door's θ are 1 too (re-witnessed
+  2026-12-17 at the review's fix round: the door's θ was 0 and the permission `false`, which the
+  strengthened `StepIn.wf` excludes outside a nested phase). (i) rung 0's trial `θ = 0` (same `φ`)
+  is an H-type accept → `strategyAccept 0` (the SOC wired, not reached). (ii) rung 0's trial `θ = 2`
+  is rejected (H-progress fails); SOC fires (`θ_trial = 2 ≥ θc = 1`), correction 0's trial `θ = 0`
+  is an H-type accept → `socAccept 0`. (iii) every rung's trial `θ = 2·10⁴` is above the ceiling, so
+  the ladder exhausts (the SOC fires after rung 0 and its first correction's back-solve is
+  non-finite); restoration inactive, the nested feasibility switch gives the soft step (`soft`
+  0 → 1), the soft step reduces → `softStep`. (iv) the same exhausted ladder with the SOC off (it is
+  not wired inside a nested phase); restoration active and nested with the re-centre spent, the
+  switch passes the unresolved as-is answer, not acceptable → `lsFailStall` (DEGENERATE: the
+  restoration flags are set by hand).
+- **(40)'s companion, `consistency_ls_failure_refused`** (added 2026-12-17; RULE-LEVEL consistency
+  witness, NON-DEGENERATE: no flag set by hand). Restoration inactive, the current point
+  `θ = tol/1000` (so the door's θ is `≤ 10⁻²·tol`: almost feasible), `ChainSt.soft = 10`, the
+  ladder exhausted on the ceiling as in (iii) (SOC firing, back-solve non-finite). The nested
+  feasibility switch finds no watchdog to cancel, the soft budget spent (`soft` 10 → 11) and the
+  entry refused at the door, and passes the unresolved as-is answer; not acceptable →
+  `lsFailStall`. It exercises `ls_failure_needs_refusal`'s second disjunct in full, `kMaxSoft < soft`
+  included.
+- **Not exercised** by (40) or its companion: the funnel at a step level; the watchdog; the
+  proximal switch; the capped path; the tiny step and the tiny floor; the inertia arm; an F-type
+  accept and a membership or Armijo rejection; an un-evaluable rung; an un-evaluable SOC seed or
+  correction, an accumulation failure, SOC stagnation; an entry permitted at the door and read by
+  the dispatch; a nested-active phase beyond (iv); every FP edge (IFP).
 
 ## 5. Existing theorems each P1 theorem discharges or restates
 
@@ -1289,12 +1345,17 @@ Nothing in IpmWatchdog is restated.
 
 - `Cfg.valid` (`1 < d`, `0 < feasTol`).
 - `StepIn.wf` (§2.7): one ladder, one restoration state and one θ at every door (DP-2, DP-9); the
-  SOC arm wired only with corrections on and outside a nested phase (SC-1); `cw` read off the
-  watchdog state the door sees.
+  SOC arm wired only with corrections on, outside a nested phase, with no watchdog window open and
+  off the capped path (SC-1); `cw` read off the watchdog state the door sees; no ladder event
+  without a good direction (IS:5577-5590); outside a nested phase, one θ for the ladder's current
+  point, SOC's trigger and the door (IS:2056; IG:1157-1166, 1667-1671, 2100). The last two clauses
+  and the SOC clause's watchdog and cap guards were added on 2026-12-17 at the review's fix round.
 - `PhaseFresh A0`: the phase starts from `reset_phase()` outside the feasibility phase.
-- `GatedEntersC nested Mr es`: every `enter` was permitted on the counted entries. The dispatch
-  discharges it for the doors it owns (IS:5769/5774, 5877/5878, IG:2120/IS:5997, IS:6056-6058/6083);
-  the stall door (IS:4723/4730) is P2.
+- `GatedEntersC nested Mr es`: every `enter` was permitted on the counted entries. Each door the
+  dispatch owns (IS:5769/5774, 5877/5878, IG:2120/IS:5997, IS:6056-6058/6083) is gated by
+  `entryPermitted` (via `StepIn.wf`); no theorem derives `GatedEntersC` from that (P2 composes the
+  trace). The stall door (IS:4723/4730) is P2. (Corrected 2026-12-17 at the review's fix round: the
+  text said the dispatch discharges `GatedEntersC`, which no theorem does.)
 - `PerIter segs`: at most one entry, one retraction per iteration (DP-4, DP-12); the μ-reset
   clause (BG-10) was dropped on 2026-12-17, unused. P2 composes iterations. It bounds nothing
   beyond the iteration count.
@@ -1307,11 +1368,17 @@ Nothing in IpmWatchdog is restated.
 strategy accept, (ii) the in-ladder SOC accept (rung 0 rejected with `θ(trial) ≥ θc`, correction 0
 accepted), (iii) the soft step (exhausted ladder, `soft = 0`, `softReduced`), (iv) the failure stall
 (exhausted ladder, restoration active with the re-centre spent; DEGENERATE, as the `f651ed1f8`
-witness was). `phantom_register_breaks_membership`'s data at the published update: `κ = 1/2`,
-`τ = 1`, `θ_c = 9/10`, `θ_t = 0`, `predF ≤ 0` (so KLV (10) fails), `init = θinit = true`,
-`θmax ≥ 0`: `τ' = κτ + (1−κ)θ_t = 1/2 < 9/10`. Regimes **not** exercised: the funnel at a step
-level; the watchdog; the proximal switch; the capped path; the tiny step and the tiny floor; the
-inertia arm; a nested-active phase beyond (iv); every FP edge (IFP).
+witness was). Its companion `consistency_ls_failure_refused` (added 2026-12-17) reaches the failure
+stall outside restoration with no flag set by hand: an almost-feasible door (`θ = tol/1000`), the
+soft budget spent (`soft = 10`), the entry refused, so `ls_failure_needs_refusal`'s second disjunct
+holds in full (`kMaxSoft < soft` included). `phantom_register_breaks_membership`'s data at the
+published update: `κ = 1/2`, `τ = 1`, `θ_c = 9/10`, `θ_t = 0`, `predF ≤ 0` (so KLV (10) fails),
+`init = θinit = true`, `θmax ≥ 0`: `τ' = κτ + (1−κ)θ_t = 1/2 < 9/10`. Regimes **not** exercised
+(the list in (40)'s docstring; extended 2026-12-17 to match it): the funnel at a step level; the
+watchdog; the proximal switch; the capped path; the tiny step and the tiny floor; the inertia arm;
+an F-type accept and a membership or Armijo rejection; an un-evaluable rung; an un-evaluable SOC
+seed or correction, an accumulation failure, SOC stagnation; an entry permitted at the door and
+read by the dispatch; a nested-active phase beyond (iv); every FP edge (IFP).
 
 ## 7. Size estimate (the restated set)
 

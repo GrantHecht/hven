@@ -1503,3 +1503,12 @@
  Classical.choice,
  Quot.sound]
 'GlobalizationProofs.IpmDriverV021.Conform.tailWitnessExp' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriver.socGo_nonfinite' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriver.witShape' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriver.witOut_spent' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriver.witOut_cancels' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriver.wit_ceiling_ladder' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriver.witCurF_refused' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.IpmDriver.consistency_ls_failure_refused' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
