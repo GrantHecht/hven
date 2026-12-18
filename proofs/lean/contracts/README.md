@@ -547,6 +547,7 @@ The P1 statements themselves are in `../notes/ipm-driver-p1-statements.md`.
 | [ipm-soc-subproblem.md](ipm-soc-subproblem.md) | `Soc`: the SOC link's oracle answers | 8 (of 11 ids) | 7 | 1 |
 | [ipm-dispatch-predicates.md](ipm-dispatch-predicates.md) | restoration interface + the dispatch's reads | 13 (of 13 ids) | 13 | 0 |
 | [ipm-floating-point.md](ipm-floating-point.md) | the ladder's, the cap's and the acceptance test's own arithmetic | 13 (of 14 ids) | 9 | 4 |
+| [ipm-driver-v021-hypotheses.md](ipm-driver-v021-hypotheses.md) | not an oracle: the [EMPIRICAL] hypotheses of the v0.2.1 statements (a)–(c) and their tail schemas (added 2026-12-17; not in the total) | 6 | 3 | 3 |
 | **Total** | | **66 (of 72 ids)** | **59** | **7** |
 
 Counts at `d1b883faf` (the six sheets re-pinned 2026-12-17): live rows; the other 6 ids are 3
