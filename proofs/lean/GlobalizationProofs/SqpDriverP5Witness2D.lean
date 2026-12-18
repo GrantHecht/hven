@@ -6,7 +6,7 @@ import GlobalizationProofs.SqpDriverP5Inf
 
 Status: **witness added 2026-12-18; REVIEWED 2026-12-18** (PROCESS rule 2; an independent review
 at `d10467ea2`, no blocking finding; its riders are applied in this header, dated 2026-12-18;
-riders text: in Package A review).
+riders text REVIEWED 2026-12-18).
 This module builds the run and proves the facts the P5 theorems read;
 `SqpDriverP5Witness2DApply` applies them. No statement is changed here. Code pin `907091f84`;
 scope: both experimental radius keys off. Notes: `proofs/lean/notes/sqp-driver-p3p5-statements.md`

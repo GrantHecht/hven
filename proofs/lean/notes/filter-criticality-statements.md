@@ -14,7 +14,7 @@ methods for nonlinear programming: motivation and global convergence", SIAM J. O
 The local-convergence companion (WB05b, SIAM J. Optim. 16(1):32–48) is held in the paper
 store but NOT consumed here. No KLV26/funnel material appears in this document; the funnel
 instantiation is SQ-1 (`criticality-statements.md`). Code anchors are pinned at
-`m8-api-round` @ f651ed1f8; the IPM tree in this worktree is diff-identical to that pin.
+commit f651ed1f8; the IPM tree these statements were written against is diff-identical to that pin.
 
 ## 0. What is instantiated, what is reused (the "instantiate, don't duplicate" ledger)
 
@@ -452,7 +452,7 @@ bind the final/frozen-μ phase or rule-level fixed-μ runs. Cross-μ composition
   NOT consumed.
 - WB06 (Ipopt implementation paper, Math. Program. 106(1):25–57): the CODE's constant/display
   numbering (`sa.h`, `fa.h` cite it); used here only for the §4 constant map.
-- Code anchors pinned @ f651ed1f8; worktree `src/ipm` verified diff-identical to the pin.
+- Code anchors pinned @ f651ed1f8; the `src/ipm` tree read was verified diff-identical to the pin.
 
 ## 7. Status
 

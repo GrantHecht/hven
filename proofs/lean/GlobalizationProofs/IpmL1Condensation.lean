@@ -44,7 +44,7 @@ scalar per-row identity IS the block identity. Proved, in exact arithmetic:
   trajectories also differ through initialization, barrier schedules, regularization, line
   search and the documented restoration deviations, on top of floating-point (the conditioning
   asymmetry in deviation (a), the pivot growing like 1/μ). STEENBRD stays empirical and gates
-  the M8 decision.
+  the 0.2.0 decision.
 
 ## Code hypotheses
 

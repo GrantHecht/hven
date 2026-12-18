@@ -10,7 +10,9 @@ convergent witness at tolerance zero, §2.11 witness 5, REVIEWED 2026-12-18 by c
 zero-step dichotomy, P5'c): **PROVED 2026-12-18; REVIEWED 2026-12-18**. §3 (P5): **PROVED
 2026-12-18; REVIEWED 2026-12-18** (§3.13); its content witnesses (§3.12) REVIEWED 2026-12-18; the
 second correction of 2026-12-18 (§3.13, end) REVIEWED 2026-12-18 by check; riders 1-8 of the
-two-variable witness review (§3.13): riders text: in Package A review.
+two-variable witness review (§3.13): REVIEWED 2026-12-18. §0 and the package as a whole (this note's
+P3-P5 statements with the contract rows, sheets, worklist items and README entry they rest on):
+REVIEWED 2026-12-18 by the final review, riders applied (§3.13, "Final review").
 
 - The merged P1/P2 model (`GlobalizationProofs/SqpDriver*.lean`, notes
   `sqp-driver-p1p2-statements.md`) is pinned at `ef0cc6796` (tag `v0.2.0`). This note does not
@@ -34,6 +36,9 @@ two-variable witness review (§3.13): riders text: in Package A review.
   a document outside the repository.
 
 ## 0. Re-pin delta of the P1/P2 model, `ef0cc6796` → `69dd2182c`
+
+Status: REVIEWED 2026-12-18 (the final review re-checked the delta claim over the full diff
+`ef0cc6796..907091f84` of the SQP, QP, model and core code, §3.13, "Final review").
 
 ### 0.1 What changed in the SQP code
 
@@ -135,9 +140,9 @@ transcribe. "Key" means the change is gated by an experimental key that is off b
 
 - **At shipped defaults (both experimental keys `false`): none.** No statement changes in form or
   truth. The re-pin is anchors plus docstrings:
-  - `QpOut`, `ZeroStep`, `QP_14` and `accept_has_step` say QP-15 is an open defect; they should
-    say it is enforced at `69dd2182c`. (Done in the P1/P2 re-pin, `contracts/README.md`
-    correction 35, merged here 2026-12-18.)
+  - `QpOut`, `ZeroStep`, `QP_14` and `accept_has_step` said, at `ef0cc6796`, that QP-15 was an
+    open defect; QP-15 is enforced by code since `69dd2182c`, and these docstrings say so since
+    the P1/P2 re-pin (`contracts/README.md` correction 35, merged here 2026-12-18).
   - `Init`'s docstring says that `reset` does not clear the mode.
   - FP-18's census gains two sites.
 - **To cover the keys** (recommended, so that the model is faithful for every validated option
@@ -190,7 +195,12 @@ refused ([I]; §1.12). **`hessian_mode`: both modes are covered** (`kExact`; `kL
 2026-12-17 with the second review fix): under `kLbfgsDamped` every main, retry, SOC and rung solve
 goes through `QnLiftBridge::solve`, the engine solves the LIFTED problem, and the certificate's
 magnitude is the lifted primal's norm, `≥ ‖v‖∞`; QP-3, EL-5 and SOC-6 read the certificate at some
-magnitude `m ≥ ‖v‖∞`, which covers it.
+magnitude `m ≥ ‖v‖∞`, which covers it. **`advanced.elastic_rung_engine`: `kWalk` only** (the
+default, `include/hven/sqp/sqp_options.h:240`; scoped 2026-12-18 at the final review). EL-5's [R]
+engine reading is the walk's terminal certificate; under the experimental `kTier` each rung is
+solved by the interior-point kernel (`solve_elastic_rung_on_tier`, S:1993-2037) and marked
+`kOptimal` by `ipqp_exit_is_a_usable_step` (S:2018-2020), with no box certificate. No P3 statement
+covers a parent run under `kTier` (§1.7). The restoration sub-driver forces `kWalk` (S:7651).
 
 ### 1.1 Type extensions (and only these)
 
@@ -290,13 +300,13 @@ These are draft rows. The sheets are not edited here.
 
 | id | P3 form (Lean) | Anchors at `69dd2182c` | Tag / assert |
 |---|---|---|---|
-| **QP-3** (re-pin; RESTATED 2026-12-17, again in the second review fix) | `QP_3 B εQP O := ∀ i q v, O.qp i q → q.status = .optimal → q.p = some v → ∃ m, ‖v‖ ≤ m ∧ InStepRel B i.ctx εQP m v`: off the step box by at most `εQP · max(1, |bound|, m)` per violated bound, `m` the certificate's `xmag` (the step's norm under `kExact`; the lifted primal's norm, `≥ ‖v‖∞`, under `kLbfgsDamped`); read at `εQP = epsQP qp.feasibility_tol common.feasibility_tol` | construction `seam.build_subproblem` (AES:837-838, via S:13466) and `build_subproblem_without_hessian` (AES:886-887, via S:7212, 13475); `detail::build_subproblem` (S:1203-1233) is not called by the driver; caller step limit only tightens (S:7101-7120: `max(lower, -lim)`, `min(upper, lim)`); engines: terminal_certificate.cpp:89, 106, 265-284, 409, 430; walk_engine.cpp:2413-2477 (polish), 375-388, 505 (face refinement); QIAC:65-66, 92, 151-163 (`kInexact` promotion); the guard S:10893 / QIAC:322-331 checks size and finiteness only. The premise `p = some v` on `optimal` is [R] (QP-15). | [R] construction; [R] engine on the walk and the face refinements; [I] the SSN tier's own answer (at `max(ε_QP, fb_tol)`). ASSERT @ S:10908 on the relative reading. |
+| **QP-3** (re-pin; RESTATED 2026-12-17, again in the second review fix) | `QP_3 B εQP O := ∀ i q v, O.qp i q → q.status = .optimal → q.p = some v → ∃ m, ‖v‖ ≤ m ∧ InStepRel B i.ctx εQP m v`: off the step box by at most `εQP · max(1, |bound|, m)` per violated bound, `m` the certificate's `xmag` (the step's norm under `kExact`; the lifted primal's norm, `≥ ‖v‖∞`, under `kLbfgsDamped`); read at `εQP = epsQP qp.feasibility_tol common.feasibility_tol` | construction `seam.build_subproblem` (AES:837-838, via S:13466) and `build_subproblem_without_hessian` (AES:886-887, via S:7212, 13475); `detail::build_subproblem` (S:1203-1233) is not called by the driver; caller step limit only tightens (S:7101-7120: `max(lower, -lim)`, `min(upper, lim)`); engines: terminal_certificate.cpp:89, 106, 265-284, 409, 430; walk_engine.cpp:2413-2477 (polish), 375-388, 505 (face refinement); QIAC:65-66, 92, 151-163 (`kInexact` promotion); the guard S:10893 / QIAC:322-331 checks size and finiteness only. The premise `p = some v` on `optimal` is [R] (QP-15). | [R] construction; [R] engine on the walk and the face refinements; [I] the SSN tier's own answer (at `max(ε_QP, fb_tol)`). ASSERT @ S:10908 on the relative reading, route-aware (2026-12-18): `max(ε_QP, fb_tol)` on the SSN tier's own answer, the route the QP-3 TRACE records. |
 | **QP-4** (re-pin) | unchanged (window). **Not consumed by P3**: the box needs no window. Carried to P5. | S:1377-1397, 10903; SER:73-75 (unchanged) | [I]; TRACE @ S:10908 as in the sheet |
 | **EL-5** (re-pin; RESTATED 2026-12-17) | `EL_5 B εQP O := ∀ i q r v, O.lad i q r → r.usable = true → r.proj.p = some v → ∃ m, ‖v‖ ≤ m ∧ InStepRel B i.ctx εQP m v`, `m` the elastic QP's own `‖x‖∞` (slacks included, and the lift's auxiliaries under `kLbfgsDamped`; not modelled); the form QP-3 and SOC-6 share. Stated on `proj`, the answer E3 routes on: `elastic_project` sets `proj.x = qs_e.x.head(n)` (SER:230), which is `p_elastic` on a usable (optimal) rung. | SER:63-76 (rung x-block bounds `max(lower, c-w)`, `min(upper, c+w)`, a tightening toward the clamped origin), SER:221-262; S:11265-11268; the engine anchors of QP-3 | [R] build and projection; [R] engine on the walk. ASSERT @ S:11110 |
 | **SOC-6** (re-pin; RESTATED 2026-12-17, again in the second review fix) | `SOC_6 B εQP O := ∀ i a v, O.soc i a → a.status = .optimal → a.p = some v → ∃ m, ‖v‖ ≤ m ∧ InStepRel B i.ctx εQP m v` (`m` as QP-3; the SOC solve goes through the lift under `kLbfgsDamped`, S:11720-11721). `i.ctx` is the major's context: `qpIn (dispS …)` carries `dispS.qp = a.qctx`. | SER:25-28, SOCH:28-31 (box copied); the **reduced branch** also copies it (`build_reduced_soc_subproblem` calls `build_soc_subproblem`, S:4906-4916), so P3 needs no `¬eqb.reduces` hypothesis; re-solve S:11706-11739 with the guard at S:11738 (size and finiteness only); the engine anchors of QP-3 | [R] build; [R] engine on the walk. ASSERT @ S:11816 |
-| **SO-3** (re-pin, ε-form) | `SO_3 B ε Esc := ∀ x xe, Esc x xe → InBoxε B ε x → InBoxε B ε xe`. This is **stronger than the sheet**: it allows an `x` that is only ε-close. | SO2C:538-548 (`box_room`), 698-744, 751-753 (`t_box > 0` required), 769; driver S:8272-8444, escape restart S:8436-8441 | **[R] over ℝ**, by a coordinate check. With `0 < 4·t₁ ≤ t_box`, a coordinate with `d_j > 0` moves up but stays ≤ `up_j` (and ≥ `x_j ≥ lo_j - ε`); `d_j < 0` is symmetric; `d_j = 0` does not move. The clamp branch (SO2C:730) is exact. ASSERT @ S:8333 on the ε-box. |
+| **SO-3** (re-pin, ε-form) | `SO_3 B ε Esc := ∀ x xe, Esc x xe → InBoxε B ε x → InBoxε B ε xe`. This is **stronger than the sheet**: it allows an `x` that is only ε-close. | SO2C:538-548 (`box_room`), 698-744, 751-753 (`t_box > 0` required), 769; driver S:8272-8444, escape restart S:8436-8441 | **[R] over ℝ**, by a coordinate check. With `0 < 4·t₁ ≤ t_box`, a coordinate with `d_j > 0` moves up but stays ≤ `up_j` (and ≥ `x_j ≥ lo_j - ε`); `d_j < 0` is symmetric; `d_j = 0` does not move. The clamp branch (SO2C:730) is exact. The checker reads `resto_base`'s DECLARED box (`check.model = &resto_base`, S:8279), which lies inside the effective box `B`, so the conclusion holds for `B` (2026-12-18). ASSERT @ S:8333: `refuted ∧ x_r` in the ε-box `→ x_escape` in the ε-box (the antecedent on the base point added 2026-12-18). |
 | **QP-15** (new P3 form) | `QP_15 O := (∀ i q, O.qp i q → q.status = .optimal → q.p.isSome) ∧ (∀ i q r, O.lad i q r → r.usable = true → r.proj.p.isSome)` | §0.3 | **[R]**, enforced by code. ASSERT @ S:11558 |
-| BX-1 | `BoxConform.build` | AES:837-838 (via S:13466) and AES:886-887 (via S:7212, 13475) (step box = box − x; re-anchored 2026-12-17: `detail::build_subproblem`, S:1203-1233, is not called by the driver); S:7109-7116 (tightening). `a.qctx` is built at the post-build point: B2 rebuilds after its clamp (S:10325-10330), and every other move of `x` marks the subproblem stale (`buildState` docstring census). | [R]. ASSERT @ S:10412: `lower + x ≥ lb`, `upper + x ≤ ub` componentwise, exact over ℝ (FP-6) |
+| BX-1 | `BoxConform.build` | AES:837-838 (via S:13466) and AES:886-887 (via S:7212, 13475) (step box = box − x; re-anchored 2026-12-17: `detail::build_subproblem`, S:1203-1233, is not called by the driver); S:7109-7116 (tightening). `a.qctx` is built at the post-build point: B2 rebuilds after its clamp (S:10325-10330), and every other move of `x` marks the subproblem stale (`buildState` docstring census). | [R]. ASSERT @ S:10412: `lower + x ≥ lb`, `upper + x ≤ ub` componentwise, exact over ℝ; checked at FP-6's `16·ε·max(1, |bound|, ‖x‖∞)` (2026-12-18: an exact comparison is expected to fail by ulps) |
 | BX-2 | `BoxConform.inBoxTol` (QP-5's recorded box conjunct, opened) | S:1327-1331, called with `common.feasibility_tol` (S:11378) | [R] transcription. UNIT exists (QP-5) |
 | BX-3 | `ClampSpec B` | B2: `x.cwiseMax(seam.lower()).cwiseMin(seam.upper())` (S:10317); E2 candidate clamp (S:11154-11163); `lb ≤ ub` | [R]; exact in IEEE (`max`/`min` do not round) |
 | BX-4 | `BoxConform.b2` | S:10314-10325 | [R] |
@@ -643,8 +653,13 @@ rebuilt on it. Item 3 runs on `cmCfg` (the parent's majors 0-2 of that run), not
 - **The returned point of the main solve.** `finish_best` returns `st.mb.x`, in the box by
   RS-21's argument. A restoration-exit arm may return the pre-restoration point. P3 states
   nothing about the returned point at the main level; `box_term` covers terminal states only.
-- **The start point.** `hx` stays a hypothesis: a warm point is not projected (S:4122), and
-  `project_start_point = false` is legal.
+- **The start point.** `hx` stays a hypothesis: a warm point is not projected (the solve start
+  takes `x = warm_ingest ? warm.x : x0`, S:6091, after the `x0`-only projection S:4444-4470;
+  corrected 2026-12-18 from S:4122, the column-scaling rule), and `project_start_point = false` is
+  legal.
+- **`advanced.elastic_rung_engine = kTier`** (added 2026-12-18). A tier-solved rung is `kOptimal`
+  on `ipqp_exit_is_a_usable_step` (S:2018-2020), with no box certificate, so EL-5's engine half is
+  not established for it; P3 is stated for `kWalk`, the default (§1, scope).
 - **Trial points that are not committed**: rejected trials, SOC trials whose SOC was not
   promoted, and rollback-abandoned points while they are current. The point the rollback
   abandons is the committed `s'.x` of the previous major, which is covered.
@@ -827,8 +842,10 @@ and the driver neither projects nor checks. The routes, read at `907091f84`:
    `kInexact` answer always has its BOUND reading `≤ tau_p = kCertificateRowFactor ·
    qp.feasibility_tol`.** Whenever `bound_worst > tau_p` the certificate's reason is
    `kRowStructural` or `kBound` (TC:428-431; `kRowStructural` outranks `kBound`), and
-   `certificate_reason_is_inexact` excludes both (TCH:186-191), so the walk returns
-   `kNumericalError`, not `kInexact` (WE:454-458; its other two `kInexact` exits are a held
+   `certificate_reason_is_inexact` excludes both (TCH:186-191), so the walk refuses with
+   `kNumericalError`, not `kInexact` (its own refusal: the outcome `kRefuse`, WE:4918, taken at
+   WE:2641-2661; corrected 2026-12-18: WE:454-458 is the same refusal inside the face refinement
+   `QpEngine::refine_on_face`, which starts at WE:231; its two `kInexact` exits are a held
    certificate, WE:2587-2590, and the same reason gate, WE:2634-2638 through WE:4913). The IPQP
    tier never returns `kInexact` (`src/qp/ipqp/ipqp_engine.cpp:852`; no other occurrence in the
    tier), nor does the SSN tier (no `kInexact` in SSN). So the `0.1 · sqp.feasibility_tol` term
@@ -840,7 +857,7 @@ and the driver neither projects nor checks. The routes, read at `907091f84`:
 4. **Found in this round: the SSN tier's own answer.** When the face refinement is refused, the
    SSN tier keeps its own `kOptimal` answer (`ssn_result_to_qp_solution`, S:6487, refused at
    S:6565; on the IPQP chain's SSN grade, S:12920 → 12966). Its box reading is the
-   Fischer-Burmeister test `‖φ‖∞ ≤ fb_tol` (SSN:250), with `fb_tol = min(common.optimality_tol,
+   Fischer-Burmeister test `‖φ‖∞ ≤ fb_tol` (SSN:251; corrected 2026-12-18 from SSN:250, the line before), with `fb_tol = min(common.optimality_tol,
    common.feasibility_tol)` (S:12693, S:1566-1567; `1e-6` at the defaults). For a violated bound
    (a negative slack `a`) `|φ(a, b)| ≥ |a|` whatever the multiplier `b` (`φ = a + b −
    √(a² + b²)`, `include/hven/detail/qp/ssn/ssn_engine.h:87-91`), so the violation is at most
@@ -1128,7 +1145,9 @@ admissible magnitude), so every oracle that satisfied the old rows satisfies the
 
 **N-a: route 2 and the FINDING's numbers.** Verified at `907091f84`: a promoted `kInexact` answer
 always has its BOUND reading `≤ tau_p = kCertificateRowFactor · qp.feasibility_tol` (route 2
-above: TC:428-431, TCH:186-191, WE:454-458, and the walk's other `kInexact` exits; the IPQP tier
+above: TC:428-431, TCH:186-191, the walk's refusal WE:2641-2661 and WE:4918 (corrected 2026-12-18:
+WE:454-458, cited here before, is inside `QpEngine::refine_on_face`, from WE:231), and the walk's
+`kInexact` exits; the IPQP tier
 never returns `kInexact`, ipqp_engine.cpp:852). The `0.1 · sqp.feasibility_tol` term of `b.row`
 (QIAC:65-66, 92) is unreachable for the bound reading; on every traced route the bound tolerance is
 `tau_p = 10 · qf`, `1e-8` relative at the defaults. The FINDING's example becomes `-0.01`, not
@@ -1294,7 +1313,7 @@ New contract rows (draft; the sheets are not edited here):
 |---|---|---|---|
 | EV-8 (opened) | `RefConform.commitEv`, `.failEv` | direct accept S:12359-12364 (`refresh_derivatives_at` does not re-evaluate values, AES:769-770); SOC S:12338; failure step: `mj.ev_trial` set at S:11383 and committed at S:12364 | [R]. ASSERT (the sheet's, re-anchored) after S:12364: `constraint_violation_l1(st.ev) == mj.ctx.h_new` and `st.ev.f == mj.ctx.f_new`, bitwise |
 | EV-4 (opened) | `RefConform.hnn` | S:655-669 (a sum of absolute values and positive parts, NaN propagating) | [R]. No assert needed: nonnegativity is by construction |
-| **RS-22** (new) | `RS_22` | `h_r = constraint_violation_l1(ev_r)` S:8516, `st.ev = ev_r` S:8597, `resume_from_restoration(h_r)` S:8611 | [R]. ASSERT @ S:8611: `h_r == constraint_violation_l1(st.ev)` |
+| **RS-22** (new) | `RS_22` | `h_r = constraint_violation_l1(ev_r)` S:8516, `st.ev = ev_r` S:8597, `resume_from_restoration(h_r)` S:8611 | [R]. ASSERT @ S:8611: `h_r == constraint_violation_l1(st.ev)` (moved 2026-12-18 to right after S:8516, `h_r == constraint_violation_l1(ev_r)` and `h_r ≥ 0` when finite, so that the exits are covered too: `restoration-subsolve.md`, RS-22) |
 
 ### 2.3 P4a: the classification of every continuing leaf
 
@@ -1866,7 +1885,7 @@ read, by a rule stated in the worklist (review fix, 2026-12-17), so a check can 
 The rows RS-22 and the opened EV-4/EV-8 forms (§2.2) are drafted here and in the worklist; the
 sheets `restoration-subsolve.md` and `model-evaluation.md` are not edited in this round. [Updated
 2026-12-18: the sheets now carry them, RS-22 in `restoration-subsolve.md` and EV-4 (opened),
-EV-8 (opened) in `model-evaluation.md`, at pin `907091f84`, UNREVIEWED (Package A); the anchors
+EV-8 (opened) in `model-evaluation.md`, at pin `907091f84`, REVIEWED 2026-12-18; the anchors
 were re-read there. EV-4's body is at S:678-692 at this pin (S:655-669 is its `ef0cc6796` line),
 and the EV-8 ASSERT sits at S:12381, after the commit's branch closes, so that it also sees the
 SOC commit (S:12338); the worklist's P4-EV-8 line is placed accordingly.]
@@ -3075,7 +3094,7 @@ earlier file is a byte-identical prefix; every entry depends on a subset of
 `[propext, Classical.choice, Quot.sound]`. `axioms.txt` and `qp-kernel-axioms.txt` are
 byte-identical. No `sorry`, `native_decide`, `sorryAx` or new axiom.
 
-#### Riders of the two-variable witness review (2026-12-18; riders text: in Package A review; the second correction below REVIEWED 2026-12-18 by check)
+#### Riders of the two-variable witness review (2026-12-18; riders text REVIEWED 2026-12-18; the second correction below REVIEWED 2026-12-18 by check)
 
 The independent review of the two-variable witness at `d10467ea2` signed off with no blocking
 finding. It re-derived every recorded answer by hand with exact fractions. Its riders, applied in
@@ -3185,3 +3204,111 @@ restates `extract_prefix`'s old conclusion; the proof now drops the conjunct), `
 file is byte-identical); every entry depends on a subset of `[propext, Classical.choice,
 Quot.sound]`. `axioms.txt` and `qp-kernel-axioms.txt` are byte-identical. No `sorry`,
 `native_decide`, `sorryAx` or new axiom.
+
+#### Final review of the P3-P5 package (2026-12-18; REVIEWED 2026-12-18)
+
+An independent review of the contract-sheet package at `1e459e4dc` signed off with no blocking
+finding and 23 riders. The riders are applied as text only: no Lean statement or definition
+changed (comments and docstrings only), and the three audit files are byte-identical after the
+build.
+
+**Confirmed independently by the review.**
+- The sheet totals 133 rows, 120 assertable, 13 not assertable (`contracts/README.md`).
+- RS-20 is [R], including that the regularized restart (S:8172) and the escape restarts
+  (S:8439) also pass `bridge.infinite_bound()`, as the first phase does (S:7586, 7593).
+- The `finish(` census of RS-21 is complete.
+- All 39 anchors of QP-3 were opened at `907091f84`.
+- Every commit reaches S:12381 (the P4-EV-8 ASSERT site).
+- The QP-15 guard (`demote_unusable_optimal_answer`, S:10893; the rungs S:2200, 2202, 2218; the
+  SOC answer S:11738) covers every route.
+- The re-pin delta claim of §0 holds, checked over the full diff `ef0cc6796..907091f84` of the SQP,
+  QP, model and core code.
+- All eight riders of the two-variable witness review are applied, including the two
+  refinements.
+
+**NOT COVERED by the review** (recorded here; nothing below is claimed as reviewed):
+- that every walk `kOptimal` path passes the full certificate beyond walk_engine.cpp:2663 and the
+  polish gate;
+- the `kIpqp` arm past `ipqp_refine_refused` (S:6940 onward);
+- the recomputation of the `5.5·10²⁷` bound (rider 8 of the two-variable witness review);
+- hand-off clause (iii) of P3-SUB on the sub-driver's own pushes.
+
+**Riders applied** (anchors at `907091f84`; each re-read before use).
+1. `Regime5`: P5-RG5-CENSUS fixes `K₀` after the fact, so it cannot upgrade `Regime5` to
+   [empirical] (`contracts/README.md`, the named hypotheses).
+2. The README list of named hypotheses gains `StepScale`, `EngineExactBox`, `SubRefines`
+   (P3-SUB) and the L-rows (P5-LROWS).
+3. `box.md`, NOT promised: a warm point is not projected at S:6091 (`x = warm_ingest ? warm.x :
+   x0`), after the `x0`-only projection S:4444-4470; S:4122 was the column-scaling rule. The same
+   anchor is corrected in §1.7 and in `box_init`'s docstring.
+4. BX-1's ASSERT @ S:10412 reads at FP-6's `16·ε·max(1, |bound|, ‖x‖∞)` (sheet and worklist).
+5. RS-19's replay asserts at `runTol = max(boxTol, εQP · S)`, the tolerance the row and
+   `box_reach_depth1` read (sheet and worklist).
+6. RS-21's TRACE gains S:12412: the `kFinishManual` return when `best_applies` fails (no snapshot,
+   or `stop_phase_on_qp_failure_` with a curvature switch, S:12230-12236) bypasses `finish`.
+7. RS-21: on the sub-driver (`return_best = kOnAnyNonOptimal`) the non-finite exit usually returns
+   `st.mb.x` through `finish_best` (S:12405-12406); still inside `Returned`.
+8. RS-21's `out.x` census gains S:4279 (`map_column_scaled_answer`, via S:4640) and S:13540; both
+   are inert on the sub-driver (`column_scaling = kOff`, S:7604).
+9. RS-17: the default strategy is [R], `make_strategy ? make_strategy() :
+   std::make_unique<FunnelStrategy>()` (S:4475-4477).
+10. QP-3: the walk's own refusal is at walk_engine.cpp:2641-2661 (the outcome `kRefuse`, :4918);
+    :454-458 is inside `QpEngine::refine_on_face` (from :231). Corrected in `qp-subproblem.md`,
+    §1.12 (two places) and the `SqpDriverBox` docstring.
+11. QP-3: the Fischer-Burmeister test is at ssn_engine.cpp:251 (`:250` is `bool verifying =
+    false;`). Corrected in the sheet, §1.12 and the `QP_3` docstring.
+12. The QP-3 ASSERT @ S:10908 is route-aware: `max(εQP, fb_tol)` on the SSN tier's own answer,
+    the route the QP-3 TRACE records.
+13. `advanced.elastic_rung_engine` is SCOPED OUT except `kWalk`, the default
+    (`sqp_options.h:240`). The scope text, in the `SqpDriverBox` module header, the elastic-ladder
+    sheet, the README scope and §1: EL-5's [R] engine reading is the walk's terminal certificate;
+    under the experimental `kTier`, `solve_elastic_rung_on_tier` (S:1993-2037) solves each rung on
+    the interior-point kernel and marks it `kOptimal` by `ipqp_exit_is_a_usable_step`
+    (S:2018-2020), with no box certificate, so EL-5 is not claimed there and no P3-P5 statement
+    covers a parent run under `kTier`; the option is read only by `elastic_rung_tier`
+    (S:12798-12808), for both ladder call sites; the restoration sub-driver forces `kWalk`
+    (S:7651). A NOT-covered line for `kTier` is in §1.7 and in the elastic-ladder sheet.
+14. SO-3: the checker reads `resto_base`'s DECLARED box (`check.model = &resto_base`, S:8279),
+    which lies inside the effective box, so the conclusion holds; the ASSERT @ S:8333 gains the
+    antecedent that the base point `x_r` is in the ε-box.
+15. `LINUX-WORKLIST.md`'s status line: re-pinned to `907091f84`, items reviewed per phase, dated.
+16. P5-LROWS: the judged context is S:11562-11569 and the judge call S:11618 at the pin
+    (S:11411-11418 was the `ef0cc6796` line). The same anchor is corrected in the docstrings of
+    `JudgedFin` (`SqpDriverP5`) and `pipe_ctx_old` (`SqpDriverSr2`).
+17. RS-22's ASSERT moves to right after S:8516, which every path reading `h_r` passes (sheet and
+    worklist).
+18. QP-15's history reads forward: at `ef0cc6796` an open defect; enforced by code since
+    `69dd2182c` (`contracts/README.md` correction 30, `GlobalizationProofs/README.md` P2 sign-off,
+    §0.4).
+19. `SqpDriverZeroTolWitness`: the step is the QP's own (proved: the feasible set is one point);
+    the multiplier `zLam` is a definition, not a proved KKT row, as in the two-variable header.
+20. Stale status wording: `restoration-subsolve.md` (corrections 31-33 reviewed 2026-12-16; the
+    scope; RS-3, RS-8, RS-18, the NOT-promised list), `second-order-probe.md` scope,
+    `qp-subproblem.md` QP-7, `equality-basis.md` EQ-3 (and the EQ-9 tags of corrections 27 and 34,
+    reviewed 2026-12-16), `floating-point.md` FP-6, and the README legend. RS-18 now says that P3b
+    ASSUMES the sub-solve returns and does not prove its termination. The meaning of a sheet
+    header's "UNREVIEWED (P0)" is stated once, in the README legend: approved to build on, not
+    independently reviewed.
+21. Neutral wording for the review groups: each such tag now reads "REVIEWED 2026-12-18".
+22. Checkout-location wording in `QpKernelProofs/ExactAcc.lean` and
+    `notes/filter-criticality-statements.md` is replaced by the commit sha alone.
+23. An internal planning label for a decision is replaced by "the 0.2.0 decision" (the work it
+    labelled closed at tag `v0.2.0`, `ef0cc6796`, by git history), in
+    `GlobalizationProofs/README.md`, `IpmL1Condensation.lean` (comment) and
+    `notes/globalization-menu.md`, where a planning-stage word is also made neutral ("second
+    stage").
+
+**Tags.** REVIEWED 2026-12-18: the contract-sheet rows RS-19..RS-22 and EV-4/EV-8 opened; QP-3,
+EL-5, SOC-6, SO-3 and RS-17 as restated; `box.md`; the P3, P4 and P5 items of
+`LINUX-WORKLIST.md`; the README scope paragraphs and the [empirical] definition; §0; the riders
+text of the two-variable witness review; the `GlobalizationProofs/README.md` P3-P5 entry. Brought
+in line with the P2 sign-off of 2026-12-16 (which already covered them): the P2 status tags of
+`notes/sqp-driver-p1p2-statements.md` and the tags of corrections 27 and 31-34 in
+`restoration-subsolve.md` and `equality-basis.md`, now "reviewed 2026-12-16". Left as they are:
+the "UNREVIEWED (P0)" sheet headers (meaning stated in the README legend) and the P1 sheet
+revisions that the README status line lists as going into the P2 review, whose review is not
+recorded.
+
+**Audit.** `globalization-axioms.txt`, `axioms.txt` and `qp-kernel-axioms.txt` are byte-identical
+after the build; every modified `.lean` file is identical to its parent once comments and
+docstrings are removed.

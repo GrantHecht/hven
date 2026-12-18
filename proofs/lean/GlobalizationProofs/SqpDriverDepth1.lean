@@ -24,7 +24,11 @@ itself, under named hypotheses.
   S:9949). The census of `finish(` callers was completed on 2026-12-17 (RS-21,
   `contracts/restoration-subsolve.md`): every caller passes `st.mb.x` (S:12208) or `st.x`
   (S:12277, 12432, 12495, 12534, 12578), and the non-finite exit, which bypasses `finish`, sets
-  `st.out.x = st.x` (S:9636-9637). RS-21 is [R] throughout.
+  `st.out.x = st.x` (S:9636-9637); on the sub-driver (`return_best = kOnAnyNonOptimal`) that exit
+  usually returns `st.mb.x` through `finish_best` instead (S:12405-12406), and `st.out` without
+  `finish` only when `best_applies` fails (S:12408-12412); both are inside `Returned` (2026-12-18).
+  The column maps of `out.x` (S:4279, 13540) are inert on the sub-driver (`column_scaling = kOff`).
+  RS-21 is [R] throughout.
 * `Wrap` (RS-20 [R]): the wrapper's map `original_x = y.head(nx)` (SER:430-432) and its start
   (SER:345-432). `WrapBox` is a named hypothesis of the generic statements, and it is
   **discharged for the code's wrapper shape** (`HeadWrap`, `wrapBox_head`; 2026-12-17, review fix
@@ -73,7 +77,10 @@ variable {σ : Sig}
 
 /-- SO-3 (re-pin, ε-form; stronger than the sheet): the escape point of an ε-boxed point is in
 the ε-box. [R] over ℝ by a coordinate check of SO2C:538-548, 698-744, 751-753, 769 (`t_box > 0`
-required; the clamp branch SO2C:730 is exact). ASSERT @ S:8333 on the ε-box. -/
+required; the clamp branch SO2C:730 is exact). The checker reads `resto_base`'s DECLARED box
+(S:8279), which lies inside the effective box `B`, so the conclusion holds for `B` (2026-12-18).
+ASSERT @ S:8333: the base point in the ε-box implies the escape point in the ε-box (the
+antecedent added 2026-12-18). -/
 def SO_3 (B : BoxSig σ) (ε : ℝ) (Esc : Vec σ.n → Vec σ.n → Prop) : Prop :=
   ∀ x xe, Esc x xe → InBoxε B ε x → InBoxε B ε xe
 

@@ -5,8 +5,8 @@ import GlobalizationProofs.SqpDriverP5Witness2D
 
 Status: **witness added 2026-12-18; REVIEWED 2026-12-18** (PROCESS rule 2; an independent review
 at `d10467ea2`, no blocking finding, every recorded answer re-derived by hand with exact
-fractions; its riders are applied in this header, dated 2026-12-18; riders text: in Package A
-review). The theorems it applies keep
+fractions; its riders are applied in this header, dated 2026-12-18; riders text REVIEWED
+2026-12-18). The theorems it applies keep
 their own status (`extract_prefix`, `regime5_fStretch_count`, `regime5_combined_count`,
 `sq1_fStretch_count`, `sq1_combined_count`, `sq1_combined_bound`, `extract_hvenCritRun`,
 `HvenCritRun.tail`, `sq1_trichotomy_tail`: REVIEWED 2026-12-18; the first strengthening of

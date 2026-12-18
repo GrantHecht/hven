@@ -103,7 +103,8 @@ def TrialMap.toCrit (T : TrialMap σ) : CritData (CX σ) where
   crit_nonneg e := T.crit_nonneg e.1
 
 /-- **Every reading the judge reads is finite** (correction 1 of 2026-12-17): `f_old`, `f_new`,
-`h_old`, `h_new` and `pred_df` of the judged context (S:11411-11418). [I], pending
+`h_old`, `h_new` and `pred_df` of the judged context (S:11562-11569, judged at S:11618; corrected
+2026-12-18 from S:11411-11418, the `ef0cc6796` lines). [I], pending
 `P5-RG5-CENSUS`. -/
 def JudgedFin (cfg : Cfg) (s : DState σ) (a : Ans σ) : Prop :=
   (vOut cfg s a).ctx.fOld.IsFin ∧ (vOut cfg s a).ctx.fNew.IsFin ∧

@@ -5,7 +5,11 @@ statements are `proofs/lean/notes/sqp-driver-p1p2-statements.md`. That review's 
 P1 modules, notes §7 and corrections 15-17. The P1 revisions to these sheets (C1 upgrades
 [I] → [R], the C3 header, QP-13, the RS-3 scope, the labels table made final) are UNREVIEWED; they
 go into the P2 review. The P2 proofs and corrections 24-34 are REVIEWED
-2026-12-16 (`GlobalizationProofs/README.md`, "SQP driver P2 sign-off").
+2026-12-16 (`GlobalizationProofs/README.md`, "SQP driver P2 sign-off"). The P3-P5 additions (the
+scope paragraphs and the [empirical] definition below, `box.md`, RS-19..RS-22, EV-4 and EV-8
+opened, QP-3, EL-5, SOC-6, SO-3 and RS-17 as restated, and the P3, P4 and P5 items of
+`LINUX-WORKLIST.md`) are REVIEWED 2026-12-18 (`notes/sqp-driver-p3p5-statements.md` §3.13,
+"Final review").
 
 Conditions of the P0 approval:
 - **C1.** An [I] row a P2 theorem consumes is either upgraded to [R] by reading the code (and the
@@ -43,9 +47,14 @@ assumption is a **row**. For each row, the sheet states:
 | statement | The postcondition, over the oracle's inputs and outputs. It carries a tag: **[R]** read directly at the cited lines, or **[I]** inferred from code that was read but not traced end-to-end. |
 | code anchor | File and lines at `907091f84`. |
 | assertable? | **yes**: the shape of the assert or test, and where it would sit. **NOT ASSERTABLE**: why not. |
-| consumed by | The design constructor (N1, T1 … A6, R0 … R6, W1 … W7) or discharge target ((a) … (f), the P2 items) that uses the row. "none in P1/P2" is a legal entry. It means the row is recorded for a HELD phase. |
+| consumed by | The design constructor (N1, T1 … A6, R0 … R6, W1 … W7) or discharge target ((a) … (f), the P2 items) that uses the row. "none in P1/P2" is a legal entry. It means no P1/P2 statement reads the row: it is consumed by a later phase (P3, P4 or P5, named in the column when it is) or by none, and is recorded for the replay. (At P0 such rows were recorded for the phases then HELD; P3-P5 are now proved.) |
 
-**[empirical]** (tag defined 2026-12-17). A hypothesis about how the code behaves on runs, which
+**Sheet status tags.** A sheet header that reads "UNREVIEWED (P0)" means that the sheet's base text
+is the P0 text: APPROVED 2026-12-14 to build on (with conditions C1-C3 above), and not
+independently reviewed as a document. Rows and revisions added later carry their own dated tags,
+which take precedence over the header for those rows.
+
+**[empirical]** (tag defined 2026-12-17; REVIEWED 2026-12-18). A hypothesis about how the code behaves on runs, which
 neither reading the code nor a proof settles: which branches recur along a run (the regime
 hypotheses of P4 and P5), or whether a sub-solve or an engine behaves as the model says. The tag
 requires evidence of a fixed shape, all three of:
@@ -175,12 +184,33 @@ File abbreviations, all at `907091f84`:
   `SqpDriverP5Count`, `SqpDriverP5Zero`, `SqpDriverP5Inf`, REVIEWED 2026-12-18) are proved at pin
   `907091f84` (`notes/sqp-driver-p3p5-statements.md` §2, §3). The rows they consume that no sheet
   carried are added: RS-22 in `restoration-subsolve.md`, and the opened forms of EV-4 and EV-8 in
-  `model-evaluation.md` (notes §2.2); UNREVIEWED (Package A). The RS count rises to 22; the opened
-  EV rows are the same rows read in a stronger form, so the EV count stands. The regime hypotheses
-  (`RegimeU`'s Rg-B2 and Rg-Z, Rg-RA, `Regime5`, `JudgedFin`, `HonestRL`) are not rows: they are
-  named hypotheses of the theorems, [I], pending the trace items P4-RG-B2, P4-RG-Z, P4-RG-RA,
-  P5-RG5-CENSUS and P4-ZS-READ in [LINUX-WORKLIST.md](LINUX-WORKLIST.md) (condition 4: no row
-  promises progress). P5 consumes neither Q4 nor QP-4 (the `qp-subproblem.md` header).
+  `model-evaluation.md` (notes §2.2); REVIEWED 2026-12-18. The RS count rises to 22; the opened
+  EV rows are the same rows read in a stronger form, so the EV count stands. P5 consumes neither
+  Q4 nor QP-4 (the `qp-subproblem.md` header).
+- **Named hypotheses of P3-P5 (not rows; condition 4: no row promises progress).** Each is named
+  in the theorems that read it, with its test item in [LINUX-WORKLIST.md](LINUX-WORKLIST.md):
+  - `StepScale` (P3: the certificate's scale, at the magnitude it used, is at most `S`): not
+    assertable as a universal; the QP-3 TRACE records the largest scale per run;
+  - `EngineExactBox` (P3: the engines return steps in the exact step box): NOT a code fact (the
+    box FINDING); read only by the theorems that name it (`accept_inBox_exact`,
+    `box_reach_exact`); the BOX-COMMIT trace is its evidence channel;
+  - `SubRefines` (P3b: the sub-solve is a chain of conforming sub-majors): [I], pending P3-SUB;
+  - `RegimeU`'s Rg-B2 and Rg-Z, and Rg-RA (P4): [I], pending P4-RG-B2, P4-RG-Z and P4-RG-RA;
+  - `HonestRL` (P5'c): [I], pending P4-ZS-READ;
+  - the L-rows L3, L7f and L7h (P5'b, P5'd): read only at the tried radii, where they are
+    checkable on a trace given the constants; trace P5-LROWS;
+  - `Regime5`, with `JudgedFin` (P5): [I]. Its trace item P5-RG5-CENSUS is a census, not a
+    conformance check: its entry index `K₀` is fixed after the fact from the whole trace, so
+    nothing it finds is a counterexample. It therefore cannot meet criterion 1 of [empirical]
+    above, and cannot upgrade `Regime5` to [empirical]; it records where the regime holds.
+- **`advanced.elastic_rung_engine = kWalk` (the default, SOPT:240) is in scope; `kTier` is
+  not** (scoped 2026-12-18 at the final review of the P3-P5 package). EL-5's [R] engine reading
+  rests on the walk's terminal certificate. Under the experimental `kTier` (SOPT:232-233) each
+  rung is solved by the interior-point kernel (`solve_elastic_rung_on_tier`, S:1993-2037) and is
+  marked `kOptimal` by `ipqp_exit_is_a_usable_step` (S:2018-2020), with no box certificate. The
+  option is read at one place, `elastic_rung_tier` (S:12798-12808), for both ladder call sites. The
+  restoration sub-driver forces `kWalk` (S:7651), so a sub-run is always in scope; a parent run
+  under `kTier` is not covered by any P3-P5 statement (`elastic-ladder.md`, EL-5 and NOT covered).
 - The reduced SOC build (`build_reduced_soc_subproblem`, S:4906-4928) is outside the SOC sheet.
 - **Exception unwinding is out of scope** (P1 review fix round 2026-12-16, finding 3). The model
   covers normal returns only. Where a sheet's "consumed by" column names "the exception leaf" or
@@ -496,9 +526,10 @@ P1 stayed UNREVIEWED until the scoped re-review; it is now REVIEWED 2026-12-16 (
     `PropagateFast`, whose NaN semantics are undefined, and the optimal branch has no `allFinite`
     guard. So the code may take an optimal answer holding a NaN to the unjudged ZERO accept
     (S:11464-11466). The model reads such an answer as `p = none` (so `ZeroStep` is false); that
-    reading is faithful only under QP-15, an [I] assumption and an OPEN CODE DEFECT (planned
-    v0.2.1 guard), not a checked fact. [History, at `ef0cc6796`: QP-15 is enforced by code since
-    `69dd2182c` ([R]; `demote_unusable_optimal_answer` at S:10893), correction 35.] No QP path has been shown to return `optimal` with a NaN.
+    reading was, at `ef0cc6796`, faithful only under QP-15, an [I] assumption and an open code
+    defect (planned v0.2.1 guard), not a checked fact. QP-15 is enforced by code since `69dd2182c`
+    ([R]; `demote_unusable_optimal_answer` at S:10893 at `907091f84`; correction 35). At
+    `ef0cc6796` no QP path had been shown to return `optimal` with a NaN.
     Fixed, prose only (no statement, definition or proof changes): the `QpOut`, `QP_14` and
     `ZeroStep` docstrings (`SqpDriver.lean`), the `accept_has_step` docstring
     (`SqpDriverCases.lean`), the `GlobalizationProofs/README.md` P1 long-push row (QP-15 beside

@@ -1144,7 +1144,7 @@ at the same state and μ — the full x/y vector system's projected-step identit
 step beyond this lemma and not proved; a full-RUN divergence is NOT diagnosed from it —
 trajectories also differ through initialization, barrier schedules, regularization, line search
 and the documented restoration deviations, on top of floating-point; STEENBRD's 116.7× miss
-stays empirical and gates the M8 decision, per deviation (a)'s disclosed 1/μ pivot conditioning
+stays empirical and gates the 0.2.0 decision, per deviation (a)'s disclosed 1/μ pivot conditioning
 asymmetry). Code hypotheses C1–C3 in the module header.
 
 **2026-12-14 — IC-1(a), IC-2 restored (27b), IC-4, IU-3 (`IpmConformed`).** Status: proved
@@ -1788,11 +1788,11 @@ Scope: normal returns only. Exception unwinding (callback and evaluation throws,
 impossible disjunct of `restoStep_admitted` removed; `2c0eab01f`: two docstrings) was checked by
 at sign-off. Reviewed means the statements and prose are faithful as scoped, nothing more. The
 per-entry and per-file "UNREVIEWED" tags for P2 and for corrections 24-34 are replaced by
-"reviewed 2026-12-16". QP-15 stays an ASSUMED row: the code does not enforce it yet [true at the
-P1/P2 pin `ef0cc6796`. Updated 2026-12-18: the code enforces QP-15 since `69dd2182c`, by the
-answer guard `demote_unusable_optimal_answer` (S:10893 at `907091f84`; the SOC answer at
-S:11738), which turns a mis-sized or non-finite optimal answer into a failed subproblem; QP-15 is
-[R] at `907091f84` (`SqpDriverBox.QP_15`; the P3-P5 entry below)].
+"reviewed 2026-12-16". QP-15 was, at the P1/P2 pin `ef0cc6796`, an ASSUMED row and an open code
+defect. It is enforced by code since `69dd2182c`, by the answer guard
+`demote_unusable_optimal_answer` (S:10893 at `907091f84`; the SOC answer at S:11738), which turns
+a mis-sized or non-finite optimal answer into a failed subproblem; QP-15 is [R] at `907091f84`
+(`SqpDriverBox.QP_15`; the P3-P5 entry below; wording of this record updated 2026-12-18).
 
 **2026-12-16 — SQP driver model, P2 (`SqpDriverFrames`, `SqpDriverRadiusBook`, `SqpDriverStay`,
 `SqpDriverRollback`, `SqpDriverBookPrefix`, `SqpDriverP2Model`).** Status: **reviewed 2026-12-16** (sign-off above;
@@ -2116,8 +2116,9 @@ new theorems appended, the 980 earlier entries byte-identical); `axioms.txt` and
 **2026-12-17/18 — SQP driver model, P3-P5 (`SqpDriverBox`, `SqpDriverBoxModel`,
 `SqpDriverDepth1`, `SqpDriverDepth1Model`, `SqpDriverSr2`, `SqpDriverSr2Model`, `SqpDriverP5`,
 `SqpDriverP5Count`, `SqpDriverP5Zero`, `SqpDriverP5Inf`, `SqpDriverZeroTolWitness`,
-`SqpDriverP5Witness2D`, `SqpDriverP5Witness2DApply`).** README entry UNREVIEWED (Package B); the
-status of each module, from its header, is given in its item below. Statements:
+`SqpDriverP5Witness2D`, `SqpDriverP5Witness2DApply`).** README entry REVIEWED 2026-12-18 (the
+final review of the P3-P5 package, riders applied: `notes/sqp-driver-p3p5-statements.md` §3.13,
+"Final review"); the status of each module, from its header, is given in its item below. Statements:
 `notes/sqp-driver-p3p5-statements.md` (§1 P3, §2 P4, §3 P5). Contract rows: `contracts/box.md`
 (BX-1..BX-5), RS-19..RS-22 (`restoration-subsolve.md`), EV-4 and EV-8 opened
 (`model-evaluation.md`), QP-3, EL-5, SOC-6 and SO-3 re-pinned, and the items P3-SUB, BOX-COMMIT,
@@ -2129,6 +2130,10 @@ CONDITIONAL SCHEMA on its named hypotheses (PROCESS rule 3): none is "proved for
 Scope, for all thirteen modules:
 - both experimental radius keys off (`sqp.trust_region_shrink_to_step`,
   `sqp.trust_region_reset`); the model transcribes them off;
+- `advanced.elastic_rung_engine = kWalk`, the default (scoped 2026-12-18): EL-5's engine reading
+  is the walk's certificate; under the experimental `kTier` a rung is `kOptimal` on
+  `ipqp_exit_is_a_usable_step` with no box certificate, and no statement here covers a run with
+  `kTier` (the restoration sub-driver forces `kWalk`);
 - the caller step limit off (`caller_step_limit ≤ 0`) wherever `HonestRL` is read (P5'c and its
   users);
 - the IDEALIZATION `UMajorRef` for every infinite-run theorem: each major may carry its own
@@ -2156,7 +2161,8 @@ reading `Rd.toR`, exact ℝ halving (FP-1), the trial-family reading of the radi
   EL-5, SOC-6 relative at `εQP`, QP-15 [R]), `StepScale` (the scale bound `S`; not assertable as a
   universal, read by the QP-3 TRACE), RS-19 (discharged by P3b), `BoxConform` (BX-1..BX-5, [R]),
   `ClampSpec` (BX-3, [R]); QP-3 on the SSN tier's own answer is [I], at `max(εQP, fb_tol)`. All
-  three `qp_mode` values and both `hessian_mode` values are in scope. FINDING: the driver commits
+  three `qp_mode` values and both `hessian_mode` values are in scope, at
+  `elastic_rung_engine = kWalk` (scope above). FINDING: the driver commits
   `x + v` without projecting onto the box, and an optimal step may sit off the step box by
   `εQP·max(1, |bound|, ‖x_QP‖∞)`; the exact box at a commit is not a code fact (trace
   BOX-COMMIT; a code clamp is registered for a later release).
@@ -2245,7 +2251,8 @@ reading `Rd.toR`, exact ℝ halving (FP-1), the trial-family reading of the radi
   (read only at the tried radii; P5-LROWS).
 - **The tolerance-zero 1-D witness** (`SqpDriverZeroTolWitness`; added 2026-12-18, REVIEWED
   2026-12-18 by check). One variable, one equality row, `f = x`, `c = x + x²`, `x₀ = 1/4`; the QP
-  readings are the QP's own (GENUINE, exact arithmetic); every major an f-type commit; `x_k → 0`,
+  steps are the QP's own (exact arithmetic; the multiplier `zLam` is a definition, not a proved KKT
+  row); every major an f-type commit; `x_k → 0`,
   LICQ at the limit, `λ* = -1`. Applies `sr2_unbounded` and `sr2_h_tendsto` on a GENUINE
   CONVERGENT run (`p4_zero_tol`), `extract_prefix` (`p5_zero_tol_prefix`,
   `p5_zero_tol_nonvacuous`) and the driver counts (`p5b_zero_tol`, `p5b_zero_tol_reach`). The
@@ -2253,7 +2260,7 @@ reading `Rd.toR`, exact ℝ halving (FP-1), the trial-family reading of the radi
   VACUOUS here.
 - **The two-variable content witness** (`SqpDriverP5Witness2D`, `SqpDriverP5Witness2DApply`;
   added 2026-12-18, REVIEWED 2026-12-18 by an independent review at `d10467ea2`, no blocking
-  finding; riders text: in Package A review). `f = x + y²/2 + y⁴/4`, `c = x + x²`, start
+  finding; riders text REVIEWED 2026-12-18). `f = x + y²/2 + y⁴/4`, `c = x + x²`, start
   `(1/4, 1)`; `χ = y + y³ > 0` and `χ → 0`, so the L-rows' premise `ε ≤ χ` is met. (A) At the
   shipped tolerances, a four-major prefix: `extract_prefix` (`d2Sh_extract`), the analysis counts
   (`p5_w2_shipped_combined`, `p5_w2_shipped_fStretch`) and the driver counts with `M = 3` read

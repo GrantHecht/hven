@@ -10,8 +10,8 @@ statements; `extract_prefix`, `regime5_fStretch_count` and `regime5_combined_cou
 REVIEWED 2026-12-18 (the latter two strengthened 2026-12-18 at `d10467ea2`, REVIEWED 2026-12-18;
 the three strengthened again 2026-12-18, the exported stays and stretch ends, REVIEWED 2026-12-18 by check,
 rider of the 2026-12-18 witness review). The riders of the two-variable witness review applied
-here (the equality-basis paragraph and the unexercised items dated 2026-12-18): riders text: in
-Package A review. No statement is changed here. Code pin `907091f84`; scope: both
+here (the equality-basis paragraph and the unexercised items dated 2026-12-18): REVIEWED
+2026-12-18. No statement is changed here. Code pin `907091f84`; scope: both
 experimental radius keys off. Notes: `proofs/lean/notes/sqp-driver-p3p5-statements.md` §2.11 (P4
 witness 5), §3.12, §3.13.
 
@@ -26,16 +26,18 @@ then reads an exact zero step and the convergence test an exact KKT point; float
 arithmetic is outside the model (in IEEE double the iterates underflow after about ten majors:
 `x_k` is squared at every major).
 
-**The QP readings are the QP's own (GENUINE, exact arithmetic).** At `x_k` the linearised row
+**The QP readings (exact arithmetic): the step is the QP's own; the multiplier is a definition**
+(wording aligned 2026-12-18 with the two-variable witness's header). At `x_k` the linearised row
 `(x_k + x_k²) + (1 + 2x_k)·p = 0` has exactly one solution, `p_k = -(x_k + x_k²)/(1 + 2x_k)`
 (`zStep`): the QP's feasible set is `{p_k}` whatever its objective, so the answer is `optimal` with
 that step. `|p_k| ≤ x_k ≤ 1/4 < Δ = 1`, so `regionLimited = false`. `p_k ≠ 0` and
 `qpFeasTol = 0`, so the zero-step test fails (`z_notZero`). The commit's growth test needs a
 binding step (`GrowsP`), so the radius stays `1`. The new iterate is
 `x_{k+1} = x_k + p_k = x_k²/(1 + 2x_k)` (`zStep_add`): `0 < x_{k+1} ≤ x_k/2` (`zX_bd`,
-`zX_succ_le`), so `x_k → 0` and no iterate is `0`. The multipliers are the QP's own: the QP's
-KKT row `1 + H p + λ'(1 + 2x) = 0` with the exact Lagrangian Hessian `H = λ c'' = 2λ` at the
-multiplier the state holds gives `λ_{k+1} = -(1 + 2λ_k p_k)/(1 + 2x_k)`, `λ_0 = 0` (`zLam`);
+`zX_succ_le`), so `x_k → 0` and no iterate is `0`. The multiplier `zLam` is a DEFINITION, not a proved KKT
+row: `λ_{k+1} = -(1 + 2λ_k p_k)/(1 + 2x_k)`, `λ_0 = 0`, which is the QP's KKT row
+`1 + H p + λ'(1 + 2x) = 0`, with the exact Lagrangian Hessian `H = λ c'' = 2λ` at the multiplier
+the state holds, solved for `λ'` (ARGUED by that reading, not proved in Lean); about the definition,
 `λ_k ∈ [-1, 0)` for `k ≥ 1` (`zLam_mem`) and `λ_k → -1` (`zLam_tendsto`). The recorded
 `pred_k = -(g p + ½ H p²) = -p_k - λ_k p_k²` (`zPred`), so `|p_k| ≤ pred_k ≤ |p_k| + p_k²`
 (`zPred_bd`).

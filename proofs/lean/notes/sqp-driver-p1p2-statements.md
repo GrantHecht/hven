@@ -1,7 +1,9 @@
 # SQP driver model: P1 definitions and P2 statements (statements-first)
 
 Status: **APPROVED at `12ca39b20` (with conditions); P1 REVIEWED 2026-12-16 (independent review @ d1741ec25 and dc1f9c46c; checked @ 0c1ffb925); P2
-UNREVIEWED.** Code pin `907091f84` (the v0.2.1 release candidate), re-pinned from `ef0cc6796`
+REVIEWED 2026-12-16** (independent review @ `90726562e`, scoped re-review @ `3d9b14d79`;
+`GlobalizationProofs/README.md`, "SQP driver P2 sign-off"; status tags of this note brought in
+line 2026-12-18). Code pin `907091f84` (the v0.2.1 release candidate), re-pinned from `ef0cc6796`
 (tag `v0.2.0`) on 2026-12-17 by a scripted comparison of every cited range
 (`contracts/README.md` correction 35); no statement changed. Earlier re-pin: `f651ed1f8` →
 `ef0cc6796` on 2026-12-16 (correction 15).
@@ -417,7 +419,7 @@ theorem stay_run_bounded {cfg : Cfg} {O : Oracles σ} (hv : cfg.Valid) (hΔmax :
   | QP-9 | [R] | census: `retry_rungs_used` is written only at S:8620, 10967, 11404 and 11532 |
 
 - **Lines:** ≈280 (most of it the measure).
-- **Restated in the P2 review fix round (§7 item 20; UNREVIEWED).** Z0 (`EQB_HANDOFF_ZERO`) is in
+- **Restated in the P2 review fix round (§7 item 20; reviewed 2026-12-16).** Z0 (`EQB_HANDOFF_ZERO`) is in
   the stay set; it keeps `x` and `Δ` and CLEARS the rung set (S:11532 runs before S:11602). The
   count without any conformance, and the Z0 bound under EQ-9 (`equality-basis.md`):
 
@@ -612,7 +614,7 @@ These are recorded in `contracts/README.md`, corrections 9-14:
 
 1. **Labels `kf`.** The S:9625 `kf` is the S:9606 measurement. The P5 re-measure runs after it.
 2. **RS-3 scope.** A refusal of the all-rows continuation follows an admission. The model's
-   `refused` carries a state. (Superseded by correction 33, UNREVIEWED: that refusal is
+   `refused` carries a state. (Superseded by correction 33, reviewed 2026-12-16: that refusal is
    unreachable in the code, and `restoStep` no longer has it.)
 3. **Design §1.5.f, slack-reset gate.** It also needs `ev_trial.all_finite`, the wrapper, and
    `ev_reset.all_finite`.
@@ -696,7 +698,7 @@ now REVIEWED 2026-12-16 (independent review @ d1741ec25 and dc1f9c46c; checked @
     (`cm_at_points`), every QP step inside its radius (`cm_step_fit`); the resume is RS-7's
     reduction resume.
 
-Found in the P2 push (2026-12-16; UNREVIEWED; recorded in `contracts/README.md` corrections 24-25):
+Found in the P2 push (2026-12-16; reviewed 2026-12-16; recorded in `contracts/README.md` corrections 24-25):
 
 17. **`IsLeafRun` is unsatisfiable; three P2-B statements are vacuous.** No infinite run of
     continuing majors exists in the model (`isLeafRun_impossible`: the budget clock `iter` rises at
@@ -711,7 +713,7 @@ Found in the P2 push (2026-12-16; UNREVIEWED; recorded in `contracts/README.md` 
     the lexicographic measure of §4 but the potential `k + 4·budget(Δ_k) ≤ 4·budget(Δ_0) +
     |rungs_k ∖ {shrink}|` (`halvingBudget`, `stay_step`). No statement is false.
 
-Decision on correction 24 (2026-12-16; UNREVIEWED; recorded in `contracts/README.md`
+Decision on correction 24 (2026-12-16; reviewed 2026-12-16; recorded in `contracts/README.md`
 correction 26):
 
 19. **The vacuous `IsLeafRun` statements are RETIRED; the prefix forms are approved.** A true but
@@ -748,7 +750,7 @@ correction 26):
     recorded. A stay run with a halving AND a shrink rung is not witnessed: on `cmCfgT` the first
     halving lands at `Δmax`, already at the floor, so it needs another configuration.
 
-P2 review fix round (review of `90726562e`; 2026-12-16; UNREVIEWED; recorded in
+P2 review fix round (review of `90726562e`; 2026-12-16; reviewed 2026-12-16; recorded in
 `contracts/README.md` corrections 27-29):
 
 20. **Finding 1: the stay set omitted Z0.** `EQB_HANDOFF_ZERO` (S:11598-11608) continues without
@@ -779,7 +781,7 @@ P2 review fix round (review of `90726562e`; 2026-12-16; UNREVIEWED; recorded in
     major takes the linearised step `p = 1` at the floor; T1' stays as `p2_reject`'s witness,
     labelled DEGENERATE.
 
-## 8. P2 status and the statement → theorem map (2026-12-16, UNREVIEWED)
+## 8. P2 status and the statement → theorem map (2026-12-16, reviewed 2026-12-16)
 
 All P2 items of §4 are proved, each stage green with its audits (insertions only in
 `globalization-axioms.txt`, apart from the three entries item 19 retires; `axioms.txt` and

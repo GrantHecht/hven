@@ -355,7 +355,8 @@ theorem pipe_retract {s₁ sO : DState σ} (hacc : accepts (verdictPipe cfg s₁
     rw [hj] at this; rw [this, hG]
 
 /-- The commit's context reads `f_old` at the post-optimal state and `h_old` at the post-prelude
-state (S:11411-11418; the SOC and slack-reset contexts keep both). -/
+state (S:11562-11569; corrected 2026-12-18 from S:11411-11418, the `ef0cc6796` lines; the SOC and
+slack-reset contexts keep both). -/
 theorem pipe_ctx_old {s₁ sO : DState σ} :
     (verdictPipe cfg s₁ sO a).ctx.fOld = sO.ev.f ∧ (verdictPipe cfg s₁ sO a).ctx.hOld = s₁.ev.h := by
   rw [pipe_ctx]; split_ifs <;> exact ⟨rfl, rfl⟩

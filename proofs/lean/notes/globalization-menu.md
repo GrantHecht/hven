@@ -571,7 +571,7 @@ labeled with a guard; prove the guarded form).
   terminal restoration that augments; funnel — never-commit + a BARE POSITIVE
   floor or iteration cap + the restoration phase switch (hven's stash/exit
   hooks already exist). The probe's 2→20 backtracks flip and the registered
-  M8 restoration decision are the empirical vehicle; SOC-exhaustion and
+  0.2.0 restoration decision are the empirical vehicle; SOC-exhaustion and
   extended-backtracks exhaustion (IR-2, IR-3) are the same transition and
   conform with it.
 
@@ -678,7 +678,7 @@ labeled with a guard; prove the guarded form).
   G/B) [held].
 - **Abstract statement:** the filter-side stationarity program — Lemmas
   7/9/10 and Theorem 2 over a criticality-measure model (χ as in WB05 §3.2).
-  The filter half of the same second-milestone program as SQ-1 layer 3.
+  The filter half of the same second-stage program as SQ-1 layer 3.
 - **Effort:** 500+. **Formalizability:** NEEDS A MODEL FIRST (criticality
   measure + the restoration oracle's χ-postcondition; shares infrastructure
   with SQ-1 layer 3). **Disposition:** PROVE (long-horizon; sequenced after
@@ -785,7 +785,7 @@ labeled with a guard; prove the guarded form).
   sequences outside both theories' premises; the probe's never-commit-stall
   arm is its empirical echo.
 - **Effort:** 50. **Formalizability:** NOW. **Disposition:** CONFORM — run
-  the REGISTERED M8 one-field `l1_nested` decision as IC-1's terminal answer
+  the REGISTERED 0.2.0 one-field `l1_nested` decision as IC-1's terminal answer
   (never-commit needs it); the Lean statement documents why it is not
   optional.
 
@@ -829,7 +829,7 @@ labeled with a guard; prove the guarded form).
 - **Abstract statement:** C.8 — block-elimination identity: the condensed
   system's (dx, dλ) equal the explicit-(p,n) system's in exact arithmetic;
   every divergence is floating-point, not algebraic. (STEENBRD's 116.7×
-  objective miss stays empirical and gates the M8 decision.)
+  objective miss stays empirical and gates the 0.2.0 decision.)
 - **Effort:** 300 (block linear algebra is laborious in Lean).
   **Formalizability:** NOW (pure algebra). **Disposition:** PROVE — the
   identity isolates the condensation from the formulation in the STEENBRD
@@ -885,7 +885,7 @@ labeled with a guard; prove the guarded form).
    or the radius floor (SQP, ST-2). This is the maintainer's per-strategy-repair
    rule made formal; every CONFORM in §7–§10 cites it.
 4. **The stationarity program** (SQ-1 layer 3 + IF-2): both engines' second
-   milestone needs the same new infrastructure — a criticality measure, a
+   stage needs the same new infrastructure — a criticality measure, a
    restoration oracle with a χ-postcondition, and (SQP) the Cauchy-decrease
    step class. Budget them as one program, not two.
 5. **The nonsmooth-composite module** (SR-5): one-sided second directional
@@ -942,7 +942,7 @@ IR-3, and SQ-1's phased stationarity plan).
 | IU-1 | μ-event wipe | 150 or 0 | NOW | CONFORM |
 | IU-2 | max vs (13) update | 0 | done | A/B (post-IC-1) |
 | IU-3 | restoration exit form | 150 | NOW | CONFORM (KLV exit) |
-| IR-1 | restoration-off C.6 | 50 | NOW | CONFORM (M8 decision) |
+| IR-1 | restoration-off C.6 | 50 | NOW | CONFORM (0.2.0 decision) |
 | IR-2 | SOC exhaustion | 0 | with IC-1 | CONFORM |
 | IR-3 | extended backtracks Q1 | 50 | NOW | LABEL+SAFEGUARD |
 | IR-4 | watchdog revert Q8 | 150 | NOW | PROVE |

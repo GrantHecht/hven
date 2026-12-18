@@ -25,6 +25,14 @@ are in scope**: the statements take the engine tolerance `εQP` as a parameter; 
 **Both `hessian_mode` values (`kExact`; `kLbfgsDamped`, where every solve goes through the
 quasi-Newton lift) are in scope**: QP-3, EL-5 and SOC-6 read the certificate at some magnitude
 `m ≥ ‖v‖∞`, which covers the lifted primal's norm (§2a; second review fix, 2026-12-17).
+**Scope: `advanced.elastic_rung_engine = kWalk`, the default** (`sqp_options.h:240`; scoped
+2026-12-18 at the final review of the P3-P5 package, REVIEWED 2026-12-18). EL-5's [R] engine
+reading is the walk's terminal certificate on each rung. Under the experimental `kTier`,
+`solve_elastic_rung_on_tier` (S:1993-2037) solves each rung on the interior-point kernel and marks
+it `kOptimal` by `ipqp_exit_is_a_usable_step` (S:2018-2020), with no box certificate, so EL-5 is not
+claimed there and NO statement of this module covers a parent run under `kTier`. The option is
+read only by `elastic_rung_tier` (S:12798-12808), for both ladder call sites; the restoration
+sub-driver forces `kWalk` (S:7651), so a sub-run is always in scope.
 
 Abbreviations as in `proofs/lean/contracts/README.md`: S = `src/sqp/sqp_solver.cpp`,
 AES = `src/sqp/assembly_eval_seam.cpp`, SER = `src/sqp/globalization/soc_elastic_restoration.cpp`,
@@ -171,8 +179,10 @@ An answer the walk ends `kInexact` is promoted to `optimal` by `resolve_qp_inexa
 qp.feasibility_tol, kInexactAcceptanceFraction · sqp.feasibility_tol)` (QIAC:65-66). The second
 term is unreachable for the BOUND reading: whenever `bound_worst > tau_p` the certificate's reason
 is `kRowStructural` or `kBound` (TC:428-431; `kRowStructural` outranks `kBound`), neither of
-which `certificate_reason_is_inexact` admits (terminal_certificate.h:186-191), so the walk returns
-`kNumericalError`, not `kInexact` (walk_engine.cpp:454-458; its other `kInexact` exits,
+which `certificate_reason_is_inexact` admits (terminal_certificate.h:186-191), so the walk refuses
+with `kNumericalError`, not `kInexact` (its own refusal: the outcome `kRefuse`, walk_engine.cpp:4918,
+taken at walk_engine.cpp:2641-2661; corrected 2026-12-18: walk_engine.cpp:454-458 is the same
+refusal inside `QpEngine::refine_on_face`, from walk_engine.cpp:231; the walk's `kInexact` exits,
 walk_engine.cpp:2587-2590 and 2634-2638, are a held certificate and the same reason gate,
 walk_engine.cpp:4913); the IPQP tier never returns `kInexact` (ipqp_engine.cpp:852), nor does the
 SSN tier. So a promoted answer's bound reading is at most `tau_p`, as a certified one's is.
@@ -223,11 +233,12 @@ this one (`rel_lower_of_tighter`). [R] engine, `kSsn`/`kIpqp` through the face r
 (`QpEngine::refine_on_face`, walk_engine.cpp:375-388, absolute at `qp.feasibility_tol`, which
 implies the relative form, `inStepRel_of_inStep` with `qpFeasTol_le_epsQP`). [I] the SSN tier's
 own `optimal` answer kept when its refinement is refused (S:6487 → 6565, 12920 → 12966): its box
-reading is the SSN's Fischer-Burmeister test at `fb_tol` (ssn_engine.cpp:250), absolute, so
+reading is the SSN's Fischer-Burmeister test at `fb_tol` (ssn_engine.cpp:251; corrected 2026-12-18 from :250), absolute, so
 QP-3 holds there at `max(epsQP …, fb_tol)` and not at `epsQP` alone. The absolute readings give
 the relative one at every magnitude, so at `m = ‖v‖∞`. NOT exact: no route
 projects (the driver commits `x + v`, S:11559 → 12359); exactness is the named hypothesis
-`EngineExactBox`. ASSERT @ S:10908 on the relative reading. FP-6. -/
+`EngineExactBox`. ASSERT @ S:10908 on the relative reading, route-aware (2026-12-18): at
+`max(epsQP …, fb_tol)` on the SSN tier's own answer, the route the QP-3 TRACE records. FP-6. -/
 def QP_3 (B : BoxSig σ) (εQP : ℝ) (O : Oracles σ) : Prop :=
   ∀ i q v, O.qp i q → q.status = .optimal → q.p = some v →
     ∃ m, ‖v‖ ≤ m ∧ InStepRel B i.ctx εQP m v
@@ -237,7 +248,9 @@ step box, relative, at the certificate's magnitude `m`: the elastic QP's own `�
 included (and, under `kLbfgsDamped`, the lift's auxiliaries, §2a), so `‖v‖∞ ≤ m` (neither is
 modelled). The form QP-3 and SOC-6 share. The rung box only tightens the step box
 toward the clamped origin (SER:63-76). [R] build and projection (SER:63-76, 221-262); [R] engine
-on the walk (the certificate and the `kInexact` promotion, as QP-3). ASSERT @ S:11110. FP-6. -/
+on the walk (the certificate and the `kInexact` promotion, as QP-3), at
+`advanced.elastic_rung_engine = kWalk`, the default (module header, scope; under `kTier` this row
+is not claimed). ASSERT @ S:11110. FP-6. -/
 def EL_5 (B : BoxSig σ) (εQP : ℝ) (O : Oracles σ) : Prop :=
   ∀ i q r v, O.lad i q r → r.usable = true → r.proj.p = some v →
     ∃ m, ‖v‖ ≤ m ∧ InStepRel B i.ctx εQP m v
@@ -517,8 +530,9 @@ theorem runTol_ge {cfg : Cfg} {εQP S : ℝ} : boxTol cfg ≤ runTol cfg εQP S 
   ⟨le_max_left _ _, le_max_right _ _⟩
 
 /-- **The invariant at the start**: `prepare_solve` arms neither snapshot (`Init`). The start
-point's box membership is the hypothesis `hx` (B5: a warm point is not projected, S:4122, and
-`project_start_point = false` is legal). -/
+point's box membership is the hypothesis `hx` (B5: a warm point is not projected, S:6091, after the
+`x0`-only projection S:4444-4470, anchor corrected 2026-12-18; and `project_start_point = false` is
+legal). -/
 theorem box_init {ε : ℝ} {s₀ : DState σ} (h0 : Init cfg s₀) (hx : InBoxε B ε s₀.x) :
     BoxInv B ε s₀ := by
   obtain ⟨-, -, -, -, -, -, -, hrb, hfs, -⟩ := h0
