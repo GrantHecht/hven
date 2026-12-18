@@ -1,9 +1,9 @@
 import GlobalizationProofs.SqpDriverBookPrefix
 
 /-!
-# The SQP driver transition model, P2: the rule-5 witnesses (pin ef0cc6796)
+# The SQP driver transition model, P2: the rule-5 witnesses (pin 907091f84)
 
-Status: **P2. REVIEWED 2026-12-16 (GlobalizationProofs/README.md, SQP driver P2 sign-off)**. Code pin `ef0cc6796` (tag `v0.2.0`). PROCESS rule 5.
+Status: **P2. REVIEWED 2026-12-16 (GlobalizationProofs/README.md, SQP driver P2 sign-off)**. Code pin `907091f84` (v0.2.1 release candidate; re-pinned from `ef0cc6796` (tag `v0.2.0`) on 2026-12-17, `contracts/README.md` correction 35). PROCESS rule 5.
 Sections 6-8 and the restated `p2_stay`, `p2_se1` were added in the P2 review fix round
 (`contracts/README.md` corrections 27-29), covered by the same sign-off.
 
@@ -895,7 +895,7 @@ def cmZE2 : DState cmSig :=
 
 /-- **The zero-step commit after Z0, `ACCEPT/ZERO·COMMIT`, as a conforming major** at `cmZE1`:
 the same zero step, now with the basis off, is not a hand-off; it is an unjudged f-accept
-(the code's "the existing ladder decides from this same iterate", S:11441-11446). -/
+(the code's "the existing ladder decides from this same iterate", S:11592-11597). -/
 theorem cm_eqbZ1 : MajorEqb id cmCfg cmO (.accept .zero .commit) cmZE1 (.cont cmZE2) := by
   obtain ⟨-, -, hfs, hlat, -⟩ := optS_fields_of cmCfg cmZE1 cmAZ cm_preludeZE1 rfl
   obtain ⟨hv, hsoc, hsr, hxT⟩ := vOut_zero (cfg := cmCfg) (s := cmZE1) (a := cmAZ) rfl rfl

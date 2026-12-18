@@ -16,11 +16,12 @@ Conditions of the P0 approval:
 - **C3.** QP determinism (design Q4) is UNVERIFIED and unused until P5 re-opens; the
   `qp-subproblem.md` header says so.
 
-**Code pin: `ef0cc6796`** (`ef0cc6796cb34a28751443fe29dfc8952e6d3459`, tag `v0.2.0`). The anchors
-were first read at `f651ed1f8` with `git show f651ed1f8:<path>`, and re-pinned to `ef0cc6796` on
-2026-12-16 (lead condition 2) by a scripted byte-identity check of every cited range: the text of
-each range at `f651ed1f8` against the same range at `ef0cc6796` (correction 15). Nothing was read
-from a working tree.
+**Code pin: `907091f84`** (`907091f84535e60f0ae9a374870a013d3b4a3f7a`, the v0.2.1 release
+candidate). The anchors were first read at `f651ed1f8` with `git show f651ed1f8:<path>`, re-pinned
+to `ef0cc6796` (tag `v0.2.0`) on 2026-12-16 by a scripted byte-identity check of every cited
+range (correction 15), and re-pinned to `907091f84` on 2026-12-17 by a scripted
+line map and byte comparison of every cited range (correction 35). Nothing was read from a
+working tree.
 When the driver moves (v0.2.1 changes the failure-step commit, the restoration hand-back gates
 and the radius handling), each sheet must be re-pinned row by row. A row whose anchor changed
 meaning is struck, not edited silently.
@@ -40,7 +41,7 @@ assumption is a **row**. For each row, the sheet states:
 |---|---|
 | id | A stable row id, for example `QP-2`. Theorem docstrings cite rows by id. |
 | statement | The postcondition, over the oracle's inputs and outputs. It carries a tag: **[R]** read directly at the cited lines, or **[I]** inferred from code that was read but not traced end-to-end. |
-| code anchor | File and lines at `ef0cc6796`. |
+| code anchor | File and lines at `907091f84`. |
 | assertable? | **yes**: the shape of the assert or test, and where it would sit. **NOT ASSERTABLE**: why not. |
 | consumed by | The design constructor (N1, T1 … A6, R0 … R6, W1 … W7) or discharge target ((a) … (f), the P2 items) that uses the row. "none in P1/P2" is a legal entry. It means the row is recorded for a HELD phase. |
 
@@ -49,7 +50,7 @@ is not code-assertable. The "assertable?" column is that mapping. It uses these 
 
 - **ASSERT @ S:L**: an `#ifdef HVEN_TESTING` check in `src/sqp/sqp_solver.cpp` at line L. It
   throws `std::logic_error` in the standalone test executable. This is the same regime as the
-  existing `SqpLadderSeam` points (S:10661-10742, S:10960-10969). `docs/testing.md` governs the
+  existing `SqpLadderSeam` points (S:10796-10886, S:11111-11120). `docs/testing.md` governs the
   mechanism: the production library never sees it.
 - **TRACE @ S:L**: a value emitted under `HVEN_TESTING` (or a trace key) at line L. The Linux
   conformance replay asserts it per major. This is the mechanism of condition 1 and of
@@ -98,7 +99,7 @@ over quantities the code has in hand at the push.
 
 ## Conventions
 
-File abbreviations, all at `ef0cc6796`:
+File abbreviations, all at `907091f84`:
 
 | Abbrev. | Path |
 |---|---|
@@ -127,7 +128,7 @@ File abbreviations, all at `ef0cc6796`:
   exception (`disable_hand_off`, see `equality-basis.md`). So every production behaviour is
   also a test-build behaviour, but not conversely.
 - The model fixes `strategy = FunnelStrategy` (design §2.2). `judge` is **not** an oracle: it is
-  transcribed (FC:33-115), and its state is threaded through every call.
+  transcribed (FC:37-119), and its state is threaded through every call.
 - Tolerance gaps between the exact model and the toleranced code (PROCESS rule 7) are listed in
   `floating-point.md`. Each theorem docstring that cites a row must repeat the gap the row names.
 
@@ -137,7 +138,7 @@ File abbreviations, all at `ef0cc6796`:
   oracle. The depth-1 recursion (`Sub := Major(role=sub)`) is HELD, and no row here assumes it.
 - P3 (box), P4 (SR-2) and P5 (criticality extraction) are HELD. Rows that only those phases
   would consume say so in "consumed by", and no P1/P2 statement may cite them.
-- The reduced SOC build (`build_reduced_soc_subproblem`, S:4813-4835) is outside the SOC sheet.
+- The reduced SOC build (`build_reduced_soc_subproblem`, S:4906-4928) is outside the SOC sheet.
 - **Exception unwinding is out of scope** (P1 review fix round 2026-12-16, finding 3). The model
   covers normal returns only. Where a sheet's "consumed by" column names "the exception leaf" or
   "the exception terminal" (ENV-9, EV-5, EV-6, QP-11, RS-14, SO-9), it names no model object:
@@ -145,6 +146,10 @@ File abbreviations, all at `ef0cc6796`:
   them.
 
 ## Design corrections found while writing P0
+
+The dated records 1-34 below keep the anchors of the pin they were written at: `f651ed1f8` for
+1-14 (identical at those lines to `ef0cc6796`) and `ef0cc6796` for 15-34. Correction 35 says how
+those lines map to `907091f84`.
 
 These are places where re-reading the code at `f651ed1f8` showed the approved design
 (`sqp-driver-transition-design.md`) to be wrong or incomplete. Each needs a one-line fix in
@@ -514,6 +519,95 @@ verified against the code at `ef0cc6796`, in one commit so the re-review can sco
     clause still holds, because B2's refusal only clears `on`. The model's unconstrained `a.b2`
     still admits a B2 on a non-stale major with no drop. The code never takes that path, so the
     model only over-approximates there.
+
+## Re-pin to the v0.2.1 release candidate (2026-12-17)
+
+Pin note (2026-12-17): the anchors were computed at `f6d11276a`; `907091f84` is `f6d11276a` plus one comment-only commit (`switching_acceptance.h`:105-112, the same eight lines reworded, line count unchanged), so every anchor holds unchanged at `907091f84`.
+
+35. **Re-pin `ef0cc6796` → `907091f84` (the v0.2.1 release candidate); no statement changed.**
+    - **Method.** Every cited `file:line` range was classified by a script kept outside the
+      repository. Scope: the docstrings of `GlobalizationProofs/SqpDriver*.lean`, the P1/P2 note,
+      and the 15 sheets pinned at `ef0cc6796` (with `LINUX-WORKLIST.md` and the labels table's
+      push-site and caller columns). From `git diff -U0 ef0cc6796 907091f84 -- <file>` each old
+      line maps to its new line or into a changed hunk. Each range's text at `ef0cc6796` was then
+      compared byte for byte with the text at the mapped lines.
+    - **Result.** 849 distinct ranges: 102 unchanged (same lines, same bytes), 700 shifted (same
+      bytes at new lines) and 47 changed. Every anchor now names its `907091f84` lines.
+    - **Not re-anchored.** The dated records 1-34 above and the 2026-12-16 re-pin note in
+      `qp-subproblem.md`. `Label.pushSite` (`SqpDriver.lean`) is a definition, not a docstring:
+      its 22 values are re-pinned in a separate change that touches only definitions, with no
+      statement change (correction 36). The push-site census itself is unchanged: `push_history(` still occurs
+      at exactly 23 lines of S (S:9543 and the 22 sites S:9579 … 12074).
+    - **Byte-identity with the delta analysis's pin.**
+      `git diff --stat 69dd2182c 907091f84 -- src/sqp include/hven/detail/sqp include/hven/sqp src/qp include/hven/detail/qp`
+      is empty.
+    - **Abbreviated files.** Between the two pins, S, SI (the declarations of the three key-gated
+      radius helpers), FH (comments only), FC (`reset`), QIA, QIAC, QPP (a comment), SOPT
+      (comments), AES (a comment) and `qn_lift_bridge.cpp` changed. TRH, RH, EH, SOCH, SER,
+      SO2H/SO2C, SST, OC, SVT, EB and `common_options.cpp` are byte-identical.
+    - **The 47 changed ranges, by cause.**
+      - **The answer guard**, which sits inside the QP oracle:
+        - the tier bodies S:6330-7027, the walk solve S:7037-7082, the dispatch S:10418-10907
+          and the cap retry S:10676-10781;
+        - the verdict pipeline S:11616-11937 and the SOC micro-step S:11680-11866 with its
+          solve S:11704-11728;
+        - the IPQP fallback S:2483-2558;
+        - the inexact rule QIA:1-311 and QIAC:151-173. Its refusal moved from inline code
+          (QIAC:163-174 at `ef0cc6796`) to `take_back_qp_answer` (QIAC:170 → 242-293): the
+          same `numError` with zeroed multipliers.
+      - **`HVEN_TESTING`-only insertions:** `enter_restoration` S:7318-8903 and the phase
+        S:7925-8139 (the lines inserted are S:8114-8120), and the seams S:10796-10886.
+      - **The two experimental radius keys** `sqp.trust_region_shrink_to_step` and
+        `sqp.trust_region_reset` (both default off):
+        - the rollback S:9565-9605 (admission S:9566-9567, write S:9584);
+        - the reject branch S:11954-12041 (floor test S:11997, shrink S:12035);
+        - the commit S:12292-12400 (the `rollback.step_inf` arm S:12293 and
+          `start_of_iteration_radius` S:12322);
+        - the snapshot S:5452-5464 and the state defaults S:5122-5577;
+        - the radius helpers S:12623-12629 and 12655-12659, with the new ones S:12631-12653
+          between them;
+        - the enclosing ranges of `run_major` S:9097-12080 and of the caller arm.
+        Where an edited line was itself an anchor (S:9435, 9452, 11830, 11864 at
+        `ef0cc6796`), the new anchor names the edited line (S:9567, 9584, 11997, 12035).
+      - **`FunnelStrategy::reset`** clears `full_step_` and the last reject cause since
+        `5b7da3e57` (FC:20-35; the funnel range FC:20-137). FH:417-473 differs in comments only.
+    - **At the shipped defaults no definition or statement changes meaning.** The answer guard
+      is inside the QP oracle, and the oracle relation already admits a `numError` answer with
+      any `p`. Off both keys, `rejected_radius` is `shrunk_radius`, `rejection_hits_floor` is
+      `shrink_hits_floor`, and `start_of_iteration_radius` is the identity (S:12631-12653).
+      The model covers both keys at their defaults only, and does not model them. The
+      docstrings of N1, N2, T1, T6, X1, T13, X2, `commitState`, `InitRadius`, `RB` and `Snap`
+      say so. FP-1, FP-4, FP-5 and FP-18 state the key-gated forms, and FP-18's census gains
+      S:6194 and S:12322.
+    - **QP-15 and QP-2 are [R], enforced by code.** `demote_unusable_optimal_answer` (S:10893)
+      checks the major's answer after every producer. Every elastic rung is checked (S:2200,
+      2202, 2218), `elastic_project` copies the checked rung's `head(n)` (SER:230), and the SOC
+      answer is checked at S:11738. Both rows are rewritten: the "open code defect" status and
+      the placeholder sentence are struck. The two ASSERTs stay as cross-checks, so the counts
+      are unchanged (`qp-subproblem.md`: 15 rows, 14 assertable).
+    - **Stale docstrings fixed.**
+      - `QpOut`, `ZeroStep` and `QP_14` (`SqpDriver.lean`), and `accept_has_step` and
+        `runMajor_cases` (`SqpDriverCases.lean`), no longer call QP-15 an open defect.
+      - `Init` no longer says that `reset` leaves the full-step mode set.
+      - The P1/P2 note §7 item 8 is closed.
+    - **Audit.** No Lean definition or statement text changed in this step: each modified
+      `.lean` file is identical to its parent once comments and docstrings are removed.
+      `axioms.txt`, `qp-kernel-axioms.txt` and `globalization-axioms.txt` are byte-identical
+      after the build.
+36. **Two definition changes at the `907091f84` re-pin; no statement text changed.**
+    - **`Label.pushSite`** (`SqpDriver.lean` §7) holds the 22 push-site lines of S at
+      `907091f84`: 9579, 9635, 10165, 10179, 10370, 10408, 11209, 11224, 11253, 11343, 11408,
+      11482, 11490, 11504, 11516, 11523, 11606, 12003, 12020, 12030, 12065, 12074. Each site
+      moved with its line byte-identical (correction 35), and the order is unchanged.
+      `Label.pushSite_sorted` and `Label.pushSite_injective` (`SqpDriverInvariants`) re-check.
+    - **`FunnelSt.reset`** now sets `full := false`, as `FunnelStrategy::reset()` does since
+      `5b7da3e57` (FC:33). The last reject cause the code also clears (FC:34) is not a
+      `FunnelSt` field. No reachable state changes: `reset` runs only in `seedState` on a
+      not-yet-started funnel, where `Init` and the mirror companion `fs.isSome → started`
+      already give `funnel.full = false`. Every proof that unfolds `reset` re-checks
+      (`mirror_step` and `mirror_reach` in `SqpDriverInvariants`, the `SqpDriverModel` and
+      `SqpDriverP2Model` witnesses).
+    - The audit files are byte-identical after the change.
 
 ---
 

@@ -1,17 +1,17 @@
 # Contract sheet: `Soc`, the second-order-correction build and re-solve (non-reduced branch)
 
-Code pin `ef0cc6796`. UNREVIEWED (P0). Abbreviations are in `README.md`.
+Code pin `907091f84` (re-pinned from `ef0cc6796` on 2026-12-17, README correction 35). UNREVIEWED (P0). Abbreviations are in `README.md`.
 
 ## Scope
 
-The SOC micro-step of design §1.5.f (S:11529-11702). The build has two branches, chosen by
-`st.eqb.basis.reduces()` (S:11541-11544):
+The SOC micro-step of design §1.5.f (S:11680-11866). The build has two branches, chosen by
+`st.eqb.basis.reduces()` (S:11692-11695):
 
 - **non-reduced**: `build_soc_subproblem` (SER:25-50, SOCH:25-46). **In scope.**
-- **reduced**: `build_reduced_soc_subproblem` (S:4813-4835). **Out of scope**, because the
+- **reduced**: `build_reduced_soc_subproblem` (S:4906-4928). **Out of scope**, because the
   design does not bring it in. [R] Note: it also copies the box (it calls `build_soc_subproblem`
-  at S:4822 and then replaces `be`). Its projection can fail (`ok = false`), which sets
-  `refuse_pending` (S:11545-11549), an equality-basis effect. A theorem that consumes SOC rows
+  at S:4915 and then replaces `be`). Its projection can fail (`ok = false`), which sets
+  `refuse_pending` (S:11696-11700), an equality-basis effect. A theorem that consumes SOC rows
   must carry the hypothesis `¬ eqb.reduces` at every SOC major, or wait for a sheet revision.
 
 The build is driver code the model transcribes (SOC-2). The re-solve is an oracle call on the same
@@ -24,7 +24,7 @@ engine and is constrained like `Qp` (SOC-5, SOC-6).
 def socBuild (qp : QpData) (cE cI cE' cI' : …) (p : Vec n) (act : Fin mi → Bool) : QpData
 
 structure SocOut (n : ℕ) where
-  status : QpStatus          -- after resolve_qp_inexact (S:11573): never `inexact`
+  status : QpStatus          -- after resolve_qp_inexact (S:11727): never `inexact`
   p      : Option (Vec n)
   work   : ℕ × ℕ
   duals  : Duals             -- read by the commit (A3) only
@@ -32,24 +32,27 @@ structure SocOut (n : ℕ) where
 def socOracle : QpIn n → SocOut n → Prop     -- QpIn with lo/up = qp's, Δ := st.delta
 ```
 
-## C++ anchors (verified at `ef0cc6796`)
+## C++ anchors (verified at `907091f84`)
 
-Gate: S:11529-11530. Build: S:11539-11549; SER:25-50; SOCH:25-46. Solve: S:11553-11574. Use:
-S:11651-11701. Commit: S:12161-12171.
+Gate: S:11680-11681. Build: S:11690-11700; SER:25-50; SOCH:25-46. Solve: S:11704-11728. Use:
+S:11815-11865. Commit: S:12336-12346. The answer guard on the re-solve's answer (since
+`907091f84`): the source check `admit_qp_answer` at S:11724 and `demote_unusable_optimal_answer`
+at S:11738, so a mis-sized or non-finite optimal SOC answer becomes `numError` before S:11815
+reads it (as QP-15 for the main answer; the model's SOC use already requires `socA.p.isSome`).
 
 ## Contract rows
 
 | id | statement | code anchor | assertable? | consumed by |
 |---|---|---|---|---|
-| SOC-1 | **Gate (transcribed).** The SOC is attempted iff `verdict = kReject ∧ second_order_correction ∧ ¬elastic_applied ∧ h_new > h_old ∧ ev_trial.all_finite`. [R] | S:11529-11530 | yes: **TRACE @ S:11531**: the `soc_steps` counter delta per major. The replay checks the gate from the row (`verdict`, `elastic_applied`, `h_trial`, `violation_l1`) | A3 reachability; SE-1 (elastic steps never get an SOC) |
+| SOC-1 | **Gate (transcribed).** The SOC is attempted iff `verdict = kReject ∧ second_order_correction ∧ ¬elastic_applied ∧ h_new > h_old ∧ ev_trial.all_finite`. [R] | S:11680-11681 | yes: **TRACE @ S:11682**: the `soc_steps` counter delta per major. The replay checks the gate from the row (`verdict`, `elastic_applied`, `h_trial`, `violation_l1`) | A3 reachability; SE-1 (elastic steps never get an SOC) |
 | SOC-2 | **Build (non-reduced, transcribed).** `soc_qp` is a copy of `qp` with only `be` and `bi` changed: `be = -cE(x) - (cE(x+p) - cE(x) - Ae p)`, and `bi_j` is shifted by the same rule **only for `j` active in the rejected solve's `ineq_active`**; every other `bi_j` is copied. `H`, `g`, `Ae`, `Ai`, `lower` and `upper` are unchanged. [R] | SER:25-50; SOCH:25-46 | yes: **UNIT** on `build_soc_subproblem` (the existing SOC tests' shape): compare all blocks except `be`/`bi` bitwise | SOC-6 (same box); SqpTrustRegion T1 |
-| SOC-3 | **Same radius, no stop.** The re-solve gets `trust_region_radius := st.delta`, the seed `qs` with `x` zeroed, and the row-accuracy cap. The engine's stop flag is **cleared** for the duration (S:11560-11566), so no stop is observed inside the SOC. [R] | S:11553-11571 | yes: **ASSERT @ S:11572**: the engine's stop flag equals `qp_stop_` after the scope (restored). This needs a test-only accessor, because the engine exposes only `set_stop_flag`. [I] | ENV-3 (T7 has exactly three poll sites, none inside SOC) |
-| SOC-4 | **Status range.** After `resolve_qp_inexact` at site `kSoc`, `status ∈ {optimal, iterLimit, infeasible, numError}`. [R] | S:11573-11574; QIAC:144-175 | yes: **ASSERT @ S:11575**: `qs_soc.status != kInexact` | SOC micro-step branch |
-| SOC-5 | **Only `optimal` is used, from `x`.** If and only if `status = optimal`: `x_soc := x + p_soc` (**not** `x_trial + p_soc`), `ev_soc := trial_values(x_soc)`, and `soc_ctx` is judged with **the original `pred_df`** and the main QP's `region_limited` (S:11651-11671). Otherwise, including when the SOC judge returns `kRestore` ("not promoted", S:11687-11689), the verdict stays the original `kReject` (S:11686-11701). [R] | S:11651-11701 | yes: **TRACE @ S:11671**: `soc_f`, `soc_h` and the reused `pred_df` | A3; SqpTrustRegion T1 ("SOC judged with the original pred_df", transcription lemma) |
-| SOC-6 | **Box (over ℝ).** `status = optimal ∧ p = some v → lo ≤ v ≤ up`, with the **same** `lo, up` as the main QP (SOC-2). [I: engine side, as QP-3] | SER:25-28; SOCH:28-31 | yes: **ASSERT @ S:11652**, as QP-3 | A3 in (a) SF-5 (**P3, HELD**) |
-| SOC-7 | **Accepted SOC is committed with its own duals and derivatives.** On `soc_verdict ∈ {AccF, AccH}`: `soc_applied := true`, `ctx := soc_ctx`, and `ev_soc` gets a derivative refresh (S:11672-11685). The commit then sets `x := x_soc`, `λ := lift(qs_soc.λ)` and `seed := qs_soc` (S:12161-12171). [R] | S:11672-11685, 12161-12171 | yes: **TRACE @ S:11903**: label `ACCEPT/SOC` with `soc_applied` | A3; C0 undo (S:12099-12101) |
-| SOC-8 | **A rejected SOC judge is harmless to the width.** A `kReject` from `judge` does not change `width_` (FC:63-75, 93-94, 113-114). It does set `judged_since_` and `width_at_last_judge_ = width_` (FC:38-40), so a later retraction restores the same value. [R] | FC:38-40, 63-114 | yes: **UNIT** on `FunnelStrategy`: `judge(reject ctx)` then `retract_last_judgement()` leaves `width()` unchanged | the "at most one mutating verdict" lemma (design §2.2, FH:227-235) |
-| SOC-9 | **One re-solve per major.** The SOC micro-step runs at most once per major: there is no loop around S:11529-11702. [R] Totality and non-vacuity are as in QP-11. [I] | S:11529-11702 | **NOT ASSERTABLE** in its totality half, as QP-11. The "at most once" half is a structural fact of the code. | `runMajor` transcription |
+| SOC-3 | **Same radius, no stop.** The re-solve gets `trust_region_radius := st.delta`, the seed `qs` with `x` zeroed, and the row-accuracy cap. The engine's stop flag is **cleared** for the duration (S:11711-11717), so no stop is observed inside the SOC. [R] | S:11704-11725 | yes: **ASSERT @ S:11726**: the engine's stop flag equals `qp_stop_` after the scope (restored). This needs a test-only accessor, because the engine exposes only `set_stop_flag`. [I] | ENV-3 (T7 has exactly three poll sites, none inside SOC) |
+| SOC-4 | **Status range.** After `resolve_qp_inexact` at site `kSoc`, `status ∈ {optimal, iterLimit, infeasible, numError}`. [R] | S:11727-11728; QIAC:151-173 | yes: **ASSERT @ S:11739**: `qs_soc.status != kInexact` | SOC micro-step branch |
+| SOC-5 | **Only `optimal` is used, from `x`.** If and only if `status = optimal`: `x_soc := x + p_soc` (**not** `x_trial + p_soc`), `ev_soc := trial_values(x_soc)`, and `soc_ctx` is judged with **the original `pred_df`** and the main QP's `region_limited` (S:11815-11835). Otherwise, including when the SOC judge returns `kRestore` ("not promoted", S:11851-11853), the verdict stays the original `kReject` (S:11850-11865). [R] | S:11815-11865 | yes: **TRACE @ S:11835**: `soc_f`, `soc_h` and the reused `pred_df` | A3; SqpTrustRegion T1 ("SOC judged with the original pred_df", transcription lemma) |
+| SOC-6 | **Box (over ℝ).** `status = optimal ∧ p = some v → lo ≤ v ≤ up`, with the **same** `lo, up` as the main QP (SOC-2). [I: engine side, as QP-3] | SER:25-28; SOCH:28-31 | yes: **ASSERT @ S:11816**, as QP-3 | A3 in (a) SF-5 (**P3, HELD**) |
+| SOC-7 | **Accepted SOC is committed with its own duals and derivatives.** On `soc_verdict ∈ {AccF, AccH}`: `soc_applied := true`, `ctx := soc_ctx`, and `ev_soc` gets a derivative refresh (S:11836-11849). The commit then sets `x := x_soc`, `λ := lift(qs_soc.λ)` and `seed := qs_soc` (S:12336-12346). [R] | S:11836-11849, 12336-12346 | yes: **TRACE @ S:12074**: label `ACCEPT/SOC` with `soc_applied` | A3; C0 undo (S:12270-12272) |
+| SOC-8 | **A rejected SOC judge is harmless to the width.** A `kReject` from `judge` does not change `width_` (FC:67-79, 97-98, 117-118). It does set `judged_since_` and `width_at_last_judge_ = width_` (FC:42-44), so a later retraction restores the same value. [R] | FC:42-44, 67-118 | yes: **UNIT** on `FunnelStrategy`: `judge(reject ctx)` then `retract_last_judgement()` leaves `width()` unchanged | the "at most one mutating verdict" lemma (design §2.2, FH:227-235) |
+| SOC-9 | **One re-solve per major.** The SOC micro-step runs at most once per major: there is no loop around S:11680-11866. [R] Totality and non-vacuity are as in QP-11. [I] | S:11680-11866 | **NOT ASSERTABLE** in its totality half, as QP-11. The "at most once" half is a structural fact of the code. | `runMajor` transcription |
 
 **Counts: 9 rows. 8 assertable, 1 not assertable.**
 
@@ -61,4 +64,4 @@ S:11651-11701. Commit: S:12161-12171.
 - **`p_soc` is close to `p`**, or has the same active set.
 - **The SOC trial is in the window of the main QP**, beyond SOC-6's box and the engine's own
   radius handling. There is no `|p_soc - p|` bound.
-- **Anything about the reduced branch** (S:4813-4835).
+- **Anything about the reduced branch** (S:4906-4928).

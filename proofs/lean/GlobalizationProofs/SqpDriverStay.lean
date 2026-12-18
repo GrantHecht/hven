@@ -1,9 +1,9 @@
 import GlobalizationProofs.SqpDriverRadiusBook
 
 /-!
-# The SQP driver transition model, P2-ST2 and P2-SE1 (pin ef0cc6796)
+# The SQP driver transition model, P2-ST2 and P2-SE1 (pin 907091f84)
 
-Status: **P2. REVIEWED 2026-12-16 (GlobalizationProofs/README.md, SQP driver P2 sign-off)**. Code pin `ef0cc6796` (tag `v0.2.0`). The
+Status: **P2. REVIEWED 2026-12-16 (GlobalizationProofs/README.md, SQP driver P2 sign-off)**. Code pin `907091f84` (v0.2.1 release candidate; re-pinned from `ef0cc6796` (tag `v0.2.0`) on 2026-12-17, `contracts/README.md` correction 35). The
 statements are those of `proofs/lean/notes/sqp-driver-p1p2-statements.md` §4, as approved, with
 the lead's rulings of 2026-12-16: `stay_run_bounded` carries its bound IN THE STATEMENT (not
 `∃ B`), and is derived from the sharper `stay_run_bounded_sharp`; both name the effective start
@@ -22,11 +22,11 @@ radius"; that premise is false (finding 2). The model's actual stay set at one i
 continuing leaves that do not move `x`. (The first version of this module omitted Z0; review
 finding 1, correction 27.) Every run of them is finite, with an explicit bound.
 
-The count (code facts, S:1316-1341, S:10816, S:11381, S:11447-11457, S:12448-12454; TRH:27): the
+The count (code facts, S:1339-1364, S:10967, S:11532, S:11598-11608, S:12623-12629; TRH:27): the
 shrink factor is `0.5`; there are four rungs (QP-13), each fresh at its iterate; X1 halves the
-radius and, via the optimal answer before it (S:11380-11383), clears the rung set; Z0 keeps the
-radius and ALSO clears the rung set, through the same optimal answer (S:11381 runs before the
-hand-off test at S:11451), so it does not preserve the rungs, it restarts their budget; a shrink
+radius and, via the optimal answer before it (S:11531-11534), clears the rung set; Z0 keeps the
+radius and ALSO clears the rung set, through the same optimal answer (S:11532 runs before the
+hand-off test at S:11602), so it does not preserve the rungs, it restarts their budget; a shrink
 rung halves the radius; a non-shrink rung keeps it and adds a fresh rung other than `shrink`, of
 which there are three. A halving needs `Δ/2 ≥ Δmin` (the floor test), so a finite start `Δ₀`
 admits at most `⌊log₂(Δ₀/Δmin)⌋₊` halvings, and a start at `+∞` one more (the first shrink lands
@@ -34,9 +34,9 @@ at `Δmax`). With `A` halvings and `Z` Z0s the run has at most `3·(A + Z + 1)` 
 so `N ≤ 4·(A + Z) + 3` (`stay_run_bounded_count`, no conformance needed).
 
 `Z ≤ 1` is EQ-9 (`contracts/equality-basis.md`): the only write of `eqb.on := true` is the solve
-start S:6200; every in-loop write (the stale rebuild's refuse/refresh/hand-off S:10131-10169,
-`take_rung`'s recompute S:10851-10855, Z0's hand-off S:11452) leaves it off or keeps it; and Z0
-fires only with it on and turns it off (S:4697-4699). The model records the Z0 reading and the
+start S:6302; every in-loop write (the stale rebuild's refuse/refresh/hand-off S:10263-10301,
+`take_rung`'s recompute S:11002-11006, Z0's hand-off S:11603) leaves it off or keeps it; and Z0
+fires only with it on and turns it off (S:4790-4792). The model records the Z0 reading and the
 basis writes as answers, so EQ-9 enters as the conformance `EqbConform` of a major's answers
 (`MajorEqb`), and `z0_at_most_once` PROVES `Z ≤ 1` from it along any run; hence
 `N ≤ 4·A + 7` (`stay_run_bounded_sharp`).
@@ -86,8 +86,8 @@ theorem takeRung_cont (r : Rung) (q : QpOut σ) (e : Option σ.Eqb) (X : DState 
   obtain ⟨e1, e2, e3, e4, -⟩ := takeRung_fields (cfg := cfg) r q e X
   exact ⟨e1, e2, by simp only [DState.book, contState, e3, e4]⟩
 
-/-- **The writes of a rung leaf** (E1 `LADDER_RUNG`, S:11031-11061; F2 `ROUTED_RUNG`,
-S:11283-11310, 11365-11369; `take_rung` S:10815-10856; `choose_retry_rung` S:1316-1341, QP-13):
+/-- **The writes of a rung leaf** (E1 `LADDER_RUNG`, S:11182-11212; F2 `ROUTED_RUNG`,
+S:11434-11461, 11516-11520; `take_rung` S:10966-11007; `choose_retry_rung` S:1339-1364, QP-13):
 the rung taken is fresh at the major-start state and is added to the rung set; only a shrink rung
 moves the radius, to `shrunk(Δ)`; a shrink rung is never taken at the floor; the restoration book
 is untouched. MODEL statement; tolerance gaps as in the module header. -/
@@ -129,7 +129,7 @@ theorem rung_step {c : Leaf} {s' : DState σ} {r : Rung}
     · rw [e2, hΔ]
     · rw [e3]; exact PFrame.book (routedState_frame (cfg := cfg) (a := a))
 
-/-- **P2-ST2, the rung is fresh** (QP-13 [R]; S:1316-1341, S:10816): a rung leaf takes a rung
+/-- **P2-ST2, the rung is fresh** (QP-13 [R]; S:1339-1364, S:10967): a rung leaf takes a rung
 not yet used at this iterate and records it. MODEL statement; tolerance gaps as in the module
 header. -/
 theorem rung_fresh {cfg : Cfg} {O : Oracles σ} {c : Leaf} {s s' : DState σ} {r : Rung}
@@ -137,7 +137,7 @@ theorem rung_fresh {cfg : Cfg} {O : Oracles σ} {c : Leaf} {s s' : DState σ} {r
     r ∉ s.rungs ∧ s'.rungs = insert r s.rungs :=
   ⟨(rung_step h hc).1, (rung_step h hc).2.1⟩
 
-/-- **P2-ST2, the restrictive half of the corrected ST-2 set** (S:11037-11042, S:11310-11319;
+/-- **P2-ST2, the restrictive half of the corrected ST-2 set** (S:11188-11193, S:11461-11470;
 FP-1): at the floor a rung leaf never takes the shrink rung, and keeps the radius. The permissive
 half (F1 and the non-shrink rungs ARE legal at the floor) is a fact about the guards, recorded in
 `major_failureStep_iff`, `major_ladderRung_iff`, `major_routedRung_iff`. MODEL statement;
@@ -151,7 +151,7 @@ theorem rung_at_floor {cfg : Cfg} {O : Oracles σ} {c : Leaf} {s s' : DState σ}
 
 /-! ## 3. P2-SE1: the reject branch -/
 
-/-- **P2-SE1, the X1 frame** (S:11790-11870; FP-1; the QP-9 [R] census): a `REJECT_SHRINK` major
+/-- **P2-SE1, the X1 frame** (S:11954-12041; FP-1; the QP-9 [R] census): a `REJECT_SHRINK` major
 keeps the restoration book, sets `Δ := shrunk(Δ)`, and was taken only off the floor. This
 discharges `SqpElastic.elastic_trigger_floor_equivalent`'s `hfrozen` (:268) along a route of X1
 majors. MODEL statement; tolerance gaps as in the module header. -/
@@ -168,7 +168,7 @@ theorem rejectShrink_frame {cfg : Cfg} {O : Oracles σ} {rc : Cause} {el : Bool}
   · show shrunk cfg.Δmax (rejS cfg s a).Δ = _
     rw [rejS_frame.Δ]
 
-/-- **The X1 rung clear** (S:11380-11383): a `REJECT_SHRINK` major passed the optimal answer,
+/-- **The X1 rung clear** (S:11531-11534): a `REJECT_SHRINK` major passed the optimal answer,
 which cleared the rung set. The companion of `rejectShrink_frame` the stay count needs. MODEL
 statement; tolerance gaps as in the module header. -/
 theorem rejectShrink_rungs {cfg : Cfg} {O : Oracles σ} {rc : Cause} {el : Bool}
@@ -178,7 +178,7 @@ theorem rejectShrink_rungs {cfg : Cfg} {O : Oracles σ} {rc : Cause} {el : Bool}
   subst ho
   rfl
 
-/-- **P2-SE1, the floor split of the reject branch** (S:11830; FP-1): a reject on the optimal
+/-- **P2-SE1, the floor split of the reject branch** (S:11997; FP-1): a reject on the optimal
 branch ends in `REJECT_SHRINK` exactly off the floor, and in `FLOOR_EXIT_REJECT` or
 `FLOOR_RESTORATION` exactly at it. MODEL statement; tolerance gaps as in the module header. -/
 theorem reject_floor_split {cfg : Cfg} {O : Oracles σ} {c : Leaf} {s : DState σ}
@@ -201,7 +201,7 @@ theorem reject_floor_split {cfg : Cfg} {O : Oracles σ} {c : Leaf} {s : DState �
 /-! ## 4. P2-ST2: the stay count -/
 
 /-- **The effective start radius**: `Δ` itself when finite; `Δmax` when `Δ = +∞`, because
-`shrunk_radius` sends `+∞` to `Δmax` (S:12452-12454; TRH:27). Read under `Δmax < ⊤`, where the
+`shrunk_radius` sends `+∞` to `Δmax` (S:12627-12629; TRH:27). Read under `Δmax < ⊤`, where the
 inner default `0` is never taken. -/
 def effRadius (cfg : Cfg) (Δ : Radius) : ℝ := WithTop.untopD (WithTop.untopD 0 cfg.Δmax) Δ
 
@@ -210,7 +210,7 @@ shrink, to `Δmax`). -/
 def halvingBudget (cfg : Cfg) (Δ : Radius) : ℕ :=
   ⌊Real.logb 2 (effRadius cfg Δ / cfg.Δmin)⌋₊ + (if Δ = ⊤ then 1 else 0)
 
-/-- **A halving spends one unit of the budget** (S:12448-12454; FP-1): off the floor,
+/-- **A halving spends one unit of the budget** (S:12623-12629; FP-1): off the floor,
 `halvingBudget (shrunk Δ) + 1 ≤ halvingBudget Δ`. Exact ℝ halving (FP-1, module header). -/
 theorem halvingBudget_shrunk (hv : cfg.Valid) (hΔmax : cfg.Δmax < ⊤) {Δ : Radius}
     (hfl : ¬ shrinkHitsFloor cfg.Δmin Δ) :
@@ -278,9 +278,9 @@ theorem Leaf.eq_eqbHandoffZero {c : Leaf} (h : c.label = .EQB_HANDOFF_ZERO) :
     c = .eqbHandoffZero := by
   cases c <;> first | rfl | simp [Leaf.label] at h
 
-/-- **The Z0 frame** (S:11380-11383, S:11447-11457; EQ-3): an `EQB_HANDOFF_ZERO` major keeps the
+/-- **The Z0 frame** (S:11531-11534, S:11598-11608; EQ-3): an `EQB_HANDOFF_ZERO` major keeps the
 radius and the restoration book, and leaves the rung set EMPTY: it passed the optimal answer,
-which cleared `retry_rungs_used` at S:11381 before the hand-off test at S:11451 (review fix 1:
+which cleared `retry_rungs_used` at S:11532 before the hand-off test at S:11602 (review fix 1:
 Z0 does not preserve the rung set, it clears it). MODEL statement; tolerance gaps as in the
 module header. -/
 theorem eqbHandoffZero_frame {cfg : Cfg} {O : Oracles σ} {s s' : DState σ}
@@ -303,9 +303,9 @@ continuing `REJECT_SHRINK` / `ROUTED_RUNG` / `LADDER_RUNG` / `EQB_HANDOFF_ZERO` 
 `seq 0` has length
 `N ≤ 4·(⌊log₂(Δeff/Δmin)⌋₊ + [Δ₀ = ⊤] + Z) + 3`,
 where `Z` is the number of `EQB_HANDOFF_ZERO` majors in the run and `Δeff = effRadius cfg Δ₀`
-is the effective start radius (`stay_run_bounded_sharp`). Count: Z0 (S:11447-11457) moves
+is the effective start radius (`stay_run_bounded_sharp`). Count: Z0 (S:11598-11608) moves
 neither `x` nor the radius, and clears the rung set through the optimal answer before it
-(S:11380-11383, `eqbHandoffZero_frame`), so each Z0 restarts the rung budget: it costs one major
+(S:11531-11534, `eqbHandoffZero_frame`), so each Z0 restarts the rung budget: it costs one major
 plus at most three fresh non-shrink rungs after it, the cost of one halving. No hypothesis bounds
 `Z` here; `z0_at_most_once` bounds it by one under EQ-9. Needs `Δmax < ⊤`. TOLERANCE GAP FP-1
 (PROCESS rule 7): the halving is EXACT ℝ arithmetic; in IEEE the floor test and the shrink read
@@ -371,18 +371,18 @@ theorem stay_run_bounded_count {cfg : Cfg} {O : Oracles σ} (hv : cfg.Valid)
 EQ-9), read through a projection `on : σ.Eqb → Bool`, the code's `eqb.on`. The model keeps the
 basis opaque (`σ.Eqb`) and records its in-loop writes and the Z0 reading as answers; this ties
 them to the state's basis:
-* `rebuild`: the stale rebuild's basis `a.eqbB` (S:10131-10172: `refuse_equality_basis`
-  S:4708-4715, `refresh_equality_basis` S:4730-4794, `hand_off_equality_basis` S:4697-4704, the
-  build-time reduce refusal S:10164-10169) is `on` only if the major-start basis was: none of
+* `rebuild`: the stale rebuild's basis `a.eqbB` (S:10263-10304: `refuse_equality_basis`
+  S:4801-4808, `refresh_equality_basis` S:4823-4887, `hand_off_equality_basis` S:4790-4797, the
+  build-time reduce refusal S:10296-10301) is `on` only if the major-start basis was: none of
   them writes `on := true`;
-* `rung`: `take_rung`'s recompute `a.eqbRung` (S:10851-10855; `recompute_after_qp_failure`
-  S:4795-4806 returns at once unless `eb.on`, and `maybe_switch_off_equality_basis` S:4683-4692
+* `rung`: `take_rung`'s recompute `a.eqbRung` (S:11002-11006; `recompute_after_qp_failure`
+  S:4888-4899 returns at once unless `eb.on`, and `maybe_switch_off_equality_basis` S:4776-4785
   only clears it) is `on` only if the post-build basis was;
-* `view`: the Z0 reading `a.eqbOn` (`st.eqb.on` at S:11451, read only on a zero step by `&&`'s
+* `view`: the Z0 reading `a.eqbOn` (`st.eqb.on` at S:11602, read only on a zero step by `&&`'s
   short circuit) is `true` only if the post-build basis is `on`;
-* `handOff`: Z0's basis `a.eqbZ` (`hand_off_equality_basis`, `eb.on = false` at S:4698) is off.
-The one write of `on := true` is the solve start, S:6200, before the loop. `a.eqbB` and `a.dropB` are the
-stale build's net effect on the basis, the B2 reduce refusal (S:10202-10207) included (since
+* `handOff`: Z0's basis `a.eqbZ` (`hand_off_equality_basis`, `eb.on = false` at S:4791) is off.
+The one write of `on := true` is the solve start, S:6302, before the loop. `a.eqbB` and `a.dropB` are the
+stale build's net effect on the basis, the B2 reduce refusal (S:10334-10339) included (since
 correction 34; see `SqpDriver.lean` on `Ans.eqbB`), so the model's `on` bit is the code's, not
 only an upper bound on it; every clause above is an implication on that bit. CODE-FACING HYPOTHESIS, [R] at the pin by the write census above; the replay
 records `eqb.on` per major (EQ-9's assert column). -/
@@ -474,7 +474,7 @@ theorem brLad_ne_z0 : brLad cfg s a ≠ .z0 := by
 theorem brSub_ne_z0 : brSub cfg s a ≠ .z0 := by
   unfold brSub; split <;> (try split) <;> (try split_ifs) <;> simp
 
-/-- The cascade selects Z0 only through its guard (S:11451). -/
+/-- The cascade selects Z0 only through its guard (S:11602). -/
 theorem branch_z0 (h : branch cfg a s = .z0) :
     ZeroStep cfg (qsE a) ∧ a.eqbOn = true ∧ a.eqbSuspect = true := by
   have hpast : brPast cfg s a = .z0 →
@@ -613,7 +613,7 @@ theorem eqb_on_step {on : σ.Eqb → Bool} {ra : RestoAns σ} {c : Leaf} {s' : D
 continuing conforming majors (`MajorEqb`, whatever their leaves), at most one is
 `EQB_HANDOFF_ZERO`. Reason: the basis's `on` bit never turns back on inside the loop, Z0 fires
 only with it on, and Z0's hand-off turns it off (`eqb_on_step`); the one write of `on := true`
-is the solve start S:6200, before the first major. MODEL statement under the CODE-FACING
+is the solve start S:6302, before the first major. MODEL statement under the CODE-FACING
 hypothesis EQ-9 (`EqbConform`, [R] at the pin by its write census, asserted by the replay);
 TOLERANCE GAPS (PROCESS rule 7): the count is Boolean bookkeeping; the routing it rests on
 carries the model's gaps: the zero-step test `ZeroStep` over ℝ (FP-7), NaN fails every
@@ -654,11 +654,11 @@ Z0; reviewed 2026-12-16). Every run of continuing conforming `REJECT_SHRINK` / `
 `LADDER_RUNG` / `EQB_HANDOFF_ZERO` majors from `seq 0` has length
 `N ≤ 4·(⌊log₂(Δeff/Δmin)⌋₊ + [Δ₀ = ⊤]) + 7`,
 where `Δ₀ = (seq 0).Δ` and `Δeff = effRadius cfg Δ₀` is the EFFECTIVE START RADIUS: `Δ₀` when
-finite, `Δmax` when `Δ₀ = +∞` (`shrunk_radius` sends `+∞` to `Δmax`, S:12452-12454); the extra
+finite, `Δmax` when `Δ₀ = +∞` (`shrunk_radius` sends `+∞` to `Δmax`, S:12627-12629); the extra
 `[Δ₀ = ⊤]` term is the halving from `+∞` to `Δmax`. Count: `A ≤ ⌊log₂(Δeff/Δmin)⌋₊ + [Δ₀ = ⊤]`
-halvings (each needs `Δ/2 ≥ Δmin`, S:12448-12450, hence the FLOOR of the log), at most three
-non-shrink rungs between two clears of the rung set (QP-13: four rungs, S:1316-1341), where X1
-and Z0 both clear it through the optimal answer before them (S:11380-11383); X1 halves, Z0 does
+halvings (each needs `Δ/2 ≥ Δmin`, S:12623-12625, hence the FLOOR of the log), at most three
+non-shrink rungs between two clears of the rung set (QP-13: four rungs, S:1339-1364), where X1
+and Z0 both clear it through the optimal answer before them (S:11531-11534); X1 halves, Z0 does
 not and fires at most once (`z0_at_most_once`, EQ-9), so `N ≤ 4·A + 3 + 4`
 (`stay_run_bounded_count` with `Z ≤ 1`). Needs `Δmax < ⊤` (the liveness finding, condition 5)
 and QP-14 (`MajorEqb.major`). Restates `SqpTrustRegion.rejection_run_ends` (:219), whose premise
@@ -694,7 +694,7 @@ majors from `seq 0` has length
 `N ≤ 5·(⌈log₂(Δeff/Δmin)⌉₊ + 3)`,
 where `Δeff = effRadius cfg (seq 0).Δ` is the EFFECTIVE START RADIUS: the start radius when
 finite, `Δmax` when the run starts at `+∞` (`shrunk_radius` sends `+∞` to `Δmax`,
-S:12452-12454). Derived from `stay_run_bounded_sharp`
+S:12627-12629). Derived from `stay_run_bounded_sharp`
 (`4·(⌊·⌋₊ + [Δ₀ = ⊤]) + 7 ≤ 5·(⌈·⌉₊ + 3)`). Needs `Δmax < ⊤` (the liveness finding, condition
 5) and QP-14. Restates `SqpTrustRegion.rejection_run_ends` (:219). HYPOTHESIS EQ-9 (`MajorEqb`):
 CODE-FACING, [R] at the pin, asserted by the replay (see `stay_run_bounded_sharp`). TOLERANCE GAP
