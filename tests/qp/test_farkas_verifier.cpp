@@ -382,12 +382,19 @@ bool gap_is_correctly_rounded(double gap, const orc::Dyadic &exact) {
     const double lo = std::nextafter(gap, -kInf);
     const double hi = std::nextafter(gap, kInf);
     const orc::Dyadic g = orc::decode(gap);
-    // 2 exact vs (g + neighbour): within the rounding interval of g.
+    // 2 exact vs (g + neighbour): within the rounding interval of g; on an exact tie with a
+    // neighbour, round-to-nearest-even requires g itself to have the even mantissa.
     const orc::Dyadic two_exact = dy_add(exact, exact);
-    const bool above_lo =
-        classify(lo) != Cls::kFinite || dy_cmp(two_exact, dy_add(g, orc::decode(lo))) >= 0;
-    const bool below_hi =
-        classify(hi) != Cls::kFinite || dy_cmp(two_exact, dy_add(g, orc::decode(hi))) <= 0;
+    const bool g_even = (std::bit_cast<std::uint64_t>(gap) & 1U) == 0U;
+    const auto within = [&](double nb, bool lower_side) {
+        if (classify(nb) != Cls::kFinite) {
+            return true;
+        }
+        const int c = dy_cmp(two_exact, dy_add(g, orc::decode(nb)));
+        return c == 0 ? g_even : (lower_side ? c > 0 : c < 0);
+    };
+    const bool above_lo = within(lo, true);
+    const bool below_hi = within(hi, false);
     return above_lo && below_hi;
 }
 
