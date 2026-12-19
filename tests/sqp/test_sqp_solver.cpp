@@ -8749,6 +8749,27 @@ TEST(SqpSolverSsnMode, TheSsnStartMirrorsTheWalkSeedButNeverItsPrimal) {
     EXPECT_EQ(cold.lambda_i.size(), 0);
 }
 
+// A SEED BLOCK WITH A NON-FINITE ENTRY STARTS COLD: the seed can be a failed answer, and the SSN
+// engine refuses a non-finite start block by throwing. Each block is judged on its own; the
+// activity hints are carried as they are.
+TEST(SqpSolverSsnMode, ANonFiniteSeedBlockStartsCold) {
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    QpSolution seed;
+    seed.lambda_e = Vec::Constant(1, nan);
+    seed.lambda_i = Vec::Constant(2, 0.75);
+    seed.z = Vec(3);
+    seed.z << std::numeric_limits<double>::infinity(), 0.0, 0.0;
+    seed.bound_state = {BoundState::kAtLower, BoundState::kFree, BoundState::kFree};
+    seed.ineq_active = {true, false};
+
+    const SsnStart start = ssn_start_from_qp_seed(&seed, seeding_box_qp(3));
+    EXPECT_EQ(start.lambda_e.size(), 0) << "the NaN block is cold";
+    EXPECT_EQ(start.z.size(), 0) << "the infinite block is cold";
+    EXPECT_EQ(start.lambda_i, seed.lambda_i) << "a finite block is carried";
+    EXPECT_EQ(start.activity_hint.ineq, seed.ineq_active);
+    EXPECT_EQ(start.activity_hint.bounds, seed.bound_state);
+}
+
 // =====================================================================
 // THE BOUND-PRICE PROJECTION (docs/notes/2026-12-ssn-start-price.md).
 // A seeded price is read under the seed's own working set: wrong-signed for the

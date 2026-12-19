@@ -45,6 +45,7 @@
 //     benchmark sets, so the conventions are not normalised.
 
 #include <algorithm>
+#include <limits>
 #include <optional>
 #include <stdexcept>
 #include <vector>
@@ -171,6 +172,28 @@ struct QpProblem {
 /// @param entry The public entry and argument, named first in the message.
 /// @throws std::invalid_argument naming the index and the value.
 void validate_bound_states(const std::vector<BoundState> &states, const char *entry);
+
+/// @brief Keeps a box shifted into step space (l - x, u - x) a box validate_values accepts. A
+/// finite lower bound minus a point below it by more than the double range overflows to +inf, a
+/// lower bound no finite step satisfies (an upper bound to -inf, likewise); such a side is set to
+/// the largest finite value of its sign, the nearest bound the double range holds -- the step it
+/// asks for is beyond any trust region either way. Every other entry is unchanged, so a shift that
+/// does not overflow is bit-identical. Only a point outside its box reaches this (a start point
+/// left unprojected); the SQP subproblem builders apply it. O(size).
+inline void clamp_shifted_box(Vec &lower, Vec &upper) noexcept {
+    constexpr double kInf = std::numeric_limits<double>::infinity();
+    constexpr double kMax = std::numeric_limits<double>::max();
+    for (Index i = 0; i < lower.size(); ++i) {
+        if (lower(i) == kInf) {
+            lower(i) = kMax;
+        }
+    }
+    for (Index i = 0; i < upper.size(); ++i) {
+        if (upper(i) == -kInf) {
+            upper(i) = -kMax;
+        }
+    }
+}
 
 /// @brief The verified certificate behind the walk's no-admissible-member rule.
 /// c is Ai's row `blocker` (blocker_is_ineq) or e_blocker, s = sign, and

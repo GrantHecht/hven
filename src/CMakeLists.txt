@@ -280,7 +280,7 @@ endif()
 # number here forces that decision instead of letting the new TU inherit a
 # default nobody measured.
 #
-# Current count: 71 (qp-cert-contract added sqp/qp_inexact_acceptance.cpp, OUT of the PCH on the
+# Current count: 75 (qp-cert-contract added sqp/qp_inexact_acceptance.cpp, OUT of the PCH on the
 # unmeasured-default footing: one O(1) decision per kInexact QP answer; farkas-unbounded added qp/walk/exact_sum.cpp, OUT of the PCH: it is compiled
 # strict-FP (-fno-fast-math -ffp-contract=off) and a PCH built under the target's fast-math flags
 # must not be consumed by it; qp-terminal-cert added qp/walk/terminal_certificate.cpp, OUT of the PCH on the
@@ -298,9 +298,9 @@ endif()
 # counter store's by-id and by-name lookups, run per read, never on a solve's hot path; M8 S0 added
 # qp/second_order_report.cpp, OUT of the PCH: the QP second-order report's builders, one call per QP
 # answer; the 0.2.2 QP boundary validation added qp/qp_problem.cpp, OUT of the PCH on the
-# unmeasured-default footing: one O(nnz) value check per QP engine entry). Every source since the 29th has stayed OUT of the PCH on the
-# unmeasured-default footing; the per-source history is in docs/build.md, "History: the source
-# count".
+# unmeasured-default footing: one O(nnz) value check per QP engine entry). Every source since
+# the 29th has stayed OUT of the PCH on the unmeasured-default footing; the per-source history
+# is in docs/build.md, "History: the source count".
 set(_hven_expected_source_count 75)
 
 # Everything below runs DEFERRED, at the end of the directory scope that

@@ -141,6 +141,41 @@ void require_declared_box(const NlpModel &model) {
     }
 }
 
+// A VARIABLE FIXED AT AN INFINITY (lower == upper == +inf, or both -inf) describes no point. The
+// model layer lets the pair through on purpose (it is neither inverted nor empty; see
+// AssemblyDeclaration::validate), and the interior-point path refuses it when it configures its
+// variable treatment. The SQP path refuses it at solve entry on the same terms: shifted by the
+// iterate it would become a QP bound no QP engine accepts. The first such variable, or -1.
+Index variable_fixed_at_infinity(const Vec &lower, const Vec &upper) {
+    const Index n = std::min(lower.size(), upper.size());
+    for (Index i = 0; i < n; ++i) {
+        if (lower(i) == upper(i) && !std::isfinite(lower(i))) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+// True when every finite bound of the bridge's box (read through its absent-bound threshold, as
+// ColumnScaledModel reads it), `x0` and `*warm_x` (when given) stay finite divided by their column
+// factors `d` (column_scaling.h, OVERFLOW).
+bool column_factors_representable(const NlpModelAssembly &bridge, const Vec &x0, const Vec *warm_x,
+                                  const Vec &d) {
+    const Vec &lower = bridge.model().lower();
+    const Vec &upper = bridge.model().upper();
+    const double threshold = bridge.infinite_bound();
+    for (Index j = 0; j < d.size(); ++j) {
+        const double lo = detail::normalize_bound(lower(j), threshold);
+        const double up = detail::normalize_bound(upper(j), threshold);
+        if ((std::isfinite(lo) && !std::isfinite(lo / d(j))) ||
+            (std::isfinite(up) && !std::isfinite(up / d(j))) || !std::isfinite(x0(j) / d(j)) ||
+            (warm_x != nullptr && !std::isfinite((*warm_x)(j) / d(j)))) {
+            return false;
+        }
+    }
+    return true;
+}
+
 // --- WARM-START CURRENCY: THE STAGING-TIME CHECKS ---
 // THE HAND-OVER CHECKS: the three questions a PAYLOAD can be asked BEFORE a
 // problem exists to ask them against, run in the public entry's own frame
@@ -1249,6 +1284,7 @@ QpProblem detail::build_subproblem(const NlpModel &model, const NlpEval &ev, con
     detail::normalize_bounds(qp.upper, infinite_bound);
     qp.lower -= x;
     qp.upper -= x;
+    detail::clamp_shifted_box(qp.lower, qp.upper);
     qp.infinite_bound = std::numeric_limits<double>::infinity();
     return qp;
 }
@@ -1607,13 +1643,17 @@ SsnStart detail::ssn_start_from_qp_seed(const QpSolution *seed, const QpProblem 
     if (seed == nullptr) {
         return start;
     }
-    start.lambda_e = seed->lambda_e;
-    start.lambda_i = seed->lambda_i;
+    // A BLOCK WITH A NON-FINITE ENTRY IS LEFT EMPTY -- a cold block, as a missized one is
+    // cold at the engine (SsnEngine::solve refuses a non-finite start block): the seed can be a
+    // failed answer, and a failure route may carry whatever its kernel left.
+    const auto finite_or_cold = [](const Vec &v) { return v.allFinite() ? v : Vec(); };
+    start.lambda_e = finite_or_cold(seed->lambda_e);
+    start.lambda_i = finite_or_cold(seed->lambda_i);
     start.activity_hint.ineq = seed->ineq_active;
     start.activity_hint.bounds = seed->bound_state;
     // THE SIGN OF A SEEDED PRICE IS READ UNDER THE SEED'S OWN WORKING SET (see the
     // declaration's note); the rule is the one shared bound-price projection.
-    start.z = project_seeded_bound_prices(seed->z, seed->bound_state, qp);
+    start.z = finite_or_cold(project_seeded_bound_prices(seed->z, seed->bound_state, qp));
     return start;
 }
 
@@ -1853,7 +1893,11 @@ void assert_ssn_warm_grade_window(const IpqpResult &res, const SsnStart &start,
             "window would silently recentre on the iterate",
             start.box_center.has_value(), radius, res.box.radius));
     }
-    if (start.x.size() != res.x.size() || !(start.x.array() == res.x.array()).all()) {
+    // The tier's iterate, or a cold primal when that iterate is not finite (the SSN engine
+    // refuses a non-finite start block; route_through_ssn_warm_grade leaves it empty then).
+    const bool cold_for_nonfinite = start.x.size() == 0 && !res.x.allFinite();
+    if (!cold_for_nonfinite &&
+        (start.x.size() != res.x.size() || !(start.x.array() == res.x.array()).all())) {
         throw std::invalid_argument(
             "SqpSolver: the SSN warm grade's start is not the tier's iterate -- section 2.3 item "
             "4 grades SSN from (x, lambda), and the primal half is the acquisition the tier just "
@@ -1925,6 +1969,12 @@ void detail::charge_ipqp_subproblem_cost(SqpCounters &total, const IpqpResult &r
 }
 
 namespace {
+
+// THE SUBPROBLEM SCREEN (defined beside subproblem_data_finite below): what a QP engine refuses
+// at its entry, checked on the problem the kernel is actually handed, and the failed answer a
+// refused problem takes instead of a kernel call.
+bool subproblem_admissible(const QpProblem &qp, detail::QnLiftBridge *qn);
+QpSolution screened_subproblem_failure(const QpProblem &qp);
 
 // AMENDMENT H, Q-S4 AT c = 1, WITH W2 T5's TWO CAPS: the FIRED block's multiplier norm places the
 // first rung, FLOORED at today's start and capped by the escalation headroom and the
@@ -2288,21 +2338,31 @@ ElasticLadderReport detail::run_elastic_ladder(
         if (engine.dump_enabled()) [[unlikely]] {
             engine.set_dump_site(fmt::format("rung{}", rungs_climbed));
         }
-        HVEN_SQP_SEAM_ROUTE(kElastic);
-        qs_e = tier != nullptr ? solve_elastic_rung_on_tier(*tier, elastic, opts, has_prev_rung, qn)
-               : qn != nullptr ? qn->solve(engine, elastic.qp, seed_elastic, elastic_overrides)
-                               : engine.solve(elastic.qp, seed_elastic, elastic_overrides);
-        if (tier == nullptr) {
-            HVEN_SQP_SEAM_SOURCE(qs_e);
-        }
-        // THE ANSWER GUARD AT THE SOURCE (qp_inexact_acceptance.h), before the inexact rule reads
-        // the answer's multipliers.
-        // A tier-solved rung was guarded at its source (admit_ipqp_answer, on the tier); its
-        // conversion is re-read with no kernel state behind it.
-        if (tier != nullptr) {
-            (void)demote_unusable_optimal_answer(elastic.qp, qs_e);
+        // THE RUNG'S OWN SCREEN: the rung is built from the screened subproblem, but its slack
+        // columns, its slack ceilings and its penalty gradient rho * max(1, |residual|) are new
+        // data, and they overflow on a residual near the top of the double range. A rung the
+        // screen refuses is not solved: it fails as a kernel's kNumericalError rung does, which
+        // ends the ladder below.
+        if (!subproblem_admissible(elastic.qp, qn)) {
+            qs_e = screened_subproblem_failure(elastic.qp);
         } else {
-            (void)admit_qp_answer(engine, elastic.qp, qs_e);
+            HVEN_SQP_SEAM_ROUTE(kElastic);
+            qs_e = tier != nullptr
+                       ? solve_elastic_rung_on_tier(*tier, elastic, opts, has_prev_rung, qn)
+                   : qn != nullptr ? qn->solve(engine, elastic.qp, seed_elastic, elastic_overrides)
+                                   : engine.solve(elastic.qp, seed_elastic, elastic_overrides);
+            if (tier == nullptr) {
+                HVEN_SQP_SEAM_SOURCE(qs_e);
+            }
+            // THE ANSWER GUARD AT THE SOURCE (qp_inexact_acceptance.h), before the inexact rule
+            // reads the answer's multipliers.
+            // A tier-solved rung was guarded at its source (admit_ipqp_answer, on the tier); its
+            // conversion is re-read with no kernel state behind it.
+            if (tier != nullptr) {
+                (void)demote_unusable_optimal_answer(elastic.qp, qs_e);
+            } else {
+                (void)admit_qp_answer(engine, elastic.qp, qs_e);
+            }
         }
         // qp-cert-contract: a rung's inexact answer is decided by the driver's one rule; refused,
         // it ends the ladder as a non-optimal rung does.
@@ -3143,13 +3203,59 @@ const char *nonfinite_subproblem_name(const QpProblem &qp) {
 }
 
 // THE SUBPROBLEM'S DATA, screened before any kernel sees it (M7 W2 R2): H, g, the
-// two Jacobian blocks and both right-hand sides. The box is not screened -- its
-// infinities are legal. A model whose Hessian is infinite at a point where f and
-// c are finite (a |t|^p term with 1 < p < 2 at t = 0) passes every value-level
-// check the driver makes and would otherwise reach the walk's dense factor.
+// two Jacobian blocks and both right-hand sides. The box is subproblem_box_legal's.
+// A model whose Hessian is infinite at a point where f and c are finite (a |t|^p term
+// with 1 < p < 2 at t = 0) passes every value-level check the driver makes and would
+// otherwise reach the walk's dense factor.
 bool subproblem_data_finite(const QpProblem &qp) {
     return qp.g.allFinite() && qp.be.allFinite() && qp.bi.allFinite() &&
            stored_values_finite(qp.H) && stored_values_finite(qp.Ae) && stored_values_finite(qp.Ai);
+}
+
+// THE SUBPROBLEM'S BOX, as every QP engine accepts it (QpProblem::validate_values): no NaN
+// bound, no lower bound at +inf, no upper bound at -inf. Absent sides and crossed finite bounds
+// are legal. The model's box carries none of the three (the model layer refuses NaN bounds and
+// a pair with no interval; the SQP entry refuses a variable fixed at an infinity), and the
+// driver's operations on it keep it so: the shift by the iterate cannot make a NaN and its one
+// overflow (an iterate outside the box by more than the double range) is clamped where the
+// subproblem is built (clamp_shifted_box); a trust region, a step limit or an elastic window
+// only intersects it with finite or same-sided limits; an elastic slack's ceiling is a finite
+// violation over a finite scale, or +inf, once the rung's data pass. Checked all the same, in
+// one pass, on every problem the screen reads.
+bool subproblem_box_legal(const QpProblem &qp) {
+    constexpr double kInf = std::numeric_limits<double>::infinity();
+    for (Index i = 0; i < qp.lower.size(); ++i) {
+        const double lo = qp.lower(i);
+        const double up = qp.upper(i);
+        if (std::isnan(lo) || std::isnan(up) || lo == kInf || up == -kInf) {
+            return false;
+        }
+    }
+    return true;
+}
+
+// THE SCREEN ON THE PROBLEM A KERNEL IS HANDED: its data and its box, and under the
+// quasi-Newton lift (qn non-null) the lifted problem the bridge passes on, whose added terms
+// come from the quasi-Newton model and are not the subproblem's own data. The lift is the
+// bridge's cached one, so the solve that follows reuses it: no second lift is built.
+bool subproblem_admissible(const QpProblem &qp, detail::QnLiftBridge *qn) {
+    if (!subproblem_data_finite(qp) || !subproblem_box_legal(qp)) {
+        return false;
+    }
+    if (qn == nullptr) {
+        return true;
+    }
+    const QpProblem &lifted = qn->lift_of(qp);
+    return subproblem_data_finite(lifted) && subproblem_box_legal(lifted);
+}
+
+// A DERIVED SUBPROBLEM THE SCREEN REFUSED (an elastic rung, a second-order correction): no
+// kernel is called; the answer is a kernel's kNumericalError exit at the problem's sizes, with
+// no iterate, so the caller takes the route such an exit takes there.
+QpSolution screened_subproblem_failure(const QpProblem &qp) {
+    QpSolution qs;
+    detail::refuse_broken_qp_answer(qs, qp.n(), qp.me(), qp.mi());
+    return qs;
 }
 
 // THE BOX-ROUNDING PROJECTION's test (M7 W2 W1): at least one component outside
@@ -4178,7 +4284,8 @@ SqpResult SqpSolverImpl::solve_column_scaled(AssemblyEvalSeam &seam, NlpModelAss
     const Index n = seam.n();
     // solve_impl's own refusals, handed to it unscaled so they throw as they
     // always did and the rule never evaluates a point no solve would accept.
-    if (&seam.aggregate() != &bridge || x0.size() != n || !x0.allFinite()) {
+    if (&seam.aggregate() != &bridge || x0.size() != n || !x0.allFinite() ||
+        variable_fixed_at_infinity(seam.lower(), seam.upper()) >= 0) {
         return solve_impl(seam, bridge, x0, warm, budget);
     }
     // THE POINT THE RULE READS: where the ingest gate admits the solve to stand
@@ -4282,6 +4389,18 @@ SqpResult SqpSolverImpl::solve_column_scaled(AssemblyEvalSeam &seam, NlpModelAss
                 }
             }
         }
+    }
+
+    // THE SCALED PROBLEM MUST STAY REPRESENTABLE (column_scaling.h, OVERFLOW): a factor set
+    // under which a finite bound or the start point (x0, and warm.x when the solve stands on it)
+    // divided by its factor leaves the double range is not installed, as a confirmation that
+    // cannot be made is not. Such a bound would otherwise become an infinity -- on the wrong
+    // side for a positive lower or a negative upper bound, which describes no point -- and
+    // such a start point a non-finite one.
+    if (cs.active &&
+        !column_factors_representable(bridge, x0, warm_point ? &warm.x : nullptr, cs.cols)) {
+        cs.active = false;
+        cs.cols = Vec();
     }
 
     // THE HAND-OFF, for exactly the length of the inner call, a throw included. The
@@ -4507,6 +4626,12 @@ SqpResult SqpSolverImpl::solve_impl(AssemblyEvalSeam &seam, NlpModelAssembly &br
         throw std::invalid_argument(
             "SqpSolver::solve: x0 contains a NaN or infinite entry; the start point must be "
             "finite in every coordinate");
+    }
+    if (const Index fixed = variable_fixed_at_infinity(seam.lower(), seam.upper()); fixed >= 0) {
+        throw std::invalid_argument(fmt::format(
+            "SqpSolver::solve: variable {0} has equal but non-finite bounds (lower={1}, "
+            "upper={2}); a fixed variable needs a finite value",
+            fixed, seam.lower()(fixed), seam.upper()(fixed)));
     }
     // The box is checked at the model boundary, not here. See
     // require_declared_box at the top of this file for why the check sits there:
@@ -10558,7 +10683,11 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
     // that led here is then rejected after the fact and the previous iterate, whose
     // own subproblem was finite, is restored at a shrunk radius (see
     // roll_back_nonfinite_step). The exit below is what is left when it cannot be.
-    if (!subproblem_data_finite(st.qp)) {
+    //
+    // THE SAME SCREEN COVERS THE BOX AND THE LIFT (subproblem_admissible): an illegal box, and
+    // under the quasi-Newton lift a lifted problem whose model terms are not finite, take this
+    // exit too.
+    if (!subproblem_admissible(st.qp, st.qn_bridge ? &*st.qn_bridge : nullptr)) {
         // THE FIRST-ORDER TEST NEEDS NO SECOND DERIVATIVES (qp-degen D2). Only the Hessian is not
         // finite here (a |t|^p term, 1 < p < 2, at t = 0; or eval_hess threw) while f, c, the
         // gradient and the Jacobian are: the iterate may already be a KKT point whose prices
@@ -10585,7 +10714,12 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         }
         st.exit_reason =
             at_start_point(st) ? StopReason::kNonFiniteStart : StopReason::kNonFiniteIterate;
-        st.exit_detail = describe_nonfinite_point(st, iter);
+        // The subproblem's own data and box pass: the screen refused the quasi-Newton lift.
+        st.exit_detail = subproblem_data_finite(st.qp) && subproblem_box_legal(st.qp)
+                             ? std::string("non-finite quasi-Newton model entry") +
+                                   (at_start_point(st) ? std::string(" at the start point")
+                                                       : fmt::format(" at major {}", iter))
+                             : describe_nonfinite_point(st, iter);
         st.derivative_failure.clear();
         ++st.out.counters.diagnostics.nonfinite_subproblems;
         emit_message([&] {
@@ -12085,7 +12219,14 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         QpSolveOverrides soc_overrides;
         soc_overrides.trust_region_radius = st.delta;
         set_row_accuracy(st, soc_overrides); // THE ROW-ACCURACY CAP (sqp_solver_impl.h)
-        {
+        // THE CORRECTION'S OWN SCREEN: its right-hand side -ce - (ce_trial - ce - Ae p) is new
+        // data, formed from finite values that can overflow (a trial whose constraint values sit
+        // near the top of the double range). A correction the screen refuses is not solved: it
+        // is a failed re-solve, as a kernel's kNumericalError exit is (soc_qp_infeasible below).
+        detail::QnLiftBridge *const soc_qn = st.qn_bridge ? &*st.qn_bridge : nullptr;
+        if (!subproblem_admissible(soc_qp, soc_qn)) {
+            mj.qs_soc = screened_subproblem_failure(soc_qp);
+        } else {
             // The SOC re-solve is not a safe point (G4); the flag is restored on every exit.
             struct StopFlagRestore {
                 QpEngine &engine;
@@ -13254,7 +13395,9 @@ bool SqpSolverImpl::route_through_ssn_warm_grade(const QpProblem &qp, const Ipqp
     // THE WINDOW IS THE TIER'S, NOT THE ITERATE'S: `SsnEngine` centres on `box_center` when
     // one is supplied and on `start.x` otherwise, so passing the iterate WITHOUT the centre
     // would silently recentre the window -- what refine_on_face's precondition warns about.
-    start.x = ires.x;
+    // A non-finite iterate (an escaped tier can stop anywhere) is left empty, a cold primal, as
+    // ssn_start_from_qp_seed leaves a non-finite dual block: the engine refuses non-finite data.
+    start.x = ires.x.allFinite() ? ires.x : Vec();
     start.box_center = ires.box.centre;
     assert_ssn_warm_grade_window(ires, start, ssn_overrides, opts_.qp);
     SsnResult sres;
@@ -13847,6 +13990,9 @@ std::string SqpSolverImpl::describe_nonfinite_point(const SolveState &st, Index 
     }
     if (st.qp_built && !subproblem_data_finite(st.qp)) {
         return std::string("non-finite ") + nonfinite_subproblem_name(st.qp) + where;
+    }
+    if (st.qp_built && !subproblem_box_legal(st.qp)) {
+        return std::string("a variable bound shifted by the iterate overflows") + where;
     }
     return std::string("non-finite Lagrangian gradient") + where;
 }

@@ -756,9 +756,12 @@ class SsnEngine {
     // distinguished from SOLVER outcomes: a solve that cannot make progress
     // reports a status and an SsnEscape and does not throw. Legal: absent bounds,
     // fixed variables, crossed finite bounds; the slacks and proximal-centre
-    // blocks are never read, so only their sizes are checked. The SQP driver's own
-    // calls satisfy every check (its options validation and its subproblem
-    // finiteness screen).
+    // blocks are never read, so only their sizes are checked. Every check runs
+    // before the engine's state is written, so a refused call leaves the engine
+    // as it was. The SQP driver's own calls satisfy every check: its options
+    // validation, its subproblem screen (QpEngine's BOUNDARY VALIDATION note), and
+    // its start, whose blocks are left empty -- cold -- where the seed they come
+    // from is not finite.
     //
     // This overload forwards a default-constructed QpSolveOverrides, which
     // resolves to every opts_ value unchanged, so it is BYTE-IDENTICAL to

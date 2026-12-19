@@ -2619,9 +2619,14 @@ class QpEngine {
     // finite bounds (the solve reports kInfeasible), explicit zeros and an uncompressed matrix.
     // PRECONDITIONS, not checked: Eigen's own sparse-storage invariants (sorted inner indices, no
     // duplicates), which only a hand-made raw-storage map can break. The SQP driver satisfies
-    // every check above on its own calls (its options validation, and subproblem_data_finite on
-    // each subproblem it builds), so they are redundant there; their cost is one pass over the
-    // stored entries per call.
+    // every check above on its own calls: its options validation covers the options, its seeds
+    // carry a zeroed point and engine-written bound states, and its subproblem screen
+    // (sqp_solver.cpp, subproblem_admissible: the data, the box and, under the quasi-Newton lift,
+    // the lifted problem) runs on every problem it hands an engine -- each major's subproblem,
+    // where a refused one ends the solve kNumericalError (or rolls the step back), and each
+    // problem derived from it afterwards (an elastic rung, a second-order correction), where a
+    // refused one fails as a kernel's kNumericalError answer does on that route. The checks are
+    // redundant there; their cost is one pass over the stored entries per call.
     //
     // Cold start from clamp(0, l, u) with an empty working set. Forwards a
     // default-constructed QpSolveOverrides, which resolves to every opts_
@@ -2720,10 +2725,11 @@ class QpEngine {
     // does NOT validate that assumption.
     //
     // Validation: the problem and the options as solve() validates them (BOUNDARY VALIDATION
-    // above), throwing std::invalid_argument. The FACE is not refused by a throw: a face of the
-    // wrong size or with a non-finite x is returned kNumericalError (the face is the caller's
-    // and unreadable, not malformed input to this call), an out-of-range bound_state entry reads
-    // as kFree, and a tr_active of the wrong size is not read.
+    // above), throwing std::invalid_argument that names refine_on_face, both before the face is
+    // read. The FACE is not refused by a throw: a face of the wrong size or with a non-finite x is
+    // returned kNumericalError (the face is the caller's and unreadable, not malformed input to
+    // this call), an out-of-range bound_state entry reads as kFree, and a tr_active of the wrong
+    // size is not read.
     QpStatus refine_on_face(const QpProblem &qp_in, const QpSolution &face,
                             const QpSolveOverrides &overrides, QpSolution &out) const;
 
@@ -2777,8 +2783,10 @@ class QpEngine {
     ///     overrides.dual_mu is NaN; or, at either field's negative
     ///     sentinel, if the corresponding stored opts field is NaN or
     ///     negative. The domain enforced throughout is NOT NaN and >= 0.
-    QpOptions resolve_effective_options(const QpOptions &opts,
-                                        const QpSolveOverrides &overrides) const;
+    /// @param entry The public entry resolving them (QpEngine::solve or
+    ///     QpEngine::refine_on_face), named first in every refusal.
+    QpOptions resolve_effective_options(const QpOptions &opts, const QpSolveOverrides &overrides,
+                                        const char *entry) const;
 
     // What the ratio test found blocking, or kNone.
     enum class BlockKind { kNone, kIneq, kBound };

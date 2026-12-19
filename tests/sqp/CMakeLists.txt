@@ -13,6 +13,7 @@ list(APPEND _hven_sqp_sources
     test_caller_step_limit_and_qp_dump.cpp
     test_column_scaling.cpp
     test_continuation.cpp
+    test_derived_subproblem_screen.cpp
     test_disproved_entry.cpp
     test_elastic_rung_vehicle.cpp
     test_elastic_witness_start.cpp

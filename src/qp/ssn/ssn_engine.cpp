@@ -84,6 +84,30 @@ void SsnEngine::solve(const QpProblem &qp, const SsnStart &start, const SsnOptio
     qp.validate_values("SsnEngine::solve");
     validate_options(sopts);
     validate_overrides(overrides);
+    // THE RESOLVED PAIR, on QpOptions' own domain (finite, >= 0): the stored field a sentinel
+    // override selects is not otherwise checked here, and +inf passes the overrides' NaN test.
+    // Both enter the Newton matrix's diagonal. Resolved into locals and checked, with the start,
+    // before anything below writes the engine's state: a refused call leaves it as it was.
+    const double base_delta = overrides.primal_regularization < 0.0
+                                  ? opts_.primal_regularization
+                                  : overrides.primal_regularization;
+    const double base_mu = overrides.dual_regularization < 0.0 ? opts_.dual_regularization
+                                                               : overrides.dual_regularization;
+    if (!(base_delta >= 0.0) || std::isinf(base_delta)) {
+        throw std::invalid_argument(fmt::format(
+            "SsnEngine::solve: the primal regularization must be finite and >= 0 -- got {} from {}",
+            base_delta,
+            overrides.primal_regularization < 0.0 ? "QpOptions.primal_regularization"
+                                                  : "QpSolveOverrides.primal_regularization"));
+    }
+    if (!(base_mu >= 0.0) || std::isinf(base_mu)) {
+        throw std::invalid_argument(fmt::format(
+            "SsnEngine::solve: the dual regularization must be finite and >= 0 -- got {} from {}",
+            base_mu,
+            overrides.dual_regularization < 0.0 ? "QpOptions.dual_regularization"
+                                                : "QpSolveOverrides.dual_regularization"));
+    }
+    validate_start(qp, start);
 
     // THE RETAINED ANALYSES (detail/kkt/kkt_factor.h): this solve's hits are counted
     // into `out`, and its retained sessions are freed at its exit, whichever way it
@@ -105,27 +129,8 @@ void SsnEngine::solve(const QpProblem &qp, const SsnStart &start, const SsnOptio
     // BASE pair is what the caller asked for; eff_* carries the proximal
     // increment on top of it and is what for_each_entry emits.
     const double tr_radius = overrides.trust_region_radius;
-    base_delta_ = overrides.primal_regularization < 0.0 ? opts_.primal_regularization
-                                                        : overrides.primal_regularization;
-    base_mu_ = overrides.dual_regularization < 0.0 ? opts_.dual_regularization
-                                                   : overrides.dual_regularization;
-    // THE RESOLVED PAIR, on QpOptions' own domain (finite, >= 0): the stored field a sentinel
-    // override selects is not otherwise checked here, and +inf passes the overrides' NaN test.
-    // Both enter the Newton matrix's diagonal.
-    if (!(base_delta_ >= 0.0) || std::isinf(base_delta_)) {
-        throw std::invalid_argument(fmt::format(
-            "SsnEngine::solve: the primal regularization must be finite and >= 0 -- got {} from {}",
-            base_delta_,
-            overrides.primal_regularization < 0.0 ? "QpOptions.primal_regularization"
-                                                  : "overrides.primal_regularization"));
-    }
-    if (!(base_mu_ >= 0.0) || std::isinf(base_mu_)) {
-        throw std::invalid_argument(fmt::format(
-            "SsnEngine::solve: the dual regularization must be finite and >= 0 -- got {} from {}",
-            base_mu_,
-            overrides.dual_regularization < 0.0 ? "QpOptions.dual_regularization"
-                                                : "overrides.dual_regularization"));
-    }
+    base_delta_ = base_delta;
+    base_mu_ = base_mu;
     const bool guarded = sopts.safeguards == SsnSafeguards::kFull;
     prox_sigma_ = guarded ? sopts.prox_sigma_init : 0.0;
     // The ladder's OWN monotone state, which is `prox_sigma_` exactly
@@ -139,8 +144,6 @@ void SsnEngine::solve(const QpProblem &qp, const SsnStart &start, const SsnOptio
     const Index n = qp.n();
     const Index me = qp.me();
     const Index mi = qp.mi();
-
-    validate_start(qp, start);
 
     *out = SsnResult{};
     convexity_ = detail::qp_convexity_basis(qp); // the report's basis (S0, reporting only)
@@ -1019,18 +1022,18 @@ void SsnEngine::discard_deferred_certification() {
 
 void SsnEngine::validate_overrides(const QpSolveOverrides &o) {
     if (std::isnan(o.trust_region_radius) || o.trust_region_radius < 0.0) {
-        throw std::invalid_argument(
-            fmt::format("SsnEngine::solve: overrides.trust_region_radius must be >= 0 (or the +inf "
-                        "sentinel), got {}",
-                        o.trust_region_radius));
+        throw std::invalid_argument(fmt::format(
+            "SsnEngine::solve: QpSolveOverrides.trust_region_radius must be >= 0 (or the +inf "
+            "sentinel), got {}",
+            o.trust_region_radius));
     }
     if (std::isnan(o.primal_regularization)) {
         throw std::invalid_argument(
-            "SsnEngine::solve: overrides.primal_regularization must not be NaN");
+            "SsnEngine::solve: QpSolveOverrides.primal_regularization must not be NaN");
     }
     if (std::isnan(o.dual_regularization)) {
         throw std::invalid_argument(
-            "SsnEngine::solve: overrides.dual_regularization must not be NaN");
+            "SsnEngine::solve: QpSolveOverrides.dual_regularization must not be NaN");
     }
 }
 

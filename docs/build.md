@@ -627,8 +627,9 @@ no longer exist.
 
 ## History: the source count
 
-The dated notes that accompanied each increment of `_hven_expected_source_count` (29 to 58), moved
-verbatim from `src/CMakeLists.txt`. The current value and the tripwire's purpose are in that file.
+The dated notes that accompanied each increment of `_hven_expected_source_count` (29 to 75), moved
+verbatim from `src/CMakeLists.txt` up to 67. The current value and the tripwire's purpose are in
+that file.
 
 ```
 # 29 as of model/assembly_declaration.cpp. That TU stays OUT of the opt-in
@@ -831,4 +832,17 @@ verbatim from `src/CMakeLists.txt`. The current value and the tripwire's purpose
 # second-order check): runs only at a would-be certificate of infeasibility, NOT a PCH source.
 # 67 as of ainf-fix v2 (linear/dense_spectral.cpp, LAPACK dsyev/dgesvd for that check's small
 # tier): runs only inside the check, NOT a PCH source.
+# 68-75, each OUT of the PCH on the unmeasured-default footing:
+#   qp/walk/stationarity_witness.cpp, the walk's stationarity-witness reading at a kOptimal exit;
+#   qp/walk/exact_sum.cpp, the exactly evaluated sum of binary64 products, compiled strict-FP
+#     (-fno-fast-math -ffp-contract=off), which a PCH built under the target's flags must not
+#     serve;
+#   qp/walk/terminal_certificate.cpp, the walk's terminal optimality certificate, one O(nnz)
+#     reading per would-be kOptimal exit;
+#   sqp/qp_inexact_acceptance.cpp, the SQP driver's one O(1) decision per kInexact QP answer;
+#   solver/experimental_options.cpp, the experimental-options registry, run once per set,
+#     validate or construction;
+#   core/experimental_counters.cpp, the experimental counter store's lookups, run per read;
+#   qp/second_order_report.cpp, the QP second-order report's builders, one call per QP answer;
+#   qp/qp_problem.cpp, QpProblem::validate_values, one O(nnz) value check per QP engine entry.
 ```

@@ -240,6 +240,9 @@ QpStatus QpEngine::refine_on_face(const QpProblem &qp_in, const QpSolution &face
 
     qp_in.validate();
     qp_in.validate_values("QpEngine::refine_on_face");
+    // The options are caller input too, refused before the face is read.
+    const QpOptions eff_opts =
+        resolve_effective_options(opts_, overrides, "QpEngine::refine_on_face");
     const Index n = qp_in.n();
     const Index me = qp_in.me();
     const Index mi = qp_in.mi();
@@ -249,8 +252,6 @@ QpStatus QpEngine::refine_on_face(const QpProblem &qp_in, const QpSolution &face
         static_cast<Index>(face.ineq_active.size()) != mi || !face.x.allFinite()) {
         return QpStatus::kNumericalError;
     }
-
-    const QpOptions eff_opts = resolve_effective_options(opts_, overrides);
 
     // --- The face, transcribed into a WorkingSet ----------------------
     //
@@ -544,31 +545,34 @@ QpStatus QpEngine::refine_on_face(const QpProblem &qp_in, const QpSolution &face
 }
 
 QpOptions QpEngine::resolve_effective_options(const QpOptions &opts,
-                                              const QpSolveOverrides &overrides) const {
+                                              const QpSolveOverrides &overrides,
+                                              const char *entry) const {
     if (std::isnan(overrides.trust_region_radius) || overrides.trust_region_radius < 0.0) {
         throw std::invalid_argument(
-            fmt::format("QpEngine::solve: SolveOverrides.trust_region_radius must be >= 0, or the "
+            fmt::format("{}: QpSolveOverrides.trust_region_radius must be >= 0, or the "
                         "+inf sentinel "
                         "for \"use opts_.trust_region_radius\" (qp_types.h) -- got {}",
-                        overrides.trust_region_radius));
+                        entry, overrides.trust_region_radius));
     }
     if (!std::isfinite(overrides.trust_region_radius) &&
         (std::isnan(opts.trust_region_radius) || opts.trust_region_radius < 0.0)) {
-        throw std::invalid_argument(fmt::format(
-            "QpEngine::solve: QpOptions.trust_region_radius must be >= 0, or the +inf value that "
-            "disables the trust region (qp_types.h) -- got {}",
-            opts.trust_region_radius));
+        throw std::invalid_argument(
+            fmt::format("{}: QpOptions.trust_region_radius must be >= 0, or the +inf value that "
+                        "disables the trust region (qp_types.h) -- got {}",
+                        entry, opts.trust_region_radius));
     }
     if (std::isnan(overrides.primal_regularization)) {
-        throw std::invalid_argument(
-            "QpEngine::solve: SolveOverrides.primal_regularization must not be NaN (negative is "
+        throw std::invalid_argument(fmt::format(
+            "{}: QpSolveOverrides.primal_regularization must not be NaN (negative is "
             "the "
-            "documented sentinel for \"use opts_.primal_regularization\" -- see qp_types.h)");
+            "documented sentinel for \"use opts_.primal_regularization\" -- see qp_types.h)",
+            entry));
     }
     if (std::isnan(overrides.dual_regularization)) {
-        throw std::invalid_argument(
-            "QpEngine::solve: SolveOverrides.dual_regularization must not be NaN (negative is the "
-            "documented sentinel for \"use opts_.dual_regularization\" -- see qp_types.h)");
+        throw std::invalid_argument(fmt::format(
+            "{}: QpSolveOverrides.dual_regularization must not be NaN (negative is the "
+            "documented sentinel for \"use opts_.dual_regularization\" -- see qp_types.h)",
+            entry));
     }
     // The guard on each of these two is the EXACT NEGATION of the
     // corresponding resolution ternary's condition below, so "checked" and
@@ -578,69 +582,69 @@ QpOptions QpEngine::resolve_effective_options(const QpOptions &opts,
     if (!(overrides.primal_regularization >= 0.0) &&
         (std::isnan(opts.primal_regularization) || opts.primal_regularization < 0.0)) {
         throw std::invalid_argument(fmt::format(
-            "QpEngine::solve: QpOptions.primal_regularization must be >= 0 (0 means no primal "
-            "regularization; negative is SolveOverrides' sentinel, never a stored value "
+            "{}: QpOptions.primal_regularization must be >= 0 (0 means no primal "
+            "regularization; negative is QpSolveOverrides' sentinel, never a stored value "
             "-- qp_types.h) -- got {}",
-            opts.primal_regularization));
+            entry, opts.primal_regularization));
     }
     if (opts.max_iterations && *opts.max_iterations < 1) {
         throw std::invalid_argument(
-            fmt::format("QpEngine::solve: QpOptions.max_iterations must be empty or >= 1 -- got {}",
+            fmt::format("{}: QpOptions.max_iterations must be empty or >= 1 -- got {}", entry,
                         *opts.max_iterations));
     }
     if (!(overrides.dual_regularization >= 0.0) &&
         (std::isnan(opts.dual_regularization) || opts.dual_regularization < 0.0)) {
         throw std::invalid_argument(fmt::format(
-            "QpEngine::solve: QpOptions.dual_regularization must be >= 0 (0 means no dual "
-            "regularization; negative is SolveOverrides' sentinel, never a stored value "
+            "{}: QpOptions.dual_regularization must be >= 0 (0 means no dual "
+            "regularization; negative is QpSolveOverrides' sentinel, never a stored value "
             "-- qp_types.h) -- got {}",
-            opts.dual_regularization));
+            entry, opts.dual_regularization));
     }
     // THE ROW-ACCURACY CAP is per-solve DRIVER INPUT too: +inf (no cap) or >= 0, never NaN;
     // its row count -1 (every equality row) or >= 0 (checked against me() in run()). Validated
     // only where it is read (run(): qp.converged_refinement): inert fields are not refused
     // with the option off.
     if (experimental_.converged_refinement && !(overrides.row_accuracy_cap >= 0.0)) {
-        throw std::invalid_argument(fmt::format(
-            "QpEngine::solve: SolveOverrides.row_accuracy_cap must be >= 0, or the +inf sentinel "
-            "for \"no cap\" (qp_types.h) -- got {}",
-            overrides.row_accuracy_cap));
+        throw std::invalid_argument(
+            fmt::format("{}: QpSolveOverrides.row_accuracy_cap must be >= 0, or the +inf sentinel "
+                        "for \"no cap\" (qp_types.h) -- got {}",
+                        entry, overrides.row_accuracy_cap));
     }
     if (experimental_.converged_refinement && overrides.row_accuracy_eq_rows < -1) {
-        throw std::invalid_argument(fmt::format(
-            "QpEngine::solve: SolveOverrides.row_accuracy_eq_rows must be -1 (every equality row) "
-            "or >= 0 (qp_types.h) -- got {}",
-            overrides.row_accuracy_eq_rows));
+        throw std::invalid_argument(
+            fmt::format("{}: QpSolveOverrides.row_accuracy_eq_rows must be -1 (every equality row) "
+                        "or >= 0 (qp_types.h) -- got {}",
+                        entry, overrides.row_accuracy_eq_rows));
     }
     // THE REST OF THE OPTIONS THE WALK READS, on their documented domains (qp_options_fields.h):
     // each in the negated form, so NaN is refused. The SQP driver's options validation enforces
     // the same domains on its own QpOptions before any engine is built.
     if (!(opts.feasibility_tol > 0.0) || std::isinf(opts.feasibility_tol)) {
-        throw std::invalid_argument(fmt::format(
-            "QpEngine::solve: QpOptions.feasibility_tol must be finite and > 0 -- got {}",
-            opts.feasibility_tol));
+        throw std::invalid_argument(
+            fmt::format("{}: QpOptions.feasibility_tol must be finite and > 0 -- got {}", entry,
+                        opts.feasibility_tol));
     }
     if (!(opts.optimality_tol > 0.0) || std::isinf(opts.optimality_tol)) {
-        throw std::invalid_argument(fmt::format(
-            "QpEngine::solve: QpOptions.optimality_tol must be finite and > 0 -- got {}",
-            opts.optimality_tol));
+        throw std::invalid_argument(
+            fmt::format("{}: QpOptions.optimality_tol must be finite and > 0 -- got {}", entry,
+                        opts.optimality_tol));
     }
     if (!(opts.schur_condition_max >= 1.0) || std::isinf(opts.schur_condition_max)) {
-        throw std::invalid_argument(fmt::format(
-            "QpEngine::solve: QpOptions.schur_condition_max must be finite and >= 1 -- got {}",
-            opts.schur_condition_max));
+        throw std::invalid_argument(
+            fmt::format("{}: QpOptions.schur_condition_max must be finite and >= 1 -- got {}",
+                        entry, opts.schur_condition_max));
     }
     if (opts.max_schur_border_dimension < 0) {
-        throw std::invalid_argument(fmt::format(
-            "QpEngine::solve: QpOptions.max_schur_border_dimension must be >= 0 -- got {}",
-            opts.max_schur_border_dimension));
+        throw std::invalid_argument(
+            fmt::format("{}: QpOptions.max_schur_border_dimension must be >= 0 -- got {}", entry,
+                        opts.max_schur_border_dimension));
     }
     if (opts.working_set_algebra != QpWorkingSetAlgebra::kRefactorize &&
         opts.working_set_algebra != QpWorkingSetAlgebra::kSchurBorder) {
-        throw std::invalid_argument(fmt::format(
-            "QpEngine::solve: QpOptions.working_set_algebra ({}) is not a QpWorkingSetAlgebra "
-            "enumerator",
-            static_cast<long long>(opts.working_set_algebra)));
+        throw std::invalid_argument(
+            fmt::format("{}: QpOptions.working_set_algebra ({}) is not a QpWorkingSetAlgebra "
+                        "enumerator",
+                        entry, static_cast<long long>(opts.working_set_algebra)));
     }
     QpOptions eff = opts;
     eff.trust_region_radius = std::isfinite(overrides.trust_region_radius)
@@ -656,17 +660,17 @@ QpOptions QpEngine::resolve_effective_options(const QpOptions &opts,
     // field that supplied it.
     if (std::isinf(eff.primal_regularization)) {
         throw std::invalid_argument(fmt::format(
-            "QpEngine::solve: the primal regularization must be finite -- got {} from {}",
+            "{}: the primal regularization must be finite -- got {} from {}", entry,
             eff.primal_regularization,
-            overrides.primal_regularization >= 0.0 ? "SolveOverrides.primal_regularization"
+            overrides.primal_regularization >= 0.0 ? "QpSolveOverrides.primal_regularization"
                                                    : "QpOptions.primal_regularization"));
     }
     if (std::isinf(eff.dual_regularization)) {
-        throw std::invalid_argument(
-            fmt::format("QpEngine::solve: the dual regularization must be finite -- got {} from {}",
-                        eff.dual_regularization,
-                        overrides.dual_regularization >= 0.0 ? "SolveOverrides.dual_regularization"
-                                                             : "QpOptions.dual_regularization"));
+        throw std::invalid_argument(fmt::format(
+            "{}: the dual regularization must be finite -- got {} from {}", entry,
+            eff.dual_regularization,
+            overrides.dual_regularization >= 0.0 ? "QpSolveOverrides.dual_regularization"
+                                                 : "QpOptions.dual_regularization"));
     }
     return eff;
 }
@@ -781,7 +785,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
     // keep their negative-means-sentinel convention (qp_types.h); only
     // NaN is rejected for them. The SAME domain is enforced on
     // opts_.trust_region_radius whenever the +inf sentinel selects it.
-    QpOptions eff_opts = resolve_effective_options(opts_, overrides);
+    QpOptions eff_opts = resolve_effective_options(opts_, overrides, "QpEngine::solve");
 
     qp_in.validate();
     // THE VALUES AND THE SEED, refused at the boundary (CLAUDE.md section 4): a non-finite entry
@@ -807,7 +811,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
     const Index mi = qp_in.mi();
     if (experimental_.converged_refinement && overrides.row_accuracy_eq_rows > me) {
         throw std::invalid_argument(fmt::format(
-            "QpEngine::solve: SolveOverrides.row_accuracy_eq_rows is {}, the QP has {} equality "
+            "QpEngine::solve: QpSolveOverrides.row_accuracy_eq_rows is {}, the QP has {} equality "
             "rows (qp_types.h: -1 or 0..me)",
             overrides.row_accuracy_eq_rows, me));
     }

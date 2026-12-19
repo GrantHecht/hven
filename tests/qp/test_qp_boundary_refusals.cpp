@@ -235,19 +235,19 @@ TEST(QpBoundaryRefusals, WalkSolveRefusesEveryIllFormedInput) {
          "QpOptions.trust_region_radius"},
         {"override trust_region_radius negative",
          [](WalkCase &c) { c.ov.trust_region_radius = -1.0; },
-         "SolveOverrides.trust_region_radius"},
+         "QpSolveOverrides.trust_region_radius"},
         {"override trust_region_radius NaN", [](WalkCase &c) { c.ov.trust_region_radius = kNaN; },
-         "SolveOverrides.trust_region_radius"},
+         "QpSolveOverrides.trust_region_radius"},
         {"override primal_regularization NaN",
          [](WalkCase &c) { c.ov.primal_regularization = kNaN; },
-         "SolveOverrides.primal_regularization"},
+         "QpSolveOverrides.primal_regularization"},
         {"override primal_regularization +inf",
          [](WalkCase &c) { c.ov.primal_regularization = kInf; },
-         "from SolveOverrides.primal_regularization"},
+         "from QpSolveOverrides.primal_regularization"},
         {"override dual_regularization NaN", [](WalkCase &c) { c.ov.dual_regularization = kNaN; },
-         "SolveOverrides.dual_regularization"},
+         "QpSolveOverrides.dual_regularization"},
         {"override dual_regularization +inf", [](WalkCase &c) { c.ov.dual_regularization = kInf; },
-         "from SolveOverrides.dual_regularization"},
+         "from QpSolveOverrides.dual_regularization"},
         {"seed.x NaN",
          [](WalkCase &c) {
              c.warm = true;
@@ -340,16 +340,21 @@ TEST(QpBoundaryRefusals, WalkRefineOnFaceRefusesEveryIllFormedProblem) {
         expect_refusal([&] { (void)engine.refine_on_face(qp, face, QpSolveOverrides{}, out); },
                        prefix(row, "QpEngine::refine_on_face"), row.expect);
     }
-    // The options are resolved by the walk's own rule: one row stands for the table above.
+    // The options are resolved by the walk's own rule, named for this entry: one row stands for
+    // the table above.
     QpSolveOverrides ov;
     ov.primal_regularization = kInf;
-    expect_refusal([&] { (void)engine.refine_on_face(good, face, ov, out); }, "QpEngine::solve",
-                   "from SolveOverrides.primal_regularization");
+    expect_refusal([&] { (void)engine.refine_on_face(good, face, ov, out); },
+                   "QpEngine::refine_on_face", "from QpSolveOverrides.primal_regularization");
     // A face this function cannot read is a status, not a throw (the refusal is the return).
     QpSolution bad_face = face;
     bad_face.x(0) = kNaN;
     EXPECT_EQ(engine.refine_on_face(good, bad_face, QpSolveOverrides{}, out),
               hven::QpStatus::kNumericalError);
+    // ... but the options are refused before the face is read: an unreadable face does not hide
+    // a caller error.
+    expect_refusal([&] { (void)engine.refine_on_face(good, bad_face, ov, out); },
+                   "QpEngine::refine_on_face", "from QpSolveOverrides.primal_regularization");
 }
 
 // --- SsnEngine::solve ----------------------------------------------------------------------
@@ -398,14 +403,16 @@ TEST(QpBoundaryRefusals, SsnSolveRefusesEveryIllFormedInput) {
         {"stored dual_regularization +inf", [](SsnCase &c) { c.opts.dual_regularization = kInf; },
          "from QpOptions.dual_regularization"},
         {"override primal_regularization NaN",
-         [](SsnCase &c) { c.ov.primal_regularization = kNaN; }, "overrides.primal_regularization"},
+         [](SsnCase &c) { c.ov.primal_regularization = kNaN; },
+         "QpSolveOverrides.primal_regularization"},
         {"override primal_regularization +inf",
          [](SsnCase &c) { c.ov.primal_regularization = kInf; },
-         "from overrides.primal_regularization"},
+         "from QpSolveOverrides.primal_regularization"},
         {"override dual_regularization +inf", [](SsnCase &c) { c.ov.dual_regularization = kInf; },
-         "from overrides.dual_regularization"},
+         "from QpSolveOverrides.dual_regularization"},
         {"override trust_region_radius negative",
-         [](SsnCase &c) { c.ov.trust_region_radius = -1.0; }, "overrides.trust_region_radius"},
+         [](SsnCase &c) { c.ov.trust_region_radius = -1.0; },
+         "QpSolveOverrides.trust_region_radius"},
         {"fb_tol zero", [](SsnCase &c) { c.sopts.fb_tol = 0.0; }, "fb_tol"},
         {"fb_tol +inf", [](SsnCase &c) { c.sopts.fb_tol = kInf; }, "fb_tol"},
         {"prox_sigma_init NaN", [](SsnCase &c) { c.sopts.prox_sigma_init = kNaN; },
@@ -441,6 +448,31 @@ TEST(QpBoundaryRefusals, SsnSolveRefusesEveryIllFormedInput) {
         row.mutate(c);
         expect_refusal([&] { ssn_solve(c); }, "SsnEngine::solve", row.expect);
     }
+}
+
+// A REFUSED CALL LEAVES THE ENGINE AS IT WAS: every check runs before the engine writes its
+// state, so the solve after a refusal is the solve without it, bit for bit.
+TEST(QpBoundaryRefusals, SsnRefusalLeavesTheEngineUnchanged) {
+    const SsnCase good;
+    SsnEngine fresh(good.opts, 0, hven::linear::DensePolicy::kNever);
+    SsnResult expected;
+    fresh.solve(good.qp, good.start, good.sopts, good.ov, &expected);
+
+    SsnEngine refused(good.opts, 0, hven::linear::DensePolicy::kNever);
+    SsnResult out;
+    QpSolveOverrides huge = good.ov;
+    huge.primal_regularization = kInf; // refused after the overrides' own NaN check
+    EXPECT_THROW(refused.solve(good.qp, good.start, good.sopts, huge, &out), std::invalid_argument);
+    SsnStart bad_start = good.start;
+    bad_start.x = Vec::Constant(good.qp.n(), kNaN); // refused by the start check
+    EXPECT_THROW(refused.solve(good.qp, bad_start, good.sopts, good.ov, &out),
+                 std::invalid_argument);
+    refused.solve(good.qp, good.start, good.sopts, good.ov, &out);
+    EXPECT_EQ(out.status, expected.status);
+    EXPECT_EQ(out.x, expected.x);
+    EXPECT_EQ(out.lambda_e, expected.lambda_e);
+    EXPECT_EQ(out.lambda_i, expected.lambda_i);
+    EXPECT_EQ(out.factorizations, expected.factorizations);
 }
 
 TEST(QpBoundaryRefusals, SsnSolveAcceptsEveryLegalInput) {

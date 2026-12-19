@@ -363,13 +363,13 @@ void validate_overrides(const QpSolveOverrides &ov) {
     if (std::isnan(ov.trust_region_radius) ||
         (ov.trust_region_radius < 0.0 && !std::isinf(ov.trust_region_radius))) {
         throw std::invalid_argument(fmt::format(
-            "IpqpEngine::solve: SolveOverrides::trust_region_radius ({}) must be the +inf "
+            "IpqpEngine::solve: QpSolveOverrides.trust_region_radius ({}) must be the +inf "
             "sentinel or >= 0",
             ov.trust_region_radius));
     }
     if (std::isnan(ov.primal_regularization) || std::isnan(ov.dual_regularization)) {
-        throw std::invalid_argument(
-            "IpqpEngine::solve: SolveOverrides::primal_regularization/dual_mu must not be NaN");
+        throw std::invalid_argument("IpqpEngine::solve: QpSolveOverrides.primal_regularization and "
+                                    "dual_regularization must not be NaN");
     }
 }
 

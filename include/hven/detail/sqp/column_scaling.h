@@ -63,9 +63,13 @@
 // the factors (over columns that carry data) is at least the threshold. Below it the
 // solve is the unscaled solve plus the rule's one Jacobian probe (`evals_values`).
 //
-// OVERFLOW. Exactness holds barring overflow: a finite bound with
-// |l_j| / d_j > DBL_MAX (|l_j| beyond about 1.8e308 / factor_limit) maps to an
-// infinite one, i.e. that bound is dropped in x~.
+// OVERFLOW. A finite bound with |l_j| / d_j > DBL_MAX (|l_j| beyond about 1.8e308 /
+// factor_limit) would map to an infinite one: dropped for a negative lower or a positive
+// upper bound, and on the wrong side -- a bound no point satisfies -- for a positive lower
+// or a negative upper one; a start point the same size would map to a non-finite one. The
+// driver therefore installs no factor set under which a finite bound or the start point
+// leaves the double range (SqpSolver's solve_column_scaled): such a solve runs unscaled, so
+// exactness holds for every installed set. ColumnScaledModel itself still divides as stated.
 //
 // WHAT IS SCALED IN UNITS OF WHAT -- the contract the driver keeps
 // (sqp/sqp_solver.h, SqpSolver::solve_column_scaled):

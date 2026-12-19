@@ -836,6 +836,7 @@ QpProblem AssemblyEvalSeam::build_subproblem(const NlpEval &ev, const Vec &x, co
 
     qp.lower = lower_ - x;
     qp.upper = upper_ - x;
+    detail::clamp_shifted_box(qp.lower, qp.upper);
     qp.infinite_bound = kSubproblemInfiniteBound;
     return qp;
 }
@@ -885,6 +886,7 @@ QpProblem AssemblyEvalSeam::build_subproblem_without_hessian(const NlpEval &ev, 
 
     qp.lower = lower_ - x;
     qp.upper = upper_ - x;
+    detail::clamp_shifted_box(qp.lower, qp.upper);
     qp.infinite_bound = kSubproblemInfiniteBound;
     return qp;
 }

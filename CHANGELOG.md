@@ -19,11 +19,25 @@ reads the first level-2 heading as the release's version. At the release it beco
   and positive; an infinite primal or dual regularization; and, for the active-set solver, a Schur
   condition ceiling that is not finite and at least 1, a negative Schur border dimension, or an
   out-of-range working-set algebra. The SSN solver also refuses an infinite `fb_tol` (which
-  certified any start point) or `prox_sigma_init`. Every refused value was already outside the
-  option's documented range or produced no usable answer. Absent bounds (infinite or beyond
-  `infinite_bound`), fixed variables and crossed finite bounds are still accepted. The SQP solver
-  is unaffected: it validates its options and checks each subproblem's data before calling a QP
-  solver.
+  certified any start point) or `prox_sigma_init`, and a negative or NaN stored
+  `primal_regularization` or `dual_regularization` (its own options, not only the per-call
+  overrides). Every refused value was already outside the option's documented range or produced no
+  usable answer. Absent bounds (infinite or beyond `infinite_bound`), fixed variables and crossed
+  finite bounds are still accepted. Messages about a per-call override name it
+  `QpSolveOverrides.<field>` in all three solvers, and a refusal inside
+  `QpEngine::refine_on_face` names that function; it refuses bad options before it reads the
+  face it is given. A refused SSN call leaves the solver as it was.
+
+  The SQP solver does not reach these refusals. It validates its options before the first major
+  iteration, never passes a QP solver a warm-start point (it zeroes the remembered step and starts
+  the SSN solver cold in any block of a remembered answer that is not finite), and checks every
+  subproblem it builds before it calls a QP solver: the major iteration's subproblem (and, under
+  the quasi-Newton Hessian, the lifted problem the QP solver actually receives), each elastic rung,
+  and each second-order correction. A major subproblem that fails the check ends the solve with
+  status `kNumericalError` naming the first bad entry, or rolls back to the last good iterate where
+  the solver already does that for a non-finite subproblem; a failed elastic rung or correction is
+  treated as that QP solve failing numerically, and the solver takes the route it already takes for
+  that failure (see the SQP section).
 
 - **Fixed: the active-set QP solver's face re-solves no longer move a variable out of its bounds.**
   The re-solves on the final working set (the refinement before an inertia verdict, the terminal
@@ -51,6 +65,36 @@ reads the first level-2 heading as the release's version. At the release it beco
   factor of the SSN engine's own tolerance; see [known-limitations.md](docs/known-limitations.md), item 19.
 
 #### SQP
+
+- **Fixed: a subproblem the SQP solver derives from finite data but whose values leave the double
+  range no longer makes `SqpSolver::solve` throw.** With the QP solvers' new value checks, a model
+  whose constraint is near the largest double at some iterate could make an elastic rung's penalty
+  gradient (the penalty times the constraint violation) or a second-order correction's right-hand
+  side overflow to infinity, and the QP solver's refusal escaped `SqpSolver::solve` as
+  `std::invalid_argument`. Each of these subproblems is now checked before the QP solve; one that
+  fails is a failed QP solve (`kNumericalError`): a failed elastic rung ends the elastic ladder as
+  any failed rung does, and a failed correction is rejected like any other. In 0.2.1 such
+  subproblems were passed to the QP solver unchecked.
+
+- **Fixed: a start point far outside a variable's bounds no longer gives a subproblem bound of
+  +inf.** With `project_start_point` off, a start point outside a bound by more than the double
+  range shifted that bound to an infinity of the wrong sign (a lower bound of +inf), which the QP
+  solvers now refuse. The shifted bound is held at the largest double instead; no trust region
+  lets a step reach it either way, and the solve goes on as in 0.2.1.
+
+- **Changed: the SQP solver refuses a variable fixed at an infinity.** A variable whose lower and
+  upper bounds are both +inf (or both -inf) describes no point. The interior-point solver already
+  refused it; `SqpSolver::solve` now throws `std::invalid_argument` naming the variable and its
+  bounds, before any evaluation. In 0.2.1 the SQP solver moved the start point onto the infinite
+  bound and returned `kNumericalError` ("non-finite Lagrangian gradient at the start point").
+
+- **Fixed: column scaling is not installed when it would push a bound or the start point out of
+  the double range.** Column scaling divides each variable's bounds and start value by its factor.
+  A factor below 1 applied to a finite bound or start value near the largest double gave an
+  infinity: a positive lower bound became +inf, which the QP solvers now refuse, and a start value
+  became infinite, which ended the solve with `kNumericalError`. When any of these would happen the
+  solve now runs unscaled, as with `column_scaling` off; `SqpResult::scaling.columns_active`
+  reports it.
 
 - **Fixed: the SQP solver no longer evaluates, accepts or returns a point outside the variable
   bounds.** Each trial point was the current point plus the step the QP subproblem returned, and
