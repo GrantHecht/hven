@@ -592,8 +592,14 @@ class IpqpEngine {
     ///                  VALIDATED here and then deliberately unused.
     ///
     /// @throws std::invalid_argument for CALLER errors -- a malformed
-    ///         `QpProblem`, an out-of-range `IpqpOptions` or `QpSolveOverrides`
-    ///         field, a seed whose blocks are wrongly sized or non-finite. A
+    ///         `QpProblem` (`validate`'s shapes, `validate_values`' values: a non-finite
+    ///         H/Ae/Ai/g/be/bi entry, a NaN bound, a lower bound at +inf or an upper one at
+    ///         -inf), a `QpOptions::feasibility_tol` or `optimality_tol` that is not finite
+    ///         and > 0 (the two `QpOptions` fields this tier reads), an out-of-range
+    ///         `IpqpOptions` or `QpSolveOverrides` field, a seed whose blocks are wrongly
+    ///         sized or non-finite. Legal: absent bounds; a fixed variable or crossed finite
+    ///         bounds leave a box of zero width, which is a decline (`declined_pinned`), not
+    ///         a refusal. A
     ///         solve that cannot make progress reports a status and an `IpqpEscape` and does
     ///         NOT throw; that separation is `SsnEngine::solve`'s and is kept exactly.
     IpqpResult solve(const QpProblem &qp, const IpqpSeed *seed, const IpqpOptions &iopts,

@@ -33,6 +33,13 @@ struct QpEngineTestAccess {
         return QpEngine::convex_overrules_wrong_inertia(qp, ws, x, lambda_e, lambda_i, counters,
                                                         opts, verdict);
     }
+    // The row tolerance, read directly: its cap on the dual-regularization footprint is a
+    // property of the function, and the solve entry no longer admits the infinite dual
+    // regularization that used to exercise it end to end.
+    static double row_tolerance(const QpEngine &eng, double row_scale, double lambda,
+                                const QpOptions &opts) {
+        return eng.row_tolerance(row_scale, lambda, opts);
+    }
     // The Farkas row-half verifier, read directly (the add-site's second reading and the terminal
     // classification's candidate check).
     static bool farkas_certifies(const QpEngine &eng, const QpProblem &qp, const Vec &x,

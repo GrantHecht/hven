@@ -807,7 +807,20 @@ IpqpResult IpqpEngine::solve(const QpProblem &qp, const IpqpSeed *seed, const Ip
                              const QpSolveOverrides &overrides) {
     // --- boundary validation (CLAUDE.md section 4) -------------------------
     qp.validate();
+    qp.validate_values("IpqpEngine::solve");
     validate_overrides(overrides);
+    // THE TWO QpOptions FIELDS THIS TIER READS (the certificate's tolerances), on their documented
+    // domain: finite and > 0, each in the negated form so NaN is refused.
+    if (!(opts_.feasibility_tol > 0.0) || std::isinf(opts_.feasibility_tol)) {
+        throw std::invalid_argument(
+            fmt::format("IpqpEngine::solve: QpOptions.feasibility_tol ({}) must be finite and > 0",
+                        opts_.feasibility_tol));
+    }
+    if (!(opts_.optimality_tol > 0.0) || std::isinf(opts_.optimality_tol)) {
+        throw std::invalid_argument(
+            fmt::format("IpqpEngine::solve: QpOptions.optimality_tol ({}) must be finite and > 0",
+                        opts_.optimality_tol));
+    }
     {
         // THE SAME CODE THE DRIVER RUNS, not a second copy of the rules: `validate(IpqpOptions)`
         // owns every IpqpOptions band, and this engine is reachable without a driver.

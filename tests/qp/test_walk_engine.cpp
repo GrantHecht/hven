@@ -12,6 +12,7 @@
 #include <hven/detail/qp/walk/walk_engine.h>
 
 #include "qp/support/dense_oracle.h"
+#include "qp/support/qp_engine_ordinary_access.h"
 
 using namespace hven;
 using namespace hven::detail;
@@ -969,38 +970,36 @@ TEST(QpEngine, T6bObjectiveInflatedMultiplierBehavesTheSameInBothAlgebras) {
     }
 }
 
-TEST(QpEngine, T6bANonFiniteDualMuLeavesTheRowToleranceFinite) {
-    // `dual_mu` is validated against NaN and negatives but +inf is a legal setting the SQP
-    // driver branches on, and `row_tolerance`'s CAP is what keeps the tolerance finite there
-    // (at lambda == 0 the resulting NaN loses to feas_tol*row_scale in the max).
-    //
-    // Regression guard for any future absorbency that multiplies by dual_mu without a cap: an
-    // infinite tolerance makes kInfeasible unreachable engine-wide, silently and totally.
+TEST(QpEngine, T6bAnInfiniteDualMuIsRefusedAndTheRowToleranceStaysFinite) {
+    // `dual_regularization` = +inf is outside its documented domain (finite, >= 0) and the SQP
+    // driver's options validation refuses it; since 0.2.2 the walk's solve boundary refuses it
+    // too, for a stored value and for an override. Before, the walk accepted it, the infinite
+    // diagonal poisoned the factorization, and both problems below ended kNumericalError.
     QpOptions opts;
     opts.dual_regularization = std::numeric_limits<double>::infinity();
-    // MEASURED, and it is neither kInfeasible nor kOptimal on either: an infinite
-    // dual_mu poisons the factorization long before the classification. RE-DERIVED AT
-    // M7 W2 E4 FIX ROUND 2 (a declared mover): kIterationLimit -> kNumericalError on both.
-    // The walk used to exhaust its budget against a poisoned factor; E4's EQP-SITE
-    // RESIDUAL CHECK sees the poisoned answer immediately -- it does not solve its own
-    // system -- escalates the suspect ladder three rungs, and a non-finite answer then
-    // ends the solve at the finite iterate it stands on. An honest early exit in place
-    // of a budget grind, and strictly the better of the two.
-    //
-    // WHAT THIS TEST PINS IS UNCHANGED AND IS ASSERTED AS SUCH: neither problem is
-    // CERTIFIED. An uncapped `dual_mu * |lambda|` absorbency would make kInfeasible
-    // unreachable engine-wide; an infinite tolerance must not turn either of these two
-    // genuinely infeasible problems into a claim.
-    const QpSolution eq =
-        QpEngine(opts, 0, hven::linear::DensePolicy::kNever, hven::detail::QpExperimental{})
-            .solve(inconsistent_equalities_qp());
-    const QpSolution bx =
-        QpEngine(opts, 0, hven::linear::DensePolicy::kNever, hven::detail::QpExperimental{})
-            .solve(infeasible_bounds_qp());
-    EXPECT_EQ(eq.status, QpStatus::kNumericalError);
-    EXPECT_EQ(bx.status, QpStatus::kNumericalError);
-    EXPECT_FALSE(eq.farkas.present) << "an infinite row tolerance must certify nothing";
-    EXPECT_FALSE(bx.farkas.present) << "an infinite row tolerance must certify nothing";
+    for (const QpProblem &qp : {inconsistent_equalities_qp(), infeasible_bounds_qp()}) {
+        EXPECT_THROW((void)QpEngine(opts, 0, hven::linear::DensePolicy::kNever,
+                                    hven::detail::QpExperimental{})
+                         .solve(qp),
+                     std::invalid_argument);
+        hven::detail::QpSolveOverrides ov;
+        ov.dual_regularization = std::numeric_limits<double>::infinity();
+        EXPECT_THROW((void)QpEngine(QpOptions{}, 0, hven::linear::DensePolicy::kNever,
+                                    hven::detail::QpExperimental{})
+                         .solve(qp, ov),
+                     std::invalid_argument);
+    }
+    // THE CAP THIS TEST WAS WRITTEN FOR, pinned on the function itself: an uncapped
+    // `dual_mu * |lambda|` absorbency would make the row tolerance infinite and kInfeasible
+    // unreachable engine-wide. Even at an infinite dual_mu it stays finite (at lambda == 0 the NaN
+    // product loses to feas_tol * row_scale in the max).
+    const QpEngine eng(QpOptions{}, 0, hven::linear::DensePolicy::kNever,
+                       hven::detail::QpExperimental{});
+    for (const double lambda : {0.0, 1.0, 1e300}) {
+        EXPECT_TRUE(
+            std::isfinite(hven::detail::QpEngineTestAccess::row_tolerance(eng, 1.0, lambda, opts)))
+            << "lambda = " << lambda;
+    }
 }
 
 TEST(QpEngine, LargeButLegitimateSolutionsAreOptimalNotNumericalError) {

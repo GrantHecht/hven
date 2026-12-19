@@ -96,7 +96,7 @@ struct QpOptions {
     ///
     /// Primal regularization magnitude, baked onto the regularized diagonal of
     /// K0 by assemble_kkt_core: thickens the (1,1) block so the solved system
-    /// is formally strictly convex. >= 0 and never NaN; 0 is a REAL SETTING
+    /// is formally strictly convex. Finite and >= 0; 0 is a REAL SETTING
     /// ("no regularization on this block"), not a sentinel.
     ///
     /// Not free: its price is a footprint on what the solve can claim
@@ -116,7 +116,8 @@ struct QpOptions {
     /// Validated at solve start (QpEngine::solve throws std::invalid_argument
     /// otherwise): a NaN burned the entire minor budget returning a NaN
     /// iterate; a negative produced spurious failures up to a confident
-    /// kInfeasible on a feasible subproblem.
+    /// kInfeasible on a feasible subproblem; +inf put an infinite diagonal in the
+    /// KKT matrix.
     double primal_regularization = 1e-8;
 
     /// Dual regularization magnitude on the (2,2) block, so an over-determined working set stays
@@ -132,10 +133,11 @@ struct QpOptions {
     /// serves. Loosening it weakens the QP's certificates (and the SQP's acceptance bound for an
     /// inexact answer, max(certificate tolerance, 0.1 x the SQP tolerance)); the NLP's claims stay
     /// guarded by the NLP test, its dual-sign conjunct included. Not validated against the SQP
-    /// tolerances and not derived from them.
+    /// tolerances and not derived from them. Finite and > 0: a QP solve refuses any other value.
     double feasibility_tol = 1e-9;
     /// The QP's own optimality tolerance. The certificate reads stationarity and multiplier signs
-    /// at 10x it; the same note as `qp.feasibility_tol` applies.
+    /// at 10x it; the same note as `qp.feasibility_tol` applies. Finite and > 0: a QP solve refuses
+    /// any other value.
     double optimality_tol = 1e-9;
 
     /// Minor-iteration cap for one QP solve. Unset derives the cap from the subproblem's size; an
@@ -154,9 +156,10 @@ struct QpOptions {
     /// subproblems that were going to finish.
     std::optional<Index> max_iterations;
     /// Largest Schur-complement border the walk admits before it refactorizes. 0 refactorizes on
-    /// every working-set change.
+    /// every working-set change. >= 0: the walk refuses a negative value.
     Index max_schur_border_dimension = 128;
-    /// Ceiling on the Schur border's condition estimate; beyond it the walk refactorizes.
+    /// Ceiling on the Schur border's condition estimate; beyond it the walk refactorizes. Finite
+    /// and >= 1: the walk refuses any other value.
     double schur_condition_max = 1e9;
     /// How the walk updates its factorization when the working set changes.
     QpWorkingSetAlgebra working_set_algebra = QpWorkingSetAlgebra::kSchurBorder;

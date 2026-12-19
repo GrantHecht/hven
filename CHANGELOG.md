@@ -7,6 +7,24 @@ reads the first level-2 heading as the release's version. At the release it beco
 
 #### QP
 
+- **Changed: the QP solvers refuse non-finite problem data and out-of-range options when called
+  directly.** The active-set, SSN and interior-point QP solvers (`detail::QpEngine`,
+  `detail::SsnEngine`, `detail::IpqpEngine`) checked a problem's shapes but not its values, so a
+  caller passing NaN or infinity got a garbage answer, a NaN iterate or a solve that ran to its
+  iteration cap. Each now throws `std::invalid_argument`, naming the argument, the index and the
+  value, for: a non-finite entry in the Hessian, either constraint matrix, the gradient or either
+  right-hand side; a NaN bound, a lower bound at +inf or an upper bound at -inf; a non-finite
+  entry in a warm start's point (and, for the SSN solver, its multipliers), or a bound-state hint
+  that is not one of the enumerators; a QP feasibility or optimality tolerance that is not finite
+  and positive; an infinite primal or dual regularization; and, for the active-set solver, a Schur
+  condition ceiling that is not finite and at least 1, a negative Schur border dimension, or an
+  out-of-range working-set algebra. The SSN solver also refuses an infinite `fb_tol` (which
+  certified any start point) or `prox_sigma_init`. Every refused value was already outside the
+  option's documented range or produced no usable answer. Absent bounds (infinite or beyond
+  `infinite_bound`), fixed variables and crossed finite bounds are still accepted. The SQP solver
+  is unaffected: it validates its options and checks each subproblem's data before calling a QP
+  solver.
+
 - **Fixed: the active-set QP solver's face re-solves no longer move a variable out of its bounds.**
   The re-solves on the final working set (the refinement before an inertia verdict, the terminal
   refinement without regularization, and the re-solve the optimality certificate runs) moved the

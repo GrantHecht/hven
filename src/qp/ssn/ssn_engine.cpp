@@ -81,6 +81,7 @@ void SsnEngine::solve(const QpProblem &qp, const SsnStart &start, const SsnOptio
     // `*out` untouched.
     out->second_order = {};
     qp.validate();
+    qp.validate_values("SsnEngine::solve");
     validate_options(sopts);
     validate_overrides(overrides);
 
@@ -108,6 +109,23 @@ void SsnEngine::solve(const QpProblem &qp, const SsnStart &start, const SsnOptio
                                                         : overrides.primal_regularization;
     base_mu_ = overrides.dual_regularization < 0.0 ? opts_.dual_regularization
                                                    : overrides.dual_regularization;
+    // THE RESOLVED PAIR, on QpOptions' own domain (finite, >= 0): the stored field a sentinel
+    // override selects is not otherwise checked here, and +inf passes the overrides' NaN test.
+    // Both enter the Newton matrix's diagonal.
+    if (!(base_delta_ >= 0.0) || std::isinf(base_delta_)) {
+        throw std::invalid_argument(fmt::format(
+            "SsnEngine::solve: the primal regularization must be finite and >= 0 -- got {} from {}",
+            base_delta_,
+            overrides.primal_regularization < 0.0 ? "QpOptions.primal_regularization"
+                                                  : "overrides.primal_regularization"));
+    }
+    if (!(base_mu_ >= 0.0) || std::isinf(base_mu_)) {
+        throw std::invalid_argument(fmt::format(
+            "SsnEngine::solve: the dual regularization must be finite and >= 0 -- got {} from {}",
+            base_mu_,
+            overrides.dual_regularization < 0.0 ? "QpOptions.dual_regularization"
+                                                : "overrides.dual_regularization"));
+    }
     const bool guarded = sopts.safeguards == SsnSafeguards::kFull;
     prox_sigma_ = guarded ? sopts.prox_sigma_init : 0.0;
     // The ladder's OWN monotone state, which is `prox_sigma_` exactly
@@ -1025,13 +1043,16 @@ void SsnEngine::validate_options(const SsnOptions &s) {
         throw std::invalid_argument(
             fmt::format("SsnEngine::solve: soft_budget must be >= 0, got {}", s.soft_budget));
     }
-    if (!(s.fb_tol > 0.0)) {
+    // +inf is refused too: an infinite fb_tol certifies the start point whatever it is, and an
+    // infinite prox_sigma_init puts an infinite term on the Newton matrix's diagonal.
+    if (!(s.fb_tol > 0.0) || std::isinf(s.fb_tol)) {
         throw std::invalid_argument(
-            fmt::format("SsnEngine::solve: fb_tol must be > 0, got {}", s.fb_tol));
+            fmt::format("SsnEngine::solve: fb_tol must be finite and > 0, got {}", s.fb_tol));
     }
-    if (!(s.prox_sigma_init >= 0.0)) {
-        throw std::invalid_argument(fmt::format(
-            "SsnEngine::solve: prox_sigma_init must be >= 0, got {}", s.prox_sigma_init));
+    if (!(s.prox_sigma_init >= 0.0) || std::isinf(s.prox_sigma_init)) {
+        throw std::invalid_argument(
+            fmt::format("SsnEngine::solve: prox_sigma_init must be finite and >= 0, got {}",
+                        s.prox_sigma_init));
     }
     // The upper bound is 1 EXCLUSIVE, and it is a real boundary:
     // |alpha - beta| = 1 at a strictly active or strictly inactive row, so
@@ -1082,6 +1103,12 @@ void SsnEngine::validate_start(const QpProblem &qp, const SsnStart &start) const
     check_size(start.slacks, qp.mi(), "slacks");
     check_size(start.prox_center_x, qp.n(), "prox_center_x");
     check_size(start.prox_center_lambda, qp.me() + qp.mi(), "prox_center_lambda");
+    // THE BLOCKS THE ITERATION READS are finite (the residual and the Newton matrix are formed
+    // from them); slacks and the proximal centres are never read, so only their size is checked.
+    check_finite(start.x, "x");
+    check_finite(start.lambda_e, "lambda_e");
+    check_finite(start.lambda_i, "lambda_i");
+    check_finite(start.z, "z");
     const SsnActivityHint &h = start.activity_hint;
     if (!h.ineq.empty() && static_cast<Index>(h.ineq.size()) != qp.mi()) {
         throw std::invalid_argument(
@@ -1094,6 +1121,16 @@ void SsnEngine::validate_start(const QpProblem &qp, const SsnStart &start) const
             fmt::format("SsnEngine::solve: activity_hint.bounds has size {}, expected {} "
                         "(= qp.n()) or 0",
                         h.bounds.size(), qp.n()));
+    }
+    detail::validate_bound_states(h.bounds, "SsnEngine::solve: start.activity_hint.bounds");
+}
+
+void SsnEngine::check_finite(const Vec &v, const char *what) {
+    for (Index i = 0; i < v.size(); ++i) {
+        if (!std::isfinite(v(i))) {
+            throw std::invalid_argument(
+                fmt::format("SsnEngine::solve: start.{}({}) = {} is not finite", what, i, v(i)));
+        }
     }
 }
 

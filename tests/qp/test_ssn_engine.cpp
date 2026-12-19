@@ -1890,8 +1890,10 @@ TEST(SsnEngineLocal, HardBudgetStopsWithABudgetEscape) {
 
 // A Newton step that comes back non-finite is REPORTED, not thrown: solver
 // outcomes come back as a status, only caller errors throw. The trigger here
-// is a non-finite objective gradient, which is the one route to this branch
-// that is deterministic on both backends -- an exactly singular K is NOT, since
+// is a gradient H x + g that overflows from finite data (a finite start at
+// 1e308 against g = 1e308): non-finite problem data and a non-finite start are
+// caller errors the entry refuses, so overflow is the deterministic route to
+// this branch on both backends -- an exactly singular K is NOT, since
 // Pardiso answers a zero pivot by PERTURBING it (the factorization
 // evidence's perturbed-pivot count) and returning a finite, meaningless step rather than
 // an error, which this file verified directly on three rank-deficient and
@@ -1901,7 +1903,7 @@ TEST(SsnEngineLocal, NonFiniteStepIsReportedNotThrown) {
     qp.H =
         Eigen::MatrixXd::Identity(2, 2).triangularView<Eigen::Upper>().toDenseMatrix().sparseView();
     qp.g = Vec(2);
-    qp.g << std::numeric_limits<double>::infinity(), 1.0;
+    qp.g << 1e308, 1.0;
     qp.Ae.resize(0, 2);
     qp.be = Vec(0);
     qp.Ai.resize(0, 2);
@@ -1911,7 +1913,10 @@ TEST(SsnEngineLocal, NonFiniteStepIsReportedNotThrown) {
 
     SsnEngine engine(default_opts(), 0, hven::linear::DensePolicy::kNever);
     SsnResult res;
-    ASSERT_NO_THROW(engine.solve(qp, SsnStart{}, SsnOptions{}, &res));
+    SsnStart start;
+    start.x = Vec::Zero(2);
+    start.x(0) = 1e308;
+    ASSERT_NO_THROW(engine.solve(qp, start, SsnOptions{}, &res));
     EXPECT_EQ(res.status, QpStatus::kNumericalError);
     EXPECT_EQ(res.escape_reason, SsnEscape::kSingular);
     EXPECT_FALSE(res.escape_detail.empty());

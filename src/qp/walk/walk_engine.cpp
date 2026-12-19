@@ -239,6 +239,7 @@ QpStatus QpEngine::refine_on_face(const QpProblem &qp_in, const QpSolution &face
     out.second_order = {};
 
     qp_in.validate();
+    qp_in.validate_values("QpEngine::refine_on_face");
     const Index n = qp_in.n();
     const Index me = qp_in.me();
     const Index mi = qp_in.mi();
@@ -611,6 +612,36 @@ QpOptions QpEngine::resolve_effective_options(const QpOptions &opts,
             "or >= 0 (qp_types.h) -- got {}",
             overrides.row_accuracy_eq_rows));
     }
+    // THE REST OF THE OPTIONS THE WALK READS, on their documented domains (qp_options_fields.h):
+    // each in the negated form, so NaN is refused. The SQP driver's options validation enforces
+    // the same domains on its own QpOptions before any engine is built.
+    if (!(opts.feasibility_tol > 0.0) || std::isinf(opts.feasibility_tol)) {
+        throw std::invalid_argument(fmt::format(
+            "QpEngine::solve: QpOptions.feasibility_tol must be finite and > 0 -- got {}",
+            opts.feasibility_tol));
+    }
+    if (!(opts.optimality_tol > 0.0) || std::isinf(opts.optimality_tol)) {
+        throw std::invalid_argument(fmt::format(
+            "QpEngine::solve: QpOptions.optimality_tol must be finite and > 0 -- got {}",
+            opts.optimality_tol));
+    }
+    if (!(opts.schur_condition_max >= 1.0) || std::isinf(opts.schur_condition_max)) {
+        throw std::invalid_argument(fmt::format(
+            "QpEngine::solve: QpOptions.schur_condition_max must be finite and >= 1 -- got {}",
+            opts.schur_condition_max));
+    }
+    if (opts.max_schur_border_dimension < 0) {
+        throw std::invalid_argument(fmt::format(
+            "QpEngine::solve: QpOptions.max_schur_border_dimension must be >= 0 -- got {}",
+            opts.max_schur_border_dimension));
+    }
+    if (opts.working_set_algebra != QpWorkingSetAlgebra::kRefactorize &&
+        opts.working_set_algebra != QpWorkingSetAlgebra::kSchurBorder) {
+        throw std::invalid_argument(fmt::format(
+            "QpEngine::solve: QpOptions.working_set_algebra ({}) is not a QpWorkingSetAlgebra "
+            "enumerator",
+            static_cast<long long>(opts.working_set_algebra)));
+    }
     QpOptions eff = opts;
     eff.trust_region_radius = std::isfinite(overrides.trust_region_radius)
                                   ? overrides.trust_region_radius
@@ -620,6 +651,23 @@ QpOptions QpEngine::resolve_effective_options(const QpOptions &opts,
                                     : opts.primal_regularization;
     eff.dual_regularization = overrides.dual_regularization >= 0.0 ? overrides.dual_regularization
                                                                    : opts.dual_regularization;
+    // THE EFFECTIVE REGULARIZATION IS FINITE: +inf passes every >= 0 test above and would put an
+    // infinite diagonal in the KKT matrix. Read on the resolved value, so the message names the
+    // field that supplied it.
+    if (std::isinf(eff.primal_regularization)) {
+        throw std::invalid_argument(fmt::format(
+            "QpEngine::solve: the primal regularization must be finite -- got {} from {}",
+            eff.primal_regularization,
+            overrides.primal_regularization >= 0.0 ? "SolveOverrides.primal_regularization"
+                                                   : "QpOptions.primal_regularization"));
+    }
+    if (std::isinf(eff.dual_regularization)) {
+        throw std::invalid_argument(
+            fmt::format("QpEngine::solve: the dual regularization must be finite -- got {} from {}",
+                        eff.dual_regularization,
+                        overrides.dual_regularization >= 0.0 ? "SolveOverrides.dual_regularization"
+                                                             : "QpOptions.dual_regularization"));
+    }
     return eff;
 }
 
@@ -736,6 +784,24 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
     QpOptions eff_opts = resolve_effective_options(opts_, overrides);
 
     qp_in.validate();
+    // THE VALUES AND THE SEED, refused at the boundary (CLAUDE.md section 4): a non-finite entry
+    // reaches the dense factor or the ratio test as NaN arithmetic, and a non-finite seed point
+    // survives start_center's clamp. A seed block whose size does not match is not read (a cold
+    // start for that block, as before), so it is checked only where it is read.
+    qp_in.validate_values("QpEngine::solve");
+    if (seed != nullptr) {
+        if (seed->x.size() == qp_in.n() && !seed->x.allFinite()) {
+            Index bad = 0;
+            while (std::isfinite(seed->x(bad))) {
+                ++bad;
+            }
+            throw std::invalid_argument(
+                fmt::format("QpEngine::solve: seed.x({}) = {} is not finite", bad, seed->x(bad)));
+        }
+        if (static_cast<Index>(seed->bound_state.size()) == qp_in.n()) {
+            detail::validate_bound_states(seed->bound_state, "QpEngine::solve: seed.bound_state");
+        }
+    }
     const Index n = qp_in.n();
     const Index me = qp_in.me();
     const Index mi = qp_in.mi();

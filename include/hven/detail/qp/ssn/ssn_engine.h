@@ -745,10 +745,20 @@ class SsnEngine {
     // Solve `qp` from `start`. `out` must be non-null and is fully overwritten.
     //
     // Throws std::invalid_argument for a null `out`, a malformed QpProblem
-    // (qp.validate()'s own diagnostics), a wrongly sized start/hint vector, or
-    // an out-of-range SsnOptions field -- i.e. for caller errors, which are
+    // (qp.validate()'s shapes and qp.validate_values()'s values: a non-finite
+    // H/Ae/Ai/g/be/bi entry, a NaN bound, a lower bound at +inf or an upper one
+    // at -inf), a wrongly sized start/hint vector, a non-finite entry in the
+    // start blocks the iteration reads (x, lambda_e, lambda_i, z, box_center), an
+    // activity_hint.bounds entry that is not a BoundState enumerator, an
+    // out-of-range SsnOptions field (fb_tol and prox_sigma_init finite too), or a
+    // resolved regularization (the override when given, else QpOptions') that is
+    // not finite and >= 0 -- i.e. for caller errors, which are
     // distinguished from SOLVER outcomes: a solve that cannot make progress
-    // reports a status and an SsnEscape and does not throw.
+    // reports a status and an SsnEscape and does not throw. Legal: absent bounds,
+    // fixed variables, crossed finite bounds; the slacks and proximal-centre
+    // blocks are never read, so only their sizes are checked. The SQP driver's own
+    // calls satisfy every check (its options validation and its subproblem
+    // finiteness screen).
     //
     // This overload forwards a default-constructed QpSolveOverrides, which
     // resolves to every opts_ value unchanged, so it is BYTE-IDENTICAL to
@@ -823,6 +833,8 @@ class SsnEngine {
     void validate_start(const QpProblem &qp, const SsnStart &start) const;
 
     static void check_size(const Vec &v, Index want, const char *what);
+
+    static void check_finite(const Vec &v, const char *what);
 
     static Vec seed_vector(const Vec &v, Index want, const char *);
 

@@ -85,6 +85,7 @@ target_sources(hven PRIVATE
     qp/ipqp/ipqp_kkt_layout.cpp
     qp/ipqp/ipqp_options.cpp     # qp/qp_options.h: validate(const IpqpOptions &)
     qp/qp_dump_writer.cpp        # detail/qp/qp_dump_writer.h
+    qp/qp_problem.cpp            # detail/qp/qp_problem.h: QpProblem::validate_values
     qp/second_order_report.cpp   # detail/qp/second_order_report.h: the QP second-order report
     qp/ssn/ssn_engine.cpp
     qp/walk/exact_sum.cpp        # detail/qp/walk/exact_sum.h: strict-FP TU, see below
@@ -296,10 +297,11 @@ endif()
 # validate or construction; step 8 added core/experimental_counters.cpp, OUT of the PCH: the
 # counter store's by-id and by-name lookups, run per read, never on a solve's hot path; M8 S0 added
 # qp/second_order_report.cpp, OUT of the PCH: the QP second-order report's builders, one call per QP
-# answer). Every source since the 29th has stayed OUT of the PCH on the
+# answer; the 0.2.2 QP boundary validation added qp/qp_problem.cpp, OUT of the PCH on the
+# unmeasured-default footing: one O(nnz) value check per QP engine entry). Every source since the 29th has stayed OUT of the PCH on the
 # unmeasured-default footing; the per-source history is in docs/build.md, "History: the source
 # count".
-set(_hven_expected_source_count 74)
+set(_hven_expected_source_count 75)
 
 # Everything below runs DEFERRED, at the end of the directory scope that
 # defines the hven target, rather than here.

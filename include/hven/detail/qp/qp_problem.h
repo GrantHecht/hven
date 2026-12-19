@@ -149,7 +149,28 @@ struct QpProblem {
                 "QpProblem::validate: upper has size {}, expected {}", upper.size(), nn));
         }
     }
+
+    /// @brief Checks the VALUES of every block (validate() checks shapes; call it first):
+    /// every stored entry of H, Ae and Ai and every entry of g, be and bi is finite; no bound
+    /// is NaN; no lower bound is +inf and no upper bound is -inf (an infinite side describes no
+    /// interval on the wrong side, as the model layer's absent-bound rule refuses it).
+    /// Legal and not refused: an absent side at -inf/+inf or beyond infinite_bound, a fixed
+    /// variable (lower == upper), crossed finite bounds (lower > upper: the walk reports the box
+    /// kInfeasible and the interior-point tier declines it; no engine refuses it), explicit
+    /// zeros, and an uncompressed matrix. Eigen's own storage
+    /// invariants (sorted inner indices, no duplicate entries) are a precondition: every
+    /// matrix Eigen builds keeps them, and only a hand-made raw-storage map can break them.
+    /// One pass over the stored entries, O(nnz(H) + nnz(Ae) + nnz(Ai) + n + me + mi).
+    /// @param entry The public entry doing the check, named first in the message.
+    /// @throws std::invalid_argument naming the block, the index and the value.
+    void validate_values(const char *entry) const;
 };
+
+/// @brief The QP engines' boundary check on a warm start's bound-state hints: every entry one
+/// of BoundState's four enumerators. O(size).
+/// @param entry The public entry and argument, named first in the message.
+/// @throws std::invalid_argument naming the index and the value.
+void validate_bound_states(const std::vector<BoundState> &states, const char *entry);
 
 /// @brief The verified certificate behind the walk's no-admissible-member rule.
 /// c is Ai's row `blocker` (blocker_is_ineq) or e_blocker, s = sign, and

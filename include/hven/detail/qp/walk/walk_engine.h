@@ -1385,13 +1385,12 @@ inline InertiaVerdict inertia_verdict(const hven::linear::InertiaEvidence &e, In
 // STORED entry of H is exactly 0.0 off the diagonal and >= 0 on it: an exact proof,
 // with no tolerance and no factorization, that H is positive semidefinite on all of
 // R^n -- an LP is the case H == 0. A NaN entry fails. O(nnz(H)).
-// A +inf DIAGONAL entry PASSES (!(+inf >= 0.0) is false). Reachability: the SQP driver refuses a
-// non-finite subproblem before any QP engine runs (subproblem_data_finite, src/sqp/sqp_solver.cpp,
-// tested by TraceMessagesSqp.ANonFiniteSubproblemIsOneNonFiniteFailureLine and
-// ResumeNonfiniteHessian.ShippedDefaultsFailHonestly), but QpProblem::validate checks shapes only,
-// so a QpEngine handed a QpProblem directly can see one. Left as is (the engine decisions that read
-// it are not changed by a reporting task); the second-order report's basis
-// (detail::qp_convexity_basis) requires finiteness itself.
+// A +inf DIAGONAL entry PASSES (!(+inf >= 0.0) is false). Unreachable from an engine entry: the SQP
+// driver refuses a non-finite subproblem before any QP engine runs (subproblem_data_finite,
+// src/sqp/sqp_solver.cpp, tested by TraceMessagesSqp.ANonFiniteSubproblemIsOneNonFiniteFailureLine
+// and ResumeNonfiniteHessian.ShippedDefaultsFailHonestly), and every engine entry refuses one
+// handed to it directly (QpProblem::validate_values). The second-order report's basis
+// (detail::qp_convexity_basis) requires finiteness itself as well.
 inline bool hessian_is_nonneg_diagonal(const SpMatRM &H) {
     for (Index r = 0; r < H.outerSize(); ++r) {
         for (SpMatRM::InnerIterator it(H, r); it; ++it) {
@@ -2602,6 +2601,28 @@ class QpEngine {
     Index solve_counter() const noexcept { return solve_counter_; }
     void adopt_solve_counter(Index n) noexcept { solve_counter_ = n; }
 
+    // BOUNDARY VALIDATION (every solve() overload; refine_on_face the problem and options parts).
+    // Each throws std::invalid_argument, naming the argument, index and value, before any work:
+    //   - the problem: QpProblem::validate (shapes, H upper triangle, infinite_bound > 0) and
+    //     QpProblem::validate_values (every stored H/Ae/Ai entry and every g/be/bi entry finite;
+    //     no NaN bound, no lower bound at +inf, no upper bound at -inf);
+    //   - the options this engine reads, on their documented domains: feasibility_tol and
+    //     optimality_tol finite and > 0; schur_condition_max finite and >= 1;
+    //     max_schur_border_dimension >= 0; working_set_algebra an enumerator; max_iterations
+    //     empty or >= 1; trust_region_radius >= 0 or +inf; the EFFECTIVE primal and dual
+    //     regularization (the override when given, else the stored field) finite and >= 0;
+    //     QpSolveOverrides' own domains (qp_solve_overrides.h);
+    //   - the seed, where it is read: seed.x finite and seed.bound_state enumerators, each
+    //     checked only when its size matches the problem (a block of another size is not read:
+    //     a cold start for that block). The seed's multipliers are never read.
+    // LEGAL, not refused: absent sides (+-inf or beyond infinite_bound), a fixed variable, crossed
+    // finite bounds (the solve reports kInfeasible), explicit zeros and an uncompressed matrix.
+    // PRECONDITIONS, not checked: Eigen's own sparse-storage invariants (sorted inner indices, no
+    // duplicates), which only a hand-made raw-storage map can break. The SQP driver satisfies
+    // every check above on its own calls (its options validation, and subproblem_data_finite on
+    // each subproblem it builds), so they are redundant there; their cost is one pass over the
+    // stored entries per call.
+    //
     // Cold start from clamp(0, l, u) with an empty working set. Forwards a
     // default-constructed QpSolveOverrides, which resolves to every opts_
     // value unchanged -- see qp_types.h's QpSolveOverrides and the header
@@ -2697,6 +2718,12 @@ class QpEngine {
     // centred at `clamp(0, l, u)`, which holds today only because every seeding
     // site zeroes `seed.x` first. This function takes no centre parameter and
     // does NOT validate that assumption.
+    //
+    // Validation: the problem and the options as solve() validates them (BOUNDARY VALIDATION
+    // above), throwing std::invalid_argument. The FACE is not refused by a throw: a face of the
+    // wrong size or with a non-finite x is returned kNumericalError (the face is the caller's
+    // and unreadable, not malformed input to this call), an out-of-range bound_state entry reads
+    // as kFree, and a tr_active of the wrong size is not read.
     QpStatus refine_on_face(const QpProblem &qp_in, const QpSolution &face,
                             const QpSolveOverrides &overrides, QpSolution &out) const;
 
@@ -2715,6 +2742,9 @@ class QpEngine {
     // ratio past 1x returns kRowGrayDefer (the caller takes a gray return); without, it is
     // recorded in `row_gray` and the point holds. The HVEN_TESTING seams stay at the call site.
     // (ai_row_norm1 / ae_row_norm1: the rows' 1-norms, as worst_row_ratio's.)
+    // PRECONDITION, not validated: its inputs are a walk's own (a validated problem, an iterate,
+    // its working set and multipliers sized to the problem); it is a judge called at every
+    // would-be kOptimal exit, and a caller outside the walk owns that agreement.
     detail::TerminalGateVerdict
     terminal_certificate_gate(const QpProblem &qp, const WorkingSet &ws, const Vec &x,
                               const Vec &lambda_e, const Vec &lambda_i, const Vec &z,
