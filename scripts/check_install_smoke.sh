@@ -141,6 +141,15 @@ for h in experimental/option_list.h experimental/options.h solver/experimental_o
     }
 done
 echo "-- the experimental headers are installed"
+# The vendored sparse LU installs under hven's own archive name, so it cannot collide with a
+# separately installed lusol-cpp (liblusol.a) in the same prefix.
+lusol_found=$(find "${INSTALL_PREFIX}" -name 'libhven_lusol.a' | wc -l)
+lusol_upstream=$(find "${INSTALL_PREFIX}" -name 'liblusol.a' | wc -l)
+if [ "${lusol_found}" -ne 1 ] || [ "${lusol_upstream}" -ne 0 ]; then
+    echo "FAIL: expected exactly one libhven_lusol.a and no liblusol.a under ${INSTALL_PREFIX}" >&2
+    exit 1
+fi
+echo "-- the vendored LU installs as libhven_lusol.a"
 
 echo "== configuring the smoke consumer against the installed package"
 cmake -S "${HVEN_ROOT}/tests/install_smoke" -B "${SMOKE_BUILD_DIR}" -G Ninja \

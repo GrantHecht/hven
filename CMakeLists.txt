@@ -265,6 +265,10 @@ hven_strict_fp_target(lusol)
 # Keep its build-tree include directory only.
 set_property(TARGET lusol PROPERTY INTERFACE_INCLUDE_DIRECTORIES
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/dep/lusol-cpp/include>")
+# hven's copy installs as libhven_lusol.a, so it cannot collide with a separately installed
+# lusol-cpp (liblusol.a) in the same prefix. Only the archive's file name changes; the target
+# is still `lusol` and is exported as hven::lusol.
+set_target_properties(lusol PROPERTIES OUTPUT_NAME hven_lusol)
 
 # Set up external dependencies
 find_package(Threads REQUIRED)
@@ -697,7 +701,7 @@ install(TARGETS hven
     RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
 )
 
-# lusol-cpp's static library (liblusol.a), in the same export set: libhven.a's link interface
+# lusol-cpp's static library (libhven_lusol.a), in the same export set: libhven.a's link interface
 # names it, so install(EXPORT) requires it there, and hvenTargets.cmake defines it as
 # hven::lusol for that link line alone. Its headers are not installed (see the lusol-cpp block
 # above); its licence is in notices/.

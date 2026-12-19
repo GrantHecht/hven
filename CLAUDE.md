@@ -23,7 +23,7 @@ history is what the two exceptions below are about.
 - Public headers: `include/hven/`
 - CMake target: `hven::hven`, consumable either via `add_subdirectory`
   (tycho's mode) or as an installed CMake package: `cmake --install`
-  produces libhven.a and the vendored lusol-cpp's liblusol.a, the flattened
+  produces libhven.a and the vendored lusol-cpp's libhven_lusol.a, the flattened
   headers (hven's own plus its vendored Eigen/fmt), and `hvenConfig.cmake`/`hvenTargets.cmake` under
   `<prefix>/lib/cmake/hven` (or `lib64/` on Linux via GNUInstallDirs), so `find_package(hven)` +
   `target_link_libraries(app hven::hven)` works against an install tree.

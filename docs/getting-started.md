@@ -43,7 +43,7 @@ cmake --install build --prefix <prefix>
 ```
 
 The configure step prints which backend it found. The install puts
-`libhven.a` and `liblusol.a` (the vendored sparse LU, which `libhven.a`
+`libhven.a` and `libhven_lusol.a` (the vendored sparse LU, which `libhven.a`
 links), the headers (hven's own, plus the vendored Eigen and fmt it needs) and
 the CMake package files under `<prefix>/lib64/cmake/hven` (or
 `lib/cmake/hven`, depending on your platform's `GNUInstallDirs`).

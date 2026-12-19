@@ -93,7 +93,7 @@ cmake --build --preset linux-clang-release
 cmake --install build --prefix <prefix>   # build-macos/, build-windows/ for the other presets
 ```
 
-The install writes `libhven.a` and `liblusol.a` (the vendored sparse LU it
+The install writes `libhven.a` and `libhven_lusol.a` (the vendored sparse LU it
 links), the headers (hven's own plus the vendored Eigen and fmt) and the CMake
 package files under `<prefix>/lib/cmake/hven` (or `lib64/`, per your platform's `GNUInstallDirs`). Built at top level, hven also
 builds `examples/` and the test suite; `-DHVEN_BUILD_TESTS=OFF` skips the tests.
