@@ -282,6 +282,7 @@
 
 #include "model/support/parametric_families.h"
 #include "model/support/scale_problems.h"
+#include "support/route_reference.h"
 
 namespace {
 using hven::detail::SqpWarmAccess;
@@ -1939,16 +1940,38 @@ TEST(ScaleF7Slow, F7AtTenThousandVariablesSweep) {
     // clang++, Release and Debug (identical), same column order as this
     // file's own Pin/kPins (steps, majors, minors, factorizations,
     // fact_saved, full_step_majors, n_cold, n_warm, n_hot, predictor_calls,
-    // border_refine, elastic_activations). ----
+    // border_refine, elastic_activations).
+    //
+    // RE-PINNED (declared break). The original pins were cold 160 minors /
+    // 160 border_refine and warm and hot 98 minors / 13 factorizations /
+    // 98 border_refine; every other column is unchanged. The cause chain, each
+    // step bisected with this test as the oracle (cold minors/factorizations,
+    // warm minors/factorizations):
+    //   b53256231 (the independent working set, QpOptions::independent_working_set,
+    //              made the default)                  160/16, 98/13 -> 921/22, 111/13;
+    //   bf37c3058 (the working-set removal certificate)  -> 481/16, 109/14;
+    //   25e11280a (the terminal polish)                  -> 514/16, 119/14;
+    //   a781c3f22 (the bordered answer's certificate)    -> 521/16, 126/14,
+    //   with border_refine tracking minors (579 cold, 189 warm and hot).
+    // THE FINDING THIS KEEPS VISIBLE: on this family the independent working set
+    // costs about 2.8x minors on the wide-window cold solves -- with it off the
+    // cold arm reads 213 minors against 521, warm 106 against 126 -- with the
+    // same factorization count. It is the declared default (adopted on corpus-wide
+    // evidence) and is not changed here; section (6) bounds it.
+    //
+    // These columns are a route, so they are pinned on the reference build only
+    // (support/route_reference.h) and recorded elsewhere; sections (1)-(4) are
+    // asserted on every build. ----
+#if HVEN_TEST_ROUTE_REFERENCE
     const FamilyPin want{"F7n10000",
-                         {{10, 16, 160, 16, 0, 0, 10, 0, 0, 0, 160, 0},
-                          {10, 12, 98, 13, 0, 11, 1, 9, 0, 0, 98, 0},
+                         {{10, 16, 521, 16, 0, 0, 10, 0, 0, 0, 579, 0},
+                          {10, 12, 126, 14, 0, 11, 1, 9, 0, 0, 189, 0},
                           // kArmPred, kArmColdPred: NOT MEASURED (this file's own banner above
                           // f7_scale_cell()) -- the row exists so FamilyPin's shape matches
                           // every other entry in kPins, and is never read (the pin-check loop
                           // below iterates {kArmCold, kArmWarm, kArmHot} only).
                           {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
-                          {10, 12, 98, 13, 1, 11, 1, 8, 1, 0, 98, 0},
+                          {10, 12, 126, 14, 1, 11, 1, 8, 1, 0, 189, 0},
                           {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}}};
     for (int a : {kArmCold, kArmWarm, kArmHot}) {
         const CellStats &c = f.cell[0][a];
@@ -1956,6 +1979,46 @@ TEST(ScaleF7Slow, F7AtTenThousandVariablesSweep) {
         SCOPED_TRACE(arm_name(a));
         ASSERT_TRUE(c.measured) << f7_scale_table();
         check_pin(c, p, f7_scale_table());
+    }
+#else
+    hven::test_support::record_off_reference_route("F7n10000Sweep", f7_scale_table());
+#endif
+
+    // ---- (6) THE INDEPENDENT WORKING SET'S COST HERE, BOUNDED. The costliest
+    // point of the grid (p = 0.54, the top of the range) solved cold with the
+    // shipped default and with QpOptions::independent_working_set off. Measured
+    // 226 against 81 minors (2.79x), 3 factorizations each. The pair is pinned on
+    // the reference build; on every build the default's minors must stay within
+    // 3x the setting-off route's, a guard against this cost growing further
+    // (7.5 % headroom over today's ratio). ----
+    {
+        F7CollocationChain model(/*nodes=*/2000, /*states=*/3, /*controls=*/2, /*p0=*/0.3,
+                                 /*radius=*/1.0);
+        model.set_parameters(p_vec(0.54));
+        const auto cold_solve = [&model](bool independent) {
+            SqpOptions opts = battery_options(StartLevel::kCold, /*full_step=*/true);
+            opts.qp.independent_working_set = independent;
+            SqpSolver driver(opts);
+            return driver.solve(hven::detail::problem_ref(model), model.start_point());
+        };
+        const SqpResult with_default = cold_solve(true);
+        const SqpResult setting_off = cold_solve(false);
+        ASSERT_EQ(with_default.status, SolveStatus::kOptimal);
+        ASSERT_EQ(setting_off.status, SolveStatus::kOptimal);
+        const std::string pair =
+            fmt::format("default {} minors / {} factorizations, setting off {} / {}",
+                        with_default.counters.qp_minor_iters, with_default.counters.factorizations,
+                        setting_off.counters.qp_minor_iters, setting_off.counters.factorizations);
+        EXPECT_LE(with_default.counters.qp_minor_iters, 3 * setting_off.counters.qp_minor_iters)
+            << pair;
+#if HVEN_TEST_ROUTE_REFERENCE
+        EXPECT_EQ(with_default.counters.qp_minor_iters, 226) << pair;
+        EXPECT_EQ(with_default.counters.factorizations, 3) << pair;
+        EXPECT_EQ(setting_off.counters.qp_minor_iters, 81) << pair;
+        EXPECT_EQ(setting_off.counters.factorizations, 3) << pair;
+#else
+        hven::test_support::record_off_reference_route("F7n10000ColdIndependentWorkingSet", pair);
+#endif
     }
 
     std::cout << f7_scale_table() << std::flush;
@@ -2122,7 +2185,11 @@ TEST(ScaleF7Slow, F7ProposalFailureEconomics) {
     // ---- (2) the fixture is a FAILURE fixture, which is what makes it worth
     // running: without failures it would be measuring nothing. ----
     ASSERT_GT(off.status_failures, 0) << table;
-    EXPECT_EQ(off.status_failures, on.status_failures) << table;
+    // Was EQ: a failing proposal used to end at its first failed solve on both
+    // arms. Since 404ed66b9 (the SQP retry ladder) a full-cost proposal retries
+    // and logs more failed solves before it ends (6 against 2 today); the
+    // probe budget stops it before that, so the off arm can only log more.
+    EXPECT_GE(off.status_failures, on.status_failures) << table;
     EXPECT_EQ(off.proposals_abandoned, 0) << "nothing is abandoned with the budget off" << table;
     EXPECT_EQ(on.proposals_full_cost, 0) << "every failure should have been caught" << table;
     EXPECT_EQ(on.proposals_abandoned, off.proposals_full_cost) << table;
@@ -2133,29 +2200,50 @@ TEST(ScaleF7Slow, F7ProposalFailureEconomics) {
     EXPECT_LT(on.factorizations, off.factorizations) << table;
     EXPECT_LT(on.majors, off.majors) << table;
 
-    // ---- (4) PINNED, as observed. MEASURED ON MKL PARDISO, clang++, in
-    // RELEASE AND DEBUG, identical (which is this file's own discipline and
-    // the reason fix round 1 resized the cell -- see the banner). Read the
-    // numbers off the table on a re-measurement. ----
+    // ---- (4) PINNED, as observed (MKL Pardiso, clang++). Read the numbers off
+    // the table on a re-measurement.
+    //
+    // RE-PINNED (declared break). Old values: off 17 majors / 2460 minors / 1513
+    // factorizations / 2319 failed minors; on 14 / 960 / 387 / 819. The cause
+    // chain, each step bisected:
+    //   3f2f6e357 (the QP failure budget default 1 -> 3)  off 17/2460 -> 21/4460;
+    //   25e11280a (the terminal polish)                   on 14/960 -> 15/1454;
+    //   a781c3f22 (the bordered answer's certificate)     on 1454 -> 1460;
+    //   404ed66b9 (the SQP retry ladder)                  off 21/4460 -> 29/13460.
+    // The off arm is the arm WITHOUT the probe budget, so the failure budget and
+    // the retry ladder -- both declared robustness defaults -- raise what a failing
+    // proposal costs there; bounding that cost is what the probe budget is for.
+    //
+    // Release only: Debug reads the off arm's factorizations as 12011 against
+    // Release's 11999 (every other column agrees), so the pins are asserted on the
+    // reference route in a Release build and recorded otherwise. ----
+#if HVEN_TEST_ROUTE_REFERENCE && HVEN_TEST_RELEASE_BUILD
     EXPECT_EQ(off.steps, 6u) << table;
-    EXPECT_EQ(off.majors, 17) << table;
-    EXPECT_EQ(off.minors, 2460) << table;
-    EXPECT_EQ(off.factorizations, 1513) << table;
-    EXPECT_EQ(off.failed_minors, 2319) << table; // 94.3 % of 2460
+    EXPECT_EQ(off.majors, 29) << table;
+    EXPECT_EQ(off.minors, 13460) << table;
+    EXPECT_EQ(off.factorizations, 11999) << table;
+    EXPECT_EQ(off.failed_minors, 9311) << table; // 69.2 % of 13460
     EXPECT_EQ(off.proposals_full_cost, 2) << table;
 
     EXPECT_EQ(on.steps, 6u) << table;
-    EXPECT_EQ(on.majors, 14) << table;
-    EXPECT_EQ(on.minors, 960) << table;
-    EXPECT_EQ(on.factorizations, 387) << table;
-    EXPECT_EQ(on.failed_minors, 819) << table; // 85.3 % of 960
+    EXPECT_EQ(on.majors, 15) << table;
+    EXPECT_EQ(on.minors, 1460) << table;
+    EXPECT_EQ(on.factorizations, 759) << table;
+    EXPECT_EQ(on.failed_minors, 1311) << table; // 89.8 % of 1460
     EXPECT_EQ(on.proposals_abandoned, 2) << table;
+#else
+    hven::test_support::record_off_reference_route("F7ProposalFailureEconomics", table);
+#endif
 
-    // ---- (5) AND THE CONVERGED WORK IS UNTOUCHED: what the budget bought is
-    // exactly the failed proposals' surplus, so the two arms' converged
-    // minors agree. (off: 2460 - 2319 = 141; on: 960 - 819 = 141.) ----
-    EXPECT_EQ(on.minors - on.failed_minors, off.minors - off.failed_minors)
-        << "a converged step's cost moved" << table;
+    // ---- (5) THE CONVERGED WORK. Was EQ (off: 2460 - 2319 = 141; on: 960 -
+    // 819 = 141): what the budget bought was exactly the failed proposals'
+    // surplus. Since 3f2f6e357 and 404ed66b9 a failure no longer ends a
+    // proposal's work -- the solve retries, and some retries converge -- so part
+    // of the retry cost lands in steps that end kOptimal (off 13460 - 9311 = 4149
+    // against on 1460 - 1311 = 149 today). The probe budget can only remove such
+    // work, never add it. ----
+    EXPECT_GE(off.minors - off.failed_minors, on.minors - on.failed_minors)
+        << "the probe budget added converged work" << table;
 
     std::cout << table << std::flush;
 }
