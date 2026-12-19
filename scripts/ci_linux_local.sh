@@ -23,6 +23,7 @@
 #   Build
 #   Test               MKL_NUM_THREADS=1 ctest --output-on-failure --timeout 300
 #                      (serial, as in CI, unless HVEN_CI_LOCAL_CTEST_JOBS is set)
+#   Slow suite (scheduled)  only with HVEN_CI_LOCAL_SLOW=1 (see Environment)
 #   Accelerate backend syntax check (a SKIP counts as a failure here: in CI
 #                      the build tree it needs always exists)
 #   Assert PCH neutrality
@@ -41,6 +42,12 @@
 #   HVEN_CI_LOCAL_STEP_PREFIX  A command every step is run under, split on
 #                              spaces (e.g. a scheduler that grants a machine
 #                              slot per step). Default: none.
+#   HVEN_CI_LOCAL_SLOW         1 adds the workflow's scheduled "Slow suite"
+#                              step (ScaleF7Slow.* in the three executables
+#                              that hold it) after Test: about five minutes
+#                              in Release. Route pins in it are asserted
+#                              only on the reference dispatch.
+#                              Default: unset (step not run).
 
 set -uo pipefail
 
@@ -80,6 +87,11 @@ build_ok=$?
 
 if [ "${build_ok}" -eq 0 ]; then
     step "Test" "MKL_NUM_THREADS=1 ctest --test-dir build --output-on-failure --timeout 300 -j ${CTEST_JOBS}"
+    if [ "${HVEN_CI_LOCAL_SLOW:-}" = "1" ]; then
+        step "Slow suite (scheduled)" \
+            "rc=0; for exe in model/hven_model_tests sqp/hven_sqp_tests warmstart/hven_warmstart_tests; do \
+               MKL_NUM_THREADS=1 build/tests/\${exe} --gtest_filter='ScaleF7Slow.*' || rc=1; done; exit \${rc}"
+    fi
     step "Accelerate backend syntax check (Linux, stubbed)" \
         "rc=0; out=\$(./scripts/check_accelerate_syntax_linux.sh 2>&1) || rc=\$?; echo \"\${out}\"; \
          if echo \"\${out}\" | grep -q '^SKIP'; then echo 'SKIP is a failure here' >&2; exit 1; fi; exit \${rc}"

@@ -9,6 +9,11 @@ on:
   # project has to a real Accelerate observation, and asking for one
   # should not require inventing a commit to push. See docs/ci.md.
   workflow_dispatch:
+  # Weekly run of the slow suite (ScaleF7Slow.*), which ctest does not
+  # register: the Linux job's "Slow suite" step runs only on this trigger and
+  # on workflow_dispatch, and the other jobs are skipped on it.
+  schedule:
+    - cron: '0 6 * * 1'
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -28,7 +33,7 @@ jobs:
   # runner is observed. Widening to pull_request is a one-line change here,
   # taken when that observation says the latency is acceptable.
   linux-clang-coverage:
-    if: github.event_name != 'pull_request'
+    if: github.event_name != 'pull_request' && github.event_name != 'schedule'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -216,6 +221,24 @@ jobs:
           MKL_NUM_THREADS: "1"
         run: ctest --test-dir build --output-on-failure --timeout 300
 
+      # The slow suite: tests excluded from ctest registration by their
+      # TEST_FILTER "-ScaleF7Slow.*" (tests/model, tests/sqp, tests/warmstart).
+      # Weekly and on manual dispatch only, so it cannot rot unseen; about five
+      # minutes in Release on a developer machine. Route pins inside the suite
+      # are asserted only on the reference dispatch and recorded elsewhere
+      # (tests/support/route_reference.h).
+      - name: Slow suite (scheduled)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
+        timeout-minutes: 30
+        env:
+          MKL_NUM_THREADS: "1"
+        run: |
+          rc=0
+          for exe in model/hven_model_tests sqp/hven_sqp_tests warmstart/hven_warmstart_tests; do
+            "build/tests/${exe}" --gtest_filter='ScaleF7Slow.*' || rc=1
+          done
+          exit "${rc}"
+
       - name: Accelerate backend syntax check (Linux, stubbed)
         # Cheap (a handful of `clang++ -fsyntax-only` calls, no MKL/network
         # needed) and Linux-runnable, so it belongs in the same job rather
@@ -362,6 +385,7 @@ jobs:
     # were expected and were treated as findings about the Accelerate
     # backend, not this workflow; the lane has since run green repeatedly
     # -- see docs/ci.md for how the first run's findings got folded back in.
+    if: github.event_name != 'schedule'
     runs-on: macos-latest
     permissions:
       contents: read
@@ -616,6 +640,7 @@ jobs:
     # freshly-installed oneAPI on this exact runner image -- had not run
     # before this job. Green Windows runs have since exercised all of it
     # repeatedly; see docs/ci.md for the run-by-run evidence.
+    if: github.event_name != 'schedule'
     runs-on: windows-latest
     permissions:
       contents: read
