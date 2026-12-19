@@ -36,11 +36,13 @@
 #include <cstdint>
 #include <exception>
 #include <optional>
+#include <span>
 #include <unordered_map>
 #include <utility>
 #include <vector>
 
 #include <hven/detail/core/inf_norm.h>
+#include <hven/detail/qp/kernel/farkas_verifier.h>
 #include <hven/detail/qp/walk/degeneracy_band.h>
 #include <hven/detail/qp/walk/exact_sum.h>
 #include <hven/detail/qp/walk/stationarity_witness.h>
@@ -68,56 +70,35 @@ template <class Run> QpSolution tally_reuses(Run &&run_solve) {
     return s;
 }
 
-// THE EXACT READING of a Farkas candidate (farkas_certifies' last step): the certificate's value
-//   S = min_{l <= x <= u} (A'y)'x - y'b
-// evaluated EXACTLY in integer arithmetic (detail::ExactAccumulator), compared with `threshold`.
-// Per column the exact sign of w_i = sum_j a_ji y_j picks the bound the minimum uses (w_i > 0 the
-// lower, w_i < 0 the upper; a needed side at or beyond infinite_bound fails); S is then the exact
-// sum of the triple products a_ji y_j c_i minus the exact sum of y_j b_j. Nothing here rounds, so
-// no product that underflows, no cancellation and no FP mode can make a non-certificate pass.
+// THE EXACT READING of a Farkas candidate (farkas_certifies' last step): the standalone verifier
+// (detail/qp/kernel/farkas_verifier.h) on this problem's data and box -- the EFFECTIVE box, since
+// `qp` is the walk's effective problem (trust-region window folded into lower/upper) -- with
+// `threshold` as its margin. It evaluates
+//   S = min_{l <= x <= u} (A'y)'x - y'b - threshold
+// EXACTLY in integer arithmetic and certifies iff S > 0 (a needed side at or beyond
+// infinite_bound declines). Nothing there rounds, so no product that underflows, no cancellation
+// and no FP mode can make a non-certificate pass. An empty block's multiplier vector is not read
+// (the callers may pass one of any size there), as before.
 bool farkas_exact_exceeds(const QpProblem &qp, const Vec &y_e, const Vec &y_i, double threshold) {
-    const Index n = qp.n();
-    const Eigen::SparseMatrix<double> ae = qp.Ae; // column access
-    const Eigen::SparseMatrix<double> ai = qp.Ai;
-    detail::ExactAccumulator col;
-    detail::ExactAccumulator total;
-    for (Index i = 0; i < n; ++i) {
-        col.clear();
-        const auto each = [&](const auto &f) {
-            if (qp.me() > 0) {
-                for (Eigen::SparseMatrix<double>::InnerIterator it(ae, i); it; ++it) {
-                    f(it.value(), y_e(it.row()));
-                }
-            }
-            if (qp.mi() > 0) {
-                for (Eigen::SparseMatrix<double>::InnerIterator it(ai, i); it; ++it) {
-                    f(it.value(), y_i(it.row()));
-                }
-            }
-        };
-        each([&](double a, double y) { col.add_product({a, y}); });
-        const detail::ExactSign s = col.sign();
-        if (s == detail::ExactSign::kRefused) {
-            return false;
-        }
-        if (s == detail::ExactSign::kZero) {
-            continue;
-        }
-        const bool use_lower = s == detail::ExactSign::kPositive;
-        const double c = use_lower ? qp.lower(i) : qp.upper(i);
-        if (!(std::abs(c) < qp.infinite_bound)) {
-            return false; // the minimum is -inf: no certificate
-        }
-        each([&](double a, double y) { total.add_product({a, y, c}); });
+    const auto as_span = [](const Vec &v) {
+        return std::span<const double>(v.data(), static_cast<std::size_t>(v.size()));
+    };
+    detail::cert::FarkasInput in;
+    in.ae = detail::cert::csr_view(qp.Ae);
+    in.be = as_span(qp.be);
+    in.ai = detail::cert::csr_view(qp.Ai);
+    in.bi = as_span(qp.bi);
+    in.lower = as_span(qp.lower);
+    in.upper = as_span(qp.upper);
+    in.infinite_bound = qp.infinite_bound;
+    if (qp.me() > 0) {
+        in.y_e = as_span(y_e);
     }
-    for (Index j = 0; j < qp.me(); ++j) {
-        total.add_product({y_e(j), qp.be(j)}, /*negate=*/true);
+    if (qp.mi() > 0) {
+        in.y_i = as_span(y_i);
     }
-    for (Index j = 0; j < qp.mi(); ++j) {
-        total.add_product({y_i(j), qp.bi(j)}, /*negate=*/true);
-    }
-    total.add_product({threshold}, /*negate=*/true);
-    return total.sign() == detail::ExactSign::kPositive;
+    in.margin = threshold;
+    return detail::cert::verify_farkas_exact(in).verdict == detail::cert::FarkasVerdict::kCertified;
 }
 
 } // namespace

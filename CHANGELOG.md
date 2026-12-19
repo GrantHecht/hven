@@ -16,6 +16,18 @@ reads the first level-2 heading as the release's version. At the release it beco
   compile with no fast-math-class flag and no contraction; `cmake/hven_strict_fp.cmake` holds the
   list and fails the configure if a listed unit loses its strict options or the list grows.
 
+#### QP
+
+- **Added: the exact Farkas verifier as a standalone module** (`detail/qp/kernel/farkas_verifier.h`,
+  `detail::cert::verify_farkas_exact`). Given the constraint data, the box in force and a candidate
+  multiplier vector, it decides in integer arithmetic whether the candidate proves the constraints
+  infeasible over the box, and reports the gap it compared. It reads every value from its bit
+  pattern, so neither fast-math compilation nor a flush-to-zero environment changes a verdict;
+  input with bounds crossed after the absent-side cutoff is refused rather than read. The
+  active-set QP solver's exact infeasibility reading now calls it, with unchanged answers except
+  on a box whose finite bounds cross by no more than the feasibility tolerance (a larger crossing
+  is reported infeasible at entry, as before), where such a candidate is now declined.
+
 ## 0.2.2 — exact bounds, termination and reporting
 
 #### QP

@@ -3762,9 +3762,10 @@ class QpEngine {
     // verify_terminal_farkas: w widened by its rounding bound before the box minimum, the sum's
     // own rounding floor, the classifier's margin at x's row scales. Also the second reading of
     // an add-site certificate before it may end kInfeasible (THE ROUNDING CHECK).
-    // That rounded test is a filter: a y passing it is re-read EXACTLY (detail::ExactAccumulator,
-    // integer arithmetic) -- min_box w'x - y'b itself must exceed the margin -- because its
-    // relative error terms do not cover products that underflow.
+    // That rounded test is a filter: a y passing it is re-read EXACTLY by the standalone verifier
+    // (detail::cert::verify_farkas_exact, integer arithmetic, on this problem's effective box) --
+    // min_box w'x - y'b itself must exceed the margin -- because its relative error terms do not
+    // cover products that underflow.
     bool farkas_certifies(const QpProblem &qp, const Vec &x, const Vec &ai_row_norm1,
                           const Vec &ae_row_norm1, const QpOptions &opts, const Vec &y_e,
                           const Vec &y_i_raw) const;
