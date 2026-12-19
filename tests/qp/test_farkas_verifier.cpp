@@ -26,8 +26,10 @@
 //
 // Cases per family: HVEN_FARKAS_N (default kDefaultCases); HVEN_FARKAS_SEED offsets every seed
 // (for a soak). A failing case prints its family, seed and index and the input as hexadecimal
-// floats. The generators use integer arithmetic, exact scalings by powers of two (ldexp) and
-// nextafter only, so a seed reproduces the same inputs in every build.
+// floats. The generators use integer arithmetic, exact scalings by powers of two (a product with a
+// power of two built from its bit pattern, never std::ldexp, whose result in the subnormal range
+// the C libraries do not agree on) and nextafter only, so a seed reproduces the same inputs in
+// every build.
 
 #include <algorithm>
 #include <array>
@@ -42,6 +44,7 @@
 #include <optional>
 #include <random>
 #include <span>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -455,6 +458,22 @@ bool legacy_on(const Problem &p, const Built &b) {
 
 // ---- deterministic generators -------------------------------------------------------------
 
+/// 2^e from the bit pattern, exact for every e in [-1074, 1023]; any other e is a bug in a
+/// generator.
+double pow2(int e) {
+    if (e < -1074 || e > 1023) {
+        throw std::out_of_range("pow2: exponent outside the exact range");
+    }
+    if (e >= -1022) {
+        return std::bit_cast<double>(static_cast<std::uint64_t>(e + 1023) << 52);
+    }
+    return std::bit_cast<double>(std::uint64_t{1} << (e + 1074));
+}
+
+/// x * 2^e as one correctly rounded multiplication with an exact power of two (std::ldexp is not
+/// used: its result in the subnormal range is not required to be correctly rounded).
+double scaled(double x, int e) { return x * pow2(e); }
+
 struct Gen {
     std::mt19937_64 rng;
     explicit Gen(std::uint64_t seed) : rng(seed) {}
@@ -470,7 +489,7 @@ struct Gen {
         if (coin(2)) {
             m = -m;
         }
-        return std::ldexp(static_cast<double>(m), e);
+        return scaled(static_cast<double>(m), e);
     }
     double small_int(int range) { return static_cast<double>(in(-range, range)); }
 };
@@ -493,8 +512,8 @@ Problem shape(Gen &g, Index n_max, Index me_max, Index mi_max) {
 
 /// Nudges b so the exact gap lands near zero: one row with a power-of-two multiplier absorbs the
 /// exact remainder, rounded toward zero to a double, then moved by up to two ulps either way.
-/// Integer arithmetic on the oracle's dyadics; the only floating-point steps are ldexp and
-/// nextafter.
+/// Integer arithmetic on the oracle's dyadics; the only floating-point steps are a product
+/// with a power of two and nextafter.
 double dyadic_to_double_trunc(const orc::Dyadic &d) {
     if (d.mant.is_zero()) {
         return 0.0;
@@ -510,7 +529,10 @@ double dyadic_to_double_trunc(const orc::Dyadic &d) {
         }
     }
     const auto e = static_cast<int>(std::clamp<std::int64_t>(d.exp + drop, -100000, 100000));
-    const double v = std::ldexp(static_cast<double>(m), e);
+    if (e < -1074 || e > 1023) {
+        return kNaN; // outside the exact power-of-two range: the caller drops the case
+    }
+    const double v = scaled(static_cast<double>(m), e);
     return d.mant.sign() < 0 ? -v : v;
 }
 
@@ -530,7 +552,7 @@ void near_tie(Gen &g, Problem &p) {
         rows[static_cast<std::size_t>(g.in(0, static_cast<std::int64_t>(rows.size()) - 1))];
     double &y = is_e ? p.ye[static_cast<std::size_t>(r)] : p.yi[static_cast<std::size_t>(r)];
     const int ey = static_cast<int>(g.in(-40, 40));
-    y = std::ldexp(is_e && g.coin(2) ? -1.0 : 1.0, ey);
+    y = scaled(is_e && g.coin(2) ? -1.0 : 1.0, ey);
     double &b = is_e ? p.be[static_cast<std::size_t>(r)] : p.bi[static_cast<std::size_t>(r)];
     b = 0.0;
     const Oracle o = oracle(p);
@@ -539,7 +561,7 @@ void near_tie(Gen &g, Problem &p) {
     }
     // gap = rest - y b  =>  y b ~ rest, b ~ rest / y (an exact power-of-two scaling).
     const orc::Dyadic rest = dy_add(o.gap, orc::decode(p.margin));
-    double bb = std::ldexp(dyadic_to_double_trunc(rest), -ey);
+    double bb = scaled(dyadic_to_double_trunc(rest), -ey);
     if (y < 0.0) {
         bb = -bb;
     }
@@ -710,7 +732,7 @@ Problem build_underflow(Gen &g, int index) {
         p.upper[static_cast<std::size_t>(j)] = std::max(a, b);
     }
     p.big = kInf;
-    p.margin = g.coin(2) ? 0.0 : std::ldexp(static_cast<double>(g.in(1, 7)), -1074);
+    p.margin = g.coin(2) ? 0.0 : scaled(static_cast<double>(g.in(1, 7)), -1074);
     if (g.coin(2)) {
         near_tie(g, p);
     }
@@ -729,13 +751,12 @@ Problem build_cancellation(Gen &g, int) {
         v = g.coin(2) ? 1.0 : 0.0;
     }
     if (p.me >= 2) {
-        const double big = std::ldexp(1.0, 1000);
+        const double big = 0x1p1000;
         const int col = static_cast<int>(g.in(0, p.n - 1));
         p.ae[static_cast<std::size_t>(0 * p.n + col)] = big;
         p.ae[static_cast<std::size_t>(1 * p.n + col)] = -big;
         if (p.me >= 3 && g.coin(2)) {
-            p.ae[static_cast<std::size_t>(2 * p.n + col)] =
-                g.coin(2) ? std::ldexp(1.0, -1000) : -std::ldexp(1.0, -1000);
+            p.ae[static_cast<std::size_t>(2 * p.n + col)] = g.coin(2) ? 0x1p-1000 : -0x1p-1000;
         }
         p.lower[static_cast<std::size_t>(col)] = g.coin(2) ? -kInf : -1.0;
         p.upper[static_cast<std::size_t>(col)] = g.coin(2) ? kInf : 1.0;
@@ -754,13 +775,13 @@ Problem build_cancellation(Gen &g, int) {
         }
     }
     for (double &v : p.be) {
-        v = g.coin(2) ? 0.0 : std::ldexp(g.small_int(4), -1001);
+        v = g.coin(2) ? 0.0 : scaled(g.small_int(4), -1001);
     }
     for (double &v : p.bi) {
         v = g.small_int(3);
     }
     p.big = g.coin(2) ? 1e20 : kInf;
-    p.margin = g.coin(3) ? std::ldexp(1.0, -1002) : 0.0;
+    p.margin = g.coin(3) ? 0x1p-1002 : 0.0;
     return p;
 }
 
@@ -894,19 +915,19 @@ Problem build_feasible(Gen &g, int) {
         std::int64_t ax = 0;
         for (Index j = 0; j < p.n; ++j) {
             const std::int64_t a = g.coin(3) ? 0 : g.in(-5, 5);
-            p.ae[static_cast<std::size_t>(r * p.n + j)] = std::ldexp(static_cast<double>(a), sc);
+            p.ae[static_cast<std::size_t>(r * p.n + j)] = scaled(static_cast<double>(a), sc);
             ax += a * static_cast<std::int64_t>(x0[static_cast<std::size_t>(j)]);
         }
-        p.be[static_cast<std::size_t>(r)] = std::ldexp(static_cast<double>(ax), sc);
+        p.be[static_cast<std::size_t>(r)] = scaled(static_cast<double>(ax), sc);
     }
     for (Index r = 0; r < p.mi; ++r) {
         std::int64_t ax = 0;
         for (Index j = 0; j < p.n; ++j) {
             const std::int64_t a = g.coin(3) ? 0 : g.in(-5, 5);
-            p.ai[static_cast<std::size_t>(r * p.n + j)] = std::ldexp(static_cast<double>(a), sc);
+            p.ai[static_cast<std::size_t>(r * p.n + j)] = scaled(static_cast<double>(a), sc);
             ax += a * static_cast<std::int64_t>(x0[static_cast<std::size_t>(j)]);
         }
-        p.bi[static_cast<std::size_t>(r)] = std::ldexp(static_cast<double>(ax + g.in(0, 2)), sc);
+        p.bi[static_cast<std::size_t>(r)] = scaled(static_cast<double>(ax + g.in(0, 2)), sc);
     }
     for (double &v : p.ye) {
         v = g.dyadic(static_cast<int>(g.in(1, 53)), static_cast<int>(g.in(-700, 600)));
@@ -915,7 +936,7 @@ Problem build_feasible(Gen &g, int) {
         v = g.dyadic(static_cast<int>(g.in(1, 53)), static_cast<int>(g.in(-700, 600)));
     }
     p.big = g.coin(2) ? 1e20 : kInf;
-    p.margin = g.coin(2) ? 0.0 : std::ldexp(1.0, static_cast<int>(g.in(-1074, -900)));
+    p.margin = g.coin(2) ? 0.0 : pow2(static_cast<int>(g.in(-1074, -900)));
     return p;
 }
 
@@ -1004,7 +1025,7 @@ Problem build_infeasible(Gen &g, int) {
         // then an exact power-of-two scaling.
         const std::int64_t q = (v * static_cast<std::int64_t>(num) * (std::int64_t{1} << 50)) /
                                static_cast<std::int64_t>(den);
-        return std::ldexp(static_cast<double>(q), e - 50);
+        return scaled(static_cast<double>(q), e - 50);
     };
     for (std::size_t k = 0; k < ye.size(); ++k) {
         p.ye[k] = scaled(ye[k]);
@@ -1013,7 +1034,7 @@ Problem build_infeasible(Gen &g, int) {
         p.yi[k] = scaled(yi[k]);
     }
     p.big = g.coin(2) ? 1e20 : kInf;
-    p.margin = g.coin(2) ? 0.0 : std::ldexp(1.0, static_cast<int>(g.in(-60, -1)));
+    p.margin = g.coin(2) ? 0.0 : pow2(static_cast<int>(g.in(-60, -1)));
     return p;
 }
 
@@ -1052,7 +1073,7 @@ Problem build_invalid(Gen &g, int index) {
         }
         break;
     case 4:
-        p.margin = g.coin(3) ? kNaN : (g.coin(2) ? kInf : -std::ldexp(1.0, -1074));
+        p.margin = g.coin(3) ? kNaN : (g.coin(2) ? kInf : -0x1p-1074);
         break;
     case 5:
         p.big = g.coin(3) ? kNaN : (g.coin(2) ? 0.0 : (g.coin(2) ? -0.0 : -1e20));
@@ -1081,7 +1102,7 @@ Problem build_invalid(Gen &g, int index) {
 // F12: sides at the infinite_bound threshold: +-B, their neighbours, l = u, B finite.
 Problem build_threshold(Gen &g, int index) {
     Problem p = build_ties(g, index);
-    p.big = g.coin(2) ? 1e20 : std::ldexp(1.0, static_cast<int>(g.in(1, 60)));
+    p.big = g.coin(2) ? 1e20 : pow2(static_cast<int>(g.in(1, 60)));
     for (Index j = 0; j < p.n; ++j) {
         const double b = p.big;
         const std::array<double, 6> cand = {b,  std::nextafter(b, 0.0),  std::nextafter(b, kInf),
@@ -1367,7 +1388,7 @@ TEST(FarkasVerifierFixed, MarginIsStrict) {
 // A gap far below the smallest subnormal is still read exactly: certified, reported as +0.
 TEST(FarkasVerifierFixed, TinyPositiveGapIsCertifiedExactly) {
     // a y c = 2^-600 * 2^-600 * 2^-600 = 2^-1800 > 0 with b = 0: S = 2^-1800.
-    const double t = std::ldexp(1.0, -600);
+    const double t = 0x1p-600;
     Problem p = one_column(t, 0.0, t, 1.0, t);
     const hc::FarkasReading r = verify(p);
     EXPECT_EQ(r.verdict, hc::FarkasVerdict::kCertified);
