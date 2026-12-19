@@ -151,7 +151,7 @@ double nrm2_lo_from_sumsq(double s_hat, Index n_terms) noexcept {
     if (t < 0.0) {
         t = 0.0;
     }
-    // The design writes sqrt_dn(max(0, s -dn N eta) /dn (1 +up Gamma(N))). When the max is 0 the
+    // The literal form is sqrt_dn(max(0, s -dn N eta) /dn (1 +up Gamma(N))). When the max is 0 the
     // down-rounded quotient is pred(0) = -eta and the square root would be NaN (an invalid reading
     // for every residual with s_hat <= N eta); the quotient is clamped at 0 as well. A strict
     // strengthening of nothing: 0 <= ||x||^2 / (1 + gamma_N) holds, so the bound stays valid.

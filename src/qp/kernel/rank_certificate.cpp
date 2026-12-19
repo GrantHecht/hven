@@ -323,7 +323,7 @@ HVEN_CERT_NOINLINE RankReading rank_body(ColsView a, const ColumnNorms &na,
     // d_lo := (rho_lo -dn e_r) -dn (G_hi /up sigma_lo);  d_hi := rho_hi +up e_r
     const double d_lo = sub_dn(sub_dn(rho_lo, e_r), div_up(g_hi, sigma_lo));
     const double d_hi = add_up(rho_hi, e_r);
-    // c_hi := c2 +up ((G_hi /up sigma_lo) /up sigma_lo) +up (e_r /up sigma_lo). The design writes
+    // c_hi := c2 +up ((G_hi /up sigma_lo) /up sigma_lo) +up (e_r /up sigma_lo). The literal form is
     // G_hi /up (sigma_lo *dn sigma_lo); once sigma_lo < 2^-537.5 that square underflows, the
     // down-rounded product is pred(0) = -eta, and the term -- meant as an upper bound on
     // G_hi / sigma_lo^2 -- is NEGATIVE (a valid reading with c_hi < 0 <= ||c*||; S-FP with eta_hi

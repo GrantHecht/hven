@@ -6,7 +6,7 @@
 # one vendored target are the exception: their correctness arguments assume IEEE binary64
 # round-to-nearest evaluation, one operation at a time, without contraction or reassociation, so
 # they are compiled strict. The list is _hven_strict_fp_closed_list below; adding to it needs the
-# same owner approval the exception itself had.
+# same approval the exception itself had.
 #
 #   hven_strict_fp_options(<out-var> [GROUP])
 #       The options that make a TU strict on this toolchain: /fp:strict under an MSVC-style
@@ -48,7 +48,7 @@
 ################################################################################
 
 # The closed list. Paths are relative to the project's source directory; a target is
-# "target:<name>". Owner-approved 2026-12-19.
+# "target:<name>".
 set(_hven_strict_fp_closed_list
     # The exact Farkas recheck's error-free summation (the precedent).
     "src/qp/walk/exact_sum.cpp"
@@ -244,7 +244,7 @@ function(hven_check_strict_fp)
         if(NOT _r IN_LIST _hven_strict_fp_closed_list)
             message(FATAL_ERROR "hven: ${_r} is compiled strict floating-point but is not on the "
                 "closed list in cmake/hven_strict_fp.cmake. The list is closed (CLAUDE.md "
-                "section 7): an addition needs owner approval.")
+                "section 7): an addition needs approval.")
         endif()
     endforeach()
     foreach(_c IN LISTS _hven_strict_fp_closed_list)

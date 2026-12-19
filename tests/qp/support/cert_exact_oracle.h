@@ -3,7 +3,7 @@
 
 #pragma once
 
-// The exact oracle of the certificate-module tests (design rev8, section 10.2): signed big
+// The exact oracle of the certificate-module tests signed big
 // integers and the dyadic rationals every finite double is, with the exact linear algebra the
 // rank-certificate statements need -- positive-semidefiniteness of a symmetric integer matrix,
 // the exact squared distance of a vector to a column span, and the exact squared norm of the

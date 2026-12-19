@@ -8,11 +8,11 @@
 #include <hven/detail/qp/kernel/fp_outward.h>
 
 /// @file
-/// @brief The rank certificate of the certified active-set kernel (design rev8, section 5.2;
-/// module M-R of section 10.2): exact power-of-two row scaling (SCALE), a certified lower bound
-/// on sigma_min of the working matrix (Theorem S, S-FP), the certified distance of a candidate to
-/// the working rows' span with its three-way verdict (Theorem R, R-FP), the bound for the grown
-/// set (Theorem G, G-FP), and the pivot-as-distance bound (Lemma B, B-FP).
+/// @brief The rank certificate of the certified active-set kernel (exact power-of-two row scaling
+/// (SCALE), a certified lower bound on sigma_min of the working matrix (Theorem S, S-FP), the
+/// certified distance of a candidate to the working rows' span with its three-way verdict (Theorem
+/// R, R-FP), the bound for the grown set (Theorem G, G-FP), and the pivot-as-distance bound (Lemma
+/// B, B-FP).
 ///
 /// Every bound is a THEOREM about the stored doubles, valid for ANY approximate inputs a caller
 /// supplies (any X_hat, any c_hat, any direction p): rounding in how those were computed affects
@@ -53,7 +53,7 @@ struct ColsView {
     Index stride;
 };
 
-/// SCALE (design 5.2 steps 1-3). k is the power-of-two exponent the row and its right-hand side
+/// SCALE. k is the power-of-two exponent the row and its right-hand side
 /// are multiplied by; exact is true iff every scaled nonzero entry and the scaled right-hand side
 /// are representable (then the scaled row's 2-norm lies in [0.49, 1.01]). A row with no nonzero
 /// entry gets k = 0, exact = true (it is a constant, never a candidate). A non-finite entry or
@@ -90,7 +90,7 @@ struct SigmaCertificate {
 enum class RankVerdict { kIndependent, kNear, kBand };
 
 /// R-FP. valid => d_lo <= d* <= d_hi and ||c*|| <= c_hi, d* = dist(cand, range A), c* = A^+ cand;
-/// c_hi = c2 +up ((G_hi /up sigma_lo) /up sigma_lo) +up (e_r /up sigma_lo) (the design's
+/// c_hi = c2 +up ((G_hi /up sigma_lo) /up sigma_lo) +up (e_r /up sigma_lo) (the literal
 /// G_hi /up (sigma_lo *dn sigma_lo) goes negative when sigma_lo^2 underflows), finite and > 0;
 /// g_hi >= ||A^T r|| for the computed residual, e_r >= ||r - r_hat||. kIndependent iff valid and
 /// d_lo >= tau_r (so d* >= tau_r > 0); kNear iff valid and d_hi < tau_r; kBand otherwise.

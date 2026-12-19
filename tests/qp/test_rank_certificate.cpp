@@ -1,12 +1,12 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// The rank certificate of the certified active-set kernel (detail/qp/kernel/rank_certificate.h;
-// design rev8 sections 5.0, 5.2, 10.2 module M-R), tested against an EXACT oracle
-// (qp/support/cert_exact_oracle.h: big-integer arithmetic on the decoded bit patterns, no
-// floating-point operation in any decision, no tolerance in any comparison).
+// The rank certificate of the certified active-set kernel (detail/qp/kernel/rank_certificate.h),
+// tested against an EXACT oracle (qp/support/cert_exact_oracle.h: big-integer arithmetic on the
+// decoded bit patterns, no floating-point operation in any decision, no tolerance in any
+// comparison).
 //
-// Statements (10.2 M-R): (R-a) defined => A^T A - sigma_lo^2 I PSD, for any X_hat; (R-b) valid =>
+// Statements: (R-a) defined => A^T A - sigma_lo^2 I PSD, for any X_hat; (R-b) valid =>
 // d_lo <= d* <= d_hi and ||c*|| <= c_hi, kIndependent => d* >= tau_R, kNear => d* < tau_R, for any
 // c_hat; (R-c) grow_sigma defined => [A a]^T [A a] - sigma_new^2 I PSD; (R-d) B-FP valid => d_lo_b
 // <= d*, ||c*|| <= c_hi_b; (R-e) SCALE exact iff representable, norm in [0.49, 1.01]; (R-f) nu_k
@@ -70,7 +70,7 @@ namespace orc = cert_oracle;
 
 namespace {
 
-constexpr double kTauR = 1.85e-11; // design 5.6: tau_R = tau_piv / 2, tau_piv = eps^(2/3)
+constexpr double kTauR = 1.85e-11; // tau_R = tau_piv / 2, tau_piv = eps^(2/3)
 constexpr int kDefaultCases = 300;
 
 int cases_per_family() {
@@ -624,7 +624,7 @@ void report(const char *family, const Tally &t) {
     };
     const long taken = t.indep + t.near + t.band + t.invalid;
     std::printf(
-        "[MR-YIELD] %-22s cases %6ld fullrank %6ld sigma_def %6ld (%.1f%%) | readings %6ld: "
+        "[CERT-YIELD] %-22s cases %6ld fullrank %6ld sigma_def %6ld (%.1f%%) | readings %6ld: "
         "INDEP %.1f%% NEAR %.1f%% BAND %.1f%% invalid %.1f%% | d*>=tau %ld, of which INDEP "
         "%.1f%% | B-FP valid %ld, d_lo_B>0 %ld | grown def %ld | UNSOUND %ld env-mismatch %ld\n",
         family, t.cases, t.oracle_full_rank, t.sigma_defined,
@@ -1404,7 +1404,7 @@ std::uint64_t hash_case(std::uint64_t h, const Case &c) {
 } // namespace
 
 // ================================================================================================
-// The outward primitives (design 5.0, Claim OUT; BK-NRM; Gamma).
+// The outward primitives (outward rounding; BK-NRM; Gamma).
 // ================================================================================================
 
 TEST(RankCertPrimitives, SuccPredEdges) {
@@ -1602,7 +1602,7 @@ TEST(RankCertScale, RandomAndAdversarialRows) {
         }
         check_scale(v, rhs, n_exact, n_refused);
     }
-    std::printf("[MR-YIELD] SCALE random              rows %d: exact %ld, refused %ld\n", n_cases,
+    std::printf("[CERT-YIELD] SCALE random              rows %d: exact %ld, refused %ld\n", n_cases,
                 n_exact, n_refused);
 }
 
@@ -1642,7 +1642,7 @@ TEST(RankCertScale, RepresentabilityEdges) {
         hc::exact_row_scale(std::vector<double>{1.0}, std::numeric_limits<double>::quiet_NaN())
             .exact);
     EXPECT_TRUE(hc::exact_row_scale(std::vector<double>{0.0, -0.0}, 3.0).exact);
-    std::printf("[MR-YIELD] SCALE edges               exact %ld, refused %ld\n", n_exact,
+    std::printf("[CERT-YIELD] SCALE edges               exact %ld, refused %ld\n", n_exact,
                 n_refused);
 }
 
@@ -1687,7 +1687,7 @@ TEST(RankCertProperty, F17ExtremeUnscaled) {
             below += c.sig_given->sigma_lo < pow2(-538) ? 1 : 0;
         }
     }
-    std::printf("[MR-YIELD] F17 G-FP sigma_lo given %ld, below 2^-538 %ld\n", given, below);
+    std::printf("[CERT-YIELD] F17 G-FP sigma_lo given %ld, below 2^-538 %ld\n", given, below);
     EXPECT_GT(below, 0);
 }
 TEST(RankCertProperty, F18UnderflowSums) {
@@ -1716,7 +1716,7 @@ TEST(RankCertProperty, SigmaOverflowPathsStaySound) {
         arrow(k, 0) = pow2(509);
     }
     const auto s1 = hc::certify_sigma_min(view(a), na, view(arrow));
-    std::printf("[MR-OVF] arrow: defined %d xi_hi %a eta_hi %a\n", static_cast<int>(s1.defined),
+    std::printf("[CERT-OVF] arrow: defined %d xi_hi %a eta_hi %a\n", static_cast<int>(s1.defined),
                 s1.xi_hi, s1.eta_hi);
     EXPECT_TRUE(std::isfinite(s1.xi_hi)); // the overflowing arm lost the min
     EXPECT_TRUE(!s1.defined || orc::gram_minus_sigma2_psd(a.v, kM, kM, s1.sigma_lo));
@@ -1800,7 +1800,7 @@ TEST(RankCertDeterminism, GeneratorHashPins) {
             Gen g(case_seed_at(pin.family, i, 0));
             h = hash_case(h, pin.build(g, i));
         }
-        std::printf("[MR-HASH] %s 0x%016llx\n", pin.name, static_cast<unsigned long long>(h));
+        std::printf("[CERT-HASH] %s 0x%016llx\n", pin.name, static_cast<unsigned long long>(h));
         EXPECT_EQ(h, pin.expected) << pin.name << ": generated inputs differ from the pinned ones";
     }
 }
@@ -1884,15 +1884,14 @@ TEST(RankCertProperty, InvalidInputsGiveBand) {
 }
 
 // sigma_lo below 2^-537.5: sigma_lo^2 underflows, so the down-rounded square is pred(0) = -eta and
-// the c_hi term "G_hi / (sigma_lo *dn sigma_lo)" of the design's literal form (shipped at
-// a4a67e874) is NEGATIVE: a valid reading with c_hi < 0 <= ||c*||. Two routes reach such a
-// sigma_lo, and both are pinned below. (1) S-FP with eta_hi close to 1 (the independent review's
-// case): A = [alpha, 0]^T, alpha = 0x1.187134be64577p-537, X_hat = 1.99 * 2^511, sigma_lo =
-// 0x1.6bdba3620ad4ap-539; candidate (0, 1), c_hat = 0, c* = 0 (the old code: c_hi = -7.79e161).
-// (2) G-FP: A = [2^-40 e1] (S-FP, X_hat = 2^40), the candidate t e2 with t the smallest double
-// whose R-FP d_lo is positive (bisection on the bit pattern), so sigma_new ~ ulp(t) ~ 2^-549; then
-// R-FP on the grown A' = [2^-40 e1, t e2] for (2^-40, t, 1), c* = (1, 1) (the old code: c_hi =
-// -6.13e295).
+// the c_hi term "G_hi / (sigma_lo *dn sigma_lo)" of the literal form (as first written) is
+// NEGATIVE: a valid reading with c_hi < 0 <= ||c*||. Two routes reach such a sigma_lo, and both are
+// pinned below. (1) S-FP with eta_hi close to 1 (a case from an independent review): A = [alpha,
+// 0]^T, alpha = 0x1.187134be64577p-537, X_hat = 1.99 * 2^511, sigma_lo = 0x1.6bdba3620ad4ap-539;
+// candidate (0, 1), c_hat = 0, c* = 0 (the old code: c_hi = -7.79e161). (2) G-FP: A = [2^-40 e1]
+// (S-FP, X_hat = 2^40), the candidate t e2 with t the smallest double whose R-FP d_lo is positive
+// (bisection on the bit pattern), so sigma_new ~ ulp(t) ~ 2^-549; then R-FP on the grown A' =
+// [2^-40 e1, t e2] for (2^-40, t, 1), c* = (1, 1) (the old code: c_hi = -6.13e295).
 TEST(RankCertProperty, SigmaSquaredUnderflowFromSfpNeverGivesAWrongCoefficientBound) {
     Mat a = make_mat(2, 1);
     a.v = {0x1.187134be64577p-537, 0.0};
@@ -1904,7 +1903,7 @@ TEST(RankCertProperty, SigmaSquaredUnderflowFromSfpNeverGivesAWrongCoefficientBo
     const hc::ColumnNorms na{nu, kap, alf};
     const auto s = hc::certify_sigma_min(view(a), na, view(x));
     ASSERT_TRUE(s.defined);
-    std::printf("[MR-REPRO] S-FP route: sigma_lo %a eta_hi %a\n", s.sigma_lo, s.eta_hi);
+    std::printf("[CERT-REPRO] S-FP route: sigma_lo %a eta_hi %a\n", s.sigma_lo, s.eta_hi);
     ASSERT_LT(s.sigma_lo, pow2(-538));
     ASSERT_TRUE(orc::gram_minus_sigma2_psd(a.v, 2, 1, s.sigma_lo));
     const std::vector<double> cand = {0.0, 1.0};
@@ -1912,7 +1911,7 @@ TEST(RankCertProperty, SigmaSquaredUnderflowFromSfpNeverGivesAWrongCoefficientBo
     const orc::Projection pr = orc::project(a.v, 2, 1, cand);
     ASSERT_TRUE(pr.full_rank);
     const auto r = hc::certify_rank(view(a), na, cand, chat, s.sigma_lo, kTauR);
-    std::printf("[MR-REPRO] S-FP route: valid %d c_hi %a\n", static_cast<int>(r.valid), r.c_hi);
+    std::printf("[CERT-REPRO] S-FP route: valid %d c_hi %a\n", static_cast<int>(r.valid), r.c_hi);
     if (r.valid) {
         EXPECT_TRUE(ge_cstar(r.c_hi, pr)) << "c_hi " << r.c_hi;
         EXPECT_TRUE(le_dstar(r.d_lo, pr));
@@ -1964,7 +1963,7 @@ GrownTiny grow_to_tiny_sigma() {
     out.s = g;
     out.nu.assign(2, 0.0);
     EXPECT_TRUE(hc::column_norms(view(out.a), out.nu, out.kap, out.alf));
-    std::printf("[MR-REPRO] t %a d_lo %a c_hi %a -> grown sigma_lo %a\n", t, r.d_lo, r.c_hi,
+    std::printf("[CERT-REPRO] t %a d_lo %a c_hi %a -> grown sigma_lo %a\n", t, r.d_lo, r.c_hi,
                 g.sigma_lo);
     return out;
 }
@@ -1983,7 +1982,7 @@ TEST(RankCertProperty, SigmaSquaredUnderflowNeverGivesAWrongCoefficientBound) {
          {std::vector<double>{1.0, 1.0}, std::vector<double>{0.0, 0.0},
           std::vector<double>{1.0 + 0x1p-40, -3.0}}) {
         const auto r = hc::certify_rank(view(gt.a), na, cand, chat, gt.s.sigma_lo, kTauR);
-        std::printf("[MR-REPRO] c_hat (%a, %a): valid %d c_hi %a g_hi %a d_lo %a d_hi %a\n",
+        std::printf("[CERT-REPRO] c_hat (%a, %a): valid %d c_hi %a g_hi %a d_lo %a d_hi %a\n",
                     chat[0], chat[1], static_cast<int>(r.valid), r.c_hi, r.g_hi, r.d_lo, r.d_hi);
         if (r.valid) {
             EXPECT_TRUE(ge_cstar(r.c_hi, pr)) << "c_hi " << r.c_hi << " < ||c*|| = sqrt(2)";
