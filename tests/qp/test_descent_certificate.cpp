@@ -171,6 +171,9 @@ double scale2(double x, int e) {
     return x * pow2(e);
 }
 
+// One random draw per full expression: C++ does not specify the order in which the arguments of a
+// call, or the two operands of most operators, are evaluated, so an expression with two draws would
+// generate different inputs on different compilers. Every draw below is its own statement.
 struct Gen {
     std::mt19937_64 rng;
     explicit Gen(std::uint64_t s) : rng(s) {}
@@ -187,7 +190,11 @@ struct Gen {
         return static_cast<double>(m) * 0x1p-52;
     }
     /// unit() 2^e with e uniform in [emin, emax].
-    double val(int emin, int emax) { return scale2(unit(), irange(emin, emax)); }
+    double val(int emin, int emax) {
+        const double u = unit();
+        const int e = irange(emin, emax);
+        return scale2(u, e);
+    }
 };
 
 // ---- the matrix ---------------------------------------------------------------------------------
@@ -981,7 +988,9 @@ void finish(Gen &g, Case &c, int box_elo, int box_ehi) {
 Case build_random(Gen &g, int) {
     Case c;
     const auto n = static_cast<Index>(g.irange(1, 10));
-    c.h = random_sym(g, n, g.irange(0, kNumHKinds - 1), -4, 4, g.irange(1, 4), 4);
+    const int h_kind = g.irange(0, kNumHKinds - 1);
+    const int h_num = g.irange(1, 4);
+    c.h = random_sym(g, n, h_kind, -4, 4, h_num, 4);
     c.g = rvec(g, static_cast<std::size_t>(n), -4, 4);
     c.x = rvec(g, static_cast<std::size_t>(n), -4, 4);
     c.d = rvec(g, static_cast<std::size_t>(n), -4, 4);
@@ -1101,7 +1110,9 @@ Case build_mixed(Gen &g, int) {
     Case c;
     const auto n = static_cast<Index>(g.irange(1, 8));
     const auto nn = static_cast<std::size_t>(n);
-    c.h = random_sym(g, n, g.irange(0, kNumHKinds - 1), -400, 400, g.irange(1, 4), 4);
+    const int h_kind = g.irange(0, kNumHKinds - 1);
+    const int h_num = g.irange(1, 4);
+    c.h = random_sym(g, n, h_kind, -400, 400, h_num, 4);
     c.g = rvec(g, nn, -300, 300);
     c.x = rvec(g, nn, -300, 300);
     c.d = rvec(g, nn, -300, 300);

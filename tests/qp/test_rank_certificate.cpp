@@ -137,6 +137,9 @@ double pow2(int e) {
     return std::bit_cast<double>(std::uint64_t{1} << (e + 1074));
 }
 
+// One random draw per full expression: C++ does not specify the order in which the arguments of a
+// call, or the two operands of most operators, are evaluated, so an expression with two draws would
+// generate different inputs on different compilers. Every draw below is its own statement.
 struct Gen {
     std::mt19937_64 rng;
     explicit Gen(std::uint64_t s) : rng(s) {}
@@ -156,6 +159,12 @@ struct Gen {
     /// every platform. std::ldexp is not used because its result in the subnormal range is not
     /// required to be correctly rounded, so the C libraries differ there.
     double scaled(double x, int e) { return x * pow2(e); }
+    /// scaled(unit(), e) with e uniform in [lo, hi]: the unit draw first, then the exponent draw.
+    double scaled_unit(int lo, int hi) {
+        const double u = unit();
+        const int e = irange(lo, hi);
+        return scaled(u, e);
+    }
 };
 
 /// 10^-k for 0 <= k <= 21, as decimal literals (correctly rounded by the compiler; no libm pow).
@@ -957,7 +966,9 @@ Case build_mixed(Gen &g, int i) {
     }
     c.cand.resize(n);
     for (std::size_t r = 0; r < n; ++r) {
-        c.cand[r] = g.scaled(g.unit(), (i % 2 == 0) ? rs[r] : g.irange(-1000, 1000));
+        const double u = g.unit();
+        const int e = (i % 2 == 0) ? rs[r] : g.irange(-1000, 1000);
+        c.cand[r] = g.scaled(u, e);
     }
     complete(c, g);
     return c;
@@ -976,17 +987,16 @@ Case build_subnormal(Gen &g, int i) {
             return g.scaled(g.unit(), e + 1);
         }
         if (kind == 1) {
-            return g.scaled(g.unit(), g.irange(-560, -520));
+            return g.scaled_unit(-560, -520);
         }
-        return g.irange(0, 3) == 0 ? g.scaled(g.unit(), g.irange(-1074, -1022))
-                                   : g.scaled(g.unit(), g.irange(-545, -530));
+        return g.irange(0, 3) == 0 ? g.scaled_unit(-1074, -1022) : g.scaled_unit(-545, -530);
     };
     for (double &x : c.a.v) {
         x = draw();
     }
     if (kind == 2 && c.a.m > 0) { // one all-subnormal column
         for (std::size_t r = 0; r < n; ++r) {
-            c.a(r, 0) = g.scaled(g.unit(), g.irange(-1074, -1023));
+            c.a(r, 0) = g.scaled_unit(-1074, -1023);
         }
     }
     c.cand.resize(n);
@@ -1079,7 +1089,9 @@ Case build_one_column(Gen &g, int i) {
     }
     c.cand.resize(n);
     for (double &x : c.cand) {
-        x = g.scaled(g.unit(), e + g.irange(-60, 2));
+        const double u = g.unit();
+        const int de = g.irange(-60, 2);
+        x = g.scaled(u, e + de);
     }
     complete(c, g);
     double s = 0.0;
@@ -1231,11 +1243,11 @@ Case build_extreme(Gen &g, int i) {
         const auto n = static_cast<std::size_t>(g.irange(1, 12));
         c.a = make_mat(n, pick_m(g, n));
         for (double &x : c.a.v) {
-            x = g.scaled(g.unit(), g.irange(-997, -665));
+            x = g.scaled_unit(-997, -665);
         }
         c.cand.resize(n);
         for (double &x : c.cand) {
-            x = (i % 8 < 4) ? g.scaled(g.unit(), g.irange(-997, -665)) : g.unit();
+            x = (i % 8 < 4) ? g.scaled_unit(-997, -665) : g.unit();
         }
         complete(c, g, kind == 1 ? 5 : 0, 0);
         return c;
@@ -1295,9 +1307,7 @@ Case build_extreme(Gen &g, int i) {
     const int variant = (i / 4) % 3;
     c.cand.resize(n);
     for (std::size_t r = 0; r < n; ++r) {
-        c.cand[r] = variant == 0   ? g.unit()
-                    : variant == 1 ? c.a(r, 0)
-                                   : g.scaled(g.unit(), g.irange(-600, -500));
+        c.cand[r] = variant == 0 ? g.unit() : variant == 1 ? c.a(r, 0) : g.scaled_unit(-600, -500);
     }
     complete(c, g);
     if (variant == 1) {
@@ -1355,7 +1365,9 @@ Case build_underflow_sums(Gen &g, int i) {
             c.cand[r] = sgn[r] * pow2(-1046);
             c.a(r, 0) = sgn[r] * 3.0 * pow2(-30);
             for (std::size_t k = 1; k < m; ++k) {
-                c.a(r, k) = (g.irange(0, 1) == 1 ? 3.0 : -3.0) * pow2(-30 - g.irange(0, 2));
+                const int positive = g.irange(0, 1);
+                const int shift = g.irange(0, 2);
+                c.a(r, k) = (positive == 1 ? 3.0 : -3.0) * pow2(-30 - shift);
             }
         }
         complete(c, g, 0, 1);
@@ -1436,15 +1448,15 @@ TEST(RankCertPrimitives, OutwardOperationsBracketTheExactResult) {
         auto draw = [&]() {
             const int kind = g.irange(0, 4);
             if (kind == 0) {
-                return g.scaled(g.unit(), g.irange(-1074, -1000));
+                return g.scaled_unit(-1074, -1000);
             }
             if (kind == 1) {
-                return g.scaled(g.unit(), g.irange(900, 1023));
+                return g.scaled_unit(900, 1023);
             }
             if (kind == 2) {
-                return g.scaled(g.unit(), g.irange(-560, -500));
+                return g.scaled_unit(-560, -500);
             }
-            return g.scaled(g.unit(), g.irange(-30, 30));
+            return g.scaled_unit(-30, 30);
         };
         const double a = draw();
         const double b = draw();
@@ -1585,21 +1597,21 @@ TEST(RankCertScale, RandomAndAdversarialRows) {
             if (kind == 0) {
                 x = g.unit();
             } else if (kind == 1) {
-                x = g.scaled(g.unit(), g.irange(-1074, 1023));
+                x = g.scaled_unit(-1074, 1023);
             } else if (kind == 2) {
-                x = g.irange(0, 2) == 0 ? 0.0 : g.scaled(g.unit(), g.irange(-200, 200));
+                x = g.irange(0, 2) == 0 ? 0.0 : g.scaled_unit(-200, 200);
             } else if (kind == 3) {
-                x = g.scaled(g.unit(), g.irange(-1074, -1000));
+                x = g.scaled_unit(-1074, -1000);
             } else if (kind == 4) {
                 x = g.irange(0, 1) ? pow2(1023) : pow2(-1074);
             } else {
-                x = g.scaled(g.unit(), g.irange(900, 1023));
+                x = g.scaled_unit(900, 1023);
             }
         }
         double rhs = 0.0;
         const int rk = g.irange(0, 3);
         if (rk == 1) {
-            rhs = g.scaled(g.unit(), g.irange(-1074, 1023));
+            rhs = g.scaled_unit(-1074, 1023);
         } else if (rk == 2) {
             rhs = g.unit();
         }
