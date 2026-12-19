@@ -1,6 +1,6 @@
 # Known limitations
 
-These are the known gaps in hven 0.2.1: places where the code does less than a reader might
+These are the known gaps in hven 0.2.2: places where the code does less than a reader might
 assume, or less than the method's theory asks for. Each entry says what is true today and, where
 an option, status or counter helps, what you can do about it. Each group is tagged with the theme
 of the planned work that addresses it; no dates are promised.
@@ -289,18 +289,26 @@ Option names are as in [options-reference.md](options-reference.md), counter nam
 
     *Today:* read `kOptimal` as a KKT point. Where a minimizer matters, compare against a known
     value or solve from other starting points.
+24. **Constraint terms near 1e10 cannot meet the default feasibility tolerance.**
+    `common.feasibility_tol` (default 1e-6) is absolute, and a constraint is evaluated in double
+    precision. Where the terms of a constraint function are of magnitude about 1e10, one unit of
+    rounding at that magnitude is about 2e-6 (1e10 times the machine epsilon 2.2e-16), already
+    above the tolerance, so the residual cannot be driven below it: the solve stalls at the
+    rounding floor and ends at a failure exit rather than `optimal`. *Today:* scale the
+    constraints so their terms are of moderate size, or loosen `common.feasibility_tol` to above
+    the rounding floor of the largest terms.
 
 ## The QP engine
 
 *Planned theme: the active-set walk's degeneracy handling (work in progress, partly behind
 experimental options).*
 
-24. **Working-set independence is a numerical test.** When the walk adds a row to its working set,
+25. **Working-set independence is a numerical test.** When the walk adds a row to its working set,
     it decides whether the row is independent of the rows already there from a solve with its
     regularized KKT factor, against a fixed threshold. A test whose refinement stalls can admit
     the row as independent; these admissions are counted in `diagnostics.dep_stall_admits`
     (`include/hven/detail/qp/walk/ws_independence.h`).
-25. **The walk's cycle handling guarantees that it stops, not that it reaches an optimum.**
+26. **The walk's cycle handling guarantees that it stops, not that it reaches an optimum.**
     With `qp.independent_working_set` on (the default), the walk keeps a memory of the working sets
     it has left and counts the "cycle events" when it returns to one without progress.
     - A termination argument for this memory is written out in
@@ -308,7 +316,7 @@ experimental options).*
     - A run of cycle events without progress ends the walk `kIterationLimit` at its best iterate.
       That exit certifies nothing.
 
-26. **The QP second-order label is evidence, not a certificate.** Every QP answer carries
+27. **The QP second-order label is evidence, not a certificate.** Every QP answer carries
     `QpSecondOrder` ([qp-subproblems.md](qp-subproblems.md#second-order-evidence)). No 0.2.0 QP
     kernel returns `certified`. `convex` rests on a structural test of `H` alone (finite, zero off
     the diagonal, nonnegative on it); a positive semidefinite `H` with off-diagonal entries reads
@@ -316,7 +324,7 @@ experimental options).*
     `indicated` carries no mathematical guarantee: it is one factorization's inertia, read on a
     regularized matrix in floating point. *Today:* read `qp_second_order` together with
     `qp_status`; the label is reporting only and changes no solver decision.
-27. **The walk releases weak members one at a time.** At a would-be `kOptimal` exit the walk
+28. **The walk releases weak members one at a time.** At a would-be `kOptimal` exit the walk
     probes each working member whose multiplier is (near) zero by releasing it alone. That cannot
     see a direction of negative curvature that needs two members released together. Lean proves
     (statement reviewed) that at these two points the KKT conditions hold with both multipliers
@@ -340,7 +348,7 @@ experimental options).*
 
     *Today:* a `kOptimal` walk answer with `weak_working_members > 0` and label `indicated` is not
     known to be a local minimizer of the QP.
-28. **The walk's near-tie band has no floating-point resolution floor.** Once the cycle-proof
+29. **The walk's near-tie band has no floating-point resolution floor.** Once the cycle-proof
     memory has armed the degeneracy perturbation, each ratio test collects the near-tied blockers:
     every candidate whose remaining slack after the step, `rho = max(0, slack - alpha_min * rate)`,
     is at most a band width `delta`. `delta` is a fixed multiple of the QP's `feasibility_tol`
@@ -354,10 +362,10 @@ experimental options).*
 
 *Planned theme: the next API window (a breaking release; [stability.md](stability.md)).*
 
-29. **`advanced.optimize_line_search_mode` (interior-point)** names a merit function that the
+30. **`advanced.optimize_line_search_mode` (interior-point)** names a merit function that the
     default acceptance path (`acceptance_mode` `kFilter`) does not read. Only whether it is `kNone`
     matters there; its other values matter under `kClassicMerit`.
-30. **Experimental and work-in-progress options.**
+31. **Experimental and work-in-progress options.**
     - The options reference labels 55 option rows EXPERIMENTAL or WORK IN PROGRESS, five of them
       WORK IN PROGRESS.
     - The experimental registry holds 26 keys: nine SQP-scope keys, all off by default, and 17
@@ -366,10 +374,10 @@ experimental options).*
     - `advanced.max_extended_backtracks` (interior-point, default 0) is labeled a retire candidate,
       to be decided together with item 1.
     - What may change, and when, is in [stability.md](stability.md).
-31. **Removed enumerator values are refused holes.** `IpmSolvePhaseMode` 1 and
+32. **Removed enumerator values are refused holes.** `IpmSolvePhaseMode` 1 and
     `SqpRestorationCurvature` 1 are refused by name. The enums keep their integers
     ([stability.md](stability.md)).
-32. **A far real bound costs the interior-point default search a few iterations.** The default
+33. **A far real bound costs the interior-point default search a few iterations.** The default
     starts every variable-bound and inequality-slack multiplier at 1
     (`experimental.ipm.unit_multiplier_start`, on wherever the monotone barrier schedule runs), so a
     real bound's complementarity product starts at its distance, and the monotone schedule waits
@@ -382,11 +390,11 @@ experimental options).*
 
 ## Tooling and interfaces
 
-33. **The QP replay programs run dense-off.** The test-side replay programs build the QP engine with
+34. **The QP replay programs run dense-off.** The test-side replay programs build the QP engine with
     `DensePolicy::kNever`, while the SQP's default `linear.dense_policy` is `kAuto`. A replayed QP
     can therefore take a different linear-algebra path from the production solve. *Today:* set
     `linear.dense_policy = kNever` on the solve you want to compare.
-34. **No modelling-language interfaces.** There is no AMPL `.nl` driver, JuMP or Pyomo interface,
+35. **No modelling-language interfaces.** There is no AMPL `.nl` driver, JuMP or Pyomo interface,
     and no Python bindings (`bindings/` is empty). Without second derivatives, the only mode is
     the SQP's `SqpHessianMode::kLbfgsDamped`, which switches to full-memory damped BFGS at or below
     `advanced.max_lbfgs_full_memory_dimension` (default 400).

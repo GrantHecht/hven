@@ -10120,15 +10120,21 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
             // which is <= tau IFF h <= tau -- so an UNCLAMPED re-base
             // at a restored point lying outside its own funnel would
             // WIDEN it, and the monotonically non-increasing width is
-            // exactly what KLV Thm. 1 case 1 sums. The other two
-            // callers of this hook are each protected already and
-            // neither protection is available here: the restoration
-            // resume floors the width at h_restored afterwards
-            // (admit_restored_point; its feasible resume hands back
-            // h_restored <= (rows) * feas_tol, its sufficient-reduction
-            // resume a point above feas_tol), and the kWarm ingest
-            // clamps its argument from BELOW because there the
-            // argument is a remembered WIDTH rather than an h.
+            // exactly what KLV Thm. 1 case 1 sums. Neither of the
+            // other two callers of this hook does what is needed here:
+            // the restoration resume does NOT keep the width from
+            // growing -- it ends a restoration phase and deliberately
+            // puts the resumed point inside its funnel, flooring the
+            // width at h_restored afterwards (admit_restored_point),
+            // which widens it whenever h_restored is above the
+            // re-based width (its feasible resume hands back
+            // h_restored <= (rows) * feas_tol, so any growth there is
+            // to at most that; its sufficient-reduction resume can
+            // hand back h_restored above feas_tol and above the
+            // width); and the kWarm ingest clamps its argument from
+            // BELOW because there the argument is a remembered WIDTH
+            // rather than an h. The watchdog ends no restoration
+            // phase, so its re-base must keep the width monotone.
             // THE CLAMP KEEPS THE WIDTH, NOT MEMBERSHIP: a restored
             // point with h above the width re-bases to the width
             // exactly and stays OUTSIDE the funnel; the next judged
@@ -13191,8 +13197,12 @@ double SqpSolverImpl::start_of_iteration_radius(double delta) const {
     // FLT02 Fig. 2 ("initialize rho >= rho0") and KLV Algorithm 3 ("ensure Delta >=
     // max(Delta0, Delta(k))"), with Delta0 the radius a restoration resumes at, so the
     // resume and every other outer iteration start from the same constant. FLT02
-    // Theorem 7 needs it: in the f-type case it bounds the accepted radius below by
-    // min(rho_bar/2, rho0), which a carried radius cannot. Off the key: no change.
+    // Theorem 7 does not need the reset: its f-type case needs the accepted radius
+    // bounded below by a positive constant, which the reset gives as min(rho_bar/2,
+    // rho0), and a carried radius already has one, because it never falls below
+    // trust_region_min (a rejection that would cross the floor leaves the inner loop:
+    // see THE RADIUS FLOOR), so the bound is min(rho_bar/2, trust_region_min). Off
+    // the key: no change.
     return experimental_.trust_region_reset ? std::max(delta, restoration_restart_radius()) : delta;
 }
 

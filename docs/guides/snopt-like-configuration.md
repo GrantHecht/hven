@@ -275,7 +275,8 @@ SNOPT user guide:
 | `kNumericalError` | numerical difficulties; also covers unserviceable restoration and non-finite evaluation (`StopReason::kNonFiniteStart`, `kNonFiniteIterate`, `kRestorationRefused`, ...). SNOPT's "function evaluation error" family is the right target for the non-finite stops. |
 | `kInterrupted` | user requested stop (callback `kStop`, `SolveBudget::stop`, or an escaped exception: `StopReason::kCallbackStop`, `kStopRequested`, `kException`) |
 | unbounded | The SQP engine has no unbounded status. An unbounded problem presents as `kNumericalError` or an iteration limit. Do not report SNOPT's unbounded code from hven's result without extra evidence. |
-| `kStalled`, `kDiverging` | not reported by the SQP engine (interior point only) |
+| `kStalled` | no direct SNOPT INFO; nearest are "current point cannot be improved" (numerical difficulties family) and the minor-iteration limit for `kSubproblemIterationLimit`. The SQP engine reports it only with stop reason `kSubproblemIterationLimit`, `kTrustRegionFloor`, `kRestorationStalled` or `kCallerStationarityStalled` (see [statuses.md](../statuses.md)); the stop reason says which, and the shim maps on it |
+| `kDiverging` | not reported by the SQP engine (interior point only) |
 
 Counts for the shim's outputs (`hven/solver/solve_result.h`,
 `hven/core/solver_counters.h`):

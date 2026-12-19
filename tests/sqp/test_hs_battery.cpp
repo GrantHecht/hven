@@ -44,10 +44,10 @@
 //     HS15 -> open item O-6 (local minimum of a disconnected branch)
 //     HS25 -> open item O-7 (start point is a numerically exact stationary
 //                            point; f* = 0 is below the noise floor)
-//     HS33 -> open item O-8 (local solution at a corner of the box)
+//     HS33 -> open item O-8 (a KKT saddle point at a corner of the box)
 //
-// All three are LOCAL-SOLUTION or NOISE-FLOOR outcomes rather than solver
-// defects, and each open entry records what would close it.
+// All three are LOCAL-SOLUTION, SADDLE or NOISE-FLOOR outcomes rather than
+// solver defects, and each open entry records what would close it.
 //
 // THE TWO ws_algebra MODES NOW AGREE ON EVERY PROBLEM'S STATUS. They did not
 // when this file was written: HS26 was solved to f* in kRefactorize mode and
@@ -197,17 +197,22 @@ std::vector<Expect> border_table() {
         {27, SolveStatus::kOptimal, 60, 10, kUseCitedFStar, nullptr},
         {28, SolveStatus::kOptimal, 60, 8, kUseCitedFStar, nullptr},
         {30, SolveStatus::kOptimal, 60, 16, kUseCitedFStar, nullptr},
-        // EXCUSED (open item O-8) -- HS33 has a LOCAL solution at (0, 0, 2)
-        // with f = -4, verified here as a KKT point by hand (see the results
-        // note), and the published start point (0, 0, 3) is already sitting
-        // on the two bounds that define it: x1 = x2 = 0 are both at their
-        // lower bounds there, so the solve only has x3 left to move and slides
-        // it down the ci2 sphere to 2. Reaching the global (0, sqrt2, sqrt2)
-        // requires LEAVING a bound that no descent direction asks it to leave.
-        // KKT self-check clean at the returned point.
+        // EXCUSED (open item O-8) -- HS33's point (0, 0, 2) with f = -4 is a
+        // KKT point but a SADDLE, not a local solution. The multipliers there
+        // are 11 on x1 >= 0, 1/4 on the sphere row x1^2 + x2^2 + x3^2 >= 4 and
+        // 0 on x2 >= 0, so the critical cone is {(0, d2, 0) : d2 >= 0} and
+        // the Lagrangian Hessian diag(-12.5, -0.5, -0.5) has curvature -0.5
+        // along it: leaving x2's bound along the sphere (x2 = t,
+        // x3 = sqrt(4 - t^2)) lowers f. The published start point (0, 0, 3)
+        // already sits on both bounds, so the solve only moves x3 down the
+        // sphere to 2 and stops at the first-order point; reaching the global
+        // (0, sqrt2, sqrt2) needs the negative curvature on a weakly active
+        // bound, which no first-order test sees. KKT self-check clean at the
+        // returned point. (The excuse string below is printed only, never
+        // asserted.)
         {33, SolveStatus::kOptimal, 60, 10, -3.9999999999737859,
-         "converges to a local solution (0,0,2), f = -4, verified here as a KKT point; the "
-         "published start point sits on both bounds that define it"},
+         "converges to the saddle point (0,0,2), f = -4, a KKT point with negative curvature "
+         "along the weakly active x2 bound; the published start point sits on both bounds"},
         {35, SolveStatus::kOptimal, 60, 5, kUseCitedFStar, nullptr},
         {38, SolveStatus::kOptimal, 120, 70, kUseCitedFStar, nullptr},
         {39, SolveStatus::kOptimal, 60, 15, kUseCitedFStar, nullptr},
